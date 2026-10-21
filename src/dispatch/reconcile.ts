@@ -26,7 +26,7 @@ import {
   META_VERIFY,
 } from './conventions';
 
-export type ReconcileKind = 'verify-lost-session' | 'status-matches-label' | 'retry-cleanup' | 'resume-verify' | 'submitted-verify' | 'un-park' | 'none';
+export type ReconcileKind = 'verify-lost-session' | 'status-matches-label' | 'retry-cleanup' | 'mark-cleanup-pending' | 'resume-verify' | 'submitted-verify' | 'un-park' | 'none';
 
 export interface Proposal {
   kind: ReconcileKind;
@@ -48,6 +48,17 @@ export interface ReconcileFacts {
   mergedOnMain?: boolean;
   /** Cleanup-pending beads only: its worktree has uncommitted or untracked changes. Undefined when not gathered. */
   worktreeDirty?: boolean;
+  /**
+   * Closed, not-yet-`dispatch-cleanup-pending` beads with a recorded workspace only (bw-ftbk): whether a
+   * worktree or branch is still actually there to clean up. Undefined when not gathered (no recorded
+   * workspace at all, or facts could not be read) -- never treated the same as `false`.
+   */
+  unlabeledHasLeftover?: boolean;
+  /** Companion to `unlabeledHasLeftover`: the commit that proves it merged (recorded `merged_commit`, or
+   * the branch's own tip), undefined when neither does. */
+  unlabeledCommit?: string;
+  /** Companion to `unlabeledHasLeftover`: its worktree has uncommitted or untracked changes. */
+  unlabeledWorktreeDirty?: boolean;
   /** A merge-queue pass is running now. */
   queueBusy?: boolean;
   /** `dispatch-parked` beads only (bw-eptd.9): origin main's current sha, fetched fresh. Undefined when not
@@ -114,10 +125,39 @@ function retryCleanup(issue: Issue, facts: ReconcileFacts): Proposal {
   return { kind, mode: 'auto', reason: 'merged to main, worktree clean: retry the queue cleanup' };
 }
 
+/**
+ * R3b (bw-ftbk): a closed bead that never got `dispatch-cleanup-pending` at all. Every close path
+ * other than the merge queue's own `finish()` (a raw `bd close`, or a close action written before
+ * this fix) can leave a worktree/branch behind forever, since `retryCleanup` above is never reached
+ * until a bead already carries the label -- this is the backstop that gets it labeled, so the very
+ * next pass's `retryCleanup` finishes the job through the normal path. Only runs at all when the
+ * runner gathered `unlabeledHasLeftover` for this bead (a recorded workspace was worth checking);
+ * otherwise falls through to the ordinary `skip('none', 'closed')`.
+ */
+function markCleanupPendingRule(issue: Issue, facts: ReconcileFacts): Proposal {
+  const kind = 'mark-cleanup-pending';
+  if (!facts.unlabeledHasLeftover) {
+    return skip(kind, 'no worktree or branch left to clean up');
+  }
+  if (facts.unlabeledCommit === undefined) {
+    return skip(kind, "neither its recorded merged_commit nor its branch's own tip is provably on main");
+  }
+  if (facts.unlabeledWorktreeDirty) {
+    return skip(kind, 'its worktree has uncommitted or untracked changes');
+  }
+  return { kind, mode: 'auto', reason: 'closed with a leftover, merged workspace and no dispatch-cleanup-pending label: marking it for cleanup' };
+}
+
 export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
   const labels = issue.labels ?? [];
   if (issue.status === 'closed') {
-    return labels.includes(LABEL_CLEANUP_PENDING) ? retryCleanup(issue, facts) : skip('none', 'closed');
+    if (labels.includes(LABEL_CLEANUP_PENDING)) {
+      return retryCleanup(issue, facts);
+    }
+    if (facts.unlabeledHasLeftover === undefined) {
+      return skip('none', 'closed');
+    }
+    return markCleanupPendingRule(issue, facts);
   }
   // Hold (bw-eptd.5): a held bead is skipped before anything else proposes to touch it, whatever
   // dispatch-* label it carries underneath -- Release re-derives the next step (releaseHold below).

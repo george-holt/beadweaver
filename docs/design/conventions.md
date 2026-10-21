@@ -982,12 +982,14 @@ stuck bead. It is `reconcileBead` (pure, `src/dispatch/reconcile.ts`) plus a run
 | R1 `verify-lost-session` | `dispatch-running` or `dispatch-retrying`, not closed; no live session; no session end in flight; not live for at least the grace; `outcome` is `done`, `blocked` or `needs-input`; the handoff is fresh: `handoff_at` >= `dispatch_started_at` (or, for a bead with no `dispatch_started_at`, no `verify` key, or `handoff_at` >= the `verify` record's `at`; an unparseable record is stale); `git_worktree_path` set | the session-end path runs (push, then verify): `dispatch-needs-merge`, `dispatch-needs-input` or `dispatch-failed` | auto |
 | R2 `status-matches-label` | status `open` and a dispatcher-owned label (`running`, `retrying`, `verifying`, `needs-input`, `failed`, `needs-merge`, `merging`, `queued`, `submitted`) | status `in_progress` (every held state is, per the Lifecycle table) | auto |
 | R1 offer `verify-lost-session` | `dispatch-running` or `dispatch-retrying`, not live past the grace, no session end in flight, and no fresh handoff (no `outcome`, or one written before the session started) | none applied; Needs You shows **Ended without a handoff** (below) | **offer** |
-| R3 `retry-cleanup` | closed, `dispatch-cleanup-pending`, `merged_commit` set and on `main` (`QueueGit.isOnMain`), no merge-queue pass running, worktree has no uncommitted or untracked files (a folder without its own `.git` is a leftover of a removal a locked file interrupted, and counts as clean) | `MergeQueue.retryCleanup`: the queue's own `cleanup` (`removeWorktree`, which deletes such a leftover as plain files; `removeBranch`), then the label is dropped | auto |
+| R3 `retry-cleanup` | closed, `dispatch-cleanup-pending`, `merged_commit` set and on `main` (`QueueGit.isOnMain`), no merge-queue pass running, worktree has no uncommitted or untracked files beyond an allow-listed tool-config edit (bw-ftbk; a folder without its own `.git` is a leftover of a removal a locked file interrupted, and counts as clean) | `MergeQueue.retryCleanup`: the queue's own `cleanup` (`removeWorktree`, which deletes such a leftover as plain files; `removeBranch`), then the label is dropped | auto |
 | R4 `resume-verify` | `dispatch-verifying` alone (no running/retrying/merging beside it), not closed; no session end in flight in this window; no live session; first seen verifying by this window at least the grace ago; `git_worktree_path` set | the session-end path runs again (push, then `verifyFinishedSession`, which for an already-verifying bead skips the label add/remove and re-runs verify): `dispatch-needs-merge`, `dispatch-needs-input` or `dispatch-failed`. Verify is repeatable: it reads the handoff and the committed branch and re-reads labels before writing. An apply that leaves `dispatch-verifying` backs off like R1 | auto |
 | R4 skip `resume-verify` | as R4 but `verify in flight`, `live session`, `within grace` or `no git_worktree_path` | none; the reason is logged | skip |
 | R5 `submitted-verify` ([Submit](#submit-bw-rdcs19-bw-rdcs20), bw-rdcs.19) | `dispatch-submitted`, not closed; no verify in flight for this bead. No grace: there is no session to wait out | the session-end path runs (push, then verify): `dispatch-needs-merge`, `dispatch-needs-input`, or `dispatch-failed` (including a no-`git_worktree_path`/no-handoff bead, which never throws here). An apply that leaves `dispatch-submitted` backs off like R1 | auto |
 | R5 skip `submitted-verify` | as R5 but a verify is already in flight for this bead | none; the reason is logged | skip |
 | R3 skip `retry-cleanup` | as R3 but a pass is running, `merged_commit` missing or not on `main`, or the worktree is dirty (`removeWorktree` is `--force`, so it would discard the files) | none; the reason is logged once | skip |
+| R3b `mark-cleanup-pending` (bw-ftbk) | closed, NOT `dispatch-cleanup-pending`, a recorded workspace (`git_worktree_path` or `git_branch`) that still has a worktree or branch to clean up (`QueueGit.worktreeExists`/`branchExists`, cheap and local), and a commit proving it merged: its own recorded `merged_commit` if that is on `main`, else its branch's own tip if THAT is on `main` (`QueueGit.branchMergedTip`: a fast-forward merge, or a bead with no commits of its own) -- and the worktree is clean | `MergeQueue.markUnlabeledCleanupPending`: stamps `merged_commit` (if it only came from the branch tip) and adds `dispatch-cleanup-pending`, so the very next pass's R3 finishes the job through the normal path | auto |
+| R3b skip `mark-cleanup-pending` | as R3b but nothing is left to clean up, neither the recorded `merged_commit` nor the branch tip is provably on `main` (never guessed), or the worktree is dirty | none; the reason is logged once | skip |
 | (anything else) | `within grace`, `live session`, `verify in flight`, `no git_worktree_path`, `dispatch-human`, `dispatch-merging` | none; the reason is logged | skip |
 
 `dispatch-human` is the human's: no rule touches a bead carrying it (an open bead with only `dispatch-human` is
@@ -1033,6 +1035,19 @@ skipped, `dispatch-human is the human's`), and `dispatch-merging` never gets R1.
   (default 2 minutes, `DEFAULT_RETRY_CLEANUP_TIMEOUT_MS`) rather than awaiting it unbounded: a worktree
   removal stuck on a locked file (see the Merge queue's cleanup step above) times out into the normal backoff
   instead of stalling every other bead's apply in the same pass, since the pass loop awaits each bead in turn.
+- **R3b exists because R3 only ever looks at an already-labeled bead (bw-ftbk).** Every close path other
+  than `MergeQueue.finish()` itself -- Confirm Already Merged…, Confirm Merged…, the merge watcher's own two
+  recovery closes (all fixed to add the label directly as of bw-ftbk), and any OTHER close outside the
+  app entirely, chiefly a raw `bd close` -- can leave a bead closed with its worktree and branch never
+  removed and no label pointing R3 at it. R3b is the backstop for that last case: it costs one cheap, local
+  existence check (`worktreeExists`/`branchExists`, no fetch) per closed bead that still carries workspace
+  metadata -- which every dispatched bead does forever, since cleanup never unsets `git_worktree_path`/
+  `git_branch` -- so the common case (cleaned up ages ago) is nearly free, and only a bead that still has
+  something on disk pays for the (fetching) merge-check. It never removes anything itself, only labels, so
+  a mistaken "merged" guess is never possible to make destructive on its own: R3's own, already-conservative
+  checks (merged_commit on main, clean worktree) still gate the actual removal on the following pass. A
+  branch whose own commits reached `main` individually (not squashed, not fast-forwarded as a whole) is
+  NOT recognized by this rule -- see bw-reme.10 -- and needs a human's own confirmation instead.
 - **Observability.** The *Beadweaver* output channel logs a bead's proposal when its (kind, mode, reason)
   changes, each apply attempt and result, and each guard drop. An applied auto transition appends a bead note,
   `Reconciler <iso>: <rule> - <reason>`.

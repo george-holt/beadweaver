@@ -326,6 +326,46 @@ suite('releaseHold: re-deriving the next step from facts (bw-eptd.5)', () => {
   });
 });
 
+suite('reconcileBead R3b mark-cleanup-pending (bw-ftbk)', () => {
+  const unlabeledClosed = (over: Partial<Issue> = {}) =>
+    bead([], { status: 'closed', metadata: { git_worktree_path: 'C:/wt/bw-a', git_branch: 'bead/bw-a' }, ...over });
+  const eligible = { unlabeledHasLeftover: true, unlabeledCommit: 'sq1', unlabeledWorktreeDirty: false };
+
+  test('closed, no dispatch-cleanup-pending label, a merged leftover, clean: auto', () => {
+    const p = reconcileBead(unlabeledClosed(), facts(eligible));
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'mark-cleanup-pending', mode: 'auto' });
+  });
+
+  test('no recorded workspace at all (facts never gathered): nothing, same as any other closed bead', () => {
+    const p = reconcileBead(unlabeledClosed({ metadata: {} }), facts());
+    assert.strictEqual(p.kind, 'none');
+  });
+
+  test('a recorded workspace, but nothing left on disk to clean up: skip, no auto', () => {
+    const p = reconcileBead(unlabeledClosed(), facts({ ...eligible, unlabeledHasLeftover: false, unlabeledCommit: undefined }));
+    assert.strictEqual(p.kind, 'mark-cleanup-pending');
+    assert.strictEqual(p.mode, 'skip');
+    assert.match(p.reason, /no worktree or branch left/);
+  });
+
+  test('neither a recorded merged_commit nor the branch tip is provably on main: skip (never guesses merged)', () => {
+    const p = reconcileBead(unlabeledClosed(), facts({ ...eligible, unlabeledCommit: undefined }));
+    assert.strictEqual(p.mode, 'skip');
+    assert.match(p.reason, /provably on main/);
+  });
+
+  test('a dirty leftover worktree is skipped, and the reason says why', () => {
+    const p = reconcileBead(unlabeledClosed(), facts({ ...eligible, unlabeledWorktreeDirty: true }));
+    assert.strictEqual(p.mode, 'skip');
+    assert.match(p.reason, /uncommitted or untracked/);
+  });
+
+  test('already dispatch-cleanup-pending: handled by R3 instead, never this rule', () => {
+    const p = reconcileBead(unlabeledClosed({ labels: ['dispatch-cleanup-pending'] }), facts(eligible));
+    assert.strictEqual(p.kind, 'retry-cleanup');
+  });
+});
+
 suite('reconcileBead R4 resume-verify (bw-rzuv.5)', () => {
   const verifying = (over: Partial<Issue> = {}) => bead(['dispatch-verifying'], over);
 

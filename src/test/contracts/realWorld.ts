@@ -97,6 +97,17 @@ export function realWorld(): ContractWorld {
     remoteBranchExists: (branch) => git(origin, 'branch', '--list', branch) !== '',
     folderExists: (dir) => fs.existsSync(dir),
     makeUntracked: (dir, file) => fs.writeFileSync(path.join(dir, file), 'x'),
+    makeAllowedDirty(dir, file) {
+      // A plain `git status` modification (` M`) requires the path to already be tracked in this
+      // worktree's branch, unlike makeUntracked's brand-new file -- commit a baseline first, the
+      // one time it's missing, then overwrite it uncommitted.
+      const full = path.join(dir, file);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      if (!fs.existsSync(full)) {
+        commitIn(dir, file, 'committed');
+      }
+      fs.writeFileSync(full, 'locally modified');
+    },
     dropWorktree: (dir) => void git(repo, 'worktree', 'remove', '--force', dir),
     orphan(dir) {
       fs.rmSync(path.join(dir, '.git'));

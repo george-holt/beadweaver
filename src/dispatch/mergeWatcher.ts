@@ -7,7 +7,7 @@
 
 import { Issue, IssueBackend } from '../backend/types';
 import type { EventSink } from './events';
-import { isDispatchLabel, LABEL_FAILED, LABEL_MERGING, LABEL_NEEDS_MERGE, META_FAILURE_REASON, META_MERGED_COMMIT, META_MERGED_UNVERIFIED } from './conventions';
+import { isDispatchLabel, LABEL_FAILED, LABEL_MERGING, LABEL_NEEDS_MERGE, markCleanupPending, META_FAILURE_REASON, META_MERGED_COMMIT, META_MERGED_UNVERIFIED } from './conventions';
 
 export interface MergeGit {
   /**
@@ -62,6 +62,9 @@ export async function watchMerges(held: readonly Issue[], backend: MergeBackend,
           continue;
         }
         await backend.removeLabel(issue.id, LABEL_MERGING);
+        // This close bypasses the merge queue's own `finish()`, so nothing has removed the bead's
+        // worktree/branch yet (bw-ftbk): mark it for the reconciler's R3 to pick up.
+        await markCleanupPending(backend, issue.id, queued, queued);
         await events?.record(issue.id, { kind: 'state', to: 'merged' });
         outcomes.push({ kind: 'closed', id: issue.id, commit: queued });
         continue;
@@ -74,6 +77,10 @@ export async function watchMerges(held: readonly Issue[], backend: MergeBackend,
         // Closing leaves the held state (held = in_progress + dispatch label); drop the label after.
         await backend.close(issue.id, `Merged to main in ${commit}; verified before handoff (dispatch-needs-merge).`);
         await backend.removeLabel(issue.id, LABEL_NEEDS_MERGE);
+        // This close bypasses the merge queue's own `finish()`, so nothing has removed the bead's
+        // worktree/branch yet (bw-ftbk): mark it for the reconciler's R3 to pick up.
+        const recorded = issue.metadata?.[META_MERGED_COMMIT];
+        await markCleanupPending(backend, issue.id, commit, typeof recorded === 'string' ? recorded : undefined);
         await events?.record(issue.id, { kind: 'state', to: 'merged' });
         outcomes.push({ kind: 'closed', id: issue.id, commit });
       } else {

@@ -34,6 +34,12 @@ export interface ContractWorld {
   folderExists(dir: string): boolean;
   /** An untracked file appears in the worktree. */
   makeUntracked(dir: string, file: string): void;
+  /**
+   * A plain, uncommitted modification to one of QueueGit's own allow-listed tool-config paths
+   * (mergeGit.ts ALLOWED_DIRTY_PATHS, bw-ftbk) appears in the worktree -- `worktreeDirty` must
+   * tolerate this alone, unlike `makeUntracked`'s real dirt.
+   */
+  makeAllowedDirty(dir: string, file: string): void;
   /** The worktree is removed behind the adapter's back (as if `git worktree remove` ran elsewhere). */
   dropWorktree(dir: string): void;
   /** What a locked file leaves on Windows: git forgot the worktree, its files remain on disk (bw-ezvg). */

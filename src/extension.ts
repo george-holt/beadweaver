@@ -704,6 +704,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         await queuePort().retryCleanup(id);
         source.requestRefresh();
       },
+      unlabeledCleanupFacts: (issue) => queuePort().unlabeledCleanupFacts(issue),
+      markUnlabeledCleanupPending: async (id) => {
+        await queuePort().markUnlabeledCleanupPending(id);
+        source.requestRefresh();
+      },
     },
     list: () => source.get(),
     show: async (id) => {
@@ -1005,6 +1010,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       land: (branch, message) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').land(branch, message),
       isOnMain: (commit) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').isOnMain(commit),
       worktreeDirty: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').worktreeDirty(dir),
+      worktreeExists: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').worktreeExists(dir),
+      branchExists: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').branchExists(branch),
+      branchMergedTip: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').branchMergedTip(branch),
       removeWorktree: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeWorktree(dir),
       removeBranch: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeBranch(branch),
       removeVerifyLogs: (id) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeVerifyLogs(id),

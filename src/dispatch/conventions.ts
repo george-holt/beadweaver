@@ -178,6 +178,28 @@ export const META_RETRY_COUNT = 'dispatch_retry_count';
 export const META_MERGED_COMMIT = 'merged_commit';
 
 /**
+ * Marks a bead that a close path OTHER than the merge queue's own `finish()` just closed as still
+ * needing its worktree and branch removed (bw-ftbk): stamps `merged_commit` when `commit` isn't
+ * already recorded under that value, then adds `dispatch-cleanup-pending` so the reconciler's R3
+ * (docs/design/conventions.md#reconcile-lite-bw-rzuv1) retries the queue's own cleanup for it --
+ * exactly the state `finish()` leaves a bead in when ITS OWN cleanup attempt fails. Every other
+ * close call site (Confirm Already Merged…, Confirm Merged…, the merge watcher's own two recovery
+ * closes) used to skip this, so R3 never saw them (it only ever looks at an already-labeled closed
+ * bead) and their worktrees and branches leaked forever.
+ */
+export async function markCleanupPending(
+  backend: { setMetadata(id: string, key: string, value: string): Promise<void>; addLabel(id: string, label: string): Promise<void> },
+  id: string,
+  commit: string,
+  recordedCommit: string | undefined,
+): Promise<void> {
+  if (recordedCommit !== commit) {
+    await backend.setMetadata(id, META_MERGED_COMMIT, commit);
+  }
+  await backend.addLabel(id, LABEL_CLEANUP_PENDING);
+}
+
+/**
  * metadata key holding the bead's own branch's earliest commit not yet on `main`, author time, ISO UTC
  * (bw-bnak): squash merges leave no trace of this on `main` once the branch is deleted, so the merge queue reads
  * it off the branch itself, right before cleanup removes it. Absent when it could not be computed (e.g. the

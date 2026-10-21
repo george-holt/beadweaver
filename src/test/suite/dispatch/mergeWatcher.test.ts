@@ -38,13 +38,15 @@ function fakeBackend(calls: string[] = [], failClose?: string): MergeBackend {
 }
 
 suite('watchMerges', () => {
-  test('merged needs-merge bead: closed, reason names the commit, label removed after the close', async () => {
+  test('merged needs-merge bead: closed, reason names the commit, label removed after the close, dispatch-cleanup-pending marks it for the reconciler (bw-ftbk)', async () => {
     const calls: string[] = [];
     const out = await watchMerges([held('bw-a', 'dispatch-needs-merge')], fakeBackend(calls), fakeGit({ 'bead/bw-a': 'abc1234' }));
     assert.deepStrictEqual(out, [{ kind: 'closed', id: 'bw-a', commit: 'abc1234' }]);
-    assert.strictEqual(calls.length, 2);
+    assert.strictEqual(calls.length, 4);
     assert.match(calls[0], /^close bw-a: .*abc1234/);
     assert.strictEqual(calls[1], 'unlabel bw-a dispatch-needs-merge');
+    assert.strictEqual(calls[2], 'meta bw-a merged_commit=abc1234');
+    assert.strictEqual(calls[3], '+dispatch-cleanup-pending bw-a');
   });
 
   test('merged bead in any other dispatch state: flagged, never closed', async () => {
@@ -102,14 +104,17 @@ suite('watchMerges: merge queue merges (bw-rdcs.6)', () => {
     return { ...fakeGit(merged), async isOnMain(commit) { return onMain.includes(commit); } };
   }
 
-  test('a bead the queue landed (merged_commit on main) but did not get to close is closed citing that commit, not flagged', async () => {
+  test('a bead the queue landed (merged_commit on main) but did not get to close is closed citing that commit, not flagged, and dispatch-cleanup-pending marks it for the reconciler (bw-ftbk)', async () => {
     const calls: string[] = [];
     const bead = held('bw-q', 'dispatch-merging', { metadata: { merged_commit: 'sq1' } });
     const out = await watchMerges([bead], fakeBackend(calls), gitWith({}, ['sq1']));
     assert.deepStrictEqual(out, [{ kind: 'closed', id: 'bw-q', commit: 'sq1' }]);
     assert.match(calls[0], /^close bw-q: .*sq1.*merge queue/);
     assert.strictEqual(calls[1], 'unlabel bw-q dispatch-merging');
-    assert.strictEqual(calls.length, 2);
+    // merged_commit already recorded as sq1 (the queue stamped it before this bead's close ever
+    // failed), so only the label is added here -- no redundant metadata write.
+    assert.strictEqual(calls[2], '+dispatch-cleanup-pending bw-q');
+    assert.strictEqual(calls.length, 3);
   });
 
   test('bw-tugd: a close rejected after the queue already landed it (still blocked) does not leave the bead silently dispatch-merging -- it is surfaced in Needs You with the close error', async () => {

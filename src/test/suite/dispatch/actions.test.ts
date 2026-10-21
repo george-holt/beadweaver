@@ -1009,18 +1009,19 @@ suite('DispatchActions.confirmAlreadyMerged (bw-buqh)', () => {
     });
     const r = await actions.confirmAlreadyMerged('bw-f');
     assert.deepStrictEqual(r, { confirmed: true, commit: 'sha1' });
-    assert.deepStrictEqual(backend.writes, ['meta merged_commit', 'close Merged to main in sha1; confirmed already merged by the human.', 'remove dispatch-failed']);
+    assert.deepStrictEqual(backend.writes, ['meta merged_commit', 'close Merged to main in sha1; confirmed already merged by the human.', 'remove dispatch-failed', 'add dispatch-cleanup-pending']);
     assert.strictEqual(backend.issue.status, 'closed');
-    assert.deepStrictEqual(backend.issue.labels, []);
+    assert.deepStrictEqual(backend.issue.labels, ['dispatch-cleanup-pending']);
   });
 
-  test('a dispatch-human bead: dispatch-human is the label removed, not dispatch-failed', async () => {
+  test('a dispatch-human bead: dispatch-human is the label removed, not dispatch-failed; dispatch-cleanup-pending marks it for the reconciler (bw-ftbk)', async () => {
     const { backend, actions } = make(bead('bw-h', { status: 'in_progress', title: 'Title of bw-h', labels: ['dispatch-human'] }), {
       mergeRecoveryGit: { findCommitsByMessage: async () => ['sha1'] },
       confirmAlreadyMerged: async () => 'sha1',
     });
     assert.deepStrictEqual(await actions.confirmAlreadyMerged('bw-h'), { confirmed: true, commit: 'sha1' });
-    assert.deepStrictEqual(backend.writes, ['meta merged_commit', 'close Merged to main in sha1; confirmed already merged by the human.', 'remove dispatch-human']);
+    assert.deepStrictEqual(backend.writes, ['meta merged_commit', 'close Merged to main in sha1; confirmed already merged by the human.', 'remove dispatch-human', 'add dispatch-cleanup-pending']);
+    assert.deepStrictEqual(backend.issue.labels, ['dispatch-cleanup-pending']);
   });
 
   test('several commits match (ambiguous): all are offered to the human, and the one picked is stamped', async () => {
@@ -1093,21 +1094,32 @@ suite('DispatchActions.confirmMergedUnverified (bw-jvwf)', () => {
     );
     const r = await actions.confirmMergedUnverified('bw-f');
     assert.deepStrictEqual(r, { confirmed: true, commit: 'sha1' });
-    assert.deepStrictEqual(backend.writes, ['close Merged to main in sha1; accepted unverified by george.', 'remove dispatch-failed', 'remove dispatch-submitted', 'unset failure_reason', 'unset verify']);
+    assert.deepStrictEqual(backend.writes, [
+      'close Merged to main in sha1; accepted unverified by george.',
+      'remove dispatch-failed',
+      'remove dispatch-submitted',
+      'unset failure_reason',
+      'unset verify',
+      'meta merged_commit',
+      'add dispatch-cleanup-pending',
+    ]);
     assert.strictEqual(backend.issue.status, 'closed');
-    assert.deepStrictEqual(backend.issue.labels, []);
+    assert.deepStrictEqual(backend.issue.labels, ['dispatch-cleanup-pending']);
     assert.strictEqual(backend.issue.metadata?.failure_reason, undefined);
     assert.strictEqual(backend.issue.metadata?.verify, undefined);
+    assert.strictEqual(backend.issue.metadata?.merged_commit, 'sha1');
     assert.strictEqual(backend.issue.notes, 'Merged to main in sha1; accepted unverified by george.');
   });
 
-  test('confirmed with no stale metadata to clear: no unset write beyond the close and the label removal', async () => {
+  test('confirmed with no stale metadata to clear: merged_commit is stamped (this close never had it) and dispatch-cleanup-pending marks it for the reconciler (bw-ftbk)', async () => {
     const { backend, actions } = make(bead('bw-h', { status: 'in_progress', labels: ['dispatch-human'], metadata: { merged_unverified: 'sha2' } }), {
       confirmMergedUnverified: async () => true,
       reviewer: () => 'george',
     });
     assert.deepStrictEqual(await actions.confirmMergedUnverified('bw-h'), { confirmed: true, commit: 'sha2' });
-    assert.deepStrictEqual(backend.writes, ['close Merged to main in sha2; accepted unverified by george.', 'remove dispatch-human']);
+    assert.deepStrictEqual(backend.writes, ['close Merged to main in sha2; accepted unverified by george.', 'remove dispatch-human', 'meta merged_commit', 'add dispatch-cleanup-pending']);
+    assert.strictEqual(backend.issue.metadata?.merged_commit, 'sha2');
+    assert.deepStrictEqual(backend.issue.labels, ['dispatch-cleanup-pending']);
   });
 });
 

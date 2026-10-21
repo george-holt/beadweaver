@@ -42,6 +42,21 @@ function run(cwd: string, args: string[]): Promise<GitResult> {
 
 const exists = (p: string): Promise<boolean> => fs.stat(p).then(() => true, () => false);
 
+/*
+ * Tracked tool-config paths a local agent/tool (e.g. the Codex CLI) rewrites in place on every
+ * run without ever committing the change (bw-ftbk: every worktree's .codex/config.toml carries
+ * the same uncommitted diff, stamping a shell_environment_policy block). Left unfiltered, that
+ * makes `worktreeDirty` report every such worktree as dirty forever, which left closed,
+ * fully-merged beads' worktrees stuck behind R3's "worktree is dirty" skip
+ * (docs/design/conventions.md#reconcile-lite-bw-rzuv1) with no retry that could ever clear it. A
+ * porcelain line that is a plain modification (not an add, delete, rename or untracked file --
+ * exactly ` M`) to one of these exact, repo-relative paths is not unowned work-in-progress:
+ * discarding that one file's local edit on removal (removeWorktree is `--force`) is safe and
+ * expected, since the tool rewrites it again next run.
+ */
+export const ALLOWED_DIRTY_PATHS = new Set(['.codex/config.toml']);
+const isAllowedDirtyLine = (line: string): boolean => line.slice(0, 2) === ' M' && ALLOWED_DIRTY_PATHS.has(line.slice(3).replace(/\\/g, '/'));
+
 /** @param cwd any directory in the repository (the main checkout or a bead worktree) */
 export function gitMergeGit(cwd: string, mainRef = 'main'): MergeGit {
   const isAncestor = async (a: string, b: string) => (await run(cwd, ['merge-base', '--is-ancestor', a, b])).code === 0;
@@ -169,6 +184,32 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
       return (await run(repo, ['merge-base', '--is-ancestor', commit, ref])).code === 0;
     },
 
+    // Cheap, local, no-fetch existence checks (bw-ftbk): the reconciler's pre-filter for whether a closed
+    // bead not already dispatch-cleanup-pending has anything left worth the more expensive checks below.
+    async worktreeExists(dir) {
+      return exists(path.join(dir, '.git'));
+    },
+    async branchExists(branch) {
+      return (await run(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).code === 0;
+    },
+
+    /**
+     * `branch`'s own tip when it is reachable from `main` (bw-ftbk), else undefined: `isOnMain`'s
+     * counterpart for a bead that was closed WITHOUT the queue's own squash ever recording
+     * `merged_commit` for it (a raw `bd close`, or any close path this file does not control) -- a
+     * fast-forward merge, or a bead with no commits of its own, leaves the branch tip itself on main.
+     * A squash-merged branch's tip is never an ancestor of main (see this file's own header comment),
+     * so this never double-counts what `isOnMain(merged_commit)` already proves.
+     */
+    async branchMergedTip(branch) {
+      const tip = await run(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
+      if (tip.code !== 0 || tip.stdout === '') {
+        return undefined;
+      }
+      const ref = await freshMainRef();
+      return (await run(repo, ['merge-base', '--is-ancestor', tip.stdout, ref])).code === 0 ? tip.stdout : undefined;
+    },
+
     // A folder without its own `.git` link is not a worktree but what a failed removal left behind (git
     // dropped the worktree, a locked file kept the rest, bw-ezvg). git run there would walk up to the main
     // checkout, so it is neither dirty nor removable by git: it is deleted as plain files.
@@ -177,7 +218,10 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
         return false;
       }
       const status = await run(dir, ['status', '--porcelain', '--untracked-files=all']);
-      return status.code !== 0 || status.stdout !== ''; // unreadable counts as dirty: removal is --force
+      if (status.code !== 0) {
+        return true; // unreadable counts as dirty: removal is --force
+      }
+      return status.stdout.split('\n').filter((line) => line !== '').some((line) => !isAllowedDirtyLine(line));
     },
 
     async removeWorktree(dir) {

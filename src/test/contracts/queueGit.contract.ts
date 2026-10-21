@@ -151,6 +151,25 @@ export const queueGitScenarios: ContractScenario[] = [
     },
   },
   {
+    title: 'an allow-listed tool-config edit alone is not worktree dirt, but it does not mask real dirt alongside it (bw-ftbk)',
+    run: async (w) => {
+      const { dir } = w.makeBead('bw-k', 'k.txt');
+      w.makeAllowedDirty(dir, '.codex/config.toml');
+      assert.strictEqual(await w.git.worktreeDirty(dir), false);
+      w.makeUntracked(dir, 'scratch.txt');
+      assert.strictEqual(await w.git.worktreeDirty(dir), true);
+    },
+  },
+  {
+    title: 'removeWorktree discards a worktree left dirty by nothing but an allow-listed tool-config edit (bw-ftbk)',
+    run: async (w) => {
+      const { dir } = w.makeBead('bw-y', 'y.txt');
+      w.makeAllowedDirty(dir, '.codex/config.toml');
+      await w.git.removeWorktree(dir);
+      assert.strictEqual(w.folderExists(dir), false);
+    },
+  },
+  {
     title: 'removeWorktree removes the folder, even a dirty one, and is fine when it is already gone',
     run: async (w) => {
       const { dir } = w.makeBead('bw-w', 'w.txt');

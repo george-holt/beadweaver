@@ -1,4 +1,5 @@
 import { Issue } from '../../backend/types';
+import { ALLOWED_DIRTY_PATHS } from '../../dispatch/mergeGit';
 import { LandResult, QueueGit, RebaseResult } from '../../dispatch/mergeQueue';
 import { ChangedFile, VerifyWorkspace } from '../../dispatch/verify';
 import { ContractWorld } from '../contracts/world';
@@ -98,7 +99,26 @@ export class FakeRepo implements ContractWorld {
 
     worktreeDirty: async (dir) => {
       const w = this.worktrees.get(dir);
-      return this.folders.has(dir) && w !== undefined && w.linked && w.untracked.size > 0;
+      if (!this.folders.has(dir) || w === undefined || !w.linked) return false;
+      for (const f of w.untracked) {
+        if (!ALLOWED_DIRTY_PATHS.has(f)) return true;
+      }
+      return false;
+    },
+
+    worktreeExists: async (dir) => {
+      const w = this.worktrees.get(dir);
+      return this.folders.has(dir) && w !== undefined && w.linked;
+    },
+
+    branchExists: async (branch) => this.branches.has(branch),
+
+    branchMergedTip: async (branch) => {
+      const tip = this.branches.get(branch);
+      if (tip === undefined) {
+        return undefined;
+      }
+      return this.ancestors(this.main).has(tip) ? tip : undefined;
     },
 
     removeWorktree: async (dir) => {
@@ -268,6 +288,9 @@ export class FakeRepo implements ContractWorld {
   remoteBranchExists = (branch: string): boolean => this.remoteBranches.has(branch);
   folderExists = (dir: string): boolean => this.folders.has(dir);
   makeUntracked = (dir: string, file: string): void => void this.worktrees.get(dir)?.untracked.add(file);
+  /** Modelled the same as `makeUntracked` (this fake does not distinguish a modified tracked file from an
+   * untracked one): `worktreeDirty` tells the two apart by path, filtering `ALLOWED_DIRTY_PATHS` out. */
+  makeAllowedDirty = (dir: string, file: string): void => void this.worktrees.get(dir)?.untracked.add(file);
   dropWorktree = (dir: string): void => {
     this.folders.delete(dir);
     this.worktrees.delete(dir);
@@ -281,6 +304,21 @@ export class FakeRepo implements ContractWorld {
   /** Pretends a verify run already left logs for `id` (bw-fgum), so a test can assert `removeVerifyLogs` clears them. */
   makeVerifyLog = (id: string): void => void this.verifyLogs.add(id);
   verifyLogExists = (id: string): boolean => this.verifyLogs.has(id);
+  /**
+   * Test-only (bw-ftbk, not part of ContractWorld): fast-forwards main AND origin straight to
+   * `branch`'s own tip commit -- the one merge shape `land()` cannot produce (it always squashes
+   * onto a NEW commit, so a squashed branch's tip is never literally main's). Lets a test put the
+   * fake in the one state `branchMergedTip` exists to recognise: a bead with no commits of its own,
+   * or one fast-forward-merged outside the queue, whose branch tip IS main.
+   */
+  fastForwardMain = (branch: string): void => {
+    const tip = this.branches.get(branch);
+    if (tip === undefined) {
+      throw new Error(`fastForwardMain: unknown branch ${branch}`);
+    }
+    this.main = tip;
+    this.origin = tip;
+  };
   /** From now on, the next `times` pushes to main fail before they start succeeding again; no argument means forever (bw-hvjk). */
   rejectPushesToMain = (times: number = Infinity): void => {
     this.pushesRejectedRemaining = times;

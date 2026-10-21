@@ -82,6 +82,31 @@ function main() {
       discard(worktreePath, branch);
     });
 
+    record(
+      '13b. bw-ftbk: a local, uncommitted edit confined to .codex/config.toml does not refuse retirement, unlike real dirt',
+      () => {
+        // .codex/config.toml must already be TRACKED (on master, before the claim) for a local
+        // rewrite of it to show up as a plain modification (` M`), the one porcelain shape
+        // isWorktreeClean()'s allow-list tolerates -- a brand-new untracked file at the same path
+        // would still refuse retirement, same as scenario 13.
+        fs.mkdirSync(path.join(sandbox, '.codex'), { recursive: true });
+        fs.writeFileSync(path.join(sandbox, '.codex', 'config.toml'), '[features]\nhooks = true\n');
+        git(['-C', sandbox, 'add', '.codex/config.toml']);
+        git(['-C', sandbox, 'commit', '-q', '-m', 'add .codex/config.toml']);
+
+        const { id, branch, worktreePath } = claimCommitMerge('session-R2b', 'Tool-config drift');
+        release(id, 'session-R2b');
+        close(id);
+        fs.writeFileSync(path.join(worktreePath, '.codex', 'config.toml'), '[features]\nhooks = true\n\n[shell_environment_policy]\ninherit = "core"\n');
+
+        const result = retireWorkspaces(sandbox, { execute: true });
+        const retired = result.retired.find((r) => r.beadId === id);
+        assert.ok(retired, `expected ${id} to be retired despite the tool-config edit; skipped: ${JSON.stringify(result.skipped)}`);
+        assert.ok(!fs.existsSync(worktreePath), 'worktree directory should be gone');
+        assert.strictEqual(git(['-C', sandbox, 'branch', '--list', branch]).trim(), '', 'branch should be deleted');
+      }
+    );
+
     record('14. sabotage: unmerged branch refuses retirement', () => {
       const { id, branch, worktreePath } = claimCommitMerge('session-R3', 'Unmerged branch', { skipMerge: true });
       release(id, 'session-R3');

@@ -494,6 +494,91 @@ suite('MergeQueue (in-memory repo)', () => {
     });
   });
 
+  suite('unlabeledCleanupFacts / markUnlabeledCleanupPending (bw-ftbk)', () => {
+    /** A bead closed OUTSIDE the queue entirely (a raw `bd close`, or any close action from before
+     * bw-ftbk): never labeled dispatch-cleanup-pending, `over.metadata` decides what it recorded. */
+    function closedOutsideQueue(id: string, wt: string, over: Partial<Issue> = {}) {
+      return bead(id, wt, { status: 'closed', labels: [], ...over });
+    }
+
+    test('a squash-merged bead whose recorded merged_commit IS on main: eligible, and marking it adds the label', async () => {
+      const { dir: wt, branch } = repo.makeBead('bw-k', 'k.txt');
+      const land = await repo.git.land(branch, 'Title of bw-k (bw-k)');
+      assert.ok(land.ok);
+      const backend = memoryBackend([closedOutsideQueue('bw-k', wt, { metadata: { git_branch: branch, git_worktree_path: wt, merged_commit: (land as { commit: string }).commit } })]);
+      const q = queueFor(backend);
+
+      const facts = await q.unlabeledCleanupFacts(backend.all.get('bw-k') as Issue);
+      assert.deepStrictEqual(facts, { hasLeftover: true, commit: (land as { commit: string }).commit, worktreeDirty: false });
+
+      await q.markUnlabeledCleanupPending('bw-k');
+      assert.deepStrictEqual((backend.all.get('bw-k') as Issue).labels, ['dispatch-cleanup-pending']);
+      assert.strictEqual((backend.all.get('bw-k') as Issue).metadata?.merged_commit, (land as { commit: string }).commit);
+    });
+
+    test('a fast-forward-merged bead: no merged_commit recorded, but its branch tip is on main -- still eligible', async () => {
+      const { dir: wt, branch } = repo.makeBead('bw-j', 'j.txt');
+      repo.fastForwardMain(branch); // the one merge shape the queue's own squash-only `land` never produces
+      const backend = memoryBackend([closedOutsideQueue('bw-j', wt, { metadata: { git_branch: branch, git_worktree_path: wt } })]);
+      const q = queueFor(backend);
+
+      const facts = await q.unlabeledCleanupFacts(backend.all.get('bw-j') as Issue);
+      assert.strictEqual(facts.hasLeftover, true);
+      assert.strictEqual(facts.commit, repo.branchTip(branch));
+
+      await q.markUnlabeledCleanupPending('bw-j');
+      assert.deepStrictEqual((backend.all.get('bw-j') as Issue).labels, ['dispatch-cleanup-pending']);
+      assert.strictEqual((backend.all.get('bw-j') as Issue).metadata?.merged_commit, repo.branchTip(branch));
+    });
+
+    test('a squash-merged bead with NEITHER merged_commit recorded NOR a branch tip on main: not eligible, never guessed (bw-reme.10-shaped)', async () => {
+      const { dir: wt, branch } = repo.makeBead('bw-r', 'r.txt');
+      await repo.git.land(branch, 'Title of bw-r (bw-r)'); // squashed: the branch's own tip never becomes an ancestor
+      const backend = memoryBackend([closedOutsideQueue('bw-r', wt, { metadata: { git_branch: branch, git_worktree_path: wt } })]);
+      const q = queueFor(backend);
+
+      const facts = await q.unlabeledCleanupFacts(backend.all.get('bw-r') as Issue);
+      assert.deepStrictEqual(facts, { hasLeftover: true, commit: undefined, worktreeDirty: false });
+
+      await assert.rejects(q.markUnlabeledCleanupPending('bw-r'), /provably on main/);
+      assert.deepStrictEqual((backend.all.get('bw-r') as Issue).labels, []);
+    });
+
+    test('a dirty leftover worktree: eligible (fast-forward-merged) but not markable until it is clean', async () => {
+      const { dir: wt, branch } = repo.makeBead('bw-d2', 'd2.txt');
+      repo.fastForwardMain(branch); // provably merged, so the dirty check is what actually blocks it
+      repo.makeUntracked(wt, 'scratch.txt');
+      const backend = memoryBackend([closedOutsideQueue('bw-d2', wt, { metadata: { git_branch: branch, git_worktree_path: wt } })]);
+      const q = queueFor(backend);
+
+      const facts = await q.unlabeledCleanupFacts(backend.all.get('bw-d2') as Issue);
+      assert.strictEqual(facts.commit, repo.branchTip(branch));
+      assert.strictEqual(facts.worktreeDirty, true);
+      await assert.rejects(q.markUnlabeledCleanupPending('bw-d2'), /uncommitted or untracked/);
+      assert.deepStrictEqual((backend.all.get('bw-d2') as Issue).labels, []);
+    });
+
+    test('worktree and branch both already gone: not a leftover, nothing to mark', async () => {
+      const { dir: wt, branch } = repo.makeBead('bw-g2', 'g2.txt');
+      repo.dropWorktree(wt);
+      await repo.git.removeBranch(branch);
+      const backend = memoryBackend([closedOutsideQueue('bw-g2', wt, { metadata: { git_branch: branch, git_worktree_path: wt } })]);
+      const q = queueFor(backend);
+
+      assert.deepStrictEqual(await q.unlabeledCleanupFacts(backend.all.get('bw-g2') as Issue), { hasLeftover: false, worktreeDirty: false });
+      await q.markUnlabeledCleanupPending('bw-g2'); // no-op, must not throw
+      assert.deepStrictEqual((backend.all.get('bw-g2') as Issue).labels, []);
+    });
+
+    test('a bead already dispatch-cleanup-pending, or no longer closed: markUnlabeledCleanupPending is a no-op', async () => {
+      const { dir: wt, branch } = repo.makeBead('bw-p2', 'p2.txt');
+      const backend = memoryBackend([closedOutsideQueue('bw-p2', wt, { labels: ['dispatch-cleanup-pending'], metadata: { git_branch: branch, git_worktree_path: wt } })]);
+      const q = queueFor(backend);
+      await q.markUnlabeledCleanupPending('bw-p2');
+      assert.deepStrictEqual((backend.all.get('bw-p2') as Issue).labels, ['dispatch-cleanup-pending'], 'untouched -- R3 owns it now, not this method');
+    });
+  });
+
   suite('bw-hvjk: land recovery (retry, rebase, auto-resolve)', () => {
     function queueWith(backend: QueueBackend, over: Partial<MergeQueueDeps> = {}): MergeQueue {
       return new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, ...over });

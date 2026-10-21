@@ -247,6 +247,8 @@ suite('system events: reconciler repairs (bw-vayz.3)', () => {
           const b = beads.find((x) => x.id === id) as Issue;
           b.labels = (b.labels ?? []).filter((l) => l !== 'dispatch-cleanup-pending');
         },
+        unlabeledCleanupFacts: async () => ({ hasLeftover: false, worktreeDirty: false }),
+        markUnlabeledCleanupPending: async () => undefined,
         ...opts.queue,
       },
     };
@@ -321,6 +323,9 @@ suite('system events: merged (bw-vayz.3)', () => {
       land: async () => ({ ok: true, commit: 'sq1' }),
       isOnMain: async (c) => c === 'sq1',
       worktreeDirty: async () => false,
+      worktreeExists: async () => false,
+      branchExists: async () => false,
+      branchMergedTip: async () => undefined,
       removeWorktree: async () => undefined,
       removeBranch: async () => undefined,
       removeVerifyLogs: async () => undefined,

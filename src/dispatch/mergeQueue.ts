@@ -14,6 +14,7 @@ import {
   LABEL_FAILED,
   LABEL_MERGING,
   LABEL_PARKED,
+  markCleanupPending,
   META_AUTO_RESOLVED_CONFLICT,
   META_BRANCH_COMMIT_COUNT,
   META_FAILURE_REASON,
@@ -53,6 +54,12 @@ export interface QueueGit {
   isOnMain(commit: string): Promise<boolean>;
   /** The checkout at `dir` has uncommitted or untracked changes (removeWorktree would discard them); false when `dir` is gone. */
   worktreeDirty(dir: string): Promise<boolean>;
+  /** `dir` is a worktree git still knows about (bw-ftbk): cheap, local, no git-status read. */
+  worktreeExists(dir: string): Promise<boolean>;
+  /** `branch` exists locally (bw-ftbk): cheap, local, no fetch. */
+  branchExists(branch: string): Promise<boolean>;
+  /** `branch`'s own tip when it is reachable from `main`, else undefined (bw-ftbk): see mergeGit.ts's own doc comment. */
+  branchMergedTip(branch: string): Promise<string | undefined>;
   removeWorktree(dir: string): Promise<void>;
   /** Delete the branch locally and on origin; absent branches are fine. */
   removeBranch(branch: string): Promise<void>;
@@ -226,6 +233,61 @@ export class MergeQueue {
     }
     await this.cleanup(issue);
     await backend.removeLabel(id, LABEL_CLEANUP_PENDING);
+  }
+
+  /**
+   * What the reconciler needs to decide whether a CLOSED bead that is NOT already
+   * `dispatch-cleanup-pending` still has a leftover workspace worth marking for cleanup (bw-ftbk):
+   * every close path other than this file's own `finish()` (a raw `bd close`, or a close action
+   * written before this fix) can leave one behind forever, since `retryCleanup` above is never
+   * reached until a bead already carries the label. `hasLeftover` is a cheap, local check (the
+   * worktree directory or the branch still exists); a bead that fails it needs no further, network
+   * git calls. `commit` is only computed when `hasLeftover` is true: the bead's own recorded
+   * `merged_commit` if it is on main, else `branch`'s own tip if THAT is on main (a fast-forward
+   * merge, or a bead with no commits of its own) -- undefined when neither proves it, which a
+   * caller must treat as "leave it alone", not "not merged yet" (a `merged_commit` that is NOT on
+   * main is a sign something is wrong -- see bw-dcyz -- not a safe-to-ignore absence).
+   */
+  async unlabeledCleanupFacts(issue: Issue): Promise<{ hasLeftover: boolean; commit?: string; worktreeDirty: boolean }> {
+    const { git } = this.deps;
+    const dir = text(issue.metadata?.git_worktree_path);
+    const branch = text(issue.metadata?.git_branch) || `bead/${issue.id}`;
+    const hasLeftover = (dir !== '' && (await git.worktreeExists(dir))) || (await git.branchExists(branch));
+    if (!hasLeftover) {
+      return { hasLeftover: false, worktreeDirty: false };
+    }
+    const recorded = text(issue.metadata?.[META_MERGED_COMMIT]);
+    const commit = recorded !== '' && (await git.isOnMain(recorded)) ? recorded : await git.branchMergedTip(branch);
+    const worktreeDirty = dir !== '' && (await git.worktreeDirty(dir));
+    return { hasLeftover, commit, worktreeDirty };
+  }
+
+  /**
+   * Finishes what the reconciler's `mark-cleanup-pending` proposal decided (bw-ftbk): re-reads the
+   * bead and re-derives `unlabeledCleanupFacts` itself rather than trusting the caller's possibly
+   * stale snapshot (the same idiom `retryCleanup` already uses). Silently does nothing when the
+   * bead is no longer closed-and-unlabeled (something else already handled it) or no longer has a
+   * leftover to clean up; throws -- so the reconciler backs off and retries -- when it still has
+   * one but is not (or no longer) safely markable.
+   */
+  async markUnlabeledCleanupPending(id: string): Promise<void> {
+    const { backend } = this.deps;
+    const issue = await backend.show(id);
+    if (issue.status !== 'closed' || (issue.labels ?? []).includes(LABEL_CLEANUP_PENDING)) {
+      return;
+    }
+    const facts = await this.unlabeledCleanupFacts(issue);
+    if (!facts.hasLeftover) {
+      return;
+    }
+    if (facts.commit === undefined) {
+      throw new Error(`${id}: neither its recorded merged_commit nor its branch's own tip is provably on main; not marking it`);
+    }
+    if (facts.worktreeDirty) {
+      throw new Error(`${id}: its worktree has uncommitted or untracked changes; not marking it`);
+    }
+    const recorded = text(issue.metadata?.[META_MERGED_COMMIT]);
+    await markCleanupPending(backend, id, facts.commit, recorded === '' ? undefined : recorded);
   }
 
   /** Remove the bead's worktree, branch and verify-run logs. The one implementation, shared by `finish` and `retryCleanup`. */

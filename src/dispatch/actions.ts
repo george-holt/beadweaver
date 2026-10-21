@@ -24,6 +24,7 @@ import {
   LABEL_RUNNING,
   LABEL_SUBMITTED,
   LABEL_VERIFYING,
+  markCleanupPending,
   META_DISPATCH_SESSION,
   META_DX_NOTE,
   META_DX_RATING,
@@ -804,6 +805,9 @@ export class DispatchActions {
         await backend.removeLabel(id, label);
       }
     }
+    // This close bypasses the merge queue's own `finish()`, so nothing has removed the bead's
+    // worktree/branch yet (bw-ftbk): mark it for the reconciler's R3 to pick up.
+    await markCleanupPending(backend, id, chosen, chosen);
     await this.deps.events?.record(id, { kind: 'state', to: 'merged' });
     this.deps.refresh();
     await this.stamp(id, 'confirm-already-merged', prompted);
@@ -843,6 +847,9 @@ export class DispatchActions {
         await backend.unsetMetadata(id, key);
       }
     }
+    // This close bypasses the merge queue's own `finish()`, so nothing has removed the bead's
+    // worktree/branch yet (bw-ftbk): mark it for the reconciler's R3 to pick up.
+    await markCleanupPending(backend, id, commit, typeof meta[META_MERGED_COMMIT] === 'string' ? meta[META_MERGED_COMMIT] : undefined);
     await this.deps.events?.record(id, { kind: 'state', to: 'merged' });
     this.deps.refresh();
     await this.stamp(id, 'confirm-merged-unverified', prompted);

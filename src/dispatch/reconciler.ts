@@ -55,6 +55,10 @@ export interface ReconcileQueue {
   process(issues: readonly Issue[]): Promise<QueueOutcome[]>;
   cleanupFacts(issue: Issue): Promise<{ mergedOnMain: boolean; worktreeDirty: boolean }>;
   retryCleanup(id: string): Promise<void>;
+  /** bw-ftbk: facts for R3b (`markCleanupPendingRule`), a closed bead not yet `dispatch-cleanup-pending`. */
+  unlabeledCleanupFacts(issue: Issue): Promise<{ hasLeftover: boolean; commit?: string; worktreeDirty: boolean }>;
+  /** bw-ftbk: applies R3b's `mark-cleanup-pending` proposal. */
+  markUnlabeledCleanupPending(id: string): Promise<void>;
 }
 
 export interface ReconcilerPorts {
@@ -208,6 +212,7 @@ export class Reconciler {
     const now = this.ports.now();
     const live = this.ports.live(issues);
     const cleanup = await this.cleanupFactsFor(issues);
+    const unlabeledCleanup = await this.unlabeledCleanupFactsFor(issues);
     const mainSha = await this.mainShaIfNeeded(issues);
     const present = new Set(issues.map((i) => i.id));
     for (const map of [this.notLiveSince, this.lastProposal, this.backoff] as Map<string, unknown>[]) {
@@ -234,7 +239,7 @@ export class Reconciler {
 
     const offers = new Map<string, string>();
     for (const issue of issues) {
-      const proposal = this.propose(issue, live, now, cleanup.get(issue.id), mainSha);
+      const proposal = this.propose(issue, live, now, cleanup.get(issue.id), mainSha, unlabeledCleanup.get(issue.id));
       this.report(issue.id, proposal);
       if (proposal.mode === 'offer') {
         offers.set(issue.id, proposal.reason);
@@ -320,6 +325,40 @@ export class Reconciler {
     return out;
   }
 
+  /**
+   * R3b facts (bw-ftbk): for each CLOSED bead that is NOT already `dispatch-cleanup-pending` but
+   * recorded a workspace (`git_worktree_path` or `git_branch` metadata -- every bead the dispatch
+   * system ever gave a worktree carries one of these forever, even long after a normal cleanup
+   * already removed it), whether it still has a leftover worth marking. `queue.unlabeledCleanupFacts`
+   * itself does the cheap, local existence pre-check first, so the common case (cleaned up ages ago)
+   * costs one local git call, not a fetch -- a bead whose facts cannot be read is left out (the rule
+   * then falls through to the ordinary `skip('none', 'closed')`, same as having no recorded
+   * workspace at all).
+   */
+  private async unlabeledCleanupFactsFor(issues: readonly Issue[]): Promise<Map<string, { hasLeftover: boolean; commit?: string; worktreeDirty: boolean }>> {
+    const out = new Map<string, { hasLeftover: boolean; commit?: string; worktreeDirty: boolean }>();
+    const queue = this.ports.queue;
+    if (!queue) {
+      return out;
+    }
+    for (const i of issues) {
+      if (i.status !== 'closed' || (i.labels ?? []).includes(LABEL_CLEANUP_PENDING)) {
+        continue;
+      }
+      const meta = i.metadata ?? {};
+      const hasWorkspaceRecord = (typeof meta.git_worktree_path === 'string' && meta.git_worktree_path !== '') || (typeof meta.git_branch === 'string' && meta.git_branch !== '');
+      if (!hasWorkspaceRecord) {
+        continue;
+      }
+      try {
+        out.set(i.id, await queue.unlabeledCleanupFacts(i));
+      } catch (err) {
+        this.ports.log(`${i.id}: could not read unlabeled cleanup facts: ${(err as Error).message}`);
+      }
+    }
+    return out;
+  }
+
   private setOffers(next: Map<string, string>): void {
     const same = next.size === this.offered.size && [...next.keys()].every((id) => this.offered.has(id));
     this.offered = next;
@@ -328,7 +367,14 @@ export class Reconciler {
     }
   }
 
-  private propose(issue: Issue, live: ReadonlySet<string>, now: number, cleanup?: { mergedOnMain: boolean; worktreeDirty: boolean }, mainSha?: string): Proposal {
+  private propose(
+    issue: Issue,
+    live: ReadonlySet<string>,
+    now: number,
+    cleanup?: { mergedOnMain: boolean; worktreeDirty: boolean },
+    mainSha?: string,
+    unlabeledCleanup?: { hasLeftover: boolean; commit?: string; worktreeDirty: boolean },
+  ): Proposal {
     return reconcileBead(issue, {
       mergedOnMain: cleanup?.mergedOnMain,
       worktreeDirty: cleanup?.worktreeDirty,
@@ -339,6 +385,9 @@ export class Reconciler {
       now,
       graceMs: this.ports.graceMs(),
       mainSha,
+      unlabeledHasLeftover: unlabeledCleanup?.hasLeftover,
+      unlabeledCommit: unlabeledCleanup?.commit,
+      unlabeledWorktreeDirty: unlabeledCleanup?.worktreeDirty,
     });
   }
 
@@ -377,8 +426,9 @@ export class Reconciler {
       return;
     }
     const freshCleanup = (await this.cleanupFactsFor([fresh])).get(id);
+    const freshUnlabeledCleanup = (await this.unlabeledCleanupFactsFor([fresh])).get(id);
     const freshMainSha = proposal.kind === 'un-park' ? await this.mainShaIfNeeded([fresh]) : undefined;
-    const again = this.propose(fresh, this.ports.live(issues.map((i) => (i.id === id ? fresh : i))), this.ports.now(), freshCleanup, freshMainSha);
+    const again = this.propose(fresh, this.ports.live(issues.map((i) => (i.id === id ? fresh : i))), this.ports.now(), freshCleanup, freshMainSha, freshUnlabeledCleanup);
     if (again.mode !== 'auto' || again.kind !== proposal.kind) {
       this.ports.log(`${id}: ${proposal.kind} not applied: on re-read it is ${again.kind} | ${again.mode} | ${again.reason}`);
       return;
@@ -400,6 +450,8 @@ export class Reconciler {
           const timeoutMs = this.ports.retryCleanupTimeoutMs?.() ?? DEFAULT_RETRY_CLEANUP_TIMEOUT_MS;
           await withTimeout(queue.retryCleanup(id), timeoutMs, `${id}: retry-cleanup did not finish within ${Math.round(timeoutMs / 1000)}s`);
         }
+      } else if (proposal.kind === 'mark-cleanup-pending') {
+        await this.ports.queue?.markUnlabeledCleanupPending(id);
       } else if (proposal.kind === 'un-park') {
         await this.ports.unpark?.(id);
       } else {

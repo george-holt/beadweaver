@@ -339,6 +339,16 @@ suite('Reconciler', () => {
           const b = beads.find((x) => x.id === id) as Issue;
           b.labels = (b.labels ?? []).filter((l) => l !== 'dispatch-cleanup-pending');
         },
+        unlabeledCleanupFacts: async () => ({ hasLeftover: false, worktreeDirty: false }),
+        markUnlabeledCleanupPending: async (id) => {
+          qcalls.push(`mark-cleanup-pending ${id}`);
+          const b = beads.find((x) => x.id === id) as Issue;
+          // Mirrors MergeQueue.markUnlabeledCleanupPending (bw-ftbk): stamps merged_commit too, since
+          // retryCleanup (R3) on the very next pass requires it, same as a cleanup-pending bead the
+          // queue's own finish() labelled.
+          b.metadata = { ...b.metadata, merged_commit: 'sq2' };
+          b.labels = [...(b.labels ?? []), 'dispatch-cleanup-pending'];
+        },
         ...q,
       };
       (r.rec as unknown as { ports: ReconcilerPorts }).ports.queue = queue;
@@ -433,6 +443,75 @@ suite('Reconciler', () => {
       await rec.check();
       assert.match(logs.join('\n'), /queue broke/);
       assert.deepStrictEqual(qcalls, ['cleanup bw-c']);
+    });
+
+    suite('R3b: closed, leftover, never labeled dispatch-cleanup-pending (bw-ftbk)', () => {
+      const unlabeled = (over: Partial<Issue> = {}): Issue =>
+        running({ id: 'bw-u', status: 'closed', labels: [], metadata: { git_worktree_path: 'C:/wt/bw-u', git_branch: 'bead/bw-u' }, ...over });
+
+      test('eligible: marked for cleanup, and a later pass finishes it through the ordinary R3 path', async () => {
+        const { rec, beads, qcalls } = withQueue([unlabeled()], {
+          unlabeledCleanupFacts: async () => ({ hasLeftover: true, commit: 'sq2', worktreeDirty: false }),
+        });
+        await rec.check();
+        assert.deepStrictEqual(qcalls, ['mark-cleanup-pending bw-u']);
+        assert.deepStrictEqual(beads[0].labels, ['dispatch-cleanup-pending']);
+
+        // The very next pass sees the label and goes through retryCleanup (R3) as normal.
+        await rec.check();
+        assert.deepStrictEqual(qcalls, ['mark-cleanup-pending bw-u', 'cleanup bw-u']);
+        assert.deepStrictEqual(beads[0].labels, []);
+      });
+
+      test('a closed bead with no recorded workspace at all is never even asked about (the vast majority of closed beads)', async () => {
+        const { rec, beads, qcalls } = withQueue([unlabeled({ metadata: {} })], {
+          unlabeledCleanupFacts: async () => {
+            throw new Error('should never be called: no recorded workspace');
+          },
+        });
+        await rec.check();
+        assert.deepStrictEqual(qcalls, []);
+        assert.deepStrictEqual(beads[0].labels, []);
+      });
+
+      test('nothing left to clean up: left alone, no label added', async () => {
+        const { rec, beads, qcalls } = withQueue([unlabeled()], {
+          unlabeledCleanupFacts: async () => ({ hasLeftover: false, worktreeDirty: false }),
+        });
+        await rec.check();
+        assert.deepStrictEqual(qcalls, []);
+        assert.deepStrictEqual(beads[0].labels, []);
+      });
+
+      test('not provably merged: left alone, never guessed', async () => {
+        const { rec, beads, qcalls } = withQueue([unlabeled()], {
+          unlabeledCleanupFacts: async () => ({ hasLeftover: true, commit: undefined, worktreeDirty: false }),
+        });
+        await rec.check();
+        assert.deepStrictEqual(qcalls, []);
+        assert.deepStrictEqual(beads[0].labels, []);
+      });
+
+      test('a leftover worktree with real dirt: left alone until it is clean', async () => {
+        const { rec, beads, qcalls } = withQueue([unlabeled()], {
+          unlabeledCleanupFacts: async () => ({ hasLeftover: true, commit: 'sq2', worktreeDirty: true }),
+        });
+        await rec.check();
+        assert.deepStrictEqual(qcalls, []);
+        assert.deepStrictEqual(beads[0].labels, []);
+      });
+
+      test('a failed mark backs off, same as a failed retry-cleanup', async () => {
+        const { rec, beads, logs } = withQueue([unlabeled()], {
+          unlabeledCleanupFacts: async () => ({ hasLeftover: true, commit: 'sq2', worktreeDirty: false }),
+          markUnlabeledCleanupPending: async () => {
+            throw new Error('bd unavailable');
+          },
+        });
+        await rec.check();
+        assert.deepStrictEqual(beads[0].labels, []);
+        assert.match(logs.join('\n'), /bw-u: apply failed.*bd unavailable/);
+      });
     });
   });
 });
