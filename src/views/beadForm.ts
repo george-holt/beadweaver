@@ -188,6 +188,31 @@ export const FORM_SCRIPT = `
   form.addEventListener('input', markEditing);
   form.addEventListener('change', markEditing);
 
+  // A real re-render replaces the whole page, which would put every textarea back to its CSS height
+  // (bw-zuwr). The resize handle writes an inline height; keep those in the webview's state, beside
+  // whatever else the page keeps there (the zoom level), and put them back on load for the same bead.
+  const sizeKey = id || 'create';
+  const textareaIds = ['bf-description', 'bf-acceptanceCriteria', 'bf-design', 'bf-notes'];
+  const savedSizes = (vscode.getState() || {}).textareaHeights;
+  const heights = savedSizes && savedSizes.key === sizeKey ? Object.assign({}, savedSizes.heights) : {};
+  textareaIds.forEach((tid) => {
+    const el = document.getElementById(tid);
+    if (el && typeof heights[tid] === 'string') { el.style.height = heights[tid]; }
+  });
+  if (typeof ResizeObserver === 'function') {
+    const observer = new ResizeObserver(() => {
+      let changed = false;
+      textareaIds.forEach((tid) => {
+        const el = document.getElementById(tid);
+        if (el && el.style.height && el.style.height !== heights[tid]) { heights[tid] = el.style.height; changed = true; }
+      });
+      if (changed) {
+        vscode.setState(Object.assign({}, vscode.getState(), { textareaHeights: { key: sizeKey, heights: heights } }));
+      }
+    });
+    textareaIds.forEach((tid) => { const el = document.getElementById(tid); if (el) { observer.observe(el); } });
+  }
+
   document.getElementById('bf-save').addEventListener('click', () => {
     hideBanner();
     vscode.postMessage({ type: 'save', id, mode, fields: gather() });

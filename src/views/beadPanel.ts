@@ -26,7 +26,8 @@ const RENDER_ANSWER_TIMEOUT_MS = 3000;
  * edited in place and Save posts one message, applied through `IssueActions` against a fresh
  * read (see `beadFormModel.ts`'s `planBeadSave` and docs/decisions.md "The bead panel is a single
  * editable form and posts messages" for the trust boundary). One tab per bead id; showing again
- * focuses it. Re-reads on every change event unless the form has unsaved edits (`editing`), in
+ * focuses it. Re-reads on every change event and redraws only when the read would draw a different
+ * page (bw-zuwr), and never while the form has unsaved edits (`editing`), in
  * which case the re-render is deferred so it never silently overwrites what the user is typing;
  * the next Save re-reads fresh anyway, so nothing stale is ever written. `editing` reaches the host
  * a postMessage round-trip after the edit, so a change-event re-render over a shown form first asks
@@ -41,6 +42,8 @@ export class BeadPanel {
   private hasRenderedOnce = false;
   private editing = false;
   private lastRenderedFields: BeadFormFields | undefined;
+  /** `contentOf` the page now shown, so a background read that would draw the same page is skipped (bw-zuwr). */
+  private shownContent: string | undefined;
   /** Whether the page now shown carries the form, whose script answers `canRender`. */
   private showingForm = false;
   /** A background re-render read and waiting on the form's `renderAnswer`. */
@@ -147,6 +150,11 @@ export class BeadPanel {
     if (seq !== this.renderSeq || (this.mode.kind === 'edit' && BeadPanel.open.get(this.mode.id) !== this)) {
       return;
     }
+    // Most change events are not about this bead (pollers notify unconditionally, bw-zuwr): a read that
+    // would draw exactly the page already shown neither reloads it nor claims it "changed elsewhere".
+    if (opts.background && this.hasRenderedOnce && this.contentOf(state) === this.shownContent) {
+      return;
+    }
     if (this.editing && this.hasRenderedOnce) {
       // Unsaved edits are in the open form; never overwrite them silently. Save always re-reads fresh anyway.
       void this.panel.webview.postMessage({ type: 'updated' });
@@ -170,9 +178,15 @@ export class BeadPanel {
     this.dropPendingRender();
     this.hasRenderedOnce = true;
     this.lastRenderedFields = fields;
+    this.shownContent = this.contentOf(state);
     this.showingForm = state.kind !== 'message';
     this.panel.title = state.kind === 'bead' ? state.issue.id : this.mode.kind === 'edit' ? this.mode.id : 'New Bead';
     this.panel.webview.html = renderBeadPanel(state, crypto.randomBytes(16).toString('hex'), this.stateOf);
+  }
+
+  /** The page `state` draws, minus its per-render nonce: equal content means an identical page, whatever part of the read changed. */
+  private contentOf(state: BeadPanelState): string {
+    return renderBeadPanel(state, undefined, this.stateOf);
   }
 
   private dropPendingRender(): void {

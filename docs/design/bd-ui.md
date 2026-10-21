@@ -60,7 +60,11 @@ the bead but never replaces a form holding unsaved edits: the host defers on its
 and since that flag arrives a postMessage round-trip after the edit, a re-render over a shown form
 first posts `canRender` and the page answers from its own synchronous dirty flag — set by any field
 input and by adding or removing a dependency row — refusing with the "changed elsewhere" banner, or
-agreeing and going `inert` until the new page lands so no edit can start in between (bw-eepf). Save,
+agreeing and going `inert` until the new page lands so no edit can start in between (bw-eepf). Most
+change events are not about this bead (pollers notify unconditionally), so a re-read that would draw
+exactly the page already shown is dropped: no reload, no `canRender`, no banner (bw-zuwr). A real
+redraw keeps textarea heights the user dragged: the page saves them in the webview's own state
+(`vscode.setState`, beside the zoom level) and restores them on load for the same bead. Save,
 Reload and Create replace the page directly. See
 [decisions.md](../decisions.md#the-bead-panel-is-a-single-editable-form-and-posts-messages-2026-10-17-bw-yzwf11)
 for the trust-boundary reversal this required, and the bead's own worth. Read-only context below

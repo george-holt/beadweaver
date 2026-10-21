@@ -120,6 +120,94 @@ suite('BeadPanel', () => {
   });
 });
 
+/**
+ * Counts every `webview.html` assignment and every message posted to the page; a `canRender` is
+ * answered `ok` at once, as an idle form would, so a background re-render that asks always lands.
+ */
+function watchPage(p: BeadPanel): { htmlSets: () => number; posted: { type?: unknown }[] } {
+  let html = p.panel.webview.html;
+  let sets = 0;
+  const posted: { type?: unknown; seq?: unknown }[] = [];
+  Object.defineProperty(p.panel.webview, 'html', {
+    configurable: true,
+    get: () => html,
+    set: (v: string) => {
+      sets += 1;
+      html = v;
+    },
+  });
+  (p.panel.webview as unknown as { postMessage: (m: unknown) => Promise<boolean> }).postMessage = async (m: unknown) => {
+    const msg = m as { type?: unknown; seq?: unknown };
+    posted.push(msg);
+    if (msg.type === 'canRender') {
+      void p.handleMessage({ type: 'renderAnswer', seq: msg.seq, ok: true });
+    }
+    return true;
+  };
+  return { htmlSets: () => sets, posted };
+}
+
+suite('BeadPanel: a background change event redraws only when the bead changed (bw-zuwr)', () => {
+  setup(() => vscode.commands.executeCommand('workbench.action.closeAllEditors'));
+  teardown(() => panels.splice(0).forEach((p) => p.panel.dispose()));
+
+  test('AC1: a change event whose fresh read is identical to what is shown does not replace the page', async () => {
+    const ev = new vscode.EventEmitter<void>();
+    const p = show('bw-same', backendOf(async (id) => issue(id, { description: 'unchanged' })), ev.event);
+    await sleep(80);
+    const w = watchPage(p);
+    ev.fire();
+    ev.fire();
+    await sleep(80);
+    assert.strictEqual(w.htmlSets(), 0, 'webview.html was not replaced');
+    assert.ok(!w.posted.some((m) => m.type === 'canRender'), JSON.stringify(w.posted));
+  });
+
+  test('AC2: a change event where the bead did change still re-renders the panel', async () => {
+    const ev = new vscode.EventEmitter<void>();
+    let title = 'Before';
+    const p = show('bw-diff', backendOf(async (id) => issue(id, { title })), ev.event);
+    await sleep(80);
+    const w = watchPage(p);
+    title = 'After';
+    ev.fire();
+    await sleep(80);
+    assert.strictEqual(w.htmlSets(), 1);
+    assert.ok(p.panel.webview.html.includes('value="After"'));
+  });
+
+  test('AC2: a change only in what the page shows beyond the fields (a new comment) still re-renders', async () => {
+    const ev = new vscode.EventEmitter<void>();
+    let comments: { id: string; text: string }[] = [];
+    const b = { ...backendOf(async (id) => issue(id)), comments: async () => comments } as unknown as IssueBackend;
+    const p = show('bw-cmt', b, ev.event);
+    await sleep(80);
+    const w = watchPage(p);
+    comments = [{ id: '1', text: 'a new comment' }];
+    ev.fire();
+    await sleep(80);
+    assert.strictEqual(w.htmlSets(), 1);
+    assert.ok(p.panel.webview.html.includes('a new comment'));
+  });
+
+  test('AC4: with unsaved edits, an unchanged read shows no "changed elsewhere" banner; a changed one still does', async () => {
+    const ev = new vscode.EventEmitter<void>();
+    let title = 'Same';
+    const p = show('bw-ed', backendOf(async (id) => issue(id, { title })), ev.event);
+    await sleep(80);
+    const w = watchPage(p);
+    await p.handleMessage({ type: 'editing', editing: true });
+    ev.fire();
+    await sleep(60);
+    assert.ok(!w.posted.some((m) => m.type === 'updated'), JSON.stringify(w.posted));
+    title = 'Changed';
+    ev.fire();
+    await sleep(60);
+    assert.ok(w.posted.some((m) => m.type === 'updated'), JSON.stringify(w.posted));
+    assert.strictEqual(w.htmlSets(), 0, 'the edited form is never replaced');
+  });
+});
+
 /** A minimal, valid `BeadFormFields`-shaped submission; tests override only what they care about. */
 const FIELDS = {
   title: 'Title bw-s',

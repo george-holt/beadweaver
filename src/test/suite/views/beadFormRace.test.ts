@@ -105,7 +105,7 @@ class Page {
       getElementById: (id: string) => this.ids.get(id) ?? null,
       createElement: () => new El(),
     };
-    new vm.Script(FORM_SCRIPT).runInContext(vm.createContext({ document, window: this.window, vscode: { postMessage } }));
+    new vm.Script(FORM_SCRIPT).runInContext(vm.createContext({ document, window: this.window, vscode: { postMessage, getState: () => undefined, setState: () => {} } }));
   }
   el(id: string): El & { querySelectorAll?: (sel: string) => El[] } {
     return this.ids.get(id)!;
