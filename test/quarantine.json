@@ -24,12 +24,6 @@
     "reason": "bw-fgxs decision.md, Options A (also bw-cpbw)."
   },
   {
-    "test": "pickBead drives the real quick pick",
-    "tier": "unit",
-    "bead": "bw-kqwm",
-    "reason": "bw-fgxs decision.md, Options A."
-  },
-  {
     "test": "panelLifecycle: the Dispatch panel offers the sidebar's create/close/undefer/new-child/delete and the ranking-mode toggle",
     "tier": "unit",
     "bead": "bw-afmf",

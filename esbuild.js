@@ -3,6 +3,8 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
+// Every bundle below minifies except under --watch (bw-aabv), so a dev build stays readable while
+// debugging and the shipped one is small; the sourcemaps still map either back to src/.
 const watch = process.argv.includes('--watch');
 
 /**
@@ -51,6 +53,7 @@ const extension = {
   platform: 'node',
   target: 'node20',
   sourcemap: true,
+  minify: !watch,
   logLevel: 'info',
   define: { __BW_BUILD__: JSON.stringify(identity) },
 };
@@ -64,6 +67,7 @@ const bw = {
   platform: 'node',
   target: 'node20',
   sourcemap: true,
+  minify: !watch,
   logLevel: 'info',
 };
 
@@ -78,6 +82,7 @@ const dispatchWebview = {
   jsx: 'automatic',
   jsxImportSource: 'preact',
   sourcemap: true,
+  minify: !watch,
   // beadweaverMark.css's @font-face references the woff2 font by url(); `copy` lets esbuild copy it into
   // dist/webview and rewrite that url() to the right relative path itself, rather than hand-matching one
   // (copyFonts, below, still places a copy at the fixed path other callers of the font may rely on).
@@ -99,6 +104,7 @@ const dependencyLayoutWebview = {
   platform: 'browser',
   target: 'es2022',
   sourcemap: true,
+  minify: !watch,
   logLevel: 'info',
 };
 

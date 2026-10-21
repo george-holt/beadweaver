@@ -42,8 +42,10 @@ suite('AC1: the compiled bundle exposes the commit hash and dirty flag it was bu
     const bundle = fs.readFileSync(path.join(ROOT, 'dist', 'extension.js'), 'utf8');
     // esbuild's `define` re-prints the object literal in its own style (unquoted keys, its own
     // spacing) rather than passing the JSON text through verbatim, so this matches loosely on the
-    // two values rather than on one exact JSON string.
-    const stamp = new RegExp(`commit:\\s*"${identity.commit}"[\\s\\S]{0,20}dirty:\\s*${identity.dirty}`);
+    // two values rather than on one exact JSON string. The minified build (bw-aabv) prints the
+    // boolean as `!0`/`!1`, so either spelling counts.
+    const dirty = identity.dirty ? '(?:true|!0)' : '(?:false|!1)';
+    const stamp = new RegExp(`commit:\\s*"${identity.commit}"[\\s\\S]{0,20}dirty:\\s*${dirty}`);
     assert.ok(stamp.test(bundle), `dist/extension.js does not contain a {commit: "${identity.commit}", dirty: ${identity.dirty}} build stamp`);
   });
 });
