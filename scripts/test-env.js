@@ -28,6 +28,8 @@ const ALLOW = [
   // bw-auda.5: a meta-test that spawns a runner script against a tiny fixture (not a real run of this
   // repo's own suite) sets this so the runner's shared-test-log reporter stays a no-op.
   'BW_TEST_LOG_DISABLE',
+  // bw-hgax: a meta-test's fixture quarantine list (scripts/quarantine.js), read where the run line is written.
+  'BW_QUARANTINE_FILE',
 ];
 const DENY = /^(CLAUDE_|BD_|BEADS_|ELECTRON_RUN_AS_NODE$)/i;
 const LEAK_HOOK = path.join(__dirname, 'leak-hook.js');

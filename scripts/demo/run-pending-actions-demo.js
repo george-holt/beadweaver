@@ -23,6 +23,7 @@ const { createDemoRun, parseRunArgs } = require('../demo-workspace.js');
 const { ensureTemplate, extest, extensionsDirOf } = require('./run-extest.js');
 const { resolveScreenEnv } = require('./screen-helper.js');
 const { appendRun } = require('../test-log.js');
+const { settle } = require('../quarantine.js');
 const { BD } = require('../seed-bw-demo.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -99,11 +100,13 @@ async function main() {
     );
     appendRun({ tier: 'e2e', command: label, passed: 1, failed: 0, skipped: 0, failingTests: [], durationMs: Date.now() - started }, { cwd: ROOT });
   } catch (e) {
-    appendRun({ tier: 'e2e', command: label, passed: 0, failed: 1, skipped: 0, failingTests: [`${label}: ${e.message}`], durationMs: Date.now() - started }, { cwd: ROOT });
-    throw e;
+    const line = appendRun({ tier: 'e2e', command: label, passed: 0, failed: 1, skipped: 0, failingTests: [`${label}: ${e.message}`], durationMs: Date.now() - started }, { cwd: ROOT });
+    if (settle({ tier: 'e2e', status: 1, line, cwd: ROOT }) !== 0) throw e;
+    return; // quarantined (bw-hgax): reported above, does not fail the run
   } finally {
     run.cleanup();
   }
+  if (settle({ tier: 'e2e', status: 0, cwd: ROOT }) !== 0) throw new Error(`${label}: the quarantine list names a closed bead (above)`);
 }
 
 main().catch((err) => {

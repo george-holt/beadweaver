@@ -179,7 +179,7 @@
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--gap-card);
   padding: 8px 10px;
   border: 1px solid var(--bd);
   border-radius: var(--r-card);

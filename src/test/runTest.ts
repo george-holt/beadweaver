@@ -23,6 +23,11 @@ const vscodeTestCache = require('../../scripts/vscode-test-cache.js') as {
   withDeadline<T>(promise: Promise<T>, ms: number, label: string): Promise<T>;
 };
 
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const quarantine = require('../../scripts/quarantine.js') as {
+  settle(opts: { tier: string; status: number; cwd: string; log: Record<'log' | 'warn' | 'error', (m: string) => unknown> }): number;
+};
+
 async function main(): Promise<void> {
   // bw-qhru.4: `--tier=unit|integration|all` (npm scripts cannot set env vars portably); BW_TEST_TIER also works; default unit.
   const tierArg = process.argv.find((a) => a.startsWith('--tier='))?.slice('--tier='.length);
@@ -36,6 +41,11 @@ async function main(): Promise<void> {
   const extensionDevelopmentPath = path.resolve(__dirname, '../../');
   const cachePath = vscodeTestCache.resolveVscodeTestCache({ repoRoot: extensionDevelopmentPath, env: process.env });
   const deadlineMs = vscodeTestCache.downloadDeadlineMs(process.env);
+  // bw-hgax: a quarantine entry whose bead is closed fails the run. bd needs the real environment, so it is read
+  // before the seal; the messages are kept for the end, where they are not lost above the suite's own output.
+  const closedMessages: string[] = [];
+  const keep = (m: string): number => closedMessages.push(m);
+  const closedStatus = quarantine.settle({ tier, status: 0, cwd: extensionDevelopmentPath, log: { log: keep, warn: keep, error: keep } });
   // Snapshot the real machine before the environment is replaced (os.homedir() reads USERPROFILE).
   const before = testEnv.snapshotLeaks();
   const sealed = testEnv.createTestEnv();
@@ -79,7 +89,9 @@ async function main(): Promise<void> {
   } finally {
     console.log(`sealed test environment: ${sealed.cleanup()} bw-* scratch folder(s) created in the run temp, removed with it`);
   }
+  for (const m of closedMessages) console.error(m);
   if (failure) throw failure;
+  if (closedStatus !== 0) throw new Error('the quarantine list names a closed bead (above)');
   // Only bw-* temp entries the extension host recorded (scripts/leak-hook.js, installed by suite/index.ts) fail the
   // run; ones other sessions created meanwhile are warned about (bw-snxn).
   testEnv.assertNoLeaks(before, { ownWrites: sealed.ownWrites() });

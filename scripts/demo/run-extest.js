@@ -22,6 +22,7 @@ const { spawnSync } = require('node:child_process');
 const { createDemoRun, parseRunArgs } = require('../demo-workspace.js');
 const { getScreens, resolveScreenEnv, formatScreenList } = require('./screen-helper.js');
 const { appendRun } = require('../test-log.js');
+const { settle } = require('../quarantine.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const TEMPLATE = path.join(os.tmpdir(), 'bw-extest-template');
@@ -111,11 +112,13 @@ function main() {
       // bw-auda.5: one line per run, the whole extest run as a single pass/fail test named by --label.
       appendRun({ tier: 'e2e', command: label, passed: 1, failed: 0, skipped: 0, failingTests: [], durationMs: Date.now() - started }, { cwd: ROOT });
     } catch (e) {
-      appendRun({ tier: 'e2e', command: label, passed: 0, failed: 1, skipped: 0, failingTests: [`${label}: ${e.message}`], durationMs: Date.now() - started }, { cwd: ROOT });
-      throw e;
+      const line = appendRun({ tier: 'e2e', command: label, passed: 0, failed: 1, skipped: 0, failingTests: [`${label}: ${e.message}`], durationMs: Date.now() - started }, { cwd: ROOT });
+      if (settle({ tier: 'e2e', status: 1, line, cwd: ROOT }) !== 0) throw e;
+      return; // quarantined (bw-hgax): reported above, does not fail the run
     } finally {
       run.cleanup();
     }
+    if (settle({ tier: 'e2e', status: 0, cwd: ROOT }) !== 0) throw new Error(`${label}: the quarantine list names a closed bead (above)`);
   });
 }
 

@@ -32,7 +32,7 @@ const usingTestDirOverride = Boolean(process.env.BW_KIT_RUN_ALL_TEST_DIR);
 // (.claude/kit/, see kit/POLICY.md "Kit self-protection"), which have no scripts/test-log.js of their own --
 // same reasoning scripts/kit/install.js already gives for duplicating kit-config.js's defaults rather than
 // requiring the installed copy. Treats each test file as one test, named by its filename.
-function appendRunLog({ files, failedFiles, durationMs, perFile }) {
+function appendRunLog({ files, failedFiles, quarantined, durationMs, perFile }) {
   if (process.env.BW_TEST_LOG_DISABLE) return; // a meta-test of this script itself, not a real kit run
   try {
     const git = (args) => execFileSync('git', args, { cwd: __dirname, encoding: 'utf8' }).trim();
@@ -60,10 +60,11 @@ function appendRunLog({ files, failedFiles, durationMs, perFile }) {
       branch,
       bead,
       host: os.hostname(),
-      passed: files.length - failedFiles.length,
+      passed: files.length - failedFiles.length - quarantined.length,
       failed: failedFiles.length,
       skipped: 0,
       failingTests: failedFiles,
+      quarantined,
       durationMs,
       perFile,
     };
@@ -87,6 +88,19 @@ function appendRunLog({ files, failedFiles, durationMs, perFile }) {
 // tight timeout budget to prove the timedOut flag works -- also only meaningful without
 // contention from sibling files (confirmed the hard way: it flaked once in the concurrent pool).
 const SERIAL_ONLY = new Set(['test-claim-guard-cache.js', 'test-run-all-log.js']);
+
+// bw-hgax: the host repo's quarantine list (scripts/quarantine.js, test/quarantine.json), when it has one. Found
+// through the repo root rather than a relative require for the same standalone-install reason as appendRunLog:
+// a repo with no scripts/quarantine.js simply has no quarantine.
+function loadQuarantine() {
+  try {
+    const root = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: __dirname, encoding: 'utf8' }).trim();
+    const mod = path.join(root, 'scripts', 'quarantine.js');
+    return fs.existsSync(mod) ? require(mod) : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 const files = fs.readdirSync(testDir).filter((f) => /^test-.*\.js$/.test(f)).sort();
 // bw-vzgs.3: the labelled guard corpus (kit/test/corpus/guards.jsonl) must run in every kit test
@@ -151,19 +165,31 @@ async function main() {
   const results = [...serialResults, ...concurrentResults];
   const suiteElapsedS = (Date.now() - suiteStart) / 1000;
 
-  const failedFiles = results.filter((r) => r.code !== 0 || r.timedOut).map((r) => r.f);
+  // A fixture run (test-run-all-log.js) is not this repo's kit suite: no quarantine, and no bead lookup, unless it brings its own list.
+  const quarantine = usingTestDirOverride && !process.env.BW_QUARANTINE_FILE ? undefined : loadQuarantine();
+  let failedFiles = results.filter((r) => r.code !== 0 || r.timedOut).map((r) => r.f);
+  let quarantined = [];
+  if (quarantine) {
+    try {
+      ({ failing: failedFiles, quarantined } = quarantine.partition('kit', failedFiles, quarantine.loadEntries()));
+    } catch (e) {
+      console.error(e.message); // a malformed list: settle() below reports it again and fails the run
+    }
+  }
   const slowest = [...results].sort((a, b) => b.elapsedS - a.elapsedS).slice(0, 5);
   console.log(`\nSlowest files:`);
   for (const r of slowest) console.log(`  ${r.elapsedS.toFixed(1)}s  ${r.f}${r.timedOut ? ' (TIMED OUT)' : ''}`);
-  console.log(`\n${files.length - failedFiles.length}/${files.length} test files passed  (${suiteElapsedS.toFixed(1)}s total, concurrency ${CONCURRENCY})`);
+  console.log(`\n${files.length - failedFiles.length - quarantined.length}/${files.length} test files passed  (${suiteElapsedS.toFixed(1)}s total, concurrency ${CONCURRENCY})`);
 
   appendRunLog({
     files,
     failedFiles,
+    quarantined,
     durationMs: Date.now() - suiteStart,
     perFile: results.map((r) => ({ file: r.f, durationMs: Math.round(r.elapsedS * 1000), timedOut: r.timedOut })),
   });
-  process.exit(failedFiles.length ? 1 : 0);
+  const status = failedFiles.length ? 1 : 0;
+  process.exit(quarantine ? quarantine.settle({ tier: 'kit', status, line: { failed: failedFiles.length, quarantined } }) : status);
 }
 
 main();

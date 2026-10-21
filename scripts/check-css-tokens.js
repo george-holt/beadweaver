@@ -41,6 +41,7 @@ const ALLOWLIST = [
   { property: 'border-radius', value: '0 0 4px 4px', reason: 'Asymmetric shorthand rounding only the bottom corners; no rev-4 shorthand-radius token covers a mixed-corner shape.' },
   { property: 'border-radius', value: '0 2px 2px 0', reason: 'Asymmetric shorthand rounding only the right corners, at a size (2px) with no rev-4 token.' },
 
+  { property: 'gap', value: '1px', reason: "No rev-4 spacing token at 1px; the Now tab's hop list (now.css .now-hop-list) keeps its rows tight." },
   { property: 'gap', value: '2px', reason: 'No rev-4 spacing token at 2px (--gap-card is 8px); used for a tight icon/label gap.' },
   { property: 'gap', value: '3px', reason: 'No rev-4 spacing token at 3px; kept literal.' },
   { property: 'gap', value: '4px', reason: 'No rev-4 spacing token at 4px; kept literal.' },

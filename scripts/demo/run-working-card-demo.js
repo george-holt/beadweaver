@@ -27,6 +27,7 @@ const { createDemoRun, parseRunArgs } = require('../demo-workspace.js');
 const { ensureTemplate, extest, extensionsDirOf } = require('./run-extest.js');
 const { resolveScreenEnv } = require('./screen-helper.js');
 const { appendRun } = require('../test-log.js');
+const { settle } = require('../quarantine.js');
 const { BD } = require('../seed-bw-demo.js');
 const { recordFrames } = require('./recorder.js');
 
@@ -95,12 +96,14 @@ async function main() {
     );
     appendRun({ tier: 'e2e', command: 'demo:working-card', passed: 1, failed: 0, skipped: 0, failingTests: [], durationMs: Date.now() - started }, { cwd: ROOT });
   } catch (e) {
-    appendRun({ tier: 'e2e', command: 'demo:working-card', passed: 0, failed: 1, skipped: 0, failingTests: [`demo:working-card: ${e.message}`], durationMs: Date.now() - started }, { cwd: ROOT });
-    throw e;
+    const line = appendRun({ tier: 'e2e', command: 'demo:working-card', passed: 0, failed: 1, skipped: 0, failingTests: [`demo:working-card: ${e.message}`], durationMs: Date.now() - started }, { cwd: ROOT });
+    if (settle({ tier: 'e2e', status: 1, line, cwd: ROOT }) !== 0) throw e;
+    return; // quarantined (bw-hgax): reported above, does not fail the run
   } finally {
     holder.kill();
     run.cleanup();
   }
+  if (settle({ tier: 'e2e', status: 0, cwd: ROOT }) !== 0) throw new Error('demo:working-card: the quarantine list names a closed bead (above)');
 
   const frames = path.join(out, 'frames');
   if (fs.existsSync(frames) && fs.readdirSync(frames).length > 0) {

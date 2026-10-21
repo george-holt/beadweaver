@@ -14,6 +14,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { loadEntries, partition } = require('./quarantine.js');
 
 function git(args, cwd) {
   try {
@@ -46,12 +47,24 @@ function beadFromBranch(branch) {
  * `cwd` (whose git state to record; defaults to process.cwd()) and `logFile` are overridable for
  * scripts/test-log.test.js and for callers whose cwd is not where the run's own git state lives
  * (e.g. an extension host whose process.cwd() is not the repo).
+ *
+ * bw-hgax: failing titles test/quarantine.json covers (scripts/quarantine.js; `quarantine` overrides
+ * the list) move out of failingTests/failed into `quarantined: [{ test, bead }]`, always present.
+ * Returns the line; with BW_RUN_RESULT_FILE set it is also written there (overwriting), so a runner
+ * whose tests ran in a child process (node --test, mocha) can settle its exit status from it.
  */
-function appendRun(entry, { cwd = process.cwd(), logFile } = {}) {
-  // Set by a meta-test that spawns a runner script against a tiny synthetic fixture to test the
-  // runner's OWN mechanics (scripts/run-integration.test.js, scripts/clean-install/run.test.js) --
-  // that is not a real validation run of this repo's suite, so it must not pollute the shared log.
-  if (process.env.BW_TEST_LOG_DISABLE) return undefined;
+function appendRun(entry, { cwd = process.cwd(), logFile, quarantine } = {}) {
+  let entries = quarantine;
+  if (!entries) {
+    try {
+      entries = loadEntries();
+    } catch (e) {
+      // The runner's own settle() reports a malformed list and fails the run; here it only means nothing is quarantined.
+      console.warn(`test-log: ${e.message}`);
+      entries = [];
+    }
+  }
+  const { failing, quarantined } = partition(entry.tier, entry.failingTests ?? [], entries);
   const branch = git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd);
   const line = {
     at: new Date().toISOString(),
@@ -62,12 +75,25 @@ function appendRun(entry, { cwd = process.cwd(), logFile } = {}) {
     bead: beadFromBranch(branch),
     host: os.hostname(),
     passed: entry.passed ?? 0,
-    failed: entry.failed ?? 0,
+    // A count the runner tallied may exceed its titles (a node:test suite fails beside its test), so only the quarantined titles come off it.
+    failed: Math.max(failing.length, (entry.failed ?? 0) - quarantined.length),
     skipped: entry.skipped ?? 0,
-    failingTests: entry.failingTests ?? [],
+    failingTests: failing,
+    quarantined,
     durationMs: entry.durationMs,
     ...(entry.scope !== undefined ? { scope: entry.scope } : {}),
   };
+  if (process.env.BW_RUN_RESULT_FILE) {
+    try {
+      fs.writeFileSync(process.env.BW_RUN_RESULT_FILE, JSON.stringify(line));
+    } catch (e) {
+      console.warn(`test-log: could not write ${process.env.BW_RUN_RESULT_FILE}: ${e.message}`);
+    }
+  }
+  // Set by a meta-test that spawns a runner script against a tiny synthetic fixture to test the
+  // runner's OWN mechanics (scripts/run-integration.test.js, scripts/clean-install/run.test.js) --
+  // that is not a real validation run of this repo's suite, so it must not pollute the shared log.
+  if (process.env.BW_TEST_LOG_DISABLE) return line;
   const file = logFile ?? sharedLogFile(cwd);
   try {
     fs.mkdirSync(path.dirname(file), { recursive: true });

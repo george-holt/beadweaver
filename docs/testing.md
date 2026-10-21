@@ -543,6 +543,41 @@ only, so a test that went red while a bead was being worked and was fixed there 
 `test-results/`, was chosen as the shared location: every bead worktree already shares one git history with it (`--git-common-dir` finds it
 with no new coordination mechanism), and a worktree is deleted once its bead merges -- a log that lived only there would be deleted with it.
 
+### Quarantine list (bw-hgax)
+
+[test/quarantine.json](../test/quarantine.json) lists known failing tests, each `{ "test", "tier", "bead", "reason" }`. A failing title
+that **contains** an entry's `test` (substring: one entry covers a suite's tests, or an e2e failure whose message varies), in that entry's
+tier (`npm run test:all` honours `unit` and `integration` entries), is **quarantined**: the test still runs, but its failure is printed
+under `quarantined: N known failure(s)` with its bead id and does not fail the run. A run whose only failures are quarantined exits 0.
+`runs.jsonl` lines carry `quarantined: [{ test, bead }]` (always present, `[]` when none); `failed` and `failingTests` leave them out, so
+the merge queue's rerun and main baseline see a quarantined failure as a pass.
+
+An entry of the run's own tier whose bead is **closed** fails the run, naming the entry, so the list cannot rot: the fix landed and the
+entry should go, or the bead was closed without one and the entry needs an open bead. Bead status comes from `bd show <ids> --json`; when
+bd cannot answer (CI has no bd) the check is skipped with a warning.
+
+Logic: [scripts/quarantine.js](../scripts/quarantine.js) (`partition`, `settle`); [scripts/test-log.js](../scripts/test-log.js)'s
+`appendRun` partitions every line it writes. Where each runner settles its exit status:
+
+| Tier | Where |
+|---|---|
+| unit, all | [src/test/suite/index.ts](../src/test/suite/index.ts) in the extension host; the closed-bead check runs in [src/test/runTest.ts](../src/test/runTest.ts) before the environment is sealed (bd needs the real one) |
+| integration | [scripts/run-integration.js](../scripts/run-integration.js), from the run line the mocha reporter writes to `BW_RUN_RESULT_FILE` |
+| script | [scripts/run-script-tests.js](../scripts/run-script-tests.js), the same way, from `node --test`'s reporter |
+| kit | [kit/test/run-all.js](../kit/test/run-all.js), which loads the host repo's `scripts/quarantine.js` if it has one (a standalone kit install has no quarantine) |
+| e2e | `run-extest.js`, `run-verify-graph-demo.js`, `run-pending-actions-demo.js`, `run-working-card-demo.js` under [scripts/demo/](../scripts/demo/) |
+
+`BW_QUARANTINE_FILE` (a fixture list) and `BW_QUARANTINE_BEAD_STATUS` (a JSON id → status map in place of bd) exist only so a
+meta-test can drive a runner without the live bead store. Tests: `node --test scripts/quarantine.test.js`, `scripts/test-log.test.js`,
+`scripts/run-integration.test.js`.
+
+#### Why
+
+bw-fgxs's test-placement decision ([docs/drafts/test-placement/decision.md](drafts/test-placement/decision.md), recommendation A step 1):
+the same handful of failures went red in most runs of every tier, so every run was red and a new failure was indistinguishable from the
+known ones. Quarantine is the precondition for the nightly run, the shadow week and any queue gating. Substring rather than exact titles
+because e2e titles embed the error message and one recurring cause fails several tests of a suite.
+
 # Manual test workspace
 
 Beadweaver needs a real folder with real beads to point the cockpit at while developing —

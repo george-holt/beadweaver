@@ -11,6 +11,7 @@ const { pathToFileURL } = require('node:url');
 const { spawnSync } = require('node:child_process');
 const { createTestEnv, snapshotLeaks, assertNoLeaks } = require('./test-env.js');
 const { gitStatusLines, newGitStatusLines } = require('./git-status-check.js');
+const { settle, readResultFile } = require('./quarantine.js');
 
 function find(dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -34,14 +35,17 @@ const gitStatusBefore = gitStatusLines(repoRoot);
 // --test-reporter drops node's own implicit default (bw-auda.5), so spec must be named explicitly
 // too, or console output would silently fall back to whatever node's TTY detection picks.
 const runLogReporter = pathToFileURL(path.join(__dirname, 'test-run-log-reporter.js')).href;
+// bw-hgax: the reporter writes the run line here, so a run failing only on quarantined tests can settle to 0.
+const resultFile = path.join(sealed.runDir, 'run-result.json');
 // nodeEnv preloads scripts/leak-hook.js, so bw-* entries the tests create in the real temp are attributed to them (bw-snxn).
 const r = spawnSync(
   process.execPath,
   ['--test', '--test-reporter=spec', '--test-reporter-destination=stdout', `--test-reporter=${runLogReporter}`, '--test-reporter-destination=stdout', ...files],
-  { stdio: 'inherit', env: { ...sealed.nodeEnv, BW_RUN_LOG_TIER: 'script', BW_RUN_LOG_COMMAND: 'npm run test:scripts' } },
+  { stdio: 'inherit', env: { ...sealed.nodeEnv, BW_RUN_LOG_TIER: 'script', BW_RUN_LOG_COMMAND: 'npm run test:scripts', BW_RUN_RESULT_FILE: resultFile } },
 );
+const line = readResultFile(resultFile);
 console.log(`sealed test environment: ${sealed.cleanup()} bw-* scratch folder(s) created in the run temp, removed with it`);
-let status = r.status === null ? 1 : r.status;
+let status = settle({ tier: 'script', status: r.status === null ? 1 : r.status, line, cwd: repoRoot });
 try {
   assertNoLeaks(before, { ownWrites: sealed.ownWrites() });
 } catch (e) {

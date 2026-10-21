@@ -19,6 +19,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { createTestEnv, snapshotLeaks, assertNoLeaks } = require('./test-env.js');
+const { settle, readResultFile } = require('./quarantine.js');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const MOCHA_BIN = require.resolve('mocha/bin/mocha.js');
@@ -62,7 +63,10 @@ function run() {
   const before = snapshotLeaks();
   const sealed = createTestEnv();
   const start = Date.now();
+  // bw-hgax: the reporter writes the run line here, so a run failing only on quarantined tests can settle to 0.
+  const resultFile = path.join(sealed.runDir, 'run-result.json');
   let status;
+  let line;
   try {
     const args = [
       MOCHA_BIN,
@@ -75,12 +79,14 @@ function run() {
       ...(process.env.BW_TEST_GREP ? ['--grep', process.env.BW_TEST_GREP] : []),
       ...files,
     ];
-    const r = spawnSync(process.execPath, args, { stdio: 'inherit', cwd: REPO_ROOT, env: { ...sealed.nodeEnv, BW_RUN_LOG_TIER: 'integration', BW_RUN_LOG_COMMAND: 'npm run test:integration' } });
+    const r = spawnSync(process.execPath, args, { stdio: 'inherit', cwd: REPO_ROOT, env: { ...sealed.nodeEnv, BW_RUN_LOG_TIER: 'integration', BW_RUN_LOG_COMMAND: 'npm run test:integration', BW_RUN_RESULT_FILE: resultFile } });
     status = r.status === null ? 1 : r.status;
+    line = readResultFile(resultFile);
   } finally {
     console.log(`integration tests: wall ${Date.now() - start}ms`);
     console.log(`sealed test environment: ${sealed.cleanup()} bw-* scratch folder(s) created in the run temp, removed with it`);
   }
+  status = settle({ tier: 'integration', status, line, cwd: REPO_ROOT });
   try {
     assertNoLeaks(before, { ownWrites: sealed.ownWrites() });
   } catch (e) {

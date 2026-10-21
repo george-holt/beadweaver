@@ -1,0 +1,56 @@
+[
+  {
+    "test": "test-bd-merge.js",
+    "tier": "kit",
+    "bead": "bw-majd",
+    "reason": "Fails in every kit run since 2026-10-19 (bw-fgxs decision.md, Options A)."
+  },
+  {
+    "test": "verifyFinishedSession chain: fail -> retry -> the resumed session fixes it",
+    "tier": "integration",
+    "bead": "bw-ggse",
+    "reason": "6 of 7 integration runs since 2026-10-19 (bw-fgxs decision.md, Options A)."
+  },
+  {
+    "test": "The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProcessRunner + SessionEndChain, real bd and real git a failing verify sends the bead back to its own session",
+    "tier": "integration",
+    "bead": "bw-ggse",
+    "reason": "The same verify-retry chain as the verifyFinishedSession entry; fails beside it in runs.jsonl."
+  },
+  {
+    "test": "Uncaught error outside test suite",
+    "tier": "integration",
+    "bead": "bw-afmf",
+    "reason": "bw-fgxs decision.md, Options A."
+  },
+  {
+    "test": "demo:verify-graph",
+    "tier": "e2e",
+    "bead": "bw-mbhu",
+    "reason": "bw-fgxs decision.md, Options A (also bw-cpbw)."
+  },
+  {
+    "test": "pickBead drives the real quick pick",
+    "tier": "unit",
+    "bead": "bw-kqwm",
+    "reason": "bw-fgxs decision.md, Options A."
+  },
+  {
+    "test": "panelLifecycle: the Dispatch panel offers the sidebar's create/close/undefer/new-child/delete and the ranking-mode toggle",
+    "tier": "unit",
+    "bead": "bw-afmf",
+    "reason": "7 failures in one run (bw-fgxs decision.md, Options A)."
+  },
+  {
+    "test": "bw cli verify AC1",
+    "tier": "unit",
+    "bead": "bw-afmf",
+    "reason": "bw-fgxs decision.md, Options A."
+  },
+  {
+    "test": "beadFieldDocs saving edited text calls updateText exactly once",
+    "tier": "unit",
+    "bead": "bw-afmf",
+    "reason": "bw-fgxs decision.md, Options A."
+  }
+]

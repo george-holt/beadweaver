@@ -152,6 +152,64 @@ test('appendRun omits scope when not given', () => {
   }
 });
 
+// AC3 (bw-hgax): a quarantined failure is recorded under `quarantined`, not in failed/failingTests.
+test('appendRun records quarantined failures separately, with their beads, and leaves them out of failed/failingTests', () => {
+  const dir = makeRepo();
+  try {
+    sh(dir, 'git', ['checkout', '-q', '-b', 'bead/bw-zzzz']);
+    const logFile = path.join(dir, 'test-results', 'runs.jsonl');
+    const quarantine = [{ test: 'known flake', tier: 'unit', bead: 'bw-qqqq' }];
+    const line = appendRun(
+      { tier: 'unit', command: 'npm test', passed: 3, failed: 2, skipped: 0, failingTests: ['known flake in suite x', 'a real regression'], durationMs: 1 },
+      { cwd: dir, logFile, quarantine },
+    );
+    const written = JSON.parse(fs.readFileSync(logFile, 'utf8').trim());
+    assert.deepStrictEqual(written, line);
+    assert.deepStrictEqual(line.quarantined, [{ test: 'known flake in suite x', bead: 'bw-qqqq' }]);
+    assert.deepStrictEqual(line.failingTests, ['a real regression']);
+    assert.strictEqual(line.failed, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('appendRun always writes quarantined, [] when nothing was quarantined', () => {
+  const dir = makeRepo();
+  try {
+    const logFile = path.join(dir, 'test-results', 'runs.jsonl');
+    const line = appendRun({ tier: 'unit', command: 'npm test', passed: 1, failed: 0, skipped: 0, failingTests: [], durationMs: 1 }, { cwd: dir, logFile, quarantine: [] });
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(logFile, 'utf8').trim()).quarantined, []);
+    assert.deepStrictEqual(line.quarantined, []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('appendRun also writes the line to BW_RUN_RESULT_FILE, even when the shared log is disabled', () => {
+  const dir = makeRepo();
+  const prev = { r: process.env.BW_RUN_RESULT_FILE, d: process.env.BW_TEST_LOG_DISABLE };
+  try {
+    sh(dir, 'git', ['checkout', '-q', '-b', 'bead/bw-zzzz']);
+    const resultFile = path.join(dir, 'result.json');
+    process.env.BW_RUN_RESULT_FILE = resultFile;
+    process.env.BW_TEST_LOG_DISABLE = '1';
+    const logFile = path.join(dir, 'test-results', 'runs.jsonl');
+    const line = appendRun(
+      { tier: 'unit', command: 'npm test', passed: 0, failed: 1, skipped: 0, failingTests: ['known flake'], durationMs: 1 },
+      { cwd: dir, logFile, quarantine: [{ test: 'known flake', tier: 'unit', bead: 'bw-qqqq' }] },
+    );
+    assert.ok(!fs.existsSync(logFile));
+    assert.deepStrictEqual(JSON.parse(fs.readFileSync(resultFile, 'utf8')), line);
+    assert.strictEqual(line.failed, 0);
+  } finally {
+    for (const [k, v] of [['BW_RUN_RESULT_FILE', prev.r], ['BW_TEST_LOG_DISABLE', prev.d]]) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // AC2: a run from a linked worktree lands in the SAME log file as a run from the main checkout.
 test('a run from a linked worktree lands in the same shared log as the main checkout', () => {
   const dir = makeRepo();

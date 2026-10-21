@@ -17,12 +17,66 @@ function fixture(name, contents) {
   return { dir, file };
 }
 
-function runWith(files, jobs) {
+function runWith(files, jobs, extraEnv = {}) {
   // BW_TEST_LOG_DISABLE: these fixture files are not a real run of this repo's integration suite, so
   // the RunLogReporter this script wires up must not append them to the shared test-run log.
-  const env = { ...process.env, BW_INTEGRATION_FILES: files.join(','), BW_INTEGRATION_JOBS: String(jobs), BW_TEST_LOG_DISABLE: '1' };
+  // An empty quarantine list and no bead lookup unless a test gives its own: never the live store.
+  const env = {
+    ...process.env,
+    BW_INTEGRATION_FILES: files.join(','),
+    BW_INTEGRATION_JOBS: String(jobs),
+    BW_TEST_LOG_DISABLE: '1',
+    BW_QUARANTINE_FILE: path.join(os.tmpdir(), 'bw-run-integration-no-quarantine.json'),
+    BW_QUARANTINE_BEAD_STATUS: '{}',
+    ...extraEnv,
+  };
   return spawnSync(process.execPath, [SCRIPT], { env, encoding: 'utf8' });
 }
+
+function quarantineFixture(bead) {
+  return fixture('quarantine.json', JSON.stringify([{ test: 'known flake', tier: 'integration', bead }]));
+}
+
+// bw-hgax AC1: a run whose only failures are quarantined exits 0 and names them with their bead.
+test('a run whose only failure is quarantined exits 0 and prints it with its bead id', () => {
+  const t = fixture('q.test.js', "suite('q', function () { test('passes', function () {}); test('known flake', function () { throw new Error('boom'); }); });\n");
+  const list = quarantineFixture('bw-qqqq');
+  try {
+    const r = runWith([t.file], 2, { BW_QUARANTINE_FILE: list.file, BW_QUARANTINE_BEAD_STATUS: JSON.stringify({ 'bw-qqqq': 'open' }) });
+    assert.strictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /quarantined: 1/);
+    assert.match(r.stdout, /known flake.*\[bw-qqqq\]/);
+  } finally {
+    fs.rmSync(t.dir, { recursive: true, force: true });
+    fs.rmSync(list.dir, { recursive: true, force: true });
+  }
+});
+
+test('a non-quarantined failure beside a quarantined one still fails the run', () => {
+  const t = fixture('q.test.js', "suite('q', function () { test('known flake', function () { throw new Error('boom'); }); test('real', function () { throw new Error('bad'); }); });\n");
+  const list = quarantineFixture('bw-qqqq');
+  try {
+    const r = runWith([t.file], 2, { BW_QUARANTINE_FILE: list.file, BW_QUARANTINE_BEAD_STATUS: JSON.stringify({ 'bw-qqqq': 'open' }) });
+    assert.notStrictEqual(r.status, 0, r.stdout + r.stderr);
+  } finally {
+    fs.rmSync(t.dir, { recursive: true, force: true });
+    fs.rmSync(list.dir, { recursive: true, force: true });
+  }
+});
+
+// bw-hgax AC2: an entry whose bead is closed fails the run, naming the entry.
+test('an integration entry whose bead is closed fails an otherwise green run, naming the entry', () => {
+  const t = fixture('ok.test.js', "suite('ok', function () { test('passes', function () {}); });\n");
+  const list = quarantineFixture('bw-qqqq');
+  try {
+    const r = runWith([t.file], 2, { BW_QUARANTINE_FILE: list.file, BW_QUARANTINE_BEAD_STATUS: JSON.stringify({ 'bw-qqqq': 'closed' }) });
+    assert.notStrictEqual(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stderr, /quarantine entry "known flake" \(integration\) names bw-qqqq, which is closed/);
+  } finally {
+    fs.rmSync(t.dir, { recursive: true, force: true });
+    fs.rmSync(list.dir, { recursive: true, force: true });
+  }
+});
 
 test('a suite that loads vscode fails with the named message instead of a bare module-not-found (bw-qhru.6 AC(b))', () => {
   const ok = fixture('ok.test.js', "suite('ok', function () { test('passes', function () {}); });\n");

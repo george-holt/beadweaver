@@ -12,7 +12,12 @@ import { installProcessGuard } from './processGuard';
 // (VS Code's own install dir), so `cwd` is given explicitly, the same repo-root anchor `outFile` below uses.
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const testLog = require('../../../scripts/test-log.js') as {
-  appendRun(entry: Record<string, unknown>, opts?: { cwd?: string }): void;
+  appendRun(entry: Record<string, unknown>, opts?: { cwd?: string }): { failed: number; quarantined: { test: string; bead: string }[] };
+};
+// bw-hgax: failures test/quarantine.json covers are reported, not failed; runTest.ts checks the list for closed beads.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const quarantine = require('../../../scripts/quarantine.js') as {
+  settle(opts: { tier: string; status: number; line?: unknown; statuses: Map<string, string> }): number;
 };
 const REPO_ROOT = path.resolve(__dirname, '../../../');
 
@@ -85,12 +90,13 @@ export async function run(): Promise<void> {
   const counts = { passed: 0, failed: 0, skipped: 0 };
   const failingTests: string[] = [];
   let runFailure: unknown;
+  let failures = 0;
   try {
-    await new Promise<void>((resolve, reject) => {
-      const runner = mocha.run((failures) => {
+    await new Promise<void>((resolve) => {
+      const runner = mocha.run((n) => {
         guard.restore();
-        if (failures > 0) reject(new Error(`${failures} tests failed.`));
-        else resolve();
+        failures = n;
+        resolve();
       });
       runner.on('pass', () => counts.passed++);
       runner.on('fail', (test: Mocha.Test) => {
@@ -107,7 +113,7 @@ export async function run(): Promise<void> {
   } catch (e) {
     runFailure = e;
   } finally {
-    testLog.appendRun(
+    const line = testLog.appendRun(
       {
         tier,
         command: tier === 'all' ? 'npm run test:all' : tier === 'integration' ? 'node ./out/test/runTest.js --tier=integration' : 'npm test',
@@ -121,6 +127,11 @@ export async function run(): Promise<void> {
       },
       { cwd: REPO_ROOT },
     );
+    // The closed-bead half of the check needs bd and the real environment, which this sealed host lacks: an empty
+    // status map skips it here, and runTest.ts runs it before sealing.
+    if (failures > 0 && quarantine.settle({ tier, status: 1, line, statuses: new Map() }) !== 0) {
+      runFailure ??= new Error(`${line.failed} tests failed.`);
+    }
   }
   if (runFailure) throw runFailure;
 }
