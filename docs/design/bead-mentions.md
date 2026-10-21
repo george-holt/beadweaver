@@ -9,7 +9,7 @@ you can act on: open that bead's verb menu (notably Sling) from where you saw it
 | where | how | status |
 |---|---|---|
 | Command palette, any caller | **Beadweaver: Act on Bead…** (`beadweaver.beadVerbs`): given an id, a bead context or a tree node, it lists the bead's verbs; given nothing, it asks which bead first (Show Bead…'s picker, clipboard entry included) | built (bw-suxd.2) |
-| Any terminal | Ctrl+click a bead id to open its verbs | *(not built, bw-suxd.3)* |
+| Any terminal | Ctrl+click a bead id to open its verbs | built (bw-suxd.3) |
 | A session's output document | a link on each bead id (Ctrl+click), to the same verbs | built (bw-suxd.4) |
 | Bead panel, Input needed panel, Ask form | a bordered pill on each bead id; right-click for its verbs | *(not built, bw-suxd.5)* |
 | Dispatch page reasons, Peek, epic capstones | the same pills | *(not built, bw-suxd.6)* |
@@ -27,6 +27,20 @@ Every surface calls one core, `src/views/beadMentions.ts` and `src/views/beadVer
 - `actOnBead` offers the verbs `menuFor` (beadContext.ts) gives for that state -- the same list
   and order as the bead's right-click menu in a webview -- and runs the chosen one. A closed
   bead offers only Peek, Open and Copy bead ID; an epic, the epic verbs (Sling Epic first).
+
+## Terminals
+
+`src/views/terminalBeadLinks.ts` registers a terminal link provider
+(`vscode.window.registerTerminalLinkProvider`), so it covers every VS Code terminal, the
+dispatcher's visible `/bead` sessions included. For each line the terminal asks about, it finds
+the known ids (`findBeadMentions` with `knownIn`) and returns one link per id, whose hover reads
+`id - state - title` (the dispatch state for an open item; `epic` or `closed` otherwise).
+Ctrl+click runs Act on Bead… with the id, which computes the verbs at that moment.
+
+Why a link and not a pill: an extension cannot style terminal text or add items to the
+terminal's context menu, so VS Code's underline-on-hover link plus the verb picker is the most a
+terminal allows. A background session has no terminal; its ids are linked in its output
+document instead (see "Session output" below).
 
 ## Rules every surface keeps
 

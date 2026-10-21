@@ -81,6 +81,7 @@ import { DecisionPanel } from './views/decisionPanel';
 import { PendingActions } from './dispatch/pendingActions';
 import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff } from './views/beadMenuActions';
 import { actOnBead, BEAD_VERBS_COMMAND, commandTitles, pickAnyBead } from './views/beadVerbPicker';
+import { BeadTerminalLinkProvider } from './views/terminalBeadLinks';
 import { idOf, registerDispatchCommands, reportSlingEpic, vscodeActionsUi } from './views/dispatchCommands';
 import { SlingPreviewPanel } from './views/slingPreview';
 import { IssueActions, IssueActionsBackend } from './views/issueActions';
@@ -1474,6 +1475,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         arg,
       );
     }),
+    // Terminal links (bw-suxd.3): Ctrl+click a known bead id in any terminal, dispatched sessions included, for Act on Bead….
+    vscode.window.registerTerminalLinkProvider(new BeadTerminalLinkProvider(store)),
     vscode.commands.registerCommand('beadweaver.setDoltPassword', async () => {
       const folder = beadsFolder();
       if (!folder) {
