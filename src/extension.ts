@@ -31,6 +31,7 @@ import { askConfigJson, askPipe, dispatchPermissionFlags } from './dispatch/perm
 import { shippedPluginDir } from './dispatch/pluginDir';
 import { liveAskSessions, PendingAsk, PermissionBroker } from './dispatch/permissionBroker';
 import { SessionOutputViews, claudeConfigDir } from './views/sessionOutputView';
+import { registerSessionOutputLinks } from './views/sessionOutputLinks';
 import { transcriptPath } from './views/sessionOutput';
 import { AskFormPanel } from './views/askFormPanel';
 import { AskAnswerer, AskPrompter, AskUi } from './views/askPrompt';
@@ -1364,6 +1365,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       },
     }),
     sessionOutputs,
+    // bw-suxd.4: bead ids in a session's output document link to Act on Bead… (docs/design/bead-mentions.md).
+    registerSessionOutputLinks(store),
     ...registerIssueCommands({ getBackend: getRealBackend, actions: issueActions, openBead, openCreateForm }),
     { dispose: () => terminals.dispose() },
     vscode.workspace.onDidChangeWorkspaceFolders(rebind),

@@ -3,7 +3,9 @@ import * as vscode from 'vscode';
 import { renderTranscript } from './sessionOutput';
 export { claudeConfigDir } from './sessionOutput';
 
-const SCHEME = 'beadweaver-output';
+/** The URI scheme of a session's output document; bead ids in it are links (sessionOutputLinks.ts, bw-suxd.4). */
+export const SESSION_OUTPUT_SCHEME = 'beadweaver-output';
+const SCHEME = SESSION_OUTPUT_SCHEME;
 const POLL_MS = 1000;
 /** Re-render this often even when the file is still, so "no activity for N min" keeps counting. */
 const TICK_MS = 30_000;
