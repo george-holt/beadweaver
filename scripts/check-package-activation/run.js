@@ -15,14 +15,14 @@
  * `@anthropic-ai/claude-agent-sdk`, external to the esbuild bundle but excluded from the VSIX by
  * `node_modules/**`, crashed activation in every installed build while every unit/integration run stayed green).
  *
- * --keep leaves the temp extensions-dir/user-data-dir/VSIX in place and prints their paths, for inspecting a
- * failure by hand.
+ * --keep (or BW_KEEP_TEMP=1) leaves the temp extensions-dir/user-data-dir/VSIX in place and prints their paths, for
+ * inspecting a failure by hand.
  */
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { tempWorkspace, removeTempWorkspace } = require('../temp-workspace.js');
 const { downloadAndUnzipVSCode, resolveCliPathFromVSCodeExecutablePath, runTests } = require('@vscode/test-electron');
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -41,7 +41,8 @@ async function main() {
   // "bad option: --foo" for every single one (src/test/runTest.ts has the same fix for the same reason).
   delete process.env.ELECTRON_RUN_AS_NODE;
   const keep = process.argv.includes('--keep');
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-package-activation-'));
+  // bw-qtsp: removed at exit on every path (a failed build or install too), unless --keep or BW_KEEP_TEMP=1.
+  const tmp = tempWorkspace('bw-package-activation-', { keep });
   const extensionsDir = path.join(tmp, 'extensions');
   const userDataDir = path.join(tmp, 'user-data');
   fs.mkdirSync(extensionsDir, { recursive: true });
@@ -84,11 +85,7 @@ async function main() {
       launchArgs: [`--extensions-dir=${extensionsDir}`, `--user-data-dir=${userDataDir}`],
     });
   } finally {
-    if (!keep) {
-      fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
-    } else {
-      console.error(`--keep: left ${tmp}`);
-    }
+    removeTempWorkspace(tmp);
   }
   console.log('RESULT: PASS (the packaged VSIX activated with no repo node_modules present)');
 }

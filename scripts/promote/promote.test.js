@@ -12,6 +12,11 @@ const os = require('os');
 const path = require('path');
 
 const { defaultHome, readToolJson, promoteTo, rollback, readPackVersion, deployLogPath, extensionId } = require('./lib');
+const { tempWorkspace } = require('../temp-workspace.js');
+
+// bw-qtsp: every fixture folder is removed when this file's process exits, also when run directly (outside the sealed
+// `npm run test:scripts` temp) -- the code/gc stub folders were never removed and were the largest %TEMP% leak.
+const tmpDir = (prefix) => tempWorkspace(prefix, { root: fs.realpathSync(os.tmpdir()) });
 
 /** Every parsed line of `home`'s deploy log, in order; `[]` if the file does not exist. */
 function readDeployLog(home) {
@@ -53,7 +58,7 @@ const FIXTURE_DEP_PACKAGE_JSON = JSON.stringify({ name: 'fixture-dep', version: 
 
 /** A repo with one commit on `main`, `origin/main` pointing at it (no real remote needed). Returns { repoDir, commitA }. */
 function setupRepo({ lockfile = true } = {}) {
-  const repoDir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-promote-fixture-'));
+  const repoDir = tmpDir('bw-promote-fixture-');
   git(['init', '-q', '-b', 'main'], repoDir);
   fs.writeFileSync(path.join(repoDir, 'package.json'), FIXTURE_PACKAGE_JSON);
   fs.mkdirSync(path.join(repoDir, 'fixture-dep'), { recursive: true });
@@ -82,7 +87,7 @@ function addCommit(repoDir, name) {
 
 /** A directory holding a stubbed CLI named `name` that appends its arguments to `log` and exits 0. Returns its absolute path. */
 function commandStub(name, log) {
-  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), `bw-promote-${name}-`));
+  const dir = tmpDir(`bw-promote-${name}-`);
   if (process.platform === 'win32') {
     const file = path.join(dir, `${name}.cmd`);
     fs.writeFileSync(file, `@echo off\r\necho %* >> "${log}"\r\n`);
@@ -109,7 +114,7 @@ function codeStub(log) {
  * the bw-hcrk bug's silent-skip case.
  */
 function installingCodeStub(log, extensionsDir) {
-  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-promote-code-install-'));
+  const dir = tmpDir('bw-promote-code-install-');
   const helper = path.join(dir, 'install.js');
   fs.writeFileSync(
     helper,
@@ -145,18 +150,18 @@ function gcStub(log) {
 
 /** A directory with a fixture city.toml that already imports the beadweaver pack, pinned to `initialVersion`. */
 function setupCity(initialVersion) {
-  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-promote-city-'));
+  const dir = tmpDir('bw-promote-city-');
   fs.writeFileSync(path.join(dir, 'city.toml'), `[imports.beadweaver]\nversion = "${initialVersion}"\n`);
   return dir;
 }
 
 function setupHome() {
-  return fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-promote-home-'));
+  return tmpDir('bw-promote-home-');
 }
 
 /** A fixture `~/.vscode/extensions`-shaped directory, empty until a stub `code` "installs" into it. */
 function setupExtensionsDir() {
-  return fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-promote-extensions-'));
+  return tmpDir('bw-promote-extensions-');
 }
 
 function rm(dir) {
@@ -336,7 +341,7 @@ test('bw-hcrk: with no codeCommand, the install reaches the code.cmd CLI even wh
   const home = setupHome();
   const extensionsDir = setupExtensionsDir();
   const log = path.join(home, 'code.log');
-  const decoyDir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-promote-code-gui-'));
+  const decoyDir = tmpDir('bw-promote-code-gui-');
   fs.writeFileSync(path.join(decoyDir, 'code.bat'), `@echo off\r\necho decoy %* >> "${log}"\r\n`);
   const cliDir = path.dirname(installingCodeStub(log, extensionsDir));
   // Like VS Code's real bin\code.cmd, find its own files via %~dp0 -- which cmd.exe resolves against the cwd,
@@ -495,7 +500,7 @@ test('bw-hs8.11: refuses (tool.json unwritten) when the city has not imported th
   const { repoDir, commitA } = setupRepo();
   const home = setupHome();
   const extensionsDir = setupExtensionsDir();
-  const cityDir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-promote-city-'));
+  const cityDir = tmpDir('bw-promote-city-');
   fs.writeFileSync(path.join(cityDir, 'city.toml'), '[other]\nkey = "value"\n');
   const log = path.join(home, 'code.log');
   try {

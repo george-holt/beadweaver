@@ -586,6 +586,47 @@ sessions, so concurrent test runs across dispatched sessions were the likeliest 
 from 30 to 8 in the same bead, after the bw-eptd.1 spike saw claude launches hang for good at 15-25 sessions. This is the cheap
 mitigation; bw-fgxs (where heavy tiers run) may move them elsewhere later.
 
+## Temp workspaces: BW_KEEP_TEMP and the sweep
+
+Every runner under `scripts/` -- the demos, the clean-install harness (`run.js`, `interactive.js`, `compare.js`),
+`check:package-activation`, `check:main-health`, promote, the reload spike and the sealed test environment above --
+makes its `%TEMP%\bw-*` folders through [scripts/temp-workspace.js](../scripts/temp-workspace.js)'s `tempWorkspace(prefix)`
+(bw-qtsp). The folder is removed when the process exits: a normal finish, `process.exit(n)`, an uncaught exception or
+rejected promise alike. A test in [scripts/temp-workspace.test.js](../scripts/temp-workspace.test.js) fails if a
+non-test script under `scripts/` creates a `bw-*` temp folder with a bare `mkdtemp`.
+
+- **`BW_KEEP_TEMP=1`** keeps every such folder and prints its path on stderr at exit (`kept temp workspace ...`), for
+  inspecting a failure; the runners' own `--keep` flags do the same for their run. Demo screenshots are never in a
+  folder that goes: the demos write them under `docs/demos/` or `--out <dir>`, and a promo shot run without `--out`
+  writes to a `bw-promo-*` folder that is kept at exit, pass or fail (`kept temp workspace (shot output) ...`), for
+  the sweep to clear once old. The clean-install harness's default `--out` folder in temp does go with the run: name
+  an `--out <dir>` to keep its event streams. For the sealed run, the setting is read
+  before the environment is sealed (`BW_KEEP_TEMP` is not on its allowlist).
+- **A kill runs no exit handler** (Ctrl-C, a closed terminal, `taskkill`), and kit tests and ad-hoc scripts outside
+  `scripts/` do not use the helper. For what those leave there is the sweep:
+
+  ```bash
+  node scripts/sweep-temp.js [--age <hours>]      # list bw-* folders untouched for 24 h (default) and their total size
+  node scripts/sweep-temp.js --age 24 --apply     # delete them
+  ```
+
+  A folder is listed only if nothing inside it was written within the age window (the newest file or folder
+  anywhere in it counts, links not followed) and its path appears in no running process's command line (a live
+  demo's `--user-data-dir`, say); without `--apply` nothing is deleted. `bw-extest-template` (the demos' storage
+  template) is always left. If the process list cannot be read the sweep stops rather than delete blind. Tests:
+  `node --test scripts/sweep-temp.test.js`.
+
+The extension's own `bw-verify-*` checkouts are not the runners': `src/dispatch/verifyWorkspace.ts` removes those
+itself once they are a day old.
+
+### Why
+
+On 2026-10-20 `%TEMP%\bw-*` held 5,428 folders, 58.5 GB, growing about 6.5 GB a day, with drive C at 95%. The runners
+removed their folders only on the path that reached their `finally`, so a failed build, a throw before the `try` or a
+direct `node --test` run of a script test (outside the sealed temp) left them behind; the stub folders in
+`scripts/promote/promote.test.js` were never removed at all. One exit-time owner per process closes that class instead
+of auditing each runner's error paths.
+
 ## Test reporter
 
 `npm test` uses [src/test/suite/reporter.ts](../src/test/suite/reporter.ts) (`TimingReporter`, mocha's spec output plus):
@@ -750,7 +791,7 @@ Logic: [scripts/quarantine.js](../scripts/quarantine.js) (`partition`, `settle`)
 | integration | [scripts/run-integration.js](../scripts/run-integration.js), from the run line the mocha reporter writes to `BW_RUN_RESULT_FILE` |
 | script | [scripts/run-script-tests.js](../scripts/run-script-tests.js), the same way, from `node --test`'s reporter |
 | kit | [kit/test/run-all.js](../kit/test/run-all.js), which loads the host repo's `scripts/quarantine.js` if it has one (a standalone kit install has no quarantine) |
-| e2e | `run-extest.js`, `run-verify-graph-demo.js`, `run-pending-actions-demo.js`, `run-working-card-demo.js` under [scripts/demo/](../scripts/demo/) |
+| e2e | `run-extest.js`, `run-verify-graph-demo.js`, `run-pending-actions-demo.js`, `run-working-card-demo.js` under `scripts/demo/` |
 
 `BW_QUARANTINE_FILE` (a fixture list) and `BW_QUARANTINE_BEAD_STATUS` (a JSON id → status map in place of bd) exist only so a
 meta-test can drive a runner without the live bead store. Tests: `node --test scripts/quarantine.test.js`, `scripts/test-log.test.js`,
@@ -865,8 +906,8 @@ videos and screenshots; `node --test scripts/demo-workspace.test.js` checks both
 present and fresh.
 
 `createDemoRun()` gives a run everything it must not share: that workspace, a free debug port (never a fixed one),
-a VS Code profile and an extest storage directory. All are removed on exit unless `--keep`, which leaves them and
-prints the workspace path.
+a VS Code profile and an extest storage directory. All are removed on exit unless `--keep` (or `BW_KEEP_TEMP=1`,
+see [Temp workspaces](#temp-workspaces-bw_keep_temp-and-the-sweep)), which leaves them and prints the workspace path.
 
 | Entry point | Scenario |
 |---|---|

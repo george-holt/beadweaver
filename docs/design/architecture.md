@@ -236,7 +236,7 @@ for lite dispatch also live in this repo
 
 ## Issues tree view (bw-1vx.3)
 
-[src/views/issuesTree.ts](../../src/views/issuesTree.ts), registered as view
+`src/views/issuesTree.ts` (removed with the Issues pane by bw-nzzt.3; see [dispatch-views.md](dispatch-views.md)), registered as view
 `beadweaver.issues` in an activity-bar container ([package.json](../../package.json)) and
 wired in [src/extension.ts](../../src/extension.ts). It imports only the backend *types*; the
 `BdBackend` is constructed in `extension.ts`, the composition root.

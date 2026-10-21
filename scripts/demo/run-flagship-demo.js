@@ -20,9 +20,9 @@
  */
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { tempWorkspace, removeTempWorkspace } = require('../temp-workspace.js');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
 const { createDemoRun, parseRunArgs, ensureVSCode } = require('../demo-workspace.js');
 const { resolveScreenEnv } = require('./screen-helper.js');
@@ -86,7 +86,7 @@ function stagePreflight(demo) {
  * which Send back... and Answer both need here).
  */
 function fakeClaudeDir(log) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-fake-claude-'));
+  const dir = tempWorkspace('bw-fake-claude-');
   const js = path.join(ROOT, 'scripts', 'demo', 'fake-claude.js');
   fs.writeFileSync(path.join(dir, 'claude.cmd'), `@echo off\nnode "${js}" %* >> "${log}" 2>&1\n`);
   return dir;
@@ -166,7 +166,7 @@ async function main() {
   // Gate commands and the session cap are no longer read from beadweaver.lite.* VS Code settings (migrated once,
   // from the repo's own .vscode/settings.json, into ~/.beadweaver/projects/<name>.json -- src/settings/projectSettings.ts).
   // A fixture BEADWEAVER_HOME, never the real one, carries the project settings this run needs directly.
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-flagship-home-'));
+  const home = tempWorkspace('bw-flagship-home-');
   fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
   fs.writeFileSync(path.join(home, 'projects', `${path.basename(demo)}.json`), JSON.stringify({ gateCommands: ['python -m pytest -q'], sessionCap: 3 }, null, 2));
 
@@ -202,8 +202,8 @@ async function main() {
     failed = err;
   } finally {
     run.cleanup();
-    fs.rmSync(shim, { recursive: true, force: true, maxRetries: 5 });
-    fs.rmSync(home, { recursive: true, force: true });
+    removeTempWorkspace(shim);
+    removeTempWorkspace(home);
   }
 
   const frames = path.join(out, 'frames');

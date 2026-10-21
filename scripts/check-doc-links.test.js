@@ -44,6 +44,21 @@ test('a heading with a space on each side of a slash slugs with a hyphen for eve
   }
 });
 
+test('a broken link in the read-only decision archive is a warning, not a failure; elsewhere it still fails', () => {
+  const dir = makeDocsDir({
+    'decisions/archive/old.md': 'The tree ([gone.ts](../../../src/gone.ts)).\n',
+  });
+  try {
+    const { status, stdout } = run(dir);
+    assert.strictEqual(status, 0, stdout);
+    assert.match(stdout, /warning.*gone\.ts/);
+    fs.writeFileSync(path.join(dir, 'live.md'), 'See [gone](../src/gone.ts).\n');
+    assert.strictEqual(run(dir).status, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a broken link is still reported (the checker is not a no-op)', () => {
   const dir = makeDocsDir({
     'page.md': '## A heading\n',

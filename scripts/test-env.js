@@ -14,6 +14,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { tempWorkspace, removeTempWorkspace, keepTemp } = require('./temp-workspace.js');
 
 // Only these variables are passed through (case-insensitive: Windows env names are). Whatever VS Code, node,
 // git and bd need to start and find their executables; nothing identifying the user, the session or a backend.
@@ -40,7 +41,10 @@ const DENY = /^(CLAUDE_|BD_|BEADS_|ELECTRON_RUN_AS_NODE$)/i;
 const LEAK_HOOK = path.join(__dirname, 'leak-hook.js');
 
 function createTestEnv({ base = process.env, tmpRoot = os.tmpdir() } = {}) {
-  const runDir = fs.mkdtempSync(path.join(tmpRoot, 'bw-sealed-'));
+  // bw-qtsp: also removed at exit if the runner dies before cleanup(); kept (and printed) with BW_KEEP_TEMP=1.
+  // Read now: runTest.ts replaces process.env with the sealed environment, which does not pass BW_KEEP_TEMP on.
+  const keep = keepTemp(base);
+  const runDir = tempWorkspace('bw-sealed-', { root: tmpRoot, keep });
   const sub = (name) => {
     const d = path.join(runDir, name);
     fs.mkdirSync(d, { recursive: true });
@@ -104,12 +108,17 @@ function createTestEnv({ base = process.env, tmpRoot = os.tmpdir() } = {}) {
     try {
       scratch = fs.readdirSync(tmp).filter((n) => n.startsWith('bw-')).length;
     } catch {}
+    if (keep) {
+      removeTempWorkspace(runDir); // prints the path, leaves the folder
+      return scratch;
+    }
     // Git marks object files read-only, and bd/dolt children can hold a directory for a moment after exiting:
     // on Windows both make rmSync fail, so retry (synchronously, ~20s at most) and throw if it never goes.
     const deadline = Date.now() + 20000;
     for (;;) {
       try {
         fs.rmSync(runDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+        removeTempWorkspace(runDir); // already gone: only stops the exit handler looking for it
         return scratch;
       } catch (e) {
         if (Date.now() > deadline) throw e;

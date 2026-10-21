@@ -21,8 +21,8 @@
 
 const { execFileSync, spawnSync } = require('child_process');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
+const { tempWorkspace, removeTempWorkspace } = require('../temp-workspace.js');
 
 const { runBd } = require('../../kit/hooks/lib/bd-common');
 const { readKitConfig } = require('../../kit/hooks/lib/kit-config');
@@ -104,7 +104,7 @@ function fileOrUpdate(repo, title, commit) {
     return { id: existing.id, action: 'updated' };
   }
 
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-red-main-'));
+  const dir = tempWorkspace('bw-red-main-');
   try {
     const file = path.join(dir, 'graph.json');
     const node = {
@@ -127,7 +127,7 @@ function fileOrUpdate(repo, title, commit) {
     runBd(['update', id, '--set-metadata', `${META_TEST}=${title}`, '--set-metadata', `${META_COMMIT}=${commit}`, '--json'], { cwd: repo });
     return { id, action: 'created' };
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTempWorkspace(dir);
   }
 }
 

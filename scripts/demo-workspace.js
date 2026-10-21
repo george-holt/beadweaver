@@ -13,6 +13,7 @@ const { execFileSync } = require('node:child_process');
 
 const { seed, BD } = require('./seed-bw-demo.js');
 const { acquire } = require('./demo-lock.js');
+const { tempWorkspace, removeTempWorkspace, keepTemp } = require('./temp-workspace.js');
 
 // The seed-baseline tree of ~/source/bw-demo, minus its beads config directory (which the bd initialiser writes itself).
 const FIXTURE = path.join(__dirname, 'demo', 'fixture');
@@ -108,6 +109,7 @@ async function freePort() {
  * under its lock and left in place; otherwise a fresh workspace is built and removed by cleanup() unless `keep`.
  */
 async function createDemoRun({ demo, scenario = 'basic', keep = false, label = 'demo run' } = {}) {
+  keep = keep || keepTemp(); // bw-qtsp: BW_KEEP_TEMP=1 is --keep for every demo
   const cleanups = [];
   let workspace;
   if (demo) {
@@ -119,12 +121,12 @@ async function createDemoRun({ demo, scenario = 'basic', keep = false, label = '
     if (keep) console.error(`Kept demo workspace: ${ws.path}`);
     else cleanups.push(ws.cleanup);
   }
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-evtx-run-'));
+  const scratch = tempWorkspace('bw-evtx-run-', { keep });
   const profile = path.join(scratch, 'profile');
   const storage = path.join(scratch, 'extest');
   fs.mkdirSync(profile);
   fs.mkdirSync(storage);
-  if (!keep) cleanups.push(() => rmDir(scratch));
+  cleanups.push(() => removeTempWorkspace(scratch));
   const port = await freePort();
   let done = false;
   const cleanup = () => {

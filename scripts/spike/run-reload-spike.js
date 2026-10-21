@@ -13,10 +13,10 @@
  */
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { resolveScreenEnv } = require('../demo/screen-helper.js');
+const { tempWorkspace, removeTempWorkspace } = require('../temp-workspace.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 
@@ -62,23 +62,18 @@ async function runOnce({ suite, dir, profile, workspace }) {
   });
 }
 
-/** VS Code's own crash reporter can still hold a .dmp open briefly after the process exits. */
-function rmDirBestEffort(dir) {
-  try {
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
-  } catch (err) {
-    console.error(`Could not fully remove ${dir} (leaving it for manual cleanup):`, err.message);
-  }
-}
+// VS Code's own crash reporter can still hold a .dmp open briefly after the process exits: removeTempWorkspace
+// retries, then reports what it could not remove (bw-qtsp; also run at exit, kept with BW_KEEP_TEMP=1).
+const rmDirBestEffort = removeTempWorkspace;
 
 async function main() {
   delete process.env.ELECTRON_RUN_AS_NODE; // see src/test/runTest.ts
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-spike-'));
+  const dir = tempWorkspace('bw-spike-');
   console.log(`State dir: ${dir}`);
 
   // --- Reload: one VS Code process, self-triggered reload partway through. ---
-  const reloadProfile = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-spike-reload-profile-'));
-  const reloadWorkspace = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-spike-reload-ws-'));
+  const reloadProfile = tempWorkspace('bw-spike-reload-profile-');
+  const reloadWorkspace = tempWorkspace('bw-spike-reload-ws-');
   settingsFor(reloadProfile);
   let reloadResult;
   let reloadRunError = null;
@@ -107,8 +102,8 @@ async function main() {
   }
 
   // --- Quit + reopen: two separate VS Code processes sharing one profile/workspace. ---
-  const quitProfile = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-spike-quit-profile-'));
-  const quitWorkspace = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-spike-quit-ws-'));
+  const quitProfile = tempWorkspace('bw-spike-quit-profile-');
+  const quitWorkspace = tempWorkspace('bw-spike-quit-ws-');
   settingsFor(quitProfile);
   let quitResult;
   try {

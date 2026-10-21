@@ -13,6 +13,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
+const { tempWorkspace, removeTempWorkspace } = require('../temp-workspace.js');
 const { createDemoRun } = require('../demo-workspace.js');
 const { BD } = require('../seed-bw-demo.js');
 const { ensureTemplate, extest, extensionsDirOf } = require('./run-extest.js');
@@ -43,7 +44,7 @@ function commitDemoFiles(demo) {
 
 /** A directory holding claude.cmd, the scripted stand-in for the claude executable; first on PATH. */
 function fakeClaudeDir(logDir) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-fake-claude-'));
+  const dir = tempWorkspace('bw-fake-claude-');
   fs.writeFileSync(path.join(dir, 'claude.cmd'), `@echo off\r\nnode "${path.join(ROOT, 'scripts', 'demo', 'fake-claude.js')}" %* >> "${logDir}\\claude-%RANDOM%%RANDOM%.log" 2>&1\r\n`);
   return dir;
 }
@@ -111,7 +112,7 @@ async function main() {
     ]);
     console.log('demo:verify-stop: PASSED');
   } finally {
-    if (fakeDir) rmDir(fakeDir);
+    if (fakeDir) removeTempWorkspace(fakeDir);
     if (!keep) run.cleanup();
     else console.error(`Kept run storage/workspace: ${run.demo}`);
   }

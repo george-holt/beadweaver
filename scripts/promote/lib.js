@@ -12,6 +12,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
+const { tempWorkspace, removeTempWorkspace, keepTemp } = require('../temp-workspace.js');
 
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_BUFFER = 64 * 1024 * 1024;
@@ -76,16 +77,21 @@ function requireOnOriginMain(repoDir, commit) {
 }
 
 function makeCheckout(repoDir, sha) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-promote-'));
+  const dir = tempWorkspace('bw-promote-');
   git(repoDir, ['worktree', 'add', '--detach', dir, sha]);
   return dir;
 }
 
 function removeCheckout(repoDir, dir) {
+  if (keepTemp()) {
+    removeTempWorkspace(dir); // BW_KEEP_TEMP=1 (bw-qtsp): prints the path; `git worktree remove` it by hand
+    return;
+  }
   try {
     spawnSync('git', ['-C', repoDir, 'worktree', 'remove', '--force', dir], { encoding: 'utf8' });
   } finally {
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    removeTempWorkspace(dir);
     spawnSync('git', ['-C', repoDir, 'worktree', 'prune'], { encoding: 'utf8' });
   }
 }

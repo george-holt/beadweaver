@@ -28,6 +28,7 @@ const { acquire, lockPath } = require('../demo-lock.js');
 const { installKit, mergeHooks } = require('../kit/install.js');
 const { createDemoWorkspace } = require('../demo-workspace.js');
 const { appendRun } = require('../test-log.js');
+const { tempWorkspace, removeTempWorkspace, keepTemp } = require('../temp-workspace.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const mainStart = Date.now(); // bw-auda.5: shared run log needs this run's own wall time, success or failure
@@ -263,6 +264,7 @@ async function main() {
   const selected = SCENARIOS.filter((s) => args.scenarios.includes(s.id));
   const refused = selected.filter((s) => !s.task).flatMap(runnable);
   if (refused.length) throw new Error(`not runnable in the ${args.permissions} lane${args.auto ? ' with --auto' : ''}: ${refused.join('; ')}`);
+  args.keep = args.keep || keepTemp(); // bw-qtsp: BW_KEEP_TEMP=1 is --keep
   if (!args.demo) {
     // No --demo: a fresh isolated workspace (bw-evtx), not ~/source/bw-demo. The scenarios run in a bead worktree on bead/demo-shout.
     const fresh = createDemoWorkspace();
@@ -271,7 +273,9 @@ async function main() {
     try { sh('git', ['rev-parse', '--verify', '-q', `bead/${BEAD}`], fresh.path); } catch { sh('git', ['branch', `bead/${BEAD}`], fresh.path); }
   }
   assertNoSessionCommandOverride(args.demo); // before compiling or launching anything
-  args.out = args.out ?? fs.mkdtempSync(path.join(os.tmpdir(), 'bw-clean-install-'));
+  // A default (temp) --out goes with the run, like the workspaces; name one with --out to keep the event streams.
+  const tempOut = !args.out;
+  args.out = args.out ?? tempWorkspace('bw-clean-install-', { keep: args.keep });
   fs.mkdirSync(args.out, { recursive: true });
   if (args.compile) sh('npm', ['run', 'compile:tests'], ROOT);
   const mods = {
@@ -286,7 +290,7 @@ async function main() {
   const credentials = path.join(process.env.CLAUDE_CONFIG_DIR ?? home, '.credentials.json');
   if (!fs.existsSync(credentials)) throw new Error(`not signed in: ${credentials} does not exist`);
 
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-ci-'));
+  const tmp = tempWorkspace('bw-ci-', { keep: args.keep });
   const emptyDir = path.join(tmp, 'empty-profile');
   fs.mkdirSync(emptyDir);
   const fakeHome = path.join(tmp, 'home'); // USERPROFILE/HOME of the empty-profile runs: the real ~/.beads and ~/.claude.json are out of reach
@@ -317,7 +321,7 @@ async function main() {
       results.push({ scenario, profile: 'n/a', sessionId: '-', asks: 0, toasts: 0, calls: 0, ms: Date.now() - started, mismatches: r.mismatches, parallel: false, events: [], note: r.note });
     }
   } finally {
-    if (!args.keep) fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 });
+    removeTempWorkspace(tmp);
   }
 
   let failed = false;
@@ -333,7 +337,7 @@ async function main() {
     console.log(`\n${scenario.id} empty vs polluted: ${diff.length === 0 ? `identical (${(init.slash_commands || []).length} commands, ${(init.agents || []).length} agents, mode ${init.permissionMode})` : 'DIFFER'}`);
     for (const d of diff) (failed = true), console.log(`  ${d}`);
   }
-  console.log(`\nEvent streams: ${args.out}`);
+  console.log(`\nEvent streams: ${args.out}${tempOut && !args.keep ? ' (removed at exit: --out <dir>, --keep or BW_KEEP_TEMP=1 keeps them)' : ''}`);
   console.log(failed ? 'RESULT: FAIL' : 'RESULT: PASS');
   appendRun(
     {

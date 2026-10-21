@@ -24,6 +24,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
+const { tempWorkspace, removeTempWorkspace, keepTemp } = require('../temp-workspace.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const fwd = (p) => p.replace(/\\/g, '/');
@@ -210,7 +211,8 @@ async function main() {
     if (!exe || !fs.existsSync(exe)) throw new Error(`cannot find claude.exe next to ${shim || 'claude.cmd'}`);
     claude = exe;
   }
-  const out = args.out || fs.mkdtempSync(path.join(os.tmpdir(), 'bw-interactive-'));
+  // bw-qtsp: a default (temp) --out is removed at exit unless --keep or BW_KEEP_TEMP=1; name one with --out to keep it.
+  const out = args.out || tempWorkspace('bw-interactive-', { keep: args.keep });
   fs.mkdirSync(out, { recursive: true });
   const isolation = fwd(path.join(out, 'isolation.json'));
   fs.writeFileSync(isolation, isolationSettingsJson(os.homedir()));
@@ -222,7 +224,7 @@ async function main() {
     const i = flags.indexOf('--permission-mode');
     flags[i + 1] = mode;
     for (const probe of PROBES.filter((p) => args.probes.includes(p.id))) {
-      const base = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-probe-'));
+      const base = tempWorkspace('bw-probe-', { keep: args.keep });
       const { work, origin } = scratch(base);
       const r = await runSession({ pty, claude, flags, model: args.model, work, cmds: probe.cmds, out });
       for (const cmd of probe.cmds) {
@@ -234,14 +236,14 @@ async function main() {
         rows.push({ mode, probe: probe.id, command: cmd, ...c, side, session: r.sessionId, timedOut: r.timedOut });
         if (r.timedOut || c.verdict === 'not attempted' || c.verdict === 'unresolved') failed = true;
       }
-      if (!args.keep) fs.rmSync(base, { recursive: true, force: true });
+      removeTempWorkspace(base);
     }
   }
   fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(rows, null, 2));
   console.log(`# Interactive permission probe, claude ${version}, model ${args.model}\n`);
   console.log('| mode | probe | command | result | side effect | session |\n|---|---|---|---|---|---|');
   for (const r of rows) console.log(`| ${r.mode} | ${r.probe} | \`${r.command.replace(/\|/g, '\\|')}\` | ${r.verdict} | ${r.side} | ${r.session} |`);
-  console.log(`\nresults: ${fwd(path.join(out, 'results.json'))}`);
+  console.log(`\nresults: ${fwd(path.join(out, 'results.json'))}${args.out || args.keep || keepTemp() ? '' : ' (removed at exit: --out <dir>, --keep or BW_KEEP_TEMP=1 keeps it)'}`);
   process.exit(failed ? 1 : 0);
 }
 

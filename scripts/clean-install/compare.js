@@ -19,12 +19,12 @@
  */
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const matrix = require('./matrix');
 const lib = require('./lib');
 const { DIMENSIONS } = require('./dimensions');
+const { tempWorkspace, keepTemp } = require('../temp-workspace.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 
@@ -68,18 +68,19 @@ function runMatrix(args) {
   const meta = { claudeVersion: claudeVersion(), date: new Date().toISOString().slice(0, 10) };
   const md = matrix.toMarkdown(m, meta);
   const json = matrix.toJSON(m, meta);
-  const out = args.out ?? fs.mkdtempSync(path.join(os.tmpdir(), 'bw-runner-matrix-'));
+  // bw-qtsp: a default (temp) --out is removed at exit unless BW_KEEP_TEMP=1; name one with --out to keep the files.
+  const out = args.out ?? tempWorkspace('bw-runner-matrix-');
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, 'matrix.md'), md);
   fs.writeFileSync(path.join(out, 'matrix.json'), json);
   console.log(md);
-  console.log(`\nWritten: ${path.join(out, 'matrix.md')}, ${path.join(out, 'matrix.json')}`);
+  console.log(`\nWritten: ${path.join(out, 'matrix.md')}, ${path.join(out, 'matrix.json')}${args.out || keepTemp() ? '' : ' (removed at exit: --out <dir> or BW_KEEP_TEMP=1 keeps them)'}`);
   return 0;
 }
 
 /** AC3: a fresh live run.js control, classified by the same function an isolation cell's live measurement uses. */
 function runControl(args) {
-  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-runner-matrix-control-'));
+  const out = tempWorkspace('bw-runner-matrix-control-');
   const runArgs = ['scripts/clean-install/run.js', '--scenarios', 'S0', '--control-no-isolation', '--model', args.model, '--out', out];
   if (!args.compile) runArgs.push('--no-compile');
   console.log(`Running: node ${runArgs.join(' ')}`);

@@ -18,6 +18,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { tempWorkspace, removeTempWorkspace } = require('../temp-workspace.js');
 const { createDemoRun, parseRunArgs } = require('../demo-workspace.js');
 const { ensureTemplate, extest, extensionsDirOf } = require('./run-extest.js');
 const { resolveScreenEnv } = require('./screen-helper.js');
@@ -71,7 +72,7 @@ function stageFixtureRepo(demo) {
  * now refuses to record a promote unless that file carries the sha it built (bw-tmhq AC3).
  */
 function codeShimDir(log, extensionsDir) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-promote-code-'));
+  const dir = tempWorkspace('bw-promote-code-');
   const script = path.join(dir, 'install.js');
   fs.writeFileSync(
     script,
@@ -163,7 +164,7 @@ async function main() {
     }
   } finally {
     run.cleanup();
-    fs.rmSync(shim, { recursive: true, force: true, maxRetries: 5 });
+    removeTempWorkspace(shim);
   }
 
   const frames = path.join(out, 'frames');

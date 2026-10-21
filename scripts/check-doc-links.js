@@ -50,12 +50,17 @@ function headingSlugs(content) {
 
 const LINK = /\]\(([^)]+)\)/g;
 
+// docs/decisions/archive/ is read-only history (the kit's decisions.archive guard refuses edits), so a link there that
+// rots when its target is later removed cannot be fixed: it is printed as a warning, not counted (bw-qtsp).
+const ARCHIVE = path.resolve(root, 'decisions', 'archive') + path.sep;
+
 function main() {
   const files = listMarkdown(root);
   const slugCache = new Map(); // resolved file path -> Set<slug>
-  const broken = [];
+  const all = [];
 
   for (const file of files) {
+    const broken = [];
     const content = fs.readFileSync(file, 'utf8');
     let m;
     while ((m = LINK.exec(content))) {
@@ -78,8 +83,11 @@ function main() {
         broken.push(`${file}: -> ${target} (no heading slugs to #${anchor} in ${resolved})`);
       }
     }
+    if (path.resolve(file).startsWith(ARCHIVE)) for (const b of broken) console.log(`warning (read-only archive): ${b}`);
+    else all.push(...broken);
   }
 
+  const broken = all;
   if (broken.length > 0) {
     for (const b of broken) console.log(b);
     console.log(`\n${broken.length} broken link(s) across ${files.length} files under ${root}/`);

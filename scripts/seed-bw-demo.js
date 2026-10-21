@@ -13,6 +13,7 @@ const { execFileSync } = require('node:child_process');
 const { complexScenario } = require('./seed-bw-demo-complex.js');
 const { acquire } = require('./demo-lock.js');
 const { installKit } = require('./kit/install.js');
+const { tempWorkspace, removeTempWorkspace } = require('./temp-workspace.js');
 
 const BASELINE_TAG = 'seed-baseline';
 const KIT_DIR = path.join(__dirname, '..', 'kit');
@@ -177,12 +178,12 @@ function seedComplex(target) {
       ...deps.filter((d) => d.id === b.id).map((d) => ({ issue_id: d.id, depends_on_id: d.on, type: d.type })),
     ],
   }));
-  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bw-demo-seed-')), 'complex.jsonl');
+  const file = path.join(tempWorkspace('bw-demo-seed-'), 'complex.jsonl');
   fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
   try {
     bd(target, 'import', file);
   } finally {
-    fs.rmSync(path.dirname(file), { recursive: true, force: true });
+    removeTempWorkspace(path.dirname(file));
   }
 }
 

@@ -1814,7 +1814,7 @@ calls `ready` + `list`, and the Graph calls `list`, both directly on the backend
 Each open bead tab calls `show` ([beadPanel.ts:69](../../src/views/beadPanel.ts)). That is
 **7 + (open bead tabs)** `bd` calls, about 4–6 s of serialized wall time at machineTranslate
 size. Separately, the provider **drops** file events while one of its reads is in flight and for
-1.5 s after ([issuesTree.ts:71-73](../../src/views/issuesTree.ts)). The decision behind that
+1.5 s after (`issuesTree.ts:71-73`, a file since removed by bw-nzzt.3). The decision behind that
 accepted "an external write inside the window is missed" when reads were fast
 ([decisions/product.md](../decisions/archive/product.md), bw-1vx.3). At 0.8 s per read, with agents
 writing in parallel, that window is open most of the time. The result is a view that goes stale

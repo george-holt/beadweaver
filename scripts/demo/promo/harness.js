@@ -16,9 +16,9 @@
  */
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { createDemoRun, ensureVSCode } = require('../../demo-workspace.js');
+const { tempWorkspace, removeTempWorkspace } = require('../../temp-workspace.js');
 const { assertNoSessionCommandOverride } = require('../../workspace-settings.js');
 const { resolveScreenEnv, getScreens } = require('../screen-helper.js');
 const { commitDispatchCommand } = require('./fixtures.js');
@@ -28,7 +28,7 @@ const ROOT = path.resolve(__dirname, '..', '..', '..');
 /** A directory holding claude.cmd/claude, a scripted stand-in (scripts/demo/fake-claude.js): the extension's own
  * launch, resume and conflict-resolution paths all run it instead of spending real quota. */
 function fakeClaudeDir() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-fake-claude-'));
+  const dir = tempWorkspace('bw-fake-claude-');
   const js = path.join(ROOT, 'scripts', 'demo', 'fake-claude.js');
   if (process.platform === 'win32') {
     fs.writeFileSync(path.join(dir, 'claude.cmd'), `@echo off\r\nnode "${js}" %*\r\n`);
@@ -149,7 +149,7 @@ async function runPromoScenario({ demoScript, seed, env = {}, out, record = fals
     failed = err;
   } finally {
     process.env.PATH = prevPath;
-    fs.rmSync(shim, { recursive: true, force: true, maxRetries: 5 });
+    removeTempWorkspace(shim);
     if (!keep) run.cleanup();
   }
   if (failed) throw failed;
@@ -168,9 +168,12 @@ function parseShotArgs(argv) {
   return a;
 }
 
-/** A fresh scratch directory under the OS temp dir, used when `--out` is not given. */
+/**
+ * A fresh output folder under the OS temp dir, used when `--out` is not given. Kept at exit, pass or fail: it holds
+ * the shot's screenshots and recording, which a failed run needs most (bw-qtsp); scripts/sweep-temp.js clears old ones.
+ */
 function scratchOutDir(label) {
-  return fs.mkdtempSync(path.join(os.tmpdir(), `bw-promo-${label}-`));
+  return tempWorkspace(`bw-promo-${label}-`, { keep: 'shot output' });
 }
 
 module.exports = { runPromoScenario, parseShotArgs, scratchOutDir, profileSettings, promoScreenChoice };

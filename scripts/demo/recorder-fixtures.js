@@ -1,9 +1,9 @@
 'use strict';
 // Test fixtures for the recorder tests (bw-zssc): solid-colour PNG frames in a temp directory.
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
+const { tempWorkspace } = require('../temp-workspace.js');
 
 function crc32(buf) {
   let c, crc = 0xffffffff;
@@ -26,7 +26,7 @@ function solidPng(width, height, [r, g, b]) {
 }
 /** A temp directory with `count` numbered solid-colour PNG frames (00000.png ...), each a different colour. */
 function framesDir(prefix, count, width, height, digits = 5) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), `bw-rec-${prefix}-`));
+  const dir = tempWorkspace(`bw-rec-${prefix}-`);
   for (let i = 0; i < count; i++) {
     fs.writeFileSync(path.join(dir, `${String(i).padStart(digits, '0')}.png`), solidPng(width, height, [(i * 40) % 256, (i * 90) % 256, 200]));
   }

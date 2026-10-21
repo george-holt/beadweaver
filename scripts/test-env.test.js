@@ -84,6 +84,42 @@ test('the run folder is gone after cleanup, including read-only files', () => {
   assert.ok(!fs.existsSync(t.runDir));
 });
 
+// bw-qtsp: a runner that dies between createTestEnv() and cleanup() (a throw, a failed spawn) still removes its run folder.
+function sealedChild(root, tail, env = {}) {
+  const code = `const t = require(${JSON.stringify(path.join(__dirname, 'test-env.js'))}).createTestEnv();
+    console.log(t.runDir);
+    ${tail}`;
+  const base = { ...process.env };
+  delete base.BW_KEEP_TEMP;
+  const r = require('node:child_process').spawnSync(process.execPath, ['-e', code], { encoding: 'utf8', env: { ...base, TEMP: root, TMP: root, TMPDIR: root, ...env } });
+  return { status: r.status, dir: r.stdout.trim().split(/\r?\n/)[0], stderr: r.stderr };
+}
+
+test('temp workspace (sealed run): the run folder is removed when the runner throws before cleanup', () => {
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'twsealed-'));
+  try {
+    const r = sealedChild(root, "throw new Error('runner died');");
+    assert.notStrictEqual(r.status, 0);
+    assert.ok(r.dir.startsWith(root), r.dir);
+    assert.strictEqual(fs.existsSync(r.dir), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('temp workspace (sealed run): BW_KEEP_TEMP=1 keeps the run folder through cleanup() and prints it', () => {
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'twsealed-'));
+  try {
+    // sealProcessEnv drops BW_KEEP_TEMP, as runTest.ts does: the choice made at createTestEnv() still holds.
+    const r = sealedChild(root, "require(" + JSON.stringify(path.join(__dirname, 'test-env.js')) + ").sealProcessEnv(t.env); t.cleanup();", { BW_KEEP_TEMP: '1' });
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.strictEqual(fs.existsSync(r.dir), true);
+    assert.ok(r.stderr.includes(r.dir), r.stderr);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 function fakeMachine() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-testenv-self-'));
   const home = path.join(root, 'home');

@@ -1,6 +1,6 @@
 # Test placement: decision memo (bw-fgxs)
 
-Written 2026-10-20 for the question in [brief.md](brief.md) section 1 (the brief is untracked;
+Written 2026-10-20 for the question in `brief.md` section 1 (the brief is untracked;
 read it from the main checkout). Bottom line first, then options, estimates, recommendation,
 experiments, follow-up beads, and what to revisit.
 

@@ -16,9 +16,9 @@
  */
 
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { tempWorkspace, removeTempWorkspace } = require('../temp-workspace.js');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
 const { createDemoRun, parseRunArgs, ensureVSCode } = require('../demo-workspace.js');
 const { resolveScreenEnv } = require('./screen-helper.js');
@@ -49,7 +49,7 @@ function commitDispatchCommand(demo) {
  * on PATH, the extension takes its real launch and resume paths (a custom sessionCommand cannot be resumed).
  */
 function fakeClaudeDir(log) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-fake-claude-'));
+  const dir = tempWorkspace('bw-fake-claude-');
   const js = path.join(ROOT, 'scripts', 'demo', 'fake-claude.js');
   fs.writeFileSync(path.join(dir, 'claude.cmd'), `@echo off
 node "${js}" %* >> "${log}" 2>&1
@@ -135,7 +135,7 @@ async function main() {
     failed = err;
   } finally {
     run.cleanup();
-    fs.rmSync(shim, { recursive: true, force: true, maxRetries: 5 });
+    removeTempWorkspace(shim);
   }
 
   const frames = path.join(out, 'frames');

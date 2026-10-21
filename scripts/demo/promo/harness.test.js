@@ -41,3 +41,29 @@ test('BW_DEMO_SCREEN still overrides the promo monitor', () => {
   assert.strictEqual(choice, '1');
   assert.deepStrictEqual(physicalRect(choice), { x: -1920, y: 0, width: 1920, height: 1020 });
 });
+
+// bw-qtsp: a shot run without --out writes its screenshots and recording to scratchOutDir(); they are the run's
+// output, wanted most when it failed, so the folder outlives the process either way.
+test('scratchOutDir: the output folder is kept at exit, after a pass and after a failure', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { spawnSync } = require('node:child_process');
+  const root = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'harnesstest-'));
+  try {
+    for (const tail of ['', 'process.exit(1);', "throw new Error('shot failed');"]) {
+      const code = `const d = require(${JSON.stringify(path.join(__dirname, 'harness.js'))}).scratchOutDir('t');
+        require('fs').writeFileSync(require('path').join(d, 'shot.png'), 'x');
+        console.log(d);
+        ${tail}`;
+      const env = { ...process.env, TEMP: root, TMP: root, TMPDIR: root };
+      delete env.BW_KEEP_TEMP;
+      const r = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8', env });
+      const dir = r.stdout.trim().split(/\r?\n/)[0];
+      assert.ok(dir.startsWith(root), `${tail || 'pass'}: ${r.stderr}`);
+      assert.ok(fs.existsSync(path.join(dir, 'shot.png')), `${tail || 'pass'}: ${dir} was removed`);
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

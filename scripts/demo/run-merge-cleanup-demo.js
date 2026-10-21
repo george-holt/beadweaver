@@ -15,6 +15,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const { tempWorkspace, removeTempWorkspace } = require('../temp-workspace.js');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
 const { createDemoRun, parseRunArgs, ensureVSCode } = require('../demo-workspace.js');
 const { resolveScreenEnv } = require('./screen-helper.js');
@@ -46,7 +47,7 @@ function addBead(demo) {
 
 /** A directory holding claude.cmd, a scripted stand-in (scripts/demo/fake-claude.js): the extension takes its real launch path. */
 function fakeClaudeDir(log) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-fake-claude-'));
+  const dir = tempWorkspace('bw-fake-claude-');
   const js = path.join(ROOT, 'scripts', 'demo', 'fake-claude.js');
   fs.writeFileSync(path.join(dir, 'claude.cmd'), `@echo off\nnode "${js}" %* >> "${log}" 2>&1\n`);
   return dir;
@@ -106,7 +107,7 @@ async function main() {
     failed = err;
   } finally {
     run.cleanup();
-    fs.rmSync(shim, { recursive: true, force: true, maxRetries: 5 });
+    removeTempWorkspace(shim);
   }
   if (failed) throw failed;
   fs.rmSync(log, { force: true });

@@ -19,6 +19,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync, execFileSync } = require('node:child_process');
+const { tempWorkspace, removeTempWorkspace } = require('../temp-workspace.js');
 const { createDemoRun } = require('../demo-workspace.js');
 const { BD } = require('../seed-bw-demo.js');
 const { ensureTemplate, extest, extensionsDirOf } = require('./run-extest.js');
@@ -112,7 +113,7 @@ function commitDemoFiles(demo) {
 
 /** A directory holding claude.cmd, the scripted stand-in for the claude executable; first on PATH, the extension takes its real launch and resume paths. */
 function fakeClaudeDir(logDir) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-fake-claude-'));
+  const dir = tempWorkspace('bw-fake-claude-');
   fs.writeFileSync(path.join(dir, 'claude.cmd'), `@echo off\r\nnode "${path.join(ROOT, 'scripts', 'demo', 'fake-claude.js')}" %* >> "${logDir}\\claude-%RANDOM%%RANDOM%.log" 2>&1\r\n`);
   return dir;
 }
@@ -342,7 +343,7 @@ async function main() {
     if (exits.some((e) => e.exit !== 0)) fs.writeFileSync(path.join(outDir, 'sessions.log'), fs.readdirSync(logDir).filter((n) => n.startsWith('claude-')).map((n) => fs.readFileSync(path.join(logDir, n), 'utf8')).join('\n')); // kept only for a failed run, to diagnose it
   } finally {
     run.cleanup();
-    for (const d of shim) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 });
+    for (const d of shim) removeTempWorkspace(d);
   }
 
   const frames = path.join(outDir, 'frames');
