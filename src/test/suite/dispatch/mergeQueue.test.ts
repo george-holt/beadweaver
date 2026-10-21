@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { META_AUTO_RESOLVED_CONFLICT, META_BRANCH_COMMIT_COUNT, META_FIRST_COMMIT_AT, META_MERGED_COMMIT, META_PARKED_ON } from '../../../dispatch/conventions';
+import { META_AUTO_RESOLVED_CONFLICT, META_BRANCH_COMMIT_COUNT, META_FAILURE_REASON, META_FIRST_COMMIT_AT, META_MERGED_COMMIT, META_PARKED_ON } from '../../../dispatch/conventions';
 import { BeadEvent } from '../../../dispatch/events';
 import { MainBaselineGate } from '../../../dispatch/mainBaseline';
 import { MergeQueue, MergeQueueDeps, QueueBackend, QueueGit } from '../../../dispatch/mergeQueue';
@@ -580,6 +580,22 @@ suite('MergeQueue (in-memory repo)', () => {
       assert.strictEqual(await repo.git.rebaseInProgress(wt), false, 'aborted, not left mid-rebase');
       const b = backend.all.get('bw-r5') as Issue;
       assert.strictEqual(b.metadata?.[META_AUTO_RESOLVED_CONFLICT], undefined);
+    });
+
+    test('bw-jbnb.5 resolver output: a resolution session that does not finish puts its exit code, output tail and log path in failure_reason', async () => {
+      const { dir: wt } = repo.makeBead('bw-r5o', 'root', 'branch edit');
+      repo.commitMain('root', 'main edit');
+      const backend = memoryBackend([bead('bw-r5o', wt)]);
+      const out = await queueWith(backend, {
+        resolveConflict: async () => ({ exitCode: 0, outputTail: 'the Write to root was denied', logPath: 'C:/repo/.git/beadweaver/verify-logs/bw-r5o/x-resolve-conflict.log' }),
+      }).process([...backend.all.values()]);
+
+      assert.strictEqual(out[0].kind, 'stuck');
+      const reason = String((backend.all.get('bw-r5o') as Issue).metadata?.[META_FAILURE_REASON]);
+      assert.match(reason, /conflicts in: root.*auto-resolution attempted/s);
+      assert.match(reason, /resolver exited 0 without finishing the rebase/);
+      assert.match(reason, /the Write to root was denied/);
+      assert.match(reason, /C:\/repo\/\.git\/beadweaver\/verify-logs\/bw-r5o\/x-resolve-conflict\.log/);
     });
 
     test('AC4: a rebase conflict with no resolveConflict configured aborts it and goes Stuck immediately, main untouched', async () => {

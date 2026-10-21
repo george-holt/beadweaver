@@ -138,9 +138,10 @@ export function dispatchPermissionFlags(
  * read-only git, resolve the conflicting files a paused `git rebase` left open for editing, then continue it
  * itself. No `Edit` scope restriction (unlike a dispatched session's `Edit(./**)`) because this session's own
  * prompt already names the files it was launched for, and the conflicting files are the only ones a paused
- * rebase leaves dirty.
+ * rebase leaves dirty. `Write` too (bw-jbnb.5): given a file full of conflict markers the model rewrites it whole
+ * with `Write` rather than `Edit`, and with only `Edit` allowed that write was refused and the session gave up.
  */
-const CONFLICT_ALLOWED = ['Read', 'Glob', 'Grep', 'Edit', 'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)', 'Bash(git add:*)', 'Bash(git rebase --continue)'];
+const CONFLICT_ALLOWED = ['Read', 'Glob', 'Grep', 'Edit', 'Write','Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)', 'Bash(git add:*)', 'Bash(git rebase --continue)'];
 
 /**
  * Denied whatever else is allowed, same reasoning as the dispatched session's own `DENIED` (a deny always

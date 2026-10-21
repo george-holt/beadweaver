@@ -226,4 +226,8 @@ suite('conflictResolutionPermissionFlags (bw-hvjk)', () => {
       assert.ok(r.allowed.includes(rule), `${rule} missing from allowed: ${r.allowed.join(' | ')}`);
     }
   });
+
+  test('bw-jbnb.5 resolver root cause: Write is allowed as well as Edit (the session rewrote the conflicted file with Write and was refused)', () => {
+    assert.ok(rules(conflictResolutionPermissionFlags()).allowed.includes('Write'));
+  });
 });

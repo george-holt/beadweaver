@@ -1356,8 +1356,12 @@ tries, in order, within the one `one()` call that is landing this bead:
    ([conflictResolution.ts](../../src/dispatch/conflictResolution.ts)), model and effort configurable
    (`beadweaver.lite.conflictResolutionModel` / `conflictResolutionEffort`, default `sonnet` / `medium`), scoped
    by its own narrower, ask-less permission set ([permissions.ts](../../src/dispatch/permissions.ts)
-   `conflictResolutionPermissionFlags`: read-only git plus `git add` and `git rebase --continue`; never `git
-   push`, `git merge`, `git commit` or `git rebase --abort`, same as the merge-gate's own prohibitions). Its
+   `conflictResolutionPermissionFlags`: `Read`/`Edit`/`Write`, read-only git plus `git add` and exactly `git rebase
+   --continue`; never `git push`, `git merge`, `git commit` or `git rebase --abort`, same as the merge-gate's own
+   prohibitions). *Why `Write` and the "exactly as written" prompt line (bw-jbnb.5):* reproduced on a one-file
+   conflict, the session rewrote the conflicted file with `Write` (refused when only `Edit` was allowed) and ran
+   `GIT_EDITOR=true git rebase --continue` (refused by the exact rule), then exited 0 after ~14 s having changed
+   nothing, matching the ~24 s give-ups on bw-eptd.5 and bw-eazq.5 (whose own output was not kept). Its
    prompt carries the bead's own intent (description, handoff summary) and the conflicting file names; it
    investigates main's own side itself (`git log`/`git diff`/`git show`, already in its allowed tools) rather
    than have that pre-computed for it. It resolves, `git add`s and runs `git rebase --continue` itself, repeating
@@ -1365,7 +1369,9 @@ tries, in order, within the one `one()` call that is landing this bead:
 4. **After the resolution session exits**, the queue — not the session — decides whether it worked, by
    re-checking `git.rebaseInProgress`: still paused means it did not finish (gave up, or a conflict remains), the
    rebase is aborted (git restores the branch to its pre-rebase tip) and the bead is Stuck naming the conflicting
-   files plus "auto-resolution attempted". Finished (no longer paused) means the refinery check reruns against
+   files plus "auto-resolution attempted", followed by the session's exit code, the tail of its output (its own
+   account of why it stopped) and the path of its full log, `<git-common-dir>/beadweaver/verify-logs/<id>/<iso>-resolve-conflict.log`
+   beside the bead's verify runs (bw-jbnb.5). Finished (no longer paused) means the refinery check reruns against
    that resolved tip, same as step 2's success path; a failure there (the resolution compiles but breaks a test,
    say) is also Stuck, naming the files **and** that verify failed afterward — an auto-resolved conflict is never
    landed on the strength of having compiled alone.

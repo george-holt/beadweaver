@@ -24,6 +24,7 @@ import {
   META_VERIFY,
   unapprovedReviewCriteria,
 } from './conventions';
+import type { ResolutionReport } from './conflictResolution';
 import { boundReason, type EventSink } from './events';
 import { MainBaselineGate, parkable } from './mainBaseline';
 import { checkBead, CheckResult, reviewCriteriaOf, VerifyWorkspace } from './verify';
@@ -115,7 +116,7 @@ export interface MergeQueueDeps {
    * decides whether it worked by re-checking `git.rebaseInProgress` afterward, not this call's return.
    * Undefined: a rebase conflict always goes straight to Stuck (no auto-resolution configured).
    */
-  resolveConflict?(issue: Issue, conflicts: readonly string[], dir: string): Promise<void>;
+  resolveConflict?(issue: Issue, conflicts: readonly string[], dir: string): Promise<ResolutionReport | void>;
   /**
    * Main's own test baseline (bw-eptd.9): what is already failing on `main` itself, keyed by `git.mainSha()`.
    * Absent: a re-check whose only failing check is `rerun` always goes straight to Stuck, same as before this
@@ -384,12 +385,12 @@ export class MergeQueue {
       return { ok: false, reason: `rebase conflicts in: ${rebase.conflicts.join(', ')}` };
     }
     await this.deps.events?.record(id, { kind: 'step', step: 'resolve-conflict', edge: 'started' });
-    await this.deps.resolveConflict(issue, rebase.conflicts, dir);
+    const report = await this.deps.resolveConflict(issue, rebase.conflicts, dir);
     const stillRebasing = await git.rebaseInProgress(dir);
     await this.deps.events?.record(id, { kind: 'step', step: 'resolve-conflict', edge: 'ended', outcome: stillRebasing ? 'failed' : 'passed' });
     if (stillRebasing) {
       await git.abortRebase(dir);
-      return { ok: false, reason: `rebase conflicts in: ${rebase.conflicts.join(', ')}; auto-resolution attempted` };
+      return { ok: false, reason: `rebase conflicts in: ${rebase.conflicts.join(', ')}; auto-resolution attempted${report ? `: ${describeResolution(report)}` : ''}` };
     }
     const reverify = await this.reverify(issue, ws);
     if (!reverify.passed) {
@@ -564,6 +565,12 @@ export class MergeQueue {
     await this.deps.events?.record(issue.id, { kind: 'state', to: 'failed', ...(bounded ? { reason: bounded } : {}) });
     return { kind: 'stuck', id: issue.id, reason };
   }
+}
+
+/** Why a resolution session left the rebase unfinished (bw-jbnb.5): its exit code, its closing words, and where its full log is. */
+function describeResolution(r: ResolutionReport): string {
+  const log = r.logPath === undefined ? '' : ` (full log: ${r.logPath})`;
+  return `resolver exited ${r.exitCode} without finishing the rebase${log}; its output ended: ${r.outputTail === '' ? '(no output)' : r.outputTail}`;
 }
 
 function describe(o: QueueOutcome): string {
