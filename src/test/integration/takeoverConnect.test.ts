@@ -7,7 +7,7 @@ import * as path from 'path';
 import { BdBackend, execBd } from '../../backend/bdBackend';
 import { gitBeadWorkspaces } from '../../dispatch/beadWorkspaces';
 import { isDispatchLabel, LABEL_FAILED, LABEL_HUMAN, LABEL_NEEDS_INPUT, LABEL_NEEDS_MERGE, META_DISPATCH_SESSION } from '../../dispatch/conventions';
-import { Launcher } from '../../dispatch/launcher';
+import { Launcher, resumeReminder } from '../../dispatch/launcher';
 import { SessionRegistry, SessionTerminal, TerminalWindow } from '../../dispatch/sessions';
 
 /**
@@ -126,7 +126,7 @@ suite('Take Over also connects, against a real bd store, a real git worktree and
       assert.strictEqual(window.terminals.length, 1, 'exactly one terminal was created');
       const terminal = window.terminals[0];
       assert.strictEqual(terminal.name, `connect ${id}`);
-      assert.deepStrictEqual(terminal.sent, [`claude --resume ${sessionId}`]);
+      assert.deepStrictEqual(terminal.sent, [`claude --resume ${sessionId} --append-system-prompt "${resumeReminder(id)}"`]);
       assert.strictEqual(terminal.shown, 1, 'the terminal was shown (focused) once');
       assert.strictEqual(path.resolve(worktree), path.resolve(path.join(dir, '.beads', 'worktrees', id)));
     });

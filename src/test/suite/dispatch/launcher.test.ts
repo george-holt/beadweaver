@@ -4,7 +4,8 @@ import { BackendError, Issue } from '../../../backend/types';
 import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, META_SLING, META_VERIFY, decodeSling } from '../../../dispatch/conventions';
 import { BeadEvent } from '../../../dispatch/events';
 import { StopResult } from '../../../backend/types';
-import { BeadWorkspace, BeadWorkspaces, Launcher, LauncherBackend, ResumeKind, SessionTerminals } from '../../../dispatch/launcher';
+import { BeadWorkspace, BeadWorkspaces, Launcher, LauncherBackend, ResumeKind, resumeReminder, SessionTerminals } from '../../../dispatch/launcher';
+import { inert } from '../../../dispatch/retry';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
 import { SessionRegistry, TerminalWindow } from '../../../dispatch/sessions';
 
@@ -795,7 +796,7 @@ suite('Launcher.takeover', () => {
       const { backend, terminals, launcher } = setup([bead('bw-a', { status: 'in_progress', labels: [label], metadata: { ...meta } })]);
       assert.deepStrictEqual(await launcher.takeover('bw-a'), { tookOver: true }, label);
       assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-human'], label);
-      assert.deepStrictEqual(terminals.connected, [{ id: 'bw-a', command: `claude --resume ${SID}`, cwd: '/wt/bw-a' }], label);
+      assert.deepStrictEqual(terminals.connected, [{ id: 'bw-a', command: connectCommand('bw-a'), cwd: '/wt/bw-a' }], label);
     }
   });
 
@@ -943,6 +944,11 @@ suite('Launcher.relaunch', () => {
 });
 
 const SID = '11111111-2222-4333-8444-555555555555';
+
+/** What Connect (and so Take over) opens for `id`'s recorded session SID, with no handoff script known (bw-jwpk). */
+function connectCommand(id: string): string {
+  return `claude --resume ${SID} --append-system-prompt "${resumeReminder(id)}"`;
+}
 
 suite('Launcher.resume in terminal mode (bw-zfkb.4)', () => {
   const held = (labels: string[]) =>
@@ -1204,7 +1210,7 @@ suite('Launcher.connect (bw-rdcs.8)', () => {
       const terminals = new FakeTerminals();
       const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces());
       assert.deepStrictEqual(await launcher.connect('bw-a'), { connected: true }, String(labels));
-      assert.deepStrictEqual(terminals.connected, [{ id: 'bw-a', command: `claude --resume ${SID}`, cwd: '/wt/bw-a' }]);
+      assert.deepStrictEqual(terminals.connected, [{ id: 'bw-a', command: connectCommand('bw-a'), cwd: '/wt/bw-a' }]);
       assert.deepStrictEqual([backend.writes, backend.metaWrites, terminals.started, terminals.opened], [[], [], [], []]);
       assert.deepStrictEqual(backend.beads[0].labels, labels);
       assert.strictEqual(backend.beads[0].status, 'in_progress');
@@ -1245,7 +1251,22 @@ suite('Launcher.connect (bw-rdcs.8)', () => {
     const terminals = new FakeTerminals();
     const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces());
     assert.deepStrictEqual(await launcher.connect('bw-a'), { connected: true });
-    assert.deepStrictEqual(terminals.connected, [{ id: 'bw-a', command: `claude --resume ${SID}`, cwd: '/wt/bw-a' }]);
+    assert.deepStrictEqual(terminals.connected, [{ id: 'bw-a', command: connectCommand('bw-a'), cwd: '/wt/bw-a' }]);
+  });
+
+  test('bw-jwpk AC1: the Connect terminal tells the resumed session to commit and run the handoff script again before it ends', async () => {
+    const handoff = 'c:/ext/scripts/dispatch/handoff.js';
+    const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-needs-input'], metadata: { ...meta } })]);
+    const terminals = new FakeTerminals();
+    const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), undefined, undefined, () => handoff);
+    assert.deepStrictEqual(await launcher.connect('bw-a'), { connected: true });
+    const command = terminals.connected[0].command;
+    assert.strictEqual(command, `claude --resume ${SID} --append-system-prompt "${resumeReminder('bw-a', handoff)}"`);
+    assert.match(command, /run the handoff script again/);
+    assert.ok(command.includes(`node ${handoff} bw-a handoff.json`), command);
+    // Shell-inert, like every other prompt the launcher puts on a command line.
+    assert.strictEqual(inert(resumeReminder('bw-a')), resumeReminder('bw-a'));
+    assert.match(resumeReminder('bw-a'), /node scripts\/dispatch\/handoff\.js bw-a handoff\.json/);
   });
 
   test('refuses a closed bead, a missing or malformed session id, and a missing worktree, opening nothing', async () => {

@@ -275,7 +275,7 @@ export class Launcher {
     if (!found.ok) {
       return { connected: false, reason: found.reason, message: found.message };
     }
-    this.terminals.connect(id, `claude --resume ${found.session}`, found.cwd);
+    this.terminals.connect(id, `claude --resume ${found.session} --append-system-prompt "${resumeReminder(id, this.handoffPath())}"`, found.cwd);
     return { connected: true };
   }
 
@@ -846,6 +846,18 @@ function promptFor(kind: ResumeKind, from: string, said: string, logPath?: strin
   return from === LABEL_FAILED
     ? `Verification of this bead failed and the human has answered.${reasonNote}${logNote} Answer: ${said} ${tail}`
     : `The human answered your question. Answer: ${said} ${tail}`;
+}
+
+/**
+ * What a Connect terminal (and so Take over, which connects) appends to the resumed session's system prompt (bw-jwpk).
+ * Answer and Send back end their prompt with promptFor's tail; a session the human resumes directly gets no prompt at
+ * all, so on bw-zsxw it did the literal edit asked of it and ended without rewriting its handoff, and the end-of-session
+ * verify re-read the stale needs-input handoff and failed the bead again. A system prompt, not a first message: Connect
+ * hands the terminal to a human, so the session must not start a turn on its own. Shell-inert (`inert`), like promptFor.
+ */
+export function resumeReminder(id: string, handoffScript?: string): string {
+  const script = handoffScript ?? 'scripts/dispatch/handoff.js';
+  return `The human resumed this dispatched session for ${id} directly (Beadweaver Take over or Connect). Do what they ask. Before you end any turn in which you changed something, commit in this worktree and run the handoff script again (node ${script} ${id} handoff.json) with an outcome that reflects the work as it now stands: the dispatcher reads only the latest handoff, so a stale one fails the bead again.`;
 }
 
 function refuseResume(reason: ResumeRefusal, message: string): ResumeResult {
