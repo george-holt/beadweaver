@@ -16,7 +16,7 @@ import { MemoryBackend, queuedBead } from '../../fakes/memoryBackend';
  */
 
 function depsFor(repo: FakeRepo, backend: MemoryBackend): CliDeps {
-  return { backend, workspaceFor: repo.workspaceFor, commands: ['pass'], git: repo.git, repo: '/fake/repo' };
+  return { backend, workspaceFor: repo.workspaceFor, commands: ['pass'], git: repo.git, batchGit: repo.batchGit };
 }
 
 /** The bead with the `at` stamp dropped from its stored `verify` record. */
@@ -168,7 +168,7 @@ suite('bw cli', () => {
 
       const cliResult = await runCli(['land', '--batch'], depsFor(cliRepo, cliBackend));
       const printed = JSON.parse(cliResult.stdout);
-      const direct = await new MergeBatch({ backend: directBackend, repo: '/fake/repo', workspaceFor: directRepo.workspaceFor, commands: ['pass'] }).process([...directBackend.all.values()]);
+      const direct = await new MergeBatch({ backend: directBackend, git: directRepo.batchGit, workspaceFor: directRepo.workspaceFor, commands: ['pass'] }).process([...directBackend.all.values()]);
 
       assert.deepStrictEqual(printed, direct);
       assert.strictEqual(printed[0].kind, 'stuck');

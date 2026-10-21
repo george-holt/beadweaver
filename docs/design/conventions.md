@@ -1526,8 +1526,11 @@ On pass the whole chain lands as one push, each bead keeping its own squash comm
 bisects: a shrinking sub-chain is retested, a passing sub-chain becomes the base for the next, and a subset with no
 bad bead in it always passes its first check — so one bad bead among `n` costs about `2*log2(n)+1` checks and ends
 up `dispatch-failed` while everyone else merges. A squash conflicting with the chain (not a test failure) excludes
-that bead the same way a rebase conflict excludes one from the plain queue. Tested against a scratch repo + local
-bare origin, same harness as `mergeQueue.test.ts`.
+that bead the same way a rebase conflict excludes one from the plain queue. Its git side is a port, `BatchGit`
+(bw-nnwt; real adapter `gitBatchGit` in [mergeGit.ts](../../src/dispatch/mergeGit.ts), which reuses the plain
+queue's `isOnMain` and cleanup), so its suite runs in the unit tier against the in-memory `FakeRepo`; the
+BatchGit contract (`src/test/contracts/batchGit.*`) holds that fake to the real adapter, and one end-to-end run
+against a scratch repo + local bare origin stays in the integration tier, same split as `mergeQueue.test.ts`.
 
 **Not wired into `extension.ts`.** The live queue still processes beads strictly one at a time, which is this
 bead's own stated precondition for not needing batching yet ([decision](../decisions/archive/product.md#batch-merge-queue-built-and-tested-not-wired-in-2026-10-11-bw-bqxx)).

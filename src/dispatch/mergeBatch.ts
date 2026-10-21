@@ -16,26 +16,46 @@
  * if" note).
  */
 
-import { execFile } from 'child_process';
-import * as fs from 'fs/promises';
-import * as os from 'os';
-import * as path from 'path';
 import { Issue } from '../backend/types';
 import { LABEL_CLEANUP_PENDING, LABEL_FAILED, LABEL_MERGING, META_FAILURE_REASON, META_MERGED_COMMIT, META_REVIEW_APPROVAL, unapprovedReviewCriteria } from './conventions';
-import { QueueBackend, QueueOutcome } from './mergeQueue';
-import { withoutAsar } from './noAsarFs';
+import { QueueBackend, QueueGit, QueueOutcome } from './mergeQueue';
 import { checkBead, reviewCriteriaOf, VerifyWorkspace } from './verify';
-import { dependencyDir, RunTag, runCommand, runLogEnv } from './verifyWorkspace';
+import { RunTag, runLogEnv } from './verifyWorkspace';
+
+export type SquashResult = { ok: true; commit: string } | { ok: false; reason: string };
+
+/** One temporary staging chain (bw-nnwt): candidates squashed onto it in turn, the checks run once against its tip. */
+export interface BatchStaging {
+  /** Squashes `branch` onto the chain's tip as one new commit; a conflict or an empty squash leaves the tip where it was. */
+  squash(branch: string, message: string): Promise<SquashResult>;
+  /** Runs each command once, in order, against the chain's current tip, with `env` added to its environment. */
+  run(commands: readonly string[], env: Record<string, string>, timeoutMs: number): Promise<{ command: string; exitCode: number }[]>;
+  /** Discards the staging checkout; the commits it made stay addressable by sha, so `landChain` can still take the tip. */
+  dispose(): Promise<void>;
+}
+
+export type ChainLandResult = { ok: true; warning?: string } | { ok: false; reason: string };
+
+/**
+ * The batch queue's git side (bw-nnwt), a port so its logic can run against an in-memory repository
+ * (src/test/fakes/fakeRepo.ts) held to the real adapter (`gitBatchGit`, mergeGit.ts) by
+ * src/test/contracts/batchGit.contract.ts. Cleanup and the already-landed check are the live queue's own.
+ */
+export interface BatchGit extends Pick<QueueGit, 'isOnMain' | 'removeWorktree' | 'removeBranch'> {
+  /** origin's main tip, freshly fetched (local main when there is no origin); ok:false naming the fetch when it fails. */
+  mainBase(): Promise<{ ok: true; sha: string } | { ok: false; reason: string }>;
+  /** A staging chain starting at `base`. */
+  stage(base: string): Promise<BatchStaging>;
+  /** Pushes `tip` to origin's main (when there is an origin), then moves local main to it; a refused local fast-forward after the push is a warning. */
+  landChain(tip: string): Promise<ChainLandResult>;
+}
 
 export interface BatchDeps {
   backend: QueueBackend;
-  /** The main checkout; the git side here is real (no port), same choice as `mergeGit.ts`. */
-  repo: string;
-  mainRef?: string;
+  git: BatchGit;
   /** The per-bead cheap-check workspace (handoff/acceptance/rebase/integrity); same shape the live queue uses. */
   workspaceFor(issue: Issue): VerifyWorkspace | undefined;
   commands: readonly string[];
-  tmpDir?: string;
   timeoutMs?: number;
   /** Called with a line per batch attempt and per bead that merged, went stuck, or could not be cleaned up. */
   report?(message: string): void;
@@ -47,53 +67,7 @@ interface Candidate {
   message: string;
 }
 
-interface GitResult {
-  code: number;
-  stdout: string;
-  stderr: string;
-}
-
-function run(cwd: string, args: string[]): Promise<GitResult> {
-  return new Promise((resolve, reject) => {
-    execFile('git', args, { cwd, maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
-      if (!err) {
-        resolve({ code: 0, stdout: stdout.trim(), stderr: stderr.trim() });
-      } else if (typeof err.code === 'number') {
-        resolve({ code: err.code, stdout: stdout.trim(), stderr: stderr.trim() });
-      } else {
-        reject(err); // git missing or not spawnable: a real failure
-      }
-    });
-  });
-}
-
-async function must(cwd: string, args: string[]): Promise<string> {
-  const r = await run(cwd, args);
-  if (r.code !== 0) {
-    throw new Error(`git ${args[0]} failed: ${r.stderr || `exit ${r.code}`}`);
-  }
-  return r.stdout;
-}
-
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
-
-/** Squash `branch` onto `dir`'s current HEAD; leaves `dir` clean (reset+clean) on either failure. */
-async function squashOnto(dir: string, branch: string, message: string): Promise<{ ok: true; commit: string } | { ok: false; reason: string }> {
-  const head = (await must(dir, ['rev-parse', 'HEAD'])).trim();
-  const merge = await run(dir, ['merge', '--squash', branch]);
-  if (merge.code !== 0) {
-    await run(dir, ['reset', '--hard', head]);
-    await run(dir, ['clean', '-fdx']);
-    return { ok: false, reason: `squash of ${branch} onto the batch conflicts: ${merge.stderr || merge.stdout}` };
-  }
-  if ((await run(dir, ['diff', '--cached', '--quiet'])).code === 0) {
-    await run(dir, ['reset', '--hard', head]);
-    await run(dir, ['clean', '-fdx']);
-    return { ok: false, reason: `${branch} adds nothing on top of the current batch` };
-  }
-  await must(dir, ['commit', '-q', '-m', message]);
-  return { ok: true, commit: (await must(dir, ['rev-parse', 'HEAD'])).trim() };
-}
 
 interface BuildResult {
   tip: string;
@@ -104,8 +78,7 @@ interface BuildResult {
 }
 
 interface BuildCtx {
-  repo: string;
-  tmpDir: string;
+  git: BatchGit;
   timeoutMs: number;
   commands: readonly string[];
 }
@@ -115,15 +88,14 @@ export function batchRunTag(landed: readonly { id: string }[]): RunTag {
   return { source: 'queue', beads: landed.map((l) => l.id) };
 }
 
-/** One staging worktree at `base`: squash every candidate onto it in order, then run the configured commands once against the tip. */
+/** One staging chain at `base`: squash every candidate onto it in order, then run the configured commands once against the tip. */
 async function buildAndCheck(ctx: BuildCtx, base: string, candidates: readonly Candidate[]): Promise<BuildResult> {
-  const dir = await fs.mkdtemp(path.join(ctx.tmpDir, 'bw-batch-'));
+  const staging = await ctx.git.stage(base);
   try {
-    await must(ctx.repo, ['worktree', 'add', '--detach', dir, base]);
     const landed: { id: string; commit: string }[] = [];
     const excluded: { id: string; reason: string }[] = [];
     for (const c of candidates) {
-      const r = await squashOnto(dir, c.branch, c.message);
+      const r = await staging.squash(c.branch, c.message);
       if (r.ok) {
         landed.push({ id: c.id, commit: r.commit });
       } else {
@@ -136,28 +108,8 @@ async function buildAndCheck(ctx: BuildCtx, base: string, candidates: readonly C
     if (ctx.commands.length === 0) {
       return { tip: landed[landed.length - 1].commit, landed, excluded, passed: false, detail: 'no build/test commands configured (beadweaver.lite.verifyCommands): nothing to rerun, so nothing is verified' };
     }
-    const source = await dependencyDir(dir);
-    let linked = false;
-    if (source !== undefined) {
-      try {
-        await fs.symlink(source, path.join(dir, 'node_modules'), 'junction');
-        linked = true;
-      } catch {
-        // commands must provide what they need
-      }
-    } else if (await fs.stat(path.join(dir, 'package-lock.json')).then(() => true, () => false)) {
-      await runCommand('npm ci', dir, ctx.timeoutMs).catch(() => undefined);
-    }
-    const runs: { command: string; exitCode: number }[] = [];
     // bw-eawb: the run lines these commands append name every bead in this (sub-)batch, so a failure is attributable.
-    const env = runLogEnv(batchRunTag(landed));
-    for (const command of ctx.commands) {
-      const { exitCode } = await runCommand(command, dir, ctx.timeoutMs, env);
-      runs.push({ command, exitCode });
-    }
-    if (linked) {
-      await fs.rmdir(path.join(dir, 'node_modules')).catch(() => fs.unlink(path.join(dir, 'node_modules')).catch(() => undefined));
-    }
+    const runs = await staging.run(ctx.commands, runLogEnv(batchRunTag(landed)), ctx.timeoutMs);
     const failed = runs.filter((r) => r.exitCode !== 0);
     return {
       tip: landed[landed.length - 1].commit,
@@ -167,9 +119,7 @@ async function buildAndCheck(ctx: BuildCtx, base: string, candidates: readonly C
       detail: (failed.length === 0 ? runs : failed).map((r) => `\`${r.command}\` exit ${r.exitCode}`).join('; '),
     };
   } finally {
-    await run(ctx.repo, ['worktree', 'remove', '--force', dir]);
-    await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
-    await run(ctx.repo, ['worktree', 'prune']);
+    await staging.dispose();
   }
 }
 
@@ -207,37 +157,12 @@ async function resolve(ctx: BuildCtx & { report?(message: string): void }, base:
   return { tip: R.tip, landed: [...L.landed, ...R.landed], failed: [...built.excluded, ...L.failed, ...R.failed] };
 }
 
-/**
- * A push that reaches origin is already a land: moving local main is best effort from there, so a refused
- * fast-forward (e.g. a dirty file the commit touches) is a warning, not a failure (bw-upxw).
- */
-async function landChain(repo: string, mainRef: string, tip: string): Promise<{ ok: true; warning?: string } | { ok: false; reason: string }> {
-  const hasOrigin = (await run(repo, ['remote', 'get-url', 'origin'])).code === 0;
-  if (hasOrigin) {
-    const push = await run(repo, ['push', 'origin', `${tip}:refs/heads/${mainRef}`]);
-    if (push.code !== 0) {
-      return { ok: false, reason: `push of ${mainRef} failed: ${push.stderr}` };
-    }
-  }
-  const head = await run(repo, ['symbolic-ref', '-q', 'HEAD']);
-  if (head.stdout === `refs/heads/${mainRef}`) {
-    const ff = await run(repo, ['merge', '--ff-only', tip]);
-    if (ff.code !== 0) {
-      return { ok: true, warning: `origin is ahead; local main checkout has local changes (${ff.stderr || ff.stdout})` };
-    }
-  } else {
-    await must(repo, ['update-ref', `refs/heads/${mainRef}`, tip]);
-  }
-  return { ok: true };
-}
-
 export class MergeBatch {
   constructor(private readonly deps: BatchDeps) {}
 
   /** Processes every `dispatch-merging` bead in `issues` as one batch. */
   async process(issues: readonly Issue[]): Promise<QueueOutcome[]> {
-    const { backend } = this.deps;
-    const mainRef = this.deps.mainRef ?? 'main';
+    const { backend, git } = this.deps;
     const outcomes: QueueOutcome[] = [];
     const candidates: Candidate[] = [];
     const byId = new Map<string, Issue>();
@@ -252,7 +177,7 @@ export class MergeBatch {
       try {
         const meta = issue.metadata ?? {};
         const landedAlready = text(meta[META_MERGED_COMMIT]);
-        if (landedAlready !== '' && (await run(this.deps.repo, ['merge-base', '--is-ancestor', landedAlready, mainRef])).code === 0) {
+        if (landedAlready !== '' && (await git.isOnMain(landedAlready))) {
           outcomes.push(await this.finish(issue, landedAlready));
           continue;
         }
@@ -283,32 +208,24 @@ export class MergeBatch {
       return outcomes;
     }
 
-    const hasOrigin = (await run(this.deps.repo, ['remote', 'get-url', 'origin'])).code === 0;
-    let base: string;
-    if (hasOrigin) {
-      const fetch = await run(this.deps.repo, ['fetch', 'origin', mainRef]);
-      if (fetch.code !== 0) {
-        const reason = `merge queue could not fetch origin: ${fetch.stderr || fetch.stdout}`;
-        for (const c of candidates) {
-          outcomes.push(await this.stuck(byId.get(c.id) as Issue, reason));
-        }
-        return outcomes;
+    const base = await git.mainBase();
+    if (!base.ok) {
+      const reason = `merge queue could not start the batch: ${base.reason}`;
+      for (const c of candidates) {
+        outcomes.push(await this.stuck(byId.get(c.id) as Issue, reason));
       }
-      base = (await must(this.deps.repo, ['rev-parse', 'FETCH_HEAD'])).trim();
-    } else {
-      base = (await must(this.deps.repo, ['rev-parse', mainRef])).trim();
+      return outcomes;
     }
     const ctx: BuildCtx & { report?(message: string): void } = {
-      repo: this.deps.repo,
-      tmpDir: this.deps.tmpDir ?? os.tmpdir(),
+      git,
       timeoutMs: this.deps.timeoutMs ?? 10 * 60 * 1000,
       commands: this.deps.commands,
       report: this.deps.report,
     };
-    const { tip, landed, failed } = await resolve(ctx, base, candidates);
+    const { tip, landed, failed } = await resolve(ctx, base.sha, candidates);
 
     if (landed.length > 0) {
-      const land = await landChain(this.deps.repo, mainRef, tip);
+      const land = await git.landChain(tip);
       if (!land.ok) {
         for (const { id } of landed) {
           outcomes.push(await this.stuck(byId.get(id) as Issue, `merge queue could not land the batch: ${land.reason}`));
@@ -329,17 +246,10 @@ export class MergeBatch {
 
   private async cleanup(issue: Issue): Promise<void> {
     const dir = text(issue.metadata?.git_worktree_path);
-    const branch = text(issue.metadata?.git_branch) || `bead/${issue.id}`;
-    if (dir !== '' && (await fs.stat(dir).then(() => true, () => false))) {
-      await must(this.deps.repo, ['worktree', 'remove', '--force', dir]);
+    if (dir !== '') {
+      await this.deps.git.removeWorktree(dir);
     }
-    await run(this.deps.repo, ['worktree', 'prune']);
-    if ((await run(this.deps.repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).code === 0) {
-      await must(this.deps.repo, ['branch', '-D', branch]);
-    }
-    if ((await run(this.deps.repo, ['remote', 'get-url', 'origin'])).code === 0 && (await run(this.deps.repo, ['ls-remote', '--exit-code', '--heads', 'origin', branch])).code === 0) {
-      await must(this.deps.repo, ['push', 'origin', '--delete', branch]);
-    }
+    await this.deps.git.removeBranch(text(issue.metadata?.git_branch) || `bead/${issue.id}`);
   }
 
   private async finish(issue: Issue, commit: string, warning?: string): Promise<QueueOutcome> {

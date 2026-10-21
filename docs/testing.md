@@ -109,7 +109,7 @@ guard turns that into a message naming the file: "integration tests run without 
 genuinely needs `vscode` would have to stay on the extension-host path (`test:all`'s tier logic in
 [src/test/suite/index.ts](../src/test/suite/index.ts)); none currently do.
 
-Job count defaults to `Math.max(2, Math.min(4, cpus - 1, fileCount))`: several suites (MergeBatch's bisection, the real-bd suites) spawn
+Job count defaults to `Math.max(2, Math.min(4, cpus - 1, fileCount))`: several suites (the real-bd suites, the real-git ones; MergeBatch's bisection was one until bw-nnwt moved it to the unit tier) spawn
 their own real git/bd child processes per test, so handing every CPU thread a mocha worker oversubscribes the machine and starts
 timing out the heaviest tests rather than speeding things up; 4 was stable in testing. `BW_INTEGRATION_JOBS` and `BW_INTEGRATION_FILES`
 override the job count and file discovery respectively, for [scripts/run-integration.test.js](../scripts/run-integration.test.js)'s

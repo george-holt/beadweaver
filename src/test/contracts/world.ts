@@ -1,3 +1,4 @@
+import { BatchGit } from '../../dispatch/mergeBatch';
 import { QueueGit } from '../../dispatch/mergeQueue';
 
 /**
@@ -50,4 +51,19 @@ export interface ContractWorld {
   /** From now on origin refuses pushes to main. */
   rejectPushesToMain(): void;
   dispose(): void;
+}
+
+/**
+ * A ContractWorld that also carries the batch queue's git side (bw-nnwt), for the BatchGit contract
+ * (batchGit.contract.ts). The commands it hands out mean the same in both worlds: real shell commands in the real
+ * one, the fake's runner vocabulary in the in-memory one.
+ */
+export interface BatchContractWorld extends ContractWorld {
+  readonly batchGit: BatchGit;
+  /** A check command that exits non-zero exactly when `file` is in the tip it runs against. */
+  failsIfPresent(file: string): string;
+  /** A check command that records the value of env var `name` it ran with; `seen` reads it back ('' if unset, undefined before it ran). */
+  envProbe(name: string): { command: string; seen(): string | undefined };
+  /** A tracked `file` modified, uncommitted, in the main checkout. */
+  dirtyMainCheckout(file: string, content: string): void;
 }

@@ -1,8 +1,10 @@
 import { Issue } from '../../backend/types';
+import { BatchGit, BatchStaging, SquashResult } from '../../dispatch/mergeBatch';
 import { ALLOWED_DIRTY_PATHS } from '../../dispatch/mergeGit';
 import { LandResult, QueueGit, RebaseResult } from '../../dispatch/mergeQueue';
 import { ChangedFile, VerifyWorkspace } from '../../dispatch/verify';
-import { ContractWorld } from '../contracts/world';
+import { vscodeTestCacheDir } from '../../dispatch/verifyWorkspace';
+import { BatchContractWorld } from '../contracts/world';
 
 /**
  * An in-memory repository for the merge queue's unit tests (bw-qhru.5): `main`, an `origin`, bead branches in
@@ -31,8 +33,11 @@ interface Worktree {
   rebasing?: string[];
 }
 
-/** Decides a verify command's exit code from the files the check would see. Default: pass, fail, absent:<file>. */
-export type CommandRunner = (command: string, files: ReadonlyMap<string, string>) => number;
+/**
+ * Decides a verify command's exit code from the files the check would see (and, for a batch check, the env it
+ * runs with). Default: pass, fail, absent:<file>.
+ */
+export type CommandRunner = (command: string, files: ReadonlyMap<string, string>, env?: Readonly<Record<string, string>>) => number;
 
 const defaultRunner: CommandRunner = (command, files) => {
   if (command === 'pass') return 0;
@@ -41,7 +46,7 @@ const defaultRunner: CommandRunner = (command, files) => {
   throw new Error(`FakeRepo: no meaning for check command "${command}"`);
 };
 
-export class FakeRepo implements ContractWorld {
+export class FakeRepo implements BatchContractWorld {
   /** How the fake workspace runs a check command; tests may replace it. */
   runner: CommandRunner = defaultRunner;
 
@@ -60,6 +65,8 @@ export class FakeRepo implements ContractWorld {
   private readonly verifyLogs = new Set<string>();
   /** Branches `rebaseOntoMain` resolves cleanly regardless of the threeWay model (bw-hvjk test seam, see `forceRebaseResolves`). */
   private readonly rebaseForced = new Set<string>();
+  /** Tracked files modified, uncommitted, in the main checkout (bw-nnwt): a local fast-forward touching one is refused. */
+  private readonly dirtyCheckout = new Map<string, string>();
 
   constructor() {
     this.main = this.commit([], new Map([['root', 'root']]), 'add root');
@@ -205,6 +212,61 @@ export class FakeRepo implements ContractWorld {
     },
   };
 
+  // --- the batch queue's git side (bw-nnwt): a staging chain is a run of squash commits on top of a base ----------
+
+  readonly batchGit: BatchGit = {
+    isOnMain: (commit) => this.git.isOnMain(commit),
+    removeWorktree: (dir) => this.git.removeWorktree(dir),
+    removeBranch: (branch) => this.git.removeBranch(branch),
+
+    mainBase: async () => (this.fetchesBlocked ? { ok: false, reason: 'fetch of origin main failed: could not reach origin' } : { ok: true, sha: this.origin }),
+
+    stage: async (base): Promise<BatchStaging> => {
+      this.get(base); // an unknown base throws, as `git worktree add` would fail
+      let tip = base;
+      return {
+        squash: async (branch, message): Promise<SquashResult> => {
+          const branchTip = this.branches.get(branch);
+          if (branchTip === undefined) {
+            return { ok: false, reason: `squash of ${branch} onto the batch conflicts: unknown branch` };
+          }
+          const merged = this.threeWay(branchTip, tip);
+          if (merged.conflicts.length > 0) {
+            return { ok: false, reason: `squash of ${branch} onto the batch conflicts: merge conflict in ${merged.conflicts.join(', ')}` };
+          }
+          if (sameFiles(merged.files, this.files(tip))) {
+            return { ok: false, reason: `${branch} adds nothing on top of the current batch` };
+          }
+          tip = this.commit([tip], merged.files, message);
+          return { ok: true, commit: tip };
+        },
+        // Same env the real adapter's runCommand gives every check command: the persistent test cache, then the caller's.
+        run: async (commands, env) => {
+          const full = { BW_VSCODE_TEST_CACHE: process.env.BW_VSCODE_TEST_CACHE ?? vscodeTestCacheDir(), ...env };
+          return commands.map((command) => ({ command, exitCode: this.runner(command, this.files(tip), full) }));
+        },
+        dispose: async () => undefined,
+      };
+    },
+
+    landChain: async (tip) => {
+      if (this.fetchesBlocked) {
+        return { ok: false, reason: 'push of main failed: could not reach origin' };
+      }
+      if (this.pushesRejectedRemaining > 0) {
+        this.pushesRejectedRemaining -= 1;
+        return { ok: false, reason: 'push of main failed: remote rejected (pre-receive hook declined)' };
+      }
+      this.origin = tip;
+      const touched = [...this.dirtyCheckout.keys()].filter((f) => this.files(this.main).get(f) !== this.files(tip).get(f));
+      if (touched.length > 0) {
+        return { ok: true, warning: `origin is ahead; local main checkout has local changes (${touched.join(', ')} would be overwritten)` };
+      }
+      this.main = tip;
+      return { ok: true };
+    },
+  };
+
   // --- the merge queue's view of a bead's checkout ----------------------------------------------------------
 
   /** The VerifyWorkspace for a bead (what `workspaceFor` returns): the checks see main with the branch's work on top. */
@@ -283,7 +345,8 @@ export class FakeRepo implements ContractWorld {
   commitMessage = (commit: string): string => this.get(commit).message;
   branchTip = (branch: string): string => this.branches.get(branch) ?? '';
   mainFile = (file: string): string | undefined => this.files(this.main).get(file);
-  checkoutFile = (file: string): string | undefined => this.files(this.main).get(file) ?? (this.strays.has(file) ? 'untracked in the main checkout' : undefined);
+  checkoutFile = (file: string): string | undefined =>
+    this.dirtyCheckout.get(file) ?? this.files(this.main).get(file) ?? (this.strays.has(file) ? 'untracked in the main checkout' : undefined);
   localBranchExists = (branch: string): boolean => this.branches.has(branch);
   remoteBranchExists = (branch: string): boolean => this.remoteBranches.has(branch);
   folderExists = (dir: string): boolean => this.folders.has(dir);
@@ -319,6 +382,20 @@ export class FakeRepo implements ContractWorld {
     this.main = tip;
     this.origin = tip;
   };
+  failsIfPresent = (file: string): string => `absent:${file}`;
+  /** Wraps the current runner: the probe's own command records the env it ran with and passes; anything else goes through. */
+  envProbe = (name: string): { command: string; seen(): string | undefined } => {
+    const command = `env:${name}`;
+    let seen: string | undefined;
+    const inner = this.runner;
+    this.runner = (c, files, env) => {
+      if (c !== command) return inner(c, files, env);
+      seen = env?.[name] ?? '';
+      return 0;
+    };
+    return { command, seen: () => seen };
+  };
+  dirtyMainCheckout = (file: string, content: string): void => void this.dirtyCheckout.set(file, content);
   /** From now on, the next `times` pushes to main fail before they start succeeding again; no argument means forever (bw-hvjk). */
   rejectPushesToMain = (times: number = Infinity): void => {
     this.pushesRejectedRemaining = times;

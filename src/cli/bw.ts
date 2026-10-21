@@ -14,8 +14,8 @@ import * as path from 'path';
 import { execBd, BdBackend } from '../backend/bdBackend';
 import { Issue, IssueBackend } from '../backend/types';
 import { checkEligibility } from '../dispatch/eligibility';
-import { MergeBatch } from '../dispatch/mergeBatch';
-import { gitQueueGit } from '../dispatch/mergeGit';
+import { BatchGit, MergeBatch } from '../dispatch/mergeBatch';
+import { gitBatchGit, gitQueueGit } from '../dispatch/mergeGit';
 import { MergeQueue, QueueGit } from '../dispatch/mergeQueue';
 import { verifyBead, VerifyWorkspace } from '../dispatch/verify';
 import { gitVerifyWorkspace, RunTag } from '../dispatch/verifyWorkspace';
@@ -26,8 +26,8 @@ export interface CliDeps {
   workspaceFor(issue: Issue, tag?: RunTag): VerifyWorkspace | undefined;
   commands: readonly string[];
   git: QueueGit;
-  /** The main checkout, for `land --batch`'s own git calls (mergeBatch.ts has no git port). */
-  repo: string;
+  /** `land --batch`'s git side. */
+  batchGit: BatchGit;
 }
 
 export interface CliResult {
@@ -59,7 +59,7 @@ async function cmdVerify(id: string | undefined, deps: CliDeps): Promise<CliResu
 async function cmdLand(batch: boolean, deps: CliDeps): Promise<CliResult> {
   const issues = await deps.backend.list();
   const outcomes = batch
-    ? await new MergeBatch({ backend: deps.backend, repo: deps.repo, workspaceFor: deps.workspaceFor, commands: deps.commands }).process(issues)
+    ? await new MergeBatch({ backend: deps.backend, git: deps.batchGit, workspaceFor: deps.workspaceFor, commands: deps.commands }).process(issues)
     : await new MergeQueue({ backend: deps.backend, git: deps.git, workspaceFor: deps.workspaceFor, commands: deps.commands }).process(issues);
   return printed(outcomes);
 }
@@ -97,7 +97,7 @@ function realDeps(repo: string): CliDeps {
     },
     commands: readProjectSettings(home, name).gateCommands,
     git: gitQueueGit(repo),
-    repo,
+    batchGit: gitBatchGit(repo),
   };
 }
 

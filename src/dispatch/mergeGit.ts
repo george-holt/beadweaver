@@ -14,10 +14,11 @@ import { execFile } from 'child_process';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
+import { BatchGit, BatchStaging, ChainLandResult, SquashResult } from './mergeBatch';
 import { LandResult, QueueGit, RebaseResult } from './mergeQueue';
 import { MergeGit } from './mergeWatcher';
 import { withoutAsar } from './noAsarFs';
-import { REBASE_IDENTITY, verifyLogDir } from './verifyWorkspace';
+import { dependencyDir, REBASE_IDENTITY, runCommand, verifyLogDir } from './verifyWorkspace';
 
 interface GitResult {
   code: number;
@@ -38,6 +39,14 @@ function run(cwd: string, args: string[]): Promise<GitResult> {
       }
     });
   });
+}
+
+async function must(cwd: string, args: string[]): Promise<string> {
+  const r = await run(cwd, args);
+  if (r.code !== 0) {
+    throw new Error(`git ${args[0]} failed: ${r.stderr || `exit ${r.code}`}`);
+  }
+  return r.stdout;
 }
 
 const exists = (p: string): Promise<boolean> => fs.stat(p).then(() => true, () => false);
@@ -105,13 +114,6 @@ export function gitMergeGit(cwd: string, mainRef = 'main'): MergeGit {
  * with no `origin` remote skips the push.
  */
 export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
-  const must = async (cwd: string, args: string[]): Promise<string> => {
-    const r = await run(cwd, args);
-    if (r.code !== 0) {
-      throw new Error(`git ${args[0]} failed: ${r.stderr || `exit ${r.code}`}`);
-    }
-    return r.stdout;
-  };
   const hasOrigin = async () => (await run(repo, ['remote', 'get-url', 'origin'])).code === 0;
 
   /**
@@ -328,6 +330,117 @@ export function gitQueueGit(repo: string, mainRef = 'main'): QueueGit {
       } catch {
         return undefined;
       }
+    },
+  };
+}
+
+/** A detached staging worktree at `base` under `tmpDir` (bw-bqxx): squashes chain onto its HEAD, checks run in it. */
+async function gitStaging(repo: string, tmpDir: string, base: string): Promise<BatchStaging> {
+  const dir = await fs.mkdtemp(path.join(tmpDir, 'bw-batch-'));
+  const dispose = async (): Promise<void> => {
+    await run(repo, ['worktree', 'remove', '--force', dir]);
+    await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+    await run(repo, ['worktree', 'prune']);
+  };
+  try {
+    await must(repo, ['worktree', 'add', '--detach', dir, base]);
+  } catch (e) {
+    await dispose();
+    throw e;
+  }
+  return {
+    // Leaves `dir` clean (reset+clean) on either failure, so the next squash starts from the same tip.
+    async squash(branch, message): Promise<SquashResult> {
+      const head = await must(dir, ['rev-parse', 'HEAD']);
+      const merge = await run(dir, ['merge', '--squash', branch]);
+      if (merge.code !== 0) {
+        await run(dir, ['reset', '--hard', head]);
+        await run(dir, ['clean', '-fdx']);
+        return { ok: false, reason: `squash of ${branch} onto the batch conflicts: ${merge.stderr || merge.stdout}` };
+      }
+      if ((await run(dir, ['diff', '--cached', '--quiet'])).code === 0) {
+        await run(dir, ['reset', '--hard', head]);
+        await run(dir, ['clean', '-fdx']);
+        return { ok: false, reason: `${branch} adds nothing on top of the current batch` };
+      }
+      await must(dir, ['commit', '-q', '-m', message]);
+      return { ok: true, commit: await must(dir, ['rev-parse', 'HEAD']) };
+    },
+
+    async run(commands, env, timeoutMs) {
+      const source = await dependencyDir(dir);
+      let linked = false;
+      if (source !== undefined) {
+        try {
+          await fs.symlink(source, path.join(dir, 'node_modules'), 'junction');
+          linked = true;
+        } catch {
+          // commands must provide what they need
+        }
+      } else if (await exists(path.join(dir, 'package-lock.json'))) {
+        await runCommand('npm ci', dir, timeoutMs).catch(() => undefined);
+      }
+      const runs: { command: string; exitCode: number }[] = [];
+      for (const command of commands) {
+        const { exitCode } = await runCommand(command, dir, timeoutMs, env);
+        runs.push({ command, exitCode });
+      }
+      if (linked) {
+        await fs.rmdir(path.join(dir, 'node_modules')).catch(() => fs.unlink(path.join(dir, 'node_modules')).catch(() => undefined));
+      }
+      return runs;
+    },
+
+    dispose,
+  };
+}
+
+/**
+ * The batch merge queue's git side (bw-nnwt; mergeBatch.ts's `BatchGit`). `repo` is the main checkout. The
+ * already-landed check and cleanup are `gitQueueGit`'s own; the chain is built in temporary detached worktrees
+ * under `tmpDir`, and `main` moves only in `landChain`, after the push.
+ */
+export function gitBatchGit(repo: string, mainRef = 'main', tmpDir = os.tmpdir()): BatchGit {
+  const queue = gitQueueGit(repo, mainRef);
+  const hasOrigin = async () => (await run(repo, ['remote', 'get-url', 'origin'])).code === 0;
+
+  return {
+    isOnMain: queue.isOnMain,
+    removeWorktree: queue.removeWorktree,
+    removeBranch: queue.removeBranch,
+
+    async mainBase() {
+      if (!(await hasOrigin())) {
+        return { ok: true, sha: await must(repo, ['rev-parse', mainRef]) };
+      }
+      const fetch = await run(repo, ['fetch', 'origin', mainRef]);
+      if (fetch.code !== 0) {
+        return { ok: false, reason: `fetch of origin ${mainRef} failed: ${fetch.stderr || fetch.stdout}` };
+      }
+      return { ok: true, sha: await must(repo, ['rev-parse', 'FETCH_HEAD']) };
+    },
+
+    stage: (base) => gitStaging(repo, tmpDir, base),
+
+    // A push that reaches origin is already a land: moving local main is best effort from there, so a refused
+    // fast-forward (e.g. a dirty file the commit touches) is a warning, not a failure (bw-upxw).
+    async landChain(tip): Promise<ChainLandResult> {
+      if (await hasOrigin()) {
+        const push = await run(repo, ['push', 'origin', `${tip}:refs/heads/${mainRef}`]);
+        if (push.code !== 0) {
+          return { ok: false, reason: `push of ${mainRef} failed: ${push.stderr}` };
+        }
+      }
+      const head = await run(repo, ['symbolic-ref', '-q', 'HEAD']);
+      if (head.stdout === `refs/heads/${mainRef}`) {
+        const ff = await run(repo, ['merge', '--ff-only', tip]);
+        if (ff.code !== 0) {
+          return { ok: true, warning: `origin is ahead; local main checkout has local changes (${ff.stderr || ff.stdout})` };
+        }
+      } else {
+        await must(repo, ['update-ref', `refs/heads/${mainRef}`, tip]);
+      }
+      return { ok: true };
     },
   };
 }

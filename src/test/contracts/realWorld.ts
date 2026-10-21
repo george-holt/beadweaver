@@ -2,8 +2,8 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { gitQueueGit } from '../../dispatch/mergeGit';
-import { ContractWorld } from './world';
+import { gitBatchGit, gitQueueGit } from '../../dispatch/mergeGit';
+import { BatchContractWorld } from './world';
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
@@ -33,7 +33,7 @@ function commitIn(cwd: string, file: string, content: string): string {
 }
 
 /** The scratch repo: `main` with a local bare `origin`; bead worktrees live in .beads/worktrees like the launcher's. */
-export function realWorld(): ContractWorld {
+export function realWorld(): BatchContractWorld {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-contract-'));
   const origin = path.join(root, 'origin.git');
   const repo = path.join(root, 'repo');
@@ -56,9 +56,19 @@ export function realWorld(): ContractWorld {
     }
   };
   const read = (file: string): string | undefined => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined);
+  // Forward slashes, single quotes inside the `-e` script: survives the outer double-quoted shell argument on Windows.
+  const slashed = (p: string): string => p.replace(/\\/g, '/');
+  let probes = 0;
 
   return {
     git: gitQueueGit(repo),
+    batchGit: gitBatchGit(repo),
+    failsIfPresent: (file) => `node -e "process.exit(require('fs').existsSync('${file}')?1:0)"`,
+    envProbe(name) {
+      const out = path.join(root, `probe-${++probes}.txt`);
+      return { command: `node -e "require('fs').writeFileSync('${slashed(out)}', process.env.${name} || '')"`, seen: () => read(out) };
+    },
+    dirtyMainCheckout: (file, content) => fs.writeFileSync(path.join(repo, file), content),
     makeBead(id, file, content = file) {
       const dir = path.join(repo, '.beads', 'worktrees', id);
       git(repo, 'worktree', 'add', '-q', '-b', `bead/${id}`, dir, 'main');
