@@ -1,5 +1,6 @@
 /**
- * Claude Code's own session files (docs/design/dispatch-views.md §4.6): `~/.claude/sessions/<pid>.json`,
+ * Claude Code's own session files (docs/design/dispatch-views.md §4.6): `<config dir>/sessions/<pid>.json`
+ * (`claudeSessionsDir()`: under `CLAUDE_CONFIG_DIR`, else `~/.claude`),
  * one per running session. They say whether a session is alive and whether it is working, which a
  * `bead <id>` terminal cannot. The format is Claude Code's internal one, not ours: anything that does
  * not parse is skipped, so the cockpit falls back to the terminal registry. No `vscode` import: the

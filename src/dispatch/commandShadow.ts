@@ -16,8 +16,8 @@ export interface CommandFs {
 }
 
 export interface CommandRoots {
-  /** The user's home directory (holds `.claude/`). */
-  home: string;
+  /** Claude Code's config directory (`claudeConfigDir()`: `CLAUDE_CONFIG_DIR`, else `~/.claude`). */
+  configDir: string;
   /** The workspace root whose `.claude/commands/` ships the command. */
   workspace: string;
 }
@@ -46,11 +46,11 @@ export function findCommandProblems(name: string, roots: CommandRoots, fs: Comma
     problems.push(`/${name} is missing: ${ours} does not exist`);
   }
   const competitors = [
-    path.join(roots.home, '.claude', 'commands', `${name}.md`),
-    path.join(roots.home, '.claude', 'skills', name, 'SKILL.md'),
+    path.join(roots.configDir, 'commands', `${name}.md`),
+    path.join(roots.configDir, 'skills', name, 'SKILL.md'),
     path.join(roots.workspace, '.claude', 'skills', name, 'SKILL.md'),
   ];
-  const registry = path.join(roots.home, '.claude', 'plugins', 'installed_plugins.json');
+  const registry = path.join(roots.configDir, 'plugins', 'installed_plugins.json');
   const text = fs.readText(registry);
   if (text !== undefined) {
     try {

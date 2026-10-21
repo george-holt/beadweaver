@@ -3,18 +3,13 @@
  * `<config dir>/projects/<encoded worktree path>/<session>.jsonl`, rendered as one line per event. Pure; no `vscode` import.
  */
 
-import * as os from 'os';
 import * as path from 'path';
+
+export { claudeConfigDir } from '../dispatch/claudeConfigDir';
 
 /** No activity for this many minutes appends a "no activity" line. */
 export const QUIET_MINUTES = 5;
 const MAX_FIELD = 160;
-
-/** Claude Code's config directory: `CLAUDE_CONFIG_DIR`, else `~/.claude` (to be replaced by the bw-ddda resolver when it lands). */
-export function claudeConfigDir(): string {
-  const set = process.env.CLAUDE_CONFIG_DIR;
-  return set && set !== '' ? set : path.join(os.homedir(), '.claude');
-}
 
 /** Claude Code names a project directory after the working directory with every non-alphanumeric character as `-`. */
 export function transcriptPath(configDir: string, worktree: string, session: string): string {

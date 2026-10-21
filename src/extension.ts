@@ -38,6 +38,7 @@ import { DispatchStore } from './dispatch/store';
 import { SlingProgressBroadcaster } from './dispatch/slingProgress';
 import { ClaudeSessionReader } from './dispatch/claudeSessions';
 import { nodeSessionFiles } from './dispatch/claudeSessionFiles';
+import { claudeSessionsDir } from './dispatch/claudeConfigDir';
 import { SessionRegistry, TerminalWindow } from './dispatch/sessions';
 import { META_DISPATCH_STARTED_AT, META_HANDOFF_AT } from './dispatch/conventions';
 import { watchBeadsFolder } from './dispatch/beadsWatch';
@@ -299,7 +300,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const endSession = sessionEndChain.endSession;
   const commandProblems = (name: string) => {
     const workspace = beadsFolder()?.uri.fsPath;
-    return workspace ? findCommandProblems(name, { home: os.homedir(), workspace }, nodeCommandFs()) : [];
+    return workspace ? findCommandProblems(name, { configDir: claudeConfigDir(), workspace }, nodeCommandFs()) : [];
   };
   /** The handoff script shipped inside the extension, forward-slashed, for the launch prompt (bw-rdcs.16); undefined if not packaged. */
   const shippedHandoffScript = (): string | undefined => {
@@ -539,7 +540,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.
-  const claudeSessions = new ClaudeSessionReader(nodeSessionFiles(path.join(os.homedir(), '.claude', 'sessions')));
+  const claudeSessions = new ClaudeSessionReader(nodeSessionFiles(claudeSessionsDir()));
   claudeSessions.refresh();
   const claudePoll = setInterval(() => claudeSessions.refresh(), 2000);
   context.subscriptions.push({ dispose: () => clearInterval(claudePoll) });
