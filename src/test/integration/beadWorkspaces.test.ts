@@ -74,6 +74,40 @@ suite('gitBeadWorkspaces (bw-rdcs.2)', () => {
     assert.strictEqual(git(main, 'branch', '--list', 'bead/bw-a').includes('bead/bw-a'), true, 'a branch that already existed is kept');
   });
 
+  const exclude = (main: string) => {
+    const file = path.join(main, '.git', 'info', 'exclude');
+    return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  };
+  const excludeLines = (main: string) => exclude(main).split(/\r?\n/).filter((l) => l.trim() === '.beads/worktrees/');
+
+  test('ensure in a repo that does not ignore .beads/worktrees/ leaves git status clean of the worktree (bw-rggx)', async () => {
+    const { main } = repo();
+    await gitBeadWorkspaces(main).ensure('bw-a');
+    assert.strictEqual(git(main, 'status', '--porcelain', '--untracked-files=all'), '');
+    assert.strictEqual(excludeLines(main).length, 1, 'the rule went into the common git dir\'s info/exclude');
+  });
+
+  test('a repo whose tracked .gitignore already ignores .beads/worktrees/ gets no info/exclude line (bw-rggx)', async () => {
+    const { main } = repo();
+    fs.writeFileSync(path.join(main, '.gitignore'), '.beads/worktrees/\n');
+    git(main, 'add', '.gitignore');
+    git(main, 'commit', '-qm', 'ignore worktrees');
+    const before = exclude(main);
+    await gitBeadWorkspaces(main).ensure('bw-a');
+    assert.strictEqual(exclude(main), before);
+    assert.strictEqual(git(main, 'status', '--porcelain', '--untracked-files=all'), '');
+  });
+
+  test('a second creation appends nothing to info/exclude (bw-rggx)', async () => {
+    const { main } = repo();
+    const ws = gitBeadWorkspaces(main);
+    await ws.ensure('bw-a');
+    const after = exclude(main);
+    await ws.ensure('bw-b');
+    assert.strictEqual(exclude(main), after);
+    assert.strictEqual(excludeLines(main).length, 1);
+  });
+
   test('push sends the branch to origin and leaves main alone', async () => {
     const { main, remote } = repo();
     const ws = gitBeadWorkspaces(main);

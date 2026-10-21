@@ -7,6 +7,7 @@
  */
 
 import { execFile } from 'child_process';
+import { promises as fs } from 'fs';
 import * as path from 'path';
 import type { BeadWorkspace, BeadWorkspaces } from './launcher';
 
@@ -42,6 +43,27 @@ async function git(cwd: string, args: string[]): Promise<string> {
 const forward = (p: string) => p.split(path.sep).join('/');
 const normal = (p: string) => forward(path.resolve(p)).toLowerCase();
 
+/**
+ * bw-rggx: the dispatcher's own copy of the claim hook's ensureWorktreesIgnored (bw-efzs), so a repo without the
+ * kit doesn't list its bead worktrees as untracked. Appends `.beads/worktrees/` to the common git dir's
+ * info/exclude unless git already ignores it (a tracked .gitignore, an earlier call).
+ */
+async function ensureWorktreesIgnored(repoRoot: string): Promise<void> {
+  const probe = await run(repoRoot, ['check-ignore', '-q', '.beads/worktrees/.probe/f']);
+  if (probe.code === 0) {
+    return;
+  }
+  if (probe.code !== 1) {
+    throw new Error(`git check-ignore failed in ${repoRoot}: ${probe.stderr.trim() || `exit ${probe.code}`}`);
+  }
+  const common = await git(repoRoot, ['rev-parse', '--path-format=absolute', '--git-common-dir']);
+  const file = path.join(common, 'info', 'exclude');
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  const current = await fs.readFile(file, 'utf8').catch(() => '');
+  const sep = current === '' || current.endsWith('\n') ? '' : '\n';
+  await fs.appendFile(file, `${sep}.beads/worktrees/\n`);
+}
+
 /** @param repoRoot the main checkout (not a bead worktree) */
 export function gitBeadWorkspaces(repoRoot: string): BeadWorkspaces {
   const exists = async (ref: string) => (await run(repoRoot, ['rev-parse', '--verify', '--quiet', ref])).code === 0;
@@ -65,6 +87,7 @@ export function gitBeadWorkspaces(repoRoot: string): BeadWorkspaces {
         }
         return { branch, path: wt, created: { branch: false, worktree: false } };
       }
+      await ensureWorktreesIgnored(repoRoot);
       if (await exists(`refs/heads/${branch}`)) {
         await git(repoRoot, ['worktree', 'add', wt, branch]);
         return { branch, path: wt, created: { branch: false, worktree: true } };
