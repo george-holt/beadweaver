@@ -4,8 +4,8 @@
 ("Bead Cards" turns 1–3), [dispatch-views.md](dispatch-views.md)
 
 **Status: partly built.** The Planning panel shell, its Progress tab (bw-1wr.2), its Goal-back
-tab (bw-1wr.11) and its readiness Board tab (bw-1wr.3) exist. The swimlanes, burn-up and
-opportunity-cost views bw-1wr's description scopes in are not.
+tab (bw-1wr.11), its readiness Board tab (bw-1wr.3) and its epic Lanes tab (bw-1wr.4) exist. The
+burn-up and opportunity-cost views bw-1wr's description scopes in are not.
 
 ## The panel
 
@@ -87,8 +87,33 @@ from the page against the options it last posted. Clicking a card runs `beadweav
 `contextProps` and the `webview/context` entries match any `beadweaver.*` webview. The filters
 persist with the rest of the panel's state (`boardEpic`/`boardType`, bw-1wr.12's mechanism).
 
+## The Lanes tab
+
+Bead Cards 2a's epic swimlanes (bw-1wr.4): one lane per open epic that has open work, in **epic
+order** — `DispatchModel.epics`, i.e. the epics' bd priority, then created_at, then id (Q11 in
+[dispatch-views.md](dispatch-views.md)), the same order the Epics tree and the Dispatch graph's
+lanes use, and the one the Dispatch panel's epic reordering writes — then **No epic**. A bead whose
+epic is closed rides in No epic, as on the Dispatch graph. An open epic with no open work gets no
+lane: it would be an empty row.
+
+Four columns by **steps to ready**: **In flight** (0), **Ready** (1), **2 steps**, **3+ steps**.
+The column is the bead's `DispatchItem.tier` (0 held, else min(3, 1 + wait)), never re-derived,
+so a gated bead with no unmet blocker sits under Ready (it is one step away; the gate is the Board
+tab's concern) and the lanes always agree with the dispatch ranking.
+[`buildSwimlanes`](../../src/views/planningModel.ts) builds the lanes, compact cards (id and
+title) most urgent first, and the **edges**: every unmet `blocks` edge (`DispatchItem.unmet`)
+whose two ends are cards in different lanes, blocker to waiter. An edge inside one lane is not
+drawn — the column already says how far a bead is from ready. The page draws the host's edges
+dashed in an SVG over the grid, measuring the cards after layout (and again on resize); an edge
+touching the selected card is highlighted.
+
+Clicking a card makes it the **shared selection** (`DispatchStore.select`, the selection the trees
+and the Dispatch panel's views read) and reveals it in the Active beads tree, the same as a
+selection in the Dispatch panel; a selection made elsewhere is marked on the lanes, since the panel
+reposts on every store change. Right-click gives the shared bead menu (`contextProps`).
+
 ## Not built yet
 
-- Epic swimlanes, burn-up, value ledger, option cards — bw-1wr's other children.
+- Burn-up, value ledger, option cards — bw-1wr's other children.
 - Persisting the panel's tab, Include-closed, sort and Goal-back target across a reload
   (bw-1wr.12).

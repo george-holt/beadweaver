@@ -10,6 +10,21 @@ const css = () => fs.readFileSync(path.join(PAGE, 'planning.css'), 'utf8');
 
 const NAMED = 'red|green|blue|yellow|orange|purple|pink|gray|grey|black|white|brown|cyan|magenta|gold|silver|navy|teal|lime|maroon|olive|aqua|fuchsia|indigo|violet|crimson|tomato|salmon|coral';
 
+suite('the Lanes tab page (bw-1wr.4)', () => {
+  const lanes = () => fs.readFileSync(path.join(PAGE, 'lanes.tsx'), 'utf8');
+
+  test('it draws a path for each edge the host gave, and nothing else, dashed', () => {
+    assert.match(lanes(), /for \(const \{ from, to \} of lanes\.edges\)/, 'the lines come from the host’s edge list only');
+    assert.match(lanes(), /lines\.map\(\(l\) => \(\s*<path/, 'one path per measured line');
+    assert.match(css(), /svg\.lane-edges path \{[^}]*stroke-dasharray/, 'the edges are dashed');
+  });
+
+  test('a card click asks the host to select it; it is not selected on the page alone', () => {
+    assert.match(lanes(), /onClick=\{\(\) => onSelect\(card\.id\)\}/);
+    assert.match(fs.readFileSync(path.join(PAGE, 'index.tsx'), 'utf8'), /<Lanes lanes=\{view\.lanes\} onSelect=\{\(id\) => vscode\.postMessage\(\{ type: 'select', id \}\)\}/);
+  });
+});
+
 suite('the Planning page: colours come only from --vscode-* variables', () => {
   test('there is a page to check', () => {
     assert.ok(files().some((f) => f.endsWith('.tsx')) && files().some((f) => f.endsWith('.css')));

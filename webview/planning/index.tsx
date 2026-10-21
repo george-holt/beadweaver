@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { HostMessage } from '../../src/views/planningPanelModel';
 import { Board } from './board';
 import { GoalBack } from './goalback';
+import { Lanes } from './lanes';
 import { Progress } from './progress';
 import type { PlanningTab } from '../../src/views/panelState';
 import { installZoom } from '../../src/views/zoom';
@@ -50,6 +51,9 @@ function App() {
         <button role="tab" aria-selected={tab === 'board'} onClick={() => chooseTab('board')}>
           Board
         </button>
+        <button role="tab" aria-selected={tab === 'lanes'} onClick={() => chooseTab('lanes')}>
+          Lanes
+        </button>
       </div>
       {tab === 'progress' ? (
         <Progress
@@ -60,6 +64,9 @@ function App() {
         />
       ) : tab === 'goalback' ? (
         <GoalBack view={view.goalBack} onPick={(id) => vscode.postMessage({ type: 'setGoalBackTarget', id })} />
+      ) : tab === 'lanes' ? (
+        // Selection is shared with the trees and the Dispatch panel, so the host owns it; the page only asks.
+        <Lanes lanes={view.lanes} onSelect={(id) => vscode.postMessage({ type: 'select', id })} />
       ) : (
         <Board
           board={view.board}

@@ -166,6 +166,55 @@ suite('PlanningPanel', () => {
     });
   });
 
+  suite('the Lanes tab (bw-1wr.4)', () => {
+    const lanes = (panel: PlanningPanel) => {
+      assert.ok(panel.posted?.type === 'model');
+      return panel.posted.view.lanes;
+    };
+
+    test('every open work item is on the lanes, with the lanes in epic order', async () => {
+      const { panel, store } = await opened();
+      assert.deepStrictEqual([...lanes(panel).ids].sort(), store.model!.items.map((i) => i.id).sort());
+      const epicLanes = lanes(panel).lanes.map((l) => l.id).filter((id) => id !== 'none');
+      const order = store.model!.epics.map((e) => e.id);
+      assert.deepStrictEqual(epicLanes, order.filter((id) => epicLanes.includes(id)));
+    });
+
+    test('selecting a card makes it the shared selection and reveals it in the trees; the lanes then mark it', async () => {
+      const revealed: string[] = [];
+      const h = harness();
+      h.deps.reveal = async (id) => (revealed.push(id), true);
+      const { panel, store } = await opened(h);
+      const id = lanes(panel).ids[1];
+      await panel.handleMessage({ type: 'select', id });
+      assert.strictEqual(store.selectedBeadId, id);
+      assert.deepStrictEqual(revealed, [id]);
+      assert.strictEqual(lanes(panel).selected, id);
+    });
+
+    test('a selection made elsewhere reaches the lanes', async () => {
+      const { panel, store } = await opened();
+      const id = lanes(panel).ids[0];
+      store.select(id);
+      assert.strictEqual(lanes(panel).selected, id);
+    });
+
+    test('an id not on the lanes is ignored', async () => {
+      const { panel, store } = await opened();
+      await panel.handleMessage({ type: 'select', id: 'bw-not-on-lanes' });
+      assert.strictEqual(store.selectedBeadId, undefined);
+    });
+
+    test('the Lanes tab is one the host keeps across a reload', async () => {
+      let saved: unknown;
+      const h = harness();
+      h.deps.viewState = { get: () => saved, set: (s: unknown) => void (saved = s) };
+      const { panel } = await opened(h);
+      await panel.handleMessage({ type: 'setTab', tab: 'lanes' });
+      assert.strictEqual((saved as { tab: string }).tab, 'lanes');
+    });
+  });
+
   test('a failed read posts a message, not a model', async () => {
     const h = harness();
     h.store.error = new Error('bd is gone');

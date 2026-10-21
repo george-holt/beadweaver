@@ -4,7 +4,7 @@ import { DispatchStore } from '../dispatch/store';
 import { esc } from './html';
 import { HostMessage, SortKey, buildGoalBackView, buildPlanningView } from './planningPanelModel';
 import { PlanningPanelState, PlanningTab, isPlanningTab, restorePlanningState } from './panelState';
-import { ALL_BOARD, BoardFilter, buildBoard } from './planningModel';
+import { ALL_BOARD, BoardFilter, buildBoard, buildSwimlanes } from './planningModel';
 
 export const PLANNING_VIEW_TYPE = 'beadweaver.planning';
 
@@ -18,6 +18,8 @@ export interface PlanningPanelDeps {
   execute(command: string, ...args: unknown[]): Thenable<unknown>;
   /** Where the tab and filters are kept across a reload (bw-1wr.12): the extension passes workspaceState. */
   viewState?: { get(): unknown; set(state: PlanningPanelState): void };
+  /** Reveals a bead in the trees, as the Dispatch panel's selection does (the extension passes its `reveal`). */
+  reveal?(id: string): Promise<boolean>;
 }
 
 /** The Planning panel in an editor tab. One per window; showing again focuses it. */
@@ -84,8 +86,9 @@ export class PlanningPanel {
     }
     const slots = model ? Math.max(1, model.ledger.cap) : 1;
     const goalBack = buildGoalBackView(model?.items ?? [], this.goalBackTarget, slots);
+    const lanes = buildSwimlanes(model?.epics ?? [], model?.items ?? [], this.deps.store.selectedBeadId);
     this.posted = planning
-      ? { type: 'model', view: buildPlanningView(planning, this.includeClosed, this.sort, goalBack, buildBoard(planning, model?.items ?? [], this.boardFilter)) }
+      ? { type: 'model', view: buildPlanningView(planning, this.includeClosed, this.sort, goalBack, buildBoard(planning, model?.items ?? [], this.boardFilter), lanes) }
       : { type: 'message', text: error ? String(error) : 'Reading beads…' };
     void this.panel.webview.postMessage(this.posted);
     this.save();
@@ -181,6 +184,16 @@ export class PlanningPanel {
       const board = this.posted?.type === 'model' ? this.posted.view.board : undefined;
       if (board && typeof id === 'string' && board.ids.includes(id)) {
         await this.deps.execute('beadweaver.openBead', id);
+      }
+      return;
+    }
+    if (m.type === 'select') {
+      // The shared selection (bw-1wr.4): the store fires, so every view, this one included, redraws with it.
+      const id = (m as { id?: unknown }).id;
+      const lanes = this.posted?.type === 'model' ? this.posted.view.lanes : undefined;
+      if (lanes && typeof id === 'string' && lanes.ids.includes(id)) {
+        this.deps.store.select(id);
+        await this.deps.reveal?.(id);
       }
       return;
     }

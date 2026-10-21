@@ -6,7 +6,7 @@
 
 import { DispatchItem } from '../dispatch/model/dispatch';
 import { computeGoalBack, GoalBackNode } from '../dispatch/model/goalback';
-import { BoardView, EpicProgress, PlanningModel } from './planningModel';
+import { BoardView, EpicProgress, LANE_COLUMN_LABELS, PlanningModel, SwimlanesView } from './planningModel';
 import type { PlanningTab } from './panelState';
 
 export type SortKey = 'priority' | 'percentDone' | 'lastActivity';
@@ -43,7 +43,11 @@ export interface PlanningView {
   ids: string[];
   goalBack: GoalBackView;
   board: BoardView;
+  lanes: SwimlanesView;
 }
+
+/** No lanes: what a caller with no dispatch model to build them from passes. */
+export const NO_LANES: SwimlanesView = { columnLabels: LANE_COLUMN_LABELS, lanes: [], edges: [], ids: [] };
 
 /** `restoreView` (bw-1wr.12) is a one-shot nudge before the first model: the tab the page had before a reload. */
 export type HostMessage = { type: 'model'; view: PlanningView } | { type: 'message'; text: string } | { type: 'restoreView'; tab: PlanningTab };
@@ -56,11 +60,11 @@ const COMPARE: Record<SortKey, (a: EpicProgressRow, b: EpicProgressRow) => numbe
   lastActivity: (a, b) => (b.lastActivity ? Date.parse(b.lastActivity) : -Infinity) - (a.lastActivity ? Date.parse(a.lastActivity) : -Infinity),
 };
 
-export function buildPlanningView(model: PlanningModel, includeClosed: boolean, sort: SortKey, goalBack: GoalBackView, board: BoardView): PlanningView {
+export function buildPlanningView(model: PlanningModel, includeClosed: boolean, sort: SortKey, goalBack: GoalBackView, board: BoardView, lanes: SwimlanesView = NO_LANES): PlanningView {
   const rows = model.epics.filter((e): e is EpicProgressRow => e.id !== undefined && (includeClosed || !e.closed));
   const compare = COMPARE[sort];
   const epics = [...rows].sort((a, b) => compare(a, b) || byId(a, b));
-  return { epics, includeClosed, sort, ids: epics.map((e) => e.id), goalBack, board };
+  return { epics, includeClosed, sort, ids: epics.map((e) => e.id), goalBack, board, lanes };
 }
 
 const byCandidateId = (a: GoalBackCandidate, b: GoalBackCandidate): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);

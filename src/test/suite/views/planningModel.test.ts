@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs, DispatchSnapshot, deriveDispatch } from '../../../dispatch/model/dispatch';
-import { ALL_BOARD, BoardFilter, BoardView, NO_EPIC, ReadinessBucket, buildBoard, derivePlanning } from '../../../views/planningModel';
+import { ALL_BOARD, BoardFilter, BoardView, NO_EPIC, ReadinessBucket, SwimlanesView, buildBoard, buildSwimlanes, derivePlanning } from '../../../views/planningModel';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
 const NOW = Date.parse('2026-10-05T00:00:00Z');
@@ -170,5 +170,85 @@ suite('buildBoard: the Board tab (bw-1wr.3)', () => {
     assert.deepStrictEqual(view.typeOptions, ['feature', 'task']);
     assert.deepStrictEqual(view.filter, ALL_BOARD);
     assert.strictEqual(view.ids.length, 7);
+  });
+});
+
+suite('buildSwimlanes: epic lanes by steps-to-ready (bw-1wr.4)', () => {
+  // Epic X (P1): x1 in progress, x2 ready, x3 waits on x2, x4 waits on x3, x5 waits on x4.
+  // Epic Y (P2): y1 waits on x2 (cross-epic), y2 waits on y1 (same epic), y3 waits on n1 (cross to No epic).
+  // Epic Z (P3) has only closed work, so no lane. n1 ready, n2 waits on y2 (cross-epic), n3 waits on a closed bead (met).
+  const issues = (over: { x?: number; y?: number } = {}): Issue[] => [
+    bead('ep-x', { issueType: 'epic', title: 'Epic X', priority: over.x ?? 1 }),
+    bead('ep-y', { issueType: 'epic', title: 'Epic Y', priority: over.y ?? 2 }),
+    bead('ep-z', { issueType: 'epic', title: 'Epic Z', priority: 3 }),
+    bead('x1', { parent: 'ep-x', status: 'in_progress' }),
+    bead('x2', { parent: 'ep-x' }),
+    bead('x3', { parent: 'ep-x', dependencies: blocks('x2') }),
+    bead('x4', { parent: 'ep-x', dependencies: blocks('x3') }),
+    bead('x5', { parent: 'ep-x', dependencies: blocks('x4') }),
+    bead('y1', { parent: 'ep-y', dependencies: blocks('x2') }),
+    bead('y2', { parent: 'ep-y', dependencies: blocks('y1') }),
+    bead('y3', { parent: 'ep-y', dependencies: blocks('n1') }),
+    bead('z1', { parent: 'ep-z', status: 'closed' }),
+    bead('n1'),
+    bead('n2', { dependencies: blocks('y2') }),
+    bead('n3', { dependencies: blocks('z1') }),
+  ];
+  const lanes = (list = issues(), selectedId?: string) => {
+    const { dispatch } = derive(list);
+    return { dispatch, view: buildSwimlanes(dispatch.epics, dispatch.items, selectedId) };
+  };
+  const stepOf = (view: SwimlanesView, id: string) =>
+    view.lanes.flatMap((l) => l.columns.flatMap((cards, step) => (cards.some((c) => c.id === id) ? [step] : [])));
+
+  test('lanes follow the epic order (epic bd priority), No epic last; an epic with no open work has no lane', () => {
+    const { dispatch, view } = lanes();
+    assert.deepStrictEqual(view.lanes.map((l) => l.id), ['ep-x', 'ep-y', NO_EPIC]);
+    assert.deepStrictEqual(view.lanes.map((l) => l.title), ['Epic X', 'Epic Y', 'No epic']);
+    assert.deepStrictEqual(view.lanes.slice(0, 2).map((l) => l.id), dispatch.epics.filter((e) => e.open > 0).map((e) => e.id));
+  });
+
+  test('reordering the epics (their priority) reorders the lanes', () => {
+    assert.deepStrictEqual(lanes(issues({ x: 3, y: 0 })).view.lanes.map((l) => l.id), ['ep-y', 'ep-x', NO_EPIC]);
+  });
+
+  test('the four columns: in flight, ready, 2, 3+', () => {
+    assert.deepStrictEqual(lanes().view.columnLabels, ['In flight', 'Ready', '2 steps', '3+ steps']);
+  });
+
+  test('a bead sits in exactly one cell: its epic’s lane, the column of its readiness step (the dispatch tier)', () => {
+    const { dispatch, view } = lanes();
+    assert.deepStrictEqual([...view.ids].sort(), dispatch.items.map((i) => i.id).sort());
+    for (const item of dispatch.items) {
+      assert.deepStrictEqual(stepOf(view, item.id), [item.tier], item.id);
+    }
+    const expected: Record<string, number> = { x1: 0, x2: 1, x3: 2, x4: 3, x5: 3, y1: 2, y2: 3, y3: 2, n1: 1, n2: 3, n3: 1 };
+    for (const [id, step] of Object.entries(expected)) {
+      assert.deepStrictEqual(stepOf(view, id), [step], id);
+    }
+    assert.deepStrictEqual(view.lanes.find((l) => l.id === 'ep-y')!.columns.flat().map((c) => c.id).sort(), ['y1', 'y2', 'y3']);
+  });
+
+  test('every cross-epic unmet blocks edge is listed, blocker to waiter, and only those', () => {
+    const { view } = lanes();
+    assert.deepStrictEqual(view.edges, [
+      { from: 'n1', to: 'y3' },
+      { from: 'x2', to: 'y1' },
+      { from: 'y2', to: 'n2' },
+    ]);
+  });
+
+  test('a bead whose epic is not open rides in the No-epic lane, and its edges count as cross-epic from there', () => {
+    const list = [...issues(), bead('ep-done', { issueType: 'epic', status: 'closed' }), bead('d1', { parent: 'ep-done', dependencies: blocks('n1') })];
+    const { view } = lanes(list);
+    assert.ok(view.lanes.find((l) => l.id === NO_EPIC)!.columns.flat().some((c) => c.id === 'd1'));
+    assert.ok(!view.edges.some((e) => e.to === 'd1'), 'n1 → d1 stays inside the No-epic lane');
+  });
+
+  test('the selection is marked on its card, and dropped when it is not on the lanes', () => {
+    const { view } = lanes(issues(), 'y1');
+    assert.strictEqual(view.selected, 'y1');
+    assert.deepStrictEqual(view.lanes.flatMap((l) => l.columns.flat()).filter((c) => c.selected).map((c) => c.id), ['y1']);
+    assert.strictEqual(lanes(issues(), 'z1').view.selected, undefined);
   });
 });

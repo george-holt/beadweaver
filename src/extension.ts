@@ -1229,6 +1229,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       extensionUri: context.extensionUri,
       execute: (command, ...args) => vscode.commands.executeCommand(command, ...args),
       viewState: memento<PlanningPanelState>(PLANNING_STATE_KEY),
+      reveal,
     });
   const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri, execute: (command, ...args) => vscode.commands.executeCommand(command, ...args), slingProgress });
   void store.refresh();

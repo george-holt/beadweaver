@@ -5,7 +5,7 @@
  */
 
 import { Issue } from '../backend/types';
-import { DispatchItem, DispatchModel, DispatchSnapshot, resolveEpic } from '../dispatch/model/dispatch';
+import { DispatchItem, DispatchModel, DispatchSnapshot, EpicSummary, resolveEpic } from '../dispatch/model/dispatch';
 
 /** Bead Cards 2b's lanes: held, ready, gated, waiting at tier 2, waiting deeper. */
 export type ReadinessBucket = 'in-flight' | 'ready-now' | 'ready-gated' | 'one-step' | 'further-out';
@@ -221,6 +221,94 @@ export function buildBoard(model: PlanningModel, items: readonly DispatchItem[],
       ),
   }));
   return { columns, filter: applied, epicOptions, typeOptions, ids: columns.flatMap((c) => c.cards.map((card) => card.id)) };
+}
+
+/** The Lanes tab's columns (bw-1wr.4), indexed by readiness step: `DispatchItem.tier`, 0 held, else min(3, 1 + wait). */
+export const LANE_COLUMN_LABELS: readonly string[] = ['In flight', 'Ready', '2 steps', '3+ steps'];
+
+export interface SwimlaneCard {
+  id: string;
+  title: string;
+  issueType: string;
+  priority: number;
+  /** What the shared bead context menu keys on (`contextProps`). */
+  state: string;
+  session?: string;
+  terminal: boolean;
+  manualClaim: boolean;
+  held: boolean;
+  /** The shared selection (`DispatchStore.selectedBeadId`). */
+  selected: boolean;
+}
+
+export interface Swimlane {
+  /** An open epic's id, or `NO_EPIC`. */
+  id: string;
+  title: string;
+  /** One list of cards per `LANE_COLUMN_LABELS` entry, most urgent first. */
+  columns: SwimlaneCard[][];
+}
+
+/** An unmet `blocks` edge between two lanes: `to` waits on `from`. */
+export interface SwimlaneEdge {
+  from: string;
+  to: string;
+}
+
+export interface SwimlanesView {
+  columnLabels: readonly string[];
+  lanes: Swimlane[];
+  /** Cross-lane edges only, sorted by (from, to); an edge inside one lane is not drawn. */
+  edges: SwimlaneEdge[];
+  /** The shared selection, when it is a card here. */
+  selected?: string;
+  /** Every card's id, for the host to check a click against. */
+  ids: string[];
+}
+
+/**
+ * The Lanes tab (bw-1wr.4): one lane per open epic with open work, in epic order (`DispatchModel.epics`, the epics'
+ * bd priority, Q11), then No epic -- a bead whose epic is not open rides there too, as the Dispatch graph's lanes do.
+ * A card's column is its tier, never re-derived, so it agrees with the Board's buckets and the Dispatch ranking.
+ */
+export function buildSwimlanes(epics: readonly EpicSummary[], items: readonly DispatchItem[], selectedId?: string): SwimlanesView {
+  const open = new Set(epics.map((e) => e.id));
+  const laneOf = (i: DispatchItem): string => (i.epicId !== undefined && open.has(i.epicId) ? i.epicId : NO_EPIC);
+  const byLane = new Map<string, DispatchItem[]>();
+  for (const i of items) {
+    byLane.set(laneOf(i), [...(byLane.get(laneOf(i)) ?? []), i]);
+  }
+  const ids = new Set(items.map((i) => i.id));
+  const selected = selectedId !== undefined && ids.has(selectedId) ? selectedId : undefined;
+  const card = (i: DispatchItem): SwimlaneCard => ({
+    id: i.id,
+    title: i.title,
+    issueType: i.issueType,
+    priority: i.priority,
+    state: i.state,
+    ...(i.session !== undefined && { session: i.session }),
+    terminal: i.terminal,
+    manualClaim: i.manualClaim,
+    held: i.onHold,
+    selected: i.id === selected,
+  });
+  const lanes = [...epics.map((e) => ({ id: e.id, title: e.title })), { id: NO_EPIC, title: 'No epic' }]
+    .filter((l) => byLane.has(l.id))
+    .map(({ id, title }): Swimlane => {
+      const own = [...byLane.get(id)!].sort((a, b) => a.effectivePriority - b.effectivePriority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      return { id, title, columns: LANE_COLUMN_LABELS.map((_, step) => own.filter((i) => Math.min(i.tier, 3) === step).map(card)) };
+    });
+  const lane = new Map(items.map((i) => [i.id, laneOf(i)]));
+  const edges = items
+    .flatMap((w) => [...new Set(w.unmet)].filter((b) => lane.has(b) && lane.get(b) !== lane.get(w.id)).map((b) => ({ from: b, to: w.id })))
+    .sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : a.to > b.to ? 1 : 0));
+  return {
+    columnLabels: LANE_COLUMN_LABELS,
+    lanes,
+    edges,
+    ...(selected !== undefined && { selected }),
+    ids: lanes.flatMap((l) => l.columns.flatMap((c) => c.map((x) => x.id))),
+  };
 }
 
 /** The dispatch model's work types; epics and decisions are containers, not work. */
