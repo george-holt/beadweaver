@@ -86,11 +86,36 @@ describe('optional beats', () => {
   });
 });
 
-/** Every quoted or template string literal in a source file, unquoted. */
+/**
+ * Every quoted or template string literal in a source file, unquoted. Comments
+ * are matched in the same left-to-right scan and dropped, so an apostrophe in a
+ * comment ("the shot's frame") never opens a literal, while `//` inside a
+ * string ('https://...') stays part of that string.
+ */
 function extractStringLiterals(source: string): string[] {
-  const pattern = /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`/g;
-  const matches = source.match(pattern) ?? [];
-  return matches.map((literal) => literal.slice(1, -1));
+  return scanStringLiterals(source).map((literal) => literal.text);
+}
+
+/** Each string literal's text plus the source before it, for context checks. */
+function scanStringLiterals(source: string): { text: string; before: string }[] {
+  const pattern =
+    /\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`/g;
+  return [...source.matchAll(pattern)]
+    .filter(([token]) => !token.startsWith('//') && !token.startsWith('/*'))
+    .map((match) => ({ text: match[0].slice(1, -1), before: source.slice(0, match.index) }));
+}
+
+/**
+ * The 4+ word literals that could be on-screen text: not a CSS function value
+ * ('rgba(0, 0, 0, 0.55)') and not the first argument of console.* or
+ * delayRender, whose messages go to the log, never the frame.
+ */
+function onScreenCandidates(source: string): string[] {
+  return scanStringLiterals(source)
+    .filter(({ text }) => wordCount(text) >= 4)
+    .filter(({ text }) => !/^[a-z-]+\([^()]*\)$/.test(text))
+    .filter(({ before }) => !/\b(?:console\.\w+|delayRender)\(\s*$/.test(before))
+    .map(({ text }) => text);
 }
 
 function wordCount(text: string): number {
@@ -113,6 +138,75 @@ function findTsxFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
+describe('extractStringLiterals', () => {
+  it('does not open a literal at an apostrophe inside a comment', () => {
+    const source = [
+      "// the shot's frame",
+      'const a = 1;',
+      '/* this doesn\'t start a string */',
+      "const b = 'ok';",
+      "const c = 'it' + 'x';",
+    ].join('\n');
+
+    const literals = extractStringLiterals(source);
+
+    expect(literals).toEqual(['ok', 'it', 'x']);
+    literals.forEach((literal) => expect(literal).not.toContain('\n'));
+  });
+
+  it('still finds a real quoted literal of 4+ words in code', () => {
+    const source = [
+      "// the session's caption",
+      "const caption = 'this is on screen text';",
+      'const other = "double quoted words here too";',
+      'const tpl = `template literal with words`;',
+    ].join('\n');
+
+    const long = extractStringLiterals(source).filter((literal) => wordCount(literal) >= 4);
+
+    expect(long).toEqual([
+      'this is on screen text',
+      'double quoted words here too',
+      'template literal with words',
+    ]);
+  });
+
+  it('keeps a literal that contains comment markers', () => {
+    expect(extractStringLiterals("const url = 'https://example.com/a';")).toEqual([
+      'https://example.com/a',
+    ]);
+  });
+});
+
+describe('onScreenCandidates', () => {
+  it('skips CSS function values and console/delayRender messages, which never reach the screen', () => {
+    const source = [
+      "const style = { backgroundColor: 'rgba(0, 0, 0, 0.55)' };",
+      "const [handle] = useState(() => delayRender('Music: checking track availability'));",
+      'console.warn(',
+      '  `Music: track not found at "${path}"; rendering silently.`,',
+      ');',
+      "console.log('a b c d');",
+    ].join('\n');
+
+    expect(onScreenCandidates(source)).toEqual([]);
+  });
+
+  it('keeps a 4+ word literal anywhere else', () => {
+    const source = [
+      "const caption = 'this is on screen text';",
+      "const node = <Title text={'another visible line here'} />;",
+      "logger('not a console call either');",
+    ].join('\n');
+
+    expect(onScreenCandidates(source)).toEqual([
+      'this is on screen text',
+      'another visible line here',
+      'not a console call either',
+    ]);
+  });
+});
+
 describe('on-screen text stays in copy.ts', () => {
   it('has no string literal of 4+ words in video/src/**/*.tsx outside copy.ts and test files', () => {
     const __filename = fileURLToPath(import.meta.url);
@@ -121,10 +215,8 @@ describe('on-screen text stays in copy.ts', () => {
 
     for (const file of findTsxFiles(srcDir)) {
       const source = readFileSync(file, 'utf8');
-      for (const literal of extractStringLiterals(source)) {
-        if (wordCount(literal) >= 4) {
-          offenders.push(`${file}: "${literal}"`);
-        }
+      for (const literal of onScreenCandidates(source)) {
+        offenders.push(`${file}: "${literal}"`);
       }
     }
 
