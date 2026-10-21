@@ -30,6 +30,7 @@ import {
   META_FAILURE_REASON,
   noSessionMessage,
   META_RETRY_COUNT,
+  META_SESSION_ID,
   META_SLING,
   META_VERIFY,
   SlingRecord,
@@ -756,6 +757,13 @@ export class Launcher {
     }
     // One write: a bead is never briefly without a dispatch label while a session lives, nor seen with two (bw-yyag).
     await this.backend.relabel(id, LABEL_HUMAN, labels);
+    // Release the old session's claim the way bd-session-release.js does (bw-fgba): bd's own `--claim` refuses an
+    // in_progress bead, so without this a fresh /bead session could not claim what the human just took over.
+    // dispatch_session stays: Connect below resumes it, and Hand back to system needs the sling record.
+    await this.backend.setStatus(id, 'open');
+    if (issue.metadata?.[META_SESSION_ID] !== undefined) {
+      await this.backend.unsetMetadata(id, META_SESSION_ID);
+    }
     // A manual-submit bead (bw-rdcs.19/.20) never carries a dispatch_session, so connect() can only ever
     // refuse here (bw-seub AC1): skip the attempt instead of calling it only to swallow the refusal.
     if (connectAfter && waiting && hasDispatchSessionMeta(issue)) {

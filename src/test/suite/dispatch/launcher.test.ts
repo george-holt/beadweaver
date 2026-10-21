@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import { dispatchPermissionFlags } from '../../../dispatch/permissions';
 import { BackendError, Issue } from '../../../backend/types';
-import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, META_SLING, META_VERIFY, decodeSling } from '../../../dispatch/conventions';
+import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, META_SESSION_ID, META_SLING, META_VERIFY, decodeSling } from '../../../dispatch/conventions';
 import { BeadEvent } from '../../../dispatch/events';
 import { StopResult } from '../../../backend/types';
 import { BeadWorkspace, BeadWorkspaces, Launcher, LauncherBackend, ResumeKind, resumeReminder, SessionTerminals } from '../../../dispatch/launcher';
@@ -761,7 +761,7 @@ suite('Launcher.takeover', () => {
     terminals.live.add('bw-a');
     assert.deepStrictEqual(await launcher.takeover('bw-a'), { tookOver: true });
     assert.deepStrictEqual(terminals.focused, ['bw-a']);
-    assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-human', 'remove bw-a dispatch-running']);
+    assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-human', 'remove bw-a dispatch-running', 'status bw-a open']);
     assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-human']);
   });
 
@@ -785,7 +785,7 @@ suite('Launcher.takeover', () => {
       // No session metadata at all: Connect finds nothing resumable, but the takeover (label swap) still succeeds (bw-usvg AC3).
       const { backend, launcher } = setup([bead('bw-a', { status: 'in_progress', labels: [label] })]);
       assert.deepStrictEqual(await launcher.takeover('bw-a'), { tookOver: true }, label);
-      assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-human', `remove bw-a ${label}`], label);
+      assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-human', `remove bw-a ${label}`, 'status bw-a open'], label);
       assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-human'], label);
     }
   });
@@ -839,6 +839,20 @@ suite('Launcher.takeover', () => {
       const result = await launcher.takeover('bw-a');
       assert.strictEqual(reason(result), 'not-takeable', label);
       assert.deepStrictEqual(backend.writes, [], label);
+    }
+  });
+
+  test('bw-fgba AC1: taking over a running or needs-input bead releases the old claim (status open, claude_session_id cleared) so a fresh session can claim it', async () => {
+    for (const label of ['dispatch-running', 'dispatch-needs-input']) {
+      const metadata = { [META_SESSION_ID]: SID, [META_DISPATCH_SESSION]: SID, git_worktree_path: '/wt/bw-a' };
+      const { backend, terminals, launcher } = setup([bead('bw-a', { status: 'in_progress', labels: [label], metadata })]);
+      terminals.live.add('bw-a');
+      assert.deepStrictEqual(await launcher.takeover('bw-a', { connect: false }), { tookOver: true }, label);
+      const after = backend.beads[0];
+      assert.strictEqual(after.status, 'open', `${label}: no longer held in_progress`);
+      assert.strictEqual(after.metadata?.[META_SESSION_ID], undefined, `${label}: the old session's claim tag is gone`);
+      assert.strictEqual(after.metadata?.[META_DISPATCH_SESSION], SID, `${label}: the dispatch session is kept, so Connect can still resume it`);
+      assert.deepStrictEqual(after.labels, ['dispatch-human'], label);
     }
   });
 

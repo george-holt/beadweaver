@@ -6,7 +6,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { BdBackend, execBd } from '../../backend/bdBackend';
 import { gitBeadWorkspaces } from '../../dispatch/beadWorkspaces';
-import { isDispatchLabel, LABEL_FAILED, LABEL_HUMAN, LABEL_NEEDS_INPUT, LABEL_NEEDS_MERGE, META_DISPATCH_SESSION } from '../../dispatch/conventions';
+import { isDispatchLabel, LABEL_FAILED, LABEL_HUMAN, LABEL_NEEDS_INPUT, LABEL_NEEDS_MERGE, LABEL_RUNNING, META_DISPATCH_SESSION, META_SESSION_ID } from '../../dispatch/conventions';
 import { Launcher, resumeReminder } from '../../dispatch/launcher';
 import { SessionRegistry, SessionTerminal, TerminalWindow } from '../../dispatch/sessions';
 
@@ -129,6 +129,30 @@ suite('Take Over also connects, against a real bd store, a real git worktree and
       assert.deepStrictEqual(terminal.sent, [`claude --resume ${sessionId} --append-system-prompt "${resumeReminder(id)}"`]);
       assert.strictEqual(terminal.shown, 1, 'the terminal was shown (focused) once');
       assert.strictEqual(path.resolve(worktree), path.resolve(path.join(dir, '.beads', 'worktrees', id)));
+    });
+  }
+
+  for (const label of [LABEL_RUNNING, LABEL_NEEDS_INPUT]) {
+    test(`${label}: after Take Over a fresh session's real bd claim succeeds (bw-fgba AC1)`, async () => {
+      const window = new FakeWindow();
+      const terminals = new SessionRegistry(window, () => dir);
+      const launcher = new Launcher(backend, terminals, () => 10, () => [], () => undefined, gitBeadWorkspaces(dir));
+      const { id, sessionId } = await waitingBead(label);
+      // The old session's own kit claim, as bd-claim.js stamps it.
+      await backend.setMetadata(id, META_SESSION_ID, sessionId);
+      if (label === LABEL_RUNNING) {
+        terminals.open(id, 'claude', dir); // a running bead is taken over by attaching to its live terminal
+      }
+
+      assert.deepStrictEqual(await launcher.takeover(id, { connect: false }), { tookOver: true });
+
+      const fresh = randomUUID();
+      // What bd-claim.js runs for a brand-new /bead session; bd refused it with "issue not claimable: status in_progress" before.
+      execFileSync('bd', ['update', id, '--claim', '--set-metadata', `${META_SESSION_ID}=${fresh}`], { cwd: dir, shell: process.platform === 'win32', stdio: 'pipe', env: { ...process.env, ...ENV } });
+      const issue = await backend.show(id);
+      assert.strictEqual(issue.status, 'in_progress', 'the fresh claim holds it');
+      assert.strictEqual(issue.metadata?.[META_SESSION_ID], fresh, 'under the fresh session, not the old one');
+      assert.deepStrictEqual((issue.labels ?? []).filter(isDispatchLabel), [LABEL_HUMAN], 'the label swap stands');
     });
   }
 
