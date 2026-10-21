@@ -63,14 +63,19 @@ export function parseEventLog(raw: unknown): TimelapseEvent[] {
   return [...events].sort((a, b) => a.t - b.t);
 }
 
-/** Validates a parsed recording-meta.json payload. */
+/**
+ * Validates a parsed recording-meta.json payload. Accepts either the capture rig's own
+ * `startedAt` (scripts/demo/promo/realtime-recorder.js) or `recordingStart` (hand-made fixtures);
+ * `recordingStart` wins if both are present.
+ */
 export function parseRecordingMeta(raw: unknown): RecordingMeta {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     throw new Error('recording-meta.json: expected an object');
   }
   const meta = raw as Record<string, unknown>;
-  if (typeof meta.recordingStart !== 'string' || Number.isNaN(Date.parse(meta.recordingStart))) {
-    throw new Error('recording-meta.json: recordingStart must be an ISO 8601 timestamp string');
+  const start = meta.recordingStart ?? meta.startedAt;
+  if (typeof start !== 'string' || Number.isNaN(Date.parse(start))) {
+    throw new Error('recording-meta.json: recordingStart (or startedAt) must be an ISO 8601 timestamp string');
   }
-  return { recordingStart: meta.recordingStart };
+  return { recordingStart: start };
 }

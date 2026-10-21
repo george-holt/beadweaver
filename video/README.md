@@ -46,7 +46,7 @@ each carry three files:
 | File | Written by | Shape |
 | --- | --- | --- |
 | `recording.mp4` | you provide (capture rig) | real-time H.264, 3840x2100, 30fps |
-| `recording-meta.json` | you provide (capture rig) | `{ "recordingStart": <ISO 8601> }` — see "events.json" below |
+| `recording-meta.json` | you provide (capture rig) | `{ "startedAt": <ISO 8601>, "width", "height", "fps", "source" }` — see "events.json" below |
 | `events.json` | you provide (capture rig export) | `[{ t, kind, beadId }, ...]` — see "events.json" below |
 
 Shots 1 (eight-window chaos) and 6 (the real dogfood dependency graph) are recorded by hand in
@@ -79,7 +79,7 @@ and otherwise returns the events sorted by `t`. Each event is:
 { "t": 20, "kind": "running", "beadId": "bw-aqzt" }
 ```
 
-- `t` — seconds since the recording started (`recording-meta.json`'s `recordingStart`), >= 0.
+- `t` — seconds since the recording started (`recording-meta.json`'s `startedAt`), >= 0.
 - `kind` — one of the eight contract kinds: `dispatched`, `running`, `needs-input`, `conflict`,
   `conflict-resolved`, `verify-pass`, `verify-fail`, `merged`.
 - `beadId` — the bead the event is about.
@@ -95,14 +95,17 @@ A real excerpt (`video/fixtures/shot-sample/events.json`), one bead's full lifec
 ]
 ```
 
-`recording-meta.json` just anchors `t = 0`:
+`recording-meta.json` anchors `t = 0`; the capture rig
+(`scripts/demo/promo/realtime-recorder.js`) writes the full capture metadata, of which only the
+start time matters here:
 
 ```json
-{ "recordingStart": "2026-10-15T13:00:00.000Z" }
+{ "startedAt": "2026-10-15T13:00:00.000Z", "width": 3840, "height": 2100, "fps": 30, "source": { "kind": "region", "x": 0, "y": 0 } }
 ```
 
-(`src/lib/events.ts`'s `parseRecordingMeta` requires `recordingStart` to parse as an ISO 8601
-timestamp.)
+(`src/lib/events.ts`'s `parseRecordingMeta` accepts either `startedAt` (the rig's field) or
+`recordingStart` (for hand-made fixtures like `video/fixtures/shot-sample/recording-meta.json`),
+and requires whichever is present to parse as an ISO 8601 timestamp.)
 
 The `Counter` overlay (`src/components/Counter.tsx`, mounted only on the Shot 3 time-lapse beat)
 reads an events array plus the shot's speed ranges and renders three numbers: beads merged

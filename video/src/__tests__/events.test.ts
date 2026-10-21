@@ -43,4 +43,10 @@ describe('parseRecordingMeta', () => {
   it('rejects a missing recordingStart', () => {
     expect(() => parseRecordingMeta({})).toThrow(/recordingStart/);
   });
+
+  it("accepts the rig's recording-meta.json shape (startedAt, not recordingStart)", () => {
+    const rigMeta = { startedAt: '2026-10-15T13:00:00.000Z', width: 3840, height: 2100, fps: 30, source: { kind: 'region', x: 0, y: 0 } };
+    const meta = parseRecordingMeta(rigMeta);
+    expect(meta.recordingStart).toBe('2026-10-15T13:00:00.000Z');
+  });
 });
