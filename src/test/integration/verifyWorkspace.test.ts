@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { Issue } from '../../backend/types';
+import { META_DISPATCH_STARTED_AT, META_HANDOFF_AT } from '../../dispatch/conventions';
 import { retryFailedVerify } from '../../dispatch/retry';
 import { VerifyBackend } from '../../dispatch/verify';
 import { ensureWorktreeDependencies, gitVerifyWorkspace, verifyFinishedSession, vscodeTestCacheDir } from '../../dispatch/verifyWorkspace';
@@ -774,6 +775,10 @@ suite('verifyFinishedSession', () => {
     assert.strictEqual((await retryFailedVerify('bw-x', retryDeps(issue, started, 1))).retried, true);
     assert.deepStrictEqual(issue.labels, ['dispatch-retrying']);
     assert.match(started[0], /--resume 11111111-2222-4333-8444-555555555555 ".*2 failing/);
+    // The stub startProcess runs no session; a real resumed session writes its own handoff before
+    // exiting, so stamp handoff_at after the retry's dispatch_started_at (bw-krsy staleHandoff).
+    const resumedAt = Date.parse(String(issue.metadata?.[META_DISPATCH_STARTED_AT]));
+    await backendOf(issue).setMetadata('bw-x', META_HANDOFF_AT, new Date(resumedAt + 1000).toISOString());
     const r = await verifyFinishedSession('bw-x', backendOf(issue), () => passingWs, ['npm test']);
     assert.strictEqual(r?.label, 'dispatch-needs-merge');
     assert.deepStrictEqual(issue.labels, ['dispatch-needs-merge']);
