@@ -16,6 +16,7 @@ import {
 import { PendingActionKind, PendingActions } from '../dispatch/pendingActions';
 import { toggledRankSetting } from '../dispatch/preferences';
 import { DispatchStore } from '../dispatch/store';
+import type { HideSessionResult, ShowSessionResult } from '../dispatch/launcher';
 import { graphFocusFor, sessionFor, spotlightFor, staleReason } from './beadMenuActions';
 import type { SpotlightRequest } from './dispatchPanelModel';
 import { describeFailure } from './failureToast';
@@ -68,6 +69,11 @@ export interface CommandDeps {
    * need not supply one.
    */
   pending?: PendingActions;
+  /** Show session / Hide session (bw-eptd.2): the launcher's own verbs. Optional so a fixture exercising none of this need not implement it. */
+  sessions?: {
+    show(id: string): Promise<ShowSessionResult>;
+    hide(id: string): Promise<HideSessionResult>;
+  };
 }
 
 /** Sling Epic's result report, shared by the direct path and the preview's Confirm (slingPreview.ts): a warning per bead not launched or not recorded, then one summary line naming how many started now versus queued behind blockers or the session cap. */
@@ -143,6 +149,8 @@ const NOTHING: Record<CandidateKind, string> = {
   show: 'No beads.',
   confirmAlreadyMerged: 'No dispatch-failed or dispatch-human bead to confirm.',
   confirmMergedUnverified: 'No bead is merged, unverified.',
+  showSession: 'No bead has a session to show.',
+  hideSession: 'No bead has a live session to hide.',
   hold: 'No open bead to hold.',
   releaseHold: 'No bead is held.',
 };
@@ -419,6 +427,26 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         await run('Not taken over:', id, async () => {
           const r = await actions.attach(id);
           return r.tookOver ? { ok: true } : { ok: false, message: r.message };
+        });
+      }
+    }),
+    reg('showSessionBead', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'showSession', 'Show the session of which bead?');
+      const sessions = deps.sessions;
+      if (id && sessions) {
+        await run('Session not shown:', id, async () => {
+          const r = await sessions.show(id);
+          return r.shown ? { ok: true } : { ok: false, message: r.message };
+        });
+      }
+    }),
+    reg('hideSessionBead', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'hideSession', 'Hide the session of which bead?');
+      const sessions = deps.sessions;
+      if (id && sessions) {
+        await run('Session not hidden:', id, async () => {
+          const r = await sessions.hide(id);
+          return r.hidden ? { ok: true } : { ok: false, message: r.message };
         });
       }
     }),

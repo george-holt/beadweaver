@@ -19,6 +19,12 @@ class NoopTerminals implements SessionTerminals {
   focus() {
     return false;
   }
+  show() {
+    return false;
+  }
+  hide() {
+    return false;
+  }
   isLive() {
     return false;
   }

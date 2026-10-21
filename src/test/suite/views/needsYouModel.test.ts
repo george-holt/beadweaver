@@ -2,8 +2,23 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { CapacityReading } from '../../../dispatch/capacity';
-import { DispatchPrefs, NeedsYouEntry, NeedsYouKind, deriveDispatch } from '../../../dispatch/model/dispatch';
-import { FIRST_MOVE_LABEL, GroupNode, NEEDS_YOU_FIRST_MOVE, NEEDS_YOU_KINDS, NeedsYouChild, newNeedsYou, needsYouBadge, needsYouNodes, parseNotifyOn, PRESENTATION, statusBarState } from '../../../views/needsYouModel';
+import { activeNodeOf, DispatchPrefs, NeedsYouEntry, NeedsYouKind, deriveDispatch } from '../../../dispatch/model/dispatch';
+import {
+  FIRST_MOVE_LABEL,
+  GroupNode,
+  NEEDS_YOU_FIRST_MOVE,
+  NEEDS_YOU_KINDS,
+  NeedsYouChild,
+  newNeedsYou,
+  needsYouBadge,
+  needsYouNodes,
+  notificationActions,
+  notificationText,
+  parseNotifyOn,
+  PRESENTATION,
+  SHOW_SESSION_ACTION,
+  statusBarState,
+} from '../../../views/needsYouModel';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
 
@@ -151,7 +166,7 @@ suite('newNeedsYou / parseNotifyOn', () => {
 
   test('parseNotifyOn keeps known kinds, defaults on a bad value', () => {
     assert.deepStrictEqual([...parseNotifyOn(['failed', 'bogus', 7])], ['failed']);
-    assert.deepStrictEqual([...parseNotifyOn(undefined)].sort(), ['awaiting-merge', 'blocked', 'ended-no-handoff', 'failed', 'needs-input', 'runner-offline', 'session-dead', 'session-lost']);
+    assert.deepStrictEqual([...parseNotifyOn(undefined)].sort(), ['awaiting-merge', 'blocked', 'ended-no-handoff', 'failed', 'needs-input', 'runner-offline', 'session-dead', 'session-lost', 'session-waiting']);
     assert.deepStrictEqual([...parseNotifyOn([])], []);
   });
 
@@ -202,6 +217,45 @@ suite('needsYouNodes: v2 states (bw-dafz)', () => {
     assert.strictEqual(m.ledger.byState.retrying, 1);
     assert.strictEqual(m.ledger.byState.queued, 1);
     assert.strictEqual(m.ledger.byState.merging, 1);
+  });
+});
+
+suite('A session waiting on the human (bw-eptd.2 AC4)', () => {
+  const running = bead('bw-w', { status: 'in_progress', labels: ['dispatch-running'] });
+  const at = (waiting: boolean) =>
+    deriveDispatch({ issues: [running], liveSessions: new Set(['bw-w']), terminalSessions: new Set(['bw-w']), ...(waiting ? { waitingSessions: new Set(['bw-w']) } : {}), now: NOW }, PREFS);
+
+  test('raises exactly one notification, "<id> is waiting on you" with Show session, and one Needs You entry', () => {
+    const before = at(false);
+    const after = at(true);
+    assert.deepStrictEqual(before.needsYou, [], 'a working session needs nobody');
+    assert.deepStrictEqual(after.needsYou, [{ id: 'bw-w', kind: 'session-waiting' }], 'one Needs You entry');
+    const groups = needsYouNodes(after).filter((n) => n.kind === 'group');
+    assert.deepStrictEqual(groups.map((g) => `${g.needsYouKind}:${g.children.map((c) => c.id)}`), ['session-waiting:bw-w']);
+    assert.strictEqual(groups[0].label, 'Waiting on you (1)');
+    const raised = newNeedsYou(before.needsYou, after.needsYou, parseNotifyOn(undefined));
+    assert.deepStrictEqual(raised, [{ id: 'bw-w', kind: 'session-waiting' }], 'exactly one notification, on by default');
+    assert.strictEqual(notificationText(raised[0], 'title'), 'bw-w is waiting on you');
+    assert.deepStrictEqual(notificationActions(raised[0]), [SHOW_SESSION_ACTION]);
+    assert.strictEqual(SHOW_SESSION_ACTION, 'Show session');
+    assert.deepStrictEqual(newNeedsYou(after.needsYou, at(true).needsYou, parseNotifyOn(undefined)), [], 'still waiting on the next refresh: not raised again');
+  });
+
+  test('every other kind of notification carries no button', () => {
+    assert.deepStrictEqual(notificationActions({ id: 'bw-x', kind: 'needs-input' }), []);
+  });
+
+  test('a waiting session is in the Active Beads Needs you node, not Working; and it holds a slot', () => {
+    const m = at(true);
+    assert.strictEqual(m.items[0].sessionWaiting, true);
+    assert.strictEqual(activeNodeOf(m.items[0]), 'needsYou');
+    assert.strictEqual(activeNodeOf(at(false).items[0]), 'working');
+    assert.strictEqual(m.ledger.slotsUsed, 1);
+  });
+
+  test('a bead past its handoff whose session terminal is still alive holds a session slot (bw-eptd.2)', () => {
+    const m = deriveDispatch({ issues: [bead('bw-m', { status: 'in_progress', labels: ['dispatch-needs-merge'] })], liveSessions: new Set(['bw-m']), terminalSessions: new Set(['bw-m']), now: NOW }, PREFS);
+    assert.strictEqual(m.ledger.slotsUsed, 1);
   });
 });
 

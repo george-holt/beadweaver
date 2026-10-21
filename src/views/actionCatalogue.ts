@@ -46,6 +46,10 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   // it yet -- see PARITY_ALLOW_LIST.
   { kind: 'hold', command: 'beadweaver.holdBead', withId: true, surfaces: ['panel'] },
   { kind: 'releaseHold', command: 'beadweaver.releaseHoldBead', withId: true, surfaces: ['panel'] },
+  // Show session / Hide session (bw-eptd.2): the webview/context menu (BEAD_MENU), the "is waiting on you"
+  // notification's own button, and the command palette's QuickPick; no sidebar tree row carries them yet.
+  { kind: 'showSession', command: 'beadweaver.showSessionBead', withId: true, surfaces: ['panel'], states: ['in-session', 'session-lost', 'retrying', 'verifying', 'needs-input', 'failed', 'awaiting-merge', 'merging', 'yours'] },
+  { kind: 'hideSession', command: 'beadweaver.hideSessionBead', withId: true, surfaces: ['panel'], states: ['in-session', 'session-lost', 'retrying', 'verifying', 'needs-input', 'failed', 'awaiting-merge', 'merging', 'yours'] },
   { kind: 'viewOutput', command: 'beadweaver.viewOutputBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['in-session', 'session-lost', 'retrying'] },
   { kind: 'openDiff', command: 'beadweaver.diffBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['awaiting-merge'] },
   { kind: 'openDetails', command: 'beadweaver.openBead', withId: true, surfaces: ['sidebar', 'panel'] },
@@ -121,6 +125,8 @@ export const PARITY_ALLOW_LIST: readonly ParityAllowance[] = [
   { command: 'beadweaver.focusEpic', reason: 'equivalent capability reachable in the panel via the epic arrow / Spotlight epic, not this command' },
   { command: 'beadweaver.holdBead', reason: 'panel-only today: no sidebar tree row context menu entry yet (bw-eptd.5); the command palette reaches it on any surface regardless' },
   { command: 'beadweaver.releaseHoldBead', reason: 'panel-only today: no sidebar tree row context menu entry yet (bw-eptd.5); the command palette reaches it on any surface regardless' },
+  { command: 'beadweaver.showSessionBead', reason: 'panel-only today: no sidebar tree row context menu entry yet (bw-eptd.2); the "is waiting on you" notification and the command palette reach it on any surface regardless' },
+  { command: 'beadweaver.hideSessionBead', reason: 'panel-only today: no sidebar tree row context menu entry yet (bw-eptd.2); the command palette reaches it on any surface regardless' },
 ];
 
 /** The catalogue entry for a command, or undefined if none is cataloged. */

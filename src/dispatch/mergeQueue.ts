@@ -135,6 +135,12 @@ export interface MergeQueueDeps {
    * existed -- parking is never attempted with no gate configured.
    */
   mainBaseline?: MainBaselineGate;
+  /**
+   * Close the bead's session, if it still has one (bw-eptd.2): sessions stay alive after their handoff and end when the
+   * bead lands. Called once the bead is closed, before its worktree is removed (a live process in it would hold it open).
+   * Best effort: a failure here never undoes the land. Absent: nothing to close.
+   */
+  closeSession?(id: string): Promise<unknown>;
 }
 
 export type QueueOutcome =
@@ -555,6 +561,7 @@ export class MergeQueue {
     await this.deps.events?.record(id, { kind: 'step', step: 'close', edge: 'ended', outcome: 'passed' });
     await backend.removeLabel(id, LABEL_MERGING);
     await this.deps.events?.record(id, { kind: 'state', to: 'merged' });
+    await this.deps.closeSession?.(id).catch(() => undefined);
     try {
       await this.cleanup(issue);
     } catch (e) {

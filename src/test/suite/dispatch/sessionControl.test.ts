@@ -11,6 +11,7 @@ class FakeTerminal {
   show() {
     this.shown++;
   }
+  hide() {}
   sendText(t: string) {
     this.sent.push(t);
   }

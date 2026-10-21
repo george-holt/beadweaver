@@ -420,14 +420,66 @@ changes, and shown as "Slung: waiting for a free unit in pool "plan-jbnb-1", hel
 -- so the human sees which bead to unstick. The ledger's pools chip still counts only slot-holding
 beads.
 
+## Session visibility: Show session, Hide session (bw-eptd.2)
+
+*(Built: [sessions.ts](../../src/dispatch/sessions.ts) `SessionRegistry.open`/`show`/`hide`/`handoffWritten`,
+[launcher.ts](../../src/dispatch/launcher.ts) `showSession`/`hideSession`, the commands
+`beadweaver.showSessionBead`/`beadweaver.hideSessionBead` in
+[dispatchCommands.ts](../../src/views/dispatchCommands.ts), and the `session-waiting` Needs-you kind in
+[model/dispatch.ts](../../src/dispatch/model/dispatch.ts) and [needsYouModel.ts](../../src/views/needsYouModel.ts).
+Lite only: Gas City runs its own sessions.)*
+
+Sessions have visibility, not a type. Every Lite session — launch, queue start, relaunch, resume, verify retry — is the
+interactive Claude Code TUI in a registered `bead <id>` VS Code terminal created with `hideFromUser`; nothing calls
+`show()` on it. It runs, is listed in `vscode.window.terminals` and is reachable by the extension like any other
+terminal; it just does not appear (the spike, [live-tui-sessions.md](../spikes/live-tui-sessions.md) (a)). The human
+sees one in two ways:
+
+- **Show session** (`beadweaver.showSessionBead`; the bead row's menu in every state a session can exist in, the
+  command palette, and the waiting notification below). A live session terminal is revealed (`show()`). With none
+  live, the seeded session is rebuilt: a new `bead <id>` terminal in `git_worktree_path` running
+  `claude <permission flags> --resume <dispatch_session>`, shown. It is registered as the bead's session (so it counts
+  against `maxSessions`, Hide session puts it away, and it closes when the bead lands), but writes no bead field and is
+  not refused at the cap — the human asked to see it. Refusals: `closed`, `no-session` (no usable `dispatch_session`),
+  `no-worktree`, `custom-command` (a custom `beadweaver.lite.sessionCommand` cannot be resumed).
+- **Hide session** (`beadweaver.hideSessionBead`): `Terminal.hide()` on the live session terminal; the process keeps
+  running. `hide()` hides the panel but VS Code keeps the terminal as `activeTerminal` (spike (a)). Refuses
+  `no-session` when nothing is live.
+
+These replace *Attach*, *Take over* and *Connect…* **for seeing a session**; those verbs themselves are removed by
+bw-eptd.6 (Take over) and bw-eptd.7 (Connect…).
+
+**It comes forward when it needs you.** A live session whose Claude Code session file
+(`~/.claude/sessions/<pid>.json`, [claudeSessions.ts](../../src/dispatch/claudeSessions.ts)) reports `status: "waiting"`
+is attributed to its bead (`attributeSessions`'s `waiting` set). An `in-session` bead with one joins Needs You once, as
+`session-waiting` (*Waiting on you*, first move *Answer*, the Active Beads *Needs you* node rather than *Working*), and
+raises one notification, "`<id>` is waiting on you", with a **Show session** button (`notificationActions`;
+`session-waiting` is in `beadweaver.notifications.notifyOn`'s default). It is not raised again while it stays waiting.
+**Risk carried from the spike:** the spike could not confirm when a real `claude` writes `waiting` rather than `idle`
+(its (b) was confounded by the transcript anomaly), so this signal is wired but its real-world trigger is unverified;
+bw-eptd.3 (Waiting on you) owns settling it before building `waiting_reason` on it.
+
+**Lifetime.** The handoff no longer ends the session ([Verify](#verify)): it stays alive, hidden, through Verifying
+and Ready to merge, and is closed when the merge queue lands the bead or Set aside… sets it aside. A live session —
+idle after its handoff or waiting on the human — **counts against `beadweaver.lite.maxSessions`** in the launcher, the
+wait queue and the model's ledger (bw-bmtp's rule that a human-started conversation bypassed the cap is reversed).
+The spike measured ~306 MiB working set per idle `claude.exe` (5 sessions, controlled), so the default cap of 30 is
+roughly 9 GB at full occupancy; the default is unchanged here.
+
+**Typing into a session from Windows:** the default terminal profile is PowerShell, which turns an unquoted
+comma-separated argument (`--setting-sources project,local`) into a space-separated list. Any flag Beadweaver types
+through `sendText` whose value contains a comma must be quoted (`isolation.ts` already quotes
+`--setting-sources "project,local"`).
+
 ## Launch and takeover
 
 Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
 
 - **Launch** (`beadweaver.launchBead`), in this order: re-read `bd ready` and `bd list`; refuse
   `not-ready` if the bead is not in `bd ready`; run `checkEligibility` on the bead
-  (refuse `ineligible`, naming every reason); if the beads labelled `dispatch-running` or
-  `dispatch-retrying` (the two that hold a session slot, matching the model's `usesSlot`) number
+  (refuse `ineligible`, naming every reason); if the beads holding a session slot — labelled `dispatch-running` or
+  `dispatch-retrying`, or with a live `bead <id>` session terminal whatever their label (bw-eptd.2: a session idle
+  after its handoff, or waiting on the human, still holds one; matching the model's `usesSlot` and the wait queue) — number
   `beadweaver.lite.maxSessions` (default 30) or more, the sling does not start a session at all: it
   **queues** the bead instead ([Wait queue](#wait-queue-bw-hjrn3)) and `LaunchResult` comes back
   `{ launched: true, queued: true }`, not a refusal — the sling had an effect, just not the one asked
@@ -438,8 +490,10 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   `git_worktree_path` and `dispatch_session` (the id the launcher chose and passes as
   `claude --session-id`; nothing in this path clears it); then start the session, by **`beadweaver.lite.sessionMode`**
   (read at each launch; bw-zfkb.2, [decision](../decisions/archive/process.md#terminal-sessions-launch-in-manual-mode-interactive-auto-never-asks-the-human-2026-10-10-bw-zfkb1-epic-bw-zfkb)):
-  - `terminal` (the default): a **visible interactive terminal** named `bead <id>` in the worktree running
-    `claude <permission flags> --session-id <uuid> "/bw-dispatch <id> <handoff path>"` (no `-p`). The flags are the
+  - `terminal` (the default): an **interactive terminal, hidden** (bw-eptd.2: `hideFromUser`, never `show()`n by the
+    launch) named `bead <id>` in the worktree running
+    `claude <permission flags> --session-id <uuid> "/bw-dispatch <id> <handoff path>"` (no `-p`). Nothing appears on
+    screen until the human asks with *Show session* or the session needs them ([Session visibility](#session-visibility-show-session-hide-session-bw-eptd2)). The flags are the
     launcher's usual set asked for **without a session id**: `--permission-mode auto` (bw-tcpd: the human overriding the
     spike's `manual`), the deny list with PowerShell twins, the isolation settings, and **no ask config or prompt tool**: auto
     mode's classifier decides and never asks the human ([measured in the spike](clean-install.md)); only the deny list is a hard stop. The session does not exit when `/bw-dispatch` finishes; its end is the handoff
@@ -448,7 +502,7 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   - `background`: a **background process, no terminal and no window**: `claude -p <permission flags> --session-id <uuid> "/bw-dispatch <id>"`
     in the worktree (`claude --help`: `-p, --print` "Print response and exit", `--session-id <uuid>`
     "Use a specific session ID"), with the headless ask channel. Kept for rollback and for planner sessions.
-  Resume (*Input needed…*, *Send back…*), retry and verify-retry follow the same setting (bw-zfkb.4): in `terminal` mode they open the bead's session terminal running `claude <permission flags> --resume <dispatch_session> "<prompt>"` (no `-p`, flags asked for without a session id) in `git_worktree_path`; in `background` mode they run `claude -p … --resume …` as before. The one-live-session guard (bw-eekp) refuses either while a session is live. If anything after the label write throws, the label is removed and
+  Resume (*Input needed…*, *Send back…*), retry and verify-retry follow the same setting (bw-zfkb.4): in `terminal` mode they open the bead's session terminal, hidden, running `claude <permission flags> --resume <dispatch_session> "<prompt>"` (no `-p`, flags asked for without a session id) in `git_worktree_path`; in `background` mode they run `claude -p … --resume …` as before. One process per transcript (bw-eekp) still holds: a session kept alive after its handoff (bw-eptd.2) is closed before the resume starts, rather than refusing the resume. If anything after the label write throws, the label is removed and
   the status set back to `open`. `beadweaver.lite.sessionCommand` still replaces the whole command
   (`{id}` and `{session}` substituted; `{permissions}` for the [permission flags](#permissions-bw-napf)) and runs the same way, in the terminal or as a background process by `sessionMode`.
 - **When the process exits** (any exit code, or failing to start), the registry reports the session
@@ -708,12 +762,21 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   integration, a session that exits into an open shell prompt is not seen until the terminal is
   closed, and sessions are only watched while VS Code is open. Closing a terminal on a live
   session verifies a handoff-less bead as `dispatch-failed`.
-  **Interactive terminal sessions end on the handoff (bw-zfkb.3):** an interactive `claude` stays at its prompt
-  after `/bw-dispatch` finishes, so no exit or command-end marks the end. When a `bead <id>` terminal session is live and
-  the bead's `handoff_at` is at or after its `dispatch_started_at`, the registry reports it ended (once), sends `/exit`,
-  and disposes the terminal after a 5 s grace (`SessionRegistry.handoffWritten`, driven from the snapshot change in
-  extension.ts); the end then runs push and verify as above. A `handoff_at` older than the launch stamp (an earlier
-  attempt) or a missing stamp does nothing; command-end and terminal-closed endings stay.
+  **Interactive terminal sessions are verified on the handoff, and kept alive (bw-zfkb.3, bw-eptd.2):** an interactive
+  `claude` stays at its prompt after `/bw-dispatch` finishes, so no exit or command-end marks the end. When a `bead <id>`
+  terminal session is live and the bead's `handoff_at` is at or after its `dispatch_started_at`,
+  `SessionRegistry.handoffWritten` (driven from the snapshot change in extension.ts) reports it once per `handoff_at`,
+  and the extension runs push and verify as above. **The session itself is not ended** — no `/exit`, no dispose — so a
+  failed check, a *Send back…* or a merge conflict can go into the same session (bw-eptd.4, bw-eptd.8). It stays
+  registered and live, hidden, through Verifying and Ready to merge, holds its `maxSessions` slot, and is closed
+  (`SessionRegistry.stop`, reported `stopped` so nothing is verified again) when the merge queue lands the bead
+  (`MergeQueueDeps.closeSession`, after `bd close`, before the worktree is removed) or the human sets it aside
+  (`ActionsDeps.closeSession`). A *resume* (*Input needed…*, *Send back…*) of a bead whose session is still alive closes
+  that session first and resumes the same `dispatch_session` in a new hidden terminal; a verify retry's terminal
+  replaces it the same way (`SessionRegistry.open` disposes the bead's previous terminal). A `handoff_at` older than the
+  launch stamp (an earlier attempt) or a missing stamp does nothing; command-end and terminal-closed endings stay. The
+  reconciler's resume-verify rule no longer skips a `dispatch-verifying` bead for having a live session, since every
+  handed-off session is live.
 
 - Order: the handoff check first. `outcome: needs-input` with a `question`, or with a `decision` whose
   `ask` is non-empty (contract 6; `decision.ask` counts as the question, bw-jbnb.1), sets

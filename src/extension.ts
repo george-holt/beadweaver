@@ -46,6 +46,7 @@ import { SessionActivityWatcher } from './dispatch/sessionActivity';
 import { SessionEventTracker } from './dispatch/sessionEvents';
 import { Reconciler } from './dispatch/reconciler';
 import { attributeSessions } from './dispatch/claudeSessions';
+import { notificationActions, SHOW_SESSION_ACTION } from './views/needsYouModel';
 import { resolveConflictWithAgent } from './dispatch/conflictResolution';
 import { gitMergeGit, gitQueueGit } from './dispatch/mergeGit';
 import { MergeQueue } from './dispatch/mergeQueue';
@@ -492,7 +493,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     // reason 'stopped' (bw-vbvr): the human's Stop verb already ended this session; endSession is a no-op for it.
     void endSession(id, { exit, reason });
   });
-  // An interactive terminal session does not exit when it finishes: its handoff record is the end (bw-zfkb.3).
+  // An interactive terminal session does not exit when it finishes: its handoff record is what is pushed and verified
+  // (bw-zfkb.3). The session itself stays alive, hidden, until the bead lands or is set aside (bw-eptd.2).
   const endHandedOffTerminals = () =>
     void source.get().then(
       (issues) => {
@@ -500,7 +502,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           if (terminals.isLive(i.id)) {
             const m = i.metadata ?? {};
             const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
-            terminals.handoffWritten(i.id, str(m[META_HANDOFF_AT]), str(m[META_DISPATCH_STARTED_AT]));
+            if (terminals.handoffWritten(i.id, str(m[META_HANDOFF_AT]), str(m[META_DISPATCH_STARTED_AT]))) {
+              void endSession(i.id, {});
+            }
           }
         }
       },
@@ -899,6 +903,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const waitQueue = new WaitQueue({
     launcher: { startQueued: (id) => requireLauncher().startQueued(id) },
     maxSessions: () => prefs().cap,
+    // bw-eptd.2: a session kept alive after its handoff (idle, or waiting on the human) still holds its slot.
+    liveSessions: () => new Set(terminals.terminalSessions()),
     report: (m) => output.info(m),
   });
   const sessionOutputs = new SessionOutputViews();
@@ -947,6 +953,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     mergeRecoveryGit: {
       findCommitsByMessage: (subject) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').findCommitsByMessage(subject),
     },
+    // bw-eptd.2: Set aside… ends the session that stayed alive after its handoff.
+    closeSession: (id) => terminals.stop(id),
   });
   // The decision screen (bw-btfj): Merge… and the Failed/Stuck Needs-you row both open it directly.
   const openDecision = (id: string) =>
@@ -1037,6 +1045,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return verifyCommands();
     },
     events,
+    // bw-eptd.2: the session stayed alive, hidden, after its handoff; the bead landing is its end.
+    closeSession: (id) => terminals.stop(id),
     // bw-hvjk AC1: how many times a land rejected because main moved is retried before the bead is Stuck.
     landRetries: () => mergeLandRetries((key) => vscode.workspace.getConfiguration('beadweaver').get(key)),
     // bw-hvjk AC3: the one resolution session a rebase conflict found while landing gets, scoped to the conflicting files.
@@ -1207,7 +1217,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       asks: broker,
       setBadge: (badge) => (activeBeadsView.badge = badge),
       notifyOn: () => vscode.workspace.getConfiguration('beadweaver').get('notifications.notifyOn'),
-      notify: (message) => void vscode.window.showInformationMessage(message),
+      // A session waiting on the human (bw-eptd.2) offers Show session on its notification.
+      notify: (message, entry) =>
+        void vscode.window.showInformationMessage(message, ...notificationActions(entry)).then((pick) => {
+          if (pick === SHOW_SESSION_ACTION) {
+            void vscode.commands.executeCommand('beadweaver.showSessionBead', entry.id);
+          }
+        }),
       toolVersion: () => toolVersionGap,
     }),
     registerMetricsStatus({
@@ -1246,6 +1262,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       reportSlingProgress: (id, phase) => slingProgress.progress(id, phase),
       reportSlingDone: (id, ok, info) => slingProgress.done(id, ok, info),
       pending: pendingActions,
+      // Show session / Hide session (bw-eptd.2): every Lite session runs hidden until one of these asks for it.
+      sessions: {
+        show: (id) => requireLauncher().showSession(id),
+        hide: (id) => requireLauncher().hideSession(id),
+      },
       approve: async (id) => {
         const backend = getRealBackend();
         if (!backend) {

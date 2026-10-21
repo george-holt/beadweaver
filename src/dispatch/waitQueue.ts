@@ -23,6 +23,11 @@ export interface WaitQueueDeps {
   launcher: WaitQueueLauncher;
   /** Read fresh at each pass, like the launcher's own cap check. */
   maxSessions: () => number;
+  /**
+   * Beads with a live session terminal, read fresh at each pass (bw-eptd.2): a session kept alive after its handoff,
+   * idle or waiting on the human, still holds its slot whatever its label says. Absent: labels alone decide.
+   */
+  liveSessions?: () => ReadonlySet<string>;
   /** Called with a line for each bead the pass started or skipped. */
   report?(message: string): void;
 }
@@ -84,7 +89,8 @@ export class WaitQueue {
   }
 
   private async pass(issues: readonly Issue[]): Promise<WaitQueueOutcome[]> {
-    let running = issues.filter((i) => i.status !== 'closed' && usesSlot(i)).length;
+    const live = this.deps.liveSessions?.() ?? new Set<string>();
+    let running = issues.filter((i) => i.status !== 'closed' && (usesSlot(i) || live.has(i.id))).length;
     const max = this.deps.maxSessions();
     // Hold (bw-eptd.5): a held queued bead is left waiting, not started -- same as a held bead anywhere else in
     // the pipeline; Release re-checks it, same as any other queued bead, once the overlay is gone.

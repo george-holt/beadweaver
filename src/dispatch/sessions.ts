@@ -17,6 +17,8 @@ export interface SessionExit {
 export interface SessionTerminal {
   readonly name: string;
   show(): void;
+  /** Hide the terminal panel if this terminal is the one showing (bw-eptd.2: Hide session); the process keeps running. */
+  hide(): void;
   sendText(text: string): void;
   /** Close the terminal (its process with it). */
   dispose(): void;
@@ -37,7 +39,8 @@ export interface Unsubscribe {
 /** The slice of `vscode.window` the registry uses. */
 export interface TerminalWindow<T extends SessionTerminal = SessionTerminal> {
   readonly terminals: readonly T[];
-  create(options: { name: string; cwd?: string }): T;
+  /** `hideFromUser` (bw-eptd.2): the process runs as normal, but the terminal is not surfaced until `show()`. */
+  create(options: { name: string; cwd?: string; hideFromUser?: boolean }): T;
   onDidClose(cb: (t: T) => void): Unsubscribe;
   /** The shell command in a terminal finished (needs shell integration; otherwise only closing is seen). */
   onDidEndCommand(cb: (t: T) => void): Unsubscribe;
@@ -73,8 +76,8 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
   /** The current background process's own kill controller, if its runner offered one (bw-smgt.4 `stop`); replaced on each `startProcess`. */
   private readonly processKillers = new Map<string, { kill(): void }>();
   private starts = 0;
-  /** How long after `/exit` a handed-off terminal is left to wind down before it is disposed (bw-zfkb.3). */
-  closeGraceMs = 5000;
+  /** The `handoff_at` each bead's session last reported through `handoffWritten`, so one handoff is reported once (bw-eptd.2). */
+  private readonly handedOff = new Map<string, string>();
   /** Beads whose current session has been reported ended, so command-end then close fires once. */
   private readonly ended = new Set<string>();
   private readonly endedListeners: Array<(beadId: string, exit?: SessionExit, reason?: 'stopped') => void> = [];
@@ -136,15 +139,41 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
     return adopted;
   }
 
-  /** @param cwd overrides the default directory, e.g. a held bead's `git_worktree_path` on relaunch */
+  /**
+   * Opens the bead's session terminal hidden (bw-eptd.2): it runs, but nothing appears until Show session asks for it.
+   * A terminal the bead already had is replaced: disposed without reporting an end, since the new session takes over
+   * its place (a resume, a retry, or Show session rebuilding one).
+   * @param cwd overrides the default directory, e.g. a held bead's `git_worktree_path` on relaunch
+   */
   open(beadId: string, command: string, cwd?: string): void {
-    const terminal = this.window.create({ name: `${PREFIX}${beadId}`, cwd: cwd ?? this.cwd() });
+    const previous = this.byBead.get(beadId);
+    const terminal = this.window.create({ name: `${PREFIX}${beadId}`, cwd: cwd ?? this.cwd(), hideFromUser: true });
     this.byBead.set(beadId, terminal);
     this.ended.delete(beadId);
+    previous?.dispose();
     void terminal.processId?.then((pid) => this.pids?.set(beadId, pid));
-    terminal.show();
     terminal.sendText(command);
     this.changed();
+  }
+
+  /** Show session (bw-eptd.2): reveals the bead's live session terminal; false when it has none. */
+  show(beadId: string): boolean {
+    const terminal = this.byBead.get(beadId);
+    if (terminal === undefined || this.ended.has(beadId)) {
+      return false;
+    }
+    terminal.show();
+    return true;
+  }
+
+  /** Hide session (bw-eptd.2): puts the bead's live session terminal back out of sight; it keeps running. False when it has none. */
+  hide(beadId: string): boolean {
+    const terminal = this.byBead.get(beadId);
+    if (terminal === undefined || this.ended.has(beadId)) {
+      return false;
+    }
+    terminal.hide();
+    return true;
   }
 
   /**
@@ -186,10 +215,12 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
   }
 
   /**
-   * An interactive claude stays at its prompt after the handoff, so nothing exits (bw-zfkb.3): the handoff record is the
-   * end. Called with the bead's `handoff_at` and `dispatch_started_at`; when the handoff is at or after the launch stamp
-   * and the bead has a live terminal session, reports it ended (once), sends `/exit`, and disposes the terminal after
-   * `closeGraceMs`. A missing or older `handoff_at` (an earlier attempt's) or a missing stamp does nothing. Returns whether it ended the session.
+   * An interactive claude stays at its prompt after the handoff, so nothing exits (bw-zfkb.3): the handoff record is what
+   * the caller verifies on. Called with the bead's `handoff_at` and `dispatch_started_at`; returns true, once per
+   * `handoff_at`, when the handoff is at or after the launch stamp and the bead has a live terminal session. The session
+   * itself is left running, out of sight (bw-eptd.2): no `/exit`, so a failed check, a Send back or a conflict can go
+   * into the same session; it is closed (`stop`) when the bead lands or is set aside. A missing or older `handoff_at`
+   * (an earlier attempt's) or a missing stamp returns false.
    */
   handoffWritten(beadId: string, handoffAt: string | undefined, startedAt: string | undefined): boolean {
     const terminal = this.byBead.get(beadId);
@@ -198,12 +229,10 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
     }
     const h = Date.parse(handoffAt);
     const s = Date.parse(startedAt);
-    if (Number.isNaN(h) || Number.isNaN(s) || h < s) {
+    if (Number.isNaN(h) || Number.isNaN(s) || h < s || this.handedOff.get(beadId) === handoffAt) {
       return false;
     }
-    this.end(beadId);
-    terminal.sendText('/exit');
-    setTimeout(() => terminal.dispose(), this.closeGraceMs);
+    this.handedOff.set(beadId, handoffAt);
     return true;
   }
 

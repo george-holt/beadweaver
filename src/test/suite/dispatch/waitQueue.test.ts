@@ -71,6 +71,25 @@ suite('WaitQueue (bw-hjrn.3)', () => {
     assert.deepStrictEqual(launcher.started, []);
   });
 
+  test('AC3 (bw-eptd.2): a live session waiting on the human, or idle after its handoff, counts against maxSessions', async () => {
+    const waiting = bead('bw-w', { labels: ['dispatch-needs-input'] });
+    const idle = bead('bw-i', { labels: ['dispatch-needs-merge'] });
+    const beads = [waiting, idle, queued('bw-a', '2026-01-01T00:00:00Z')];
+    const launcher = new FakeLauncher(beads);
+    const full = new WaitQueue({ launcher, maxSessions: () => 2, liveSessions: () => new Set(['bw-w', 'bw-i']) });
+    assert.deepStrictEqual(await full.process(beads), [], 'both slots are held by live sessions');
+    assert.deepStrictEqual(launcher.started, []);
+    const oneFree = new WaitQueue({ launcher, maxSessions: () => 2, liveSessions: () => new Set(['bw-w']) });
+    assert.deepStrictEqual(await oneFree.process(beads), [{ kind: 'started', id: 'bw-a' }], 'the ended one frees its slot');
+  });
+
+  test('a running bead with a live session is counted once, not twice', async () => {
+    const beads = [running('bw-r'), queued('bw-a', '2026-01-01T00:00:00Z')];
+    const launcher = new FakeLauncher(beads);
+    const queue = new WaitQueue({ launcher, maxSessions: () => 2, liveSessions: () => new Set(['bw-r']) });
+    assert.deepStrictEqual(await queue.process(beads), [{ kind: 'started', id: 'bw-a' }]);
+  });
+
   test('re-checks eligibility, ignoring the bead\'s own dispatch-queued label, and skips one that lost its criteria', async () => {
     const beads = [queued('bw-a', '2026-01-01T00:00:00Z', { acceptanceCriteria: '' }), queued('bw-b', '2026-01-02T00:00:00Z')];
     const launcher = new FakeLauncher(beads);

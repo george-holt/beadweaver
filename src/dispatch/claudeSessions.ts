@@ -87,14 +87,19 @@ export class ClaudeSessionReader {
 const normalizePath = (p: string): string => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 
 /**
- * Which beads have a live Claude session, and which of those are working. A session belongs to the
- * open bead that carries its `claude_session_id`, else the one whose `git_worktree_path` is its cwd.
+ * Which beads have a live Claude session, and which of those are working, or waiting on the human (`waiting`,
+ * bw-eptd.2: the signal behind Needs You's `session-waiting` and its Show session notification). A session belongs
+ * to the open bead that carries its `claude_session_id`, else the one whose `git_worktree_path` is its cwd.
  * `shown` (bw-mzcx): the beads whose own `dispatch_session` is running somewhere, in a terminal or a VS Code
  * Claude window alike, so Connect (`claude --resume` of that id) would only open a second copy of it.
  */
-export function attributeSessions(sessions: readonly ClaudeSession[], issues: readonly Issue[]): { live: Set<string>; working: Set<string>; shown: Set<string> } {
+export function attributeSessions(
+  sessions: readonly ClaudeSession[],
+  issues: readonly Issue[],
+): { live: Set<string>; working: Set<string>; waiting: Set<string>; shown: Set<string> } {
   const live = new Set<string>();
   const working = new Set<string>();
+  const waiting = new Set<string>();
   const shown = new Set<string>();
   const open = issues.filter((i) => i.status !== 'closed');
   for (const s of sessions) {
@@ -110,8 +115,10 @@ export function attributeSessions(sessions: readonly ClaudeSession[], issues: re
       live.add(bead.id);
       if (s.status === 'busy') {
         working.add(bead.id);
+      } else if (s.status === 'waiting') {
+        waiting.add(bead.id);
       }
     }
   }
-  return { live, working, shown };
+  return { live, working, waiting, shown };
 }

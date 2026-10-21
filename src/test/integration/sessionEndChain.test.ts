@@ -166,6 +166,7 @@ class FakeTerminal implements SessionTerminal {
   readonly processId: PromiseLike<number | undefined> = Promise.resolve(undefined);
   constructor(readonly name: string) {}
   show(): void {}
+  hide(): void {}
   sendText(text: string): void {
     this.sent.push(text);
   }
@@ -261,6 +262,8 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
       startProcess: (id, command, cwd) => terminals.startProcess(id, command, cwd),
       connect: (id, command, cwd) => terminals.connect(id, command, cwd),
       focus: (id) => terminals.focus(id),
+      show: (id) => terminals.show(id),
+      hide: (id) => terminals.hide(id),
       isLive: (id) => terminals.isLive(id),
       stop: (id) => terminals.stop(id),
     };
@@ -368,14 +371,13 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
    * extension.ts's `endHandedOffTerminals`). This drives that exact path end to end: a real bd store, a real git
    * worktree and a real `handoff.js` run, with the terminal itself left open throughout (no process ever exits
    * here -- that is the point). Replaces bw-mrta's own repro (a terminal-mode session that sat idle after `done`)
-   * as integration-tier evidence that the chosen alternative resolves it, and that the real terminal later closing
-   * (honouring the `/exit` `handoffWritten` sent) does not trigger a second verify.
+   * as integration-tier evidence that the chosen alternative resolves it, and that the terminal later closing does not
+   * trigger a second verify. Since bw-eptd.2 the handoff no longer sends `/exit`: the session stays alive, hidden.
    */
-  test('terminal mode: a handoff recorded while the session is still alive ends it once; the terminal closing afterward does not verify again (bw-mrta)', async () => {
+  test('terminal mode: a handoff recorded while the session is still alive is verified once and leaves the session alive; the terminal closing afterward does not verify again (bw-mrta, bw-eptd.2)', async () => {
     const id = await makeBead('terminal handoff while alive');
     const window = new FakeTerminalWindow();
     const termRegistry = new SessionRegistry(window, () => undefined);
-    termRegistry.closeGraceMs = 0;
     const endedIds: string[] = [];
     const events = new EventLog(backend, { log: () => undefined, now: () => Date.now() });
     const chain = new SessionEndChain({
@@ -406,6 +408,8 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
         throw new Error('not used: this test only slings in terminal mode');
       },
       focus: (bid) => termRegistry.focus(bid),
+      show: (bid) => termRegistry.show(bid),
+      hide: (bid) => termRegistry.hide(bid),
       isLive: (bid) => termRegistry.isLive(bid),
       stop: (bid) => termRegistry.stop(bid),
     };
@@ -444,20 +448,23 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
     const handoffAt = String(handedOff.metadata?.handoff_at);
     assert.notStrictEqual(handoffAt, 'undefined');
 
-    // The extension's own poll (`endHandedOffTerminals`, extension.ts) would next call exactly this.
+    // The extension's own poll (`endHandedOffTerminals`, extension.ts) does exactly this: verify on the handoff,
+    // once per `handoff_at`, and leave the session alive (bw-eptd.2).
     assert.strictEqual(termRegistry.handoffWritten(id, handoffAt, startedAt), true);
-    const merged = await waitUntilIssue(backend, id, (i) => settled(i, LABEL_NEEDS_MERGE), 30000, 'reach dispatch-needs-merge from the handoff-written end');
-    assert.deepStrictEqual(endedIds, [id], 'the session ended exactly once');
-    assert.deepStrictEqual(window.terminals[0].sent.slice(-1), ['/exit'], 'handoffWritten told the real terminal to exit');
-    const verifyAfterFirstEnd = String(merged.metadata?.[META_VERIFY]);
+    assert.strictEqual(termRegistry.handoffWritten(id, handoffAt, startedAt), false, 'one handoff is reported once');
+    void chain.endSession(id, {});
+    const merged = await waitUntilIssue(backend, id, (i) => settled(i, LABEL_NEEDS_MERGE), 30000, 'reach dispatch-needs-merge from the handoff');
+    assert.deepStrictEqual(endedIds, [], 'the session itself did not end');
+    assert.strictEqual(termRegistry.isLive(id), true, 'it stays alive, hidden, through Ready to merge (bw-eptd.2)');
+    assert.ok(!window.terminals[0].sent.includes('/exit'), 'no /exit is sent at the handoff any more');
+    const verifyAfterHandoff = String(merged.metadata?.[META_VERIFY]);
 
-    // The real claude process honours that `/exit` and the terminal closes for real some time later. The registry's
-    // own idempotent `ended` guard (sessions.ts) must stop this from reaching the chain a second time.
+    // The human closes the terminal later (or the bead lands and the queue stops it): the end does not verify again.
     window.close(window.terminals[0]);
     await sleep(500);
-    assert.deepStrictEqual(endedIds, [id], 'the terminal closing afterward does not end the session a second time');
+    assert.deepStrictEqual(endedIds, [id], 'the terminal closing ends the session once');
     const after = await backend.show(id);
     assert.strictEqual(settled(after, LABEL_NEEDS_MERGE), true, 'still exactly dispatch-needs-merge');
-    assert.strictEqual(String(after.metadata?.[META_VERIFY]), verifyAfterFirstEnd, 'verify did not run again');
+    assert.strictEqual(String(after.metadata?.[META_VERIFY]), verifyAfterHandoff, 'verify did not run again');
   });
 });

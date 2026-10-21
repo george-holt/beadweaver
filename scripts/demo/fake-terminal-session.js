@@ -58,6 +58,10 @@ function ruleCovers(rule, command) {
 function main(argv) {
   const li = argv.indexOf('--log');
   const logFile = li >= 0 ? argv.splice(li, 2)[1] : undefined;
+  // --stay <seconds> (bw-eptd.2): how long to wait at the prompt after the handoff. The extension no longer sends
+  // /exit at the handoff (the session stays alive until the bead lands), so the show-session demo keeps it up longer.
+  const si = argv.indexOf('--stay');
+  const staySeconds = si >= 0 ? Number(argv.splice(si, 2)[1]) : 60;
   const say = (s) => {
     console.log(`[scripted session] ${s}`);
     if (logFile) fs.appendFileSync(logFile, `[scripted session] ${s}\n`);
@@ -121,7 +125,7 @@ function main(argv) {
     },
     wt,
   );
-  say(`${id}: done; waiting for the terminal to be told to exit`);
+  say(`${id}: done; waiting at the prompt, as an interactive claude does after its handoff`);
 
   readline.createInterface({ input: process.stdin }).on('line', (line) => {
     if (line.trim() === '/exit') {
@@ -129,12 +133,12 @@ function main(argv) {
       process.exit(0);
     }
   });
-  // A real interactive claude always gets /exit once handoff_at is read (bw-zfkb.3); this is only a
-  // safety net so a broken harness run does not hang forever.
+  // Since bw-eptd.2 the session is kept alive after its handoff and closed when the bead lands; this is only a
+  // safety net so a broken harness run does not leave the script running forever.
   setTimeout(() => {
-    say(`${id}: no /exit after 60s, ending anyway`);
+    say(`${id}: still at the prompt after ${staySeconds}s, ending`);
     process.exit(0);
-  }, 60_000);
+  }, staySeconds * 1000);
 }
 
 if (require.main === module) {

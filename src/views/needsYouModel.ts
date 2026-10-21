@@ -17,6 +17,7 @@ export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
   'runner-offline',
   'ended-no-handoff',
   'stalled',
+  'session-waiting',
   'failed',
   'blocked',
   'needs-input',
@@ -38,6 +39,7 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
   'runner-offline': { label: 'Runner offline', hint: 'Its backend is unreachable right now: wait for it to come back, or set it aside', icon: 'debug-disconnect', color: 'charts.orange' },
   'ended-no-handoff': { label: 'Ended without a handoff', hint: 'Its session is gone and wrote no fresh handoff: Verify now records the outcome (and resumes a failed one), or relaunch, connect, or set it aside', icon: 'debug-disconnect', color: 'charts.orange' },
   stalled: { label: 'Stalled', hint: 'No worktree change or bead update within the stall window (dispatch.lite.stallMinutes)', icon: 'clock', color: 'charts.yellow' },
+  'session-waiting': { label: 'Waiting on you', hint: 'Its session is waiting at its prompt for you: Show session brings its terminal forward', icon: 'bell', color: 'charts.yellow' },
   failed: { label: 'Failed', hint: 'Verify failed or the session failed: answer questions to resume its session, or connect', icon: 'error', color: 'errorForeground' },
   blocked: { label: 'Agent blocked', hint: "The session reported it's blocked on a decision, not a crash: answer questions to resume its session with your choice, or connect", icon: 'question', color: 'charts.yellow' },
   'needs-input': { label: 'Needs input', hint: 'The session asked a question: answer questions resumes the same session', icon: 'question', color: 'charts.yellow' },
@@ -52,7 +54,7 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
 };
 
 /** A kind that appears in `notifyOn` when the setting is absent or invalid: those that block a session or finished work. */
-export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'runner-offline', 'ended-no-handoff', 'failed', 'blocked', 'needs-input', 'awaiting-merge', 'session-dead'];
+export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'runner-offline', 'ended-no-handoff', 'failed', 'blocked', 'needs-input', 'awaiting-merge', 'session-dead', 'session-waiting'];
 
 /**
  * The Active Beads pane's Needs you sub-groups (bw-nzzt.1): by what the human does first, not by
@@ -66,6 +68,7 @@ export type NeedsYouFirstMove = 'answer' | 'checkOnIt' | 'tidyUp';
 export const NEEDS_YOU_FIRST_MOVE: Record<NeedsYouKind, NeedsYouFirstMove | undefined> = {
   'needs-input': 'answer',
   blocked: 'answer',
+  'session-waiting': 'answer',
   stalled: 'checkOnIt',
   'session-lost': 'checkOnIt',
   'ended-no-handoff': 'checkOnIt',
@@ -386,5 +389,16 @@ export function newNeedsYou(prev: readonly NeedsYouEntry[] | undefined, next: re
 }
 
 export function notificationText(entry: NeedsYouEntry, title: string): string {
+  if (entry.kind === 'session-waiting') {
+    return `${entry.id} is waiting on you`;
+  }
   return `${entry.id} ${title}: ${PRESENTATION[entry.kind].label.toLowerCase()}`;
+}
+
+/** Show session (bw-eptd.2): the button a `session-waiting` notification carries; it runs `beadweaver.showSessionBead`. */
+export const SHOW_SESSION_ACTION = 'Show session';
+
+/** The buttons a Needs-you notification offers: Show session for a session waiting on the human, none otherwise. */
+export function notificationActions(entry: NeedsYouEntry): string[] {
+  return entry.kind === 'session-waiting' ? [SHOW_SESSION_ACTION] : [];
 }

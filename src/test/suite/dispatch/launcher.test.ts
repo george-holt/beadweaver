@@ -6,6 +6,7 @@ import { BeadEvent } from '../../../dispatch/events';
 import { StopResult } from '../../../backend/types';
 import { BeadWorkspace, BeadWorkspaces, Launcher, LauncherBackend, ResumeKind, SessionTerminals } from '../../../dispatch/launcher';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
+import { SessionRegistry, TerminalWindow } from '../../../dispatch/sessions';
 
 function bead(id: string, over: Partial<Issue> = {}): Issue {
   return {
@@ -133,6 +134,16 @@ class FakeTerminals implements SessionTerminals {
   }
   focus(id: string) {
     this.focused.push(id);
+    return this.live.has(id);
+  }
+  readonly shown: string[] = [];
+  readonly hidden: string[] = [];
+  show(id: string) {
+    this.shown.push(id);
+    return this.live.has(id);
+  }
+  hide(id: string) {
+    this.hidden.push(id);
     return this.live.has(id);
   }
   isLive(id: string) {
@@ -965,11 +976,13 @@ suite('Launcher.resume in terminal mode (bw-zfkb.4)', () => {
     assert.doesNotMatch(terminals.opened[0].command, /\bclaude -p\b/);
   });
 
-  test('a live session is still refused, with nothing opened or written', async () => {
-    const { backend, terminals, launcher } = setupTerminal([held(['dispatch-needs-input'])]);
+  test('a session still alive after its handoff is closed first, then resumed in a new terminal (bw-eptd.2; was refused as session-live)', async () => {
+    const { terminals, launcher } = setupTerminal([held(['dispatch-needs-input'])]);
     terminals.live.add('bw-a');
-    assert.strictEqual(reason(await launcher.resume('bw-a', 'answer', 'x')), 'session-live');
-    assert.deepStrictEqual([backend.writes, terminals.opened, terminals.started], [[], [], []]);
+    assert.deepStrictEqual(await launcher.resume('bw-a', 'answer', 'x'), { resumed: true });
+    assert.deepStrictEqual(terminals.stopped, ['bw-a'], 'the idle session is closed: one process per transcript (bw-eekp)');
+    assert.strictEqual(terminals.opened.length, 1);
+    assert.deepStrictEqual(terminals.started, []);
   });
 
   test('a terminal that cannot open restores the labels like a process that cannot start', async () => {
@@ -1120,10 +1133,13 @@ suite('Launcher.resume (bw-rdcs.8)', () => {
     }
   });
 
-  test('refuses while the bead still has a live session, and over the session cap (a waiting bead holds no slot)', async () => {
-    const live = setupWith([held(['dispatch-needs-input'])]);
+  test('refuses over the session cap; its own live session is not counted against it, another bead\'s is (bw-eptd.2)', async () => {
+    const live = setupWith([held(['dispatch-needs-input'])], 1);
     live.terminals.live.add('bw-a');
-    assert.strictEqual(reason(await live.launcher.resume('bw-a', 'answer', 'x')), 'session-live');
+    assert.deepStrictEqual(await live.launcher.resume('bw-a', 'answer', 'x'), { resumed: true }, 'its own kept-alive session holds the one slot');
+    const otherLive = setupWith([bead('bw-w', { status: 'in_progress', labels: ['dispatch-needs-merge'] }), held(['dispatch-needs-input'])], 1);
+    otherLive.terminals.live.add('bw-w');
+    assert.strictEqual(reason(await otherLive.launcher.resume('bw-a', 'answer', 'x')), 'cap', 'a waiting bead with a live session holds a slot');
     const running = (id: string) => bead(id, { status: 'in_progress', labels: ['dispatch-running'] });
     const over = setupWith([running('bw-r1'), running('bw-r2'), held(['dispatch-needs-input'])], 2);
     assert.strictEqual(reason(await over.launcher.resume('bw-a', 'answer', 'x')), 'cap');
@@ -1541,5 +1557,127 @@ suite('bw-ajwn.3: launcher sling phases are persisted as step events', () => {
     assert.deepStrictEqual(steps, ['Checking the store started', 'Checking the store ended', 'Checking eligibility started', 'Checking eligibility ended', 'Creating worktree started', 'Creating worktree ended']);
     const last = recorded[recorded.length - 1][1];
     assert.strictEqual((last as { outcome?: string }).outcome, 'failed');
+  });
+});
+
+/** A `vscode.window` double for the real `SessionRegistry`: records how each terminal was created and whether anything showed it. */
+class HiddenAwareTerminal {
+  shown = 0;
+  hidden = 0;
+  disposed = 0;
+  readonly sent: string[] = [];
+  readonly processId = Promise.resolve(undefined);
+  constructor(readonly name: string, readonly hideFromUser: boolean | undefined, readonly cwd?: string) {}
+  show() {
+    this.shown++;
+  }
+  hide() {
+    this.hidden++;
+  }
+  sendText(t: string) {
+    this.sent.push(t);
+  }
+  dispose() {
+    this.disposed++;
+  }
+}
+class HiddenAwareWindow implements TerminalWindow<HiddenAwareTerminal> {
+  readonly terminals: HiddenAwareTerminal[] = [];
+  create(o: { name: string; cwd?: string; hideFromUser?: boolean }) {
+    const t = new HiddenAwareTerminal(o.name, o.hideFromUser, o.cwd);
+    this.terminals.push(t);
+    return t;
+  }
+  onDidClose() {
+    return { dispose() {} };
+  }
+  onDidEndCommand() {
+    return { dispose() {} };
+  }
+}
+
+suite('Every session runs in a hidden terminal (bw-eptd.2)', () => {
+  const SESSION = '00000000-0000-4000-8000-0000000000aa';
+  /** The launcher in terminal mode over the real SessionRegistry, the way extension.ts wires them. */
+  const real = (beads: Issue[], max = 2) => {
+    const backend = new FakeBackend(beads);
+    const window = new HiddenAwareWindow();
+    const registry = new SessionRegistry(window, () => '/repo');
+    const launcher = new Launcher(backend, registry, () => max, () => [], () => undefined, new FakeWorkspaces(), () => SESSION, () => '--PERMS', () => undefined, async () => undefined, () => 'terminal');
+    return { backend, window, registry, launcher };
+  };
+  const held = (labels: string[]) =>
+    bead('bw-a', { status: 'in_progress', labels, metadata: { [META_DISPATCH_SESSION]: SESSION, git_worktree_path: '/wt/bw-a' } });
+
+  test('AC1: launch creates the bead terminal with hideFromUser and never calls show()', async () => {
+    const { window, registry, launcher } = real([bead('bw-a')]);
+    assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
+    assert.deepStrictEqual(window.terminals.map((t) => [t.name, t.hideFromUser, t.shown]), [['bead bw-a', true, 0]]);
+    assert.strictEqual(registry.isLive('bw-a'), true);
+  });
+
+  test('AC1: relaunch creates the bead terminal with hideFromUser and never calls show()', async () => {
+    const { window, launcher } = real([held(['dispatch-running'])]);
+    assert.deepStrictEqual(await launcher.relaunch('bw-a'), { launched: true });
+    assert.deepStrictEqual(window.terminals.map((t) => [t.name, t.hideFromUser, t.shown]), [['bead bw-a', true, 0]]);
+  });
+
+  test('AC1: resume creates the bead terminal with hideFromUser and never calls show()', async () => {
+    const { window, launcher } = real([held(['dispatch-needs-input'])]);
+    assert.deepStrictEqual(await launcher.resume('bw-a', 'answer', 'yes'), { resumed: true });
+    assert.deepStrictEqual(window.terminals.map((t) => [t.name, t.hideFromUser, t.shown]), [['bead bw-a', true, 0]]);
+  });
+
+  test('resume replaces the session kept alive after its handoff instead of refusing it as live', async () => {
+    const { window, registry, launcher } = real([held(['dispatch-needs-merge'])], 1);
+    registry.open('bw-a', 'claude (handed off, idle at its prompt)', '/wt/bw-a');
+    assert.deepStrictEqual(await launcher.resume('bw-a', 'sendBack', 'rename it'), { resumed: true }, 'its own live slot does not count against the cap of 1');
+    assert.strictEqual(window.terminals[0].disposed > 0, true, 'the idle session is closed');
+    assert.match(window.terminals[1].sent[0], new RegExp(`--resume ${SESSION}`));
+    assert.strictEqual(registry.isLive('bw-a'), true);
+  });
+
+  test('AC1: Show session calls show() on the live terminal and opens nothing', async () => {
+    const { window, registry, launcher } = real([held(['dispatch-running'])]);
+    registry.open('bw-a', 'claude x', '/wt/bw-a');
+    assert.deepStrictEqual(await launcher.showSession('bw-a'), { shown: true, resumed: false });
+    assert.strictEqual(window.terminals.length, 1);
+    assert.strictEqual(window.terminals[0].shown, 1);
+  });
+
+  test('AC1: Show session with no live session opens a new terminal resuming dispatch_session in the worktree, and shows it', async () => {
+    const { backend, window, registry, launcher } = real([held(['dispatch-needs-merge'])]);
+    assert.deepStrictEqual(await launcher.showSession('bw-a'), { shown: true, resumed: true });
+    assert.strictEqual(window.terminals.length, 1);
+    const t = window.terminals[0];
+    assert.deepStrictEqual([t.name, t.cwd, t.shown], ['bead bw-a', '/wt/bw-a', 1]);
+    assert.deepStrictEqual(t.sent, [`claude --PERMS --resume ${SESSION}`]);
+    assert.strictEqual(registry.isLive('bw-a'), true, 'the rebuilt session is the bead\'s registered session');
+    assert.deepStrictEqual(backend.writes, [], 'Show session writes no bead field');
+  });
+
+  test('Show session refuses a bead with no recorded session, a closed bead, and a custom session command', async () => {
+    const none = real([bead('bw-a', { status: 'in_progress', labels: ['dispatch-running'], metadata: { git_worktree_path: '/wt/bw-a' } })]);
+    assert.strictEqual(reason(await none.launcher.showSession('bw-a')), 'no-session');
+    const closed = real([{ ...held([]), status: 'closed' }]);
+    assert.strictEqual(reason(await closed.launcher.showSession('bw-a')), 'closed');
+    const custom = new Launcher(new FakeBackend([held(['dispatch-needs-merge'])]), new FakeTerminals(), () => 2, () => [], () => 'mycl {id}', new FakeWorkspaces());
+    assert.strictEqual(reason(await custom.showSession('bw-a')), 'custom-command');
+  });
+
+  test('Hide session hides the live terminal; with none it refuses', async () => {
+    const { window, registry, launcher } = real([held(['dispatch-running'])]);
+    assert.strictEqual(reason(await launcher.hideSession('bw-a')), 'no-session');
+    registry.open('bw-a', 'claude x', '/wt/bw-a');
+    assert.deepStrictEqual(await launcher.hideSession('bw-a'), { hidden: true });
+    assert.strictEqual(window.terminals[0].hidden, 1);
+  });
+
+  test('a live session on a bead past its handoff counts against maxSessions: a new sling is queued', async () => {
+    const { backend, registry, launcher } = real([held(['dispatch-needs-merge']), bead('bw-b')], 1);
+    registry.open('bw-a', 'claude (idle after its handoff)', '/wt/bw-a');
+    const r = await launcher.launch('bw-b');
+    assert.deepStrictEqual(r, { launched: true, queued: true });
+    assert.ok((backend.beads.find((b) => b.id === 'bw-b')?.labels ?? []).includes('dispatch-queued'));
   });
 });

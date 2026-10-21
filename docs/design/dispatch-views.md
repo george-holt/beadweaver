@@ -141,6 +141,11 @@ The handoff computes `free = cap − inSession`. The build counts `dispatch-runn
 windows, and terminals are not. **Proposal: keep the label count.** A "session lost" bead then
 holds a slot until it is relaunched or handed back. That is why it goes in Needs you.
 
+**Amended (bw-eptd.2):** sessions now stay alive after their handoff, so the count is the labels
+(`dispatch-running`, `dispatch-retrying`) **plus** any bead with a live `bead ‹id›` session terminal,
+whatever its label: a session idle after its handoff, or waiting on the human, holds its slot until
+the bead lands or is set aside (the model's `usesSlot`, the launcher and the wait queue agree).
+
 ### 4.3 Eligibility: the model's own `deps` gate vs `bd ready`
 
 The prototype computes the deps gate from `blocks` edges alone. The build trusts `bd ready`
@@ -213,7 +218,22 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 - **Attach = take over.** v2 says typing into a live session redirects it, so the cockpit must
   mark the bead human-owned first. **Proposal:** Attach is the existing `takeOverBead`. There is
   no separate "peek" in lite. A focused terminal accepts input, so peek and take over cannot be
-  told apart.
+  told apart. *Superseded for seeing a session by bw-eptd.2 (below); Take over itself goes in bw-eptd.6.*
+- **Sessions are hidden until one of you needs the other (built, bw-eptd.2).** Every Lite session's
+  `bead ‹id›` terminal is created with `hideFromUser` and never shown by the launcher, so slinging a
+  bead puts nothing on screen. The bead row's menu offers **Show session** and **Hide session** in
+  every state a session can exist in (`SESSION_STATES`: in session, session lost, retrying,
+  verifying, needs input, failed, ready to merge, merging, yours), and both are in the command
+  palette. Show session reveals the live terminal, or, with none live, opens a new one resuming the
+  bead's `dispatch_session` and shows it; Hide session hides it again while it keeps running. A live
+  session whose Claude Code session file says `status: waiting` puts its `in-session` bead in Needs
+  you as **Waiting on you** (`session-waiting`, first move *Answer*, the Active Beads *Needs you*
+  node), once, and raises one notification "‹id› is waiting on you" with a **Show session** button.
+  The session is no longer ended at its handoff: it stays alive, hidden, through Verifying and Ready
+  to merge, holds its slot (§4.2), and is closed when the bead lands or is set aside. Panel-only
+  today: no sidebar tree row carries Show/Hide session yet (the notification and the palette reach
+  them from anywhere). Contract:
+  [conventions.md](conventions.md#session-visibility-show-session-hide-session-bw-eptd2).
 - **Hand back** (lite, no pack) **was replaced by bw-rdcs.9**: it reopened the bead (bw-yrru), so a bead the human
   did not want could be slung again. Now *Hand back to system* returns a taken-over bead to the dispatcher and
   verifies it, and *Set aside…* makes the human choose *later* (`bd defer`) or *never wanted* (closed as won't do); a bead

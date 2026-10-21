@@ -94,6 +94,11 @@ export interface DispatchSnapshot {
   liveSessions: ReadonlySet<string>;
   /** Ids whose live session is mid-turn (Claude Code's `busy`); a subset of what is live. Absent means unknown, so none. */
   workingSessions?: ReadonlySet<string>;
+  /**
+   * Ids whose live session reports it is waiting on the human (Claude Code's `waiting`, bw-eptd.2): an in-session
+   * bead among these joins Needs You as `session-waiting`, and its notification offers Show session. Absent means none.
+   */
+  waitingSessions?: ReadonlySet<string>;
   /** Ids with a registered `bead ‹id›` terminal that has not ended (bw-zfkb.5): Attach is offered only to these. Absent means none. */
   terminalSessions?: ReadonlySet<string>;
   /** Ids whose own `dispatch_session` is running in some terminal or VS Code Claude window (bw-mzcx): Connect is disabled for these. Absent means none. */
@@ -187,6 +192,12 @@ export type DispatchState = (typeof STATES)[number];
  * webview menu (`beadContext.ts`) nor the tree QuickPick (`dispatchTreeModel.ts`) offers it there.
  */
 export const HOLDABLE_STATES: readonly DispatchState[] = STATES.filter((s) => s !== 'cleanup-pending');
+
+/**
+ * The states a bead can have a dispatched session in, live or recorded (bw-eptd.2): Show session and Hide session are
+ * offered in these. A session now stays alive after its handoff, through verify and Ready to merge, until the bead lands.
+ */
+export const SESSION_STATES: readonly DispatchState[] = ['in-session', 'session-lost', 'retrying', 'verifying', 'needs-input', 'failed', 'awaiting-merge', 'merging', 'yours'];
 
 /** Held: someone or something owns the bead's work. */
 const HELD: ReadonlySet<DispatchState> = new Set([
@@ -388,13 +399,16 @@ export const ACTIVE_BEADS_NODE_LABEL: Record<ActiveBeadsNode, string> = {
  * epic's description places it with the system step it is waiting to be picked up for, same as
  * `verifying` itself.
  */
-export function activeNodeOf(i: Pick<DispatchItem, 'state' | 'stalled' | 'stale' | 'sessionDead' | 'mergedUnverified' | 'endedNoHandoff' | 'queueStale'>): ActiveBeadsNode | undefined {
+export function activeNodeOf(
+  i: Pick<DispatchItem, 'state' | 'stalled' | 'stale' | 'sessionDead' | 'mergedUnverified' | 'endedNoHandoff' | 'queueStale' | 'sessionWaiting'>,
+): ActiveBeadsNode | undefined {
   if (i.mergedUnverified || i.endedNoHandoff) {
     return 'needsYou';
   }
   switch (i.state) {
     case 'in-session':
-      return i.stalled ? 'needsYou' : 'working';
+      // bw-eptd.2: a session waiting on the human is Needs you, same as a stalled one.
+      return i.stalled || i.sessionWaiting ? 'needsYou' : 'working';
     case 'retrying':
       return 'working';
     case 'yours':
@@ -587,6 +601,8 @@ export interface DispatchItem {
   blocked: boolean;
   /** In a live session that is mid-turn, not waiting at a prompt. Only ever true for `in-session` or `retrying`. */
   working: boolean;
+  /** In a live session that reports it is waiting on the human (Claude Code's `waiting`, bw-eptd.2): Needs You's `session-waiting`. Only ever true for `in-session`. */
+  sessionWaiting?: boolean;
   /**
    * The session activity tail (bw-jzjz.1), from the transcript watched for this bead: the latest
    * tool call's verb (Editing/Reading/Running/Searching, or the tool's own name) and target. Set
@@ -746,7 +762,7 @@ export interface EpicSummary {
   eligible: number;
 }
 
-export type NeedsYouKind = 'session-lost' | 'runner-offline' | 'stalled' | 'failed' | 'blocked' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict';
+export type NeedsYouKind = 'session-lost' | 'runner-offline' | 'stalled' | 'failed' | 'blocked' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict' | 'session-waiting';
 
 export interface NeedsYouEntry {
   id: string;
@@ -801,6 +817,7 @@ const NEEDS_YOU_ORDER: readonly NeedsYouKind[] = [
   'runner-offline',
   'ended-no-handoff',
   'stalled',
+  'session-waiting',
   'failed',
   'blocked',
   'needs-input',
@@ -929,6 +946,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       terminal: state === 'in-session' && (snapshot.terminalSessions?.has(i.id) ?? false),
       sessionShown: snapshot.sessionShown?.has(i.id) ?? false,
       working: (state === 'in-session' || state === 'retrying') && (snapshot.workingSessions?.has(i.id) ?? false),
+      sessionWaiting: state === 'in-session' && (snapshot.waitingSessions?.has(i.id) ?? false),
       ...(activity?.latestAction !== undefined ? { latestAction: activity.latestAction } : {}),
       ...(activity?.lastOutputAt !== undefined ? { lastOutputAt: activity.lastOutputAt } : {}),
       ...(session !== undefined ? { session } : {}),
@@ -937,7 +955,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       ...(verifyLog !== undefined ? { verifyLog } : {}),
       ...(labelConflictOf(i) ? { labelConflict: labelConflictOf(i) } : {}),
       endedNoHandoff,
-      usesSlot: i.status !== 'closed' && (i.labels ?? []).some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING),
+      // bw-eptd.2: a registered session terminal still alive (idle after its handoff, or waiting on the human) holds its slot too.
+      usesSlot: i.status !== 'closed' && ((i.labels ?? []).some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING) || (snapshot.terminalSessions?.has(i.id) ?? false)),
       stale,
       onHold: isHeld(i),
       manualClaim,
@@ -1248,6 +1267,9 @@ function needsYouOf(items: readonly DispatchItem[]): NeedsYouEntry[] {
       out.push({ id: i.id, kind: i.blocked ? 'blocked' : 'failed' });
     } else if (i.state === 'session-lost' || i.state === 'runner-offline' || i.state === 'needs-input' || i.state === 'awaiting-merge' || i.state === 'cleanup-pending') {
       out.push({ id: i.id, kind: i.state });
+    } else if (i.state === 'in-session' && i.sessionWaiting) {
+      // bw-eptd.2: the live (hidden) session is waiting on the human; ahead of stalled, since that is why it went quiet.
+      out.push({ id: i.id, kind: 'session-waiting' });
     } else if (i.state === 'in-session' && i.stalled) {
       out.push({ id: i.id, kind: 'stalled' });
     } else if (i.state === 'yours' && i.sessionDead) {

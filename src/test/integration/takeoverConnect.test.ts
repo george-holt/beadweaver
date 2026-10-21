@@ -40,6 +40,7 @@ class FakeTerminal implements SessionTerminal {
   show() {
     this.shown += 1;
   }
+  hide() {}
   sendText(text: string) {
     this.sent.push(text);
   }

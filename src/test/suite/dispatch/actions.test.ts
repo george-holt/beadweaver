@@ -130,6 +130,7 @@ function make(
     confirmAlreadyMerged?: (beadId: string, commits: readonly string[]) => Promise<string | undefined>;
     confirmMergedUnverified?: (beadId: string, commit: string) => Promise<boolean>;
     reviewer?: () => string;
+    closeSession?: (id: string) => Promise<unknown>;
   } = {},
 ) {
   const launcher = new FakeLauncher();
@@ -158,6 +159,7 @@ function make(
     verify: async (id) => void verified.push([id, ...(backend.issue.labels ?? [])]),
     mergeRecoveryGit: opts.mergeRecoveryGit,
     reviewer: opts.reviewer,
+    closeSession: opts.closeSession,
   });
   return { launcher, backend, ui, asked, verified, actions, refreshes: () => refreshes, model: m };
 }
@@ -527,6 +529,19 @@ suite('DispatchActions', () => {
     assert.strictEqual(backend.issue.metadata?.dispatch_session, 'd-1', 'resume needs the session id');
     assert.match(backend.issue.notes ?? '', /branch bead\/bw-f and worktree \/w\/bw-f are kept/);
     assert.ok(refreshes() >= 1);
+  });
+
+  test('AC2 (bw-eptd.2): Set aside closes the bead\'s session (kept alive after its handoff), after its own writes; a cancelled one does not', async () => {
+    const closed: Array<[string, string | undefined]> = [];
+    const later = make(bead('bw-f', HELD), { closeSession: async (id) => void closed.push([id, later.backend.issue.status]) });
+    await later.actions.setAside('bw-f');
+    assert.deepStrictEqual(closed, [['bw-f', 'deferred']]);
+    const cancelled = make(bead('bw-f', HELD), { closeSession: async (id) => void closed.push([id, 'cancelled']) });
+    cancelled.ui.choice = undefined;
+    await cancelled.actions.setAside('bw-f');
+    assert.deepStrictEqual(closed, [['bw-f', 'deferred']]);
+    const failing = make(bead('bw-f', HELD), { closeSession: async () => Promise.reject(new Error('no terminal')) });
+    assert.deepStrictEqual(await failing.actions.setAside('bw-f'), { setAside: true, kind: 'later' }, 'a session that cannot be closed never fails Set aside');
   });
 
   test('Set aside, later with a date: the date goes to bd defer and into the note', async () => {

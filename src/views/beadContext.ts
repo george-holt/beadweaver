@@ -1,5 +1,5 @@
 import type { DispatchItem, DispatchState } from '../dispatch/model/dispatch';
-import { HOLDABLE_STATES } from '../dispatch/model/dispatch';
+import { HOLDABLE_STATES, SESSION_STATES } from '../dispatch/model/dispatch';
 import type { ActionKind } from './dispatchPanelModel';
 import { esc } from './html';
 
@@ -268,6 +268,11 @@ export const BEAD_MENU: readonly BeadMenuItem[] = [
   ...MENU_VERBS.slice(CONNECT_INDEX).map(stateVerb),
   { command: 'beadweaver.approveDraft', group: '1_state', states: ['draft'] },
   { command: 'beadweaver.slingEpic', group: '1_state', epic: true },
+  // Show session / Hide session (bw-eptd.2): every Lite session runs hidden; these are how a human sees one. Not in
+  // VERB_TABLE: the menu offers both in every state a session can exist in, and each refuses with a reason when the
+  // bead has no session to show or nothing showing to hide.
+  { command: 'beadweaver.showSessionBead', group: '1_state', states: SESSION_STATES },
+  { command: 'beadweaver.hideSessionBead', group: '1_state', states: SESSION_STATES },
 
   // Sidebar parity (bw-eazq.2): the asks, label conflict, merge confirmations and logs the sidebar's Needs You
   // tree already offers. Answer/Deny an ask, Resolve Label Conflict… and Confirm Merged… are gated by a live

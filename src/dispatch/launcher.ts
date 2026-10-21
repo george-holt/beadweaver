@@ -54,6 +54,10 @@ export interface SessionTerminals {
   /** Open a plain, visible terminal running `command` in `cwd` (Connect, bw-rdcs.8): not a session, so its end triggers nothing. May throw. */
   connect(beadId: string, command: string, cwd: string): void;
   focus(beadId: string): boolean;
+  /** Show session (bw-eptd.2): reveal the bead's live session terminal; false when it has none. */
+  show(beadId: string): boolean;
+  /** Hide session (bw-eptd.2): put the bead's live session terminal back out of sight; false when it has none. */
+  hide(beadId: string): boolean;
   /** Whether the bead has a session terminal that has not ended. */
   isLive(beadId: string): boolean;
   /** `SessionControl.stop` (bw-smgt.4): soft-cancel the bead's live session, touching no bead field. */
@@ -97,6 +101,11 @@ export type ResumeResult = { resumed: true } | { resumed: false; reason: ResumeR
 export type ConnectResult = { connected: true } | { connected: false; reason: 'not-connectable' | 'session-live' | 'session-shown' | 'no-session' | 'no-worktree'; message: string };
 export type OutputTarget = { ok: true; session: string; cwd: string } | { ok: false; reason: 'not-viewable' | 'no-session' | 'no-worktree'; message: string };
 export type TakeoverResult = { tookOver: true } | { tookOver: false; reason: TakeoverRefusal; message: string };
+/** Show session (bw-eptd.2): `resumed` when no session was live, so a new one was opened on the bead's `dispatch_session`. */
+export type ShowSessionResult =
+  | { shown: true; resumed: boolean }
+  | { shown: false; reason: 'closed' | 'custom-command' | 'no-session' | 'no-worktree'; message: string };
+export type HideSessionResult = { hidden: true } | { hidden: false; reason: 'no-session'; message: string };
 export type StopRefusal = 'not-in-session' | 'no-session';
 /** Stop (bw-vbvr): the cockpit verb built on `SessionControl.stop`. */
 export type StopBeadResult = { stopped: true } | { stopped: false; reason: StopRefusal; message: string };
@@ -284,6 +293,41 @@ export class Launcher {
     return found.ok ? { ok: true, session: found.session, cwd: found.cwd } : { ok: false, reason: found.reason, message: found.message };
   }
 
+  /**
+   * Show session (bw-eptd.2): reveal the bead's live session terminal. With none live, rebuild the seeded session: a new
+   * `bead <id>` terminal resuming the bead's own `dispatch_session` in its worktree, shown. Writes no bead field; the
+   * rebuilt session is registered, so it counts against `maxSessions` and Hide session puts it away again. The human
+   * asked to see it, so the cap is not checked first.
+   */
+  async showSession(id: string): Promise<ShowSessionResult> {
+    safeId(id);
+    return this.serialized(async () => {
+      if (this.terminals.show(id)) {
+        return { shown: true, resumed: false };
+      }
+      const issue = await this.backend.show(id);
+      if (issue.status === 'closed') {
+        return { shown: false, reason: 'closed', message: `${id} is closed` };
+      }
+      if (this.sessionCommand() !== undefined) {
+        return { shown: false, reason: 'custom-command', message: `${id} has no live session, and a custom beadweaver.lite.sessionCommand cannot be resumed` };
+      }
+      const found = resumable(issue);
+      if (!found.ok) {
+        return { shown: false, reason: found.reason, message: found.message };
+      }
+      this.terminals.open(id, `claude ${this.permissionFlags(id)} --resume ${found.session}`, found.cwd);
+      this.terminals.show(id);
+      return { shown: true, resumed: true };
+    });
+  }
+
+  /** Hide session (bw-eptd.2): put the bead's live session terminal back out of sight; it keeps running. */
+  async hideSession(id: string): Promise<HideSessionResult> {
+    safeId(id);
+    return this.terminals.hide(id) ? { hidden: true } : { hidden: false, reason: 'no-session', message: `${id} has no live session to hide` };
+  }
+
   /** `connect: false` skips the best-effort Connect terminal (bw-usvg) because the bead's session is already shown elsewhere (bw-mzcx). */
   async takeover(id: string, opts: { connect?: boolean } = {}): Promise<TakeoverResult> {
     safeId(id);
@@ -356,7 +400,7 @@ export class Launcher {
       return this.enqueue(id, target, context, waitReasonPool(poolReason.pool!, poolReason.holder));
     }
     const max = this.maxSessions();
-    const running = held.filter((b) => usesSlot(b)).length;
+    const running = this.slotsUsed(held);
     if (running >= max) {
       return this.enqueue(id, target, context, WAIT_REASON_SESSIONS);
     }
@@ -452,7 +496,7 @@ export class Launcher {
       return { started: false, reason: 'pool', message: poolReason.message };
     }
     const max = this.maxSessions();
-    const running = held.filter((b) => usesSlot(b)).length;
+    const running = this.slotsUsed(held);
     if (running >= max) {
       // Unblocked (or freed from its pool) now, so what it waits for is a slot: say so (bw-fuzw).
       if (before.metadata?.[META_DISPATCH_WAIT_REASON] !== WAIT_REASON_SESSIONS) {
@@ -634,11 +678,10 @@ export class Launcher {
     if (!found.ok) {
       return refuseResume(found.reason, found.message);
     }
-    if (this.terminals.isLive(id)) {
-      return refuseResume('session-live', `${id} still has a live session`);
-    }
+    // bw-eptd.2: the session stays alive, idle at its prompt, after its handoff; the resume replaces it (`open` disposes
+    // the old terminal), and it already holds its own slot, so it is not counted against the cap here.
     const max = this.maxSessions();
-    const running = all.filter((b) => isHeld(b) && usesSlot(b)).length;
+    const running = this.slotsUsed(all.filter((b) => isHeld(b) && b.id !== id));
     if (running >= max) {
       return refuseResume('cap', `${running} of ${max} sessions already running (beadweaver.lite.maxSessions)`);
     }
@@ -650,6 +693,10 @@ export class Launcher {
       from === LABEL_FAILED ? metaText(issue.metadata?.[META_FAILURE_REASON]) : undefined,
     );
     await this.repairDependencies(id, found.cwd);
+    if (this.terminals.isLive(id)) {
+      // The handed-off session, still idle at its prompt (bw-eptd.2): close it, so only the resumed process runs on its transcript (bw-eekp).
+      await this.terminals.stop(id);
+    }
     // Add before removing: the bead is never briefly without a dispatch label.
     await this.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString()); // before the label (bw-aakp)
     await this.backend.addLabel(id, LABEL_RUNNING);
@@ -678,6 +725,11 @@ export class Launcher {
     } else {
       await this.backend.unsetMetadata(id, META_DISPATCH_STARTED_AT);
     }
+  }
+
+  /** How many of `held` hold a session slot: a running or retrying label, or a live session terminal (bw-eptd.2: one waiting on the human, or idle after its handoff, still counts). */
+  private slotsUsed(held: readonly Issue[]): number {
+    return held.filter((b) => usesSlot(b) || this.terminals.isLive(b.id)).length;
   }
 
   /**

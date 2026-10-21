@@ -108,6 +108,16 @@
         "icon": "$(debug-stop)"
       },
       {
+        "command": "beadweaver.showSessionBead",
+        "title": "Beadweaver: Show Session",
+        "icon": "$(terminal)"
+      },
+      {
+        "command": "beadweaver.hideSessionBead",
+        "title": "Beadweaver: Hide Session",
+        "icon": "$(eye-closed)"
+      },
+      {
         "command": "beadweaver.relaunchBead",
         "title": "Beadweaver: Relaunch…",
         "icon": "$(debug-restart)"
@@ -537,7 +547,8 @@
               "session-dead",
               "stale",
               "gate-label",
-              "label-conflict"
+              "label-conflict",
+              "session-waiting"
             ]
           },
           "default": [
@@ -547,7 +558,8 @@
             "blocked",
             "needs-input",
             "awaiting-merge",
-            "session-dead"
+            "session-dead",
+            "session-waiting"
           ],
           "description": "Which kinds of Needs-you entry raise a notification when a bead newly joins them. An empty list turns notifications off; the badge and the Needs-you tree always show everything."
         },
@@ -842,6 +854,16 @@
           "command": "beadweaver.slingEpic",
           "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadEpic",
           "group": "1_state@15"
+        },
+        {
+          "command": "beadweaver.showSessionBead",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|retrying|verifying|needs-input|failed|awaiting-merge|merging|yours)$/",
+          "group": "1_state@15.1"
+        },
+        {
+          "command": "beadweaver.hideSessionBead",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|retrying|verifying|needs-input|failed|awaiting-merge|merging|yours)$/",
+          "group": "1_state@15.2"
         },
         {
           "command": "beadweaver.peekBead",
@@ -1246,6 +1268,7 @@
     "demo:dependency-views": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:dependency-views --script out/demo/dependency-views-walkthrough.js --capture --stage",
     "demo:dispatch-layout": "npm run compile && npm run compile:demo && node scripts/demo/run-dispatch-layout-demo.js",
     "demo:terminal-sessions": "npm run compile && npm run compile:tests && node scripts/demo/run-terminal-sessions-demo.js",
+    "demo:show-session": "npm run compile && npm run compile:tests && node scripts/demo/run-show-session-demo.js",
     "demo:verify-stop": "npm run compile && npm run compile:demo && node scripts/demo/run-verify-stop.js",
     "demo:promote": "npm run compile && npm run compile:demo && node scripts/demo/run-promote-demo.js",
     "demo:flagship": "npm run compile && npm run compile:tests && node scripts/demo/run-flagship-demo.js",

@@ -4,13 +4,17 @@ import { ProcessRunner, SessionRegistry, TerminalWindow, beadIdOfTerminalName } 
 
 class FakeTerminal {
   shown = 0;
+  hidden = 0;
   sent: string[] = [];
   processId: PromiseLike<number | undefined>;
-  constructor(readonly name: string, readonly cwd?: string, pid?: number) {
+  constructor(readonly name: string, readonly cwd?: string, pid?: number, readonly hideFromUser?: boolean) {
     this.processId = Promise.resolve(pid);
   }
   show() {
     this.shown++;
+  }
+  hide() {
+    this.hidden++;
   }
   sendText(t: string) {
     this.sent.push(t);
@@ -30,8 +34,8 @@ class FakeWindow implements TerminalWindow<FakeTerminal> {
     this.terminals = [...existing];
   }
   nextPid: number | undefined;
-  create(o: { name: string; cwd?: string }) {
-    const t = new FakeTerminal(o.name, o.cwd, this.nextPid);
+  create(o: { name: string; cwd?: string; hideFromUser?: boolean }) {
+    const t = new FakeTerminal(o.name, o.cwd, this.nextPid, o.hideFromUser);
     this.terminals.push(t);
     return t;
   }
@@ -166,9 +170,47 @@ suite('SessionRegistry', () => {
     r.open('bw-a', 'c');
     const old = w.terminals[0];
     r.open('bw-a', 'c');
+    assert.strictEqual(old.disposed, 1, 'the replaced terminal is closed (bw-eptd.2: one session per bead)');
     w.close(old);
     assert.deepStrictEqual(ended, []);
     assert.deepStrictEqual(r.liveSessions(), ['bw-a']);
+  });
+});
+
+suite('SessionRegistry hidden sessions (bw-eptd.2)', () => {
+  test('AC1: open creates the bead terminal with hideFromUser and never shows it', () => {
+    const w = new FakeWindow();
+    const { r } = make(w);
+    r.open('bw-a', 'claude x', '/wt');
+    assert.strictEqual(w.terminals[0].name, 'bead bw-a');
+    assert.strictEqual(w.terminals[0].hideFromUser, true);
+    assert.strictEqual(w.terminals[0].shown, 0);
+    assert.deepStrictEqual(w.terminals[0].sent, ['claude x'], 'the session still runs');
+    assert.strictEqual(r.isLive('bw-a'), true);
+  });
+
+  test('AC1: show reveals the live terminal and hide puts it away again; both keep it live', () => {
+    const w = new FakeWindow();
+    const { r } = make(w);
+    r.open('bw-a', 'claude x');
+    assert.strictEqual(r.show('bw-a'), true);
+    assert.strictEqual(w.terminals[0].shown, 1);
+    assert.strictEqual(r.hide('bw-a'), true);
+    assert.strictEqual(w.terminals[0].hidden, 1);
+    assert.strictEqual(r.isLive('bw-a'), true);
+    assert.strictEqual(w.terminals[0].disposed, 0);
+  });
+
+  test('show and hide are false for a bead with no live session (unknown, or its session ended)', () => {
+    const w = new FakeWindow();
+    const { r } = make(w);
+    assert.strictEqual(r.show('bw-none'), false);
+    assert.strictEqual(r.hide('bw-none'), false);
+    r.open('bw-a', 'c');
+    w.endCommand(w.terminals[0]);
+    assert.strictEqual(r.show('bw-a'), false);
+    assert.strictEqual(r.hide('bw-a'), false);
+    assert.strictEqual(w.terminals[0].shown, 0);
   });
 });
 
@@ -315,9 +357,9 @@ suite('SessionRegistry session control (bw-smgt.4): terminal sessions', () => {
   test('attach focuses the terminal, same as focus', async () => {
     const w = new FakeWindow();
     const { r } = make(w);
-    r.open('bw-a', 'claude x'); // open() itself shows the terminal once
+    r.open('bw-a', 'claude x'); // open() opens it hidden (bw-eptd.2)
     assert.deepStrictEqual(await r.attach('bw-a'), { attached: true });
-    assert.strictEqual(w.terminals[0].shown, 2);
+    assert.strictEqual(w.terminals[0].shown, 1);
   });
 
   test('attach refuses an unknown bead as no-session', async () => {
@@ -392,25 +434,37 @@ suite('SessionRegistry.connect (bw-rdcs.8)', () => {
   });
 });
 
-suite('SessionRegistry handoff end (bw-zfkb.3)', () => {
+suite('SessionRegistry handoff (bw-zfkb.3, bw-eptd.2)', () => {
   const T0 = '2026-10-10T10:00:00.000Z';
   const LATER = '2026-10-10T10:05:00.000Z';
+  const LATER_STILL = '2026-10-10T10:20:00.000Z';
   const EARLIER = '2026-10-10T09:00:00.000Z';
 
-  test('a handoff_at newer than the launch stamp ends a live terminal session once and requests the terminal close', async () => {
+  test('AC2: a handoff_at newer than the launch stamp is reported once, sends no /exit, and leaves the session live', async () => {
     const w = new FakeWindow();
     const { r, ended } = make(w);
-    r.closeGraceMs = 0;
     r.open('bw-a', 'claude x');
     assert.strictEqual(r.handoffWritten('bw-a', LATER, T0), true);
-    assert.strictEqual(r.handoffWritten('bw-a', LATER, T0), false);
-    assert.deepStrictEqual(ended, ['bw-a']);
-    assert.strictEqual(r.isLive('bw-a'), false);
-    assert.deepStrictEqual(w.terminals[0].sent, ['claude x', '/exit']);
+    assert.strictEqual(r.handoffWritten('bw-a', LATER, T0), false, 'the same handoff is reported once');
+    assert.deepStrictEqual(ended, [], 'the session did not end');
+    assert.strictEqual(r.isLive('bw-a'), true);
+    assert.deepStrictEqual(w.terminals[0].sent, ['claude x'], 'no /exit');
     await new Promise((res) => setTimeout(res, 20));
+    assert.strictEqual(w.terminals[0].disposed, 0, 'the terminal is not closed');
+    assert.strictEqual(r.handoffWritten('bw-a', LATER_STILL, T0), true, 'a later handoff from the same live session is reported too');
+  });
+
+  test('AC2: stop (the merge queue landing it, or Set aside) closes the kept session, reported as stopped', async () => {
+    const w = new FakeWindow();
+    const { r } = make(w);
+    const reasons: unknown[] = [];
+    r.onSessionEnded((id, exit, reason) => reasons.push(reason));
+    r.open('bw-a', 'claude x');
+    r.handoffWritten('bw-a', LATER, T0);
+    assert.deepStrictEqual(await r.stop('bw-a'), { stopped: true });
     assert.strictEqual(w.terminals[0].disposed, 1);
-    w.close(w.terminals[0]);
-    assert.deepStrictEqual(ended, ['bw-a']);
+    assert.deepStrictEqual(reasons, ['stopped']);
+    assert.strictEqual(r.isLive('bw-a'), false);
   });
 
   test('a stale handoff_at from an earlier attempt does not end the session', () => {

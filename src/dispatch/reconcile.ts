@@ -208,9 +208,8 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
     if (facts.verifyInFlight) {
       return skip(kind, 'verify in flight');
     }
-    if (facts.live) {
-      return skip(kind, 'live session');
-    }
+    // No live-session skip (bw-eptd.2): a session stays alive, idle at its prompt, through verify after its handoff,
+    // so being live says nothing about whether the verify that was started is still running.
     if (facts.notLiveSinceMs === undefined || facts.now - facts.notLiveSinceMs < facts.graceMs) {
       return skip(kind, 'within grace');
     }

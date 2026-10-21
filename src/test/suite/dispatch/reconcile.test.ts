@@ -385,8 +385,14 @@ suite('reconcileBead R4 resume-verify (bw-rzuv.5)', () => {
     assert.strictEqual(reconcileBead(verifying(), facts({ notLiveSinceMs: undefined })).mode, 'skip');
   });
 
-  test('a live session, or no worktree to verify in: skip', () => {
-    assert.strictEqual(reconcileBead(verifying(), facts({ live: true })).mode, 'skip');
+  test('a live session does not skip it: the session stays alive, idle, after its handoff (bw-eptd.2)', () => {
+    assert.deepStrictEqual(
+      (({ kind, mode }) => ({ kind, mode }))(reconcileBead(verifying(), facts({ live: true }))),
+      { kind: 'resume-verify', mode: 'auto' },
+    );
+  });
+
+  test('no worktree to verify in: skip', () => {
     const p = reconcileBead(verifying({ metadata: { outcome: 'done' } }), facts());
     assert.strictEqual(p.mode, 'skip');
     assert.match(p.reason, /no git_worktree_path/);

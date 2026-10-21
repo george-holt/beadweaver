@@ -184,6 +184,7 @@ export class DispatchStore {
         issues,
         liveSessions,
         workingSessions: files.working,
+        waitingSessions: files.waiting,
         terminalSessions: new Set(this.sessions.terminalSessions?.() ?? []),
         sessionShown: files.shown,
         stalledIds: this.stalledIds(),

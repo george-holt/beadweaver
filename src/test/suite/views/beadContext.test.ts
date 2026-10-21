@@ -55,8 +55,17 @@ suite('BEAD_MENU and the inspector agree (bw-vczt.2): both derive from VERB_TABL
     }
   });
 
-  test('VERB_TABLE itself is the whole story: every BEAD_MENU item with states is in it, except the draft-only approveDraft, the bespoke viewOutputBead (bw-eekp), the deferred-only undeferIssue (bw-eazq.3) and confirmAlreadyMergedBead/viewSessionLog/viewVerifyLog (bw-eazq.2, not inspector buttons)', () => {
-    const bespoke = ['beadweaver.approveDraft', 'beadweaver.viewOutputBead', 'beadweaver.undeferIssue', 'beadweaver.confirmAlreadyMergedBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog'];
+  test('VERB_TABLE itself is the whole story: every BEAD_MENU item with states is in it, except the draft-only approveDraft, the bespoke viewOutputBead (bw-eekp), the deferred-only undeferIssue (bw-eazq.3), confirmAlreadyMergedBead/viewSessionLog/viewVerifyLog (bw-eazq.2, not inspector buttons) and Show/Hide session (bw-eptd.2, menu-only)', () => {
+    const bespoke = [
+      'beadweaver.approveDraft',
+      'beadweaver.viewOutputBead',
+      'beadweaver.undeferIssue',
+      'beadweaver.confirmAlreadyMergedBead',
+      'beadweaver.viewSessionLog',
+      'beadweaver.viewVerifyLog',
+      'beadweaver.showSessionBead',
+      'beadweaver.hideSessionBead',
+    ];
     const stateGated = BEAD_MENU.filter((m) => m.states !== undefined && !bespoke.includes(m.command));
     assert.deepStrictEqual(stateGated.map((m) => m.command).sort(), VERB_TABLE.filter((v) => v.states.length > 0).map((v) => v.command).sort());
   });
@@ -81,15 +90,19 @@ suite('menuFor: which items a bead in each state is offered', () => {
     const verbs = (s?: string) => offered(s).slice(0, -(ALWAYS.length + manage(s).length));
     // Hold (bw-eptd.5) trails every holdable state's own verbs (HOLDABLE_STATES: every state but cleanup-pending);
     // `undefined` (closed, or not yet read) stays untouched, since menuFor never matches a state-gated item to it.
+    // Show session / Hide session (bw-eptd.2) follow, in every state a session can exist in (SESSION_STATES).
+    const S = ['showSessionBead', 'hideSessionBead'];
     assert.deepStrictEqual(verbs('ready'), ['launchBead', 'holdBead']);
-    assert.deepStrictEqual(verbs('in-session'), ['stopBead', 'viewOutputBead', 'holdBead']);
-    assert.deepStrictEqual(verbs('session-lost'), ['relaunchBead', 'viewOutputBead', 'connectBead', 'setAsideBead', 'holdBead']);
-    assert.deepStrictEqual(verbs('awaiting-merge'), ['mergeBead', 'mergeReviewBead', 'diffBead', 'sendBackBead', 'takeOverBead', 'connectBead', 'setAsideBead', 'holdBead']);
+    assert.deepStrictEqual(verbs('in-session'), ['stopBead', 'viewOutputBead', 'holdBead', ...S]);
+    assert.deepStrictEqual(verbs('session-lost'), ['relaunchBead', 'viewOutputBead', 'connectBead', 'setAsideBead', 'holdBead', ...S]);
+    assert.deepStrictEqual(verbs('awaiting-merge'), ['mergeBead', 'mergeReviewBead', 'diffBead', 'sendBackBead', 'takeOverBead', 'connectBead', 'setAsideBead', 'holdBead', ...S]);
     // bw-rdcs.8: an answered bead no longer offers Relaunch; Input needed… resumes the session itself.
-    assert.deepStrictEqual(verbs('needs-input'), ['answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead', 'holdBead']);
-    assert.deepStrictEqual(verbs('failed'), ['viewDecisionBead', 'answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead', 'holdBead', 'confirmAlreadyMergedBead', 'viewSessionLog', 'viewVerifyLog']);
-    assert.deepStrictEqual(verbs('yours'), ['handBackToSystemBead', 'takeOverBead', 'setAsideBead', 'holdBead', 'confirmAlreadyMergedBead']);
-    assert.deepStrictEqual(verbs('retrying'), ['viewOutputBead', 'connectBead', 'holdBead']);
+    assert.deepStrictEqual(verbs('needs-input'), ['answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead', 'holdBead', ...S]);
+    assert.deepStrictEqual(verbs('failed'), ['viewDecisionBead', 'answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead', 'holdBead', ...S, 'confirmAlreadyMergedBead', 'viewSessionLog', 'viewVerifyLog']);
+    assert.deepStrictEqual(verbs('yours'), ['handBackToSystemBead', 'takeOverBead', 'setAsideBead', 'holdBead', ...S, 'confirmAlreadyMergedBead']);
+    assert.deepStrictEqual(verbs('retrying'), ['viewOutputBead', 'connectBead', 'holdBead', ...S]);
+    assert.deepStrictEqual(verbs('verifying'), ['holdBead', ...S]);
+    assert.deepStrictEqual(verbs('merging'), ['holdBead', ...S]);
     assert.deepStrictEqual(verbs('draft'), ['holdBead', 'approveDraft']);
     for (const s of ['waiting', 'gated', 'deferred', 'outside']) {
       assert.deepStrictEqual(verbs(s), ['holdBead'], String(s));
@@ -101,8 +114,8 @@ suite('menuFor: which items a bead in each state is offered', () => {
 suite('menuFor and beadContext: a manual claim offers no verb certain to refuse or do nothing (bw-vsnu)', () => {
   test('Hand back to system and Take over are hidden for a manual claim; Set aside and Hold remain; a taken-over yours bead is unaffected', () => {
     const verbs = (manual: boolean) => menuFor('yours', false, false, manual).filter((m) => m.group === '1_state').map((m) => m.command.replace('beadweaver.', ''));
-    assert.deepStrictEqual(verbs(false), ['handBackToSystemBead', 'takeOverBead', 'setAsideBead', 'holdBead', 'confirmAlreadyMergedBead']);
-    assert.deepStrictEqual(verbs(true), ['setAsideBead', 'holdBead', 'confirmAlreadyMergedBead']);
+    assert.deepStrictEqual(verbs(false), ['handBackToSystemBead', 'takeOverBead', 'setAsideBead', 'holdBead', 'showSessionBead', 'hideSessionBead', 'confirmAlreadyMergedBead']);
+    assert.deepStrictEqual(verbs(true), ['setAsideBead', 'holdBead', 'showSessionBead', 'hideSessionBead', 'confirmAlreadyMergedBead']);
   });
 
   test('a manual claim with a terminal still gets no Take over: hideWhenManual overrides every other match', () => {
@@ -142,14 +155,20 @@ suite('Sling Epic in the epic rail\'s right-click menu (bw-acng)', () => {
 
 suite("BEAD_MENU in the README's four groups (bw-vczt.7, rev-4 §3), plus 6_manage (bw-eazq.3)", () => {
   const inGroup = (g: string) => BEAD_MENU.filter((m) => m.group === g).map((m) => m.command);
+  // Show session / Hide session (bw-eptd.2): menu-only, in every state a session can exist in.
+  const SESSION = ['beadweaver.showSessionBead', 'beadweaver.hideSessionBead'];
   const BESPOKE: Record<string, string[]> = {
-    'in-session': ['beadweaver.viewOutputBead'],
-    'session-lost': ['beadweaver.viewOutputBead'],
-    retrying: ['beadweaver.viewOutputBead'],
+    'in-session': ['beadweaver.viewOutputBead', ...SESSION],
+    'session-lost': ['beadweaver.viewOutputBead', ...SESSION],
+    retrying: ['beadweaver.viewOutputBead', ...SESSION],
+    verifying: SESSION,
+    'needs-input': SESSION,
+    'awaiting-merge': SESSION,
+    merging: SESSION,
     draft: ['beadweaver.approveDraft'],
     // bw-eazq.2: not inspector buttons (no VERB_TABLE entry), state-gated like the others above.
-    failed: ['beadweaver.confirmAlreadyMergedBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog'],
-    yours: ['beadweaver.confirmAlreadyMergedBead'],
+    failed: ['beadweaver.confirmAlreadyMergedBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog', ...SESSION],
+    yours: ['beadweaver.confirmAlreadyMergedBead', ...SESSION],
   };
   const KIND_TO_COMMAND = new Map<string, string>([...VERB_TABLE.map((v) => [v.kind, v.command] as const), ['viewOutput', 'beadweaver.viewOutputBead']]);
   /** The inspector's buttons for a bead in `state` (its first is primary), as menu commands. */

@@ -61,6 +61,32 @@ suite('MergeQueue (in-memory repo)', () => {
     assert.ok(!repo.folderExists(wt), 'worktree removed');
   });
 
+  test('AC2 (bw-eptd.2): landing closes the bead\'s session, after the bead is closed and before its worktree is removed', async () => {
+    const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
+    const backend = memoryBackend([bead('bw-a', wt)]);
+    const seen: Array<{ id: string; status: string | undefined; worktree: boolean }> = [];
+    const queue = new MergeQueue({
+      backend,
+      git: repo.git,
+      workspaceFor: repo.workspaceFor,
+      commands: PASS,
+      closeSession: async (id) => void seen.push({ id, status: (backend.all.get(id) as Issue).status, worktree: repo.folderExists(wt) }),
+    });
+    const out = await queue.process([...backend.all.values()]);
+    assert.strictEqual(out[0].kind, 'merged');
+    assert.deepStrictEqual(seen, [{ id: 'bw-a', status: 'closed', worktree: true }]);
+    assert.ok(!repo.folderExists(wt), 'the worktree is still removed afterwards');
+  });
+
+  test('a session that cannot be closed never undoes the land (bw-eptd.2)', async () => {
+    const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
+    const backend = memoryBackend([bead('bw-a', wt)]);
+    const queue = new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, closeSession: async () => Promise.reject(new Error('no terminal')) });
+    const out = await queue.process([...backend.all.values()]);
+    assert.strictEqual(out[0].kind, 'merged');
+    assert.strictEqual((backend.all.get('bw-a') as Issue).status, 'closed');
+  });
+
   test('bw-rdcs.19 AC5: a manual bead (no dispatch_sling or dispatch_session) that reached dispatch-needs-merge is squash-merged, recorded and closed the same way', async () => {
     const { dir: wt } = repo.makeBead('bw-man', 'man.txt');
     // dispatch-human on manual claims (bw-zywh.4): the bead never carries dispatch_sling or dispatch_session.

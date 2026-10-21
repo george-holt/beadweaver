@@ -161,6 +161,11 @@ export interface ActionsDeps {
    * verb always reports `not-found` (a fixture exercising none of this need not implement it).
    */
   mergeRecoveryGit?: Pick<QueueGit, 'findCommitsByMessage'>;
+  /**
+   * Close the bead's session if it still has one (bw-eptd.2): sessions stay alive after their handoff, so Set aside…
+   * ends it. Best effort, after the bead's own writes. Absent: nothing to close.
+   */
+  closeSession?: (id: string) => Promise<unknown>;
 }
 
 /** A dispatch declined because the human did not agree to {@link policyDisclosure} when asked. */
@@ -653,6 +658,8 @@ export class DispatchActions {
       }
     }
     await backend.appendNotes(id, note);
+    // bw-eptd.2: the session stayed alive, out of sight, after its handoff; setting the bead aside is its end.
+    await this.deps.closeSession?.(id).catch(() => undefined);
     this.deps.refresh();
 
     const after = await backend.show(id);
