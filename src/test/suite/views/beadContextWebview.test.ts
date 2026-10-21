@@ -2,6 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { beadContext, contextProps } from '../../../views/beadContext';
+import { PLANNING_VIEW_TYPE } from '../../../views/planningPanel';
 
 /** The repo root, from `out/test/suite/views/`. */
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
@@ -31,6 +32,26 @@ suite('the Dispatch page: every place a bead is drawn carries its context menu a
   test('the page posts no message for the menu: the bead elements neither post nor listen for contextmenu', () => {
     for (const f of ['components.tsx', 'graph.tsx', 'planner.tsx']) {
       assert.ok(!/postMessage\(|contextmenu|onContextMenu/i.test(source(f)), f);
+    }
+  });
+});
+
+suite('the Planning Board (bw-1wr.3): a card gets the same bead menu as the Dispatch page', () => {
+  const board = () => fs.readFileSync(path.join(ROOT, 'webview', 'planning', 'board.tsx'), 'utf8');
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+
+  test('board.tsx spreads contextProps onto the card, with the bead state, session, terminal, manual claim and hold', () => {
+    assert.strictEqual(uses(board()), 1);
+    assert.match(board(), /contextProps\(card\.id, card\.state, card\.session, card\.terminal, card\.manualClaim, false, card\.held\)/);
+    assert.ok(!/contextmenu|onContextMenu/i.test(board()));
+  });
+
+  test('every webview/context bead entry matches the Planning panel\'s view type, so its menu is the shared one', () => {
+    const entries = (manifest.contributes.menus['webview/context'] as { when?: string }[]).filter((e) => e.when?.includes("webviewSection == 'bead'"));
+    assert.ok(entries.length > 0);
+    for (const e of entries) {
+      const re = /webviewId =~ \/(.+?)\/ &&/.exec(e.when!)?.[1];
+      assert.ok(re && new RegExp(re).test(PLANNING_VIEW_TYPE), e.when);
     }
   });
 });

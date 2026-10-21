@@ -114,5 +114,114 @@ export function derivePlanning(snapshot: DispatchSnapshot, dispatch: DispatchMod
   return { epics: sorted, noEpic, buckets };
 }
 
+/** The Board tab's columns (bw-1wr.3), one per bucket, left to right. */
+export const BOARD_COLUMNS: readonly { bucket: ReadinessBucket; label: string }[] = [
+  { bucket: 'in-flight', label: 'In flight' },
+  { bucket: 'ready-now', label: 'Ready now' },
+  { bucket: 'ready-gated', label: 'Ready-gated' },
+  { bucket: 'one-step', label: 'One step' },
+  { bucket: 'further-out', label: 'Further out' },
+];
+
+/** The epic filter's value for work items with no epic. */
+export const NO_EPIC = 'none';
+
+/** `epic`: 'all', `NO_EPIC`, or an epic id; `type`: 'all' or a bd issue type. */
+export interface BoardFilter {
+  epic: string;
+  type: string;
+}
+
+export const ALL_BOARD: BoardFilter = { epic: 'all', type: 'all' };
+
+export interface BoardCard {
+  id: string;
+  title: string;
+  issueType: string;
+  priority: number;
+  epicId?: string;
+  /** What the shared bead context menu keys on (`contextProps`). */
+  state: string;
+  session?: string;
+  terminal: boolean;
+  manualClaim: boolean;
+  held: boolean;
+  /** Ready-gated only: which gate fails and why, e.g. `criteria: no acceptance criteria`. */
+  gate?: string;
+  /** Open blockers, for the One step and Further out cards. */
+  waitingOn: number;
+}
+
+export interface BoardColumn {
+  bucket: ReadinessBucket;
+  label: string;
+  cards: BoardCard[];
+}
+
+export interface BoardView {
+  columns: BoardColumn[];
+  /** The filter applied: a value no longer offered falls back to 'all'. */
+  filter: BoardFilter;
+  /** Epics with an open work item, by id, plus the No-epic entry when one has none. */
+  epicOptions: { id: string; title: string }[];
+  /** The issue types among open work items, sorted. */
+  typeOptions: string[];
+  /** Every card's id, for the host to check a click against. */
+  ids: string[];
+}
+
+const gateOf = (item: DispatchItem): string | undefined => {
+  if (item.state === 'draft') {
+    return 'draft: awaiting approval';
+  }
+  const failed = item.gates.find((g) => !g.ok);
+  return failed ? `${failed.gate}${failed.detail ? `: ${failed.detail}` : ''}` : undefined;
+};
+
+/**
+ * The Board tab (bw-1wr.3): every open work item as a card in the column of the bucket `derivePlanning` gave it,
+ * so a card can never sit in a column the model disagrees with; filtered by epic and type, most urgent first.
+ */
+export function buildBoard(model: PlanningModel, items: readonly DispatchItem[], filter: BoardFilter): BoardView {
+  const epicTitle = new Map(model.epics.map((e) => [e.id!, e.title]));
+  const epicIds = [...new Set(items.map((i) => i.epicId).filter((id): id is string => id !== undefined))].sort();
+  const epicOptions = epicIds.map((id) => ({ id, title: epicTitle.get(id) ?? id }));
+  if (items.some((i) => i.epicId === undefined)) {
+    epicOptions.push({ id: NO_EPIC, title: model.noEpic.title });
+  }
+  const typeOptions = [...new Set(items.map((i) => i.issueType))].sort();
+  const applied: BoardFilter = {
+    epic: epicOptions.some((o) => o.id === filter.epic) ? filter.epic : 'all',
+    type: typeOptions.includes(filter.type) ? filter.type : 'all',
+  };
+  const shown = items.filter(
+    (i) => (applied.epic === 'all' || (i.epicId ?? NO_EPIC) === applied.epic) && (applied.type === 'all' || i.issueType === applied.type),
+  );
+  const ordered = [...shown].sort((a, b) => a.effectivePriority - b.effectivePriority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const columns = BOARD_COLUMNS.map(({ bucket, label }) => ({
+    bucket,
+    label,
+    cards: ordered
+      .filter((i) => model.buckets.get(i.id) === bucket)
+      .map(
+        (i): BoardCard => ({
+          id: i.id,
+          title: i.title,
+          issueType: i.issueType,
+          priority: i.priority,
+          ...(i.epicId !== undefined && { epicId: i.epicId }),
+          state: i.state,
+          ...(i.session !== undefined && { session: i.session }),
+          terminal: i.terminal,
+          manualClaim: i.manualClaim,
+          held: i.onHold,
+          ...(bucket === 'ready-gated' && { gate: gateOf(i) }),
+          waitingOn: i.unmet.length,
+        }),
+      ),
+  }));
+  return { columns, filter: applied, epicOptions, typeOptions, ids: columns.flatMap((c) => c.cards.map((card) => card.id)) };
+}
+
 /** The dispatch model's work types; epics and decisions are containers, not work. */
 const isWorkType = (t: string): boolean => ['task', 'bug', 'feature', 'chore', 'spike'].includes(t);

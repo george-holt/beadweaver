@@ -13,11 +13,11 @@ export const DISPATCH_STATE_KEY = 'beadweaver.dispatch.viewState';
 export const PLANNING_STATE_KEY = 'beadweaver.planning.viewState';
 
 export type DispatchTab = 'now' | 'dispatch' | 'map';
-export type PlanningTab = 'progress' | 'goalback';
+export type PlanningTab = 'progress' | 'goalback' | 'board';
 
 const DISPATCH_TABS: readonly string[] = ['now', 'dispatch', 'map'];
 const EPIC_FILTERS: readonly string[] = ['all', 'in-flight', 'has-eligible'];
-const PLANNING_TABS: readonly string[] = ['progress', 'goalback'];
+const PLANNING_TABS: readonly string[] = ['progress', 'goalback', 'board'];
 const SORT_KEYS: readonly string[] = ['priority', 'percentDone', 'lastActivity'];
 
 export interface DispatchPanelState {
@@ -32,6 +32,9 @@ export interface PlanningPanelState {
   includeClosed: boolean;
   sort: SortKey;
   goalBackTarget?: string;
+  /** The Board tab's filters (bw-1wr.3); absent means 'all'. Not checked here: `buildBoard` drops a value it no longer offers. */
+  boardEpic?: string;
+  boardType?: string;
 }
 
 export const DEFAULT_DISPATCH_STATE: DispatchPanelState = { tab: 'now', epicFilter: 'all' };
@@ -66,5 +69,10 @@ export function restorePlanningState(raw: unknown, known: { itemIds: readonly st
     sort: oneOf(o.sort, SORT_KEYS, DEFAULT_PLANNING_STATE.sort),
   };
   const goalBackTarget = knownId(o.goalBackTarget, known.itemIds);
-  return goalBackTarget !== undefined ? { ...state, goalBackTarget } : state;
+  return {
+    ...state,
+    ...(goalBackTarget !== undefined && { goalBackTarget }),
+    ...(typeof o.boardEpic === 'string' && { boardEpic: o.boardEpic }),
+    ...(typeof o.boardType === 'string' && { boardType: o.boardType }),
+  };
 }

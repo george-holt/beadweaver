@@ -43,6 +43,6 @@ suite('panel state restore across a reload (bw-1wr.12)', () => {
     for (const raw of [undefined, null, 'x', []]) {
       assert.deepStrictEqual(restorePlanningState(raw, { itemIds: [] }), DEFAULT_PLANNING_STATE);
     }
-    assert.deepStrictEqual(restorePlanningState({ tab: 'board', includeClosed: 'yes', sort: 'size', goalBackTarget: 3 }, { itemIds: [] }), DEFAULT_PLANNING_STATE);
+    assert.deepStrictEqual(restorePlanningState({ tab: 'swimlanes', includeClosed: 'yes', sort: 'size', goalBackTarget: 3, boardEpic: 4, boardType: false }, { itemIds: [] }), DEFAULT_PLANNING_STATE);
   });
 });

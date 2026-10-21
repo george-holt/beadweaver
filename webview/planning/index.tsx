@@ -1,6 +1,7 @@
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { HostMessage } from '../../src/views/planningPanelModel';
+import { Board } from './board';
 import { GoalBack } from './goalback';
 import { Progress } from './progress';
 import type { PlanningTab } from '../../src/views/panelState';
@@ -46,6 +47,9 @@ function App() {
         <button role="tab" aria-selected={tab === 'goalback'} onClick={() => chooseTab('goalback')}>
           Goal-back
         </button>
+        <button role="tab" aria-selected={tab === 'board'} onClick={() => chooseTab('board')}>
+          Board
+        </button>
       </div>
       {tab === 'progress' ? (
         <Progress
@@ -54,8 +58,14 @@ function App() {
           onSort={(sort) => vscode.postMessage({ type: 'setSort', sort })}
           onOpen={(id) => vscode.postMessage({ type: 'openEpic', id })}
         />
-      ) : (
+      ) : tab === 'goalback' ? (
         <GoalBack view={view.goalBack} onPick={(id) => vscode.postMessage({ type: 'setGoalBackTarget', id })} />
+      ) : (
+        <Board
+          board={view.board}
+          onFilter={(filter) => vscode.postMessage({ type: 'setBoardFilter', filter })}
+          onOpen={(id) => vscode.postMessage({ type: 'openBead', id })}
+        />
       )}
     </div>
   );

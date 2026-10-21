@@ -1,9 +1,10 @@
 import * as assert from 'assert';
 import { DispatchItem } from '../../../dispatch/model/dispatch';
-import { EpicProgress, PlanningModel } from '../../../views/planningModel';
+import { ALL_BOARD, BoardView, EpicProgress, PlanningModel } from '../../../views/planningModel';
 import { GoalBackView, buildGoalBackView, buildPlanningView } from '../../../views/planningPanelModel';
 
 const noGoalBack: GoalBackView = { candidates: [], slots: 1 };
+const noBoard: BoardView = { columns: [], filter: ALL_BOARD, epicOptions: [], typeOptions: [], ids: [] };
 
 const item = (id: string, unmet: string[] = [], title = `T ${id}`): DispatchItem =>
   ({ id, title, unmet } as unknown as DispatchItem);
@@ -30,24 +31,24 @@ const model = (epics: EpicProgress[]): PlanningModel => ({
 
 suite('buildPlanningView', () => {
   test('the No-epic bucket never appears: only real epics are rows', () => {
-    const view = buildPlanningView(model([epic()]), true, 'priority', noGoalBack);
+    const view = buildPlanningView(model([epic()]), true, 'priority', noGoalBack, noBoard);
     assert.deepStrictEqual(view.epics.map((e) => e.id), ['bw-e1']);
   });
 
   test('Include closed off hides closed epics; on shows them', () => {
     const epics = [epic({ id: 'bw-open' }), epic({ id: 'bw-closed', closed: true })];
-    assert.deepStrictEqual(buildPlanningView(model(epics), false, 'priority', noGoalBack).epics.map((e) => e.id), ['bw-open']);
-    assert.deepStrictEqual(buildPlanningView(model(epics), true, 'priority', noGoalBack).epics.map((e) => e.id), ['bw-open', 'bw-closed'].sort());
+    assert.deepStrictEqual(buildPlanningView(model(epics), false, 'priority', noGoalBack, noBoard).epics.map((e) => e.id), ['bw-open']);
+    assert.deepStrictEqual(buildPlanningView(model(epics), true, 'priority', noGoalBack, noBoard).epics.map((e) => e.id), ['bw-open', 'bw-closed'].sort());
   });
 
   test('sort by priority: most urgent (lowest number) first', () => {
     const epics = [epic({ id: 'bw-a', priority: 3 }), epic({ id: 'bw-b', priority: 0 }), epic({ id: 'bw-c', priority: 2 })];
-    assert.deepStrictEqual(buildPlanningView(model(epics), true, 'priority', noGoalBack).epics.map((e) => e.id), ['bw-b', 'bw-c', 'bw-a']);
+    assert.deepStrictEqual(buildPlanningView(model(epics), true, 'priority', noGoalBack, noBoard).epics.map((e) => e.id), ['bw-b', 'bw-c', 'bw-a']);
   });
 
   test('sort by percent done: most complete first', () => {
     const epics = [epic({ id: 'bw-a', percentDone: 10 }), epic({ id: 'bw-b', percentDone: 90 }), epic({ id: 'bw-c', percentDone: 50 })];
-    assert.deepStrictEqual(buildPlanningView(model(epics), true, 'percentDone', noGoalBack).epics.map((e) => e.id), ['bw-b', 'bw-c', 'bw-a']);
+    assert.deepStrictEqual(buildPlanningView(model(epics), true, 'percentDone', noGoalBack, noBoard).epics.map((e) => e.id), ['bw-b', 'bw-c', 'bw-a']);
   });
 
   test('sort by last activity: most recent first; an epic with none sorts last', () => {
@@ -56,21 +57,21 @@ suite('buildPlanningView', () => {
       epic({ id: 'bw-b', lastActivity: '2026-10-05T00:00:00Z' }),
       epic({ id: 'bw-c' }),
     ];
-    assert.deepStrictEqual(buildPlanningView(model(epics), true, 'lastActivity', noGoalBack).epics.map((e) => e.id), ['bw-b', 'bw-a', 'bw-c']);
+    assert.deepStrictEqual(buildPlanningView(model(epics), true, 'lastActivity', noGoalBack, noBoard).epics.map((e) => e.id), ['bw-b', 'bw-a', 'bw-c']);
   });
 
   test('ties break by id, so the order is deterministic', () => {
     const epics = [epic({ id: 'bw-b', priority: 1 }), epic({ id: 'bw-a', priority: 1 })];
-    assert.deepStrictEqual(buildPlanningView(model(epics), true, 'priority', noGoalBack).epics.map((e) => e.id), ['bw-a', 'bw-b']);
+    assert.deepStrictEqual(buildPlanningView(model(epics), true, 'priority', noGoalBack, noBoard).epics.map((e) => e.id), ['bw-a', 'bw-b']);
   });
 
   test('ids lists exactly the rows shown, for the host to validate a click against', () => {
     const epics = [epic({ id: 'bw-open' }), epic({ id: 'bw-closed', closed: true })];
-    assert.deepStrictEqual(buildPlanningView(model(epics), false, 'priority', noGoalBack).ids, ['bw-open']);
+    assert.deepStrictEqual(buildPlanningView(model(epics), false, 'priority', noGoalBack, noBoard).ids, ['bw-open']);
   });
 
   test('echoes includeClosed and sort back, for the page to render its controls', () => {
-    const view = buildPlanningView(model([epic()]), true, 'lastActivity', noGoalBack);
+    const view = buildPlanningView(model([epic()]), true, 'lastActivity', noGoalBack, noBoard);
     assert.strictEqual(view.includeClosed, true);
     assert.strictEqual(view.sort, 'lastActivity');
   });

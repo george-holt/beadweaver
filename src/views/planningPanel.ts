@@ -4,6 +4,7 @@ import { DispatchStore } from '../dispatch/store';
 import { esc } from './html';
 import { HostMessage, SortKey, buildGoalBackView, buildPlanningView } from './planningPanelModel';
 import { PlanningPanelState, PlanningTab, isPlanningTab, restorePlanningState } from './panelState';
+import { ALL_BOARD, BoardFilter, buildBoard } from './planningModel';
 
 export const PLANNING_VIEW_TYPE = 'beadweaver.planning';
 
@@ -29,6 +30,7 @@ export class PlanningPanel {
   private includeClosed = false;
   private sort: SortKey = 'priority';
   private goalBackTarget: string | undefined;
+  private boardFilter: BoardFilter = ALL_BOARD;
   /** The page's tab: the page owns it, the host keeps it so a reload can hand it back. */
   private tab: PlanningTab = 'progress';
   /** Whether the saved state has been read back: once, against the first model there is. Nothing is saved before. */
@@ -83,7 +85,7 @@ export class PlanningPanel {
     const slots = model ? Math.max(1, model.ledger.cap) : 1;
     const goalBack = buildGoalBackView(model?.items ?? [], this.goalBackTarget, slots);
     this.posted = planning
-      ? { type: 'model', view: buildPlanningView(planning, this.includeClosed, this.sort, goalBack) }
+      ? { type: 'model', view: buildPlanningView(planning, this.includeClosed, this.sort, goalBack, buildBoard(planning, model?.items ?? [], this.boardFilter)) }
       : { type: 'message', text: error ? String(error) : 'Reading beads…' };
     void this.panel.webview.postMessage(this.posted);
     this.save();
@@ -100,6 +102,7 @@ export class PlanningPanel {
     this.includeClosed = saved.includeClosed;
     this.sort = saved.sort;
     this.goalBackTarget = saved.goalBackTarget;
+    this.boardFilter = { epic: saved.boardEpic ?? 'all', type: saved.boardType ?? 'all' };
     void this.panel.webview.postMessage({ type: 'restoreView', tab: this.tab } satisfies HostMessage);
   }
 
@@ -110,6 +113,8 @@ export class PlanningPanel {
         includeClosed: this.includeClosed,
         sort: this.sort,
         ...(this.goalBackTarget !== undefined && { goalBackTarget: this.goalBackTarget }),
+        ...(this.boardFilter.epic !== 'all' && { boardEpic: this.boardFilter.epic }),
+        ...(this.boardFilter.type !== 'all' && { boardType: this.boardFilter.type }),
       });
     }
   }
@@ -156,6 +161,26 @@ export class PlanningPanel {
       } else if (typeof id === 'string' && this.deps.store.model?.items.some((i) => i.id === id)) {
         this.goalBackTarget = id;
         this.post();
+      }
+      return;
+    }
+    if (m.type === 'setBoardFilter') {
+      const f = (m as { filter?: unknown }).filter;
+      const { epic, type } = f && typeof f === 'object' ? (f as { epic?: unknown; type?: unknown }) : { epic: undefined, type: undefined };
+      const board = this.posted?.type === 'model' ? this.posted.view.board : undefined;
+      const epicOk = epic === 'all' || (typeof epic === 'string' && board?.epicOptions.some((o) => o.id === epic));
+      const typeOk = type === 'all' || (typeof type === 'string' && board?.typeOptions.includes(type));
+      if (epicOk && typeOk) {
+        this.boardFilter = { epic: epic as string, type: type as string };
+        this.post();
+      }
+      return;
+    }
+    if (m.type === 'openBead') {
+      const id = (m as { id?: unknown }).id;
+      const board = this.posted?.type === 'model' ? this.posted.view.board : undefined;
+      if (board && typeof id === 'string' && board.ids.includes(id)) {
+        await this.deps.execute('beadweaver.openBead', id);
       }
       return;
     }

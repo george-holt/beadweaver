@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs, DispatchSnapshot, deriveDispatch } from '../../../dispatch/model/dispatch';
-import { ReadinessBucket, derivePlanning } from '../../../views/planningModel';
+import { ALL_BOARD, BoardFilter, BoardView, NO_EPIC, ReadinessBucket, buildBoard, derivePlanning } from '../../../views/planningModel';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
 const NOW = Date.parse('2026-10-05T00:00:00Z');
@@ -117,5 +117,58 @@ suite('derivePlanning: epic progress and readiness buckets', () => {
     const { planning } = derive([bead('d1', { labels: ['draft'] }), bead('d2', { status: 'deferred' })]);
     assert.strictEqual(planning.buckets.get('d1'), 'ready-gated');
     assert.strictEqual(planning.buckets.get('d2'), 'further-out');
+  });
+});
+
+suite('buildBoard: the Board tab (bw-1wr.3)', () => {
+  const board = (filter: BoardFilter = ALL_BOARD, issues = fixture()) => {
+    const { dispatch, planning } = derive(issues);
+    return { dispatch, planning, view: buildBoard(planning, dispatch.items, filter) };
+  };
+  const columnOf = (view: BoardView, id: string) => view.columns.filter((c) => c.cards.some((card) => card.id === id)).map((c) => c.bucket);
+
+  test('the five columns, in order', () => {
+    assert.deepStrictEqual(
+      board().view.columns.map((c) => c.label),
+      ['In flight', 'Ready now', 'Ready-gated', 'One step', 'Further out'],
+    );
+  });
+
+  test('each open work item appears in exactly one column, the one the model assigns', () => {
+    const { dispatch, planning, view } = board();
+    assert.deepStrictEqual([...view.ids].sort(), dispatch.items.map((i) => i.id).sort());
+    for (const item of dispatch.items) {
+      assert.deepStrictEqual(columnOf(view, item.id), [planning.buckets.get(item.id)], item.id);
+    }
+  });
+
+  test('a gated card says which gate fails; a draft says it is a draft; other cards carry no gate', () => {
+    const { view } = board(ALL_BOARD, [...fixture(), bead('d1', { labels: ['draft'] }), bead('g1', { labels: ['needs-design'] })]);
+    const card = (id: string) => view.columns.flatMap((c) => c.cards).find((c) => c.id === id)!;
+    assert.match(card('af.1').gate ?? '', /^criteria: /);
+    assert.match(card('g1').gate ?? '', /^label: .*needs-design/);
+    assert.strictEqual(card('d1').gate, 'draft: awaiting approval');
+    assert.strictEqual(card('a3').gate, undefined);
+    assert.strictEqual(card('a4').waitingOn, 1);
+  });
+
+  test('the epic filter shows exactly that epic’s items; No epic exactly the epic-less ones', () => {
+    const { dispatch, view } = board({ epic: 'ep-a', type: 'all' });
+    assert.deepStrictEqual([...view.ids].sort(), dispatch.items.filter((i) => i.epicId === 'ep-a').map((i) => i.id).sort());
+    assert.deepStrictEqual(board({ epic: NO_EPIC, type: 'all' }).view.ids, ['n1']);
+  });
+
+  test('the type filter shows exactly the items of that type', () => {
+    const { view } = board({ epic: 'all', type: 'feature' });
+    assert.deepStrictEqual(view.ids, ['af']);
+    assert.deepStrictEqual(board({ epic: 'ep-a', type: 'task' }).view.ids.sort(), ['a2', 'a3', 'a4', 'a5', 'af.1']);
+  });
+
+  test('the options name only epics and types that have open work; a stale filter falls back to all', () => {
+    const { view } = board({ epic: 'ep-b', type: 'bug' });
+    assert.deepStrictEqual(view.epicOptions, [{ id: 'ep-a', title: 'Epic A' }, { id: NO_EPIC, title: 'No epic' }]);
+    assert.deepStrictEqual(view.typeOptions, ['feature', 'task']);
+    assert.deepStrictEqual(view.filter, ALL_BOARD);
+    assert.strictEqual(view.ids.length, 7);
   });
 });

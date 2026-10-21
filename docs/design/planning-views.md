@@ -3,9 +3,9 @@
 [Spec index](index.md) · Epic: bw-1wr · Inputs: `docs/design_handoff_bead_dispatch_views/`
 ("Bead Cards" turns 1–3), [dispatch-views.md](dispatch-views.md)
 
-**Status: partly built.** The Planning panel shell, its Progress tab (bw-1wr.2) and its Goal-back
-tab (bw-1wr.11) exist. The readiness board, swimlanes, burn-up and opportunity-cost views bw-1wr's
-description scopes in are not.
+**Status: partly built.** The Planning panel shell, its Progress tab (bw-1wr.2), its Goal-back
+tab (bw-1wr.11) and its readiness Board tab (bw-1wr.3) exist. The swimlanes, burn-up and
+opportunity-cost views bw-1wr's description scopes in are not.
 
 ## The panel
 
@@ -65,8 +65,30 @@ items that are neither the target nor on its route, i.e. what picking this goal 
 `DispatchModel.items` into `computeGoalBack`'s input and is the only new piece of host state
 (`PlanningPanel.goalBackTarget`, not persisted across reloads — bw-1wr.12).
 
+## The Board tab
+
+Bead Cards 2b's readiness board (bw-1wr.3): five columns — **In flight**, **Ready now**,
+**Ready-gated**, **One step**, **Further out** — holding every open work item as a card, in the
+column of the bucket `derivePlanning` already gave it (`PlanningModel.buckets`, from
+`bucketOf`). [`buildBoard`](../../src/views/planningModel.ts) only groups by that map, never
+re-derives a bucket, so the board cannot disagree with the Progress tab's counts. Within a column,
+cards go most urgent first (`effectivePriority`), ties by id.
+
+A card shows id, type, priority and title. A Ready-gated card says which gate fails — the first
+failing gate of `DispatchItem.gates` with its detail (`criteria: …`, `label: …`), or
+`draft: awaiting approval` for a draft, which `bucketOf` also files as Ready-gated. One step and
+Further out cards show how many open blockers they wait on.
+
+Two filters, **Epic** (an epic with open work, or No epic) and **Type** (an issue type among open
+work), each offering only values that currently have cards; a value no longer offered (the epic
+finished since) falls back to all rather than showing an empty board. The host validates a filter
+from the page against the options it last posted. Clicking a card runs `beadweaver.openBead`
+(the bead panel); right-clicking gives the shared bead menu, since each card carries
+`contextProps` and the `webview/context` entries match any `beadweaver.*` webview. The filters
+persist with the rest of the panel's state (`boardEpic`/`boardType`, bw-1wr.12's mechanism).
+
 ## Not built yet
 
-- Readiness board, epic swimlanes, burn-up, value ledger, option cards — bw-1wr's other children.
+- Epic swimlanes, burn-up, value ledger, option cards — bw-1wr's other children.
 - Persisting the panel's tab, Include-closed, sort and Goal-back target across a reload
   (bw-1wr.12).

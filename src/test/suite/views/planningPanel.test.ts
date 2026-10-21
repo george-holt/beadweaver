@@ -112,6 +112,60 @@ suite('PlanningPanel', () => {
     assert.strictEqual(panel.posted?.type, 'model');
   });
 
+  suite('the Board tab (bw-1wr.3)', () => {
+    const board = (panel: PlanningPanel) => {
+      assert.ok(panel.posted?.type === 'model');
+      return panel.posted.view.board;
+    };
+
+    test('clicking a card opens the bead panel for it; an id not on the board is ignored', async () => {
+      const { panel, executed } = await opened();
+      const id = board(panel).ids[0];
+      await panel.handleMessage({ type: 'openBead', id });
+      await panel.handleMessage({ type: 'openBead', id: 'bw-not-on-board' });
+      assert.deepStrictEqual(executed, [{ command: 'beadweaver.openBead', args: [id] }]);
+    });
+
+    test('a filter from the page is applied; one it does not offer is ignored', async () => {
+      const { panel, store } = await opened();
+      const type = board(panel).typeOptions[0];
+      await panel.handleMessage({ type: 'setBoardFilter', filter: { epic: 'all', type } });
+      assert.deepStrictEqual(board(panel).filter, { epic: 'all', type });
+      assert.deepStrictEqual([...board(panel).ids].sort(), store.model!.items.filter((i) => i.issueType === type).map((i) => i.id).sort());
+      await panel.handleMessage({ type: 'setBoardFilter', filter: { epic: 'bw-nope', type: 'all' } });
+      assert.deepStrictEqual(board(panel).filter, { epic: 'all', type });
+    });
+
+    test('a snapshot change reaches the board without a reload', async () => {
+      const issues = syntheticIssues();
+      const h = harness(issues);
+      const { panel } = await opened(h);
+      const before = board(panel).ids.length;
+      issues.push({ id: 'bw-newly', title: 'Newly added', status: 'open', priority: 1, issueType: 'task', acceptanceCriteria: 'x', dependencies: [] } as Issue);
+      h.change();
+      await sleep(200);
+      assert.ok(board(panel).ids.includes('bw-newly'), 'the new bead is on the board');
+      assert.strictEqual(board(panel).ids.length, before + 1);
+    });
+
+    test('the board filters come back after a reload', async () => {
+      let saved: unknown;
+      const viewState = { get: () => saved, set: (s: unknown) => void (saved = s) };
+      const h = harness();
+      h.deps.viewState = viewState;
+      const { panel } = await opened(h);
+      const type = board(panel).typeOptions[0];
+      await panel.handleMessage({ type: 'setTab', tab: 'board' });
+      await panel.handleMessage({ type: 'setBoardFilter', filter: { epic: 'all', type } });
+      await settle();
+      const again = harness();
+      again.deps.viewState = viewState;
+      const after = await opened(again);
+      assert.deepStrictEqual(board(after.panel).filter, { epic: 'all', type });
+      assert.strictEqual((saved as { tab: string }).tab, 'board');
+    });
+  });
+
   test('a failed read posts a message, not a model', async () => {
     const h = harness();
     h.store.error = new Error('bd is gone');
@@ -174,7 +228,7 @@ suite('PlanningPanel', () => {
       const h = harness();
       h.deps.viewState = viewState;
       const { panel } = await opened(h);
-      await panel.handleMessage({ type: 'setTab', tab: 'board' });
+      await panel.handleMessage({ type: 'setTab', tab: 'nope' });
       assert.strictEqual((viewState.get() as { tab: string }).tab, 'progress');
     });
   });

@@ -219,7 +219,92 @@ button.epic-row:hover {
   border-radius: 4px;
 }
 
-.wave-beads .id {
+.wave-beads .id,
+.bead-card .id {
   color: var(--vscode-descriptionForeground);
   font-family: var(--vscode-editor-font-family);
+}
+
+/* The Board tab (bw-1wr.3): five readiness columns of bead cards. */
+
+.board-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.board-filter select {
+  color: var(--vscode-dropdown-foreground);
+  background: var(--vscode-dropdown-background);
+  border: 1px solid var(--vscode-dropdown-border);
+  font: inherit;
+  padding: 3px 6px;
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(160px, 1fr));
+  gap: 10px;
+  overflow-x: auto;
+}
+
+.column h3 {
+  margin: 0 0 6px;
+  font-size: 1em;
+  font-weight: 600;
+}
+
+.column .count {
+  color: var(--vscode-descriptionForeground);
+  font-weight: normal;
+}
+
+.column ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+button.bead-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editorWidget-background);
+  font: inherit;
+  cursor: pointer;
+}
+
+button.bead-card:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+button.bead-card:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.card-head .meta,
+.waiting {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
+.gate {
+  color: var(--vscode-editorWarning-foreground);
+  font-size: 0.9em;
 }

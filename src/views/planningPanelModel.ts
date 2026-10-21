@@ -6,7 +6,7 @@
 
 import { DispatchItem } from '../dispatch/model/dispatch';
 import { computeGoalBack, GoalBackNode } from '../dispatch/model/goalback';
-import { EpicProgress, PlanningModel } from './planningModel';
+import { BoardView, EpicProgress, PlanningModel } from './planningModel';
 import type { PlanningTab } from './panelState';
 
 export type SortKey = 'priority' | 'percentDone' | 'lastActivity';
@@ -42,6 +42,7 @@ export interface PlanningView {
   /** Every id above, for the host to check a click against. */
   ids: string[];
   goalBack: GoalBackView;
+  board: BoardView;
 }
 
 /** `restoreView` (bw-1wr.12) is a one-shot nudge before the first model: the tab the page had before a reload. */
@@ -55,11 +56,11 @@ const COMPARE: Record<SortKey, (a: EpicProgressRow, b: EpicProgressRow) => numbe
   lastActivity: (a, b) => (b.lastActivity ? Date.parse(b.lastActivity) : -Infinity) - (a.lastActivity ? Date.parse(a.lastActivity) : -Infinity),
 };
 
-export function buildPlanningView(model: PlanningModel, includeClosed: boolean, sort: SortKey, goalBack: GoalBackView): PlanningView {
+export function buildPlanningView(model: PlanningModel, includeClosed: boolean, sort: SortKey, goalBack: GoalBackView, board: BoardView): PlanningView {
   const rows = model.epics.filter((e): e is EpicProgressRow => e.id !== undefined && (includeClosed || !e.closed));
   const compare = COMPARE[sort];
   const epics = [...rows].sort((a, b) => compare(a, b) || byId(a, b));
-  return { epics, includeClosed, sort, ids: epics.map((e) => e.id), goalBack };
+  return { epics, includeClosed, sort, ids: epics.map((e) => e.id), goalBack, board };
 }
 
 const byCandidateId = (a: GoalBackCandidate, b: GoalBackCandidate): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
