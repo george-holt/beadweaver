@@ -19,7 +19,8 @@ project out; the password env var applies to every spawn). Decision entry:
 ## Method and environment
 
 Windows 11 Pro 10.0.26200, `bd 1.2.2` (`C:\nvm\nodejs\node_modules\@beads\bd\bin\bd.exe`), `dolt
-1.83.1`. Every experiment ran in scratch projects under `C:\bwspike\`, with `USERPROFILE`/`HOME`
+1.83.1` (the version-sensitive checks were re-run on bd 1.3.1:
+[Re-measured on bd 1.3.1](#re-measured-on-bd-131-bw-qntb)). Every experiment ran in scratch projects under `C:\bwspike\`, with `USERPROFILE`/`HOME`
 pointed at `C:\bwspike\home` so bd's user-level `~/.beads/shared-server` was an isolated copy; this
 repo's `.beads` and the real `~/.beads` were not touched. Timings are wall time of one spawned
 `bd` (bash `date +%s%N`), n=12–15 per cell, same machine, with other `dolt.exe` servers running, so
@@ -171,6 +172,10 @@ Two shared-server projects, both `--prefix aa`: `g1` (initialised first, 1 bead 
 | `bd create` in `g3` | worked (`aa-3v0`, `aa-grb`) |
 | `bd list` / `bd create` in `g1` afterwards | **`PROJECT IDENTITY MISMATCH — refusing to connect`**: local project ID `a422a0fd…`, database project ID `ea20e7b9…` |
 
+**Changed in bd 1.3.1** (see [Re-measured on bd 1.3.1](#re-measured-on-bd-131-bw-qntb)): the second
+`init` no longer re-stamps the database, so the *second* project is the one refused and the first
+keeps working. The rest of this section is the 1.2.2 record.
+
 So in 1.2.2 the outcome is not silent interleaved corruption: the *second* project silently
 re-stamps the database and the **first project is locked out** (refused, not corrupted), while the
 second reads and writes the first's data. Nothing at `init` time warns. Escape: `bd init
@@ -288,6 +293,34 @@ interface StorageDriver {
   replaced by: mode-independent snapshot read, `export.interval` set, remote reconcile. It can
   proceed after the storage-profile bead, or in parallel behind the same read interface.
 
+## Re-measured on bd 1.3.1 (bw-qntb)
+
+2026-10-21, same machine, `bd version 1.3.1 (c1c4b642a)`, `dolt version 2.4.0`. The checks the adapter
+depends on are now a repeatable test, `src/test/integration/bdVersionFacts.test.ts` (run by
+`npm run test:integration`, in its sealed HOME). The remote server is a scratch `dolt sql-server` on a
+free loopback port, with user `root` and no password. Each row is one test, and all of them pass on 1.3.1:
+
+| Check | 1.3.1 result |
+|---|---|
+| `bd list --json` outside any workspace | exit 0, `[]` (unchanged) |
+| Embedded `bd init` metadata | `backend, database, dolt_database, dolt_mode, project_id`; `detectStorageProfile` → `embedded`; `bd dolt show --json` parses; no store mismatch |
+| `bd list --json` with no `--limit`, 60 issues | 60 (no truncation at 50; unchanged) |
+| `bd init --server` (per-repo) metadata | `dolt_mode: server`, **no `dolt_server_host`** (unchanged) → `local-service`/`per-repo` |
+| `bd init --server --external …` metadata | `dolt_server_host/port/user` written, no password → `remote-service` |
+| Wrong password | `Error 1045 (28000): Access denied for user 'root'` → `access-denied` |
+| `BEADS_DOLT_SERVER_DATABASE` names a missing database | `database "nosuchdb" not found on Dolt server at 127.0.0.1:<port>` → `database-not-found` |
+| `BEADS_DOLT_SERVER_HOST=10.255.255.1` | `Dolt server unreachable at 10.255.255.1:<port>: dial tcp …: i/o timeout`, ~0.7 s → `unreachable` |
+| Server stopped | `Dolt server unreachable … actively refused it … Try: bd dolt start` → `unreachable` |
+| Second project, same prefix, same server | **changed:** the *second* project (`g3`) gets `PROJECT IDENTITY MISMATCH — refusing to connect`; the first still reads its bead → `identity-mismatch` |
+
+The message bd 1.3.1 prints for an identity mismatch also says "Do NOT run 'bd init' — your data likely
+exists, just on a different server". The `dolt_server_port in metadata.json is deprecated` warning is
+still printed.
+
+**Not re-measured on 1.3.1:** the shared-server topology (its fixed port 3308 is machine-wide, and the
+bead forbids touching shared stores), the TLS rows (they need a certificate), and the latency, memory and
+snapshot tables.
+
 ## Unverified
 
 - Real network: latency per spawned `bd`, pooled SQL over a network, mid-write drops, NAT idle
@@ -297,7 +330,7 @@ interface StorageDriver {
 - `BEADS_DOLT_SERVER_HOST/PORT` env as a *replacement* for persisted `dolt_server_*` fields.
 - What stops a local server when VS Code closes; sleep/resume; a literal second VS Code window.
 - Prefix-collision variants (case, a data-less first project); behaviour on bd versions other
-  than 1.2.2 and dolt other than 1.83.1.
+  than 1.2.2 and dolt other than 1.83.1, apart from the checks re-run on 1.3.1 / dolt 2.4.0 above.
 - Large databases (>200 beads per repo) for the multi-repo latency table.
 
 ## Reproduce

@@ -49,8 +49,9 @@ export function readStorageProfile(folder: string): StorageIdentity | undefined 
 }
 
 /**
- * Folders that resolve to the same (server, database) under different project ids. A second project
- * initialised there silently re-stamps the database and locks the first out (docs/spikes/dolt-storage-modes.md Q3).
+ * Folders that resolve to the same (server, database) under different project ids. Only one of them can connect:
+ * on bd 1.2.2 a second init re-stamped the database and locked the first out; on bd 1.3.1 the database keeps the
+ * first project's id and the second is refused (docs/spikes/dolt-storage-modes.md Q3, re-measured by bw-qntb).
  */
 export function findCollisions(profiles: readonly StorageIdentity[]): Collision[] {
   const groups = new Map<string, StorageIdentity[]>();
@@ -75,7 +76,7 @@ export function findCollisions(profiles: readonly StorageIdentity[]): Collision[
       folders,
       message:
         `These folders use the same database "${database}" on the ${server === 'shared' ? 'shared Dolt server' : `Dolt server ${server}`} ` +
-        `but are different projects: ${folders.join(', ')}. Only the last one initialised can connect; the others are refused ` +
+        `but are different projects: ${folders.join(', ')}. Only one of them can connect; the others are refused ` +
         `(PROJECT IDENTITY MISMATCH). Give one its own database with bd init --database <name>.`,
     });
   }

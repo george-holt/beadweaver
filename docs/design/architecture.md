@@ -93,12 +93,15 @@ for lite dispatch also live in this repo
   Error 1045), `tls` (`x509`, `must use SSL/TLS`), `unreachable` (`Dolt server unreachable`,
   `i/o timeout`, refused), `database-not-found` (`database "x" not found on Dolt server`) and
   `identity-mismatch` (`PROJECT IDENTITY MISMATCH`); anything else stays `command-failed`. The
-  patterns are bd 1.2.2's messages as the spike captured them, matched on the failure text only.
+  patterns are bd 1.2.2's messages as the spike captured them, matched on the failure text only;
+  **re-measured on bd 1.3.1 / dolt 2.4.0** (bw-qntb, `src/test/integration/bdVersionFacts.test.ts`:
+  wrong password, missing database, blackholed host, stopped server and a second project on the same
+  database each map to their kind through `BdBackend`). `tls` was not re-measured (needs a certificate).
 - **Storage profile (bw-srza).** `detectStorageProfile(folder)` reads `metadata.json`
   (`dolt_mode`, `dolt_database`, `project_id`, `dolt_server_host/user`) and the top-level
   `dolt.shared-server: true` of `config.yaml` (flat or nested): not `server` -> `embedded`; `server` with a
   persisted `dolt_server_host` -> `remote-service` (bd 1.2.2 wrote no host for a managed per-repo
-  server, checked with `bd init --server`); otherwise `local-service`, `shared` or `per-repo`. The
+  server, checked with `bd init --server`; same on bd 1.3.1, bw-qntb); otherwise `local-service`, `shared` or `per-repo`. The
   port is never stored. A worktree's `root` is the main checkout, via the `.git` file's gitdir and
   its `commondir`. A missing or unparseable `metadata.json` yields `embedded` with no project id.
   `dolt_server_tls` is **UNVERIFIED** (not seen in any captured metadata; read only if present).
@@ -125,7 +128,8 @@ for lite dispatch also live in this repo
 - **No-workspace is detected by the `.beads/` directory, not by `bd`**: outside
   a workspace `bd list --json` exits 0 and prints `[]` (plus warnings on
   stderr), which is indistinguishable from an empty workspace. One of the two
-  facts (against real `bd` 1.2.2) that shaped the adapter's first cut (bw-1vx.2).
+  facts (against real `bd` 1.2.2) that shaped the adapter's first cut (bw-1vx.2); still true on
+  bd 1.3.1 (bw-qntb).
 - `bd show --json` returns an array; `show` unwraps the single element.
 - `ready` passes `--exclude-type=epic,decision`, the project's ready query for
   picking work.
@@ -136,7 +140,7 @@ for lite dispatch also live in this repo
   with ENOENT on Windows, so the shell plus the inert-id check is load-bearing,
   not a style choice.
 
-- **Writes (bw-rmar, bd 1.2.2)**: `addLabel`, `removeLabel`, `setMetadata`, `setStatus`, `close`
+- **Writes (bw-rmar, bd 1.2.2; the real-bd suites below pass on 1.3.1, bw-qntb)**: `addLabel`, `removeLabel`, `setMetadata`, `setStatus`, `close`
   (`bd label add|remove`, `bd update --set-metadata|--status`, `bd close`, all `--json`). Each
   resolves only when bd's own JSON response confirms the change, else `bad-output`; an empty `[]`
   response (bd exits 0 for an unknown id on `label add`) is `command-failed`.
@@ -212,7 +216,8 @@ for lite dispatch also live in this repo
   4468. The adapter therefore passes no `--limit`. Closed issues are hidden by
   default (`--all` adds them: 4964 returned; 36 of the 5000 imported were
   missing from that count, cause not investigated). Re-check if a bd upgrade
-  changes this.
+  changes this. **Re-checked on bd 1.3.1** (bw-qntb): 60 issues, `bd list --json` and
+  `BdBackend.list()` both return 60; the 5000-issue counts above were not re-run.
 - **List cost at ~5000 issues (bd 1.2.2, Windows):** `bd list --json` takes
   ~0.8-0.9 s (919/811/834 ms) and emits ~4.6 MB of JSON (issues with ~500-char
   descriptions). The adapter's `list()` itself was not timed. Cache or page the

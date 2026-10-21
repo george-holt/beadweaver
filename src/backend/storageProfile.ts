@@ -73,7 +73,8 @@ export function detectStorageProfile(folder: string): StorageProfile {
   if (meta.dolt_mode !== 'server' && meta.dolt_mode !== 'proxied-server') {
     return { ...base, mode: 'embedded' };
   }
-  // bd writes dolt_server_host only for an external server; a managed per-repo server has none (bd 1.2.2).
+  // bd writes dolt_server_host only for an external server; a managed per-repo server has none (bd 1.2.2;
+  // re-checked on 1.3.1 by src/test/integration/bdVersionFacts.test.ts, bw-qntb).
   const host = str('dolt_server_host');
   if (host) {
     return {
