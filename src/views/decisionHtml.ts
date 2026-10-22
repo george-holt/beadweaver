@@ -83,7 +83,13 @@ const STYLE = `
   .met { color: var(--vscode-charts-green); }
   .unmet, .problem { color: var(--vscode-charts-red); }
   .review-row { background: var(--vscode-editor-selectionBackground); }
-  textarea { width: 100%; min-height: 4em; font-family: inherit; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 4em; margin: 4px 0; padding: 4px 6px; font-family: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); }
+  textarea::placeholder { color: var(--vscode-input-placeholderForeground); }
+  textarea:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  input[type="radio"], input[type="checkbox"] { accent-color: var(--vscode-focusBorder); }
+  /* accent-color only themes a checked control; an unchecked one is drawn by the page's color-scheme, which the webview leaves light. */
+  body.vscode-dark, body.vscode-high-contrast { color-scheme: dark; }
+  body.vscode-light, body.vscode-high-contrast-light { color-scheme: light; }
   img, video { max-width: 100%; display: block; margin: 6px 0; }
 `;
 

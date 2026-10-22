@@ -92,6 +92,57 @@ suite('decisionHtml (bw-ypkh.2): Merge as the primary action, state words instea
   });
 });
 
+/** The declarations of the first rule in the page's <style> whose selector list includes `selector`. */
+function ruleFor(html: string, selector: string): string {
+  const css = (/<style>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? '').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    if (m[1].split(',').map((s) => s.trim()).includes(selector)) {
+      return m[2];
+    }
+  }
+  return '';
+}
+
+suite('decisionHtml form controls (bw-nkns): themed, no white boxes in dark mode', () => {
+  const html = renderDecisionPanel(
+    { kind: 'ready', issue: issue('bw-t', { acceptanceCriteria: '1. [review] looks right' }), demoMedia: [] },
+    undefined,
+  );
+
+  test('the decision screen renders the Note and Reason textareas, rating radios and the unsatisfied checkbox', () => {
+    assert.ok(html.includes('id="dx-note"') && html.includes('id="reason"'), 'both textareas');
+    assert.ok(html.includes('type="radio" name="dx-rating"'), 'rating radios');
+    assert.ok(html.includes('type="checkbox" class="unsat"'), 'unsatisfied checkbox');
+  });
+
+  test('textareas take background, color and border from --vscode-input-* (AC1, AC3)', () => {
+    const rule = ruleFor(html, 'textarea');
+    assert.ok(/background:\s*var\(--vscode-input-background\)/.test(rule), `background: ${rule}`);
+    assert.ok(/(^|[;\s])color:\s*var\(--vscode-input-foreground\)/.test(rule), `color: ${rule}`);
+    assert.ok(/border:[^;]*var\(--vscode-input-border/.test(rule), `border: ${rule}`);
+    assert.ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(/.test(rule), `no hard-coded color: ${rule}`);
+  });
+
+  test('textarea placeholders use --vscode-input-placeholderForeground (AC1, AC3)', () => {
+    const rule = ruleFor(html, 'textarea::placeholder');
+    assert.ok(/color:\s*var\(--vscode-input-placeholderForeground\)/.test(rule), `placeholder: ${rule}`);
+  });
+
+  test('radios and checkbox take accent-color from --vscode-focusBorder (AC2, AC3)', () => {
+    for (const sel of ['input[type="radio"]', 'input[type="checkbox"]']) {
+      const rule = ruleFor(html, sel);
+      assert.ok(/accent-color:\s*var\(--vscode-focusBorder\)/.test(rule), `${sel}: ${rule}`);
+    }
+  });
+
+  test('unchecked radios and checkbox follow the theme: color-scheme dark under a dark or high-contrast body, light under a light one (AC2)', () => {
+    assert.ok(/color-scheme:\s*dark/.test(ruleFor(html, 'body.vscode-dark')), 'dark theme');
+    assert.ok(/color-scheme:\s*dark/.test(ruleFor(html, 'body.vscode-high-contrast')), 'high contrast');
+    assert.ok(/color-scheme:\s*light/.test(ruleFor(html, 'body.vscode-light')), 'light theme');
+    assert.ok(/color-scheme:\s*light/.test(ruleFor(html, 'body.vscode-high-contrast-light')), 'high contrast light');
+  });
+});
+
 suite('decisionHtml file links (bw-tqme): evidence paths open the file', () => {
   const EXISTING = new Set(['docs/demos/bw-l/shot.png', 'src/test/suite/views/decisionHtml.test.ts']);
   const exists = (rel: string) => EXISTING.has(rel);
