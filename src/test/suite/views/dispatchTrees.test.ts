@@ -53,6 +53,53 @@ suite('dispatch trees: no default open-bead click (bw-cuzr)', () => {
   });
 });
 
+// bw-vzhd.22 (promo shot 4): a live, Working session asking a question must come forward under Needs you.
+suite('Active Beads tree: a Working session that asks comes forward under Needs you', () => {
+  test('a pending AskUserQuestion from a live session puts a Needs you group with the ask row at the root', async () => {
+    const store = setupStore();
+    await store.refresh();
+    const ask: PendingAsk = {
+      beadId: 'bw-run',
+      sessionId: 's-run',
+      toolUseId: 'toolu_promo_shot4',
+      toolName: 'AskUserQuestion',
+      input: { questions: [{ question: 'A flag or an environment variable?', header: 'Option style', multiSelect: false, options: [{ label: 'A flag', description: 'x' }, { label: 'An environment variable', description: 'y' }] }] },
+    };
+    const tree = new ActiveBeadsTreeProvider(store, { pending: () => [ask], onDidChange: () => () => undefined });
+    const root = tree.getChildren();
+    const labels = root.map((g) => tree.getTreeItem(g).label);
+    const needsYou = root.find((g) => /^Needs you \(\d+\)$/.test(String(tree.getTreeItem(g).label)));
+    assert.ok(needsYou, `no Needs you group at the root: ${JSON.stringify(labels)}`);
+    const rows = tree.getChildren(needsYou).flatMap((m) => tree.getChildren(m));
+    const askRow = rows.find((n) => 'ask' in n);
+    assert.ok(askRow, 'the ask row is under Needs you');
+    assert.strictEqual(tree.getTreeItem(askRow!).label, 'bw-run question');
+  });
+
+  // VS Code refuses a whole refresh when two items share an id, keeping the old tree on screen.
+  test('with the ask, every item in the tree still has a unique id', async () => {
+    const store = setupStore();
+    await store.refresh();
+    const ask: PendingAsk = { beadId: 'bw-run', sessionId: 's-run', toolUseId: 'toolu_promo_shot4', toolName: 'AskUserQuestion', input: { questions: [{ question: 'Q?', header: 'H', multiSelect: false, options: [{ label: 'A', description: 'a' }, { label: 'B', description: 'b' }] }] } };
+    const tree = new ActiveBeadsTreeProvider(store, { pending: () => [ask], onDidChange: () => () => undefined });
+    const ids: string[] = [];
+    const walk = (nodes: ReturnType<typeof tree.getChildren>): void => {
+      for (const n of nodes) {
+        const item = tree.getTreeItem(n);
+        if (item.id !== undefined) {
+          ids.push(item.id);
+        }
+        if (item.collapsibleState === vscode.TreeItemCollapsibleState.Expanded) {
+          walk(tree.getChildren(n));
+        }
+      }
+    };
+    walk(tree.getChildren());
+    const dupes = ids.filter((id, i) => ids.indexOf(id) !== i);
+    assert.deepStrictEqual(dupes, [], `duplicate tree item ids: ${JSON.stringify(dupes)}`);
+  });
+});
+
 suite('All Issues tree: a "No epic" node for standalone beads (bw-nzzt.3 AC2)', () => {
   test('is last among the top-level nodes, holds every open non-epic bead with no parent epic, and no others', async () => {
     const store = setupStore();

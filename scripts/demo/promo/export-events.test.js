@@ -265,3 +265,26 @@ test('bdCommand runs bd.exe directly, not through bd.js (bw-vzhd.19): bd.js re-s
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// bw-vzhd.22: a shot names its own beads, so the export reads only those -- not every bead in the ~100-bead
+// "complex" workspace, one bd call each, while the shot's window waits.
+test('readWorkspaceComments with ids reads only those beads and never lists the workspace', () => {
+  const { readWorkspaceComments } = require('./export-events.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-export-events-'));
+  const saved = process.env.BW_EXPORT_EVENTS_BD;
+  try {
+    const fakeBd = path.join(dir, 'fake-bd.js');
+    fs.writeFileSync(
+      fakeBd,
+      `const args = process.argv.slice(2);
+      if (args[0] === 'list') { process.stderr.write('listed the workspace'); process.exit(1); }
+      if (args[0] === 'comments') { console.log(JSON.stringify([{ text: 'c-' + args[1] }])); } else { process.exit(1); }`,
+    );
+    process.env.BW_EXPORT_EVENTS_BD = fakeBd;
+    assert.deepStrictEqual(readWorkspaceComments(dir, ['bw-eeee']), [['bw-eeee', ['c-bw-eeee']]]);
+  } finally {
+    if (saved === undefined) delete process.env.BW_EXPORT_EVENTS_BD;
+    else process.env.BW_EXPORT_EVENTS_BD = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

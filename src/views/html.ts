@@ -51,10 +51,13 @@ export const PANEL_STYLE = `
 /**
  * Page-script source for Ctrl+wheel zoom ([zoom.ts](zoom.ts)): defines `installZoom` and `keepZoom`
  * and installs the zoom on a `vscode` API object the page script has already obtained. Posts nothing.
+ * Each is bound to its source name explicitly: the shipped bundle is minified (bw-aabv), so `toString()`
+ * yields a function under its minified name, and a page calling `installZoom(...)`/`keepZoom(...)` by name
+ * would otherwise throw before its own handlers attach (bw-vzhd.22).
  */
 export const ZOOM_SOURCE = `
-  ${installZoom.toString()}
-  ${keepZoom.toString()}
+  const installZoom = ${installZoom.toString()};
+  const keepZoom = ${keepZoom.toString()};
   installZoom(vscode, window, document);
 `;
 

@@ -39,13 +39,14 @@ function maybeStartCapture(outDir, env = process.env, outputsFn = getDxgiOutputs
  * recording-meta.json `startedAt` (so events line up with the footage); for a dry run, `scenarioStart` -- the ISO
  * timestamp the caller captured before doing anything else in the scenario. Returns the exported events array.
  */
-async function finish(outDir, capture, demo, scenarioStart) {
+/** `ids`, when given, limits events.json to the shot's own beads (readWorkspaceComments). */
+async function finish(outDir, capture, demo, scenarioStart, ids) {
   let recordingStart = scenarioStart;
   if (capture) {
     const { metaFile } = await capture.stop();
     recordingStart = JSON.parse(fs.readFileSync(metaFile, 'utf8')).startedAt;
   }
-  const events = buildEventLog(readWorkspaceComments(demo), recordingStart);
+  const events = buildEventLog(readWorkspaceComments(demo, ids), recordingStart);
   fs.writeFileSync(path.join(outDir, 'events.json'), `${JSON.stringify(events, null, 2)}\n`);
   return events;
 }

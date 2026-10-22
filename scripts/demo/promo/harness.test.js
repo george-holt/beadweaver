@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
-const { profileSettings, promoScreenChoice } = require('./harness.js');
+const { profileSettings, promoScreenChoice, terminalSessionSettings, askSessionSettings, sessionCommandSettings } = require('./harness.js');
 const { resolveScreenEnv } = require('../screen-helper.js');
 
 // The capture machine's screens as getScreens() reported them on 2026-10-19 (bw-vzhd.18).
@@ -29,6 +29,50 @@ test("the promo profile keeps VS Code's own Chat view closed by default (bw-vzhd
 
 test("the promo profile hides VS Code's own title-bar Chat \"Sign In\" entry (bw-vzhd.19)", () => {
   assert.strictEqual(profileSettings()['chat.titleBar.signIn.enabled'], false);
+});
+
+test("a shot's own settings override the promo profile's defaults (bw-vzhd.22)", () => {
+  assert.strictEqual(profileSettings({ 'beadweaver.lite.sessionMode': 'terminal' })['beadweaver.lite.sessionMode'], 'terminal');
+});
+
+// bw-vzhd.22, rev 2 shot 2: dispatch goes to hidden terminals, so the shot runs the terminal-mode stand-in.
+test('terminalSessionSettings runs fake-terminal-session.js in terminal mode with the real {permissions} flags', () => {
+  const s = terminalSessionSettings({ log: 'C:/tmp/session.log', stay: 900 });
+  assert.strictEqual(s['beadweaver.lite.sessionMode'], 'terminal');
+  const cmd = s['beadweaver.lite.sessionCommand'];
+  assert.match(cmd, /^node "[^"]*scripts\/demo\/fake-terminal-session\.js" \{id\} \{permissions\} --log "C:\/tmp\/session\.log" --stay 900$/);
+});
+
+test('terminalSessionSettings passes a forbidden command through to the stand-in (shot 8)', () => {
+  const cmd = terminalSessionSettings({ log: 'l.log', forbidden: 'git push --force origin main' })['beadweaver.lite.sessionCommand'];
+  assert.match(cmd, / --forbidden "git push --force origin main"/);
+});
+
+// bw-vzhd.22, rev 2 shot 4: a live ask answered in the Ask form needs a background session with the ask MCP config.
+test('askSessionSettings runs promo-ask-session.js in background mode', () => {
+  const s = askSessionSettings({ log: 'a.log' });
+  assert.strictEqual(s['beadweaver.lite.sessionMode'], 'background');
+  assert.match(s['beadweaver.lite.sessionCommand'], /^node "[^"]*scripts\/demo\/promo\/promo-ask-session\.js" \{id\} \{permissions\} --log "a\.log"$/);
+});
+
+test('sessionCommandSettings forward-slashes the script path', () => {
+  assert.ok(!sessionCommandSettings('background', 'x.js', [])['beadweaver.lite.sessionCommand'].includes('\\'));
+});
+
+// bw-vzhd.22: a dry run's window must not sit on the person's screens while it runs.
+test('a dry run parks the window off screen; --record keeps it on the chosen screen', () => {
+  const { runScreenEnv } = require('./harness.js');
+  const dry = JSON.parse(runScreenEnv({ record: false, env: {}, screensFn: () => CAPTURE_MACHINE }).BW_DEMO_SCREEN_RECT);
+  assert.strictEqual(dry.offscreen, true);
+  assert.ok(dry.physical.x >= 3840, 'past the rightmost screen');
+  const rec = JSON.parse(runScreenEnv({ record: true, env: {}, screensFn: () => CAPTURE_MACHINE, platform: 'win32' }).BW_DEMO_SCREEN_RECT);
+  assert.ok(!rec.offscreen);
+  assert.deepStrictEqual(rec.physical, { x: 0, y: 0, width: 3840, height: 2100 });
+});
+
+test('BW_PROMO_VISIBLE=1 leaves a dry run where it opens, to watch it', () => {
+  const { runScreenEnv } = require('./harness.js');
+  assert.deepStrictEqual(runScreenEnv({ record: false, env: { BW_PROMO_VISIBLE: '1' }, screensFn: () => CAPTURE_MACHINE }), {});
 });
 
 test('with BW_DEMO_SCREEN unset, a promo recording uses the primary monitor (the 3840x2100 work area)', () => {

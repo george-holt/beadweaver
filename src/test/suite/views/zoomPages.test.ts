@@ -26,6 +26,34 @@ suite('Ctrl+wheel zoom on every Beadweaver page', () => {
     });
   }
 
+  // bw-vzhd.22: since bw-aabv the shipped bundle is minified, which renames installZoom/keepZoom inside their own
+  // toString() text; a page script that then calls either by its source name threw a ReferenceError before its own
+  // button handlers attached, so every scripted page's buttons were dead in the built extension.
+  test('ZOOM_SOURCE still installs the zoom, and keepZoom still resolves, when html.ts is minified as dist/ is built', () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const esbuild = require('esbuild') as typeof import('esbuild');
+    const out = esbuild.buildSync({
+      entryPoints: [path.join(ROOT, 'src', 'views', 'html.ts')],
+      bundle: true,
+      write: false,
+      format: 'cjs',
+      platform: 'node',
+      minify: true,
+    });
+    const mod = { exports: {} as { ZOOM_SOURCE?: string } };
+    new Function('module', 'exports', 'require', out.outputFiles[0].text)(mod, mod.exports, require);
+    const source = mod.exports.ZOOM_SOURCE;
+    assert.ok(source && !source.includes('function installZoom('), 'the minified build renames the function, as dist/ does');
+    let state: unknown = { zoom: 1.5 };
+    const vscodeApi = { getState: () => state, setState: (s: unknown) => (state = s) };
+    const win = { addEventListener: () => undefined };
+    const doc = { documentElement: { style: {} as { zoom?: string } } };
+    const page = `${source}\nreturn keepZoom(vscode, { centre: 'x' });`;
+    const kept = new Function('vscode', 'window', 'document', page)(vscodeApi, win, doc) as { zoom?: number; centre?: string };
+    assert.strictEqual(doc.documentElement.style.zoom, '1.5', 'installZoom ran and applied the saved zoom');
+    assert.deepStrictEqual(kept, { centre: 'x', zoom: 1.5 });
+  });
+
   test('the Dispatch page (Queue and Graph) installs the same zoom and keeps it when it saves its own state', () => {
     const src = fs.readFileSync(path.join(ROOT, 'webview', 'dispatch', 'index.tsx'), 'utf8');
     assert.ok(/installZoom\(vscode, window, document\)/.test(src));

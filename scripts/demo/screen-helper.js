@@ -313,8 +313,9 @@ function moveWindowFromEnv(env = process.env, moveFn = moveWindowToRect, cursorF
     return;
   }
   let physical;
+  let offscreen = false;
   try {
-    physical = JSON.parse(env.BW_DEMO_SCREEN_RECT).physical;
+    ({ physical, offscreen = false } = JSON.parse(env.BW_DEMO_SCREEN_RECT));
   } catch (err) {
     console.warn(`screen-helper: BW_DEMO_SCREEN_RECT is not valid JSON (${err.message})`);
     return;
@@ -329,6 +330,8 @@ function moveWindowFromEnv(env = process.env, moveFn = moveWindowToRect, cursorF
     console.warn(`screen-helper: failed to move window: ${err.message}`);
     return;
   }
+  // A window parked off screen (offscreenEnv) is out of the way; the person's cursor stays where they left it.
+  if (offscreen) return;
   // bw-vzhd.19: parked at the window's own top-left corner pixel (frame chrome, not a control) rather than left
   // wherever it was -- a promo recording must never show the cursor idling mid-screen with a busy icon.
   try {
@@ -338,7 +341,19 @@ function moveWindowFromEnv(env = process.env, moveFn = moveWindowToRect, cursorF
   }
 }
 
+/**
+ * For a run nobody needs to watch (bw-vzhd.22: a promo dry run): the window parked just past the right edge of the
+ * rightmost screen, where it keeps rendering (DevTools reads and screenshots still work) but sits on no monitor, so
+ * it never covers the person's work. `{}` when no screens are reported: the window then stays where it opens.
+ */
+function offscreenEnv(screens) {
+  if (!screens || screens.length === 0) return {};
+  const right = Math.max(...screens.map((s) => s.x + s.width));
+  const top = Math.min(...screens.map((s) => s.y));
+  return { BW_DEMO_SCREEN_RECT: JSON.stringify({ physical: { x: right + 100, y: top, width: 1600, height: 1000 }, offscreen: true }) };
+}
+
 module.exports = {
   getScreens, getDxgiOutputs, byX, expectedDipRect, pickTargetRect, screenEnvFor, formatScreenList, moveWindowToRect, moveCursorTo,
-  DEFAULT_SCREEN_INDEX, resolveScreenEnv, moveWindowFromEnv, outerRectFor,
+  DEFAULT_SCREEN_INDEX, resolveScreenEnv, moveWindowFromEnv, outerRectFor, offscreenEnv,
 };

@@ -205,3 +205,26 @@ test('outerRectFor leaves the rect unchanged when the window has no invisible bo
   const r = { left: 0, top: 0, right: 1920, bottom: 1040 };
   assert.deepEqual(outerRectFor(target, r, r), target);
 });
+
+// bw-vzhd.22: a dry run's window is out of the way, parked just past the rightmost screen, still rendering.
+test('offscreenEnv parks the window past the right edge of the rightmost screen, marked offscreen', () => {
+  const { offscreenEnv } = require('./screen-helper.js');
+  const rect = JSON.parse(offscreenEnv(SCREENS).BW_DEMO_SCREEN_RECT);
+  assert.equal(rect.offscreen, true);
+  assert.ok(rect.physical.x >= 5760 + 3840, `x ${rect.physical.x} is past every screen`);
+  assert.ok(rect.physical.width >= 1280 && rect.physical.height >= 800, 'big enough for the cockpit to lay out');
+});
+
+test('offscreenEnv with no screens reported returns {} (the window stays where it opens)', () => {
+  const { offscreenEnv } = require('./screen-helper.js');
+  assert.deepEqual(offscreenEnv([]), {});
+});
+
+test('moveWindowFromEnv moves a parked window but leaves the cursor alone', () => {
+  const { offscreenEnv } = require('./screen-helper.js');
+  const moves = [];
+  const cursor = [];
+  moveWindowFromEnv({ ...offscreenEnv(SCREENS), BW_DEMO_STORAGE: 'p' }, (s, r) => (moves.push(r), { ok: true }), (x, y) => cursor.push([x, y]));
+  assert.equal(moves.length, 1);
+  assert.deepEqual(cursor, []);
+});

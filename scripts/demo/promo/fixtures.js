@@ -12,6 +12,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { BD } = require('../../seed-bw-demo.js');
+const { installKit } = require('../../kit/install.js');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 
@@ -77,4 +78,20 @@ function addConflictPair(demo, idA, idB) {
   });
 }
 
-module.exports = { commitDispatchCommand, addBead, addReadyBeads, addConflictPair };
+/**
+ * The kit (scripts/kit/install.js, from this repo's kit/) installed and committed into `demo`, with
+ * `.claude/kit/config.json` opting into `rules` of forbidden-actions-guard.js (bw-vzhd.22 promo shot 8). A bw-demo
+ * workspace carries no policy of its own, so without this no guard would deny anything there: the denial the shot
+ * films is then this workspace's own configured guard, the same files and hook entries a repo that installs the
+ * kit gets.
+ */
+function installPolicyKit(demo, rules) {
+  installKit(path.join(ROOT, 'kit'), demo);
+  const configFile = path.join(demo, '.claude', 'kit', 'config.json');
+  const config = fs.existsSync(configFile) ? JSON.parse(fs.readFileSync(configFile, 'utf8')) : {};
+  fs.writeFileSync(configFile, `${JSON.stringify({ ...config, forbiddenActions: rules }, null, 2)}\n`);
+  git(demo, 'add', '-A');
+  git(demo, 'commit', '-q', '-m', 'Install the kit with forbiddenActions for the promo capture');
+}
+
+module.exports = { commitDispatchCommand, addBead, addReadyBeads, addConflictPair, installPolicyKit };

@@ -7,7 +7,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-const { commitDispatchCommand } = require('./fixtures.js');
+const { commitDispatchCommand, installPolicyKit } = require('./fixtures.js');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 
@@ -41,4 +41,16 @@ test('commitDispatchCommand is a no-op when the workspace already has the same /
   git(dir, 'commit', '-q', '-m', 'baseline with commands');
   assert.doesNotThrow(() => commitDispatchCommand(dir));
   assert.strictEqual(commits(dir), 2);
+});
+
+// bw-vzhd.22 shot 8: the policy the guard enforces is the workspace's own, committed so a bead worktree carries it too.
+test('installPolicyKit commits the kit with forbiddenActions opted in, leaving a clean tree', () => {
+  const dir = repo();
+  installPolicyKit(dir, ['force-push']);
+  const config = JSON.parse(fs.readFileSync(path.join(dir, '.claude', 'kit', 'config.json'), 'utf8'));
+  assert.deepStrictEqual(config.forbiddenActions, ['force-push']);
+  assert.ok(fs.existsSync(path.join(dir, '.claude', 'kit', 'hooks', 'forbidden-actions-guard.js')));
+  assert.match(fs.readFileSync(path.join(dir, '.claude', 'settings.json'), 'utf8'), /forbidden-actions-guard/);
+  assert.strictEqual(commits(dir), 2);
+  assert.strictEqual(git(dir, 'status', '--porcelain'), '');
 });

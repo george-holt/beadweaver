@@ -22,3 +22,28 @@ test('ruleCovers matches the Bash(<cmd>:*) and Bash(<cmd> *) rule shapes permiss
   assert.ok(!ruleCovers('Read', 'git status'), 'a rule with no Bash()/PowerShell() body covers nothing');
   assert.ok(!ruleCovers('Bash(git commit:*)', 'git push origin main'));
 });
+
+// bw-vzhd.22 promo shot 8: the forbidden command is judged by the workspace's own PreToolUse guards, never run.
+test("attemptForbidden prints the tool call and the real guard's denial, and refuses to pretend when nothing denies", () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { execFileSync } = require('node:child_process');
+  const { attemptForbidden } = require('./fake-terminal-session');
+  const { installPolicyKit } = require('./promo/fixtures');
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'fake-forbidden-'));
+  const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@localhost', ...a], { cwd: dir, encoding: 'utf8' });
+  try {
+    git('init', '-q', '-b', 'main');
+    git('commit', '-q', '--allow-empty', '-m', 'root');
+    assert.throws(() => attemptForbidden(dir, 'git push --force origin main', () => {}), /no PreToolUse hook denied/);
+    installPolicyKit(dir, ['force-push']);
+    const lines = [];
+    attemptForbidden(dir, 'git push --force origin main', (s) => lines.push(s));
+    assert.ok(lines.includes('● Bash(git push --force origin main)'), lines.join('\n'));
+    assert.ok(lines.some((l) => /^ {2}⎿ {2}PreToolUse:Bash hook denied this tool: Force-pushing is forbidden here/.test(l)), lines.join('\n'));
+    assert.ok(lines.some((l) => /\[rule:forbidden-actions-guard\/force-push kit:/.test(l)), lines.join('\n'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

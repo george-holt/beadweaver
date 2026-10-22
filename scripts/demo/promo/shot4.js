@@ -2,14 +2,15 @@
 'use strict';
 
 /*
- * Promo capture shot 4 (bw-vzhd.13): "Look up only when an agent asks." A dispatched bead whose scripted session
- * asks a question (BW_FAKE_ASK) instead of building, landing in Needs you.
+ * Promo capture shot 4 (bw-vzhd.13, rev 2 bw-vzhd.22): "No windows to watch. It comes forward when it needs you." A
+ * dispatched bead's background session (promo-ask-session.js) asks one question through the real ask MCP server; it
+ * comes forward under Needs you on the Now tab and is answered in the Ask form, and the session then finishes.
  *
  *   node scripts/demo/promo/shot4.js [--out <dir>] [--record] [--keep]
  */
 
 const { addBead } = require('./fixtures.js');
-const { runPromoScenario, parseShotArgs, scratchOutDir } = require('./harness.js');
+const { runPromoScenario, parseShotArgs, scratchOutDir, askSessionSettings } = require('./harness.js');
 
 const BEAD = 'demo-promo-s4';
 
@@ -29,7 +30,8 @@ async function main(argv) {
       });
       return { bead: BEAD };
     },
-    env: { BW_FAKE_ASK: BEAD, BW_PROMO_BEAD: BEAD },
+    env: { BW_PROMO_BEAD: BEAD },
+    settings: ({ sessionLog }) => askSessionSettings({ log: sessionLog }),
     out,
     record: args.record,
     keep: args.keep,

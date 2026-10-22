@@ -152,12 +152,16 @@ function bd(args, cwd) {
   return JSON.parse(r.stdout);
 }
 
-/** Every bead's `[id, commentTexts[]]` in `workspace`, read through `bd` (every status: closed beads can still carry events). */
-function readWorkspaceComments(workspace) {
-  const beads = bd(['list', '--all', '--json'], workspace);
-  return beads.map((b) => {
-    const rows = bd(['comments', b.id, '--json'], workspace);
-    return [b.id, rows.map((r) => (typeof r.text === 'string' ? r.text : ''))];
+/**
+ * Every bead's `[id, commentTexts[]]` in `workspace`, read through `bd` (every status: closed beads can still carry
+ * events), or only the beads in `ids` when given (bw-vzhd.22: a promo shot's own beads, one bd call each, rather
+ * than every bead in the workspace).
+ */
+function readWorkspaceComments(workspace, ids) {
+  const beadIds = ids ?? bd(['list', '--all', '--json'], workspace).map((b) => b.id);
+  return beadIds.map((id) => {
+    const rows = bd(['comments', id, '--json'], workspace);
+    return [id, rows.map((r) => (typeof r.text === 'string' ? r.text : ''))];
   });
 }
 

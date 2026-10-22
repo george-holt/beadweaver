@@ -27,18 +27,28 @@ export function autoAcceptDispatchPolicy(): void {
  * (src/test/demo/index.ts, bw-jbdn) never catches one raised later, mid-scenario -- it is swallowed here instead,
  * at the only place every one of them has to pass through.
  */
+/** Every toast `suppressNotificationToasts` swallowed, oldest first: off screen, but still evidence when a step fails. */
+export const suppressedToasts: string[] = [];
+
 export function suppressNotificationToasts(): void {
   const win = vscode.window as unknown as {
     showInformationMessage: (...a: unknown[]) => Thenable<unknown>;
     showWarningMessage: (...a: unknown[]) => Thenable<unknown>;
   };
-  win.showInformationMessage = () => Promise.resolve(undefined);
+  win.showInformationMessage = (message: unknown) => {
+    suppressedToasts.push(String(message));
+    return Promise.resolve(undefined);
+  };
   // Warning toasts too (e.g. mergeWatcher.ts's "merged, acceptance criteria not confirmed", raised by a watcher pass
   // racing the merge queue's own close). Modal dialogs and the dispatch-policy question still go to whatever
   // answered them before (autoAcceptDispatchPolicy, when called first): only a non-modal toast is swallowed.
   const warn = win.showWarningMessage.bind(vscode.window);
   win.showWarningMessage = (message: unknown, ...rest: unknown[]) => {
     const modal = rest.some((r) => typeof r === 'object' && r !== null && (r as { modal?: boolean }).modal === true);
-    return modal || message === DISPATCH_POLICY_MESSAGE ? warn(message, ...rest) : Promise.resolve(undefined);
+    if (modal || message === DISPATCH_POLICY_MESSAGE) {
+      return warn(message, ...rest);
+    }
+    suppressedToasts.push(String(message));
+    return Promise.resolve(undefined);
   };
 }

@@ -1266,6 +1266,8 @@
     "demo:promo-shot3": "npm run compile && npm run compile:tests && node scripts/demo/promo/shot3.js",
     "demo:promo-shot4": "npm run compile && npm run compile:tests && node scripts/demo/promo/shot4.js",
     "demo:promo-shot5": "npm run compile && npm run compile:tests && node scripts/demo/promo/shot5.js",
+    "demo:promo-shot7": "npm run compile && npm run compile:tests && node scripts/demo/promo/shot7.js",
+    "demo:promo-shot8": "npm run compile && npm run compile:tests && node scripts/demo/promo/shot8.js",
     "demo:sling-preview": "npm run compile && npm run compile:tests && node scripts/demo/run-sling-preview-demo.js",
     "demo:decision": "npm run compile && npm run compile:tests && node scripts/demo/run-decision-demo.js",
     "demo:rev4-conformance": "npm run compile && npm run compile:tests && node scripts/demo/run-rev4-conformance-demo.js",

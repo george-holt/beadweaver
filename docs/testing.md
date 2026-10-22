@@ -602,6 +602,11 @@ non-test script under `scripts/` creates a `bw-*` temp folder with a bare `mkdte
   the sweep to clear once old. The clean-install harness's default `--out` folder in temp does go with the run: name
   an `--out <dir>` to keep its event streams. For the sealed run, the setting is read
   before the environment is sealed (`BW_KEEP_TEMP` is not on its allowlist).
+- **A promo shot's dry run is off screen** (bw-vzhd.22): `node scripts/demo/promo/shotN.js` without `--record` parks
+  its VS Code window just past the right edge of the rightmost monitor (`screen-helper.js` `offscreenEnv`), where it
+  keeps rendering for the scenario's DevTools reads but covers nobody's work, and leaves the cursor alone; it still
+  shows for a few seconds at launch before it is moved. `BW_PROMO_VISIBLE=1` leaves it where VS Code opens it, to
+  watch; `--record` places it on the promo screen as before.
 - **A kill runs no exit handler** (Ctrl-C, a closed terminal, `taskkill`), and kit tests and ad-hoc scripts outside
   `scripts/` do not use the helper. For what those leave there is the sweep:
 

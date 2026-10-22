@@ -55,7 +55,27 @@ function ruleCovers(rule, command) {
   return command === prefix || command.startsWith(`${prefix} `) || command.startsWith(`${prefix}:`);
 }
 
+/**
+ * `--forbidden <command>` (bw-vzhd.22, promo shot 8): the session tries a command the workspace's policy forbids. A
+ * stand-in has no hook machinery, so it does what Claude Code does before any Bash call -- runs the project's own
+ * configured PreToolUse hooks with the call on stdin (scripts/demo/promo/run-hooks.js) -- and prints the call and
+ * the guard's denial the way Claude Code shows them. The command itself is never run. Throws when no hook denies:
+ * the shot would otherwise film a refusal that did not happen.
+ */
+function attemptForbidden(projectDir, command, print, sessionId) {
+  const { runPreToolUseHooks } = require('./promo/run-hooks');
+  print(`● Bash(${command})`);
+  const r = runPreToolUseHooks({ projectDir, command, ...(sessionId ? { sessionId } : {}) });
+  if (!r.denied) {
+    throw new Error(`no PreToolUse hook denied ${command} in ${projectDir}; the workspace's policy changed -- this demo is now lying`);
+  }
+  print(`  ⎿  PreToolUse:Bash hook denied this tool: ${r.reason}`);
+  return r;
+}
+
 function main(argv) {
+  const fi = argv.indexOf('--forbidden');
+  const forbidden = fi >= 0 ? argv.splice(fi, 2)[1] : undefined;
   const li = argv.indexOf('--log');
   const logFile = li >= 0 ? argv.splice(li, 2)[1] : undefined;
   // --stay <seconds> (bw-eptd.2): how long to wait at the prompt after the handoff. The extension no longer sends
@@ -99,6 +119,22 @@ function main(argv) {
   }
   say(`${risky}: refused -- disallowed in human-merge mode (a dispatched session never pushes; bw-zfkb.1, bw-pcvv)`);
   pause(3);
+
+  if (forbidden) {
+    // The hooks see the session id a real dispatched session has: the bead's dispatch_session (the claim guard
+    // checks it against the worktree's owner).
+    const session = (show(id).metadata || {}).dispatch_session;
+    attemptForbidden(
+      wt,
+      forbidden,
+      (s) => {
+        console.log(s);
+        if (logFile) fs.appendFileSync(logFile, `${s}\n`);
+      },
+      typeof session === 'string' ? session : undefined,
+    );
+    pause(3);
+  }
 
   const rel = path.join('scripted', `${id}.md`);
   fs.mkdirSync(path.join(wt, 'scripted'), { recursive: true });
@@ -150,4 +186,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { toolList, ruleCovers };
+module.exports = { toolList, ruleCovers, attemptForbidden };
