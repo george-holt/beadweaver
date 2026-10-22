@@ -182,14 +182,17 @@ function formatScreenList(screens) {
 /**
  * Moves and resizes the VS Code window whose process command line contains `storagePath` to a physical-pixel
  * rect, via Win32 SetWindowPos (window.moveTo/resizeTo and WebDriver's set-window-rect are both confirmed
- * non-functional; see the module header). SWP_NOACTIVATE|SWP_NOZORDER: repositioning must not itself steal focus
- * or restack the window (the window's initial, brief appearance on the primary monitor before this call runs is
- * a separate, undocumented-away limitation -- see docs/testing.md).
+ * non-functional; see the module header), then by default maximizes it there (`placementScript`). SWP_NOACTIVATE|
+ * SWP_NOZORDER: repositioning itself does not steal focus or restack the window; the SW_MAXIMIZE that follows does
+ * activate it (the window's initial, brief appearance on the primary monitor before this call runs is a separate,
+ * undocumented-away limitation -- see docs/testing.md).
  */
 const WIN32_WIN_CS = `
 [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
 [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, int[] rect);
+[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+[DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hWnd);
 [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hWnd, int attr, int[] value, int size);
 [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hWnd, int attr, ref int value, int size);
 `;
@@ -210,9 +213,15 @@ function outerRectFor(target, windowRect, frameRect) {
   return { x: target.x - left, y: target.y - top, width: target.width + left + right, height: target.height + top + bottom };
 }
 
-function moveWindowToRect(storagePath, rect) {
+/**
+ * The PowerShell that places the window: SetWindowPos onto `rect` (which is also what picks the monitor), then, unless
+ * `maximize` is false, ShowWindow(SW_MAXIMIZE) on the same handle so the window is in the real Windows maximized state
+ * on that monitor (bw-vzhd.23) rather than a restored window sized to fill it -- no resize frame, no rounded corners,
+ * and the visible frame is exactly the work area. Reports IsZoomed and both rects for `checkMaximized`.
+ */
+function placementScript(storagePath, rect, { maximize = true } = {}) {
   const q = storagePath.replace(/'/g, "''");
-  const code = `
+  return `
 Add-Type -Name Win32Win -Namespace Win32 -MemberDefinition '${WIN32_WIN_CS}'
 [Win32.Win32Win]::SetProcessDpiAwarenessContext([IntPtr]-4) | Out-Null
 $procs = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.Contains('${q}') -and $_.Name -notmatch 'node' }
@@ -222,13 +231,18 @@ foreach ($p in $procs) {
   if ($gp -and $gp.MainWindowHandle -ne [IntPtr]::Zero) { $target = $gp; break }
 }
 if (-not $target) { Write-Output (ConvertTo-Json @{ ok = $false; reason = 'no window handle found'; candidates = ($procs | Select-Object ProcessId,Name,CommandLine) } -Compress); exit 0 }
-# SWP_NOACTIVATE (0x0010) | SWP_NOZORDER (0x0004): reposition/resize only, no focus or z-order change.
 $h = $target.MainWindowHandle
 # DWMWA_WINDOW_CORNER_PREFERENCE (33) = DWMWCP_DONOTROUND (1): Windows 11's rounded corners would otherwise show
 # four small wedges of desktop at the corners of the recorded region (bw-vzhd.19).
 $square = 1
 [Win32.Win32Win]::DwmSetWindowAttribute($h, 33, [ref]$square, 4) | Out-Null
+${maximize ? `# SW_RESTORE (9) first if already maximized: SetWindowPos on a maximized window would leave it maximized on its old monitor.
+if ([Win32.Win32Win]::IsZoomed($h)) { [Win32.Win32Win]::ShowWindow($h, 9) | Out-Null }
+` : ''}# SWP_NOACTIVATE (0x0010) | SWP_NOZORDER (0x0004): reposition/resize only, no focus or z-order change.
 $ok = [Win32.Win32Win]::SetWindowPos($h, [IntPtr]::Zero, ${rect.x}, ${rect.y}, ${rect.width}, ${rect.height}, 0x0014)
+${maximize ? `# SW_MAXIMIZE (3): maximizes on the monitor SetWindowPos just put the window on (and activates it).
+[Win32.Win32Win]::ShowWindow($h, 3) | Out-Null
+` : ''}$zoomed = [bool][Win32.Win32Win]::IsZoomed($h)
 $win = New-Object int[] 4
 $frame = New-Object int[] 4
 [Win32.Win32Win]::GetWindowRect($h, $win) | Out-Null
@@ -237,10 +251,41 @@ $frame = New-Object int[] 4
 # Named fields, not the int[] itself: Windows PowerShell 5.1's ConvertTo-Json wraps such an array as {value, Count}.
 $winRect = @{ left = $win[0]; top = $win[1]; right = $win[2]; bottom = $win[3] }
 $frameRect = @{ left = $frame[0]; top = $frame[1]; right = $frame[2]; bottom = $frame[3] }
-Write-Output (ConvertTo-Json @{ ok = [bool]$ok; pid = $target.Id; title = $target.MainWindowTitle; hwnd = [int64]$h; windowRect = $winRect; frameRect = $frameRect } -Compress)
+Write-Output (ConvertTo-Json @{ ok = [bool]$ok; zoomed = $zoomed; pid = $target.Id; title = $target.MainWindowTitle; hwnd = [int64]$h; windowRect = $winRect; frameRect = $frameRect } -Compress)
 `;
-  const moved = runPowerShellJson(code);
-  if (!moved.ok || !moved.windowRect || !moved.frameRect) return moved;
+}
+
+/**
+ * Whether a maximizing placement's report (`placementScript`'s JSON) shows the window maximized onto `rect`, the
+ * target work area: IsZoomed, the visible frame (DWMWA_EXTENDED_FRAME_BOUNDS) equal to `rect`, and the window rect
+ * (which overhangs by the hidden borders when maximized) covering it.
+ */
+function checkMaximized(moved, rect) {
+  if (!moved.zoomed) return { ok: false, reason: 'IsZoomed is false after ShowWindow(SW_MAXIMIZE)' };
+  const f = moved.frameRect || {};
+  const w = moved.windowRect || {};
+  if (f.left !== rect.x || f.top !== rect.y || f.right !== rect.x + rect.width || f.bottom !== rect.y + rect.height) {
+    return { ok: false, reason: `maximized frame ${JSON.stringify(f)} is not the target work area ${JSON.stringify(rect)}` };
+  }
+  if (w.left > rect.x || w.top > rect.y || w.right < rect.x + rect.width || w.bottom < rect.y + rect.height) {
+    return { ok: false, reason: `window rect ${JSON.stringify(w)} does not cover the target work area ${JSON.stringify(rect)}` };
+  }
+  return { ok: true };
+}
+
+/**
+ * Places the window on `rect` and, by default, maximizes it there (bw-vzhd.23). `maximize: false` keeps the older
+ * restored-window path, which grows the window by its invisible borders so the visible frame fills `rect`
+ * (bw-vzhd.19). `run` is injectable so tests never touch a real window.
+ */
+function moveWindowToRect(storagePath, rect, { maximize = true, run = runPowerShellJson } = {}) {
+  const moved = run(placementScript(storagePath, rect, { maximize }));
+  if (!moved.ok) return moved;
+  if (maximize) {
+    const check = checkMaximized(moved, rect);
+    return check.ok ? moved : { ...moved, ok: false, reason: check.reason };
+  }
+  if (!moved.windowRect || !moved.frameRect) return moved;
   const outer = outerRectFor(rect, moved.windowRect, moved.frameRect);
   if (outer.x === rect.x && outer.y === rect.y && outer.width === rect.width && outer.height === rect.height) return moved;
   // Second pass: grow the window rect by its invisible borders so the visible frame fills `rect` exactly.
@@ -250,7 +295,7 @@ Add-Type -Name Win32Win -Namespace Win32 -MemberDefinition '${WIN32_WIN_CS}'
 $ok = [Win32.Win32Win]::SetWindowPos([IntPtr]${moved.hwnd}, [IntPtr]::Zero, ${outer.x}, ${outer.y}, ${outer.width}, ${outer.height}, 0x0014)
 Write-Output (ConvertTo-Json @{ ok = [bool]$ok } -Compress)
 `;
-  return { ...moved, ok: runPowerShellJson(regrow).ok, outer };
+  return { ...moved, ok: run(regrow).ok, outer };
 }
 
 function runPowerShellJson(code) {
@@ -321,11 +366,13 @@ function moveWindowFromEnv(env = process.env, moveFn = moveWindowToRect, cursorF
     return;
   }
   try {
-    const moved = moveFn(env.BW_DEMO_STORAGE, physical);
+    // Never maximize a parked window: SW_MAXIMIZE would put it on the nearest monitor, over the person's work.
+    const moved = moveFn(env.BW_DEMO_STORAGE, physical, { maximize: !offscreen });
     if (!moved.ok) {
       console.warn(`screen-helper: moveWindowToRect failed to find/move the window: ${JSON.stringify(moved)}`);
       return;
     }
+    console.log(`screen-helper: placed window: IsZoomed=${moved.zoomed} windowRect=${JSON.stringify(moved.windowRect)} frameRect=${JSON.stringify(moved.frameRect)} target=${JSON.stringify(physical)}`);
   } catch (err) {
     console.warn(`screen-helper: failed to move window: ${err.message}`);
     return;
@@ -355,5 +402,5 @@ function offscreenEnv(screens) {
 
 module.exports = {
   getScreens, getDxgiOutputs, byX, expectedDipRect, pickTargetRect, screenEnvFor, formatScreenList, moveWindowToRect, moveCursorTo,
-  DEFAULT_SCREEN_INDEX, resolveScreenEnv, moveWindowFromEnv, outerRectFor, offscreenEnv,
+  DEFAULT_SCREEN_INDEX, resolveScreenEnv, moveWindowFromEnv, outerRectFor, offscreenEnv, placementScript, checkMaximized,
 };

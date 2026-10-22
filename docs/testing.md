@@ -983,7 +983,14 @@ default, which is easy to mistake for the override having worked.
 - **Mechanism**: `resolveScreenEnv()` is the one function every launch site calls to get the env vars for a run
   (`BW_DEMO_SCREEN_RECT`, the target monitor's rect). Inside the launched window, `moveWindowFromEnv()` reads it
   back, matched to the right window via `BW_DEMO_STORAGE` (the `--user-data-dir`/`--storage` that same launch
-  passed), and does a native Win32 `SetWindowPos` call on its own OS handle -- not a browser API. It needs the
+  passed), and does a native Win32 `SetWindowPos` call on its own OS handle -- not a browser API -- which puts the
+  window on the target monitor, then `ShowWindow(SW_MAXIMIZE)` on the same handle (bw-vzhd.23), so the window is in
+  the real Windows maximized state there: no resize frame, no rounded corners, and its visible frame is exactly the
+  work area (the promo capture region). The placement is checked, not assumed: `IsZoomed`, the visible frame
+  (`DWMWA_EXTENDED_FRAME_BOUNDS`) equal to the work area, and the window rect covering it (`checkMaximized`); a
+  miss is reported as `ok: false` like a window that was not found. `moveWindowToRect(..., { maximize: false })`
+  keeps the older restored-window fill (bw-vzhd.19's border regrow); `moveWindowFromEnv` uses it for a window parked
+  off screen (`offscreenEnv`, bw-vzhd.22), which SW_MAXIMIZE would pull back onto the nearest monitor. It needs the
   screen list in *physical* pixels and each monitor's real scale factor, which requires asking Windows as a
   Per-Monitor-V2 DPI *aware* process (`SetProcessDpiAwarenessContext`); a plain, DPI-unaware query returns
   origins and sizes in inconsistent units and must not be used for this. Confirmed working moving onto both a
@@ -1000,7 +1007,9 @@ default, which is easy to mistake for the override having worked.
   (`expectedDipRect`). This only accounts for a single horizontal row of monitors; a stacked or mixed arrangement
   is not handled.
 - **Focus**: the `SetWindowPos` call itself does not steal focus or restack the window
-  (`SWP_NOACTIVATE | SWP_NOZORDER`). It does **not** prevent the window's initial, brief appearance on the
+  (`SWP_NOACTIVATE | SWP_NOZORDER`), but the `ShowWindow(SW_MAXIMIZE)` after it activates the launched window
+  (bw-vzhd.23); for a promo recording that is wanted, since other windows on that monitor would otherwise be
+  recorded over it. Placement does **not** prevent the window's initial, brief appearance on the
   primary monitor at launch, a second or two before it is moved -- that first flash is VS Code's own startup
   placement and nothing in this mechanism suppresses it (bw-zdns looked again for a way to avoid it -- no
   `launchArgs`/window-position setting in any of `--user-data-dir`'s settings or VS Code's own CLI flags

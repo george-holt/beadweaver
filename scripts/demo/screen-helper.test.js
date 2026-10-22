@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const {
   pickTargetRect, expectedDipRect, screenEnvFor, formatScreenList, byX,
   DEFAULT_SCREEN_INDEX, resolveScreenEnv, moveWindowFromEnv, outerRectFor,
+  placementScript, checkMaximized, moveWindowToRect,
 } = require('./screen-helper.js');
 
 // This user's real three-monitor layout (bw-jgbf close reason): primary 4K@150% at x=0, a 1080p@100% screen at
@@ -227,4 +228,86 @@ test('moveWindowFromEnv moves a parked window but leaves the cursor alone', () =
   moveWindowFromEnv({ ...offscreenEnv(SCREENS), BW_DEMO_STORAGE: 'p' }, (s, r) => (moves.push(r), { ok: true }), (x, y) => cursor.push([x, y]));
   assert.equal(moves.length, 1);
   assert.deepEqual(cursor, []);
+});
+
+// bw-vzhd.23 x bw-vzhd.22: SW_MAXIMIZE on a window parked past every screen would maximize it onto the nearest
+// monitor, over the person's work -- a parked window is placed restored; an on-screen one is maximized.
+test('moveWindowFromEnv: a parked (offscreen) window is moved with maximize:false, an on-screen one with maximize:true', () => {
+  const { offscreenEnv } = require('./screen-helper.js');
+  const opts = [];
+  const moveFn = (s, r, o) => (opts.push(o), { ok: true });
+  moveWindowFromEnv({ ...offscreenEnv(SCREENS), BW_DEMO_STORAGE: 'p' }, moveFn, () => {});
+  moveWindowFromEnv({ BW_DEMO_SCREEN_RECT: JSON.stringify({ physical: { x: 0, y: 0, width: 1, height: 1 } }), BW_DEMO_STORAGE: 'p' }, moveFn, () => {});
+  assert.deepEqual(opts, [{ maximize: false }, { maximize: true }]);
+});
+
+// bw-vzhd.23: a placement really maximizes the window (ShowWindow SW_MAXIMIZE) after SetWindowPos picks the monitor.
+const WORK = { x: 0, y: 0, width: 3840, height: 2100 };
+
+test('placementScript: ShowWindow(hwnd, SW_MAXIMIZE=3) comes after SetWindowPos, then IsZoomed is checked and reported', () => {
+  const ps = placementScript('C:\\x\\storage', WORK);
+  const setPos = ps.indexOf('::SetWindowPos($h,');
+  const maximize = ps.indexOf('::ShowWindow($h, 3)');
+  const zoomed = ps.lastIndexOf('::IsZoomed($h)'); // the first is the restore-if-already-maximized check
+  assert.ok(setPos >= 0, 'SetWindowPos call present');
+  assert.ok(maximize > setPos, 'ShowWindow(h, 3) after SetWindowPos');
+  assert.ok(zoomed > maximize, 'IsZoomed checked after ShowWindow');
+  assert.match(ps, /zoomed = \[bool\]/);
+  assert.match(ps, /public static extern bool ShowWindow\(IntPtr hWnd, int nCmdShow\)/);
+  assert.match(ps, /public static extern bool IsZoomed\(IntPtr hWnd\)/);
+});
+
+test('placementScript: an already-maximized window is restored (SW_RESTORE=9) before SetWindowPos moves it to the target monitor', () => {
+  const ps = placementScript('C:\\x\\storage', WORK);
+  const restore = ps.indexOf('::ShowWindow($h, 9)');
+  assert.ok(restore >= 0 && restore < ps.indexOf('::SetWindowPos($h,'));
+});
+
+test('placementScript with maximize: false keeps the restored-window path: no SW_MAXIMIZE', () => {
+  const ps = placementScript('C:\\x\\storage', WORK, { maximize: false });
+  assert.ok(!ps.includes('::ShowWindow($h, 3)'));
+  assert.ok(ps.includes('::SetWindowPos($h,'));
+});
+
+test('placementScript quotes a storage path with an apostrophe for the PowerShell string', () => {
+  assert.ok(placementScript("C:\\O'Brien\\s", WORK).includes("Contains('C:\\O''Brien\\s')"));
+});
+
+// A maximized 150% window on the primary 4K screen: GetWindowRect hangs 11px off every side, the visible frame is the work area.
+const MAXED = { ok: true, zoomed: true, windowRect: { left: -11, top: -11, right: 3851, bottom: 2111 }, frameRect: { left: 0, top: 0, right: 3840, bottom: 2100 } };
+
+test('checkMaximized: zoomed, frame equal to the work area and window rect covering it -> ok', () => {
+  assert.deepEqual(checkMaximized(MAXED, WORK), { ok: true });
+});
+
+test('checkMaximized: not zoomed -> not ok, with a reason', () => {
+  const r = checkMaximized({ ...MAXED, zoomed: false }, WORK);
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /IsZoomed/);
+});
+
+test('checkMaximized: zoomed on the wrong monitor (frame is not the target work area) -> not ok', () => {
+  const r = checkMaximized({ ...MAXED, frameRect: { left: 3840, top: 0, right: 5760, bottom: 1040 }, windowRect: { left: 3829, top: -11, right: 5771, bottom: 1051 } }, WORK);
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /work area/);
+});
+
+test('moveWindowToRect: a placement that did not end maximized reports ok:false the same way a failed move does', () => {
+  const r = moveWindowToRect('s', WORK, { run: () => ({ ...MAXED, zoomed: false, pid: 1, hwnd: 2 }) });
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /IsZoomed/);
+  assert.equal(r.pid, 1);
+});
+
+test('moveWindowToRect: a maximized placement returns ok with zoomed and both rects, and runs one script (no border regrow pass)', () => {
+  let calls = 0;
+  const r = moveWindowToRect('s', WORK, { run: () => { calls++; return { ...MAXED, pid: 1, hwnd: 2 }; } });
+  assert.equal(r.ok, true);
+  assert.equal(r.zoomed, true);
+  assert.equal(calls, 1);
+});
+
+test('moveWindowToRect: a not-found window is passed through unchanged', () => {
+  const nf = { ok: false, reason: 'no window handle found' };
+  assert.deepEqual(moveWindowToRect('s', WORK, { run: () => nf }), nf);
 });
