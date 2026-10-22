@@ -66,6 +66,24 @@ export const backendScenarios: ContractScenario[] = [
     },
   },
   {
+    title: 'update applies labels, status and metadata (typed-looking values stay strings) in one call, read back through show (bw-vzhd.14)',
+    run: async (backend) => {
+      const { id } = await backend.create({ title: 'batched update', priority: 2, issueType: 'task', labels: ['dispatch-queued'] });
+      await backend.update(id, {
+        addLabels: ['dispatch-running'],
+        removeLabels: ['dispatch-queued'],
+        status: 'in_progress',
+        metadata: { git_branch: `bead/${id}`, retry_count: '0', note: 'a value with spaces' },
+      });
+      const issue = await backend.show(id);
+      assert.deepStrictEqual(issue.labels, ['dispatch-running'], 'labels');
+      assert.strictEqual(issue.status, 'in_progress', 'status');
+      assert.strictEqual(issue.metadata?.git_branch, `bead/${id}`);
+      assert.strictEqual(issue.metadata?.retry_count, '0', 'stored as the string it was given');
+      assert.strictEqual(issue.metadata?.note, 'a value with spaces');
+    },
+  },
+  {
     title: 'addLabel then removeLabel round-trips through show',
     run: async (backend) => {
       const { id } = await backend.create({ title: 'labelled', priority: 2, issueType: 'task' });

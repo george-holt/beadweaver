@@ -47,7 +47,7 @@ import type { SessionMode } from './preferences';
 import { inert, SESSION_ID } from './retry';
 import { verifyLogPathOf } from './verify';
 
-export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'unsetMetadata' | 'setStatus'>;
+export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'update' | 'unsetMetadata' | 'setStatus'>;
 
 /** The terminal side. `open` may throw (`cwd` overrides the default directory); `focus` returns false when no live session terminal exists for the bead. */
 export interface SessionTerminals {
@@ -413,25 +413,19 @@ export class Launcher {
     onProgress?.('Repairing dependencies');
     await this.repairDependencies(id, workspace.path);
     const sessionId = this.newSessionId();
-    // What the launch has done so far, so a failure undoes exactly that and nothing else (bw-rdcs.14).
-    const done = { label: false, status: false, keys: [] as string[] };
-    const meta = async (key: string, value: string) => {
-      done.keys.push(key);
-      await this.backend.setMetadata(id, key, value);
+    // The claim, in one write (bw-vzhd.14): a bd write is ~0.5-1 s, and this was seven. One write also keeps the
+    // label from ever showing without `dispatch_started_at`, which the model's start grace keys on (bw-aakp). The
+    // dispatcher owns the bead from sling (bw-dafz): in_progress, its workspace and the session id it chose; a
+    // fresh sling is a fresh retry budget (bw-rdcs.5).
+    const metadata = {
+      [META_DISPATCH_STARTED_AT]: new Date().toISOString(),
+      git_branch: workspace.branch,
+      git_worktree_path: workspace.path,
+      [META_DISPATCH_SESSION]: sessionId,
+      [META_RETRY_COUNT]: '0',
     };
     try {
-      // Stamped before the label: the model's start grace keys on it, so the label never shows without it (bw-aakp).
-      await meta(META_DISPATCH_STARTED_AT, new Date().toISOString());
-      await this.backend.addLabel(id, LABEL_RUNNING);
-      done.label = true;
-      // The dispatcher owns the bead from sling (bw-dafz): in_progress, its workspace and the session id it chose.
-      await this.backend.setStatus(id, 'in_progress');
-      done.status = true;
-      await meta('git_branch', workspace.branch);
-      await meta('git_worktree_path', workspace.path);
-      await meta(META_DISPATCH_SESSION, sessionId);
-      // A fresh sling is a fresh retry budget (bw-rdcs.5).
-      await meta(META_RETRY_COUNT, '0');
+      await this.backend.update(id, { addLabels: [LABEL_RUNNING], status: 'in_progress', metadata });
       onProgress?.('Starting session');
       const command = this.commandFor(id, sessionId);
       if (this.sessionMode() === 'terminal') {
@@ -440,7 +434,7 @@ export class Launcher {
         this.terminals.startProcess(id, command, workspace.path);
       }
     } catch (err) {
-      const problems = await this.rollBack(id, target, done, workspace);
+      const problems = await this.rollBack(id, target, await this.claimed(id, target, LABEL_RUNNING, Object.keys(metadata)), workspace);
       if (problems.length > 0 && err instanceof Error) {
         err.message += ` (rollback incomplete: ${problems.join('; ')})`;
       }
@@ -510,20 +504,17 @@ export class Launcher {
     const workspace = await this.workspaces.ensure(id);
     await this.repairDependencies(id, workspace.path);
     const sessionId = this.newSessionId();
-    const done = { label: false, status: false, keys: [] as string[] };
-    const meta = async (key: string, value: string) => {
-      done.keys.push(key);
-      await this.backend.setMetadata(id, key, value);
+    // One write, as a fresh launch's claim (bw-vzhd.14): the bead is never briefly without a dispatch label, nor seen
+    // with two (bw-yyag), nor running without `dispatch_started_at` (bw-aakp).
+    const metadata = {
+      [META_DISPATCH_STARTED_AT]: new Date().toISOString(),
+      git_branch: workspace.branch,
+      git_worktree_path: workspace.path,
+      [META_DISPATCH_SESSION]: sessionId,
+      [META_RETRY_COUNT]: '0',
     };
     try {
-      await meta(META_DISPATCH_STARTED_AT, new Date().toISOString());
-      // One write: the bead is never briefly without a dispatch label, nor seen with two (bw-yyag).
-      await this.backend.relabel(id, LABEL_RUNNING, [LABEL_QUEUED]);
-      done.label = true;
-      await meta('git_branch', workspace.branch);
-      await meta('git_worktree_path', workspace.path);
-      await meta(META_DISPATCH_SESSION, sessionId);
-      await meta(META_RETRY_COUNT, '0');
+      await this.backend.update(id, { addLabels: [LABEL_RUNNING], removeLabels: [LABEL_QUEUED], metadata });
       const command = this.commandFor(id, sessionId);
       if (this.sessionMode() === 'terminal') {
         this.terminals.open(id, command, workspace.path);
@@ -531,13 +522,33 @@ export class Launcher {
         this.terminals.startProcess(id, command, workspace.path);
       }
     } catch (err) {
-      const problems = await this.rollBack(id, before, done, workspace, LABEL_RUNNING, LABEL_QUEUED);
+      const problems = await this.rollBack(id, before, await this.claimed(id, before, LABEL_RUNNING, Object.keys(metadata)), workspace, LABEL_RUNNING, LABEL_QUEUED);
       if (problems.length > 0 && err instanceof Error) {
         err.message += ` (rollback incomplete: ${problems.join('; ')})`;
       }
       throw err;
     }
     return { started: true };
+  }
+
+  /**
+   * What a claim's batched `update` actually left on the bead, for `rollBack` to undo (bw-vzhd.14): read back rather
+   * than assumed, since a failed update may have written all of it (the session open failed after), none of it (bd's
+   * one write refused) or, on a backend that cannot write it atomically, part of it. An unreadable bead is taken as
+   * fully claimed, so the rollback tries every step.
+   */
+  private async claimed(id: string, before: Issue, label: string, keys: string[]): Promise<{ label: boolean; status: boolean; keys: string[] }> {
+    try {
+      const now = await this.backend.show(id);
+      const had = (i: Issue, key: string) => i.metadata?.[key];
+      return {
+        label: (now.labels ?? []).includes(label) && !(before.labels ?? []).includes(label),
+        status: now.status !== before.status,
+        keys: keys.filter((k) => had(now, k) !== had(before, k)),
+      };
+    } catch {
+      return { label: true, status: before.status !== 'in_progress', keys };
+    }
   }
 
   /**

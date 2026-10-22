@@ -28,6 +28,11 @@ const { maybeStartCapture, finish } = require(path.join(__dirname, '..', '..', '
   finish(outDir: string, capture: unknown, demo: string, scenarioStart: string, ids?: string[]): Promise<Array<{ t: number; kind: string; beadId: string }>>;
 };
 
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { assertShotEvents } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'promo', 'shot-requirements.js')) as {
+  assertShotEvents(shot: number, events: Array<{ kind: string; beadId: string }>, opts?: { merged?: number }): Record<string, number>;
+};
+
 const DEMO = process.env.BW_DEMO_PATH ?? '';
 const OUT = process.env.BW_DEMO_OUT ?? '';
 const BEAD = process.env.BW_PROMO_BEAD ?? '';
@@ -77,8 +82,6 @@ suite("Promo capture shot 8: an agent's forbidden git action denied by the real 
     fs.writeFileSync(path.join(OUT, 'guard-denial.txt'), `${FORBIDDEN}\n${denial}\n`);
 
     const events = await finish(OUT, capture, DEMO, scenarioStart, [BEAD]);
-    const kinds = events.filter((e) => e.beadId === BEAD).map((e) => e.kind);
-    assert.ok(kinds.includes('dispatched'), `expected a dispatched event for ${BEAD}; got ${JSON.stringify(kinds)}`);
-    assert.ok(!kinds.includes('merged'), `${BEAD} must not merge in shot 8`);
+    assertShotEvents(8, events);
   });
 });

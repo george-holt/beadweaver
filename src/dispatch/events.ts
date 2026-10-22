@@ -148,18 +148,39 @@ export interface EventSink {
 export interface EventLogDeps {
   log: (line: string) => void;
   now: () => number;
+  /**
+   * Write in the background (bw-vzhd.14): `record` stamps the event and returns at once, and the comment writes run
+   * one after another, in the order recorded. Each is a bd write (~0.5-1 s), and a launch or a merge records a dozen,
+   * which awaited were most of a launch's time. Events are display only (the progress timeline), so nothing waits on one.
+   */
+  background?: boolean;
 }
 
 /** Writes events. `record` never rejects: a failed write is logged and the recorded action carries on. */
 export class EventLog {
+  private pending: Promise<void> = Promise.resolve();
+
   constructor(
     private readonly backend: Pick<IssueBackend, 'addComment'>,
     private readonly deps: EventLogDeps,
   ) {}
 
   async record(id: string, event: BeadEvent): Promise<void> {
+    const text = formatEvent(event, new Date(this.deps.now()).toISOString());
+    if (!this.deps.background) {
+      return this.write(id, event, text);
+    }
+    this.pending = this.pending.then(() => this.write(id, event, text));
+  }
+
+  /** Resolves once every background write recorded so far has been attempted. */
+  flush(): Promise<void> {
+    return this.pending;
+  }
+
+  private async write(id: string, event: BeadEvent, text: string): Promise<void> {
     try {
-      await this.backend.addComment(id, formatEvent(event, new Date(this.deps.now()).toISOString()));
+      await this.backend.addComment(id, text);
     } catch (err) {
       try {
         this.deps.log(`event log: could not record ${event.kind} event on ${id}: ${err instanceof Error ? err.message : String(err)}`);

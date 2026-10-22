@@ -31,6 +31,11 @@ const { maybeStartCapture, finish } = require(path.join(__dirname, '..', '..', '
   finish(outDir: string, capture: unknown, demo: string, scenarioStart: string, ids?: string[]): Promise<Array<{ t: number; kind: string; beadId: string }>>;
 };
 
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { assertShotEvents } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'promo', 'shot-requirements.js')) as {
+  assertShotEvents(shot: number, events: Array<{ kind: string; beadId: string }>, opts?: { merged?: number }): Record<string, number>;
+};
+
 const DEMO = process.env.BW_DEMO_PATH ?? '';
 const OUT = process.env.BW_DEMO_OUT ?? '';
 const BEAD = process.env.BW_PROMO_BEAD ?? '';
@@ -72,11 +77,7 @@ suite('Promo capture shot 2: graph reveal, then dispatch one bead into a hidden 
     await sleep(3000); // hold on Ready to merge for the footage
 
     const events = await finish(OUT, capture, DEMO, scenarioStart, [BEAD]);
-    const kinds = events.filter((e) => e.beadId === BEAD).map((e) => e.kind);
-    for (const kind of ['dispatched', 'running', 'verify-pass']) {
-      assert.ok(kinds.includes(kind), `expected a ${kind} event for ${BEAD}; got ${JSON.stringify(kinds)}`);
-    }
-    assert.ok(kinds.indexOf('dispatched') < kinds.indexOf('verify-pass'), 'dispatched comes before verify-pass');
-    assert.ok(!kinds.includes('merged') && !(await hasStateTo(DEMO, BEAD, 'merged')), `${BEAD} must not merge in shot 2: agents never merge`);
+    assertShotEvents(2, events);
+    assert.ok(!(await hasStateTo(DEMO, BEAD, 'merged')), `${BEAD} must not merge in shot 2: agents never merge`);
   });
 });

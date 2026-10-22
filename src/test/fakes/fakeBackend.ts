@@ -1,4 +1,4 @@
-import { BackendError, BeadComment, CreateIssueInput, Dependent, Issue, IssueBackend, TextField } from '../../backend/types';
+import { BackendError, BeadComment, CreateIssueInput, Dependent, Issue, IssueBackend, IssueChanges, TextField } from '../../backend/types';
 
 /**
  * An in-memory `IssueBackend` standing in for bd (bw-auda.2): the shared fake the backend contract
@@ -105,6 +105,23 @@ export class FakeIssueBackend implements IssueBackend {
   async setMetadata(id: string, key: string, value: string): Promise<void> {
     const issue = this.get(id);
     issue.metadata = { ...issue.metadata, [key]: value };
+  }
+
+  /** Through this fake's own writes, metadata then labels then status, so a subclass's call log or injected failure still applies. */
+  async update(id: string, changes: IssueChanges): Promise<void> {
+    this.get(id);
+    for (const [key, value] of Object.entries(changes.metadata ?? {})) {
+      await this.setMetadata(id, key, value);
+    }
+    for (const label of changes.addLabels ?? []) {
+      await this.addLabel(id, label);
+    }
+    for (const label of changes.removeLabels ?? []) {
+      await this.removeLabel(id, label);
+    }
+    if (changes.status !== undefined) {
+      await this.setStatus(id, changes.status);
+    }
   }
 
   async unsetMetadata(id: string, key: string): Promise<void> {

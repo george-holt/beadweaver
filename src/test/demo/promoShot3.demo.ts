@@ -18,8 +18,8 @@ interface Shown {
   labels?: string[];
 }
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const { hasLabel, hasStateTo, show, until } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'promo', 'bd-poll.js')) as {
-  hasLabel(cwd: string, id: string, label: string): Promise<boolean>;
+const { labelsOf, hasStateTo, show, until } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'promo', 'bd-poll.js')) as {
+  labelsOf(cwd: string, ids: string[]): Promise<Map<string, string[]>>;
   hasStateTo(cwd: string, id: string, to: string): Promise<boolean>;
   show(cwd: string, id: string): Promise<Shown>;
   until(what: string, pred: () => boolean | Promise<boolean>, ms?: number): Promise<void>;
@@ -28,6 +28,11 @@ const { hasLabel, hasStateTo, show, until } = require(path.join(__dirname, '..',
 const { maybeStartCapture, finish } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'promo', 'capture-and-export.js')) as {
   maybeStartCapture(outDir: string): { stop(): Promise<{ output: string; metaFile: string }> } | undefined;
   finish(outDir: string, capture: unknown, demo: string, scenarioStart: string, ids?: string[]): Promise<Array<{ t: number; kind: string; beadId: string }>>;
+};
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { assertShotEvents } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'promo', 'shot-requirements.js')) as {
+  assertShotEvents(shot: number, events: Array<{ kind: string; beadId: string }>, opts?: { merged?: number }): Record<string, number>;
 };
 
 const DEMO = process.env.BW_DEMO_PATH ?? '';
@@ -60,26 +65,28 @@ suite('Promo capture shot 3: a batch of independent beads dispatched together, e
     await showNowTab();
     await sleep(1500);
 
-    await vscode.commands.executeCommand('beadweaver.slingBatch', IDS);
-    // Land each bead as soon as it is ready, the way a human working the Now tab would: Landed fills over the shot.
+    // Not awaited: a batch sling launches one bead at a time, and waiting for the last launch before landing the first
+    // left the first bead ready and idle for most of the take (bw-vzhd.14). Land each as soon as it is ready, the way a
+    // human working the Now tab would, while the rest are still launching: Landed fills over the shot.
+    const slung = vscode.commands.executeCommand('beadweaver.slingBatch', IDS);
     const clicked = new Set<string>();
     const end = Date.now() + 25 * 60_000;
     while (clicked.size < IDS.length) {
       assert.ok(Date.now() < end, `timed out with ${clicked.size} of ${IDS.length} beads landed through their decision screen`);
-      let progressed = false;
-      for (const id of IDS.filter((x) => !clicked.has(x))) {
-        assert.ok(!(await hasLabel(DEMO, id, 'dispatch-failed')), `${id}: the scripted session should hand off done, not fail verify`);
-        if (await hasLabel(DEMO, id, 'dispatch-needs-merge')) {
+      // One bd call a pass for every bead's labels, then a pause (bw-vzhd.14): bead-by-bead polling with no pause was
+      // a bd process after another, each taking the store in turn, which slowed the product's own bd calls.
+      const labels = await labelsOf(DEMO, IDS.filter((x) => !clicked.has(x)));
+      for (const [id, l] of labels) {
+        assert.ok(!l.includes('dispatch-failed'), `${id}: the scripted session should hand off done, not fail verify`);
+        if (l.includes('dispatch-needs-merge')) {
           await mergeOnDecisionScreen(id, 800);
           clicked.add(id);
-          progressed = true;
           await showNowTab();
         }
       }
-      if (!progressed) {
-        await sleep(2000);
-      }
+      await sleep(2000);
     }
+    await slung;
     for (const id of IDS) {
       await until(`${id} closed`, async () => (await show(DEMO, id)).status === 'closed');
     }
@@ -88,7 +95,7 @@ suite('Promo capture shot 3: a batch of independent beads dispatched together, e
       await until(`${id}'s merged event is recorded`, () => hasStateTo(DEMO, id, 'merged'), 60_000);
     }
     await showNowTab();
-    // 20 closes in quick succession: give the store time to read them all back before judging the column.
+    // Closes in quick succession: give the store time to read them all back before judging the column.
     let landed = '';
     await until('every bead in the Now tab\'s Landed column', async () => {
       landed = await nowColumnText('landed');
@@ -99,7 +106,6 @@ suite('Promo capture shot 3: a batch of independent beads dispatched together, e
     await sleep(3000); // hold on the filled Landed column for the footage
 
     const events = await finish(OUT, capture, DEMO, scenarioStart, IDS);
-    const merged = events.filter((e) => e.kind === 'merged' && IDS.includes(e.beadId));
-    assert.ok(merged.length >= IDS.length, `expected >= ${IDS.length} merged events; got ${merged.length}`);
+    assertShotEvents(3, events, { merged: IDS.length });
   });
 });

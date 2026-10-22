@@ -166,6 +166,9 @@ async function runPromoScenario({ demoScript, seed, env = {}, settings = {}, out
   const resolvedEnv = typeof env === 'function' ? env(seeded) : env;
   const sessionLog = path.join(out, 'session.log');
   fs.rmSync(sessionLog, { force: true });
+  // Where screen-helper.js records how the window was placed (IsZoomed, rects): capture-all.js's maximized check.
+  const placementFile = path.join(out, 'window-placement.json');
+  fs.rmSync(placementFile, { force: true });
 
   writeProfileSettings(run.profile, typeof settings === 'function' ? settings({ seeded, sessionLog }) : settings);
 
@@ -193,6 +196,7 @@ async function runPromoScenario({ demoScript, seed, env = {}, settings = {}, out
         // form and the Now tab through it (src/test/demo/promoUi.ts), the same way decision.demo.ts does.
         BW_DEMO_DEBUG_PORT: String(run.port),
         BW_SESSION_LOG: sessionLog,
+        BW_DEMO_PLACEMENT_FILE: placementFile,
         ...screenEnv,
         ...resolvedEnv,
       },

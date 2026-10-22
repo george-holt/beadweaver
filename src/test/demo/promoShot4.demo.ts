@@ -32,6 +32,11 @@ const { maybeStartCapture, finish } = require(path.join(__dirname, '..', '..', '
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { TOOL_USE_ID } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'promo', 'promo-ask-session.js')) as { TOOL_USE_ID: string };
 
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { assertShotEvents } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'promo', 'shot-requirements.js')) as {
+  assertShotEvents(shot: number, events: Array<{ kind: string; beadId: string }>, opts?: { merged?: number }): Record<string, number>;
+};
+
 const DEMO = process.env.BW_DEMO_PATH ?? '';
 const OUT = process.env.BW_DEMO_OUT ?? '';
 const BEAD = process.env.BW_PROMO_BEAD ?? '';
@@ -110,9 +115,6 @@ suite("Promo capture shot 4: a session's ask comes forward under Needs you and i
     await sleep(3000);
 
     const events = await finish(OUT, capture, DEMO, scenarioStart, [BEAD]);
-    const kinds = events.filter((e) => e.beadId === BEAD).map((e) => e.kind);
-    for (const kind of ['dispatched', 'running', 'verify-pass']) {
-      assert.ok(kinds.includes(kind), `expected a ${kind} event for ${BEAD}; got ${JSON.stringify(kinds)}`);
-    }
+    assertShotEvents(4, events);
   });
 });

@@ -114,6 +114,55 @@ suite('bead events (bw-vayz.1)', () => {
     assert.strictEqual((passedAttempt as { reason?: string } | undefined)?.reason, undefined);
   });
 
+  // bw-vzhd.14: each comment write is a bd write (~0.5-1 s), and a launch or a merge records a dozen events; awaited,
+  // they were most of a launch's time. In the background they no longer hold the action up, each stamped when recorded.
+  test('background: record returns before the write, stamped when recorded; flush waits for every write, in order', async () => {
+    const written: { id: string; text: string }[] = [];
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    let now = Date.parse(AT);
+    const log = new EventLog(
+      {
+        addComment: async (id, text) => {
+          await gate;
+          written.push({ id, text });
+        },
+      },
+      { log: () => {}, now: () => now, background: true },
+    );
+    await log.record('bw-a', { kind: 'state', to: 'merged' });
+    now += 60_000;
+    await log.record('bw-b', { kind: 'sling' });
+    assert.strictEqual(written.length, 0, 'record did not wait for the write');
+    release?.();
+    await log.flush();
+    assert.deepStrictEqual(written.map((w) => w.id), ['bw-a', 'bw-b'], 'written in the order recorded');
+    assert.strictEqual(parseEvent(written[0].text)?.at, AT, 'stamped at record time, not write time');
+    assert.strictEqual(parseEvent(written[1].text)?.at, new Date(Date.parse(AT) + 60_000).toISOString());
+  });
+
+  test('background: a failed write is logged and the writes after it still happen', async () => {
+    const lines: string[] = [];
+    const written: string[] = [];
+    const log = new EventLog(
+      {
+        addComment: async (id) => {
+          if (id === 'bw-a') {
+            throw new Error('bd is down');
+          }
+          written.push(id);
+        },
+      },
+      { log: (l) => lines.push(l), now: () => 0, background: true },
+    );
+    await log.record('bw-a', { kind: 'sling' });
+    await log.record('bw-b', { kind: 'sling' });
+    await log.flush();
+    assert.deepStrictEqual(written, ['bw-b']);
+    assert.strictEqual(lines.length, 1);
+    assert.ok(lines[0].includes('bd is down'), lines[0]);
+  });
+
   test('a synchronous throw from the writer is also contained', async () => {
     const lines: string[] = [];
     const log = new EventLog(

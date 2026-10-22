@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { classifyBdFailure } from './storageProfile';
-import { BackendError, BeadComment, CreateIssueInput, Dependent, Issue, IssueBackend, TextField } from './types';
+import { BackendError, BeadComment, CreateIssueInput, Dependent, Issue, IssueBackend, IssueChanges, TextField } from './types';
 
 /** Same alphabet as `.claude/kit/hooks/lib/bead-id.js` (bw-7z1): a-z minus the confusables o, l, i. */
 const BW_ID_ALPHABET = 'abcdefghjkmnpqrstuvwxyz';
@@ -254,6 +254,49 @@ export class BdBackend implements IssueBackend {
       inert(INERT_FILE_ARG, 'metadata file path', `@${file}`);
       fs.writeFileSync(file, JSON.stringify({ [key]: value }));
       this.expect(await this.write(['update', id, '--metadata', `@${file}`, '--json']), 'update --metadata', confirms);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  /** One `bd update`: each label and the status on the command line, the metadata (merged, strings kept strings) from a JSON file. */
+  async update(id: string, changes: IssueChanges): Promise<void> {
+    const args = ['update', inert(INERT_ID, 'issue id', id)];
+    const add = changes.addLabels ?? [];
+    const remove = (changes.removeLabels ?? []).filter((l) => !add.includes(l));
+    for (const l of add) {
+      args.push('--add-label', inert(INERT_WORD, 'label', l));
+    }
+    for (const l of remove) {
+      args.push('--remove-label', inert(INERT_WORD, 'label', l));
+    }
+    if (changes.status !== undefined) {
+      args.push('--status', inert(INERT_ID, 'status', changes.status));
+    }
+    const metadata = Object.entries(changes.metadata ?? {});
+    for (const [key] of metadata) {
+      inert(INERT_ID, 'metadata key', key);
+    }
+    const confirms = (r: Record<string, unknown>) => {
+      const labels = Array.isArray(r.labels) ? r.labels : [];
+      const stored = r.metadata as Record<string, unknown> | undefined;
+      return (
+        add.every((l) => labels.includes(l)) &&
+        remove.every((l) => !labels.includes(l)) &&
+        (changes.status === undefined || r.status === changes.status) &&
+        metadata.every(([key, value]) => storedAs(stored?.[key], value))
+      );
+    };
+    if (metadata.length === 0) {
+      this.expect(await this.write([...args, '--json']), 'update', confirms);
+      return;
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-meta-'));
+    try {
+      const file = path.join(dir, 'metadata.json');
+      inert(INERT_FILE_ARG, 'metadata file path', `@${file}`);
+      fs.writeFileSync(file, JSON.stringify(Object.fromEntries(metadata)));
+      this.expect(await this.write([...args, '--metadata', `@${file}`, '--json']), 'update', confirms);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

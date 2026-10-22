@@ -47,6 +47,15 @@ async function hasLabel(cwd, id, label) {
   return ((await show(cwd, id)).labels ?? []).includes(label);
 }
 
+/**
+ * Each of `ids`' labels, closed beads included, from ONE bd call (bw-vzhd.14): polling bead by bead was a bd process
+ * per bead per pass, each taking the embedded store in turn, which slowed the product's own bd calls under recording.
+ */
+async function labelsOf(cwd, ids, run = bd) {
+  const rows = JSON.parse(await run(cwd, 'list', '--id', ids.join(','), '--all', '--brief', '--flat', '--limit', '0', '--json'));
+  return new Map(rows.map((r) => [r.id, r.labels ?? []]));
+}
+
 /** Every stored event (src/dispatch/events.ts's `bw-event {...}` shape) recorded as a comment on `id`. */
 async function storedEvents(cwd, id) {
   const rows = JSON.parse(await bd(cwd, 'comments', id, '--json'));
@@ -88,4 +97,4 @@ async function until(what, pred, ms = 180_000) {
   throw new Error(`timed out waiting for ${what}`);
 }
 
-module.exports = { bd, bdCommand, show, hasLabel, hasEventKind, hasStateTo, until, sleep };
+module.exports = { bd, bdCommand, show, hasLabel, labelsOf, hasEventKind, hasStateTo, until, sleep };

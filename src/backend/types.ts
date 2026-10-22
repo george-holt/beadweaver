@@ -9,6 +9,14 @@ export interface Dependent {
   type: string;
 }
 
+/** What `IssueBackend.update` changes in its one write; a field left out is left alone. */
+export interface IssueChanges {
+  addLabels?: readonly string[];
+  removeLabels?: readonly string[];
+  status?: string;
+  metadata?: Readonly<Record<string, string>>;
+}
+
 export interface CreateIssueInput {
   title: string;
   issueType: string;
@@ -86,6 +94,14 @@ export interface IssueBackend {
    */
   relabel(id: string, add: string, remove: readonly string[]): Promise<void>;
   setMetadata(id: string, key: string, value: string): Promise<void>;
+  /**
+   * Every change in ONE write (`bd update` with each flag), resolving only once bd's echo confirms each part
+   * (bw-vzhd.14): a bd write costs ~0.5-1 s, so a caller making several changes at once -- a launch's claim, say --
+   * makes them here rather than one write apiece. Being one write, no read can see some of the changes without the
+   * rest; a backend that cannot make them atomically applies metadata first, then labels, then status (so a dispatch label
+   * never shows without the metadata stamped with it, bw-aakp).
+   */
+  update(id: string, changes: IssueChanges): Promise<void>;
   /** Removes a metadata key; resolves only once bd's echo no longer carries it. */
   unsetMetadata(id: string, key: string): Promise<void>;
   setStatus(id: string, status: string): Promise<void>;

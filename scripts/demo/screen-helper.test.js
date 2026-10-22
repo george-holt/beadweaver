@@ -241,6 +241,24 @@ test('moveWindowFromEnv: a parked (offscreen) window is moved with maximize:fals
   assert.deepEqual(opts, [{ maximize: false }, { maximize: true }]);
 });
 
+// bw-vzhd.14: capture-all.js checks each take started maximized, from the placement result written to
+// BW_DEMO_PLACEMENT_FILE (the window's own IsZoomed, not a re-derivation).
+test('moveWindowFromEnv: with BW_DEMO_PLACEMENT_FILE, writes the placement result (IsZoomed, rects, target), moved or not', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bw-placement-')), 'window-placement.json');
+  const physical = { x: 0, y: 0, width: 3840, height: 2088 };
+  const env = { BW_DEMO_SCREEN_RECT: JSON.stringify({ physical }), BW_DEMO_STORAGE: 'p', BW_DEMO_PLACEMENT_FILE: file };
+  const frameRect = { left: 0, top: 0, right: 3840, bottom: 2088 };
+  moveWindowFromEnv(env, () => ({ ok: true, zoomed: true, hwnd: 1, frameRect, windowRect: frameRect }), () => {});
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { ok: true, zoomed: true, frameRect, windowRect: frameRect, target: physical });
+  moveWindowFromEnv(env, () => ({ ok: false, zoomed: false, reason: 'IsZoomed is false' }), () => {});
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { ok: false, zoomed: false, reason: 'IsZoomed is false', target: physical });
+  moveWindowFromEnv(env, () => { throw new Error('powershell exploded'); }, () => {});
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), { ok: false, zoomed: false, reason: 'powershell exploded', target: physical });
+});
+
 // bw-vzhd.23: a placement really maximizes the window (ShowWindow SW_MAXIMIZE) after SetWindowPos picks the monitor.
 const WORK = { x: 0, y: 0, width: 3840, height: 2100 };
 
@@ -267,6 +285,30 @@ test('placementScript with maximize: false keeps the restored-window path: no SW
   const ps = placementScript('C:\\x\\storage', WORK, { maximize: false });
   assert.ok(!ps.includes('::ShowWindow($h, 3)'));
   assert.ok(ps.includes('::SetWindowPos($h,'));
+});
+
+// bw-vzhd.14: a maximized window can still sit under another app's window (a take of shot 2 filmed the person's own
+// app over a maximized, IsZoomed VS Code), so a maximized placement is also made topmost, and reports it.
+test('placementScript: after SW_MAXIMIZE the window is made topmost (HWND_TOPMOST=-1) and WS_EX_TOPMOST is reported', () => {
+  const ps = placementScript('C:\\x\\storage', WORK);
+  const topmost = ps.indexOf('::SetWindowPos($h, [IntPtr]-1,');
+  assert.ok(topmost > ps.indexOf('::ShowWindow($h, 3)'), 'HWND_TOPMOST after SW_MAXIMIZE');
+  assert.match(ps, /topmost = \$topmost/);
+  assert.match(ps, /GetWindowLongPtr\(\$h, -20\)/);
+});
+
+test('placementScript with maximize: false never makes the window topmost (a parked dry-run window)', () => {
+  assert.ok(!placementScript('C:\\x\\storage', WORK, { maximize: false }).includes('[IntPtr]-1,'));
+});
+
+test('moveWindowFromEnv: the placement file carries topmost', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bw-placement-')), 'window-placement.json');
+  const env = { BW_DEMO_SCREEN_RECT: JSON.stringify({ physical: WORK }), BW_DEMO_STORAGE: 'p', BW_DEMO_PLACEMENT_FILE: file };
+  moveWindowFromEnv(env, () => ({ ok: true, zoomed: true, topmost: true }), () => {});
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).topmost, true);
 });
 
 test('placementScript quotes a storage path with an apostrophe for the PowerShell string', () => {

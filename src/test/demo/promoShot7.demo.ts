@@ -30,6 +30,11 @@ const { maybeStartCapture, finish } = require(path.join(__dirname, '..', '..', '
   finish(outDir: string, capture: unknown, demo: string, scenarioStart: string, ids?: string[]): Promise<Array<{ t: number; kind: string; beadId: string }>>;
 };
 
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { assertShotEvents } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'promo', 'shot-requirements.js')) as {
+  assertShotEvents(shot: number, events: Array<{ kind: string; beadId: string }>, opts?: { merged?: number }): Record<string, number>;
+};
+
 const DEMO = process.env.BW_DEMO_PATH ?? '';
 const OUT = process.env.BW_DEMO_OUT ?? '';
 const BEAD = process.env.BW_PROMO_BEAD ?? '';
@@ -74,10 +79,6 @@ suite('Promo capture shot 7: the decision screen, then Merge clicked and the bea
     await sleep(3000); // hold on the landed bead for the footage
 
     const events = await finish(OUT, capture, DEMO, scenarioStart, [BEAD]);
-    const kinds = events.filter((e) => e.beadId === BEAD).map((e) => e.kind);
-    for (const kind of ['verify-pass', 'merged']) {
-      assert.ok(kinds.includes(kind), `expected a ${kind} event for ${BEAD}; got ${JSON.stringify(kinds)}`);
-    }
-    assert.ok(kinds.indexOf('verify-pass') < kinds.lastIndexOf('merged'), 'verify-pass comes before merged');
+    assertShotEvents(7, events);
   });
 });

@@ -18,6 +18,7 @@
  *     dipOriginX below; this module only handles a single horizontal row of monitors (this user's setup), not
  *     stacked/mixed arrangements.
  */
+const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
 
 const SCREEN_INFO_CS = `
@@ -193,6 +194,8 @@ const WIN32_WIN_CS = `
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hWnd, int[] rect);
 [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hWnd);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+[DllImport("user32.dll")] public static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
 [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hWnd, int attr, int[] value, int size);
 [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hWnd, int attr, ref int value, int size);
 `;
@@ -242,7 +245,13 @@ if ([Win32.Win32Win]::IsZoomed($h)) { [Win32.Win32Win]::ShowWindow($h, 9) | Out-
 $ok = [Win32.Win32Win]::SetWindowPos($h, [IntPtr]::Zero, ${rect.x}, ${rect.y}, ${rect.width}, ${rect.height}, 0x0014)
 ${maximize ? `# SW_MAXIMIZE (3): maximizes on the monitor SetWindowPos just put the window on (and activates it).
 [Win32.Win32Win]::ShowWindow($h, 3) | Out-Null
+# HWND_TOPMOST (-1), SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE (0x0013) (bw-vzhd.14): maximized is not on top -- a take of
+# shot 2 filmed the person's own app over an IsZoomed VS Code -- so the recorded window stays above every other one.
+[Win32.Win32Win]::SetWindowPos($h, [IntPtr]-1, 0, 0, 0, 0, 0x0013) | Out-Null
+[Win32.Win32Win]::SetForegroundWindow($h) | Out-Null
 ` : ''}$zoomed = [bool][Win32.Win32Win]::IsZoomed($h)
+# GWL_EXSTYLE (-20) & WS_EX_TOPMOST (0x8).
+$topmost = ([Win32.Win32Win]::GetWindowLongPtr($h, -20).ToInt64() -band 0x8) -ne 0
 $win = New-Object int[] 4
 $frame = New-Object int[] 4
 [Win32.Win32Win]::GetWindowRect($h, $win) | Out-Null
@@ -251,7 +260,7 @@ $frame = New-Object int[] 4
 # Named fields, not the int[] itself: Windows PowerShell 5.1's ConvertTo-Json wraps such an array as {value, Count}.
 $winRect = @{ left = $win[0]; top = $win[1]; right = $win[2]; bottom = $win[3] }
 $frameRect = @{ left = $frame[0]; top = $frame[1]; right = $frame[2]; bottom = $frame[3] }
-Write-Output (ConvertTo-Json @{ ok = [bool]$ok; zoomed = $zoomed; pid = $target.Id; title = $target.MainWindowTitle; hwnd = [int64]$h; windowRect = $winRect; frameRect = $frameRect } -Compress)
+Write-Output (ConvertTo-Json @{ ok = [bool]$ok; zoomed = $zoomed; topmost = $topmost; pid = $target.Id; title = $target.MainWindowTitle; hwnd = [int64]$h; windowRect = $winRect; frameRect = $frameRect } -Compress)
 `;
 }
 
@@ -345,6 +354,19 @@ function resolveScreenEnv({ choice = process.env.BW_DEMO_SCREEN, screensFn = get
 }
 
 /**
+ * Records a placement's result at BW_DEMO_PLACEMENT_FILE when set (bw-vzhd.14: capture-all.js reads it to check a
+ * take started with the window maximized). Undefined fields are dropped by JSON. Best effort, like the move itself.
+ */
+function writePlacement(env, result) {
+  if (!env.BW_DEMO_PLACEMENT_FILE) return;
+  try {
+    fs.writeFileSync(env.BW_DEMO_PLACEMENT_FILE, `${JSON.stringify(result, null, 2)}\n`);
+  } catch (err) {
+    console.warn(`screen-helper: could not write ${env.BW_DEMO_PLACEMENT_FILE}: ${err.message}`);
+  }
+}
+
+/**
  * The inside-the-launched-window half of the mechanism: reads what `resolveScreenEnv` put in the environment
  * (BW_DEMO_SCREEN_RECT, matched to the right window via BW_DEMO_STORAGE -- the --user-data-dir/--storage the
  * launcher passed) and moves it, same as dispatch-layout-walkthrough.ts's own inline version. Never throws: a
@@ -368,12 +390,14 @@ function moveWindowFromEnv(env = process.env, moveFn = moveWindowToRect, cursorF
   try {
     // Never maximize a parked window: SW_MAXIMIZE would put it on the nearest monitor, over the person's work.
     const moved = moveFn(env.BW_DEMO_STORAGE, physical, { maximize: !offscreen });
+    writePlacement(env, { ok: Boolean(moved.ok), zoomed: Boolean(moved.zoomed), topmost: moved.topmost, reason: moved.reason, frameRect: moved.frameRect, windowRect: moved.windowRect, target: physical });
     if (!moved.ok) {
       console.warn(`screen-helper: moveWindowToRect failed to find/move the window: ${JSON.stringify(moved)}`);
       return;
     }
     console.log(`screen-helper: placed window: IsZoomed=${moved.zoomed} windowRect=${JSON.stringify(moved.windowRect)} frameRect=${JSON.stringify(moved.frameRect)} target=${JSON.stringify(physical)}`);
   } catch (err) {
+    writePlacement(env, { ok: false, zoomed: false, reason: err.message, target: physical });
     console.warn(`screen-helper: failed to move window: ${err.message}`);
     return;
   }

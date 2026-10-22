@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { dispatchPermissionFlags } from '../../../dispatch/permissions';
-import { BackendError, Issue } from '../../../backend/types';
+import { BackendError, Issue, IssueChanges } from '../../../backend/types';
 import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, META_SESSION_ID, META_SLING, META_VERIFY, decodeSling } from '../../../dispatch/conventions';
 import { BeadEvent } from '../../../dispatch/events';
 import { StopResult } from '../../../backend/types';
@@ -103,6 +103,12 @@ class FakeBackend extends FakeIssueBackend implements LauncherBackend {
     await this.tick();
     this.metaWrites.push(`${id} unset ${key}`);
     await super.unsetMetadata(id, key);
+  }
+  /** Each batched write, as the fields it touched; the parts still go through the overrides above. */
+  readonly updates: string[] = [];
+  async update(id: string, changes: IssueChanges) {
+    this.updates.push(`${id} ${Object.keys(changes).sort().join(',')} ${Object.keys(changes.metadata ?? {}).sort().join(',')}`);
+    await super.update(id, changes);
   }
 }
 
@@ -681,6 +687,17 @@ suite('Launcher.launch', () => {
     assert.deepStrictEqual(terminals.started, []);
     backend.failAdd = false;
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
+  });
+
+  // bw-vzhd.14: each bd write is ~0.5-1 s; the claim was seven of them, now one.
+  test('a launch claims the bead (running label, in_progress, its workspace metadata) in ONE batched write', async () => {
+    const { backend, launcher } = setup([bead('bw-a')]);
+    assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
+    assert.deepStrictEqual(backend.updates.filter((u) => u.includes('addLabels')), [
+      `bw-a addLabels,metadata,status ${[META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, 'git_branch', 'git_worktree_path'].sort().join(',')}`,
+    ]);
+    const b = backend.beads[0];
+    assert.deepStrictEqual([b.status, b.labels], ['in_progress', ['dispatch-running']]);
   });
 
   test('a failed terminal open rolls the label back and rejects, so the bead is not stuck running', async () => {

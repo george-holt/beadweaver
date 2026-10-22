@@ -607,6 +607,16 @@ non-test script under `scripts/` creates a `bw-*` temp folder with a bare `mkdte
   keeps rendering for the scenario's DevTools reads but covers nobody's work, and leaves the cursor alone; it still
   shows for a few seconds at launch before it is moved. `BW_PROMO_VISIBLE=1` leaves it where VS Code opens it, to
   watch; `--record` places it on the promo screen as before.
+- **Recording every promo shot is one unattended command** (bw-vzhd.14): `npm run demo:promo-capture` runs shots 2-5,
+  7 and 8 with `--record` into `docs/demos/promo/shotN/` (gitignored), checks each take (runner exit, H.264 at the
+  work-area size, the window `IsZoomed` from `window-placement.json`, events.json against
+  `scripts/demo/promo/shot-requirements.js`, the same requirement each dry run asserts), retries a failed take up to
+  `--attempts` (3), and writes `contact.png` per shot and `capture-report.json`. It takes over the primary monitor:
+  run it only when nobody is using the machine. Never run by `npm test`; `capture-all.test.js` injects the runner.
+  `--shots 3` records a subset; the report keeps the other shots' earlier entries. It holds the display awake and
+  fails a take recorded while the desktop was locked (ddagrab records the lock screen, and every other check passes).
+  The checks cannot see notifications: quit Teams first (it ignores Do Not Disturb), and look through every
+  contact sheet before using a take.
 - **A kill runs no exit handler** (Ctrl-C, a closed terminal, `taskkill`), and kit tests and ad-hoc scripts outside
   `scripts/` do not use the helper. For what those leave there is the sweep:
 

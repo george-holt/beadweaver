@@ -114,6 +114,10 @@ only when it is stuck or a decision is theirs
   writes left a window in which a store-watch refresh read both labels and Needs You showed a transient Label
   conflict (seen on bw-rcxh.5: `dispatch-failed` + `dispatch-submitted`, from verify's submitted → failed swap). The
   "add before remove" wording below for individual transitions predates this and now means "in the same write".
+  A launch's claim (and a queued bead's start) goes further (bw-vzhd.14): the running label, `in_progress` and its
+  metadata (`dispatch_started_at`, `git_branch`, `git_worktree_path`, `dispatch_session`, `retry_count`) are one
+  `IssueBackend.update` write, not seven, so the label never shows without `dispatch_started_at` (bw-aakp). A failed
+  launch rolls back what a read-back shows the write left.
 - **Needs You** lists the beads waiting on the human: Waiting on you (each reason), ready to merge, session lost,
   runner offline, cleanup pending, stale, gate label. Queued, running, retrying, verifying, merging, submitted
   and parked are the system's and never appear —
@@ -1678,6 +1682,11 @@ overwritten per verify and stripped at close (bw-wcph).
 - **Writer:** `EventLog.record(id, event)` in src/dispatch/events.ts, built once in src/extension.ts. It never
   rejects or throws: a failed comment write is logged to the Beadweaver output channel and the action it
   records proceeds unchanged. Call sites await it (or `void` it) and need no try/catch.
+  **Written in the background (bw-vzhd.14):** the extension's EventLog stamps an event's `at` when it is recorded and
+  returns at once; the comment writes run one after another in recorded order, and `deactivate` flushes them. Why:
+  each is a bd write (~0.5-1 s, several seconds under load), a launch or merge records a dozen, and awaited they
+  were most of a launch's time (a 3-bead shot 3 dry run: ~11 s of a ~33 s launch). Events are display only, so nothing
+  waits on one being stored; an event can show up in the timeline a few seconds after the action it records.
 - **Reader:** `eventsFromComments(await backend.comments(id))`; `parseEvent` / `formatEvent` are the only codec.
   Backend: `IssueBackend.addComment` (`bd comments add <id> -f - --json`, text on stdin) and `comments`
   (`bd comments <id> --json`).

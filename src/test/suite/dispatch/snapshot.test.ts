@@ -292,6 +292,7 @@ suite('snapshotBackend', () => {
       removeLabel: async () => {},
       relabel: async () => {},
       setMetadata: async () => {},
+      update: async () => {},
       unsetMetadata: async () => {},
       setStatus: async () => {},
       defer: async () => {},

@@ -271,11 +271,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     );
   }
   // The cockpit event log (events.ts, bw-vayz.1): `events.record(id, event)` never rejects, so a call site just awaits (or voids) it.
-  // Resolved per call against the real backend, since the workspace folder can change after activation.
+  // Resolved per call against the real backend, since the workspace folder can change after activation. Written in
+  // the background (bw-vzhd.14), so a launch or a merge never waits on its own display-only events; deactivate flushes.
   const events = new EventLog(
     { addComment: async (id, text) => void (await getRealBackend()?.addComment(id, text)) },
-    { log: (line) => output.info(line), now: () => Date.now() },
+    { log: (line) => output.info(line), now: () => Date.now(), background: true },
   );
+  flushEvents = () => events.flush();
   // Consumers: human verbs (DispatchActions, bw-vayz.2); system events (bw-vayz.3): Launcher, Reconciler, verifyFinishedSession, MergeQueue, MergeWatch.
   // The session-end chain (bw-auda.3): verify a dispatched session's end, retrying a failed verify in the same
   // session first; vscode-free (src/dispatch/sessionEndChain.ts), wired here to config reads and notifications.
@@ -1543,4 +1545,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   return { snapshot: source, openIssuesList, openBead, openDrafts, openDispatch, openPlanning, openPlanner, stallMonitor, dispatchStore: store, webviewErrors };
 }
 
-export function deactivate(): void {}
+/** Set by activate: waits for the event log's background writes (bw-vzhd.14), so shutting down does not drop them. */
+let flushEvents: (() => Promise<void>) | undefined;
+
+export function deactivate(): Promise<void> | undefined {
+  return flushEvents?.();
+}

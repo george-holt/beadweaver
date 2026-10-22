@@ -81,6 +81,11 @@ suite('system events: sling (bw-vayz.3)', () => {
       removeLabel: async (_id, l) => void (beads[0].labels = (beads[0].labels ?? []).filter((x) => x !== l)),
       relabel: async (_id, add, remove) => void (beads[0].labels = [...(beads[0].labels ?? []).filter((x) => x !== add && !remove.includes(x)), add]),
       setMetadata: async (_id, k, v) => void (beads[0].metadata = { ...beads[0].metadata, [k]: v }),
+      update: async (_id, c) => {
+        beads[0].metadata = { ...beads[0].metadata, ...c.metadata };
+        beads[0].labels = [...(beads[0].labels ?? []).filter((x) => !(c.removeLabels ?? []).includes(x)), ...(c.addLabels ?? [])];
+        beads[0].status = c.status ?? beads[0].status;
+      },
       unsetMetadata: async () => undefined,
       setStatus: async (_id, s) => void (beads[0].status = s),
     };

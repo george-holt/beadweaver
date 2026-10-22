@@ -254,6 +254,7 @@ export function snapshotBackend(source: SnapshotSource, real: IssueBackend | und
     removeLabel: (id, label) => then(real.removeLabel(id, label)),
     relabel: (id, add, remove) => then(real.relabel(id, add, remove)),
     setMetadata: (id, key, value) => then(real.setMetadata(id, key, value)),
+    update: (id, changes) => then(real.update(id, changes)),
     unsetMetadata: (id, key) => then(real.unsetMetadata(id, key)),
     setStatus: (id, status) => then(real.setStatus(id, status)),
     defer: (id, until) => then(real.defer(id, until)),

@@ -2,7 +2,7 @@
 'use strict';
 
 /*
- * Promo capture shot 3 (bw-vzhd.13): "20 beads. One afternoon. (Sped up.)" A batch of independent ready beads
+ * Promo capture shot 3 (bw-vzhd.13; six beads since bw-vzhd.14, not twenty): a batch of independent ready beads
  * dispatched together, each run through to merged in real time (the time-lapse speed-up is a Remotion footage
  * effect applied in post, bw-vzhd.4).
  *
@@ -11,9 +11,10 @@
 
 const { addReadyBeads } = require('./fixtures.js');
 const { runPromoScenario, parseShotArgs, scratchOutDir } = require('./harness.js');
+const { SHOT3_COUNT } = require('./shot-requirements.js');
 
 function parseArgs(argv) {
-  const count = argv.includes('--count') ? Number(argv[argv.indexOf('--count') + 1]) : 20;
+  const count = argv.includes('--count') ? Number(argv[argv.indexOf('--count') + 1]) : SHOT3_COUNT;
   const rest = argv.filter((a, i) => a !== '--count' && argv[i - 1] !== '--count');
   return { count, shotArgs: parseShotArgs(rest) };
 }

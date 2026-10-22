@@ -38,6 +38,11 @@ const { maybeStartCapture, finish } = require(path.join(__dirname, '..', '..', '
   finish(outDir: string, capture: unknown, demo: string, scenarioStart: string, ids?: string[]): Promise<Array<{ t: number; kind: string; beadId: string }>>;
 };
 
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { assertShotEvents } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'promo', 'shot-requirements.js')) as {
+  assertShotEvents(shot: number, events: Array<{ kind: string; beadId: string }>, opts?: { merged?: number }): Record<string, number>;
+};
+
 const DEMO = process.env.BW_DEMO_PATH ?? '';
 const OUT = process.env.BW_DEMO_OUT ?? '';
 const BEAD_A = process.env.BW_PROMO_BEAD_A ?? '';
@@ -83,9 +88,6 @@ suite('Promo capture shot 5: two conflicting beads, one resolution session (bw-v
     await until(`${BEAD_B}'s merged event is recorded`, () => hasStateTo(DEMO, BEAD_B, 'merged'), 60_000);
 
     const events = await finish(OUT, capture, DEMO, scenarioStart, [BEAD_A, BEAD_B]);
-    const kindsB = events.filter((e) => e.beadId === BEAD_B).map((e) => e.kind);
-    assert.ok(kindsB.includes('conflict'), `expected a conflict event for ${BEAD_B}; got ${JSON.stringify(kindsB)}`);
-    assert.ok(kindsB.includes('conflict-resolved'), `expected a conflict-resolved event for ${BEAD_B}; got ${JSON.stringify(kindsB)}`);
-    assert.ok(kindsB.includes('merged'), `expected a merged event for ${BEAD_B}; got ${JSON.stringify(kindsB)}`);
+    assertShotEvents(5, events.filter((e) => e.beadId === BEAD_B));
   });
 });

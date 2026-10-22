@@ -12,6 +12,20 @@ test('bd() spawns with windowsHide (bw-vzhd.19): it polls from inside the extens
   assert.match(call[0], /windowsHide: true/);
 });
 
+// bw-vzhd.14: a poll of N beads was N bd processes, competing with the product's own bd calls for the store (each
+// bd process takes the embedded store in turn) and slowing the footage it was there to record.
+test('labelsOf reads every listed bead\'s labels in ONE bd call, closed beads included', async () => {
+  const calls = [];
+  const run = async (cwd, ...args) => {
+    calls.push([cwd, ...args]);
+    return JSON.stringify([{ id: 'a', labels: ['dispatch-needs-merge'] }, { id: 'b' }]);
+  };
+  const { labelsOf } = require('./bd-poll.js');
+  const labels = await labelsOf('C:/demo', ['a', 'b'], run);
+  assert.deepStrictEqual(calls, [['C:/demo', 'list', '--id', 'a,b', '--all', '--brief', '--flat', '--limit', '0', '--json']]);
+  assert.deepStrictEqual([...labels], [['a', ['dispatch-needs-merge']], ['b', []]]);
+});
+
 /** A PATH dir laid out like an npm global install of @beads/bd: bd.cmd shim, bin/bd.js wrapper, bin/bd.exe. */
 function fakeNpmBd() {
   const os = require('node:os');
