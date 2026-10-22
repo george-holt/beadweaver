@@ -179,24 +179,24 @@ export interface Camera {
 export const IDLE_CAMERA: Camera = { scale: 1, x: 0, y: 0 };
 export const MIN_SCALE = 0.3;
 export const MAX_SCALE = 2.5;
-/** Fit enlarges the canvas to fill the box's width, but not past this (bw-reme.11): a tiny graph is not blown up to absurd size. */
-export const MAX_FIT_SCALE = 2;
+/** Fit never enlarges past 1x (bw-pdhb, superseding bw-reme.11's 2x): the Graph's cards and text at the Dependencies/Focus views' scale. */
+export const MAX_FIT_SCALE = 1;
 
 /** The margin around the canvas inside the scrolling viewport (half of it on each side). */
 const MARGIN = 16;
 
 /**
- * Fit a `size` canvas to a `vw`-wide viewport (bw-reme.11): width-first. The scale that makes the canvas span the width
- * less its margin, enlarged past 1x up to MAX_FIT_SCALE (so a wide box is used, text included) and floored at MIN_SCALE
- * (a narrow pane). Height never shrinks it: a canvas taller than the viewport is read by scrolling (bw-gptn), since
- * fitting a 100-bead graph's height would make it a speck; a short one at most overflows by the enlargement. `vh` only
- * guards the empty viewport. The camera is in scroll-content coordinates: `onScreen` subtracts the scroll offset.
+ * Fit a `size` canvas to a `vw`-wide viewport (bw-reme.11, capped at 1x by bw-pdhb): width-first. 1x in a box wider than
+ * the canvas, left at the margin; in a narrower one the scale that makes the canvas span the width less its margin,
+ * floored at MIN_SCALE (a narrow pane). Height never shrinks it: a canvas taller than the viewport is read by scrolling
+ * (bw-gptn), since fitting a 100-bead graph's height would make it a speck. `vh` only guards the empty viewport. The
+ * camera is in scroll-content coordinates: `onScreen` subtracts the scroll offset.
  */
 export function fitCamera(size: { width: number; height: number }, vw: number, vh: number): Camera {
   if (size.width <= 0 || size.height <= 0 || vw <= 0 || vh <= 0) {
     return IDLE_CAMERA;
   }
-  return placeCanvas(size, Math.max(MIN_SCALE, Math.min(MAX_FIT_SCALE, (vw - MARGIN) / size.width)), vw);
+  return placeCanvas(Math.max(MIN_SCALE, Math.min(MAX_FIT_SCALE, (vw - MARGIN) / size.width)));
 }
 
 /** A scroll container's offset, as `scrollLeft` / `scrollTop`. */
@@ -205,9 +205,9 @@ export interface Scroll {
   top: number;
 }
 
-/** Where a canvas drawn at `scale` sits in the scrolling content of a `vw`-wide viewport: centred while it is narrower, else at the margin. */
-export function placeCanvas(size: { width: number; height: number }, scale: number, vw: number): Camera {
-  return { scale, x: Math.max(MARGIN / 2, (vw - size.width * scale) / 2), y: MARGIN / 2 };
+/** Where a canvas drawn at `scale` sits in the scrolling content: at the left margin, however wide the viewport (bw-pdhb; it was centred while narrower). */
+export function placeCanvas(scale: number): Camera {
+  return { scale, x: MARGIN / 2, y: MARGIN / 2 };
 }
 
 /** The scrolling content's size: the whole scaled canvas plus its margins, so the last lane can always be scrolled to. */
@@ -224,7 +224,7 @@ export function onScreen(cam: Camera, scroll: Scroll): Camera {
 export function zoomAt(size: { width: number; height: number }, cam: Camera, scroll: Scroll, vw: number, px: number, py: number, next: number): { cam: Camera; scroll: Scroll } {
   const gx = (scroll.left + px - cam.x) / cam.scale;
   const gy = (scroll.top + py - cam.y) / cam.scale;
-  const placed = placeCanvas(size, next, vw);
+  const placed = placeCanvas(next);
   return { cam: placed, scroll: { left: placed.x + gx * next - px, top: placed.y + gy * next - py } };
 }
 

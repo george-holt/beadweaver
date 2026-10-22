@@ -471,7 +471,7 @@ suite('fitCamera and scrollTileIntoView: pan/zoom over a 100+ bead epic', () => 
     ]);
   const layout = () => layoutLanes(laneInputs(buildLanesView(huge(), {}), false));
 
-  test('Fit fits the canvas width (up to the cap): a tall canvas is read by panning, not shrunk to a speck', () => {
+  test('Fit fits the canvas width (up to 1x): a tall canvas is read by panning, not shrunk to a speck', () => {
     const l = layout();
     assert.ok(l.height > 2500, 'the fixture is far taller than the viewport');
     const cam = fitCamera(l, 700, 900);
@@ -506,7 +506,35 @@ suite('fitCamera and scrollTileIntoView: pan/zoom over a 100+ bead epic', () => 
   });
 });
 
-suite('fitCamera fills the box (bw-reme.11): no dead margin, width-first', () => {
+suite('fitCamera starts at 1x, left-aligned (bw-pdhb): the Dependencies/Focus views\' scale, shrinking only in a narrow box', () => {
+  const size = { width: 1024, height: 3000 };
+
+  test('a box wider than the canvas: scale 1, never above, at any width', () => {
+    assert.strictEqual(MAX_FIT_SCALE, 1);
+    for (const vw of [1040, 1600, 2600, 5000]) {
+      assert.strictEqual(fitCamera(size, vw, 900).scale, 1, `box ${vw}`);
+    }
+  });
+
+  test('a box narrower than the canvas: the width-bound scale below 1, floored at MIN_SCALE', () => {
+    const cam = fitCamera(size, 700, 900);
+    assert.ok(Math.abs(cam.scale - (700 - 16) / 1024) < 1e-9 && cam.scale < 1, `scale ${cam.scale}`);
+    assert.strictEqual(fitCamera(size, 200, 900).scale, MIN_SCALE);
+  });
+
+  test('in a box wider than the canvas, the canvas sits at the left margin, not centred', () => {
+    const cam = fitCamera(size, 2600, 1800);
+    assert.strictEqual(cam.x, 16 / 2);
+    assert.strictEqual(cam.y, 16 / 2);
+    assert.strictEqual(placeCanvas(0.5).x, 8, 'zoomed out with Ctrl+wheel, too');
+  });
+
+  test('the 13px card title draws at 13px at Fit in a wide box', () => {
+    assert.strictEqual(13 * fitCamera(size, 2000, 1200).scale, 13);
+  });
+});
+
+suite('fitCamera width-first (bw-reme.11, capped at 1x by bw-pdhb): no sideways scroll at Fit', () => {
   // A demo-like all-epics graph: eight lanes, a few cards each, two with a Needs planning band.
   const lane = (id: string, n: number, plan = 0): LaneInput => ({
     id,
@@ -521,12 +549,12 @@ suite('fitCamera fills the box (bw-reme.11): no dead margin, width-first', () =>
   });
   const PAD = 8;
 
-  test('a 1600x1400 box: the content spans the width, no empty region on either side', () => {
+  test('a 1600x1400 box: 1x at the left margin, the space to the right left empty', () => {
     assert.ok(complex.height > 1000, 'the fixture is a tall graph');
     const cam = fitCamera(complex, 1600, 1400);
     const m = margins(complex, cam, 1600);
-    assert.ok(m.left <= PAD + 1e-6 && m.right <= PAD + 1e-6 && m.top <= PAD + 1e-6, JSON.stringify({ cam, m }));
-    assert.ok(cam.scale > 1.5, `scale ${cam.scale} fills the width`);
+    assert.ok(m.left <= PAD + 1e-6 && m.top <= PAD + 1e-6, JSON.stringify({ cam, m }));
+    assert.strictEqual(cam.scale, 1);
   });
 
   test('a 1000x700 box: the content spans the width and scrolls below', () => {
@@ -535,18 +563,11 @@ suite('fitCamera fills the box (bw-reme.11): no dead margin, width-first', () =>
     assert.ok(m.left <= PAD + 1e-6 && m.right <= PAD + 1e-6, JSON.stringify({ cam, m }));
   });
 
-  test('a short graph is not blown up past the cap, and a tall one scrolls rather than shrinking to fit its height', () => {
+  test('a short graph is not blown up past 1x, and a tall one scrolls rather than shrinking to fit its height', () => {
     const short = layoutLanes([lane('a', 1)]);
     assert.strictEqual(fitCamera(short, 5000, 400).scale, MAX_FIT_SCALE);
-    const cam = fitCamera(complex, 1600, 300);
-    assert.ok(Math.abs(cam.scale - (1600 - 16) / 1024) < 1e-9, 'width-first even in a short box');
-  });
-
-  test('card text stays at or above the floor at the Fit scale in a wide box', () => {
-    const cam = fitCamera(complex, 2600, 1800);
-    assert.ok(13 * cam.scale >= 11, 'the 13px card title, scaled');
-    assert.ok(margins(complex, cam, 2600).left <= 8 + 1e-6 || cam.scale === MAX_FIT_SCALE, 'fills the width unless capped');
-    assert.ok(cam.scale > 1.5, `a 2600px box enlarges the graph past 1x (got ${cam.scale})`);
+    const cam = fitCamera(complex, 900, 300);
+    assert.ok(Math.abs(cam.scale - (900 - 16) / 1024) < 1e-9, 'width-first even in a short box');
   });
 });
 
@@ -560,12 +581,12 @@ suite('scrolling canvas (bw-gptn): the wheel scrolls to the end of the graph, Ct
     assert.ok(Math.abs(content.height - (cam.y + size.height * cam.scale + cam.y)) < 1e-6, 'the full height, a margin above and below');
   });
 
-  test('a canvas narrower than the viewport is centred; a wider one starts at the margin and scrolls sideways', () => {
-    assert.strictEqual(placeCanvas(size, 0.5, 700).x, (700 - 512) / 2);
-    const wide = placeCanvas(size, 2, 700);
+  test('a canvas narrower than the viewport starts at the margin (bw-pdhb); so does a wider one, which scrolls sideways', () => {
+    assert.strictEqual(placeCanvas(0.5).x, 8);
+    const wide = placeCanvas(2);
     assert.strictEqual(wide.x, 8);
     assert.strictEqual(scrollContent(size, wide).width, 8 + 2048 + 8);
-    assert.deepStrictEqual(fitCamera(size, 700, 500), placeCanvas(size, (700 - 16) / 1024, 700), 'Fit is the width-fitting scale, placed');
+    assert.deepStrictEqual(fitCamera(size, 700, 500), placeCanvas((700 - 16) / 1024), 'Fit is the width-fitting scale, placed');
   });
 
   test('on screen, the camera is the content camera less the scroll offset', () => {

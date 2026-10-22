@@ -675,19 +675,21 @@ the epic name, id, priority and counts). All geometry is one pure function,
   the tabs and the graph header (Beads / Graph, Critical path, Show done, **Fit**) stay frozen at the top of the pane.
   **Ctrl+wheel zooms** the graph at the pointer (0.3-2.5x; a trackpad pinch arrives as one, and the event stops there,
   so the page-wide Ctrl+wheel zoom does not also fire); zoomed past the width, the box scrolls sideways. Drag pans,
-  **Fit** returns to fit-width at the top. **Sizing rule (bw-reme.11):** Fit is width-first: scale = (box width - 16)
-  / 1024, clamped to **0.3 .. 2** (`fitCamera`, `MAX_FIT_SCALE`), so the content spans the box with at most 8 px of
-  margin a side (the canvas is centred and the box has no sideways scroll at Fit); a wide window enlarges the cards and
-  their text instead of leaving an empty region either side (before this the scale was capped at 1x, centring a 1024 px
-  graph in a 2000+ px box). Height never shrinks it: the all-epics canvas is thousands of px tall, so fitting its height
+  **Fit** returns to fit-width at the top. **Sizing rule (bw-pdhb, superseding bw-reme.11):** Fit is width-first but
+  never enlarges: scale = (box width - 16) / 1024, clamped to **0.3 .. 1** (`fitCamera`, `MAX_FIT_SCALE = 1`). In a box
+  1040 px or wider the Graph is drawn at **1x**, so its 13 px card title is 13 px on screen, the same type and card
+  scale as the Dependencies and Focus views, which render unscaled; the 1x canvas sits **left-aligned at the 8 px
+  margin** (`placeCanvas`, which also places a Ctrl+wheel zoom), leaving the space to its right empty, not centred.
+  Below 1040 px the scale falls with the width (bw-wnbc's single column still draws the Graph) down to the 0.3 floor, so
+  a narrow box has no sideways scroll at Fit. Why (user, 2026-10-22): bw-reme.11 enlarged the canvas to fill a wide box
+  (up to 2x, ~1.5x and ~20 px titles in a typical wide panel) to avoid an empty region either side of a centred 1x
+  graph; the user found the other views' scale reads much better than the zoomed-in Graph, and chose 1x, left-aligned,
+  over filling the width. Height never shrinks it: the all-epics canvas is thousands of px tall, so fitting its height
   would shrink it to a speck; a tall graph is read by scrolling (the *larger-scale* alternative, "fit height", is only
-  right for a graph that happens to be short, and would leave side margins). Text floor: the 13 px card title is drawn at
-  **at least 13 px** whenever the box is 1040 px or wider (scale >= 1), larger above that (26 px at the 2x cap); below
-  1040 px the scale falls with the width (bw-wnbc's single column still draws the Graph) down to the 0.3 floor. Refits
+  right for a graph that happens to be short, and would leave side margins). Refits
   (the Fit effect in `graph.tsx`) on first draw, any change of the box's width (panel resize, epic-column splitter,
   window zoom: a ResizeObserver), Show done, a new scope, and the Fit button; a manual wheel-zoom or pan stands until
-  Fit or a scope change. Why the cap is 2: past it a handful of cards is a poster, and the card's 208 px width would
-  exceed what Peek (340 viewport px) is placed against. `scrollContent` and `zoomAt` are in
+  Fit or a scope change. `scrollContent` and `zoomAt` are in
   `src/views/dispatchGraphModel.ts`. The box fills the row when the epic list is taller (bw-msjk). Peek is
   placed in the box's pixels, outside its sideways scroll, through `onScreen(cam, { left: scrollLeft, top: 0 })`.
 - **Columns by depth**, left edge x **16 / 238 / 524 / 810**: Ready (group `ready`), In flight (groups `you`,

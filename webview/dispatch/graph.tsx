@@ -404,7 +404,7 @@ function Canvas({
     }
   });
 
-  // Fit the width (bw-reme.11: enlarged to fill a wide box) whenever the scope, the content size, the box width (panel resize, splitter, window zoom) or Show done changes, or Fit is pressed. A selection
+  // Fit the width (bw-pdhb: at most 1x, left-aligned in a wide box) whenever the scope, the content size, the box width (panel resize, splitter, window zoom) or Show done changes, or Fit is pressed. A selection
   // always stays visible.
   useEffect(() => {
     if (size.w > 0) {
