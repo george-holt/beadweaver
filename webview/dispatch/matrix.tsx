@@ -66,7 +66,16 @@ export function Matrix({ matrix, epics, selected, onSelect }: { matrix: MatrixVi
   return (
     <div class="matrix-view">
       <div class="matrix-scroll" role="grid" aria-label="Dependency matrix" tabIndex={0} onKeyDown={onKeyDown}>
-        <table class="matrix-grid">
+        {/* Explicit column widths (bw-uczr.12): under table-layout: fixed the browser otherwise takes them from
+            the first row, the epic band, whose cells span several columns -- uneven bead columns and labels
+            spilling over the cells. The table's own width is the sum, since fixed layout needs a non-auto width. */}
+        <table class="matrix-grid" style={{ width: `calc(var(--matrix-row-col) + ${beads.length} * var(--matrix-cell))` }}>
+          <colgroup>
+            <col class="row-col" />
+            {beads.map((b) => (
+              <col key={b.id} class="cell-col" />
+            ))}
+          </colgroup>
           <thead>
             <tr class="epic-band-row">
               <th class="corner" />

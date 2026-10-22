@@ -1640,6 +1640,17 @@ scenario's own epic graph being acyclic) nothing in it is flagged against the or
 hand-built cyclic fixtures separately pins that `againstOrder` actually triggers, on exactly one side of the
 cycle, for both a bead-to-bead and a whole-epic-wait edge (`src/test/suite/views/matrixModel.test.ts`).
 
+**Fixed (bw-uczr.12): the matrix's column widths.** The table is `table-layout: fixed`, which takes column
+widths from the first row unless told otherwise -- and the first row is the epic band, whose cells span
+several columns, so bead columns came out uneven and the row labels (no wrap, a `max-width` fixed layout
+ignores) ran over the cells beside them. `matrix.tsx` now gives the table a `<colgroup>`: one label column
+(`--matrix-row-col`, 300px) and one equal column per bead (`--matrix-cell`, 16px), with the table's own width
+set to their sum, since fixed layout needs a non-auto width; a long row title wraps inside the label column.
+bw-uczr.10's checks covered the model and screenshots only, so the regression went unseen; the layout is now
+measured in the rendered webview: `npm run demo:dep-views -- --view matrix` asserts, in light and dark, equal
+bead columns, a 300px label column on every row, no label overflowing into a cell, and that a title longer
+than the column wraps (`scripts/demo/capture-dep-views.ts`, `MATRIX_LAYOUT`).
+
 **Built (bw-uczr.4): the Dependencies view's epics level.** `webview/dispatch/depGraph.tsx` (new) replaces
 the Dependencies placeholder: one box per `dependencies.groups` entry (`DepGraph`, laid out by
 `dependencyLayout.ts`'s `layoutEpics`), each with its mini state bar (`EpicRow.stateBar`, shared `StateBar`

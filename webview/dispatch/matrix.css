@@ -17,11 +17,23 @@
   background: var(--canvas);
 }
 
+/* Column widths come from the <colgroup> (bw-uczr.12), not from the first row: one fixed label column and
+   equal bead columns. The table's inline width is their sum (matrix.tsx). */
 .matrix-grid {
+  --matrix-row-col: 300px;
+  --matrix-cell: 16px;
   border-collapse: separate;
   border-spacing: 0;
   font-size: 11px;
   table-layout: fixed;
+}
+
+.matrix-grid col.row-col {
+  width: var(--matrix-row-col);
+}
+
+.matrix-grid col.cell-col {
+  width: var(--matrix-cell);
 }
 
 .matrix-grid th,
@@ -52,8 +64,9 @@
   background: var(--canvas);
   text-align: left;
   font-weight: var(--fw-regular);
-  max-width: 260px;
-  min-width: 160px;
+  /* A long title wraps inside the label column rather than running over the cells beside it. */
+  white-space: normal;
+  overflow-wrap: anywhere;
   padding: 2px 8px 2px 4px;
   border-right: 1px solid var(--bd2);
   border-bottom: 1px solid var(--bd);
@@ -87,8 +100,6 @@
 
 /* Per-bead column head: a narrow, rotated id. Full id + title is the title attribute. */
 .matrix-grid .col-head {
-  width: 16px;
-  max-width: 16px;
   height: 90px;
   vertical-align: bottom;
   border-bottom: 1px solid var(--bd2);
@@ -151,7 +162,6 @@
 /* Cells. Outlined epic blocks (the square where a row and column share the same epic): a 2px edge on the
    block's four sides, drawn per-cell since the block need not be contiguous with the viewport edge. */
 .matrix-grid .cell {
-  width: 16px;
   height: 16px;
   border-bottom: 1px solid var(--line);
   border-right: 1px solid var(--line);

@@ -11,6 +11,7 @@
  * Writes docs/demos/dep-views/screenshots/<view>-<light|dark>.png, or <view>-<minimap>-<light|dark>.png
  * when `--minimap` is given (bw-uczr.9), so a map run and a list run never overwrite each other.
  */
+import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { VSBrowser, Workbench, WebView, By, InputBox, until } from 'vscode-extension-tester';
@@ -57,6 +58,12 @@ suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
   }
 
   async function clickToggle(label: string): Promise<void> {
+    // The panel opens on its Now tab (bw-vkgh.2); the centre toggle lives on the Dispatch tab.
+    const tab = await driver().wait(until.elementLocated(By.xpath(".//button[@role='tab'][normalize-space(text())='Dispatch']")), 20_000);
+    if ((await tab.getAttribute('aria-selected')) !== 'true') {
+      await tab.click();
+      await sleep(SETTLE);
+    }
     const toggle = await driver().wait(until.elementLocated(By.xpath(`.//div[@class='views']//button[normalize-space(text())='${label}']`)), 20_000);
     await toggle.click();
   }
@@ -173,10 +180,58 @@ suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
     { name: 'Dark Modern', key: 'dark' },
   ];
 
+  /**
+   * The matrix's layout, measured in the rendered webview (bw-uczr.12): every bead column the same width,
+   * the row-label column one fixed width on every row, and no row label running over the cells beside it.
+   * A long title is written into one row's label first (restored afterwards), so the wrap is checked even
+   * if no seeded title happens to exceed the column. Returns the problems found, empty when the grid is sound.
+   */
+  const MATRIX_LAYOUT = `
+    const problems = [];
+    const near = (a, b) => Math.abs(a - b) < 0.5;
+    const grid = document.querySelector('.matrix-grid');
+    if (!grid) return ['no .matrix-grid rendered'];
+    const title = grid.querySelector('tbody .row-head .row-title');
+    const original = title ? title.textContent : null;
+    if (title) title.textContent = 'A deliberately long bead title that cannot fit on one line of the row-label column';
+    try {
+      const colWidths = [...grid.querySelectorAll('thead .col-head')].map((e) => e.getBoundingClientRect().width);
+      if (colWidths.length === 0) problems.push('no bead columns');
+      const colMin = Math.min(...colWidths), colMax = Math.max(...colWidths);
+      if (!near(colMin, colMax)) problems.push('bead columns differ in width: ' + colMin.toFixed(1) + 'px to ' + colMax.toFixed(1) + 'px');
+      const heads = [...grid.querySelectorAll('tbody .row-head')];
+      const headWidths = heads.map((h) => h.getBoundingClientRect().width);
+      const headMin = Math.min(...headWidths), headMax = Math.max(...headWidths);
+      if (!near(headMin, headMax)) problems.push('row-label column differs in width: ' + headMin.toFixed(1) + 'px to ' + headMax.toFixed(1) + 'px');
+      if (!near(headMax, Number(arguments[0]))) problems.push('row-label column is ' + headMax.toFixed(1) + 'px, expected ' + arguments[0] + 'px');
+      for (const h of heads) {
+        const id = h.querySelector('.row-id')?.textContent ?? '?';
+        const box = h.getBoundingClientRect();
+        const cell = h.nextElementSibling;
+        if (cell && cell.getBoundingClientRect().left < box.right - 0.5) problems.push(id + ': first cell starts inside the row label');
+        const right = Math.max(...[...h.children].flatMap((c) => [...c.getClientRects()].map((r) => r.right)));
+        if (right > box.right + 0.5) problems.push(id + ': label overflows its column by ' + (right - box.right).toFixed(1) + 'px');
+      }
+      if (title) {
+        const lines = new Set([...title.getClientRects()].map((r) => Math.round(r.top))).size;
+        if (lines < 2) problems.push('a title longer than the label column does not wrap (' + lines + ' line)');
+      }
+    } finally {
+      if (title) title.textContent = original;
+    }
+    return problems;
+  `;
+  /** The row-label column's width, matching matrix.css's --matrix-row-col. */
+  const MATRIX_ROW_COL_PX = 300;
+
   for (const theme of THEMES) {
     test(`${VIEW} view: ${theme.name}`, async function () {
       await setTheme(theme.name);
       await shot(theme.key);
+      if (VIEW === 'matrix') {
+        const problems = await driver().executeScript<string[]>(MATRIX_LAYOUT, MATRIX_ROW_COL_PX);
+        assert.deepStrictEqual(problems, [], `matrix layout (${theme.name}):\n  ${problems.join('\n  ')}`);
+      }
     });
   }
 });
