@@ -9,6 +9,7 @@
  * root's coordinate space before returning them.
  */
 import ELK from 'elkjs/lib/elk.bundled.js';
+import { CARD_H, CARD_W } from './dispatchGraphModel';
 
 export interface Pt {
   x: number;
@@ -42,9 +43,10 @@ export interface LayoutBead {
 /** The epic box's fixed size at the epics level (docs/design/dependency-graph.md's A.1 sketch). */
 export const EPIC_NODE_W = 230;
 export const EPIC_NODE_H = 96;
-/** The bead box's fixed size at the beads level. */
-export const BEAD_NODE_W = 128;
-export const BEAD_NODE_H = 30;
+/** The bead box's fixed size at the beads level: the Graph view's own card size, since the beads level draws
+ * each bead with that same card (bw-uczr.13). */
+export const BEAD_NODE_W = CARD_W;
+export const BEAD_NODE_H = CARD_H;
 
 const LAYERED = {
   'elk.algorithm': 'layered',
@@ -133,7 +135,9 @@ export async function layoutBeads<E extends LayoutEdge>(
       ...LAYERED,
       'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
       'elk.spacing.nodeNode': '22',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '44',
+      // The gutter between groups holds a cross-epic stub's far-end label (depGraphEdges.ts's
+      // stubLabelPlacement, bw-uczr.13): wide enough for a ~10-character id at the 12px meta font.
+      'elk.layered.spacing.nodeNodeBetweenLayers': '80',
       'elk.padding': '[top=16,left=16,bottom=16,right=16]',
     },
     children: nonEmpty.map((grp) => ({

@@ -5,7 +5,7 @@ import * as esbuildLib from 'esbuild';
 import { h } from 'preact';
 import { skipLevelFixture } from '../../fixtures/edges/dependencyViewFixture';
 import { Box, Pt, layoutBeads } from '../../../views/dependencyLayout';
-import { clipToBox, edgeStubs, showsFullPath } from '../../../views/depGraphEdges';
+import { STUB_LABEL_LINE_H, StubLabelPlacement, clipToBox, edgeStubs, showsFullPath, stubLabelPlacement } from '../../../views/depGraphEdges';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const render = require('preact-render-to-string') as (vnode: unknown) => string;
@@ -231,6 +231,30 @@ suite('depGraphEdges: on the dependency-view gallery fixture (bw-gkqm.5)', () =>
     }
   });
 
+  // bw-uczr.13: with the Graph view's card filling its group to 10px of the border, a stub label drawn from its
+  // cut point into the box printed over the card there ("demo-i18n5" over "Blocked by 2", Documentation, in the
+  // complex bw-demo). A 10-character label (that id's length) at the 12px meta font's ~7px per character.
+  test('stub labels: at rest, no far-end label prints over any bead card', async () => {
+    const { result, epicOf, boxAt } = await layout();
+    const LABEL_W = 10 * 7;
+    const rectOf = (p: StubLabelPlacement) => ({ x: p.anchor === 'end' ? p.x - LABEL_W : p.x, y: p.y - STUB_LABEL_LINE_H, w: LABEL_W, h: STUB_LABEL_LINE_H });
+    const overlaps = (a: { x: number; y: number; w: number; h: number }, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    for (const e of result.edges) {
+      const [fromEpic, toEpic] = [epicOf.get(e.from)!, epicOf.get(e.to)!];
+      if (fromEpic === toEpic) {
+        continue;
+      }
+      const [fromBox, toBox] = [boxAt.get(fromEpic)!, boxAt.get(toEpic)!];
+      const { fromStub, toStub } = edgeStubs(e.points, fromBox, toBox);
+      const labels = [rectOf(stubLabelPlacement(fromStub[fromStub.length - 1], fromBox, 'from')), rectOf(stubLabelPlacement(toStub[0], toBox, 'to'))];
+      for (const [n, label] of labels.entries()) {
+        for (const node of result.nodes) {
+          assert.ok(!overlaps(label, node), `${e.from}>${e.to}: its ${n === 0 ? 'from' : 'to'}-stub label ${JSON.stringify(label)} prints over ${node.id}`);
+        }
+      }
+    }
+  });
+
   test('AC3: positions are unchanged by this bead -- a fixed snapshot of the fixture\'s node and group positions', async () => {
     const { result } = await layout();
     const nodeAt = new Map(result.nodes.map((n): [string, Box] => [n.id, n]));
@@ -238,12 +262,15 @@ suite('depGraphEdges: on the dependency-view gallery fixture (bw-gkqm.5)', () =>
     // Captured from this fixture's own real layoutBeads output (unchanged by this bead: dependencyLayout.ts
     // is not touched). A future change that moves a node or a group box here is a layout regression, not
     // a rendering one, and should fail this test rather than the rendering tests above.
-    assert.deepStrictEqual(groupAt.get('a'), { id: 'a', x: 16, y: 71, w: 148, h: 150 });
-    assert.deepStrictEqual(groupAt.get('b'), { id: 'b', x: 218, y: 71, w: 148, h: 112 });
-    assert.deepStrictEqual(groupAt.get('c'), { id: 'c', x: 420, y: 71, w: 148, h: 150 });
-    assert.deepStrictEqual(groupAt.get('d'), { id: 'd', x: 622, y: 16, w: 148, h: 112 });
-    assert.deepStrictEqual(nodeAt.get('a1'), { id: 'a1', x: 26, y: 143, w: 128, h: 30 });
-    assert.deepStrictEqual(nodeAt.get('d2'), { id: 'd2', x: 632, y: 50, w: 128, h: 30 });
+    // Re-captured by bw-uczr.13, which lays each bead out at the Graph view card size (208x66, was 128x30): a
+    // group is now one card plus its 10px side padding wide (228), and groups sit 80px apart (was 44) so the
+    // gutter holds a stub's far-end label.
+    assert.deepStrictEqual(groupAt.get('a'), { id: 'a', x: 16, y: 83, w: 228, h: 258 });
+    assert.deepStrictEqual(groupAt.get('b'), { id: 'b', x: 334, y: 83, w: 228, h: 184 });
+    assert.deepStrictEqual(groupAt.get('c'), { id: 'c', x: 652, y: 83, w: 228, h: 258 });
+    assert.deepStrictEqual(groupAt.get('d'), { id: 'd', x: 970, y: 16, w: 228, h: 184 });
+    assert.deepStrictEqual(nodeAt.get('a1'), { id: 'a1', x: 26, y: 191, w: 208, h: 66 });
+    assert.deepStrictEqual(nodeAt.get('d2'), { id: 'd2', x: 980, y: 50, w: 208, h: 66 });
   });
 });
 

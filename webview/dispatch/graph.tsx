@@ -75,7 +75,8 @@ function cardTitle(c: LaneCard): string {
   return `${c.word}, ${c.id}, ${c.title}`;
 }
 
-function Card({
+/** The rev-4 card; also drawn by the Dependencies view's beads level (bw-uczr.13, depGraph.tsx). */
+export function Card({
   c,
   at,
   now,

@@ -69,6 +69,31 @@ export function edgeStubs(points: readonly Pt[], fromBox: Box, toBox: Box): Edge
   return { fromStub, toStub };
 }
 
+export interface StubLabelPlacement {
+  x: number;
+  /** The text baseline. */
+  y: number;
+  anchor: 'start' | 'end';
+}
+
+/** A stub label's text is a meta-size line (depGraph.css's `.dep-edge-stub-label`, 12px): the gap kept between it and the line or border it labels. */
+export const STUB_LABEL_GAP = 4;
+/** One meta-size line's height, for placing a label below its stub's line. */
+export const STUB_LABEL_LINE_H = 12;
+
+/**
+ * Where a stub's far-end label goes (`tip` is the stub's cut point, on its own group `box`'s border): outside
+ * the box, in the gutter, so it never prints over a card inside it (bw-uczr.13 -- the Graph view's card
+ * fills its group to 10px of the border). A from-stub's label sits above the line, a to-stub's below it, so
+ * one edge's two labels never share a band when ELK routes it straight across a gutter.
+ */
+export function stubLabelPlacement(tip: Pt, box: Box, end: 'from' | 'to'): StubLabelPlacement {
+  const y = end === 'from' ? tip.y - STUB_LABEL_GAP : tip.y + STUB_LABEL_GAP + STUB_LABEL_LINE_H;
+  // Cut on the left border: the text runs leftward, away from the box. Right border (and, rarely, a top or
+  // bottom one, whose line already leaves the box vertically): rightward from the line.
+  return tip.x === box.x ? { x: tip.x - STUB_LABEL_GAP, y, anchor: 'end' } : { x: tip.x + STUB_LABEL_GAP, y, anchor: 'start' };
+}
+
 /** Whether an edge draws its full path right now: a same-group edge always does; a cross-group edge only once `revealed` (hover or selection path -- the caller decides which). */
 export function showsFullPath(cross: boolean, revealed: boolean): boolean {
   return !cross || revealed;

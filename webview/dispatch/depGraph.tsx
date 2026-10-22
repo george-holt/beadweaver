@@ -5,11 +5,12 @@ import type { FoldedChain } from '../../src/views/chainFold';
 import type { BeadLayout, Box, EpicLayout, LayoutGroup, Pt } from '../../src/views/dependencyLayout';
 import { OTHER_GROUP_ID, beadLayoutInputs } from '../../src/views/dependencyViewModel';
 import type { DependencyBead, DependencyLine, DependencyView, GroupLine } from '../../src/views/dependencyViewModel';
-import { downstreamOf, pathOf } from '../../src/views/dispatchGraphModel';
+import { downstreamOf, laneCardOf, pathOf } from '../../src/views/dispatchGraphModel';
 import type { EpicRow } from '../../src/views/dispatchPanelModel';
 import { INITIAL_DEP_VIEW_STATE, depViewReducer } from '../../src/views/dependencyViewState';
 import { DepBeadEdges, pathFor } from './depBeadEdges';
 import { loadDependencyLayout } from './dependencyLayoutLoader';
+import { Card } from './graph';
 import { StateBar } from './stateBar';
 import './depGraph.css';
 
@@ -50,8 +51,8 @@ function epicBoxesOf(epics: readonly EpicRow[], dependencies: DependencyView): E
   });
 }
 
-/** The bead id without its `bw-` prefix (same rule as `graph.tsx`'s own `shortId`): the card is too small
- * (BEAD_NODE_W x BEAD_NODE_H, dependencyLayout.ts) to keep the full id, and the title attribute has it. */
+/** The bead id without its `bw-` prefix (same rule as `graph.tsx`'s own `shortId`), for a folded chain's span
+ * and a cross-epic stub's label; the title attribute keeps the full id. */
 const shortId = (id: string): string => id.replace(/^bw-/, '');
 
 function midpoint(points: readonly Pt[]): Pt {
@@ -93,43 +94,45 @@ function EpicBoxView({ box, data, onOpen }: { box: Box; data: EpicBox; onOpen: (
   );
 }
 
-/** One small card (icon, short id, state word) at the beads level. Selecting it (bw-uczr.5) dims every bead
- * and line off its path -- `dim` is decided by the caller, which knows the whole selection. Hovering it
- * (bw-gkqm.5) reveals the full path of any cross-epic edge attached to it, in place of that edge's stub. */
+const noop = (): void => {};
+
+/** One bead at the beads level, drawn with the Graph view's own card (bw-uczr.13: title, state icon and word,
+ * activity, motion), since position here shows structure only and the card has to carry the state. Selecting
+ * it (bw-uczr.5) dims every bead and line off its path -- `dim` and the path marks are decided by the caller,
+ * which knows the whole selection. Hovering it (bw-gkqm.5) reveals the full path of any cross-epic edge
+ * attached to it, in place of that edge's stub. No Peek or arrow-key roving here: those stay the Graph's. */
 function BeadNodeView({
   node,
   data,
+  now,
   dim,
-  selected,
+  marks,
   onSelect,
   onHover,
 }: {
   node: Box;
   data: DependencyBead;
+  now: number;
   dim: boolean;
-  selected: boolean;
+  marks: { onPath: boolean; onDownstream: boolean; selected: boolean };
   onSelect: () => void;
   onHover: (id: string | undefined) => void;
 }) {
-  const title = `${data.look.word}, ${data.id}, ${data.title}`;
-  const cls = ['dep-bead', selected ? 'selected' : '', dim ? 'dim' : ''].filter(Boolean).join(' ');
   return (
-    <button
-      type="button"
-      class={cls}
-      style={{ left: `${node.x}px`, top: `${node.y}px`, width: `${node.w}px`, height: `${node.h}px` }}
-      title={title}
-      aria-label={title}
-      aria-pressed={selected}
-      {...contextProps(data.id, data.state as string, data.session, data.terminal === true, data.manualClaim === true)}
-      onClick={onSelect}
-      onPointerEnter={() => onHover(data.id)}
-      onPointerLeave={() => onHover(undefined)}
-    >
-      <span class={`codicon codicon-${data.look.icon}`} aria-hidden="true" />
-      <span class="bid">{shortId(data.id)}</span>
-      <span class="word">{data.look.word}</span>
-    </button>
+    <Card
+      c={laneCardOf(data, marks)}
+      at={node}
+      now={now}
+      onSelect={onSelect}
+      onPeek={onSelect}
+      onRightClick={noop}
+      onHover={onHover}
+      tabIndex={0}
+      onKeyDown={noop}
+      cardRef={noop}
+      showCritical={false}
+      dim={dim}
+    />
   );
 }
 
@@ -268,6 +271,8 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
     const focused = state.focusedGroup ? boxAt.get(state.focusedGroup) : undefined;
     const chainAt = new Map(chains.map((c): [string, FoldedChain] => [c.id, c]));
     const groupIdOf = (id: string): string | undefined => beadAt.get(id)?.groupId ?? chainAt.get(id)?.epic;
+    // The cards' age stamp reads this clock; it advances with every re-render (a model refresh), not on a timer.
+    const now = Date.now();
     return (
       <div class="dep-graph" onWheel={onWheel}>
         <div class="dep-level-head">
@@ -314,8 +319,9 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
                     key={node.id}
                     node={node}
                     data={data}
+                    now={now}
                     dim={!litBead(node.id)}
-                    selected={state.selected === node.id}
+                    marks={{ onPath: onPathSet.has(node.id), onDownstream: onDownstreamSet.has(node.id), selected: state.selected === node.id }}
                     onSelect={() => dispatch({ type: 'select', id: node.id })}
                     onHover={setHoveredNode}
                   />

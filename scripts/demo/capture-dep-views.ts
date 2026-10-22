@@ -94,13 +94,24 @@ suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
    * edge. Scrolled fully right so the screenshot actually shows the last group -- on the complex
    * bw-demo fixture, the Release ladder (bw-uczr.6's own folded chain). */
   async function scrollCanvasToEnd(): Promise<void> {
+    // ELK lays the beads level out asynchronously: scroll only once it is drawn, not on "Laying out the beads…".
+    await driver().wait(until.elementLocated(By.css('.dep-canvas .dep-chain')), 20_000);
     await driver().executeScript(SCROLL_CANVAS, 'end');
+    // Scrolling right alone can land on empty canvas once the layout is taller than the viewport (bw-uczr.13's
+    // bigger cards): also centre the longest folded chain (the Release ladder), in-page, on both axes.
+    await driver().executeScript(
+      `const steps = (el) => parseInt(el.getAttribute('aria-label'), 10) || 0;
+       const longest = [...document.querySelectorAll('.dep-chain')].sort((a, b) => steps(b) - steps(a))[0];
+       longest?.scrollIntoView({ block: 'center', inline: 'center' });`,
+    );
   }
 
   /** Undoes `scrollCanvasToEnd` -- a theme change reopens the same webview rather than reloading it, so
    * a scroll position from a prior `openView()` can otherwise persist into the next one. */
   async function scrollCanvasToStart(): Promise<void> {
     await driver().executeScript(SCROLL_CANVAS, 'start');
+    // And back to the top: scrollCanvasToEnd's centring scrolls the page pane vertically too.
+    await driver().executeScript(`document.querySelector('.page-scroll')?.scrollTo(0, 0);`);
   }
 
   /** The mini-map's own Map/List toggle (bw-uczr.9), beside the Focus board. */

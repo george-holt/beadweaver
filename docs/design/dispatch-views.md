@@ -1677,8 +1677,19 @@ At the beads level, `dependencyViewModel.ts`'s new `beadLayoutInputs(view)` turn
 `view.lines` -- only `DispatchItem.epicWaits` flags which `unmet` entries are epic ids, not beads. Passing
 such an edge straight to `layoutBeads` makes ELK throw (`Referenced shape does not exist: <epic id>`), since
 the epic id names no node it ever lays out; `groupLines` already drops the same edges, for the same reason,
-aggregated instead of per-edge. Each bead draws as a small card (icon, short id, state word -- `cardLook`,
-the same look every other view uses); a line whose two beads sit in different groups is drawn darker and
+aggregated instead of per-edge. Each bead draws as the Graph view's own card (bw-uczr.13: `graph.tsx`'s
+exported `Card`, built from the bead by `laneCardOf`, the same function `buildLanesView` uses -- title, state
+icon and word, activity line, motion), and `layoutBeads` lays it out at `CARD_W` x `CARD_H` (208x66; pinned by
+dependencyLayout.test.ts). **Why the full card, not a small chip:** position here shows structure only
+(blockers to the left), never state, so the card has to carry the state the Graph's columns otherwise would.
+Peek, arrow-key roving and right-click select stay the Graph's own; click selects, hover reveals, and the
+context menu (`contextProps`) works as before. A cross-epic stub's far-end label sits outside its group box,
+in the gutter (`stubLabelPlacement`, `depGraphEdges.ts`: a from-stub's above its line, a to-stub's below), and
+the root's between-layers spacing is 80px (was 44) so a ~10-character id fits there: at card size the group's
+10px padding left no room inside the box, and a label drawn from its cut point inward printed over the card.
+The bigger cards make the complex fixture's folded layout ~3,500px wide; fitting the beads level to the panel
+is bw-uczr.14's (human, 2026-10-22: "Let it be cut off for now"), so the fold test now pins only that folding at
+least halves the width. A line whose two beads sit in different groups is drawn darker and
 thicker (`.dep-edge.cross`), not just dashed, so the distinction survives without colour. Selecting a bead
 (`state.selected`) dims every bead and line off its blocker/dependent path -- `pathOf`/`downstreamOf`
 (`dispatchGraphModel.ts`, exported for this bead rather than re-walked here: the all-epics graph's own

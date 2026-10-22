@@ -169,7 +169,8 @@
 }
 
 /* Beads level (bw-uczr.5): a group box drawn behind its beads (no header controls, unlike the epics-level
-   box), each bead a small card (icon, id, state word). Selecting a bead dims everything off its path;
+   box), each bead the Graph view's own .card (bw-uczr.13, dispatch.css), each folded chain a .dep-bead.dep-chain
+   node of the same size. Selecting a bead dims everything off its path;
    colour is never the only signal for either cross-group lines (also dashed-free but thicker) or dimming
    (also an opacity drop, matching the all-epics graph's own .dim rule). */
 
@@ -234,15 +235,6 @@
 
 .dep-bead.dep-chain {
   border-style: dashed;
-}
-
-.dep-bead.selected {
-  outline: 2px solid var(--button);
-  outline-offset: 1px;
-}
-
-.dep-bead.dim {
-  opacity: 0.25;
 }
 
 .dep-edge.cross {

@@ -1,5 +1,5 @@
 import type { Box, Pt } from '../../src/views/dependencyLayout';
-import { edgeStubs, showsFullPath } from '../../src/views/depGraphEdges';
+import { edgeStubs, showsFullPath, stubLabelPlacement } from '../../src/views/depGraphEdges';
 
 export interface DepBeadEdgeData {
   from: string;
@@ -57,16 +57,19 @@ export function DepBeadEdges({
         const { fromStub, toStub } = edgeStubs(e.points, fromBox, toBox);
         const fromTip = fromStub[fromStub.length - 1];
         const toTip = toStub[0];
+        // Outside the box, in the gutter (bw-uczr.13): never over a card.
+        const fromLabel = stubLabelPlacement(fromTip, fromBox, 'from');
+        const toLabel = stubLabelPlacement(toTip, toBox, 'to');
         return (
           <g key={key} class="dep-edge-group stub">
             <path class={`${cls} dep-edge-stub`} d={pathFor(fromStub)} />
             <circle class="dep-edge-dot" cx={fromTip.x} cy={fromTip.y} r={2.5} />
-            <text class="dep-edge-stub-label" x={fromTip.x} y={fromTip.y}>
+            <text class="dep-edge-stub-label" x={fromLabel.x} y={fromLabel.y} text-anchor={fromLabel.anchor}>
               {labelOf(e.to)}
             </text>
             <path class={`${cls} dep-edge-stub`} d={pathFor(toStub)} />
             <circle class="dep-edge-dot" cx={toTip.x} cy={toTip.y} r={2.5} />
-            <text class="dep-edge-stub-label" x={toTip.x} y={toTip.y}>
+            <text class="dep-edge-stub-label" x={toLabel.x} y={toLabel.y} text-anchor={toLabel.anchor}>
               {labelOf(e.from)}
             </text>
           </g>

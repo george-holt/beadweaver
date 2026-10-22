@@ -4,7 +4,8 @@ import * as path from 'path';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { foldChains } from '../../../views/chainFold';
-import { Box, LayoutGroup, Pt, layoutBeads, layoutEpics } from '../../../views/dependencyLayout';
+import { BEAD_NODE_H, BEAD_NODE_W, Box, LayoutGroup, Pt, layoutBeads, layoutEpics } from '../../../views/dependencyLayout';
+import { CARD_H, CARD_W } from '../../../views/dispatchGraphModel';
 
 // Compiled to out/test/suite/views; the repo root is 4 levels up (as mergeGatePlugin.test.ts's require of
 // scripts/kit/build-plugin.js does from the same depth).
@@ -144,6 +145,15 @@ suite('dependencyLayout: ELK adapter for the dependency views (bw-uczr.2)', () =
     }
   });
 
+  // bw-uczr.13: the beads level draws each bead with the Graph view's own card (graph.tsx's Card, CSS-sized
+  // 208x66), so the layout must reserve exactly that box or cards overlap each other and their edges.
+  test('layoutBeads: lays every bead out at the Graph view card size (CARD_W x CARD_H)', async () => {
+    assert.deepStrictEqual([BEAD_NODE_W, BEAD_NODE_H], [CARD_W, CARD_H]);
+    const { groups, beads, edges } = scenario();
+    const layout = await layoutBeads(groups, beads, edges);
+    for (const n of layout.nodes) assert.deepStrictEqual([n.w, n.h], [CARD_W, CARD_H], n.id);
+  });
+
   test('layoutBeads: a group with no open beads is left out', async () => {
     const { groups, beads, edges } = scenario();
     const layout = await layoutBeads(groups, beads, edges);
@@ -160,14 +170,16 @@ suite('dependencyLayout: ELK adapter for the dependency views (bw-uczr.2)', () =
   // gives 4,996 -> 2,398px; the rest is four epics that fan out and merge back, which are real
   // dependencies and can't be folded. Rejected: tightening ELK spacing (makes every graph denser) and
   // reshaping the seed fixture (helps the test, not users)."); see the bead's own notes.
-  test('layoutBeads: folding the Release ladder brings the complex scenario under 2,500px', async () => {
+  // bw-uczr.13 then drew each bead with the Graph view's 208x66 card instead of the 128x30 chip, which took the
+  // folded layout to ~3,500px. George, 2026-10-22: "Let it be cut off for now we'll do .14 next" -- fitting the
+  // beads level to the panel (wrapping, aspect ratio) is bw-uczr.14's, so this test now pins only what folding
+  // itself does, at whatever card size: it at least halves the width.
+  test('layoutBeads: folding the Release ladder at least halves the complex scenario width', async () => {
     const { groups, beads, edges } = scenario();
     const unfolded = await layoutBeads(groups, beads, edges);
-    assert.ok(unfolded.width > 4500, `premise: unfolded is ~5,000px wide, got ${unfolded.width}`);
-
     const folded = foldChains(beads, edges, { neverFold: () => false });
     const layout = await layoutBeads(groups, folded.beads, folded.edges);
-    assert.ok(layout.width < 2500, `folded width ${layout.width} is not under 2,500px`);
+    assert.ok(layout.width <= unfolded.width / 2, `folded width ${layout.width} is not at most half the unfolded ${unfolded.width}`);
   });
 });
 

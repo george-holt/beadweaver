@@ -676,6 +676,33 @@ export interface LanesView {
   criticalPath: string[];
 }
 
+/**
+ * One open bead's card: look, motion, activity and context-menu facts from the item, the selection marks from
+ * the caller (which knows the whole selection). Shared by the Graph view and the Dependencies view's beads
+ * level (bw-uczr.13), so both draw the same card from the same bead.
+ */
+export function laneCardOf(i: DispatchItem, marks: { onPath: boolean; onDownstream: boolean; selected: boolean }): LaneCard {
+  const activity = cardActivity(i);
+  return {
+    id: i.id,
+    title: i.title,
+    state: i.state,
+    attention: i.attention,
+    group: i.group,
+    ...cardLook(i),
+    breathing: breathes(i),
+    spinning: cardSpins(i),
+    needle: needleActive(i),
+    done: false,
+    ...marks,
+    onCriticalPath: false,
+    ...(i.session !== undefined ? { session: i.session } : {}),
+    ...(i.terminal ? { terminal: true as const } : {}),
+    ...(i.manualClaim ? { manualClaim: true as const } : {}),
+    ...(activity ? { activity } : {}),
+  };
+}
+
 const FLIGHT_GROUPS: readonly Group[] = ['you', 'system', 'queue', 'yours'];
 const ATTENTION_ORDER: Record<Attention, number> = { act: 0, glance: 1, ignore: 2 };
 
@@ -706,26 +733,7 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
   const criticalEdges = new Set<string>();
   const lanes: Lane[] = [];
 
-  const card = (i: DispatchItem): LaneCard => ({
-    id: i.id,
-    title: i.title,
-    state: i.state,
-    attention: i.attention,
-    group: i.group,
-    ...cardLook(i),
-    breathing: breathes(i),
-    spinning: cardSpins(i),
-    needle: needleActive(i),
-    done: false,
-    onPath: onPath.has(i.id),
-    onDownstream: onDownstream.has(i.id),
-    onCriticalPath: false,
-    selected: i.id === selectedId,
-    ...(i.session !== undefined ? { session: i.session } : {}),
-    ...(i.terminal ? { terminal: true as const } : {}),
-    ...(i.manualClaim ? { manualClaim: true as const } : {}),
-    ...(cardActivity(i) ? { activity: cardActivity(i) } : {}),
-  });
+  const card = (i: DispatchItem): LaneCard => laneCardOf(i, { onPath: onPath.has(i.id), onDownstream: onDownstream.has(i.id), selected: i.id === selectedId });
 
   for (const laneId of laneIds) {
     const own = model.items.filter((i) => laneOf(i.epicId) === laneId && inScope(i.id));
