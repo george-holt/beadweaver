@@ -617,6 +617,11 @@ non-test script under `scripts/` creates a `bw-*` temp folder with a bare `mkdte
   fails a take recorded while the desktop was locked (ddagrab records the lock screen, and every other check passes).
   The checks cannot see notifications: quit Teams first (it ignores Do Not Disturb), and look through every
   contact sheet before using a take.
+- **Promo footage lands in the main checkout** (bw-zsvy): without `--out`, `npm run demo:promo-capture` writes to
+  the main checkout's `docs/demos/promo/` (found through `git rev-parse --git-common-dir`), even when run from a
+  bead worktree. The folder is gitignored, so a take kept in the worktree's own `docs/demos/promo/` never reaches
+  `main` and is deleted with the worktree when the merge queue lands the bead (bw-vzhd.14's final takes were lost
+  that way, 2026-10-22). An explicit `--out <dir>` is used as given: keep it outside `.beads/worktrees/`.
 - **A kill runs no exit handler** (Ctrl-C, a closed terminal, `taskkill`), and kit tests and ad-hoc scripts outside
   `scripts/` do not use the helper. For what those leave there is the sweep:
 

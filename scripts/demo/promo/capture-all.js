@@ -4,7 +4,8 @@
 /*
  * Records every promo shot and checks each take itself (bw-vzhd.14), so the capture can run unattended instead of a
  * person running each runner and watching it. For each shot it runs the shot's own runner (shotN.js --record --out
- * docs/demos/promo/shotN/, bw-vzhd.13/.22), then checks the take mechanically:
+ * docs/demos/promo/shotN/, bw-vzhd.13/.22), then checks the take mechanically. docs/demos/promo/ is the main
+ * checkout's even when run from a bead worktree (defaultOutDir, bw-zsvy):
  *
  *   runner     the runner exited 0 -- its dry-run assertions (src/test/demo/promoShot*.demo.ts) ran in the take too
  *   files      recording.mp4, recording-meta.json, events.json and window-placement.json are all there
@@ -39,7 +40,18 @@ const { spawn, spawnSync, execFileSync } = require('node:child_process');
 const { checkShotEvents, SHOT3_COUNT } = require('./shot-requirements.js');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
-const DEFAULT_OUT = path.join(ROOT, 'docs', 'demos', 'promo');
+
+/**
+ * docs/demos/promo/ in the main checkout, found from `cwd` (it or one of its bead worktrees) through
+ * `git rev-parse --git-common-dir`. The folder is gitignored, so a take written inside a bead worktree is deleted with
+ * the worktree when the merge queue lands the bead (bw-zsvy: bw-vzhd.14's final takes were lost that way). Outside a
+ * git checkout, this checkout's own docs/demos/promo/.
+ */
+function defaultOutDir(cwd = ROOT) {
+  const r = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8', windowsHide: true });
+  const main = r.status === 0 ? path.dirname(path.resolve(r.stdout.trim())) : ROOT;
+  return path.join(main, 'docs', 'demos', 'promo');
+}
 
 const SHOTS = [
   { shot: 2, runner: 'shot2.js' },
@@ -208,7 +220,7 @@ function contactSheetArgs({ input, output, duration, every = 3, cols = 10, width
 }
 
 /** Runs every shot in `shots`, stopping at the first that fails all its attempts; writes and returns the report. */
-async function captureAll({ shots = SHOTS, outRoot = DEFAULT_OUT, attempts = 3, deps = defaultDeps(), startDelayMs = 10_000, now = () => new Date() }) {
+async function captureAll({ shots = SHOTS, outRoot = defaultOutDir(), attempts = 3, deps = defaultDeps(), startDelayMs = 10_000, now = () => new Date() }) {
   deps.log(
     [
       'capture-all: recording takes over the screen (real-time capture of the primary monitor, a VS Code window',
@@ -337,7 +349,7 @@ function defaultDeps() {
 }
 
 function parseArgs(argv) {
-  const a = { shots: SHOTS, attempts: 3, out: DEFAULT_OUT, startDelayMs: 10_000 };
+  const a = { shots: SHOTS, attempts: 3, out: defaultOutDir(), startDelayMs: 10_000 };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--shots') {
       const want = argv[++i].split(',').map(Number);
@@ -364,4 +376,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { SHOTS, checkTake, captureShot, captureAll, humanSetupPause, contactSheetArgs };
+module.exports = { SHOTS, checkTake, captureShot, captureAll, humanSetupPause, contactSheetArgs, defaultOutDir };

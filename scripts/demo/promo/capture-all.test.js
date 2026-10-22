@@ -5,8 +5,9 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { spawnSync } = require('node:child_process');
 
-const { SHOTS, checkTake, captureShot, captureAll, humanSetupPause, contactSheetArgs } = require('./capture-all.js');
+const { SHOTS, checkTake, captureShot, captureAll, humanSetupPause, contactSheetArgs, defaultOutDir } = require('./capture-all.js');
 
 const W = 3840;
 const H = 2088;
@@ -282,6 +283,35 @@ test('captureAll: says on start that it takes over the screen', async () => {
   const { deps } = fakeDeps({ log: (l) => lines.push(l) });
   await captureAll({ shots: [{ shot: 2, runner: 'shot2.js' }], outRoot: out, deps, startDelayMs: 0 });
   assert.match(lines.join('\n'), /takes over the screen/i);
+});
+
+// docs/demos/promo/ is gitignored, so a take recorded inside a bead worktree went with the worktree when the merge
+// queue removed it (bw-vzhd.14's final takes, 2026-10-22). The default lands in the main checkout instead.
+test('defaultOutDir: run from a bead worktree, the takes land in the main checkout and survive the worktree removal', async () => {
+  const git = (cwd, ...args) => {
+    const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
+    assert.strictEqual(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
+  };
+  const main = tmp();
+  git(main, 'init', '-q');
+  git(main, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'root');
+  const worktree = path.join(main, '.beads', 'worktrees', 'bw-test');
+  git(main, 'worktree', 'add', '-q', '-b', 'bead/bw-test', worktree);
+
+  const out = defaultOutDir(worktree);
+  assert.strictEqual(fs.realpathSync.native(path.dirname(path.dirname(path.dirname(out)))), fs.realpathSync.native(main));
+  assert.strictEqual(path.relative(path.dirname(path.dirname(path.dirname(out))), out), path.join('docs', 'demos', 'promo'));
+  const { deps } = fakeDeps();
+  await captureAll({ shots: [{ shot: 2, runner: 'shot2.js' }], outRoot: out, deps, startDelayMs: 0 });
+
+  git(main, 'worktree', 'remove', '--force', worktree);
+  assert.strictEqual(fs.existsSync(worktree), false);
+  assert.ok(fs.existsSync(path.join(out, 'shot2', 'recording.mp4')), 'the take outlives the worktree');
+  assert.ok(fs.existsSync(path.join(out, 'capture-report.json')));
+});
+
+test('defaultOutDir: outside any git checkout, it falls back to this checkout', () => {
+  assert.strictEqual(defaultOutDir(os.tmpdir()), path.join(path.resolve(__dirname, '..', '..', '..'), 'docs', 'demos', 'promo'));
 });
 
 test('contactSheetArgs: one frame every 3 s, tiled into a single png', () => {
