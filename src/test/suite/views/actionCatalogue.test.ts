@@ -2,15 +2,19 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { ACTION_CATALOGUE, PARITY_ALLOW_LIST, Surface, catalogueEntryFor } from '../../../views/actionCatalogue';
-import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
-import { allBeadNodes, epicBeadNodes, noEpicBeadNodes } from '../../../views/dispatchTreeModel';
-import { bead } from '../dispatch/model/fixture';
+import { DispatchPrefs, STATES, activeBeadsGroupsOf, deriveDispatch } from '../../../dispatch/model/dispatch';
+import { LABEL_HOLD } from '../../../dispatch/conventions';
+import { BEAD_MENU, GRAPH_ONLY_COMMANDS, MenuFacts, SIDEBAR_BEAD_VIEWS, menuFactsOf, menuForFacts, treeMenuSuffix, treeMenuWhen } from '../../../views/beadContext';
+import { activeBeadsNodes, allBeadNodes, epicBands, epicBeadNodes, noEpicBeadNodes } from '../../../views/dispatchTreeModel';
+import { ACTIVE_BEADS_VIEW_ID, EPICS_VIEW_ID, rowContextValue } from '../../../views/dispatchTrees';
+import { activeBeadsNeedsYouChildren } from '../../../views/needsYouModel';
+import { LIVE_SESSIONS, NOW, bead, syntheticIssues } from '../dispatch/model/fixture';
 
 /** The repo root, from `out/test/suite/views/`. */
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
-type MenuEntry = { command: string; when: string };
+type MenuEntry = { command: string; when: string; group?: string };
 
 /** Every command package.json's `webview/context` (bead rows only) and `view/item/context` menus offer, deduped. */
 function beadRowMenuCommands(menus: { 'webview/context'?: MenuEntry[]; 'view/item/context'?: MenuEntry[] }): string[] {
@@ -140,6 +144,12 @@ suite('actionCatalogue: an action reachable from only one surface needs an allow
     }
   });
 
+  test('a reason that is not a "gap: <bead id>" names no bead at all, so none can cite a closed bead as a pending fix (bw-cmmw AC4)', () => {
+    for (const allowance of PARITY_ALLOW_LIST.filter((a) => !a.reason.startsWith('gap:'))) {
+      assert.ok(!/\bbw-[a-z0-9]{3,4}(\.\d+)*\b/.test(allowance.reason), `${allowance.command}: its reason names a bead: "${allowance.reason}"`);
+    }
+  });
+
   test('today\'s known gaps are listed as "gap: <bead id>"; every other entry gives a different, non-empty reason (bw-eazq.1 AC4)', () => {
     const gapFormat = /^gap: bw-[a-z]{4}(\.\d+)?$/;
     const knownGaps = new Set<string>([]);
@@ -173,16 +183,14 @@ suite('dispatchPanel.ts routes inspector actions through the catalogue, not a lo
 });
 
 suite('actionCatalogue: menu content pinned for regression (bw-eazq.1 AC5, extended by bw-eazq.3 and bw-eazq.2)', () => {
-  test('view/item/context: Active Beads and Epics each still offer exactly their pre-change command set', () => {
+  test('view/item/context: Active Beads and All Issues each offer the graph menu minus its canvas verbs, plus their own sidebar-only verbs (bw-cmmw)', () => {
     const byView = commandsByView(manifest.contributes.menus['view/item/context'] ?? []);
+    const shared = BEAD_MENU.map((m) => m.command).filter((c) => !GRAPH_ONLY_COMMANDS.includes(c));
     assert.deepStrictEqual(
       [...(byView.get('beadweaver.activeBeads') ?? [])].sort(),
-      ['beadweaver.answerAsk', 'beadweaver.answerQuestion', 'beadweaver.confirmAlreadyMergedBead', 'beadweaver.confirmMergedUnverifiedBead', 'beadweaver.connectBead', 'beadweaver.copyBeadId', 'beadweaver.copySessionId', 'beadweaver.denyAsk', 'beadweaver.diffBead', 'beadweaver.editBead', 'beadweaver.fileGuardFrictionBeads', 'beadweaver.handBackToSystemBead', 'beadweaver.mergeBead', 'beadweaver.mergeReviewBead', 'beadweaver.openBead', 'beadweaver.relaunchBead', 'beadweaver.resolveLabelConflict', 'beadweaver.sendBackBead', 'beadweaver.setAsideBead', 'beadweaver.showGuardFrictionReport', 'beadweaver.stopBead', 'beadweaver.takeOverBead', 'beadweaver.verifyNowBead', 'beadweaver.viewDecisionBead', 'beadweaver.viewOutputBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog'],
+      [...new Set([...shared, 'beadweaver.fileGuardFrictionBeads', 'beadweaver.showGuardFrictionReport', 'beadweaver.verifyNowBead'])].sort(),
     );
-    assert.deepStrictEqual(
-      [...(byView.get('beadweaver.epics') ?? [])].sort(),
-      ['beadweaver.approveDraft', 'beadweaver.closeIssue', 'beadweaver.copyBeadId', 'beadweaver.copySessionId', 'beadweaver.deleteIssue', 'beadweaver.editBead', 'beadweaver.focusEpic', 'beadweaver.launchBead', 'beadweaver.newChildBead', 'beadweaver.openBead', 'beadweaver.setEpicPriority', 'beadweaver.slingEpic', 'beadweaver.undeferIssue'],
-    );
+    assert.deepStrictEqual([...(byView.get('beadweaver.epics') ?? [])].sort(), [...new Set([...shared, 'beadweaver.focusEpic', 'beadweaver.setEpicPriority'])].sort());
   });
 
   test('webview/context: the bead-row menu offers exactly this command set (bw-eazq.3 added Close/Undefer/New Child/Delete, bw-eptd.5 added Hold/Release hold, bw-eazq.2 added the asks, label conflict, merge confirmations and logs, bw-eptd.2 added Show/Hide session)', () => {
@@ -205,41 +213,190 @@ suite('actionCatalogue: sidebarVerbs — approveDraft and copySessionId reach th
   const m = deriveDispatch({ issues, liveSessions: new Set(['bw-sess']), now: Date.parse('2026-10-10T00:00:00Z') }, PREFS);
   const treeEntries = manifest.contributes.menus['view/item/context'] as MenuEntry[];
 
-  /** The `viewItem =~ /regex/` tests an entry's `when` carries, as real `RegExp`s -- these entries use only
-   * that form (possibly `||`-combined), never `viewItem == …`. */
-  function patternsOf(when: string): RegExp[] {
-    return [...when.matchAll(/viewItem =~ \/(.*?)\//g)].map((mm) => new RegExp(mm[1]));
-  }
-
-  /** Whether some `command` entry scoped to `view` would show on a row whose contextValue is `viewItem`. */
-  function offeredOn(command: string, view: string, viewItem: string): boolean {
-    return treeEntries.some((e) => e.command === command && e.when.includes(`view == ${view}`) && patternsOf(e.when).some((re) => re.test(viewItem)));
+  /** Whether some right-click `command` entry would show on `node`'s row in `view`, as the tree renders it (bw-cmmw: its kind plus the graph menu's facts). */
+  function offeredOn(command: string, view: string, node: { id: string; contextValue: string }): boolean {
+    const viewItem = rowContextValue(m, node, new Set());
+    return treeEntries.some((e) => e.command === command && !(e.group ?? '').startsWith('inline') && evalWhen(e.when, view, viewItem));
   }
 
   test('approveDraft: offered on the draft bead\'s own row in All Issues, not on a plain one', () => {
     const draftRow = epicBeadNodes(m, 'bw-se1').find((n) => n.id === 'bw-draft')!;
     const plainRow = noEpicBeadNodes(m).find((n) => n.id === 'bw-out')!;
-    assert.ok(offeredOn('beadweaver.approveDraft', 'beadweaver.epics', draftRow.contextValue), draftRow.contextValue);
-    assert.ok(!offeredOn('beadweaver.approveDraft', 'beadweaver.epics', plainRow.contextValue), plainRow.contextValue);
+    assert.ok(offeredOn('beadweaver.approveDraft', 'beadweaver.epics', draftRow), draftRow.contextValue);
+    assert.ok(!offeredOn('beadweaver.approveDraft', 'beadweaver.epics', plainRow), plainRow.contextValue);
   });
 
   test('copySessionId: offered on a sessioned bead\'s own row in All Issues, not on a session-less one', () => {
     const sessionRow = noEpicBeadNodes(m).find((n) => n.id === 'bw-sess')!;
     const noSessionRow = noEpicBeadNodes(m).find((n) => n.id === 'bw-out')!;
-    assert.ok(offeredOn('beadweaver.copySessionId', 'beadweaver.epics', sessionRow.contextValue), sessionRow.contextValue);
-    assert.ok(!offeredOn('beadweaver.copySessionId', 'beadweaver.epics', noSessionRow.contextValue), noSessionRow.contextValue);
+    assert.ok(offeredOn('beadweaver.copySessionId', 'beadweaver.epics', sessionRow), sessionRow.contextValue);
+    assert.ok(!offeredOn('beadweaver.copySessionId', 'beadweaver.epics', noSessionRow), noSessionRow.contextValue);
   });
 
   test('copySessionId: offered on the same sessioned bead\'s row in Active Beads too, not on a session-less working row', () => {
     const sessionRow = allBeadNodes(m).find((n) => n.id === 'bw-sess')!;
     const noSessionRow = allBeadNodes(m).find((n) => n.id === 'bw-out')!;
-    assert.ok(offeredOn('beadweaver.copySessionId', 'beadweaver.activeBeads', sessionRow.contextValue), sessionRow.contextValue);
-    assert.ok(!offeredOn('beadweaver.copySessionId', 'beadweaver.activeBeads', noSessionRow.contextValue), noSessionRow.contextValue);
+    assert.ok(offeredOn('beadweaver.copySessionId', 'beadweaver.activeBeads', sessionRow), sessionRow.contextValue);
+    assert.ok(!offeredOn('beadweaver.copySessionId', 'beadweaver.activeBeads', noSessionRow), noSessionRow.contextValue);
   });
 
   test('a ready bead (no session, not a draft) is offered neither verb in All Issues', () => {
     const readyRow = noEpicBeadNodes(m).find((n) => n.id === 'bw-ready')!;
-    assert.ok(!offeredOn('beadweaver.approveDraft', 'beadweaver.epics', readyRow.contextValue));
-    assert.ok(!offeredOn('beadweaver.copySessionId', 'beadweaver.epics', readyRow.contextValue));
+    assert.ok(!offeredOn('beadweaver.approveDraft', 'beadweaver.epics', readyRow));
+    assert.ok(!offeredOn('beadweaver.copySessionId', 'beadweaver.epics', readyRow));
+  });
+});
+
+/**
+ * A `view/item/context` `when` clause as a function of the clicked row (bw-cmmw): the atoms package.json's tree entries
+ * use (`view ==`, `viewItem ==`/`!=`/`=~`) become JS over `v`/`vi`, the rest is VS Code's own `!`/`&&`/`||`/parentheses,
+ * which JS reads with the same precedence. Compiled once per clause.
+ */
+const compiled = new Map<string, (v: string, vi: string) => boolean>();
+function evalWhen(when: string, view: string, viewItem: string): boolean {
+  let fn = compiled.get(when);
+  if (!fn) {
+    const res: RegExp[] = [];
+    const expr = when
+      .replace(/viewItem =~ \/(.+?)\/(?=[\s)]|$)/g, (_m, re: string) => `R[${res.push(new RegExp(re)) - 1}].test(vi)`)
+      .replace(/viewItem (==|!=) ([\w.-]+)/g, (_m, op: string, v: string) => `(vi ${op}= ${JSON.stringify(v)})`)
+      .replace(/\bview == ([\w.]+)/g, (_m, v: string) => `(v === ${JSON.stringify(v)})`);
+    assert.ok(!/\b(viewItem|view)\b/.test(expr.replace(/R\[\d+\]\.test\(vi\)/g, '')), `unevaluated atoms left in: ${expr}`);
+    const raw = Function('R', 'v', 'vi', `return (${expr});`) as (r: RegExp[], v: string, vi: string) => boolean;
+    fn = (v, vi) => raw(res, v, vi);
+    compiled.set(when, fn);
+  }
+  return fn(view, viewItem);
+}
+
+suite('sidebar parity: every sidebar bead row offers the graph\'s verbs for its state (bw-cmmw)', () => {
+  const treeEntries = (manifest.contributes.menus['view/item/context'] as (MenuEntry & { group?: string })[]).filter((e) => !(e.group ?? '').startsWith('inline'));
+  const graphEntries = (manifest.contributes.menus['webview/context'] as (MenuEntry & { group?: string })[]).filter((e) => e.when.includes("webviewSection == 'bead'"));
+  const SHARED = BEAD_MENU.filter((m) => !GRAPH_ONLY_COMMANDS.includes(m.command));
+  const SHARED_COMMANDS = new Set(SHARED.map((m) => m.command));
+
+  /** The `BEAD_MENU` commands a sidebar row in `view` is offered on right-click. */
+  const sidebarOffered = (view: string, viewItem: string): string[] =>
+    [...new Set(treeEntries.filter((e) => SHARED_COMMANDS.has(e.command) && evalWhen(e.when, view, viewItem)).map((e) => e.command))].sort();
+  const graphOffered = (f: MenuFacts): string[] => menuForFacts(f).map((m) => m.command).filter((c) => SHARED_COMMANDS.has(c)).sort();
+
+  const FLAGS = ['session', 'terminal', 'manual', 'epic', 'held', 'ended', 'stalled', 'asking', 'labelConflict', 'mergedUnverified'] as const;
+  /** Every combination of the ten flags, for one state. */
+  function* allFacts(state: string): Generator<MenuFacts> {
+    for (let bits = 0; bits < 1 << FLAGS.length; bits++) {
+      const f = { state } as MenuFacts;
+      FLAGS.forEach((k, n) => (f[k] = (bits & (1 << n)) !== 0));
+      yield f;
+    }
+  }
+
+  test('AC3: for each sidebar tree, each bead state (closed included) and each combination of the graph menu\'s flags, the verbs offered equal the graph\'s BEAD_MENU, minus only Peek and the two Spotlights', () => {
+    for (const view of SIDEBAR_BEAD_VIEWS) {
+      for (const state of ['', ...STATES]) {
+        for (const f of allFacts(state)) {
+          const viewItem = `bead${treeMenuSuffix(f)}`;
+          const got = sidebarOffered(view, viewItem);
+          const want = graphOffered(f);
+          if (got.join() !== want.join()) {
+            assert.deepStrictEqual(got, want, `${view} ${viewItem}`);
+          }
+        }
+      }
+    }
+  });
+
+  test('AC3: each shared verb\'s tree entry is treeMenuWhen of its BEAD_MENU item verbatim, in the same menu group and order as its graph entry, so no row kind can widen or narrow it', () => {
+    for (const item of SHARED) {
+      const tree = treeEntries.filter((e) => e.command === item.command);
+      assert.strictEqual(tree.length, 1, `${item.command}: ${tree.length} right-click tree entries`);
+      assert.strictEqual(tree[0].when, treeMenuWhen(item), item.command);
+      assert.strictEqual(tree[0].group, graphEntries.find((e) => e.command === item.command)!.group, `${item.command}: group`);
+    }
+  });
+
+  test('the graph-canvas verbs (Peek, Spotlight epic, Spotlight state) are the only BEAD_MENU items with no sidebar entry, and each is allow-listed', () => {
+    const allowed = new Set(PARITY_ALLOW_LIST.map((a) => a.command));
+    for (const command of GRAPH_ONLY_COMMANDS) {
+      assert.ok(!treeEntries.some((e) => e.command === command), command);
+      assert.ok(allowed.has(command), command);
+    }
+  });
+
+  // Rows as the two trees build them, from a store with the states and flags the menu gates on.
+  const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 9, gateLabels: ['needs-design'], staleAfterDays: 5 };
+  const extra = [
+    bead('bw-held', { labels: [LABEL_HOLD] }),
+    bead('bw-wait', { status: 'in_progress', labels: ['dispatch-running'], parent: 'bw-e1', metadata: { dispatch_session: 'd-wait' } }),
+    bead('bw-stall', { status: 'in_progress', labels: ['dispatch-running'], parent: 'bw-e1', metadata: { dispatch_session: 'd-stall' } }),
+    bead('bw-term', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_session: 'd-term' } }),
+    bead('bw-retry', { status: 'in_progress', labels: ['dispatch-retrying'], metadata: { dispatch_session: 'd-retry' } }),
+    bead('bw-lc', { status: 'in_progress', labels: ['dispatch-running', 'dispatch-failed'] }),
+  ];
+  const model = deriveDispatch(
+    {
+      issues: [...syntheticIssues(), ...extra],
+      liveSessions: new Set([...LIVE_SESSIONS, 'bw-wait', 'bw-stall', 'bw-term']),
+      waitingSessions: new Set(['bw-wait']),
+      stalledIds: new Set(['bw-stall']),
+      terminalSessions: new Set(['bw-term']),
+      reconcileOffers: new Set(['bw-retry', 'bw-lost']),
+      now: NOW,
+    },
+    PREFS,
+  );
+  const asking = new Set(['bw-input']);
+  const activeRows = (): { id: string; contextValue: string }[] => {
+    const ids = activeBeadsGroupsOf(model.items).find((g) => g.node === 'needsYou')?.ids ?? [];
+    return [...activeBeadsNodes(model).flatMap((g) => g.children), ...activeBeadsNeedsYouChildren(model, ids).flatMap((g) => g.children)];
+  };
+  const issueRows = (): { id: string; contextValue: string }[] => [
+    ...noEpicBeadNodes(model),
+    ...model.epics.flatMap((e) => epicBeadNodes(model, e.id)),
+  ];
+
+  test('every row the two trees build carries its own bead\'s facts, so the parity above is what a right-click on it shows', () => {
+    const rows: [string, { id: string; contextValue: string }][] = [...activeRows().map((r): [string, typeof r] => [ACTIVE_BEADS_VIEW_ID, r]), ...issueRows().map((r): [string, typeof r] => [EPICS_VIEW_ID, r])];
+    assert.ok(rows.length > 20, `${rows.length} rows`);
+    for (const [view, row] of rows) {
+      const item = model.items.find((i) => i.id === row.id);
+      const facts = menuFactsOf(item, { asking: asking.has(row.id) });
+      const viewItem = rowContextValue(model, row, asking);
+      assert.strictEqual(viewItem, `${row.contextValue}${treeMenuSuffix(facts)}`, row.id);
+      assert.deepStrictEqual(sidebarOffered(view, viewItem), graphOffered(facts), `${view} ${row.id} ${viewItem}`);
+    }
+    // An epic row is offered what a graph epic (state '', beadEpic) is: Sling Epic and New Child Bead among them.
+    for (const e of epicBands(model).flatMap((b) => b.epics)) {
+      const viewItem = rowContextValue(model, e, asking, true);
+      const got = sidebarOffered(EPICS_VIEW_ID, viewItem);
+      assert.deepStrictEqual(got, graphOffered(menuFactsOf(undefined, { epic: true })), e.id);
+      assert.ok(got.includes('beadweaver.slingEpic') && got.includes('beadweaver.newChildBead'), e.id);
+    }
+  });
+
+  test('the four verbs this bead added reach the sidebar where the graph offers them: Hold/Release hold by the hold overlay, Show/Hide session by state', () => {
+    const row = (id: string) => issueRows().find((r) => r.id === id)!;
+    const on = (id: string) => sidebarOffered(EPICS_VIEW_ID, rowContextValue(model, row(id), asking));
+    assert.ok(on('bw-held').includes('beadweaver.releaseHoldBead') && !on('bw-held').includes('beadweaver.holdBead'), on('bw-held').join());
+    assert.ok(on('bw-r1').includes('beadweaver.holdBead') && !on('bw-r1').includes('beadweaver.releaseHoldBead'), on('bw-r1').join());
+    assert.ok(on('bw-run').includes('beadweaver.showSessionBead') && on('bw-run').includes('beadweaver.hideSessionBead'));
+    assert.ok(!on('bw-r1').includes('beadweaver.showSessionBead'), 'a ready bead has no session to show');
+  });
+
+  test('AC5 (bw-jpbr): the Waiting on you row in Active Beads offers Show session and Hide session', () => {
+    const waiting = activeRows().find((r) => r.id === 'bw-wait' && r.contextValue.startsWith('needsyou.session-waiting'));
+    assert.ok(waiting, `no session-waiting row: ${activeRows().map((r) => `${r.id}=${r.contextValue}`).join(', ')}`);
+    const got = sidebarOffered(ACTIVE_BEADS_VIEW_ID, rowContextValue(model, waiting!, asking));
+    assert.ok(got.includes('beadweaver.showSessionBead') && got.includes('beadweaver.hideSessionBead'), got.join());
+  });
+
+  test('the graph gained the two verbs only the sidebar offered: Set aside on a dead retrying bead, Connect on a live stalled one (and not on an ended one)', () => {
+    const facts = (id: string) => menuFactsOf(model.items.find((i) => i.id === id), {});
+    assert.ok(graphOffered(facts('bw-retry')).includes('beadweaver.setAsideBead'), JSON.stringify(facts('bw-retry')));
+    assert.ok(graphOffered(facts('bw-stall')).includes('beadweaver.connectBead'), JSON.stringify(facts('bw-stall')));
+    assert.ok(!graphOffered({ ...facts('bw-stall'), stalled: false, ended: true }).includes('beadweaver.connectBead'));
+    const setAside = graphEntries.find((e) => e.command === 'beadweaver.setAsideBead')!.when;
+    const connect = graphEntries.find((e) => e.command === 'beadweaver.connectBead')!.when;
+    assert.ok(setAside.includes("beadState == 'retrying' && beadEnded"), setAside);
+    assert.ok(connect.includes("beadState == 'in-session' && beadStalled"), connect);
   });
 });

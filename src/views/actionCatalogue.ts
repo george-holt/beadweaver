@@ -41,15 +41,12 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'viewDecision', command: 'beadweaver.viewDecisionBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed'] },
   { kind: 'connect', command: 'beadweaver.connectBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'] },
   // Hold / Release hold (bw-eptd.5): every non-closed state but cleanup-pending (HOLDABLE_STATES, model/dispatch.ts).
-  // Panel only today: reachable from the webview/context menu and the inspector's own button, and from the
-  // command palette's QuickPick (dispatchCommands.ts) regardless of surface, but no sidebar tree row carries
-  // it yet -- see PARITY_ALLOW_LIST.
-  { kind: 'hold', command: 'beadweaver.holdBead', withId: true, surfaces: ['panel'] },
-  { kind: 'releaseHold', command: 'beadweaver.releaseHoldBead', withId: true, surfaces: ['panel'] },
-  // Show session / Hide session (bw-eptd.2): the webview/context menu (BEAD_MENU), the "is waiting on you"
-  // notification's own button, and the command palette's QuickPick; no sidebar tree row carries them yet.
-  { kind: 'showSession', command: 'beadweaver.showSessionBead', withId: true, surfaces: ['panel'], states: ['in-session', 'session-lost', 'retrying', 'verifying', 'needs-input', 'failed', 'awaiting-merge', 'merging', 'yours'] },
-  { kind: 'hideSession', command: 'beadweaver.hideSessionBead', withId: true, surfaces: ['panel'], states: ['in-session', 'session-lost', 'retrying', 'verifying', 'needs-input', 'failed', 'awaiting-merge', 'merging', 'yours'] },
+  // Show session / Hide session (bw-eptd.2): every state a session can exist in (SESSION_STATES). bw-cmmw put all four
+  // on every sidebar bead row too, gated as BEAD_MENU gates them (`treeMenuWhen` in beadContext.ts).
+  { kind: 'hold', command: 'beadweaver.holdBead', withId: true, surfaces: ['sidebar', 'panel'] },
+  { kind: 'releaseHold', command: 'beadweaver.releaseHoldBead', withId: true, surfaces: ['sidebar', 'panel'] },
+  { kind: 'showSession', command: 'beadweaver.showSessionBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['in-session', 'session-lost', 'retrying', 'verifying', 'needs-input', 'failed', 'awaiting-merge', 'merging', 'yours'] },
+  { kind: 'hideSession', command: 'beadweaver.hideSessionBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['in-session', 'session-lost', 'retrying', 'verifying', 'needs-input', 'failed', 'awaiting-merge', 'merging', 'yours'] },
   { kind: 'viewOutput', command: 'beadweaver.viewOutputBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['in-session', 'session-lost', 'retrying'] },
   { kind: 'openDiff', command: 'beadweaver.diffBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['awaiting-merge'] },
   { kind: 'openDetails', command: 'beadweaver.openBead', withId: true, surfaces: ['sidebar', 'panel'] },
@@ -119,19 +116,17 @@ export interface ParityAllowance {
  * bead closes carries that bead's id (`"gap: <bead id>"`, checked by the test); one with no fixing bead carries
  * the reason it is not really a gap -- a different mechanism already gives the other surface the same
  * capability, or the action is intrinsic to the panel's graph canvas and the sidebar has nothing to apply it to.
+ * Such a reason names no bead (bw-cmmw, tested): a bead id in prose is how a stale "not done yet (bw-…)" outlived
+ * the bead that did it.
  */
 export const PARITY_ALLOW_LIST: readonly ParityAllowance[] = [
   { command: 'beadweaver.peekBead', reason: 'panel-only: shows a card on the Dispatch graph canvas; the sidebar has no graph to peek on' },
   { command: 'beadweaver.spotlightEpic', reason: 'panel-only: dims the Dispatch graph to one epic; the sidebar tree already groups rows by epic' },
   { command: 'beadweaver.spotlightState', reason: 'panel-only: dims the Dispatch graph to one state; the sidebar tree already groups rows by state' },
-  { command: 'beadweaver.setEpicPriority', reason: 'equivalent capability reachable in the panel via drag reorder (bw-reme.6), not this command' },
+  { command: 'beadweaver.setEpicPriority', reason: 'equivalent capability reachable in the panel via drag reorder of its epic rows, not this command' },
   { command: 'beadweaver.focusEpic', reason: 'equivalent capability reachable in the panel via the epic arrow / Spotlight epic, not this command' },
-  { command: 'beadweaver.holdBead', reason: 'panel-only today: no sidebar tree row context menu entry yet (bw-eptd.5); the command palette reaches it on any surface regardless' },
-  { command: 'beadweaver.releaseHoldBead', reason: 'panel-only today: no sidebar tree row context menu entry yet (bw-eptd.5); the command palette reaches it on any surface regardless' },
-  { command: 'beadweaver.showSessionBead', reason: 'panel-only today: no sidebar tree row context menu entry yet (bw-eptd.2); the "is waiting on you" notification and the command palette reach it on any surface regardless' },
-  { command: 'beadweaver.hideSessionBead', reason: 'panel-only today: no sidebar tree row context menu entry yet (bw-eptd.2); the command palette reaches it on any surface regardless' },
-  { command: 'beadweaver.showGuardFrictionReport', reason: 'sidebar-only: acts on the guard-friction Needs you row (bw-vzgs.8), which is not a bead and has no panel row; the command palette reaches it regardless' },
-  { command: 'beadweaver.fileGuardFrictionBeads', reason: 'sidebar-only: acts on the guard-friction Needs you row (bw-vzgs.8), which is not a bead and has no panel row; the command palette reaches it regardless' },
+  { command: 'beadweaver.showGuardFrictionReport', reason: 'sidebar-only: acts on the guard-friction Needs you row, which is not a bead and has no panel row; the command palette reaches it regardless' },
+  { command: 'beadweaver.fileGuardFrictionBeads', reason: 'sidebar-only: acts on the guard-friction Needs you row, which is not a bead and has no panel row; the command palette reaches it regardless' },
 ];
 
 /** The catalogue entry for a command, or undefined if none is cataloged. */

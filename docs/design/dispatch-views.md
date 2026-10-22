@@ -1049,8 +1049,8 @@ and `6_manage` added bw-eazq.3
    `beadEpic`, the same bead-type gate as Sling Epic, not on a state). The commands the All Issues tree's own
    row menu already ran (`issueCommands.ts`); the panel was the one surface missing them.
 
-Edit Bead… is also reached on the Needs You, Sessions, Queue and Epics (All Issues) tree rows (`view/item/context`, the
-same `when` as Copy Bead ID, excluding `epicBand`/`noEpic`/`statusGroup` group rows) and as an `editor/title` button on the
+Edit Bead… is also reached on every Active Beads and All Issues bead row (`view/item/context`, see "Sidebar trees: the
+graph's verbs" below; group rows carry no bead facts and get none) and as an `editor/title` button on the
 bead panel's own tab. The bead panel's four long-text sections (Description, Acceptance criteria, Design, Notes)
 carry their own, narrower right-click menu -- `webviewSection: 'beadField'` plus the section's `field`, offering
 only that field's own `Edit <field>…` (`fieldContextAttr` in `beadContext.ts`) -- not part of `BEAD_MENU`, which is
@@ -1076,18 +1076,45 @@ different reason for one that stays one-surface on purpose (Peek and Spotlight a
 Epic Priority and Focus Epic already have a panel equivalent through a different mechanism).
 `actionCatalogue.test.ts` reads package.json's `webview/context` and `view/item/context` menus and fails,
 naming the command, when one is reachable from only one surface and not on the allow-list (bw-eazq, "Two
-complete surfaces").
+complete surfaces"). An allow-list reason other than a "gap:" names no bead (tested, bw-cmmw): the four
+"panel-only today (bw-eptd.5 / bw-eptd.2)" reasons outlived the beads they cited.
+
+**Sidebar trees: the graph's verbs (bw-cmmw).** Right-clicking a bead in Active Beads or All Issues offers exactly
+what right-clicking the same bead in the graph offers (`BEAD_MENU`, `menuFor`), less the three graph-canvas verbs
+(Peek, Spotlight epic, Spotlight state), in the same groups and order. A tree item can tell a menu nothing but its
+`viewItem`, so the tree appends the facts the webview passes as `BeadContext` keys to each bead row's own kind
+(`session.yours`, `needsyou.failed.shown`, `queue.bead`, `epic`, ...) as tokens --
+`;state=<s>;session=0|1;terminal=;manual=;epic=;held=;ended=;stalled=;asking=;conflict=;unverified=;`
+(`treeMenuSuffix`, applied by `rowContextValue` in `dispatchTrees.ts`) -- and each shared verb has one
+`view/item/context` entry whose `when` is `treeMenuWhen` of its `BEAD_MENU` item, verbatim (tested). A row kind can
+therefore never widen or narrow a verb: a failed bead offers the same verbs as a Needs you row, an All Issues row or a
+graph card. What stays keyed on the row kind (`^kind;`): the inline icons, Verify now (an ended Needs you row; the graph
+has no ended row to put it on, the inspector offers it) and the guard-friction row's two verbs (not a bead; its row
+carries no facts, so no bead verb matches it). Set Epic Priority and Focus Epic stay sidebar-only inline icons on an
+epic row. `actionCatalogue.test.ts`'s parity suite evaluates every entry for both trees, every state (closed
+included) and every combination of the ten flags against `menuForFacts`, and checks that the rows both trees build
+carry their own bead's facts.
+
+*Why tokens on `viewItem`, not per-kind regexes.* Before, each tree entry listed the row kinds it applied to, so a
+verb reached a row only if someone remembered that row kind -- Hold and Show session never did, and All Issues rows
+(kinds `bead`/`queue.bead`/`bead.deferred`) could not tell a failed bead from a ready one at all. Carrying the same
+facts as the graph makes parity structural instead of a list to keep in step. *Why the graph gained two verbs.* The
+sidebar alone offered Set aside on a dead retrying bead and Connect on a live stalled one; parity could have dropped
+them from the sidebar instead, but the human chose to keep them (2026-10-22): the webview now passes `beadEnded`
+(VERB_TABLE's existing `endedStates`, which the inspector already honoured) and `beadStalled` (`stalledLive`: stalled
+and not ended -- an ended one has no live session to connect to, bw-zsxw; VERB_TABLE's `stalledStates`), and graph
+cards and Peek pass `beadHeld`, which they had left out. The ask, label-conflict and merged-unverified verbs need the
+tree to know the live ask set, so All Issues takes the same ask source as Active Beads; Answer/Deny Session's Ask and
+View Session/Verify Log resolve the bead's own ask or log by id when the clicked element (a graph bead, a plain row)
+carries only the id.
 
 Epics are beads too: every epic row shows its id (`bw-xxxx Title` in the Epics tree; the id beside the title in the
 Dispatch panel's epic list, epic map cards and graph capstone), and those rows carry the same menu, now including
 **Sling Epic** on the epic list, epic map and graph lane header rows and the bead panel header for an epic (bw-acng;
-not on graph cards, ledger rows or a task/bug bead panel, which never carry `beadEpic`). The sidebar
-trees (Needs you, Queue, Sessions, Epics) offer Open Bead and Copy Bead ID on every bead row, an epic included
-(`view/item/context`, groups `1_open` and `9_copy`); epic bands, the Epics tree's "No epic" node and status groups
-are not beads and do not. Between
-them the right-click menu repeats the row's inline actions by `viewItem` (Sling on queue beads; Attach, Relaunch, Hand Back
-on Sessions and Needs you; Open Diff on a Needs-you merge row; Answer on a question) -- inline icons alone never
-appear in the right-click menu.
+not on graph cards, ledger rows or a task/bug bead panel, which never carry `beadEpic`). An All Issues epic row is a
+graph epic to its menu (`state=` empty, `epic=1`): Sling Epic, New Child Bead, Open, Copy, Edit, Close, Delete. Epic
+bands, the "No epic" node, status groups and dependency groups are not beads and carry no facts, so they get no bead
+verb. The right-click menu also repeats the row's inline actions (inline icons alone never appear in it).
 
 **Why one screen at two points (bw-jmqz.5).** *Merge…*'s review and a Failed bead's menu verbs
 (*Retry*, *Send back…*, *Take over*, *Set aside…*) show the same facts -- customer value, demo media, checks, the

@@ -38,20 +38,16 @@ function statesOf(when: string): Set<string> | undefined {
   return m ? new Set(m[1].split('|')) : undefined;
 }
 
-/** The sidebar's own state set for a command whose tree `when` tests `viewItem` against one or more
- * `needsyou.<kind>`/`session.<kind>` patterns -- `failed`/`blocked` and `yours`/`yours-manual` both
- * name the single DispatchState `failed`/`yours` (needsYouModel.ts's `FAILED_LIKE_KINDS`, bw-fdpq). */
+/** The sidebar's own state set for a command: since bw-cmmw every tree row carries its bead's state as a
+ * `;state=<s>;` token, so its tree `when` names the DispatchStates directly (`viewItem =~ /;state=(a|b);/`). */
 function sidebarStatesOf(command: string): Set<string> {
-  const kinds = new Set<string>();
+  const states = new Set<string>();
   for (const e of treeEntries(command)) {
-    for (const m of e.when.matchAll(/(?:needsyou|session)\.(\(?[\w|-]+\)?)/g)) {
-      for (const k of m[1].replace(/[()]/g, '').split('|')) {
-        kinds.add(k);
-      }
+    for (const m of e.when.matchAll(/;state=\(([\w|-]+)\);/g)) {
+      m[1].split('|').forEach((s) => states.add(s));
     }
   }
-  const STATE_OF: Record<string, string> = { failed: 'failed', blocked: 'failed', yours: 'yours' };
-  return new Set([...kinds].map((k) => STATE_OF[k] ?? k));
+  return states;
 }
 
 suite('panelVerbs: state-gated sidebar parity (bw-eazq.2) -- confirmAlreadyMergedBead, viewSessionLog, viewVerifyLog', () => {

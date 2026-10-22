@@ -6,6 +6,7 @@
  */
 
 import { Attention, ClosedItem, CurrentPhase, DispatchItem, DispatchModel, DispatchState, Group, WAITING_REASON_PRESENTATION, waitingWordOf } from '../dispatch/model/dispatch';
+import { stalledLive } from './beadContext';
 
 const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -645,6 +646,10 @@ export interface LaneCard {
   terminal?: true;
   /** A manual claim (bw-vsnu): its context menu offers no verb that is certain to refuse or do nothing. */
   manualClaim?: true;
+  /** The hold overlay (bw-eptd.5), ended without a handoff, a live stall: its context menu gates on them as the sidebar's does (bw-cmmw). Set only when true. */
+  held?: true;
+  ended?: true;
+  stalled?: true;
   /** The activity line and age-stamp source (bw-jzjz.2); set only when {@link cardActivity} finds one. */
   activity?: CardActivity;
 }
@@ -699,6 +704,9 @@ export function laneCardOf(i: DispatchItem, marks: { onPath: boolean; onDownstre
     ...(i.session !== undefined ? { session: i.session } : {}),
     ...(i.terminal ? { terminal: true as const } : {}),
     ...(i.manualClaim ? { manualClaim: true as const } : {}),
+    ...(i.onHold ? { held: true as const } : {}),
+    ...(i.endedNoHandoff ? { ended: true as const } : {}),
+    ...(stalledLive(i) ? { stalled: true as const } : {}),
     ...(activity ? { activity } : {}),
   };
 }

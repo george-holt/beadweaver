@@ -439,7 +439,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   context.subscriptions.push({ dispose: unsubscribeAsks }, { dispose: () => AskFormPanel.disposeAll() });
   const pendingAsk = (a: unknown, b?: unknown): PendingAsk | undefined => {
     const ref = typeof a === 'string' ? { beadId: a, toolUseId: String(b) } : (a as { ask?: { beadId: string; toolUseId: string } } | undefined)?.ask;
-    return combinedAsks.pending().find((p) => p.beadId === ref?.beadId && p.toolUseId === ref?.toolUseId);
+    if (ref) {
+      return combinedAsks.pending().find((p) => p.beadId === ref.beadId && p.toolUseId === ref.toolUseId);
+    }
+    // bw-cmmw: a graph bead (`BeadContext`) or a sidebar bead row carries only the bead's id: its oldest pending ask.
+    const id = (a as { id?: unknown } | undefined)?.id;
+    return typeof id === 'string' ? combinedAsks.pending().find((p) => p.beadId === id) : undefined;
   };
   const withAsk = (act: (ask: PendingAsk) => Promise<void>) => async (a?: unknown, b?: unknown) => {
     const ask = pendingAsk(a, b);
@@ -452,7 +457,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   context.subscriptions.push(
     // bw-rdcs.18: a failed session's saved output, from its Needs You row (the row carries the path); nothing is guessed from the id.
     vscode.commands.registerCommand('beadweaver.viewSessionLog', async (node?: { id?: string; sessionLog?: string }) => {
-      const log = node?.sessionLog;
+      // bw-cmmw: a graph bead or an All Issues row carries only the id; the model item records the same path.
+      const log = node?.sessionLog ?? store.model?.items.find((i) => i.id === node?.id)?.sessionLog;
       if (!log || !fs.existsSync(log)) {
         void vscode.window.showInformationMessage(`No saved session output${node?.id ? ` for ${node.id}` : ''}${log ? ` (${log} is gone)` : ''}.`);
         return;
@@ -461,7 +467,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }),
     // bw-fgum: a failed verify's full-output log, from its Needs You row (the row carries the path).
     vscode.commands.registerCommand('beadweaver.viewVerifyLog', async (node?: { id?: string; verifyLog?: string }) => {
-      const log = node?.verifyLog;
+      const log = node?.verifyLog ?? store.model?.items.find((i) => i.id === node?.id)?.verifyLog;
       if (!log || !fs.existsSync(log)) {
         void vscode.window.showInformationMessage(`No saved verify output${node?.id ? ` for ${node.id}` : ''}${log ? ` (${log} is gone)` : ''}.`);
         return;
@@ -1153,7 +1159,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const activeBeadsProvider = activeBeadsTree(store, combinedAsks, pendingActions, () => guardFrictionAlert);
   const activeBeadsView = vscode.window.createTreeView(ACTIVE_BEADS_VIEW_ID, { treeDataProvider: activeBeadsProvider });
   const viewsView = vscode.window.createTreeView(VIEWS_VIEW_ID, { treeDataProvider: new ViewsTreeProvider() });
-  const epicsProvider = epicsTree(store, pendingActions, context.workspaceState);
+  const epicsProvider = epicsTree(store, pendingActions, context.workspaceState, combinedAsks);
   const epicsView = vscode.window.createTreeView(EPICS_VIEW_ID, { treeDataProvider: epicsProvider });
   context.subscriptions.push(...registerIssueFilterCommands(epicsProvider, epicsView));
   const revealEpic = async (id: string): Promise<boolean> => {

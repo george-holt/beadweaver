@@ -90,7 +90,7 @@ suite('beadMentions: linkifyBeadIds (bw-suxd.5)', () => {
     assert.deepStrictEqual(pills, [
       {
         id: 'bw-open',
-        context: { webviewSection: 'bead', id: 'bw-open', beadState: 'in-session', beadSession: true, beadTerminal: true, beadManual: false, beadEpic: false, beadHeld: true, preventDefaultContextMenuItems: true },
+        context: { webviewSection: 'bead', id: 'bw-open', beadState: 'in-session', beadSession: true, beadTerminal: true, beadManual: false, beadEpic: false, beadHeld: true, beadEnded: false, beadStalled: false, preventDefaultContextMenuItems: true },
       },
     ]);
   });

@@ -4,10 +4,27 @@ import { DispatchStore } from '../dispatch/store';
 import { ACTIVE_BEADS_NODE_ICON, ActiveBeadsGroupNode, activeBeadsNodes, BeadNode, DependencyGroupNode, dependencyNodes, DEFAULT_ISSUE_FILTER, EpicBand, EpicNode, epicBands, epicBeadNodes, ISSUE_STATUS_LABEL, ISSUE_STATUSES, ISSUE_TYPES, IssueFilter, issueFilterDescription, isIssueFilterActive, LandedNode, landedNode, noEpicBeadNodes, parseIssueFilter, PendingView } from './dispatchTreeModel';
 import { messageFor } from './backendMessages';
 import { PendingAsk } from '../dispatch/permissionBroker';
-import { activeBeadsNeedsYouChildren, AskNode, FirstMoveGroupNode } from './needsYouModel';
+import { activeBeadsNeedsYouChildren, AskNode, FirstMoveGroupNode, GUARD_FRICTION_ROW_ID } from './needsYouModel';
 import type { GuardFrictionAlert } from '../metrics/guardFriction';
+import type { DispatchModel } from '../dispatch/model/dispatch';
+import { menuFactsOf, treeMenuSuffix } from './beadContext';
 
 export const EPICS_VIEW_ID = 'beadweaver.epics';
+
+/**
+ * A bead row's contextValue as the tree hands it to VS Code (bw-cmmw): its own kind, then the facts the graph's menu
+ * gates on (`treeMenuSuffix`), so `view/item/context` offers it the same verbs as the same bead in the graph. The
+ * guard-friction row is not a bead and keeps its bare kind.
+ */
+export function rowContextValue(model: DispatchModel | undefined, node: { id: string; contextValue: string }, asking: ReadonlySet<string>, epic = false): string {
+  if (node.id === GUARD_FRICTION_ROW_ID) {
+    return node.contextValue;
+  }
+  const item = epic ? undefined : model?.items.find((i) => i.id === node.id);
+  return `${node.contextValue}${treeMenuSuffix(menuFactsOf(item, { epic, asking: asking.has(node.id) }))}`;
+}
+
+const askingIds = (asks: AskSource | undefined): ReadonlySet<string> => new Set((asks?.pending() ?? []).map((a) => a.beadId));
 
 /** The "All Issues" tree's container for every open non-epic bead with no parent epic (bw-nzzt.3 AC2), a
  * sibling of the priority bands, last. Omitted entirely when there is no such bead. */
@@ -45,11 +62,14 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
     private readonly pending?: PendingSource,
     /** Where the filter is kept across a reload (bw-nzzt.4): the extension passes `context.workspaceState`. */
     private readonly filterState?: FilterMemento,
+    /** The pending asks (bw-cmmw): a bead with one offers Answer/Deny Session's Ask here too, as in the graph. */
+    private readonly asks?: AskSource,
   ) {
     this.currentFilter = parseIssueFilter(filterState?.get(ISSUE_FILTER_KEY));
     const sub = store.onDidChange(() => this.changed.fire());
     const unsubscribe = pending?.onDidChange(() => this.changed.fire());
-    this.subscription = { dispose: () => (sub.dispose(), unsubscribe?.dispose()) };
+    const unsubscribeAsks = asks?.onDidChange(() => this.changed.fire());
+    this.subscription = { dispose: () => (sub.dispose(), unsubscribe?.dispose(), unsubscribeAsks?.()) };
   }
 
   /** The status/type/text filter the tree is showing (bw-nzzt.4). */
@@ -77,7 +97,7 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
       item.id = node.id;
       item.description = node.description;
       item.tooltip = node.tooltip;
-      item.contextValue = node.contextValue;
+      item.contextValue = rowContextValue(this.store.model, node, askingIds(this.asks), true);
       item.iconPath = new vscode.ThemeIcon(this.store.focusEpicId === node.id ? 'target' : 'layers');
       return item;
     }
@@ -106,7 +126,7 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
     item.id = node.id;
     item.description = node.description;
     item.tooltip = node.tooltip;
-    item.contextValue = node.contextValue;
+    item.contextValue = rowContextValue(this.store.model, node, askingIds(this.asks));
     if (node.icon) {
       item.iconPath = new vscode.ThemeIcon(node.icon, node.color ? new vscode.ThemeColor(node.color) : undefined);
     }
@@ -163,7 +183,7 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
   }
 }
 
-export const epicsTree = (store: DispatchStore, pending?: PendingSource, filterState?: FilterMemento) => new EpicsTreeProvider(store, pending, filterState);
+export const epicsTree = (store: DispatchStore, pending?: PendingSource, filterState?: FilterMemento, asks?: AskSource) => new EpicsTreeProvider(store, pending, filterState, asks);
 
 /** The workspaceState key the All Issues filter is stored under (bw-nzzt.4). */
 export const ISSUE_FILTER_KEY = 'beadweaver.allIssues.filter';
@@ -318,7 +338,7 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     item.id = 'ask' in node ? node.treeId : `${node.contextValue.replace(/\.shown$/, '')}:${node.id}`;
     item.description = node.description;
     item.tooltip = node.tooltip;
-    item.contextValue = node.contextValue;
+    item.contextValue = rowContextValue(this.store.model, node, askingIds(this.asks));
     item.iconPath = new vscode.ThemeIcon(node.icon ?? 'circle-outline', node.color ? new vscode.ThemeColor(node.color) : undefined);
     if ('ask' in node) {
       item.command = { command: 'beadweaver.answerAsk', title: 'Answer', arguments: [node.ask.beadId, node.ask.toolUseId] };

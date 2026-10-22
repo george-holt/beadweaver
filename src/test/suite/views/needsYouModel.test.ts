@@ -37,6 +37,7 @@ import {
 } from '../../../views/needsYouModel';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
+import { menuFactsOf, treeMenuSuffix } from '../../../views/beadContext';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
 const model = (over: Partial<DispatchPrefs> = {}) => deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW }, { ...PREFS, ...over });
@@ -448,21 +449,21 @@ suite('needsYouNodes blocked (bw-fdpq): a well-formed `blocked` handoff reads as
 
   test('a blocked bead gets the same needsYou menu commands as a failed one (bw-fdpq)', () => {
     const menus = manifest.contributes.menus['view/item/context'] as { command: string; when: string }[];
-    // The needsyou.(...) character class is unique to a Needs-you row's own contextValue scheme
-    // (`needsYouModel.ts`'s `childNode`), so it is found directly rather than isolating an OR-branch
-    // by view: Active Beads now gates every row's own `when`, not only Needs-you's (bw-nzzt.2).
-    const matches = (when: string, kind: string): boolean => {
-      if (when.includes(`viewItem == needsyou.${kind}`)) {
-        return true;
-      }
-      const re = /needsyou\.\(([^)]+)\)/.exec(when);
-      return re ? re[1].split('|').includes(kind) : false;
-    };
+    // bw-cmmw: each row is its kind plus its bead's facts; a blocked bead is a `failed` one (bw-fdpq), so both rows carry
+    // the same facts, and every entry -- the inline icons keyed on the row kind included -- must treat them alike.
+    const facts = treeMenuSuffix({ ...menuFactsOf(undefined), state: 'failed', session: true });
+    const holds = (when: string, viewItem: string): boolean =>
+      Function(
+        `return (${when
+          .replace(/viewItem =~ \/(.+?)\/(?=[\s)]|$)/g, (_m, re: string) => String(new RegExp(re).test(viewItem)))
+          .replace(/viewItem (==|!=) ([\w.-]+)/g, (_m, op: string, v: string) => String((op === '==') === (viewItem === v)))
+          .replace(/\bview == ([\w.]+)/g, (_m, v: string) => String(v === 'beadweaver.activeBeads'))})`,
+      )() as boolean;
     for (const cmd of ['beadweaver.answerQuestion', 'beadweaver.takeOverBead', 'beadweaver.connectBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog', 'beadweaver.setAsideBead']) {
-      const entries = menus.filter((m) => m.command === cmd && m.when.includes('needsyou.'));
-      assert.ok(entries.length > 0, `${cmd} has no needsYou menu entry`);
+      const entries = menus.filter((m) => m.command === cmd);
+      assert.ok(entries.some((e) => holds(e.when, `needsyou.failed${facts}`)), `${cmd} is not offered on a failed Needs you row`);
       for (const e of entries) {
-        assert.strictEqual(matches(e.when, 'blocked'), matches(e.when, 'failed'), `${cmd}: ${e.when}`);
+        assert.strictEqual(holds(e.when, `needsyou.blocked${facts}`), holds(e.when, `needsyou.failed${facts}`), `${cmd}: ${e.when}`);
       }
     }
   });
@@ -539,9 +540,10 @@ suite('needsYouNodes: the reconcile offer and label conflicts (bw-rzuv.3)', () =
   test("the label-conflict row's contextValue matches package.json's inline menu entry (bw-yzwf.5)", () => {
     const g = needsYouNodes(m()).find((n) => n.kind === 'group' && n.needsYouKind === 'label-conflict');
     assert.ok(g && g.kind === 'group');
-    const contextValue = g.children[0].contextValue;
+    // bw-cmmw: the tree appends the bead's menu facts after the row kind; the inline entry is keyed on the kind (`^kind;`).
+    const contextValue = `${g.children[0].contextValue}${treeMenuSuffix(menuFactsOf(m().items.find((i) => i.id === g.children[0].id)))}`;
     const inlineEntries = (manifest.contributes.menus['view/item/context'] as { command: string; when: string; group: string }[]).filter(
-      (entry) => entry.when.includes(`viewItem == ${contextValue}`) && entry.group.startsWith('inline'),
+      (entry) => entry.when.includes('view == beadweaver.activeBeads') && entry.group.startsWith('inline') && [...entry.when.matchAll(/viewItem =~ \/(.+?)\/(?=[\s)]|$)/g)].some((r) => /^\^/.test(r[1]) && new RegExp(r[1]).test(contextValue)),
     );
     assert.deepStrictEqual(inlineEntries.map((entry) => entry.command), ['beadweaver.resolveLabelConflict']);
   });
@@ -718,9 +720,12 @@ suite('guardFriction: the Needs you row appears only for a new or regressed clas
     const menus = manifest.contributes.menus['view/item/context'] as { command: string; when: string; group: string }[];
     const matches = (when: string) => when.includes('view == beadweaver.activeBeads') && when.includes('viewItem == needsyou.guard-friction');
     assert.deepStrictEqual([...new Set(menus.filter((e) => matches(e.when)).map((e) => e.command))].sort(), ['beadweaver.fileGuardFrictionBeads', 'beadweaver.showGuardFrictionReport']);
+    // bw-cmmw: the bead verbs need the bead facts every bead row carries (`;state=...;`); the friction row carries none
+    // (`rowContextValue` leaves its kind bare), so no `viewItem =~` clause of theirs can hold on it.
     for (const generic of ['beadweaver.openBead', 'beadweaver.copyBeadId', 'beadweaver.editBead']) {
       const entry = menus.find((e) => e.command === generic && e.when.includes('view == beadweaver.activeBeads'))!;
-      assert.match(entry.when, /viewItem != needsyou\.guard-friction/, `${generic} must not offer itself on the friction row`);
+      const clauses = [...entry.when.matchAll(/viewItem =~ \/(.+?)\/(?=[\s)]|$)/g)].map((r) => new RegExp(r[1]));
+      assert.ok(clauses.length > 0 && clauses.every((re) => !re.test('needsyou.guard-friction')), `${generic} must not offer itself on the friction row: ${entry.when}`);
     }
     const commands = (manifest.contributes.commands as { command: string }[]).map((c) => c.command);
     assert.ok(commands.includes('beadweaver.showGuardFrictionReport') && commands.includes('beadweaver.fileGuardFrictionBeads'));

@@ -314,10 +314,10 @@ own — `DispatchItem.onHold` is independent of `state`, which Hold never change
 "held"/"hatched" vocabulary (`HELD`, `HATCHED` in model/dispatch.ts and dispatchPanelModel.ts), which names which
 *states* mean someone or something owns the bead's work; that is unrelated to this hold/release overlay.
 
-**Known gap**: Hold/Release hold reach the webview context menu, the inspector's own button and the command
-palette's QuickPick today, but no sidebar tree row (`view/item/context`) yet carries them
-(`PARITY_ALLOW_LIST` in `actionCatalogue.ts`) — a later bead can close it the same way bw-eazq.5 closed
-Approve draft's.
+Hold/Release hold are on every surface: the webview context menu, the inspector's own button, the command
+palette's QuickPick, and (bw-cmmw) every sidebar tree bead row, told apart by the row's `held=` token the same
+way the webview tells them apart by `beadHeld` (see "Sidebar trees: the graph's verbs" in
+[dispatch-views.md](dispatch-views.md)).
 
 ## dispatch-human on manual claims (bw-zywh.4)
 

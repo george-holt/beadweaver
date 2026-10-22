@@ -223,7 +223,10 @@ suite('dispatch trees: a shown session keeps the row’s identity (bw-mzcx)', ()
     open = issues.map((i, n) => ({ pid: n + 1, sessionId: `s-${i.id}`, cwd: 'c:/x' }));
     await store.refresh();
     const [after] = rows();
-    assert.strictEqual(after.contextValue, `${before.contextValue}.shown`);
+    // bw-cmmw: `.shown` stays on the row's own kind, ahead of the bead's menu facts (`;state=...;`).
+    const [kind, facts] = [(c: unknown) => String(c).split(';')[0], (c: unknown) => String(c).slice(String(c).indexOf(';'))];
+    assert.strictEqual(kind(after.contextValue), `${kind(before.contextValue)}.shown`);
+    assert.strictEqual(facts(after.contextValue), facts(before.contextValue));
     assert.strictEqual(after.id, before.id);
   });
 });

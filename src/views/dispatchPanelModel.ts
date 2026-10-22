@@ -11,7 +11,7 @@ import type { WaitingReason } from '../dispatch/conventions';
 import { CapacityReading, CapacityWindow } from '../dispatch/capacity';
 import { batchOpens } from '../dispatch/model/graph';
 import { poolFromWaitReason, poolHolderFromWaitReason } from '../dispatch/conventions';
-import { VERB_TABLE, verbOffered } from './beadContext';
+import { VERB_TABLE, stalledLive, verbOffered } from './beadContext';
 import { DependencyView, buildDependencyView } from './dependencyViewModel';
 import { LanesView, buildLanesView } from './dispatchGraphModel';
 import { MatrixView, buildMatrixView } from './matrixModel';
@@ -211,6 +211,10 @@ export interface BeadRow {
   terminal?: true;
   /** The hold overlay (bw-eptd.5) is set: its context menu offers Release hold instead of Hold. */
   held: boolean;
+  /** Ended without a handoff (bw-rzuv.3): its context menu offers Set aside on a dead retrying bead (bw-cmmw). Set only when true. */
+  ended?: true;
+  /** A live stalled bead (`stalledLive`): its context menu offers Connect (bw-cmmw). Set only when true. */
+  stalled?: true;
 }
 
 /** What the bead column can ask the host to do. */
@@ -255,6 +259,10 @@ export interface BeadColumn {
   sessionDead: boolean;
   /** The hold overlay (bw-eptd.5) is set: see `BeadRow.held`. */
   held: boolean;
+  /** See `BeadRow.ended`. */
+  ended?: true;
+  /** See `BeadRow.stalled`. */
+  stalled?: true;
   gates: Array<{ gate: GateName; ok: boolean; detail?: string }>;
   reason: string;
   unblockPath: Array<{ group: UnblockGroup; beads: Array<{ id: string; title: string; state: DispatchState; fix?: string }> }>;
@@ -648,6 +656,8 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
       manualClaim: i.manualClaim,
       sessionDead: i.sessionDead,
       held: i.onHold,
+      ...(i.endedNoHandoff ? { ended: true as const } : {}),
+      ...(stalledLive(i) ? { stalled: true as const } : {}),
       ...(i.session !== undefined ? { session: i.session } : {}),
       ...(i.terminal ? { terminal: true as const } : {}),
     }),
@@ -778,6 +788,8 @@ function column(item: DispatchItem | undefined, items: ReadonlyMap<string, Dispa
     manualClaim: item.manualClaim,
     sessionDead: item.sessionDead,
     held: item.onHold,
+    ...(item.endedNoHandoff ? { ended: true as const } : {}),
+    ...(stalledLive(item) ? { stalled: true as const } : {}),
     gates: item.gates,
     reason: reasonOf(item, rankOf.get(item.id)),
     unblockPath: unblockPath(item, items),
@@ -921,8 +933,9 @@ function attachLabel(state: DispatchState): string {
 }
 
 /** `VERB_TABLE`'s entries offered in `i.state`, in the inspector's own order (its first button is primary). */
-export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean; terminal?: boolean; manualClaim?: boolean; onHold?: boolean }): PanelAction[] {
-  return VERB_TABLE.filter((v) => verbOffered(v, i.state, i.endedNoHandoff, i.terminal, i.manualClaim, i.onHold)).map((v) => ({
+export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean; terminal?: boolean; manualClaim?: boolean; onHold?: boolean; stalled?: boolean }): PanelAction[] {
+  const stalled = i.stalled === true && i.endedNoHandoff !== true;
+  return VERB_TABLE.filter((v) => verbOffered(v, i.state, i.endedNoHandoff, i.terminal, i.manualClaim, i.onHold, stalled)).map((v) => ({
     kind: v.kind,
     label: v.kind === 'attach' ? attachLabel(i.state) : PANEL_LABEL[v.kind as keyof typeof PANEL_LABEL],
   }));

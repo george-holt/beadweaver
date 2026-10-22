@@ -32,12 +32,16 @@ export interface BeadContext {
   beadEpic: boolean;
   /** Whether the hold overlay (bw-eptd.5) is set: Release hold's `when` clause tests it; Hold's tests its absence. */
   beadHeld: boolean;
+  /** Whether the reconciler flagged it `endedNoHandoff` (bw-rzuv.3): Set aside on a dead `retrying` bead tests it (bw-cmmw). */
+  beadEnded: boolean;
+  /** Whether it is a stalled `in-session` bead not yet ended (`stalledLive`): Connect on it tests it (bw-cmmw). */
+  beadStalled: boolean;
   /** Hide the editor-style Cut/Copy/Paste items: a bead row has no text to edit. */
   preventDefaultContextMenuItems: true;
 }
 
 /** `session`: the session id the bead records, if any (a blank one counts as none). */
-export function beadContext(id: string, state: string | undefined, session?: string, terminal = false, manual = false, epic = false, held = false): BeadContext {
+export function beadContext(id: string, state: string | undefined, session?: string, terminal = false, manual = false, epic = false, held = false, ended = false, stalled = false): BeadContext {
   return {
     webviewSection: 'bead',
     id,
@@ -47,14 +51,21 @@ export function beadContext(id: string, state: string | undefined, session?: str
     beadManual: manual,
     beadEpic: epic,
     beadHeld: held,
+    beadEnded: ended,
+    beadStalled: stalled,
     preventDefaultContextMenuItems: true,
   };
 }
 
 /** The attribute as a props object, for the Preact page to spread onto a bead's element. */
-export function contextProps(id: string, state: string | undefined, session?: string, terminal = false, manual = false, epic = false, held = false): { 'data-vscode-context': string } {
-  return { 'data-vscode-context': JSON.stringify(beadContext(id, state, session, terminal, manual, epic, held)) };
+export function contextProps(id: string, state: string | undefined, session?: string, terminal = false, manual = false, epic = false, held = false, ended = false, stalled = false): { 'data-vscode-context': string } {
+  return { 'data-vscode-context': JSON.stringify(beadContext(id, state, session, terminal, manual, epic, held, ended, stalled)) };
 }
+
+/** A stalled `in-session` bead whose session has not (yet) ended without a handoff (bw-cmmw): the one the sidebar's
+ * `stalled` Needs-you row stands for, and the one Connect is offered on. An ended one has no live session to connect to
+ * (bw-zsxw). */
+export const stalledLive = (i: Pick<DispatchItem, 'stalled' | 'endedNoHandoff'>): boolean => i.stalled && !i.endedNoHandoff;
 
 /** What `bindSessionShown` needs of the store: the model's items, and when a fresh one has been derived. */
 export interface SessionShownStore {
@@ -125,8 +136,8 @@ export function bindAsking(source: AskingSource, setContext: (key: string, value
 }
 
 /** The attribute for server-rendered pages; `terminal` and `manual` trail the original parameters so existing callers keep their positions. */
-export function contextAttr(id: string, state: string | undefined, session?: string, epic = false, held = false, terminal = false, manual = false): string {
-  return ` data-vscode-context="${esc(JSON.stringify(beadContext(id, state, session, terminal, manual, epic, held)))}"`;
+export function contextAttr(id: string, state: string | undefined, session?: string, epic = false, held = false, terminal = false, manual = false, ended = false, stalled = false): string {
+  return ` data-vscode-context="${esc(JSON.stringify(beadContext(id, state, session, terminal, manual, epic, held, ended, stalled)))}"`;
 }
 
 /** The README's four menu groups (rev-4 §3), plus `6_manage` (bw-eazq.3: the Issues-list lifecycle verbs the
@@ -141,6 +152,10 @@ export interface BeadMenuItem {
   states?: readonly DispatchState[];
   /** Also shown in these states, but only for a bead with a registered session terminal (`beadTerminal`). */
   terminalStates?: readonly DispatchState[];
+  /** Also shown in these states, but only for a bead the reconciler flagged `endedNoHandoff` (`beadEnded`, bw-cmmw). */
+  endedStates?: readonly DispatchState[];
+  /** Also shown in these states, but only for a live stalled bead (`beadStalled`, `stalledLive`, bw-cmmw). */
+  stalledStates?: readonly DispatchState[];
   /** Shown only when the bead records a session (`beadSession`). */
   session?: true;
   /** Hidden on a manual claim (`beadManual`, bw-vsnu): see `VerbSpec.hideWhenManual`. */
@@ -166,12 +181,14 @@ export interface VerbSpec {
   states: readonly DispatchState[];
   /**
    * States in which it is offered only to a bead the reconciler flagged `endedNoHandoff` (bw-rzuv.3): the session is gone and wrote no
-   * fresh handoff. The inspector and the Needs You rows know the flag; the webview context menu is keyed on state alone, so it lists
-   * only `states` (a verb with no `states` is not in it).
+   * fresh handoff. The inspector, the webview context menu (`beadEnded`, bw-cmmw) and the sidebar rows all know the flag; a verb with
+   * no `states` (Verify now) is still left out of the menu.
    */
   endedStates?: readonly DispatchState[];
   /** States in which it is offered only to a bead with a registered session terminal (bw-zfkb.5): Attach on an In-session bead. */
   terminalStates?: readonly DispatchState[];
+  /** States in which it is offered only to a live stalled bead (`stalledLive`, bw-cmmw): Connect on a stalled In-session bead. */
+  stalledStates?: readonly DispatchState[];
   /**
    * Hidden on a manual claim (bw-vsnu): a verb that is certain to refuse on a bead the dispatcher never
    * held (Hand back to system has no sling record to verify against) or that does nothing on one (Take
@@ -218,7 +235,8 @@ export const VERB_TABLE: readonly VerbSpec[] = [
   { command: 'beadweaver.takeOverBead', kind: 'attach', states: ['needs-input', 'failed', 'awaiting-merge', 'yours'], terminalStates: ['in-session'], hideWhenManual: true },
   // Stop (bw-vbvr): unlike Attach, works on an In-session bead whether or not it has a terminal (SessionControl.stop handles both).
   { command: 'beadweaver.stopBead', kind: 'stop', states: ['in-session'] },
-  { command: 'beadweaver.connectBead', kind: 'connect', states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'] },
+  // Connect on a stalled In-session bead (bw-cmmw): the sidebar's stalled row always offered it; the graph and inspector now do too.
+  { command: 'beadweaver.connectBead', kind: 'connect', states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'], stalledStates: ['in-session'] },
   { command: 'beadweaver.setAsideBead', kind: 'setAside', states: ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours'], endedStates: ['retrying'] },
   // Hold / Release hold (bw-eptd.5): an overlay on any non-closed state (HOLDABLE_STATES excludes
   // cleanup-pending, the one state that only ever names a closed bead), told apart by `beadHeld`
@@ -237,8 +255,11 @@ const MENU_VERBS = VERB_TABLE.filter((v) => v.states.length > 0);
  * `held` is the hold overlay (bw-eptd.5): a `hideWhenHeld` verb (Hold) is never offered once it is
  * set, an `onlyWhenHeld` one (Release hold) only once it is.
  */
-export const verbOffered = (verb: VerbSpec, state: DispatchState, ended = false, terminal = false, manual = false, held = false): boolean =>
-  (verb.states.includes(state) || (ended && (verb.endedStates?.includes(state) ?? false)) || (terminal && (verb.terminalStates?.includes(state) ?? false))) &&
+export const verbOffered = (verb: VerbSpec, state: DispatchState, ended = false, terminal = false, manual = false, held = false, stalled = false): boolean =>
+  (verb.states.includes(state) ||
+    (ended && (verb.endedStates?.includes(state) ?? false)) ||
+    (terminal && (verb.terminalStates?.includes(state) ?? false)) ||
+    (stalled && (verb.stalledStates?.includes(state) ?? false))) &&
   !(verb.hideWhenManual && manual) &&
   !(verb.hideWhenHeld && held) &&
   !(verb.onlyWhenHeld && !held);
@@ -251,6 +272,8 @@ const stateVerb = (v: VerbSpec): BeadMenuItem => ({
   group: '1_state',
   states: v.states,
   ...(v.terminalStates ? { terminalStates: v.terminalStates } : {}),
+  ...(v.endedStates ? { endedStates: v.endedStates } : {}),
+  ...(v.stalledStates ? { stalledStates: v.stalledStates } : {}),
   ...(v.hideWhenManual ? { hideWhenManual: true as const } : {}),
   ...(v.hideWhenHeld ? { hideWhenHeld: true as const } : {}),
   ...(v.onlyWhenHeld ? { onlyWhenHeld: true as const } : {}),
@@ -315,8 +338,8 @@ export const BEAD_MENU: readonly BeadMenuItem[] = [
 ];
 
 /** The items offered a bead in `state` (undefined: untracked), with or without a recorded session, terminal,
- * manual claim, epic type, the hold overlay (bw-eptd.5), a live pending ask, a label conflict or a
- * merged-unverified flag. */
+ * manual claim, epic type, the hold overlay (bw-eptd.5), a live pending ask, a label conflict, a
+ * merged-unverified flag, an ended-without-a-handoff flag or a live stall (bw-cmmw). */
 export function menuFor(
   state: string | undefined,
   session = false,
@@ -327,10 +350,13 @@ export function menuFor(
   asking = false,
   labelConflict = false,
   mergedUnverified = false,
+  ended = false,
+  stalled = false,
 ): BeadMenuItem[] {
+  const inAny = (states: readonly DispatchState[] | undefined): boolean => state !== undefined && ((states ?? []) as readonly string[]).includes(state);
   return BEAD_MENU.filter(
     (m) =>
-      (m.states === undefined || (state !== undefined && ((m.states as readonly string[]).includes(state) || (terminal && ((m.terminalStates ?? []) as readonly string[]).includes(state))))) &&
+      (m.states === undefined || inAny(m.states) || (terminal && inAny(m.terminalStates)) || (ended && inAny(m.endedStates)) || (stalled && inAny(m.stalledStates))) &&
       (m.session !== true || session) &&
       (m.epic !== true || epic) &&
       (m.asking !== true || asking) &&
@@ -340,4 +366,97 @@ export function menuFor(
       !(m.hideWhenHeld && held) &&
       !(m.onlyWhenHeld && !held),
   );
+}
+
+/** Everything `menuFor` gates on, for one bead: what a webview element's `BeadContext` plus the three global id-list
+ * keys (`bindAsking`/`bindLabelConflict`/`bindMergedUnverified`) tell the graph's menu. */
+export interface MenuFacts {
+  /** The dispatch state; empty for a bead the dispatcher does not track (closed) or an epic. */
+  state: string;
+  session: boolean;
+  terminal: boolean;
+  manual: boolean;
+  epic: boolean;
+  held: boolean;
+  ended: boolean;
+  stalled: boolean;
+  asking: boolean;
+  labelConflict: boolean;
+  mergedUnverified: boolean;
+}
+
+/** The facts for `item` (undefined: a closed or unread bead, or an epic with `epic`), and whether it has a live pending ask. */
+export function menuFactsOf(
+  item: Pick<DispatchItem, 'state' | 'session' | 'terminal' | 'manualClaim' | 'onHold' | 'endedNoHandoff' | 'stalled' | 'labelConflict' | 'mergedUnverified'> | undefined,
+  opts: { epic?: boolean; asking?: boolean } = {},
+): MenuFacts {
+  return {
+    state: item?.state ?? '',
+    session: Boolean(item?.session?.trim()),
+    terminal: Boolean(item?.terminal),
+    manual: Boolean(item?.manualClaim),
+    epic: opts.epic === true,
+    held: Boolean(item?.onHold),
+    ended: Boolean(item?.endedNoHandoff),
+    stalled: item !== undefined && stalledLive(item),
+    asking: opts.asking === true,
+    labelConflict: item?.labelConflict !== undefined,
+    mergedUnverified: Boolean(item?.mergedUnverified),
+  };
+}
+
+/** `menuFor`, from one `MenuFacts`. */
+export const menuForFacts = (f: MenuFacts): BeadMenuItem[] =>
+  menuFor(f.state === '' ? undefined : f.state, f.session, f.terminal, f.manual, f.epic, f.held, f.asking, f.labelConflict, f.mergedUnverified, f.ended, f.stalled);
+
+/** The sidebar trees that carry the graph's bead menu (bw-cmmw): every bead row in them gets `treeMenuSuffix`. */
+export const SIDEBAR_BEAD_VIEWS = ['beadweaver.activeBeads', 'beadweaver.epics'] as const;
+
+/**
+ * The graph-canvas verbs a sidebar tree has nothing to apply to (actionCatalogue.ts's PARITY_ALLOW_LIST says why):
+ * every other `BEAD_MENU` item is also a sidebar tree row's right-click entry.
+ */
+export const GRAPH_ONLY_COMMANDS: readonly string[] = ['beadweaver.peekBead', 'beadweaver.spotlightEpic', 'beadweaver.spotlightState'];
+
+const bit = (b: boolean): string => (b ? '1' : '0');
+
+/**
+ * What a sidebar tree row appends to its own contextValue (bw-cmmw): a tree item can tell a `view/item/context` menu
+ * nothing but `viewItem`, so the facts the webview passes as `BeadContext` keys ride on it as `;key=value;` tokens.
+ * The row's own kind (`session.yours`, `needsyou.failed.shown`, `queue.bead`, `epic` ...) stays first, so the inline
+ * icons and the sidebar-only entries keyed on it still match (`^kind;`).
+ */
+export function treeMenuSuffix(f: MenuFacts): string {
+  return (
+    `;state=${f.state};session=${bit(f.session)};terminal=${bit(f.terminal)};manual=${bit(f.manual)};epic=${bit(f.epic)};held=${bit(f.held)}` +
+    `;ended=${bit(f.ended)};stalled=${bit(f.stalled)};asking=${bit(f.asking)};conflict=${bit(f.labelConflict)};unverified=${bit(f.mergedUnverified)};`
+  );
+}
+
+/**
+ * The `view/item/context` `when` clause a `BEAD_MENU` item gets on the sidebar trees (bw-cmmw): the same gate as its
+ * `webview/context` entry, read off `treeMenuSuffix`'s tokens instead of `BeadContext` keys. package.json's entries are
+ * these strings verbatim (tested).
+ */
+export function treeMenuWhen(m: BeadMenuItem): string {
+  const views = `(${SIDEBAR_BEAD_VIEWS.map((v) => `view == ${v}`).join(' || ')})`;
+  const st = (states: readonly string[]) => `viewItem =~ /;state=(${states.join('|')});/`;
+  const alts = [
+    ...(m.states !== undefined ? [st(m.states)] : []),
+    ...(m.terminalStates ? [`${st(m.terminalStates)} && viewItem =~ /;terminal=1;/`] : []),
+    ...(m.endedStates ? [`${st(m.endedStates)} && viewItem =~ /;ended=1;/`] : []),
+    ...(m.stalledStates ? [`${st(m.stalledStates)} && viewItem =~ /;stalled=1;/`] : []),
+  ];
+  const gate = alts.length === 0 ? 'viewItem =~ /;state=/' : alts.length === 1 ? alts[0] : `(${alts.join(' || ')})`;
+  const flags = [
+    ...(m.session ? ['session=1'] : []),
+    ...(m.epic ? ['epic=1'] : []),
+    ...(m.hideWhenManual ? ['manual=0'] : []),
+    ...(m.hideWhenHeld ? ['held=0'] : []),
+    ...(m.onlyWhenHeld ? ['held=1'] : []),
+    ...(m.asking ? ['asking=1'] : []),
+    ...(m.labelConflict ? ['conflict=1'] : []),
+    ...(m.mergedUnverified ? ['unverified=1'] : []),
+  ];
+  return [views, gate, ...flags.map((f) => `viewItem =~ /;${f};/`)].join(' && ');
 }

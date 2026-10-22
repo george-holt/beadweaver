@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
+import { MenuFacts, menuFactsOf, treeMenuSuffix } from '../../../views/beadContext';
 
 interface Manifest {
   contributes: {
@@ -58,18 +59,20 @@ suite('issue menus', () => {
     assert.ok(command, 'beadweaver.deleteIssue is in contributes.commands');
   });
 
+  /** bw-cmmw: a tree entry for a graph-menu verb is gated as the graph gates it, on the facts every bead row (an epic's
+   * too) appends to its kind; a group row carries none. Every `viewItem =~` clause of `when` holds on `viewItem`. */
+  const holdsOn = (when: string, viewItem: string): boolean => [...when.matchAll(/viewItem =~ \/(.+?)\/(?=[\s)]|$)/g)].every((m) => new RegExp(m[1]).test(viewItem));
+  const beadRow = (kind: string, state: string, over: Partial<MenuFacts> = {}) => `${kind}${treeMenuSuffix({ ...menuFactsOf(undefined), state, ...over })}`;
+  const treeEntry = (command: string) => manifest.contributes.menus['view/item/context'].find((m) => m.command === command && !(m as { group?: string }).group?.startsWith('inline'));
+
   test('Delete Bead... is offered on All Issues tree items (beads, epics included)', () => {
-    const itemMenu = manifest.contributes.menus['view/item/context'];
-    const entry = itemMenu.find((m) => m.command === 'beadweaver.deleteIssue');
+    const entry = treeEntry('beadweaver.deleteIssue');
     assert.ok(entry, 'beadweaver.deleteIssue is in view/item/context');
     assert.ok(entry!.when.includes('beadweaver.epics'), entry!.when);
-    const match = entry!.when.match(/viewItem\s*=~\s*\/(.*)\//);
-    assert.ok(match, `expected a viewItem =~ /.../ regex clause: ${entry!.when}`);
-    const pattern = new RegExp(match![1]);
-    for (const row of ['bead', 'queue.bead', 'bead.deferred', 'epic']) {
-      assert.ok(pattern.test(row), `must match ${row}`);
+    for (const row of [beadRow('bead', 'waiting'), beadRow('queue.bead', 'ready'), beadRow('bead.deferred', 'deferred'), beadRow('epic', '', { epic: true })]) {
+      assert.ok(holdsOn(entry!.when, row), `must match ${row}`);
     }
-    assert.ok(!pattern.test('epicBand') && !pattern.test('noEpic'), 'group rows are excluded');
+    assert.ok(!holdsOn(entry!.when, 'epicBand') && !holdsOn(entry!.when, 'noEpic'), 'group rows are excluded');
   });
 
   test('Delete Bead... is not excluded from the command palette', () => {
@@ -86,24 +89,22 @@ suite('issue menus', () => {
   });
 
   test('New Child Bead... is contributed on epic items only', () => {
-    const itemMenu = manifest.contributes.menus['view/item/context'];
-    const entry = itemMenu.find((m) => m.command === 'beadweaver.newChildBead');
+    const entry = treeEntry('beadweaver.newChildBead');
     assert.ok(entry, 'beadweaver.newChildBead is in view/item/context');
-    assert.strictEqual(entry!.when, 'view == beadweaver.epics && viewItem == epic');
+    assert.ok(holdsOn(entry!.when, beadRow('epic', '', { epic: true })));
+    assert.ok(!holdsOn(entry!.when, beadRow('bead', 'waiting')) && !holdsOn(entry!.when, beadRow('queue.bead', 'ready')));
   });
 
-  test('Close Issue is on a plain or eligible bead row, not a deferred or epic one; Undefer Issue is the other way round', () => {
-    const itemMenu = manifest.contributes.menus['view/item/context'];
-    const close = itemMenu.find((m) => m.command === 'beadweaver.closeIssue');
-    const undefer = itemMenu.find((m) => m.command === 'beadweaver.undeferIssue');
+  test('Close Issue is on every bead row, as in the graph (bw-cmmw: deferred and epic rows too); Undefer Issue only on a deferred one', () => {
+    const close = treeEntry('beadweaver.closeIssue');
+    const undefer = treeEntry('beadweaver.undeferIssue');
     assert.ok(close && undefer, 'both entries exist');
     assert.ok(close!.when.includes('beadweaver.epics') && undefer!.when.includes('beadweaver.epics'));
-    const closePattern = new RegExp(close!.when.match(/viewItem\s*=~\s*\/(.*)\//)![1]);
-    assert.ok(closePattern.test('bead') && closePattern.test('queue.bead'));
-    assert.ok(!closePattern.test('bead.deferred') && !closePattern.test('epic'));
-    const undeferPattern = new RegExp(undefer!.when.match(/viewItem\s*=~\s*\/(.*)\//)![1]);
-    assert.ok(undeferPattern.test('bead.deferred'));
-    assert.ok(!undeferPattern.test('bead') && !undeferPattern.test('epic'));
+    for (const row of [beadRow('bead', 'waiting'), beadRow('queue.bead', 'ready'), beadRow('bead.deferred', 'deferred'), beadRow('epic', '', { epic: true })]) {
+      assert.ok(holdsOn(close!.when, row), row);
+    }
+    assert.ok(holdsOn(undefer!.when, beadRow('bead.deferred', 'deferred')));
+    assert.ok(!holdsOn(undefer!.when, beadRow('bead', 'waiting')) && !holdsOn(undefer!.when, beadRow('epic', '', { epic: true })));
   });
 
   test('Edit Bead… (bw-yzwf.9/.11) is a contributed command, reachable from the palette', () => {
@@ -114,16 +115,15 @@ suite('issue menus', () => {
   });
 
   test('Edit Bead… is offered on Active Beads and All Issues bead items, not on their group rows', () => {
-    const itemMenu = manifest.contributes.menus['view/item/context'];
-    const entry = itemMenu.find((m) => m.command === 'beadweaver.editBead');
+    const entry = treeEntry('beadweaver.editBead');
     assert.ok(entry, 'beadweaver.editBead is in view/item/context');
     for (const view of ['beadweaver.activeBeads', 'beadweaver.epics']) {
       assert.ok(entry!.when.includes(view), `${entry!.when} does not mention ${view}`);
     }
-    assert.ok(
-      entry!.when.includes('viewItem != epicBand') && entry!.when.includes('viewItem != noEpic') && entry!.when.includes('viewItem != statusGroup'),
-      'group rows (epicBand, noEpic, statusGroup) are excluded',
-    );
+    assert.ok(holdsOn(entry!.when, beadRow('session.in-session', 'in-session')));
+    for (const group of ['epicBand', 'noEpic', 'statusGroup', 'dependencyGroup']) {
+      assert.ok(!holdsOn(entry!.when, group), `group row ${group} is excluded`);
+    }
   });
 
   test('Edit Bead… is offered on Issues list rows, the Dispatch panel and every other Beadweaver webview (webview/context)', () => {
