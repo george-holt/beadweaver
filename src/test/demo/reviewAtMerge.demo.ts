@@ -3,9 +3,10 @@
  * scripts/demo/run-review-demo.js. Two beads of bw-demo each carry a `[review]` criterion. The scripted session
  * (scripts/demo/fake-session.js, run by the stand-in `claude` scripts/demo/fake-claude.js) hands each off `done` with a `review` pointer; verify passes
  * and lists the criterion as awaiting review, so the bead is Ready to merge rather than Failed. The user then runs
- * Merge... on each: the review opens with "Awaiting your review", the confirmation names the [review] count, and
- *   - demo-approve: Merge confirms, records review_approval, and the merge queue lands and closes the bead;
- *   - demo-decline: Send back... takes a note, recorded on the bead, and nothing merges.
+ * Merge... on each, which opens the decision screen (decisionPanel.ts, bw-btfj): the [review] criterion with the
+ * session's evidence and review pointer, and the Checks line from verify, read out of the webview's DOM, and
+ *   - demo-approve: the screen's Merge button records review_approval, and the merge queue lands and closes the bead;
+ *   - demo-decline: Reject with reason... records review_rejection and the note, sends the bead back, and nothing merges.
  * The window is captured over the DevTools protocol the runner opened; every write is read back with `bd show`.
  * Writes docs/demos/review-at-merge/ (screenshots, walkthrough.md, and the frames the runner turns into recording.mp4).
  */
@@ -142,48 +143,94 @@ async function capture(name: string): Promise<string> {
 async function step(title: string, name: string, body: string): Promise<void> {
   steps.push({ title, shot: await capture(name), body });
 }
-async function inPage<T>(expression: string): Promise<T> {
-  const r = await cdp('Runtime.evaluate', { expression, returnByValue: true });
-  return r.result.value as T;
-}
 
 /**
  * VS Code refuses modal dialogs while an extension-test run is hosting it ("DialogService: refused to show dialog in
- * tests"), so the Merge... confirmation cannot be a real modal here. The same call, with the extension's own message text
- * and the same two buttons, is shown as a QuickPick instead: the text and choices are the extension's, only the widget differs.
+ * tests"), so the one-time "Before Beadweaver starts its first AI session" disclosure (dispatchCommands.ts's
+ * `confirmDispatchPolicy`, bw-cgns) cannot be a real modal here: answered Continue, as decision.demo.ts does.
  */
-function showConfirmAsQuickPick(): void {
-  const win = vscode.window as unknown as { showInformationMessage: (...a: any[]) => Thenable<string | undefined> };
-  const original = win.showInformationMessage.bind(vscode.window);
-  win.showInformationMessage = (message: string, ...rest: any[]) =>
-    // only the Merge... confirmation (a modal with choices); every other message goes through untouched
-    /^Merging approves|^Queue /.test(message) && rest[0] && typeof rest[0] === 'object'
-      ? Promise.resolve(vscode.window.showQuickPick(rest.slice(1) as string[], { title: 'Confirm', placeHolder: message, ignoreFocusOut: true }))
-      : original(message, ...rest);
+function acknowledgeFirstSessionPolicy(): void {
+  const win = vscode.window as unknown as { showWarningMessage: (...a: any[]) => Thenable<string | undefined> };
+  const original = win.showWarningMessage.bind(vscode.window);
+  win.showWarningMessage = (message: string, ...rest: any[]) =>
+    /^Before Beadweaver starts its first AI session$/.test(message) ? Promise.resolve('Continue') : original(message, ...rest);
 }
-const placeholder = () => inPage<string>(`(document.querySelector('.quick-input-widget:not([style*="display: none"]) input') || {}).placeholder || ''`);
-const clickPick = (label: string) =>
-  inPage<boolean>(`(() => { const r = [...document.querySelectorAll('.quick-input-widget .monaco-list-row')].find(r => r.textContent.trim() === ${JSON.stringify(label)}); if (r) { r.click(); return true; } return false; })()`);
-const quickInputShown = () => inPage<boolean>(`!!document.querySelector('.quick-input-widget:not([style*="display: none"]) input')`);
-async function type(text: string): Promise<void> {
-  for (let i = 0; i < text.length; i += 3) {
-    await cdp('Input.insertText', { text: text.slice(i, i + 3) });
-    await sleep(40);
+
+/**
+ * Runs `expression` against the document of whichever webview target has an element matching `marker` (an
+ * expression over `document_`), trying every `vscode-webview` DevTools target -- a webview is an out-of-process
+ * iframe, and its page sits in a nested `#active-frame` when it has one. Same mechanism as decision.demo.ts's.
+ * Throws when no webview matches, so a missing decision screen fails the step that waits for it.
+ */
+async function inWebview<T>(marker: string, expression: string): Promise<T> {
+  const list = (await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()) as { type: string; url: string; webSocketDebuggerUrl: string }[];
+  const wrapped = `(() => { const f = document.querySelector('iframe#active-frame'); const document_ = f ? f.contentDocument : document; if (!document_ || !(${marker})) return { none: true }; return { value: (function (document) { return ${expression}; })(document_) }; })()`;
+  for (const t of list.filter((x) => x.type !== 'page' && /vscode-webview/.test(x.url))) {
+    const WS = (globalThis as unknown as { WebSocket: new (url: string) => any }).WebSocket;
+    const ws = new WS(t.webSocketDebuggerUrl);
+    const r = await new Promise<any>((resolve) => {
+      ws.onerror = () => resolve(undefined);
+      ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: wrapped, returnByValue: true } }));
+      ws.onmessage = (e: { data: string }) => {
+        const m = JSON.parse(e.data);
+        if (m.id === 1) {
+          resolve(m.error ? undefined : m.result);
+        }
+      };
+    });
+    try {
+      ws.close();
+    } catch {
+      // already closed
+    }
+    const v = r?.result?.value;
+    if (v && !v.none) {
+      return v.value as T;
+    }
   }
+  throw new Error(`no webview among ${list.map((x) => `${x.type}:${x.url.slice(0, 40)}`).join(', ')} matches ${marker}`);
 }
-/** The Merge... review document, once it is the active editor. */
-const reviewText = () => vscode.window.activeTextEditor?.document.getText() ?? '';
+/** The decision screen for `id` (its header names the bead; only the Ready-to-merge state has #btn-merge). */
+const inDecisionScreen = <T>(id: string, expr: string) =>
+  inWebview<T>(`document_.getElementById('btn-merge') && (document_.querySelector('header h1') || {}).textContent?.startsWith(${JSON.stringify(id + ' ')})`, expr);
+
+interface DecisionContent {
+  /** The [review] criterion's row: number, text, met, evidence and the session's review pointer. */
+  review: string;
+  /** The Checks section's summary line (verify's results). */
+  checks: string;
+}
+/** What the decision screen shows for `id`'s [review] criterion and verify result, read from the webview's DOM. */
+const decisionContent = (id: string) =>
+  inDecisionScreen<DecisionContent>(
+    id,
+    `(() => { const checks = [...document.querySelectorAll('h2')].find(h => h.textContent.trim() === 'Checks'); return { review: (document.querySelector('tr.review-row') || {}).innerText || '', checks: (checks && checks.nextElementSibling && checks.nextElementSibling.innerText) || '' }; })()`,
+  );
+/** Clicks `button` on `id`'s decision screen: the page's own handler posts the message, as a real click does. */
+async function click(id: string, button: string): Promise<void> {
+  assert.ok(await inDecisionScreen<boolean>(id, `(() => { const b = document.getElementById(${JSON.stringify(button)}); if (!b) return false; b.click(); return true; })()`), `no #${button} on the decision screen`);
+}
+
+/** Waits for the decision screen Merge... opened on `id`, then asserts its [review] row, evidence and checks are there. */
+async function readDecisionScreen(id: string): Promise<DecisionContent> {
+  await until(`the decision screen for ${id}`, async () => (await decisionContent(id)).review !== '', 60_000);
+  const c = await decisionContent(id);
+  assert.ok(/#2 \[review\]/.test(c.review), `the decision screen shows no [review] criterion 2:\n${c.review}`);
+  assert.ok(c.review.includes('scripted demo session'), `the decision screen shows no evidence for the [review] criterion:\n${c.review}`);
+  assert.ok(c.review.includes(`scripted/${id}.md`), `the decision screen shows no review pointer for the [review] criterion:\n${c.review}`);
+  assert.ok(c.checks.trim() !== '' && !/No verify results recorded/.test(c.checks), `the decision screen shows no verify result: "${c.checks}"`);
+  return c;
+}
 
 suite('[review] criteria are judged at Merge demo', function () {
   this.bail(true);
-  const running: Thenable<unknown>[] = [];
 
   suiteSetup(async () => {
     assert.ok(DEMO && OUT && PORT, 'run through scripts/demo/run-review-demo.js');
     const ext = vscode.extensions.getExtension('george-holt.beadweaver');
     assert.ok(ext);
     await ext.activate();
-    showConfirmAsQuickPick();
+    acknowledgeFirstSessionPolicy();
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     await vscode.commands.executeCommand('workbench.view.extension.beadweaver');
     fs.mkdirSync(path.join(OUT, 'frames'), { recursive: true });
@@ -195,12 +242,12 @@ suite('[review] criteria are judged at Merge demo', function () {
   test('1. two beads whose second criterion is [review], slung together', async () => {
     const criteria = (await show(APPROVE)).acceptance_criteria ?? '';
     assert.ok(/^\s*2\.\s*\[review\]/m.test(criteria), `criterion 2 of ${APPROVE} is not [review]: ${criteria}`);
-    await vscode.commands.executeCommand('beadweaver.queue.focus');
+    await vscode.commands.executeCommand('beadweaver.activeBeads.focus');
     await step('Two beads, each with a [review] criterion', '01-before', `\`${APPROVE}\` and \`${DECLINE}\` are ready. Criterion 1 of each is checkable by the session; criterion 2 starts with \`[review]\`: only a human can judge it. Before this work such a bead could never leave Failed.`);
     await vscode.commands.executeCommand('beadweaver.slingBatch', [APPROVE, DECLINE]);
     await until('both beads Ready to merge', async () => (await hasLabel(APPROVE, 'dispatch-needs-merge')) && (await hasLabel(DECLINE, 'dispatch-needs-merge')));
     assert.ok(!(await hasLabel(APPROVE, 'dispatch-failed')) && !(await hasLabel(DECLINE, 'dispatch-failed')));
-    await vscode.commands.executeCommand('beadweaver.needsYou.focus');
+    await vscode.commands.executeCommand('beadweaver.activeBeads.focus');
     await step('Both sessions end Ready to merge, not Failed', '02-ready-to-merge', 'The scripted sessions handed off `done`; the [review] criterion carries a `review` pointer instead of blocking the handoff. Verify reran the tests, passed, and listed the [review] criterion as awaiting review.');
     for (const id of [APPROVE, DECLINE]) {
       const v = JSON.parse(await metaText(id, 'verify'));
@@ -211,50 +258,52 @@ suite('[review] criteria are judged at Merge demo', function () {
     }
   });
 
-  test('2. Merge... on demo-approve: Awaiting your review, then confirm', async () => {
+  test('2. Merge... on demo-approve: the decision screen shows the [review] criterion, then Merge', async () => {
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-    running.push(vscode.commands.executeCommand('beadweaver.mergeReviewBead', APPROVE));
-    await until('the review document', () => reviewText().includes('Awaiting your review'), 60_000);
-    const text = reviewText();
-    assert.ok(/Review: .*scripted\/demo-approve\.md/.test(text), `no review pointer in the review:\n${text}`);
-    await step('Merge... opens with "Awaiting your review"', '03-approve-review', `Merge... on \`${APPROVE}\` opens the review text first. Under **Awaiting your review (Merge approves these)** is criterion 2 and the session's pointer to what to judge and where the evidence is on the branch.`);
-    await until('the confirmation dialog', async () => (await placeholder()).includes('approves'), 60_000);
-    const dialog = await placeholder();
-    assert.ok(/Merging approves 1 \[review\] criterion/.test(dialog), dialog);
-    await step('The confirmation names the [review] criterion', '04-approve-confirm', 'The confirmation says "Merging approves 1 [review] criterion": pressing **Merge** is the human saying yes to it. **Send back...** is the way to say no.');
-    assert.ok(await clickPick('Merge'), 'no Merge button');
-    await Promise.all(running.splice(0));
+    await vscode.commands.executeCommand('beadweaver.mergeReviewBead', APPROVE);
+    const shown = await readDecisionScreen(APPROVE);
+    await step(
+      "Merge... opens the decision screen: the [review] criterion, its evidence and verify's checks",
+      '03-approve-decision-screen',
+      `Merge... on \`${APPROVE}\` opens the decision screen. The \`[review]\` criterion is listed first, highlighted, with the session's evidence and its pointer to what to judge on the branch; **Checks** above it carries verify's result. Pressing **Merge** here is the human approving criterion 2; **Reject with reason...** is the way to say no.`,
+    );
+    readback(`${APPROVE}: the decision screen's [review] row`, 'decision screen, tr.review-row', shown.review);
+    readback(`${APPROVE}: the decision screen's Checks line`, 'decision screen, Checks', shown.checks);
+    await click(APPROVE, 'btn-merge');
     await until(`${APPROVE} closed`, async () => (await show(APPROVE)).status === 'closed', 240_000);
     const s = await show(APPROVE);
     const approval = JSON.parse(await metaText(APPROVE, 'review_approval'));
     assert.deepStrictEqual(approval.criteria, [2]);
     assert.ok(approval.by && approval.at);
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-    await vscode.commands.executeCommand('beadweaver.needsYou.focus');
-    await step('Merged and closed', '05-approve-closed', `The merge queue landed the branch and closed \`${APPROVE}\`. \`review_approval\` on the bead records who approved criterion 2 and when.`);
+    await vscode.commands.executeCommand('beadweaver.activeBeads.focus');
+    await step('Merged and closed', '04-approve-closed', `The merge queue landed the branch and closed \`${APPROVE}\`. \`review_approval\` on the bead records who approved criterion 2 and when.`);
     readback(`${APPROVE}: review_approval recorded by Merge`, `bd show ${APPROVE} --json  (metadata.review_approval)`, JSON.stringify(approval));
     readback(`${APPROVE}: closed`, `bd show ${APPROVE} --json  (status, close_reason)`, JSON.stringify({ status: s.status, close_reason: s.close_reason }));
   });
 
-  test('3. Merge... on demo-decline: Send back... with a note', async () => {
-    running.push(vscode.commands.executeCommand('beadweaver.mergeReviewBead', DECLINE));
-    await until('the review document', () => reviewText().includes('Awaiting your review'), 60_000);
-    await until('the confirmation dialog', async () => (await placeholder()).includes('approves'), 60_000);
-    await step('The reviewer is not satisfied', '06-decline-confirm', `Same review for \`${DECLINE}\`, but the wording does not satisfy the human, so they choose **Send back...** instead of Merge.`);
-    assert.ok(await clickPick('Send back...'), 'no Send back... button');
-    await until('the note prompt', quickInputShown, 30_000);
-    await type(NOTE);
-    await step("Send back asks for the reviewer's note", '07-decline-note', 'The reviewer writes what the session should change. The note goes to the resumed session and is recorded on the bead.');
-    await vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
-    await Promise.all(running.splice(0));
+  test('3. Merge... on demo-decline: Reject with reason...', async () => {
+    await vscode.commands.executeCommand('beadweaver.mergeReviewBead', DECLINE);
+    await readDecisionScreen(DECLINE);
+    await inDecisionScreen(DECLINE, `(() => { document.getElementById('reason').value = ${JSON.stringify(NOTE)}; return true; })()`);
+    await step(
+      'The reviewer is not satisfied, and says why',
+      '05-decline-reason',
+      `The same decision screen for \`${DECLINE}\`, but the wording does not satisfy the human. They write what the session should change in the reason box and choose **Reject with reason...** instead of Merge.`,
+    );
+    await click(DECLINE, 'btn-reject');
     await until('the note on the bead', async () => ((await show(DECLINE)).notes ?? '').includes(NOTE));
     await sleep(3000);
     const s = await show(DECLINE);
     assert.notStrictEqual(s.status, 'closed');
-    assert.strictEqual(await metaText(DECLINE, 'review_approval'), '', 'a declined bead must carry no review_approval');
+    assert.strictEqual(await metaText(DECLINE, 'review_approval'), '', 'a rejected bead must carry no review_approval');
+    const rejection = JSON.parse(await metaText(DECLINE, 'review_rejection'));
+    assert.deepStrictEqual(rejection.criteria, [2]);
+    assert.strictEqual(rejection.reason, NOTE);
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-    await vscode.commands.executeCommand('beadweaver.sessions.focus');
-    await step('Sent back, nothing merged', '08-decline-sent-back', `\`${DECLINE}\` is back with a session, the note is on the bead, there is no \`review_approval\`, and nothing reached \`main\`.`);
+    await vscode.commands.executeCommand('beadweaver.activeBeads.focus');
+    await step('Sent back, nothing merged', '06-decline-sent-back', `\`${DECLINE}\` is back with a session, the reason is on the bead as \`review_rejection\` and in its notes, there is no \`review_approval\`, and nothing reached \`main\`.`);
+    readback(`${DECLINE}: review_rejection recorded by Reject with reason...`, `bd show ${DECLINE} --json  (metadata.review_rejection)`, JSON.stringify(rejection));
     readback(`${DECLINE}: the note is recorded`, `bd show ${DECLINE}  (notes)`, s.notes ?? '');
     readback(`${DECLINE}: no review_approval, not closed`, `bd show ${DECLINE} --json  (status, metadata.review_approval)`, JSON.stringify({ status: s.status, review_approval: null, labels: await dispatchLabels(DECLINE) }));
   });
@@ -286,18 +335,18 @@ suite('[review] criteria are judged at Merge demo', function () {
       '',
       '> **The session is scripted; everything around it is real.** `claude` is a stand-in first on PATH (`scripts/demo/fake-claude.js`,',
       '> running `scripts/demo/fake-session.js`), so the extension takes its real launch and resume paths. It commits a placeholder file and hands off `done` with a `review`',
-      '> pointer on the `[review]` criterion. Verify, Needs You, Merge..., Send back..., the merge queue and `review_approval`',
-      '> are the real extension acting on a real bd store in the disposable `bw-demo` ([docs/testing.md](../../testing.md)).',
+      '> pointer on the `[review]` criterion. Verify, Active beads, Merge... and its decision screen, Reject with reason..., the merge queue,',
+      '> `review_approval` and `review_rejection` are the real extension acting on a real bd store in the disposable `bw-demo` ([docs/testing.md](../../testing.md)).',
       '',
       `Generated by \`npm run demo:review\` on ${new Date().toISOString().slice(0, 10)} from a freshly reset \`bw-demo\`. Recording: [recording.mp4](recording.mp4).`,
       '',
       '> **Watch it in VLC.** Open `recording.mp4` in [VLC](https://www.videolan.org/), the recommended player for demo recordings. A recording with captions carries them as a subtitle track in the file (what to validate at each step) and as a sidecar `recording.srt` next to it, which VLC loads on its own, so they show from the start: switch them off and on with **Subtitle > Sub Track** (*Disable*, then a track) or press **V** to cycle the subtitle tracks. See [docs/testing.md](../../testing.md#demo-recordings-and-their-captions).',
-      '> **One substitution:** VS Code refuses modal dialogs while hosting an extension test run, so the Merge... confirmation',
-      '> (the text of the extension itself, with its **Merge** and **Send back...** choices) is shown as a picker instead of a modal.',
+      '> **One substitution:** VS Code refuses modal dialogs while hosting an extension test run, so the one-time',
+      '> "Before Beadweaver starts its first AI session" disclosure is answered **Continue** without being shown.',
       '',
       '## What a user can now do',
       '',
-      'A bead whose author wrote a criterion starting with `[review]` no longer ends Failed because only a human can judge it. The session hands off with evidence, the bead reaches Ready to merge, and the human approves the criterion from that evidence by pressing Merge in Merge... (or declines with Send back...).',
+      "A bead whose author wrote a criterion starting with `[review]` no longer ends Failed because only a human can judge it. The session hands off with evidence, the bead reaches Ready to merge, and Merge... opens the decision screen: the `[review]` criterion with the session's evidence and pointer, and verify's checks. The human approves the criterion by pressing **Merge** there, or declines with **Reject with reason...**.",
       '',
     ];
     steps.forEach((s, i) => lines.push(`## ${i + 1}. ${s.title}`, '', `![${s.title}](${s.shot})`, '', s.body, ''));

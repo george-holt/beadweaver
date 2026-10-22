@@ -1,5 +1,6 @@
 import * as assert from 'assert';
 import * as vm from 'vm';
+import { ZOOM_SOURCE, zoomSource } from '../../../views/html';
 import { installZoom, keepZoom } from '../../../views/zoom';
 
 type Handler = (e: Record<string, unknown>) => void;
@@ -85,6 +86,26 @@ suite('installZoom', () => {
     new vm.Script(`${installZoom.toString()}; installZoom(vscode, window, document);`).runInContext(ctx);
     p.fire('wheel', { ctrlKey: true, deltaY: -1 });
     assert.strictEqual(p.root.style.zoom, '1.1');
+  });
+});
+
+suite('zoomSource', () => {
+  // The shipped bundle is minified (esbuild.js, bw-aabv), so installZoom/keepZoom's toString() names them af/df or
+  // similar: the page script must not reach them by their source names, or it throws before a page's own wiring runs.
+  const renamed = <T>(fn: T, name: string): T => vm.runInNewContext(`(${String(fn).replace(/^function \w+/, `function ${name}`)})`);
+
+  test('the page script runs with minified function names, then the page code after it still runs (bw-zttv)', () => {
+    const p = page({ zoom: 1.5 });
+    const ctx = vm.createContext({ vscode: p.api, window: p.win, document: p.doc, after: false });
+    const source = zoomSource(renamed(installZoom, 'af'), renamed(keepZoom, 'df'));
+    new vm.Script(`${source}\nafter = keepZoom(vscode, {}).zoom;`).runInContext(ctx);
+    assert.strictEqual(ctx.after, 1.5, 'the code after the zoom source did not run');
+    p.fire('wheel', { ctrlKey: true, deltaY: -1 });
+    assert.strictEqual(p.root.style.zoom, '1.6');
+  });
+
+  test('ZOOM_SOURCE is zoomSource() of the real functions', () => {
+    assert.strictEqual(ZOOM_SOURCE, zoomSource());
   });
 });
 

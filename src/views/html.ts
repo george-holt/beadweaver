@@ -53,13 +53,18 @@ export const PANEL_STYLE = `
  * and installs the zoom on a `vscode` API object the page script has already obtained. Posts nothing.
  * Each is bound to its source name explicitly: the shipped bundle is minified (bw-aabv), so `toString()`
  * yields a function under its minified name, and a page calling `installZoom(...)`/`keepZoom(...)` by name
- * would otherwise throw before its own handlers attach (bw-vzhd.22).
+ * would otherwise throw before its own handlers attach (bw-vzhd.22, bw-zttv). The parameters exist for tests,
+ * to stand in for the minified functions.
  */
-export const ZOOM_SOURCE = `
-  const installZoom = ${installZoom.toString()};
-  const keepZoom = ${keepZoom.toString()};
+export function zoomSource(install: typeof installZoom = installZoom, keep: typeof keepZoom = keepZoom): string {
+  return `
+  const installZoom = ${install.toString()};
+  const keepZoom = ${keep.toString()};
   installZoom(vscode, window, document);
 `;
+}
+
+export const ZOOM_SOURCE = zoomSource();
 
 /**
  * Rev-4 type and button tokens (design handoff README, "Design tokens"), for the simple (non-Preact)

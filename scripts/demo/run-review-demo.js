@@ -107,7 +107,7 @@ async function main() {
         'security.workspace.trust.enabled': false,
         'workbench.startupEditor': 'none',
         'window.zoomLevel': 0,
-        'window.dialogStyle': 'custom', // the Merge... confirmation is then in the page: capturable and clickable over DevTools
+        'window.dialogStyle': 'custom', // any dialog that does show is then in the page: capturable over DevTools
       },
       null,
       2,
