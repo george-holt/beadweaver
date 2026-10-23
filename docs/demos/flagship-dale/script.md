@@ -1,3 +1,5 @@
+voice: bm_george
+
 # Flagship video: narrated cut (draft 2, 2026-10-22)
 
 Same storyline and rules as [flagship-video.md](flagship-video.md) and
@@ -268,7 +270,10 @@ Ready. Hold on it.
 
 - **Voice:** unhurried, precise, British, with affectionate disappointment. The comedy lives in
   the pauses: the repeated "He did not", "Nothing happened", and the false ending. Leave room for
-  them in the edit rather than tightening to the timing marks.
+  them in the edit rather than tightening to the timing marks. Voiced by Kokoro's `bm_george`
+  (British English, male), set by the `voice:` line at the top of this file and read by
+  `npm run demo:narrate -- flagship-dale` (`scripts/demo/run-narrate.js`); `--voice` overrides it
+  for one run.
 - **Choreography:** the narrator usually runs a half-beat ahead of the cursor, so the click lands
   just after the line describing it. The two deviations, the early Sling (1:28) and the drift
   toward the terminals that aren't there (2:25), are the only beats where the cursor disobeys;

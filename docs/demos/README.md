@@ -1,0 +1,20 @@
+# Demos
+
+Most folders here are one bead's demo evidence (`docs/demos/<bead-id>/` or a named walkthrough),
+committed with the bead. Three are longer-running video projects that coexist, each with its own
+folder, runner and rule for what git tracks:
+
+| Demo | Folder | Runner | Tracked |
+|---|---|---|---|
+| **promo** | `docs/demos/promo/shotN/` | `npm run demo:promo-capture` (`scripts/demo/promo/capture-all.js`; one shot: `npm run demo:promo-shotN`); edited in `video/` (Remotion) | nothing: the whole folder is gitignored (bw-vzhd.1), and the capture writes to the main checkout's copy even from a bead worktree (bw-zsvy) |
+| **flagship** | `docs/demos/flagship/` | `npm run demo:flagship` (`scripts/demo/run-flagship-demo.js`) or `node scripts/demo/run-flagship-record.js` (a human drives, the window is recorded); narration: `npm run demo:narrate -- flagship` | `script.md` and every `take-N/` (recording, captions, narration clips, notes) |
+| **flagship-dale** | `docs/demos/flagship-dale/` | narration: `npm run demo:narrate -- flagship-dale` (`scripts/demo/run-narrate.js`, voice `bm_george` from the script's own `voice:` line); the recording runners are being built under epic bw-dbjw | `script.md` only: `take-*/` is gitignored (bw-dbjw.2) |
+
+**flagship** is the as-is script (the extension today, the `trip-split` project); **flagship-dale**
+is the narrated "Dale" cut of the same storyline, its script moved here from `docs/drafts/` by
+bw-dbjw.2. A narration run reads `docs/demos/<demo>/script.md` and writes into that demo's
+latest `take-N/` (docs/testing.md "Demo narration").
+
+A gitignored take written inside a bead worktree is deleted with that worktree when the merge
+queue lands the bead (bw-zsvy); record `flagship-dale` takes in the main checkout, or copy them
+out before the bead lands.

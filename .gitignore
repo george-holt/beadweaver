@@ -39,6 +39,9 @@ test-results/
 video/out/
 docs/demos/promo/
 
+# The Dale cut's takes (bw-dbjw.2): script.md is tracked, its take-N/ media is not
+docs/demos/flagship-dale/take-*/
+
 # demo:verify-graph's diagnostic, written only when its setup fails (bw-mbhu)
 docs/demos/dispatch-cockpit/screenshots/graph-v4-setup-failure.png
 
