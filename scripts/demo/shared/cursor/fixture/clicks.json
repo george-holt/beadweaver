@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "width": 3840,
+  "height": 2100,
+  "clicks": [
+    { "t": 1.0, "rect": { "x": 90, "y": 530, "width": 188, "height": 34 }, "label": "Sling #1 demo-cli2" },
+    { "t": 2.6, "rect": { "x": 547, "y": 1018, "width": 79, "height": 29 }, "label": "Merge" },
+    { "t": 3.8, "rect": { "x": 641, "y": 1018, "width": 204, "height": 29 }, "label": "Reject with reason..." }
+  ]
+}

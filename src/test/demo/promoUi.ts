@@ -22,7 +22,7 @@ const { show: bdShow } = require(path.join(__dirname, '..', '..', '..', 'scripts
   show(cwd: string, id: string): Promise<{ status: string; labels?: string[] }>;
 };
 
-interface Target {
+export interface Target {
   type: string;
   url: string;
   webSocketDebuggerUrl: string;
@@ -30,13 +30,13 @@ interface Target {
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function targets(): Promise<Target[]> {
+export async function targets(): Promise<Target[]> {
   assert.ok(PORT, 'BW_DEMO_DEBUG_PORT is not set: run through scripts/demo/promo/shotN.js');
   return (await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()) as Target[];
 }
 
 /** One Runtime.evaluate on `target`; undefined when the socket fails or the call errors (a closed tab can linger). */
-async function evaluate(target: Target, expression: string): Promise<any> {
+export async function evaluate(target: Target, expression: string): Promise<any> {
   const WS = (globalThis as unknown as { WebSocket: new (url: string) => any }).WebSocket;
   const ws = new WS(target.webSocketDebuggerUrl);
   const r = await new Promise<any>((resolve) => {
