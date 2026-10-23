@@ -625,7 +625,7 @@ export function EpicMap({ cards, filter, onFilter, onOpen }: { cards: EpicCard[]
           const segments = CARD_SEGMENTS.map((s) => ({ ...s, n: s.of(c) }));
           return (
             <li key={c.id}>
-              <button class={`card stripe-${c.stripe} live-${c.live}`} {...contextProps(c.id, undefined, undefined, false, false, true)} onClick={() => onOpen(c.id)}>
+              <button class={`epic-card stripe-${c.stripe} live-${c.live}`} {...contextProps(c.id, undefined, undefined, false, false, true)} onClick={() => onOpen(c.id)}>
                 <span class="card-head">
                   <span class="rank">{c.rank}</span>
                   <span class="title">

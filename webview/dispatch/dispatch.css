@@ -862,7 +862,10 @@ ul {
   gap: 12px;
 }
 
-.card {
+/* The epic map's card is .epic-card, not .card (bw-tqqv): .card is the lanes graph's absolutely placed,
+   fixed-size tile further down, and sharing the name pulled every epic card out of this grid on top of the
+   others. */
+.epic-card {
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -873,19 +876,25 @@ ul {
   border-left-width: 4px;
   border-radius: 6px;
   background: transparent;
+  text-align: left;
 }
 
-.card:hover {
+.epic-card:hover {
   background: var(--vscode-list-hoverBackground);
 }
 
-.card.live-session {
+.epic-card:focus-visible {
+  outline: 2px solid var(--button);
+  outline-offset: 2px;
+}
+
+.epic-card.live-session {
   border-top: 2px solid var(--in-session);
   border-right: 2px solid var(--in-session);
   border-bottom: 2px solid var(--in-session);
 }
 
-.card.live-parked {
+.epic-card.live-parked {
   border-top: 2px dashed var(--in-session);
   border-right: 2px dashed var(--in-session);
   border-bottom: 2px dashed var(--in-session);
@@ -901,7 +910,7 @@ ul {
   font-style: italic;
 }
 
-.card .bar {
+.epic-card .bar {
   height: 8px;
 }
 
