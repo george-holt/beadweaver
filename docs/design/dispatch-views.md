@@ -1803,6 +1803,25 @@ thicker (`.dep-edge.cross`), not just dashed, so the distinction survives withou
 (`dispatchGraphModel.ts`, exported for this bead rather than re-walked here: the all-epics graph's own
 selection spotlight already does this transitive-closure walk over `DispatchItem.unmet`).
 
+**Arc jumps where one edge crosses another (bw-gkqm.7).** Both levels draw their edges through
+`depPathsWithJumps` (`src/views/depGraphJumps.ts`, over the lanes graph's `computeJumps`/`pathWithJumps` in
+`edgeJumps.ts`, bw-gkqm.3). At every point where a horizontal run of one edge crosses a vertical run of another,
+the horizontal run bumps up with a semicircle of radius `JUMP_R` (5px) and the vertical run is drawn unchanged.
+Crossings on one run closer than `2*JUMP_R` merge into one wider arc. A crossing within `JUMP_R` of the
+horizontal run's own bend or endpoint, or of a stub's tip dot or far-end label (at the epics level, an edge's
+end dot or count label), is left plain. Unlike the lanes graph, which hands a crowded crossing to the vertical
+run (bw-gkqm.9), this view never jumps a vertical run. Jumps are computed only against what is drawn: a
+same-group edge's full path, a cross-group edge's two stubs at rest, and its full path once revealed. So
+hovering an end adds that edge's jumps and leaving removes them, and nothing jumps over a hidden line. The zoom
+is semantic (two levels, nothing drawn scaled), so there is no zoom gate. `depJumps` still takes a `scale` and
+omits every jump once `JUMP_R` would be under 3 screen px. **Why the arc:** the human chose it on 2026-10-20 for
+the lanes graph ("line jumps" in Visio, "bridges" in yFiles). It is the convention a reader already knows for
+"these lines cross, they do not join", and with orthogonal routing a plain right-angle crossing reads like a
+T-junction. This view uses the same convention, so the two graphs read alike. Horizontal-only, with a crowded
+crossing left plain, is the rule bw-gkqm.7's own description set; the vertical fallback was bw-gkqm.9's later
+change for the lanes graph only. The unit tests pin each rule with hand-computed positions (`depGraphEdges.test.ts`, on `crossingFixture` in
+`src/test/fixtures/edges/dependencyViewFixture.ts`). The capture is in `docs/demos/bw-gkqm.7/`.
+
 `buildDependencyView` (`dependencyViewModel.ts`) gained two things used only here so far: `groups` now
 excludes an epic with zero open and zero done beads (`e.open + e.done > 0`; on the complex fixture this
 drops `demo-a11y` and `demo-telem`, which have no children yet, leaving 9 epics + Other) and a new

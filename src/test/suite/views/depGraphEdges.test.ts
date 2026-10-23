@@ -3,9 +3,10 @@ import { Module } from 'module';
 import * as path from 'path';
 import * as esbuildLib from 'esbuild';
 import { h } from 'preact';
-import { skipLevelFixture } from '../../fixtures/edges/dependencyViewFixture';
+import { crossingFixture, skipLevelFixture } from '../../fixtures/edges/dependencyViewFixture';
 import { Box, Pt, layoutBeads } from '../../../views/dependencyLayout';
 import { STUB_LABEL_LINE_H, StubLabelPlacement, clipToBox, edgeStubs, showsFullPath, stubLabelPlacement } from '../../../views/depGraphEdges';
+import { DrawnPiece, JUMP_R, depJumps, depPathsWithJumps, pathFor } from '../../../views/depGraphJumps';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const render = require('preact-render-to-string') as (vnode: unknown) => string;
@@ -320,5 +321,117 @@ suite('depGraphEdges: DepBeadEdges webview layer (bw-gkqm.5)', () => {
     const markup = render(h(DepBeadEdges, { edges: sameGroupEdges, groupBoxes, groupOf: sameGroupOf, dim: neverDim, revealed: () => false, labelOf: (id: string) => id }));
     assert.ok(markup.includes('dep-edge-group full'));
     assert.ok(markup.includes(pathFor(sameGroupEdges[0].points).replace(/&/g, '&amp;')));
+  });
+});
+
+suite('depGraphEdges: arc jumps where one edge crosses another (bw-gkqm.7)', () => {
+  const H: DrawnPiece = { key: 'h', points: [{ x: 0, y: 50 }, { x: 100, y: 50 }] };
+  const vAt = (x: number, key = `v${x}`): DrawnPiece => ({ key, points: [{ x, y: 0 }, { x, y: 100 }] });
+
+  test('JUMP_R is the lanes graph\'s 5px', () => {
+    assert.strictEqual(JUMP_R, 5);
+  });
+
+  test('a single crossing: the horizontal run gets one semicircle of radius JUMP_R, centred on the crossing; the vertical is unchanged', () => {
+    const v = vAt(40);
+    assert.deepStrictEqual(depJumps([H, v]), [{ keys: ['h'], axis: 'h', line: 50, lo: 35, hi: 45 }]);
+    const paths = depPathsWithJumps([H, v]);
+    assert.strictEqual(paths.get('h'), 'M 0 50 L 35 50 A 5 5 0 0 1 45 50 L 100 50');
+    assert.strictEqual(paths.get('v40'), pathFor(v.points));
+  });
+
+  test('a run drawn right to left still bows up (same arc, reversed sweep)', () => {
+    const back: DrawnPiece = { key: 'h', points: [{ x: 100, y: 50 }, { x: 0, y: 50 }] };
+    assert.strictEqual(depPathsWithJumps([back, vAt(40)]).get('h'), 'M 100 50 L 45 50 A 5 5 0 0 0 35 50 L 0 50');
+  });
+
+  test('never both: only horizontal runs jump, and a vertical run never does, even where the horizontal has no room', () => {
+    // The lanes graph hands a crowded crossing to the vertical run (bw-gkqm.9); this view leaves it plain.
+    const bent: DrawnPiece = { key: 'h', points: [{ x: 0, y: 50 }, { x: 100, y: 50 }, { x: 100, y: 90 }] };
+    const v = vAt(97);
+    assert.deepStrictEqual(depJumps([bent, v]), []);
+    assert.ok(depJumps([H, vAt(40), vAt(60)]).every((j) => j.axis === 'h'));
+  });
+
+  test('crossings closer than 2*JUMP_R merge into one wider arc; exactly 2*JUMP_R apart they stay two', () => {
+    assert.deepStrictEqual(depJumps([H, vAt(40), vAt(48)]), [{ keys: ['h'], axis: 'h', line: 50, lo: 35, hi: 53 }]);
+    assert.strictEqual(depPathsWithJumps([H, vAt(40), vAt(48)]).get('h'), 'M 0 50 L 35 50 A 9 9 0 0 1 53 50 L 100 50');
+    assert.deepStrictEqual(depJumps([H, vAt(40), vAt(50)]), [
+      { keys: ['h'], axis: 'h', line: 50, lo: 35, hi: 45 },
+      { keys: ['h'], axis: 'h', line: 50, lo: 45, hi: 55 },
+    ]);
+  });
+
+  test('no jump within JUMP_R of a bend of the horizontal run', () => {
+    const bent: DrawnPiece = { key: 'h', points: [{ x: 0, y: 50 }, { x: 100, y: 50 }, { x: 100, y: 90 }] };
+    assert.deepStrictEqual(depJumps([bent, vAt(96)]), []);
+    assert.deepStrictEqual(depJumps([bent, vAt(94)]), [{ keys: ['h'], axis: 'h', line: 50, lo: 89, hi: 99 }]);
+  });
+
+  test('no jump within JUMP_R of an endpoint', () => {
+    assert.deepStrictEqual(depJumps([H, vAt(3)]), []);
+    assert.deepStrictEqual(depJumps([H, vAt(97)]), []);
+  });
+
+  test('a collinear midpoint ELK emits is not a bend', () => {
+    const split: DrawnPiece = { key: 'h', points: [{ x: 0, y: 50 }, { x: 40, y: 50 }, { x: 40, y: 50 }, { x: 100, y: 50 }] };
+    assert.deepStrictEqual(depJumps([split, vAt(42)]), [{ keys: ['h'], axis: 'h', line: 50, lo: 37, hi: 47 }]);
+  });
+
+  test('no jump within JUMP_R of a stub tip dot', () => {
+    assert.deepStrictEqual(depJumps([H, vAt(40)], { points: [{ x: 48, y: 52 }] }), []);
+    assert.strictEqual(depJumps([H, vAt(40)], { points: [{ x: 80, y: 52 }] }).length, 1);
+  });
+
+  test('no jump within JUMP_R of a stub label', () => {
+    // The arc tops out at y = 45; a label whose box ends at y = 42 sits within JUMP_R of it.
+    assert.deepStrictEqual(depJumps([H, vAt(40)], { rects: [{ x: 30, y: 30, w: 20, h: 12 }] }), []);
+    assert.strictEqual(depJumps([H, vAt(40)], { rects: [{ x: 30, y: 10, w: 20, h: 12 }] }).length, 1);
+  });
+
+  test('computed against drawn pieces only: a crossing with a piece not passed in is no jump', () => {
+    assert.deepStrictEqual(depJumps([H]), []);
+  });
+
+  test('a level drawn so small that JUMP_R is under 3 screen px omits the jumps', () => {
+    assert.deepStrictEqual(depJumps([H, vAt(40)], {}, 0.5), []);
+    assert.strictEqual(depJumps([H, vAt(40)], {}, 0.6).length, 1);
+  });
+});
+
+/** Every arc in rendered markup, as `x0-x1@y`: what the drawn path data carries at each crossing. */
+function arcsIn(markup: string): string[] {
+  return [...markup.matchAll(/L (\S+) (\S+) A \S+ \S+ 0 0 [01] (\S+) \S+/g)].map((m) => `${m[1]}-${m[3]}@${m[2]}`).sort();
+}
+
+suite('depGraphEdges: arc jumps on the dependency-view gallery fixture (bw-gkqm.7)', () => {
+  const f = crossingFixture();
+  const groupOf = (id: string): string => f.groupOf[id];
+  const props = (revealed: boolean) => ({ edges: f.edges, groupBoxes: f.groupBoxes, groupOf, dim: () => false, revealed: () => revealed, labelOf: (id: string) => id });
+
+  test('AC3: the merged pair draws one wide arc (x 75..93 at y 100), and the crossing 3px from a bend stays plain', () => {
+    const pieces = f.edges.map((e): DrawnPiece => ({ key: `${e.from}>${e.to}`, points: e.points }));
+    const jumps = depJumps(pieces);
+    assert.deepStrictEqual(
+      jumps.filter((j) => j.keys[0] === 'h1a>h1b'),
+      [{ keys: ['h1a>h1b'], axis: 'h', line: 100, lo: 75, hi: 93 }],
+    );
+    assert.ok(!jumps.some((j) => j.keys.includes('bentA>bentB') || j.keys.includes('v3a>v3b')), JSON.stringify(jumps));
+    const paths = depPathsWithJumps(pieces);
+    assert.strictEqual(paths.get('h1a>h1b'), 'M 20 100 L 75 100 A 9 9 0 0 1 93 100 L 180 100');
+    assert.strictEqual(paths.get('bentA>bentB'), pathFor(f.edges[3].points));
+    assert.strictEqual(paths.get('v3a>v3b'), pathFor(f.edges[4].points));
+  });
+
+  test('AC2: DepBeadEdges draws through the jump function; revealing the skip-level edge adds exactly its crossing\'s arc, hiding it removes it', () => {
+    const { DepBeadEdges } = loadDepBeadEdges();
+    const atRest = render(h(DepBeadEdges, props(false)));
+    const revealed = render(h(DepBeadEdges, props(true)));
+    assert.deepStrictEqual(arcsIn(atRest), ['75-93@100']);
+    assert.deepStrictEqual(arcsIn(revealed), ['395-405@100', '75-93@100']);
+    // The one arc revealing adds sits on the crossing of `skip` with `cv` at (400, 100), JUMP_R either side.
+    const added = arcsIn(revealed).filter((a) => !arcsIn(atRest).includes(a));
+    assert.deepStrictEqual(added, [`${400 - JUMP_R}-${400 + JUMP_R}@100`]);
+    assert.deepStrictEqual(arcsIn(render(h(DepBeadEdges, props(false)))), arcsIn(atRest));
   });
 });

@@ -1,5 +1,8 @@
 import type { Box, Pt } from '../../src/views/dependencyLayout';
-import { edgeStubs, showsFullPath, stubLabelPlacement } from '../../src/views/depGraphEdges';
+import { STUB_LABEL_LINE_H, StubLabelPlacement, edgeStubs, showsFullPath, stubLabelPlacement } from '../../src/views/depGraphEdges';
+import { DrawnPiece, Rect, depPathsWithJumps } from '../../src/views/depGraphJumps';
+
+export { pathFor } from '../../src/views/depGraphJumps';
 
 export interface DepBeadEdgeData {
   from: string;
@@ -7,9 +10,25 @@ export interface DepBeadEdgeData {
   points: Pt[];
 }
 
-export function pathFor(points: readonly Pt[]): string {
-  return points.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x} ${p.y}`).join(' ');
+/** A stub label's box, for keeping jumps clear of it (bw-gkqm.7): the meta-size line at ~7px per character. */
+function labelRect(p: StubLabelPlacement, text: string): Rect {
+  const w = text.length * 7;
+  return { x: p.anchor === 'end' ? p.x - w : p.x, y: p.y - STUB_LABEL_LINE_H, w, h: STUB_LABEL_LINE_H };
 }
+
+type Plan =
+  | { kind: 'full'; key: string; cls: string; points: readonly Pt[] }
+  | {
+      kind: 'stub';
+      key: string;
+      cls: string;
+      fromStub: Pt[];
+      toStub: Pt[];
+      fromLabel: StubLabelPlacement;
+      toLabel: StubLabelPlacement;
+      fromText: string;
+      toText: string;
+    };
 
 /**
  * The Dependencies view's beads-level edges layer (bw-gkqm.5, amending bw-gkqm's cross-epic-stub decision
@@ -20,9 +39,11 @@ export function pathFor(points: readonly Pt[]): string {
  * either endpoint, or the edge sitting on the current selection path, reveals the full path instead
  * (`revealed`, decided by the caller, which knows hover and selection state). A dot and a short label name
  * the far end at each stub's cut point, so collapsing the line to a stub does not also hide which epic it
- * leads to. Pulled out of depGraph.tsx (bw-gkqm.5) so this layer -- preact only, no webview host, no vscode
- * -- can be rendered and asserted on directly (`preact-render-to-string`), the same way markGeometry.ts /
- * BeadweaverMark.tsx are split for beadweaverMark.test.ts.
+ * leads to. Every piece drawn goes through {@link depPathsWithJumps} together (bw-gkqm.7), so a crossing
+ * between two drawn pieces gets its arc and a hidden full path crosses nothing. Pulled out of depGraph.tsx
+ * (bw-gkqm.5) so this layer -- preact only, no webview host, no vscode -- can be rendered and asserted on
+ * directly (`preact-render-to-string`), the same way markGeometry.ts / BeadweaverMark.tsx are split for
+ * beadweaverMark.test.ts.
  */
 export function DepBeadEdges({
   edges,
@@ -40,37 +61,56 @@ export function DepBeadEdges({
   labelOf: (id: string) => string;
 }) {
   const boxAt = new Map(groupBoxes.map((b): [string, Box] => [b.id, b]));
+  const plans = edges.map((e): Plan => {
+    const key = `${e.from}>${e.to}`;
+    const cross = groupOf(e.from) !== groupOf(e.to);
+    const cls = ['dep-edge', cross ? 'cross' : '', dim(e.from, e.to) ? 'dim' : ''].filter(Boolean).join(' ');
+    const [fromBox, toBox] = [boxAt.get(groupOf(e.from) ?? ''), boxAt.get(groupOf(e.to) ?? '')];
+    if (!(cross && fromBox && toBox) || showsFullPath(cross, revealed(e.from, e.to))) {
+      return { kind: 'full', key, cls, points: e.points };
+    }
+    const { fromStub, toStub } = edgeStubs(e.points, fromBox, toBox);
+    // Outside the box, in the gutter (bw-uczr.13): never over a card.
+    const fromLabel = stubLabelPlacement(fromStub[fromStub.length - 1], fromBox, 'from');
+    const toLabel = stubLabelPlacement(toStub[0], toBox, 'to');
+    return { kind: 'stub', key, cls, fromStub, toStub, fromLabel, toLabel, fromText: labelOf(e.to), toText: labelOf(e.from) };
+  });
+  const pieces: DrawnPiece[] = plans.flatMap((p): DrawnPiece[] =>
+    p.kind === 'full'
+      ? [{ key: p.key, points: p.points }]
+      : [
+          { key: `${p.key}#from`, points: p.fromStub },
+          { key: `${p.key}#to`, points: p.toStub },
+        ],
+  );
+  const stubs = plans.flatMap((p) => (p.kind === 'stub' ? [p] : []));
+  const d = depPathsWithJumps(pieces, {
+    points: stubs.flatMap((p) => [p.fromStub[p.fromStub.length - 1], p.toStub[0]]),
+    rects: stubs.flatMap((p) => [labelRect(p.fromLabel, p.fromText), labelRect(p.toLabel, p.toText)]),
+  });
   return (
     <>
-      {edges.map((e) => {
-        const key = `${e.from}>${e.to}`;
-        const cross = groupOf(e.from) !== groupOf(e.to);
-        const cls = ['dep-edge', cross ? 'cross' : '', dim(e.from, e.to) ? 'dim' : ''].filter(Boolean).join(' ');
-        const [fromBox, toBox] = [boxAt.get(groupOf(e.from) ?? ''), boxAt.get(groupOf(e.to) ?? '')];
-        if (!(cross && fromBox && toBox) || showsFullPath(cross, revealed(e.from, e.to))) {
+      {plans.map((p) => {
+        if (p.kind === 'full') {
           return (
-            <g key={key} class="dep-edge-group full">
-              <path class={cls} d={pathFor(e.points)} />
+            <g key={p.key} class="dep-edge-group full">
+              <path class={p.cls} d={d.get(p.key)} />
             </g>
           );
         }
-        const { fromStub, toStub } = edgeStubs(e.points, fromBox, toBox);
-        const fromTip = fromStub[fromStub.length - 1];
-        const toTip = toStub[0];
-        // Outside the box, in the gutter (bw-uczr.13): never over a card.
-        const fromLabel = stubLabelPlacement(fromTip, fromBox, 'from');
-        const toLabel = stubLabelPlacement(toTip, toBox, 'to');
+        const fromTip = p.fromStub[p.fromStub.length - 1];
+        const toTip = p.toStub[0];
         return (
-          <g key={key} class="dep-edge-group stub">
-            <path class={`${cls} dep-edge-stub`} d={pathFor(fromStub)} />
+          <g key={p.key} class="dep-edge-group stub">
+            <path class={`${p.cls} dep-edge-stub`} d={d.get(`${p.key}#from`)} />
             <circle class="dep-edge-dot" cx={fromTip.x} cy={fromTip.y} r={2.5} />
-            <text class="dep-edge-stub-label" x={fromLabel.x} y={fromLabel.y} text-anchor={fromLabel.anchor}>
-              {labelOf(e.to)}
+            <text class="dep-edge-stub-label" x={p.fromLabel.x} y={p.fromLabel.y} text-anchor={p.fromLabel.anchor}>
+              {p.fromText}
             </text>
-            <path class={`${cls} dep-edge-stub`} d={pathFor(toStub)} />
+            <path class={`${p.cls} dep-edge-stub`} d={d.get(`${p.key}#to`)} />
             <circle class="dep-edge-dot" cx={toTip.x} cy={toTip.y} r={2.5} />
-            <text class="dep-edge-stub-label" x={toLabel.x} y={toLabel.y} text-anchor={toLabel.anchor}>
-              {labelOf(e.from)}
+            <text class="dep-edge-stub-label" x={p.toLabel.x} y={p.toLabel.y} text-anchor={p.toLabel.anchor}>
+              {p.toText}
             </text>
           </g>
         );

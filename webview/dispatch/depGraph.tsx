@@ -8,6 +8,7 @@ import type { DependencyBead, DependencyLine, DependencyView, GroupLine } from '
 import { downstreamOf, laneCardOf, pathOf } from '../../src/views/dispatchGraphModel';
 import type { EpicRow } from '../../src/views/dispatchPanelModel';
 import { INITIAL_DEP_VIEW_STATE, depViewReducer } from '../../src/views/dependencyViewState';
+import { depPathsWithJumps } from '../../src/views/depGraphJumps';
 import { DepBeadEdges, pathFor } from './depBeadEdges';
 import { loadDependencyLayout } from './dependencyLayoutLoader';
 import { Card } from './graph';
@@ -351,6 +352,12 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
     );
   }
 
+  // Epic-level edges always draw in full; every crossing between two of them gets its arc (bw-gkqm.7), kept clear
+  // of each edge's end dot and count label.
+  const epicPaths = depPathsWithJumps(
+    epicLayout.edges.map((e) => ({ key: `${e.from}>${e.to}`, points: e.points })),
+    { points: epicLayout.edges.flatMap((e) => [e.points[e.points.length - 1], midpoint(e.points)]) },
+  );
   return (
     <div class="dep-graph" onWheel={onWheel}>
       <div class="dep-level-head">{levelToggle}</div>
@@ -361,7 +368,7 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
             const end = e.points[e.points.length - 1];
             return (
               <g key={`${e.from}>${e.to}`}>
-                <path class="dep-edge" d={pathFor(e.points)} />
+                <path class="dep-edge" d={epicPaths.get(`${e.from}>${e.to}`) ?? pathFor(e.points)} />
                 <circle class="dep-edge-dot" cx={end.x} cy={end.y} r={3} />
                 <text class="dep-edge-label" x={mid.x} y={mid.y}>
                   {e.count}
