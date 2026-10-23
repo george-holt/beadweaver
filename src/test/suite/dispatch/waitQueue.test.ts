@@ -156,6 +156,20 @@ suite('WaitQueue (bw-hjrn.3)', () => {
     assert.ok(!reports.some((r) => r.includes('bw-a')), `no report for the blocked bead: ${reports.join(' | ')}`);
   });
 
+  test('a queued bead blocked only through its parent or grandparent is skipped while that blocker is open, and started once it closes (bw-ukrn)', async () => {
+    const blocker = bead('bw-x', { status: 'open', labels: [] });
+    const top = bead('bw-top', { status: 'open', issueType: 'epic', labels: [], dependencies: [{ dependsOnId: 'bw-x', type: 'blocks' }] });
+    const mid = bead('bw-mid', { status: 'open', issueType: 'epic', labels: [], parent: 'bw-top' });
+    const viaParent = queued('bw-p', '2026-01-01T00:00:00Z', { parent: 'bw-top' });
+    const viaGrandparent = queued('bw-g', '2026-01-02T00:00:00Z', { parent: 'bw-mid' });
+    const beads = [blocker, top, mid, viaParent, viaGrandparent, queued('bw-b', '2026-01-03T00:00:00Z')];
+    const launcher = new FakeLauncher(beads);
+    const queue = new WaitQueue({ launcher, maxSessions: () => 3 });
+    assert.deepStrictEqual(await queue.process(beads), [{ kind: 'started', id: 'bw-b' }]);
+    blocker.status = 'closed';
+    assert.deepStrictEqual(await queue.process(beads), [{ kind: 'started', id: 'bw-p' }, { kind: 'started', id: 'bw-g' }]);
+  });
+
   test('a queued bead whose blocker has closed, or dropped out of the list, is started (bw-fuzw)', async () => {
     const beads = [
       bead('bw-x', { status: 'closed', labels: [] }),

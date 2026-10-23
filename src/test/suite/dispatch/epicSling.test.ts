@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { epicSlingIds, openBlockers } from '../../../dispatch/epicSling';
+import { effectiveBlockers, epicSlingIds, openBlockers } from '../../../dispatch/epicSling';
 
 function bead(id: string, over: Partial<Issue> = {}): Issue {
   return { id, title: id, status: 'open', priority: 2, issueType: 'task', acceptanceCriteria: 'It works.', labels: [], dependencies: [], ...over };
@@ -34,6 +34,41 @@ suite('openBlockers (bw-fuzw)', () => {
   test('an in-progress or deferred blocker still blocks', () => {
     const all = [bead('bw-x', { status: 'in_progress' }), bead('bw-y', { status: 'deferred' })];
     assert.deepStrictEqual(openBlockers(bead('bw-a', { dependencies: blocks('bw-x', 'bw-y') }), all), ['bw-x', 'bw-y']);
+  });
+});
+
+suite('effectiveBlockers (bw-ukrn)', () => {
+  test('own-dep-blocked: its own open blockers, as openBlockers', () => {
+    const all = [bead('bw-x'), bead('bw-y', { status: 'closed' })];
+    assert.deepStrictEqual(effectiveBlockers(bead('bw-a', { dependencies: blocks('bw-x', 'bw-y') }), all), ['bw-x']);
+  });
+
+  test('parent-blocked: an open parent\'s open blockers are inherited; the parent itself is not one', () => {
+    const all = [bead('bw-x'), bead('bw-epic', { issueType: 'epic', dependencies: blocks('bw-x') })];
+    assert.deepStrictEqual(effectiveBlockers(bead('bw-a', { parent: 'bw-epic' }), all), ['bw-x']);
+  });
+
+  test('grandparent-blocked: inherited transitively, own first, each id once', () => {
+    const all = [
+      bead('bw-x'),
+      bead('bw-y'),
+      bead('bw-top', { issueType: 'epic', dependencies: blocks('bw-x', 'bw-y') }),
+      bead('bw-mid', { issueType: 'epic', parent: 'bw-top' }),
+    ];
+    assert.deepStrictEqual(effectiveBlockers(bead('bw-a', { parent: 'bw-mid', dependencies: blocks('bw-y') }), all), ['bw-y', 'bw-x']);
+  });
+
+  test('a parent named only by a parent-child dep counts too', () => {
+    const all = [bead('bw-x'), bead('bw-epic', { issueType: 'epic', dependencies: blocks('bw-x') })];
+    assert.deepStrictEqual(effectiveBlockers(bead('bw-a', { dependencies: [{ dependsOnId: 'bw-epic', type: 'parent-child' }] }), all), ['bw-x']);
+  });
+
+  test('a closed or absent parent passes nothing down, and a parent cycle terminates', () => {
+    const closed = [bead('bw-x'), bead('bw-epic', { status: 'closed', dependencies: blocks('bw-x') })];
+    assert.deepStrictEqual(effectiveBlockers(bead('bw-a', { parent: 'bw-epic' }), closed), []);
+    assert.deepStrictEqual(effectiveBlockers(bead('bw-a', { parent: 'bw-gone' }), []), []);
+    const cycle = [bead('bw-p', { parent: 'bw-q' }), bead('bw-q', { parent: 'bw-p' })];
+    assert.deepStrictEqual(effectiveBlockers(bead('bw-a', { parent: 'bw-p' }), cycle), []);
   });
 });
 

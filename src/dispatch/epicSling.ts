@@ -29,6 +29,28 @@ export function openBlockers(issue: Issue, all: readonly Issue[]): string[] {
 }
 
 /**
+ * What `issue` is really waiting on (bw-ukrn): its own `openBlockers` plus those of its open parent, transitively,
+ * since `bd ready` also omits a child of a blocked parent (bw-mmvr) -- the same rule as the model's effective
+ * blockers (model/graph.ts). The parent itself is not a blocker; a closed or absent parent, or a parent cycle, adds nothing.
+ */
+export function effectiveBlockers(issue: Issue, all: readonly Issue[]): string[] {
+  const byId = new Map(all.map((i): [string, Issue] => [i.id, i]));
+  const out = openBlockers(issue, all);
+  const seen = new Set([issue.id]);
+  let b = issue;
+  for (;;) {
+    const pid = b.parent ?? b.dependencies.find((d) => d.type === 'parent-child')?.dependsOnId;
+    const parent = pid !== undefined ? byId.get(pid) : undefined;
+    if (!parent || parent.status === 'closed' || seen.has(parent.id)) {
+      return out;
+    }
+    seen.add(parent.id);
+    out.push(...openBlockers(parent, all).filter((id) => !out.includes(id) && id !== issue.id));
+    b = parent;
+  }
+}
+
+/**
  * The beads Sling epic slings for `epicId`, in sling order: its open direct children that are work (not
  * an epic or decision) and not already dispatched, each after the children it is blocked by. Within a
  * wave, more urgent priority first, then id. A cycle cannot be ordered, so its beads follow in the same

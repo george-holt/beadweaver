@@ -41,7 +41,7 @@ import {
   waitReasonPool,
 } from './conventions';
 import { checkEligibility, fullPool, PoolAvailability, poolOccupancy } from './eligibility';
-import { openBlockers } from './epicSling';
+import { effectiveBlockers } from './epicSling';
 import type { EventSink } from './events';
 import type { SessionMode } from './preferences';
 import { inert, SESSION_ID } from './retry';
@@ -381,8 +381,9 @@ export class Launcher {
     const target = ready.find((b) => b.id === id);
     if (!target) {
       // bw-fuzw: an open bead held back only by its blockers is queued behind them; the wait queue starts it once they close.
+      // Its own or inherited from its parent chain (bw-ukrn), as bd ready judges it.
       const waiting = all.find((b) => b.id === id);
-      if (waiting && waiting.status === 'open' && !(waiting.labels ?? []).some(isDispatchLabel) && openBlockers(waiting, all).length > 0) {
+      if (waiting && waiting.status === 'open' && !(waiting.labels ?? []).some(isDispatchLabel) && effectiveBlockers(waiting, all).length > 0) {
         const { ineligible } = checkEligibility([waiting]);
         if (ineligible.length > 0) {
           return refuse('ineligible', `${id} is not eligible: ${ineligible[0].reasons.map((r) => r.message).join('; ')}`);
@@ -478,7 +479,7 @@ export class Launcher {
     if (before.status === 'closed' || !(before.labels ?? []).includes(LABEL_QUEUED)) {
       return { started: false, reason: 'not-queued', message: `${id} is not ${LABEL_QUEUED} any more` };
     }
-    const blockers = openBlockers(before, all);
+    const blockers = effectiveBlockers(before, all);
     if (blockers.length > 0) {
       return { started: false, reason: 'blocked', message: `${id} is still blocked by ${blockers.join(', ')}` };
     }

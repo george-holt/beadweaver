@@ -499,6 +499,21 @@ suite('Launcher.launch', () => {
       assert.deepStrictEqual(terminals.started, []);
     });
 
+    // bw-ukrn: bd ready omits a child of a blocked parent (bw-mmvr), so an inherited blocker queues it the same way.
+    for (const [name, chain] of [
+      ['parent-blocked', [bead('bw-epic', { issueType: 'epic', dependencies: blockedOn('bw-x') })]],
+      ['grandparent-blocked', [bead('bw-top', { issueType: 'epic', dependencies: blockedOn('bw-x') }), bead('bw-epic', { issueType: 'epic', parent: 'bw-top' })]],
+    ] as const) {
+      test(`${name}: a bead whose only open blocker is inherited is queued with wait reason blocked, not refused (bw-ukrn)`, async () => {
+        const { backend, terminals, launcher } = setup([bead('bw-x'), ...chain, bead('bw-a', { parent: 'bw-epic' })]);
+        assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true, queued: true });
+        const b = backend.beads.find((x) => x.id === 'bw-a')!;
+        assert.deepStrictEqual(b.labels, ['dispatch-queued']);
+        assert.strictEqual(b.metadata?.dispatch_wait_reason, 'blocked');
+        assert.deepStrictEqual(terminals.started, []);
+      });
+    }
+
     test('blocked wins over the cap: the reason recorded is blocked, not sessions', async () => {
       const running = bead('bw-r', { status: 'in_progress', labels: ['dispatch-running'] });
       const { backend, launcher } = setup([running, bead('bw-x'), bead('bw-a', { dependencies: blockedOn('bw-x') })], 1);
@@ -1360,6 +1375,19 @@ suite('Launcher.startQueued (bw-hjrn.3)', () => {
     assert.deepStrictEqual(r, { started: false, reason: 'blocked', message: 'bw-a is still blocked by bw-x' });
     assert.deepStrictEqual(backend.writes, []);
     assert.deepStrictEqual(terminals.started, []);
+  });
+
+  test('refuses while a blocker inherited from its parent or grandparent is still open, then starts once it closes (bw-ukrn)', async () => {
+    const top = bead('bw-top', { issueType: 'epic', dependencies: [{ dependsOnId: 'bw-x', type: 'blocks' }] });
+    const parentBlocked = setup([bead('bw-x'), top, queued('bw-a', { parent: 'bw-top' })]);
+    assert.deepStrictEqual(await parentBlocked.launcher.startQueued('bw-a'), { started: false, reason: 'blocked', message: 'bw-a is still blocked by bw-x' });
+    assert.deepStrictEqual(parentBlocked.backend.writes, []);
+    const mid = bead('bw-mid', { issueType: 'epic', parent: 'bw-top' });
+    const grand = setup([bead('bw-x'), top, mid, queued('bw-a', { parent: 'bw-mid' })]);
+    assert.deepStrictEqual(await grand.launcher.startQueued('bw-a'), { started: false, reason: 'blocked', message: 'bw-a is still blocked by bw-x' });
+    assert.deepStrictEqual(grand.terminals.started, []);
+    const unblocked = setup([bead('bw-x', { status: 'closed' }), top, mid, queued('bw-a', { parent: 'bw-mid', metadata: { dispatch_wait_reason: 'blocked' } })]);
+    assert.deepStrictEqual(await unblocked.launcher.startQueued('bw-a'), { started: true });
   });
 
   test('starts a formerly blocked bead once its blockers are closed (bw-fuzw)', async () => {
