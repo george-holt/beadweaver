@@ -228,4 +228,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { composeArgs, toastArgs, toastCanvas, renderToast, compose, parseArgs, parseWindow, TOAST, TOAST_WINDOW, SEGMENTS, MARGIN, TOAST_FILE };
+module.exports = { main, composeArgs, toastArgs, toastCanvas, renderToast, compose, parseArgs, parseWindow, TOAST, TOAST_WINDOW, SEGMENTS, MARGIN, TOAST_FILE };

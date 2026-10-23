@@ -1,0 +1,39 @@
+'use strict';
+
+// The Dale cut's section runner (bw-dbjw.5): `--section 1` goes to section1.js, `--section 0,2` is one take whose beats
+// are held for the script's own windows, and its clicks.json must hold one valid entry per scripted click.
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const s = require('./sections');
+
+test('--section picks the runner and leaves the rest of the arguments for it', () => {
+  assert.deepStrictEqual(s.parseSections(['--section', '0,2', '--record', '--out', 'x']), { sections: ['0', '2'], rest: ['--record', '--out', 'x'] });
+  assert.deepStrictEqual(s.parseSections(['--section', '1']).sections, ['1']);
+  assert.throws(() => s.parseSections(['--section', '2']), /1 or 0,2/);
+  assert.throws(() => s.parseSections(['--section', '0,1,2']), /1 or 0,2/);
+  assert.throws(() => s.parseSections(['--record']), /usage/);
+});
+
+test("each beat is held for its window in the script: 0:00-0:20, then section 2's 1:15-1:28-1:38-1:52-2:10", () => {
+  assert.deepStrictEqual(s.beatHolds(), { coldOpen: 20, epic: 13, sling: 10, drafts: 14, approve: 18 });
+});
+
+test('clicks.json is checked against clicks.js and against the number of scripted clicks', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-dale-clicks-'));
+  try {
+    const click = (t) => ({ t, rect: { x: 10, y: 20, width: 30, height: 40 }, label: `c${t}` });
+    const write = (clicks) => fs.writeFileSync(path.join(dir, 'clicks.json'), JSON.stringify({ version: 1, width: 3840, height: 2088, clicks }));
+    write(Array.from({ length: s.SCRIPTED_CLICKS }, (_, i) => click(i)));
+    assert.strictEqual(s.checkClicks(dir).clicks.length, 10);
+    write([click(0)]);
+    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 10/);
+    write([click(2), click(1)]);
+    assert.throws(() => s.checkClicks(dir), /time order/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

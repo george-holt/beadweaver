@@ -42,8 +42,10 @@ test('a seeded Dale workspace has one draft epic with three draft children, one 
     const criteria = children.flatMap((c) => bdJson(ws.path, 'show', c.id)[0].acceptance_criteria.split('\n').filter((l) => l.trim()));
     assert.strictEqual(criteria.filter((l) => /^\s*(\d+\.\s*)?\[review\]/.test(l)).length, 1, 'exactly one [review] criterion');
 
-    const blocks = children.flatMap((c) => bdJson(ws.path, 'dep', 'list', c.id).filter((d) => d.dependency_type === 'blocks'));
-    assert.ok(blocks.length >= 2, `the children are ordered by blocks edges (got ${blocks.length})`);
+    // One blocks edge, .2 on .1 (bw-dbjw.5, the human's call): approved, .1 and .3 are Ready and .2 Blocked, so the
+    // section 3 Sling twice launches two beads, one of them the [review] bead, and leaves the third waiting.
+    const blocks = children.flatMap((c) => bdJson(ws.path, 'dep', 'list', c.id).filter((d) => d.dependency_type === 'blocks').map((d) => `${c.id}->${d.id}`));
+    assert.deepStrictEqual(blocks, [`${EPIC_ID}.2->${EPIC_ID}.1`]);
   } finally {
     try {
       ws.cleanup();

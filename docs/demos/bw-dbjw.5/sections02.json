@@ -1,0 +1,36 @@
+{
+  "barBefore": "Dispatch state bar: 0 needs you, 0 system working, 0 queued, 0 yours, 0 ready, 0 blocked, 3 needs planning",
+  "customerValue": "Customer value: people who run greet to welcome a visitor have no way to see them off -- the app only says hello, so every goodbye is typed by hand.",
+  "warning": "Not slung: No eligible bead to sling",
+  "draftsHeading": "Drafts (3)",
+  "draftRows": [
+    "demo-farewell.1 Add a farewell function (task, under demo-farewell)",
+    "demo-farewell.2 Add a --bye flag to greet (task, under demo-farewell)",
+    "demo-farewell.3 Show goodbye in the README (task, under demo-farewell)"
+  ],
+  "reviewCriterion": "2. [review] the README reads well to someone who has never run greet",
+  "approvePresses": [
+    {
+      "id": "demo-farewell.1",
+      "presses": 1
+    },
+    {
+      "id": "demo-farewell.2",
+      "presses": 1
+    },
+    {
+      "id": "demo-farewell.3",
+      "presses": 1
+    }
+  ],
+  "barAfter": "Dispatch state bar: 0 needs you, 0 system working, 0 queued, 0 yours, 2 ready, 1 blocked, 0 needs planning",
+  "bdReady": [
+    "demo-farewell",
+    "demo-farewell.1",
+    "demo-farewell.3"
+  ],
+  "clicksFile": "~\\source\\beadweaver\\.beads\\worktrees\\bw-dbjw.5\\docs\\demos\\bw-dbjw.5\\clicks.json",
+  "warnings": [
+    "Not slung: No eligible bead to sling"
+  ]
+}

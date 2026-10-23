@@ -135,8 +135,8 @@ criteria and `[review]` in the bead panel: `src/views/beadPanelHtml.ts:106-110`;
 > whatever the tests said. Remember that one. It comes back.
 
 **Screen (1:52–2:10):** click **Approve** on each row of the Drafts page; the row leaves the list
-and the bead is ready work. Back on the Dispatch panel: the epic's row shows its 7-state bar, all
-beads in Ready. **built** (Approve: `src/views/draftsApprove.ts`; 7-state bar:
+and the bead is ready work. Back on the Dispatch panel: the epic's row shows its 7-state bar, two
+beads in Ready and the third in Blocked, waiting on the first. **built** (Approve: `src/views/draftsApprove.ts`; 7-state bar:
 `src/views/dispatchPanelModel.ts:146`, the same bar in the sidebar strip,
 `src/views/dispatchStripModel.ts:2`)
 

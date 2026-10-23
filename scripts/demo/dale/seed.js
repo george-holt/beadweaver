@@ -3,7 +3,7 @@
 //   node scripts/demo/dale/seed.js [path-to-bw-demo] [--profile <dir>] [--home <dir>]
 // Without a path, builds a fresh workspace (createDemoWorkspace) and keeps it; with one, reseeds that bw-demo first.
 // Either way the only work left in it is one draft epic with a "Customer value:" first paragraph and three draft
-// children ordered by blocks edges, one criterion starting [review] -- so the early Sling finds nothing ready.
+// children (.2 blocked by .1), one criterion starting [review] -- so the early Sling finds nothing ready.
 // --profile writes a VS Code user-data directory for the recording: beadweaver.lite.maxSessions 2 and the dispatch
 // permission policy already acknowledged (src/dispatch/actions.ts sling), so the first Sling does not stop for it.
 // --home is the BEADWEAVER_HOME whose per-project file carries the cap the extension actually enforces.
@@ -49,7 +49,8 @@ const CHILDREN = [
     title: 'Show goodbye in the README',
     description: 'README.md shows only the greeting. Add a "Saying goodbye" section with the --bye example. Touches README.md only.',
     acceptance: '1. README.md has a "Saying goodbye" section showing `python greet.py --bye Ada`\n2. [review] the README reads well to someone who has never run greet',
-    after: `${EPIC_ID}.2`,
+    // Not after .2 (bw-dbjw.5): approved, .1 and this [review] bead are Ready and only .2 waits, so the script's
+    // section 3 Sling twice launches two beads, one of them the bead its decision screen merges.
   },
 ];
 
