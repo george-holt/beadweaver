@@ -8,6 +8,26 @@ so the clips live here and nothing is mixed; once a take exists the same command
 The `*(beat)*` in section 3 ("He did not run it. *(beat)* He did not.") is a 1.5s held silence in
 `09-the-team.wav`, not a spoken word (`speechParts` in `scripts/demo/run-narrate.js`).
 
+## Directed re-render (2026-10-23, bw-fzuj)
+
+Four spots now carry delivery marks in the script (`{rate ...: }`, `{gain ...: }`; docs/testing.md
+"Demo narration"): "Nothing happened." (05), the second "He did not." (09), "but is it right." (11)
+and "Of course he did." (12). The other eight clips have no marks and re-rendered (the `ENGINE`
+bump) to exactly their previous lengths; the bytes differ slightly, as GPU renders do.
+
+```
+  05 the-drafts               28.9s / 10.0s window  OVERRUN +18.9s   (was 26.0s)
+  09 the-team                 35.1s / 20.0s window  OVERRUN +15.1s   (was 34.3s)
+  11 the-team                 34.7s / 20.0s window  OVERRUN +14.7s   (was 33.7s)
+  12 ending                   49.3s / 35.0s window  OVERRUN +14.3s   (was 48.6s)
+```
+
+Beat 12 was also the one clip hit by an encoding bug: render.py read its input in Windows' ANSI code
+page, so the em dash in "and—" reached Kokoro as "â€”". Fixed in the same bead; every clip
+re-rendered, and only beat 12's length changed.
+
+Before/after of each spot in isolation: [../../bw-fzuj/](../../bw-fzuj/script.md).
+
 ## Timing report (2026-10-22, first render)
 
 ```

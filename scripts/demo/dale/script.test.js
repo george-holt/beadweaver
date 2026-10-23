@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { parseBeats } = require('../run-narrate');
+const { parseBeats, speechParts, captionText } = require('../run-narrate');
 
 const DALE_SCRIPT = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'flagship-dale', 'script.md');
 
@@ -43,5 +43,6 @@ test('the Dale script\'s beat windows run 0:00-4:00 in order, without gaps or ov
 test('the Dale script\'s narration opens on Dale and closes on the false ending, not the un-narrated title card', () => {
   const { beats } = parsed();
   assert.match(beats[0].text, /^This is the story of a man named Dale\./);
-  assert.match(beats[beats.length - 1].text, /Of course he did\.$/);
+  const lastParts = speechParts(beats[beats.length - 1].text);
+  assert.match(captionText(lastParts[lastParts.length - 1]), /Of course he did\.$/, 'the last words spoken, delivery marks aside');
 });

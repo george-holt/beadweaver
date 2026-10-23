@@ -1393,11 +1393,44 @@ take yet (the script voiced before any filming, bw-dbjw.7) renders and reports i
 around it and `scripts/demo/tts/render.py` pads zeros between the pieces. Markdown emphasis (`*work*`) is
 dropped before voicing.
 
+**Directing the delivery: stress, rate and volume** (bw-fzuj). The full cheat sheet, with an example and
+its real phonemes for every mark, is [demos/narration-directing.md](demos/narration-directing.md). Three
+controls, written straight into the `>` narration line:
+
+- **Stress** uses misaki's own markup (Kokoro's phonemizer), which `speechParts` passes through untouched:
+  `[word](+1)` or `[word](+2)` raises a word's stress, `[word](-1)` demotes primary to secondary stress, and
+  `[word](-2)` strips it entirely. `[word](/phonemes/)` gives the exact pronunciation, with `ˈ` (primary) or
+  `ˌ` (secondary) before the syllable you want stressed. Example: `He did not [run](-2) it.` takes the
+  stress off *run*; `It is [right](+2).` leans on *right*. `+1`/`+2` only adds stress to a word that has
+  less than primary; a word that already carries primary stress is unchanged by it, so to move the
+  emphasis demote the neighbours with `-2`, or write the phonemes. Only dictionary words take `+n`/`-n`
+  (misaki applies it in its lexicon lookup, `misaki/en.py` `apply_stress`).
+- **Rate**: `{rate 0.8: It took about thirty seconds.}` voices just that phrase at 0.8× speed (Kokoro's
+  `speed`; above 1 is faster). The rest of the beat keeps the normal rate.
+- **Volume**: `{gain -6: Agents rarely do.}` makes that phrase 6 dB quieter; `{gain +4: First,}` 4 dB
+  louder (clamped at full scale). Both together: `{rate 0.9, gain +3: Of course he did.}`.
+
+A span is voiced as its own piece and joined to the rest of the clip, like a `(beat)` but with no silence,
+so Kokoro's intonation restarts at its edges: put span boundaries at a phrase break (a comma or full
+stop) rather than mid-phrase. Each Kokoro call pads its speech with ~0.25s before and ~0.5s after, so
+`render.py` trims the silence where two speech pieces meet down to 0.3s (`JOIN_GAP_SECONDS`, the size of
+a sentence break inside one call); a `(beat)` keeps its pads. Even so, a short phrase voiced on its own
+reads a little slower than mid-paragraph: in `docs/demos/bw-fzuj/` each directed line runs 0.4–0.9s
+longer than the same line unmarked, the slower rate included. `ENGINE` in `run-narrate.js` is part of
+every clip's cache key; bump its suffix whenever `render.py`'s output changes, or cached clips go stale
+silently. Captions (`scripts/demo/dale/assemble.js`) show the words via `captionText`, without the marks. Gain is applied in `render.py` to the span's own samples before the clip is
+joined, so it lives on the words, not on a time range: re-rendering an edited line keeps it on the same
+phrase. Stress markup and `(beat)` work inside a span; spans do not nest. A malformed marker (an unknown
+setting, a rate of 0, an unmatched brace) fails the run rather than being read aloud. Each clip's
+`manifest.json` entry records the `phonemes` misaki produced, so you can check what the markup did
+before listening.
+
 **The timing report is the point.** Every run prints each beat's clip length against its window and
 flags an `OVERRUN` with the seconds over — the mechanical form of the flagship script's rule that
 voice-over replaces subtitles "only once the timing holds" (`docs/demos/flagship/script.md:15-17`).
 `npm run test:scripts` covers the parser, the cache key and the timing report
-(`scripts/demo/narrate.test.js`), the pause marker and the no-take run (`scripts/demo/run-narrate.test.js`)
+(`scripts/demo/narrate.test.js`), the pause marker, the stress/rate/gain controls (including a real render,
+skipped without the tts venv) and the no-take run (`scripts/demo/run-narrate.test.js`)
 and the audio-mix ffmpeg arguments (`scripts/demo/recorder.test.js`);
 an end-to-end render-and-mux test runs too, skipped when the tts venv or ffmpeg isn't present.
 

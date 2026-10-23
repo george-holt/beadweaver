@@ -112,7 +112,7 @@ bottom right: "Not slung: No eligible bead to sling". **built** (`src/dispatch/a
 
 > Dale, eager, tried to dispatch the work at once.
 >
-> Nothing happened.
+> {rate 0.8: Nothing happened.}
 >
 > To be precise, a small notice appeared to confirm that nothing had happened. Beadweaver is
 > thorough like that.
@@ -187,7 +187,7 @@ the answer rather than being resumed)
 >
 > *(beat)*
 >
-> He did not.
+> {rate 0.8, gain -3: He did not.}
 >
 > Instead, one item appeared under "Needs you." An agent had reached a decision it should not
 > make alone, and asked. Dale answered. The agent carried on exactly where it had stopped, and did
@@ -220,7 +220,7 @@ bead closes; the bar moves it to Merged. Show `git log --oneline -1` on main. **
 **Narration:**
 
 > And here it is. The review criterion. Three buttons, and the one decision the machinery will
-> not make for him: not *does it pass*, but *is it right*.
+> not make for him: not *does it pass*, {rate 0.85, gain +3: but *is it right*.}
 >
 > The third button, *Accept and defer*, is for work that is right but not finished. Dale did not
 > need it today. Dale had needed it for most of his career.
@@ -260,7 +260,7 @@ Ready. Hold on it.
 >
 > No. Dale opened another epic.
 >
-> Of course he did.
+> {rate 0.9, gain -4: Of course he did.}
 
 **Screen:** title card: name, one line, where to find the essay.
 
@@ -274,7 +274,12 @@ Ready. Hold on it.
   (British English, male), set by the `voice:` line at the top of this file and read by
   `npm run demo:narrate -- flagship-dale` (`scripts/demo/run-narrate.js`); `--voice` overrides it
   for one run. The `*(beat)*` at 2:25 is voiced as a held 1.5s silence, not read out; the first
-  render and its timing report are in [narration/](narration/README.md).
+  render and its timing report are in [narration/](narration/README.md). Delivery marks (bw-fzuj,
+  docs/testing.md "Demo narration"): `{rate ...: }` slows a phrase, `{gain ...: }` raises or lowers
+  it in dB, `[word](-2)`/`(+2)` moves the stress. Used on "Nothing happened.", the second "He did
+  not.", "but is it right." and "Of course he did." Stress marks alone did nothing for "is it
+  right": misaki already reads it `ɪz ɪt ɹˈIt`, no stress on *is*, primary on *right*, so that
+  line leans on *right* with rate and gain instead.
 - **Choreography:** the narrator usually runs a half-beat ahead of the cursor, so the click lands
   just after the line describing it. The two deviations, the early Sling (1:28) and the drift
   toward the terminals that aren't there (2:25), are the only beats where the cursor disobeys;

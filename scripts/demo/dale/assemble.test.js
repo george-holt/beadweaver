@@ -136,7 +136,7 @@ test("captions follow each clip's sentences, in order, inside the clip's own tim
   assert.ok(first.at(-1).end <= plan.clips[0].start + plan.clips[0].duration + 1e-9);
   for (const c of cues) {
     assert.ok(c.text.split('\n').length <= 2 && c.text.split('\n').every((l) => l.length <= a.CAPTION_LINE + 12), JSON.stringify(c.text));
-    assert.doesNotMatch(c.text, /\*|\(beat\)/, 'no markdown or pause markers on screen');
+    assert.doesNotMatch(c.text, /\*|\(beat\)|[[\]{}]/, 'no markdown, pause, stress or rate/gain markers on screen');
   }
 });
 

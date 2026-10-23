@@ -18,7 +18,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { parseBeats, speechParts, cacheKey, loadManifest, DEFAULT_VOICE, ENGINE } = require('../run-narrate');
+const { parseBeats, speechParts, captionText, cacheKey, loadManifest, DEFAULT_VOICE, ENGINE } = require('../run-narrate');
 const { toSrt, findTool, probeMedia, NO_FFMPEG_NOTICE } = require('../recorder');
 
 const DEMO_DIR = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'flagship-dale');
@@ -208,7 +208,7 @@ function captionCues(clips) {
     const silence = parts.filter((p) => typeof p === 'number').reduce((x, y) => x + y, 0);
     const pieces = parts.map((p) => {
       if (typeof p === 'number') return p;
-      return p.split(/(?<=[.!?—])\s+/).flatMap((sentence) => {
+      return captionText(p).split(/(?<=[.!?—])\s+/).flatMap((sentence) => {
         const lines = wrap(sentence);
         const out = [];
         for (let i = 0; i < lines.length; i += 2) out.push(lines.slice(i, i + 2).join('\n'));

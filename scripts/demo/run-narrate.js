@@ -25,7 +25,9 @@ const rec = require('./recorder');
 const { venvPython } = require('./tts-setup');
 
 const DEFAULT_VOICE = 'af_heart';
-const ENGINE = 'kokoro-pytorch-gpu';
+// Part of every clip's cache key: bump the suffix when render.py's output changes, so cached clips re-render
+// (-2, bw-fzuj: {rate}/{gain} spans and their trimmed joins; -3, bw-fzuj: render.py reads its input as UTF-8).
+const ENGINE = 'kokoro-pytorch-gpu-3';
 const RENDER_SCRIPT = path.join(__dirname, 'tts', 'render.py');
 const DEMOS_DIR = path.join(__dirname, '..', '..', 'docs', 'demos');
 
@@ -105,15 +107,68 @@ function parseBeats(markdown) {
 const BEAT_PAUSE_SECONDS = 1.5;
 const BEAT_MARKER_RE = /\*?\(beat\)\*?/gi;
 
-/** A beat's text -> what render.py voices: speech strings, with a number of seconds of silence at each `(beat)`, markdown emphasis dropped. */
+/*
+ * Directing the voice (bw-fzuj, docs/testing.md "Demo narration"). Stress is misaki's own markup and passes
+ * through untouched: `[word](+1)`/`(+2)` raises it, `(-1)`/`(-2)` lowers it, `[word](/phonemes/)` sets the exact
+ * pronunciation with ˈ/ˌ on the chosen syllable. Rate and loudness have no markup in Kokoro, so a span
+ * `{rate 0.8: phrase}`, `{gain -6: phrase}` or `{rate 0.8, gain +3: phrase}` becomes its own part, which
+ * render.py voices at that speed and scales by that many dB. The gain is carried by the words, not by a time
+ * range, so re-rendering an edited line keeps it on the same phrase.
+ */
+const SPAN_RE = /\{([^{}:]*):([^{}]*)\}/g;
+const SPAN_SETTING_RE = /^(rate|gain)\s+([+-]?\d+(?:\.\d+)?)$/i;
+
+function badMarker(text, why) {
+  return new Error(`bad narration marker in "${text}": ${why} (expected {rate <multiplier>: ...}, {gain <dB>: ...} or both, comma-separated)`);
+}
+
+/** "rate 0.8, gain -3" -> { speed: 0.8, gain_db: -3 }. */
+function spanSettings(spec, text) {
+  const settings = {};
+  for (const item of spec.split(',')) {
+    const m = SPAN_SETTING_RE.exec(item.trim());
+    if (!m) throw badMarker(text, `"${item.trim()}" is not a setting`);
+    const value = Number(m[2]);
+    if (m[1].toLowerCase() === 'rate') {
+      if (!(value > 0)) throw badMarker(text, 'rate must be above 0');
+      settings.speed = value;
+    } else {
+      settings.gain_db = value;
+    }
+  }
+  return settings;
+}
+
+/** Pushes one stretch of narration onto `parts`: its `(beat)` pauses as seconds, its speech as strings, or as `{ text, ...settings }` inside a span. */
+function pushSpeech(parts, piece, settings) {
+  piece.split(BEAT_MARKER_RE).forEach((chunk, i) => {
+    if (i > 0) parts.push(BEAT_PAUSE_SECONDS);
+    const speech = chunk.replace(/\*([^*]+)\*/g, '$1').replace(/\s+/g, ' ').trim();
+    if (speech) parts.push(settings ? { text: speech, ...settings } : speech);
+  });
+}
+
+/**
+ * A beat's text -> what render.py voices: speech strings, with a number of seconds of silence at each `(beat)`,
+ * markdown emphasis dropped, and `{ text, speed?, gain_db? }` for each `{rate/gain ...: phrase}` span.
+ */
 function speechParts(text) {
   const parts = [];
-  text.split(BEAT_MARKER_RE).forEach((piece, i) => {
-    if (i > 0) parts.push(BEAT_PAUSE_SECONDS);
-    const speech = piece.replace(/\*([^*]+)\*/g, '$1').replace(/\s+/g, ' ').trim();
-    if (speech) parts.push(speech);
-  });
+  let last = 0;
+  for (const m of text.matchAll(SPAN_RE)) {
+    if (/[{}]/.test(text.slice(last, m.index))) throw badMarker(text, 'unmatched brace');
+    pushSpeech(parts, text.slice(last, m.index), null);
+    pushSpeech(parts, m[2], spanSettings(m[1], text));
+    last = m.index + m[0].length;
+  }
+  if (/[{}]/.test(text.slice(last))) throw badMarker(text, 'unmatched brace');
+  pushSpeech(parts, text.slice(last), null);
   return parts;
+}
+
+/** A speech part (string or span) -> the words as a caption shows them: misaki's `[word](...)` markup reduced to the word. */
+function captionText(part) {
+  return (typeof part === 'string' ? part : part.text).replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
 }
 
 /* ---------- cache ---------- */
@@ -181,7 +236,7 @@ function defaultRun(input) {
   return spawnSync(python, [RENDER_SCRIPT], { input, encoding: 'utf8', maxBuffer: 1024 * 1024 * 64 });
 }
 
-/** `requests`: [{ text | parts, voice, out }] -> [{ out, duration }], in the same order. Loads the model once for the whole batch. */
+/** `requests`: [{ text | parts, voice, out }] -> [{ out, duration, phonemes }], in the same order. Loads the model once for the whole batch. */
 function renderClips(requests, { run = defaultRun } = {}) {
   if (requests.length === 0) return [];
   const input = requests.map((r) => JSON.stringify(r)).join('\n') + '\n';
@@ -263,7 +318,7 @@ function main(argv, log = console.log, demosDir = DEMOS_DIR, { run } = {}) {
   );
   rendered.forEach((r, i) => {
     const b = toRender[i];
-    manifest[b.file] = { key: b.key, duration: r.duration };
+    manifest[b.file] = { key: b.key, duration: r.duration, phonemes: r.phonemes };
   });
   saveManifest(narrationDir, manifest);
 
@@ -296,7 +351,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  parseTimecode, kebab, parseBeats, speechParts, cacheKey, loadManifest, saveManifest, manifestPath,
+  parseTimecode, kebab, parseBeats, speechParts, captionText, cacheKey, loadManifest, saveManifest, manifestPath,
   clipsNeedingRender, timingReport, formatTimingReport, renderClips, defaultRun,
   parseArgs, latestTake, narrationTarget, main, DEFAULT_VOICE, ENGINE, BEAT_PAUSE_SECONDS,
 };

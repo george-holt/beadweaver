@@ -1,0 +1,42 @@
+{
+  "01-before-nothing-happened.wav": {
+    "key": "712349bedb605f32d935e0da86b085973ec95ae8e0d213be55e18faa5cc52318",
+    "duration": 9.575,
+    "phonemes": "dˈAl, ˈiːɡə, tɹˈId tə dɪspˈaʧ ðə wˈɜːk at wˈʌns. nˈʌθɪŋ hˈapᵊnd. tə biː pɹɪsˈIs, ɐ smˈɔːl nˈQtɪs əpˈɪəd tə kənfˈɜːm ðat nˈʌθɪŋ had hˈapᵊnd."
+  },
+  "02-after-nothing-happened.wav": {
+    "key": "fdbef00d306c1d2cbc1748048c09b69607d14420800ca3210462c7a3159c298e",
+    "duration": 10.493583333333333,
+    "phonemes": "dˈAl, ˈiːɡə, tɹˈId tə dɪspˈaʧ ðə wˈɜːk at wˈʌns. nˈʌθɪŋ hˈapᵊnd. tə biː pɹɪsˈIs, ɐ smˈɔːl nˈQtɪs əpˈɪəd tə kənfˈɜːm ðat nˈʌθɪŋ had hˈapᵊnd."
+  },
+  "03-before-he-did-not.wav": {
+    "key": "0a8c41f775573c30623cbd6ea8bd8f9036d3f2edfb63b305380342f710fd8b0f",
+    "duration": 7.9,
+    "phonemes": "hˌiː dˈɪd nˌɒt ɹˈʌn ɪt. hˌiː dˈɪd nˌɒt. ɪnstˈɛd, wˈʌn ˈItɪm əpˈɪəd ˈʌndə “nˈiːdz juː.”"
+  },
+  "04-after-he-did-not.wav": {
+    "key": "2d9c2d299150f1e4c9d4d5043c6d832562905d6f4b543b4c40af667fb1c868a9",
+    "duration": 8.339291666666666,
+    "phonemes": "hˌiː dˈɪd nˌɒt ɹˈʌn ɪt. hˌiː dˈɪd nˌɒt. ɪnstˈɛd, wˈʌn ˈItɪm əpˈɪəd ˈʌndə “nˈiːdz juː.”"
+  },
+  "05-before-is-it-right.wav": {
+    "key": "d751b57ce369c839ed32a6bf13c26a51ea6d9ca9a6e441c53277e4dff51a1191",
+    "duration": 7.2,
+    "phonemes": "θɹˈiː bˈʌtnz, and ðə wˈʌn dɪsˈɪʒᵊn ðə məʃˈiːnəɹi wɪl nˌɒt mˌAk fɔː hˌɪm: nˌɒt dˈʌz ɪt pˈɑːs, bˌʌt ɪz ɪt ɹˈIt."
+  },
+  "06-after-is-it-right.wav": {
+    "key": "2ef0d39501de791728a53b2f7a8052df8756096475950ec394f1ecf508d7a1b7",
+    "duration": 7.848541666666667,
+    "phonemes": "θɹˈiː bˈʌtnz, and ðə wˈʌn dɪsˈɪʒᵊn ðə məʃˈiːnəɹi wɪl nˌɒt mˌAk fɔː hˌɪm: nˌɒt dˈʌz ɪt pˈɑːs, bˌʌt ɪz ɪt ɹˈIt."
+  },
+  "07-before-of-course.wav": {
+    "key": "3aca2f9acf2754f76e379fd6e7650cbbba3b80b1d108c6223ed53b8629314a53",
+    "duration": 3.825,
+    "phonemes": "nˈQ. dˈAl ˈQpᵊnd ənˈʌðə ˈɛpɪk. ˌɒv kˈɔːs hiː dˈɪd."
+  },
+  "08-after-of-course.wav": {
+    "key": "2d53ba89c583d2a6c97608743fa11afa5c7f6c40a6d97f91f005fdca51a9688b",
+    "duration": 4.647625,
+    "phonemes": "nˈQ. dˈAl ˈQpᵊnd ənˈʌðə ˈɛpɪk. ˌɒv kˈɔːs hiː dˈɪd."
+  }
+}
