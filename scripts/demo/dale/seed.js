@@ -1,0 +1,191 @@
+'use strict';
+// The Dale cut's demo workspace (bw-dbjw.3; the recording setup at the top of docs/demos/flagship-dale/script.md).
+//   node scripts/demo/dale/seed.js [path-to-bw-demo] [--profile <dir>] [--home <dir>]
+// Without a path, builds a fresh workspace (createDemoWorkspace) and keeps it; with one, reseeds that bw-demo first.
+// Either way the only work left in it is one draft epic with a "Customer value:" first paragraph and three draft
+// children ordered by blocks edges, one criterion starting [review] -- so the early Sling finds nothing ready.
+// --profile writes a VS Code user-data directory for the recording: beadweaver.lite.maxSessions 2 and the dispatch
+// permission policy already acknowledged (src/dispatch/actions.ts sling), so the first Sling does not stop for it.
+// --home is the BEADWEAVER_HOME whose per-project file carries the cap the extension actually enforces.
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const { createDemoWorkspace } = require('../../demo-workspace.js');
+const { seed, BD } = require('../../seed-bw-demo.js');
+const { tempWorkspace, removeTempWorkspace } = require('../../temp-workspace.js');
+
+const EXTENSION_ID = 'george-holt.beadweaver'; // package.json publisher.name: the key context.globalState is stored under
+const POLICY_ACK_KEY = 'beadweaver.dispatchPolicyAcknowledged'; // src/extension.ts DISPATCH_POLICY_ACK_KEY
+const SESSION_CAP = 2;
+const EPIC_ID = 'demo-farewell'; // not the basic seed's demo-bye, which this replaces
+
+const EPIC = {
+  id: EPIC_ID,
+  title: 'Say goodbye as well as hello',
+  description:
+    'Customer value: people who run greet to welcome a visitor have no way to see them off -- the app only says hello, ' +
+    'so every goodbye is typed by hand.\n\n' +
+    'Untracked paths: none.\n\n' +
+    'A farewell() function, a --bye flag on greet.py that uses it, and a README section showing both.',
+};
+
+const CHILDREN = [
+  {
+    id: `${EPIC_ID}.1`,
+    title: 'Add a farewell function',
+    description: 'Add farewell.py with farewell(name) returning "Goodbye, <name>!", plus its own test file. Touches farewell.py and test_farewell.py only.',
+    acceptance: '1. farewell("Ada") returns "Goodbye, Ada!"\n2. `python -m pytest -q test_farewell.py` passes',
+  },
+  {
+    id: `${EPIC_ID}.2`,
+    title: 'Add a --bye flag to greet',
+    description: 'greet.py prints "Hello, <name>!". Add a --bye flag that prints farewell(name) instead. Touches greet.py and test_greet.py.',
+    acceptance: '1. `python greet.py --bye Ada` prints `Goodbye, Ada!`\n2. `python greet.py Ada` still prints `Hello, Ada!`\n3. `python -m pytest -q` passes',
+    after: `${EPIC_ID}.1`,
+  },
+  {
+    id: `${EPIC_ID}.3`,
+    title: 'Show goodbye in the README',
+    description: 'README.md shows only the greeting. Add a "Saying goodbye" section with the --bye example. Touches README.md only.',
+    acceptance: '1. README.md has a "Saying goodbye" section showing `python greet.py --bye Ada`\n2. [review] the README reads well to someone who has never run greet',
+    after: `${EPIC_ID}.2`,
+  },
+];
+
+const bd = (cwd, ...args) => execFileSync(BD, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+/** Replaces every bead in `dir` with the Dale epic and its three draft children, in one `bd import`. */
+function seedDale(dir) {
+  const existing = JSON.parse(bd(dir, 'list', '--all', '--json', '--limit', '0')).map((b) => b.id);
+  if (existing.length) bd(dir, 'delete', ...existing, '--cascade', '--force');
+  const rows = [
+    { id: EPIC.id, title: EPIC.title, description: EPIC.description, issue_type: 'epic', priority: 2, status: 'open', labels: ['draft'], dependencies: [] },
+    ...CHILDREN.map((c) => ({
+      id: c.id,
+      title: c.title,
+      description: c.description,
+      acceptance_criteria: c.acceptance,
+      issue_type: 'task',
+      priority: 2,
+      status: 'open',
+      labels: ['draft'],
+      dependencies: [
+        { issue_id: c.id, depends_on_id: EPIC.id, type: 'parent-child' },
+        ...(c.after ? [{ issue_id: c.id, depends_on_id: c.after, type: 'blocks' }] : []),
+      ],
+    })),
+  ];
+  const file = path.join(tempWorkspace('bw-dale-seed-'), 'dale.jsonl');
+  fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  try {
+    bd(dir, 'import', file);
+  } finally {
+    removeTempWorkspace(path.dirname(file));
+  }
+  return { epic: EPIC.id, children: CHILDREN.map((c) => c.id) };
+}
+
+/** A fresh isolated bw-demo (createDemoWorkspace) holding only the Dale beads: `{ path, root, runId, cleanup }`. */
+function createDaleWorkspace() {
+  const ws = createDemoWorkspace({ scenario: 'basic' });
+  try {
+    seedDale(ws.path);
+  } catch (e) {
+    ws.cleanup();
+    throw e;
+  }
+  return ws;
+}
+
+const stateDb = (profile) => path.join(profile, 'User', 'globalStorage', 'state.vscdb');
+
+function openState(profile) {
+  const { DatabaseSync } = require('node:sqlite'); // experimental in Node 22: loaded only when a profile is touched
+  fs.mkdirSync(path.dirname(stateDb(profile)), { recursive: true });
+  const db = new DatabaseSync(stateDb(profile));
+  // VS Code's own schema for state.vscdb (its SQLite storage), so a launch reads this file rather than replacing it.
+  db.exec('CREATE TABLE IF NOT EXISTS ItemTable (key TEXT UNIQUE ON CONFLICT REPLACE, value BLOB)');
+  return db;
+}
+
+/** This extension's context.globalState in `profile`, as VS Code stores it: one JSON row keyed by the extension id. */
+function readGlobalState(profile) {
+  const db = openState(profile);
+  try {
+    const row = db.prepare('SELECT value FROM ItemTable WHERE key = ?').get(EXTENSION_ID);
+    return row ? JSON.parse(Buffer.isBuffer(row.value) || row.value instanceof Uint8Array ? Buffer.from(row.value).toString('utf8') : row.value) : {};
+  } finally {
+    db.close();
+  }
+}
+
+function writeGlobalState(profile, values) {
+  const merged = { ...readGlobalState(profile), ...values };
+  const db = openState(profile);
+  try {
+    db.prepare('INSERT INTO ItemTable (key, value) VALUES (?, ?)').run(EXTENSION_ID, JSON.stringify(merged));
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * The recording's VS Code user-data directory `profile`: display settings plus beadweaver.lite.maxSessions 2, and the
+ * dispatch policy recorded as acknowledged. Also writes `home`/projects/<workspace's basename>.json with sessionCap 2:
+ * the extension reads its cap from there (src/settings/projectSettings.ts), so a runner passes `home` as BEADWEAVER_HOME.
+ * A runner must launch VS Code with --user-data-dir `profile` directly (as run-flagship-demo.js does): extest wipes its
+ * own settings directory on start, which would drop the acknowledgement.
+ */
+function writeDaleProfile(profile, { home, workspace }) {
+  fs.mkdirSync(path.join(profile, 'User'), { recursive: true });
+  fs.writeFileSync(
+    path.join(profile, 'User', 'settings.json'),
+    JSON.stringify(
+      {
+        'beadweaver.lite.maxSessions': SESSION_CAP,
+        'terminal.integrated.defaultProfile.windows': 'PowerShell',
+        'security.workspace.trust.enabled': false,
+        'workbench.startupEditor': 'none',
+        'window.zoomLevel': 0,
+        'window.dialogStyle': 'custom',
+      },
+      null,
+      2,
+    ),
+  );
+  writeGlobalState(profile, { [POLICY_ACK_KEY]: true });
+  fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
+  fs.writeFileSync(
+    path.join(home, 'projects', `${path.basename(workspace)}.json`),
+    JSON.stringify({ gateCommands: ['python -m pytest -q'], sessionCap: SESSION_CAP }, null, 2),
+  );
+}
+
+module.exports = { seedDale, createDaleWorkspace, writeDaleProfile, readGlobalState, EPIC_ID, EXTENSION_ID, POLICY_ACK_KEY, SESSION_CAP };
+
+if (require.main === module) {
+  const args = process.argv.slice(2);
+  const take = (name) => {
+    const i = args.indexOf(name);
+    return i < 0 ? undefined : path.resolve(args.splice(i, 2)[1]);
+  };
+  const profile = take('--profile');
+  const home = take('--home');
+  let workspace;
+  if (args[0]) {
+    workspace = path.resolve(args[0]);
+    seed(workspace, 'basic');
+    seedDale(workspace);
+  } else {
+    workspace = createDaleWorkspace().path; // kept: the caller records in it
+  }
+  console.log(`Dale workspace: ${workspace}`);
+  console.log(`  ${EPIC.id}  ${EPIC.title} (epic, draft)`);
+  for (const c of CHILDREN) console.log(`  ${c.id}  ${c.title} (draft)`);
+  if (profile) {
+    if (!home) throw new Error('--profile needs --home (the BEADWEAVER_HOME holding the session cap)');
+    writeDaleProfile(profile, { home, workspace });
+    console.log(`Profile: ${profile} (maxSessions ${SESSION_CAP}, dispatch policy acknowledged); BEADWEAVER_HOME: ${home}`);
+  }
+}
