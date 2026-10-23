@@ -40,15 +40,18 @@ export function isPending(pending: PendingMap, id: string): boolean {
 
 /**
  * What actually resolves a *successful* sling (AC5): not `slingDone`, not a timer, but the next posted model
- * showing the bead's state is no longer `readyState` -- so the card never flips back to Ready for a frame while
- * the refresh is still in flight. A bead `rows` does not list at all is dropped the same way (also AC5). Returns
- * `pending` unchanged (same reference) when nothing needs to go, so callers can skip a re-render.
+ * showing the bead's state is no longer `readyState` (or any of them: a waiting bead slings too, bw-vddu) -- so the
+ * card never flips back to Ready for a frame while the refresh is still in flight. A bead `rows` does not list at
+ * all is dropped the same way (also AC5). Returns `pending` unchanged (same reference) when nothing needs to go, so
+ * callers can skip a re-render.
  */
-export function resolvePending<S>(pending: PendingMap, rows: readonly { id: string; state: S }[], readyState: S): PendingMap {
+export function resolvePending<S>(pending: PendingMap, rows: readonly { id: string; state: S }[], readyState: S | readonly S[]): PendingMap {
+  const from: readonly S[] = Array.isArray(readyState) ? readyState : [readyState as S];
   const stateOf = new Map(rows.map((r): [string, S] => [r.id, r.state]));
   let next: Record<string, PendingEntry> | undefined;
   for (const id of Object.keys(pending)) {
-    if (stateOf.get(id) !== readyState) {
+    const state = stateOf.get(id);
+    if (state === undefined || !from.includes(state)) {
       next ??= { ...pending };
       delete next[id];
     }

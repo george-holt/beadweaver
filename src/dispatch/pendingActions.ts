@@ -28,7 +28,7 @@ export const PENDING_WORD: Record<PendingActionKind, string> = {
  * longer one of these (or does not list the bead at all), the action's own result is already visible and its
  * pending mark resolves (AC4) -- never a timer, never a guessed future group. */
 export const PENDING_FROM_STATES: Record<PendingActionKind, readonly string[]> = {
-  sling: ['ready'],
+  sling: ['ready', 'waiting'],
   merge: ['awaiting-merge'],
   verify: ['session-lost', 'retrying'],
   retry: ['failed'],

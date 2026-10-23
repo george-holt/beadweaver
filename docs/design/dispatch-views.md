@@ -920,7 +920,7 @@ the epic name, id, priority and counts). All geometry is one pure function,
   x = card.x + 216 when card.x < 560, else card.x - 348; y = card.y - 8; clamped. Drawn at 340 viewport px with the edge
   facing the card through the camera (`peekOnScreen`), so it stays beside the card at any zoom
   ([decision](../decisions/archive/product.md#peek-replaces-the-graph-popover-the-bead-menu-in-four-groups-s-space-enter-and-esc-on-the-hovered-card-2026-10-09-bw-vczt7)).
-- **Keys on the hovered card (bw-vczt.7)**, else the focused one (roving tabindex as before): **S** slings a ready bead,
+- **Keys on the hovered card (bw-vczt.7)**, else the focused one (roving tabindex as before): **S** slings a ready or waiting bead (bw-vddu),
   **Space** toggles Peek, **Enter** selects and opens the bead, **Esc** closes Peek. Ignored while focus is in an input
   and with Ctrl, Alt or Meta held (`cardKeyAction`, unit-tested). No hover-expand.
 - **Show Bead… lands on the graph (bw-twjg).** The search (palette, the views' toolbar button, the panel's Go to bead button) selects the
@@ -1191,7 +1191,7 @@ next refresh moved it (or didn't). bw-tjvp generalizes the mechanism past sling 
 - a row with a pending mark renders in its *last observed* group with the pending word, not in a guessed future
   group -- nothing is moved optimistically, so there is nothing to roll back if the action refuses;
 - the mark clears only when a refresh shows the bead's state has actually left the states the action started
-  it from (`PENDING_FROM_STATES`: sling leaves `ready`, merge leaves `awaiting-merge`, verify leaves
+  it from (`PENDING_FROM_STATES`: sling leaves `ready` or `waiting` (bw-vddu), merge leaves `awaiting-merge`, verify leaves
   `session-lost`/`retrying`, retry leaves `failed`), or the action reports failure (shown in place) -- never on
   a timer. The action always reports done in a `finally`;
 - a repeat of the same action on a bead already pending is dropped at the registry (one enforcement point, as
@@ -1510,6 +1510,15 @@ is work (not an epic or decision) and not already dispatched, from a fresh `bd l
 by wave with no further sling. Each bead still stops at Ready to merge for the human's Merge, which is what closes it
 and frees the next wave. It is Gas Town's convoy stage + launch with the Deacon's feed folded into the wait queue;
 there is no auto-merge. The queued bead's reason reads "Slung: waiting for its blockers to close".
+
+**Built (bw-vddu): Sling on a waiting bead.** Sling (`beadweaver.launchBead`) is offered on a bead in state `waiting`
+as well as `ready` -- the webview bead menu, the Active Beads and Epics tree menus, **S** on a card and the inspector
+(`VERB_TABLE`, `ACTION_CATALOGUE`, both package.json `when` clauses) -- so one bead can be queued behind its blockers
+without Sling Epic. The launcher already queues it (wait reason `blocked`); the verb keeps its plain name, since the
+bead moving to Queued is the feedback (human, 2026-10-23). The page's and the host's pending marks treat `waiting` as
+a from-state too (`PENDING_FROM_STATES.sling`), so "Slinging…" holds until the bead reads Queued. Not changed: the
+ranked Sling picker, Sling Next and the slot planner stay ready-only (they choose what runs next); a bead `waiting`
+only on its parent's blockers is still refused `not-ready` by the launcher (bw-ukrn).
 *(Not built:* score breakdown and provenance flags, phase 6; the Drafts count in Needs you; the planner's file-overlap hint, footprints being shelved.)*
 
 **Built (bw-jmqz.1): Sling Epic…'s preview.** Clicking Sling Epic… no longer slings at once: it opens a preview, in its

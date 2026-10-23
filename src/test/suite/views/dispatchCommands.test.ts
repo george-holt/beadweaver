@@ -165,6 +165,15 @@ suite('registerDispatchCommands: pending sling (bw-xuhh)', () => {
     assert.deepStrictEqual(h.progress, [['bw-a', 'phase bw-a']]);
   });
 
+  test('launchBead from a menu on a waiting (blocked) bead reaches the launcher, which queues it (bw-vddu)', async () => {
+    const h = await harness([bead('bw-x'), bead('bw-a', { dependencies: [{ dependsOnId: 'bw-x', type: 'blocks' }] })]);
+    assert.strictEqual(h.store.model?.items.find((i) => i.id === 'bw-a')?.state, 'waiting');
+    h.launcher.launchResult = { launched: true, queued: true };
+    await h.run('beadweaver.launchBead')({ id: 'bw-a', beadState: 'waiting' });
+    assert.deepStrictEqual(h.launcher.calls, ['bw-a']);
+    assert.deepStrictEqual(h.done, [['bw-a', true, { queued: true, message: undefined }]]);
+  });
+
   test('launchBead always reports slingDone exactly once: success carries the queued flag through', async () => {
     const h = await harness([bead('bw-a')]);
     h.launcher.launchResult = { launched: true, queued: true };

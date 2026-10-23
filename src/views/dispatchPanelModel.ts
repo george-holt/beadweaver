@@ -1002,7 +1002,8 @@ export function actionsOf(i: DispatchItem): PanelAction[] {
     }
     case 'waiting': {
       const first = i.unmet[0];
-      return [...(first ? [{ kind: 'select' as const, label: `Open ${first}`, target: first }] : []), holdAction(i)];
+      // verbsOf: Sling (bw-vddu, queued behind its blockers) and Hold, VERB_TABLE's verbs for `waiting`.
+      return [...(first ? [{ kind: 'select' as const, label: `Open ${first}`, target: first }] : []), ...verbsOf(i)];
     }
     case 'draft':
       return [{ kind: 'openDrafts', label: 'Approve in Drafts' }, holdAction(i)];

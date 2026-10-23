@@ -385,6 +385,12 @@ suite('DispatchPanel: Peek and Spotlight from the context menu, S on a card (bw-
     }
     assert.deepStrictEqual(executed, []);
   });
+
+  test("S on a waiting (blocked) bead runs Sling with the state it was drawn in, 'waiting' (bw-vddu)", async () => {
+    const { panel, executed } = await opened();
+    await panel.handleMessage({ type: 'sling', id: 'bw-xblk' });
+    assert.deepStrictEqual(executed, [{ command: 'beadweaver.launchBead', args: [{ id: 'bw-xblk', beadState: 'waiting' }] }]);
+  });
 });
 
 suite('DispatchPanel: selection, focus, tab and filter across a reload (bw-1wr.12)', () => {

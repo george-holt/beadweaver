@@ -63,6 +63,15 @@ suite('PendingActions (bw-tjvp): the shared host-side pending-mark registry', ()
     assert.strictEqual(p.has('bw-m'), false, 'the model shows it left awaiting-merge: resolved');
   });
 
+  test('a sling of a waiting bead stays pending while the bead still reads waiting, and resolves once it is queued (bw-vddu)', () => {
+    const p = new PendingActions();
+    p.start('bw-w', 'sling');
+    p.resolveAgainst((id) => (id === 'bw-w' ? 'waiting' : undefined));
+    assert.ok(p.has('bw-w'), 'still "waiting": the sling has not landed yet');
+    p.resolveAgainst((id) => (id === 'bw-w' ? 'queued' : undefined));
+    assert.strictEqual(p.has('bw-w'), false);
+  });
+
   test('resolveAgainst also clears a pending mark for a bead the fresh model no longer lists at all', () => {
     const p = new PendingActions();
     p.start('bw-m', 'merge');

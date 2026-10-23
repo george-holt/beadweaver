@@ -781,7 +781,7 @@
       "webview/context": [
         {
           "command": "beadweaver.launchBead",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(ready)$/",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(ready|waiting)$/",
           "group": "1_state@1"
         },
         {
@@ -1003,7 +1003,7 @@
         },
         {
           "command": "beadweaver.launchBead",
-          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(ready);/",
+          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(ready|waiting);/",
           "group": "1_state@1"
         },
         {

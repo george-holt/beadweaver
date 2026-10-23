@@ -27,7 +27,7 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   // The shared lifecycle verbs (VERB_TABLE in beadContext.ts): already reachable from both surfaces, each via
   // its own mechanism -- the webview/context and view/item/context menus for most, the inspector's own button
   // for verifyNow (not in webview/context: bw-eekp put it only in the tree menu and the inspector).
-  { kind: 'sling', command: 'beadweaver.launchBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['ready'] },
+  { kind: 'sling', command: 'beadweaver.launchBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['ready', 'waiting'] },
   { kind: 'attach', command: 'beadweaver.takeOverBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['needs-input', 'failed', 'awaiting-merge', 'yours', 'in-session'] },
   { kind: 'stop', command: 'beadweaver.stopBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['in-session'] },
   { kind: 'relaunch', command: 'beadweaver.relaunchBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['session-lost'] },

@@ -134,6 +134,8 @@ suite('menuFor: which items a bead in each state is offered', () => {
     // Show session / Hide session (bw-eptd.2) follow, in every state a session can exist in (SESSION_STATES).
     const S = ['showSessionBead', 'hideSessionBead'];
     assert.deepStrictEqual(verbs('ready'), ['launchBead', 'holdBead']);
+    // bw-vddu: a waiting (blocked) bead offers Sling too; the launcher queues it behind its blockers (bw-fuzw).
+    assert.deepStrictEqual(verbs('waiting'), ['launchBead', 'holdBead']);
     assert.deepStrictEqual(verbs('in-session'), ['stopBead', 'viewOutputBead', 'holdBead', ...S]);
     assert.deepStrictEqual(verbs('session-lost'), ['relaunchBead', 'viewOutputBead', 'connectBead', 'setAsideBead', 'holdBead', ...S]);
     assert.deepStrictEqual(verbs('awaiting-merge'), ['mergeBead', 'mergeReviewBead', 'diffBead', 'sendBackBead', 'takeOverBead', 'connectBead', 'setAsideBead', 'holdBead', ...S]);
@@ -145,7 +147,7 @@ suite('menuFor: which items a bead in each state is offered', () => {
     assert.deepStrictEqual(verbs('verifying'), ['holdBead', ...S]);
     assert.deepStrictEqual(verbs('merging'), ['holdBead', ...S]);
     assert.deepStrictEqual(verbs('draft'), ['holdBead', 'approveDraft']);
-    for (const s of ['waiting', 'gated', 'deferred', 'outside']) {
+    for (const s of ['gated', 'deferred', 'outside']) {
       assert.deepStrictEqual(verbs(s), ['holdBead'], String(s));
     }
     assert.deepStrictEqual(verbs(undefined), []);
@@ -419,6 +421,16 @@ suite('package.json: right-click menus in the tree views (not just inline icons)
 suite('package.json: the session verbs in the trees (bw-rdcs.8), keyed on the bead\'s facts (bw-cmmw)', () => {
   const offeredOn = (command: string, view: string, viewItem: string): boolean => treeOffers(command, view, viewItem);
   const AB = 'beadweaver.activeBeads';
+
+  test('Sling is on a ready or waiting bead in either tree, never on a draft, gated or deferred one (bw-vddu)', () => {
+    for (const view of [AB, 'beadweaver.epics']) {
+      assert.ok(offeredOn('beadweaver.launchBead', view, row('bead', 'ready')), `${view} ready`);
+      assert.ok(offeredOn('beadweaver.launchBead', view, row('bead', 'waiting')), `${view} waiting`);
+      for (const state of ['draft', 'gated', 'deferred', 'queued', 'in-session']) {
+        assert.ok(!offeredOn('beadweaver.launchBead', view, row('bead', state)), `${view} ${state}`);
+      }
+    }
+  });
 
   test('Input needed… is on needs-input and failed beads, in either tree', () => {
     for (const state of ['needs-input', 'failed']) {

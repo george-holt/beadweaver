@@ -220,7 +220,9 @@ suite('the Dispatch graph: keys on the hovered or focused card (bw-vczt.7, rev-4
   test('S slings a ready bead, and nothing else', () => {
     assert.strictEqual(cardKeyAction('s', { ...none, card: ready }), 'sling');
     assert.strictEqual(cardKeyAction('S', { ...none, card: ready }), 'sling');
-    for (const state of ['in-session', 'blocked', 'gated', 'draft', 'awaiting-merge', 'done']) {
+    // bw-vddu: a waiting (blocked) bead slings too -- the launcher queues it behind its blockers.
+    assert.strictEqual(cardKeyAction('s', { ...none, card: { state: 'waiting' } }), 'sling');
+    for (const state of ['in-session', 'queued', 'gated', 'draft', 'deferred', 'awaiting-merge', 'done']) {
       assert.strictEqual(cardKeyAction('s', { ...none, card: { state } }), undefined, state);
     }
     assert.strictEqual(cardKeyAction('s', none), undefined, 'no card under the pointer or focused');
@@ -537,6 +539,10 @@ suite('the Dispatch page: pending sling marks the webview state synchronously, b
     assert.doesNotMatch(body, /\bawait\b/, 'no await stands between the click and the pending mark: it is synchronous');
     assert.ok(body.indexOf('isPending(pending, id)') < body.indexOf('markPending(p, id)'), 'checks isPending (the no-op guard, AC3) before marking pending');
     assert.ok(body.indexOf('markPending(p, id)') < body.indexOf("postMessage({ type: 'sling'"), 'marks pending before the postMessage to the host (AC1)');
+  });
+
+  test("index.tsx: a pending sling resolves against sling's own from-states, so one on a waiting bead survives the next model (bw-vddu)", () => {
+    assert.match(src('index.tsx'), /resolvePending\(p, m\.view\.beads, PENDING_FROM_STATES\.sling\)/);
   });
 
   test("index.tsx: BeadGraph and BeadList both receive index.tsx's own sling (never a raw postMessage) as their sling handler", () => {

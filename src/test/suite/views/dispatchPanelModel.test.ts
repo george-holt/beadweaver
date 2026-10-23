@@ -307,7 +307,8 @@ suite('buildDispatchView: bead column', () => {
     assert.deepStrictEqual(column('bw-r1').actions.map((a) => [a.kind, a.label]), [['sling', 'Sling now'], ['hold', 'Hold']]);
     assert.deepStrictEqual(column('bw-noac').actions.map((a) => [a.kind, a.label]), [['openDetails', 'Write acceptance criteria'], ['hold', 'Hold']]);
     assert.deepStrictEqual(column('bw-gate').actions.map((a) => [a.kind, a.label]), [['openDetails', 'Resolve: needs-design'], ['hold', 'Hold']]);
-    assert.deepStrictEqual(column('bw-xblk').actions.map((a) => [a.kind, a.label, a.target]), [['select', 'Open bw-r2', 'bw-r2'], ['hold', 'Hold', undefined]]);
+    // bw-vddu: a waiting bead also offers Sling (queued behind its blockers), after the blocker to open.
+    assert.deepStrictEqual(column('bw-xblk').actions.map((a) => [a.kind, a.label, a.target]), [['select', 'Open bw-r2', 'bw-r2'], ['sling', 'Sling now', undefined], ['hold', 'Hold', undefined]]);
     assert.deepStrictEqual(column('bw-draft').actions.map((a) => a.kind), ['openDrafts', 'hold']);
     assert.deepStrictEqual(column('bw-def').actions.map((a) => a.kind), ['openDetails', 'hold']);
   });

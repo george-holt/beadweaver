@@ -626,7 +626,8 @@ hook as the merge queue). The only thing that starts a `dispatch-queued` bead.
   than overlapping it.
 - **Slung behind its blockers (bw-fuzw)**: a sling of an open, otherwise-eligible bead that is not ready only because
   of open blocking deps (`blocks`, `conditional-blocks`, `waits-for`; never `parent-child`) is queued with reason
-  `blocked` instead of refused `not-ready`; blocked wins over the cap. A bead that is not open, unknown, already
+  `blocked` instead of refused `not-ready`; blocked wins over the cap. Every Sling surface offers it on such a bead
+  (state `waiting`, bw-vddu), not only Sling Epic. A bead that is not open, unknown, already
   carries a `dispatch-*` label, or is ineligible is still refused. The wait queue skips a still-blocked queued bead —
   no launcher call, no report (it would repeat on every snapshot) — so an unblocked bead behind it takes the slot;
   `startQueued` re-checks and refuses `blocked` while any blocker is open. A blocker missing from the list counts as

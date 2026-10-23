@@ -53,6 +53,13 @@ suite('pendingSling (bw-xuhh)', () => {
     assert.deepStrictEqual(next, { 'bw-b': {} });
   });
 
+  test('resolvePending with several from-states keeps a sling of a waiting bead until the model shows it queued (bw-vddu)', () => {
+    const p = markPending(NO_PENDING, 'bw-w');
+    const from = ['ready', 'waiting'] as const;
+    assert.strictEqual(resolvePending(p, [{ id: 'bw-w', state: 'waiting' }], from), p);
+    assert.deepStrictEqual(resolvePending(p, [{ id: 'bw-w', state: 'queued' }], from), {});
+  });
+
   test('resolvePending drops a pending id the fresh model does not list at all', () => {
     const p = markPending(NO_PENDING, 'bw-a');
     const next = resolvePending(p, [], 'ready');

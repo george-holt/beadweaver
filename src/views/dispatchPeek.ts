@@ -29,7 +29,7 @@ export interface KeyContext {
   peekOpen?: boolean;
 }
 
-/** S slings a ready bead, Space toggles Peek, Enter opens the bead, Esc closes; none of them inside an input. */
+/** S slings a ready or waiting bead (bw-vddu: queued behind its blockers), Space toggles Peek, Enter opens the bead, Esc closes; none of them inside an input. */
 export function cardKeyAction(key: string, ctx: KeyContext): CardKeyAction | undefined {
   if (ctx.inInput || ctx.mods) {
     return undefined;
@@ -37,7 +37,7 @@ export function cardKeyAction(key: string, ctx: KeyContext): CardKeyAction | und
   switch (key) {
     case 's':
     case 'S':
-      return ctx.card?.state === 'ready' ? 'sling' : undefined;
+      return ctx.card?.state === 'ready' || ctx.card?.state === 'waiting' ? 'sling' : undefined;
     case ' ':
       return ctx.card ? 'togglePeek' : ctx.peekOpen ? 'close' : undefined;
     case 'Enter':

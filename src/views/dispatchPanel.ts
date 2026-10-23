@@ -299,9 +299,11 @@ export class DispatchPanel {
       this.post();
       this.requestGraph();
     } else if (m.type === 'sling') {
-      // S on a hovered card (bw-vczt.7), which need not be the selection: only a bead the page was shown as ready.
-      if (view.beads.find((b) => b.id === m.id)?.state === 'ready') {
-        await this.deps.execute('beadweaver.launchBead', { id: m.id, beadState: 'ready' });
+      // S on a hovered card (bw-vczt.7), which need not be the selection: only a bead the page was shown as ready
+      // or waiting (bw-vddu: queued behind its blockers), passing the state it was drawn in.
+      const state = view.beads.find((b) => b.id === m.id)?.state;
+      if (state === 'ready' || state === 'waiting') {
+        await this.deps.execute('beadweaver.launchBead', { id: m.id, beadState: state });
       }
     } else if (m.type === 'openDetails') {
       await this.deps.execute(panelCommandFor('openDetails').command, m.id);

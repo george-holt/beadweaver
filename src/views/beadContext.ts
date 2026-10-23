@@ -219,7 +219,8 @@ export interface VerbSpec {
  * own asymmetry (Connect in this menu, nothing in the inspector) predates this table.
  */
 export const VERB_TABLE: readonly VerbSpec[] = [
-  { command: 'beadweaver.launchBead', kind: 'sling', states: ['ready'] },
+  // Sling on a waiting (blocked) bead (bw-vddu): the launcher queues it behind its blockers (bw-fuzw).
+  { command: 'beadweaver.launchBead', kind: 'sling', states: ['ready', 'waiting'] },
   { command: 'beadweaver.mergeBead', kind: 'merge', states: ['awaiting-merge'] },
   { command: 'beadweaver.mergeReviewBead', kind: 'mergeReview', states: ['awaiting-merge'] },
   { command: 'beadweaver.diffBead', kind: 'openDiff', states: ['awaiting-merge'] },

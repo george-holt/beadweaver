@@ -28,6 +28,7 @@ import {
   resolvePending,
   setPhase,
 } from '../../src/views/pendingSling';
+import { PENDING_FROM_STATES } from '../../src/dispatch/pendingActions';
 import { checkCopies, type ErrorWhere, installErrorReporting, type WebviewErrorMessage } from '../../src/views/webviewErrors';
 import { ErrorBoundary } from './errorBoundary';
 import './dispatch.css';
@@ -187,7 +188,7 @@ function App() {
       }
       if (m.type === 'model') {
         setFailures((f) => pruneToKnownIds(f, new Set(m.view.ids)) as FailureMap);
-        setPending((p) => resolvePending(p, m.view.beads, 'ready'));
+        setPending((p) => resolvePending(p, m.view.beads, PENDING_FROM_STATES.sling));
       }
       setMessage(m);
     };
