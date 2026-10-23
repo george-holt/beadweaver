@@ -53,7 +53,7 @@ const MERGE = process.env.BW_DALE_MERGE_BEAD ?? '';
 const BLOCKED = process.env.BW_DALE_BLOCKED_BEAD ?? '';
 const ANSWER = process.env.BW_DALE_ANSWER ?? '';
 const TOOL_USE_ID = process.env.BW_DALE_TOOL_USE_ID ?? '';
-const HOLDS = JSON.parse(process.env.BW_DALE_HOLDS ?? '{}') as Record<'sling' | 'ask' | 'verify' | 'merge', number>;
+const HOLDS = JSON.parse(process.env.BW_DALE_HOLDS ?? '{}') as Record<'sling' | 'ask' | 'verify' | 'merge' | 'ending', number>;
 
 const DECISION_BUTTONS = ['Merge', 'Reject with reason...', 'Accept and defer'];
 const DISPATCH = `document_.querySelector('.tabs[role=tablist]')`;
@@ -179,7 +179,9 @@ suite('Dale cut, section 3: the team -- two Slings, the ask, the failed verify, 
 
     const capture = maybeStartCapture(OUT);
 
-    // --- 2:10: Sling Next twice. Two sessions start out of sight; the third bead waits on the first.
+    // --- 2:10: Sling Next twice. Two sessions start out of sight; the third bead waits on the first. Each beat's start
+    // is marked for the film (beats.json), which cuts the take there.
+    clicks.mark('sling');
     let held = beat();
     await palette('Beadweaver: Sling Next Eligible Bead');
     const slingFailed = (err: Error): never => {
@@ -201,6 +203,7 @@ suite('Dale cut, section 3: the team -- two Slings, the ask, the failed verify, 
     await held(HOLDS.sling);
 
     // --- 2:25: Show Session typed, not run. Then the question under Needs you, answered in the Ask form.
+    clicks.mark('ask');
     held = beat();
     await palette('Beadweaver: Show Session', { unrun: true });
     assert.strictEqual(vscode.window.terminals.length, 0, 'Show Session was not run');
@@ -231,6 +234,7 @@ suite('Dale cut, section 3: the team -- two Slings, the ask, the failed verify, 
 
     // --- 2:45: the farewell bead hands off; the gate re-runs the check in a fresh checkout and catches it. It waits
     // under Needs you, and View Verify Log is opened from its row.
+    clicks.mark('verify');
     held = beat();
     await until(`${ASK}'s verify to fail`, () => verified(ASK, false), 4 * 60_000).catch(async (err: Error) => {
       const rows = JSON.parse(await bd(DEMO, 'comments', ASK, '--json').catch(() => '[]')) as Array<{ text?: string }>;
@@ -252,6 +256,7 @@ suite('Dale cut, section 3: the team -- two Slings, the ask, the failed verify, 
     await held(HOLDS.verify);
 
     // --- 3:05: Merge… on the README bead, its decision screen's three buttons, Merge, and the commit on main.
+    clicks.mark('merge');
     held = beat();
     await until(`${MERGE} ready to merge`, () => hasLabel(DEMO, MERGE, 'dispatch-needs-merge'), 4 * 60_000);
     const mergeRow = new RegExp(`^${MERGE.replace(/\./g, '\\.')}\\b`);
@@ -296,6 +301,15 @@ suite('Dale cut, section 3: the team -- two Slings, the ask, the failed verify, 
     // The beat may already have run over its window by now: the commit on main is still held long enough to read.
     await sleep(RECORD ? 6000 : 300);
     await held(HOLDS.merge);
+
+    // --- Section 4, 3:25 (bw-dbjw.8): back to the Dispatch panel, the epic's bar after the merge, held for the ending.
+    clicks.mark('ending');
+    held = beat();
+    await vscode.commands.executeCommand('workbench.action.closePanel');
+    await palette('Beadweaver: Open Dispatch');
+    await until('the Dispatch panel again', async () => (await inWebview<boolean>(DISPATCH, `!!(${epicRow})`)) === true, 60_000);
+    evidence.barEnding = await bar();
+    await held(HOLDS.ending);
 
     const events = await finish(OUT, capture, DEMO, scenarioStart, [ASK, BLOCKED, MERGE]);
     const failures = checkSection3Events(events, { askBead: ASK, mergeBead: MERGE });

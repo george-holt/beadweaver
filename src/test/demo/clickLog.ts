@@ -92,9 +92,15 @@ async function measure(where: ClickTarget): Promise<Measured> {
 
 export class ClickLog {
   private readonly clicks: Array<{ at: number; rect: Rect; label?: string }> = [];
+  private readonly marks: Array<{ at: number; name: string }> = [];
   private size: { width: number; height: number } | undefined;
 
   constructor(private readonly origin: Point = { x: 0, y: 0 }) {}
+
+  /** Notes that the beat `name` starts now: write() puts it in beats.json, where the film cuts the take (scripts/demo/dale/assemble.js). */
+  mark(name: string): void {
+    this.marks.push({ at: Date.now(), name });
+  }
 
   /** Measures `where`, then runs `click`, logging the click at the moment `click` starts. Returns what `click` returns. */
   async around<T>(where: ClickTarget, label: string | undefined, click: () => Promise<T> | T): Promise<T> {
@@ -124,6 +130,10 @@ export class ClickLog {
     });
     const file = path.join(outDir, 'clicks.json');
     fs.writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`);
+    if (this.marks.length) {
+      const beats = this.marks.map((m) => ({ name: m.name, t: Math.max(0, (m.at - start) / 1000) }));
+      fs.writeFileSync(path.join(outDir, 'beats.json'), `${JSON.stringify({ version: 1, beats }, null, 2)}\n`);
+    }
     return file;
   }
 }

@@ -12,8 +12,11 @@
  *   --section 3     "The team" (bw-dbjw.6): the children approved off camera, Sling twice (no terminal), Show Session
  *                   typed and not run, the farewell bead's live question answered in the Ask form, its verify failing
  *                   and its verify log opened from Needs you, then Merge… on the README bead, its decision screen's
- *                   three buttons, Merge, and `git log --oneline -1` on main. Same options; writes clicks.json and
- *                   section3.json, and asserts events.json (section3.js checkSection3Events).
+ *                   three buttons, Merge, and `git log --oneline -1` on main; then section 4's hold on the Dispatch
+ *                   panel. Same options; writes clicks.json, beats.json and section3.json, and asserts events.json
+ *                   (section3.js checkSection3Events).
+ *
+ * The whole film (all three takes, then assemble.js) is run.js: `npm run demo:dale -- --record`.
  *
  * Sections 0 and 2 run through the promo rig (scripts/demo/promo/harness.js runPromoScenario, realtime-recorder.js
  * under --record) and src/test/demo/daleSections02.demo.ts, which asserts what the screen shows and logs every click
@@ -64,12 +67,17 @@ function beatHolds(markdown = fs.readFileSync(SCRIPT, 'utf8')) {
   return { coldOpen: span(cold[0]), epic, sling, drafts: open, approve };
 }
 
-/** Section 3's four beats, in seconds, from the script: the two Slings, the ask, the verify log, the decision screen. */
+/**
+ * Section 3's four beats, in seconds, from the script: the two Slings, the ask, the verify log, the decision screen;
+ * then section 4's hold on the Dispatch panel, filmed at the end of the same take (bw-dbjw.8).
+ */
 function section3Holds(markdown = fs.readFileSync(SCRIPT, 'utf8')) {
-  const team = parseBeats(markdown).beats.filter((b) => b.slug === 'the-team');
-  if (team.length !== 4) throw new Error(`expected 4 the-team beats in ${SCRIPT}, got ${team.length}`);
+  const { beats } = parseBeats(markdown);
+  const team = beats.filter((b) => b.slug === 'the-team');
+  const ending = beats.filter((b) => b.slug === 'ending');
+  if (team.length !== 4 || ending.length !== 1) throw new Error(`expected 4 the-team beats and 1 ending beat in ${SCRIPT}, got ${team.length} and ${ending.length}`);
   const [sling, ask, verify, merge] = team.map((b) => b.end - b.start);
-  return { sling, ask, verify, merge };
+  return { sling, ask, verify, merge, ending: ending[0].end - ending[0].start };
 }
 
 /** `--section 0,2` -> `['0', '2']`; the section list and the arguments left for that section's runner. */
@@ -104,9 +112,9 @@ const BLOCKED_BEAD = CHILDREN[1];
 /**
  * The clicks daleSection3.demo.ts makes: Sling Next twice from the palette, the ask's row under Needs you, the
  * answer's option and Submit answer in the Ask form, the failed bead's row for View Verify Log, the README bead's row
- * for Merge…, and Merge on its decision screen.
+ * for Merge…, Merge on its decision screen, and Open Dispatch for section 4's hold.
  */
-const SECTION3_CLICKS = 8;
+const SECTION3_CLICKS = 9;
 
 /**
  * Sections 0 and 2's workspace, with the three children approved off camera as well: .1 and .3 Ready, .2 Blocked. Also

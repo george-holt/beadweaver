@@ -94,10 +94,13 @@ suite("Dale cut, sections 0 and 2: the cold open's sidebar, then the drafts (bw-
     const capture = maybeStartCapture(OUT);
 
     // --- Section 0, the cold open (0:00-0:20): the sidebar, nothing running.
+    // Each beat's start is marked for the film (beats.json), which cuts the take there.
+    clicks.mark('cold-open');
     let held = beat();
     await held(HOLDS.coldOpen);
 
     // --- Section 2, 1:15: the Dispatch panel, the epic's row, the epic opened on its Customer value.
+    clicks.mark('epic');
     held = beat();
     await palette('Beadweaver: Open Dispatch');
     // The panel opens on its Now tab; the epic list is on the Dispatch tab, which the panel keeps once chosen.
@@ -118,6 +121,7 @@ suite("Dale cut, sections 0 and 2: the cold open's sidebar, then the drafts (bw-
     await held(HOLDS.epic);
 
     // --- 1:28: Sling Next Eligible Bead, too early. Every child is still a draft, so nothing launches.
+    clicks.mark('sling');
     held = beat();
     await palette('Beadweaver: Sling Next Eligible Bead');
     await until(`the "${WARNING}" warning`, () => warnings.includes(WARNING), 30_000);
@@ -127,6 +131,7 @@ suite("Dale cut, sections 0 and 2: the cold open's sidebar, then the drafts (bw-
     await held(HOLDS.sling);
 
     // --- 1:38: the Drafts page, three rows; the [review] draft opened on its criteria.
+    clicks.mark('drafts');
     held = beat();
     await vscode.commands.executeCommand('notifications.clearAll');
     await palette('Beadweaver: Open Drafts');
@@ -147,6 +152,7 @@ suite("Dale cut, sections 0 and 2: the cold open's sidebar, then the drafts (bw-
     await held(HOLDS.drafts);
 
     // --- 1:52: Approve on each row; each leaves the list. Then the epic's 7-state bar on the Dispatch panel.
+    clicks.mark('approve');
     held = beat();
     await vscode.commands.executeCommand('beadweaver.openDrafts');
     await until('the Drafts page again', async () => (await inWebview<string>(DRAFTS, `document.querySelector('h1').textContent`)) === 'Drafts (3)', 30_000);

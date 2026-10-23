@@ -48,9 +48,10 @@ const TOAST = {
 /** ffmpeg's filter-graph quoting for a path: forward slashes, the drive colon escaped, inside single quotes. */
 const filterPath = (p) => `'${p.replace(/\\/g, '/').replace(/:/g, '\\:')}'`;
 
-function checkWindow({ start, end }) {
+/** `terminals`: the terminals' length, longer than the script's 30s when the film stretches it to the narration (assemble.js). */
+function checkWindow({ start, end }, terminals = SEGMENTS.terminals) {
   if (!(start < end)) throw new Error(`the toast's window must start before its end (got ${start}-${end})`);
-  if (start < 0 || end > SEGMENTS.terminals) throw new Error(`the toast's window must lie inside the terminals' 0-${SEGMENTS.terminals}s (got ${start}-${end})`);
+  if (start < 0 || end > terminals) throw new Error(`the toast's window must lie inside the terminals' 0-${terminals}s (got ${start}-${end})`);
   return { start, end };
 }
 
@@ -67,7 +68,7 @@ function parseWindow(text) {
  * slide, cropped to fill the take's frame, joined after the toast is already composited so it never carries it.
  */
 function composeArgs({ take, slide, toast, out, width, height, window = TOAST_WINDOW, terminals = SEGMENTS.terminals, slideSeconds = SEGMENTS.slide }) {
-  const { start, end } = checkWindow(window);
+  const { start, end } = checkWindow(window, terminals);
   const fade = 0.25;
   const filter = [
     `[0:v]tpad=stop_mode=clone:stop=-1,trim=duration=${terminals},setpts=PTS-STARTPTS,fps=${FPS},format=yuv420p[bg]`,
@@ -173,15 +174,18 @@ function renderToast(output = TOAST_FILE) {
 
 // --- The runner ------------------------------------------------------------------------------------------------
 
-/** section1.mp4 in `out` from the chaos take in `from` (its recording.mp4, recording-meta.json and slide.png). */
-function compose({ from, out, window }) {
+/**
+ * section1.mp4 in `out` from the chaos take in `from` (its recording.mp4, recording-meta.json and slide.png), its two
+ * halves `terminals` and `slideSeconds` long (the script's 30s and 25s unless the film stretches them).
+ */
+function compose({ from, out, window, terminals, slideSeconds }) {
   const { findTool, NO_FFMPEG_NOTICE } = require('../recorder');
   const ffmpeg = findTool('ffmpeg');
   if (!ffmpeg) throw new Error(`${NO_FFMPEG_NOTICE}: cannot compose section 1`);
   const meta = JSON.parse(fs.readFileSync(path.join(from, 'recording-meta.json'), 'utf8'));
   if (!fs.existsSync(TOAST_FILE)) renderToast();
   const output = path.join(out, OUTPUT);
-  const args = composeArgs({ take: path.join(from, 'recording.mp4'), slide: path.join(from, 'slide.png'), toast: TOAST_FILE, out: output, width: meta.width, height: meta.height, window });
+  const args = composeArgs({ take: path.join(from, 'recording.mp4'), slide: path.join(from, 'slide.png'), toast: TOAST_FILE, out: output, width: meta.width, height: meta.height, window, terminals, slideSeconds });
   fs.mkdirSync(out, { recursive: true });
   execFileSync(ffmpeg, args, { windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] });
   return output;
@@ -228,4 +232,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { main, composeArgs, toastArgs, toastCanvas, renderToast, compose, parseArgs, parseWindow, TOAST, TOAST_WINDOW, SEGMENTS, MARGIN, TOAST_FILE };
+module.exports = { main, composeArgs, toastArgs, toastCanvas, toastFonts, renderToast, compose, parseArgs, parseWindow, TOAST, TOAST_WINDOW, SEGMENTS, MARGIN, TOAST_FILE };

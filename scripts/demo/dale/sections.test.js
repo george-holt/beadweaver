@@ -23,8 +23,8 @@ test("each beat is held for its window in the script: 0:00-0:20, then section 2'
   assert.deepStrictEqual(s.beatHolds(), { coldOpen: 20, epic: 13, sling: 10, drafts: 14, approve: 18 });
 });
 
-test("section 3's beats are held for 2:10-2:25-2:45-3:05-3:25", () => {
-  assert.deepStrictEqual(s.section3Holds(), { sling: 15, ask: 20, verify: 20, merge: 20 });
+test("section 3's beats are held for 2:10-2:25-2:45-3:05-3:25, then section 4's for 3:25-4:00", () => {
+  assert.deepStrictEqual(s.section3Holds(), { sling: 15, ask: 20, verify: 20, merge: 20, ending: 35 });
 });
 
 test("section 3's clicks.json is held to its own scripted count", () => {
@@ -32,8 +32,8 @@ test("section 3's clicks.json is held to its own scripted count", () => {
   try {
     const click = (t) => ({ t, rect: { x: 1, y: 2, width: 3, height: 4 }, label: `c${t}` });
     fs.writeFileSync(path.join(dir, 'clicks.json'), JSON.stringify({ version: 1, width: 3840, height: 2088, clicks: Array.from({ length: s.SECTION3_CLICKS }, (_, i) => click(i)) }));
-    assert.strictEqual(s.checkClicks(dir, s.SECTION3_CLICKS).clicks.length, 8);
-    assert.throws(() => s.checkClicks(dir), /8 clicks, the scenario scripts 10/);
+    assert.strictEqual(s.checkClicks(dir, s.SECTION3_CLICKS).clicks.length, 9);
+    assert.throws(() => s.checkClicks(dir), /9 clicks, the scenario scripts 10/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
