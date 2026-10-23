@@ -201,21 +201,31 @@ export async function probeCapacity(openQuery: () => CapacityQuery | undefined, 
   }
 }
 
+/**
+ * Where `CapacityStore` takes each reading from (bw-tgnf): the live probe (`liveCapacitySource`) normally, a
+ * reading a test or demo sets (demoCapacity.ts) otherwise. The one seam between the two: everything downstream
+ * of the store (model.capacity, `buildCapacityMeters`, the webview's meters) is shared, so a set reading draws
+ * exactly the control a real one does. Never rejects (`probeCapacity`'s own contract).
+ */
+export type CapacitySource = () => Promise<CapacityReading | undefined>;
+
+/** The real reading: one `probeCapacity` per call, through `openQuery` (`makeCapacityQueryOpener`). */
+export function liveCapacitySource(openQuery: () => CapacityQuery | undefined, now: () => Date = () => new Date()): CapacitySource {
+  return () => probeCapacity(openQuery, now);
+}
+
 /** The latest capacity reading, refreshed by calling `refresh()` (extension.ts, on a timer). A failed probe keeps the last good reading rather than clearing it. */
 export class CapacityStore {
   private current: CapacityReading | undefined;
 
-  constructor(
-    private readonly openQuery: () => CapacityQuery | undefined,
-    private readonly now: () => Date = () => new Date(),
-  ) {}
+  constructor(private readonly read: CapacitySource) {}
 
   latest(): CapacityReading | undefined {
     return this.current;
   }
 
   async refresh(): Promise<void> {
-    const reading = await probeCapacity(this.openQuery, this.now);
+    const reading = await this.read();
     if (reading) {
       this.current = reading;
     }

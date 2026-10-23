@@ -15,7 +15,8 @@ import { fileBeads, frictionAlert, GuardFrictionAlert, GuardFrictionDeps, nodeSc
 import { installCommands, planInstall } from './dispatch/installCommands';
 import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/actions';
 import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
-import { CapacityStore, makeCapacityQueryOpener } from './dispatch/capacity';
+import { CapacityStore, liveCapacitySource, makeCapacityQueryOpener } from './dispatch/capacity';
+import { capacitySourceFromEnv } from './dispatch/demoCapacity';
 import { resolveClaudeExecutable } from './dispatch/claudeExecutable';
 import { readToolVersionGap, ToolVersionGap } from './dispatch/toolVersion';
 import { BreachesFile, readBreaches, registerMetricsStatus } from './views/metricsStatus';
@@ -563,11 +564,21 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   async function* noCapacityProbeInput(): AsyncGenerator<SDKUserMessage> {
     await new Promise<never>(() => {});
   }
-  const capacityStore = new CapacityStore(makeCapacityQueryOpener(noCapacityProbeInput, context.extensionUri.fsPath, resolveClaudeExecutable()));
+  // A test or recorded demo can set the reading instead (bw-tgnf, BW_DEMO_CAPACITY): same store, same meters.
+  // A set reading costs nothing to re-read, so it is polled every second, for a stepped file's next step to show on time.
+  const DEMO_CAPACITY_POLL_MS = 1000;
+  const capacity = capacitySourceFromEnv(
+    process.env,
+    () => liveCapacitySource(makeCapacityQueryOpener(noCapacityProbeInput, context.extensionUri.fsPath, resolveClaudeExecutable())),
+    (file) => fs.readFileSync(file, 'utf8'),
+    undefined,
+    (message) => output.appendLine(message),
+  );
+  const capacityStore = new CapacityStore(capacity.source);
   // The capacity reading changed, not the beads: redraw from the cached snapshot, no bd read (same as the stall monitor).
   const refreshCapacity = () => void capacityStore.refresh().then(() => source.notify());
   refreshCapacity();
-  const capacityPoll = setInterval(refreshCapacity, CAPACITY_POLL_MS);
+  const capacityPoll = setInterval(refreshCapacity, capacity.demo ? DEMO_CAPACITY_POLL_MS : CAPACITY_POLL_MS);
   context.subscriptions.push({ dispose: () => clearInterval(capacityPoll) });
   // Tool-version gap (bw-jhhv.4): how far origin/main has moved past the commit `npm run promote` last
   // installed, read from ~/.beadweaver/tool.json via a couple of `git rev-list` calls. Independent of any

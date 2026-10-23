@@ -1,0 +1,4 @@
+{
+  "window": { "utilization": 60, "resetsInMinutes": 100 },
+  "week": { "utilization": 41, "resetsInMinutes": 4320 }
+}

@@ -1319,6 +1319,36 @@ ffmpeg/ffprobe-gated tests (a real detect and render against a short synthetic f
 the rendered duration and that the badge shows on a sped still and not on a normal one) are in
 `scripts/demo/speedup.test.js`, covered by `npm run test:scripts`.
 
+## Setting the capacity meters (`BW_DEMO_CAPACITY`, bw-tgnf)
+
+The cockpit's Window (5-hour) and Week (7-day) meters normally show the live claude.ai probe
+(`src/dispatch/capacity.ts`), so a take would show the recorder's own plan usage -- private, different each
+take, blank until the first probe answers. To show a chosen state instead, point `BW_DEMO_CAPACITY` at a JSON
+file in the environment VS Code is launched from (an extest runner passes `process.env` through, so set it
+before `npm run demo:...`):
+
+```json
+{ "window": { "utilization": 60, "resetsInMinutes": 100 }, "week": { "utilization": 41, "resetsInMinutes": 4320 } }
+```
+
+- `utilization` is the percent used (0-100); `resetsInMinutes` is minutes **from the extension's activation**
+  (the take's start), so the pace projection and "time left" read the same whenever the take is recorded.
+- `{ "steps": [ { "atSeconds": 0, ... }, { "atSeconds": 20, ... } ] }` makes the meter climb during a take:
+  the step in force is the last one whose `atSeconds` has passed (polled every second while set).
+- `"window": null` (or leaving it out) draws that meter's "No reading" state, as the probe would.
+- Examples: `docs/demos/capacity-overrides/dale-ending.json` (the Dale cut's section 4 ending, "attention,
+  tokens and compute together": a busy but sane window, on pace for 90%) and `window-running-out.json` (a
+  window climbing from 66% to 88% with two hours left, projected to run out before reset).
+
+Unset or blank is the live probe, exactly as before; set means the probe is never built or called, and a file
+that cannot be read or parsed shows "No reading" with a warning in the Beadweaver output channel rather than
+quietly falling back to real usage. It is the same `CapacityStore` -> `model.capacity` ->
+`buildCapacityMeters` -> webview path as real data: `capacitySourceFromEnv` (`src/dispatch/demoCapacity.ts`)
+only chooses the `CapacitySource` the store reads. A test sets a reading the same way, by giving `CapacityStore`
+a `demoCapacitySource` or any `async () => reading` (`src/test/suite/dispatch/demoCapacity.test.ts`).
+`npm run demo:capacity-override [-- <file>]` captures the meters once live and once set, into
+`docs/demos/bw-tgnf/{live,set}/`.
+
 ## Demo narration
 
 `npm run demo:narrate -- <demo> [--take <n>] [--voice <name>]` (bw-dsnw) voices a demo's `script.md`

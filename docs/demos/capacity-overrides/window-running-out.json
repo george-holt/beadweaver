@@ -1,0 +1,7 @@
+{
+  "steps": [
+    { "atSeconds": 0, "window": { "utilization": 66, "resetsInMinutes": 120 }, "week": { "utilization": 48, "resetsInMinutes": 2880 } },
+    { "atSeconds": 20, "window": { "utilization": 78, "resetsInMinutes": 120 }, "week": { "utilization": 50, "resetsInMinutes": 2880 } },
+    { "atSeconds": 40, "window": { "utilization": 88, "resetsInMinutes": 120 }, "week": { "utilization": 52, "resetsInMinutes": 2880 } }
+  ]
+}
