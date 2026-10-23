@@ -14,6 +14,20 @@ export const BEAD_PILL_STYLE = `
 `;
 
 /**
+ * The themed form-control baseline (bw-gswv), part of both {@link PANEL_STYLE} and {@link TOKEN_STYLE}: without it a
+ * webview's radios, checkboxes and fields are the browser defaults, white against a dark theme. Pages add sizing and
+ * layout on top but never re-declare these colours. `accent-color` only themes a checked control; an unchecked one is
+ * drawn by the page's `color-scheme`, which the webview leaves light, hence the `body.vscode-*` rules (bw-nkns).
+ */
+export const FORM_STYLE = `
+  input[type="text"], input[type="search"], input:not([type]), textarea, select { color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); }
+  input::placeholder, textarea::placeholder { color: var(--vscode-input-placeholderForeground); }
+  input[type="radio"], input[type="checkbox"] { accent-color: var(--vscode-focusBorder); }
+  body.vscode-dark, body.vscode-high-contrast { color-scheme: dark; }
+  body.vscode-light, body.vscode-high-contrast-light { color-scheme: light; }
+`;
+
+/**
  * Shared design tokens and element styles for the Ask form, bead panel, Drafts and Issues list
  * webviews (bw-ypkh.3): one rev-4 stylesheet instead of per-panel literals. Sizes and radii mirror
  * webview/dispatch/dispatch.css's :root tokens (docs/design/source/dispatch-views-rev4/README.md
@@ -45,6 +59,7 @@ export const PANEL_STYLE = `
   .btn-secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
   .btn-secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
   .btn-danger { color: var(--vscode-errorForeground); background: transparent; border: 1px solid var(--vscode-errorForeground); }
+  ${FORM_STYLE}
   ${BEAD_PILL_STYLE}
 `;
 
@@ -88,4 +103,5 @@ export const TOKEN_STYLE = `
   button.btn-primary:hover { background: var(--vscode-button-hoverBackground); }
   button.btn-secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
   button.btn-secondary:hover { background: var(--vscode-button-secondaryHoverBackground); }
+  ${FORM_STYLE}
 `;

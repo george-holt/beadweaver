@@ -27,7 +27,7 @@ const STYLE = `
   ${PANEL_STYLE}
   body { padding: 0 16px 16px; max-width: none; }
   .toolbar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 10px 0; position: sticky; top: 0; background: var(--vscode-editor-background); z-index: 1; }
-  input[type=search] { flex: 1 1 220px; min-width: 120px; padding: 4px 8px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); }
+  input[type=search] { flex: 1 1 220px; min-width: 120px; padding: 4px 8px; }
   button#active[aria-pressed="true"] { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
   .statuses label { margin-right: 10px; white-space: nowrap; }
   th, td { white-space: nowrap; }

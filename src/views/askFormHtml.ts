@@ -14,7 +14,7 @@ const STYLE = `
   .desc { display: block; margin-left: 24px; color: var(--vscode-descriptionForeground); }
   pre { margin: 4px 0 0 24px; padding: 6px 8px; font-family: var(--vscode-editor-font-family); background: var(--vscode-textCodeBlock-background); overflow-x: auto; }
   .other { display: flex; align-items: center; gap: 8px; margin: 6px 4px 0; }
-  .other input { flex: 1; padding: 3px 6px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); }
+  .other input { flex: 1; padding: 3px 6px; }
   #error { color: var(--vscode-errorForeground); min-height: 1.4em; }
   #error:not(:empty)::before { content: '⚠ '; }
 `;

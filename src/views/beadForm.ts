@@ -21,8 +21,7 @@ export type BeadFormMode = { kind: 'edit'; id: string } | { kind: 'create'; pare
 const FORM_STYLE = `
   .bead-form label { display: block; font-size: var(--fs-meta); color: var(--vscode-descriptionForeground); margin: 10px 0 2px; }
   .bead-form input[type="text"], .bead-form select, .bead-form textarea {
-    width: 100%; box-sizing: border-box; font-family: var(--vscode-font-family); color: var(--vscode-input-foreground);
-    background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); padding: 4px 6px;
+    width: 100%; box-sizing: border-box; font-family: var(--vscode-font-family); padding: 4px 6px;
   }
   .bead-form textarea { min-height: 4em; font-family: var(--vscode-editor-font-family); resize: vertical; }
   .bead-form .row { display: flex; gap: 10px; flex-wrap: wrap; }

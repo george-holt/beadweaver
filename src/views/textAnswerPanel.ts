@@ -1,7 +1,7 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { linkifyBeadIds, MentionResolver, RESOLVE_NONE } from './beadMentions';
-import { BEAD_PILL_STYLE, esc, ZOOM_SOURCE } from './html';
+import { BEAD_PILL_STYLE, esc, FORM_STYLE, ZOOM_SOURCE } from './html';
 
 export const TEXT_ANSWER_VIEW_TYPE = 'beadweaver.textAnswer';
 
@@ -33,9 +33,10 @@ const STYLE = `
   h2 { font-size: 1em; margin: 14px 0 4px; }
   .body { white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 12px; border-left: 3px solid var(--vscode-textBlockQuote-border); background: var(--vscode-textBlockQuote-background); }
   .muted { color: var(--vscode-descriptionForeground); }
-  textarea { width: 100%; box-sizing: border-box; min-height: 8em; margin-top: 4px; padding: 6px; font-family: var(--vscode-font-family); color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); resize: vertical; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 8em; margin-top: 4px; padding: 6px; font-family: var(--vscode-font-family); resize: vertical; }
   #error { color: var(--vscode-errorForeground); min-height: 1.4em; }
   #error:not(:empty)::before { content: '⚠ '; }
+  ${FORM_STYLE}
   ${BEAD_PILL_STYLE}
   button { padding: 4px 14px; color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 0; cursor: pointer; }
 `;
