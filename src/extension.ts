@@ -1251,6 +1251,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       lastLookAt: nowLastLookAt,
       output,
       viewState: dispatchViewState,
+      asks: combinedAsks,
     });
   const openPlanner = () =>
     PlannerPanel.show({
@@ -1481,6 +1482,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           lastLookAt: nowLastLookAt,
           output,
           viewState: dispatchViewState,
+          asks: combinedAsks,
         },
         { graph: true },
       ),

@@ -630,7 +630,10 @@ are each one click away, unchanged otherwise.
 
 - **Needs you**, grouped by first move (Answer / Check on it / Tidy up): the same ids and the same
   sub-grouping the sidebar's Active Beads pane shows (`activeBeadsGroupsOf`'s `needsYou` bucket,
-  `activeBeadsNeedsYouChildren`, §4.12), so the two surfaces cannot disagree.
+  `activeBeadsNeedsYouChildren`, §4.12), so the two surfaces cannot disagree. That includes pending
+  asks (bw-wcyn): `DispatchPanel` takes the same live ask source the sidebar reads (`combinedAsks`),
+  passes it to `buildNowView`, which folds each ask into Answer, and re-posts when an ask arrives or
+  is answered -- an asking bead whose own state still reads Working comes forward here too.
 - **In flight**: Working, Verifying, Ready to merge, Merging -- four of `activeNodeOf`'s seven Active
   Beads nodes (`activeBeadsNodes`, §4.12); Blocked and Queued have no Now tab column, and Needs you
   is the column above instead.

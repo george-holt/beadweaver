@@ -3,6 +3,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
+import { PendingAsk } from '../../../dispatch/permissionBroker';
 import { DispatchStore } from '../../../dispatch/store';
 import { DISPATCH_VIEW_TYPE, DispatchPanel, DispatchPanelDeps } from '../../../views/dispatchPanel';
 import { LIVE_SESSIONS, syntheticIssues } from '../dispatch/model/fixture';
@@ -106,6 +107,28 @@ suite('DispatchPanel', () => {
     }
     assert.strictEqual(store.selectedBeadId, undefined);
     assert.deepStrictEqual(executed, []);
+  });
+
+  test('a pending ask reaches the Now tab\'s Needs you, and the page re-renders when one arrives or is answered (bw-wcyn)', async () => {
+    const h = harness();
+    let pending: PendingAsk[] = [];
+    const askListeners: Array<() => void> = [];
+    let unsubscribed = 0;
+    h.deps.asks = {
+      pending: () => pending,
+      onDidChange: (cb) => (askListeners.push(cb), () => void unsubscribed++),
+    };
+    const { panel } = await opened(h);
+    const askRows = () => (panel.posted?.type === 'model' ? panel.posted.view.nowView.needsYou.flatMap((g) => g.children).filter((c) => 'ask' in c) : undefined);
+    assert.deepStrictEqual(askRows(), []);
+    pending = [{ beadId: 'bw-r1', sessionId: 's1', toolUseId: 'tu-1', toolName: 'AskUserQuestion', input: { questions: [{ question: 'Which way?' }] } }];
+    askListeners.forEach((l) => l());
+    assert.deepStrictEqual(askRows()?.map((c) => c.id), ['bw-r1']);
+    pending = [];
+    askListeners.forEach((l) => l());
+    assert.deepStrictEqual(askRows(), []);
+    panel.panel.dispose();
+    assert.strictEqual(unsubscribed, 1, 'the ask subscription ends with the panel');
   });
 
   test('selecting a posted bead selects it in the store and the trees', async () => {

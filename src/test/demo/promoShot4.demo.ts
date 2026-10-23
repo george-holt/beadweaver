@@ -6,9 +6,9 @@
  * session builds and hands off, and the bead reaches Ready to merge. Driven by scripts/demo/promo/shot4.js through
  * the real extension host.
  *
- * The beat sheet says the Now tab, but the Now tab's Needs you does not show a live session's pending ask today
- * (buildNowView, src/views/nowModel.ts, is not given the asks the sidebar folds in): bw-wcyn, deferred from
- * bw-vzhd.22 by the human. Reshoot on the Now tab once it lands.
+ * The beat sheet says the Now tab; this was filmed on the sidebar because the Now tab's Needs you did not show a
+ * live session's pending ask. bw-wcyn fixed that (buildNowView now folds in the same asks), so the shot can be
+ * reshot on the Now tab.
  */
 
 import * as assert from 'assert';

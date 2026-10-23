@@ -1,6 +1,8 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import { ActiveBeadsNode, activeBeadsGroupsOf, deriveDispatch, DispatchPrefs } from '../../../dispatch/model/dispatch';
+import { PendingAsk } from '../../../dispatch/permissionBroker';
+import { activeBeadsNeedsYouChildren } from '../../../views/needsYouModel';
 import { buildNowView } from '../../../views/nowModel';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
@@ -57,6 +59,32 @@ suite('nowModel: buildNowView (docs/design/dispatch-views.md "Now view", bw-vkgh
   test('AC1: Landed is the landed model (`model.landed`), newest first', () => {
     assert.deepStrictEqual(nowView.landed.map((l) => l.id), model.landed.map((l) => l.id));
     assert.deepStrictEqual(nowView.landed.map((l) => l.id), ['bw-landed1', 'bw-landed2']);
+  });
+});
+
+suite('nowModel: pending asks in Needs you (bw-wcyn)', () => {
+  const model = deriveDispatch({ issues: issuesWithEveryState(), liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+  const groups = activeBeadsGroupsOf(model.items);
+  const needsYouIds = groups.find((g) => g.node === 'needsYou')?.ids ?? [];
+  // A live, unstalled session reads as Working, not Needs you: its ask is the only thing that brings it forward.
+  const working = groups.find((g) => g.node === 'working')?.ids[0];
+  const asks: PendingAsk[] = [
+    { beadId: working!, sessionId: 's1', toolUseId: 'tu-1', toolName: 'AskUserQuestion', input: { questions: [{ question: 'Which way?', options: [{ label: 'A' }] }] } },
+  ];
+
+  test('each pending ask stands under Answer, the same group (and rows) the sidebar\'s Active Beads pane gives it', () => {
+    assert.ok(working, 'the fixture has a Working bead');
+    const nowView = buildNowView(model, undefined, undefined, asks);
+    const answer = nowView.needsYou.find((g) => g.move === 'answer');
+    assert.ok(answer, 'an Answer group');
+    const askRows = answer.children.flatMap((c) => ('ask' in c ? [c.treeId] : []));
+    assert.deepStrictEqual(askRows, [`needsyou.asking:${working}:tu-1`]);
+    assert.deepStrictEqual(nowView.needsYou, activeBeadsNeedsYouChildren(model, needsYouIds, asks));
+  });
+
+  test('with no asks, Needs you holds no ask row', () => {
+    const nowView = buildNowView(model, undefined);
+    assert.ok(nowView.needsYou.every((g) => g.children.every((c) => !('ask' in c))));
   });
 });
 

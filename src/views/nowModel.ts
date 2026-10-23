@@ -9,6 +9,7 @@
  * never this module's own value exports, so nothing here is bundled into the page.
  */
 
+import type { PendingAsk } from '../dispatch/permissionBroker';
 import { ActiveBeadsNode, activeBeadsGroupsOf, DispatchModel, DispatchState } from '../dispatch/model/dispatch';
 import { LandedBead } from '../dispatch/model/landed';
 import { ActiveBeadsGroupNode, activeBeadsNodes } from './dispatchTreeModel';
@@ -18,7 +19,7 @@ import { activeBeadsNeedsYouChildren, FirstMoveGroupNode } from './needsYouModel
  * `activeBeadsNodes`' four "In flight" lifecycle nodes: a live session is working on it, its checks
  * or merge are running, or it is waiting on a human to merge. `blocked` and `queued` have no Now
  * tab column of their own, and `needsYou` is the Now tab's own Needs you column instead (built
- * separately below, the same way the sidebar folds in pending asks).
+ * separately below, folding in the same pending asks the sidebar does, bw-wcyn).
  */
 const IN_FLIGHT_NODES: readonly ActiveBeadsNode[] = ['working', 'verifying', 'readyToMerge', 'merging'];
 
@@ -81,13 +82,15 @@ export function neighbourhoodIds(n: NowNeighbourhood): string[] {
  * `lastLookAtMs` is the Now tab's own "last looked" timestamp (workspace state, read and written by
  * the panel, never derived here): undefined -- no look ever recorded, e.g. the panel's first-ever
  * open -- marks nothing new, since there is no earlier look for "since" to mean anything against.
+ * `asks` is the live pending-ask list the sidebar's Active Beads pane reads (`combinedAsks` in
+ * extension.ts); each stands under Answer, whatever its own bead's lifecycle node.
  */
-export function buildNowView(model: DispatchModel, lastLookAtMs: number | undefined, selectedId?: string): NowView {
+export function buildNowView(model: DispatchModel, lastLookAtMs: number | undefined, selectedId?: string, asks: readonly PendingAsk[] = []): NowView {
   const needsYouIds = activeBeadsGroupsOf(model.items).find((g) => g.node === 'needsYou')?.ids ?? [];
   const selected = nowNeighbourhood(model, selectedId);
   return {
     ...(selected ? { selected } : {}),
-    needsYou: activeBeadsNeedsYouChildren(model, needsYouIds),
+    needsYou: activeBeadsNeedsYouChildren(model, needsYouIds, asks),
     inFlight: activeBeadsNodes(model).filter((g) => IN_FLIGHT_NODES.includes(g.activeNode)),
     landed: model.landed.map((l) => ({ ...l, isNew: lastLookAtMs !== undefined && Date.parse(l.closedAt) > lastLookAtMs })),
   };

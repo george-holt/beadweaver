@@ -2,6 +2,7 @@ import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { DispatchStore } from '../dispatch/store';
 import type { SlingProgressBroadcaster } from '../dispatch/slingProgress';
+import type { AskSource } from './dispatchTrees';
 import { DispatchView, HostMessage, SpotlightRequest, buildDispatchView } from './dispatchPanelModel';
 import { esc } from './html';
 import { messageFor } from './backendMessages';
@@ -41,6 +42,8 @@ export interface DispatchPanelDeps {
   warn?: (message: string, ...items: string[]) => Thenable<string | undefined>;
   /** Where the selection, epic focus, tab and epic-map filter are kept across a reload (bw-1wr.12): the extension passes workspaceState. */
   viewState?: { get(): unknown; set(state: DispatchPanelState): void };
+  /** The live pending asks (bw-wcyn): the same `combinedAsks` the sidebar's Active Beads pane reads, folded into the Now tab's Needs you; a change re-posts. */
+  asks?: AskSource;
 }
 
 /** The Dispatch cockpit in an editor tab. One per window; showing again focuses it. */
@@ -54,6 +57,7 @@ export class DispatchPanel {
   private pending: HostMessage[] = [];
   private readonly subscription: { dispose(): void };
   private readonly slingSubscription: { dispose(): void } | undefined;
+  private readonly unsubscribeAsks: (() => void) | undefined;
   /** Read once at construction (bw-vkgh.2): fixed for this panel instance's whole lifetime, so a
    * bead landed before this open stays marked new throughout it, however many times it re-posts. */
   private readonly lastLookAt: number | undefined;
@@ -124,6 +128,7 @@ export class DispatchPanel {
     };
     this.panel.webview.html = this.html(root);
     this.subscription = deps.store.onDidChange(() => this.post());
+    this.unsubscribeAsks = deps.asks?.onDidChange(() => this.post());
     // Pending sling (bw-xuhh): the launcher's own phase text and the sling's terminal outcome, relayed as a
     // nudge -- same shape as showGraph/peek/reveal above -- for whichever surface happens to be open.
     this.slingSubscription = deps.slingProgress?.onEvent((e) =>
@@ -133,6 +138,7 @@ export class DispatchPanel {
     this.panel.onDidDispose(() => {
       this.subscription.dispose();
       this.slingSubscription?.dispose();
+      this.unsubscribeAsks?.();
       this.deps.lastLookAt.set(Date.now());
       DispatchPanel.current = undefined;
     });
@@ -171,7 +177,7 @@ export class DispatchPanel {
       this.graphScopeId = undefined;
     }
     const graphScope = hop ? { id: hop.id, ids: neighbourhoodIds(hop) } : undefined;
-    this.send({ type: 'model', view: buildDispatchView(model, selectedBeadId, focusEpicId, Date.now(), buildNowView(model, this.lastLookAt, selectedBeadId), graphScope) });
+    this.send({ type: 'model', view: buildDispatchView(model, selectedBeadId, focusEpicId, Date.now(), buildNowView(model, this.lastLookAt, selectedBeadId, this.deps.asks?.pending()), graphScope) });
     this.save();
   }
 
