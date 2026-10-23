@@ -1,38 +1,8 @@
 [
   {
-    "test": "The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProcessRunner + SessionEndChain, real bd and real git a failing verify sends the bead back to its own session",
-    "tier": "integration",
-    "bead": "bw-ggse",
-    "reason": "The same verify-retry chain as the verifyFinishedSession entry; fails beside it in runs.jsonl."
-  },
-  {
-    "test": "Uncaught error outside test suite",
-    "tier": "integration",
-    "bead": "bw-afmf",
-    "reason": "bw-fgxs decision.md, Options A."
-  },
-  {
     "test": "demo:verify-graph",
     "tier": "e2e",
     "bead": "bw-cpbw",
     "reason": "bw-fgxs decision.md, Options A. bw-mbhu fixed the stale checks (18/18 on 2026-10-21); bw-cpbw keeps the remaining offline/launch flakiness."
-  },
-  {
-    "test": "panelLifecycle: the Dispatch panel offers the sidebar's create/close/undefer/new-child/delete and the ranking-mode toggle",
-    "tier": "unit",
-    "bead": "bw-afmf",
-    "reason": "7 failures in one run (bw-fgxs decision.md, Options A)."
-  },
-  {
-    "test": "bw cli verify AC1",
-    "tier": "unit",
-    "bead": "bw-afmf",
-    "reason": "bw-fgxs decision.md, Options A."
-  },
-  {
-    "test": "beadFieldDocs saving edited text calls updateText exactly once",
-    "tier": "unit",
-    "bead": "bw-afmf",
-    "reason": "bw-fgxs decision.md, Options A."
   }
 ]
