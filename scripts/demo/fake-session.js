@@ -83,6 +83,11 @@ const SHARED_FILE = 'shared_feature.py';
  * two independently-branched beads conflict when one is rebased onto main after the other has merged.
  */
 function sessionOutput(id, bead, env) {
+  // BW_FAKE_OUTPUT (JSON, { "<id>": { file, content } }; the Dale cut's section 3, bw-dbjw.6): the bead commits exactly this file.
+  const given = env.BW_FAKE_OUTPUT ? JSON.parse(env.BW_FAKE_OUTPUT)[id] : undefined;
+  if (given) {
+    return { rel: given.file, content: given.content };
+  }
   const shared = (env.BW_FAKE_SHARED_EDIT || '').split(',').map((s) => s.trim()).filter(Boolean).includes(id);
   if (shared) {
     return { rel: SHARED_FILE, content: `# ${SHARED_FILE}\n# claimed by ${id}\ndef feature():\n    return "${id}"\n` };

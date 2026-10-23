@@ -37,6 +37,15 @@ test('BW_FAKE_ASK passes --ask through on both a launch and a resume', () => {
   assert.ok(!plan(['-p', '/bw-dispatch demo-a'], { BW_FAKE_ASK: 'demo-b' }, '/x').argv.includes('--ask'));
 });
 
+test('BW_FAKE_LIVE_ASK asks over the ask MCP server on a launch only, with the question and tool_use_id it is given (bw-dbjw.6)', () => {
+  const question = { questions: [{ question: 'q?', header: 'h', multiSelect: false, options: [{ label: 'a', description: 'b' }, { label: 'c', description: 'd' }] }] };
+  const env = { BW_FAKE_LIVE_ASK: 'demo-a', BW_FAKE_LIVE_ASK_INPUT: JSON.stringify(question), BW_FAKE_LIVE_ASK_ID: 'toolu_x' };
+  assert.deepStrictEqual(plan(['-p', '/bw-dispatch demo-a'], env, '/x').liveAsk, { input: question, toolUseId: 'toolu_x' });
+  assert.strictEqual(plan(['-p', '/bw-dispatch demo-b'], env, '/x').liveAsk, undefined);
+  assert.strictEqual(plan(['-p', '--resume', UUID, 'x'], env, String.raw`C:\w\.beads\worktrees\demo-a`).liveAsk, undefined);
+  assert.throws(() => plan(['-p', '/bw-dispatch demo-a'], { BW_FAKE_LIVE_ASK: 'demo-a' }, '/x'), /BW_FAKE_LIVE_ASK_INPUT/);
+});
+
 test('isConflictPrompt recognises a conflict-resolution session (conflictResolutionPrompt, no --resume) and nothing else', () => {
   // The real command line has gone through retry.ts's inert() first, which strips the apostrophe in "<id>'s branch"
   // down to a bare space ("demo-a s branch", not "demo-a's branch") -- this is the shape fake-claude.js actually sees.

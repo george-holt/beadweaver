@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "width": 3840,
+  "height": 2088,
+  "clicks": [
+    {
+      "t": 0.95,
+      "rect": {
+        "x": 1287,
+        "y": 99,
+        "width": 1270,
+        "height": 48
+      },
+      "label": "Beadweaver: Sling Next Eligible Bead"
+    },
+    {
+      "t": 19.315,
+      "rect": {
+        "x": 1287,
+        "y": 99,
+        "width": 1270,
+        "height": 48
+      },
+      "label": "Beadweaver: Sling Next Eligible Bead"
+    },
+    {
+      "t": 44.485,
+      "rect": {
+        "x": 114,
+        "y": 1395,
+        "width": 517,
+        "height": 48
+      },
+      "label": "Answer demo-farewell.1"
+    },
+    {
+      "t": 48.528,
+      "rect": {
+        "x": 736,
+        "y": 391,
+        "width": 28,
+        "height": 28
+      },
+      "label": "Just goodbye"
+    },
+    {
+      "t": 50.051,
+      "rect": {
+        "x": 689,
+        "y": 741,
+        "width": 243,
+        "height": 54
+      },
+      "label": "Submit answer"
+    },
+    {
+      "t": 81.851,
+      "rect": {
+        "x": 114,
+        "y": 1395,
+        "width": 517,
+        "height": 48
+      },
+      "label": "View Verify Log demo-farewell.1"
+    },
+    {
+      "t": 88.37,
+      "rect": {
+        "x": 114,
+        "y": 1443,
+        "width": 517,
+        "height": 48
+      },
+      "label": "Merge… demo-farewell.3"
+    },
+    {
+      "t": 96.487,
+      "rect": {
+        "x": 693,
+        "y": 1930,
+        "width": 141,
+        "height": 54
+      },
+      "label": "Merge"
+    }
+  ]
+}

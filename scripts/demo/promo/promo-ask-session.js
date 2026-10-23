@@ -48,15 +48,20 @@ function mcpConfigOf(argv) {
   return JSON.parse(fs.readFileSync(argv[at + 1], 'utf8')).mcpServers.bw;
 }
 
-async function main(argv) {
-  const li = argv.indexOf('--log');
-  const logFile = li >= 0 ? argv.splice(li, 2)[1] : undefined;
-  const say = (s) => {
+/** Prints `[scripted session] <s>` and, given `logFile`, appends it there too: a background session has no terminal. */
+function sayer(logFile) {
+  return (s) => {
     console.log(`[scripted session] ${s}`);
     if (logFile) fs.appendFileSync(logFile, `[scripted session ${new Date().toISOString()}] ${s}\n`);
   };
-  const id = argv[0];
-  if (!id) throw new Error('usage: promo-ask-session.js <bead-id> <permission flags> [--log <file>]');
+}
+
+/**
+ * Raises one AskUserQuestion `input` through the real ask MCP server named by `argv`'s `--mcp-config`, as
+ * `claude -p --permission-prompt-tool mcp__bw__approve` would, and resolves once the human has answered it (logging
+ * `answeredLine`). Shared with fake-claude.js's BW_FAKE_LIVE_ASK (the Dale cut's section 3, bw-dbjw.6).
+ */
+async function askOverMcp({ id, argv, input, toolUseId, say }) {
   const cfg = mcpConfigOf(argv);
   const child = spawn(cfg.command, cfg.args, { env: { ...process.env, ...cfg.env }, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
   // The server's own complaints and its exit go to the same log: a background session has no terminal to show them.
@@ -79,9 +84,18 @@ async function main(argv) {
   say(`${id}: standing in for claude "/bw-dispatch ${id}"; asking before building`);
   await call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'scripted-session', version: '1' } });
   say(`ask server ready (${cfg.command} ${cfg.args.join(' ')}, pipe ${(cfg.env || {}).BW_ASK_PIPE}); raising the question`);
-  const reply = await call('tools/call', { name: 'approve', arguments: { tool_name: 'AskUserQuestion', input: askInput(id), tool_use_id: TOOL_USE_ID } });
+  const reply = await call('tools/call', { name: 'approve', arguments: { tool_name: 'AskUserQuestion', input, tool_use_id: toolUseId } });
   say(answeredLine(reply));
   child.kill();
+  return reply;
+}
+
+async function main(argv) {
+  const li = argv.indexOf('--log');
+  const say = sayer(li >= 0 ? argv.splice(li, 2)[1] : undefined);
+  const id = argv[0];
+  if (!id) throw new Error('usage: promo-ask-session.js <bead-id> <permission flags> [--log <file>]');
+  await askOverMcp({ id, argv, input: askInput(id), toolUseId: TOOL_USE_ID, say });
   require('../fake-session').main([id]);
 }
 
@@ -93,4 +107,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { TOOL_USE_ID, askInput, answeredLine };
+module.exports = { TOOL_USE_ID, askInput, answeredLine, askOverMcp, sayer };

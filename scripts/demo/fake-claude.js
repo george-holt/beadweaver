@@ -42,6 +42,10 @@ const list = (v) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
  *   BW_FAKE_ASK=id,...                 every run (launch or resume) carries fake-session's own
  *                                        --ask <id>, which asks a question unless the bead's
  *                                        notes already carry the human's answer (bw-auda.3)
+ *   BW_FAKE_LIVE_ASK=id,...            the launch first raises BW_FAKE_LIVE_ASK_INPUT (an AskUserQuestion input, JSON)
+ *                                        as tool_use_id BW_FAKE_LIVE_ASK_ID through the real ask MCP server its
+ *                                        --mcp-config names, and waits live for the answer (bw-dbjw.6)
+ *   BW_FAKE_OUTPUT={"id":{file,content}} what the session commits (fake-session.js sessionOutput)
  */
 function plan(args, env, cwd) {
   const prompt = args[args.length - 1] ?? '';
@@ -61,7 +65,34 @@ function plan(args, env, cwd) {
   if (stay > 0) argv.push('--linger', String(stay));
   if (list(env.BW_FAKE_NOHANDOFF_ALWAYS).includes(id) || (!resume && list(env.BW_FAKE_NOHANDOFF_LAUNCH).includes(id))) argv.push('--no-handoff');
   if (list(env.BW_FAKE_ASK).includes(id)) argv.push('--ask', id);
-  return { argv, ...(resume ? { revision: prompt } : {}) };
+  let liveAsk;
+  if (!resume && list(env.BW_FAKE_LIVE_ASK).includes(id)) {
+    if (!env.BW_FAKE_LIVE_ASK_INPUT) throw new Error(`fake claude: BW_FAKE_LIVE_ASK names ${id} but BW_FAKE_LIVE_ASK_INPUT is not set`);
+    liveAsk = { input: JSON.parse(env.BW_FAKE_LIVE_ASK_INPUT), toolUseId: env.BW_FAKE_LIVE_ASK_ID || `toolu_fake_${id}` };
+  }
+  return { argv, ...(resume ? { revision: prompt } : {}), ...(liveAsk ? { liveAsk } : {}) };
+}
+
+/** Raises `p.liveAsk` over the launch's own ask server first, when there is one, then runs the session. */
+async function run(args, p) {
+  if (p.liveAsk) {
+    const { askOverMcp, sayer } = require('./promo/promo-ask-session');
+    const logFile = process.env.BW_SESSION_LOG;
+    await askOverMcp({ id: p.argv[0], argv: args, ...p.liveAsk, say: sayer(logFile) });
+    // A background session has no terminal: what the rest of it prints also goes to the same log, so a demo can see why
+    // it stopped. Appended directly: sayer prints through console.log, which this replaces.
+    if (logFile) {
+      const fs = require('node:fs');
+      for (const name of ['log', 'error']) {
+        const original = console[name].bind(console);
+        console[name] = (...a) => {
+          original(...a);
+          fs.appendFileSync(logFile, `[scripted session ${new Date().toISOString()}] ${name === 'error' ? 'error: ' : ''}${a.join(' ')}\n`);
+        };
+      }
+    }
+  }
+  main(p.argv);
 }
 
 if (require.main === module) {
@@ -72,7 +103,10 @@ if (require.main === module) {
     } else {
       const p = plan(args, process.env, process.cwd());
       if (p.revision !== undefined) process.env.BW_FAKE_REVISION = p.revision;
-      main(p.argv);
+      run(args, p).catch((err) => {
+        console.error(`[fake claude] ${err.message}`);
+        process.exitCode = 1;
+      });
     }
   } catch (err) {
     console.error(`[fake claude] ${err.message}`);
