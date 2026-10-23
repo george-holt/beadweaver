@@ -8,6 +8,7 @@
  * pair, each with the window (seconds) its Screen names (or the section heading's own range, when the
  * Screen gives none) and the narration text as spoken. One clip per beat; editing one line re-renders
  * only that clip (cacheKey over text+voice+engine, kept in narration/manifest.json beside the clips).
+ * A demo with no recorded take yet still renders and reports into <demo>/narration/, and skips the mix.
  *
  * Node runner, Python worker: this process parses, caches and reports; the actual model call is a
  * separate process (scripts/demo/tts/render.py) in the venv `npm run demo:tts-setup` builds, fed one
@@ -97,11 +98,29 @@ function parseBeats(markdown) {
   return { voice, beats };
 }
 
+/*
+ * A `(beat)` in the narration (written `*(beat)*` in the Dale script, bw-dbjw.7) is a held pause, not a word:
+ * Kokoro has no pause markup, so the text is split around it and render.py pads silence between the pieces.
+ */
+const BEAT_PAUSE_SECONDS = 1.5;
+const BEAT_MARKER_RE = /\*?\(beat\)\*?/gi;
+
+/** A beat's text -> what render.py voices: speech strings, with a number of seconds of silence at each `(beat)`, markdown emphasis dropped. */
+function speechParts(text) {
+  const parts = [];
+  text.split(BEAT_MARKER_RE).forEach((piece, i) => {
+    if (i > 0) parts.push(BEAT_PAUSE_SECONDS);
+    const speech = piece.replace(/\*([^*]+)\*/g, '$1').replace(/\s+/g, ' ').trim();
+    if (speech) parts.push(speech);
+  });
+  return parts;
+}
+
 /* ---------- cache ---------- */
 
-/** sha256 over the clip's identity: its text, the voice reading it and the engine that rendered it. */
-function cacheKey({ text, voice, engine }) {
-  return crypto.createHash('sha256').update(JSON.stringify({ text, voice, engine })).digest('hex');
+/** sha256 over the clip's identity: its text (and the parts voiced from it), the voice reading it and the engine that rendered it. */
+function cacheKey({ text, parts, voice, engine }) {
+  return crypto.createHash('sha256').update(JSON.stringify({ text, parts, voice, engine })).digest('hex');
 }
 
 function manifestPath(narrationDir) {
@@ -162,7 +181,7 @@ function defaultRun(input) {
   return spawnSync(python, [RENDER_SCRIPT], { input, encoding: 'utf8', maxBuffer: 1024 * 1024 * 64 });
 }
 
-/** `requests`: [{ text, voice, out }] -> [{ out, duration }], in the same order. Loads the model once for the whole batch. */
+/** `requests`: [{ text | parts, voice, out }] -> [{ out, duration }], in the same order. Loads the model once for the whole batch. */
 function renderClips(requests, { run = defaultRun } = {}) {
   if (requests.length === 0) return [];
   const input = requests.map((r) => JSON.stringify(r)).join('\n') + '\n';
@@ -199,25 +218,39 @@ function latestTake(demoDir) {
   return Math.max(...nums);
 }
 
-function main(argv, log = console.log, demosDir = DEMOS_DIR) {
+/**
+ * Where a run's clips go and what they are mixed onto: the given (or latest) take's narration/ and its
+ * recording.mp4; or, for a demo with no take-N yet (the script voiced before any filming, bw-dbjw.7),
+ * <demo>/narration/ and no video, so the run renders and reports but does not mix.
+ */
+function narrationTarget(demoDir, takeArg) {
+  const hasTake = fs.existsSync(demoDir) && fs.readdirSync(demoDir, { withFileTypes: true }).some((e) => e.isDirectory() && /^take-\d+$/.test(e.name));
+  if (takeArg == null && !hasTake) return { narrationDir: path.join(demoDir, 'narration'), videoPath: null };
+  const takeDir = path.join(demoDir, `take-${takeArg ?? latestTake(demoDir)}`);
+  const videoPath = path.join(takeDir, 'recording.mp4');
+  if (!fs.existsSync(videoPath)) throw new Error(`no recording.mp4 in ${takeDir}; this take has not been captured yet`);
+  return { narrationDir: path.join(takeDir, 'narration'), videoPath };
+}
+
+function main(argv, log = console.log, demosDir = DEMOS_DIR, { run } = {}) {
   const { demo, take: takeArg, voice: voiceOverride } = parseArgs(argv);
   if (!demo) throw new Error('usage: demo:narrate -- <demo> [--take <n>] [--voice <name>]');
   const demoDir = path.join(demosDir, demo);
   const scriptPath = path.join(demoDir, 'script.md');
   if (!fs.existsSync(scriptPath)) throw new Error(`no script.md for demo "${demo}": ${scriptPath}`);
-  const take = takeArg ?? latestTake(demoDir);
-  const takeDir = path.join(demoDir, `take-${take}`);
-  const videoPath = path.join(takeDir, 'recording.mp4');
-  if (!fs.existsSync(videoPath)) throw new Error(`no recording.mp4 in ${takeDir}; this take has not been captured yet`);
-  const narrationDir = path.join(takeDir, 'narration');
+  const { narrationDir, videoPath } = narrationTarget(demoDir, takeArg);
 
   const parsed = parseBeats(fs.readFileSync(scriptPath, 'utf8'));
   const voice = voiceOverride ?? parsed.voice ?? DEFAULT_VOICE;
-  const beats = parsed.beats.map((b) => ({
-    ...b,
-    file: `${String(b.index).padStart(2, '0')}-${b.slug}.wav`,
-    key: cacheKey({ text: b.text, voice, engine: ENGINE }),
-  }));
+  const beats = parsed.beats.map((b) => {
+    const parts = speechParts(b.text);
+    return {
+      ...b,
+      parts,
+      file: `${String(b.index).padStart(2, '0')}-${b.slug}.wav`,
+      key: cacheKey({ text: b.text, parts, voice, engine: ENGINE }),
+    };
+  });
   if (beats.length === 0) throw new Error(`no Narration beats found in ${scriptPath}`);
 
   const manifest = loadManifest(narrationDir);
@@ -225,7 +258,8 @@ function main(argv, log = console.log, demosDir = DEMOS_DIR) {
   log(`${beats.length} beat(s); ${toRender.length} clip(s) to render, ${beats.length - toRender.length} cache hit`);
 
   const rendered = renderClips(
-    toRender.map((b) => ({ text: b.text, voice, out: path.join(narrationDir, b.file) })),
+    toRender.map((b) => ({ parts: b.parts, voice, out: path.join(narrationDir, b.file) })),
+    run ? { run } : undefined,
   );
   rendered.forEach((r, i) => {
     const b = toRender[i];
@@ -238,7 +272,11 @@ function main(argv, log = console.log, demosDir = DEMOS_DIR) {
   log('Timing report:');
   log(formatTimingReport(rows));
 
-  const narratedPath = path.join(takeDir, 'recording-narrated.mp4');
+  if (!videoPath) {
+    log(`no take yet: clips in ${narrationDir}, nothing mixed`);
+    return { beats: withDurations, rows, narratedPath: null };
+  }
+  const narratedPath = path.join(path.dirname(videoPath), 'recording-narrated.mp4');
   rec.mixAudio({
     output: narratedPath,
     video: videoPath,
@@ -258,7 +296,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  parseTimecode, kebab, parseBeats, cacheKey, loadManifest, saveManifest, manifestPath,
+  parseTimecode, kebab, parseBeats, speechParts, cacheKey, loadManifest, saveManifest, manifestPath,
   clipsNeedingRender, timingReport, formatTimingReport, renderClips, defaultRun,
-  parseArgs, latestTake, main, DEFAULT_VOICE, ENGINE,
+  parseArgs, latestTake, narrationTarget, main, DEFAULT_VOICE, ENGINE, BEAT_PAUSE_SECONDS,
 };

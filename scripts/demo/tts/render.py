@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """JSON-lines render worker for scripts/demo/run-narrate.js (bw-dsnw).
 
-Reads one JSON object per line from stdin: {"text": str, "voice": str, "out": path}. Renders
+Reads one JSON object per line from stdin: {"text": str, "voice": str, "out": path}, or "parts"
+in place of "text" -- speech strings and numbers of seconds of silence (a `(beat)`, bw-dbjw.7). Renders
 each with Kokoro-82M (GPU when the venv's torch has CUDA, else CPU) and writes the clip to `out`
 as a 24kHz WAV. Writes one JSON line per request to stdout, in the same order: {"out", "duration"}
 on success, {"error": message} on failure for that one clip (a bad voice name, say) -- the worker
@@ -41,12 +42,24 @@ def _pipeline(voice):
     return _pipelines[lang_code]
 
 
-def render(text, voice, out):
-    pipeline = _pipeline(voice)
-    chunks = [audio for _, _, audio in pipeline(text, voice=voice)]
+def _speech(text, voice):
+    chunks = [audio for _, _, audio in _pipeline(voice)(text, voice=voice)]
     if not chunks:
         raise RuntimeError(f'kokoro produced no audio for voice {voice!r}')
-    audio = torch.cat(chunks) if len(chunks) > 1 else chunks[0]
+    return chunks
+
+
+def render(parts, voice, out):
+    """`parts`: speech strings and numbers (seconds of silence, a script's `(beat)`), voiced in order into one clip."""
+    chunks = []
+    for part in parts:
+        if isinstance(part, str):
+            chunks.extend(_speech(part, voice))
+        else:
+            chunks.append(torch.zeros(int(round(part * SAMPLE_RATE))))
+    if not chunks:
+        raise RuntimeError('nothing to render')
+    audio = torch.cat([c.detach().cpu().float() for c in chunks]) if len(chunks) > 1 else chunks[0]
     audio = audio.detach().cpu().numpy()
     out_dir = os.path.dirname(out)
     if out_dir:
@@ -62,7 +75,8 @@ def main():
             continue
         request = json.loads(line)
         try:
-            duration = render(request['text'], request['voice'], request['out'])
+            parts = request['parts'] if 'parts' in request else [request['text']]
+            duration = render(parts, request['voice'], request['out'])
             _emit({'out': request['out'], 'duration': duration})
         except Exception as e:  # noqa: BLE001 - one bad clip must not kill the batch
             _emit({'error': f"{request.get('out', '?')}: {e}"})

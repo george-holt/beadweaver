@@ -1353,13 +1353,22 @@ nothing; and `take-<n>/recording-narrated.mp4` (video and any existing subtitle 
 from `recording.mp4`, this run's narration mixed in as a new AAC track, each clip delayed to its own
 beat's start). `recording.mp4` itself is never modified — takes are never overwritten (bw-ujmx) — so a
 re-narrated take is always a second file next to the first. The runner's own voice is `af_heart` unless
-the script sets a `voice:` line near its top, or `--voice` overrides it for auditioning.
+the script sets a `voice:` line near its top, or `--voice` overrides it for auditioning. A demo with no
+take yet (the script voiced before any filming, bw-dbjw.7) renders and reports into
+`docs/demos/<demo>/narration/` instead and mixes nothing; `--take <n>` still requires that take's
+`recording.mp4`.
+
+**Pauses.** A `(beat)` in a narration line (`*(beat)*` in markdown) is held silence, 1.5s
+(`BEAT_PAUSE_SECONDS`), not a spoken word: Kokoro has no pause markup, so `speechParts` splits the text
+around it and `scripts/demo/tts/render.py` pads zeros between the pieces. Markdown emphasis (`*work*`) is
+dropped before voicing.
 
 **The timing report is the point.** Every run prints each beat's clip length against its window and
 flags an `OVERRUN` with the seconds over — the mechanical form of the flagship script's rule that
 voice-over replaces subtitles "only once the timing holds" (`docs/demos/flagship/script.md:15-17`).
 `npm run test:scripts` covers the parser, the cache key and the timing report
-(`scripts/demo/narrate.test.js`) and the audio-mix ffmpeg arguments (`scripts/demo/recorder.test.js`);
+(`scripts/demo/narrate.test.js`), the pause marker and the no-take run (`scripts/demo/run-narrate.test.js`)
+and the audio-mix ffmpeg arguments (`scripts/demo/recorder.test.js`);
 an end-to-end render-and-mux test runs too, skipped when the tts venv or ffmpeg isn't present.
 
 ## The clean-install check

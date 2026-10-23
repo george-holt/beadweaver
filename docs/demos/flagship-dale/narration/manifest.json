@@ -1,0 +1,50 @@
+{
+  "01-cold-open.wav": {
+    "key": "fba35f4394d0e5c7fed173e37b3cdbead40009e01fe8a47fb3a54852da812e8a",
+    "duration": 21.05
+  },
+  "02-the-terminals.wav": {
+    "key": "b006ec8ccdd0bba610ae13c22bde56ddb0f49fa43bd641b6d1a431bae12ed942",
+    "duration": 48.85
+  },
+  "03-the-terminals.wav": {
+    "key": "bc0241069e400e683d7e1ccb7cb6f4a0f0d8a1b32e1f2f1e4c7dc9a1d9b7848f",
+    "duration": 24.775
+  },
+  "04-the-drafts.wav": {
+    "key": "4fedb0cf512801594a59193b681e92c942520530e44b82f33cb2663e6220562f",
+    "duration": 17.325
+  },
+  "05-the-drafts.wav": {
+    "key": "79eb6b1caff2f06db942fc823e31c8988e3c081a44017d9f7273860d1a756981",
+    "duration": 26.025
+  },
+  "06-the-drafts.wav": {
+    "key": "e16f14f7364954dadd5470f201c7a6747d4c9e951242689bd3362f6e3eeebf25",
+    "duration": 16.075
+  },
+  "07-the-drafts.wav": {
+    "key": "65e97d1c47b95644e2c197b196c708b89f3359f8b0a819e513abaed631c626c8",
+    "duration": 18.175
+  },
+  "08-the-team.wav": {
+    "key": "abeb29aa93ae1233714ef157a1c5c2731fa7992de557a753ce68374217084f74",
+    "duration": 20.275
+  },
+  "09-the-team.wav": {
+    "key": "08e85522112ca39e9615b3730d8bb1b87100f222dd6d61a9ce270afb5b9219b9",
+    "duration": 34.325
+  },
+  "10-the-team.wav": {
+    "key": "cc74d56b02e19548512d561f13231f75c34619974a9bcbe2ffd576fd57dda770",
+    "duration": 26.675
+  },
+  "11-the-team.wav": {
+    "key": "8ffb5b4cdabcf9ee9b5a2d40efbb586143534f090a1cb8bb6b0725ff107ad3e9",
+    "duration": 33.675
+  },
+  "12-ending.wav": {
+    "key": "ff78c7f1c9860b1c3fd7dcb3fb486d11c7ac05df38c11077445c8ddd338e2fca",
+    "duration": 48.6
+  }
+}

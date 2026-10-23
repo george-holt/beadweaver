@@ -273,7 +273,8 @@ Ready. Hold on it.
   them in the edit rather than tightening to the timing marks. Voiced by Kokoro's `bm_george`
   (British English, male), set by the `voice:` line at the top of this file and read by
   `npm run demo:narrate -- flagship-dale` (`scripts/demo/run-narrate.js`); `--voice` overrides it
-  for one run.
+  for one run. The `*(beat)*` at 2:25 is voiced as a held 1.5s silence, not read out; the first
+  render and its timing report are in [narration/](narration/README.md).
 - **Choreography:** the narrator usually runs a half-beat ahead of the cursor, so the click lands
   just after the line describing it. The two deviations, the early Sling (1:28) and the drift
   toward the terminals that aren't there (2:25), are the only beats where the cursor disobeys;
