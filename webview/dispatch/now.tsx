@@ -182,7 +182,7 @@ function UpNextStrip({
                 <span class="now-upnext-title" title={`${c.id} ${c.title}`}>
                   #{c.rank} {c.title}
                 </span>
-                <button class={busy ? 'pending-sling' : ''} aria-busy={busy} aria-disabled={busy} onClick={() => onSling(c.id)}>
+                <button class={busy ? 'primary pending-sling' : 'primary'} aria-busy={busy} aria-disabled={busy} onClick={() => onSling(c.id)}>
                   {busy ? (
                     <>
                       <span class="codicon codicon-sync spin codicon-modifier-spin" aria-hidden="true" /> Slinging…

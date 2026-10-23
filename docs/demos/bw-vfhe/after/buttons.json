@@ -1,0 +1,1650 @@
+[
+  {
+    "tab": "Now",
+    "background": "rgb(239, 135, 115)",
+    "border": "none rgb(255, 255, 255)",
+    "cls": "seg attn-act grp-you",
+    "text": "2Needs you",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "color(srgb 0.358431 0.360196 0.361961)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "seg attn-glance grp-yours",
+    "text": "1Yours",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "color(srgb 0.22549 0.3 0.231373)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-ready",
+    "text": "18Ready",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "color(srgb 0.231373 0.234314 0.237255)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-blocked",
+    "text": "46Blocked",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "color(srgb 0.231373 0.234314 0.237255)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-plan",
+    "text": "10Needs planning",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(41, 122, 160)",
+    "cls": "create-issue secondary",
+    "text": "Create Issue…",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(41, 122, 160)",
+    "cls": "go-to-bead secondary",
+    "text": "Go to bead",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgb(41, 122, 160)",
+    "border": "solid rgb(41, 122, 160)",
+    "cls": "sling",
+    "text": "Sling…",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "",
+    "text": "Now",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "",
+    "text": "Dispatch",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "",
+    "text": "Epic map",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "now-row",
+    "text": "demo-eng4 Honorific rulesP2 · Waiting on",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "now-row",
+    "text": "demo-eng3 Name normalisationIn progress ",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "now-row",
+    "text": "demo-play2 Translate text to Morse codeR",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "now-row now-landed-row",
+    "text": "demo-bug3 Greeting crashes on a blank na",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "now-row now-landed-row",
+    "text": "demo-cli1 Argument parser rewritenow · u",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "now-row now-landed-row",
+    "text": "demo-eng1 Define the greeting data model",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "now-row now-landed-row",
+    "text": "demo-eng2 Template renderernow · unblock",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "now-row now-landed-row",
+    "text": "demo-rel01 Freeze the feature branchnow",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "now-row now-landed-row",
+    "text": "demo-rel02 Bump the versionnow",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "now-row now-landed-row",
+    "text": "demo-rel03 Update the changelognow",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "now-row now-landed-row",
+    "text": "demo-rel04 Run unit testsnow",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "now-row now-landed-row",
+    "text": "demo-rel05 Run integration testsnow",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "now-row now-landed-row",
+    "text": "demo-rel06 Lint and type-checknow · unbl",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "now-row now-landed-row",
+    "text": "demo-spike1 Evaluate the ICU message for",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgb(41, 122, 160)",
+    "border": "solid rgb(41, 122, 160)",
+    "cls": "primary",
+    "text": "Sling",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgb(41, 122, 160)",
+    "border": "solid rgb(41, 122, 160)",
+    "cls": "primary",
+    "text": "Sling",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgb(41, 122, 160)",
+    "border": "solid rgb(41, 122, 160)",
+    "cls": "primary",
+    "text": "Sling",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgb(41, 122, 160)",
+    "border": "solid rgb(41, 122, 160)",
+    "cls": "primary",
+    "text": "Sling",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgb(41, 122, 160)",
+    "border": "solid rgb(41, 122, 160)",
+    "cls": "primary",
+    "text": "Sling",
+    "unstyled": false
+  },
+  {
+    "tab": "Now",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(41, 122, 160)",
+    "cls": "secondary",
+    "text": "Sling…",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgb(239, 135, 115)",
+    "border": "none rgb(255, 255, 255)",
+    "cls": "seg attn-act grp-you",
+    "text": "2Needs you",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.358431 0.360196 0.361961)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "seg attn-glance grp-yours",
+    "text": "1Yours",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.22549 0.3 0.231373)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-ready",
+    "text": "18Ready",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.231373 0.234314 0.237255)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-blocked",
+    "text": "46Blocked",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.231373 0.234314 0.237255)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-plan",
+    "text": "10Needs planning",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(41, 122, 160)",
+    "cls": "create-issue secondary",
+    "text": "Create Issue…",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(41, 122, 160)",
+    "cls": "go-to-bead secondary",
+    "text": "Go to bead",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgb(41, 122, 160)",
+    "border": "solid rgb(41, 122, 160)",
+    "cls": "sling",
+    "text": "Sling…",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "",
+    "text": "Now",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "",
+    "text": "Dispatch",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "",
+    "text": "Epic map",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "reset-order",
+    "text": "Reset to suggested",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "toggle-ranking-mode",
+    "text": "Toggle Ranking Mode",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.0796079 0.114902 0.133333)",
+    "border": "solid rgb(41, 122, 160)",
+    "cls": "epic",
+    "text": "∗ All epics",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "handle",
+    "text": "Move demo-a11y (drag, or Alt+Up or Alt+D",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "epic stripe-orange",
+    "text": "demo-a11y P1 Accessibility",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "epic-open",
+    "text": "Open demo-a11y on its own",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "handle",
+    "text": "Move demo-cli (drag, or Alt+Up or Alt+Do",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "epic stripe-purple",
+    "text": "demo-cli P1 CLI polish",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.22549 0.3 0.231373)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-ready",
+    "text": "1Ready",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.231373 0.234314 0.237255)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-blocked",
+    "text": "3Blocked",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.231373 0.234314 0.237255)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-plan",
+    "text": "1Needs planning",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "epic-open",
+    "text": "Open demo-cli on its own",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "handle",
+    "text": "Move demo-doc (drag, or Alt+Up or Alt+Do",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "epic stripe-neutral",
+    "text": "demo-doc P1 Documentation",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.231373 0.234314 0.237255)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-blocked",
+    "text": "6Blocked",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "epic-open",
+    "text": "Open demo-doc on its own",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "handle",
+    "text": "Move demo-eng (drag, or Alt+Up or Alt+Do",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "epic stripe-orange",
+    "text": "demo-eng P1 Greeting engine",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgb(239, 135, 115)",
+    "border": "none rgb(255, 255, 255)",
+    "cls": "seg attn-act grp-you",
+    "text": "1Needs you",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.358431 0.360196 0.361961)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "seg attn-glance grp-yours",
+    "text": "1Yours",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.22549 0.3 0.231373)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-ready",
+    "text": "1Ready",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.231373 0.234314 0.237255)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-blocked",
+    "text": "3Blocked",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "epic-open",
+    "text": "Open demo-eng on its own",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "handle",
+    "text": "Move demo-i18n (drag, or Alt+Up or Alt+D",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "epic stripe-purple",
+    "text": "demo-i18n P1 Localisation",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.231373 0.234314 0.237255)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-blocked",
+    "text": "7Blocked",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "epic-open",
+    "text": "Open demo-i18n on its own",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "handle",
+    "text": "Move demo-obs (drag, or Alt+Up or Alt+Do",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "epic stripe-neutral",
+    "text": "demo-obs P1 Observability",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.22549 0.3 0.231373)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-ready",
+    "text": "2Ready",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.231373 0.234314 0.237255)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-blocked",
+    "text": "4Blocked",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "epic-open",
+    "text": "Open demo-obs on its own",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "handle",
+    "text": "Move demo-play (drag, or Alt+Up or Alt+D",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "epic stripe-orange",
+    "text": "demo-play P1 Greeting toys (ready to sli",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgb(239, 135, 115)",
+    "border": "none rgb(255, 255, 255)",
+    "cls": "seg attn-act grp-you",
+    "text": "1Needs you",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.22549 0.3 0.231373)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-ready",
+    "text": "9Ready",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.231373 0.234314 0.237255)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-blocked",
+    "text": "3Blocked",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.231373 0.234314 0.237255)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-plan",
+    "text": "1Needs planning",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "epic-open",
+    "text": "Open demo-play on its own",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "handle",
+    "text": "Move demo-plugin (drag, or Alt+Up or Alt",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "epic stripe-purple",
+    "text": "demo-plugin P1 Plugin system",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.231373 0.234314 0.237255)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-plan",
+    "text": "6Needs planning",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "epic-open",
+    "text": "Open demo-plugin on its own",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "handle",
+    "text": "Move demo-rel (drag, or Alt+Up or Alt+Do",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "epic stripe-neutral",
+    "text": "demo-rel P1 Release ladder",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.231373 0.234314 0.237255)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-blocked",
+    "text": "18Blocked",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "epic-open",
+    "text": "Open demo-rel on its own",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "handle",
+    "text": "Move demo-telem (drag, or Alt+Up or Alt+",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "epic stripe-orange",
+    "text": "demo-telem P1 Opt-in usage telemetry",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "epic-open",
+    "text": "Open demo-telem on its own",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "handle",
+    "text": "Move demo-trace (drag, or Alt+Up or Alt+",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "epic stripe-purple",
+    "text": "demo-trace P1 Request tracing",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.22549 0.3 0.231373)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-ready",
+    "text": "3Ready",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.231373 0.234314 0.237255)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-blocked",
+    "text": "1Blocked",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "epic-open",
+    "text": "Open demo-trace on its own",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(255, 255, 255, 0.13)",
+    "border": "solid rgba(57, 148, 188, 0.7)",
+    "cls": "",
+    "text": "Graph",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "",
+    "text": "Dependencies",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "",
+    "text": "Focus",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "",
+    "text": "Matrix",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "",
+    "text": "Beads",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "secondary critical-toggle",
+    "text": "Critical path",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "secondary fit",
+    "text": "Fit",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-ready state-ready",
+    "text": "Readydemo-cli2The --shout flag",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 2demo-cli5Shell completions",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 1demo-cli3The --lang flag",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-deferred",
+    "text": "Deferreddemo-cli6Interactive mode",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "dashed rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-plan state-draft",
+    "text": "Draft · approvedemo-cli4Colour output",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 1demo-doc1API reference",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 1demo-doc5Contributor guide",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 2demo-doc3CLI man page",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 5demo-doc6Build the docs site",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 2demo-doc2Localisation guide",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 2demo-doc4Migration guide",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-ready state-ready",
+    "text": "Readydemo-eng7Profile greeting benchmark",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.239137 0.185412 0.177804)",
+    "border": "solid rgb(239, 135, 115)",
+    "cls": "card attn-act grp-you state-needs-input",
+    "text": "Waiting on you · Questiondemo-eng4Honori",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgb(32, 33, 34)",
+    "border": "dotted rgb(85, 85, 85)",
+    "cls": "card attn-glance grp-yours state-outside",
+    "text": "Outsidedemo-eng3Name normalisation",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 2demo-eng5Time-of-day greetin",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 1demo-eng6Greeting cache",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 1demo-eng8Remove the legacy g",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 1demo-i18n1Message catalog fo",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 2demo-i18n2Locale detection",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 3demo-i18n3Plural and gender ",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 3demo-i18n6Locale fallback ch",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 2demo-i18n4Right-to-left rend",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 2demo-i18n5Translation review",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 4demo-i18n7Ship the locale pa",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-ready state-ready",
+    "text": "Readydemo-obs1Structured logging",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-ready state-ready",
+    "text": "Readydemo-obs6Greeting regression suite",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 1demo-obs2Greeting metrics",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 1demo-obs3Trace greeting late",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 2demo-obs4Dashboard",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 1demo-obs5Alert thresholds",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-ready state-ready",
+    "text": "Readydemo-play9Count the words in a text",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-ready state-ready",
+    "text": "Readydemo-play1Add a wave() greeting",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-ready state-ready",
+    "text": "Readydemo-play3Add a ROT13 cipher",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-ready state-ready",
+    "text": "Readydemo-play13Add a mascot to the gree",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-ready state-ready",
+    "text": "Readydemo-play4Translate text to Pig Lat",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-ready state-ready",
+    "text": "Readydemo-play6Add FizzBuzz",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-ready state-ready",
+    "text": "Readydemo-play8Detect palindromes",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-ready state-ready",
+    "text": "Readydemo-play5Convert numbers to Roman ",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-ready state-ready",
+    "text": "Readydemo-play7Build acronyms from phras",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "color(srgb 0.239137 0.185412 0.177804)",
+    "border": "solid rgb(239, 135, 115)",
+    "cls": "card attn-act grp-you state-awaiting-merge",
+    "text": "Ready to mergedemo-play2Translate text t",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 1demo-play10Rank the most fre",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 1demo-play11Format a word-fre",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 1demo-play12Add a word-count ",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "dashed rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-plan state-gated",
+    "text": "No criteriademo-play14Tidy the comments ",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "dashed rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-plan state-draft",
+    "text": "Draft · approvedemo-plug1Design the plug",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "dashed rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-plan state-draft",
+    "text": "Draft · approvedemo-plug2Plugin loader",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "dashed rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-plan state-draft",
+    "text": "Draft · approvedemo-plug3Plugin sandboxi",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "dashed rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-plan state-draft",
+    "text": "Draft · approvedemo-plug4Sample plugin",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "dashed rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-plan state-draft",
+    "text": "Draft · approvedemo-plug5Plugin author g",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "dashed rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-plan state-draft",
+    "text": "Draft · approvedemo-plug6Plugin registry",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 5demo-rel18Performance regres",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 5demo-rel13Build the docs",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 5demo-rel12Verify the locale ",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 3demo-rel07Build the sdist",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 4demo-rel08Build the wheel",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 4demo-rel09Smoke-test the whe",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 4demo-rel10Sign the artifacts",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 4demo-rel11Generate the SBOM",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 4demo-rel14Stage to the test ",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 4demo-rel15Install from the t",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 4demo-rel16Run the platform m",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 4demo-rel17Security scan",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 4demo-rel19Write the release ",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 4demo-rel20Tag the release",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 4demo-rel21Publish to the ind",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 4demo-rel22Verify the publish",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 4demo-rel23Announce the relea",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 4demo-rel24Post-release retro",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-ready state-ready",
+    "text": "Readydemo-trace1Propagate trace ids",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-ready state-ready",
+    "text": "Readydemo-trace1aTrace id in the greetin",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-ready state-ready",
+    "text": "Readydemo-trace1bTrace id in log lines",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 1demo-trace2Sample and export",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-ready state-ready",
+    "text": "Readydemo-bug1Crash on an empty name",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-ready state-ready",
+    "text": "Readydemo-spike2Rewrite the greeting cac",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-blocked state-waiting",
+    "text": "Blocked by 1demo-bug2Greeting cache retu",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "dashed rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-plan state-gated",
+    "text": "Needs designdemo-idea1Voice greetings (t",
+    "unstyled": false
+  },
+  {
+    "tab": "Dispatch",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "dashed rgb(42, 43, 44)",
+    "cls": "card attn-ignore grp-plan state-gated",
+    "text": "Needs decisiondemo-idea2Where should gre",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgb(239, 135, 115)",
+    "border": "none rgb(255, 255, 255)",
+    "cls": "seg attn-act grp-you",
+    "text": "2Needs you",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "color(srgb 0.358431 0.360196 0.361961)",
+    "border": "none rgb(191, 191, 191)",
+    "cls": "seg attn-glance grp-yours",
+    "text": "1Yours",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "color(srgb 0.22549 0.3 0.231373)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-ready",
+    "text": "18Ready",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "color(srgb 0.231373 0.234314 0.237255)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-blocked",
+    "text": "46Blocked",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "color(srgb 0.231373 0.234314 0.237255)",
+    "border": "none rgb(140, 140, 140)",
+    "cls": "seg attn-ignore grp-plan",
+    "text": "10Needs planning",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(41, 122, 160)",
+    "cls": "create-issue secondary",
+    "text": "Create Issue…",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(41, 122, 160)",
+    "cls": "go-to-bead secondary",
+    "text": "Go to bead",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgb(41, 122, 160)",
+    "border": "solid rgb(41, 122, 160)",
+    "cls": "sling",
+    "text": "Sling…",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "",
+    "text": "Now",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "",
+    "text": "Dispatch",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgba(0, 0, 0, 0)",
+    "cls": "",
+    "text": "Epic map",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgb(41, 122, 160)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "filter",
+    "text": "All 11",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "filter",
+    "text": "In flight 2",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "filter",
+    "text": "Has eligible 5",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card stripe-orange live-none",
+    "text": "1demo-a11y AccessibilityMake greet usabl",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card stripe-purple live-none",
+    "text": "2demo-cli CLI polishCLI polish. Fixture ",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card stripe-neutral live-none",
+    "text": "3demo-doc DocumentationDocumentation. Fi",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "dashed rgb(87, 163, 248)",
+    "cls": "card stripe-orange live-parked",
+    "text": "4demo-eng Greeting engineGreeting engine",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card stripe-purple live-none",
+    "text": "5demo-i18n LocalisationLocalisation. Fix",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card stripe-neutral live-none",
+    "text": "6demo-obs ObservabilityObservability. Fi",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "dashed rgb(87, 163, 248)",
+    "cls": "card stripe-orange live-parked",
+    "text": "7demo-play Greeting toys (ready to sling",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card stripe-purple live-none",
+    "text": "8demo-plugin Plugin systemLet third part",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card stripe-neutral live-none",
+    "text": "9demo-rel Release ladderRelease ladder. ",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card stripe-orange live-none",
+    "text": "10demo-telem Opt-in usage telemetryAnony",
+    "unstyled": false
+  },
+  {
+    "tab": "Epic map",
+    "background": "rgba(0, 0, 0, 0)",
+    "border": "solid rgb(42, 43, 44)",
+    "cls": "card stripe-purple live-none",
+    "text": "11demo-trace Request tracingRequest trac",
+    "unstyled": false
+  }
+]

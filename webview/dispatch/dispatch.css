@@ -130,6 +130,35 @@ button {
   cursor: pointer;
 }
 
+/* Base filled buttons (bw-vfhe): a bare `primary` or `secondary` button gets VS Code's button look rather than the
+   browser's. strip.css styles button.secondary for the sidebar strip only; this bundle never loads it. :where()
+   keeps these at zero specificity, so every scoped rule (.actions .secondary, .create-issue, ...) still wins. */
+:where(button.primary, button.secondary) {
+  padding: 3px 8px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: var(--r-button);
+  color: var(--vscode-button-foreground);
+  background: var(--button);
+}
+
+:where(button.primary):hover {
+  background: var(--vscode-button-hoverBackground);
+}
+
+:where(button.secondary) {
+  color: var(--button-secondary-fg);
+  background: var(--button-secondary);
+}
+
+:where(button.secondary):hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+:where(button.primary, button.secondary):is(:disabled, [aria-disabled='true']) {
+  opacity: 0.5;
+  cursor: default;
+}
+
 h1,
 h2 {
   margin: 0;
