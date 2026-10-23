@@ -6,8 +6,8 @@ import { BdBackend } from '../../../backend/bdBackend';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { CARD_H, CARD_W, LANE_COLUMN_X, LaneInput, PlacedLane, PlacedTile, buildLanesView, laneInputs, layoutLanes } from '../../../views/dispatchGraphModel';
-import { EDGE_MARGIN, Route, Seg, fromStub, routeEdge, toStub } from '../../../views/dispatchEdges';
-import { scoreFixture } from '../../../views/edgeMetrics';
+import { CORNER_R, EDGE_MARGIN, MIN_SEPARATION, Route, Seg, fromStub, routeEdge, routeEdges, toStub } from '../../../views/dispatchEdges';
+import { pairAmbiguity, scoreFixture } from '../../../views/edgeMetrics';
 import { buildEdgeFixtures } from '../../fixtures/edges/fixtures';
 import { LIVE_SESSIONS, NOW } from '../dispatch/model/fixture';
 
@@ -291,7 +291,119 @@ suite("crossEpicStubs: at rest, a cross-epic edge's stubs never reach another la
   });
 });
 
-/** Crossings recorded for each gallery fixture before this bead (bw-gkqm.2, docs/design/dispatch-views.md "Edge quality baseline"): the floor AC2 checks against. */
+suite('bundling: mates share a trunk and split visibly, unrelated edges never share a run (bw-gkqm.9)', () => {
+  const X = LANE_COLUMN_X;
+  /** The flat run across column `col` (cx-6 to cx+CW+6), as its y. */
+  const runY = (r: Route, col: number): number | undefined => r.segments.find((s) => s.flat && s.p0.x === X[col] - 6 && s.p3.x === X[col] + CARD_W + 6 && s.p0.y === s.p3.y)?.p0.y;
+
+  // s in In flight at y 100 (mid 133) fans out to t1 (Later, y 100) and t2 (Later, y 300), skipping Next, where card x
+  // at y 120 blocks y 108..198. The nearest clear line across Next is x's top margin, y 108 (25px off, against 65 below).
+  // Before bundling, t1 took y 108 and t2 was pushed to a lane a few px above it: two near-parallel lines.
+  const fanOut = (): Map<string, PlacedTile> =>
+    new Map<string, PlacedTile>([
+      ['s', { x: X[1], y: 100 }],
+      ['x', { x: X[2], y: 120 }],
+      ['t1', { x: X[3], y: 100 }],
+      ['t2', { x: X[3], y: 300 }],
+    ]);
+  const ends = (s: Seg): [boolean, Pt, Pt] => [s.flat, s.p0, s.p3];
+
+  test('AC1: a fan-out shares one trunk -- the same segments up to and across Next at y 108, not parallel lines', () => {
+    const routes = routeEdges([{ from: 's', to: 't1' }, { from: 's', to: 't2' }], fanOut());
+    const a = routes.get('s>t1')!;
+    const b = routes.get('s>t2')!;
+    assert.strictEqual(runY(a, 2), 108);
+    assert.strictEqual(runY(b, 2), 108);
+    // Up s's right edge to 118, round onto y 108 (radius CORNER_R = 10), along it to Next's left pad, then across Next to 738.
+    assert.deepStrictEqual(
+      a.segments.slice(0, 4).map(ends),
+      [
+        [true, { x: 446, y: 133 }, { x: 446, y: 108 + CORNER_R }],
+        [false, { x: 446, y: 108 + CORNER_R }, { x: 446 + CORNER_R, y: 108 }],
+        [true, { x: 446 + CORNER_R, y: 108 }, { x: 518, y: 108 }],
+        [true, { x: 518, y: 108 }, { x: 738, y: 108 }],
+      ],
+    );
+    assert.deepStrictEqual(b.segments.slice(0, 4), a.segments.slice(0, 4));
+    assert.strictEqual(pairAmbiguity({ from: 's', to: 't1', route: a }, { from: 's', to: 't2', route: b }), undefined);
+  });
+
+  test('AC2: the split is rounded and sits where the paths diverge -- t2 turns off at x 798, the last x clear of t1\'s card margin', () => {
+    const routes = routeEdges([{ from: 's', to: 't1' }, { from: 's', to: 't2' }], fanOut());
+    const a = routes.get('s>t1')!;
+    const b = routes.get('s>t2')!;
+    const turn = X[3] - EDGE_MARGIN; // 798: one px further and t2's drop would be inside t1's margin.
+    // Both still ride y 108 past Next (t1 on to 800, where it curves down to its own card); t2 leaves at 788 on a
+    // radius-10 curve down to x 798.
+    assert.deepStrictEqual(ends(a.segments[4]), [true, { x: 738, y: 108 }, { x: X[3] - CORNER_R, y: 108 }]);
+    assert.deepStrictEqual(ends(b.segments[4]), [true, { x: 738, y: 108 }, { x: turn - CORNER_R, y: 108 }]);
+    assert.deepStrictEqual(ends(b.segments[5]), [false, { x: turn - CORNER_R, y: 108 }, { x: turn, y: 108 + CORNER_R }]);
+    // Its last corner has only 12px of run left before t2's card, so it rounds at half that: 6.
+    assert.deepStrictEqual(ends(b.segments[6]), [true, { x: turn, y: 108 + CORNER_R }, { x: turn, y: 333 - 6 }]);
+  });
+
+  test('AC2: a merge is not pulled early -- a mate 200px below the trunk keeps its own line until the last gutter', () => {
+    const cards = new Map<string, PlacedTile>([
+      ['s1', { x: X[0], y: 100 }],
+      ['s2', { x: X[0], y: 300 }],
+      ['t', { x: X[3], y: 100 }],
+    ]);
+    const routes = routeEdges([{ from: 's1', to: 't' }, { from: 's2', to: 't' }], cards);
+    const b = routes.get('s2>t')!;
+    assert.strictEqual(runY(b, 1), 333);
+    assert.strictEqual(runY(b, 2), 333);
+    const last = b.segments[b.segments.length - 1];
+    assert.deepStrictEqual([last.flat, last.p0, last.p3], [false, { x: X[2] + CARD_W + 6, y: 333 }, { x: X[3], y: 133 }]);
+  });
+
+  // Three cards stacked in Next (y 120, 194, 268) leave one way past them on this side: above, at y <= 108 (120-12).
+  // a (Ready, mid 133) and c (Ready, mid 207) both want that line across Next.
+  const funnel = (): Map<string, PlacedTile> =>
+    new Map<string, PlacedTile>([
+      ['a', { x: X[0], y: 100 }],
+      ['c', { x: X[0], y: 174 }],
+      ['x1', { x: X[2], y: 120 }],
+      ['x2', { x: X[2], y: 194 }],
+      ['x3', { x: X[2], y: 268 }],
+      ['b', { x: X[3], y: 100 }],
+      ['d', { x: X[3], y: 174 }],
+    ]);
+
+  test('AC2: two unrelated edges through the same gap never share a run -- c takes y 98, MIN_SEPARATION above a\'s 108', () => {
+    const cards = funnel();
+    const routes = routeEdges([{ from: 'a', to: 'b' }, { from: 'c', to: 'd' }], cards);
+    const a = routes.get('a>b')!;
+    const c = routes.get('c>d')!;
+    assert.strictEqual(runY(a, 2), 108);
+    assert.strictEqual(runY(c, 2), 108 - MIN_SEPARATION);
+    assert.strictEqual(pairAmbiguity({ from: 'a', to: 'b', route: a }, { from: 'c', to: 'd', route: c }), undefined);
+    assert.deepStrictEqual(checkAll(cards, [{ from: 'a', to: 'b' }, { from: 'c', to: 'd' }]), []);
+  });
+
+  test('AC2: the same two sources as mates (one target) merge onto one line through that gap instead, on a rounded join', () => {
+    const routes = routeEdges([{ from: 'a', to: 'b' }, { from: 'c', to: 'b' }], funnel());
+    const a = routes.get('a>b')!;
+    const c = routes.get('c>b')!;
+    assert.strictEqual(runY(a, 2), 108);
+    assert.strictEqual(runY(c, 2), 108);
+    // c climbs In flight's right gutter at x 452 (In flight's right pad); a, coming along y 133, curves onto that same
+    // vertical -- the merge, rounded -- and from y 118 on the two are one line. a's merge corner has only 15px of
+    // vertical run before the next corner (133 to 118), so it rounds at half that: 7.5.
+    const pad = X[1] + CARD_W + 6;
+    assert.deepStrictEqual(ends(a.segments[2]), [false, { x: pad - 7.5, y: 133 }, { x: pad, y: 125.5 }]);
+    assert.deepStrictEqual(ends(a.segments[3]), [true, { x: pad, y: 125.5 }, { x: pad, y: 108 + CORNER_R }]);
+    assert.deepStrictEqual(ends(c.segments[2]), [false, { x: pad - CORNER_R, y: 207 }, { x: pad, y: 207 - CORNER_R }]);
+    assert.deepStrictEqual(ends(c.segments[3]), [true, { x: pad, y: 207 - CORNER_R }, { x: pad, y: 108 + CORNER_R }]);
+    assert.deepStrictEqual(c.segments.slice(4), a.segments.slice(4));
+    assert.strictEqual(pairAmbiguity({ from: 'a', to: 'b', route: a }, { from: 'c', to: 'b', route: c }), undefined);
+  });
+});
+
+/**
+ * Crossings recorded for each gallery fixture by bw-gkqm.2 (docs/design/dispatch-views.md "Edge quality baseline"):
+ * the ceiling. bw-gkqm.9 counts crossing *places*, not pairs, against these same numbers -- a place is never more than
+ * the pairs crossing there, so holding places to the old pair counts is no looser.
+ */
 const CROSSINGS_BASELINE: Record<string, number> = {
   'today-scenario': 8,
   'cross-epic-fanout': 22,
@@ -300,11 +412,12 @@ const CROSSINGS_BASELINE: Record<string, number> = {
   'narrow-gutter': 0,
 };
 
-suite('edgeQuality: gallery fixtures score clean at the raised margin (bw-gkqm.3)', () => {
+suite('edgeQuality: gallery fixtures score clean at the raised margin (bw-gkqm.3, bw-gkqm.9)', () => {
   for (const fixture of buildEdgeFixtures()) {
-    test(`${fixture.name}: no shared segments, >=12px clearance, no more crossings than the baseline`, () => {
+    test(`${fixture.name}: no ambiguous pairs, every right-angle crossing arced, >=12px clearance, no more crossing places than the baseline`, () => {
       const score = scoreFixture(fixture.name, fixture.cards, fixture.edges);
-      assert.strictEqual(score.sharedSegments, 0, `${fixture.name}: ${score.sharedSegments} shared segments`);
+      assert.strictEqual(score.ambiguity, 0, `${fixture.name}: ${score.ambiguity} ambiguous pairs`);
+      assert.strictEqual(score.unjumped, 0, `${fixture.name}: ${score.unjumped} right-angle crossings without an arc`);
       assert.ok(score.minClearance >= EDGE_MARGIN, `${fixture.name}: minClearance ${score.minClearance} < ${EDGE_MARGIN}`);
       const baseline = CROSSINGS_BASELINE[fixture.name];
       assert.ok(score.crossings <= baseline, `${fixture.name}: ${score.crossings} crossings > baseline ${baseline}`);

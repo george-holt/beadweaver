@@ -1,5 +1,5 @@
 import { CARD_H, CARD_W, PlacedTile } from './dispatchGraphModel';
-import { Route, Seg, routeEdges } from './dispatchEdges';
+import { MIN_SEPARATION, Route, Seg, routeEdges } from './dispatchEdges';
 import { computeJumps } from './edgeJumps';
 
 export interface Pt {
@@ -95,8 +95,19 @@ function segsCross(s1: Seg2, s2: Seg2): boolean {
   return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
 }
 
-/** Whether `a` and `b`, as drawn, cross anywhere (sampled polyline against sampled polyline). */
+/**
+ * Whether `a` and `b`, as drawn, cross anywhere (sampled polyline against sampled polyline). A horizontal run
+ * crossing a vertical one strictly inside both is checked exactly first (bw-gkqm.9): on integer coordinates the
+ * crossing point is usually a sample vertex of both polylines, which the strict proper-intersection test reads as
+ * a touch, so such crossings -- the very ones that get an arc jump -- went uncounted.
+ */
 export function routesCross(a: Route, b: Route, step = 1): boolean {
+  const ra = axisRuns(a);
+  const rb = axisRuns(b);
+  const hv = (h: Run, v: Run): boolean => h.axis === 'h' && v.axis === 'v' && v.coord > h.lo && v.coord < h.hi && h.coord > v.lo && h.coord < v.hi;
+  if (ra.some((x) => rb.some((y) => hv(x, y) || hv(y, x)))) {
+    return true;
+  }
   const pa = samplePolyline(a, step);
   const pb = samplePolyline(b, step);
   for (let i = 1; i < pa.length; i++) {
@@ -109,33 +120,29 @@ export function routesCross(a: Route, b: Route, step = 1): boolean {
   return false;
 }
 
-/** The flat (straight) runs of a route — the only pieces that can run collinear with another edge's. */
-function flatRuns(route: Route): Seg[] {
-  return route.segments.filter((s) => s.flat);
+/** One straight horizontal or vertical run of a route: its line, its extent along it, and which way the edge travels it. */
+interface Run {
+  axis: 'h' | 'v';
+  coord: number;
+  lo: number;
+  hi: number;
+  dir: 1 | -1;
 }
 
-/** Whether two flat segments lie on the same horizontal or vertical line with an overlapping extent (not just a shared point). */
-function flatOverlap(s1: Seg, s2: Seg): boolean {
-  if (s1.p0.y === s1.p3.y && s2.p0.y === s2.p3.y && s1.p0.y === s2.p0.y) {
-    const lo1 = Math.min(s1.p0.x, s1.p3.x);
-    const hi1 = Math.max(s1.p0.x, s1.p3.x);
-    const lo2 = Math.min(s2.p0.x, s2.p3.x);
-    const hi2 = Math.max(s2.p0.x, s2.p3.x);
-    return Math.min(hi1, hi2) - Math.max(lo1, lo2) > 0;
+/** The axis-aligned flat runs of a route — the only pieces that can lie on, or right beside, another edge's line. */
+function axisRuns(route: Route): Run[] {
+  const out: Run[] = [];
+  for (const s of route.segments) {
+    if (!s.flat) {
+      continue;
+    }
+    if (s.p0.y === s.p3.y && s.p0.x !== s.p3.x) {
+      out.push({ axis: 'h', coord: s.p0.y, lo: Math.min(s.p0.x, s.p3.x), hi: Math.max(s.p0.x, s.p3.x), dir: s.p3.x > s.p0.x ? 1 : -1 });
+    } else if (s.p0.x === s.p3.x && s.p0.y !== s.p3.y) {
+      out.push({ axis: 'v', coord: s.p0.x, lo: Math.min(s.p0.y, s.p3.y), hi: Math.max(s.p0.y, s.p3.y), dir: s.p3.y > s.p0.y ? 1 : -1 });
+    }
   }
-  if (s1.p0.x === s1.p3.x && s2.p0.x === s2.p3.x && s1.p0.x === s2.p0.x) {
-    const lo1 = Math.min(s1.p0.y, s1.p3.y);
-    const hi1 = Math.max(s1.p0.y, s1.p3.y);
-    const lo2 = Math.min(s2.p0.y, s2.p3.y);
-    const hi2 = Math.max(s2.p0.y, s2.p3.y);
-    return Math.min(hi1, hi2) - Math.max(lo1, lo2) > 0;
-  }
-  return false;
-}
-
-/** Whether `a` and `b` run along the same line for some stretch — two edges a reader could mistake for one. */
-export function routesShareSegment(a: Route, b: Route): boolean {
-  return flatRuns(a).some((s1) => flatRuns(b).some((s2) => flatOverlap(s1, s2)));
+  return out;
 }
 
 export interface RoutedEdge {
@@ -144,25 +151,126 @@ export interface RoutedEdge {
   route: Route;
 }
 
-/** Every pair of distinct edges that cross. */
-export function countCrossings(edges: readonly RoutedEdge[]): number {
-  let n = 0;
-  for (let i = 0; i < edges.length; i++) {
-    for (let j = i + 1; j < edges.length; j++) {
-      if (routesCross(edges[i].route, edges[j].route)) {
-        n++;
+/** Why two drawn edges could be misread (bw-gkqm.9). */
+export type Ambiguity = 'overlap' | 'near-parallel';
+
+/**
+ * Whether `a` and `b`, as drawn, could be misread, and how (bw-gkqm.9; replaces bw-gkqm.2's "shared segments",
+ * which counted a bundle's shared trunk as a defect):
+ * - `overlap`: they run along the same line for some stretch without being bundle-mates going the same way
+ *   (mates share a source or a target). Unrelated edges on one line, or mates heading opposite ways, can't be
+ *   told apart; mates riding one trunk can, because each one's split off it is visible.
+ * - `near-parallel`: two parallel runs whose extents overlap sit closer than {@link MIN_SEPARATION} but not on
+ *   the same line -- a split or merge that doesn't read as one, or two lanes that read as a smear.
+ */
+export function pairAmbiguity(a: RoutedEdge, b: RoutedEdge): Ambiguity | undefined {
+  const mates = a.from === b.from || a.to === b.to;
+  let near = false;
+  for (const ra of axisRuns(a.route)) {
+    for (const rb of axisRuns(b.route)) {
+      if (ra.axis !== rb.axis || Math.min(ra.hi, rb.hi) - Math.max(ra.lo, rb.lo) <= 0) {
+        continue;
+      }
+      const gap = Math.abs(ra.coord - rb.coord);
+      if (gap === 0 && (!mates || ra.dir !== rb.dir)) {
+        return 'overlap';
+      }
+      if (gap > 0 && gap < MIN_SEPARATION) {
+        near = true;
       }
     }
   }
-  return n;
+  return near ? 'near-parallel' : undefined;
 }
 
-/** Every pair of distinct edges that share a run. */
-export function countSharedSegments(edges: readonly RoutedEdge[]): number {
+/** A place where drawn edges cross, and whether it is a right angle between two straight runs: the kind a reader can mistake for a T-junction unless an arc jump marks it. */
+export interface CrossingPlace {
+  x: number;
+  y: number;
+  square: boolean;
+}
+
+/** Crossings closer than this are one place on screen (bw-gkqm.9): a bundle's mates cross a line at the same point. */
+const PLACE_R = 3;
+
+/** Every point where `a` and `b` cross: exact for a straight horizontal run over a straight vertical one, else where their sampled polylines properly intersect. */
+function pairCrossings(a: Route, b: Route, step = 1): CrossingPlace[] {
+  const out: CrossingPlace[] = [];
+  const ra = axisRuns(a);
+  const rb = axisRuns(b);
+  for (const x of ra) {
+    for (const y of rb) {
+      const [h, v] = x.axis === 'h' && y.axis === 'v' ? [x, y] : x.axis === 'v' && y.axis === 'h' ? [y, x] : [undefined, undefined];
+      if (h && v && v.coord > h.lo && v.coord < h.hi && h.coord > v.lo && h.coord < v.hi) {
+        out.push({ x: v.coord, y: h.coord, square: true });
+      }
+    }
+  }
+  const pa = samplePolyline(a, step);
+  const pb = samplePolyline(b, step);
+  for (let i = 1; i < pa.length; i++) {
+    for (let j = 1; j < pb.length; j++) {
+      const s1 = { a: pa[i - 1], b: pa[i] };
+      const s2 = { a: pb[j - 1], b: pb[j] };
+      if (segsCross(s1, s2)) {
+        const d1 = cross(s2.a, s2.b, s1.a);
+        const d2 = cross(s2.a, s2.b, s1.b);
+        const t = d1 / (d1 - d2);
+        out.push({ x: s1.a.x + (s1.b.x - s1.a.x) * t, y: s1.a.y + (s1.b.y - s1.a.y) * t, square: false });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Every place the drawn edges cross (bw-gkqm.9; replaces bw-gkqm.2's count of crossing *pairs*): crossings within
+ * {@link PLACE_R} of each other are one place, so a bundle of mates crossing a line, or another bundle, counts once
+ * -- once per place a reader's eye has to pick a way, not once per pair of edges passing through it, which would
+ * score every trunk as a defect and push the router back toward stacks of parallel lines. A place is `square` if any
+ * crossing in it is.
+ */
+export function crossingPlaces(edges: readonly RoutedEdge[]): CrossingPlace[] {
+  const places: CrossingPlace[] = [];
+  for (let i = 0; i < edges.length; i++) {
+    for (let j = i + 1; j < edges.length; j++) {
+      for (const p of pairCrossings(edges[i].route, edges[j].route)) {
+        const same = places.find((q) => Math.hypot(q.x - p.x, q.y - p.y) < PLACE_R);
+        if (same) {
+          same.square = same.square || p.square;
+        } else {
+          places.push({ ...p });
+        }
+      }
+    }
+  }
+  return places;
+}
+
+/** How many places the drawn edges cross: see {@link crossingPlaces}. */
+export function countCrossings(edges: readonly RoutedEdge[]): number {
+  return crossingPlaces(edges).length;
+}
+
+/**
+ * Right-angle crossings no arc jump marks (bw-gkqm.9): at such a place a reader cannot tell a crossing from a
+ * T-junction. A curve crossing at an angle draws an X, which can't be mistaken for one, so only `square` places count.
+ */
+export function countUnjumped(edges: readonly RoutedEdge[]): number {
+  const jumps = computeJumps(new Map(edges.map((e) => [`${e.from}>${e.to}`, e.route])));
+  const marked = (p: CrossingPlace): boolean =>
+    jumps.some((j) => (j.axis === 'h' ? Math.abs(j.line - p.y) < EPS && p.x > j.lo && p.x < j.hi : Math.abs(j.line - p.x) < EPS && p.y > j.lo && p.y < j.hi));
+  return crossingPlaces(edges).filter((p) => p.square && !marked(p)).length;
+}
+
+const EPS = 1e-6;
+
+/** Every pair of distinct edges a reader could misread, per {@link pairAmbiguity}. */
+export function countAmbiguous(edges: readonly RoutedEdge[]): number {
   let n = 0;
   for (let i = 0; i < edges.length; i++) {
     for (let j = i + 1; j < edges.length; j++) {
-      if (routesShareSegment(edges[i].route, edges[j].route)) {
+      if (pairAmbiguity(edges[i], edges[j]) !== undefined) {
         n++;
       }
     }
@@ -199,8 +307,12 @@ export function fixtureJumps(edges: readonly RoutedEdge[]): number {
 export interface FixtureScore {
   fixture: string;
   edges: number;
+  /** Places the drawn edges cross (bw-gkqm.9): see {@link crossingPlaces}. */
   crossings: number;
-  sharedSegments: number;
+  /** Right-angle crossings without an arc jump (bw-gkqm.9): see {@link countUnjumped}. */
+  unjumped: number;
+  /** Pairs of edges a reader could misread (bw-gkqm.9): see {@link pairAmbiguity}. */
+  ambiguity: number;
   minClearance: number;
   bends: number;
   length: number;
@@ -210,8 +322,9 @@ export interface FixtureScore {
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
 /**
- * The quality score of one fixture (bw-gkqm.2): every edge is routed with {@link routeEdge}, then scored for
- * crossings, shared segments, the tightest clearance to any other card, total bends and total length. An edge
+ * The quality score of one fixture (bw-gkqm.2): every edge is routed with {@link routeEdges}, then scored for
+ * crossing places and unmarked right-angle crossings (bw-gkqm.9), ambiguous pairs (bw-gkqm.9), the tightest
+ * clearance to any other card, total bends, total length and jumps. An edge
  * whose endpoint is missing from `cards` is skipped (same as the view, which only draws edges it can place).
  */
 export function scoreFixture(name: string, cards: ReadonlyMap<string, PlacedTile>, edgeList: readonly { from: string; to: string }[]): FixtureScore {
@@ -225,7 +338,8 @@ export function scoreFixture(name: string, cards: ReadonlyMap<string, PlacedTile
     fixture: name,
     edges: routed.length,
     crossings: countCrossings(routed),
-    sharedSegments: countSharedSegments(routed),
+    unjumped: countUnjumped(routed),
+    ambiguity: countAmbiguous(routed),
     minClearance: Number.isFinite(clearance) ? round2(clearance) : -1,
     bends: fixtureBends(routed),
     length: round2(fixtureLength(routed)),

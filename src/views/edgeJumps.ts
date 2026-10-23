@@ -5,20 +5,27 @@ import { Route, Seg, Stub, fromStub, toStub } from './dispatchEdges';
  * Arc jumps over a crossing (bw-gkqm.3): "line jumps" in Visio, "bridges" in yFiles. Computed on
  * the orthogonal skeleton before any corner rounding, as a pure function of the drawn routes --
  * whatever a caller passes in, which for this bead is every edge's full {@link Route}, since the
- * lanes graph has no stub/reveal mechanism yet (bw-gkqm.4). Only a horizontal run ever jumps; the
- * vertical run it crosses is drawn unchanged.
+ * lanes graph has no stub/reveal mechanism yet (bw-gkqm.4). The horizontal run jumps and the vertical
+ * run it crosses is drawn unchanged -- unless the horizontal one has no room there, when the vertical
+ * one jumps instead (bw-gkqm.9).
  */
 export const JUMP_R = 5;
 
 /** Float slack, matching dispatchEdges' own. */
 const EPS = 1e-6;
 
-/** One arc on `key`'s horizontal run at `y`, spanning `x1` to `x2` (already widened by {@link JUMP_R} past the outermost crossing it covers). */
+/**
+ * One arc on a straight run of every edge in `keys`: one key for a lone edge, every mate riding the run for a bundle
+ * (bw-gkqm.9), which draws one arc, not one per edge. `axis` is the run's: an arc on a horizontal run sits at
+ * y = `line` and spans x `lo` to `hi`; on a vertical run (bw-gkqm.9), at x = `line` spanning y `lo` to `hi`. The span
+ * is already widened by {@link JUMP_R} past the outermost crossing it covers.
+ */
 export interface Jump {
-  key: string;
-  y: number;
-  x1: number;
-  x2: number;
+  keys: string[];
+  axis: 'h' | 'v';
+  line: number;
+  lo: number;
+  hi: number;
 }
 
 interface Pt {
@@ -38,25 +45,39 @@ function ownCorners(route: Route): Pt[] {
 const isHorizontal = (s: Seg): boolean => s.flat && s.p0.y === s.p3.y && s.p0.x !== s.p3.x;
 const isVertical = (s: Seg): boolean => s.flat && s.p0.x === s.p3.x && s.p0.y !== s.p3.y;
 
+/** Whether `route` has room for an arc at `at` on its run along `axis` at `line`: no corner, endpoint or arrowhead dot of its own within {@link JUMP_R}. */
+function roomAt(corners: readonly Pt[], axis: 'h' | 'v', line: number, at: number): boolean {
+  return !corners.some((c) => (axis === 'h' ? Math.abs(c.y - line) < EPS && Math.abs(c.x - at) < JUMP_R : Math.abs(c.x - line) < EPS && Math.abs(c.y - at) < JUMP_R));
+}
+
 /**
- * Every jump arc across `routes` (bw-gkqm.3): for each horizontal run, every vertical run of a
- * *different* edge that crosses it strictly in its interior, filtered to drop any crossing within
- * {@link JUMP_R} of a corner, an endpoint or the arrowhead dot on the jumping edge's own path (no
- * room there for a clean arc), then merged into one wider jump wherever two surviving crossings on
- * the same run are closer than `2*JUMP_R` apart.
+ * Every jump arc across `routes` (bw-gkqm.3): for each horizontal run, every vertical run of a *different* edge that
+ * crosses it strictly in its interior gets an arc on the horizontal run -- unless the horizontal edge has a corner,
+ * an endpoint or the arrowhead dot within {@link JUMP_R} there (no room for a clean arc), in which case the arc goes
+ * on the vertical run instead, if *it* has room (bw-gkqm.9: dropping the arc left a right-angle crossing a reader
+ * could take for a T-junction). Arcs on one run closer than `2*JUMP_R` merge into one wider jump. Edges whose arcs
+ * land on exactly the same span -- a bundle's mates riding one trunk across the same line (bw-gkqm.9) -- share one
+ * {@link Jump}.
  */
 export function computeJumps(routes: ReadonlyMap<string, Route>): Jump[] {
   const entries = [...routes.entries()];
-  const jumps: Jump[] = [];
+  const corners = new Map(entries.map(([k, r]) => [k, ownCorners(r)]));
+  /** Arc positions per edge and run: `key|axis|line|lo|hi` -> crossings along it. */
+  const marks = new Map<string, { key: string; axis: 'h' | 'v'; line: number; at: number[] }>();
+  const mark = (key: string, axis: 'h' | 'v', s: Seg, at: number): void => {
+    const line = axis === 'h' ? s.p0.y : s.p0.x;
+    const id = `${key}|${axis}|${line}|${s.p0.x},${s.p0.y}|${s.p3.x},${s.p3.y}`;
+    const m = marks.get(id) ?? { key, axis, line, at: [] };
+    m.at.push(at);
+    marks.set(id, m);
+  };
   for (const [keyH, routeH] of entries) {
-    const corners = ownCorners(routeH);
     for (const h of routeH.segments) {
       if (!isHorizontal(h)) {
         continue;
       }
       const hLo = Math.min(h.p0.x, h.p3.x);
       const hHi = Math.max(h.p0.x, h.p3.x);
-      const crossXs: number[] = [];
       for (const [keyV, routeV] of entries) {
         if (keyV === keyH) {
           continue;
@@ -67,30 +88,49 @@ export function computeJumps(routes: ReadonlyMap<string, Route>): Jump[] {
           }
           const vLo = Math.min(v.p0.y, v.p3.y);
           const vHi = Math.max(v.p0.y, v.p3.y);
-          if (v.p0.x > hLo + EPS && v.p0.x < hHi - EPS && h.p0.y > vLo + EPS && h.p0.y < vHi - EPS) {
-            crossXs.push(v.p0.x);
+          const x = v.p0.x;
+          const y = h.p0.y;
+          if (!(x > hLo + EPS && x < hHi - EPS && y > vLo + EPS && y < vHi - EPS)) {
+            continue;
+          }
+          if (roomAt(corners.get(keyH)!, 'h', y, x)) {
+            mark(keyH, 'h', h, x);
+          } else if (roomAt(corners.get(keyV)!, 'v', x, y)) {
+            mark(keyV, 'v', v, y);
           }
         }
       }
-      const kept = crossXs
-        .filter((x) => !corners.some((c) => Math.abs(c.y - h.p0.y) < EPS && Math.abs(c.x - x) < JUMP_R))
-        .sort((a, b) => a - b);
-      if (kept.length === 0) {
-        continue;
-      }
-      let lo = kept[0];
-      let hi = kept[0];
-      for (let i = 1; i < kept.length; i++) {
-        if (kept[i] - hi < 2 * JUMP_R) {
-          hi = kept[i];
-        } else {
-          jumps.push({ key: keyH, y: h.p0.y, x1: lo - JUMP_R, x2: hi + JUMP_R });
-          lo = kept[i];
-          hi = kept[i];
-        }
-      }
-      jumps.push({ key: keyH, y: h.p0.y, x1: lo - JUMP_R, x2: hi + JUMP_R });
     }
+  }
+  const jumps: Jump[] = [];
+  const bySpan = new Map<string, Jump>();
+  const add = (key: string, axis: 'h' | 'v', line: number, lo: number, hi: number): void => {
+    const span = `${axis},${line},${lo},${hi}`;
+    const existing = bySpan.get(span);
+    if (existing) {
+      if (!existing.keys.includes(key)) {
+        existing.keys.push(key);
+      }
+      return;
+    }
+    const j: Jump = { keys: [key], axis, line, lo, hi };
+    bySpan.set(span, j);
+    jumps.push(j);
+  };
+  for (const m of marks.values()) {
+    const at = [...new Set(m.at)].sort((a, b) => a - b);
+    let lo = at[0];
+    let hi = at[0];
+    for (let i = 1; i < at.length; i++) {
+      if (at[i] - hi < 2 * JUMP_R) {
+        hi = at[i];
+      } else {
+        add(m.key, m.axis, m.line, lo - JUMP_R, hi + JUMP_R);
+        lo = at[i];
+        hi = at[i];
+      }
+    }
+    add(m.key, m.axis, m.line, lo - JUMP_R, hi + JUMP_R);
   }
   return jumps;
 }
@@ -134,7 +174,7 @@ const d3 = (n: number): string => String(Math.round(n * 1000) / 1000);
  * before jumps existed -- a jump is a bump on a run, not a change of route.
  */
 export function pathWithJumps(key: string, route: Route, jumps: readonly Jump[]): string {
-  const mine = jumps.filter((j) => j.key === key);
+  const mine = jumps.filter((j) => j.keys.includes(key));
   if (mine.length === 0) {
     return route.d;
   }
@@ -144,20 +184,27 @@ export function pathWithJumps(key: string, route: Route, jumps: readonly Jump[])
       d += ` C ${d3(s.p1.x)} ${d3(s.p1.y)}, ${d3(s.p2.x)} ${d3(s.p2.y)}, ${d3(s.p3.x)} ${d3(s.p3.y)}`;
       continue;
     }
-    const onThisRun = isHorizontal(s) ? mine.filter((j) => j.y === s.p0.y && j.x1 >= Math.min(s.p0.x, s.p3.x) - EPS && j.x2 <= Math.max(s.p0.x, s.p3.x) + EPS) : [];
+    const axis = isHorizontal(s) ? 'h' : isVertical(s) ? 'v' : undefined;
+    // Position along the run, and the run's fixed line, for this axis.
+    const along = (p: Pt): number => (axis === 'h' ? p.x : p.y);
+    const line = axis === 'h' ? s.p0.y : s.p0.x;
+    const onThisRun =
+      axis === undefined ? [] : mine.filter((j) => j.axis === axis && j.line === line && j.lo >= Math.min(along(s.p0), along(s.p3)) - EPS && j.hi <= Math.max(along(s.p0), along(s.p3)) + EPS);
     if (onThisRun.length === 0) {
       d += ` L ${d3(s.p3.x)} ${d3(s.p3.y)}`;
       continue;
     }
-    const forward = s.p3.x > s.p0.x;
-    const ordered = [...onThisRun].sort((a, b) => (forward ? a.x1 - b.x1 : b.x2 - a.x2));
+    const forward = along(s.p3) > along(s.p0);
+    const pt = (t: number): string => (axis === 'h' ? `${d3(t)} ${d3(line)}` : `${d3(line)} ${d3(t)}`);
+    const ordered = [...onThisRun].sort((a, b) => (forward ? a.lo - b.lo : b.hi - a.hi));
     for (const j of ordered) {
-      const [enterX, leaveX] = forward ? [j.x1, j.x2] : [j.x2, j.x1];
-      d += ` L ${d3(enterX)} ${d3(s.p0.y)}`;
-      const r = Math.abs(j.x2 - j.x1) / 2;
-      // SVG's y points down, so a clockwise sweep (1) left-to-right bows up the screen.
+      const [enter, leave] = forward ? [j.lo, j.hi] : [j.hi, j.lo];
+      d += ` L ${pt(enter)}`;
+      const r = (j.hi - j.lo) / 2;
+      // SVG's y points down, so a clockwise sweep (1) bows a left-to-right run up the screen and a downward run
+      // to the right: horizontal arcs always bow up, vertical ones always to the right.
       const sweep = forward ? 1 : 0;
-      d += ` A ${d3(r)} ${d3(r)} 0 0 ${sweep} ${d3(leaveX)} ${d3(s.p0.y)}`;
+      d += ` A ${d3(r)} ${d3(r)} 0 0 ${sweep} ${pt(leave)}`;
     }
     d += ` L ${d3(s.p3.x)} ${d3(s.p3.y)}`;
   }

@@ -912,6 +912,61 @@ the epic name, id, priority and counts). All geometry is one pure function,
   the 14px-gutter analysis that motivated this bead undersold the problem, since the real failure mode is a *row*
   being sealed on all four sides, not only a *column* gutter being too narrow — going around helps when there is
   an actual way around, and for 10 of 54 pairs in the stress fixture there provably is not.
+- **Bundled edges: one trunk per bundle, visible splits, arcs on every square crossing (bw-gkqm.9, 2026-10-22).**
+  The human's direction (2026-10-21): where several edges pass through one area, draw one trunk for as long as they
+  run together, not bw-gkqm.3's stack of lanes 1-4px apart; and (2026-10-22) "this needs to look pretty, and be
+  easy to read". What `routeEdges` now does, all in `src/views/dispatchEdges.ts`:
+  - **Mates share a trunk.** Each reservation records its owner edge and its direction of travel. Two edges are
+    *mates* when they share a source or a target; a step along a mate's run, going the same way, costs half
+    (`BUNDLE_FACTOR`), so the search rides it for as long as their paths agree and leaves where its own path really
+    turns off. A column skip joins a mate's run over a free line up to `BUNDLE_PULL` (32px) nearer. Everything else
+    on or near a line is *foreign*: an unrelated edge's run, a mate going the other way, or any run closer than
+    `MIN_SEPARATION` (10px) but not on the same line. Foreign keeps the old 2000px penalty, so unrelated edges
+    never share a run and never sit in a smear beside one. A line used by a mate *and* an unrelated edge counts as
+    foreign, so an edge merges onto a trunk only below the point where the last unrelated edge has left it.
+  - **Splits and merges are rounded.** Corners round at `CORNER_R` = 10px (bw-gkqm.3's 4px read as a circuit
+    trace's right angle), capped at half either adjacent run, stepping down 8/6/4 where the full radius would cut
+    into a card's margin (`fitBend`). The joints *between* hops are rounded too (`roundJoins`). Before, only corners
+    inside one search hop were, and the joint where a search hop leaves a column's run is often exactly where a mate
+    merges or splits.
+  - **Backward loops nest.** Forward edges route first, in `from>to` order. Backward edges (the Needs-planning
+    loops) route last, shortest solo route first, so the loop hugging the grid takes the inner lane and longer
+    ones nest around it. With one global order, two `deep-chain` loops took the inner lane first and the later,
+    shorter ones had to cross them (3 crossings). Routing *everything* shortest-first fixed that but broke the
+    bundles on `cross-epic-fanout` (36 crossing pairs, 56 bends), so the ordering applies to loops only.
+  - **Jumps** (`src/views/edgeJumps.ts`): a bundle crossing a line draws one arc (`Jump.keys` lists every mate on
+    the run). Where the horizontal run has no room (a corner or its end within `JUMP_R`), the arc moves to the
+    vertical run, bowing right, rather than being dropped. A dropped arc left a square crossing a reader could take
+    for a T-junction.
+
+  **The metrics changed with it** (`src/views/edgeMetrics.ts`). *Shared segments* is gone: it scored a bundle's
+  trunk as a defect. `ambiguity` replaces it: pairs a reader could misread, either `overlap` (on one line without
+  being mates going the same way) or `near-parallel` (closer than `MIN_SEPARATION` without being on one line).
+  `crossings` now counts *places* on screen (crossings within 3px are one) rather than pairs. A pair count scores a
+  3-edge bundle crossing another as 9, which pushes a router back toward stacked lanes; the 4px-lane variant of this
+  router scored 7 pairs on `cross-epic-fanout` but 35 ambiguous pairs. `unjumped` counts square crossings no arc
+  marks. **A finding about the old numbers:** `routesCross` never counted a horizontal run crossing a vertical one.
+  On whole-pixel coordinates the crossing point is a sample vertex of both polylines, which the strict
+  proper-intersection test reads as a touch. So the crossing columns in the bw-gkqm.2 and bw-gkqm.3 tables above
+  under-count: each of bw-gkqm.3's 7 jumps on `cross-epic-fanout` marks a crossing its own score didn't count. The
+  edgeQuality suite holds crossing *places* to bw-gkqm.2's pair numbers, which is no looser, since a place is never
+  more than the pairs crossing there. It also requires `ambiguity` 0 and `unjumped` 0. `npm run edges:gallery`,
+  2026-10-22:
+
+  | fixture | edges | crossing places | unjumped | ambiguity | min clearance | bends | length | jumps |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | today-scenario | 16 | 5 | 0 | 0 | 12 | 19 | 4316.51 | 0 |
+  | cross-epic-fanout | 12 | 9 | 0 | 0 | 12 | 38 | 13144.68 | 7 |
+  | deep-chain | 23 | 0 | 0 | 0 | 12 | 34 | 7823.66 | 0 |
+  | fan-in-10 | 12 | 0 | 0 | 0 | 41 | 36 | 11292.98 | 0 |
+  | narrow-gutter | 8 | 0 | 0 | 0 | 13.05 | 8 | 386.85 | 0 |
+
+  Before/after PNGs: `docs/demos/bw-gkqm.9/`. The gallery canvas now fits the routes as well as the cards, because
+  `deep-chain`'s loops run past the cards and were cropped out of the picture. **Still not right, and not this
+  bead's:** an edge can leave its own card by running along that card's border, or arrive along the target's, since
+  an edge's own cards get no margin. That reads as part of the card's outline. It is the same mechanism as
+  bw-gkqm.8 (how an edge approaches its own card), so it belongs there. `today-scenario`'s 5 crossings are curved
+  S-hops crossing at an angle, which draw an X and need no arc.
 - **Spotlight (bw-vczt.6).** Clicking a legend chip pins its state group (again to unpin), hovering previews it over the
   pinned one, clicking an epic row (graph, all-epics view) pins an epic; epic AND state combine
   (`src/views/dispatchSpotlight.ts`, unit-tested). Whatever is outside goes to opacity .25 (edges .2) over .2s and never

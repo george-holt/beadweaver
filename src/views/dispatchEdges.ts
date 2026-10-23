@@ -12,13 +12,34 @@ const EPS = 1e-6;
  * nearest line is already taken, not just the single nearest clear line every edge would otherwise
  * converge on.
  */
-const LANE_STEPS = [0, 4, 8, 12, 16, 20, 24, 28, 32];
+const LANE_STEPS = [0, 10, 20, 30, 40];
+/**
+ * Two parallel runs closer than this read as one smeared line, or at best a busy stack (bw-gkqm.9): a reader can't
+ * tell which is which, or where one splits off the other -- bw-gkqm.3's lanes 1-4px apart were exactly this, and
+ * 6px still read as a stack. The router keeps every pair of runs either on one line (a bundle's trunk) or at least
+ * this far apart, and {@link LANE_STEPS} steps by it.
+ */
+export const MIN_SEPARATION = 10;
 /** A turn costs this many px in the search (bw-gkqm.3): prefer a longer straight run over a shorter one with an extra bend, up to a point. */
 const TURN_COST = 24;
-/** Reusing a sibling edge's exact reserved line costs this many px (bw-gkqm.3): enough to make the search detour rather than overlap whenever a detour of any reasonable size is available, but never an outright block -- a reservation is a strong preference, not an obstacle. */
+/** Reusing an unrelated edge's exact reserved line costs this many px (bw-gkqm.3): enough to make the search detour rather than overlap whenever a detour of any reasonable size is available, but never an outright block -- a reservation is a strong preference, not an obstacle. */
 const RESERVED_COST = 2000;
-/** The radius a search corner is rounded to (bw-gkqm.3): small enough to stay inside the clear space the orthogonal skeleton already proved. */
-const CORNER_R = 4;
+/**
+ * A step along a bundle-mate's run costs this fraction of its length (bw-gkqm.9): edges that share a
+ * source or a target and travel the same way ride one trunk instead of a stack of parallel lines, so
+ * the search is pulled onto a mate's line for as long as it is going the same way, and leaves it
+ * where its own path really turns off. The heuristic is scaled by the same factor to stay admissible.
+ */
+const BUNDLE_FACTOR = 0.5;
+/** How much further from the current y a column skip will reach to join a bundle-mate's run rather than take a free line beside it (bw-gkqm.9): a free line a few px off a mate's is exactly the near-parallel pair bundling exists to avoid. */
+const BUNDLE_PULL = 32;
+/**
+ * The radius a corner is rounded to when there is room (bw-gkqm.9; bw-gkqm.3 used 4px everywhere, which read as a
+ * circuit trace's right angle). Never more than half either adjacent run; where the full radius would cut into a
+ * card's margin, {@link CORNER_RADII} are tried in turn, and only if none clears does the corner stay sharp.
+ */
+export const CORNER_R = 10;
+const CORNER_RADII = [CORNER_R, 8, 6, 4];
 /** How far past the hop's own span the search looks for a way around (bw-gkqm.3): enough to clear one more card's margin, not the whole canvas. */
 const DETOUR_X = CARD_W + EDGE_MARGIN * 2 + RUN_PAD + 24;
 const DETOUR_Y = 420;
@@ -62,46 +83,91 @@ export const STUB_LEN = 22;
 
 type Rect = { id: string; x: number; y: number };
 
-/** An already-placed edge's exact line (bw-gkqm.3's joint lane assignment): a later edge sharing the same corridor is kept off it by the search itself, not by a hash guess. */
+/** The edge a route is being planned for (bw-gkqm.9): whose reserved runs it may share. */
+interface Owner {
+  from: string;
+  to: string;
+}
+
+/** An already-placed edge's exact run (bw-gkqm.3's joint lane assignment), with which way it travels along its line and whose it is (bw-gkqm.9). */
 interface Reservation {
-  axis: 'h' | 'v';
+  /** The run's line: its y for a horizontal run, its x for a vertical one. */
   coord: number;
   lo: number;
   hi: number;
+  /** +1 when the edge travels toward increasing x (or y) along this run, -1 otherwise. */
+  dir: 1 | -1;
+  from: string;
+  to: string;
 }
 
+/** What a step along a line runs into (bw-gkqm.9): nothing, only bundle-mates' runs, or some unrelated edge's run. */
+type LineUse ='free' | 'mate' | 'foreign';
+
 /**
- * Every reserved line, indexed by its exact coordinate (bw-gkqm.3): a plain array scanned in full
+ * Whether `r` may share a run with `owner` travelling `dir` (bw-gkqm.9): only a bundle-mate -- an edge with the
+ * same source or the same target -- going the same way along the line. Two unrelated edges, or two mates going
+ * opposite ways, never share one line: a reader could not tell where one ends and the other begins.
+ */
+const isMate = (r: Reservation, owner: Owner, dir: 1 | -1): boolean => r.dir === dir && (r.from === owner.from || r.to === owner.to);
+
+/**
+ * Every reserved line, bucketed by its coordinate (bw-gkqm.3): a plain array scanned in full
  * for every grid edge the search considers made a dense fixture's batch route quadratic in its
  * edge count (and, in the extension host's tighter heap, eventually failed to allocate at all on a
- * 686-edge stress fixture). Bucketing by `coord` keeps each lookup to the handful of reservations
- * that actually share this edge's exact row or column.
+ * 686-edge stress fixture). Buckets are {@link MIN_SEPARATION} wide (bw-gkqm.9), so a lookup reads
+ * its own bucket and the two beside it: the handful of reservations on this line or close enough to
+ * it to read as one smeared line with it.
  */
 class Reservations {
-  private readonly h = new Map<number, Array<[number, number]>>();
-  private readonly v = new Map<number, Array<[number, number]>>();
+  private readonly h = new Map<number, Reservation[]>();
+  private readonly v = new Map<number, Reservation[]>();
 
-  add(r: Reservation): void {
-    const bucket = r.axis === 'h' ? this.h : this.v;
-    const list = bucket.get(r.coord);
+  add(axis: 'h' | 'v', r: Reservation): void {
+    const bucket = axis === 'h' ? this.h : this.v;
+    const k = Math.floor(r.coord / MIN_SEPARATION);
+    const list = bucket.get(k);
     if (list) {
-      list.push([r.lo, r.hi]);
+      list.push(r);
     } else {
-      bucket.set(r.coord, [[r.lo, r.hi]]);
+      bucket.set(k, [r]);
     }
   }
 
-  private blocks(bucket: Map<number, Array<[number, number]>>, coord: number, lo: number, hi: number): boolean {
-    const list = bucket.get(coord);
-    return list !== undefined && list.some(([rlo, rhi]) => Math.min(hi, rhi) - Math.max(lo, rlo) > EPS);
+  /**
+   * A mate's run on this exact line, going this way, is `mate`; any other run overlapping this step on this line,
+   * or on a parallel line closer than {@link MIN_SEPARATION}, is `foreign` -- a near-parallel pair is the smear
+   * bundling replaces, whoever owns it.
+   */
+  private use(bucket: Map<number, Reservation[]>, coord: number, a: number, b: number, owner: Owner): LineUse {
+    const lo = Math.min(a, b);
+    const hi = Math.max(a, b);
+    const dir = b > a ? 1 : -1;
+    const k = Math.floor(coord / MIN_SEPARATION);
+    let mate = false;
+    for (let i = k - 1; i <= k + 1; i++) {
+      for (const r of bucket.get(i) ?? []) {
+        const gap = Math.abs(r.coord - coord);
+        if (gap >= MIN_SEPARATION - EPS || Math.min(hi, r.hi) - Math.max(lo, r.lo) <= EPS) {
+          continue;
+        }
+        if (gap > EPS || !isMate(r, owner, dir)) {
+          return 'foreign';
+        }
+        mate = true;
+      }
+    }
+    return mate ? 'mate' : 'free';
   }
 
-  blocksH(x1: number, x2: number, y: number): boolean {
-    return this.blocks(this.h, y, Math.min(x1, x2), Math.max(x1, x2));
+  /** A horizontal step at `y` from `x1` to `x2`, travelling that way. */
+  useH(x1: number, x2: number, y: number, owner: Owner): LineUse {
+    return this.use(this.h, y, x1, x2, owner);
   }
 
-  blocksV(y1: number, y2: number, x: number): boolean {
-    return this.blocks(this.v, x, Math.min(y1, y2), Math.max(y1, y2));
+  /** A vertical step at `x` from `y1` to `y2`, travelling that way. */
+  useV(y1: number, y2: number, x: number, owner: Owner): LineUse {
+    return this.use(this.v, x, y1, y2, owner);
   }
 }
 
@@ -281,17 +347,17 @@ function buildCandidates(a: Pt, b: Pt, relevant: readonly Rect[], own: ReadonlyS
  * set always includes the field's own extremes -- and falls back to a plain two-segment L rather
  * than ever returning nothing.
  */
-function search(a: Pt, b: Pt, rects: readonly Rect[], own: ReadonlySet<string>, reserved: Reservations): Seg[] {
+function search(a: Pt, b: Pt, rects: readonly Rect[], own: ReadonlySet<string>, reserved: Reservations, owner: Owner): Seg[] {
   const relevant = relevantRects(a, b, rects);
   const { xs, ys } = buildCandidates(a, b, relevant, own);
-  const pts = astar(a, b, xs, ys, relevant, own, reserved);
+  const pts = astar(a, b, xs, ys, relevant, own, reserved, owner);
   if (!pts) {
     return [flatRun(a, { x: b.x, y: a.y }), flatRun({ x: b.x, y: a.y }, b)];
   }
   return roundCorners(simplify(pts), relevant, own);
 }
 
-function astar(a: Pt, b: Pt, xs: readonly number[], ys: readonly number[], rects: readonly Rect[], own: ReadonlySet<string>, reserved: Reservations): Pt[] | undefined {
+function astar(a: Pt, b: Pt, xs: readonly number[], ys: readonly number[], rects: readonly Rect[], own: ReadonlySet<string>, reserved: Reservations, owner: Owner): Pt[] | undefined {
   const xi0 = xs.indexOf(a.x);
   const yi0 = ys.indexOf(a.y);
   const xi1 = xs.indexOf(b.x);
@@ -313,7 +379,7 @@ function astar(a: Pt, b: Pt, xs: readonly number[], ys: readonly number[], rects
   const prevOf = new Map<number, number>();
   const seen = new Set<number>();
   const heap = new MinHeap();
-  const heuristic = (xi: number, yi: number): number => Math.abs(xs[xi] - b.x) + Math.abs(ys[yi] - b.y);
+  const heuristic = (xi: number, yi: number): number => (Math.abs(xs[xi] - b.x) + Math.abs(ys[yi] - b.y)) * BUNDLE_FACTOR;
 
   const startH = stateKey(xi0, yi0, 0);
   const startV = stateKey(xi0, yi0, 1);
@@ -335,17 +401,18 @@ function astar(a: Pt, b: Pt, xs: readonly number[], ys: readonly number[], rects
       break;
     }
     const g = gScore.get(cur)!;
-    const consider = (nxi: number, nyi: number, ndir: 0 | 1, blocked: boolean, reservedHit: boolean): void => {
+    const consider = (nxi: number, nyi: number, ndir: 0 | 1, blocked: boolean, use: LineUse): void => {
       if (blocked) {
         return;
       }
       const stepLen = ndir === 0 ? Math.abs(xs[nxi] - xs[xi]) : Math.abs(ys[nyi] - ys[yi]);
       const turnPenalty = g > 0 && dir !== ndir ? TURN_COST : 0;
-      // A reserved line is heavily discouraged, never forbidden (bw-gkqm.3): a sibling edge's
-      // line is always still there as a last resort, so a later edge in the batch is never left
-      // with no path at all once the near lines are already taken.
-      const reservedPenalty = reservedHit ? RESERVED_COST : 0;
-      const newG = g + stepLen + turnPenalty + reservedPenalty;
+      // An unrelated edge's line is heavily discouraged, never forbidden (bw-gkqm.3): it is always
+      // still there as a last resort, so a later edge in the batch is never left with no path at all
+      // once the near lines are already taken. A bundle-mate's line is the opposite: cheaper than a
+      // free one, so mates ride one trunk (bw-gkqm.9).
+      const stepCost = use === 'mate' ? stepLen * BUNDLE_FACTOR : use === 'foreign' ? stepLen + RESERVED_COST : stepLen;
+      const newG = g + stepCost + turnPenalty;
       const nKey = stateKey(nxi, nyi, ndir);
       const existing = gScore.get(nKey);
       if (existing === undefined || newG < existing - EPS) {
@@ -355,16 +422,16 @@ function astar(a: Pt, b: Pt, xs: readonly number[], ys: readonly number[], rects
       }
     };
     if (xi > 0) {
-      consider(xi - 1, yi, 0, blockedH(xs[xi], xs[xi - 1], ys[yi], rects, own), reserved.blocksH(xs[xi], xs[xi - 1], ys[yi]));
+      consider(xi - 1, yi, 0, blockedH(xs[xi], xs[xi - 1], ys[yi], rects, own), reserved.useH(xs[xi], xs[xi - 1], ys[yi], owner));
     }
     if (xi < xs.length - 1) {
-      consider(xi + 1, yi, 0, blockedH(xs[xi], xs[xi + 1], ys[yi], rects, own), reserved.blocksH(xs[xi], xs[xi + 1], ys[yi]));
+      consider(xi + 1, yi, 0, blockedH(xs[xi], xs[xi + 1], ys[yi], rects, own), reserved.useH(xs[xi], xs[xi + 1], ys[yi], owner));
     }
     if (yi > 0) {
-      consider(xi, yi - 1, 1, blockedV(ys[yi], ys[yi - 1], xs[xi], rects, own), reserved.blocksV(ys[yi], ys[yi - 1], xs[xi]));
+      consider(xi, yi - 1, 1, blockedV(ys[yi], ys[yi - 1], xs[xi], rects, own), reserved.useV(ys[yi], ys[yi - 1], xs[xi], owner));
     }
     if (yi < ys.length - 1) {
-      consider(xi, yi + 1, 1, blockedV(ys[yi], ys[yi + 1], xs[xi], rects, own), reserved.blocksV(ys[yi], ys[yi + 1], xs[xi]));
+      consider(xi, yi + 1, 1, blockedV(ys[yi], ys[yi + 1], xs[xi], rects, own), reserved.useV(ys[yi], ys[yi + 1], xs[xi], owner));
     }
   }
   if (goal === undefined) {
@@ -397,17 +464,45 @@ function simplify(pts: readonly Pt[]): Pt[] {
   return out;
 }
 
+const toward = (from: Pt, to: Pt, d: number): Pt => {
+  const len = Math.hypot(to.x - from.x, to.y - from.y);
+  return len < EPS ? from : { x: from.x + ((to.x - from.x) * d) / len, y: from.y + ((to.y - from.y) * d) / len };
+};
+
+/** The cubic that rounds `corner` between `enter` (on the incoming run) and `leave` (on the outgoing one). */
+const cornerBend = (enter: Pt, corner: Pt, leave: Pt): Seg => ({
+  p0: enter,
+  p1: { x: enter.x + ((corner.x - enter.x) * 2) / 3, y: enter.y + ((corner.y - enter.y) * 2) / 3 },
+  p2: { x: leave.x + ((corner.x - leave.x) * 2) / 3, y: leave.y + ((corner.y - leave.y) * 2) / 3 },
+  p3: leave,
+  flat: false,
+});
+
+/**
+ * The widest rounding of `corner` (between runs from `before` and on to `after`) that clears every card's margin
+ * (bw-gkqm.9): {@link CORNER_RADII} in turn, each capped at half either run; `undefined` when none clears, and the
+ * corner stays sharp.
+ */
+function fitBend(before: Pt, corner: Pt, after: Pt, rects: readonly Rect[], own: ReadonlySet<string>): Seg | undefined {
+  const cap = Math.min(Math.hypot(corner.x - before.x, corner.y - before.y) / 2, Math.hypot(after.x - corner.x, after.y - corner.y) / 2);
+  for (const want of CORNER_RADII) {
+    const r = Math.min(want, cap);
+    if (r < EPS) {
+      return undefined;
+    }
+    const bend = cornerBend(toward(corner, before, r), corner, toward(corner, after, r));
+    if (!hits(bend, rects, own)) {
+      return bend;
+    }
+  }
+  return undefined;
+}
+
 /**
  * The search's orthogonal skeleton as drawn segments (bw-gkqm.3): runs stay flat, and each corner
- * is rounded by a cubic of up to {@link CORNER_R} (never more than half either adjacent run), so the
- * lanes graph still draws cubics at its bends. A rounding that would cut into a card's margin --
- * it trims the inside of the corner -- is dropped for that corner, which then stays sharp.
+ * is rounded by a cubic ({@link fitBend}), so the lanes graph still draws cubics at its bends.
  */
 function roundCorners(pts: readonly Pt[], rects: readonly Rect[], own: ReadonlySet<string>): Seg[] {
-  const toward = (from: Pt, to: Pt, d: number): Pt => {
-    const len = Math.hypot(to.x - from.x, to.y - from.y);
-    return len < EPS ? from : { x: from.x + ((to.x - from.x) * d) / len, y: from.y + ((to.y - from.y) * d) / len };
-  };
   const segs: Seg[] = [];
   let at = pts[0];
   for (let i = 1; i < pts.length; i++) {
@@ -416,29 +511,47 @@ function roundCorners(pts: readonly Pt[], rects: readonly Rect[], own: ReadonlyS
       segs.push(flatRun(at, corner));
       break;
     }
-    const next = pts[i + 1];
-    const r = Math.min(CORNER_R, Math.hypot(corner.x - pts[i - 1].x, corner.y - pts[i - 1].y) / 2, Math.hypot(next.x - corner.x, next.y - corner.y) / 2);
-    const enter = toward(corner, pts[i - 1], r);
-    const leave = toward(corner, next, r);
-    const bend: Seg = {
-      p0: enter,
-      p1: { x: enter.x + ((corner.x - enter.x) * 2) / 3, y: enter.y + ((corner.y - enter.y) * 2) / 3 },
-      p2: { x: leave.x + ((corner.x - leave.x) * 2) / 3, y: leave.y + ((corner.y - leave.y) * 2) / 3 },
-      p3: leave,
-      flat: false,
-    };
-    if (r < EPS || hits(bend, rects, own)) {
+    const bend = fitBend(pts[i - 1], corner, pts[i + 1], rects, own);
+    if (!bend) {
       segs.push(flatRun(at, corner));
       at = corner;
       continue;
     }
-    if (Math.hypot(enter.x - at.x, enter.y - at.y) > EPS) {
-      segs.push(flatRun(at, enter));
+    if (Math.hypot(bend.p0.x - at.x, bend.p0.y - at.y) > EPS) {
+      segs.push(flatRun(at, bend.p0));
     }
     segs.push(bend);
-    at = leave;
+    at = bend.p3;
   }
   return segs;
+}
+
+const isH = (s: Seg): boolean => s.flat && s.p0.y === s.p3.y && s.p0.x !== s.p3.x;
+const isV = (s: Seg): boolean => s.flat && s.p0.x === s.p3.x && s.p0.y !== s.p3.y;
+
+/**
+ * Rounds the right-angle joints *between* hops (bw-gkqm.9): {@link roundCorners} only sees one search's own
+ * skeleton, so where a search hop turns off a column's flat run, or onto one, the corner stayed sharp -- and with
+ * bundling that joint is often exactly where a mate merges onto or splits off a trunk, the point a reader has to
+ * see. Rounded the same way, by {@link fitBend}.
+ */
+function roundJoins(segs: readonly Seg[], rects: readonly Rect[], own: ReadonlySet<string>): Seg[] {
+  const out: Seg[] = [];
+  for (const s of segs) {
+    const prev = out[out.length - 1];
+    if (!prev || !((isH(prev) && isV(s)) || (isV(prev) && isH(s))) || Math.hypot(prev.p3.x - s.p0.x, prev.p3.y - s.p0.y) > EPS) {
+      out.push(s);
+      continue;
+    }
+    const bend = fitBend(prev.p0, s.p0, s.p3, relevantRects(prev.p0, s.p3, rects), own);
+    if (!bend) {
+      out.push(s);
+      continue;
+    }
+    out[out.length - 1] = flatRun(prev.p0, bend.p0);
+    out.push(bend, flatRun(bend.p3, s.p3));
+  }
+  return out;
 }
 
 /**
@@ -446,13 +559,13 @@ function roundCorners(pts: readonly Pt[], rects: readonly Rect[], own: ReadonlyS
  * The common case (adjacent columns, nothing in the way) stays the exact legacy shape; everything
  * else gets a real search instead of a fixed menu of per-hop shapes.
  */
-function hop(a: Pt, b: Pt, rects: readonly Rect[], own: ReadonlySet<string>, reserved: Reservations): Seg[] {
+function hop(a: Pt, b: Pt, rects: readonly Rect[], own: ReadonlySet<string>, reserved: Reservations, owner: Owner): Seg[] {
   const relevant = relevantRects(a, b, rects);
   const c = cubic(a, b);
   if (!hits(c, relevant, own)) {
     return [c];
   }
-  return search(a, b, rects, own, reserved);
+  return search(a, b, rects, own, reserved, owner);
 }
 
 /**
@@ -491,14 +604,14 @@ function clearBands(colX: number, rects: readonly Rect[], own: ReadonlySet<strin
 
 /**
  * The Y a column skip should use (bw-gkqm.3): `y` itself when it's already in a clear band, else
- * the nearest band edge, each tried outward in {@link LANE_STEPS} so a reserved line (another edge
- * already skipping this same column on this same row) doesn't force a detour around the column
- * when the next row over is just as clear.
+ * the nearest band edge, each tried outward in {@link LANE_STEPS} so a reserved line (an unrelated
+ * edge already skipping this same column on this same row) doesn't force a detour around the column
+ * when the next row over is just as clear. A bundle-mate's run across the column (bw-gkqm.9) wins
+ * over a free line up to {@link BUNDLE_PULL} px nearer, so mates cross it as one trunk.
  */
-function pickColumnY(y: number, bands: readonly (readonly [number, number])[], colX: number, reserved: Reservations): number {
+function pickColumnY(y: number, bands: readonly (readonly [number, number])[], colX: number, reserved: Reservations, owner: Owner): number {
   const loX = colX - RUN_PAD;
   const hiX = colX + CARD_W + RUN_PAD;
-  const free = (cand: number): boolean => !reserved.blocksH(loX, hiX, cand);
   const candidates: number[] = [];
   for (const [lo, hi] of bands) {
     if (y >= lo - EPS && y <= hi + EPS) {
@@ -522,12 +635,12 @@ function pickColumnY(y: number, bands: readonly (readonly [number, number])[], c
     }
   }
   const uniq = [...new Set(candidates)].sort((p, q) => Math.abs(p - y) - Math.abs(q - y));
-  for (const cand of uniq) {
-    if (free(cand)) {
-      return cand;
-    }
+  const usable = uniq.map((cand) => ({ cand, use: reserved.useH(loX, hiX, cand, owner) })).filter((c) => c.use !== 'foreign');
+  if (usable.length === 0) {
+    return uniq[0] ?? y;
   }
-  return uniq[0] ?? y;
+  const mate = usable.find((c) => c.use === 'mate');
+  return mate && Math.abs(mate.cand - y) <= Math.abs(usable[0].cand - y) + BUNDLE_PULL ? mate.cand : usable[0].cand;
 }
 
 const d3 = (n: number): string => String(Math.round(n * 1000) / 1000);
@@ -540,16 +653,21 @@ function pathData(segs: readonly Seg[]): string {
   return d;
 }
 
-/** Reserves every flat segment of `segs` in `reserved`, for whichever edges route after this one. */
-function reserveSegments(segs: readonly Seg[], reserved: Reservations): void {
+/** A route's length by its control polygons: exact for flat runs, an upper bound for cubics -- enough to rank routes by. */
+function drawnLength(segs: readonly Seg[]): number {
+  return segs.reduce((sum, s) => sum + Math.hypot(s.p1.x - s.p0.x, s.p1.y - s.p0.y) + Math.hypot(s.p2.x - s.p1.x, s.p2.y - s.p1.y) + Math.hypot(s.p3.x - s.p2.x, s.p3.y - s.p2.y), 0);
+}
+
+/** Reserves every flat segment of `segs` in `reserved` as `owner`'s, with its direction of travel, for whichever edges route after this one. */
+function reserveSegments(segs: readonly Seg[], reserved: Reservations, owner: Owner): void {
   for (const s of segs) {
     if (!s.flat) {
       continue;
     }
     if (s.p0.y === s.p3.y && s.p0.x !== s.p3.x) {
-      reserved.add({ axis: 'h', coord: s.p0.y, lo: Math.min(s.p0.x, s.p3.x), hi: Math.max(s.p0.x, s.p3.x) });
+      reserved.add('h', { coord: s.p0.y, lo: Math.min(s.p0.x, s.p3.x), hi: Math.max(s.p0.x, s.p3.x), dir: s.p3.x > s.p0.x ? 1 : -1, from: owner.from, to: owner.to });
     } else if (s.p0.x === s.p3.x && s.p0.y !== s.p3.y) {
-      reserved.add({ axis: 'v', coord: s.p0.x, lo: Math.min(s.p0.y, s.p3.y), hi: Math.max(s.p0.y, s.p3.y) });
+      reserved.add('v', { coord: s.p0.x, lo: Math.min(s.p0.y, s.p3.y), hi: Math.max(s.p0.y, s.p3.y), dir: s.p3.y > s.p0.y ? 1 : -1, from: owner.from, to: owner.to });
     }
   }
 }
@@ -571,11 +689,12 @@ function planEdge(fromId: string, toId: string, cards: ReadonlyMap<string, Place
   const to = cards.get(toId)!;
   const rects: Rect[] = [...cards].map(([id, c]) => ({ id, x: c.x, y: c.y }));
   const own = new Set([fromId, toId]);
+  const owner: Owner = { from: fromId, to: toId };
   const start = { x: from.x + CARD_W, y: from.y + CARD_H / 2 };
   const end = { x: to.x, y: to.y + CARD_H / 2 };
 
   if (end.x < start.x) {
-    return { segments: hop(start, end, rects, own, reserved), end };
+    return { segments: hop(start, end, rects, own, reserved, owner), end };
   }
 
   const segments: Seg[] = [];
@@ -585,14 +704,14 @@ function planEdge(fromId: string, toId: string, cards: ReadonlyMap<string, Place
       continue;
     }
     const bands = clearBands(colX, rects, own);
-    const y = pickColumnY(at.y, bands, colX, reserved);
+    const y = pickColumnY(at.y, bands, colX, reserved, owner);
     const enter = { x: colX - RUN_PAD, y };
     const leave = { x: colX + CARD_W + RUN_PAD, y };
-    segments.push(...hop(at, enter, rects, own, reserved), flatRun(enter, leave));
+    segments.push(...hop(at, enter, rects, own, reserved, owner), flatRun(enter, leave));
     at = leave;
   }
-  segments.push(...hop(at, end, rects, own, reserved));
-  return { segments, end };
+  segments.push(...hop(at, end, rects, own, reserved, owner));
+  return { segments: roundJoins(segments, rects, own), end };
 }
 
 /** One edge, routed alone -- no sibling to share a lane with, so no joint assignment applies. See {@link routeEdges} for a batch that does. */
@@ -622,25 +741,26 @@ export function toStub(toId: string, cards: ReadonlyMap<string, PlacedTile>): St
 
 /**
  * Every one of `edges`, routed together (bw-gkqm.3): edges are planned in a fixed, deterministic
- * order (by `from>to` id, never a hash) and each one's flat runs are reserved before the next is
- * planned, so two edges that would otherwise land on the exact same row through the same gutter
- * are kept apart by the search itself. The view, the gallery and the metrics all route a whole
- * graph at once, so they call this rather than {@link routeEdge} in a loop.
+ * order and each one's flat runs are reserved before the next is planned, so the search itself
+ * decides who shares a line: bundle-mates ride one trunk, unrelated edges keep off it and at least
+ * {@link MIN_SEPARATION} away (bw-gkqm.9). Forward edges go first, by `from>to` id; backward loops
+ * go last, shortest solo route first, so the loop nearest the grid takes the inner lane and longer
+ * ones nest around it instead of crossing it. The view, the gallery and the metrics all route a
+ * whole graph at once, so they call this rather than {@link routeEdge} in a loop.
  */
 export function routeEdges(edges: readonly { from: string; to: string }[], cards: ReadonlyMap<string, PlacedTile>): Map<string, Route> {
+  const backward = (e: { from: string; to: string }): boolean => cards.get(e.to)!.x < cards.get(e.from)!.x + CARD_W;
   const ordered = [...edges]
     .filter((e) => cards.has(e.from) && cards.has(e.to))
-    .sort((a, b) => {
-      const ka = `${a.from}>${a.to}`;
-      const kb = `${b.from}>${b.to}`;
-      return ka < kb ? -1 : ka > kb ? 1 : 0;
-    });
+    .map((e) => ({ e, key: `${e.from}>${e.to}`, loop: backward(e), solo: backward(e) ? drawnLength(planEdge(e.from, e.to, cards, NO_RESERVATIONS).segments) : 0 }))
+    .sort((a, b) => Number(a.loop) - Number(b.loop) || a.solo - b.solo || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+    .map((o) => o.e);
   const reserved = new Reservations();
   const out = new Map<string, Route>();
   for (const e of ordered) {
     const { segments, end } = planEdge(e.from, e.to, cards, reserved);
     out.set(`${e.from}>${e.to}`, { segments, d: pathData(segments), end });
-    reserveSegments(segments, reserved);
+    reserveSegments(segments, reserved, e);
   }
   return out;
 }

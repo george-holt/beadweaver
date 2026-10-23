@@ -1,18 +1,20 @@
 import * as assert from 'assert';
 import { PlacedTile } from '../../../views/dispatchGraphModel';
-import { Route, Seg } from '../../../views/dispatchEdges';
+import { MIN_SEPARATION, Route, Seg } from '../../../views/dispatchEdges';
 import {
   RoutedEdge,
+  countAmbiguous,
   countCrossings,
-  countSharedSegments,
+  countUnjumped,
+  crossingPlaces,
   fixtureBends,
   fixtureLength,
   fixtureMinClearance,
   minClearance,
+  pairAmbiguity,
   routeBends,
   routeLength,
   routesCross,
-  routesShareSegment,
   scoreFixture,
 } from '../../../views/edgeMetrics';
 import { computeJumps } from '../../../views/edgeJumps';
@@ -85,6 +87,19 @@ suite('edgeMetrics: crossings, shared segments, clearance, bends, length (bw-gkq
       assert.strictEqual(routesCross(a, b), true);
     });
 
+    test('a horizontal run crossing a vertical one on integer coordinates (the crossing is a sample vertex of both) still crosses (bw-gkqm.9)', () => {
+      const a = route(flat({ x: 0, y: 50 }, { x: 100, y: 50 }));
+      const b = route(flat({ x: 50, y: 0 }, { x: 50, y: 100 }));
+      assert.strictEqual(routesCross(a, b), true);
+      assert.strictEqual(routesCross(b, a), true);
+    });
+
+    test('a vertical run that only ends on a horizontal one (a T, or a split off a trunk) does not cross it', () => {
+      const a = route(flat({ x: 0, y: 50 }, { x: 100, y: 50 }));
+      const b = route(flat({ x: 50, y: 50 }, { x: 50, y: 100 }));
+      assert.strictEqual(routesCross(a, b), false);
+    });
+
     test('two parallel flat runs never cross', () => {
       const a = route(flat({ x: 0, y: 0 }, { x: 10, y: 0 }));
       const b = route(flat({ x: 0, y: 5 }, { x: 10, y: 5 }));
@@ -98,35 +113,124 @@ suite('edgeMetrics: crossings, shared segments, clearance, bends, length (bw-gkq
     });
   });
 
-  suite('routesShareSegment', () => {
-    test('two overlapping horizontal runs on the same line', () => {
-      const a = route(flat({ x: 0, y: 50 }, { x: 40, y: 50 }));
-      const b = route(flat({ x: 30, y: 50 }, { x: 60, y: 50 }));
-      assert.strictEqual(routesShareSegment(a, b), true);
+  suite('pairAmbiguity (bw-gkqm.9: replaces shared segments)', () => {
+    const edge = (from: string, to: string, ...segments: Seg[]): RoutedEdge => ({ from, to, route: route(...segments) });
+
+    test('two unrelated edges overlapping on one line: overlap', () => {
+      const a = edge('a', 'b', flat({ x: 0, y: 50 }, { x: 40, y: 50 }));
+      const b = edge('c', 'd', flat({ x: 30, y: 50 }, { x: 60, y: 50 }));
+      assert.strictEqual(pairAmbiguity(a, b), 'overlap');
     });
 
-    test('two flat runs on the same line that only touch at a point do not share a segment', () => {
-      const a = route(flat({ x: 0, y: 50 }, { x: 40, y: 50 }));
-      const b = route(flat({ x: 40, y: 50 }, { x: 60, y: 50 }));
-      assert.strictEqual(routesShareSegment(a, b), false);
+    test('two mates (same source) on one line going the same way: a trunk, not ambiguous', () => {
+      const a = edge('s', 't1', flat({ x: 0, y: 50 }, { x: 40, y: 50 }));
+      const b = edge('s', 't2', flat({ x: 0, y: 50 }, { x: 60, y: 50 }));
+      assert.strictEqual(pairAmbiguity(a, b), undefined);
     });
 
-    test('runs on different lines never share a segment', () => {
-      const a = route(flat({ x: 0, y: 50 }, { x: 40, y: 50 }));
-      const b = route(flat({ x: 0, y: 60 }, { x: 40, y: 60 }));
-      assert.strictEqual(routesShareSegment(a, b), false);
+    test('two mates (same target) merging onto one line: a trunk, not ambiguous', () => {
+      const a = edge('s1', 't', flat({ x: 20, y: 50 }, { x: 100, y: 50 }));
+      const b = edge('s2', 't', flat({ x: 0, y: 50 }, { x: 100, y: 50 }));
+      assert.strictEqual(pairAmbiguity(a, b), undefined);
+    });
+
+    test('two mates on one line going opposite ways: overlap', () => {
+      const a = edge('s', 't1', flat({ x: 0, y: 50 }, { x: 40, y: 50 }));
+      const b = edge('s', 't2', flat({ x: 60, y: 50 }, { x: 10, y: 50 }));
+      assert.strictEqual(pairAmbiguity(a, b), 'overlap');
+    });
+
+    test('a chain (one edge\'s target is the other\'s source) is not a bundle: overlap', () => {
+      const a = edge('a', 'b', flat({ x: 0, y: 50 }, { x: 40, y: 50 }));
+      const b = edge('b', 'c', flat({ x: 10, y: 50 }, { x: 60, y: 50 }));
+      assert.strictEqual(pairAmbiguity(a, b), 'overlap');
+    });
+
+    test(`parallel runs ${MIN_SEPARATION - 1}px apart with overlapping extents: near-parallel, mates or not`, () => {
+      const a = edge('s', 't1', flat({ x: 0, y: 50 }, { x: 40, y: 50 }));
+      const b = edge('s', 't2', flat({ x: 0, y: 50 + MIN_SEPARATION - 1 }, { x: 40, y: 50 + MIN_SEPARATION - 1 }));
+      assert.strictEqual(pairAmbiguity(a, b), 'near-parallel');
+      const c = edge('u', 'w', flat({ x: 20, y: 50 + MIN_SEPARATION - 1 }, { x: 80, y: 50 + MIN_SEPARATION - 1 }));
+      assert.strictEqual(pairAmbiguity(a, c), 'near-parallel');
+    });
+
+    test(`parallel runs exactly ${MIN_SEPARATION}px apart: separate lines, not ambiguous`, () => {
+      const a = edge('a', 'b', flat({ x: 0, y: 50 }, { x: 40, y: 50 }));
+      const b = edge('c', 'd', flat({ x: 0, y: 50 + MIN_SEPARATION }, { x: 40, y: 50 + MIN_SEPARATION }));
+      assert.strictEqual(pairAmbiguity(a, b), undefined);
+    });
+
+    test('near-parallel vertical runs count too', () => {
+      const a = edge('a', 'b', flat({ x: 50, y: 0 }, { x: 50, y: 40 }));
+      const b = edge('c', 'd', flat({ x: 52, y: 10 }, { x: 52, y: 60 }));
+      assert.strictEqual(pairAmbiguity(a, b), 'near-parallel');
+    });
+
+    test('runs on one line that only touch at a point, or close lines whose extents do not overlap: not ambiguous', () => {
+      const a = edge('a', 'b', flat({ x: 0, y: 50 }, { x: 40, y: 50 }));
+      assert.strictEqual(pairAmbiguity(a, edge('c', 'd', flat({ x: 40, y: 50 }, { x: 60, y: 50 }))), undefined);
+      assert.strictEqual(pairAmbiguity(a, edge('c', 'd', flat({ x: 41, y: 52 }, { x: 60, y: 52 }))), undefined);
     });
   });
 
-  test('countCrossings and countSharedSegments count pairs over a small set of edges', () => {
+  suite('crossing places and unjumped crossings (bw-gkqm.9: places, not pairs)', () => {
+    const e = (from: string, to: string, ...segments: Seg[]): RoutedEdge => ({ from, to, route: route(...segments) });
+
+    test('a bundle of two mates on one horizontal trunk crossed by one vertical: one place (two pairs)', () => {
+      const edges = [
+        e('s', 't1', flat({ x: 0, y: 50 }, { x: 100, y: 50 }), flat({ x: 100, y: 50 }, { x: 100, y: 0 })),
+        e('s', 't2', flat({ x: 0, y: 50 }, { x: 100, y: 50 }), flat({ x: 100, y: 50 }, { x: 100, y: 120 })),
+        e('u', 'w', flat({ x: 50, y: -20 }, { x: 50, y: 150 })),
+      ];
+      assert.deepStrictEqual(crossingPlaces(edges), [{ x: 50, y: 50, square: true }]);
+      assert.strictEqual(countCrossings(edges), 1);
+    });
+
+    test(`two separate lines ${MIN_SEPARATION}px apart crossed by one vertical: two places`, () => {
+      const edges = [
+        e('a', 'b', flat({ x: 0, y: 50 }, { x: 100, y: 50 })),
+        e('c', 'd', flat({ x: 0, y: 50 + MIN_SEPARATION }, { x: 100, y: 50 + MIN_SEPARATION })),
+        e('u', 'w', flat({ x: 50, y: -20 }, { x: 50, y: 150 })),
+      ];
+      assert.strictEqual(countCrossings(edges), 2);
+    });
+
+    test('two diagonals crossing at their midpoint: one place, not square', () => {
+      const edges = [e('a', 'b', flat({ x: 0, y: 0 }, { x: 10, y: 10 })), e('c', 'd', flat({ x: 0, y: 10 }, { x: 10, y: 0 }))];
+      const places = crossingPlaces(edges);
+      assert.strictEqual(places.length, 1);
+      assert.strictEqual(places[0].square, false);
+      assert.ok(Math.abs(places[0].x - 5) < 0.6 && Math.abs(places[0].y - 5) < 0.6, JSON.stringify(places[0]));
+    });
+
+    test('a right-angle crossing with an arc is marked; one with no room for an arc on either run is unjumped', () => {
+      const marked = [e('a', 'b', flat({ x: 0, y: 50 }, { x: 100, y: 50 })), e('c', 'd', flat({ x: 50, y: 0 }, { x: 50, y: 100 }))];
+      assert.strictEqual(countUnjumped(marked), 0);
+      const cramped = [
+        e('a', 'b', flat({ x: 0, y: 50 }, { x: 20, y: 50 }), flat({ x: 20, y: 50 }, { x: 20, y: 80 })),
+        e('c', 'd', flat({ x: 18, y: 0 }, { x: 18, y: 52 }), flat({ x: 18, y: 52 }, { x: 60, y: 52 })),
+      ];
+      // Two places, (18,50) and (20,52), 2.8px apart: one place, square, and no run has room for its arc.
+      assert.strictEqual(countCrossings(cramped), 1);
+      assert.strictEqual(countUnjumped(cramped), 1);
+    });
+
+    test('two curves crossing at an angle need no arc: not counted as unjumped', () => {
+      const edges = [e('a', 'b', flat({ x: 0, y: 0 }, { x: 10, y: 10 })), e('c', 'd', flat({ x: 0, y: 10 }, { x: 10, y: 0 }))];
+      assert.strictEqual(countUnjumped(edges), 0);
+    });
+  });
+
+  test('countCrossings and countAmbiguous count places and pairs over a small set of edges', () => {
     const edges: RoutedEdge[] = [
       { from: 'a', to: 'b', route: route(flat({ x: 0, y: 0 }, { x: 10, y: 10 })) }, // crosses c
       { from: 'c', to: 'd', route: route(flat({ x: 0, y: 10 }, { x: 10, y: 0 })) }, // crosses a; shares no run with either
-      { from: 'e', to: 'f', route: route(flat({ x: 0, y: 20 }, { x: 40, y: 20 })) }, // shares a run with g
+      { from: 'e', to: 'f', route: route(flat({ x: 0, y: 20 }, { x: 40, y: 20 })) }, // overlaps g (unrelated)
       { from: 'g', to: 'h', route: route(flat({ x: 30, y: 20 }, { x: 60, y: 20 })) },
+      { from: 'e', to: 'k', route: route(flat({ x: 0, y: 40 }, { x: 40, y: 40 })) }, // e's mate, on its own line: fine
     ];
     assert.strictEqual(countCrossings(edges), 1);
-    assert.strictEqual(countSharedSegments(edges), 1);
+    assert.strictEqual(countAmbiguous(edges), 1);
   });
 
   test('fixtureLength and fixtureBends sum over every routed edge', () => {
@@ -162,7 +266,7 @@ suite('edgeMetrics: crossings, shared segments, clearance, bends, length (bw-gkq
     assert.strictEqual(score.fixture, 'tiny');
     assert.strictEqual(score.edges, 1);
     assert.strictEqual(score.crossings, 0);
-    assert.strictEqual(score.sharedSegments, 0);
+    assert.strictEqual(score.ambiguity, 0);
     assert.strictEqual(score.minClearance, -1); // no card other than the edge's own two
     assert.strictEqual(score.bends, 1); // a single adjacent-ish hop is one cubic
   });
