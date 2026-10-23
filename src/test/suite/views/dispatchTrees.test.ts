@@ -259,6 +259,60 @@ suite('dispatch trees: the Active Beads pane replaces Needs you, Queue and Sessi
   });
 });
 
+// bw-kbyk: every lifecycle node always shows, an empty one as '<Label> (0)', so rows stop jumping as beads move.
+suite('Active Beads tree: all seven lifecycle nodes, always (bw-kbyk)', () => {
+  const ORDER = ['blocked', 'queued', 'working', 'verifying', 'needsYou', 'readyToMerge', 'merging'];
+  const emptyStore = () =>
+    new DispatchStore(
+      { get: async () => [], onDidChange: () => ({ dispose: () => undefined }) },
+      { liveSessions: () => [], onDidChange: () => undefined },
+      () => PREFS,
+    );
+  const lifecycle = (tree: ActiveBeadsTreeProvider) =>
+    tree.getChildren().filter((g): g is Extract<typeof g, { kind: 'activeBeadsGroup' }> => 'kind' in g && g.kind === 'activeBeadsGroup');
+
+  test('AC1: with a loaded model, every node in ACTIVE_BEADS_NODE_ORDER shows, whatever the bead states', async () => {
+    for (const store of [emptyStore(), setupStore()]) {
+      await store.refresh();
+      const tree = activeBeadsTree(store);
+      assert.deepStrictEqual(lifecycle(tree).map((g) => g.activeNode), ORDER);
+    }
+  });
+
+  test('AC2/AC3/AC4/AC5: an empty node reads "<Label> (0)", keeps its icon and id, and has no expand arrow', async () => {
+    const store = emptyStore();
+    await store.refresh();
+    const tree = activeBeadsTree(store);
+    const root = tree.getChildren();
+    assert.ok(!root.some((n) => 'message' in n), `no message row once a model is loaded: ${JSON.stringify(root)}`);
+    const items = lifecycle(tree).map((g) => tree.getTreeItem(g));
+    assert.deepStrictEqual(items.map((i) => i.label), ['Blocked (0)', 'Queued (0)', 'Working (0)', 'Verifying (0)', 'Needs you (0)', 'Ready to merge (0)', 'Merging (0)']);
+    assert.deepStrictEqual(items.map((i) => i.id), ORDER.map((n) => `active.${n}`));
+    for (const i of items) {
+      assert.strictEqual(i.collapsibleState, vscode.TreeItemCollapsibleState.None, String(i.label));
+      assert.ok(i.iconPath instanceof vscode.ThemeIcon, String(i.label));
+    }
+  });
+
+  test('AC2/AC3/AC4: a non-empty node is Expanded with the same id it had when empty; Needs you fills in as before', async () => {
+    const store = setupStore();
+    await store.refresh();
+    const tree = activeBeadsTree(store);
+    const groups = lifecycle(tree);
+    const needsYou = groups.find((g) => g.activeNode === 'needsYou')!;
+    assert.ok(needsYou.children.length > 0, 'the fixture has beads needing you');
+    const item = tree.getTreeItem(needsYou);
+    assert.strictEqual(item.id, 'active.needsYou');
+    assert.strictEqual(item.collapsibleState, vscode.TreeItemCollapsibleState.Expanded);
+    assert.match(String(item.label), /^Needs you \([1-9]\d*\)$/);
+  });
+
+  test('AC5: before the model loads it still reads "Reading beads…"', () => {
+    const tree = activeBeadsTree(emptyStore());
+    assert.deepStrictEqual(tree.getChildren(), [{ message: 'Reading beads…' }]);
+  });
+});
+
 suite('dispatch trees: Waiting on / Unblocks child nodes on a bead row (bw-eazq.4)', () => {
   test('All Issues: a bead row with an open blocker is collapsible and expands to a Waiting on node naming it', async () => {
     const store = setupStore();

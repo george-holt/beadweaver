@@ -498,7 +498,8 @@ are built in bw-nzzt.4, under "Built (bw-nzzt.4)" further down).
 back `undefined` from it, since Blocked depends on the bead's blockers, not its own fields);
 `activeBlockerOf` takes a `waiting` item plus every item's own `activeNodeOf` result and names the
 first open blocker that is itself active, or `undefined`; `activeBeadsGroupsOf` buckets a whole
-item list into `ACTIVE_BEADS_NODE_ORDER`'s order, empty nodes omitted. `NEEDS_YOU_FIRST_MOVE`
+item list into `ACTIVE_BEADS_NODE_ORDER`'s order, empty nodes omitted (the pure data only -- the
+Active Beads tree itself shows every node, empty ones included; see "Built (bw-kbyk)" below). `NEEDS_YOU_FIRST_MOVE`
 ([needsYouModel.ts](../../src/views/needsYouModel.ts)) maps every `NeedsYouKind` onto Answer /
 Check on it / Tidy up, `awaiting-merge` to none (it leaves Needs you for Ready to merge instead).
 The session pill (`SESSION_PILL_LABEL`, [dispatchTreeModel.ts](../../src/views/dispatchTreeModel.ts))
@@ -553,6 +554,19 @@ own work-type issues and `now`, wired into `derive` ([dispatch.ts](../../src/dis
 after `ACTIVE_BEADS_NODE_ORDER`'s own groups rather than folding it into that order -- a closed
 bead has no `ActiveBeadsNode` of its own -- so it is always last, and omitted outright when the
 landed model is empty.
+
+**Built (bw-kbyk):** Active Beads always shows all seven lifecycle nodes, in
+`ACTIVE_BEADS_NODE_ORDER`, whatever the bead states: an empty one reads "‹Label› (0)" with its
+normal icon and no expand arrow (`TreeItemCollapsibleState.None`), so the rows below it no longer
+jump as beads move between states. `ActiveBeadsTreeProvider.getChildren`
+([dispatchTrees.ts](../../src/views/dispatchTrees.ts)) fills in the empty ones itself; the shared
+`activeBeadsGroupsOf`/`activeBeadsNodes` still omit them, because their other readers -- the badge
+(`activeBeadsBadge`) and the Now view's in-flight list ([nowModel.ts](../../src/views/nowModel.ts))
+-- want only the non-empty ones. A node's tree id is `active.‹node›` whether it is empty or not, so
+expansion and selection survive a node going from 0 to n and back. Needs you reads "Needs you (0)"
+when nothing waits on you and no ask is pending. Once a model is loaded the pane is never empty, so
+the old "Nothing in flight." row is gone; "Reading beads…" and the backend error messages are
+unchanged. Landed is unchanged: it shows only when something landed.
 
 - **Width.** The prototype assumes `min-width: 1480px`. An editor tab is often 900–1200 px.
   Two columns (bw-pqcq): the epic list and the centre, which takes the rest; below about 1100 px the epic

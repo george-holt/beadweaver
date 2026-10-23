@@ -306,7 +306,8 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
       return new vscode.TreeItem(node.message, vscode.TreeItemCollapsibleState.None);
     }
     if (isLifecycleGroup(node) || isLandedGroup(node)) {
-      const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded);
+      // An empty lifecycle node (bw-kbyk) has nothing to expand, so no arrow.
+      const item = new vscode.TreeItem(node.label, node.children.length > 0 ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
       item.id = node.id;
       // The Issues tree's own status-group contextValue (bw-xuxj precedent): the generic bead commands
       // (`viewItem != statusGroup`) already exclude it, so no new exclusion clause is needed here.
@@ -380,11 +381,17 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     } else {
       byNode.delete('needsYou');
     }
-    const lifecycleGroups = ACTIVE_BEADS_NODE_ORDER.map((n) => byNode.get(n)).filter((g): g is ActiveBeadsGroupNode | NeedsYouLifecycleNode => g !== undefined);
+    // bw-kbyk: every lifecycle node always shows, an empty one as '<Label> (0)', so the rows below it don't jump
+    // as beads move between states. Filled in here, not in the shared `activeBeadsGroupsOf`/`activeBeadsNodes`,
+    // whose other callers (the badge, nowModel's in-flight list) want only the non-empty ones. Same id either way.
+    const lifecycleGroups = ACTIVE_BEADS_NODE_ORDER.map(
+      (n): ActiveBeadsGroupNode | NeedsYouLifecycleNode =>
+        byNode.get(n) ?? { kind: 'activeBeadsGroup', id: `active.${n}`, activeNode: n, label: `${ACTIVE_BEADS_NODE_LABEL[n]} (0)`, icon: ACTIVE_BEADS_NODE_ICON[n], children: [] },
+    );
     const landed = landedNode(model);
     const groups: (ActiveBeadsGroupNode | NeedsYouLifecycleNode | LandedNode)[] = landed ? [...lifecycleGroups, landed] : lifecycleGroups;
     this.groups = groups;
-    return groups.length > 0 ? groups : [{ message: 'Nothing in flight.' }];
+    return groups;
   }
 
   getParent(node: ActiveBeadsTreeNode): ActiveBeadsTreeNode | undefined {

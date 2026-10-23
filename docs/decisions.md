@@ -598,10 +598,12 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 **Applies to.** kit (process component).
 **Revisit if.** The user wants the same protection in projects that don't run the Beadweaver kit, or wants this extracted into a standalone reusable hook package.
 
-## Attention hierarchy: two bead trees, Active Beads and All Issues (2026-10-17, bw-fvas; amended 2026-10-19, bw-nzzt.1)
+## Attention hierarchy: two bead trees, Active Beads and All Issues (2026-10-17, bw-fvas; amended 2026-10-19, bw-nzzt.1; amended 2026-10-22, bw-kbyk)
 
-**Rule.** The sidebar has two bead trees: **Active Beads** (lifecycle nodes, empty ones omitted,
-in this order — Blocked, Queued, Working, Verifying, Needs you, Ready to merge, Merging — with
+**Rule.** The sidebar has two bead trees: **Active Beads** (all seven lifecycle nodes, always —
+an empty one shown as "‹Label› (0)" with no expand arrow, since stable row positions beat a
+shorter list (bw-kbyk, user direction 2026-10-22; until then empty nodes were omitted and the rows
+below jumped as beads moved) — in this order — Blocked, Queued, Working, Verifying, Needs you, Ready to merge, Merging — with
 Needs you grouped by first move, not root cause: Answer, Check on it, Tidy up) and **All Issues**
 (the Epics pane renamed: epics, a "No epic" node for every open non-epic bead with no parent, and
 status/type/text filters as native title-bar buttons). The Needs you, Queue and Sessions panes are
