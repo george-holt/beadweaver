@@ -27,8 +27,8 @@ const { venvPython } = require('./tts-setup');
 const DEFAULT_VOICE = 'af_heart';
 // Part of every clip's cache key: bump the suffix when render.py's output changes, so cached clips re-render
 // (-2, bw-fzuj: {rate}/{gain} spans and their trimmed joins; -3, bw-fzuj: render.py reads its input as UTF-8;
-// -4, bw-cubk: a (beat) is the whole gap, the speech's pads trimmed).
-const ENGINE = 'kokoro-pytorch-gpu-4';
+// -4, bw-cubk: a (beat) is the whole gap, the speech's pads trimmed; -5, bw-byby: beats spliced into one call).
+const ENGINE = 'kokoro-pytorch-gpu-5';
 const RENDER_SCRIPT = path.join(__dirname, 'tts', 'render.py');
 const DEMOS_DIR = path.join(__dirname, '..', '..', 'docs', 'demos');
 

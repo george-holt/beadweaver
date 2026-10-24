@@ -1390,9 +1390,20 @@ take yet (the script voiced before any filming, bw-dbjw.7) renders and reports i
 
 **Pauses.** A `(beat)` in a narration line (`*(beat)*` in markdown) is held silence, 1.5s
 (`BEAT_PAUSE_SECONDS`), not a spoken word; `(beat 0.4)` holds 0.4s (any positive number of seconds;
-anything else fails the run, bw-cubk). Kokoro has no pause markup, so `speechParts` splits the text
-around it and `scripts/demo/tts/render.py` puts that many seconds of zeros between the pieces, trimming
-the speech's own lead-in and tail so the beat is the whole gap. Markdown emphasis (`*work*`) is
+anything else fails the run, bw-cubk). Kokoro has no pause markup and no punctuation pauses longer than
+~0.3s (stacked `...` adds none), so `speechParts` splits the text around each beat and
+`scripts/demo/tts/render.py` voices the speech either side in **one** Kokoro call, so the phrasing carries
+across the beat, then splices the beat's silence in at that word boundary, found from Kokoro's token
+timestamps (bw-byby). The silence there is replaced, not added to, so the beat is the whole gap. A beat
+with no sentence-ending punctuation before it gets an ellipsis in the voiced text only (a trailing comma
+becomes one; captions are unchanged): in continuous speech Kokoro barely pauses at a comma, while an
+ellipsis leaves a real gap. The cut is taken only from a silence that reaches the boundary itself
+(`BOUNDARY_BEFORE_SECONDS`/`BOUNDARY_AFTER_SECONDS` around Kokoro's approximate word times), never from
+sound: a plosive's closure inside the next word is also silent, and cutting there, or where the words run
+together, sounds like a stutter. Where a boundary has no silence at all (on the Dale script, 7 of ~216, all
+at sentence breaks such as "No! George"), the speech either side is voiced separately there, so the
+phrasing restarts only at that point. If Kokoro returns no timestamps, each piece is voiced separately, with
+its lead-in and tail trimmed (bw-cubk). Markdown emphasis (`*work*`) is
 dropped before voicing.
 
 **Directing the delivery: stress, rate and volume** (bw-fzuj). The full cheat sheet, with an example and
@@ -1412,11 +1423,11 @@ controls, written straight into the `>` narration line:
 - **Volume**: `{gain -6: Agents rarely do.}` makes that phrase 6 dB quieter; `{gain +4: First,}` 4 dB
   louder (clamped at full scale). Both together: `{rate 0.9, gain +3: Of course he did.}`.
 
-A span is voiced as its own piece and joined to the rest of the clip, like a `(beat)` but with no silence,
-so Kokoro's intonation restarts at its edges: put span boundaries at a phrase break (a comma or full
+A span is voiced as its own piece and joined to the rest of the clip, so, unlike a `(beat)`, Kokoro's
+intonation restarts at its edges: put span boundaries at a phrase break (a comma or full
 stop) rather than mid-phrase. Each Kokoro call pads its speech with ~0.25s before and ~0.5s after, so
 `render.py` trims the silence where two speech pieces meet down to 0.3s (`JOIN_GAP_SECONDS`, the size of
-a sentence break inside one call); at a `(beat)` the pads are trimmed away entirely. Even so, a short phrase voiced on its own
+a sentence break inside one call); at a `(beat)` beside a span the pads are trimmed away entirely. Even so, a short phrase voiced on its own
 reads a little slower than mid-paragraph: in `docs/demos/bw-fzuj/` each directed line runs 0.4–0.9s
 longer than the same line unmarked, the slower rate included. `ENGINE` in `run-narrate.js` is part of
 every clip's cache key; bump its suffix whenever `render.py`'s output changes, or cached clips go stale

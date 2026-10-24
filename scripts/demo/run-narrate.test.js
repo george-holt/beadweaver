@@ -261,6 +261,132 @@ test('a real render: the silence at a (beat N) is N seconds, not N plus each pie
   }
 });
 
+/* ---------- render.py against a stubbed Kokoro pipeline (bw-byby) ---------- */
+
+// Loads render.py in the tts venv with a fake pipeline: each word is 0.2s of tone, each punctuation mark 0.25s of
+// silence, with token timestamps to match, as Kokoro's KPipeline reports them. Returns the texts the pipeline was
+// called with and the silences (seconds) inside the written clip.
+const STUB_HARNESS = `
+import json, re, sys, types
+sys.path.insert(0, sys.argv[1])
+import render, torch, soundfile as sf
+calls = []
+def fake_pipeline(text, voice=None, speed=1):
+    calls.append(text)
+    tokens, chunks, t = [], [], 0.25
+    chunks.append(torch.zeros(int(0.25 * render.SAMPLE_RATE)))
+    for m in re.finditer(r"(\\w[\\w']*|[^\\w\\s])(\\s*)", text):
+        word = m.group(1)[0].isalnum()
+        d = 0.2 if word else (0.04 if TIGHT else 0.25)
+        n = int(d * render.SAMPLE_RATE)
+        if word:
+            sound = torch.full((n,), 0.5)
+            if TIGHT:  # a plosive's closure: 15ms of silence just inside the word
+                at = int(0.03 * render.SAMPLE_RATE)
+                sound[at:at + int(0.015 * render.SAMPLE_RATE)] = 0
+        else:  # in continuous speech a comma leaves quiet breath, not silence
+            sound = torch.full((n,), 0.02) if TIGHT else torch.zeros(n)
+        chunks.append(sound)
+        gone = NO_TS or (NO_PUNCT_TS and not word)
+        tokens.append(types.SimpleNamespace(text=m.group(1), whitespace=m.group(2), start_ts=None if gone else t, end_ts=None if gone else t + d))
+        t += d
+    chunks.append(torch.zeros(int(0.5 * render.SAMPLE_RATE)))
+    yield Result(text, text, torch.cat(chunks), tokens)
+class Result(types.SimpleNamespace):
+    # Kokoro's KPipeline.Result also unpacks as (graphemes, phonemes, audio).
+    def __init__(self, graphemes, phonemes, audio, tokens):
+        super().__init__(graphemes=graphemes, phonemes=phonemes, audio=audio, tokens=tokens)
+    def __iter__(self):
+        return iter((self.graphemes, self.phonemes, self.audio))
+render._pipeline = lambda voice: fake_pipeline
+req = json.loads(sys.argv[2])
+NO_TS = req.get('no_ts', False)
+NO_PUNCT_TS = req.get('no_punct_ts', False)
+TIGHT = req.get('tight', False)
+render.render(req['parts'], 'bm_george', req['out'])
+s, sr = sf.read(req['out'])
+gaps, start = [], None
+win = sr // 100
+for i in range(0, len(s) - win + 1, win):
+    silent = (abs(s[i:i + win]) < 0.01).all()
+    if silent and start is None: start = i
+    if not silent and start is not None:
+        if start > 0: gaps.append(round((i - start) / sr, 2))
+        start = None
+long_at, run = None, 0
+for i in range(0, len(s) - win + 1, win):
+    run = run + 1 if (abs(s[i:i + win]) < 0.01).all() else 0
+    if run * win >= 0.3 * sr and long_at is None: long_at = round((i - (run - 1) * win) / sr, 3)
+open(req['result'], 'w').write(json.dumps({'calls': calls, 'gaps': gaps, 'duration': round(len(s) / sr, 2), 'long_at': long_at}))
+`;
+
+function stubRender(parts, extra = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-narrate-stub-'));
+  try {
+    const req = { parts, out: path.join(dir, 'a.wav'), result: path.join(dir, 'r.json'), ...extra };
+    const r = spawnSync(venvPython(), ['-c', STUB_HARNESS, path.join(__dirname, 'tts'), JSON.stringify(req)], { encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(r.stderr);
+    return JSON.parse(fs.readFileSync(req.result, 'utf8'));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('render.py voices speech either side of a beat in one Kokoro call and splices the beat in as the whole gap (bw-byby)', realRender, (t) => {
+  t.timeout = 120000;
+  const r = stubRender(['One two.', 0.6, 'Three four.', 1, 'Five.']);
+  assert.deepStrictEqual(r.calls, ['One two. Three four. Five.']);
+  assert.deepStrictEqual(r.gaps, [0.6, 1]);
+});
+
+test('render.py gives a beat with no sentence-ending punctuation before it an ellipsis in the voiced text, so there is a gap to cut into (bw-byby)', realRender, (t) => {
+  t.timeout = 120000;
+  // In continuous speech Kokoro barely pauses at a comma; an ellipsis leaves a real gap (measured on the Dale script).
+  const r = stubRender(['One two', 0.5, 'three,', 0.4, 'four. Five.', 0.3, 'Six.']);
+  assert.deepStrictEqual(r.calls, ['One two... three... four. Five. Six.']);
+  assert.deepStrictEqual(r.gaps, [0.5, 0.4, 0.25, 0.3], 'each beat, plus the sentence break inside "four. Five."');
+});
+
+test('render.py still voices a {rate}/{gain} span on its own, beside a beat (bw-byby)', realRender, (t) => {
+  t.timeout = 120000;
+  const r = stubRender(['One.', 0.3, { text: 'Two.', speed: 0.8 }]);
+  assert.deepStrictEqual(r.calls, ['One.', 'Two.']);
+  assert.deepStrictEqual(r.gaps, [0.3]);
+});
+
+test('render.py keeps a beat at the very start or end of a clip as plain silence (bw-byby)', realRender, (t) => {
+  t.timeout = 120000;
+  const r = stubRender([0.4, 'One.', 0.5]);
+  assert.deepStrictEqual(r.calls, ['One.']);
+  // 0.4 lead + "One" 0.2 + 0.5 tail: each beat is the whole silence beside the words, the stub's silent "." and
+  // Kokoro's own pads included.
+  assert.ok(Math.abs(r.duration - 1.1) < 0.02, `duration ${r.duration}`);
+});
+
+test('render.py still splices in one call when only some punctuation tokens lack timestamps, as Kokoro does for a dash (bw-byby)', realRender, (t) => {
+  t.timeout = 120000;
+  const r = stubRender(['One two.', 0.6, 'Three -', 0.4, 'four.'], { no_punct_ts: true });
+  assert.deepStrictEqual(r.calls, ['One two. Three - four.']);
+  assert.deepStrictEqual(r.gaps, [0.6, 0.4]);
+});
+
+test('render.py voices the two sides apart where continuous speech leaves no silence at a beat, never cutting into sound (bw-byby)', realRender, (t) => {
+  t.timeout = 120000;
+  // "tight": punctuation leaves breath, not silence, and each word has a 15ms closure 30ms in -- the only true
+  // silence near the boundary, which a cut would split (a stutter). Nothing at the boundary is silent, so the run is
+  // voiced again as two pieces with the beat between them.
+  const r = stubRender(['One two', 0.5, 'three four.'], { tight: true });
+  assert.deepStrictEqual(r.calls, ['One two... three four.', 'One two', 'three four.']);
+  assert.ok(r.long_at >= 0.64 && r.long_at <= 0.66, `the beat's silence starts at ${r.long_at}s, not after "two" (0.65s)`);
+});
+
+test('render.py falls back to one call per piece when Kokoro gives no timestamps (bw-byby)', realRender, (t) => {
+  t.timeout = 120000;
+  const r = stubRender(['One.', 0.5, 'Two.'], { no_ts: true });
+  assert.deepStrictEqual(r.calls, ['One. Two.', 'One.', 'Two.']);
+  assert.deepStrictEqual(r.gaps, [0.5]);
+});
+
 /* ---------- narrationTarget: a demo with no take yet ---------- */
 
 function tmpDemo() {

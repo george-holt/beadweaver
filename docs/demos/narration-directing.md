@@ -55,8 +55,9 @@ The same sentence with only the punctuation changed, to compare:
 
 A beat's length is the whole silence between the words: Kokoro's own ~0.25s lead-in and ~0.5s tail
 on the speech either side are trimmed (bw-cubk), so `(beat 0.2)` is a real 0.2s, shorter than a
-`...`. Unlike `...`, a beat never shows in the Dale film's captions. Each beat splits the line into
-separately voiced pieces, so intonation restarts after it: put beats at a phrase break where you can.
+`...`. Unlike `...`, a beat never shows in the Dale film's captions. The line is still voiced in one
+piece, so the phrasing carries across a beat (bw-byby): the silence is spliced in afterwards, at the
+word boundary. Only a `{rate}`/`{gain}` span restarts the intonation.
 
 ## Stress (misaki markup)
 
