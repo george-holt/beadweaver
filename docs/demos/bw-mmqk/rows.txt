@@ -1,0 +1,18 @@
+closed: demo-shout
+Blocked (0)
+Queued (0)
+Working (0)
+Verifying (0)
+Needs you (0)
+Answer (0)
+Check on it (0)
+Tidy up (0)
+Ready to merge (0)
+Merging (0)
+Landed (4h)
+demo-shout Add a --shout flag to greet
+
+Now tab Landed column:
+Landed (4h)
+demo-shout Add a --shout flag to greet
+now

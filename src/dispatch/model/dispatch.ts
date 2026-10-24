@@ -92,6 +92,11 @@ export const DEFAULT_RETRY_BUDGET = 1;
 export interface DispatchSnapshot {
   /** Every bead including closed ones (`bd list --all`): closed beads feed the epics' done counts. */
   issues: readonly Issue[];
+  /**
+   * Closed beads `issues` leaves out (bw-mmqk): the fresh-snapshot read serves `issues` as the open beads only, and hands
+   * the closed ones over here for the landed model alone -- nothing else in the derivation reads them. Absent: none.
+   */
+  closed?: readonly Issue[];
   /** Ids with a live `bead ‹id›` terminal. */
   liveSessions: ReadonlySet<string>;
   /** Ids whose live session is mid-turn (Claude Code's `busy`); a subset of what is live. Absent means unknown, so none. */
@@ -1059,7 +1064,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     }))
     .sort(byId);
 
-  const landed = landedBeads(issues.filter(isWork), snapshot.now);
+  const landed = landedBeads([...issues, ...(snapshot.closed ?? []).filter((i) => !known.has(i.id))].filter(isWork), snapshot.now);
 
   const epics = epicSummaries(issues, items, epicOf, isWork);
   const epicRank = new Map(epics.all.map((e) => [e.id, e.order]));

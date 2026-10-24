@@ -29,6 +29,8 @@ export interface Unsubscribe {
 /** The shared snapshot (`SnapshotSource` satisfies it). */
 export interface StoreSource {
   get(): Promise<readonly Issue[]>;
+  /** The closed beads `get()` leaves out, for Landed alone (bw-mmqk). Absent: `get()` is all there is. */
+  getClosed?(): Promise<readonly Issue[]>;
   onDidChange(cb: () => void): Unsubscribe;
 }
 
@@ -164,8 +166,9 @@ export class DispatchStore {
       // The city read and reachability probe run alongside the Lite read, not after it, and neither's
       // rejection is allowed to reach this Promise.all: a slow or failed city read never delays or
       // breaks the Lite part of the refresh (bw-hs8.14).
-      const [issues, cityIssues, reachable] = await Promise.all([
+      const [issues, closed, cityIssues, reachable] = await Promise.all([
         this.source.get(),
+        this.source.getClosed?.() ?? Promise.resolve(undefined),
         cityRead ? cityRead.then((v): readonly Issue[] | undefined => v, () => undefined) : Promise.resolve(undefined),
         reachableRead ? reachableRead.then((v) => v, () => false) : Promise.resolve(undefined),
       ]);
@@ -182,6 +185,7 @@ export class DispatchStore {
       const events = eventIds.length > 0 ? await this.loadEvents(eventIds) : undefined;
       const snapshot = {
         issues,
+        closed,
         liveSessions,
         workingSessions: files.working,
         waitingSessions: files.waiting,

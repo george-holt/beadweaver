@@ -549,7 +549,8 @@ which runs from `getChildren` instead, once VS Code actually asks for that row's
 **Built (bw-vkgh.4):** the Active Beads pane's own "Landed (4h)" node, parity with the Now view's
 Landed column (bw-vkgh.2). `landedNode` ([dispatchTreeModel.ts](../../src/views/dispatchTreeModel.ts))
 turns `DispatchModel.landed` -- the landed model (bw-vkgh.1's `landedBeads`) run over the model's
-own work-type issues and `now`, wired into `derive` ([dispatch.ts](../../src/dispatch/model/dispatch.ts))
+own work-type issues plus the snapshot's separately read closed beads (bw-mmqk, §"Where the closed
+beads come from" under the Now tab, below) and `now`, wired into `derive` ([dispatch.ts](../../src/dispatch/model/dispatch.ts))
 -- into one more lifecycle-shaped node, each row's description reading "Closed ‹age› · unblocked
 ‹n›". `ActiveBeadsTreeProvider` ([dispatchTrees.ts](../../src/views/dispatchTrees.ts)) appends it
 after `ACTIVE_BEADS_NODE_ORDER`'s own groups rather than folding it into that order -- a closed
@@ -664,6 +665,18 @@ are each one click away, unchanged otherwise.
   session stays marked new throughout it, however many times the panel re-posts) is marked `isNew`.
   No prior look recorded (the panel's first-ever open) marks nothing new: there is no earlier look
   for "since" to mean anything against.
+
+  **Where the closed beads come from (bw-mmqk).** The landed model needs the closed beads, which
+  the shared read's `get()` does not carry when bd's JSONL export is fresh: `SnapshotFileReader`'s
+  `list()` is the open beads only, mimicking plain `bd list`, and every consumer of `get()` (the
+  issue tree, Ready, Needs you, the epic counts) relies on that. So the reader's `listAndClosed()`
+  splits one read of the file into `issues` and `closed`; `SnapshotSource` keeps `closed` beside
+  `issues` (`getClosed()`), `DispatchStore` hands it to `deriveDispatch` as `snapshot.closed`, and
+  `derive` adds it to the landed model's input and nowhere else. On the bd fallback `get()` is
+  `bd list --all`, which already carries the closed beads, so `closed` is empty there rather than a
+  second spawn; both paths give the same `model.landed`. Before this, Landed was always empty
+  whenever the export file was fresh -- it only worked on the fallback, which is why it looked fine
+  when built.
 
 **Up next strip**: reuses the existing slot planner data (`DispatchView.planner`, §9) rather than a
 second copy of it -- the top of the ranked queue, with Sling per row and Sling… opening the full

@@ -65,14 +65,24 @@ export class SnapshotFileReader implements ListReadyReader {
   }
 
   async list(): Promise<Issue[]> {
+    return (await this.listAndClosed()).issues;
+  }
+
+  /**
+   * `list()` plus the closed beads it leaves out, from one read of the file, for the landed model
+   * (bw-vkgh.1, wired in bw-mmqk): `closed` feeds Landed alone, so nothing that assumes `list()` is
+   * the open beads sees them. On the fallback `issues` is `bd list --all --json`, which already
+   * carries the closed beads, so `closed` is empty rather than a second spawn.
+   */
+  async listAndClosed(): Promise<{ issues: Issue[]; closed: Issue[] }> {
     const rows = this.load();
     if (typeof rows === 'string') {
       this.lastSource = rows;
       this.lastSpawnedAt = Date.now();
-      return this.fallback.list();
+      return { issues: await this.fallback.list(), closed: [] };
     }
     this.lastSource = 'snapshot';
-    return rows.filter((r) => r.status !== 'closed').map(toIssue);
+    return { issues: rows.filter((r) => r.status !== 'closed').map(toIssue), closed: rows.filter((r) => r.status === 'closed').map(toIssue) };
   }
 
   async ready(): Promise<Issue[]> {
@@ -110,20 +120,6 @@ export class SnapshotFileReader implements ListReadyReader {
       .filter((r) => r.status === 'open' && r.issue_type !== 'epic' && r.issue_type !== 'decision')
       .filter((r) => !isBlocked(r))
       .map(toIssue);
-  }
-
-  /**
-   * Closed beads, with `closedAt`, for the landed model (bw-vkgh.1): `list()` deliberately omits
-   * them (mimicking plain `bd list`), so this is a separate read of the same file. Falls back to a
-   * spawned `list()` (`bd list --all --json`, which already includes closed beads) when the
-   * snapshot file cannot be used.
-   */
-  async closed(): Promise<Issue[]> {
-    const rows = this.load();
-    if (typeof rows === 'string') {
-      return (await this.fallback.list()).filter((i) => i.status === 'closed');
-    }
-    return rows.filter((r) => r.status === 'closed').map(toIssue);
   }
 
   /** The rows, or why the file cannot be used. */

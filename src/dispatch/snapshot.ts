@@ -11,8 +11,11 @@ import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { BackendError, Issue, IssueBackend } from '../backend/types';
 
-/** What the source reads through; `IssueBackend` already satisfies it. */
-export type SnapshotReader = Pick<IssueBackend, 'list' | 'ready'>;
+/**
+ * What the source reads through; `IssueBackend` already satisfies it. `listAndClosed`, when the reader
+ * has it (`SnapshotFileReader`), also hands over the closed beads its `list()` leaves out, for Landed alone (bw-mmqk).
+ */
+export type SnapshotReader = Pick<IssueBackend, 'list' | 'ready'> & { listAndClosed?(): Promise<{ issues: Issue[]; closed: Issue[] }> };
 
 export interface SnapshotTiming {
   /** Wait this long after a file event before reading, so one bd write becomes one read. */
@@ -21,7 +24,7 @@ export interface SnapshotTiming {
   quietMs: number;
 }
 
-type State = { ok: true; issues: Issue[] } | { ok: false; error: unknown };
+type State = { ok: true; issues: Issue[]; closed: Issue[] } | { ok: false; error: unknown };
 
 const digest = (value: string): string => crypto.createHash('sha1').update(value).digest('hex');
 
@@ -68,6 +71,15 @@ export class SnapshotSource implements vscode.Disposable {
       throw state.error;
     }
     return state.issues;
+  }
+
+  /**
+   * The closed beads the same read's `get()` leaves out (bw-mmqk), for the landed model only: empty when the reader
+   * has no `listAndClosed`, or when `get()` came from `bd list --all` and already carries them.
+   */
+  async getClosed(): Promise<Issue[]> {
+    await this.get();
+    return this.state!.ok ? this.state!.closed : [];
   }
 
   /**
@@ -209,9 +221,9 @@ export class SnapshotSource implements vscode.Disposable {
       if (!reader) {
         throw new BackendError('no-workspace', 'No folder is open');
       }
-      const issues = await reader.list();
-      next = { ok: true, issues };
-      nextHash = 'ok:' + digest(JSON.stringify(issues));
+      const { issues, closed } = reader.listAndClosed ? await reader.listAndClosed() : { issues: await reader.list(), closed: [] };
+      next = { ok: true, issues, closed };
+      nextHash = 'ok:' + digest(JSON.stringify(issues)) + digest(JSON.stringify(closed));
     } catch (err) {
       next = { ok: false, error: err };
       nextHash = 'error:' + (err instanceof BackendError ? err.kind + ':' : '') + (err instanceof Error ? err.message : String(err));
