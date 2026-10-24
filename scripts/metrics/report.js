@@ -20,7 +20,8 @@
  * its sling event, else started_at, else created_at. Per-bead columns (touches, denials, cost) average
  * over the landed beads that have transcript windows. Counts (unprompted, stuck, releases, verify fails)
  * are week totals over landed beads. Touches: manual = human turns; dispatched = verb events plus human
- * turns. Unprompted = verb events with prompted:false; stuck = unprompted + reconcile events. Releases =
+ * turns. Unprompted = verb events with prompted:false; stuck = unprompted + reconcile events that rescue a stuck
+ * bead (not ROUTINE_RECONCILE's flips, cleanup and migrations, bw-jbnb.14). Releases =
  * windows closed by bd-session-release. Land rate (dispatched) = landed / all dispatched beads of the week.
  * Hours: from the sling event (dispatched) or started_at to the first state:needs-merge event, and to
  * closed_at; medians. A column with nothing to compute from prints "no data"; a "~" after a cost marks
@@ -60,6 +61,10 @@ const REGIME_ORDER = ['manual-only', 'early dispatch', 'merge queue'];
 
 const EVENT_PREFIX = 'bw-event ';
 const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state']);
+/** Reconcile rules (src/dispatch/reconcile.ts ReconcileKind) that are routine, not a rescue of a stuck bead
+ * (bw-jbnb.14): R8's session waiting/busy flips, cleanup after a bead landed, and one-time label migrations.
+ * `stuck` leaves them out; every other rule, including a retired or unknown one, counts. */
+const ROUTINE_RECONCILE = new Set(['session-waiting', 'session-busy', 'retry-cleanup', 'mark-cleanup-pending', 'migrate-waiting', 'migrate-retrying', 'migrate-manual']);
 const NO_DATA = 'no data';
 const COLUMNS = ['week', 'path', 'landed', 'touches/bead', 'unprompted', 'stuck', 'releases', 'attempts/bead', 'land rate', 'verify fails', 'h to ready', 'h to closed', 'denials/bead', 'stalls/bead', 'zero-turn', 'cost/bead'];
 const PATH_COLUMNS = ['path', 'landed', 'attempts/bead', 'stalls/bead', 'denials/bead', 'zero-turn', 'touches/bead', 'reset causes'];
@@ -186,7 +191,7 @@ function summarise(week, pathName, items) {
     landed: String(landed.length),
     'touches/bead': fixed(touches, 1),
     unprompted: disp && hasEvents ? String(unprompted) : NO_DATA,
-    stuck: disp && hasEvents ? String(unprompted + evs.filter((e) => e.kind === 'reconcile').length) : NO_DATA,
+    stuck: disp && hasEvents ? String(unprompted + evs.filter((e) => e.kind === 'reconcile' && !ROUTINE_RECONCILE.has(e.rule)).length) : NO_DATA,
     releases: withWins.length ? String(sum(landed.map((i) => i.releases))) : NO_DATA,
     'attempts/bead': fixed(attempts, 1),
     'land rate': disp ? `${Math.round(landRatePct)}%` : NO_DATA,

@@ -80,6 +80,18 @@ test('both paths side by side, one row each per ISO week', () => {
   );
 });
 
+test('stuck counts only reconcile rules that rescue a stuck bead, not routine flips, cleanup or migrations (bw-jbnb.14)', () => {
+  const s = store();
+  const routine = ['session-waiting', 'session-busy', 'retry-cleanup', 'mark-cleanup-pending', 'migrate-waiting', 'migrate-retrying', 'migrate-manual'];
+  const rescue = ['verify-handoff', 'verify-lost-session', 'status-matches-label', 'un-park', 'resume-verify', 'submitted-verify'];
+  s.comments['bw-bbbb'] = [
+    ev({ at: '2026-10-01T10:00:00Z', kind: 'sling' }),
+    ...[...routine, ...rescue].map((rule, n) => ev({ at: `2026-10-01T11:${String(n).padStart(2, '0')}:00Z`, kind: 'reconcile', rule })),
+  ];
+  // no unprompted verbs: stuck is the rescue rules alone
+  assert.equal(row(report({ ...s, windows: windows() }), 'dispatched').stuck, String(rescue.length));
+});
+
 test('with no event comments the event columns say no data and the transcript columns stay correct', () => {
   const s = store();
   const out = report({ beads: s.beads, comments: {}, windows: windows() });

@@ -182,6 +182,30 @@ deploy whose commit is reachable from a fix bead closed against the `caused_by` 
 restore** is the gap between the failing deploy and that restore. A change failure with no restore
 yet (still open) has no time-to-restore value — it is in progress, not zero and not missing.
 
+## Stuck (bw-jbnb.14)
+
+The weekly attention table's `stuck` column ([scripts/metrics/report.js](../../scripts/metrics/report.js)
+`summarise`) is **unprompted verb events plus the reconcile events that rescue a stuck bead**, over the
+landed dispatched beads of the week (bucketed by `closed_at`, not by when the event happened). A
+reconcile event names its rule (`src/dispatch/reconcile.ts` `ReconcileKind`). Rules in
+`ROUTINE_RECONCILE` are left out: `session-waiting` and `session-busy` (R8 tracking a live session
+as it asks a question and takes its next turn), `retry-cleanup` and `mark-cleanup-pending` (cleanup
+after the bead has landed), and the one-time label migrations `migrate-waiting`, `migrate-retrying`
+and `migrate-manual`. Every other rule counts, including a retired or unknown one, so a new rule is
+counted as stuck until someone decides it is routine.
+
+**Why.** Up to bw-jbnb.14, `stuck` counted every reconcile event. That was true when every rule was a
+repair. bw-eptd.3 (2026-10-21) then moved Waiting on you into the reconciler, and post-merge cleanup
+had been reconciling about one bead in three all along. Between them they made `stuck` follow merges
+and questions instead of beads that got stuck: W42 → W43 read 162 → 261 while unprompted touches fell
+87 → 32. Counted from the event log, reconcile events on W43's landed beads were 246, and 137 of them
+were routine (55 session flips, 78 cleanups, 4 migrations). Of the 109 rescues left, 79 were
+`status-matches-label`, one for each bead the overnight steward run of 2026-10-20/21 queued by hand
+(its prompt's sling line adds `dispatch-queued` and `dispatch_sling` but not `status=in_progress`).
+It recurs only if the steward runs again from that prompt; the extension's own sling
+(`src/dispatch/launcher.ts` `enqueue`) sets the status itself. Under the new definition W42 has 34 rescues and W43
+has 109.
+
 ## Experience rating (bw-gmcr)
 
 A 1-5 rating and a free-text note, asked on the decision screen's *Merge* button
