@@ -459,6 +459,58 @@ try {
     for (const c of installs) assert.ok(!isDenied(bash(c)), `expected allow for: ${c}`);
     fs.unlinkSync(stateFile);
   });
+  // --- bw-vzgs.5: commands are read through the shared parser (lib/shell.js), so a kit path that is
+  // only run, read or quoted is not a write, while every real write -- wrapped, piped, PowerShell --
+  // still is.
+  const powershell = (command) => runHook(guard(), main, { command }, 'PowerShell');
+  record('10a: running a kit hook with 2>&1 | tail is allowed; a real redirect into the kit after 2>&1 is denied', () => {
+    assert.ok(!isDenied(bash('node .claude/kit/hooks/bd-merge.js bw-xxru 2>&1 | tail -8')));
+    assert.ok(!isDenied(bash('git check-ignore -v .claude/kit/hooks/bd-merge.js 2>&1')));
+    assert.ok(isDenied(bash('node x.js 2>&1 > .claude/kit/hooks/out.txt')));
+  });
+  record('10b: sed -n on a kit file is allowed; sed -i, sed -f and a sed w command are denied', () => {
+    assert.ok(!isDenied(bash("sed -n '1,5p' .claude/kit/hooks/bd-merge.js")));
+    assert.ok(isDenied(bash('sed -ni s/a/b/ .claude/kit/hooks/bd-merge.js')));
+    assert.ok(isDenied(bash('sed -f script.sed .claude/kit/hooks/bd-merge.js')));
+    assert.ok(isDenied(bash("sed -n 's/a/b/w .claude/kit/x' README.md")));
+  });
+  record('10c: a kit write that only appears in quoted text is allowed', () => {
+    assert.ok(!isDenied(bash('bd create --description "never run: echo x > .claude/kit/hooks/a.js; rm .claude/kit/b"')));
+    assert.ok(!isDenied(bash("echo 'cp a .claude/kit/b' > notes.txt")));
+  });
+  record('10d: node -e that only reads a .claude file is allowed; one that writes, spawns or requires elsewhere is denied', () => {
+    assert.ok(!isDenied(bash(`node -e "console.log(require('fs').readFileSync('.claude/kit/config.json','utf8'))"`)));
+    for (const c of [
+      `node -e "require('fs').appendFileSync('.claude/kit/x', 'y')"`,
+      `node -e "require('child_process').execSync('rm .claude/kit/x')"`,
+      `node -e "require('./.claude/kit/evil.js')"`,
+      `node -e "require('fs').readFileSync('.claude/kit/x', {'flag': 'w'})"`,
+      `node -e "require('fs')['writeFileSync']('.claude/kit/x', 'y')"`,
+    ]) {
+      assert.ok(isDenied(bash(c)), `not denied: ${c}`);
+    }
+  });
+  record('10e: a write wrapped in bash -c, eval, $(...) or a pipe stage is still denied', () => {
+    for (const c of [
+      'bash -c "echo x > .claude/kit/a"',
+      "eval 'rm .claude/kit/a'",
+      'echo $(cp x .claude/kit/a)',
+      'cat README.md | tee .claude/kit/a',
+      'sudo env A=1 rm .claude/kit/a',
+    ]) {
+      assert.ok(isDenied(bash(c)), `not denied: ${c}`);
+    }
+  });
+  record('10f: PowerShell commands are read by the quote-aware splitter: writes denied, reads allowed', () => {
+    assert.ok(isDenied(powershell('Set-Content .claude\\kit\\hooks\\x.js y')));
+    assert.ok(isDenied(powershell('Get-Date; Remove-Item -Recurse .claude')));
+    assert.ok(isDenied(powershell('pwsh -Command "Out-File -FilePath .claude/kit/x"')));
+    assert.ok(!isDenied(powershell('Get-Content .claude\\kit\\hooks\\bd-merge.js 2>&1 | Select-Object -First 3')));
+    assert.ok(!isDenied(powershell('bd create --description "Set-Content .claude/kit/x; rm .claude/kit/y"')));
+  });
+  record('10g: a git write verb after a leading cd into .claude is denied', () => {
+    assert.ok(isDenied(bash('cd .claude/kit && git checkout -- .')));
+  });
 } finally {
   teardown();
 }

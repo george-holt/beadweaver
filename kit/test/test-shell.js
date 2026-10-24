@@ -47,19 +47,19 @@ function segmentsOf(command) {
 record('shape 1a: 2>&1 is a descriptor dup, not a redirect into the following word', () => {
   const [seg] = segmentsOf('echo hello 2>&1 kit/hooks/bd-merge.js');
   assert.deepStrictEqual(seg.argv, ['echo', 'hello', 'kit/hooks/bd-merge.js']);
-  assert.deepStrictEqual(seg.redirects, [{ fd: 2, op: '>&', target: '1' }]);
+  assert.deepStrictEqual(seg.redirects, [{ fd: 2, op: '>&', target: '1', raw: '1' }]);
 });
 
 record('shape 1b: 2>&1 next to a store path AND a kit script in the same command', () => {
   const [seg] = segmentsOf('bd doctor 2>&1 kit/hooks/bd-store-guard.js');
   assert.deepStrictEqual(seg.argv, ['bd', 'doctor', 'kit/hooks/bd-store-guard.js']);
-  assert.deepStrictEqual(seg.redirects, [{ fd: 2, op: '>&', target: '1' }]);
+  assert.deepStrictEqual(seg.redirects, [{ fd: 2, op: '>&', target: '1', raw: '1' }]);
 });
 
 record('shape 2: a real redirect into the kit is a distinct Redirect, not swallowed into argv', () => {
   const [seg] = segmentsOf('echo hi > kit/hooks/lib/shell.js');
   assert.deepStrictEqual(seg.argv, ['echo', 'hi']);
-  assert.deepStrictEqual(seg.redirects, [{ fd: 1, op: '>', target: 'kit/hooks/lib/shell.js' }]);
+  assert.deepStrictEqual(seg.redirects, [{ fd: 1, op: '>', target: 'kit/hooks/lib/shell.js', raw: 'kit/hooks/lib/shell.js' }]);
 });
 
 record('shape 3: a heredoc body naming a store verb is excluded from argv and never re-parsed', () => {
@@ -136,6 +136,85 @@ record('shape 11: node -e and eval are marked opaque, never parsed as shell synt
 record('shape 12: PowerShell input returns null so guards keep their current path for it', () => {
   assert.strictEqual(parseCommand('bd dolt stop', 'PowerShell'), null);
   assert.strictEqual(parseCommand('bd dolt stop', undefined), null);
+});
+
+// === 1b. bw-vzgs.5: raw words, nesting, and the text splitter =================================
+
+record('raw keeps a Windows path as typed while argv has what Git Bash will pass', () => {
+  const [seg] = segmentsOf(String.raw`Set-Content .claude\kit\x "y z"`);
+  assert.deepStrictEqual(seg.argv, ['Set-Content', '.claudekitx', 'y z']);
+  assert.deepStrictEqual(seg.raw, ['Set-Content', String.raw`.claude\kit\x`, '"y z"']);
+});
+
+record('segments from $(...) and bash -c are marked nested; top-level ones carry their offsets', () => {
+  const command = 'cd wt && echo $(pwd) && bash -c "ls"';
+  const segs = segmentsOf(command);
+  assert.deepStrictEqual(
+    segs.map((s) => [s.argv[0], s.nested]),
+    [['cd', false], ['pwd', true], ['echo', false], ['bash', false], ['ls', true]]
+  );
+  assert.strictEqual(command.slice(segs[0].pos, segs[0].end), 'cd wt');
+});
+
+const { splitCommandText } = require('../hooks/lib/shell');
+const pieces = (command, options) => splitCommandText(command, options).map((p) => p.text);
+
+record('splitCommandText: operators split, quoted ones and a redirect & do not', () => {
+  assert.deepStrictEqual(pieces('a && b; c || d | e & f'), ['a', 'b', 'c', 'd', 'e', 'f']);
+  assert.deepStrictEqual(pieces(`node x.js 2>&1 | tail -8`), ['node x.js 2>&1', 'tail -8']);
+  assert.deepStrictEqual(pieces(`bd create -d "a && b; c | d" && ls`), ['bd create -d "a && b; c | d"', 'ls']);
+  assert.deepStrictEqual(pieces(`echo 'x; y' &>log`), [`echo 'x; y' &>log`]);
+});
+
+record('splitCommandText: a double-quoted substitution still splits (fail-safe)', () => {
+  assert.deepStrictEqual(pieces('echo "$(rm x; ls)"', { substitutions: true }), ['echo "', 'rm x', 'ls)"']);
+});
+
+record('splitCommandText: options choose pipes, ||, substitutions and groups; sep names the operator', () => {
+  assert.deepStrictEqual(pieces('a | b || c', { pipe: false }), ['a | b', 'c']);
+  assert.deepStrictEqual(pieces('a | b || c', { orOr: false }), ['a', 'b', 'c']);
+  assert.deepStrictEqual(pieces('a $(b) `c`', { substitutions: true }), ['a', 'b)', 'c']);
+  assert.deepStrictEqual(pieces('{ a; } (b)', { groups: true }), ['a', 'b']);
+  assert.deepStrictEqual(splitCommandText('cd x && y | z').map((p) => p.sep), ['&&', '|', '']);
+});
+
+// === 1c. bw-vzgs.5: no file under kit/hooks/ splits a shell command with a regex ==============
+
+// A .split() whose argument is a regex literal naming a shell operator (&&, |, ;) -- the hand-rolled
+// segmentation lib/shell.js replaces. Splitting a path on [\\/] is not command splitting.
+const REGEX_SPLIT = /\.split\(\s*\/((?:\\.|\[(?:\\.|[^\]])*\]|[^/\n])+)\/[a-z]*\s*[,)]/g;
+const SHELL_OPERATOR = /&&|\\\||;/;
+
+function regexCommandSplits(source) {
+  return [...source.matchAll(REGEX_SPLIT)].filter((m) => SHELL_OPERATOR.test(m[1])).map((m) => m[0]);
+}
+
+function hookSources(dir) {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (path.relative(path.join(KIT_DIR, 'hooks'), full).replace(/\\/g, '/') === 'lib/vendor') continue;
+      out.push(...hookSources(full));
+    } else if (/\.(?:c|m)?js$/.test(entry.name)) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+record('the regex-split detector flags command splits and not path splits', () => {
+  assert.strictEqual(regexCommandSplits('x.split(/&&|;|(?<!&)&(?!&)/)').length, 1);
+  assert.strictEqual(regexCommandSplits('text.split(/\\|(?!\\|)/).map(f)').length, 1);
+  assert.strictEqual(regexCommandSplits("p.split(/[\\\\/]/).pop()").length, 0);
+  assert.strictEqual(regexCommandSplits('raw.split(/\\r?\\n/)').length, 0);
+});
+
+record('no file under kit/hooks/ (outside lib/vendor/) splits a shell command with a regex', () => {
+  const offenders = hookSources(path.join(KIT_DIR, 'hooks')).flatMap((file) =>
+    regexCommandSplits(fs.readFileSync(file, 'utf8')).map((s) => `${path.relative(KIT_DIR, file)}: ${s}`)
+  );
+  assert.deepStrictEqual(offenders, [], `use lib/shell.js (parseCommand / splitCommandText) instead:\n${offenders.join('\n')}`);
 });
 
 // === 2. vendor-unbash.js --check exits 0 against the committed vendor files ==================

@@ -13,8 +13,8 @@
  * of these names covers many unrelated processes (VS Code windows and the extension host, every
  * Claude session, every node tool), so there is no safe by-name kill of them from inside a session.
  *
- * Pattern-based, like bd-create-guard.js: the command is split into segments at ; && || newlines
- * and brackets (pipelines are kept whole so Get-Process ... | Stop-Process is judged as one), and
+ * Pattern-based, like bd-create-guard.js: the command is split into segments at ; && || & newlines
+ * and substitutions, outside literal quoted text (lib/shell.js splitCommandText; pipelines are kept whole so Get-Process ... | Stop-Process is judged as one), and
  * `powershell -Command "..."`, `bash -c "..."` and `cmd /c ...` are unwrapped and judged again. A
  * false positive fails safe with a pointer to the PID form. Not caught: other interpreters (node -e,
  * python) killing by name, Invoke-CimMethod Terminate, a name held in a variable.
@@ -23,6 +23,7 @@
 const fs = require('fs');
 const path = require('path');
 const { readStdinJson } = require('./lib/bd-common');
+const { splitCommandText } = require('./lib/shell');
 
 const PROTECTED = ['code', 'claude', 'node'];
 const GUARD = 'process-kill-guard';
@@ -156,7 +157,7 @@ function judgePipeline(text) {
     const inner = judgeCommand(stripQuotes(wrapped[1].trim()));
     if (inner) return inner;
   }
-  const stages = text.split(/\|(?!\|)/).map((s) => s.trim()).filter(Boolean);
+  const stages = splitCommandText(text, { orOr: false }).map((p) => p.text);
   for (const stage of stages) {
     const tokens = dropPrefixes(tokenize(stage));
     if (!tokens.length) continue;
@@ -177,11 +178,12 @@ function judgePipeline(text) {
 /** The first by-name kill of a protected process in `command`, described, or null. */
 function judgeCommand(command) {
   if (typeof command !== 'string' || !command.trim()) return null;
-  // Segments: ; && || newlines, $( and backticks end a command; a single | joins a pipeline, kept
+  // Segments: ; && || & newlines, $( and backticks end a command; a single | joins a pipeline, kept
   // whole. Braces and parentheses are not split on, so `| ForEach-Object { $_.Kill() }` stays in its
-  // pipeline; a leading ( or { is dropped with the prefixes instead.
-  const segments = command.split(/;|&&|\|\||\r?\n|\$\(|`/);
-  for (const segment of segments) {
+  // pipeline; a leading ( or { is dropped with the prefixes instead. Quote-aware (lib/shell.js,
+  // bw-vzgs.5): a quoted wrapper script stays whole and is unwrapped by judgePipeline.
+  const segments = splitCommandText(command, { pipe: false, substitutions: true });
+  for (const { text: segment } of segments) {
     const hit = judgePipeline(segment);
     if (hit) return hit;
   }

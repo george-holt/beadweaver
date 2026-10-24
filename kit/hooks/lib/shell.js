@@ -17,12 +17,18 @@
  *     flattened out of &&/||/|/;/newline/`if`/`for`/`while`/subshells/functions/etc., AND out
  *     of `bash -c`/`sh -c`/`zsh -c` (re-parsed recursively) and `$(...)`/`<(...)`/`>(...)`
  *     (recursed into their nested script). Each segment is
- *     { argv, env, redirects, cd, opaque }:
+ *     { argv, raw, env, redirects, cd, opaque, pos, end, nested }:
  *       - argv: the command name and its arguments, quotes already resolved (a quoted
  *         `"a && b"` is one argv entry, never split on the operator inside it).
+ *       - raw: the same words as typed, quotes and backslashes intact (bw-vzgs.5) -- Git Bash
+ *         reads an unquoted `.claude\kit\x` as `.claudekitx`, so a caller matching a Windows path
+ *         should look at both.
+ *       - pos/end: the simple command's offsets in the text it was parsed from; nested: true
+ *         when that text was a `$(...)`/`<(...)` or `bash -c` script rather than the command
+ *         itself (bw-vzgs.5), so pos/end do not index the top-level command.
  *       - env: `NAME=value` prefix assignments for this command (`FOO=bar cmd`), kept out of
  *         argv so argv[0] is always the program actually spawned.
- *       - redirects: `{ fd, op, target }` per redirection; `target` is unquoted text exactly
+ *       - redirects: `{ fd, op, target, raw }` per redirection; `target` is unquoted text exactly
  *         as written (so `2>&1`'s target is the string "1", a descriptor dup, not a path --
  *         telling that apart from a real `>` into a path is the caller's job). A heredoc's
  *         body is never read for this: it is always excluded from argv and never re-parsed as
@@ -40,6 +46,11 @@
  *
  * isHelpOnly(argv) is true when argv asks for help (`--help` or `-h` anywhere), for guards
  * that must not treat `<gated verb> --help` as if the verb actually ran (bw-tbvr).
+ *
+ * splitCommandText(command, options) is the quote-aware text segmentation for everything
+ * parseCommand does not cover (PowerShell, unparseable Bash) and for classifiers that still judge
+ * segment strings; no file under kit/hooks/ splits a command with a regex (kit/test/test-shell.js
+ * enforces it, bw-vzgs.5).
  */
 
 const { parse } = require('./vendor/unbash.cjs');
@@ -95,7 +106,12 @@ function redirectInfo(redirect) {
     // never re-parsed as a command even when its text looks like a gated verb.
     return { fd, op: redirect.operator, target: undefined };
   }
-  return { fd, op: redirect.operator, target: redirect.target ? wordValue(redirect.target) : undefined };
+  return {
+    fd,
+    op: redirect.operator,
+    target: redirect.target ? wordValue(redirect.target) : undefined,
+    raw: redirect.target ? redirect.target.text : undefined,
+  };
 }
 
 function isOpaque(argv) {
@@ -121,13 +137,24 @@ function buildSegment(cmd) {
     if (p.type === 'Assignment') env.push({ name: p.name, value: assignmentValueText(p) });
   }
   const argv = [];
-  if (cmd.name) argv.push(wordValue(cmd.name));
+  const raw = [];
+  if (cmd.name) {
+    argv.push(wordValue(cmd.name));
+    raw.push(cmd.name.text);
+  }
   for (const a of cmd.args) {
     argv.push(a.type === 'Assignment' ? assignmentArgText(a) : wordValue(a));
+    raw.push(a.text !== undefined ? a.text : argv[argv.length - 1]);
   }
   const redirects = cmd.redirects.map(redirectInfo);
   const cd = argv[0] === 'cd' ? (argv[1] !== undefined ? argv[1] : null) : null;
-  return { argv, env, redirects, cd, opaque: isOpaque(argv) };
+  return { argv, raw, env, redirects, cd, opaque: isOpaque(argv), pos: cmd.pos, end: cmd.end, nested: false };
+}
+
+// Segments pushed from `start` on came from a nested script ($(...), bash -c): their pos/end index
+// that script's text, not the top-level command's, and they never run in the top-level cwd order.
+function markNested(out, start) {
+  for (let i = start; i < out.length; i += 1) out[i].nested = true;
 }
 
 // -- recursing into $(...) / <(...) / >(...) found inside a command's own words --
@@ -141,7 +168,11 @@ function scanPartForNested(part, out) {
   switch (part.type) {
     case 'CommandExpansion':
     case 'ProcessSubstitution':
-      if (part.script) walkScript(part.script, out);
+      if (part.script) {
+        const start = out.length;
+        walkScript(part.script, out);
+        markNested(out, start);
+      }
       return;
     case 'DoubleQuoted':
     case 'LocaleString':
@@ -293,7 +324,9 @@ function maybeReparseShC(segment, out) {
   } catch {
     return;
   }
+  const start = out.length;
   walkScript(nestedScript, out);
+  markNested(out, start);
 }
 
 function parseCommand(command, toolName) {
@@ -314,4 +347,76 @@ function isHelpOnly(argv) {
   return argv.some((a) => a === '--help' || a === '-h');
 }
 
-module.exports = { parseCommand, isHelpOnly };
+/*
+ * The end of the quoted span opening at `i`, or -1 when it should not be treated as literal text:
+ * unterminated, or a double-quoted span holding `$(` or a backtick (a substitution runs even inside
+ * double quotes, so operators in it stay operators -- fail-safe, as before quote-awareness).
+ */
+function literalQuoteEnd(command, i) {
+  const q = command[i];
+  let j = i + 1;
+  while (j < command.length && command[j] !== q) j += q === '"' && command[j] === '\\' ? 2 : 1;
+  if (j >= command.length) return -1;
+  if (q === '"' && /\$\(|`/.test(command.slice(i + 1, j))) return -1;
+  return j;
+}
+
+// The & of a redirect (2>&1, >&2, <&3, &>file, &>>file), never a command separator.
+function isRedirectAmp(command, i) {
+  return command[i - 1] === '>' || command[i - 1] === '<' || command[i + 1] === '>';
+}
+
+/*
+ * Text-level segmentation for the shells parseCommand does not cover (PowerShell, a Bash command
+ * unbash cannot parse) and for the text classifiers that still judge one segment string at a time
+ * (store-guard.js, process-kill-guard.js). Quote-aware where a regex split was not: an operator
+ * inside a literal quoted span ('...' always, "..." without a substitution in it) never splits, and
+ * a redirect's & (2>&1) stays with its redirect. Returns [{ text, sep }]: each piece trimmed and
+ * non-empty, `sep` the operator that ended it ('' for the last).
+ *
+ * Options choose what separates, per caller:
+ *   pipe          single | (default true)
+ *   orOr          || (default true)
+ *   substitutions $( and a backtick (default false)
+ *   groups        ( ) { } as well as substitutions (default false)
+ * &&, ;, newlines and a lone & always separate.
+ */
+function splitCommandText(command, { pipe = true, orOr = true, substitutions = false, groups = false } = {}) {
+  const out = [];
+  if (!command) return out;
+  let start = 0;
+  let i = 0;
+  const cut = (end, sep) => {
+    const text = command.slice(start, end).trim();
+    if (text) out.push({ text, sep });
+  };
+  while (i < command.length) {
+    const c = command[i];
+    if (c === "'" || c === '"') {
+      const end = literalQuoteEnd(command, i);
+      i = end === -1 ? i + 1 : end + 1;
+      continue;
+    }
+    const two = command.slice(i, i + 2);
+    let width = 0;
+    if (two === '&&' || two === '\r\n') width = 2;
+    else if (two === '||') width = orOr ? 2 : pipe ? 1 : 0;
+    else if (c === ';' || c === '\n') width = 1;
+    else if (c === '|') width = pipe ? 1 : 0;
+    else if (c === '&') width = isRedirectAmp(command, i) ? 0 : 1;
+    else if ((substitutions || groups) && two === '$(') width = 2;
+    else if ((substitutions || groups) && c === '`') width = 1;
+    else if (groups && '(){}'.includes(c)) width = 1;
+    if (width === 0) {
+      i += two === '||' ? 2 : 1;
+      continue;
+    }
+    cut(i, command.slice(i, i + width));
+    i += width;
+    start = i;
+  }
+  cut(command.length, '');
+  return out;
+}
+
+module.exports = { parseCommand, isHelpOnly, splitCommandText };

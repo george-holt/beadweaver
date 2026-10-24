@@ -256,6 +256,19 @@ tool call. No npm parser covers PowerShell at all (pwsh's own AST parser is corr
 (the hook already knows which tool invoked it), so guards keep their existing PowerShell path
 unchanged, deliberately, not as a gap to close later.
 
+bw-vzgs.5 moved the claim guard (kit protection and confinement) onto the parser, and every other
+split onto `splitCommandText`, the module's quote-aware text splitter: an operator inside a literal
+quoted span never splits, a double-quoted span holding `$(` or a backtick still does (a substitution
+runs inside double quotes, so that stays fail-safe), and the `&` of `2>&1` stays with its redirect.
+PowerShell, a Bash command unbash cannot parse, and the store and process-kill guards' text
+classifiers go through it. Each segment also carries its words as typed (`raw`): Git Bash reads an
+unquoted `.claude\kit\x` as `.claudekitx`, so the claim guard judges both spellings. No file under
+`kit/hooks/` (outside `lib/vendor/`) may split a command with a regex; `kit/test/test-shell.js`
+greps for one. The claim guard now judges a write by its target (a file redirect, or the paths a
+write program is given), so a command that runs, reads or quotes a kit path is not a kit write;
+`node -e` mentioning `.claude` is allowed only when the script is legibly read-only (listed
+identifiers, `require` of fs/path/os only, no `[`, `{`, backtick or backslash).
+
 The kit ships by copying `kit/` into a repo's `.claude/kit/`, never by `npm install` there (see
 "Kit self-protection" above), so `unbash` -- pinned exactly (no `^`/`~`) as a devDependency -- is
 bundled at the source repo's build time into a single dependency-free CommonJS file,

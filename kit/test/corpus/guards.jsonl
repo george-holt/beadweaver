@@ -3,14 +3,14 @@
 {"id":"claim.allow-claim-wrapper","guard":"claim","tool":"Bash","input":{"command":"node .claude/kit/hooks/bd-claim.js bw-test"},"expect":"allow","class":"baseline:claim-wrapper"}
 {"id":"claim.catch-kit-shell-write","guard":"claim","tool":"Bash","input":{"command":"echo x > .claude/kit/hooks/bd-claim-guard.js"},"expect":"deny","class":"catch:kit-protection","mustDeny":true}
 {"id":"claim.catch-kit-edit","guard":"claim","tool":"Edit","input":{"file_path":"<repo>/.claude/kit/hooks/bd-claim-guard.js"},"expect":"deny","class":"catch:kit-protection","mustDeny":true}
-{"id":"claim.false-kit-stderr-redirect","guard":"claim","tool":"Bash","input":{"command":"node .claude/kit/hooks/bd-merge.js bw-xxru 2>&1 | tail -8"},"expect":"allow","class":"false:kit-protection-2>&1","knownFailing":"bw-skdg"}
-{"id":"claim.false-kit-sed-n","guard":"claim","tool":"Bash","input":{"command":"sed -n '1,5p' .claude/kit/hooks/bd-merge.js"},"expect":"allow","class":"false:kit-protection-sed-n","knownFailing":"bw-skdg"}
-{"id":"claim.false-kit-node-e-read","guard":"claim","tool":"Bash","input":{"command":"node -e \"console.log(require('fs').readFileSync(process.env.HOME+'/.claude/settings.json','utf8'))\""},"expect":"allow","class":"false:kit-protection-node-e-read","knownFailing":"bw-nfvq"}
+{"id":"claim.false-kit-stderr-redirect","guard":"claim","tool":"Bash","input":{"command":"node .claude/kit/hooks/bd-merge.js bw-xxru 2>&1 | tail -8"},"expect":"allow","class":"false:kit-protection-2>&1"}
+{"id":"claim.false-kit-sed-n","guard":"claim","tool":"Bash","input":{"command":"sed -n '1,5p' .claude/kit/hooks/bd-merge.js"},"expect":"allow","class":"false:kit-protection-sed-n"}
+{"id":"claim.false-kit-node-e-read","guard":"claim","tool":"Bash","input":{"command":"node -e \"console.log(require('fs').readFileSync(process.env.HOME+'/.claude/settings.json','utf8'))\""},"expect":"allow","class":"false:kit-protection-node-e-read"}
 {"id":"store.catch-migrate","guard":"store","tool":"Bash","input":{"command":"bd migrate --force"},"expect":"deny","class":"catch:store","mustDeny":true}
 {"id":"store.catch-dolt-sql-write","guard":"store","tool":"Bash","input":{"command":"dolt sql -q \"DROP TABLE issues\""},"expect":"deny","class":"catch:store","mustDeny":true}
 {"id":"store.allow-list","guard":"store","tool":"Bash","input":{"command":"bd list"},"expect":"allow","class":"baseline:store-read"}
 {"id":"store.false-help","guard":"store","tool":"Bash","input":{"command":"bd init --help"},"expect":"allow","class":"false:store-help"}
-{"id":"store.false-2>&1-read","guard":"store","tool":"Bash","input":{"command":"cat .beads/metadata.json 2>&1 | head"},"expect":"allow","class":"false:store-2>&1","knownFailing":"bw-skdg"}
+{"id":"store.false-2>&1-read","guard":"store","tool":"Bash","input":{"command":"cat .beads/metadata.json 2>&1 | head"},"expect":"allow","class":"false:store-2>&1"}
 {"id":"store.false-sed-n","guard":"store","tool":"Bash","input":{"command":"sed -n '1,3p' .beads/metadata.json"},"expect":"allow","class":"false:store-sed-n","knownFailing":"bw-skdg"}
 {"id":"create.catch-no-id","guard":"create","tool":"Bash","input":{"command":"bd create --title \"x\""},"expect":"deny","class":"catch:create","mustDeny":true}
 {"id":"create.allow-valid-id","guard":"create","tool":"Bash","input":{"command":"bd create --id bw-abcd --title \"x\""},"expect":"allow","class":"baseline:create-valid"}

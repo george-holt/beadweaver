@@ -9,7 +9,8 @@
  * Pattern-based, not a full shell parse, same trade-off as bd-claim-guard.js:
  * a false positive is a denial with a pointer to the confirm command; a false
  * negative is an unguarded edge. A command is judged segment by segment
- * (split on && || | ; & newline and on grouping characters), with `cd x`,
+ * (split on && || | ; & newline and on grouping characters, outside literal
+ * quoted text -- lib/shell.js splitCommandText, bw-vzgs.5), with `cd x`,
  * control words, env/sudo/command/npx-style prefixes, `wsl`, eval, and
  * `bash -c "..."` wrappers peeled off first, so the leading `cd <path> &&`
  * form and the PowerShell forms classify like the plain ones. Matching is
@@ -46,6 +47,7 @@ const os = require('os');
 const fs = require('fs');
 const { repoRootOrNull, normalizePath, isPathInside } = require('./git-workspace');
 const { readKitConfig, storeGuardConfig } = require('./kit-config');
+const { splitCommandText } = require('./shell');
 
 const SHELL_WRAPPER = /^(?:\S*[\\/])?(?:bash|sh|zsh|pwsh|powershell|cmd)(?:\.exe)?\s+(?:-\S+\s+)*(?:-\w*c|-Command|\/c)\s+(.+)$/i;
 const EVALUATOR = /^(?:eval|iex|invoke-expression)\s+(.+)$/i;
@@ -170,12 +172,11 @@ function dropQuotedSpans(s) {
   return s.replace(/"[^"]*"|'[^']*'/g, '');
 }
 
+// bw-vzgs.5: the shared quote-aware splitter (lib/shell.js) instead of a regex split -- a $( ,
+// backtick, paren or brace still ends a segment, but an operator inside literal quoted text no
+// longer does, and the & of 2>&1 stays with its redirect.
 function splitSegments(command) {
-  return command
-    .replace(/\$\(|[`(){}]/g, ';')
-    .split(/&&|\|\||\||;|\r?\n|(?<!&)&(?!&)/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  return splitCommandText(command, { groups: true }).map((p) => p.text);
 }
 
 /* Peel wrappers off one segment; returns { skip, navTarget? }, { inner, crossFs? }
