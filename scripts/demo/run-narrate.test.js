@@ -27,6 +27,16 @@ test('speechParts accepts a bare (beat) too, in any case', () => {
   assert.deepStrictEqual(narrate.speechParts('One. (Beat) Two.'), ['One.', narrate.BEAT_PAUSE_SECONDS, 'Two.']);
 });
 
+test('speechParts turns (beat 0.4) into a pause of that many seconds, with or without emphasis stars (bw-cubk)', () => {
+  assert.deepStrictEqual(narrate.speechParts('One. (beat 0.4) Two. *(beat 2)* Three. (Beat .25) Four.'), ['One.', 0.4, 'Two.', 2, 'Three.', 0.25, 'Four.']);
+});
+
+test('speechParts refuses a beat whose length is not a positive number of seconds (bw-cubk)', () => {
+  for (const bad of ['(beat 0)', '(beat x)', '(beat -1)', '(beat 1s)', '(beat 1 2)']) {
+    assert.throws(() => narrate.speechParts(`One. ${bad} Two.`), /bad narration marker.*beat/, bad);
+  }
+});
+
 test('speechParts leaves text with no marker as one part', () => {
   assert.deepStrictEqual(narrate.speechParts('Nothing happened.'), ['Nothing happened.']);
 });
@@ -231,6 +241,21 @@ test('a real render: a span joins the speech either side with a sentence-sized g
     }]);
     const gaps = innerSilences(wavSamples(out), 0.4);
     assert.deepStrictEqual(gaps, [], `gaps over 0.4s inside the clip: ${gaps.map((g) => g.toFixed(2)).join(', ')}`);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a real render: the silence at a (beat N) is N seconds, not N plus each piece\'s own lead-in and tail (bw-cubk)', realRender, (t) => {
+  t.timeout = 300000;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-narrate-beat-'));
+  const out = path.join(dir, 'beats.wav');
+  try {
+    narrate.renderClips([{ parts: narrate.speechParts('George looked. (beat 0.2) Nothing. (beat 1) Then the branches.'), voice: 'bm_george', out }]);
+    const gaps = innerSilences(wavSamples(out), 0.1);
+    assert.strictEqual(gaps.length, 2, `silences over 0.1s inside the clip: ${gaps.map((g) => g.toFixed(2)).join(', ')}`);
+    assert.ok(Math.abs(gaps[0] - 0.2) < 0.05, `(beat 0.2) held ${gaps[0].toFixed(2)}s`);
+    assert.ok(Math.abs(gaps[1] - 1) < 0.05, `(beat 1) held ${gaps[1].toFixed(2)}s`);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

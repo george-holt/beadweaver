@@ -26,8 +26,9 @@ const { venvPython } = require('./tts-setup');
 
 const DEFAULT_VOICE = 'af_heart';
 // Part of every clip's cache key: bump the suffix when render.py's output changes, so cached clips re-render
-// (-2, bw-fzuj: {rate}/{gain} spans and their trimmed joins; -3, bw-fzuj: render.py reads its input as UTF-8).
-const ENGINE = 'kokoro-pytorch-gpu-3';
+// (-2, bw-fzuj: {rate}/{gain} spans and their trimmed joins; -3, bw-fzuj: render.py reads its input as UTF-8;
+// -4, bw-cubk: a (beat) is the whole gap, the speech's pads trimmed).
+const ENGINE = 'kokoro-pytorch-gpu-4';
 const RENDER_SCRIPT = path.join(__dirname, 'tts', 'render.py');
 const DEMOS_DIR = path.join(__dirname, '..', '..', 'docs', 'demos');
 
@@ -101,11 +102,12 @@ function parseBeats(markdown) {
 }
 
 /*
- * A `(beat)` in the narration (written `*(beat)*` in the Dale script, bw-dbjw.7) is a held pause, not a word:
- * Kokoro has no pause markup, so the text is split around it and render.py pads silence between the pieces.
+ * A `(beat)` in the narration (written `*(beat)*` in the Dale script, bw-dbjw.7) is a held pause, not a word;
+ * `(beat 0.4)` holds 0.4s (bw-cubk). Kokoro has no pause markup, so the text is split around it and render.py
+ * puts exactly that much silence between the pieces.
  */
 const BEAT_PAUSE_SECONDS = 1.5;
-const BEAT_MARKER_RE = /\*?\(beat\)\*?/gi;
+const BEAT_MARKER_RE = /\*?\(beat(?:\s+([^)]*))?\)\*?/gi;
 
 /*
  * Directing the voice (bw-fzuj, docs/testing.md "Demo narration"). Stress is misaki's own markup and passes
@@ -139,13 +141,26 @@ function spanSettings(spec, text) {
   return settings;
 }
 
+/** "0.4" -> 0.4: a `(beat <seconds>)` length, a plain positive number of seconds. */
+function beatSeconds(spec, text) {
+  const seconds = /^(\d+(?:\.\d*)?|\.\d+)$/.test(spec.trim()) ? Number(spec) : NaN;
+  if (!(seconds > 0)) throw new Error(`bad narration marker in "${text}": "(beat ${spec})" (expected (beat) or (beat <seconds>), e.g. (beat 0.4))`);
+  return seconds;
+}
+
 /** Pushes one stretch of narration onto `parts`: its `(beat)` pauses as seconds, its speech as strings, or as `{ text, ...settings }` inside a span. */
 function pushSpeech(parts, piece, settings) {
-  piece.split(BEAT_MARKER_RE).forEach((chunk, i) => {
-    if (i > 0) parts.push(BEAT_PAUSE_SECONDS);
+  const push = (chunk) => {
     const speech = chunk.replace(/\*([^*]+)\*/g, '$1').replace(/\s+/g, ' ').trim();
     if (speech) parts.push(settings ? { text: speech, ...settings } : speech);
-  });
+  };
+  let last = 0;
+  for (const m of piece.matchAll(BEAT_MARKER_RE)) {
+    push(piece.slice(last, m.index));
+    parts.push(m[1] === undefined ? BEAT_PAUSE_SECONDS : beatSeconds(m[1], piece));
+    last = m.index + m[0].length;
+  }
+  push(piece.slice(last));
 }
 
 /**

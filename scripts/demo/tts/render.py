@@ -93,6 +93,10 @@ def render(parts, voice, out):
     pieces, phonemes = [], []  # (is_speech, audio)
     for part in parts:
         if isinstance(part, (int, float)):
+            # A beat is the whole silence between the words (bw-cubk): the speech before it loses its tail pad.
+            if pieces and pieces[-1][0]:
+                prev = pieces[-1][1]
+                pieces[-1] = (True, prev[:len(prev) - _silent_run(prev, True)])
             pieces.append((False, torch.zeros(int(round(part * SAMPLE_RATE)))))
             continue
         if isinstance(part, str):
@@ -101,6 +105,8 @@ def render(parts, voice, out):
         if pieces and pieces[-1][0]:
             prev, audio = _join(pieces[-1][1], audio)
             pieces[-1] = (True, prev)
+        elif pieces:
+            audio = audio[_silent_run(audio, False):]
         pieces.append((True, audio))
         phonemes.append(ps)
     if not pieces:

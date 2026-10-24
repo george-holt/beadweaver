@@ -1389,8 +1389,10 @@ take yet (the script voiced before any filming, bw-dbjw.7) renders and reports i
 `recording.mp4`.
 
 **Pauses.** A `(beat)` in a narration line (`*(beat)*` in markdown) is held silence, 1.5s
-(`BEAT_PAUSE_SECONDS`), not a spoken word: Kokoro has no pause markup, so `speechParts` splits the text
-around it and `scripts/demo/tts/render.py` pads zeros between the pieces. Markdown emphasis (`*work*`) is
+(`BEAT_PAUSE_SECONDS`), not a spoken word; `(beat 0.4)` holds 0.4s (any positive number of seconds;
+anything else fails the run, bw-cubk). Kokoro has no pause markup, so `speechParts` splits the text
+around it and `scripts/demo/tts/render.py` puts that many seconds of zeros between the pieces, trimming
+the speech's own lead-in and tail so the beat is the whole gap. Markdown emphasis (`*work*`) is
 dropped before voicing.
 
 **Directing the delivery: stress, rate and volume** (bw-fzuj). The full cheat sheet, with an example and
@@ -1414,7 +1416,7 @@ A span is voiced as its own piece and joined to the rest of the clip, like a `(b
 so Kokoro's intonation restarts at its edges: put span boundaries at a phrase break (a comma or full
 stop) rather than mid-phrase. Each Kokoro call pads its speech with ~0.25s before and ~0.5s after, so
 `render.py` trims the silence where two speech pieces meet down to 0.3s (`JOIN_GAP_SECONDS`, the size of
-a sentence break inside one call); a `(beat)` keeps its pads. Even so, a short phrase voiced on its own
+a sentence break inside one call); at a `(beat)` the pads are trimmed away entirely. Even so, a short phrase voiced on its own
 reads a little slower than mid-paragraph: in `docs/demos/bw-fzuj/` each directed line runs 0.4–0.9s
 longer than the same line unmarked, the slower rate included. `ENGINE` in `run-narrate.js` is part of
 every clip's cache key; bump its suffix whenever `render.py`'s output changes, or cached clips go stale

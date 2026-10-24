@@ -37,6 +37,7 @@ Render into a specific take (and mix `recording-narrated.mp4`): `--take <n>`.
 | Write | Effect | Example |
 |---|---|---|
 | `*(beat)*` or `(beat)` | a held 1.5s silence, not spoken; any case | `He did not run it. *(beat)* He did not.` |
+| `(beat 0.4)` | exactly that many seconds of silence between the words, not spoken; any positive number | `George... (beat 0.4) eagerly, tried.` |
 | `.` | a sentence break, about 0.2–0.35s of silence | `Nothing happened.` |
 | `,` | a short phrase break | `Dale, eager, tried to dispatch the work at once.` |
 | `—` (em dash) | a cut-off | `leaned back, closed his laptop, and—` |
@@ -52,8 +53,10 @@ The same sentence with only the punctuation changed, to compare:
 | `He leaned back. Closed his laptop. And. No.` | 3.67s |
 | `He leaned back, closed his laptop, and... No.` | 3.92s |
 
-For a pause longer or shorter than 1.5s there is no per-pause length yet: chain punctuation or
-use `(beat)`.
+A beat's length is the whole silence between the words: Kokoro's own ~0.25s lead-in and ~0.5s tail
+on the speech either side are trimmed (bw-cubk), so `(beat 0.2)` is a real 0.2s, shorter than a
+`...`. Unlike `...`, a beat never shows in the Dale film's captions. Each beat splits the line into
+separately voiced pieces, so intonation restarts after it: put beats at a phrase break where you can.
 
 ## Stress (misaki markup)
 
@@ -133,4 +136,4 @@ The run stops with `bad narration marker` rather than reading braces aloud when:
 ## What you can't control
 
 Pitch, intonation contour, emotion or style; the length of a single syllable; volume on part of a
-phrase without splitting it into a span; the length of an individual `(beat)` (always 1.5s).
+phrase without splitting it into a span.
