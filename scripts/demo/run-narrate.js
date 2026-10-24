@@ -183,7 +183,12 @@ function speechParts(text) {
 
 /** A speech part (string or span) -> the words as a caption shows them: misaki's `[word](...)` markup reduced to the word. */
 function captionText(part) {
-  return (typeof part === 'string' ? part : part.text).replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+  return (typeof part === 'string' ? part : part.text)
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    // An ellipsis not attached to the end of a word is a delivery mark, not text (bw-eapt): "main. ... It" -> "main. It".
+    .replace(/(^|\s)\.{3,}(?:\s*\.{3,})*/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
 }
 
 /* ---------- cache ---------- */

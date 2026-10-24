@@ -41,7 +41,7 @@ Render into a specific take (and mix `recording-narrated.mp4`): `--take <n>`.
 | `.` | a sentence break, about 0.2–0.35s of silence | `Nothing happened.` |
 | `,` | a short phrase break | `Dale, eager, tried to dispatch the work at once.` |
 | `—` (em dash) | a cut-off | `leaned back, closed his laptop, and—` |
-| `...` | a trailing-off pause | `and... No.` |
+| `...` | a trailing-off pause; attached to a word it shows in the captions (`real...`), standing alone it is hidden (`main. ... It`, bw-eapt) | `and... No.` |
 | `?` | question intonation | `Did he run it? No.` |
 | a blank `>` line | nothing; lines in one Narration block join with a space | |
 
@@ -121,7 +121,7 @@ Rough scale: -6 dB halves the amplitude, +6 dB doubles it (sounding about a thir
 | Write | Effect |
 |---|---|
 | `*word*` (markdown emphasis) | asterisks dropped; the voice reads *word* plainly. Emphasis does not change delivery; use the marks above. |
-| marks in captions | the Dale film's captions show only the words: no `[ ]( )`, `{ }`, `*` or `(beat)`. |
+| marks in captions | the Dale film's captions show only the words: no `[ ]( )`, `{ }`, `*`, `(beat)` or standalone `...` (one not attached to the end of a word). |
 
 ## Errors
 

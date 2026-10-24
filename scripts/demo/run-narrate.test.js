@@ -113,6 +113,22 @@ test('a span keeps (beat) and emphasis handling inside it, and stress markup ins
   );
 });
 
+test('captionText hides an ellipsis that is not attached to the end of a word, and keeps one that is (bw-eapt)', () => {
+  assert.strictEqual(narrate.captionText('on top of main. ... It read the handoff'), 'on top of main. It read the handoff');
+  assert.strictEqual(narrate.captionText('a bead moved from "Working" ... to "Needs you".'), 'a bead moved from "Working" to "Needs you".');
+  assert.strictEqual(narrate.captionText('He did not. ... ... ...Then he did.'), 'He did not. Then he did.');
+  assert.strictEqual(narrate.captionText('... Nothing.'), 'Nothing.');
+  assert.strictEqual(narrate.captionText('they became real... like a rabbit'), 'they became real... like a rabbit');
+  assert.strictEqual(narrate.captionText('George had... in all fairness'), 'George had... in all fairness');
+});
+
+test('captionCues makes no dots-only cue from a standalone ellipsis, and the voice still gets it (bw-eapt)', () => {
+  const { captionCues } = require('./dale/assemble');
+  const text = 'Nothing was broken. ... It was simply the wrong shape. ...';
+  assert.deepStrictEqual(captionCues([{ text, start: 0, duration: 4 }]).map((c) => c.text), ['Nothing was broken.', 'It was simply the wrong shape.']);
+  assert.deepStrictEqual(narrate.speechParts(text), [text]);
+});
+
 test('captionText shows a spoken part as read: a span\'s own text, stress markup reduced to the word', () => {
   assert.strictEqual(narrate.captionText('but [is](-2) it [right](+2).'), 'but is it right.');
   assert.strictEqual(narrate.captionText({ text: 'The [narrator](/nəɹˈAtə/) checked.', speed: 0.8 }), 'The narrator checked.');
