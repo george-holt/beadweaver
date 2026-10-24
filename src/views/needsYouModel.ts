@@ -386,9 +386,10 @@ function pct(w: CapacityWindow | undefined): string {
 }
 
 /**
- * `$(pulse) Window n% · Week n% · n need you` (bw-hjrn.2, rev-4 §6 UI), from `model.capacity` (bw-hjrn.1)
- * alone; `now` is injectable for tests, defaulting to the real clock since this is read at render time, not
- * carried on the model. The warning background (rev-4 §6: "when the window will go unused while ready work
+ * `$(pulse) n need you`. The Window/Week percentages it carried (bw-hjrn.2) moved to the sidebar strip's meters,
+ * the panel's own (bw-hjrn.16: users did not notice them down here); the tooltip keeps both figures, since they
+ * explain the warning, which stays here as an alert rather than a meter. `now` is injectable for tests,
+ * defaulting to the real clock since this is read at render time, not carried on the model. The warning background (rev-4 §6: "when the window will go unused while ready work
  * waits") projects the window's own reading to its reset at the current burn rate -- always an estimate, since
  * there is no sampled history to extrapolate from, so the tooltip names it as such. Pending asks count as
  * needing you, and are named in words: `(n asking)`.
@@ -403,7 +404,7 @@ export function statusBarState(model: DispatchModel, asking = 0, now: number = D
   const windowText = pct(capacity?.window);
   const weekText = pct(capacity?.week);
   return {
-    text: `$(pulse) Window ${windowText} · Week ${weekText} · ${need} need you${asks}`,
+    text: `$(pulse) ${need} need you${asks}`,
     tooltip: `Window ${windowText} and week ${weekText} utilization${capacity ? '' : ' (no capacity reading yet)'}, ${need} need you${asks}.${
       warning
         ? ` About ${Math.round(100 - (windowProjected ?? 100))}% of this window's capacity is projected to go unused at this pace (estimated) while ${ready} ready bead${ready === 1 ? '' : 's'} wait${ready === 1 ? 's' : ''}.`

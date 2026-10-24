@@ -344,7 +344,8 @@ above every other group, because a live session is blocked on it:
   nothing**; the entry remains. Opening the same ask again reveals its tab. The tab closes by itself when the ask stops
   pending (answered or denied elsewhere, session gone). Permission asks use the same kind of tab (above).
 - **Counts:** the Needs You badge and the status bar count pending asks with the other needs-you entries; the status bar names
-  them in words: `$(pulse) Window 46% · Week 62% · 2 need you (1 asking)` (bw-hjrn.2; was `1/3 · 0 held · 2 need you (1 asking)`).
+  them in words: `$(pulse) 2 need you (1 asking)` (bw-hjrn.16; was `$(pulse) Window 46% · Week 62% · 2 need you (1 asking)`
+  from bw-hjrn.2, and `1/3 · 0 held · 2 need you (1 asking)` before that).
 
 Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the choices and the decisions sent),
 `askFormPanel.ts`/`askFormHtml.ts` (the question and permission forms),
@@ -812,7 +813,8 @@ the epic name, id, priority and counts). All geometry is one pure function,
   **Go to bead** button (codicon search; accessible name and title "Go to bead", bw-reme.1; no shortcut, bw-hkwm) and
   **Sling…** (opens the slot planner view, `beadweaver.openPlanner`; slinging itself goes through the planner's batch). The sidebar
   strip's slot boxes are the same count. The sidebar strip and the epic-row mini bar reuse the same `StateBar`
-  component and bar model (bw-reme.4, bw-reme.5); the capacity meters are the panel's own, not shared with the strip.
+  component and bar model (bw-reme.4, bw-reme.5); the sidebar strip also shows the same two capacity meters
+  (bw-hjrn.16, below).
 - **Sidebar strip** (`webview/dispatch/strip.tsx`, model `StripView` in `src/views/dispatchStripModel.ts`,
   bw-reme.4): drops its own six segments (in session, held no session, eligible, gated, blocked 1, blocked 2+)
   for the shared `StateBar` at full (non-mini) size, fed `DispatchView.stateBar` so the strip can never disagree
@@ -822,6 +824,12 @@ the epic name, id, priority and counts). All geometry is one pure function,
   `"n running · n need you · n ready"`, pulling the two counts straight from the bar's `you` and `ready`
   groups rather than the old held/eligible sums (so the strip's wording matches the panel's state-bar group
   names, not its own); it carries no session-cap value (bw-hxxz) — the cap shows only in the slot planner.
+  Under the text line, the **Window and Week capacity meters** (bw-hjrn.16): `StripView.capacityMeters` is
+  `buildDispatchView`'s own `capacityMeters` for the same model and time, rendered by the same `CapacityMeters`
+  component (`webview/dispatch/capacityMeter.tsx`, styles in `capacityMeter.css`) as the ledger row, so the two
+  surfaces carry the same label, value, used and projected-by-reset bar, tooltip, and "No reading" / "no
+  capacity reading yet" with no reading. The only difference is layout: in the narrow sidebar each meter takes
+  half the row (`strip.css`) instead of 176 px, wrapping under the other when even that will not fit.
   Sling #1 and Open are unchanged.
 - **Kept.** Show done (closed beads appended to the end of In flight), critical path (per lane), roving-tabindex
   arrow-key navigation (`neighborTile`, pure geometry), epic list up/down, drag and Reset.
@@ -1571,7 +1579,7 @@ layer-2 design inside the bead that builds it.
 | **DispatchStore** | holds the latest model + shared UI state (`selectedBeadId`, `focusEpicId`, `batch[]`). One event all surfaces subscribe to. Selection is shared across trees, webviews and QuickPicks | new | `src/dispatch/store.ts` |
 | **DispatchActions** | sling(ids[]) via `Launcher` (per-bead result), attach (`takeOver`), relaunch, hand back, answer (`answerQuestion`), reorder epic. The only writer | new, over built pieces | `src/dispatch/actions.ts` |
 | **Sidebar trees** | Needs you, Sessions, Queue, Epics. TreeItem label + description + codicon, `ThemeColor` for state icons, inline actions, `getParent` so Show Bead… can `reveal` | new | `src/views/dispatchTrees.ts` |
-| **Status bar + badge** | `$(pulse) Window n% · Week n% · n need you` (bw-hjrn.2; was `n/cap · n held`), warning background when the window is projected to go unused at this pace while ready work waits. Badge = needs-you count | new | `src/views/dispatchStatus.ts` |
+| **Status bar + badge** | `$(pulse) n need you` (bw-hjrn.16: the Window/Week percentages bw-hjrn.2 added moved to the sidebar strip's meters, and stay in the tooltip; was `n/cap · n held` before bw-hjrn.2), warning background when the window is projected to go unused at this pace while ready work waits. Badge = needs-you count | new | `src/views/dispatchStatus.ts` |
 | **Commands** | the handoff's 14 commands. Every bead argument resolves through a ranked QuickPick | new + existing | `src/views/dispatchCommands.ts` |
 | **Dispatch panel / strip** | webviews that render a *view model*. They never derive state and never call `bd` | new | `src/views/dispatchPanel.ts`, `webview/dispatch/` |
 
@@ -1730,9 +1738,18 @@ icon-only **Toggle Ranking Mode** button (bw-eazq.3; codicon list-ordered, `bead
 same command the sidebar's `view/title` toolbar runs.
 **Built (bw-hjrn.2; redesigned bw-rnhf):** the ledger row's two capacity mini-meters
 (`DispatchView.capacityMeters`, `buildCapacityMeters`/`paceMeter` in `dispatchPanelModel.ts`, rendered by
-`CapacityMeter` in `components.tsx`), and the status bar's new text and warning rule (`needsYouModel.ts`'s
+`CapacityMeters` in `capacityMeter.tsx`), and the status bar's new text and warning rule (`needsYouModel.ts`'s
 `statusBarState`), both read-only off `model.capacity` (bw-hjrn.1) alone — no dispatcher behaviour changes, no
 new setting.
+
+**Built (bw-hjrn.16): the meters moved from the status bar to the sidebar strip.** The status bar's
+`Window n% · Week n%` went unnoticed (user, 2026-10-24), and a sidebar-only user could not see capacity without
+opening the panel — against the two-complete-surfaces rule (bw-eazq). The sidebar strip now shows the panel's
+own two meters (above, "Sidebar strip"), and the status bar text is `$(pulse) n need you` plus the asks and
+tool version. The status bar keeps the "going unused" warning background, since it is an alert and not a
+meter, and its tooltip keeps both figures (`Window n% and week n% utilization`, or `—` with "no capacity
+reading yet") because they explain that warning; where that signal ends up is bw-hjrn.12's call. Later capacity
+signals (bw-hjrn.9's low-fuel warning, bw-hjrn.11's queue asks) must show in the sidebar too.
 
 **Why the projection and threshold are hardcoded, not settings.** The SDK's usage probe (`capacity.ts`)
 reports only a window's current `utilization` and `resetsAt`, never when the rolling window itself opened and

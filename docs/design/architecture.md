@@ -488,10 +488,12 @@ retired. *(not built)*: the "show more" paging past 50 rows (dispatch-views.md R
 
 **Strip.** A `WebviewView` (`beadweaver.dispatchStrip`, ~110 px) is the first view of the Beadweaver
 container: [dispatchStrip.ts](../../src/views/dispatchStrip.ts) hosts it,
-`webview/dispatch/strip.tsx` draws it (own esbuild entry, `dist/webview/strip.*`). It shows a mini
-dispatch bar, a slot strip, "n/cap sessions · n held · n eligible" and two buttons. The model is
+`webview/dispatch/strip.tsx` draws it (own esbuild entry, `dist/webview/strip.*`). It shows the shared
+7-state bar, "n running · n need you · n ready", the Window and Week capacity meters (bw-hjrn.16; they left
+the status bar, which now reads `$(pulse) n need you`) and two buttons — current detail in
+[dispatch-views.md](dispatch-views.md) ("Sidebar strip"). The model is
 `buildStripView` ([dispatchStripModel.ts](../../src/views/dispatchStripModel.ts)), built from
-`buildDispatchView`, so its bar and slots are the panel's own and cannot disagree. **Sling #1 ‹id›** posts
+`buildDispatchView`, so its bar, slots and meters are the panel's own and cannot disagree. **Sling #1 ‹id›** posts
 `sling`, which runs `beadweaver.slingNext` (launches the queue's #1 through the same actions as the
 palette); the page names no bead, so the host acts on nothing the page says. **Open** runs
 `beadweaver.openDispatch`.

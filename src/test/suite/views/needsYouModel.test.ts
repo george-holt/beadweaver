@@ -122,17 +122,23 @@ suite('needsYouBadge', () => {
 });
 
 suite('statusBarState', () => {
-  test('text is "$(pulse) Window n% · Week n% · n need you", from the snapshot\'s capacity reading (bw-hjrn.2)', () => {
+  test('text is "$(pulse) n need you" with no Window/Week percentages: the meters live in the sidebar strip and the panel (bw-hjrn.16)', () => {
     const m = modelWithCapacity(READING());
     const s = statusBarState(m, 0, NOW);
-    assert.strictEqual(s.text, `$(pulse) Window 46% · Week 62% · ${m.needsYou.length} need you`);
+    assert.strictEqual(s.text, `$(pulse) ${m.needsYou.length} need you`);
+    assert.doesNotMatch(s.text, /Window|Week|%/);
   });
 
-  test('with no reading, the percentages read as "—" instead of "0%"', () => {
+  test('the tooltip keeps the Window/Week figures, alongside the warning they explain (bw-hjrn.16)', () => {
+    const s = statusBarState(modelWithCapacity(READING()), 0, NOW);
+    assert.match(s.tooltip, /^Window 46% and week 62% utilization/);
+  });
+
+  test('with no reading, the text is unchanged and the tooltip says "—" and "no capacity reading yet" instead of "0%"', () => {
     const m = modelWithCapacity(undefined);
     const s = statusBarState(m, 0, NOW);
-    assert.strictEqual(s.text, `$(pulse) Window — · Week — · ${m.needsYou.length} need you`);
-    assert.match(s.tooltip, /no capacity reading yet/);
+    assert.strictEqual(s.text, `$(pulse) ${m.needsYou.length} need you`);
+    assert.match(s.tooltip, /^Window — and week — utilization \(no capacity reading yet\)/);
     assert.strictEqual(s.warning, false);
   });
 
@@ -357,7 +363,7 @@ suite('Asking group (bw-qjxw.2)', () => {
     const m = model();
     assert.strictEqual(needsYouBadge(m, 2), m.needsYou.length + 2);
     assert.strictEqual(statusBarState(m, 0).text, statusBarState(m).text);
-    assert.match(statusBarState(m, 2).text, new RegExp(`· ${m.needsYou.length + 2} need you \\(2 asking\\)$`));
+    assert.match(statusBarState(m, 2).text, new RegExp(`^\\$\\(pulse\\) ${m.needsYou.length + 2} need you \\(2 asking\\)$`));
   });
 });
 

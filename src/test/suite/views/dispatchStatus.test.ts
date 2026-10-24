@@ -110,3 +110,25 @@ suite('dispatch status: status bar mark (bw-ctkn.4)', () => {
     assert.ok(icon.default.fontCharacter, 'fontCharacter is set');
   });
 });
+
+suite('dispatch status: no capacity meters in the status bar (bw-hjrn.16)', () => {
+  test("the item's text carries the need-you count but no Window/Week percentages; its tooltip keeps them", async () => {
+    const originalCreate = vscode.window.createStatusBarItem;
+    let captured: vscode.StatusBarItem | undefined;
+    (vscode.window as unknown as { createStatusBarItem: (...args: unknown[]) => vscode.StatusBarItem }).createStatusBarItem = (
+      ...args: unknown[]
+    ) => {
+      captured = (originalCreate as (...a: unknown[]) => vscode.StatusBarItem).apply(vscode.window, args);
+      return captured;
+    };
+    const t = setup();
+    (vscode.window as unknown as { createStatusBarItem: typeof originalCreate }).createStatusBarItem = originalCreate;
+
+    await t.store.refresh();
+    assert.ok(captured, 'registerDispatchStatus creates a status bar item');
+    assert.match(captured!.text, /^\$\(beadweaver-mark\) \$\(pulse\) \d+ need you/);
+    assert.doesNotMatch(captured!.text, /Window|Week/);
+    assert.match(String(captured!.tooltip), /^Window .* and week .* utilization/);
+    t.dispose();
+  });
+});

@@ -141,6 +141,21 @@ body {
   --hue: var(--mut);
 }
 
+/* The capacity meters (bw-hjrn.16; rules in capacityMeter.css, shared with the panel): the sidebar is too
+   narrow for two 176px meters side by side, so here each takes half the row and wraps under the other only
+   when even that will not fit. */
+.capacity-meters {
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 2px 0 8px;
+}
+
+.capacity-meter {
+  flex: 1 1 120px;
+  width: auto;
+  min-width: 0;
+}
+
 .buttons {
   display: flex;
   gap: 6px;

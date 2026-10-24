@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { StripHostMessage } from '../../src/views/dispatchStripModel';
 import { announceSlingDone, announceSlingStart } from '../../src/views/pendingSling';
 import { StateBar } from './stateBar';
+import { CapacityMeters } from './capacityMeter';
 import './strip.css';
 
 declare function acquireVsCodeApi(): { postMessage(message: unknown): void };
@@ -66,7 +67,7 @@ function App() {
   if (message.type === 'message') {
     return <p class="note">{message.text}</p>;
   }
-  const { stateBar, text, next } = message.view;
+  const { stateBar, text, next, capacityMeters } = message.view;
   const sling = () => {
     if (pendingId !== undefined || next === undefined) {
       return; // already slinging #1, or nothing to sling: a repeat click is a no-op (AC3).
@@ -84,6 +85,8 @@ function App() {
       </div>
       <StateBar segments={stateBar} onPin={() => undefined} onHover={() => undefined} />
       <p class="text">{text}</p>
+      {/* The panel ledger row's own meters (bw-hjrn.16): the status bar no longer shows Window/Week. */}
+      <CapacityMeters meters={capacityMeters} />
       <div class="buttons">
         <button class={pendingId !== undefined ? 'pending-sling' : ''} aria-disabled={pendingId !== undefined || next === undefined} aria-busy={pendingId !== undefined} onClick={sling}>
           {pendingId !== undefined ? (

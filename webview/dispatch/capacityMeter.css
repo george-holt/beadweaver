@@ -1,0 +1,101 @@
+/* Capacity mini-meters (bw-rnhf, pace-projection redesign of bw-hjrn.2): 176px each, a four-row stack over a
+   6px bar -- label/time-left, the used value, the bar, the projection label. Under pace reads in --blue;
+   over pace (projected to exceed the cap before reset) reads in --yellow, with the projected segment filling
+   to the end and the row-4 label in a lighter warning tone for text contrast. Imported by `CapacityMeters`
+   (capacityMeter.tsx), so the Dispatch panel and the sidebar strip both carry it (bw-hjrn.16); the tokens
+   (--blue, --yellow, --fg, --mut, --surface, --r-button, --fw-semibold) are defined by each page's own CSS. */
+
+.capacity-meters {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+}
+
+.capacity-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 176px;
+  --meter-accent: var(--blue);
+  --meter-accent-text: var(--fg);
+}
+
+.capacity-meter.accent-over {
+  --meter-accent: var(--yellow);
+  --meter-accent-text: color-mix(in srgb, var(--yellow) 65%, var(--fg) 35%);
+}
+
+.capacity-meter-row1 {
+  display: flex;
+  justify-content: space-between;
+  height: 12px;
+  font-size: 11px;
+  color: var(--mut);
+}
+
+.capacity-meter-row2 {
+  position: relative;
+  align-self: flex-start;
+  max-width: 100%;
+  height: 14px;
+  font-size: 11px;
+  font-weight: var(--fw-semibold);
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.capacity-meter-bar {
+  position: relative;
+  display: block;
+  height: 6px;
+  border-radius: var(--r-button);
+  background: var(--surface);
+  overflow: visible;
+}
+
+.capacity-meter-used {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--r-button);
+  background: var(--meter-accent);
+}
+
+/* Projected-by-reset, at the current burn rate (always an estimate). */
+.capacity-meter-projected {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--meter-accent) 35%, transparent);
+}
+
+.capacity-meter-used-mark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: var(--fg);
+}
+
+.capacity-meter-projected-mark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  border-left: 2px dotted var(--meter-accent);
+}
+
+.capacity-meter-row4 {
+  position: relative;
+  align-self: flex-start;
+  max-width: 100%;
+  height: 14px;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--mut);
+}
+
+.capacity-meter.accent-over .capacity-meter-row4 {
+  color: var(--meter-accent-text);
+}

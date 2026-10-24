@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
+import { CapacityReading } from '../../../dispatch/capacity';
 import { StoredEvent } from '../../../dispatch/events';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { buildDispatchView } from '../../../views/dispatchPanelModel';
@@ -50,6 +51,32 @@ suite('buildStripView: the sidebar dispatch strip (bw-reme.4: the shared 7-state
   test('no events: current is empty, same as before this bead', () => {
     assert.deepStrictEqual(buildStripView(model()).current, []);
   });
+});
+
+suite('buildStripView: the capacity meters (bw-hjrn.16, the panel ledger row\'s own)', () => {
+  const reading = (utilization: number, remainingMs: number) => ({ utilization, resetsAt: new Date(NOW + remainingMs).toISOString() });
+  const CAPACITY: CapacityReading = {
+    window: reading(46, 2.5 * 60 * 60 * 1000),
+    week: reading(62, 3.5 * 24 * 60 * 60 * 1000),
+    observedAt: new Date(NOW).toISOString(),
+    sessionId: 'probe-1',
+  };
+
+  for (const [name, capacity] of [
+    ['with a reading', CAPACITY],
+    ['with no reading', undefined],
+  ] as const) {
+    test(`${name}: the same meters, order and fields as buildDispatchView for the same model and time`, () => {
+      const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity }, PREFS);
+      const strip = buildStripView(m, NOW);
+      assert.deepStrictEqual(strip.capacityMeters, buildDispatchView(m, undefined, undefined, NOW).capacityMeters);
+      assert.deepStrictEqual(
+        strip.capacityMeters.map((c) => c.label),
+        ['Window', 'Week'],
+      );
+      assert.ok(strip.capacityMeters.every((c) => c.hasReading === (capacity !== undefined)));
+    });
+  }
 });
 
 // bw-ajwn.6, docs/design/progress.md: dispatchTreeModel and dispatchStripModel must never disagree about the

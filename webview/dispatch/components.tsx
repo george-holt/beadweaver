@@ -8,7 +8,6 @@ import type {
   EpicFilter,
   EpicLink,
   EpicRow,
-  MiniMeter,
   PeekRef,
 } from '../../src/views/dispatchPanelModel';
 import type { Attention, Group } from '../../src/dispatch/model/dispatch';
@@ -18,6 +17,7 @@ import { EPIC_FILTER_LABEL, STATE_LABEL, STATE_MEANING, UNBLOCK_GROUP_LABEL, fil
 import { dropTargetPriority, epicHandleKeyTarget } from '../../src/dispatch/model/epicReorder';
 import { type FailureMap, NO_FAILURE, NO_PENDING, type PendingMap } from '../../src/views/pendingSling';
 import { StateBar } from './stateBar';
+import { CapacityMeters } from './capacityMeter';
 import { BeadweaverMark } from '../shared/BeadweaverMark';
 import '../shared/beadweaverMark.css';
 import { ACTIVITY_GLYPH_ICON } from '../../src/views/dispatchGraphModel';
@@ -42,50 +42,9 @@ type Select = (id: string) => void;
 const shortSession = (id: string | undefined): string => (id ?? '').slice(0, 8);
 
 /**
- * One 176px pace-projection capacity meter (bw-rnhf, replacing bw-hjrn.2's reserve-zone design): a four-row
- * stack -- label/time-left, the "{u}% used" value above the used mark, the bar, and the projection label
- * below the projected mark. Under pace reads in the theme's blue; over pace (projected to exceed the cap
- * before reset) reads in warning yellow with the projected segment filling to the end and the row-4 label in
- * a lighter warning tone for text contrast -- colour is never the only signal, since the row-4 wording itself
- * ("{p}% at reset" vs "runs out in {t}") and the solid-vs-dotted tick also carry the distinction (docs/design/
- * dispatch-views.md §5). No reading, and no projection before `PROJECTION_MIN_ELAPSED`, say so in words
- * (row 2's "No reading"; row 4 left empty) rather than drawing a bar that would imply a reading exists.
- * `meter.tooltip` is always visible without hover (`sr-only`) for screen readers.
- */
-function CapacityMeter({ meter }: { meter: MiniMeter }) {
-  const accent = meter.projection?.over ? 'over' : 'under';
-  const usedMark = meter.hasReading ? meter.usedPct : undefined;
-  const projectedMark = meter.projection?.pct;
-  return (
-    <span class={`capacity-meter accent-${accent}`} title={meter.tooltip}>
-      <span class="capacity-meter-row1">
-        <span class="capacity-meter-label">{meter.label}</span>
-        <span class="capacity-meter-timeleft">{meter.timeLeftLabel}</span>
-      </span>
-      <span class="capacity-meter-row2" style={usedMark !== undefined ? { left: `${usedMark}%`, transform: `translateX(-${usedMark}%)` } : undefined}>
-        {meter.usedLabel}
-      </span>
-      <span class="capacity-meter-bar" aria-hidden="true">
-        {meter.hasReading && (
-          <>
-            <span class="capacity-meter-used" style={{ width: `${meter.usedPct}%` }} />
-            {projectedMark !== undefined && <span class="capacity-meter-projected" style={{ left: `${meter.usedPct}%`, width: `${Math.max(0, projectedMark - meter.usedPct)}%` }} />}
-            <span class="capacity-meter-used-mark" style={{ left: `${meter.usedPct}%` }} />
-            {projectedMark !== undefined && <span class="capacity-meter-projected-mark" style={{ left: `${projectedMark}%` }} />}
-          </>
-        )}
-      </span>
-      <span class="capacity-meter-row4" style={projectedMark !== undefined ? { left: `${projectedMark}%`, transform: `translateX(-${projectedMark}%)` } : undefined}>
-        {meter.projection?.label ?? ''}
-      </span>
-      <span class="sr-only">{meter.tooltip}</span>
-    </span>
-  );
-}
-
-/**
  * The ledger row (rev-4 §2): the one 7-state bar (`StateBar`, bw-reme.3) drawn at each segment's attention level
- * with its count, the two capacity mini-meters (bw-hjrn.2), the pools chip (any `beadweaver.pools`, bw-hjrn.4;
+ * with its count, the two capacity mini-meters (bw-hjrn.2; `CapacityMeters`, shared with the sidebar strip,
+ * bw-hjrn.16), the pools chip (any `beadweaver.pools`, bw-hjrn.4;
  * the session cap itself shows only in the slot planner, bw-hxxz), and the Sling... button. Replaces the
  * dispatch bar, slot strip, held strip and the seven standalone legend chips.
  */
@@ -131,11 +90,7 @@ export function LedgerRow({
         </button>
       )}
       <span class="spacer" />
-      <span class="capacity-meters">
-        {capacityMeters.map((m) => (
-          <CapacityMeter key={m.label} meter={m} />
-        ))}
-      </span>
+      <CapacityMeters meters={capacityMeters} />
       {pools.length > 0 && (
         <span class="count-chip" title={pools.map((p) => `${p.used} of ${p.size} ${p.name} in use`).join('; ')}>
           {pools.map((p) => (
