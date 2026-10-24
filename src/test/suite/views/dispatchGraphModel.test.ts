@@ -2,13 +2,15 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { Issue } from '../../../backend/types';
-import { DispatchPrefs, STATES, deriveDispatch } from '../../../dispatch/model/dispatch';
+import { DispatchPrefs, EXCERPT_CHARS, STATES, deriveDispatch, descriptionExcerpt } from '../../../dispatch/model/dispatch';
 import {
   ACTIVITY_GLYPH_ICON,
   CARD_H,
   CARD_STEP,
   CARD_W,
+  CANVAS_W,
   Camera,
+  GRAPH_SCALE,
   IDLE_CAMERA,
   LANE_COLUMN_X,
   LaneInput,
@@ -219,7 +221,20 @@ suite('cardLook: activity glyph, line and quiet flag (bw-jzjz.2)', () => {
 
   test('a working item with activity gets the glyph (not sync) and the activity text', () => {
     assert.deepStrictEqual(cardLook({ ...BASE, ...ACTIVITY }), { icon: ACTIVITY_GLYPH_ICON, word: 'Working' });
-    assert.deepStrictEqual(cardActivity({ ...BASE, ...ACTIVITY }), { line: 'Editing src/foo.ts', lastOutputAt: 1_000 });
+    assert.deepStrictEqual(cardActivity({ ...BASE, ...ACTIVITY }), { line: 'Editing src/foo.ts', lines: ['Editing src/foo.ts'], lastOutputAt: 1_000 });
+  });
+
+  test('recent actions become the card\'s activity lines, newest first; the newest is still the ticker line (bw-hgdz)', () => {
+    const recentActions = [
+      { verb: 'Editing', target: 'src/foo.ts' },
+      { verb: 'Running', target: 'npm test' },
+      { verb: 'Reading', target: 'src/bar.ts' },
+    ];
+    assert.deepStrictEqual(cardActivity({ ...BASE, ...ACTIVITY, recentActions }), {
+      line: 'Editing src/foo.ts',
+      lines: ['Editing src/foo.ts', 'Running npm test', 'Reading src/bar.ts'],
+      lastOutputAt: 1_000,
+    });
   });
 
   test('an item without activity has exactly today\'s word, no line, no stamp', () => {
@@ -549,10 +564,10 @@ suite('fitCamera width-first (bw-reme.11, capped at 1x by bw-pdhb): no sideways 
   });
   const PAD = 8;
 
-  test('a 1600x1400 box: 1x at the left margin, the space to the right left empty', () => {
-    assert.ok(complex.height > 1000, 'the fixture is a tall graph');
-    const cam = fitCamera(complex, 1600, 1400);
-    const m = margins(complex, cam, 1600);
+  test('a box wider than the canvas (3200x2800): 1x at the left margin, the space to the right left empty', () => {
+    assert.ok(complex.height > 2000, 'the fixture is a tall graph');
+    const cam = fitCamera(complex, 3200, 2800);
+    const m = margins(complex, cam, 3200);
     assert.ok(m.left <= PAD + 1e-6 && m.top <= PAD + 1e-6, JSON.stringify({ cam, m }));
     assert.strictEqual(cam.scale, 1);
   });
@@ -567,7 +582,7 @@ suite('fitCamera width-first (bw-reme.11, capped at 1x by bw-pdhb): no sideways 
     const short = layoutLanes([lane('a', 1)]);
     assert.strictEqual(fitCamera(short, 5000, 400).scale, MAX_FIT_SCALE);
     const cam = fitCamera(complex, 900, 300);
-    assert.ok(Math.abs(cam.scale - (900 - 16) / 1024) < 1e-9, 'width-first even in a short box');
+    assert.ok(Math.abs(cam.scale - (900 - 16) / CANVAS_W) < 1e-9, 'width-first even in a short box');
   });
 });
 
@@ -610,42 +625,50 @@ suite('layoutLanes: rev-4 §2 canvas geometry', () => {
   const lane = (id: string, columns: string[][], plan: string[] = []): LaneInput => ({ id, columns: columns as LaneInput['columns'], plan });
   const ids = (prefix: string, n: number) => Array.from({ length: n }, (_, k) => `${prefix}${k}`);
 
-  test('the four columns sit at x 16, 238, 524, 810 and a card is 208 x 66 with a 90 step (bw-gkqm.8: 24px between rows, two edge margins)', () => {
+  // bw-hgdz: rev-4's geometry at GRAPH_SCALE (2x) -- every length below is rev-4's own number times S.
+  const S = 2;
+
+  test('the card is 416 x 132 (twice rev-4\'s 208 x 66), and the spacing around it is twice rev-4\'s, derived from it', () => {
+    assert.strictEqual(GRAPH_SCALE, S);
+    assert.deepStrictEqual([CARD_W, CARD_H], [416, 132]);
+    assert.strictEqual(CARD_STEP, CARD_H + 24 * S, 'card height plus two edge margins');
+    assert.deepStrictEqual(LANE_COLUMN_X, [16 * S, 238 * S, 524 * S, 810 * S]);
+    assert.strictEqual(CANVAS_W, 1024 * S);
+    assert.strictEqual(CANVAS_W, LANE_COLUMN_X[3] + CARD_W + 6 * S, 'the canvas ends one right margin past the Later column');
+  });
+
+  test('the four columns sit at x 32, 476, 1048, 1620 with a 180 step (bw-gkqm.8: two edge margins between rows)', () => {
     const l = layoutLanes([lane('e', [['r0', 'r1'], ['f0'], ['n0'], ['l0']])]);
-    assert.deepStrictEqual(LANE_COLUMN_X, [16, 238, 524, 810]);
-    assert.strictEqual(CARD_W, 208);
-    assert.strictEqual(CARD_H, 66);
-    assert.strictEqual(CARD_STEP, 90);
-    assert.deepStrictEqual([l.cards.get('r0')!.x, l.cards.get('f0')!.x, l.cards.get('n0')!.x, l.cards.get('l0')!.x], [16, 238, 524, 810]);
-    // the lane starts at y 40; its cards start 40 below that
-    assert.strictEqual(l.lanes[0].y, 40);
-    assert.strictEqual(l.cards.get('r0')!.y, 80);
-    assert.strictEqual(l.cards.get('r1')!.y, 170);
+    assert.deepStrictEqual([l.cards.get('r0')!.x, l.cards.get('f0')!.x, l.cards.get('n0')!.x, l.cards.get('l0')!.x], [32, 476, 1048, 1620]);
+    // the lane starts at y 80; its cards start 80 below that
+    assert.strictEqual(l.lanes[0].y, 40 * S);
+    assert.strictEqual(l.cards.get('r0')!.y, 80 * S);
+    assert.strictEqual(l.cards.get('r1')!.y, 170 * S);
   });
 
-  test('a lane with no planning band ends 8 below its tallest column; the next lane starts there', () => {
+  test('a lane with no planning band ends 16 below its tallest column; the next lane starts there', () => {
     const l = layoutLanes([lane('a', [ids('r', 3), [], [], []]), lane('b', [['x'], [], [], []])]);
-    // columns height 3 * 90 = 270; y0 = 80; lane height = 80 + 270 + 8 - 40 = 318
-    assert.strictEqual(l.lanes[0].height, 318);
+    // rev-4: columns height 3 * 90 = 270; y0 = 80; lane height = 80 + 270 + 8 - 40 = 318 -- all doubled
+    assert.strictEqual(l.lanes[0].height, 318 * S);
     assert.strictEqual(l.lanes[0].band, undefined);
-    assert.strictEqual(l.lanes[1].y, 40 + 318);
-    assert.strictEqual(l.height, 40 + 318 + (80 + 90 + 8 - 40));
+    assert.strictEqual(l.lanes[1].y, (40 + 318) * S);
+    assert.strictEqual(l.height, (40 + 318 + (80 + 90 + 8 - 40)) * S);
   });
 
-  test('the Needs planning band sits 6 below the columns, its cards wrap every 4 in the same column x, and the lane ends 16 below it', () => {
+  test('the Needs planning band sits 12 below the columns, its cards wrap every 4 in the same column x, and the lane ends 32 below it', () => {
     const l = layoutLanes([lane('a', [['r0', 'r1'], [], [], []], ids('p', 5))]);
-    // y0 = 80, columns height = 2 * 90 = 180, band y = 80 + 180 + 6 = 266
-    assert.deepStrictEqual(l.lanes[0].band, { x: 10, y: 266, width: 1002, height: 32 + 2 * 90 + 4 });
-    assert.deepStrictEqual(l.cards.get('p0'), { x: 16, y: 266 + 32 });
-    assert.deepStrictEqual(l.cards.get('p3'), { x: 810, y: 266 + 32 });
-    assert.deepStrictEqual(l.cards.get('p4'), { x: 16, y: 266 + 32 + 90 });
+    // rev-4: y0 = 80, columns height = 2 * 90 = 180, band y = 80 + 180 + 6 = 266 -- all doubled
+    assert.deepStrictEqual(l.lanes[0].band, { x: 10 * S, y: 266 * S, width: 1002 * S, height: (32 + 2 * 90 + 4) * S });
+    assert.deepStrictEqual(l.cards.get('p0'), { x: 16 * S, y: (266 + 32) * S });
+    assert.deepStrictEqual(l.cards.get('p3'), { x: 810 * S, y: (266 + 32) * S });
+    assert.deepStrictEqual(l.cards.get('p4'), { x: 16 * S, y: (266 + 32 + 90) * S });
     // lane height = band y + band height + 16 - lane y
-    assert.strictEqual(l.lanes[0].height, 266 + 216 + 16 - 40);
+    assert.strictEqual(l.lanes[0].height, (266 + 216 + 16 - 40) * S);
   });
 
   test('an empty lane still takes one row, and every card is placed exactly once', () => {
     const l = layoutLanes([lane('a', [[], [], [], []]), lane('b', [['x'], ['y'], [], []], ['z'])]);
-    assert.strictEqual(l.lanes[0].height, 80 + 90 + 8 - 40);
+    assert.strictEqual(l.lanes[0].height, (80 + 90 + 8 - 40) * S);
     assert.deepStrictEqual([...l.cards.keys()].sort(), ['x', 'y', 'z']);
   });
 });
@@ -919,6 +942,55 @@ suite('dispatch.css: the needle, ticker roll and age crossfade (bw-appv)', () =>
     assert.match(reduced, /\.card \.needle-tip\s*\{[^}]*display: none/);
     assert.match(reduced, /\.card \.age:not\(\.age-now\)\s*\{[^}]*animation: none/);
     assert.match(reduced, /\.card \.activity-lines\.rolling\s*\{[^}]*animation: none/);
+  });
+});
+
+// bw-hgdz: the card's size comes from CARD_W/CARD_H (graph.tsx sets them as --card-w/--card-h), never a CSS literal.
+suite('dispatch.css: the card at 2x, with its full title (bw-hgdz)', () => {
+  const css = fs.readFileSync(path.resolve(__dirname, '../../../../webview/dispatch/dispatch.css'), 'utf8');
+  const tsx = fs.readFileSync(path.resolve(__dirname, '../../../../webview/dispatch/graph.tsx'), 'utf8');
+  const block = (re: RegExp) => css.match(re)?.[0] ?? '';
+
+  test('the card\'s width and height are the CSS variables the page sets from CARD_W and CARD_H, not literals', () => {
+    const card = block(/\n\.card \{[^}]*\}/);
+    assert.match(card, /width: var\(--card-w\);/);
+    assert.match(card, /height: var\(--card-h\);/);
+    assert.ok(!/\b(208|66)px\b/.test(card), card);
+    assert.match(tsx, /'--card-w': `\$\{CARD_W\}px`/);
+    assert.match(tsx, /'--card-h': `\$\{CARD_H\}px`/);
+  });
+
+  test('the needle\'s bead strip follows the card width rather than rev-4\'s 188px', () => {
+    assert.match(block(/\.card \.needle-beads::before \{[^}]*\}/), /width: calc\(var\(--card-w\) - 20px\)/);
+  });
+
+  test('the title is never clamped, with or without activity', () => {
+    assert.ok(!/line-clamp/.test(block(/\.card \.ctitle \{[^}]*\}/)), 'no clamp on .ctitle');
+    assert.ok(!/\.card\.has-activity \.ctitle/.test(css), 'no has-activity rule cutting it to one line');
+  });
+});
+
+suite('the card\'s description excerpt (bw-hgdz)', () => {
+  test('whitespace collapses to single spaces; empty or blank has none', () => {
+    assert.strictEqual(descriptionExcerpt('First line.\n\n  Second   line.'), 'First line. Second line.');
+    assert.strictEqual(descriptionExcerpt(undefined), undefined);
+    assert.strictEqual(descriptionExcerpt('  \n '), undefined);
+  });
+
+  test(`a long description is cut at a word boundary within ${EXCERPT_CHARS} characters, ending in an ellipsis`, () => {
+    const long = Array.from({ length: 100 }, (_, n) => `word${n}`).join(' ');
+    const got = descriptionExcerpt(long)!;
+    assert.ok(got.length <= EXCERPT_CHARS, `${got.length}`);
+    assert.ok(got.endsWith('…'), got);
+    assert.ok(long.startsWith(got.slice(0, -1)), 'a prefix of the text');
+    assert.match(got, /word\d+…$/, 'never mid-word');
+  });
+
+  test('a bead\'s card carries the excerpt when it has a description, and no excerpt key when it does not', () => {
+    const v = buildLanesView(derive([bead('bw-d', { description: 'Make the cards bigger.' }), bead('bw-n')]), {});
+    const cards = cardsOf(v);
+    assert.strictEqual(cards.find((c) => c.id === 'bw-d')!.excerpt, 'Make the cards bigger.');
+    assert.ok(!('excerpt' in cards.find((c) => c.id === 'bw-n')!));
   });
 });
 

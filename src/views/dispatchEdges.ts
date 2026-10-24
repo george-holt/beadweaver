@@ -1,15 +1,15 @@
-import { CARD_H, CARD_W, LANE_COLUMN_X, PlacedTile } from './dispatchGraphModel';
+import { CARD_H, CARD_W, GRAPH_SCALE, LANE_COLUMN_X, PlacedTile } from './dispatchGraphModel';
 
 /**
  * rev-4 §2 Edges: an edge keeps this far from every card it passes -- its own two included, but for the stubs it
  * leaves and enters them on (bw-gkqm.8) -- and half a narrow gutter's width in one of its {@link approachZones}.
  */
-export const EDGE_MARGIN = 12;
+export const EDGE_MARGIN = 12 * GRAPH_SCALE;
 /**
  * How far a flat run extends past a column's card edges, so the cubics joining it sit in the gutters; also how much
  * of each end's stub stays straight when the turn off it is rounded (bw-gkqm.8).
  */
-export const RUN_PAD = 6;
+export const RUN_PAD = 6 * GRAPH_SCALE;
 /** Float slack: a point on the margin boundary (a flat run at card top-margin) is outside it. */
 const EPS = 1e-6;
 /**
@@ -18,18 +18,18 @@ const EPS = 1e-6;
  * nearest line is already taken, not just the single nearest clear line every edge would otherwise
  * converge on.
  */
-const LANE_STEPS = [0, 10, 20, 30, 40];
+const LANE_STEPS = [0, 10, 20, 30, 40].map((n) => n * GRAPH_SCALE);
 /**
  * Two parallel runs closer than this read as one smeared line, or at best a busy stack (bw-gkqm.9): a reader can't
  * tell which is which, or where one splits off the other -- bw-gkqm.3's lanes 1-4px apart were exactly this, and
  * 6px still read as a stack. The router keeps every pair of runs either on one line (a bundle's trunk) or at least
  * this far apart, and {@link LANE_STEPS} steps by it.
  */
-export const MIN_SEPARATION = 10;
+export const MIN_SEPARATION = 10 * GRAPH_SCALE;
 /** A turn costs this many px in the search (bw-gkqm.3): prefer a longer straight run over a shorter one with an extra bend, up to a point. */
-const TURN_COST = 24;
+const TURN_COST = 24 * GRAPH_SCALE;
 /** Reusing an unrelated edge's exact reserved line costs this many px (bw-gkqm.3): enough to make the search detour rather than overlap whenever a detour of any reasonable size is available, but never an outright block -- a reservation is a strong preference, not an obstacle. */
-const RESERVED_COST = 2000;
+const RESERVED_COST = 2000 * GRAPH_SCALE;
 /**
  * A step along a bundle-mate's run costs this fraction of its length (bw-gkqm.9): edges that share a
  * source or a target and travel the same way ride one trunk instead of a stack of parallel lines, so
@@ -38,17 +38,17 @@ const RESERVED_COST = 2000;
  */
 const BUNDLE_FACTOR = 0.5;
 /** How much further from the current y a column skip will reach to join a bundle-mate's run rather than take a free line beside it (bw-gkqm.9): a free line a few px off a mate's is exactly the near-parallel pair bundling exists to avoid. */
-const BUNDLE_PULL = 32;
+const BUNDLE_PULL = 32 * GRAPH_SCALE;
 /**
  * The radius a corner is rounded to when there is room (bw-gkqm.9; bw-gkqm.3 used 4px everywhere, which read as a
  * circuit trace's right angle). Never more than half either adjacent run; where the full radius would cut into a
  * card's margin, {@link CORNER_RADII} are tried in turn, and only if none clears does the corner stay sharp.
  */
-export const CORNER_R = 10;
-const CORNER_RADII = [CORNER_R, 8, 6, 4];
+export const CORNER_R = 10 * GRAPH_SCALE;
+const CORNER_RADII = [10, 8, 6, 4].map((n) => n * GRAPH_SCALE);
 /** How far past the hop's own span the search looks for a way around (bw-gkqm.3): enough to clear one more card's margin, not the whole canvas. */
-const DETOUR_X = CARD_W + EDGE_MARGIN * 2 + RUN_PAD + 24;
-const DETOUR_Y = 420;
+const DETOUR_X = CARD_W + EDGE_MARGIN * 2 + RUN_PAD + 24 * GRAPH_SCALE;
+const DETOUR_Y = 420 * GRAPH_SCALE;
 
 export interface Pt {
   x: number;
@@ -85,7 +85,7 @@ export interface Stub {
 }
 
 /** How far a stub reaches from its card before the full path would start. */
-export const STUB_LEN = 22;
+export const STUB_LEN = 22 * GRAPH_SCALE;
 
 /**
  * A card as the router sees it for one edge (bw-gkqm.8): its box grown by the clearance that edge must keep from
@@ -238,7 +238,7 @@ const flatRun = (a: Pt, b: Pt): Seg => ({ p0: a, p1: a, p2: b, p3: b, flat: true
 
 /** Horizontal-tangent cubic `a` to `b` with `dx = max(8, (bx-ax)*0.5)`. */
 function cubic(a: Pt, b: Pt): Seg {
-  const dx = Math.max(8, (b.x - a.x) * 0.5);
+  const dx = Math.max(8 * GRAPH_SCALE, (b.x - a.x) * 0.5);
   return { p0: a, p1: { x: a.x + dx, y: a.y }, p2: { x: b.x - dx, y: b.y }, p3: b, flat: false };
 }
 
@@ -382,7 +382,7 @@ function buildCandidates(a: Pt, b: Pt, relevant: readonly Obstacle[], wide: bool
   // A few nudges just past each endpoint, away from its own card (bw-gkqm.3): sibling edges that
   // leave the exact same source point, or arrive at the exact same target point, otherwise have
   // nowhere to diverge but the one shared line out of it.
-  for (const step of [1, 2, 3, ...LANE_STEPS.slice(1)]) {
+  for (const step of [...[1, 2, 3].map((n) => n * GRAPH_SCALE), ...LANE_STEPS.slice(1)]) {
     xs.add(a.x + step);
     xs.add(b.x - step);
   }

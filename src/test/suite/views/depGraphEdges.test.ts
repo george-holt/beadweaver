@@ -5,6 +5,7 @@ import * as esbuildLib from 'esbuild';
 import { h } from 'preact';
 import { crossingFixture, skipLevelFixture } from '../../fixtures/edges/dependencyViewFixture';
 import { Box, Pt, layoutBeads } from '../../../views/dependencyLayout';
+import { GRAPH_SCALE } from '../../../views/dispatchGraphModel';
 import { STUB_LABEL_LINE_H, StubLabelPlacement, clipToBox, edgeStubs, showsFullPath, stubLabelPlacement } from '../../../views/depGraphEdges';
 import { DrawnPiece, JUMP_R, depJumps, depPathsWithJumps, pathFor } from '../../../views/depGraphJumps';
 
@@ -171,6 +172,10 @@ suite('depGraphEdges: on the dependency-view gallery fixture (bw-gkqm.5)', () =>
     // depGraph.css's `top: -18px`), well above either's own box. Before the stub rule this is exactly what
     // rendered: a line crossing a group label it has nothing to do with (dependencies-dark.png). The AC1
     // tests below assert this stops happening once `edgeStubs` clips the rest-drawn pieces.
+    // bw-hgdz: at the 2x geometry the label text does not scale, so this fixture's a2->d2 run (y 144) now clears b's
+    // and c's real 14px label (y 147..161) by 3px. The premise is about the fixture's shape -- a cross-epic line
+    // passing just over foreign groups, where their labels sit -- so it checks the label band at the canvas scale.
+    const band = (box: Box) => ({ x: box.x, y: box.y - 18 * GRAPH_SCALE, w: box.w, h: 18 * GRAPH_SCALE });
     const { result, epicOf, boxAt } = await layout();
     let sawForeignLabelHit = 0;
     for (const e of result.edges) {
@@ -182,7 +187,7 @@ suite('depGraphEdges: on the dependency-view gallery fixture (bw-gkqm.5)', () =>
         if (groupId === fromEpic || groupId === toEpic) {
           continue;
         }
-        if (polylineIntersectsRect(e.points as Pt[], labelRect(box))) {
+        if (polylineIntersectsRect(e.points as Pt[], band(box))) {
           sawForeignLabelHit++;
         }
       }
@@ -265,13 +270,14 @@ suite('depGraphEdges: on the dependency-view gallery fixture (bw-gkqm.5)', () =>
     // a rendering one, and should fail this test rather than the rendering tests above.
     // Re-captured by bw-uczr.13, which lays each bead out at the Graph view card size (208x66, was 128x30): a
     // group is now one card plus its 10px side padding wide (228), and groups sit 80px apart (was 44) so the
-    // gutter holds a stub's far-end label.
-    assert.deepStrictEqual(groupAt.get('a'), { id: 'a', x: 16, y: 83, w: 228, h: 258 });
-    assert.deepStrictEqual(groupAt.get('b'), { id: 'b', x: 334, y: 83, w: 228, h: 184 });
-    assert.deepStrictEqual(groupAt.get('c'), { id: 'c', x: 652, y: 83, w: 228, h: 258 });
-    assert.deepStrictEqual(groupAt.get('d'), { id: 'd', x: 970, y: 16, w: 228, h: 184 });
-    assert.deepStrictEqual(nodeAt.get('a1'), { id: 'a1', x: 26, y: 191, w: 208, h: 66 });
-    assert.deepStrictEqual(nodeAt.get('d2'), { id: 'd2', x: 980, y: 50, w: 208, h: 66 });
+    // gutter holds a stub's far-end label. Re-captured by bw-hgdz at the 2x card (416x132) and 2x spacing: every
+    // number is twice the 1x snapshot's (16, 228, 258, ...) but for ELK's own rounding of the a/b/c row (165, not 166).
+    assert.deepStrictEqual(groupAt.get('a'), { id: 'a', x: 32, y: 165, w: 456, h: 516 });
+    assert.deepStrictEqual(groupAt.get('b'), { id: 'b', x: 658, y: 165, w: 456, h: 368 });
+    assert.deepStrictEqual(groupAt.get('c'), { id: 'c', x: 1284, y: 165, w: 456, h: 516 });
+    assert.deepStrictEqual(groupAt.get('d'), { id: 'd', x: 1910, y: 32, w: 456, h: 368 });
+    assert.deepStrictEqual(nodeAt.get('a1'), { id: 'a1', x: 52, y: 381, w: 416, h: 132 });
+    assert.deepStrictEqual(nodeAt.get('d2'), { id: 'd2', x: 1930, y: 100, w: 416, h: 132 });
   });
 });
 

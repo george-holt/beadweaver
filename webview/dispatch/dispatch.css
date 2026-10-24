@@ -1157,10 +1157,11 @@ main.graph {
   border-top: 1px solid var(--bd);
 }
 
+/* Offsets at the canvas's GRAPH_SCALE (2x rev-4's, bw-hgdz), so the head sits over the Ready column's left edge. */
 .lane-head {
   position: absolute;
-  top: 10px;
-  left: 16px;
+  top: 20px;
+  left: 32px;
   margin: 0;
   font-size: var(--fs-body);
   font-weight: var(--fw-regular);
@@ -1180,8 +1181,8 @@ main.graph {
 
 .band-head {
   position: absolute;
-  top: 8px;
-  left: 12px;
+  top: 16px;
+  left: 24px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1314,14 +1315,16 @@ main.graph {
   opacity: 0.75;
 }
 
+/* The size is CARD_W x CARD_H, set on each card by graph.tsx (bw-hgdz), so it cannot drift from the layout. `safe`
+   keeps a card whose content overflows anchored at its state line rather than clipping it off the top. */
 .card {
   position: absolute;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: safe center;
   gap: 2px;
-  width: 208px;
-  height: 66px;
+  width: var(--card-w);
+  height: var(--card-h);
   padding: 6px 10px;
   border-radius: var(--r-card);
   overflow: hidden;
@@ -1377,20 +1380,30 @@ main.graph {
   font-weight: var(--fw-semibold);
 }
 
+/* The title in full (bw-hgdz): the 2x card has room for it, so it is never clamped, activity or not. */
 .card .ctitle {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
+  flex: none;
   font-size: var(--fs-body);
   line-height: 18px;
-  text-overflow: ellipsis;
   white-space: normal;
 }
 
-/* A known latest action trades the title's second line for the activity line below it (bw-jzjz.2), so the
-   card's fixed height never changes. */
-.card.has-activity .ctitle {
+/* The description excerpt (bw-hgdz): the first thing to give way when the card is full -- it shrinks, and clamps to
+   one line under activity lines, so the title and the activity never do. */
+.card .excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  font-size: var(--fs-meta);
+  line-height: 15px;
+  color: var(--mut);
+  white-space: normal;
+}
+
+.card.has-activity .excerpt {
   -webkit-line-clamp: 1;
 }
 
@@ -1414,6 +1427,22 @@ main.graph {
   height: 8px;
   border-radius: 1px;
   background: var(--blue);
+}
+
+/* The older recent actions under the ticker line (bw-hgdz): static, quieter, one line each. */
+.card .activity.older {
+  flex: none;
+}
+
+.card .activity.older .activity-marker {
+  background: var(--bd2);
+}
+
+.card .activity.older .activity-line {
+  flex: 1;
+  min-width: 0;
+  height: 14px;
+  line-height: 14px;
 }
 
 .card .codicon {
@@ -1449,6 +1478,7 @@ main.graph {
 
 .card > .line1,
 .card > .ctitle,
+.card > .excerpt,
 .card > .activity {
   position: relative;
   z-index: 1;
@@ -1511,13 +1541,13 @@ main.graph {
   overflow: hidden;
 }
 
-/* A fixed-width strip (the card's own needle-track width, 188px: 208 - 10 - 10), never a percentage --
+/* A fixed-width strip (the card's own needle-track width: the card less 10px each side), never a percentage --
    beads are revealed as the needle draws, never squashed to fit it (the handoff's own wording). */
 .card .needle-beads::before {
   content: '';
   position: absolute;
   inset: 0;
-  width: 188px;
+  width: calc(var(--card-w) - 20px);
   background-image: repeating-linear-gradient(90deg, transparent 0 16px, var(--blue) 16px 19px, transparent 19px 34px);
 }
 

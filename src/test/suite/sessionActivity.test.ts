@@ -2,6 +2,7 @@ import * as assert from 'assert';
 import {
   ActivityAction,
   parseActivity,
+  RECENT_ACTIONS,
   SessionActivityClock,
   SessionActivityFs,
   SessionActivityWatcher,
@@ -29,8 +30,29 @@ suite('sessionActivity (bw-jzjz.1)', () => {
     );
     assert.deepStrictEqual(parseActivity(text), {
       latestAction: { verb: 'Editing', target: 'b.ts' },
+      recentActions: [
+        { verb: 'Editing', target: 'b.ts' },
+        { verb: 'Reading', target: 'a.ts' },
+      ],
       lastOutputAt: at(10, 0, 5).getTime(),
     });
+  });
+
+  test(`keeps the last ${RECENT_ACTIONS} tool calls, newest first, the newest being latestAction (bw-hgdz)`, () => {
+    const text = jsonl(
+      toolUse(at(10, 0, 0), 't1', 'Read', { file_path: 'a.ts' }),
+      toolUse(at(10, 0, 1), 't2', 'Grep', { pattern: 'b' }),
+      toolUse(at(10, 0, 2), 't3', 'Edit', { file_path: 'c.ts' }),
+      toolUse(at(10, 0, 3), 't4', 'Bash', { command: 'npm test' }),
+    );
+    const a = parseActivity(text);
+    assert.strictEqual(RECENT_ACTIONS, 3);
+    assert.deepStrictEqual(a.recentActions, [
+      { verb: 'Running', target: 'npm test' },
+      { verb: 'Editing', target: 'c.ts' },
+      { verb: 'Searching', target: 'b' },
+    ]);
+    assert.deepStrictEqual(a.latestAction, a.recentActions![0]);
   });
 
   test('a partial last line is ignored', () => {
@@ -107,6 +129,7 @@ suite('sessionActivity watcher (bw-jzjz.1)', () => {
     assert.ok(h.isWatched('/t/a.jsonl'), 'watched once live');
     assert.deepStrictEqual(w.snapshot().get('bw-a'), {
       latestAction: { verb: 'Running', target: 'ls' },
+      recentActions: [{ verb: 'Running', target: 'ls' }],
       lastOutputAt: at(10, 0, 0).getTime(),
     });
 
@@ -154,7 +177,19 @@ suite('dispatch model: session activity tail (bw-jzjz.1)', () => {
   const snapshot: DispatchSnapshot = {
     issues: [live, manual, noTranscript],
     liveSessions: new Set(['bw-live', 'bw-none']),
-    sessionActivity: new Map([['bw-live', { latestAction: { verb: 'Editing', target: 'a.ts' }, lastOutputAt: 123 }]]),
+    sessionActivity: new Map([
+      [
+        'bw-live',
+        {
+          latestAction: { verb: 'Editing', target: 'a.ts' },
+          recentActions: [
+            { verb: 'Editing', target: 'a.ts' },
+            { verb: 'Reading', target: 'b.ts' },
+          ],
+          lastOutputAt: 123,
+        },
+      ],
+    ]),
     now: NOW,
   };
   const model = deriveDispatch(snapshot, PREFS);
@@ -170,8 +205,16 @@ suite('dispatch model: session activity tail (bw-jzjz.1)', () => {
     assert.strictEqual(item('bw-live').lastOutputAt, 123);
   });
 
+  test('a live dispatched item carries its recent actions, newest first (bw-hgdz)', () => {
+    assert.deepStrictEqual(item('bw-live').recentActions, [
+      { verb: 'Editing', target: 'a.ts' },
+      { verb: 'Reading', target: 'b.ts' },
+    ]);
+  });
+
   test('a manual bead or one without a transcript has none', () => {
     assert.strictEqual(item('bw-manual').state, 'yours');
+    assert.strictEqual(item('bw-manual').recentActions, undefined);
     assert.strictEqual(item('bw-manual').latestAction, undefined);
     assert.strictEqual(item('bw-manual').lastOutputAt, undefined);
 

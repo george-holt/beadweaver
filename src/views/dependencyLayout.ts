@@ -9,7 +9,7 @@
  * root's coordinate space before returning them.
  */
 import ELK from 'elkjs/lib/elk.bundled.js';
-import { CARD_H, CARD_W } from './dispatchGraphModel';
+import { CARD_H, CARD_W, GRAPH_SCALE } from './dispatchGraphModel';
 
 export interface Pt {
   x: number;
@@ -129,23 +129,29 @@ export async function layoutBeads<E extends LayoutEdge>(
     else own.set(b.epic, [b]);
   }
   const nonEmpty = groups.filter((grp) => (own.get(grp.id) ?? []).length > 0);
+  // The beads are the Graph view's cards, so every spacing around them is at that view's GRAPH_SCALE too (bw-hgdz).
+  const s = (n: number): string => String(n * GRAPH_SCALE);
   const g = await elk.layout({
     id: 'root',
     layoutOptions: {
       ...LAYERED,
+      'elk.spacing.edgeNode': s(10),
+      'elk.spacing.edgeEdge': s(6),
+      'elk.layered.spacing.edgeEdgeBetweenLayers': s(6),
+      'elk.layered.spacing.edgeNodeBetweenLayers': s(10),
       'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
-      'elk.spacing.nodeNode': '22',
+      'elk.spacing.nodeNode': s(22),
       // The gutter between groups holds a cross-epic stub's far-end label (depGraphEdges.ts's
       // stubLabelPlacement, bw-uczr.13): wide enough for a ~10-character id at the 12px meta font.
-      'elk.layered.spacing.nodeNodeBetweenLayers': '80',
-      'elk.padding': '[top=16,left=16,bottom=16,right=16]',
+      'elk.layered.spacing.nodeNodeBetweenLayers': s(80),
+      'elk.padding': `[top=${s(16)},left=${s(16)},bottom=${s(16)},right=${s(16)}]`,
     },
     children: nonEmpty.map((grp) => ({
       id: `g:${grp.id}`,
       layoutOptions: {
-        'elk.padding': '[top=34,left=10,bottom=10,right=10]',
-        'elk.spacing.nodeNode': '8',
-        'elk.layered.spacing.nodeNodeBetweenLayers': '26',
+        'elk.padding': `[top=${s(34)},left=${s(10)},bottom=${s(10)},right=${s(10)}]`,
+        'elk.spacing.nodeNode': s(8),
+        'elk.layered.spacing.nodeNodeBetweenLayers': s(26),
       },
       children: (own.get(grp.id) ?? []).map((b) => ({ id: b.id, width: BEAD_NODE_W, height: BEAD_NODE_H })),
     })),

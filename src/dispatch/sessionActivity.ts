@@ -15,9 +15,14 @@ export interface ActivityAction {
   target: string;
 }
 
+/** How many of the latest tool calls a card shows (bw-hgdz): the newest rolls in on the ticker, the rest sit below it. */
+export const RECENT_ACTIONS = 3;
+
 export interface SessionActivity {
   /** Unset when the transcript has a tool call to show yet, or none at all. */
   latestAction?: ActivityAction;
+  /** The last {@link RECENT_ACTIONS} tool calls, newest first (`latestAction` is the first); unset with it. */
+  recentActions?: ActivityAction[];
   /** Epoch ms of the newest assistant/user row; unset when the transcript has no timestamped row. */
   lastOutputAt?: number;
 }
@@ -51,14 +56,13 @@ function blocksOf(r: Row): Block[] {
 }
 
 /**
- * The transcript's latest tool call (verb + target) and the newest assistant/user row's time.
+ * The transcript's latest tool calls (verb + target) and the newest assistant/user row's time.
  * A trailing line still being written fails `JSON.parse` and is skipped, same as `renderTranscript`.
  * Text with no tool call yet sets `lastOutputAt` alone.
  */
 export function parseActivity(text: string): SessionActivity {
   let lastOutputAt: number | undefined;
-  let latestAction: ActivityAction | undefined;
-  let latestActionAt = -Infinity;
+  const actions: Array<{ at: number; action: ActivityAction }> = [];
   for (const raw of text.split('\n')) {
     let row: Row;
     try {
@@ -77,15 +81,21 @@ export function parseActivity(text: string): SessionActivity {
       continue;
     }
     for (const b of blocksOf(row)) {
-      if (b.type === 'tool_use' && when >= latestActionAt) {
-        latestActionAt = when;
+      if (b.type === 'tool_use') {
         const name = b.name ?? 'tool';
-        latestAction = { verb: VERB_FOR[name] ?? name, target: describe(b.input) };
+        actions.push({ at: when, action: { verb: VERB_FOR[name] ?? name, target: describe(b.input) } });
       }
     }
   }
+  // Stable by time, so of two calls with one timestamp the later line is the newer, as before.
+  const recentActions = actions
+    .map((a, n) => ({ ...a, n }))
+    .sort((p, q) => p.at - q.at || p.n - q.n)
+    .slice(-RECENT_ACTIONS)
+    .reverse()
+    .map((a) => a.action);
   return {
-    ...(latestAction !== undefined ? { latestAction } : {}),
+    ...(recentActions.length > 0 ? { latestAction: recentActions[0], recentActions } : {}),
     ...(lastOutputAt !== undefined ? { lastOutputAt } : {}),
   };
 }

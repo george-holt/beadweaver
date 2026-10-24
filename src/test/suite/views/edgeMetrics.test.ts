@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { PlacedTile } from '../../../views/dispatchGraphModel';
+import { GRAPH_SCALE, PlacedTile } from '../../../views/dispatchGraphModel';
 import { MIN_SEPARATION, Route, Seg } from '../../../views/dispatchEdges';
 import {
   RoutedEdge,
@@ -259,10 +259,13 @@ suite('edgeMetrics: crossings, shared segments, clearance, bends, length (bw-gkq
     assert.strictEqual(fixtureMinClearance(edges, cards), 5);
   });
 
+  /** bw-hgdz: the tests below place real-size cards, so their coordinates are rev-4's times the canvas scale. */
+  const S = GRAPH_SCALE;
+
   test('scoreFixture: a single edge over two cards with nothing else around scores cleanly', () => {
     const cards = new Map<string, PlacedTile>([
-      ['a', { x: 0, y: 0 }],
-      ['b', { x: 300, y: 0 }],
+      ['a', { x: 0 * S, y: 0 * S }],
+      ['b', { x: 300 * S, y: 0 * S }],
     ]);
     const score = scoreFixture('tiny', cards, [{ from: 'a', to: 'b' }]);
     assert.strictEqual(score.fixture, 'tiny');
@@ -275,28 +278,28 @@ suite('edgeMetrics: crossings, shared segments, clearance, bends, length (bw-gkq
 
   suite('ownBorderRuns (bw-gkqm.8)', () => {
     // s (x 238..446, y 100..166) blocks t (x 810..1018, y 100..166): exit (446, 133), entry (810, 133).
-    const s: PlacedTile = { x: 238, y: 100 };
-    const t: PlacedTile = { x: 810, y: 100 };
+    const s: PlacedTile = { x: 238 * S, y: 100 * S };
+    const t: PlacedTile = { x: 810 * S, y: 100 * S };
 
     test('bw-gkqm.9\'s first leg up the blocker\'s own right edge scores twice: no stub out, and a run on that border', () => {
-      const r = route(flat({ x: 446, y: 133 }, { x: 446, y: 108 }), flat({ x: 446, y: 108 }, { x: 800, y: 108 }), flat({ x: 800, y: 108 }, { x: 800, y: 133 }), flat({ x: 800, y: 133 }, { x: 810, y: 133 }));
+      const r = route(flat({ x: 446 * S, y: 133 * S }, { x: 446 * S, y: 108 * S }), flat({ x: 446 * S, y: 108 * S }, { x: 800 * S, y: 108 * S }), flat({ x: 800 * S, y: 108 * S }, { x: 800 * S, y: 133 * S }), flat({ x: 800 * S, y: 133 * S }, { x: 810 * S, y: 133 * S }));
       assert.strictEqual(ownBorderRuns(r, s, t), 2);
     });
 
     test('a run along the dependent\'s top border scores once, and a last leg that is a curve, not a straight run in, scores once', () => {
       const r = route(
-        flat({ x: 446, y: 133 }, { x: 460, y: 133 }),
-        flat({ x: 460, y: 133 }, { x: 460, y: 100 }),
-        flat({ x: 460, y: 100 }, { x: 900, y: 100 }),
-        cubic({ x: 900, y: 100 }, { x: 880, y: 100 }, { x: 790, y: 133 }, { x: 810, y: 133 }),
+        flat({ x: 446 * S, y: 133 * S }, { x: 460 * S, y: 133 * S }),
+        flat({ x: 460 * S, y: 133 * S }, { x: 460 * S, y: 100 * S }),
+        flat({ x: 460 * S, y: 100 * S }, { x: 900 * S, y: 100 * S }),
+        cubic({ x: 900 * S, y: 100 * S }, { x: 880 * S, y: 100 * S }, { x: 790 * S, y: 133 * S }, { x: 810 * S, y: 133 * S }),
       );
       assert.strictEqual(ownBorderRuns(r, s, t), 2);
     });
 
     test('a stub shorter than RUN_PAD scores; a clean route -- RUN_PAD stubs, runs off every border -- scores 0', () => {
-      const short = route(flat({ x: 446, y: 133 }, { x: 450, y: 133 }), flat({ x: 450, y: 133 }, { x: 804, y: 133 }), flat({ x: 804, y: 133 }, { x: 810, y: 133 }));
+      const short = route(flat({ x: 446 * S, y: 133 * S }, { x: 450 * S, y: 133 * S }), flat({ x: 450 * S, y: 133 * S }, { x: 804 * S, y: 133 * S }), flat({ x: 804 * S, y: 133 * S }, { x: 810 * S, y: 133 * S }));
       assert.strictEqual(ownBorderRuns(short, s, t), 1);
-      const clean = route(flat({ x: 446, y: 133 }, { x: 452, y: 133 }), flat({ x: 452, y: 133 }, { x: 804, y: 133 }), flat({ x: 804, y: 133 }, { x: 810, y: 133 }));
+      const clean = route(flat({ x: 446 * S, y: 133 * S }, { x: 452 * S, y: 133 * S }), flat({ x: 452 * S, y: 133 * S }, { x: 804 * S, y: 133 * S }), flat({ x: 804 * S, y: 133 * S }, { x: 810 * S, y: 133 * S }));
       assert.strictEqual(ownBorderRuns(clean, s, t), 0);
     });
   });
@@ -304,16 +307,16 @@ suite('edgeMetrics: crossings, shared segments, clearance, bends, length (bw-gkq
   test('zoneClearance and minClearance split a route\'s samples at its zones (bw-gkqm.8)', () => {
     // A vertical in a gutter x 224..238, 7px left of "wall" (x 238.., y 0..66), turning at y 80 -- 14px below wall --
     // into a run that passes 12px above "below" (top 92) further on.
-    const r = route(flat({ x: 231, y: 0 }, { x: 231, y: 80 }), flat({ x: 231, y: 80 }, { x: 400, y: 80 }));
+    const r = route(flat({ x: 231 * S, y: 0 * S }, { x: 231 * S, y: 80 * S }), flat({ x: 231 * S, y: 80 * S }, { x: 400 * S, y: 80 * S }));
     const cards = new Map<string, PlacedTile>([
-      ['wall', { x: 238, y: 0 }],
-      ['below', { x: 300, y: 92 }],
+      ['wall', { x: 238 * S, y: 0 * S }],
+      ['below', { x: 300 * S, y: 92 * S }],
     ]);
-    const zones = [{ lo: 224, hi: 238, margin: 7 }];
-    assert.strictEqual(zoneClearance(r, cards, new Set(), zones), 7);
-    assert.strictEqual(minClearance(r, cards, new Set(), 1, zones), 12);
+    const zones = [{ lo: 224 * S, hi: 238 * S, margin: 7 * S }];
+    assert.strictEqual(zoneClearance(r, cards, new Set(), zones), 7 * S);
+    assert.strictEqual(minClearance(r, cards, new Set(), 1, zones), 12 * S);
     // Without the zone the gutter's 7px counts against the route like any other sample.
-    assert.strictEqual(minClearance(r, cards, new Set()), 7);
+    assert.strictEqual(minClearance(r, cards, new Set()), 7 * S);
     assert.strictEqual(zoneClearance(r, cards, new Set(), []), Infinity);
   });
 

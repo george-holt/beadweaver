@@ -630,6 +630,10 @@ export interface DispatchItem {
    * only for `in-session`/`retrying`, and only once a transcript with a tool call has been read.
    */
   latestAction?: ActivityAction;
+  /** The same transcript's last few tool calls, newest first (bw-hgdz); set with `latestAction`, which is its first. */
+  recentActions?: ActivityAction[];
+  /** The bead's description as one short line for its graph card ({@link descriptionExcerpt}, bw-hgdz); unset when it has none. */
+  descriptionExcerpt?: string;
   /**
    * Epoch ms of the newest assistant/user row in that transcript (bw-jzjz.1). Set only for
    * `in-session`/`retrying`, and only once a readable transcript has been seen -- a bead with no
@@ -854,6 +858,27 @@ const NEEDS_YOU_ORDER: readonly NeedsYouKind[] = [
 
 const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
+/** The longest {@link descriptionExcerpt}, ellipsis included: about three lines of a graph card's meta text (bw-hgdz). */
+export const EXCERPT_CHARS = 180;
+
+/**
+ * A bead's description as its graph card shows it (bw-hgdz): whitespace collapsed to single spaces, and cut at the last
+ * word boundary that fits {@link EXCERPT_CHARS} with an ellipsis. Cut here rather than in the view, so the full
+ * description never rides along in every model the webview is sent. Undefined for no description, or a blank one.
+ */
+export function descriptionExcerpt(description: string | undefined): string | undefined {
+  const text = (description ?? '').replace(/\s+/g, ' ').trim();
+  if (text === '') {
+    return undefined;
+  }
+  if (text.length <= EXCERPT_CHARS) {
+    return text;
+  }
+  const head = text.slice(0, EXCERPT_CHARS);
+  const cut = head.lastIndexOf(' ');
+  return `${(cut > 0 ? head.slice(0, cut) : head.slice(0, EXCERPT_CHARS - 1)).replace(/[\s.,;:]+$/, '')}…`;
+}
+
 export function deriveDispatch(snapshot: DispatchSnapshot, prefs: DispatchPrefs, opts: DeriveOptions = {}): DispatchModel {
   const clock = opts.clock ?? (() => performance.now());
   const started = clock();
@@ -943,6 +968,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const sessionLog = typeof log === 'string' && log.trim() !== '' ? log.trim() : undefined;
     const verifyLog = state === 'failed' ? verifyLogPathOf(i.metadata?.[META_VERIFY]) : undefined;
     const activity = state === 'in-session' || state === 'retrying' ? snapshot.sessionActivity?.get(i.id) : undefined;
+    const excerpt = descriptionExcerpt(i.description);
     const events = snapshot.events?.get(i.id);
     const current = events && events.length > 0 ? timelineOf(events).current : undefined;
     const currentPhase: CurrentPhase | undefined = current
@@ -979,6 +1005,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       // bw-eptd.3: dispatch-waiting on a live session is the same signal, recorded on the bead by the reconciler (R8).
       sessionWaiting: state === 'in-session' && ((snapshot.waitingSessions?.has(i.id) ?? false) || waitingReason !== undefined),
       ...(activity?.latestAction !== undefined ? { latestAction: activity.latestAction } : {}),
+      ...(activity?.recentActions !== undefined ? { recentActions: activity.recentActions } : {}),
+      ...(excerpt !== undefined ? { descriptionExcerpt: excerpt } : {}),
       ...(activity?.lastOutputAt !== undefined ? { lastOutputAt: activity.lastOutputAt } : {}),
       ...(session !== undefined ? { session } : {}),
       hasDispatchSession,

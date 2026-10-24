@@ -6,7 +6,8 @@ import * as esbuildLib from 'esbuild';
 import { h } from 'preact';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const render = require('preact-render-to-string') as (vnode: unknown) => string;
-import { cardKeyAction, isInput, nextPeek, peekOnScreen, peekPlacement } from '../../../views/dispatchPeek';
+import { PEEK_W, cardKeyAction, isInput, nextPeek, peekOnScreen, peekPlacement } from '../../../views/dispatchPeek';
+import { CARD_W, LANE_COLUMN_X } from '../../../views/dispatchGraphModel';
 
 /** The repo root, from `out/test/suite/views/`. */
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
@@ -38,6 +39,12 @@ suite('the Dispatch page: colours come only from --vscode-* variables', () => {
   test('every var() it reads is a --vscode-* variable or one the stylesheet defines itself', () => {
     const text = css();
     const own = new Set([...text.matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
+    // Or one the page sets inline from TypeScript, as `'--name': ...` in a style object (bw-hgdz: the card's size).
+    for (const file of files().filter((f) => f.endsWith('.tsx'))) {
+      for (const m of fs.readFileSync(file, 'utf8').matchAll(/'(--[\w-]+)'\s*:/g)) {
+        own.add(m[1]);
+      }
+    }
     for (const m of text.matchAll(/var\(\s*(--[\w-]+)/g)) {
       assert.ok(m[1].startsWith('--vscode-') || own.has(m[1]), `${m[1]} is neither a theme variable nor defined here`);
     }
@@ -282,30 +289,40 @@ suite('the Dispatch graph: Peek opens and closes (bw-vczt.7, rev-4 §3)', () => 
 });
 
 suite('the Dispatch graph: where Peek goes (bw-vczt.7, rev-4 §3)', () => {
-  const canvas = { w: 2000, h: 1200 };
+  const canvas = { w: 4000, h: 1200 };
 
-  test('beside the card: x = card.x + 216 when card.x < 560, else card.x - 348; y = card.y - 8', () => {
-    assert.deepStrictEqual(peekPlacement({ x: 100, y: 300 }, canvas, 200), { side: 'right', x: 316, y: 292 });
-    assert.deepStrictEqual(peekPlacement({ x: 559, y: 300 }, canvas, 200), { side: 'right', x: 775, y: 292 });
-    assert.deepStrictEqual(peekPlacement({ x: 560, y: 300 }, canvas, 200), { side: 'left', x: 212, y: 292 });
-    assert.deepStrictEqual(peekPlacement({ x: 1400, y: 300 }, canvas, 200), { side: 'left', x: 1052, y: 292 });
+  // bw-hgdz: rev-4's rule at the 2x canvas -- the card is CARD_W (416) wide, the gap 16, the side switch at 1120.
+  test('beside the card: x = card.x + CARD_W + 16 when card.x < 1120 (left of the Later column), else card.x - 340 - 16; y = card.y - 16', () => {
+    assert.strictEqual(CARD_W, 416);
+    assert.deepStrictEqual(peekPlacement({ x: 100, y: 300 }, canvas, 200), { side: 'right', x: 532, y: 284 });
+    assert.deepStrictEqual(peekPlacement({ x: 1119, y: 300 }, canvas, 200), { side: 'right', x: 1551, y: 284 });
+    assert.deepStrictEqual(peekPlacement({ x: 1120, y: 300 }, canvas, 200), { side: 'left', x: 764, y: 284 });
+    assert.deepStrictEqual(peekPlacement({ x: 2800, y: 300 }, canvas, 200), { side: 'left', x: 2444, y: 284 });
+  });
+
+  test('the Ready, In flight and Next columns open Peek to the right of the card, the Later column to its left -- never over the card', () => {
+    for (const [n, x] of LANE_COLUMN_X.entries()) {
+      const p = peekPlacement({ x, y: 300 }, canvas, 200);
+      assert.strictEqual(p.side, n < 3 ? 'right' : 'left', `column ${n}`);
+      assert.ok(p.side === 'right' ? p.x >= x + CARD_W : p.x + PEEK_W <= x, `column ${n}: Peek clears the card`);
+    }
   });
 
   test('clamped to the canvas on every edge', () => {
     assert.strictEqual(peekPlacement({ x: 100, y: 4 }, canvas, 200).y, 0, 'top');
     assert.strictEqual(peekPlacement({ x: 100, y: 1100 }, canvas, 200).y, 1000, 'bottom: canvas.h - peek height');
     assert.strictEqual(peekPlacement({ x: 100, y: 300 }, { w: 500, h: 1200 }, 200).x, 160, 'right: canvas.w - 340');
-    assert.strictEqual(peekPlacement({ x: 600, y: 300 }, canvas, 200).x, 252);
-    assert.strictEqual(peekPlacement({ x: 560, y: 300 }, { w: 300, h: 1200 }, 200).x, 0, 'left: never negative');
+    assert.strictEqual(peekPlacement({ x: 1200, y: 300 }, canvas, 200).x, 844);
+    assert.strictEqual(peekPlacement({ x: 1120, y: 300 }, { w: 300, h: 1200 }, 200).x, 0, 'left: never negative');
   });
 
   test('on screen it keeps its 340 px and stays beside the card at any zoom: the edge facing the card goes through the camera', () => {
     const cam = { x: 10, y: 20, scale: 0.5 };
     const view = { w: 1600, h: 900 };
-    // Right of a card at canvas x 100: its left edge is canvas 316, so screen 10 + 316 * 0.5.
-    assert.deepStrictEqual(peekOnScreen(cam, peekPlacement({ x: 100, y: 300 }, canvas, 200), 200, view), { x: 168, y: 166 });
-    // Left of a card at canvas x 1400: its right edge is canvas 1052 + 340, so screen 10 + 1392 * 0.5 - 340.
-    assert.deepStrictEqual(peekOnScreen(cam, peekPlacement({ x: 1400, y: 300 }, canvas, 200), 200, view), { x: 366, y: 166 });
+    // Right of a card at canvas x 100: its left edge is canvas 532, so screen 10 + 532 * 0.5.
+    assert.deepStrictEqual(peekOnScreen(cam, peekPlacement({ x: 100, y: 300 }, canvas, 200), 200, view), { x: 276, y: 162 });
+    // Left of a card at canvas x 2800: its right edge is canvas 2444 + 340, so screen 10 + 2784 * 0.5 - 340.
+    assert.deepStrictEqual(peekOnScreen(cam, peekPlacement({ x: 2800, y: 300 }, canvas, 200), 200, view), { x: 1062, y: 162 });
     // At scale 1 with no pan it is the canvas rule itself.
     assert.deepStrictEqual(peekOnScreen({ x: 0, y: 0, scale: 1 }, { side: 'left', x: 1052, y: 292 }, 200, view), { x: 1052, y: 292 });
   });

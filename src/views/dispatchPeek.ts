@@ -4,6 +4,7 @@
  */
 
 import { CheckResult, checkSummary } from '../dispatch/verify';
+import { CARD_W, GRAPH_SCALE } from './dispatchGraphModel';
 
 /** Peek's width (rev-4 §3) and the card's (§2 card anatomy). */
 export const PEEK_W = 340;
@@ -80,13 +81,17 @@ export interface PeekPlacement {
   y: number;
 }
 
-/** Beside the card, in canvas px: right of it when card.x < 560, else left; 8 px above its top; clamped to the canvas. */
+/** The canvas-px gap between Peek and its card, and the x left of which it opens to the card's right (rev-4's 8 and 560, at the canvas scale). */
+const PEEK_GAP = 8 * GRAPH_SCALE;
+const PEEK_RIGHT_BEFORE_X = 560 * GRAPH_SCALE;
+
+/** Beside the card, in canvas px: right of it when card.x < 1120 (left of the Later column), else left; 16 px above its top; clamped to the canvas. */
 export function peekPlacement(card: { x: number; y: number }, canvas: { w: number; h: number }, peekH: number): PeekPlacement {
-  const side = card.x < 560 ? 'right' : 'left';
+  const side = card.x < PEEK_RIGHT_BEFORE_X ? 'right' : 'left';
   return {
     side,
-    x: clamp(side === 'right' ? card.x + 216 : card.x - 348, 0, canvas.w - PEEK_W),
-    y: clamp(card.y - 8, 0, canvas.h - peekH),
+    x: clamp(side === 'right' ? card.x + CARD_W + PEEK_GAP : card.x - PEEK_W - PEEK_GAP, 0, canvas.w - PEEK_W),
+    y: clamp(card.y - PEEK_GAP, 0, canvas.h - peekH),
   };
 }
 

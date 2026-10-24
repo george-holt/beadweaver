@@ -265,27 +265,45 @@ export function revealDue(request: { id: string; n: number } | undefined, handle
 
 // ---- rev-4 §2 canvas: one lane per epic, four depth columns, a Needs planning band ----
 
-/** Left edge of the Ready, In flight, Next and Later columns (rev-4 §2 "Canvas geometry"). */
-export const LANE_COLUMN_X = [16, 238, 524, 810] as const;
-export const CARD_W = 208;
-export const CARD_H = 66;
 /**
- * Card height plus the gap between rows: 24px, two of dispatchEdges' EDGE_MARGIN (bw-gkqm.8, was rev-4's 8px). At
- * 8px, adjacent rows' margins overlapped, so no edge could pass between two rows, and a dependent straight below its
- * own blocker had to go around the whole column. At 24px an edge passes between any two rows at the full margin.
+ * Every length on the canvas is rev-4's at this multiple (bw-hgdz): the card is twice as wide and tall, so it has room
+ * for its full title, a description excerpt and several activity lines, and every gap around it doubles with it, so
+ * the layout and the edge router (dispatchEdges.ts) keep rev-4's proportions. Font sizes do not scale.
  */
-export const CARD_STEP = 90;
-export const CANVAS_W = 1024;
-export const COLUMN_HEADER_Y = 12;
-const LANE_TOP = 40;
-const LANE_CARDS_OFFSET = 40;
-const BAND_X = 10;
-const BAND_W = 1002;
-const BAND_GAP = 6;
-const BAND_HEAD = 32;
-const BAND_FOOT = 4;
-const BAND_BOTTOM = 16;
-const NO_BAND_BOTTOM = 8;
+export const GRAPH_SCALE = 2;
+export const CARD_W = 208 * GRAPH_SCALE;
+export const CARD_H = 66 * GRAPH_SCALE;
+/**
+ * The gap between rows: two of dispatchEdges' EDGE_MARGIN (bw-gkqm.8, was rev-4's 8px). At 8px, adjacent rows'
+ * margins overlapped, so no edge could pass between two rows, and a dependent straight below its own blocker had to
+ * go around the whole column. At two margins an edge passes between any two rows at the full margin.
+ */
+const ROW_GAP = 24 * GRAPH_SCALE;
+/** Card height plus the gap between rows. */
+export const CARD_STEP = CARD_H + ROW_GAP;
+/** The canvas's left margin, the narrow Ready->In flight gutter, the wider gutters after it, and the right margin. */
+const CANVAS_PAD_LEFT = 16 * GRAPH_SCALE;
+const READY_GUTTER = 14 * GRAPH_SCALE;
+const COLUMN_GUTTER = 78 * GRAPH_SCALE;
+const CANVAS_PAD_RIGHT = 6 * GRAPH_SCALE;
+/** Left edge of the Ready, In flight, Next and Later columns (rev-4 §2 "Canvas geometry"). */
+export const LANE_COLUMN_X = [
+  CANVAS_PAD_LEFT,
+  CANVAS_PAD_LEFT + CARD_W + READY_GUTTER,
+  CANVAS_PAD_LEFT + 2 * CARD_W + READY_GUTTER + COLUMN_GUTTER,
+  CANVAS_PAD_LEFT + 3 * CARD_W + READY_GUTTER + 2 * COLUMN_GUTTER,
+] as const;
+export const CANVAS_W = LANE_COLUMN_X[3] + CARD_W + CANVAS_PAD_RIGHT;
+export const COLUMN_HEADER_Y = 12 * GRAPH_SCALE;
+const LANE_TOP = 40 * GRAPH_SCALE;
+const LANE_CARDS_OFFSET = 40 * GRAPH_SCALE;
+const BAND_X = 10 * GRAPH_SCALE;
+const BAND_W = CANVAS_W - BAND_X - 12 * GRAPH_SCALE;
+const BAND_GAP = 6 * GRAPH_SCALE;
+const BAND_HEAD = 32 * GRAPH_SCALE;
+const BAND_FOOT = 4 * GRAPH_SCALE;
+const BAND_BOTTOM = 16 * GRAPH_SCALE;
+const NO_BAND_BOTTOM = 8 * GRAPH_SCALE;
 
 /** One lane's cards by column (Ready, In flight, Next, Later), already in order, and its band cards. */
 export interface LaneInput {
@@ -309,7 +327,7 @@ export interface LanesLayout {
   cards: Map<string, PlacedTile>;
 }
 
-/** Stack `lanes` top to bottom from y 40, per the rev-4 geometry table. */
+/** Stack `lanes` top to bottom from `LANE_TOP`, per the rev-4 geometry table at {@link GRAPH_SCALE}. */
 export function layoutLanes(lanes: readonly LaneInput[]): LanesLayout {
   const cards = new Map<string, PlacedTile>();
   const placed: PlacedLane[] = [];
@@ -364,10 +382,12 @@ export function formatDuration(ms: number): string {
  */
 export const ACTIVITY_GLYPH_ICON = 'beadweaver-mark';
 
-/** What `cardActivity` exposes: the activity line's text, and the raw clock reading `ageStamp` formats. */
+/** What `cardActivity` exposes: the activity lines' text, and the raw clock reading `ageStamp` formats. */
 export interface CardActivity {
-  /** `${verb} ${target}`, e.g. "Editing src/foo.ts" -- the activity line, one line, ellipsis in the view. */
+  /** `${verb} ${target}`, e.g. "Editing src/foo.ts" -- the newest activity line, the one the ticker rolls in; ellipsis in the view. */
   line: string;
+  /** Every activity line the card shows, newest first (bw-hgdz): `line`, then the older recent actions below it. */
+  lines: string[];
   /** Epoch ms of the session's newest output; the view recomputes {@link ageStamp} from this every tick. */
   lastOutputAt: number;
 }
@@ -378,11 +398,12 @@ export interface CardActivity {
  * transcript not yet read) means the card looks exactly as it did before this bead -- `undefined`, not a
  * partial result.
  */
-export function cardActivity(i: Pick<DispatchItem, 'state' | 'working' | 'stalled' | 'latestAction' | 'lastOutputAt'>): CardActivity | undefined {
+export function cardActivity(i: Pick<DispatchItem, 'state' | 'working' | 'stalled' | 'latestAction' | 'lastOutputAt'> & Partial<Pick<DispatchItem, 'recentActions'>>): CardActivity | undefined {
   if (i.state !== 'in-session' || !i.working || i.stalled || i.latestAction === undefined || i.lastOutputAt === undefined) {
     return undefined;
   }
-  return { line: `${i.latestAction.verb} ${i.latestAction.target}`, lastOutputAt: i.lastOutputAt };
+  const lines = (i.recentActions ?? [i.latestAction]).map((a) => `${a.verb} ${a.target}`);
+  return { line: `${i.latestAction.verb} ${i.latestAction.target}`, lines, lastOutputAt: i.lastOutputAt };
 }
 
 /** The age stamp's three looks (bw-jzjz.2): bold light blue just after output, muted while recent, bold amber once quiet. */
@@ -654,6 +675,8 @@ export interface LaneCard {
   stalled?: true;
   /** The activity line and age-stamp source (bw-jzjz.2); set only when {@link cardActivity} finds one. */
   activity?: CardActivity;
+  /** The description excerpt under the title (bw-hgdz); set only when the bead has a description. */
+  excerpt?: string;
 }
 
 export interface Lane {
@@ -710,6 +733,7 @@ export function laneCardOf(i: DispatchItem, marks: { onPath: boolean; onDownstre
     ...(i.endedNoHandoff ? { ended: true as const } : {}),
     ...(stalledLive(i) ? { stalled: true as const } : {}),
     ...(activity ? { activity } : {}),
+    ...(i.descriptionExcerpt !== undefined ? { excerpt: i.descriptionExcerpt } : {}),
   };
 }
 

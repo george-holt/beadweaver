@@ -12,6 +12,8 @@ import { Peek } from './components';
 import { BeadweaverMark } from '../shared/BeadweaverMark';
 import {
   ACTIVITY_GLYPH_ICON,
+  CARD_H,
+  CARD_W,
   COLUMN_HEADER_Y,
   IDLE_CAMERA,
   LANE_COLUMN_X,
@@ -162,7 +164,8 @@ export function Card({
   return (
     <button
       class={cls}
-      style={{ left: `${at.x}px`, top: `${at.y}px` }}
+      // The size is the layout's own (bw-hgdz): the CSS reads these, so the drawn card cannot drift from CARD_W x CARD_H.
+      style={{ left: `${at.x}px`, top: `${at.y}px`, '--card-w': `${CARD_W}px`, '--card-h': `${CARD_H}px` }}
       title={label}
       aria-label={label}
       aria-pressed={c.selected}
@@ -201,6 +204,7 @@ export function Card({
         <span class="cid">{shortId(c.id)}</span>
       </span>
       <span class="ctitle">{c.title}</span>
+      {c.excerpt !== undefined && <span class="excerpt">{c.excerpt}</span>}
       {activity && (
         <span class="activity">
           <span class="activity-marker" aria-hidden="true" />
@@ -212,6 +216,13 @@ export function Card({
           </span>
         </span>
       )}
+      {/* The older recent actions (bw-hgdz): no roll of their own, they just shift down as a new line rolls in above. */}
+      {activity?.lines.slice(1).map((line, n) => (
+        <span key={n} class="activity older">
+          <span class="activity-marker" aria-hidden="true" />
+          <span class="activity-line">{line}</span>
+        </span>
+      ))}
     </button>
   );
 }
@@ -439,7 +450,7 @@ function Canvas({
 
   const peekAnchor = peek !== undefined && column?.id === peek ? layout.cards.get(peek) : undefined;
   // "The canvas" Peek is clamped to: the laid-out surface, or as much of it as the viewport shows past it, so a card
-  // in the Next column (x 524, Peek to x 1080) is not pushed back over itself by the 1024 px layout width.
+  // in the Later column (Peek past its right edge) is not pushed back over itself by the layout width.
   // Peek is placed in the box's own pixels: the whole graph is in it, so only the sideways scroll moves the camera.
   const content = scrollContent(layout, cam);
   const screen = onScreen(cam, { left: scrollLeft, top: 0 });

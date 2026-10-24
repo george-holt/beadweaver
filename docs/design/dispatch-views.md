@@ -583,7 +583,7 @@ unchanged. Landed is unchanged: it shows only when something landed.
   the selected card gets Peek, with no buttons, its verbs being on the card's context menu
   ([decision](../decisions/archive/product.md#the-inspector-column-is-gone-the-list-expands-the-selected-row-the-graph-shows-a-popover-without-buttons-2026-10-09-bw-pqcq);
   Peek replaced that popover in bw-vczt.7).
-  The canvas itself is always laid out at 1024 px; Fit scales it to the pane's width, up (to 2x) or down (to 0.3x).
+  The canvas itself is always laid out at `CANVAS_W` (2048 px at bw-hgdz's 2x; rev-4: 1024); Fit scales it to the pane's width, up (to 2x) or down (to 0.3x).
 - **Colour is never the only signal.** Every state or category also carries a non-colour channel visible
   without hover: a word, an icon, a shape or border style, a pattern, or position. Tooltips do not count; motion
   may add emphasis but never carries meaning alone (it is off under `prefers-reduced-motion`); text never sits
@@ -686,18 +686,18 @@ the epic name, id, priority and counts). All geometry is one pure function,
 `buildLanesView` returns and derives nothing.
 
 - **Canvas.** All epics at once: one lane per epic in epic order, then **No epic**. The epic row's arrow button opens one
-  lane on its own (`focusEpic`), the arrow again (or "All epics") returns. The canvas is 1024 px wide, `--canvas`
+  lane on its own (`focusEpic`), the arrow again (or "All epics") returns. The canvas is `CANVAS_W` wide (2048 px at 2x, bw-hgdz; rev-4: 1024), `--canvas`
   background, in a box **as tall as the whole scaled graph** (bw-gptn). The page under the ledger and tabs scrolls
   (`.page-scroll`): the **wheel scrolls** it natively, with a scrollbar, to the end of the graph, while the ledger row,
   the tabs and the graph header (Beads / Graph, Critical path, Show done, **Fit**) stay frozen at the top of the pane.
   **Ctrl+wheel zooms** the graph at the pointer (0.3-2.5x; a trackpad pinch arrives as one, and the event stops there,
   so the page-wide Ctrl+wheel zoom does not also fire); zoomed past the width, the box scrolls sideways. Drag pans,
   **Fit** returns to fit-width at the top. **Sizing rule (bw-pdhb, superseding bw-reme.11):** Fit is width-first but
-  never enlarges: scale = (box width - 16) / 1024, clamped to **0.3 .. 1** (`fitCamera`, `MAX_FIT_SCALE = 1`). In a box
-  1040 px or wider the Graph is drawn at **1x**, so its 13 px card title is 13 px on screen, the same type and card
+  never enlarges: scale = (box width - 16) / `CANVAS_W`, clamped to **0.3 .. 1** (`fitCamera`, `MAX_FIT_SCALE = 1`). In a box
+  `CANVAS_W` + 16 px or wider the Graph is drawn at **1x**, so its 13 px card title is 13 px on screen, the same type and card
   scale as the Dependencies and Focus views, which render unscaled; the 1x canvas sits **left-aligned at the 8 px
   margin** (`placeCanvas`, which also places a Ctrl+wheel zoom), leaving the space to its right empty, not centred.
-  Below 1040 px the scale falls with the width (bw-wnbc's single column still draws the Graph) down to the 0.3 floor, so
+  Narrower, the scale falls with the width (bw-wnbc's single column still draws the Graph) down to the 0.3 floor, so
   a narrow box has no sideways scroll at Fit. Why (user, 2026-10-22): bw-reme.11 enlarged the canvas to fill a wide box
   (up to 2x, ~1.5x and ~20 px titles in a typical wide panel) to avoid an empty region either side of a centred 1x
   graph; the user found the other views' scale reads much better than the zoomed-in Graph, and chose 1x, left-aligned,
@@ -709,6 +709,13 @@ the epic name, id, priority and counts). All geometry is one pure function,
   Fit or a scope change. `scrollContent` and `zoomAt` are in
   `src/views/dispatchGraphModel.ts`. The box fills the row when the epic list is taller (bw-msjk). Peek is
   placed in the box's pixels, outside its sideways scroll, through `onScreen(cam, { left: scrollLeft, top: 0 })`.
+- **2x geometry (bw-hgdz, an experiment).** Every length in the next three bullets is rev-4's number below times
+  `GRAPH_SCALE` (2): the card is **416 × 132**, columns at x **32 / 476 / 1048 / 1620**, step **180**, the canvas
+  **2048** wide, and the edge router's clearances (`EDGE_MARGIN`, `RUN_PAD`, `CORNER_R`, …) and the Dependencies
+  view's ELK spacing scale with it, so routing keeps its shape. Font sizes do not scale: the extra room holds more
+  content (full title, description excerpt, recent activity), not bigger text. The spacing is derived from
+  `CARD_W`/`CARD_H` (column x = previous column + card + gutter; step = card + row gap), and the CSS card size reads
+  `--card-w`/`--card-h`, which `graph.tsx` sets from them, so the drawn card cannot drift from the layout.
 - **Columns by depth**, left edge x **16 / 238 / 524 / 810**: Ready (group `ready`), In flight (groups `you`,
   `system`, `queue`, `yours`), Next (blocked, `depth` ≤ 1), Later (blocked, `depth` ≥ 2; a deferred bead waits on
   nothing, so it is Later too). Headers at y 12. Within a column: Ready by queue rank; In flight by attention
@@ -720,9 +727,11 @@ the epic name, id, priority and counts). All geometry is one pure function,
 - **Needs planning band.** Gated and draft beads (group `plan`), column-aligned under the lane: 6 below the columns, x 10,
   width 1002, dashed `--bd2`, radius 9; header `checklist` + count; cards sit in the same four column x's from band y +
   32, wrapping every four. Lane height = band bottom + 16, or columns bottom + 8 with no band.
-- **Card.** Line 1: codicon (state), sentence-case state word (600), id without `bw-` (muted); line 2: title, clamped at
-  two lines with an ellipsis only past the second (bw-tkdh); a title that fits on one line renders as one line,
-  vertically centred in the card. Weight from the
+- **Card.** Line 1: codicon (state), sentence-case state word (600), id without `bw-` (muted); line 2: the title **in
+  full, never clamped** (bw-hgdz; it was clamped at two lines, bw-tkdh); then, when the bead has a description, a muted
+  **excerpt** of it (`descriptionExcerpt` in the model: whitespace collapsed, cut at a word within 180 characters with
+  an ellipsis; three lines at most, one under activity lines, and the first thing to shrink when the card is full).
+  Content is vertically centred in the card (`safe center`, so an overfull card keeps its state line). Weight from the
   model's `attention`: act = tinted red fill, 2 px red border, shadow; glance = surface fill, 1 px hue border (dashed for
   queued, dotted grey for outside); ignore = transparent, hairline `--bd2`, muted title (dashed for draft and gated).
   Hue and icon follow the group; the state word is always present. The word carries the age or count rev-4 §1 asks
@@ -1047,7 +1056,8 @@ the epic name, id, priority and counts). All geometry is one pure function,
   close button or a click outside. It shows the state icon and word with Act now / Glance / Ignore, the title (15/600),
   `bw-id · Epic · P2`, the reason, the session line, *Waiting on* and *Unblocks* columns, and "Space or Esc closes ·
   Enter opens the bead"; no verb buttons. Placed by the README rule (`peekPlacement`, `src/views/dispatchPeek.ts`):
-  x = card.x + 216 when card.x < 560, else card.x - 348; y = card.y - 8; clamped. Drawn at 340 viewport px with the edge
+  x = card.x + 216 when card.x < 560, else card.x - 348; y = card.y - 8; clamped (at bw-hgdz's 2x: card.x + `CARD_W` +
+  16 when card.x < 1120, i.e. left of the Later column, else card.x - 340 - 16; y = card.y - 16). Drawn at 340 viewport px with the edge
   facing the card through the camera (`peekOnScreen`), so it stays beside the card at any zoom
   ([decision](../decisions/archive/product.md#peek-replaces-the-graph-popover-the-bead-menu-in-four-groups-s-space-enter-and-esc-on-the-hovered-card-2026-10-09-bw-vczt7)).
 - **Keys on the hovered card (bw-vczt.7)**, else the focused one (roving tabindex as before): **S** slings a ready or waiting bead (bw-vddu),
@@ -1091,8 +1101,10 @@ the epic name, id, priority and counts). All geometry is one pure function,
   together, never independently: the spinning `sync` codicon swaps to the static Beadweaver mark
   (`BeadweaverMark`, `working={false}`, bw-ctkn's mark reused rather than redrawn -- the handoff's
   reduced-motion baseline, not only under `prefers-reduced-motion`); a one-line activity line appears under
-  the title (editor monospace, 12px, a 3×8 bead-coloured marker prefix, ellipsis, trading the title's second
-  line for it, `.has-activity .ctitle` clamps to 1); and an age stamp follows the state word -- "· now" (bold,
+  the title (editor monospace, 12px, a 3×8 bead-coloured marker prefix, ellipsis; bw-hgdz: no longer at the
+  title's expense -- the 2x card shows the full title -- and followed by the session's older recent actions,
+  `parseActivity`'s `recentActions`, the last `RECENT_ACTIONS` (3) tool calls newest first, as quieter static lines
+  that shift down as the ticker rolls a new one in above them); and an age stamp follows the state word -- "· now" (bold,
   `--blue-light`, a color-mix tint of `--blue` toward `--fg`, matching the existing `--meter-accent-text`
   pattern) for under a minute after the newest output, then `formatDuration`'s minutes/hours (bw-ypkh.1: no
   seconds granularity -- the user manages work by the minute and hour), muted until quiet-at-2m turns it bold
@@ -1845,7 +1857,7 @@ such an edge straight to `layoutBeads` makes ELK throw (`Referenced shape does n
 the epic id names no node it ever lays out; `groupLines` already drops the same edges, for the same reason,
 aggregated instead of per-edge. Each bead draws as the Graph view's own card (bw-uczr.13: `graph.tsx`'s
 exported `Card`, built from the bead by `laneCardOf`, the same function `buildLanesView` uses -- title, state
-icon and word, activity line, motion), and `layoutBeads` lays it out at `CARD_W` x `CARD_H` (208x66; pinned by
+icon and word, activity line, motion), and `layoutBeads` lays it out at `CARD_W` x `CARD_H` (416x132 at bw-hgdz's 2x; pinned by
 dependencyLayout.test.ts). **Why the full card, not a small chip:** position here shows structure only
 (blockers to the left), never state, so the card has to carry the state the Graph's columns otherwise would.
 Peek, arrow-key roving and right-click select stay the Graph's own; click selects, hover reveals, and the

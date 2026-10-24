@@ -26,10 +26,11 @@ const LONG_SETTLE = 4000;
 /** The complex seed's 24-bead chain epic, 6 of them closed: good coverage for Show-done's closed-closed edges. */
 const EPIC_ID = 'demo-rel';
 const RECT_TOLERANCE = 2;
-/** rev-4 §2 "Canvas geometry": the column x of Ready, In flight, Next, Later; card size. */
-const COLUMN_X = [16, 238, 524, 810];
-const CARD_W = 208;
-const CARD_H = 66;
+/** rev-4 §2 "Canvas geometry" at bw-hgdz's 2x (dispatchGraphModel.ts GRAPH_SCALE): column x of Ready, In flight, Next, Later; card size; canvas width. */
+const COLUMN_X = [32, 476, 1048, 1620];
+const CARD_W = 416;
+const CARD_H = 132;
+const CANVAS_W = 2048;
 
 function ensureDir(): void {
   fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
@@ -88,8 +89,8 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
 
   const driver = () => VSBrowser.instance.driver;
   const surfaceRect = async (): Promise<Rect> => rectOf(await view.findWebElement(By.css('.canvas-surface')));
-  /** Screen scale of the canvas surface: its on-screen width over its 1024 CSS px. */
-  const scaleNow = async (): Promise<number> => (await surfaceRect()).width / 1024;
+  /** Screen scale of the canvas surface: its on-screen width over its CANVAS_W CSS px. */
+  const scaleNow = async (): Promise<number> => (await surfaceRect()).width / CANVAS_W;
   /** What of the graph is on screen: the graph box, inside the pane's scroll area, below the frozen graph header (bw-gptn). */
   const visibleRect = async (): Promise<Rect> =>
     driver().executeScript<Rect>(`
@@ -276,9 +277,9 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.ok(gap >= -(RECT_TOLERANCE + 6), `canvas bottom is ${gap}px from the epic list bottom`);
   });
 
-  test('geometry: cards are 208x66 at the README column x; lanes in epic order, then No epic', async function () {
+  test('geometry: cards are 416x132 (2x rev-4) at the 2x column x; lanes in epic order, then No epic', async function () {
     const surface = await surfaceRect();
-    const s = surface.width / 1024;
+    const s = surface.width / CANVAS_W;
     const cards = await view.findWebElements(By.css('.card'));
     assert.ok(cards.length > 20, `the complex seed draws many cards, found ${cards.length}`);
     let ready = 0;
@@ -317,7 +318,7 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     const plan = await view.findWebElements(By.css('.card.grp-plan'));
     assert.ok(plan.length > 0, 'band cards exist');
     const surface = await surfaceRect();
-    const s = surface.width / 1024;
+    const s = surface.width / CANVAS_W;
     for (const card of plan.slice(0, 20)) {
       const x = ((await rectOf(card)).x - surface.x) / s;
       assert.ok(COLUMN_X.some((cx) => Math.abs(x - cx) < 1.5), `band card x ${x.toFixed(1)} is a column x`);
@@ -829,9 +830,10 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
       return;
     }
     const transcriptFile = (): string => path.join(os.homedir(), '.claude', 'projects', WORKTREE.replace(/[^A-Za-z0-9]/g, '-'), `${SESSION_ID}.jsonl`);
-    /** `input` keyed the way `describe()` (views/sessionOutput.ts) reads it: `command` for Bash, `file_path` for Edit. */
+    /** `input` keyed the way `describe()` (views/sessionOutput.ts) reads it: `command` for Bash, `file_path` for Edit.
+     * Appended, as a real transcript grows, so the card has earlier actions to list under the ticker (bw-hgdz). */
     const writeAction = (name: string, input: Record<string, string>, whenIso: string) =>
-      fs.writeFileSync(transcriptFile(), `${JSON.stringify({ type: 'assistant', timestamp: whenIso, message: { content: [{ type: 'tool_use', name, input }] } })}\n`);
+      fs.appendFileSync(transcriptFile(), `${JSON.stringify({ type: 'assistant', timestamp: whenIso, message: { content: [{ type: 'tool_use', name, input }] } })}\n`);
     const findCard = async (): Promise<WebElement> => {
       for (const c of await view.findWebElements(By.css('.card'))) {
         if ((await c.getAttribute('data-id')) === BEAD_ID) return c;
@@ -869,6 +871,10 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     await waitFor(async () => (await tickerText()) === 'Running npm test · 12/40', 20_000).catch(() => undefined);
     card = await findCard();
     assert.strictEqual(await tickerText(), 'Running npm test · 12/40', 'the ticker shows the latest action');
+    // bw-hgdz: the earlier actions sit under the ticker line, newest first, static.
+    const olderLines = await Promise.all((await card.findElements(By.css('.activity.older .activity-line'))).map(async (e) => (await e.getText()).trim()));
+    assert.strictEqual(olderLines[0], 'Editing src/dispatch/sling.ts', `the previous action is the first line under the ticker: ${JSON.stringify(olderLines)}`);
+    assert.ok(olderLines.length <= 2, `at most two older lines (3 recent actions in all): ${JSON.stringify(olderLines)}`);
     await screenshot('motion-02-ticker-rolled');
 
     // Reduced motion: a static full-width thread with beads, no tip; the needle keeps running (the handoff's
