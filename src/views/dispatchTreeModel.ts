@@ -648,8 +648,9 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
     case 'relaunch':
       return withState('session-lost');
     case 'verifyNow':
-      // The reconciler's offer (bw-rzuv.3): ended without a handoff. A dead retrying bead is not a session node, so these come from the items.
-      return model.items.filter((i) => i.endedNoHandoff).map(plain);
+      // The reconciler's offer (bw-rzuv.3): ended without a handoff; or owed a verify by a fresh handoff (bw-bzdf). A dead
+      // retrying bead is not a session node, so these come from the items.
+      return model.items.filter((i) => i.endedNoHandoff || i.verifyOwed).map(plain);
     case 'answer':
       return withState('needs-input', 'failed');
     case 'sendBack':

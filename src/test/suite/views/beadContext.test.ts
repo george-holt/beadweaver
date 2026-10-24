@@ -5,10 +5,11 @@ import { Issue } from '../../../backend/types';
 import { STATES } from '../../../dispatch/model/dispatch';
 import { BEAD_MENU, MenuFacts, VERB_TABLE, beadContext, bindAsking, bindLabelConflict, bindMergedUnverified, bindSessionShown, contextAttr, menuFactsOf, menuFor, treeMenuSuffix } from '../../../views/beadContext';
 import { renderBeadPanel } from '../../../views/beadPanelHtml';
-import { idOf } from '../../../views/dispatchCommands';
+import { idOf, NOTHING } from '../../../views/dispatchCommands';
 import { actionsOf, verbsOf } from '../../../views/dispatchPanelModel';
 import { activeBeadsNodes, allBeadNodes, CONNECT_STATES } from '../../../views/dispatchTreeModel';
 import { ISSUE_FILTER_ACTIVE_CONTEXT } from '../../../views/dispatchTrees';
+import { needsYouNodes } from '../../../views/needsYouModel';
 import { deriveDispatch } from '../../../dispatch/model/dispatch';
 import type { DispatchItem } from '../../../dispatch/model/dispatch';
 
@@ -666,6 +667,42 @@ suite('Verify now and the ended-without-a-handoff verbs (bw-rzuv.3)', () => {
     assert.ok(!on('beadweaver.relaunchBead', r), 'relaunch');
     assert.ok(!on('beadweaver.connectBead', r), 'connect');
     assert.ok(!on('beadweaver.setAsideBead', r), 'set aside');
+  });
+
+  // bw-bzdf: a fresh handoff since the last verify is owed a verify (`verifyOwed`, reconcile.ts) whatever its label; the
+  // human can force it rather than wait out the reconciler's grace (seen on bw-qyfp: dispatch-waiting, conflict).
+  const waiting = (handoffAt: string): Issue =>
+    issue('bw-w', {
+      status: 'in_progress',
+      labels: ['dispatch-waiting'],
+      metadata: { git_worktree_path: '/w/bw-w', waiting_reason: 'conflict', handoff_at: handoffAt, verify: JSON.stringify({ ok: false, at: '2026-10-24T20:18:35Z' }) },
+    });
+  const AB = 'beadweaver.activeBeads';
+  const derived = (i: Issue) => deriveDispatch({ issues: [i], liveSessions: new Set(), now: Date.parse('2026-10-24T21:00:00Z') }, { rankMode: 'epic', cap: 4, gateLabels: [], staleAfterDays: 5 });
+  const sidebarRow = (i: Issue): string => {
+    const m = derived(i);
+    // A waiting bead sits under Needs You, whose rows the pane builds from needsYouNodes rather than activeBeadsNodes.
+    const node = needsYouNodes(m).flatMap((n) => (n.kind === 'group' ? n.children : [])).find((n) => n.id === i.id)!;
+    return `${node.contextValue}${treeMenuSuffix(menuFactsOf(m.items.find((x) => x.id === i.id)))}`;
+  };
+
+  test('a dispatch-waiting bead whose handoff postdates its verify record gets Verify now in the inspector and the sidebar; one without a fresh handoff does not (bw-bzdf)', () => {
+    const owed = waiting('2026-10-24T20:27:49Z');
+    const stale = waiting('2026-10-24T20:00:00Z');
+    const labels = (i: Issue) => actionsOf(derived(i).items[0]).map((a) => a.label);
+    assert.ok(labels(owed).includes('Verify now'), labels(owed).join());
+    assert.ok(!labels(stale).includes('Verify now'), labels(stale).join());
+    assert.ok(treeOffers('beadweaver.verifyNowBead', AB, sidebarRow(owed)), sidebarRow(owed));
+    assert.ok(!treeOffers('beadweaver.verifyNowBead', AB, sidebarRow(stale), true), sidebarRow(stale));
+  });
+
+  test('a dead retrying bead owed a verify (a fresh handoff) is offered Verify now in the inspector though the reconciler does not flag it ended (bw-bzdf)', () => {
+    assert.deepStrictEqual(actionsOf(item({ endedNoHandoff: false, verifyOwed: true })).map((a) => a.label)[0], 'Verify now');
+  });
+
+  test('Verify now with nothing to pick names both cases, not only "ended without a handoff" (bw-bzdf)', () => {
+    assert.match(NOTHING.verifyNow, /ended without a handoff/);
+    assert.match(NOTHING.verifyNow, /owed a verify/);
   });
 });
 

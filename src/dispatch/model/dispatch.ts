@@ -11,6 +11,7 @@ import { Issue } from '../../backend/types';
 import { CapacityReading } from '../capacity';
 import { CityJoinRow, DEFAULT_CITY_SKEW_STALE_MS, joinCityFacts } from '../cityJoin';
 import { checkEligibility, poolUsage } from '../eligibility';
+import { verifyOwed } from '../reconcile';
 import { ActivityAction, SessionActivity } from '../sessionActivity';
 import { StoredEvent } from '../events';
 import { timelineOf, TimelineEntryKind } from './timeline';
@@ -671,6 +672,12 @@ export interface DispatchItem {
    * applies; Connect and Set aside only for the first two.
    */
   endedNoHandoff: boolean;
+  /**
+   * Owed a verify (`verifyOwed`, reconcile.ts, bw-bzdf): a fresh handoff since its last verify record (or an unfinished
+   * verify), whatever its dispatch-* label. Verify now is offered on it so a human can force the verify the reconciler
+   * would run once its grace is out. False while a verify is already showing (`verifying`).
+   */
+  verifyOwed: boolean;
   /** Counts against the cap: carries `dispatch-running`, with or without a live session. */
   usesSlot: boolean;
   /** Held and hatched and untouched for `staleAfterDays`. */
@@ -1019,6 +1026,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       ...(verifyLog !== undefined ? { verifyLog } : {}),
       ...(labelConflictOf(i) ? { labelConflict: labelConflictOf(i) } : {}),
       endedNoHandoff,
+      verifyOwed: state !== 'verifying' && verifyOwed(i),
       // bw-eptd.2: a registered session terminal still alive (idle after its handoff, or waiting on the human) holds its slot too.
       usesSlot: i.status !== 'closed' && ((i.labels ?? []).some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING) || (snapshot.terminalSessions?.has(i.id) ?? false)),
       stale,

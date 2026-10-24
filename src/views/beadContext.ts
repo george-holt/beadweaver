@@ -187,6 +187,8 @@ export interface VerbSpec {
   endedStates?: readonly DispatchState[];
   /** States in which it is offered only to a bead with a registered session terminal (bw-zfkb.5): Attach on an In-session bead. */
   terminalStates?: readonly DispatchState[];
+  /** Also offered, in any state, to a bead owed a verify (`DispatchItem.verifyOwed`, bw-bzdf): Verify now. */
+  whenVerifyOwed?: true;
   /** States in which it is offered only to a live stalled bead (`stalledLive`, bw-cmmw): Connect on a stalled In-session bead. */
   stalledStates?: readonly DispatchState[];
   /**
@@ -228,7 +230,7 @@ export const VERB_TABLE: readonly VerbSpec[] = [
   { command: 'beadweaver.mergeReviewBead', kind: 'mergeReview', states: ['awaiting-merge'] },
   { command: 'beadweaver.diffBead', kind: 'openDiff', states: ['awaiting-merge'] },
   { command: 'beadweaver.sendBackBead', kind: 'sendBack', states: ['awaiting-merge'] },
-  { command: 'beadweaver.verifyNowBead', kind: 'verifyNow', states: [], endedStates: ['session-lost', 'retrying', 'in-session'] },
+  { command: 'beadweaver.verifyNowBead', kind: 'verifyNow', states: [], endedStates: ['session-lost', 'retrying', 'in-session'], whenVerifyOwed: true },
   { command: 'beadweaver.relaunchBead', kind: 'relaunch', states: ['session-lost'] },
   // View decision… (bw-btfj): the decision screen (bw-jmqz.5) for a Failed/Stuck bead, same screen Merge… opens
   // for a Ready-to-merge one -- its own recovery verbs (Retry, Send back, Set aside) were otherwise
@@ -255,10 +257,11 @@ const MENU_VERBS = VERB_TABLE.filter((v) => v.states.length > 0);
  * for it, `terminal` whether it has a registered session terminal, `manual` whether it is a manual
  * claim (bw-vsnu): a `hideWhenManual` verb is never offered to one, regardless of what else matched.
  * `held` is the hold overlay (bw-eptd.5): a `hideWhenHeld` verb (Hold) is never offered once it is
- * set, an `onlyWhenHeld` one (Release hold) only once it is.
+ * set, an `onlyWhenHeld` one (Release hold) only once it is. `owed` is `DispatchItem.verifyOwed` (bw-bzdf).
  */
-export const verbOffered = (verb: VerbSpec, state: DispatchState, ended = false, terminal = false, manual = false, held = false, stalled = false): boolean =>
+export const verbOffered = (verb: VerbSpec, state: DispatchState, ended = false, terminal = false, manual = false, held = false, stalled = false, owed = false): boolean =>
   (verb.states.includes(state) ||
+    (owed && verb.whenVerifyOwed === true) ||
     (ended && (verb.endedStates?.includes(state) ?? false)) ||
     (terminal && (verb.terminalStates?.includes(state) ?? false)) ||
     (stalled && (verb.stalledStates?.includes(state) ?? false))) &&
@@ -385,11 +388,13 @@ export interface MenuFacts {
   asking: boolean;
   labelConflict: boolean;
   mergedUnverified: boolean;
+  /** `DispatchItem.verifyOwed` (bw-bzdf): only the sidebar's Verify now entry reads it; the webview menu does not list Verify now. */
+  owed: boolean;
 }
 
 /** The facts for `item` (undefined: a closed or unread bead, or an epic with `epic`), and whether it has a live pending ask. */
 export function menuFactsOf(
-  item: Pick<DispatchItem, 'state' | 'session' | 'terminal' | 'manualClaim' | 'onHold' | 'endedNoHandoff' | 'stalled' | 'labelConflict' | 'mergedUnverified'> | undefined,
+  item: (Pick<DispatchItem, 'state' | 'session' | 'terminal' | 'manualClaim' | 'onHold' | 'endedNoHandoff' | 'stalled' | 'labelConflict' | 'mergedUnverified'> & { verifyOwed?: boolean }) | undefined,
   opts: { epic?: boolean; asking?: boolean } = {},
 ): MenuFacts {
   return {
@@ -404,6 +409,7 @@ export function menuFactsOf(
     asking: opts.asking === true,
     labelConflict: item?.labelConflict !== undefined,
     mergedUnverified: Boolean(item?.mergedUnverified),
+    owed: Boolean(item?.verifyOwed),
   };
 }
 
@@ -431,7 +437,7 @@ const bit = (b: boolean): string => (b ? '1' : '0');
 export function treeMenuSuffix(f: MenuFacts): string {
   return (
     `;state=${f.state};session=${bit(f.session)};terminal=${bit(f.terminal)};manual=${bit(f.manual)};epic=${bit(f.epic)};held=${bit(f.held)}` +
-    `;ended=${bit(f.ended)};stalled=${bit(f.stalled)};asking=${bit(f.asking)};conflict=${bit(f.labelConflict)};unverified=${bit(f.mergedUnverified)};`
+    `;ended=${bit(f.ended)};stalled=${bit(f.stalled)};asking=${bit(f.asking)};conflict=${bit(f.labelConflict)};unverified=${bit(f.mergedUnverified)};owed=${bit(f.owed)};`
   );
 }
 

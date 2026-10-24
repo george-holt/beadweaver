@@ -151,12 +151,13 @@ export async function showBeadOrEpic(
 /** The setting Toggle Ranking Mode flips. */
 const RANK_KEY = 'ranking.epicMode';
 
-const NOTHING: Record<CandidateKind, string> = {
+/** What each command says when its QuickPick would be empty. */
+export const NOTHING: Record<CandidateKind, string> = {
   sling: 'No eligible beads to sling.',
   startSession: 'No eligible bead to start a session on.',
   stop: 'No bead is in session.',
   relaunch: 'No bead is session-lost.',
-  verifyNow: 'No bead has ended without a handoff.',
+  verifyNow: 'No bead has ended without a handoff or is owed a verify (a handoff since its last verify).',
   setAside: 'No bead is waiting on you to set aside.',
   answer: 'No bead is waiting on an answer or has a failed verify.',
   sendBack: 'No bead is ready to merge.',

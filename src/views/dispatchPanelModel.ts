@@ -893,9 +893,9 @@ const PANEL_LABEL: Record<Exclude<PanelAction['kind'], 'viewOutput' | 'openDetai
 };
 
 /** `VERB_TABLE`'s entries offered in `i.state`, in the inspector's own order (its first button is primary). */
-export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean; terminal?: boolean; manualClaim?: boolean; onHold?: boolean; stalled?: boolean }): PanelAction[] {
+export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean; terminal?: boolean; manualClaim?: boolean; onHold?: boolean; stalled?: boolean; verifyOwed?: boolean }): PanelAction[] {
   const stalled = i.stalled === true && i.endedNoHandoff !== true;
-  return VERB_TABLE.filter((v) => verbOffered(v, i.state, i.endedNoHandoff, i.terminal, i.manualClaim, i.onHold, stalled)).map((v) => ({
+  return VERB_TABLE.filter((v) => verbOffered(v, i.state, i.endedNoHandoff, i.terminal, i.manualClaim, i.onHold, stalled, i.verifyOwed)).map((v) => ({
     kind: v.kind,
     label: PANEL_LABEL[v.kind as keyof typeof PANEL_LABEL],
   }));
@@ -939,8 +939,8 @@ export function actionsOf(i: DispatchItem): PanelAction[] {
     case 'retrying':
       // Nothing to do while its resumed session runs (not even Hold, bw-eptd.5: the webview menu's own Hold
       // entry still applies there, the same pre-existing asymmetry Connect already has, VERB_TABLE's own doc
-      // comment); a dead one that wrote no handoff is offered its verbs (bw-rzuv.3).
-      return i.endedNoHandoff ? verbsOf(i) : [];
+      // comment); a dead one that wrote no handoff is offered its verbs (bw-rzuv.3), and one owed a verify Verify now (bw-bzdf).
+      return i.endedNoHandoff || i.verifyOwed ? verbsOf(i) : [];
     case 'outside':
     case 'queued':
     case 'verifying':

@@ -613,6 +613,12 @@ suite('commandCandidates: the reconcile offer (bw-rzuv.3)', () => {
     return deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, reconcileOffers: new Set(['bw-end', 'bw-dead']), now: NOW }, PREFS);
   };
 
+  test('verifyNow also offers a bead owed a verify by a fresh handoff (bw-bzdf)', () => {
+    const m = model();
+    const owed = { ...m, items: m.items.map((i, n) => (n === 0 ? { ...i, verifyOwed: true } : i)) };
+    assert.deepStrictEqual(commandCandidates(owed, 'verifyNow').map((n) => n.id), [m.items[0].id]);
+  });
+
   test('verifyNow offers exactly the beads that ended without a handoff, running or retrying', () => {
     assert.deepStrictEqual(commandCandidates(offered(), 'verifyNow').map((n) => n.id), ['bw-dead', 'bw-end']);
     assert.deepStrictEqual(commandCandidates(model(), 'verifyNow'), []);

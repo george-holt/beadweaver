@@ -1264,6 +1264,29 @@ suite('DispatchActions.verifyNow (bw-rzuv.3)', () => {
     assert.deepStrictEqual(live.backend.writes, []);
   });
 
+  // bw-bzdf: a fresh handoff after the last verify is owed a verify (`verifyOwed`) whatever the label, so Verify now
+  // forces the one the reconciler would run once its grace is out.
+  const OWED = {
+    status: 'in_progress',
+    labels: ['dispatch-waiting'],
+    metadata: {
+      git_worktree_path: '/w/bw-e',
+      waiting_reason: 'conflict',
+      handoff_at: '2026-10-24T20:27:49Z',
+      verify: JSON.stringify({ ok: false, at: '2026-10-24T20:18:35Z' }),
+    },
+  };
+
+  test('a dispatch-waiting bead whose handoff postdates its verify record is verified, offered or not; one without a fresh handoff is refused (bw-bzdf)', async () => {
+    const owed = rig(bead('bw-e', OWED), false);
+    assert.deepStrictEqual(await owed.actions.verifyNow('bw-e'), { verified: true });
+    assert.deepStrictEqual([owed.verified, owed.backend.writes], [['bw-e'], []]);
+    const stale = rig(bead('bw-e', { ...OWED, metadata: { ...OWED.metadata, handoff_at: '2026-10-24T20:00:00Z' } }), false);
+    const r = await stale.actions.verifyNow('bw-e');
+    assert.deepStrictEqual([r.verified, 'reason' in r ? r.reason : ''], [false, 'not-running']);
+    assert.deepStrictEqual(stale.verified, []);
+  });
+
   test('goes through the shared in-flight guard: two clicks at once verify once', async () => {
     const guard = new InFlightGuard(() => {});
     let release!: () => void;

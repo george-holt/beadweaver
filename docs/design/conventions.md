@@ -1186,6 +1186,14 @@ stuck bead. It is `reconcileBead` (pure, `src/dispatch/reconcile.ts`) plus a run
   work may be done, so Needs You gives this row **Verify now** too (its own contextValue,
   `ended-no-handoff-in-session`, keeps **Relaunch** and **Connect…** off it: neither applies to a bead that is still
   `in-session`) — never while the session is actually live.
+- **Verify now on a bead owed a verify (bw-bzdf).** Verify now is also offered, in any state, on a bead `verifyOwed`
+  (R1, above) holds for — a `handoff_at` after its last verify record, whatever its `dispatch-*` label — so a human can
+  force the verify the reconciler would run once its grace is out (seen on a `dispatch-waiting` bead after a failed
+  verify and a fresh handoff, when the palette said only "No bead has ended without a handoff"). The model carries it
+  as `DispatchItem.verifyOwed` (false while `verifying` shows); the inspector and the palette's picker read it, and the
+  sidebar row gets it as an `;owed=1;` `treeMenuSuffix` token keyed by its own `view/item/context` entry.
+  `DispatchActions.verifyNow` re-reads the bead and verifies it when `verifyOwed` holds on that read, skipping the
+  running/retrying and ended-without-a-handoff checks the reconciler's offer needs.
 - **The merge queue is driven from the tick (bw-rzuv.4).** A `dispatch-merging` bead whose pass threw (`error`
   outcome) keeps its label, and the snapshot only changes when the bead data does, so the 60 s tick calls
   `MergeQueue.process(snapshot)` whenever any non-closed bead is `dispatch-merging`. The queue serialises itself

@@ -1180,6 +1180,11 @@
           "group": "1_state@0.5"
         },
         {
+          "command": "beadweaver.verifyNowBead",
+          "when": "view == beadweaver.activeBeads && viewItem =~ /;owed=1;/ && viewItem =~ /;ended=0;/",
+          "group": "1_state@0.5"
+        },
+        {
           "command": "beadweaver.showGuardFrictionReport",
           "when": "view == beadweaver.activeBeads && viewItem == needsyou.guard-friction",
           "group": "inline@1"

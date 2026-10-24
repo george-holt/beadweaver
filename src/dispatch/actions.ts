@@ -47,7 +47,7 @@ import {
 import { ConnectResult, LaunchOptions, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, StopBeadResult } from './launcher';
 import type { QueueGit } from './mergeQueue';
 import { createFollowUp } from './followUp';
-import { releaseHold as rederiveReleaseHold } from './reconcile';
+import { releaseHold as rederiveReleaseHold, verifyOwed } from './reconcile';
 import { blockedInputText, criteriaOf, Decision, decisionOf, reviewCriteriaOf } from './verify';
 import { BeadEvent } from './events';
 import { DispatchModel, sessionPresenceOf } from './model/dispatch';
@@ -605,16 +605,18 @@ export class DispatchActions {
    * Verify now (bw-rzuv.3): the guarded session-end path (`deps.verify`, the in-flight-guarded endSession) for a bead the reconciler
    * offered, i.e. `dispatch-running`/`dispatch-retrying`, not live past grace, with no fresh handoff. Verify records `failed` ("no handoff")
    * and the normal one retry resumes the session; a bead with a fresh handoff is verified. Re-reads the bead; refuses what the model
-   * does not offer (it went live, or moved on). Writes nothing itself.
+   * does not offer (it went live, or moved on). Also verifies, whatever its label, a bead the re-read says is owed a verify
+   * (`verifyOwed`: a handoff since its last verify, bw-bzdf) -- the verify the reconciler runs once its grace is out. Writes nothing itself.
    */
   async verifyNow(id: string): Promise<VerifyNowResult> {
     const prompted = this.promptedNow(id);
     const before = await this.deps.backend.show(id);
     const labels = before.labels ?? [];
-    if (!labels.includes(LABEL_RUNNING) && !labels.includes(LABEL_RETRYING)) {
-      return { verified: false, reason: 'not-running', message: `${id} is not dispatch-running or dispatch-retrying any more, so there is nothing to verify` };
+    const owed = verifyOwed(before);
+    if (!owed && !labels.includes(LABEL_RUNNING) && !labels.includes(LABEL_RETRYING)) {
+      return { verified: false, reason: 'not-running', message: `${id} is not dispatch-running or dispatch-retrying any more and has no handoff since its last verify, so there is nothing to verify` };
     }
-    if (this.deps.model()?.items.find((i) => i.id === id)?.endedNoHandoff !== true) {
+    if (!owed && this.deps.model()?.items.find((i) => i.id === id)?.endedNoHandoff !== true) {
       return { verified: false, reason: 'not-offered', message: `${id} is not offered: it has a live session, is still starting, or the reconciler has not yet found it ended` };
     }
     await this.stamp(id, 'verify-now', prompted);
