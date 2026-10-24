@@ -357,6 +357,22 @@ suite('deriveDispatch: stalled and merged-unverified in needsYou', () => {
     assert.deepStrictEqual(m.needsYou.map((n) => `${n.kind}:${n.id}`), ['merged-unverified:bw-m']);
   });
 
+  test('bw-wjdd: a bead the queue owns (submitted, verifying, ready to merge, merging) shows that state, not a stale merged_unverified', () => {
+    const cases: [string, ActiveBeadsNode][] = [
+      ['dispatch-submitted', 'verifying'],
+      ['dispatch-verifying', 'verifying'],
+      ['dispatch-needs-merge', 'readyToMerge'],
+      ['dispatch-merging', 'merging'],
+    ];
+    for (const [label, node] of cases) {
+      const issues = [bead('bw-q', { status: 'in_progress', labels: [label], metadata: { merged_unverified: '0a0f7456' } })];
+      const m = deriveDispatch(snap({ issues }), PREFS);
+      assert.strictEqual(item(m, 'bw-q').mergedUnverified, false, label);
+      assert.strictEqual(activeNodeOf(item(m, 'bw-q')), node, label);
+      assert.ok(!m.needsYou.some((n) => n.kind === 'merged-unverified'), label);
+    }
+  });
+
   test('a bead with no merged_unverified metadata is not flagged', () => {
     assert.strictEqual(item(deriveDispatch(snap(), PREFS), 'bw-yours').mergedUnverified, false);
   });

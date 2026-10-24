@@ -916,7 +916,9 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const touched = Date.parse(i.updatedAt ?? i.createdAt ?? '');
     const stale = HATCHED.has(state) && !Number.isNaN(touched) && snapshot.now - touched > prefs.staleAfterDays * DAY_MS;
     const stalled = state === 'in-session' && (snapshot.stalledIds?.has(i.id) ?? false);
-    const mergedUnverified = hasMergedUnverified(i);
+    // bw-wjdd: a bead the queue already owns shows the queue's step; a merged_unverified stamped on it (a
+    // stale or false flag, since the queue itself verifies before it merges) would hide that step behind Needs you.
+    const mergedUnverified = hasMergedUnverified(i) && !QUEUE_OWNED.has(state);
     const endedNoHandoff =
       (state === 'session-lost' || (state === 'retrying' && !snapshot.liveSessions.has(i.id)) || (state === 'in-session' && stalled && !snapshot.liveSessions.has(i.id))) &&
       (snapshot.reconcileOffers?.has(i.id) ?? false);
@@ -1098,6 +1100,9 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
 }
 
 const cmp = (a: number, b: number): number => (a === b ? 0 : a < b ? -1 : 1);
+
+/** States in which the merge queue is verifying or merging the bead itself, so `merged_unverified` does not apply. */
+const QUEUE_OWNED: ReadonlySet<DispatchState> = new Set(['submitted', 'verifying', 'awaiting-merge', 'merging']);
 
 /** The MergeWatch flagged this bead: its branch reached main but it was not `dispatch-needs-merge`, so verify never ran. */
 function hasMergedUnverified(i: Issue): boolean {

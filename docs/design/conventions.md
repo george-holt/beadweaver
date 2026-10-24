@@ -408,7 +408,8 @@ command, instead of `bd-merge.js`. It is the "finished" counterpart of `bd-sessi
 Metadata Needs you reads ([architecture.md](architecture.md#attention-inbox-bw-dzsp-retired-bw-aujf)),
 written by the dispatcher, never by the session: `failure_reason` — why the bead went
 `dispatch-waiting` on a failure; `waiting_reason` — why it waits on the human at all (bw-eptd.3, [Lifecycle](#lifecycle)); `merged_unverified` — the merge commit, set by the merge watcher when a bead's
-branch reached `main` without having been `dispatch-needs-merge`. `question` is the handoff key
+branch reached `main` without having been `dispatch-needs-merge` (ignored for display while the bead is
+`dispatch-submitted`, `-verifying`, `-needs-merge` or `-merging`: the queue's own step shows instead, bw-wjdd). `question` is the handoff key
 above. The human's answer to a `question` is appended to the bead's notes (and resumes the session, [Resume and connect](#resume-and-connect-bw-rdcs8)).
 
 ## Eligibility
@@ -1592,6 +1593,8 @@ branch) is still detected by reachability and, unless the bead was `dispatch-nee
 `gitMergeGit` returns the first-parent merge commit that pulls the branch tip in through a non-first parent, or, for
 the fast-forward case, the tip itself, but only if the branch's reflog still has a `commit...` entry (evidence it
 once carried work of its own); that survives a rebase onto a moved `main` (which adds only `rebase...` entries).
+The reflog's newest entry must also be the tip that was read: the two are separate git calls, and a fresh branch's
+first commit landing between them once flagged the pre-commit tip, already on `main`, as merged (bw-wjdd, seen on bw-eapt).
 Reflogs are local and expire, so an old fast-forward merge can read as not-merged once its reflog is gone — the safe
 direction, since a false "merged" would close a bead wrongly.
 

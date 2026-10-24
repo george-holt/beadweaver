@@ -88,6 +88,32 @@ suite('gitMergeGit (real git)', () => {
     assert.strictEqual(await gitMergeGit(dir).mergeCommit('bead/bw-ff'), tip);
   });
 
+  test('bw-wjdd: a first commit landing between the tip read and the reflog read does not flag the pre-commit tip', async () => {
+    // bw-eapt: the kit's `worktree add -b` made the branch at main's tip; the watcher read that tip, the
+    // session's first commit landed, and the reflog read then saw a `commit` entry -- so the old tip
+    // (already on main) came back as the branch's "merge".
+    git('branch', 'bead/bw-race');
+    const landFirstCommit = (): void => {
+      git('checkout', '-q', 'bead/bw-race');
+      commit('own');
+      git('checkout', '-q', 'main');
+    };
+    assert.strictEqual(await gitMergeGit(dir, 'main', { afterTipRead: landFirstCommit }).mergeCommit('bead/bw-race'), undefined);
+  });
+
+  test('fast-forward merged after a rebase onto a moved main: still the branch tip', async () => {
+    git('checkout', '-q', '-b', 'bead/bw-rb');
+    commit('own');
+    git('checkout', '-q', 'main');
+    commit('main-side');
+    git('checkout', '-q', 'bead/bw-rb');
+    git('rebase', '-q', 'main');
+    const tip = git('rev-parse', 'HEAD');
+    git('checkout', '-q', 'main');
+    git('merge', '-q', '--ff-only', 'bead/bw-rb');
+    assert.strictEqual(await gitMergeGit(dir).mergeCommit('bead/bw-rb'), tip);
+  });
+
   test('merge-commit merged: the merge commit, even with later merges on main', async () => {
     git('checkout', '-q', '-b', 'bead/bw-mc');
     commit('own');

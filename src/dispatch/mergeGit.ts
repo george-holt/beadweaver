@@ -66,8 +66,13 @@ const exists = (p: string): Promise<boolean> => fs.stat(p).then(() => true, () =
 export const ALLOWED_DIRTY_PATHS = new Set(['.codex/config.toml']);
 const isAllowedDirtyLine = (line: string): boolean => line.slice(0, 2) === ' M' && ALLOWED_DIRTY_PATHS.has(line.slice(3).replace(/\\/g, '/'));
 
+/** Test seam (bw-wjdd): runs between `mergeCommit`'s tip read and its later reads, to land a commit in that window. */
+export interface MergeGitHooks {
+  afterTipRead?: () => void | Promise<void>;
+}
+
 /** @param cwd any directory in the repository (the main checkout or a bead worktree) */
-export function gitMergeGit(cwd: string, mainRef = 'main'): MergeGit {
+export function gitMergeGit(cwd: string, mainRef = 'main', hooks: MergeGitHooks = {}): MergeGit {
   const isAncestor = async (a: string, b: string) => (await run(cwd, ['merge-base', '--is-ancestor', a, b])).code === 0;
 
   return {
@@ -79,6 +84,7 @@ export function gitMergeGit(cwd: string, mainRef = 'main'): MergeGit {
       if (tip.code !== 0 || tip.stdout === '') {
         return undefined;
       }
+      await hooks.afterTipRead?.();
       if (!(await isAncestor(tip.stdout, mainRef))) {
         return undefined;
       }
@@ -99,9 +105,15 @@ export function gitMergeGit(cwd: string, mainRef = 'main'): MergeGit {
       }
 
       // Fast-forward merge: the tip sits on main itself, so only the reflog says whether the
-      // branch ever carried commits of its own.
-      const log = await run(cwd, ['reflog', 'show', '--format=%gs', ref, '--']);
-      return log.stdout.split('\n').some((subject) => subject.startsWith('commit')) ? tip.stdout : undefined;
+      // branch ever carried commits of its own. The tip and the reflog are separate reads, so the
+      // reflog's newest entry must be the tip itself: otherwise the branch moved in between (bw-wjdd:
+      // a fresh branch's first commit landing there flagged its pre-commit tip, already on main).
+      const log = await run(cwd, ['reflog', 'show', '--format=%H%x1f%gs', ref, '--']);
+      const entries = log.stdout.split('\n').filter(Boolean).map((line) => line.split('\x1f'));
+      if (entries.length === 0 || entries[0][0] !== tip.stdout) {
+        return undefined;
+      }
+      return entries.some(([, subject]) => subject.startsWith('commit')) ? tip.stdout : undefined;
     },
   };
 }
