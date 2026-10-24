@@ -50,3 +50,7 @@ docs/demos/dispatch-cockpit/screenshots/graph-v4-setup-failure.png
 # video/remotion.config.ts means video/public/ was never actually servable)
 video/fixtures/music/*
 !video/fixtures/music/README.md
+
+# Python bytecode (the tts render worker is imported by its tests, bw-bcrv)
+__pycache__/
+*.pyc
