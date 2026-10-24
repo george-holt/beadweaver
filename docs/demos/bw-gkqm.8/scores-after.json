@@ -1,0 +1,67 @@
+[
+  {
+    "fixture": "today-scenario",
+    "edges": 16,
+    "crossings": 8,
+    "unjumped": 0,
+    "ambiguity": 0,
+    "minClearance": 18.82,
+    "zoneClearance": 57,
+    "ownBorder": 0,
+    "bends": 17,
+    "length": 4878.53,
+    "jumps": 0
+  },
+  {
+    "fixture": "cross-epic-fanout",
+    "edges": 12,
+    "crossings": 6,
+    "unjumped": 0,
+    "ambiguity": 0,
+    "minClearance": 12,
+    "zoneClearance": 7,
+    "ownBorder": 0,
+    "bends": 50,
+    "length": 14692.8,
+    "jumps": 6
+  },
+  {
+    "fixture": "deep-chain",
+    "edges": 23,
+    "crossings": 0,
+    "unjumped": 0,
+    "ambiguity": 0,
+    "minClearance": 12,
+    "zoneClearance": 57,
+    "ownBorder": 0,
+    "bends": 32,
+    "length": 6863.35,
+    "jumps": 0
+  },
+  {
+    "fixture": "fan-in-10",
+    "edges": 12,
+    "crossings": 0,
+    "unjumped": 0,
+    "ambiguity": 0,
+    "minClearance": 58.94,
+    "zoneClearance": 57,
+    "ownBorder": 0,
+    "bends": 24,
+    "length": 12422.96,
+    "jumps": 0
+  },
+  {
+    "fixture": "narrow-gutter",
+    "edges": 8,
+    "crossings": 0,
+    "unjumped": 0,
+    "ambiguity": 0,
+    "minClearance": -1,
+    "zoneClearance": 14.23,
+    "ownBorder": 0,
+    "bends": 16,
+    "length": 465.3,
+    "jumps": 0
+  }
+]

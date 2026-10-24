@@ -1,9 +1,15 @@
 import { CARD_H, CARD_W, LANE_COLUMN_X, PlacedTile } from './dispatchGraphModel';
 
-/** rev-4 §2 Edges: an edge keeps this far from every card it passes (the card's own two ends excepted). */
+/**
+ * rev-4 §2 Edges: an edge keeps this far from every card it passes -- its own two included, but for the stubs it
+ * leaves and enters them on (bw-gkqm.8) -- and half a narrow gutter's width in one of its {@link approachZones}.
+ */
 export const EDGE_MARGIN = 12;
-/** How far a flat run extends past a column's card edges, so the cubics joining it sit in the gutters. */
-const RUN_PAD = 6;
+/**
+ * How far a flat run extends past a column's card edges, so the cubics joining it sit in the gutters; also how much
+ * of each end's stub stays straight when the turn off it is rounded (bw-gkqm.8).
+ */
+export const RUN_PAD = 6;
 /** Float slack: a point on the margin boundary (a flat run at card top-margin) is outside it. */
 const EPS = 1e-6;
 /**
@@ -81,7 +87,62 @@ export interface Stub {
 /** How far a stub reaches from its card before the full path would start. */
 export const STUB_LEN = 22;
 
-type Rect = { id: string; x: number; y: number };
+/**
+ * A card as the router sees it for one edge (bw-gkqm.8): its box grown by the clearance that edge must keep from
+ * each side. `cx` is the card's own x, so a column's cards can still be picked out.
+ */
+interface Obstacle {
+  /** One of the edge's own two cards: the rounding of a turn off a stub may cut into its margin (bw-gkqm.8). */
+  own: boolean;
+  cx: number;
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+}
+
+/**
+ * A gutter one edge may run through closer than {@link EDGE_MARGIN} (bw-gkqm.8): the gutter beside its blocker's
+ * right edge or its dependent's left edge, when it is narrower than two margins. bw-gkqm.3 proved that at the full
+ * margin a middle-row card's attachment point in the 14px Ready->In-flight gutter is walled in on all four sides; on
+ * its own final approach (and first leg out) an edge may run as close as half the gutter's width to the cards lining
+ * it, centred in the gutter. Everywhere else it keeps the full margin.
+ */
+export interface ApproachZone {
+  /** The gutter's left wall (the right edge of the column before it) and right wall (the left edge of the column after it). */
+  lo: number;
+  hi: number;
+  /** The clearance kept from the cards lining it: half its width. */
+  margin: number;
+}
+
+/** The {@link ApproachZone}s of an edge from the card at `from` to the card at `to` (bw-gkqm.8). */
+export function approachZones(from: { x: number }, to: { x: number }): ApproachZone[] {
+  const out: ApproachZone[] = [];
+  for (let i = 0; i + 1 < LANE_COLUMN_X.length; i++) {
+    const lo = LANE_COLUMN_X[i] + CARD_W;
+    const hi = LANE_COLUMN_X[i + 1];
+    if (hi - lo < EDGE_MARGIN * 2 && (lo === from.x + CARD_W || hi === to.x)) {
+      out.push({ lo, hi, margin: (hi - lo) / 2 });
+    }
+  }
+  return out;
+}
+
+/**
+ * Every card grown by what the edge `fromId`->`toId` must keep from it (bw-gkqm.8): {@link EDGE_MARGIN} on every
+ * side, except a side lining one of the edge's {@link approachZones}, which gets that zone's half-width. The edge's own
+ * two cards are no exception -- an edge running along its own card's border reads as part of the card's outline --
+ * so it reaches them only along the stubs {@link planEdge} lays across that margin.
+ */
+function obstaclesFor(fromId: string, toId: string, cards: ReadonlyMap<string, PlacedTile>): Obstacle[] {
+  const zones = approachZones(cards.get(fromId)!, cards.get(toId)!);
+  return [...cards].map(([id, c]): Obstacle => {
+    const left = zones.find((z) => z.hi === c.x)?.margin ?? EDGE_MARGIN;
+    const right = zones.find((z) => z.lo === c.x + CARD_W)?.margin ?? EDGE_MARGIN;
+    return { own: id === fromId || id === toId, cx: c.x, x0: c.x - left, x1: c.x + CARD_W + right, y0: c.y - EDGE_MARGIN, y1: c.y + CARD_H + EDGE_MARGIN };
+  });
+}
 
 /** The edge a route is being planned for (bw-gkqm.9): whose reserved runs it may share. */
 interface Owner {
@@ -187,15 +248,14 @@ function point(s: Seg, t: number): Pt {
   return { x: f(s.p0.x, s.p1.x, s.p2.x, s.p3.x), y: f(s.p0.y, s.p1.y, s.p2.y, s.p3.y) };
 }
 
-/** Whether `s` passes through any rect grown by the margin (`own` rects only touch, with no margin). */
-function hits(s: Seg, rects: readonly Rect[], own: ReadonlySet<string>): boolean {
+/** Whether `s` passes through any obstacle's grown box. */
+function hits(s: Seg, obs: readonly Obstacle[]): boolean {
   const len = Math.hypot(s.p1.x - s.p0.x, s.p1.y - s.p0.y) + Math.hypot(s.p2.x - s.p1.x, s.p2.y - s.p1.y) + Math.hypot(s.p3.x - s.p2.x, s.p3.y - s.p2.y);
   const n = Math.max(2, Math.ceil(len / 1));
   for (let i = 0; i <= n; i++) {
     const p = point(s, i / n);
-    for (const r of rects) {
-      const m = own.has(r.id) ? 0 : EDGE_MARGIN;
-      if (p.x > r.x - m + EPS && p.x < r.x + CARD_W + m - EPS && p.y > r.y - m + EPS && p.y < r.y + CARD_H + m - EPS) {
+    for (const o of obs) {
+      if (p.x > o.x0 + EPS && p.x < o.x1 - EPS && p.y > o.y0 + EPS && p.y < o.y1 - EPS) {
         return true;
       }
     }
@@ -203,47 +263,55 @@ function hits(s: Seg, rects: readonly Rect[], own: ReadonlySet<string>): boolean
   return false;
 }
 
-/** The rects that could plausibly matter to a hop between `a` and `b`: in x-span, within one extra card's reach either side, and within a generous y-band of the hop itself -- a real pathfinder still bounds its search, or a dense fixture's cross product of candidate lines blows up. */
-function relevantRects(a: Pt, b: Pt, rects: readonly Rect[]): Rect[] {
-  const loX = Math.min(a.x, b.x) - DETOUR_X;
-  const hiX = Math.max(a.x, b.x) + DETOUR_X;
-  const loY = Math.min(a.y, b.y) - DETOUR_Y;
-  const hiY = Math.max(a.y, b.y) + DETOUR_Y;
-  return rects.filter((r) => r.x + CARD_W > loX && r.x < hiX && r.y + CARD_H > loY && r.y < hiY);
+/** The obstacles that could plausibly matter to a hop between `a` and `b`: in x-span, within one extra card's reach either side, and within a generous y-band of the hop itself -- a real pathfinder still bounds its search, or a dense fixture's cross product of candidate lines blows up. */
+function relevantRects(a: Pt, b: Pt, obs: readonly Obstacle[], wide = false): Obstacle[] {
+  const { loX, hiX, loY, hiY } = searchWindow(a, b, wide);
+  return obs.filter((o) => o.x1 > loX && o.x0 < hiX && o.y1 > loY && o.y0 < hiY);
 }
 
-/** Whether a horizontal move at `y` from `x1` to `x2` passes through any rect grown by the margin. */
-function blockedH(x1: number, x2: number, y: number, rects: readonly Rect[], own: ReadonlySet<string>): boolean {
+/**
+ * The box a hop between `a` and `b` searches in: {@link relevantRects} only loads the obstacles that reach into it.
+ * `wide`, the whole plane (bw-gkqm.8): the fallback when the bounded box has no way through -- seen while the rows
+ * were still 8px apart, when a dependent straight below its own blocker in a column taller than the box could only be
+ * reached around the whole column.
+ */
+function searchWindow(a: Pt, b: Pt, wide = false): { loX: number; hiX: number; loY: number; hiY: number } {
+  if (wide) {
+    return { loX: -Infinity, hiX: Infinity, loY: -Infinity, hiY: Infinity };
+  }
+  return { loX: Math.min(a.x, b.x) - DETOUR_X, hiX: Math.max(a.x, b.x) + DETOUR_X, loY: Math.min(a.y, b.y) - DETOUR_Y, hiY: Math.max(a.y, b.y) + DETOUR_Y };
+}
+
+/** Whether a horizontal move at `y` from `x1` to `x2` passes through any obstacle's grown box. */
+function blockedH(x1: number, x2: number, y: number, obs: readonly Obstacle[]): boolean {
   const lo = Math.min(x1, x2);
   const hi = Math.max(x1, x2);
   if (hi - lo < EPS) {
     return false;
   }
-  for (const r of rects) {
-    const m = own.has(r.id) ? 0 : EDGE_MARGIN;
-    if (y <= r.y - m + EPS || y >= r.y + CARD_H + m - EPS) {
+  for (const o of obs) {
+    if (y <= o.y0 + EPS || y >= o.y1 - EPS) {
       continue;
     }
-    if (Math.min(hi, r.x + CARD_W + m - EPS) - Math.max(lo, r.x - m + EPS) > 0) {
+    if (Math.min(hi, o.x1 - EPS) - Math.max(lo, o.x0 + EPS) > 0) {
       return true;
     }
   }
   return false;
 }
 
-/** Whether a vertical move at `x` from `y1` to `y2` passes through any rect grown by the margin. */
-function blockedV(y1: number, y2: number, x: number, rects: readonly Rect[], own: ReadonlySet<string>): boolean {
+/** Whether a vertical move at `x` from `y1` to `y2` passes through any obstacle's grown box. */
+function blockedV(y1: number, y2: number, x: number, obs: readonly Obstacle[]): boolean {
   const lo = Math.min(y1, y2);
   const hi = Math.max(y1, y2);
   if (hi - lo < EPS) {
     return false;
   }
-  for (const r of rects) {
-    const m = own.has(r.id) ? 0 : EDGE_MARGIN;
-    if (x <= r.x - m + EPS || x >= r.x + CARD_W + m - EPS) {
+  for (const o of obs) {
+    if (x <= o.x0 + EPS || x >= o.x1 - EPS) {
       continue;
     }
-    if (Math.min(hi, r.y + CARD_H + m - EPS) - Math.max(lo, r.y - m + EPS) > 0) {
+    if (Math.min(hi, o.y1 - EPS) - Math.max(lo, o.y0 + EPS) > 0) {
       return true;
     }
   }
@@ -308,24 +376,22 @@ class MinHeap {
  * `RUN_PAD` pads (so a clean skip across an uncontested column still lands on the legacy
  * cx-RUN_PAD / cx+CARD_W+RUN_PAD convention) and the hop's own endpoints.
  */
-function buildCandidates(a: Pt, b: Pt, relevant: readonly Rect[], own: ReadonlySet<string>): { xs: number[]; ys: number[] } {
+function buildCandidates(a: Pt, b: Pt, relevant: readonly Obstacle[], wide: boolean): { xs: number[]; ys: number[] } {
   const xs = new Set<number>([a.x, b.x]);
   const ys = new Set<number>([a.y, b.y]);
   // A few nudges just past each endpoint, away from its own card (bw-gkqm.3): sibling edges that
   // leave the exact same source point, or arrive at the exact same target point, otherwise have
   // nowhere to diverge but the one shared line out of it.
-  // 1-3px too: in the 14px Ready->In-flight gutter only x in [a.x, a.x+2] clears the next column's margin.
   for (const step of [1, 2, 3, ...LANE_STEPS.slice(1)]) {
     xs.add(a.x + step);
     xs.add(b.x - step);
   }
-  for (const r of relevant) {
-    const m = own.has(r.id) ? 0 : EDGE_MARGIN;
-    xs.add(r.x - m);
-    xs.add(r.x + CARD_W + m);
+  for (const o of relevant) {
+    xs.add(o.x0);
+    xs.add(o.x1);
     for (const step of LANE_STEPS) {
-      ys.add(r.y - m - step);
-      ys.add(r.y + CARD_H + m + step);
+      ys.add(o.y0 - step);
+      ys.add(o.y1 + step);
     }
   }
   for (const colX of LANE_COLUMN_X) {
@@ -334,7 +400,10 @@ function buildCandidates(a: Pt, b: Pt, relevant: readonly Rect[], own: ReadonlyS
       xs.add(colX + CARD_W + RUN_PAD);
     }
   }
-  return { xs: [...xs].sort((p, q) => p - q), ys: [...ys].sort((p, q) => p - q) };
+  // Only lines inside the search window (bw-gkqm.8): a card wholly outside it was never loaded as an obstacle, so a
+  // line past the window could run straight through one.
+  const { loX, hiX, loY, hiY } = searchWindow(a, b, wide);
+  return { xs: [...xs].filter((x) => x >= loX && x <= hiX).sort((p, q) => p - q), ys: [...ys].filter((y) => y >= loY && y <= hiY).sort((p, q) => p - q) };
 }
 
 /**
@@ -347,17 +416,52 @@ function buildCandidates(a: Pt, b: Pt, relevant: readonly Rect[], own: ReadonlyS
  * set always includes the field's own extremes -- and falls back to a plain two-segment L rather
  * than ever returning nothing.
  */
-function search(a: Pt, b: Pt, rects: readonly Rect[], own: ReadonlySet<string>, reserved: Reservations, owner: Owner): Seg[] {
-  const relevant = relevantRects(a, b, rects);
-  const { xs, ys } = buildCandidates(a, b, relevant, own);
-  const pts = astar(a, b, xs, ys, relevant, own, reserved, owner);
-  if (!pts) {
-    return [flatRun(a, { x: b.x, y: a.y }), flatRun({ x: b.x, y: a.y }, b)];
+function search(a: Pt, b: Pt, obs: readonly Obstacle[], reserved: Reservations, owner: Owner): Seg[] {
+  for (const wide of [false, true]) {
+    const relevant = relevantRects(a, b, obs, wide);
+    const { xs, ys } = buildCandidates(a, b, relevant, wide);
+    const pts = astar(a, b, xs, ys, relevant, reserved, owner);
+    if (pts) {
+      return roundCorners(simplify(pts), relevant);
+    }
   }
-  return roundCorners(simplify(pts), relevant, own);
+  return [flatRun(a, { x: b.x, y: a.y }), flatRun({ x: b.x, y: a.y }, b)];
 }
 
-function astar(a: Pt, b: Pt, xs: readonly number[], ys: readonly number[], rects: readonly Rect[], own: ReadonlySet<string>, reserved: Reservations, owner: Owner): Pt[] | undefined {
+/**
+ * A turn off a hop's first run, or onto its last, this close to the hop's end (bw-gkqm.8): the corner can only be
+ * rounded to half the run, so it costs the radius it loses and the search turns where it rounds fully whenever there
+ * is room. Without it, every turn point along a run costs the same and the search took the last one, a corner
+ * a few px short of the next column's pad that could not be rounded at all.
+ */
+const shortTurnCost = (run: number): number => Math.max(0, CORNER_R * 2 - run);
+
+/**
+ * What a corner that can't be rounded at all costs ({@link sharpCorner}). More than moving it {@link CORNER_R} clear
+ * with one extra turn (24 + 10px out and back + that turn's 10px {@link shortTurnCost} = 54), so a loop through a row
+ * gap swings wide enough to round its corners. Less than a jog around it (two extra turns + 20px = 68), so where the
+ * corner is forced -- the 14px gutter's centre line meeting a column's top margin -- the search keeps it sharp
+ * rather than add a hump to dodge the price.
+ */
+const SHARP_COST = TURN_COST * 2 + CORNER_R;
+/**
+ * Whether rounding a turn at (`x`, `y`), arriving along (`inX`, `inY`) and leaving along (`outX`, `outY`) (unit
+ * steps), would cut into an obstacle (bw-gkqm.8): the {@link CORNER_R} square inside the corner is the curve's
+ * extent. With 24px between rows the only line through a row gap sits on both rows' margins, so a turn exactly at a
+ * margin box's corner can't be rounded at all; the search pays {@link SHARP_COST} for one, and turns
+ * {@link CORNER_R} further out instead whenever there is room.
+ */
+function sharpCorner(x: number, y: number, inX: number, inY: number, outX: number, outY: number, obs: readonly Obstacle[]): boolean {
+  const xa = x - inX * CORNER_R;
+  const xb = x + outX * CORNER_R;
+  const ya = y - inY * CORNER_R;
+  const yb = y + outY * CORNER_R;
+  const [lx, hx] = [Math.min(x, xa, xb), Math.max(x, xa, xb)];
+  const [ly, hy] = [Math.min(y, ya, yb), Math.max(y, ya, yb)];
+  return obs.some((o) => Math.min(hx, o.x1) - Math.max(lx, o.x0) > EPS && Math.min(hy, o.y1) - Math.max(ly, o.y0) > EPS);
+}
+
+function astar(a: Pt, b: Pt, xs: readonly number[], ys: readonly number[], obs: readonly Obstacle[], reserved: Reservations, owner: Owner): Pt[] | undefined {
   const xi0 = xs.indexOf(a.x);
   const yi0 = ys.indexOf(a.y);
   const xi1 = xs.indexOf(b.x);
@@ -366,13 +470,19 @@ function astar(a: Pt, b: Pt, xs: readonly number[], ys: readonly number[], rects
     return undefined;
   }
   const nY = ys.length;
-  const stateKey = (xi: number, yi: number, dir: 0 | 1): number => (xi * nY + yi) * 2 + dir;
-  const decode = (k: number): { xi: number; yi: number; dir: 0 | 1 } => {
-    const dir = (k % 2) as 0 | 1;
-    const rest = (k - dir) / 2;
+  // A state is a grid point and the heading it was reached on (bw-gkqm.8; bw-gkqm.3 kept only the axis): 0 +x, 1 -x,
+  // 2 +y, 3 -y. With the axis alone a step out and straight back along the same line cost no turn, which let the
+  // search dodge every per-turn cost below; a heading lets it rule reversals out.
+  type Heading = 0 | 1 | 2 | 3;
+  const HX = [1, -1, 0, 0];
+  const HY = [0, 0, 1, -1];
+  const stateKey = (xi: number, yi: number, h: Heading): number => (xi * nY + yi) * 4 + h;
+  const decode = (k: number): { xi: number; yi: number; h: Heading } => {
+    const h = (k % 4) as Heading;
+    const rest = (k - h) / 4;
     const yi = rest % nY;
     const xi = (rest - yi) / nY;
-    return { xi, yi, dir };
+    return { xi, yi, h };
   };
 
   const gScore = new Map<number, number>();
@@ -381,12 +491,12 @@ function astar(a: Pt, b: Pt, xs: readonly number[], ys: readonly number[], rects
   const heap = new MinHeap();
   const heuristic = (xi: number, yi: number): number => (Math.abs(xs[xi] - b.x) + Math.abs(ys[yi] - b.y)) * BUNDLE_FACTOR;
 
-  const startH = stateKey(xi0, yi0, 0);
-  const startV = stateKey(xi0, yi0, 1);
-  gScore.set(startH, 0);
-  gScore.set(startV, 0);
-  heap.push(heuristic(xi0, yi0), startH);
-  heap.push(heuristic(xi0, yi0), startV);
+  // Every hop starts at the tip of a run heading right (the blocker's stub, or a skipped column's flat run) and ends
+  // where one starts (a column's run, or the dependent's stub), so it sets off heading right, and a turn off or onto
+  // that run at either end costs like any other turn (bw-gkqm.8; bw-gkqm.3 let a hop set off either way for free,
+  // which made a turn at a hop's end the cheap place for a corner).
+  gScore.set(stateKey(xi0, yi0, 0), 0);
+  heap.push(heuristic(xi0, yi0), stateKey(xi0, yi0, 0));
 
   let goal: number | undefined;
   while (heap.size > 0) {
@@ -395,25 +505,42 @@ function astar(a: Pt, b: Pt, xs: readonly number[], ys: readonly number[], rects
       continue;
     }
     seen.add(cur);
-    const { xi, yi, dir } = decode(cur);
+    const { xi, yi, h } = decode(cur);
     if (xi === xi1 && yi === yi1) {
       goal = cur;
       break;
     }
     const g = gScore.get(cur)!;
-    const consider = (nxi: number, nyi: number, ndir: 0 | 1, blocked: boolean, use: LineUse): void => {
-      if (blocked) {
-        return;
+    const consider = (nxi: number, nyi: number, nh: Heading, blocked: boolean, use: LineUse): void => {
+      const turn = h >> 1 !== nh >> 1;
+      if (blocked || (!turn && h !== nh)) {
+        return; // blocked, or doubling back along the same line
       }
-      const stepLen = ndir === 0 ? Math.abs(xs[nxi] - xs[xi]) : Math.abs(ys[nyi] - ys[yi]);
-      const turnPenalty = g > 0 && dir !== ndir ? TURN_COST : 0;
+      const stepLen = nh < 2 ? Math.abs(xs[nxi] - xs[xi]) : Math.abs(ys[nyi] - ys[yi]);
+      let turnPenalty = turn ? TURN_COST : 0;
+      // What the corner loses in rounding: none, some (a run too short), or all of it (no room); the worst one counts.
+      let rounding = 0;
+      if (turn && h === 0 && ys[yi] === a.y && xs[xi] > a.x) {
+        rounding = shortTurnCost(xs[xi] - a.x);
+      }
+      if (turn && nh === 0 && ys[yi] === b.y && xs[xi] < b.x) {
+        rounding = Math.max(rounding, shortTurnCost(b.x - xs[xi]));
+      }
+      // At `a` itself the turn is off the stub or column run, which roundJoins rounds on its own terms.
+      if (turn && g > 0 && sharpCorner(xs[xi], ys[yi], HX[h], HY[h], HX[nh], HY[nh], obs)) {
+        rounding = SHARP_COST;
+      }
+      turnPenalty += rounding;
+      if (nxi === xi1 && nyi === yi1 && nh !== 0) {
+        turnPenalty += TURN_COST; // arriving at `b` off the run that leaves it
+      }
       // An unrelated edge's line is heavily discouraged, never forbidden (bw-gkqm.3): it is always
       // still there as a last resort, so a later edge in the batch is never left with no path at all
       // once the near lines are already taken. A bundle-mate's line is the opposite: cheaper than a
       // free one, so mates ride one trunk (bw-gkqm.9).
       const stepCost = use === 'mate' ? stepLen * BUNDLE_FACTOR : use === 'foreign' ? stepLen + RESERVED_COST : stepLen;
       const newG = g + stepCost + turnPenalty;
-      const nKey = stateKey(nxi, nyi, ndir);
+      const nKey = stateKey(nxi, nyi, nh);
       const existing = gScore.get(nKey);
       if (existing === undefined || newG < existing - EPS) {
         gScore.set(nKey, newG);
@@ -422,16 +549,16 @@ function astar(a: Pt, b: Pt, xs: readonly number[], ys: readonly number[], rects
       }
     };
     if (xi > 0) {
-      consider(xi - 1, yi, 0, blockedH(xs[xi], xs[xi - 1], ys[yi], rects, own), reserved.useH(xs[xi], xs[xi - 1], ys[yi], owner));
+      consider(xi - 1, yi, 1, blockedH(xs[xi], xs[xi - 1], ys[yi], obs), reserved.useH(xs[xi], xs[xi - 1], ys[yi], owner));
     }
     if (xi < xs.length - 1) {
-      consider(xi + 1, yi, 0, blockedH(xs[xi], xs[xi + 1], ys[yi], rects, own), reserved.useH(xs[xi], xs[xi + 1], ys[yi], owner));
+      consider(xi + 1, yi, 0, blockedH(xs[xi], xs[xi + 1], ys[yi], obs), reserved.useH(xs[xi], xs[xi + 1], ys[yi], owner));
     }
     if (yi > 0) {
-      consider(xi, yi - 1, 1, blockedV(ys[yi], ys[yi - 1], xs[xi], rects, own), reserved.useV(ys[yi], ys[yi - 1], xs[xi], owner));
+      consider(xi, yi - 1, 3, blockedV(ys[yi], ys[yi - 1], xs[xi], obs), reserved.useV(ys[yi], ys[yi - 1], xs[xi], owner));
     }
     if (yi < ys.length - 1) {
-      consider(xi, yi + 1, 1, blockedV(ys[yi], ys[yi + 1], xs[xi], rects, own), reserved.useV(ys[yi], ys[yi + 1], xs[xi], owner));
+      consider(xi, yi + 1, 2, blockedV(ys[yi], ys[yi + 1], xs[xi], obs), reserved.useV(ys[yi], ys[yi + 1], xs[xi], owner));
     }
   }
   if (goal === undefined) {
@@ -481,17 +608,20 @@ const cornerBend = (enter: Pt, corner: Pt, leave: Pt): Seg => ({
 /**
  * The widest rounding of `corner` (between runs from `before` and on to `after`) that clears every card's margin
  * (bw-gkqm.9): {@link CORNER_RADII} in turn, each capped at half either run; `undefined` when none clears, and the
- * corner stays sharp.
+ * corner stays sharp. `keepBefore`/`keepAfter` (bw-gkqm.8): that run is a stub, with no other corner at its far end
+ * to share it with, so the cap is all of it but this much, which stays straight.
  */
-function fitBend(before: Pt, corner: Pt, after: Pt, rects: readonly Rect[], own: ReadonlySet<string>): Seg | undefined {
-  const cap = Math.min(Math.hypot(corner.x - before.x, corner.y - before.y) / 2, Math.hypot(after.x - corner.x, after.y - corner.y) / 2);
+function fitBend(before: Pt, corner: Pt, after: Pt, obs: readonly Obstacle[], keepBefore = 0, keepAfter = 0): Seg | undefined {
+  const lenBefore = Math.hypot(corner.x - before.x, corner.y - before.y);
+  const lenAfter = Math.hypot(after.x - corner.x, after.y - corner.y);
+  const cap = Math.min(keepBefore > 0 ? lenBefore - keepBefore : lenBefore / 2, keepAfter > 0 ? lenAfter - keepAfter : lenAfter / 2);
   for (const want of CORNER_RADII) {
     const r = Math.min(want, cap);
     if (r < EPS) {
       return undefined;
     }
     const bend = cornerBend(toward(corner, before, r), corner, toward(corner, after, r));
-    if (!hits(bend, rects, own)) {
+    if (!hits(bend, obs)) {
       return bend;
     }
   }
@@ -502,7 +632,7 @@ function fitBend(before: Pt, corner: Pt, after: Pt, rects: readonly Rect[], own:
  * The search's orthogonal skeleton as drawn segments (bw-gkqm.3): runs stay flat, and each corner
  * is rounded by a cubic ({@link fitBend}), so the lanes graph still draws cubics at its bends.
  */
-function roundCorners(pts: readonly Pt[], rects: readonly Rect[], own: ReadonlySet<string>): Seg[] {
+function roundCorners(pts: readonly Pt[], obs: readonly Obstacle[]): Seg[] {
   const segs: Seg[] = [];
   let at = pts[0];
   for (let i = 1; i < pts.length; i++) {
@@ -511,7 +641,7 @@ function roundCorners(pts: readonly Pt[], rects: readonly Rect[], own: ReadonlyS
       segs.push(flatRun(at, corner));
       break;
     }
-    const bend = fitBend(pts[i - 1], corner, pts[i + 1], rects, own);
+    const bend = fitBend(pts[i - 1], corner, pts[i + 1], obs);
     if (!bend) {
       segs.push(flatRun(at, corner));
       at = corner;
@@ -533,17 +663,21 @@ const isV = (s: Seg): boolean => s.flat && s.p0.x === s.p3.x && s.p0.y !== s.p3.
  * Rounds the right-angle joints *between* hops (bw-gkqm.9): {@link roundCorners} only sees one search's own
  * skeleton, so where a search hop turns off a column's flat run, or onto one, the corner stayed sharp -- and with
  * bundling that joint is often exactly where a mate merges onto or splits off a trunk, the point a reader has to
- * see. Rounded the same way, by {@link fitBend}.
+ * see. Rounded the same way, by {@link fitBend}. `segs` starts and ends with the edge's stubs (bw-gkqm.8): a joint
+ * with either one rounds only as far as leaves {@link RUN_PAD} of it straight, and may cut into its own card's margin
+ * to do so -- the stub crosses that margin anyway, and the curve stays at least RUN_PAD off the card.
  */
-function roundJoins(segs: readonly Seg[], rects: readonly Rect[], own: ReadonlySet<string>): Seg[] {
+function roundJoins(segs: readonly Seg[], obs: readonly Obstacle[]): Seg[] {
   const out: Seg[] = [];
-  for (const s of segs) {
+  const others = obs.filter((o) => !o.own);
+  for (const [i, s] of segs.entries()) {
     const prev = out[out.length - 1];
     if (!prev || !((isH(prev) && isV(s)) || (isV(prev) && isH(s))) || Math.hypot(prev.p3.x - s.p0.x, prev.p3.y - s.p0.y) > EPS) {
       out.push(s);
       continue;
     }
-    const bend = fitBend(prev.p0, s.p0, s.p3, relevantRects(prev.p0, s.p3, rects), own);
+    const stub = i === 1 || i === segs.length - 1;
+    const bend = fitBend(prev.p0, s.p0, s.p3, relevantRects(prev.p0, s.p3, stub ? others : obs), i === 1 ? RUN_PAD : 0, i === segs.length - 1 ? RUN_PAD : 0);
     if (!bend) {
       out.push(s);
       continue;
@@ -559,29 +693,30 @@ function roundJoins(segs: readonly Seg[], rects: readonly Rect[], own: ReadonlyS
  * The common case (adjacent columns, nothing in the way) stays the exact legacy shape; everything
  * else gets a real search instead of a fixed menu of per-hop shapes.
  */
-function hop(a: Pt, b: Pt, rects: readonly Rect[], own: ReadonlySet<string>, reserved: Reservations, owner: Owner): Seg[] {
-  const relevant = relevantRects(a, b, rects);
+function hop(a: Pt, b: Pt, obs: readonly Obstacle[], reserved: Reservations, owner: Owner): Seg[] {
+  if (Math.hypot(b.x - a.x, b.y - a.y) < EPS) {
+    return []; // the two stubs meet head on, straight across a narrow gutter (bw-gkqm.8)
+  }
+  const relevant = relevantRects(a, b, obs);
   const c = cubic(a, b);
-  if (!hits(c, relevant, own)) {
+  if (!hits(c, relevant)) {
     return [c];
   }
-  return search(a, b, rects, own, reserved, owner);
+  return search(a, b, obs, reserved, owner);
 }
 
 /**
- * Every Y a column is free at (own cards excepted), merged into bands (bw-gkqm.3): consecutive
- * rows almost always touch at EDGE_MARGIN=12 (their grown ranges overlap once the gap between rows
- * is under 2*margin), so a column's cards typically merge into one solid blocked span with only
- * the two outer bands -- above everything, below everything -- left clear. A real per-column
- * search considers both, not just the nearest card's own top/bottom.
+ * Every Y a column is free at, merged into bands (bw-gkqm.3): at rev-4's 8px row gap consecutive
+ * rows' grown ranges overlapped, so a column's cards merged into one solid blocked span with only
+ * the two outer bands -- above everything, below everything -- left clear. Since bw-gkqm.8's 24px
+ * gap they exactly touch, and touching ranges still merge: a column skip still runs above or below
+ * the whole column, and only a hop's search uses the one line between two rows. A real per-column
+ * search considers both outer bands, not just the nearest card's own top/bottom.
  */
-function clearBands(colX: number, rects: readonly Rect[], own: ReadonlySet<string>): Array<[number, number]> {
-  const blocked = rects
-    .filter((r) => r.x === colX)
-    .map((r): [number, number] => {
-      const m = own.has(r.id) ? 0 : EDGE_MARGIN;
-      return [r.y - m, r.y + CARD_H + m];
-    })
+function clearBands(colX: number, obs: readonly Obstacle[]): Array<[number, number]> {
+  const blocked = obs
+    .filter((o) => o.cx === colX)
+    .map((o): [number, number] => [o.y0, o.y1])
     .sort((p, q) => p[0] - q[0]);
   const merged: Array<[number, number]> = [];
   for (const [lo, hi] of blocked) {
@@ -682,36 +817,42 @@ function reserveSegments(segs: readonly Seg[], reserved: Reservations, owner: Ow
  * adjacent-column hop or a backward loop, go through {@link hop}'s full search when the plain
  * cubic doesn't clear. `reserved` (bw-gkqm.3) keeps this edge's flat runs off lines a sibling edge
  * -- routed earlier in this same batch -- is already using, for a real per-corridor lane
- * assignment instead of a hash guess. Pure: no DOM.
+ * assignment instead of a hash guess. Every route keeps the margin from its own two cards too (bw-gkqm.8), crossing
+ * it only on a stub straight out of the blocker's right edge and one straight into the dependent's left edge, so it
+ * never runs along either card's border; it may come within half a narrow gutter's width of the cards lining one of
+ * its {@link approachZones}. Pure: no DOM.
  */
 function planEdge(fromId: string, toId: string, cards: ReadonlyMap<string, PlacedTile>, reserved: Reservations): { segments: Seg[]; end: Pt } {
   const from = cards.get(fromId)!;
   const to = cards.get(toId)!;
-  const rects: Rect[] = [...cards].map(([id, c]) => ({ id, x: c.x, y: c.y }));
-  const own = new Set([fromId, toId]);
+  const obs = obstaclesFor(fromId, toId, cards);
   const owner: Owner = { from: fromId, to: toId };
   const start = { x: from.x + CARD_W, y: from.y + CARD_H / 2 };
   const end = { x: to.x, y: to.y + CARD_H / 2 };
+  // Each stub spans its card's margin on that side: EDGE_MARGIN, or an approach zone's half-width (both >= RUN_PAD).
+  const zones = approachZones(from, to);
+  const out = { x: start.x + (zones.find((z) => z.lo === start.x)?.margin ?? EDGE_MARGIN), y: start.y };
+  const into = { x: end.x - (zones.find((z) => z.hi === end.x)?.margin ?? EDGE_MARGIN), y: end.y };
 
   if (end.x < start.x) {
-    return { segments: hop(start, end, rects, own, reserved, owner), end };
+    return { segments: roundJoins([flatRun(start, out), ...hop(out, into, obs, reserved, owner), flatRun(into, end)], obs), end };
   }
 
-  const segments: Seg[] = [];
-  let at = start;
+  const segments: Seg[] = [flatRun(start, out)];
+  let at = out;
   for (const colX of LANE_COLUMN_X) {
     if (colX < start.x || colX + CARD_W > end.x) {
       continue;
     }
-    const bands = clearBands(colX, rects, own);
+    const bands = clearBands(colX, obs);
     const y = pickColumnY(at.y, bands, colX, reserved, owner);
     const enter = { x: colX - RUN_PAD, y };
     const leave = { x: colX + CARD_W + RUN_PAD, y };
-    segments.push(...hop(at, enter, rects, own, reserved, owner), flatRun(enter, leave));
+    segments.push(...hop(at, enter, obs, reserved, owner), flatRun(enter, leave));
     at = leave;
   }
-  segments.push(...hop(at, end, rects, own, reserved, owner));
-  return { segments: roundJoins(segments, rects, own), end };
+  segments.push(...hop(at, into, obs, reserved, owner), flatRun(into, end));
+  return { segments: roundJoins(segments, obs), end };
 }
 
 /** One edge, routed alone -- no sibling to share a lane with, so no joint assignment applies. See {@link routeEdges} for a batch that does. */

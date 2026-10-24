@@ -1,5 +1,5 @@
 import { CARD_H, CARD_W, PlacedTile } from './dispatchGraphModel';
-import { MIN_SEPARATION, Route, Seg, routeEdges } from './dispatchEdges';
+import { ApproachZone, MIN_SEPARATION, RUN_PAD, Route, Seg, approachZones, routeEdges } from './dispatchEdges';
 import { computeJumps } from './edgeJumps';
 
 export interface Pt {
@@ -61,9 +61,23 @@ function distToRect(p: Pt, rect: { x: number; y: number }, w: number, h: number)
   return Math.hypot(dx, dy);
 }
 
-/** The route's closest approach to any card other than its own two endpoints (`ownIds`); `Infinity` with no other cards. */
-export function minClearance(route: Route, cards: ReadonlyMap<string, PlacedTile>, ownIds: ReadonlySet<string>, step = 1): number {
-  const pts = samplePolyline(route, step);
+/**
+ * The route's closest approach to any card other than its own two endpoints (`ownIds`); `Infinity` with no other
+ * cards. `zones` (bw-gkqm.8): the edge's {@link approachZones}; samples inside one count toward
+ * {@link zoneClearance} instead, where the rule is half the gutter's width, not {@link EDGE_MARGIN}.
+ */
+export function minClearance(route: Route, cards: ReadonlyMap<string, PlacedTile>, ownIds: ReadonlySet<string>, step = 1, zones: readonly ApproachZone[] = []): number {
+  return closest(samplePolyline(route, step).filter((p) => !inZone(p, zones)), cards, ownIds);
+}
+
+/** The route's closest approach to any card other than its own two, over its samples inside its `zones` only (bw-gkqm.8); `Infinity` when none lie in one. */
+export function zoneClearance(route: Route, cards: ReadonlyMap<string, PlacedTile>, ownIds: ReadonlySet<string>, zones: readonly ApproachZone[], step = 1): number {
+  return closest(samplePolyline(route, step).filter((p) => inZone(p, zones)), cards, ownIds);
+}
+
+const inZone = (p: Pt, zones: readonly ApproachZone[]): boolean => zones.some((z) => p.x >= z.lo && p.x <= z.hi);
+
+function closest(pts: readonly Pt[], cards: ReadonlyMap<string, PlacedTile>, ownIds: ReadonlySet<string>): number {
   let min = Infinity;
   for (const [id, c] of cards) {
     if (ownIds.has(id)) {
@@ -77,6 +91,35 @@ export function minClearance(route: Route, cards: ReadonlyMap<string, PlacedTile
     }
   }
   return min;
+}
+
+/**
+ * How many ways `route` runs along a border of its own two cards (bw-gkqm.8; bw-gkqm.9's review read such a run as
+ * part of the card's outline, not a line between two cards): its first segment must be a flat run out of the
+ * blocker's right edge heading right, at least {@link RUN_PAD} long, its last one a flat run heading right into the
+ * dependent's left edge, as long; and every flat run lying on a border of either card, overlapping it, counts once.
+ */
+export function ownBorderRuns(route: Route, from: PlacedTile, to: PlacedTile): number {
+  let n = 0;
+  const first = route.segments[0];
+  const last = route.segments[route.segments.length - 1];
+  const stub = (s: Seg, at: Pt, out: boolean): boolean =>
+    s.flat && s.p0.y === s.p3.y && s.p3.x - s.p0.x >= RUN_PAD - EPS && (out ? s.p0 : s.p3).x === at.x && (out ? s.p0 : s.p3).y === at.y;
+  if (!stub(first, { x: from.x + CARD_W, y: from.y + CARD_H / 2 }, true)) {
+    n++;
+  }
+  if (!stub(last, { x: to.x, y: to.y + CARD_H / 2 }, false)) {
+    n++;
+  }
+  for (const r of axisRuns(route)) {
+    for (const c of [from, to]) {
+      const [lines, lo, hi] = r.axis === 'h' ? [[c.y, c.y + CARD_H], c.x, c.x + CARD_W] : [[c.x, c.x + CARD_W], c.y, c.y + CARD_H];
+      if (lines.includes(r.coord) && Math.min(r.hi, hi) - Math.max(r.lo, lo) > EPS) {
+        n++;
+      }
+    }
+  }
+  return n;
 }
 
 type Seg2 = { a: Pt; b: Pt };
@@ -278,16 +321,29 @@ export function countAmbiguous(edges: readonly RoutedEdge[]): number {
   return n;
 }
 
-/** The fixture's tightest clearance: the minimum over every edge of its {@link minClearance} to cards other than its own two ends. */
-export function fixtureMinClearance(edges: readonly RoutedEdge[], cards: ReadonlyMap<string, PlacedTile>): number {
+/**
+ * The fixture's tightest clearance: the minimum over every edge of its {@link minClearance} to cards other than its
+ * own two ends, outside that edge's {@link approachZones} (bw-gkqm.8) -- or, with `zone`, of its
+ * {@link zoneClearance} inside them.
+ */
+export function fixtureMinClearance(edges: readonly RoutedEdge[], cards: ReadonlyMap<string, PlacedTile>, zone = false): number {
   let min = Infinity;
   for (const e of edges) {
-    const d = minClearance(e.route, cards, new Set([e.from, e.to]));
+    const own = new Set([e.from, e.to]);
+    const from = cards.get(e.from);
+    const to = cards.get(e.to);
+    const zones = from && to ? approachZones(from, to) : [];
+    const d = zone ? zoneClearance(e.route, cards, own, zones) : minClearance(e.route, cards, own, 1, zones);
     if (d < min) {
       min = d;
     }
   }
   return min;
+}
+
+/** How many ways the fixture's edges run along their own cards' borders (bw-gkqm.8): the sum of {@link ownBorderRuns}. */
+export function fixtureOwnBorder(edges: readonly RoutedEdge[], cards: ReadonlyMap<string, PlacedTile>): number {
+  return edges.reduce((sum, e) => sum + ownBorderRuns(e.route, cards.get(e.from)!, cards.get(e.to)!), 0);
 }
 
 export function fixtureLength(edges: readonly RoutedEdge[]): number {
@@ -313,7 +369,12 @@ export interface FixtureScore {
   unjumped: number;
   /** Pairs of edges a reader could misread (bw-gkqm.9): see {@link pairAmbiguity}. */
   ambiguity: number;
+  /** The tightest clearance to a card other than an edge's own two, outside its approach zones (bw-gkqm.8); -1 with no other cards. */
   minClearance: number;
+  /** The tightest clearance inside an edge's approach zones (bw-gkqm.8): the rule there is half the gutter's width; -1 when no edge enters one. */
+  zoneClearance: number;
+  /** Ways edges run along their own cards' borders (bw-gkqm.8): see {@link ownBorderRuns}. */
+  ownBorder: number;
   bends: number;
   length: number;
   jumps: number;
@@ -333,6 +394,7 @@ export function scoreFixture(name: string, cards: ReadonlyMap<string, PlacedTile
     .filter((e) => cards.has(e.from) && cards.has(e.to))
     .map((e) => ({ from: e.from, to: e.to, route: routes.get(`${e.from}>${e.to}`)! }));
   const clearance = fixtureMinClearance(routed, cards);
+  const inZone = fixtureMinClearance(routed, cards, true);
   const jumps = fixtureJumps(routed);
   return {
     fixture: name,
@@ -341,6 +403,8 @@ export function scoreFixture(name: string, cards: ReadonlyMap<string, PlacedTile
     unjumped: countUnjumped(routed),
     ambiguity: countAmbiguous(routed),
     minClearance: Number.isFinite(clearance) ? round2(clearance) : -1,
+    zoneClearance: Number.isFinite(inZone) ? round2(inZone) : -1,
+    ownBorder: fixtureOwnBorder(routed, cards),
     bends: fixtureBends(routed),
     length: round2(fixtureLength(routed)),
     jumps,

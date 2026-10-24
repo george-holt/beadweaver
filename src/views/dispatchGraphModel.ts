@@ -269,8 +269,12 @@ export function revealDue(request: { id: string; n: number } | undefined, handle
 export const LANE_COLUMN_X = [16, 238, 524, 810] as const;
 export const CARD_W = 208;
 export const CARD_H = 66;
-/** Card height plus the 8px gap. */
-export const CARD_STEP = 74;
+/**
+ * Card height plus the gap between rows: 24px, two of dispatchEdges' EDGE_MARGIN (bw-gkqm.8, was rev-4's 8px). At
+ * 8px, adjacent rows' margins overlapped, so no edge could pass between two rows, and a dependent straight below its
+ * own blocker had to go around the whole column. At 24px an edge passes between any two rows at the full margin.
+ */
+export const CARD_STEP = 90;
 export const CANVAS_W = 1024;
 export const COLUMN_HEADER_Y = 12;
 const LANE_TOP = 40;

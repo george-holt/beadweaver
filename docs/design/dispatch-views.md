@@ -714,7 +714,9 @@ the epic name, id, priority and counts). All geometry is one pure function,
   nothing, so it is Later too). Headers at y 12. Within a column: Ready by queue rank; In flight by attention
   (act first), priority, then group; Next and Later by the smallest row of their blockers (fewer crossings).
 - **Lane.** Starts at y 40 with a 1 px top border; header at +10 (epic name, then `bw-id · P1 · N open · N done · N
-  deferred`); cards start at lane y + 40. Card **208 × 66**, step **74**. A lane is one row tall at least.
+  deferred`); cards start at lane y + 40. Card **208 × 66**, step **90** (24px between rows, two edge margins, so
+  an edge can pass between any two rows; rev-4 had 74, an 8px gap: bw-gkqm.8, below). A lane is one row tall at
+  least.
 - **Needs planning band.** Gated and draft beads (group `plan`), column-aligned under the lane: 6 below the columns, x 10,
   width 1002, dashed `--bd2`, radius 9; header `checklist` + count; cards sit in the same four column x's from band y +
   32, wrapping every four. Lane height = band bottom + 16, or columns bottom + 8 with no band.
@@ -903,7 +905,8 @@ the epic name, id, priority and counts). All geometry is one pure function,
   independent of the router. The skips are pinned so a regression can't hide in them: 10 of 54 in the 3x3 grid,
   230 of 686 in the dense synthetic fixture, where most cards are middle rows. Every other pair must route clean.
   The real fix is bw-gkqm.8: keep 12px from cards an edge passes in open space, but let its final approach into its
-  own card run as close as half the gutter width (7px in the 14px gutter), so no layout change is needed. Separately,
+  own card run as close as half the gutter width (7px in the 14px gutter), so no layout change is needed. (Built in
+  bw-gkqm.8, which in the end widened the rows anyway, for a different reason: see its entry below.) Separately,
   the human prefers bus routing to this bead's parallel lanes: edges heading the same way should share one trunk
   and split visibly, not stack 1-4px apart. That is bw-gkqm.9, which also replaces the 'shared segments = 0' metric.
 
@@ -970,6 +973,61 @@ the epic name, id, priority and counts). All geometry is one pure function,
   an edge's own cards get no margin. That reads as part of the card's outline. It is the same mechanism as
   bw-gkqm.8 (how an edge approaches its own card), so it belongs there. `today-scenario`'s 5 crossings are curved
   S-hops crossing at an angle, which draw an X and need no arc.
+- **Approach zones, own borders and wider rows: the sealed pocket opened (bw-gkqm.8, 2026-10-23).** What an edge
+  may do near its own two cards, and the row spacing that lets it go between rows. Each `planEdge` now builds the
+  obstacle field for its own edge (`obstaclesFor`): every card grown per side, where before every card got one margin
+  and the edge's own two got none.
+  - **Relaxed final approach.** *Why:* bw-gkqm.3 proved (above) that at `EDGE_MARGIN=12` a middle-row card's
+    attachment point in the 14px Ready->In-flight gutter is sealed on all four sides: 10 of 54 grid pairs and 230 of
+    686 dense-fixture pairs. The human chose (2026-10-21) to relax clearance there. *Rule:* a gutter narrower than two
+    margins that lines the edge's own blocker (its right edge) or its own dependent (its left edge) is one of the
+    edge's `approachZones`. The card sides lining it get half the gutter's width, 7px, so the route runs down the
+    gutter's centre (x 231). Every other side of every card keeps 12px. So a point outside the zone's x-range is
+    always ≥12px from every non-own card, and a point inside it is ≥7px. No other edge gets the relaxation: a gutter
+    that is not an edge's own approach stays closed to it. The exhaustive tests now route every pair, and
+    `connected()` and its pinned skips are gone.
+  - **Never along an own card's border.** *Why:* bw-gkqm.9's review (2026-10-22) found that with no margin on its
+    own two cards, an edge could leave its blocker by running up or down the card's right edge, or arrive along the
+    dependent's left edge. That reads as part of the card's outline, not as a line between two cards. *Rule:* the
+    edge's own cards keep the same margin as any other card (12px, or 7px on a side lining its zone). The route
+    crosses that margin only on a flat stub straight out of the blocker's right edge and one straight into the
+    dependent's left edge. A turn off or onto a stub rounds only as far as leaves `RUN_PAD` (6px) of it straight
+    (`roundJoins`, `fitBend`'s `keepBefore`/`keepAfter`), so every route leaves and arrives heading right on at
+    least 6px of straight line, and no run lies on either card's border.
+  - **Rows 24px apart (`CARD_STEP` 74 -> 90; human, 2026-10-23).** *Why:* with the own-card margin, a dependent
+    straight below its own blocker in one column could no longer squeeze through the 8px gap between them. It had
+    to go around the whole column, about 1,300px on `demo-complex`'s `demo-rel10>demo-rel11`. Asked whether to keep
+    that loop, the human asked instead why not widen the gap between cards. At 24px, two margins, any edge passes
+    between any two rows at the full 12px. The cost: every lane is about 22% taller.
+  - **Search changes that came with it.** A state now carries its heading, not only its axis. With the axis alone,
+    a 1px step out and straight back cost no turn, and the search used it to dodge every per-turn cost. Every hop
+    sets off heading right, and a turn at either end costs like any other, because every hop starts at the tip of a
+    run heading right (a stub or a skipped column's flat run) and ends where one starts. Before, a hop could set off
+    either way for free, which made the hop's ends the cheap place for a corner. Two costs steer corners to where
+    they can be rounded. `shortTurnCost`: a turn under `2*CORNER_R` from either end loses radius and pays for it.
+    `SHARP_COST`: a corner whose rounding would cut into a margin, e.g. the single line through a 24px row gap meeting
+    a card's corner. It is priced above moving the corner 10px out (54) and below adding a jog to dodge it (68).
+    When the bounded window (`DETOUR_Y`) has no way through, the search retries over the whole plane instead of
+    returning the straight fallback through a card. A search's candidate lines are kept inside its window, because a
+    line past the window could run through a card the window never loaded as an obstacle.
+
+  **The metrics changed with it.** `minClearance` takes the edge's zones and skips samples inside them;
+  `zoneClearance` scores those samples. `ownBorderRuns` counts a missing or short (< `RUN_PAD`) stub at either end,
+  plus every flat run lying on a border of either own card. `scoreFixture` reports `zoneClearance` and `ownBorder`
+  (both in `scores.json`). The edgeQuality suite requires `minClearance` ≥12, `zoneClearance` ≥7 and `ownBorder` 0
+  (-1 means no sample of that kind). `npm run edges:gallery`, 2026-10-23:
+
+  | fixture | edges | crossing places | unjumped | ambiguity | min clearance | zone clearance | own border | bends | length | jumps |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | today-scenario | 16 | 8 | 0 | 0 | 18.82 | 57 | 0 | 17 | 4878.53 | 0 |
+  | cross-epic-fanout | 12 | 6 | 0 | 0 | 12 | 7 | 0 | 50 | 14692.8 | 6 |
+  | deep-chain | 23 | 0 | 0 | 0 | 12 | 57 | 0 | 32 | 6863.35 | 0 |
+  | fan-in-10 | 12 | 0 | 0 | 0 | 58.94 | 57 | 0 | 24 | 12422.96 | 0 |
+  | narrow-gutter | 8 | 0 | 0 | 0 | -1 | 14.23 | 0 | 16 | 465.3 | 0 |
+
+  Crossing places are under bw-gkqm.2's baseline everywhere (`today-scenario` 8 of 8, `cross-epic-fanout` 6 of 22).
+  `deep-chain`'s backward loops now run through the row gaps instead of around the grid. Before/after PNGs:
+  `docs/demos/bw-gkqm.8/`.
 - **Spotlight (bw-vczt.6).** Clicking a legend chip pins its state group (again to unpin), hovering previews it over the
   pinned one, clicking an epic row (graph, all-epics view) pins an epic; epic AND state combine
   (`src/views/dispatchSpotlight.ts`, unit-tested). Whatever is outside goes to opacity .25 (edges .2) over .2s and never

@@ -610,42 +610,42 @@ suite('layoutLanes: rev-4 §2 canvas geometry', () => {
   const lane = (id: string, columns: string[][], plan: string[] = []): LaneInput => ({ id, columns: columns as LaneInput['columns'], plan });
   const ids = (prefix: string, n: number) => Array.from({ length: n }, (_, k) => `${prefix}${k}`);
 
-  test('the four columns sit at x 16, 238, 524, 810 and a card is 208 x 66 with a 74 step', () => {
+  test('the four columns sit at x 16, 238, 524, 810 and a card is 208 x 66 with a 90 step (bw-gkqm.8: 24px between rows, two edge margins)', () => {
     const l = layoutLanes([lane('e', [['r0', 'r1'], ['f0'], ['n0'], ['l0']])]);
     assert.deepStrictEqual(LANE_COLUMN_X, [16, 238, 524, 810]);
     assert.strictEqual(CARD_W, 208);
     assert.strictEqual(CARD_H, 66);
-    assert.strictEqual(CARD_STEP, 74);
+    assert.strictEqual(CARD_STEP, 90);
     assert.deepStrictEqual([l.cards.get('r0')!.x, l.cards.get('f0')!.x, l.cards.get('n0')!.x, l.cards.get('l0')!.x], [16, 238, 524, 810]);
     // the lane starts at y 40; its cards start 40 below that
     assert.strictEqual(l.lanes[0].y, 40);
     assert.strictEqual(l.cards.get('r0')!.y, 80);
-    assert.strictEqual(l.cards.get('r1')!.y, 154);
+    assert.strictEqual(l.cards.get('r1')!.y, 170);
   });
 
   test('a lane with no planning band ends 8 below its tallest column; the next lane starts there', () => {
     const l = layoutLanes([lane('a', [ids('r', 3), [], [], []]), lane('b', [['x'], [], [], []])]);
-    // columns height 3 * 74 = 222; y0 = 80; lane height = 80 + 222 + 8 - 40 = 270
-    assert.strictEqual(l.lanes[0].height, 270);
+    // columns height 3 * 90 = 270; y0 = 80; lane height = 80 + 270 + 8 - 40 = 318
+    assert.strictEqual(l.lanes[0].height, 318);
     assert.strictEqual(l.lanes[0].band, undefined);
-    assert.strictEqual(l.lanes[1].y, 40 + 270);
-    assert.strictEqual(l.height, 40 + 270 + (80 + 74 + 8 - 40));
+    assert.strictEqual(l.lanes[1].y, 40 + 318);
+    assert.strictEqual(l.height, 40 + 318 + (80 + 90 + 8 - 40));
   });
 
   test('the Needs planning band sits 6 below the columns, its cards wrap every 4 in the same column x, and the lane ends 16 below it', () => {
     const l = layoutLanes([lane('a', [['r0', 'r1'], [], [], []], ids('p', 5))]);
-    // y0 = 80, columns height = 2 * 74 = 148, band y = 80 + 148 + 6 = 234
-    assert.deepStrictEqual(l.lanes[0].band, { x: 10, y: 234, width: 1002, height: 32 + 2 * 74 + 4 });
-    assert.deepStrictEqual(l.cards.get('p0'), { x: 16, y: 234 + 32 });
-    assert.deepStrictEqual(l.cards.get('p3'), { x: 810, y: 234 + 32 });
-    assert.deepStrictEqual(l.cards.get('p4'), { x: 16, y: 234 + 32 + 74 });
+    // y0 = 80, columns height = 2 * 90 = 180, band y = 80 + 180 + 6 = 266
+    assert.deepStrictEqual(l.lanes[0].band, { x: 10, y: 266, width: 1002, height: 32 + 2 * 90 + 4 });
+    assert.deepStrictEqual(l.cards.get('p0'), { x: 16, y: 266 + 32 });
+    assert.deepStrictEqual(l.cards.get('p3'), { x: 810, y: 266 + 32 });
+    assert.deepStrictEqual(l.cards.get('p4'), { x: 16, y: 266 + 32 + 90 });
     // lane height = band y + band height + 16 - lane y
-    assert.strictEqual(l.lanes[0].height, 234 + 184 + 16 - 40);
+    assert.strictEqual(l.lanes[0].height, 266 + 216 + 16 - 40);
   });
 
   test('an empty lane still takes one row, and every card is placed exactly once', () => {
     const l = layoutLanes([lane('a', [[], [], [], []]), lane('b', [['x'], ['y'], [], []], ['z'])]);
-    assert.strictEqual(l.lanes[0].height, 80 + 74 + 8 - 40);
+    assert.strictEqual(l.lanes[0].height, 80 + 90 + 8 - 40);
     assert.deepStrictEqual([...l.cards.keys()].sort(), ['x', 'y', 'z']);
   });
 });
