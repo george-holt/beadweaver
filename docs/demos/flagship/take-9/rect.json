@@ -1,0 +1,16 @@
+{
+  "physical": {
+    "x": 3840,
+    "y": 0,
+    "width": 1920,
+    "height": 1080
+  },
+  "dip": {
+    "x": 2560,
+    "y": 0,
+    "width": 1920,
+    "height": 1040
+  },
+  "scale": 1,
+  "index": 0
+}
