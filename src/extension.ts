@@ -24,7 +24,8 @@ import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { Launcher, LaunchResult, ResumeResult, StopBeadResult } from './dispatch/launcher';
 import { shellProcessRunner } from './dispatch/processRunner';
 import { SessionEndChain } from './dispatch/sessionEndChain';
-import { askTimeoutSeconds, conflictResolutionEffort, conflictResolutionModel, currentBackend, mergeLandRetries, readPreferences, sessionCommandOverride, sessionMode } from './dispatch/preferences';
+import { askTimeoutSeconds, currentBackend, mergeFixRetries, mergeLandRetries, readPreferences, sessionCommandOverride, sessionMode } from './dispatch/preferences';
+import { sendMergeFix } from './dispatch/retry';
 import { beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings } from './settings/projectSettings';
 import { beadBackend, gasCitySlingGate, META_DISPATCH_BACKEND } from './backend/backendSelection';
 import { isolationSettingsJson } from './dispatch/isolation';
@@ -52,7 +53,6 @@ import { SessionEventTracker } from './dispatch/sessionEvents';
 import { Reconciler } from './dispatch/reconciler';
 import { attributeSessions } from './dispatch/claudeSessions';
 import { notificationActions, SHOW_SESSION_ACTION } from './views/needsYouModel';
-import { resolveConflictWithAgent } from './dispatch/conflictResolution';
 import { gitMergeGit, gitQueueGit } from './dispatch/mergeGit';
 import { MergeQueue } from './dispatch/mergeQueue';
 import { WaitQueue } from './dispatch/waitQueue';
@@ -1117,17 +1117,19 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     closeSession: (id) => terminals.stop(id),
     // bw-hvjk AC1: how many times a land rejected because main moved is retried before the bead is Stuck.
     landRetries: () => mergeLandRetries((key) => vscode.workspace.getConfiguration('beadweaver').get(key)),
-    // bw-hvjk AC3: the one resolution session a rebase conflict found while landing gets, scoped to the conflicting files.
-    resolveConflict: (issue, conflicts, dir) =>
-      resolveConflictWithAgent(
-        { id: issue.id, title: issue.title, description: issue.description, handoffSummary: typeof issue.metadata?.summary === 'string' ? issue.metadata.summary : '' },
-        conflicts,
-        dir,
-        {
-          model: conflictResolutionModel((key) => vscode.workspace.getConfiguration('beadweaver').get(key)),
-          effort: conflictResolutionEffort((key) => vscode.workspace.getConfiguration('beadweaver').get(key)),
+    // bw-eptd.8: a rebase conflict or a post-rebase test failure goes back to the bead's own session, under its own
+    // budget; a custom session command cannot be resumed, so it gets none (same rule as a verify retry).
+    fixInSession: (issue, failure) =>
+      sendMergeFix(issue.id, failure, {
+        backend: requireRealBackend(),
+        retries: () => {
+          const read = (key: string) => vscode.workspace.getConfiguration('beadweaver').get(key);
+          return sessionCommandOverride(read) === undefined ? mergeFixRetries(read) : 0;
         },
-      ),
+        permissionFlags: (beadId) => sessionPermissionFlags(beadId),
+        message: (id, text) => terminals.message(id, text),
+        openTerminal: (id, command, cwd) => terminals.open(id, command, cwd),
+      }),
     // The reconciler re-runs a failed pass every tick (bw-rzuv.4): tell the human about a failure once, not every minute.
     report: (m) => {
       if (m.startsWith('Merge queue:')) {

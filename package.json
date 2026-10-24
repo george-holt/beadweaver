@@ -458,22 +458,11 @@
           "minimum": 1,
           "description": "How many times the merge queue retries landing a bead whose push was rejected because main moved between its fetch and its push (re-fetch, re-squash, re-push from scratch each time) before the bead is Stuck with the final reason."
         },
-        "beadweaver.lite.conflictResolutionModel": {
-          "type": "string",
-          "default": "sonnet",
-          "description": "The model (claude -p --model) the merge queue launches to resolve a rebase conflict found while landing a bead, after a plain rebase of its branch onto current main does not come back clean. The session is scoped to the conflicting files only and never pushes, merges or closes."
-        },
-        "beadweaver.lite.conflictResolutionEffort": {
-          "type": "string",
-          "enum": [
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max"
-          ],
-          "default": "medium",
-          "description": "That conflict-resolution session's reasoning effort (claude -p --effort)."
+        "beadweaver.lite.mergeFixRetries": {
+          "type": "integer",
+          "default": 2,
+          "minimum": 0,
+          "description": "How many times the merge queue sends a rebase conflict, or tests that fail once the branch is rebased onto main, back to the bead's own session to fix before the bead waits on you (Waiting on you, conflict). A fixed bead returns to Ready to merge for you to approve its changed diff; it never lands straight from the fix. 0 sends every such failure to you at once. The count is kept on the bead (merge_fix_count)."
         },
         "beadweaver.lite.askTimeoutSeconds": {
           "type": "number",

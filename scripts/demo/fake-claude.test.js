@@ -2,7 +2,7 @@
 // Run: node --test scripts/demo/fake-claude.test.js
 const test = require('node:test');
 const assert = require('node:assert');
-const { plan, isConflictPrompt } = require('./fake-claude');
+const { plan } = require('./fake-claude');
 
 const UUID = '11111111-2222-3333-4444-555555555555';
 
@@ -46,12 +46,10 @@ test('BW_FAKE_LIVE_ASK asks over the ask MCP server on a launch only, with the q
   assert.throws(() => plan(['-p', '/bw-dispatch demo-a'], { BW_FAKE_LIVE_ASK: 'demo-a' }, '/x'), /BW_FAKE_LIVE_ASK_INPUT/);
 });
 
-test('isConflictPrompt recognises a conflict-resolution session (conflictResolutionPrompt, no --resume) and nothing else', () => {
-  // The real command line has gone through retry.ts's inert() first, which strips the apostrophe in "<id>'s branch"
-  // down to a bare space ("demo-a s branch", not "demo-a's branch") -- this is the shape fake-claude.js actually sees.
-  assert.ok(isConflictPrompt(['-p', '--model', 'x', 'A rebase of demo-a s branch onto main is paused in this worktree (the merge queue started it) with conflicts in: x.ts.']));
-  // The unescaped shape (if conflictResolutionPrompt's wording ever stops needing inert()) still matches too.
-  assert.ok(isConflictPrompt(['-p', '--model', 'x', "A rebase of demo-a's branch onto main is paused in this worktree..."]));
-  assert.ok(!isConflictPrompt(['-p', '/bw-dispatch demo-a']));
-  assert.ok(!isConflictPrompt(['-p', '--resume', UUID, "A rebase of demo-a's branch onto main is paused..."]), 'a resume is never mistaken for a conflict session, even with similar wording');
+test('a merge-queue conflict sent back to the session (bw-eptd.8) is an interactive resume like any other: revise and hand off', () => {
+  const cwd = String.raw`C:\w\.beads\worktrees\demo-b`;
+  const prompt = 'The merge queue could not land this bead: rebasing it onto main conflicts in: shared_feature.py. The rebase is paused in this worktree.';
+  const p = plan(['--permission-mode', 'auto', '--resume', UUID, prompt], {}, cwd);
+  assert.deepStrictEqual(p.argv, ['demo-b', '--session-id', UUID]);
+  assert.strictEqual(p.revision, prompt);
 });

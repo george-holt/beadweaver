@@ -119,24 +119,15 @@ export function mergeLandRetries(read: SettingReader): number {
   return positiveInt(read('lite.mergeLandRetries'), DEFAULT_MERGE_LAND_RETRIES);
 }
 
-export const DEFAULT_CONFLICT_RESOLUTION_MODEL = 'sonnet';
-export const DEFAULT_CONFLICT_RESOLUTION_EFFORT = 'medium';
-const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'];
+export const DEFAULT_MERGE_FIX_RETRIES = 2;
 
 /**
- * `beadweaver.lite.conflictResolutionModel`: the model the merge queue launches (`claude -p --model <model>`) to
- * resolve a rebase conflict found while landing (bw-hvjk, AC3). Any non-blank setting is forwarded as given;
- * `conflictResolution.ts` falls back to the default itself if the value is not safe on a command line.
+ * `beadweaver.lite.mergeFixRetries`: how many times the merge queue sends a rebase conflict or a test failing after
+ * the rebase back to the bead's own session (bw-eptd.8) before the bead waits on the human. 0 turns it off.
  */
-export function conflictResolutionModel(read: SettingReader): string {
-  const v = read('lite.conflictResolutionModel');
-  return typeof v === 'string' && v.trim() !== '' ? v.trim() : DEFAULT_CONFLICT_RESOLUTION_MODEL;
-}
-
-/** `beadweaver.lite.conflictResolutionEffort`: that session's `--effort`. An unknown level falls back to the default. */
-export function conflictResolutionEffort(read: SettingReader): string {
-  const v = read('lite.conflictResolutionEffort');
-  return typeof v === 'string' && EFFORT_LEVELS.includes(v) ? v : DEFAULT_CONFLICT_RESOLUTION_EFFORT;
+export function mergeFixRetries(read: SettingReader): number {
+  const v = read('lite.mergeFixRetries');
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : DEFAULT_MERGE_FIX_RETRIES;
 }
 
 export const DEFAULT_ASK_TIMEOUT_SECONDS = 120;

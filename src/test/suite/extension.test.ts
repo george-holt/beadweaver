@@ -1,4 +1,6 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
 import * as vscode from 'vscode';
 
 suite('Beadweaver extension', () => {
@@ -52,6 +54,17 @@ suite('Beadweaver extension', () => {
     const setting = pkg.contributes.configuration.properties['beadweaver.repository.path'];
     assert.strictEqual(setting.scope, 'resource');
     assert.strictEqual(setting.type, 'string');
+  });
+
+  test('bw-eptd.8: the context-free conflict resolver and its settings are gone; mergeFixRetries replaces them (default 2)', () => {
+    const ext = vscode.extensions.getExtension('george-holt.beadweaver');
+    const properties = ext?.packageJSON.contributes.configuration.properties;
+    assert.strictEqual(properties['beadweaver.lite.conflictResolutionModel'], undefined);
+    assert.strictEqual(properties['beadweaver.lite.conflictResolutionEffort'], undefined);
+    assert.deepStrictEqual([properties['beadweaver.lite.mergeFixRetries'].type, properties['beadweaver.lite.mergeFixRetries'].default], ['integer', 2]);
+    const root = ext?.extensionPath ?? '';
+    assert.ok(!fs.existsSync(path.join(root, 'src', 'dispatch', 'conflictResolution.ts')), 'src/dispatch/conflictResolution.ts is removed');
+    assert.ok(fs.existsSync(path.join(root, 'src', 'dispatch', 'mergeQueue.ts')), 'the check above looks in the right place');
   });
 
   test('Select Bead Repository… is registered', async () => {

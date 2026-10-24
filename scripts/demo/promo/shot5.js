@@ -2,11 +2,11 @@
 'use strict';
 
 /*
- * Promo capture shot 5 (bw-vzhd.13): "Conflict? A session spins up to resolve it." Two beads whose scripted
- * sessions both edit the same file (BW_FAKE_SHARED_EDIT), so merging the second -- after the first has landed --
- * makes the merge queue's own rebase conflict; a scripted conflict-resolution session (fake-conflict-session.js,
- * via fake-claude.js) resolves it. See src/test/demo/promoShot5.demo.ts for a known gap this shot's own build
- * surfaced in the merge queue's real-git conflict detection (bw-hvjk's `rebaseInProgress`).
+ * Promo capture shot 5 (bw-vzhd.13, reworked by bw-eptd.8): "Conflict? The bead's own session fixes it, and you
+ * approve the fix." Two beads whose scripted sessions both edit the same file (BW_FAKE_SHARED_EDIT), so merging the
+ * second -- after the first has landed -- makes the merge queue's own rebase conflict; the queue sends it to that
+ * bead's own scripted session (fake-claude.js resuming it, fake-conflict-session.js finishing the rebase), whose
+ * fresh handoff is verified back to Ready to merge and merged again. See src/test/demo/promoShot5.demo.ts.
  *
  *   node scripts/demo/promo/shot5.js [--out <dir>] [--record] [--keep]
  */

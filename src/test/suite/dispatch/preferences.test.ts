@@ -1,9 +1,8 @@
 import * as assert from 'assert';
 import {
   askTimeoutSeconds,
-  conflictResolutionEffort,
-  conflictResolutionModel,
   currentBackend,
+  mergeFixRetries,
   mergeLandRetries,
   readPools,
   readPreferences,
@@ -211,25 +210,16 @@ suite('mergeLandRetries (bw-hvjk AC1)', () => {
   });
 });
 
-suite('conflictResolutionModel / conflictResolutionEffort (bw-hvjk AC3)', () => {
-  test('unset: the documented defaults (sonnet, medium)', () => {
-    assert.strictEqual(conflictResolutionModel(from({})), 'sonnet');
-    assert.strictEqual(conflictResolutionEffort(from({})), 'medium');
+suite('mergeFixRetries (bw-eptd.8)', () => {
+  test('unset: the documented default, 2', () => {
+    assert.strictEqual(mergeFixRetries(from({})), 2);
   });
 
-  test('a configured model is used as given; blank or non-string falls back', () => {
-    assert.strictEqual(conflictResolutionModel(from({ 'lite.conflictResolutionModel': 'opus' })), 'opus');
-    for (const bad of ['', '   ', 7, null]) {
-      assert.strictEqual(conflictResolutionModel(from({ 'lite.conflictResolutionModel': bad })), 'sonnet', String(bad));
-    }
-  });
-
-  test('effort is restricted to the known levels; anything else falls back', () => {
-    for (const level of ['low', 'medium', 'high', 'xhigh', 'max']) {
-      assert.strictEqual(conflictResolutionEffort(from({ 'lite.conflictResolutionEffort': level })), level);
-    }
-    for (const bad of ['ultra', '', 7, null]) {
-      assert.strictEqual(conflictResolutionEffort(from({ 'lite.conflictResolutionEffort': bad })), 'medium', String(bad));
+  test('0 turns it off; a negative or non-integer value falls back to the default', () => {
+    assert.strictEqual(mergeFixRetries(from({ 'lite.mergeFixRetries': 0 })), 0);
+    assert.strictEqual(mergeFixRetries(from({ 'lite.mergeFixRetries': 5 })), 5);
+    for (const bad of [-1, 1.5, 'x', null]) {
+      assert.strictEqual(mergeFixRetries(from({ 'lite.mergeFixRetries': bad })), 2, String(bad));
     }
   });
 });

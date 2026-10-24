@@ -1,5 +1,6 @@
 import * as assert from 'assert';
-import { askConfigJson, askPipe, conflictResolutionPermissionFlags, dispatchPermissionFlags, parseFlags, policyDisclosure } from '../../../dispatch/permissions';
+import { askConfigJson, askPipe, dispatchPermissionFlags, parseFlags, policyDisclosure, REBASE_CONTINUE } from '../../../dispatch/permissions';
+import { inert, mergeFixPrompt } from '../../../dispatch/retry';
 
 /** The rule lists the flags carry, for asserting on rules rather than on string layout. */
 function rules(flags: string) {
@@ -204,30 +205,14 @@ suite('policyDisclosure (bw-cgns)', () => {
   });
 });
 
-suite('conflictResolutionPermissionFlags (bw-hvjk)', () => {
-  test('manual mode, no mcp-config: unlisted actions are refused outright, never asked', () => {
-    const flags = conflictResolutionPermissionFlags();
-    const r = rules(flags);
-    assert.strictEqual(r.mode, 'manual');
-    assert.ok(!flags.includes('--mcp-config') && !flags.includes('--permission-prompt-tool'), flags);
-  });
-
-  test('git push, git merge, git commit, git rebase --abort and bd close are denied, with PowerShell twins', () => {
-    const r = rules(conflictResolutionPermissionFlags());
-    for (const rule of ['Bash(git push:*)', 'Bash(git merge:*)', 'Bash(git commit:*)', 'Bash(git rebase --abort:*)', 'Bash(bd close:*)']) {
-      assert.ok(r.disallowed.includes(rule), `${rule} missing from disallowed: ${r.disallowed.join(' | ')}`);
-      assert.ok(r.disallowed.includes(rule.replace(/^Bash\(/, 'PowerShell(')), `${rule} missing its PowerShell twin`);
-    }
-  });
-
-  test('git add and git rebase --continue are allowed (what resolving a conflict and finishing the rebase need)', () => {
-    const r = rules(conflictResolutionPermissionFlags());
-    for (const rule of ['Read', 'Glob', 'Grep', 'Edit', 'Bash(git add:*)', 'Bash(git rebase --continue)', 'Bash(git status:*)', 'Bash(git diff:*)', 'Bash(git log:*)', 'Bash(git show:*)']) {
-      assert.ok(r.allowed.includes(rule), `${rule} missing from allowed: ${r.allowed.join(' | ')}`);
-    }
-  });
-
-  test('bw-jbnb.5 resolver root cause: Write is allowed as well as Edit (the session rewrote the conflicted file with Write and was refused)', () => {
-    assert.ok(rules(conflictResolutionPermissionFlags()).allowed.includes('Write'));
+suite('a merge-queue conflict sent back to the session (bw-eptd.8)', () => {
+  test('exactly git -c core.editor=true rebase --continue is allowed, with its PowerShell twin, and the prompt names that exact command', () => {
+    const r = rules(dispatchPermissionFlags([]));
+    assert.deepStrictEqual(
+      r.allowed.filter((a) => a.includes('rebase')),
+      [`Bash(${REBASE_CONTINUE})`, `PowerShell(${REBASE_CONTINUE})`],
+      'that exact command and its twin, no other git rebase form and no wildcard',
+    );
+    assert.ok(inert(mergeFixPrompt({ kind: 'conflict', files: ['a.ts'] })).includes(REBASE_CONTINUE), 'the prompt survives inert() with the command intact');
   });
 });

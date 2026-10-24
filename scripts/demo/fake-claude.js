@@ -9,26 +9,17 @@
  * line reach it:
  *
  *   claude -p <flags> --session-id <uuid> "/bw-dispatch <id> [handoff path]"   a launch: do what fake-session.js does
- *   claude -p <flags> --resume <uuid> "<prompt>"                               Send back... / retry: revise and hand off again
- *   claude -p <flags> "A rebase of <id>'s branch onto main is paused..."       a merge-queue conflict-resolution session
- *                                                                              (bw-hvjk AC3; see fake-conflict-session.js)
+ *   claude [-p] <flags> --resume <uuid> "<prompt>"                             Send back... / retry / a merge-queue
+ *                                                                              conflict or test failure sent back to the
+ *                                                                              session (bw-eptd.8): revise and hand off again
  *
- * It writes nothing real: the file it commits says it came from the scripted session.
+ * A resume in a worktree where the merge queue left a rebase paused on a conflict (bw-eptd.8) first finishes that
+ * rebase, keeping the bead's own side (fake-conflict-session.js), as the real session is asked to. It writes nothing
+ * real: the file it commits says it came from the scripted session.
  */
 
 const { main } = require('./fake-session');
-const { resolveConflictSession } = require('./fake-conflict-session');
-
-/** Matches `conflictResolutionPrompt`'s own first line (src/dispatch/conflictResolution.ts): the one shape besides a
- * launch or a resume that reaches this stand-in. The real command line has gone through `inert()` (retry.ts) first,
- * which strips the apostrophe in "<id>'s branch" down to a bare space (not "'s") -- `.{0,3}` bridges that gap
- * instead of assuming the literal "'s", so this still matches the actual, escaped prompt text. */
-const CONFLICT_PROMPT = /^A rebase of \S+.{0,3}branch onto main is paused/;
-
-/** Whether a command line's final argument (its prompt) is a conflict-resolution session, not a launch or a resume. */
-function isConflictPrompt(args) {
-  return !args.includes('--resume') && CONFLICT_PROMPT.test(args[args.length - 1] ?? '');
-}
+const { rebaseInProgress, resolveConflictSession } = require('./fake-conflict-session');
 
 const list = (v) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 
@@ -98,20 +89,21 @@ async function run(args, p) {
 if (require.main === module) {
   try {
     const args = process.argv.slice(2);
-    if (isConflictPrompt(args)) {
-      resolveConflictSession(process.cwd());
-    } else {
-      const p = plan(args, process.env, process.cwd());
-      if (p.revision !== undefined) process.env.BW_FAKE_REVISION = p.revision;
-      run(args, p).catch((err) => {
-        console.error(`[fake claude] ${err.message}`);
-        process.exitCode = 1;
-      });
+    const p = plan(args, process.env, process.cwd());
+    if (p.revision !== undefined) {
+      process.env.BW_FAKE_REVISION = p.revision;
+      if (rebaseInProgress(process.cwd())) {
+        resolveConflictSession(process.cwd());
+      }
     }
+    run(args, p).catch((err) => {
+      console.error(`[fake claude] ${err.message}`);
+      process.exitCode = 1;
+    });
   } catch (err) {
     console.error(`[fake claude] ${err.message}`);
     process.exitCode = 1;
   }
 }
 
-module.exports = { plan, isConflictPrompt };
+module.exports = { plan };

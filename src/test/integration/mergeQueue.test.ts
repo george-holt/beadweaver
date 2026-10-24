@@ -4,10 +4,13 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { Issue } from '../../backend/types';
-import { META_AUTO_RESOLVED_CONFLICT, META_MERGED_COMMIT } from '../../dispatch/conventions';
+import { META_DISPATCH_SESSION, META_FAILURE_REASON, META_MERGE_FIX_COUNT, META_MERGED_COMMIT, META_WAITING_REASON } from '../../dispatch/conventions';
+import type { BeadEvent } from '../../dispatch/events';
 import { gitQueueGit } from '../../dispatch/mergeGit';
 import { MergeQueue } from '../../dispatch/mergeQueue';
-import { gitVerifyWorkspace } from '../../dispatch/verifyWorkspace';
+import { type MergeFixDeps, sendMergeFix } from '../../dispatch/retry';
+import type { VerifyBackend } from '../../dispatch/verify';
+import { gitVerifyWorkspace, verifyFinishedSession } from '../../dispatch/verifyWorkspace';
 import { memoryBackend, queuedBead } from '../fakes/memoryBackend';
 
 /**
@@ -282,55 +285,172 @@ suite('MergeQueue end to end (real git, real check command)', function () {
     return { origin, repo, wt };
   }
 
-  test('bw-vwgq.3 AC1: a pre-land rebase conflict is rebased in its worktree, resolved, re-verified and landed, with auto_resolved_conflict recorded', async () => {
-    const { repo, wt } = setUpPreLandConflict(root);
-    const backend = memoryBackend([queuedBead('bw-c', wt)]);
-    const resolveCalls: { conflicts: readonly string[]; dir: string }[] = [];
+  /**
+   * bw-eptd.8: the queue wired as extension.ts wires it -- `fixInSession` is the real `sendMergeFix` (retry.ts) over the
+   * same backend; only the session registry's `message` is a recorder, standing in for a live session at its prompt.
+   */
+  function sessionRig(backend: ReturnType<typeof memoryBackend>, repo: string, commands: string[], retries = 2) {
+    const messages: { id: string; text: string }[] = [];
+    const recorded: Array<[string, BeadEvent]> = [];
     const queue = new MergeQueue({
       backend,
       git: gitQueueGit(repo),
       workspaceFor: (issue) => gitVerifyWorkspace(String(issue.metadata?.git_worktree_path)),
-      commands: ['node -e "process.exit(0)"'],
-      resolveConflict: async (_issue, conflicts, dir) => {
-        resolveCalls.push({ conflicts, dir });
-        for (const f of conflicts) {
-          fs.writeFileSync(path.join(dir, f), 'resolved');
-          git(dir, 'add', f);
+      commands,
+      events: { record: async (id, event) => void recorded.push([id, event]) },
+      fixInSession: (issue, failure) =>
+        sendMergeFix(issue.id, failure, {
+          backend: backend as unknown as MergeFixDeps['backend'],
+          retries: () => retries,
+          permissionFlags: () => '',
+          message: async (id, text) => {
+            messages.push({ id, text });
+            return { sent: true };
+          },
+          openTerminal: () => {
+            throw new Error('not used: the session is live');
+          },
+        }),
+    });
+    return { queue, messages, recorded };
+  }
+
+  const SESSION = '11111111-2222-4333-8444-555555555555';
+  const withSession = (id: string, wt: string): Issue => {
+    const b = queuedBead(id, wt);
+    return { ...b, metadata: { ...b.metadata, [META_DISPATCH_SESSION]: SESSION } };
+  };
+  const dispatchLabels = (i: Issue) => (i.labels ?? []).filter((l) => l.startsWith('dispatch-'));
+
+  suite('merge queue: a rebase conflict or a post-rebase test failure goes to the bead\'s own session (bw-eptd.8)', () => {
+    test('AC1: a pre-land rebase conflict sends one message naming the conflicting files, relabels dispatch-merging -> dispatch-running, records a conflict event, main untouched', async () => {
+      const { origin, repo, wt } = setUpPreLandConflict(root);
+      const before = { main: git(repo, 'rev-parse', 'main'), origin: git(origin, 'rev-parse', 'main') };
+      const backend = memoryBackend([withSession('bw-c', wt)]);
+      const { queue, messages, recorded } = sessionRig(backend, repo, ['node -e "process.exit(0)"']);
+      const out = await queue.process([...backend.all.values()]);
+
+      assert.deepStrictEqual(out[0], { kind: 'sent-back', id: 'bw-c', reason: 'rebase onto main conflicts in: shared.txt' });
+      assert.strictEqual(messages.length, 1, JSON.stringify(messages));
+      assert.strictEqual(messages[0].id, 'bw-c');
+      assert.match(messages[0].text, /conflicts in: shared\.txt/);
+      assert.match(messages[0].text, /git -c core\.editor=true rebase --continue/);
+      const b = backend.all.get('bw-c') as Issue;
+      assert.deepStrictEqual(dispatchLabels(b), ['dispatch-running']);
+      assert.strictEqual(b.metadata?.[META_MERGE_FIX_COUNT], '1');
+      assert.deepStrictEqual(
+        recorded.filter(([, e]) => e.kind === 'conflict'),
+        [['bw-c', { kind: 'conflict', files: ['shared.txt'] }]],
+      );
+      assert.strictEqual(git(repo, 'rev-parse', 'main'), before.main, 'main untouched');
+      assert.strictEqual(git(origin, 'rev-parse', 'main'), before.origin, 'origin untouched');
+      assert.strictEqual(await gitQueueGit(repo).rebaseInProgress(wt), true, 'the rebase is left paused in the bead\'s worktree for its session');
+      assert.strictEqual(b.status, 'in_progress');
+    });
+
+    test('AC2: the session\'s fresh handoff after resolving goes through verify to dispatch-needs-merge, never straight to land', async () => {
+      const { origin, repo, wt } = setUpPreLandConflict(root);
+      const backend = memoryBackend([withSession('bw-c', wt)]);
+      const { queue } = sessionRig(backend, repo, ['node -e "process.exit(0)"']);
+      await queue.process([...backend.all.values()]);
+      const before = { main: git(repo, 'rev-parse', 'main'), origin: git(origin, 'rev-parse', 'main') };
+
+      // The session does what the message asked: resolves, git add, the exact allowed rebase --continue, then hands off.
+      fs.writeFileSync(path.join(wt, 'shared.txt'), 'main edit + branch edit');
+      git(wt, 'add', 'shared.txt');
+      git(wt, '-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.editor=true', 'rebase', '--continue');
+      await backend.setMetadata('bw-c', 'handoff_at', new Date(Date.now() + 1000).toISOString());
+
+      // Nothing lands while the bead is dispatch-running: the queue only takes dispatch-merging.
+      assert.deepStrictEqual(await queue.process([...backend.all.values()]), []);
+
+      const verified = await verifyFinishedSession('bw-c', backend as unknown as VerifyBackend, (issue) => gitVerifyWorkspace(String(issue.metadata?.git_worktree_path)), ['node -e "process.exit(0)"']);
+      assert.strictEqual(verified?.passed, true, JSON.stringify(verified));
+      const b = backend.all.get('bw-c') as Issue;
+      assert.deepStrictEqual(dispatchLabels(b), ['dispatch-needs-merge'], 'Ready to merge: the human re-approves the changed diff');
+      assert.deepStrictEqual(await queue.process([...backend.all.values()]), [], 'Ready to merge is not Merging: still nothing lands');
+      assert.strictEqual(git(repo, 'rev-parse', 'main'), before.main, 'main untouched');
+      assert.strictEqual(git(origin, 'rev-parse', 'main'), before.origin, 'origin untouched');
+      assert.strictEqual(b.status, 'in_progress');
+    });
+
+    test('AC3: a post-rebase test failure takes the same path; spending mergeFixRetries leaves dispatch-waiting, waiting_reason conflict, failure_reason naming the test', async () => {
+      const origin = path.join(root, 'origin.git');
+      const repo = path.join(root, 'repo');
+      git(root, 'init', '-q', '--bare', '-b', 'main', origin);
+      git(root, 'init', '-q', '-b', 'main', repo);
+      git(repo, 'config', 'user.name', 'T');
+      git(repo, 'config', 'user.email', 't@example.com');
+      git(repo, 'config', 'commit.gpgsign', 'false');
+      git(repo, 'remote', 'add', 'origin', origin);
+      fs.writeFileSync(path.join(repo, 'root'), 'root');
+      git(repo, 'add', 'root');
+      git(repo, 'commit', '-q', '-m', 'add root');
+      git(repo, 'push', '-q', '-u', 'origin', 'main');
+      fs.writeFileSync(path.join(repo, '.git', 'info', 'exclude'), '.beads/\ntest-results/\n', { flag: 'a' });
+      const wt = path.join(repo, '.beads', 'worktrees', 'bw-t');
+      git(repo, 'worktree', 'add', '-q', '-b', 'bead/bw-t', wt, 'main');
+      fs.writeFileSync(path.join(wt, 't.txt'), 't');
+      git(wt, 'add', 't.txt');
+      git(wt, 'commit', '-q', '-m', 'add t.txt');
+      // main moves on without a conflict, but its change breaks this bead's test once the two are combined.
+      fs.writeFileSync(path.join(repo, 'poison.txt'), 'p');
+      git(repo, 'add', 'poison.txt');
+      git(repo, 'commit', '-q', '-m', 'main adds poison.txt');
+      git(repo, 'push', '-q', 'origin', 'main');
+      const before = git(origin, 'rev-parse', 'main');
+
+      // A real check command that fails when t.txt meets poison.txt, and records the failing test's name in the shared
+      // run log the way the repo's own test runners do (scripts/test-log.js): what `failingTests` reads back.
+      const check = path.join(root, 'check.js');
+      fs.writeFileSync(
+        check,
+        [
+          "const fs = require('fs'), path = require('path'), cp = require('child_process');",
+          "if (!(fs.existsSync('t.txt') && fs.existsSync('poison.txt'))) process.exit(0);",
+          "const git = (...a) => cp.execFileSync('git', a, { encoding: 'utf8' }).trim();",
+          "const file = path.join(path.dirname(git('rev-parse', '--path-format=absolute', '--git-common-dir')), 'test-results', 'runs.jsonl');",
+          'fs.mkdirSync(path.dirname(file), { recursive: true });',
+          "fs.appendFileSync(file, JSON.stringify({ at: new Date().toISOString(), command: 'check', commit: git('rev-parse', 'HEAD'), failingTests: ['t > breaks once poison is on main'] }) + '\\n');",
+          'process.exit(1);',
+        ].join('\n'),
+      );
+      const commands = [`node "${check.split(path.sep).join('/')}"`];
+
+      // The sealed test environment points the shared run log at a file of its own; this repo's log is wanted here.
+      const priorLog = process.env.BW_RUN_LOG_FILE;
+      delete process.env.BW_RUN_LOG_FILE;
+      try {
+        const backend = memoryBackend([withSession('bw-t', wt)]);
+        const { queue, messages } = sessionRig(backend, repo, commands, 1);
+        const first = await queue.process([...backend.all.values()]);
+
+        assert.strictEqual(first[0].kind, 'sent-back', JSON.stringify(first[0]));
+        assert.strictEqual(messages.length, 1);
+        assert.match(messages[0].text, /tests now fail: t breaks once poison is on main/);
+        assert.deepStrictEqual(dispatchLabels(backend.all.get('bw-t') as Issue), ['dispatch-running']);
+        assert.ok(fs.existsSync(path.join(wt, 'poison.txt')), 'the bead\'s own branch was rebased onto main, so its session sees the failure');
+        assert.strictEqual(git(origin, 'rev-parse', 'main'), before, 'main untouched');
+
+        // The session hands off again without fixing it (a handoff newer than the send-back's fresh start stamp), and
+        // the human merges again: the one fix is spent.
+        await backend.setMetadata('bw-t', 'handoff_at', new Date(Date.now() + 1000).toISOString());
+        await backend.relabel('bw-t', 'dispatch-merging', ['dispatch-running']);
+        const second = await queue.process([...backend.all.values()]);
+
+        assert.strictEqual(second[0].kind, 'stuck', JSON.stringify(second[0]));
+        assert.strictEqual(messages.length, 1, 'nothing more was sent');
+        const b = backend.all.get('bw-t') as Issue;
+        assert.deepStrictEqual(dispatchLabels(b), ['dispatch-waiting']);
+        assert.strictEqual(b.metadata?.[META_WAITING_REASON], 'conflict', String(b.metadata?.[META_FAILURE_REASON]));
+        assert.match(String(b.metadata?.[META_FAILURE_REASON]), /tests fail after rebasing onto main: t > breaks once poison is on main/);
+        assert.match(String(b.metadata?.[META_FAILURE_REASON]), /1 of 1 merge fixes \(beadweaver\.lite\.mergeFixRetries\)/);
+        assert.strictEqual(git(origin, 'rev-parse', 'main'), before, 'main untouched');
+      } finally {
+        if (priorLog !== undefined) {
+          process.env.BW_RUN_LOG_FILE = priorLog;
         }
-        git(dir, '-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'rebase', '--continue');
-      },
+      }
     });
-    const out = await queue.process([...backend.all.values()]);
-
-    assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
-    assert.strictEqual(resolveCalls.length, 1, 'exactly one resolution session');
-    assert.deepStrictEqual(resolveCalls[0].conflicts, ['shared.txt']);
-    assert.strictEqual(resolveCalls[0].dir, wt, 'resolved in the bead\'s own worktree, not a temporary checkout');
-    const done = backend.all.get('bw-c') as Issue;
-    assert.match(String(done.metadata?.[META_AUTO_RESOLVED_CONFLICT]), /shared\.txt/);
-    assert.strictEqual(done.status, 'closed');
-  });
-
-  test('bw-vwgq.3 AC2: a pre-land rebase conflict whose resolution does not finish goes Stuck naming the files, main untouched and the rebase aborted', async () => {
-    const { origin, repo, wt } = setUpPreLandConflict(root);
-    const before = { main: git(repo, 'rev-parse', 'main'), origin: git(origin, 'rev-parse', 'main') };
-    const backend = memoryBackend([queuedBead('bw-c', wt)]);
-    const queue = new MergeQueue({
-      backend,
-      git: gitQueueGit(repo),
-      workspaceFor: (issue) => gitVerifyWorkspace(String(issue.metadata?.git_worktree_path)),
-      commands: ['node -e "process.exit(0)"'],
-      resolveConflict: async () => undefined, // gives up: leaves the rebase paused
-    });
-    const out = await queue.process([...backend.all.values()]);
-
-    assert.strictEqual(out[0].kind, 'stuck', JSON.stringify(out[0]));
-    assert.match((out[0] as { reason: string }).reason, /conflicts in: shared\.txt.*auto-resolution attempted/s);
-    assert.strictEqual(git(repo, 'rev-parse', 'main'), before.main, 'main untouched');
-    assert.strictEqual(git(origin, 'rev-parse', 'main'), before.origin, 'origin untouched');
-    assert.throws(() => git(wt, 'rev-parse', '-q', '--verify', 'REBASE_HEAD')); // no REBASE_HEAD: the paused rebase was aborted
-    const done = backend.all.get('bw-c') as Issue;
-    assert.strictEqual(done.metadata?.[META_AUTO_RESOLVED_CONFLICT], undefined);
-    assert.strictEqual(done.status, 'in_progress', 'not merged');
   });
 });

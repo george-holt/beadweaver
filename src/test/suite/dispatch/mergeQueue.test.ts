@@ -1,9 +1,10 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { META_AUTO_RESOLVED_CONFLICT, META_BRANCH_COMMIT_COUNT, META_FAILURE_REASON, META_FIRST_COMMIT_AT, META_MERGED_COMMIT, META_PARKED_ON } from '../../../dispatch/conventions';
+import { META_BRANCH_COMMIT_COUNT, META_FAILURE_REASON, META_FIRST_COMMIT_AT, META_MERGED_COMMIT, META_PARKED_ON, META_WAITING_REASON } from '../../../dispatch/conventions';
 import { BeadEvent } from '../../../dispatch/events';
 import { MainBaselineGate } from '../../../dispatch/mainBaseline';
 import { MergeQueue, MergeQueueDeps, QueueBackend, QueueGit } from '../../../dispatch/mergeQueue';
+import type { IntegrationFailure, MergeFixOutcome } from '../../../dispatch/retry';
 import { batchRunTag } from '../../../dispatch/mergeBatch';
 import { VerifyWorkspace } from '../../../dispatch/verify';
 import { runLogEnv } from '../../../dispatch/verifyWorkspace';
@@ -166,7 +167,8 @@ suite('MergeQueue (in-memory repo)', () => {
     const b = backend.all.get('bw-f') as Issue;
     assert.deepStrictEqual(b.labels, ['dispatch-waiting']);
     assert.strictEqual(b.status, 'in_progress');
-    assert.match(String(b.metadata?.failure_reason), /rerun/);
+    // bw-eptd.8: a sole rerun failure at the queue is a post-rebase test failure, named as such.
+    assert.match(String(b.metadata?.failure_reason), /tests fail after rebasing onto main: `fail` exit 1/);
     assert.strictEqual(b.metadata?.[META_MERGED_COMMIT], undefined);
     assert.ok(repo.folderExists(wt), 'worktree kept');
     assert.ok(repo.remoteBranchExists('bead/bw-f'), 'remote branch kept');
@@ -286,7 +288,7 @@ suite('MergeQueue (in-memory repo)', () => {
       const backend = memoryBackend([bead('bw-s', wt, { metadata: meta })]);
       const out = await queueFor(backend, failing).process([...backend.all.values()]);
       assert.strictEqual(out[0].kind, 'stuck');
-      assert.match((out[0] as { reason: string }).reason, /rerun/);
+      assert.match((out[0] as { reason: string }).reason, /tests fail after rebasing onto main/);
     });
   });
 
@@ -681,100 +683,108 @@ suite('MergeQueue (in-memory repo)', () => {
       const out = await queueWith(backend).process([...backend.all.values()]);
 
       assert.strictEqual(out[0].kind, 'merged');
-      const done = backend.all.get('bw-r3') as Issue;
-      assert.strictEqual(done.metadata?.[META_AUTO_RESOLVED_CONFLICT], undefined, 'a plain rebase, not a resolution session, so nothing to mark');
     });
+  });
 
-    test('AC3/AC5: a rebase conflict a plain rebase could not resolve launches one resolution session; on success it lands and is marked auto-resolved', async () => {
-      const { dir: wt, branch } = repo.makeBead('bw-r4', 'root', 'branch edit');
+  suite('bw-eptd.8: a conflict or a post-rebase test failure goes to the bead\'s own session', () => {
+    const sentTo = () => {
+      const calls: Array<{ id: string; failure: IntegrationFailure }> = [];
+      const fixInSession = async (issue: Issue, failure: IntegrationFailure): Promise<MergeFixOutcome> => {
+        calls.push({ id: issue.id, failure });
+        return { sent: true, attempt: 1, via: 'message' };
+      };
+      return { calls, fixInSession };
+    };
+
+    test('a squash conflict a plain rebase cannot clear is sent to the session once, the rebase left paused for it; main untouched, a conflict event recorded', async () => {
+      const { dir: wt } = repo.makeBead('bw-r4', 'root', 'branch edit');
       repo.commitMain('root', 'main edit');
       const before = repo.mainSha();
-      const calls: { conflicts: readonly string[]; dir: string }[] = [];
+      const { calls, fixInSession } = sentTo();
       const recorded: Array<[string, BeadEvent]> = [];
       const events = { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) };
       const backend = memoryBackend([bead('bw-r4', wt)]);
-      const out = await queueWith(backend, {
-        events,
-        resolveConflict: async (_issue, conflicts, dir) => {
-          calls.push({ conflicts, dir });
-          repo.finishPausedRebase(dir);
-        },
-      }).process([...backend.all.values()]);
+      const out = await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, events, fixInSession }).process([...backend.all.values()]);
 
-      assert.strictEqual(out[0].kind, 'merged');
-      assert.strictEqual(calls.length, 1, 'exactly one resolution session');
-      assert.deepStrictEqual(calls[0].conflicts, ['root']);
-      assert.strictEqual(calls[0].dir, wt);
-      assert.notStrictEqual(repo.mainSha(), before);
-      const done = backend.all.get('bw-r4') as Issue;
-      assert.match(String(done.metadata?.[META_AUTO_RESOLVED_CONFLICT]), /root/);
-      // bw-vzhd.12: the conflict is recorded as soon as it's found, before the resolution session runs, and conflict-resolved follows once it lands.
-      // step events (bw-ajwn.3: re-verify, rebase, resolve-conflict, squash, push, close) are covered by their own tests; filtered out here.
-      assert.deepStrictEqual(
-        recorded.filter(([, e]) => e.kind !== 'step'),
-        [
-          ['bw-r4', { kind: 'conflict', files: ['root'] }],
-          ['bw-r4', { kind: 'conflict-resolved', files: ['root'] }],
-          ['bw-r4', { kind: 'state', to: 'merged' }],
-        ],
-      );
+      assert.deepStrictEqual(out[0], { kind: 'sent-back', id: 'bw-r4', reason: 'rebase onto main conflicts in: root' });
+      assert.deepStrictEqual(calls, [{ id: 'bw-r4', failure: { kind: 'conflict', files: ['root'] } }]);
+      assert.strictEqual(await repo.git.rebaseInProgress(wt), true, 'left paused for the session to finish');
+      assert.strictEqual(repo.mainSha(), before);
+      assert.strictEqual(repo.originMainSha(), before);
+      assert.deepStrictEqual(recorded.filter(([, e]) => e.kind !== 'step'), [['bw-r4', { kind: 'conflict', files: ['root'] }]], 'no failed state: it did not wait on the human');
     });
 
-    test('AC4: a resolution session that does not finish the rebase aborts it and goes Stuck naming the files, main untouched, worktree clean', async () => {
+    test('a refused send (budget spent) aborts the rebase and waits on the human: conflict, failure_reason naming the files and why', async () => {
       const { dir: wt } = repo.makeBead('bw-r5', 'root', 'branch edit');
       repo.commitMain('root', 'main edit');
       const before = repo.mainSha();
       const backend = memoryBackend([bead('bw-r5', wt)]);
-      const out = await queueWith(backend, { resolveConflict: async () => undefined /* gives up */ }).process([...backend.all.values()]);
-
-      assert.strictEqual(out[0].kind, 'stuck');
-      assert.match((out[0] as { reason: string }).reason, /conflicts in: root.*auto-resolution attempted/s);
-      assert.strictEqual(repo.mainSha(), before);
-      assert.strictEqual(repo.originMainSha(), before);
-      assert.strictEqual(await repo.git.rebaseInProgress(wt), false, 'aborted, not left mid-rebase');
-      const b = backend.all.get('bw-r5') as Issue;
-      assert.strictEqual(b.metadata?.[META_AUTO_RESOLVED_CONFLICT], undefined);
-    });
-
-    test('bw-jbnb.5 resolver output: a resolution session that does not finish puts its exit code, output tail and log path in failure_reason', async () => {
-      const { dir: wt } = repo.makeBead('bw-r5o', 'root', 'branch edit');
-      repo.commitMain('root', 'main edit');
-      const backend = memoryBackend([bead('bw-r5o', wt)]);
-      const out = await queueWith(backend, {
-        resolveConflict: async () => ({ exitCode: 0, outputTail: 'the Write to root was denied', logPath: 'C:/repo/.git/beadweaver/verify-logs/bw-r5o/x-resolve-conflict.log' }),
+      const out = await new MergeQueue({
+        backend,
+        git: repo.git,
+        workspaceFor: repo.workspaceFor,
+        commands: PASS,
+        fixInSession: async () => ({ sent: false, reason: 'budget-spent', message: 'bw-r5 has used 2 of 2 merge fixes (beadweaver.lite.mergeFixRetries)' }),
       }).process([...backend.all.values()]);
 
       assert.strictEqual(out[0].kind, 'stuck');
-      const reason = String((backend.all.get('bw-r5o') as Issue).metadata?.[META_FAILURE_REASON]);
-      assert.match(reason, /conflicts in: root.*auto-resolution attempted/s);
-      assert.match(reason, /resolver exited 0 without finishing the rebase/);
-      assert.match(reason, /the Write to root was denied/);
-      assert.match(reason, /C:\/repo\/\.git\/beadweaver\/verify-logs\/bw-r5o\/x-resolve-conflict\.log/);
+      const b = backend.all.get('bw-r5') as Issue;
+      assert.deepStrictEqual(b.labels, ['dispatch-waiting']);
+      assert.strictEqual(b.metadata?.[META_WAITING_REASON], 'conflict');
+      assert.match(String(b.metadata?.[META_FAILURE_REASON]), /conflicts in: root; not sent to its session: bw-r5 has used 2 of 2 merge fixes/);
+      assert.strictEqual(await repo.git.rebaseInProgress(wt), false, 'aborted, worktree clean');
+      assert.strictEqual(repo.mainSha(), before);
     });
 
-    test('AC4: a rebase conflict with no resolveConflict configured aborts it and goes Stuck immediately, main untouched', async () => {
+    test('with no fixInSession configured a conflict waits on the human at once, the rebase aborted', async () => {
       const { dir: wt } = repo.makeBead('bw-r6', 'root', 'branch edit');
       repo.commitMain('root', 'main edit');
       const before = repo.mainSha();
       const recorded: Array<[string, BeadEvent]> = [];
       const events = { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) };
       const backend = memoryBackend([bead('bw-r6', wt)]);
-      const out = await queueWith(backend, { events }).process([...backend.all.values()]); // no resolveConflict dep
+      const out = await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, events }).process([...backend.all.values()]);
 
       assert.strictEqual(out[0].kind, 'stuck');
-      assert.match((out[0] as { reason: string }).reason, /conflicts in: root/);
       assert.strictEqual(repo.mainSha(), before);
       assert.strictEqual(await repo.git.rebaseInProgress(wt), false);
-      // bw-vzhd.12: the conflict is still recorded even when there is no resolution session to attempt it, before the stuck state event.
-      // bw-vwgq.2: the state event carries the stuck reason too.
-      // step events (bw-ajwn.3: re-verify, squash, rebase, close) are covered by their own tests; filtered out here.
+      assert.strictEqual((backend.all.get('bw-r6') as Issue).metadata?.[META_WAITING_REASON], 'conflict');
       assert.deepStrictEqual(
         recorded.filter(([, e]) => e.kind !== 'step'),
         [
           ['bw-r6', { kind: 'conflict', files: ['root'] }],
-          ['bw-r6', { kind: 'state', to: 'failed', reason: 'merge queue could not land bw-r6: rebase conflicts in: root' }],
+          ['bw-r6', { kind: 'state', to: 'failed', reason: 'merge queue check failed: rebase onto main conflicts in: root' }],
         ],
       );
+    });
+
+    test('a pre-land test failure (sole failing check: rerun) is sent to the session as a test failure; main untouched', async () => {
+      const { dir: wt } = repo.makeBead('bw-t1', 't1.txt');
+      const before = repo.mainSha();
+      const { calls, fixInSession } = sentTo();
+      const backend = memoryBackend([bead('bw-t1', wt)]);
+      const workspaceFor = (issue: Issue): VerifyWorkspace | undefined => {
+        const ws = repo.workspaceFor(issue);
+        return ws && { ...ws, failingTests: async () => ['suite > breaks on main'] };
+      };
+      const out = await new MergeQueue({ backend, git: repo.git, workspaceFor, commands: failing, fixInSession }).process([...backend.all.values()]);
+
+      assert.strictEqual(out[0].kind, 'sent-back', JSON.stringify(out[0]));
+      assert.strictEqual(calls.length, 1);
+      assert.strictEqual(calls[0].failure.kind, 'tests');
+      assert.deepStrictEqual((calls[0].failure as { tests: string[] }).tests, ['suite > breaks on main']);
+      assert.strictEqual(repo.mainSha(), before);
+    });
+
+    test('a pre-land failure that is not integration (acceptance) is never sent to the session', async () => {
+      const { dir: wt } = repo.makeBead('bw-t2', 't2.txt');
+      const { calls, fixInSession } = sentTo();
+      const backend = memoryBackend([bead('bw-t2', wt, { acceptanceCriteria: '1. it works\n2. also this' })]);
+      const out = await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, fixInSession }).process([...backend.all.values()]);
+
+      assert.strictEqual(out[0].kind, 'stuck');
+      assert.deepStrictEqual(calls, []);
+      assert.strictEqual((backend.all.get('bw-t2') as Issue).metadata?.[META_WAITING_REASON], 'checks-failed');
     });
   });
 

@@ -57,9 +57,9 @@ export type BeadEvent =
   | { kind: 'state'; to: StateEventTo; reason?: string }
   /** A stale or missing `node_modules` was repaired with `npm ci` (bw-ayun); `ok: false` means the install itself failed. */
   | { kind: 'dependency-repair'; context: 'verify' | 'session'; ok: boolean; detail: string }
-  /** The merge queue auto-resolved a rebase conflict in `files` before landing (bw-hvjk); the bead's own `auto_resolved_conflict` metadata carries the same files. */
+  /** Read only since bw-eptd.8, for older logs: bw-hvjk's resolver auto-resolved a rebase conflict in `files` before landing. Never written. */
   | { kind: 'conflict-resolved'; files: string[] }
-  /** The merge queue found a rebase conflict in `files` while landing, before any resolution session attempts it (bw-vzhd.12); a `conflict-resolved` event for the same files follows if a resolution session finishes the rebase. */
+  /** The merge queue found a rebase conflict in `files` while landing (bw-vzhd.12), before sending it to the bead's own session (bw-eptd.8). */
   | { kind: 'conflict'; files: string[] }
   /** A self-reported phase (bw-ajwn, docs/design/progress.md); `ac`/`behavior` place a `red`/`green` on the <AC>.<behavior> numbering, `name` is a free-text label. */
   | { kind: 'phase'; phase: PhaseName; ac?: number; behavior?: number; name?: string }

@@ -43,12 +43,13 @@ test('shot 4: dispatched, running and verify-pass', () => {
   assert.match(r.failures[0], /expected a verify-pass event for a/);
 });
 
-test('shot 5: one bead conflicts, is resolved and merges', () => {
-  const ok = [...ev('a', 'dispatched', 'merged'), ...ev('b', 'dispatched', 'conflict', 'conflict-resolved', 'merged')];
+test('shot 5 (bw-eptd.8): one bead conflicts, its session fixes it, the fix is verified again, and it merges', () => {
+  const ok = [...ev('a', 'dispatched', 'verify-pass', 'merged'), ...ev('b', 'dispatched', 'verify-pass', 'conflict', 'running', 'verify-pass', 'merged')];
   assert.strictEqual(checkShotEvents(5, ok).ok, true);
-  const r = checkShotEvents(5, [...ev('a', 'merged'), ...ev('b', 'conflict', 'merged')]);
+  // Landing straight from the conflict, with no verify after it, is exactly what the shot must not show.
+  const r = checkShotEvents(5, [...ev('a', 'merged'), ...ev('b', 'verify-pass', 'conflict', 'merged')]);
   assert.strictEqual(r.ok, false);
-  assert.match(r.failures[0], /conflict-resolved/);
+  assert.match(r.failures[0], /conflict, then verify-pass, then merged/);
 });
 
 test('shot 7: verify-pass, then merged', () => {

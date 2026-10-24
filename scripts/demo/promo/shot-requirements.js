@@ -62,12 +62,16 @@ const REQUIREMENTS = {
   },
   // The ask, answered, then Ready to merge.
   4: (events) => everyBeadHas(events, ['dispatched', 'running', 'verify-pass']),
-  // One bead conflicts on landing, a session resolves it, and it merges.
+  // One bead conflicts on landing, its own session fixes it, the fix is verified again, and it merges (bw-eptd.8).
   5: (events) => {
-    const want = ['conflict', 'conflict-resolved', 'merged'];
     const beads = [...byBead(events)];
-    if (beads.some(([, seen]) => want.every((k) => seen.includes(k)))) return [];
-    return [`expected one bead with ${want.join(', ')} events; got ${JSON.stringify(Object.fromEntries(beads))}`];
+    const fixed = ([, seen]) => {
+      const conflict = seen.indexOf('conflict');
+      const verified = seen.indexOf('verify-pass', conflict);
+      return conflict !== -1 && verified !== -1 && seen.indexOf('merged', verified) !== -1;
+    };
+    if (beads.some(fixed)) return [];
+    return [`expected one bead with conflict, then verify-pass, then merged events; got ${JSON.stringify(Object.fromEntries(beads))}`];
   },
   // The decision screen's Merge, after verify. Verify happens before a recorded take starts (getting to Ready to merge
   // is shot 2's footage), so events.json need not hold verify-pass; the dry run asserts "Verified" on the decision

@@ -1,7 +1,21 @@
 /** Retry a failed verify in the same session (docs/design/conventions.md#retry-bw-rdcs5). No `vscode` import. */
 
 import { IssueBackend, MessageResult } from '../backend/types';
-import { isDispatchLabel, isFailureWait, LABEL_RUNNING, LABEL_WAITING, META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_FAILURE_REASON, META_RETRY_COUNT, noSessionMessage, META_VERIFY, waitingLabelOf } from './conventions';
+import {
+  isDispatchLabel,
+  isFailureWait,
+  LABEL_MERGING,
+  LABEL_RUNNING,
+  LABEL_WAITING,
+  META_DISPATCH_SESSION,
+  META_DISPATCH_STARTED_AT,
+  META_FAILURE_REASON,
+  META_MERGE_FIX_COUNT,
+  META_RETRY_COUNT,
+  noSessionMessage,
+  META_VERIFY,
+  waitingLabelOf,
+} from './conventions';
 import { verifyLogPathOf } from './verify';
 
 export type RetryBackend = Pick<IssueBackend, 'show' | 'relabel' | 'setMetadata'>;
@@ -109,4 +123,77 @@ export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<Re
     return refuse('start-failed', `could not resume the session of ${id}: ${err instanceof Error ? err.message : String(err)}`);
   }
   return { retried: true, attempt, via: 'resume' };
+}
+
+/**
+ * What the merge queue sends back to the bead's session (bw-eptd.8): a rebase onto main that conflicts in `files` (the
+ * rebase is left paused in the bead's worktree), or tests that fail once the branch is rebased onto main (`tests` names
+ * them when the run log did; `detail` is the check's own words).
+ */
+export type IntegrationFailure = { kind: 'conflict'; files: string[] } | { kind: 'tests'; tests: string[]; detail: string };
+
+/** The failure in one line, as `failure_reason` and the queue's report name it. */
+export function describeIntegrationFailure(f: IntegrationFailure): string {
+  return f.kind === 'conflict' ? `rebase onto main conflicts in: ${f.files.join(', ')}` : `tests fail after rebasing onto main: ${f.tests.length > 0 ? f.tests.join(', ') : f.detail}`;
+}
+
+/** The text typed into the session. `git -c core.editor=true rebase --continue` is exactly the rule permissions.ts allows. */
+export function mergeFixPrompt(f: IntegrationFailure): string {
+  const after = 'Then rerun the tests, commit any fix, and write the handoff again: the changed diff goes back to the human for approval before it lands.';
+  return f.kind === 'conflict'
+    ? `The merge queue could not land this bead: rebasing it onto main conflicts in: ${f.files.join(', ')}. The rebase is paused in this worktree. Resolve each conflict keeping both what main changed and what this bead is for, git add the files, and run git -c core.editor=true rebase --continue exactly as written (repeat if it stops on a later commit). ${after}`
+    : `The merge queue rebased this branch onto current main, and the tests now fail: ${f.tests.length > 0 ? f.tests.join(', ') : f.detail}. Fix them in this worktree. ${after}`;
+}
+
+export interface MergeFixDeps extends Omit<RetryDeps, 'retries'> {
+  /** `beadweaver.lite.mergeFixRetries`, read at each decision. */
+  retries(): number;
+}
+
+export type MergeFixOutcome = { sent: true; attempt: number; via: 'message' | 'resume' } | { sent: false; reason: 'budget-spent' | 'no-session' | 'no-worktree' | 'start-failed'; message: string };
+
+/**
+ * Send a merge-queue integration failure into the bead's own session (bw-eptd.8), C4's mechanism (`retryFailedVerify`)
+ * under its own budget: records the attempt in `merge_fix_count` and a fresh `dispatch_started_at`, relabels
+ * `dispatch-merging` to `dispatch-running`, then types the failure into the live session or resumes `dispatch_session`
+ * in a hidden terminal. The session's next handoff is verified like any other and lands only through Ready to merge
+ * again. A refusal leaves the bead `dispatch-merging` and its count unchanged; the queue then makes it wait on the human.
+ */
+export async function sendMergeFix(id: string, failure: IntegrationFailure, deps: MergeFixDeps): Promise<MergeFixOutcome> {
+  const issue = await deps.backend.show(id);
+  const meta = issue.metadata ?? {};
+  const spent = Number(text(meta[META_MERGE_FIX_COUNT]) || '0');
+  const budget = deps.retries();
+  if (!(spent < budget)) {
+    return { sent: false, reason: 'budget-spent', message: `${id} has used ${Number.isFinite(spent) ? spent : '?'} of ${budget} merge fixes (beadweaver.lite.mergeFixRetries)` };
+  }
+  const session = text(meta[META_DISPATCH_SESSION]);
+  if (!SESSION_ID.test(session)) {
+    return { sent: false, reason: 'no-session', message: noSessionMessage(id, meta) };
+  }
+  const cwd = text(meta.git_worktree_path);
+  if (cwd === '') {
+    return { sent: false, reason: 'no-worktree', message: `${id} records no git_worktree_path to resume in` };
+  }
+  const prompt = inert(mergeFixPrompt(failure));
+  const attempt = spent + 1;
+  await deps.backend.setMetadata(id, META_MERGE_FIX_COUNT, String(attempt));
+  await deps.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString());
+  await deps.backend.relabel(id, LABEL_RUNNING, (issue.labels ?? []).filter((l) => isDispatchLabel(l) && l !== LABEL_RUNNING));
+  try {
+    const typed = await deps.message(id, prompt);
+    if (typed.sent) {
+      return { sent: true, attempt, via: 'message' };
+    }
+    deps.openTerminal(id, `claude ${deps.permissionFlags(id)} --resume ${session} "${prompt}"`, cwd);
+  } catch (err) {
+    await deps.backend.relabel(id, LABEL_MERGING, [LABEL_RUNNING]);
+    await deps.backend.setMetadata(id, META_MERGE_FIX_COUNT, String(spent));
+    const prior = meta[META_DISPATCH_STARTED_AT];
+    if (typeof prior === 'string') {
+      await deps.backend.setMetadata(id, META_DISPATCH_STARTED_AT, prior);
+    }
+    return { sent: false, reason: 'start-failed', message: `could not reach the session of ${id}: ${err instanceof Error ? err.message : String(err)}` };
+  }
+  return { sent: true, attempt, via: 'resume' };
 }

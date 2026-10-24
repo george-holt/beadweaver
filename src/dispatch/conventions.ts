@@ -306,11 +306,10 @@ export const META_BRANCH_COMMIT_COUNT = 'branch_commit_count';
 export const META_MERGED_UNVERIFIED = 'merged_unverified';
 
 /**
- * metadata key recording that the merge queue auto-resolved a rebase conflict before landing this bead (bw-hvjk):
- * JSON `{"files": [...], "at": "<iso>"}`. Absent on a bead that landed without one. A companion `conflict-resolved`
- * event (events.ts) carries the same files, so the cockpit can show it happened without parsing this metadata.
+ * metadata key counting how many times the merge queue sent a rebase conflict or a post-rebase test failure back to
+ * the bead's own session (bw-eptd.8); `beadweaver.lite.mergeFixRetries` is the budget. Kept until the bead closes.
  */
-export const META_AUTO_RESOLVED_CONFLICT = 'auto_resolved_conflict';
+export const META_MERGE_FIX_COUNT = 'merge_fix_count';
 
 /**
  * metadata key holding the human's approval of the bead's [review] criteria, recorded by Merge (bw-puwb.1): a JSON

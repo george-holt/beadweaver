@@ -59,9 +59,9 @@ function addReadyBeads(demo, count, prefix) {
 /**
  * Two ready beads whose scripted sessions both write the SAME file (`shared_feature.py`, scripts/demo/fake-session.js's
  * `BW_FAKE_SHARED_EDIT` knob) with different content, so the second one conflicts when the merge queue rebases its
- * branch onto main after the first has merged (bw-vzhd.13 promo shot 5). The bead descriptions below are what a
- * conflict-resolution session's prompt (conflictResolutionPrompt, src/dispatch/conflictResolution.ts) reads to
- * understand each side's intent; the actual conflicting edit is injected by the scripted session, not by this seed.
+ * branch onto main after the first has merged (bw-vzhd.13 promo shot 5). The bead descriptions below say what each
+ * side is for, as a real bead session fixing the conflict would read them (bw-eptd.8); the actual conflicting edit is
+ * injected by the scripted session, not by this seed.
  */
 function addConflictPair(demo, idA, idB) {
   addBead(demo, {

@@ -2,27 +2,22 @@
 'use strict';
 
 /*
- * A scripted stand-in for the merge queue's conflict-resolution session (bw-hvjk AC3,
- * src/dispatch/conflictResolution.ts's `resolveConflictWithAgent`), for the promo capture scenarios
- * (bw-vzhd.13, scripts/demo/promo/). `resolveConflictWithAgent` spawns `claude -p <flags> "<prompt>"`
- * with no `--session-id`/`--resume` in a bead's own worktree while a rebase it started is paused on a
- * conflict; scripts/demo/fake-claude.js recognises that shape (no `/bw-dispatch` prompt, no `--resume`)
- * and runs this instead of fake-session.js's dispatch flow.
+ * What a scripted bead session does when the merge queue sends it a rebase conflict (bw-eptd.8, for the promo
+ * capture scenarios, bw-vzhd.13, scripts/demo/promo/): the queue leaves the rebase paused in the bead's own
+ * worktree and resumes the bead's session (`claude --resume <id> "<the conflict>"`); scripts/demo/fake-claude.js
+ * sees a resume in a worktree that is mid-rebase and runs this first, then hands off again as fake-session.js does.
  *
  * Mid `git rebase`, `ours` is the base the branch is being replayed onto (main) and `theirs` is the
  * commit being replayed (the bead's own change) -- see git-rebase(1), "the meaning of ours and theirs
- * has been swapped" for rebase. Keeping `--theirs` preserves the bead's own intent, which is what the
- * real resolution session's prompt asks for, without needing to understand either side's actual diff.
- * Never aborts: a rebase this cannot finish is left exactly as it is, same as the real session's prompt
- * instructs, so the merge queue's own re-check decides whether it was resolved.
+ * has been swapped" for rebase. Keeping `--theirs` preserves the bead's own intent, without needing to
+ * understand either side's actual diff (the real session is asked to keep both sides' intent).
+ * Never aborts: a rebase this cannot finish is left exactly as it is, and the session's handoff then
+ * fails (handoff.js refuses an unclean worktree), so verify, not this, decides.
  *
- * `rebaseInProgress` here checks the `.git/rebase-merge`/`.git/rebase-apply` directory, NOT (only)
- * `git rev-parse --verify REBASE_HEAD` the way `gitQueueGit.rebaseInProgress` (src/dispatch/mergeGit.ts)
- * does: real git (confirmed 2.51.0, Windows) leaves the loose `REBASE_HEAD` ref in place even after a
- * rebase finishes cleanly -- only the rebase-merge/rebase-apply directory is actually removed -- so that
- * check alone would make this resolver (and the production code it stands in for) loop needlessly, or
- * think a successful resolution never finished. See fake-conflict-session.test.js and promoShot5.demo.ts
- * for the full finding; this file works around it locally rather than changing the production check.
+ * `rebaseInProgress` here checks the `.git/rebase-merge`/`.git/rebase-apply` directory, NOT
+ * `git rev-parse --verify REBASE_HEAD`: real git (confirmed 2.51.0, Windows) leaves the loose `REBASE_HEAD`
+ * ref in place even after a rebase finishes cleanly -- only the rebase-merge/rebase-apply directory is
+ * actually removed. `gitQueueGit.rebaseInProgress` (src/dispatch/mergeGit.ts) checks the directory too.
  */
 
 const { spawnSync } = require('node:child_process');

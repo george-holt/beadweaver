@@ -3,8 +3,9 @@
  * work on `main`. Beads the human merged (`dispatch-merging`) are processed one at a time: the
  * refinery check reruns against current main, the branch is squash-merged with the handoff summary
  * as the message and pushed, `merged_commit` is recorded, the bead closed, and its branch and
- * worktree removed. Any failure leaves `main` untouched and the bead `dispatch-waiting` (retries
- * are bw-rdcs.5). Git, bd and the checkout are injected.
+ * worktree removed. Any failure leaves `main` untouched. A rebase conflict or a test failing after
+ * the rebase goes back to the bead's own session first (bw-eptd.8, `fixInSession`); anything else,
+ * or a spent budget, leaves the bead `dispatch-waiting`. Git, bd and the checkout are injected.
  */
 
 import { Issue, IssueBackend } from '../backend/types';
@@ -17,7 +18,6 @@ import {
   LABEL_WAITING,
   markCleanupPending,
   markWaiting,
-  META_AUTO_RESOLVED_CONFLICT,
   META_BRANCH_COMMIT_COUNT,
   META_FAILURE_REASON,
   META_FIRST_COMMIT_AT,
@@ -29,9 +29,9 @@ import {
   unapprovedReviewCriteria,
   WaitingReason,
 } from './conventions';
-import type { ResolutionReport } from './conflictResolution';
 import { boundReason, type EventSink } from './events';
 import { MainBaselineGate, parkable } from './mainBaseline';
+import { describeIntegrationFailure, type IntegrationFailure, type MergeFixOutcome } from './retry';
 import { checkBead, CheckResult, reviewCriteriaOf, VerifyResult, VerifyWorkspace } from './verify';
 import type { RunTag } from './verifyWorkspace';
 
@@ -64,8 +64,8 @@ export type LandResult = { ok: true; commit: string; warning?: string } | { ok: 
 
 /**
  * `rebaseOntoMain`'s outcome (bw-hvjk). `ok: false` with a non-empty `conflicts` means the rebase is left paused
- * there, git's own conflict markers in place, for a resolution session to finish -- it is deliberately not
- * aborted. `ok: false` with no conflicts is some other failure (a dirty worktree, a failed fetch, or the rebase
+ * there, git's own conflict markers in place, for the bead's own session to finish (bw-eptd.8) -- it is deliberately
+ * not aborted. `ok: false` with no conflicts is some other failure (a dirty worktree, a failed fetch, or the rebase
  * itself erroring for a reason that leaves no conflict markers); nothing is left in progress.
  */
 export type RebaseResult = { ok: true } | { ok: false; reason: string; conflicts: string[] };
@@ -94,13 +94,14 @@ export interface QueueGit {
   /** Remove this bead's verify-run logs (`verifyLogDir`, bw-fgum); a bead with none is fine. */
   removeVerifyLogs(id: string): Promise<void>;
   /**
-   * Land recovery (bw-hvjk, AC2/AC3): rebase `branch`'s own worktree (`dir`, must be clean) onto freshly fetched
+   * Land recovery (bw-hvjk, AC2; bw-eptd.8): rebase `branch`'s own worktree (`dir`, must be clean) onto freshly fetched
    * origin main, in place -- the branch's tip moves to carry its commits replayed on current main. Called when
    * `land` failed because the squash itself conflicted (a plain sequential rebase can succeed where a single
-   * whole-diff squash merge does not): the next `land` call sees the rebased tip.
+   * whole-diff squash merge does not), and before a conflict or a post-rebase test failure goes back to the bead's
+   * session, so the session works on the rebased branch.
    */
   rebaseOntoMain(branch: string, dir: string): Promise<RebaseResult>;
-  /** Whether `dir` is still paused mid-rebase (unresolved conflicts left by `rebaseOntoMain`, or a resolution session that did not finish). */
+  /** Whether `dir` is still paused mid-rebase (unresolved conflicts left by `rebaseOntoMain`). */
   rebaseInProgress(dir: string): Promise<boolean>;
   /** Abort a rebase paused in `dir`, restoring its branch to the tip it had before `rebaseOntoMain`; a no-op if none is in progress. */
   abortRebase(dir: string): Promise<void>;
@@ -140,7 +141,7 @@ export interface MergeQueueDeps {
   commands: readonly string[];
   /** Called with a line for each bead that merged, went stuck, or could not be cleaned up. */
   report?(message: string): void;
-  /** The cockpit event log (bw-vayz.3): a `state` event when a bead is merged or stuck, `conflict` when a rebase conflict is found (bw-vzhd.12), and `conflict-resolved` for AC5. */
+  /** The cockpit event log (bw-vayz.3): a `state` event when a bead is merged or stuck, and `conflict` when a rebase conflict is found (bw-vzhd.12). */
   events?: EventSink;
   /**
    * How many times a land rejected because `main` moved is retried (bw-hvjk, AC1); default 3
@@ -148,15 +149,13 @@ export interface MergeQueueDeps {
    */
   landRetries?(): number;
   /**
-   * Launch one resolution session scoped to `conflicts`, in `dir`, and wait for it to exit (bw-hvjk, AC3): it
-   * investigates both sides (the bead's own description and handoff summary are its intent; `git log`/`git
-   * show` on main covers the other side), resolves the conflicting files, `git add`s them and runs `git rebase
-   * --continue` itself -- repeating if a later commit then conflicts too. Never pushes, merges or closes (its
-   * own narrower permission set, independent of the bead session's). Never throws (best effort): the queue
-   * decides whether it worked by re-checking `git.rebaseInProgress` afterward, not this call's return.
-   * Undefined: a rebase conflict always goes straight to Stuck (no auto-resolution configured).
+   * Send a rebase conflict (the rebase left paused in the bead's worktree) or a post-rebase test failure into the
+   * bead's own session (bw-eptd.8, retry.ts `sendMergeFix`): on `sent` the bead is `dispatch-running` again and its
+   * next handoff goes through verify to Ready to merge, never straight to land. A refusal (a spent
+   * `beadweaver.lite.mergeFixRetries`, no session) leaves it `dispatch-merging` for the queue to make it wait on
+   * the human. Undefined: every integration failure waits on the human at once.
    */
-  resolveConflict?(issue: Issue, conflicts: readonly string[], dir: string): Promise<ResolutionReport | void>;
+  fixInSession?(issue: Issue, failure: IntegrationFailure): Promise<MergeFixOutcome>;
   /**
    * Main's own test baseline (bw-eptd.9): what is already failing on `main` itself, keyed by `git.mainSha()`.
    * Absent: a re-check whose only failing check is `rerun` always goes straight to Stuck, same as before this
@@ -176,6 +175,8 @@ export type QueueOutcome =
   | { kind: 'cleanup-pending'; id: string; commit: string; message: string }
   | { kind: 'stuck'; id: string; reason: string }
   | { kind: 'parked'; id: string; mainSha: string }
+  /** A conflict or post-rebase test failure went back to the bead's own session (bw-eptd.8); `reason` names the files or tests. */
+  | { kind: 'sent-back'; id: string; reason: string }
   | { kind: 'error'; id: string; message: string };
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
@@ -388,28 +389,30 @@ export class MergeQueue {
     const dir = text(meta.git_worktree_path);
 
     const result = await this.reverify(issue, ws);
-    let preLandAutoResolved: string[] | undefined;
     if (!result.passed) {
-      // bw-vwgq.3: this check already rebases onto main (in a temporary checkout) before anything else runs, so a
-      // conflicting branch usually fails right here rather than at the squash below -- give it the same rebase/
-      // resolve/reverify recovery `landWithRecovery` gives a squash conflict, but only when a rebase conflict is
-      // the *only* thing that failed; any other failure (acceptance, rerun, ...) goes straight to Stuck as before.
+      // This check already rebases onto main (in a temporary checkout) before anything else runs (bw-vwgq.3), so a
+      // conflicting branch, or one whose tests fail on top of current main, fails right here rather than at the
+      // squash below. When that is the *only* failure it is an integration failure (bw-eptd.8): rebased in the
+      // bead's own worktree and sent back to its session. Any other failure goes straight to Stuck as before.
       const failed = result.checks.filter((c) => !c.ok);
-      if (failed.length !== 1 || failed[0].name !== 'rebase' || dir === '') {
-        const parked = await this.tryPark(issue, failed);
-        if (parked) {
-          return parked;
-        }
-        return this.stuck(issue, `merge queue check failed: ${result.reason ?? result.label}`, JSON.stringify({ ...result, at: new Date().toISOString() }), result.waitingReason);
+      const parked = await this.tryPark(issue, failed);
+      if (parked) {
+        return parked;
       }
-      const resolved = await this.rebaseAndResolve(issue, branch, dir, ws);
-      if (!resolved.ok) {
-        return this.stuck(issue, `merge queue check failed: ${resolved.reason}`, JSON.stringify({ ...result, at: new Date().toISOString() }), 'conflict');
+      const record = JSON.stringify({ ...result, at: new Date().toISOString() });
+      if (failed.length !== 1 || (failed[0].name !== 'rebase' && failed[0].name !== 'rerun') || dir === '') {
+        return this.stuck(issue, `merge queue check failed: ${result.reason ?? result.label}`, record, result.waitingReason);
       }
-      preLandAutoResolved = resolved.autoResolvedConflicts;
+      const integrated = await this.integrate(issue, branch, dir, ws, failed[0].name === 'rerun' ? failed[0] : undefined, record);
+      if (!integrated.ok) {
+        return integrated.outcome;
+      }
     }
 
     const landing = await this.landWithRecovery(issue, branch, message, ws, dir);
+    if ('outcome' in landing) {
+      return landing.outcome;
+    }
     if (!landing.landed) {
       // Recovery (bw-buqh): "adds nothing to main" with no merged_commit recorded means either this exact
       // branch already landed and crashed before the stamp, or (rarely) something else put identical content
@@ -431,18 +434,13 @@ export class MergeQueue {
     if (!(await git.isOnMain(landing.commit))) {
       throw new Error(`${id}: squash commit ${landing.commit} is not on main after landing; branch and worktree kept`);
     }
-    const autoResolvedConflicts = [...(preLandAutoResolved ?? []), ...(landing.autoResolvedConflicts ?? [])];
-    if (autoResolvedConflicts.length > 0) {
-      await backend.setMetadata(id, META_AUTO_RESOLVED_CONFLICT, JSON.stringify({ files: autoResolvedConflicts, at: new Date().toISOString() }));
-      await this.deps.events?.record(id, { kind: 'conflict-resolved', files: autoResolvedConflicts });
-    }
     return this.finish(issue, landing.commit, landing.warning);
   }
 
   /**
    * `checkBead`, wrapped in a `re-verify` step started/ended pair (bw-ajwn.3, docs/design/progress.md): the one
    * place every refinery check in this file goes through, so the bead's timeline shows an observed entry for
-   * each one -- the first check in `one()` and the two re-checks `rebaseAndResolve` runs after a rebase.
+   * each one -- the first check in `one()` and the re-check `integrate` runs after a rebase.
    */
   private async reverify(issue: Issue, ws: VerifyWorkspace) {
     const id = issue.id;
@@ -455,51 +453,77 @@ export class MergeQueue {
   }
 
   /**
-   * Rebase `branch` onto main in its own worktree (`dir`) and, if that itself conflicts, hand it to one
-   * resolution session (bw-hvjk's land-recovery step 2/3, bw-vwgq.3's pre-land step reuse it the same way): `ok:
-   * true` means `dir`'s branch tip is now rebased cleanly and re-verified (`autoResolvedConflicts` set only when a
-   * resolution session, not a plain rebase, did the work); `ok: false` means `main` is untouched and any paused
-   * rebase in `dir` has been aborted.
+   * Rebase `branch` onto main in its own worktree (`dir`) and settle what that leaves (bw-hvjk's land recovery,
+   * bw-vwgq.3's pre-land step, bw-eptd.8): `ok: true` means `dir`'s branch tip is now rebased cleanly and passes the
+   * re-check, so landing can go on. Otherwise `main` is untouched and `outcome` says where the bead went: a conflict
+   * (the rebase left paused for the session) or tests failing on the rebased tip are sent back to the bead's own
+   * session (`sent-back`); a refusal, or any other failure, makes it wait on the human, a paused rebase aborted first.
+   * `rerun`: the pre-land check's own failed rerun, already run on this same rebase in a temporary checkout, so it
+   * is sent as it is rather than run a second time. `record`: that check's verify record, kept on a Stuck bead.
    */
-  private async rebaseAndResolve(
+  private async integrate(
     issue: Issue,
     branch: string,
     dir: string,
     ws: VerifyWorkspace,
-  ): Promise<{ ok: true; autoResolvedConflicts?: string[] } | { ok: false; reason: string }> {
+    rerun?: CheckResult,
+    record?: string,
+  ): Promise<{ ok: true } | { ok: false; outcome: QueueOutcome }> {
     const { git } = this.deps;
     const id = issue.id;
+    if (rerun && !this.deps.fixInSession) {
+      // No session to send it to: the branch is left exactly as the human approved it.
+      return { ok: false, outcome: await this.sendBack(issue, { kind: 'tests', tests: [...(rerun.failingTests ?? [])], detail: rerun.detail }, dir, record) };
+    }
     await this.deps.events?.record(id, { kind: 'step', step: 'rebase', edge: 'started' });
     const rebase = await git.rebaseOntoMain(branch, dir);
     await this.deps.events?.record(id, { kind: 'step', step: 'rebase', edge: 'ended', outcome: rebase.ok ? 'passed' : 'failed', ...(rebase.ok ? {} : { detail: boundReason(rebase.reason) }) });
-    if (rebase.ok) {
+    if (!rebase.ok && rebase.conflicts.length > 0) {
+      await this.deps.events?.record(id, { kind: 'conflict', files: [...rebase.conflicts] });
+      return { ok: false, outcome: await this.sendBack(issue, { kind: 'conflict', files: [...rebase.conflicts] }, dir, record) };
+    }
+    if (!rebase.ok) {
+      return { ok: false, outcome: await this.stuck(issue, `merge queue could not rebase ${id} onto main: ${rebase.reason}`, record, 'conflict') };
+    }
+    let failedRerun = rerun;
+    if (!failedRerun) {
       const reverify = await this.reverify(issue, ws);
-      if (!reverify.passed) {
-        return { ok: false, reason: `rebased onto main but verify failed: ${reverify.reason ?? reverify.label}` };
+      if (reverify.passed) {
+        return { ok: true };
       }
-      return { ok: true };
+      const failed = reverify.checks.filter((c) => !c.ok);
+      const verify = JSON.stringify({ ...reverify, at: new Date().toISOString() });
+      if (failed.length !== 1 || failed[0].name !== 'rerun') {
+        return { ok: false, outcome: await this.stuck(issue, `rebased onto main but the check failed: ${reverify.reason ?? reverify.label}`, verify, reverify.waitingReason) };
+      }
+      failedRerun = failed[0];
+      record = verify;
     }
-    if (rebase.conflicts.length === 0) {
-      return { ok: false, reason: rebase.reason };
+    return { ok: false, outcome: await this.sendBack(issue, { kind: 'tests', tests: [...(failedRerun.failingTests ?? [])], detail: failedRerun.detail }, dir, record) };
+  }
+
+  /**
+   * An integration failure goes to the bead's own session (bw-eptd.8): `sent-back` when `fixInSession` took it (the
+   * bead is `dispatch-running` again); otherwise a paused rebase is aborted, so the worktree is left clean, and the
+   * bead waits on the human with `waiting_reason` `conflict` and `failure_reason` naming the files or tests.
+   */
+  private async sendBack(issue: Issue, failure: IntegrationFailure, dir: string, record?: string): Promise<QueueOutcome> {
+    const id = issue.id;
+    const what = describeIntegrationFailure(failure);
+    let refused = '';
+    if (this.deps.fixInSession) {
+      await this.deps.events?.record(id, { kind: 'step', step: 'send-to-session', edge: 'started' });
+      const sent = await this.deps.fixInSession(issue, failure).catch((e: unknown): MergeFixOutcome => ({ sent: false, reason: 'start-failed', message: e instanceof Error ? e.message : String(e) }));
+      await this.deps.events?.record(id, { kind: 'step', step: 'send-to-session', edge: 'ended', outcome: sent.sent ? 'passed' : 'failed', ...(sent.sent ? {} : { detail: boundReason(sent.message) }) });
+      if (sent.sent) {
+        return { kind: 'sent-back', id, reason: what };
+      }
+      refused = `; not sent to its session: ${sent.message}`;
     }
-    await this.deps.events?.record(id, { kind: 'conflict', files: [...rebase.conflicts] });
-    if (!this.deps.resolveConflict) {
-      await git.abortRebase(dir);
-      return { ok: false, reason: `rebase conflicts in: ${rebase.conflicts.join(', ')}` };
+    if (failure.kind === 'conflict') {
+      await this.deps.git.abortRebase(dir);
     }
-    await this.deps.events?.record(id, { kind: 'step', step: 'resolve-conflict', edge: 'started' });
-    const report = await this.deps.resolveConflict(issue, rebase.conflicts, dir);
-    const stillRebasing = await git.rebaseInProgress(dir);
-    await this.deps.events?.record(id, { kind: 'step', step: 'resolve-conflict', edge: 'ended', outcome: stillRebasing ? 'failed' : 'passed' });
-    if (stillRebasing) {
-      await git.abortRebase(dir);
-      return { ok: false, reason: `rebase conflicts in: ${rebase.conflicts.join(', ')}; auto-resolution attempted${report ? `: ${describeResolution(report)}` : ''}` };
-    }
-    const reverify = await this.reverify(issue, ws);
-    if (!reverify.passed) {
-      return { ok: false, reason: `auto-resolved rebase conflicts in: ${rebase.conflicts.join(', ')}, but verify failed afterward: ${reverify.reason ?? reverify.label}` };
-    }
-    return { ok: true, autoResolvedConflicts: [...rebase.conflicts] };
+    return this.stuck(issue, `merge queue check failed: ${what}${refused}`, record, 'conflict');
   }
 
   /**
@@ -507,14 +531,11 @@ export class MergeQueue {
    *
    * - A push rejected because `main` moved (AC1): retried -- a fresh `land` call re-fetches, re-squashes and
    *   re-pushes from scratch -- up to `landRetries` (default 3) attempts total, in this call.
-   * - A squash that conflicted against the freshly fetched base (AC2/AC3): the bead's real branch is rebased in
-   *   its own worktree (at most once per call) and, on success, re-verified before `land` is tried again -- the
-   *   rebased tip is what verify checks, not the pre-rebase one. A rebase that itself conflicts launches one
-   *   resolution session (`resolveConflict`, if configured); if that finishes the rebase (no longer
-   *   `rebaseInProgress`), the result is re-verified the same way and `autoResolvedConflicts` names the files.
-   * - Anything else (a fetch failure, an empty squash, no `resolveConflict` configured, a rebase or resolution
-   *   that did not finish, or a post-rebase/-resolution reverify failing): `landed: false` with the reason: `main`
-   *   untouched, and a paused rebase is aborted first so the worktree and branch are left clean.
+   * - A squash that conflicted against the freshly fetched base (AC2): the bead's real branch is rebased in its
+   *   own worktree (at most once per call) and, on success, re-verified before `land` is tried again -- the
+   *   rebased tip is what verify checks, not the pre-rebase one. A rebase that itself conflicts, or a rebased tip
+   *   whose tests fail, goes back to the bead's own session (`integrate`, bw-eptd.8): `outcome` is where it went.
+   * - Anything else (a fetch failure, an empty squash): `landed: false` with the reason, `main` untouched.
    */
   private async landWithRecovery(
     issue: Issue,
@@ -522,12 +543,11 @@ export class MergeQueue {
     message: string,
     ws: VerifyWorkspace,
     dir: string,
-  ): Promise<{ landed: true; commit: string; warning?: string; autoResolvedConflicts?: string[] } | { landed: false; reason: string }> {
+  ): Promise<{ landed: true; commit: string; warning?: string } | { landed: false; reason: string } | { outcome: QueueOutcome }> {
     const { git } = this.deps;
     const id = issue.id;
     const cap = Math.max(1, this.deps.landRetries?.() ?? DEFAULT_LAND_RETRIES);
-    let rebaseAttempted = false; // at most one real-worktree rebase (and one resolution session) per call
-    let autoResolvedConflicts: string[] | undefined;
+    let rebaseAttempted = false; // at most one real-worktree rebase per call
 
     for (let attempt = 1; ; attempt++) {
       // `land` does the squash and the push in one call (mergeGit.ts); reported as two steps here since that is
@@ -541,12 +561,9 @@ export class MergeQueue {
           return { landed: false, reason: land.reason };
         }
         rebaseAttempted = true;
-        const resolved = await this.rebaseAndResolve(issue, branch, dir, ws);
-        if (!resolved.ok) {
-          return { landed: false, reason: resolved.reason };
-        }
-        if (resolved.autoResolvedConflicts) {
-          autoResolvedConflicts = resolved.autoResolvedConflicts;
+        const integrated = await this.integrate(issue, branch, dir, ws);
+        if (!integrated.ok) {
+          return { outcome: integrated.outcome };
         }
         continue; // land again on the rebased tip
       }
@@ -554,7 +571,7 @@ export class MergeQueue {
       await this.deps.events?.record(id, { kind: 'step', step: 'push', edge: 'started' });
       if (land.ok) {
         await this.deps.events?.record(id, { kind: 'step', step: 'push', edge: 'ended', outcome: 'passed' });
-        return { landed: true, commit: land.commit, warning: land.warning, ...(autoResolvedConflicts ? { autoResolvedConflicts } : {}) };
+        return { landed: true, commit: land.commit, warning: land.warning };
       }
       const pushRace = PUSH_RACE_FAILURE.test(land.reason);
       await this.deps.events?.record(id, { kind: 'step', step: 'push', edge: 'ended', outcome: 'failed', detail: pushRace ? `attempt ${attempt} of ${cap}` : boundReason(land.reason) });
@@ -669,12 +686,6 @@ export class MergeQueue {
   }
 }
 
-/** Why a resolution session left the rebase unfinished (bw-jbnb.5): its exit code, its closing words, and where its full log is. */
-function describeResolution(r: ResolutionReport): string {
-  const log = r.logPath === undefined ? '' : ` (full log: ${r.logPath})`;
-  return `resolver exited ${r.exitCode} without finishing the rebase${log}; its output ended: ${r.outputTail === '' ? '(no output)' : r.outputTail}`;
-}
-
 function describe(o: QueueOutcome): string {
   switch (o.kind) {
     case 'merged':
@@ -685,6 +696,8 @@ function describe(o: QueueOutcome): string {
       return `${o.id}: stuck, not merged. ${o.reason}`;
     case 'parked':
       return `${o.id}: parked, main (${o.mainSha}) is already failing the same tests.`;
+    case 'sent-back':
+      return `${o.id}: not merged; sent back to its session to fix (${o.reason}). Its fixed diff comes back to Ready to merge.`;
     case 'error':
       return `Merge queue: ${o.id} failed: ${o.message}`;
   }

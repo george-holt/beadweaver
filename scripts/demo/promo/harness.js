@@ -27,7 +27,8 @@ const { timingShimDir, readCalls, shotTiming } = require('./bd-timing.js');
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 
 /** A directory holding claude.cmd/claude, a scripted stand-in (scripts/demo/fake-claude.js): the extension's own
- * launch, resume and conflict-resolution paths all run it instead of spending real quota. */
+ * launch and resume paths (a merge-queue conflict sent back to a bead's session is a resume, bw-eptd.8) run it instead
+ * of spending real quota. */
 function fakeClaudeDir() {
   const dir = tempWorkspace('bw-fake-claude-');
   const js = path.join(ROOT, 'scripts', 'demo', 'fake-claude.js');

@@ -154,7 +154,11 @@ function main(argv) {
   fs.mkdirSync(path.dirname(path.join(wt, rel)), { recursive: true });
   fs.writeFileSync(path.join(wt, rel), content);
   git(wt, 'add', rel);
-  git(wt, '-c', 'user.name=Scripted session', '-c', 'user.email=scripted@example.invalid', 'commit', '-q', '-m', `Scripted session output for ${id}`);
+  // Nothing staged: the file already says this (a resume that only finished a paused rebase, keeping this bead's own
+  // side, bw-eptd.8). The branch already carries the work, so there is nothing to commit, only the handoff to write.
+  if (spawnSync('git', ['diff', '--cached', '--quiet'], { cwd: wt }).status !== 0) {
+    git(wt, '-c', 'user.name=Scripted session', '-c', 'user.email=scripted@example.invalid', 'commit', '-q', '-m', `Scripted session output for ${id}`);
+  }
   writeHandoff(id, {
     outcome: 'done',
     summary: `Scripted session committed ${rel.replace(/\\/g, '/')}${answered ? ' after the answer in the notes' : ''}.`,

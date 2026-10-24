@@ -2,8 +2,8 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { Issue, MessageResult } from '../../../backend/types';
-import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_FAILURE_REASON, META_RETRY_COUNT, META_VERIFY, META_WAITING_REASON } from '../../../dispatch/conventions';
-import { retryFailedVerify } from '../../../dispatch/retry';
+import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_FAILURE_REASON, META_MERGE_FIX_COUNT, META_RETRY_COUNT, META_VERIFY, META_WAITING_REASON } from '../../../dispatch/conventions';
+import { retryFailedVerify, sendMergeFix } from '../../../dispatch/retry';
 
 const SESSION = '11111111-2222-4333-8444-555555555555';
 
@@ -315,5 +315,60 @@ suite('retry start stamp (bw-rzuv.2 AC1)', () => {
       },
     });
     assert.strictEqual(issue.metadata?.[META_DISPATCH_STARTED_AT], '2020-01-01T00:00:00.000Z');
+  });
+});
+
+suite('sendMergeFix: a merge-queue integration failure goes to the bead\'s session (bw-eptd.8)', () => {
+  const merging = (meta: Record<string, unknown> = {}) => failedBead({ labels: ['dispatch-merging'], meta: { waiting_reason: undefined, ...meta } });
+  const conflict = { kind: 'conflict' as const, files: ['src/a.ts', 'src/b.ts'] };
+
+  test('a live session gets one message naming the files; dispatch-merging becomes dispatch-running, count and fresh start stamp written first', async () => {
+    const { deps, issue, log, messages, opened } = setup(merging(), 2, true);
+    const out = await sendMergeFix('bw-a', conflict, deps);
+    assert.deepStrictEqual(out, { sent: true, attempt: 1, via: 'message' });
+    assert.strictEqual(messages.length, 1);
+    assert.match(messages[0].text, /conflicts in: src\/a\.ts, src\/b\.ts/);
+    assert.match(messages[0].text, /git -c core\.editor=true rebase --continue/);
+    assert.deepStrictEqual(opened, []);
+    assert.deepStrictEqual(issue.labels, ['dispatch-running']);
+    assert.strictEqual(issue.metadata?.[META_MERGE_FIX_COUNT], '1');
+    assert.strictEqual(issue.metadata?.[META_RETRY_COUNT], undefined, 'its own budget, not verifyRetries');
+    assert.deepStrictEqual(log.map((l) => l.replace(/=.*/, '')), [`meta ${META_MERGE_FIX_COUNT}`, `meta ${META_DISPATCH_STARTED_AT}`, 'relabel +dispatch-running -dispatch-merging', 'message']);
+  });
+
+  test('a test failure names the tests; with no live session it resumes dispatch_session in a hidden terminal', async () => {
+    const { deps, opened } = setup(merging(), 2, false);
+    const out = await sendMergeFix('bw-a', { kind: 'tests', tests: ['suite > breaks on main'], detail: 'rerun failed' }, deps);
+    assert.deepStrictEqual(out, { sent: true, attempt: 1, via: 'resume' });
+    assert.match(opened[0].command, new RegExp(`^claude --PERMS --resume ${SESSION} ".*tests now fail: suite breaks on main`));
+  });
+
+  test('a spent budget sends nothing and leaves the bead dispatch-merging, count unchanged', async () => {
+    const { deps, issue, log } = setup(merging({ [META_MERGE_FIX_COUNT]: '2' }), 2, true);
+    const out = await sendMergeFix('bw-a', conflict, deps);
+    assert.strictEqual(out.sent, false);
+    assert.strictEqual((out as { reason: string }).reason, 'budget-spent');
+    assert.match((out as { message: string }).message, /2 of 2 merge fixes \(beadweaver\.lite\.mergeFixRetries\)/);
+    assert.deepStrictEqual(log, []);
+    assert.deepStrictEqual(issue.labels, ['dispatch-merging']);
+  });
+
+  test('no recorded session: refused, nothing changes', async () => {
+    const { deps, log } = setup(merging({ [META_DISPATCH_SESSION]: undefined }), 2, true);
+    assert.strictEqual(((await sendMergeFix('bw-a', conflict, deps)) as { reason: string }).reason, 'no-session');
+    assert.deepStrictEqual(log, []);
+  });
+
+  test('a terminal that cannot open puts the bead back to dispatch-merging with the count restored', async () => {
+    const { deps, issue } = setup(merging({ [META_MERGE_FIX_COUNT]: '1' }), 2, false);
+    const out = await sendMergeFix('bw-a', conflict, {
+      ...deps,
+      openTerminal: () => {
+        throw new Error('no shell');
+      },
+    });
+    assert.strictEqual((out as { reason: string }).reason, 'start-failed');
+    assert.deepStrictEqual(issue.labels, ['dispatch-merging']);
+    assert.strictEqual(issue.metadata?.[META_MERGE_FIX_COUNT], '1');
   });
 });
