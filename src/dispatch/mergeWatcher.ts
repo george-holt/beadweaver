@@ -22,7 +22,13 @@ export interface MergeGit {
   isOnMain?(commit: string): Promise<boolean>;
 }
 
-export type MergeBackend = Pick<IssueBackend, 'close' | 'removeLabel' | 'addLabel' | 'relabel' | 'setMetadata'>;
+/** `show`, when given, re-reads a bead before the watcher finishes a queue-landed close (bw-qyfp). */
+export type MergeBackend = Pick<IssueBackend, 'close' | 'removeLabel' | 'addLabel' | 'relabel' | 'setMetadata'> & Partial<Pick<IssueBackend, 'show'>>;
+
+/** The merge queue, as far as the watcher needs it: while it runs a pass it owns every `dispatch-merging` bead. */
+export interface MergeQueueOwner {
+  busy(): boolean;
+}
 
 export type MergeOutcome =
   | { kind: 'closed'; id: string; commit: string }
@@ -37,7 +43,7 @@ function branchOf(issue: Issue): string {
 }
 
 /** @param held beads in a held state; those without a `dispatch-*` label are ignored */
-export async function watchMerges(held: readonly Issue[], backend: MergeBackend, git: MergeGit, events?: EventSink): Promise<MergeOutcome[]> {
+export async function watchMerges(held: readonly Issue[], backend: MergeBackend, git: MergeGit, events?: EventSink, queue?: MergeQueueOwner): Promise<MergeOutcome[]> {
   const outcomes: MergeOutcome[] = [];
   for (const issue of held) {
     const labels = issue.labels ?? [];
@@ -50,6 +56,14 @@ export async function watchMerges(held: readonly Issue[], backend: MergeBackend,
       // forever on every later pass (bw-tugd).
       const queued = issue.metadata?.[META_MERGED_COMMIT];
       if (labels.includes(LABEL_MERGING) && typeof queued === 'string' && queued !== '' && (await git.isOnMain?.(queued))) {
+        // bw-qyfp: the queue's own `merged_commit` write changes the snapshot, so this pass can run while the queue
+        // is mid-`finish()` (or after it, on a snapshot read before its close): both then stamped `merged`. While
+        // the queue runs it owns the bead -- its own recovery finishes a landed one -- and a fresh read must still
+        // show it open and merging. Residual: a queue pass starting during this close's own await.
+        const fresh = backend.show ? await backend.show(issue.id) : issue;
+        if (fresh.status === 'closed' || !(fresh.labels ?? []).includes(LABEL_MERGING) || queue?.busy()) {
+          continue;
+        }
         try {
           await backend.close(issue.id, `Merged to main in ${queued} by the merge queue.`);
         } catch (e) {
@@ -130,6 +144,8 @@ export class MergeWatch {
     private readonly timers: MergeWatchTimers = defaultTimers,
     /** The cockpit event log (bw-vayz.3): a `merged` state event when the watcher closes a merged bead. */
     private readonly events?: EventSink,
+    /** The merge queue (bw-qyfp): a queue-landed bead is left to the queue while it runs a pass. */
+    private readonly queue?: MergeQueueOwner,
   ) {}
 
   /**
@@ -188,7 +204,7 @@ export class MergeWatch {
       return;
     }
     const held = issues.filter((i) => i.status !== 'closed');
-    const outcomes = await watchMerges(held, backend, this.git, this.events);
+    const outcomes = await watchMerges(held, backend, this.git, this.events, this.queue);
     const stillFailing = new Map<string, string>();
     for (const o of outcomes) {
       if (o.kind === 'flagged') {

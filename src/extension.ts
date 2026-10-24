@@ -1075,6 +1075,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     (m) => void vscode.window.showWarningMessage(m),
     undefined,
     events,
+    // bw-qyfp: a bead the queue is landing is the queue's to close; read on each pass, after mergeQueue exists.
+    { busy: () => mergeQueue.busy() },
   );
   // The merge queue (bw-rdcs.6): the only thing that lands work on main. Resolved per call like the watcher's git.
   const reportedQueueErrors = new Set<string>();

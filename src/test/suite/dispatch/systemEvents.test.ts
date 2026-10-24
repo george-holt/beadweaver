@@ -388,6 +388,84 @@ suite('system events: merged (bw-vayz.3)', () => {
     assert.deepStrictEqual(recorded, [['bw-q', { kind: 'state', to: 'merged' }]]);
   });
 
+  /**
+   * bw-qyfp: the extension feeds every snapshot change to the merge watcher while the queue is mid-pass
+   * (extension.ts). The queue's own `merged_commit` write is such a change, so the watcher saw the bead
+   * still open, `dispatch-merging`, with a `merged_commit` on main, and closed it too: two merged events.
+   */
+  function queueWithWatcher() {
+    const { recorded, events } = recorder();
+    const all = new Map<string, Issue>();
+    const snapshot = (): Issue[] => [...all.values()].map((i) => structuredClone(i));
+    const watcherPasses: Promise<void>[] = [];
+    const backend: QueueBackend & MergeBackend = {
+      show: async (id) => structuredClone(all.get(id) as Issue),
+      addLabel: async (id, l) => void ((all.get(id) as Issue).labels = [...((all.get(id) as Issue).labels ?? []), l]),
+      removeLabel: async (id, l) => void ((all.get(id) as Issue).labels = ((all.get(id) as Issue).labels ?? []).filter((x) => x !== l)),
+      relabel: async (id, add, remove) => void ((all.get(id) as Issue).labels = [...((all.get(id) as Issue).labels ?? []).filter((x) => x !== add && !remove.includes(x)), add]),
+      setMetadata: async (id, k, v) => {
+        (all.get(id) as Issue).metadata = { ...(all.get(id) as Issue).metadata, [k]: v };
+        watcherPasses.push(watch.check(snapshot())); // the .beads watcher firing on this write
+      },
+      close: async (id) => void ((all.get(id) as Issue).status = 'closed'),
+    };
+    const queueGit: QueueGit = {
+      land: async () => ({ ok: true, commit: 'sq1' }),
+      isOnMain: async (c) => c === 'sq1',
+      worktreeDirty: async () => false,
+      worktreeExists: async () => false,
+      branchExists: async () => false,
+      branchMergedTip: async () => undefined,
+      removeWorktree: async () => undefined,
+      removeBranch: async () => undefined,
+      removeVerifyLogs: async () => undefined,
+      rebaseOntoMain: async () => ({ ok: true }),
+      rebaseInProgress: async () => false,
+      abortRebase: async () => undefined,
+      findCommitsByMessage: async () => [],
+      branchStats: async () => undefined,
+      mainSha: async () => 'main-sha',
+    };
+    const queue = new MergeQueue({
+      backend,
+      git: queueGit,
+      workspaceFor: () => ({ changedFiles: async () => [], addedLines: async () => [], run: async () => ({ exitCode: 0, output: '' }) }),
+      commands: ['npm test'],
+      events,
+    });
+    const watch = new MergeWatch(() => backend, git({}, ['sq1']), () => undefined, undefined, events, queue);
+    const add = (i: Issue) => all.set(i.id, i);
+    const mergedEvents = () => recorded.filter(([, e]) => e.kind === 'state' && e.to === 'merged');
+    return { queue, watch, add, snapshot, watcherPasses, mergedEvents, all };
+  }
+  const queuedForLanding = (id: string) =>
+    issue(id, {
+      labels: ['dispatch-merging'],
+      metadata: { outcome: 'done', summary: 's', ac_evidence: '[{"criterion":1,"met":true,"evidence":"e"}]', git_branch: `bead/${id}`, git_worktree_path: `/wt/${id}` },
+    });
+
+  test('bw-qyfp: a queue-landed bead that reaches the watcher mid-landing gets exactly one merged event', async () => {
+    const rig = queueWithWatcher();
+    rig.add(queuedForLanding('bw-a'));
+    const out = await rig.queue.process(rig.snapshot());
+    await Promise.all(rig.watcherPasses);
+    assert.deepStrictEqual(out.map((o) => o.kind), ['merged']);
+    assert.ok(rig.watcherPasses.length > 0, 'the watcher was reached while the queue was landing');
+    assert.deepStrictEqual(rig.mergedEvents(), [['bw-a', { kind: 'state', to: 'merged' }]]);
+  });
+
+  test('bw-qyfp: a stale snapshot (read before the queue closed the bead) reaching the watcher afterwards adds no second merged event', async () => {
+    const rig = queueWithWatcher();
+    rig.add(queuedForLanding('bw-a'));
+    rig.all.get('bw-a')!.metadata = { ...rig.all.get('bw-a')!.metadata, merged_commit: 'sq1' }; // landed by an earlier pass
+    const stale = rig.snapshot();
+    await rig.queue.process(rig.snapshot());
+    await Promise.all(rig.watcherPasses);
+    await rig.watch.check(stale);
+    assert.strictEqual(rig.all.get('bw-a')!.status, 'closed');
+    assert.deepStrictEqual(rig.mergedEvents(), [['bw-a', { kind: 'state', to: 'merged' }]]);
+  });
+
   test('a bead merged without verification (flagged) stamps nothing; MergeWatch passes its events through', async () => {
     const { recorded, events } = recorder();
     await watchMerges([held('bw-o', 'dispatch-merging')], backend(), git({ 'bead/bw-o': 'ff9' }), events);

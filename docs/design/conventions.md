@@ -1699,7 +1699,9 @@ overwritten per verify and stripped at close (bw-wcph).
   state event), to `failed` also when the merge queue marks a bead stuck -- `MergeQueue.stuck()` passes it the same
   reason it stamps on `failure_reason` metadata (bw-vwgq.2), including for a land failure after verify had already
   passed, where the preceding verify event carries none -- and to `merged` by `MergeQueue` when it lands a
-  bead and by the merge watcher when it closes one whose branch reached `main`; to `parked` by `MergeQueue.park`
+  bead and by the merge watcher when it closes one whose branch reached `main` -- once per bead: the watcher leaves a
+  queue-landed bead (`merged_commit` on main) alone while the queue runs a pass and re-reads it before closing, since
+  the queue's own `merged_commit` write triggers a watcher pass mid-landing (bw-qyfp); to `parked` by `MergeQueue.park`
   (bw-eptd.9), instead of `failed`, when the re-check's only failing test names are also failing on `main`
   itself ([Merge queue: parking](#merge-queue-parking-bw-eptd9)); `conflict` by `MergeQueue`, as soon as a
   rebase of the bead's own worktree against main conflicts, before the conflict is sent to the bead's session or the
