@@ -1780,6 +1780,18 @@ decision didn't itself cover, being scoped to a dispatched session's own `query(
 prompt-less control request). See docs/decisions.md's "The capacity-meter SDK probe stays despite bw-fmrd's
 login-reuse concern" for the resulting call: keep the probe and the vendored SDK.
 
+**Built (bw-hjrn.8): about 8 days of capacity readings, kept across reloads.** `CapacityStore` (`capacity.ts`)
+records each new reading to a `CapacityHistory` (`capacityHistory.ts`), an append-only JSONL file at
+`<globalStorageUri>/capacity-history.jsonl` (one writer per VS Code profile), and exposes the kept readings,
+oldest first, as `CapacityStore.history()` for pure consumers (bw-hjrn.10's per-bead share, bw-hjrn.13's
+reserve suggestion). Readings observed more than 8 days ago are dropped at load and as new ones arrive; a
+reading identical to the latest kept one (same window and week utilization and reset time, the probe's time
+and random session id aside) is not stored again, so the file holds the changes, not every 2-minute poll —
+a consumer reads it as a step function. A corrupt or torn line is skipped and the file rewritten without it;
+an unreadable or unwritable file degrades to an in-memory history with a warning on the output channel. The
+demo-capacity override (`BW_DEMO_CAPACITY`, bw-tgnf) gets no history at all (`capacityHistoryFor`), so a
+recorded take's chosen readings never reach the real file. Nothing reads the history yet.
+
 **Built (bw-uczr.3): the centre toggle grows from Graph/Beads to five views, and a shared dependency
 slice.** `Centre` (`src/views/centreView.ts`, new) is now `'graph' | 'dependencies' | 'focus' | 'matrix' |
 'list'`; `CENTRE_VIEWS` is the ordered (id, label) list the toggle renders from (`webview/dispatch/

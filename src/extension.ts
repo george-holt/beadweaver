@@ -16,6 +16,7 @@ import { installCommands, planInstall } from './dispatch/installCommands';
 import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/actions';
 import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
 import { CapacityStore, liveCapacitySource, makeCapacityQueryOpener } from './dispatch/capacity';
+import { CAPACITY_HISTORY_FILE, CapacityHistory, capacityHistoryFor, nodeCapacityHistoryFile } from './dispatch/capacityHistory';
 import { capacitySourceFromEnv } from './dispatch/demoCapacity';
 import { resolveClaudeExecutable } from './dispatch/claudeExecutable';
 import { readToolVersionGap, ToolVersionGap } from './dispatch/toolVersion';
@@ -574,7 +575,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     undefined,
     (message) => output.appendLine(message),
   );
-  const capacityStore = new CapacityStore(capacity.source);
+  // About 8 days of readings, kept across reloads (bw-hjrn.8); a set (demo) source gets none, so a take never writes the real file.
+  const capacityHistory = capacityHistoryFor(capacity, () =>
+    new CapacityHistory(nodeCapacityHistoryFile(path.join(context.globalStorageUri.fsPath, CAPACITY_HISTORY_FILE)), undefined, (message) => output.appendLine(message)),
+  );
+  const capacityStore = new CapacityStore(capacity.source, capacityHistory);
   // The capacity reading changed, not the beads: redraw from the cached snapshot, no bd read (same as the stall monitor).
   const refreshCapacity = () => void capacityStore.refresh().then(() => source.notify());
   refreshCapacity();

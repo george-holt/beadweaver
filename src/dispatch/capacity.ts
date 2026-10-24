@@ -21,6 +21,7 @@
 
 import * as crypto from 'crypto';
 import * as path from 'path';
+import type { CapacityHistory } from './capacityHistory';
 
 export interface DispatchUsagePerModel {
   input_tokens: number;
@@ -214,20 +215,33 @@ export function liveCapacitySource(openQuery: () => CapacityQuery | undefined, n
   return () => probeCapacity(openQuery, now);
 }
 
-/** The latest capacity reading, refreshed by calling `refresh()` (extension.ts, on a timer). A failed probe keeps the last good reading rather than clearing it. */
+/**
+ * The latest capacity reading, refreshed by calling `refresh()` (extension.ts, on a timer). A failed probe keeps the last good reading rather than clearing it.
+ * Each new reading is also recorded to `history` (bw-hjrn.8, capacityHistory.ts) when one is given; extension.ts
+ * gives none to a demo source (`capacityHistoryFor`), so `history()` is then empty.
+ */
 export class CapacityStore {
   private current: CapacityReading | undefined;
 
-  constructor(private readonly read: CapacitySource) {}
+  constructor(
+    private readonly read: CapacitySource,
+    private readonly recorded?: CapacityHistory,
+  ) {}
 
   latest(): CapacityReading | undefined {
     return this.current;
+  }
+
+  /** The kept readings (about 8 days, across reloads), oldest first; empty without a history. */
+  history(): readonly CapacityReading[] {
+    return this.recorded?.readings() ?? [];
   }
 
   async refresh(): Promise<void> {
     const reading = await this.read();
     if (reading) {
       this.current = reading;
+      this.recorded?.record(reading);
     }
   }
 }
