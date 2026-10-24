@@ -1,6 +1,8 @@
 import * as assert from 'assert';
-import { Issue } from '../../../backend/types';
-import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_FAILURE_REASON, META_RETRY_COUNT, META_VERIFY } from '../../../dispatch/conventions';
+import * as fs from 'fs';
+import * as path from 'path';
+import { Issue, MessageResult } from '../../../backend/types';
+import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_FAILURE_REASON, META_RETRY_COUNT, META_VERIFY, META_WAITING_REASON } from '../../../dispatch/conventions';
 import { retryFailedVerify } from '../../../dispatch/retry';
 
 const SESSION = '11111111-2222-4333-8444-555555555555';
@@ -25,9 +27,14 @@ function failedBead(over: { labels?: string[]; meta?: Record<string, unknown> } 
   };
 }
 
-function setup(issue: Issue, retries = 1) {
+/**
+ * `live`: whether the bead's session is live and interactive, so `message` types into it (bw-eptd.4). Not live, the
+ * registry's own `message` refuses with `no-session`, and the retry opens a hidden terminal resuming the session.
+ */
+function setup(issue: Issue, retries = 1, live = false) {
   const log: string[] = [];
-  const started: { id: string; command: string; cwd: string }[] = [];
+  const opened: { id: string; command: string; cwd: string }[] = [];
+  const messages: { id: string; text: string }[] = [];
   const deps = {
     backend: {
       async show() {
@@ -42,89 +49,113 @@ function setup(issue: Issue, retries = 1) {
         issue.metadata = { ...issue.metadata, [k]: v };
       },
     },
-    startProcess(id: string, command: string, cwd: string) {
-      log.push('start');
-      started.push({ id, command, cwd });
+    async message(id: string, text: string): Promise<MessageResult> {
+      if (!live) {
+        return { sent: false, reason: 'no-session', message: `${id} has no live session to message` };
+      }
+      log.push('message');
+      messages.push({ id, text });
+      return { sent: true };
+    },
+    openTerminal(id: string, command: string, cwd: string) {
+      log.push('open');
+      opened.push({ id, command, cwd });
     },
     retries: () => retries,
     permissionFlags: () => '--PERMS',
   };
-  return { issue, log, started, deps };
+  return { issue, log, opened, messages, deps };
 }
 
-suite('retryFailedVerify in terminal mode (bw-zfkb.4)', () => {
-  const withTerminal = () => {
-    const { deps, started, issue } = setup(failedBead());
-    const opened: { id: string; command: string; cwd: string }[] = [];
-    const terminalDeps = {
-      ...deps,
-      permissionFlags: (id: string, session?: string) => `--PERMS:${id}:${session}`,
-      sessionMode: () => 'terminal' as const,
-      openTerminal: (id: string, command: string, cwd: string) => void opened.push({ id, command, cwd }),
-    };
-    return { terminalDeps, opened, started, issue };
-  };
-
-  test('opens the bead\'s terminal with an interactive --resume command and starts no background process', async () => {
-    const { terminalDeps, opened, started } = withTerminal();
-    const r = await retryFailedVerify('bw-a', terminalDeps);
-    assert.deepStrictEqual(r, { retried: true, attempt: 1 });
-    assert.deepStrictEqual(started, []);
-    assert.strictEqual(opened.length, 1);
-    assert.strictEqual(opened[0].cwd, 'C:/repo/.beads/worktrees/bw-a');
-    assert.match(opened[0].command, new RegExp(`^claude --PERMS:bw-a:undefined --resume ${SESSION} "Verification of this bead failed`));
-    assert.doesNotMatch(opened[0].command, /\bclaude -p\b/);
-  });
-
-  test('background mode is unchanged even when a terminal opener is supplied', async () => {
-    const { terminalDeps, opened, started } = withTerminal();
-    await retryFailedVerify('bw-a', { ...terminalDeps, sessionMode: () => 'background' as const });
+suite('retryFailedVerify: a live session gets the failure typed in (bw-eptd.4 AC1)', () => {
+  test('one message carrying the failure reason; no terminal is opened; the bead is dispatch-running again', async () => {
+    const { deps, opened, messages, issue } = setup(failedBead(), 1, true);
+    const r = await retryFailedVerify('bw-a', deps);
+    assert.deepStrictEqual(r, { retried: true, attempt: 1, via: 'message' });
     assert.deepStrictEqual(opened, []);
-    assert.match(started[0].command, new RegExp(`^claude -p --PERMS:bw-a:${SESSION} --resume ${SESSION} "`));
+    assert.strictEqual(messages.length, 1);
+    assert.match(messages[0].text, /^Verification of this bead failed/);
+    assert.match(messages[0].text, /npm test/);
+    assert.match(messages[0].text, /2 failing/);
+    assert.deepStrictEqual(issue.labels, ['dispatch-running']);
   });
 
-  test('a terminal that cannot open puts the bead back like a process that cannot start', async () => {
-    const { terminalDeps, issue } = withTerminal();
+  test('the count and a fresh start stamp are written, and the bead relabelled, before the message goes in', async () => {
+    const { deps, log } = setup(failedBead(), 1, true);
+    await retryFailedVerify('bw-a', deps);
+    assert.strictEqual(log.length, 4);
+    assert.match(log[1], /^meta dispatch_started_at=\d{4}-\d\d-\d\dT[\d:.]+Z$/);
+    log.splice(1, 1);
+    assert.deepStrictEqual(log, [`meta ${META_RETRY_COUNT}=1`, 'relabel +dispatch-running -dispatch-waiting', 'message']);
+  });
+
+  test('a live session that cannot take a message (a background process) is resumed in a hidden terminal instead', async () => {
+    const { deps, opened } = setup(failedBead());
     const r = await retryFailedVerify('bw-a', {
-      ...terminalDeps,
+      ...deps,
+      message: async (id: string): Promise<MessageResult> => ({ sent: false, reason: 'not-interactive', message: `${id} runs in the background` }),
+    });
+    assert.deepStrictEqual(r, { retried: true, attempt: 1, via: 'resume' });
+    assert.strictEqual(opened.length, 1);
+  });
+});
+
+suite('retryFailedVerify: no live session (bw-eptd.4 AC2)', () => {
+  test('opens a hidden terminal resuming dispatch_session interactively, in the worktree', async () => {
+    const { deps, opened, messages, issue } = setup(failedBead());
+    const r = await retryFailedVerify('bw-a', deps);
+    assert.deepStrictEqual(r, { retried: true, attempt: 1, via: 'resume' });
+    assert.deepStrictEqual(messages, []);
+    assert.strictEqual(opened.length, 1);
+    assert.strictEqual(opened[0].id, 'bw-a');
+    assert.strictEqual(opened[0].cwd, 'C:/repo/.beads/worktrees/bw-a');
+    assert.match(opened[0].command, new RegExp(`^claude --PERMS --resume ${SESSION} "Verification of this bead failed`));
+    assert.doesNotMatch(opened[0].command, /\bclaude -p\b/);
+    assert.deepStrictEqual(issue.labels, ['dispatch-running']);
+  });
+
+  test('the flags are the bead\'s own launch-scoped ones (bw-qjxw.1)', async () => {
+    const { deps, opened } = setup(failedBead());
+    await retryFailedVerify('bw-a', { ...deps, permissionFlags: (id: string) => `--PERMS:${id}` });
+    assert.match(opened[0].command, new RegExp(`^claude --PERMS:bw-a --resume ${SESSION} "`));
+  });
+
+  test('with the budget spent nothing is started and the bead stays dispatch-waiting, waiting_reason checks-failed', async () => {
+    const { deps, opened, messages, log, issue } = setup(failedBead({ meta: { [META_RETRY_COUNT]: '1' } }), 1, true);
+    const r = await retryFailedVerify('bw-a', deps);
+    assert.strictEqual(r.retried === false && r.reason, 'budget-spent');
+    assert.deepStrictEqual([opened, messages, log], [[], [], []]);
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
+    assert.strictEqual(issue.metadata?.[META_WAITING_REASON], 'checks-failed');
+  });
+
+  test('a terminal that cannot open puts the bead back to dispatch-waiting with the count restored', async () => {
+    const { deps, issue } = setup(failedBead());
+    const r = await retryFailedVerify('bw-a', {
+      ...deps,
       openTerminal: () => {
         throw new Error('no shell');
       },
     });
-    assert.strictEqual(r.retried, false);
+    assert.strictEqual(r.retried === false && r.reason, 'start-failed');
+    assert.match(r.retried ? '' : r.message, /no shell/);
     assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
+    assert.strictEqual(issue.metadata?.[META_RETRY_COUNT], '0');
   });
 });
 
 suite('retryFailedVerify (bw-rdcs.5)', () => {
-  test('the retry asks for the flags of the bead\'s recorded session (bw-qjxw.1)', async () => {
-    const { deps, started } = setup(failedBead());
-    await retryFailedVerify('bw-a', { ...deps, permissionFlags: (id: string, session?: string) => `--PERMS:${id}:${session}` });
-    assert.match(started[0].command, new RegExp(`^claude -p --PERMS:bw-a:${SESSION} --resume ${SESSION} "`));
-  });
-
-  test('AC1: a failed verify resumes the recorded session with the failure details, in its worktree', async () => {
-    const { deps, started } = setup(failedBead());
-    const r = await retryFailedVerify('bw-a', deps);
-    assert.deepStrictEqual(r, { retried: true, attempt: 1 });
-    assert.strictEqual(started.length, 1);
-    assert.strictEqual(started[0].cwd, 'C:/repo/.beads/worktrees/bw-a');
-    assert.match(started[0].command, new RegExp(`^claude -p --PERMS --resume ${SESSION} "`));
-    assert.match(started[0].command, /npm test/);
-    assert.match(started[0].command, /2 failing/);
-  });
-
   test('bw-fgum: a verify record with a logPath names the log in the prompt', async () => {
     const meta = { [META_VERIFY]: JSON.stringify({ reason: '2 failing', logPath: 'C:/repo/.git/beadweaver/verify-logs/bw-a/2026-10-14T00-00-00-000Z.log' }) };
-    const { deps, started } = setup(failedBead({ meta }));
+    const { deps, opened } = setup(failedBead({ meta }));
     await retryFailedVerify('bw-a', deps);
-    assert.match(started[0].command, /Full output: C:\/repo\/\.git\/beadweaver\/verify-logs\/bw-a\/2026-10-14T00-00-00-000Z\.log\./);
+    assert.match(opened[0].command, /Full output: C:\/repo\/\.git\/beadweaver\/verify-logs\/bw-a\/2026-10-14T00-00-00-000Z\.log\./);
   });
 
   test('bw-fgum: a verify record with no logPath mentions no "Full output"', async () => {
-    const { deps, started } = setup(failedBead());
+    const { deps, opened } = setup(failedBead());
     await retryFailedVerify('bw-a', deps);
-    assert.doesNotMatch(started[0].command, /Full output/);
+    assert.doesNotMatch(opened[0].command, /Full output/);
   });
 
   test("bw-vwgq.2: a verify record left over from an earlier, passing attempt (a merge-queue land failure, which stamps failure_reason without rewriting verify) falls back to failure_reason", async () => {
@@ -132,73 +163,64 @@ suite('retryFailedVerify (bw-rdcs.5)', () => {
       [META_VERIFY]: JSON.stringify({ passed: true, label: 'dispatch-needs-merge', checks: [] }),
       [META_FAILURE_REASON]: 'merge queue could not land bw-a: push of refs/heads/main failed: stale info (after 3 attempts)',
     };
-    const { deps, started } = setup(failedBead({ meta }));
+    const { deps, opened } = setup(failedBead({ meta }));
     await retryFailedVerify('bw-a', deps);
-    assert.match(started[0].command, /Failure: merge queue could not land bw-a: push of refs\/heads\/main failed: stale info \(after 3 attempts\)/);
+    assert.match(opened[0].command, /Failure: merge queue could not land bw-a: push of refs\/heads\/main failed: stale info \(after 3 attempts\)/);
   });
 
-  test('AC1: the failure text cannot break out of the quoted shell argument', async () => {
+  test('the failure text cannot break out of the quoted shell argument, nor into the live prompt', async () => {
     const reason = 'rerun: `npm test` failed "x" & del /q * | echo %PATH% $(whoami) ^ > out';
-    const { deps, started } = setup(failedBead({ meta: { [META_VERIFY]: JSON.stringify({ reason }) } }));
+    const { deps, opened } = setup(failedBead({ meta: { [META_VERIFY]: JSON.stringify({ reason }) } }));
     await retryFailedVerify('bw-a', deps);
-    const arg = started[0].command.slice(started[0].command.indexOf('"') + 1, -1);
-    assert.ok(started[0].command.endsWith('"') && !arg.includes('"'));
+    const arg = opened[0].command.slice(opened[0].command.indexOf('"') + 1, -1);
+    assert.ok(opened[0].command.endsWith('"') && !arg.includes('"'));
     assert.doesNotMatch(arg, /[&|<>%$`^*]/);
     assert.match(arg, /npm test/);
+    const live = setup(failedBead({ meta: { [META_VERIFY]: JSON.stringify({ reason: 'line one\nline two "q"' }) } }), 1, true);
+    await retryFailedVerify('bw-a', live.deps);
+    assert.doesNotMatch(live.messages[0].text, /[\r\n"]/);
   });
 
-  test('AC1: the budget is verifyRetries; with none left nothing is started', async () => {
+  test('the budget is verifyRetries', async () => {
     const zero = setup(failedBead(), 0);
     const r0 = await retryFailedVerify('bw-a', zero.deps);
     assert.strictEqual(r0.retried === false && r0.reason, 'budget-spent');
-    assert.deepStrictEqual(zero.started, []);
-
-    const spent = setup(failedBead({ meta: { [META_RETRY_COUNT]: '1' } }), 1);
-    const r1 = await retryFailedVerify('bw-a', spent.deps);
-    assert.strictEqual(r1.retried === false && r1.reason, 'budget-spent');
-    assert.deepStrictEqual(spent.started, []);
+    assert.deepStrictEqual(zero.opened, []);
 
     const more = setup(failedBead({ meta: { [META_RETRY_COUNT]: '1' } }), 2);
-    assert.deepStrictEqual(await retryFailedVerify('bw-a', more.deps), { retried: true, attempt: 2 });
+    assert.deepStrictEqual(await retryFailedVerify('bw-a', more.deps), { retried: true, attempt: 2, via: 'resume' });
   });
 
   test('a retry count bd stored as a JSON number still counts against the budget (bw-rdcs.14)', async () => {
     const spent = setup(failedBead({ meta: { [META_RETRY_COUNT]: 1 } }), 1);
     const r = await retryFailedVerify('bw-a', spent.deps);
     assert.strictEqual(r.retried === false && r.reason, 'budget-spent');
-    assert.deepStrictEqual(spent.started, []);
-  });
-
-  test('AC2: a refused retry leaves the bead exactly as it was (still dispatch-waiting)', async () => {
-    const { deps, log, issue } = setup(failedBead({ meta: { [META_RETRY_COUNT]: '1' } }), 1);
-    await retryFailedVerify('bw-a', deps);
-    assert.deepStrictEqual(log, []);
-    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
+    assert.deepStrictEqual(spent.opened, []);
   });
 
   for (const outcome of ['blocked', 'needs-input']) {
-    test(`AC3: a handoff with outcome ${outcome} never retries, even with budget`, async () => {
-      const { deps, started, log } = setup(failedBead({ meta: { outcome } }), 5);
+    test(`a handoff with outcome ${outcome} never retries, even with budget`, async () => {
+      const { deps, opened, log } = setup(failedBead({ meta: { outcome } }), 5, true);
       const r = await retryFailedVerify('bw-a', deps);
       assert.strictEqual(r.retried === false && r.reason, outcome === 'blocked' ? 'handoff-blocked' : 'handoff-needs-input');
-      assert.deepStrictEqual(started, []);
+      assert.deepStrictEqual(opened, []);
       assert.deepStrictEqual(log, []);
     });
   }
 
-  test('AC3: a bead labelled dispatch-needs-input is not retried either', async () => {
-    const { deps, started } = setup(failedBead({ labels: ['dispatch-needs-input'], meta: { outcome: 'needs-input' } }), 5);
+  test('a bead labelled dispatch-needs-input is not retried either', async () => {
+    const { deps, opened } = setup(failedBead({ labels: ['dispatch-needs-input'], meta: { outcome: 'needs-input' } }), 5);
     const r = await retryFailedVerify('bw-a', deps);
     assert.strictEqual(r.retried, false);
-    assert.deepStrictEqual(started, []);
+    assert.deepStrictEqual(opened, []);
   });
 
   test('only a bead waiting on a failed check is retried', async () => {
     for (const label of ['dispatch-running', 'dispatch-needs-merge', 'dispatch-human', 'dispatch-retrying']) {
-      const { deps, started } = setup(failedBead({ labels: [label] }));
+      const { deps, opened } = setup(failedBead({ labels: [label] }));
       const r = await retryFailedVerify('bw-a', deps);
       assert.strictEqual(r.retried === false && r.reason, 'not-failed', label);
-      assert.deepStrictEqual(started, []);
+      assert.deepStrictEqual(opened, []);
     }
   });
 
@@ -209,7 +231,7 @@ suite('retryFailedVerify (bw-rdcs.5)', () => {
     const legacy = setup(failedBead({ labels: ['dispatch-failed'], meta: { waiting_reason: undefined } }));
     const rl = await retryFailedVerify('bw-a', legacy.deps);
     assert.strictEqual(rl.retried, true);
-    assert.deepStrictEqual(legacy.issue.labels, ['dispatch-retrying']);
+    assert.deepStrictEqual(legacy.issue.labels, ['dispatch-running']);
   });
 
   test('no recorded session or worktree: refused, nothing changes', async () => {
@@ -222,53 +244,76 @@ suite('retryFailedVerify (bw-rdcs.5)', () => {
     const c = setup(failedBead({ meta: { [META_DISPATCH_SESSION]: 'x; rm -rf /' } }));
     const rc = await retryFailedVerify('bw-a', c.deps);
     assert.strictEqual(rc.retried === false && rc.reason, 'no-session');
-    assert.deepStrictEqual([a.started, b.started, c.started, a.log, b.log, c.log], [[], [], [], [], [], []]);
+    assert.deepStrictEqual([a.opened, b.opened, c.opened, a.log, b.log, c.log], [[], [], [], [], [], []]);
   });
 
   test('a legacy-slung bead (sling record, no session) is refused with the cause and the next step (bw-buck)', async () => {
-    const { deps, started } = setup(failedBead({ meta: { [META_DISPATCH_SESSION]: '', dispatch_sling: '2026-10-06T05:44:00.000Z/r1' } }));
+    const { deps, opened } = setup(failedBead({ meta: { [META_DISPATCH_SESSION]: '', dispatch_sling: '2026-10-06T05:44:00.000Z/r1' } }));
     const r = await retryFailedVerify('bw-a', deps);
     assert.ok(r.retried === false && r.reason === 'no-session' && /slung before session tracking.*Relaunch.*fresh session/.test(r.message), JSON.stringify(r));
-    assert.deepStrictEqual(started, []);
+    assert.deepStrictEqual(opened, []);
   });
 
-  test('AC4: the count is recorded, the bead goes failed -> retrying (one relabel write, bw-yyag), and only then the session starts', async () => {
-    const { deps, log, issue } = setup(failedBead());
-    await retryFailedVerify('bw-a', deps);
-    assert.strictEqual(log.length, 4);
-    assert.match(log[1], /^meta dispatch_started_at=\d{4}-\d\d-\d\dT[\d:.]+Z$/);
-    log.splice(1, 1);
-    assert.deepStrictEqual(log, [`meta ${META_RETRY_COUNT}=1`, 'relabel +dispatch-retrying -dispatch-waiting', 'start']);
-    assert.deepStrictEqual(issue.labels, ['dispatch-retrying']);
-    assert.strictEqual(issue.metadata?.[META_RETRY_COUNT], '1');
-  });
-
-  test('a session that cannot start puts the bead back to failed with the count restored', async () => {
-    const { deps, issue } = setup(failedBead());
-    deps.startProcess = () => {
-      throw new Error('spawn failed');
-    };
-    const r = await retryFailedVerify('bw-a', deps);
-    assert.strictEqual(r.retried === false && r.reason, 'start-failed');
-    assert.match(r.retried ? '' : r.message, /spawn failed/);
-    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
-    assert.strictEqual(issue.metadata?.[META_RETRY_COUNT], '0');
-  });
-
-  test('bw-rdcs.17: a stray second dispatch-* label is cleared too, so the retried bead carries dispatch-retrying alone', async () => {
+  test('bw-rdcs.17: a stray second dispatch-* label is cleared too, so the retried bead carries dispatch-running alone', async () => {
     const { deps, issue } = setup(failedBead({ labels: ['dispatch-waiting', 'dispatch-needs-merge'] }));
     await retryFailedVerify('bw-a', deps);
-    assert.deepStrictEqual(issue.labels, ['dispatch-retrying']);
+    assert.deepStrictEqual(issue.labels, ['dispatch-running']);
+  });
+});
+
+suite('nothing writes dispatch-retrying (bw-eptd.4 AC3)', () => {
+  const root = path.resolve(__dirname, '../../../..');
+  /** Where the label is defined, read-only since bw-eptd.4. */
+  const ALLOWED = new Set(['src/dispatch/conventions.ts']);
+  /** A quoted label literal, a `--add-label` of one, or the constant as what a relabel/addLabel/proposal adds. */
+  const WRITES = [/['"]dispatch-retrying['"]/, /add-label[ =]dispatch-retrying\b/, /addLabel\([^)]*LABEL_RETRYING/, /relabel\([^,]+,\s*LABEL_RETRYING\b/, /\bto:\s*LABEL_RETRYING\b/];
+
+  function sources(dir: string, out: string[] = []): string[] {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name !== 'test' && entry.name !== 'node_modules') {
+          sources(full, out);
+        }
+      } else if (/\.(ts|js)$/.test(entry.name) && !/\.test\.(ts|js)$/.test(entry.name)) {
+        out.push(full);
+      }
+    }
+    return out;
+  }
+
+  test('no source file under src/ or scripts/ (tests aside) writes dispatch-retrying', () => {
+    const offenders: string[] = [];
+    for (const file of [...sources(path.join(root, 'src')), ...sources(path.join(root, 'scripts'))]) {
+      const rel = path.relative(root, file).replace(/\\/g, '/');
+      if (ALLOWED.has(rel)) {
+        continue;
+      }
+      fs.readFileSync(file, 'utf8')
+        .split('\n')
+        .forEach((line, n) => {
+          if (WRITES.some((re) => re.test(line))) {
+            offenders.push(`${rel}:${n + 1}: ${line.trim()}`);
+          }
+        });
+    }
+    assert.deepStrictEqual(offenders, []);
+  });
+
+  test('the scan does catch the write retry.ts used to make', () => {
+    assert.ok(WRITES.some((re) => re.test("await deps.backend.relabel(id, LABEL_RETRYING, (issue.labels ?? []).filter((l) => isDispatchLabel(l)));")));
   });
 });
 
 suite('retry start stamp (bw-rzuv.2 AC1)', () => {
   test('a retry that cannot start restores the stamp it replaced', async () => {
     const { deps, issue } = setup(failedBead({ meta: { [META_DISPATCH_STARTED_AT]: '2020-01-01T00:00:00.000Z' } }));
-    deps.startProcess = () => {
-      throw new Error('spawn failed');
-    };
-    await retryFailedVerify('bw-a', deps);
+    await retryFailedVerify('bw-a', {
+      ...deps,
+      openTerminal: () => {
+        throw new Error('no shell');
+      },
+    });
     assert.strictEqual(issue.metadata?.[META_DISPATCH_STARTED_AT], '2020-01-01T00:00:00.000Z');
   });
 });

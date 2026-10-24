@@ -12,7 +12,9 @@ import {
   isHeld,
   LABEL_CLEANUP_PENDING,
   LABEL_MERGING,
+  LABEL_NEEDS_MERGE,
   LABEL_PARKED,
+  LABEL_WAITING,
   markCleanupPending,
   markWaiting,
   META_AUTO_RESOLVED_CONFLICT,
@@ -23,14 +25,38 @@ import {
   META_PARKED_ON,
   META_REVIEW_APPROVAL,
   META_VERIFY,
+  overriddenChecks,
   unapprovedReviewCriteria,
   WaitingReason,
 } from './conventions';
 import type { ResolutionReport } from './conflictResolution';
 import { boundReason, type EventSink } from './events';
 import { MainBaselineGate, parkable } from './mainBaseline';
-import { checkBead, CheckResult, reviewCriteriaOf, VerifyWorkspace } from './verify';
+import { checkBead, CheckResult, reviewCriteriaOf, VerifyResult, VerifyWorkspace } from './verify';
 import type { RunTag } from './verifyWorkspace';
+
+/**
+ * `result` with the checks overridden at Merge (bw-eptd.4) counted as passed: a failed one is kept, marked ok with a
+ * warning and its detail prefixed; an overridden `rerun` that `skipRerun` kept from running is recorded as skipped. The
+ * pass/fail, label, waiting reason and reason are then re-derived from what is left, exactly as `checkBead` derives them.
+ * A failed handoff is never overridden (there is nothing finished to merge), so it is returned as it is.
+ */
+export function withOverride(result: VerifyResult, overridden: readonly string[]): VerifyResult {
+  const handoff = result.checks.find((c) => c.name === 'handoff');
+  if (overridden.length === 0 || !handoff?.ok) {
+    return result;
+  }
+  const checks: CheckResult[] = result.checks.map((c) => (!c.ok && overridden.includes(c.name) ? { ...c, ok: true, warning: true, detail: `overridden at Merge: ${c.detail}` } : c));
+  const rebased = !checks.some((c) => c.name === 'rebase' && !c.ok);
+  if (overridden.includes('rerun') && rebased && !checks.some((c) => c.name === 'rerun')) {
+    checks.push({ name: 'rerun', ok: true, warning: true, detail: 'skipped: overridden at Merge' });
+  }
+  const failed = checks.filter((c) => !c.ok);
+  const kept = { checks, ...(result.logPath ? { logPath: result.logPath } : {}) };
+  return failed.length === 0
+    ? { ...kept, passed: true, label: LABEL_NEEDS_MERGE }
+    : { ...kept, passed: false, label: LABEL_WAITING, waitingReason: failed.some((c) => c.name === 'rebase') ? 'conflict' : 'checks-failed', reason: failed.map((c) => `${c.name}: ${c.detail}`).join(' | ') };
+}
 
 export type QueueBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'close'>;
 
@@ -421,7 +447,9 @@ export class MergeQueue {
   private async reverify(issue: Issue, ws: VerifyWorkspace) {
     const id = issue.id;
     await this.deps.events?.record(id, { kind: 'step', step: 're-verify', edge: 'started' });
-    const result = await checkBead(issue, ws, { commands: this.deps.commands });
+    // Merge with override (bw-eptd.4): the checks the human overrode are skipped; the rebase and every other check run.
+    const overridden = overriddenChecks(issue);
+    const result = withOverride(await checkBead(issue, ws, { commands: this.deps.commands, skipRerun: overridden.includes('rerun') }), overridden);
     await this.deps.events?.record(id, { kind: 'step', step: 're-verify', edge: 'ended', outcome: result.passed ? 'passed' : 'failed', ...(result.reason ? { detail: boundReason(result.reason) } : {}) });
     return result;
   }

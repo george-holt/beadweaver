@@ -109,20 +109,21 @@ suite('label transition: one write per dispatch-* transition, never two dispatch
     assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-verifying -dispatch-running', 'relabel +dispatch-needs-merge -dispatch-verifying']);
   });
 
-  test('failed -> retrying (a retry) is one relabel, a stray second dispatch-* label removed in the same write', async () => {
+  test('failed -> running (a retry, bw-eptd.4) is one relabel, a stray second dispatch-* label removed in the same write', async () => {
     const b = seed(['dispatch-failed', 'dispatch-needs-merge']);
-    const r = await retryFailedVerify('bw-x', { backend: b, startProcess() {}, retries: () => 1, permissionFlags: () => '' });
+    const r = await retryFailedVerify('bw-x', { backend: b, message: async () => ({ sent: true }), openTerminal() {}, retries: () => 1, permissionFlags: () => '' });
     assert.strictEqual(r.retried, true);
     assert.deepStrictEqual(b.conflicts, []);
-    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-retrying -dispatch-failed -dispatch-needs-merge']);
-    assert.deepStrictEqual(await dispatchOf(b), ['dispatch-retrying']);
+    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-running -dispatch-failed -dispatch-needs-merge']);
+    assert.deepStrictEqual(await dispatchOf(b), ['dispatch-running']);
   });
 
-  test('retrying -> failed (the resumed session could not start) is one relabel', async () => {
+  test('running -> waiting (the resumed session could not start) is one relabel', async () => {
     const b = seed(['dispatch-failed']);
     const r = await retryFailedVerify('bw-x', {
       backend: b,
-      startProcess() {
+      message: async () => ({ sent: false, reason: 'no-session', message: 'none' }),
+      openTerminal() {
         throw new Error('no claude');
       },
       retries: () => 1,
@@ -130,7 +131,7 @@ suite('label transition: one write per dispatch-* transition, never two dispatch
     });
     assert.strictEqual(r.retried, false);
     assert.deepStrictEqual(b.conflicts, []);
-    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-retrying -dispatch-failed', 'relabel +dispatch-waiting -dispatch-retrying']);
+    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-running -dispatch-failed', 'relabel +dispatch-waiting -dispatch-running']);
     assert.deepStrictEqual(await dispatchOf(b), ['dispatch-waiting']);
   });
 });

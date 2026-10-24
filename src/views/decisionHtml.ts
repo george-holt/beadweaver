@@ -1,6 +1,6 @@
 import { Issue } from '../backend/types';
 import { billOf, whyOf } from '../dispatch/bill';
-import { META_VERIFY } from '../dispatch/conventions';
+import { META_VERIFY, META_VERIFY_OVERRIDE, verifyOverrideOf } from '../dispatch/conventions';
 import { CostTimelineResult } from '../dispatch/costTimeline';
 import { CheckResult, checkSummary, criteriaOf, reviewCriteriaOf } from '../dispatch/verify';
 import { readHandoff } from './beadPanelModel';
@@ -154,11 +154,21 @@ function checksSection(issue: Issue): string {
     const failing = checks.filter((c) => !c.ok);
     return section(
       'Checks',
-      `<p>${esc(checkSummary(checks))}</p>` + failing.map((c) => `<p class="problem">${esc(c.name)}:</p><pre>${esc(c.detail)}</pre>`).join(''),
+      `<p>${esc(checkSummary(checks))}</p>` + failing.map((c) => `<p class="problem">${esc(c.name)}:</p><pre>${esc(c.detail)}</pre>`).join('') + overrideHtml(issue),
     );
   } catch {
     return section('Checks', empty('No verify results recorded.'));
   }
+}
+
+/** The human's Merge with override, when the bead carries one (bw-eptd.4): which failed checks, why, who and when. */
+function overrideHtml(issue: Issue): string {
+  const o = verifyOverrideOf(issue.metadata?.[META_VERIFY_OVERRIDE]);
+  if (!o) {
+    return '';
+  }
+  const who = [o.by, o.at].filter((s) => s !== '').join(', ');
+  return `<p class="override"><strong>Overridden at Merge:</strong> ${esc(o.checks.join(', '))}${who ? ` <span class="muted">(${esc(who)})</span>` : ''}</p><pre>${esc(o.reason)}</pre>`;
 }
 
 /** Exported for the Scope ask screen (askFormHtml.ts, bw-jmqz.6): the bill so far, same section.

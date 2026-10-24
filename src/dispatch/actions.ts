@@ -39,7 +39,10 @@ import {
   META_SESSION_ID,
   META_SLING,
   META_VERIFY,
+  META_VERIFY_OVERRIDE,
   META_WAITING_REASON,
+  OVERRIDABLE_CHECKS,
+  verifyOverrideOf,
   waitingLabelOf,
   waitingReasonOf,
 } from './conventions';
@@ -181,6 +184,10 @@ export type HandBackResult =
   | { handedBack: true }
   | { handedBack: false; reason: 'not-taken-over' | 'not-dispatched' | 'no-worktree'; message: string };
 export type MergeResult = { queued: true } | { queued: false; reason: 'not-ready'; message: string };
+/** Merge with override (bw-eptd.4): every refusal writes nothing. */
+export type MergeOverrideResult =
+  | { queued: true }
+  | { queued: false; reason: 'not-checks-failed' | 'checks-required' | 'reason-required' | 'not-failed-check'; message: string };
 /** Reject with reason… (bw-jmqz.5): reuses `ResumeResult` (its own `empty-text` refusal covers the required reason). */
 export type RejectResult = ResumeResult;
 export type AcceptAndDeferResult =
@@ -203,6 +210,28 @@ export const DEFER_UNTIL = /^(\d{4}-\d{2}-\d{2}|\+\d+[dhw])?$/;
 const SYSTEM_OWNED: readonly string[] = [LABEL_QUEUED, LABEL_RETRYING, LABEL_VERIFYING, LABEL_MERGING, LABEL_SUBMITTED, LABEL_CLEANUP_PENDING];
 
 export type SetEpicPriorityResult = { ok: true } | { ok: false; message: string };
+
+/**
+ * The failed checks of `issue`'s verify record that Merge with override may name (bw-eptd.4): `[]` unless the bead waits
+ * with `checks-failed`, and never `handoff` or `rebase` (`OVERRIDABLE_CHECKS`).
+ */
+export function overridableFailedChecks(issue: Issue): string[] {
+  if (waitingReasonOf(issue) !== 'checks-failed') {
+    return [];
+  }
+  let checks: unknown;
+  try {
+    const raw = issue.metadata?.[META_VERIFY];
+    checks = (typeof raw === 'string' ? (JSON.parse(raw) as { checks?: unknown }) : (raw as { checks?: unknown } | undefined))?.checks;
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(checks)) {
+    return [];
+  }
+  const failed = checks.filter((c): c is { name: string } => !!c && (c as { ok?: unknown }).ok === false && typeof (c as { name?: unknown }).name === 'string').map((c) => c.name);
+  return (OVERRIDABLE_CHECKS as readonly string[]).filter((name) => failed.includes(name));
+}
 
 export class DispatchActions {
   constructor(private readonly deps: ActionsDeps) {}
@@ -394,6 +423,61 @@ export class DispatchActions {
     if (!(before.labels ?? []).includes(LABEL_NEEDS_MERGE)) {
       return { queued: false, reason: 'not-ready', message: `${id} is not ready to merge (no ${LABEL_NEEDS_MERGE} label), so it was not queued` };
     }
+    await this.enqueue(id, before, LABEL_NEEDS_MERGE, opts);
+    await this.stamp(id, opts.review ? 'merge-review' : 'merge', prompted);
+    return { queued: true };
+  }
+
+  /** The failed checks of `id`'s verify record that Merge with override may name (bw-eptd.4); [] unless it waits on `checks-failed`. */
+  async overridableChecks(id: string): Promise<string[]> {
+    return overridableFailedChecks(await this.deps.backend.show(id));
+  }
+
+  /**
+   * Merge with override (bw-eptd.4): queue a bead waiting with `checks-failed` although some of its checks failed. Both
+   * the checks to override (each a failed, overridable check of its verify record) and a reason are required; a
+   * refusal writes nothing. Records `verify_override {checks, reason, by, at}` and reads it back, then queues the bead
+   * exactly as Merge does (review approval, `dispatch-merging` added before the waiting label is removed, read back).
+   * The merge queue's re-check skips only these checks; the rebase and every other check still run.
+   */
+  async mergeOverride(id: string, opts: { checks: readonly string[]; reason: string; review?: boolean; rating?: number; note?: string }): Promise<MergeOverrideResult> {
+    const { backend } = this.deps;
+    const prompted = this.promptedNow(id);
+    const before = await backend.show(id);
+    const from = waitingLabelOf(before);
+    if (from === undefined || waitingReasonOf(before) !== 'checks-failed') {
+      return { queued: false, reason: 'not-checks-failed', message: `${id} is not waiting on failed checks, so there is nothing to override` };
+    }
+    const checks = [...new Set(opts.checks)];
+    if (checks.length === 0) {
+      return { queued: false, reason: 'checks-required', message: 'Merge with override needs the failed checks to override' };
+    }
+    const reason = opts.reason.trim();
+    if (reason === '') {
+      return { queued: false, reason: 'reason-required', message: 'Merge with override needs a reason' };
+    }
+    const failed = overridableFailedChecks(before);
+    const unknown = checks.filter((c) => !failed.includes(c));
+    if (unknown.length > 0) {
+      return { queued: false, reason: 'not-failed-check', message: `${unknown.join(', ')} ${unknown.length === 1 ? 'is' : 'are'} not a failed check of ${id} that can be overridden (${failed.join(', ') || 'none'})` };
+    }
+    const by = this.deps.reviewer?.() ?? os.userInfo().username;
+    await backend.setMetadata(id, META_VERIFY_OVERRIDE, JSON.stringify({ checks, reason, by, at: new Date().toISOString() }));
+    const stored = verifyOverrideOf((await backend.show(id)).metadata?.[META_VERIFY_OVERRIDE]);
+    if (!stored || stored.reason !== reason || checks.some((c) => !stored.checks.includes(c))) {
+      throw new BackendError('bad-output', `${id} has no ${META_VERIFY_OVERRIDE} naming ${checks.join(', ')} when read back after Merge, so it was not queued`);
+    }
+    await this.enqueue(id, before, from, opts);
+    await this.stamp(id, 'merge-override', prompted);
+    return { queued: true };
+  }
+
+  /**
+   * Merge's own writes, shared with Merge with override: the [review] approval and the optional rating, each read back,
+   * then `dispatch-merging` replacing `from` in one write, read back. Throws on any read-back mismatch.
+   */
+  private async enqueue(id: string, before: Issue, from: string, opts: { rating?: number; note?: string }): Promise<void> {
+    const { backend } = this.deps;
     // Merge doubles as approval of the [review] criteria (bw-puwb.1): record it first, so a queued bead is never unapproved.
     const review = reviewCriteriaOf(before.acceptanceCriteria);
     if (review.length > 0) {
@@ -412,14 +496,12 @@ export class DispatchActions {
         throw new BackendError('bad-output', `${id}'s ${META_DX_RATING} did not read back after Merge, so it was not queued`);
       }
     }
-    await backend.relabel(id, LABEL_MERGING, [LABEL_NEEDS_MERGE]);
+    await backend.relabel(id, LABEL_MERGING, [from]);
     this.deps.refresh();
     const after = (await backend.show(id)).labels ?? [];
-    if (!after.includes(LABEL_MERGING) || after.includes(LABEL_NEEDS_MERGE)) {
+    if (!after.includes(LABEL_MERGING) || after.includes(from)) {
       throw new BackendError('bad-output', `${id} is not queued for merge when read back after Merge`);
     }
-    await this.stamp(id, opts.review ? 'merge-review' : 'merge', prompted);
-    return { queued: true };
   }
 
   /**

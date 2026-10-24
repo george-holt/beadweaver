@@ -9,12 +9,12 @@
  */
 
 import * as fs from 'fs';
-import { Issue, IssueBackend } from '../backend/types';
+import { Issue, IssueBackend, MessageResult } from '../backend/types';
 import { gitBeadWorkspaces } from './beadWorkspaces';
 import { usageFromTranscript } from './capacity';
 import { isHeld, LABEL_WAITING, META_DISPATCH_USAGE, META_EXIT_CODE, META_SESSION_LOG } from './conventions';
 import type { EventSink } from './events';
-import { sessionCommandOverride, SettingReader, sessionMode, verifyRetries } from './preferences';
+import { sessionCommandOverride, SettingReader, verifyRetries } from './preferences';
 import { InFlightGuard } from './reconciler';
 import { retryFailedVerify } from './retry';
 import { finishSession } from './sessionExit';
@@ -31,11 +31,11 @@ export interface SessionEndChainDeps {
   read: SettingReader;
   /** `beadweaver.lite.verifyCommands`, read per verify. */
   verifyCommands(): readonly string[];
-  /** The launch-scoped permission flags of the bead's session (src/dispatch/permissions.ts), for a retry's resumed process. */
-  permissionFlags(beadId: string, sessionId?: string): string;
-  /** Run the retried session as a background process (the session registry's own `startProcess`). May throw. */
-  startProcess(beadId: string, command: string, cwd: string): void;
-  /** Open the retried session in a visible terminal (the session registry's own `open`), used in `terminal` mode. May throw. */
+  /** The launch-scoped permission flags of the bead's session (src/dispatch/permissions.ts), for a retry's resumed session. */
+  permissionFlags(beadId: string): string;
+  /** Type a failed check into the bead's live session (the session registry's own `message`, bw-eptd.4). */
+  message(beadId: string, text: string): Promise<MessageResult>;
+  /** Resume an ended session in a hidden terminal (the session registry's own `open`). May throw. */
   openTerminal(beadId: string, command: string, cwd: string): void;
   /** The cockpit event log (bw-vayz.3). */
   events: EventSink;
@@ -92,11 +92,10 @@ export class SessionEndChain {
           ? undefined
           : await retryFailedVerify(id, {
               backend,
-              startProcess: (i, command, cwd) => this.deps.startProcess(i, command, cwd),
+              message: (i, text) => this.deps.message(i, text),
               openTerminal: (i, command, cwd) => this.deps.openTerminal(i, command, cwd),
-              sessionMode: () => sessionMode(this.deps.read),
               retries: () => (sessionCommandOverride(this.deps.read) === undefined ? verifyRetries(this.deps.read) : 0),
-              permissionFlags: (beadId, sessionId) => this.deps.permissionFlags(beadId, sessionId),
+              permissionFlags: (beadId) => this.deps.permissionFlags(beadId),
             });
         // verifyFinishedSession stamps needs-merge and a question; a failure is a state only once it is not sent back for a retry.
         if (!r.passed && r.label === LABEL_WAITING && r.waitingReason !== 'question' && !retry?.retried) {

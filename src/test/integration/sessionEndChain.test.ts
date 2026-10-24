@@ -6,7 +6,7 @@ import * as path from 'path';
 import { BdBackend, execBd } from '../../backend/bdBackend';
 import { Issue } from '../../backend/types';
 import { gitBeadWorkspaces } from '../../dispatch/beadWorkspaces';
-import { isDispatchLabel, LABEL_NEEDS_MERGE, LABEL_WAITING, META_WAITING_REASON, META_RETRY_COUNT, META_VERIFY } from '../../dispatch/conventions';
+import { isDispatchLabel, LABEL_NEEDS_MERGE, LABEL_RUNNING, LABEL_WAITING, META_WAITING_REASON, META_RETRY_COUNT, META_VERIFY } from '../../dispatch/conventions';
 import { EventLog } from '../../dispatch/events';
 import { Launcher, SessionTerminals } from '../../dispatch/launcher';
 import { shellProcessRunner } from '../../dispatch/processRunner';
@@ -164,7 +164,11 @@ class FakeTerminal implements SessionTerminal {
   readonly sent: string[] = [];
   disposed = 0;
   readonly processId: PromiseLike<number | undefined> = Promise.resolve(undefined);
-  constructor(readonly name: string) {}
+  constructor(
+    readonly name: string,
+    /** Created with `hideFromUser` (bw-eptd.2). */
+    readonly hidden = false,
+  ) {}
   show(): void {}
   hide(): void {}
   sendText(text: string): void {
@@ -178,8 +182,8 @@ class FakeTerminal implements SessionTerminal {
 class FakeTerminalWindow implements TerminalWindow<FakeTerminal> {
   readonly terminals: FakeTerminal[] = [];
   private readonly closeListeners: Array<(t: FakeTerminal) => void> = [];
-  create(options: { name: string; cwd?: string }): FakeTerminal {
-    const t = new FakeTerminal(options.name);
+  create(options: { name: string; cwd?: string; hideFromUser?: boolean }): FakeTerminal {
+    const t = new FakeTerminal(options.name, options.hideFromUser === true);
     this.terminals.push(t);
     return t;
   }
@@ -242,9 +246,9 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
       read: (key) => ({ 'lite.verifyRetries': 1, 'lite.sessionMode': 'background' } as Record<string, unknown>)[key],
       verifyCommands: () => [`node "${RELIABILITY_CHECK}"`],
       permissionFlags: () => '',
-      startProcess: (id, command, cwd) => terminals.startProcess(id, command, cwd),
+      message: (id, text) => terminals.message(id, text),
       openTerminal: () => {
-        throw new Error('not used: this suite only slings in background mode');
+        throw new Error('not used: a failed check here goes to the terminal-mode rig below');
       },
       events,
       notify: {
@@ -335,33 +339,128 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
     });
   });
 
-  test('a failing verify sends the bead back to its own session, which fixes it: one retry, then dispatch-needs-merge', async () => {
-    const id = await makeBead('failed verify, then retry');
+  /**
+   * Terminal mode wiring, as extension.ts has it: a SessionRegistry over a FakeTerminalWindow (nothing a terminal is sent
+   * runs), its `message`/`open` as the chain's retry ports (bw-eptd.4), and a Launcher that opens terminals.
+   */
+  function terminalRig() {
+    const window = new FakeTerminalWindow();
+    const registry = new SessionRegistry(window, () => undefined);
+    const endedIds: string[] = [];
+    const events = new EventLog(backend, { log: () => undefined, now: () => Date.now() });
+    const chain = new SessionEndChain({
+      backend: () => backend,
+      root: () => main,
+      read: (key) => ({ 'lite.verifyRetries': 1, 'lite.sessionMode': 'terminal' } as Record<string, unknown>)[key],
+      verifyCommands: () => [`node "${RELIABILITY_CHECK}"`],
+      permissionFlags: () => '',
+      message: (bid, text) => registry.message(bid, text),
+      openTerminal: (bid, command, cwd) => registry.open(bid, command, cwd),
+      events,
+      notify: { info: () => undefined, warning: () => undefined, error: (m) => chainErrors.push(m) },
+      requestRefresh: () => undefined,
+      log: () => undefined,
+    });
+    registry.onSessionEnded((bid, exit, reason) => {
+      endedIds.push(bid);
+      void chain.endSession(bid, { exit, reason });
+    });
+    const termTerminals: SessionTerminals = {
+      open: (bid, command, cwd) => registry.open(bid, command, cwd),
+      startProcess: () => {
+        throw new Error('not used: this rig only slings in terminal mode');
+      },
+      connect: () => {
+        throw new Error('not used: this rig only slings in terminal mode');
+      },
+      focus: (bid) => registry.focus(bid),
+      show: (bid) => registry.show(bid),
+      hide: (bid) => registry.hide(bid),
+      isLive: (bid) => registry.isLive(bid),
+      stop: (bid) => registry.stop(bid),
+    };
+    const termLauncher = new Launcher(
+      backend,
+      termTerminals,
+      () => 10,
+      () => [],
+      () => undefined,
+      gitBeadWorkspaces(main),
+      undefined,
+      () => '',
+      () => undefined,
+      async () => undefined,
+      () => 'terminal',
+      events,
+    );
+    return { window, registry, chain, launcher: termLauncher, endedIds };
+  }
+
+  /** The interactive session's own work, as /bw-dispatch would do it: commit and write a `done` handoff through the real handoff.js. */
+  function runSession(id: string, worktree: string, env: Record<string, string> = {}): void {
+    const r = spawnSync(process.execPath, [FAKE_SESSION, id], { cwd: worktree, encoding: 'utf8', env: { ...process.env, ...BD_ENV, ...env } });
+    assert.strictEqual(r.status, 0, r.stderr || r.stdout);
+  }
+
+  /** What extension.ts's `endHandedOffTerminals` does on a snapshot change: verify on a fresh handoff, once per `handoff_at`. */
+  async function handOff(rig: ReturnType<typeof terminalRig>, id: string): Promise<void> {
+    const i = await backend.show(id);
+    assert.strictEqual(rig.registry.handoffWritten(id, String(i.metadata?.handoff_at), String(i.metadata?.dispatch_started_at)), true, 'a fresh handoff is reported');
+    await rig.chain.endSession(id, {});
+  }
+
+  test('retry (bw-eptd.4 AC1): a failed check is typed into the live session once and the bead stays dispatch-running; its fresh handoff then reaches dispatch-needs-merge (bw-fzbt, bw-ggse)', async () => {
+    const id = await makeBead('failed check, live session');
     await withEnv({ BW_CHECK_FAIL_UNTIL_REVISED: id }, async () => {
-      const result = await launcher.launch(id);
+      const rig = terminalRig();
+      const result = await rig.launcher.launch(id);
       assert.strictEqual(result.launched, true, JSON.stringify(result));
-      const issue = await waitUntilIssue(backend, id, (i) => settled(i, LABEL_NEEDS_MERGE), 60000, 'reach dispatch-needs-merge after a retry');
-      assert.strictEqual(String(issue.metadata?.[META_RETRY_COUNT]), '1', 'one retry spent');
+      const worktree = String((await backend.show(id)).metadata?.git_worktree_path);
+      const terminal = rig.window.terminals[0];
+      const launchSent = terminal.sent.length;
+
+      runSession(id, worktree);
+      await handOff(rig, id);
+      const retried = await waitUntilIssue(backend, id, (i) => settled(i, LABEL_RUNNING) && String(i.metadata?.[META_RETRY_COUNT]) === '1', 60000, 'fail verify and go back to dispatch-running');
+      const messages = terminal.sent.slice(launchSent);
+      assert.strictEqual(messages.length, 1, `one message typed into the session: ${JSON.stringify(messages)}`);
+      assert.match(messages[0], /^Verification of this bead failed\..*Failure: .*rerun/);
+      assert.strictEqual(rig.window.terminals.length, 1, 'no second terminal: the live session took the message');
+      assert.strictEqual(rig.registry.isLive(id), true);
+      assert.deepStrictEqual(rig.endedIds, []);
+      assert.strictEqual(JSON.parse(String(retried.metadata?.[META_VERIFY])).passed, false);
+
+      // The session fixes it and hands off again: that handoff postdates the retry's fresh dispatch_started_at.
+      runSession(id, worktree, { BW_FAKE_REVISION: 'the rerun failure is fixed' });
+      await handOff(rig, id);
+      const merged = await waitUntilIssue(backend, id, (i) => settled(i, LABEL_NEEDS_MERGE), 60000, 'reach dispatch-needs-merge after the fix');
+      assert.strictEqual(String(merged.metadata?.[META_RETRY_COUNT]), '1', 'one retry spent');
+      assert.strictEqual(terminal.sent.length, launchSent + 1, 'nothing more was typed in');
     });
   });
 
-  test('a session that ends with no handoff, twice: the one retry is spent and the bead ends dispatch-failed with verify.passed=false', async () => {
+  test('retry (bw-eptd.4 AC2): a session that ends with no handoff is resumed in a hidden terminal; ending again with the budget spent leaves it dispatch-waiting, checks-failed', async () => {
     const id = await makeBead('no handoff, twice');
-    await withEnv({ BW_FAKE_NOHANDOFF_ALWAYS: id }, async () => {
-      const result = await launcher.launch(id);
-      assert.strictEqual(result.launched, true, JSON.stringify(result));
-      // dispatch-failed appears transiently after the FIRST failure too (before the retry starts); the retry count
-      // distinguishes that from the final failure, which is reached only once the one retry is spent.
-      const issue = await waitUntilIssue(
-        backend,
-        id,
-        (i) => settled(i, LABEL_WAITING) && String(i.metadata?.[META_RETRY_COUNT]) === '1',
-        60000,
-        'exhaust its one retry and end dispatch-failed',
-      );
-      const verify = JSON.parse(String(issue.metadata?.[META_VERIFY]));
-      assert.strictEqual(verify.passed, false);
-    });
+    const rig = terminalRig();
+    const result = await rig.launcher.launch(id);
+    assert.strictEqual(result.launched, true, JSON.stringify(result));
+    const session = String((await backend.show(id)).metadata?.dispatch_session);
+
+    rig.window.close(rig.window.terminals[0]);
+    await waitUntilIssue(backend, id, (i) => settled(i, LABEL_RUNNING) && String(i.metadata?.[META_RETRY_COUNT]) === '1', 60000, 'fail verify and be resumed');
+    assert.strictEqual(rig.window.terminals.length, 2, 'the retry opened a terminal of its own');
+    const resumed = rig.window.terminals[1];
+    assert.strictEqual(resumed.name, `bead ${id}`);
+    assert.strictEqual(resumed.hidden, true, 'out of sight until one of you needs the other');
+    assert.match(resumed.sent[0], new RegExp(`^claude .*--resume ${session} "Verification of this bead failed`));
+    assert.strictEqual(rig.registry.isLive(id), true);
+
+    rig.window.close(resumed);
+    const issue = await waitUntilIssue(backend, id, (i) => settled(i, LABEL_WAITING), 60000, 'spend its one retry and wait on the human');
+    assert.strictEqual(issue.metadata?.[META_WAITING_REASON], 'checks-failed');
+    assert.strictEqual(String(issue.metadata?.[META_RETRY_COUNT]), '1');
+    assert.strictEqual(JSON.parse(String(issue.metadata?.[META_VERIFY])).passed, false);
+    assert.strictEqual(rig.window.terminals.length, 2, 'no third session');
   });
 
   /**
@@ -386,9 +485,7 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
       read: (key) => ({ 'lite.verifyRetries': 1, 'lite.sessionMode': 'terminal' } as Record<string, unknown>)[key],
       verifyCommands: () => [`node "${RELIABILITY_CHECK}"`],
       permissionFlags: () => '',
-      startProcess: () => {
-        throw new Error('not used: this test only slings in terminal mode');
-      },
+      message: (bid, text) => termRegistry.message(bid, text),
       openTerminal: (bid, command, cwd) => termRegistry.open(bid, command, cwd),
       events,
       notify: { info: () => undefined, warning: () => undefined, error: (m) => chainErrors.push(m) },

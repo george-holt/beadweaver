@@ -18,7 +18,7 @@ function untouchedDeps(requestRefresh: () => void): SessionEndChainDeps {
     read: boom('read'),
     verifyCommands: boom('verifyCommands'),
     permissionFlags: boom('permissionFlags'),
-    startProcess: boom('startProcess'),
+    message: boom('message'),
     openTerminal: boom('openTerminal'),
     events: { record: boom('events.record') },
     notify: { info: boom('notify.info'), warning: boom('notify.warning'), error: boom('notify.error') },
@@ -64,8 +64,8 @@ suite('SessionEndChain.verifySession: a held bead skips verify (bw-eptd.5)', () 
       read: () => undefined,
       verifyCommands: () => [],
       permissionFlags: () => '',
-      startProcess: () => {
-        throw new Error('must not start a process for a held bead');
+      message: () => {
+        throw new Error('must not message a held bead');
       },
       openTerminal: () => {
         throw new Error('must not open a terminal for a held bead');

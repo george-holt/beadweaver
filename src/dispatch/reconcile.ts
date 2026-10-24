@@ -38,6 +38,7 @@ export type ReconcileKind =
   | 'submitted-verify'
   | 'un-park'
   | 'migrate-waiting'
+  | 'migrate-retrying'
   | 'session-waiting'
   | 'session-busy'
   | 'none';
@@ -48,7 +49,7 @@ export interface Proposal {
   mode: 'auto' | 'offer' | 'skip';
   reason: string;
   /**
-   * `migrate-waiting`, `session-waiting` and `session-busy` only (bw-eptd.3): the relabel to apply -- add `to` and
+   * `migrate-waiting`, `migrate-retrying` (bw-eptd.4), `session-waiting` and `session-busy` only (bw-eptd.3): the relabel to apply -- add `to` and
    * remove `from` in one write, after writing `waitingReason` when set.
    */
   relabel?: { to: string; from: string[]; waitingReason?: WaitingReason };
@@ -224,6 +225,13 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
       reason: `carries ${legacy.join(', ')}: now dispatch-waiting (${waitingReason})`,
       relabel: { to: LABEL_WAITING, from: legacy, waitingReason },
     };
+  }
+
+  // R9 (bw-eptd.4): a retry no longer has its own state -- a failed check goes back into the session and the bead is
+  // Running again -- so a bead still carrying `dispatch-retrying` is moved onto `dispatch-running` once, and from there
+  // R1/R8 treat it like any running bead.
+  if (labels.includes(LABEL_RETRYING)) {
+    return { kind: 'migrate-retrying', mode: 'auto', reason: 'carries dispatch-retrying: now dispatch-running', relabel: { to: LABEL_RUNNING, from: [LABEL_RETRYING] } };
   }
 
   // R8 (bw-eptd.3): a live session waiting at its prompt is Waiting on you, and its next turn makes it Running again.

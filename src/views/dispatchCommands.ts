@@ -578,12 +578,37 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     }),
     reg('mergeBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'merge', 'Merge which bead?');
-      if (id) {
+      if (!id) {
+        return;
+      }
+      // Merge with override (bw-eptd.4): on a bead waiting with checks-failed, which failed checks to override and why.
+      const failed = await actions.overridableChecks(id).catch(() => [] as string[]);
+      if (failed.length > 0) {
+        const chosen = await vscode.window.showQuickPick(
+          failed.map((name) => ({ label: name, picked: false })),
+          { canPickMany: true, title: `Merge ${id} with override`, placeHolder: 'Which failed checks to override? The rebase and every other check still run.' },
+        );
+        if (!chosen || chosen.length === 0) {
+          return;
+        }
+        const reason = await vscode.window.showInputBox({
+          title: `Merge ${id} with override`,
+          prompt: `Why merge although ${chosen.map((c) => c.label).join(', ')} failed? Recorded on the bead.`,
+          validateInput: (v) => (v.trim() === '' ? 'A reason is required' : undefined),
+        });
+        if (reason === undefined) {
+          return;
+        }
         await runPending('merge', 'Not merged:', id, async () => {
-          const r = await actions.merge(id);
+          const r = await actions.mergeOverride(id, { checks: chosen.map((c) => c.label), reason });
           return r.queued ? { ok: true } : { ok: false, message: r.message };
         });
+        return;
       }
+      await runPending('merge', 'Not merged:', id, async () => {
+        const r = await actions.merge(id);
+        return r.queued ? { ok: true } : { ok: false, message: r.message };
+      });
     }),
     reg('mergeReviewBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'merge', 'Review and merge which bead?');

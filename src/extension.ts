@@ -289,8 +289,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     root: () => beadsFolder()?.uri.fsPath,
     read: (key) => vscode.workspace.getConfiguration('beadweaver').get(key),
     verifyCommands,
-    permissionFlags: (beadId, sessionId) => sessionPermissionFlags(beadId, sessionId),
-    startProcess: (id, command, cwd) => terminals.startProcess(id, command, cwd),
+    permissionFlags: (beadId) => sessionPermissionFlags(beadId),
+    message: (id, text) => terminals.message(id, text),
     openTerminal: (id, command, cwd) => terminals.open(id, command, cwd),
     events,
     notify: {

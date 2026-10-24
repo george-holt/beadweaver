@@ -740,20 +740,22 @@ suite('verifyFinishedSession', () => {
     });
   });
 
-  test('a dispatch-retrying bead (its resumed session just exited) is verified too (bw-rdcs.5)', async () => {
+  test('a bead still on the legacy dispatch-retrying label (its resumed session just exited) is verified too (bw-rdcs.5, bw-eptd.4)', async () => {
     const issue = bead(['dispatch-retrying'], { outcome: 'blocked', summary: 'still stuck' });
     const r = await verifyFinishedSession('bw-x', backendOf(issue), () => ws, ['npm test']);
-    assert.strictEqual(r?.label, 'dispatch-failed');
-    assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
+    assert.strictEqual(r?.label, 'dispatch-waiting');
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
   });
 
   const SESSION = '11111111-2222-4333-8444-555555555555';
   const failingWs = { ...ws, run: async () => ({ exitCode: 1, output: '2 failing' }) };
   const passingWs = { ...ws, run: async () => ({ exitCode: 0, output: '9 passing' }) };
   const doneBead = () => bead(['dispatch-running'], { outcome: 'done', summary: 's', ac_evidence: '[{"criterion":1,"met":true,"evidence":"e"}]', dispatch_session: SESSION });
+  /** No live session (bw-eptd.4): each retry resumes the ended one in a hidden terminal, recorded in `started`. */
   const retryDeps = (issue: Issue, started: string[], budget: number) => ({
     backend: backendOf(issue),
-    startProcess: (_id: string, command: string) => void started.push(command),
+    message: async () => ({ sent: false as const, reason: 'no-session' as const, message: 'none' }),
+    openTerminal: (_id: string, command: string) => void started.push(command),
     retries: () => budget,
     permissionFlags: () => '',
   });
@@ -762,12 +764,12 @@ suite('verifyFinishedSession', () => {
     const issue = doneBead();
     const started: string[] = [];
     await verifyFinishedSession('bw-x', backendOf(issue), () => failingWs, ['npm test']);
-    assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
     assert.strictEqual((await retryFailedVerify('bw-x', retryDeps(issue, started, 1))).retried, true);
-    assert.deepStrictEqual(issue.labels, ['dispatch-retrying']);
+    assert.deepStrictEqual(issue.labels, ['dispatch-running']);
     assert.match(started[0], /--resume 11111111-2222-4333-8444-555555555555 ".*2 failing/);
-    // The stub startProcess runs no session; a real resumed session writes its own handoff before
-    // exiting, so stamp handoff_at after the retry's dispatch_started_at (bw-krsy staleHandoff).
+    // The stub openTerminal runs no session; a real resumed session writes its own handoff, so stamp
+    // handoff_at after the retry's dispatch_started_at (bw-krsy staleHandoff).
     const resumedAt = Date.parse(String(issue.metadata?.[META_DISPATCH_STARTED_AT]));
     await backendOf(issue).setMetadata('bw-x', META_HANDOFF_AT, new Date(resumedAt + 1000).toISOString());
     const r = await verifyFinishedSession('bw-x', backendOf(issue), () => passingWs, ['npm test']);
@@ -776,7 +778,7 @@ suite('verifyFinishedSession', () => {
     assert.strictEqual(issue.metadata?.dispatch_retry_count, '1');
   });
 
-  test('chain: fail -> retry -> fails again -> Stuck (dispatch-failed, no second retry) (bw-rdcs.5 AC2)', async () => {
+  test('chain: fail -> retry -> fails again -> Waiting on you (checks-failed, no second retry) (bw-rdcs.5 AC2, bw-eptd.4)', async () => {
     const issue = doneBead();
     const started: string[] = [];
     await verifyFinishedSession('bw-x', backendOf(issue), () => failingWs, ['npm test']);
@@ -784,7 +786,8 @@ suite('verifyFinishedSession', () => {
     await verifyFinishedSession('bw-x', backendOf(issue), () => failingWs, ['npm test']);
     const again = await retryFailedVerify('bw-x', retryDeps(issue, started, 1));
     assert.strictEqual(again.retried === false && again.reason, 'budget-spent');
-    assert.deepStrictEqual(issue.labels, ['dispatch-failed']);
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
+    assert.strictEqual(issue.metadata?.waiting_reason, 'checks-failed');
     assert.strictEqual(started.length, 1);
   });
 });

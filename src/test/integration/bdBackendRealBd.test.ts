@@ -108,12 +108,12 @@ suite('BdBackend against real bd (bw-rdcs.14)', function () {
     const dispatch = async () => ((await backend.show(bead.id)).labels ?? []).filter((l) => l.startsWith('dispatch-'));
 
     await verifyBead(bead.id, backend, ws, { commands: ['x'] });
-    assert.deepStrictEqual(await dispatch(), ['dispatch-failed']);
-    const r = await retryFailedVerify(bead.id, { backend, startProcess() {}, retries: () => 1, permissionFlags: () => '' });
+    assert.deepStrictEqual(await dispatch(), ['dispatch-waiting']);
+    const r = await retryFailedVerify(bead.id, { backend, message: async () => ({ sent: true }), openTerminal() {}, retries: () => 1, permissionFlags: () => '' });
     assert.strictEqual(r.retried, true);
-    assert.deepStrictEqual(await dispatch(), ['dispatch-retrying']);
+    assert.deepStrictEqual(await dispatch(), ['dispatch-running']);
     await verifyBead(bead.id, backend, ws, { commands: ['x'] });
-    assert.deepStrictEqual(await dispatch(), ['dispatch-failed']);
+    assert.deepStrictEqual(await dispatch(), ['dispatch-waiting']);
   });
 
   test('relabel adds and removes dispatch-* labels in one bd update, and its echo confirms it (bw-yyag)', async () => {

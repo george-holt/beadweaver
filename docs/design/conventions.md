@@ -42,7 +42,7 @@ The target the epic builds toward; a row or clause marked *(not built)* is flipp
 | Deferred | deferred | — | no | no | "later" from *Set aside…*: a date passes (bd wakes it on its own) or the human runs *Undefer* (the plain Issues view; `bd undefer`) |
 | Queued | in_progress | `dispatch-queued` | no | no | [the wait queue](#wait-queue-bw-hjrn3) starts it once a session slot frees (unless it joined Needs You first, past `beadweaver.dispatch.waitAlertMinutes`) |
 | Running | in_progress | `dispatch-running` | yes | no | its session hands off (→ Verifying); its live session waits at its prompt (→ Waiting on you, `question`, reconciler R8); a missed exit is caught by [Reconcile](#reconcile-lite-bw-rzuv1) |
-| Waiting on you | in_progress | `dispatch-waiting` + metadata `waiting_reason` (`question` \| `blocked` \| `checks-failed` \| `conflict` \| `permission`) | yes while its session is live, else no | no | `question` with a live session: the session's next turn (→ Running, R8). Otherwise the human answers in the bead's own session (*Input needed…* resumes it → Running), Retry for `checks-failed`/`conflict`, or *Set aside…*. A failed check goes back into the live session first *(not built: bw-eptd.4)*; a conflict goes to the bead's own session before the human *(not built: bw-eptd.8)*; `permission` is not written yet *(not built)* |
+| Waiting on you | in_progress | `dispatch-waiting` + metadata `waiting_reason` (`question` \| `blocked` \| `checks-failed` \| `conflict` \| `permission`) | yes while its session is live, else no | no | `question` with a live session: the session's next turn (→ Running, R8). Otherwise the human answers in the bead's own session (*Input needed…* resumes it → Running), Retry for `checks-failed`/`conflict`, *Merge* with override for `checks-failed` (→ Merging, [Retry](#retry-bw-rdcs5)), or *Set aside…*. A failed check goes back into the live session first, or resumes it in a hidden terminal (→ Running, bw-eptd.4); a conflict goes to the bead's own session before the human *(not built: bw-eptd.8)*; `permission` is not written yet *(not built)* |
 | Verifying | in_progress | `dispatch-verifying` | while its session is live | no | the four verify checks finish: → Ready to merge, or → Waiting on you with the reason ([Verify](#verify)) |
 | Ready to merge | in_progress | `dispatch-needs-merge` | while its session is live | no | the human merges (→ Merging) or *Send back…* with new instructions (→ Running; verify runs again on its handoff) |
 | Merging | in_progress | `dispatch-merging` | while its session is live | no | the merge queue squash-merges it (→ Closed, or Cleanup pending), parks it (→ Parked), or stops (→ Waiting on you, `checks-failed` or `conflict`) |
@@ -53,8 +53,9 @@ The target the epic builds toward; a row or clause marked *(not built)* is flipp
 **Hold** is an overlay, not a row: the label `hold` (plus `hold_at`) on a bead in any state but Cleanup pending
 stops Beadweaver acting on it, and Release re-derives the next step ([Hold](#hold-bw-eptd5)).
 
-**Still built, leaving** (each removed by the child named): Retrying, `dispatch-retrying` — a failed check sent back
-to a fresh resume of the session for its one retry (bw-eptd.4 sends it into the live session instead); Submitted,
+**Gone:** Retrying, `dispatch-retrying` (bw-eptd.4) — a failed check now goes back into the bead's session and the bead
+is Running again; nothing writes the label, readers treat it as Running and the reconciler's R9 migrates it.
+**Still built, leaving** (each removed by the child named): Submitted,
 `dispatch-submitted` — a manual `/bead` session's kit Submit handed the bead to verify, no grace period
 ([Submit](#submit-bw-rdcs19-bw-rdcs20)); Human-owned, `dispatch-human` — a manual claim or a *Take over*; leaves by
 the human finishing, *Hand back to system* (→ Running) or *Set aside…* (bw-eptd.6 removes both). `dispatch-needs-input`
@@ -987,30 +988,57 @@ amendment is recorded in [docs/decisions.md](../decisions.md#one-gate-two-runner
 
 ### Retry (bw-rdcs.5)
 
-A failed verify is stuck, but the system first sends the failure back to the session that did the work
-([decision](../decisions/archive/product.md#a-failed-verify-resumes-the-same-session-once-before-the-bead-is-stuck-2026-10-07-bw-rdcs5)).
-`retryFailedVerify(id, deps)` in `src/dispatch/retry.ts`, called by the extension right after a verify that did not pass:
+A failed verify waits on the human, but the system first sends the failure back to the session that did the work
+([decision](../decisions/archive/product.md#a-failed-verify-resumes-the-same-session-once-before-the-bead-is-stuck-2026-10-07-bw-rdcs5)),
+into that same session when it is still alive (bw-eptd.4: sessions stay alive after their handoff, bw-eptd.2).
+`retryFailedVerify(id, deps)` in `src/dispatch/retry.ts`, called by the session-end chain (`src/dispatch/sessionEndChain.ts`)
+right after a verify that did not pass:
 
 1. **Eligible** only if the bead is `dispatch-waiting` for a failure (`checks-failed`, `conflict`; a legacy `dispatch-failed` too), its handoff `outcome` is neither `blocked` nor `needs-input` (those go
    straight to the human: the session said it cannot proceed, so a retry would only repeat it), `dispatch_retry_count` is below
    `beadweaver.lite.verifyRetries` (integer >= 0, default 1, `0` turns it off), and it records a resumable
    `dispatch_session` (a UUID) and a `git_worktree_path`. A custom `beadweaver.lite.sessionCommand` is never resumed (its
-   command is not known to be `claude`), so it gets no retry. A refusal changes nothing: the bead stays `dispatch-waiting`, which
-   is Stuck, and Needs You lists it.
-2. **Resume.** The count is incremented and recorded (`dispatch_retry_count`), the bead goes `dispatch-waiting` ->
-   `dispatch-retrying` (added before removed), then the registry starts, in the bead's worktree,
-   `claude -p --resume <dispatch_session> "<failure details>"` (in `terminal` mode, bw-zfkb.4: `claude <permission flags> --resume <dispatch_session> "<failure details>"` in the bead's terminal; `claude --help`: `-p, --print`, `-r, --resume [value]` "Resume a
-   conversation by session ID"). The details are the `verify` record's `reason`, reduced to a plain character set and 1500
-   characters, because the command line goes through a shell. If the process cannot start the bead is put back to
-   `dispatch-waiting` (its `waiting_reason` untouched) and the count restored.
-3. **Verify again.** The resumed process is a session like the first: when it exits the branch is pushed and verify runs, now
-   accepted from `dispatch-retrying` as well as `dispatch-running`. Pass -> `dispatch-needs-merge`; fail -> `dispatch-waiting` (`checks-failed`)
-   and, the budget being spent, no further retry.
-4. **Reset.** Every sling writes `dispatch_retry_count` = `0`, so a bead slung again has a full budget.
+   command is not known to be `claude`), so it gets no retry. A refusal changes nothing: the bead stays `dispatch-waiting`
+   with the `waiting_reason` verify wrote — a spent budget leaves it Waiting on you, `checks-failed` — and Needs You lists it.
+2. **Back to Running.** The count is incremented (`dispatch_retry_count`) and `dispatch_started_at` stamped afresh, so only a
+   handoff written after this counts as the session's answer (a stale one is still the earlier attempt's, bw-krsy); then
+   `dispatch-waiting` -> `dispatch-running` in one write. There is no separate retrying state any more.
+3. **Into the session.** The failure — the `verify` record's `reason` (or `failure_reason`), plus where its full output is,
+   reduced to a plain character set and 1500 characters — is typed into the bead's **live** session as one message
+   (`SessionRegistry.message`, the registry's `sendText`). With **no live** interactive session (it ended, or it is a
+   background process with no stdin) the session is resumed instead in a **hidden** `bead <id>` terminal in the worktree:
+   `claude <permission flags> --resume <dispatch_session> "<failure details>"` (`claude --help`: `-r, --resume [value]`
+   "Resume a conversation by session ID"; the reduced character set is what makes the shell quoting safe). Either way it
+   stays out of sight until one of you needs the other (*Show session*). If the terminal cannot open, the bead is put back
+   to `dispatch-waiting` (its `waiting_reason` untouched) with the count and the start stamp restored.
+4. **Verify again.** The session's next handoff is verified like any other ([handoff record](#reconcile-lite-bw-rzuv1),
+   `endHandedOffTerminals` in extension.ts; or its terminal closing): pass -> `dispatch-needs-merge`; fail ->
+   `dispatch-waiting` (`checks-failed`) and, the budget being spent, no further retry.
+5. **Reset.** Every sling writes `dispatch_retry_count` = `0`, so a bead slung again has a full budget.
 
-Not covered: the merge queue's failed re-check still goes straight to Stuck (it may reuse `retryFailedVerify` later; its
-contract is unchanged). Limit: the retry is issued by the extension host, so a session that ends while VS Code is closed
-is verified, and retried, only when the bead is next seen by a running extension.
+**`dispatch-retrying` is read only** (bw-eptd.4): nothing writes it (a unit test scans `src/` and `scripts/`); readers
+still treat a bead carrying it like a running one, and the reconciler's R9 `migrate-retrying` moves it onto
+`dispatch-running` once.
+
+**Merge with override** (bw-eptd.4). When the human judges that a failed check should not hold the bead back (a check
+that is red on `main` too, a flaky machine), *Merge* on a bead Waiting on you with `checks-failed` asks which of its
+failed checks to override — listed from its `verify` record, and only `acceptance`, `rerun` or `test-integrity`
+(`OVERRIDABLE_CHECKS`: never `handoff`, there is nothing finished to merge, nor `rebase`, a conflict is its own reason) —
+and why. Both are required; a refusal writes nothing. `DispatchActions.mergeOverride` records metadata
+`verify_override` = `{"checks": [...], "reason": "...", "by": "...", "at": "<iso>"}`, reads it back, stamps a
+`verb` event (`merge-override`), then queues the bead exactly as Merge does: the [review] approval, then
+`dispatch-merging` added and `dispatch-waiting` removed in one write, read back. The merge queue's pre-land re-check
+(`MergeQueue.reverify`, also after a rebase) then skips **only the overridden checks** (`withOverride`: a failed one counts
+as passed, marked `overridden at Merge:`; an overridden `rerun` is not run at all); the rebase and every other check still
+run, and a different failure there goes back to Waiting on you as before. An override is the current handoff's only: once
+the session writes a newer handoff (`handoff_at` later than its `at`) it skips nothing. The decision screen shows it
+under Checks (*Overridden at Merge*: the checks, who and when, the reason). *(Offered from the Merge command on such a
+bead; adding Merge to every Waiting-on-you reason's verbs is bw-eptd.7. The CLI's batch merge, `mergeBatch.ts`, does
+not read overrides.)*
+
+Not covered: the merge queue's failed re-check still goes straight to Waiting on you (conflicts and post-rebase failures
+going to the bead's own session first are bw-eptd.8). Limit: the retry is issued by the extension host, so a session that
+ends while VS Code is closed is verified, and retried, only when the bead is next seen by a running extension.
 
 ## Bill (bw-jmqz.3)
 
@@ -1113,6 +1141,7 @@ stuck bead. It is `reconcileBead` (pure, `src/dispatch/reconcile.ts`) plus a run
 | R5 `submitted-verify` ([Submit](#submit-bw-rdcs19-bw-rdcs20), bw-rdcs.19) | `dispatch-submitted`, not closed; no verify in flight for this bead. No grace: there is no session to wait out | the session-end path runs (push, then verify): `dispatch-needs-merge` or `dispatch-waiting` with its reason (including a no-`git_worktree_path`/no-handoff bead, which never throws here). An apply that leaves `dispatch-submitted` backs off like R1 | auto |
 | R5 skip `submitted-verify` | as R5 but a verify is already in flight for this bead | none; the reason is logged | skip |
 | R7 `migrate-waiting` (bw-eptd.3) | not closed, not held; carries a legacy `dispatch-needs-input` or `dispatch-failed` | `waiting_reason` written (`question`; `blocked` when the `verify` record says the handoff was blocked, else `checks-failed`), `dispatch-waiting` added, the legacy label removed; once, since the label no longer matches; a `reconcile` event | auto |
+| R9 `migrate-retrying` (bw-eptd.4) | not closed, not held; carries the legacy `dispatch-retrying` (live session or not) | `dispatch-running` added, `dispatch-retrying` removed; once; a `reconcile` event. From there R1/R8 treat it like any running bead | auto |
 | R8 `session-waiting` (bw-eptd.3) | `dispatch-running`, not held; a live session whose own status file says `waiting` (on the human, at its prompt) | `waiting_reason` `question`, `dispatch-waiting` added, `dispatch-running` removed | auto |
 | R8 `session-busy` (bw-eptd.3) | `dispatch-waiting` with `waiting_reason` `question`, not held; a live session whose status file says `busy` | `dispatch-running` added, `dispatch-waiting` removed. A failure reason is never moved back this way: its session being busy does not mean the failure was dealt with | auto |
 | R3 skip `retry-cleanup` | as R3 but a pass is running, `merged_commit` missing or not on `main`, or the worktree is dirty (`removeWorktree` is `--force`, so it would discard the files) | none; the reason is logged once | skip |

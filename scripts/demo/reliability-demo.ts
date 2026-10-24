@@ -356,8 +356,9 @@ suite('R1 cases that need one window', function () {
       1000,
     );
     const b = assertReadyToMerge(id);
-    assert.ok(trail.includes('dispatch-waiting') || trail.includes('dispatch-retrying'), `it failed verify on the way: ${trail.join(' > ')}`);
-    assert.ok(String(b.metadata.dispatch_retry_count) === '1', `one retry spent: ${b.metadata.dispatch_retry_count}`);
+    // It failed verify on the way: since bw-eptd.4 the retry is back in dispatch-running within one poll of the failure,
+    // so the spent retry, not a label the trail may never catch, is the evidence.
+    assert.ok(String(b.metadata.dispatch_retry_count) === '1', `one retry spent: ${b.metadata.dispatch_retry_count} (${trail.join(' > ')})`);
     void seen;
     await needsYou(workbench, 'E1-retry-ends-ready-to-merge');
     await beadDetail(workbench, id, 'E2-retry-detail');

@@ -278,9 +278,10 @@ suite('Reconciler', () => {
       assert.deepStrictEqual(calls, [], 'an offer is never applied');
     });
 
-    test('a dispatch-retrying bead is tracked the same way: a dead retry is offered past grace', async () => {
-      const { rec, t } = rig([noHandoff({ labels: ['dispatch-retrying'] })]);
+    test('a dead bead still on dispatch-retrying is migrated to dispatch-running, then offered past grace the same way (bw-eptd.4)', async () => {
+      const { rec, t, beads } = withRelabel([noHandoff({ labels: ['dispatch-retrying'] })]);
       await rec.check();
+      assert.deepStrictEqual(beads[0].labels, ['dispatch-running']);
       t.now += GRACE;
       await rec.check();
       assert.deepStrictEqual([...rec.offers().keys()], ['bw-a']);
@@ -720,6 +721,26 @@ suite('Reconciler R7 migrate-waiting (bw-eptd.3 AC3)', () => {
     const { rec, beads, writes } = withRelabel([running({ labels: ['dispatch-failed', 'hold'] })]);
     await rec.check();
     assert.deepStrictEqual(beads[0].labels, ['dispatch-failed', 'hold']);
+    assert.deepStrictEqual(writes, []);
+  });
+});
+
+suite('Reconciler R9 migrate-retrying (bw-eptd.4 AC3)', () => {
+  for (const live of [true, false]) {
+    test(`a bead still on dispatch-retrying becomes dispatch-running, once, with a reconcile event (${live ? 'live' : 'no live'} session)`, async () => {
+      const { rec, beads, writes, events } = withRelabel([running({ labels: ['dispatch-retrying'] })], live ? { live: ['bw-a'] } : {});
+      await rec.check();
+      await rec.check();
+      assert.deepStrictEqual(beads[0].labels, ['dispatch-running']);
+      assert.deepStrictEqual(writes, ['relabel +dispatch-running -dispatch-retrying'], 'migrated exactly once');
+      assert.deepStrictEqual(events, [{ id: 'bw-a', rule: 'migrate-retrying' }]);
+    });
+  }
+
+  test('a held bead is not migrated until Release', async () => {
+    const { rec, beads, writes } = withRelabel([running({ labels: ['dispatch-retrying', 'hold'] })]);
+    await rec.check();
+    assert.deepStrictEqual(beads[0].labels, ['dispatch-retrying', 'hold']);
     assert.deepStrictEqual(writes, []);
   });
 });

@@ -690,9 +690,9 @@ suite('one dispatch-* label per bead after any verify outcome (bw-rdcs.17)', () 
     const backend = fakeBackend(issue);
     const failing = fakeWorkspace({ runs: FAIL_RUN });
     await verifyBead('bw-x', backend, failing, CMDS);
-    const r = await retryFailedVerify('bw-x', { backend, startProcess() {}, retries: () => 1, permissionFlags: () => '' });
+    const r = await retryFailedVerify('bw-x', { backend, message: async () => ({ sent: true }), openTerminal() {}, retries: () => 1, permissionFlags: () => '' });
     assert.strictEqual(r.retried, true);
-    assert.deepStrictEqual(dispatchLabels(issue), ['dispatch-retrying']);
+    assert.deepStrictEqual(dispatchLabels(issue), ['dispatch-running']);
     await verifyBead('bw-x', backend, failing, CMDS);
     assert.deepStrictEqual(dispatchLabels(issue), ['dispatch-waiting']);
   });

@@ -56,7 +56,12 @@ export const LABEL_HUMAN = 'dispatch-human';
 export const LABEL_SUBMITTED = 'dispatch-submitted';
 /** Slung and waiting for a session slot (bw-dafz); holds no slot. */
 export const LABEL_QUEUED = 'dispatch-queued';
-/** A failed check sent back to the same session for its one retry (bw-dafz); the session runs, so it holds a slot. */
+/**
+ * Read only since bw-eptd.4, for beads labelled before it: a failed check sent back to the same session (bw-dafz). A
+ * retry now types the failure into the live session (or resumes it) and the bead is `dispatch-running` again, so
+ * nothing writes this; readers still treat it like running, and the reconciler migrates it (`reconcile.ts`'s
+ * `migrate-retrying`). Never written.
+ */
 export const LABEL_RETRYING = 'dispatch-retrying';
 /** The human pressed Merge and the merge queue has the bead (bw-dafz); holds no slot. */
 export const LABEL_MERGING = 'dispatch-merging';
@@ -329,6 +334,57 @@ export function approvedReviewCriteria(raw: unknown): number[] {
 export function unapprovedReviewCriteria(required: readonly number[], raw: unknown): number[] {
   const approved = new Set(approvedReviewCriteria(raw));
   return required.filter((n) => !approved.has(n));
+}
+
+/**
+ * metadata key holding the human's override of failed checks, recorded by Merge on a bead waiting with
+ * `checks-failed` (bw-eptd.4): a JSON string `{"checks":[name...],"reason":"...","by":"...","at":"<iso>"}`. The merge
+ * queue's re-check skips exactly the named checks (the rebase and every other check still run), and only while the
+ * override is the current handoff's: one recorded before `handoff_at` is stale and skips nothing.
+ */
+export const META_VERIFY_OVERRIDE = 'verify_override';
+
+/** The checks Merge may override: never `handoff` (nothing finished to merge) or `rebase` (a conflict is its own reason). */
+export const OVERRIDABLE_CHECKS = ['acceptance', 'rerun', 'test-integrity'] as const;
+
+export interface VerifyOverride {
+  checks: string[];
+  reason: string;
+  by: string;
+  at: string;
+}
+
+/** A `verify_override` value (raw string or already-decoded); undefined for absent or unreadable text. */
+export function verifyOverrideOf(raw: unknown): VerifyOverride | undefined {
+  let v = raw;
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return undefined;
+    }
+  }
+  const o = v as Partial<VerifyOverride> | null;
+  if (!o || !Array.isArray(o.checks) || typeof o.reason !== 'string' || typeof o.at !== 'string') {
+    return undefined;
+  }
+  return { checks: o.checks.filter((c): c is string => typeof c === 'string'), reason: o.reason, by: typeof o.by === 'string' ? o.by : '', at: o.at };
+}
+
+/**
+ * The check names `issue`'s override lets the merge queue skip now: its own `verify_override`, unless a handoff was
+ * written after it (`handoff_at` later than its `at`), which makes it the previous attempt's. Only overridable names.
+ */
+export function overriddenChecks(issue: { metadata?: Record<string, unknown> }): string[] {
+  const o = verifyOverrideOf(issue.metadata?.[META_VERIFY_OVERRIDE]);
+  if (!o) {
+    return [];
+  }
+  const handoffAt = Date.parse(String(issue.metadata?.[META_HANDOFF_AT] ?? ''));
+  if (!Number.isNaN(handoffAt) && handoffAt > Date.parse(o.at)) {
+    return [];
+  }
+  return o.checks.filter((c) => (OVERRIDABLE_CHECKS as readonly string[]).includes(c));
 }
 
 /**

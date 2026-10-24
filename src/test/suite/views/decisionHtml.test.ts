@@ -83,6 +83,16 @@ suite('decisionHtml (bw-ypkh.2): Merge as the primary action, state words instea
     assert.ok(html.includes('Stuck'), 'the rev-4 state word is shown instead');
   });
 
+  test('a Merge with override shows on the record: the checks, the reason, who and when (bw-eptd.4)', () => {
+    const verify = JSON.stringify({ passed: false, checks: [{ name: 'rerun', ok: false, detail: '`npm test` exit 1' }] });
+    const verify_override = JSON.stringify({ checks: ['rerun'], reason: 'red on <main> too', by: 'george', at: '2026-10-23T12:00:00.000Z' });
+    const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-o', { metadata: { verify, verify_override } }), demoMedia: [] }, undefined);
+    assert.match(html, /Overridden at Merge:<\/strong> rerun <span class="muted">\(george, 2026-10-23T12:00:00.000Z\)<\/span>/);
+    assert.ok(html.includes('red on &lt;main&gt; too'), 'the reason, escaped');
+    const plain = renderDecisionPanel({ kind: 'ready', issue: issue('bw-p', { metadata: { verify } }), demoMedia: [] }, undefined);
+    assert.ok(!plain.includes('Overridden at Merge'));
+  });
+
   test('Bill renders as aligned label-value pairs, not a full-width table', () => {
     const state: DecisionPanelState = { kind: 'ready', issue: issue('bw-b'), demoMedia: [] };
     const html = renderDecisionPanel(state, undefined);

@@ -88,12 +88,13 @@ suite('Waiting on you: verify (bw-eptd.3 AC1)', () => {
     const b = backend(issue);
     await verifyBead('bw-x', b, workspace(true), CMDS);
     assert.deepStrictEqual(dispatchLabels(issue), [LABEL_WAITING]);
-    const retry = await retryFailedVerify('bw-x', { backend: b, startProcess() {}, retries: () => 1, permissionFlags: () => '' });
+    const retryDeps = { backend: b, message: async () => ({ sent: true as const }), openTerminal() {}, retries: () => 1, permissionFlags: () => '' };
+    const retry = await retryFailedVerify('bw-x', retryDeps);
     assert.strictEqual(retry.retried, true);
-    assert.deepStrictEqual(dispatchLabels(issue), ['dispatch-retrying']);
+    assert.deepStrictEqual(dispatchLabels(issue), ['dispatch-running']);
     const again = await verifyBead('bw-x', b, workspace(true), CMDS);
     assert.strictEqual(again.waitingReason, 'checks-failed');
-    const spent = await retryFailedVerify('bw-x', { backend: b, startProcess() {}, retries: () => 1, permissionFlags: () => '' });
+    const spent = await retryFailedVerify('bw-x', retryDeps);
     assert.strictEqual(spent.retried, false);
     assert.deepStrictEqual(dispatchLabels(issue), [LABEL_WAITING]);
     assert.strictEqual(issue.metadata?.[META_WAITING_REASON], 'checks-failed');

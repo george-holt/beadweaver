@@ -251,6 +251,45 @@ suite('MergeQueue (in-memory repo)', () => {
     });
   });
 
+  suite('bw-eptd.4 AC4: the re-check skips exactly the checks overridden at Merge', () => {
+    const override = (checks: string[], at = '2026-10-23T12:00:00.000Z') => JSON.stringify({ checks, reason: 'flaky on this machine', by: 'g', at });
+
+    test('only an overridden check fails: the bead lands, and the skipped check is named on the record', async () => {
+      const { dir: wt } = repo.makeBead('bw-o', 'o.txt');
+      const backend = memoryBackend([bead('bw-o', wt, { metadata: { ...bead('bw-o', wt).metadata, verify_override: override(['rerun']) } })]);
+      const recorded: Array<[string, BeadEvent]> = [];
+      const events = { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) };
+      const out = await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: failing, events }).process([...backend.all.values()]);
+      assert.strictEqual(out[0].kind, 'merged');
+      assert.strictEqual((backend.all.get('bw-o') as Issue).status, 'closed');
+      const reverify = recorded.find(([, e]) => e.kind === 'step' && e.step === 're-verify' && e.edge === 'ended')?.[1] as { outcome?: string } | undefined;
+      assert.strictEqual(reverify?.outcome, 'passed');
+    });
+
+    test('a check that was not overridden fails: stuck, main untouched, the reason names it', async () => {
+      const { dir: wt } = repo.makeBead('bw-n', 'n.txt');
+      const before = repo.mainSha();
+      const backend = memoryBackend([
+        bead('bw-n', wt, { acceptanceCriteria: '1. it works\n2. also this', metadata: { ...bead('bw-n', wt).metadata, verify_override: override(['rerun']) } }),
+      ]);
+      const out = await queueFor(backend, failing).process([...backend.all.values()]);
+      assert.strictEqual(out[0].kind, 'stuck');
+      assert.match((out[0] as { reason: string }).reason, /acceptance: criterion 2 has no ac_evidence/);
+      assert.doesNotMatch((out[0] as { reason: string }).reason, /rerun:/);
+      assert.strictEqual(repo.mainSha(), before);
+      assert.deepStrictEqual((backend.all.get('bw-n') as Issue).labels, ['dispatch-waiting']);
+    });
+
+    test('an override given before the current handoff does not apply: the failure is the session\'s again', async () => {
+      const { dir: wt } = repo.makeBead('bw-s', 's.txt');
+      const meta = { ...bead('bw-s', wt).metadata, verify_override: override(['rerun'], '2026-10-23T12:00:00.000Z'), handoff_at: '2026-10-23T13:00:00.000Z' };
+      const backend = memoryBackend([bead('bw-s', wt, { metadata: meta })]);
+      const out = await queueFor(backend, failing).process([...backend.all.values()]);
+      assert.strictEqual(out[0].kind, 'stuck');
+      assert.match((out[0] as { reason: string }).reason, /rerun/);
+    });
+  });
+
   test('a branch that conflicts with main is stuck, main untouched', async () => {
     const { dir: wt } = repo.makeBead('bw-c', 'root', 'branch edit');
     repo.commitMain('root', 'main edit');

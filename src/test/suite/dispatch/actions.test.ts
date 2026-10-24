@@ -3,6 +3,7 @@ import { BackendError, Issue } from '../../../backend/types';
 import { InFlightGuard } from '../../../dispatch/reconciler';
 import { DEFER_UNTIL, DispatchActions, ActionsBackend, ActionsUi, SetAsideChoice } from '../../../dispatch/actions';
 import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, StopBeadResult, TakeoverResult } from '../../../dispatch/launcher';
+import { BeadEvent } from '../../../dispatch/events';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from './model/fixture';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
@@ -131,6 +132,7 @@ function make(
     confirmMergedUnverified?: (beadId: string, commit: string) => Promise<boolean>;
     reviewer?: () => string;
     closeSession?: (id: string) => Promise<unknown>;
+    events?: { record(id: string, event: BeadEvent): Promise<void> };
   } = {},
 ) {
   const launcher = new FakeLauncher();
@@ -160,6 +162,7 @@ function make(
     mergeRecoveryGit: opts.mergeRecoveryGit,
     reviewer: opts.reviewer,
     closeSession: opts.closeSession,
+    events: opts.events,
   });
   return { launcher, backend, ui, asked, verified, actions, refreshes: () => refreshes, model: m };
 }
@@ -689,6 +692,78 @@ suite('DispatchActions', () => {
       assert.deepStrictEqual([r.queued, reasonOf(r)], [false, 'not-ready'], labels.join());
       assert.deepStrictEqual(backend.writes, []);
     }
+  });
+
+  /** Waiting on you, checks-failed, with a verify record naming its failed checks (bw-eptd.4 AC4). */
+  const CHECKS_FAILED = {
+    status: 'in_progress',
+    labels: ['dispatch-waiting'],
+    metadata: {
+      git_branch: 'bead/bw-m',
+      waiting_reason: 'checks-failed',
+      verify: JSON.stringify({
+        passed: false,
+        label: 'dispatch-waiting',
+        waitingReason: 'checks-failed',
+        checks: [
+          { name: 'handoff', ok: true, detail: 'outcome done' },
+          { name: 'acceptance', ok: true, detail: '1 criterion' },
+          { name: 'rerun', ok: false, detail: '`npm test` exit 1' },
+          { name: 'test-integrity', ok: false, detail: 'a test was deleted' },
+        ],
+      }),
+    },
+  };
+
+  test('Merge with override on a checks-failed bead lists the failed checks it can override (bw-eptd.4 AC4)', async () => {
+    const { actions } = make(bead('bw-m', CHECKS_FAILED));
+    assert.deepStrictEqual(await actions.overridableChecks('bw-m'), ['rerun', 'test-integrity']);
+    const ready = make(bead('bw-m', READY));
+    assert.deepStrictEqual(await ready.actions.overridableChecks('bw-m'), []);
+  });
+
+  test('Merge with override refuses with no checks named or an empty reason, writing nothing (bw-eptd.4 AC4)', async () => {
+    for (const [opts, reason] of [
+      [{ checks: [], reason: 'flaky' }, 'checks-required'],
+      [{ checks: ['rerun'], reason: '   ' }, 'reason-required'],
+      [{ checks: ['rerun'], reason: '' }, 'reason-required'],
+      [{ checks: ['handoff'], reason: 'flaky' }, 'not-failed-check'],
+      [{ checks: ['rerun', 'acceptance'], reason: 'flaky' }, 'not-failed-check'],
+    ] as const) {
+      const { backend, actions } = make(bead('bw-m', CHECKS_FAILED));
+      const r = await actions.mergeOverride('bw-m', { checks: [...opts.checks], reason: opts.reason });
+      assert.deepStrictEqual([r.queued, reasonOf(r)], [false, reason], JSON.stringify(opts));
+      assert.deepStrictEqual(backend.writes, []);
+    }
+  });
+
+  test('Merge with override refuses a bead that is not waiting on failed checks, writing nothing (bw-eptd.4 AC4)', async () => {
+    for (const over of [READY, { ...CHECKS_FAILED, metadata: { ...CHECKS_FAILED.metadata, waiting_reason: 'conflict' } }, { ...CHECKS_FAILED, metadata: { ...CHECKS_FAILED.metadata, waiting_reason: 'question' } }]) {
+      const { backend, actions } = make(bead('bw-m', over));
+      const r = await actions.mergeOverride('bw-m', { checks: ['rerun'], reason: 'flaky' });
+      assert.deepStrictEqual([r.queued, reasonOf(r)], [false, 'not-checks-failed']);
+      assert.deepStrictEqual(backend.writes, []);
+    }
+  });
+
+  test('Merge with override records verify_override {checks, reason, by, at} and an event, then relabels to dispatch-merging, read back (bw-eptd.4 AC4)', async () => {
+    const recorded: Array<[string, unknown]> = [];
+    const { backend, actions } = make(bead('bw-m', CHECKS_FAILED), { reviewer: () => 'george', events: { record: async (id, e) => void recorded.push([id, e]) } });
+    const r = await actions.mergeOverride('bw-m', { checks: ['rerun', 'test-integrity'], reason: '  the suite is red on main too  ' });
+    assert.deepStrictEqual(r, { queued: true });
+    assert.deepStrictEqual(backend.writes, ['meta verify_override', 'add dispatch-merging', 'remove dispatch-waiting']);
+    const rec = JSON.parse(String(backend.issue.metadata?.verify_override));
+    assert.deepStrictEqual([rec.checks, rec.reason, rec.by], [['rerun', 'test-integrity'], 'the suite is red on main too', 'george']);
+    assert.ok(!Number.isNaN(Date.parse(rec.at)));
+    assert.deepStrictEqual(backend.issue.labels, ['dispatch-merging']);
+    assert.deepStrictEqual(recorded, [['bw-m', { kind: 'verb', name: 'merge-override', prompted: false }]]);
+  });
+
+  test('a verify_override that does not show on read-back stops Merge before dispatch-merging (bw-eptd.4 AC4)', async () => {
+    const { backend, actions } = make(bead('bw-m', CHECKS_FAILED));
+    backend.setMetadata = async () => void backend.writes.push('meta verify_override');
+    await assert.rejects(actions.mergeOverride('bw-m', { checks: ['rerun'], reason: 'flaky' }), /verify_override/);
+    assert.ok(!backend.writes.includes('add dispatch-merging'));
   });
 
   test('a Merge whose label write does not show on read-back is an error, not success', async () => {
