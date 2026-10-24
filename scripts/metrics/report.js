@@ -8,6 +8,7 @@
  *   node scripts/metrics/report.js --failures [repo]           (failure classes and their cost; failures.js)
  *   node scripts/metrics/report.js --efficiency [repo] [--all] (waste, unit cost, value, attention; efficiency.js)
  *   npm run metrics -- --tests [repo] [--runs <runs.jsonl>] [--transcripts <file-or-dir>...]  (test-run cost per tier; tests.js)
+ *   npm run metrics -- --verify-causes [repo] [--week YYYY-Www] [--check handoff] [--since <iso>]  (one week's failed verify checks by cause; verifyCauses)
  *
  * Reads each repo's store (`bd list --all --json`; `bd comments` only for beads with comment_count > 0),
  * the bw-event comments (docs/design/conventions.md "Event log") and the transcript windows of
@@ -540,6 +541,53 @@ function renderBaseline(sections, { reproduceCmd, thresholds = {} }) {
   return out;
 }
 
+/** Bucket of a failed `handoff` check's verify reason (src/dispatch/verify.ts readHandoff/unfinished
+ * wording; the text itself is never printed). */
+function handoffCauseOf(reason) {
+  const t = String(reason || '');
+  if (t === '') return 'no reason recorded';
+  if (/from an earlier attempt/.test(t)) return 'stale handoff (earlier attempt)';
+  if (/session exited with status/.test(t)) return 'exited without handoff';
+  if (/metadata `outcome` is missing/.test(t)) return 'no handoff (no exit code)';
+  if (/session asked:/.test(t)) return 'question (needs-input)';
+  if (/needs-input but no question/.test(t)) return 'needs-input without question';
+  if (/outcome is blocked/.test(t)) return 'blocked';
+  if (/is not one of|is not a JSON array/.test(t)) return 'malformed handoff';
+  if (/outcome is /.test(t)) return 'other outcome';
+  return 'other';
+}
+
+/** bw-jbnb.13: every failed `check` (default `handoff`) verify event of `week`'s landed dispatched
+ * beads -- the same events summarise() counts under 'verify fails' -- grouped by cause. `since` (ISO)
+ * keeps only events at or after it, to compare before and after a fix. */
+function verifyCauses(data, { week, check = 'handoff', since }) {
+  const items = weeklyGroups(data).get(`${week}\tdispatched`) || [];
+  const byCause = new Map();
+  let total = 0;
+  for (const i of items.filter((x) => x.landed)) {
+    for (const e of i.events) {
+      if (e.kind !== 'verify' || !(e.failed || []).includes(check)) continue;
+      if (since && Date.parse(e.at) < Date.parse(since)) continue;
+      total++;
+      const cause = check === 'handoff' ? handoffCauseOf(e.reason) : 'all';
+      const c = byCause.get(cause) || { cause, count: 0, beads: [], first: e.at, last: e.at };
+      c.count++;
+      if (e.at < c.first) c.first = e.at;
+      if (e.at > c.last) c.last = e.at;
+      if (!c.beads.includes(i.id)) c.beads.push(i.id);
+      byCause.set(cause, c);
+    }
+  }
+  const causes = [...byCause.values()].sort((a, b) => b.count - a.count || a.cause.localeCompare(b.cause));
+  for (const c of causes) c.beads.sort();
+  return { week, check, since, total, causes };
+}
+
+function renderVerifyCauses({ week, check, since, total, causes }) {
+  const rows = causes.map((c) => ({ cause: c.cause, count: String(c.count), beads: String(c.beads.length), first: c.first.slice(0, 16), last: c.last.slice(0, 16), ids: c.beads.join(' ') }));
+  return `${check} verify fails, ${week}${since ? ` since ${since}` : ''} (landed dispatched beads): ${total}\n${render(['cause', 'count', 'beads', 'first', 'last', 'ids'], rows)}`;
+}
+
 /** The table for one repo: {beads: bd list rows, comments: {id: [comment text]}, windows: transcript windows}. */
 function report(data) {
   const groups = weeklyGroups(data);
@@ -703,6 +751,14 @@ if (require.main === module) {
     const runs = tests.loadRuns(runsFile);
     console.log(`${runsFile} -- ${runs.length} runs; ${files.length} transcript file(s)\n`);
     console.log(tests.renderTests(tests.testsReport({ runs, sessions: files.map(tests.readSessionCalls) })));
+  } else if (argv.includes('--verify-causes')) {
+    // bw-jbnb.13: one week's failed verify checks of one kind, by cause.
+    const opt = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
+    const next = argv[argv.indexOf('--verify-causes') + 1];
+    const repoDir = next && !next.startsWith('--') ? next : mainRepoRoot(process.cwd());
+    const data = loadRepo(repoDir);
+    const week = opt('--week') || isoWeek(new Date().toISOString());
+    console.log(renderVerifyCauses(verifyCauses(data, { week, check: opt('--check') || 'handoff', since: opt('--since') })));
   } else if (argv.includes('--disk')) {
     const disk = require('./disk.js');
     const idx = argv.indexOf('--disk');
@@ -763,4 +819,6 @@ module.exports = {
   renderBaseline,
   renderWithThresholds,
   loadBackfill,
+  verifyCauses,
+  renderVerifyCauses,
 };

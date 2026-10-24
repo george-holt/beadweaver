@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const path = require('node:path');
 const { readFiles } = require('./transcripts.js');
-const { report, parseEvent, isoWeek, aiFrameRows, ratingReport, regimeDates, regimeOf, regimeAgentGroups, augmentBugsWithAttribution, baselineSections, renderBaseline } = require('./report.js');
+const { report, parseEvent, isoWeek, aiFrameRows, ratingReport, regimeDates, regimeOf, regimeAgentGroups, augmentBugsWithAttribution, baselineSections, renderBaseline, verifyCauses, renderVerifyCauses } = require('./report.js');
 const { formatValue, renderFrame } = require('./frame.js');
 
 const fx = (n) => path.join(__dirname, 'fixtures', n);
@@ -90,6 +90,50 @@ test('with no event comments the event columns say no data and the transcript co
   assert.equal(d['cost/bead'], '2.00');
   assert.equal(d['h to closed'], '26.0');
   assert.equal(row(out, 'manual')['touches/bead'], '2.0');
+});
+
+test('verifyCauses groups one week\'s failed handoff checks by cause, summing to the report\'s count', () => {
+  const vf = (at, reason, failed = ['handoff']) => ev({ at, kind: 'verify', attempt: 1, passed: false, failed, ...(reason === undefined ? {} : { reason }) });
+  const disp = (id, extra) => bead(id, { started_at: '2026-10-20T09:00:00Z', closed_at: '2026-10-21T10:00:00Z', metadata: { dispatch_session: 's' }, ...extra });
+  const data = {
+    beads: [disp('bw-ffff'), disp('bw-gggg'), disp('bw-hhhh', { closed_at: '2026-10-01T10:00:00Z' }), disp('bw-jjjj', { status: 'in_progress', closed_at: undefined })],
+    comments: {
+      'bw-ffff': [
+        vf('2026-10-20T10:00:00Z', "handoff: no handoff: the recorded handoff (written 2026-10-20T08:00:00Z) predates this session's start (2026-10-20T09:00:00Z) -- it is from an earlier attempt"),
+        vf('2026-10-20T11:00:00Z', 'handoff: no handoff: this session (started x) wrote none; the outcome on the bead is from an earlier attempt'),
+        vf('2026-10-20T12:00:00Z', 'handoff: session asked: SECRET-QUESTION?'),
+        vf('2026-10-20T13:00:00Z', 'rebase: rebase onto main conflicts in: a.ts', ['rebase']),
+      ],
+      'bw-gggg': [
+        vf('2026-10-20T10:00:00Z', 'handoff: no handoff written: the session exited with status 1 without writing one'),
+        vf('2026-10-20T11:00:00Z', 'handoff: outcome is blocked: SECRET'),
+        vf('2026-10-20T12:00:00Z', undefined),
+      ],
+      'bw-hhhh': [vf('2026-10-01T10:00:00Z', 'handoff: session asked: other week')],
+      'bw-jjjj': [vf('2026-10-20T10:00:00Z', 'handoff: session asked: unlanded')],
+    },
+  };
+  const r = verifyCauses(data, { week: '2026-W43' });
+  assert.equal(r.total, 6);
+  assert.deepEqual(
+    r.causes.map(({ cause, count, beads }) => ({ cause, count, beads })),
+    [
+      { cause: 'stale handoff (earlier attempt)', count: 2, beads: ['bw-ffff'] },
+      { cause: 'blocked', count: 1, beads: ['bw-gggg'] },
+      { cause: 'exited without handoff', count: 1, beads: ['bw-gggg'] },
+      { cause: 'no reason recorded', count: 1, beads: ['bw-gggg'] },
+      { cause: 'question (needs-input)', count: 1, beads: ['bw-ffff'] },
+    ],
+  );
+  assert.deepEqual([r.causes[0].first, r.causes[0].last], ['2026-10-20T10:00:00Z', '2026-10-20T11:00:00Z']);
+  // `since` keeps only the events at or after it.
+  const later = verifyCauses(data, { week: '2026-W43', since: '2026-10-20T12:00:00Z' });
+  assert.deepEqual(later.causes.map((c) => [c.cause, c.count]), [['no reason recorded', 1], ['question (needs-input)', 1]]);
+  // The same week's report row counts the same total.
+  assert.equal(table(report(data)).find((x) => x.week === '2026-W43' && x.path === 'dispatched')['verify fails'], 'handoff:6 rebase:1');
+  const text = renderVerifyCauses(r);
+  assert.ok(!/SECRET/.test(text), 'reason text leaked into the breakdown');
+  assert.match(text, /stale handoff \(earlier attempt\)\s+2/);
 });
 
 test('output carries no transcript text, bead title, description or comment text', () => {
