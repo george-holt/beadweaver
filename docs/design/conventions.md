@@ -955,7 +955,7 @@ The key is the human's alone: the merge queue and the merge gate require it ([Me
 The queue picks up `dispatch-merging` (not `dispatch-queued`, which is "waiting for a session slot"). Both verbs refuse a bead
 that is no longer Ready to merge when clicked, so a stale menu cannot queue a bead that was sent back or already queued.
 
-### Decision screen (bw-jmqz.5) *(built as a module; not yet wired into `mergeReviewBead` or a Stuck command)*
+### Decision screen (bw-jmqz.5)
 
 One panel ([src/views/decisionHtml.ts](../../src/views/decisionHtml.ts) renders, [src/views/decisionPanel.ts](../../src/views/decisionPanel.ts)
 owns the webview) meant to replace the bead-panel-plus-modal combo above at **Merge…**, and to show the same shape at **Stuck**
@@ -982,10 +982,8 @@ passes whatever was picked (or nothing) straight to `DispatchActions.merge`'s `r
 
 This amends "One gate, two runners" (bw-nqdy): the decision screen shows every check result (a deterministic check failing
 still blocks *Merge* being offered at all — relaxing that is a lifecycle setting, not a screen change); *Accept and defer*
-moves a `[review]` criterion to a follow-up bead and never waives it; a rejection is recorded, not only sent back. *(That
-amendment's wording is the epic's to add to [docs/decisions.md](../decisions.md): a child bead records a candidate decision's
-text here, in its own spec page, rather than writing the log itself — see
-[.claude/kit/DECISIONS.md](../../.claude/kit/DECISIONS.md) "Who writes".)*
+moves a `[review]` criterion to a follow-up bead and never waives it; a rejection is recorded, not only sent back. That
+amendment is recorded in [docs/decisions.md](../decisions.md#one-gate-two-runners-verify-and-land-are-deterministic-code-with-a-headless-entry-point-2026-10-14-bw-nqdy).
 
 ### Retry (bw-rdcs.5)
 

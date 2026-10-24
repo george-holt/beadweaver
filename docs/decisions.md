@@ -294,6 +294,13 @@ Gas City orders can instead run a plain script on the controller with no session
 **Applies to.** `src/dispatch/verify.ts`, `src/dispatch/verifyWorkspace.ts`, `src/dispatch/mergeQueue.ts`, `src/dispatch/mergeBatch.ts`, `src/dispatch/mergeGit.ts`, `src/extension.ts` (wiring), and the future pack's orders. Refines "Reconcile from durable facts" above.
 **Revisit if.** Gas City ships a configurable deterministic landing gate; or the order runner's limits (no event payload, 300 s default timeout, no retries) can't fit a full verify.
 
+*Amended 2026-10-23 (bw-jmqz, decision screen; recorded by bw-cfxe): the human's decision at Merge and Stuck is made on one screen, and these rules bind it:*
+- *The screen shows every check result, including failures with their detail. It never summarises a failed deterministic check away.*
+- *Merge is not offered while a deterministic check has failed; a failed bead gets recovery verbs (Retry, Send back, Take over, Set aside) instead. Relaxing this is a lifecycle setting (bw-gzte), not a change to the screen. Why: a Merge button beside a red check makes the human the gate's override, which is the LLM-judges-the-failure behaviour this entry exists to avoid.*
+- *Accept and defer moves a `[review]` criterion to a follow-up bead and never waives it. `review_approval` still lists every `[review]` criterion and maps each deferred one to the new bead's id.*
+- *A rejection is recorded (`review_rejection`: criteria, reason, who, when) before the session is resumed, not only sent back.*
+*Spec: [Decision screen](design/conventions.md#decision-screen-bw-jmqz5).*
+
 ## Backend choice is explicit; a bead finishes on the backend that launched it (2026-10-14, bw-nqdy)
 
 *Flagged for human review: written by a standalone bead (bw-nqdy), not by `/plan-epic`.*
