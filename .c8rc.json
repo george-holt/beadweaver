@@ -2,11 +2,14 @@
   "reporter": ["text", "html", "lcov"],
   "report-dir": "coverage",
   "src": "src",
+  "exclude-after-remap": true,
   "exclude": [
     "out/test/**",
+    "src/test/**",
     "**/*.test.js",
     "webview/**",
     "esbuild.js",
-    "scripts/**"
+    "scripts/**",
+    "**/<define:*>"
   ]
 }

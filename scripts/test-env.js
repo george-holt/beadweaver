@@ -36,6 +36,8 @@ const ALLOW = [
   'BW_EXPECT_RED', 'BW_RUN_SOURCE', 'BW_RUN_BEADS',
   // bw-ctas: a meta-test's own run log (scripts/pass-cache.test.js), so the reporter appends where the runner's cache looked.
   'BW_RUN_LOG_FILE',
+  // bw-bdhg: where c8 (`npm run test:coverage`) collects V8 coverage; without it the extension host writes none.
+  'NODE_V8_COVERAGE',
 ];
 const DENY = /^(CLAUDE_|BD_|BEADS_|ELECTRON_RUN_AS_NODE$)/i;
 const LEAK_HOOK = path.join(__dirname, 'leak-hook.js');

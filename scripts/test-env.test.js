@@ -37,6 +37,15 @@ test('built environment drops CLAUDE_*, ELECTRON_RUN_AS_NODE, BD_*, BEADS_* and 
   }
 });
 
+test('NODE_V8_COVERAGE survives the seal, so c8 still collects the extension host (bw-bdhg)', () => {
+  const t = createTestEnv({ base: { ...DIRTY, NODE_V8_COVERAGE: 'C:\\cov\\tmp' } });
+  try {
+    assert.strictEqual(t.env.NODE_V8_COVERAGE, 'C:\\cov\\tmp');
+  } finally {
+    t.cleanup();
+  }
+});
+
 test('HOME, USERPROFILE, APPDATA, LOCALAPPDATA, TEMP and TMP all resolve inside the run folder', () => {
   const t = createTestEnv({ base: DIRTY });
   try {

@@ -586,6 +586,51 @@ sessions, so concurrent test runs across dispatched sessions were the likeliest 
 from 30 to 8 in the same bead, after the bw-eptd.1 spike saw claude launches hang for good at 15-25 sessions. This is the cheap
 mitigation; bw-fgxs (where heavy tiers run) may move them elsewhere later.
 
+## Quiet launch: the test window never takes the foreground (bw-bdhg)
+
+`npm test`, `npm run test:all` and `npm run test:coverage` start the suite through
+[scripts/quiet-launch.js](../scripts/quiet-launch.js), so the test VS Code window opens visible but **behind** the
+window you are typing in, and never takes the keyboard.
+
+- **Mechanism:** Windows lets a new window become the foreground window only if its process chain was started by the
+  foreground process (the foreground-permission chain). A plain `npm test` typed into your terminal is in that chain, so
+  its window came to the front on every run. `quiet-launch.js` creates the command through WMI
+  (`Win32_Process.Create`) instead of as its own child: the launched process's parent is the WMI service host
+  (`WmiPrvSE.exe`), so nothing in its chain may take the foreground. There is no hidden or headless VS Code on
+  Windows; a window that is never visible exists only on Linux (CI runs `xvfb-run npm run test:coverage`).
+- **Detached, not a hidden console:** the WMI process is created with `DETACHED_PROCESS` (no console at all). Measured
+  with a foreground VS Code and a 500 ms `GetForegroundWindow` poll: with WMI's default (a new, hidden console), the
+  test window that node launched from it still took the foreground (held 14 s and 28 s, 2 runs of 3; WMI straight to
+  `Code.exe`, no console, did not); detached, it never did. Electron or the console host apparently hands foreground
+  rights down a chain that owns a console; why was not pinned down, only that a console-less chain does not get them.
+- **Environment forwarding rule:** a WMI-created process gets the registry environment, not your terminal's. The
+  wrapper writes the whole of its own `process.env` to the request file and the launched side runs the command with
+  exactly that, so `BW_TEST_TIER`, `BW_DEMO_SCREEN`, `BW_VSCODE_TEST_CACHE`, `BW_TEST_SLOTS`, npm's `PATH` (with
+  `node_modules/.bin`, which `c8` needs) and the rest all arrive. Anything new a run needs from your shell therefore needs
+  no extra wiring; but a launch site that builds its own environment must pass it to the wrapper, not set it afterwards.
+- **What still behaves as before:** output streams to your terminal (stdout and stderr both arrive on stdout, via a log
+  file the wrapper tails); the exit code is the suite's own; Ctrl+C kills the launched tree (`taskkill /T /F`), and the
+  launched side also kills its own tree if the wrapper disappears without one (a closed terminal). `test:coverage`
+  launches `c8 node ...` as the command, so c8 wraps the WMI-launched node and `coverage/` is attributed as before.
+- **Coverage was empty before this, launch aside:** the sealed environment ("Sealed-off test environment" above) did
+  not pass `NODE_V8_COVERAGE` on, so the extension host wrote no coverage and `test:coverage` reported 0% on every file
+  (direct launch too). It is allowlisted now (`scripts/test-env.js`). With real coverage, c8's HTML reporter then
+  crashed on esbuild's `define` (`<define:__BW_BUILD__>` in `dist/extension.js`'s sourcemap); `.c8rc.json` sets
+  `exclude-after-remap` so its excludes match source paths, and excludes that entry and `src/test/**`.
+- **Strict mode:** `npm run test:strict` (the unit tier) or `BW_TEST_FOREGROUND=1` on any of the three runs the old
+  direct launch, for an occasional check that nothing depends on the window being in the background. Off Windows the
+  wrapper always launches directly.
+- **Focus is not tested:** no test depends on OS focus or on the window being the foreground one (the clipboard is
+  mocked; nothing reads `vscode.window.state.focused`). A test that starts to must run under `test:strict`.
+- **Occlusion caveat:** a window covered by other windows gets Chromium's occlusion throttling (timers slowed to about
+  1 Hz, `requestAnimationFrame` paused). Placement on monitor 3 (below) keeps the test window uncovered in practice;
+  a run whose window ends up covered can be slower or time out where a foreground run would not -- rerun it under
+  `test:strict` before treating such a failure as real.
+- **Not wrapped (yet):** the demo launchers (`scripts/demo/run-*.js`, `run-extest.js`); promo and video captures want
+  their window in front anyway. Wrapping any other launch is `node scripts/quiet-launch.js <command> [args...]`.
+- Tests: `node --test scripts/quiet-launch.test.js` (environment, output, exit code, and the launched tree dying with
+  its launcher).
+
 ## Temp workspaces: BW_KEEP_TEMP and the sweep
 
 Every runner under `scripts/` -- the demos, the clean-install harness (`run.js`, `interactive.js`, `compare.js`),
@@ -1037,10 +1082,11 @@ default, which is easy to mistake for the override having worked.
   (bw-vzhd.23); for a promo recording that is wanted, since other windows on that monitor would otherwise be
   recorded over it. Placement does **not** prevent the window's initial, brief appearance on the
   primary monitor at launch, a second or two before it is moved -- that first flash is VS Code's own startup
-  placement and nothing in this mechanism suppresses it (bw-zdns looked again for a way to avoid it -- no
-  `launchArgs`/window-position setting in any of `--user-data-dir`'s settings or VS Code's own CLI flags
-  anticipates a window's position before its first paint -- and did not find one; still open, not worth the
-  further risk for this bead).
+  placement and nothing in this mechanism suppresses it (bw-zdns found no `launchArgs`/window-position setting that
+  anticipates a window's position before its first paint). The keyboard-focus half of this is solved for `npm test`,
+  `test:all` and `test:coverage` by the quiet launch (bw-bdhg, "Quiet launch" above): there, neither the initial
+  window nor the maximize/`SetForegroundWindow` below can take the foreground. The brief appearance on the primary
+  monitor itself remains, behind your window, and the demo launchers are not quiet-launched.
 - **Platforms**: Windows-only (the Win32 APIs above). `resolveScreenEnv()` checks `process.platform` itself and
   falls back harmlessly elsewhere, so this is safe to leave wired into `npm test` even though CI
   (`.github/workflows/ci.yml`) runs it on `ubuntu-latest`.
