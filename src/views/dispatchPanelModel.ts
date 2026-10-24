@@ -9,6 +9,7 @@
 import { Attention, DispatchItem, DispatchModel, DispatchState, GateName, Group, PoolCount, STATE_PRESENTATION, STATES, waitingWordOf } from '../dispatch/model/dispatch';
 import type { WaitingReason } from '../dispatch/conventions';
 import { CapacityReading, CapacityWindow } from '../dispatch/capacity';
+import { PROJECTION_MIN_ELAPSED, WEEK_DURATION_MS, WINDOW_DURATION_MS, elapsedFraction, projectedUtilization } from '../dispatch/capacityOutlook';
 import { batchOpens } from '../dispatch/model/graph';
 import { poolFromWaitReason, poolHolderFromWaitReason } from '../dispatch/conventions';
 import { VERB_TABLE, stalledLive, verbOffered } from './beadContext';
@@ -467,43 +468,10 @@ export interface SpotlightRequest {
 /**
  * The ledger's two capacity mini-meters (bw-hjrn.2, bw-rnhf's pace-projection redesign): window (5-hour
  * rolling) and week (7-day rolling), from `model.capacity` (bw-hjrn.1) alone -- no new backend reads, no
- * dispatcher change.
+ * dispatcher change. The projection helpers live in dispatch/capacityOutlook.ts (bw-hjrn.7), shared with the
+ * capacity outlook so the meters and every capacity warning agree; re-exported here for the meters' callers.
  */
-export const WINDOW_DURATION_MS = 5 * 60 * 60 * 1000;
-export const WEEK_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
-
-/** No projection before this much of the period has elapsed: one reading is too noisy to extrapolate from. */
-export const PROJECTION_MIN_ELAPSED = 0.05;
-
-/**
- * The fraction of `durationMs` already elapsed, inferred from `resetsAt` alone: the SDK's experimental usage
- * probe (capacity.ts) reports only the reset time and the current utilization, not when the rolling window
- * itself opened, so a fixed-length window is assumed. 0 right after it opens, 1 at (or past) `resetsAt`. An
- * unparsable `resetsAt` returns 1 (treat it as fully elapsed, so the projection below falls back to `used`).
- */
-function elapsedFraction(resetsAt: string, durationMs: number, now: number): number {
-  const resetMs = Date.parse(resetsAt);
-  if (!Number.isFinite(resetMs)) {
-    return 1;
-  }
-  return Math.min(1, Math.max(0, (durationMs - (resetMs - now)) / durationMs));
-}
-
-/**
- * The utilization a window is on pace to reach by its own reset, assuming the burn rate since it opened holds
- * steady: one reading is all there is (no sampled history), so this is a linear extrapolation, always labelled
- * "estimated" where it is shown. Unclamped above 100 (bw-rnhf): the pace-projection meter needs to tell over
- * pace from under pace, which a clamp to 100 would erase. Never below what is already used; a window at its
- * very start (elapsed ~0) projects to its own `utilization` rather than spiking on a near-zero divisor.
- */
-export function projectedUtilization(w: CapacityWindow, durationMs: number, now: number): number {
-  const used = Math.max(0, Math.min(100, w.utilization));
-  const frac = elapsedFraction(w.resetsAt, durationMs, now);
-  if (frac <= 0) {
-    return used;
-  }
-  return Math.max(used, used / frac);
-}
+export { PROJECTION_MIN_ELAPSED, WEEK_DURATION_MS, WINDOW_DURATION_MS, projectedUtilization };
 
 /**
  * The spec's own duration rule (bw-rnhf): `<60m` -> plain minutes (`45m`); `<24h` -> hours, with minutes

@@ -1,6 +1,9 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
 import {
   askTimeoutSeconds,
+  capacityReserve,
   currentBackend,
   mergeFixRetries,
   mergeLandRetries,
@@ -221,5 +224,28 @@ suite('mergeFixRetries (bw-eptd.8)', () => {
     for (const bad of [-1, 1.5, 'x', null]) {
       assert.strictEqual(mergeFixRetries(from({ 'lite.mergeFixRetries': bad })), 2, String(bad));
     }
+  });
+});
+
+suite('capacityReserve (bw-hjrn.7)', () => {
+  test('unset: README section 6 defaults, 15% of the window and 10% of the week', () => {
+    assert.deepStrictEqual(capacityReserve(from({})), { windowPercent: 15, weekPercent: 10 });
+  });
+
+  test('configured values are read from capacity.windowReservePercent and capacity.weekReservePercent; 0 is no reserve', () => {
+    assert.deepStrictEqual(capacityReserve(from({ 'capacity.windowReservePercent': 20, 'capacity.weekReservePercent': 0 })), { windowPercent: 20, weekPercent: 0 });
+  });
+
+  test('a value that is not a number from 0 up to 100 falls back to its default', () => {
+    for (const bad of [-1, 100, 150, '20', null, NaN, Infinity]) {
+      assert.deepStrictEqual(capacityReserve(from({ 'capacity.windowReservePercent': bad, 'capacity.weekReservePercent': bad })), { windowPercent: 15, weekPercent: 10 }, String(bad));
+    }
+  });
+
+  test('package.json declares both settings with the same defaults', () => {
+    const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', '..', '..', 'package.json'), 'utf8'));
+    const props = manifest.contributes.configuration.properties;
+    assert.strictEqual(props['beadweaver.capacity.windowReservePercent'].default, 15);
+    assert.strictEqual(props['beadweaver.capacity.weekReservePercent'].default, 10);
   });
 });

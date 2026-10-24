@@ -436,6 +436,21 @@ implicit `sessions` one (already the Sessions n/limit chip) with its live usage,
 "Sessions 4/30, gpu 1/1"; usage counts slot-holding beads (`dispatch-running`/`dispatch-retrying`)
 carrying that pool's label, the same notion of "active" the cap itself uses.
 
+**Capacity outlook and reserve (bw-hjrn.7).** `capacityOutlook` (`src/dispatch/capacityOutlook.ts`)
+is the one answer to "where is each period heading?" that every capacity warning, ask and suggestion
+reads: from the latest capacity reading, the reserve and now, per period (5-hour window, 7-day week)
+it gives `used`, `projected` at reset (the meters' own linear pace, `projectedUtilization`, withheld
+before 5% of the period has elapsed), `reserveStart` (100 minus the reserve percent), `resetsAt`,
+`reachesReserveAt` and `runsOutAt` (each only when it falls before the reset) and a `state`:
+`in-reserve` (used is at or past `reserveStart`), else `will-run-out` (projected past
+`reserveStart`), else `going-unused` (projected 5 or more points short of `reserveStart`), else
+`ok` (also before any projection). A period with no reading has no outlook (undefined), never a
+zero. The reserve is two settings, `beadweaver.capacity.windowReservePercent` (default 15) and
+`beadweaver.capacity.weekReservePercent` (default 10), the design handoff's recommended defaults
+(rev 4 section 6), read by `preferences.ts`'s `capacityReserve`; a value outside 0-<100 falls back
+to its default. Nothing holds or starts work on the outlook by itself: capacity warns and asks
+(bw-hjrn's 2026-10-24 re-plan, children .9, .11 and .12).
+
 **A plan pool's slot is held until the bead lands (bw-sstr.2).** For eligibility (`poolOccupancy`,
 `eligibility.ts`), a `pool:plan-*` slot is held until the bead holding it is merged or closed, not
 only while its session runs: any dispatched bead in the group that is not `dispatch-queued` (it is

@@ -470,6 +470,20 @@
           "minimum": 0,
           "description": "How long a dispatched session waits for VS Code when it asks to run something outside its allowlist and no VS Code window is there to answer (a reload, a quit). After this, the ask is denied and the session hands off needs-input. A window that is open waits for your answer however long it takes."
         },
+        "beadweaver.capacity.windowReservePercent": {
+          "type": "number",
+          "default": 15,
+          "minimum": 0,
+          "maximum": 99,
+          "description": "The share of each 5-hour window you keep for your own use, in percent. Capacity warnings and asks treat the window as full once it reaches 100 minus this. Nothing is held or stopped on it by itself."
+        },
+        "beadweaver.capacity.weekReservePercent": {
+          "type": "number",
+          "default": 10,
+          "minimum": 0,
+          "maximum": 99,
+          "description": "The share of each 7-day week you keep for your own use, in percent. Capacity warnings and asks treat the week as full once it reaches 100 minus this. Nothing is held or stopped on it by itself."
+        },
         "beadweaver.lite.sessionMode": {
           "type": "string",
           "enum": [

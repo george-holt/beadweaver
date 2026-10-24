@@ -5,6 +5,7 @@
  */
 
 import { BackendChoice, readBackendSetting } from '../backend/backendSelection';
+import { CapacityReserve, DEFAULT_WEEK_RESERVE_PERCENT, DEFAULT_WINDOW_RESERVE_PERCENT } from './capacityOutlook';
 import { isPlanPool } from './conventions';
 import { DEFAULT_WAIT_ALERT_MINUTES, DispatchPrefs } from './model/dispatch';
 
@@ -128,6 +129,21 @@ export const DEFAULT_MERGE_FIX_RETRIES = 2;
 export function mergeFixRetries(read: SettingReader): number {
   const v = read('lite.mergeFixRetries');
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : DEFAULT_MERGE_FIX_RETRIES;
+}
+
+/** A reserve percent from 0 up to (not including) 100; anything else falls back to its default. */
+const reservePercent = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v < 100 ? v : fallback);
+
+/**
+ * `beadweaver.capacity.windowReservePercent` and `weekReservePercent` (bw-hjrn.7): the share of each period kept
+ * for the user's own use, read into the capacity outlook (capacityOutlook.ts). README section 6's recommended
+ * defaults, 15 and 10. A setting only: nothing holds work on it (bw-hjrn's warn-and-ask re-plan).
+ */
+export function capacityReserve(read: SettingReader): CapacityReserve {
+  return {
+    windowPercent: reservePercent(read('capacity.windowReservePercent'), DEFAULT_WINDOW_RESERVE_PERCENT),
+    weekPercent: reservePercent(read('capacity.weekReservePercent'), DEFAULT_WEEK_RESERVE_PERCENT),
+  };
 }
 
 export const DEFAULT_ASK_TIMEOUT_SECONDS = 120;
