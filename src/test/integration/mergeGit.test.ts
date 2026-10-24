@@ -173,6 +173,61 @@ suite('gitQueueGit.removeWorktree and a .asar file (bw-ajmk)', () => {
   });
 });
 
+suite('gitQueueGit.removeWorktree keeps gitignored demo output (bw-vybd)', () => {
+  let wt: string;
+  setup(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-demokeep-'));
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.name', 'T');
+    git('config', 'user.email', 't@example.com');
+    git('config', 'commit.gpgsign', 'false');
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'docs/demos/film/take-*/\nbuild/\n');
+    git('add', '.gitignore');
+    git('commit', '-q', '-m', 'ignore takes');
+    wt = path.join(dir, 'wt');
+    git('worktree', 'add', '-q', '-b', 'bead/bw-a', wt, 'main');
+  });
+  teardown(() => removeRepo(dir));
+
+  const write = (root: string, rel: string, body: string): void => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), body);
+  };
+  const read = (root: string, rel: string): string | undefined =>
+    fs.existsSync(path.join(root, rel)) ? fs.readFileSync(path.join(root, rel), 'utf8') : undefined;
+
+  test('a gitignored recording under docs/demos/ in the worktree is moved to the same path in the main checkout before removal', async () => {
+    write(wt, 'docs/demos/film/take-1/film.mp4', 'the film');
+    write(wt, 'docs/demos/film/take-1/takes/s1.mp4', 'a take');
+    assert.strictEqual(await gitQueueGit(dir).worktreeDirty(wt), false, 'ignored output reads clean, which is why removal proceeds');
+
+    await gitQueueGit(dir).removeWorktree(wt);
+
+    assert.ok(!fs.existsSync(wt), 'the worktree is still removed');
+    assert.strictEqual(read(dir, 'docs/demos/film/take-1/film.mp4'), 'the film');
+    assert.strictEqual(read(dir, 'docs/demos/film/take-1/takes/s1.mp4'), 'a take');
+  });
+
+  test('a name the main checkout already has with different content is kept beside it, never overwriting it', async () => {
+    write(dir, 'docs/demos/film/take-1/film.mp4', 'main checkout film');
+    write(dir, 'docs/demos/film/take-1/same.srt', 'same');
+    write(wt, 'docs/demos/film/take-1/film.mp4', 'worktree film');
+    write(wt, 'docs/demos/film/take-1/same.srt', 'same');
+
+    await gitQueueGit(dir).removeWorktree(wt);
+
+    assert.strictEqual(read(dir, 'docs/demos/film/take-1/film.mp4'), 'main checkout film', 'not overwritten');
+    assert.strictEqual(read(dir, 'docs/demos/film/take-1/film.from-wt.mp4'), 'worktree film', 'kept beside it, named after the worktree');
+    assert.strictEqual(read(dir, 'docs/demos/film/take-1/same.from-wt.srt'), undefined, 'an identical file is not duplicated');
+  });
+
+  test('gitignored files outside docs/demos/ are not carried over', async () => {
+    write(wt, 'build/out.js', 'built');
+    await gitQueueGit(dir).removeWorktree(wt);
+    assert.strictEqual(read(dir, 'build/out.js'), undefined);
+  });
+});
+
 suite('gitQueueGit.removeVerifyLogs (bw-fgum)', () => {
   setup(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-verifylogs-'));

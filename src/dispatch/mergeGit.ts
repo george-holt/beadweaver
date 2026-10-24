@@ -64,7 +64,9 @@ const exists = (p: string): Promise<boolean> => fs.stat(p).then(() => true, () =
  * expected, since the tool rewrites it again next run.
  */
 export const ALLOWED_DIRTY_PATHS = new Set(['.codex/config.toml']);
-const isAllowedDirtyLine = (line: string): boolean => line.slice(0, 2) === ' M' && ALLOWED_DIRTY_PATHS.has(line.slice(3).replace(/\\/g, '/'));
+/** Where demo scripts write their (gitignored) recordings; `removeWorktree` carries these over to the main checkout. */
+export const DEMO_OUTPUT_DIR = 'docs/demos/';
+const isAllowedDirtyLine =(line: string): boolean => line.slice(0, 2) === ' M' && ALLOWED_DIRTY_PATHS.has(line.slice(3).replace(/\\/g, '/'));
 
 /** Test seam (bw-wjdd): runs between `mergeCommit`'s tip read and its later reads, to land a commit in that window. */
 export interface MergeGitHooks {
@@ -151,6 +153,34 @@ export function gitQueueGit(
     }
     return must(repo, ['rev-parse', 'FETCH_HEAD']);
   };
+
+  /**
+   * Demo output (recordings, takes, renders) is gitignored under docs/demos/, so a worktree holding it reads
+   * clean and `removeWorktree`'s `--force` would delete it: twice a film was lost that way (bw-zsvy, bw-vybd).
+   * Each such file moves to the same path in the main checkout first. A path the main checkout already has with
+   * different bytes is never overwritten: the worktree's copy lands beside it as `<name>.from-<worktree><ext>`,
+   * which sits in the same ignored folder. An identical file is left as it is.
+   */
+  async function keepIgnoredDemoOutput(dir: string): Promise<void> {
+    const listed = await run(dir, ['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--', DEMO_OUTPUT_DIR]);
+    if (listed.code !== 0) {
+      throw new Error(`listing ignored demo output in ${dir} failed (${listed.stderr || `exit ${listed.code}`}); not removing it`);
+    }
+    for (const rel of listed.stdout.split('\0').filter(Boolean)) {
+      const from = path.join(dir, rel);
+      let to = path.join(repo, rel);
+      if (await exists(to)) {
+        const same = (await fs.stat(to)).size === (await fs.stat(from)).size && (await fs.readFile(to)).equals(await fs.readFile(from));
+        if (same) {
+          continue;
+        }
+        const ext = path.extname(to);
+        to = path.join(path.dirname(to), `${path.basename(to, ext)}.from-${path.basename(dir)}${ext}`);
+      }
+      await fs.mkdir(path.dirname(to), { recursive: true });
+      await fs.copyFile(from, to);
+    }
+  }
 
   return {
     async land(branch, message): Promise<LandResult> {
@@ -265,6 +295,7 @@ export function gitQueueGit(
 
     async removeWorktree(dir) {
       if (await exists(path.join(dir, '.git'))) {
+        await keepIgnoredDemoOutput(dir);
         await must(repo, ['worktree', 'remove', '--force', dir]);
       }
       if (await exists(dir)) {
