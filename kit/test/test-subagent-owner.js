@@ -220,10 +220,15 @@ function main() {
 
     record('11. bd-submit.js: submits when invoked under the matching composite owner', () => {
       const id = createBeadWithAcceptance(sandbox, 'submit composite', '1. It works.');
+      // bw-eptd.6: Submit needs the claim's dispatch-running stamp, which dispatchHumanLabel turns on.
+      const config = path.join(sandbox, '.claude', 'kit', 'config.json');
+      fs.mkdirSync(path.dirname(config), { recursive: true });
+      fs.writeFileSync(config, JSON.stringify({ dispatchHumanLabel: true }));
       runWrapper('bd-claim.js', [id, '--with-workspace'], sandbox, {
         CLAUDE_CODE_SESSION_ID: 'S11',
         BD_AGENT_ID: 'A1',
       });
+      assert.strictEqual(showBead(sandbox, id).metadata.dispatch_session, 'S11:A1', 'the composite owner is the claim\'s session');
       const wt = showBead(sandbox, id).metadata.git_worktree_path;
       execFileSync('git', ['-C', wt, 'config', 'user.email', 'test@example.com']);
       execFileSync('git', ['-C', wt, 'config', 'user.name', 'Test']);

@@ -33,14 +33,12 @@ suite('dispatch conventions', () => {
       [...DISPATCH_LABELS].sort(),
       [
         'dispatch-cleanup-pending',
-        'dispatch-human',
         'dispatch-merging',
         'dispatch-needs-merge',
         'dispatch-parked',
         'dispatch-queued',
         'dispatch-retrying',
         'dispatch-running',
-        'dispatch-submitted',
         'dispatch-verifying',
         'dispatch-waiting',
       ],
@@ -120,10 +118,11 @@ suite('dispatch conventions', () => {
     assert.strictEqual(customerValueOf(undefined), undefined);
   });
 
-  test('noSessionMessage: a never-dispatched (manual) bead is told to take over and run /bead again; a legacy-slung one to relaunch; any other bead gets the plain message (bw-rdcs.19 AC3)', () => {
-    assert.match(noSessionMessage('bw-a', {}), /take it over.*run \/bead bw-a again/);
-    assert.match(noSessionMessage('bw-a', { claude_session_id: 'c-1' }), /take it over.*run \/bead bw-a again/);
+  test('noSessionMessage: a bead with no session at all is told to run /bead (no Take over, bw-eptd.6); a legacy-slung one to relaunch; any other bead gets the plain message (bw-rdcs.19 AC3)', () => {
+    assert.match(noSessionMessage('bw-a', {}), /run \/bead bw-a to start a session/);
+    assert.match(noSessionMessage('bw-a', { claude_session_id: 'c-1' }), /run \/bead bw-a to start a session/);
+    assert.ok(!/take it over/.test(noSessionMessage('bw-a', {})));
     assert.match(noSessionMessage('bw-a', { dispatch_sling: '2026-10-06T05:44:00.000Z/r1' }), /slung before session tracking.*Relaunch.*fresh session/);
-    assert.ok(!/take it over/.test(noSessionMessage('bw-a', { dispatch_session: 'not-a-uuid' })));
+    assert.ok(!/run \/bead/.test(noSessionMessage('bw-a', { dispatch_session: 'not-a-uuid' })));
   });
 });

@@ -1,6 +1,6 @@
 /**
- * Launch and takeover (docs/design/conventions.md#lifecycle): the only code that sets
- * `dispatch-running` / `dispatch-human`. No `vscode` import — the terminal side is a port
+ * Launch (docs/design/conventions.md#lifecycle): the only extension code that sets `dispatch-running` (the kit's
+ * `/bead` claim is the other, bw-eptd.6). No `vscode` import — the terminal side is a port
  * (SessionTerminals), implemented in extension.ts.
  *
  * Launches are serialized in this process, and eligibility and the cap are re-read from bd inside
@@ -18,7 +18,6 @@ import {
   encodeSling,
   isDispatchLabel,
   isFailureWait,
-  LABEL_HUMAN,
   LABEL_NEEDS_MERGE,
   LABEL_QUEUED,
   LABEL_RETRYING,
@@ -86,7 +85,11 @@ export interface BeadWorkspaces {
 
 export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed' | 'store-unsafe';
 export type RelaunchRefusal = 'not-relaunchable' | 'session-live' | 'command-shadowed';
-export type TakeoverRefusal = 'not-dispatched' | 'no-terminal' | 'not-takeable';
+
+/** `show` (Start session, bw-eptd.6): open the session's terminal shown, not out of sight. A bead the cap queues starts out of sight later. */
+export interface LaunchOptions {
+  show?: boolean;
+}
 
 /** What the dispatch model knew when it picked this bead; recorded in the sling record. */
 export type SlingContext = Pick<SlingRecord, 'rank' | 'score'>;
@@ -103,7 +106,6 @@ export type ResumeRefusal = 'not-resumable' | 'empty-text' | 'custom-command' | 
 export type ResumeResult = { resumed: true } | { resumed: false; reason: ResumeRefusal; message: string };
 export type ConnectResult = { connected: true } | { connected: false; reason: 'not-connectable' | 'session-live' | 'session-shown' | 'no-session' | 'no-worktree'; message: string };
 export type OutputTarget = { ok: true; session: string; cwd: string } | { ok: false; reason: 'not-viewable' | 'no-session' | 'no-worktree'; message: string };
-export type TakeoverResult = { tookOver: true } | { tookOver: false; reason: TakeoverRefusal; message: string };
 /** Show session (bw-eptd.2): `resumed` when no session was live, so a new one was opened on the bead's `dispatch_session`. */
 export type ShowSessionResult =
   | { shown: true; resumed: boolean }
@@ -189,7 +191,7 @@ export class Launcher {
    * worktree"), plus "Waiting for <id>" up front when another serialized operation is already running -- the
    * cockpit's own instant feedback for a sling that is not instant (docs/design/dispatch-views.md "Pending sling").
    */
-  async launch(id: string, context: SlingContext = {}, onProgress?: (phase: string) => void): Promise<LaunchResult> {
+  async launch(id: string, context: SlingContext = {}, onProgress?: (phase: string) => void, opts: LaunchOptions = {}): Promise<LaunchResult> {
     safeId(id);
     const blocking = this.busyWith;
     if (blocking !== undefined && blocking !== id) {
@@ -198,7 +200,7 @@ export class Launcher {
     return this.serialized(async () => {
       this.busyWith = id;
       try {
-        return await this.launchWithPhaseEvents(id, context, onProgress);
+        return await this.launchWithPhaseEvents(id, context, onProgress, opts);
       } finally {
         if (this.busyWith === id) {
           this.busyWith = undefined;
@@ -213,7 +215,7 @@ export class Launcher {
    * throws -- "Waiting for <id>", reported above in `launch` before this is ever called, is not a phase of the
    * launch itself and is never persisted.
    */
-  private async launchWithPhaseEvents(id: string, context: SlingContext, onProgress?: (phase: string) => void): Promise<LaunchResult> {
+  private async launchWithPhaseEvents(id: string, context: SlingContext, onProgress: ((phase: string) => void) | undefined, opts: LaunchOptions): Promise<LaunchResult> {
     let current: string | undefined;
     let chain: Promise<void> = Promise.resolve();
     const report = (phase: string) => {
@@ -228,7 +230,7 @@ export class Launcher {
       });
     };
     try {
-      const result = await this.doLaunch(id, context, report);
+      const result = await this.doLaunch(id, context, report, opts);
       await chain;
       if (current !== undefined) {
         await this.events?.record(id, { kind: 'step', step: current, edge: 'ended', outcome: result.launched ? 'passed' : 'failed' });
@@ -331,12 +333,6 @@ export class Launcher {
     return this.terminals.hide(id) ? { hidden: true } : { hidden: false, reason: 'no-session', message: `${id} has no live session to hide` };
   }
 
-  /** `connect: false` skips the best-effort Connect terminal (bw-usvg) because the bead's session is already shown elsewhere (bw-mzcx). */
-  async takeover(id: string, opts: { connect?: boolean } = {}): Promise<TakeoverResult> {
-    safeId(id);
-    return this.serialized(() => this.doTakeover(id, opts.connect !== false));
-  }
-
   /** The wait queue (waitQueue.ts): start a bead this launcher already left `dispatch-queued`, now that a slot is free. */
   async startQueued(id: string): Promise<StartQueuedResult> {
     safeId(id);
@@ -360,7 +356,7 @@ export class Launcher {
     return run;
   }
 
-  private async doLaunch(id: string, context: SlingContext, onProgress?: (phase: string) => void): Promise<LaunchResult> {
+  private async doLaunch(id: string, context: SlingContext, onProgress: ((phase: string) => void) | undefined, opts: LaunchOptions): Promise<LaunchResult> {
     const shadowed = this.sessionCommand() === undefined ? this.commandProblems() : [];
     if (shadowed.length > 0) {
       return refuse('command-shadowed', shadowed.join('; '));
@@ -429,7 +425,11 @@ export class Launcher {
       await this.backend.update(id, { addLabels: [LABEL_RUNNING], status: 'in_progress', metadata });
       onProgress?.('Starting session');
       const command = this.commandFor(id, sessionId);
-      if (this.sessionMode() === 'terminal') {
+      if (opts.show) {
+        // Start session (bw-eptd.6): the human asked to work it with its session, so it opens in a terminal, shown.
+        this.terminals.open(id, command, workspace.path);
+        this.terminals.show(id);
+      } else if (this.sessionMode() === 'terminal') {
         this.terminals.open(id, command, workspace.path);
       } else {
         this.terminals.startProcess(id, command, workspace.path);
@@ -750,49 +750,6 @@ export class Launcher {
     return { sizes: this.pools(), ...poolOccupancy(held) };
   }
 
-  private async doTakeover(id: string, connectAfter: boolean): Promise<TakeoverResult> {
-    const issue = await this.backend.show(id);
-    const labels = (issue.labels ?? []).filter(isDispatchLabel);
-    if (labels.length === 0) {
-      return { tookOver: false, reason: 'not-dispatched', message: `${id} carries no dispatch-* label` };
-    }
-    if (labels.includes(LABEL_HUMAN)) {
-      this.terminals.focus(id);
-      return { tookOver: true };
-    }
-    // What the contract allows (bw-rdcs.9): a bead waiting on the human needs no terminal (its session has ended);
-    // a running one is taken over by attaching to its live terminal. Queued, retrying, merging and cleanup-pending are the system's.
-    const waiting = labels.some((l) => TAKEOVER_WAITING.includes(l));
-    if (!waiting && !labels.includes(LABEL_RUNNING)) {
-      return { tookOver: false, reason: 'not-takeable', message: `${id} is ${labels.join(', ')}: the system still has it, so there is nothing to take over` };
-    }
-    const focused = this.terminals.focus(id);
-    if (!waiting && !focused) {
-      return { tookOver: false, reason: 'no-terminal', message: `no session terminal is open for ${id}` };
-    }
-    // One write: a bead is never briefly without a dispatch label while a session lives, nor seen with two (bw-yyag).
-    await this.backend.relabel(id, LABEL_HUMAN, labels);
-    // Release the old session's claim the way bd-session-release.js does (bw-fgba): bd's own `--claim` refuses an
-    // in_progress bead, so without this a fresh /bead session could not claim what the human just took over.
-    // dispatch_session stays: Connect below resumes it, and Hand back to system needs the sling record.
-    await this.backend.setStatus(id, 'open');
-    if (issue.metadata?.[META_SESSION_ID] !== undefined) {
-      await this.backend.unsetMetadata(id, META_SESSION_ID);
-    }
-    // A manual-submit bead (bw-rdcs.19/.20) never carries a dispatch_session, so connect() can only ever
-    // refuse here (bw-seub AC1): skip the attempt instead of calling it only to swallow the refusal.
-    if (connectAfter && waiting && hasDispatchSessionMeta(issue)) {
-      // A waiting bead has no live terminal to focus, so give the human one (bw-usvg): best-effort, since the
-      // ownership transfer above has already succeeded and a dead session or missing worktree must not undo it.
-      try {
-        await this.connect(id);
-      } catch {
-        // swallow: Connect failing is not a reason to roll back the label swap.
-      }
-    }
-    return { tookOver: true };
-  }
-
   /** In session (`dispatch-running`, a live session) only -- a different state (Retrying, Queued, …) has its own way off. */
   private async doStop(id: string): Promise<StopBeadResult> {
     const issue = await this.backend.show(id);
@@ -803,9 +760,6 @@ export class Launcher {
     return r.stopped ? { stopped: true } : { stopped: false, reason: 'no-session', message: r.message };
   }
 }
-
-/** The held states that wait on the human and have no live session: Take over needs no terminal for them. */
-const TAKEOVER_WAITING: readonly string[] = [LABEL_WAITING, LEGACY_LABEL_NEEDS_INPUT, LEGACY_LABEL_FAILED, LABEL_NEEDS_MERGE];
 
 function isHeld(b: Issue): boolean {
   return b.status !== 'closed' && (b.labels ?? []).some(isDispatchLabel);
@@ -827,11 +781,6 @@ function refuseRelaunch(reason: RelaunchRefusal, message: string): RelaunchResul
 const RESUME_FROM: Record<ResumeKind, string[]> = { answer: [LABEL_WAITING, LEGACY_LABEL_NEEDS_INPUT, LEGACY_LABEL_FAILED], sendBack: [LABEL_NEEDS_MERGE] };
 
 /** The recorded session id and worktree of a bead, if it has usable ones. The id goes into a command line: only a UUID is accepted. */
-/** Whether `b` carries a non-blank `dispatch_session` (matching the model's own `hasDispatchSession`, dispatch.ts): the manual-submit path never does, so `doTakeover` knows a best-effort `connect()` could not succeed. */
-function hasDispatchSessionMeta(b: Issue): boolean {
-  return String(b.metadata?.[META_DISPATCH_SESSION] ?? '').trim() !== '';
-}
-
 function resumable(b: Issue): { ok: true; session: string; cwd: string } | { ok: false; reason: 'no-session' | 'no-worktree'; message: string } {
   const session = String(b.metadata?.[META_DISPATCH_SESSION] ?? '').trim();
   if (!SESSION_ID.test(session)) {

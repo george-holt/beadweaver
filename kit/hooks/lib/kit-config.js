@@ -4,7 +4,8 @@
  * Per-repo kit config (bw-dtmc): <repo>/.claude/kit/config.json, found by walking up from a
  * directory (so a bead worktree, which carries its own checkout of the file, reads its own copy).
  *   idFormat            'bw' enforces the bw- bead-id policy (bd-create-guard.js, bd-id.js); absent = no id guard.
- *   dispatchHumanLabel  true makes a manual claim add dispatch-human (lib/dispatch-label.js); absent = off.
+ *   dispatchHumanLabel  true makes a manual claim join the one lifecycle: dispatch-running with dispatch_session = the
+ *                       claiming session (lib/dispatch-label.js, bw-eptd.6; the key keeps its bw-zywh.4 name); absent = off.
  *   decisions           {log, archive[], maxEntries} -- decision-record settings (bw-tvqe.2); see decisionsConfig.
  *   components          [{name, spec, paths[]}] -- design page per source area; see componentsConfig.
  *   submit             true makes /bead end a bead with bd-submit.js, handing it to the system (bw-rdcs.20); absent or

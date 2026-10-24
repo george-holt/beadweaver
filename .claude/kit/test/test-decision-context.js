@@ -20,8 +20,15 @@ function test(name, fn) {
   catch (e) { failed++; console.log(`FAIL ${name}\n     ${e.message}`); }
 }
 
+// Removed when the run exits, pass or fail (bw-qtsp: kit tests run outside the sealed temp, so these piled up).
+const dirs = [];
+process.on('exit', () => {
+  for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
+});
+
 function repo(config) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-dctx-'));
+  dirs.push(dir);
   if (config !== undefined) {
     fs.mkdirSync(path.join(dir, '.claude', 'kit'), { recursive: true });
     fs.writeFileSync(path.join(dir, '.claude', 'kit', 'config.json'), JSON.stringify(config));

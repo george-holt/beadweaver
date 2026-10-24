@@ -38,7 +38,7 @@
 const { execFileSync } = require('child_process');
 const { resolveWorkspace, runBd, showBead, ownerFromEnv } = require('./lib/bd-common');
 const guardCache = require('./lib/guard-cache');
-const { HUMAN_LABEL, wantsHumanLabel, readHumanLabelConfig } = require('./lib/dispatch-label');
+const { RUNNING_LABEL, DISPATCH_SESSION, DISPATCH_STARTED_AT, wantsRunningLabel, readRunningLabelConfig } = require('./lib/dispatch-label');
 const { recordSessionEvent } = require('./lib/session-events');
 const {
   isImplementationType,
@@ -206,8 +206,18 @@ function main() {
     }
   }
 
-  // Make a manual claim visible to a dispatcher (bw-zywh.4); see lib/dispatch-label.js.
-  const labelArgs = wantsHumanLabel(bead, readHumanLabelConfig(cwd)) ? ['--add-label', HUMAN_LABEL] : [];
+  // A manual claim joins the one lifecycle (bw-eptd.6): Running, with this session as its session, the way a
+  // sling stamps a dispatched bead; see lib/dispatch-label.js.
+  const labelArgs = wantsRunningLabel(bead, readRunningLabelConfig(cwd))
+    ? [
+        '--add-label',
+        RUNNING_LABEL,
+        '--set-metadata',
+        `${DISPATCH_SESSION}=${sessionId}`,
+        '--set-metadata',
+        `${DISPATCH_STARTED_AT}=${new Date().toISOString()}`,
+      ]
+    : [];
 
   try {
     runBd(['update', beadId, '--claim', ...metadataArgs, ...labelArgs, '-C', cwd]);

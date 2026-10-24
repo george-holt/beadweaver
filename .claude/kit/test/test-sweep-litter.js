@@ -246,6 +246,32 @@ function main() {
       assert.ok(new RegExp(`RETIRED: ${orphan}.*directory`).test(out), out);
       git(['-C', sandbox, 'worktree', 'unlock', wtDir(locked)]);
     });
+
+    record('11. bw-eptx: one sweep lists closed beads with one bd list, not one per workspace metadata key', () => {
+      const id = createBead('Ghost record, counted', true);
+      runBd(['update', id, '--set-metadata', `git_worktree_path=${wtDir(id)}`, '--set-metadata', `git_branch=bead/${id}`],
+        { cwd: sandbox });
+
+      // bd-common and git-workspace bind execFileSync at require time, so count through fresh copies.
+      const cp = require('child_process');
+      const libs = ['bd-common', 'git-workspace'].map((m) => require.resolve(path.join(HOOKS_DIR, 'lib', m)));
+      const realExecFileSync = cp.execFileSync;
+      const bdLists = [];
+      cp.execFileSync = (file, args, opts) => {
+        if (/(^|[\\/])bd(\.exe)?$/i.test(file) && args[0] === 'list') bdLists.push(args.join(' '));
+        return realExecFileSync(file, args, opts);
+      };
+      let r;
+      try {
+        for (const m of libs) delete require.cache[m];
+        r = require(libs[1]).retireWorkspaces(sandbox, { execute: true });
+      } finally {
+        cp.execFileSync = realExecFileSync;
+        for (const m of libs) delete require.cache[m];
+      }
+      assert.ok(find(r.retired, id), `the ghost record is still found and cleared: ${JSON.stringify(r.skipped)}`);
+      assert.strictEqual(bdLists.length, 1, `bd list calls in one sweep:\n${bdLists.join('\n')}`);
+    });
   } finally {
     teardown();
   }

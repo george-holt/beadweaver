@@ -46,14 +46,19 @@ export const LEGACY_LABEL_NEEDS_INPUT = 'dispatch-needs-input';
 /** Read only, for beads labelled before bw-eptd.3 (see `LEGACY_LABEL_NEEDS_INPUT`). Never written. */
 export const LEGACY_LABEL_FAILED = 'dispatch-failed';
 export const LABEL_NEEDS_MERGE = 'dispatch-needs-merge';
-export const LABEL_HUMAN = 'dispatch-human';
 /**
- * A manual `/bead` session's kit `Submit` step handed its finished bead to the system (bw-rdcs.19,
- * bw-rdcs.20): held, system-owned (a second exception to "set only by the dispatcher", beside
- * `dispatch-human`), no session slot. The extension starts verify as soon as it sees the label
- * (store watch and activation), with no grace period; it never stays `dispatch-submitted`.
+ * Read only, for beads labelled before bw-eptd.6: Take over and a manual `/bead` claim wrote it. Every bead now follows
+ * one lifecycle whoever started its session -- a manual claim is `dispatch-running` with `dispatch_session` = the
+ * claiming session -- so nothing writes it; the reconciler migrates a bead still carrying it to `dispatch-running`
+ * (`reconcile.ts`'s `migrate-manual`). Never written.
  */
-export const LABEL_SUBMITTED = 'dispatch-submitted';
+export const LEGACY_LABEL_HUMAN = 'dispatch-human';
+/**
+ * Read only, for beads labelled before bw-eptd.6: the kit's Submit step wrote it (bw-rdcs.19/.20). Submit now only
+ * writes the handoff, which `verifyOwed` (`reconcile.ts`) verifies whatever the label; the reconciler migrates a bead
+ * still carrying it to `dispatch-running` (`migrate-manual`), whose fresh handoff is then verified. Never written.
+ */
+export const LEGACY_LABEL_SUBMITTED = 'dispatch-submitted';
 /** Slung and waiting for a session slot (bw-dafz); holds no slot. */
 export const LABEL_QUEUED = 'dispatch-queued';
 /**
@@ -80,8 +85,6 @@ export const DISPATCH_LABELS = [
   LABEL_VERIFYING,
   LABEL_WAITING,
   LABEL_NEEDS_MERGE,
-  LABEL_HUMAN,
-  LABEL_SUBMITTED,
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_MERGING,
@@ -468,15 +471,13 @@ export const META_PARKED_ON = 'parked_on';
 /**
  * The refusal for a bead with no usable `dispatch_session`. A bead with a sling record but no session was slung before
  * session tracking (bw-rdcs.2); say so and name the next step, instead of a bare "records no resumable session" (bw-buck).
- * A bead with no sling record at all was never dispatched: a manual `/bead` session's own id
- * (`claude_session_id`) is never usable here, since its transcript belongs to the cwd it started in, not
- * the worktree `claude --resume` would run in (decision bw-nekn) — so a failed manual bead (bw-rdcs.19)
- * gets no retry either, and is told to take over and start a fresh session instead of being offered a resume.
+ * A bead with no sling record and no session at all was never started by Beadweaver or a `/bead` claim (bw-eptd.6:
+ * a claim now stamps `dispatch_session` too): tell the human to start one with `/bead`.
  */
 export function noSessionMessage(id: string, meta: Record<string, unknown> | undefined): string {
   const session = String(meta?.[META_DISPATCH_SESSION] ?? '').trim();
   if (meta?.[META_SLING] === undefined && session === '') {
-    return `${id} has no dispatch_session to resume (a manual /bead session's own session cannot be): take it over and run /bead ${id} again, then Submit.`;
+    return `${id} has no dispatch_session to resume: run /bead ${id} to start a session on it, then Submit.`;
   }
   if (meta?.[META_SLING] !== undefined && session === '') {
     return `${id} was slung before session tracking, so no session was recorded to resume. Relaunch it to start a fresh session in its worktree.`;

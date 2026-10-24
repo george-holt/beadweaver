@@ -6,21 +6,21 @@
 
 import { Issue } from '../backend/types';
 import {
+  isDispatchLabel,
   isHeld,
   LABEL_CLEANUP_PENDING,
-  LABEL_HUMAN,
   LABEL_MERGING,
-  LABEL_NEEDS_MERGE,
   LABEL_PARKED,
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
-  LABEL_SUBMITTED,
+  LABEL_NEEDS_MERGE,
   LABEL_VERIFYING,
   LABEL_WAITING,
   LEGACY_LABEL_FAILED,
+  LEGACY_LABEL_HUMAN,
   LEGACY_LABEL_NEEDS_INPUT,
-  META_DISPATCH_STARTED_AT,
+  LEGACY_LABEL_SUBMITTED,
   META_HANDOFF_AT,
   META_MERGED_COMMIT,
   META_PARKED_ON,
@@ -30,15 +30,15 @@ import {
 } from './conventions';
 
 export type ReconcileKind =
+  | 'verify-handoff'
   | 'verify-lost-session'
   | 'status-matches-label'
   | 'retry-cleanup'
   | 'mark-cleanup-pending'
-  | 'resume-verify'
-  | 'submitted-verify'
   | 'un-park'
   | 'migrate-waiting'
   | 'migrate-retrying'
+  | 'migrate-manual'
   | 'session-waiting'
   | 'session-busy'
   | 'none';
@@ -49,8 +49,8 @@ export interface Proposal {
   mode: 'auto' | 'offer' | 'skip';
   reason: string;
   /**
-   * `migrate-waiting`, `migrate-retrying` (bw-eptd.4), `session-waiting` and `session-busy` only (bw-eptd.3): the relabel to apply -- add `to` and
-   * remove `from` in one write, after writing `waitingReason` when set.
+   * `migrate-waiting`, `migrate-retrying` (bw-eptd.4), `migrate-manual` (bw-eptd.6), `session-waiting` and `session-busy` only
+   * (bw-eptd.3): the relabel to apply -- add `to` and remove `from` in one write, after writing `waitingReason` when set.
    */
   relabel?: { to: string; from: string[]; waitingReason?: WaitingReason };
 }
@@ -65,7 +65,10 @@ export interface ReconcileFacts {
   sessionStatus?: 'waiting' | 'busy';
   /** A session-end / verify for this bead is already running in this window. */
   verifyInFlight: boolean;
-  /** When the bead was first seen in its held state (running or retrying: not live; verifying: at all) in this window; undefined if not yet seen. */
+  /**
+   * When this window first saw the bead owed a verify (`verifyOwed`), or running/retrying with no live session; undefined
+   * if not yet seen. The grace for both R1 rules is counted from it.
+   */
   notLiveSinceMs?: number;
   now: number;
   graceMs: number;
@@ -91,11 +94,14 @@ export interface ReconcileFacts {
   mainSha?: string;
 }
 
-/** A handoff's `outcome` values (verify.ts OUTCOMES). */
-const OUTCOMES = ['done', 'blocked', 'needs-input'];
+/** The dispatcher-owned labels whose state is `in_progress` (conventions.md Lifecycle). */
+const OWNED_LABELS = [LABEL_RUNNING, LABEL_RETRYING, LABEL_VERIFYING, LABEL_WAITING, LEGACY_LABEL_NEEDS_INPUT, LEGACY_LABEL_FAILED, LABEL_NEEDS_MERGE, LABEL_MERGING, LABEL_QUEUED, LEGACY_LABEL_SUBMITTED];
 
-/** The dispatcher-owned labels whose state is `in_progress` (conventions.md Lifecycle). `dispatch-human` is the human's. */
-const OWNED_LABELS = [LABEL_RUNNING, LABEL_RETRYING, LABEL_VERIFYING, LABEL_WAITING, LEGACY_LABEL_NEEDS_INPUT, LEGACY_LABEL_FAILED, LABEL_NEEDS_MERGE, LABEL_MERGING, LABEL_QUEUED, LABEL_SUBMITTED];
+/**
+ * The states whose next step belongs to someone else, never to a verify: the merge queue's (merging, parked), the
+ * wait queue's (queued: no session yet), and a merged bead's cleanup. Every other dispatch-* label can be owed one.
+ */
+const NOT_VERIFIABLE = [LABEL_MERGING, LABEL_PARKED, LABEL_QUEUED, LABEL_CLEANUP_PENDING];
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : v === undefined || v === null ? '' : String(v).trim());
 
@@ -106,8 +112,12 @@ function isAtOrAfter(a: string, b: string): boolean {
   return !Number.isNaN(x) && !Number.isNaN(y) && x >= y;
 }
 
-/** No start stamp: true with no verify key, or when `handoff_at` is at or after the verify record's `at`. */
-function handoffFollowsVerify(meta: Record<string, unknown>): boolean {
+/** `handoff_at` parses and is later than the verify record's `at`, or there is no verify record at all. */
+function handoffPostdatesVerify(meta: Record<string, unknown>): boolean {
+  const handoffAt = Date.parse(text(meta[META_HANDOFF_AT]));
+  if (Number.isNaN(handoffAt)) {
+    return false;
+  }
   const raw = meta[META_VERIFY];
   if (text(raw) === '') {
     return true;
@@ -120,8 +130,29 @@ function handoffFollowsVerify(meta: Record<string, unknown>): boolean {
       return false;
     }
   }
-  const at = (record as { at?: unknown } | null)?.at;
-  return isAtOrAfter(text(meta[META_HANDOFF_AT]), text(at));
+  const at = Date.parse(text((record as { at?: unknown } | null)?.at));
+  return !Number.isNaN(at) && handoffAt > at;
+}
+
+/**
+ * The one verify trigger (bw-eptd.6, the epic's Simplification B): verify follows a fact, not a label transition.
+ * A bead is owed a verify when it is open, not held, records a `git_worktree_path`, carries a dispatch-* label whose
+ * next step is not someone else's (`NOT_VERIFIABLE`), and either its `handoff_at` postdates its last verify record's
+ * `at` (or it has no verify record) -- whatever that label is (running, waiting, needs-merge, ...) and whoever wrote
+ * the handoff (a dispatched session, Show session, a /bead session in a terminal Beadweaver does not own) -- or it is
+ * `dispatch-verifying`, a verify that started and never recorded its result. The reconciler's verify rule
+ * (`verify-handoff`) and `verifyFinishedSession`'s gate both read this.
+ */
+export function verifyOwed(issue: Issue): boolean {
+  const labels = issue.labels ?? [];
+  const meta = issue.metadata ?? {};
+  if (issue.status === 'closed' || isHeld(issue) || text(meta.git_worktree_path) === '') {
+    return false;
+  }
+  if (!labels.some(isDispatchLabel) || labels.some((l) => NOT_VERIFIABLE.includes(l))) {
+    return false;
+  }
+  return labels.includes(LABEL_VERIFYING) || handoffPostdatesVerify(meta);
 }
 
 const skip = (kind: ReconcileKind, reason: string): Proposal => ({ kind, mode: 'skip', reason });
@@ -189,9 +220,6 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
   if (isHeld(issue)) {
     return skip('none', 'held');
   }
-  if (labels.includes(LABEL_HUMAN)) {
-    return skip('none', "dispatch-human is the human's");
-  }
 
   // R6: dispatch-parked whose parked_on no longer matches main's current sha returns to dispatch-merging
   // (bw-eptd.9 AC2): the tests it was parked against are not necessarily still main's, so the queue's own
@@ -234,6 +262,30 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
     return { kind: 'migrate-retrying', mode: 'auto', reason: 'carries dispatch-retrying: now dispatch-running', relabel: { to: LABEL_RUNNING, from: [LABEL_RETRYING] } };
   }
 
+  // R10 (bw-eptd.6): `dispatch-human` (Take over, a manual claim) and `dispatch-submitted` (Submit) are gone: a bead still
+  // carrying one is Running, with whatever session it has. A submitted bead's handoff is then fresh, so R1 verifies it.
+  const manual = [LEGACY_LABEL_HUMAN, LEGACY_LABEL_SUBMITTED].filter((l) => labels.includes(l));
+  if (manual.length > 0) {
+    return { kind: 'migrate-manual', mode: 'auto', reason: `carries ${manual.join(', ')}: now dispatch-running`, relabel: { to: LABEL_RUNNING, from: manual } };
+  }
+
+  // R1 (bw-eptd.6): a verify is owed (`verifyOwed`: a fresh handoff, whatever the label, or an unfinished verify). A live
+  // session does not hold it back -- a session stays alive, idle at its prompt, after its handoff (bw-eptd.2). The grace,
+  // counted from when this window first saw it owed, lets the session registry's own handoff path go first.
+  if (verifyOwed(issue)) {
+    const kind = 'verify-handoff';
+    if (facts.verifyInFlight) {
+      return skip(kind, 'verify in flight');
+    }
+    if (facts.notLiveSinceMs === undefined || facts.now - facts.notLiveSinceMs < facts.graceMs) {
+      return skip(kind, 'within grace');
+    }
+    const reason = labels.includes(LABEL_VERIFYING)
+      ? 'dispatch-verifying with no verify in flight in this window: the host that started it is gone'
+      : 'handoff_at postdates the last verify record';
+    return { kind, mode: 'auto', reason };
+  }
+
   // R8 (bw-eptd.3): a live session waiting at its prompt is Waiting on you, and its next turn makes it Running again.
   // Only a bead this rule moved (reason `question`) is moved back: a failed check stays waiting on the human.
   if (labels.includes(LABEL_RUNNING) && facts.live && facts.sessionStatus === 'waiting') {
@@ -243,40 +295,10 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
     return { kind: 'session-busy', mode: 'auto', reason: 'its live session took its next turn', relabel: { to: LABEL_RUNNING, from: [LABEL_WAITING] } };
   }
 
-  // R5: dispatch-submitted means a manual session's kit Submit step handed the bead to the system (bw-rdcs.19,
-  // bw-rdcs.20, docs/design/conventions.md#submit). The extension starts verify as soon as it sees the label, with
-  // no grace period: there is no session to wait out, unlike R1/R4, so the only reason to hold off is a verify
-  // already running for this bead in this window.
-  if (labels.includes(LABEL_SUBMITTED)) {
-    const kind = 'submitted-verify';
-    if (facts.verifyInFlight) {
-      return skip(kind, 'verify in flight');
-    }
-    return { kind, mode: 'auto', reason: 'dispatch-submitted: a manual session handed it to the system; verify starts at once' };
-  }
-
-  // R4: dispatch-verifying means a verify was started; the host that started it may have died in the minutes it takes.
-  // (running/retrying beside it is R1's: verifyFinishedSession finishes that swap.)
-  if (labels.includes(LABEL_VERIFYING) && !labels.includes(LABEL_RUNNING) && !labels.includes(LABEL_RETRYING) && !labels.includes(LABEL_MERGING)) {
-    const kind = 'resume-verify';
-    if (facts.verifyInFlight) {
-      return skip(kind, 'verify in flight');
-    }
-    // No live-session skip (bw-eptd.2): a session stays alive, idle at its prompt, through verify after its handoff,
-    // so being live says nothing about whether the verify that was started is still running.
-    if (facts.notLiveSinceMs === undefined || facts.now - facts.notLiveSinceMs < facts.graceMs) {
-      return skip(kind, 'within grace');
-    }
-    if (text(issue.metadata?.git_worktree_path) === '') {
-      return skip(kind, 'no git_worktree_path: nothing to verify in');
-    }
-    return { kind, mode: 'auto', reason: 'dispatch-verifying with no verify in flight in this window: the host that started it is gone' };
-  }
-
-  // R1: a running or retrying bead whose session is gone, with a handoff that session wrote and nobody verified.
+  // R1b: a running or retrying bead whose session is gone with no fresh handoff (R1 did not apply): weak evidence that
+  // the session ended, shown to the human (Needs You), never applied alone (bw-rzuv.3). Not a verify trigger.
   if ((labels.includes(LABEL_RUNNING) || labels.includes(LABEL_RETRYING)) && !labels.includes(LABEL_MERGING)) {
     const kind = 'verify-lost-session';
-    const meta = issue.metadata ?? {};
     if (facts.live) {
       return skip(kind, 'live session');
     }
@@ -286,18 +308,7 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
     if (facts.notLiveSinceMs === undefined || facts.now - facts.notLiveSinceMs < facts.graceMs) {
       return skip(kind, 'within grace');
     }
-    const started = text(meta[META_DISPATCH_STARTED_AT]);
-    // A handoff written since the session started is fresh; with no start stamp (a bead slung before the stamp
-    // existed) it is fresh when the bead was never verified, or when it was written at or after the last verify.
-    const fresh = started === '' ? handoffFollowsVerify(meta) : isAtOrAfter(text(meta[META_HANDOFF_AT]), started);
-    if (!OUTCOMES.includes(text(meta.outcome)) || !fresh) {
-      // Weak evidence that the session ended: shown to the human (Needs You), never applied alone (bw-rzuv.3).
-      return { kind, mode: 'offer', reason: 'session ended without a fresh handoff' };
-    }
-    if (text(meta.git_worktree_path) === '') {
-      return skip(kind, 'no git_worktree_path: nothing to verify in');
-    }
-    return { kind, mode: 'auto', reason: `session lost with a ${text(meta.outcome)} handoff and no verify record` };
+    return { kind, mode: 'offer', reason: 'session ended without a fresh handoff' };
   }
 
   return skip('none', '');

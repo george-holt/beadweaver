@@ -133,16 +133,18 @@ suite('menuFor: which items a bead in each state is offered', () => {
     // `undefined` (closed, or not yet read) stays untouched, since menuFor never matches a state-gated item to it.
     // Show session / Hide session (bw-eptd.2) follow, in every state a session can exist in (SESSION_STATES).
     const S = ['showSessionBead', 'hideSessionBead'];
-    assert.deepStrictEqual(verbs('ready'), ['launchBead', 'holdBead']);
+    // Start session (bw-eptd.6): a sling whose session terminal is shown at once, on an Eligible bead only.
+    assert.deepStrictEqual(verbs('ready'), ['launchBead', 'startSessionBead', 'holdBead']);
     // bw-vddu: a waiting (blocked) bead offers Sling too; the launcher queues it behind its blockers (bw-fuzw).
     assert.deepStrictEqual(verbs('waiting'), ['launchBead', 'holdBead']);
     assert.deepStrictEqual(verbs('in-session'), ['stopBead', 'viewOutputBead', 'holdBead', ...S]);
     assert.deepStrictEqual(verbs('session-lost'), ['relaunchBead', 'viewOutputBead', 'connectBead', 'setAsideBead', 'holdBead', ...S]);
-    assert.deepStrictEqual(verbs('awaiting-merge'), ['mergeBead', 'mergeReviewBead', 'diffBead', 'sendBackBead', 'takeOverBead', 'connectBead', 'setAsideBead', 'holdBead', ...S]);
+    assert.deepStrictEqual(verbs('awaiting-merge'), ['mergeBead', 'mergeReviewBead', 'diffBead', 'sendBackBead', 'connectBead', 'setAsideBead', 'holdBead', ...S]);
     // bw-rdcs.8: an answered bead no longer offers Relaunch; Input needed… resumes the session itself.
-    assert.deepStrictEqual(verbs('needs-input'), ['answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead', 'holdBead', ...S]);
-    assert.deepStrictEqual(verbs('failed'), ['viewDecisionBead', 'answerQuestion', 'takeOverBead', 'connectBead', 'setAsideBead', 'holdBead', ...S, 'confirmAlreadyMergedBead', 'viewSessionLog', 'viewVerifyLog']);
-    assert.deepStrictEqual(verbs('yours'), ['handBackToSystemBead', 'takeOverBead', 'setAsideBead', 'holdBead', ...S, 'confirmAlreadyMergedBead']);
+    assert.deepStrictEqual(verbs('needs-input'), ['answerQuestion', 'connectBead', 'setAsideBead', 'holdBead', ...S]);
+    assert.deepStrictEqual(verbs('failed'), ['viewDecisionBead', 'answerQuestion', 'connectBead', 'setAsideBead', 'holdBead', ...S, 'confirmAlreadyMergedBead', 'viewSessionLog', 'viewVerifyLog']);
+    // bw-eptd.6: a legacy dispatch-human bead (Yours until the reconciler migrates it) has no Hand back or Take over.
+    assert.deepStrictEqual(verbs('yours'), ['setAsideBead', 'holdBead', ...S]);
     assert.deepStrictEqual(verbs('retrying'), ['viewOutputBead', 'connectBead', 'holdBead', ...S]);
     assert.deepStrictEqual(verbs('verifying'), ['holdBead', ...S]);
     assert.deepStrictEqual(verbs('merging'), ['holdBead', ...S]);
@@ -154,15 +156,32 @@ suite('menuFor: which items a bead in each state is offered', () => {
   });
 });
 
-suite('menuFor and beadContext: a manual claim offers no verb certain to refuse or do nothing (bw-vsnu)', () => {
-  test('Hand back to system and Take over are hidden for a manual claim; Set aside and Hold remain; a taken-over yours bead is unaffected', () => {
-    const verbs = (manual: boolean) => menuFor('yours', false, false, manual).filter((m) => m.group === '1_state').map((m) => m.command.replace('beadweaver.', ''));
-    assert.deepStrictEqual(verbs(false), ['handBackToSystemBead', 'takeOverBead', 'setAsideBead', 'holdBead', 'showSessionBead', 'hideSessionBead', 'confirmAlreadyMergedBead']);
-    assert.deepStrictEqual(verbs(true), ['setAsideBead', 'holdBead', 'showSessionBead', 'hideSessionBead', 'confirmAlreadyMergedBead']);
+suite('Take over and Hand back to system are gone (bw-eptd.6 AC3)', () => {
+  test('neither is in VERB_TABLE, the bead menu, or anywhere in package.json', () => {
+    for (const command of ['beadweaver.takeOverBead', 'beadweaver.handBackToSystemBead']) {
+      assert.ok(!VERB_TABLE.some((v) => v.command === command), `${command} in VERB_TABLE`);
+      assert.ok(!BEAD_MENU.some((m) => m.command === command), `${command} in BEAD_MENU`);
+    }
+    for (const kind of ['attach', 'handBackToSystem']) {
+      assert.ok(!VERB_TABLE.some((v) => (v.kind as string) === kind), `kind ${kind} in VERB_TABLE`);
+    }
+    const everywhere = JSON.stringify(manifest);
+    for (const name of ['takeOverBead', 'handBackToSystemBead', 'Take Over', 'Hand Back to System']) {
+      assert.ok(!everywhere.includes(name), `${name} is still in package.json`);
+    }
   });
 
-  test('a manual claim with a terminal still gets no Take over: hideWhenManual overrides every other match', () => {
-    assert.deepStrictEqual(menuFor('yours', false, true, true).map((m) => m.command), menuFor('yours', false, false, true).map((m) => m.command));
+  test('Start session replaces them as the way to work an Eligible bead with its session', () => {
+    assert.deepStrictEqual(VERB_TABLE.find((v) => v.command === 'beadweaver.startSessionBead')?.states, ['ready']);
+    const declared = (manifest.contributes.commands as { command: string }[]).map((c) => c.command);
+    assert.ok(declared.includes('beadweaver.startSessionBead'));
+  });
+});
+
+suite('menuFor and beadContext: a manual claim (bw-vsnu)', () => {
+  test('a manual Yours claim offers Set aside and Hold, and nothing certain to refuse', () => {
+    const verbs = menuFor('yours', false, false, true).filter((m) => m.group === '1_state').map((m) => m.command.replace('beadweaver.', ''));
+    assert.deepStrictEqual(verbs, ['setAsideBead', 'holdBead', 'showSessionBead', 'hideSessionBead']);
   });
 
   test('beadManual is true in the context only for a manual claim', () => {
@@ -211,7 +230,7 @@ suite("BEAD_MENU in the README's four groups (bw-vczt.7, rev-4 §3), plus 6_mana
     draft: ['beadweaver.approveDraft'],
     // bw-eazq.2: not inspector buttons (no VERB_TABLE entry), state-gated like the others above.
     failed: ['beadweaver.confirmAlreadyMergedBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog', ...SESSION],
-    yours: ['beadweaver.confirmAlreadyMergedBead', ...SESSION],
+    yours: SESSION, // bw-eptd.6: Confirm Already Merged… is for a failure only; a legacy dispatch-human bead is not one
   };
   const KIND_TO_COMMAND = new Map<string, string>([...VERB_TABLE.map((v) => [v.kind, v.command] as const), ['viewOutput', 'beadweaver.viewOutputBead']]);
   /** The inspector's buttons for a bead in `state` (its first is primary), as menu commands. */
@@ -409,7 +428,7 @@ suite('package.json: right-click menus in the tree views (not just inline icons)
   const rightClick = (command: string) => entries.filter((e) => e.command === command && !(e.group ?? '').startsWith('inline'));
 
   test('every bead action a webview menu offers is also on a tree row', () => {
-    for (const command of ['beadweaver.openBead', 'beadweaver.launchBead', 'beadweaver.takeOverBead', 'beadweaver.stopBead', 'beadweaver.relaunchBead', 'beadweaver.handBackToSystemBead', 'beadweaver.setAsideBead', 'beadweaver.answerQuestion', 'beadweaver.sendBackBead', 'beadweaver.connectBead', 'beadweaver.mergeBead', 'beadweaver.mergeReviewBead']) {
+    for (const command of ['beadweaver.openBead', 'beadweaver.launchBead', 'beadweaver.startSessionBead', 'beadweaver.stopBead', 'beadweaver.relaunchBead', 'beadweaver.setAsideBead', 'beadweaver.answerQuestion', 'beadweaver.sendBackBead', 'beadweaver.connectBead', 'beadweaver.mergeBead', 'beadweaver.mergeReviewBead']) {
       assert.ok(rightClick(command).length > 0, `${command} has no right-click entry in view/item/context`);
     }
   });
@@ -464,9 +483,7 @@ suite('package.json: the session verbs in the trees (bw-rdcs.8), keyed on the be
       assert.ok(offeredOn('beadweaver.connectBead', AB, row('x', state)), state);
     }
     assert.ok(offeredOn('beadweaver.connectBead', AB, row('needsyou.stalled', 'in-session', { stalled: true })), 'stalled');
-    for (const command of ['beadweaver.takeOverBead', 'beadweaver.connectBead']) {
-      assert.ok(!offeredOn(command, AB, row('session.in-session', 'in-session')), command);
-    }
+    assert.ok(!offeredOn('beadweaver.connectBead', AB, row('session.in-session', 'in-session')));
     assert.ok(!offeredOn('beadweaver.connectBead', AB, row('session.outside', 'outside')));
   });
 
@@ -547,22 +564,9 @@ suite('package.json: Connect is grayed out, not hidden, while its session is sho
   });
 });
 
-suite('package.json: Take over, Hand back to system and Set aside… in the trees (bw-rdcs.9)', () => {
+suite('package.json: Set aside… in the trees (bw-rdcs.9; Take over and Hand back to system gone, bw-eptd.6)', () => {
   const AB = 'beadweaver.activeBeads';
   const offeredOn = (command: string, view: string, viewItem: string): boolean => treeOffers(command, view, viewItem);
-
-  test('Take over is on the beads that wait on the human: needs-input, failed, awaiting-merge and a taken-over yours one (bw-xuxj)', () => {
-    for (const state of ['needs-input', 'failed', 'awaiting-merge', 'yours']) {
-      assert.ok(offeredOn('beadweaver.takeOverBead', AB, row('x', state)), state);
-    }
-    assert.ok(!offeredOn('beadweaver.takeOverBead', AB, row('needsyou.session-lost', 'session-lost')));
-  });
-
-  test('Hand back to system is only on a taken-over (yours) bead', () => {
-    assert.ok(offeredOn('beadweaver.handBackToSystemBead', AB, row('session.yours', 'yours')));
-    assert.ok(!offeredOn('beadweaver.handBackToSystemBead', AB, row('needsyou.failed', 'failed')));
-    assert.ok(!offeredOn('beadweaver.handBackToSystemBead', AB, row('needsyou.awaiting-merge', 'awaiting-merge')));
-  });
 
   test('Set aside… replaces Hand Back: on the beads waiting on the human, never on a live session, and no handBackBead command remains', () => {
     for (const state of ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'runner-offline']) {
@@ -575,20 +579,17 @@ suite('package.json: Take over, Hand back to system and Set aside… in the tree
     assert.ok(!everywhere.includes('handBackBead'), 'the old Hand Back command is gone from the manifest');
   });
 
-  test('a manual claim (session.yours-manual, bw-vsnu) gets Set aside but neither Hand back to system nor Take over', () => {
+  test('a manual claim (session.yours-manual, bw-vsnu) gets Set aside', () => {
     const manual = row('session.yours-manual', 'yours', { manual: true });
     assert.ok(offeredOn('beadweaver.setAsideBead', AB, manual));
-    assert.ok(!offeredOn('beadweaver.handBackToSystemBead', AB, manual));
-    assert.ok(!offeredOn('beadweaver.takeOverBead', AB, manual));
     assert.ok(offeredOn('beadweaver.setAsideBead', AB, row('needsyou.session-dead', 'yours', { manual: true })), 'a session-dead Needs You row');
   });
 
-  test('Confirm Already Merged… is reachable from a failed (or agent-blocked) bead and a yours one, nowhere else (bw-buqh)', () => {
+  test('Confirm Already Merged… is reachable from a failed (or agent-blocked) bead, nowhere else (bw-buqh; no dispatch-human since bw-eptd.6)', () => {
     for (const kind of ['needsyou.failed', 'needsyou.blocked']) {
       assert.ok(offeredOn('beadweaver.confirmAlreadyMergedBead', AB, row(kind, 'failed')), kind);
     }
-    assert.ok(offeredOn('beadweaver.confirmAlreadyMergedBead', AB, row('session.yours', 'yours')));
-    assert.ok(offeredOn('beadweaver.confirmAlreadyMergedBead', AB, row('session.yours-manual', 'yours', { manual: true })));
+    assert.ok(!offeredOn('beadweaver.confirmAlreadyMergedBead', AB, row('session.yours', 'yours')));
     assert.ok(!offeredOn('beadweaver.confirmAlreadyMergedBead', AB, row('needsyou.awaiting-merge', 'awaiting-merge')));
   });
 
@@ -668,76 +669,23 @@ suite('Verify now and the ended-without-a-handoff verbs (bw-rzuv.3)', () => {
   });
 });
 
-suite('Take over and Attach for an In-session bead with a session terminal (bw-zfkb.5, absorbs bw-srhs)', () => {
+suite('an In-session bead: Stop, Hold and View output, and no Attach (Show session reaches its terminal; bw-eptd.6)', () => {
   const kindsOf = (terminal?: boolean) => verbsOf({ state: 'in-session', ...(terminal === undefined ? {} : { terminal }) }).map((a) => a.kind);
   const item = (terminal: boolean): DispatchItem => ({ id: 'bw-a', title: 't', state: 'in-session', terminal, dependencies: [], gates: [], unmet: [], gateLabels: [], opens: [] }) as unknown as DispatchItem;
 
-  test('Attach (takeOverBead) is a verb of an In-session bead only when a terminal is registered; Stop (bw-vbvr) and Hold are offered either way', () => {
-    assert.deepStrictEqual(kindsOf(true), ['attach', 'stop', 'hold']);
+  test('Stop (bw-vbvr) and Hold are offered whether or not a terminal is registered', () => {
+    assert.deepStrictEqual(kindsOf(true), ['stop', 'hold']);
     assert.deepStrictEqual(kindsOf(false), ['stop', 'hold']);
     assert.deepStrictEqual(kindsOf(), ['stop', 'hold']);
   });
 
-  test('the inspector labels it Attach, Stop, Hold and keeps View output; a background session offers Stop, Hold and View output, no Attach', () => {
-    // View output has no `connect` kind ahead of it to be inserted before on an in-session bead (no state offers
-    // both), so it lands after every VERB_TABLE verb, Hold included (insertBefore's own "kind not found" case).
-    assert.deepStrictEqual(actionsOf(item(true)).map((a) => a.label), ['Attach', 'Stop', 'Hold', 'View output']);
+  test('the inspector shows Stop, Hold and View output with or without a terminal', () => {
+    assert.deepStrictEqual(actionsOf(item(true)).map((a) => a.label), ['Stop', 'Hold', 'View output']);
     assert.deepStrictEqual(actionsOf(item(false)).map((a) => a.label), ['Stop', 'Hold', 'View output']);
-  });
-
-  test('the webview menu offers takeOverBead on an In-session bead only with beadTerminal', () => {
-    assert.ok(menuFor('in-session', false, true).some((m) => m.command === 'beadweaver.takeOverBead'));
-    assert.ok(!menuFor('in-session', false, false).some((m) => m.command === 'beadweaver.takeOverBead'));
-    assert.ok(!menuFor('in-session').some((m) => m.command === 'beadweaver.takeOverBead'));
-    assert.ok(!menuFor('ready', false, true).some((m) => m.command === 'beadweaver.takeOverBead'), 'a terminal does not widen other states');
     assert.strictEqual(beadContext('bw-a', 'in-session', undefined, true).beadTerminal, true);
-    assert.strictEqual(beadContext('bw-a', 'in-session', undefined, false).beadTerminal, false, 'false without a terminal');
   });
 
-  test('package.json webview/context: takeOverBead when-clause holds for in-session only with beadTerminal', () => {
-    const entries: { command: string; when: string }[] = manifest.contributes.menus['webview/context'] ?? [];
-    const when = entries.find((e) => e.command === 'beadweaver.takeOverBead')!.when;
-    const holds = (beadState: string, beadTerminal: boolean, beadManual = false): boolean => {
-      const expr = when.replace(/(\w+) =~ \/(.+?)\/(?=[\s)]|$)/g, (_m, key: string, re: string) => `new RegExp(${JSON.stringify(re)}).test(${key})`);
-      return Function('webviewId', 'webviewSection', 'beadState', 'beadTerminal', 'beadManual', `return (${expr})`)('beadweaver.dispatch', 'bead', beadState, beadTerminal, beadManual) as boolean;
-    };
-    assert.ok(holds('in-session', true));
-    assert.ok(!holds('in-session', false));
-    assert.ok(holds('needs-input', false));
-    assert.ok(!holds('ready', true));
-  });
-
-  test('package.json webview/context: handBackToSystemBead and takeOverBead never hold for a manual claim (bw-vsnu)', () => {
-    const entries: { command: string; when: string }[] = manifest.contributes.menus['webview/context'] ?? [];
-    const holds = (command: string, beadState: string, beadManual: boolean, beadTerminal = false): boolean => {
-      const when = entries.find((e) => e.command === command)!.when;
-      const expr = when.replace(/(\w+) =~ \/(.+?)\/(?=[\s)]|$)/g, (_m, key: string, re: string) => `new RegExp(${JSON.stringify(re)}).test(${key})`);
-      return Function('webviewId', 'webviewSection', 'beadState', 'beadTerminal', 'beadManual', `return (${expr})`)('beadweaver.dispatch', 'bead', beadState, beadTerminal, beadManual) as boolean;
-    };
-    assert.ok(holds('beadweaver.handBackToSystemBead', 'yours', false));
-    assert.ok(!holds('beadweaver.handBackToSystemBead', 'yours', true), 'hidden on a manual claim');
-    assert.ok(holds('beadweaver.takeOverBead', 'yours', false));
-    assert.ok(!holds('beadweaver.takeOverBead', 'yours', true), 'hidden on a manual claim');
-    assert.ok(holds('beadweaver.takeOverBead', 'needs-input', false), 'other states are unaffected');
-  });
-
-  // Ownership-transfer verbs: certain to refuse (Hand back to system has no sling record to verify
-  // against on a manual claim) or to do nothing (Take over has no dispatcher terminal to focus) --
-  // VerbSpec.hideWhenManual's own doc comment. No naming convention or `kind` pattern sets these two
-  // apart from a verb like Set aside (also an "ownership verb" per docs/design/conventions.md, but
-  // correctly NOT hideWhenManual: it works the same on a manual claim), so this is an explicit list,
-  // kept in sync by hand (bw-tvqe.11). A genuinely new ownership-transfer verb must be added here too.
-  const OWNERSHIP_TRANSFER_COMMANDS = ['beadweaver.handBackToSystemBead', 'beadweaver.takeOverBead'];
-
-  test('every ownership-transfer verb in VERB_TABLE carries hideWhenManual: true (bw-vsnu, bw-tvqe.11)', () => {
-    for (const command of OWNERSHIP_TRANSFER_COMMANDS) {
-      const verb = VERB_TABLE.find((v) => v.command === command);
-      assert.ok(verb, `${command} is in VERB_TABLE`);
-      assert.strictEqual(verb!.hideWhenManual, true, `${command} must carry hideWhenManual: true`);
-    }
-  });
-
-  test('the Active Beads row of a bead with a terminal is session.in-session-terminal; the package.json menus offer it Take over and View output but not Set aside', () => {
+  test('the Active Beads row of a bead with a terminal is session.in-session-terminal; the package.json menus offer it Stop and View output but not Set aside', () => {
     const base = { issues: [{ id: 'bw-t', title: 't', status: 'in_progress', priority: 2, issueType: 'task', labels: ['dispatch-running'], dependencies: [] }], now: Date.now() } as never;
     const nodes = (terminalSessions: string[]) => allBeadNodes(deriveDispatch({ ...(base as object), liveSessions: new Set(['bw-t']), terminalSessions: new Set(terminalSessions) } as never, { rankMode: 'epic', cap: 4, gateLabels: [], staleAfterDays: 5 }));
     assert.strictEqual(nodes(['bw-t'])[0].contextValue, 'session.in-session-terminal');
@@ -745,12 +693,9 @@ suite('Take over and Attach for an In-session bead with a session terminal (bw-z
     const on = (command: string, viewItem: string) => treeOffers(command, 'beadweaver.activeBeads', viewItem);
     const withTerminal = row('session.in-session-terminal', 'in-session', { terminal: true });
     const background = row('session.in-session', 'in-session');
-    assert.ok(on('beadweaver.takeOverBead', withTerminal));
-    assert.ok(!on('beadweaver.takeOverBead', background));
     assert.ok(on('beadweaver.viewOutputBead', withTerminal));
     assert.ok(!on('beadweaver.setAsideBead', withTerminal));
     assert.ok(!on('beadweaver.connectBead', withTerminal));
-    // Stop (bw-vbvr): unlike Attach, offered on an In-session Sessions-tree row whether or not it has a terminal.
     assert.ok(on('beadweaver.stopBead', withTerminal));
     assert.ok(on('beadweaver.stopBead', background));
   });

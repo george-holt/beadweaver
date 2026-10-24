@@ -124,6 +124,14 @@ suite('attributeSessions', () => {
     assert.ok(!r.shown.has('bw-n'), 'but it is not the bead’s own session, so Connect would not duplicate it');
   });
 
+  test('bw-eptd.6: a session matching only a bead\'s dispatch_session (a manual /bead session after its Submit, its cwd elsewhere) is live there', () => {
+    const issues = [bead('bw-m', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_session: 's-m', git_worktree_path: 'c:/wt/bw-m' } })];
+    const r = attributeSessions([session({ sessionId: 's-m', cwd: '~\\source\\beadweaver', status: 'waiting' })], issues);
+    assert.deepStrictEqual([...r.live], ['bw-m']);
+    assert.deepStrictEqual([...r.waiting], ['bw-m']);
+    assert.deepStrictEqual([...r.shown], ['bw-m']);
+  });
+
   test('a session that matches no bead, or only a closed one, attributes nothing', () => {
     const issues = [bead('bw-c', { status: 'closed', metadata: { claude_session_id: 's-c' } })];
     const r = attributeSessions([session({ sessionId: 's-c' }), session({ sessionId: 'nobody' })], issues);

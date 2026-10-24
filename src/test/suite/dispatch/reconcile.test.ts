@@ -24,176 +24,132 @@ function facts(over: Partial<ReconcileFacts> = {}): ReconcileFacts {
   return { live: false, verifyInFlight: false, notLiveSinceMs: NOW - 5 * 60_000, now: NOW, graceMs: GRACE, ...over };
 }
 
-suite('reconcileBead R1 verify-lost-session', () => {
-  test('running, not live, past grace, handoff, no verify record, worktree: auto', () => {
-    const p = reconcileBead(bead(['dispatch-running']), facts());
-    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'verify-lost-session', mode: 'auto' });
-  });
+const HANDOFF_AT = '2026-10-08T10:05:00.000Z';
+const VERIFY_AT = '2026-10-08T10:01:00.000Z';
+const verifyAt = (at: string) => JSON.stringify({ passed: false, at });
 
-  for (const outcome of ['done', 'blocked', 'needs-input']) {
-    test(`outcome ${outcome} counts as a handoff`, () => {
-      const p = reconcileBead(bead(['dispatch-running'], { metadata: { outcome, git_worktree_path: 'C:/wt' } }), facts());
-      assert.strictEqual(p.mode, 'auto');
+suite('reconcileBead R1 verify-handoff: the fresh-handoff rule (bw-eptd.6)', () => {
+  const fresh = (labels: string[], over: Record<string, unknown> = {}) =>
+    bead(labels, { metadata: { outcome: 'done', git_worktree_path: 'C:/wt', handoff_at: HANDOFF_AT, verify: verifyAt(VERIFY_AT), ...over } });
+
+  for (const label of ['dispatch-running', 'dispatch-waiting', 'dispatch-needs-merge']) {
+    test(`${label} with handoff_at after the last verify record: auto, live or not`, () => {
+      for (const live of [false, true]) {
+        const p = reconcileBead(fresh([label]), facts({ live }));
+        assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'verify-handoff', mode: 'auto' }, `live=${live}`);
+      }
     });
   }
 
-  test('a bead still on dispatch-retrying is migrated to dispatch-running first, live or not (bw-eptd.4 AC3)', () => {
+  test('a bead still on dispatch-retrying is migrated to dispatch-running first, live or not, fresh handoff or not (bw-eptd.4 AC3)', () => {
     for (const live of [false, true]) {
-      const p = reconcileBead(bead(['dispatch-retrying'], { metadata: { git_worktree_path: 'C:/wt' } }), facts({ live }));
-      assert.deepStrictEqual({ kind: p.kind, mode: p.mode, relabel: p.relabel }, { kind: 'migrate-retrying', mode: 'auto', relabel: { to: 'dispatch-running', from: ['dispatch-retrying'] } });
+      for (const b of [bead(['dispatch-retrying'], { metadata: { git_worktree_path: 'C:/wt' } }), fresh(['dispatch-retrying'])]) {
+        const p = reconcileBead(b, facts({ live }));
+        assert.deepStrictEqual({ kind: p.kind, mode: p.mode, relabel: p.relabel }, { kind: 'migrate-retrying', mode: 'auto', relabel: { to: 'dispatch-running', from: ['dispatch-retrying'] } });
+      }
     }
   });
 
-  test('live, in-flight and in-grace beads are not offered (bw-rzuv.3)', () => {
-    const b = bead(['dispatch-running'], { metadata: { git_worktree_path: 'C:/wt' } });
-    assert.strictEqual(reconcileBead(b, facts({ live: true })).mode, 'skip');
-    assert.strictEqual(reconcileBead(b, facts({ verifyInFlight: true })).mode, 'skip');
-    assert.strictEqual(reconcileBead(b, facts({ notLiveSinceMs: NOW - 1 })).mode, 'skip');
+  test('no verify record at all: a handoff is fresh', () => {
+    const p = reconcileBead(fresh(['dispatch-running'], { verify: undefined }), facts());
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'verify-handoff', mode: 'auto' });
   });
 
-  test('an unknown outcome is not a handoff', () => {
-    const p = reconcileBead(bead(['dispatch-running'], { metadata: { outcome: 'banana', git_worktree_path: 'C:/wt' } }), facts());
-    assert.strictEqual(p.mode, 'offer');
-    assert.strictEqual(p.reason, 'session ended without a fresh handoff');
+  for (const outcome of ['done', 'blocked', 'needs-input']) {
+    test(`outcome ${outcome}: verified the same way (verify decides what the outcome means)`, () => {
+      assert.strictEqual(reconcileBead(fresh(['dispatch-running'], { outcome }), facts()).mode, 'auto');
+    });
+  }
+
+  test('handoff_at at or before the verify record: not fresh, so no verify', () => {
+    for (const at of [VERIFY_AT, '2026-10-08T09:00:00.000Z']) {
+      assert.notStrictEqual(reconcileBead(fresh(['dispatch-waiting'], { handoff_at: at }), facts()).kind, 'verify-handoff', at);
+    }
   });
 
-  test('live: skip', () => {
-    const p = reconcileBead(bead(['dispatch-running']), facts({ live: true }));
-    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'verify-lost-session', mode: 'skip' });
-    assert.match(p.reason, /live/);
+  test('an unparseable verify record or handoff_at is not fresh', () => {
+    assert.notStrictEqual(reconcileBead(fresh(['dispatch-waiting'], { verify: 'not json' }), facts()).kind, 'verify-handoff');
+    assert.notStrictEqual(reconcileBead(fresh(['dispatch-waiting'], { handoff_at: 'garbage' }), facts()).kind, 'verify-handoff');
   });
 
-  test('verify already in flight: skip', () => {
-    const p = reconcileBead(bead(['dispatch-running']), facts({ verifyInFlight: true }));
-    assert.strictEqual(p.mode, 'skip');
+  test('a verify in flight in this window: skip, and the reason says so', () => {
+    const p = reconcileBead(fresh(['dispatch-running']), facts({ verifyInFlight: true }));
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'verify-handoff', mode: 'skip' });
     assert.match(p.reason, /in flight/);
   });
 
-  test('within grace: skip', () => {
-    const p = reconcileBead(bead(['dispatch-running']), facts({ notLiveSinceMs: NOW - GRACE + 1 }));
-    assert.strictEqual(p.mode, 'skip');
-    assert.match(p.reason, /within grace/);
+  test('within grace, or never seen: skip; exactly at grace: auto', () => {
+    assert.match(reconcileBead(fresh(['dispatch-running']), facts({ notLiveSinceMs: NOW - GRACE + 1 })).reason, /within grace/);
+    assert.match(reconcileBead(fresh(['dispatch-running']), facts({ notLiveSinceMs: undefined })).reason, /within grace/);
+    assert.strictEqual(reconcileBead(fresh(['dispatch-running']), facts({ notLiveSinceMs: NOW - GRACE })).mode, 'auto');
   });
 
-  test('exactly at grace: auto', () => {
-    assert.strictEqual(reconcileBead(bead(['dispatch-running']), facts({ notLiveSinceMs: NOW - GRACE })).mode, 'auto');
+  test('no worktree recorded: not owed a verify', () => {
+    assert.notStrictEqual(reconcileBead(fresh(['dispatch-waiting'], { git_worktree_path: undefined }), facts()).kind, 'verify-handoff');
   });
 
-  test('never seen not live: within grace', () => {
-    const p = reconcileBead(bead(['dispatch-running']), facts({ notLiveSinceMs: undefined }));
-    assert.strictEqual(p.mode, 'skip');
-    assert.match(p.reason, /within grace/);
+  test('the merge queue\'s and the wait queue\'s states are never verified', () => {
+    for (const label of ['dispatch-merging', 'dispatch-queued']) {
+      assert.notStrictEqual(reconcileBead(fresh([label]), facts()).kind, 'verify-handoff', label);
+    }
   });
 
-  test('no outcome: skip, no handoff', () => {
-    const p = reconcileBead(bead(['dispatch-running'], { metadata: { git_worktree_path: 'C:/wt' } }), facts());
-    assert.strictEqual(p.mode, 'offer');
-    assert.strictEqual(p.reason, 'session ended without a fresh handoff');
-  });
-
-  test('has a verify record and no start stamp (legacy): skip', () => {
-    const p = reconcileBead(bead(['dispatch-running'], { metadata: { outcome: 'done', verify: '{"passed":true}', git_worktree_path: 'C:/wt' } }), facts());
-    assert.strictEqual(p.mode, 'offer');
-    assert.strictEqual(p.reason, 'session ended without a fresh handoff');
-  });
-
-  test('no start stamp, handoff_at after verify.at (bw-rzuv.6): auto', () => {
-    const verify = JSON.stringify({ passed: false, at: '2026-10-08T18:45:09Z' });
-    const p = reconcileBead(bead(['dispatch-running'], { metadata: { outcome: 'done', verify, handoff_at: '2026-10-08T20:22:03Z', git_worktree_path: 'C:/wt' } }), facts());
-    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'verify-lost-session', mode: 'auto' });
-  });
-
-  test('no start stamp, handoff_at before verify.at (bw-rzuv.6): skip', () => {
-    const verify = JSON.stringify({ passed: false, at: '2026-10-08T20:22:03Z' });
-    const p = reconcileBead(bead(['dispatch-running'], { metadata: { outcome: 'done', verify, handoff_at: '2026-10-08T18:45:09Z', git_worktree_path: 'C:/wt' } }), facts());
-    assert.strictEqual(p.mode, 'offer');
-    assert.strictEqual(p.reason, 'session ended without a fresh handoff');
-  });
-
-  test('no start stamp, verify record without a parseable at (bw-rzuv.6): offered, not applied', () => {
-    const p = reconcileBead(bead(['dispatch-running'], { metadata: { outcome: 'done', verify: 'not json', handoff_at: '2026-10-08T20:22:03Z', git_worktree_path: 'C:/wt' } }), facts());
-    assert.strictEqual(p.mode, 'offer');
-  });
-
-  test('no worktree recorded: skip', () => {
-    const p = reconcileBead(bead(['dispatch-running'], { metadata: { outcome: 'done' } }), facts());
-    assert.strictEqual(p.mode, 'skip');
-    assert.match(p.reason, /worktree/);
+  test('dispatch-verifying (a verify cut off mid-run, bw-rzuv.5): auto past the grace, even with a stale handoff and a live session', () => {
+    const p = reconcileBead(fresh(['dispatch-verifying'], { handoff_at: '2026-10-08T09:00:00.000Z' }), facts({ live: true }));
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'verify-handoff', mode: 'auto' });
+    assert.match(p.reason, /host that started it is gone/);
+    assert.strictEqual(reconcileBead(fresh(['dispatch-verifying']), facts({ verifyInFlight: true })).mode, 'skip');
   });
 
   test('closed bead: nothing', () => {
     const p = reconcileBead(bead(['dispatch-running'], { status: 'closed' }), facts());
-    assert.strictEqual(p.mode, 'skip');
-    assert.strictEqual(p.kind, 'none');
-  });
-
-  test('dispatch-human beats running: skip, the human\'s', () => {
-    const p = reconcileBead(bead(['dispatch-running', 'dispatch-human']), facts());
-    assert.strictEqual(p.mode, 'skip');
-    assert.match(p.reason, /human/);
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'none', mode: 'skip' });
   });
 });
 
-suite('reconcileBead R1 freshness stamps (bw-rzuv.2)', () => {
-  const T0 = '2026-10-08T10:00:00.000Z';
-  const T1 = '2026-10-08T10:05:00.000Z';
-  const meta = (over: Record<string, string>) => ({ outcome: 'done', verify: '{"passed":false}', git_worktree_path: 'C:/wt', ...over });
-  const STALE = { mode: 'offer', reason: 'session ended without a fresh handoff' };
+suite('reconcileBead R1b verify-lost-session: the offer (bw-rzuv.3)', () => {
+  const stale = (labels: string[], over: Record<string, unknown> = {}) => bead(labels, { metadata: { git_worktree_path: 'C:/wt', ...over } });
 
   for (const label of ['dispatch-running']) {
-    test(`${label}: handoff_at after dispatch_started_at: auto, even with a verify record`, () => {
-      const p = reconcileBead(bead([label], { metadata: meta({ dispatch_started_at: T0, handoff_at: T1 }) }), facts());
-      assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'verify-lost-session', mode: 'auto' });
-    });
-
-    test(`${label}: handoff_at equal to dispatch_started_at: auto`, () => {
-      assert.strictEqual(reconcileBead(bead([label], { metadata: meta({ dispatch_started_at: T0, handoff_at: T0 }) }), facts()).mode, 'auto');
-    });
-
-    test(`${label}: a stale handoff (before the session start): skip`, () => {
-      const p = reconcileBead(bead([label], { metadata: meta({ dispatch_started_at: T1, handoff_at: T0 }) }), facts());
-      assert.deepStrictEqual({ mode: p.mode, reason: p.reason }, STALE);
-    });
-
-    test(`${label}: a start stamp but no handoff_at: skip, not fresh`, () => {
-      const p = reconcileBead(bead([label], { metadata: meta({ dispatch_started_at: T0 }) }), facts());
-      assert.deepStrictEqual({ mode: p.mode, reason: p.reason }, STALE);
-    });
-
-    test(`${label}: fresh handoff but within grace / live / in flight: skip`, () => {
-      const b = bead([label], { metadata: meta({ dispatch_started_at: T0, handoff_at: T1 }) });
-      assert.match(reconcileBead(b, facts({ notLiveSinceMs: NOW - GRACE + 1 })).reason, /within grace/);
-      assert.match(reconcileBead(b, facts({ live: true })).reason, /live/);
-      assert.match(reconcileBead(b, facts({ verifyInFlight: true })).reason, /in flight/);
+    test(`${label}, not live past the grace, no fresh handoff: offered, never applied`, () => {
+      for (const meta of [{}, { outcome: 'done', handoff_at: '2026-10-08T09:00:00.000Z', verify: verifyAt(VERIFY_AT) }]) {
+        const p = reconcileBead(stale([label], meta), facts());
+        assert.deepStrictEqual({ kind: p.kind, mode: p.mode, reason: p.reason }, { kind: 'verify-lost-session', mode: 'offer', reason: 'session ended without a fresh handoff' });
+      }
     });
   }
 
-  test('a fresh handoff but no worktree recorded: skip', () => {
-    const p = reconcileBead(bead(['dispatch-running'], { metadata: { outcome: 'done', dispatch_started_at: T0, handoff_at: T1 } }), facts());
-    assert.match(p.reason, /worktree/);
-  });
-
-  test('an unparseable stamp is not fresh', () => {
-    const p = reconcileBead(bead(['dispatch-running'], { metadata: meta({ dispatch_started_at: 'garbage', handoff_at: T1 }) }), facts());
-    assert.deepStrictEqual({ mode: p.mode, reason: p.reason }, STALE);
+  test('live, in-flight and in-grace beads are not offered', () => {
+    const b = stale(['dispatch-running']);
+    assert.match(reconcileBead(b, facts({ live: true })).reason, /live/);
+    assert.match(reconcileBead(b, facts({ verifyInFlight: true })).reason, /in flight/);
+    assert.match(reconcileBead(b, facts({ notLiveSinceMs: NOW - 1 })).reason, /within grace/);
   });
 });
 
-suite('reconcileBead R5 submitted-verify (bw-rdcs.19)', () => {
-  test('in_progress + dispatch-submitted: auto at once, no grace or liveness needed', () => {
-    const p = reconcileBead(bead(['dispatch-submitted']), facts({ notLiveSinceMs: undefined, live: false }));
-    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'submitted-verify', mode: 'auto' });
+suite('reconcileBead R10 migrate-manual (bw-eptd.6)', () => {
+  for (const label of ['dispatch-human', 'dispatch-submitted']) {
+    test(`${label}: relabelled dispatch-running in one write`, () => {
+      const p = reconcileBead(bead([label]), facts());
+      assert.deepStrictEqual({ kind: p.kind, mode: p.mode, relabel: p.relabel }, { kind: 'migrate-manual', mode: 'auto', relabel: { to: 'dispatch-running', from: [label] } });
+    });
+  }
+
+  test('a legacy label beside dispatch-running is removed by the same rule', () => {
+    const p = reconcileBead(bead(['dispatch-running', 'dispatch-human']), facts());
+    assert.deepStrictEqual(p.relabel, { to: 'dispatch-running', from: ['dispatch-human'] });
   });
 
-  test('a verify already in flight for this bead: skip', () => {
-    const p = reconcileBead(bead(['dispatch-submitted']), facts({ verifyInFlight: true }));
-    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'submitted-verify', mode: 'skip' });
-    assert.match(p.reason, /in flight/);
+  test('held: never migrated while held', () => {
+    assert.strictEqual(reconcileBead(bead(['dispatch-human', 'hold']), facts()).kind, 'none');
   });
 
-  test('open + dispatch-submitted: R2 fixes the status first, not R5', () => {
-    const p = reconcileBead(bead(['dispatch-submitted'], { status: 'open' }), facts());
-    assert.strictEqual(p.kind, 'status-matches-label');
+  test('open + dispatch-submitted: R2 fixes the status first', () => {
+    assert.strictEqual(reconcileBead(bead(['dispatch-submitted'], { status: 'open' }), facts()).kind, 'status-matches-label');
+  });
+
+  test('open + only dispatch-human: migrated to dispatch-running (R2 then makes it in_progress)', () => {
+    assert.strictEqual(reconcileBead(bead(['dispatch-human'], { status: 'open' }), facts()).kind, 'migrate-manual');
   });
 });
 
@@ -205,18 +161,8 @@ suite('reconcileBead R2status-matches-label', () => {
     });
   }
 
-  test('open + only dispatch-human: skip, the human\'s', () => {
-    const p = reconcileBead(bead(['dispatch-human'], { status: 'open' }), facts());
-    assert.deepStrictEqual({ kind: p.kind, mode: p.mode, reason: p.reason }, { kind: 'none', mode: 'skip', reason: "dispatch-human is the human's" });
-  });
-
   test('in_progress + dispatch-merging: never any action', () => {
     const p = reconcileBead(bead(['dispatch-merging']), facts());
-    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'none', mode: 'skip' });
-  });
-
-  test('in_progress + dispatch-human: never any action', () => {
-    const p = reconcileBead(bead(['dispatch-human']), facts());
     assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'none', mode: 'skip' });
   });
 
@@ -356,44 +302,6 @@ suite('reconcileBead R3b mark-cleanup-pending (bw-ftbk)', () => {
   test('already dispatch-cleanup-pending: handled by R3 instead, never this rule', () => {
     const p = reconcileBead(unlabeledClosed({ labels: ['dispatch-cleanup-pending'] }), facts(eligible));
     assert.strictEqual(p.kind, 'retry-cleanup');
-  });
-});
-
-suite('reconcileBead R4 resume-verify (bw-rzuv.5)', () => {
-  const verifying = (over: Partial<Issue> = {}) => bead(['dispatch-verifying'], over);
-
-  test('dispatch-verifying, nothing in flight, held for the grace: auto', () => {
-    const p = reconcileBead(verifying(), facts());
-    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'resume-verify', mode: 'auto' });
-  });
-
-  test('a verify in flight in this host is skipped, and the reason says so', () => {
-    const p = reconcileBead(verifying(), facts({ verifyInFlight: true }));
-    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'resume-verify', mode: 'skip' });
-    assert.match(p.reason, /verify in flight/);
-  });
-
-  test('within the grace, or never seen: skip', () => {
-    assert.match(reconcileBead(verifying(), facts({ notLiveSinceMs: NOW - GRACE + 1 })).reason, /within grace/);
-    assert.strictEqual(reconcileBead(verifying(), facts({ notLiveSinceMs: undefined })).mode, 'skip');
-  });
-
-  test('a live session does not skip it: the session stays alive, idle, after its handoff (bw-eptd.2)', () => {
-    assert.deepStrictEqual(
-      (({ kind, mode }) => ({ kind, mode }))(reconcileBead(verifying(), facts({ live: true }))),
-      { kind: 'resume-verify', mode: 'auto' },
-    );
-  });
-
-  test('no worktree to verify in: skip', () => {
-    const p = reconcileBead(verifying({ metadata: { outcome: 'done' } }), facts());
-    assert.strictEqual(p.mode, 'skip');
-    assert.match(p.reason, /no git_worktree_path/);
-  });
-
-  test('dispatch-merging or dispatch-human beside it: not R4', () => {
-    assert.notStrictEqual(reconcileBead(verifying({ labels: ['dispatch-verifying', 'dispatch-merging'] }), facts()).kind, 'resume-verify');
-    assert.strictEqual(reconcileBead(verifying({ labels: ['dispatch-verifying', 'dispatch-human'] }), facts()).kind, 'none');
   });
 });
 

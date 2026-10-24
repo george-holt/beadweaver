@@ -2,13 +2,15 @@
 'use strict';
 
 /*
- * Deterministic test suite for the `dispatch-human` label (bw-zywh.4): bd-claim.js adds it on a
- * manual claim, bd-session-release.js removes it. Builds its own throwaway git+bd sandbox and runs
- * the real scripts. Re-runnable:
+ * Deterministic test suite for a manual claim joining the one lifecycle (bw-eptd.6, which replaced bw-zywh.4's
+ * `dispatch-human`): with `dispatchHumanLabel` on, bd-claim.js stamps `dispatch-running` and
+ * `dispatch_session` = the claiming session's id; bd-session-release.js and bd-abandon.js remove both, but only
+ * when this session's own claim stamped them. Builds its own throwaway git+bd sandbox and runs the real scripts.
+ * Re-runnable:
  *
  *   node kit/test/test-dispatch-human.js
  *
- * Contract: beadweaver docs/design/conventions.md (dispatch-human) and dispatch-views Q6/Q16.
+ * Contract: beadweaver docs/design/conventions.md (Manual claims join the lifecycle).
  */
 
 const { execFileSync } = require('child_process');
@@ -19,7 +21,7 @@ const assert = require('assert');
 
 const HOOKS_DIR = path.resolve(__dirname, '..', 'hooks');
 const { runBd } = require(path.join(HOOKS_DIR, 'lib', 'bd-common'));
-const { wantsHumanLabel, HUMAN_LABEL } = require(path.join(HOOKS_DIR, 'lib', 'dispatch-label'));
+const { wantsRunningLabel, RUNNING_LABEL, ownClaimStamp } = require(path.join(HOOKS_DIR, 'lib', 'dispatch-label'));
 
 function git(args) {
   return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -116,95 +118,112 @@ function teardown() {
   }
 }
 
+const dispatchLabels = (bead) => (bead.labels || []).filter((l) => l.startsWith('dispatch-')).sort();
+
 function main() {
-  record('wantsHumanLabel: only dispatchHumanLabel === true adds; dispatch-* label blocks it', () => {
+  record('wantsRunningLabel: only dispatchHumanLabel === true stamps; a dispatch-* label blocks it', () => {
     const none = { labels: ['x'] };
-    assert.strictEqual(wantsHumanLabel(none, true), true);
-    for (const off of [false, undefined, null, 'true', 1]) assert.strictEqual(wantsHumanLabel(none, off), false, String(off));
-    assert.strictEqual(wantsHumanLabel({}, true), true);
-    for (const l of ['dispatch-running', 'dispatch-needs-input', 'dispatch-failed', 'dispatch-needs-merge', HUMAN_LABEL]) {
-      assert.strictEqual(wantsHumanLabel({ labels: [l] }, true), false, l);
+    assert.strictEqual(wantsRunningLabel(none, true), true);
+    for (const off of [false, undefined, null, 'true', 1]) assert.strictEqual(wantsRunningLabel(none, off), false, String(off));
+    assert.strictEqual(wantsRunningLabel({}, true), true);
+    for (const l of ['dispatch-running', 'dispatch-waiting', 'dispatch-needs-merge', 'dispatch-queued']) {
+      assert.strictEqual(wantsRunningLabel({ labels: [l] }, true), false, l);
     }
+  });
+
+  record('ownClaimStamp: only a dispatch-running bead whose dispatch_session is this session', () => {
+    const mine = { labels: [RUNNING_LABEL], metadata: { dispatch_session: 's1' } };
+    assert.strictEqual(ownClaimStamp(mine, 's1'), true);
+    assert.strictEqual(ownClaimStamp(mine, 's2'), false);
+    assert.strictEqual(ownClaimStamp({ labels: ['dispatch-waiting'], metadata: { dispatch_session: 's1' } }, 's1'), false);
+    assert.strictEqual(ownClaimStamp({ labels: [RUNNING_LABEL] }, 's1'), false);
   });
 
   setup();
   try {
-    record('1. claim with dispatchHumanLabel true adds dispatch-human', () => {
+    record('1. claim with dispatchHumanLabel true stamps dispatch-running and dispatch_session, never dispatch-human', () => {
       setKitConfig({ dispatchHumanLabel: true });
       const id = createBead('absent');
-      const r = claim(id, `s${++counter}`);
+      const sid = `s${++counter}`;
+      const r = claim(id, sid);
       assert.strictEqual(r.code, 0, r.out);
-      assert.ok(showBead(id).labels.includes('dispatch-human'), JSON.stringify(showBead(id).labels));
+      const bead = showBead(id);
+      assert.deepStrictEqual(dispatchLabels(bead), ['dispatch-running']);
+      assert.strictEqual(bead.metadata.dispatch_session, sid);
+      assert.strictEqual(bead.metadata.claude_session_id, sid);
+      assert.ok(!Number.isNaN(Date.parse(bead.metadata.dispatch_started_at)), bead.metadata.dispatch_started_at);
+      assert.strictEqual(bead.status, 'in_progress');
     });
 
-    record('2. claim leaves a bead already carrying a dispatch-* label unchanged', () => {
+    record('2. claim leaves a bead already carrying a dispatch-* label (and its dispatch_session) unchanged', () => {
       const id = createBead('dispatched', { labels: ['dispatch-running'] });
+      runBd(['update', id, '--set-metadata', 'dispatch_session=dispatcher-session'], { cwd: sandbox });
       const r = claim(id, `s${++counter}`);
       assert.strictEqual(r.code, 0, r.out);
-      assert.deepStrictEqual(showBead(id).labels.sort(), ['dispatch-running']);
+      const bead = showBead(id);
+      assert.deepStrictEqual(dispatchLabels(bead), ['dispatch-running']);
+      assert.strictEqual(bead.metadata.dispatch_session, 'dispatcher-session');
     });
 
-    record('3. release removes dispatch-human and keeps other labels', () => {
+    record('3. release removes its own claim\'s dispatch-running and dispatch_session and keeps other labels', () => {
       const id = createBead('release me', { labels: ['keep'] });
       const sid = `s${++counter}`;
       assert.strictEqual(claim(id, sid).code, 0);
-      assert.ok(showBead(id).labels.includes('dispatch-human'));
+      assert.deepStrictEqual(dispatchLabels(showBead(id)), ['dispatch-running']);
       const r = release(id, sid);
       assert.strictEqual(r.code, 0, r.out);
-      const labels = showBead(id).labels;
-      assert.ok(!labels.includes('dispatch-human'), JSON.stringify(labels));
-      assert.ok(labels.includes('keep'), JSON.stringify(labels));
+      const bead = showBead(id);
+      assert.deepStrictEqual(dispatchLabels(bead), [], JSON.stringify(bead.labels));
+      assert.ok(bead.labels.includes('keep'), JSON.stringify(bead.labels));
+      assert.strictEqual(bead.metadata?.dispatch_session, undefined);
+      assert.strictEqual(bead.status, 'open');
     });
 
-    record('4. release leaves another dispatch-* label alone', () => {
+    record('4. release leaves a dispatched bead\'s dispatch-running alone', () => {
       const id = createBead('dispatched release', { labels: ['dispatch-running'] });
       const sid = `s${++counter}`;
       assert.strictEqual(claim(id, sid).code, 0);
       assert.strictEqual(release(id, sid).code, 0);
-      assert.deepStrictEqual(showBead(id).labels.sort(), ['dispatch-running']);
+      assert.deepStrictEqual(dispatchLabels(showBead(id)), ['dispatch-running']);
     });
 
-    record('4b. abandon removes dispatch-human and keeps other labels', () => {
+    record('4b. abandon removes its own claim\'s dispatch-running and keeps other labels', () => {
       const id = createBead('abandon me', { labels: ['keep'] });
       const sid = `s${++counter}`;
       assert.strictEqual(claim(id, sid).code, 0);
-      assert.ok(showBead(id).labels.includes('dispatch-human'));
+      assert.deepStrictEqual(dispatchLabels(showBead(id)), ['dispatch-running']);
       const r = run('bd-abandon.js', sid, [id, '--reason=premise contradicted']);
       assert.strictEqual(r.code, 0, r.out);
-      const labels = showBead(id).labels;
-      assert.ok(!labels.includes('dispatch-human'), JSON.stringify(labels));
-      assert.ok(labels.includes('keep'), JSON.stringify(labels));
+      const bead = showBead(id);
+      assert.deepStrictEqual(dispatchLabels(bead), [], JSON.stringify(bead.labels));
+      assert.ok(bead.labels.includes('keep'), JSON.stringify(bead.labels));
+      assert.strictEqual(bead.metadata?.dispatch_session, undefined);
     });
 
-    record('4c. abandon leaves another dispatch-* label alone', () => {
+    record('4c. abandon leaves a dispatched bead\'s dispatch-running alone', () => {
       const id = createBead('dispatched abandon', { labels: ['dispatch-running'] });
       const sid = `s${++counter}`;
       assert.strictEqual(claim(id, sid).code, 0);
       const r = run('bd-abandon.js', sid, [id, '--reason=premise contradicted']);
       assert.strictEqual(r.code, 0, r.out);
-      assert.deepStrictEqual(showBead(id).labels.sort(), ['dispatch-running']);
+      assert.deepStrictEqual(dispatchLabels(showBead(id)), ['dispatch-running']);
     });
 
-    record('5. claim with dispatchHumanLabel false does not add the label', () => {
+    record('5. claim with dispatchHumanLabel false stamps nothing', () => {
       setKitConfig({ dispatchHumanLabel: false });
       const id = createBead('off');
       const r = claim(id, `s${++counter}`);
       assert.strictEqual(r.code, 0, r.out);
-      assert.ok(!(showBead(id).labels || []).includes('dispatch-human'), JSON.stringify(showBead(id).labels));
+      const bead = showBead(id);
+      assert.deepStrictEqual(dispatchLabels(bead), [], JSON.stringify(bead.labels));
+      assert.strictEqual(bead.metadata.dispatch_session, undefined);
     });
 
-    record('5b. claim with no kit config does not add the label (opt-in)', () => {
+    record('5b. claim with no kit config stamps nothing (opt-in)', () => {
       fs.rmSync(path.join(sandbox, '.claude', 'kit', 'config.json'), { force: true });
       const id = createBead('noconfig');
       assert.strictEqual(claim(id, `s${++counter}`).code, 0);
-      assert.ok(!(showBead(id).labels || []).includes('dispatch-human'), JSON.stringify(showBead(id).labels));
-    });
-
-    record('6. claim with dispatchHumanLabel true adds the label', () => {
-      setKitConfig({ dispatchHumanLabel: true });
-      const id = createBead('on');
-      assert.strictEqual(claim(id, `s${++counter}`).code, 0);
-      assert.ok(showBead(id).labels.includes('dispatch-human'));
+      assert.deepStrictEqual(dispatchLabels(showBead(id)), []);
     });
   } finally {
     teardown();

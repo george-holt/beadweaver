@@ -197,8 +197,10 @@ behavior 2. `rebase` and `handoff` can recur.
     outside the worktree (the shape `docs/design/conventions.md` calls
     Handoff metadata, outcome `done`), and run
     `node .claude/kit/hooks/bd-submit.js <id> <handoff.json>` from the bead's
-    worktree as your last command. The system verifies the bead and queues it
-    for the human's merge. A bead with no branch commits (a decision, a spike
+    worktree as your last command. It only writes the handoff: your claim
+    already made the bead Running in Beadweaver (`dispatch-running`), and
+    Beadweaver verifies the fresh handoff and queues the bead for the human's
+    merge. A bead with no branch commits (a decision, a spike
     with no repo change) cannot be submitted: close it directly. A blocked
     bead is released, not submitted.
 - Put the verification evidence in the close reason: the commands run and

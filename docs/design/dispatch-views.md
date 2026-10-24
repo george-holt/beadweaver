@@ -46,7 +46,7 @@ and its prototype `Bead Dispatch Live.dc.html`; [v2](source/technical-design-v2.
 | only `blocks` deps count; `related` / `discovered-from` ignored | the `BLOCKS` constant ([graph.ts:11](../../src/dispatch/model/graph.ts)) |
 | acceptance-criteria gate | eligibility rule 5, with `flagged` ([conventions.md:62-68](conventions.md)) |
 | score formula; value / flywheel default 3, "unjudged" | v2 §Selection and ranking, the same text |
-| sessions are terminals named `bead ‹id›`; Attach focuses the terminal | `VsCodeTerminals` ([extension.ts:39-61](../../src/extension.ts)); `takeOverBead` |
+| sessions are terminals named `bead ‹id›`; Show session focuses the terminal (Attach and Take over are gone, bw-eptd.6) | `VsCodeTerminals` ([extension.ts:39-61](../../src/extension.ts)); `showSessionBead` |
 | "Needs you": questions, failures, ready to merge | the attention inbox ([architecture.md](architecture.md#attention-inbox-bw-dzsp-retired-bw-aujf)), later folded into `model.needsYou` (bw-aujf) |
 | every command usable without the webview; QuickPick of ranked candidates | consistent with "views never call `bd` directly" and the existing command style |
 | theme through `--vscode-*` variables | existing webviews already use them |
@@ -76,9 +76,9 @@ grammar:
 | `dispatch-running` | no | **Session lost** (blue hatch, attention border) | yes (label is the cap counter) | yes | Relaunch · View output · Hand back |
 | `dispatch-waiting`, `question` or `permission` | no | **Waiting on you · Question** (or · Permission; hatch, attention border) | no | yes | Answer |
 | `dispatch-waiting`, `question` | yes | **Waiting on you · Question** (its live session waits at its prompt; reconciler R8) | yes | yes (`session-waiting`) | Show session |
-| `dispatch-waiting`, `blocked`, `checks-failed` or `conflict` | — | **Waiting on you · Blocked on a decision** / **· Checks failed** / **· Merge conflict** (hatch, attention border) | no | yes | Open handoff · Retry · Take over · Hand back |
+| `dispatch-waiting`, `blocked`, `checks-failed` or `conflict` | — | **Waiting on you · Blocked on a decision** / **· Checks failed** / **· Merge conflict** (hatch, attention border) | no | yes | Open handoff · Retry · Set aside |
 | `dispatch-needs-merge` | — | **Ready to merge** (hatch, attention border) | no | yes | Open diff |
-| `dispatch-human` | either | **Yours** (hatch; attention border once stale) | no | no (yes once stale) | Open terminal / worktree |
+| `dispatch-human` (legacy, bw-eptd.6: read until the reconciler migrates it to `dispatch-running`) | either | **Yours** (hatch; attention border once stale) | no | no (yes once stale) | Set aside |
 | `in_progress`, no `dispatch-*` | — | **In progress outside the dispatcher** (hatch) | no | no | — (see C3) |
 
 The dispatch bar keeps the handoff's segments. "In flight, no session" becomes the sum of the
@@ -235,7 +235,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 - **Attach = take over.** v2 says typing into a live session redirects it, so the cockpit must
   mark the bead human-owned first. **Proposal:** Attach is the existing `takeOverBead`. There is
   no separate "peek" in lite. A focused terminal accepts input, so peek and take over cannot be
-  told apart. *Superseded for seeing a session by bw-eptd.2 (below); Take over itself goes in bw-eptd.6.*
+  told apart. *Superseded for seeing a session by bw-eptd.2 (below); Take over itself is gone (bw-eptd.6): a manual claim is Running, and Start session opens an Eligible bead's session shown.*
 - **Sessions are hidden until one of you needs the other (built, bw-eptd.2).** Every Lite session's
   `bead ‹id›` terminal is created with `hideFromUser` and never shown by the launcher, so slinging a
   bead puts nothing on screen. The bead row's menu offers **Show session** and **Hide session** in
@@ -255,7 +255,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   did not want could be slung again. Now *Hand back to system* returns a taken-over bead to the dispatcher and
   verifies it, and *Set aside…* makes the human choose *later* (`bd defer`) or *never wanted* (closed as won't do); a bead
   never drops back into the queue
-  ([conventions.md](conventions.md#ownership-verbs-take-over-stop-hand-back-to-system-set-aside-bw-rdcs9-bw-vbvr)).
+  ([conventions.md](conventions.md#ownership-verbs-start-session-stop-set-aside-bw-rdcs9-bw-vbvr-bw-eptd6)).
   Needs a confirmation step (Q7).
 - **Relaunch / Resume** after an answer or a lost session is not built (the inbox notes the
   relaunch-after-answer gap). What command does a relaunch run? Q8.
@@ -373,7 +373,7 @@ flagged where this derivation disagrees with the code.
 | `session-lost`/`retrying` + `endedNoHandoff` | you (Verify now / relaunch / connect / set aside) | no (process is actually dead; `retrying`'s base state implies system is working) | ended | high (unseen outcome) · rare | **act / you** (override; for `retrying` this jumps two levels from the base glance) | this is bw-xuxj's bug cited verbatim: a dead `retrying` bead is correctly in `model.needsYou`, but `retrying` is not in `SESSION_STATES` ([dispatchTreeModel.ts:26](../../src/views/dispatchTreeModel.ts)), so it has no Sessions-tree row at all — invisible there, right there in Needs you |
 | `runner-offline` | you (wait, or set aside — no fix is actually executable) | no, but "no" undersells it: the dispatcher can't observe the backend at all | **neither** live, ended, nor none — "unknown, backend unreachable" | low-medium · rare (non-`lite` backends only) | act / you | the live/ended/none session badge bw-xuxj plans has no slot for this; needs a 4th value |
 | `needs-input` | you (Answer) | no | ended | high · common | act / you | — |
-| `failed` (crash, or structural retry refusal) | you (Take over / Connect / Set aside) — already past the system's one automatic retry (`retryFailedVerify`, [retry.ts](../../src/dispatch/retry.ts); [sessionEndChain.ts:81-93](../../src/dispatch/sessionEndChain.ts)) | no | ended | high · occasional | act / you | — |
+| `failed` (crash, or structural retry refusal) | you (Connect / Set aside) — already past the system's one automatic retry (`retryFailedVerify`, [retry.ts](../../src/dispatch/retry.ts); [sessionEndChain.ts:81-93](../../src/dispatch/sessionEndChain.ts)) | no | ended | high · occasional | act / you | — |
 | `failed` + `blocked` (well-formed `outcome: blocked`) | you (pick between two valid paths the session named) | no | ended | high · rare | act / you (same base state) | naming collision, not a logic bug: `NeedsYouKind` `'blocked'` means "a failed session asked you to choose"; `DispatchState` `'waiting'` (below) is rev-4's informal "Blocked" — two unrelated things share the word. Risky if a sidebar group is ever literally named "Blocked" |
 | `awaiting-merge` | you (Merge / Merge… / Send back) | no | ended | medium (finished value idle) · common | act / you | — |
 | `yours` (fresh, taken-over) | you, by hand, in a VS Code session already running | dispatcher can't see your keystrokes — reads as "no" by any observable signal | live (your terminal) | low · common | glance / yours | — |

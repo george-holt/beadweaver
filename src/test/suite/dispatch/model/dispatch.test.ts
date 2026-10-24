@@ -187,7 +187,7 @@ suite('deriveDispatch', () => {
   test('ledger: counts per state, slots, free slots, needs-you and missing criteria', () => {
     assert.deepStrictEqual(model.ledger.byState, {
       'in-session': 1, 'session-lost': 1, 'runner-offline': 0, 'needs-input': 1, failed: 1, 'awaiting-merge': 1, yours: 1, outside: 1,
-      queued: 0, retrying: 0, verifying: 0, merging: 0, submitted: 0, 'cleanup-pending': 0, parked: 0,
+      queued: 0, retrying: 0, verifying: 0, merging: 0, 'cleanup-pending': 0, parked: 0,
       draft: 1, deferred: 1, waiting: 3, gated: 2, ready: 7,
     });
     assert.deepStrictEqual(
@@ -470,7 +470,7 @@ suite('deriveDispatch: v2 lifecycle states (bw-dafz)', () => {
   test('each new label gives its state; no label on a closed bead gives none', () => {
     const states = Object.fromEntries(m.items.map((i) => [i.id, i.state]));
     assert.deepStrictEqual(states, {
-      'bw-q': 'queued', 'bw-rt': 'retrying', 'bw-vf': 'verifying', 'bw-mg': 'merging', 'bw-sub': 'submitted', 'bw-run': 'in-session', 'bw-cl': 'cleanup-pending',
+      'bw-q': 'queued', 'bw-rt': 'retrying', 'bw-vf': 'verifying', 'bw-mg': 'merging', 'bw-sub': 'verifying', 'bw-run': 'in-session', 'bw-cl': 'cleanup-pending',
     });
   });
 
@@ -522,7 +522,7 @@ suite('sidebarGroupOf and sessionPresenceOf (docs/decisions.md §4.12, bw-fvas; 
     'bw-vf': { group: 'active', session: 'ended' }, // verifying: the agent's own session already exited
     'bw-mg': { group: 'active', session: 'none' }, // merging: no agent session involved
     'bw-q': { group: 'queued', session: 'none' }, // queued
-    'bw-sub': { group: 'queued', session: 'ended' }, // submitted: shares Queued with `queued` (bw-xuxj)
+    'bw-sub': { group: 'active', session: 'ended' }, // legacy dispatch-submitted reads as Verifying until migrated (bw-eptd.6)
     // bw-yours is the fixture's stale example (10 days old, staleAfterDays 5): the stale override moves a
     // taken-over `yours` bead into Needs you (its session is still live -- staleness doesn't change that).
     'bw-yours': { group: 'needsYou', session: 'live' },
@@ -563,7 +563,7 @@ suite('sidebarGroupOf and sessionPresenceOf (docs/decisions.md §4.12, bw-fvas; 
     };
     assert.deepStrictEqual(
       ['dispatch-queued', 'dispatch-running', 'dispatch-submitted', 'dispatch-verifying', 'dispatch-needs-merge', 'dispatch-merging'].map((label) => groupAt(label, label === 'dispatch-running')),
-      ['queued', 'active', 'queued', 'active', 'needsYou', 'active'],
+      ['queued', 'active', 'active', 'active', 'needsYou', 'active'], // legacy submitted reads as Verifying (bw-eptd.6)
     );
   });
 });

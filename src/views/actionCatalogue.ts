@@ -28,11 +28,10 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   // its own mechanism -- the webview/context and view/item/context menus for most, the inspector's own button
   // for verifyNow (not in webview/context: bw-eekp put it only in the tree menu and the inspector).
   { kind: 'sling', command: 'beadweaver.launchBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['ready', 'waiting'] },
-  { kind: 'attach', command: 'beadweaver.takeOverBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['needs-input', 'failed', 'awaiting-merge', 'yours', 'in-session'] },
+  { kind: 'startSession', command: 'beadweaver.startSessionBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['ready'] },
   { kind: 'stop', command: 'beadweaver.stopBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['in-session'] },
   { kind: 'relaunch', command: 'beadweaver.relaunchBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['session-lost'] },
   { kind: 'verifyNow', command: 'beadweaver.verifyNowBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['session-lost', 'retrying'] },
-  { kind: 'handBackToSystem', command: 'beadweaver.handBackToSystemBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['yours'] },
   { kind: 'setAside', command: 'beadweaver.setAsideBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'retrying'] },
   { kind: 'answer', command: 'beadweaver.answerQuestion', withId: true, surfaces: ['sidebar', 'panel'], states: ['needs-input', 'failed'] },
   { kind: 'sendBack', command: 'beadweaver.sendBackBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['awaiting-merge'] },
@@ -80,7 +79,7 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'denyAsk', command: 'beadweaver.denyAsk', withId: true, surfaces: ['sidebar', 'panel'], states: ['asking'] },
   { kind: 'resolveLabelConflict', command: 'beadweaver.resolveLabelConflict', withId: true, surfaces: ['sidebar', 'panel'], states: ['label-conflict'] },
   { kind: 'confirmMergedUnverified', command: 'beadweaver.confirmMergedUnverifiedBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['merged-unverified'] },
-  { kind: 'confirmAlreadyMerged', command: 'beadweaver.confirmAlreadyMergedBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed', 'blocked', 'yours'] },
+  { kind: 'confirmAlreadyMerged', command: 'beadweaver.confirmAlreadyMergedBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed', 'blocked'] },
   { kind: 'viewSessionLog', command: 'beadweaver.viewSessionLog', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed', 'blocked'] },
   { kind: 'viewVerifyLog', command: 'beadweaver.viewVerifyLog', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed', 'blocked'] },
   { kind: 'setEpicPriority', command: 'beadweaver.setEpicPriority', withId: true, surfaces: ['sidebar'] },

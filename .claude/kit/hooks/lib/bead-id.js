@@ -68,19 +68,37 @@ const BATCH_FLAGS = ['-f', '--file', '--graph'];
 const hasFlag = (tokens, names) =>
   tokens.some((t) => names.some((n) => t === n || t.startsWith(`${n}=`)));
 
-/* One {id, parent} per plain `bd create` in command; id/parent null when absent.
- * `bd create --help`/`-h` (a bare token, not inside a quoted value) mints nothing and is skipped. */
+/* bd's global -C/--directory value in one invocation's tokens (bw-cwcq), null when absent. */
+function directoryFlag(tokens) {
+  return flagValue(tokens, '-C') ?? flagValue(tokens, '--directory');
+}
+
+/* The tokens after bd's own leading global flags, so `bd -C <dir> create` reads as a create. */
+function verbTokens(tokens) {
+  let i = 0;
+  while (i < tokens.length && tokens[i].startsWith('-')) {
+    i += /^(?:-C|--directory|--db)$/.test(tokens[i]) ? 2 : 1;
+  }
+  return tokens.slice(i);
+}
+
+/* {id, parent, type} for one bd invocation's tokens (the words after `bd`) when it is a plain
+ * `bd create`, else null; each field null when absent. `bd create --help`/`-h` (a bare token, not
+ * inside a quoted value) mints nothing and is not a create. */
+function createOf(tokens) {
+  const t = verbTokens(tokens);
+  if (t[0] !== 'create' || hasFlag(t, BATCH_FLAGS) || t.some((x) => x === '--help' || x === '-h')) return null;
+  return { id: flagValue(t, '--id'), parent: flagValue(t, '--parent'), type: flagValue(t, '--type') ?? flagValue(t, '-t') };
+}
+
+/* One {id, parent} per plain `bd create` in command; id/parent null when absent. */
 function parseCreate(command) {
-  return bdSegments(command)
-    .filter((t) => t[0] === 'create' && !hasFlag(t, BATCH_FLAGS) && !t.some((x) => x === '--help' || x === '-h'))
-    .map((t) => ({ id: flagValue(t, '--id'), parent: flagValue(t, '--parent') }));
+  return bdSegments(command).map(createOf).filter(Boolean).map(({ id, parent }) => ({ id, parent }));
 }
 
 /* The --type/-t value of each plain `bd create` in command, null when absent. */
 function parseCreateTypes(command) {
-  return bdSegments(command)
-    .filter((t) => t[0] === 'create' && !hasFlag(t, BATCH_FLAGS) && !t.some((x) => x === '--help' || x === '-h'))
-    .map((t) => flagValue(t, '--type') ?? flagValue(t, '-t'));
+  return bdSegments(command).map(createOf).filter(Boolean).map(({ type }) => type);
 }
 
 /*
@@ -102,20 +120,25 @@ function parseCreateTypes(command) {
  * formula file, not a bead).
  * Returns their display names.
  */
-function parseUncontrolledCreators(command) {
-  const names = [];
-  for (const t of bdSegments(command)) {
-    if (t[0] === 'q') names.push('bd q');
-    else if (t[0] === 'create' && hasFlag(t, BATCH_FLAGS)) names.push('bd create --file/--graph');
-    else if (t[0] === 'create-form') names.push('bd create-form');
-    else if (t[0] === 'mol' && t[1] === 'pour') names.push('bd mol pour');
-    else if (t[0] === 'mol' && t[1] === 'wisp' && t[2] !== 'list' && t[2] !== 'gc') names.push('bd mol wisp');
-    else if (t[0] === 'mol' && t[1] === 'bond') names.push('bd mol bond');
-    else if (t[0] === 'mol' && t[1] === 'squash') names.push('bd mol squash');
-    else if (t[0] === 'todo' && t[1] === 'add') names.push('bd todo add');
-    else if (t[0] === 'cook' && hasFlag(t, ['--persist'])) names.push('bd cook --persist');
-  }
-  return names;
+function uncontrolledCreatorOf(tokens) {
+  const t = verbTokens(tokens);
+  if (t[0] === 'q') return 'bd q';
+  if (t[0] === 'create' && hasFlag(t, BATCH_FLAGS)) return 'bd create --file/--graph';
+  if (t[0] === 'create-form') return 'bd create-form';
+  if (t[0] === 'mol' && t[1] === 'pour') return 'bd mol pour';
+  if (t[0] === 'mol' && t[1] === 'wisp' && t[2] !== 'list' && t[2] !== 'gc') return 'bd mol wisp';
+  if (t[0] === 'mol' && t[1] === 'bond') return 'bd mol bond';
+  if (t[0] === 'mol' && t[1] === 'squash') return 'bd mol squash';
+  if (t[0] === 'todo' && t[1] === 'add') return 'bd todo add';
+  if (t[0] === 'cook' && hasFlag(t, ['--persist'])) return 'bd cook --persist';
+  return null;
 }
 
-module.exports = { PREFIX, ALPHABET, isValidId, generateId, parseCreate, parseCreateTypes, parseUncontrolledCreators };
+function parseUncontrolledCreators(command) {
+  return bdSegments(command).map(uncontrolledCreatorOf).filter(Boolean);
+}
+
+module.exports = {
+  PREFIX, ALPHABET, isValidId, generateId, bdSegments, directoryFlag, createOf, uncontrolledCreatorOf,
+  parseCreate, parseCreateTypes, parseUncontrolledCreators,
+};

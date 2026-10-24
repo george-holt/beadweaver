@@ -516,8 +516,6 @@ export function cardLook(
     case 'merging':
       // No source for a merge attempt count (bw-vczt.12, docs/design/dispatch-views.md's Why): bare, like the handoff's own "Merging" absent a count, unless a step event names what it's doing (bw-ajwn.6).
       return { icon: 'git-merge', word: currentPhaseWord(i, 'Merging') };
-    case 'submitted':
-      return { icon: 'cloud-upload', word: 'Submitted' };
     case 'session-lost':
       return { icon: 'debug-disconnect', word: 'Session lost' };
     case 'runner-offline':

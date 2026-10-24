@@ -213,7 +213,7 @@ export interface VerbSpec {
  * `beadweaver.viewOutputBead` (bw-eekp: also offered on `retrying` in this menu, which the
  * inspector's primary-button list leaves out) and `beadweaver.openBead`/`copyBeadId` (always
  * offered, not state-gated, so they are not "a verb per state"). A state with no entry at all here
- * (queued, verifying, merging, submitted, cleanup pending, outside, gated, waiting, draft) offers no shared
+ * (queued, verifying, merging, cleanup pending, outside, gated, waiting, draft) offers no shared
  * lifecycle verb, matching the handoff's menu table; the inspector still gives most of those a
  * bespoke, non-shared informational button (open details, select a blocker, …), and `retrying`'s
  * own asymmetry (Connect in this menu, nothing in the inspector) predates this table.
@@ -221,20 +221,21 @@ export interface VerbSpec {
 export const VERB_TABLE: readonly VerbSpec[] = [
   // Sling on a waiting (blocked) bead (bw-vddu): the launcher queues it behind its blockers (bw-fuzw).
   { command: 'beadweaver.launchBead', kind: 'sling', states: ['ready', 'waiting'] },
+  // Start session (bw-eptd.6): a sling whose session terminal is shown at once; replaces a manual claim as the way to
+  // work an Eligible bead with its session, inside the one lifecycle.
+  { command: 'beadweaver.startSessionBead', kind: 'startSession', states: ['ready'] },
   { command: 'beadweaver.mergeBead', kind: 'merge', states: ['awaiting-merge'] },
   { command: 'beadweaver.mergeReviewBead', kind: 'mergeReview', states: ['awaiting-merge'] },
   { command: 'beadweaver.diffBead', kind: 'openDiff', states: ['awaiting-merge'] },
   { command: 'beadweaver.sendBackBead', kind: 'sendBack', states: ['awaiting-merge'] },
-  { command: 'beadweaver.handBackToSystemBead', kind: 'handBackToSystem', states: ['yours'], hideWhenManual: true },
   { command: 'beadweaver.verifyNowBead', kind: 'verifyNow', states: [], endedStates: ['session-lost', 'retrying', 'in-session'] },
   { command: 'beadweaver.relaunchBead', kind: 'relaunch', states: ['session-lost'] },
   // View decision… (bw-btfj): the decision screen (bw-jmqz.5) for a Failed/Stuck bead, same screen Merge… opens
-  // for a Ready-to-merge one -- its own recovery verbs (Retry, Send back, Take over, Set aside) were otherwise
+  // for a Ready-to-merge one -- its own recovery verbs (Retry, Send back, Set aside) were otherwise
   // unreachable (DecisionPanel was built, never wired to a command).
   { command: 'beadweaver.viewDecisionBead', kind: 'viewDecision', states: ['failed'] },
   { command: 'beadweaver.answerQuestion', kind: 'answer', states: ['needs-input', 'failed'] },
-  { command: 'beadweaver.takeOverBead', kind: 'attach', states: ['needs-input', 'failed', 'awaiting-merge', 'yours'], terminalStates: ['in-session'], hideWhenManual: true },
-  // Stop (bw-vbvr): unlike Attach, works on an In-session bead whether or not it has a terminal (SessionControl.stop handles both).
+  // Stop (bw-vbvr): works on an In-session bead whether or not it has a terminal (SessionControl.stop handles both).
   { command: 'beadweaver.stopBead', kind: 'stop', states: ['in-session'] },
   // Connect on a stalled In-session bead (bw-cmmw): the sidebar's stalled row always offered it; the graph and inspector now do too.
   { command: 'beadweaver.connectBead', kind: 'connect', states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'], stalledStates: ['in-session'] },
@@ -316,7 +317,7 @@ export const BEAD_MENU: readonly BeadMenuItem[] = [
   { command: 'beadweaver.denyAsk', group: '1_state', asking: true },
   { command: 'beadweaver.resolveLabelConflict', group: '1_state', labelConflict: true },
   { command: 'beadweaver.confirmMergedUnverifiedBead', group: '1_state', mergedUnverified: true },
-  { command: 'beadweaver.confirmAlreadyMergedBead', group: '1_state', states: ['yours', 'failed'] },
+  { command: 'beadweaver.confirmAlreadyMergedBead', group: '1_state', states: ['failed'] },
   { command: 'beadweaver.viewSessionLog', group: '1_state', states: ['failed'] },
   { command: 'beadweaver.viewVerifyLog', group: '1_state', states: ['failed'] },
 

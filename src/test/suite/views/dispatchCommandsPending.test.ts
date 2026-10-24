@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as vscode from 'vscode';
 import { Issue } from '../../../backend/types';
 import { DispatchActions } from '../../../dispatch/actions';
-import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeResult, SlingContext, StopBeadResult, TakeoverResult } from '../../../dispatch/launcher';
+import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeResult, SlingContext, StopBeadResult } from '../../../dispatch/launcher';
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { PendingActions } from '../../../dispatch/pendingActions';
 import { DispatchStore } from '../../../dispatch/store';
@@ -64,9 +64,6 @@ class FakeLauncher {
   }
   async connect(): Promise<ConnectResult> {
     return { connected: true };
-  }
-  async takeover(): Promise<TakeoverResult> {
-    return { tookOver: true };
   }
   async stop(): Promise<StopBeadResult> {
     return { stopped: true };

@@ -20,6 +20,18 @@ function running(over: Partial<Issue> = {}): Issue {
   };
 }
 
+/** bw-eptd.6: a bead whose handoff is newer than any verify record (it has none), so R1 owes it a verify. */
+const HANDOFF_AT = '2026-10-01T00:00:00.000Z';
+function handedOff(over: Partial<Issue> = {}): Issue {
+  return running({ metadata: { outcome: 'done', git_worktree_path: 'C:/wt/bw-a', handoff_at: HANDOFF_AT }, ...over });
+}
+
+/** What a verify that passes leaves on the store: its result label and a verify record newer than the handoff. */
+function verifiedOnEnd(_id: string, beads: Issue[]): void {
+  beads[0].labels = ['dispatch-needs-merge'];
+  beads[0].metadata = { ...beads[0].metadata, verify: JSON.stringify({ passed: true, at: '2026-10-02T00:00:00.000Z' }) };
+}
+
 /** A Reconciler over fakes. `beads` is the store: tests mutate it, `show` and `list` read it. */
 function rig(beads: Issue[], opts: { live?: string[]; onEnd?: (id: string, beads: Issue[]) => void | Promise<void> } = {}) {
   const t = { now: 1_000_000_000 };
@@ -95,7 +107,7 @@ suite('InFlightGuard', () => {
 
 suite('Reconciler', () => {
   test('R1 waits out the grace from the first sighting (activation counts), then ends the session once and notes it', async () => {
-    const { rec, t, calls } = rig([running()], { onEnd: (id, beads) => void (beads[0].labels = ['dispatch-needs-merge']) });
+    const { rec, t, calls } = rig([handedOff()], { onEnd: verifiedOnEnd });
     await rec.check();
     t.now += GRACE - 1;
     await rec.check();
@@ -103,7 +115,7 @@ suite('Reconciler', () => {
     t.now += 1;
     await rec.check();
     assert.strictEqual(calls[0], 'end bw-a');
-    assert.match(calls[1], /^note bw-a Reconciler \d{4}-\d\d-\d\dT[\d:.]+Z: verify-lost-session - /);
+    assert.match(calls[1], /^note bw-a Reconciler \d{4}-\d\d-\d\dT[\d:.]+Z: verify-handoff - /);
   });
 
   test('a live session is never touched, and going live resets the clock', async () => {
@@ -149,7 +161,7 @@ suite('Reconciler', () => {
   });
 
   test('a failed apply backs off 1 min, doubling; a change to the bead resets it', async () => {
-    const { rec, t, calls, beads } = rig([running()]); // endSession leaves the bead running: a failed apply
+    const { rec, t, calls, beads } = rig([handedOff()]); // endSession leaves the bead still owed a verify: a failed apply
     await rec.check();
     t.now += GRACE;
     await rec.check(); // attempt 1
@@ -169,7 +181,7 @@ suite('Reconciler', () => {
   });
 
   test('backoff caps at 30 minutes', async () => {
-    const { rec, t, calls } = rig([running()]);
+    const { rec, t, calls } = rig([handedOff()]);
     await rec.check();
     t.now += GRACE;
     for (let i = 0; i < 12; i++) {
@@ -181,8 +193,8 @@ suite('Reconciler', () => {
     assert.ok(n >= 7, `expected the cap to let attempts through, got ${n}`);
   });
 
-  test('a successful R1 clears the label so nothing repeats', async () => {
-    const { rec, t, calls } = rig([running()], { onEnd: (id, beads) => void (beads[0].labels = ['dispatch-needs-merge']) });
+  test('a successful R1 records a verify newer than the handoff, so nothing repeats', async () => {
+    const { rec, t, calls } = rig([handedOff()], { onEnd: verifiedOnEnd });
     await rec.check();
     t.now += GRACE;
     await rec.check();
@@ -198,23 +210,17 @@ suite('Reconciler', () => {
     assert.match(calls[1], /^note bw-a Reconciler .*status-matches-label/);
   });
 
-  test('R2 leaves an open bead holding only dispatch-human alone', async () => {
-    const { rec, calls } = rig([running({ status: 'open', labels: ['dispatch-human'] })]);
-    await rec.check();
-    assert.deepStrictEqual(calls, []);
-  });
-
   test('logs a bead\'s proposal only when (kind, mode, reason) changes, and every apply with its result', async () => {
-    const { rec, t, logs } = rig([running()]);
+    const { rec, t, logs } = rig([handedOff()]);
     await rec.check();
     await rec.check();
     const within = logs.filter((l) => /bw-a/.test(l) && /within grace/.test(l));
     assert.strictEqual(within.length, 1, logs.join('\n'));
     t.now += GRACE;
     await rec.check();
-    assert.ok(logs.some((l) => /bw-a/.test(l) && /verify-lost-session/.test(l) && /auto/.test(l)), logs.join('\n'));
+    assert.ok(logs.some((l) => /bw-a/.test(l) && /verify-handoff/.test(l) && /auto/.test(l)), logs.join('\n'));
     assert.ok(logs.some((l) => /apply/i.test(l) && /bw-a/.test(l)), 'the attempt is logged');
-    assert.ok(logs.some((l) => /bw-a/.test(l) && /(not applied|still dispatch-running|failed)/i.test(l)), 'its result is logged');
+    assert.ok(logs.some((l) => /bw-a/.test(l) && /(not applied|still owed|failed)/i.test(l)), 'its result is logged');
   });
 
   test('one pass at a time with one trailing pass', async () => {
@@ -517,11 +523,11 @@ suite('Reconciler', () => {
   });
 });
 
-suite('Reconciler R4 resume-verify (bw-rzuv.5)', () => {
+suite('Reconciler R1 verify-handoff on a cut-off verify (bw-rzuv.5, folded into bw-eptd.6)', () => {
   const verifying = () => running({ labels: ['dispatch-verifying'] });
 
-  test('a verifying bead is verified again once it has been held for the grace, even with a live-looking history; once', async () => {
-    const { rec, t, calls } = rig([verifying()], { onEnd: (_id, beads) => void (beads[0].labels = ['dispatch-needs-merge']) });
+  test('a verifying bead is verified again once it has been owed for the grace, even with a live-looking history; once', async () => {
+    const { rec, t, calls } = rig([verifying()], { onEnd: verifiedOnEnd });
     await rec.check();
     t.now += GRACE - 1;
     await rec.check();
@@ -529,7 +535,7 @@ suite('Reconciler R4 resume-verify (bw-rzuv.5)', () => {
     t.now += 1;
     await rec.check();
     assert.strictEqual(calls[0], 'end bw-a');
-    assert.match(calls[1], /^note bw-a Reconciler .*resume-verify/);
+    assert.match(calls[1], /^note bw-a Reconciler .*verify-handoff - dispatch-verifying/);
     await rec.check();
     assert.strictEqual((calls as string[]).filter((c) => c.startsWith('end')).length, 1);
   });
@@ -544,47 +550,44 @@ suite('Reconciler R4 resume-verify (bw-rzuv.5)', () => {
     release();
     await held;
     assert.deepStrictEqual(calls, []);
-    assert.match(logs.join('\n'), /bw-a: resume-verify \| skip \| verify in flight/);
+    assert.match(logs.join('\n'), /bw-a: verify-handoff \| skip \| verify in flight/);
   });
 
-  test('an apply that leaves it dispatch-verifying counts as a failure and backs off', async () => {
+  test('an apply that leaves it still owed a verify counts as a failure and backs off', async () => {
     const { rec, t, calls, logs } = rig([verifying()]);
     await rec.check();
     t.now += GRACE;
     await rec.check();
-    assert.match(logs.join('\n'), /apply failed .*dispatch-verifying/);
+    assert.match(logs.join('\n'), /apply failed .*still owed/);
     await rec.check();
     assert.strictEqual(calls.filter((c) => c.startsWith('end')).length, 1);
   });
 });
 
-suite('Reconciler R5 submitted-verify (bw-rdcs.19)', () => {
-  const submitted = () => running({ labels: ['dispatch-submitted'] });
+suite('Reconciler R10 migrate-manual (bw-eptd.6)', () => {
+  for (const label of ['dispatch-human', 'dispatch-submitted']) {
+    test(`${label} becomes dispatch-running in one write, once, with a reconcile event`, async () => {
+      const { rec, beads, writes, events } = withRelabel([running({ labels: [label], metadata: { git_worktree_path: 'C:/wt/bw-a' } })]);
+      await rec.check();
+      await rec.check();
+      assert.deepStrictEqual(beads[0].labels, ['dispatch-running']);
+      assert.deepStrictEqual(writes, [`relabel +dispatch-running -${label}`]);
+      assert.deepStrictEqual(events, [{ id: 'bw-a', rule: 'migrate-manual' }]);
+    });
+  }
 
-  test('a submitted bead is verified at once, with no grace to wait out', async () => {
-    const { rec, calls } = rig([submitted()], { onEnd: (_id, beads) => void (beads[0].labels = ['dispatch-needs-merge']) });
+  test('a migrated dispatch-submitted bead, its handoff fresh, is then verified by R1', async () => {
+    const { rec, t, beads, calls } = withRelabel([handedOff({ labels: ['dispatch-submitted'] })]);
+    (rec as unknown as { ports: ReconcilerPorts }).ports.endSession = async (id) => {
+      calls.push(`end ${id}`);
+      verifiedOnEnd(id, beads);
+    };
     await rec.check();
-    assert.strictEqual(calls[0], 'end bw-a');
-    assert.match(calls[1], /^note bw-a Reconciler .*submitted-verify/);
-  });
-
-  test('a verify in flight is skipped with the reason logged', async () => {
-    const { rec, calls, logs, guard } = rig([submitted()]);
-    let release!: () => void;
-    const held = guard.run('bw-a', () => new Promise<void>((r) => (release = r)));
+    assert.deepStrictEqual(beads[0].labels, ['dispatch-running']);
+    t.now += GRACE;
     await rec.check();
-    release();
-    await held;
-    assert.deepStrictEqual(calls, []);
-    assert.match(logs.join('\n'), /bw-a: submitted-verify \| skip \| verify in flight/);
-  });
-
-  test('an apply that leaves it dispatch-submitted counts as a failure and backs off', async () => {
-    const { rec, calls, logs } = rig([submitted()]);
-    await rec.check();
-    assert.match(logs.join('\n'), /apply failed .*dispatch-submitted/);
-    await rec.check();
-    assert.strictEqual(calls.filter((c) => c.startsWith('end')).length, 1);
+    assert.deepStrictEqual(calls.filter((c) => c.startsWith('end')), ['end bw-a']);
+    assert.deepStrictEqual(beads[0].labels, ['dispatch-needs-merge']);
   });
 });
 

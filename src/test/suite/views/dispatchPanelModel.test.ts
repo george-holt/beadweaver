@@ -276,10 +276,11 @@ suite('buildDispatchView: bead column', () => {
     // outside, which had none before, now gets just Hold.
     assert.deepStrictEqual(kinds('bw-run'), ['stop', 'hold', 'viewOutput']);
     assert.deepStrictEqual(kinds('bw-lost'), ['relaunch', 'viewOutput', 'connect', 'setAside', 'hold']);
-    assert.deepStrictEqual(kinds('bw-input'), ['answer', 'attach', 'connect', 'setAside', 'hold']);
-    assert.deepStrictEqual(kinds('bw-fail'), ['openDetails', 'viewDecision', 'answer', 'attach', 'connect', 'setAside', 'hold']);
-    assert.deepStrictEqual(kinds('bw-merge'), ['merge', 'mergeReview', 'openDiff', 'sendBack', 'attach', 'connect', 'setAside', 'hold']);
-    assert.deepStrictEqual(kinds('bw-yours'), ['handBackToSystem', 'attach', 'setAside', 'hold']);
+    // bw-eptd.6: no Take over (attach) or Hand back to system on any state.
+    assert.deepStrictEqual(kinds('bw-input'), ['answer', 'connect', 'setAside', 'hold']);
+    assert.deepStrictEqual(kinds('bw-fail'), ['openDetails', 'viewDecision', 'answer', 'connect', 'setAside', 'hold']);
+    assert.deepStrictEqual(kinds('bw-merge'), ['merge', 'mergeReview', 'openDiff', 'sendBack', 'connect', 'setAside', 'hold']);
+    assert.deepStrictEqual(kinds('bw-yours'), ['setAside', 'hold']);
     assert.deepStrictEqual(kinds('bw-out'), ['hold']);
   });
 
@@ -300,11 +301,12 @@ suite('buildDispatchView: bead column', () => {
     assert.strictEqual(label('bw-input'), 'Input needed…');
     assert.strictEqual(label('bw-fail'), 'Open handoff');
     assert.strictEqual(label('bw-merge'), 'Merge');
-    assert.strictEqual(label('bw-yours'), 'Hand back to system');
+    assert.strictEqual(label('bw-yours'), 'Set aside…');
   });
 
   test('open beads: sling when eligible; otherwise the gate or blocker that must be cleared (Hold trails every one, bw-eptd.5)', () => {
-    assert.deepStrictEqual(column('bw-r1').actions.map((a) => [a.kind, a.label]), [['sling', 'Sling now'], ['hold', 'Hold']]);
+    // Start session (bw-eptd.6) follows Sling on an Eligible bead.
+    assert.deepStrictEqual(column('bw-r1').actions.map((a) => [a.kind, a.label]), [['sling', 'Sling now'], ['startSession', 'Start session'], ['hold', 'Hold']]);
     assert.deepStrictEqual(column('bw-noac').actions.map((a) => [a.kind, a.label]), [['openDetails', 'Write acceptance criteria'], ['hold', 'Hold']]);
     assert.deepStrictEqual(column('bw-gate').actions.map((a) => [a.kind, a.label]), [['openDetails', 'Resolve: needs-design'], ['hold', 'Hold']]);
     // bw-vddu: a waiting bead also offers Sling (queued behind its blockers), after the blocker to open.
@@ -633,17 +635,14 @@ suite('buildDispatchView: what Peek shows for the selected bead (bw-vczt.7, rev-
   });
 });
 
-suite('dispatch-submitted: a word and an icon, never only colour (bw-rdcs.19 AC4)', () => {
-  test('its tile label, meaning, reason and actions are all defined, and it offers no verb but Hold (bw-eptd.5)', () => {
+suite('a legacy dispatch-submitted bead reads as Verifying until migrated (bw-eptd.6)', () => {
+  test('its tile label, reason and actions are Verifying\'s, and it offers no verb but Hold (bw-eptd.5)', () => {
     const issues = [...syntheticIssues(), bead('bw-sub', { status: 'in_progress', labels: ['dispatch-submitted'] })];
     const m = deriveDispatch({ issues, liveSessions: new Set(), now: NOW }, PREFS);
     const c = buildDispatchView(m, 'bw-sub').selected!;
-    assert.strictEqual(c.state, 'submitted');
-    assert.strictEqual(c.stateLabel, 'Submitted');
+    assert.strictEqual(c.state, 'verifying');
     assert.ok(c.reason.length > 0);
     assert.deepStrictEqual(c.actions.map((a) => a.kind), ['hold']);
-    const held = buildDispatchView(m, undefined).held.find((h) => h.id === 'bw-sub');
-    assert.strictEqual(held?.state, 'submitted');
   });
 });
 

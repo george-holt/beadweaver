@@ -90,7 +90,8 @@ const normalizePath = (p: string): string => p.replace(/\\/g, '/').replace(/\/+$
 /**
  * Which beads have a live Claude session, and which of those are working, or waiting on the human (`waiting`,
  * bw-eptd.2: the signal behind Needs You's `session-waiting` and its Show session notification). A session belongs
- * to the open bead that carries its `claude_session_id`, else the one whose `git_worktree_path` is its cwd.
+ * to the open bead that carries its `claude_session_id`, else its `dispatch_session` (bw-eptd.6), else the one whose
+ * `git_worktree_path` is its cwd.
  * `shown` (bw-mzcx): the beads whose own `dispatch_session` is running somewhere, in a terminal or a VS Code
  * Claude window alike, so Connect (`claude --resume` of that id) would only open a second copy of it.
  */
@@ -109,8 +110,11 @@ export function attributeSessions(
       shown.add(own.id);
     }
     const cwd = normalizePath(s.cwd);
+    // bw-eptd.6: after its Submit a manual /bead session no longer carries claude_session_id, and its cwd is usually the
+    // main checkout, but its claim stamped dispatch_session: that keeps it attributed while it stays open.
     const bead =
       open.find((i) => i.metadata?.claude_session_id === s.sessionId) ??
+      own ??
       open.find((i) => typeof i.metadata?.git_worktree_path === 'string' && normalizePath(i.metadata.git_worktree_path) === cwd);
     if (bead) {
       live.add(bead.id);

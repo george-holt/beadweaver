@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import { BackendError, Issue } from '../../../backend/types';
 import { InFlightGuard } from '../../../dispatch/reconciler';
 import { DEFER_UNTIL, DispatchActions, ActionsBackend, ActionsUi, SetAsideChoice } from '../../../dispatch/actions';
-import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, StopBeadResult, TakeoverResult } from '../../../dispatch/launcher';
+import { ConnectResult, LaunchOptions, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, StopBeadResult } from '../../../dispatch/launcher';
 import { BeadEvent } from '../../../dispatch/events';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from './model/fixture';
@@ -17,8 +17,10 @@ class FakeLauncher {
   launchResult: LaunchResult = { launched: true };
   /** Every phase reported to `launch`'s own `onProgress`, in order (bw-xuhh). */
   progress: string[] = [];
-  async launch(id: string, ctx: SlingContext = {}, onProgress?: (phase: string) => void): Promise<LaunchResult> {
+  readonly options: LaunchOptions[] = [];
+  async launch(id: string, ctx: SlingContext = {}, onProgress?: (phase: string) => void, opts: LaunchOptions = {}): Promise<LaunchResult> {
     this.calls.push(`launch ${id}`);
+    this.options.push(opts);
     this.contexts.push(ctx);
     onProgress?.(`phase for ${id}`);
     this.progress.push(`phase for ${id}`);
@@ -40,10 +42,6 @@ class FakeLauncher {
   async connect(id: string): Promise<ConnectResult> {
     this.calls.push(`connect ${id}`);
     return { connected: true };
-  }
-  async takeover(id: string, opts?: { connect?: boolean }): Promise<TakeoverResult> {
-    this.calls.push(opts?.connect === false ? `takeover ${id} (no connect)` : `takeover ${id}`);
-    return { tookOver: true };
   }
   stopResult: StopBeadResult = { stopped: true };
   async stop(id: string): Promise<StopBeadResult> {
@@ -224,6 +222,15 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(await actions.sling(id), { launched: true });
     assert.deepStrictEqual(launcher.calls, [`launch ${id}`]);
     assert.deepStrictEqual(launcher.contexts, [{ rank: 3 }]);
+  });
+
+  test('Start session (bw-eptd.6) is a sling asking the launcher to show the session; a plain sling does not', async () => {
+    const { launcher, actions, model: m } = make();
+    const id = m.queue[0];
+    assert.deepStrictEqual(await actions.startSession(id), { launched: true });
+    await actions.sling(id);
+    assert.deepStrictEqual(launcher.calls, [`launch ${id}`, `launch ${id}`]);
+    assert.deepStrictEqual(launcher.options, [{ show: true }, {}]);
   });
 
   test('sling of a bead that is not in the queue still launches (the launcher decides) with no rank', async () => {
@@ -493,11 +500,13 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(launcher.calls, []);
   });
 
-  test('attach takes the bead over; relaunch relaunches it', async () => {
+  test('relaunch relaunches it; there is no Take over or Hand back to system any more (bw-eptd.6)', async () => {
     const { launcher, actions } = make();
-    await actions.attach('bw-run');
     await actions.relaunch('bw-lost');
-    assert.deepStrictEqual(launcher.calls, ['takeover bw-run', 'relaunch bw-lost']);
+    assert.deepStrictEqual(launcher.calls, ['relaunch bw-lost']);
+    for (const gone of ['attach', 'handBackToSystem']) {
+      assert.strictEqual((actions as unknown as Record<string, unknown>)[gone], undefined, gone);
+    }
   });
 
   test('stop (bw-vbvr) delegates to the launcher and refreshes once it stops', async () => {
@@ -593,7 +602,6 @@ suite('DispatchActions', () => {
       [bead('bw-o', { status: 'in_progress' }), 'not-held'],
       [bead('bw-q', { status: 'in_progress', labels: ['dispatch-merging'] }), 'system-owned'],
       [bead('bw-q', { status: 'in_progress', labels: ['dispatch-retrying'] }), 'system-owned'],
-      [bead('bw-sub', { status: 'in_progress', labels: ['dispatch-submitted'] }), 'system-owned'],
       [bead('bw-run', { status: 'in_progress', labels: ['dispatch-running'] }), 'session-live'],
     ];
     for (const [issue, reason] of cases) {
@@ -609,30 +617,6 @@ suite('DispatchActions', () => {
       const { backend, actions } = make(bead('bw-f', HELD));
       backend.ignore = ignore;
       await assert.rejects(actions.setAside('bw-f'), /read back/);
-    }
-  });
-
-  const TAKEN = { status: 'in_progress', labels: ['dispatch-human'], metadata: { dispatch_sling: '2026-10-07T00:00:00Z', git_worktree_path: '/w/bw-t', dispatch_session: 'd-1' } };
-
-  test('Hand back to system: dispatch-human becomes dispatch-running, then verify runs on the worktree (bw-rdcs.9)', async () => {
-    const { backend, actions, verified, refreshes } = make(bead('bw-t', TAKEN));
-    assert.deepStrictEqual(await actions.handBackToSystem('bw-t'), { handedBack: true });
-    assert.deepStrictEqual(backend.writes, ['add dispatch-running', 'remove dispatch-human']);
-    assert.deepStrictEqual(verified, [['bw-t', 'dispatch-running']], 'verify sees the running label, which is what it requires');
-    assert.ok(refreshes() >= 1);
-  });
-
-  test('Hand back to system refuses a bead that is not human-owned, a manual claim with no sling record, and one with no worktree; no write', async () => {
-    const cases: [Issue, string][] = [
-      [bead('bw-t', { ...TAKEN, labels: ['dispatch-failed'] }), 'not-taken-over'],
-      [bead('bw-t', { status: 'in_progress', labels: ['dispatch-human'], metadata: { git_worktree_path: '/w' } }), 'not-dispatched'],
-      [bead('bw-t', { ...TAKEN, metadata: { dispatch_sling: '2026-10-07T00:00:00Z' } }), 'no-worktree'],
-    ];
-    for (const [issue, reason] of cases) {
-      const { backend, actions, verified } = make(issue);
-      const r = await actions.handBackToSystem('bw-t');
-      assert.deepStrictEqual([r.handedBack, reasonOf(r)], [false, reason]);
-      assert.deepStrictEqual([backend.writes, verified], [[], []]);
     }
   });
 
@@ -974,13 +958,6 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(backend.writes, []);
   });
 
-  test('bw-mzcx attach on a bead whose session is already shown takes over without opening a Connect terminal', async () => {
-    const { launcher, actions, model: m } = make();
-    m.items.find((i) => i.id === 'bw-fail')!.sessionShown = true;
-    await actions.attach('bw-fail');
-    assert.deepStrictEqual(launcher.calls, ['takeover bw-fail (no connect)']);
-  });
-
   test('bw-rdcs.8 question: the session question for needs-input, the verify failure for failed', async () => {
     const asked = make(bead('bw-q', { labels: ['dispatch-needs-input'], metadata: { question: 'Which port?' } }));
     assert.deepStrictEqual(await asked.actions.question('bw-q'), { kind: 'question', text: 'Which port?' });
@@ -1065,12 +1042,12 @@ suite('DispatchActions: resolve label conflict (bw-yzwf.5)', () => {
 });
 
 suite('DispatchActions.confirmAlreadyMerged (bw-buqh)', () => {
-  test('not dispatch-failed or dispatch-human: refused as not-eligible, nothing searched or written', async () => {
+  test('not waiting on a failure: refused as not-eligible, nothing searched or written', async () => {
     const { backend, actions } = make(bead('bw-r', { status: 'in_progress', labels: ['dispatch-running'] }), {
       mergeRecoveryGit: { findCommitsByMessage: async () => ['sha1'] },
     });
     const r = await actions.confirmAlreadyMerged('bw-r');
-    assert.deepStrictEqual(r, { confirmed: false, reason: 'not-eligible', message: 'bw-r is not waiting on a failure, nor dispatch-human' });
+    assert.deepStrictEqual(r, { confirmed: false, reason: 'not-eligible', message: 'bw-r is not waiting on a failure' });
     assert.deepStrictEqual(backend.writes, []);
   });
 
@@ -1104,14 +1081,14 @@ suite('DispatchActions.confirmAlreadyMerged (bw-buqh)', () => {
     assert.deepStrictEqual(backend.issue.labels, ['dispatch-cleanup-pending']);
   });
 
-  test('a dispatch-human bead: dispatch-human is the label removed, not dispatch-failed; dispatch-cleanup-pending marks it for the reconciler (bw-ftbk)', async () => {
+  test('a legacy dispatch-human bead is not waiting on a failure: refused as not-eligible (bw-eptd.6)', async () => {
     const { backend, actions } = make(bead('bw-h', { status: 'in_progress', title: 'Title of bw-h', labels: ['dispatch-human'] }), {
       mergeRecoveryGit: { findCommitsByMessage: async () => ['sha1'] },
       confirmAlreadyMerged: async () => 'sha1',
     });
-    assert.deepStrictEqual(await actions.confirmAlreadyMerged('bw-h'), { confirmed: true, commit: 'sha1' });
-    assert.deepStrictEqual(backend.writes, ['meta merged_commit', 'close Merged to main in sha1; confirmed already merged by the human.', 'remove dispatch-human', 'add dispatch-cleanup-pending']);
-    assert.deepStrictEqual(backend.issue.labels, ['dispatch-cleanup-pending']);
+    const r = await actions.confirmAlreadyMerged('bw-h');
+    assert.strictEqual(!r.confirmed && r.reason, 'not-eligible');
+    assert.deepStrictEqual(backend.writes, []);
   });
 
   test('several commits match (ambiguous): all are offered to the human, and the one picked is stamped', async () => {

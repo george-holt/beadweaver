@@ -287,8 +287,7 @@ suite('commandCandidates', () => {
     assert.deepStrictEqual(ids('sling'), model().queue);
   });
 
-  test('take over offers the beads (never a live background session, which has no terminal: bw-jnxr) waiting on the human (question, stuck, ready to merge); relaunch only session-lost ones (an answered bead is resumed by Input needed…, bw-rdcs.8)', () => {
-    assert.deepStrictEqual(ids('attach'), ['bw-input', 'bw-fail', 'bw-merge']);
+  test('relaunch offers only session-lost beads (an answered bead is resumed by Input needed…, bw-rdcs.8)', () => {
     assert.deepStrictEqual(ids('relaunch'), ['bw-lost']);
   });
 
@@ -310,15 +309,8 @@ suite('commandCandidates', () => {
     assert.deepStrictEqual(ids('approve'), ['bw-draft']);
   });
 
-  test('hand back to system offers only taken-over beads; set aside offers the beads waiting on the human, never a live session or an unmanaged bead (bw-rdcs.9)', () => {
-    assert.deepStrictEqual(ids('handBackToSystem'), ['bw-yours']);
+  test('set aside offers the beads waiting on the human, never a live session or an unmanaged bead (bw-rdcs.9)', () => {
     assert.deepStrictEqual(ids('setAside'), ['bw-lost', 'bw-input', 'bw-fail', 'bw-merge', 'bw-yours']);
-  });
-
-  test('hand back to system never offers a manual claim: it has no session to hand back to (bw-vsnu)', () => {
-    const issues = [...syntheticIssues(), bead('bw-chat', { status: 'in_progress', labels: ['dispatch-human'], metadata: { claude_session_id: 'chat-1' } })];
-    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
-    assert.deepStrictEqual(commandCandidates(m, 'handBackToSystem').map((n) => n.id), ['bw-yours']);
   });
 
   test('show offers the queue, then every other open work item, each once, in state order', () => {

@@ -1,7 +1,7 @@
 /**
  * DispatchActions (docs/design/dispatch-views.md §9): the one writer behind the cockpit's commands.
- * Sling, Attach and Relaunch go through the `Launcher`, which keeps its serialization and re-reads
- * of bd; Hand back to system, Set aside and Set Epic Priority are the writes made here; each reads the bead back. No
+ * Sling and Relaunch go through the `Launcher`, which keeps its serialization and re-reads
+ * of bd; Set aside and Set Epic Priority are the writes made here; each reads the bead back. No
  * `vscode` import: confirmation and the note prompt are a port.
  */
 
@@ -16,13 +16,11 @@ import {
   isFailureWait,
   LABEL_CLEANUP_PENDING,
   LABEL_HOLD,
-  LABEL_HUMAN,
   LABEL_MERGING,
   LABEL_NEEDS_MERGE,
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
-  LABEL_SUBMITTED,
   LABEL_VERIFYING,
   markCleanupPending,
   META_DISPATCH_SESSION,
@@ -46,7 +44,7 @@ import {
   waitingLabelOf,
   waitingReasonOf,
 } from './conventions';
-import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, StopBeadResult, TakeoverResult } from './launcher';
+import { ConnectResult, LaunchOptions, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, StopBeadResult } from './launcher';
 import type { QueueGit } from './mergeQueue';
 import { createFollowUp } from './followUp';
 import { releaseHold as rederiveReleaseHold } from './reconcile';
@@ -58,9 +56,8 @@ import { policyDisclosure } from './permissions';
 
 export interface ActionsLauncher {
   /** `onProgress` (bw-xuhh): the launcher's own phase text, relayed as-is to the cockpit's pending-sling UI. */
-  launch(id: string, context?: SlingContext, onProgress?: (phase: string) => void): Promise<LaunchResult>;
+  launch(id: string, context?: SlingContext, onProgress?: (phase: string) => void, opts?: LaunchOptions): Promise<LaunchResult>;
   relaunch(id: string): Promise<RelaunchResult>;
-  takeover(id: string, opts?: { connect?: boolean }): Promise<TakeoverResult>;
   resume(id: string, kind: ResumeKind, text: string): Promise<ResumeResult>;
   connect(id: string): Promise<ConnectResult>;
   outputTarget(id: string): Promise<OutputTarget>;
@@ -133,7 +130,7 @@ export interface ActionsDeps {
   ui: ActionsUi;
   /** The latest model; undefined before the first read. */
   model: () => DispatchModel | undefined;
-  /** Verify a `dispatch-running` bead (the same path as a session's end, with its retry): Hand back to system calls it. */
+  /** Verify a bead (the same path as a session's end, with its retry): Release hold and Verify now call it. */
   verify: (id: string) => Promise<void>;
   /** Who approves at Merge, recorded as `review_approval.by`; defaults to the OS user. */
   reviewer?: () => string;
@@ -180,9 +177,6 @@ export type SlingLaunchResult = LaunchResult | PolicyDeclinedResult;
 export type SlingResult = SlingLaunchResult | { launched: false; reason: 'none-eligible'; message: string };
 /** One bead's outcome in a batch sling: the launcher's own result, or `error` when it threw. */
 export type BatchSlingResult = { id: string } & (SlingLaunchResult | { launched: false; reason: 'error'; message: string });
-export type HandBackResult =
-  | { handedBack: true }
-  | { handedBack: false; reason: 'not-taken-over' | 'not-dispatched' | 'no-worktree'; message: string };
 export type MergeResult = { queued: true } | { queued: false; reason: 'not-ready'; message: string };
 /** Merge with override (bw-eptd.4): every refusal writes nothing. */
 export type MergeOverrideResult =
@@ -207,7 +201,7 @@ export type ReleaseHoldResult = { released: true; verifying: boolean } | { relea
 export const DEFER_UNTIL = /^(\d{4}-\d{2}-\d{2}|\+\d+[dhw])?$/;
 
 /** Held states the system still works on: only the human's states can be set aside. */
-const SYSTEM_OWNED: readonly string[] = [LABEL_QUEUED, LABEL_RETRYING, LABEL_VERIFYING, LABEL_MERGING, LABEL_SUBMITTED, LABEL_CLEANUP_PENDING];
+const SYSTEM_OWNED: readonly string[] = [LABEL_QUEUED, LABEL_RETRYING, LABEL_VERIFYING, LABEL_MERGING, LABEL_CLEANUP_PENDING];
 
 export type SetEpicPriorityResult = { ok: true } | { ok: false; message: string };
 
@@ -254,7 +248,7 @@ export class DispatchActions {
    * `onProgress` (bw-xuhh) gets "Waiting for your confirmation" while that disclosure is up, then whatever phases
    * the launcher itself reports; the cockpit's pending-sling UI relays it as-is.
    */
-  async sling(id: string, onProgress?: (phase: string) => void): Promise<SlingLaunchResult> {
+  async sling(id: string, onProgress?: (phase: string) => void, opts: LaunchOptions = {}): Promise<SlingLaunchResult> {
     if (this.deps.policyAcknowledged && !this.deps.policyAcknowledged()) {
       onProgress?.('Waiting for your confirmation');
       const agreed = (await this.deps.ui.confirmDispatchPolicy?.(policyDisclosure())) ?? true;
@@ -264,7 +258,20 @@ export class DispatchActions {
       this.deps.acknowledgePolicy?.();
     }
     const at = this.deps.model()?.queue.indexOf(id) ?? -1;
-    return this.deps.launcher.launch(id, at >= 0 ? { rank: at + 1 } : {}, onProgress);
+    return this.deps.launcher.launch(id, at >= 0 ? { rank: at + 1 } : {}, onProgress, opts);
+  }
+
+  /**
+   * Start session (bw-eptd.6): a sling whose session terminal is shown at once, for the human who wants to work an
+   * Eligible bead with its session -- what a manual `/bead` claim used to be, now in the one lifecycle (the same
+   * eligibility, cap, worktree and claim as a sling; the cap queues it like any other).
+   */
+  async startSession(id: string, onProgress?: (phase: string) => void): Promise<SlingLaunchResult> {
+    const r = await this.sling(id, onProgress, { show: true });
+    if (r.launched) {
+      await this.stamp(id, 'start-session', false);
+    }
+    return r;
   }
 
   /**
@@ -308,18 +315,6 @@ export class DispatchActions {
       return { launched: false, reason: 'none-eligible', message: 'No eligible bead to sling' };
     }
     return this.sling(next, onProgress && ((phase) => onProgress(next, phase)));
-  }
-
-  /** Attach is the take-over (docs/design/dispatch-views.md §4.6): a focused terminal accepts input, so the bead becomes human-owned. */
-  async attach(id: string): Promise<TakeoverResult> {
-    const prompted = this.promptedNow(id);
-    // Take over also opens a Connect terminal; skip it when the session is already shown (bw-mzcx).
-    const shown = this.deps.model()?.items.find((i) => i.id === id)?.sessionShown === true;
-    const r = await this.deps.launcher.takeover(id, { connect: !shown });
-    if (r.tookOver) {
-      await this.stamp(id, 'take-over', prompted);
-    }
-    return r;
   }
 
   /**
@@ -650,38 +645,6 @@ export class DispatchActions {
   }
 
   /**
-   * Hand back to system (bw-rdcs.9): a taken-over bead (`dispatch-human` plus its sling record) returns to the dispatcher.
-   * It becomes `dispatch-running` (one relabel write, so it is never unlabelled nor double-labelled) and `deps.verify` runs on its recorded
-   * worktree, which labels it ready to merge or failed and gives a failure its retry: the normal loop. Closes the gap
-   * where a taken-over bead could never finish (verify and the merge gate only recognise a running bead).
-   */
-  async handBackToSystem(id: string): Promise<HandBackResult> {
-    const { backend } = this.deps;
-    const prompted = this.promptedNow(id);
-    const before = await backend.show(id);
-    if (!(before.labels ?? []).includes(LABEL_HUMAN)) {
-      return { handedBack: false, reason: 'not-taken-over', message: `${id} is not taken over (no ${LABEL_HUMAN} label)` };
-    }
-    const meta = before.metadata ?? {};
-    if (meta[META_SLING] === undefined && meta[META_DISPATCH_SESSION] === undefined) {
-      return { handedBack: false, reason: 'not-dispatched', message: `${id} was never dispatched, so there is no session to hand back to` };
-    }
-    const wt = meta.git_worktree_path;
-    if (typeof wt !== 'string' || wt.trim() === '') {
-      return { handedBack: false, reason: 'no-worktree', message: `${id} records no git_worktree_path to verify in` };
-    }
-    await backend.relabel(id, LABEL_RUNNING, [LABEL_HUMAN]);
-    await this.stamp(id, 'hand-back', prompted);
-    this.deps.refresh();
-    try {
-      await this.deps.verify(id);
-    } finally {
-      this.deps.refresh();
-    }
-    return { handedBack: true };
-  }
-
-  /**
    * Set aside… (bw-rdcs.9, replaces Hand Back-to-queue): the human must choose. `later` defers the bead (`bd defer`, to a
    * date or indefinitely); `never` closes it as won't do with the human's reason. Either way the dispatch labels go, and the
    * bead is never left `open`, so nothing returns to the queue to be slung again. The bead's branch and worktree are NOT
@@ -701,7 +664,7 @@ export class DispatchActions {
       return { setAside: false, reason: 'system-owned', message: `${id} is still the system's (${labels.join(', ')}); set it aside once it waits on you` };
     }
     if (labels.includes(LABEL_RUNNING) && this.deps.model()?.items.find((i) => i.id === id)?.state === 'in-session') {
-      return { setAside: false, reason: 'session-live', message: `${id} has a live session; take it over or wait for it to end first` };
+      return { setAside: false, reason: 'session-live', message: `${id} has a live session; stop it (Stop) or wait for it to end first` };
     }
     const choice = await ui.chooseSetAside(id);
     if (choice === undefined) {
@@ -862,8 +825,8 @@ export class DispatchActions {
   }
 
   /**
-   * Confirm Already Merged… (bw-buqh): the manual escape hatch for a bead waiting on a failure or a `dispatch-human`
-   * bead whose branch has already landed on `main` but that the merge queue's own auto-recovery could not
+   * Confirm Already Merged… (bw-buqh): the manual escape hatch for a bead waiting on a failure
+   * whose branch has already landed on `main` but that the merge queue's own auto-recovery could not
    * confidently resolve by itself (zero or several commits matched its squash message, e.g. a rewritten
    * history or a genuine coincidence). Searches the same way that recovery does, asks the human to confirm
    * or, when more than one commit matches, pick which one, then stamps `merged_commit` and closes -- no bd
@@ -875,8 +838,8 @@ export class DispatchActions {
     const prompted = this.promptedNow(id);
     const before = await backend.show(id);
     const labels = before.labels ?? [];
-    if (!isFailureWait(before) && !labels.includes(LABEL_HUMAN)) {
-      return { confirmed: false, reason: 'not-eligible', message: `${id} is not waiting on a failure, nor dispatch-human` };
+    if (!isFailureWait(before)) {
+      return { confirmed: false, reason: 'not-eligible', message: `${id} is not waiting on a failure` };
     }
     const subject = `${before.title} (${id})`;
     const matches = (await mergeRecoveryGit?.findCommitsByMessage(subject)) ?? [];
@@ -889,7 +852,7 @@ export class DispatchActions {
     }
     await backend.setMetadata(id, META_MERGED_COMMIT, chosen);
     await backend.close(id, `Merged to main in ${chosen}; confirmed already merged by the human.`);
-    for (const label of [waitingLabelOf(before), LABEL_HUMAN, LABEL_MERGING].filter((l): l is string => l !== undefined)) {
+    for (const label of [waitingLabelOf(before), LABEL_MERGING].filter((l): l is string => l !== undefined)) {
       if (labels.includes(label)) {
         await backend.removeLabel(id, label);
       }

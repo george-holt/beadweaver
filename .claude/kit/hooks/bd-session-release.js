@@ -26,7 +26,7 @@
 
 const { resolveWorkspace, runBd, ownedIssues, showBead, ownerFromEnv } = require('./lib/bd-common');
 const guardCache = require('./lib/guard-cache');
-const { HUMAN_LABEL } = require('./lib/dispatch-label');
+const { unstampArgs } = require('./lib/dispatch-label');
 const { recordSessionEvent } = require('./lib/session-events');
 
 function fail(msg) {
@@ -130,6 +130,14 @@ function main() {
     `Blocker: ${flags.blocker}` +
     (attempt ? `\nAttempt: ${attempt}` : '');
 
+  // bw-eptd.6: this session's own claim stamped dispatch-running; a dispatched bead's label is the dispatcher's.
+  let unstamp = [];
+  try {
+    unstamp = unstampArgs(showBead(beadId, cwd), sessionId);
+  } catch (e) {
+    fail(`Could not read ${beadId} before releasing: ${e.message}`);
+  }
+
   try {
     runBd([
       'update',
@@ -138,8 +146,7 @@ function main() {
       checkpoint,
       '--unset-metadata',
       'claude_session_id',
-      '--remove-label',
-      HUMAN_LABEL, // bw-zywh.4: no-op when the bead does not carry it
+      ...unstamp,
       '--status',
       'open',
       '-C',

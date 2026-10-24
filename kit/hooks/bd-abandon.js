@@ -37,7 +37,7 @@
 const { execFileSync } = require('child_process');
 const { resolveWorkspace, runBd, ownedIssues, showBead, ownerFromEnv } = require('./lib/bd-common');
 const guardCache = require('./lib/guard-cache');
-const { HUMAN_LABEL } = require('./lib/dispatch-label');
+const { unstampArgs } = require('./lib/dispatch-label');
 const {
   resolveMainRepoRoot,
   resolveIntegrationBranch,
@@ -210,8 +210,7 @@ function main() {
     note,
     '--unset-metadata',
     'claude_session_id',
-    '--remove-label',
-    HUMAN_LABEL, // bw-mxyp: no-op when the bead does not carry it
+    ...unstampArgs(bead, sessionId), // bw-eptd.6: only this session's own claim stamp, never a dispatched bead's
     '--status',
     'open',
   ];

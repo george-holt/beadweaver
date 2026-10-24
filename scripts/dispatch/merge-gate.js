@@ -14,11 +14,12 @@
  * workpiece", bw-nqdy/bw-nmde).
  *
  * A bead is dispatched when it has a `dispatch_sling` record (bw-zywh.3) or any `dispatch-*` label
- * other than `dispatch-human` (src/dispatch/conventions.ts). `dispatch-human` alone is what a manual
- * /bead claim carries (bw-zywh.4), so it is not gated; a taken-over bead keeps its sling record and
- * stays gated. Verify passed when metadata `verify` is JSON with `passed: true` (written by verifyBead,
- * src/dispatch/verify.ts). Beads never dispatched (this repo's own /bead sessions) are not gated.
- * Commands gated: `bd close <id>...` and `bd-merge.js <id>`.
+ * (src/dispatch/conventions.ts). Since bw-eptd.6 there is no `dispatch-human` exception: a manual /bead
+ * claim is `dispatch-running` like a slung bead, so it is gated the same way. Verify passed when metadata
+ * `verify` is JSON with `passed: true` (written by verifyBead, src/dispatch/verify.ts). A dispatched bead
+ * with no branch work (no `git_branch` recorded, or a branch with nothing beyond main and a clean
+ * worktree: `noBranchWork`) has nothing to verify or merge, so it closes directly. Beads never
+ * dispatched are not gated. Commands gated: `bd close <id>...` and `bd-merge.js <id>`.
  *
  * Deterministic state only. Every ambiguity allows (unreadable bead, no ids, bad stdin): a false
  * denial blocks legitimate work with no way round it, and a false allow is today's behaviour.
@@ -51,7 +52,6 @@ function ruleId(rule) {
   return `[rule:${GUARD}/${rule} kit:${pluginVersion()}]`;
 }
 
-const HUMAN = 'dispatch-human';
 const BEAD_ID = /^[A-Za-z][A-Za-z0-9_]*-[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const FLAGS_WITH_VALUE = new Set(['-C', '-p', '--reason', '--db', '--project']);
 const strip = (t) => t.replace(/^["']|["']$/g, '');
@@ -97,16 +97,21 @@ function reviewDecision(bead) {
   };
 }
 
-/** `{allow: true}` or `{allow: false, reason}` for one bead as `bd show --json` returns it. */
-function decide(bead) {
+/**
+ * `{allow: true}` or `{allow: false, reason}` for one bead as `bd show --json` returns it. `branchHasNoWork`
+ * (main() reads it from git with `noBranchWork`) lets a dispatched bead with nothing to merge close; absent, it
+ * is false, so the pure decision denies.
+ */
+function decide(bead, { branchHasNoWork = false } = {}) {
   const labels = bead.labels || [];
-  const dispatched = !!(bead.metadata || {}).dispatch_sling || labels.some((l) => l.startsWith('dispatch-') && l !== HUMAN);
+  const dispatched = !!(bead.metadata || {}).dispatch_sling || labels.some((l) => l.startsWith('dispatch-'));
   if (!dispatched) return { allow: true };
   let v = (bead.metadata || {}).verify;
   if (typeof v === 'string') {
     try { v = JSON.parse(v); } catch { v = undefined; }
   }
   if (v && v.passed === true) return reviewDecision(bead);
+  if (branchHasNoWork) return { allow: true };
   const why = v ? `verify did not pass${v.reason ? `: ${v.reason}` : ''}` : 'there is no verify result';
   return {
     allow: false,
@@ -174,6 +179,14 @@ function branchHasNoWorkBeyondMain(bead) {
   return status !== null && status.trim() === '';
 }
 
+/**
+ * True when the bead has no branch work to verify or merge (bw-eptd.6): no `git_branch` recorded (a manual claim
+ * whose lazy workspace was never created), or `branchHasNoWorkBeyondMain`. Never throws.
+ */
+function noBranchWork(bead) {
+  return !((bead && bead.metadata) || {}).git_branch || branchHasNoWorkBeyondMain(bead);
+}
+
 /** `{reason, rule}` for a command under queue-only mode, else null. `bead` is the `bd show` of a `bd close` target, if known. */
 function queueOnlyReason(command, bead) {
   for (const seg of (command || '').split(/[;&|\r\n]+/)) {
@@ -230,7 +243,7 @@ function main() {
         return 0;
       }
     }
-    const d = decide(bead);
+    const d = decide(bead, { branchHasNoWork: noBranchWork(bead) });
     if (!d.allow) {
       process.stdout.write(hookOutput(d.reason, d.rule));
       return 0;
@@ -241,4 +254,4 @@ function main() {
 
 if (require.main === module) process.exit(main());
 
-module.exports = { targetIds, decide, hookOutput, queueOnlyReason, queueOnlyEnabled, branchHasNoWorkBeyondMain };
+module.exports = { targetIds, decide, hookOutput, queueOnlyReason, queueOnlyEnabled, branchHasNoWorkBeyondMain, noBranchWork };

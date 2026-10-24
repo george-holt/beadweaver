@@ -259,25 +259,31 @@ suite('system events: reconciler repairs (bw-vayz.3)', () => {
     };
     return { rec: new Reconciler(ports), t, recorded };
   }
-  const running = (over: Partial<Issue> = {}) => issue('bw-a', { labels: ['dispatch-running'], metadata: { outcome: 'done', git_worktree_path: 'C:/wt/bw-a' }, ...over });
+  const running = (over: Partial<Issue> = {}) =>
+    issue('bw-a', { labels: ['dispatch-running'], metadata: { outcome: 'done', git_worktree_path: 'C:/wt/bw-a', handoff_at: '2026-10-01T00:00:00.000Z' }, ...over });
+  /** A passing verify: its label, and a verify record newer than the handoff (bw-eptd.6: R1 then owes nothing). */
+  const verified = (b: Issue[]) => {
+    b[0].labels = ['dispatch-needs-merge'];
+    b[0].metadata = { ...b[0].metadata, verify: JSON.stringify({ passed: true, at: '2026-10-02T00:00:00.000Z' }) };
+  };
 
-  test('verify-lost-session is applied once: one reconcile event, none while it only waits out the grace', async () => {
-    const { rec, t, recorded } = rig([running()], { onEnd: (b) => void (b[0].labels = ['dispatch-needs-merge']) });
+  test('verify-handoff is applied once: one reconcile event, none while it only waits out the grace', async () => {
+    const { rec, t, recorded } = rig([running()], { onEnd: verified });
     await rec.check();
     t.now += GRACE - 1;
     await rec.check();
     assert.deepStrictEqual(recorded, [], 'evaluated, not applied');
     t.now += 1;
     await rec.check();
-    assert.deepStrictEqual(recorded, [['bw-a', { kind: 'reconcile', rule: 'verify-lost-session' }]]);
+    assert.deepStrictEqual(recorded, [['bw-a', { kind: 'reconcile', rule: 'verify-handoff' }]]);
   });
 
-  test('resume-verify is applied once: one reconcile event', async () => {
-    const { rec, t, recorded } = rig([running({ labels: ['dispatch-verifying'] })], { onEnd: (b) => void (b[0].labels = ['dispatch-needs-merge']) });
+  test('a cut-off verify (dispatch-verifying) is verified again once: one reconcile event', async () => {
+    const { rec, t, recorded } = rig([running({ labels: ['dispatch-verifying'] })], { onEnd: verified });
     await rec.check();
     t.now += GRACE;
     await rec.check();
-    assert.deepStrictEqual(recorded, [['bw-a', { kind: 'reconcile', rule: 'resume-verify' }]]);
+    assert.deepStrictEqual(recorded, [['bw-a', { kind: 'reconcile', rule: 'verify-handoff' }]]);
   });
 
   test('status-matches-label is applied: one reconcile event', async () => {

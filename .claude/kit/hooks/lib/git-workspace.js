@@ -514,27 +514,20 @@ function removeWorktree(repoRoot, worktreePath) {
  * worktree and branch removed. Eligible means ALL of: the bead is closed;
  * its branch is an ancestor of the integration branch (checked and reported
  * per branch below, never aggregated -- see isAncestorStrict); the worktree
- * has no uncommitted or untracked changes; it is not the caller's own
- * worktree; and the bead's claude_session_id metadata, if any, names the
- * session doing this sweep rather than some other one.
+ * has no uncommitted or untracked changes; and it is not the caller's own
+ * worktree.
  *
- * That last check is a proxy, not a direct liveness check -- nothing here
- * can inspect other sessions' processes. It is deliberately NOT "no
- * claude_session_id metadata at all": bd-session-release.js is the only
- * thing that clears it, and the project's own normal completion path
- * (merge, then `bd close` -- see CLAUDE.md's "Session Completion") never
- * calls release first, so nearly every closed bead in this repo still
- * carries the tag of whichever session closed it. Treating mere presence as
- * disqualifying would make the sweep a near-total no-op against real
- * history -- checked empirically against this repo's own ~110-worktree
- * backlog during machineTranslate-evkv, where all but a handful still
- * carried a session tag. Comparing against the *current* session instead
- * captures the actual hazard the bead describes (session B finds itself
- * inside session A's still-in-use worktree) while still retiring the
- * common case: the same session that did the work, merged it, and closed
- * it later claiming its next bead and sweeping its own finished workspace.
- * A tag naming a different session is still skipped, unresolved -- that
- * session could be dead or still active, and this has no way to tell.
+ * The bead's claude_session_id is not consulted (bw-mkhm, reversing the
+ * earlier "a different session's tag is skipped" rule): a closed bead's tag
+ * is stale more often than not -- beads closed before bd-close-cleanup.js
+ * cleared it kept theirs forever, and that rule skipped them forever. With
+ * the branch merged and the worktree clean nothing can be lost; the residual
+ * risk is a session still standing in a closed bead's folder losing its cwd.
+ * Same reasoning as sweepLitter's (bw-wcph decision 3).
+ *
+ * A bead id bd reports as not existing (a renamed prefix, a purged bead) is
+ * retired on ancestry and cleanliness alone (bw-mkhm). Any other lookup
+ * failure is still a skip: a bd that could not answer is not a missing bead.
  *
  * Every skip reason is returned, never just a count, so a caller (or a
  * human reading the sweep's output) can see exactly why a given workspace
@@ -546,7 +539,6 @@ function removeWorktree(repoRoot, worktreePath) {
  * dry-run flag.
  */
 function retireWorkspaces(cwd, { execute = false } = {}) {
-  const currentSessionId = process.env.CLAUDE_CODE_SESSION_ID || null;
   const repoRoot = resolveMainRepoRoot(cwd);
   const baseRef = resolveIntegrationBranch(repoRoot);
   const retired = [];
@@ -570,28 +562,20 @@ function retireWorkspaces(cwd, { execute = false } = {}) {
       continue;
     }
 
+    // null: the bead id does not exist (bw-mkhm) -- retired on ancestry and cleanliness alone.
     let bead;
     try {
       bead = showBead(beadId, cwd);
     } catch (e) {
-      skipped.push({ ...entry, reason: `could not look up bead ${beadId}: ${e.message}` });
-      continue;
+      if (!isBeadNotFound(e)) {
+        skipped.push({ ...entry, reason: `could not look up bead ${beadId}: ${e.message}` });
+        continue;
+      }
+      bead = null;
     }
 
-    if (bead.status !== 'closed') {
+    if (bead && bead.status !== 'closed') {
       skipped.push({ ...entry, reason: `bead ${beadId} is not closed (status: ${bead.status})` });
-      continue;
-    }
-
-    const ownerSessionId = bead.metadata && bead.metadata.claude_session_id;
-    if (ownerSessionId && ownerSessionId !== currentSessionId) {
-      skipped.push({
-        ...entry,
-        reason:
-          `bead ${beadId} still carries a different session's metadata (claude_session_id=` +
-          `${ownerSessionId}) -- only bd-session-release.js clears it, and this is not that ` +
-          'session, so it cannot rule out that session still being active in this worktree',
-      });
       continue;
     }
 
@@ -602,7 +586,7 @@ function retireWorkspaces(cwd, { execute = false } = {}) {
       skipped.push({ ...entry, reason: e.message });
       continue;
     }
-    if (!ancestor && isRecordedMergeCommitOn(repoRoot, bead, baseRef)) ancestor = true;
+    if (!ancestor && bead && isRecordedMergeCommitOn(repoRoot, bead, baseRef)) ancestor = true;
     if (!ancestor) {
       skipped.push({ ...entry, reason: `branch ${wt.branch} is not an ancestor of ${baseRef}` });
       continue;
@@ -630,7 +614,7 @@ function retireWorkspaces(cwd, { execute = false } = {}) {
       git(['-C', repoRoot, 'branch', '-D', wt.branch]);
       retired.push({ ...entry, ancestorOf: baseRef, action: 'retired' });
       try {
-        clearWorkspaceMetadata(bead, repoRoot, cwd);
+        if (bead) clearWorkspaceMetadata(bead, repoRoot, cwd);
       } catch (e) {
         skipped.push({ ...entry, reason: `retired, but clearing git_* metadata failed: ${e.message}` });
       }
@@ -642,6 +626,15 @@ function retireWorkspaces(cwd, { execute = false } = {}) {
   sweepLitter({ cwd, repoRoot, baseRef, worktreesDir, execute, retired, skipped });
 
   return { repoRoot, baseRef, retired, skipped, executed: execute };
+}
+
+/*
+ * True only when bd answered that the id does not exist -- never for a bd
+ * that failed to answer (lock, crash, no workspace), which must stay a skip.
+ */
+function isBeadNotFound(e) {
+  const text = `${e.message || ''}\n${e.stdout || ''}`;
+  return /\b(Issue|Bead) \S+ not found\b|no issues found matching/.test(text);
 }
 
 function lookUpBead(beadId, cwd) {

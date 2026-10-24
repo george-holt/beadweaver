@@ -15,7 +15,7 @@ import { Issue, IssueBackend } from '../backend/types';
 import { AcceptAndDeferResult, MergeResult, RejectResult, SetAsideResult } from '../dispatch/actions';
 import { customerValueFor, isFailureWait, LABEL_NEEDS_MERGE, META_MERGED_COMMIT } from '../dispatch/conventions';
 import { demoMediaOf } from '../dispatch/demoMedia';
-import { RelaunchResult, ResumeResult, TakeoverResult } from '../dispatch/launcher';
+import { RelaunchResult, ResumeResult } from '../dispatch/launcher';
 import { PendingActions } from '../dispatch/pendingActions';
 import { DecisionDemoItem, DecisionPanelState, renderDecisionPanel } from './decisionHtml';
 
@@ -28,7 +28,6 @@ export interface DecisionActions {
   acceptAndDefer(id: string, deferred: readonly number[], reason: string): Promise<AcceptAndDeferResult>;
   relaunch(id: string): Promise<RelaunchResult>;
   sendBack(id: string, text: string): Promise<ResumeResult>;
-  attach(id: string): Promise<TakeoverResult>;
   setAside(id: string): Promise<SetAsideResult>;
 }
 
@@ -90,7 +89,6 @@ const NOT_DONE: Record<string, string> = {
   acceptAndDefer: 'Not queued:',
   retry: 'Not relaunched:',
   sendBack: 'Not sent back:',
-  takeOver: 'Not taken over:',
   setAside: 'Not set aside:',
 };
 
@@ -258,11 +256,6 @@ export class DecisionPanel {
             return;
           }
           this.deps.report(`Not sent back: ${r.message}`);
-          break;
-        }
-        case 'takeOver': {
-          const r = await this.deps.actions.attach(this.id);
-          this.deps.report(r.tookOver ? `${this.id} taken over.` : `Not taken over: ${r.message}`);
           break;
         }
         case 'setAside': {

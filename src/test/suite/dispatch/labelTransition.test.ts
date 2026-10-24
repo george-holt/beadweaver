@@ -71,28 +71,29 @@ const labelWrites = (b: RecordingBackend) => b.writes.filter((w) => !w.startsWit
 const dispatchOf = async (b: RecordingBackend) => ((await b.show('bw-x')).labels ?? []).filter(isDispatchLabel);
 
 suite('label transition: one write per dispatch-* transition, never two dispatch-* labels on a read (bw-yyag)', () => {
-  test('submitted -> failed (no worktree recorded) is one relabel', async () => {
-    const b = seed(['dispatch-submitted'], { ...done, git_worktree_path: undefined });
-    await verifyFinishedSession('bw-x', b, () => undefined, ['npm test']);
-    assert.deepStrictEqual(b.conflicts, []);
-    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-waiting -dispatch-submitted']);
-    assert.deepStrictEqual(await dispatchOf(b), ['dispatch-waiting']);
-  });
+  // bw-eptd.6: a fresh handoff is verified whatever the label (dispatch-submitted is gone); the swap is still one write each way.
+  const freshHandoff = { ...done, handoff_at: '2026-10-21T21:03:07.000Z', verify: JSON.stringify({ passed: false, at: '2026-10-21T21:01:00.000Z' }) };
 
-  test('submitted -> verifying -> needs-merge is two relabels', async () => {
-    const b = seed(['dispatch-submitted']);
+  test('waiting (a fresh handoff) -> verifying -> needs-merge is two relabels', async () => {
+    const b = seed(['dispatch-waiting'], freshHandoff);
     await verifyFinishedSession('bw-x', b, () => ws, ['npm test']);
     assert.deepStrictEqual(b.conflicts, []);
-    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-verifying -dispatch-submitted', 'relabel +dispatch-needs-merge -dispatch-verifying']);
+    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-verifying -dispatch-waiting', 'relabel +dispatch-needs-merge -dispatch-verifying']);
     assert.deepStrictEqual(await dispatchOf(b), ['dispatch-needs-merge']);
   });
 
-  test('submitted -> verifying -> failed (checks fail) is two relabels', async () => {
-    const b = seed(['dispatch-submitted']);
+  test('needs-merge (a changed handoff) -> verifying -> waiting (checks fail) is two relabels', async () => {
+    const b = seed(['dispatch-needs-merge'], freshHandoff);
     await verifyFinishedSession('bw-x', b, () => failingWs, ['npm test']);
     assert.deepStrictEqual(b.conflicts, []);
-    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-verifying -dispatch-submitted', 'relabel +dispatch-waiting -dispatch-verifying']);
+    assert.deepStrictEqual(labelWrites(b), ['relabel +dispatch-verifying -dispatch-needs-merge', 'relabel +dispatch-waiting -dispatch-verifying']);
     assert.deepStrictEqual(await dispatchOf(b), ['dispatch-waiting']);
+  });
+
+  test('a waiting bead with no fresh handoff is not verified: no write', async () => {
+    const b = seed(['dispatch-waiting'], { ...freshHandoff, handoff_at: '2026-10-21T20:00:00.000Z' });
+    assert.strictEqual(await verifyFinishedSession('bw-x', b, () => ws, ['npm test']), undefined);
+    assert.deepStrictEqual(labelWrites(b), []);
   });
 
   test('retrying -> verifying -> failed is two relabels', async () => {

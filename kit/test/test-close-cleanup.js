@@ -227,7 +227,7 @@ function main() {
     record('9. closing drops every dispatch-* label except dispatch-cleanup-pending, and leaves other labels', () => {
       const id = createBead(sandbox, 'Labelled', 'task');
       claim(sandbox, id, 'session-h');
-      runBd(['update', id, '--add-label', 'dispatch-human', '--add-label', 'dispatch-needs-merge',
+      runBd(['update', id, '--add-label', 'dispatch-running', '--add-label', 'dispatch-needs-merge',
         '--add-label', 'dispatch-cleanup-pending', '--add-label', 'keep-me'], { cwd: sandbox });
       runBd(['close', id, '--reason=done'], { cwd: sandbox });
       runCleanupHook(`bd close ${id}`, sandbox);
@@ -237,7 +237,7 @@ function main() {
 
     record('10. label cleanup also runs for a closed Bead that carries no session tag', () => {
       const id = createBead(sandbox, 'Untagged labelled', 'task');
-      runBd(['update', id, '--add-label', 'dispatch-human'], { cwd: sandbox });
+      runBd(['update', id, '--add-label', 'dispatch-running'], { cwd: sandbox });
       runBd(['close', id, '--reason=done'], { cwd: sandbox });
       runCleanupHook(`bd close ${id}`, sandbox);
       assert.deepStrictEqual(labelsOf(sandbox, id), []);
@@ -245,9 +245,9 @@ function main() {
 
     record('11. a close that did NOT happen leaves dispatch-* labels alone', () => {
       const id = createBead(sandbox, 'Open labelled', 'task');
-      runBd(['update', id, '--add-label', 'dispatch-human'], { cwd: sandbox });
+      runBd(['update', id, '--add-label', 'dispatch-running'], { cwd: sandbox });
       runCleanupHook(`bd close ${id}`, sandbox);
-      assert.deepStrictEqual(labelsOf(sandbox, id), ['dispatch-human']);
+      assert.deepStrictEqual(labelsOf(sandbox, id), ['dispatch-running']);
     });
 
     record("12. retiring a closed Bead's workspace clears its git_* metadata", () => {

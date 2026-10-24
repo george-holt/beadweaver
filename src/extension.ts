@@ -207,7 +207,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // Where bd's JSONL export is, when it keeps one fresh (export.auto); learned once per folder (bw-kyww).
   const exportConfig = new Map<string, { auto: boolean; file: string }>();
   let snapshotFile: { root: string; file: string; reader: SnapshotFileReader } | undefined;
-  // Fresh reads, for decisions and writes: launch, takeover and verify must not act on a cached snapshot.
+  // Fresh reads, for decisions and writes: launch and verify must not act on a cached snapshot.
   // Every write notes itself, so the snapshot file is not trusted until bd has re-exported past it.
   const getRealBackend = () => {
     const backend = spawnedBackend();
@@ -915,10 +915,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     await gasCityAbandon(u, gasCityBridgeDeps(config));
   };
   const launcher: ActionsLauncher = {
-    launch: async (id, ctx) => {
+    launch: async (id, ctx, _onProgress, opts) => {
       const result = await routeByBackend(currentBackend((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), {
         city: () => gasCitySlingAction(id),
-        lite: () => requireLauncher().launch(id, ctx),
+        lite: () => requireLauncher().launch(id, ctx, undefined, opts),
       });
       if (result.launched) {
         await stampLaunchBackend(id);
@@ -926,7 +926,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return result;
     },
     relaunch: (id) => requireLauncher().relaunch(id),
-    takeover: (id, opts) => requireLauncher().takeover(id, opts),
     resume: async (id, kind, text) => {
       const u = await requireRealBackend().show(id);
       return routeByBackend(beadBackend(u.metadata), {

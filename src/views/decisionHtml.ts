@@ -273,7 +273,6 @@ function actionsSection(kind: DecisionKind, hasReviewCriteria: boolean): string 
 <p>
 <button id="btn-retry" class="btn-secondary">Retry</button>
 <button id="btn-sendback" class="btn-secondary">Send back...</button>
-<button id="btn-takeover" class="btn-secondary">Take over</button>
 <button id="btn-setaside" class="btn-secondary">Set aside...</button>
 </p>
 <p id="hint" class="muted"></p>`,
@@ -319,7 +318,6 @@ function script(kind: DecisionKind): string {
 const reasonOf = () => (document.getElementById('reason') || {}).value || '';
 document.getElementById('btn-retry')?.addEventListener('click', () => vscode.postMessage({ type: 'retry' }));
 document.getElementById('btn-sendback')?.addEventListener('click', () => vscode.postMessage({ type: 'sendBack', reason: reasonOf() }));
-document.getElementById('btn-takeover')?.addEventListener('click', () => vscode.postMessage({ type: 'takeOver' }));
 document.getElementById('btn-setaside')?.addEventListener('click', () => vscode.postMessage({ type: 'setAside' }));
 `;
   }

@@ -459,7 +459,7 @@ suite('needsYouNodes blocked (bw-fdpq): a well-formed `blocked` handoff reads as
           .replace(/viewItem (==|!=) ([\w.-]+)/g, (_m, op: string, v: string) => String((op === '==') === (viewItem === v)))
           .replace(/\bview == ([\w.]+)/g, (_m, v: string) => String(v === 'beadweaver.activeBeads'))})`,
       )() as boolean;
-    for (const cmd of ['beadweaver.answerQuestion', 'beadweaver.takeOverBead', 'beadweaver.connectBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog', 'beadweaver.setAsideBead']) {
+    for (const cmd of ['beadweaver.answerQuestion', 'beadweaver.connectBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog', 'beadweaver.setAsideBead']) {
       const entries = menus.filter((m) => m.command === cmd);
       assert.ok(entries.some((e) => holds(e.when, `needsyou.failed${facts}`)), `${cmd} is not offered on a failed Needs you row`);
       for (const e of entries) {

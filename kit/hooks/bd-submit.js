@@ -2,7 +2,7 @@
 'use strict';
 
 /*
- * Submit (bw-rdcs.20): a manual /bead session hands its finished bead to the system. The "finished"
+ * Submit (bw-rdcs.20; bw-eptd.6): a manual /bead session hands its finished bead to the system. The "finished"
  * counterpart of bd-session-release.js, and the session's LAST command, run from the bead's worktree:
  *
  *   node .claude/kit/hooks/bd-submit.js <bead-id> <handoff.json | ->
@@ -10,10 +10,12 @@
  * Validates the handoff with exactly the rules scripts/dispatch/handoff.js uses (lib/handoff.js is the one
  * implementation), accepts only outcome done, and refuses -- writing nothing -- unless this session owns the
  * bead, the cwd is the bead's worktree, the worktree is clean and the branch has commits beyond the
- * integration branch. Then it writes the handoff keys and handoff_at and adds dispatch-submitted, and only
- * after that removes dispatch-human and clears claude_session_id, so the bead is never visible to a
- * dispatcher with neither label. All of it is read back. A blocked session releases instead; needs-input
- * goes to the human, who is present. A bead with no branch commits closes directly.
+ * integration branch. Then it writes the handoff keys and handoff_at and clears claude_session_id, in one write,
+ * and adds no label (bw-eptd.6): the claim already made the bead dispatch-running, and the extension verifies any
+ * bead whose handoff_at postdates its last verify record, whatever its label. It refuses a bead that carries no
+ * dispatch-* label at all (a claim made with dispatchHumanLabel off), since nothing would verify its handoff.
+ * All of it is read back. A blocked session releases instead; needs-input goes to the human, who is present. A
+ * bead with no branch commits closes directly.
  *
  * Opt-in per repo through .claude/kit/config.json `submit: true` (lib/kit-config.js; /bead shows the ending
  * the key selects). The script itself does not read the key: it is only run when /bead says to.
@@ -24,12 +26,11 @@ const fs = require('fs');
 const path = require('path');
 const { resolveWorkspace, runBd, showBead, ownerFromEnv } = require('./lib/bd-common');
 const guardCache = require('./lib/guard-cache');
-const { HUMAN_LABEL } = require('./lib/dispatch-label');
 const { recordSessionEvent } = require('./lib/session-events');
 const { resolveIntegrationBranch } = require('./lib/git-workspace');
 const { KEYS, HANDOFF_AT, branchErrors, inspectBranch, metadataArgs, validateHandoff } = require('./lib/handoff');
 
-const SUBMITTED_LABEL = 'dispatch-submitted';
+const SESSION_KEY = 'claude_session_id';
 
 function fail(msg) {
   process.stderr.write(msg + '\n');
@@ -63,8 +64,13 @@ function main() {
     fail(`Cannot read ${id}: ${e.message}`);
   }
   const meta = bead.metadata || {};
-  if (meta.claude_session_id !== sessionId) {
+  if (meta[SESSION_KEY] !== sessionId) {
     rejected(id, [`this session does not own ${id}; only the session that claimed it can submit it`]);
+  }
+  if (!(bead.labels || []).some((l) => l.startsWith('dispatch-'))) {
+    rejected(id, [
+      `${id} carries no dispatch-* label, so nothing would verify its handoff: claim it with dispatchHumanLabel on (.claude/kit/config.json), which makes it dispatch-running`,
+    ]);
   }
 
   let handoff;
@@ -105,24 +111,20 @@ function main() {
   }
   if (berrs.length > 0) rejected(id, berrs);
 
-  // Add before remove: between the two writes the bead carries both labels, never neither.
+  // One write: the handoff and the end of this session's ownership. No label changes (bw-eptd.6).
   try {
-    runBd(['update', id, ...metadataArgs(handoff), '--add-label', SUBMITTED_LABEL, '-C', cwd]);
-    runBd(['update', id, '--remove-label', HUMAN_LABEL, '--unset-metadata', 'claude_session_id', '-C', cwd]);
+    runBd(['update', id, ...metadataArgs(handoff), '--unset-metadata', SESSION_KEY, '-C', cwd]);
   } catch (e) {
     guardCache.bumpInvalidation(resolved.workspaceDir);
-    fail(`bd update failed part-way; re-read ${id} (bd show ${id}) and retry the submit: ${e.message}`);
+    fail(`bd update failed; re-read ${id} (bd show ${id}) and retry the submit: ${e.message}`);
   }
   guardCache.bumpInvalidation(resolved.workspaceDir);
 
   const after = showBead(id, cwd);
   const written = after.metadata || {};
-  const labels = after.labels || [];
   const problems = [
     ...[...KEYS.filter((k) => handoff[k] !== undefined), HANDOFF_AT].filter((k) => written[k] === undefined).map((k) => `metadata ${k} missing`),
-    ...(labels.includes(SUBMITTED_LABEL) ? [] : [`label ${SUBMITTED_LABEL} missing`]),
-    ...(labels.includes(HUMAN_LABEL) ? [`label ${HUMAN_LABEL} still present`] : []),
-    ...(written.claude_session_id ? ['claude_session_id still set'] : []),
+    ...(written[SESSION_KEY] ? [`${SESSION_KEY} still set`] : []),
   ];
   if (problems.length > 0) fail(`Wrote ${id} but the read-back disagrees: ${problems.join('; ')}`);
 
@@ -130,7 +132,7 @@ function main() {
   const eventErr = recordSessionEvent(id, 'ended', cwd, 'submitted');
 
   process.stdout.write(
-    `Submitted ${id}: handoff written and read back, ${SUBMITTED_LABEL} added, ${HUMAN_LABEL} removed, session ownership cleared. ` +
+    `Submitted ${id}: handoff written and read back, session ownership cleared. ` +
       `The system verifies it next; the worktree ${path.basename(worktree)} and branch ${meta.git_branch || ''} are kept.\n` +
       (eventErr ? `Could not record the session-ended event (the submit stands): ${eventErr}\n` : '')
   );

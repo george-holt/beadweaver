@@ -98,9 +98,9 @@
         "icon": "$(play)"
       },
       {
-        "command": "beadweaver.takeOverBead",
-        "title": "Beadweaver: Take Over Bead",
-        "icon": "$(debug-console)"
+        "command": "beadweaver.startSessionBead",
+        "title": "Beadweaver: Start Session",
+        "icon": "$(terminal)"
       },
       {
         "command": "beadweaver.stopBead",
@@ -126,11 +126,6 @@
         "command": "beadweaver.verifyNowBead",
         "title": "Beadweaver: Verify Now",
         "icon": "$(beaker)"
-      },
-      {
-        "command": "beadweaver.handBackToSystemBead",
-        "title": "Beadweaver: Hand Back to System",
-        "icon": "$(reply)"
       },
       {
         "command": "beadweaver.setAsideBead",
@@ -785,6 +780,11 @@
           "group": "1_state@1"
         },
         {
+          "command": "beadweaver.startSessionBead",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(ready)$/",
+          "group": "1_state@1.5"
+        },
+        {
           "command": "beadweaver.mergeBead",
           "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(awaiting-merge)$/",
           "group": "1_state@2"
@@ -805,11 +805,6 @@
           "group": "1_state@5"
         },
         {
-          "command": "beadweaver.handBackToSystemBead",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(yours)$/ && !beadManual",
-          "group": "1_state@6"
-        },
-        {
           "command": "beadweaver.relaunchBead",
           "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(session-lost)$/",
           "group": "1_state@7"
@@ -823,11 +818,6 @@
           "command": "beadweaver.answerQuestion",
           "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(needs-input|failed)$/",
           "group": "1_state@8"
-        },
-        {
-          "command": "beadweaver.takeOverBead",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && (beadState =~ /^(needs-input|failed|awaiting-merge|yours)$/ || beadState == 'in-session' && beadTerminal) && !beadManual",
-          "group": "1_state@9"
         },
         {
           "command": "beadweaver.stopBead",
@@ -851,12 +841,12 @@
         },
         {
           "command": "beadweaver.holdBead",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|submitted|draft|deferred|waiting|gated|ready|parked)$/ && !beadHeld",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|draft|deferred|waiting|gated|ready|parked)$/ && !beadHeld",
           "group": "1_state@13.5"
         },
         {
           "command": "beadweaver.releaseHoldBead",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|submitted|draft|deferred|waiting|gated|ready|parked)$/ && beadHeld",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|draft|deferred|waiting|gated|ready|parked)$/ && beadHeld",
           "group": "1_state@13.6"
         },
         {
@@ -956,7 +946,7 @@
         },
         {
           "command": "beadweaver.confirmAlreadyMergedBead",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(yours|failed)$/",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(failed)$/",
           "group": "1_state@20"
         },
         {
@@ -997,14 +987,14 @@
           "group": "inline@3"
         },
         {
-          "command": "beadweaver.handBackToSystemBead",
-          "when": "view == beadweaver.activeBeads && viewItem =~ /^session\\.yours;/",
-          "group": "inline@2"
-        },
-        {
           "command": "beadweaver.launchBead",
           "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(ready|waiting);/",
           "group": "1_state@1"
+        },
+        {
+          "command": "beadweaver.startSessionBead",
+          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(ready);/",
+          "group": "1_state@1.5"
         },
         {
           "command": "beadweaver.mergeBead",
@@ -1027,11 +1017,6 @@
           "group": "1_state@5"
         },
         {
-          "command": "beadweaver.handBackToSystemBead",
-          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(yours);/ && viewItem =~ /;manual=0;/",
-          "group": "1_state@6"
-        },
-        {
           "command": "beadweaver.relaunchBead",
           "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(session-lost);/",
           "group": "1_state@7"
@@ -1045,11 +1030,6 @@
           "command": "beadweaver.answerQuestion",
           "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(needs-input|failed);/",
           "group": "1_state@8"
-        },
-        {
-          "command": "beadweaver.takeOverBead",
-          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && (viewItem =~ /;state=(needs-input|failed|awaiting-merge|yours);/ || viewItem =~ /;state=(in-session);/ && viewItem =~ /;terminal=1;/) && viewItem =~ /;manual=0;/",
-          "group": "1_state@9"
         },
         {
           "command": "beadweaver.stopBead",
@@ -1073,12 +1053,12 @@
         },
         {
           "command": "beadweaver.holdBead",
-          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|submitted|parked|draft|deferred|waiting|gated|ready);/ && viewItem =~ /;held=0;/",
+          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|parked|draft|deferred|waiting|gated|ready);/ && viewItem =~ /;held=0;/",
           "group": "1_state@13.5"
         },
         {
           "command": "beadweaver.releaseHoldBead",
-          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|submitted|parked|draft|deferred|waiting|gated|ready);/ && viewItem =~ /;held=1;/",
+          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|parked|draft|deferred|waiting|gated|ready);/ && viewItem =~ /;held=1;/",
           "group": "1_state@13.6"
         },
         {
@@ -1123,7 +1103,7 @@
         },
         {
           "command": "beadweaver.confirmAlreadyMergedBead",
-          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(yours|failed);/",
+          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(failed);/",
           "group": "1_state@20"
         },
         {

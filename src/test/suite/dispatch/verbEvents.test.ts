@@ -86,22 +86,10 @@ suite('human verbs stamp one verb event (bw-vayz.2)', () => {
     assert.deepStrictEqual(recorded, [['bw-a', verb('connect', false)]]);
   });
 
-  test('take over', async () => {
-    const { actions, recorded } = rig(held('bw-a', 'dispatch-running'), { live: true });
-    await actions.attach('bw-a');
-    assert.deepStrictEqual(recorded, [['bw-a', verb('take-over', false)]]);
-  });
-
   test('stop', async () => {
     const { actions, recorded } = rig(held('bw-a', 'dispatch-running'), { live: true });
     await actions.stop('bw-a');
     assert.deepStrictEqual(recorded, [['bw-a', verb('stop', false)]]);
-  });
-
-  test('hand back to system', async () => {
-    const { actions, recorded } = rig(held('bw-a', 'dispatch-human', WT));
-    await actions.handBackToSystem('bw-a');
-    assert.deepStrictEqual(recorded, [['bw-a', verb('hand-back', false)]]);
   });
 
   test('set aside', async () => {
@@ -134,11 +122,9 @@ suite('human verbs stamp one verb event (bw-vayz.2)', () => {
     await launcherRefusals.actions.sendBack('bw-a', 'x');
     await launcherRefusals.actions.relaunch('bw-a');
     await launcherRefusals.actions.connect('bw-a');
-    await launcherRefusals.actions.attach('bw-a');
     await launcherRefusals.actions.stop('bw-a');
     const notReady = rig(held('bw-b', 'dispatch-running'));
     await notReady.actions.merge('bw-b');
-    await notReady.actions.handBackToSystem('bw-b');
     await notReady.actions.verifyNow('bw-b');
     const noLabel = rig(bead('bw-c'));
     await noLabel.actions.setAside('bw-c');

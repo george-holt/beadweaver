@@ -171,6 +171,14 @@ const ALLOWED_COMMANDS = [
 for (const cmd of ALLOWED_COMMANDS) {
   record(`allowed: ${cmd}`, () => allowed(bash(cmd), 'read-only/unrelated'));
 }
+// bw-tbvr: a gated verb's help page mints and changes nothing; a quoted `--help` is still an argument.
+for (const cmd of ['bd init --help', 'bd init -h', 'bd migrate --help', 'bd import --help', 'bd bootstrap -h',
+  'bd dolt stop --help', 'bd doctor --fix --help', 'bd config set dolt.port --help']) {
+  record(`allowed (help only): ${cmd}`, () => allowed(bash(cmd), 'help'));
+}
+record('allowed (help only, PowerShell): bd migrate --help', () => allowed(pwsh('bd migrate --help'), 'help'));
+record('denied: a help segment does not exempt the next segment', () => denial(bash('bd init --help && bd init')));
+record('denied: a quoted --help is an argument, not the help flag', () => denial(bash('bd import "--help"')));
 record('allowed: PowerShell bd list', () => allowed(pwsh('bd list --json'), 'read-only'));
 record('allowed: Edit of an unrelated file', () => allowed(run('Edit', { file_path: 'C:/some/repo/src/a.ts' }), 'unrelated'));
 record('allowed: Edit of .beads/issues.jsonl', () =>

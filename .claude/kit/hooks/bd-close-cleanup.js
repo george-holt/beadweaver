@@ -29,6 +29,10 @@
  * leaves status unchanged) before touching metadata, rather than trusting
  * that the command succeeded.
  *
+ * Since bw-mkhm retireWorkspaces no longer reads the tag at all (a closed,
+ * merged, clean worktree is retired whoever's tag it carries); clearing it
+ * here still matters for bd-claim-guard.js's ownership check.
+ *
  * Deliberately does NOT replace retireWorkspaces's own ancestor/clean
  * checks: this only clears the tag so those independent, per-worktree
  * checks in lib/git-workspace.js get a chance to run at all. A tag left by

@@ -22,16 +22,16 @@ import {
   isHeld,
   LABEL_CLEANUP_PENDING,
   LABEL_DRAFT,
-  LABEL_HUMAN,
   LABEL_MERGING,
   LABEL_NEEDS_MERGE,
   LABEL_PARKED,
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
-  LABEL_SUBMITTED,
   LABEL_VERIFYING,
   LABEL_WAITING,
+  LEGACY_LABEL_HUMAN,
+  LEGACY_LABEL_SUBMITTED,
   META_DISPATCH_SESSION,
   META_DISPATCH_STARTED_AT,
   META_DISPATCH_WAIT_REASON,
@@ -176,7 +176,6 @@ export const STATES = [
   'retrying',
   'verifying',
   'merging',
-  'submitted',
   'cleanup-pending',
   'parked',
   'draft',
@@ -203,7 +202,7 @@ export const SESSION_STATES: readonly DispatchState[] = ['in-session', 'session-
 
 /** Held: someone or something owns the bead's work. */
 const HELD: ReadonlySet<DispatchState> = new Set([
-  'in-session', 'session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside', 'queued', 'retrying', 'verifying', 'merging', 'submitted', 'parked',
+  'in-session', 'session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside', 'queued', 'retrying', 'verifying', 'merging', 'parked',
 ]);
 
 /**
@@ -231,15 +230,20 @@ function sessionOf(metadata: Issue['metadata']): string | undefined {
 /** The §4.1 "hatched" states: held, but not in a live session. Stale applies to these. */
 const HATCHED: ReadonlySet<DispatchState> = new Set(['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'yours']);
 
-/** `dispatch-waiting` (and its legacy labels) is not here: `heldStateOf` reads it through `waitingReasonOf` first. */
+/**
+ * `dispatch-waiting` (and its legacy labels) is not here: `heldStateOf` reads it through `waitingReasonOf` first. The two
+ * labels bw-eptd.6 retired read as they did until the reconciler migrates them to `dispatch-running`: legacy
+ * `dispatch-human` as Yours (also Gas City's held-by-a-human state), legacy `dispatch-submitted` as Verifying, since its
+ * fresh handoff is verified as soon as it is migrated.
+ */
 const LABEL_STATE: Record<string, DispatchState> = {
   [LABEL_VERIFYING]: 'verifying',
   [LABEL_NEEDS_MERGE]: 'awaiting-merge',
-  [LABEL_HUMAN]: 'yours',
+  [LEGACY_LABEL_HUMAN]: 'yours',
   [LABEL_QUEUED]: 'queued',
   [LABEL_RETRYING]: 'retrying',
   [LABEL_MERGING]: 'merging',
-  [LABEL_SUBMITTED]: 'submitted',
+  [LEGACY_LABEL_SUBMITTED]: 'verifying',
   [LABEL_PARKED]: 'parked',
 };
 
@@ -270,7 +274,6 @@ const ATTENTION_GROUP: Record<DispatchState, { attention: Attention; group: Grou
   retrying: { attention: 'glance', group: 'system' },
   verifying: { attention: 'glance', group: 'system' },
   merging: { attention: 'glance', group: 'system' },
-  submitted: { attention: 'glance', group: 'system' },
   'cleanup-pending': { attention: 'act', group: 'you' },
   parked: { attention: 'glance', group: 'system' },
   draft: { attention: 'ignore', group: 'plan' },
@@ -299,8 +302,7 @@ function attentionGroupOf(i: { state: DispatchState; stalled: boolean; stale: bo
 /**
  * The old sidebar's groups (docs/decisions.md "Attention hierarchy", bw-fvas -- superseded by the
  * Active Beads pane, bw-nzzt.1, whose own node is `activeNodeOf` below): the graph's `Group` with
- * one split -- `system` becomes **Active** (something is executing on the bead right now) except
- * `submitted`, which only waits its turn, same as `queued` itself, so it joins **Queued** instead.
+ * one split -- `system` becomes **Active** (something is executing on the bead right now).
  * Every other `Group` maps onto a sidebar group one-for-one. Takes `group`/`state` already
  * overridden by `attentionGroupOf`, so the stale/stalled/merged-unverified/ended-no-handoff moves
  * into Needs you are already folded in -- this function never re-derives them. Still read by
@@ -313,7 +315,7 @@ export function sidebarGroupOf(i: Pick<DispatchItem, 'state' | 'group'>): Sideba
     case 'you':
       return 'needsYou';
     case 'system':
-      return i.state === 'submitted' ? 'queued' : 'active';
+      return 'active';
     case 'queue':
       return 'queued';
     case 'yours':
@@ -354,9 +356,6 @@ export function sessionPresenceOf(i: Pick<DispatchItem, 'state' | 'manualClaim' 
     case 'verifying':
       // The agent's own session has already exited; this is the refinery's own check running after it (bw-xuxj).
       return 'ended';
-    case 'submitted':
-      // A manual `/bead` session handed it to the system and already finished.
-      return 'ended';
     case 'yours':
       // A definite sessionDead signal reads as ended, not none, even though `manualClaim` alone would say none
       // (the dispatcher attaches no terminal to a manual claim at all).
@@ -396,9 +395,6 @@ export const ACTIVE_BEADS_NODE_LABEL: Record<ActiveBeadsNode, string> = {
  * they move it into the graph's `you` group there -- this is a second, Active-Beads-shaped read of
  * the same chain, not a new one. `ready`, `gated`, `draft`, `deferred`, and a `waiting` bead with no
  * active blocker have no Active Beads node at all (All Issues only, per the epic's description).
- * `submitted` joins `verifying` here (not `queued`, unlike the superseded sidebar grouping): the
- * epic's description places it with the system step it is waiting to be picked up for, same as
- * `verifying` itself.
  */
 export function activeNodeOf(
   i: Pick<DispatchItem, 'state' | 'stalled' | 'stale' | 'sessionDead' | 'mergedUnverified' | 'endedNoHandoff' | 'queueStale' | 'sessionWaiting'>,
@@ -418,7 +414,6 @@ export function activeNodeOf(
       return 'working';
     case 'queued':
       return i.queueStale ? 'needsYou' : 'queued';
-    case 'submitted':
     case 'verifying':
       return 'verifying';
     case 'merging':
@@ -499,7 +494,6 @@ export const STATE_PRESENTATION: Record<DispatchState, { word: string; icon: str
   retrying: { word: 'Retrying', icon: 'refresh' },
   verifying: { word: 'Verifying', icon: 'beaker' },
   merging: { word: 'Merging', icon: 'git-merge' },
-  submitted: { word: 'Submitted', icon: 'cloud-upload' },
   'cleanup-pending': { word: 'Cleanup pending', icon: 'trash', color: 'charts.yellow' },
   parked: { word: 'Parked - main is red', icon: 'circle-slash' },
   draft: { word: 'Draft', icon: 'edit' },
@@ -1102,7 +1096,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
 const cmp = (a: number, b: number): number => (a === b ? 0 : a < b ? -1 : 1);
 
 /** States in which the merge queue is verifying or merging the bead itself, so `merged_unverified` does not apply. */
-const QUEUE_OWNED: ReadonlySet<DispatchState> = new Set(['submitted', 'verifying', 'awaiting-merge', 'merging']);
+const QUEUE_OWNED: ReadonlySet<DispatchState> = new Set(['verifying', 'awaiting-merge', 'merging']);
 
 /** The MergeWatch flagged this bead: its branch reached main but it was not `dispatch-needs-merge`, so verify never ran. */
 function hasMergedUnverified(i: Issue): boolean {

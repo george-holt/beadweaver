@@ -8,7 +8,9 @@
  *
  *   node kit/test/test-submit.js
  *
- * Contract: beadweaver docs/design/conventions.md (Handoff metadata, dispatch-human on manual claims, Submitted).
+ * Contract: beadweaver docs/design/conventions.md (Handoff metadata, Manual claims join the lifecycle, Submit). Since
+ * bw-eptd.6 Submit only writes the handoff: the claim already made the bead dispatch-running, and a fresh handoff is
+ * what the extension verifies, whatever the bead's label.
  */
 
 const { execFileSync } = require('child_process');
@@ -87,12 +89,13 @@ function handoffFile(h) {
 
 const submit = (b, h, sid = b.sid) => run('bd-submit.js', sid, [b.id, handoffFile(h)], b.wt);
 
-/** Nothing about the bead changed: still owned, human-labelled, no handoff keys. */
+const dispatchLabels = (bead) => (bead.labels || []).filter((l) => l.startsWith('dispatch-')).sort();
+
+/** Nothing about the bead changed: still owned, still dispatch-running, no handoff keys. */
 function assertUntouched(b) {
   const bead = showBead(b.id);
   assert.strictEqual(bead.metadata.claude_session_id, b.sid, 'still owned');
-  assert.ok((bead.labels || []).includes('dispatch-human'), JSON.stringify(bead.labels));
-  assert.ok(!(bead.labels || []).includes('dispatch-submitted'), JSON.stringify(bead.labels));
+  assert.deepStrictEqual(dispatchLabels(bead), ['dispatch-running']);
   assert.strictEqual(bead.metadata.handoff_at, undefined);
   assert.strictEqual(bead.metadata.outcome, undefined);
 }
@@ -155,15 +158,15 @@ function teardown() {
 function main() {
   setup();
   try {
-    record('1. a valid done handoff: keys and handoff_at written, dispatch-human swapped for dispatch-submitted, ownership cleared', () => {
+    record('1. a valid done handoff: keys and handoff_at written, no label added or removed, ownership cleared', () => {
       const b = claimed();
-      assert.ok(showBead(b.id).labels.includes('dispatch-human'));
+      assert.deepStrictEqual(dispatchLabels(showBead(b.id)), ['dispatch-running']);
       const r = submit(b, validHandoff());
       assert.strictEqual(r.code, 0, r.out);
       const bead = showBead(b.id);
-      assert.ok(bead.labels.includes('dispatch-submitted'), JSON.stringify(bead.labels));
-      assert.ok(!bead.labels.includes('dispatch-human'), JSON.stringify(bead.labels));
+      assert.deepStrictEqual(dispatchLabels(bead), ['dispatch-running'], 'Submit adds no label: still dispatch-running');
       assert.strictEqual(bead.metadata.claude_session_id, undefined);
+      assert.strictEqual(bead.metadata.dispatch_session, b.sid, "the claim's dispatch_session stays");
       assert.strictEqual(bead.metadata.outcome, 'done');
       assert.strictEqual(bead.metadata.summary, 'Did it');
       assert.strictEqual(bead.metadata.handoff, 'Review the one file');
@@ -214,6 +217,15 @@ function main() {
       assert.notStrictEqual(r.code, 0, r.out);
       assert.match(r.out, /no commits/);
       assertUntouched(b);
+    });
+
+    record('3. refuses a bead that carries no dispatch-* label: nothing would verify its handoff', () => {
+      const b = claimed();
+      runBd(['update', b.id, '--remove-label', 'dispatch-running'], { cwd: sandbox });
+      const r = submit(b, validHandoff());
+      assert.notStrictEqual(r.code, 0, r.out);
+      assert.match(r.out, /dispatch-*/);
+      assert.strictEqual(showBead(b.id).metadata.handoff_at, undefined);
     });
 
     record('4. after a submit the stop guard lets the session end', () => {

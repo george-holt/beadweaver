@@ -58,7 +58,7 @@ The primary user is the author, acting as the human orchestrator (Gas City's *ma
 users broadly** remain an audience but a lower priority: the generic `bd` UI
 ([bd-ui.md](bd-ui.md)) and stranger-proofing (`bd` missing, no `.beads/`, multi-root, Cursor /
 Windsurf / VSCodium) are backlog. Design choices should not foreclose them — in particular the
-extension depends only on bead data, not on the bead-workflow kit's hooks (installed per repo; the kit's claim script, not the extension, adds `dispatch-human` — conventions.md).
+extension depends only on bead data, not on the bead-workflow kit's hooks (installed per repo; the kit's claim script, not the extension, stamps a manual claim `dispatch-running` — conventions.md).
 
 ## Rollout
 

@@ -34,7 +34,6 @@ const WHOSE_MOVE: Record<DispatchState, WhoseMove> = {
   retrying: 'system',
   verifying: 'system',
   merging: 'system',
-  submitted: 'system',
   parked: 'system',
   outside: 'outside',
 };

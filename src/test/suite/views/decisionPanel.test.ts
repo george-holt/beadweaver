@@ -5,7 +5,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { Issue } from '../../../backend/types';
 import { AcceptAndDeferResult, MergeResult, RejectResult, SetAsideResult } from '../../../dispatch/actions';
-import { RelaunchResult, ResumeResult, TakeoverResult } from '../../../dispatch/launcher';
+import { RelaunchResult, ResumeResult } from '../../../dispatch/launcher';
 import { DecisionActions, DecisionPanel, DECISION_PANEL_VIEW_TYPE } from '../../../views/decisionPanel';
 import { settledAt } from '../waitFor';
 
@@ -64,10 +64,6 @@ function fakeActions(): DecisionActions & { calls: string[] } {
       calls.push(`sendBack ${id} ${text}`);
       return { resumed: true };
     },
-    async attach(id): Promise<TakeoverResult> {
-      calls.push(`takeOver ${id}`);
-      return { tookOver: true };
-    },
     async setAside(id): Promise<SetAsideResult> {
       calls.push(`setAside ${id}`);
       return { setAside: true, kind: 'later' };
@@ -118,7 +114,7 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     assert.ok(html.includes('id="dx-note"'), 'note field offered');
   });
 
-  test('a Failed bead renders the failed check with its detail, offers Retry, Send back, Take over and Set aside, and offers no Merge action', async () => {
+  test('a Failed bead renders the failed check with its detail, offers Retry, Send back and Set aside (no Take over, bw-eptd.6), and offers no Merge action', async () => {
     const { panel } = open(issue('bw-f', FAILED), fakeActions());
     await sleep(80);
     const html = panel.panel.webview.html;
@@ -126,7 +122,7 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     assert.ok(html.includes('TypeError: boom at thing.ts:5'), 'full detail shown');
     assert.ok(html.includes('id="btn-retry"'), 'Retry offered');
     assert.ok(html.includes('id="btn-sendback"'), 'Send back offered');
-    assert.ok(html.includes('id="btn-takeover"'), 'Take over offered');
+    assert.ok(!html.includes('id="btn-takeover"'), 'Take over is gone');
     assert.ok(html.includes('id="btn-setaside"'), 'Set aside offered');
     assert.ok(!html.includes('id="btn-merge"'), 'Merge not offered');
     assert.ok(!html.includes('id="btn-defer"'), 'Accept and defer not offered');
@@ -314,7 +310,7 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     }
   });
 
-  test('Failed-state buttons call Retry, Send back, Take over and Set aside', async () => {
+  test('Failed-state buttons call Retry, Send back and Set aside; Take over is gone (bw-eptd.6)', async () => {
     const actions = fakeActions();
     const { panel, reports } = open(issue('bw-f', FAILED), actions);
     await sleep(80);
@@ -322,7 +318,7 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     await panel.handleMessage({ type: 'sendBack', reason: 'try again' });
     await panel.handleMessage({ type: 'takeOver' });
     await panel.handleMessage({ type: 'setAside' });
-    assert.deepStrictEqual(actions.calls, ['retry bw-f', 'sendBack bw-f try again', 'takeOver bw-f', 'setAside bw-f']);
-    assert.strictEqual(reports.length, 4);
+    assert.deepStrictEqual(actions.calls, ['retry bw-f', 'sendBack bw-f try again', 'setAside bw-f']);
+    assert.strictEqual(reports.length, 3);
   });
 });

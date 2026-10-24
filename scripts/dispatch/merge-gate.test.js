@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { targetIds, decide, hookOutput } = require('./merge-gate.js');
+const { targetIds, decide, hookOutput, noBranchWork } = require('./merge-gate.js');
 
 const passed = JSON.stringify({ passed: true, label: 'dispatch-needs-merge', checks: [], at: 'x' });
 const failed = JSON.stringify({ passed: false, label: 'dispatch-failed', reason: 'r', checks: [], at: 'x' });
@@ -56,27 +56,39 @@ test('allows a bead that was never dispatched', () => {
 
 const sling = '2026-10-05T12:00:00.000Z/r2';
 
-test('allows a dispatch-human bead with no sling record (a manual /bead claim)', () => {
-  assert.strictEqual(decide({ id: 'bw-abcd', labels: ['dispatch-human'], metadata: {} }).allow, true);
-  assert.strictEqual(decide({ id: 'bw-abcd', labels: ['dispatch-human'] }).allow, true);
+// bw-eptd.6: dispatch-human is gone. A manual /bead claim is dispatch-running like a slung bead, so it is gated the
+// same way: closed only once verify passed -- unless it has no branch work at all, so nothing to verify or merge.
+test('a manual /bead claim (dispatch-running, no sling record) with branch work is gated until verify passes', () => {
+  const m = { dispatch_session: 's1', git_branch: 'bead/bw-abcd', git_worktree_path: '/w' };
+  const d = decide({ id: 'bw-abcd', labels: ['dispatch-running'], metadata: m });
+  assert.strictEqual(d.allow, false);
+  assert.strictEqual(d.rule, 'verify-not-passed');
+  assert.strictEqual(decide({ id: 'bw-abcd', labels: ['dispatch-needs-merge'], metadata: { ...m, verify: passed } }).allow, true);
+});
+
+test('a dispatch-running bead with no branch work closes directly (main() supplies the fact from git); deny is the default', () => {
+  const bead = { id: 'bw-abcd', labels: ['dispatch-running'], metadata: { git_branch: 'bead/bw-abcd', git_worktree_path: '/w' } };
+  assert.strictEqual(decide(bead, { branchHasNoWork: true }).allow, true);
+  assert.strictEqual(decide(bead, { branchHasNoWork: false }).allow, false);
+  assert.strictEqual(decide(bead).allow, false);
+});
+
+test('noBranchWork: no git_branch recorded at all (a lazy manual claim never edited) means nothing to merge', () => {
+  assert.strictEqual(noBranchWork({ id: 'bw-abcd', metadata: { git_repo_root: '/r' } }), true);
+  assert.strictEqual(noBranchWork({ id: 'bw-abcd' }), true);
+  assert.strictEqual(noBranchWork({ id: 'bw-abcd', metadata: { git_branch: 'bead/bw-abcd', git_worktree_path: path.join(__dirname, 'no-such-dir') } }), false);
+});
+
+test('a legacy dispatch-human label is gated like any other dispatch-* label', () => {
+  assert.strictEqual(decide({ id: 'bw-abcd', labels: ['dispatch-human'], metadata: { git_branch: 'bead/bw-abcd' } }).allow, false);
 });
 
 test('denies a bead with a sling record and no verify pass, whatever its label', () => {
-  for (const labels of [['dispatch-human'], ['dispatch-running'], [], ['other']]) {
-    const d = decide({ id: 'bw-abcd', labels, metadata: { dispatch_sling: sling } });
+  for (const labels of [['dispatch-running'], [], ['other']]) {
+    const d = decide({ id: 'bw-abcd', labels, metadata: { dispatch_sling: sling, git_branch: 'bead/bw-abcd' } });
     assert.strictEqual(d.allow, false, JSON.stringify(labels));
     assert.match(d.reason, /bw-abcd/);
   }
-});
-
-test('a taken-over bead (dispatch-human + sling) stays gated until verify passes', () => {
-  const m = { dispatch_sling: sling };
-  assert.strictEqual(decide({ id: 'bw-abcd', labels: ['dispatch-human'], metadata: { ...m, verify: failed } }).allow, false);
-  assert.strictEqual(decide({ id: 'bw-abcd', labels: ['dispatch-human'], metadata: { ...m, verify: passed } }).allow, true);
-});
-
-test('dispatch-human alongside another dispatch-* label is still gated by that label', () => {
-  assert.strictEqual(decide({ id: 'bw-abcd', labels: ['dispatch-human', 'dispatch-failed'], metadata: {} }).allow, false);
 });
 
 test('hookOutput is a PreToolUse deny envelope, with a rule id appended', () => {

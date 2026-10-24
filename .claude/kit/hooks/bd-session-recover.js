@@ -30,6 +30,17 @@ const path = require('path');
 const crypto = require('crypto');
 const { checkWorkspace, ownedIssues, readStdinJson, getSessionId, runBd } = require('./lib/bd-common');
 const { getRepoRoot, branchExists } = require('./lib/git-workspace');
+const {
+  classifyStoreError,
+  databaseCheck,
+  emptyStoreCheck,
+  emptyStoreWarning,
+  keepServerLog,
+  missingDatabaseName,
+  missingDatabaseWarning,
+  preserveExport,
+  RECOVERY,
+} = require('./lib/store-health');
 
 const STALE_PUSH_MS = 24 * 60 * 60 * 1000;
 const STALE_UNPUSHED_MS = 24 * 60 * 60 * 1000;
@@ -117,6 +128,53 @@ function checkRemotes(cwd) {
     `Trust-base warning: this workspace has ${missing.join(' and ')}. ` +
     'A fresh clone legitimately starts without a Dolt remote; if this is not that, configure it now.'
   );
+}
+
+/*
+ * bw-tcdq: the database bd will open must exist on disk. In embedded mode bd
+ * reads a removed database back as an empty store with exit 0, so without
+ * this the first sign is an empty `bd ready`; in server mode every call fails
+ * "not found" and sessions read that as an ordinary bd error. Reads only `bd
+ * where` and metadata.json -- no server start, no network.
+ */
+function checkDatabasePresent(cwd) {
+  let whereOut;
+  try {
+    whereOut = runBd(['where', '-C', cwd]).out;
+  } catch {
+    return null; // bd where itself failed -- not this check's question
+  }
+  const check = databaseCheck(whereOut);
+  if (check && check.missing) return missingDatabaseWarning(check);
+  if (!check) return null; // a remote store, or unknown: nothing on disk to compare
+
+  // Present on disk, but possibly re-created empty by an earlier bd call (embedded mode does).
+  const beadsDir = whereOut.split(/\r?\n/)[0].trim();
+  let empty;
+  try {
+    empty = emptyStoreCheck(beadsDir, runBd(['count', '--json', '--readonly', '-C', cwd]).out);
+  } catch {
+    return null; // a failing count is the ownership query's to classify below
+  }
+  if (!empty) return null;
+  const key = crypto.createHash('sha1').update(beadsDir.toLowerCase()).digest('hex').slice(0, 16);
+  return emptyStoreWarning(empty, preserveExport(beadsDir, path.join(__dirname, 'state', `dolt-logs-${key}`)));
+}
+
+/*
+ * bw-tcdq: archive the Dolt server log before this hook's own bd calls can
+ * auto-start (and so possibly truncate) it -- the same archive the Stop hook
+ * (bd-dolt-autopush.js) appends to, under state/dolt-logs-<key>/.
+ */
+function keepWorkspaceServerLog(cwd) {
+  try {
+    const workspace = runBd(['where', '-C', cwd]).out.split(/\r?\n/)[0].trim();
+    if (!workspace) return;
+    const key = crypto.createHash('sha1').update(workspace.toLowerCase()).digest('hex').slice(0, 16);
+    keepServerLog(path.join(workspace, 'dolt-server.log'), path.join(__dirname, 'state', `dolt-logs-${key}`));
+  } catch {
+    /* best effort: archiving never blocks a session start */
+  }
 }
 
 /* 'master' if it exists, else 'main', else null -- same candidates and order as
@@ -226,6 +284,11 @@ function main() {
 
   const contexts = [];
 
+  keepWorkspaceServerLog(cwd);
+
+  const missingWarning = checkDatabasePresent(cwd);
+  if (missingWarning) contexts.push(missingWarning);
+
   const remoteWarning = checkRemotes(cwd);
   if (remoteWarning) contexts.push(remoteWarning);
 
@@ -239,8 +302,23 @@ function main() {
     let issues = [];
     try {
       issues = ownedIssues(sessionId, cwd);
-    } catch {
+    } catch (e) {
       issues = [];
+      // A store bd cannot open is named here, distinctly, rather than read as "owns nothing".
+      const text = `${e.stderr || ''} ${e.message || ''}`;
+      const kind = classifyStoreError(text);
+      if (kind === 'database-missing' && !missingWarning) {
+        contexts.push(
+          `Bead store warning: bd reports this project's Dolt database "${missingDatabaseName(text)}" not found on the server it connected to ` +
+            '(the server is up but serving a store without it). This is not "server down". ' +
+            `${RECOVERY} First run \`bd dolt status\` to see which data directory the server is serving.`
+        );
+      } else if (kind === 'unreachable') {
+        contexts.push(
+          'Bead store warning: the Dolt server is unreachable (server down, not a missing database). ' +
+            'Repair: `bd dolt start`, then `bd dolt status`.'
+        );
+      }
     }
 
     if (issues.length > 0) {

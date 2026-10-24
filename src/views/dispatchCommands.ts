@@ -2,13 +2,11 @@ import * as vscode from 'vscode';
 import { BatchSlingResult, DEFER_UNTIL, DispatchActions, SetAsideChoice } from '../dispatch/actions';
 import {
   LABEL_CLEANUP_PENDING,
-  LABEL_HUMAN,
   LABEL_MERGING,
   LABEL_NEEDS_MERGE,
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
-  LABEL_SUBMITTED,
   LABEL_VERIFYING,
   LABEL_WAITING,
   LEGACY_LABEL_FAILED,
@@ -155,11 +153,10 @@ const RANK_KEY = 'ranking.epicMode';
 
 const NOTHING: Record<CandidateKind, string> = {
   sling: 'No eligible beads to sling.',
-  attach: 'No bead has a session to attach to or a decision waiting to take over.',
+  startSession: 'No eligible bead to start a session on.',
   stop: 'No bead is in session.',
   relaunch: 'No bead is session-lost.',
   verifyNow: 'No bead has ended without a handoff.',
-  handBackToSystem: 'No bead is taken over.',
   setAside: 'No bead is waiting on you to set aside.',
   answer: 'No bead is waiting on an answer or has a failed verify.',
   sendBack: 'No bead is ready to merge.',
@@ -170,7 +167,7 @@ const NOTHING: Record<CandidateKind, string> = {
   diff: 'No bead is ready to merge.',
   approve: 'No drafts to approve.',
   show: 'No beads.',
-  confirmAlreadyMerged: 'No bead waiting on a failure, nor dispatch-human, to confirm.',
+  confirmAlreadyMerged: 'No bead waiting on a failure to confirm.',
   confirmMergedUnverified: 'No bead is merged, unverified.',
   showSession: 'No bead has a session to show.',
   hideSession: 'No bead has a live session to hide.',
@@ -200,8 +197,6 @@ const LABEL_CONFLICT_MEANING: Record<string, string> = {
   [LEGACY_LABEL_NEEDS_INPUT]: 'the session stopped to ask a question (before bw-eptd.3)',
   [LEGACY_LABEL_FAILED]: 'the session ended without finishing (before bw-eptd.3)',
   [LABEL_NEEDS_MERGE]: 'finished and verified, waiting on a human to merge',
-  [LABEL_HUMAN]: 'handed to a human to finish',
-  [LABEL_SUBMITTED]: 'a manual session handed it to the system; verify starts at once',
   [LABEL_QUEUED]: 'slung, waiting for a session slot',
   [LABEL_RETRYING]: 'a check failed; the failure went back to its session',
   [LABEL_MERGING]: 'in the merge queue',
@@ -446,13 +441,10 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         },
       );
     }),
-    reg('takeOverBead', async (arg?: BeadArg) => {
-      const id = await pick(arg, 'attach', 'Take over which bead?');
+    reg('startSessionBead', async (arg?: BeadArg) => {
+      const id = await pick(arg, 'startSession', 'Start a session on which bead?');
       if (id) {
-        await run('Not taken over:', id, async () => {
-          const r = await actions.attach(id);
-          return r.tookOver ? { ok: true } : { ok: false, message: r.message };
-        });
+        await run('Session not started:', id, async () => slingResult(await actions.startSession(id)));
       }
     }),
     reg('showSessionBead', async (arg?: BeadArg) => {
@@ -499,15 +491,6 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         await runPending('verify', 'Not verified:', id, async () => {
           const r = await actions.verifyNow(id);
           return r.verified ? { ok: true } : { ok: false, message: r.message };
-        });
-      }
-    }),
-    reg('handBackToSystemBead', async (arg?: BeadArg) => {
-      const id = await pick(arg, 'handBackToSystem', 'Hand back to system which bead?');
-      if (id) {
-        await run('Not handed back:', id, async () => {
-          const r = await actions.handBackToSystem(id);
-          return r.handedBack ? { ok: true } : { ok: false, message: r.message };
         });
       }
     }),

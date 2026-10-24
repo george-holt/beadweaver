@@ -8,10 +8,10 @@
  */
 
 import { Issue } from '../backend/types';
-import { LABEL_CLEANUP_PENDING, LABEL_MERGING, LABEL_PARKED, LABEL_RETRYING, LABEL_RUNNING, LABEL_SUBMITTED, LABEL_VERIFYING } from './conventions';
+import { LABEL_CLEANUP_PENDING, LABEL_MERGING, LABEL_PARKED, LABEL_RETRYING, LABEL_RUNNING } from './conventions';
 import type { EventSink } from './events';
 import { QueueOutcome } from './mergeQueue';
-import { Proposal, reconcileBead } from './reconcile';
+import { Proposal, reconcileBead, verifyOwed } from './reconcile';
 
 /**
  * One in-flight session-end per bead id, shared by every path that ends a session (the terminal
@@ -234,12 +234,12 @@ export class Reconciler {
       }
     }
 
-    // First sighting of every running bead as not live (and every verifying bead, live or not: a verify is not a session)
-    // is recorded before anything is evaluated, so activation counts as one.
+    // First sighting of every running bead as not live, and of every bead owed a verify (bw-eptd.6: a fresh handoff or
+    // an unfinished verify, live or not), is recorded before anything is evaluated, so activation counts as one.
     for (const i of issues) {
       const labels = i.labels ?? [];
       const held = labels.includes(LABEL_RUNNING) || labels.includes(LABEL_RETRYING);
-      if (i.status !== 'closed' && ((held && !live.has(i.id)) || labels.includes(LABEL_VERIFYING))) {
+      if (i.status !== 'closed' && ((held && !live.has(i.id)) || verifyOwed(i))) {
         if (!this.notLiveSince.has(i.id)) {
           this.notLiveSince.set(i.id, now);
         }
@@ -450,12 +450,11 @@ export class Reconciler {
 
     this.ports.log(`${id}: applying ${proposal.kind}`);
     try {
-      if (proposal.kind === 'verify-lost-session' || proposal.kind === 'resume-verify' || proposal.kind === 'submitted-verify') {
+      if (proposal.kind === 'verify-handoff') {
         await this.ports.endSession(id);
         const after = await this.ports.show(id);
-        const stuck = [LABEL_RUNNING, LABEL_VERIFYING, LABEL_SUBMITTED].find((l) => (after.labels ?? []).includes(l));
-        if (stuck) {
-          this.fail(after, `the session end left it ${stuck} (verify did not run or did not finish)`);
+        if (verifyOwed(after)) {
+          this.fail(after, 'the verify left it still owed one (verify did not run or did not finish)');
           return;
         }
       } else if (proposal.kind === 'retry-cleanup') {

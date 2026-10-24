@@ -464,8 +464,8 @@ re-derives on a snapshot change, a session change or a settings change. The tree
   `beadweaver.dispatch.staleAfterDays`. Order: state, then priority, then id.
 - **Commands**, each usable from the palette with no webview open (a ranked QuickPick over the model's
   candidates, or the tree item's own bead): Sling Next Eligible Bead (`slingNext`), Sling Bead…
-  (`launchBead`), Take Over Bead (`takeOverBead`), Relaunch… (`relaunchBead`), Hand Back to System
-  (`handBackToSystemBead`), Set Aside… (`setAsideBead`), Answer Questions… (`answerQuestion`), Send Back… (`sendBackBead`), Connect to Session…
+  (`launchBead`), Start Session (`startSessionBead`, bw-eptd.6: Take Over and Hand Back to System are gone), Relaunch… (`relaunchBead`),
+  Set Aside… (`setAsideBead`), Answer Questions… (`answerQuestion`), Send Back… (`sendBackBead`), Connect to Session…
   (`connectBead`), Show Bead… (`showBead`), Refresh (`refreshDispatch`). The UI verb is Sling; the
   command ids of the first two did not change. All writes go through `DispatchActions`
   ([actions.ts](../../src/dispatch/actions.ts)).
@@ -479,7 +479,7 @@ re-derives on a snapshot change, a session change or a settings change. The tree
   [conventions.md](conventions.md#resume-and-connect-bw-rdcs8).
 - **Hand back (to the queue) no longer exists** (bw-rdcs.9): *Hand back to system* returns a taken-over bead to the
   dispatcher and verifies it, and *Set aside…* makes the human choose later (`bd defer`) or never wanted (closed as won't do); see
-  [conventions.md](conventions.md#ownership-verbs-take-over-stop-hand-back-to-system-set-aside-bw-rdcs9-bw-vbvr).
+  [conventions.md](conventions.md#ownership-verbs-start-session-stop-set-aside-bw-rdcs9-bw-vbvr-bw-eptd6).
 
 The Queue editor tab (`beadweaver.openQueue`, `QueuePanel`, `renderQueue`) and `buildQueue` are
 retired. *(not built)*: the "show more" paging past 50 rows (dispatch-views.md R5) and a score.
@@ -528,9 +528,9 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
   grouped Eligible (ranked), In flight, Gated, Blocked, Draft and deferred. The selected row expands in place
   (bw-pqcq; the graph shows the same as a popover beside the card, without the buttons): type/epic, priority
   with inheritance, the gate strip (deps, label, criteria), the reason, the unblock path (Start now, In
-  flight, Gated, Also blocked), and the action that names the fix, then Open details, which opens the bead tab. Fixes by state: In session → Attach (only with a registered session terminal, bw-zfkb.5) and View output (never Connect…: Connect is refused while the session is live); Session lost →
-  Relaunch, View output, Connect…, Set aside…; Needs input → Answer questions…, Take over, Connect…, Set aside…; Failed → Open handoff, Answer
-  questions…, Take over, Connect…, Set aside…; Ready to merge → Merge, Merge…, Open diff, Send back…, Take over, Connect…, Set aside…; Yours → Hand back to system, Open terminal, Set aside…; eligible → Sling now; gated → Write acceptance criteria or
+  flight, Gated, Also blocked), and the action that names the fix, then Open details, which opens the bead tab. Fixes by state: In session → Stop and View output (Show session reaches its terminal; Attach is gone, bw-eptd.6) (never Connect…: Connect is refused while the session is live); Session lost →
+  Relaunch, View output, Connect…, Set aside…; Needs input → Answer questions…, Connect…, Set aside…; Failed → Open handoff, Answer
+  questions…, Connect…, Set aside…; Ready to merge → Merge, Merge…, Open diff, Send back…, Connect…, Set aside…; Yours (legacy) → Set aside…; eligible → Sling now, Start session; gated → Write acceptance criteria or
   Resolve: *label*; blocked → Open *blocker*; draft → Approve in Drafts.
 - **Width:** two columns (epic list, centre); one below about 1100 px, where the epic list becomes a dropdown
   (bw-pqcq; see [dispatch-views.md's "Proposed sidebar grouping"](dispatch-views.md#proposed-sidebar-grouping)).

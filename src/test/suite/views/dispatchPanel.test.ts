@@ -162,10 +162,8 @@ suite('DispatchPanel', () => {
       store.select(id);
       await panel.handleMessage({ type: 'action', kind, id });
     };
-    await run('bw-input', 'attach');
     await run('bw-lost', 'relaunch');
     await run('bw-lost', 'setAside');
-    await run('bw-yours', 'handBackToSystem');
     await run('bw-input', 'answer');
     await run('bw-merge', 'merge');
     await run('bw-merge', 'mergeReview');
@@ -176,10 +174,8 @@ suite('DispatchPanel', () => {
     await run('bw-noac', 'openDetails');
     await run('bw-draft', 'openDrafts');
     assert.deepStrictEqual(executed, [
-      { command: 'beadweaver.takeOverBead', args: ['bw-input'] },
       { command: 'beadweaver.relaunchBead', args: ['bw-lost'] },
       { command: 'beadweaver.setAsideBead', args: ['bw-lost'] },
-      { command: 'beadweaver.handBackToSystemBead', args: ['bw-yours'] },
       { command: 'beadweaver.answerQuestion', args: ['bw-input'] },
       { command: 'beadweaver.mergeBead', args: ['bw-merge'] },
       { command: 'beadweaver.mergeReviewBead', args: ['bw-merge'] },

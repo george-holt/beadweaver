@@ -33,7 +33,7 @@ import { TraceView, buildTraceView } from './rootCause';
  * hold a slot), and verifying is the refinery checkout's checks running after the session that
  * made the branch has already exited.
  */
-const HATCHED: readonly DispatchState[] = ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'queued', 'verifying', 'merging', 'submitted', 'cleanup-pending', 'parked'];
+const HATCHED: readonly DispatchState[] = ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'queued', 'verifying', 'merging', 'cleanup-pending', 'parked'];
 const HELD: readonly DispatchState[] = ['in-session', ...HATCHED, 'outside'];
 
 /** The tile label for every state (§4.1 for the held ones): `STATE_PRESENTATION`'s word, the one
@@ -66,7 +66,6 @@ export const STATE_MEANING: Record<DispatchState, string> = {
   retrying: 'a check failed; the failure went back to its session',
   verifying: 'the session has ended; its checks are running before it can merge',
   merging: 'in the merge queue',
-  submitted: 'a manual session handed it to the system; verify starts at once',
   'cleanup-pending': 'merged, but its worktree or branch is still there — needs you',
   parked: 'tests already fail on main; parked until main changes',
   draft: 'a draft, not queued until approved',
@@ -218,7 +217,7 @@ export interface BeadRow {
 }
 
 /** What the bead column can ask the host to do. */
-export type ActionKind = 'sling' | 'attach' | 'stop' | 'relaunch' | 'verifyNow' | 'handBackToSystem' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'mergeReview' | 'viewDecision' | 'connect' | 'viewOutput' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select' | 'hold' | 'releaseHold';
+export type ActionKind = 'sling' | 'startSession' | 'stop' | 'relaunch' | 'verifyNow' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'mergeReview' | 'viewDecision' | 'connect' | 'viewOutput' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select' | 'hold' | 'releaseHold';
 
 export interface PanelAction {
   kind: ActionKind;
@@ -854,8 +853,6 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
       return 'The session has ended; its checks are running before it can merge';
     case 'merging':
       return 'In the merge queue';
-    case 'submitted':
-      return 'A manual session handed it to the system; verify starts at once';
     case 'cleanup-pending':
       return 'Merged, but its worktree or branch has not been removed';
     case 'parked':
@@ -908,16 +905,16 @@ function fixLabel(b: DispatchItem): string | undefined {
   return primary ? `${primary.label}, frees ${b.opens.length}` : undefined;
 }
 
-/** `VERB_TABLE`'s kind, per state, to the inspector's own wording; `attach`'s varies by state (`attachLabel`). */
-const PANEL_LABEL: Record<Exclude<PanelAction['kind'], 'attach' | 'viewOutput' | 'openDetails' | 'openDrafts' | 'select'>, string> = {
+/** `VERB_TABLE`'s kind, per state, to the inspector's own wording. */
+const PANEL_LABEL: Record<Exclude<PanelAction['kind'], 'viewOutput' | 'openDetails' | 'openDrafts' | 'select'>, string> = {
   sling: 'Sling now',
+  startSession: 'Start session',
   stop: 'Stop',
   merge: 'Merge',
   mergeReview: 'Merge…',
   viewDecision: 'View decision…',
   openDiff: 'Open diff',
   sendBack: 'Send back…',
-  handBackToSystem: 'Hand back to system',
   relaunch: 'Relaunch',
   verifyNow: 'Verify now',
   answer: 'Input needed…',
@@ -927,17 +924,12 @@ const PANEL_LABEL: Record<Exclude<PanelAction['kind'], 'attach' | 'viewOutput' |
   releaseHold: 'Release hold',
 };
 
-/** `attach` (`beadweaver.takeOverBead`) means something different depending on who already has the bead. */
-function attachLabel(state: DispatchState): string {
-  return state === 'yours' ? 'Open terminal' : state === 'in-session' ? 'Attach' : 'Take over';
-}
-
 /** `VERB_TABLE`'s entries offered in `i.state`, in the inspector's own order (its first button is primary). */
 export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean; terminal?: boolean; manualClaim?: boolean; onHold?: boolean; stalled?: boolean }): PanelAction[] {
   const stalled = i.stalled === true && i.endedNoHandoff !== true;
   return VERB_TABLE.filter((v) => verbOffered(v, i.state, i.endedNoHandoff, i.terminal, i.manualClaim, i.onHold, stalled)).map((v) => ({
     kind: v.kind,
-    label: v.kind === 'attach' ? attachLabel(i.state) : PANEL_LABEL[v.kind as keyof typeof PANEL_LABEL],
+    label: PANEL_LABEL[v.kind as keyof typeof PANEL_LABEL],
   }));
 }
 
@@ -985,7 +977,6 @@ export function actionsOf(i: DispatchItem): PanelAction[] {
     case 'queued':
     case 'verifying':
     case 'merging':
-    case 'submitted':
       return [holdAction(i)];
     case 'cleanup-pending':
       // Only ever a closed bead (heldStateOf): not holdable (HOLDABLE_STATES excludes it).
