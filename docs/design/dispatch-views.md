@@ -552,8 +552,8 @@ own work-type issues and `now`, wired into `derive` ([dispatch.ts](../../src/dis
 -- into one more lifecycle-shaped node, each row's description reading "Closed ‹age› · unblocked
 ‹n›". `ActiveBeadsTreeProvider` ([dispatchTrees.ts](../../src/views/dispatchTrees.ts)) appends it
 after `ACTIVE_BEADS_NODE_ORDER`'s own groups rather than folding it into that order -- a closed
-bead has no `ActiveBeadsNode` of its own -- so it is always last, and omitted outright when the
-landed model is empty.
+bead has no `ActiveBeadsNode` of its own -- so it is always last. When the landed model is empty
+`landedNode` returns undefined and the tree shows "Landed (0)" in its place (bw-nzzt.6, below).
 
 **Built (bw-kbyk):** Active Beads always shows all seven lifecycle nodes, in
 `ACTIVE_BEADS_NODE_ORDER`, whatever the bead states: an empty one reads "‹Label› (0)" with its
@@ -566,7 +566,20 @@ jump as beads move between states. `ActiveBeadsTreeProvider.getChildren`
 expansion and selection survive a node going from 0 to n and back. Needs you reads "Needs you (0)"
 when nothing waits on you and no ask is pending. Once a model is loaded the pane is never empty, so
 the old "Nothing in flight." row is gone; "Reading beads…" and the backend error messages are
-unchanged. Landed is unchanged: it shows only when something landed.
+unchanged. (Needs you's sub-groups and Landed followed in bw-nzzt.6, below.)
+
+**Built (bw-nzzt.6):** the rest of the pane stops appearing and disappearing too (user direction
+2026-10-24: these categories never disappear; not a setting). Needs you always holds Answer, Check
+on it and Tidy up, in `FIRST_MOVE_ORDER`: an empty sub-group reads "‹Label› (0)" with no expand
+arrow, so "Needs you (0)" itself is expanded over three "(0)" rows rather than childless. Landed
+always shows, last: "Landed (4h)" with its rows as before when something landed in the window, and
+"Landed (0)" with no arrow when nothing did -- a zero count, like every other empty node, rather than
+the window, since there is nothing in it to time. Both are filled in by
+`ActiveBeadsTreeProvider.getChildren` ([dispatchTrees.ts](../../src/views/dispatchTrees.ts)), not in
+the shared functions: `activeBeadsNeedsYouChildren` still returns only the non-empty sub-groups,
+because the Now view ([nowModel.ts](../../src/views/nowModel.ts)) reads it too, and `landedNode` still
+returns undefined when nothing landed. Tree ids are `needsyou.move.‹move›` and `active.landed`
+whether empty or not, so expansion and selection survive 0 → n → 0.
 
 - **Width.** The prototype assumes `min-width: 1480px`. An editor tab is often 900–1200 px.
   Two columns (bw-pqcq): the epic list and the centre, which takes the rest; below about 1100 px the epic

@@ -283,9 +283,9 @@ function landedBeadNode(l: LandedBead): BeadNode {
 
 /**
  * The Active Beads pane's own Landed node (bw-vkgh.4, parity with the Now view's Landed column,
- * bw-vkgh.2): last in order, omitted when the landed model is empty -- `dispatchTrees.ts` appends
+ * bw-vkgh.2): last in order, undefined when the landed model is empty -- `dispatchTrees.ts` appends
  * it after `ACTIVE_BEADS_NODE_ORDER`'s groups rather than folding it into that order, since a
- * closed bead has no `ActiveBeadsNode` of its own.
+ * closed bead has no `ActiveBeadsNode` of its own, and shows 'Landed (0)' in its place (bw-nzzt.6).
  */
 export function landedNode(model: DispatchModel): LandedNode | undefined {
   if (model.landed.length === 0) {

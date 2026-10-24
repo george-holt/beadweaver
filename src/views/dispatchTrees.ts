@@ -1,10 +1,10 @@
 import * as vscode from 'vscode';
 import { ACTIVE_BEADS_NODE_LABEL, ACTIVE_BEADS_NODE_ORDER, ActiveBeadsNode, activeBeadsGroupsOf } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
-import { ACTIVE_BEADS_NODE_ICON, ActiveBeadsGroupNode, activeBeadsNodes, BeadNode, DependencyGroupNode, dependencyNodes, DEFAULT_ISSUE_FILTER, EpicBand, EpicNode, epicBands, epicBeadNodes, ISSUE_STATUS_LABEL, ISSUE_STATUSES, ISSUE_TYPES, IssueFilter, issueFilterDescription, isIssueFilterActive, LandedNode, landedNode, noEpicBeadNodes, parseIssueFilter, PendingView } from './dispatchTreeModel';
+import { ACTIVE_BEADS_NODE_ICON, ActiveBeadsGroupNode, activeBeadsNodes, BeadNode, DependencyGroupNode, dependencyNodes, DEFAULT_ISSUE_FILTER, EpicBand, EpicNode, epicBands, epicBeadNodes, ISSUE_STATUS_LABEL, ISSUE_STATUSES, ISSUE_TYPES, IssueFilter, issueFilterDescription, isIssueFilterActive, LANDED_NODE_ICON, LandedNode, landedNode, noEpicBeadNodes, parseIssueFilter, PendingView } from './dispatchTreeModel';
 import { messageFor } from './backendMessages';
 import { PendingAsk } from '../dispatch/permissionBroker';
-import { activeBeadsNeedsYouChildren, AskNode, FirstMoveGroupNode, GUARD_FRICTION_ROW_ID } from './needsYouModel';
+import { activeBeadsNeedsYouChildren, AskNode, FIRST_MOVE_LABEL, FIRST_MOVE_ORDER, FirstMoveGroupNode, GUARD_FRICTION_ROW_ID } from './needsYouModel';
 import type { GuardFrictionAlert } from '../metrics/guardFriction';
 import type { DispatchModel } from '../dispatch/model/dispatch';
 import { menuFactsOf, treeMenuSuffix } from './beadContext';
@@ -316,7 +316,8 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
       return item;
     }
     if (isFirstMove(node)) {
-      const item = new vscode.TreeItem(node.label, vscode.TreeItemCollapsibleState.Expanded);
+      // An empty sub-group (bw-nzzt.6), like an empty lifecycle node, has nothing to expand.
+      const item = new vscode.TreeItem(node.label, node.children.length > 0 ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
       item.id = node.id;
       item.contextValue = 'statusGroup';
       return item;
@@ -364,23 +365,25 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
       return [{ message: error ? messageFor(error) : 'Reading beads…' }];
     }
     const needsYouIds = activeBeadsGroupsOf(model.items).find((g) => g.node === 'needsYou')?.ids ?? [];
-    const needsYouChildren = activeBeadsNeedsYouChildren(model, needsYouIds, this.asks?.pending(), this.pending, this.friction?.());
+    // bw-nzzt.6: Answer, Check on it and Tidy up always show, an empty one as '<Label> (0)' -- filled in here, not in
+    // the shared `activeBeadsNeedsYouChildren`, which the Now tab (nowModel.ts) reads for its non-empty groups only.
+    const present = activeBeadsNeedsYouChildren(model, needsYouIds, this.asks?.pending(), this.pending, this.friction?.());
+    const needsYouChildren = FIRST_MOVE_ORDER.map(
+      (m): FirstMoveGroupNode => present.find((g) => g.move === m) ?? { kind: 'firstMove', id: `needsyou.move.${m}`, move: m, label: `${FIRST_MOVE_LABEL[m]} (0)`, children: [] },
+    );
     const byNode = new Map<ActiveBeadsNode, ActiveBeadsGroupNode | NeedsYouLifecycleNode>(activeBeadsNodes(model, this.pending).map((g) => [g.activeNode, g]));
     // A pending ask can make Needs you non-empty even when its own bead's bucket is (its live, unstalled
     // session reads as Working): rebuilt from `needsYouChildren` directly, rather than trusting whatever
-    // (possibly absent, possibly placeholder) entry `activeBeadsNodes` produced for it.
-    if (needsYouChildren.length > 0) {
-      byNode.set('needsYou', {
-        kind: 'activeBeadsGroup',
-        id: 'active.needsYou',
-        activeNode: 'needsYou',
-        label: `${ACTIVE_BEADS_NODE_LABEL.needsYou} (${needsYouChildren.reduce((n, m) => n + m.children.length, 0)})`,
-        icon: ACTIVE_BEADS_NODE_ICON.needsYou,
-        children: needsYouChildren,
-      });
-    } else {
-      byNode.delete('needsYou');
-    }
+    // (possibly absent, possibly placeholder) entry `activeBeadsNodes` produced for it. Empty, it is
+    // 'Needs you (0)' over its three '(0)' sub-groups.
+    byNode.set('needsYou', {
+      kind: 'activeBeadsGroup',
+      id: 'active.needsYou',
+      activeNode: 'needsYou',
+      label: `${ACTIVE_BEADS_NODE_LABEL.needsYou} (${needsYouChildren.reduce((n, m) => n + m.children.length, 0)})`,
+      icon: ACTIVE_BEADS_NODE_ICON.needsYou,
+      children: needsYouChildren,
+    });
     // bw-kbyk: every lifecycle node always shows, an empty one as '<Label> (0)', so the rows below it don't jump
     // as beads move between states. Filled in here, not in the shared `activeBeadsGroupsOf`/`activeBeadsNodes`,
     // whose other callers (the badge, nowModel's in-flight list) want only the non-empty ones. Same id either way.
@@ -388,8 +391,9 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
       (n): ActiveBeadsGroupNode | NeedsYouLifecycleNode =>
         byNode.get(n) ?? { kind: 'activeBeadsGroup', id: `active.${n}`, activeNode: n, label: `${ACTIVE_BEADS_NODE_LABEL[n]} (0)`, icon: ACTIVE_BEADS_NODE_ICON[n], children: [] },
     );
-    const landed = landedNode(model);
-    const groups: (ActiveBeadsGroupNode | NeedsYouLifecycleNode | LandedNode)[] = landed ? [...lifecycleGroups, landed] : lifecycleGroups;
+    // bw-nzzt.6: Landed always shows too, last, an empty one as 'Landed (0)' (a count, like every other empty node).
+    const landed = landedNode(model) ?? { kind: 'landed', id: 'active.landed', label: 'Landed (0)', icon: LANDED_NODE_ICON, children: [] };
+    const groups: (ActiveBeadsGroupNode | NeedsYouLifecycleNode | LandedNode)[] = [...lifecycleGroups, landed];
     this.groups = groups;
     return groups;
   }

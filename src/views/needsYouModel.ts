@@ -301,7 +301,7 @@ export interface FirstMoveGroupNode {
   children: (NeedsYouChild | AskNode)[];
 }
 
-const FIRST_MOVE_ORDER: readonly NeedsYouFirstMove[] = ['answer', 'checkOnIt', 'tidyUp'];
+export const FIRST_MOVE_ORDER: readonly NeedsYouFirstMove[] = ['answer', 'checkOnIt', 'tidyUp'];
 
 /** The primary (non-`label-conflict`) `NeedsYouEntry` for each id, the one `activeNodeOf` itself resolved
  * the bead's `needsYou` bucket from -- a `label-conflict` entry is additive (`dispatch.ts`'s `needsYouOf`

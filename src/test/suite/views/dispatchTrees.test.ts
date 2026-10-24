@@ -289,7 +289,9 @@ suite('Active Beads tree: all seven lifecycle nodes, always (bw-kbyk)', () => {
     assert.deepStrictEqual(items.map((i) => i.label), ['Blocked (0)', 'Queued (0)', 'Working (0)', 'Verifying (0)', 'Needs you (0)', 'Ready to merge (0)', 'Merging (0)']);
     assert.deepStrictEqual(items.map((i) => i.id), ORDER.map((n) => `active.${n}`));
     for (const i of items) {
-      assert.strictEqual(i.collapsibleState, vscode.TreeItemCollapsibleState.None, String(i.label));
+      // bw-nzzt.6: an empty Needs you still has its three '(0)' sub-groups, so it alone keeps an arrow.
+      const state = i.id === 'active.needsYou' ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None;
+      assert.strictEqual(i.collapsibleState, state, String(i.label));
       assert.ok(i.iconPath instanceof vscode.ThemeIcon, String(i.label));
     }
   });
@@ -310,6 +312,103 @@ suite('Active Beads tree: all seven lifecycle nodes, always (bw-kbyk)', () => {
   test('AC5: before the model loads it still reads "Reading beads…"', () => {
     const tree = activeBeadsTree(emptyStore());
     assert.deepStrictEqual(tree.getChildren(), [{ message: 'Reading beads…' }]);
+  });
+});
+
+// bw-nzzt.6: Needs you's sub-groups and Landed never disappear either, an empty one as '(0)' with no arrow.
+suite('Active Beads tree: Needs you sub-groups and Landed, always (bw-nzzt.6)', () => {
+  const MOVES = ['answer', 'checkOnIt', 'tidyUp'];
+  const storeOf = (issues: ReturnType<typeof syntheticIssues>) =>
+    new DispatchStore(
+      { get: async () => issues, onDidChange: () => ({ dispose: () => undefined }) },
+      { liveSessions: () => [...LIVE_SESSIONS], onDidChange: () => undefined },
+      () => PREFS,
+    );
+  const needsYouOf = (tree: ActiveBeadsTreeProvider) =>
+    tree.getChildren().find((g): g is Extract<typeof g, { kind: 'activeBeadsGroup' }> => 'kind' in g && g.kind === 'activeBeadsGroup' && g.activeNode === 'needsYou')!;
+  const subGroupsOf = (tree: ActiveBeadsTreeProvider) =>
+    tree.getChildren(needsYouOf(tree)).filter((m): m is Extract<typeof m, { kind: 'firstMove' }> => 'kind' in m && m.kind === 'firstMove');
+  const recentlyClosed = () => bead('bw-landed', { status: 'closed', closedAt: new Date(Date.now() - 10 * 60 * 1000).toISOString() });
+
+  test('AC1/AC4: Answer, Check on it and Tidy up always show, in order, with stable ids, empty store or fixture', async () => {
+    for (const store of [storeOf([]), setupStore()]) {
+      await store.refresh();
+      const tree = activeBeadsTree(store);
+      const subGroups = subGroupsOf(tree);
+      assert.deepStrictEqual(subGroups.map((m) => m.move), MOVES);
+      assert.deepStrictEqual(subGroups.map((m) => tree.getTreeItem(m).id), MOVES.map((m) => `needsyou.move.${m}`));
+    }
+  });
+
+  test('AC2: an empty sub-group reads "<Label> (0)" with no arrow; Needs you (0) is Expanded to show them', async () => {
+    const store = storeOf([]);
+    await store.refresh();
+    const tree = activeBeadsTree(store);
+    const needsYou = tree.getTreeItem(needsYouOf(tree));
+    assert.strictEqual(needsYou.label, 'Needs you (0)');
+    assert.strictEqual(needsYou.collapsibleState, vscode.TreeItemCollapsibleState.Expanded);
+    const items = subGroupsOf(tree).map((m) => tree.getTreeItem(m));
+    assert.deepStrictEqual(items.map((i) => i.label), ['Answer (0)', 'Check on it (0)', 'Tidy up (0)']);
+    for (const i of items) {
+      assert.strictEqual(i.collapsibleState, vscode.TreeItemCollapsibleState.None, String(i.label));
+    }
+  });
+
+  test('AC2: a non-empty sub-group renders as before: "<Label> (n)", Expanded, its rows as children', async () => {
+    const store = setupStore();
+    await store.refresh();
+    const tree = activeBeadsTree(store);
+    const answer = subGroupsOf(tree).find((m) => m.move === 'answer')!;
+    assert.ok(answer.children.length > 0, 'the fixture has a bead to answer');
+    const item = tree.getTreeItem(answer);
+    assert.strictEqual(item.label, `Answer (${answer.children.length})`);
+    assert.strictEqual(item.collapsibleState, vscode.TreeItemCollapsibleState.Expanded);
+    assert.ok(tree.getChildren(answer).some((c) => 'id' in c && c.id === 'bw-input'));
+  });
+
+  test('AC3/AC4: with nothing landed, Landed still shows last as "Landed (0)", no arrow, id active.landed', async () => {
+    const store = setupStore();
+    await store.refresh();
+    assert.strictEqual(store.model!.landed.length, 0, 'the fixture has nothing landed');
+    const tree = activeBeadsTree(store);
+    const root = tree.getChildren();
+    const last = tree.getTreeItem(root[root.length - 1]);
+    assert.strictEqual(last.id, 'active.landed');
+    assert.strictEqual(last.label, 'Landed (0)');
+    assert.strictEqual(last.collapsibleState, vscode.TreeItemCollapsibleState.None);
+    assert.ok(last.iconPath instanceof vscode.ThemeIcon);
+    assert.strictEqual((last.iconPath as vscode.ThemeIcon).id, 'history');
+  });
+
+  test('AC3/AC4: with a landed bead, Landed renders as before: "Landed (4h)", Expanded, same id', async () => {
+    const store = storeOf([...syntheticIssues(), recentlyClosed()]);
+    await store.refresh();
+    const tree = activeBeadsTree(store);
+    const root = tree.getChildren();
+    const landed = root[root.length - 1];
+    const item = tree.getTreeItem(landed);
+    assert.strictEqual(item.id, 'active.landed');
+    assert.strictEqual(item.label, 'Landed (4h)');
+    assert.strictEqual(item.collapsibleState, vscode.TreeItemCollapsibleState.Expanded);
+    assert.deepStrictEqual(tree.getChildren(landed).map((c) => ('id' in c ? c.id : undefined)), ['bw-landed']);
+  });
+
+  test('every item in the empty tree still has a unique id', async () => {
+    const store = storeOf([]);
+    await store.refresh();
+    const tree = activeBeadsTree(store);
+    const ids: string[] = [];
+    const walk = (nodes: ReturnType<typeof tree.getChildren>): void => {
+      for (const n of nodes) {
+        const item = tree.getTreeItem(n);
+        ids.push(String(item.id));
+        if (item.collapsibleState === vscode.TreeItemCollapsibleState.Expanded) {
+          walk(tree.getChildren(n));
+        }
+      }
+    };
+    walk(tree.getChildren());
+    assert.strictEqual(new Set(ids).size, ids.length, JSON.stringify(ids));
   });
 });
 
