@@ -92,7 +92,8 @@ const bd = (cwd, ...args) => run(cwd, BD, args);
 function assertDemoWorkspace(target) {
   let ok = false;
   try {
-    ok = fs.existsSync(path.join(target, '.beads')) && /prefix:\s*demo\b/.test(bd(target, 'where'));
+    // `bd where` names the prefix only for an embedded store; a server-mode one (bw-tvbc) prints just the paths.
+    ok = fs.existsSync(path.join(target, '.beads')) && (/prefix:\s*demo\b/.test(bd(target, 'where')) || bd(target, 'config', 'get', 'issue_prefix').trim() === 'demo');
   } catch { /* falls through to the refusal */ }
   if (!ok) throw new Error(`${target} is not a bw-demo beads workspace (bd prefix \`demo\`); refusing to reset it`);
 }

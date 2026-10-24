@@ -22,6 +22,7 @@ const { tempWorkspace, removeTempWorkspace } = require('../../temp-workspace.js'
 const { assertNoSessionCommandOverride } = require('../../workspace-settings.js');
 const { resolveScreenEnv, getScreens, offscreenEnv } = require('../screen-helper.js');
 const { commitDispatchCommand } = require('./fixtures.js');
+const { timingShimDir, readCalls, shotTiming } = require('./bd-timing.js');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 
@@ -143,16 +144,19 @@ function git(cwd, ...args) {
  *                stand-in given `--log` writes what it printed
  *   out          directory the demo script writes recording.mp4/recording-meta.json/events.json into
  *   record       when true, positions the window and sets BW_PROMO_RECORD so the demo script actually captures the screen
- *   keep         keep the demo workspace afterward (debugging only)
+ *   keep         keep the demo workspace afterward (debugging only); a server-mode store's server keeps running too
+ *   store        'embedded' (default) or 'server' (bw-tvbc): the demo workspace's bd store mode (createDemoWorkspace)
+ *   bdTiming     when true, times every bd call the extension host makes (bd-timing.js) into <out>/bd-calls.jsonl, and
+ *                writes <out>/bd-timing.json: first dispatched to last merged (events.json) beside the bd call summary
  *
  * Resolves to `{ demo, out, seeded }` once the extension-host run (and everything it wrote) is finished.
  */
-async function runPromoScenario({ demoScript, seed, env = {}, settings = {}, out, record = false, keep = false }) {
+async function runPromoScenario({ demoScript, seed, env = {}, settings = {}, out, record = false, keep = false, store = 'embedded', bdTiming = false }) {
   if (!out) throw new Error('runPromoScenario needs an `out` directory');
   delete process.env.ELECTRON_RUN_AS_NODE; // see src/test/runTest.ts
   fs.mkdirSync(out, { recursive: true });
 
-  const run = await createDemoRun({ scenario: 'complex', keep, label: demoScript });
+  const run = await createDemoRun({ scenario: 'complex', store, keep, label: demoScript });
   const demo = run.demo;
   console.log(`${demoScript}: workspace ${demo}`);
   try {
@@ -174,7 +178,10 @@ async function runPromoScenario({ demoScript, seed, env = {}, settings = {}, out
 
   const shim = fakeClaudeDir();
   const prevPath = process.env.PATH;
-  process.env.PATH = shim + path.delimiter + prevPath;
+  const bdLog = path.join(out, 'bd-calls.jsonl');
+  fs.rmSync(bdLog, { force: true });
+  const timing = bdTiming ? timingShimDir(bdLog) : undefined; // resolves the real bd before PATH changes
+  process.env.PATH = [shim, ...(timing ? [timing] : []), prevPath].join(path.delimiter);
 
   const screenEnv = runScreenEnv({ record });
 
@@ -206,20 +213,30 @@ async function runPromoScenario({ demoScript, seed, env = {}, settings = {}, out
   } finally {
     process.env.PATH = prevPath;
     removeTempWorkspace(shim);
+    if (timing) removeTempWorkspace(timing);
     if (!keep) run.cleanup();
+  }
+  if (bdTiming) {
+    const eventsFile = path.join(out, 'events.json');
+    const events = fs.existsSync(eventsFile) ? JSON.parse(fs.readFileSync(eventsFile, 'utf8')) : [];
+    const result = { store, ...shotTiming(events, readCalls(bdLog)) };
+    fs.writeFileSync(path.join(out, 'bd-timing.json'), `${JSON.stringify(result, null, 2)}\n`);
+    console.log(`${demoScript}: bd timing (${store} store) ${JSON.stringify(result)}`);
   }
   if (failed) throw failed;
   return { demo: keep ? demo : undefined, out, seeded };
 }
 
-/** `[--out <dir>] [--record] [--keep]`, the CLI shape every shotN.js shares. */
+/** `[--out <dir>] [--record] [--keep] [--server-store] [--bd-timing]`, the CLI shape every shotN.js shares. */
 function parseShotArgs(argv) {
-  const a = { out: undefined, record: false, keep: false };
+  const a = { out: undefined, record: false, keep: false, store: 'embedded', bdTiming: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--out') a.out = path.resolve(argv[++i]);
     else if (argv[i] === '--record') a.record = true;
     else if (argv[i] === '--keep') a.keep = true;
-    else throw new Error(`unexpected argument ${argv[i]}; usage: [--out <dir>] [--record] [--keep]`);
+    else if (argv[i] === '--server-store') a.store = 'server';
+    else if (argv[i] === '--bd-timing') a.bdTiming = true;
+    else throw new Error(`unexpected argument ${argv[i]}; usage: [--out <dir>] [--record] [--keep] [--server-store] [--bd-timing]`);
   }
   return a;
 }

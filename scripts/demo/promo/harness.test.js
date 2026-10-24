@@ -3,7 +3,16 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
-const { profileSettings, promoScreenChoice, terminalSessionSettings, askSessionSettings, sessionCommandSettings } = require('./harness.js');
+const { profileSettings, promoScreenChoice, terminalSessionSettings, askSessionSettings, sessionCommandSettings, parseShotArgs } = require('./harness.js');
+
+test('parseShotArgs: the embedded store by default; --server-store opts into a server-mode store, --bd-timing times bd calls (bw-tvbc)', () => {
+  assert.deepStrictEqual(parseShotArgs([]), { out: undefined, record: false, keep: false, store: 'embedded', bdTiming: false });
+  const a = parseShotArgs(['--server-store', '--bd-timing', '--keep']);
+  assert.strictEqual(a.store, 'server');
+  assert.strictEqual(a.bdTiming, true);
+  assert.strictEqual(a.keep, true);
+  assert.throws(() => parseShotArgs(['--bogus']), /unexpected argument/);
+});
 const { resolveScreenEnv } = require('../screen-helper.js');
 
 // The capture machine's screens as getScreens() reported them on 2026-10-19 (bw-vzhd.18).

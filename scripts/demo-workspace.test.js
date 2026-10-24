@@ -60,6 +60,56 @@ test('createDemoWorkspace is unique per call and honours the scenario', () => {
   }
 });
 
+const serverPid = (dir) => {
+  try { return Number(fs.readFileSync(path.join(dir, '.beads', 'dolt-server.pid'), 'utf8').trim()); } catch { return undefined; }
+};
+const running = (pid) => {
+  try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
+};
+
+test('createDemoWorkspace store "server" runs its own Dolt server, and cleanup stops it and removes the workspace (bw-tvbc)', async () => {
+  const ws = createDemoWorkspace({ store: 'server' });
+  const pid = serverPid(ws.path);
+  try {
+    assert.strictEqual(ws.store, 'server');
+    assert.strictEqual(JSON.parse(fs.readFileSync(path.join(ws.path, '.beads', 'metadata.json'), 'utf8')).dolt_mode, 'server');
+    assert.ok(pid && running(pid), 'a server process is running for the workspace');
+    assert.deepStrictEqual(titles(ws.path), SEEDS.map((s) => s.title).sort());
+    assert.strictEqual(sh(ws.path, 'git', ['status', '--porcelain']).trim(), '');
+  } finally {
+    ws.cleanup();
+  }
+  assert.ok(!fs.existsSync(ws.root), 'the run directory is removed');
+  for (let i = 0; i < 20 && running(pid); i++) await new Promise((r) => setTimeout(r, 250));
+  assert.ok(!running(pid), 'the server is stopped');
+});
+
+test('createDemoWorkspace defaults to the embedded store (other demos unchanged, bw-tvbc)', () => {
+  const ws = createDemoWorkspace();
+  try {
+    assert.strictEqual(ws.store, 'embedded');
+    assert.notStrictEqual(JSON.parse(fs.readFileSync(path.join(ws.path, '.beads', 'metadata.json'), 'utf8')).dolt_mode, 'server');
+    assert.strictEqual(serverPid(ws.path), undefined);
+  } finally {
+    ws.cleanup();
+  }
+  assert.throws(() => createDemoWorkspace({ store: 'bogus' }), /store/);
+});
+
+test('createDemoRun --keep with store "server" leaves the workspace and its server running (bw-tvbc)', async () => {
+  const kept = await createDemoRun({ keep: true, store: 'server', label: 'test keep server' });
+  kept.cleanup();
+  const pid = serverPid(kept.demo);
+  try {
+    assert.ok(fs.existsSync(kept.demo), 'kept workspace survives cleanup');
+    assert.ok(pid && running(pid), 'its server is still running');
+  } finally {
+    try { sh(kept.demo, BD, ['dolt', 'stop']); } catch { /* not a server workspace: the assertions above say why */ }
+    fs.rmSync(path.dirname(kept.demo), { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
+    fs.rmSync(path.dirname(kept.profile), { recursive: true, force: true });
+  }
+});
+
 test('freePort returns distinct ports for concurrent callers', async () => {
   const ports = await Promise.all([freePort(), freePort(), freePort()]);
   assert.strictEqual(new Set(ports).size, 3);

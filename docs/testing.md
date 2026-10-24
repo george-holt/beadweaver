@@ -607,6 +607,17 @@ non-test script under `scripts/` creates a `bw-*` temp folder with a bare `mkdte
   keeps rendering for the scenario's DevTools reads but covers nobody's work, and leaves the cursor alone; it still
   shows for a few seconds at launch before it is moved. `BW_PROMO_VISIBLE=1` leaves it where VS Code opens it, to
   watch; `--record` places it on the promo screen as before.
+- **A promo shot can run its store in server mode** (bw-tvbc): `--server-store` builds the demo workspace with
+  `bd init --server` (`createDemoWorkspace({ store: 'server' })`: bd's own per-project Dolt server on an
+  OS-assigned port, the mode the real repo runs in), stopped and removed on cleanup, left running on `--keep`
+  (`bd dolt stop` in the kept workspace stops it). The default stays bd's embedded store, where every bd process
+  opens the store itself and they take turns. `--bd-timing` puts a timing `bd` first on PATH
+  (`scripts/demo/promo/bd-timing.js`) and writes `<out>/bd-calls.jsonl` and `<out>/bd-timing.json` (first dispatched
+  to last merged from events.json, and the extension's bd calls: count, mean, median, p90, peak in flight).
+  Measured 2026-10-24 on a 3-bead shot 3 dry run: embedded 187.1 s, 410 calls, mean 3,211 ms (p90 6,237, up to 18 in
+  flight); server 37.9 s, 326 calls, mean 387 ms (p90 550, up to 10). The human chose to keep it opt-in for the promo
+  shots and to opt the Dale cut in: `scripts/demo/dale/` (`seed.js` `DALE_STORE`, sections 0,2 and 3) always builds
+  a server-mode store.
 - **Recording every promo shot is one unattended command** (bw-vzhd.14): `npm run demo:promo-capture` runs shots 2-5,
   7 and 8 with `--record` into `docs/demos/promo/shotN/` (gitignored), checks each take (runner exit, H.264 at the
   work-area size, the window `IsZoomed` from `window-placement.json`, events.json against

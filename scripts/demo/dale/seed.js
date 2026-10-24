@@ -19,6 +19,9 @@ const EXTENSION_ID = 'george-holt.beadweaver'; // package.json publisher.name: t
 const POLICY_ACK_KEY = 'beadweaver.dispatchPolicyAcknowledged'; // src/extension.ts DISPATCH_POLICY_ACK_KEY
 const SESSION_CAP = 2;
 const EPIC_ID = 'demo-farewell'; // not the basic seed's demo-bye, which this replaces
+// bd's own per-project Dolt server, the mode the real repo runs in (bw-tvbc, the human's call): under the embedded
+// store every bd process takes the store in turn, and a 3-bead promo run measured ~5x slower start to merged.
+const DALE_STORE = 'server';
 
 const EPIC = {
   id: EPIC_ID,
@@ -87,9 +90,12 @@ function seedDale(dir) {
   return { epic: EPIC.id, children: CHILDREN.map((c) => c.id) };
 }
 
-/** A fresh isolated bw-demo (createDemoWorkspace) holding only the Dale beads: `{ path, root, runId, cleanup }`. */
+/**
+ * A fresh isolated bw-demo (createDemoWorkspace, DALE_STORE) holding only the Dale beads: `{ path, root, runId, store,
+ * cleanup }`; cleanup() stops its Dolt server too.
+ */
 function createDaleWorkspace() {
-  const ws = createDemoWorkspace({ scenario: 'basic' });
+  const ws = createDemoWorkspace({ scenario: 'basic', store: DALE_STORE });
   try {
     seedDale(ws.path);
   } catch (e) {
@@ -163,7 +169,7 @@ function writeDaleProfile(profile, { home, workspace }) {
   );
 }
 
-module.exports = { seedDale, createDaleWorkspace, writeDaleProfile, readGlobalState, EPIC_ID, EXTENSION_ID, POLICY_ACK_KEY, SESSION_CAP };
+module.exports = { seedDale, createDaleWorkspace, writeDaleProfile, readGlobalState, EPIC_ID, EXTENSION_ID, POLICY_ACK_KEY, SESSION_CAP, DALE_STORE };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
@@ -181,7 +187,7 @@ if (require.main === module) {
   } else {
     workspace = createDaleWorkspace().path; // kept: the caller records in it
   }
-  console.log(`Dale workspace: ${workspace}`);
+  console.log(`Dale workspace: ${workspace}${args[0] ? '' : ' (its Dolt server keeps running: bd dolt stop there stops it)'}`);
   console.log(`  ${EPIC.id}  ${EPIC.title} (epic, draft)`);
   for (const c of CHILDREN) console.log(`  ${c.id}  ${c.title} (draft)`);
   if (profile) {

@@ -6,7 +6,7 @@
  * dispatched together, each run through to merged in real time (the time-lapse speed-up is a Remotion footage
  * effect applied in post, bw-vzhd.4).
  *
- *   node scripts/demo/promo/shot3.js [--out <dir>] [--record] [--keep] [--count <n>]
+ *   node scripts/demo/promo/shot3.js [--out <dir>] [--record] [--keep] [--count <n>] [--server-store] [--bd-timing]
  */
 
 const { addReadyBeads } = require('./fixtures.js');
@@ -29,6 +29,8 @@ async function main(argv) {
     out,
     record: args.record,
     keep: args.keep,
+    store: args.store,
+    bdTiming: args.bdTiming,
   });
   console.log(`shot3: wrote ${out}`);
   return result;

@@ -47,23 +47,37 @@ function installShippedCommands(dir) {
   }
 }
 
+const STORES = ['embedded', 'server'];
+
 /**
  * A fresh bw-demo under <tmp>/bw-demo-<runId>/bw-demo (so window titles still say bw-demo): git init, the fixture,
  * a baseline commit, a demo-prefixed beads store, the seed-baseline tag, then seed(). Nothing is copied from a
  * shared, changing workspace.
+ *
+ * `store` (bw-tvbc): 'embedded' (the default) is bd's in-process Dolt engine, where every bd process opens the store
+ * itself and they take turns; 'server' is bd's own per-project Dolt sql-server on an OS-assigned port, the mode the
+ * real repo runs in, which cleanup() stops before removing the workspace.
  */
-function createDemoWorkspace({ scenario = 'basic' } = {}) {
+function createDemoWorkspace({ scenario = 'basic', store = 'embedded' } = {}) {
+  if (!STORES.includes(store)) throw new Error(`unknown store ${store}; expected one of ${STORES.join(', ')}`);
   const runId = crypto.randomBytes(4).toString('hex');
   const root = path.join(os.tmpdir(), `bw-demo-${runId}`);
   const dir = path.join(root, 'bw-demo');
-  const cleanup = () => rmDir(root);
+  const stopServer = () => {
+    if (store !== 'server' || !fs.existsSync(path.join(dir, '.beads', 'dolt-server.pid'))) return;
+    try { sh(dir, BD, ['dolt', 'stop']); } catch { /* already gone: nothing holds the directory */ }
+  };
+  const cleanup = () => {
+    stopServer();
+    rmDir(root);
+  };
   try {
     copyTree(FIXTURE, dir);
     installShippedCommands(dir);
     sh(dir, 'git', ['init', '-q', '-b', 'main']);
     sh(dir, 'git', ['add', '-A']);
     sh(dir, 'git', [...GIT_ID, 'commit', '-q', '-m', 'seed baseline']);
-    sh(dir, BD, ['in' + 'it', '--prefix', 'demo', '--quiet']); // commits .beads/
+    sh(dir, BD, ['in' + 'it', '--prefix', 'demo', '--quiet', ...(store === 'server' ? ['--server'] : [])]); // commits .beads/
     // The initialiser points core.hooksPath at bd's git hooks. ~/source/bw-demo has none, and they slow every commit and
     // merge a demo makes (demo:capture's slung sessions timed out waiting on them in a fresh workspace, bw-evtx).
     sh(dir, 'git', ['config', '--local', '--unset', 'core.hooksPath']);
@@ -82,7 +96,7 @@ function createDemoWorkspace({ scenario = 'basic' } = {}) {
     cleanup();
     throw e;
   }
-  return { path: dir, root, runId, cleanup };
+  return { path: dir, root, runId, store, cleanup };
 }
 
 const handedOut = new Set();
@@ -108,7 +122,7 @@ async function freePort() {
  * Everything one demo run owns. With `demo` (an explicit path, e.g. ~/source/bw-demo) that workspace is targeted
  * under its lock and left in place; otherwise a fresh workspace is built and removed by cleanup() unless `keep`.
  */
-async function createDemoRun({ demo, scenario = 'basic', keep = false, label = 'demo run' } = {}) {
+async function createDemoRun({ demo, scenario = 'basic', store = 'embedded', keep = false, label = 'demo run' } = {}) {
   keep = keep || keepTemp(); // bw-qtsp: BW_KEEP_TEMP=1 is --keep for every demo
   const cleanups = [];
   let workspace;
@@ -116,9 +130,9 @@ async function createDemoRun({ demo, scenario = 'basic', keep = false, label = '
     workspace = path.resolve(demo);
     cleanups.push(acquire(workspace, label));
   } else {
-    const ws = createDemoWorkspace({ scenario });
+    const ws = createDemoWorkspace({ scenario, store });
     workspace = ws.path;
-    if (keep) console.error(`Kept demo workspace: ${ws.path}`);
+    if (keep) console.error(`Kept demo workspace: ${ws.path}${store === 'server' ? ' (its Dolt server is still running: bd dolt stop there stops it)' : ''}`);
     else cleanups.push(ws.cleanup);
   }
   const scratch = tempWorkspace('bw-evtx-run-', { keep });

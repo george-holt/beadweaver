@@ -29,7 +29,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-const { seedDale, EPIC_ID, SESSION_CAP } = require('./seed.js');
+const { seedDale, EPIC_ID, SESSION_CAP, DALE_STORE } = require('./seed.js');
 const { BD } = require('../../seed-bw-demo.js');
 const { parseBeats } = require('../run-narrate');
 const { validateClicks } = require('../shared/cursor/clicks.js');
@@ -167,6 +167,8 @@ async function runSection3(argv) {
     out,
     record: args.record,
     keep: args.keep,
+    store: DALE_STORE,
+    bdTiming: args.bdTiming,
   });
   const clicks = checkClicks(out, SECTION3_CLICKS);
   const failures = s3.checkSection3Events(JSON.parse(fs.readFileSync(path.join(out, 'events.json'), 'utf8')), { askBead: ASK_BEAD, mergeBead: REVIEW_BEAD });
@@ -192,6 +194,8 @@ async function runSections02(argv) {
     out,
     record: args.record,
     keep: args.keep,
+    store: DALE_STORE,
+    bdTiming: args.bdTiming,
   });
   const clicks = checkClicks(out);
   console.log(`sections 0,2: ${clicks.clicks.length} clicks in ${path.join(out, 'clicks.json')}; wrote ${out}`);

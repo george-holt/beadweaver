@@ -25,6 +25,8 @@ async function main(argv) {
     out,
     record: args.record,
     keep: args.keep,
+    store: args.store,
+    bdTiming: args.bdTiming,
   });
   console.log(`shot2: wrote ${out}`);
   return result;

@@ -12,13 +12,21 @@ const { execFileSync } = require('node:child_process');
 
 const { BD } = require('../../seed-bw-demo.js');
 const { tempWorkspace } = require('../../temp-workspace.js');
-const { createDaleWorkspace, writeDaleProfile, readGlobalState, POLICY_ACK_KEY, EXTENSION_ID, EPIC_ID } = require('./seed.js');
+const { createDaleWorkspace, writeDaleProfile, readGlobalState, POLICY_ACK_KEY, EXTENSION_ID, EPIC_ID, DALE_STORE } = require('./seed.js');
+
+test('the Dale workspace runs bd in server mode, the mode the real repo uses (bw-tvbc, the human\'s call)', () => {
+  assert.strictEqual(DALE_STORE, 'server');
+  const sections = fs.readFileSync(path.join(__dirname, 'sections.js'), 'utf8');
+  // Both runPromoScenario takes (sections 0,2 and 3) build their workspace in that mode.
+  assert.strictEqual((sections.match(/store: DALE_STORE,/g) || []).length, 2);
+});
 
 const bdJson = (cwd, ...args) => JSON.parse(execFileSync(BD, [...args, '--json'], { cwd, encoding: 'utf8' }));
 
 test('a seeded Dale workspace has one draft epic with three draft children, one [review] criterion, and nothing ready but drafts', () => {
   const ws = createDaleWorkspace();
   try {
+    assert.strictEqual(ws.store, 'server');
     // Plain `bd ready` lists unblocked drafts too; the dispatcher's Sling skips anything labelled draft, so the
     // early Sling finds nothing when this is empty (the human chose this reading of AC1, bw-dbjw.3).
     assert.deepStrictEqual(bdJson(ws.path, 'ready', '--exclude-label', 'draft', '--limit', '0'), []);
