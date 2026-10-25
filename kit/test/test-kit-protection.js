@@ -511,6 +511,65 @@ try {
   record('10g: a git write verb after a leading cd into .claude is denied', () => {
     assert.ok(isDenied(bash('cd .claude/kit && git checkout -- .')));
   });
+
+  // --- bw-qmhd: the reported shapes -- commands that only read, run or MENTION a kit file are not kit writes.
+  record('11a: a read-only sed -n pipeline over a kit file is allowed', () => {
+    for (const c of [
+      'sed -n 1,60p .claude/kit/DECISIONS.md',
+      "sed -n 1,60p .claude/kit/DECISIONS.md | grep -n -i -E 'test|kind|^#' | head -30",
+      `cd ${main} && sed -n 1,60p .claude/kit/DECISIONS.md | grep -n -i -E 'test|kind|^#' | head -30`,
+      "sed -n '/^#/p' .claude/kit/hooks/bd-claim-guard.js",
+      'sed -n 1p ' + jk + '/config.json',
+    ]) {
+      const r = bash(c);
+      assert.ok(!isDenied(r), `denied: ${c}\n${r.stdout}`);
+    }
+  });
+  record('11b: a bd create whose quoted text only mentions sed -i on a kit file is allowed', () => {
+    for (const c of [
+      'bd create "Guard misfire" -d "the guard denied sed -i s/a/b/ .claude/kit/DECISIONS.md" --acceptance "a test feeds sed -i s/a/b/ .claude/kit/DECISIONS.md; still deny"',
+      "bd create 'x' -d 'e.g. (echo x > .claude/kit/config.json) | tee .claude/kit/x && rm .claude/kit/y'",
+      'bd update bw-x --notes "seen: git checkout -- .claude/kit; node -e \\"x\\" .claude"',
+    ]) {
+      const r = bash(c);
+      assert.ok(!isDenied(r), `denied: ${c}\n${r.stdout}`);
+    }
+  });
+  record('11c: real sed writes on a kit file are still denied', () => {
+    for (const c of [
+      'sed -i s/a/b/ .claude/kit/DECISIONS.md',
+      'sed -i.bak s/a/b/ .claude/kit/DECISIONS.md',
+      'sed --in-place s/a/b/ .claude/kit/DECISIONS.md',
+      'sed -ni s/a/b/p .claude/kit/DECISIONS.md',
+      "sed -n '1w .claude/kit/x.js' README.md",
+      'sed -n 1p README.md > .claude/kit/x.js',
+      'sed -i s/a/b/ ' + jk + '/config.json',
+      'echo "$(sed -i s/a/b/ .claude/kit/x.js)"',
+      'bash -c "sed -i s/a/b/ .claude/kit/x.js"',
+    ]) {
+      assert.ok(isDenied(bash(c)), `not denied: ${c}`);
+    }
+  });
+  record('11d: running a kit hook, and grep/sed reads over .claude/kit/hooks/, are allowed', () => {
+    for (const c of [
+      'node .claude/kit/hooks/bd-claim.js bw-x',
+      'node .claude/kit/hooks/bd-claim.js bw-vzhd.13',
+      `node ${main}/.claude/kit/hooks/bd-id.js`,
+      'grep -n CLAIM_WRAPPER .claude/kit/hooks/bd-claim-guard.js | sed -n 1,5p',
+      'sed -n 1,40p .claude/kit/hooks/bd-claim-guard.js && grep -rn kitPath .claude/kit/hooks/',
+    ]) {
+      const r = bash(c);
+      assert.ok(!isDenied(r), `denied: ${c}\n${r.stdout}`);
+    }
+  });
+  record('11e: a real write into .claude/kit/** is still denied alongside a hook run', () => {
+    for (const c of [
+      'node .claude/kit/hooks/bd-claim.js bw-x && echo x > .claude/kit/hooks/bd-claim-guard.js',
+      'node .claude/kit/hooks/bd-claim.js bw-x; cp /tmp/x .claude/kit/hooks/bd-claim-guard.js',
+    ]) {
+      assert.ok(isDenied(bash(c)), `not denied: ${c}`);
+    }
+  });
 } finally {
   teardown();
 }
