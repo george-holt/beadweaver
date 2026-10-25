@@ -15,7 +15,7 @@ import * as path from 'path';
 import { Issue } from '../backend/types';
 import { beadweaverHome } from '../settings/projectSettings';
 import { boundReason, type EventSink } from './events';
-import { isDispatchLabel, isHeld, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, META_RETRY_COUNT } from './conventions';
+import { isDispatchLabel, isHeld, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, META_RETRY_COUNT, waitingLabelOf } from './conventions';
 import { verifyOwed } from './reconcile';
 import { withoutAsar } from './noAsarFs';
 import { ChangedFile, VerifyBackend, verifyBead, VerifyResult, VerifyWorkspace } from './verify';
@@ -663,6 +663,40 @@ export async function verifyFinishedSession(
   if (!sessionEnded && !verifyOwed(issue)) {
     return undefined;
   }
+  return runVerify(issue, backend, workspaceFor, commands, events);
+}
+
+/**
+ * Verify now on a bead waiting on you or ready to merge (bw-eptd.7): re-check its current handoff and committed branch in
+ * its recorded worktree, fresh handoff or not, and land the result exactly as a session end's verify does
+ * (`dispatch-needs-merge`, or `dispatch-waiting` with its reason). Starts no session: the caller sends no retry. Any other
+ * bead (held, closed, running, the merge queue's) is left alone and undefined returned.
+ */
+export async function recheckBead(
+  id: string,
+  backend: VerifyBackend,
+  workspaceFor: (issue: Issue) => VerifyWorkspace | undefined,
+  commands: readonly string[],
+  events?: EventSink,
+): Promise<VerifyResult | undefined> {
+  const issue = await backend.show(id);
+  const labels = issue.labels ?? [];
+  if (issue.status === 'closed' || isHeld(issue) || !(waitingLabelOf(issue) !== undefined || labels.includes(LABEL_NEEDS_MERGE))) {
+    return undefined;
+  }
+  return runVerify(issue, backend, workspaceFor, commands, events);
+}
+
+/** `verifyFinishedSession`'s and `recheckBead`'s shared run, once each has decided `issue` is verify's to relabel. */
+async function runVerify(
+  issue: Issue,
+  backend: VerifyBackend,
+  workspaceFor: (issue: Issue) => VerifyWorkspace | undefined,
+  commands: readonly string[],
+  events?: EventSink,
+): Promise<VerifyResult> {
+  const id = issue.id;
+  const labels = issue.labels ?? [];
   const ws = workspaceFor(issue);
   if (!ws) {
     throw new Error(`${id} records no git_worktree_path, so there is no worktree to verify in`);

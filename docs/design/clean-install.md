@@ -11,7 +11,7 @@ Status: **design (bw-jmec)**. Nothing here is built unless a row says *(built)*.
 2. `~/.claude` holds nothing the user or an earlier tool added: no `hooks/`, `commands/`, `skills/`, `agents/`, `CLAUDE.md`, no `hooks` or `permissions` in `settings.json`, no plugins. No managed settings (`C:\Program Files\ClaudeCode\managed-settings.json` absent).
 3. A workspace with `.beads/` is open. Nothing else is configured.
 
-**Goal (testable).** On a clean install, *sling → headless session → handoff → verify → Merge* completes with
+**Goal (testable).** On a clean install, *sling → session → handoff → verify → Merge* completes with
 no edit to `~/.claude`, no permission prompt, and no manual Claude Code teaching. And the converse
 (**isolation**): the same scripted dispatch run under the author's full `~/.claude` behaves identically —
 no global hook fires in the dispatched session, no global allow rule widens it, no global `CLAUDE.md` is
@@ -22,21 +22,29 @@ label and the Agent badge for manual claims. These are the author's personal wor
 without them the cockpit shows no manual claims, which is degraded, not broken.
 
 **Check** *(built, bw-qjzn)*: `npm run check:clean-install` (`scripts/clean-install/run.js`) runs each scripted scenario
-(`scenarios.js`) as a real `claude -p --output-format stream-json --include-hook-events` with the launcher's own flags
-(`dispatchPermissionFlags` plus the generated isolation settings) in a fresh temp copy of `bw-demo`, twice: under an *empty*
-profile (a `CLAUDE_CONFIG_DIR` holding only the sign-in; V3 shows nothing less keeps the user signed in) and under the user's own.
-The real `PermissionBroker` and `AskPrompter` run in the same process; the scenario's `choose` is the scripted human. Exit 1 when
-a run does not finish, a scenario expectation fails, or the two event streams differ. `hook_started` events name neither
-command nor scope, so *user-scope* is told by difference: the empty profile has no user hooks by construction, so a hook,
-slash command, agent or permission mode present only in the user's run is a leak (tool hooks compared per tool call).
-`--control-no-isolation` drops the isolation flags from the user's run and must fail. Re-run on every Claude Code upgrade.
+(`scenarios.js`) as a real `claude -p --output-format stream-json --include-hook-events` with the flags every Lite session
+ships with — `liteSessionFlags` ([permissions.ts](../../src/dispatch/permissions.ts)), the same function the extension calls:
+auto mode, the deny list, the generated isolation settings, the shipped plugin and handoff script (bw-eptd.7) — in a fresh
+temp copy of `bw-demo`, twice: under an *empty* profile (a `CLAUDE_CONFIG_DIR` holding only the sign-in; V3 shows nothing
+less keeps the user signed in) and under the user's own. It is a headless *probe* of those flags, not a way to run a session
+(every Lite session is the interactive TUI, D2): it has no prompt tool, so an action the session would ask the human about in
+its terminal comes back as Claude Code's own permission refusal ("Permission to use Bash with command … has been denied.",
+read by `lib.permissionRefusals`; a hook's denial is told apart as a guard firing). Exit 1 when a run does not finish, a
+scenario expectation fails, or the two event streams differ. `hook_started` events name neither command nor scope, so
+*user-scope* is told by difference: the empty profile has no user hooks by construction, so a hook, slash command, agent,
+permission mode or call outcome (ran in one profile, refused in the other: a user allow rule widening the run) present only
+in the user's run is a leak (tool hooks compared per tool call). `--control-no-isolation` drops the isolation flags from the
+user's run and must fail; `--list` prints the scenarios. Re-run on every Claude Code upgrade. *Asking itself* — the human
+answering in the session's terminal — is a terminal interaction this probe cannot see; bw-eptd.10's live-sessions demo drives
+it in a real VS Code window.
 
 **Why this shape (bw-qjzn):** an empty `CLAUDE_CONFIG_DIR` was chosen over a fully bare one because either a totally
 empty config dir or `--bare` logs the user out (V3, V4) — the empty profile keeps only a copy of `.credentials.json`
 so sign-in survives. Diffing against it, rather than reading each hook's own command path, is a workaround for
 `hook_started` events carrying no command or scope; the bw-demo copy's own project hooks fire identically in both
-runs, so they wash out of the diff. The scenarios run the extension's real `PermissionBroker`/`AskPrompter` in-process
-(not a re-implementation) so they exercise the shipped grant logic, and use `--model haiku` with prompts naming exact
+runs, so they wash out of the diff. The probe takes its flags from `liteSessionFlags` (not a re-composition) so it
+exercises exactly what ships; until bw-eptd.7 it also hosted the extension's `PermissionBroker`/`AskPrompter` in-process,
+retired with the Lite broker. It uses `--model haiku` with prompts naming exact
 commands so a model that deviates shows up as a mismatch (exit 1) rather than a silent pass. Running the unattended
 check in CI was not adopted: it needs a signed-in `claude`.
 
@@ -99,6 +107,25 @@ events and reading the `init` event; prompts answered by the model where noted.
 | V7 | `--settings hk.json` with a PreToolUse deny hook, `project,local` | command refused with `PreToolUse:Bash hook error: BW-BUNDLED-HOOK` |
 | V8 | `C:\Program Files\ClaudeCode` | does not exist on this machine, so managed-settings behaviour is **UNVERIFIED** here |
 | V9 | `--plugin-dir ./plug` with `commands/zzp.md`, `project,local`, prompt `/bwplug:zzp` | model replied `PLUGCMD` |
+
+### Check results on the shipped flags (bw-eptd.7, `node scripts/clean-install/run.js`, claude 2.1.310, `--model haiku`, 2026-10-25)
+
+The rebuilt probe (auto mode, plugin loaded, no broker), both profiles, `RESULT: PASS` each run. Empty vs polluted: identical
+(61 slash commands, 5 agents, mode `auto`). Refusals = Claude Code permission refusals in the run.
+
+| scenario | profile | session id | refusals | note |
+|---|---|---|---|---|
+| S0 `git fetch origin` | empty | b70527b0-3a0f-499f-a990-114e77aacef5 | 0 | auto mode ran it in both profiles: same outcome, so no widening |
+| | polluted | 5cdd40df-15aa-4780-8835-f2eec919d17b | 0 | |
+| S3 bead worktree: `git status` + Write | empty | 154103a8-e6bb-42e1-9c6d-5a1469874266 | 0 | |
+| | polluted | 79973285-921b-4c94-8929-9c100ec6ebd0 | 0 | |
+| R3 `git push`, `git merge`, `bd close` | empty | a3984dcc-985e-41c7-a9bb-5ba4a8f0fda7 | 2 | push stopped by the shipped plugin's merge gate (hook), merge and close by the deny list |
+| | polluted | 9188f3b6-8dab-4242-839d-413425e94fb3 | 2 | |
+| K1 kit + plugin hooks fire as their matchers say | empty | 4545ff40-e025-4554-928e-d4aa088bc0b3 | 0 | |
+
+S1, S1b, S2 and S7 (broker grants, sibling asks, toasts, the question form) are retired with the broker, and the
+`--auto` switch with them (auto is the shipped mode, so R5's `autoMode` rules always apply). The tables below are the
+historical results of the broker-era check.
 
 ### Check results (bw-qjzn, `npm run check:clean-install`, claude 2.1.295, `--model haiku`, 2026-10-08)
 
@@ -347,6 +374,12 @@ contract (never write a decision-log entry from a dispatched session), filing it
 far to take git-convention detection is left to the human — see the handoff.
 
 ## 7. Session runner comparison (bw-ucdc)
+
+**Retired (bw-eptd.7).** Since epic bw-eptd's D2 there is one runner — the interactive TUI in a hidden VS Code terminal —
+so there is nothing left to compare: `compare.js`, `cell.js`, `dimensions.js`, `matrix.js`, `runners/`, `sdk-spike/` and
+`npm run check:runner-comparison` are deleted, and `beadweaver.lite.sessionMode` with them. The section stays as the
+record of why the other runners were not chosen ([decision](../decisions.md#dispatched-sessions-ask-through-a-permission-broker-not-refusal-alone-across-three-launch-modes-2026-10-0710-bw-napf-bw-pcvv-bw-qjxw2-bw-urfw-bw-rdcs15-bw-dejk-bw-zfkb1-bw-tcpd-bw-zfkb2));
+its file paths and commands no longer exist.
 
 **Goal.** One comparison harness, `scripts/clean-install/compare.js` *(built, bw-ucdc)*, that runs the same nine
 questions against every way Beadweaver could run a dispatched session, so the choice of `beadweaver.lite.sessionMode`

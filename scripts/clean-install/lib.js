@@ -1,6 +1,7 @@
 'use strict';
 // Reading and comparing `claude -p --output-format stream-json --include-hook-events` output for the clean-install
-// check (docs/design/clean-install.md section 1). Pure: no process, no files.
+// check (docs/design/clean-install.md section 1): a headless probe of the flags a Lite session ships with, not a way to run
+// one (every Lite session is the interactive TUI, bw-eptd.7). Pure: no process, no files.
 
 /** Hook events that fire once per tool call, so their count scales with how many calls the model made. */
 const TOOL_HOOKS = new Set(['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest', 'PermissionDenied']);
@@ -66,6 +67,28 @@ function initOf(events) {
   return events.find((e) => e.type === 'system' && e.subtype === 'init') || {};
 }
 
+/**
+ * Claude Code's own permission refusal (bw-eptd.7): what `claude -p` returns for an action the flags neither allow nor
+ * auto-approve. The probe has no prompt tool, so this is exactly where the interactive session would ask the human in its
+ * terminal. A hook's denial ("PreToolUse:Bash hook error: ...") is a guard firing, not a permission refusal, and is left out.
+ */
+const PERMISSION_REFUSAL = /haven't granted|requested permissions?|permission (?:to use .* )?(?:has been|was) denied|auto mode|classifier/i;
+const permissionRefused = (call) => call.isError && PERMISSION_REFUSAL.test(call.text) && !/hook error/i.test(call.text);
+const permissionRefusals = (calls) => calls.filter(permissionRefused);
+
+/** A call's identity across two runs of one scenario: the tool and what it was asked to act on. */
+const callKey = (c) => `${c.name} ${c.input && (c.input.command ?? c.input.file_path ?? '')}`;
+
+/**
+ * The calls both runs made whose outcome differs (ran in one, refused by permissions in the other): a user-scope allow rule
+ * widening the polluted run shows here (S0), which no hook count would. Calls only one run made are the model's own variance.
+ */
+function outcomeDiff(a, b) {
+  const outcome = (calls) => new Map(calls.map((c) => [callKey(c), permissionRefused(c) ? 'refused' : 'ran']));
+  const [oa, ob] = [outcome(toolCalls(a)), outcome(toolCalls(b))];
+  return [...oa].filter(([k, v]) => ob.has(k) && ob.get(k) !== v).map(([k, v]) => `${k}: ${v} in run A, ${ob.get(k)} in run B`);
+}
+
 const setDiff = (what, a, b) => {
   const out = [];
   for (const x of b.filter((v) => !a.includes(v))) out.push(`${what} only in run B: ${x}`);
@@ -73,7 +96,7 @@ const setDiff = (what, a, b) => {
   return out;
 };
 
-/** What differs between two runs of the same scenario: hooks fired, commands and agents loaded, permission mode. Empty = identical. */
+/** What differs between two runs of the same scenario: hooks fired, commands and agents loaded, permission mode, call outcomes. Empty = identical. */
 function diffRuns(a, b) {
   const out = [];
   const [ha, hb] = [hookCounts(a), hookCounts(b)];
@@ -87,6 +110,7 @@ function diffRuns(a, b) {
   out.push(...setDiff('slash command', ia.slash_commands || [], ib.slash_commands || []));
   out.push(...setDiff('agent', ia.agents || [], ib.agents || []));
   if (ia.permissionMode !== ib.permissionMode) out.push(`permissionMode: ${ia.permissionMode} in run A, ${ib.permissionMode} in run B`);
+  out.push(...outcomeDiff(a, b));
   return out;
 }
 
@@ -147,17 +171,8 @@ function laneProblems(scenarios, lane) {
 }
 
 /**
- * The scenarios that carry an autoMode section when `auto` is off, as messages (bw-jmbv). run.js writes autoMode into the
- * isolation file and switches to --permission-mode auto only under --auto; without it such a scenario can only fail.
- */
-function autoProblems(scenarios, auto) {
-  if (auto) return [];
-  return scenarios.filter((sc) => sc.autoMode).map((sc) => `${sc.id}: needs --auto (its autoMode rules apply only under --permission-mode auto); run --scenarios ${sc.id} --auto`);
-}
-
-/**
  * The permission flags of the off lane (bw-zqnc): checks skipped, so a scenario about hooks, guards or the workspace measures
- * them without an ask in the way. PreToolUse hooks and deny rules still apply under bypassPermissions (Claude Code docs: hooks,
+ * them without a permission refusal in the way. PreToolUse hooks and deny rules still apply under bypassPermissions (Claude Code docs: hooks,
  * permission-modes); L1 proves it. The isolation settings stay, so user-scope hooks are still left out.
  */
 const offLaneFlags = (isolationFile) => '--permission-mode bypassPermissions --setting-sources "project,local" --settings "' + isolationFile + '"';
@@ -192,29 +207,4 @@ function addHook(settings, event, entry, marker) {
   return out;
 }
 
-/**
- * The scripted human behind AskPrompter's UI port (src/views/askPrompt.ts AskUi): `scenario.choose(message, buttons)` answers a
- * toast or a permission form; toasts count in `counts.toasts`, forms in `counts.forms`. A permission form answers with the chosen label and the
- * prefixes the form offered (a session grant is checked against them). A question form (bw-kahf's AskUi.questionForm) is answered
- * by `scenario.answerQuestions(questions)`, which returns the answers keyed by question text exactly as questionForm must
- * (askPrompt.ts sends them straight through as `answers`); a scenario with no `answerQuestions` leaves the form closed unanswered.
- * bw-zqnc: bw-wubr added permissionForm and the harness's own fake had none, so every ask crashed the run. bw-rasj: bw-kahf moved
- * AskUserQuestion into one question form and nothing scripted it, so S7 (built on the old pickMany path) crashed or timed out.
- */
-function scriptedAskUi(scenario, counts) {
-  return {
-    warn: (message, ...buttons) => (counts.toasts++, Promise.resolve(scenario.choose(message, buttons))),
-    info: () => undefined,
-    pickOne: () => Promise.resolve(undefined),
-    pickMany: () => Promise.resolve(scenario.pickMany ? scenario.pickMany() : undefined),
-    input: (_prompt, value) => Promise.resolve(value),
-    permissionForm: (ask, offer) => {
-      counts.forms++; // not a toast: a session grant is a toast then a form, and S2 counts the toasts
-      const choice = scenario.choose(ask.toolName + ' ' + JSON.stringify(ask.input), offer.choices);
-      return Promise.resolve(choice === undefined ? undefined : { choice, prefixes: offer.prefixes });
-    },
-    questionForm: (_ask, questions) => Promise.resolve(scenario.answerQuestions ? scenario.answerQuestions(questions) : undefined),
-  };
-}
-
-module.exports = { parseEvents, hookCounts, toolCalls, wereParallel, initOf, diffRuns, expectedHookStarts, kitHookMismatches, missingKitHooks, laneProblems, autoProblems, offLaneFlags, isolatedEnv, addHook, scriptedAskUi };
+module.exports = { parseEvents, hookCounts, toolCalls, wereParallel, initOf, permissionRefusals, outcomeDiff, diffRuns, expectedHookStarts, kitHookMismatches, missingKitHooks, laneProblems, offLaneFlags, isolatedEnv, addHook };

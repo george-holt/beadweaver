@@ -6,7 +6,7 @@
  */
 
 import { Issue } from '../backend/types';
-import { ANSWER_HEADING, SEND_BACK_HEADING } from '../views/inboxAnswer';
+import { ANSWER_HEADING, SEND_BACK_HEADING } from './humanNotes';
 import { DispatchUsage } from './capacity';
 import { META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_HANDOFF_AT, META_RETRY_COUNT } from './conventions';
 import { CostTimeline, CostTimelineEntry, CostTimelineResult } from './costTimeline';

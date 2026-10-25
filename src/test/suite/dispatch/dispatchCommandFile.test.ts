@@ -27,13 +27,14 @@ suite('.claude/commands/bw-dispatch.md (bw-rdcs.2 AC2)', () => {
     assert.match(text, /beadweaver\.lite\.allowedCommands/);
   });
 
-  test('the session is not told how it was started: it may be in a visible terminal or in the background (bw-favj)', () => {
+  test('the session is told it runs in a terminal the human brings forward with Talk, never that it is headless or in the background (bw-favj, bw-eptd.7)', () => {
     const text = fs.readFileSync(file, 'utf8');
-    // bw-zfkb.2 made a visible terminal the default; a session told it was headless told the human no terminal existed (bw-rcxh.5).
+    // A session told it was headless told the human no terminal existed (bw-rcxh.5); since bw-eptd.7 there is no background mode at all.
     assert.doesNotMatch(text, /headless/i);
     assert.doesNotMatch(text, /started you[^.]*claude -p/i);
-    assert.match(text, /visible terminal or in the background/i);
-    assert.match(text, /either way[^.]*asked at your prompt/i);
+    assert.doesNotMatch(text, /in the background \(`beadweaver\.lite\.sessionMode`\)|sessionMode/);
+    assert.match(text, /in a terminal the human brings forward with Talk/);
+    assert.match(text, /question\s+for the human is asked at your prompt/i);
   });
 
   test('a session asks the human at its prompt and waits; it never ends with a needs-input or blocked handoff (bw-eptd.3 AC5)', () => {

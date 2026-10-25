@@ -127,12 +127,12 @@ suite('Landed through the snapshot read (bw-mmqk)', () => {
     assert.deepStrictEqual((await withClosed.source.get()).map((i) => i.id).sort(), ['bw-epic', 'bw-freed', 'bw-reopened', 'bw-waiting'], 'the issue tree and every list() consumer still see open beads only');
   });
 
-  test('AC5: the Now tab and the Active Beads Landed node both show it, from the one model.landed', async () => {
+  test('AC5: the Now tab and the Active Beads Done group (Landed until bw-eptd.7) both show it, from the one model.landed', async () => {
     writeSnapshot(store());
     const { model } = await modelThrough(new SnapshotFileReader(file, fallbackOf([])));
-    assert.deepStrictEqual(buildNowView(model, undefined).landed.map((l) => l.id), ['bw-recent']);
+    assert.deepStrictEqual(buildNowView(model, undefined).done.map((l) => l.id), ['bw-recent']);
     const node = landedNode(model)!;
-    assert.strictEqual(node.label, 'Landed (4h)');
+    assert.strictEqual(node.label, 'Done (4h)');
     assert.deepStrictEqual(node.children.map((c) => c.id), ['bw-recent']);
   });
 

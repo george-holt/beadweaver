@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { ActiveBeadsNode, activeBeadsGroupsOf, deriveDispatch, DispatchPrefs } from '../../../dispatch/model/dispatch';
+import { activeBeadsGroupsOf, deriveDispatch, DispatchPrefs, visibleGroupsOf } from '../../../dispatch/model/dispatch';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
 import { activeBeadsNeedsYouChildren } from '../../../views/needsYouModel';
 import { buildNowView } from '../../../views/nowModel';
@@ -27,46 +27,55 @@ function issuesWithEveryState(): Issue[] {
   ];
 }
 
-suite('nowModel: buildNowView (docs/design/dispatch-views.md "Now view", bw-vkgh.2)', () => {
+suite('nowModel: the Dispatch panel\'s Now tab groups beads as Working / Waiting on you / Done (bw-eptd.7 AC7)', () => {
   const model = deriveDispatch({ issues: issuesWithEveryState(), liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
   const nowView = buildNowView(model, undefined);
+  const groups = visibleGroupsOf(model.items);
+  const stateOf = (id: string) => model.items.find((i) => i.id === id)?.state;
 
-  test('AC1/AC2: Needs you lists exactly activeBeadsGroupsOf\'s own needsYou ids -- the same grouping the sidebar\'s Active Beads pane uses', () => {
-    const expected = activeBeadsGroupsOf(model.items).find((g) => g.node === 'needsYou')?.ids ?? [];
-    const got = nowView.needsYou.flatMap((g) => g.children.map((c) => c.id));
-    assert.deepStrictEqual(got.slice().sort(), expected.slice().sort());
-    assert.ok(expected.length > 0, 'the fixture exercises Needs you');
-  });
-
-  test('AC2: In flight lists exactly the working/verifying/readyToMerge/merging ids from that same grouping', () => {
-    const groups = activeBeadsGroupsOf(model.items);
-    const expected = (['working', 'verifying', 'readyToMerge', 'merging'] as ActiveBeadsNode[]).flatMap((n) => groups.find((g) => g.node === n)?.ids ?? []);
-    const got = nowView.inFlight.flatMap((g) => g.children.map((c) => c.id));
-    assert.deepStrictEqual(got.slice().sort(), expected.slice().sort());
-    assert.ok(expected.length > 0, 'the fixture exercises In flight');
-  });
-
-  test('In flight never includes a Blocked, Queued or Needs you id', () => {
-    const got = new Set(nowView.inFlight.flatMap((g) => g.children.map((c) => c.id)));
-    const groups = activeBeadsGroupsOf(model.items);
-    for (const node of ['blocked', 'queued', 'needsYou'] as ActiveBeadsNode[]) {
-      for (const id of groups.find((g) => g.node === node)?.ids ?? []) {
-        assert.ok(!got.has(id), `${id} (${node}) leaked into In flight`);
-      }
+  test('Waiting on you lists exactly the waiting-on-you ids, Ready to merge among them under its own sub-group', () => {
+    const got = nowView.waitingOnYou.flatMap((g) => g.children.map((c) => c.id));
+    assert.deepStrictEqual(got.slice().sort(), groups.waitingOnYou.slice().sort());
+    const merge = nowView.waitingOnYou.find((g) => g.move === 'merge');
+    assert.ok(merge && merge.children.length > 0 && merge.children.every((c) => stateOf(c.id) === 'awaiting-merge'), 'a Ready to merge sub-group of awaiting-merge beads');
+    for (const state of ['needs-input', 'failed', 'awaiting-merge']) {
+      assert.ok(got.some((id) => stateOf(id) === state), `the fixture has a waiting ${state} bead`);
     }
   });
 
-  test('AC1: Landed is the landed model (`model.landed`), newest first', () => {
-    assert.deepStrictEqual(nowView.landed.map((l) => l.id), model.landed.map((l) => l.id));
-    assert.deepStrictEqual(nowView.landed.map((l) => l.id), ['bw-landed1', 'bw-landed2']);
+  test('Working lists exactly the working ids: queued, running, retrying, verifying, merging (parked too), and no waiting one', () => {
+    const got = nowView.working.children.map((c) => c.id);
+    assert.deepStrictEqual(got.slice().sort(), groups.working.slice().sort());
+    assert.strictEqual(nowView.working.label, `Working (${got.length})`);
+    for (const state of ['queued', 'in-session', 'retrying', 'verifying', 'merging']) {
+      assert.ok(got.some((id) => stateOf(id) === state), `the fixture has a working ${state} bead`);
+    }
+    assert.ok(!got.some((id) => groups.waitingOnYou.includes(id)));
+  });
+
+  test('a parked bead is Working', () => {
+    const parked = deriveDispatch({ issues: [held('bw-pk', 'dispatch-parked')], liveSessions: new Set(), now: NOW }, PREFS);
+    assert.deepStrictEqual(buildNowView(parked, undefined).working.children.map((c) => c.id), ['bw-pk']);
+  });
+
+  test('Done is the landed model (`model.landed`), newest first', () => {
+    assert.deepStrictEqual(nowView.done.map((l) => l.id), model.landed.map((l) => l.id));
+    assert.deepStrictEqual(nowView.done.map((l) => l.id), ['bw-landed1', 'bw-landed2']);
+  });
+
+  test('an eligible, blocked, gated or draft bead is in none of the three', () => {
+    const shown = new Set([...nowView.waitingOnYou.flatMap((g) => g.children.map((c) => c.id)), ...nowView.working.children.map((c) => c.id)]);
+    for (const i of model.items.filter((x) => ['ready', 'waiting', 'gated', 'draft', 'deferred'].includes(x.state))) {
+      assert.ok(!shown.has(i.id), `${i.id} (${i.state}) is shown`);
+    }
   });
 });
 
-suite('nowModel: pending asks in Needs you (bw-wcyn)', () => {
+suite('nowModel: pending asks in Waiting on you (bw-wcyn)', () => {
   const model = deriveDispatch({ issues: issuesWithEveryState(), liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
   const groups = activeBeadsGroupsOf(model.items);
-  const needsYouIds = groups.find((g) => g.node === 'needsYou')?.ids ?? [];
-  // A live, unstalled session reads as Working, not Needs you: its ask is the only thing that brings it forward.
+  const waitingIds = visibleGroupsOf(model.items).waitingOnYou;
+  // A live, unstalled session reads as Working, not Waiting on you: its ask is the only thing that brings it forward.
   const working = groups.find((g) => g.node === 'working')?.ids[0];
   const asks: PendingAsk[] = [
     { beadId: working!, sessionId: 's1', toolUseId: 'tu-1', toolName: 'AskUserQuestion', input: { questions: [{ question: 'Which way?', options: [{ label: 'A' }] }] } },
@@ -75,16 +84,16 @@ suite('nowModel: pending asks in Needs you (bw-wcyn)', () => {
   test('each pending ask stands under Answer, the same group (and rows) the sidebar\'s Active Beads pane gives it', () => {
     assert.ok(working, 'the fixture has a Working bead');
     const nowView = buildNowView(model, undefined, undefined, asks);
-    const answer = nowView.needsYou.find((g) => g.move === 'answer');
+    const answer = nowView.waitingOnYou.find((g) => g.move === 'answer');
     assert.ok(answer, 'an Answer group');
     const askRows = answer.children.flatMap((c) => ('ask' in c ? [c.treeId] : []));
     assert.deepStrictEqual(askRows, [`needsyou.asking:${working}:tu-1`]);
-    assert.deepStrictEqual(nowView.needsYou, activeBeadsNeedsYouChildren(model, needsYouIds, asks));
+    assert.deepStrictEqual(nowView.waitingOnYou, activeBeadsNeedsYouChildren(model, waitingIds, asks));
   });
 
-  test('with no asks, Needs you holds no ask row', () => {
+  test('with no asks, Waiting on you holds no ask row', () => {
     const nowView = buildNowView(model, undefined);
-    assert.ok(nowView.needsYou.every((g) => g.children.every((c) => !('ask' in c))));
+    assert.ok(nowView.waitingOnYou.every((g) => g.children.every((c) => !('ask' in c))));
   });
 });
 
@@ -97,12 +106,12 @@ suite('nowModel: the "new" marker (AC3)', () => {
 
   test('no last-look recorded (the panel\'s first-ever open) marks nothing new -- there is no earlier look for "since" to mean anything against', () => {
     const nowView = buildNowView(model, undefined);
-    assert.ok(nowView.landed.length > 0 && nowView.landed.every((l) => l.isNew === false));
+    assert.ok(nowView.done.length > 0 && nowView.done.every((l) => l.isNew === false));
   });
 
   test('a bead closed after the last look is new; one closed before it is not', () => {
     const nowView = buildNowView(model, NOW - 2 * HOUR);
-    const byId = new Map(nowView.landed.map((l) => [l.id, l.isNew]));
+    const byId = new Map(nowView.done.map((l) => [l.id, l.isNew]));
     assert.strictEqual(byId.get('bw-fresh'), true);
     assert.strictEqual(byId.get('bw-old'), false);
   });

@@ -11,7 +11,7 @@ you can act on: open that bead's verb menu (notably Sling) from where you saw it
 | Command palette, any caller | **Beadweaver: Act on Bead…** (`beadweaver.beadVerbs`): given an id, a bead context or a tree node, it lists the bead's verbs; given nothing, it asks which bead first (Show Bead…'s picker, clipboard entry included) | built (bw-suxd.2) |
 | Any terminal | Ctrl+click a bead id to open its verbs | built (bw-suxd.3) |
 | A session's output document | a link on each bead id (Ctrl+click), to the same verbs | built (bw-suxd.4) |
-| Bead panel (handoff text), Input needed / Send back panel, Ask form | a bordered pill on each bead id; right-click for its verbs | built (bw-suxd.5) |
+| Bead panel (handoff text), Ask form (Gas City) | a bordered pill on each bead id; right-click for its verbs | built (bw-suxd.5; the Input needed / Send back panel it also covered is removed, bw-eptd.7) |
 | Dispatch page reasons, Peek, epic capstones | the same pills | built (bw-suxd.6) |
 | The Claude Code chat panel | see below | *(spike, bw-suxd.7)* |
 
@@ -68,7 +68,6 @@ shape, plus a focus ring.
 Where it is applied, and whose id stays plain:
 
 - **Bead panel**: the handoff's summary, question and handoff text; the panel's own bead stays plain.
-- **Input needed / Send back**: the request body; the asking bead stays plain.
 - **Ask form**: each question and each option's label, description and preview; `ask.beadId`
   stays plain. The option's submitted `value` is the plain label.
 

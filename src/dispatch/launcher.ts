@@ -17,23 +17,15 @@ import {
   DISPATCH_COMMAND,
   encodeSling,
   isDispatchLabel,
-  isFailureWait,
-  LABEL_NEEDS_MERGE,
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
-  LABEL_WAITING,
-  LEGACY_LABEL_FAILED,
-  LEGACY_LABEL_NEEDS_INPUT,
   META_DISPATCH_SESSION,
   META_DISPATCH_STARTED_AT,
   META_DISPATCH_WAIT_REASON,
-  META_FAILURE_REASON,
   noSessionMessage,
   META_RETRY_COUNT,
-  META_SESSION_ID,
   META_SLING,
-  META_VERIFY,
   SlingRecord,
   WAIT_REASON_BLOCKED,
   WAIT_REASON_SESSIONS,
@@ -42,19 +34,16 @@ import {
 import { checkEligibility, fullPool, PoolAvailability, poolOccupancy } from './eligibility';
 import { effectiveBlockers } from './epicSling';
 import type { EventSink } from './events';
-import type { SessionMode } from './preferences';
-import { inert, SESSION_ID } from './retry';
-import { verifyLogPathOf } from './verify';
+import { SESSION_ID } from './retry';
 
 export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'update' | 'unsetMetadata' | 'setStatus'>;
 
 /** The terminal side. `open` may throw (`cwd` overrides the default directory); `focus` returns false when no live session terminal exists for the bead. */
 export interface SessionTerminals {
+  /** Every Lite session is the interactive Claude Code TUI in a `bead <id>` terminal, hidden until shown (bw-eptd.2, bw-eptd.7). */
   open(beadId: string, command: string, cwd?: string): void;
-  /** Run the session as a background process in `cwd`, with no terminal (bw-rdcs.2). May throw. */
-  startProcess(beadId: string, command: string, cwd: string): void;
-  /** Open a plain, visible terminal running `command` in `cwd`, else the default directory (Connect, bw-rdcs.8; Explain the cost, bw-uzkw.4): not a session, so its end triggers nothing. May throw. */
-  connect(beadId: string, command: string, cwd?: string): void;
+  /** Open a plain, visible terminal running `command` in `cwd`, else the default directory (Explain the cost, bw-uzkw.4): not a session, so its end triggers nothing. May throw. */
+  openPlain(beadId: string, command: string, cwd?: string): void;
   focus(beadId: string): boolean;
   /** Show session (bw-eptd.2): reveal the bead's live session terminal; false when it has none. */
   show(beadId: string): boolean;
@@ -101,10 +90,6 @@ export type LaunchResult = { launched: true; recordError?: string; queued?: bool
 export type StartQueuedResult = { started: true } | { started: false; reason: 'not-queued' | 'cap' | 'blocked' | 'pool'; message: string };
 /** A relaunch writes no sling record: the bead keeps the one from its first launch. */
 export type RelaunchResult = { launched: true } | { launched: false; reason: RelaunchRefusal; message: string };
-export type ResumeKind = 'answer' | 'sendBack';
-export type ResumeRefusal = 'not-resumable' | 'empty-text' | 'custom-command' | 'session-live' | 'no-session' | 'no-worktree' | 'cap';
-export type ResumeResult = { resumed: true } | { resumed: false; reason: ResumeRefusal; message: string };
-export type ConnectResult = { connected: true } | { connected: false; reason: 'not-connectable' | 'session-live' | 'session-shown' | 'no-session' | 'no-worktree'; message: string };
 export type ExplainCostResult = { launched: true } | { launched: false; reason: 'session-live' | 'session-shown'; message: string };
 export type OutputTarget = { ok: true; session: string; cwd: string } | { ok: false; reason: 'not-viewable' | 'no-session' | 'no-worktree'; message: string };
 /** Show session (bw-eptd.2): `resumed` when no session was live, so a new one was opened on the bead's `dispatch_session`. */
@@ -154,19 +139,14 @@ export class Launcher {
     private readonly newSessionId: () => string = randomUUID,
     /**
      * The launch-scoped permission flags (src/dispatch/permissions.ts) for the bead's session; the extension adds the configured
-     * build commands and, given a session id, that session's ask config (bw-qjxw.1). Called right before each process starts.
+     * build commands. An interactive session asks in its own terminal, so there is no ask config (bw-eptd.7). Called right
+     * before each session starts.
      */
-    private readonly permissionFlags: (beadId: string, sessionId?: string) => string = () => dispatchPermissionFlags([]),
+    private readonly permissionFlags: (beadId: string) => string = () => dispatchPermissionFlags([]),
     /** Absolute path of the handoff script shipped with the extension (bw-rdcs.16); undefined when it is not known or not shell-inert. */
     private readonly handoffScript: () => string | undefined = () => undefined,
     /** Store preflight (bw-chny): rejects with a BackendError when bd's effective store differs from the declared one or cannot be opened. */
     private readonly storeCheck: () => Promise<void> = async () => undefined,
-    /**
-     * `beadweaver.lite.sessionMode`, read at each launch (bw-zfkb.2): `terminal` opens the bead's session in a visible interactive
-     * terminal, `background` runs the headless `claude -p` process. The default here is `background` (what every caller before
-     * bw-zfkb.2 got); the extension passes the setting, whose own default is `terminal`.
-     */
-    private readonly sessionMode: () => SessionMode = () => 'background',
     /** The cockpit event log (bw-vayz.3): a `sling` event per launched session. */
     private readonly events?: EventSink,
     /** Dependency self-healing (bw-ayun): checked, and repaired if needed, in the worktree right before each session start. */
@@ -246,50 +226,18 @@ export class Launcher {
     }
   }
 
-  /** A new session for a held bead whose session is gone: session-lost (`dispatch-running`, no terminal). An answered bead is resumed by `resume` (bw-rdcs.8). */
+  /** A new session for a held bead whose session is gone: session-lost (`dispatch-running`, no terminal). A bead with a recorded session is talked to instead (Talk, `showSession`). */
   async relaunch(id: string): Promise<RelaunchResult> {
     safeId(id);
     return this.serialized(() => this.doRelaunch(id));
   }
 
   /**
-   * Input needed… / Send back… (bw-rdcs.8): resume the bead's own recorded session, in the background,
-   * with the human's text. The bead returns to `dispatch-running`, so verify runs again when the session exits.
-   * The text is reduced to an inert character set (the same rule as a retry) before it goes into the command line.
-   */
-  async resume(id: string, kind: ResumeKind, text: string): Promise<ResumeResult> {
-    safeId(id);
-    return this.serialized(() => this.doResume(id, kind, text));
-  }
-
-  /**
-   * Connect… (bw-rdcs.8): `claude --resume <session>` in a visible terminal in the bead's worktree; writes nothing.
-   * The caller (`Actions.connect`, bw-mzcx) refuses before reaching here when the bead's own session is already
-   * shown somewhere — a terminal or a VS Code Claude window alike — so this always opens a fresh terminal.
-   */
-  async connect(id: string): Promise<ConnectResult> {
-    safeId(id);
-    const issue = await this.backend.show(id);
-    if (issue.status === 'closed') {
-      return { connected: false, reason: 'not-connectable', message: `${id} is closed` };
-    }
-    if (this.terminals.isLive(id)) {
-      // bw-eekp: a second `claude --resume` on a running session interleaves two conversations in one transcript.
-      return { connected: false, reason: 'session-live', message: liveSessionMessage(id, 'Connect') };
-    }
-    const found = resumable(issue);
-    if (!found.ok) {
-      return { connected: false, reason: found.reason, message: found.message };
-    }
-    this.terminals.connect(id, `claude --resume ${found.session} --append-system-prompt "${resumeReminder(id, this.handoffPath())}"`, found.cwd);
-    return { connected: true };
-  }
-
   /**
    * Explain the cost (bw-uzkw.4, docs/design/dispatch-views.md#why-section): one interactive `/explain-cost <id>`
    * session in a visible terminal, in the bead's worktree when it still exists, else the workspace root. Dispatched,
-   * manual and merged beads alike. Refused with Connect's own reason while the bead has a live session. Started
-   * through `connect`, never `open`/`startProcess`: those register the terminal as the bead's own session, whose
+   * manual and merged beads alike. Refused while the bead has a live session. Started
+   * through `openPlain`, never `open`: that registers the terminal as the bead's own session, whose
    * end runs the session-end chain (push, verify, retry) -- an investigation ending must not re-verify the bead it
    * read. Writes nothing itself; the session's `explain-cost-write.js` is the only writer of `cost_explanation`.
    * @param opts.exists whether a directory exists (the recorded worktree is gone once a merged bead is cleaned up)
@@ -303,14 +251,14 @@ export class Launcher {
       }
       const worktree = worktreeOf(issue);
       const cwd = worktree !== undefined && (opts.exists?.(worktree) ?? true) ? worktree : undefined;
-      this.terminals.connect(id, explainCostCommand(id), cwd);
+      this.terminals.openPlain(id, explainCostCommand(id), cwd);
       return { launched: true };
     });
   }
 
   /**
    * View output (bw-eekp): which transcript to read for the bead's recorded session. Read-only: starts no process, opens no
-   * terminal, writes nothing, and (unlike Connect) is fine while the session is live.
+   * terminal, writes nothing, and is fine while the session is live.
    */
   async outputTarget(id: string): Promise<OutputTarget> {
     safeId(id);
@@ -323,10 +271,11 @@ export class Launcher {
   }
 
   /**
-   * Show session (bw-eptd.2): reveal the bead's live session terminal. With none live, rebuild the seeded session: a new
-   * `bead <id>` terminal resuming the bead's own `dispatch_session` in its worktree, shown. Writes no bead field; the
-   * rebuilt session is registered, so it counts against `maxSessions` and Hide session puts it away again. The human
-   * asked to see it, so the cap is not checked first.
+   * Talk (bw-eptd.7; Show session, bw-eptd.2): reveal the bead's live session terminal. With none live, rebuild the seeded
+   * session: a new `bead <id>` terminal resuming the bead's own `dispatch_session` in its worktree, shown. Writes no bead
+   * field; the rebuilt session is registered, so it counts against `maxSessions` and Hide session puts it away again. The
+   * human asked to see it, so the cap is not checked first. A rebuilt session is told, in its system prompt, to write the
+   * handoff again after any change (`resumeReminder`): its next handoff is what gets verified.
    */
   async showSession(id: string): Promise<ShowSessionResult> {
     safeId(id);
@@ -345,7 +294,7 @@ export class Launcher {
       if (!found.ok) {
         return { shown: false, reason: found.reason, message: found.message };
       }
-      this.terminals.open(id, `claude ${this.permissionFlags(id)} --resume ${found.session}`, found.cwd);
+      this.terminals.open(id, `claude ${this.permissionFlags(id)} --resume ${found.session} --append-system-prompt "${resumeReminder(id, this.handoffPath())}"`, found.cwd);
       this.terminals.show(id);
       return { shown: true, resumed: true };
     });
@@ -448,15 +397,10 @@ export class Launcher {
     try {
       await this.backend.update(id, { addLabels: [LABEL_RUNNING], status: 'in_progress', metadata });
       onProgress?.('Starting session');
-      const command = this.commandFor(id, sessionId);
+      this.terminals.open(id, this.commandFor(id, sessionId), workspace.path);
       if (opts.show) {
-        // Start session (bw-eptd.6): the human asked to work it with its session, so it opens in a terminal, shown.
-        this.terminals.open(id, command, workspace.path);
+        // Start session (bw-eptd.6): the human asked to work it with its session, so its terminal is shown at once.
         this.terminals.show(id);
-      } else if (this.sessionMode() === 'terminal') {
-        this.terminals.open(id, command, workspace.path);
-      } else {
-        this.terminals.startProcess(id, command, workspace.path);
       }
     } catch (err) {
       const problems = await this.rollBack(id, target, await this.claimed(id, target, LABEL_RUNNING, Object.keys(metadata)), workspace);
@@ -540,12 +484,7 @@ export class Launcher {
     };
     try {
       await this.backend.update(id, { addLabels: [LABEL_RUNNING], removeLabels: [LABEL_QUEUED], metadata });
-      const command = this.commandFor(id, sessionId);
-      if (this.sessionMode() === 'terminal') {
-        this.terminals.open(id, command, workspace.path);
-      } else {
-        this.terminals.startProcess(id, command, workspace.path);
-      }
+      this.terminals.open(id, this.commandFor(id, sessionId), workspace.path);
     } catch (err) {
       const problems = await this.rollBack(id, before, await this.claimed(id, before, LABEL_RUNNING, Object.keys(metadata)), workspace, LABEL_RUNNING, LABEL_QUEUED);
       if (problems.length > 0 && err instanceof Error) {
@@ -640,7 +579,7 @@ export class Launcher {
     }
     const issue = await this.backend.show(id);
     if (issue.status === 'closed' || !(issue.labels ?? []).includes(LABEL_RUNNING)) {
-      return refuseRelaunch('not-relaunchable', `${id} is not session-lost (use Input needed, Send back, Take over or Set aside)`);
+      return refuseRelaunch('not-relaunchable', `${id} is not session-lost (use Talk or Set aside)`);
     }
     if (this.terminals.isLive(id)) {
       return refuseRelaunch('session-live', `${id} still has a live session`);
@@ -658,30 +597,21 @@ export class Launcher {
     if (cwd !== undefined) {
       await this.repairDependencies(id, cwd);
     }
-    this.terminals.open(id, this.commandFor(id, sessionId, true), cwd);
+    this.terminals.open(id, this.commandFor(id, sessionId), cwd);
     return { launched: true };
   }
 
   /**
-   * The session command line: the override with `{id}` (and `{session}`, `{permissions}`) substituted, else `claude` running
-   * /bw-dispatch under the chosen session id. Both are already safe. In terminal mode (bw-zfkb.2), or for any relaunch
-   * regardless of mode (bw-efpv: a relaunch always opens a real terminal), it is interactive (no `-p`) and carries the
-   * permission flags, asked for without a session id: an interactive session asks in its own terminal, so it gets no
-   * ask config and no prompt tool. A non-relaunch background-mode session is `claude -p` with the session-scoped flags.
+   * The session command line: the override with `{id}` (and `{session}`, `{permissions}`) substituted, else the interactive
+   * `claude` TUI running /bw-dispatch under the chosen session id, with the permission flags. Both are already safe. There
+   * is no `claude -p` background mode (bw-eptd.7): every session asks in its own terminal, so it gets no ask config.
    */
-  private commandFor(id: string, sessionId?: string, interactive = false): string {
-    const terminal = this.sessionMode() === 'terminal';
-    const flagSession = terminal ? undefined : sessionId;
+  private commandFor(id: string, sessionId: string): string {
     const override = this.sessionCommand();
     if (override !== undefined) {
-      return override.split('{id}').join(id).split('{session}').join(sessionId ?? '').split('{permissions}').join(this.permissionFlags(id, flagSession)).split('{handoff}').join(this.handoffPath() ?? '');
+      return override.split('{id}').join(id).split('{session}').join(sessionId).split('{permissions}').join(this.permissionFlags(id)).split('{handoff}').join(this.handoffPath() ?? '');
     }
-    if ((terminal || interactive) && sessionId !== undefined) {
-      return `claude ${this.permissionFlags(id)} --session-id ${sessionId} "/${DISPATCH_COMMAND} ${id}${this.handoffArg()}"`;
-    }
-    return sessionId === undefined
-      ? `claude "/${DISPATCH_COMMAND} ${id}${this.handoffArg()}"`
-      : `claude -p ${this.permissionFlags(id, sessionId)} --session-id ${sessionId} "/${DISPATCH_COMMAND} ${id}${this.handoffArg()}"`;
+    return `claude ${this.permissionFlags(id)} --session-id ${sessionId} "/${DISPATCH_COMMAND} ${id}${this.handoffArg()}"`;
   }
 
   private handoffPath(): string | undefined {
@@ -693,72 +623,6 @@ export class Launcher {
   private handoffArg(): string {
     const p = this.handoffPath();
     return p === undefined ? '' : ` ${p}`;
-  }
-
-  private async doResume(id: string, kind: ResumeKind, text: string): Promise<ResumeResult> {
-    const said = inert(text);
-    if (said === '') {
-      return refuseResume('empty-text', kind === 'answer' ? 'The answer is empty' : 'The instructions are empty');
-    }
-    if (this.sessionCommand() !== undefined) {
-      return refuseResume('custom-command', 'A custom beadweaver.lite.sessionCommand cannot be resumed; connect to the session instead');
-    }
-    const [issue, all] = await Promise.all([this.backend.show(id), this.backend.list()]);
-    const from = (issue.labels ?? []).find((l) => RESUME_FROM[kind].includes(l));
-    if (issue.status === 'closed' || from === undefined) {
-      const what = kind === 'answer' ? 'waiting on an answer or failed verify' : 'ready to merge';
-      return refuseResume('not-resumable', `${id} is not ${what}`);
-    }
-    const found = resumable(issue);
-    if (!found.ok) {
-      return refuseResume(found.reason, found.message);
-    }
-    // bw-eptd.2: the session stays alive, idle at its prompt, after its handoff; the resume replaces it (`open` disposes
-    // the old terminal), and it already holds its own slot, so it is not counted against the cap here.
-    const max = this.maxSessions();
-    const running = this.slotsUsed(all.filter((b) => isHeld(b) && b.id !== id));
-    if (running >= max) {
-      return refuseResume('cap', `${running} of ${max} sessions already running (beadweaver.lite.maxSessions)`);
-    }
-    const failure = kind === 'answer' && isFailureWait(issue);
-    const prompt = promptFor(
-      kind,
-      failure,
-      said,
-      failure ? verifyLogPathOf(issue.metadata?.[META_VERIFY]) : undefined,
-      failure ? metaText(issue.metadata?.[META_FAILURE_REASON]) : undefined,
-    );
-    await this.repairDependencies(id, found.cwd);
-    if (this.terminals.isLive(id)) {
-      // The handed-off session, still idle at its prompt (bw-eptd.2): close it, so only the resumed process runs on its transcript (bw-eekp).
-      await this.terminals.stop(id);
-    }
-    // One write: the bead is never briefly without a dispatch label, nor seen with two (bw-yyag).
-    await this.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString()); // before the label (bw-aakp)
-    await this.backend.relabel(id, LABEL_RUNNING, [from]);
-    try {
-      if (this.sessionMode() === 'terminal') {
-        // bw-zfkb.4: the interactive equivalent, flags asked for without a session id like a terminal launch (it asks in its own terminal).
-        this.terminals.open(id, `claude ${this.permissionFlags(id)} --resume ${found.session} "${prompt}"`, found.cwd);
-      } else {
-        this.terminals.startProcess(id, `claude -p ${this.permissionFlags(id, found.session)} --resume ${found.session} "${prompt}"`, found.cwd);
-      }
-    } catch (err) {
-      await this.backend.relabel(id, from, [LABEL_RUNNING]);
-      await this.restoreStamp(id, issue);
-      throw err;
-    }
-    return { resumed: true };
-  }
-
-  /** Puts `dispatch_started_at` back to what `before` had (a start that failed has no session to stamp). */
-  private async restoreStamp(id: string, before: Issue): Promise<void> {
-    const prior = before.metadata?.[META_DISPATCH_STARTED_AT];
-    if (typeof prior === 'string') {
-      await this.backend.setMetadata(id, META_DISPATCH_STARTED_AT, prior);
-    } else {
-      await this.backend.unsetMetadata(id, META_DISPATCH_STARTED_AT);
-    }
   }
 
   /** How many of `held` hold a session slot: a running or retrying label, or a live session terminal (bw-eptd.2: one waiting on the human, or idle after its handoff, still counts). */
@@ -802,8 +666,6 @@ function refuseRelaunch(reason: RelaunchRefusal, message: string): RelaunchResul
   return { launched: false, reason, message };
 }
 
-const RESUME_FROM: Record<ResumeKind, string[]> = { answer: [LABEL_WAITING, LEGACY_LABEL_NEEDS_INPUT, LEGACY_LABEL_FAILED], sendBack: [LABEL_NEEDS_MERGE] };
-
 /** The recorded session id and worktree of a bead, if it has usable ones. The id goes into a command line: only a UUID is accepted. */
 function resumable(b: Issue): { ok: true; session: string; cwd: string } | { ok: false; reason: 'no-session' | 'no-worktree'; message: string } {
   const session = String(b.metadata?.[META_DISPATCH_SESSION] ?? '').trim();
@@ -817,46 +679,18 @@ function resumable(b: Issue): { ok: true; session: string; cwd: string } | { ok:
   return { ok: true, session, cwd };
 }
 
-/** A bd metadata value as trimmed text, or undefined for anything else (absent, blank, non-string). */
-function metaText(v: unknown): string | undefined {
-  const t = typeof v === 'string' ? v.trim() : '';
-  return t === '' ? undefined : t;
-}
-
 /**
- * `failureReason` (bw-vwgq.2) is `failure_reason` metadata, not `verify`'s own `reason`: a merge-queue
- * land failure (`MergeQueue.stuck`'s paths that pass `one()` no `verify` argument) stamps
- * `failure_reason` without rewriting `verify`, which still holds the result of the verify that passed
- * before the land was attempted -- `verifyLogPathOf` on that stale record names no useful log, and
- * without `failure_reason` here the resumed session would be told only that verification failed, not
- * why, forcing a round trip through the human to ask ("can you give me more details about what is
- * failing here?").
- */
-function promptFor(kind: ResumeKind, failure: boolean, said: string, logPath?: string, failureReason?: string): string {
-  const tail = 'Continue in this worktree, commit, and write the handoff again.';
-  if (kind === 'sendBack') {
-    return `The human reviewed your work and sent it back for rework. Instructions: ${said} ${tail}`;
-  }
-  const reasonNote = failureReason ? ` Failure: ${inert(failureReason)}.` : '';
-  const logNote = logPath ? ` Full output: ${inert(logPath)}.` : '';
-  return failure
-    ? `Verification of this bead failed and the human has answered.${reasonNote}${logNote} Answer: ${said} ${tail}`
-    : `The human answered your question. Answer: ${said} ${tail}`;
-}
-
-/**
- * What a Connect terminal (and so Take over, which connects) appends to the resumed session's system prompt (bw-jwpk).
- * Answer and Send back end their prompt with promptFor's tail; a session the human resumes directly gets no prompt at
- * all, so on bw-zsxw it did the literal edit asked of it and ended without rewriting its handoff, and the end-of-session
- * verify re-read the stale needs-input handoff and failed the bead again. A system prompt, not a first message: Connect
- * hands the terminal to a human, so the session must not start a turn on its own. Shell-inert (`inert`), like promptFor.
+ * What a session Talk rebuilds (`showSession`, bw-eptd.7) appends to its system prompt (bw-jwpk, first for Connect): a
+ * session the human resumes directly gets no prompt at all, so on bw-zsxw it did the literal edit asked of it and ended
+ * without rewriting its handoff, and the verify re-read the stale handoff and failed the bead again. A system prompt, not
+ * a first message: Talk hands the terminal to a human, so the session must not start a turn on its own. Shell-inert.
  */
 export function resumeReminder(id: string, handoffScript?: string): string {
   const script = handoffScript ?? 'scripts/dispatch/handoff.js';
-  return `The human resumed this dispatched session for ${id} directly (Beadweaver Take over or Connect). Do what they ask. Before you end any turn in which you changed something, commit in this worktree and run the handoff script again (node ${script} ${id} handoff.json) with an outcome that reflects the work as it now stands: the dispatcher reads only the latest handoff, so a stale one fails the bead again.`;
+  return `The human resumed this dispatched session for ${id} directly (Beadweaver Talk). Do what they ask. Before you end any turn in which you changed something, commit in this worktree and run the handoff script again (node ${script} ${id} handoff.json) with an outcome that reflects the work as it now stands: the dispatcher reads only the latest handoff, so a stale one fails the bead again.`;
 }
 
-/** Connect's refusal while the bead has a live session (bw-eekp), shared by every verb that would start a second process on it. */
+/** The refusal while the bead has a live session (bw-eekp), for a verb that would start a second process on it. */
 export function liveSessionMessage(id: string, verb: string): string {
   return `${id} has a live session: ${verb} would start a second process on its transcript. Use View output to watch it`;
 }
@@ -864,10 +698,6 @@ export function liveSessionMessage(id: string, verb: string): string {
 /** The investigation session Explain the cost starts (bw-uzkw.4): interactive, so a human sees and approves what it asks for. `id` is already `safeId`-checked. */
 export function explainCostCommand(id: string): string {
   return `claude "/explain-cost ${id}"`;
-}
-
-function refuseResume(reason: ResumeRefusal, message: string): ResumeResult {
-  return { resumed: false, reason, message };
 }
 
 /** The directory a held bead's earlier session worked in; undefined for a bead that has none yet. */

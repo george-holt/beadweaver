@@ -1,7 +1,7 @@
 /**
  * What the rev 2 promo shots (bw-vzhd.22) read and press on screen, over the window's own DevTools port
  * (BW_DEMO_DEBUG_PORT, scripts/demo/promo/harness.js): the decision screen's Merge, the Ask form, the Dispatch
- * panel's Now tab and whether the terminal panel is showing. Same mechanism as decision.demo.ts's `inWebview` and
+ * panel's Now tab and whether the terminal panel is showing. Same mechanism as beadCrud.demo.ts's `inForm` and
  * showSession.demo.ts's `terminalPanelVisible`: a webview is an out-of-process iframe with its own DevTools target,
  * its page in a nested `#active-frame`.
  *

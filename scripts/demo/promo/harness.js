@@ -49,12 +49,6 @@ function profileSettings(extra = {}) {
     // state transitions, not re-proving any project's own test suite runs.
     'beadweaver.lite.verifyCommands': [process.platform === 'win32' ? 'node -e "process.exit(0)"' : 'true'],
     'beadweaver.lite.maxSessions': 5,
-    // Background, not terminal (bw-vzhd.19): the scripted stand-in session (fake-claude.js) runs once and exits,
-    // same shape every other scripted-session demo gives it (run-decision-demo.js, run-ask-demo.js) -- in terminal
-    // mode (the extension's own default) its terminal is left open at a bare shell prompt once it exits, and the
-    // dispatcher's later `/exit` (sent expecting a real, still-running interactive claude session to read it as a
-    // slash command) lands on that shell instead, printing a red "'/exit' is not recognized" error into the footage.
-    'beadweaver.lite.sessionMode': 'background',
     'security.workspace.trust.enabled': false,
     'workbench.startupEditor': 'none',
     // Promo footage is captured at 4K (promoScreenChoice), where zoom 0 reads too small once scaled down (bw-vzhd.18).
@@ -69,11 +63,13 @@ function profileSettings(extra = {}) {
   };
 }
 
-/** A session-command stand-in, `node "<script>" {id} {permissions} ...args`, in `mode` (terminal or background). */
-function sessionCommandSettings(mode, script, args) {
+/**
+ * A session-command stand-in, `node "<script>" {id} {permissions} ...args`. It runs in the bead's hidden terminal, as every Lite
+ * session does (bw-eptd.7: background mode is gone).
+ */
+function sessionCommandSettings(script, args) {
   const js = script.replace(/\\/g, '/');
   return {
-    'beadweaver.lite.sessionMode': mode,
     'beadweaver.lite.sessionCommand': [`node "${js}" {id} {permissions}`, ...args].join(' '),
   };
 }
@@ -82,22 +78,18 @@ function sessionCommandSettings(mode, script, args) {
  * Rev 2 (bw-vzhd.22): dispatch goes to hidden terminals (bw-eptd.2). fake-terminal-session.js stands in for the
  * interactive claude, the same stand-in run-show-session-demo.js uses: it stays at its prompt after its handoff
  * (`--stay` seconds), so the `/exit` the extension sends when the bead lands reaches it rather than a bare shell
- * (the reason profileSettings' default is background). `forbidden` (shot 8) is a command the session tries and
+ * (a stand-in that exits leaves a bare shell for it). `forbidden` (shot 8) is a command the session tries and
  * that the workspace's real PreToolUse guards deny.
  */
 function terminalSessionSettings({ log, stay = 900, forbidden }) {
   const args = ['--log', `"${log.replace(/\\/g, '/')}"`, '--stay', String(stay)];
   if (forbidden) args.push('--forbidden', `"${forbidden}"`);
   return {
-    ...sessionCommandSettings('terminal', path.join(ROOT, 'scripts', 'demo', 'fake-terminal-session.js'), args),
+    ...sessionCommandSettings(path.join(ROOT, 'scripts', 'demo', 'fake-terminal-session.js'), args),
     ...(process.platform === 'win32' ? { 'terminal.integrated.defaultProfile.windows': 'PowerShell' } : {}),
   };
 }
 
-/** Rev 2 shot 4: a background session that asks one question through the real ask MCP server (promo-ask-session.js). */
-function askSessionSettings({ log }) {
-  return sessionCommandSettings('background', path.join(ROOT, 'scripts', 'demo', 'promo', 'promo-ask-session.js'), ['--log', `"${log.replace(/\\/g, '/')}"`]);
-}
 
 function writeProfileSettings(profile, extra = {}) {
   fs.mkdirSync(path.join(profile, 'User'), { recursive: true });
@@ -201,7 +193,7 @@ async function runPromoScenario({ demoScript, seed, env = {}, settings = {}, out
         BW_DEMO_STORAGE: run.profile,
         BW_PROMO_RECORD: record ? '1' : '',
         // The window's own DevTools port (launchArgs above): the scenario reads and clicks the decision screen, the Ask
-        // form and the Now tab through it (src/test/demo/promoUi.ts), the same way decision.demo.ts does.
+        // form and the Now tab through it (src/test/demo/promoUi.ts).
         BW_DEMO_DEBUG_PORT: String(run.port),
         BW_SESSION_LOG: sessionLog,
         BW_DEMO_PLACEMENT_FILE: placementFile,
@@ -250,4 +242,4 @@ function scratchOutDir(label) {
   return tempWorkspace(`bw-promo-${label}-`, { keep: 'shot output' });
 }
 
-module.exports = { runPromoScenario, parseShotArgs, scratchOutDir, profileSettings, promoScreenChoice, runScreenEnv, sessionCommandSettings, terminalSessionSettings, askSessionSettings };
+module.exports = { runPromoScenario, parseShotArgs, scratchOutDir, profileSettings, promoScreenChoice, runScreenEnv, sessionCommandSettings, terminalSessionSettings };

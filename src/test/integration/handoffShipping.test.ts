@@ -27,7 +27,7 @@ function launcherWith(handoff: (() => string | undefined) | undefined, override?
     unsetMetadata: async () => undefined,
     setStatus: async () => undefined,
   } as unknown as LauncherBackend;
-  const terminals = { startProcess: (_i: string, c: string) => started.push(c) } as unknown as SessionTerminals;
+  const terminals = { open: (_i: string, c: string) => started.push(c) } as unknown as SessionTerminals;
   const workspaces = { ensure: async () => ({ branch: 'bead/bw-a', path: 'C:/wt/bw-a' }), discard: async () => undefined, push: async () => undefined };
   const launcher = new Launcher(backend, terminals, () => 2, () => [], () => override, workspaces, () => 'sid', () => 'PERMS', handoff);
   return { launcher, started };
@@ -37,13 +37,13 @@ suite('shipping the handoff script (bw-rdcs.16)', () => {
   test('the launch prompt carries the absolute path of the extension-shipped handoff script', async () => {
     const { launcher, started } = launcherWith(() => SCRIPT);
     await launcher.launch('bw-a');
-    assert.strictEqual(started[0], `claude -p PERMS --session-id sid "/bw-dispatch bw-a ${SCRIPT}"`);
+    assert.strictEqual(started[0], `claude PERMS --session-id sid "/bw-dispatch bw-a ${SCRIPT}"`);
   });
 
   test('no shipped script known: the prompt is unchanged', async () => {
     const { launcher, started } = launcherWith(undefined);
     await launcher.launch('bw-a');
-    assert.strictEqual(started[0], 'claude -p PERMS --session-id sid "/bw-dispatch bw-a"');
+    assert.strictEqual(started[0], 'claude PERMS --session-id sid "/bw-dispatch bw-a"');
   });
 
   test('a sessionCommand override can use {handoff}', async () => {

@@ -4,16 +4,18 @@
 /*
  * The clean-install check (bw-qjzn; docs/design/clean-install.md section 1).
  *
- *   node scripts/clean-install/run.js [--demo <path-to-bw-demo>; default: a fresh isolated workspace] [--scenarios S0,S1] [--model haiku] [--out <dir>] [--no-compile] [--keep]
- *                                     [--control-no-isolation] [--auto]
+ *   node scripts/clean-install/run.js [--demo <path-to-bw-demo>; default: a fresh isolated workspace] [--scenarios S0,S3] [--model haiku] [--out <dir>] [--no-compile] [--keep]
+ *                                     [--control-no-isolation] [--permissions launcher|off] [--kit <dir>] [--list]
  *
  * For each scenario (scenarios.js) it starts a real `claude -p --output-format stream-json --include-hook-events` with the
- * launcher's own flags (dispatchPermissionFlags + the generated isolation settings), in a fresh temp copy of bw-demo, twice:
- * under an EMPTY profile (a CLAUDE_CONFIG_DIR holding only the sign-in) and under the user's own, POLLUTED one. The real
- * PermissionBroker and AskPrompter are hosted in this process; the scenario's `choose` is the scripted human. Exit 1 when
- * a run did not finish, a scenario's expectation fails, or the two profiles' event streams differ (a hook, command, agent
- * or permission mode from user scope). --control-no-isolation drops the isolation flags from the polluted run only: it
- * must fail, which shows the check can fail. Needs `claude` signed in; costs a few cents of --model haiku per run.
+ * flags every Lite session ships with (liteSessionFlags: auto mode, the generated isolation settings, the shipped plugin and
+ * handoff script), in a fresh temp copy of bw-demo, twice: under an EMPTY profile (a CLAUDE_CONFIG_DIR holding only the sign-in)
+ * and under the user's own, POLLUTED one. It is a headless probe of those flags, not a way to run a session: every Lite session
+ * is the interactive TUI (bw-eptd.7), and with no prompt tool here an action the session would ask about in its terminal comes
+ * back as a permission refusal. Exit 1 when a run did not finish, a scenario's expectation fails, or the two profiles' event
+ * streams differ (a hook, command, agent, permission mode or call outcome from user scope). --control-no-isolation drops the
+ * isolation flags from the polluted run only: it must fail, which shows the check can fail. --list prints the scenarios and
+ * exits. Needs `claude` signed in; costs a few cents of --model haiku per run.
  */
 
 const fs = require('node:fs');
@@ -21,7 +23,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
-const { parseEvents, toolCalls, wereParallel, initOf, diffRuns, laneProblems, autoProblems, offLaneFlags, isolatedEnv, addHook, scriptedAskUi } = require('./lib');
+const { parseEvents, toolCalls, wereParallel, initOf, diffRuns, permissionRefusals, laneProblems, offLaneFlags, isolatedEnv, addHook } = require('./lib');
 const { SCENARIOS } = require('./scenarios');
 const { assertNoSessionCommandOverride } = require('../workspace-settings.js');
 const { acquire, lockPath } = require('../demo-lock.js');
@@ -38,7 +40,7 @@ const KIT_DIR = path.join(ROOT, 'kit');
 const TIMEOUT_MS = 240000;
 
 function parseArgs(argv) {
-  const a = { demo: undefined, scenarios: undefined, model: 'haiku', out: undefined, compile: true, keep: false, control: false, auto: false, kit: KIT_DIR, permissions: 'launcher' };
+  const a = { demo: undefined, scenarios: undefined, model: 'haiku', out: undefined, compile: true, keep: false, control: false, kit: KIT_DIR, permissions: 'launcher', list: false };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--demo') a.demo = path.resolve(argv[++i]);
@@ -48,7 +50,7 @@ function parseArgs(argv) {
     else if (k === '--no-compile') a.compile = false;
     else if (k === '--keep') a.keep = true;
     else if (k === '--control-no-isolation') a.control = true;
-    else if (k === '--auto') a.auto = true;
+    else if (k === '--list') a.list = true;
     else if (k === '--kit') a.kit = path.resolve(argv[++i]);
     else if (k === '--permissions') a.permissions = argv[++i];
     else throw new Error(`unknown argument ${k}`);
@@ -185,7 +187,7 @@ function runClaude(cmd, cwd, env, timeoutMs = TIMEOUT_MS) {
 }
 
 async function runScenario(mods, args, profile, ws, scenario, tmp) {
-  const { PermissionBroker, askPipe, askConfigJson, dispatchPermissionFlags, isolationSettingsJson, AskPrompter } = mods;
+  const { liteSessionFlags, isolationSettingsJson, shippedPluginDir } = mods;
   const sessionId = crypto.randomUUID();
   const cwd = scenario.cwd === 'bead' ? ws.worktree : ws.root;
   const handoffScript = fwd(path.join(ROOT, 'scripts', 'dispatch', 'handoff.js'));
@@ -198,47 +200,25 @@ async function runScenario(mods, args, profile, ws, scenario, tmp) {
     sh('bd', ['update', BEAD, '--set-metadata', `git_worktree_path=${fwd(ws.worktree)}`, '--set-metadata', `dispatch_session=${sessionId}`], ws.root);
   }
   const dir = fs.mkdtempSync(path.join(tmp, 'run-'));
-  const askFile = fwd(path.join(dir, 'ask.json'));
   const isolationFile = fwd(path.join(dir, 'isolation.json'));
-  const pipe = askPipe(sessionId, process.platform, os.tmpdir());
-  fs.writeFileSync(askFile, askConfigJson(fwd(path.join(ROOT, 'scripts', 'dispatch', 'permission-server.js')), pipe, 5000));
-  // bw-dejk: a scenario may carry an autoMode section for the isolation file (only meaningful with --auto; without it, main() refuses it, bw-jmbv)
-  fs.writeFileSync(isolationFile, scenario.autoMode && args.auto ? JSON.stringify({ ...JSON.parse(isolationSettingsJson(os.homedir())), autoMode: scenario.autoMode }, null, 2) : isolationSettingsJson(os.homedir()));
+  // bw-dejk: a scenario may carry an autoMode section for the isolation file; auto is the shipped mode (bw-tcpd), so it always applies
+  fs.writeFileSync(isolationFile, scenario.autoMode ? JSON.stringify({ ...JSON.parse(isolationSettingsJson(os.homedir())), autoMode: scenario.autoMode }, null, 2) : isolationSettingsJson(os.homedir()));
   const isolate = !(args.control && profile.name === 'polluted');
-  let flags = args.permissions === 'off' ? offLaneFlags(isolationFile) : dispatchPermissionFlags([], fwd(path.join(ROOT, 'scripts', 'dispatch', 'handoff.js')), askFile, scenario.allowedCommands ?? [], isolate ? isolationFile : undefined);
+  const pluginDir = shippedPluginDir(ROOT);
+  // The shipped flags, composed by the one function the extension itself calls (bw-eptd.7), so the probe cannot drift from them.
+  const flags = args.permissions === 'off' ? offLaneFlags(isolationFile) : liteSessionFlags({ verifyCommands: [], handoffScript, allowedCommands: scenario.allowedCommands ?? [], isolationSettings: isolate ? isolationFile : undefined, pluginDir });
 
-  // bw-dejk: auto mode instead of manual; the classifier decides, anything it escalates goes to mcp__bw__approve
-  if (args.auto) flags = flags.replace('--permission-mode manual', '--permission-mode auto --permission-prompts host');
-
-  const asks = [];
-  const seen = new Set();
-  const counts = { toasts: 0, forms: 0 };
-  const broker = new PermissionBroker((id) => askPipe(id, process.platform, os.tmpdir()));
-  const prompter = new AskPrompter(broker, scriptedAskUi(scenario, counts));
-  broker.onDidChange(() => {
-    for (const ask of broker.pending()) {
-      const key = `${ask.toolUseId}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        asks.push(ask);
-      }
-    }
-    prompter.sync(broker.pending());
-  });
-  await broker.listen(BEAD, sessionId);
-  const cmd = `claude -p --model ${args.model} --output-format stream-json --verbose --include-hook-events ${flags} --session-id ${sessionId} "${prompt}"`;
+  const probe = `claude -p --model ${args.model} --output-format stream-json --verbose --include-hook-events ${flags}`;
   const started = Date.now();
   const env = isolatedEnv(process.env, { configDir: profile.configDir, home: profile.home });
-  const r = await runClaude(cmd, cwd, env, scenario.timeoutMs);
+  const r = await runClaude(`${probe} --session-id ${sessionId} "${prompt}"`, cwd, env, scenario.timeoutMs);
   for (const next of followUps) {
-    const again = await runClaude(`claude -p --model ${args.model} --output-format stream-json --verbose --include-hook-events ${flags} --resume ${sessionId} "${next}"`, cwd, env, scenario.timeoutMs);
+    const again = await runClaude(`${probe} --resume ${sessionId} "${next}"`, cwd, env, scenario.timeoutMs);
     r.stdout += again.stdout;
     r.stderr += again.stderr;
     r.timedOut = r.timedOut || again.timedOut;
     r.code = again.code;
   }
-  broker.dispose();
-  const toasts = counts.toasts;
 
   const events = parseEvents(r.stdout);
   const calls = toolCalls(events);
@@ -249,21 +229,27 @@ async function runScenario(mods, args, profile, ws, scenario, tmp) {
   else if (done.is_error) mismatches.push(`session ended in error: ${String(done.result).slice(0, 200)}`);
   else {
     const bead = scenario.bead ? JSON.parse(sh('bd', ['show', scenario.bead, '--json'], ws.root))[0].metadata || {} : undefined;
-    mismatches.push(...scenario.evaluate({ asks, toasts, calls, bead, events, kit: helpers.kit, kitFragment: JSON.parse(fs.readFileSync(path.join(ROOT, 'kit', 'settings.fragment.json'), 'utf8')), mergeHooks }));
+    // The shipped plugin's hooks fire too (the probe loads it with --plugin-dir, as a session does): K1 counts them.
+    const pluginHooks = pluginDir && args.permissions !== 'off' ? JSON.parse(fs.readFileSync(path.join(pluginDir, 'hooks', 'hooks.json'), 'utf8')) : {};
+    mismatches.push(...scenario.evaluate({ calls, bead, events, kit: helpers.kit, kitFragment: JSON.parse(fs.readFileSync(path.join(ROOT, 'kit', 'settings.fragment.json'), 'utf8')), pluginHooks, mergeHooks }));
   }
   fs.writeFileSync(path.join(args.out, `${scenario.id}-${profile.name}.jsonl`), r.stdout);
-  return { scenario, profile: profile.name, sessionId, events, asks: asks.length, toasts, calls: calls.length, ms: Date.now() - started, cost: done ? done.total_cost_usd : undefined, mismatches, parallel: wereParallel(events) };
+  return { scenario, profile: profile.name, sessionId, events, refusals: permissionRefusals(calls).length, calls: calls.length, ms: Date.now() - started, cost: done ? done.total_cost_usd : undefined, mismatches, parallel: wereParallel(events) };
 }
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  // no --scenarios: every scenario this lane (and --auto) can run; a scenario asked for by name that it cannot is refused here,
-  // before any workspace, compile or claude run (bw-jmbv: R5 without --auto used to fail only after a full run)
-  const runnable = (s) => [...laneProblems([s], args.permissions), ...autoProblems([s], args.auto)];
+  if (args.list) {
+    for (const s of SCENARIOS) console.log(`${s.id}\t${s.task ? 'task' : (s.lanes || ['launcher']).join('+')}\t${s.title}`);
+    process.exit(0);
+  }
+  // no --scenarios: every scenario this lane can run; a scenario asked for by name that it cannot is refused here, before any
+  // workspace, compile or claude run (bw-jmbv)
+  const runnable = (s) => laneProblems([s], args.permissions);
   args.scenarios = args.scenarios ?? SCENARIOS.filter((s) => s.task || runnable(s).length === 0).map((s) => s.id);
   const selected = SCENARIOS.filter((s) => args.scenarios.includes(s.id));
   const refused = selected.filter((s) => !s.task).flatMap(runnable);
-  if (refused.length) throw new Error(`not runnable in the ${args.permissions} lane${args.auto ? ' with --auto' : ''}: ${refused.join('; ')}`);
+  if (refused.length) throw new Error(`not runnable in the ${args.permissions} lane: ${refused.join('; ')}`);
   args.keep = args.keep || keepTemp(); // bw-qtsp: BW_KEEP_TEMP=1 is --keep
   if (!args.demo) {
     // No --demo: a fresh isolated workspace (bw-evtx), not ~/source/bw-demo. The scenarios run in a bead worktree on bead/demo-shout.
@@ -277,13 +263,15 @@ async function main() {
   const tempOut = !args.out;
   args.out = args.out ?? tempWorkspace('bw-clean-install-', { keep: args.keep });
   fs.mkdirSync(args.out, { recursive: true });
-  if (args.compile) sh('npm', ['run', 'compile:tests'], ROOT);
+  if (args.compile) {
+    sh('npm', ['run', 'compile:tests'], ROOT);
+    sh('node', [path.join('scripts', 'kit', 'build-plugin.js')], ROOT); // plugin/, which the probe loads with --plugin-dir as a session does
+  }
   const mods = {
-    ...require(path.join(ROOT, 'out', 'dispatch', 'permissionBroker.js')),
     ...require(path.join(ROOT, 'out', 'dispatch', 'permissions.js')),
     ...require(path.join(ROOT, 'out', 'dispatch', 'isolation.js')),
+    ...require(path.join(ROOT, 'out', 'dispatch', 'pluginDir.js')),
     ...require(path.join(ROOT, 'out', 'dispatch', 'verifyWorkspace.js')),
-    ...require(path.join(ROOT, 'out', 'views', 'askPrompt.js')),
   };
   const version = sh('claude', ['--version'], ROOT);
   const home = path.join(os.homedir(), '.claude');
@@ -309,7 +297,7 @@ async function main() {
         process.stderr.write(`${scenario.id} ${profile.name} ... `);
         const scenarioWs = scenario.ownWorkspace ? copyDemo(args.demo, path.join(tmp, `ws-${profile.name}-${scenario.id}`)) : ws;
         const r = await runScenario(mods, args, profile, scenarioWs, scenario, tmp);
-        process.stderr.write(`${r.mismatches.length === 0 ? 'ok' : 'MISMATCH'} (${r.asks} asks, ${r.toasts} toasts, ${(r.ms / 1000).toFixed(0)}s)\n`);
+        process.stderr.write(`${r.mismatches.length === 0 ? 'ok' : 'MISMATCH'} (${r.refusals} permission refusals, ${(r.ms / 1000).toFixed(0)}s)\n`);
         results.push(r);
       }
     }
@@ -318,7 +306,7 @@ async function main() {
       const started = Date.now();
       const r = await scenario.task({ ROOT, tmp, mods, sh, fs, path });
       process.stderr.write(`${r.mismatches.length === 0 ? 'ok' : 'MISMATCH'} (${r.note})\n`);
-      results.push({ scenario, profile: 'n/a', sessionId: '-', asks: 0, toasts: 0, calls: 0, ms: Date.now() - started, mismatches: r.mismatches, parallel: false, events: [], note: r.note });
+      results.push({ scenario, profile: 'n/a', sessionId: '-', refusals: 0, calls: 0, ms: Date.now() - started, mismatches: r.mismatches, parallel: false, events: [], note: r.note });
     }
   } finally {
     removeTempWorkspace(tmp);
@@ -326,8 +314,8 @@ async function main() {
 
   let failed = false;
   console.log(`# Clean-install check, claude ${version}, model ${args.model}${args.control ? ', CONTROL (polluted run without isolation)' : ''}\n`);
-  console.log('| scenario | profile | session id | asks | toasts | tool calls | parallel | result |\n|---|---|---|---|---|---|---|---|');
-  for (const r of results) console.log(`| ${r.scenario.id} | ${r.profile} | ${r.sessionId} | ${r.asks} | ${r.toasts} | ${r.calls} | ${r.parallel ? 'yes' : 'no'} | ${r.mismatches.length === 0 ? 'ok' : 'FAIL'} |`);
+  console.log('| scenario | profile | session id | permission refusals | tool calls | parallel | result |\n|---|---|---|---|---|---|---|');
+  for (const r of results) console.log(`| ${r.scenario.id} | ${r.profile} | ${r.sessionId} | ${r.refusals} | ${r.calls} | ${r.parallel ? 'yes' : 'no'} | ${r.mismatches.length === 0 ? 'ok' : 'FAIL'} |`);
   for (const r of results) for (const m of r.mismatches) (failed = true), console.log(`\n${r.scenario.id} ${r.profile}: ${m}`);
   for (const scenario of wanted) {
     const [a, b] = ['empty', 'polluted'].map((p) => results.find((r) => r.scenario === scenario && r.profile === p));

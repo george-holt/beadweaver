@@ -54,12 +54,12 @@ suite('backend selection (bw-hs8.6): a bead whose recorded backend is unreachabl
     assert.deepStrictEqual(m.needsYou, [{ id: 'bw-city', kind: 'runner-offline' }]);
   });
 
-  test('Set aside is offered (Wait is simply doing nothing); nothing offers to relaunch or connect automatically', () => {
+  test('Set aside is offered (Wait is simply doing nothing); nothing offers to relaunch or talk to a local session', () => {
     const relaunch = VERB_TABLE.find((v) => v.kind === 'relaunch')!;
-    const connect = VERB_TABLE.find((v) => v.kind === 'connect')!;
+    const talk = VERB_TABLE.find((v) => v.kind === 'talk')!;
     const setAside = VERB_TABLE.find((v) => v.kind === 'setAside')!;
     assert.strictEqual(verbOffered(relaunch, 'runner-offline'), false);
-    assert.strictEqual(verbOffered(connect, 'runner-offline'), false);
+    assert.strictEqual(verbOffered(talk, 'runner-offline'), false);
     assert.strictEqual(verbOffered(setAside, 'runner-offline'), true);
   });
 });

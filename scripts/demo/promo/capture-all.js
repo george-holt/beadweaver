@@ -56,7 +56,6 @@ function defaultOutDir(cwd = ROOT) {
 const SHOTS = [
   { shot: 2, runner: 'shot2.js' },
   { shot: 3, runner: 'shot3.js', merged: SHOT3_COUNT },
-  { shot: 4, runner: 'shot4.js' },
   { shot: 5, runner: 'shot5.js' },
   { shot: 7, runner: 'shot7.js' },
   { shot: 8, runner: 'shot8.js' },

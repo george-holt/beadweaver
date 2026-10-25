@@ -91,7 +91,7 @@ function writeWorkspaceSettings() {
   fs.mkdirSync(path.join(TRIP_SPLIT, '.vscode'), { recursive: true });
   fs.writeFileSync(
     path.join(TRIP_SPLIT, '.vscode', 'settings.json'),
-    JSON.stringify({ 'beadweaver.lite.sessionMode': 'background', 'window.zoomLevel': 2 }, null, 2),
+    JSON.stringify({ 'window.zoomLevel': 2 }, null, 2),
   );
 }
 

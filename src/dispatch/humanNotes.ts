@@ -2,7 +2,11 @@ import { BackendError, IssueBackend } from '../backend/types';
 
 type NotesBackend = Pick<IssueBackend, 'appendNotes' | 'show'>;
 
-/** Heading `recordHumanNote` writes for each kind of human interaction (dispatch/bill.ts counts these). */
+/**
+ * Headings a human interaction is recorded under in a bead's notes (dispatch/bill.ts counts them). Input needed… wrote
+ * `ANSWER_HEADING` until bw-eptd.7 removed it (Talk is a conversation in the session itself, not a note); older beads
+ * still carry it, so it is still counted. Reject writes `SEND_BACK_HEADING`.
+ */
 export const ANSWER_HEADING = "Answer to the session's question (from the human):";
 export const SEND_BACK_HEADING = 'Sent back by the human for rework:';
 
@@ -17,13 +21,4 @@ export async function recordHumanNote(backend: NotesBackend, id: string, heading
   if (!issue.notes?.includes(text)) {
     throw new BackendError('bad-output', `The ${what} did not appear in the notes of ${id} when read back`);
   }
-}
-
-/**
- * Records the human's answer to a bead's question in the bead's notes
- * (docs/design/conventions.md#lifecycle), then reads the bead back to confirm it is there. Resuming the
- * session with the answer is `Launcher.resume` (bw-rdcs.8); this does not touch the label.
- */
-export function answerQuestion(backend: NotesBackend, id: string, answer: string): Promise<void> {
-  return recordHumanNote(backend, id, ANSWER_HEADING, answer, 'answer');
 }

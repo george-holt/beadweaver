@@ -6,10 +6,7 @@
  */
 
 import {
-  ACTIVE_BEADS_NODE_LABEL,
   ActiveBeadsNode,
-  activeBeadsGroupsOf,
-  activeBlockerOf,
   activeNodeOf,
   ClosedItem,
   DispatchItem,
@@ -19,11 +16,16 @@ import {
   HOLDABLE_STATES,
   SESSION_STATES,
   SessionPresence,
+  WAITING_STATES,
   sessionPresenceOf,
   STATE_PRESENTATION,
   stateIconOf,
   STATES,
   stateWordOf,
+  VISIBLE_GROUP_LABEL,
+  VisibleGroup,
+  visibleGroupOf,
+  visibleGroupsOf,
 } from '../dispatch/model/dispatch';
 import { currentPhaseWord, formatDuration } from './dispatchGraphModel';
 import { PendingActionEntry, pendingLabel } from '../dispatch/pendingActions';
@@ -118,21 +120,13 @@ export function queueNodes(model: DispatchModel): BeadNode[] {
   });
 }
 
-/**
- * `.shown` (bw-mzcx) on a row Connect is offered on, while the bead's own session is already running in a terminal or a
- * VS Code Claude window: `beadweaver.connectBead`'s `enablement` reads it to gray Connect out. A tree row can tell a menu
- * nothing but its contextValue, so the flag lives there; every other `when` clause on these rows accepts it.
- */
-export const shownSuffix = (i: DispatchItem, connectOffered: boolean): string => (connectOffered && i.sessionShown ? '.shown' : '');
-
 /** `session.<state>`, `session.<state>-terminal` (a live in-session bead with a terminal to attach to) or
  * `session.yours-manual` (a manual claim, bw-vsnu): every row this module builds outside Queue and Epics
  * uses this same contextValue scheme, so package.json's `session.*` `when` clauses keep matching regardless
  * of which group now shows the row. */
 function stateContextValue(i: DispatchItem): string {
   const manual = i.state === 'yours' && i.manualClaim;
-  const base = i.terminal ? `session.${i.state}-terminal` : manual ? 'session.yours-manual' : `session.${i.state}`;
-  return `${base}${shownSuffix(i, CONNECT_STATES.includes(i.state))}`;
+  return i.terminal ? `session.${i.state}-terminal` : manual ? 'session.yours-manual' : `session.${i.state}`;
 }
 
 /** The state word `currentPhaseWord` falls back to for a `queued` bead (bw-ajwn.7): "Queued · 3m", the wait
@@ -171,46 +165,35 @@ export function allBeadNodes(model: DispatchModel, pending?: PendingView): BeadN
   return [...model.items].sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state) || a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map((i) => beadNode(i, pending));
 }
 
-/** One Active Beads lifecycle node, every node but `needsYou` (bw-nzzt.2): its own first-move sub-grouping
- * lives in `needsYouModel.ts`'s `activeBeadsNeedsYouChildren`, since it also folds in pending asks. */
+/** One of the Active Beads pane's three visible groups (bw-eptd.7): Working's rows are beads; Waiting on you's are its
+ * first-move sub-groups (`needsYouModel.ts`'s `activeBeadsNeedsYouChildren`, which also folds in pending asks), and
+ * Done is a `LandedNode`. */
 export interface ActiveBeadsGroupNode {
   kind: 'activeBeadsGroup';
   id: string;
-  activeNode: ActiveBeadsNode;
+  group: Exclude<VisibleGroup, 'done'>;
   label: string;
   icon: string;
   children: BeadNode[];
 }
 
-export const ACTIVE_BEADS_NODE_ICON: Record<ActiveBeadsNode, string> = {
-  blocked: 'circle-slash',
-  queued: 'clock',
-  working: 'pulse',
-  verifying: 'beaker',
-  needsYou: 'bell',
-  readyToMerge: 'git-merge',
-  merging: 'sync',
-};
+export const VISIBLE_GROUP_ICON: Record<VisibleGroup, string> = { working: 'pulse', waitingOnYou: 'bell', done: 'history' };
 
 /** Like `beadNode`, but the Active Beads pane's own session pill (`SESSION_PILL_LABEL`) instead of the
- * generic badge every other tree uses, plus -- for a `blocked` row only -- the active blocker it names
- * (docs/design/dispatch-views.md's Active Beads table). */
-function activeBeadNode(i: DispatchItem, blockerId: string | undefined, pending?: PendingView): BeadNode {
+ * generic badge every other tree uses (docs/design/dispatch-views.md's Active Beads table). */
+function activeBeadNode(i: DispatchItem, pending?: PendingView): BeadNode {
   const p = presentationOf(i);
   const manual = i.state === 'yours' && i.manualClaim;
   const manualNote = manual ? ` · in chat ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` : '';
   const pillWord = manual ? undefined : SESSION_PILL_LABEL[sessionPresenceOf(i)];
   const pill = pillWord ? ` · ${pillWord}` : '';
-  const blocked = blockerId !== undefined ? ` · blocked by ${blockerId}` : '';
   const { word, icon, color } = pendingOverride({ ...p, word: currentPhaseWord(i, queueAwareWord(i, p)) }, i.id, pending);
   return {
     id: i.id,
     label: `${i.id} ${i.title}`,
-    description: `${word}${manualNote}${i.stale ? ' · stale' : ''}${blocked}${pill}`,
+    description: `${word}${manualNote}${i.stale ? ' · stale' : ''}${pill}`,
     tooltip: tooltip(i),
-    // A Ready to merge row keeps the `needsyou.awaiting-merge` contextValue it had while awaiting-merge lived
-    // under Needs you (bw-nzzt.2 moved it out): every Merge/Merge…/Send back… `when` clause matches only that.
-    contextValue: i.state === 'awaiting-merge' ? `needsyou.awaiting-merge${shownSuffix(i, true)}` : stateContextValue(i),
+    contextValue: stateContextValue(i),
     icon,
     color,
     waitingOnCount: i.unmet.length,
@@ -218,50 +201,48 @@ function activeBeadNode(i: DispatchItem, blockerId: string | undefined, pending?
   };
 }
 
+/** Working's rows in lifecycle order (bw-eptd.7): what is queued, then running, verifying, merging, and parked last. */
+const WORKING_ORDER: readonly (ActiveBeadsNode | 'parked')[] = ['queued', 'working', 'verifying', 'merging', 'parked'];
+
 /**
- * The Active Beads pane's own lifecycle nodes (bw-nzzt.2, wiring bw-nzzt.1's `activeBeadsGroupsOf`): every
- * node but `needsYou`, which `dispatchTrees.ts` fills in separately via `needsYouModel.ts`'s
- * `activeBeadsNeedsYouChildren` (first-move sub-grouping, pending asks folded in) -- this function still
- * reports `needsYou`'s own header (empty children) so callers only need to replace one node, not re-derive
- * `ACTIVE_BEADS_NODE_ORDER`'s placement of it.
+ * The Active Beads pane's Working group (bw-eptd.7): every bead whose next move is the system's (`visibleGroupOf`),
+ * in `WORKING_ORDER`, each row naming its own state. Always returned, an empty one as 'Working (0)', so the rows
+ * below it do not jump as beads move (bw-kbyk).
  */
-export function activeBeadsNodes(model: DispatchModel, pending?: PendingView): ActiveBeadsGroupNode[] {
-  const byId = new Map(model.items.map((i) => [i.id, i]));
-  const activeNodes = new Map(model.items.map((i) => [i.id, activeNodeOf(i)]));
-  return activeBeadsGroupsOf(model.items).map((g) => ({
+export function workingNode(model: DispatchModel, pending?: PendingView): ActiveBeadsGroupNode {
+  const step = (i: DispatchItem): number => WORKING_ORDER.indexOf(i.state === 'parked' ? 'parked' : activeNodeOf(i) ?? 'parked');
+  const items = model.items.filter((i) => visibleGroupOf(i) === 'working').sort((a, b) => step(a) - step(b));
+  return {
     kind: 'activeBeadsGroup',
-    id: `active.${g.node}`,
-    activeNode: g.node,
-    label: `${ACTIVE_BEADS_NODE_LABEL[g.node]} (${g.ids.length})`,
-    icon: ACTIVE_BEADS_NODE_ICON[g.node],
-    children:
-      g.node === 'needsYou'
-        ? []
-        : g.ids.map((id) => activeBeadNode(byId.get(id)!, g.node === 'blocked' ? activeBlockerOf(byId.get(id)!, activeNodes) : undefined, pending)),
-  }));
+    id: 'active.working',
+    group: 'working',
+    label: `${VISIBLE_GROUP_LABEL.working} (${items.length})`,
+    icon: VISIBLE_GROUP_ICON.working,
+    children: items.map((i) => activeBeadNode(i, pending)),
+  };
 }
 
-/** The activity-bar/view badge for the Active Beads pane (bw-nzzt.2, the epic's AC3): Needs you count plus
- * Ready to merge count, from the pure model alone -- pending asks are a live, separate signal
- * (`AskSource`), not counted here, same as they are not part of `activeBeadsGroupsOf`'s own `needsYou`
- * bucket. */
+/** The ids Waiting on you, Ready to merge included (bw-eptd.7), for `activeBeadsNeedsYouChildren`. */
+export const waitingOnYouIds = (model: DispatchModel): string[] => visibleGroupsOf(model.items).waitingOnYou;
+
+/** The activity-bar/view badge for the Active Beads pane (bw-nzzt.2, the epic's AC3): how many beads wait on you,
+ * Ready to merge included, from the pure model alone -- pending asks are a live, separate signal (`AskSource`),
+ * not counted here. */
 export function activeBeadsBadge(model: DispatchModel): number {
-  const groups = activeBeadsGroupsOf(model.items);
-  const count = (node: ActiveBeadsNode): number => groups.find((g) => g.node === node)?.ids.length ?? 0;
-  return count('needsYou') + count('readyToMerge');
+  return waitingOnYouIds(model).length;
 }
 
-/** The Active Beads pane's Landed node (bw-vkgh.4): the beads the landed model (bw-vkgh.1's
+/** The Active Beads pane's Done group (bw-eptd.7; Landed, bw-vkgh.4): the beads the landed model (bw-vkgh.1's
  * `landedBeads`) says closed within its window, newest first. */
 export interface LandedNode {
   kind: 'landed';
-  id: 'active.landed';
+  id: 'active.done';
   label: string;
   icon: string;
   children: BeadNode[];
 }
 
-export const LANDED_NODE_ICON = 'history';
+export const LANDED_NODE_ICON = VISIBLE_GROUP_ICON.done;
 
 /** "4h" for the default 4-hour window -- the node's label names the window, not a count, since
  * every other lifecycle node's `(n)` already means something else (how many beads are in it). */
@@ -282,10 +263,9 @@ function landedBeadNode(l: LandedBead): BeadNode {
 }
 
 /**
- * The Active Beads pane's own Landed node (bw-vkgh.4, parity with the Now view's Landed column,
- * bw-vkgh.2): last in order, undefined when the landed model is empty -- `dispatchTrees.ts` appends
- * it after `ACTIVE_BEADS_NODE_ORDER`'s groups rather than folding it into that order, since a
- * closed bead has no `ActiveBeadsNode` of its own, and shows 'Landed (0)' in its place (bw-nzzt.6).
+ * The Active Beads pane's Done group (bw-eptd.7; Landed, bw-vkgh.4, parity with the Now view's Done column,
+ * bw-vkgh.2): last in order, undefined when the landed model is empty -- `dispatchTrees.ts` shows 'Done (0)'
+ * in its place (bw-nzzt.6), since a closed bead is never a `DispatchItem`.
  */
 export function landedNode(model: DispatchModel): LandedNode | undefined {
   if (model.landed.length === 0) {
@@ -293,8 +273,8 @@ export function landedNode(model: DispatchModel): LandedNode | undefined {
   }
   return {
     kind: 'landed',
-    id: 'active.landed',
-    label: `Landed (${landedWindowLabel(DEFAULT_LANDED_WINDOW_MS)})`,
+    id: 'active.done',
+    label: `${VISIBLE_GROUP_LABEL.done} (${landedWindowLabel(DEFAULT_LANDED_WINDOW_MS)})`,
     icon: LANDED_NODE_ICON,
     children: model.landed.map(landedBeadNode),
   };
@@ -584,12 +564,9 @@ function tooltip(i: DispatchItem): string {
   return `${i.id}: ${i.title}\nP${i.priority}${i.effectivePriority < i.priority ? ` (effective P${i.effectivePriority})` : ''} · ${i.issueType} · unblocks ${i.unblockCount}`;
 }
 
-export type CandidateKind = 'sling' | 'startSession' | 'stop' | 'relaunch' | 'verifyNow' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'viewDecision' | 'connect' | 'viewOutput' | 'diff' | 'approve' | 'show' | 'confirmAlreadyMerged' | 'confirmMergedUnverified' | 'hold' | 'releaseHold' | 'showSession' | 'hideSession';
+export type CandidateKind = 'sling' | 'startSession' | 'stop' | 'relaunch' | 'verifyNow' | 'setAside' | 'merge' | 'review' | 'viewDecision' | 'viewOutput' | 'diff' | 'approve' | 'show' | 'confirmAlreadyMerged' | 'confirmMergedUnverified' | 'hold' | 'releaseHold' | 'showSession' | 'hideSession';
 /** The states Set aside… is offered in: the beads waiting on the human, never a live session (bw-rdcs.9). */
-export const SET_ASIDE_STATES: readonly DispatchState[] = ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours'];
-
-/** The states whose bead has an ended session a human can connect to (bw-rdcs.8); never in-session, where Connect refuses a live one (bw-eekp, bw-jnxr). */
-export const CONNECT_STATES: readonly DispatchState[] = ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'];
+export const SET_ASIDE_STATES: readonly DispatchState[] = ['session-lost', 'runner-offline', ...WAITING_STATES, 'yours'];
 
 /** The states with a session whose output can be read: running, lost, or being retried (bw-eekp). */
 export const VIEW_OUTPUT_STATES: readonly DispatchState[] = ['in-session', 'session-lost', 'retrying'];
@@ -636,7 +613,7 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
   const stateOf = new Map(model.items.map((i) => [i.id, i.state]));
   const withState = (...states: DispatchState[]): BeadNode[] => sessions.filter((n) => states.includes(stateOf.get(n.id)!));
   const plain = (i: DispatchItem): BeadNode => ({ id: i.id, label: `${i.id} ${i.title}`, description: i.state, tooltip: tooltip(i), contextValue: 'bead' });
-  // A dead retrying bead the reconciler offered is not a Sessions-tree node, but Connect and Set aside apply to it (bw-rzuv.3).
+  // A dead retrying bead the reconciler offered is not a Sessions-tree node, but Set aside applies to it (bw-rzuv.3).
   const endedRetrying = (): BeadNode[] => model.items.filter((i) => i.endedNoHandoff && i.state === 'retrying').map(plain);
   switch (kind) {
     case 'sling':
@@ -648,18 +625,17 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
     case 'relaunch':
       return withState('session-lost');
     case 'verifyNow':
-      // The reconciler's offer (bw-rzuv.3): ended without a handoff; or owed a verify by a fresh handoff (bw-bzdf). A dead
-      // retrying bead is not a session node, so these come from the items.
-      return model.items.filter((i) => i.endedNoHandoff || i.verifyOwed).map(plain);
-    case 'answer':
-      return withState('needs-input', 'failed');
-    case 'sendBack':
+      // The reconciler's offer (bw-rzuv.3): ended without a handoff; or owed a verify by a fresh handoff (bw-bzdf); or any bead
+      // waiting on you or ready to merge, re-checked as it stands (bw-eptd.7). A dead retrying bead is not a session node,
+      // so these come from the items.
+      return model.items.filter((i) => (i.endedNoHandoff || i.verifyOwed || WAITING_STATES.includes(i.state)) && !i.onHold).map(plain);
     case 'merge':
+      // Merge (bw-eptd.7): offered on every bead waiting on you; Ready to merge first, then a failed check it can override.
+      return [...withState('awaiting-merge'), ...withState('failed', 'needs-input')];
+    case 'review':
       return withState('awaiting-merge');
     case 'viewDecision':
       return withState('failed');
-    case 'connect':
-      return [...withState(...CONNECT_STATES), ...endedRetrying()];
     case 'viewOutput':
       return withState(...VIEW_OUTPUT_STATES);
     case 'diff':

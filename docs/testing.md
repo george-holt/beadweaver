@@ -37,7 +37,8 @@ Verification **never** runs against `~/source/bw-demo` (manual use only), anothe
 | a pure function: parsing, matching, state, decisions | unit | `npm test`, or `node --test <file>` for scripts and kit | none needed |
 | extension logic with real git, bd or a faked session | integration | `npm run test:integration` (the session-end chain: `src/test/integration/sessionEndChain.test.ts`, bw-auda.3) | temp workspace, fakes for what is not under test |
 | kit hooks, guards, the installer, workspace rules, with a real `claude -p` | integration, **off lane** | `node scripts/clean-install/run.js --permissions off --scenarios K1,K2,L1` (add `S3,S5a,S5b`) | temp workspace, empty Claude profile, fake home, permissions skipped |
-| permission rules, asks, the auto-mode classifier, allowed commands, with a real `claude -p` | integration, **launcher lane** | `node scripts/clean-install/run.js --scenarios S0,S1,S2,P1` (no `--scenarios`: every scenario the lane can run) | temp workspace, empty and polluted profiles, the dispatcher's own flags |
+| permission rules and refusals, the auto-mode classifier, allowed commands, with a real `claude -p` probe of the shipped flags | integration, **launcher lane** | `node scripts/clean-install/run.js --scenarios S0,R3,P1` (no `--scenarios`: every scenario the lane can run; `--list` names them) | temp workspace, empty and polluted profiles, `liteSessionFlags` |
+| a session asking the human in its own terminal (Talk) | end-to-end | bw-eptd.10's `npm run demo:live-sessions` (extest in a real window) | `createDemoRun` |
 | the extension in a real VS Code window | end-to-end | `npm run demo:*`, `npm run check:*` | `createDemoRun`: temp workspace, VS Code profile, free debug port |
 | the **packaged VSIX itself** activates (its own `node_modules`, not the repo's devDependencies) | end-to-end | `npm run check:package-activation` | `--extensions-dir`/`--user-data-dir` under the OS temp dir, no ancestor `node_modules` anywhere |
 
@@ -64,10 +65,11 @@ Claude sessions) sets it, and the downloaded binary then rejects every one of it
 for every flag, not just the isolation ones -- easy to misread as a flag-syntax bug rather than an inherited env var.
 
 **Lanes** (`--permissions`, [scripts/clean-install/run.js](../scripts/clean-install/run.js)). `launcher` (default) runs `claude -p` with
-the dispatcher's own permission flags, for scenarios that are *about* permissions. `off` runs it under
-`--permission-mode bypassPermissions` with the empty profile only, so a hook or guard scenario is not slowed or muddied by asks.
+the flags every Lite session ships with (`liteSessionFlags`), for scenarios that are *about* permissions; with no prompt tool, a
+would-be ask comes back as a permission refusal. `off` runs it under
+`--permission-mode bypassPermissions` with the empty profile only, so a hook or guard scenario is not muddied by refusals.
 PreToolUse hooks and deny rules still apply under bypass (Claude Code docs: hooks, permission-modes); scenario **L1** proves it: a
-command the launcher would ask about runs with no ask, and the kit's claim guard still denies a raw claim. Each scenario lists the
+command the shipped flags may refuse runs, and the kit's claim guard still denies a raw claim. Each scenario lists the
 lanes it runs in (`lanes`, default launcher only); naming one in a lane it does not support is refused, and a default run takes
 every scenario the lane can run.
 
@@ -1307,8 +1309,7 @@ through the real permission-prompt server. Output and the honest limits: [demos/
 
 ## The terminal-sessions demo
 
-`npm run demo:terminal-sessions` (bw-zfkb.6) resets `bw-demo`, sets `beadweaver.lite.sessionMode` to `terminal`
-and slings `demo-shout` whose scripted session (`scripts/demo/fake-terminal-session.js`, standing in for the
+`npm run demo:terminal-sessions` (bw-zfkb.6) resets `bw-demo` and slings `demo-shout` whose scripted session (`scripts/demo/fake-terminal-session.js`, standing in for the
 interactive `claude` process only) reads the launcher's real permission flags to run a routine command with no
 ask, have a risky one (`git push`) refused with no ask either, hand off, and wait for the real `/exit` the
 extension sends once the handoff is written, which it honours (its terminal then closes). Writes screenshots, a
@@ -1532,9 +1533,10 @@ an end-to-end render-and-mux test runs too, skipped when the tts venv or ffmpeg 
 ## The clean-install check
 
 `npm run check:clean-install` (bw-qjzn; [design/clean-install.md](design/clean-install.md) §1, results in §4) starts a real
-`claude -p` with the launcher's own flags in a fresh temp copy of `bw-demo`, once under an empty profile and once under yours,
-hosts the real permission broker and ask prompter in-process, answers asks from a per-scenario script and exits non-zero on any
-mismatch. Scenarios S0-S3 are in `scripts/clean-install/scenarios.js`; add the deferred real-run checks of other beads there.
+`claude -p` probe with the flags every Lite session ships with (`liteSessionFlags`, bw-eptd.7) in a fresh temp copy of `bw-demo`,
+once under an empty profile and once under yours, reads Claude Code's own permission refusals where the interactive session
+would ask, and exits non-zero on any mismatch or any difference between the two profiles. The scenarios are in
+`scripts/clean-install/scenarios.js` (`--list` prints them); add the deferred real-run checks of other beads there.
 Re-run it on a Claude Code upgrade. It needs `claude` signed in, uses `--model haiku` (a few cents) and leaves `bw-demo`
 untouched. `--control-no-isolation` must fail. Unit tests: `node --test scripts/clean-install/lib.test.js scripts/clean-install/scenarios.test.js`.
 

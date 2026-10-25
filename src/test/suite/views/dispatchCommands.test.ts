@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as vscode from 'vscode';
 import { Issue } from '../../../backend/types';
 import { DispatchActions } from '../../../dispatch/actions';
-import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeResult, SlingContext, StopBeadResult } from '../../../dispatch/launcher';
+import { LaunchResult, OutputTarget, RelaunchResult, ShowSessionResult, SlingContext, StopBeadResult } from '../../../dispatch/launcher';
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { DispatchStore } from '../../../dispatch/store';
 import { CommandDeps, registerDispatchCommands } from '../../../views/dispatchCommands';
@@ -60,14 +60,11 @@ class FakeLauncher {
   async relaunch(): Promise<RelaunchResult> {
     return { launched: true };
   }
-  async resume(): Promise<ResumeResult> {
-    return { resumed: true };
+  async showSession(): Promise<ShowSessionResult> {
+    return { shown: true, resumed: false };
   }
   async outputTarget(): Promise<OutputTarget> {
     return { ok: true, session: 's', cwd: '/wt' };
-  }
-  async connect(): Promise<ConnectResult> {
-    return { connected: true };
   }
   async stop(): Promise<StopBeadResult> {
     return { stopped: true };

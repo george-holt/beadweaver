@@ -1,4 +1,4 @@
-import { ProcessRunner, SessionRegistry, TerminalWindow } from '../../../dispatch/sessions';
+import { SessionRegistry, TerminalWindow } from '../../../dispatch/sessions';
 import { sessionControlContract } from '../../contracts/sessionControl.contract';
 
 /** A minimal terminal double: enough for `SessionRegistry` to drive, and for the world to inspect. */
@@ -35,32 +35,20 @@ class FakeWindow implements TerminalWindow<FakeTerminal> {
   }
 }
 
-/** A background-process double whose spawns can be told apart by `cwd` and report whether they were killed. */
-class FakeRunner implements ProcessRunner {
-  readonly spawned: { cwd: string; killed: boolean }[] = [];
-  spawn(_command: string, cwd: string) {
-    const rec = { cwd, killed: false };
-    this.spawned.push(rec);
-    return { kill: () => (rec.killed = true) };
-  }
-}
-
 // The real Lite implementation (SessionRegistry), driven the same way `sessions.test.ts` does: no
-// real VS Code window, so this runs in the unit tier like the in-memory fake.
+// real VS Code window, so this runs in the unit tier like the in-memory fake. No headless sessions:
+// every Lite session is a terminal (bw-eptd.7).
 sessionControlContract('Lite backend (SessionRegistry)', () => {
   const window = new FakeWindow();
-  const runner = new FakeRunner();
-  const registry = new SessionRegistry(window, () => '/repo', runner);
+  const registry = new SessionRegistry(window, () => '/repo');
   const terminalOf = (beadId: string) => window.terminals.find((t) => t.name === `bead ${beadId}`);
-  const spawnOf = (beadId: string) => runner.spawned.find((s) => s.cwd === `/wt/${beadId}`);
 
   return {
     sessions: registry,
     openAttachable: (id) => registry.open(id, 'claude x'),
-    openHeadless: (id) => registry.startProcess(id, 'claude -p x', `/wt/${id}`),
     wasBroughtForward: (id) => (terminalOf(id)?.shown ?? 0) > 0,
     received: (id) => terminalOf(id)?.sent.slice(1) ?? [], // drop the launch command itself
-    wasTornDown: (id) => (terminalOf(id)?.disposed ?? 0) > 0 || spawnOf(id)?.killed === true,
+    wasTornDown: (id) => (terminalOf(id)?.disposed ?? 0) > 0,
     dispose: () => {},
   };
 });

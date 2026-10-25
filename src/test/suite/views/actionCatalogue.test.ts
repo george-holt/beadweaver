@@ -2,10 +2,10 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import { ACTION_CATALOGUE, PARITY_ALLOW_LIST, Surface, catalogueEntryFor } from '../../../views/actionCatalogue';
-import { DispatchPrefs, STATES, activeBeadsGroupsOf, deriveDispatch } from '../../../dispatch/model/dispatch';
+import { DispatchPrefs, STATES, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { LABEL_HOLD } from '../../../dispatch/conventions';
 import { BEAD_MENU, GRAPH_ONLY_COMMANDS, MenuFacts, SIDEBAR_BEAD_VIEWS, menuFactsOf, menuForFacts, treeMenuSuffix, treeMenuWhen } from '../../../views/beadContext';
-import { activeBeadsNodes, allBeadNodes, epicBands, epicBeadNodes, noEpicBeadNodes } from '../../../views/dispatchTreeModel';
+import { allBeadNodes, epicBands, epicBeadNodes, noEpicBeadNodes, waitingOnYouIds, workingNode } from '../../../views/dispatchTreeModel';
 import { ACTIVE_BEADS_VIEW_ID, EPICS_VIEW_ID, rowContextValue } from '../../../views/dispatchTrees';
 import { activeBeadsNeedsYouChildren } from '../../../views/needsYouModel';
 import { LIVE_SESSIONS, NOW, bead, syntheticIssues } from '../dispatch/model/fixture';
@@ -43,7 +43,7 @@ function commandsByView(entries: MenuEntry[]): Map<string, Set<string>> {
  * `panelCommandFor`) reach a command from the panel regardless of any webview/context entry: `verifyNowBead`
  * (bw-eekp) has one but no menu entry, and `openDrafts` only ever had the inspector's "Approve in Drafts".
  */
-const INSPECTOR_KINDS = new Set(['sling', 'startSession', 'stop', 'relaunch', 'verifyNow', 'setAside', 'answer', 'sendBack', 'merge', 'mergeReview', 'viewDecision', 'connect', 'viewOutput', 'openDiff', 'openDetails', 'openDrafts']);
+const INSPECTOR_KINDS = new Set(['sling', 'startSession', 'stop', 'relaunch', 'talk', 'verifyNow', 'setAside', 'merge', 'mergeReview', 'viewDecision', 'viewOutput', 'openDiff', 'openDetails', 'openDrafts']);
 
 /**
  * A handful of commands reach a surface through a mechanism neither of the two row menus nor the inspector
@@ -193,10 +193,10 @@ suite('actionCatalogue: menu content pinned for regression (bw-eazq.1 AC5, exten
     assert.deepStrictEqual([...(byView.get('beadweaver.epics') ?? [])].sort(), [...new Set([...shared, 'beadweaver.focusEpic', 'beadweaver.setEpicPriority'])].sort());
   });
 
-  test('webview/context: the bead-row menu offers exactly this command set (bw-eazq.3 added Close/Undefer/New Child/Delete, bw-eptd.5 added Hold/Release hold, bw-eazq.2 added the asks, label conflict, merge confirmations and logs, bw-eptd.2 added Show/Hide session)', () => {
+  test('webview/context: the bead-row menu offers exactly this command set (bw-eazq.3 added Close/Undefer/New Child/Delete, bw-eptd.5 added Hold/Release hold, bw-eazq.2 added the asks, label conflict, merge confirmations and logs, bw-eptd.2 added Show/Hide session, bw-eptd.7 removed Input needed…/Send back…/Connect… and added Verify now)', () => {
     assert.deepStrictEqual(
       beadRowMenuCommands({ 'webview/context': manifest.contributes.menus['webview/context'] }).sort(),
-      ['beadweaver.answerAsk', 'beadweaver.answerQuestion', 'beadweaver.approveDraft', 'beadweaver.closeIssue', 'beadweaver.confirmAlreadyMergedBead', 'beadweaver.confirmMergedUnverifiedBead', 'beadweaver.connectBead', 'beadweaver.copyBeadId', 'beadweaver.copySessionId', 'beadweaver.deleteIssue', 'beadweaver.denyAsk', 'beadweaver.diffBead', 'beadweaver.editBead', 'beadweaver.hideSessionBead', 'beadweaver.holdBead', 'beadweaver.launchBead', 'beadweaver.mergeBead', 'beadweaver.mergeReviewBead', 'beadweaver.newChildBead', 'beadweaver.openBead', 'beadweaver.peekBead', 'beadweaver.relaunchBead', 'beadweaver.releaseHoldBead', 'beadweaver.resolveLabelConflict', 'beadweaver.sendBackBead', 'beadweaver.setAsideBead', 'beadweaver.showSessionBead', 'beadweaver.slingEpic', 'beadweaver.spotlightEpic', 'beadweaver.spotlightState', 'beadweaver.startSessionBead', 'beadweaver.stopBead', 'beadweaver.undeferIssue', 'beadweaver.viewDecisionBead', 'beadweaver.viewOutputBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog'],
+      ['beadweaver.answerAsk', 'beadweaver.approveDraft', 'beadweaver.closeIssue', 'beadweaver.confirmAlreadyMergedBead', 'beadweaver.confirmMergedUnverifiedBead', 'beadweaver.copyBeadId', 'beadweaver.copySessionId', 'beadweaver.deleteIssue', 'beadweaver.denyAsk', 'beadweaver.diffBead', 'beadweaver.editBead', 'beadweaver.hideSessionBead', 'beadweaver.holdBead', 'beadweaver.launchBead', 'beadweaver.mergeBead', 'beadweaver.mergeReviewBead', 'beadweaver.newChildBead', 'beadweaver.openBead', 'beadweaver.peekBead', 'beadweaver.relaunchBead', 'beadweaver.releaseHoldBead', 'beadweaver.resolveLabelConflict', 'beadweaver.setAsideBead', 'beadweaver.showSessionBead', 'beadweaver.slingEpic', 'beadweaver.spotlightEpic', 'beadweaver.spotlightState', 'beadweaver.startSessionBead', 'beadweaver.stopBead', 'beadweaver.undeferIssue', 'beadweaver.verifyNowBead', 'beadweaver.viewDecisionBead', 'beadweaver.viewOutputBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog'],
     );
   });
 });
@@ -345,10 +345,7 @@ suite('sidebar parity: every sidebar bead row offers the graph\'s verbs for its 
     PREFS,
   );
   const asking = new Set(['bw-input']);
-  const activeRows = (): { id: string; contextValue: string }[] => {
-    const ids = activeBeadsGroupsOf(model.items).find((g) => g.node === 'needsYou')?.ids ?? [];
-    return [...activeBeadsNodes(model).flatMap((g) => g.children), ...activeBeadsNeedsYouChildren(model, ids).flatMap((g) => g.children)];
-  };
+  const activeRows = (): { id: string; contextValue: string }[] => [...workingNode(model).children, ...activeBeadsNeedsYouChildren(model, waitingOnYouIds(model)).flatMap((g) => g.children)];
   const issueRows = (): { id: string; contextValue: string }[] => [
     ...noEpicBeadNodes(model),
     ...model.epics.flatMap((e) => epicBeadNodes(model, e.id)),
@@ -373,7 +370,7 @@ suite('sidebar parity: every sidebar bead row offers the graph\'s verbs for its 
     }
   });
 
-  test('the four verbs this bead added reach the sidebar where the graph offers them: Hold/Release hold by the hold overlay, Show/Hide session by state', () => {
+  test('the four verbs this bead added reach the sidebar where the graph offers them: Hold/Release hold by the hold overlay, Talk (Show session)/Hide session by state', () => {
     const row = (id: string) => issueRows().find((r) => r.id === id)!;
     const on = (id: string) => sidebarOffered(EPICS_VIEW_ID, rowContextValue(model, row(id), asking));
     assert.ok(on('bw-held').includes('beadweaver.releaseHoldBead') && !on('bw-held').includes('beadweaver.holdBead'), on('bw-held').join());
@@ -389,14 +386,11 @@ suite('sidebar parity: every sidebar bead row offers the graph\'s verbs for its 
     assert.ok(got.includes('beadweaver.showSessionBead') && got.includes('beadweaver.hideSessionBead'), got.join());
   });
 
-  test('the graph gained the two verbs only the sidebar offered: Set aside on a dead retrying bead, Connect on a live stalled one (and not on an ended one)', () => {
+  test('the graph offers what only the sidebar once did: Set aside on a dead retrying bead, and Talk on a live stalled one (Connect\'s place, bw-eptd.7)', () => {
     const facts = (id: string) => menuFactsOf(model.items.find((i) => i.id === id), {});
     assert.ok(graphOffered(facts('bw-retry')).includes('beadweaver.setAsideBead'), JSON.stringify(facts('bw-retry')));
-    assert.ok(graphOffered(facts('bw-stall')).includes('beadweaver.connectBead'), JSON.stringify(facts('bw-stall')));
-    assert.ok(!graphOffered({ ...facts('bw-stall'), stalled: false, ended: true }).includes('beadweaver.connectBead'));
+    assert.ok(graphOffered(facts('bw-stall')).includes('beadweaver.showSessionBead'), JSON.stringify(facts('bw-stall')));
     const setAside = graphEntries.find((e) => e.command === 'beadweaver.setAsideBead')!.when;
-    const connect = graphEntries.find((e) => e.command === 'beadweaver.connectBead')!.when;
     assert.ok(setAside.includes("beadState == 'retrying' && beadEnded"), setAside);
-    assert.ok(connect.includes("beadState == 'in-session' && beadStalled"), connect);
   });
 });

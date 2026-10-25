@@ -14,8 +14,7 @@ import { verifyBead, VerifyWorkspace } from '../../dispatch/verify';
 /** Launch needs a terminal and a workspace port; neither matters to a real-bd metadata/label test, so both are no-ops. */
 class NoopTerminals implements SessionTerminals {
   open() {}
-  startProcess() {}
-  connect() {}
+  openPlain() {}
   focus() {
     return false;
   }

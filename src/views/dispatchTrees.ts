@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
-import { ACTIVE_BEADS_NODE_LABEL, ACTIVE_BEADS_NODE_ORDER, ActiveBeadsNode, activeBeadsGroupsOf } from '../dispatch/model/dispatch';
+import { VISIBLE_GROUP_LABEL } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
-import { ACTIVE_BEADS_NODE_ICON, ActiveBeadsGroupNode, activeBeadsNodes, BeadNode, DependencyGroupNode, dependencyNodes, DEFAULT_ISSUE_FILTER, EpicBand, EpicNode, epicBands, epicBeadNodes, ISSUE_STATUS_LABEL, ISSUE_STATUSES, ISSUE_TYPES, IssueFilter, issueFilterDescription, isIssueFilterActive, LANDED_NODE_ICON, LandedNode, landedNode, noEpicBeadNodes, parseIssueFilter, PendingView } from './dispatchTreeModel';
+import { ActiveBeadsGroupNode, BeadNode, DependencyGroupNode, dependencyNodes, DEFAULT_ISSUE_FILTER, EpicBand, EpicNode, epicBands, epicBeadNodes, ISSUE_STATUS_LABEL, ISSUE_STATUSES, ISSUE_TYPES, IssueFilter, issueFilterDescription, isIssueFilterActive, LANDED_NODE_ICON, LandedNode, landedNode, noEpicBeadNodes, parseIssueFilter, PendingView, VISIBLE_GROUP_ICON, waitingOnYouIds, workingNode } from './dispatchTreeModel';
 import { messageFor } from './backendMessages';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { activeBeadsNeedsYouChildren, AskNode, FIRST_MOVE_LABEL, FIRST_MOVE_ORDER, FirstMoveGroupNode, GUARD_FRICTION_ROW_ID } from './needsYouModel';
@@ -250,17 +250,17 @@ export function registerIssueFilterCommands(provider: EpicsTreeProvider, view: {
 
 export const ACTIVE_BEADS_VIEW_ID = 'beadweaver.activeBeads';
 
-/** The Active Beads pane's "Needs you" lifecycle node, with its first-move sub-groups as children instead
- * of the flat bead list every other lifecycle node has (`ActiveBeadsGroupNode.children`'s own type). */
-type NeedsYouLifecycleNode = Omit<ActiveBeadsGroupNode, 'children'> & { children: FirstMoveGroupNode[] };
+/** The Active Beads pane's Waiting on you group (bw-eptd.7), with its first-move sub-groups as children instead
+ * of the flat bead list Working has (`ActiveBeadsGroupNode.children`'s own type). */
+type WaitingOnYouGroupNode = Omit<ActiveBeadsGroupNode, 'children'> & { children: FirstMoveGroupNode[] };
 
-type ActiveBeadsTreeNode = ActiveBeadsGroupNode | NeedsYouLifecycleNode | FirstMoveGroupNode | BeadNode | AskNode | DependencyGroupNode | LandedNode | { message: string };
+type ActiveBeadsTreeNode = ActiveBeadsGroupNode | WaitingOnYouGroupNode | FirstMoveGroupNode | BeadNode | AskNode | DependencyGroupNode | LandedNode | { message: string };
 
-const isLifecycleGroup = (n: ActiveBeadsTreeNode): n is ActiveBeadsGroupNode | NeedsYouLifecycleNode => 'kind' in n && n.kind === 'activeBeadsGroup';
+const isLifecycleGroup = (n: ActiveBeadsTreeNode): n is ActiveBeadsGroupNode | WaitingOnYouGroupNode => 'kind' in n && n.kind === 'activeBeadsGroup';
 const isFirstMove = (n: ActiveBeadsTreeNode): n is FirstMoveGroupNode => 'kind' in n && n.kind === 'firstMove';
 const isActiveBeadsDependencyGroup = (n: ActiveBeadsTreeNode): n is DependencyGroupNode => 'kind' in n && n.kind === 'dependencyGroup';
 const isLandedGroup = (n: ActiveBeadsTreeNode): n is LandedNode => 'kind' in n && n.kind === 'landed';
-const isNeedsYouGroup = (g: ActiveBeadsGroupNode | NeedsYouLifecycleNode | LandedNode): g is NeedsYouLifecycleNode => 'activeNode' in g && g.activeNode === 'needsYou';
+const isNeedsYouGroup = (g: ActiveBeadsGroupNode | WaitingOnYouGroupNode | LandedNode): g is WaitingOnYouGroupNode => 'group' in g && g.group === 'waitingOnYou';
 
 /** The pending asks of dispatched sessions: the permission broker, or a stand-in. */
 export interface AskSource {
@@ -276,9 +276,9 @@ export interface PendingSource extends PendingView {
 }
 
 /**
- * The Active Beads pane (bw-nzzt.2): replaces the Needs you, Queue and Sessions trees with one, grouped by
- * lifecycle node (`ACTIVE_BEADS_NODE_ORDER`), the Needs you node itself sub-grouped by first move
- * (`needsYouModel.ts`'s `activeBeadsNeedsYouChildren`) with pending asks folded into Answer.
+ * The Active Beads pane (bw-nzzt.2; three groups, bw-eptd.7): Working, Waiting on you and Done (`VISIBLE_GROUP_ORDER`),
+ * Waiting on you sub-grouped by first move (`needsYouModel.ts`'s `activeBeadsNeedsYouChildren`, Ready to merge one of
+ * them) with pending asks folded into Answer.
  */
 export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBeadsTreeNode>, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<void>();
@@ -286,7 +286,7 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
   private readonly subscription: { dispose(): void };
   /** The lifecycle groups last handed to the tree, so `Show Bead…` and `reveal` can walk from a bead back
    * up through its (possibly two) parent levels. The Landed node (bw-vkgh.4) is always last. */
-  private groups: (ActiveBeadsGroupNode | NeedsYouLifecycleNode | LandedNode)[] = [];
+  private groups: (ActiveBeadsGroupNode | WaitingOnYouGroupNode | LandedNode)[] = [];
 
   constructor(
     private readonly store: DispatchStore,
@@ -333,11 +333,9 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     // "Waiting on (n)" / "Unblocks (n)" pair (`dependencyNodes`, called from `getChildren` below).
     const hasDeps = (node.waitingOnCount ?? 0) > 0 || (node.unblocksCount ?? 0) > 0;
     const item = new vscode.TreeItem(node.label, hasDeps ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
-    // The `.shown` suffix (bw-mzcx) flips with the session, not the row's identity: stripped here so a row's tree
-    // item id, and the selection/expansion VS Code tracks by it, survive Connect going disabled and re-enabled.
     // A compound id (contextValue plus bead id, not the bare id) because a bead with a label conflict, or an
     // asking bead whose own state also reads as Working, can be a row in more than one group at once.
-    item.id = 'ask' in node ? node.treeId : `${node.contextValue.replace(/\.shown$/, '')}:${node.id}`;
+    item.id = 'ask' in node ? node.treeId : `${node.contextValue}:${node.id}`;
     item.description = node.description;
     item.tooltip = node.tooltip;
     item.contextValue = rowContextValue(this.store.model, node, askingIds(this.asks));
@@ -364,36 +362,25 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
       this.groups = [];
       return [{ message: error ? messageFor(error) : 'Reading beads…' }];
     }
-    const needsYouIds = activeBeadsGroupsOf(model.items).find((g) => g.node === 'needsYou')?.ids ?? [];
-    // bw-nzzt.6: Answer, Check on it and Tidy up always show, an empty one as '<Label> (0)' -- filled in here, not in
-    // the shared `activeBeadsNeedsYouChildren`, which the Now tab (nowModel.ts) reads for its non-empty groups only.
-    const present = activeBeadsNeedsYouChildren(model, needsYouIds, this.asks?.pending(), this.pending, this.friction?.());
-    const needsYouChildren = FIRST_MOVE_ORDER.map(
+    // bw-nzzt.6: every first-move sub-group always shows, an empty one as '<Label> (0)' -- filled in here, not in the
+    // shared `activeBeadsNeedsYouChildren`, which the Now tab (nowModel.ts) reads for its non-empty groups only.
+    const present = activeBeadsNeedsYouChildren(model, waitingOnYouIds(model), this.asks?.pending(), this.pending, this.friction?.());
+    const waitingChildren = FIRST_MOVE_ORDER.map(
       (m): FirstMoveGroupNode => present.find((g) => g.move === m) ?? { kind: 'firstMove', id: `needsyou.move.${m}`, move: m, label: `${FIRST_MOVE_LABEL[m]} (0)`, children: [] },
     );
-    const byNode = new Map<ActiveBeadsNode, ActiveBeadsGroupNode | NeedsYouLifecycleNode>(activeBeadsNodes(model, this.pending).map((g) => [g.activeNode, g]));
-    // A pending ask can make Needs you non-empty even when its own bead's bucket is (its live, unstalled
-    // session reads as Working): rebuilt from `needsYouChildren` directly, rather than trusting whatever
-    // (possibly absent, possibly placeholder) entry `activeBeadsNodes` produced for it. Empty, it is
-    // 'Needs you (0)' over its three '(0)' sub-groups.
-    byNode.set('needsYou', {
+    // A pending ask can make Waiting on you non-empty even when no bead is in it (its live, unstalled session reads as
+    // Working), so its count is the rows under it. bw-kbyk: each group always shows, an empty one as '<Label> (0)', so
+    // the rows below it don't jump as beads move.
+    const waiting: WaitingOnYouGroupNode = {
       kind: 'activeBeadsGroup',
-      id: 'active.needsYou',
-      activeNode: 'needsYou',
-      label: `${ACTIVE_BEADS_NODE_LABEL.needsYou} (${needsYouChildren.reduce((n, m) => n + m.children.length, 0)})`,
-      icon: ACTIVE_BEADS_NODE_ICON.needsYou,
-      children: needsYouChildren,
-    });
-    // bw-kbyk: every lifecycle node always shows, an empty one as '<Label> (0)', so the rows below it don't jump
-    // as beads move between states. Filled in here, not in the shared `activeBeadsGroupsOf`/`activeBeadsNodes`,
-    // whose other callers (the badge, nowModel's in-flight list) want only the non-empty ones. Same id either way.
-    const lifecycleGroups = ACTIVE_BEADS_NODE_ORDER.map(
-      (n): ActiveBeadsGroupNode | NeedsYouLifecycleNode =>
-        byNode.get(n) ?? { kind: 'activeBeadsGroup', id: `active.${n}`, activeNode: n, label: `${ACTIVE_BEADS_NODE_LABEL[n]} (0)`, icon: ACTIVE_BEADS_NODE_ICON[n], children: [] },
-    );
-    // bw-nzzt.6: Landed always shows too, last, an empty one as 'Landed (0)' (a count, like every other empty node).
-    const landed = landedNode(model) ?? { kind: 'landed', id: 'active.landed', label: 'Landed (0)', icon: LANDED_NODE_ICON, children: [] };
-    const groups: (ActiveBeadsGroupNode | NeedsYouLifecycleNode | LandedNode)[] = [...lifecycleGroups, landed];
+      id: 'active.waitingOnYou',
+      group: 'waitingOnYou',
+      label: `${VISIBLE_GROUP_LABEL.waitingOnYou} (${waitingChildren.reduce((n, m) => n + m.children.length, 0)})`,
+      icon: VISIBLE_GROUP_ICON.waitingOnYou,
+      children: waitingChildren,
+    };
+    const done = landedNode(model) ?? { kind: 'landed', id: 'active.done', label: `${VISIBLE_GROUP_LABEL.done} (0)`, icon: LANDED_NODE_ICON, children: [] };
+    const groups: (ActiveBeadsGroupNode | WaitingOnYouGroupNode | LandedNode)[] = [workingNode(model, this.pending), waiting, done];
     this.groups = groups;
     return groups;
   }

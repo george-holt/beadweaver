@@ -22,17 +22,16 @@ import { resolveClaudeExecutable } from './dispatch/claudeExecutable';
 import { readToolVersionGap, ToolVersionGap } from './dispatch/toolVersion';
 import { BreachesFile, readBreaches, registerMetricsStatus } from './views/metricsStatus';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
-import { Launcher, LaunchResult, ResumeResult, StopBeadResult } from './dispatch/launcher';
-import { shellProcessRunner } from './dispatch/processRunner';
+import { Launcher, LaunchResult, StopBeadResult } from './dispatch/launcher';
 import { SessionEndChain } from './dispatch/sessionEndChain';
-import { askTimeoutSeconds, currentBackend, mergeFixRetries, mergeLandRetries, readPreferences, sessionCommandOverride, sessionMode } from './dispatch/preferences';
+import { currentBackend, mergeFixRetries, mergeLandRetries, readPreferences, sessionCommandOverride } from './dispatch/preferences';
 import { sendMergeFix } from './dispatch/retry';
 import { beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings } from './settings/projectSettings';
 import { beadBackend, gasCitySlingGate, META_DISPATCH_BACKEND } from './backend/backendSelection';
 import { isolationSettingsJson } from './dispatch/isolation';
-import { askConfigJson, askPipe, dispatchPermissionFlags } from './dispatch/permissions';
+import { liteSessionFlags } from './dispatch/permissions';
 import { shippedPluginDir } from './dispatch/pluginDir';
-import { liveAskSessions, PendingAsk, PermissionBroker } from './dispatch/permissionBroker';
+import { PendingAsk } from './dispatch/permissionBroker';
 import { SessionOutputViews, claudeConfigDir } from './views/sessionOutputView';
 import { registerSessionOutputLinks } from './views/sessionOutputLinks';
 import { transcriptPath } from './views/sessionOutput';
@@ -68,7 +67,7 @@ import { LABEL_MERGING, LABEL_PARKED, META_WAITING_REASON } from './dispatch/con
 import { BackendError, CreateIssueInput, Issue } from './backend/types';
 import { CityConfig, CityNotConfiguredError, cityConfigFromSettings, CityStore, execWsl, supervisorUrl } from './backend/cityStore';
 import { createGasCitySessionController, createGasCityWriter, cityNameOf } from './backend/gasCityWriter';
-import { answerCityAsk, BridgeDeps, cityAskTargets, gasCityAbandon, gasCityCancel, GasCityAskPoller, gasCityMessage, gasCitySling, routeByBackend } from './dispatch/cityBridge';
+import { answerCityAsk, BridgeDeps, cityAskTargets, gasCityAbandon, gasCityCancel, GasCityAskPoller, gasCitySling, routeByBackend } from './dispatch/cityBridge';
 import { BeadPanel } from './views/beadPanel';
 import { bindAsking, bindLabelConflict, bindMergedUnverified, bindSessionShown } from './views/beadContext';
 import { DraftsPanel } from './views/draftsPanel';
@@ -333,17 +332,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     const p = path.join(context.extensionUri.fsPath, 'scripts', 'dispatch', 'handoff.js');
     return fs.existsSync(p) ? p.split(path.sep).join('/') : undefined;
   };
-  /** The permission prompt server shipped inside the extension (bw-qjxw.1), forward-slashed; undefined if not packaged. */
-  const shippedPermissionServer = (): string | undefined => {
-    const p = path.join(context.extensionUri.fsPath, 'scripts', 'dispatch', 'permission-server.js');
-    return fs.existsSync(p) ? p.split(path.sep).join('/') : undefined;
-  };
-  // A dispatched session's asks (bw-qjxw.1): one pipe per dispatch_session, kept by the broker until answered.
-  const pipeOf = (session: string) => askPipe(session, process.platform, os.tmpdir());
-  const broker = new PermissionBroker(pipeOf);
-  context.subscriptions.push({ dispose: () => broker.dispose() });
-  // A gasCity-backed bead's pending interaction (bw-hs8.15 AC2): polled, not pushed like the Lite broker above --
-  // `pollCityAsks` (below, once `requireRealBackend`/`gasCityConfig` exist) drives it on a timer.
+  // A gasCity-backed bead's pending interaction (bw-hs8.15 AC2), polled: `pollCityAsks` (below, once
+  // `requireRealBackend`/`gasCityConfig` exist) drives it on a timer. A Lite session asks in its own terminal
+  // (bw-eptd.7), so these are the only asks the cockpit shows.
   const cityAskPoller = new GasCityAskPoller();
   /** Shaped to fit `AskPrompter`'s existing AskUserQuestion-form machinery (bw-kahf) unchanged: every Gas City
    * interaction, approval or question alike, is framed as one question with its own options -- a faithful
@@ -356,24 +347,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     toolName: 'AskUserQuestion',
     input: { questions: [{ question: ask.interaction.prompt, options: ask.interaction.options.map((o) => ({ label: o.label })) }] },
   });
-  // Needs You and the ask notifications see one list either way (bw-nqdy's "one interaction shape for both backends"); only
-  // `combinedAskAnswerer` (below) tells a Lite ask from a city one apart.
-  const combinedAsks: AskSource = {
-    pending: () => [...broker.pending(), ...cityAskPoller.pending().map(cityAskToPendingAsk)],
-    onDidChange: (cb) => {
-      const un1 = broker.onDidChange(cb);
-      const un2 = cityAskPoller.onDidChange(cb);
-      return () => {
-        un1();
-        un2();
-      };
-    },
+  // Needs You and the ask notifications read Gas City's asks in the one interaction shape (bw-nqdy).
+  const cityAsks: AskSource = {
+    pending: () => cityAskPoller.pending().map(cityAskToPendingAsk),
+    onDidChange: (cb) => cityAskPoller.onDidChange(cb),
   };
-  const askConfigOf = (session: string) => path.join(context.globalStorageUri.fsPath, 'ask', `${session}.json`);
-  /**
-   * The permission flags for a bead's session. With a session id (a background `claude -p`), its ask config is written
-   * outside the worktree and its pipe listened on before the process starts; without one there is no prompt tool.
-   */
   /** The generated `--settings` file (bw-ymry), rewritten per launch outside the worktree; forward slashes for the command line. */
   const isolationSettingsFile = (): string => {
     const file = path.join(context.globalStorageUri.fsPath, 'isolation.json');
@@ -383,24 +361,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   };
   /** The extension's own plugin/, built from kit/ (bw-jhhv.1); undefined in a dev checkout that has not run the plugin build. */
   const pluginDir = (): string | undefined => shippedPluginDir(context.extensionUri.fsPath);
-  const sessionPermissionFlags = (beadId: string, sessionId?: string): string => {
-    const server = shippedPermissionServer();
-    const isolation = isolationSettingsFile();
-    if (sessionId === undefined) {
-      // An interactive terminal session (bw-tcpd): auto mode, asked for without a session id.
-      return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript(), undefined, allowedCommands(), isolation, 'auto', pluginDir());
-    }
-    if (server === undefined) {
-      return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript(), undefined, allowedCommands(), isolation, 'manual', pluginDir());
-    }
-    const pipe = pipeOf(sessionId);
-    const config = askConfigOf(sessionId);
-    const deadlineMs = askTimeoutSeconds((key) => vscode.workspace.getConfiguration('beadweaver').get(key)) * 1000;
-    fs.mkdirSync(path.dirname(config), { recursive: true });
-    fs.writeFileSync(config, askConfigJson(server, pipe, deadlineMs));
-    void broker.listen(beadId, sessionId);
-    return dispatchPermissionFlags(verifyCommands(), shippedHandoffScript(), config.split(path.sep).join('/'), allowedCommands(), isolation, 'manual', pluginDir());
-  };
+  /** The permission flags for a bead's interactive session (bw-tcpd: auto mode); it asks in its own terminal, so no ask config (bw-eptd.7). */
+  const sessionPermissionFlags = (_beadId: string): string =>
+    liteSessionFlags({ verifyCommands: verifyCommands(), handoffScript: shippedHandoffScript(), allowedCommands: allowedCommands(), isolationSettings: isolationSettingsFile(), pluginDir: pluginDir() });
   // Each pending ask raises one notification (the attention signal) and stands as a Needs You entry until answered or its
   // session is gone (bw-qjxw.2). Closing the notification answers nothing.
   const askUi: AskUi = {
@@ -417,18 +380,14 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     permissionForm: (ask, offer) => AskFormPanel.showPermission(ask, offer),
   };
   /**
-   * `AskPrompter`'s single `answer` call, split by source (bw-hs8.15): a Lite ask is the real `broker`'s own
-   * all-or-nothing `answer`; a city one is picked out of `cityAskPoller` by the picked option's own label (the
-   * only shape a Gas City `respond` takes -- there is no free-text "deny", so a bare deny with no option picked
-   * returns `false`, same as an ask no longer pending, and `AskPrompter` says so). The actual `POST .../respond`
+   * `AskPrompter`'s single `answer` call (bw-hs8.15): a city ask is picked out of `cityAskPoller` by the picked option's
+   * own label (the only shape a Gas City `respond` takes -- there is no free-text "deny", so a bare deny with no option
+   * picked returns `false`, same as an ask no longer pending, and `AskPrompter` says so). The actual `POST .../respond`
    * runs in the background: `take` already removed it optimistically, and a failed respond is reported directly
    * rather than through `AskPrompter`'s synchronous contract, which has no room for an async failure.
    */
-  const combinedAskAnswerer: AskAnswerer = {
+  const cityAskAnswerer: AskAnswerer = {
     answer: (beadId, toolUseId, decision) => {
-      if (broker.answer(beadId, toolUseId, decision)) {
-        return true;
-      }
       if (decision.behavior !== 'allow') {
         return false;
       }
@@ -451,20 +410,20 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return true;
     },
   };
-  const asker = new AskPrompter(combinedAskAnswerer, askUi);
-  const unsubscribeAsks = combinedAsks.onDidChange(() => {
-    asker.sync(combinedAsks.pending());
-    AskFormPanel.closeGone(combinedAsks.pending());
+  const asker = new AskPrompter(cityAskAnswerer, askUi);
+  const unsubscribeAsks = cityAsks.onDidChange(() => {
+    asker.sync(cityAsks.pending());
+    AskFormPanel.closeGone(cityAsks.pending());
   });
   context.subscriptions.push({ dispose: unsubscribeAsks }, { dispose: () => AskFormPanel.disposeAll() });
   const pendingAsk = (a: unknown, b?: unknown): PendingAsk | undefined => {
     const ref = typeof a === 'string' ? { beadId: a, toolUseId: String(b) } : (a as { ask?: { beadId: string; toolUseId: string } } | undefined)?.ask;
     if (ref) {
-      return combinedAsks.pending().find((p) => p.beadId === ref.beadId && p.toolUseId === ref.toolUseId);
+      return cityAsks.pending().find((p) => p.beadId === ref.beadId && p.toolUseId === ref.toolUseId);
     }
     // bw-cmmw: a graph bead (`BeadContext`) or a sidebar bead row carries only the bead's id: its oldest pending ask.
     const id = (a as { id?: unknown } | undefined)?.id;
-    return typeof id === 'string' ? combinedAsks.pending().find((p) => p.beadId === id) : undefined;
+    return typeof id === 'string' ? cityAsks.pending().find((p) => p.beadId === id) : undefined;
   };
   const withAsk = (act: (ask: PendingAsk) => Promise<void>) => async (a?: unknown, b?: unknown) => {
     const ask = pendingAsk(a, b);
@@ -517,14 +476,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     get: (id: string) => context.workspaceState.get<number>(`beadweaver.shellPid.${id}`),
     set: (id: string, pid: number | undefined) => void context.workspaceState.update(`beadweaver.shellPid.${id}`, pid),
   };
-  const terminals = new SessionRegistry(vscodeTerminalWindow, () => beadsFolder()?.uri.fsPath, shellProcessRunner, shellPids, path.join(context.globalStorageUri.fsPath, 'sessions'));
-  // A session ended (its process exited, or a relaunched terminal's command finished or closed): push its branch, then verify.
+  const terminals = new SessionRegistry(vscodeTerminalWindow, () => beadsFolder()?.uri.fsPath, shellPids);
+  // A session ended (its terminal's command finished or closed): push its branch, then verify.
   terminals.onSessionEnded((id, exit, reason) => {
-    // Its asks die with it; a verify retry or a resume writes a new config and listens again.
-    for (const s of broker.listening().filter((l) => l.beadId === id)) {
-      fs.rmSync(askConfigOf(s.sessionId), { force: true });
-    }
-    broker.close(id);
     // reason 'stopped' (bw-vbvr): the human's Stop verb already ended this session; endSession is a no-op for it.
     void endSession(id, { exit, reason });
   });
@@ -546,10 +500,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       () => undefined,
     );
   context.subscriptions.push(source.onDidChange(endHandedOffTerminals));
-  // After a window reload the sessions are still running: listen again for every running bead's session, and keep in step.
-  const reconcileAsks = () => void source.get().then((issues) => broker.reconcile(liveAskSessions(issues)), () => undefined);
-  context.subscriptions.push(source.onDidChange(reconcileAsks));
-  reconcileAsks();
   // After a window reload, `bead <id>` terminals persist; re-associate them (docs/design/lite-v0.md#session-persistence-across-reload-bw-bhmc3).
   void terminals.adopt();
   // One Launcher per workspace folder: its queue is what serializes launches.
@@ -568,7 +518,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       if (root) {
         await checkStore(detectStorageProfile(root), execBd);
       }
-    }, () => sessionMode((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), events, ensureWorktreeDependencies, () => prefs().pools ?? {}) : undefined);
+    }, events, ensureWorktreeDependencies, () => prefs().pools ?? {}) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.
@@ -694,7 +644,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const sessionEvents = new SessionEventTracker({
     events,
     quietAfterMinutes: stallMinutes,
-    pendingAsks: () => new Set(combinedAsks.pending().map((a) => a.beadId)),
+    pendingAsks: () => new Set(cityAsks.pending().map((a) => a.beadId)),
     capacity: () => capacityStore.latest(),
   });
   const sessionEventsTick = setInterval(() => void sessionEvents.tick(Date.now()), CHECK_EVERY_MS);
@@ -774,7 +724,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // global-context-key mechanism, for the three conditions orthogonal to `DispatchState`.
   bindLabelConflict(store, (key, value) => void vscode.commands.executeCommand('setContext', key, value));
   bindMergedUnverified(store, (key, value) => void vscode.commands.executeCommand('setContext', key, value));
-  bindAsking(combinedAsks, (key, value) => void vscode.commands.executeCommand('setContext', key, value));
+  bindAsking(cityAsks, (key, value) => void vscode.commands.executeCommand('setContext', key, value));
   // Bring a bead's labels and status in line with its durable facts when an event was missed (docs/design/conventions.md#reconcile-lite).
   // Started after adopt() and the first claudeSessions.refresh(): the first pass is the first sighting, so nothing acts within the grace of activation.
   // The merge queue is built later (it needs the bead backend helpers below); the reconciler reaches it through this.
@@ -928,15 +878,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
     return gasCityCancel(u, gasCityBridgeDeps(config));
   };
-  /** Nudge/answer on a city-backed bead (bw-hs8.15): `gasCityMessage` (cityBridge.ts) does the real work; this only supplies its deps. One path for both "nudge" (mid-session) and "answer" (resuming a needs-input bead), matching Gas City's own single messages endpoint for both. */
-  const gasCityResumeAction = async (u: Issue, text: string): Promise<ResumeResult> => {
-    const config = gasCityConfig();
-    if (!config) {
-      return { resumed: false, reason: 'no-session', message: `${u.id}'s Gas City is not configured` };
-    }
-    const r = await gasCityMessage(u, text, gasCityBridgeDeps(config));
-    return r.sent ? { resumed: true } : { resumed: false, reason: 'no-session', message: r.message };
-  };
   /**
    * Abandon (bw-hs8.13, Set aside… call site in actions.ts): a no-op for a Lite bead (not
    * gas-city-backed) -- `gasCityAbandon` itself covers "no C" and "C already closed".
@@ -964,14 +905,14 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return result;
     },
     relaunch: (id) => requireLauncher().relaunch(id),
-    resume: async (id, kind, text) => {
+    // Talk (bw-eptd.7): a Gas City bead's session is Gas City's own, not a Lite terminal to bring forward.
+    showSession: async (id) => {
       const u = await requireRealBackend().show(id);
       return routeByBackend(beadBackend(u.metadata), {
-        city: () => gasCityResumeAction(u, text),
-        lite: () => requireLauncher().resume(id, kind, text),
+        city: async () => ({ shown: false, reason: 'no-session', message: `${id} runs in Gas City: talk to its session there` }),
+        lite: () => requireLauncher().showSession(id),
       });
     },
-    connect: (id) => requireLauncher().connect(id),
     explainCost: (id) => requireLauncher().explainCost(id, { exists: (dir) => fs.existsSync(dir) }),
     outputTarget: (id) => requireLauncher().outputTarget(id),
     stop: async (id) => {
@@ -1047,6 +988,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     ui: vscodeActionsUi,
     model: () => store.model,
     verify: endSession,
+    // bw-eptd.7: Verify now on a bead waiting on you or ready to merge re-checks it as it stands, with no session.
+    recheck: (id) => sessionEndChain.recheck(id),
     events,
     refresh,
     epicBaseline: () => store.epicBaselineMap(),
@@ -1241,10 +1184,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
   };
   checkCollisions();
-  const activeBeadsProvider = activeBeadsTree(store, combinedAsks, pendingActions, () => guardFrictionAlert);
+  const activeBeadsProvider = activeBeadsTree(store, cityAsks, pendingActions, () => guardFrictionAlert);
   const activeBeadsView = vscode.window.createTreeView(ACTIVE_BEADS_VIEW_ID, { treeDataProvider: activeBeadsProvider });
   const viewsView = vscode.window.createTreeView(VIEWS_VIEW_ID, { treeDataProvider: new ViewsTreeProvider() });
-  const epicsProvider = epicsTree(store, pendingActions, context.workspaceState, combinedAsks);
+  const epicsProvider = epicsTree(store, pendingActions, context.workspaceState, cityAsks);
   const epicsView = vscode.window.createTreeView(EPICS_VIEW_ID, { treeDataProvider: epicsProvider });
   context.subscriptions.push(...registerIssueFilterCommands(epicsProvider, epicsView));
   const revealEpic = async (id: string): Promise<boolean> => {
@@ -1325,7 +1268,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       lastLookAt: nowLastLookAt,
       output,
       viewState: dispatchViewState,
-      asks: combinedAsks,
+      asks: cityAsks,
     });
   const openPlanner = () =>
     PlannerPanel.show({
@@ -1364,7 +1307,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   context.subscriptions.push(
     registerDispatchStatus({
       store,
-      asks: broker,
+      asks: cityAsks,
       setBadge: (badge) => (activeBeadsView.badge = badge),
       notifyOn: () => vscode.workspace.getConfiguration('beadweaver').get('notifications.notifyOn'),
       // A session waiting on the human (bw-eptd.2) offers Show session on its notification.
@@ -1556,7 +1499,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           lastLookAt: nowLastLookAt,
           output,
           viewState: dispatchViewState,
-          asks: combinedAsks,
+          asks: cityAsks,
         },
         { graph: true },
       ),
@@ -1574,7 +1517,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return actOnBead(
         {
           store,
-          asking: (id) => combinedAsks.pending().some((a) => a.beadId === id),
+          asking: (id) => cityAsks.pending().some((a) => a.beadId === id),
           pickBead: () => pickAnyBead(store.model, () => vscode.env.clipboard.readText(), warn),
           pickVerb: (items, placeHolder) => vscode.window.showQuickPick(items, { placeHolder }),
           titleOf: commandTitles(context.extension.packageJSON),

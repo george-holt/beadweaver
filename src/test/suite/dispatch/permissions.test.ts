@@ -1,13 +1,11 @@
 import * as assert from 'assert';
-import { askConfigJson, askPipe, dispatchPermissionFlags, parseFlags, policyDisclosure, REBASE_CONTINUE } from '../../../dispatch/permissions';
+import { askConfigJson, askPipe, dispatchPermissionFlags, liteSessionFlags, parseFlags, policyDisclosure, REBASE_CONTINUE } from '../../../dispatch/permissions';
 import { inert, mergeFixPrompt } from '../../../dispatch/retry';
 
 /** The rule lists the flags carry, for asserting on rules rather than on string layout. */
 function rules(flags: string) {
   return parseFlags(flags);
 }
-
-const CONFIG = 'C:/Users/u/AppData/Roaming/Code/User/globalStorage/beadweaver/ask/0f8fad5b-d9cb-469f-a165-70867728950e.json';
 
 suite('dispatchPermissionFlags (bw-napf)', () => {
   test('AC1: git push, git merge and bd close are denied outright', () => {
@@ -18,7 +16,7 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
   });
 
   test('bw-tcpd: an interactive terminal session asks for auto mode and keeps the deny list and isolation', () => {
-    const flags = dispatchPermissionFlags([], undefined, undefined, [], 'C:/store/isolation.json', 'auto');
+    const flags = dispatchPermissionFlags([], undefined, [], 'C:/store/isolation.json', 'auto');
     const r = rules(flags);
     assert.strictEqual(r.mode, 'auto');
     assert.ok(r.disallowed.includes('Bash(git push:*)') && r.disallowed.includes('PowerShell(git push:*)'));
@@ -26,30 +24,27 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
     assert.strictEqual(rules(dispatchPermissionFlags([])).mode, 'manual');
   });
 
-  test('bw-qjxw.1 AC1: manual mode, never dontAsk (under dontAsk the prompt tool is never called)', () => {
+  test('bw-eptd.7: liteSessionFlags, the one composition of a Lite session\'s flags (the extension and the clean-install probe both call it), is auto mode with isolation, plugin and handoff, and no ask config', () => {
+    const flags = liteSessionFlags({ verifyCommands: ['npm test'], handoffScript: 'C:/ext/handoff.js', allowedCommands: ['make'], isolationSettings: 'C:/s/iso.json', pluginDir: 'C:/ext/plugin' });
+    assert.strictEqual(flags, dispatchPermissionFlags(['npm test'], 'C:/ext/handoff.js', ['make'], 'C:/s/iso.json', 'auto', 'C:/ext/plugin'));
+    assert.strictEqual(rules(flags).mode, 'auto');
+    assert.ok(flags.includes('--plugin-dir "C:/ext/plugin"') && flags.includes('--settings "C:/s/iso.json"'), flags);
+    assert.ok(!/--mcp-config|--permission-prompt-tool/.test(flags), flags);
+  });
+
+  test('bw-qjxw.1 AC1: manual mode by default, never dontAsk', () => {
     assert.strictEqual(rules(dispatchPermissionFlags([])).mode, 'manual');
-    assert.strictEqual(rules(dispatchPermissionFlags([], undefined, CONFIG)).mode, 'manual');
-    assert.ok(!dispatchPermissionFlags([], undefined, CONFIG).includes('dontAsk'));
+    assert.ok(!dispatchPermissionFlags([]).includes('dontAsk'));
   });
 
-  test('bw-qjxw.1 AC1: with an ask config, unlisted actions go to the bw MCP server through its approve tool', () => {
-    const flags = dispatchPermissionFlags([], undefined, CONFIG);
-    assert.ok(flags.includes(`--mcp-config "${CONFIG}"`), flags);
-    assert.ok(/(^| )--strict-mcp-config( |$)/.test(flags), flags);
-    assert.ok(flags.includes('--permission-prompt-tool mcp__bw__approve'), flags);
-  });
-
-  test('bw-qjxw.1: without an ask config there is no prompt tool (an interactive relaunch asks in its terminal)', () => {
-    const flags = dispatchPermissionFlags([]);
-    assert.ok(!flags.includes('--mcp-config') && !flags.includes('--permission-prompt-tool'), flags);
-  });
-
-  test('bw-qjxw.1: an ask config path that is not shell-inert is refused rather than quoted into the command line', () => {
-    assert.throws(() => dispatchPermissionFlags([], undefined, 'C:/x/"; rm -rf ~/a.json'), /not usable/);
+  test('bw-eptd.7: there is no prompt tool or MCP ask config in any mode: every session asks in its own terminal', () => {
+    for (const flags of [dispatchPermissionFlags([]), dispatchPermissionFlags(['npm test'], 'C:/ext/handoff.js', ['make'], 'C:/s/iso.json', 'auto', 'C:/ext/plugin')]) {
+      assert.ok(!flags.includes('--mcp-config') && !flags.includes('--strict-mcp-config') && !flags.includes('--permission-prompt-tool'), flags);
+    }
   });
 
   test('bw-qjxw.1: every allowed Bash rule has a PowerShell twin (a session that picked PowerShell for bd show was asked)', () => {
-    const r = rules(dispatchPermissionFlags(['npm test'], 'C:/ext/scripts/dispatch/handoff.js', CONFIG));
+    const r = rules(dispatchPermissionFlags(['npm test'], 'C:/ext/scripts/dispatch/handoff.js'));
     const bash = r.allowed.filter((a) => a.startsWith('Bash('));
     assert.ok(bash.length > 0);
     for (const rule of bash) {
@@ -63,13 +58,13 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
   });
 
   test('bw-qjxw.1: the rule lists hold rules only, not the flags that follow them', () => {
-    const r = rules(dispatchPermissionFlags([], undefined, CONFIG));
+    const r = rules(dispatchPermissionFlags([]));
     assert.ok(r.disallowed.every((d) => /^(Bash|PowerShell)\(/.test(d)), r.disallowed.join(' | '));
     assert.ok(r.allowed.every((a) => !a.startsWith('--')), r.allowed.join(' | '));
   });
 
   test('bw-qjxw.1 AC1: every deny rule has a PowerShell twin (a Bash deny alone let a PowerShell git push through to an ask)', () => {
-    const r = rules(dispatchPermissionFlags([], undefined, CONFIG));
+    const r = rules(dispatchPermissionFlags([]));
     for (const cmd of ['git push:*', 'git merge:*', 'bd close:*']) {
       assert.ok(r.disallowed.includes(`Bash(${cmd})`), `Bash(${cmd}) missing`);
       assert.ok(r.disallowed.includes(`PowerShell(${cmd})`), `PowerShell(${cmd}) missing: ${r.disallowed.join(' | ')}`);
@@ -125,7 +120,7 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
   });
 
   test('bw-urfw AC1: beadweaver.lite.allowedCommands entries are allowed when shell-inert and omitted otherwise', () => {
-    const flags = dispatchPermissionFlags([], undefined, undefined, ['node scripts/survival/snapshot.js', 'python -m pytest', 'node x.js; git push']);
+    const flags = dispatchPermissionFlags([], undefined, ['node scripts/survival/snapshot.js', 'python -m pytest', 'node x.js; git push']);
     const r = rules(flags);
     for (const rule of ['Bash(node scripts/survival/snapshot.js)', 'Bash(node scripts/survival/snapshot.js *)', 'Bash(python -m pytest)', 'Bash(python -m pytest *)']) {
       assert.ok(r.allowed.includes(rule), `${rule} missing from allowed: ${r.allowed.join(' | ')}`);
@@ -134,13 +129,13 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
   });
 
   test('bw-urfw AC3: the deny list is exactly git push, git merge and bd close (each with its PowerShell twin), whatever is allowed', () => {
-    for (const flags of [dispatchPermissionFlags([]), dispatchPermissionFlags(['npm test'], undefined, undefined, ['git push', 'git merge', 'bd close'])]) {
+    for (const flags of [dispatchPermissionFlags([]), dispatchPermissionFlags(['npm test'], undefined, ['git push', 'git merge', 'bd close'])]) {
       assert.deepStrictEqual(rules(flags).disallowed, ['git push', 'git merge', 'bd close'].flatMap((c) => [`Bash(${c}:*)`, `PowerShell(${c}:*)`]));
     }
   });
 
   test('bw-jhhv.1: a pluginDir names the extension-shipped plugin-dir, quoted', () => {
-    const flags = dispatchPermissionFlags([], undefined, undefined, [], undefined, 'manual', 'C:/ext/plugin');
+    const flags = dispatchPermissionFlags([], undefined, [], undefined, 'manual', 'C:/ext/plugin');
     assert.ok(flags.includes('--plugin-dir "C:/ext/plugin"'), flags);
   });
 
@@ -149,12 +144,12 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
   });
 
   test('bw-jhhv.1: an unusable plugin-dir path (spaces) is left out rather than quoted into the command line', () => {
-    const flags = dispatchPermissionFlags([], undefined, undefined, [], undefined, 'manual', 'C:/Program Files/ext/plugin');
+    const flags = dispatchPermissionFlags([], undefined, [], undefined, 'manual', 'C:/Program Files/ext/plugin');
     assert.ok(!flags.includes('--plugin-dir'));
   });
 
   test('bw-jhhv.1: --plugin-dir sits with isolation, after --disallowedTools and before the prompt (the launcher gotcha)', () => {
-    const flags = dispatchPermissionFlags([], undefined, undefined, [], 'C:/s/iso.json', 'manual', 'C:/ext/plugin');
+    const flags = dispatchPermissionFlags([], undefined, [], 'C:/s/iso.json', 'manual', 'C:/ext/plugin');
     assert.ok(flags.indexOf('--disallowedTools') < flags.indexOf('--setting-sources'));
     assert.ok(flags.indexOf('--setting-sources') < flags.indexOf('--plugin-dir'));
     assert.ok(flags.trimEnd().endsWith('--plugin-dir "C:/ext/plugin"'), 'plugin-dir is the non-variadic tail');

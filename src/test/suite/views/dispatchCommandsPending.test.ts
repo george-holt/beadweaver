@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as vscode from 'vscode';
 import { Issue } from '../../../backend/types';
 import { DispatchActions } from '../../../dispatch/actions';
-import { ConnectResult, LaunchResult, OutputTarget, RelaunchResult, ResumeResult, SlingContext, StopBeadResult } from '../../../dispatch/launcher';
+import { LaunchResult, OutputTarget, RelaunchResult, ShowSessionResult, SlingContext, StopBeadResult } from '../../../dispatch/launcher';
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { PendingActions } from '../../../dispatch/pendingActions';
 import { DispatchStore } from '../../../dispatch/store';
@@ -56,14 +56,11 @@ class FakeLauncher {
     await this.relaunchGate?.();
     return { launched: true };
   }
-  async resume(): Promise<ResumeResult> {
-    return { resumed: true };
+  async showSession(): Promise<ShowSessionResult> {
+    return { shown: true, resumed: false };
   }
   async outputTarget(): Promise<OutputTarget> {
     return { ok: true, session: 's', cwd: '/wt' };
-  }
-  async connect(): Promise<ConnectResult> {
-    return { connected: true };
   }
   async stop(): Promise<StopBeadResult> {
     return { stopped: true };
@@ -225,19 +222,17 @@ suite('registerDispatchCommands: pending actions generalized past sling (bw-tjvp
     }
   });
 
-  test('AC3: retry (the decision screen, on a Failed bead) marks the bead pending the instant its button fires', async () => {
+  test('bw-eptd.7: the decision screen has no Retry any more: a stale retry message marks nothing pending and relaunches nothing', async () => {
     const h = await harness([bead('bw-f', { labels: ['dispatch-failed'] })]);
-    let release: (() => void) | undefined;
-    h.launcher.relaunchGate = () => new Promise((r) => (release = r));
+    let relaunched = false;
+    h.launcher.relaunchGate = async () => void (relaunched = true);
     await h.run('beadweaver.viewDecisionBead')('bw-f');
     const panel = DecisionPanel.of('bw-f')!;
     try {
-      const p = panel.handleMessage({ type: 'retry' });
+      await panel.handleMessage({ type: 'retry' });
       await sleep();
-      assert.ok(h.pending.has('bw-f'), 'marked pending before the launcher\'s own relaunch call resolves');
-      assert.strictEqual(h.pending.get('bw-f')?.action, 'retry');
-      release?.();
-      await p;
+      assert.strictEqual(h.pending.has('bw-f'), false);
+      assert.strictEqual(relaunched, false);
     } finally {
       panel.panel.dispose();
     }

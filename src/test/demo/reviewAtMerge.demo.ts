@@ -147,7 +147,7 @@ async function step(title: string, name: string, body: string): Promise<void> {
 /**
  * VS Code refuses modal dialogs while an extension-test run is hosting it ("DialogService: refused to show dialog in
  * tests"), so the one-time "Before Beadweaver starts its first AI session" disclosure (dispatchCommands.ts's
- * `confirmDispatchPolicy`, bw-cgns) cannot be a real modal here: answered Continue, as decision.demo.ts does.
+ * `confirmDispatchPolicy`, bw-cgns) cannot be a real modal here: answered Continue.
  */
 function acknowledgeFirstSessionPolicy(): void {
   const win = vscode.window as unknown as { showWarningMessage: (...a: any[]) => Thenable<string | undefined> };
@@ -159,7 +159,7 @@ function acknowledgeFirstSessionPolicy(): void {
 /**
  * Runs `expression` against the document of whichever webview target has an element matching `marker` (an
  * expression over `document_`), trying every `vscode-webview` DevTools target -- a webview is an out-of-process
- * iframe, and its page sits in a nested `#active-frame` when it has one. Same mechanism as decision.demo.ts's.
+ * iframe, and its page sits in a nested `#active-frame` when it has one. Same mechanism as beadCrud.demo.ts's.
  * Throws when no webview matches, so a missing decision screen fails the step that waits for it.
  */
 async function inWebview<T>(marker: string, expression: string): Promise<T> {

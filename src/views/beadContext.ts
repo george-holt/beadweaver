@@ -1,5 +1,5 @@
 import type { DispatchItem, DispatchState } from '../dispatch/model/dispatch';
-import { HOLDABLE_STATES, SESSION_STATES } from '../dispatch/model/dispatch';
+import { HOLDABLE_STATES, SESSION_STATES, WAITING_STATES } from '../dispatch/model/dispatch';
 import type { ActionKind } from './dispatchPanelModel';
 import { esc } from './html';
 
@@ -34,7 +34,7 @@ export interface BeadContext {
   beadHeld: boolean;
   /** Whether the reconciler flagged it `endedNoHandoff` (bw-rzuv.3): Set aside on a dead `retrying` bead tests it (bw-cmmw). */
   beadEnded: boolean;
-  /** Whether it is a stalled `in-session` bead not yet ended (`stalledLive`): Connect on it tests it (bw-cmmw). */
+  /** Whether it is a stalled `in-session` bead not yet ended (`stalledLive`, bw-cmmw): a `stalledStates` verb tests it. */
   beadStalled: boolean;
   /** Hide the editor-style Cut/Copy/Paste items: a bead row has no text to edit. */
   preventDefaultContextMenuItems: true;
@@ -63,8 +63,7 @@ export function contextProps(id: string, state: string | undefined, session?: st
 }
 
 /** A stalled `in-session` bead whose session has not (yet) ended without a handoff (bw-cmmw): the one the sidebar's
- * `stalled` Needs-you row stands for, and the one Connect is offered on. An ended one has no live session to connect to
- * (bw-zsxw). */
+ * `stalled` Needs-you row stands for. An ended one has no live session left (bw-zsxw). */
 export const stalledLive = (i: Pick<DispatchItem, 'stalled' | 'endedNoHandoff'>): boolean => i.stalled && !i.endedNoHandoff;
 
 /** What `bindSessionShown` needs of the store: the model's items, and when a fresh one has been derived. */
@@ -74,12 +73,11 @@ export interface SessionShownStore {
 }
 
 /**
- * Connect (webview menus, bw-mzcx): a webview context menu's `enablement` can only test the clicked row's own
- * context plus VS Code's global context keys, never a live list — so the ids whose session is already shown
- * (a terminal or a VS Code Claude window) are published as one such key, `beadweaver.sessionShown`, which
- * `beadweaver.connectBead`'s `enablement` (package.json) reads with `id in beadweaver.sessionShown`. Set now and
- * again on every model change (including to none, with no model); an array, since VS Code's context store holds
- * JSON-plain values, not Sets.
+ * The ids whose session is already shown (a terminal or a VS Code Claude window, bw-mzcx), published as the global
+ * context key `beadweaver.sessionShown`: a webview context menu's `when`/`enablement` can only test the clicked row's own
+ * context plus global keys, never a live list. Connect read it until bw-eptd.7 removed Connect; it stays published for
+ * any menu that needs it. Set now and again on every model change (including to none, with no model); an array, since
+ * VS Code's context store holds JSON-plain values, not Sets.
  */
 export function bindSessionShown(store: SessionShownStore, setContext: (key: string, value: unknown) => void): void {
   const push = (): void => setContext('beadweaver.sessionShown', store.model?.items.filter((i) => i.sessionShown).map((i) => i.id) ?? []);
@@ -156,6 +154,11 @@ export interface BeadMenuItem {
   endedStates?: readonly DispatchState[];
   /** Also shown in these states, but only for a live stalled bead (`beadStalled`, `stalledLive`, bw-cmmw). */
   stalledStates?: readonly DispatchState[];
+  /**
+   * Also shown, in any state, on a sidebar row owed a verify (`;owed=1;`, bw-bzdf): Verify now (`VerbSpec.whenVerifyOwed`).
+   * The webview menu has no such key, so it is a sidebar-only widening.
+   */
+  owed?: true;
   /** Shown only when the bead records a session (`beadSession`). */
   session?: true;
   /** Hidden on a manual claim (`beadManual`, bw-vsnu): see `VerbSpec.hideWhenManual`. */
@@ -189,13 +192,12 @@ export interface VerbSpec {
   terminalStates?: readonly DispatchState[];
   /** Also offered, in any state, to a bead owed a verify (`DispatchItem.verifyOwed`, bw-bzdf): Verify now. */
   whenVerifyOwed?: true;
-  /** States in which it is offered only to a live stalled bead (`stalledLive`, bw-cmmw): Connect on a stalled In-session bead. */
+  /** States in which it is offered only to a live stalled bead (`stalledLive`, bw-cmmw). No verb uses it since Connect went (bw-eptd.7). */
   stalledStates?: readonly DispatchState[];
   /**
    * Hidden on a manual claim (bw-vsnu): a verb that is certain to refuse on a bead the dispatcher never
-   * held (Hand back to system has no sling record to verify against) or that does nothing on one (Take
-   * over has no dispatcher terminal to focus). Only ever matters in the `yours` state, since that is the
-   * only state a manual claim is ever in.
+   * held -- Talk (bw-eptd.7) has no `dispatch_session` to resume on one. Only ever matters in the `yours`
+   * state, since that is the only state a manual claim is ever in.
    */
   hideWhenManual?: true;
   /** Hidden once the hold overlay (bw-eptd.5) is already set: Hold itself, which only makes sense to offer once. */
@@ -213,12 +215,13 @@ export interface VerbSpec {
  * Not here, because the two surfaces genuinely differ on purpose: `beadweaver.approveDraft` (this
  * menu approves at once; the inspector's draft button opens Drafts for the bulk-review flow),
  * `beadweaver.viewOutputBead` (bw-eekp: also offered on `retrying` in this menu, which the
- * inspector's primary-button list leaves out) and `beadweaver.openBead`/`copyBeadId` (always
+ * inspector's primary-button list leaves out), the decision screen and the diff (Merge…, View
+ * decision…, Open diff: looking, not lifecycle) and `beadweaver.openBead`/`copyBeadId` (always
  * offered, not state-gated, so they are not "a verb per state"). A state with no entry at all here
- * (queued, verifying, merging, cleanup pending, outside, gated, waiting, draft) offers no shared
- * lifecycle verb, matching the handoff's menu table; the inspector still gives most of those a
- * bespoke, non-shared informational button (open details, select a blocker, …), and `retrying`'s
- * own asymmetry (Connect in this menu, nothing in the inspector) predates this table.
+ * (queued, outside, gated, draft, …) offers no shared lifecycle verb but Hold; the inspector still
+ * gives most of those a bespoke, non-shared informational button (open details, select a blocker, …),
+ * and `retrying`'s own asymmetry (Talk in this menu, nothing in the inspector while its session runs)
+ * predates this table.
  */
 export const VERB_TABLE: readonly VerbSpec[] = [
   // Sling on a waiting (blocked) bead (bw-vddu): the launcher queues it behind its blockers (bw-fuzw).
@@ -226,22 +229,18 @@ export const VERB_TABLE: readonly VerbSpec[] = [
   // Start session (bw-eptd.6): a sling whose session terminal is shown at once; replaces a manual claim as the way to
   // work an Eligible bead with its session, inside the one lifecycle.
   { command: 'beadweaver.startSessionBead', kind: 'startSession', states: ['ready'] },
-  { command: 'beadweaver.mergeBead', kind: 'merge', states: ['awaiting-merge'] },
-  { command: 'beadweaver.mergeReviewBead', kind: 'mergeReview', states: ['awaiting-merge'] },
-  { command: 'beadweaver.diffBead', kind: 'openDiff', states: ['awaiting-merge'] },
-  { command: 'beadweaver.sendBackBead', kind: 'sendBack', states: ['awaiting-merge'] },
-  { command: 'beadweaver.verifyNowBead', kind: 'verifyNow', states: [], endedStates: ['session-lost', 'retrying', 'in-session'], whenVerifyOwed: true },
-  { command: 'beadweaver.relaunchBead', kind: 'relaunch', states: ['session-lost'] },
-  // View decision… (bw-btfj): the decision screen (bw-jmqz.5) for a Failed/Stuck bead, same screen Merge… opens
-  // for a Ready-to-merge one -- its own recovery verbs (Retry, Send back, Set aside) were otherwise
-  // unreachable (DecisionPanel was built, never wired to a command).
-  { command: 'beadweaver.viewDecisionBead', kind: 'viewDecision', states: ['failed'] },
-  { command: 'beadweaver.answerQuestion', kind: 'answer', states: ['needs-input', 'failed'] },
   // Stop (bw-vbvr): works on an In-session bead whether or not it has a terminal (SessionControl.stop handles both).
   { command: 'beadweaver.stopBead', kind: 'stop', states: ['in-session'] },
-  // Connect on a stalled In-session bead (bw-cmmw): the sidebar's stalled row always offered it; the graph and inspector now do too.
-  { command: 'beadweaver.connectBead', kind: 'connect', states: ['session-lost', 'needs-input', 'failed', 'awaiting-merge', 'retrying'], stalledStates: ['in-session'] },
-  { command: 'beadweaver.setAsideBead', kind: 'setAside', states: ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours'], endedStates: ['retrying'] },
+  { command: 'beadweaver.relaunchBead', kind: 'relaunch', states: ['session-lost'] },
+  // The five verbs every Waiting-on-you reason offers (bw-eptd.7, D4): Talk, Verify now, Merge, Set aside and Hold --
+  // `WAITING_STATES` is the reasons' two families plus Ready to merge. Talk is Show session (bw-eptd.2), renamed; it is
+  // offered wherever a session can exist and replaces Input needed…, Send back…, Retry and Connect…: its next handoff
+  // is verified as a fresh handoff. Merge asks which failed checks to override on checks-failed (bw-eptd.4) and refuses,
+  // with its reason, a bead with nothing to merge.
+  { command: 'beadweaver.showSessionBead', kind: 'talk', states: SESSION_STATES, hideWhenManual: true },
+  { command: 'beadweaver.verifyNowBead', kind: 'verifyNow', states: WAITING_STATES, endedStates: ['session-lost', 'retrying', 'in-session'], whenVerifyOwed: true },
+  { command: 'beadweaver.mergeBead', kind: 'merge', states: WAITING_STATES },
+  { command: 'beadweaver.setAsideBead', kind: 'setAside', states: ['session-lost', 'runner-offline', ...WAITING_STATES, 'yours'], endedStates: ['retrying'] },
   // Hold / Release hold (bw-eptd.5): an overlay on any non-closed state (HOLDABLE_STATES excludes
   // cleanup-pending, the one state that only ever names a closed bead), told apart by `beadHeld`
   // rather than by `states` -- the two are mutually exclusive on any one bead.
@@ -269,8 +268,8 @@ export const verbOffered = (verb: VerbSpec, state: DispatchState, ended = false,
   !(verb.hideWhenHeld && held) &&
   !(verb.onlyWhenHeld && !held);
 
-/** Where `viewOutputBead` (bw-eekp, bespoke like `approveDraft`: see `VERB_TABLE`) sits relative to the shared verbs: just before Connect, in both this menu and the inspector. */
-const CONNECT_INDEX = MENU_VERBS.findIndex((v) => v.kind === 'connect');
+/** Where `viewOutputBead` (bw-eekp, bespoke like `approveDraft`: see `VERB_TABLE`) sits relative to the shared verbs: just before Talk, in both this menu and the inspector. */
+const TALK_INDEX = MENU_VERBS.findIndex((v) => v.kind === 'talk');
 
 const stateVerb = (v: VerbSpec): BeadMenuItem => ({
   command: v.command,
@@ -279,6 +278,7 @@ const stateVerb = (v: VerbSpec): BeadMenuItem => ({
   ...(v.terminalStates ? { terminalStates: v.terminalStates } : {}),
   ...(v.endedStates ? { endedStates: v.endedStates } : {}),
   ...(v.stalledStates ? { stalledStates: v.stalledStates } : {}),
+  ...(v.whenVerifyOwed ? { owed: true as const } : {}),
   ...(v.hideWhenManual ? { hideWhenManual: true as const } : {}),
   ...(v.hideWhenHeld ? { hideWhenHeld: true as const } : {}),
   ...(v.onlyWhenHeld ? { onlyWhenHeld: true as const } : {}),
@@ -298,16 +298,20 @@ const stateVerb = (v: VerbSpec): BeadMenuItem => ({
  * `webview/context` `when` clauses, must list the same states (tested).
  */
 export const BEAD_MENU: readonly BeadMenuItem[] = [
-  ...MENU_VERBS.slice(0, CONNECT_INDEX).map(stateVerb),
+  ...MENU_VERBS.slice(0, TALK_INDEX).map(stateVerb),
   { command: 'beadweaver.viewOutputBead', group: '1_state', states: ['in-session', 'session-lost', 'retrying'] },
-  ...MENU_VERBS.slice(CONNECT_INDEX).map(stateVerb),
+  ...MENU_VERBS.slice(TALK_INDEX).map(stateVerb),
   { command: 'beadweaver.approveDraft', group: '1_state', states: ['draft'] },
   { command: 'beadweaver.slingEpic', group: '1_state', epic: true },
-  // Show session / Hide session (bw-eptd.2): every Lite session runs hidden; these are how a human sees one. Not in
-  // VERB_TABLE: the menu offers both in every state a session can exist in, and each refuses with a reason when the
-  // bead has no session to show or nothing showing to hide.
-  { command: 'beadweaver.showSessionBead', group: '1_state', states: SESSION_STATES },
+  // Hide session (bw-eptd.2): every Lite session runs hidden; Talk shows one and this puts it away again. Not in
+  // VERB_TABLE: offered in every state a session can exist in, refusing with a reason when nothing is showing.
   { command: 'beadweaver.hideSessionBead', group: '1_state', states: SESSION_STATES },
+  // Looking before deciding, not lifecycle verbs (bw-eptd.7 keeps VERB_TABLE to the five on a waiting bead): Merge…
+  // opens the decision screen (bw-jmqz.5: the [review] criteria, Accept and defer, Reject), View decision… the same
+  // screen for a failure (bw-btfj), Open diff the branch's diff.
+  { command: 'beadweaver.mergeReviewBead', group: '1_state', states: ['awaiting-merge'] },
+  { command: 'beadweaver.viewDecisionBead', group: '1_state', states: ['failed'] },
+  { command: 'beadweaver.diffBead', group: '1_state', states: ['awaiting-merge'] },
 
   // Sidebar parity (bw-eazq.2): the asks, label conflict, merge confirmations and logs the sidebar's Needs You
   // tree already offers. Answer/Deny an ask, Resolve Label Conflict… and Confirm Merged… are gated by a live
@@ -454,6 +458,7 @@ export function treeMenuWhen(m: BeadMenuItem): string {
     ...(m.terminalStates ? [`${st(m.terminalStates)} && viewItem =~ /;terminal=1;/`] : []),
     ...(m.endedStates ? [`${st(m.endedStates)} && viewItem =~ /;ended=1;/`] : []),
     ...(m.stalledStates ? [`${st(m.stalledStates)} && viewItem =~ /;stalled=1;/`] : []),
+    ...(m.owed ? ['viewItem =~ /;owed=1;/'] : []),
   ];
   const gate = alts.length === 0 ? 'viewItem =~ /;state=/' : alts.length === 1 ? alts[0] : `(${alts.join(' || ')})`;
   const flags = [

@@ -9,7 +9,7 @@
  * handful of direct `bd` calls that stand in for "another session" changing the bead concurrently (exactly
  * the scenario `planBeadSave`'s conflict check and Needs You's label-conflict row exist for). The window is
  * captured over the DevTools protocol the runner opened; the bead form itself is driven through its own
- * `vscode-webview` DevTools target (`inForm`, the same technique `decision.demo.ts`'s `inWebview` uses); every
+ * `vscode-webview` DevTools target (`inForm`, the same technique as formBaseline.demo.ts); every
  * write is read back with `bd show`. Writes docs/demos/bead-crud/ (screenshots, walkthrough.md, and the frames
  * the runner turns into bead-crud.mp4).
  */
@@ -191,7 +191,7 @@ async function showOnly(name: string): Promise<void> {
 /**
  * Runs `expression` against the document of whichever webview target has an element matching `marker` (an
  * expression over `document`), trying every `vscode-webview` DevTools target -- a webview is an out-of-process
- * iframe, and its page sits in a nested `#active-frame` when it has one. Same mechanism as `decision.demo.ts`'s
+ * iframe, and its page sits in a nested `#active-frame` when it has one. Same mechanism as formBaseline.demo.ts's
  * `inWebview`; the bead form (`beadForm.ts`) is the only webview this demo drives.
  */
 async function inWebview<T>(marker: string, expression: string): Promise<T> {

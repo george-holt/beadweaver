@@ -2,7 +2,6 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
-  askTimeoutSeconds,
   capacityReserve,
   currentBackend,
   mergeFixRetries,
@@ -10,7 +9,6 @@ import {
   readPools,
   readPreferences,
   sessionCommandOverride,
-  sessionMode,
   toggledRankSetting,
   verifyRetries,
 } from '../../../dispatch/preferences';
@@ -119,31 +117,18 @@ suite('verifyRetries (bw-rdcs.5 AC1)', () => {
   });
 });
 
-suite('askTimeoutSeconds (bw-qjxw.1)', () => {
-  test('default is 120 s when unset, and for anything that is not a non-negative number', () => {
-    assert.strictEqual(askTimeoutSeconds(from({})), 120);
-    for (const bad of [-1, '30', null, NaN, Infinity]) {
-      assert.strictEqual(askTimeoutSeconds(from({ 'lite.askTimeoutSeconds': bad })), 120, String(bad));
+suite('The one-answer box, Connect, Send back and background mode are gone (bw-eptd.7 AC1)', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', '..', '..', 'package.json'), 'utf8'));
+
+  test('answerQuestion, connectBead, sendBackBead and beadweaver.lite.sessionMode are absent from package.json', () => {
+    const everywhere = JSON.stringify(manifest);
+    for (const name of ['answerQuestion', 'connectBead', 'sendBackBead', 'beadweaver.lite.sessionMode']) {
+      assert.ok(!everywhere.includes(name), `${name} is still in package.json`);
     }
   });
 
-  test('a configured value is used; 0 denies as soon as VS Code is unreachable', () => {
-    assert.strictEqual(askTimeoutSeconds(from({ 'lite.askTimeoutSeconds': 600 })), 600);
-    assert.strictEqual(askTimeoutSeconds(from({ 'lite.askTimeoutSeconds': 0 })), 0);
-  });
-});
-
-suite('sessionMode (bw-zfkb.2)', () => {
-  test('terminal is the default: unset, blank or any unknown value', () => {
-    assert.strictEqual(sessionMode(from({})), 'terminal');
-    assert.strictEqual(sessionMode(from({ 'lite.sessionMode': '' })), 'terminal');
-    assert.strictEqual(sessionMode(from({ 'lite.sessionMode': 'headless' })), 'terminal');
-    assert.strictEqual(sessionMode(from({ 'lite.sessionMode': 7 })), 'terminal');
-  });
-
-  test('background is honoured, and terminal explicitly', () => {
-    assert.strictEqual(sessionMode(from({ 'lite.sessionMode': 'background' })), 'background');
-    assert.strictEqual(sessionMode(from({ 'lite.sessionMode': 'terminal' })), 'terminal');
+  test('the Lite ask deadline setting is gone too: a Lite session asks in its own terminal', () => {
+    assert.strictEqual(manifest.contributes.configuration.properties['beadweaver.lite.askTimeoutSeconds'], undefined);
   });
 });
 

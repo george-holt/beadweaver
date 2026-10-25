@@ -1,6 +1,6 @@
 /**
  * The show-session demo (bw-eptd.2), driven inside the extension host by scripts/demo/run-show-session-demo.js,
- * which points `beadweaver.lite.sessionMode` at `terminal` and `beadweaver.lite.sessionCommand` at
+ * which points `beadweaver.lite.sessionCommand` at
  * scripts/demo/fake-terminal-session.js: a stand-in for the interactive `claude` process. Slings `demo-shout` and
  * shows that nothing appears: its `bead demo-shout` terminal exists, created with `hideFromUser`, but is not shown.
  * The bead runs to Ready to merge with its session still alive. Show session brings the terminal forward; Hide

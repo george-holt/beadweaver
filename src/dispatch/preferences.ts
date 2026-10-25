@@ -88,14 +88,6 @@ export function sessionCommandOverride(read: SettingReader): string | undefined 
   return typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined;
 }
 
-/** Where a dispatched session runs (bw-zfkb.2): a visible interactive terminal, or the headless `claude -p` process. */
-export type SessionMode = 'terminal' | 'background';
-
-/** `beadweaver.lite.sessionMode`: `terminal` (the default, and for any unknown value) or `background`. */
-export function sessionMode(read: SettingReader): SessionMode {
-  return read('lite.sessionMode') === 'background' ? 'background' : 'terminal';
-}
-
 export const DEFAULT_VERIFY_RETRIES = 1;
 
 /** `beadweaver.lite.verifyRetries`: how many times a failed verify goes back to its session before the bead is Stuck. */
@@ -144,12 +136,4 @@ export function capacityReserve(read: SettingReader): CapacityReserve {
     windowPercent: reservePercent(read('capacity.windowReservePercent'), DEFAULT_WINDOW_RESERVE_PERCENT),
     weekPercent: reservePercent(read('capacity.weekReservePercent'), DEFAULT_WEEK_RESERVE_PERCENT),
   };
-}
-
-export const DEFAULT_ASK_TIMEOUT_SECONDS = 120;
-
-/** `beadweaver.lite.askTimeoutSeconds`: how long a dispatched session's pending ask waits for VS Code to come back (a reload, a quit) before it is denied (bw-qjxw.1). */
-export function askTimeoutSeconds(read: SettingReader): number {
-  const v = read('lite.askTimeoutSeconds');
-  return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : DEFAULT_ASK_TIMEOUT_SECONDS;
 }

@@ -49,7 +49,7 @@ function Hop({ hop, onSelect, onShowInGraph }: { hop: NowNeighbourhood; onSelect
 }
 
 /** One row shared by every Now tab column: an id, an icon, and the label/description a `BeadNode`-shaped
- * entry already carries (bw-vkgh.2: Needs you and In flight read `needsYouModel.ts`/`dispatchTreeModel.ts`
+ * entry already carries (bw-vkgh.2: Waiting on you and Working read `needsYouModel.ts`/`dispatchTreeModel.ts`
  * straight, so this is the one place that draws their shared shape). */
 function Row({ node, onSelect, onShowInGraph, hop }: { node: BeadNode | NeedsYouChild | AskNode } & RowActions) {
   const selected = hop?.id === node.id;
@@ -67,12 +67,13 @@ function Row({ node, onSelect, onShowInGraph, hop }: { node: BeadNode | NeedsYou
   );
 }
 
-function NeedsYouColumn({ groups, ...actions }: { groups: readonly FirstMoveGroupNode[] } & RowActions) {
+/** Waiting on you (bw-eptd.7): by first move, Ready to merge one of them. */
+function WaitingOnYouColumn({ groups, ...actions }: { groups: readonly FirstMoveGroupNode[] } & RowActions) {
   return (
-    <section class="now-col now-needsyou" aria-label="Needs you">
-      <h3>Needs you</h3>
+    <section class="now-col now-needsyou" aria-label="Waiting on you">
+      <h3>Waiting on you</h3>
       {groups.length === 0 ? (
-        <p class="now-empty">Nothing needs you right now.</p>
+        <p class="now-empty">Nothing is waiting on you right now.</p>
       ) : (
         groups.map((g) => (
           <div class="now-group" key={g.id}>
@@ -89,25 +90,19 @@ function NeedsYouColumn({ groups, ...actions }: { groups: readonly FirstMoveGrou
   );
 }
 
-function InFlightColumn({ groups, ...actions }: { groups: readonly ActiveBeadsGroupNode[] } & RowActions) {
+/** Working (bw-eptd.7): the system's move, each row naming its own state. */
+function WorkingColumn({ group, ...actions }: { group: ActiveBeadsGroupNode } & RowActions) {
   return (
-    <section class="now-col now-inflight" aria-label="In flight">
-      <h3>In flight</h3>
-      {groups.length === 0 ? (
-        <p class="now-empty">Nothing is in flight right now.</p>
+    <section class="now-col now-inflight" aria-label="Working">
+      <h3>Working</h3>
+      {group.children.length === 0 ? (
+        <p class="now-empty">Nothing is being worked on right now.</p>
       ) : (
-        groups.map((g) => (
-          <div class="now-group" key={g.id}>
-            <h4>
-              <span class={`codicon codicon-${g.icon}`} aria-hidden="true" /> {g.label}
-            </h4>
-            <ul>
-              {g.children.map((c) => (
-                <Row key={c.id} node={c} {...actions} />
-              ))}
-            </ul>
-          </div>
-        ))
+        <ul>
+          {group.children.map((c) => (
+            <Row key={c.id} node={c} {...actions} />
+          ))}
+        </ul>
       )}
     </section>
   );
@@ -136,10 +131,10 @@ function LandedRow({ bead, onSelect }: { bead: NowLandedBead; onSelect: (id: str
   );
 }
 
-function LandedColumn({ landed, onSelect }: { landed: readonly NowLandedBead[]; onSelect: (id: string) => void }) {
+function DoneColumn({ landed, onSelect }: { landed: readonly NowLandedBead[]; onSelect: (id: string) => void }) {
   return (
-    <section class="now-col now-landed" aria-label="Landed">
-      <h3>Landed (4h)</h3>
+    <section class="now-col now-landed" aria-label="Done">
+      <h3>Done (4h)</h3>
       {landed.length === 0 ? (
         <p class="now-empty">Nothing has landed in the last 4 hours.</p>
       ) : (
@@ -205,8 +200,9 @@ function UpNextStrip({
 }
 
 /**
- * The Now tab (docs/design/dispatch-views.md "Now view", bw-vkgh.2): three columns built from the same
- * grouping as the sidebar's Active Beads pane, plus Landed and the Up next strip. Selecting a row selects
+ * The Now tab (docs/design/dispatch-views.md "Now view", bw-vkgh.2): the three visible groups (bw-eptd.7) as columns,
+ * Waiting on you, Working and Done, built from the same grouping as the sidebar's Active Beads pane, plus the Up next
+ * strip. Selecting a row selects
  * that bead the same way every other list in this page does, and draws its one hop under it (bw-vkgh.3):
  * what it waits on, what it unblocks, and Show in graph.
  */
@@ -232,9 +228,9 @@ export function NowTab({
   return (
     <div class="now-page">
       <div class="now-cols">
-        <NeedsYouColumn groups={nowView.needsYou} onSelect={onSelect} onShowInGraph={onShowInGraph} hop={nowView.selected} />
-        <InFlightColumn groups={nowView.inFlight} onSelect={onSelect} onShowInGraph={onShowInGraph} hop={nowView.selected} />
-        <LandedColumn landed={nowView.landed} onSelect={onSelect} />
+        <WaitingOnYouColumn groups={nowView.waitingOnYou} onSelect={onSelect} onShowInGraph={onShowInGraph} hop={nowView.selected} />
+        <WorkingColumn group={nowView.working} onSelect={onSelect} onShowInGraph={onShowInGraph} hop={nowView.selected} />
+        <DoneColumn landed={nowView.done} onSelect={onSelect} />
       </div>
       <UpNextStrip candidates={upNext} onSling={onSling} onOpenPlanner={onOpenPlanner} pending={pending} failures={failures} />
     </div>

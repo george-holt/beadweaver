@@ -89,13 +89,13 @@ suite('system events: sling (bw-vayz.3)', () => {
       unsetMetadata: async () => undefined,
       setStatus: async (_id, s) => void (beads[0].status = s),
     };
-    const terminals = { open() {}, startProcess() {}, isLive: () => false, focus: () => false, connect() {} } as unknown as SessionTerminals;
+    const terminals = { open() {}, show: () => false, isLive: () => false, focus: () => false } as unknown as SessionTerminals;
     const workspaces: BeadWorkspaces = {
       push: async () => undefined,
       discard: async () => undefined,
       ensure: async (id): Promise<BeadWorkspace> => ({ branch: `bead/${id}`, path: `C:/wt/${id}`, created: { branch: true, worktree: true } }),
     };
-    const launcher = new Launcher(backend, terminals, () => 2, () => problems, () => undefined, workspaces, () => 'sid', undefined, undefined, undefined, undefined, events, dependencyRepair);
+    const launcher = new Launcher(backend, terminals, () => 2, () => problems, () => undefined, workspaces, () => 'sid', undefined, undefined, undefined, events, dependencyRepair);
     return { launcher, beads };
   }
 

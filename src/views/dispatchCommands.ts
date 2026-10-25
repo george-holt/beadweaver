@@ -22,7 +22,6 @@ import { resolveBead } from './beadMentions';
 import type { SpotlightRequest } from './dispatchPanelModel';
 import { describeFailure } from './failureToast';
 import { pickBead } from './showBeadPicker';
-import { inputNeededRequest, TextAnswerPanel, TextRequest } from './textAnswerPanel';
 import { CandidateKind, commandCandidates, pickItem, showBeadPickItems } from './dispatchTreeModel';
 
 export interface CommandDeps {
@@ -160,38 +159,22 @@ export const NOTHING: Record<CandidateKind, string> = {
   startSession: 'No eligible bead to start a session on.',
   stop: 'No bead is in session.',
   relaunch: 'No bead is session-lost.',
-  verifyNow: 'No bead has ended without a handoff or is owed a verify (a handoff since its last verify).',
+  verifyNow: 'No bead is waiting on you, has ended without a handoff, or is owed a verify (a handoff since its last verify).',
   setAside: 'No bead is waiting on you to set aside.',
-  answer: 'No bead is waiting on an answer or has a failed verify.',
-  sendBack: 'No bead is ready to merge.',
-  merge: 'No bead is ready to merge.',
+  merge: 'No bead is waiting on you to merge.',
+  review: 'No bead is ready to merge.',
   viewDecision: 'No bead is failed or blocked.',
-  connect: 'No bead has a session to connect to.',
   viewOutput: 'No bead has a session whose output can be viewed.',
   diff: 'No bead is ready to merge.',
   approve: 'No drafts to approve.',
   show: 'No beads.',
   confirmAlreadyMerged: 'No bead waiting on a failure to confirm.',
   confirmMergedUnverified: 'No bead is merged, unverified.',
-  showSession: 'No bead has a session to show.',
+  showSession: 'No bead has a session to talk to.',
   hideSession: 'No bead has a live session to hide.',
   hold: 'No open bead to hold.',
   releaseHold: 'No bead is held.',
 };
-
-/**
- * The cockpit's commands. Each takes its bead from a tree click or, from the palette, a QuickPick
- * over the model's ranked candidates, so every one works with no webview open. Writes go through
- * `DispatchActions`; this file only asks, and reports what came back.
- */
-/** Send back… (bw-wubr): the same editor tab as Input needed…, asking what the session should change. */
-const sendBackRequest = (id: string): TextRequest => ({
-  title: `Send back: ${id}`,
-  label: 'What should the session change?',
-  body: 'Describe the change. The session resumes in the same worktree and is verified again when it exits.',
-  hint: 'Your instructions resume the same session.',
-  beadId: id,
-});
 
 /** What each `dispatch-*` label means, for Resolve Label Conflict…'s quick pick (bw-yzwf.5; conventions.ts has the full story per label). */
 const LABEL_CONFLICT_MEANING: Record<string, string> = {
@@ -207,6 +190,11 @@ const LABEL_CONFLICT_MEANING: Record<string, string> = {
   [LABEL_CLEANUP_PENDING]: 'merged, but its worktree or branch is still there',
 };
 
+/**
+ * The cockpit's commands. Each takes its bead from a tree click or, from the palette, a QuickPick
+ * over the model's ranked candidates, so every one works with no webview open. Writes go through
+ * `DispatchActions`; this file only asks, and reports what came back.
+ */
 export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[] {
   const { store, actions } = deps;
 
@@ -451,12 +439,12 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         await run('Session not started:', id, async () => slingResult(await actions.startSession(id)));
       }
     }),
+    // Talk (bw-eptd.7; Show session, bw-eptd.2): bring the bead's session forward, resuming it if none is live.
     reg('showSessionBead', async (arg?: BeadArg) => {
-      const id = await pick(arg, 'showSession', 'Show the session of which bead?');
-      const sessions = deps.sessions;
-      if (id && sessions) {
+      const id = await pick(arg, 'showSession', 'Talk to the session of which bead?');
+      if (id) {
         await run('Session not shown:', id, async () => {
-          const r = await sessions.show(id);
+          const r = await actions.talk(id);
           return r.shown ? { ok: true } : { ok: false, message: r.message };
         });
       }
@@ -531,38 +519,6 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         });
       }
     }),
-    reg('answerQuestion', async (arg?: BeadArg) => {
-      const id = await pick(arg, 'answer', 'Answer which bead?');
-      if (!id) {
-        return;
-      }
-      const asked = await actions.question(id).catch(() => undefined);
-      if (!asked) {
-        void vscode.window.showWarningMessage(`Input needed ${id}: it is not waiting on an answer or a failed verify`);
-        return;
-      }
-      // bw-wubr: the whole question in an editor tab with a multi-line answer, not an input box prompt cut at 600 characters.
-      const text = await TextAnswerPanel.show(inputNeededRequest(id, asked), (mentioned) => resolveBead(store, mentioned));
-      if (text !== undefined) {
-        await run('Not resumed:', id, async () => {
-          const r = await actions.answer(id, text);
-          return r.resumed ? { ok: true } : { ok: false, message: r.message };
-        });
-      }
-    }),
-    reg('sendBackBead', async (arg?: BeadArg) => {
-      const id = await pick(arg, 'sendBack', 'Send back which bead?');
-      if (!id) {
-        return;
-      }
-      const text = await TextAnswerPanel.show(sendBackRequest(id), (mentioned) => resolveBead(store, mentioned));
-      if (text !== undefined) {
-        await run('Not sent back:', id, async () => {
-          const r = await actions.sendBack(id, text);
-          return r.resumed ? { ok: true } : { ok: false, message: r.message };
-        });
-      }
-    }),
     reg('mergeBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'merge', 'Merge which bead?');
       if (!id) {
@@ -598,7 +554,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       });
     }),
     reg('mergeReviewBead', async (arg?: BeadArg) => {
-      const id = await pick(arg, 'merge', 'Review and merge which bead?');
+      const id = await pick(arg, 'review', 'Review and merge which bead?');
       if (id) {
         deps.openDecision(id);
       }
@@ -607,15 +563,6 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       const id = await pick(arg, 'viewDecision', 'View the decision for which bead?');
       if (id) {
         deps.openDecision(id);
-      }
-    }),
-    reg('connectBead', async (arg?: BeadArg) => {
-      const id = await pick(arg, 'connect', 'Connect to which session?');
-      if (id) {
-        await run('Not connected:', id, async () => {
-          const r = await actions.connect(id);
-          return r.connected ? { ok: true } : { ok: false, message: r.message };
-        });
       }
     }),
     reg('viewOutputBead', async (arg?: BeadArg) => {

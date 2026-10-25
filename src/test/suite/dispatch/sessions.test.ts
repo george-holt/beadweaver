@@ -1,6 +1,5 @@
 import * as assert from 'assert';
-import * as path from 'path';
-import { ProcessRunner, SessionRegistry, TerminalWindow, beadIdOfTerminalName } from '../../../dispatch/sessions';
+import { SessionRegistry, TerminalWindow, beadIdOfTerminalName } from '../../../dispatch/sessions';
 
 class FakeTerminal {
   shown = 0;
@@ -65,7 +64,7 @@ function pidStore(initial: Record<string, number> = {}) {
 function make(w: FakeWindow, pids = pidStore()) {
   const ended: string[] = [];
   let changes = 0;
-  const r = new SessionRegistry(w, () => '/repo', undefined, pids);
+  const r = new SessionRegistry(w, () => '/repo', pids);
   r.onSessionEnded((id) => ended.push(id));
   r.onDidChange(() => changes++);
   return { r, ended, changes: () => changes };
@@ -214,138 +213,6 @@ suite('SessionRegistry hidden sessions (bw-eptd.2)', () => {
   });
 });
 
-/** A background-process port whose processes exit when the test says so. */
-class FakeRunner implements ProcessRunner {
-  readonly spawned: { command: string; cwd: string; log?: string; exit: (code?: number) => void; killed: boolean }[] = [];
-  spawn(command: string, cwd: string, onExit: (code?: number) => void, log?: string) {
-    const rec = { command, cwd, log, exit: onExit, killed: false };
-    this.spawned.push(rec);
-    return { kill: () => (rec.killed = true) };
-  }
-}
-
-suite('SessionRegistry background processes (bw-rdcs.2)', () => {
-  function makeBg() {
-    const w = new FakeWindow();
-    const runner = new FakeRunner();
-    const ended: string[] = [];
-    const r = new SessionRegistry(w, () => '/repo', runner);
-    r.onSessionEnded((id) => ended.push(id));
-    return { w, runner, ended, r };
-  }
-
-  test('startProcess runs the command in the cwd with no terminal, and the session is live until the process exits', () => {
-    const { w, runner, r } = makeBg();
-    r.startProcess('bw-a', 'claude -p x', '/wt/bw-a');
-    assert.deepStrictEqual(w.terminals, []);
-    assert.deepStrictEqual(runner.spawned.map((p) => [p.command, p.cwd]), [['claude -p x', '/wt/bw-a']]);
-    assert.strictEqual(r.isLive('bw-a'), true);
-    assert.deepStrictEqual(r.liveSessions(), ['bw-a']);
-  });
-
-  test('a registry with a log directory has the process save its output to <dir>/<bead>.log, and the end carries the exit status and that log (bw-rdcs.18)', () => {
-    const runner = new FakeRunner();
-    const r = new SessionRegistry(new FakeWindow(), () => '/repo', runner, undefined, '/store/sessions');
-    const exits: unknown[] = [];
-    r.onSessionEnded((id, exit) => exits.push([id, exit]));
-    r.startProcess('bw-a', 'c', '/wt');
-    assert.strictEqual(runner.spawned[0].log, path.join('/store/sessions', 'bw-a.log'));
-    runner.spawned[0].exit(2);
-    assert.deepStrictEqual(exits, [['bw-a', { code: 2, log: path.join('/store/sessions', 'bw-a.log') }]]);
-  });
-
-  test('without a log directory the end carries no log, and a terminal end carries no exit at all', () => {
-    const { runner, w, r } = makeBg();
-    const exits: unknown[] = [];
-    r.onSessionEnded((id, exit) => exits.push([id, exit]));
-    r.startProcess('bw-a', 'c', '/wt');
-    assert.strictEqual(runner.spawned[0].log, undefined);
-    runner.spawned[0].exit(0);
-    r.open('bw-b', 'claude', '/wt');
-    w.close(w.terminals[0]);
-    assert.deepStrictEqual(exits[0], ['bw-a', { code: 0, log: undefined }]);
-    assert.deepStrictEqual(exits[1], ['bw-b', undefined]);
-  });
-
-  test('process exit reports the session ended once, with no shell integration or closed terminal (AC3)', () => {
-    const { runner, ended, r } = makeBg();
-    r.startProcess('bw-a', 'c', '/wt');
-    runner.spawned[0].exit();
-    runner.spawned[0].exit();
-    assert.deepStrictEqual(ended, ['bw-a']);
-    assert.strictEqual(r.isLive('bw-a'), false);
-  });
-
-  test('a second session for the same bead after the first exits is live again and reports its own end', () => {
-    const { runner, ended, r } = makeBg();
-    r.startProcess('bw-a', 'c', '/wt');
-    runner.spawned[0].exit();
-    r.startProcess('bw-a', 'c', '/wt');
-    assert.strictEqual(r.isLive('bw-a'), true);
-    runner.spawned[0].exit(); // a stale exit from the first process must not end the second
-    assert.strictEqual(r.isLive('bw-a'), true);
-    runner.spawned[1].exit();
-    assert.deepStrictEqual(ended, ['bw-a', 'bw-a']);
-  });
-
-  test('focus is false for a background session: there is no terminal to show', () => {
-    const { r } = makeBg();
-    r.startProcess('bw-a', 'c', '/wt');
-    assert.strictEqual(r.focus('bw-a'), false);
-  });
-
-  test('stop (bw-smgt.4) kills a background session and reports it ended at once, with no further end on the later exit', () => {
-    const { runner, ended, r } = makeBg();
-    r.startProcess('bw-a', 'c', '/wt');
-    return r.stop('bw-a').then((result) => {
-      assert.deepStrictEqual(result, { stopped: true });
-      assert.strictEqual(runner.spawned[0].killed, true);
-      assert.deepStrictEqual(ended, ['bw-a']);
-      assert.strictEqual(r.isLive('bw-a'), false);
-      runner.spawned[0].exit(1); // the real kill's exit arrives later; must not report a second end
-      assert.deepStrictEqual(ended, ['bw-a']);
-    });
-  });
-
-  test('stop (bw-vbvr) reports the end with reason "stopped", so a caller can tell it apart from a real exit', () => {
-    const w = new FakeWindow();
-    const runner = new FakeRunner();
-    const r = new SessionRegistry(w, () => '/repo', runner);
-    const reasons: Array<[string, unknown]> = [];
-    r.onSessionEnded((id, exit, reason) => reasons.push([id, reason]));
-    r.startProcess('bw-a', 'c', '/wt');
-    return r.stop('bw-a').then(() => {
-      assert.deepStrictEqual(reasons, [['bw-a', 'stopped']]);
-    });
-  });
-
-  test('attach (bw-smgt.4) refuses a background session as not-attachable: no terminal to bring forward', async () => {
-    const { r } = makeBg();
-    r.startProcess('bw-a', 'c', '/wt');
-    assert.deepStrictEqual(await r.attach('bw-a'), {
-      attached: false,
-      reason: 'not-attachable',
-      message: "bw-a's session is running in the background, with no terminal to bring to the front",
-    });
-  });
-
-  test('message (bw-smgt.4) refuses a background session as not-interactive: no stdin channel to type into', async () => {
-    const { r } = makeBg();
-    r.startProcess('bw-a', 'c', '/wt');
-    assert.deepStrictEqual(await r.message('bw-a', 'hi'), {
-      sent: false,
-      reason: 'not-interactive',
-      message: "bw-a's session is running in the background, with no terminal to type into",
-    });
-  });
-
-  test('list (bw-smgt.4) reports a background session as not attachable', async () => {
-    const { r } = makeBg();
-    r.startProcess('bw-a', 'c', '/wt');
-    assert.deepStrictEqual(await r.list(), [{ beadId: 'bw-a', attachable: false }]);
-  });
-});
-
 suite('SessionRegistry session control (bw-smgt.4): terminal sessions', () => {
   test('list reports a terminal session as attachable', async () => {
     const w = new FakeWindow();
@@ -405,32 +272,6 @@ suite('SessionRegistry session control (bw-smgt.4): terminal sessions', () => {
     r.open('bw-b', 'claude x');
     w.close(w.terminals[1]);
     assert.deepStrictEqual(reasons, [['bw-a', 'stopped'], ['bw-b', undefined]]);
-  });
-});
-
-suite('SessionRegistry.connect (bw-rdcs.8)', () => {
-  test('AC3: opens a shown terminal named for the bead in the given cwd and runs the command, without becoming a session', () => {
-    const w = new FakeWindow();
-    const { r, ended } = make(w);
-    r.connect('bw-a', 'claude --resume x', '/wt');
-    assert.strictEqual(w.terminals.length, 1);
-    assert.notStrictEqual(beadIdOfTerminalName(w.terminals[0].name), 'bw-a', 'not a `bead <id>` session terminal');
-    assert.ok(w.terminals[0].name.includes('bw-a'));
-    assert.strictEqual(w.terminals[0].cwd, '/wt');
-    assert.deepStrictEqual(w.terminals[0].sent, ['claude --resume x']);
-    assert.strictEqual(w.terminals[0].shown, 1);
-    assert.strictEqual(r.isLive('bw-a'), false);
-    assert.deepStrictEqual(r.liveSessions(), []);
-    w.endCommand(w.terminals[0]);
-    w.close(w.terminals[0]);
-    assert.deepStrictEqual(ended, [], 'closing a connected terminal ends no session, so triggers no verify');
-  });
-
-  test('a connect does not disturb a live background session of the same bead, and is not adopted after a reload', async () => {
-    const w = new FakeWindow();
-    const { r } = make(w);
-    r.connect('bw-a', 'c', '/wt');
-    assert.deepStrictEqual(await r.adopt(), []);
   });
 });
 

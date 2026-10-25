@@ -7,7 +7,6 @@ import { renderBeadPanel } from '../../../views/beadPanelHtml';
 import { renderDecisionPanel } from '../../../views/decisionHtml';
 import { FORM_STYLE, PANEL_STYLE, TOKEN_STYLE } from '../../../views/html';
 import { ListState, renderIssuesList } from '../../../views/issuesListHtml';
-import { renderTextAnswer } from '../../../views/textAnswerPanel';
 
 // bw-gswv: one themed baseline for radios, checkboxes, text inputs, textareas and selects in the shared stylesheet,
 // so no webview renders a browser-default (white) control against a dark theme and no page hand-rolls its own.
@@ -121,7 +120,6 @@ const PAGES: { name: string; html: string; renders: string[] }[] = [
     html: renderDecisionPanel({ kind: 'ready', issue: issue({ id: 'bw-t', acceptanceCriteria: '1. [review] looks right' }), demoMedia: [] }, undefined),
     renders: ['type="radio"', 'type="checkbox"', '<textarea'],
   },
-  { name: 'text answer', html: renderTextAnswer({ title: 'T', label: 'L', body: 'B', hint: 'H' }, 'n'), renders: ['<textarea'] },
 ];
 
 /** Does a selector target a form control (as opposed to e.g. a label or a fieldset)? */

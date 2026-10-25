@@ -158,7 +158,7 @@ async function runSection3(argv) {
       // launched as a stand-in `claude` on PATH instead, its live ask found no listener on its pipe (dry run,
       // 2026-10-23: "Beadweaver is not reachable (ENOENT)"), while a session command's ask reaches the broker, as in
       // promo shot 4. Nothing here is resumed (verifyRetries 0), which a session command could not be.
-      ...sessionCommandSettings('background', path.join(__dirname, '..', 'fake-claude.js'), ['--session-id', '{session}', '"/bw-dispatch {id}"']),
+      ...sessionCommandSettings(path.join(__dirname, '..', 'fake-claude.js'), ['--session-id', '{session}', '"/bw-dispatch {id}"']),
       // No automatic retry: the farewell bead, caught by the gate check (seedSection3's project file), waits under Needs
       // you, where View Verify Log is offered (the human's call, 2026-10-23).
       'beadweaver.lite.verifyRetries': 0,

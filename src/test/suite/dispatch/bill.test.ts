@@ -4,7 +4,7 @@ import * as path from 'path';
 import { Issue } from '../../../backend/types';
 import { billOf, Why, whyOf } from '../../../dispatch/bill';
 import { CostTimelineResult, readCostTimeline } from '../../../dispatch/costTimeline';
-import { ANSWER_HEADING, SEND_BACK_HEADING } from '../../../views/inboxAnswer';
+import { ANSWER_HEADING, SEND_BACK_HEADING } from '../../../dispatch/humanNotes';
 
 function issue(over: Partial<Issue> = {}): Issue {
   return { id: 'bw-1', title: 'Title', status: 'open', priority: 2, issueType: 'task', dependencies: [], ...over };

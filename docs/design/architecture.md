@@ -428,15 +428,14 @@ folded every category into `model.needsYou` ([dispatch.ts](../../src/dispatch/mo
 stalled and merged-unverified were the last two still missing from it (`needsYouModel.ts`,
 `NeedsYouTreeProvider`, see [dispatch-views.md §4.1](dispatch-views.md)) — and retired the tab:
 `beadweaver.openInbox`, `InboxPanel`, `inboxModel.ts` and `inboxHtml.ts` are gone.
-`answerQuestion` (`inboxAnswer.ts`) stays: it appends the human's answer to the bead's **notes**
-through `IssueBackend.appendNotes` (`bd note <id> --stdin --json`; text on stdin, and `bd note`
-emits a bare JSON object, unlike `bd update`'s array) and reads the bead back to confirm, now only
-reached through `beadweaver.answerQuestion` (an editor tab since bw-wubr, `textAnswerPanel.ts`) on a Needs-you tree row. `gitBranchDiff`
+`answerQuestion` (`inboxAnswer.ts`) stayed until bw-eptd.7 removed it with the one-answer box
+(`textAnswerPanel.ts`): a question is now answered in the bead's own session, through Talk. Its note writer survives as
+`recordHumanNote` ([humanNotes.ts](../../src/dispatch/humanNotes.ts)), which appends to the bead's **notes** through
+`IssueBackend.appendNotes` (`bd note <id> --stdin --json`; text on stdin, and `bd note` emits a bare JSON object, unlike
+`bd update`'s array) and reads the bead back to confirm; *Merge…*'s Reject uses it. `gitBranchDiff`
 moved to `beadMenuActions.ts`, used by `beadweaver.diffBead` (which the Dispatch panel's "Open
 diff" action now runs directly, with the bead's id, instead of opening the retired tab). Keys are
-in [conventions.md](conventions.md#inbox-inputs). Since bw-rdcs.8 `DispatchActions.answer` resumes the session first
-(`Launcher.resume`) and then calls `answerQuestion` to record the answer; see
-[conventions.md](conventions.md#resume-and-connect-bw-rdcs8).
+in [conventions.md](conventions.md#inbox-inputs). See [conventions.md](conventions.md#resume-and-connect-bw-rdcs8) for Talk.
 ## Queue and Sessions trees (bw-bhmc.4; first built as the Queue tab, bw-1vx.4)
 
 Built: two sidebar trees in the Beadweaver container, *Queue* and *Sessions*, over the shared
@@ -465,17 +464,16 @@ re-derives on a snapshot change, a session change or a settings change. The tree
 - **Commands**, each usable from the palette with no webview open (a ranked QuickPick over the model's
   candidates, or the tree item's own bead): Sling Next Eligible Bead (`slingNext`), Sling Bead…
   (`launchBead`), Start Session (`startSessionBead`, bw-eptd.6: Take Over and Hand Back to System are gone), Relaunch… (`relaunchBead`),
-  Set Aside… (`setAsideBead`), Answer Questions… (`answerQuestion`), Send Back… (`sendBackBead`), Connect to Session…
-  (`connectBead`), Show Bead… (`showBead`), Refresh (`refreshDispatch`). The UI verb is Sling; the
+  Set Aside… (`setAsideBead`), Talk (`showSessionBead`, bw-eptd.7: Answer Questions…, Send Back… and Connect to Session…
+  are gone), Verify Now (`verifyNowBead`), Show Bead… (`showBead`), Refresh (`refreshDispatch`). The UI verb is Sling; the
   command ids of the first two did not change. All writes go through `DispatchActions`
   ([actions.ts](../../src/dispatch/actions.ts)).
 - **Sling** passes the bead's position in the queue as the sling record's `rank`. The score breakdown
   is not recorded: the model has no score until planner judgments exist (phase 6).
 - **Relaunch** is `Launcher.relaunch`: a new `/bw-dispatch` session for a session-lost bead
   (`dispatch-running`, no live terminal; it already holds its slot). It opens in the bead's
-  `git_worktree_path` and writes no new sling record. An answered bead is no longer relaunched: **Answer
-  questions…** / **Send back…** (`Launcher.resume`, background `claude -p --resume`) and **Connect…**
-  (`Launcher.connect` → `SessionTerminals.connect`, a plain terminal that is not a session) are described in
+  `git_worktree_path` and writes no new sling record. A waiting bead is not relaunched: **Talk**
+  (`Launcher.showSession`) brings its own session forward, or resumes it in its terminal; see
   [conventions.md](conventions.md#resume-and-connect-bw-rdcs8).
 - **Hand back (to the queue) no longer exists** (bw-rdcs.9): *Hand back to system* returns a taken-over bead to the
   dispatcher and verifies it, and *Set aside…* makes the human choose later (`bd defer`) or never wanted (closed as won't do); see
@@ -530,9 +528,10 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
   grouped Eligible (ranked), In flight, Gated, Blocked, Draft and deferred. The selected row expands in place
   (bw-pqcq; the graph shows the same as a popover beside the card, without the buttons): type/epic, priority
   with inheritance, the gate strip (deps, label, criteria), the reason, the unblock path (Start now, In
-  flight, Gated, Also blocked), and the action that names the fix, then Open details, which opens the bead tab. Fixes by state: In session → Stop and View output (Show session reaches its terminal; Attach is gone, bw-eptd.6) (never Connect…: Connect is refused while the session is live); Session lost →
-  Relaunch, View output, Connect…, Set aside…; Needs input → Answer questions…, Connect…, Set aside…; Failed → Open handoff, Answer
-  questions…, Connect…, Set aside…; Ready to merge → Merge, Merge…, Open diff, Send back…, Connect…, Set aside…; Yours (legacy) → Set aside…; eligible → Sling now, Start session; gated → Write acceptance criteria or
+  flight, Gated, Also blocked), and the action that names the fix, then Open details, which opens the bead tab. Fixes by state: In session → Stop, View output and Talk (Attach is gone, bw-eptd.6); Session lost →
+  Relaunch, View output, Talk, Set aside…; every Waiting-on-you reason → the five verbs from `VERB_TABLE`, Talk, Verify now, Merge,
+  Set aside…, Hold (bw-eptd.7), plus Open handoff and View decision… on a failure and Merge… and Open diff on Ready to merge
+  (Answer questions…, Send back… and Connect… are gone); Yours (legacy) → Set aside…; eligible → Sling now, Start session; gated → Write acceptance criteria or
   Resolve: *label*; blocked → Open *blocker*; draft → Approve in Drafts.
 - **Width:** two columns (epic list, centre); one below about 1100 px, where the epic list becomes a dropdown
   (bw-pqcq; see [dispatch-views.md's "Proposed sidebar grouping"](dispatch-views.md#proposed-sidebar-grouping)).

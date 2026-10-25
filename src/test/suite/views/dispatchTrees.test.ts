@@ -53,9 +53,9 @@ suite('dispatch trees: no default open-bead click (bw-cuzr)', () => {
   });
 });
 
-// bw-vzhd.22 (promo shot 4): a live, Working session asking a question must come forward under Needs you.
-suite('Active Beads tree: a Working session that asks comes forward under Needs you', () => {
-  test('a pending AskUserQuestion from a live session puts a Needs you group with the ask row at the root', async () => {
+// bw-vzhd.22 (promo shot 4): a live, Working session asking a question must come forward under Waiting on you (Needs you until bw-eptd.7).
+suite('Active Beads tree: a Working session that asks comes forward under Waiting on you', () => {
+  test('a pending AskUserQuestion from a live session puts the ask row in the Waiting on you group at the root', async () => {
     const store = setupStore();
     await store.refresh();
     const ask: PendingAsk = {
@@ -68,11 +68,11 @@ suite('Active Beads tree: a Working session that asks comes forward under Needs 
     const tree = new ActiveBeadsTreeProvider(store, { pending: () => [ask], onDidChange: () => () => undefined });
     const root = tree.getChildren();
     const labels = root.map((g) => tree.getTreeItem(g).label);
-    const needsYou = root.find((g) => /^Needs you \(\d+\)$/.test(String(tree.getTreeItem(g).label)));
-    assert.ok(needsYou, `no Needs you group at the root: ${JSON.stringify(labels)}`);
+    const needsYou = root.find((g) => /^Waiting on you \(\d+\)$/.test(String(tree.getTreeItem(g).label)));
+    assert.ok(needsYou, `no Waiting on you group at the root: ${JSON.stringify(labels)}`);
     const rows = tree.getChildren(needsYou).flatMap((m) => tree.getChildren(m));
     const askRow = rows.find((n) => 'ask' in n);
-    assert.ok(askRow, 'the ask row is under Needs you');
+    assert.ok(askRow, 'the ask row is under Waiting on you');
     assert.strictEqual(tree.getTreeItem(askRow!).label, 'bw-run question');
   });
 
@@ -198,8 +198,8 @@ suite('All Issues tree: filters (bw-nzzt.4)', () => {
   });
 });
 
-suite('dispatch trees: a shown session keeps the row’s identity (bw-mzcx)', () => {
-  test('an Active Beads row gains .shown in its contextValue but keeps its tree item id, so selection survives the flip', async () => {
+suite('dispatch trees: a shown session leaves the row as it was (bw-mzcx; no .shown since Connect went, bw-eptd.7)', () => {
+  test('an Active Beads row keeps its contextValue and its tree item id when its session is shown', async () => {
     const issues = syntheticIssues().map((i) => ({ ...i, metadata: { ...i.metadata, dispatch_session: `s-${i.id}` } }));
     let open: { pid: number; sessionId: string; cwd: string }[] = [];
     const store = new DispatchStore(
@@ -210,7 +210,7 @@ suite('dispatch trees: a shown session keeps the row’s identity (bw-mzcx)', ()
       { sessions: () => open, onDidChange: () => undefined },
     );
     const tree = new ActiveBeadsTreeProvider(store, { pending: () => [], onDidChange: () => () => undefined });
-    // Flattens every lifecycle group, and Needs you's own first-move sub-groups, into one row list.
+    // Flattens every group, and Waiting on you's own first-move sub-groups, into one row list.
     const rows = () =>
       tree
         .getChildren()
@@ -223,174 +223,106 @@ suite('dispatch trees: a shown session keeps the row’s identity (bw-mzcx)', ()
     open = issues.map((i, n) => ({ pid: n + 1, sessionId: `s-${i.id}`, cwd: 'c:/x' }));
     await store.refresh();
     const [after] = rows();
-    // bw-cmmw: `.shown` stays on the row's own kind, ahead of the bead's menu facts (`;state=...;`).
-    const [kind, facts] = [(c: unknown) => String(c).split(';')[0], (c: unknown) => String(c).slice(String(c).indexOf(';'))];
-    assert.strictEqual(kind(after.contextValue), `${kind(before.contextValue)}.shown`);
-    assert.strictEqual(facts(after.contextValue), facts(before.contextValue));
+    assert.strictEqual(after.contextValue, before.contextValue);
     assert.strictEqual(after.id, before.id);
   });
 });
 
-suite('dispatch trees: the Active Beads pane replaces Needs you, Queue and Sessions (bw-nzzt.2)', () => {
-  test('find() resolves a bead that used to live only in Needs You and one that used to live only in Sessions, from the one tree', async () => {
-    const store = setupStore();
-    await store.refresh();
-    const tree = activeBeadsTree(store);
-    tree.getChildren();
-    assert.strictEqual(tree.find('bw-input')?.id, 'bw-input', 'bw-input (needs-input) used to be Needs-You-only');
-    assert.strictEqual(tree.find('bw-run')?.id, 'bw-run', 'bw-run (in-session) used to be Sessions-only');
-    assert.strictEqual(tree.find('bw-merge')?.id, 'bw-merge', 'bw-merge (awaiting-merge) used to be Needs-You-only');
-  });
-
-  test('the Needs you node sub-groups by first move: Answer, Check on it and Tidy up, not one group per NeedsYouKind', async () => {
-    const store = setupStore();
-    await store.refresh();
-    const tree = activeBeadsTree(store);
-    const groups = tree.getChildren();
-    const needsYou = groups.find((g) => 'kind' in g && g.kind === 'activeBeadsGroup' && g.activeNode === 'needsYou')!;
-    const subGroups = tree.getChildren(needsYou);
-    const moves = subGroups.map((g) => ('kind' in g && g.kind === 'firstMove' ? g.move : undefined));
-    assert.deepStrictEqual(moves, [...new Set(moves)], 'no duplicate sub-group');
-    for (const m of moves) {
-      assert.ok(['answer', 'checkOnIt', 'tidyUp'].includes(m as string), m);
-    }
-    const answerIds = tree.getChildren(subGroups.find((g) => 'kind' in g && g.kind === 'firstMove' && g.move === 'answer')!).map((c) => ('id' in c ? c.id : undefined));
-    assert.ok(answerIds.includes('bw-input'), 'needs-input lands in Answer');
-  });
-});
-
-// bw-kbyk: every lifecycle node always shows, an empty one as '<Label> (0)', so rows stop jumping as beads move.
-suite('Active Beads tree: all seven lifecycle nodes, always (bw-kbyk)', () => {
-  const ORDER = ['blocked', 'queued', 'working', 'verifying', 'needsYou', 'readyToMerge', 'merging'];
-  const emptyStore = () =>
-    new DispatchStore(
-      { get: async () => [], onDidChange: () => ({ dispose: () => undefined }) },
-      { liveSessions: () => [], onDidChange: () => undefined },
-      () => PREFS,
-    );
-  const lifecycle = (tree: ActiveBeadsTreeProvider) =>
-    tree.getChildren().filter((g): g is Extract<typeof g, { kind: 'activeBeadsGroup' }> => 'kind' in g && g.kind === 'activeBeadsGroup');
-
-  test('AC1: with a loaded model, every node in ACTIVE_BEADS_NODE_ORDER shows, whatever the bead states', async () => {
-    for (const store of [emptyStore(), setupStore()]) {
-      await store.refresh();
-      const tree = activeBeadsTree(store);
-      assert.deepStrictEqual(lifecycle(tree).map((g) => g.activeNode), ORDER);
-    }
-  });
-
-  test('AC2/AC3/AC4/AC5: an empty node reads "<Label> (0)", keeps its icon and id, and has no expand arrow', async () => {
-    const store = emptyStore();
-    await store.refresh();
-    const tree = activeBeadsTree(store);
-    const root = tree.getChildren();
-    assert.ok(!root.some((n) => 'message' in n), `no message row once a model is loaded: ${JSON.stringify(root)}`);
-    const items = lifecycle(tree).map((g) => tree.getTreeItem(g));
-    assert.deepStrictEqual(items.map((i) => i.label), ['Blocked (0)', 'Queued (0)', 'Working (0)', 'Verifying (0)', 'Needs you (0)', 'Ready to merge (0)', 'Merging (0)']);
-    assert.deepStrictEqual(items.map((i) => i.id), ORDER.map((n) => `active.${n}`));
-    for (const i of items) {
-      // bw-nzzt.6: an empty Needs you still has its three '(0)' sub-groups, so it alone keeps an arrow.
-      const state = i.id === 'active.needsYou' ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None;
-      assert.strictEqual(i.collapsibleState, state, String(i.label));
-      assert.ok(i.iconPath instanceof vscode.ThemeIcon, String(i.label));
-    }
-  });
-
-  test('AC2/AC3/AC4: a non-empty node is Expanded with the same id it had when empty; Needs you fills in as before', async () => {
-    const store = setupStore();
-    await store.refresh();
-    const tree = activeBeadsTree(store);
-    const groups = lifecycle(tree);
-    const needsYou = groups.find((g) => g.activeNode === 'needsYou')!;
-    assert.ok(needsYou.children.length > 0, 'the fixture has beads needing you');
-    const item = tree.getTreeItem(needsYou);
-    assert.strictEqual(item.id, 'active.needsYou');
-    assert.strictEqual(item.collapsibleState, vscode.TreeItemCollapsibleState.Expanded);
-    assert.match(String(item.label), /^Needs you \([1-9]\d*\)$/);
-  });
-
-  test('AC5: before the model loads it still reads "Reading beads…"', () => {
-    const tree = activeBeadsTree(emptyStore());
-    assert.deepStrictEqual(tree.getChildren(), [{ message: 'Reading beads…' }]);
-  });
-});
-
-// bw-nzzt.6: Needs you's sub-groups and Landed never disappear either, an empty one as '(0)' with no arrow.
-suite('Active Beads tree: Needs you sub-groups and Landed, always (bw-nzzt.6)', () => {
-  const MOVES = ['answer', 'checkOnIt', 'tidyUp'];
+// bw-eptd.7 AC7 (D4): the Active Beads pane shows three groups -- Working, Waiting on you (+reason), Done -- each always
+// present, an empty one as '<Label> (0)' (bw-kbyk, bw-nzzt.6), so rows stop jumping as beads move.
+suite('Active Beads tree: Working, Waiting on you and Done, always (bw-eptd.7 AC7)', () => {
+  const GROUPS = ['active.working', 'active.waitingOnYou', 'active.done'];
+  const MOVES = ['answer', 'merge', 'checkOnIt', 'tidyUp'];
   const storeOf = (issues: ReturnType<typeof syntheticIssues>) =>
     new DispatchStore(
       { get: async () => issues, onDidChange: () => ({ dispose: () => undefined }) },
       { liveSessions: () => [...LIVE_SESSIONS], onDidChange: () => undefined },
       () => PREFS,
     );
-  const needsYouOf = (tree: ActiveBeadsTreeProvider) =>
-    tree.getChildren().find((g): g is Extract<typeof g, { kind: 'activeBeadsGroup' }> => 'kind' in g && g.kind === 'activeBeadsGroup' && g.activeNode === 'needsYou')!;
+  const waitingOf = (tree: ActiveBeadsTreeProvider) =>
+    tree.getChildren().find((g): g is Extract<typeof g, { kind: 'activeBeadsGroup' }> => 'kind' in g && g.kind === 'activeBeadsGroup' && g.group === 'waitingOnYou')!;
+  const workingOf = (tree: ActiveBeadsTreeProvider) =>
+    tree.getChildren().find((g): g is Extract<typeof g, { kind: 'activeBeadsGroup' }> => 'kind' in g && g.kind === 'activeBeadsGroup' && g.group === 'working')!;
   const subGroupsOf = (tree: ActiveBeadsTreeProvider) =>
-    tree.getChildren(needsYouOf(tree)).filter((m): m is Extract<typeof m, { kind: 'firstMove' }> => 'kind' in m && m.kind === 'firstMove');
+    tree.getChildren(waitingOf(tree)).filter((m): m is Extract<typeof m, { kind: 'firstMove' }> => 'kind' in m && m.kind === 'firstMove');
+  const idsUnder = (tree: ActiveBeadsTreeProvider, move: string) =>
+    tree.getChildren(subGroupsOf(tree).find((m) => m.move === move)!).map((c) => ('id' in c ? c.id : undefined));
   const recentlyClosed = () => bead('bw-landed', { status: 'closed', closedAt: new Date(Date.now() - 10 * 60 * 1000).toISOString() });
 
-  test('AC1/AC4: Answer, Check on it and Tidy up always show, in order, with stable ids, empty store or fixture', async () => {
+  test('the three groups always show, in order, with stable ids, empty store or fixture', async () => {
     for (const store of [storeOf([]), setupStore()]) {
       await store.refresh();
       const tree = activeBeadsTree(store);
-      const subGroups = subGroupsOf(tree);
-      assert.deepStrictEqual(subGroups.map((m) => m.move), MOVES);
-      assert.deepStrictEqual(subGroups.map((m) => tree.getTreeItem(m).id), MOVES.map((m) => `needsyou.move.${m}`));
+      assert.deepStrictEqual(tree.getChildren().map((g) => tree.getTreeItem(g).id), GROUPS);
     }
   });
 
-  test('AC2: an empty sub-group reads "<Label> (0)" with no arrow; Needs you (0) is Expanded to show them', async () => {
+  test('empty, they read "Working (0)", "Waiting on you (0)" and "Done (0)"; Waiting on you alone keeps an arrow, over its four "(0)" sub-groups', async () => {
     const store = storeOf([]);
     await store.refresh();
     const tree = activeBeadsTree(store);
-    const needsYou = tree.getTreeItem(needsYouOf(tree));
-    assert.strictEqual(needsYou.label, 'Needs you (0)');
-    assert.strictEqual(needsYou.collapsibleState, vscode.TreeItemCollapsibleState.Expanded);
-    const items = subGroupsOf(tree).map((m) => tree.getTreeItem(m));
-    assert.deepStrictEqual(items.map((i) => i.label), ['Answer (0)', 'Check on it (0)', 'Tidy up (0)']);
+    const items = tree.getChildren().map((g) => tree.getTreeItem(g));
+    assert.deepStrictEqual(items.map((i) => i.label), ['Working (0)', 'Waiting on you (0)', 'Done (0)']);
+    assert.deepStrictEqual(items.map((i) => i.collapsibleState), [vscode.TreeItemCollapsibleState.None, vscode.TreeItemCollapsibleState.Expanded, vscode.TreeItemCollapsibleState.None]);
     for (const i of items) {
-      assert.strictEqual(i.collapsibleState, vscode.TreeItemCollapsibleState.None, String(i.label));
+      assert.ok(i.iconPath instanceof vscode.ThemeIcon, String(i.label));
     }
+    const subs = subGroupsOf(tree).map((m) => tree.getTreeItem(m));
+    assert.deepStrictEqual(subs.map((i) => i.label), ['Answer (0)', 'Ready to merge (0)', 'Check on it (0)', 'Tidy up (0)']);
+    assert.deepStrictEqual(subGroupsOf(tree).map((m) => tree.getTreeItem(m).id), MOVES.map((m) => `needsyou.move.${m}`));
   });
 
-  test('AC2: a non-empty sub-group renders as before: "<Label> (n)", Expanded, its rows as children', async () => {
+  test('Working holds the system\'s moves; Waiting on you holds a question under Answer, Ready to merge under its own sub-group, and a lost or failed bead under Check on it', async () => {
     const store = setupStore();
     await store.refresh();
     const tree = activeBeadsTree(store);
-    const answer = subGroupsOf(tree).find((m) => m.move === 'answer')!;
-    assert.ok(answer.children.length > 0, 'the fixture has a bead to answer');
-    const item = tree.getTreeItem(answer);
-    assert.strictEqual(item.label, `Answer (${answer.children.length})`);
-    assert.strictEqual(item.collapsibleState, vscode.TreeItemCollapsibleState.Expanded);
-    assert.ok(tree.getChildren(answer).some((c) => 'id' in c && c.id === 'bw-input'));
+    const working = tree.getChildren(workingOf(tree)).map((c) => ('id' in c ? c.id : undefined));
+    assert.deepStrictEqual(working, ['bw-out', 'bw-run']);
+    assert.ok(idsUnder(tree, 'answer').includes('bw-input'), 'needs-input lands in Answer');
+    assert.deepStrictEqual(idsUnder(tree, 'merge'), ['bw-merge']);
+    for (const id of ['bw-lost', 'bw-fail']) {
+      assert.ok(idsUnder(tree, 'checkOnIt').includes(id), `${id} lands in Check on it`);
+    }
+    const waiting = tree.getTreeItem(waitingOf(tree));
+    assert.match(String(waiting.label), /^Waiting on you \([1-9]\d*\)$/);
+    assert.strictEqual(waiting.collapsibleState, vscode.TreeItemCollapsibleState.Expanded);
   });
 
-  test('AC3/AC4: with nothing landed, Landed still shows last as "Landed (0)", no arrow, id active.landed', async () => {
+  test('find() resolves a bead in either open group, from the one tree', async () => {
+    const store = setupStore();
+    await store.refresh();
+    const tree = activeBeadsTree(store);
+    tree.getChildren();
+    for (const id of ['bw-input', 'bw-run', 'bw-merge']) {
+      assert.strictEqual(tree.find(id)?.id, id);
+    }
+  });
+
+  test('with nothing landed, Done still shows last as "Done (0)", no arrow, the history icon', async () => {
     const store = setupStore();
     await store.refresh();
     assert.strictEqual(store.model!.landed.length, 0, 'the fixture has nothing landed');
     const tree = activeBeadsTree(store);
     const root = tree.getChildren();
     const last = tree.getTreeItem(root[root.length - 1]);
-    assert.strictEqual(last.id, 'active.landed');
-    assert.strictEqual(last.label, 'Landed (0)');
-    assert.strictEqual(last.collapsibleState, vscode.TreeItemCollapsibleState.None);
-    assert.ok(last.iconPath instanceof vscode.ThemeIcon);
+    assert.deepStrictEqual([last.id, last.label, last.collapsibleState], ['active.done', 'Done (0)', vscode.TreeItemCollapsibleState.None]);
     assert.strictEqual((last.iconPath as vscode.ThemeIcon).id, 'history');
   });
 
-  test('AC3/AC4: with a landed bead, Landed renders as before: "Landed (4h)", Expanded, same id', async () => {
+  test('with a landed bead, Done reads "Done (4h)", Expanded, same id, its rows the landed beads', async () => {
     const store = storeOf([...syntheticIssues(), recentlyClosed()]);
     await store.refresh();
     const tree = activeBeadsTree(store);
     const root = tree.getChildren();
-    const landed = root[root.length - 1];
-    const item = tree.getTreeItem(landed);
-    assert.strictEqual(item.id, 'active.landed');
-    assert.strictEqual(item.label, 'Landed (4h)');
-    assert.strictEqual(item.collapsibleState, vscode.TreeItemCollapsibleState.Expanded);
-    assert.deepStrictEqual(tree.getChildren(landed).map((c) => ('id' in c ? c.id : undefined)), ['bw-landed']);
+    const done = root[root.length - 1];
+    const item = tree.getTreeItem(done);
+    assert.deepStrictEqual([item.id, item.label, item.collapsibleState], ['active.done', 'Done (4h)', vscode.TreeItemCollapsibleState.Expanded]);
+    assert.deepStrictEqual(tree.getChildren(done).map((c) => ('id' in c ? c.id : undefined)), ['bw-landed']);
+  });
+
+  test('before the model loads it still reads "Reading beads…"', () => {
+    const tree = activeBeadsTree(storeOf([]));
+    assert.deepStrictEqual(tree.getChildren(), [{ message: 'Reading beads…' }]);
   });
 
   test('every item in the empty tree still has a unique id', async () => {
@@ -446,7 +378,7 @@ suite('dispatch trees: Waiting on / Unblocks child nodes on a bead row (bw-eazq.
     assert.deepStrictEqual(tree.getChildren(n1 as never), []);
   });
 
-  test('Active Beads: a Blocked row expands to a Waiting on node naming its active blocker', async () => {
+  test('Active Beads: a Working row a bead waits on expands to an Unblocks node naming that bead', async () => {
     const issues = [...syntheticIssues(), bead('bw-blocker', { status: 'in_progress', labels: ['dispatch-running'] }), bead('bw-blocked', { dependencies: blocks('bw-blocker') })];
     const store = new DispatchStore(
       { get: async () => issues, onDidChange: () => ({ dispose: () => undefined }) },
@@ -455,18 +387,18 @@ suite('dispatch trees: Waiting on / Unblocks child nodes on a bead row (bw-eazq.
     );
     await store.refresh();
     const tree = activeBeadsTree(store);
-    const groups = tree.getChildren() as Array<{ kind: string; activeNode: string; children: Array<{ id: string }> }>;
-    const blocked = groups.find((g) => g.kind === 'activeBeadsGroup' && g.activeNode === 'blocked')!;
-    const row = blocked.children.find((n) => n.id === 'bw-blocked')!;
+    const groups = tree.getChildren() as Array<{ kind: string; group: string; children: Array<{ id: string }> }>;
+    const working = groups.find((g) => g.kind === 'activeBeadsGroup' && g.group === 'working')!;
+    const row = working.children.find((n) => n.id === 'bw-blocker')!;
 
     const item = tree.getTreeItem(row as never);
     assert.strictEqual(item.collapsibleState, vscode.TreeItemCollapsibleState.Collapsed);
 
     const depGroups = tree.getChildren(row as never) as Array<{ label: string }>;
     assert.strictEqual(depGroups.length, 1);
-    assert.strictEqual(depGroups[0].label, 'Waiting on (1)');
+    assert.strictEqual(depGroups[0].label, 'Unblocks (1)');
     const children = tree.getChildren(depGroups[0] as never) as Array<{ id: string }>;
-    assert.deepStrictEqual(children.map((c) => c.id), ['bw-blocker']);
+    assert.deepStrictEqual(children.map((c) => c.id), ['bw-blocked']);
   });
 });
 
@@ -483,7 +415,8 @@ suite('pending actions reach both trees (bw-tjvp AC2/AC3): a mark on the shared 
     const tree = activeBeadsTree(store, undefined, pending);
     pending.start('bw-merge', 'merge');
     const groups = tree.getChildren();
-    const readyToMerge = groups.find((g) => 'kind' in g && g.kind === 'activeBeadsGroup' && g.activeNode === 'readyToMerge')!;
+    const waiting = groups.find((g) => 'kind' in g && g.kind === 'activeBeadsGroup' && g.group === 'waitingOnYou')!;
+    const readyToMerge = tree.getChildren(waiting).find((g) => 'kind' in g && g.kind === 'firstMove' && g.move === 'merge')!;
     const row = findById(tree.getChildren(readyToMerge), 'bw-merge')!;
     assert.match(row.description, /^Merging…/);
     assert.strictEqual(row.icon, 'sync');
@@ -501,17 +434,17 @@ suite('pending actions reach both trees (bw-tjvp AC2/AC3): a mark on the shared 
     assert.match(row.description, /^Merging…/);
   });
 
-  test('Active Beads: Retry on a Failed row (Needs you > Check on it) reads "Retrying…" the instant it is marked pending', async () => {
+  test('Active Beads: Verify now on a Failed row (Waiting on you > Check on it) reads "Verifying…" the instant it is marked pending', async () => {
     const store = setupStore();
     await store.refresh();
     const pending = new PendingActions();
     const tree = activeBeadsTree(store, undefined, pending);
-    pending.start('bw-fail', 'retry');
+    pending.start('bw-fail', 'verify');
     const groups = tree.getChildren();
-    const needsYou = groups.find((g) => 'kind' in g && g.kind === 'activeBeadsGroup' && g.activeNode === 'needsYou')!;
-    const checkOnIt = tree.getChildren(needsYou).find((g) => 'kind' in g && g.kind === 'firstMove' && g.move === 'checkOnIt')!;
+    const waiting = groups.find((g) => 'kind' in g && g.kind === 'activeBeadsGroup' && g.group === 'waitingOnYou')!;
+    const checkOnIt = tree.getChildren(waiting).find((g) => 'kind' in g && g.kind === 'firstMove' && g.move === 'checkOnIt')!;
     const row = findById(tree.getChildren(checkOnIt), 'bw-fail')!;
-    assert.match(row.description, /^Retrying…/);
+    assert.match(row.description, /^Verifying…/);
     assert.strictEqual(row.icon, 'sync');
   });
 

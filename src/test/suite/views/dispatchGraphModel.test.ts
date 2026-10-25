@@ -290,6 +290,30 @@ suite('the Dispatch graph page: the age clock (ageClock, bw-ypkh.1 AC3)', () => 
   });
 });
 
+suite('buildLanesView: the three visible groups (bw-eptd.7 AC7)', () => {
+  const flightModel = () =>
+    derive([
+      bead('bw-e', { issueType: 'epic', title: 'E' }),
+      bead('bw-run', { parent: 'bw-e', status: 'in_progress', priority: 0, labels: ['dispatch-running'], metadata: { dispatch_session: 's-run' } }),
+      bead('bw-ask', { parent: 'bw-e', status: 'in_progress', priority: 3, labels: ['dispatch-waiting'], metadata: { waiting_reason: 'question' } }),
+      bead('bw-mrg', { parent: 'bw-e', status: 'in_progress', priority: 3, labels: ['dispatch-needs-merge'] }),
+    ]);
+
+  test('each in-flight card carries its visible group: Working, or Waiting on you for a question and for ready-to-merge', () => {
+    const cards = cardsOf(buildLanesView(flightModel(), {}));
+    const group = (id: string) => cards.find((c) => c.id === id)?.visibleGroup;
+    assert.strictEqual(group('bw-run'), 'working');
+    assert.strictEqual(group('bw-ask'), 'waitingOnYou');
+    assert.strictEqual(group('bw-mrg'), 'waitingOnYou');
+  });
+
+  test('the In flight column puts Waiting on you before Working, even ahead of a more urgent working bead', () => {
+    const lane = buildLanesView(flightModel(), {}).lanes.find((l) => l.columns[1].some((c) => c.id === 'bw-run'));
+    const ids = lane!.columns[1].map((c) => c.id);
+    assert.ok(ids.indexOf('bw-run') > ids.indexOf('bw-ask') && ids.indexOf('bw-run') > ids.indexOf('bw-mrg'), ids.join(','));
+  });
+});
+
 suite('buildLanesView: the unblock path', () => {
   const chain = () =>
     derive([

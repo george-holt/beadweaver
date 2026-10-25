@@ -270,7 +270,7 @@ export interface BeadRow {
 }
 
 /** What the bead column can ask the host to do. */
-export type ActionKind = 'sling' | 'startSession' | 'stop' | 'relaunch' | 'verifyNow' | 'setAside' | 'answer' | 'sendBack' | 'merge' | 'mergeReview' | 'viewDecision' | 'connect' | 'viewOutput' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select' | 'hold' | 'releaseHold';
+export type ActionKind = 'sling' | 'startSession' | 'stop' | 'relaunch' | 'talk' | 'verifyNow' | 'setAside' | 'merge' | 'mergeReview' | 'viewDecision' | 'viewOutput' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select' | 'hold' | 'releaseHold';
 
 export interface PanelAction {
   kind: ActionKind;
@@ -460,8 +460,8 @@ export interface DispatchView {
   /** The trace panel beside it (bw-uczr.8): the selected bead's root causes (`rootCause.ts`'s `rootCauses`, uncapped), grouped by whose move. Empty (no centre) with nothing selected. */
   trace: TraceView;
   planner: PlannerView;
-  /** The Now tab (docs/design/dispatch-views.md "Now view", bw-vkgh.2), the panel's default: Needs
-   * you and In flight (the same grouping as the sidebar's Active Beads pane) and Landed; the Up
+  /** The Now tab (docs/design/dispatch-views.md "Now view", bw-vkgh.2), the panel's default: Waiting on
+   * you, Working and Done (bw-eptd.7, the same three groups as the sidebar's Active Beads pane); the Up
    * next strip reuses `planner` above. */
   nowView: NowView;
   /** Every bead id above (an epic is page-local focus, never named to the host): the host acts on an id only if it is in the model it last posted. */
@@ -642,7 +642,11 @@ const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1
 /** A caller with nothing to show on the Now tab yet (every existing `buildDispatchView` call site but
  * `dispatchPanel.ts`'s own, bw-vkgh.2): empty columns, never undefined, so the page always has a `NowView`
  * to render even where the real one (`nowModel.ts`'s `buildNowView`) was never built for it. */
-const EMPTY_NOW_VIEW: NowView = { needsYou: [], inFlight: [], landed: [] };
+const EMPTY_NOW_VIEW: NowView = {
+  waitingOnYou: [],
+  working: { kind: 'activeBeadsGroup', id: 'active.working', group: 'working', label: 'Working (0)', icon: 'pulse', children: [] },
+  done: [],
+};
 
 /** `graphScope` (Show in graph, bw-vkgh.3) replaces the epic focus for the canvas while it is set. */
 export function buildDispatchView(model: DispatchModel, selectedId: string | undefined, focusEpicId?: string, now: number = Date.now(), nowView: NowView = EMPTY_NOW_VIEW, graphScope?: GraphScope): DispatchView {
@@ -926,28 +930,30 @@ function unblockPath(item: DispatchItem, items: ReadonlyMap<string, DispatchItem
  * though `HOLDABLE_STATES` gives one of them to almost every state (including every one of `HELD` above).
  */
 function fixLabel(b: DispatchItem): string | undefined {
-  const primary = actionsOf(b).find((a) => a.kind !== 'hold' && a.kind !== 'releaseHold');
+  // A ready-to-merge blocker is freed by merging it, though Talk leads its verbs (bw-eptd.7).
+  const actions = actionsOf(b);
+  const primary = (b.state === 'awaiting-merge' ? actions.find((a) => a.kind === 'merge') : undefined) ?? actions.find((a) => a.kind !== 'hold' && a.kind !== 'releaseHold');
   return primary ? `${primary.label}, frees ${b.opens.length}` : undefined;
 }
 
 /** `VERB_TABLE`'s kind, per state, to the inspector's own wording. */
-const PANEL_LABEL: Record<Exclude<PanelAction['kind'], 'viewOutput' | 'openDetails' | 'openDrafts' | 'select'>, string> = {
+const PANEL_LABEL: Record<Exclude<PanelAction['kind'], 'viewOutput' | 'openDetails' | 'openDrafts' | 'select' | 'mergeReview' | 'viewDecision' | 'openDiff'>, string> = {
   sling: 'Sling now',
   startSession: 'Start session',
   stop: 'Stop',
+  talk: 'Talk',
   merge: 'Merge',
-  mergeReview: 'Merge…',
-  viewDecision: 'View decision…',
-  openDiff: 'Open diff',
-  sendBack: 'Send back…',
   relaunch: 'Relaunch',
   verifyNow: 'Verify now',
-  answer: 'Input needed…',
-  connect: 'Connect…',
   setAside: 'Set aside…',
   hold: 'Hold',
   releaseHold: 'Release hold',
 };
+
+/** Looking before deciding (bw-eptd.7): the decision screen and the diff, after a waiting bead's five verbs, never one of them. */
+const MERGE_REVIEW: PanelAction = { kind: 'mergeReview', label: 'Merge…' };
+const OPEN_DIFF: PanelAction = { kind: 'openDiff', label: 'Open diff' };
+const VIEW_DECISION: PanelAction = { kind: 'viewDecision', label: 'View decision…' };
 
 /** `VERB_TABLE`'s entries offered in `i.state`, in the inspector's own order (its first button is primary). */
 export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean; terminal?: boolean; manualClaim?: boolean; onHold?: boolean; stalled?: boolean; verifyOwed?: boolean }): PanelAction[] {
@@ -964,7 +970,7 @@ function insertBefore(actions: PanelAction[], kind: ActionKind, toInsert: PanelA
   return at === -1 ? [...actions, toInsert] : [...actions.slice(0, at), toInsert, ...actions.slice(at)];
 }
 
-/** View output (bw-eekp): a read-only transcript, ahead of Connect, for a session you cannot currently attach to. */
+/** View output (bw-eekp): a read-only transcript, ahead of Talk, to watch a session without bringing it forward. */
 const VIEW_OUTPUT: PanelAction = { kind: 'viewOutput', label: 'View output' };
 
 /**
@@ -981,27 +987,30 @@ export function actionsOf(i: DispatchItem): PanelAction[] {
   switch (i.state) {
     case 'in-session':
     case 'session-lost':
-      return insertBefore(verbsOf(i), 'connect', VIEW_OUTPUT);
+      return insertBefore(verbsOf(i), 'talk', VIEW_OUTPUT);
     case 'needs-input':
-    case 'awaiting-merge':
     case 'yours':
     case 'ready':
-    // Wait (doing nothing) or Set aside; its backend being unreachable is exactly what makes Connect and View
-    // output (both Lite-specific: a local session file) and Relaunch (would start a local claude process for what
-    // may be a gasCity bead) unsafe to offer here (bw-hs8.6).
+    // Wait (doing nothing) or Set aside; its backend being unreachable is exactly what makes View output (Lite-specific:
+    // a local session file) and Relaunch (would start a local claude process for what may be a gasCity bead) unsafe to
+    // offer here (bw-hs8.6).
     case 'runner-offline':
       return verbsOf(i);
+    case 'awaiting-merge':
+      return [...verbsOf(i), MERGE_REVIEW, OPEN_DIFF];
     case 'failed':
-      return [{ kind: 'openDetails', label: 'Open handoff' }, ...verbsOf(i)];
+      return [{ kind: 'openDetails', label: 'Open handoff' }, ...verbsOf(i), VIEW_DECISION];
     case 'retrying':
       // Nothing to do while its resumed session runs (not even Hold, bw-eptd.5: the webview menu's own Hold
-      // entry still applies there, the same pre-existing asymmetry Connect already has, VERB_TABLE's own doc
-      // comment); a dead one that wrote no handoff is offered its verbs (bw-rzuv.3), and one owed a verify Verify now (bw-bzdf).
+      // entry still applies there, the same pre-existing asymmetry Talk has, VERB_TABLE's own doc comment); a
+      // dead one that wrote no handoff is offered its verbs (bw-rzuv.3), and one owed a verify Verify now (bw-bzdf).
       return i.endedNoHandoff || i.verifyOwed ? verbsOf(i) : [];
-    case 'outside':
-    case 'queued':
     case 'verifying':
     case 'merging':
+      // Talk (bw-eptd.7): the session stays alive through verify and the merge queue, so it can be talked to there too.
+      return verbsOf(i);
+    case 'outside':
+    case 'queued':
       return [holdAction(i)];
     case 'cleanup-pending':
       // Only ever a closed bead (heldStateOf): not holdable (HOLDABLE_STATES excludes it).

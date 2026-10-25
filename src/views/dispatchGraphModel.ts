@@ -5,7 +5,7 @@
  * page draws what this returns and derives nothing.
  */
 
-import { Attention, ClosedItem, CurrentPhase, DispatchItem, DispatchModel, DispatchState, Group, WAITING_REASON_PRESENTATION, waitingWordOf } from '../dispatch/model/dispatch';
+import { Attention, ClosedItem, CurrentPhase, DispatchItem, DispatchModel, DispatchState, Group, VisibleGroup, visibleGroupOf, WAITING_REASON_PRESENTATION, waitingWordOf } from '../dispatch/model/dispatch';
 import { stalledLive } from './beadContext';
 
 const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -649,6 +649,8 @@ export interface LaneCard {
   state: GraphTileState;
   attention: Attention;
   group: Group | 'done';
+  /** Which of the three visible groups it is in (bw-eptd.7): Working, Waiting on you, or Done for a closed card; unset for one not in flight. */
+  visibleGroup?: VisibleGroup;
   icon: string;
   word: string;
   /** The card carries the Breathe motion layer (rev-4 §4). */
@@ -713,12 +715,14 @@ export interface LanesView {
  */
 export function laneCardOf(i: DispatchItem, marks: { onPath: boolean; onDownstream: boolean; selected: boolean }): LaneCard {
   const activity = cardActivity(i);
+  const visible = visibleGroupOf(i);
   return {
     id: i.id,
     title: i.title,
     state: i.state,
     attention: i.attention,
     group: i.group,
+    ...(visible !== undefined ? { visibleGroup: visible } : {}),
     ...cardLook(i),
     breathing: breathes(i),
     spinning: cardSpins(i),
@@ -738,6 +742,8 @@ export function laneCardOf(i: DispatchItem, marks: { onPath: boolean; onDownstre
 }
 
 const FLIGHT_GROUPS: readonly Group[] = ['you', 'system', 'queue', 'yours'];
+/** The In flight column's visible groups, top first (bw-eptd.7); a card in neither sorts last. */
+const FLIGHT_VISIBLE_ORDER: readonly (VisibleGroup | undefined)[] = ['waitingOnYou', 'working', undefined];
 const ATTENTION_ORDER: Record<Attention, number> = { act: 0, glance: 1, ignore: 2 };
 
 /**
@@ -778,9 +784,16 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
     }
     const byUrgency = (a: DispatchItem, b: DispatchItem): number => a.priority - b.priority || byId(a, b);
     const ready = own.filter((i) => i.group === 'ready').sort((a, b) => (rankOf.get(a.id) ?? Infinity) - (rankOf.get(b.id) ?? Infinity) || byUrgency(a, b));
+    // bw-eptd.7: Waiting on you first, then Working, each by attention and urgency as before.
     const flight = own
       .filter((i) => FLIGHT_GROUPS.includes(i.group as Group))
-      .sort((a, b) => ATTENTION_ORDER[a.attention] - ATTENTION_ORDER[b.attention] || byUrgency(a, b) || FLIGHT_GROUPS.indexOf(a.group as Group) - FLIGHT_GROUPS.indexOf(b.group as Group));
+      .sort(
+        (a, b) =>
+          FLIGHT_VISIBLE_ORDER.indexOf(visibleGroupOf(a)) - FLIGHT_VISIBLE_ORDER.indexOf(visibleGroupOf(b)) ||
+          ATTENTION_ORDER[a.attention] - ATTENTION_ORDER[b.attention] ||
+          byUrgency(a, b) ||
+          FLIGHT_GROUPS.indexOf(a.group as Group) - FLIGHT_GROUPS.indexOf(b.group as Group),
+      );
     ready.forEach((i, n) => rowOf.set(i.id, n));
     flight.forEach((i, n) => rowOf.set(i.id, n));
     const blocked = own.filter((i) => i.group === 'blocked');
@@ -844,6 +857,7 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
           state: 'closed',
           attention: 'ignore',
           group: 'done',
+          visibleGroup: 'done',
           icon: 'check',
           word: 'Done',
           breathing: false,

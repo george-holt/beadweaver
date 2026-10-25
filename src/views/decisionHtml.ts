@@ -276,12 +276,11 @@ const STATE_WORD: Record<DecisionKind, string> = { ready: 'Ready to merge', fail
 
 function actionsSection(kind: DecisionKind, hasReviewCriteria: boolean): string {
   if (kind === 'failed') {
+    // bw-eptd.7: Talk replaces Retry and Send back -- the session comes forward and the human says what to change there.
     return section(
       'Decide',
-      `<textarea id="reason" placeholder="Reason for Send back..."></textarea>
-<p>
-<button id="btn-retry" class="btn-secondary">Retry</button>
-<button id="btn-sendback" class="btn-secondary">Send back...</button>
+      `<p>
+<button id="btn-talk" class="btn-primary">Talk</button>
 <button id="btn-setaside" class="btn-secondary">Set aside...</button>
 </p>
 <p id="hint" class="muted"></p>`,
@@ -324,9 +323,7 @@ document.addEventListener('click', (e) => {
 function script(kind: DecisionKind): string {
   if (kind === 'failed') {
     return `
-const reasonOf = () => (document.getElementById('reason') || {}).value || '';
-document.getElementById('btn-retry')?.addEventListener('click', () => vscode.postMessage({ type: 'retry' }));
-document.getElementById('btn-sendback')?.addEventListener('click', () => vscode.postMessage({ type: 'sendBack', reason: reasonOf() }));
+document.getElementById('btn-talk')?.addEventListener('click', () => vscode.postMessage({ type: 'talk' }));
 document.getElementById('btn-setaside')?.addEventListener('click', () => vscode.postMessage({ type: 'setAside' }));
 `;
   }

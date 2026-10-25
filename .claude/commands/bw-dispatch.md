@@ -15,8 +15,8 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   the merge and closes the bead. Do not run `bd close`, `bd-merge.js`, `git push`, or `git merge`.
 - These prohibitions are also enforced, not only asked: the launcher starts you with launch-scoped
   permission rules (`src/dispatch/permissions.ts`: `git push`, `git merge`, `bd close` denied,
-  edits only inside this worktree). Anything not listed below **asks the human**, in your terminal or, in
-  the background, through Beadweaver (Needs You): it waits for a person, so avoid it. If a tool call is refused by the permission layer (denied, or declined by the human), do not look for a way
+  edits only inside this worktree). Anything not listed below **asks the human** in your terminal
+  (Beadweaver shows the bead as Waiting on you): it waits for a person, so avoid it. If a tool call is refused by the permission layer (denied, or declined by the human), do not look for a way
   around it: stop and ask the human at your prompt (see "Ask at your prompt" below) with a question
   that names the refused action (the exact command or file) and why you needed it, then wait. For a
   refused command, say that adding it to the `beadweaver.lite.allowedCommands` setting would allow it.
@@ -113,12 +113,10 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   was scoped — ask through AskUserQuestion: one question, header `Scope`, the question text
   stating the scope you found, and exactly the options `Add to this bead`, `Defer to a new bead`,
   `Drop` (that fixed set and order; no free text, since the human's choice is the fork itself, not
-  elaboration on it). The ask form recognises that shape and opens the decision screen so the
-  human judges it with the customer value and the bill so far in view, instead of a plain
-  question form. Act on the label the answer carries: `Add to this bead` — fold the scope into
-  this bead's work. `Defer to a new bead` — the answer is the new bead's id (the ask form already
-  created it, carrying the customer value and "Deferred from `$0` mid-work: `<scope>`"); mention
-  it in your handoff, do not create another. `Drop` — leave the scope out and keep going.
+  elaboration on it). Act on the label the answer carries: `Add to this bead` — fold the scope
+  into this bead's work. `Defer to a new bead` — do not create one yourself; name the deferred
+  scope in your handoff ("Deferred from `$0` mid-work: `<scope>`") so the human files it. `Drop` —
+  leave the scope out and keep going.
 - **Demo evidence for a `user-facing` bead.** If the bead carries the label `user-facing`, before
   writing the handoff leave `docs/demos/<bead-id>/` on this branch: a recording or a few
   screenshots of the change, using the existing recorder under `scripts/demo/` (frame-to-video
@@ -132,9 +130,8 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
 1. **Orient** (report `scope`, then `read-source` as you check the bead against the code -- see
    "Report your phase" above). The dispatcher already claimed the bead (`in_progress`), created its branch
    `bead/$0` and worktree, recorded this session's id on it, and started you inside that
-   worktree, in a visible terminal or in the background (`beadweaver.lite.sessionMode`). You
-   cannot tell which, so never tell the human there is or is not a terminal. Either way, a question
-   for the human is asked at your prompt and waited for ("Ask at your prompt" above); if the human types to you directly, answer them. Never run `bd-claim.js` or `bd-session-release.js`: the
+   worktree, in a terminal the human brings forward with Talk (it may be hidden while you work). A
+   question for the human is asked at your prompt and waited for ("Ask at your prompt" above); if the human types to you directly, answer them. Never run `bd-claim.js` or `bd-session-release.js`: the
    dispatcher owns the bead from sling to merge. Run `bd show $0`; work only in the
    current directory. No acceptance criteria → ask the human for them at your prompt and wait; do not guess.
 2. **Work** the bead: tests first (red, then green), smallest change that meets each criterion.

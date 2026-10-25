@@ -7,13 +7,12 @@
 
 import * as os from 'os';
 import { BackendError, Issue, IssueBackend } from '../backend/types';
-import { answerQuestion, recordHumanNote, SEND_BACK_HEADING } from '../views/inboxAnswer';
+import { recordHumanNote, SEND_BACK_HEADING } from './humanNotes';
 import {
   customerValueFor,
   isDispatchLabel,
-  isHeld,
-  isAnswerReason,
   isFailureWait,
+  isHeld,
   LABEL_CLEANUP_PENDING,
   LABEL_HOLD,
   LABEL_MERGING,
@@ -45,11 +44,11 @@ import {
   waitingLabelOf,
   waitingReasonOf,
 } from './conventions';
-import { ConnectResult, ExplainCostResult, LaunchOptions, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, StopBeadResult } from './launcher';
+import { ExplainCostResult, LaunchOptions, LaunchResult, OutputTarget, RelaunchResult, ShowSessionResult, SlingContext, StopBeadResult } from './launcher';
 import type { QueueGit } from './mergeQueue';
 import { createFollowUp } from './followUp';
 import { releaseHold as rederiveReleaseHold, verifyOwed } from './reconcile';
-import { blockedInputText, criteriaOf, Decision, decisionOf, reviewCriteriaOf } from './verify';
+import { criteriaOf, Decision, decisionOf, reviewCriteriaOf } from './verify';
 import { BeadEvent } from './events';
 import { DispatchModel, sessionPresenceOf } from './model/dispatch';
 import { epicHumanOnlyIds, epicSlingIds } from './epicSling';
@@ -59,8 +58,8 @@ export interface ActionsLauncher {
   /** `onProgress` (bw-xuhh): the launcher's own phase text, relayed as-is to the cockpit's pending-sling UI. */
   launch(id: string, context?: SlingContext, onProgress?: (phase: string) => void, opts?: LaunchOptions): Promise<LaunchResult>;
   relaunch(id: string): Promise<RelaunchResult>;
-  resume(id: string, kind: ResumeKind, text: string): Promise<ResumeResult>;
-  connect(id: string): Promise<ConnectResult>;
+  /** Talk (bw-eptd.7, Show session from bw-eptd.2): bring the bead's session forward, resuming it if none is live. */
+  showSession(id: string): Promise<ShowSessionResult>;
   outputTarget(id: string): Promise<OutputTarget>;
   stop(id: string): Promise<StopBeadResult>;
   /** Explain the cost (bw-uzkw.4). Optional so a fixture exercising none of this need not implement it. */
@@ -135,6 +134,11 @@ export interface ActionsDeps {
   model: () => DispatchModel | undefined;
   /** Verify a bead (the same path as a session's end, with its retry): Release hold and Verify now call it. */
   verify: (id: string) => Promise<void>;
+  /**
+   * Verify now on a bead waiting on you or ready to merge (bw-eptd.7): re-check its current handoff and branch, with no
+   * retry and no session (`SessionEndChain.recheck`). Absent: such a bead is verified through `verify` instead.
+   */
+  recheck?: (id: string) => Promise<void>;
   /** Who approves at Merge, recorded as `review_approval.by`; defaults to the OS user. */
   reviewer?: () => string;
   /** Called after a write, so the views re-read. */
@@ -185,8 +189,8 @@ export type MergeResult = { queued: true } | { queued: false; reason: 'not-ready
 export type MergeOverrideResult =
   | { queued: true }
   | { queued: false; reason: 'not-checks-failed' | 'checks-required' | 'reason-required' | 'not-failed-check'; message: string };
-/** Reject with reason… (bw-jmqz.5): reuses `ResumeResult` (its own `empty-text` refusal covers the required reason). */
-export type RejectResult = ResumeResult;
+/** Reject with reason… (bw-jmqz.5; then Talk, bw-eptd.7): `shown` says whether the session came forward afterwards. */
+export type RejectResult = { rejected: true; shown: boolean; message?: string } | { rejected: false; reason: 'empty-text' | 'not-ready'; message: string };
 export type AcceptAndDeferResult =
   | { queued: true; followUpId: string }
   | { queued: false; reason: 'reason-required' | 'no-criteria' | 'not-ready'; message: string };
@@ -349,34 +353,6 @@ export class DispatchActions {
   }
 
   /**
-   * What Input needed… shows (bw-rdcs.8): the session's question for a bead waiting on one, the
-   * unmet criteria and what the session tried for a blocked bead (bw-rqxu), the verify failure for
-   * any other failed bead; undefined for any other state.
-   */
-  async question(id: string): Promise<{ kind: 'question' | 'blocked' | 'verify'; text: string } | undefined> {
-    const issue = await this.deps.backend.show(id);
-    const meta = issue.metadata ?? {};
-    const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
-    const reason = waitingReasonOf(issue);
-    if (isAnswerReason(reason)) {
-      return { kind: 'question', text: str(meta.question) || str(meta.summary) };
-    }
-    if (reason !== undefined) {
-      let verify: { reason?: unknown; blocked?: unknown } = {};
-      try {
-        verify = JSON.parse(str(meta[META_VERIFY])) as { reason?: unknown; blocked?: unknown };
-      } catch {
-        // no usable verify record: fall back to failure_reason
-      }
-      if (reason === 'blocked' || verify.blocked === true) {
-        return { kind: 'blocked', text: blockedInputText(issue, meta) };
-      }
-      return { kind: 'verify', text: str(verify.reason) || str(meta[META_FAILURE_REASON]) };
-    }
-    return undefined;
-  }
-
-  /**
    * One decision for `id` (bw-bmtp.2), whatever your-move state produced it: the Your call card's
    * (bw-bmtp.3) own read, via `decisionOf` -- changes nothing. Undefined when `id` is not a
    * your-move bead (not `dispatch-waiting`, or a legacy needs-input
@@ -387,26 +363,16 @@ export class DispatchActions {
     return decisionOf(issue, issue.metadata ?? {});
   }
 
-  /** Input needed…: resume the bead's own session with the answer, then record the answer in its notes. */
-  async answer(id: string, text: string): Promise<ResumeResult> {
+  /**
+   * Talk (bw-eptd.7: Show session from bw-eptd.2, renamed): bring the bead's own session forward, resuming its recorded one
+   * in a new terminal when none is live. The human says what they want in it; its next handoff is verified as a fresh
+   * handoff (`verifyOwed`). Writes no bead field.
+   */
+  async talk(id: string): Promise<ShowSessionResult> {
     const prompted = this.promptedNow(id);
-    const r = await this.deps.launcher.resume(id, 'answer', text.trim());
-    if (r.resumed) {
-      this.deps.refresh();
-      await answerQuestion(this.deps.backend, id, text);
-      await this.stamp(id, 'answer', prompted);
-    }
-    return r;
-  }
-
-  /** Send back…: resume the session of a Ready-to-merge bead with new instructions; verify runs again when it exits. */
-  async sendBack(id: string, text: string): Promise<ResumeResult> {
-    const prompted = this.promptedNow(id);
-    const r = await this.deps.launcher.resume(id, 'sendBack', text.trim());
-    if (r.resumed) {
-      this.deps.refresh();
-      await recordHumanNote(this.deps.backend, id, SEND_BACK_HEADING, text, 'instructions');
-      await this.stamp(id, 'send-back', prompted);
+    const r = await this.deps.launcher.showSession(id);
+    if (r.shown) {
+      await this.stamp(id, 'talk', prompted);
     }
     return r;
   }
@@ -508,19 +474,22 @@ export class DispatchActions {
 
   /**
    * Reject with reason… (the decision screen, bw-jmqz.5): records `review_rejection` (the bead's
-   * [review] criteria, the reason, who and when) before resuming the session, so a rejection is
-   * recorded, not only sent back (amends "One gate, two runners", bw-nqdy). An empty reason is
-   * refused before anything is written. Resuming is the same path as Send back…: the session's own
-   * `sendBack` resume, which only a `dispatch-needs-merge` bead offers.
+   * [review] criteria, the reason, who and when) and the reason in its notes, so a rejection is
+   * recorded (amends "One gate, two runners", bw-nqdy); then behaves as Talk (bw-eptd.7): the
+   * session comes forward for the human to say what to change. An empty reason, or a bead that is
+   * not ready to merge, is refused before anything is written.
    */
   async reject(id: string, reason: string): Promise<RejectResult> {
     const { backend } = this.deps;
     const prompted = this.promptedNow(id);
     const trimmed = reason.trim();
     if (trimmed === '') {
-      return { resumed: false, reason: 'empty-text', message: 'Reject needs a reason' };
+      return { rejected: false, reason: 'empty-text', message: 'Reject needs a reason' };
     }
     const before = await backend.show(id);
+    if (!(before.labels ?? []).includes(LABEL_NEEDS_MERGE)) {
+      return { rejected: false, reason: 'not-ready', message: `${id} is not ready to merge (no ${LABEL_NEEDS_MERGE} label), so there is nothing to reject` };
+    }
     const criteria = reviewCriteriaOf(before.acceptanceCriteria);
     const by = this.deps.reviewer?.() ?? os.userInfo().username;
     const at = new Date().toISOString();
@@ -535,13 +504,11 @@ export class DispatchActions {
     if (readBack.reason !== trimmed || typeof readBack.by !== 'string' || typeof readBack.at !== 'string') {
       throw new BackendError('bad-output', `${id} has no ${META_REVIEW_REJECTION} read back after Reject`);
     }
-    const r = await this.deps.launcher.resume(id, 'sendBack', trimmed);
-    if (r.resumed) {
-      this.deps.refresh();
-      await recordHumanNote(this.deps.backend, id, SEND_BACK_HEADING, trimmed, 'instructions');
-      await this.stamp(id, 'reject', prompted);
-    }
-    return r;
+    await recordHumanNote(backend, id, SEND_BACK_HEADING, trimmed, 'reason');
+    await this.stamp(id, 'reject', prompted);
+    this.deps.refresh();
+    const shown = await this.deps.launcher.showSession(id);
+    return shown.shown ? { rejected: true, shown: true } : { rejected: true, shown: false, message: shown.message };
   }
 
   /**
@@ -613,12 +580,26 @@ export class DispatchActions {
    * offered, i.e. `dispatch-running`/`dispatch-retrying`, not live past grace, with no fresh handoff. Verify records `failed` ("no handoff")
    * and the normal one retry resumes the session; a bead with a fresh handoff is verified. Re-reads the bead; refuses what the model
    * does not offer (it went live, or moved on). Also verifies, whatever its label, a bead the re-read says is owed a verify
-   * (`verifyOwed`: a handoff since its last verify, bw-bzdf) -- the verify the reconciler runs once its grace is out. Writes nothing itself.
+   * (`verifyOwed`: a handoff since its last verify, bw-bzdf) -- the verify the reconciler runs once its grace is out. A bead
+   * waiting on you or ready to merge (bw-eptd.7) is re-checked as it stands, fresh handoff or not, with no session
+   * (`deps.recheck`). Writes nothing itself.
    */
   async verifyNow(id: string): Promise<VerifyNowResult> {
     const prompted = this.promptedNow(id);
     const before = await this.deps.backend.show(id);
     const labels = before.labels ?? [];
+    if (isHeld(before)) {
+      return { verified: false, reason: 'not-offered', message: `${id} is held: release the hold first` };
+    }
+    if (this.deps.recheck && before.status !== 'closed' && (waitingLabelOf(before) !== undefined || labels.includes(LABEL_NEEDS_MERGE))) {
+      await this.stamp(id, 'verify-now', prompted);
+      try {
+        await this.deps.recheck(id);
+      } finally {
+        this.deps.refresh();
+      }
+      return { verified: true };
+    }
     const owed = verifyOwed(before);
     if (!owed && !labels.includes(LABEL_RUNNING) && !labels.includes(LABEL_RETRYING)) {
       return { verified: false, reason: 'not-running', message: `${id} is not dispatch-running or dispatch-retrying any more and has no handoff since its last verify, so there is nothing to verify` };
@@ -636,26 +617,8 @@ export class DispatchActions {
   }
 
   /**
-   * Connect…: a terminal in the bead's session; changes no label or status. Refuses a bead whose own session is
-   * already shown in a terminal or a VS Code Claude window (bw-mzcx): the webview/tree menus disable Connect on
-   * these already (`beadContext.ts`'s `enablement`, `shownSuffix`), but the inspector button and the command
-   * palette have no `enablement` to read, so this is the one place every path goes through.
-   */
-  async connect(id: string): Promise<ConnectResult> {
-    if (this.deps.model()?.items.find((i) => i.id === id)?.sessionShown) {
-      return { connected: false, reason: 'session-shown', message: `${id}'s session is already open in a terminal or a VS Code Claude window` };
-    }
-    const prompted = this.promptedNow(id);
-    const r = await this.deps.launcher.connect(id);
-    if (r.connected) {
-      await this.stamp(id, 'connect', prompted);
-    }
-    return r;
-  }
-
-  /**
-   * Explain the cost (bw-uzkw.4): one `/explain-cost` investigation session on the bead, through the launcher. Refused,
-   * with Connect's own reasons, while the bead's session is shown (here, as `connect` does) or live (the launcher).
+   * Explain the cost (bw-uzkw.4): one `/explain-cost` investigation session on the bead, through the launcher. Refused
+   * while the bead's session is already shown somewhere (here) or live (the launcher): a second process on it.
    * Writes nothing: the investigation writes `cost_explanation` itself, and the panels re-read on the store's change event.
    */
   async explainCost(id: string): Promise<ExplainCostResult> {

@@ -96,13 +96,12 @@ export function askConfigJson(serverScript: string, pipe: string, deadlineMs: nu
 export const ASK_TOOL = 'mcp__bw__approve';
 
 /**
- * The permission flags for a dispatched `claude -p` session, for the first launch, a verify retry and a resume.
- * `--allowedTools` runs without an ask and `--disallowedTools` is refused without one (a deny wins); each deny
- * has a `PowerShell(...)` twin, since the model may reach for either shell. Everything else is an ask: with
- * `askConfig` (the per-session MCP config, bw-qjxw.1) it goes through `mcp__bw__approve` to VS Code; without
- * one there is no prompt tool, so a headless session is refused and an interactive one asks in its terminal.
- * `mode` is `manual` for a headless session; an interactive terminal session passes `auto` (bw-tcpd, the human overriding
- * bw-zfkb.1). The deny list applies in both. `manual`, not `dontAsk`: under `dontAsk` the prompt tool is never called (bw-pcvv E1). Build commands that are
+ * The permission flags for a dispatched session, for the first launch, a verify retry and a resume. Every Lite session
+ * is the interactive TUI (bw-eptd.7), so there is no `--mcp-config`/`--permission-prompt-tool`: an ask is asked in the
+ * session's own terminal. `--allowedTools` runs without an ask and `--disallowedTools` is refused without one (a deny
+ * wins); each deny has a `PowerShell(...)` twin, since the model may reach for either shell. `mode` is the session's
+ * `--permission-mode`: the extension passes `auto` (bw-tcpd, the human overriding bw-zfkb.1). The deny list applies
+ * whatever the mode. Build commands that are
  * not shell-inert are left out, i.e. asked, rather than quoted into the line. With `isolationSettings` (bw-ymry) the line ends
  * in `--setting-sources project,local --settings <file>`: user hooks, allow rules and CLAUDE.md stay out of the session, and a
  * non-variadic flag closes `--disallowedTools` before whatever follows (`--session-id`, `--resume`, the prompt). With
@@ -113,7 +112,6 @@ export const ASK_TOOL = 'mcp__bw__approve';
 export function dispatchPermissionFlags(
   buildCommands: string[],
   handoffScript?: string,
-  askConfig?: string,
   allowedCommands: string[] = [],
   isolationSettings?: string,
   mode: 'manual' | 'auto' = 'manual',
@@ -126,18 +124,34 @@ export function dispatchPermissionFlags(
   const twinned = (rules: string[]) => rules.flatMap((r) => (r.startsWith('Bash(') ? [r, r.replace(/^Bash\(/, 'PowerShell(')] : [r]));
   const denied = twinned(DENIED);
   const quote = (rules: string[]) => rules.map((r) => `"${r}"`).join(' ');
-  let ask = '';
-  if (askConfig !== undefined) {
-    if (!INERT.test(askConfig) || askConfig.includes('=')) {
-      throw new Error(`The ask config path is not usable on a command line: ${askConfig}`);
-    }
-    ask = ` --mcp-config "${askConfig}" --strict-mcp-config --permission-prompt-tool ${ASK_TOOL}`;
-  }
   // Omitted rather than thrown on an unusable path (bw-jhhv.1): unlike the isolation settings file (always written
   // by the extension itself), a plugin dir failing SCRIPT_PATH just means the install path has spaces -- the same
   // "left out, i.e. asked" treatment handoffScript already gets.
   const plugin = pluginDir !== undefined && SCRIPT_PATH.test(pluginDir) ? ` --plugin-dir "${pluginDir}"` : '';
-  return `--permission-mode ${mode} --allowedTools ${quote(twinned([...ALLOWED, ...handoff, ...build]))} --disallowedTools ${quote(denied)}${ask}${isolationSettings === undefined ? '' : ` ${isolationFlags(isolationSettings)}`}${plugin}`;
+  return `--permission-mode ${mode} --allowedTools ${quote(twinned([...ALLOWED, ...handoff, ...build]))} --disallowedTools ${quote(denied)}${isolationSettings === undefined ? '' : ` ${isolationFlags(isolationSettings)}`}${plugin}`;
+}
+
+/** What `liteSessionFlags` is built from: the extension's own settings and shipped files, read fresh at each launch. */
+export interface LiteSessionInputs {
+  /** `beadweaver.lite.verifyCommands`: the build/test commands a session may run. */
+  verifyCommands: string[];
+  /** The extension-shipped handoff script (absolute, forward slashes); undefined when not packaged. */
+  handoffScript?: string;
+  /** `beadweaver.lite.allowedCommands`. */
+  allowedCommands: string[];
+  /** The generated `--settings` isolation file (bw-ymry). */
+  isolationSettings?: string;
+  /** The extension-shipped plugin (bw-jhhv.1); undefined in a dev checkout that has not built one. */
+  pluginDir?: string;
+}
+
+/**
+ * The permission flags of every Lite session (bw-eptd.7): the interactive TUI in auto mode (bw-tcpd), asking in its own
+ * terminal. The one place they are composed: the extension passes them to the launcher, and the clean-install check
+ * (scripts/clean-install/run.js) probes exactly these, so the check cannot drift from what ships.
+ */
+export function liteSessionFlags(o: LiteSessionInputs): string {
+  return dispatchPermissionFlags(o.verifyCommands, o.handoffScript, o.allowedCommands, o.isolationSettings, 'auto', o.pluginDir);
 }
 
 export function parseFlags(flags: string): ParsedFlags {

@@ -15,7 +15,7 @@ import { Issue, IssueBackend } from '../backend/types';
 import { AcceptAndDeferResult, MergeResult, RejectResult, SetAsideResult } from '../dispatch/actions';
 import { customerValueFor, isFailureWait, LABEL_NEEDS_MERGE, META_MERGED_COMMIT } from '../dispatch/conventions';
 import { demoMediaOf } from '../dispatch/demoMedia';
-import { RelaunchResult, ResumeResult } from '../dispatch/launcher';
+import { ShowSessionResult } from '../dispatch/launcher';
 import { PendingActions } from '../dispatch/pendingActions';
 import { DecisionDemoItem, DecisionPanelState, renderDecisionPanel } from './decisionHtml';
 import { WhyDeps, WhyHost } from './whyHost';
@@ -27,8 +27,7 @@ export interface DecisionActions {
   merge(id: string, opts?: { review?: boolean; rating?: number; note?: string }): Promise<MergeResult>;
   reject(id: string, reason: string): Promise<RejectResult>;
   acceptAndDefer(id: string, deferred: readonly number[], reason: string): Promise<AcceptAndDeferResult>;
-  relaunch(id: string): Promise<RelaunchResult>;
-  sendBack(id: string, text: string): Promise<ResumeResult>;
+  talk(id: string): Promise<ShowSessionResult>;
   setAside(id: string): Promise<SetAsideResult>;
 }
 
@@ -38,8 +37,8 @@ export interface DecisionPanelDeps {
   /** Feedback after a button's action settles (success or refusal); the host decides how to show it. */
   report(message: string): void;
   /**
-   * Pending actions (bw-tjvp): the shared host-side registry, so Merge… and Retry mark the bead pending the
-   * instant their button fires, same as plain Merge and Verify now in `dispatchCommands.ts`. Optional,
+   * Pending actions (bw-tjvp): the shared host-side registry, so Merge… marks the bead pending the
+   * instant its button fires, same as plain Merge and Verify now in `dispatchCommands.ts`. Optional,
    * defaulting to a private instance, so a fixture exercising none of this need not supply one.
    */
   pending?: PendingActions;
@@ -90,8 +89,7 @@ const NOT_DONE: Record<string, string> = {
   merge: 'Not merged:',
   reject: 'Not rejected:',
   acceptAndDefer: 'Not queued:',
-  retry: 'Not relaunched:',
-  sendBack: 'Not sent back:',
+  talk: 'Session not shown:',
   setAside: 'Not set aside:',
 };
 
@@ -227,9 +225,10 @@ export class DecisionPanel {
           break;
         }
         case 'reject': {
+          // bw-eptd.7: the rejection is recorded, then Reject behaves as Talk -- the session comes forward.
           const r = await this.deps.actions.reject(this.id, reason);
-          if (r.resumed) {
-            this.deps.report(`${this.id} rejected and sent back.`);
+          if (r.rejected) {
+            this.deps.report(r.shown ? `${this.id} rejected; its session is open for you to say what to change.` : `${this.id} rejected, but its session was not shown: ${r.message}`);
             this.panel.dispose();
             return;
           }
@@ -246,28 +245,11 @@ export class DecisionPanel {
           this.deps.report(`Not queued: ${r.message}`);
           break;
         }
-        case 'retry': {
-          if (!this.pendingActions.start(this.id, 'retry')) {
-            break;
+        case 'talk': {
+          const r = await this.deps.actions.talk(this.id);
+          if (!r.shown) {
+            this.deps.report(`Session not shown: ${r.message}`);
           }
-          const r = await this.deps.actions.relaunch(this.id);
-          if (r.launched) {
-            this.deps.report(`${this.id} relaunched.`);
-            this.panel.dispose();
-            return;
-          }
-          this.pendingActions.fail(this.id, r.message);
-          this.deps.report(`Not relaunched: ${r.message}`);
-          break;
-        }
-        case 'sendBack': {
-          const r = await this.deps.actions.sendBack(this.id, reason);
-          if (r.resumed) {
-            this.deps.report(`${this.id} sent back.`);
-            this.panel.dispose();
-            return;
-          }
-          this.deps.report(`Not sent back: ${r.message}`);
           break;
         }
         case 'setAside': {
@@ -280,9 +262,9 @@ export class DecisionPanel {
       }
     } catch (e) {
       // A throw (a bd failure, a read-back mismatch) is reported like a refusal (bw-stnt): unreported, it was
-      // swallowed by the fire-and-forget listener and left Merge/Retry pending, so every later click was dropped.
+      // swallowed by the fire-and-forget listener and left Merge pending, so every later click was dropped.
       const message = e instanceof Error ? e.message : String(e);
-      if (m?.type === 'merge' || m?.type === 'retry') {
+      if (m?.type === 'merge') {
         this.pendingActions.fail(this.id, message);
       }
       this.deps.report(`${NOT_DONE[String(m?.type)] ?? 'Not done:'} ${message}`);

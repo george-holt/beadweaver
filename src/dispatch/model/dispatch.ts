@@ -481,6 +481,64 @@ export function activeBeadsGroupsOf(items: readonly DispatchItem[]): ActiveBeads
 }
 
 /**
+ * The three groups every view shows (bw-eptd.7, D4 in docs/decisions.md): **Working** is the system's move (queued,
+ * running, retrying, verifying, merging, parked), **Waiting on you** is yours, with a reason (`waitingOnYouReasonOf`), and
+ * **Done** is what landed (`model.landed`, closed beads, so never an item). The `dispatch-*` labels underneath are
+ * unchanged -- the merge queue and merge gate still key on `dispatch-needs-merge` -- only the presentation groups them.
+ */
+export type VisibleGroup = 'working' | 'waitingOnYou' | 'done';
+
+export const VISIBLE_GROUP_ORDER: readonly VisibleGroup[] = ['working', 'waitingOnYou', 'done'];
+
+export const VISIBLE_GROUP_LABEL: Record<VisibleGroup, string> = { working: 'Working', waitingOnYou: 'Waiting on you', done: 'Done' };
+
+/**
+ * An open item's visible group, read off `activeNodeOf` so the two cannot disagree: Queued, Working, Verifying, Merging
+ * and Parked are Working; Needs you and Ready to merge are Waiting on you. Undefined for a bead not in flight (eligible,
+ * blocked, gated, draft, deferred): the views that show the three groups leave it out, as Active Beads always has.
+ */
+export function visibleGroupOf(i: Parameters<typeof activeNodeOf>[0]): Exclude<VisibleGroup, 'done'> | undefined {
+  if (i.state === 'parked') {
+    return 'working';
+  }
+  switch (activeNodeOf(i)) {
+    case 'queued':
+    case 'working':
+    case 'verifying':
+    case 'merging':
+      return 'working';
+    case 'needsYou':
+    case 'readyToMerge':
+      return 'waitingOnYou';
+    default:
+      return undefined;
+  }
+}
+
+/** Why a bead is Waiting on you, as every view says it (bw-eptd.7): its `waiting_reason`, or `ready-to-merge` for `dispatch-needs-merge`. */
+export type WaitingOnYouReason = WaitingReason | 'ready-to-merge';
+
+/** The states a Waiting-on-you reason's bead is in (bw-eptd.7): `dispatch-waiting`'s two verb families, and Ready to merge. Each offers the same five verbs. */
+export const WAITING_STATES: readonly DispatchState[] = ['needs-input', 'failed', 'awaiting-merge'];
+
+/** The reason a Waiting-on-you item names; undefined for one that waits on you with no `waiting_reason` (a lost or stalled session, a stale claim, …). */
+export function waitingOnYouReasonOf(i: Pick<DispatchItem, 'state' | 'waitingReason'>): WaitingOnYouReason | undefined {
+  return i.state === 'awaiting-merge' ? 'ready-to-merge' : i.waitingReason;
+}
+
+/** The ids in each open visible group, in model order (bw-eptd.7). */
+export function visibleGroupsOf(items: readonly DispatchItem[]): Record<Exclude<VisibleGroup, 'done'>, string[]> {
+  const out: Record<Exclude<VisibleGroup, 'done'>, string[]> = { working: [], waitingOnYou: [] };
+  for (const i of items) {
+    const g = visibleGroupOf(i);
+    if (g !== undefined) {
+      out[g].push(i.id);
+    }
+  }
+  return out;
+}
+
+/**
  * One word and codicon per state (docs/decisions.md's §4.12 table; "one shared presentation table
  * reused by graph, inspector and trees rather than a third vocabulary"), shared by `dispatchPanelModel.ts`'s
  * inspector and `dispatchTreeModel.ts`'s trees. Words are the inspector's existing `STATE_LABEL`
@@ -534,14 +592,16 @@ function whyOf(state: DispatchState, metadata: Record<string, unknown> | undefin
 /**
  * Why a bead is Waiting on you (bw-eptd.3), one word and codicon per `waiting_reason`, shown beside the state's own
  * word on every surface (`stateWordOf`). `blocked` is never the bare word "Blocked": that names the unrelated
- * `waiting`-on-blockers state (bw-nzzt.1).
+ * `waiting`-on-blockers state (bw-nzzt.1). `ready-to-merge` (bw-eptd.7) is `dispatch-needs-merge`, which keeps its
+ * own state word, Ready to merge.
  */
-export const WAITING_REASON_PRESENTATION: Record<WaitingReason, { word: string; icon: string }> = {
+export const WAITING_REASON_PRESENTATION: Record<WaitingOnYouReason, { word: string; icon: string }> = {
   question: { word: 'Question', icon: 'question' },
   blocked: { word: 'Blocked on a decision', icon: 'debug-pause' },
   'checks-failed': { word: 'Checks failed', icon: 'error' },
   conflict: { word: 'Merge conflict', icon: 'git-compare' },
   permission: { word: 'Permission', icon: 'shield' },
+  'ready-to-merge': { word: 'Ready to merge', icon: 'git-merge' },
 };
 
 /** "Waiting on you · Question" for a waiting item; undefined for any other (bw-eptd.3). */

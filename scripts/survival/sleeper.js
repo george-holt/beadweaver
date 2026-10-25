@@ -8,8 +8,8 @@
  *   node <beadweaver>/scripts/survival/sleeper.js {id} [minutes]
  *
  * It sleeps (default 10 minutes), prints nothing, then writes a trivial `blocked` handoff through
- * scripts/dispatch/handoff.js and exits 0. The launcher spawns it through the same startProcess
- * path as a real `claude -p`, so what survives a reload is what a real session would. Run from the
+ * scripts/dispatch/handoff.js and exits 0. The launcher runs it in the bead's terminal, the
+ * same path as a real `claude` session, so what survives a reload is what a real session would. Run from the
  * bead repo or the bead's worktree; it never claims, commits, merges or closes.
  */
 

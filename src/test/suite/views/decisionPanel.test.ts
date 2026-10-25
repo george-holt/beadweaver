@@ -5,7 +5,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { Issue } from '../../../backend/types';
 import { AcceptAndDeferResult, MergeResult, RejectResult, SetAsideResult } from '../../../dispatch/actions';
-import { RelaunchResult, ResumeResult } from '../../../dispatch/launcher';
+import { ShowSessionResult } from '../../../dispatch/launcher';
 import { DecisionActions, DecisionPanel, DECISION_PANEL_VIEW_TYPE } from '../../../views/decisionPanel';
 import { WhyDeps } from '../../../views/whyHost';
 import { EXPLANATION, fakeWhy } from './costExplanationFixture';
@@ -52,19 +52,15 @@ function fakeActions(): DecisionActions & { calls: string[] } {
     },
     async reject(id, reason): Promise<RejectResult> {
       calls.push(`reject ${id} ${reason}`);
-      return { resumed: true };
+      return { rejected: true, shown: true };
     },
     async acceptAndDefer(id, deferred, reason): Promise<AcceptAndDeferResult> {
       calls.push(`acceptAndDefer ${id} ${deferred.join(',')} ${reason}`);
       return { queued: true, followUpId: 'fx-0001' };
     },
-    async relaunch(id): Promise<RelaunchResult> {
-      calls.push(`retry ${id}`);
-      return { launched: true };
-    },
-    async sendBack(id, text): Promise<ResumeResult> {
-      calls.push(`sendBack ${id} ${text}`);
-      return { resumed: true };
+    async talk(id): Promise<ShowSessionResult> {
+      calls.push(`talk ${id}`);
+      return { shown: true, resumed: false };
     },
     async setAside(id): Promise<SetAsideResult> {
       calls.push(`setAside ${id}`);
@@ -110,20 +106,20 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     assert.ok(html.includes('id="btn-merge"'), 'Merge offered');
     assert.ok(html.includes('id="btn-reject"'), 'Reject offered');
     assert.ok(html.includes('id="btn-defer"'), 'Accept and defer offered');
-    assert.ok(!html.includes('id="btn-retry"'), 'no Failed-state actions');
+    assert.ok(!html.includes('id="btn-talk"'), 'no Failed-state actions');
     assert.ok(html.includes('name="dx-rating" value="1"'), 'rating control offered');
     assert.ok(html.includes('name="dx-rating" value="5"'), 'rating goes up to 5');
     assert.ok(html.includes('id="dx-note"'), 'note field offered');
   });
 
-  test('a Failed bead renders the failed check with its detail, offers Retry, Send back and Set aside (no Take over, bw-eptd.6), and offers no Merge action', async () => {
+  test('a Failed bead renders the failed check with its detail, offers Talk and Set aside (no Retry or Send back, bw-eptd.7; no Take over, bw-eptd.6), and offers no Merge action', async () => {
     const { panel } = open(issue('bw-f', FAILED), fakeActions());
     await sleep(80);
     const html = panel.panel.webview.html;
     assert.ok(html.includes('rerun'), 'failed check named');
     assert.ok(html.includes('TypeError: boom at thing.ts:5'), 'full detail shown');
-    assert.ok(html.includes('id="btn-retry"'), 'Retry offered');
-    assert.ok(html.includes('id="btn-sendback"'), 'Send back offered');
+    assert.ok(html.includes('id="btn-talk"'), 'Talk offered');
+    assert.ok(!html.includes('id="btn-retry"') && !html.includes('id="btn-sendback"'), 'Retry and Send back are gone');
     assert.ok(!html.includes('id="btn-takeover"'), 'Take over is gone');
     assert.ok(html.includes('id="btn-setaside"'), 'Set aside offered');
     assert.ok(!html.includes('id="btn-merge"'), 'Merge not offered');
@@ -135,7 +131,7 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     await sleep(80);
     const html = panel.panel.webview.html;
     assert.ok(html.includes('not awaiting a decision'));
-    assert.ok(!html.includes('id="btn-merge"') && !html.includes('id="btn-retry"'));
+    assert.ok(!html.includes('id="btn-merge"') && !html.includes('id="btn-talk"'));
   });
 
   test('Merge queues directly, with no modal confirm, and closes the decision panel on a successful queue', async () => {
@@ -179,18 +175,17 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     assert.strictEqual(DecisionPanel.of('bw-m'), panel, 'panel stays open');
   });
 
-  test('A Retry that throws (bw-stnt) is reported and does not leave Retry pending', async () => {
+  test('Talk (bw-eptd.7) brings the session forward and keeps the panel open; a refusal is reported', async () => {
     const actions = fakeActions();
-    actions.relaunch = async (id) => {
-      actions.calls.push(`retry ${id}`);
-      throw new Error('no worktree');
-    };
     const { panel, reports } = open(issue('bw-f', FAILED), actions);
     await sleep(80);
-    await panel.handleMessage({ type: 'retry' });
-    await panel.handleMessage({ type: 'retry' });
-    assert.deepStrictEqual(actions.calls, ['retry bw-f', 'retry bw-f']);
-    assert.deepStrictEqual(reports, ['Not relaunched: no worktree', 'Not relaunched: no worktree']);
+    await panel.handleMessage({ type: 'talk' });
+    assert.deepStrictEqual(actions.calls, ['talk bw-f']);
+    assert.deepStrictEqual(reports, []);
+    assert.strictEqual(DecisionPanel.of('bw-f'), panel, 'panel stays open beside the session');
+    actions.talk = async () => ({ shown: false, reason: 'no-session', message: 'bw-f has no session' });
+    await panel.handleMessage({ type: 'talk' });
+    assert.deepStrictEqual(reports, ['Session not shown: bw-f has no session']);
   });
 
   test('Any other action that throws (bw-stnt) is reported, not swallowed', async () => {
@@ -210,12 +205,10 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     assert.deepStrictEqual(failed.reports, ['Not set aside: bd down']);
   });
 
-  test('Reject, Accept and defer, Retry and Send back also close the panel on success', async () => {
+  test('Reject and Accept and defer also close the panel on success', async () => {
     const cases: Array<{ id: string; fixture: Partial<Issue>; message: Record<string, unknown> }> = [
       { id: 'bw-r', fixture: READY, message: { type: 'reject', reason: 'nope' } },
       { id: 'bw-d', fixture: READY, message: { type: 'acceptAndDefer', deferred: [2], reason: 'later' } },
-      { id: 'bw-t', fixture: FAILED, message: { type: 'retry' } },
-      { id: 'bw-s', fixture: FAILED, message: { type: 'sendBack', reason: 'again' } },
     ];
     for (const { id, fixture, message } of cases) {
       const actions = fakeActions();
@@ -312,16 +305,17 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     }
   });
 
-  test('Failed-state buttons call Retry, Send back and Set aside; Take over is gone (bw-eptd.6)', async () => {
+  test('Failed-state buttons call Talk and Set aside; Retry, Send back (bw-eptd.7) and Take over (bw-eptd.6) are gone', async () => {
     const actions = fakeActions();
     const { panel, reports } = open(issue('bw-f', FAILED), actions);
     await sleep(80);
     await panel.handleMessage({ type: 'retry' });
     await panel.handleMessage({ type: 'sendBack', reason: 'try again' });
     await panel.handleMessage({ type: 'takeOver' });
+    await panel.handleMessage({ type: 'talk' });
     await panel.handleMessage({ type: 'setAside' });
-    assert.deepStrictEqual(actions.calls, ['retry bw-f', 'sendBack bw-f try again', 'setAside bw-f']);
-    assert.strictEqual(reports.length, 3);
+    assert.deepStrictEqual(actions.calls, ['talk bw-f', 'setAside bw-f']);
+    assert.deepStrictEqual(reports, ['bw-f set aside.']);
   });
 });
 

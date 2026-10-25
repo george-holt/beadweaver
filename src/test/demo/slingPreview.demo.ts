@@ -121,7 +121,7 @@ suite('Sling preview demo', function () {
   this.bail(true);
 
   suiteSetup(async () => {
-    assert.ok(DEMO && OUT && PORT, 'run through scripts/demo/run-decision-demo.js');
+    assert.ok(DEMO && OUT && PORT, 'run through scripts/demo/run-sling-preview-demo.js');
     const ext = vscode.extensions.getExtension('george-holt.beadweaver');
     assert.ok(ext);
     await ext.activate();

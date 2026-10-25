@@ -5,13 +5,13 @@
  * notifications fire on entries that join it. No `vscode` import, so it is unit-tested without a host.
  */
 
-import { DispatchItem, DispatchModel, NeedsYouEntry, NeedsYouKind, WAITING_REASON_PRESENTATION, waitingWordOf } from '../dispatch/model/dispatch';
+import { DispatchItem, DispatchModel, NeedsYouEntry, NeedsYouKind, WAITING_REASON_PRESENTATION, waitingOnYouReasonOf, waitingWordOf } from '../dispatch/model/dispatch';
 import { CapacityWindow } from '../dispatch/capacity';
 import type { FrictionClass, GuardFrictionAlert } from '../metrics/guardFriction';
 import { pendingLabel } from '../dispatch/pendingActions';
 import { RunawayAlert } from '../dispatch/stall';
 import { PendingAsk, toInteraction } from '../dispatch/permissionBroker';
-import { BeadNode, Icon, PendingView, shownSuffix } from './dispatchTreeModel';
+import { BeadNode, Icon, PendingView } from './dispatchTreeModel';
 import { WINDOW_DURATION_MS, projectedUtilization } from './dispatchPanelModel';
 
 export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
@@ -39,19 +39,19 @@ export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
  * bare word "Blocked" -- that word now names the unrelated `waiting`/"Blocked" Active Beads node
  * (bw-nzzt.1, absorbing bw-uwrt's naming collision). */
 export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } & Icon> = {
-  'session-lost': { label: 'Session lost', hint: 'Its terminal is gone but it still holds a slot: relaunch or set it aside', icon: 'debug-disconnect', color: 'charts.yellow' },
+  'session-lost': { label: 'Session lost', hint: 'Its terminal is gone but it still holds a slot: Talk resumes its session, or relaunch or set it aside', icon: 'debug-disconnect', color: 'charts.yellow' },
   'runner-offline': { label: 'Runner offline', hint: 'Its backend is unreachable right now: wait for it to come back, or set it aside', icon: 'debug-disconnect', color: 'charts.orange' },
-  'ended-no-handoff': { label: 'Ended without a handoff', hint: 'Its session is gone and wrote no fresh handoff: Verify now records the outcome (and resumes a failed one), or relaunch, connect, or set it aside', icon: 'debug-disconnect', color: 'charts.orange' },
+  'ended-no-handoff': { label: 'Ended without a handoff', hint: 'Its session is gone and wrote no fresh handoff: Verify now records the outcome (and resumes a failed one), or Talk, relaunch, or set it aside', icon: 'debug-disconnect', color: 'charts.orange' },
   stalled: { label: 'Stalled', hint: 'No worktree change or bead update within the stall window (dispatch.lite.stallMinutes)', icon: 'clock', color: 'charts.yellow' },
-  'session-waiting': { label: 'Waiting on you', hint: 'Its session is waiting at its prompt for you: Show session brings its terminal forward', icon: 'bell', color: 'charts.yellow' },
+  'session-waiting': { label: 'Waiting on you', hint: 'Its session is waiting at its prompt for you: Talk brings its terminal forward', icon: 'bell', color: 'charts.yellow' },
   'over-spend': { label: 'Over spend limit', hint: 'Its live session has spent past beadweaver.lite.spendAlertUsd. Nothing was stopped: Stop it, or Dismiss to be warned again at twice this amount', icon: 'credit-card', color: 'charts.orange' },
   'no-commit': { label: 'No commit', hint: 'Its session keeps working but has committed nothing for beadweaver.lite.noCommitMinutes. Nothing was stopped: Stop it, or Dismiss to be warned again at twice this long', icon: 'git-commit', color: 'charts.orange' },
-  // bw-eptd.3: one state, Waiting on you; these three kinds are its reasons' groups, and each row also names its own
-  // reason (a `failed` row may be a failed check or a conflict).
-  failed: { label: 'Waiting on you · Failed', hint: 'A check failed or the session failed, and its retries are spent: answer questions to resume its session, or connect', icon: 'error', color: 'charts.yellow' },
-  blocked: { label: 'Waiting on you · Blocked on a decision', hint: "The session reported it's blocked on a decision, not a crash: answer questions to resume its session with your choice, or connect", icon: 'debug-pause', color: 'charts.yellow' },
-  'needs-input': { label: 'Waiting on you · Question', hint: 'The session asked a question: answer questions resumes the same session', icon: 'question', color: 'charts.yellow' },
-  'awaiting-merge': { label: 'Ready to merge', hint: 'Verified, waiting for a human to merge, or send it back with new instructions', icon: 'git-merge', color: 'charts.purple' },
+  // bw-eptd.3: one state, Waiting on you; these kinds are its reasons' groups, and each row also names its own reason
+  // (a `failed` row may be a failed check or a conflict). bw-eptd.7: every reason offers the same five verbs.
+  failed: { label: 'Waiting on you · Failed', hint: 'A check failed or the session failed, and its retries are spent: Talk to its session, Verify now, Merge (naming the checks to override), Set aside or Hold', icon: 'error', color: 'charts.yellow' },
+  blocked: { label: 'Waiting on you · Blocked on a decision', hint: "The session reported it's blocked on a decision, not a crash: Talk to its session to give it your choice", icon: 'debug-pause', color: 'charts.yellow' },
+  'needs-input': { label: 'Waiting on you · Question', hint: 'The session asked a question: Talk brings its session forward to answer it there', icon: 'question', color: 'charts.yellow' },
+  'awaiting-merge': { label: 'Waiting on you · Ready to merge', hint: 'Verified, waiting for you to merge it; Talk to its session to change something first', icon: 'git-merge', color: 'charts.purple' },
   'merged-unverified': { label: 'Merged, unverified', hint: 'Merged to main, but it was not dispatch-needs-merge, so acceptance criteria were not confirmed: Confirm Merged… accepts it and closes the bead', icon: 'git-merge', color: 'charts.orange' },
   'cleanup-pending': { label: 'Cleanup pending', hint: 'Merged, but its worktree or branch is still there: remove it', icon: 'trash', color: 'charts.yellow' },
   'session-dead': { label: 'Session ended', hint: 'Claimed in a chat session that is no longer running: set it aside to release the claim', icon: 'debug-disconnect', color: 'charts.orange' },
@@ -65,13 +65,11 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
 export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'runner-offline', 'ended-no-handoff', 'over-spend', 'no-commit', 'failed', 'blocked', 'needs-input', 'awaiting-merge', 'session-dead', 'session-waiting'];
 
 /**
- * The Active Beads pane's Needs you sub-groups (bw-nzzt.1): by what the human does first, not by
- * root cause -- `stalled` and `session-lost` land in the same place even though one is a live
+ * The Active Beads pane's Waiting on you sub-groups (bw-nzzt.1; Ready to merge joined them, bw-eptd.7): by what the
+ * human does first, not by root cause -- `stalled` and `session-lost` land in the same place even though one is a live
  * process and the other a dead one, because the first move for either is the same (go look).
- * `awaiting-merge` has none: it leaves Needs you entirely for its own Active Beads node, Ready to
- * merge, so this map is never consulted for it.
  */
-export type NeedsYouFirstMove = 'answer' | 'checkOnIt' | 'tidyUp';
+export type NeedsYouFirstMove = 'answer' | 'merge' | 'checkOnIt' | 'tidyUp';
 
 export const NEEDS_YOU_FIRST_MOVE: Record<NeedsYouKind, NeedsYouFirstMove | undefined> = {
   'needs-input': 'answer',
@@ -91,11 +89,12 @@ export const NEEDS_YOU_FIRST_MOVE: Record<NeedsYouKind, NeedsYouFirstMove | unde
   'cleanup-pending': 'tidyUp',
   stale: 'tidyUp',
   'gate-label': 'tidyUp',
-  'awaiting-merge': undefined,
+  'awaiting-merge': 'merge',
 };
 
 export const FIRST_MOVE_LABEL: Record<NeedsYouFirstMove, string> = {
   answer: 'Answer',
+  merge: 'Ready to merge',
   checkOnIt: 'Check on it',
   tidyUp: 'Tidy up',
 };
@@ -202,18 +201,12 @@ export interface NeedsYouChild extends BeadNode {
   verifyLog?: string;
 }
 
-/** The rows package.json offers Connect on (bw-rdcs.8, bw-rzuv.3). */
-const CONNECT_KINDS: readonly NeedsYouKind[] = ['session-lost', 'ended-no-handoff', 'stalled', 'failed', 'blocked', 'needs-input', 'awaiting-merge'];
-
-/** A failed manual bead (no `dispatch_session`) cannot be resumed or connected to: tell the human to take over and start over (bw-rdcs.19 AC3). */
-const NO_SESSION_FAILED_HINT = 'No session to resume: take over and run /bead again, then Submit.';
+/** A failed bead with no `dispatch_session` (an old manual claim) has no session for Talk to resume (bw-rdcs.19 AC3). */
+const NO_SESSION_FAILED_HINT = 'No session to resume: Verify now re-checks it as it stands; otherwise set it aside and sling it again.';
 
 /**
- * A `session-dead` bead that Take over relabelled `dispatch-human` without anything ever actually claiming
- * it (bw-seub): the manual-submit path's failed bead has no `dispatch_session` for Take over's best-effort
- * connect to resume, so it stays genuinely unclaimed. Reuses `NO_SESSION_FAILED_HINT`'s wording (same next
- * step) rather than the default hint's "set it aside", which would only discard the finished work already
- * on the branch.
+ * A `session-dead` bead an old Take over relabelled `dispatch-human` without anything ever actually claiming it
+ * (bw-seub): it has no `dispatch_session` for Talk to resume. Reuses `NO_SESSION_FAILED_HINT`'s wording.
  */
 const NEVER_CLAIMED_HINT = NO_SESSION_FAILED_HINT;
 
@@ -247,8 +240,9 @@ function runawayDetail(a: RunawayAlert): string {
 }
 
 function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingView): NeedsYouChild {
-  // bw-eptd.3: a Waiting-on-you row shows its own reason's word and icon, whatever group it is in.
-  const reason = item.waitingReason !== undefined ? WAITING_REASON_PRESENTATION[item.waitingReason] : undefined;
+  // bw-eptd.3: a Waiting-on-you row shows its own reason's word and icon, whatever group it is in; Ready to merge is one (bw-eptd.7).
+  const reasonOf = waitingOnYouReasonOf(item);
+  const reason = reasonOf !== undefined ? WAITING_REASON_PRESENTATION[reasonOf] : undefined;
   const p = reason ? { ...PRESENTATION[entry.kind], icon: reason.icon } : PRESENTATION[entry.kind];
   const failedLike = FAILED_LIKE_KINDS.includes(entry.kind);
   const hint = failedLike && !item.hasDispatchSession ? NO_SESSION_FAILED_HINT : entry.kind === 'session-dead' && item.neverClaimed ? NEVER_CLAIMED_HINT : p.hint;
@@ -261,17 +255,16 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingVi
         : runaway
           ? ` · ${runawayText(runaway)}`
           : '';
-  // Relaunch and Connect are for a running-but-not-live bead only, so a dead retrying one (bw-rzuv.3) and a dead
-  // in-session one (bw-zsxw: still stalled, no live process/terminal -- Stop stays offered, but not Relaunch or
-  // Connect, which this state has no verb for) each get their own row kind in package.json's menus.
-  const base =
+  // Relaunch is for a running-but-not-live bead only, so a dead retrying one (bw-rzuv.3) and a dead in-session one
+  // (bw-zsxw: still stalled, no live process/terminal -- Stop stays offered, but not Relaunch) each get their own row kind.
+  const contextValue =
     entry.kind === 'ended-no-handoff' && item.state === 'retrying'
       ? 'needsyou.ended-no-handoff-retrying'
       : entry.kind === 'ended-no-handoff' && item.state === 'in-session'
         ? 'needsyou.ended-no-handoff-in-session'
         : `needsyou.${entry.kind}`;
-  const contextValue = `${base}${shownSuffix(item, CONNECT_KINDS.includes(entry.kind))}`;
-  const { description, icon, color } = pendingDescription(`P${item.priority}${note}${reason ? ` · ${waitingWordOf(item)}` : ''}`, p, pending, item.id);
+  const word = reason ? ` · ${waitingWordOf(item) ?? `Waiting on you · ${reason.word}`}` : '';
+  const { description, icon, color } = pendingDescription(`P${item.priority}${note}${word}`, p, pending, item.id);
   return {
     id: item.id,
     label: `${item.id} ${item.title}`,
@@ -329,7 +322,7 @@ export interface FirstMoveGroupNode {
   children: (NeedsYouChild | AskNode)[];
 }
 
-export const FIRST_MOVE_ORDER: readonly NeedsYouFirstMove[] = ['answer', 'checkOnIt', 'tidyUp'];
+export const FIRST_MOVE_ORDER: readonly NeedsYouFirstMove[] = ['answer', 'merge', 'checkOnIt', 'tidyUp'];
 
 /** The primary (non-`label-conflict`) `NeedsYouEntry` for each id, the one `activeNodeOf` itself resolved
  * the bead's `needsYou` bucket from -- a `label-conflict` entry is additive (`dispatch.ts`'s `needsYouOf`
@@ -346,11 +339,10 @@ function primaryKindById(model: DispatchModel): ReadonlyMap<string, NeedsYouKind
 }
 
 /**
- * The Active Beads pane's "Needs you" lifecycle node (bw-nzzt.2, the epic's design: "Answer (asking now,
- * needs-input, agent-blocked)"): `ids` is `activeBeadsGroupsOf`'s own `needsYou` bucket
- * (`dispatchTreeModel.ts`'s `activeBeadsNodes`), sub-grouped by `NEEDS_YOU_FIRST_MOVE`; pending asks are
- * folded into Answer even though their own bead is not in that bucket (a live, unstalled session reads as
- * Working, not Needs you) -- the same overlap the old Needs You tree's Asking group already tolerated
+ * The Active Beads pane's Waiting on you group (bw-eptd.7; Needs you, bw-nzzt.2): `ids` is its beads
+ * (`dispatchTreeModel.ts`'s `waitingOnYouIds`, Ready to merge included), sub-grouped by `NEEDS_YOU_FIRST_MOVE`;
+ * pending asks are folded into Answer even though their own bead is not in that bucket (a live, unstalled
+ * session reads as Working) -- the same overlap the old Needs You tree's Asking group already tolerated
  * (bw-qjxw.2), so an asking bead is never hidden waiting for its session to stall first.
  */
 export function activeBeadsNeedsYouChildren(
@@ -469,8 +461,8 @@ export function notificationText(entry: NeedsYouEntry, title: string): string {
   return `${entry.id} ${title}: ${PRESENTATION[entry.kind].label.toLowerCase()}`;
 }
 
-/** Show session (bw-eptd.2): the button a `session-waiting` notification carries; it runs `beadweaver.showSessionBead`. */
-export const SHOW_SESSION_ACTION = 'Show session';
+/** Talk (bw-eptd.7; Show session, bw-eptd.2): the button a `session-waiting` notification carries; it runs `beadweaver.showSessionBead`. */
+export const SHOW_SESSION_ACTION = 'Talk';
 
 /** The buttons a Needs-you notification offers: Show session for a session waiting on the human, none otherwise. */
 export function notificationActions(entry: NeedsYouEntry): string[] {

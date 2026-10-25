@@ -8,8 +8,7 @@
  *   node scripts/demo/run-terminal-sessions-demo.js [path-to-bw-demo]
  *
  * Resets bw-demo (scripts/seed-bw-demo.js: DESTROYS its beads, bead branches and worktrees), then opens it in a
- * downloaded VS Code with this extension and a throwaway profile whose beadweaver.lite.sessionMode is `terminal`
- * (bw-zfkb.2) and whose beadweaver.lite.sessionCommand runs scripts/demo/fake-terminal-session.js with the
+ * downloaded VS Code with this extension and a throwaway profile whose beadweaver.lite.sessionCommand runs scripts/demo/fake-terminal-session.js with the
  * launcher's real {permissions} flags. The extension-host script src/test/demo/terminalSessions.demo.ts drives
  * it and writes docs/demos/terminal-sessions/ (screenshots, walkthrough.md, recording.mp4 at window resolution).
  * Only Claude Code is replaced by a script; see the opening note of the walkthrough.
@@ -45,7 +44,6 @@ async function main() {
     path.join(profile, 'User', 'settings.json'),
     JSON.stringify(
       {
-        'beadweaver.lite.sessionMode': 'terminal',
         // A visible terminal types this line into its own shell (TerminalWindow.sendText); no `; exit`, the bead's
         // handoff (not a process exit) ends the session (bw-zfkb.3), and the script waits on stdin for `/exit`.
         'beadweaver.lite.sessionCommand': `node "${fake}" {id} {permissions} --log "${sessionLog}"`,

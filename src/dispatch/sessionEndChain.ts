@@ -19,7 +19,8 @@ import { InFlightGuard } from './reconciler';
 import { retryFailedVerify } from './retry';
 import { finishSession } from './sessionExit';
 import type { SessionExit } from './sessions';
-import { gitVerifyWorkspace, verifyFinishedSession } from './verifyWorkspace';
+import type { VerifyWorkspace } from './verify';
+import { gitVerifyWorkspace, recheckBead, verifyFinishedSession } from './verifyWorkspace';
 import { claudeConfigDir, transcriptPath } from '../views/sessionOutput';
 
 export interface SessionEndChainDeps {
@@ -48,6 +49,8 @@ export interface SessionEndChainDeps {
   requestRefresh(): void;
   /** One line per in-flight collision (InFlightGuard) or dropped error. */
   log(line: string): void;
+  /** The verify workspace for a bead; defaults to the real one in its recorded worktree. Injectable for tests. */
+  workspaceFor?(issue: Issue): VerifyWorkspace | undefined;
 }
 
 /** The real verify workspace for a bead's own worktree, if it has recorded one. */
@@ -85,7 +88,7 @@ export class SessionEndChain {
       if (isHeld(await backend.show(id))) {
         return;
       }
-      const r = await verifyFinishedSession(id, backend, workspaceFor, this.deps.verifyCommands(), this.deps.events);
+      const r = await verifyFinishedSession(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events);
       if (r) {
         // A failed verify goes back to the same session first (bw-rdcs.5); a custom session command cannot be resumed, so it gets none.
         const retry = r.passed
@@ -116,6 +119,41 @@ export class SessionEndChain {
       this.deps.requestRefresh();
     }
   };
+
+  /**
+   * Verify now on a bead waiting on you or ready to merge (bw-eptd.7): re-check its current handoff and branch
+   * (`recheckBead`). No session is started or typed into, pass or fail: a failure lands Waiting on you, and Talk is
+   * how the human takes it back to the session. Shares the session end's in-flight guard, so the two never overlap.
+   */
+  recheck = (id: string): Promise<void> =>
+    this.guard
+      .run(id, async () => {
+        const backend = this.deps.backend();
+        if (!backend) {
+          return;
+        }
+        try {
+          const r = await recheckBead(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events);
+          if (r) {
+            if (!r.passed && r.label === LABEL_WAITING && r.waitingReason !== 'question') {
+              await this.deps.events.record(id, { kind: 'state', to: 'failed' });
+            }
+            const msg = `${id}: ${r.label}${r.waitingReason ? ` (${r.waitingReason})` : ''}${r.reason ? ` — ${r.reason}` : ''}`;
+            if (r.passed) {
+              this.deps.notify.info(msg);
+            } else {
+              this.deps.notify.warning(msg);
+            }
+          }
+        } catch (err) {
+          this.deps.notify.error(`Verify of ${id} failed: ${err instanceof Error ? err.message : String(err)}`);
+        } finally {
+          this.deps.requestRefresh();
+        }
+      })
+      .then(() => undefined);
+
+  private readonly workspaceFor = (issue: Issue): VerifyWorkspace | undefined => (this.deps.workspaceFor ?? workspaceFor)(issue);
 
   /**
    * `ended` is given when a session's own end triggers this (its exit, or undefined for a terminal end, is recorded

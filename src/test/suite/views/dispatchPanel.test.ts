@@ -109,7 +109,7 @@ suite('DispatchPanel', () => {
     assert.deepStrictEqual(executed, []);
   });
 
-  test('a pending ask reaches the Now tab\'s Needs you, and the page re-renders when one arrives or is answered (bw-wcyn)', async () => {
+  test('a pending ask reaches the Now tab\'s Waiting on you, and the page re-renders when one arrives or is answered (bw-wcyn)', async () => {
     const h = harness();
     let pending: PendingAsk[] = [];
     const askListeners: Array<() => void> = [];
@@ -119,7 +119,7 @@ suite('DispatchPanel', () => {
       onDidChange: (cb) => (askListeners.push(cb), () => void unsubscribed++),
     };
     const { panel } = await opened(h);
-    const askRows = () => (panel.posted?.type === 'model' ? panel.posted.view.nowView.needsYou.flatMap((g) => g.children).filter((c) => 'ask' in c) : undefined);
+    const askRows = () => (panel.posted?.type === 'model' ? panel.posted.view.nowView.waitingOnYou.flatMap((g) => g.children).filter((c) => 'ask' in c) : undefined);
     assert.deepStrictEqual(askRows(), []);
     pending = [{ beadId: 'bw-r1', sessionId: 's1', toolUseId: 'tu-1', toolName: 'AskUserQuestion', input: { questions: [{ question: 'Which way?' }] } }];
     askListeners.forEach((l) => l());
@@ -164,11 +164,10 @@ suite('DispatchPanel', () => {
     };
     await run('bw-lost', 'relaunch');
     await run('bw-lost', 'setAside');
-    await run('bw-input', 'answer');
+    await run('bw-input', 'talk');
+    await run('bw-input', 'verifyNow');
     await run('bw-merge', 'merge');
     await run('bw-merge', 'mergeReview');
-    await run('bw-merge', 'sendBack');
-    await run('bw-lost', 'connect');
     await run('bw-run', 'viewOutput');
     await run('bw-merge', 'openDiff');
     await run('bw-noac', 'openDetails');
@@ -176,11 +175,10 @@ suite('DispatchPanel', () => {
     assert.deepStrictEqual(executed, [
       { command: 'beadweaver.relaunchBead', args: ['bw-lost'] },
       { command: 'beadweaver.setAsideBead', args: ['bw-lost'] },
-      { command: 'beadweaver.answerQuestion', args: ['bw-input'] },
+      { command: 'beadweaver.showSessionBead', args: ['bw-input'] },
+      { command: 'beadweaver.verifyNowBead', args: ['bw-input'] },
       { command: 'beadweaver.mergeBead', args: ['bw-merge'] },
       { command: 'beadweaver.mergeReviewBead', args: ['bw-merge'] },
-      { command: 'beadweaver.sendBackBead', args: ['bw-merge'] },
-      { command: 'beadweaver.connectBead', args: ['bw-lost'] },
       { command: 'beadweaver.viewOutputBead', args: ['bw-run'] },
       { command: 'beadweaver.diffBead', args: ['bw-merge'] },
       { command: 'beadweaver.openBead', args: ['bw-noac'] },

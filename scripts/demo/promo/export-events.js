@@ -11,9 +11,8 @@
  * eight kinds the footage contract names (video/src/lib/events.ts EVENT_KINDS): dispatched, running, needs-input,
  * conflict, conflict-resolved, verify-pass, verify-fail, merged.
  *
- * `running` has no signal of its own: the launcher only records `sling` after the terminal or background
- * process has already been started (src/dispatch/launcher.ts recordSling runs after `terminals.open` /
- * `startProcess`), so by the time it is recorded the session is already running. There is nothing more precise
+ * `running` has no signal of its own: the launcher only records `sling` after the session's terminal has
+ * already been started (src/dispatch/launcher.ts recordSling runs after `terminals.open`), so by the time it is recorded the session is already running. There is nothing more precise
  * to measure (no instrumentation inside the session process), so `running` is derived from `sling` at the same
  * instant as `dispatched`, rather than adding a second launcher event that would just repeat the same timestamp.
  * `state` events to `needs-merge` and `failed` are not in the contract's eight kinds and are dropped; every

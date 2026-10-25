@@ -166,7 +166,7 @@ test('parseRunArgs: no path means a fresh workspace; a path, --keep and --out ar
 
 test('no automated runner or npm script defaults to ~/source/bw-demo, or to a fixed debug port', () => {
   const read = (rel) => fs.readFileSync(path.join(__dirname, rel), 'utf8');
-  for (const rel of ['demo/run-lite-v0.js', 'demo/run-ask-demo.js', 'demo/run-beads-ui-demo.js', 'demo/run-unattended-demo.js', 'demo/run-review-demo.js', 'demo/run-extest.js', 'clean-install/run.js']) {
+  for (const rel of ['demo/run-lite-v0.js', 'demo/run-beads-ui-demo.js', 'demo/run-unattended-demo.js', 'demo/run-review-demo.js', 'demo/run-extest.js', 'clean-install/run.js']) {
     const src = read(rel);
     assert.doesNotMatch(src, /homedir\(\)\s*,\s*'source'\s*,\s*'bw-demo'/, `${rel} does not default to the shared workspace`);
     assert.doesNotMatch(src, /\bDEBUG_PORT\s*=\s*\d+/, `${rel} has no fixed debug port`);

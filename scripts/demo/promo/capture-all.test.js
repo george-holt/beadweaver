@@ -35,8 +35,9 @@ function writeTake(dir, { shot = 2, events = EVENTS[shot], zoomed = true, topmos
 
 const byName = (checks) => Object.fromEntries(checks.map((c) => [c.name, c]));
 
-test('SHOTS are 2, 3, 4, 5, 7 and 8, each with its runner', () => {
-  assert.deepStrictEqual(SHOTS.map((s) => s.shot), [2, 3, 4, 5, 7, 8]);
+// Shot 4 (a live ask answered in the Ask form) is retired with the one-answer box (bw-eptd.7).
+test('SHOTS are 2, 3, 5, 7 and 8, each with its runner', () => {
+  assert.deepStrictEqual(SHOTS.map((s) => s.shot), [2, 3, 5, 7, 8]);
   for (const s of SHOTS) assert.ok(fs.existsSync(path.join(__dirname, s.runner)), s.runner);
 });
 

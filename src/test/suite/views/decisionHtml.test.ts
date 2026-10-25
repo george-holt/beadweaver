@@ -76,7 +76,8 @@ suite('decisionHtml (bw-ypkh.2): Merge as the primary action, state words instea
     for (const tag of buttons) {
       assert.ok(/class="btn-(primary|secondary)"/.test(tag), `button carries a token class: ${tag}`);
     }
-    assert.strictEqual(buttons.filter((b) => b.includes('btn-primary')).length, 0, 'no primary button on the Stuck screen');
+    // bw-eptd.7: Talk is the Stuck screen's one primary action (Retry and Send back were secondary, and are gone).
+    assert.deepStrictEqual(buttons.filter((b) => b.includes('btn-primary')).map((b) => /id="([^"]+)"/.exec(b)?.[1]), ['btn-talk']);
 
     assert.ok(!html.includes('in_progress'), 'no raw status id');
     assert.ok(!html.includes('dispatch-failed'), 'no raw dispatch label');

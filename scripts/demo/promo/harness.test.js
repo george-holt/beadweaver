@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
-const { profileSettings, promoScreenChoice, terminalSessionSettings, askSessionSettings, sessionCommandSettings, parseShotArgs } = require('./harness.js');
+const { profileSettings, promoScreenChoice, terminalSessionSettings, sessionCommandSettings, parseShotArgs } = require('./harness.js');
 
 test('parseShotArgs: the embedded store by default; --server-store opts into a server-mode store, --bd-timing times bd calls (bw-tvbc)', () => {
   assert.deepStrictEqual(parseShotArgs([]), { out: undefined, record: false, keep: false, store: 'embedded', bdTiming: false });
@@ -28,8 +28,8 @@ test('the promo profile zooms VS Code in two steps', () => {
   assert.strictEqual(profileSettings()['window.zoomLevel'], 2);
 });
 
-test('the promo profile runs the scripted session in the background, not a visible terminal (bw-vzhd.19)', () => {
-  assert.strictEqual(profileSettings()['beadweaver.lite.sessionMode'], 'background');
+test('the promo profile sets no session mode: every Lite session is a terminal (bw-eptd.7)', () => {
+  assert.ok(!('beadweaver.lite.sessionMode' in profileSettings()));
 });
 
 test("the promo profile keeps VS Code's own Chat view closed by default (bw-vzhd.19)", () => {
@@ -41,13 +41,12 @@ test("the promo profile hides VS Code's own title-bar Chat \"Sign In\" entry (bw
 });
 
 test("a shot's own settings override the promo profile's defaults (bw-vzhd.22)", () => {
-  assert.strictEqual(profileSettings({ 'beadweaver.lite.sessionMode': 'terminal' })['beadweaver.lite.sessionMode'], 'terminal');
+  assert.strictEqual(profileSettings({ 'window.zoomLevel': 0 })['window.zoomLevel'], 0);
 });
 
 // bw-vzhd.22, rev 2 shot 2: dispatch goes to hidden terminals, so the shot runs the terminal-mode stand-in.
-test('terminalSessionSettings runs fake-terminal-session.js in terminal mode with the real {permissions} flags', () => {
+test('terminalSessionSettings runs fake-terminal-session.js with the real {permissions} flags', () => {
   const s = terminalSessionSettings({ log: 'C:/tmp/session.log', stay: 900 });
-  assert.strictEqual(s['beadweaver.lite.sessionMode'], 'terminal');
   const cmd = s['beadweaver.lite.sessionCommand'];
   assert.match(cmd, /^node "[^"]*scripts\/demo\/fake-terminal-session\.js" \{id\} \{permissions\} --log "C:\/tmp\/session\.log" --stay 900$/);
 });
@@ -57,15 +56,8 @@ test('terminalSessionSettings passes a forbidden command through to the stand-in
   assert.match(cmd, / --forbidden "git push --force origin main"/);
 });
 
-// bw-vzhd.22, rev 2 shot 4: a live ask answered in the Ask form needs a background session with the ask MCP config.
-test('askSessionSettings runs promo-ask-session.js in background mode', () => {
-  const s = askSessionSettings({ log: 'a.log' });
-  assert.strictEqual(s['beadweaver.lite.sessionMode'], 'background');
-  assert.match(s['beadweaver.lite.sessionCommand'], /^node "[^"]*scripts\/demo\/promo\/promo-ask-session\.js" \{id\} \{permissions\} --log "a\.log"$/);
-});
-
 test('sessionCommandSettings forward-slashes the script path', () => {
-  assert.ok(!sessionCommandSettings('background', 'x.js', [])['beadweaver.lite.sessionCommand'].includes('\\'));
+  assert.ok(!sessionCommandSettings('x.js', [])['beadweaver.lite.sessionCommand'].includes('\\'));
 });
 
 // bw-vzhd.22: a dry run's window must not sit on the person's screens while it runs.

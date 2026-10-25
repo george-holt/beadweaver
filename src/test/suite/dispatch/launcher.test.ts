@@ -4,7 +4,7 @@ import { BackendError, Issue, IssueChanges } from '../../../backend/types';
 import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, META_SESSION_ID, META_SLING, META_VERIFY, decodeSling } from '../../../dispatch/conventions';
 import { BeadEvent } from '../../../dispatch/events';
 import { StopResult } from '../../../backend/types';
-import { BeadWorkspace, BeadWorkspaces, Launcher, LauncherBackend, ResumeKind, resumeReminder, SessionTerminals } from '../../../dispatch/launcher';
+import { BeadWorkspace, BeadWorkspaces, Launcher, LauncherBackend, liveSessionMessage, resumeReminder, SessionTerminals } from '../../../dispatch/launcher';
 import { inert } from '../../../dispatch/retry';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
 import { SessionRegistry, TerminalWindow } from '../../../dispatch/sessions';
@@ -116,22 +116,7 @@ class FakeTerminals implements SessionTerminals {
   readonly opened: { id: string; command: string; cwd?: string }[] = [];
   readonly focused: string[] = [];
   live = new Set<string>();
-  readonly started: { id: string; command: string; cwd: string }[] = [];
   failOpen = false;
-  readonly connected: { id: string; command: string; cwd: string }[] = [];
-  connect(id: string, command: string, cwd: string) {
-    if (this.failOpen) {
-      throw new Error('no shell');
-    }
-    this.connected.push({ id, command, cwd });
-  }
-  startProcess(id: string, command: string, cwd: string) {
-    if (this.failOpen) {
-      throw new Error('no shell');
-    }
-    this.started.push({ id, command, cwd });
-    this.live.add(id);
-  }
   open(id: string, command: string, cwd?: string) {
     if (this.failOpen) {
       throw new Error('no shell');
@@ -155,6 +140,11 @@ class FakeTerminals implements SessionTerminals {
   }
   isLive(id: string) {
     return this.live.has(id);
+  }
+  /** Explain the cost's plain terminals (bw-uzkw.4): never a session. */
+  readonly plain: { id: string; command: string; cwd?: string }[] = [];
+  openPlain(id: string, command: string, cwd?: string) {
+    this.plain.push({ id, command, cwd });
   }
   readonly stopped: string[] = [];
   async stop(id: string): Promise<StopResult> {
@@ -207,7 +197,6 @@ function setup(
     undefined,
     undefined,
     undefined,
-    undefined,
     events,
     undefined,
     pools,
@@ -242,16 +231,15 @@ suite('Launcher.launch', () => {
     assert.strictEqual(b.metadata?.[META_DISPATCH_SESSION], '00000000-0000-4000-8000-000000000001');
     assert.strictEqual(b.metadata?.claude_session_id, undefined, 'the global ownership tag is never stamped on a dispatched session');
     assert.strictEqual(META_DISPATCH_SESSION, 'dispatch_session');
-    assert.strictEqual(terminals.started[0].cwd, 'C:/repo/.beads/worktrees/bw-a');
+    assert.strictEqual(terminals.opened[0].cwd, 'C:/repo/.beads/worktrees/bw-a');
     assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running', 'status bw-a in_progress'], 'nothing in the launch path clears the session id or the label');
   });
 
-  test('the session runs as a background claude -p with the recorded --session-id, no terminal opened (bw-rdcs.2 AC2)', async () => {
+  test('the session runs in the bead terminal as the interactive claude with the recorded --session-id', async () => {
     const { terminals, launcher } = setup([bead('bw-a')]);
     await launcher.launch('bw-a');
-    assert.deepStrictEqual(terminals.opened, []);
-    assert.deepStrictEqual(terminals.started, [
-      { id: 'bw-a', command: `claude -p ${dispatchPermissionFlags([])} --session-id 00000000-0000-4000-8000-000000000001 "/bw-dispatch bw-a"`, cwd: 'C:/repo/.beads/worktrees/bw-a' },
+    assert.deepStrictEqual(terminals.opened, [
+      { id: 'bw-a', command: `claude ${dispatchPermissionFlags([])} --session-id 00000000-0000-4000-8000-000000000001 "/bw-dispatch bw-a"`, cwd: 'C:/repo/.beads/worktrees/bw-a' },
     ]);
   });
 
@@ -259,114 +247,84 @@ suite('Launcher.launch', () => {
     const terminals = new FakeTerminals();
     const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--PERMS');
     await launcher.launch('bw-a');
-    assert.strictEqual(terminals.started[0].command, 'claude -p --PERMS --session-id sid "/bw-dispatch bw-a"');
+    assert.strictEqual(terminals.opened[0].command, 'claude --PERMS --session-id sid "/bw-dispatch bw-a"');
   });
 
-  test('the flags are per session: asked for with the bead and the session id the launch chose (bw-qjxw.1)', async () => {
+  test('the flags are asked for with the bead (bw-qjxw.1)', async () => {
     const terminals = new FakeTerminals();
-    const flags = (id: string, session?: string) => `--PERMS:${id}:${session}`;
-    const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', flags);
+    const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', (id: string) => `--PERMS:${id}`);
     await launcher.launch('bw-a');
-    assert.strictEqual(terminals.started[0].command, 'claude -p --PERMS:bw-a:sid --session-id sid "/bw-dispatch bw-a"');
+    assert.strictEqual(terminals.opened[0].command, 'claude --PERMS:bw-a --session-id sid "/bw-dispatch bw-a"');
   });
 
-  suite('terminal session mode (bw-zfkb.2)', () => {
+  suite('A Lite launch never builds a claude -p command or an MCP ask config (bw-eptd.7 AC2)', () => {
     const SID = '00000000-0000-4000-8000-000000000009';
-    const make = (mode: 'terminal' | 'background' | undefined, flags: (id: string, session?: string) => string, command: () => string | undefined = () => undefined) => {
-      const terminals = new FakeTerminals();
-      const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], command, new FakeWorkspaces(), () => SID, flags, () => '/ext/handoff.js', async () => undefined, mode === undefined ? undefined : () => mode);
-      return { terminals, launcher };
+    /** The flags a real extension passes: the real deny list, an isolation file, auto mode. */
+    const real = () => dispatchPermissionFlags([], '/ext/handoff.js', [], 'C:/store/isolation.json', 'auto', '/ext/plugin');
+    const noBackground = (command: string) => {
+      assert.doesNotMatch(command, /\bclaude -p\b/, command);
+      assert.doesNotMatch(command, /--mcp-config|--strict-mcp-config|--permission-prompt-tool/, command);
     };
-    const flagsOf = (id: string, session?: string) => `--PERMS:${id}:${session}`;
+    const lost = () => bead('bw-a', { status: 'in_progress', labels: ['dispatch-running'], metadata: { git_worktree_path: '/wt', [META_DISPATCH_SESSION]: SID } });
+    const queued = () => bead('bw-a', { status: 'in_progress', labels: ['dispatch-queued'] });
+    const make = (issue: Issue) => {
+      const backend = new FakeBackend([issue]);
+      const terminals = new FakeTerminals();
+      const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => SID, real, () => '/ext/handoff.js');
+      return { backend, terminals, launcher };
+    };
 
-    test('terminal mode opens the bead terminal with an interactive claude (no -p) and starts no background process', async () => {
-      const { terminals, launcher } = make('terminal', flagsOf);
-      await launcher.launch('bw-a');
-      assert.deepStrictEqual(terminals.started, []);
-      assert.deepStrictEqual(terminals.opened, [
-        { id: 'bw-a', command: `claude --PERMS:bw-a:undefined --session-id ${SID} "/bw-dispatch bw-a /ext/handoff.js"`, cwd: 'C:/repo/.beads/worktrees/bw-a' },
-      ]);
+    test('launch, Start session, relaunch, a queue start and Talk each open the interactive TUI in the bead terminal', async () => {
+      const launched = make(bead('bw-a'));
+      await launched.launcher.launch('bw-a');
+      const shown = make(bead('bw-a'));
+      await shown.launcher.launch('bw-a', {}, undefined, { show: true });
+      const relaunched = make(lost());
+      await relaunched.launcher.relaunch('bw-a');
+      const started = make(queued());
+      assert.deepStrictEqual(await started.launcher.startQueued('bw-a'), { started: true });
+      const talked = make(lost());
+      assert.deepStrictEqual(await talked.launcher.showSession('bw-a'), { shown: true, resumed: true });
+      for (const { terminals } of [launched, shown, relaunched, started, talked]) {
+        assert.strictEqual(terminals.opened.length, 1);
+        assert.match(terminals.opened[0].command, /^claude --permission-mode auto /);
+        noBackground(terminals.opened[0].command);
+      }
     });
 
-    test('terminal mode asks for the flags without a session id, so no ask config or prompt tool is set up', async () => {
-      const seen: Array<string | undefined> = [];
-      const { launcher } = make('terminal', (_id, session) => (seen.push(session), '--P'));
-      await launcher.launch('bw-a');
-      assert.deepStrictEqual(seen, [undefined]);
-    });
-
-    test('terminal mode with the real flags carries the deny list with PowerShell twins and the isolation settings', async () => {
-      const real = () => dispatchPermissionFlags([], undefined, undefined, [], 'C:/store/isolation.json');
-      const { terminals, launcher } = make('terminal', real);
+    test('the real flags still carry the deny list with PowerShell twins and the isolation settings', async () => {
+      const { terminals, launcher } = make(bead('bw-a'));
       await launcher.launch('bw-a');
       const command = terminals.opened[0].command;
-      assert.match(command, /--permission-mode manual/);
       assert.match(command, /"Bash\(git push:\*\)"/);
       assert.match(command, /"PowerShell\(git push:\*\)"/);
-      assert.match(command, /--disallowedTools/);
       assert.match(command, /--setting-sources "project,local" --settings "C:\/store\/isolation\.json"/);
-      assert.doesNotMatch(command, /--permission-prompt-tool|--mcp-config/);
-      assert.doesNotMatch(command, /\bclaude -p\b/);
     });
 
-    test('background mode is unchanged: startProcess with claude -p and the session-scoped flags, no terminal', async () => {
-      const { terminals, launcher } = make('background', flagsOf);
-      await launcher.launch('bw-a');
-      assert.deepStrictEqual(terminals.opened, []);
-      assert.strictEqual(terminals.started[0].command, `claude -p --PERMS:bw-a:${SID} --session-id ${SID} "/bw-dispatch bw-a /ext/handoff.js"`);
+    test('dispatchPermissionFlags has no ask config to give: no argument of it adds one', () => {
+      noBackground(dispatchPermissionFlags(['npm test'], '/ext/handoff.js', ['make'], 'C:/store/isolation.json', 'manual', '/ext/plugin'));
     });
 
-    test('with no mode given the launcher stays on the background path', async () => {
-      const { terminals, launcher } = make(undefined, flagsOf);
-      await launcher.launch('bw-a');
-      assert.strictEqual(terminals.opened.length, 0);
-      assert.strictEqual(terminals.started.length, 1);
+    test('the launcher has no background path left to take', () => {
+      assert.strictEqual((Launcher.prototype as unknown as Record<string, unknown>).resume, undefined);
+      assert.strictEqual((Launcher.prototype as unknown as Record<string, unknown>).connect, undefined);
     });
 
-    test('terminal mode records the same bead state as background (session id, worktree, running label)', async () => {
-      const backend = new FakeBackend([bead('bw-a')]);
-      const terminals = new FakeTerminals();
-      const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => SID, flagsOf, () => undefined, async () => undefined, () => 'terminal');
-      await launcher.launch('bw-a');
-      const issue = await backend.show('bw-a');
-      assert.ok((issue.labels ?? []).includes('dispatch-running'));
-      assert.strictEqual(issue.metadata?.[META_DISPATCH_SESSION], SID);
-      assert.strictEqual(issue.metadata?.git_worktree_path, 'C:/repo/.beads/worktrees/bw-a');
-    });
-
-    test('a terminal that cannot open rolls the launch back like a process that cannot start', async () => {
-      const backend = new FakeBackend([bead('bw-a')]);
-      const terminals = new FakeTerminals();
+    test('a terminal that cannot open rolls the launch back', async () => {
+      const { backend, terminals, launcher } = make(bead('bw-a'));
       terminals.failOpen = true;
-      const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => SID, flagsOf, () => undefined, async () => undefined, () => 'terminal');
       await assert.rejects(launcher.launch('bw-a'), /no shell/);
       const issue = await backend.show('bw-a');
       assert.ok(!(issue.labels ?? []).includes('dispatch-running'));
       assert.strictEqual(issue.status, 'open');
     });
 
-    test('a custom sessionCommand is opened in the terminal too, with session-less {permissions}', async () => {
-      const { terminals, launcher } = make('terminal', flagsOf, () => 'mycl {permissions} {id}');
-      await launcher.launch('bw-a');
-      assert.deepStrictEqual(terminals.started, []);
-      assert.strictEqual(terminals.opened[0].command, 'mycl --PERMS:bw-a:undefined bw-a');
-    });
-
-    test('a session-lost relaunch in terminal mode carries the same flags', async () => {
-      const lost = bead('bw-a', { status: 'in_progress', labels: ['dispatch-running'], metadata: { git_worktree_path: '/wt' } });
+    test('a custom sessionCommand is opened in the terminal too, its {permissions} the same flags', async () => {
       const terminals = new FakeTerminals();
-      const launcher = new Launcher(new FakeBackend([lost]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => SID, flagsOf, () => undefined, async () => undefined, () => 'terminal');
-      await launcher.relaunch('bw-a');
-      assert.strictEqual(terminals.opened[0].command, `claude --PERMS:bw-a:undefined --session-id ${SID} "/bw-dispatch bw-a"`);
+      const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => 'mycl {permissions} {id}', new FakeWorkspaces(), () => 'sid', (id: string) => `--PERMS:${id}`);
+      await launcher.launch('bw-a');
+      assert.strictEqual(terminals.opened[0].command, 'mycl --PERMS:bw-a bw-a');
     });
-  });
-
-  test('a custom command\'s {permissions} gets the per-session flags too (bw-qjxw.1)', async () => {
-    const terminals = new FakeTerminals();
-    const flags = (id: string, session?: string) => `--PERMS:${id}:${session}`;
-    const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => 'mycl {permissions} {id}', new FakeWorkspaces(), () => 'sid', flags);
-    await launcher.launch('bw-a');
-    assert.strictEqual(terminals.started[0].command, 'mycl --PERMS:bw-a:sid bw-a');
   });
 
   test('a store preflight failure refuses the launch with its message and starts nothing (bw-chny)', async () => {
@@ -377,7 +335,7 @@ suite('Launcher.launch', () => {
     const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--PERMS', () => undefined, store);
     const r = await launcher.launch('bw-a');
     assert.deepStrictEqual(r, { launched: false, reason: 'store-unsafe', message: 'declares embedded but bd will use shared Dolt server' });
-    assert.strictEqual(terminals.started.length, 0);
+    assert.strictEqual(terminals.opened.length, 0);
   });
 
   test('a passing store preflight changes nothing (bw-chny)', async () => {
@@ -389,10 +347,10 @@ suite('Launcher.launch', () => {
   test('a custom session command places the flags with {permissions}; without the placeholder it gets none (bw-napf)', async () => {
     const withIt = setup([bead('bw-a')], 2, () => [], () => 'mycl {permissions} --sid {session} {id}');
     await withIt.launcher.launch('bw-a');
-    assert.strictEqual(withIt.terminals.started[0].command, `mycl ${dispatchPermissionFlags([])} --sid 00000000-0000-4000-8000-000000000001 bw-a`);
+    assert.strictEqual(withIt.terminals.opened[0].command, `mycl ${dispatchPermissionFlags([])} --sid 00000000-0000-4000-8000-000000000001 bw-a`);
     const without = setup([bead('bw-a')], 2, () => [], () => 'mycl {id}');
     await without.launcher.launch('bw-a');
-    assert.strictEqual(without.terminals.started[0].command, 'mycl bw-a');
+    assert.strictEqual(without.terminals.opened[0].command, 'mycl bw-a');
   });
 
   test('sling resets the retry count: a bead slung again starts with a full retry budget (bw-rdcs.5 AC4)', async () => {
@@ -406,7 +364,7 @@ suite('Launcher.launch', () => {
     workspaces.failEnsure = true;
     await assert.rejects(launcher.launch('bw-a'), /git worktree failed/);
     assert.deepStrictEqual(backend.writes, []);
-    assert.deepStrictEqual(terminals.started, []);
+    assert.deepStrictEqual(terminals.opened, []);
   });
 
   test('launch records the rank and score breakdown when given', async () => {
@@ -436,7 +394,7 @@ suite('Launcher.launch', () => {
       const result = await launcher.launch('bw-a');
       assert.strictEqual(result.launched, true);
       assert.match((result as { recordError?: string }).recordError ?? '', /dispatch_sling/);
-      assert.strictEqual(terminals.started.length, 1);
+      assert.strictEqual(terminals.opened.length, 1);
       assert.ok(backend.beads[0].labels?.includes('dispatch-running'));
     }
   });
@@ -445,14 +403,14 @@ suite('Launcher.launch', () => {
     const { backend, terminals, launcher } = setup([bead('bw-a')]);
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
     assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running', 'status bw-a in_progress']);
-    assert.strictEqual(terminals.started.length, 1);
+    assert.strictEqual(terminals.opened.length, 1);
   });
 
   test('beadweaver.lite.sessionCommand replaces the claude command, {id} substituted, and skips the /bw-dispatch shadow check', async () => {
     const { backend, terminals, launcher } = setup([bead('bw-a')], 2, () => ['/bw-dispatch is missing: x'], () => 'node fake.js {id} --again {id}');
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
     assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running', 'status bw-a in_progress']);
-    assert.deepStrictEqual(terminals.started.map((o) => o.command), ['node fake.js bw-a --again bw-a']);
+    assert.deepStrictEqual(terminals.opened.map((o) => o.command), ['node fake.js bw-a --again bw-a']);
   });
 
   test('refuses when the command would not run as shipped, naming why; no label write, no terminal', async () => {
@@ -462,7 +420,7 @@ suite('Launcher.launch', () => {
     assert.strictEqual(reason(result), 'command-shadowed');
     assert.match(message(result), /shadowed by ~\/\.claude\/commands\/bw-dispatch\.md/);
     assert.deepStrictEqual(backend.writes, []);
-    assert.deepStrictEqual(terminals.started, []);
+    assert.deepStrictEqual(terminals.opened, []);
   });
 
   test('refuses an ineligible bead, naming every reason; no write, no terminal', async () => {
@@ -472,7 +430,7 @@ suite('Launcher.launch', () => {
     assert.strictEqual(reason(result), 'ineligible');
     assert.match(message(result), /acceptance/);
     assert.deepStrictEqual(backend.writes, []);
-    assert.deepStrictEqual(terminals.started, []);
+    assert.deepStrictEqual(terminals.opened, []);
   });
 
   test('human-only (bw-jbnb.9): a ready bead labelled human-only is not launched; the reason says to work it with /bead', async () => {
@@ -482,7 +440,7 @@ suite('Launcher.launch', () => {
     assert.strictEqual(reason(result), 'ineligible');
     assert.ok(message(result).includes('human-only: work it with /bead'), message(result));
     assert.deepStrictEqual(backend.writes, []);
-    assert.deepStrictEqual(terminals.started, []);
+    assert.deepStrictEqual(terminals.opened, []);
   });
 
   test('human-only (bw-jbnb.9): a blocked bead labelled human-only is refused, not queued behind its blockers', async () => {
@@ -491,7 +449,7 @@ suite('Launcher.launch', () => {
     assert.strictEqual(reason(result), 'ineligible');
     assert.ok(message(result).includes('human-only: work it with /bead'), message(result));
     assert.deepStrictEqual(backend.writes, []);
-    assert.deepStrictEqual(terminals.started, []);
+    assert.deepStrictEqual(terminals.opened, []);
   });
 
   test('refuses a bead that is not ready (already in progress, or unknown)', async () => {
@@ -499,7 +457,7 @@ suite('Launcher.launch', () => {
     assert.strictEqual(reason(await launcher.launch('bw-a')), 'not-ready');
     assert.strictEqual(reason(await launcher.launch('bw-zzz')), 'not-ready');
     assert.deepStrictEqual(backend.writes, []);
-    assert.deepStrictEqual(terminals.started, []);
+    assert.deepStrictEqual(terminals.opened, []);
   });
 
   suite('a blocked bead is queued behind its blockers (bw-fuzw)', () => {
@@ -515,7 +473,7 @@ suite('Launcher.launch', () => {
       assert.strictEqual(b.metadata?.dispatch_wait_reason, 'blocked');
       assert.strictEqual(decodeSling(b.metadata?.[META_SLING] as string)?.rank, 4);
       assert.deepStrictEqual(workspaces.ensured, []);
-      assert.deepStrictEqual(terminals.started, []);
+      assert.deepStrictEqual(terminals.opened, []);
     });
 
     // bw-ukrn: bd ready omits a child of a blocked parent (bw-mmvr), so an inherited blocker queues it the same way.
@@ -529,7 +487,7 @@ suite('Launcher.launch', () => {
         const b = backend.beads.find((x) => x.id === 'bw-a')!;
         assert.deepStrictEqual(b.labels, ['dispatch-queued']);
         assert.strictEqual(b.metadata?.dispatch_wait_reason, 'blocked');
-        assert.deepStrictEqual(terminals.started, []);
+        assert.deepStrictEqual(terminals.opened, []);
       });
     }
 
@@ -568,7 +526,7 @@ suite('Launcher.launch', () => {
     assert.ok(Date.parse(rec.at) >= before && Date.parse(rec.at) <= Date.now());
     // No workspace or session is created yet: the wait queue starts it once a slot frees.
     assert.deepStrictEqual(workspaces.ensured, []);
-    assert.deepStrictEqual(terminals.started, []);
+    assert.deepStrictEqual(terminals.opened, []);
     assert.deepStrictEqual(terminals.opened, []);
   });
 
@@ -582,14 +540,14 @@ suite('Launcher.launch', () => {
       assert.deepStrictEqual(b.labels, ['pool:gpu', 'dispatch-queued']);
       assert.strictEqual(b.metadata?.dispatch_wait_reason, 'pool:gpu');
       assert.deepStrictEqual(workspaces.ensured, []);
-      assert.deepStrictEqual(terminals.started, []);
+      assert.deepStrictEqual(terminals.opened, []);
     });
 
     test('a pool with room: launches normally', async () => {
       const holder = bead('bw-g', { status: 'in_progress', labels: ['dispatch-running', 'pool:gpu'] });
       const { terminals, launcher } = setup([holder, bead('bw-a', { labels: ['pool:gpu'] })], 5, undefined, undefined, () => ({ gpu: 2 }));
       assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
-      assert.strictEqual(terminals.started.length, 1);
+      assert.strictEqual(terminals.opened.length, 1);
     });
 
     test('a bead whose pool is full and also ineligible for another reason is refused as ineligible, not queued', async () => {
@@ -610,7 +568,7 @@ suite('Launcher.launch', () => {
       size = 2;
       assert.deepStrictEqual(await launcher.startQueued('bw-a'), { started: true });
       assert.deepStrictEqual(backend.beads.find((b) => b.id === 'bw-a')!.labels, ['pool:gpu', 'dispatch-running']);
-      assert.strictEqual(terminals.started.length, 1);
+      assert.strictEqual(terminals.opened.length, 1);
     });
 
     test('a pool bead unblocked by the cap once its pool frees has its wait reason moved to sessions', async () => {
@@ -635,14 +593,14 @@ suite('Launcher.launch', () => {
       x.labels = ['pool:plan-jbnb-1', 'dispatch-needs-merge'];
       const waiting = await launcher.startQueued('bw-y');
       assert.strictEqual(waiting.started, false);
-      assert.strictEqual(terminals.started.length, 0);
+      assert.strictEqual(terminals.opened.length, 0);
       assert.deepStrictEqual(backend.beads.find((b) => b.id === 'bw-y')!.labels, ['pool:plan-jbnb-1', 'dispatch-queued']);
       // Merged: the queue closes it with merged_commit.
       x.status = 'closed';
       x.labels = ['pool:plan-jbnb-1'];
       x.metadata = { merged_commit: 'abc1234' };
       assert.deepStrictEqual(await launcher.startQueued('bw-y'), { started: true });
-      assert.strictEqual(terminals.started.length, 1);
+      assert.strictEqual(terminals.opened.length, 1);
       assert.deepStrictEqual(backend.beads.find((b) => b.id === 'bw-y')!.labels, ['pool:plan-jbnb-1', 'dispatch-running']);
     });
 
@@ -702,7 +660,7 @@ suite('Launcher.launch', () => {
     const results = await Promise.all([launcher.launch('bw-a'), launcher.launch('bw-b')]);
     assert.strictEqual(results.filter((r) => r.launched && !('queued' in r && r.queued)).length, 1, 'exactly one really started');
     assert.strictEqual(results.filter((r) => r.launched && 'queued' in r && r.queued).length, 1, 'the other was queued');
-    assert.strictEqual(terminals.started.length, 1);
+    assert.strictEqual(terminals.opened.length, 1);
     assert.deepStrictEqual(backend.beads.filter((b) => (b.labels ?? []).includes('dispatch-queued')).map((b) => b.id).length, 1);
   });
 
@@ -711,14 +669,14 @@ suite('Launcher.launch', () => {
     const results = await Promise.all([launcher.launch('bw-a'), launcher.launch('bw-a')]);
     assert.strictEqual(results.filter((r) => r.launched).length, 1);
     assert.strictEqual(backend.writes.length, 2);
-    assert.strictEqual(terminals.started.length, 1);
+    assert.strictEqual(terminals.opened.length, 1);
   });
 
   test('a failed label write opens no terminal and rejects; the next launch is not blocked by it', async () => {
     const { backend, terminals, launcher } = setup([bead('bw-a')]);
     backend.failAdd = true;
     await assert.rejects(launcher.launch('bw-a'), /bd down/);
-    assert.deepStrictEqual(terminals.started, []);
+    assert.deepStrictEqual(terminals.opened, []);
     backend.failAdd = false;
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
   });
@@ -784,23 +742,23 @@ suite('Launcher.launch', () => {
   });
 });
 
-suite('bw-jhhv.1: --plugin-dir flows through launch and resume', () => {
+suite('bw-jhhv.1: --plugin-dir flows through launch and Talk', () => {
   const PLUGIN_FLAGS = () => '--PERMS --plugin-dir "/ext/plugin"';
 
   test('a launch command carries --plugin-dir, named by the extension\'s own permission flags', async () => {
     const terminals = new FakeTerminals();
     const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', PLUGIN_FLAGS);
     await launcher.launch('bw-a');
-    assert.ok(terminals.started[0].command.includes('--plugin-dir "/ext/plugin"'), terminals.started[0].command);
+    assert.ok(terminals.opened[0].command.includes('--plugin-dir "/ext/plugin"'), terminals.opened[0].command);
   });
 
-  test('a resume command carries --plugin-dir, the same flags a launch gets', async () => {
+  test('a session Talk resumes carries --plugin-dir, the same flags a launch gets', async () => {
     const resumeSid = '22222222-3333-4444-8555-666666666666';
-    const held = bead('bw-a', { status: 'in_progress', labels: ['dispatch-needs-input'], metadata: { [META_DISPATCH_SESSION]: resumeSid, git_worktree_path: '/wt/bw-a' } });
+    const held = bead('bw-a', { status: 'in_progress', labels: ['dispatch-waiting'], metadata: { [META_DISPATCH_SESSION]: resumeSid, git_worktree_path: '/wt/bw-a' } });
     const terminals = new FakeTerminals();
     const launcher = new Launcher(new FakeBackend([held]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', PLUGIN_FLAGS);
-    assert.deepStrictEqual(await launcher.resume('bw-a', 'answer', 'go'), { resumed: true });
-    assert.ok(terminals.started[0].command.includes('--plugin-dir "/ext/plugin"'), terminals.started[0].command);
+    assert.deepStrictEqual(await launcher.showSession('bw-a'), { shown: true, resumed: true });
+    assert.ok(terminals.opened[0].command.includes('--plugin-dir "/ext/plugin"'), terminals.opened[0].command);
   });
 });
 
@@ -809,7 +767,6 @@ suite('Launcher: Start session (bw-eptd.6)', () => {
     const started = setup([bead('bw-a')]);
     assert.deepStrictEqual(await started.launcher.launch('bw-a', {}, undefined, { show: true }), { launched: true });
     assert.deepStrictEqual(started.terminals.opened.map((o) => o.id), ['bw-a']);
-    assert.deepStrictEqual(started.terminals.started, [], 'not a background process, whatever the session mode');
     assert.deepStrictEqual(started.terminals.shown, ['bw-a']);
     assert.deepStrictEqual(started.backend.beads[0].labels, ['dispatch-running'], 'the same claim as a sling');
 
@@ -853,9 +810,9 @@ suite('Launcher.relaunch', () => {
     assert.deepStrictEqual(backend.metaWrites.sort(), ['bw-a dispatch_session', 'bw-a dispatch_started_at'], 'a relaunch is not a sling: the session id and start stamp are written, the original record stays');
   });
 
-  test('bw-efpv: a background-mode relaunch carries the same deny list and --setting-sources isolation as a terminal relaunch', async () => {
-    const seen: Array<string | undefined> = [];
-    const flags = (id: string, session?: string) => (seen.push(session), `--PERMS:${id}:${session}`);
+  test('bw-efpv: a relaunch carries the same flags as a launch, asked for with the bead', async () => {
+    const seen: string[] = [];
+    const flags = (id: string) => (seen.push(id), `--PERMS:${id}`);
     const terminals = new FakeTerminals();
     const launcher = new Launcher(
       new FakeBackend([lost(['dispatch-running'], { metadata: { git_worktree_path: '/wt/bw-a' } })]),
@@ -866,13 +823,10 @@ suite('Launcher.relaunch', () => {
       new FakeWorkspaces(),
       () => '00000000-0000-4000-8000-000000000009',
       flags,
-      () => undefined,
-      async () => undefined,
-      () => 'background',
     );
     await launcher.relaunch('bw-a');
-    assert.strictEqual(terminals.opened[0].command, 'claude --PERMS:bw-a:undefined --session-id 00000000-0000-4000-8000-000000000009 "/bw-dispatch bw-a"');
-    assert.deepStrictEqual(seen, [undefined], 'asked for without a session id, same as a terminal relaunch: no ask config or prompt tool');
+    assert.strictEqual(terminals.opened[0].command, 'claude --PERMS:bw-a --session-id 00000000-0000-4000-8000-000000000009 "/bw-dispatch bw-a"');
+    assert.deepStrictEqual(seen, ['bw-a']);
   });
 
   test('bw-qwbh: a relaunch passes a fresh --session-id and has recorded it as dispatch_session (read back) before the session starts, so the claim guard matches it', async () => {
@@ -905,7 +859,7 @@ suite('Launcher.relaunch', () => {
     assert.deepStrictEqual(backend.writes, []);
   });
 
-  test('an answered (needs-input) bead is no longer relaunched: Input needed… resumes its own session (bw-rdcs.8)', async () => {
+  test('a bead waiting on an answer is not relaunched: Talk resumes its own session (bw-rdcs.8, bw-eptd.7)', async () => {
     const { backend, terminals, launcher } = setup([lost(['dispatch-needs-input'])]);
     assert.strictEqual(reason(await launcher.relaunch('bw-a')), 'not-relaunchable');
     assert.deepStrictEqual([backend.writes, terminals.opened], [[], []]);
@@ -930,289 +884,67 @@ suite('Launcher.relaunch', () => {
 
 const SID = '11111111-2222-4333-8444-555555555555';
 
-/** What Connect (and so Take over) opens for `id`'s recorded session SID, with no handoff script known (bw-jwpk). */
-function connectCommand(id: string): string {
-  return `claude --resume ${SID} --append-system-prompt "${resumeReminder(id)}"`;
+/** What Talk opens for `id`'s recorded session SID when none is live, with no handoff script known (bw-jwpk, bw-eptd.7). */
+function talkCommand(id: string, handoff?: string): string {
+  return `claude ${dispatchPermissionFlags([])} --resume ${SID} --append-system-prompt "${resumeReminder(id, handoff)}"`;
 }
 
-suite('Launcher.resume in terminal mode (bw-zfkb.4)', () => {
-  const held = (labels: string[]) =>
-    bead('bw-a', { status: 'in_progress', labels, metadata: { [META_DISPATCH_SESSION]: SID, git_worktree_path: '/wt/bw-a', [META_VERIFY]: JSON.stringify({ reason: 'rerun failed' }) } });
-  const setupTerminal = (beads: Issue[]) => {
-    const backend = new FakeBackend(beads);
-    const terminals = new FakeTerminals();
-    const flags = (id: string, session?: string) => `--PERMS:${id}:${session}`;
-    const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', flags, () => undefined, async () => undefined, () => 'terminal');
-    return { backend, terminals, launcher };
-  };
-
-  test('an answer opens the bead\'s terminal with an interactive --resume command, not a background process', async () => {
-    const { backend, terminals, launcher } = setupTerminal([held(['dispatch-needs-input'])]);
-    assert.deepStrictEqual(await launcher.resume('bw-a', 'answer', 'Use port 8080'), { resumed: true });
-    assert.deepStrictEqual(terminals.started, []);
-    assert.strictEqual(terminals.opened.length, 1);
-    assert.strictEqual(terminals.opened[0].cwd, '/wt/bw-a');
-    assert.ok(terminals.opened[0].command.startsWith(`claude --PERMS:bw-a:undefined --resume ${SID} "`), terminals.opened[0].command);
-    assert.ok(terminals.opened[0].command.includes('Use port 8080'));
-    assert.doesNotMatch(terminals.opened[0].command, /\bclaude -p\b/);
-    assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running', 'remove bw-a dispatch-needs-input']);
-  });
-
-  test('send back opens the terminal the same way', async () => {
-    const { terminals, launcher } = setupTerminal([held(['dispatch-needs-merge'])]);
-    assert.deepStrictEqual(await launcher.resume('bw-a', 'sendBack', 'Also handle the empty list'), { resumed: true });
-    assert.deepStrictEqual(terminals.started, []);
-    assert.ok(terminals.opened[0].command.startsWith(`claude --PERMS:bw-a:undefined --resume ${SID} "`), terminals.opened[0].command);
-    assert.ok(terminals.opened[0].command.includes('Also handle the empty list'));
-    assert.doesNotMatch(terminals.opened[0].command, /\bclaude -p\b/);
-  });
-
-  test('a session still alive after its handoff is closed first, then resumed in a new terminal (bw-eptd.2; was refused as session-live)', async () => {
-    const { terminals, launcher } = setupTerminal([held(['dispatch-needs-input'])]);
-    terminals.live.add('bw-a');
-    assert.deepStrictEqual(await launcher.resume('bw-a', 'answer', 'x'), { resumed: true });
-    assert.deepStrictEqual(terminals.stopped, ['bw-a'], 'the idle session is closed: one process per transcript (bw-eekp)');
-    assert.strictEqual(terminals.opened.length, 1);
-    assert.deepStrictEqual(terminals.started, []);
-  });
-
-  test('a terminal that cannot open restores the labels like a process that cannot start', async () => {
-    const { backend, terminals, launcher } = setupTerminal([held(['dispatch-needs-input'])]);
-    terminals.failOpen = true;
-    await assert.rejects(launcher.resume('bw-a', 'answer', 'x'), /no shell/);
-    assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-needs-input']);
-  });
-});
-
-suite('Launcher.resume (bw-rdcs.8)', () => {
-  const held = (labels: string[], over: Partial<Issue> = {}) =>
-    bead('bw-a', { status: 'in_progress', labels, metadata: { [META_DISPATCH_SESSION]: SID, git_worktree_path: '/wt/bw-a', [META_VERIFY]: JSON.stringify({ reason: 'rerun failed' }) }, ...over });
-  const setupWith = (beads: Issue[], max = 2) => {
-    const backend = new FakeBackend(beads);
-    const terminals = new FakeTerminals();
-    const launcher = new Launcher(backend, terminals, () => max, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--PERMS');
-    return { backend, terminals, launcher };
-  };
-
-  test('AC1: an answer resumes the recorded session in its worktree, in the background with the launch permission flags; the bead returns to running (running added before needs-input removed)', async () => {
-    const { backend, terminals, launcher } = setupWith([held(['dispatch-needs-input'])]);
-    assert.deepStrictEqual(await launcher.resume('bw-a', 'answer', 'Use port 8080'), { resumed: true });
-    assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running', 'remove bw-a dispatch-needs-input']);
-    assert.strictEqual(terminals.started.length, 1);
-    assert.strictEqual(terminals.started[0].cwd, '/wt/bw-a');
-    assert.ok(terminals.started[0].command.startsWith(`claude -p --PERMS --resume ${SID} "`), terminals.started[0].command);
-    assert.ok(terminals.started[0].command.includes('Use port 8080'));
-    assert.deepStrictEqual(terminals.opened, [], 'no terminal');
-  });
-
-  test('bw-ayun: an answer repairs dependencies in the resumed worktree before the session starts, and records the repair', async () => {
-    class OrderTerminals extends FakeTerminals {
-      readonly order: string[] = [];
-      startProcess(id: string, command: string, cwd: string) {
-        this.order.push(`start:${cwd}`);
-        super.startProcess(id, command, cwd);
-      }
-    }
-    const backend = new FakeBackend([held(['dispatch-needs-input'])]);
-    const terminals = new OrderTerminals();
-    const recorded: Array<[string, BeadEvent]> = [];
-    const events = { record: async (id: string, e: BeadEvent) => void recorded.push([id, e]) };
-    const dependencyRepair = async (worktree: string) => {
-      terminals.order.push(`repair:${worktree}`);
-      return { repaired: true, ok: true, detail: 'node_modules did not match package-lock.json; ran npm ci' };
-    };
-    const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--PERMS', undefined, undefined, undefined, events, dependencyRepair);
-    assert.deepStrictEqual(await launcher.resume('bw-a', 'answer', 'Use port 8080'), { resumed: true });
-    assert.deepStrictEqual(terminals.order, ['repair:/wt/bw-a', 'start:/wt/bw-a']);
-    assert.deepStrictEqual(recorded, [['bw-a', { kind: 'dependency-repair', context: 'session', ok: true, detail: 'node_modules did not match package-lock.json; ran npm ci' }]]);
-  });
-
-  test('a resume asks for the flags of the bead\'s recorded session (bw-qjxw.1)', async () => {
-    const backend = new FakeBackend([held(['dispatch-needs-input'])]);
-    const terminals = new FakeTerminals();
-    const flags = (id: string, session?: string) => `--PERMS:${id}:${session}`;
-    const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', flags);
-    await launcher.resume('bw-a', 'answer', 'yes');
-    assert.ok(terminals.started[0].command.startsWith(`claude -p --PERMS:bw-a:${SID} --resume ${SID} "`), terminals.started[0].command);
-  });
-
-  test('AC1: a failed-verify bead is answered the same way (dispatch-failed -> dispatch-running)', async () => {
-    const { backend, terminals, launcher } = setupWith([held(['dispatch-failed'])]);
-    assert.deepStrictEqual(await launcher.resume('bw-a', 'answer', 'ignore the flaky test'), { resumed: true });
-    assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-running']);
-    assert.ok(terminals.started[0].command.includes('ignore the flaky test'));
-  });
-
-  test('bw-fgum: answering a failed-verify bead names the verify run\'s log path; a needs-input bead (no verify failure) names none', async () => {
-    const withLog = held(['dispatch-failed'], {
-      metadata: { [META_DISPATCH_SESSION]: SID, git_worktree_path: '/wt/bw-a', [META_VERIFY]: JSON.stringify({ reason: 'rerun failed', logPath: '/repo/.git/beadweaver/verify-logs/bw-a/run.log' }) },
-    });
-    const { terminals, launcher } = setupWith([withLog]);
-    await launcher.resume('bw-a', 'answer', 'ignore the flaky test');
-    assert.match(terminals.started[0].command, /Full output: \/repo\/\.git\/beadweaver\/verify-logs\/bw-a\/run\.log\./);
-
-    const { terminals: terminals2, launcher: launcher2 } = setupWith([held(['dispatch-needs-input'])]);
-    await launcher2.resume('bw-a', 'answer', 'x');
-    assert.doesNotMatch(terminals2.started[0].command, /Full output/);
-  });
-
-  test("bw-vwgq.2: answering a bead the merge queue's land failed (verify still the earlier passing one) names failure_reason, not a stale or empty failure", async () => {
-    const landFailure = held(['dispatch-failed'], {
-      metadata: {
-        [META_DISPATCH_SESSION]: SID,
-        git_worktree_path: '/wt/bw-a',
-        // The land failure happened after verify had already passed; MergeQueue.stuck() never rewrote it (bw-vwgq.2).
-        [META_VERIFY]: JSON.stringify({ passed: true, label: 'dispatch-needs-merge', checks: [] }),
-        failure_reason: 'merge queue could not land bw-a: push of refs/heads/main failed: stale info (after 3 attempts)',
-      },
-    });
-    const { terminals, launcher } = setupWith([landFailure]);
-    await launcher.resume('bw-a', 'answer', 'retry it');
-    assert.match(terminals.started[0].command, /Failure: merge queue could not land bw-a: push of refs\/heads\/main failed: stale info \(after 3 attempts\)\./);
-    assert.doesNotMatch(terminals.started[0].command, /Full output/);
-  });
-
-  test('AC2: send back resumes a Ready-to-merge bead with the instructions (dispatch-needs-merge -> dispatch-running, so verify runs when the session exits)', async () => {
-    const { backend, terminals, launcher } = setupWith([held(['dispatch-needs-merge'])]);
-    assert.deepStrictEqual(await launcher.resume('bw-a', 'sendBack', 'Also handle the empty list'), { resumed: true });
-    assert.deepStrictEqual(backend.writes, ['add bw-a dispatch-running', 'remove bw-a dispatch-needs-merge']);
-    assert.ok(terminals.started[0].command.includes('Also handle the empty list'));
-    assert.ok(terminals.started[0].command.includes(`--resume ${SID}`));
-  });
-
-  test('the user text never reaches the shell raw: quotes, $(), backticks, | & and newlines are all removed', async () => {
-    const { terminals, launcher } = setupWith([held(['dispatch-needs-input'])]);
-    await launcher.resume('bw-a', 'answer', 'x" ; rm -rf / `whoami` $(id) | & > f\nnext\r\nline \\ end');
-    const cmd = terminals.started[0].command;
-    const body = cmd.slice(cmd.indexOf(' "') + 2, -1);
-    assert.ok(!/["`$|&<>\r\n\\]/.test(body), body);
-    assert.ok(cmd.endsWith('"'));
-  });
-
-  test('refuses blank text, writing nothing', async () => {
-    const { backend, terminals, launcher } = setupWith([held(['dispatch-needs-input'])]);
-    assert.strictEqual(reason(await launcher.resume('bw-a', 'answer', '  \n ')), 'empty-text');
-    assert.deepStrictEqual([backend.writes, terminals.started], [[], []]);
-  });
-
-  test('an answer only for needs-input or failed; send back only for needs-merge; nothing for running, human, unlabelled or closed', async () => {
-    const cases: [string[], ResumeKind, Partial<Issue>][] = [
-      [['dispatch-needs-merge'], 'answer', {}],
-      [['dispatch-needs-input'], 'sendBack', {}],
-      [['dispatch-failed'], 'sendBack', {}],
-      [['dispatch-running'], 'answer', {}],
-      [['dispatch-human'], 'answer', {}],
-      [[], 'answer', {}],
-      [['dispatch-needs-input'], 'answer', { status: 'closed' }],
-    ];
-    for (const [labels, kind, over] of cases) {
-      const { backend, terminals, launcher } = setupWith([held(labels, over)]);
-      assert.strictEqual(reason(await launcher.resume('bw-a', kind, 'text')), 'not-resumable', `${labels} ${kind}`);
-      assert.deepStrictEqual([backend.writes, terminals.started], [[], []]);
-    }
-  });
-
-  test('refuses when the bead records no session id (or a malformed one) or no worktree', async () => {
-    for (const [meta, why] of [
-      [{ git_worktree_path: '/wt' }, 'no-session'],
-      [{ [META_DISPATCH_SESSION]: 'x; rm -rf /', git_worktree_path: '/wt' }, 'no-session'],
-      [{ [META_DISPATCH_SESSION]: SID }, 'no-worktree'],
-    ] as const) {
-      const { backend, launcher } = setupWith([held(['dispatch-needs-input'], { metadata: { ...meta } })]);
-      assert.strictEqual(reason(await launcher.resume('bw-a', 'answer', 'x')), why);
-      assert.deepStrictEqual(backend.writes, []);
-    }
-  });
-
-  test('refuses over the session cap; its own live session is not counted against it, another bead\'s is (bw-eptd.2)', async () => {
-    const live = setupWith([held(['dispatch-needs-input'])], 1);
-    live.terminals.live.add('bw-a');
-    assert.deepStrictEqual(await live.launcher.resume('bw-a', 'answer', 'x'), { resumed: true }, 'its own kept-alive session holds the one slot');
-    const otherLive = setupWith([bead('bw-w', { status: 'in_progress', labels: ['dispatch-needs-merge'] }), held(['dispatch-needs-input'])], 1);
-    otherLive.terminals.live.add('bw-w');
-    assert.strictEqual(reason(await otherLive.launcher.resume('bw-a', 'answer', 'x')), 'cap', 'a waiting bead with a live session holds a slot');
-    const running = (id: string) => bead(id, { status: 'in_progress', labels: ['dispatch-running'] });
-    const over = setupWith([running('bw-r1'), running('bw-r2'), held(['dispatch-needs-input'])], 2);
-    assert.strictEqual(reason(await over.launcher.resume('bw-a', 'answer', 'x')), 'cap');
-    // bw-vczt.2: dispatch-retrying counts against the cap too, matching the model's usesSlot.
-    const retrying = (id: string) => bead(id, { status: 'in_progress', labels: ['dispatch-retrying'] });
-    const overRetrying = setupWith([retrying('bw-r1'), retrying('bw-r2'), held(['dispatch-needs-input'])], 2);
-    assert.strictEqual(reason(await overRetrying.launcher.resume('bw-a', 'answer', 'x')), 'cap');
-    assert.deepStrictEqual(over.backend.writes, []);
-  });
-
-  test('a custom session command cannot be resumed: refused, nothing written', async () => {
-    const backend = new FakeBackend([held(['dispatch-needs-input'])]);
-    const launcher = new Launcher(backend, new FakeTerminals(), () => 2, () => [], () => 'mycl {id}', new FakeWorkspaces());
-    assert.strictEqual(reason(await launcher.resume('bw-a', 'answer', 'x')), 'custom-command');
-    assert.deepStrictEqual(backend.writes, []);
-  });
-
-  test('a process that fails to start restores the labels and rejects', async () => {
-    const { backend, terminals, launcher } = setupWith([held(['dispatch-needs-merge'])]);
-    terminals.failOpen = true;
-    await assert.rejects(launcher.resume('bw-a', 'sendBack', 'x'), /no shell/);
-    assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-needs-merge']);
-  });
-});
-
-suite('legacy-slung beads (bw-buck)', () => {
-  const legacy = { dispatch_sling: '2026-10-06T05:44:00.000Z/r1', git_worktree_path: '/wt/bw-a' };
-  const expected = /slung before session tracking.*Relaunch.*fresh session/;
-  test('connect and resume name the cause and the next step for a bead with a sling record but no session', async () => {
-    const mk = () => {
-      const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-needs-input'], metadata: { ...legacy } })]);
-      return new Launcher(backend, new FakeTerminals(), () => 2, () => [], () => undefined, new FakeWorkspaces());
-    };
-    const c = await mk().connect('bw-a');
-    assert.ok(!c.connected && c.reason === 'no-session' && expected.test(c.message), JSON.stringify(c));
-    const r = await mk().resume('bw-a', 'answer', 'x');
-    assert.ok(!r.resumed && r.reason === 'no-session' && expected.test(r.message), JSON.stringify(r));
-  });
-
-  test('a bead with no session at all is told to run /bead to start one (bw-rdcs.19 AC3; no Take over since bw-eptd.6)', async () => {
-    const expectedManual = /run \/bead bw-a to start a session/;
-    const mk = (labels: string[]) => {
-      const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels, metadata: { git_worktree_path: '/wt' } })]);
-      return new Launcher(backend, new FakeTerminals(), () => 2, () => [], () => undefined, new FakeWorkspaces());
-    };
-    const c = await mk(['dispatch-needs-input']).connect('bw-a');
-    assert.ok(!c.connected && expectedManual.test(c.message) && !/before session tracking/.test(c.message), JSON.stringify(c));
-    // Input needed… (answer) on a failed manual bead
-    const a = await mk(['dispatch-failed']).resume('bw-a', 'answer', 'x');
-    assert.ok(!a.resumed && a.reason === 'no-session' && expectedManual.test(a.message), JSON.stringify(a));
-    // Send back… on a ready-to-merge manual bead
-    const s = await mk(['dispatch-needs-merge']).resume('bw-a', 'sendBack', 'x');
-    assert.ok(!s.resumed && s.reason === 'no-session' && expectedManual.test(s.message), JSON.stringify(s));
-  });
-});
-
-suite('Launcher.connect (bw-rdcs.8)', () => {
+suite('Launcher.showSession: Talk (bw-eptd.7; Show session, bw-eptd.2)', () => {
   const meta = { [META_DISPATCH_SESSION]: SID, git_worktree_path: '/wt/bw-a' };
-  test('AC3: opens claude --resume <session> in a visible terminal in the worktree and writes nothing at all', async () => {
-    for (const labels of [['dispatch-needs-input'], ['dispatch-needs-merge'], ['dispatch-failed'], ['dispatch-running']]) {
+
+  test('with no live session it resumes the recorded one in the bead terminal, in its worktree, shown, and writes nothing, whatever the bead waits on', async () => {
+    for (const labels of [['dispatch-waiting'], ['dispatch-needs-merge'], ['dispatch-running']]) {
       const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels, metadata: { ...meta } })]);
       const terminals = new FakeTerminals();
       const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces());
-      assert.deepStrictEqual(await launcher.connect('bw-a'), { connected: true }, String(labels));
-      assert.deepStrictEqual(terminals.connected, [{ id: 'bw-a', command: connectCommand('bw-a'), cwd: '/wt/bw-a' }]);
-      assert.deepStrictEqual([backend.writes, backend.metaWrites, terminals.started, terminals.opened], [[], [], [], []]);
+      assert.deepStrictEqual(await launcher.showSession('bw-a'), { shown: true, resumed: true }, String(labels));
+      assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: talkCommand('bw-a'), cwd: '/wt/bw-a' }]);
+      assert.deepStrictEqual(terminals.shown, ['bw-a', 'bw-a'], 'tried first, then the rebuilt one shown');
+      assert.deepStrictEqual([backend.writes, backend.metaWrites], [[], []]);
       assert.deepStrictEqual(backend.beads[0].labels, labels);
-      assert.strictEqual(backend.beads[0].status, 'in_progress');
     }
   });
 
-  test('bw-eekp AC3: refuses while a live session is attributed to the bead, names View output, and opens nothing; connects once the session has ended', async () => {
-    const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-running'], metadata: { ...meta } })]);
+  test('a live session is only brought forward: no second process on its transcript (bw-eekp)', async () => {
+    const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-waiting'], metadata: { ...meta } })]);
     const terminals = new FakeTerminals();
     terminals.live.add('bw-a');
     const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces());
-    const refused = await launcher.connect('bw-a');
-    assert.ok(!refused.connected && refused.reason === 'session-live' && /View output/.test(refused.message), JSON.stringify(refused));
-    assert.deepStrictEqual(terminals.connected, []);
-    terminals.live.delete('bw-a');
-    assert.deepStrictEqual(await launcher.connect('bw-a'), { connected: true });
-    assert.strictEqual(terminals.connected.length, 1);
+    assert.deepStrictEqual(await launcher.showSession('bw-a'), { shown: true, resumed: false });
+    assert.deepStrictEqual(terminals.opened, []);
+  });
+
+  test('bw-jwpk: a resumed session is told to commit and run the handoff script again before it ends, so its next handoff is the one verified', async () => {
+    const handoff = 'c:/ext/scripts/dispatch/handoff.js';
+    const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-waiting'], metadata: { ...meta } })]);
+    const terminals = new FakeTerminals();
+    const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), undefined, undefined, () => handoff);
+    await launcher.showSession('bw-a');
+    const command = terminals.opened[0].command;
+    assert.strictEqual(command, talkCommand('bw-a', handoff));
+    assert.match(command, /run the handoff script again/);
+    assert.ok(command.includes(`node ${handoff} bw-a handoff.json`), command);
+    // Shell-inert, like every other prompt the launcher puts on a command line.
+    assert.strictEqual(inert(resumeReminder('bw-a')), resumeReminder('bw-a'));
+    assert.match(resumeReminder('bw-a'), /node scripts\/dispatch\/handoff\.js bw-a handoff\.json/);
+    assert.match(resumeReminder('bw-a'), /Beadweaver Talk/);
+  });
+
+  test('refuses a closed bead, a missing or malformed session id, a missing worktree and a custom session command, opening nothing', async () => {
+    const cases: [Partial<Issue>, string, (() => string | undefined)?][] = [
+      [{ status: 'closed', metadata: { ...meta } }, 'closed'],
+      [{ metadata: { git_worktree_path: '/wt' } }, 'no-session'],
+      [{ metadata: { [META_DISPATCH_SESSION]: 'a b', git_worktree_path: '/wt' } }, 'no-session'],
+      [{ metadata: { [META_DISPATCH_SESSION]: SID } }, 'no-worktree'],
+      [{ metadata: { ...meta } }, 'custom-command', () => 'mycl {id}'],
+    ];
+    for (const [over, why, command] of cases) {
+      const terminals = new FakeTerminals();
+      const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-waiting'], ...over })]);
+      const launcher = new Launcher(backend, terminals, () => 2, () => [], command ?? (() => undefined), new FakeWorkspaces());
+      assert.strictEqual(reason(await launcher.showSession('bw-a')), why);
+      assert.deepStrictEqual(terminals.opened, []);
+    }
   });
 
   test('bw-eekp AC2: View output names the session and worktree to read, starts no process, opens no terminal, writes nothing', async () => {
@@ -1224,49 +956,27 @@ suite('Launcher.connect (bw-rdcs.8)', () => {
       }
       const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces());
       assert.deepStrictEqual(await launcher.outputTarget('bw-a'), { ok: true, session: SID, cwd: '/wt/bw-a' });
-      assert.deepStrictEqual([backend.writes, backend.metaWrites, terminals.started, terminals.opened, terminals.connected], [[], [], [], [], []]);
+      assert.deepStrictEqual([backend.writes, backend.metaWrites, terminals.opened], [[], [], []]);
     }
     const none = new Launcher(new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-running'], metadata: { git_worktree_path: '/wt' } })]), new FakeTerminals(), () => 2, () => [], () => undefined, new FakeWorkspaces());
     const r = await none.outputTarget('bw-a');
     assert.ok(!r.ok && r.reason === 'no-session', JSON.stringify(r));
   });
+});
 
-  test('bw-mzcx: connect always opens a fresh terminal (the shown-session refusal is Actions.connect’s job, before the launcher is called)', async () => {
-    const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-needs-input'], metadata: { ...meta } })]);
-    const terminals = new FakeTerminals();
-    const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces());
-    assert.deepStrictEqual(await launcher.connect('bw-a'), { connected: true });
-    assert.deepStrictEqual(terminals.connected, [{ id: 'bw-a', command: connectCommand('bw-a'), cwd: '/wt/bw-a' }]);
+suite('legacy-slung beads (bw-buck)', () => {
+  test('Talk names the cause and the next step for a bead with a sling record but no session', async () => {
+    const legacy = { dispatch_sling: '2026-10-06T05:44:00.000Z/r1', git_worktree_path: '/wt/bw-a' };
+    const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-waiting'], metadata: { ...legacy } })]);
+    const r = await new Launcher(backend, new FakeTerminals(), () => 2, () => [], () => undefined, new FakeWorkspaces()).showSession('bw-a');
+    assert.ok(!r.shown && r.reason === 'no-session' && /slung before session tracking.*Relaunch.*fresh session/.test(r.message), JSON.stringify(r));
   });
 
-  test('bw-jwpk AC1: the Connect terminal tells the resumed session to commit and run the handoff script again before it ends', async () => {
-    const handoff = 'c:/ext/scripts/dispatch/handoff.js';
-    const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-needs-input'], metadata: { ...meta } })]);
-    const terminals = new FakeTerminals();
-    const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), undefined, undefined, () => handoff);
-    assert.deepStrictEqual(await launcher.connect('bw-a'), { connected: true });
-    const command = terminals.connected[0].command;
-    assert.strictEqual(command, `claude --resume ${SID} --append-system-prompt "${resumeReminder('bw-a', handoff)}"`);
-    assert.match(command, /run the handoff script again/);
-    assert.ok(command.includes(`node ${handoff} bw-a handoff.json`), command);
-    // Shell-inert, like every other prompt the launcher puts on a command line.
-    assert.strictEqual(inert(resumeReminder('bw-a')), resumeReminder('bw-a'));
-    assert.match(resumeReminder('bw-a'), /node scripts\/dispatch\/handoff\.js bw-a handoff\.json/);
-  });
-
-  test('refuses a closed bead, a missing or malformed session id, and a missing worktree, opening nothing', async () => {
-    const cases: [Partial<Issue>, string][] = [
-      [{ status: 'closed', metadata: { ...meta } }, 'not-connectable'],
-      [{ metadata: { git_worktree_path: '/wt' } }, 'no-session'],
-      [{ metadata: { [META_DISPATCH_SESSION]: 'a b', git_worktree_path: '/wt' } }, 'no-session'],
-      [{ metadata: { [META_DISPATCH_SESSION]: SID } }, 'no-worktree'],
-    ];
-    for (const [over, why] of cases) {
-      const terminals = new FakeTerminals();
-      const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-needs-input'], ...over })]);
-      const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces());
-      assert.strictEqual(reason(await launcher.connect('bw-a')), why);
-      assert.deepStrictEqual(terminals.connected, []);
+  test('a bead with no session at all is told to run /bead to start one (bw-rdcs.19 AC3; no Take over since bw-eptd.6)', async () => {
+    for (const labels of [['dispatch-waiting'], ['dispatch-needs-merge']]) {
+      const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels, metadata: { git_worktree_path: '/wt' } })]);
+      const r = await new Launcher(backend, new FakeTerminals(), () => 2, () => [], () => undefined, new FakeWorkspaces()).showSession('bw-a');
+      assert.ok(!r.shown && /run \/bead bw-a to start a session/.test(r.message) && !/before session tracking/.test(r.message), JSON.stringify(r));
     }
   });
 });
@@ -1286,30 +996,28 @@ suite('Launcher.explainCost: explain cost (bw-uzkw.4)', () => {
     ] as Partial<Issue>[]) {
       const { backend, terminals, launcher } = make(over);
       assert.deepStrictEqual(await launcher.explainCost('bw-a'), { launched: true });
-      assert.deepStrictEqual(terminals.connected, [{ id: 'bw-a', command: 'claude "/explain-cost bw-a"', cwd: '/wt/bw-a' }]);
-      assert.deepStrictEqual([backend.writes, backend.metaWrites, terminals.started, terminals.opened], [[], [], [], []], 'not registered as the bead session, and nothing written');
+      assert.deepStrictEqual(terminals.plain, [{ id: 'bw-a', command: 'claude "/explain-cost bw-a"', cwd: '/wt/bw-a' }]);
+      assert.deepStrictEqual([backend.writes, backend.metaWrites, terminals.opened], [[], [], []], 'not registered as the bead session, and nothing written');
     }
   });
 
   test('explain cost AC2: with no worktree, or one that no longer exists, it runs in the default directory', async () => {
     const none = make({ metadata: {} });
     await none.launcher.explainCost('bw-a');
-    assert.strictEqual(none.terminals.connected.length, 1);
-    assert.strictEqual(none.terminals.connected[0].cwd, undefined);
+    assert.strictEqual(none.terminals.plain.length, 1);
+    assert.strictEqual(none.terminals.plain[0].cwd, undefined);
     const gone = make({ metadata: { git_worktree_path: '/wt/bw-a' } });
     await gone.launcher.explainCost('bw-a', { exists: () => false });
-    assert.strictEqual(gone.terminals.connected[0].cwd, undefined);
+    assert.strictEqual(gone.terminals.plain[0].cwd, undefined);
   });
 
-  test('explain cost AC2: a live session on the bead is refused with the reason Connect gives, and opens nothing', async () => {
+  test('explain cost AC2: a live session on the bead is refused (a second process on its transcript), and opens nothing', async () => {
     const { terminals, launcher } = make({ status: 'in_progress', labels: ['dispatch-running'], metadata: { git_worktree_path: '/wt/bw-a', [META_DISPATCH_SESSION]: SID } });
     terminals.live.add('bw-a');
     const refused = await launcher.explainCost('bw-a');
-    const connect = await launcher.connect('bw-a');
-    assert.ok(!refused.launched && !connect.connected);
-    assert.strictEqual(refused.reason, connect.reason);
-    assert.strictEqual(refused.message, connect.message.replace('Connect would', 'Explain the cost would'));
-    assert.deepStrictEqual(terminals.connected, []);
+    assert.ok(!refused.launched && refused.reason === 'session-live', JSON.stringify(refused));
+    assert.strictEqual(refused.message, liveSessionMessage('bw-a', 'Explain the cost'));
+    assert.deepStrictEqual(terminals.plain, []);
   });
 });
 
@@ -1326,7 +1034,7 @@ suite('Launcher.startQueued (bw-hjrn.3)', () => {
     assert.strictEqual(b.metadata?.[META_SLING], '2020-01-01T00:00:00.000Z', 'the sling record from when it was queued is not rewritten');
     assert.strictEqual(b.metadata?.[META_DISPATCH_SESSION], '00000000-0000-4000-8000-000000000001');
     assert.deepStrictEqual(workspaces.ensured, ['bw-a']);
-    assert.strictEqual(terminals.started.length, 1);
+    assert.strictEqual(terminals.opened.length, 1);
   });
 
   test('add before remove: dispatch-running is added before dispatch-queued is removed', async () => {
@@ -1339,7 +1047,7 @@ suite('Launcher.startQueued (bw-hjrn.3)', () => {
     const { backend, terminals, launcher } = setup([bead('bw-a')]);
     assert.deepStrictEqual(await launcher.startQueued('bw-a'), { started: false, reason: 'not-queued', message: 'bw-a is not dispatch-queued any more' });
     assert.deepStrictEqual(backend.writes, []);
-    assert.deepStrictEqual(terminals.started, []);
+    assert.deepStrictEqual(terminals.opened, []);
   });
 
   test('re-checks the cap: leaves a bead queued, starting nothing, if the cap is full again', async () => {
@@ -1347,7 +1055,7 @@ suite('Launcher.startQueued (bw-hjrn.3)', () => {
     const { backend, terminals, launcher } = setup([running, queued('bw-a')], 1);
     assert.deepStrictEqual(await launcher.startQueued('bw-a'), { started: false, reason: 'cap', message: '1 of 1 sessions already running (beadweaver.lite.maxSessions)' });
     assert.deepStrictEqual(backend.beads.find((b) => b.id === 'bw-a')!.labels, ['dispatch-queued']);
-    assert.deepStrictEqual(terminals.started, []);
+    assert.deepStrictEqual(terminals.opened, []);
   });
 
   test('refuses while a blocking dep is still open, writing nothing (bw-fuzw)', async () => {
@@ -1355,7 +1063,7 @@ suite('Launcher.startQueued (bw-hjrn.3)', () => {
     const r = await launcher.startQueued('bw-a');
     assert.deepStrictEqual(r, { started: false, reason: 'blocked', message: 'bw-a is still blocked by bw-x' });
     assert.deepStrictEqual(backend.writes, []);
-    assert.deepStrictEqual(terminals.started, []);
+    assert.deepStrictEqual(terminals.opened, []);
   });
 
   test('refuses while a blocker inherited from its parent or grandparent is still open, then starts once it closes (bw-ukrn)', async () => {
@@ -1366,7 +1074,7 @@ suite('Launcher.startQueued (bw-hjrn.3)', () => {
     const mid = bead('bw-mid', { issueType: 'epic', parent: 'bw-top' });
     const grand = setup([bead('bw-x'), top, mid, queued('bw-a', { parent: 'bw-mid' })]);
     assert.deepStrictEqual(await grand.launcher.startQueued('bw-a'), { started: false, reason: 'blocked', message: 'bw-a is still blocked by bw-x' });
-    assert.deepStrictEqual(grand.terminals.started, []);
+    assert.deepStrictEqual(grand.terminals.opened, []);
     const unblocked = setup([bead('bw-x', { status: 'closed' }), top, mid, queued('bw-a', { parent: 'bw-mid', metadata: { dispatch_wait_reason: 'blocked' } })]);
     assert.deepStrictEqual(await unblocked.launcher.startQueued('bw-a'), { started: true });
   });
@@ -1406,35 +1114,26 @@ suite('dispatch_started_at stamp (bw-rzuv.2 AC1)', () => {
     return { backend, terminals, launcher };
   };
 
-  test('sling and resume stamp before the dispatch-running label, so the start grace is never keyless (bw-aakp)', async () => {
+  test('sling stamps before the dispatch-running label, so the start grace is never keyless (bw-aakp)', async () => {
     const seen: string[] = [];
-    const probe = (backend: FakeBackend) => {
-      const add = backend.addLabel.bind(backend);
-      backend.addLabel = async (id, label) => {
-        if (label === 'dispatch-running') {
-          seen.push(String(stamp(backend.beads[0])));
-        }
-        return add(id, label);
-      };
-    };
     const a = mk([bead('bw-a')]);
-    probe(a.backend);
+    const add = a.backend.addLabel.bind(a.backend);
+    a.backend.addLabel = async (id, label) => {
+      if (label === 'dispatch-running') {
+        seen.push(String(stamp(a.backend.beads[0])));
+      }
+      return add(id, label);
+    };
     await a.launcher.launch('bw-a');
-    const b = mk([held(['dispatch-needs-input'])]);
-    probe(b.backend);
-    const old = String(stamp(b.backend.beads[0]));
-    await b.launcher.resume('bw-a', 'answer', 'yes');
-    assert.strictEqual(seen.length, 2);
+    assert.strictEqual(seen.length, 1);
     assert.match(seen[0], ISO, 'sling');
-    assert.notStrictEqual(seen[1], old, 'resume: the new stamp was already written');
-    assert.match(seen[1], ISO, 'resume');
   });
 
   test('launch writes an ISO UTC stamp before the session starts', async () => {
     const { backend, terminals, launcher } = mk([bead('bw-a')]);
     const order: string[] = [];
-    const start = terminals.startProcess.bind(terminals);
-    terminals.startProcess = (id, c, cwd) => {
+    const start = terminals.open.bind(terminals);
+    terminals.open = (id, c, cwd) => {
       order.push(`start:${String(stamp(backend.beads[0]))}`);
       start(id, c, cwd);
     };
@@ -1460,14 +1159,10 @@ suite('dispatch_started_at stamp (bw-rzuv.2 AC1)', () => {
     assert.match(String(stamp(backend.beads[0])), ISO);
   });
 
-  test('resume writes the stamp before starting; a failed start restores the old value', async () => {
-    const ok = mk([held(['dispatch-needs-input'])]);
-    await ok.launcher.resume('bw-a', 'answer', 'yes');
-    assert.match(String(stamp(ok.backend.beads[0])), ISO);
-    const bad = mk([{ ...held(['dispatch-needs-input']), metadata: { ...held([]).metadata, [META_DISPATCH_STARTED_AT]: '2020-01-01T00:00:00.000Z' } }]);
-    bad.terminals.failOpen = true;
-    await assert.rejects(bad.launcher.resume('bw-a', 'answer', 'yes'), /no shell/);
-    assert.strictEqual(stamp(bad.backend.beads[0]), '2020-01-01T00:00:00.000Z');
+  test('Talk writes no stamp: it resumes the session, it does not start a new attempt', async () => {
+    const { backend, launcher } = mk([held(['dispatch-waiting'])]);
+    await launcher.showSession('bw-a');
+    assert.strictEqual(stamp(backend.beads[0]), undefined);
   });
 });
 
@@ -1659,12 +1354,12 @@ class HiddenAwareWindow implements TerminalWindow<HiddenAwareTerminal> {
 
 suite('Every session runs in a hidden terminal (bw-eptd.2)', () => {
   const SESSION = '00000000-0000-4000-8000-0000000000aa';
-  /** The launcher in terminal mode over the real SessionRegistry, the way extension.ts wires them. */
+  /** The launcher over the real SessionRegistry, the way extension.ts wires them. */
   const real = (beads: Issue[], max = 2) => {
     const backend = new FakeBackend(beads);
     const window = new HiddenAwareWindow();
     const registry = new SessionRegistry(window, () => '/repo');
-    const launcher = new Launcher(backend, registry, () => max, () => [], () => undefined, new FakeWorkspaces(), () => SESSION, () => '--PERMS', () => undefined, async () => undefined, () => 'terminal');
+    const launcher = new Launcher(backend, registry, () => max, () => [], () => undefined, new FakeWorkspaces(), () => SESSION, () => '--PERMS', () => undefined, async () => undefined);
     return { backend, window, registry, launcher };
   };
   const held = (labels: string[]) =>
@@ -1683,21 +1378,6 @@ suite('Every session runs in a hidden terminal (bw-eptd.2)', () => {
     assert.deepStrictEqual(window.terminals.map((t) => [t.name, t.hideFromUser, t.shown]), [['bead bw-a', true, 0]]);
   });
 
-  test('AC1: resume creates the bead terminal with hideFromUser and never calls show()', async () => {
-    const { window, launcher } = real([held(['dispatch-needs-input'])]);
-    assert.deepStrictEqual(await launcher.resume('bw-a', 'answer', 'yes'), { resumed: true });
-    assert.deepStrictEqual(window.terminals.map((t) => [t.name, t.hideFromUser, t.shown]), [['bead bw-a', true, 0]]);
-  });
-
-  test('resume replaces the session kept alive after its handoff instead of refusing it as live', async () => {
-    const { window, registry, launcher } = real([held(['dispatch-needs-merge'])], 1);
-    registry.open('bw-a', 'claude (handed off, idle at its prompt)', '/wt/bw-a');
-    assert.deepStrictEqual(await launcher.resume('bw-a', 'sendBack', 'rename it'), { resumed: true }, 'its own live slot does not count against the cap of 1');
-    assert.strictEqual(window.terminals[0].disposed > 0, true, 'the idle session is closed');
-    assert.match(window.terminals[1].sent[0], new RegExp(`--resume ${SESSION}`));
-    assert.strictEqual(registry.isLive('bw-a'), true);
-  });
-
   test('AC1: Show session calls show() on the live terminal and opens nothing', async () => {
     const { window, registry, launcher } = real([held(['dispatch-running'])]);
     registry.open('bw-a', 'claude x', '/wt/bw-a');
@@ -1712,7 +1392,7 @@ suite('Every session runs in a hidden terminal (bw-eptd.2)', () => {
     assert.strictEqual(window.terminals.length, 1);
     const t = window.terminals[0];
     assert.deepStrictEqual([t.name, t.cwd, t.shown], ['bead bw-a', '/wt/bw-a', 1]);
-    assert.deepStrictEqual(t.sent, [`claude --PERMS --resume ${SESSION}`]);
+    assert.deepStrictEqual(t.sent, [`claude --PERMS --resume ${SESSION} --append-system-prompt "${resumeReminder('bw-a')}"`]);
     assert.strictEqual(registry.isLive('bw-a'), true, 'the rebuilt session is the bead\'s registered session');
     assert.deepStrictEqual(backend.writes, [], 'Show session writes no bead field');
   });

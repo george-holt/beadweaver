@@ -134,15 +134,12 @@ suite('needsYouNodes', () => {
     assert.strictEqual(groups.length, kinds.size);
   });
 
-  test('bw-mzcx: a row Connect is offered on gains a .shown suffix while its session is shown; every other row keeps its value', () => {
-    const connectRows = ['session-lost', 'ended-no-handoff', 'stalled', 'failed', 'needs-input', 'awaiting-merge'];
+  test('bw-eptd.7: a shown session leaves every row\'s context value as it was (the .shown suffix only ever grayed out Connect)', () => {
     const issues = syntheticIssues();
     const values = (m: ReturnType<typeof model>) =>
       needsYouNodes(m).flatMap((g) => (g.kind === 'group' ? g.children.map((c) => [g.needsYouKind, c.id, c.contextValue] as const) : []));
-    const plain = values(model());
     const shown = values(deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW, sessionShown: new Set(issues.map((i) => i.id)) }, PREFS));
-    assert.ok(plain.some(([kind]) => connectRows.includes(kind!)) && plain.some(([kind]) => !connectRows.includes(kind!)), 'the fixture has both kinds of row');
-    assert.deepStrictEqual(shown, plain.map(([kind, id, v]) => [kind, id, connectRows.includes(kind!) ? `${v}.shown` : v]));
+    assert.deepStrictEqual(shown, values(model()));
   });
 
   test('a needs-input child offers Answer; other kinds do not', () => {
@@ -305,7 +302,7 @@ suite('A session waiting on the human (bw-eptd.2 AC4)', () => {
   const at = (waiting: boolean) =>
     deriveDispatch({ issues: [running], liveSessions: new Set(['bw-w']), terminalSessions: new Set(['bw-w']), ...(waiting ? { waitingSessions: new Set(['bw-w']) } : {}), now: NOW }, PREFS);
 
-  test('raises exactly one notification, "<id> is waiting on you" with Show session, and one Needs You entry', () => {
+  test('raises exactly one notification, "<id> is waiting on you" with Talk (Show session until bw-eptd.7), and one Needs You entry', () => {
     const before = at(false);
     const after = at(true);
     assert.deepStrictEqual(before.needsYou, [], 'a working session needs nobody');
@@ -317,7 +314,7 @@ suite('A session waiting on the human (bw-eptd.2 AC4)', () => {
     assert.deepStrictEqual(raised, [{ id: 'bw-w', kind: 'session-waiting' }], 'exactly one notification, on by default');
     assert.strictEqual(notificationText(raised[0], 'title'), 'bw-w is waiting on you');
     assert.deepStrictEqual(notificationActions(raised[0]), [SHOW_SESSION_ACTION]);
-    assert.strictEqual(SHOW_SESSION_ACTION, 'Show session');
+    assert.strictEqual(SHOW_SESSION_ACTION, 'Talk');
     assert.deepStrictEqual(newNeedsYou(after.needsYou, at(true).needsYou, parseNotifyOn(undefined)), [], 'still waiting on the next refresh: not raised again');
   });
 
@@ -359,14 +356,14 @@ suite('needsYouNodes: Take over on a never-claimed manual-submit bead (bw-seub)'
   const genuineDeadClaim = [bead('bw-dead', { status: 'in_progress', labels: ['dispatch-human'], metadata: { claude_session_id: 'chat-1' } })];
   const neverClaimed = [bead('bw-takeover-only', { status: 'in_progress', labels: ['dispatch-human'] })];
 
-  test('both group under session-dead, but only the never-claimed one gets the /bead + Submit hint', () => {
+  test('both group under session-dead, but only the never-claimed one gets the no-session hint (no /bead + Submit since bw-eptd.6/.7)', () => {
     const dead = deriveDispatch({ issues: genuineDeadClaim, liveSessions: new Set(), now: NOW }, PREFS);
     const never = deriveDispatch({ issues: neverClaimed, liveSessions: new Set(), now: NOW }, PREFS);
     const deadChild = (needsYouNodes(dead).find((n) => n.kind === 'group') as GroupNode).children[0];
     const neverChild = (needsYouNodes(never).find((n) => n.kind === 'group') as GroupNode).children[0];
     assert.match(deadChild.tooltip, /set it aside to release the claim/);
-    assert.doesNotMatch(deadChild.tooltip, /run \/bead/);
-    assert.match(neverChild.tooltip, /run \/bead again, then Submit/);
+    assert.doesNotMatch(deadChild.tooltip, /No session to resume/);
+    assert.match(neverChild.tooltip, /No session to resume/);
     assert.doesNotMatch(neverChild.tooltip, /set it aside to release the claim/);
   });
 });
@@ -522,7 +519,7 @@ suite('needsYouNodes blocked (bw-fdpq): a well-formed `blocked` handoff reads as
           .replace(/viewItem (==|!=) ([\w.-]+)/g, (_m, op: string, v: string) => String((op === '==') === (viewItem === v)))
           .replace(/\bview == ([\w.]+)/g, (_m, v: string) => String(v === 'beadweaver.activeBeads'))})`,
       )() as boolean;
-    for (const cmd of ['beadweaver.answerQuestion', 'beadweaver.connectBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog', 'beadweaver.setAsideBead']) {
+    for (const cmd of ['beadweaver.showSessionBead', 'beadweaver.verifyNowBead', 'beadweaver.mergeBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog', 'beadweaver.setAsideBead']) {
       const entries = menus.filter((m) => m.command === cmd);
       assert.ok(entries.some((e) => holds(e.when, `needsyou.failed${facts}`)), `${cmd} is not offered on a failed Needs you row`);
       for (const e of entries) {
@@ -532,7 +529,7 @@ suite('needsYouNodes blocked (bw-fdpq): a well-formed `blocked` handoff reads as
   });
 });
 
-suite('a failed manual bead with no dispatch_session is told to take over and run /bead again (bw-rdcs.19 AC3)', () => {
+suite('a failed manual bead with no dispatch_session is told it has no session to talk to (bw-rdcs.19 AC3; no Take over since bw-eptd.6)', () => {
   test('its hint differs from a resumable failed bead\'s', () => {
     const noSession = bead('bw-ns', { status: 'in_progress', labels: ['dispatch-failed'] });
     const resumable = bead('bw-rs', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { dispatch_session: '5e551011-aaaa' } });
@@ -541,8 +538,8 @@ suite('a failed manual bead with no dispatch_session is told to take over and ru
     assert.ok(g?.kind === 'group');
     const ns = g.children.find((c) => c.id === 'bw-ns')!;
     const rs = g.children.find((c) => c.id === 'bw-rs')!;
-    assert.match(ns.tooltip, /take over.*run \/bead again/i);
-    assert.doesNotMatch(rs.tooltip, /take over.*run \/bead again/i);
+    assert.match(ns.tooltip, /No session to resume/);
+    assert.doesNotMatch(rs.tooltip, /No session to resume/);
   });
 });
 
@@ -618,12 +615,12 @@ suite('needsYouNodes: the reconcile offer and label conflicts (bw-rzuv.3)', () =
   });
 });
 
-suite('NEEDS_YOU_FIRST_MOVE (AC4): every NeedsYouKind maps to exactly one first-move sub-group, and awaiting-merge to none', () => {
+suite('NEEDS_YOU_FIRST_MOVE (AC4): every NeedsYouKind maps to exactly one first-move sub-group, awaiting-merge to Ready to merge (bw-eptd.7)', () => {
   for (const kind of NEEDS_YOU_KINDS) {
-    test(`${kind} -> ${NEEDS_YOU_FIRST_MOVE[kind] ?? 'none (leaves Needs you)'}`, () => {
+    test(`${kind} -> ${NEEDS_YOU_FIRST_MOVE[kind]}`, () => {
       const move = NEEDS_YOU_FIRST_MOVE[kind];
       if (kind === 'awaiting-merge') {
-        assert.strictEqual(move, undefined, 'awaiting-merge leaves Needs you for its own Active Beads node, Ready to merge');
+        assert.strictEqual(move, 'merge', 'Ready to merge is a Waiting on you sub-group of its own');
       } else {
         assert.ok(move === 'answer' || move === 'checkOnIt' || move === 'tidyUp', `${kind}: ${move}`);
       }
@@ -635,8 +632,8 @@ suite('NEEDS_YOU_FIRST_MOVE (AC4): every NeedsYouKind maps to exactly one first-
     assert.deepStrictEqual([...keys].sort(), [...NEEDS_YOU_KINDS].sort());
   });
 
-  test('FIRST_MOVE_LABEL names all three sub-groups: Answer, Check on it, Tidy up', () => {
-    assert.deepStrictEqual(FIRST_MOVE_LABEL, { answer: 'Answer', checkOnIt: 'Check on it', tidyUp: 'Tidy up' });
+  test('FIRST_MOVE_LABEL names all four sub-groups: Answer, Ready to merge, Check on it, Tidy up', () => {
+    assert.deepStrictEqual(FIRST_MOVE_LABEL, { answer: 'Answer', merge: 'Ready to merge', checkOnIt: 'Check on it', tidyUp: 'Tidy up' });
   });
 });
 

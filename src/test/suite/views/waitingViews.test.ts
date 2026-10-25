@@ -3,7 +3,7 @@ import { Issue } from '../../../backend/types';
 import { deriveDispatch, DispatchModel, DispatchPrefs, WAITING_REASON_PRESENTATION } from '../../../dispatch/model/dispatch';
 import { cardLook } from '../../../views/dispatchGraphModel';
 import { buildDispatchView } from '../../../views/dispatchPanelModel';
-import { activeBeadsNodes, allBeadNodes, BeadNode } from '../../../views/dispatchTreeModel';
+import { allBeadNodes, BeadNode, workingNode } from '../../../views/dispatchTreeModel';
 import { activeBeadsNeedsYouChildren, needsYouNodes, NeedsYouChild } from '../../../views/needsYouModel';
 import { bead, NOW } from '../dispatch/model/fixture';
 
@@ -93,7 +93,7 @@ suite('Waiting on you, on every surface (bw-eptd.3 AC4)', () => {
     assert.deepStrictEqual(cardLook(legacy.items.find((i) => i.id === 'bw-old2')!), { icon: 'error', word: 'Waiting on you · Checks failed' });
   });
 
-  test('a live session R8 moved to dispatch-waiting is still in session (Show session reaches it), and says Waiting on you · Question', () => {
+  test('a live session R8 moved to dispatch-waiting is still in session (Talk reaches it), and says Waiting on you · Question', () => {
     const live = model([waiting('bw-live', 'question')], ['bw-live']);
     const item = live.items[0];
     assert.strictEqual(item.state, 'in-session');
@@ -102,6 +102,6 @@ suite('Waiting on you, on every surface (bw-eptd.3 AC4)', () => {
     assert.deepStrictEqual(cardLook(item), { icon: 'question', word: 'Waiting on you · Question' });
     const rows = activeBeadsNeedsYouChildren(live, ['bw-live']).flatMap((g) => g.children) as BeadNode[];
     assert.match(rows[0].description ?? '', /Waiting on you · Question/);
-    assert.ok(activeBeadsNodes(live).every((n) => n.activeNode !== 'working'), 'not shown as Working');
+    assert.deepStrictEqual(workingNode(live).children, [], 'not shown as Working');
   });
 });

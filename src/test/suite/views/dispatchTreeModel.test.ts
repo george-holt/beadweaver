@@ -2,7 +2,8 @@ import * as assert from 'assert';
 import { StoredEvent } from '../../../dispatch/events';
 import { DispatchPrefs, deriveDispatch, SessionPresence, STATE_PRESENTATION, STATES } from '../../../dispatch/model/dispatch';
 import { PendingActionEntry } from '../../../dispatch/pendingActions';
-import { activeBeadsBadge, activeBeadsNodes, allBeadNodes, commandCandidates, CONNECT_STATES, DEFAULT_ISSUE_FILTER, dependencyNodes, epicBeadNodes, epicBands, FilterableIssue, ISSUE_STATUSES, IssueFilter, issueFilterDescription, isIssueFilterActive, landedNode, matchesIssueFilter, noEpicBeadNodes, parseIssueFilter, PendingView, pickItem, queueNodes, SESSION_PILL_LABEL, statusOfState } from '../../../views/dispatchTreeModel';
+import { activeBeadsBadge, allBeadNodes, commandCandidates, DEFAULT_ISSUE_FILTER, dependencyNodes, epicBeadNodes, epicBands, FilterableIssue, ISSUE_STATUSES, IssueFilter, issueFilterDescription, isIssueFilterActive, landedNode, matchesIssueFilter, noEpicBeadNodes, parseIssueFilter, PendingView, pickItem, queueNodes, SESSION_PILL_LABEL, statusOfState, waitingOnYouIds, workingNode } from '../../../views/dispatchTreeModel';
+import { activeBeadsNeedsYouChildren } from '../../../views/needsYouModel';
 import { bead, blocks, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -112,15 +113,12 @@ suite('allBeadNodes: the single source commandCandidates filters from, independe
     assert.match(byId.get('bw-draft')!, /· no session$/);
   });
 
-  test('bw-mzcx: a row Connect is offered on gains a .shown suffix while its session is shown; every other row keeps its value', () => {
+  test('bw-eptd.7: a shown session no longer changes a row\'s context value (the .shown suffix only ever grayed out Connect)', () => {
     const issues = syntheticIssues();
     const plainValues = new Map(allBeadNodes(model()).map((n) => [n.id, n.contextValue]));
     const shown = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW, sessionShown: new Set(issues.map((i) => i.id)) }, PREFS);
-    const nodes = allBeadNodes(shown);
-    assert.ok(nodes.some((n) => CONNECT_STATES.includes(shown.items.find((i) => i.id === n.id)!.state)), 'the fixture has a Connect row');
-    for (const n of nodes) {
-      const state = shown.items.find((i) => i.id === n.id)!.state;
-      assert.strictEqual(n.contextValue, CONNECT_STATES.includes(state) ? `${plainValues.get(n.id)}.shown` : plainValues.get(n.id), `${n.id} (${state})`);
+    for (const n of allBeadNodes(shown)) {
+      assert.strictEqual(n.contextValue, plainValues.get(n.id), n.id);
     }
   });
 
@@ -166,16 +164,14 @@ suite('dispatchTreeModel: current phase (bw-ajwn.6)', () => {
   test('the Active Beads pane (bw-nzzt.2) shows the same current-phase text too, with its own session pill after it', () => {
     const events = new Map([['bw-run', [phaseEvent('2026-10-09T23:56:00.000Z', 'green', { ac: 3, behavior: 2 })]]]);
     const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, events }, PREFS);
-    const working = activeBeadsNodes(m).find((g) => g.activeNode === 'working')!;
-    assert.strictEqual(working.children.find((c) => c.id === 'bw-run')!.description, 'Green 3.2 · 4m · session live');
+    assert.strictEqual(workingNode(m).children.find((c) => c.id === 'bw-run')!.description, 'Green 3.2 · 4m · session live');
   });
 });
 
-// bw-ajwn.7: the Active Beads pane's Queued and Merging groups -- the "Queue tree" of docs/design/dispatch-views.md --
-// show each row's current step from child 3's step events, or the plain wait so far when it has none.
+// bw-ajwn.7: the Active Beads pane's queued and merging rows -- the "Queue tree" of docs/design/dispatch-views.md, under
+// Working since bw-eptd.7 -- show each row's current step from child 3's step events, or the plain wait so far when it has none.
 suite('dispatchTreeModel: the Queue tree\'s "queue step" (bw-ajwn.7, docs/design/progress.md)', () => {
-  const queueRow = (m: ReturnType<typeof deriveDispatch>, node: 'queued' | 'merging', id: string) =>
-    activeBeadsNodes(m).find((g) => g.activeNode === node)!.children.find((c) => c.id === id)!;
+  const queueRow = (m: ReturnType<typeof deriveDispatch>, _node: 'queued' | 'merging', id: string) => workingNode(m).children.find((c) => c.id === id)!;
 
   test('a queued bead with no step events shows today\'s wording: "Queued", with how long it has waited', () => {
     const issues = [...syntheticIssues(), bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_sling: new Date(NOW - 3 * 60_000).toISOString() } })];
@@ -219,57 +215,62 @@ suite('dispatchTreeModel: the Queue tree\'s "queue step" (bw-ajwn.7, docs/design
   });
 });
 
-suite('activeBeadsNodes: the Active Beads pane\'s lifecycle rows (bw-nzzt.2, wiring bw-nzzt.1\'s activeBeadsGroupsOf)', () => {
-  test('groups Working and Ready to merge, a Needs you placeholder with no children of its own (the first-move sub-grouping is needsYouModel.ts\'s job), skipping every empty node and every ready/gated/draft/deferred/no-active-blocker bead', () => {
-    const groups = activeBeadsNodes(model());
-    const byNode = new Map(groups.map((g) => [g.activeNode, g.children.map((c) => c.id)]));
-    assert.deepStrictEqual(byNode.get('working'), ['bw-out', 'bw-run']);
-    assert.deepStrictEqual(byNode.get('readyToMerge'), ['bw-merge']);
-    assert.deepStrictEqual(byNode.get('needsYou'), []);
-    assert.ok(!byNode.has('blocked'), 'no waiting bead has an active blocker in the fixture');
-    assert.ok(!byNode.has('queued') && !byNode.has('verifying') && !byNode.has('merging'));
-    const shown = new Set(groups.flatMap((g) => g.children.map((c) => c.id)));
-    for (const readyId of model().queue) {
-      assert.ok(!shown.has(readyId), `${readyId} is Ready: no Active Beads node at all`);
+suite('workingNode: the Active Beads pane groups beads as Working / Waiting on you / Done (bw-eptd.7 AC7)', () => {
+  const held = (id: string, label: string) => bead(id, { status: 'in_progress', labels: [label] });
+
+  test('Working holds the system\'s moves; Waiting on you every bead that waits on you, Ready to merge included; neither holds an eligible bead', () => {
+    const m = model();
+    assert.deepStrictEqual(workingNode(m).children.map((c) => c.id), ['bw-out', 'bw-run']);
+    const waiting = waitingOnYouIds(m);
+    for (const id of ['bw-lost', 'bw-input', 'bw-fail', 'bw-merge']) {
+      assert.ok(waiting.includes(id), `${id} waits on you`);
+    }
+    const shown = new Set([...workingNode(m).children.map((c) => c.id), ...waiting]);
+    for (const readyId of m.queue) {
+      assert.ok(!shown.has(readyId), `${readyId} is eligible: no group at all`);
     }
   });
 
-  test('queued, retrying, verifying, merging and submitted each get a node', () => {
-    const held = (id: string, label: string) => bead(id, { status: 'in_progress', labels: [label] });
-    const issues = [...syntheticIssues(), held('bw-q', 'dispatch-queued'), held('bw-rt', 'dispatch-retrying'), held('bw-vf', 'dispatch-verifying'), held('bw-mg', 'dispatch-merging'), held('bw-sub', 'dispatch-submitted')];
+  test('queued, running, retrying, verifying, merging and parked are all Working, in that lifecycle order', () => {
+    const issues = [...syntheticIssues(), held('bw-q', 'dispatch-queued'), held('bw-rt', 'dispatch-retrying'), held('bw-vf', 'dispatch-verifying'), held('bw-mg', 'dispatch-merging'), held('bw-pk', 'dispatch-parked')];
     const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
-    const byNode = new Map(activeBeadsNodes(m).map((g) => [g.activeNode, g.children.map((c) => c.id)]));
-    assert.deepStrictEqual(byNode.get('queued'), ['bw-q']);
-    assert.ok(byNode.get('working')!.includes('bw-rt'));
-    assert.deepStrictEqual([...(byNode.get('verifying') ?? [])].sort(), ['bw-sub', 'bw-vf']);
-    assert.deepStrictEqual(byNode.get('merging'), ['bw-mg']);
+    const ids = workingNode(m).children.map((c) => c.id);
+    for (const id of ['bw-q', 'bw-rt', 'bw-vf', 'bw-mg', 'bw-pk', 'bw-run']) {
+      assert.ok(ids.includes(id), id);
+    }
+    assert.ok(ids.indexOf('bw-q') < ids.indexOf('bw-run') && ids.indexOf('bw-run') < ids.indexOf('bw-vf'), ids.join());
+    assert.ok(ids.indexOf('bw-vf') < ids.indexOf('bw-mg') && ids.indexOf('bw-mg') < ids.indexOf('bw-pk'), ids.join());
+    assert.ok(!ids.some((id) => waitingOnYouIds(m).includes(id)));
   });
 
-  test('a lifecycle group label carries its count, and a Blocked row names the active blocker it is waiting on', () => {
+  test('the group label carries its count; an empty model still gives the group, as Working (0)', () => {
+    const working = workingNode(model());
+    assert.deepStrictEqual([working.id, working.group, working.label], ['active.working', 'working', `Working (${working.children.length})`]);
+    const empty = deriveDispatch({ issues: [], liveSessions: new Set(), now: NOW }, PREFS);
+    assert.strictEqual(workingNode(empty).label, 'Working (0)');
+  });
+
+  test('a waiting bead with an active blocker is in none of the groups: it has not started (bw-eptd.7 drops the Blocked node)', () => {
     const issues = [...syntheticIssues(), bead('bw-blocker', { status: 'in_progress', labels: ['dispatch-running'] }), bead('bw-blocked', { dependencies: blocks('bw-blocker') })];
     const m = deriveDispatch({ issues, liveSessions: new Set(['bw-blocker']), now: NOW }, PREFS);
-    const groups = activeBeadsNodes(m);
-    const working = groups.find((g) => g.activeNode === 'working')!;
-    assert.strictEqual(working.label, `Working (${working.children.length})`);
-    const blocked = groups.find((g) => g.activeNode === 'blocked')!;
-    const row = blocked.children.find((c) => c.id === 'bw-blocked')!;
-    assert.match(row.description, /blocked by bw-blocker/);
+    assert.ok(!workingNode(m).children.some((c) => c.id === 'bw-blocked'));
+    assert.ok(!waitingOnYouIds(m).includes('bw-blocked'));
   });
 
-  test('AC5: the session pill, not the generic badge, names the session; no word at all for a state with none', () => {
-    const groups = activeBeadsNodes(model());
-    const working = groups.find((g) => g.activeNode === 'working')!;
+  test('AC5 (bw-nzzt.2): the session pill, not the generic badge, names the session; no word at all for a state with none', () => {
+    const working = workingNode(model());
     assert.match(working.children.find((c) => c.id === 'bw-run')!.description, /session live$/);
     assert.doesNotMatch(working.children.find((c) => c.id === 'bw-out')!.description, /session/);
   });
 
-  test('an empty model gives no groups', () => {
-    const empty = deriveDispatch({ issues: [], liveSessions: new Set(), now: NOW }, PREFS);
-    assert.deepStrictEqual(activeBeadsNodes(empty), []);
+  test('Done is the landed model, labelled with its window', () => {
+    const issues = [bead('bw-l', { status: 'closed', closedAt: new Date(NOW - 60 * 60 * 1000).toISOString() })];
+    const node = landedNode(deriveDispatch({ issues, liveSessions: new Set(), now: NOW }, PREFS))!;
+    assert.deepStrictEqual([node.id, node.label, node.children.map((c) => c.id)], ['active.done', 'Done (4h)', ['bw-l']]);
   });
 });
 
-suite('activeBeadsBadge (AC3): Needs you count plus Ready to merge count', () => {
+suite('activeBeadsBadge (AC3): how many beads wait on you, Ready to merge included', () => {
   test('counts the two buckets of the fixture model, not pending asks (a live signal outside the pure model)', () => {
     assert.strictEqual(activeBeadsBadge(model()), 5);
   });
@@ -287,7 +288,7 @@ suite('commandCandidates', () => {
     assert.deepStrictEqual(ids('sling'), model().queue);
   });
 
-  test('relaunch offers only session-lost beads (an answered bead is resumed by Input needed…, bw-rdcs.8)', () => {
+  test('relaunch offers only session-lost beads (a bead waiting on an answer is talked to, bw-eptd.7)', () => {
     assert.deepStrictEqual(ids('relaunch'), ['bw-lost']);
   });
 
@@ -295,11 +296,10 @@ suite('commandCandidates', () => {
     assert.deepStrictEqual(ids('stop'), ['bw-run']);
   });
 
-  test('answer offers beads waiting on an answer and beads whose verify failed; send back only beads ready to merge; connect every state with a session to connect to', () => {
-    assert.deepStrictEqual(ids('answer'), ['bw-input', 'bw-fail']);
-    assert.deepStrictEqual(ids('sendBack'), ['bw-merge']);
-    assert.deepStrictEqual(ids('merge'), ['bw-merge']);
-    assert.deepStrictEqual(ids('connect'), ['bw-lost', 'bw-input', 'bw-fail', 'bw-merge']);
+  test('bw-eptd.7: Merge and Verify now offer every bead waiting on you, Ready to merge first for Merge; Merge… (review) only a ready one', () => {
+    assert.deepStrictEqual(ids('merge'), ['bw-merge', 'bw-input', 'bw-fail']);
+    assert.deepStrictEqual([...ids('verifyNow')].sort(), ['bw-fail', 'bw-input', 'bw-merge']);
+    assert.deepStrictEqual(ids('review'), ['bw-merge']);
     // bw-eekp: View output is for the sessions that are running or were lost; the others have a handoff to read instead
     assert.deepStrictEqual(ids('viewOutput'), ['bw-run', 'bw-lost']);
   });
@@ -613,21 +613,23 @@ suite('commandCandidates: the reconcile offer (bw-rzuv.3)', () => {
     return deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, reconcileOffers: new Set(['bw-end', 'bw-dead']), now: NOW }, PREFS);
   };
 
+  /** The fixture's beads waiting on you, which Verify now offers whatever their handoff (bw-eptd.7). */
+  const WAITING = ['bw-fail', 'bw-input', 'bw-merge'];
+
   test('verifyNow also offers a bead owed a verify by a fresh handoff (bw-bzdf)', () => {
     const m = model();
     const owed = { ...m, items: m.items.map((i, n) => (n === 0 ? { ...i, verifyOwed: true } : i)) };
-    assert.deepStrictEqual(commandCandidates(owed, 'verifyNow').map((n) => n.id), [m.items[0].id]);
+    assert.deepStrictEqual(commandCandidates(owed, 'verifyNow').map((n) => n.id).sort(), [m.items[0].id, ...WAITING].sort());
   });
 
-  test('verifyNow offers exactly the beads that ended without a handoff, running or retrying', () => {
-    assert.deepStrictEqual(commandCandidates(offered(), 'verifyNow').map((n) => n.id), ['bw-dead', 'bw-end']);
-    assert.deepStrictEqual(commandCandidates(model(), 'verifyNow'), []);
+  test('verifyNow offers the beads that ended without a handoff, running or retrying, besides every bead waiting on you', () => {
+    assert.deepStrictEqual(commandCandidates(offered(), 'verifyNow').map((n) => n.id).sort(), ['bw-dead', 'bw-end', ...WAITING].sort());
+    assert.deepStrictEqual(commandCandidates(model(), 'verifyNow').map((n) => n.id).sort(), WAITING);
   });
 
-  test('set aside also offers a dead retrying bead, and connect already does; relaunch never does', () => {
+  test('set aside also offers a dead retrying bead; relaunch never does', () => {
     const ids = (kind: Parameters<typeof commandCandidates>[1]) => commandCandidates(offered(), kind).map((n) => n.id);
     assert.ok(ids('setAside').includes('bw-dead'));
-    assert.ok(ids('connect').includes('bw-dead'));
     assert.ok(!ids('relaunch').includes('bw-dead'));
     assert.ok(ids('relaunch').includes('bw-end'));
     assert.ok(!commandCandidates(model(), 'setAside').some((n) => n.id === 'bw-dead'));
@@ -700,8 +702,8 @@ suite('dependencyNodes (bw-eazq.4): the Waiting on / Unblocks child nodes for on
   test('the Active Beads pane\'s own row carries the same counts', () => {
     const issues = [...syntheticIssues(), bead('bw-blocker', { status: 'in_progress', labels: ['dispatch-running'] }), bead('bw-blocked', { dependencies: blocks('bw-blocker') })];
     const m = deriveDispatch({ issues, liveSessions: new Set(['bw-blocker']), now: NOW }, PREFS);
-    const blocked = activeBeadsNodes(m).find((g) => g.activeNode === 'blocked')!.children.find((c) => c.id === 'bw-blocked')!;
-    assert.strictEqual(blocked.waitingOnCount, 1);
+    const blocker = workingNode(m).children.find((c) => c.id === 'bw-blocker')!;
+    assert.strictEqual(blocker.unblocksCount, 1);
   });
 });
 
@@ -728,13 +730,13 @@ suite('pending actions (bw-tjvp AC2): a stubbed registry decorates a row in its 
     assert.deepStrictEqual(allBeadNodes(m, stub()), allBeadNodes(m));
   });
 
-  test('activeBeadsNodes: a Ready-to-merge row reads "Merging…" the instant it is marked pending, still in its own (unchanged) lifecycle group', () => {
+  test('Waiting on you: a Ready-to-merge row reads "Merging…" the instant it is marked pending, still in its own (unchanged) sub-group', () => {
     const m = model();
     const pending = stub({ 'bw-merge': { action: 'merge', startedAt: 0 } });
-    const before = activeBeadsNodes(m).find((g) => g.activeNode === 'readyToMerge')!;
-    const after = activeBeadsNodes(m, pending).find((g) => g.activeNode === 'readyToMerge')!;
+    const before = activeBeadsNeedsYouChildren(m, waitingOnYouIds(m)).find((g) => g.move === 'merge')!;
+    const after = activeBeadsNeedsYouChildren(m, waitingOnYouIds(m), [], pending).find((g) => g.move === 'merge')!;
     assert.deepStrictEqual(after.children.map((c) => c.id), before.children.map((c) => c.id), 'same group, same membership');
-    assert.match(after.children.find((c) => c.id === 'bw-merge')!.description, /^Merging…/);
+    assert.match(after.children.find((c) => c.id === 'bw-merge')!.description ?? '', /^Merging…/);
   });
 
   test('epicBeadNodes/noEpicBeadNodes: the pending word reaches the All Issues tree\'s rows too', () => {
@@ -753,7 +755,7 @@ suite('pending actions (bw-tjvp AC2): a stubbed registry decorates a row in its 
   });
 });
 
-// bw-vkgh.4: the Active Beads pane's own "Landed (4h)" node, parity with the landed model (bw-vkgh.1).
+// bw-vkgh.4: the Active Beads pane's own "Done (4h)" group (Landed until bw-eptd.7), parity with the landed model (bw-vkgh.1).
 suite('landedNode', () => {
   const HOUR = 60 * 60 * 1000;
   const MIN = 60 * 1000;
@@ -767,7 +769,7 @@ suite('landedNode', () => {
     const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
     assert.deepStrictEqual(m.landed.map((l) => l.id), ['bw-newer', 'bw-older']);
     const node = landedNode(m)!;
-    assert.strictEqual(node.label, 'Landed (4h)');
+    assert.strictEqual(node.label, 'Done (4h)');
     assert.deepStrictEqual(node.children.map((c) => c.id), m.landed.map((l) => l.id));
     assert.strictEqual(node.children[0].description, 'Closed 30m · unblocked 0');
   });

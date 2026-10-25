@@ -9,27 +9,24 @@ import { gitBeadWorkspaces } from '../../dispatch/beadWorkspaces';
 import { isDispatchLabel, LABEL_NEEDS_MERGE, LABEL_RUNNING, LABEL_WAITING, META_WAITING_REASON, META_RETRY_COUNT, META_VERIFY } from '../../dispatch/conventions';
 import { EventLog } from '../../dispatch/events';
 import { Launcher, SessionTerminals } from '../../dispatch/launcher';
-import { shellProcessRunner } from '../../dispatch/processRunner';
 import { SessionEndChain } from '../../dispatch/sessionEndChain';
 import { SessionRegistry, SessionTerminal, TerminalWindow } from '../../dispatch/sessions';
 
 /**
- * The session-end chain (bw-auda.3), driven end to end against real bd and real git: Launcher +
- * SessionRegistry (background mode, no terminal) + shellProcessRunner + a `claude` on PATH that is
- * really scripts/demo/fake-claude.js (the same trick the dispatcher-reliability demo uses to avoid
- * spending quota, docs: run-reliability-demo.js `fakeClaudeDir`) + SessionEndChain (src/dispatch/sessionEndChain.ts,
- * extracted from extension.ts by this bead so it can be driven here, without a VS Code window).
+ * The session-end chain (bw-auda.3), driven end to end against real bd and real git: Launcher + SessionRegistry over a
+ * fake terminal window (nothing sent to a terminal runs) + SessionEndChain (src/dispatch/sessionEndChain.ts, extracted
+ * from extension.ts so it can be driven here, without a VS Code window). The interactive session's own work -- commit,
+ * then a handoff through the real handoff.js -- is scripts/demo/fake-session.js, run in the bead's worktree, and its
+ * handoff record is what ends it (bw-zfkb.3), exactly as extension.ts's `endHandedOffTerminals` treats a live terminal.
+ * Every Lite session is a terminal since bw-eptd.7; the background `claude -p` path this suite first drove is gone.
  *
- * Replaces, as integration-tier evidence for these four paths, the corresponding scenarios of the
- * dispatcher-reliability demo (scripts/demo/reliability-demo.ts, run via `npm run demo:reliability`):
- * cases A (sling -> ready to merge), E (failed verify, retry fixes it) and G (no handoff twice ->
- * failed); the demo's own needs-input case is window-scenarios.ts's S3 (sling with a deliberate
- * ask), ported here as the "answer -> relaunch" path. Those demo cases remain as demos (a user
- * watching the cockpit), not as the evidence that the wiring itself is correct — see docs/testing.md.
+ * Replaces, as integration-tier evidence for these paths, the corresponding scenarios of the dispatcher-reliability
+ * demo (scripts/demo/reliability-demo.ts): cases A (sling -> ready to merge), E (failed verify, retry fixes it) and G
+ * (no handoff twice -> waiting on you); the question case is the old needs-input -> answer path, now a question the human
+ * answers by talking to the session, whose next handoff is verified as a fresh one (bw-eptd.6, bw-eptd.7).
  */
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
-const FAKE_CLAUDE = path.join(REPO_ROOT, 'scripts', 'demo', 'fake-claude.js');
 const FAKE_SESSION = path.join(REPO_ROOT, 'scripts', 'demo', 'fake-session.js');
 const RELIABILITY_CHECK = path.join(REPO_ROOT, 'scripts', 'demo', 'reliability-check.js');
 const ACCEPTANCE = '1. A note file is committed on the bead branch\n2. The note says what it is for';
@@ -106,8 +103,7 @@ async function waitUntilIssue(backend: BdBackend, id: string, predicate: (issue:
 }
 
 /** Sets `vars` in `process.env` for the duration of `fn`, restoring (or clearing) every key afterward. The verify checkout's
- * commands and the `claude` shim both inherit this process's env (neither is given one of its own), which is how
- * BW_CHECK_FAIL_UNTIL_REVISED and the BW_FAKE_* knobs reach them. */
+ * commands inherit this process's env (they are given none of their own), which is how BW_CHECK_FAIL_UNTIL_REVISED reaches them. */
 async function withEnv<T>(vars: Record<string, string>, fn: () => Promise<T>): Promise<T> {
   const prev: Record<string, string | undefined> = {};
   for (const k of Object.keys(vars)) {
@@ -124,34 +120,6 @@ async function withEnv<T>(vars: Record<string, string>, fn: () => Promise<T>): P
         process.env[k] = v;
       }
     }
-  }
-}
-
-/** A directory with a `claude`/`claude.cmd` shim first on PATH, so the launcher's real `claude -p ...` / `claude --resume ...`
- * command lines run fake-claude.js instead (no quota spent); same trick as run-reliability-demo.js `fakeClaudeDir`. */
-function fakeClaudeDir(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-fake-claude-'));
-  if (process.platform === 'win32') {
-    fs.writeFileSync(path.join(dir, 'claude.cmd'), `@echo off\r\nnode "${FAKE_CLAUDE}" %*\r\n`);
-  } else {
-    const sh = path.join(dir, 'claude');
-    fs.writeFileSync(sh, `#!/bin/sh\nexec node "${FAKE_CLAUDE}" "$@"\n`);
-    fs.chmodSync(sh, 0o755);
-  }
-  return dir;
-}
-
-/** Background mode (the launcher's own default) never opens a terminal, so none of these are ever called. */
-class UnusedTerminalWindow implements TerminalWindow<SessionTerminal> {
-  readonly terminals: readonly SessionTerminal[] = [];
-  create(): SessionTerminal {
-    throw new Error('not used: this suite only slings in background mode');
-  }
-  onDidClose() {
-    return { dispose() {} };
-  }
-  onDidEndCommand() {
-    return { dispose() {} };
   }
 }
 
@@ -200,16 +168,12 @@ class FakeTerminalWindow implements TerminalWindow<FakeTerminal> {
   }
 }
 
-suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProcessRunner + SessionEndChain, real bd and real git', function () {
+suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + SessionEndChain, real bd and real git', function () {
   this.timeout(120000);
   let root = '';
   let main = '';
   let backend: BdBackend;
-  let terminals: SessionRegistry;
-  let launcher: Launcher;
   let chainErrors: string[];
-  let claudeDir: string;
-  let prevPath: string | undefined;
 
   suiteSetup(async function () {
     if (!bdInstalled()) {
@@ -231,70 +195,10 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
     git(main, 'push', '-q', '-u', 'origin', 'main');
     bd(main, ['init', '--prefix', 'zz', '--non-interactive']);
     backend = new BdBackend(main, execBd, async () => BD_ENV);
-
-    claudeDir = fakeClaudeDir();
-    prevPath = process.env.PATH;
-    process.env.PATH = claudeDir + path.delimiter + (process.env.PATH ?? '');
-
     chainErrors = [];
-    const window: TerminalWindow<SessionTerminal> = new UnusedTerminalWindow();
-    terminals = new SessionRegistry(window, () => undefined, shellProcessRunner);
-    const events = new EventLog(backend, { log: () => undefined, now: () => Date.now() });
-    const chain = new SessionEndChain({
-      backend: () => backend,
-      root: () => main,
-      read: (key) => ({ 'lite.verifyRetries': 1, 'lite.sessionMode': 'background' } as Record<string, unknown>)[key],
-      verifyCommands: () => [`node "${RELIABILITY_CHECK}"`],
-      permissionFlags: () => '',
-      message: (id, text) => terminals.message(id, text),
-      openTerminal: () => {
-        throw new Error('not used: a failed check here goes to the terminal-mode rig below');
-      },
-      events,
-      notify: {
-        info: () => undefined,
-        warning: () => undefined,
-        error: (m) => chainErrors.push(m),
-      },
-      requestRefresh: () => undefined,
-      log: () => undefined,
-    });
-    terminals.onSessionEnded((id, exit, reason) => void chain.endSession(id, { exit, reason }));
-
-    const noopTerminals: SessionTerminals = {
-      open: (id, command, cwd) => terminals.open(id, command, cwd),
-      startProcess: (id, command, cwd) => terminals.startProcess(id, command, cwd),
-      connect: (id, command, cwd) => terminals.connect(id, command, cwd),
-      focus: (id) => terminals.focus(id),
-      show: (id) => terminals.show(id),
-      hide: (id) => terminals.hide(id),
-      isLive: (id) => terminals.isLive(id),
-      stop: (id) => terminals.stop(id),
-    };
-    launcher = new Launcher(
-      backend,
-      noopTerminals,
-      () => 10,
-      () => [],
-      () => undefined,
-      gitBeadWorkspaces(main),
-      undefined,
-      () => '',
-      () => undefined,
-      async () => undefined,
-      () => 'background',
-      events,
-    );
   });
 
   suiteTeardown(() => {
-    if (prevPath !== undefined) {
-      process.env.PATH = prevPath;
-    }
-    terminals?.dispose();
-    if (claudeDir) {
-      fs.rmSync(claudeDir, { recursive: true, force: true });
-    }
     if (root) {
       try {
         fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -315,33 +219,9 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
     return b.id;
   }
 
-  test('sling -> a passing verify: dispatch-needs-merge', async () => {
-    const id = await makeBead('happy path');
-    const result = await launcher.launch(id);
-    assert.strictEqual(result.launched, true, JSON.stringify(result));
-    // 60000, not 30000: verify now also fetches origin (bw-vwgq.1), adding real git round trips to every check.
-    await waitUntilIssue(backend, id, (i) => settled(i, LABEL_NEEDS_MERGE), 60000, 'reach dispatch-needs-merge');
-  });
-
-  test('a session that asks a question, then the human answers: dispatch-needs-input -> resume -> dispatch-needs-merge', async () => {
-    const id = await makeBead('needs input');
-    await withEnv({ BW_FAKE_ASK: id }, async () => {
-      const result = await launcher.launch(id);
-      assert.strictEqual(result.launched, true, JSON.stringify(result));
-      await waitUntilIssue(backend, id, (i) => settled(i, LABEL_WAITING) && i.metadata?.[META_WAITING_REASON] === 'question', 30000, 'ask a question (dispatch-waiting, question)');
-
-      await backend.appendNotes(id, 'Human answered: call the note first.md.');
-      const resumed = await launcher.resume(id, 'answer', 'Call the note first.md.');
-      assert.deepStrictEqual(resumed, { resumed: true });
-
-      // 60000, not 30000: verify now also fetches origin (bw-vwgq.1), adding real git round trips to every check.
-      await waitUntilIssue(backend, id, (i) => settled(i, LABEL_NEEDS_MERGE), 60000, 'reach dispatch-needs-merge after the answer');
-    });
-  });
-
   /**
-   * Terminal mode wiring, as extension.ts has it: a SessionRegistry over a FakeTerminalWindow (nothing a terminal is sent
-   * runs), its `message`/`open` as the chain's retry ports (bw-eptd.4), and a Launcher that opens terminals.
+   * The wiring extension.ts has: a SessionRegistry over a FakeTerminalWindow (nothing a terminal is sent runs), its
+   * `message`/`open` as the chain's retry ports (bw-eptd.4), and a Launcher that opens hidden terminals.
    */
   function terminalRig() {
     const window = new FakeTerminalWindow();
@@ -351,7 +231,7 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
     const chain = new SessionEndChain({
       backend: () => backend,
       root: () => main,
-      read: (key) => ({ 'lite.verifyRetries': 1, 'lite.sessionMode': 'terminal' } as Record<string, unknown>)[key],
+      read: (key) => ({ 'lite.verifyRetries': 1 } as Record<string, unknown>)[key],
       verifyCommands: () => [`node "${RELIABILITY_CHECK}"`],
       permissionFlags: () => '',
       message: (bid, text) => registry.message(bid, text),
@@ -367,38 +247,20 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
     });
     const termTerminals: SessionTerminals = {
       open: (bid, command, cwd) => registry.open(bid, command, cwd),
-      startProcess: () => {
-        throw new Error('not used: this rig only slings in terminal mode');
-      },
-      connect: () => {
-        throw new Error('not used: this rig only slings in terminal mode');
-      },
       focus: (bid) => registry.focus(bid),
       show: (bid) => registry.show(bid),
       hide: (bid) => registry.hide(bid),
       isLive: (bid) => registry.isLive(bid),
       stop: (bid) => registry.stop(bid),
+      openPlain: (bid, command, cwd) => registry.openPlain(bid, command, cwd),
     };
-    const termLauncher = new Launcher(
-      backend,
-      termTerminals,
-      () => 10,
-      () => [],
-      () => undefined,
-      gitBeadWorkspaces(main),
-      undefined,
-      () => '',
-      () => undefined,
-      async () => undefined,
-      () => 'terminal',
-      events,
-    );
+    const termLauncher = new Launcher(backend, termTerminals, () => 10, () => [], () => undefined, gitBeadWorkspaces(main), undefined, () => '', () => undefined, async () => undefined, events);
     return { window, registry, chain, launcher: termLauncher, endedIds };
   }
 
-  /** The interactive session's own work, as /bw-dispatch would do it: commit and write a `done` handoff through the real handoff.js. */
-  function runSession(id: string, worktree: string, env: Record<string, string> = {}): void {
-    const r = spawnSync(process.execPath, [FAKE_SESSION, id], { cwd: worktree, encoding: 'utf8', env: { ...process.env, ...BD_ENV, ...env } });
+  /** The interactive session's own work, as /bw-dispatch would do it: commit and write a handoff through the real handoff.js. */
+  function runSession(id: string, worktree: string, env: Record<string, string> = {}, args: string[] = []): void {
+    const r = spawnSync(process.execPath, [FAKE_SESSION, id, ...args], { cwd: worktree, encoding: 'utf8', env: { ...process.env, ...BD_ENV, ...env } });
     assert.strictEqual(r.status, 0, r.stderr || r.stdout);
   }
 
@@ -408,6 +270,39 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
     assert.strictEqual(rig.registry.handoffWritten(id, String(i.metadata?.handoff_at), String(i.metadata?.dispatch_started_at)), true, 'a fresh handoff is reported');
     await rig.chain.endSession(id, {});
   }
+
+  test('sling -> a done handoff -> a passing verify: dispatch-needs-merge, in a hidden bead terminal running the interactive claude (bw-eptd.7)', async () => {
+    const id = await makeBead('happy path');
+    const rig = terminalRig();
+    const result = await rig.launcher.launch(id);
+    assert.strictEqual(result.launched, true, JSON.stringify(result));
+    const terminal = rig.window.terminals[0];
+    assert.deepStrictEqual([terminal.name, terminal.hidden], [`bead ${id}`, true]);
+    assert.doesNotMatch(terminal.sent[0], /\bclaude -p\b|--mcp-config/);
+    runSession(id, String((await backend.show(id)).metadata?.git_worktree_path));
+    await handOff(rig, id);
+    // 60000, not 30000: verify also fetches origin (bw-vwgq.1), adding real git round trips to every check.
+    await waitUntilIssue(backend, id, (i) => settled(i, LABEL_NEEDS_MERGE), 60000, 'reach dispatch-needs-merge');
+  });
+
+  test('a session that asks a question waits on you; once the human talks to it, its fresh handoff is verified to dispatch-needs-merge (bw-eptd.7)', async () => {
+    const id = await makeBead('needs input');
+    const rig = terminalRig();
+    const result = await rig.launcher.launch(id);
+    assert.strictEqual(result.launched, true, JSON.stringify(result));
+    const worktree = String((await backend.show(id)).metadata?.git_worktree_path);
+
+    runSession(id, worktree, {}, ['--ask', id]);
+    await handOff(rig, id);
+    await waitUntilIssue(backend, id, (i) => settled(i, LABEL_WAITING) && i.metadata?.[META_WAITING_REASON] === 'question', 30000, 'ask a question (dispatch-waiting, question)');
+    assert.strictEqual(rig.registry.isLive(id), true, 'the session stays alive, waiting, for Talk to bring forward');
+
+    // Talk: the human answers in the session itself; the session then commits and hands off again.
+    await backend.appendNotes(id, 'Human answered: call the note first.md.');
+    runSession(id, worktree, {}, ['--ask', id]);
+    await handOff(rig, id);
+    await waitUntilIssue(backend, id, (i) => settled(i, LABEL_NEEDS_MERGE), 60000, 'reach dispatch-needs-merge after the answer');
+  });
 
   test('retry (bw-eptd.4 AC1): a failed check is typed into the live session once and the bead stays dispatch-running; its fresh handoff then reaches dispatch-needs-merge (bw-fzbt, bw-ggse)', async () => {
     const id = await makeBead('failed check, live session');
@@ -482,7 +377,7 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
     const chain = new SessionEndChain({
       backend: () => backend,
       root: () => main,
-      read: (key) => ({ 'lite.verifyRetries': 1, 'lite.sessionMode': 'terminal' } as Record<string, unknown>)[key],
+      read: (key) => ({ 'lite.verifyRetries': 1 } as Record<string, unknown>)[key],
       verifyCommands: () => [`node "${RELIABILITY_CHECK}"`],
       permissionFlags: () => '',
       message: (bid, text) => termRegistry.message(bid, text),
@@ -498,17 +393,12 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
     });
     const termTerminals: SessionTerminals = {
       open: (bid, command, cwd) => termRegistry.open(bid, command, cwd),
-      startProcess: () => {
-        throw new Error('not used: this test only slings in terminal mode');
-      },
-      connect: () => {
-        throw new Error('not used: this test only slings in terminal mode');
-      },
       focus: (bid) => termRegistry.focus(bid),
       show: (bid) => termRegistry.show(bid),
       hide: (bid) => termRegistry.hide(bid),
       isLive: (bid) => termRegistry.isLive(bid),
       stop: (bid) => termRegistry.stop(bid),
+      openPlain: (bid, command, cwd) => termRegistry.openPlain(bid, command, cwd),
     };
     const termLauncher = new Launcher(
       backend,
@@ -521,7 +411,6 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + shellProc
       () => '',
       () => undefined,
       async () => undefined,
-      () => 'terminal',
       events,
     );
 

@@ -9,7 +9,7 @@
  *   node scripts/demo/run-show-session-demo.js [path-to-bw-demo]
  *
  * Same harness as run-terminal-sessions-demo.js: a fresh isolated bw-demo (never the shared one), a downloaded
- * VS Code with this extension and a throwaway profile whose beadweaver.lite.sessionMode is `terminal` and whose
+ * VS Code with this extension and a throwaway profile whose
  * beadweaver.lite.sessionCommand runs scripts/demo/fake-terminal-session.js with the launcher's real {permissions}
  * flags. The extension-host script src/test/demo/showSession.demo.ts drives it and writes docs/demos/bw-eptd.2/
  * (screenshots, walkthrough.md, recording.mp4 at window resolution). Only Claude Code is replaced by a script.
@@ -45,7 +45,6 @@ async function main() {
     path.join(profile, 'User', 'settings.json'),
     JSON.stringify(
       {
-        'beadweaver.lite.sessionMode': 'terminal',
         // The session stays at its prompt after its handoff (bw-eptd.2): --stay keeps the script up long enough to show and hide it.
         'beadweaver.lite.sessionCommand': `node "${fake}" {id} {permissions} --log "${sessionLog}" --stay 600`,
         'beadweaver.lite.verifyCommands': ['python -m pytest -q'],

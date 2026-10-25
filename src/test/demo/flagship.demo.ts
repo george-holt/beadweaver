@@ -6,7 +6,8 @@
  * sling demo-shout and demo-lang and confirm they land Ready to merge / Needs you for real, never staged with
  * labels (the script's honesty rule) -- their states are written to preflight.json for the runner's notes.md.
  * Then the camera: section 0 (the sidebar), section 2 (product management: Show Bead, Drafts, approve, Dispatch),
- * section 3 (engineering: Sling an epic, Answer the open question, Merge... a Ready-to-merge bead). Frames are
+ * section 3 (engineering: Sling an epic, Merge... a Ready-to-merge bead; its "Answer the open question" step is
+ * retired with the one-answer box, bw-eptd.7). Frames are
  * captured over the DevTools protocol the runner opened; the runner turns them into recording.mp4 and
  * recording.srt (scripts/demo/recorder.js) from the section captions this file writes to captions.json.
  */
@@ -20,7 +21,6 @@ import * as vscode from 'vscode';
 const DEMO = process.env.BW_DEMO_PATH ?? '';
 const OUT = process.env.BW_DEMO_OUT ?? '';
 const PORT = Number(process.env.BW_DEMO_DEBUG_PORT ?? '0');
-const LANG_ANSWER = process.env.BW_FLAGSHIP_LANG_ANSWER ?? 'English, French, Spanish; a --lang flag; default English.';
 const FRAME_EVERY_MS = 500;
 
 interface Section {
@@ -298,19 +298,12 @@ suite('Flagship demo, as-is cut (bw-ujmx)', function () {
   });
 
   test('3. engineering workflow', async () => {
-    beginSection('Sling, answer, verify, merge');
+    // The "answer the open question" step (the one-answer box, beadweaver.answerQuestion) is retired with it (bw-eptd.7):
+    // a question is now answered in the bead's own session, through Talk, which bw-eptd.10's live-sessions demo shows.
+    beginSection('Sling, verify, merge');
     await vscode.commands.executeCommand('beadweaver.slingEpic', 'demo-play');
     await sleep(2500);
     await capture('06-slung-demo-play');
-
-    await vscode.commands.executeCommand('beadweaver.needsYou.focus');
-    await sleep(1200);
-    void vscode.commands.executeCommand('beadweaver.answerQuestion', 'demo-lang');
-    await until('the Input needed tab', async () => (await inForm<number>(`document.querySelectorAll('textarea#answer').length`)) === 1);
-    await capture('07-input-needed-demo-lang');
-    await inForm(`(() => { document.querySelector('textarea#answer').value = ${JSON.stringify(LANG_ANSWER)}; return true; })()`);
-    await inForm(`(() => { const b = document.querySelector('button[type=submit]'); setTimeout(() => b.click(), 50); return true; })()`);
-    await until('demo-lang resumed', () => !hasLabel('demo-lang', 'dispatch-needs-input'), 180_000);
 
     await vscode.commands.executeCommand('beadweaver.sessions.focus');
     await sleep(1200);

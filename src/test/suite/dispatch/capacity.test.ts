@@ -3,6 +3,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { CapacityQuery, makeCapacityQueryOpener, probeCapacity, RawUsageResponse, toCapacityReading, usageFromTranscript } from '../../../dispatch/capacity';
+import { SessionEndChain } from '../../../dispatch/sessionEndChain';
+import { transcriptPath } from '../../../views/sessionOutput';
+import { FakeIssueBackend } from '../../fakes/fakeBackend';
 
 // A real `cost-state` line (bw-hjrn.1 spike), captured from a live session's own transcript at
 // `<configDir>/projects/<worktree>/<session>.jsonl`. Interleaved with other real line types (assistant,
@@ -90,6 +93,62 @@ const REAL_USAGE_RESPONSE: RawUsageResponse = {
     seven_day: { utilization: 50, resets_at: '2026-10-14T15:00:00.335454+00:00' },
   },
 };
+
+/**
+ * bw-eptd.7 AC3: with no `claude -p` left, a bead's spend has one source, the interactive (TUI) session's own transcript.
+ * The handoff of a live TUI session is what ends it for the dispatcher (`endSession(id, {})`, extension.ts's
+ * `endHandedOffTerminals`), and that end must still record `dispatch_usage` from the transcript.
+ */
+suite('capacity: per-bead spend read from the TUI session\'s own transcript (bw-eptd.7 AC3)', () => {
+  test('a TUI session\'s handoff records dispatch_usage from <config dir>/projects/<worktree>/<session>.jsonl', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-tui-usage-'));
+    const prev = process.env.CLAUDE_CONFIG_DIR;
+    process.env.CLAUDE_CONFIG_DIR = dir;
+    try {
+      const worktree = 'C:/repo/.beads/worktrees/bw-u';
+      const session = '11111111-2222-4333-8444-555555555555';
+      const transcript = transcriptPath(dir, worktree, session);
+      fs.mkdirSync(path.dirname(transcript), { recursive: true });
+      fs.writeFileSync(transcript, [ASSISTANT_LINE, USER_LINE, firstCostState, lastCostState].join('\n'));
+      const backend = new FakeIssueBackend();
+      // Ready to merge with its verify newer than its handoff: the end records usage and verifies nothing.
+      backend.seed({
+        id: 'bw-u',
+        title: 'u',
+        status: 'in_progress',
+        priority: 1,
+        issueType: 'task',
+        labels: ['dispatch-needs-merge'],
+        dependencies: [],
+        metadata: { git_worktree_path: worktree, dispatch_session: session, handoff_at: '2026-10-24T10:00:00Z', verify: JSON.stringify({ passed: true, at: '2026-10-24T10:05:00Z' }) },
+      });
+      const chain = new SessionEndChain({
+        backend: () => backend,
+        root: () => dir,
+        read: () => undefined,
+        verifyCommands: () => [],
+        permissionFlags: () => '',
+        message: async () => ({ sent: true }),
+        openTerminal: () => assert.fail('no session is opened'),
+        events: { record: async () => undefined },
+        notify: { info: () => undefined, warning: (m) => assert.fail(m), error: (m) => assert.fail(m) },
+        requestRefresh: () => undefined,
+        log: () => undefined,
+      });
+      await chain.endSession('bw-u', {});
+      const usage = JSON.parse(String((await backend.show('bw-u')).metadata?.dispatch_usage));
+      assert.strictEqual(usage.total_cost_usd, 0.3059062);
+      assert.strictEqual(usage.per_model['claude-sonnet-5'].output_tokens, 4184);
+    } finally {
+      if (prev === undefined) {
+        delete process.env.CLAUDE_CONFIG_DIR;
+      } else {
+        process.env.CLAUDE_CONFIG_DIR = prev;
+      }
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
 
 suite('toCapacityReading (bw-hjrn.1)', () => {
   test('a real response parses into a CapacityReading with the right utilization and reset times', () => {

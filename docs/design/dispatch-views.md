@@ -74,10 +74,10 @@ grammar:
 |---|---|---|---|---|---|
 | `dispatch-running` | yes | **In session** (solid blue) | yes | no | Attach (= take over, §4.6; offered only with a registered session terminal, so not in `background` session mode, bw-zfkb.5) · View output (read-only transcript tail; Connect is refused while the session is live, bw-eekp) |
 | `dispatch-running` | no | **Session lost** (blue hatch, attention border) | yes (label is the cap counter) | yes | Relaunch · View output · Hand back |
-| `dispatch-waiting`, `question` or `permission` | no | **Waiting on you · Question** (or · Permission; hatch, attention border) | no | yes | Answer |
-| `dispatch-waiting`, `question` | yes | **Waiting on you · Question** (its live session waits at its prompt; reconciler R8) | yes | yes (`session-waiting`) | Show session |
-| `dispatch-waiting`, `blocked`, `checks-failed` or `conflict` | — | **Waiting on you · Blocked on a decision** / **· Checks failed** / **· Merge conflict** (hatch, attention border) | no | yes | Open handoff · Retry · Set aside |
-| `dispatch-needs-merge` | — | **Ready to merge** (hatch, attention border) | no | yes | Open diff |
+| `dispatch-waiting`, `question` or `permission` | no | **Waiting on you · Question** (or · Permission; hatch, attention border) | no | yes | Talk · Verify now · Merge · Set aside · Hold (bw-eptd.7; was Answer) |
+| `dispatch-waiting`, `question` | yes | **Waiting on you · Question** (its live session waits at its prompt; reconciler R8) | yes | yes (`session-waiting`) | Talk (and the other four) |
+| `dispatch-waiting`, `blocked`, `checks-failed` or `conflict` | — | **Waiting on you · Blocked on a decision** / **· Checks failed** / **· Merge conflict** (hatch, attention border) | no | yes | Open handoff · Talk · Verify now · Merge · Set aside · Hold · View decision… (bw-eptd.7; was Retry) |
+| `dispatch-needs-merge` | — | **Waiting on you · Ready to merge** (bw-eptd.7; hatch, attention border) | no | yes | Talk · Verify now · Merge · Set aside · Hold · Merge… · Open diff |
 | `dispatch-human` (legacy, bw-eptd.6: read until the reconciler migrates it to `dispatch-running`) | either | **Yours** (hatch; attention border once stale) | no | no (yes once stale) | Set aside |
 | `in_progress`, no `dispatch-*` | — | **In progress outside the dispatcher** (hatch) | no | no | — (see C3) |
 
@@ -311,6 +311,10 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 
 ### 4.11 The Asking group (bw-qjxw.2)
 
+**Gas City only since bw-eptd.7.** A Lite session asks in its own terminal and the bead shows as Waiting on you
+(`question`), answered through *Talk*; there is no Lite broker, so only asks relayed by Gas City's `cityBridge` poller reach
+this group. `beadweaver.lite.askTimeoutSeconds` and `beadweaver.lite.sessionMode` below are removed.
+
 A dispatched session that needs a permission or a question answered waits for a human (conventions.md,
 [Permissions](conventions.md#permissions-bw-napf)). Needs You shows each such ask as an entry in a first group, **Asking (n)**,
 above every other group, because a live session is blocked on it:
@@ -352,6 +356,13 @@ Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the
 `dispatchTrees.ts` (the tree), `dispatchStatus.ts` (badge, status bar).
 
 ### 4.12 The attention hierarchy: one table for the graph and the sidebar (bw-fvas)
+
+**Regrouped (bw-eptd.7, D4; [conventions.md#lifecycle](conventions.md#lifecycle)).** The Active Beads tree's root is
+now three nodes: **Working** (queued, running, verifying, merging, parked; `workingNode`), **Waiting on you** (the first-move
+subgroups — Answer, Ready to merge, Check on it, Tidy up — id `active.waitingOnYou`, badge `activeBeadsBadge`) and **Done
+(4h)** (`active.done`). Needs You, the Now tab and the Graph group the same way (`visibleGroupOf`; the Graph sorts its
+in-flight column Waiting on you first and its cards carry `visibleGroup`). The per-state tables below are what each group
+is built from; their own node names are superseded.
 
 The graph groups beads by rev-4's attention weight (act/glance/ignore) and 7 legend groups
 (`Attention`/`Group`, [dispatch.ts:196-198](../../src/dispatch/model/dispatch.ts)); the sidebar
@@ -631,6 +642,10 @@ whether empty or not, so expansion and selection survive 0 → n → 0.
   separate follow-up, not this bead.
 
 ### 4.13 Now view (bw-vkgh epic)
+
+**Three columns since bw-eptd.7 (D4):** *Waiting on you* (the first-move groups), *Working* and *Done*
+(`NowView{waitingOnYou, working, done}` in [nowModel.ts](../../src/views/nowModel.ts); `WaitingOnYouColumn`,
+`WorkingColumn`, `DoneColumn` in `webview/dispatch/now.tsx`). Column names below that differ are superseded.
 
 **Why the panel opens on Now, not the graph.** A developer supervising several agent sessions works
 by the minute and the hour: what is running, what just finished, and what that unblocked. Opening
@@ -1654,7 +1669,7 @@ Dispatch panel's "Open diff" action now runs `beadweaver.diffBead` directly inst
 ([decision](../decisions/archive/product.md#fold-stalled-and-merged-unverified-into-needs-you-retire-the-inbox-tab-2026-10-06-bw-aujf)).
 **Built (bw-rzuv.3):** two `NeedsYouKind`s from the reconciler and the label check. *Ended without a handoff* (`ended-no-handoff`):
 a `dispatch-running` or `dispatch-retrying` bead the reconciler offers ([Reconcile](conventions.md#reconcile-lite-bw-rzuv1)),
-shown in place of *Session lost* (and new for a dead retrying bead); `DispatchItem.endedNoHandoff`; verbs Verify now, Relaunch (running only), Connect…,
+shown in place of *Session lost* (and new for a dead retrying bead); `DispatchItem.endedNoHandoff`; verbs Verify now, Relaunch (running only), Talk (Connect… until bw-eptd.7),
 Set aside…, as `VERB_TABLE` rows (`endedStates`), so the inspector and the Needs You tree menus (`needsyou.ended-no-handoff`, `…-retrying`)
 come from one table. The webview context menu is keyed on state alone and lists only a verb's `states`, so it does not offer Verify now.
 *Label conflict* (`label-conflict`): any bead with more than one `dispatch-*` label (`DispatchItem.labelConflict`), with Open Bead.

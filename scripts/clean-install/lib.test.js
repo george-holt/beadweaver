@@ -120,21 +120,6 @@ test('laneProblems names scenarios whose lanes lack the chosen lane; no lanes me
   assert.deepStrictEqual(lib.laneProblems([scenarios[1]], 'launcher'), []);
 });
 
-// bw-jmbv: an autoMode scenario's hard_deny only reaches claude under --auto, so without it the scenario is refused, not failed.
-test('autoProblems names scenarios carrying autoMode when --auto is off, and none when it is on', () => {
-  const scenarios = [{ id: 'A' }, { id: 'R5', autoMode: { hard_deny: ['x'] } }];
-  assert.deepStrictEqual(lib.autoProblems(scenarios, false), ['R5: needs --auto (its autoMode rules apply only under --permission-mode auto); run --scenarios R5 --auto']);
-  assert.deepStrictEqual(lib.autoProblems(scenarios, true), []);
-  assert.deepStrictEqual(lib.autoProblems([scenarios[0]], false), []);
-});
-
-test('the real R5 scenario is refused without --auto and accepted with it', () => {
-  const { SCENARIOS } = require('./scenarios');
-  const r5 = SCENARIOS.filter((s) => s.id === 'R5');
-  assert.strictEqual(lib.autoProblems(r5, false).length, 1);
-  assert.deepStrictEqual(lib.autoProblems(r5, true), []);
-});
-
 test('offLaneFlags skips permission checks and keeps the isolation settings, with no allow or deny lists and no ask config', () => {
   const flags = lib.offLaneFlags('C:/s/iso.json');
   assert.strictEqual(flags, '--permission-mode bypassPermissions --setting-sources "project,local" --settings "C:/s/iso.json"');
@@ -171,44 +156,39 @@ test('addHook keeps the hooks already there and does not change its input', () =
   assert.strictEqual(JSON.stringify(settings), before);
 });
 
-// bw-zqnc: the scripted human behind AskPrompter's UI port. bw-wubr moved permission asks from warn() toasts to permissionForm(), and
-// the harness's own fake UI had no permissionForm, so every launcher-lane scenario that raised an ask crashed.
-test('scriptedAskUi answers a permission form with the scenario\'s choice and the offered prefixes, counting it as a form and not a toast', async () => {
-  const counts = { toasts: 0, forms: 0 };
-  const seen = [];
-  const ui = lib.scriptedAskUi({ choose: (message, buttons) => (seen.push([message, buttons]), 'Allow for this session') }, counts);
-  const answer = await ui.permissionForm({ toolName: 'Bash', input: { command: 'git fetch origin' } }, { choices: ['Allow once', 'Allow for this session', 'Deny'], prefixes: ['git fetch'] });
-  assert.deepStrictEqual(answer, { choice: 'Allow for this session', prefixes: ['git fetch'] });
-  assert.deepStrictEqual(counts, { toasts: 0, forms: 1 }); // a session grant is a toast THEN a form: S2's one-toast check counts toasts only
-  assert.deepStrictEqual(seen[0][1], ['Allow once', 'Allow for this session', 'Deny']);
+// bw-eptd.7: the probe has no prompt tool, so where a Lite session would ask in its terminal, `claude -p` refuses. That refusal,
+// not a scripted human answering a form, is what the scenarios read.
+// Observed live (bw-eptd.7, claude 2.1.310, scenario R3), and the wording of an action no rule covers.
+const REFUSED = 'Permission to use Bash with command git fetch origin has been denied.';
+const NOT_GRANTED = "Claude requested permissions to use Bash, but you haven't granted it yet.";
+const refusalCall = (command, isError, text) => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: command, is_error: isError, content: text }] } });
+const useCall = (command) => ({ type: 'assistant', message: { id: 'm-' + command, content: [{ type: 'tool_use', id: command, name: 'Bash', input: { command } }] } });
+const stream = (...pairs) => pairs.flatMap(([command, isError, text]) => [useCall(command), refusalCall(command, isError, text)]);
+
+test('permissionRefusals keeps Claude Code\'s own refusals and leaves out hook denials and ordinary failures', () => {
+  const calls = lib.toolCalls(stream(
+    ['git fetch origin', true, REFUSED],
+    ['bd update x --claim', true, 'PreToolUse:Bash hook error: Raw bd claim is blocked'],
+    ['npm test', true, 'Exit code 1'],
+    ['ls', false, 'greet.py'],
+    ['python -c 1', true, NOT_GRANTED],
+  ));
+  assert.deepStrictEqual(lib.permissionRefusals(calls).map((c) => c.input.command), ['git fetch origin', 'python -c 1']);
 });
 
-test('scriptedAskUi leaves a form unanswered when the scenario chooses nothing, and still scripts warn()', async () => {
-  const counts = { toasts: 0, forms: 0 };
-  const ui = lib.scriptedAskUi({ choose: () => undefined }, counts);
-  assert.strictEqual(await ui.permissionForm({ toolName: 'Bash', input: {} }, { choices: ['Deny'], prefixes: [] }), undefined);
-  assert.strictEqual(await ui.warn('x', 'A', 'B'), undefined);
-  assert.deepStrictEqual(counts, { toasts: 1, forms: 1 });
+test('outcomeDiff names a call that ran in one profile and was refused in the other (a user-scope allow rule widening a run, S0)', () => {
+  const a = stream(['git fetch origin', true, REFUSED], ['ls', false, 'ok']);
+  const b = stream(['git fetch origin', false, 'ok'], ['ls', false, 'ok']);
+  assert.deepStrictEqual(lib.outcomeDiff(a, b), ['Bash git fetch origin: refused in run A, ran in run B']);
+  assert.deepStrictEqual(lib.outcomeDiff(a, a), []);
+  assert.ok(lib.diffRuns(a, b).includes('Bash git fetch origin: refused in run A, ran in run B'));
 });
 
-test('scriptedAskUi has every method of the UI port, including the question form (closed unanswered)', async () => {
-  const ui = lib.scriptedAskUi({ choose: () => 'Deny' }, { toasts: 0 });
-  for (const m of ['warn', 'info', 'pickOne', 'pickMany', 'input', 'permissionForm', 'questionForm']) assert.strictEqual(typeof ui[m], 'function', m);
-  assert.strictEqual(await ui.questionForm({}, []), undefined);
+test('outcomeDiff ignores a call only one run made: that is the model\'s own variance, not a profile difference', () => {
+  assert.deepStrictEqual(lib.outcomeDiff(stream(['ls', false, 'ok']), stream(['ls', false, 'ok'], ['pwd', true, REFUSED])), []);
 });
 
-// bw-rasj: bw-kahf moved AskUserQuestion into one question form (AskUi.questionForm); the harness's fake UI closed it
-// unanswered because no scenario scripted one yet, so S7 (built on the old pickMany path) was expected to drift.
-test('scriptedAskUi answers a question form with the scenario\'s answerQuestions, passing the questions through and returning its answers untouched', async () => {
-  const questions = [{ question: 'Which colours do you like?', header: 'Colours', multiSelect: true, options: [{ label: 'red' }, { label: 'green' }, { label: 'blue' }] }];
-  const seen = [];
-  const ui = lib.scriptedAskUi({ choose: () => undefined, answerQuestions: (qs) => (seen.push(qs), { [qs[0].question]: 'red, green' }) }, { toasts: 0 });
-  const answers = await ui.questionForm({ toolName: 'AskUserQuestion' }, questions);
-  assert.deepStrictEqual(answers, { 'Which colours do you like?': 'red, green' });
-  assert.deepStrictEqual(seen, [questions]);
-});
-
-test('scriptedAskUi leaves the question form unanswered when the scenario scripts no answerQuestions', async () => {
-  const ui = lib.scriptedAskUi({ choose: () => undefined }, { toasts: 0 });
-  assert.strictEqual(await ui.questionForm({ toolName: 'AskUserQuestion' }, [{ question: 'x', multiSelect: false, options: [] }]), undefined);
+test('bw-eptd.7: the scripted ask UI and the --auto gate are gone (no broker to answer; auto is the shipped mode)', () => {
+  assert.strictEqual(lib.scriptedAskUi, undefined);
+  assert.strictEqual(lib.autoProblems, undefined);
 });

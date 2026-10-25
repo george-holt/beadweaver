@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import { BackendError, Issue } from '../../../backend/types';
 import { InFlightGuard } from '../../../dispatch/reconciler';
 import { DEFER_UNTIL, DispatchActions, ActionsBackend, ActionsUi, SetAsideChoice } from '../../../dispatch/actions';
-import { ConnectResult, ExplainCostResult, LaunchOptions, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, StopBeadResult } from '../../../dispatch/launcher';
+import { ExplainCostResult, LaunchOptions, LaunchResult, OutputTarget, RelaunchResult, ShowSessionResult, SlingContext, StopBeadResult } from '../../../dispatch/launcher';
 import { BeadEvent } from '../../../dispatch/events';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from './model/fixture';
@@ -30,18 +30,14 @@ class FakeLauncher {
     this.calls.push(`relaunch ${id}`);
     return { launched: true };
   }
-  resumeResult: ResumeResult = { resumed: true };
-  async resume(id: string, kind: ResumeKind, text: string): Promise<ResumeResult> {
-    this.calls.push(`resume ${id} ${kind} ${text}`);
-    return this.resumeResult;
+  showResult: ShowSessionResult = { shown: true, resumed: false };
+  async showSession(id: string): Promise<ShowSessionResult> {
+    this.calls.push(`show ${id}`);
+    return this.showResult;
   }
   async outputTarget(id: string): Promise<OutputTarget> {
     this.calls.push(`outputTarget ${id}`);
     return { ok: true, session: 's', cwd: '/wt' };
-  }
-  async connect(id: string): Promise<ConnectResult> {
-    this.calls.push(`connect ${id}`);
-    return { connected: true };
   }
   async explainCost(id: string): Promise<ExplainCostResult> {
     this.calls.push(`explainCost ${id}`);
@@ -786,25 +782,40 @@ suite('DispatchActions', () => {
   test('Reject with an empty reason is refused and writes nothing (bw-jmqz.5)', async () => {
     const { backend, launcher, actions } = make(bead('bw-m', READY));
     const r = await actions.reject('bw-m', '   ');
-    assert.deepStrictEqual(r, { resumed: false, reason: 'empty-text', message: 'Reject needs a reason' });
+    assert.deepStrictEqual(r, { rejected: false, reason: 'empty-text', message: 'Reject needs a reason' });
     assert.deepStrictEqual(backend.writes, []);
     assert.deepStrictEqual(launcher.calls, []);
   });
 
-  test('Reject with a reason records review_rejection {criteria, reason, by, at}, read back, then resumes the session with it (bw-jmqz.5)', async () => {
+  test('Reject with a reason records review_rejection {criteria, reason, by, at} and the note, read back, then behaves as Talk: the bead stays ready to merge and its session comes forward (bw-jmqz.5, bw-eptd.7)', async () => {
     const { launcher, backend, actions } = make(bead('bw-m', { ...READY, acceptanceCriteria: '1. it works\n2. [review] looks right' }));
     const r = await actions.reject('bw-m', '  The badge is wrong  ');
-    assert.deepStrictEqual(r, { resumed: true });
-    assert.deepStrictEqual(launcher.calls, ['resume bw-m sendBack The badge is wrong']);
+    assert.deepStrictEqual(r, { rejected: true, shown: true });
+    assert.deepStrictEqual(launcher.calls, ['show bw-m']);
     const rec = JSON.parse(String(backend.issue.metadata?.review_rejection));
     assert.deepStrictEqual(rec.criteria, [2]);
     assert.strictEqual(rec.reason, 'The badge is wrong');
     assert.ok(typeof rec.by === 'string' && rec.by !== '');
     assert.ok(!Number.isNaN(Date.parse(rec.at)));
     assert.ok(/sent back/i.test(backend.issue.notes ?? '') && backend.issue.notes!.includes('The badge is wrong'));
+    assert.deepStrictEqual(backend.issue.labels, ['dispatch-needs-merge'], 'no label moves: its next handoff is verified as a fresh one');
   });
 
-  test('a Reject whose review_rejection does not read back is an error, not a resume', async () => {
+  test('Reject is recorded even when the session cannot be brought forward, and says why', async () => {
+    const { launcher, backend, actions } = make(bead('bw-m', READY));
+    launcher.showResult = { shown: false, reason: 'no-session', message: 'bw-m has no session' };
+    assert.deepStrictEqual(await actions.reject('bw-m', 'nope'), { rejected: true, shown: false, message: 'bw-m has no session' });
+    assert.ok(typeof backend.issue.metadata?.review_rejection === 'string');
+  });
+
+  test('Reject refuses a bead that is not ready to merge, writing nothing', async () => {
+    const { backend, launcher, actions } = make(bead('bw-m', { status: 'in_progress', labels: ['dispatch-waiting'] }));
+    const r = await actions.reject('bw-m', 'x');
+    assert.strictEqual(r.rejected, false);
+    assert.deepStrictEqual([backend.writes, launcher.calls], [[], []]);
+  });
+
+  test('a Reject whose review_rejection does not read back is an error, not a Talk', async () => {
     const { backend, launcher, actions } = make(bead('bw-m', READY));
     backend.setMetadata = async () => void backend.writes.push('meta review_rejection');
     await assert.rejects(actions.reject('bw-m', 'x'), /review_rejection/);
@@ -938,97 +949,42 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(backend.writes, []);
   });
 
-  test('bw-rdcs.8 answer: resumes the session with the text, then records it in the notes and reads it back; the views refresh', async () => {
-    const { launcher, backend, actions, refreshes } = make(bead('bw-q', { status: 'in_progress', labels: ['dispatch-needs-input'] }));
-    assert.deepStrictEqual(await actions.answer('bw-q', '  Use port 8080 '), { resumed: true });
-    assert.deepStrictEqual(launcher.calls, ['resume bw-q answer Use port 8080']);
-    assert.deepStrictEqual(backend.writes, ['note']);
-    assert.ok(backend.issue.notes?.includes('Use port 8080') && /answer/i.test(backend.issue.notes));
-    assert.ok(refreshes() > 0);
-  });
-
-  test('bw-rdcs.8 answer refused by the launcher (cap, wrong state, ...) writes no note and returns the refusal', async () => {
-    const { launcher, backend, actions } = make(bead('bw-q', { labels: ['dispatch-needs-input'] }));
-    launcher.resumeResult = { resumed: false, reason: 'cap', message: '2 of 2 sessions already running' };
-    assert.deepStrictEqual(await actions.answer('bw-q', 'x'), launcher.resumeResult);
+  test('bw-eptd.7 talk: brings the session forward through the launcher, writes nothing, and stamps a talk verb', async () => {
+    const recorded: BeadEvent[] = [];
+    const { launcher, backend, actions } = make(bead('bw-q', { status: 'in_progress', labels: ['dispatch-waiting'], metadata: { waiting_reason: 'question' } }), {
+      events: { record: async (_id, e) => void recorded.push(e) },
+    });
+    assert.deepStrictEqual(await actions.talk('bw-q'), { shown: true, resumed: false });
+    assert.deepStrictEqual(launcher.calls, ['show bw-q']);
     assert.deepStrictEqual(backend.writes, []);
+    assert.deepStrictEqual(recorded.map((e) => (e.kind === 'verb' ? e.name : e.kind)), ['talk']);
   });
 
-  test('bw-rdcs.8 answer whose note does not read back is an error, not success', async () => {
-    const { backend, actions } = make(bead('bw-q', { labels: ['dispatch-needs-input'] }));
-    backend.ignore = 'note';
-    await assert.rejects(actions.answer('bw-q', 'Use port 8080'), (e: BackendError) => e.kind === 'bad-output');
+  test('bw-eptd.7 talk refused by the launcher returns the refusal and stamps nothing', async () => {
+    const recorded: BeadEvent[] = [];
+    const { launcher, actions } = make(bead('bw-q', { status: 'in_progress', labels: ['dispatch-waiting'] }), { events: { record: async (_id, e) => void recorded.push(e) } });
+    launcher.showResult = { shown: false, reason: 'no-session', message: 'bw-q has no session' };
+    assert.deepStrictEqual(await actions.talk('bw-q'), launcher.showResult);
+    assert.deepStrictEqual(recorded, []);
   });
 
-  test('bw-rdcs.8 sendBack: resumes with the instructions and notes them as sent back', async () => {
-    const { launcher, backend, actions } = make(bead('bw-m', { status: 'in_progress', labels: ['dispatch-needs-merge'] }));
-    assert.deepStrictEqual(await actions.sendBack('bw-m', 'Handle the empty list'), { resumed: true });
-    assert.deepStrictEqual(launcher.calls, ['resume bw-m sendBack Handle the empty list']);
-    assert.ok(/sent back/i.test(backend.issue.notes ?? '') && backend.issue.notes!.includes('Handle the empty list'));
-  });
-
-  test('bw-rdcs.8 connect delegates to the launcher and writes nothing', async () => {
-    const { launcher, backend, actions } = make();
-    assert.deepStrictEqual(await actions.connect('bw-f'), { connected: true });
-    assert.deepStrictEqual(launcher.calls, ['connect bw-f']);
-    assert.deepStrictEqual(backend.writes, []);
-  });
-
-  test('bw-mzcx connect refuses a bead whose session is already shown, opening nothing and writing nothing', async () => {
-    const { launcher, backend, actions, model: m } = make();
-    const item = m.items.find((i) => i.id === 'bw-fail')!;
-    item.sessionShown = true;
-    const r = await actions.connect('bw-fail');
-    assert.ok(!r.connected && r.reason === 'session-shown', JSON.stringify(r));
-    assert.match(r.message, /already open/);
-    assert.deepStrictEqual(launcher.calls, []);
-    assert.deepStrictEqual(backend.writes, []);
-  });
-
-  test('explain cost (bw-uzkw.4 AC2): goes through the launcher once and writes nothing; a shown session is refused like Connect', async () => {
+  test('explain cost (bw-uzkw.4 AC2): goes through the launcher once and writes nothing; a session already shown elsewhere is refused', async () => {
     const { launcher, backend, actions, model: m } = make();
     assert.deepStrictEqual(await actions.explainCost('bw-fail'), { launched: true });
     assert.deepStrictEqual(launcher.calls, ['explainCost bw-fail']);
     m.items.find((i) => i.id === 'bw-fail')!.sessionShown = true;
     const refused = await actions.explainCost('bw-fail');
-    const connect = await actions.connect('bw-fail');
-    assert.ok(!refused.launched && !connect.connected);
-    assert.deepStrictEqual([refused.reason, refused.message], [connect.reason, connect.message]);
+    assert.ok(!refused.launched && refused.reason === 'session-shown', JSON.stringify(refused));
+    assert.match(refused.message, /already open/);
     assert.deepStrictEqual(launcher.calls, ['explainCost bw-fail']);
     assert.deepStrictEqual(backend.writes, []);
   });
 
-  test('bw-rdcs.8 question: the session question for needs-input, the verify failure for failed', async () => {
-    const asked = make(bead('bw-q', { labels: ['dispatch-needs-input'], metadata: { question: 'Which port?' } }));
-    assert.deepStrictEqual(await asked.actions.question('bw-q'), { kind: 'question', text: 'Which port?' });
-    const failed = make(bead('bw-f', { labels: ['dispatch-failed'], metadata: { verify: JSON.stringify({ reason: 'rerun: npm test exit 1' }), failure_reason: 'old' } }));
-    assert.deepStrictEqual(await failed.actions.question('bw-f'), { kind: 'verify', text: 'rerun: npm test exit 1' });
-    const reasonOnly = make(bead('bw-f', { labels: ['dispatch-failed'], metadata: { failure_reason: 'boom' } }));
-    assert.deepStrictEqual(await reasonOnly.actions.question('bw-f'), { kind: 'verify', text: 'boom' });
-    const neither = make(bead('bw-x', { labels: ['dispatch-running'] }));
-    assert.strictEqual(await neither.actions.question('bw-x'), undefined);
-  });
-
-  test('bw-rqxu question: a blocked bead gets the unmet criteria and what the session tried, not the one-line "handoff: outcome is blocked" reason', async () => {
-    const blocked = make(
-      bead('bw-f', {
-        labels: ['dispatch-failed'],
-        acceptanceCriteria: 'does the thing',
-        metadata: {
-          verify: JSON.stringify({ reason: 'handoff: outcome is blocked: picked an approach, needs a human call', blocked: true }),
-          summary: 'picked an approach, needs a human call',
-          handoff: 'tried the obvious fix; stuck on which library to use',
-          ac_evidence: JSON.stringify([{ criterion: 1, met: false, evidence: 'ambiguous spec', attempt: { command: 'npm test', exit: 1, output_tail: '1 failing' } }]),
-        },
-      }),
-    );
-    const r = await blocked.actions.question('bw-f');
-    assert.strictEqual(r?.kind, 'blocked');
-    assert.doesNotMatch(r?.text ?? '', /handoff: outcome is blocked/);
-    assert.match(r?.text ?? '', /Criterion 1: does the thing/);
-    assert.match(r?.text ?? '', /Not met: ambiguous spec/);
-    assert.match(r?.text ?? '', /Attempt: `npm test`/);
-    assert.match(r?.text ?? '', /tried the obvious fix/);
+  test('bw-eptd.7: Input needed…, Send back… and Connect… are gone from the actions', () => {
+    const { actions } = make();
+    for (const name of ['answer', 'sendBack', 'connect', 'question']) {
+      assert.strictEqual((actions as unknown as Record<string, unknown>)[name], undefined, name);
+    }
   });
 
   test('bw-bmtp.2 decision: delegates to decisionOf on a fresh read, changing nothing', async () => {

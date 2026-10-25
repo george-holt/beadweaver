@@ -61,7 +61,7 @@ interface Probe {
 /**
  * The computed style of every form control in the webview whose document holds `marker`. A webview is an
  * out-of-process iframe (a `vscode-webview` DevTools target) with its page in a nested `#active-frame`, the same
- * mechanism as decision.demo.ts's `inWebview`; this asks each such target until one has the marker.
+ * mechanism as beadCrud.demo.ts's `inForm`; this asks each such target until one has the marker.
  */
 async function probe(marker: string): Promise<Probe> {
   const expression = `(() => {

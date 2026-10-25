@@ -1,7 +1,7 @@
 /**
  * The terminal-sessions demo (bw-zfkb.6), driven inside the extension host by
- * scripts/demo/run-terminal-sessions-demo.js, which points `beadweaver.lite.sessionMode` at
- * `terminal` and `beadweaver.lite.sessionCommand` at scripts/demo/fake-terminal-session.js: a
+ * scripts/demo/run-terminal-sessions-demo.js, which points
+ * `beadweaver.lite.sessionCommand` at scripts/demo/fake-terminal-session.js: a
  * stand-in for the interactive `claude` process. Slings `demo-shout`, watches its terminal
  * (named `bead demo-shout`) open, run a routine command with no ask, have a risky one refused
  * with no ask either, hand off, and have the terminal told `/exit` and close -- then watches the
@@ -190,7 +190,7 @@ suite('Terminal sessions demo', function () {
     await step(
       'Sling the bead: its terminal opens',
       '01-terminal-opens',
-      `Slinging \`${BEAD}\` with \`beadweaver.lite.sessionMode\` set to \`terminal\` (bw-zfkb.2) opens a visible, interactive terminal named \`${TERMINAL_NAME}\` at the bottom of the window and runs the session in it, instead of hiding it in a background process.`,
+      `Slinging \`${BEAD}\` opens an interactive terminal named \`${TERMINAL_NAME}\` and runs the session in it (every Lite session is a terminal, bw-eptd.7).`,
     );
   });
 
