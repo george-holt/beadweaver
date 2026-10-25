@@ -3,7 +3,7 @@ import { Issue } from '../../../backend/types';
 import { deriveDispatch } from '../../../dispatch/model/dispatch';
 import { Box, Pt, layoutBeads } from '../../../views/dependencyLayout';
 import { OTHER_GROUP_ID, beadLayoutInputs, buildDependencyView } from '../../../views/dependencyViewModel';
-import { cardLook } from '../../../views/dispatchGraphModel';
+import { buildLanesView, cardLook, laneMeta } from '../../../views/dispatchGraphModel';
 import { LIVE_SESSIONS, NOW, bead, blocks, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS = { rankMode: 'epic' as const, cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -65,7 +65,8 @@ suite('dependency view model: beads, groups and lines', () => {
     const groupIds = groups.map((g) => g.id);
     assert.ok(groupIds.includes('bw-e1') && groupIds.includes('bw-e2'), 'both epics are groups');
     assert.ok(groupIds.includes(OTHER_GROUP_ID), 'Other is a group, since some bead has no epic');
-    assert.deepStrictEqual(groups.find((g) => g.id === OTHER_GROUP_ID), { id: OTHER_GROUP_ID, title: 'Other' });
+    const other = groups.find((g) => g.id === OTHER_GROUP_ID)!;
+    assert.deepStrictEqual({ id: other.id, title: other.title }, { id: OTHER_GROUP_ID, title: 'Other' });
   });
 
   test('Other is left out when every bead has an epic', () => {
@@ -105,6 +106,29 @@ suite('dependency view model: beads, groups and lines', () => {
     const item = m.items.find((i) => i.id === 'bw-run')!;
     assert.strictEqual(beads.find((b) => b.id === 'bw-run')!.state, item.state);
     assert.strictEqual(beads.find((b) => b.id === 'bw-run')!.priority, item.priority);
+  });
+
+  // bw-uczr.15: the beads level draws each group with the Graph view's own lane header, so for the same epic
+  // the meta line must read exactly as the Graph view's does.
+  test("each group's header meta matches the Graph view's lane head for the same epic", () => {
+    const issues = [...syntheticIssues(), bead('bw-def', { parent: 'bw-e1', status: 'deferred' })];
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    const { groups } = buildDependencyView(m);
+    const { lanes } = buildLanesView(m, {});
+    const epicGroups = groups.filter((g) => g.id !== OTHER_GROUP_ID);
+    assert.ok(epicGroups.length >= 2, 'premise: the fixture has at least two epic groups');
+    for (const g of epicGroups) {
+      const lane = lanes.find((l) => l.epicId === g.id)!;
+      assert.strictEqual(laneMeta(g.head), laneMeta(lane), g.id);
+    }
+    assert.match(laneMeta(groups.find((g) => g.id === 'bw-e1')!.head), /^bw-e1 · P\d · \d+ open( · \d+ done)? · 1 deferred$/);
+  });
+
+  test('the Other group header carries its counts but no ident', () => {
+    const { groups } = buildDependencyView(model());
+    const other = groups.find((g) => g.id === OTHER_GROUP_ID)!;
+    assert.strictEqual(other.head.ident, '');
+    assert.match(laneMeta(other.head), /^\d+ open/);
   });
 });
 

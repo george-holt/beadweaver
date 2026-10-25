@@ -273,6 +273,11 @@ export function revealDue(request: { id: string; n: number } | undefined, handle
 export const GRAPH_SCALE = 2;
 export const CARD_W = 208 * GRAPH_SCALE;
 export const CARD_H = 66 * GRAPH_SCALE;
+/** Where a Dependencies-view beads-level group's header (this view's lane head, bw-uczr.15) sits inside its box,
+ * and the height `dependencyLayout.ts`'s `layoutBeads` reserves for it above the beads. */
+export const GROUP_HEAD_X = 10 * GRAPH_SCALE;
+export const GROUP_HEAD_Y = 8 * GRAPH_SCALE;
+export const GROUP_HEAD_H = 12 * GRAPH_SCALE;
 /**
  * The gap between rows: two of dispatchEdges' EDGE_MARGIN (bw-gkqm.8, was rev-4's 8px). At 8px, adjacent rows'
  * margins overlapped, so no edge could pass between two rows, and a dependent straight below its own blocker had to
@@ -681,17 +686,38 @@ export interface LaneCard {
   excerpt?: string;
 }
 
-export interface Lane {
+/** The counts a lane head's muted meta line is built from; the Dependencies view's group header carries the
+ * same facts (bw-uczr.15), so both views print one string from {@link laneMeta}. */
+export interface LaneHeadFacts {
+  /** `bw-id · P1` for an epic; empty for No epic / Other. */
+  ident: string;
+  open: number;
+  done: number;
+  deferred: number;
+}
+
+/** A lane's head facts from its epic (unset for No epic / Other), its own open items and, with no epic,
+ * how many closed beads it has (an epic's own `done` count is used otherwise). */
+export function laneHeadOf(epic: { id: string; priority: number; done: number } | undefined, own: readonly DispatchItem[], closedCount: number): LaneHeadFacts {
+  return {
+    ident: epic ? `${epic.id} · P${epic.priority}` : '',
+    open: own.length,
+    done: epic ? epic.done : closedCount,
+    deferred: own.filter((i) => i.state === 'deferred').length,
+  };
+}
+
+/** `bw-id · P1 · N open[ · N done][ · N deferred]`: the lane head's meta line. */
+export function laneMeta(h: LaneHeadFacts): string {
+  return [h.ident, `${h.open} open`, h.done > 0 ? `${h.done} done` : '', h.deferred > 0 ? `${h.deferred} deferred` : ''].filter(Boolean).join(' · ');
+}
+
+export interface Lane extends LaneHeadFacts {
   /** The epic id, or {@link NO_EPIC_LANE}. */
   id: string;
   /** Set for an epic's lane, unset for No epic: the id its context menu acts on. */
   epicId?: string;
   title: string;
-  /** `bw-id · P1` for an epic; empty for No epic. */
-  ident: string;
-  open: number;
-  done: number;
-  deferred: number;
   /** Ready, In flight, Next, Later. */
   columns: [LaneCard[], LaneCard[], LaneCard[], LaneCard[]];
   /** Needs planning: gated and draft beads. */
@@ -844,10 +870,7 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
       id: laneId,
       epicId: epic?.id,
       title: epic?.title ?? 'No epic',
-      ident: epic ? `${epic.id} · P${epic.priority}` : '',
-      open: own.length,
-      done: epic ? epic.done : closed.length,
-      deferred: own.filter((i) => i.state === 'deferred').length,
+      ...laneHeadOf(epic, own, closed.length),
       columns: [ready.map(card), flight.map(card), next.map(card), later.map(card)],
       plan: plan.map(card),
       doneCards: closed.map(

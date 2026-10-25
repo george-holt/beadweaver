@@ -7,7 +7,7 @@
  */
 
 import { DispatchItem, DispatchModel } from '../dispatch/model/dispatch';
-import { cardLook } from './dispatchGraphModel';
+import { LaneHeadFacts, cardLook, laneHeadOf } from './dispatchGraphModel';
 
 /** A bead with no epic (`epicId` unset, or naming an epic the model does not carry). */
 export const OTHER_GROUP_ID = 'other';
@@ -15,6 +15,8 @@ export const OTHER_GROUP_ID = 'other';
 export interface DependencyGroup {
   id: string;
   title: string;
+  /** The beads level's group header (bw-uczr.15): the same facts, by the same rule, as the Graph view's lane head. */
+  head: LaneHeadFacts;
 }
 
 export interface DependencyBead extends DispatchItem {
@@ -62,9 +64,11 @@ export function buildDependencyView(model: DispatchModel): DependencyView {
   const beadGroup = new Map(beads.map((b) => [b.id, b.groupId]));
 
   const hasOther = beads.some((b) => b.groupId === OTHER_GROUP_ID);
+  const ownOf = (groupId: string): DispatchItem[] => model.items.filter((i) => groupIdOf(i.epicId) === groupId);
+  const otherClosed = model.closedItems.filter((c) => groupIdOf(c.epicId) === OTHER_GROUP_ID).length;
   const groups: DependencyGroup[] = [
-    ...model.epics.filter((e) => e.open + e.done > 0).map((e) => ({ id: e.id, title: e.title })),
-    ...(hasOther || model.epics.length === 0 ? [{ id: OTHER_GROUP_ID, title: 'Other' }] : []),
+    ...model.epics.filter((e) => e.open + e.done > 0).map((e) => ({ id: e.id, title: e.title, head: laneHeadOf(e, ownOf(e.id), 0) })),
+    ...(hasOther || model.epics.length === 0 ? [{ id: OTHER_GROUP_ID, title: 'Other', head: laneHeadOf(undefined, ownOf(OTHER_GROUP_ID), otherClosed) }] : []),
   ];
 
   const lines: DependencyLine[] = model.items.flatMap((i) => i.unmet.map((from) => ({ from, to: i.id })));

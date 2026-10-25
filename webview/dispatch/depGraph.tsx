@@ -1,17 +1,17 @@
-import { useEffect, useReducer, useState } from 'preact/hooks';
+import { useEffect, useReducer, useRef, useState } from 'preact/hooks';
 import { contextProps } from '../../src/views/beadContext';
 import { foldChains } from '../../src/views/chainFold';
 import type { FoldedChain } from '../../src/views/chainFold';
 import type { BeadLayout, Box, EpicLayout, LayoutGroup, Pt } from '../../src/views/dependencyLayout';
 import { OTHER_GROUP_ID, beadLayoutInputs } from '../../src/views/dependencyViewModel';
-import type { DependencyBead, DependencyLine, DependencyView, GroupLine } from '../../src/views/dependencyViewModel';
-import { downstreamOf, laneCardOf, pathOf } from '../../src/views/dispatchGraphModel';
+import type { DependencyBead, DependencyGroup, DependencyLine, DependencyView, GroupLine } from '../../src/views/dependencyViewModel';
+import { GROUP_HEAD_X, GROUP_HEAD_Y, downstreamOf, laneCardOf, laneMeta, pathOf } from '../../src/views/dispatchGraphModel';
 import type { EpicRow } from '../../src/views/dispatchPanelModel';
 import { INITIAL_DEP_VIEW_STATE, depViewReducer } from '../../src/views/dependencyViewState';
 import { depPathsWithJumps } from '../../src/views/depGraphJumps';
 import { DepBeadEdges, pathFor } from './depBeadEdges';
 import { loadDependencyLayout } from './dependencyLayoutLoader';
-import { Card } from './graph';
+import { Card, LaneHead } from './graph';
 import { StateBar } from './stateBar';
 import './depGraph.css';
 
@@ -96,6 +96,23 @@ function EpicBoxView({ box, data, onOpen }: { box: Box; data: EpicBox; onOpen: (
 }
 
 const noop = (): void => {};
+
+/** The rendered width of a group header (graph.tsx's `LaneHead`, same `.lane-head` markup and CSS), measured
+ * off-screen inside `host` so it inherits the same font; the layout then sizes the group box to fit it. */
+function headWidthOf(host: HTMLElement | null, title: string, meta: string): number {
+  const probe = document.createElement('h3');
+  probe.className = 'lane-head';
+  probe.style.visibility = 'hidden';
+  const b = document.createElement('b');
+  b.textContent = title;
+  const span = document.createElement('span');
+  span.textContent = meta;
+  probe.append(b, ' ', span);
+  (host ?? document.body).appendChild(probe);
+  const w = probe.getBoundingClientRect().width;
+  probe.remove();
+  return w;
+}
 
 /** One bead at the beads level, drawn with the Graph view's own card (bw-uczr.13: title, state icon and word,
  * activity, motion), since position here shows structure only and the card has to carry the state. Selecting
@@ -188,6 +205,8 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
   // The bead or chain node currently under the pointer (beads level, bw-gkqm.5): reveals the full path of
   // a cross-epic edge attached to it, in place of that edge's stub.
   const [hoveredNode, setHoveredNode] = useState<string | undefined>(undefined);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const groupAt = new Map(dependencies.groups.map((g): [string, DependencyGroup] => [g.id, g]));
 
   useEffect(() => {
     let cancelled = false;
@@ -225,8 +244,10 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
     // needs you never folds away, since either is exactly the bead a person is there to look at.
     const folded = foldChains(b, e, { neverFold: (id) => id === state.selected || beadAt.get(id)?.group === 'you', expanded });
     setChains(folded.chains);
+    // Each group's box is laid out at least as wide as its header as actually rendered (bw-uczr.15).
+    const measured = g.map((grp) => ({ ...grp, headWidth: headWidthOf(rootRef.current, grp.title, laneMeta(grp.head)) }));
     loadDependencyLayout()
-      .then((mod) => mod.layoutBeads(g, folded.beads, folded.edges))
+      .then((mod) => mod.layoutBeads(measured, folded.beads, folded.edges))
       .then((l) => {
         if (!cancelled) {
           setBeadsLayout(l);
@@ -275,7 +296,7 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
     // The cards' age stamp reads this clock; it advances with every re-render (a model refresh), not on a timer.
     const now = Date.now();
     return (
-      <div class="dep-graph" onWheel={onWheel}>
+      <div class="dep-graph" ref={rootRef} onWheel={onWheel}>
         <div class="dep-level-head">
           {levelToggle}
           {focused && <h3>{focused.title}</h3>}
@@ -300,11 +321,12 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
               />
             </svg>
             {beadsLayout.groups.map((box) => {
-              const epicBox = boxAt.get(box.id);
-              const cls = ['dep-bead-group', epicBox?.other ? 'other' : ''].filter(Boolean).join(' ');
+              const group = groupAt.get(box.id);
+              const other = box.id === OTHER_GROUP_ID;
+              const cls = ['dep-bead-group', other ? 'other' : ''].filter(Boolean).join(' ');
               return (
                 <div key={box.id} class={cls} style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }}>
-                  <span class="dep-bead-group-title">{epicBox?.title ?? box.id}</span>
+                  {group && <LaneHead title={group.title} facts={group.head} epicId={other ? undefined : group.id} style={{ left: `${GROUP_HEAD_X}px`, top: `${GROUP_HEAD_Y}px` }} />}
                 </div>
               );
             })}

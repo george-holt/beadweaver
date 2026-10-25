@@ -9,7 +9,7 @@
  * root's coordinate space before returning them.
  */
 import ELK from 'elkjs/lib/elk.bundled.js';
-import { CARD_H, CARD_W, GRAPH_SCALE } from './dispatchGraphModel';
+import { CARD_H, CARD_W, GRAPH_SCALE, GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y } from './dispatchGraphModel';
 
 export interface Pt {
   x: number;
@@ -27,6 +27,9 @@ export interface Box {
 export interface LayoutGroup {
   id: string;
   title: string;
+  /** The rendered width of this group's header (beads level, bw-uczr.15), measured by the caller: the box is
+   * laid out at least this wide plus its {@link GROUP_HEAD_X} insets, so the header is never cut off. */
+  headWidth?: number;
 }
 
 export interface LayoutEdge {
@@ -47,6 +50,9 @@ export const EPIC_NODE_H = 96;
  * each bead with that same card (bw-uczr.13). */
 export const BEAD_NODE_W = CARD_W;
 export const BEAD_NODE_H = CARD_H;
+// Kept in dispatchGraphModel.ts so depGraph.tsx can place the header without importing this elkjs chunk.
+export { GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y };
+const GROUP_PAD_TOP = GROUP_HEAD_Y + GROUP_HEAD_H + 14 * GRAPH_SCALE;
 
 /** The beads level's target width:height (16:10, a typical editor panel): unlinked clusters are packed into
  * rows until the whole layout is at least this wide for its height (bw-uczr.14). */
@@ -129,11 +135,15 @@ const BEAD_SPACING = {
   'elk.layered.spacing.edgeNodeBetweenLayers': s(10),
 } as const;
 
+// The top padding reserves the group's header (the Graph view's lane head, bw-uczr.15) above its beads.
 const GROUP_OPTIONS = {
-  'elk.padding': `[top=${s(34)},left=${s(10)},bottom=${s(10)},right=${s(10)}]`,
+  'elk.padding': `[top=${GROUP_PAD_TOP},left=${GROUP_HEAD_X},bottom=${s(10)},right=${GROUP_HEAD_X}]`,
   'elk.spacing.nodeNode': s(8),
   'elk.layered.spacing.nodeNodeBetweenLayers': s(26),
 } as const;
+
+/** The narrowest a group's box may be so its measured header fits inside it, insets included (bw-uczr.15). */
+const minGroupWidth = (grp: LayoutGroup): number => (grp.headWidth !== undefined ? Math.ceil(grp.headWidth) + 2 * GROUP_HEAD_X : 0);
 
 const beadNodes = (list: readonly LayoutBead[]) => list.map((b) => ({ id: b.id, width: BEAD_NODE_W, height: BEAD_NODE_H }));
 
@@ -241,10 +251,13 @@ async function layoutLoneGroup<E extends LayoutEdge>(grp: LayoutGroup, list: rea
     edges: edges.map(({ edge, index }) => ({ id: String(index), sources: [edge.from], targets: [edge.to] })),
   });
   const p = CLUSTER_PAD;
+  // The group is ELK's root graph here, which a minimum node size does not reach: widen the box to its header
+  // after layout instead. The beads keep their places from the left edge.
+  const w = Math.max(Math.round(g.width!), minGroupWidth(grp));
   return {
-    width: Math.round(g.width! + 2 * p),
+    width: w + 2 * p,
     height: Math.round(g.height! + 2 * p),
-    groups: [{ id: grp.id, x: p, y: p, w: Math.round(g.width!), h: Math.round(g.height!) }],
+    groups: [{ id: grp.id, x: p, y: p, w, h: Math.round(g.height!) }],
     nodes: (g.children ?? []).map((c) => ({ id: c.id, x: Math.round(p + c.x!), y: Math.round(p + c.y!), w: BEAD_NODE_W, h: BEAD_NODE_H })),
     points: new Map((g.edges ?? []).map((e) => [Number(e.id), sectionPoints(e, p, p)])),
   };
@@ -269,7 +282,10 @@ async function layoutCluster<E extends LayoutEdge>(
     },
     children: clusterGroups.map((grp) => ({
       id: `g:${grp.id}`,
-      layoutOptions: GROUP_OPTIONS,
+      layoutOptions: {
+        ...GROUP_OPTIONS,
+        ...(grp.headWidth !== undefined ? { 'elk.nodeSize.constraints': 'MINIMUM_SIZE', 'elk.nodeSize.minimum': `(${minGroupWidth(grp)}, 0)` } : {}),
+      },
       children: beadNodes(own.get(grp.id)!),
     })),
     edges: edges.map(({ edge, index }) => ({ id: String(index), sources: [edge.from], targets: [edge.to] })),

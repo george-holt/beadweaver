@@ -184,18 +184,8 @@
   border-style: dotted;
 }
 
-.dep-bead-group-title {
-  position: absolute;
-  top: -18px;
-  left: 2px;
-  overflow: hidden;
-  max-width: calc(100% - 4px);
-  color: var(--mut);
-  font-size: var(--fs-meta);
-  font-weight: var(--fw-semibold);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
+/* The group header is the Graph view's own .lane-head (graph.tsx's LaneHead, dispatch.css), placed inside the
+   border by inline style from GROUP_HEAD_X/Y; layoutBeads sizes the box to fit it (bw-uczr.15). */
 
 .dep-bead {
   position: absolute;

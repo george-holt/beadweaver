@@ -4,7 +4,7 @@ import * as path from 'path';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { foldChains } from '../../../views/chainFold';
-import { BEADS_ASPECT_RATIO, BEAD_NODE_H, BEAD_NODE_W, Box, LayoutGroup, Pt, layoutBeads, layoutEpics } from '../../../views/dependencyLayout';
+import { BEADS_ASPECT_RATIO, BEAD_NODE_H, BEAD_NODE_W, Box, GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y, LayoutGroup, Pt, layoutBeads, layoutEpics } from '../../../views/dependencyLayout';
 import { CARD_H, CARD_W } from '../../../views/dispatchGraphModel';
 
 // Compiled to out/test/suite/views; the repo root is 4 levels up (as mergeGatePlugin.test.ts's require of
@@ -228,6 +228,39 @@ suite('dependencyLayout: ELK adapter for the dependency views (bw-uczr.2)', () =
     for (const e of edges) {
       const [from, to] = [nodeAt.get(e.from)!, nodeAt.get(e.to)!];
       assert.ok(from.x + from.w <= to.x, `${e.from} (x=${from.x}) is not left of ${e.to} (x=${to.x})`);
+    }
+  });
+
+  // bw-uczr.15: each group carries the Graph view's lane header inside its border, so the box reserves the
+  // header's height above its beads and is never narrower than the header the webview measured. A group with
+  // no cross-group edge is laid out on its own (bw-uczr.14's lone-group path); linked groups go through ELK
+  // together (the cluster path): both must honour the header width.
+  test('layoutBeads: a group with one bead and a long title lays out at least as wide as its header', async () => {
+    const headWidth = BEAD_NODE_W * 3;
+    const layout = await layoutBeads([{ id: 'e1', title: 'A very long epic title', headWidth }], [{ id: 'b1', epic: 'e1' }], []);
+    const box = layout.groups.find((g) => g.id === 'e1')!;
+    assert.ok(box.w >= headWidth + 2 * GROUP_HEAD_X, `box ${box.w}px is narrower than its ${headWidth}px header plus insets`);
+    assert.ok(layout.width >= box.x + box.w, 'the canvas holds the widened box');
+    const node = layout.nodes.find((n) => n.id === 'b1')!;
+    assert.ok(node.x >= box.x && node.x + node.w <= box.x + box.w, 'the bead stays inside its box');
+  });
+
+  test('layoutBeads: a long-titled group linked to another lays out at least as wide as its header', async () => {
+    const headWidth = BEAD_NODE_W * 3;
+    const groups = [{ id: 'e1', title: 'A very long epic title', headWidth }, { id: 'e2', title: 'Short' }];
+    const layout = await layoutBeads(groups, [{ id: 'a', epic: 'e1' }, { id: 'b', epic: 'e2' }], [{ from: 'a', to: 'b' }]);
+    const box = layout.groups.find((g) => g.id === 'e1')!;
+    assert.ok(box.w >= headWidth + 2 * GROUP_HEAD_X, `box ${box.w}px is narrower than its ${headWidth}px header plus insets`);
+    assertNoOverlaps(layout.groups);
+  });
+
+  test('layoutBeads: every group reserves the header height above its beads', async () => {
+    const { groups, beads, edges } = scenario();
+    const layout = await layoutBeads(groups, beads, edges);
+    const groupBox = new Map(layout.groups.map((b) => [b.id, b]));
+    for (const b of beads) {
+      const [node, box] = [layout.nodes.find((n) => n.id === b.id)!, groupBox.get(b.epic)!];
+      assert.ok(node.y >= box.y + GROUP_HEAD_Y + GROUP_HEAD_H, `${b.id} sits under ${b.epic}'s header`);
     }
   });
 });

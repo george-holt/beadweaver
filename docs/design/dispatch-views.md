@@ -1957,6 +1957,14 @@ ELK's left-to-right routing (0 of 64 dogfood lines and 0 of 60 fixture lines poi
 9,912 x 6,128 (1.62), the folded complex fixture 7,236 x 2,748 (2.63, was 1.92). A cluster of several groups
 still stacks its own unlinked beads, as before. Before/after renders: `docs/demos/bw-uczr.14/`.
 
+Each group's header is the Graph view's own lane head (bw-uczr.15: `graph.tsx`'s `LaneHead`, `.lane-head` CSS,
+meta from `laneMeta`/`laneHeadOf` -- one rule for both views), placed inside the dashed border at
+`GROUP_HEAD_X`/`GROUP_HEAD_Y`; right-click opens the epic's menu, Other has no ident or menu. **Why measured,
+not estimated:** the header must never be clipped, so `depGraph.tsx` measures each header off-screen with the
+real CSS and passes it as `headWidth`; every group's top padding reserves `GROUP_HEAD_H`. In a cluster `headWidth`
+is an ELK minimum size for the group node; a lone group is ELK's root graph, which a minimum node size does not
+reach, so its box is widened after layout. A character-count estimate would clip on wide glyphs or another font.
+
 A line whose two beads sit in different groups is drawn darker and
 thicker (`.dep-edge.cross`), not just dashed, so the distinction survives without colour. Selecting a bead
 (`state.selected`) dims every bead and line off its blocker/dependent path -- `pathOf`/`downstreamOf`

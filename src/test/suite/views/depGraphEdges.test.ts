@@ -5,7 +5,7 @@ import * as esbuildLib from 'esbuild';
 import { h } from 'preact';
 import { crossingFixture, skipLevelFixture } from '../../fixtures/edges/dependencyViewFixture';
 import { Box, Pt, layoutBeads } from '../../../views/dependencyLayout';
-import { GRAPH_SCALE } from '../../../views/dispatchGraphModel';
+import { GRAPH_SCALE, GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y } from '../../../views/dispatchGraphModel';
 import { STUB_LABEL_LINE_H, StubLabelPlacement, clipToBox, edgeStubs, showsFullPath, stubLabelPlacement } from '../../../views/depGraphEdges';
 import { DrawnPiece, JUMP_R, depJumps, depPathsWithJumps, pathFor } from '../../../views/depGraphJumps';
 
@@ -102,11 +102,11 @@ suite('depGraphEdges: box-clipped stubs for a cross-epic edge (bw-gkqm.5)', () =
   });
 });
 
-/** A group's title label rect (depGraph.css's `.dep-bead-group-title`: `top: -18px`, a single meta-size
- * line ~12px tall, so entirely above the box with a few px to spare -- the shape the "full-width orthogonal
- * run through the 'Documentation' label" bug (bw-gkqm's own cited screenshot) hit). */
+/** A group's header rect: the Graph view's lane head, inside the box at GROUP_HEAD_X/Y and GROUP_HEAD_H tall
+ * (bw-uczr.15; it was a label above the box, `top: -18px`, the shape the "full-width orthogonal run through the
+ * 'Documentation' label" bug, bw-gkqm's own cited screenshot, hit). */
 function labelRect(box: Box): { x: number; y: number; w: number; h: number } {
-  return { x: box.x, y: box.y - 18, w: box.w, h: 14 };
+  return { x: box.x + GROUP_HEAD_X, y: box.y + GROUP_HEAD_Y, w: box.w - 2 * GROUP_HEAD_X, h: GROUP_HEAD_H };
 }
 
 function segsIntersectRect(a: Pt, b: Pt, r: { x: number; y: number; w: number; h: number }): boolean {

@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { contextProps } from '../../src/views/beadContext';
-import type { Camera, GraphDirection, LaneCard, LanesView } from '../../src/views/dispatchGraphModel';
+import type { Camera, GraphDirection, LaneCard, LaneHeadFacts, LanesView } from '../../src/views/dispatchGraphModel';
 import type { BeadColumn, EpicRow, GraphScope } from '../../src/views/dispatchPanelModel';
 import { fromStub, routeEdges, toStub } from '../../src/views/dispatchEdges';
 import { JUMP_R, computeJumps, drawnSkeletons, pathWithJumps } from '../../src/views/edgeJumps';
@@ -25,6 +25,7 @@ import {
   crossEdgeExpanded,
   fitCamera,
   laneInputs,
+  laneMeta,
   layoutLanes,
   neighborTile,
   onScreen,
@@ -75,6 +76,21 @@ const TICKER_ROLL_MS = 500;
 /** State, id, title, in that order (the ARIA label and the tooltip). */
 function cardTitle(c: LaneCard): string {
   return `${c.word}, ${c.id}, ${c.title}`;
+}
+
+/** An epic lane's head: bold title, then the muted `laneMeta` line; right-click opens the epic's context menu
+ * when `epicId` is set (No epic / Other gets none). Also each group's header at the Dependencies view's beads
+ * level (bw-uczr.15, depGraph.tsx), which places it with `style`. */
+export function LaneHead({ title, facts, epicId, style }: { title: string; facts: LaneHeadFacts; epicId?: string; style?: { left: string; top: string } }) {
+  return epicId !== undefined ? (
+    <h3 class="lane-head" style={style} {...contextProps(epicId, undefined, undefined, false, false, true)}>
+      <b>{title}</b> <span>{laneMeta(facts)}</span>
+    </h3>
+  ) : (
+    <h3 class="lane-head" style={style}>
+      <b>{title}</b> <span>{laneMeta(facts)}</span>
+    </h3>
+  );
 }
 
 /** The rev-4 card; also drawn by the Dependencies view's beads level (bw-uczr.13, depGraph.tsx). */
@@ -646,18 +662,9 @@ function Canvas({
                 ))}
                 {layout.lanes.map((pl) => {
                   const lane = lanes.lanes.find((l) => l.id === pl.id)!;
-                  const meta = [lane.ident, `${lane.open} open`, lane.done > 0 ? `${lane.done} done` : '', lane.deferred > 0 ? `${lane.deferred} deferred` : ''].filter(Boolean).join(' · ');
                   return (
                     <section key={pl.id} class={`lane${laneLit(spotlight, pl.id) ? '' : ' dim'}`} style={{ top: `${pl.y}px`, height: `${pl.height}px` }} aria-label={lane.title}>
-                      {lane.epicId !== undefined ? (
-                        <h3 class="lane-head" {...contextProps(lane.epicId, undefined, undefined, false, false, true)}>
-                          <b>{lane.title}</b> <span>{meta}</span>
-                        </h3>
-                      ) : (
-                        <h3 class="lane-head">
-                          <b>{lane.title}</b> <span>{meta}</span>
-                        </h3>
-                      )}
+                      <LaneHead title={lane.title} facts={lane} epicId={lane.epicId} />
                       {pl.band && (
                         <div class={`band${bandLit(spotlight, pl.id) ? '' : ' dim'}`} style={{ left: `${pl.band.x}px`, top: `${pl.band.y - pl.y}px`, width: `${pl.band.width}px`, height: `${pl.band.height}px` }}>
                           <span class="band-head">
