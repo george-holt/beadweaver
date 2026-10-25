@@ -208,6 +208,19 @@ test('by-path summary and per-bead dispatched table, keyed by bead', () => {
   assert.equal(beads[1].landed, 'no');
 });
 
+test('per-bead dispatched table: a bead with no transcript window says no data, not 0 (bw-zttx.1)', () => {
+  const disp = (id) => bead(id, { started_at: '2026-10-20T09:00:00Z', closed_at: '2026-10-20T10:00:00Z', metadata: { dispatch_session: 's' } });
+  const win = { beadId: 'bw-gggg', startTs: '2026-10-20T09:00:00Z', humanTurns: 0, preTurns: 0, hookDenials: 0, permissionStalls: 0, closedBy: null };
+  const out = report({ beads: [disp('bw-ffff'), disp('bw-gggg')], comments: {}, windows: [win] });
+  const [none, zero] = section(out, 'bead  ');
+  for (const c of ['releases', 'stalls', 'denials', 'human turns']) {
+    assert.equal(none[c], 'no data', `bw-ffff ${c}`);
+    assert.equal(zero[c], '0', `bw-gggg ${c}`);
+  }
+  // attempts and retries come from metadata, so a window-less dispatched bead still has them
+  assert.deepEqual([none.attempts, none.retries], ['1', '0']);
+});
+
 test('the AI-agent rows (bw-vayz, bw-vzgs) render through the frame with unchanged values', () => {
   const out = report({ ...store(), windows: windows() });
   const disp = row(out, 'dispatched');

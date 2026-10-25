@@ -607,7 +607,11 @@ function report(data) {
     .flat()
     .filter((a) => a.dispatched)
     .sort((a, b) => a.id.localeCompare(b.id))
-    .map((a) => ({ bead: a.id, landed: a.landed ? 'yes' : 'no', attempts: String(a.attempts), retries: String(a.retries), releases: String(a.releases), stalls: String(a.stalls), denials: String(a.denials), 'human turns': String(a.humanTurns) }));
+    .map((a) => {
+      // releases, stalls, denials and human turns come only from transcript windows: none is unknown, not 0
+      const fromWins = (n) => (a.hasWins ? String(n) : NO_DATA);
+      return { bead: a.id, landed: a.landed ? 'yes' : 'no', attempts: String(a.attempts), retries: String(a.retries), releases: fromWins(a.releases), stalls: fromWins(a.stalls), denials: fromWins(a.denials), 'human turns': fromWins(a.humanTurns) };
+    });
 
   return [
     render(COLUMNS, rows),
