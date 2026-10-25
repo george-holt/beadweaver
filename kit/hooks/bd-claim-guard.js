@@ -465,8 +465,14 @@ function governsPath(rawPath, cwd) {
  * Resolved against the nearest EXISTING ancestor via fs.realpathSync.native, since a Write's target
  * file may not exist yet -- same walk-up-to-existing-ancestor shape as repoRootOrNull in
  * lib/git-workspace.js, for the same reason. A component that can't be resolved (doesn't exist, or
- * realpath fails) is left as the dot/stream-stripped, lower-cased, forward-slash form -- never
- * thrown away, so matching still runs against the best name this guard could resolve.
+ * realpath fails) is left as the dot/stream-stripped, lower-cased (win32 only), forward-slash form
+ * -- never thrown away, so matching still runs against the best name this guard could resolve.
+ *
+ * The lower-casing itself is win32-only (bw-cwgn): on a case-sensitive filesystem, folding case
+ * before KIT_PATH/SETTINGS_PATH's case-insensitive regex match changes nothing, but a lower-cased
+ * path then also flows into changesKitHooks' fs.readFileSync (checkKitEdit's SETTINGS_PATH branch)
+ * -- and a mixed-case real path there (e.g. a mkdtemp directory's random suffix) silently reads the
+ * wrong, nonexistent path, which changesKitHooks treats as "new file" and so never denies.
  */
 function canonicalizeFsPath(rawPath, keepCase = false) {
   let p = String(rawPath);
@@ -503,7 +509,7 @@ function canonicalizeFsPath(rawPath, keepCase = false) {
     }
   }
   const posix = resolved.replace(/\\/g, '/');
-  return keepCase ? posix : posix.toLowerCase();
+  return keepCase || process.platform !== 'win32' ? posix : posix.toLowerCase();
 }
 
 /* file_path (Edit/Write/MultiEdit) or notebook_path (NotebookEdit) -- the two shapes a kit-edit

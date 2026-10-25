@@ -224,6 +224,10 @@ try {
   function shortPath(p) {
     return execFileSync('cmd', ['/c', `for %I in ("${p}") do @echo %~sI`], { encoding: 'utf8' }).trim();
   }
+  // 8.3 short names are a win32-only filesystem feature (no `cmd`, and no such alias, on Linux/macOS).
+  function skip83() {
+    console.log(`  (skipped on ${process.platform}: 8.3 short names are a Windows-only filesystem feature)`);
+  }
 
   record('4a: a trailing dot on the kit directory ("kit./x") is denied', () => {
     assert.ok(isDenied(edit(`${main}/.claude/kit./newfile.js`)));
@@ -238,6 +242,7 @@ try {
     assert.ok(isDenied(edit(`${settings}::$DATA`, { old_string: 'bd-claim-guard.js', new_string: 'nothing.js' })));
   });
   record('4e: an 8.3 short-name alias of a kit file is denied', () => {
+    if (process.platform !== 'win32') return skip83();
     const alias = shortPath(kitFileReal);
     if (!/~/.test(alias)) {
       console.log('  (skipped: 8.3 short names are disabled on this volume)');
@@ -246,6 +251,7 @@ try {
     assert.ok(isDenied(edit(alias)), alias);
   });
   record('4f: an 8.3 short-name alias of settings.json is denied', () => {
+    if (process.platform !== 'win32') return skip83();
     const alias = shortPath(settings);
     if (!/~/.test(alias)) {
       console.log('  (skipped: 8.3 short names are disabled on this volume)');
@@ -257,8 +263,12 @@ try {
     confirm();
     assert.ok(!isDenied(edit(`${main}/.claude/kit./newfile.js`)));
     assert.ok(!isDenied(edit(`${kitFileReal}::$DATA`)));
-    const alias = shortPath(kitFileReal);
-    if (/~/.test(alias)) assert.ok(!isDenied(edit(alias)));
+    if (process.platform !== 'win32') {
+      skip83();
+    } else {
+      const alias = shortPath(kitFileReal);
+      if (/~/.test(alias)) assert.ok(!isDenied(edit(alias)));
+    }
     fs.unlinkSync(stateFile);
   });
 
