@@ -1,7 +1,12 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { SnapshotFileReader } from '../../../backend/snapshotFile';
 import { Issue } from '../../../backend/types';
 import { QueueOutcome } from '../../../dispatch/mergeQueue';
 import { InFlightGuard, Reconciler, ReconcilerPorts, ReconcileQueue } from '../../../dispatch/reconciler';
+import { SnapshotSource } from '../../../dispatch/snapshot';
 
 const GRACE = 120_000;
 const MIN = 60_000;
@@ -518,6 +523,48 @@ suite('Reconciler', () => {
         await rec.check();
         assert.deepStrictEqual(beads[0].labels, []);
         assert.match(logs.join('\n'), /bw-u: apply failed.*bd unavailable/);
+      });
+
+      test('a list alternating with and without closed beads logs each closed bead\'s unchanged proposal once (bw-apqe)', async () => {
+        const { rec, beads, logs } = withQueue([unlabeled(), running({ id: 'bw-r', labels: [] })]);
+        let withClosed = true;
+        (rec as unknown as { ports: ReconcilerPorts }).ports.list = async () => {
+          const out = beads.filter((b) => withClosed || b.status !== 'closed').map((b) => ({ ...b }));
+          withClosed = !withClosed;
+          return out;
+        };
+        for (let n = 0; n < 5; n++) {
+          await rec.check();
+        }
+        assert.strictEqual(logs.filter((l) => l.startsWith('bw-u: mark-cleanup-pending | skip')).length, 1, logs.join('\n'));
+      });
+
+      test('R3b acts the same whichever read path served the list: the snapshot file or the spawned bd list --all (bw-apqe)', async () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-apqe-'));
+        try {
+          const file = path.join(dir, 'issues.jsonl');
+          const bead = unlabeled();
+          fs.writeFileSync(
+            file,
+            JSON.stringify({ _type: 'issue', id: bead.id, title: bead.title, status: 'closed', priority: 1, issue_type: 'task', labels: [], metadata: bead.metadata, dependencies: [] }) + '\n',
+          );
+          for (const via of ['snapshot', 'fallback:missing'] as const) {
+            const beads = [{ ...bead }];
+            const reader = new SnapshotFileReader(via === 'snapshot' ? file : path.join(dir, 'absent.jsonl'), { list: async () => beads.map((b) => ({ ...b })), ready: async () => [] });
+            const source = new SnapshotSource(() => reader);
+            const { rec, qcalls } = withQueue(beads, {
+              unlabeledCleanupFacts: async () => ({ hasLeftover: true, commit: 'sq2', worktreeDirty: false }),
+            });
+            // The port as extension.ts wires it.
+            (rec as unknown as { ports: ReconcilerPorts }).ports.list = () => source.getAll();
+            await rec.check();
+            source.dispose();
+            assert.strictEqual(reader.lastSource, via);
+            assert.deepStrictEqual(qcalls, ['mark-cleanup-pending bw-u'], `read via ${via}`);
+          }
+        } finally {
+          fs.rmSync(dir, { recursive: true, force: true });
+        }
       });
     });
   });

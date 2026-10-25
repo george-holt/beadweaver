@@ -226,7 +226,9 @@ export class Reconciler {
     const unlabeledCleanup = await this.unlabeledCleanupFactsFor(issues);
     const mainSha = await this.mainShaIfNeeded(issues);
     const present = new Set(issues.map((i) => i.id));
-    for (const map of [this.notLiveSince, this.lastProposal, this.backoff] as Map<string, unknown>[]) {
+    // lastProposal is not pruned (bw-apqe): it only dedupes the log, and a bead missing from one read and back in
+    // the next has not changed its proposal, so dropping it would log every such bead again.
+    for (const map of [this.notLiveSince, this.backoff] as Map<string, unknown>[]) {
       for (const id of [...map.keys()]) {
         if (!present.has(id)) {
           map.delete(id);

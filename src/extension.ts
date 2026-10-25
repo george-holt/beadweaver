@@ -806,7 +806,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         source.requestRefresh();
       },
     },
-    list: () => source.get(),
+    list: () => source.getAll(),
     show: async (id) => {
       const backend = getRealBackend();
       if (!backend) {

@@ -83,6 +83,15 @@ export class SnapshotSource implements vscode.Disposable {
   }
 
   /**
+   * Every bead the latest read saw, open and closed, whichever path served it (bw-apqe): for the reconciler, whose
+   * closed-bead rules (R3, R3b) would otherwise run only on `bd list --all` fallback reads. `get()` stays open beads
+   * on the file path (bw-mmqk).
+   */
+  async getAll(): Promise<Issue[]> {
+    return [...(await this.get()), ...(await this.getClosed())];
+  }
+
+  /**
    * Resolves once a read has landed, not once the read loop has drained: a bd read touches `.beads`, and the watcher's
    * event during the next read keeps the loop going, so waiting for `inflight` to finish may never return (bw-rzuv.1).
    * Joins a read under way; refresh() would queue another.
