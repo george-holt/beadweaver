@@ -1,4 +1,4 @@
-# Dale cut: narration, voiced before any take (bw-dbjw.7)
+# Narrated cut (codename Dale; protagonist George): narration, voiced before any take (bw-dbjw.7)
 
 One clip per Screen/Narration beat of [../script.md](../script.md), voiced by Kokoro's `bm_george`
 (the script's `voice:` line) with `npm run demo:narrate -- flagship-dale`. There is no take yet,
@@ -7,6 +7,23 @@ so the clips live here and nothing is mixed; once a take exists the same command
 
 The `*(beat)*` in section 3 ("He did not run it. *(beat)* He did not.") is a 1.5s held silence in
 `09-the-team.wav`, not a spoken word (`speechParts` in `scripts/demo/run-narrate.js`).
+
+## Section 2 restaged (2026-10-25, bw-vjtr)
+
+Section 2 is now "The plan", three beats instead of four: the early Sling beat (old 05) is cut,
+so the film has 11 clips. Clip 04 kept its text and was only renamed (`04-the-drafts.wav` to
+`04-the-plan.wav`); 05 and 06 were re-voiced for their new lines ("Each bead had…", "And nothing
+would exist until he said yes.", "He said yes…"); the section 3 and 4 clips were renumbered
+(08–12 to 07–11) without re-rendering. Cache keys cover text, voice and engine, not the file name,
+so `npm run demo:narrate -- flagship-dale` reported 9 cache hits and rendered 2.
+
+```
+  04 the-plan                 25.9s / 23.0s window  OVERRUN +2.9s
+  05 the-plan                 18.5s / 14.0s window  OVERRUN +4.5s
+  06 the-plan                 20.1s / 18.0s window  OVERRUN +2.1s
+```
+
+The reports below predate this change and number the clips as they were then.
 
 ## Directed re-render (2026-10-23, bw-fzuj)
 

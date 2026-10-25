@@ -107,9 +107,10 @@ its 7-state bar. **built** (sidebar views and the Dispatch panel, `Beadweaver: O
 
 ## 3. Fix one: decide before you build (2:25–3:25)
 
-**Screen (2:25–2:45):** open the epic (`Beadweaver: Open Bead`). Its description starts with a
-"Customer value:" paragraph. **built** (`/plan-epic` asks for it, bw-ermd; label read by
-`src/dispatch/conventions.ts`)
+**Screen (2:25–2:45):** a terminal, a session running `/plan-epic`: the plan opens on the epic's
+"Customer value:" paragraph. **convention** (a kit command: `/plan-epic` asks for it, bw-ermd,
+`.claude/commands/plan-epic.md:25-34`; label read by `src/dispatch/conventions.ts:182-185`;
+Dale's section 2 take, `scripts/demo/dale/plan-chat.js`)
 
 **Narration:**
 
@@ -120,24 +121,27 @@ its 7-state bar. **built** (sidebar views and the Dispatch panel, `Beadweaver: O
 > Every plan starts by saying who it is for (beat 0.3) and what problem it solves. An agent that
 > doesn't know the customer will build the wrong thing (beat 0.3) with great confidence.
 
-**Screen (2:45–3:10):** the Drafts page, "Drafts (3)", one row per piece with **Approve**. Open
-one: its acceptance criteria, one starting `[review]`. **built** (`src/views/draftsHtml.ts`;
-criteria and `[review]` in the bead panel, `src/views/beadPanelHtml.ts`)
+**Screen (2:45–3:10):** the rest of the plan: one entry per piece with its acceptance criteria,
+one starting `[review]`, then which piece waits on which, then one question: create these? Nothing
+exists yet. **convention** (`/plan-epic` shows the whole plan and asks once before creating
+anything, `.claude/commands/plan-epic.md:206-213`; a `[review]` criterion is judged by a person at
+Merge, `src/views/beadPanelHtml.ts:114-121`)
 
 **Narration:**
 
-> What the AI planned arrives as *drafts*. (beat 0.4) A draft is not work yet. It becomes work
-> when a person approves it. (beat 0.7) Each piece carries its acceptance criteria: the tests of
+> What the AI planned arrives as a *proposal*. (beat 0.4) A proposal is not work yet. It becomes
+> work when a person says yes. (beat 0.7) Each piece carries its acceptance criteria: the tests of
 > "done", written in plain language. (beat 0.4) Most are checked by machine. The ones marked
 > *review* are checked by you, (beat 0.3) because some things only a person can judge.
 
-**Screen (3:10–3:25):** click **Approve** on each row; the rows leave the list; on the Dispatch
-panel the bar shows two pieces Ready and one Blocked, waiting on the first. **built**
-(`src/views/draftsApprove.ts`; 7-state bar, `src/views/dispatchPanelModel.ts`)
+**Screen (3:10–3:25):** type `yes`; the pieces are created; on the Dispatch panel the new epic's
+bar shows two pieces Ready and one Blocked, waiting on the first. **convention** for the create
+(`.claude/commands/plan-epic.md:213-223`), **built** for the bar (7-state bar,
+`src/views/dispatchPanelModel.ts:147`)
 
 **Narration:**
 
-> Approved, they become ready work. (beat 0.3) One waits, because it depends on another. (beat
+> Confirmed, they become ready work. (beat 0.3) One waits, because it depends on another. (beat
 > 0.4) Nobody had to remember that. The plan remembers.
 
 ---
@@ -310,6 +314,7 @@ Where to find more: *(to decide: the essay is not yet public; do not repeat Dale
   of whether the film works for a non-developer viewer.
 - **If it runs long:** cut the PILOT slide (section 4) to one sentence first, then the
   guardrails slide (section 5).
-- **Footage:** sections 3–5 reuse Dale's takes where the beat is the same (Drafts, Sling, Ask
-  form, verify log, decision screen); sections 1, 6 and 7 are slides; new footage is mainly the
-  epic opening and Dispatch views at section 2.
+- **Footage:** sections 3–5 reuse Dale's takes where the beat is the same (the planning chat,
+  Sling, Ask form, verify log, decision screen); sections 1, 6 and 7 are slides; new footage is
+  mainly the Dispatch views at section 2. Section 3 showed the Drafts page and Approve until
+  bw-vjtr: nothing makes drafts since bw-pyyk, and the yes in the planning chat is the approval.

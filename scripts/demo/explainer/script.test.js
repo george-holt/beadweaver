@@ -40,6 +40,13 @@ test('the explainer script drops no Narration block: every Narration: header and
   assert.strictEqual(beats.map((b) => b.text).join(' '), quoted, 'every quoted narration line is in some beat, in order');
 });
 
+test('section 3 plans in chat: no Drafts page or Approve, which bw-pyyk left without a producer (bw-vjtr)', () => {
+  const text = source();
+  const section3 = text.slice(text.indexOf('## 3.'), text.indexOf('## 4.'));
+  assert.doesNotMatch(section3, /Drafts|\bApprove\b|draftsHtml|draftsApprove/);
+  assert.match(section3, /\/plan-epic/);
+});
+
 test('the explainer script\'s beat windows run in order and never overlap', () => {
   const { beats } = parsed();
   assert.strictEqual(beats[0].start, 0);

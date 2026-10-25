@@ -12,8 +12,8 @@ const a = require('./assemble');
 const { parseBeats } = require('../run-narrate');
 
 const SCRIPT = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'flagship-dale', 'script.md'), 'utf8');
-/** The script's twelve beats with the voiced clips' durations (narration/manifest.json at the time of writing). */
-const DURATIONS = [21.05, 48.85, 24.775, 17.325, 26.025, 16.075, 18.175, 20.275, 34.325, 26.675, 33.675, 48.6];
+/** The script's eleven beats with the voiced clips' durations (narration/manifest.json at the time of writing). */
+const DURATIONS = [16.88, 47.525, 30.515, 25.85, 18.53, 20.14, 19.765, 28.365, 36.915, 29.71, 49.3345];
 const beats = () => parseBeats(SCRIPT).beats.map((b, i) => ({ ...b, file: `${String(b.index).padStart(2, '0')}-${b.slug}.wav`, duration: DURATIONS[i] }));
 const TAKES = {
   sections02: { duration: 80, width: 3840, height: 2100, cursor: true },
@@ -24,8 +24,8 @@ const filterOf = (args) => args[args.indexOf('-filter_complex') + 1];
 
 test('the plan runs the sections 0, 1, 2, 3, 4 in order, back to back, then the title card', () => {
   const plan = a.planFilm({ beats: beats(), takes: TAKES });
-  assert.deepStrictEqual(plan.segments.map((s) => s.section), [0, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4]);
-  assert.deepStrictEqual(plan.segments.map((s) => s.take), ['sections02', 'section1', 'section1', 'sections02', 'sections02', 'sections02', 'sections02', 'section3', 'section3', 'section3', 'section3', 'section3']);
+  assert.deepStrictEqual(plan.segments.map((s) => s.section), [0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 4]);
+  assert.deepStrictEqual(plan.segments.map((s) => s.take), ['sections02', 'section1', 'section1', 'sections02', 'sections02', 'sections02', 'section3', 'section3', 'section3', 'section3', 'section3']);
   let t = 0;
   for (const s of plan.segments) {
     assert.strictEqual(s.start, t, `segment for beat ${s.beat} starts where the last ended`);
@@ -38,7 +38,7 @@ test('the plan runs the sections 0, 1, 2, 3, 4 in order, back to back, then the 
 
 test("each narration clip starts at its beat's start, and no clip runs into the next", () => {
   const plan = a.planFilm({ beats: beats(), takes: TAKES });
-  assert.strictEqual(plan.clips.length, 12);
+  assert.strictEqual(plan.clips.length, 11);
   plan.clips.forEach((c, i) => {
     assert.strictEqual(c.start, plan.segments[i].start, `clip ${c.file}`);
     assert.strictEqual(c.beat, plan.segments[i].beat);
@@ -49,20 +49,20 @@ test("each narration clip starts at its beat's start, and no clip runs into the 
 test("the takes' beats are cut at the script's windows, unless the take logged where each beat began", () => {
   const scripted = a.planFilm({ beats: beats(), takes: TAKES });
   const s02 = scripted.segments.filter((s) => s.take === 'sections02');
-  assert.deepStrictEqual(s02.map((s) => [s.from, s.to]), [[0, 20], [20, 33], [33, 43], [43, 57], [57, 80]], 'cold open 0:00-0:20, then 1:15-1:28-1:38-1:52, to the end of the take');
+  assert.deepStrictEqual(s02.map((s) => [s.from, s.to]), [[0, 20], [20, 43], [43, 57], [57, 80]], 'cold open 0:00-0:20, then 1:15-1:38-1:52, to the end of the take');
   const marked = a.planFilm({ beats: beats(), takes: { ...TAKES, section3: { ...TAKES.section3, marks: { sling: 0, ask: 24, verify: 51, merge: 80, ending: 112 } } } });
   assert.deepStrictEqual(marked.segments.filter((s) => s.take === 'section3').map((s) => [s.from, s.to]), [[0, 24], [24, 51], [51, 80], [80, 112], [112, 130]]);
 });
 
 test("a beat whose clip outlasts its footage holds the footage's last frame until the clip and its tail are done", () => {
   const plan = a.planFilm({ beats: beats(), takes: TAKES });
-  const sling = plan.segments[4]; // 1:28-1:38, 10s of take, a 26.0s clip
-  assert.strictEqual(sling.to - sling.from, 10);
-  assert.ok(Math.abs(sling.hold - (26.025 + a.TAIL - 10)) < 1e-9, `hold ${sling.hold}`);
-  const ending = plan.segments[11];
-  assert.ok(ending.duration >= 48.6 + a.TAIL);
-  const long = a.planFilm({ beats: beats(), takes: { ...TAKES, sections02: { ...TAKES.sections02, marks: { 'cold-open': 0, epic: 20, sling: 33, drafts: 70, approve: 90 }, duration: 120 } } });
-  assert.strictEqual(long.segments[5].hold, 0, 'footage longer than its clip is shown as is');
+  const shown = plan.segments[3]; // 1:15-1:38, 23s of take, a 25.85s clip
+  assert.strictEqual(shown.to - shown.from, 23);
+  assert.ok(Math.abs(shown.hold - (25.85 + a.TAIL - 23)) < 1e-9, `hold ${shown.hold}`);
+  const ending = plan.segments[10];
+  assert.ok(ending.duration >= 49.3345 + a.TAIL);
+  const long = a.planFilm({ beats: beats(), takes: { ...TAKES, sections02: { ...TAKES.sections02, marks: { 'cold-open': 0, plan: 20, read: 60, confirm: 90 }, duration: 120 } } });
+  assert.strictEqual(long.segments[3].hold, 0, 'footage longer than its clip is shown as is');
 });
 
 test('section 1 is recomposed at its stretched lengths rather than frozen, with the toast on the co-worker line', () => {
@@ -102,7 +102,7 @@ test('the ffmpeg command overlays the cursor only on the takes that have a click
   assert.strictEqual(overlays.length, 2, filter);
   const section1Input = inputs.indexOf('take/film/section1.mp4');
   assert.ok(!overlays.some((f) => f.startsWith(`[${section1Input}:v]`)));
-  assert.ok(filter.includes('concat=n=13:v=1:a=0'), 'twelve beats and the title card');
+  assert.ok(filter.includes('concat=n=12:v=1:a=0'), 'eleven beats and the title card');
   assert.ok(filter.includes("subtitles=filename='take/film.srt'"), 'captions burned in');
   assert.strictEqual(args.at(-1), 'take/film.mp4');
 });
@@ -122,7 +122,7 @@ test("the ffmpeg command delays each clip to its beat's start and trims the mix 
     const ms = Math.round(c.start * 1000);
     assert.ok(filter.includes(`adelay=${ms}:all=1`), `${c.file} at ${ms}ms`);
   }
-  assert.ok(filter.includes('amix=inputs=12'));
+  assert.ok(filter.includes('amix=inputs=11'));
   assert.ok(!filter.includes('overlay='), 'no clicks.json, no cursor');
   assert.strictEqual(args[args.indexOf('-t') + 1], String(plan.duration));
 });
@@ -132,7 +132,7 @@ test("captions follow each clip's sentences, in order, inside the clip's own tim
   const cues = a.captionCues(plan.clips);
   for (let i = 1; i < cues.length; i++) assert.ok(cues[i].start >= cues[i - 1].end - 1e-9, `cue ${i} after cue ${i - 1}`);
   const first = cues.filter((c) => c.start < plan.clips[0].start + plan.clips[0].duration);
-  assert.strictEqual(first[0].text, 'This is the story of a man named Dale.');
+  assert.strictEqual(first[0].text, 'This is the story of a man named George.');
   assert.ok(first.at(-1).end <= plan.clips[0].start + plan.clips[0].duration + 1e-9);
   for (const c of cues) {
     assert.ok(c.text.split('\n').length <= 2 && c.text.split('\n').every((l) => l.length <= a.CAPTION_LINE + 12), JSON.stringify(c.text));
@@ -145,5 +145,5 @@ test('the plan refuses a take whose marks leave a beat with no footage', () => {
     () => a.planFilm({ beats: beats(), takes: { ...TAKES, section3: { ...TAKES.section3, marks: { sling: 0, ask: 30, verify: 20, merge: 80, ending: 112 } } } }),
     /section3.*ask/,
   );
-  assert.throws(() => a.planFilm({ beats: beats().slice(0, 11), takes: TAKES }), /12 narration beats/);
+  assert.throws(() => a.planFilm({ beats: beats().slice(0, 10), takes: TAKES }), /11 narration beats/);
 });

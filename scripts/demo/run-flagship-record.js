@@ -79,7 +79,7 @@ function createTripSplit() {
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'kit', 'install.js'), TRIP_SPLIT], { stdio: 'inherit' });
   fs.mkdirSync(path.join(TRIP_SPLIT, '.claude', 'commands'), { recursive: true });
   // The kit does not ship this (script correction, bw-ujmx take 2), and Sling needs it to work at all.
-  // bw-plan-epic-draft.md was copied here too until bw-pyyk removed it; bw-vjtr rewrites the Drafts beat.
+  // The draft-planning command was copied here too until bw-pyyk removed it; this older cut is superseded (bw-vjtr).
   for (const name of ['bw-dispatch.md']) {
     fs.copyFileSync(path.join(ROOT, '.claude', 'commands', name), path.join(TRIP_SPLIT, '.claude', 'commands', name));
   }

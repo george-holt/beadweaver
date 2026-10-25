@@ -33,22 +33,21 @@ const TITLE_SECONDS = 6;
 /** Characters per caption line; a cue is at most two lines. */
 const CAPTION_LINE = 42;
 
-/** The script's twelve narration beats, in film order: the take each is filmed in and its beat's mark there. */
+/** The script's eleven narration beats, in film order: the take each is filmed in and its beat's mark there. */
 const BEAT_SOURCES = [
   ['sections02', 'cold-open'],
   ['section1', 'terminals'],
   ['section1', 'slide'],
-  ['sections02', 'epic'],
-  ['sections02', 'sling'],
-  ['sections02', 'drafts'],
-  ['sections02', 'approve'],
+  ['sections02', 'plan'],
+  ['sections02', 'read'],
+  ['sections02', 'confirm'],
   ['section3', 'sling'],
   ['section3', 'ask'],
   ['section3', 'verify'],
   ['section3', 'merge'],
   ['section3', 'ending'],
 ];
-const SECTION_OF = { 'cold-open': 0, 'the-terminals': 1, 'the-drafts': 2, 'the-team': 3, ending: 4 };
+const SECTION_OF = { 'cold-open': 0, 'the-terminals': 1, 'the-plan': 2, 'the-team': 3, ending: 4 };
 
 /** The title card's three lines (the script's "name, one line, where to find the essay"). */
 const TITLE = { title: 'Beadweaver', line: 'A cockpit for agent teams, inside VS Code.', essay: 'The essay behind it: george-holt.com' };
@@ -67,7 +66,7 @@ function scriptedMarks(beats) {
 }
 
 /**
- * The film's timeline. `beats`: parseBeats' twelve beats, each with its clip's `file` and `duration`. `takes`: per
+ * The film's timeline. `beats`: parseBeats' eleven beats, each with its clip's `file` and `duration`. `takes`: per
  * take name, `{ duration, cursor, marks?, recompose? }` -- `marks` (beat name -> seconds into the take) from its
  * beats.json, `recompose` for section 1, whose source is rebuilt at the stretched lengths instead of held.
  *

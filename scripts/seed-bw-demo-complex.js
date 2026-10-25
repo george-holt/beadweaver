@@ -172,7 +172,8 @@ function complexScenario() {
   add('play14', 'play', 'Tidy the comments in greet.py', { noAc: true, description: 'Comments in greet.py could be clearer. (Ready, but flagged: no acceptance criteria.)' });
 
   // ---- Ready for planning (nothing here is dispatchable).
-  // (a) An epic of drafts, as /bw-plan-epic-draft leaves it: awaiting approval in the Drafts view.
+  // (a) An epic of drafts, awaiting approval in the Drafts view. No shipped command makes drafts since bw-pyyk; the
+  //     label and the view stay until bw-qktp removes the state, so the fixture keeps one to exercise them.
   const D = ['draft'];
   epic('plugin', 'Plugin system', { labels: D, description: 'Let third parties extend greet with plugins. Drafted by a planning session; approve in the Drafts view to release it to the dispatcher.' });
   add('plug1', 'plugin', 'Design the plugin API', { labels: D });

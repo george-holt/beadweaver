@@ -84,7 +84,7 @@ if (require.main === module) {
     workspace = createExplainerWorkspace().path; // kept: the caller records in it
   }
   console.log(`Explainer workspace: ${workspace}${args[0] ? '' : ' (its Dolt server keeps running: bd dolt stop there stops it)'}`);
-  console.log(`  ${dale.EPIC_ID} (epic, draft) and its three draft children; ${MERGE_BEAD} carries $${SEEDED_USAGE.total_cost_usd.toFixed(2)} of seeded usage for its Bill`);
+  console.log(`  ${dale.EPIC_ID} (epic) and its three children, as the planning chat's yes creates them; ${MERGE_BEAD} carries $${SEEDED_USAGE.total_cost_usd.toFixed(2)} of seeded usage for its Bill`);
   if (profile) {
     if (!home) throw new Error('--profile needs --home (the BEADWEAVER_HOME holding the session cap)');
     dale.writeDaleProfile(profile, { home, workspace });

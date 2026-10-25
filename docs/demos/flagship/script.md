@@ -1,5 +1,12 @@
 # Flagship video: as-is script (what the extension does today, 2026-10-16)
 
+> **Superseded (2026-10-25, bw-vjtr).** The current cut is the narrated one,
+> [flagship-dale/script.md](../flagship-dale/script.md). This script is kept as the record of
+> takes 1–9 and no longer matches the product: its pre-flight step 1 (copying
+> `bw-plan-epic-draft.md`) and the 1:05–2:05 planning, Drafts and Approve beats depend on
+> `/bw-plan-epic-draft`, which bw-pyyk removed. Planning with `/plan-epic` and confirming the
+> plan in chat is the approval now; flagship-dale's section 2 shows that flow.
+
 The same five sections as the original flagship-video-script draft (no longer in the repo), rewritten so that
 every beat is a real command, view or verb that exists on `main` today, run against a brand-new
 project (`trip-split`, the shared trip expenses app) with an empty bead store: everything on screen

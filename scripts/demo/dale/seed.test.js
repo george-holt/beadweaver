@@ -1,8 +1,9 @@
 'use strict';
 
-// The Dale cut's demo workspace (bw-dbjw.3, docs/demos/flagship-dale/script.md's recording setup): one draft epic
-// with a "Customer value:" first paragraph, three draft children (one [review] criterion), nothing else ready, a
-// session cap of 2, and the dispatch policy already acknowledged so the first Sling does not stop for it.
+// The Dale cut's demo workspace (bw-dbjw.3, docs/demos/flagship-dale/script.md's recording setup): one epic with a
+// "Customer value:" first paragraph and three children (one [review] criterion), as /plan-epic leaves them after the
+// human's yes -- open, no draft label (bw-vjtr; bw-pyyk removed the draft-planning command) -- nothing else in the
+// store, a session cap of 2, and the dispatch policy already acknowledged so the first Sling does not stop for it.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -12,7 +13,7 @@ const { execFileSync } = require('node:child_process');
 
 const { BD } = require('../../seed-bw-demo.js');
 const { tempWorkspace } = require('../../temp-workspace.js');
-const { createDaleWorkspace, writeDaleProfile, readGlobalState, POLICY_ACK_KEY, EXTENSION_ID, EPIC_ID, DALE_STORE } = require('./seed.js');
+const { createDaleWorkspace, clearBeads, writeDaleProfile, readGlobalState, POLICY_ACK_KEY, EXTENSION_ID, EPIC_ID, DALE_STORE } = require('./seed.js');
 
 test('the Dale workspace runs bd in server mode, the mode the real repo uses (bw-tvbc, the human\'s call)', () => {
   assert.strictEqual(DALE_STORE, 'server');
@@ -23,13 +24,12 @@ test('the Dale workspace runs bd in server mode, the mode the real repo uses (bw
 
 const bdJson = (cwd, ...args) => JSON.parse(execFileSync(BD, [...args, '--json'], { cwd, encoding: 'utf8' }));
 
-test('a seeded Dale workspace has one draft epic with three draft children, one [review] criterion, and nothing ready but drafts', () => {
+test('a seeded Dale workspace has one epic with three open children, one [review] criterion, and nothing else', () => {
   const ws = createDaleWorkspace();
   try {
     assert.strictEqual(ws.store, 'server');
-    // Plain `bd ready` lists unblocked drafts too; the dispatcher's Sling skips anything labelled draft, so the
-    // early Sling finds nothing when this is empty (the human chose this reading of AC1, bw-dbjw.3).
-    assert.deepStrictEqual(bdJson(ws.path, 'ready', '--exclude-label', 'draft', '--limit', '0'), []);
+    // Only the epic's two unblocked children are ready: section 3's Sling twice launches exactly those.
+    assert.deepStrictEqual(bdJson(ws.path, 'ready', '--limit', '0').map((b) => b.id).filter((id) => id !== EPIC_ID).sort(), [`${EPIC_ID}.1`, `${EPIC_ID}.3`]);
 
     const all = bdJson(ws.path, 'list', '--all', '--limit', '0');
     const epics = all.filter((b) => b.issue_type === 'epic');
@@ -37,14 +37,14 @@ test('a seeded Dale workspace has one draft epic with three draft children, one 
     const epic = bdJson(ws.path, 'show', EPIC_ID)[0];
     assert.strictEqual(epic.id, epics[0].id);
     assert.match(epic.description, /^Customer value: /);
-    assert.ok(epic.labels.includes('draft'), 'the epic is a draft too, as /bw-plan-epic-draft makes it');
+    assert.ok(!(epic.labels ?? []).includes('draft'), 'no draft label: /plan-epic creates open beads once the human says yes');
 
     const children = all.filter((b) => b.id !== EPIC_ID);
     assert.strictEqual(children.length, 3, 'nothing but the epic and its children');
     for (const c of children) {
       const full = bdJson(ws.path, 'show', c.id)[0];
       assert.strictEqual(full.parent, EPIC_ID, `${c.id} is under the epic`);
-      assert.ok(full.labels.includes('draft'), `${c.id} is a draft`);
+      assert.ok(!(full.labels ?? []).includes('draft'), `${c.id} is not a draft`);
       assert.ok(full.acceptance_criteria, `${c.id} has acceptance criteria`);
     }
     const criteria = children.flatMap((c) => bdJson(ws.path, 'show', c.id)[0].acceptance_criteria.split('\n').filter((l) => l.trim()));
@@ -54,6 +54,10 @@ test('a seeded Dale workspace has one draft epic with three draft children, one 
     // section 3 Sling twice launches two beads, one of them the [review] bead, and leaves the third waiting.
     const blocks = children.flatMap((c) => bdJson(ws.path, 'dep', 'list', c.id).filter((d) => d.dependency_type === 'blocks').map((d) => `${c.id}->${d.id}`));
     assert.deepStrictEqual(blocks, [`${EPIC_ID}.2->${EPIC_ID}.1`]);
+
+    // Section 2's take starts from an empty store: the beads are created on camera by the planning chat's yes.
+    clearBeads(ws.path);
+    assert.deepStrictEqual(bdJson(ws.path, 'list', '--all', '--limit', '0'), []);
   } finally {
     try {
       ws.cleanup();

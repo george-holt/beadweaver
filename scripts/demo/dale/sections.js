@@ -5,11 +5,12 @@
  * `npm run demo:dale -- --section <n>[,<n>]`: the Dale cut's takes, one runner per section (docs/demos/flagship-dale).
  *
  *   --section 1     the terminals and the toast (section1.js, bw-dbjw.4), its own arguments passed through
- *   --section 0,2   the cold open and "The drafts" (bw-dbjw.5): one take in the seeded Dale workspace (seed.js), the
- *                   sidebar held for section 0, then section 2 as the script directs -- the epic's Customer value, the
- *                   early Sling and its warning, the Drafts page, a draft's [review] criterion, Approve on each row,
- *                   the epic's state bar. [--out <dir>] [--record] [--keep], as every promo shot takes them.
- *   --section 3     "The team" (bw-dbjw.6): the children approved off camera, Sling twice (no terminal), Show Session
+ *   --section 0,2   the cold open and "The plan" (bw-dbjw.5, rewritten by bw-vjtr): one take in the Dale workspace with
+ *                   its store emptied (seed.js clearBeads), the sidebar held for section 0, then section 2 as the
+ *                   script directs -- the planning chat (plan-chat.js) showing the epic's Customer value and each
+ *                   child's criteria, the [review] one among them, `yes` typed, the beads created, the epic's state
+ *                   bar. [--out <dir>] [--record] [--keep], as every promo shot takes them.
+ *   --section 3     "The team" (bw-dbjw.6): the plan confirmed off camera, Sling twice (no terminal), Show Session
  *                   typed and not run, the farewell bead's live question answered in the Ask form, its verify failing
  *                   and its verify log opened from Needs you, then Merge… on the README bead, its decision screen's
  *                   three buttons, Merge, and `git log --oneline -1` on main; then section 4's hold on the Dispatch
@@ -27,23 +28,18 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 
-const { seedDale, EPIC_ID, SESSION_CAP, DALE_STORE } = require('./seed.js');
-const { BD } = require('../../seed-bw-demo.js');
+const { seedDale, clearBeads, EPIC_ID, SESSION_CAP, DALE_STORE } = require('./seed.js');
 const { parseBeats } = require('../run-narrate');
 const { validateClicks } = require('../shared/cursor/clicks.js');
 const { tempWorkspace } = require('../../temp-workspace.js');
 
 const SCRIPT = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'flagship-dale', 'script.md');
 const CHILDREN = [1, 2, 3].map((n) => `${EPIC_ID}.${n}`);
-/** The draft opened on screen at 1:38: the one whose criteria include the [review] line (seed.js). */
+/** The bead whose criteria include the [review] line (seed.js): read in the plan at 1:38, merged in section 3. */
 const REVIEW_BEAD = `${EPIC_ID}.3`;
-/**
- * The clicks daleSections02.demo.ts makes, in order: Open Dispatch, the panel's Dispatch tab, the epic's row, Sling
- * Next from the palette, Open Drafts, the [review] draft's row, Approve on each row, Open Dispatch again for the bar.
- */
-const SCRIPTED_CLICKS = 7 + CHILDREN.length;
+/** The clicks daleSections02.demo.ts makes, in order: `yes` typed into the planning chat, Open Dispatch, its Dispatch tab. */
+const SCRIPTED_CLICKS = 3;
 /**
  * A dry run's window is parked off screen at 1600x1000 (screen-helper.js offscreenEnv); at the promo's zoom 2 the
  * Dispatch panel is then under 1100 CSS px and hides its epic list (webview/dispatch/dispatch.css), which the 4K take
@@ -53,18 +49,18 @@ const DRY_RUN_ZOOM = { 'window.zoomLevel': -2 };
 
 /**
  * How long each beat of sections 0 and 2 is held, in seconds, read from the script's own beat windows: section 0's
- * one beat, then section 2's four (the epic, the early Sling, the drafts, the approvals).
+ * one beat, then section 2's three (the plan in chat, reading it, the yes and the bar).
  */
 function beatHolds(markdown = fs.readFileSync(SCRIPT, 'utf8')) {
   const { beats } = parseBeats(markdown);
   const span = (b) => b.end - b.start;
   const cold = beats.filter((b) => b.slug === 'cold-open');
-  const drafts = beats.filter((b) => b.slug === 'the-drafts');
-  if (cold.length !== 1 || drafts.length !== 4) {
-    throw new Error(`expected 1 cold-open beat and 4 the-drafts beats in ${SCRIPT}, got ${cold.length} and ${drafts.length}`);
+  const plan = beats.filter((b) => b.slug === 'the-plan');
+  if (cold.length !== 1 || plan.length !== 3) {
+    throw new Error(`expected 1 cold-open beat and 3 the-plan beats in ${SCRIPT}, got ${cold.length} and ${plan.length}`);
   }
-  const [epic, sling, open, approve] = drafts.map(span);
-  return { coldOpen: span(cold[0]), epic, sling, drafts: open, approve };
+  const [shown, read, confirm] = plan.map(span);
+  return { coldOpen: span(cold[0]), plan: shown, read, confirm };
 }
 
 /**
@@ -90,11 +86,10 @@ function parseSections(argv) {
   return { sections, rest: [...argv.slice(0, i), ...argv.slice(i + 2)] };
 }
 
-/** The Dale workspace, with the epic approved off camera so the Drafts page lists only its three children (the human's call). */
+/** The Dale workspace with nothing in its store: the planning chat's `yes` creates the epic and its children on camera. */
 function seedSections02(demo) {
-  const seeded = seedDale(demo);
-  execFileSync(BD, ['label', 'remove', EPIC_ID, 'draft'], { cwd: demo, stdio: ['ignore', 'pipe', 'pipe'] });
-  return seeded;
+  clearBeads(demo);
+  return { epic: EPIC_ID, children: CHILDREN };
 }
 
 /** Checks `<out>/clicks.json` is valid (clicks.js) and holds one entry per scripted click (`expected`); returns it. */
@@ -117,14 +112,13 @@ const BLOCKED_BEAD = CHILDREN[1];
 const SECTION3_CLICKS = 9;
 
 /**
- * Sections 0 and 2's workspace, with the three children approved off camera as well: .1 and .3 Ready, .2 Blocked. Also
- * a BEADWEAVER_HOME of its own, whose project file carries the gate check and the two-session cap: the extension reads
- * its gate commands from there (src/extension.ts verifyCommands), not from the profile's verifyCommands, and the run
- * must not write into the person's own ~/.beadweaver.
+ * The workspace as section 2 leaves it, the plan confirmed off camera: the epic and its three children, .1 and .3
+ * Ready, .2 Blocked. Also a BEADWEAVER_HOME of its own, whose project file carries the gate check and the two-session
+ * cap: the extension reads its gate commands from there (src/extension.ts verifyCommands), not from the profile's
+ * verifyCommands, and the run must not write into the person's own ~/.beadweaver.
  */
 function seedSection3(demo, { gateCommands }) {
-  const seeded = seedSections02(demo);
-  for (const id of CHILDREN) execFileSync(BD, ['label', 'remove', id, 'draft'], { cwd: demo, stdio: ['ignore', 'pipe', 'pipe'] });
+  const seeded = seedDale(demo);
   const home = tempWorkspace('bw-dale-home-', { keep: 'section 3 BEADWEAVER_HOME' });
   fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
   fs.writeFileSync(path.join(home, 'projects', `${path.basename(demo)}.json`), JSON.stringify({ gateCommands, sessionCap: SESSION_CAP }, null, 2));
@@ -188,9 +182,17 @@ async function runSections02(argv) {
       BW_DALE_CHILDREN: JSON.stringify(CHILDREN),
       BW_DALE_REVIEW_BEAD: REVIEW_BEAD,
       BW_DALE_HOLDS: JSON.stringify(beatHolds()),
+      // The planning chat runs in a terminal under this same node.
+      BW_DALE_NODE: process.execPath,
+      BW_DALE_PLAN_CHAT: path.join(__dirname, 'plan-chat.js'),
     },
-    // The script's recording setup: two agents (seed.js SESSION_CAP). Nothing launches in these sections.
-    settings: { 'beadweaver.lite.maxSessions': SESSION_CAP, ...(args.record ? {} : DRY_RUN_ZOOM) },
+    settings: {
+      // The script's recording setup: two agents (seed.js SESSION_CAP). Nothing launches in these sections.
+      'beadweaver.lite.maxSessions': SESSION_CAP,
+      // The DOM renderer, so the scenario can read the planning chat off the screen (.xterm-rows), as terminal-chaos.js does.
+      'terminal.integrated.gpuAcceleration': 'off',
+      ...(args.record ? {} : DRY_RUN_ZOOM),
+    },
     out,
     record: args.record,
     keep: args.keep,

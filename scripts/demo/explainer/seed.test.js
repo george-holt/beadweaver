@@ -1,9 +1,10 @@
 'use strict';
 
-// The explainer film's demo workspace (bw-zdzd.2): Dale's (scripts/demo/dale/seed.js) -- one draft epic with a
-// "Customer value:" first paragraph, three draft children, one [review] criterion, nothing else ready, a session cap
-// of 2 and the dispatch policy acknowledged -- plus seeded cost data on the bead the film merges, so its decision
-// screen's Bill shows tokens and dollars (scripted demo sessions record none: docs/demos/flagship-dale/script.md).
+// The explainer film's demo workspace (bw-zdzd.2): Dale's (scripts/demo/dale/seed.js) -- one epic with a
+// "Customer value:" first paragraph, three open children as /plan-epic creates them on the human's yes (bw-vjtr), one
+// [review] criterion, nothing else, a session cap of 2 and the dispatch policy acknowledged -- plus seeded cost data on
+// the bead the film merges, so its decision screen's Bill shows tokens and dollars (scripted demo sessions record
+// none: docs/demos/flagship-dale/script.md).
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -50,11 +51,9 @@ test.after(() => {
   }
 });
 
-test('the explainer workspace has Dale\'s beads: one Customer-value epic, three draft children, one [review] criterion, nothing ready', () => {
-  // The dispatcher's Sling skips anything labelled draft, so "bd ready empty" reads as no non-draft bead ready
-  // (the human's reading of the same criterion for Dale, bw-dbjw.3); plain bd ready lists only drafts.
-  assert.deepStrictEqual(bdJson(ws.path, 'ready', '--exclude-label', 'draft', '--limit', '0'), []);
-  for (const b of bdJson(ws.path, 'ready', '--limit', '0')) assert.ok(b.labels.includes('draft'), `${b.id} is ready but not a draft`);
+test('the explainer workspace has Dale\'s beads: one Customer-value epic, three open children, one [review] criterion, only .1 and .3 ready', () => {
+  // Section 4's Sling twice launches exactly the epic's two unblocked children; .2 waits on .1.
+  assert.deepStrictEqual(bdJson(ws.path, 'ready', '--limit', '0').map((b) => b.id).filter((id) => id !== EPIC_ID).sort(), [`${EPIC_ID}.1`, `${EPIC_ID}.3`]);
 
   const all = bdJson(ws.path, 'list', '--all', '--limit', '0');
   const epics = all.filter((b) => b.issue_type === 'epic');
@@ -65,7 +64,7 @@ test('the explainer workspace has Dale\'s beads: one Customer-value epic, three 
   assert.strictEqual(children.length, 3);
   for (const c of children) {
     assert.strictEqual(c.parent, EPIC_ID, `${c.id} is under the epic`);
-    assert.ok(c.labels.includes('draft'), `${c.id} is a draft`);
+    assert.ok(!(c.labels ?? []).includes('draft'), `${c.id} is not a draft`);
   }
   const criteria = children.flatMap((c) => c.acceptance_criteria.split('\n').filter((l) => l.trim()));
   assert.strictEqual(criteria.filter((l) => /^\s*(\d+\.\s*)?\[review\]/.test(l)).length, 1, 'exactly one [review] criterion');

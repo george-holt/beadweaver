@@ -2,8 +2,10 @@
 // The Dale cut's demo workspace (bw-dbjw.3; the recording setup at the top of docs/demos/flagship-dale/script.md).
 //   node scripts/demo/dale/seed.js [path-to-bw-demo] [--profile <dir>] [--home <dir>]
 // Without a path, builds a fresh workspace (createDemoWorkspace) and keeps it; with one, reseeds that bw-demo first.
-// Either way the only work left in it is one draft epic with a "Customer value:" first paragraph and three draft
-// children (.2 blocked by .1), one criterion starting [review] -- so the early Sling finds nothing ready.
+// Either way the only work left in it is one epic with a "Customer value:" first paragraph and three children (.2
+// blocked by .1), one criterion starting [review], all open: what /plan-epic creates once the human says yes (bw-vjtr;
+// the draft-labelled variant went with bw-pyyk). Section 2's take starts from clearBeads instead, and the planning
+// chat (plan-chat.js) creates the same beads on camera with importDale.
 // --profile writes a VS Code user-data directory for the recording: beadweaver.lite.maxSessions 2 and the dispatch
 // permission policy already acknowledged (src/dispatch/actions.ts sling), so the first Sling does not stop for it.
 // --home is the BEADWEAVER_HOME whose per-project file carries the cap the extension actually enforces.
@@ -52,19 +54,23 @@ const CHILDREN = [
     title: 'Show goodbye in the README',
     description: 'README.md shows only the greeting. Add a "Saying goodbye" section with the --bye example. Touches README.md only.',
     acceptance: '1. README.md has a "Saying goodbye" section showing `python greet.py --bye Ada`\n2. [review] the README reads well to someone who has never run greet',
-    // Not after .2 (bw-dbjw.5): approved, .1 and this [review] bead are Ready and only .2 waits, so the script's
-    // section 3 Sling twice launches two beads, one of them the bead its decision screen merges.
+    // Not after .2 (bw-dbjw.5): .1 and this [review] bead are Ready and only .2 waits, so the script's section 3
+    // Sling twice launches two beads, one of them the bead its decision screen merges.
   },
 ];
 
 const bd = (cwd, ...args) => execFileSync(BD, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 
-/** Replaces every bead in `dir` with the Dale epic and its three draft children, in one `bd import`. */
-function seedDale(dir) {
+/** Deletes every bead in `dir`. */
+function clearBeads(dir) {
   const existing = JSON.parse(bd(dir, 'list', '--all', '--json', '--limit', '0')).map((b) => b.id);
   if (existing.length) bd(dir, 'delete', ...existing, '--cascade', '--force');
+}
+
+/** Adds the Dale epic and its three open children to `dir`, in one `bd import`. */
+function importDale(dir) {
   const rows = [
-    { id: EPIC.id, title: EPIC.title, description: EPIC.description, issue_type: 'epic', priority: 2, status: 'open', labels: ['draft'], dependencies: [] },
+    { id: EPIC.id, title: EPIC.title, description: EPIC.description, issue_type: 'epic', priority: 2, status: 'open', dependencies: [] },
     ...CHILDREN.map((c) => ({
       id: c.id,
       title: c.title,
@@ -73,7 +79,6 @@ function seedDale(dir) {
       issue_type: 'task',
       priority: 2,
       status: 'open',
-      labels: ['draft'],
       dependencies: [
         { issue_id: c.id, depends_on_id: EPIC.id, type: 'parent-child' },
         ...(c.after ? [{ issue_id: c.id, depends_on_id: c.after, type: 'blocks' }] : []),
@@ -88,6 +93,12 @@ function seedDale(dir) {
     removeTempWorkspace(path.dirname(file));
   }
   return { epic: EPIC.id, children: CHILDREN.map((c) => c.id) };
+}
+
+/** Replaces every bead in `dir` with the Dale epic and its three children. */
+function seedDale(dir) {
+  clearBeads(dir);
+  return importDale(dir);
 }
 
 /**
@@ -169,7 +180,7 @@ function writeDaleProfile(profile, { home, workspace }) {
   );
 }
 
-module.exports = { seedDale, createDaleWorkspace, writeDaleProfile, readGlobalState, EPIC_ID, EXTENSION_ID, POLICY_ACK_KEY, SESSION_CAP, DALE_STORE };
+module.exports = { seedDale, clearBeads, importDale, createDaleWorkspace, writeDaleProfile, readGlobalState, EPIC, CHILDREN, EPIC_ID, EXTENSION_ID, POLICY_ACK_KEY, SESSION_CAP, DALE_STORE };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
@@ -188,8 +199,8 @@ if (require.main === module) {
     workspace = createDaleWorkspace().path; // kept: the caller records in it
   }
   console.log(`Dale workspace: ${workspace}${args[0] ? '' : ' (its Dolt server keeps running: bd dolt stop there stops it)'}`);
-  console.log(`  ${EPIC.id}  ${EPIC.title} (epic, draft)`);
-  for (const c of CHILDREN) console.log(`  ${c.id}  ${c.title} (draft)`);
+  console.log(`  ${EPIC.id}  ${EPIC.title} (epic)`);
+  for (const c of CHILDREN) console.log(`  ${c.id}  ${c.title}`);
   if (profile) {
     if (!home) throw new Error('--profile needs --home (the BEADWEAVER_HOME holding the session cap)');
     writeDaleProfile(profile, { home, workspace });
