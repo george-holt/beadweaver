@@ -631,6 +631,16 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         });
       }
     }),
+    // Explain the cost (bw-uzkw.4): any bead, dispatched, manual or merged; the bead panel and decision screen offer it too.
+    reg('explainCostBead', async (arg?: BeadArg) => {
+      const id = idOf(arg) ?? (await pickShowBead());
+      if (id) {
+        await run('Not launched:', id, async () => {
+          const r = await actions.explainCost(id);
+          return r.launched ? { ok: true } : { ok: false, message: r.message };
+        });
+      }
+    }),
     reg('copyBeadId', async (arg?: BeadArg) => {
       const id = await pick(arg, 'show', 'Copy the id of which bead?');
       if (id) {

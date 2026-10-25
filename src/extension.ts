@@ -36,6 +36,9 @@ import { liveAskSessions, PendingAsk, PermissionBroker } from './dispatch/permis
 import { SessionOutputViews, claudeConfigDir } from './views/sessionOutputView';
 import { registerSessionOutputLinks } from './views/sessionOutputLinks';
 import { transcriptPath } from './views/sessionOutput';
+import { TranscriptFs, whyReadsOf } from './dispatch/costExplanation';
+import { readCostTimeline } from './dispatch/costTimeline';
+import { WhyDeps } from './views/whyHost';
 import { AskFormPanel } from './views/askFormPanel';
 import { resolveBead } from './views/beadMentions';
 import { AskAnswerer, AskPrompter, AskUi } from './views/askPrompt';
@@ -262,7 +265,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const openIssuesList = () => IssuesListPanel.show(() => source.get(), stateChanged.event, stateOf);
   // `issueActionsBackend` and `refresh` are declared further down this function but assigned well before
   // any of these closures can actually be called (a user action, after activation finishes) -- fine in JS.
-  const openBead = (id: string) => BeadPanel.show(id, getBackend, stateChanged.event, { backend: issueActionsBackend, refresh }, stateOf, (mentioned) => resolveBead(store, mentioned));
+  const openBead = (id: string) => BeadPanel.show(id, getBackend, stateChanged.event, { backend: issueActionsBackend, refresh, why: whyDeps }, stateOf, (mentioned) => resolveBead(store, mentioned));
   const openCreateForm = (options: { parent?: string; parentLocked?: boolean }) =>
     BeadPanel.showCreate(getBackend, stateChanged.event, { backend: issueActionsBackend, refresh }, options, stateOf);
   const openDrafts = () =>
@@ -969,6 +972,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       });
     },
     connect: (id) => requireLauncher().connect(id),
+    explainCost: (id) => requireLauncher().explainCost(id, { exists: (dir) => fs.existsSync(dir) }),
     outputTarget: (id) => requireLauncher().outputTarget(id),
     stop: async (id) => {
       const u = await requireRealBackend().show(id);
@@ -1057,6 +1061,37 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     // bw-eptd.2: Set aside… ends the session that stayed alive after its handoff.
     closeSession: (id) => terminals.stop(id),
   });
+  // The Why section's reads and verbs (bw-uzkw.4), shared by the bead panel and the decision screen.
+  const transcriptFs: TranscriptFs = {
+    list: (dir) => {
+      try {
+        return fs.readdirSync(dir);
+      } catch {
+        return [];
+      }
+    },
+    read: (file) => {
+      try {
+        return fs.readFileSync(file, 'utf8');
+      } catch {
+        return undefined;
+      }
+    },
+    mtime: (file) => fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0,
+  };
+  const whyDeps: WhyDeps = {
+    reads: (issue) => whyReadsOf(issue, claudeConfigDir(), beadsFolder()?.uri.fsPath, transcriptFs, (text) => readCostTimeline(text)),
+    explainCost: (id) => actions.explainCost(id),
+    openTranscript: async (issue, session, turn) => {
+      const worktree = issue.metadata?.git_worktree_path;
+      if (typeof worktree !== 'string' || worktree === '') {
+        void vscode.window.showWarningMessage(`Not opened: ${issue.id} records no worktree, so its transcripts cannot be found.`);
+        return;
+      }
+      await sessionOutputs.open(issue.id, transcriptPath(claudeConfigDir(), worktree, session), turn);
+    },
+    report: (message) => void (message.startsWith('Not ') ? vscode.window.showWarningMessage(message) : vscode.window.showInformationMessage(message)),
+  };
   // The decision screen (bw-btfj): Merge… and the Failed/Stuck Needs-you row both open it directly.
   const openDecision = (id: string) =>
     DecisionPanel.show(
@@ -1070,6 +1105,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         },
         pending: pendingActions,
         repoRoot: () => beadsFolder()?.uri.fsPath,
+        why: whyDeps,
       },
       stateChanged.event,
     );

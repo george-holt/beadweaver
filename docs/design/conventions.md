@@ -1148,8 +1148,10 @@ first** (bw-uzkw.3 AC2): if the bead already carries a `cost_explanation`, the w
 as a note (`bd note`) -- including its own `written_at` and `session_id`, so an earlier
 investigation's judgment is never silently lost -- before the new one overwrites the metadata key.
 
-**Reader:** not built yet; bw-uzkw.4 is the action that launches `/explain-cost` and the display
-of its result on the bead panel and decision screen.
+**Reader:** `src/dispatch/costExplanation.ts` `costExplanationOf` (bw-uzkw.4), applying the same
+rules as the validator: anything it would reject is shown as "no explanation", never trusted in
+part. Displayed and launched from the bead panel and decision screen
+([dispatch-views.md](dispatch-views.md) section 15.1).
 
 ## Reconcile (lite) (bw-rzuv.1)
 

@@ -4,6 +4,7 @@ import { BackendError, Issue, IssueBackend } from '../../../backend/types';
 import { BeadPanel, BeadPanelActionsDeps, BEAD_PANEL_VIEW_TYPE } from '../../../views/beadPanel';
 import { IssueActionsBackend } from '../../../views/issueActions';
 import { settledAt } from '../waitFor';
+import { EXPLANATION, fakeWhy } from './costExplanationFixture';
 
 function issue(id: string, over: Partial<Issue> = {}): Issue {
   return { id, title: `Title ${id}`, status: 'open', priority: 2, issueType: 'task', dependencies: [], ...over };
@@ -344,5 +345,35 @@ suite('BeadPanel save/delete/create messages (bw-yzwf.11)', () => {
     ev.fire();
     await sleep(60);
     assert.strictEqual(p.panel.webview.html, htmlBefore, 'the create form was not re-rendered out from under the user');
+  });
+});
+
+suite('BeadPanel: explain cost (bw-uzkw.4)', () => {
+  setup(() => vscode.commands.executeCommand('workbench.action.closeAllEditors'));
+  teardown(() => {
+    panels.splice(0).forEach((p) => p.panel.dispose());
+  });
+
+  test('explain cost AC2: the bead panel launches exactly one session and refreshes to the explanation when the metadata appears', async () => {
+    const bead = issue('bw-e1');
+    const { why, calls } = fakeWhy();
+    const ev = new vscode.EventEmitter<void>();
+    const p = show('bw-e1', backendOf(async () => bead), ev.event, { ...noopActionsDeps, why });
+    assert.ok(await settledAt(() => p.panel.webview.html.includes('id="btn-explain-cost"'), true));
+    await p.handleMessage({ type: 'explainCost' });
+    assert.deepStrictEqual(calls, ['explainCost bw-e1']);
+    bead.metadata = { cost_explanation: JSON.stringify(EXPLANATION) };
+    ev.fire();
+    assert.ok(await settledAt(() => p.panel.webview.html.includes('>opinion</span>'), true));
+    await p.handleMessage({ type: 'openCause', index: 1 });
+    assert.deepStrictEqual(calls, ['explainCost bw-e1', 'open bw-e1 sess-b 1']);
+  });
+
+  test('explain cost AC3: the bead panel shows a refused launch on its one "No explanation" line', async () => {
+    const { why } = fakeWhy({ launched: false, reason: 'session-shown', message: "bw-e2's session is already open in a terminal or a VS Code Claude window" });
+    const p = show('bw-e2', backendOf(async (id) => issue(id)), new vscode.EventEmitter<void>().event, { ...noopActionsDeps, why });
+    await sleep(80);
+    await p.handleMessage({ type: 'explainCost' });
+    assert.ok(await settledAt(() => p.panel.webview.html.includes('No explanation: bw-e2&#39;s session is already open'), true));
   });
 });

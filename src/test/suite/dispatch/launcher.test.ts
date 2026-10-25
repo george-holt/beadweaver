@@ -1271,6 +1271,48 @@ suite('Launcher.connect (bw-rdcs.8)', () => {
   });
 });
 
+suite('Launcher.explainCost: explain cost (bw-uzkw.4)', () => {
+  const make = (over: Partial<Issue>) => {
+    const backend = new FakeBackend([bead('bw-a', over)]);
+    const terminals = new FakeTerminals();
+    return { backend, terminals, launcher: new Launcher(backend, terminals, () => 2, () => [], () => undefined, new FakeWorkspaces()) };
+  };
+
+  test('explain cost AC2: launches exactly one /explain-cost session in the bead worktree, dispatched, manual and merged alike, writing nothing', async () => {
+    for (const over of [
+      { status: 'in_progress', labels: ['dispatch-needs-merge'], metadata: { git_worktree_path: '/wt/bw-a', [META_DISPATCH_SESSION]: SID } },
+      { status: 'in_progress', labels: [], metadata: { git_worktree_path: '/wt/bw-a' } },
+      { status: 'closed', labels: [], metadata: { git_worktree_path: '/wt/bw-a', merged_commit: 'abc' } },
+    ] as Partial<Issue>[]) {
+      const { backend, terminals, launcher } = make(over);
+      assert.deepStrictEqual(await launcher.explainCost('bw-a'), { launched: true });
+      assert.deepStrictEqual(terminals.connected, [{ id: 'bw-a', command: 'claude "/explain-cost bw-a"', cwd: '/wt/bw-a' }]);
+      assert.deepStrictEqual([backend.writes, backend.metaWrites, terminals.started, terminals.opened], [[], [], [], []], 'not registered as the bead session, and nothing written');
+    }
+  });
+
+  test('explain cost AC2: with no worktree, or one that no longer exists, it runs in the default directory', async () => {
+    const none = make({ metadata: {} });
+    await none.launcher.explainCost('bw-a');
+    assert.strictEqual(none.terminals.connected.length, 1);
+    assert.strictEqual(none.terminals.connected[0].cwd, undefined);
+    const gone = make({ metadata: { git_worktree_path: '/wt/bw-a' } });
+    await gone.launcher.explainCost('bw-a', { exists: () => false });
+    assert.strictEqual(gone.terminals.connected[0].cwd, undefined);
+  });
+
+  test('explain cost AC2: a live session on the bead is refused with the reason Connect gives, and opens nothing', async () => {
+    const { terminals, launcher } = make({ status: 'in_progress', labels: ['dispatch-running'], metadata: { git_worktree_path: '/wt/bw-a', [META_DISPATCH_SESSION]: SID } });
+    terminals.live.add('bw-a');
+    const refused = await launcher.explainCost('bw-a');
+    const connect = await launcher.connect('bw-a');
+    assert.ok(!refused.launched && !connect.connected);
+    assert.strictEqual(refused.reason, connect.reason);
+    assert.strictEqual(refused.message, connect.message.replace('Connect would', 'Explain the cost would'));
+    assert.deepStrictEqual(terminals.connected, []);
+  });
+});
+
 suite('Launcher.startQueued (bw-hjrn.3)', () => {
   const queued = (id: string, over: Partial<Issue> = {}) =>
     bead(id, { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_wait_reason: 'sessions', [META_SLING]: '2020-01-01T00:00:00.000Z' }, ...over });

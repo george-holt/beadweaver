@@ -8,6 +8,7 @@ import { BeadFormFields, fieldsOf, planBeadSave, PlannedWrite } from './beadForm
 import { IssueActions, IssueActionsBackend, IssueActionsUi, WriteResult } from './issueActions';
 import type { StateOf } from './issuesListHtml';
 import { messageFor } from './backendMessages';
+import { WhyDeps, WhyHost } from './whyHost';
 
 export const BEAD_PANEL_VIEW_TYPE = 'beadweaver.bead';
 
@@ -15,6 +16,8 @@ export const BEAD_PANEL_VIEW_TYPE = 'beadweaver.bead';
 export interface BeadPanelActionsDeps {
   backend: IssueActionsBackend;
   refresh(): void;
+  /** The Why section's reads and verbs (bw-uzkw.4); absent, it shows the bead's own fields only. */
+  why?: WhyDeps;
 }
 
 type Mode = { kind: 'edit'; id: string } | (BeadFormMode & { kind: 'create' });
@@ -39,6 +42,7 @@ export class BeadPanel {
   readonly panel: vscode.WebviewPanel;
   private readonly listener: vscode.Disposable;
   private readonly actions: IssueActions;
+  private readonly why: WhyHost;
   private renderSeq = 0;
   private hasRenderedOnce = false;
   private editing = false;
@@ -105,6 +109,7 @@ export class BeadPanel {
       },
     };
     this.actions = new IssueActions({ backend: actionsDeps.backend, ui, refresh: actionsDeps.refresh });
+    this.why = new WhyHost(actionsDeps.why);
     if (mode.kind === 'edit') {
       BeadPanel.open.set(mode.id, this);
     }
@@ -140,7 +145,7 @@ export class BeadPanel {
           throw new Error('No folder is open');
         }
         const [issue, comments, dependents] = await Promise.all([backend.show(id), backend.comments(id).catch(() => []), backend.dependents(id).catch(() => [])]);
-        state = { kind: 'bead', issue, comments, dependents };
+        state = { kind: 'bead', issue, comments, dependents, ...this.why.state(issue) };
         fields = fieldsOf(issue);
       } catch (err) {
         // `show` only ever asks bd for this one id, so a command-failed here means bd could not find
@@ -243,6 +248,14 @@ export class BeadPanel {
     }
     if (m.type === 'renderAnswer') {
       this.handleRenderAnswer(m as { seq?: unknown; ok?: unknown });
+      return;
+    }
+    if (this.mode.kind === 'edit' && (m.type === 'explainCost' || m.type === 'openCause')) {
+      const id = this.mode.id;
+      const backend = this.getBackend();
+      if (backend && (await this.why.handle(id, m as { type?: unknown; index?: unknown }, () => backend.show(id))) && m.type === 'explainCost') {
+        await this.render();
+      }
       return;
     }
     if (m.type === 'reload') {

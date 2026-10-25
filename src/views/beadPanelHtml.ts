@@ -1,6 +1,7 @@
 import { BeadComment, Dependent, Issue } from '../backend/types';
 import { billOf, whyOf } from '../dispatch/bill';
 import { HANDOFF_KEYS, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_HANDOFF_AT, META_RETRY_COUNT, META_VERIFY } from '../dispatch/conventions';
+import { META_COST_EXPLANATION } from '../dispatch/costExplanation';
 import { CostTimelineResult } from '../dispatch/costTimeline';
 import { CheckResult, checkSummary, reviewCriteriaOf } from '../dispatch/verify';
 import { TestRunRecord, TimelineEntry, TimelineEntryKind } from '../dispatch/model/timeline';
@@ -9,6 +10,7 @@ import { BEAD_FORM_STYLE, BeadFormMode, FORM_SCRIPT, renderBeadForm } from './be
 import { fieldsOf } from './beadFormModel';
 import { contextAttr } from './beadContext';
 import { linkifyBeadIds, MentionResolver, RESOLVE_NONE } from './beadMentions';
+import { EXPLAIN_SCRIPT, explanationBlock, ExplanationView } from './costExplanationHtml';
 import { formatDuration } from './dispatchGraphModel';
 import { esc, PANEL_STYLE, ZOOM_SOURCE } from './html';
 import type { StateOf } from './issuesListHtml';
@@ -24,6 +26,8 @@ export type BeadPanelState =
       costTimelines?: CostTimelineResult[];
       /** The bead branch's first commit time, for the Why section's "spend before first commit". */
       firstCommitAt?: string;
+      /** The explanation half of the Why section (bw-uzkw.4): the investigation's own cost, a refused launch. */
+      explanation?: ExplanationView;
     }
   | { kind: 'create'; mode: BeadFormMode & { kind: 'create' } }
   | { kind: 'message'; text: string };
@@ -202,13 +206,18 @@ const LIST_PRICE_NOTE =
  * above rather than replacing it -- the Bill stays a self-reported snapshot; this is the reconstructed,
  * per-call evidence behind it.
  */
-function whySection(timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, retries: number | undefined): string {
+function whySection(issue: Issue, timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, explanation: ExplanationView | undefined): string {
+  // The judgment (bw-uzkw.4) leads; the numbers below it are the same whether or not there is one.
+  return section('Why', `${explanationBlock(issue, explanation, 'btn btn-secondary')}\n${whyNumbers(timelines, firstCommitAt, billOf(issue).retries)}`);
+}
+
+function whyNumbers(timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, retries: number | undefined): string {
   const why = whyOf(timelines, firstCommitAt);
   if (why.kind === 'none') {
-    return section('Why', empty('No per-call cost data available.'));
+    return empty('No per-call cost data available.');
   }
   if (why.kind === 'unreadable') {
-    return section('Why', `<p class="problem">cannot read this transcript version ${esc(why.version)}</p>`);
+    return `<p class="problem">cannot read this transcript version ${esc(why.version)}</p>`;
   }
   const rows: string[] = [`<p>${esc(LIST_PRICE_NOTE)}</p>`];
   if (why.totalUsd !== undefined) {
@@ -243,11 +252,11 @@ function whySection(timelines: CostTimelineResult[] | undefined, firstCommitAt: 
   if (why.spendBeforeFirstCommitUsd !== undefined) {
     rows.push(`<p>Spend before first commit: $${esc(why.spendBeforeFirstCommitUsd.toFixed(4))}</p>`);
   }
-  return section('Why', rows.join('\n'));
+  return rows.join('\n');
 }
 
 function otherMetadata(issue: Issue): string {
-  const hidden = new Set<string>([...HANDOFF_KEYS, META_VERIFY, META_DISPATCH_STARTED_AT, META_HANDOFF_AT, META_RETRY_COUNT, META_DISPATCH_USAGE]);
+  const hidden = new Set<string>([...HANDOFF_KEYS, META_VERIFY, META_DISPATCH_STARTED_AT, META_HANDOFF_AT, META_RETRY_COUNT, META_DISPATCH_USAGE, META_COST_EXPLANATION]);
   const rows = Object.entries(issue.metadata ?? {}).filter(([k]) => !hidden.has(k));
   if (!rows.length) {
     return '';
@@ -265,6 +274,7 @@ function bead(
   costTimelines: CostTimelineResult[] | undefined,
   firstCommitAt: string | undefined,
   resolve: MentionResolver,
+  explanation: ExplanationView | undefined,
 ): string {
   const dispatch = dispatchLabelOf(issue);
   return `<header${contextAttr(issue.id, stateOf(issue.id), undefined, issue.issueType === 'epic')}><h1>${esc(issue.id)} ${esc(issue.title)}</h1>
@@ -278,7 +288,7 @@ ${commentsSection(comments)}
 ${handoffSection(issue, resolve)}
 ${verifySection(issue)}
 ${billSection(issue)}
-${whySection(costTimelines, firstCommitAt, billOf(issue).retries)}
+${whySection(issue, costTimelines, firstCommitAt, explanation)}
 ${otherMetadata(issue)}`;
 }
 
@@ -294,7 +304,7 @@ export function renderBeadPanel(state: BeadPanelState, nonce?: string, stateOf: 
   const title = state.kind === 'bead' ? `${state.issue.id} ${state.issue.title}` : state.kind === 'create' ? 'New Bead' : 'Beadweaver Bead';
   const body =
     state.kind === 'bead'
-      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt, resolve)
+      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt, resolve, state.explanation)
       : state.kind === 'create'
         ? renderBeadForm({ title: '', issueType: 'task', priority: 2, status: 'open', assignee: '', description: '', acceptanceCriteria: '', design: '', notes: '', labels: [], parent: '', dependencies: [] }, state.mode)
         : `<p class="muted">${esc(state.text)}</p>`;
@@ -305,6 +315,6 @@ export function renderBeadPanel(state: BeadPanelState, nonce?: string, stateOf: 
 <style>${STYLE}</style></head>
 <body>
 ${body}
-${nonce ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FORM_SCRIPT}</script>` : ''}
+${nonce ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FORM_SCRIPT}${state.kind === 'bead' ? EXPLAIN_SCRIPT : ''}</script>` : ''}
 </body></html>`;
 }

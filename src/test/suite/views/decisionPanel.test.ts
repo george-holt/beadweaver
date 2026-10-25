@@ -7,6 +7,8 @@ import { Issue } from '../../../backend/types';
 import { AcceptAndDeferResult, MergeResult, RejectResult, SetAsideResult } from '../../../dispatch/actions';
 import { RelaunchResult, ResumeResult } from '../../../dispatch/launcher';
 import { DecisionActions, DecisionPanel, DECISION_PANEL_VIEW_TYPE } from '../../../views/decisionPanel';
+import { WhyDeps } from '../../../views/whyHost';
+import { EXPLANATION, fakeWhy } from './costExplanationFixture';
 import { settledAt } from '../waitFor';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -320,5 +322,53 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     await panel.handleMessage({ type: 'setAside' });
     assert.deepStrictEqual(actions.calls, ['retry bw-f', 'sendBack bw-f try again', 'setAside bw-f']);
     assert.strictEqual(reports.length, 3);
+  });
+});
+
+suite('decisionPanel: explain cost (bw-uzkw.4)', () => {
+  setup(() => vscode.commands.executeCommand('workbench.action.closeAllEditors'));
+  teardown(() => {
+    panels.splice(0).forEach((p) => p.panel.dispose());
+  });
+
+  const openWith = (i: Issue, why: WhyDeps) => {
+    const ev = new vscode.EventEmitter<void>();
+    const p = DecisionPanel.show(i.id, { backend: { show: async () => i }, actions: fakeActions(), report: () => undefined, why }, ev.event);
+    panels.push(p);
+    return { panel: p, fire: () => ev.fire() };
+  };
+
+  test('explain cost AC2: Explain the cost launches exactly one session, and the screen refreshes to the explanation when the metadata appears', async () => {
+    const bead = issue('bw-x1', READY);
+    const { why, calls } = fakeWhy();
+    const { panel, fire } = openWith(bead, why);
+    assert.ok(await settledAt(() => panel.panel.webview.html.includes('id="btn-explain-cost"'), true));
+    await panel.handleMessage({ type: 'explainCost' });
+    assert.deepStrictEqual(calls, ['explainCost bw-x1']);
+    bead.metadata = { ...bead.metadata, cost_explanation: JSON.stringify(EXPLANATION) };
+    fire();
+    assert.ok(await settledAt(() => panel.panel.webview.html.includes('>opinion</span>'), true), 'the change event re-renders with the explanation');
+    assert.ok(!panel.panel.webview.html.includes('id="btn-explain-cost"'));
+    assert.deepStrictEqual(calls, ['explainCost bw-x1'], 'still one launch');
+  });
+
+  test('explain cost AC2/AC3: a refused launch shows its reason on the one "No explanation" line', async () => {
+    const message = 'bw-x2 has a live session: Explain the cost would start a second process on its transcript. Use View output to watch it';
+    const { why, reports } = fakeWhy({ launched: false, reason: 'session-live', message });
+    const { panel } = openWith(issue('bw-x2', FAILED), why);
+    await sleep(80);
+    await panel.handleMessage({ type: 'explainCost' });
+    assert.ok(await settledAt(() => panel.panel.webview.html.includes(`No explanation: ${message}`), true));
+    assert.deepStrictEqual(reports, [`Not launched: ${message}`]);
+  });
+
+  test('explain cost AC1: a cause link opens the cited transcript at its first turn, inside the file it falls in', async () => {
+    const { why, calls } = fakeWhy();
+    const { panel } = openWith(issue('bw-x3', { ...READY, metadata: { ...READY.metadata, cost_explanation: JSON.stringify(EXPLANATION) } }), why);
+    await sleep(80);
+    await panel.handleMessage({ type: 'openCause', index: 0 });
+    await panel.handleMessage({ type: 'openCause', index: 1 });
+    await panel.handleMessage({ type: 'openCause', index: 7 });
+    assert.deepStrictEqual(calls, ['open bw-x3 sess-a 2', 'open bw-x3 sess-b 1'], 'turn 9 of 8 + 2 is turn 1 of the second file; an unknown index opens nothing');
   });
 });

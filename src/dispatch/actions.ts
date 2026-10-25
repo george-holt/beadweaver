@@ -45,7 +45,7 @@ import {
   waitingLabelOf,
   waitingReasonOf,
 } from './conventions';
-import { ConnectResult, LaunchOptions, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, StopBeadResult } from './launcher';
+import { ConnectResult, ExplainCostResult, LaunchOptions, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, StopBeadResult } from './launcher';
 import type { QueueGit } from './mergeQueue';
 import { createFollowUp } from './followUp';
 import { releaseHold as rederiveReleaseHold, verifyOwed } from './reconcile';
@@ -63,6 +63,8 @@ export interface ActionsLauncher {
   connect(id: string): Promise<ConnectResult>;
   outputTarget(id: string): Promise<OutputTarget>;
   stop(id: string): Promise<StopBeadResult>;
+  /** Explain the cost (bw-uzkw.4). Optional so a fixture exercising none of this need not implement it. */
+  explainCost?(id: string): Promise<ExplainCostResult>;
 }
 
 /** Fresh reads: the read-back after a write must not come from a cached snapshot. */
@@ -649,6 +651,21 @@ export class DispatchActions {
       await this.stamp(id, 'connect', prompted);
     }
     return r;
+  }
+
+  /**
+   * Explain the cost (bw-uzkw.4): one `/explain-cost` investigation session on the bead, through the launcher. Refused,
+   * with Connect's own reasons, while the bead's session is shown (here, as `connect` does) or live (the launcher).
+   * Writes nothing: the investigation writes `cost_explanation` itself, and the panels re-read on the store's change event.
+   */
+  async explainCost(id: string): Promise<ExplainCostResult> {
+    if (this.deps.model()?.items.find((i) => i.id === id)?.sessionShown) {
+      return { launched: false, reason: 'session-shown', message: `${id}'s session is already open in a terminal or a VS Code Claude window` };
+    }
+    if (!this.deps.launcher.explainCost) {
+      throw new Error('Explain the cost is not available: no launcher offers it');
+    }
+    return this.deps.launcher.explainCost(id);
   }
 
   /**

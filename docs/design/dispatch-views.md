@@ -2300,10 +2300,14 @@ ran, and spend before the bead branch's first commit.
 the view is handed, never read from disk itself: one `CostTimelineResult` per session the bead
 ever ran (bw-uzkw.1's `readCostTimeline`, over that session's transcript —
 [views/sessionOutput.ts](../../src/views/sessionOutput.ts) `transcriptPath`) and, optionally, the
-bead branch's first commit time. Wiring a real read of those transcripts into the bead panel's
-and decision screen's controllers is not part of this bead; until something supplies
-`costTimelines`, the section renders "No per-call cost data available." rather than nothing
-breaking silently is the only promise this bead makes about the live app.
+bead branch's first commit time. Both panels read them on every render since bw-uzkw.4
+(`whyReadsOf`, [costExplanation.ts](../../src/dispatch/costExplanation.ts), through
+[whyHost.ts](../../src/views/whyHost.ts)): every `.jsonl` in the bead worktree's project
+directory, oldest first (the same directory rule `/explain-cost` reads,
+[conventions.md](conventions.md#cost-explanation-bw-uzkw3)) **minus the investigation's own
+transcript**, which would otherwise count the explaining as part of the bead's cost; and
+`first_commit_at` (stamped by the merge queue, so only once a bead has landed). A bead with no
+worktree recorded, or no transcript there, still shows "No per-call cost data available."
 
 **Reconstruction rule (AC2).** Each session's `CostTimelineResult.aggregates` carries its own
 `reconstructedTotalUsd` (the sum of its priced per-call entries) and, only when its transcript
@@ -2327,3 +2331,45 @@ section's standing copy also names the 5-hour/7-day capacity window as the actua
 constraint on a Pro/Max plan, not list price -- the standing rule stated on the bw-uzkw epic
 itself (Anthropic's own docs call the session cost "isn't relevant for billing" there; bw-hjrn is
 the capacity-meters epic that models the window this section points at).
+
+### 15.1 Explain the cost: the judgment half (bw-uzkw.4)
+
+**Display.** When the bead carries a well-formed `cost_explanation`
+([conventions.md](conventions.md#cost-explanation-bw-uzkw3), written only by `/explain-cost`), the
+Why section **leads** with it, above the numbers
+([costExplanationHtml.ts](../../src/views/costExplanationHtml.ts) `explanationBlock`, shared by
+both panels): an **opinion** badge, the text, one line per cause (its summary, turns, tool calls,
+tokens and estimate) each with a **View output at turns a-b** link, and what the investigation
+itself cost -- its own transcript's `cost-state` total, read with `readCostTimeline` like any
+session's ("reconstructed from calls" without one; "its transcript was not found" when it is in
+neither the worktree's nor the workspace root's project directory). A cause link opens the
+read-only output view ([sessionOutputView.ts](../../src/views/sessionOutputView.ts)) on the
+transcript file the cited turn falls in -- `turn_range` counts across `rows_covered` in order, so
+turn 9 of 8 + 2 is turn 1 of the second file (`locateTurn`) -- scrolled to that turn's first line
+(`lineOfTurn`, the same turn rule as the kit's `countTurns`) instead of following the end. The page
+posts only the cause's index; the host resolves it against a fresh read.
+
+**No explanation.** Missing, malformed -- anything `validateCostExplanation` would have rejected,
+including a turn past the rows read -- or after a refused launch: one line ("No explanation yet.",
+"...could not be read.", or "No explanation: `<refusal>`") and an **Explain the cost** button. The
+numbers below are identical in every case; `cost_explanation` is hidden from the bead panel's raw
+Metadata table.
+
+**The action.** Explain the cost (the button on both surfaces, and the palette command
+`beadweaver.explainCostBead`, any bead) goes `DispatchActions.explainCost` -> `Launcher.explainCost`:
+dispatched, manual and merged beads alike, one interactive `claude "/explain-cost <id>"` in a
+visible terminal, in the bead's worktree when it still exists, else the workspace root. Refused
+with Connect's own reasons -- `session-shown` (Actions) and `session-live` (Launcher, the same
+message with "Explain the cost" for "Connect"). It writes nothing; the panels re-render on the
+store's change event when the investigation's writer lands the metadata. Nothing in the extension
+calls a model.
+
+**Why `connect`, not `open`/`startProcess`.** The bead description named the launcher's
+`open`/`startProcess`. Both register the terminal or process as *the bead's own session*: its end
+runs the session-end chain (push, verify, retry), and in terminal mode a needs-merge bead's
+handoff already being written would end it at once -- an investigation finishing would re-verify
+the bead it only read. `connect` is the launcher's existing unregistered visible terminal
+(Connect's), whose end triggers nothing. Consequence of the live-session refusal: a terminal-mode
+dispatched bead keeps its session alive, hidden, until it lands (bw-eptd.2), so on its decision
+screen Explain the cost is refused until then; after the merge, or for a background-mode bead, it
+runs.

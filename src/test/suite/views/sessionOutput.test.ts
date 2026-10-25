@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { renderTranscript, transcriptPath } from '../../../views/sessionOutput';
+import { lineOfTurn, renderTranscript, transcriptPath } from '../../../views/sessionOutput';
 
 // Local-time constructors, so the expected HH:MM:SS is the same in any timezone.
 const at = (h: number, m: number, s = 0) => new Date(2026, 9, 9, h, m, s);
@@ -11,6 +11,20 @@ const toolUse = (d: Date, id: string, name: string, input: object) => assistant(
 const toolResult = (d: Date, id: string, content: string, isError = false) =>
   user(d, [{ type: 'tool_result', tool_use_id: id, content, ...(isError ? { is_error: true } : {}) }]);
 const jsonl = (...rows: object[]) => rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
+
+suite('lineOfTurn: explain cost (bw-uzkw.4 AC1)', () => {
+  test('explain cost: a cited turn opens at the first rendered line of that turn or later, counting user and assistant rows', () => {
+    const text = jsonl(
+      user(at(10, 0, 0), 'go'), // turn 1: renders nothing
+      assistant(at(10, 0, 1), { type: 'text', text: 'first' }), // turn 2: line 0
+      toolUse(at(10, 0, 2), 't1', 'Bash', { command: 'ls' }), // turn 3: line 1
+      toolResult(at(10, 0, 3), 't1', 'a'), // turn 4: renders nothing
+      assistant(at(10, 0, 4), { type: 'text', text: 'last' }), // turn 5: line 2
+    );
+    assert.deepStrictEqual([1, 2, 3, 4, 5].map((t) => lineOfTurn(text, t, at(10, 0, 5))), [0, 0, 1, 2, 2]);
+    assert.strictEqual(lineOfTurn(text, 99, at(10, 0, 5)), 2, 'past the end: the last line');
+  });
+});
 
 suite('renderTranscript (bw-eekp AC1)', () => {
   test('a tool_use with its tool_result is one line: time, tool, command, short result', () => {

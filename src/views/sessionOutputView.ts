@@ -1,6 +1,7 @@
 import * as fs from 'fs';
+import * as path from 'path';
 import * as vscode from 'vscode';
-import { renderTranscript } from './sessionOutput';
+import { lineOfTurn, renderTranscript } from './sessionOutput';
 export { claudeConfigDir } from './sessionOutput';
 
 /** The URI scheme of a session's output document; bead ids in it are links (sessionOutputLinks.ts, bw-suxd.4). */
@@ -18,19 +19,41 @@ export class SessionOutputViews implements vscode.TextDocumentContentProvider, v
   private readonly changed = new vscode.EventEmitter<vscode.Uri>();
   readonly onDidChange = this.changed.event;
   private readonly files = new Map<string, string>();
+  /** Documents opened at a turn (bw-uzkw.4): they stay where the citation put them instead of following the end. */
+  private readonly atTurn = new Map<string, number>();
   private readonly registration = vscode.workspace.registerTextDocumentContentProvider(SCHEME, this);
   private timer: NodeJS.Timeout | undefined;
 
-  async open(beadId: string, file: string): Promise<void> {
-    const uri = vscode.Uri.from({ scheme: SCHEME, path: `/${beadId} output` });
+  /** @param turn open at this 1-based turn of the transcript (an Explain the cost citation) rather than its end */
+  async open(beadId: string, file: string, turn?: number): Promise<void> {
+    const uri = vscode.Uri.from({ scheme: SCHEME, path: turn === undefined ? `/${beadId} output` : `/${beadId} output (${path.basename(file, '.jsonl')})` });
     const key = uri.toString();
     if (!this.files.has(key)) {
       this.files.set(key, file);
       fs.watchFile(file, { interval: POLL_MS }, () => this.changed.fire(uri));
       this.timer ??= setInterval(() => this.files.forEach((_f, k) => this.changed.fire(vscode.Uri.parse(k))), TICK_MS);
     }
+    if (turn !== undefined) {
+      this.atTurn.set(key, turn);
+    }
     const editor = await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), { preview: false });
-    this.revealEnd(editor);
+    if (turn === undefined) {
+      this.revealEnd(editor);
+    } else {
+      this.revealTurn(editor, file, turn);
+    }
+  }
+
+  private revealTurn(editor: vscode.TextEditor, file: string, turn: number): void {
+    let text = '';
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch {
+      return;
+    }
+    const at = new vscode.Position(Math.min(lineOfTurn(text, turn, new Date()), Math.max(editor.document.lineCount - 1, 0)), 0);
+    editor.selection = new vscode.Selection(at, at);
+    editor.revealRange(new vscode.Range(at, at), vscode.TextEditorRevealType.AtTop);
   }
 
   provideTextDocumentContent(uri: vscode.Uri): string {
@@ -45,8 +68,10 @@ export class SessionOutputViews implements vscode.TextDocumentContentProvider, v
       return `No transcript at ${file} yet.`;
     }
     const lines = renderTranscript(text, new Date());
-    // Following: keep the newest line in view once the document has been refreshed.
-    setTimeout(() => vscode.window.visibleTextEditors.filter((e) => e.document.uri.toString() === uri.toString()).forEach((e) => this.revealEnd(e)), 50);
+    // Following: keep the newest line in view once the document has been refreshed -- unless it was opened at a cited turn.
+    if (!this.atTurn.has(uri.toString())) {
+      setTimeout(() => vscode.window.visibleTextEditors.filter((e) => e.document.uri.toString() === uri.toString()).forEach((e) => this.revealEnd(e)), 50);
+    }
     return lines.length === 0 ? 'The session has not written anything yet.' : lines.join('\n');
   }
 

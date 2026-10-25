@@ -34,6 +34,22 @@ interface Row {
 
 /** The transcript as lines: assistant text, one line per tool call (`→ waiting on <tool>` until its result arrives), and `no activity for N min` when quiet. */
 export function renderTranscript(text: string, now: Date, quietMinutes: number = QUIET_MINUTES): string[] {
+  return renderWithTurns(text, now, quietMinutes).lines;
+}
+
+/**
+ * The 0-based index of the first rendered line at or after the transcript's `turn`-th turn (1-based; a turn is an
+ * assistant or user row with a parseable timestamp, the rule `/explain-cost`'s turn ranges are counted by,
+ * kit/hooks/lib/explain-cost.js `countTurns`); the last line when no line comes that late (bw-uzkw.4).
+ */
+export function lineOfTurn(text: string, turn: number, now: Date): number {
+  const { lines, turns } = renderWithTurns(text, now, QUIET_MINUTES);
+  const i = turns.findIndex((t) => t >= turn);
+  return i === -1 ? Math.max(lines.length - 1, 0) : i;
+}
+
+/** {@link renderTranscript}'s lines, each with the turn its row belongs to (`turns[i]` for `lines[i]`; the quiet notice has none). */
+function renderWithTurns(text: string, now: Date, quietMinutes: number): { lines: string[]; turns: number[] } {
   const rows: Row[] = [];
   for (const raw of text.split('\n')) {
     try {
@@ -51,7 +67,9 @@ export function renderTranscript(text: string, now: Date, quietMinutes: number =
     }
   }
   const lines: string[] = [];
+  const turns: number[] = [];
   let last: Date | undefined;
+  let turn = 0;
   for (const r of rows) {
     const when = r.timestamp === undefined ? undefined : new Date(r.timestamp);
     if (when === undefined || Number.isNaN(when.getTime())) {
@@ -59,6 +77,7 @@ export function renderTranscript(text: string, now: Date, quietMinutes: number =
     }
     if (r.type === 'assistant' || r.type === 'user') {
       last = last === undefined || when > last ? when : last;
+      turn++;
     }
     if (r.type !== 'assistant') {
       continue;
@@ -66,11 +85,13 @@ export function renderTranscript(text: string, now: Date, quietMinutes: number =
     for (const b of blocksOf(r)) {
       if (b.type === 'text' && typeof b.text === 'string' && b.text.trim() !== '') {
         lines.push(`${clock(when)}  ${short(b.text)}`);
+        turns.push(turn);
       } else if (b.type === 'tool_use') {
         const name = b.name ?? 'tool';
         const result = b.id === undefined ? undefined : results.get(b.id);
         const outcome = result === undefined ? `waiting on ${name}` : `${result.is_error ? 'error: ' : ''}${short(resultText(result.content))}`;
         lines.push(`${clock(when)}  ${name}  ${short(describe(b.input))}  → ${outcome}`);
+        turns.push(turn);
       }
     }
   }
@@ -80,7 +101,7 @@ export function renderTranscript(text: string, now: Date, quietMinutes: number =
       lines.push(`no activity for ${quiet} min`);
     }
   }
-  return lines;
+  return { lines, turns };
 }
 
 function blocksOf(r: Row): Block[] {

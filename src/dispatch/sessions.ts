@@ -181,8 +181,8 @@ export class SessionRegistry<T extends SessionTerminal = SessionTerminal> implem
    * bead's session: it is not named `bead <id>` (so `adopt` ignores it) and its end reports nothing, so closing it
    * triggers no push or verify.
    */
-  connect(beadId: string, command: string, cwd: string): void {
-    const terminal = this.window.create({ name: `connect ${beadId}`, cwd });
+  connect(beadId: string, command: string, cwd?: string): void {
+    const terminal = this.window.create({ name: `connect ${beadId}`, cwd: cwd ?? this.cwd() });
     terminal.show();
     terminal.sendText(command);
   }

@@ -18,6 +18,7 @@ import { demoMediaOf } from '../dispatch/demoMedia';
 import { RelaunchResult, ResumeResult } from '../dispatch/launcher';
 import { PendingActions } from '../dispatch/pendingActions';
 import { DecisionDemoItem, DecisionPanelState, renderDecisionPanel } from './decisionHtml';
+import { WhyDeps, WhyHost } from './whyHost';
 
 export const DECISION_PANEL_VIEW_TYPE = 'beadweaver.decision';
 
@@ -46,6 +47,8 @@ export interface DecisionPanelDeps {
   repoRoot?: () => string | undefined;
   /** Opens a resolved evidence file, at a 1-based line when given; defaults to `vscode.open`. Injectable for tests. */
   openFile?: (uri: vscode.Uri, line?: number) => Thenable<unknown>;
+  /** The Why section's reads and verbs (bw-uzkw.4); absent, it shows the bead's own fields only. */
+  why?: WhyDeps;
 }
 
 const MEDIA_KIND: Record<string, 'image' | 'video' | undefined> = { '.png': 'image', '.gif': 'image', '.mp4': 'video' };
@@ -101,6 +104,7 @@ export class DecisionPanel {
   private readonly pendingActions: PendingActions;
   /** The root the last render linked evidence paths against; `openFile` resolves against the same one. */
   private fileRoot: string | undefined;
+  private readonly why: WhyHost;
 
   static show(id: string, deps: DecisionPanelDeps, onChange: vscode.Event<void>): DecisionPanel {
     const existing = DecisionPanel.open.get(id);
@@ -125,6 +129,7 @@ export class DecisionPanel {
       retainContextWhenHidden: true,
     });
     this.pendingActions = deps.pending ?? new PendingActions();
+    this.why = new WhyHost(deps.why);
     DecisionPanel.open.set(id, this);
     this.listener = onChange(() => void this.render());
     this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
@@ -167,7 +172,7 @@ export class DecisionPanel {
         const root = evidenceRoot(issue, this.deps.repoRoot?.());
         this.fileRoot = root;
         const fileExists = root === undefined ? undefined : (rel: string) => resolveEvidenceFile(root, rel) !== undefined;
-        state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue), fileExists };
+        state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue), fileExists, ...this.why.state(issue) };
       }
     } catch (err) {
       state = { kind: 'message', text: err instanceof Error ? err.message : String(err) };
@@ -183,6 +188,13 @@ export class DecisionPanel {
     const m = message as { type?: unknown; reason?: unknown; deferred?: unknown; rating?: unknown; note?: unknown; path?: unknown; line?: unknown } | undefined;
     const reason = typeof m?.reason === 'string' ? m.reason : '';
     const deferred = Array.isArray(m?.deferred) ? m.deferred.filter((n): n is number => Number.isInteger(n)) : [];
+    if (m && (m.type === 'explainCost' || m.type === 'openCause')) {
+      await this.why.handle(this.id, m as { type?: unknown; index?: unknown }, () => this.deps.backend.show(this.id));
+      if (m.type === 'explainCost') {
+        await this.render();
+      }
+      return;
+    }
     try {
       switch (m?.type) {
         case 'openFile': {

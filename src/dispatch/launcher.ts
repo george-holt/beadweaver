@@ -53,8 +53,8 @@ export interface SessionTerminals {
   open(beadId: string, command: string, cwd?: string): void;
   /** Run the session as a background process in `cwd`, with no terminal (bw-rdcs.2). May throw. */
   startProcess(beadId: string, command: string, cwd: string): void;
-  /** Open a plain, visible terminal running `command` in `cwd` (Connect, bw-rdcs.8): not a session, so its end triggers nothing. May throw. */
-  connect(beadId: string, command: string, cwd: string): void;
+  /** Open a plain, visible terminal running `command` in `cwd`, else the default directory (Connect, bw-rdcs.8; Explain the cost, bw-uzkw.4): not a session, so its end triggers nothing. May throw. */
+  connect(beadId: string, command: string, cwd?: string): void;
   focus(beadId: string): boolean;
   /** Show session (bw-eptd.2): reveal the bead's live session terminal; false when it has none. */
   show(beadId: string): boolean;
@@ -105,6 +105,7 @@ export type ResumeKind = 'answer' | 'sendBack';
 export type ResumeRefusal = 'not-resumable' | 'empty-text' | 'custom-command' | 'session-live' | 'no-session' | 'no-worktree' | 'cap';
 export type ResumeResult = { resumed: true } | { resumed: false; reason: ResumeRefusal; message: string };
 export type ConnectResult = { connected: true } | { connected: false; reason: 'not-connectable' | 'session-live' | 'session-shown' | 'no-session' | 'no-worktree'; message: string };
+export type ExplainCostResult = { launched: true } | { launched: false; reason: 'session-live' | 'session-shown'; message: string };
 export type OutputTarget = { ok: true; session: string; cwd: string } | { ok: false; reason: 'not-viewable' | 'no-session' | 'no-worktree'; message: string };
 /** Show session (bw-eptd.2): `resumed` when no session was live, so a new one was opened on the bead's `dispatch_session`. */
 export type ShowSessionResult =
@@ -274,7 +275,7 @@ export class Launcher {
     }
     if (this.terminals.isLive(id)) {
       // bw-eekp: a second `claude --resume` on a running session interleaves two conversations in one transcript.
-      return { connected: false, reason: 'session-live', message: `${id} has a live session: Connect would start a second process on its transcript. Use View output to watch it` };
+      return { connected: false, reason: 'session-live', message: liveSessionMessage(id, 'Connect') };
     }
     const found = resumable(issue);
     if (!found.ok) {
@@ -282,6 +283,29 @@ export class Launcher {
     }
     this.terminals.connect(id, `claude --resume ${found.session} --append-system-prompt "${resumeReminder(id, this.handoffPath())}"`, found.cwd);
     return { connected: true };
+  }
+
+  /**
+   * Explain the cost (bw-uzkw.4, docs/design/dispatch-views.md#why-section): one interactive `/explain-cost <id>`
+   * session in a visible terminal, in the bead's worktree when it still exists, else the workspace root. Dispatched,
+   * manual and merged beads alike. Refused with Connect's own reason while the bead has a live session. Started
+   * through `connect`, never `open`/`startProcess`: those register the terminal as the bead's own session, whose
+   * end runs the session-end chain (push, verify, retry) -- an investigation ending must not re-verify the bead it
+   * read. Writes nothing itself; the session's `explain-cost-write.js` is the only writer of `cost_explanation`.
+   * @param opts.exists whether a directory exists (the recorded worktree is gone once a merged bead is cleaned up)
+   */
+  async explainCost(id: string, opts: { exists?: (dir: string) => boolean } = {}): Promise<ExplainCostResult> {
+    safeId(id);
+    return this.serialized(async () => {
+      const issue = await this.backend.show(id);
+      if (this.terminals.isLive(id)) {
+        return { launched: false, reason: 'session-live', message: liveSessionMessage(id, 'Explain the cost') };
+      }
+      const worktree = worktreeOf(issue);
+      const cwd = worktree !== undefined && (opts.exists?.(worktree) ?? true) ? worktree : undefined;
+      this.terminals.connect(id, explainCostCommand(id), cwd);
+      return { launched: true };
+    });
   }
 
   /**
@@ -830,6 +854,16 @@ function promptFor(kind: ResumeKind, failure: boolean, said: string, logPath?: s
 export function resumeReminder(id: string, handoffScript?: string): string {
   const script = handoffScript ?? 'scripts/dispatch/handoff.js';
   return `The human resumed this dispatched session for ${id} directly (Beadweaver Take over or Connect). Do what they ask. Before you end any turn in which you changed something, commit in this worktree and run the handoff script again (node ${script} ${id} handoff.json) with an outcome that reflects the work as it now stands: the dispatcher reads only the latest handoff, so a stale one fails the bead again.`;
+}
+
+/** Connect's refusal while the bead has a live session (bw-eekp), shared by every verb that would start a second process on it. */
+export function liveSessionMessage(id: string, verb: string): string {
+  return `${id} has a live session: ${verb} would start a second process on its transcript. Use View output to watch it`;
+}
+
+/** The investigation session Explain the cost starts (bw-uzkw.4): interactive, so a human sees and approves what it asks for. `id` is already `safeId`-checked. */
+export function explainCostCommand(id: string): string {
+  return `claude "/explain-cost ${id}"`;
 }
 
 function refuseResume(reason: ResumeRefusal, message: string): ResumeResult {

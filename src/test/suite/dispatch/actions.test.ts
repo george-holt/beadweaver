@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import { BackendError, Issue } from '../../../backend/types';
 import { InFlightGuard } from '../../../dispatch/reconciler';
 import { DEFER_UNTIL, DispatchActions, ActionsBackend, ActionsUi, SetAsideChoice } from '../../../dispatch/actions';
-import { ConnectResult, LaunchOptions, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, StopBeadResult } from '../../../dispatch/launcher';
+import { ConnectResult, ExplainCostResult, LaunchOptions, LaunchResult, OutputTarget, RelaunchResult, ResumeKind, ResumeResult, SlingContext, StopBeadResult } from '../../../dispatch/launcher';
 import { BeadEvent } from '../../../dispatch/events';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from './model/fixture';
@@ -42,6 +42,10 @@ class FakeLauncher {
   async connect(id: string): Promise<ConnectResult> {
     this.calls.push(`connect ${id}`);
     return { connected: true };
+  }
+  async explainCost(id: string): Promise<ExplainCostResult> {
+    this.calls.push(`explainCost ${id}`);
+    return { launched: true };
   }
   stopResult: StopBeadResult = { stopped: true };
   async stop(id: string): Promise<StopBeadResult> {
@@ -978,6 +982,19 @@ suite('DispatchActions', () => {
     assert.ok(!r.connected && r.reason === 'session-shown', JSON.stringify(r));
     assert.match(r.message, /already open/);
     assert.deepStrictEqual(launcher.calls, []);
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('explain cost (bw-uzkw.4 AC2): goes through the launcher once and writes nothing; a shown session is refused like Connect', async () => {
+    const { launcher, backend, actions, model: m } = make();
+    assert.deepStrictEqual(await actions.explainCost('bw-fail'), { launched: true });
+    assert.deepStrictEqual(launcher.calls, ['explainCost bw-fail']);
+    m.items.find((i) => i.id === 'bw-fail')!.sessionShown = true;
+    const refused = await actions.explainCost('bw-fail');
+    const connect = await actions.connect('bw-fail');
+    assert.ok(!refused.launched && !connect.connected);
+    assert.deepStrictEqual([refused.reason, refused.message], [connect.reason, connect.message]);
+    assert.deepStrictEqual(launcher.calls, ['explainCost bw-fail']);
     assert.deepStrictEqual(backend.writes, []);
   });
 

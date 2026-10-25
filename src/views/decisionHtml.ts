@@ -4,6 +4,7 @@ import { META_VERIFY, META_VERIFY_OVERRIDE, verifyOverrideOf } from '../dispatch
 import { CostTimelineResult } from '../dispatch/costTimeline';
 import { CheckResult, checkSummary, criteriaOf, reviewCriteriaOf } from '../dispatch/verify';
 import { readHandoff } from './beadPanelModel';
+import { EXPLAIN_SCRIPT, explanationBlock, ExplanationView } from './costExplanationHtml';
 import { formatDuration } from './dispatchGraphModel';
 import { esc, TOKEN_STYLE, ZOOM_SOURCE } from './html';
 
@@ -31,6 +32,8 @@ export interface DecisionData {
    * in evidence or a review note is linked only when this says so. Undefined: nothing is linked.
    */
   fileExists?: (rel: string) => boolean;
+  /** The explanation half of the Why section (bw-uzkw.4): the investigation's own cost, a refused launch. */
+  explanation?: ExplanationView;
 }
 
 /** A run of path-ish characters; trailing sentence punctuation is trimmed off before it is judged. */
@@ -83,6 +86,7 @@ const STYLE = `
   .met { color: var(--vscode-charts-green); }
   .unmet, .problem { color: var(--vscode-charts-red); }
   .review-row { background: var(--vscode-editor-selectionBackground); }
+  a { color: var(--vscode-textLink-foreground); }
   textarea { width: 100%; box-sizing: border-box; min-height: 4em; margin: 4px 0; padding: 4px 6px; font-family: inherit; }
   textarea:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
   img, video { max-width: 100%; display: block; margin: 6px 0; }
@@ -201,13 +205,18 @@ const LIST_PRICE_NOTE =
  * breakdown from {@link whyOf}, each row shown only when its source is readable. Extends the Bill
  * above rather than replacing it.
  */
-function whySection(timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, retries: number | undefined): string {
+function whySection(issue: Issue, timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, explanation: ExplanationView | undefined): string {
+  // The judgment (bw-uzkw.4) leads; the numbers below it are the same whether or not there is one.
+  return section('Why', `${explanationBlock(issue, explanation)}\n${whyNumbers(timelines, firstCommitAt, billOf(issue).retries)}`);
+}
+
+function whyNumbers(timelines: CostTimelineResult[] | undefined, firstCommitAt: string | undefined, retries: number | undefined): string {
   const why = whyOf(timelines, firstCommitAt);
   if (why.kind === 'none') {
-    return section('Why', empty('No per-call cost data available.'));
+    return empty('No per-call cost data available.');
   }
   if (why.kind === 'unreadable') {
-    return section('Why', `<p class="problem">cannot read this transcript version ${esc(why.version)}</p>`);
+    return `<p class="problem">cannot read this transcript version ${esc(why.version)}</p>`;
   }
   const rows: string[] = [`<p>${esc(LIST_PRICE_NOTE)}</p>`];
   if (why.totalUsd !== undefined) {
@@ -242,7 +251,7 @@ function whySection(timelines: CostTimelineResult[] | undefined, firstCommitAt: 
   if (why.spendBeforeFirstCommitUsd !== undefined) {
     rows.push(`<p>Spend before first commit: $${esc(why.spendBeforeFirstCommitUsd.toFixed(4))}</p>`);
   }
-  return section('Why', rows.join('\n'));
+  return rows.join('\n');
 }
 
 /** Every criterion with its ac_evidence, [review] ones first; a [review] row on the ready screen gets an
@@ -358,7 +367,7 @@ ${customerValueSection(customerValue)}
 ${demoSection(state.demoMedia, criterionRows(state.issue), state.fileExists)}
 ${checksSection(state.issue)}
 ${billSection(state.issue)}
-${whySection(state.costTimelines, state.firstCommitAt, billOf(state.issue).retries)}
+${whySection(state.issue, state.costTimelines, state.firstCommitAt, state.explanation)}
 ${criteriaSection(criterionRows(state.issue), state.kind, state.fileExists)}
 ${actionsSection(state.kind, criterionRows(state.issue).some((r) => r.review))}`;
   return `<!DOCTYPE html>
@@ -368,6 +377,6 @@ ${actionsSection(state.kind, criterionRows(state.issue).some((r) => r.review))}`
 <style>${STYLE}</style></head>
 <body>
 ${content}
-${nonce && state.kind !== 'message' ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FILE_LINK_SCRIPT}${script(state.kind)}</script>` : ''}
+${nonce && state.kind !== 'message' ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FILE_LINK_SCRIPT}${script(state.kind)}${EXPLAIN_SCRIPT}</script>` : ''}
 </body></html>`;
 }

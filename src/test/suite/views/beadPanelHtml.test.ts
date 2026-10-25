@@ -4,6 +4,7 @@ import { BeadComment, Issue } from '../../../backend/types';
 import { CostTimeline, CostTimelineEntry, SessionAggregates } from '../../../dispatch/costTimeline';
 import { formatEvent, PhaseName, StepEdge } from '../../../dispatch/events';
 import { renderBeadPanel } from '../../../views/beadPanelHtml';
+import { EXPLANATION } from './costExplanationFixture';
 
 function issue(over: Partial<Issue> = {}): Issue {
   return { id: 'bw-1', title: 'Title', status: 'open', priority: 2, issueType: 'task', dependencies: [], ...over };
@@ -360,6 +361,74 @@ suite('beadPanel why section (bw-uzkw.2)', () => {
     const html = render(issue());
     assert.ok(html.includes('<h2>Why</h2>'));
     assert.ok(html.includes('No per-call cost data available.'));
+  });
+});
+
+const whyBodyOf = (html: string): string => {
+  const start = html.indexOf('<h2>Why</h2>');
+  const next = html.indexOf('<h2>', start + 1);
+  return html.slice(start, next === -1 ? html.length : next);
+};
+
+suite('beadPanel why section: explain cost (bw-uzkw.4)', () => {
+  const numbers = timeline([entry({ costUsd: 0.01 })], { reportedTotalUsd: 0.01 });
+
+  test('explain cost AC1: with cost_explanation the Why section leads with its text, the opinion label, one View output link per cause and the investigation cost', () => {
+    const html = renderBeadPanel({
+      kind: 'bead',
+      issue: issue({ metadata: { cost_explanation: JSON.stringify(EXPLANATION) } }),
+      costTimelines: [numbers],
+      explanation: { investigation: timeline([entry({ costUsd: 0.05 })], { reportedTotalUsd: 0.07 }) },
+    });
+    const why = whyBodyOf(html);
+    assert.ok(why.includes('wrong hypothesis about the &lt;cache&gt; layer'), 'text shown, escaped');
+    assert.ok(/<span class="badge"[^>]*>opinion<\/span>/.test(why), 'labelled an opinion');
+    assert.ok(why.indexOf('opinion') < why.indexOf('Cumulative cost'), 'the explanation leads, the numbers follow');
+    assert.strictEqual((why.match(/class="explain-cause"/g) ?? []).length, 2, 'one link per cause');
+    assert.ok(why.includes('data-cause="0"') && why.includes('View output at turns 2-5') && why.includes('View output at turns 9-10'));
+    assert.ok(why.includes('Investigation cost: $0.0700 (list-price estimate)'), 'the investigation cost, from its own cost-state');
+    assert.ok(!why.includes('Explain the cost</button>'), 'no button while an explanation exists');
+    assert.ok(!/<th>cost_explanation<\/th>/.test(html), 'not repeated raw in the Metadata table');
+  });
+
+  test('explain cost AC1: the investigation transcript reconstructed or missing says so instead of a bare number', () => {
+    const at = (investigation?: CostTimeline) =>
+      whyBodyOf(renderBeadPanel({ kind: 'bead', issue: issue({ metadata: { cost_explanation: JSON.stringify(EXPLANATION) } }), explanation: { investigation } }));
+    assert.ok(at(timeline([entry({ costUsd: 0.03 })])).includes('Investigation cost: $0.0300 (list-price estimate, reconstructed from calls)'));
+    assert.ok(at(undefined).includes('Investigation cost: its transcript was not found'));
+  });
+
+  test('explain cost AC2: without an explanation the section offers Explain the cost', () => {
+    const why = whyBodyOf(renderBeadPanel({ kind: 'bead', issue: issue(), costTimelines: [numbers] }));
+    assert.ok(why.includes('id="btn-explain-cost"') && why.includes('Explain the cost</button>'));
+    assert.strictEqual((why.match(/No explanation/g) ?? []).length, 1);
+  });
+
+  test('explain cost AC2: the page script posts explainCost and openCause only with a nonce', () => {
+    const withNonce = renderBeadPanel({ kind: 'bead', issue: issue() }, 'n0nce');
+    assert.ok(withNonce.includes("type: 'explainCost'") && withNonce.includes("type: 'openCause'"));
+    assert.ok(!/<script/.test(renderBeadPanel({ kind: 'bead', issue: issue() })));
+  });
+
+  test('explain cost AC3: a missing, malformed or refused explanation leaves the numbers unchanged and shows one "No explanation" line', () => {
+    const plain = whyBodyOf(renderBeadPanel({ kind: 'bead', issue: issue(), costTimelines: [numbers] }));
+    const numbersOf = (why: string) => why.slice(why.indexOf('<p>Dollar figures'));
+    const cases: Array<[string, Partial<Issue>, string | undefined]> = [
+      ['missing', {}, undefined],
+      ['not JSON', { metadata: { cost_explanation: '{not json' } }, undefined],
+      ['turn past rows read', { metadata: { cost_explanation: JSON.stringify({ ...EXPLANATION, causes: [{ ...EXPLANATION.causes[0], turn_range: [2, 11] }] }) } }, undefined],
+      ['no causes', { metadata: { cost_explanation: JSON.stringify({ ...EXPLANATION, causes: [] }) } }, undefined],
+      ['refused', {}, 'bw-1 has a live session: Explain the cost would start a second process on its transcript. Use View output to watch it'],
+    ];
+    for (const [name, over, refusal] of cases) {
+      const why = whyBodyOf(renderBeadPanel({ kind: 'bead', issue: issue(over), costTimelines: [numbers], explanation: { refusal } }));
+      assert.strictEqual((why.match(/No explanation/g) ?? []).length, 1, name);
+      assert.ok(!why.includes('opinion'), `${name}: nothing of a bad explanation is shown`);
+      assert.strictEqual(numbersOf(why), numbersOf(plain), `${name}: the numbers are unchanged`);
+      if (refusal) {
+        assert.ok(why.includes(`No explanation: ${refusal}`), 'a refusal says why');
+      }
+    }
   });
 });
 

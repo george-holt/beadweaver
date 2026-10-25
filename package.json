@@ -294,6 +294,11 @@
         "icon": "$(output)"
       },
       {
+        "command": "beadweaver.explainCostBead",
+        "title": "Beadweaver: Explain the Cost…",
+        "icon": "$(question)"
+      },
+      {
         "command": "beadweaver.viewSessionLog",
         "title": "Beadweaver: View Session Log",
         "icon": "$(output)"

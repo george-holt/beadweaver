@@ -2,6 +2,7 @@ import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import { CostTimeline, CostTimelineEntry, SessionAggregates } from '../../../dispatch/costTimeline';
 import { DecisionPanelState, linkPaths, renderDecisionPanel } from '../../../views/decisionHtml';
+import { EXPLANATION } from './costExplanationFixture';
 
 function issue(id: string, over: Partial<Issue> = {}): Issue {
   return { id, title: `Title ${id}`, status: 'in_progress', priority: 1, issueType: 'task', dependencies: [], ...over };
@@ -258,5 +259,50 @@ suite('decisionHtml why section (bw-uzkw.2)', () => {
     const whyBody = html.slice(whyStart, nextHeading === -1 ? html.length : nextHeading);
     assert.ok(!whyBody.includes('Cumulative cost') && !whyBody.includes('$'), 'no numbers in the Why section when the transcript is unreadable');
     assert.ok(html.includes('$0.50'), 'the Bill section, reading dispatch_usage, is unaffected');
+  });
+});
+
+suite('decisionHtml why section: explain cost (bw-uzkw.4)', () => {
+  const whyBodyOf = (html: string): string => {
+    const start = html.indexOf('<h2>Why</h2>');
+    const next = html.indexOf('<h2>', start + 1);
+    return html.slice(start, next === -1 ? html.length : next);
+  };
+  const numbers = timeline([entry({ costUsd: 0.01 })], { reportedTotalUsd: 0.01 });
+
+  test('explain cost AC1: the decision screen leads its Why section with the explanation, opinion label, cause links and investigation cost', () => {
+    const state: DecisionPanelState = {
+      kind: 'ready',
+      issue: issue('bw-e', { metadata: { cost_explanation: JSON.stringify(EXPLANATION) } }),
+      demoMedia: [],
+      costTimelines: [numbers],
+      explanation: { investigation: timeline([entry({ costUsd: 0.02 })], { reportedTotalUsd: 0.02 }) },
+    };
+    const why = whyBodyOf(renderDecisionPanel(state, undefined));
+    assert.ok(why.includes('&lt;cache&gt;') && /<span class="badge"[^>]*>opinion<\/span>/.test(why));
+    assert.ok(why.indexOf('opinion') < why.indexOf('Cumulative cost'));
+    assert.strictEqual((why.match(/class="explain-cause"/g) ?? []).length, 2);
+    assert.ok(why.includes('Investigation cost: $0.0200 (list-price estimate)'));
+  });
+
+  test('explain cost AC2: without one, both decision states offer Explain the cost, wired by the page script', () => {
+    for (const kind of ['ready', 'failed'] as const) {
+      const html = renderDecisionPanel({ kind, issue: issue('bw-e2'), demoMedia: [] }, undefined, 'n0nce');
+      assert.ok(whyBodyOf(html).includes('id="btn-explain-cost"'), kind);
+      assert.ok(html.includes("type: 'explainCost'") && html.includes("type: 'openCause'"), kind);
+    }
+  });
+
+  test('explain cost AC3: a malformed or refused explanation keeps the numbers and shows one "No explanation" line', () => {
+    const numbersOf = (why: string) => why.slice(why.indexOf('<p>Dollar figures'));
+    const plain = whyBodyOf(renderDecisionPanel({ kind: 'ready', issue: issue('bw-e3'), demoMedia: [], costTimelines: [numbers] }, undefined));
+    for (const [over, refusal] of [
+      [{ metadata: { cost_explanation: '[]' } }, undefined],
+      [{}, 'bw-e3 has a live session: Explain the cost would start a second process on its transcript. Use View output to watch it'],
+    ] as Array<[Partial<Issue>, string | undefined]>) {
+      const why = whyBodyOf(renderDecisionPanel({ kind: 'ready', issue: issue('bw-e3', over), demoMedia: [], costTimelines: [numbers], explanation: { refusal } }, undefined));
+      assert.strictEqual((why.match(/No explanation/g) ?? []).length, 1);
+      assert.strictEqual(numbersOf(why), numbersOf(plain));
+    }
   });
 });
