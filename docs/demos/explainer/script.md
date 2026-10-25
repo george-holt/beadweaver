@@ -6,7 +6,7 @@ voice: bm_george
 works the way it does. Written for someone who uses AI tools seriously but has never seen
 Beadweaver or Beads, including product managers who are not developers. Target length about 6:30;
 timings are estimates until a read-through. Source material and every claim's backing:
-[value-prop.md](value-prop.md). Each on-screen beat is marked **built** (in the extension today),
+[value-prop.md](../../drafts/explainer/value-prop.md). Each on-screen beat is marked **built** (in the extension today),
 **partly built**, **not built**, or **slide**.*
 
 Same narrator as Dale, same voice, but explaining this time rather than mocking. The wit stays
@@ -31,8 +31,12 @@ dry and occasional. No George on screen; the cursor is the user.
 
 ## 1. How AI work goes wrong (0:25–1:50)
 
-**Screen:** a plain slide per failure, one line of text each, with the study figures appearing as
-they are spoken. Small source line at the bottom of each slide. **slide**
+*A plain slide per failure, one line of text each, with the study figures appearing as they are
+spoken. Small source line at the bottom of each slide. Windows split the section by word count
+(bw-zdzd.1), estimates like the rest until a read-through.*
+
+**Screen (0:25–0:51):** the first failure's slide: "19% slower. Believed 20% faster." METR
+randomized trial, 2025. **slide**
 
 **Narration:**
 
@@ -44,7 +48,10 @@ they are spoken. Small source line at the bottom of each slide. **slide**
 > experienced developers using AI took nineteen percent longer on real tasks, (beat 0.4) while
 > believing they had been twenty percent faster.
 
-*Slide: "19% slower. Believed 20% faster." METR randomized trial, 2025.*
+**Screen (0:51–1:24):** the second failure's slide: the three quotes. ParallelPilot, Microsoft
+Research and Columbia, 2026. **slide**
+
+**Narration:**
 
 > **The second is the many windows.** (beat 0.4) To go faster, you open four chats. Now nothing
 > keeps them in step. (beat 0.3) No shared plan. No idea which one depends on which. No single
@@ -56,14 +63,19 @@ they are spoken. Small source line at the bottom of each slide. **slide**
 > Call it awareness debt: (beat 0.3) the gap between what your agents are doing (beat 0.3) and
 > what you know they are doing.
 
-*Slide: the three quotes. ParallelPilot, Microsoft Research and Columbia, 2026.*
+**Screen (1:24–1:42):** the third failure's slide: "66%: almost right, but not quite." Stack
+Overflow Developer Survey, 2025. **slide**
+
+**Narration:**
 
 > **The third is the dice roll.** (beat 0.4) What comes back from a chat has no agreed shape and
 > no agreed standard. It looks like a prototype because it is one. (beat 0.4) When you don't like
 > it, your only move is to roll again (beat 0.3) and hope. (beat 0.7) Two thirds of developers
 > say their biggest frustration is AI output that is "almost right, but not quite."
 
-*Slide: "66%: almost right, but not quite." Stack Overflow Developer Survey, 2025.*
+**Screen (1:42–1:50):** the three slides' lines together. **slide**
+
+**Narration:**
 
 > Put the three together and you get the complaint everyone recognises: (beat 0.4) you meant to
 > delegate to the AI, (beat 0.3) and somehow you ended up working for it.
@@ -280,7 +292,7 @@ Where to find more: *(to decide: the essay is not yet public; do not repeat Dale
 
 ## Notes for the read-through
 
-- **Claims and their backing** are all in [value-prop.md](value-prop.md): the studies (with which
+- **Claims and their backing** are all in [value-prop.md](../../drafts/explainer/value-prop.md): the studies (with which
   ones are secondhand), "45% to 95%" (jastudy vs Beadweaver, raw-material.md section 8a), and
   what the film may not claim (cheaper per item; better than chat windows).
 - **Not built, said so on screen:** tracking the part after merge (section 6). Partly built and
