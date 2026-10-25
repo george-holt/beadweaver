@@ -2,8 +2,10 @@
  * The "Beads issues managed from VS Code" demo (bw-1vx.7), driven inside the extension host by
  * scripts/demo/run-beads-ui-demo.js. Nothing is scripted but the keystrokes: a user browses the Issues view, looks at the
  * ready work, opens an issue's details, then creates, re-prioritises, starts and closes an issue through the real
- * commands and QuickPicks, with no `bd` on the command line. The window is captured over the DevTools protocol the
- * runner opened; every write is read back with `bd show`. Writes docs/demos/beads-ui/ (screenshots, walkthrough.md, and
+ * commands, the bead panel's form (create, status, priority: bw-yzwf.11 folded those into one form, bw-gfdx) and
+ * Close Issue's prompt, with no `bd` on the command line. The window is captured over the DevTools protocol the
+ * runner opened; the form is driven through its own `vscode-webview` DevTools target; every write is read back with
+ * `bd show`. Writes docs/demos/beads-ui/ (screenshots, walkthrough.md, and
  * the frames the runner turns into recording.mp4).
  */
 
@@ -147,7 +149,7 @@ const quickInputShown = (selector: string) => inPage<boolean>(`!!document.queryS
 const quickInputText = (selector: string, attr?: string) =>
   inPage<string>(`(() => { const e = document.querySelector('${WIDGET} ${selector}'); return e ? ${attr ? `e.getAttribute('${attr}')` : 'e.textContent'} ?? '' : ''; })()`);
 
-/** Types into the focused quick input the way a keyboard would, a few characters at a time. */
+/** Types into the focused quick input (Close Issue…'s reason prompt; the bead form is driven through `editForm`) the way a keyboard would, a few characters at a time. */
 async function type(text: string): Promise<void> {
   for (let i = 0; i < text.length; i += 3) {
     await cdp('Input.insertText', { text: text.slice(i, i + 3) });
@@ -163,6 +165,70 @@ async function showOnly(name: string): Promise<void> {
   }
 }
 const accept = () => vscode.commands.executeCommand('workbench.action.acceptSelectedQuickOpenItem');
+
+/**
+ * Runs `expression` against the bead form (`beadForm.ts`) for `id`, or the create form when `id` is undefined:
+ * the form lives in a webview, an out-of-process iframe with its own `vscode-webview` DevTools target, its page
+ * in a nested `#active-frame`. Same mechanism as `beadCrud.demo.ts`'s `inForm`.
+ */
+async function inForm<T>(id: string | undefined, expression: string): Promise<T> {
+  const marker = id ? `document_.querySelector('#bead-form[data-bead-id="${id}"]')` : `document_.querySelector('#bead-form[data-mode="create"]')`;
+  const list = (await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json()) as { type: string; url: string; webSocketDebuggerUrl: string }[];
+  const wrapped = `(async () => { const f = document.querySelector('iframe#active-frame'); const document_ = f ? f.contentDocument : document; if (!document_ || !(${marker})) return { none: true }; return { value: await (async function (document) { return ${expression}; })(document_) }; })()`;
+  for (const t of list.filter((x) => x.type !== 'page' && /vscode-webview/.test(x.url))) {
+    const WS = (globalThis as unknown as { WebSocket: new (url: string) => any }).WebSocket;
+    const ws = new WS(t.webSocketDebuggerUrl);
+    const r = await new Promise<any>((resolve) => {
+      ws.onerror = () => resolve(undefined);
+      ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression: wrapped, returnByValue: true, awaitPromise: true } }));
+      ws.onmessage = (e: { data: string }) => {
+        const m = JSON.parse(e.data);
+        if (m.id === 1) {
+          resolve(m.error ? undefined : m.result);
+        }
+      };
+    });
+    try {
+      ws.close();
+    } catch {
+      // already closed
+    }
+    const v = r?.result?.value;
+    if (v && !v.none) {
+      return v.value as T;
+    }
+  }
+  throw new Error(`no bead form (${id ?? 'create'}) among the webviews`);
+}
+const formReady = (id: string | undefined) => until(`the bead form (${id ?? 'create'})`, () => inForm<boolean>(id, 'true'));
+
+/**
+ * Sets each field's value and fires `input`/`change` (what the form's editing tracker listens for), then, only if
+ * every value survived a beat, optionally clicks Save -- all in one evaluation, retried, because the store's file
+ * watcher can re-render the form between an edit and the host registering it (`beadCrud.demo.ts`'s `atomicEdit`).
+ */
+async function editForm(id: string | undefined, fields: readonly (readonly [string, string])[], save: boolean): Promise<void> {
+  const mutate = fields
+    .map(([f, v]) => `{ const el = document.getElementById(${JSON.stringify(f)}); el.value = ${JSON.stringify(v)}; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }`)
+    .join(' ');
+  const verify = fields.map(([f, v]) => `document.getElementById(${JSON.stringify(f)}).value === ${JSON.stringify(v)}`).join(' && ');
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    try {
+      const ok = await inForm<boolean>(
+        id,
+        `(async () => { ${mutate} await new Promise((r) => setTimeout(r, 300)); if (!(${verify})) { return false; } ${save ? "document.getElementById('bf-save').click();" : ''} return true; })()`,
+      );
+      if (ok) {
+        return;
+      }
+    } catch (err) {
+      lastErr = err; // the webview's iframe still loading: retry
+    }
+    await sleep(300);
+  }
+  throw new Error(`the form edit did not stick (${lastErr}): ${fields.map(([f, v]) => `${f}=${v}`).join(', ')}`);
+}
 
 suite('Beads issues from VS Code demo', function () {
   let created: Shown;
@@ -183,20 +249,20 @@ suite('Beads issues from VS Code demo', function () {
   });
 
   test('1. browse the issues', async () => {
-    await vscode.commands.executeCommand('beadweaver.issues.focus');
-    await showOnly('Issues');
+    await vscode.commands.executeCommand('beadweaver.epics.focus');
+    await showOnly('All Issues');
     await sleep(2000);
-    await step('Browse the issues', '01-issues-tree', "The Beadweaver sidebar lists every issue in the workspace's Beads store, read with `bd ... --json`. Nothing was typed in a terminal.");
+    await step('Browse the issues', '01-issues-tree', "The All Issues view in the Beadweaver sidebar lists every issue in the workspace's Beads store, read with `bd ... --json`. Nothing was typed in a terminal.");
   });
 
   test('2. see what is ready to work on', async () => {
-    await vscode.commands.executeCommand('beadweaver.queue.focus');
-    await showOnly('Queue');
+    await vscode.commands.executeCommand('beadweaver.activeBeads.focus');
+    await showOnly('Active Beads');
     await sleep(2000);
     await step(
       'See the ready work',
       '02-ready-queue',
-      'The Queue view is the ready work: eligible issues with nothing blocking them, in rank order (priority first). `demo-readme` has no acceptance criteria, so it is not queued; Needs You flags it instead.',
+      'Active Beads groups the work by where it stands: what needs you, what is queued and ready (eligible, nothing blocking it, in rank order), and what is running.',
     );
   });
 
@@ -209,34 +275,32 @@ suite('Beads issues from VS Code demo', function () {
   test("4. open an issue's details", async () => {
     await vscode.commands.executeCommand('beadweaver.openBead', 'demo-shout');
     await sleep(3000);
-    await step('Open an issue', '04-issue-details', '"Beadweaver: Open Bead" (or clicking an issue in the tree) opens its detail panel: status, priority, type, description, acceptance criteria, and the handoff and verify results once a session has produced them.');
+    await step('Open an issue', '04-issue-details', '"Beadweaver: Open Bead" (or clicking an issue in the tree) opens its bead panel: one form holding every field (title, type, priority, status, description, acceptance criteria, labels, parent, dependencies), edited in place and written with Save.');
   });
 
   test('5. create an issue', async () => {
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-    await vscode.commands.executeCommand('beadweaver.issues.focus');
-    await showOnly('Issues');
-    running.push(vscode.commands.executeCommand('beadweaver.createIssue'));
-    await until('the title prompt', () => quickInputShown('input'));
-    await type(NEW_TITLE);
-    await step('Create an issue: the title', '05a-create-title', '"Beadweaver: Create Issue…" asks for a title, a type, a priority and an optional description, one prompt at a time.');
-    await accept();
-    await until('the type picker', async () => (await quickInputText('input', 'placeholder')) === 'Issue type');
+    await vscode.commands.executeCommand('beadweaver.epics.focus');
+    await showOnly('All Issues');
+    await vscode.commands.executeCommand('beadweaver.createIssue');
+    await formReady(undefined);
+    await sleep(1000);
+    await step('Create an issue: the form', '05a-create-form', '"Beadweaver: Create Issue…" opens the bead panel in create mode: every field at once, in one form.');
+    const createFields = [
+      ['bf-title', NEW_TITLE],
+      ['bf-type', 'task'],
+      ['bf-priority', '2'],
+      ['bf-description', NEW_DESCRIPTION],
+    ] as const;
+    await editForm(undefined, createFields, false);
     await sleep(800);
-    await accept(); // task, the first type
-    await until('the priority picker', async () => (await quickInputText('input', 'placeholder')) === 'Priority');
-    await sleep(800);
-    await vscode.commands.executeCommand('workbench.action.quickOpenSelectNext');
-    await vscode.commands.executeCommand('workbench.action.quickOpenSelectNext'); // P2
-    await step('Create an issue: the priority', '05b-create-priority', 'Type is `task` (the first choice); the user is choosing P2.');
-    await accept();
-    await until('the description prompt', async () => (await quickInputText('.quick-input-message')).startsWith('Description'));
-    await type(NEW_DESCRIPTION);
-    await accept();
+    await step('Create an issue: filled in', '05b-create-filled', 'Title and description typed in, type `task`, priority P2; nothing is written until Create is clicked.');
+    await editForm(undefined, createFields, true);
     await until('the new issue in bd', () => findByTitle(NEW_TITLE) !== undefined);
     created = findByTitle(NEW_TITLE)!;
+    await formReady(created.id);
     await sleep(2500);
-    await step('The new issue appears', '05c-created', `The issue was created as \`${created.id}\` and the Issues tree redrew without a manual refresh.`);
+    await step('The new issue appears', '05c-created', `Create wrote the issue as \`${created.id}\`; the form switched to editing it in place, and the Issues tree redrew without a manual refresh.`);
     const s = show(created.id);
     assert.strictEqual(s.status, 'open');
     assert.strictEqual(s.priority, 2);
@@ -244,22 +308,22 @@ suite('Beads issues from VS Code demo', function () {
   });
 
   test('6. start it and raise its priority', async () => {
-    running.push(vscode.commands.executeCommand('beadweaver.setIssueStatus', created.id));
-    await until('the status picker', () => quickInputShown('.monaco-list-row'));
-    await type('in_progress');
+    await vscode.commands.executeCommand('beadweaver.editBead', created.id);
+    await formReady(created.id);
+    const updateFields = [
+      ['bf-status', 'in_progress'],
+      ['bf-priority', '1'],
+    ] as const;
+    await editForm(created.id, updateFields, false);
     await sleep(800);
-    await step('Update the status', '06a-set-status', `"Set Issue Status…" on \`${created.id}\` (right-click it in the tree, or run it from the palette).`);
-    await accept();
-    await until('status in_progress', () => show(created.id).status === 'in_progress');
-
-    running.push(vscode.commands.executeCommand('beadweaver.setIssuePriority', created.id));
-    await until('the priority picker', () => quickInputShown('.monaco-list-row'));
-    await type('P1');
-    await sleep(800);
-    await accept();
-    await until('priority P1', () => show(created.id).priority === 1);
+    await step('Update status and priority', '06a-set-status', `"Edit Bead…" on \`${created.id}\` (right-click it in the tree, or run it from the palette) opens the same form; Status is set to in_progress and Priority to P1, unsaved.`);
+    await editForm(created.id, updateFields, true);
+    await until('status in_progress at P1', () => {
+      const s = show(created.id);
+      return s.status === 'in_progress' && s.priority === 1;
+    });
     await sleep(2500);
-    await step('Updated', '06b-updated', `\`${created.id}\` is now in progress at P1, read back from bd.`);
+    await step('Saved', '06b-updated', `Save wrote both fields at once: \`${created.id}\` is now in progress at P1, read back from bd.`);
     const s = show(created.id);
     assert.strictEqual(s.status, 'in_progress');
     assert.strictEqual(s.priority, 1);
@@ -274,7 +338,7 @@ suite('Beads issues from VS Code demo', function () {
     await accept();
     await until('status closed', () => show(created.id).status === 'closed');
     await sleep(2500);
-    await step('Closed', '07b-closed', `\`${created.id}\` moves out of the open group into a collapsed "closed" group.`);
+    await step('Closed', '07b-closed', `\`${created.id}\` is closed, read back from bd; the sidebar and the open bead panel redraw without a manual refresh.`);
     const s = show(created.id);
     assert.strictEqual(s.status, 'closed');
     assert.strictEqual(s.close_reason, CLOSE_REASON);
@@ -313,7 +377,7 @@ suite('Beads issues from VS Code demo', function () {
       '# Demo: Beads issues managed from VS Code',
       '',
       '> **Nothing is scripted but the keystrokes.** The real extension, the real `bd` and a real VS Code window, driven',
-      '> through the same commands and QuickPicks a user would use. No Claude session is involved. The workspace is the',
+      '> through the same commands, bead form and prompts a user would use. No Claude session is involved. The workspace is the',
       '> disposable `bw-demo` ([docs/testing.md](../../testing.md)).',
       '',
       `Generated by \`npm run demo:beads-ui\` on ${new Date().toISOString().slice(0, 10)} from a freshly reset \`bw-demo\`. Recording: [recording.mp4](recording.mp4).`,
