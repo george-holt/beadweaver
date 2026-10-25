@@ -18,6 +18,7 @@ import {
   LABEL_HOLD,
   LABEL_MERGING,
   LABEL_NEEDS_MERGE,
+  HUMAN_ONLY_REASON,
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
@@ -51,7 +52,7 @@ import { releaseHold as rederiveReleaseHold, verifyOwed } from './reconcile';
 import { blockedInputText, criteriaOf, Decision, decisionOf, reviewCriteriaOf } from './verify';
 import { BeadEvent } from './events';
 import { DispatchModel, sessionPresenceOf } from './model/dispatch';
-import { epicSlingIds } from './epicSling';
+import { epicHumanOnlyIds, epicSlingIds } from './epicSling';
 import { policyDisclosure } from './permissions';
 
 export interface ActionsLauncher {
@@ -175,8 +176,8 @@ export interface ActionsDeps {
 export type PolicyDeclinedResult = { launched: false; reason: 'declined'; message: string };
 export type SlingLaunchResult = LaunchResult | PolicyDeclinedResult;
 export type SlingResult = SlingLaunchResult | { launched: false; reason: 'none-eligible'; message: string };
-/** One bead's outcome in a batch sling: the launcher's own result, or `error` when it threw. */
-export type BatchSlingResult = { id: string } & (SlingLaunchResult | { launched: false; reason: 'error'; message: string });
+/** One bead's outcome in a batch sling: the launcher's own result, `error` when it threw, or `human-only` for a child Sling epic skipped (bw-jbnb.9). */
+export type BatchSlingResult = { id: string } & (SlingLaunchResult | { launched: false; reason: 'error' | 'human-only'; message: string });
 export type MergeResult = { queued: true } | { queued: false; reason: 'not-ready'; message: string };
 /** Merge with override (bw-eptd.4): every refusal writes nothing. */
 export type MergeOverrideResult =
@@ -299,13 +300,17 @@ export class DispatchActions {
   /**
    * Sling epic (bw-fuzw): sling every open child of the epic, blockers first (epicSling.ts), from a fresh list.
    * A blocked child is queued behind its blockers rather than refused, so the wait queue starts the whole stack
-   * wave by wave; the human still merges each bead. Without `listIssues` there is nothing to read, so nothing is slung.
+   * wave by wave; the human still merges each bead. A human-only child (bw-jbnb.9) is never launched: it follows the
+   * slung ones as a `human-only` result, for the summary to name. Without `listIssues` there is nothing to read, so nothing is slung.
    */
   async slingEpic(epicId: string, onProgress?: (id: string, phase: string) => void, onItem?: (result: BatchSlingResult) => void): Promise<BatchSlingResult[]> {
     if (!this.deps.listIssues) {
       return [];
     }
-    return this.slingBatch(epicSlingIds(await this.deps.listIssues(), epicId), onProgress, onItem);
+    const all = await this.deps.listIssues();
+    const slung = await this.slingBatch(epicSlingIds(all, epicId), onProgress, onItem);
+    const skipped = epicHumanOnlyIds(all, epicId).map((id): BatchSlingResult => ({ id, launched: false, reason: 'human-only', message: HUMAN_ONLY_REASON }));
+    return [...slung, ...skipped];
   }
 
   /** Launch the #1 bead of the queue. `onProgress` (bw-xuhh) is handed the id it resolved, so the caller never has to guess which bead it was for. */

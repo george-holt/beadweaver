@@ -11,6 +11,14 @@ export const PLAN_DRAFT_COMMAND = 'bw-plan-epic-draft';
 export const LABEL_DRAFT = 'draft';
 
 /**
+ * Human-only (bw-jbnb.9): work only a person can do (recording by hand, a purchase, a sign-off). Sling refuses the
+ * bead with `HUMAN_ONLY_REASON` instead of launching a session that can only ask and wait; Sling Epic skips it and
+ * names it. Set and cleared by the human, like `draft`; never by Beadweaver.
+ */
+export const LABEL_HUMAN_ONLY = 'human-only';
+export const HUMAN_ONLY_REASON = 'human-only: work it with /bead';
+
+/**
  * Hold (bw-eptd.5): a label outside the `dispatch-*` set, so it overlays whatever state a bead is
  * already in instead of replacing it (the one-dispatch-label rule still holds). While it is set,
  * `META_HOLD_AT` records when: the reconciler, the session-end/verify trigger, the merge queue, the

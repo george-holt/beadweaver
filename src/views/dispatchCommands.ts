@@ -12,6 +12,7 @@ import {
   LEGACY_LABEL_FAILED,
   LEGACY_LABEL_NEEDS_INPUT,
 } from '../dispatch/conventions';
+import { slingEpicSummary } from '../dispatch/epicSling';
 import { PendingActionKind, PendingActions } from '../dispatch/pendingActions';
 import { toggledRankSetting } from '../dispatch/preferences';
 import { DispatchStore } from '../dispatch/store';
@@ -76,24 +77,26 @@ export interface CommandDeps {
   };
 }
 
-/** Sling Epic's result report, shared by the direct path and the preview's Confirm (slingPreview.ts): a warning per bead not launched or not recorded, then one summary line naming how many started now versus queued behind blockers or the session cap. */
+/**
+ * Sling Epic's result report, shared by the direct path and the preview's Confirm (slingPreview.ts): a warning per bead
+ * not launched or not recorded, then one summary line (`slingEpicSummary`) naming how many started now versus queued
+ * behind blockers or the session cap, and which human-only children it skipped (bw-jbnb.9).
+ */
 export function reportSlingEpic(epicId: string, results: readonly BatchSlingResult[]): void {
   if (results.length === 0) {
     void vscode.window.showInformationMessage(`${epicId}: no open child to sling`);
     return;
   }
   for (const r of results) {
-    if (!r.launched) {
+    if (!r.launched && r.reason === 'human-only') {
+      continue;
+    } else if (!r.launched) {
       void vscode.window.showWarningMessage(`Not slung ${r.id}: ${r.message}`);
     } else if (r.recordError) {
       void vscode.window.showWarningMessage(`Slung ${r.id}, but ${r.recordError}`);
     }
   }
-  const slung = results.filter((r) => r.launched);
-  const queued = slung.filter((r) => 'queued' in r && r.queued).length;
-  void vscode.window.showInformationMessage(
-    `${epicId}: slung ${slung.length} of ${results.length} (${slung.length - queued} started, ${queued} queued behind blockers or the session cap)`,
-  );
+  void vscode.window.showInformationMessage(slingEpicSummary(epicId, results));
 }
 
 /**

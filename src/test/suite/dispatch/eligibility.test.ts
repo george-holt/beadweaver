@@ -33,6 +33,13 @@ suite('checkEligibility', () => {
     assert.match(result.ineligible[0].reasons[0].message, /draft/);
   });
 
+  test('human-only label (bw-jbnb.9): ineligible, reason is "human-only: work it with /bead"', () => {
+    const result = checkEligibility([bead('a', { labels: ['human-only'] })]);
+    assert.deepStrictEqual(result.eligible, []);
+    assert.deepStrictEqual(result.ineligible[0].reasons, [{ rule: 'labelled', message: 'human-only: work it with /bead' }]);
+    assert.strictEqual(result.ineligible[0].flagged, false);
+  });
+
   test('any dispatch-* label, known or not: ineligible, reason names the label', () => {
     for (const label of ['dispatch-failed', 'dispatch-from-the-future']) {
       const result = checkEligibility([bead('a', { labels: ['area:x', label] })]);

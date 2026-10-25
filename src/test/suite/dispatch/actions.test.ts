@@ -453,6 +453,29 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(results, [{ id: 'bw-e.1', launched: true }, { id: 'bw-e.2', launched: true }]);
   });
 
+  test('human-only (bw-jbnb.9): slingEpic never launches a human-only child and reports it as skipped', async () => {
+    const launcher = new FakeLauncher();
+    const children = [bead('bw-e.1', { parent: 'bw-e', status: 'open' }), bead('bw-e.2', { parent: 'bw-e', status: 'open', labels: ['human-only'] })];
+    const actions = new DispatchActions({
+      launcher,
+      backend: new FakeBackend(bead('x')),
+      ui: { chooseSetAside: async () => undefined },
+      model: () => undefined,
+      verify: async () => {},
+      refresh: () => {},
+      epicBaseline: () => new Map(),
+      listIssues: async () => children,
+    });
+    const items: string[] = [];
+    const results = await actions.slingEpic('bw-e', undefined, (r) => items.push(r.id));
+    assert.deepStrictEqual(launcher.calls, ['launch bw-e.1']);
+    assert.deepStrictEqual(results, [
+      { id: 'bw-e.1', launched: true },
+      { id: 'bw-e.2', launched: false, reason: 'human-only', message: 'human-only: work it with /bead' },
+    ]);
+    assert.deepStrictEqual(items, ['bw-e.1']);
+  });
+
   test('slingEpic forwards its onProgress/onItem through to slingBatch, per child (bw-xuhh)', async () => {
     const launcher = new FakeLauncher();
     const children = [bead('bw-e.1', { parent: 'bw-e', status: 'open' })];

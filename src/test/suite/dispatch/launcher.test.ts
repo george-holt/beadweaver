@@ -475,6 +475,25 @@ suite('Launcher.launch', () => {
     assert.deepStrictEqual(terminals.started, []);
   });
 
+  test('human-only (bw-jbnb.9): a ready bead labelled human-only is not launched; the reason says to work it with /bead', async () => {
+    const { backend, terminals, launcher } = setup([bead('bw-a', { labels: ['human-only'] })]);
+    const result = await launcher.launch('bw-a');
+    assert.strictEqual(result.launched, false);
+    assert.strictEqual(reason(result), 'ineligible');
+    assert.ok(message(result).includes('human-only: work it with /bead'), message(result));
+    assert.deepStrictEqual(backend.writes, []);
+    assert.deepStrictEqual(terminals.started, []);
+  });
+
+  test('human-only (bw-jbnb.9): a blocked bead labelled human-only is refused, not queued behind its blockers', async () => {
+    const { backend, terminals, launcher } = setup([bead('bw-x'), bead('bw-a', { labels: ['human-only'], dependencies: [{ dependsOnId: 'bw-x', type: 'blocks' }] })]);
+    const result = await launcher.launch('bw-a');
+    assert.strictEqual(reason(result), 'ineligible');
+    assert.ok(message(result).includes('human-only: work it with /bead'), message(result));
+    assert.deepStrictEqual(backend.writes, []);
+    assert.deepStrictEqual(terminals.started, []);
+  });
+
   test('refuses a bead that is not ready (already in progress, or unknown)', async () => {
     const { backend, terminals, launcher } = setup([bead('bw-a', { status: 'in_progress' })]);
     assert.strictEqual(reason(await launcher.launch('bw-a')), 'not-ready');

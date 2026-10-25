@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { effectiveBlockers, epicSlingIds, openBlockers } from '../../../dispatch/epicSling';
+import { effectiveBlockers, epicHumanOnlyIds, epicSlingIds, openBlockers, slingEpicSummary } from '../../../dispatch/epicSling';
 
 function bead(id: string, over: Partial<Issue> = {}): Issue {
   return { id, title: id, status: 'open', priority: 2, issueType: 'task', acceptanceCriteria: 'It works.', labels: [], dependencies: [], ...over };
@@ -109,5 +109,44 @@ suite('epicSlingIds (bw-fuzw)', () => {
   test('a dependency cycle inside the epic still returns every child once', () => {
     const all = [bead('bw-e.1', { parent: 'bw-e', dependencies: blocks('bw-e.2') }), bead('bw-e.2', { parent: 'bw-e', dependencies: blocks('bw-e.1') })];
     assert.deepStrictEqual([...epicSlingIds(all, 'bw-e')].sort(), ['bw-e.1', 'bw-e.2']);
+  });
+
+  test('human-only (bw-jbnb.9): skips human-only children; epicHumanOnlyIds names them, open work children only', () => {
+    const all = [
+      bead('bw-e.1', { parent: 'bw-e' }),
+      bead('bw-e.2', { parent: 'bw-e', labels: ['human-only'] }),
+      bead('bw-e.3', { parent: 'bw-e', labels: ['human-only'], dependencies: blocks('bw-e.1') }),
+      bead('bw-e.4', { parent: 'bw-e', labels: ['human-only'], status: 'closed' }),
+      bead('bw-f.1', { parent: 'bw-f', labels: ['human-only'] }),
+    ];
+    assert.deepStrictEqual(epicSlingIds(all, 'bw-e'), ['bw-e.1']);
+    assert.deepStrictEqual(epicHumanOnlyIds(all, 'bw-e'), ['bw-e.2', 'bw-e.3']);
+  });
+});
+
+suite('slingEpicSummary (bw-jbnb.9)', () => {
+  test('counts started and queued beads', () => {
+    assert.strictEqual(
+      slingEpicSummary('bw-e', [{ id: 'bw-e.1', launched: true }, { id: 'bw-e.2', launched: true, queued: true }, { id: 'bw-e.3', launched: false }]),
+      'bw-e: slung 2 of 3 (1 started, 1 queued behind blockers or the session cap)',
+    );
+  });
+
+  test('human-only: skipped children are named, and not counted among the slung', () => {
+    assert.strictEqual(
+      slingEpicSummary('bw-e', [
+        { id: 'bw-e.1', launched: true },
+        { id: 'bw-e.2', launched: false, reason: 'human-only' },
+        { id: 'bw-e.3', launched: false, reason: 'human-only' },
+      ]),
+      'bw-e: slung 1 of 1 (1 started, 0 queued behind blockers or the session cap); skipped human-only bw-e.2, bw-e.3 (work them with /bead)',
+    );
+  });
+
+  test('human-only: an epic whose only open children are human-only says so', () => {
+    assert.strictEqual(
+      slingEpicSummary('bw-e', [{ id: 'bw-e.2', launched: false, reason: 'human-only' }]),
+      'bw-e: no child to sling; skipped human-only bw-e.2 (work them with /bead)',
+    );
   });
 });

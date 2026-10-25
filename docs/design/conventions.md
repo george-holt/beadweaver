@@ -39,6 +39,7 @@ The target the epic builds toward; a row or clause marked *(not built)* is flipp
 | state | bd status | label | session slot | eligible | leaves by |
 |---|---|---|---|---|---|
 | Draft | open | `draft` | no | no | human removes the label |
+| Human-only | open | `human-only` | no | no | never slung: *Sling* refuses it with "human-only: work it with /bead" and *Sling Epic* skips it and names it in its summary (bw-jbnb.9); a person works it with `/bead`, or removes the label |
 | Eligible | open | — | no | yes | dispatcher launches it, the human runs *Start session* (a sling whose session terminal is shown at once), or a manual `/bead` claim stamps it Running ([Manual claims](#manual-claims-join-the-lifecycle-bw-eptd6)) |
 | Deferred | deferred | — | no | no | "later" from *Set aside…*: a date passes (bd wakes it on its own) or the human runs *Undefer* (the plain Issues view; `bd undefer`) |
 | Queued | in_progress | `dispatch-queued` | no | no | [the wait queue](#wait-queue-bw-hjrn3) starts it once a session slot frees (unless it joined Needs You first, past `beadweaver.dispatch.waitAlertMinutes`) |
@@ -293,7 +294,7 @@ status or metadata) and reuses them.
 
 Invariants:
 
-- The dispatcher only considers beads with no `draft` and no `dispatch-*` label, whatever
+- The dispatcher only considers beads with no `draft`, `human-only` or `dispatch-*` label, whatever
   `bd ready` returns.
 - A failed bead goes back to *its own session* (not the queue) at most `beadweaver.lite.verifyRetries` times
   (default 1; [Retry](#retry-bw-rdcs5)); after that it leaves its held state only when the human abandons it or clears the label.
@@ -421,7 +422,8 @@ above. The human's answer to a `question` is appended to the bead's notes (and r
 All must hold ([v2 §Selection](source/technical-design-v2.md#selection-and-ranking)):
 
 1. returned by `bd ready --json` (open, no open blockers);
-2. no `draft` or `dispatch-*` label;
+2. no `draft`, `human-only` or `dispatch-*` label (`human-only`'s reason is "human-only: work it with /bead",
+   bw-jbnb.9: work only a person can do, which a session could only ask about and wait on);
 3. *(footprint and overlap — shelved, no longer a rule; see [Footprints](#footprints-shelved))*;
 4. its resource pools (`pool:*` labels) have a free slot;
 5. has acceptance criteria — a bead without them is flagged for the human, not launched.

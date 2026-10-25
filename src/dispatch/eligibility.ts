@@ -6,7 +6,7 @@
  */
 
 import { Issue } from '../backend/types';
-import { isDispatchLabel, isPlanPool, LABEL_CLEANUP_PENDING, LABEL_DRAFT, LABEL_QUEUED, LABEL_RETRYING, LABEL_RUNNING, poolLabelName } from './conventions';
+import { HUMAN_ONLY_REASON, isDispatchLabel, isPlanPool, LABEL_CLEANUP_PENDING, LABEL_DRAFT, LABEL_HUMAN_ONLY, LABEL_QUEUED, LABEL_RETRYING, LABEL_RUNNING, poolLabelName } from './conventions';
 
 export type EligibilityRule = 'labelled' | 'acceptance' | 'pool';
 
@@ -135,6 +135,8 @@ export function checkEligibility(ready: readonly Issue[], pools?: PoolAvailabili
     for (const label of issue.labels ?? []) {
       if (label === LABEL_DRAFT || isDispatchLabel(label)) {
         reasons.push({ rule: 'labelled', message: `carries the "${label}" label` });
+      } else if (label === LABEL_HUMAN_ONLY) {
+        reasons.push({ rule: 'labelled', message: HUMAN_ONLY_REASON });
       }
     }
 

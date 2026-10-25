@@ -8,7 +8,7 @@
  */
 
 import { Issue } from '../backend/types';
-import { isDispatchLabel } from './conventions';
+import { isDispatchLabel, LABEL_HUMAN_ONLY } from './conventions';
 
 /** Dep types that hold a bead back (bd's own blocking set); `parent-child`, `related` and the rest are hierarchy or links. */
 export const BLOCKING_DEP_TYPES: ReadonlySet<string> = new Set(['blocks', 'conditional-blocks', 'waits-for']);
@@ -50,16 +50,23 @@ export function effectiveBlockers(issue: Issue, all: readonly Issue[]): string[]
   }
 }
 
-/**
- * The beads Sling epic slings for `epicId`, in sling order: its open direct children that are work (not
- * an epic or decision) and not already dispatched, each after the children it is blocked by. Within a
- * wave, more urgent priority first, then id. A cycle cannot be ordered, so its beads follow in the same
- * tie order; each id appears once.
- */
-export function epicSlingIds(all: readonly Issue[], epicId: string): string[] {
-  const set = all.filter(
+/** `epicId`'s open direct children that are work (not an epic or decision) and not already dispatched. */
+function slingableChildren(all: readonly Issue[], epicId: string): Issue[] {
+  return all.filter(
     (i) => i.parent === epicId && i.status === 'open' && !NOT_SLINGABLE_TYPES.has(i.issueType) && !(i.labels ?? []).some(isDispatchLabel),
   );
+}
+
+const isHumanOnly = (i: Issue): boolean => (i.labels ?? []).includes(LABEL_HUMAN_ONLY);
+
+/**
+ * The beads Sling epic slings for `epicId`, in sling order: its open direct children that are work (not
+ * an epic or decision), not already dispatched and not human-only (bw-jbnb.9; `epicHumanOnlyIds` names those), each
+ * after the children it is blocked by. Within a wave, more urgent priority first, then id. A cycle cannot be ordered,
+ * so its beads follow in the same tie order; each id appears once.
+ */
+export function epicSlingIds(all: readonly Issue[], epicId: string): string[] {
+  const set = slingableChildren(all, epicId).filter((i) => !isHumanOnly(i));
   const ids = new Set(set.map((i) => i.id));
   const byTie = (a: Issue, b: Issue) => a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const waitingOn = new Map(set.map((i): [string, Set<string>] => [i.id, new Set(i.dependencies.filter((d) => BLOCKING_DEP_TYPES.has(d.type) && ids.has(d.dependsOnId)).map((d) => d.dependsOnId))]));
@@ -73,4 +80,33 @@ export function epicSlingIds(all: readonly Issue[], epicId: string): string[] {
     left = left.filter((i) => !next.includes(i));
   }
   return order;
+}
+
+/** The children Sling epic skips as human-only (bw-jbnb.9), in id order: those it would otherwise sling. */
+export function epicHumanOnlyIds(all: readonly Issue[], epicId: string): string[] {
+  return slingableChildren(all, epicId)
+    .filter(isHumanOnly)
+    .map((i) => i.id)
+    .sort();
+}
+
+/** One bead's outcome as the Sling epic summary reads it: structurally a `BatchSlingResult` (actions.ts). */
+export interface EpicSlingOutcome {
+  id: string;
+  launched: boolean;
+  queued?: boolean;
+  reason?: string;
+}
+
+/** Sling epic's one summary line (bw-jbnb.9): how many started now versus queued, then the human-only children it skipped, by id. */
+export function slingEpicSummary(epicId: string, results: readonly EpicSlingOutcome[]): string {
+  const skipped = results.filter((r) => r.reason === 'human-only').map((r) => r.id);
+  const tried = results.filter((r) => r.reason !== 'human-only');
+  const slung = tried.filter((r) => r.launched);
+  const queued = slung.filter((r) => r.queued === true).length;
+  const head =
+    tried.length === 0
+      ? `${epicId}: no child to sling`
+      : `${epicId}: slung ${slung.length} of ${tried.length} (${slung.length - queued} started, ${queued} queued behind blockers or the session cap)`;
+  return skipped.length === 0 ? head : `${head}; skipped human-only ${skipped.join(', ')} (work them with /bead)`;
 }
