@@ -1470,6 +1470,14 @@ the extension would show that right after the toast saying it merged ([decision]
    check would read a bead's own just-pushed commit as "not on main" and lose the warning from step 2's refused
    fast-forward. The bead is then closed ("Merged to main in <sha> by the merge queue (squash)") and
    `dispatch-merging` removed.
+
+   **`merged_commit_before_rewrite` (bw-dcyz).** `main`'s history was rewritten from the root once, on or before
+   2026-10-15 (author email moved to the GitHub noreply address; dates kept, hashes quoted in messages rewritten;
+   local `main` was reset onto it at 2026-10-15 18:53 -0700). That left 122 closed beads with a `merged_commit`
+   not reachable from `main`, each with an identical-tree twin that is. Their `merged_commit` now names the twin
+   and the old hash is kept under `merged_commit_before_rewrite`; close reasons quoting a pre-rewrite hash were
+   rewritten to the twin's hash (326 of them). This was a one-off exception, not a precedent: rewriting pushed
+   `main` stays forbidden, and nothing writes `merged_commit_before_rewrite`.
 4. **Clean up, after the confirmation.** The bead's worktree (`git_worktree_path`) is removed, then `bead/<id>` is
    deleted locally (`-D`: a squashed branch is not reachable) and on `origin`. If either fails the *closed* bead gets
    `dispatch-cleanup-pending` and Needs You lists it.

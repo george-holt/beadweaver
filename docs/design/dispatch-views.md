@@ -1782,6 +1782,10 @@ burn rate is heading), and there is no reserve the dispatcher itself enforces ye
 `WEEK_RESERVE_PCT` and the `.capacity-meter-reserve`/`.capacity-meter-pace` CSS are removed, not just hidden).
 Reserve shading can come back once bw-hjrn.5 (the budget rule) or bw-hjrn.4 (pools) gives it something real to
 show against, rather than README §6's recommended-default constants standing in for an enforced rule.
+*(not built)* Re-planned 2026-10-24: bw-hjrn.5 was never built and README §6's enforced rule is replaced
+by warn-and-ask (docs/decisions.md, "Capacity warns and asks; it never silently holds work"):
+bw-hjrn.9 brings the reserve zone back behind a low-fuel warning, bw-hjrn.11 makes the queue ask
+before it would run out.
 
 **Why the Agent SDK is vendored into the VSIX rather than excluded or downloaded (bw-etns).** bw-jeuj made
 `capacity.ts`'s `require('@anthropic-ai/claude-agent-sdk')` lazy so a VSIX built with `.vscodeignore`'s blanket

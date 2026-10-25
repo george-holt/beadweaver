@@ -714,6 +714,24 @@ outside the repo, so an installer cannot see or check it); the Notice as the saf
 moves into Gas City (WSL), where the city owns the Dolt server; or a measured write stall appears
 under server mode.
 
+## Capacity warns and asks; it never silently holds work (2026-10-24, bw-hjrn)
+
+**Rule.** Capacity never stops a running bead or quietly refuses a start: it warns as a period
+heads for run-out, and before a queued start that would go over it pauses and asks once per period;
+unanswered means hold until that period resets.
+**Why.** User direction 2026-10-24 (re-planning bw-hjrn.5): a low-fuel light, not a governor. The
+user decides whether the rest of their plan goes to dispatch; a queue left running must not eat the
+reserve they keep for their own work, nor stop without saying so.
+**Rejected.** Design handoff rev 4 section 6's enforced dispatcher rule ("never spend into a
+reserve" as a hard stop; docs/design/source/dispatch-views-rev4/README.md:341-351), which takes the
+choice away and holds work silently. Warnings alone with no ask: an unattended queue would still
+run the week out.
+**Kind.** outside constraint
+**Applies to.** src/dispatch/waitQueue.ts, src/dispatch/launcher.ts, the capacity outlook and gate
+(bw-hjrn.7, .11), Needs You. A mechanism cannot carry this alone: the governing design source says
+the opposite, so an agent reading it would build the hard stop.
+**Revisit if.** Users ask for an automatic hard stop, or API plans expose real spend limits.
+
 ## Chronological log
 
 A dated per-bead record of every decision ever classified for this file, including the ones
