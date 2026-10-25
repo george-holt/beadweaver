@@ -1,0 +1,303 @@
+voice: bm_george
+
+# Explainer film: script (draft 1.1, 2026-10-24)
+
+*The long one. Dale showed what working with Beadweaver feels like; this film explains why it
+works the way it does. Written for someone who uses AI tools seriously but has never seen
+Beadweaver or Beads, including product managers who are not developers. Target length about 6:30;
+timings are estimates until a read-through. Source material and every claim's backing:
+[value-prop.md](value-prop.md). Each on-screen beat is marked **built** (in the extension today),
+**partly built**, **not built**, or **slide**.*
+
+Same narrator as Dale, same voice, but explaining this time rather than mocking. The wit stays
+dry and occasional. No George on screen; the cursor is the user.
+
+---
+
+## 0. Cold open (0:00–0:25)
+
+**Screen:** two seconds of Dale's four tiled terminals, the fourth one silently waiting. Freeze.
+**slide** (reused Dale footage)
+
+**Narration:**
+
+> You may remember George. (beat 0.4) Four agents, four terminals, and one question nobody
+> answered for twenty minutes. (beat 0.7)
+>
+> That was the funny version. (beat 0.4) This is the useful one: why that happens to almost
+> everyone who works with AI, (beat 0.3) and what to do instead.
+
+---
+
+## 1. How AI work goes wrong (0:25–1:50)
+
+**Screen:** a plain slide per failure, one line of text each, with the study figures appearing as
+they are spoken. Small source line at the bottom of each slide. **slide**
+
+**Narration:**
+
+> There are three ways it goes wrong, (beat 0.3) and most of us have done all three this week.
+>
+> **The first is the long conversation.** (beat 0.4) You ask for something. It answers. You
+> clarify. It rewrites. An hour later you have something expensive (beat 0.3) and mediocre (beat
+> 0.3) and you spent the hour waiting. (beat 0.7) It also *feels* fast. In one careful study,
+> experienced developers using AI took nineteen percent longer on real tasks, (beat 0.4) while
+> believing they had been twenty percent faster.
+
+*Slide: "19% slower. Believed 20% faster." METR randomized trial, 2025.*
+
+> **The second is the many windows.** (beat 0.4) To go faster, you open four chats. Now nothing
+> keeps them in step. (beat 0.3) No shared plan. No idea which one depends on which. No single
+> place that says what is finished. (beat 0.7) Researchers at Microsoft watched people do exactly
+> this. One said they felt "like a quarterback across three sessions". (beat 0.4) Another
+> "couldn't even remember what I had told" the AI. (beat 0.4) And the sessions began to "pollute
+> each other's context and make conflicting changes."
+>
+> Call it awareness debt: (beat 0.3) the gap between what your agents are doing (beat 0.3) and
+> what you know they are doing.
+
+*Slide: the three quotes. ParallelPilot, Microsoft Research and Columbia, 2026.*
+
+> **The third is the dice roll.** (beat 0.4) What comes back from a chat has no agreed shape and
+> no agreed standard. It looks like a prototype because it is one. (beat 0.4) When you don't like
+> it, your only move is to roll again (beat 0.3) and hope. (beat 0.7) Two thirds of developers
+> say their biggest frustration is AI output that is "almost right, but not quite."
+
+*Slide: "66%: almost right, but not quite." Stack Overflow Developer Survey, 2025.*
+
+> Put the three together and you get the complaint everyone recognises: (beat 0.4) you meant to
+> delegate to the AI, (beat 0.3) and somehow you ended up working for it.
+
+---
+
+## 2. The idea: work items, kept by the AI (1:50–2:25)
+
+**Screen:** the Beadweaver sidebar in VS Code, then the Dispatch panel with one epic's row and
+its 7-state bar. **built** (sidebar views and the Dispatch panel, `Beadweaver: Open Dispatch`)
+
+**Narration:**
+
+> Here's what actually happened to George. (beat 0.4) The moment he typed "build me a thing", he
+> inherited a small team's product management (beat 0.3) and its quality problem, (beat 0.3)
+> without the team. (beat 0.7)
+>
+> Teams of people solved these problems long ago, (beat 0.3) with work items. A plan cut into
+> pieces, each with a purpose, a list of what "done" means, and a note of what it depends on.
+> (beat 0.7)
+>
+> People hate them. (beat 0.4) They are paperwork. (beat 0.4) But an AI doesn't mind paperwork.
+> It is meticulous, it is precise, and it will happily write the checklist for every piece. (beat
+> 0.4) The discipline that used to cost a team its patience (beat 0.3) now costs almost nothing.
+>
+> Beadweaver calls a work item a *bead*. (beat 0.3) That is the only piece of jargon you need.
+
+---
+
+## 3. Fix one: decide before you build (2:25–3:25)
+
+**Screen (2:25–2:45):** open the epic (`Beadweaver: Open Bead`). Its description starts with a
+"Customer value:" paragraph. **built** (`/plan-epic` asks for it, bw-ermd; label read by
+`src/dispatch/conventions.ts`)
+
+**Narration:**
+
+> Instead of one long conversation, there is one *deliberate* conversation, up front: (beat 0.3)
+> what are we building, for whom, and what would make it done. (beat 0.4) Then the AI turns the
+> design into a plan (beat 0.3) and cuts the plan into pieces.
+>
+> Every plan starts by saying who it is for (beat 0.3) and what problem it solves. An agent that
+> doesn't know the customer will build the wrong thing (beat 0.3) with great confidence.
+
+**Screen (2:45–3:10):** the Drafts page, "Drafts (3)", one row per piece with **Approve**. Open
+one: its acceptance criteria, one starting `[review]`. **built** (`src/views/draftsHtml.ts`;
+criteria and `[review]` in the bead panel, `src/views/beadPanelHtml.ts`)
+
+**Narration:**
+
+> What the AI planned arrives as *drafts*. (beat 0.4) A draft is not work yet. It becomes work
+> when a person approves it. (beat 0.7) Each piece carries its acceptance criteria: the tests of
+> "done", written in plain language. (beat 0.4) Most are checked by machine. The ones marked
+> *review* are checked by you, (beat 0.3) because some things only a person can judge.
+
+**Screen (3:10–3:25):** click **Approve** on each row; the rows leave the list; on the Dispatch
+panel the bar shows two pieces Ready and one Blocked, waiting on the first. **built**
+(`src/views/draftsApprove.ts`; 7-state bar, `src/views/dispatchPanelModel.ts`)
+
+**Narration:**
+
+> Approved, they become ready work. (beat 0.3) One waits, because it depends on another. (beat
+> 0.4) Nobody had to remember that. The plan remembers.
+
+---
+
+## 4. Fix two: parallel without chaos (3:25–4:30)
+
+**Screen (3:25–3:45):** Sling twice (the button is labelled **Sling**; the command is
+`Beadweaver: Sling Next Eligible Bead`). No terminal opens. Two pieces move to Working on the bar
+and under Active Beads › Working. **built** (launcher; hidden sessions, bw-eptd.2; concurrency
+cap `beadweaver.lite.maxSessions`)
+
+**Narration:**
+
+> Now the pieces can be built at the same time, (beat 0.3) and here structure earns its keep.
+> (beat 0.4) The button says *Sling*. It means *start*.
+>
+> Each agent gets its own piece, (beat 0.3) its own branch, (beat 0.3) its own copy of the code.
+> They cannot trample each other, because they never share a desk.
+
+**Screen (3:45–3:55):** a slide of the five PILOT practices (Planning, Isolating, Logging,
+Observing, Triaging), all five lighting up at once over the Dispatch panel. **slide** over
+**built** surfaces
+
+**Narration:**
+
+> The researchers found five habits that people running agents in parallel rely on, (beat 0.3)
+> and in Beadweaver, each habit is a feature.
+
+**Screen (4:05–4:30):** an entry appears under Active Beads › Needs you › Answer. Click it; the
+Ask form opens with the question and options; pick one; **Submit answer**; the session carries
+on. **built** (`src/views/askFormHtml.ts`; the session waits live on the answer)
+
+**Narration:**
+
+> The terminals are out of sight. (beat 0.3) You don't watch the agents work; (beat 0.3) they come
+> to you when they need you. (beat 0.4) A question arrives as a question, with its options, (beat
+> 0.3) and you answer it in a sentence. (beat 0.7)
+>
+> And the agents can build and test, (beat 0.3) but they cannot merge their own work, push it, or
+> close it. (beat 0.4) That is a guardrail, and it is not the only one.
+
+---
+
+## 5. Fix three: standards, so you can steer (4:30–5:40)
+
+**Screen (4:30–4:50):** the first piece goes to Verifying, then Ready to merge. Open
+`Beadweaver: View Verify Log`: rebuilt and retested in a fresh copy on top of the latest code;
+every criterion has evidence; test integrity passed. **built** (`beadweaver.viewVerifyLog`;
+verify.ts; verifyWorkspace.ts)
+
+**Narration:**
+
+> When an agent says it's finished, (beat 0.3) nobody takes its word for it. (beat 0.4)
+> Beadweaver rebuilds and retests the work in a clean copy, (beat 0.3) checks there is evidence
+> for every criterion, (beat 0.3) and checks the tests weren't quietly weakened to pass.
+>
+> The AI keeps the checklist. (beat 0.4) It doesn't get to tick its own boxes.
+>
+> Why not have a second AI review the first? (beat 0.4) Because a reviewer agent has the same
+> incentives (beat 0.3) and the same blind spots (beat 0.3) as the agent it's reviewing. (beat
+> 0.4) Its silence isn't evidence. (beat 0.4) So the checks are deterministic, (beat 0.3) and the
+> judgment is yours.
+
+**Screen (4:50–5:25):** `Merge…` opens the decision screen: Customer value, Demo, Checks ("5 of
+5"), the Bill and Why, the criteria with the `[review]` one first, then Merge / Reject with
+reason... / Accept and defer. Hold on the Bill. Click **Merge**; "queued for merge"; the bar moves
+it to Merged. **built** (`src/views/decisionHtml.ts`, `src/views/decisionPanel.ts`,
+`src/dispatch/mergeQueue.ts`). *Recording note: scripted demo sessions record no cost, so the
+Bill shows zeros; this take needs real or seeded cost data.*
+
+**Narration:**
+
+> Then you decide, (beat 0.3) with everything on one screen: (beat 0.3) who it was for, (beat 0.3)
+> what the checks found, (beat 0.3) the criterion only you can judge, (beat 0.3) and the bill.
+> (beat 0.7)
+>
+> The machine knows what it cost. (beat 0.4) Only you know what it was worth. (beat 0.4) So it
+> puts the two side by side (beat 0.3) and asks you.
+>
+> If it's wrong, you send it back with a reason, (beat 0.3) and the agent tries again with that
+> reason in hand. (beat 0.4) You're not rolling the dice. (beat 0.3) You're steering.
+
+**Screen (5:25–5:40):** a slide: guardrails by phase, five columns (Intent, Build, Verify,
+Decide, Deploy), two or three short entries each, from the table in value-prop.md. A sixth column,
+Use & learn, drawn in outline with "growing". **slide**
+
+**Narration:**
+
+> Most people hear "guardrails" and think of tests. (beat 0.4) Here they start at the idea:
+> (beat 0.3) work isn't work until a person approves it, (beat 0.3) and every plan says who it's
+> for. (beat 0.7)
+>
+> Two things make guardrails for agents different. (beat 0.4) Agents read the rules before they
+> start, (beat 0.3) so a rule that's written down changes what they do before any check runs.
+> (beat 0.4) And agents will bend a rule if it's the shortest path to "done", (beat 0.3) so the
+> rules live where the agents can't edit them. (beat 0.7)
+>
+> The guardrails stay, (beat 0.3) and grow as we learn. (beat 0.4) What shrinks is how much of
+> *your* attention they need. (beat 0.4) As the record shows a kind of judgment never varies,
+> (beat 0.3) it can become an automatic check, (beat 0.3) and you look less. (beat 0.4) Not
+> because you trust the robots. (beat 0.3) Because the record does.
+
+---
+
+## 6. The loop (5:40–6:15)
+
+**Screen:** a simple circle diagram: plan with criteria → build → use it → add criteria → (back
+to build), narrowing to a point like a cone. Under "use it", a small tag: "the part after merge:
+next". **slide**
+
+**Narration:**
+
+> Which brings us to the real shape of the work. (beat 0.4) Plan the pieces with their criteria.
+> (beat 0.3) Build them. (beat 0.3) Then *use* what you built, (beat 0.3) notice what you'd
+> change, (beat 0.3) and turn that into new criteria. (beat 0.7)
+>
+> Every turn of the loop removes a little uncertainty. (beat 0.4) A chat starts again at the
+> wide end every time. (beat 0.3) This narrows.
+>
+> And your job, in all of it, is the step in the middle: (beat 0.3) using the thing, and deciding
+> what "good" means next. (beat 0.4) That step isn't tracked by the product yet. (beat 0.3) It's
+> the next thing we're building.
+
+---
+
+## 7. Close (6:15–6:45)
+
+**Screen:** back to the Dispatch panel, one piece Merged, one Working, one Ready. Then a title
+card. **built**, then **slide**
+
+**Narration:**
+
+> So, three things. (beat 0.4)
+>
+> The problem: (beat 0.3) AI on its own is fast to start, (beat 0.3) slow to finish, (beat 0.3)
+> and hard to improve.
+>
+> The method: (beat 0.3) decide first, (beat 0.3) break it down, (beat 0.3) build in parallel,
+> (beat 0.3) use it, (beat 0.3) and narrow toward something great.
+>
+> Your role: (beat 0.3) decide what's worth building, (beat 0.3) set the standard, (beat 0.3) and
+> judge the results with the cost in front of you. (beat 0.7)
+>
+> Building Beadweaver this way, the share of work with written acceptance criteria went from
+> under half to ninety-five percent. (beat 0.4) Whether it beats four chat windows on cost, (beat
+> 0.3) we're testing. (beat 0.4) We'll show you the numbers when we have them.
+
+**Title card:** Beadweaver. One line: "Delegate more to AI without losing control of quality."
+Where to find more: *(to decide: the essay is not yet public; do not repeat Dale's dead end)*.
+
+---
+
+## Notes for the read-through
+
+- **Claims and their backing** are all in [value-prop.md](value-prop.md): the studies (with which
+  ones are secondhand), "45% to 95%" (jastudy vs Beadweaver, raw-material.md section 8a), and
+  what the film may not claim (cheaper per item; better than chat windows).
+- **Not built, said so on screen:** tracking the part after merge (section 6). Partly built and
+  not shown: budget and capacity meters (bw-hjrn). **Direction, not built:** human checks
+  graduating to automatic ones as the record earns it (section 5's last paragraph); keep it in
+  the future tense in the edit if a viewer could read it as a shipped feature.
+- **Built, referenced in section 5:** rules agents can't edit (kit and merge gate loaded from the
+  pinned install, bw-jhhv). "Written rules change behaviour before checks run" is the essay's
+  deterrence argument (posts 2 and 9), an observation, not a feature.
+- **Timing:** draft 1.1 added about 45 seconds in sections 2 and 5 and cut about 15 from the PILOT
+  beat; expect roughly 7:00 on the read-through. Next cuts if long: the guardrails-by-phase slide,
+  then the "why not a second AI" paragraph down to its last two sentences.
+- **Vocabulary:** "bead" introduced once in section 2; "Sling" glossed as "start" in section 4.
+  Nothing else (worktree, handoff, rebase, merge queue) is named aloud. This is a deliberate test
+  of whether the film works for a non-developer viewer.
+- **If it runs long:** cut the PILOT slide (section 4) to one sentence first, then the
+  guardrails slide (section 5).
+- **Footage:** sections 3–5 reuse Dale's takes where the beat is the same (Drafts, Sling, Ask
+  form, verify log, decision screen); sections 1, 6 and 7 are slides; new footage is mainly the
+  epic opening and Dispatch views at section 2.
