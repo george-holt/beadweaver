@@ -15,25 +15,26 @@ suite('installCommands (docs/design/command-names.md#installing-the-commands)', 
     fs.mkdirSync(src);
     fs.mkdirSync(ws);
     fs.writeFileSync(path.join(src, 'bw-dispatch.md'), 'shipped dispatch');
-    fs.writeFileSync(path.join(src, 'bw-plan-epic-draft.md'), 'shipped plan');
+    fs.writeFileSync(path.join(src, 'bw-other.md'), 'shipped other');
   });
   teardown(() => fs.rmSync(path.dirname(src), { recursive: true, force: true }));
 
-  const names = ['bw-dispatch', 'bw-plan-epic-draft'];
+  // Beadweaver ships only bw-dispatch (bw-pyyk); a second name keeps the per-name behaviour under test.
+  const names = ['bw-dispatch', 'bw-other'];
 
-  test('writes both files into a workspace with no .claude/commands', () => {
+  test('writes every named file into a workspace with no .claude/commands', () => {
     const r = installCommands(src, ws, names, new Set());
     assert.deepStrictEqual(r.written.sort(), names);
     assert.strictEqual(fs.readFileSync(path.join(dest(), 'bw-dispatch.md'), 'utf8'), 'shipped dispatch');
-    assert.strictEqual(fs.readFileSync(path.join(dest(), 'bw-plan-epic-draft.md'), 'utf8'), 'shipped plan');
+    assert.strictEqual(fs.readFileSync(path.join(dest(), 'bw-other.md'), 'utf8'), 'shipped other');
   });
 
   test('never overwrites a differing existing file unless named in overwrite', () => {
     fs.mkdirSync(dest(), { recursive: true });
     fs.writeFileSync(path.join(dest(), 'bw-dispatch.md'), 'my edits');
-    assert.deepStrictEqual(planInstall(src, ws, names), { missing: ['bw-plan-epic-draft'], same: [], differs: ['bw-dispatch'] });
+    assert.deepStrictEqual(planInstall(src, ws, names), { missing: ['bw-other'], same: [], differs: ['bw-dispatch'] });
     const r = installCommands(src, ws, names, new Set());
-    assert.deepStrictEqual(r.written, ['bw-plan-epic-draft']);
+    assert.deepStrictEqual(r.written, ['bw-other']);
     assert.deepStrictEqual(r.skipped, ['bw-dispatch']);
     assert.strictEqual(fs.readFileSync(path.join(dest(), 'bw-dispatch.md'), 'utf8'), 'my edits');
     const r2 = installCommands(src, ws, names, new Set(['bw-dispatch']));

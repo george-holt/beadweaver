@@ -1,12 +1,11 @@
 /** Label and metadata names of the shared bead contract: docs/design/conventions.md. */
 
 /**
- * Slash commands Beadweaver ships in .claude/commands/ or launches. `bw-`-prefixed because an
+ * The slash command Beadweaver ships in .claude/commands/ and launches. `bw-`-prefixed because an
  * unprefixed project command loses to a same-named user command, skill or plugin
  * (docs/design/command-names.md). Rename the file and this constant together.
  */
 export const DISPATCH_COMMAND = 'bw-dispatch';
-export const PLAN_DRAFT_COMMAND = 'bw-plan-epic-draft';
 
 export const LABEL_DRAFT = 'draft';
 
@@ -176,7 +175,7 @@ export async function markWaiting(
 
 /**
  * The `Customer value:` label opening an epic description's first paragraph (bw-ermd):
- * `/plan-epic` and `bw-plan-epic-draft` write it there (who the epic is for and what they
+ * `/plan-epic` writes it there (who the epic is for and what they
  * cannot do today, or `none -- <reason>` when there genuinely is none) so it can be read back
  * without scanning the whole description. First paragraph only, like `description.split(/\n\s*\n/)[0]`.
  */

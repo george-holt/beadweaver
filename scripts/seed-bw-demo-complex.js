@@ -182,7 +182,7 @@ function complexScenario() {
   add('plug5', 'plugin', 'Plugin author guide', { labels: D });
   add('plug6', 'plugin', 'Plugin registry', { labels: D });
   blocks('plug2', 'plug1'); blocks('plug3', 'plug2'); blocks('plug4', 'plug2'); blocks('plug5', 'plug3', 'plug4'); blocks('plug6', 'plug3');
-  // (b) Epics with a goal but no children yet: run /plan-epic (or /bw-plan-epic-draft) on them.
+  // (b) Epics with a goal but no children yet: run /plan-epic on them.
   epic('a11y', 'Accessibility', { description: 'Make greet usable with a screen reader and without colour: audit output, add plain-text mode, document it. No children yet; plan this epic.' });
   epic('telem', 'Opt-in usage telemetry', { description: 'Anonymous, opt-in counters for which flags are used. Needs a privacy review before any code. No children yet; plan this epic.' });
   // (c) Beads that need a design or a decision before they can be sent anywhere.

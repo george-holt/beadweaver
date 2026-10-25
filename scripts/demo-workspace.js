@@ -19,12 +19,11 @@ const { tempWorkspace, removeTempWorkspace, keepTemp } = require('./temp-workspa
 const FIXTURE = path.join(__dirname, 'demo', 'fixture');
 const GIT_ID = ['-c', 'user.name=bw-demo', '-c', 'user.email=bw-demo@localhost'];
 
-// The two commands beadweaver.installCommands ships (src/dispatch/conventions.ts DISPATCH_COMMAND, PLAN_DRAFT_COMMAND;
-// src/extension.ts's INSTALL_COMMANDS names list). Without them a fresh workspace's activation warns "Beadweaver
-// commands may not run as shipped" (bw-jbdn) -- seeded here, once, for every demo driver, instead of each one
-// copying its own ad-hoc subset.
+// The commands beadweaver.installCommands ships (src/dispatch/conventions.ts DISPATCH_COMMAND; src/extension.ts's
+// INSTALL_COMMANDS names list). Without them a fresh workspace's activation warns "Beadweaver commands may not run
+// as shipped" (bw-jbdn) -- seeded here, once, for every demo driver, instead of each one copying its own ad-hoc subset.
 const SHIPPED_COMMANDS_SOURCE = path.join(__dirname, '..', '.claude', 'commands');
-const SHIPPED_COMMAND_NAMES = ['bw-dispatch', 'bw-plan-epic-draft'];
+const SHIPPED_COMMAND_NAMES = ['bw-dispatch'];
 
 const sh = (cwd, cmd, args) => execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const rmDir = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });

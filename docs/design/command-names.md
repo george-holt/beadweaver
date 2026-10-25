@@ -1,7 +1,8 @@
 # Command names: precedence and shadowing
 
-Beadweaver ships two project slash commands in `.claude/commands/` and the dispatcher launches one
-of them. Claude Code picks a command **by name**, and a same-named user command, skill or plugin
+Beadweaver ships one project slash command in `.claude/commands/`, and the dispatcher launches
+it. (A second, the draft-planning variant of `/plan-epic`, was removed in bw-pyyk:
+[decision](../decisions.md#command-names-are-bw-prefixed-and-checked-before-launch-2026-10-05-bw-gmak).) Claude Code picks a command **by name**, and a same-named user command, skill or plugin
 can silently win. This page records what was observed, the naming rule that follows, and what
 detects a shadow. Why the choices were made: [decision](../decisions/archive/process.md#command-names-are-bw-prefixed-and-checked-before-launch-2026-10-05-bw-gmak).
 
@@ -10,10 +11,9 @@ detects a shadow. Why the choices were made: [decision](../decisions/archive/pro
 | name | file | used by |
 |---|---|---|
 | `/bw-dispatch <bead-id>` | [.claude/commands/bw-dispatch.md](../../.claude/commands/bw-dispatch.md) | the launcher: `claude "/bw-dispatch <id>"` ([launcher.ts](../../src/dispatch/launcher.ts)) |
-| `/bw-plan-epic-draft` | [.claude/commands/bw-plan-epic-draft.md](../../.claude/commands/bw-plan-epic-draft.md) | a human planning an epic; the draft gate depends on it ([conventions.md](conventions.md)) |
 
-The names are constants in [conventions.ts](../../src/dispatch/conventions.ts)
-(`DISPATCH_COMMAND`, `PLAN_DRAFT_COMMAND`); rename the file and the constant together.
+The name is a constant in [conventions.ts](../../src/dispatch/conventions.ts)
+(`DISPATCH_COMMAND`); rename the file and the constant together.
 
 **Slash-command arguments are numbered from `$0`, not `$1` (bw-awzr).** `bw-dispatch.md` had read
 the bead id as `$1` and the handoff script path as `$2`, so every dispatched session was told the
@@ -27,9 +27,9 @@ splits it.
 
 ## Installing the commands
 
-The two files ship inside the `.vsix` (`.vscodeignore` re-includes `.claude/commands/*.md`), so a
+The file ships inside the `.vsix` (`.vscodeignore` re-includes `.claude/commands/*.md`), so a
 workspace that is not this repo has no copy until it installs one. **Beadweaver: Install Commands**
-(`beadweaver.installCommands`) copies them from the extension into `<workspace>/.claude/commands/`
+(`beadweaver.installCommands`) copies it from the extension into `<workspace>/.claude/commands/`
 ([installCommands.ts](../../src/dispatch/installCommands.ts)). A missing file is written; an
 identical one is left alone; a differing one is the user's edit and is replaced only after a modal
 Overwrite / Keep Mine prompt. The startup warning and the refused-launch warning each carry an
@@ -80,7 +80,7 @@ Re-run the script when the Claude Code version changes.
 Every command Beadweaver ships or launches is `bw-`-prefixed. Because a project command loses every
 collision above, the only protection is a name nobody else defines; the prefix (the project's bead id
 prefix) makes an accidental collision unlikely. **Residual risk:** someone deliberately or by
-coincidence defining `bw-dispatch` / `bw-plan-epic-draft` as a user command, skill or plugin
+coincidence defining `bw-dispatch` as a user command, skill or plugin
 command still wins. That is what the check below is for.
 
 ## Detection
@@ -96,8 +96,8 @@ reports, by reading the filesystem, any of:
 
 It runs (a) **before every launch**: the launcher refuses with reason `command-shadowed` and the
 message names the competing file, writing no label and opening no terminal; and (b) **at
-activation** for both commands, as one warning, because `/bw-plan-epic-draft` is typed by the user
-and no launcher sits in front of it.
+activation**, as one warning, so a missing or shadowed command is reported before the first launch
+is refused.
 
 Limits: it cannot see enterprise/managed skills, a plugin missing from the registry, or a definition
 that appears after the check. The registry's schema was not observed (no plugin was installed on the

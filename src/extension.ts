@@ -8,7 +8,7 @@ import { findCollisions, readStorageProfile, StorageIdentity } from './backend/s
 import { enableExport, notingWrites, readExportConfig, SnapshotFileReader } from './backend/snapshotFile';
 import { checkStore, detectStorageProfile, ensureReady, setDoltPassword, workspaceEnv } from './backend/storageProfile';
 import { findCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
-import { DISPATCH_COMMAND, PLAN_DRAFT_COMMAND } from './dispatch/conventions';
+import { DISPATCH_COMMAND } from './dispatch/conventions';
 import { EventLog } from './dispatch/events';
 import { buildIdentity, recordActivation } from './metrics/deployLog';
 import { fileBeads, frictionAlert, GuardFrictionAlert, GuardFrictionDeps, nodeScriptRunner, readLastRun, runIfDue } from './metrics/guardFriction';
@@ -508,8 +508,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       }
     });
   };
-  // The draft gate is only a gate if /bw-plan-epic-draft is the command that runs: say so at startup, once.
-  const startupProblems = [DISPATCH_COMMAND, PLAN_DRAFT_COMMAND].flatMap(commandProblems);
+  // Say so at startup, once, rather than only when the first launch is refused.
+  const startupProblems = commandProblems(DISPATCH_COMMAND);
   if (startupProblems.length > 0) {
     warnWithInstall(`Beadweaver commands may not run as shipped: ${startupProblems.join('; ')}`, startupProblems);
   }
@@ -1612,7 +1612,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         return;
       }
       const source = path.join(context.extensionUri.fsPath, '.claude', 'commands');
-      const names = [DISPATCH_COMMAND, PLAN_DRAFT_COMMAND];
+      const names = [DISPATCH_COMMAND];
       const plan = planInstall(source, workspace, names);
       const overwrite = new Set<string>();
       if (plan.differs.length > 0) {

@@ -78,9 +78,9 @@ function createTripSplit() {
   sh(TRIP_SPLIT, BD, ['init', '--prefix', 'trip', '--quiet']);
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'kit', 'install.js'), TRIP_SPLIT], { stdio: 'inherit' });
   fs.mkdirSync(path.join(TRIP_SPLIT, '.claude', 'commands'), { recursive: true });
-  // The kit does not ship either of these (script correction, bw-ujmx take 2): bw-plan-epic-draft.md
-  // is project-specific by design, and bw-dispatch.md is needed for Sling to work at all.
-  for (const name of ['bw-plan-epic-draft.md', 'bw-dispatch.md']) {
+  // The kit does not ship this (script correction, bw-ujmx take 2), and Sling needs it to work at all.
+  // bw-plan-epic-draft.md was copied here too until bw-pyyk removed it; bw-vjtr rewrites the Drafts beat.
+  for (const name of ['bw-dispatch.md']) {
     fs.copyFileSync(path.join(ROOT, '.claude', 'commands', name), path.join(TRIP_SPLIT, '.claude', 'commands', name));
   }
   git(TRIP_SPLIT, 'add', '-A');

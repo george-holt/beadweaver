@@ -38,7 +38,7 @@ The target the epic builds toward; a row or clause marked *(not built)* is flipp
 
 | state | bd status | label | session slot | eligible | leaves by |
 |---|---|---|---|---|---|
-| Draft | open | `draft` | no | no | human removes the label |
+| Draft | open | `draft` | no | no | human removes the label (no shipped command sets it since bw-pyyk; removal of the state: bw-qktp) |
 | Human-only | open | `human-only` | no | no | never slung: *Sling* refuses it with "human-only: work it with /bead" and *Sling Epic* skips it and names it in its summary (bw-jbnb.9); a person works it with `/bead`, or removes the label |
 | Eligible | open | — | no | yes | dispatcher launches it, the human runs *Start session* (a sling whose session terminal is shown at once), or a manual `/bead` claim stamps it Running ([Manual claims](#manual-claims-join-the-lifecycle-bw-eptd6)) |
 | Deferred | deferred | — | no | no | "later" from *Set aside…*: a date passes (bd wakes it on its own) or the human runs *Undefer* (the plain Issues view; `bd undefer`) |

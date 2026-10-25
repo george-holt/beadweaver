@@ -30,7 +30,7 @@ test('createDemoWorkspace builds a fresh seeded workspace named bw-demo, and cle
 test('createDemoWorkspace ships every command Install Commands ships, and enables snapshot reads the same way the Enable button does (bw-jbdn)', () => {
   const ws = createDemoWorkspace();
   try {
-    for (const name of ['bw-dispatch', 'bw-plan-epic-draft']) {
+    for (const name of ['bw-dispatch']) {
       assert.ok(fs.existsSync(path.join(ws.path, '.claude', 'commands', `${name}.md`)), `${name}.md`);
     }
     const config = fs.readFileSync(path.join(ws.path, '.beads', 'config.yaml'), 'utf8');

@@ -972,7 +972,7 @@ window titles and screenshots say so), made by `git init`, the baseline files in
 demo-prefixed beads store, the `seed-baseline` tag, then `seed()`. Nothing is copied from a shared workspace. Building
 one takes about 15 seconds (the beads store init dominates).
 
-It also ships `.claude/commands/bw-dispatch.md` and `bw-plan-epic-draft.md` (`installShippedCommands`, the same pair
+It also ships `.claude/commands/bw-dispatch.md` (`installShippedCommands`, the same file
 `beadweaver.installCommands` writes) and turns on snapshot reads (`bd config set export.auto true` +
 `export.interval 1s`, the same two settings the startup prompt's "Enable" button sets), both committed into the
 `seed-baseline` tag so a reseed keeps them (bw-jbdn). Without them a freshly opened workspace raised two startup
@@ -1186,7 +1186,7 @@ None of these is dispatchable; they are what a human plans or approves.
 | Bead(s) | What it demonstrates |
 |---|---|
 | epic `demo-plugin` + `plug1`–`plug6` | A fully drafted epic (every bead `draft`, with blocks edges between them) waiting in the Drafts view for Approve. |
-| epics `demo-a11y`, `demo-telem` | Epics with a stated goal and **no children**: run `/plan-epic` or `/bw-plan-epic-draft` on them. |
+| epics `demo-a11y`, `demo-telem` | Epics with a stated goal and **no children**: run `/plan-epic` on them. |
 | `idea1` (`needs-design`), `idea2` (`needs-decision`) | Gated beads with no acceptance criteria; the labels are the proposed `gateLabels` ([dispatch-views.md](design/dispatch-views.md)). |
 | `dec1` | A `decision` bead (a container, never dispatched), `related` to `plug1` and `idea2`. |
 

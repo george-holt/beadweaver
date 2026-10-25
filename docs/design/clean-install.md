@@ -52,13 +52,13 @@ Classes: **a** Beadweaver-essential, **b** personal policy (Beadweaver must not 
 | 1 | `.claude/kit/hooks/bd-claim.js`, `bd-session-release.js` (was `~/.claude/hooks/`; moved in-repo by bw-rcxh.4) (dispatch-human label, `claude_session_id` tag) | b | `docs/design/conventions.md:103` ("the kit's claim script … adds `dispatch-human`"); `src/views/issuesListModel.ts:38` reads the tag | extension reads bead data only; absent = no manual claims shown. Placement decided (bw-ftxd): the kit's claim script adds the label, gated by `dispatchHumanLabel` in `.claude/kit/config.json` |
 | 2 | `bd-claim-guard.js`, `bd-stop-guard.js`, `bd-close-guard.js`, `bd-close-cleanup.js`, `bd-repo-guard.js`, `bd-store-guard.js`, `bd-decisions-guard.js` (bw-tvqe.3), `bd-session-recover.js`, `bd-dolt-autopush.js` (+ `hooks/lib/`, `state/`, `test/`; now `.claude/kit/hooks/`, project hooks) | b | `docs/verification.md:149-150` lists two as "enforced"; none called by `src/` | **moved in-repo (bw-rcxh.4)**: no longer user-scope, so a clean install never inherits them; they still fire in dispatched sessions as project hooks |
 | 3 | `bd-merge.js`, `bd-abandon.js`, `bd-retire-workspaces.js`, `bd-start.js` | b | `scripts/dispatch/merge-gate.js:13,38` pattern-matches `bd-merge.js` in a command string; `src/dispatch/beadWorkspaces.ts:4` mirrors names from `hooks/lib/git-workspace.js` | extension has its own TS git adapter and merge queue; coupling is naming only |
-| 4 | `.claude/kit/hooks/bd-id.js` + `bd-create-guard.js` (`bw-` id format, opt-in by `idFormat`; was `~/.claude/hooks/`) | b, but **leaks into a**: shipped command depends on it | `.claude/commands/bw-plan-epic-draft.md:4` (allowed-tools) and `:149-150` (`bd create --id "$(node .claude/kit/hooks/bd-id.js)"`) | **breaks on a clean install and is wrong for a customer repo** (their ids are not `bw-`). Fix: bead *plan-epic-draft without author id policy*; bw-dtmc covers the guard |
+| 4 | `.claude/kit/hooks/bd-id.js` + `bd-create-guard.js` (`bw-` id format, opt-in by `idFormat`; was `~/.claude/hooks/`) | b | none since bw-pyyk, which removed the draft-planning command that called `bd-id.js` from a shipped file | was a leak into a customer repo (their ids are not `bw-`); gone with that command. bw-dtmc covers the guard |
 | 5 | `.claude/commands/{bead,plan-epic,ready-beads}.md`, `.claude/agents/independent-check.md` (kit-installed; were `~/.claude/`); `~/.claude/skills/` stays | b | `CLAUDE.md` (project) and `docs/verification.md` name them as the author's process; `src/dispatch/commandShadow.ts:49-51` only *looks* for same-name collisions | stay. `/bead` shadows nothing of ours (`bw-` prefix) |
 | 6 | `~/.claude/CLAUDE.md` (Engineering Operating Policy) | b | none | loaded into every session incl. dispatched (§4 V5): contamination → isolate |
 | 7 | `~/.claude/settings.json`: `permissions.allow` (`grep *`, `find *`, `xargs *`, `git fetch *`), `hooks`, `additionalDirectories`, beep Stop hooks | b | none in `src/`. `docs/decisions/archive/process.md` inventory #14 | widens a `dontAsk` session today (§4 V6) → isolate. Other-project rules pruned (bw-xsaz, 2026-10-11); `grep`/`find`/`xargs` kept by recorded decision |
 | 8 | `~/.claude/sessions/<pid>.json` | a (Claude Code's own state, not user config) | `src/dispatch/claudeSessions.ts:2`, `src/extension.ts` (`claudeSessionsDir()`) | read-only. Honours `CLAUDE_CONFIG_DIR` via `src/dispatch/claudeConfigDir.ts` *(built, bw-ddda)* |
 | 9 | `~/.claude/plugins/installed_plugins.json`, `~/.claude/commands`, `~/.claude/skills` (read for shadowing) | a (read-only detector) | `src/dispatch/commandShadow.ts:49-53`, `src/extension.ts` (`commandProblems`) | *(built)*; rooted at the same resolved config dir *(bw-ddda)* |
-| 10 | `<workspace>/.claude/commands/bw-dispatch.md`, `bw-plan-epic-draft.md` | a (project files, not `~`) | `src/dispatch/launcher.ts:294`; `src/dispatch/installCommands.ts:1-6`; `src/extension.ts:645` | *(built)*. Writes into the customer's repo, with an overwrite prompt (`extension.ts:648-654`) |
+| 10 | `<workspace>/.claude/commands/bw-dispatch.md` | a (project files, not `~`) | `src/dispatch/launcher.ts:294`; `src/dispatch/installCommands.ts:1-6`; `src/extension.ts:645` | *(built)*. Writes into the customer's repo, with an overwrite prompt (`extension.ts:648-654`) |
 | 11 | launch permission flags | a | `src/dispatch/permissions.ts:50`; `launcher.ts:295`, `:340` | *(built)*. Not sufficient alone (§4 V6) |
 | 12 | shipped handoff script | a | `launcher.ts` `handoffArg`; `extension.ts:240-243` | *(built, bw-rdcs.16)* |
 | 13 | `.claude/settings.json` project hooks (`merge-gate.js`, `bd prime`) | a (project) | `.claude/settings.json:7,18`; `scripts/dispatch/merge-gate.js:5` | repo-local; a customer repo has neither. *(built, bw-jhhv.2)*: `merge-gate.js` now also ships inside `plugin/hooks/hooks.json`, so it reaches every repo Beadweaver dispatches into, not only this one — see row 78 below |
@@ -322,7 +322,7 @@ by `.vscodeignore`'s blanket `scripts/**` (only `scripts/dispatch/handoff.js` an
 tooling (decision: [the bead-workflow kit is project-owned and installed per repo](../decisions.md#the-bead-workflow-kit-is-project-owned-and-installed-per-repo-2026-10-07-bw-ftxd),
 "installed per repo... not installed globally"), for *this* repository's bead workflow — not a mechanism
 Beadweaver installs into anyone else's project. A customer's actual installed surface, in full, is: the
-extension itself; two command files (`.claude/commands/bw-dispatch.md`, `bw-plan-epic-draft.md`), written
+extension itself; one command file (`.claude/commands/bw-dispatch.md`), written
 only after the "Install Commands" warning (`extension.ts` `warnWithInstall`/`INSTALL_LABEL`), never
 silently, and only for files that are *missing or differ*; and launch-time CLI flags computed in memory
 per dispatch (`src/dispatch/permissions.ts`, `isolation.ts`) — nothing is ever written into the customer's
@@ -487,7 +487,8 @@ footing. bw-fmrd's own AC4 likewise left `sessionMode` and its default unchanged
 ## 8. Follow-ups
 
 Recorded as beads (ids in the bw-jmec close reason): isolation flags + generated settings in the launcher;
-config-dir resolution; global-config preflight; `bw-plan-epic-draft` without the author's id policy; the
+config-dir resolution; global-config preflight; the draft-planning command without the author's id policy
+(moot since bw-pyyk removed that command); the
 clean-install check script; plugin-delivery spike. Existing: bw-dtmc, bw-ftxd, bw-xsaz.
 
 Follow-ups from the session runner comparison (bw-ucdc): a `hidden-term` adapter plus implementation
