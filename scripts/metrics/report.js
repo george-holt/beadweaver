@@ -29,8 +29,8 @@
  *
  * bw-vayz.7 additions. Attempts (per landed bead) = 1 + dispatch_retry_count + the larger of releases and
  * extra claim sessions (windows - 1); dispatched averages over all landed beads, manual over those with
- * windows. Reset causes: failure_reason metadata of landed dispatched beads bucketed rebase / push / rerun
- * / other (the text is never printed). Stalls = tool results the user or permission layer stopped
+ * windows. Reset causes: failure_reason metadata of landed dispatched beads bucketed empty / rebase / push /
+ * rerun / other (the text is never printed). Stalls = tool results the user or permission layer stopped
  * (permission prompt, user rejection; not hook denials), from transcripts, per bead with windows.
  * Manual touches = human turns inside the window plus those since the previous window closed (or session
  * start) before the claim. Zero-turn = share of windows with no human turn in or before them. Besides the
@@ -71,9 +71,11 @@ const PATH_COLUMNS = ['path', 'landed', 'attempts/bead', 'stalls/bead', 'denials
 const BEAD_COLUMNS = ['bead', 'landed', 'attempts', 'retries', 'releases', 'stalls', 'denials', 'human turns'];
 const RATING_COLUMNS = ['week', 'merges', 'rated', 'avg', '1', '2', '3', '4', '5', 'unrated'];
 
-/** Bucket of a failure_reason (free text, never printed): what kind of reset it records. */
+/** Bucket of a failure_reason (free text, never printed): what kind of reset it records. `empty` (bw-zttx.2):
+ * the merge queue found the bead branch adds nothing to main, 12 of the 14 W42-W43 resets that were `other`. */
 function causeOf(reason) {
   const t = String(reason || '').toLowerCase();
+  if (t.includes('adds nothing to main')) return 'empty';
   if (t.includes('rebase')) return 'rebase';
   if (t.includes('push')) return 'push';
   if (/re-?run|verif|test/.test(t)) return 'rerun';
@@ -694,8 +696,8 @@ function loadBackfill(dir = BACKFILL_DOCS_DIR) {
 // The frame row shapes above (frameRowsFor) haven't changed since this bead introduced them;
 // bump this when their definition changes, so already-frozen weeks keep the version they froze under.
 const AI_FRAME_DEFINITION_VERSION = 1;
-// Same contract for scripts/metrics/flow.js's rows.
-const FLOW_FRAME_DEFINITION_VERSION = 1;
+// Same contract for scripts/metrics/flow.js's rows. 2 (bw-zttx.2): parked_unobserved split out of parked_deprioritized.
+const FLOW_FRAME_DEFINITION_VERSION = 2;
 
 if (require.main === module) {
   const argv = process.argv.slice(2);

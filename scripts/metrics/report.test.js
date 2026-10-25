@@ -252,6 +252,12 @@ test('reset causes bucket failure_reason into rebase, push, rerun, other and nev
   assert.ok(!/SECRET/.test(out));
 });
 
+test('a branch that adds nothing to main is its own reset cause, empty, not other (bw-zttx.2)', () => {
+  const mk = (id, reason) => bead(id, { started_at: '2026-10-03T09:00:00Z', closed_at: '2026-10-03T10:00:00Z', metadata: { dispatch_sling: '{}', failure_reason: reason } });
+  const out = report({ beads: [mk('bw-kkkk', 'merge queue could not land bw-kkkk: bead/bw-kkkk adds nothing to main'), mk('bw-mmmm', 'merge queue could not land bw-mmmm: bead/bw-mmmm adds nothing to main'), mk('bw-nnnn', 'SECRET gibberish')], comments: {}, windows: [] });
+  assert.equal(section(out, 'path  ').find((r) => r.path === 'dispatched')['reset causes'], 'empty:2 other:1');
+});
+
 test('experience rating: weekly distribution of dx_rating, dx_note listed per week, unrated merges counted as a gap (bw-gmcr)', () => {
   const merged = (id, rating, note) =>
     bead(id, { closed_at: '2026-10-03T10:00:00Z', metadata: { merged_commit: 'abc123', ...(rating !== undefined ? { dx_rating: String(rating) } : {}), ...(note !== undefined ? { dx_note: note } : {}) } });

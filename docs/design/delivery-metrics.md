@@ -112,11 +112,34 @@ dispatched and manual sessions alike, grouped into the ISO week each session sta
 - **Flow efficiency** — active session hours over elapsed session hours (`started`/`resumed` to
   `ended`), active being elapsed minus parked.
 - **Parked time by reason** — hours from a `went-quiet` (its `since`, the last output) to the next
-  `active-again` or `ended`, in four rows: **waiting on human**, **throttled**, **blocked**,
-  **deprioritized**. The `went-quiet` event's own `waits`, `throttled` and `blockers` decide it,
-  first match in that order; none of them is deprioritized/idle. A session with no `ended` (still
+  `active-again` or `ended`, in five rows: **waiting on human**, **throttled**, **blocked**,
+  **deprioritized**, **unobserved**. The `went-quiet` event's own `waits`, `throttled` and `blockers` decide it,
+  first match in that order; none of them is deprioritized/idle. **Unobserved** (bw-zttx.2): when
+  the agent wrote a `phase` event (bw-ajwn.2) after the span's `since`, the span from `since` to the
+  last such phase is unobserved. The agent was working there; its output just never reached the
+  dispatcher's activity tail. The rest of the span keeps the went-quiet's own reason. A phase only
+  shows that `since` came too early, not that the agent was still working after it, so a real
+  needs-input wait after a phase stays waiting on human. Unobserved time stays in parked time (the
+  dispatcher saw it as quiet) but no longer passes as deprioritized. A session with no `ended` (still
   running, or it outlived the VS Code window that was tracking it) is a gap, not a sample. A manual
   session writes only `started`/`ended` (the kit sees no transcript), so its time all counts as active.
+
+**What "deprioritized" turned out to be (bw-zttx.2, all 35 of 2026-W43's windows, 73.4 h, read
+against their transcripts):** almost never deprioritized. 8 windows (32.2 h) were a pending
+AskUserQuestion from before R8's `session-waiting` flip shipped (2026-10-22 22:02; `needs-input`
+quiets appear from then on). 10 (26.7 h) were an agent that ended its turn with a question or a
+"blocked" report in prose, which Claude Code reports as `idle`, not `waiting`, so neither R8 nor
+`went-quiet` sees a human wait. 7 (5.5 h) were an agent waiting on its own background run (`npm
+test`, a capture), 4 (2.9 h) a finished session left open until the human typed `/exit`, 1 (0.8 h) a
+plan rate limit the capacity reading missed. In 5 (5.5 h) the agent was reporting phases the whole
+time, and those are the only ones the event log alone can tell apart, hence the fifth row. The
+idle-at-prompt and background-run cases need the dispatcher to record what an idle session is waiting
+for, so they are filed as defects rather than guessed at here: bw-tmyy (idle at prompt) and bw-nqep
+(background run).
+
+**Reset causes** (the weekly report's "reset causes" column): `failure_reason` metadata of landed
+dispatched beads, bucketed `empty` (the queue found the bead branch adds nothing to main; bw-zttx.2,
+12 of the 14 that were `other`), `rebase`, `push`, `rerun`, else `other`. The text is never printed.
 
 **Why session events rather than transcripts:** the 2026-10-15..18 measurement (about 95 h active
 against about 160 h silent for more than 10 minutes, over 148 beads) had to be reconstructed from

@@ -31,7 +31,10 @@
  *     ended), where active is elapsed minus parked.
  *   - **parked time by reason**: hours from a `went-quiet` (its `since`, the last output) to the next
  *     `active-again` (its `since`) or `ended`, split by why the session might be parked, first match
- *     wins: a pending human wait, then throttling, then an open blocker, else deprioritized/idle.
+ *     wins: a pending human wait, then throttling, then an open blocker, else deprioritized/idle. If the
+ *     agent reported a `phase` event (bw-ajwn.2) inside the span, the span up to that phase is
+ *     `unobserved` instead: the session was working, its output just never reached the dispatcher
+ *     (bw-zttx.2). The rest of the span keeps the went-quiet's own reason.
  * A session with no `ended` (still running, or the end was not recorded) contributes no sample.
  *
  * A bead missing a timestamp a metric needs contributes no sample to that metric -- it is counted
@@ -41,7 +44,7 @@ const { spawnSync } = require('node:child_process');
 const frame = require('./frame.js');
 
 const EVENT_PREFIX = 'bw-event ';
-const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state', 'session']);
+const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state', 'session', 'phase']);
 
 /** The event a comment carries, or undefined (same rules as report.js's parseEvent). */
 function parseEvent(text) {
@@ -231,6 +234,7 @@ const PARKED = [
   ['waiting_human', 'waiting on human', 'a pending human wait (needs-input, Ready to merge, failed, or an ask in Needs You)'],
   ['throttled', 'throttled', 'a used-up plan rate-limit window, and no human wait'],
   ['deprioritized', 'deprioritized', 'nothing recorded to explain it: no human wait, throttling or open blocker'],
+  ['unobserved', 'unobserved', 'the agent still reporting phases: from the quiet\'s start to the last phase inside it, working but unseen by the dispatcher'],
 ];
 
 /** One bead's sessions from its events: `{start, elapsedMs, parked: [{reason, ms}]}` per ended session,
@@ -238,23 +242,30 @@ const PARKED = [
 function sessionsOf(texts) {
   const events = (texts || [])
     .flatMap((t) => parseEvent(t) || [])
-    .filter((e) => e.kind === 'session')
+    .filter((e) => e.kind === 'session' || e.kind === 'phase')
     .sort((a, b) => a.at.localeCompare(b.at));
   const done = [];
   const unended = [];
   let open = null;
   const closeQuiet = (until) => {
     if (open && open.quiet) {
-      open.parked.push({ reason: open.quiet.reason, ms: Math.max(0, until - open.quiet.from) });
+      const { from, reason } = open.quiet;
+      // up to the last phase reported inside the span the agent was working, unseen; the rest is the went-quiet's own reason
+      const seen = Math.min(Math.max(open.lastPhaseMs, from), until);
+      if (seen > from) open.parked.push({ reason: 'unobserved', ms: seen - from });
+      if (seen === from || until > seen) open.parked.push({ reason, ms: Math.max(0, until - seen) });
       open.quiet = null;
     }
   };
   for (const e of events) {
     if (e.edge === 'started' || e.edge === 'resumed') {
       if (open) unended.push(open.start);
-      open = { start: e.at, startMs: ms(e.at), parked: [], quiet: null };
+      open = { start: e.at, startMs: ms(e.at), parked: [], quiet: null, lastPhaseMs: -Infinity };
     } else if (!open) {
       continue;
+    } else if (e.kind === 'phase') {
+      // the went-quiet is written a threshold after its `since`, so a phase can land before or after it
+      open.lastPhaseMs = ms(e.at);
     } else if (e.edge === 'went-quiet') {
       if (!open.quiet) open.quiet = { from: ms(e.since || e.at), reason: parkedReason(e) };
     } else if (e.edge === 'active-again') {

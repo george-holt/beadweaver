@@ -232,6 +232,37 @@ test('flowFrameRows includes the session rows, and npm run metrics prints them t
   assert.match(out, /parked, deprioritized: 1h/);
 });
 
+test('a quiet span is unobserved up to the last phase the agent reported inside it, and keeps its own reason after (bw-zttx.2)', () => {
+  const comments = {
+    // 10:00-12:00 (2h): quiet since 10:00 with nothing to explain it, but the agent reported `red` at 10:40 -- its
+    // output never reached the dispatcher: 10:00-10:40 unobserved, 10:40-10:50 deprioritized. Then a genuinely
+    // quiet 11:00-11:30 with no phase: deprioritized.
+    'bw-u1': [
+      session('2026-10-01T10:00:00Z', 'started'),
+      quiet('2026-10-01T10:31:00Z', '2026-10-01T10:00:00Z'),
+      ev({ at: '2026-10-01T10:40:00Z', kind: 'phase', phase: 'red', ac: 1, behavior: 1 }),
+      session('2026-10-01T10:50:00Z', 'active-again', { since: '2026-10-01T10:50:00Z' }),
+      quiet('2026-10-01T11:31:00Z', '2026-10-01T11:00:00Z'),
+      session('2026-10-01T11:40:00Z', 'active-again', { since: '2026-10-01T11:30:00Z' }),
+      session('2026-10-01T12:00:00Z', 'ended'),
+    ],
+    // 13:00-14:00: the phase lands after the quiet's `since` but before the went-quiet is written, and the
+    // went-quiet records a pending ask: 13:00-13:20 unobserved, 13:20-14:00 still waiting on the human.
+    'bw-u2': [
+      session('2026-10-01T13:00:00Z', 'started'),
+      ev({ at: '2026-10-01T13:20:00Z', kind: 'phase', phase: 'seams' }),
+      quiet('2026-10-01T13:50:00Z', '2026-10-01T13:00:00Z', { waits: ['ask'] }),
+      session('2026-10-01T14:00:00Z', 'ended'),
+    ],
+  };
+  const rows = sessionRows([bead('bw-u1'), bead('bw-u2')], comments);
+  const parked = (key) => rowFor(rows, key, '2026-W40');
+  assert.deepEqual([parked('flow.parked_unobserved').value, parked('flow.parked_unobserved').n], [1, 2]);
+  assert.deepEqual([parked('flow.parked_deprioritized').value, parked('flow.parked_deprioritized').n], [0.67, 2]);
+  assert.deepEqual([parked('flow.parked_waiting_human').value, parked('flow.parked_waiting_human').n], [0.67, 1]);
+  assert.match(parked('flow.parked_unobserved').definition, /phase/);
+});
+
 test('no session events at all: no session rows, so no false 0% or 0h', () => {
   assert.deepEqual(sessionRows([bead('bw-q')], {}), []);
 });
