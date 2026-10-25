@@ -11,6 +11,7 @@ import {
   formatPaceDuration,
   needsAttention,
   stateBarLabelsFit,
+  TextSegment,
 } from '../../../views/dispatchPanelModel';
 import { LIVE_SESSIONS, NOW, bead, blocks, syntheticIssues } from '../dispatch/model/fixture';
 
@@ -632,6 +633,36 @@ suite('buildDispatchView: what Peek shows for the selected bead (bw-vczt.7, rev-
     const o = buildDispatchView(m, opener.id).selected!;
     assert.deepStrictEqual(o.unblocks.map((r) => r.id), [...opener.opens, ...opener.advances]);
     assert.ok(o.unblocks.every((r) => r.title !== '' && r.state !== undefined));
+  });
+});
+
+suite('dispatchPanelModel buildDispatchView: bead mentions in the reason and the epic capstone (bw-suxd.6)', () => {
+  const mentions = (segments: TextSegment[]) => segments.filter((s) => s.mention !== undefined).map((s) => s.text);
+
+  test("a needs-input bead's why naming another known bead yields a mention segment for it, none for itself, and the segments rejoin to the reason", () => {
+    const why = 'Should bw-r1 land before bw-ask, or wait for bw-nope?';
+    const issues = [...syntheticIssues(), bead('bw-ask', { status: 'in_progress', labels: ['dispatch-needs-input'], parent: 'bw-e1', metadata: { verify: JSON.stringify({ reason: why }) } })];
+    const c = buildDispatchView(deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS), 'bw-ask').selected!;
+    assert.strictEqual(c.state, 'needs-input', 'premise: the bead is needs-input');
+    assert.strictEqual(c.reason, why);
+    assert.deepStrictEqual(mentions(c.reasonText), ['bw-r1'], 'bw-r1 is known; bw-ask is the bead itself; bw-nope resolves nowhere');
+    assert.strictEqual(c.reasonText.map((s) => s.text).join(''), why);
+    const r1 = c.reasonText.find((s) => s.text === 'bw-r1')!.mention!;
+    assert.deepStrictEqual(r1, { title: 'T bw-r1', state: 'ready', session: false, terminal: false, manual: false, epic: false, held: false });
+  });
+
+  test('an epic capstone naming a child yields a segment for it; the epic itself stays plain', () => {
+    const issues = [...syntheticIssues(), bead('bw-e3', { issueType: 'epic', title: 'Gamma', description: 'bw-e3 ships when bw-g1 lands.\nMore.' }), bead('bw-g1', { parent: 'bw-e3' })];
+    const card = buildDispatchView(deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS), undefined).epicMap.find((x) => x.id === 'bw-e3')!;
+    assert.strictEqual(card.capstone, 'bw-e3 ships when bw-g1 lands.');
+    assert.deepStrictEqual(mentions(card.capstoneText), ['bw-g1']);
+    assert.strictEqual(card.capstoneText.map((s) => s.text).join(''), card.capstone);
+  });
+
+  test('a mention of an epic carries the epic flag and no state', () => {
+    const issues = [...syntheticIssues(), bead('bw-e3', { issueType: 'epic', title: 'Gamma', description: 'Follows bw-e2.' })];
+    const card = buildDispatchView(deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS), undefined).epicMap.find((x) => x.id === 'bw-e3')!;
+    assert.deepStrictEqual(card.capstoneText.find((s) => s.text === 'bw-e2')!.mention, { title: 'Beta', session: false, terminal: false, manual: false, epic: true, held: false });
   });
 });
 

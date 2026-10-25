@@ -12,7 +12,7 @@ you can act on: open that bead's verb menu (notably Sling) from where you saw it
 | Any terminal | Ctrl+click a bead id to open its verbs | built (bw-suxd.3) |
 | A session's output document | a link on each bead id (Ctrl+click), to the same verbs | built (bw-suxd.4) |
 | Bead panel (handoff text), Input needed / Send back panel, Ask form | a bordered pill on each bead id; right-click for its verbs | built (bw-suxd.5) |
-| Dispatch page reasons, Peek, epic capstones | the same pills | *(not built, bw-suxd.6)* |
+| Dispatch page reasons, Peek, epic capstones | the same pills | built (bw-suxd.6) |
 | The Claude Code chat panel | see below | *(spike, bw-suxd.7)* |
 
 Every surface calls one core, `src/views/beadMentions.ts` and `src/views/beadVerbPicker.ts`:
@@ -54,7 +54,7 @@ document instead (see "Session output" below).
 - **Never colour alone.** A pill carries a border, not only a colour.
 - **Never your own id.** A card or panel does not pill the id of the bead it is about.
 
-## Webview pills
+## Webview pills (HTML panels)
 
 `linkifyBeadIds(text, resolve, selfId)` (beadMentions.ts) is the one renderer: it escapes the
 text and wraps each id `resolve` knows in a focusable `span.bead-pill` whose
@@ -79,6 +79,22 @@ nothing pilled); the extension passes `resolveBead` over the dispatch store.
 the bead panel's editable form, i.e. `<textarea>`s, whose content is plain text and cannot hold
 a pill. Editable text was taken out of bw-suxd.5's scope by the human (2026-10-21) rather than
 adding a separate read-only rendering of it.
+
+## The Dispatch page
+
+The Preact Dispatch page shows bead free text in three places: the selected bead's reason (`reasonOf`,
+dispatchPanelModel.ts -- for needs-input and failed it is the bead's `why`, the session's question or the verify
+failure) in BeadWhy and in Peek, and each epic card's capstone (the first line of the epic's description) on the epic
+map. The host splits each into segments, `mentionSegments(text, model, selfId)` in dispatchPanelModel.ts
+(`BeadColumn.reasonText`, `EpicCard.capstoneText`; the plain `reason` and `capstone` strings stay), using
+`findBeadMentions` and `resolveBead` over the same model the view is built from. A mention segment carries the
+bead's title, state and flags (session, terminal, manual, epic, held), each written explicitly. The page's
+`Mentions` component (components.tsx) renders a mention as a focusable `span.bead-pill` whose `data-vscode-context`
+is `contextProps` of those flags, and the rest as text. The selected bead's own id in its reason, and an epic's own
+id in its capstone, stay plain. The pill rule in dispatch.css matches `BEAD_PILL_STYLE`.
+
+Why the host splits and the page does not: the page stays dumb (it derives nothing, dispatchPanelModel.ts's header).
+Splitting on the page would mean posting it the whole known-id set and resolving there.
 
 ## Session output: a DocumentLink, not a hover
 

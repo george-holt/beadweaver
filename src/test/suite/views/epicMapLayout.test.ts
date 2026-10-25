@@ -50,6 +50,7 @@ function epicCards() {
     id: `bw-e${String(n).padStart(3, '0')}`,
     title: TITLES[n % TITLES.length],
     capstone: n % 3 === 0 ? 'Capstone: a user-point-of-view demo of the change' : '',
+    capstoneText: n % 3 === 0 ? [{ text: 'Capstone: a user-point-of-view demo of the change' }] : [],
     rank: n + 1,
     stripe: STRIPES[n % STRIPES.length],
     open: 12,

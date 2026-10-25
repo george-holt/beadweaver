@@ -13,6 +13,7 @@ import { PROJECTION_MIN_ELAPSED, WEEK_DURATION_MS, WINDOW_DURATION_MS, elapsedFr
 import { batchOpens } from '../dispatch/model/graph';
 import { poolFromWaitReason, poolHolderFromWaitReason } from '../dispatch/conventions';
 import { VERB_TABLE, stalledLive, verbOffered } from './beadContext';
+import { ResolvedBead, findBeadMentions, resolveBead } from './beadMentions';
 import { DependencyView, buildDependencyView } from './dependencyViewModel';
 import { LanesView, buildLanesView } from './dispatchGraphModel';
 import { MatrixView, buildMatrixView } from './matrixModel';
@@ -159,12 +160,63 @@ export interface EpicLink {
   title: string;
 }
 
+/**
+ * A bead id in free text the page shows (bw-suxd.6, docs/design/bead-mentions.md): what the page needs to render it as
+ * a pill whose context menu gives that bead's verbs. Every flag is explicit, so the pill inherits none of the
+ * enclosing bead's (bw-suxd.1). `state` is unset for an epic or a closed bead.
+ */
+export interface MentionRef {
+  title: string;
+  state?: string;
+  session: boolean;
+  terminal: boolean;
+  manual: boolean;
+  epic: boolean;
+  held: boolean;
+}
+
+/** A run of free text: plain, or one bead id the model knows (`mention` set). The runs rejoin to the whole text. */
+export interface TextSegment {
+  text: string;
+  mention?: MentionRef;
+}
+
+/**
+ * `text` split into plain runs and the ids `resolveBead` finds in `model` (the resolve-only rule), leaving `selfId`, the
+ * bead the text is about, plain (never your own id). Split here so the page needs no id set of its own.
+ */
+export function mentionSegments(text: string, model: DispatchModel, selfId: string): TextSegment[] {
+  const store = { model };
+  const segments: TextSegment[] = [];
+  let at = 0;
+  for (const m of findBeadMentions(text, (id) => id !== selfId && resolveBead(store, id).kind !== 'unknown')) {
+    if (m.start > at) {
+      segments.push({ text: text.slice(at, m.start) });
+    }
+    const r = resolveBead(store, m.id) as Exclude<ResolvedBead, { kind: 'unknown' }>;
+    segments.push({
+      text: m.id,
+      mention:
+        r.kind === 'open'
+          ? { title: r.title, state: r.state, session: r.session, terminal: r.terminal, manual: r.manual, epic: false, held: r.held }
+          : { title: r.title, session: false, terminal: false, manual: false, epic: r.kind === 'epic', held: false },
+    });
+    at = m.end;
+  }
+  if (at < text.length) {
+    segments.push({ text: text.slice(at) });
+  }
+  return segments;
+}
+
 /** One epic-map card: the epic's mini dispatch bar and the epics it waits on or holds up. */
 export interface EpicCard {
   id: string;
   title: string;
   /** The first line of the epic's description; empty when it has none. */
   capstone: string;
+  /** `capstone` as mention segments (bw-suxd.6): the epic's own id stays plain. */
+  capstoneText: TextSegment[];
   rank: number;
   stripe: Stripe;
   /** Open work items. */
@@ -265,6 +317,8 @@ export interface BeadColumn {
   stalled?: true;
   gates: Array<{ gate: GateName; ok: boolean; detail?: string }>;
   reason: string;
+  /** `reason` as mention segments (bw-suxd.6): the bead's own id stays plain. */
+  reasonText: TextSegment[];
   unblockPath: Array<{ group: UnblockGroup; beads: Array<{ id: string; title: string; state: DispatchState; fix?: string }> }>;
   actions: PanelAction[];
   /** rev-4 §3 Peek: the attention level, the session it records, and its two neighbour columns. */
@@ -690,7 +744,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     },
     nowView,
     ids: model.items.map((i) => i.id),
-    selected: selectedId === undefined ? undefined : column(items.get(selectedId), items, rankOf),
+    selected: selectedId === undefined ? undefined : column(items.get(selectedId), items, rankOf, model),
   };
 }
 
@@ -722,6 +776,7 @@ function epicCards(model: DispatchModel, epics: readonly EpicRow[]): EpicCard[] 
       id: e.id,
       title: e.title,
       capstone: e.capstone,
+      capstoneText: mentionSegments(e.capstone, model, e.id),
       rank: epics[n].rank,
       stripe: epics[n].stripe,
       open: e.open,
@@ -733,10 +788,11 @@ function epicCards(model: DispatchModel, epics: readonly EpicRow[]): EpicCard[] 
   });
 }
 
-function column(item: DispatchItem | undefined, items: ReadonlyMap<string, DispatchItem>, rankOf: ReadonlyMap<string, number>): BeadColumn | undefined {
+function column(item: DispatchItem | undefined, items: ReadonlyMap<string, DispatchItem>, rankOf: ReadonlyMap<string, number>, model: DispatchModel): BeadColumn | undefined {
   if (!item) {
     return undefined;
   }
+  const reason = reasonOf(item, rankOf.get(item.id));
   return {
     id: item.id,
     title: item.title,
@@ -758,7 +814,8 @@ function column(item: DispatchItem | undefined, items: ReadonlyMap<string, Dispa
     ...(item.endedNoHandoff ? { ended: true as const } : {}),
     ...(stalledLive(item) ? { stalled: true as const } : {}),
     gates: item.gates,
-    reason: reasonOf(item, rankOf.get(item.id)),
+    reason,
+    reasonText: mentionSegments(reason, model, item.id),
     unblockPath: unblockPath(item, items),
     actions: actionsOf(item),
     attention: item.attention,

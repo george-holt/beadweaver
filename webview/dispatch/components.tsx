@@ -9,6 +9,7 @@ import type {
   EpicLink,
   EpicRow,
   PeekRef,
+  TextSegment,
 } from '../../src/views/dispatchPanelModel';
 import type { Attention, Group } from '../../src/dispatch/model/dispatch';
 import type { PriorityGroup, Rect } from '../../src/dispatch/model/epicReorder';
@@ -37,6 +38,27 @@ export function HeaderLockup({ working }: { working: boolean }) {
 }
 
 type Select = (id: string) => void;
+
+/**
+ * Free text the host split into mention segments (bw-suxd.6, docs/design/bead-mentions.md): each mention a focusable
+ * pill whose context carries every flag explicitly, so right-click gives that bead's verbs and none of the enclosing
+ * element's; the rest plain text.
+ */
+function Mentions({ segments }: { segments: TextSegment[] }) {
+  return (
+    <>
+      {segments.map(({ text, mention: m }, n) =>
+        m ? (
+          <span key={n} class="bead-pill" tabindex={0} title={`${m.title} -- right-click for its verbs`} {...contextProps(text, m.state, m.session ? text : undefined, m.terminal, m.manual, m.epic, m.held)}>
+            {text}
+          </span>
+        ) : (
+          text
+        ),
+      )}
+    </>
+  );
+}
 
 /** A session id short enough to fit a bead row's chip without hover (bw-vsnu). */
 const shortSession = (id: string | undefined): string => (id ?? '').slice(0, 8);
@@ -465,7 +487,9 @@ export function BeadWhy({ column, epics, onSelect }: { column: BeadColumn; epics
           ))}
         </div>
       )}
-      <p class="reason">{column.reason}</p>
+      <p class="reason">
+        <Mentions segments={column.reasonText} />
+      </p>
       {column.unblockPath.map((g) => (
         <section key={g.group} class="path">
           <h2>{UNBLOCK_GROUP_LABEL[g.group]}</h2>
@@ -536,7 +560,9 @@ export function Peek({ column, epics, icon, word, onClose, onSelect }: { column:
         {column.id}
         {epic ? ` · ${epic.title}` : ''} · P{column.priority}
       </p>
-      <p class="reason">{column.reason}</p>
+      <p class="reason">
+        <Mentions segments={column.reasonText} />
+      </p>
       {column.session !== undefined && (
         <p class="meta peek-session">
           <span class="codicon codicon-terminal" aria-hidden="true" /> Session {column.session.slice(0, 8)}
@@ -587,7 +613,11 @@ export function EpicMap({ cards, filter, onFilter, onOpen }: { cards: EpicCard[]
                     <span class="id">{c.id}</span> {c.title}
                   </span>
                 </span>
-                {c.capstone && <span class="capstone">{c.capstone}</span>}
+                {c.capstone && (
+                  <span class="capstone">
+                    <Mentions segments={c.capstoneText} />
+                  </span>
+                )}
                 {segments.every((s) => s.n === 0) ? (
                   <p class="bar-empty">No open beads</p>
                 ) : (

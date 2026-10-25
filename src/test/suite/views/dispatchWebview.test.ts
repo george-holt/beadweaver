@@ -8,6 +8,9 @@ import { h } from 'preact';
 const render = require('preact-render-to-string') as (vnode: unknown) => string;
 import { PEEK_W, cardKeyAction, isInput, nextPeek, peekOnScreen, peekPlacement } from '../../../views/dispatchPeek';
 import { CARD_W, LANE_COLUMN_X } from '../../../views/dispatchGraphModel';
+import { buildDispatchView } from '../../../views/dispatchPanelModel';
+import { deriveDispatch } from '../../../dispatch/model/dispatch';
+import { LIVE_SESSIONS, NOW, bead, syntheticIssues } from '../dispatch/model/fixture';
 
 /** The repo root, from `out/test/suite/views/`. */
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
@@ -626,35 +629,35 @@ suite('the dispatcher ledger: no Sessions used/limit chip (bw-hxxz)', () => {
   });
 });
 
-suite('Dispatch header lockup (bw-ctkn.3: the small lockup, animated while any session is working)', () => {
-  /**
-   * Compiles `components.tsx` to an in-memory CommonJS module and loads it, resolving bare imports
-   * (preact, preact/hooks) from the repo's real node_modules -- the same approach beadweaverMark.test.ts
-   * uses for BeadweaverMark.tsx, since webview/ sits outside this program's `rootDir` (src/) and a static
-   * `import` of it would fail tsc with TS6059.
-   */
-  function loadComponents(): any {
-    const entryFile = path.join(PAGE, 'components.tsx');
-    const result = esbuildLib.buildSync({
-      entryPoints: [entryFile],
-      bundle: true,
-      write: false,
-      format: 'cjs',
-      platform: 'node',
-      jsx: 'automatic',
-      jsxImportSource: 'preact',
-      external: ['preact', 'preact/hooks', 'preact/jsx-runtime'],
-      loader: { '.css': 'empty' },
-      logLevel: 'silent',
-    });
-    const code = result.outputFiles[0].text;
-    const mod = new Module(entryFile, undefined);
-    mod.filename = entryFile;
-    (mod as any).paths = (Module as any)._nodeModulePaths(path.dirname(entryFile));
-    (mod as any)._compile(code, entryFile);
-    return mod.exports;
-  }
+/**
+ * Compiles `components.tsx` to an in-memory CommonJS module and loads it, resolving bare imports
+ * (preact, preact/hooks) from the repo's real node_modules -- the same approach beadweaverMark.test.ts
+ * uses for BeadweaverMark.tsx, since webview/ sits outside this program's `rootDir` (src/) and a static
+ * `import` of it would fail tsc with TS6059.
+ */
+function loadComponents(): any {
+  const entryFile = path.join(PAGE, 'components.tsx');
+  const result = esbuildLib.buildSync({
+    entryPoints: [entryFile],
+    bundle: true,
+    write: false,
+    format: 'cjs',
+    platform: 'node',
+    jsx: 'automatic',
+    jsxImportSource: 'preact',
+    external: ['preact', 'preact/hooks', 'preact/jsx-runtime'],
+    loader: { '.css': 'empty' },
+    logLevel: 'silent',
+  });
+  const code = result.outputFiles[0].text;
+  const mod = new Module(entryFile, undefined);
+  mod.filename = entryFile;
+  (mod as any).paths = (Module as any)._nodeModulePaths(path.dirname(entryFile));
+  (mod as any)._compile(code, entryFile);
+  return mod.exports;
+}
 
+suite('Dispatch header lockup (bw-ctkn.3: the small lockup, animated while any session is working)', () => {
   const { HeaderLockup } = loadComponents();
 
   test('renders a 24px BeadweaverMark and the "BeadWeaver" wordmark, idle and working', () => {
@@ -692,5 +695,53 @@ suite("crossEpicStubs: the graph wires hover and the selection path into the cro
     const src = tsx();
     assert.match(src, /const \[hovered, setHovered\] = useState<string \| undefined>\(undefined\);/);
     assert.match(src, /onHover=\{setHovered\}/, 'the Card is the only thing that sets hovered');
+  });
+});
+
+suite('dispatchWebview, the Dispatch page: bead mentions as pills in the reason, Peek and the epic capstone (bw-suxd.6)', () => {
+  const { BeadWhy, Peek, EpicMap } = loadComponents();
+  const why = 'Should bw-r1 land before bw-ask?';
+  const issues = [
+    ...syntheticIssues(),
+    bead('bw-ask', { status: 'in_progress', labels: ['dispatch-needs-input'], parent: 'bw-e1', metadata: { verify: JSON.stringify({ reason: why }) } }),
+    bead('bw-e3', { issueType: 'epic', title: 'Gamma', description: 'Ships when bw-g1 lands.' }),
+    bead('bw-g1', { parent: 'bw-e3' }),
+  ];
+  const view = buildDispatchView(deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, { rankMode: 'epic', cap: 3, gateLabels: [], staleAfterDays: 5 }), 'bw-ask');
+  const noop = () => undefined;
+  /** Each pill's text and its parsed `data-vscode-context`, from a rendered page. */
+  const pills = (html: string) =>
+    [...html.matchAll(/<span class="bead-pill" tabindex="0"[^>]*?data-vscode-context="([^"]*)"[^>]*>([^<]*)<\/span>/g)].map((m) => ({ text: m[2], context: JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&')) }));
+  const explicit = (id: string, beadState: string, beadEpic: boolean) => ({
+    webviewSection: 'bead',
+    id,
+    beadState,
+    beadSession: false,
+    beadTerminal: false,
+    beadManual: false,
+    beadEpic,
+    beadHeld: false,
+    beadEnded: false,
+    beadStalled: false,
+    preventDefaultContextMenuItems: true,
+  });
+
+  test("BeadWhy and Peek pill the other bead the reason names, with every flag explicit, and leave the bead's own id plain", () => {
+    for (const html of [render(h(BeadWhy, { column: view.selected, epics: view.epics, onSelect: noop })), render(h(Peek, { column: view.selected, epics: view.epics, icon: 'question', word: 'Waiting on you', onClose: noop, onSelect: noop }))]) {
+      assert.deepStrictEqual(pills(html), [{ text: 'bw-r1', context: explicit('bw-r1', 'ready', false) }]);
+      assert.match(html, /<p class="reason">Should <span class="bead-pill"[^>]*>bw-r1<\/span> land before bw-ask\?<\/p>/);
+    }
+  });
+
+  test("an epic card's capstone pills the child it names", () => {
+    const html = render(h(EpicMap, { cards: view.epicMap, filter: 'all', onFilter: noop, onOpen: noop }));
+    assert.match(html, /<span class="capstone">Ships when <span class="bead-pill"[^>]*>bw-g1<\/span> lands\.<\/span>/);
+    assert.ok(pills(html).some((p) => p.text === 'bw-g1' && JSON.stringify(p.context) === JSON.stringify(explicit('bw-g1', 'ready', false))));
+  });
+
+  test("dispatch.css gives .bead-pill the shared pill look: a border, a rounded shape and a focus ring (never colour alone)", () => {
+    const sheet = css();
+    assert.match(sheet, /\.bead-pill \{[^}]*border: 1px solid var\(--vscode-textLink-foreground\);[^}]*border-radius: var\(--r-chip\);/);
+    assert.match(sheet, /\.bead-pill:focus \{[^}]*outline: 1px solid var\(--vscode-focusBorder\);/);
   });
 });

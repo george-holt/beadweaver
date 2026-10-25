@@ -799,6 +799,23 @@ ul {
   margin: 0 0 8px;
 }
 
+/* A bead id in the reason, Peek or an epic capstone (bw-suxd.6): the same look as the panels' pill (BEAD_PILL_STYLE, html.ts). */
+.bead-pill {
+  display: inline-block;
+  padding: 0 5px;
+  border: 1px solid var(--vscode-textLink-foreground);
+  border-radius: var(--r-chip);
+  color: var(--vscode-textLink-foreground);
+  font-style: normal;
+  white-space: nowrap;
+  cursor: context-menu;
+}
+
+.bead-pill:focus {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
 .path {
   margin-bottom: 10px;
   padding-left: 8px;
