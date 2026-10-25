@@ -1,0 +1,99 @@
+'use strict';
+
+// The explainer film's demo workspace (bw-zdzd.2): Dale's (scripts/demo/dale/seed.js) -- one draft epic with a
+// "Customer value:" first paragraph, three draft children, one [review] criterion, nothing else ready, a session cap
+// of 2 and the dispatch policy acknowledged -- plus seeded cost data on the bead the film merges, so its decision
+// screen's Bill shows tokens and dollars (scripted demo sessions record none: docs/demos/flagship-dale/script.md).
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const Module = require('node:module');
+const { execFileSync } = require('node:child_process');
+
+const { BD } = require('../../seed-bw-demo.js');
+const { tempWorkspace } = require('../../temp-workspace.js');
+const { createExplainerWorkspace, writeExplainerProfile, readGlobalState, POLICY_ACK_KEY, EPIC_ID, MERGE_BEAD, SEEDED_USAGE } = require('./seed.js');
+
+const bdJson = (cwd, ...args) => JSON.parse(execFileSync(BD, [...args, '--json'], { cwd, encoding: 'utf8' }));
+
+/** src/views/decisionHtml.ts, bundled in memory by esbuild (no out/ build needed): the decision screen's own code. */
+function loadDecisionHtml() {
+  const root = path.join(__dirname, '..', '..', '..');
+  const { outputFiles } = require('esbuild').buildSync({
+    entryPoints: [path.join(root, 'src', 'views', 'decisionHtml.ts')],
+    bundle: true,
+    platform: 'node',
+    format: 'cjs',
+    target: 'node20',
+    external: ['vscode'],
+    write: false,
+  });
+  const m = new Module(path.join(root, 'decisionHtml.bundle.js'));
+  m.paths = Module._nodeModulePaths(root);
+  m._compile(outputFiles[0].text, m.id);
+  return m.exports;
+}
+
+let ws;
+test.before(() => {
+  ws = createExplainerWorkspace();
+});
+test.after(() => {
+  try {
+    ws?.cleanup();
+  } catch (e) {
+    // A just-exited bd/dolt child can still hold the directory on Windows (EBUSY), as in Dale's seed test;
+    // scripts/sweep-temp.js removes what this leaves.
+    console.error(`could not remove ${ws.root}: ${e.message}`);
+  }
+});
+
+test('the explainer workspace has Dale\'s beads: one Customer-value epic, three draft children, one [review] criterion, nothing ready', () => {
+  // The dispatcher's Sling skips anything labelled draft, so "bd ready empty" reads as no non-draft bead ready
+  // (the human's reading of the same criterion for Dale, bw-dbjw.3); plain bd ready lists only drafts.
+  assert.deepStrictEqual(bdJson(ws.path, 'ready', '--exclude-label', 'draft', '--limit', '0'), []);
+  for (const b of bdJson(ws.path, 'ready', '--limit', '0')) assert.ok(b.labels.includes('draft'), `${b.id} is ready but not a draft`);
+
+  const all = bdJson(ws.path, 'list', '--all', '--limit', '0');
+  const epics = all.filter((b) => b.issue_type === 'epic');
+  assert.deepStrictEqual(epics.map((e) => e.id), [EPIC_ID]);
+  assert.match(bdJson(ws.path, 'show', EPIC_ID)[0].description, /^Customer value: /);
+
+  const children = all.filter((b) => b.id !== EPIC_ID).map((c) => bdJson(ws.path, 'show', c.id)[0]);
+  assert.strictEqual(children.length, 3);
+  for (const c of children) {
+    assert.strictEqual(c.parent, EPIC_ID, `${c.id} is under the epic`);
+    assert.ok(c.labels.includes('draft'), `${c.id} is a draft`);
+  }
+  const criteria = children.flatMap((c) => c.acceptance_criteria.split('\n').filter((l) => l.trim()));
+  assert.strictEqual(criteria.filter((l) => /^\s*(\d+\.\s*)?\[review\]/.test(l)).length, 1, 'exactly one [review] criterion');
+  assert.ok(children.find((c) => c.id === MERGE_BEAD).acceptance_criteria.includes('[review]'), 'the merged bead is the [review] one');
+});
+
+test('the explainer profile caps sessions at 2 and records the dispatch policy as acknowledged', () => {
+  const scratch = tempWorkspace('bw-explainer-profile-');
+  const profile = path.join(scratch, 'profile');
+  const home = path.join(scratch, 'home');
+  writeExplainerProfile(profile, { home, workspace: path.join(scratch, 'bw-demo') });
+
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(profile, 'User', 'settings.json'), 'utf8'))['beadweaver.lite.maxSessions'], 2);
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(home, 'projects', 'bw-demo.json'), 'utf8')).sessionCap, 2);
+  assert.strictEqual(readGlobalState(profile)[POLICY_ACK_KEY], true);
+});
+
+test('the decision screen for the bead the film merges shows a non-zero token and dollar total in its Bill', () => {
+  const { billSection } = loadDecisionHtml();
+  // The decision screen's Issue is bd show's JSON through bdBackend.ts toIssue, which passes metadata and notes --
+  // all the Bill reads (src/dispatch/bill.ts billOf) -- through unchanged.
+  const issue = bdJson(ws.path, 'show', MERGE_BEAD)[0];
+  const html = billSection(issue);
+
+  const cost = /<span class="bill-label">Cost<\/span><span class="bill-value">\$([\d.]+)<\/span>/.exec(html);
+  const tokens = /<span class="bill-label">Tokens<\/span><span class="bill-value">([\d,]+)<\/span>/.exec(html);
+  assert.ok(cost && tokens, `the Bill has Cost and Tokens rows: ${html}`);
+  assert.ok(Number(cost[1]) > 0, `dollars ${cost[1]}`);
+  assert.ok(Number(tokens[1].replace(/,/g, '')) > 0, `tokens ${tokens[1]}`);
+  assert.strictEqual(cost[1], SEEDED_USAGE.total_cost_usd.toFixed(2), 'the dollars are the seeded ones');
+});

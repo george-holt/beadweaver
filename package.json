@@ -1365,6 +1365,7 @@
     "demo:promote": "npm run compile && npm run compile:demo && node scripts/demo/run-promote-demo.js",
     "demo:flagship": "npm run compile && npm run compile:tests && node scripts/demo/run-flagship-demo.js",
     "demo:dale-seed": "node scripts/demo/dale/seed.js",
+    "demo:explainer-seed": "node scripts/demo/explainer/seed.js",
     "demo:dale": "npm run compile && npm run compile:tests && node scripts/demo/dale/run.js",
     "demo:logo": "npm run compile && npm run compile:demo && node scripts/demo/run-logo-demo.js",
     "spike:reload": "npm run compile && npm run compile:tests && node scripts/spike/run-reload-spike.js",
