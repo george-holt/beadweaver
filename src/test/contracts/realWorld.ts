@@ -26,10 +26,25 @@ function removeTree(dir: string): void {
 }
 
 function commitIn(cwd: string, file: string, content: string): string {
+  fs.mkdirSync(path.dirname(path.join(cwd, file)), { recursive: true });
   fs.writeFileSync(path.join(cwd, file), content);
   git(cwd, 'add', file);
   git(cwd, 'commit', '-q', '-m', `add ${file}`);
   return git(cwd, 'rev-parse', 'HEAD');
+}
+
+/** This repo's own kit installer (bw-jbnb.4), copied into the scratch repo so the contract runs the real script. */
+const INSTALL_SCRIPT = path.resolve(__dirname, '../../../scripts/kit/install.js');
+
+/** `node <args>` in `cwd`, as the queue's own land runs it (the host's own binary in node mode). */
+function node(cwd: string, ...args: string[]): { ok: boolean; output: string } {
+  try {
+    const output = execFileSync(process.execPath, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+    return { ok: true, output };
+  } catch (e) {
+    const err = e as { stdout?: string; stderr?: string; message: string };
+    return { ok: false, output: `${err.stdout ?? ''}${err.stderr ?? ''}` || err.message };
+  }
 }
 
 /** The scratch repo: `main` with a local bare `origin`; bead worktrees live in .beads/worktrees like the launcher's. */
@@ -128,6 +143,31 @@ export function realWorld(): BatchContractWorld {
     rejectPushesToMain() {
       const hook = path.join(origin, 'hooks', 'pre-receive');
       fs.writeFileSync(hook, '#!/bin/sh\nwhile read old new ref; do [ "$ref" = refs/heads/main ] && exit 1; done\nexit 0\n', { mode: 0o755 });
+    },
+    installKitTooling() {
+      fs.mkdirSync(path.join(repo, 'scripts', 'kit'), { recursive: true });
+      fs.copyFileSync(INSTALL_SCRIPT, path.join(repo, 'scripts', 'kit', 'install.js'));
+      commitIn(repo, 'kit/README.md', 'kit v1');
+      const installed = node(repo, 'scripts/kit/install.js', '.');
+      if (!installed.ok) {
+        throw new Error(`installing the kit into the scratch repo failed: ${installed.output}`);
+      }
+      git(repo, 'add', '-A');
+      git(repo, 'commit', '-q', '-m', 'install the kit');
+      git(repo, 'push', '-q', 'origin', 'main');
+    },
+    kitCheck() {
+      const at = fs.mkdtempSync(path.join(root, 'kit-check-'));
+      git(repo, 'worktree', 'add', '-q', '--detach', at, git(origin, 'rev-parse', 'main'));
+      try {
+        return node(at, 'scripts/kit/install.js', '.', '--check');
+      } finally {
+        git(repo, 'worktree', 'remove', '--force', at);
+      }
+    },
+    breakKitInstall(error) {
+      commitIn(repo, 'scripts/kit/install.js', `console.error(${JSON.stringify(error)});\nprocess.exit(1);\n`);
+      git(repo, 'push', '-q', 'origin', 'main');
     },
     dispose: () => removeTree(root),
   };

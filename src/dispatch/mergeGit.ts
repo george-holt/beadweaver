@@ -51,6 +51,29 @@ async function must(cwd: string, args: string[]): Promise<string> {
 
 const exists = (p: string): Promise<boolean> => fs.stat(p).then(() => true, () => false);
 
+/** The kit's installer, relative to a checkout (bw-jbnb.4): `land` runs the squashed tree's own copy. */
+const KIT_INSTALL_SCRIPT = 'scripts/kit/install.js';
+const KIT_INSTALL_TIMEOUT_MS = 120000;
+
+/** Runs a node script with the host's own binary (Electron in node mode inside the extension host); never rejects. */
+function runNode(cwd: string, args: string[]): Promise<{ code: number; output: string }> {
+  return new Promise((resolve) => {
+    execFile(
+      process.execPath,
+      args,
+      { cwd, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, maxBuffer: 16 * 1024 * 1024, timeout: KIT_INSTALL_TIMEOUT_MS, windowsHide: true },
+      (err, stdout, stderr) => {
+        const output = `${stderr}${stdout}`.trim();
+        if (!err) {
+          resolve({ code: 0, output });
+        } else {
+          resolve({ code: typeof err.code === 'number' ? err.code : -1, output: output || err.message });
+        }
+      },
+    );
+  });
+}
+
 /*
  * Tracked tool-config paths a local agent/tool (e.g. the Codex CLI) rewrites in place on every
  * run without ever committing the change (bw-ftbk: every worktree's .codex/config.toml carries
@@ -226,8 +249,14 @@ export function gitQueueGit(
         }
         await must(dir, ['commit', '-q', '-m', message]);
         const commit = await must(dir, ['rev-parse', 'HEAD']);
+        const kit = await reinstallKit(commit, message.split('\n')[0]);
+        if (!kit.ok) {
+          return { ok: false, kitInstall: true, reason: kit.reason };
+        }
+        const tip = kit.kitCommit ?? commit;
+        const landed = kit.kitCommit === undefined ? { commit } : { commit, kitCommit: kit.kitCommit };
         if (await hasOrigin()) {
-          const push = await run(dir, ['push', 'origin', `${commit}:refs/heads/${mainRef}`]);
+          const push = await run(dir, ['push', 'origin', `${tip}:refs/heads/${mainRef}`]);
           if (push.code !== 0) {
             return { ok: false, reason: `push of ${mainRef} failed: ${push.stderr}` };
           }
@@ -237,14 +266,43 @@ export function gitQueueGit(
         // refused fast-forward (e.g. a dirty file the commit touches) is a warning, not a failure (bw-upxw).
         const head = await run(repo, ['symbolic-ref', '-q', 'HEAD']);
         if (head.stdout === `refs/heads/${mainRef}`) {
-          const ff = await run(repo, ['merge', '--ff-only', commit]);
+          const ff = await run(repo, ['merge', '--ff-only', tip]);
           if (ff.code !== 0) {
-            return { ok: true, commit, warning: `origin is ahead; local main checkout has local changes (${ff.stderr || ff.stdout})` };
+            return { ok: true, ...landed, warning: `origin is ahead; local main checkout has local changes (${ff.stderr || ff.stdout})` };
           }
         } else {
-          await must(repo, ['update-ref', `refs/heads/${mainRef}`, commit]);
+          await must(repo, ['update-ref', `refs/heads/${mainRef}`, tip]);
         }
-        return { ok: true, commit };
+        return { ok: true, ...landed };
+      }
+
+      /**
+       * bw-jbnb.4 (QueueGit.land's own doc): a squash that changed `kit/`, in a tree that has the kit's installer,
+       * gets the kit installed and committed on top, then must pass `--check`. Run with the host's own binary in
+       * node mode, so it needs no `node` on PATH. `kitCommit` is undefined when nothing needed installing.
+       */
+      async function reinstallKit(commit: string, subject: string): Promise<{ ok: true; kitCommit?: string } | { ok: false; reason: string }> {
+        const changed = await run(dir, ['diff', '--name-only', `${commit}^`, commit, '--', 'kit/']);
+        if (changed.code !== 0) {
+          return { ok: false, reason: `listing the squash's kit/ changes failed: ${changed.stderr || `exit ${changed.code}`}` };
+        }
+        if (changed.stdout === '' || !(await exists(path.join(dir, KIT_INSTALL_SCRIPT)))) {
+          return { ok: true };
+        }
+        const install = await runNode(dir, [KIT_INSTALL_SCRIPT, '.']);
+        if (install.code !== 0) {
+          return { ok: false, reason: `node ${KIT_INSTALL_SCRIPT} exited ${install.code}: ${install.output}` };
+        }
+        await must(dir, ['add', '-A']);
+        if ((await run(dir, ['diff', '--cached', '--quiet'])).code !== 0) {
+          await must(dir, ['commit', '-q', '-m', `Reinstall the kit after ${subject}`]);
+        }
+        const check = await runNode(dir, [KIT_INSTALL_SCRIPT, '.', '--check']);
+        if (check.code !== 0) {
+          return { ok: false, reason: `node ${KIT_INSTALL_SCRIPT} --check still reports drift after the reinstall: ${check.output}` };
+        }
+        const head = await must(dir, ['rev-parse', 'HEAD']);
+        return head === commit ? { ok: true } : { ok: true, kitCommit: head };
       }
     },
 

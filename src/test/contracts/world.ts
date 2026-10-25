@@ -50,6 +50,15 @@ export interface ContractWorld {
   strayExists(file: string): boolean;
   /** From now on origin refuses pushes to main. */
   rejectPushesToMain(): void;
+  /**
+   * Main (local and origin) gets the kit's tooling (bw-jbnb.4): a `kit/` source dir, `scripts/kit/install.js`, and
+   * an install of the one into `.claude/` committed on top, so main's tip passes `install.js --check`.
+   */
+  installKitTooling(): void;
+  /** Whether origin main's tip passes `install.js --check` (its own copy of the script), with what it printed. */
+  kitCheck(): { ok: boolean; output: string };
+  /** A commit on main replacing `scripts/kit/install.js` with one that prints `error` and fails. */
+  breakKitInstall(error: string): void;
   dispose(): void;
 }
 

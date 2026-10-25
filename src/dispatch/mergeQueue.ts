@@ -60,7 +60,12 @@ export function withOverride(result: VerifyResult, overridden: readonly string[]
 
 export type QueueBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'close'>;
 
-export type LandResult = { ok: true; commit: string; warning?: string } | { ok: false; reason: string };
+/**
+ * `commit` is the squash itself. `kitCommit` (bw-jbnb.4) is the reinstall commit on top of it, present exactly when
+ * the squash touched `kit/`: main's tip is then `kitCommit`. `kitInstall: true` on a failure means the squash went
+ * through but reinstalling the kit (or its `--check`) failed, so nothing was pushed; `reason` carries its output.
+ */
+export type LandResult = { ok: true; commit: string; kitCommit?: string; warning?: string } | { ok: false; reason: string; kitInstall?: true };
 
 /**
  * `rebaseOntoMain`'s outcome (bw-hvjk). `ok: false` with a non-empty `conflicts` means the rebase is left paused
@@ -77,6 +82,13 @@ export interface QueueGit {
    * then fails (e.g. a dirty file the commit touches refuses a fast-forward), that is `ok: true` with a
    * `warning` describing it, never `ok: false` — the bead is not reverted by a local-only failure. The same
    * holds for failing to delete its own temporary checkout afterward (bw-vwgq.6): a warning, never a throw.
+   *
+   * The installed kit never falls behind `kit/` (bw-jbnb.4): when the squash changes a path under `kit/` and the
+   * squashed tree has `scripts/kit/install.js`, that script installs the kit into the squash checkout, whatever it
+   * changed is committed on top of the squash (a second commit, so `.claude/kit/VERSION` -- the last commit that
+   * touched `kit/` -- names the squash and stays true), `install.js --check` must then pass, and only then is
+   * anything pushed. Either failing is `ok: false` with `kitInstall: true`, main untouched. Any other squash runs no
+   * install.
    */
   land(branch: string, message: string): Promise<LandResult>;
   isOnMain(commit: string): Promise<boolean>;
@@ -535,6 +547,8 @@ export class MergeQueue {
    *   own worktree (at most once per call) and, on success, re-verified before `land` is tried again -- the
    *   rebased tip is what verify checks, not the pre-rebase one. A rebase that itself conflicts, or a rebased tip
    *   whose tests fail, goes back to the bead's own session (`integrate`, bw-eptd.8): `outcome` is where it went.
+   * - A kit reinstall that failed (bw-jbnb.4, `kitInstall`): Stuck at once with the install's own error, never
+   *   retried -- the same squash would fail the same way -- and `main` untouched.
    * - Anything else (a fetch failure, an empty squash): `landed: false` with the reason, `main` untouched.
    */
   private async landWithRecovery(
@@ -568,6 +582,16 @@ export class MergeQueue {
         continue; // land again on the rebased tip
       }
       await this.deps.events?.record(id, { kind: 'step', step: 'squash', edge: 'ended', outcome: 'passed' });
+      // The kit reinstall (bw-jbnb.4) runs inside the same call, between the squash and the push.
+      if (!land.ok && land.kitInstall) {
+        await this.deps.events?.record(id, { kind: 'step', step: 'reinstall-kit', edge: 'started' });
+        await this.deps.events?.record(id, { kind: 'step', step: 'reinstall-kit', edge: 'ended', outcome: 'failed', detail: boundReason(land.reason) });
+        return { outcome: await this.stuck(issue, `kit reinstall failed for ${id}, nothing was merged: ${land.reason}`) };
+      }
+      if (land.ok && land.kitCommit !== undefined) {
+        await this.deps.events?.record(id, { kind: 'step', step: 'reinstall-kit', edge: 'started' });
+        await this.deps.events?.record(id, { kind: 'step', step: 'reinstall-kit', edge: 'ended', outcome: 'passed' });
+      }
       await this.deps.events?.record(id, { kind: 'step', step: 'push', edge: 'started' });
       if (land.ok) {
         await this.deps.events?.record(id, { kind: 'step', step: 'push', edge: 'ended', outcome: 'passed' });

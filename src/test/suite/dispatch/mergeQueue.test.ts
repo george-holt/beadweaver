@@ -686,6 +686,65 @@ suite('MergeQueue (in-memory repo)', () => {
     });
   });
 
+  suite('bw-jbnb.4: the merge queue reinstalls the kit when a landed change touches kit/', () => {
+    test('reinstalls the kit: after landing a bead whose diff touches kit/, main\'s tip passes install.js --check', async () => {
+      repo.installKitTooling();
+      const { dir: wt } = repo.makeBead('bw-k', 'kit/hooks/new-guard.js', 'guard v2');
+      const recorded: Array<[string, BeadEvent]> = [];
+      const backend = memoryBackend([bead('bw-k', wt)]);
+      const queue = new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, events: { record: async (id, e) => void recorded.push([id, e]) } });
+      const out = await queue.process([...backend.all.values()]);
+
+      assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
+      const check = repo.kitCheck();
+      assert.ok(check.ok, check.output);
+      const done = backend.all.get('bw-k') as Issue;
+      assert.strictEqual(repo.parentOf(repo.mainSha()), done.metadata?.[META_MERGED_COMMIT], 'merged_commit is the squash; the reinstall sits on top of it');
+      assert.strictEqual(repo.originMainSha(), repo.mainSha(), 'both pushed');
+      assert.strictEqual(done.status, 'closed');
+      assert.deepStrictEqual(
+        recorded.filter(([, e]) => e.kind === 'step' && e.step === 'reinstall-kit').map(([, e]) => e),
+        [
+          { kind: 'step', step: 'reinstall-kit', edge: 'started' },
+          { kind: 'step', step: 'reinstall-kit', edge: 'ended', outcome: 'passed' },
+        ],
+      );
+    });
+
+    test('reinstalls the kit only for a kit/ change: landing a bead that does not touch kit/ runs no install', async () => {
+      repo.installKitTooling();
+      const before = repo.mainCommitCount();
+      const { dir: wt } = repo.makeBead('bw-n', 'n.txt');
+      const recorded: Array<[string, BeadEvent]> = [];
+      const backend = memoryBackend([bead('bw-n', wt)]);
+      const queue = new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, events: { record: async (id, e) => void recorded.push([id, e]) } });
+      const out = await queue.process([...backend.all.values()]);
+
+      assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
+      assert.strictEqual(repo.mainCommitCount(), before + 1, 'the squash alone');
+      assert.strictEqual((backend.all.get('bw-n') as Issue).metadata?.[META_MERGED_COMMIT], repo.mainSha());
+      assert.deepStrictEqual(recorded.filter(([, e]) => e.kind === 'step' && e.step === 'reinstall-kit'), []);
+    });
+
+    test('reinstalls the kit or nothing: a failing install sends the bead to Stuck with the install error as failure_reason, main unchanged', async () => {
+      repo.installKitTooling();
+      repo.breakKitInstall('install exploded: settings.json is not JSON');
+      const { dir: wt } = repo.makeBead('bw-f', 'kit/hooks/new-guard.js', 'guard v2');
+      const before = repo.mainSha();
+      const backend = memoryBackend([bead('bw-f', wt)]);
+      const out = await queueFor(backend).process([...backend.all.values()]);
+
+      assert.strictEqual(out[0].kind, 'stuck', JSON.stringify(out[0]));
+      const b = backend.all.get('bw-f') as Issue;
+      assert.match(String(b.metadata?.[META_FAILURE_REASON]), /^kit reinstall failed for bw-f, nothing was merged: .*install exploded: settings\.json is not JSON/s);
+      assert.deepStrictEqual(b.labels, ['dispatch-waiting']);
+      assert.strictEqual(b.metadata?.[META_MERGED_COMMIT], undefined);
+      assert.strictEqual(repo.mainSha(), before, 'main unchanged');
+      assert.strictEqual(repo.originMainSha(), before, 'origin unchanged');
+      assert.ok(repo.folderExists(wt), 'worktree kept');
+    });
+  });
+
   suite('bw-eptd.8: a conflict or a post-rebase test failure goes to the bead\'s own session', () => {
     const sentTo = () => {
       const calls: Array<{ id: string; failure: IntegrationFailure }> = [];

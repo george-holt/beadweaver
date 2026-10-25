@@ -231,6 +231,50 @@ export const queueGitScenarios: ContractScenario[] = [
     },
   },
   {
+    title: 'land of a branch that touches kit/ reinstalls the kit in a commit on top of the squash, so main\'s tip passes install.js --check (bw-jbnb.4)',
+    run: async (w) => {
+      w.installKitTooling();
+      const { branch } = w.makeBead('bw-k', 'kit/hooks/new-guard.js', 'guard v2');
+      const r = await w.git.land(branch, 'Title (bw-k)');
+      assert.ok(r.ok, JSON.stringify(r));
+      assert.ok(r.kitCommit !== undefined, 'a reinstall commit was made');
+      assert.strictEqual(w.parentOf(r.kitCommit), r.commit, 'the reinstall sits directly on the squash');
+      assert.strictEqual(w.originMainSha(), r.kitCommit, 'both pushed');
+      assert.strictEqual(w.mainSha(), r.kitCommit, 'local main followed');
+      assert.strictEqual(w.mainFile('.claude/kit/hooks/new-guard.js'), 'guard v2');
+      const check = w.kitCheck();
+      assert.ok(check.ok, check.output);
+    },
+  },
+  {
+    title: 'land of a branch that does not touch kit/ runs no install: one squash commit, no kitCommit (bw-jbnb.4)',
+    run: async (w) => {
+      w.installKitTooling();
+      const before = w.mainCommitCount();
+      const { branch } = w.makeBead('bw-n', 'n.txt');
+      const r = await w.git.land(branch, 'x');
+      assert.ok(r.ok, JSON.stringify(r));
+      assert.strictEqual(r.kitCommit, undefined);
+      assert.strictEqual(w.mainSha(), r.commit);
+      assert.strictEqual(w.mainCommitCount(), before + 1);
+    },
+  },
+  {
+    title: 'land whose kit reinstall fails is ok:false, kitInstall, carrying the install\'s error, and moves nothing (bw-jbnb.4)',
+    run: async (w) => {
+      w.installKitTooling();
+      w.breakKitInstall('install exploded: settings.json is not JSON');
+      const { branch } = w.makeBead('bw-f', 'kit/hooks/new-guard.js', 'guard v2');
+      const before = w.mainSha();
+      const r = await w.git.land(branch, 'x');
+      assert.strictEqual(r.ok, false);
+      assert.strictEqual((r as { kitInstall?: true }).kitInstall, true);
+      assert.match((r as { reason: string }).reason, /install exploded: settings\.json is not JSON/);
+      assert.strictEqual(w.mainSha(), before);
+      assert.strictEqual(w.originMainSha(), before);
+    },
+  },
+  {
     title: 'mainSha reads origin\'s current main tip (bw-eptd.9)',
     run: async (w) => {
       assert.strictEqual(await w.git.mainSha(), w.originMainSha());

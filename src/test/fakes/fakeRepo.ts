@@ -39,6 +39,9 @@ interface Worktree {
  */
 export type CommandRunner = (command: string, files: ReadonlyMap<string, string>, env?: Readonly<Record<string, string>>) => number;
 
+/** The kit's installer, as the squashed tree carries it (bw-jbnb.4). */
+const KIT_INSTALL_SCRIPT = 'scripts/kit/install.js';
+
 const defaultRunner: CommandRunner = (command, files) => {
   if (command === 'pass') return 0;
   if (command === 'fail') return 1;
@@ -89,17 +92,26 @@ export class FakeRepo implements BatchContractWorld {
       if (merged.conflicts.length > 0) {
         return { ok: false, reason: `squash of ${branch} onto main failed: merge conflict in ${merged.conflicts.join(', ')}` };
       }
-      if (sameFiles(merged.files, this.files(base))) {
+      const baseFiles = this.files(base);
+      if (sameFiles(merged.files, baseFiles)) {
         return { ok: false, reason: `${branch} adds nothing to main` };
+      }
+      // bw-jbnb.4: a squash touching kit/ reinstalls the kit with the squashed tree's own installer, before any push.
+      const installer = merged.files.get(KIT_INSTALL_SCRIPT);
+      const touchesKit = [...new Set([...baseFiles.keys(), ...merged.files.keys()])].some((f) => f.startsWith('kit/') && baseFiles.get(f) !== merged.files.get(f));
+      const reinstall = touchesKit && installer !== undefined;
+      if (reinstall && installer.startsWith('FAIL:')) {
+        return { ok: false, kitInstall: true, reason: `node ${KIT_INSTALL_SCRIPT} exited 1:${installer.slice('FAIL:'.length)}` };
       }
       if (this.pushesRejectedRemaining > 0) {
         this.pushesRejectedRemaining -= 1;
         return { ok: false, reason: 'push of main failed: remote rejected (pre-receive hook declined)' };
       }
       const commit = this.commit([base], merged.files, message);
-      this.origin = commit;
-      this.main = commit;
-      return { ok: true, commit };
+      const kitCommit = reinstall ? this.commit([commit], this.installKit(merged.files, commit), `Reinstall the kit after ${message.split('\n')[0]}`) : undefined;
+      this.origin = kitCommit ?? commit;
+      this.main = kitCommit ?? commit;
+      return { ok: true, commit, ...(kitCommit === undefined ? {} : { kitCommit }) };
     },
 
     isOnMain: async (commit) => this.ancestors(this.main).has(commit),
@@ -396,6 +408,26 @@ export class FakeRepo implements BatchContractWorld {
     return { command, seen: () => seen };
   };
   dirtyMainCheckout = (file: string, content: string): void => void this.dirtyCheckout.set(file, content);
+  installKitTooling = (): void => {
+    const source = new Map(this.files(this.main)).set(KIT_INSTALL_SCRIPT, 'installs kit/ into .claude/kit/').set('kit/README.md', 'kit v1');
+    const tooled = this.commit([this.main], source, 'add the kit and its installer');
+    this.main = this.commit([tooled], this.installKit(source, tooled), 'install the kit');
+    this.origin = this.main;
+  };
+  /**
+   * What `install.js --check` says of origin main's tip, modelled on what it compares: every `kit/<f>` has an
+   * identical `.claude/kit/<f>`, and `.claude/kit/VERSION` names the last commit that touched `kit/`.
+   */
+  kitCheck = (): { ok: boolean; output: string } => {
+    const files = this.files(this.origin);
+    const drift = [...files.keys()].filter((f) => f.startsWith('kit/') && files.get(`.claude/${f}`) !== files.get(f)).map((f) => `.claude/${f}`);
+    if (files.get('.claude/kit/VERSION') !== `${this.lastKitCommit(this.origin)}\n`) {
+      drift.push('.claude/kit/VERSION');
+    }
+    return { ok: drift.length === 0, output: drift.length === 0 ? 'kit install is up to date' : drift.map((d) => `drift: ${d}`).join('\n') };
+  };
+  /** The fake's installer reads its own script: one starting `FAIL:` fails with the rest as its error. */
+  breakKitInstall = (error: string): void => void this.commitMain(KIT_INSTALL_SCRIPT, `FAIL:${error}`);
   /** From now on, the next `times` pushes to main fail before they start succeeding again; no argument means forever (bw-hvjk). */
   rejectPushesToMain = (times: number = Infinity): void => {
     this.pushesRejectedRemaining = times;
@@ -455,6 +487,25 @@ export class FakeRepo implements BatchContractWorld {
 
   private files(sha: string): Map<string, string> {
     return this.get(sha).files;
+  }
+
+  /** `files` with the kit installed as of `version` (the commit `.claude/kit/VERSION` names): each `kit/<f>` copied to `.claude/kit/<f>`. */
+  private installKit(files: ReadonlyMap<string, string>, version: string): Map<string, string> {
+    const installed = new Map(files);
+    for (const [f, v] of files) {
+      if (f.startsWith('kit/')) installed.set(`.claude/${f}`, v);
+    }
+    return installed.set('.claude/kit/VERSION', `${version}\n`);
+  }
+
+  /** The newest first-parent ancestor of `sha` (itself included) whose `kit/` files differ from its parent's. */
+  private lastKitCommit(sha: string): string | undefined {
+    const kitOf = (files: ReadonlyMap<string, string>) => JSON.stringify([...files].filter(([f]) => f.startsWith('kit/')).sort());
+    for (let at: string | undefined = sha; at !== undefined; at = this.get(at).parents[0]) {
+      const parent = this.get(at).parents[0];
+      if (kitOf(this.files(at)) !== (parent === undefined ? '[]' : kitOf(this.files(parent)))) return at;
+    }
+    return undefined;
   }
 
   /** `sha` and everything it reaches. */

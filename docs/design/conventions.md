@@ -1488,6 +1488,23 @@ the extension would show that right after the toast saying it merged ([decision]
    cannot be deleted (Windows EBUSY, a process still holding it) is a warning on the land, never a failure, since
    a throw there would discard a push that already reached `origin` and leave the bead to fail against its own
    landed changes on the next pass (bw-vwgq.6).
+
+   **Reinstall the kit when the squash touches `kit/` (bw-jbnb.4).** Between the squash commit and the push, in
+   the same temporary worktree: when the squash changed any path under `kit/` and the squashed tree has
+   `scripts/kit/install.js`, that script installs the kit into the checkout (`node scripts/kit/install.js .`, the
+   host's own binary in node mode), whatever it changed is committed as a second commit on top of the squash
+   ("Reinstall the kit after `<title> (<id>)`"), and `install.js --check` must then pass; both commits are pushed
+   together, so `main`'s tip always passes `--check`. A squash that does not touch `kit/` runs no install. A failing
+   install or a failing `--check` pushes nothing: the bead goes to Stuck (`dispatch-waiting`, `checks-failed`) with
+   `failure_reason` "kit reinstall failed for `<id>`, nothing was merged: `<the installer's output>`", `main`
+   untouched, and the attempt is not retried. `merged_commit` is the squash, not the reinstall commit. *Why:* the
+   installed kit drifted from `kit/` twice (bw-pnpy, then again by 2026-10-20), each time leaving fixed guard bugs
+   live; dispatched sessions cannot reinstall (`.claude/kit/` is kit-protected), and the queue runs git in the
+   extension host outside Claude hooks, so it is the one place every landed kit change passes through. The
+   reinstall is a commit of its own rather than amended into the squash because `.claude/kit/VERSION` records the
+   last commit that touched `kit/` (bw-tktz): amending would change the squash's sha after `VERSION` named it. The
+   batch queue ([Batch merge queue](#batch-merge-queue-staging-branch-with-bisection-bw-bqxx-built-not-wired-in),
+   CLI only) does not reinstall.
 3. **Confirm, record, close.** `merged_commit` is set on the bead as soon as the push above succeeds (the push
    reaching `origin` is already a land, so this is the source of truth a retried pass can self-heal from even if
    the check right after it throws); the commit must then be reachable from a freshly fetched `origin/main`, not
