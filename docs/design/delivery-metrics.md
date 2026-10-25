@@ -388,6 +388,61 @@ epic ([Thresholds and breaches](#thresholds-and-breaches-bw-bfgh)), applied per 
 of to the whole file, since the other two keys already have a bound a human would set the same way
 given the same numbers.
 
+## Host (bw-jbnb.11)
+
+The bw-eptd.1 spike could not say what was scarce when `claude` launches hung: it recorded no
+memory or per-process numbers at those moments, and whole-machine CPU% cannot show one saturated
+thread on a 28-thread machine. Three scripts now keep that record continuously, outside any
+transcript:
+
+- [scripts/metrics/host-sample.js](../../scripts/metrics/host-sample.js) — one sample: available
+  memory, committed memory and its limit, the **busiest single core** beside total CPU, disk queue
+  length, and count and summed working set for `claude`, `Code` and `node`, grouped by process name
+  (never a command line or path), plus the machine-wide test slots held at that moment
+  ([scripts/test-slot.js](../../scripts/test-slot.js), bw-jbnb.7: pid, when taken, and the holder's
+  worktree name). Read through Windows PowerShell's `Win32_PerfFormattedData_*` CIM classes: no
+  admin rights, and not localized the way `Get-Counter` paths are. A counter that could not be read
+  is `null` and named in the sample's `gaps`, never a zero.
+- [scripts/metrics/host-collector.js](../../scripts/metrics/host-collector.js) — a sample every 15 s
+  into `~/.beadweaver/metrics/host/YYYY-MM-DD.jsonl` (UTC day; `BEADWEAVER_HOME` or `--home`
+  override), deleting day files older than 14 days. `npm run metrics:host:install` /
+  `metrics:host:uninstall` add or remove a per-user Scheduled Task (`-- --dry-run` prints the
+  `schtasks` command and changes nothing).
+- [scripts/metrics/host.js](../../scripts/metrics/host.js) (`npm run metrics:host`) — launch
+  latency and a summary of 30 lines or fewer; feeds `host.available_memory_min_mb` (lowest available
+  memory over the last 24h of samples) and `host.launch_p95_s` (p95 launch latency over 14 days)
+  through [Thresholds and breaches](#thresholds-and-breaches-bw-bfgh), merging into `breaches.json`
+  the same way `--disk` does.
+
+**One PowerShell, not one per sample.** A PowerShell start costs about 1.5 s on this machine; the
+collector runs one long-lived PowerShell that prints a line per interval, and restarts it if it
+dies. The loop checks its parent collector's pid each pass, so killing the collector outright
+(uninstall does) never leaves the loop running alone.
+
+**Why a MINUTE trigger and a .vbs.** An `ONLOGON` trigger needs admin rights; `/SC MINUTE /MO 5`
+with no `/RU` runs as the current user while they are logged on and does not. Each fire that finds
+a live collector (`collector.pid`) exits at once, so the task is a restart after logon or a crash,
+not a second sampler. It starts the collector through `wscript.exe` and a `.vbs` written next to
+the samples (window style 0), so no console window opens. Install points the task at the **main
+checkout's** copy of the script and refuses if that copy is missing — a bead worktree's copy is
+deleted when the worktree is retired.
+
+**Launch latency** runs from the moment a session was started for a bead to the first timestamped
+line of a transcript in that bead's worktree project folder (`~/.claude/projects/<repo
+slug>--beads-worktrees-<bead slug>`). The start is the bead's `sling` event, or a later `Starting
+session` launch step: a queued bead's sling is written when it is queued
+([src/dispatch/launcher.ts](../../src/dispatch/launcher.ts) `enqueue`), so its sling time is queue
+wait, not launch time. A transcript with no start in the 30 minutes before it (a manual `/bead`
+session, a resume) is not a launch, and using a start retires every earlier one, so a direct
+launch's `Starting session` step never pairs with a later resume. Concurrency is how many other
+transcripts of this repo were open (first line ≤ start ≤ last line) at the start; each launch is
+joined to the machine sample nearest its start, within a minute. Events come from
+`.beads/issues.jsonl`, which carries every comment — one file read, not a `bd comments` call per
+bead — at the cost of the export's lag.
+
+Deferred: triggered xperf/WPR capture, if these counters show launches still hanging while memory
+is fine.
+
 ## Failure cost and efficiency (bw-jbnb.10)
 
 The input to each round of the reliability loop (epic bw-jbnb), and the answer to "did the

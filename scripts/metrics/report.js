@@ -826,4 +826,5 @@ module.exports = {
   loadBackfill,
   verifyCauses,
   renderVerifyCauses,
+  mergeAndWriteBreaches,
 };

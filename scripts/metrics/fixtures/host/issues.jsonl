@@ -1,0 +1,5 @@
+{"_type":"issue","id":"bw-aaaa","comments":[{"text":"bw-event {\"v\":1,\"at\":\"2026-10-24T09:59:58.000Z\",\"kind\":\"step\",\"step\":\"Starting session\",\"edge\":\"started\"}"},{"text":"bw-event {\"v\":1,\"at\":\"2026-10-24T10:00:00.000Z\",\"kind\":\"sling\"}"},{"text":"a plain comment"}]}
+{"_type":"issue","id":"bw-bbbb","comments":[{"text":"bw-event {\"v\":1,\"at\":\"2026-10-24T08:00:00.000Z\",\"kind\":\"sling\"}"},{"text":"bw-event {\"v\":1,\"at\":\"2026-10-24T10:30:00.000Z\",\"kind\":\"step\",\"step\":\"Starting session\",\"edge\":\"started\"}"},{"text":"bw-event {\"v\":1,\"at\":\"2026-10-24T10:30:01.000Z\",\"kind\":\"step\",\"step\":\"Starting session\",\"edge\":\"ended\",\"outcome\":\"passed\"}"}]}
+{"_type":"issue","id":"bw-cccc","comments":[{"text":"bw-event {\"v\":1,\"at\":\"2026-10-24T10:10:00.000Z\",\"kind\":\"session\",\"edge\":\"started\",\"source\":\"manual\"}"}]}
+{"_type":"issue","id":"bw-dddd","comments":[{"text":"bw-event {\"v\":1,\"at\":\"2026-10-24T07:00:00.000Z\",\"kind\":\"sling\"}"}]}
+{"_type":"issue","id":"bw-dddd.1","comments":[]}
