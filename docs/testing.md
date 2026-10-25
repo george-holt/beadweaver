@@ -1215,6 +1215,31 @@ Development Host from the worktree on `bw-demo`. `node scripts/dev-host.js [bead
 same from any terminal. Confirm which code loaded: the Extension Host log says
 `Loading development extension at …`. No debugger is attached in this mode.
 
+### Giving a fresh worktree a working `node_modules` (bw-eybk)
+
+A worktree made with `git worktree add` has no `node_modules`. A dispatched session's worktree is repaired
+before the session starts: `ensureWorktreeDependencies` ([src/dispatch/verifyWorkspace.ts](../src/dispatch/verifyWorkspace.ts))
+runs `npm ci` there unless its `node_modules/.package-lock.json` matches its `package-lock.json` (bw-ayun). For a
+worktree you made by hand, either run `npm ci` in it (~0.8 GB of its own copy, bw-esxq) or junction the main
+checkout's install, which costs nothing but is only as good as that install:
+
+```powershell
+New-Item -ItemType Junction -Path node_modules -Target ~\source\beadweaver\node_modules
+Test-Path node_modules\.bin\tsc.cmd, node_modules\.bin\extest.cmd, node_modules\@azure\identity   # all True
+```
+
+If any is `False`, the **main checkout's** install is incomplete: run `npm ci` in the main checkout, not in the
+worktree (`npm ci` starts by removing `node_modules`, and through a junction that is the main checkout's install). On
+2026-10-12 it had no `.bin` at all (`npm run compile`: `'tsc' is not recognized`) and no `@azure/identity`, which
+`@vscode/vsce` needs and `extest setup-and-run` loads to package the extension (`MODULE_NOT_FOUND`); that package
+entered `package-lock.json` with bw-dbzm (2026-10-05). The main checkout was reinstalled on 2026-10-19 and both
+checks pass since; from a fresh junctioned worktree (2026-10-21) `npm run compile` exits 0 and
+`npm run demo:verify-show-bead` gets as far as extest packaging the VSIX (`DONE Packaged: ...beadweaver.vsix`), so
+`@azure/identity` resolves (bw-eybk). That run then failed later in setup for an unrelated reason: the shared
+`<tmp>/bw-extest-template` held VS Code 1.142.0, 1.143.0 had shipped, extest unpacked 1.143 over the copied 1.142
+tree, and launching it died with `Cannot find module ...\6d62b1d5da\resources\app\out\cli.js`. A clean 1.143
+download does have `out/cli.js`; the mixed tree is the problem, not the release.
+
 `.beads/worktrees` is hidden from the Explorer and search by
 [.vscode/settings.json](../.vscode/settings.json) (`files.exclude`, `search.exclude`), so the
 worktrees never show up as a second copy of the repo.
