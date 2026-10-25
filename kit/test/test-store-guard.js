@@ -134,6 +134,14 @@ const DENIED_COMMANDS = [
   ['cp x ~/.beads/config.yaml', 'shell cp onto store config'],
   ['rm -rf .beads/dolt', 'rm of the dolt data dir'],
   ['bd close bw-1 --reason done > .beads/config.yaml', 'unquoted redirect to store config, after an unrelated bd command'],
+  // bw-skdg: a 2>&1 dup or a quoted span must not hide a real write.
+  ['cat x 2>&1 > .beads/metadata.json', 'redirect to store config after a 2>&1'],
+  ['bd list 2>&1 | tee .beads/metadata.json', 'tee onto store config after a 2>&1'],
+  ['sed -n -i s/a/b/ .beads/config.yaml', 'sed -n -i of store config'],
+  ['echo "a && b" > .beads/metadata.json', 'redirect after a quoted operator'],
+  ["cat <<'EOF' > .beads/metadata.json\n{}\nEOF", 'heredoc redirected onto store config'],
+  ['echo "<<EOF"\necho x > .beads/config.yaml\nEOF', 'a quoted <<EOF is not a heredoc and hides nothing'],
+  ["cat <<'EOF'\nx\nEOF\necho x > .beads/config.yaml", 'a write after a real heredoc body'],
 ];
 for (const [cmd, label] of DENIED_COMMANDS) {
   record(`denied (Bash): ${label}`, () => denial(bash(cmd)));
@@ -167,6 +175,10 @@ const ALLOWED_COMMANDS = [
   'npm install', 'npm install -g typescript', 'winget install Git.Git',
   'git commit -m "document bd migrate and bd dolt stop"', 'echo bd migrate', 'node hooks/bd-claim.js bw-1',
   'bd close bw-1 --reason "fixed by rewording ~/.beads/config.yaml -> plain text, no path"',
+  // bw-skdg: reads with a 2>&1 dup, sed -n, and store paths inside quoted/heredoc text.
+  'cat .beads/metadata.json 2>&1 | head', 'sed -n 1,3p .beads/metadata.json', 'ls .beads/dolt 2>&1',
+  'bd update bw-1 --notes "ran: cat .beads/metadata.json 2>&1 | head; echo x > .beads/config.yaml"',
+  "bd create --id bw-abcd --title x --description \"$(cat <<'EOF'\nIt ran cat .beads/metadata.json 2>&1 | head\nand it's > .beads/config.yaml, it said\nEOF\n)\"",
 ];
 for (const cmd of ALLOWED_COMMANDS) {
   record(`allowed: ${cmd}`, () => allowed(bash(cmd), 'read-only/unrelated'));

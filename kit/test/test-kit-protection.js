@@ -167,6 +167,40 @@ try {
     assert.ok(!isDenied(bash('cat .claude/kit/hooks/bd-claim-guard.js')));
     assert.ok(!isDenied(bash('grep -n foo .claude/kit/POLICY.md')));
   });
+  // bw-skdg: a stderr dup, a quoted/heredoc mention or `sed -n` is not a write into the kit; a
+  // real redirect into it still is.
+  record('2d (bw-skdg): running a kit wrapper with 2>&1 and a pipe is allowed', () => {
+    for (const c of [
+      'node .claude/kit/hooks/bd-merge.js bw-xxru 2>&1 | tail -8',
+      'node .claude/kit/hooks/bd-claim.js bw-x 2>&1',
+      'git check-ignore -v .claude/kit/hooks/bd-merge.js 2>&1',
+      'ls .claude/kit/state 2>&1 | head',
+      'sed -n 1,5p .claude/kit/hooks/bd-merge.js',
+      'bd create --id bw-abcd --title x --description "denied: node .claude/kit/hooks/bd-merge.js bw-x 2>&1 | tail -8"',
+      'bd update bw-x --notes "it said: echo x > .claude/kit/hooks/bd-claim-guard.js && more"',
+      "bd create --id bw-abcd --title x --description \"$(cat <<'EOF'\nDenied: node .claude/kit/hooks/bd-merge.js bw-x 2>&1 | tail -8\nand it's > a write, it said\nEOF\n)\"",
+    ]) {
+      assert.ok(!isDenied(bash(c)), `denied: ${c}`);
+    }
+  });
+  record('2d (bw-skdg): a real redirect into the kit is still denied, with or without 2>&1', () => {
+    for (const c of [
+      'node .claude/kit/hooks/bd-merge.js bw-x > .claude/kit/hooks/out.txt 2>&1',
+      'node x.js 2>&1 > .claude/kit/hooks/bd-claim-guard.js',
+      'node x.js &> .claude/kit/hooks/bd-claim-guard.js',
+      'echo x 2> .claude/kit/hooks/bd-claim-guard.js',
+      'echo x > ".claude/kit/hooks/bd-claim-guard.js"',
+      'sed -n -i s/a/b/ .claude/kit/hooks/bd-claim-guard.js',
+      'sed -ni s/a/b/ .claude/kit/hooks/bd-claim-guard.js',
+      "sed -n 's/a/b/w .claude/kit/hooks/x.js' README.md",
+      'bash -c "echo x > .claude/kit/hooks/bd-claim-guard.js"',
+      'echo "$(cat x)" > .claude/kit/hooks/bd-claim-guard.js',
+      "cat <<'EOF' > .claude/kit/hooks/bd-claim-guard.js\nx\nEOF",
+      "cat <<'EOF'\nx\nEOF\necho x > .claude/kit/hooks/bd-claim-guard.js",
+    ]) {
+      assert.ok(isDenied(bash(c)), `not denied: ${c}`);
+    }
+  });
   record('2e: the denial names the main checkout confirm command', () => {
     const r = edit(kitFile);
     assert.ok(r.stdout.includes('bd-store-guard-confirm.js') && r.stdout.includes('kit edit'), r.stdout);

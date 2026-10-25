@@ -114,9 +114,13 @@
  *    detection (a leading `cd .claude/kit && <relative write>`), interpreter inline-eval (`node -e`/
  *    `python -c` mentioning .claude), bare-`.claude` removal/rename (`rm -rf .claude`), and a
  *    git write verb (`checkout`/`restore`/`clean`/`reset`/`rm`/`stash`) targeting .claude/kit, none
- *    of which writesMatching()'s own-segment-text matching could ever catch; and MultiEdit/
+ *    of which the old own-segment-text matching could ever catch; and MultiEdit/
  *    NotebookEdit are routed through checkKitEdit/checkEditPath in main() (the settings.fragment.json
  *    matcher fix that actually invokes this hook for them is separate, in that file).
+ *
+ *    bw-vzgs.5: every shell command is read through the shared parser (lib/shell.js,
+ *    commandSegments below) instead of regex splits, so a kit path that is only read, run or quoted
+ *    (`node <kit hook> 2>&1 | tail`, `sed -n`, a --description) is no longer read as a write.
  *
  * Deliberately pattern-based for (1), not a full shell parse: false
  * positives fail safe (denial, with a pointer to the wrapper); false
@@ -148,7 +152,7 @@ const {
 const guardCache = require('./lib/guard-cache');
 const fs = require('fs');
 const storeGuardState = require('./lib/store-guard-state');
-const { writesMatching } = require('./lib/store-guard');
+const { parseCommand, splitCommandText } = require('./lib/shell');
 const { withRule } = require('./lib/rule-id');
 
 const GUARD = 'claim-guard';
@@ -170,6 +174,69 @@ const HAS_SHELL_ESCAPE = /[|<>`$(){}]/;
 // these touch the filesystem.
 const NAV_SEGMENT = /^(cd|chdir|pushd|popd|Set-Location|sl|Push-Location|Pop-Location|pwd|Get-Location|gl)(\s+\S.*)?$/i;
 
+// Separators after which a leading cd's directory change carries into the next command; a pipe or
+// || does not (the cd then runs in a subshell, or the rest runs only if it failed).
+const LEADING_SEPARATORS = new Set(['&&', ';', '\n', '\r\n']);
+
+/*
+ * bw-vzgs.5: the simple commands `command` runs, read through the shared shell parser
+ * (lib/shell.js) for Bash and Monitor, and through its quote-aware splitCommandText for PowerShell
+ * or a Bash command unbash cannot parse. Each segment is
+ *   { argv, raw, redirects, opaque, nested, text }
+ * argv unquoted, raw as typed, redirects as { op, target, raw }, text the segment's own source (for
+ * the regexes that judge a whole segment), nested true for a $(...)/bash -c inner command. The
+ * first segment carries `lead: true` when it is the literal start of the command and is followed
+ * by && / ; / a newline -- the only shape whose cd moves the rest of the command
+ * (leadingNavigationTarget). Replaces the regex splits this file used to make (bw-skdg: a split on
+ * the & of 2>&1 and on operators inside quoted text).
+ */
+function commandSegments(command, toolName) {
+  if (!command || !command.trim()) return [];
+  const parsed = toolName === 'PowerShell' ? null : parseCommand(command, 'Bash');
+  if (!parsed) {
+    const pieces = splitCommandText(command);
+    return pieces.map((p, i) => ({ ...textSegment(p.text), lead: i === 0 && LEADING_SEPARATORS.has(p.sep) }));
+  }
+  return parsed.segments.map((s, i) => {
+    const text = s.nested ? s.raw.join(' ') : command.slice(s.pos, s.end);
+    const lead =
+      i === 0 && !s.nested && command.slice(0, s.pos).trim() === '' && /^[ \t]*(?:&&|;|\r?\n)/.test(command.slice(s.end));
+    return { argv: s.argv, raw: s.raw, redirects: s.redirects, opaque: s.opaque, nested: s.nested, text, lead };
+  });
+}
+
+// One word as typed: a quoted span stays one word.
+const WORD = /"(?:[^"\\]|\\.)*"|'[^']*'|\S+/g;
+// An unquoted word holding a redirect: [before][fd](> or >> or <)[&][target].
+const REDIRECT_WORD = /^([^'"<>]*?)(\d+|\*|&)?(>>|>|<)(&)?(.*)$/;
+
+/* A segment from splitCommandText's text (PowerShell, or unparseable Bash): words split on
+ * whitespace with quotes kept together, and redirects read off the words that hold one. */
+function textSegment(text) {
+  const words = text.match(WORD) || [];
+  const argv = [];
+  const raw = [];
+  const redirects = [];
+  for (let i = 0; i < words.length; i += 1) {
+    const w = words[i];
+    const m = /^['"]/.test(w) ? null : REDIRECT_WORD.exec(w);
+    if (!m) {
+      argv.push(stripQuotesLocal(w));
+      raw.push(w);
+      continue;
+    }
+    if (m[1]) {
+      argv.push(stripQuotesLocal(m[1]));
+      raw.push(m[1]);
+    }
+    let target = m[5];
+    if (!target && i + 1 < words.length) target = words[(i += 1)];
+    const op = m[2] === '&' ? `&${m[3]}` : m[4] ? `${m[3]}&` : m[3];
+    redirects.push({ op, target: stripQuotesLocal(target || ''), raw: target || '' });
+  }
+  return { argv, raw, redirects, opaque: false, nested: false, text };
+}
+
 /*
  * True if `command` consists ONLY of navigation (cd/Set-Location and their
  * relatives) -- no file, network or process side effects, regardless of
@@ -181,14 +248,10 @@ const NAV_SEGMENT = /^(cd|chdir|pushd|popd|Set-Location|sl|Push-Location|Pop-Loc
  * fresh against the new cwd regardless -- this exemption never needs to
  * "remember" that a cd happened.
  */
-function isNavigationOnly(command) {
+function isNavigationOnly(command, segments) {
   if (!command || !command.trim()) return false;
   if (HAS_SHELL_ESCAPE.test(command)) return false;
-  const segments = command
-    .split(/&&|;|(?<!&)&(?!&)/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return segments.length > 0 && segments.every((seg) => NAV_SEGMENT.test(seg));
+  return segments.length > 0 && segments.every((seg) => NAV_SEGMENT.test(seg.text));
 }
 
 // A navigation command WITH a target path -- the shape that can serve as a
@@ -199,32 +262,6 @@ const NAV_WITH_TARGET = /^(cd|chdir|pushd|Set-Location|sl|Push-Location)\s+(?:-(
 // segment must not contain. pwd/Get-Location/gl only read it, so they are
 // harmless after a leading cd (machineTranslate-0pdg.26).
 const DIR_CHANGING_SEGMENT = /^(cd|chdir|pushd|popd|Set-Location|sl|Push-Location|Pop-Location)(\s+\S.*)?$/i;
-
-function splitSegments(command) {
-  return command
-    .split(/&&|;|(?<!&)&(?!&)/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
-
-/*
- * bw-tcee: like splitSegments, but also splits on `|`/`||` -- found missing by an independent
- * check against this bead's own fix. splitSegments deliberately does NOT split on pipe: its other
- * callers (isNavigationOnly, isBdQueryOnly, leadingNavigationTarget) rely on a pipe anywhere
- * disqualifying the WHOLE command via HAS_SHELL_ESCAPE, never on treating the piped halves as
- * separate segments. The real-path write-target scan below has the opposite need: a write-ish
- * program reached after a pipe (`cat x | Out-File <link>/evil.js`) is exactly as much a write as
- * one at the start of a command, and lib/store-guard.js's OWN splitSegments (used by the
- * text-only writesMatching check) already splits on pipe for the same reason -- this scan was
- * missing that, which let a piped write through a link bypass it entirely (no deny at all, not
- * even the old text check, since the link's path text never names .claude/kit).
- */
-function splitPipelineSegments(command) {
-  return command
-    .split(/&&|\|\||\||;|(?<!&)&(?!&)/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
 
 /*
  * The effective cwd of a command whose FIRST segment is a navigation command
@@ -251,17 +288,18 @@ function splitPipelineSegments(command) {
  *   shell itself would resolve it against; a Git-Bash `/c/...` drive form is
  *   mapped to `C:/...` so isPathInside compares like with like.
  * Returns null when the command has no such leading segment (including the
- * navigation-ONLY case isNavigationOnly already exempts).
+ * navigation-ONLY case isNavigationOnly already exempts). bw-vzgs.5: `segments` comes from
+ * commandSegments; the first counts only when it is `lead` (the literal start of the command,
+ * followed by && / ; / a newline -- not a pipe, a subshell or an `if`), and a cd inside a later
+ * $(...) or bash -c moves only that inner shell, so only top-level later segments count.
  */
-function leadingNavigationTarget(command, cwd) {
-  if (!command || !command.trim()) return null;
-  const segments = splitSegments(command);
+function leadingNavigationTarget(segments, cwd) {
   if (segments.length < 2) return null;
   const first = segments[0];
-  if (HAS_SHELL_ESCAPE.test(first)) return null;
-  const match = NAV_WITH_TARGET.exec(first);
+  if (!first.lead || HAS_SHELL_ESCAPE.test(first.text)) return null;
+  const match = NAV_WITH_TARGET.exec(first.text);
   if (!match) return null;
-  if (segments.slice(1).some((seg) => DIR_CHANGING_SEGMENT.test(seg))) return { laterNavigation: true };
+  if (segments.slice(1).some((seg) => !seg.nested && DIR_CHANGING_SEGMENT.test(seg.text))) return { laterNavigation: true };
 
   let target = match[2].trim().replace(/^(['"])(.*)\1$/, '$2');
   const drive = /^\/([a-zA-Z])\/(.*)$/.exec(target);
@@ -290,14 +328,10 @@ const BD_COMMAND_START = /^bd(\.exe|\.cmd)?\b/i;
  * requiring EVERY segment to itself START with bd, not just contain the
  * substring anywhere, is what avoids the false positive above.
  */
-function isBdQueryOnly(command) {
+function isBdQueryOnly(command, segments) {
   if (!command || !command.trim()) return false;
   if (HAS_SHELL_ESCAPE.test(command)) return false;
-  const segments = command
-    .split(/&&|;|(?<!&)&(?!&)/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return segments.length > 0 && segments.every((seg) => BD_COMMAND_START.test(seg));
+  return segments.length > 0 && segments.every((seg) => BD_COMMAND_START.test(seg.text));
 }
 
 // Matches exactly `node <anything>bd-merge.js <bead-id>` as the WHOLE
@@ -401,15 +435,6 @@ function governsPath(rawPath, cwd) {
   // The containing directory: git cannot run inside a file, and the target may not exist yet.
   const root = repoRootOrNull(path.dirname(canonicalizeFsPath(path.resolve(cwd || process.cwd(), String(rawPath)), true)));
   return !root || normalizePath(root) === normalizePath(governing);
-}
-
-// Every path-like word naming a kit file in a command, with the text around it up to the next delimiter.
-const KIT_SHELL_PATHS = /[^\s"'<>|;&()]*\.claude[\\/](?:kit\b|settings\.json\b)[^\s"'<>|;&()]*/gi;
-
-/* Whether EVERY kit path a command names (resolved against its effective cwd) lies outside the governing repo. */
-function kitPathsAllElsewhere(command, cwd) {
-  const named = command.match(KIT_SHELL_PATHS) || [];
-  return named.length > 0 && named.every((p) => !governsPath(p, cwd));
 }
 
 /*
@@ -582,9 +607,45 @@ function checkKitEdit(input) {
 // Interpreters whose inline-eval flag can write anywhere without the target ever appearing as a
 // `.claude`-naming argument on the command line -- the actual write happens inside code this guard
 // cannot parse, so presence of ANY mention of `.claude` in the same segment is enough to deny
-// (fail-safe, per this file's own design: a false positive is a one-time confirmation, never silence).
+// (fail-safe, per this file's own design: a false positive is a one-time confirmation, never silence)
+// -- unless it is a node script legibly read-only (nodeScriptReadsOnly, bw-nfvq).
 const INLINE_EVAL = /^(?:node|nodejs|python3?|ruby|perl|deno|bun)(?:\.exe)?\s+(?:-\S+\s+)*(?:-e|--eval|-c|-m)\b/i;
 const CLAUDE_MENTION = /\.claude\b/i;
+
+/*
+ * bw-nfvq: a node -e/-p script is legibly read-only when every identifier in it (string literals
+ * removed) is on this list, every require() names fs, path or os, and it has no template literal,
+ * backslash, computed member access or object literal (`[`, `{`) -- the ways a write call or a
+ * write flag ({flag: 'w'}) could be spelled without a listed identifier. Anything else stays denied.
+ */
+const READ_ONLY_NODE_WORDS = new Set([
+  'console', 'log', 'error', 'info', 'require', 'fs', 'path', 'os', 'readFileSync', 'readdirSync',
+  'existsSync', 'statSync', 'lstatSync', 'realpathSync', 'isFile', 'isDirectory', 'size', 'homedir',
+  'tmpdir', 'join', 'resolve', 'dirname', 'basename', 'extname', 'relative', 'normalize', 'process',
+  'env', 'cwd', 'HOME', 'USERPROFILE', 'APPDATA', 'JSON', 'parse', 'stringify', 'toString', 'trim',
+  'split', 'length', 'includes', 'slice', 'Object', 'keys', 'String', 'true', 'false', 'null',
+]);
+const READ_ONLY_MODULE = /^(?:node:)?(?:fs|path|os)$/;
+
+function nodeScriptReadsOnly(script) {
+  if (typeof script !== 'string' || /[`\\[{]/.test(script)) return false;
+  const requires = [...script.matchAll(/\brequire\s*\(\s*(['"])([^'"]*)\1\s*\)/g)];
+  if (requires.length !== (script.match(/\brequire\b/g) || []).length) return false;
+  if (requires.some((m) => !READ_ONLY_MODULE.test(m[2]))) return false;
+  const code = script.replace(/'[^']*'|"[^"]*"/g, '0');
+  if (/['"]/.test(code)) return false;
+  return (code.match(/[A-Za-z_$][\w$]*/g) || []).every((w) => READ_ONLY_NODE_WORDS.has(w));
+}
+
+/* The inline script a node segment evaluates (-e/--eval/-p/--print), or null. */
+function nodeInlineScript(argv) {
+  for (let i = 1; i < argv.length; i += 1) {
+    if (/^(?:-e|--eval|-p|--print)$/.test(argv[i])) return argv[i + 1] === undefined ? null : argv[i + 1];
+    const eq = /^--(?:eval|print)=(.*)$/s.exec(argv[i]);
+    if (eq) return eq[1];
+  }
+  return null;
+}
 
 // A removing/renaming program whose target is bare `.claude` -- takes the whole kit down (and
 // settings.json with it) without ever naming `.claude/kit` or `.claude/settings.json`.
@@ -606,33 +667,58 @@ const GIT_WRITE_VERB = /^git(?:\.exe)?\s+(?:-\S+\s+)*(?:checkout|restore|clean|r
  */
 const NODE_PROGRAM = /^(?:node|nodejs)$/;
 const INSTALLER_SCRIPT = /(?:^|[\\/])kit[\\/]install\.js$/i;
-function installerWriteTarget(segment) {
-  if (!NODE_PROGRAM.test(programOf(segment))) return null;
-  const toks = (segment.trim().match(/"[^"]*"|'[^']*'|\S+/g) || []).map(stripQuotesLocal).slice(1);
+function installerWriteTarget(seg) {
+  if (!NODE_PROGRAM.test(programName(seg.argv[0]))) return null;
+  const toks = seg.argv.slice(1);
   const at = toks.findIndex((t) => !t.startsWith('-'));
-  if (at < 0 || !INSTALLER_SCRIPT.test(toks[at])) return null;
+  // As typed too: Git Bash reads an unquoted .\scripts\kit\install.js as .scriptskitinstall.js.
+  if (at < 0 || !(INSTALLER_SCRIPT.test(toks[at]) || INSTALLER_SCRIPT.test(stripQuotesLocal(seg.raw[at + 1] || '')))) return null;
   const args = toks.slice(at + 1);
   if (args.includes('--check')) return null;
   const positional = args.filter((t, i) => !t.startsWith('-') && args[i - 1] !== '--kit');
   return { repo: positional[0] || null };
 }
 
-// A write-ish program/redirection for the narrow local check below -- same set as
-// lib/store-guard.js's WRITE_PROGRAMS, kept local since this check's job (is the segment AFTER a
-// leading `cd` into the kit a write at all) is narrower than that module's full classification.
-const WRITE_ISH_PROGRAM = /^(?:echo|printf|tee|sed|cp|mv|rm|touch|dd|install|ln|set-content|add-content|out-file|remove-item|copy-item|move-item|new-item|clear-content|rename-item|ri|del|erase|copy|move|ren|rd|rmdir|sc|ac|ni|cpi|mi)\b/i;
-function looksWriteIsh(segment) {
-  const trimmed = segment.trim();
-  if (WRITE_ISH_PROGRAM.test(trimmed)) return true;
-  const stripped = trimmed.replace(/\d*>&\d+|\d*>>?\s*(?:\/dev\/null|nul)\b/gi, '');
-  return /(?:^|[^<>])>/.test(stripped);
+// Programs that write the files they are given -- lib/store-guard.js's WRITE_PROGRAMS less echo and
+// printf, which write only through a redirect (bw-vzgs.5: a redirect is now read as one, with its
+// own target), and less sed, which writes only as sedWrites() says (bw-qmhd).
+const WRITE_PROGRAMS = new Set([
+  'cp', 'mv', 'rm', 'tee', 'touch', 'truncate', 'dd', 'install', 'ln',
+  'set-content', 'add-content', 'out-file', 'remove-item', 'copy-item', 'move-item', 'new-item', 'clear-content', 'rename-item',
+  'ri', 'del', 'erase', 'copy', 'move', 'ren', 'rd', 'rmdir', 'sc', 'ac', 'ni', 'cpi', 'mi',
+]);
+
+// sed writes a file only in place (-i, -i.bak, --in-place, -i in a cluster like -ni), through a
+// script's w/W/e command or s///w flag, or from a -f script this guard cannot see (bw-qmhd).
+const SED_SCRIPT_WRITES = /(?:^|[;\n{}]|[\d$/!,]\s*)\s*[wWe](?:\s|$)|s(.)(?:\\.|(?!\1).)*\1(?:\\.|(?!\1).)*\1[gpiImM\d]*[wWe]/;
+function sedWrites(args) {
+  const scripts = [];
+  let sawExpression = false;
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    if (a === '--in-place' || a.startsWith('--in-place=') || a === '--file' || a.startsWith('--file=')) return true;
+    if (a === '-e' || a === '--expression') {
+      sawExpression = true;
+      if (args[i + 1] !== undefined) scripts.push(args[(i += 1)]);
+      continue;
+    }
+    if (/^-[A-Za-z]/.test(a) && /^[A-Za-z]*[if]/.test(a.slice(1))) return true;
+  }
+  if (!sawExpression) {
+    const first = args.find((a) => !a.startsWith('-'));
+    if (first !== undefined) scripts.push(first);
+  }
+  return scripts.some((s) => SED_SCRIPT_WRITES.test(s));
 }
 
-function programOf(segment) {
-  const toks = segment.trim().match(/"[^"]*"|'[^']*'|\S+/g) || [];
-  if (toks.length === 0) return '';
-  return toks[0]
-    .replace(/^['"]|['"]$/g, '')
+// The file a sed script's w/W command (or s///w flag) writes: the rest of that command's line.
+const SED_WRITE_FILE = /(?:^|[;\n{}/\d$!,])\s*[gpiImM\d]*[wW]\s+([^\n;}]+)/g;
+function sedScriptWriteFiles(args) {
+  return args.flatMap((a) => [...a.matchAll(SED_WRITE_FILE)].map((m) => m[1].trim()));
+}
+
+function programName(word) {
+  return String(word || '')
     .split(/[\\/]/)
     .pop()
     .toLowerCase()
@@ -643,39 +729,104 @@ function stripQuotesLocal(s) {
   return s.replace(/^['"]|['"]$/g, '');
 }
 
-/*
- * bw-tcee: every potential write-target path a write-ish segment names -- a redirect's target, and
- * (for a recognized write-ish program) every non-flag argument, source and destination alike. The
- * second half is deliberately wide: treating a read-FROM-kit the same as a write-TO-kit is this
- * guard's existing fail-safe stance (writesMatching below already denies on the WRITE program's
- * mere presence plus a text match anywhere in the segment, not on which argument is the
- * destination), so widening the candidate list here changes no existing allow/deny outcome -- it
- * only adds candidates for the realpath check below to resolve.
- */
-function writeTargetPaths(segment) {
-  const targets = [];
-  const redirRe = /(?:^|[^<>])>{1,2}\s*("[^"]*"|'[^']*'|[^\s"'<>|;&]+)/g;
-  let m;
-  while ((m = redirRe.exec(segment))) targets.push(stripQuotesLocal(m[1]));
-  const trimmed = segment.trim();
-  if (WRITE_ISH_PROGRAM.test(trimmed)) {
-    const toks = trimmed.match(/"[^"]*"|'[^']*'|\S+/g) || [];
-    for (const t of toks.slice(1)) {
-      const w = stripQuotesLocal(t);
-      if (!w.startsWith('-')) targets.push(w);
+// Words that run the next word as the command (and their own flags/NAME=value), peeled off so the
+// program being judged is the one that actually runs; the control words only matter for a text
+// segment (the parser already reads `if`/`while` as structure).
+const PREFIX_PROGRAMS = new Set(['sudo', 'command', 'nohup', 'exec', 'builtin', 'time', 'env', 'if', 'then', 'else', 'elif', 'do', 'while', 'until', '!']);
+const ASSIGNMENT_WORD = /^[A-Za-z_][A-Za-z0-9_]*=/;
+
+function peelSegment(seg) {
+  let i = 0;
+  while (i < seg.argv.length) {
+    if (PREFIX_PROGRAMS.has(programName(seg.argv[i]))) {
+      i += 1;
+      while (i < seg.argv.length && (seg.argv[i].startsWith('-') || ASSIGNMENT_WORD.test(seg.argv[i]))) i += 1;
+    } else if (ASSIGNMENT_WORD.test(seg.argv[i])) {
+      i += 1;
+    } else {
+      break;
     }
   }
-  return targets;
+  if (i === 0) return seg;
+  const raw = seg.raw.slice(i);
+  return { ...seg, argv: seg.argv.slice(i), raw, text: raw.join(' ') };
+}
+
+/* The script a wrapper segment hands another shell -- bash/sh/zsh -c, pwsh/powershell -Command,
+ * cmd /c, eval/iex -- as { source, tool }, or null. */
+function innerScript(seg) {
+  const prog = programName(seg.argv[0]);
+  const args = seg.argv.slice(1);
+  if (prog === 'eval') return args.length ? { source: args.join(' '), tool: 'Bash' } : null;
+  if (prog === 'iex' || prog === 'invoke-expression') return args.length ? { source: args.join(' '), tool: 'PowerShell' } : null;
+  let at = -1;
+  let tool = 'PowerShell';
+  if (['bash', 'sh', 'zsh', 'dash', 'ksh'].includes(prog)) {
+    at = args.findIndex((a) => /^-[A-Za-z]*c$/.test(a));
+    tool = 'Bash';
+  } else if (prog === 'pwsh' || prog === 'powershell') {
+    at = args.findIndex((a) => /^-(?:c|command)$/i.test(a));
+  } else if (prog === 'cmd') {
+    at = args.findIndex((a) => /^\/[ck]$/i.test(a));
+  }
+  if (at < 0 || at + 1 >= args.length) return null;
+  return { source: tool === 'Bash' ? args[at + 1] : args.slice(at + 1).join(' '), tool };
+}
+
+/* Every segment the command runs, prefixes peeled and wrapper scripts expanded (depth-limited). */
+function expandSegments(segments, depth = 0) {
+  const out = [];
+  for (const seg of segments) {
+    const peeled = peelSegment(seg);
+    out.push(peeled);
+    const inner = depth < 3 && innerScript(peeled);
+    if (inner) {
+      for (const s of expandSegments(commandSegments(inner.source, inner.tool), depth + 1)) out.push({ ...s, nested: true });
+    }
+  }
+  return out;
+}
+
+const NULL_TARGET = /^(?:\/dev\/null|nul|\$null)$/i;
+
+/* A redirect that writes a file: not input, not a descriptor dup (2>&1, >&-), not the null device. */
+function writesFile(redirect) {
+  if (!redirect.target || NULL_TARGET.test(redirect.target)) return false;
+  if (!redirect.op.includes('>')) return redirect.op === '<>';
+  return !(redirect.op === '>&' && /^(?:\d+|-)$/.test(redirect.target));
+}
+
+/*
+ * bw-tcee / bw-vzgs.5: every spelling of every path a segment may write -- a file redirect's target,
+ * and (for a write program) every non-flag argument, source and destination alike (reading FROM the
+ * kit with cp counts too: this guard's long-standing fail-safe stance). Each candidate is
+ * [unquoted, as typed]: Git Bash reads an unquoted `.claude\kit\x` as `.claudekitx`, so both are
+ * judged.
+ */
+function writeTargets(seg) {
+  const out = seg.redirects.filter(writesFile).map((r) => [r.target, r.raw]);
+  const prog = programName(seg.argv[0]);
+  const args = seg.argv.slice(1);
+  if (prog === 'sed' ? sedWrites(args) : WRITE_PROGRAMS.has(prog)) {
+    args.forEach((a, i) => {
+      if (a.startsWith('-')) return;
+      out.push([a, seg.raw[i + 1]]);
+      const value = /^[A-Za-z]+=(.+)$/.exec(a); // dd of=<path>
+      if (value) out.push([value[1]]);
+    });
+    if (prog === 'sed') for (const file of sedScriptWriteFiles(args)) out.push([file]);
+  }
+  return out;
 }
 
 /*
  * bw-tcee: the real (link-resolved) canonical form of `rawTarget` (resolved against `cwd`, same as
  * the shell itself would) if it lands inside the governing kit directory or at its settings.json --
- * or null otherwise. Unlike writesMatching/kitPathsAllElsewhere (text match on the command string
- * only), this runs the SAME realpath step the Edit/Write check uses (canonicalizeFsPath), so a
- * junction or symlink whose own path text never names .claude/kit or .claude/settings.json (the
+ * or null otherwise. This runs the SAME realpath step the Edit/Write check uses (canonicalizeFsPath),
+ * so a junction or symlink whose own path text never names .claude/kit or .claude/settings.json (the
  * documented residual this closes, docs/decisions/archive/process.md "Refined: only the governing
- * kit is protected") still resolves to where it actually points.
+ * kit is protected") still resolves to where it actually points, and another repo's kit (not this
+ * session's) does not count.
  */
 function kitRealTarget(rawTarget, cwd) {
   if (!rawTarget) return null;
@@ -687,95 +838,70 @@ function kitRealTarget(rawTarget, cwd) {
 }
 
 /*
- * bw-tsvv: writesMatching() in lib/store-guard.js only catches a write whose OWN segment text
- * names .claude/kit or .claude/settings.json -- it has no notion of the command's EFFECTIVE cwd, so
- * `cd .claude/kit && echo a > x` (the real write target is `x` relative to that cwd, never spelled
- * out) passes it. Nor does it know that removing/renaming bare `.claude`, a git checkout/restore/
- * reset/clean/rm/stash of `.claude/kit`, or an interpreter's inline eval mentioning `.claude` are
- * writes at all -- `git` and `node -e "..."` are not in its WRITE_PROGRAMS, and an inline script's
- * actual write target is never on the command line to match against. Each of these is checked here
- * separately; any one hit denies, deny-fail-safe as elsewhere in this file.
+ * Kit self-protection for a shell command (bw-rcxh.3, bw-tsvv, bw-tcee), read through
+ * commandSegments (bw-vzgs.5) rather than text splits: every segment the command runs -- across
+ * pipes, $(...), bash -c / pwsh -Command / cmd /c / eval -- is judged on its own argv and
+ * redirects, against the command's EFFECTIVE cwd (a leading `cd`). Denies when a segment
+ *   - writes a path (writeTargets) that resolves into the governing kit or its settings.json --
+ *     named outright, relative to a leading cd into .claude, or through a link;
+ *   - runs an interpreter's inline script mentioning .claude that is not legibly read-only;
+ *   - runs the kit installer (installerWriteTarget);
+ *   - removes or renames bare .claude;
+ *   - runs a git write verb on .claude/kit (or anywhere, after a leading cd into .claude).
+ * A command that only reads or mentions kit paths -- `node <kit hook> 2>&1 | tail`, `sed -n`, a
+ * quoted --description -- writes none of them, so it passes (bw-skdg, bw-qmhd).
  */
 function checkKitShell(input) {
   const command = input.tool_input && input.tool_input.command;
   if (!command) return;
   const cwd = input.cwd || process.cwd();
 
-  const nav = leadingNavigationTarget(command, cwd);
+  const segments = commandSegments(command, input.tool_name);
+  const nav = leadingNavigationTarget(segments, cwd);
   const effectiveCwd = nav && !nav.laterNavigation ? nav.target : cwd;
+  const navInsideClaude =
+    effectiveCwd !== cwd && /\/\.claude(?:\/|$)/.test(canonicalizeFsPath(effectiveCwd)) && governsPath(effectiveCwd, cwd);
 
-  // bw-tcee: resolve every write-ish segment's candidate target(s) through the real filesystem path
-  // before the text-only checks below -- catches a link (junction/symlink) whose own path text never
-  // names .claude/kit or .claude/settings.json, which writesMatching/kitPathsAllElsewhere cannot.
-  for (const seg of splitPipelineSegments(command)) {
-    for (const target of writeTargetPaths(seg)) {
-      const canonical = kitRealTarget(target, effectiveCwd);
-      if (canonical) {
+  for (const seg of expandSegments(segments)) {
+    for (const spellings of writeTargets(seg)) {
+      for (const target of spellings) {
+        const canonical = kitRealTarget(target, effectiveCwd);
+        if (!canonical) continue;
         denyKitEdit(
           input,
           effectiveCwd,
-          `this command writes to ${target}, which resolves (through a link) to ${canonical}, part of ` +
-            'the installed kit (.claude/kit/**) or .claude/settings.json -- its own path text never names either'
+          KIT_SHELL_TARGET.test(target)
+            ? 'this command writes to .claude/kit/** or .claude/settings.json'
+            : `this command writes to ${target}, which resolves to ${canonical}, part of the installed kit ` +
+                '(.claude/kit/**) or .claude/settings.json -- its own path text never names either'
         );
         return;
       }
     }
-  }
-
-  if (writesMatching(command, KIT_SHELL_TARGET) && !kitPathsAllElsewhere(command, effectiveCwd)) {
-    denyKitEdit(input, cwd, 'this command writes to .claude/kit/** or .claude/settings.json');
-    return;
-  }
-
-  if (nav && !nav.laterNavigation) {
-    const rest = splitSegments(command).slice(1);
-    const navCanonical = canonicalizeFsPath(nav.target);
-    const insideKit = KIT_PATH.test(navCanonical);
-    const atClaudeRoot = /\/\.claude$/.test(navCanonical);
-    const governed = governsPath(nav.target, cwd);
-    if (governed && insideKit && rest.some(looksWriteIsh)) {
-      denyKitEdit(
-        input,
-        nav.target,
-        `this command's leading cd/Set-Location lands inside ${nav.target} (.claude/kit/**), and a later ` +
-          'segment writes there without naming .claude/kit in its own text'
-      );
-      return;
-    }
-    if (governed && atClaudeRoot && rest.some((seg) => looksWriteIsh(seg) && /settings\.json/i.test(seg))) {
-      denyKitEdit(
-        input,
-        nav.target,
-        `this command's leading cd/Set-Location lands at ${nav.target} (.claude), and a later segment writes ` +
-          'settings.json there by its bare relative name'
-      );
-      return;
-    }
-  }
-
-  for (const seg of splitSegments(command)) {
-    if (INLINE_EVAL.test(seg.trim()) && CLAUDE_MENTION.test(seg)) {
-      denyKitEdit(
-        input,
-        cwd,
-        `this command runs an interpreter's inline script mentioning .claude -- its actual write target ` +
-          `can't be read off the command line: ${seg.trim()}`
-      );
-      return;
+    if (INLINE_EVAL.test(seg.text) && CLAUDE_MENTION.test(seg.text)) {
+      const readsOnly = NODE_PROGRAM.test(programName(seg.argv[0])) && nodeScriptReadsOnly(nodeInlineScript(seg.argv));
+      if (!readsOnly) {
+        denyKitEdit(
+          input,
+          cwd,
+          `this command runs an interpreter's inline script mentioning .claude -- its actual write target ` +
+            `can't be read off the command line: ${seg.text}`
+        );
+        return;
+      }
     }
     const install = installerWriteTarget(seg);
     // The repo's own directory stands in for <repo>/.claude/kit: governsPath asks git about a path's parent.
     if (install && (!install.repo || governsPath(path.join(install.repo, '.claude'), effectiveCwd))) {
-      denyKitEdit(input, cwd, `this command runs the kit installer, which rewrites .claude/kit/** and .claude/settings.json: ${seg.trim()}`);
+      denyKitEdit(input, cwd, `this command runs the kit installer, which rewrites .claude/kit/** and .claude/settings.json: ${seg.text}`);
       return;
     }
-    const program = programOf(seg);
-    if (REMOVE_OR_RENAME.has(program) && BARE_CLAUDE_TARGET.test(seg)) {
-      denyKitEdit(input, cwd, `this command removes or renames .claude itself: ${seg.trim()}`);
+    if (REMOVE_OR_RENAME.has(programName(seg.argv[0])) && BARE_CLAUDE_TARGET.test(seg.text)) {
+      denyKitEdit(input, cwd, `this command removes or renames .claude itself: ${seg.text}`);
       return;
     }
-    if (GIT_WRITE_VERB.test(seg) && (KIT_SHELL_TARGET.test(seg) || BARE_CLAUDE_TARGET.test(seg))) {
-      denyKitEdit(input, cwd, `this git command overwrites or removes .claude/kit (or .claude) in the working tree: ${seg.trim()}`);
+    if (GIT_WRITE_VERB.test(seg.text) && (KIT_SHELL_TARGET.test(seg.text) || BARE_CLAUDE_TARGET.test(seg.text) || navInsideClaude)) {
+      denyKitEdit(input, cwd, `this git command overwrites or removes .claude/kit (or .claude) in the working tree: ${seg.text}`);
       return;
     }
   }
@@ -1168,8 +1294,9 @@ function checkEditPath(input) {
  */
 function checkBashCwd(input) {
   const command = input.tool_input && input.tool_input.command;
-  if (isBdQueryOnly(command)) return;
-  if (isNavigationOnly(command)) return;
+  const segments = commandSegments(command, input.tool_name);
+  if (isBdQueryOnly(command, segments)) return;
+  if (isNavigationOnly(command, segments)) return;
   if (isClaimWrapper(command)) return;
 
   const cwd = input.cwd || process.cwd();
@@ -1196,7 +1323,7 @@ function checkBashCwd(input) {
   // A leading `cd <path> && ...` / `Set-Location <path>; ...` makes <path>
   // the command's real cwd -- confine against that, not input.cwd
   // (machineTranslate-0pdg.25, see leadingNavigationTarget).
-  const nav = leadingNavigationTarget(command, cwd);
+  const nav = leadingNavigationTarget(segments, cwd);
   if (nav && nav.laterNavigation) {
     deny(
       'A navigation command (cd/Set-Location/pushd/...) after the first segment is never honored: ' +

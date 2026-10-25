@@ -9,7 +9,8 @@
  * Pattern-based, not a full shell parse, same trade-off as bd-claim-guard.js:
  * a false positive is a denial with a pointer to the confirm command; a false
  * negative is an unguarded edge. A command is judged segment by segment
- * (split on && || | ; & newline and on grouping characters), with `cd x`,
+ * (split on && || | ; & newline and on grouping characters, outside literal
+ * quoted text -- lib/shell.js splitCommandText, bw-vzgs.5), with `cd x`,
  * control words, env/sudo/command/npx-style prefixes, `wsl`, eval, and
  * `bash -c "..."` wrappers peeled off first, so the leading `cd <path> &&`
  * form and the PowerShell forms classify like the plain ones. Matching is
@@ -46,6 +47,7 @@ const os = require('os');
 const fs = require('fs');
 const { repoRootOrNull, normalizePath, isPathInside } = require('./git-workspace');
 const { readKitConfig, storeGuardConfig } = require('./kit-config');
+const { splitCommandText, parseCommand } = require('./shell');
 
 const SHELL_WRAPPER = /^(?:\S*[\\/])?(?:bash|sh|zsh|pwsh|powershell|cmd)(?:\.exe)?\s+(?:-\S+\s+)*(?:-\w*c|-Command|\/c)\s+(.+)$/i;
 const EVALUATOR = /^(?:eval|iex|invoke-expression)\s+(.+)$/i;
@@ -170,12 +172,75 @@ function dropQuotedSpans(s) {
   return s.replace(/"[^"]*"|'[^']*'/g, '');
 }
 
+// bw-vzgs.5: the shared quote-aware splitter (lib/shell.js) instead of a regex split -- a $( ,
+// backtick, paren or brace still ends a segment, but an operator inside literal quoted text no
+// longer does, and the & of 2>&1 stays with its redirect.
 function splitSegments(command) {
-  return command
-    .replace(/\$\(|[`(){}]/g, ';')
-    .split(/&&|\|\||\||;|\r?\n|(?<!&)&(?!&)/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  return splitCommandText(dropHeredocBodies(command), { groups: true }).map((p) => p.text);
+}
+
+/*
+ * bw-skdg: a heredoc body is stdin data, never a command, but inside a "$(...)" the text splitter
+ * cuts it at every operator and newline and judges each line as one (a --description quoting
+ * `cat .beads/metadata.json 2>&1`, or a stray apostrophe in "it's", read as a store write). Each
+ * body is dropped, up to and including its terminator line -- but only when the real bash parser
+ * reports exactly as many heredocs as the text markers found, so a `<<EOF` that is merely quoted
+ * text can never hide the commands after it (fail-safe: the command is then split unchanged).
+ */
+const HEREDOC_MARKER = /<<(-?)[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|([A-Za-z_][\w-]*))/g;
+
+function dropHeredocBodies(command) {
+  if (!command || !command.includes('<<')) return command;
+  const lines = command.split('\n');
+  const kept = [];
+  const pending = [];
+  let markers = 0;
+  for (const line of lines) {
+    if (pending.length > 0) {
+      const { delim, stripTabs } = pending[0];
+      const bare = line.replace(/\r$/, '');
+      if ((stripTabs ? bare.replace(/^\t+/, '') : bare) === delim) pending.shift();
+      continue;
+    }
+    kept.push(line);
+    for (const m of line.replace(/<<</g, '').matchAll(HEREDOC_MARKER)) {
+      pending.push({ delim: m[2] ?? m[3] ?? m[4], stripTabs: m[1] === '-' });
+      markers += 1;
+    }
+  }
+  if (markers === 0 || pending.length > 0) return command;
+  const parsed = parseCommand(command, 'Bash');
+  if (!parsed) return command;
+  const heredocs = parsed.segments.reduce((n, s) => n + s.redirects.filter((r) => r.op === '<<' || r.op === '<<-').length, 0);
+  return heredocs === markers ? kept.join('\n') : command;
+}
+
+/* bw-skdg: whether a program invocation writes files by itself (a `>` redirect is judged
+ * separately). sed only writes in place (-i / --in-place, alone or in a flag cluster like -ni) or
+ * through a `w`/`W` command in its script; `sed -n 1,5p <file>` is a read. Its script's `w` is
+ * matched loosely (any w right after a /, digit, $, ;, } or the script start), erring towards
+ * "writes"; a `-f` script file cannot be read here, so it counts as a write too. */
+function isWriteProgram(program, toks) {
+  if (program !== 'sed') return WRITE_PROGRAMS.has(program);
+  const args = toks.slice(1).map(stripQuotes);
+  if (args.some((a) => /^-[a-zA-Z]*i/.test(a) || /^--in-place\b/.test(a) || /^-[a-zA-Z]*f/.test(a) || /^--file\b/.test(a))) return true;
+  const scripts = [];
+  for (let k = 0; k < args.length; k += 1) {
+    if (args[k] === '-e' || args[k] === '--expression') scripts.push(args[k + 1] || '');
+    else if (/^--expression=/.test(args[k])) scripts.push(args[k].slice('--expression='.length));
+  }
+  if (scripts.length === 0) {
+    const first = args.find((a) => !a.startsWith('-'));
+    if (first !== undefined) scripts.push(first);
+  }
+  return scripts.some((s) => /(?:^|[\/\d$;}\s])[wW]/.test(s));
+}
+
+/* A `>` that redirects output somewhere other than a descriptor dup or the null device, outside
+ * quoted text. */
+function hasPathRedirect(segment) {
+  const stripped = dropQuotedSpans(segment).replace(/\d*>&\d+|\d*>>?\s*(?:\/dev\/null|nul)\b/gi, '');
+  return /(?:^|[^<>])>/.test(stripped);
 }
 
 /* Peel wrappers off one segment; returns { skip, navTarget? }, { inner, crossFs? }
@@ -330,8 +395,7 @@ function classifyInstall(program, toks) {
  * a literal absolute path argument elsewhere is still judged correctly even
  * when the ambient cwd differs from it. */
 function classifyShellWrite(program, segment, effectiveDir) {
-  const stripped = dropQuotedSpans(segment).replace(/\d*>&\d+|\d*>>?\s*(?:\/dev\/null|nul)\b/gi, '');
-  const writes = WRITE_PROGRAMS.has(program) || /(?:^|[^<>])>/.test(stripped);
+  const writes = isWriteProgram(program, tokens(segment)) || hasPathRedirect(segment);
   if (!writes) return null;
   const hit = {
     label: 'shell write to .beads store',
@@ -403,8 +467,7 @@ function writesMatching(command, target, depth = 0) {
     }
     const toks = tokens(peeled.segment);
     if (toks.length === 0) continue;
-    const stripped = dropQuotedSpans(peeled.segment).replace(/\d*>&\d+|\d*>>?\s*(?:\/dev\/null|nul)\b/gi, '');
-    const writes = WRITE_PROGRAMS.has(baseName(toks[0])) || /(?:^|[^<>])>/.test(stripped);
+    const writes = isWriteProgram(baseName(toks[0]), toks) || hasPathRedirect(peeled.segment);
     if (writes && target.test(peeled.segment)) return true;
   }
   return false;
