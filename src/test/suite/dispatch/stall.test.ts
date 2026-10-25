@@ -149,3 +149,152 @@ suite('dispatch/stall', () => {
     assert.strictEqual(h.cleared(), 1);
   });
 });
+
+/** A cost-state transcript line, as `claude` writes it (capacity.ts `usageFromTranscript`). */
+const costLine = (usd: number) => JSON.stringify({ type: 'cost-state', totalCostUSD: usd, modelUsage: {} });
+
+/** A running bead started at T0, plus a live transcript and branch tip the test moves by hand (bw-jbnb.8). */
+function runawayHarness(over: Partial<StallDeps> = {}) {
+  const started: Issue = { ...running('a', 0), metadata: { dispatch_started_at: new Date(T0).toISOString() } };
+  const transcript = { text: '', mtimeMs: T0 };
+  let tip: number | undefined;
+  let reads = 0;
+  const h = harness({
+    issues: [started],
+    // Stall detection off, so these tests see only the runaway checks.
+    stallAfterMinutes: () => 0,
+    spendAlertUsd: () => 15,
+    noCommitMinutes: () => 60,
+    transcriptStat: async () => ({ size: transcript.text.length, mtimeMs: transcript.mtimeMs }),
+    readTranscript: async () => { reads++; return transcript.text; },
+    branchTipMs: async () => tip,
+    ...over,
+  });
+  return {
+    ...h,
+    /** The session writes: its cost reaches `usd`, at the clock's current time. */
+    spend: (usd: number, at: number) => { transcript.text += `${costLine(usd)}\n`; transcript.mtimeMs = at; },
+    write: (at: number) => { transcript.text += '{"type":"assistant"}\n'; transcript.mtimeMs = at; },
+    commit: (at: number) => { tip = at; },
+    reads: () => reads,
+  };
+}
+
+suite('dispatch/stall runaway (bw-jbnb.8)', () => {
+  test('over-spend: live transcript spend at or past spendAlertUsd raises an alert with the amount; below it, none', async () => {
+    const h = runawayHarness();
+    h.monitor.start();
+    h.spend(14.99, T0 + MIN);
+    await h.advance(1);
+    assert.deepStrictEqual([...h.monitor.runaway()], []);
+    h.spend(15, T0 + 2 * MIN);
+    await h.advance(1);
+    assert.deepStrictEqual([...h.monitor.runaway()], [['a', { kind: 'over-spend', usd: 15, limitUsd: 15 }]]);
+    assert.ok(h.reports.length > 0, 'onChange fires when an alert appears');
+  });
+
+  test('over-spend: spend is read through usageFromTranscript on the tick, re-reading only when the transcript grew', async () => {
+    const h = runawayHarness();
+    h.monitor.start();
+    h.spend(3, T0 + MIN);
+    await h.advance(1);
+    await h.advance(1);
+    await h.advance(1);
+    assert.strictEqual(h.reads(), 1, 'an unchanged transcript is not read again');
+    h.spend(20, T0 + 4 * MIN);
+    await h.advance(1);
+    assert.strictEqual(h.reads(), 2);
+    assert.strictEqual(h.monitor.runaway().get('a')?.kind, 'over-spend');
+  });
+
+  test('over-spend: Dismiss clears the alert and it warns again only at twice the amount shown', async () => {
+    const h = runawayHarness();
+    h.monitor.start();
+    h.spend(16, T0 + MIN);
+    await h.advance(1);
+    assert.strictEqual(h.monitor.runaway().get('a')?.kind, 'over-spend');
+    h.monitor.dismiss('a');
+    assert.deepStrictEqual([...h.monitor.runaway()], [], 'dismiss clears it at once');
+    h.spend(31.99, T0 + 2 * MIN);
+    await h.advance(1);
+    assert.deepStrictEqual([...h.monitor.runaway()], [], 'still under twice the $16 shown');
+    h.spend(32, T0 + 3 * MIN);
+    await h.advance(1);
+    assert.deepStrictEqual(h.monitor.runaway().get('a'), { kind: 'over-spend', usd: 32, limitUsd: 32 });
+  });
+
+  test('over-spend: a held bead, or a disabled limit, raises nothing', async () => {
+    const h = runawayHarness({ spendAlertUsd: () => 0 });
+    h.monitor.start();
+    h.spend(500, T0 + MIN);
+    await h.advance(1);
+    assert.deepStrictEqual([...h.monitor.runaway()], []);
+    const held = runawayHarness();
+    held.setIssues([{ ...running('a', 0), labels: ['dispatch-running', 'hold'] }]);
+    held.monitor.start();
+    held.spend(500, T0 + MIN);
+    await held.advance(1);
+    assert.deepStrictEqual([...held.monitor.runaway()], []);
+  });
+
+  test('no-commit: no new branch commit for noCommitMinutes while the transcript grows raises a no-commit alert', async () => {
+    const h = runawayHarness();
+    h.monitor.start();
+    h.write(T0 + 59 * MIN);
+    await h.advance(60);
+    assert.deepStrictEqual([...h.monitor.runaway()], [], 'exactly the limit is not yet past it');
+    h.write(T0 + 61 * MIN);
+    await h.advance(1);
+    assert.deepStrictEqual(h.monitor.runaway().get('a'), { kind: 'no-commit', minutes: 61, limitMinutes: 60 });
+    assert.deepStrictEqual(h.monitor.stalled(), [], 'distinct from stalled');
+  });
+
+  test('no-commit: a new branch commit resets the clock', async () => {
+    const h = runawayHarness();
+    h.monitor.start();
+    h.commit(T0 + 30 * MIN);
+    h.write(T0 + 70 * MIN);
+    await h.advance(70);
+    assert.deepStrictEqual([...h.monitor.runaway()], []);
+    h.write(T0 + 91 * MIN);
+    await h.advance(21);
+    assert.strictEqual(h.monitor.runaway().get('a')?.kind, 'no-commit');
+  });
+
+  test('no-commit: a transcript that stopped growing after the last commit raises nothing (that is a stall, not this)', async () => {
+    const h = runawayHarness();
+    h.monitor.start();
+    h.write(T0 + 5 * MIN);
+    await h.advance(120);
+    assert.deepStrictEqual([...h.monitor.runaway()], []);
+  });
+
+  test('no-commit: Dismiss clears it and it warns again only at twice the minutes shown', async () => {
+    const h = runawayHarness();
+    h.monitor.start();
+    h.write(T0 + 61 * MIN);
+    await h.advance(61);
+    assert.strictEqual(h.monitor.runaway().get('a')?.kind, 'no-commit');
+    h.monitor.dismiss('a');
+    assert.deepStrictEqual([...h.monitor.runaway()], []);
+    h.write(T0 + 122 * MIN);
+    await h.advance(61);
+    assert.deepStrictEqual([...h.monitor.runaway()], [], 'not yet past 122 minutes');
+    h.write(T0 + 123 * MIN);
+    await h.advance(1);
+    assert.deepStrictEqual(h.monitor.runaway().get('a'), { kind: 'no-commit', minutes: 123, limitMinutes: 122 });
+  });
+
+  test('over-spend outranks no-commit on the same bead; leaving the running set forgets both and the dismissal', async () => {
+    const h = runawayHarness();
+    h.monitor.start();
+    h.spend(20, T0 + 61 * MIN);
+    await h.advance(61);
+    assert.strictEqual(h.monitor.runaway().get('a')?.kind, 'over-spend');
+    h.monitor.dismiss('a');
+    assert.strictEqual(h.monitor.runaway().get('a')?.kind, 'no-commit', 'the other alert still stands');
+    h.setIssues([]);
+    await h.advance(1);
+    assert.deepStrictEqual([...h.monitor.runaway()], []);
+  });
+});

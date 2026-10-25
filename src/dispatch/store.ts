@@ -16,6 +16,7 @@ import { eventsFromComments, StoredEvent } from './events';
 import { DispatchModel, DispatchPrefs, deriveDispatch, startGraceLeftMs } from './model/dispatch';
 import { liveTranscriptPaths, SessionActivity } from './sessionActivity';
 import type { SessionObservation } from './sessionEvents';
+import { RunawayAlert } from './stall';
 import { claudeConfigDir } from '../views/sessionOutput';
 
 /** Labels a bead's current phase/step events (bw-ajwn.6) are worth reading for: a live session reporting its own
@@ -134,6 +135,8 @@ export class DispatchStore {
     private readonly comments?: (id: string) => Promise<BeadComment[]>,
     /** Session events (bw-sheg, `SessionEventTracker` satisfies it): handed each refresh's live set and activity tail. Absent: none written. */
     private readonly sessionEvents?: { observe(o: SessionObservation): Promise<void> },
+    /** The StallMonitor's runaway alerts (bw-jbnb.8), read fresh at each refresh. Absent means none. */
+    private readonly runaway: () => ReadonlyMap<string, RunawayAlert> = () => new Map(),
   ) {
     this.subscription = source.onDidChange(() => void this.refresh());
     sessions.onDidChange(() => void this.refresh());
@@ -192,6 +195,7 @@ export class DispatchStore {
         terminalSessions: new Set(this.sessions.terminalSessions?.() ?? []),
         sessionShown: files.shown,
         stalledIds: this.stalledIds(),
+        runaway: this.runaway(),
         reconcileOffers: this.reconcileOffers(),
         verifyInFlight: this.verifyInFlight(),
         capacity: this.capacity(),

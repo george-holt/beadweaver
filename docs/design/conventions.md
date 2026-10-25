@@ -126,6 +126,27 @@ only when it is stuck or a decision is theirs
   **except a Queued bead waiting longer than `beadweaver.dispatch.waitAlertMinutes`** (default 120), which joins it as
   "still queued" ([Wait queue](#wait-queue-bw-hjrn3)): the cap (or, later, a pool or budget) is apparently not clearing,
   which is the human's to fix (raise `beadweaver.lite.maxSessions`, or set the bead aside).
+- **Runaway sessions: Over spend limit and No commit (bw-jbnb.8).** A Running bead also joins Needs You while
+  its session is still live, on two warnings read on the stall timer's own one-minute tick
+  ([stall.ts](../../src/dispatch/stall.ts) — no watcher of their own):
+  - **Over spend limit** (`over-spend`): the session transcript's cumulative cost (the last `cost-state` line,
+    read through `usageFromTranscript` in [capacity.ts](../../src/dispatch/capacity.ts); the text is re-read
+    only when the transcript's size changed) is at or past `beadweaver.lite.spendAlertUsd` (default 15). The
+    row shows the amount ("$23.40 spent").
+  - **No commit** (`no-commit`): no new commit on the bead's branch (the worktree's `HEAD` commit time, or the
+    session's `dispatch_started_at` when that is later) for more than `beadweaver.lite.noCommitMinutes` (default
+    60), while the transcript keeps growing — written after that commit and within the window. A transcript
+    that went quiet is a stall, not this; when both apply, *Stalled* is shown, and *Over spend limit* outranks
+    *No commit*. The row shows the minutes ("no commit for 72m").
+
+  Nothing is stopped automatically: the human decides. Both rows offer **Stop** (the existing verb) and
+  **Dismiss**, which clears the row and raises that bead's own limit to twice what the row showed (twice the
+  amount spent, or twice the minutes; a new commit resets the no-commit one). Dismissals are kept in memory
+  while the bead stays Running in that window, so a reload warns again at the configured limit. Either setting
+  at 0 turns its warning off. Why: before this, spend was recorded only after a session ended
+  (`sessionExit.ts`) and the stall timer fires only when the worktree stops changing, so a session editing
+  files for hours without committing (bw-gkqm.3: 2.5 h, $53.82, nothing committed) or stuck on one bead for
+  days (bw-dasy: $232) was invisible until the bill — about 61% of the spend in the 2026-10-20 audit.
 - **Backend choice (bw-hs8.6).** `beadweaver.backend` (`lite`, the default, or `gasCity`) is read fresh at
   each sling: it decides only where the *next* dispatch goes. Every bead the dispatcher starts records the
   backend it got in metadata `dispatch_backend` (`lite`/`gasCity`; absent on a bead launched before this

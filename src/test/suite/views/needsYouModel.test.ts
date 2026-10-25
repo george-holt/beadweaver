@@ -38,6 +38,7 @@ import {
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
 import { menuFactsOf, treeMenuSuffix } from '../../../views/beadContext';
+import { RunawayAlert } from '../../../dispatch/stall';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
 const model = (over: Partial<DispatchPrefs> = {}) => deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW }, { ...PREFS, ...over });
@@ -56,6 +57,62 @@ const READING = (over: Partial<CapacityReading> = {}): CapacityReading => ({
 
 // out/test/suite/views -> repo root
 const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../package.json'), 'utf8'));
+
+suite('needsYouNodes runaway entries (bw-jbnb.8)', () => {
+  const withRunaway = (runaway: ReadonlyMap<string, RunawayAlert>, stalledIds?: ReadonlySet<string>) =>
+    deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, runaway, ...(stalledIds ? { stalledIds } : {}) }, PREFS);
+  const rowsOf = (m: ReturnType<typeof model>, kind: NeedsYouKind) =>
+    needsYouNodes(m).flatMap((g) => (g.kind === 'group' && g.needsYouKind === kind ? g.children : []));
+
+  test('over-spend: a running bead with a spend alert shows an over-spend entry with the amount; without one, none', () => {
+    assert.deepStrictEqual(rowsOf(model(), 'over-spend'), []);
+    const m = withRunaway(new Map([['bw-run', { kind: 'over-spend', usd: 23.4, limitUsd: 15 }]]));
+    assert.deepStrictEqual(m.needsYou.filter((e) => e.id === 'bw-run'), [{ id: 'bw-run', kind: 'over-spend' }]);
+    const [row] = rowsOf(m, 'over-spend');
+    assert.match(row.description ?? '', /\$23\.40/);
+    assert.match(row.tooltip ?? '', /\$23\.40.*\$15\.00/s);
+    assert.strictEqual(row.contextValue, 'needsyou.over-spend');
+  });
+
+  test('no-commit: a no-commit alert is its own entry, distinct from stalled, and stalled outranks it', () => {
+    const m = withRunaway(new Map([['bw-run', { kind: 'no-commit', minutes: 72, limitMinutes: 60 }]]));
+    assert.deepStrictEqual(m.needsYou.filter((e) => e.id === 'bw-run'), [{ id: 'bw-run', kind: 'no-commit' }]);
+    const [row] = rowsOf(m, 'no-commit');
+    assert.match(row.description ?? '', /72m/);
+    assert.notStrictEqual(PRESENTATION['no-commit'].label, PRESENTATION.stalled.label);
+    const both = withRunaway(new Map([['bw-run', { kind: 'no-commit', minutes: 72, limitMinutes: 60 }]]), new Set(['bw-run']));
+    assert.deepStrictEqual(both.needsYou.filter((e) => e.id === 'bw-run'), [{ id: 'bw-run', kind: 'stalled' }]);
+  });
+
+  test('over-spend and no-commit rows are under Check on it in Active Beads, and only a running bead carries one', () => {
+    assert.strictEqual(NEEDS_YOU_FIRST_MOVE['over-spend'], 'checkOnIt');
+    assert.strictEqual(NEEDS_YOU_FIRST_MOVE['no-commit'], 'checkOnIt');
+    const m = withRunaway(new Map([['bw-run', { kind: 'over-spend', usd: 20, limitUsd: 15 }], ['bw-e1', { kind: 'over-spend', usd: 20, limitUsd: 15 }]]));
+    assert.deepStrictEqual(m.needsYou.filter((e) => e.kind === 'over-spend').map((e) => e.id), ['bw-run']);
+    assert.strictEqual(m.items.find((i) => i.id === 'bw-run')?.group, 'you');
+  });
+
+  test('over-spend and no-commit rows offer Stop and Dismiss (package.json menus)', () => {
+    const menus: { command: string; when: string }[] = manifest.contributes.menus['view/item/context'];
+    const alerts: Record<string, RunawayAlert> = { 'over-spend': { kind: 'over-spend', usd: 20, limitUsd: 15 }, 'no-commit': { kind: 'no-commit', minutes: 72, limitMinutes: 60 } };
+    for (const [kind, alert] of Object.entries(alerts)) {
+      const m = withRunaway(new Map([['bw-run', alert]]));
+      const [row] = rowsOf(m, kind as NeedsYouKind);
+      // bw-cmmw: the tree appends the bead's menu facts after the row kind, so Stop comes from `;state=in-session;`.
+      const viewItem = `${row.contextValue}${treeMenuSuffix(menuFactsOf(m.items.find((i) => i.id === 'bw-run')))}`;
+      for (const command of ['beadweaver.stopBead', 'beadweaver.dismissRunawayBead']) {
+        const shown = menus.filter((e) => e.command === command && e.when.includes('beadweaver.activeBeads')).some((e) =>
+          [...e.when.matchAll(/viewItem =~ \/(.+?)\/(?=[\s)]|$)/g)].every((r) => new RegExp(r[1]).test(viewItem)),
+        );
+        assert.ok(shown, `${command} on ${viewItem}`);
+      }
+    }
+    assert.ok(manifest.contributes.commands.some((c: { command: string }) => c.command === 'beadweaver.dismissRunawayBead'));
+    const props = manifest.contributes.configuration.properties ?? Object.assign({}, ...manifest.contributes.configuration.map((c: { properties: object }) => c.properties));
+    assert.strictEqual(props['beadweaver.lite.spendAlertUsd'].default, 15);
+    assert.strictEqual(props['beadweaver.lite.noCommitMinutes'].default, 60);
+  });
+});
 
 suite('needsYouNodes', () => {
   test('the groups hold exactly the model needs-you list, each entry once, in the model order', () => {
@@ -189,7 +246,7 @@ suite('newNeedsYou / parseNotifyOn', () => {
 
   test('parseNotifyOn keeps known kinds, defaults on a bad value', () => {
     assert.deepStrictEqual([...parseNotifyOn(['failed', 'bogus', 7])], ['failed']);
-    assert.deepStrictEqual([...parseNotifyOn(undefined)].sort(), ['awaiting-merge', 'blocked', 'ended-no-handoff', 'failed', 'needs-input', 'runner-offline', 'session-dead', 'session-lost', 'session-waiting']);
+    assert.deepStrictEqual([...parseNotifyOn(undefined)].sort(), ['awaiting-merge', 'blocked', 'ended-no-handoff', 'failed', 'needs-input', 'no-commit', 'over-spend', 'runner-offline', 'session-dead', 'session-lost', 'session-waiting']);
     assert.deepStrictEqual([...parseNotifyOn([])], []);
   });
 

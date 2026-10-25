@@ -13,6 +13,7 @@ import { CityJoinRow, DEFAULT_CITY_SKEW_STALE_MS, joinCityFacts } from '../cityJ
 import { checkEligibility, poolUsage } from '../eligibility';
 import { verifyOwed } from '../reconcile';
 import { ActivityAction, SessionActivity } from '../sessionActivity';
+import { RunawayAlert } from '../stall';
 import { StoredEvent } from '../events';
 import { timelineOf, TimelineEntryKind } from './timeline';
 import { landedBeads, LandedBead } from './landed';
@@ -113,6 +114,8 @@ export interface DispatchSnapshot {
   sessionShown?: ReadonlySet<string>;
   /** The StallMonitor's answer: `dispatch-running` beads with no worktree change or bead update within the stall window. Absent means none. */
   stalledIds?: ReadonlySet<string>;
+  /** The StallMonitor's runaway alerts (bw-jbnb.8): live spend past the limit, or no commit while the transcript grows. Absent means none. */
+  runaway?: ReadonlyMap<string, RunawayAlert>;
   /**
    * The reconciler's offers (bw-rzuv.3): `dispatch-running`/`dispatch-retrying` beads that are not live past grace with no fresh handoff.
    * Passed in as data so the model stays pure; a stale offer (the bead went live, or moved on) is ignored. Absent means none.
@@ -403,15 +406,15 @@ export const ACTIVE_BEADS_NODE_LABEL: Record<ActiveBeadsNode, string> = {
  * active blocker have no Active Beads node at all (All Issues only, per the epic's description).
  */
 export function activeNodeOf(
-  i: Pick<DispatchItem, 'state' | 'stalled' | 'stale' | 'sessionDead' | 'mergedUnverified' | 'endedNoHandoff' | 'queueStale' | 'sessionWaiting'>,
+  i: Pick<DispatchItem, 'state' | 'stalled' | 'runaway' | 'stale' | 'sessionDead' | 'mergedUnverified' | 'endedNoHandoff' | 'queueStale' | 'sessionWaiting'>,
 ): ActiveBeadsNode | undefined {
   if (i.mergedUnverified || i.endedNoHandoff) {
     return 'needsYou';
   }
   switch (i.state) {
     case 'in-session':
-      // bw-eptd.2: a session waiting on the human is Needs you, same as a stalled one.
-      return i.stalled || i.sessionWaiting ? 'needsYou' : 'working';
+      // bw-eptd.2: a session waiting on the human is Needs you, same as a stalled one; so is a runaway one (bw-jbnb.8).
+      return i.stalled || i.sessionWaiting || i.runaway !== undefined ? 'needsYou' : 'working';
     case 'retrying':
       return 'working';
     case 'yours':
@@ -711,6 +714,8 @@ export interface DispatchItem {
   neverClaimed: boolean;
   /** In session, per the StallMonitor, with no worktree change or bead update within the stall window. */
   stalled: boolean;
+  /** In session with a runaway alert from the StallMonitor (bw-jbnb.8). Unset otherwise. */
+  runaway?: RunawayAlert;
   /** Carries `META_MERGED_UNVERIFIED`: its branch reached main, but it was not `dispatch-needs-merge` so verify never ran. */
   mergedUnverified: boolean;
   /** `dispatch_wait_reason` (bw-hjrn.3): why a `queued` bead is still waiting (`sessions` today). Unset for any other state. */
@@ -799,7 +804,7 @@ export interface EpicSummary {
   eligible: number;
 }
 
-export type NeedsYouKind = 'session-lost' | 'runner-offline' | 'stalled' | 'failed' | 'blocked' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict' | 'session-waiting';
+export type NeedsYouKind = 'session-lost' | 'runner-offline' | 'stalled' | 'over-spend' | 'no-commit' | 'failed' | 'blocked' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict' | 'session-waiting';
 
 export interface NeedsYouEntry {
   id: string;
@@ -855,6 +860,8 @@ const NEEDS_YOU_ORDER: readonly NeedsYouKind[] = [
   'ended-no-handoff',
   'stalled',
   'session-waiting',
+  'over-spend',
+  'no-commit',
   'failed',
   'blocked',
   'needs-input',
@@ -947,6 +954,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const touched = Date.parse(i.updatedAt ?? i.createdAt ?? '');
     const stale = HATCHED.has(state) && !Number.isNaN(touched) && snapshot.now - touched > prefs.staleAfterDays * DAY_MS;
     const stalled = state === 'in-session' && (snapshot.stalledIds?.has(i.id) ?? false);
+    const runaway = state === 'in-session' ? snapshot.runaway?.get(i.id) : undefined;
     // bw-wjdd: a bead the queue already owns shows the queue's step; a merged_unverified stamped on it (a
     // stale or false flag, since the queue itself verifies before it merges) would hide that step behind Needs you.
     const mergedUnverified = hasMergedUnverified(i) && !QUEUE_OWNED.has(state);
@@ -965,7 +973,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const touchedAgeMs = Number.isNaN(touched) ? undefined : Math.max(0, snapshot.now - touched);
     const retryCount = state === 'retrying' ? asNumber(i.metadata?.[META_RETRY_COUNT]) : undefined;
     const retryBudget = state === 'retrying' ? prefs.retryBudget ?? DEFAULT_RETRY_BUDGET : undefined;
-    const { attention, group } = attentionGroupOf({ state, stalled, stale, mergedUnverified, endedNoHandoff, queueStale, sessionDead });
+    const { attention, group } = attentionGroupOf({ state, stalled: stalled || runaway !== undefined, stale, mergedUnverified, endedNoHandoff, queueStale, sessionDead });
     const why = whyOf(state, i.metadata);
     // A Gas City bead carries no dispatch-* label: its `failed` comes from gc.work_outcome (cityHeldStateOf).
     const cityReason = (): WaitingReason => (asText(i.metadata?.[META_GC_WORK_OUTCOME]) === 'blocked' ? 'blocked' : 'checks-failed');
@@ -1035,6 +1043,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       sessionDead,
       neverClaimed,
       stalled,
+      ...(runaway !== undefined ? { runaway } : {}),
       mergedUnverified,
       ...(waitReason !== undefined ? { waitReason } : {}),
       ...(queuedAt !== undefined ? { queuedAt } : {}),
@@ -1356,6 +1365,8 @@ function needsYouOf(items: readonly DispatchItem[]): NeedsYouEntry[] {
       out.push({ id: i.id, kind: 'session-waiting' });
     } else if (i.state === 'in-session' && i.stalled) {
       out.push({ id: i.id, kind: 'stalled' });
+    } else if (i.state === 'in-session' && i.runaway !== undefined) {
+      out.push({ id: i.id, kind: i.runaway.kind });
     } else if (i.state === 'yours' && i.sessionDead) {
       out.push({ id: i.id, kind: 'session-dead' });
     } else if (i.state === 'yours' && i.stale) {

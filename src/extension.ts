@@ -58,7 +58,7 @@ import { gitMergeGit, gitQueueGit } from './dispatch/mergeGit';
 import { MergeQueue } from './dispatch/mergeQueue';
 import { WaitQueue } from './dispatch/waitQueue';
 import { MergeWatch } from './dispatch/mergeWatcher';
-import { listRunning, worktreeActivityMs } from './dispatch/stallAdapters';
+import { branchTipMs, listRunning, readTranscript, transcriptStat, worktreeActivityMs } from './dispatch/stallAdapters';
 import { computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace } from './dispatch/verifyWorkspace';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
 import { LABEL_MERGING, LABEL_PARKED, META_WAITING_REASON } from './dispatch/conventions';
@@ -157,6 +157,21 @@ const DEFAULT_STALL_MINUTES = 30;
 function stallMinutes(): number {
   const n = vscode.workspace.getConfiguration('beadweaver.lite').get<number>('stallMinutes', DEFAULT_STALL_MINUTES);
   return Number.isInteger(n) && n >= 1 ? n : DEFAULT_STALL_MINUTES;
+}
+
+const DEFAULT_SPEND_ALERT_USD = 15;
+const DEFAULT_NO_COMMIT_MINUTES = 60;
+
+/** `beadweaver.lite.spendAlertUsd` (bw-jbnb.8), read each tick; 0 turns the warning off, anything not a non-negative number falls back to the default. */
+function spendAlertUsd(): number {
+  const n = vscode.workspace.getConfiguration('beadweaver.lite').get<number>('spendAlertUsd', DEFAULT_SPEND_ALERT_USD);
+  return typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : DEFAULT_SPEND_ALERT_USD;
+}
+
+/** `beadweaver.lite.noCommitMinutes` (bw-jbnb.8), read each tick; 0 turns the warning off, anything not a non-negative integer falls back to the default. */
+function noCommitMinutes(): number {
+  const n = vscode.workspace.getConfiguration('beadweaver.lite').get<number>('noCommitMinutes', DEFAULT_NO_COMMIT_MINUTES);
+  return Number.isInteger(n) && n >= 0 ? n : DEFAULT_NO_COMMIT_MINUTES;
 }
 
 const DEFAULT_RECONCILE_GRACE_SECONDS = 120;
@@ -646,12 +661,26 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return backend ? listRunning(backend) : [];
     },
     worktreeActivityMs,
-    // The stalled set changed, not the beads: redraw from the snapshot, no read.
+    // The stalled set or a runaway alert changed, not the beads: redraw from the snapshot, no read.
     onChange: () => source.notify(),
     setInterval: (fn, ms) => setInterval(fn, ms),
     clearInterval: (h) => clearInterval(h as NodeJS.Timeout),
+    // Runaway alerts (bw-jbnb.8): live spend and commits, on the same tick -- no watcher of their own.
+    spendAlertUsd,
+    noCommitMinutes,
+    transcriptStat,
+    readTranscript,
+    branchTipMs,
   });
   stallMonitor.start();
+  context.subscriptions.push(
+    vscode.commands.registerCommand('beadweaver.dismissRunawayBead', (arg?: Parameters<typeof idOf>[0]) => {
+      const id = idOf(arg);
+      if (id) {
+        stallMonitor.dismiss(id);
+      }
+    }),
+  );
   const sessionActivityWatcher = new SessionActivityWatcher(
     { readFileSync: (p) => fs.readFileSync(p, 'utf8'), watchFile: (p, cb) => fs.watchFile(p, { interval: 1000 }, cb), unwatchFile: (p) => fs.unwatchFile(p) },
     { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: (h) => clearTimeout(h as NodeJS.Timeout) },
@@ -729,6 +758,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     sessionActivityWatcher,
     (id) => getBackend()?.comments(id) ?? Promise.resolve([]),
     sessionEvents,
+    () => stallMonitor.runaway(),
   );
   context.subscriptions.push(stateChanged, source.onDidChange(() => stateChanged.fire()), store.onDidChange(() => stateChanged.fire()));
   // Pending actions (bw-tjvp): the shared host-side registry behind "Slinging…"/"Merging…"/"Verifying…" on

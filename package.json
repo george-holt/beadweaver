@@ -118,6 +118,11 @@
         "icon": "$(eye-closed)"
       },
       {
+        "command": "beadweaver.dismissRunawayBead",
+        "title": "Beadweaver: Dismiss",
+        "icon": "$(close)"
+      },
+      {
         "command": "beadweaver.relaunchBead",
         "title": "Beadweaver: Relaunch…",
         "icon": "$(debug-restart)"
@@ -551,6 +556,8 @@
               "session-lost",
               "ended-no-handoff",
               "stalled",
+              "over-spend",
+              "no-commit",
               "failed",
               "blocked",
               "needs-input",
@@ -566,6 +573,8 @@
           "default": [
             "session-lost",
             "ended-no-handoff",
+            "over-spend",
+            "no-commit",
             "failed",
             "blocked",
             "needs-input",
@@ -580,6 +589,18 @@
           "default": 30,
           "minimum": 1,
           "description": "Minutes with no worktree change and no bead update after which a running bead is marked stalled in Needs you (only while VS Code is open)."
+        },
+        "beadweaver.lite.spendAlertUsd": {
+          "type": "number",
+          "default": 15,
+          "minimum": 0,
+          "description": "US dollars of live session spend (read from the session's transcript on the stall timer's tick) at which a running bead shows Over spend limit in Needs you. Nothing is stopped: Stop it, or Dismiss to be warned again at twice the amount. 0 turns the warning off."
+        },
+        "beadweaver.lite.noCommitMinutes": {
+          "type": "integer",
+          "default": 60,
+          "minimum": 0,
+          "description": "Minutes with no new commit on a running bead's branch, while its session keeps writing its transcript, after which it shows No commit in Needs you. Nothing is stopped: Stop it, or Dismiss to be warned again at twice as long. 0 turns the warning off."
         },
         "beadweaver.lite.reconcileGraceSeconds": {
           "type": "integer",
@@ -1008,6 +1029,11 @@
           "command": "beadweaver.mergeReviewBead",
           "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(awaiting-merge);/",
           "group": "1_state@3"
+        },
+        {
+          "command": "beadweaver.dismissRunawayBead",
+          "when": "view == beadweaver.activeBeads && viewItem =~ /^needsyou.(over-spend|no-commit)(\\.shown)?;/",
+          "group": "2_act@3"
         },
         {
           "command": "beadweaver.diffBead",

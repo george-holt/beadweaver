@@ -9,6 +9,7 @@ import { DispatchItem, DispatchModel, NeedsYouEntry, NeedsYouKind, WAITING_REASO
 import { CapacityWindow } from '../dispatch/capacity';
 import type { FrictionClass, GuardFrictionAlert } from '../metrics/guardFriction';
 import { pendingLabel } from '../dispatch/pendingActions';
+import { RunawayAlert } from '../dispatch/stall';
 import { PendingAsk, toInteraction } from '../dispatch/permissionBroker';
 import { BeadNode, Icon, PendingView, shownSuffix } from './dispatchTreeModel';
 import { WINDOW_DURATION_MS, projectedUtilization } from './dispatchPanelModel';
@@ -19,6 +20,8 @@ export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
   'ended-no-handoff',
   'stalled',
   'session-waiting',
+  'over-spend',
+  'no-commit',
   'failed',
   'blocked',
   'needs-input',
@@ -41,6 +44,8 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
   'ended-no-handoff': { label: 'Ended without a handoff', hint: 'Its session is gone and wrote no fresh handoff: Verify now records the outcome (and resumes a failed one), or relaunch, connect, or set it aside', icon: 'debug-disconnect', color: 'charts.orange' },
   stalled: { label: 'Stalled', hint: 'No worktree change or bead update within the stall window (dispatch.lite.stallMinutes)', icon: 'clock', color: 'charts.yellow' },
   'session-waiting': { label: 'Waiting on you', hint: 'Its session is waiting at its prompt for you: Show session brings its terminal forward', icon: 'bell', color: 'charts.yellow' },
+  'over-spend': { label: 'Over spend limit', hint: 'Its live session has spent past beadweaver.lite.spendAlertUsd. Nothing was stopped: Stop it, or Dismiss to be warned again at twice this amount', icon: 'credit-card', color: 'charts.orange' },
+  'no-commit': { label: 'No commit', hint: 'Its session keeps working but has committed nothing for beadweaver.lite.noCommitMinutes. Nothing was stopped: Stop it, or Dismiss to be warned again at twice this long', icon: 'git-commit', color: 'charts.orange' },
   // bw-eptd.3: one state, Waiting on you; these three kinds are its reasons' groups, and each row also names its own
   // reason (a `failed` row may be a failed check or a conflict).
   failed: { label: 'Waiting on you · Failed', hint: 'A check failed or the session failed, and its retries are spent: answer questions to resume its session, or connect', icon: 'error', color: 'charts.yellow' },
@@ -56,8 +61,8 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
   'label-conflict': { label: 'Label conflict', hint: 'Carries more than one dispatch-* label, which the lifecycle never does: Resolve Label Conflict… keeps the one you choose and removes the rest', icon: 'warning', color: 'charts.orange' },
 };
 
-/** A kind that appears in `notifyOn` when the setting is absent or invalid: those that block a session or finished work. */
-export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'runner-offline', 'ended-no-handoff', 'failed', 'blocked', 'needs-input', 'awaiting-merge', 'session-dead', 'session-waiting'];
+/** A kind that appears in `notifyOn` when the setting is absent or invalid: those that block a session or finished work, or that cost money while nobody looks (bw-jbnb.8). */
+export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'runner-offline', 'ended-no-handoff', 'over-spend', 'no-commit', 'failed', 'blocked', 'needs-input', 'awaiting-merge', 'session-dead', 'session-waiting'];
 
 /**
  * The Active Beads pane's Needs you sub-groups (bw-nzzt.1): by what the human does first, not by
@@ -73,6 +78,8 @@ export const NEEDS_YOU_FIRST_MOVE: Record<NeedsYouKind, NeedsYouFirstMove | unde
   blocked: 'answer',
   'session-waiting': 'answer',
   stalled: 'checkOnIt',
+  'over-spend': 'checkOnIt',
+  'no-commit': 'checkOnIt',
   'session-lost': 'checkOnIt',
   'ended-no-handoff': 'checkOnIt',
   failed: 'checkOnIt',
@@ -226,13 +233,34 @@ function pendingDescription(baseDescription: string, p: Icon, pending: PendingVi
   return failure ? { description: `${baseDescription} · ${failure}`, icon: 'warning', color: p.color } : { description: baseDescription, icon: p.icon, color: p.color };
 }
 
+const usd = (n: number): string => `$${n.toFixed(2)}`;
+
+/** The row's short note for a runaway alert (bw-jbnb.8): the amount spent, or how long without a commit. */
+function runawayText(a: RunawayAlert): string {
+  return a.kind === 'over-spend' ? `${usd(a.usd)} spent` : `no commit for ${a.minutes}m`;
+}
+
+function runawayDetail(a: RunawayAlert): string {
+  return a.kind === 'over-spend'
+    ? `Spent ${usd(a.usd)} so far this session (limit ${usd(a.limitUsd)}).`
+    : `No new commit on its branch for ${a.minutes} minutes while the session keeps working (limit ${a.limitMinutes}).`;
+}
+
 function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingView): NeedsYouChild {
   // bw-eptd.3: a Waiting-on-you row shows its own reason's word and icon, whatever group it is in.
   const reason = item.waitingReason !== undefined ? WAITING_REASON_PRESENTATION[item.waitingReason] : undefined;
   const p = reason ? { ...PRESENTATION[entry.kind], icon: reason.icon } : PRESENTATION[entry.kind];
   const failedLike = FAILED_LIKE_KINDS.includes(entry.kind);
   const hint = failedLike && !item.hasDispatchSession ? NO_SESSION_FAILED_HINT : entry.kind === 'session-dead' && item.neverClaimed ? NEVER_CLAIMED_HINT : p.hint;
-  const note = entry.kind === 'gate-label' ? ` · ${item.gateLabels.join(', ')}` : entry.kind === 'label-conflict' ? ` · ${(item.labelConflict ?? []).join(', ')}` : '';
+  const runaway = item.runaway?.kind === entry.kind ? item.runaway : undefined;
+  const note =
+    entry.kind === 'gate-label'
+      ? ` · ${item.gateLabels.join(', ')}`
+      : entry.kind === 'label-conflict'
+        ? ` · ${(item.labelConflict ?? []).join(', ')}`
+        : runaway
+          ? ` · ${runawayText(runaway)}`
+          : '';
   // Relaunch and Connect are for a running-but-not-live bead only, so a dead retrying one (bw-rzuv.3) and a dead
   // in-session one (bw-zsxw: still stalled, no live process/terminal -- Stop stays offered, but not Relaunch or
   // Connect, which this state has no verb for) each get their own row kind in package.json's menus.
@@ -251,7 +279,7 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingVi
     // A failed or blocked bead says what is known: why (the verify reason, or the handoff's own summary when
     // blocked, which names the exit status when there was no handoff) and where the output is.
     tooltip: `${item.id}: ${item.title}\n${hint}${entry.kind === 'label-conflict' ? `
-Labels: ${(item.labelConflict ?? []).join(', ')}` : ''}${failedLike && item.why !== undefined ? `\n${item.why}` : ''}${
+Labels: ${(item.labelConflict ?? []).join(', ')}` : ''}${runaway ? `\n${runawayDetail(runaway)}` : ''}${failedLike && item.why !== undefined ? `\n${item.why}` : ''}${
       failedLike && item.sessionLog !== undefined ? `\nSession output: ${item.sessionLog}` : ''
     }${failedLike && item.verifyLog !== undefined ? `\nVerify output: ${item.verifyLog}` : ''}`,
     contextValue,
