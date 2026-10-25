@@ -1,0 +1,100 @@
+# Close-out review
+
+*(not built; epic bw-msxj)* Before something closes, the human sees, per acceptance criterion
+(AC), the evidence for it, laid out so it can be judged at a glance. For an epic that is the
+close-out review in the epic's description (`bd show bw-msxj`): a panel over a deterministic
+evidence bundle (bw-msxj.1), case-for and case-against reasoners (bw-msxj.7), and a close only on
+an explicit human yes (bw-msxj.11). This page holds the bead-sized counterpart below; the epic
+review's own sections land with its beads.
+
+## Merge-flow variant
+
+**Question (bw-msxj.13):** should closing a *bead* get the same "show the evidence directly in the
+view" treatment, inside the Merge flow it already goes through, the decision screen
+(`src/views/decisionPanel.ts`, `src/views/decisionHtml.ts`, bw-jmqz)?
+
+**Recommendation: build, as presentation only.** Make the decision screen's per-criterion
+evidence readable and visual: per criterion a status, a bulleted list of points, the command
+that backs it with its exit code, and the pictures, diagrams, tables or charts that make the case
+inline next to it. **No automated analysis for beads** — no reasoner, no verdict, no agent call at
+Merge. That part of the epic review stays epic-only. Follow-up: **bw-msxj.14**.
+
+The human's steer (2026-10-25, at rework of this bead): "focus more on getting more evidence into
+the display and showing it in a way that is easy to read … a bulleted list … pictures, diagrams,
+tables, charts, etc. when they help make the case. For the beads I care much less about automated
+analysis."
+
+### What the screen shows today
+
+- **Acceptance criteria** is one table row per criterion: number, criterion text, `met`/`not met`,
+  and the session's `evidence` as a single escaped paragraph with file paths turned into links
+  (`decisionHtml.ts:250-262`, `linkPaths` at `decisionHtml.ts:47`). A long evidence string — test
+  names, counts, commands, citations run together — reads as a wall of text in a narrow cell.
+- **The backing command is dropped.** The handoff carries `check {command, exit}` on every met
+  criterion that names a command (contract 4, `scripts/dispatch/handoff.js:25-26`), but the view
+  model's `AcEvidence` has no `check` field (`src/views/beadPanelModel.ts:6-12,58-61`), so the
+  screen never shows it.
+- **Pictures sit apart from the claim they support.** Demo media under `docs/demos/<id>/` render
+  in one Demo section at the top (`decisionHtml.ts:122-134`, `decisionPanel.ts:139-152`), not
+  under the criterion they evidence; a `[review]` criterion's `review` pointer is a link, not the
+  image.
+- **Numbers verify already has are text.** Verify's rerun records each command's exit, duration
+  and passing/failing counts (`CheckResult.runs`, `src/dispatch/verify.ts:532-561`); the Checks
+  section prints them as a one-line summary (`decisionHtml.ts:143-162`).
+- Verify's `acceptance` check confirms only that every criterion has a `met` entry
+  (`verify.ts:482-508`); judging the evidence is the human's job at this screen. That is why its
+  legibility is the thing to fix.
+
+### What to build (bw-msxj.14)
+
+1. **One card per criterion, not a table row.** Header: `#n`, the criterion text, a status word
+   (met / not met / for your review). Body: the evidence as a bulleted list.
+2. **Bullets from structure, not guesswork.** Add an optional `points: string[]` to an
+   `ac_evidence` entry (handoff contract, `docs/design/conventions.md`; `handoff.js` accepts and
+   reads it back). When present it renders as the list; when absent, the existing `evidence`
+   string renders as it does now, so old handoffs still show. Splitting prose heuristically was
+   considered and rejected: it mis-splits citations and command lines.
+3. **The backing command as a line of its own:** `` `npm test` exit 0 `` from `check`, and for a
+   command verify also reran, the rerun's own result beside it (exit, passing/failing counts) — a
+   display join on the command string, not an analysis.
+4. **Media inline, under the criterion.** An optional `media: string[]` of branch-relative paths
+   (`.png`, `.gif`, `.mp4`, `.svg`) per entry, resolved with the existing
+   `resolveEvidenceFile` guard (`decisionPanel.ts:65-79`) and served as webview URIs the way demo
+   media already are. `[review]` pointers that name a media file render the file, not just a link.
+   Demo media not claimed by any criterion stay in the Demo section.
+5. **Tables and charts when the data is tabular.** Verify's runs render as a small table (command,
+   exit, passing, failing, duration). Anything richer — a chart or diagram an agent wants to show —
+   arrives as an image file in `media`, rendered like any other; the screen gets no charting
+   library and no Mermaid runtime in this step.
+6. The rev 4 design system governs the look (`docs/design/source/dispatch-views-rev4/`); the same
+   card rendering serves the Failed/Stuck state, which shares this screen.
+
+### Cost per merge
+
+| part | cost |
+|---|---|
+| rendering cards, bullets, check line, verify-runs table | no agent calls; data already on the bead (`ac_evidence`, `verify`) |
+| inline media | one `fs.statSync` per listed path (the existing guard); no new reads of the store |
+| producing `points` / `media` | written by the session that already writes `ac_evidence`; a few more tokens in its handoff, no extra call |
+| automated analysis (case for/against, verdict) | **none for beads — not built, by the human's steer above** |
+
+### What it reuses
+
+- the decision screen and its pure renderer (`decisionPanel.ts`, `decisionHtml.ts`), including the
+  file-link and evidence-root logic (`evidenceRoot`, `resolveEvidenceFile`, bw-tqme);
+- the demo-media lookup and webview-URI serving (`demoMediaOf`, `decisionPanel.ts:139-152`);
+- the handoff contract and its validator (`handoff.js`, `beadPanelModel.ts` `readHandoff`);
+- verify's recorded runs (`CheckResult.runs`), already on the bead as `verify` metadata.
+
+The epic close-out panel (bw-msxj.2) can later render its per-AC evidence with the same card, so
+the two screens read alike; nothing here waits on it.
+
+### Not chosen
+
+- **A per-bead reasoner or verdict at Merge.** It would cost at least one agent call on every
+  merge, trivial ones included, and the human said that for beads they care much less about
+  automated analysis.
+- **Closing the parent epic from this screen.** Merge… only queues the merge
+  (`decisionPanel.ts:207-211`); the queue closes the bead later and can still park it as Stuck
+  (`src/dispatch/mergeQueue.ts:377-527,594-606`), and the epic close stays a typed human yes in its
+  own review (bw-msxj.11).
