@@ -1,0 +1,430 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -160 9912 6288" width="1239" height="786" font-family="Segoe UI, sans-serif">
+<rect x="0" y="-160" width="9912" height="6288" fill="#1e1e1e"/>
+<text x="40" y="-50" font-size="96" fill="#ffffff">dogfood after (bw-uczr.14) -- 9912 x 6128px, ratio 1.62</text>
+<rect x="32" y="32" width="456" height="548" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="52" y="78" font-size="32" fill="#cccccc">Dependency views: see what blocks what a</text>
+<rect x="552" y="32" width="456" height="548" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="572" y="78" font-size="32" fill="#cccccc">Merge flow without false failures: a bea</text>
+<rect x="1072" y="32" width="924" height="368" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="1092" y="78" font-size="32" fill="#cccccc">Delivery metrics: see where delivery is </text>
+<rect x="2060" y="32" width="456" height="384" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="2080" y="78" font-size="32" fill="#cccccc">Working-card freshness: each working bea</text>
+<rect x="2580" y="32" width="456" height="220" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="2600" y="78" font-size="32" fill="#cccccc">Edges you can follow: dependency lines t</text>
+<rect x="3100" y="32" width="924" height="220" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="3120" y="78" font-size="32" fill="#cccccc">Talk to your bead's session: one lifecyc</text>
+<rect x="4088" y="32" width="924" height="532" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="4108" y="78" font-size="32" fill="#cccccc">Reliability round 1: stop the expensive </text>
+<rect x="5076" y="32" width="904" height="548" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="5096" y="78" font-size="32" fill="#cccccc">Test runs that never hang, cold-download</text>
+<rect x="6044" y="32" width="456" height="384" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="6064" y="78" font-size="32" fill="#cccccc">Bead store resilience: a missing or brok</text>
+<rect x="6564" y="32" width="1392" height="828" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="6584" y="78" font-size="32" fill="#cccccc">Capacity meters: budget, not slots (desi</text>
+<rect x="8020" y="32" width="1860" height="619" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="8040" y="78" font-size="32" fill="#cccccc">Planning sessions: Plan verbs, plan ques</text>
+<rect x="32" y="924" width="924" height="220" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="52" y="970" font-size="32" fill="#cccccc">Dispatch loop: hand off work and get it </text>
+<rect x="1020" y="924" width="924" height="220" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="1040" y="970" font-size="32" fill="#cccccc">Clean install: Beadweaver works on a cus</text>
+<rect x="2008" y="924" width="1352" height="876" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="2028" y="970" font-size="32" fill="#cccccc">Trustworthy verification: tests and demo</text>
+<rect x="3424" y="924" width="456" height="384" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="3444" y="970" font-size="32" fill="#cccccc">Dispatch panel: roomier layout and one 7</text>
+<rect x="3944" y="924" width="456" height="220" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="3964" y="970" font-size="32" fill="#cccccc">Gas City from inside VS Code: Beadweaver</text>
+<rect x="4464" y="924" width="904" height="1040" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="4484" y="970" font-size="32" fill="#cccccc">Guard friction loop: every guard denial </text>
+<rect x="5432" y="924" width="456" height="220" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="5452" y="970" font-size="32" fill="#cccccc">Bead progress timeline: every phase, tes</text>
+<rect x="5952" y="924" width="456" height="384" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="5972" y="970" font-size="32" fill="#cccccc">Active Beads and All Issues: one pane fo</text>
+<rect x="6472" y="924" width="456" height="220" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="6492" y="970" font-size="32" fill="#cccccc">Two complete surfaces: the sidebar alone</text>
+<rect x="6992" y="924" width="456" height="220" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="7012" y="970" font-size="32" fill="#cccccc">Now view: what is in flight and what jus</text>
+<rect x="7512" y="924" width="924" height="220" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="7532" y="970" font-size="32" fill="#cccccc">Why did this bead cost that: per-call co</text>
+<rect x="32" y="2028" width="1392" height="664" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="52" y="2074" font-size="32" fill="#cccccc">Explainer film: the need, what Beads is,</text>
+<rect x="1488" y="2028" width="1464" height="2085" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="1508" y="2074" font-size="32" fill="#cccccc">Agent providers beyond Claude Code: Grok</text>
+<rect x="3016" y="2028" width="456" height="548" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="3036" y="2074" font-size="32" fill="#cccccc">Gas Town support</text>
+<rect x="3536" y="2028" width="924" height="220" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="3556" y="2074" font-size="32" fill="#cccccc">Gas City support</text>
+<rect x="6086" y="4579" width="1392" height="669" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="6106" y="4625" font-size="32" fill="#cccccc">Planning views: dependencies, epics, rea</text>
+<rect x="4524" y="2028" width="1392" height="4068" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="4544" y="2074" font-size="32" fill="#cccccc">Other</text>
+<rect x="7542" y="2028" width="924" height="368" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="7562" y="2074" font-size="32" fill="#cccccc">Bead mentions: act on any bead id you se</text>
+<rect x="8530" y="2028" width="456" height="220" rx="12" fill="#252526" stroke="#5a5a5a" stroke-width="4"/>
+<text x="8550" y="2074" font-size="32" fill="#cccccc">Headless core: the gate and the cockpit </text>
+<line x1="6522" y1="5122" x2="6574" y2="5162" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="6522" y1="5122" x2="6574" y2="5014" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="6522" y1="5122" x2="6574" y2="4713" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="5896" y1="4974" x2="6106" y2="4974" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="6990" y1="4861" x2="7042" y2="4937" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="6522" y1="5122" x2="7042" y2="4937" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="6990" y1="5014" x2="7042" y2="4937" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="6990" y1="5162" x2="7042" y2="4937" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="6990" y1="4713" x2="7042" y2="4937" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="4960" y1="3642" x2="5012" y2="3642" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="3536" y1="166" x2="3588" y2="166" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="1456" y1="1058" x2="1508" y2="1058" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="7000" y1="352" x2="7052" y2="478" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="7000" y1="352" x2="7052" y2="330" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="7468" y1="478" x2="7520" y2="491" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="7468" y1="626" x2="7520" y2="491" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="7468" y1="774" x2="7520" y2="491" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="7468" y1="330" x2="7520" y2="491" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="3972" y1="2162" x2="4024" y2="2162" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="4524" y1="478" x2="4576" y2="352" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="4524" y1="330" x2="4576" y2="352" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="1924" y1="3338" x2="2048" y2="3642" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="1924" y1="3338" x2="2048" y2="2162" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="1924" y1="3338" x2="2048" y2="2754" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="1924" y1="3338" x2="2048" y2="3790" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="1924" y1="3338" x2="2048" y2="3963" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="1924" y1="3338" x2="2516" y2="3879" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="2464" y1="3963" x2="2516" y2="3879" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="2464" y1="3963" x2="2516" y2="4027" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="1924" y1="3338" x2="2516" y2="4027" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="2464" y1="3494" x2="2516" y2="3198" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="2464" y1="3198" x2="2516" y2="3198" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="2464" y1="3050" x2="2516" y2="3198" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="1924" y1="3338" x2="2048" y2="3050" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="1924" y1="3338" x2="2048" y2="3198" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="1924" y1="3338" x2="2048" y2="3494" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="1924" y1="3338" x2="2048" y2="3346" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="1924" y1="3338" x2="2048" y2="2458" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="1924" y1="3338" x2="2048" y2="2902" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="1924" y1="3338" x2="2048" y2="2310" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="1924" y1="3338" x2="2048" y2="2606" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="1508" y1="314" x2="1560" y2="188" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="1508" y1="166" x2="1560" y2="188" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="468" y1="1058" x2="520" y2="1058" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="7978" y1="2310" x2="8030" y2="2184" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="7978" y1="2162" x2="8030" y2="2184" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="8456" y1="352" x2="8508" y2="478" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="8456" y1="352" x2="8508" y2="330" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="8924" y1="478" x2="8976" y2="417" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="8924" y1="478" x2="8976" y2="565" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="9392" y1="565" x2="9444" y2="363" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="8924" y1="330" x2="9444" y2="363" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="9392" y1="417" x2="9444" y2="363" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="7948" y1="1058" x2="8000" y2="1058" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="5428" y1="4826" x2="5480" y2="4826" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="468" y1="2480" x2="520" y2="2458" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="468" y1="2288" x2="520" y2="2162" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="468" y1="2288" x2="520" y2="2310" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="468" y1="2480" x2="520" y2="2606" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="936" y1="2458" x2="988" y2="2323" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="936" y1="2310" x2="988" y2="2323" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="936" y1="2606" x2="988" y2="2323" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="936" y1="2162" x2="988" y2="2323" stroke="#4fc1ff" stroke-width="5"/>
+<line x1="4960" y1="4826" x2="5012" y2="4826" stroke="#4fc1ff" stroke-width="5"/>
+<rect x="52" y="100" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="72" y="176" font-size="40" fill="#e0e0e0">bw-uczr.14</text>
+<rect x="52" y="264" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="72" y="340" font-size="40" fill="#e0e0e0">bw-uczr.15</text>
+<rect x="52" y="428" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="72" y="504" font-size="40" fill="#e0e0e0">bw-uczr.16</text>
+<rect x="572" y="100" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="592" y="176" font-size="40" fill="#e0e0e0">bw-dcyz</text>
+<rect x="572" y="264" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="592" y="340" font-size="40" fill="#e0e0e0">bw-vwgq.5</text>
+<rect x="572" y="428" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="592" y="504" font-size="40" fill="#e0e0e0">bw-zafh</text>
+<rect x="1560" y="122" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="1580" y="198" font-size="40" fill="#e0e0e0">bw-jqem</text>
+<rect x="1092" y="248" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="1112" y="324" font-size="40" fill="#e0e0e0">bw-zttx.1</text>
+<rect x="1092" y="100" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="1112" y="176" font-size="40" fill="#e0e0e0">bw-zttx.2</text>
+<rect x="2080" y="100" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2100" y="176" font-size="40" fill="#e0e0e0">bw-jztr</text>
+<rect x="2080" y="264" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2100" y="340" font-size="40" fill="#e0e0e0">bw-pfru</text>
+<rect x="2600" y="100" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2620" y="176" font-size="40" fill="#e0e0e0">bw-gkqm.6</text>
+<rect x="3588" y="100" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="3608" y="176" font-size="40" fill="#e0e0e0">bw-eptd.10</text>
+<rect x="3120" y="100" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="3140" y="176" font-size="40" fill="#e0e0e0">bw-eptd.7</text>
+<rect x="4108" y="100" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4128" y="176" font-size="40" fill="#e0e0e0">bw-jbnb.11</text>
+<rect x="4576" y="286" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4596" y="362" font-size="40" fill="#e0e0e0">bw-jbnb.12</text>
+<rect x="4556" y="100" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4576" y="176" font-size="40" fill="#e0e0e0">bw-jbnb.4</text>
+<rect x="4108" y="264" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4128" y="340" font-size="40" fill="#e0e0e0">bw-jbnb.8</text>
+<rect x="4108" y="412" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4128" y="488" font-size="40" fill="#e0e0e0">bw-jbnb.9</text>
+<rect x="5096" y="100" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="5116" y="176" font-size="40" fill="#e0e0e0">bw-bafz</text>
+<rect x="5544" y="100" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="5564" y="176" font-size="40" fill="#e0e0e0">bw-cbqz.1</text>
+<rect x="5096" y="264" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="5116" y="340" font-size="40" fill="#e0e0e0">bw-cbqz.2</text>
+<rect x="5544" y="264" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="5564" y="340" font-size="40" fill="#e0e0e0">bw-dtfv</text>
+<rect x="5096" y="428" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="5116" y="504" font-size="40" fill="#e0e0e0">bw-esxq</text>
+<rect x="5544" y="428" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="5564" y="504" font-size="40" fill="#e0e0e0">bw-eybk</text>
+<rect x="6064" y="100" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="6084" y="176" font-size="40" fill="#e0e0e0">bw-sjvf</text>
+<rect x="6064" y="264" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="6084" y="340" font-size="40" fill="#e0e0e0">bw-wmjz</text>
+<rect x="6584" y="286" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="6604" y="362" font-size="40" fill="#e0e0e0">bw-hjrn.10</text>
+<rect x="7052" y="412" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="7072" y="488" font-size="40" fill="#e0e0e0">bw-hjrn.11</text>
+<rect x="7052" y="560" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="7072" y="636" font-size="40" fill="#e0e0e0">bw-hjrn.12</text>
+<rect x="7052" y="264" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="7072" y="340" font-size="40" fill="#e0e0e0">bw-hjrn.13</text>
+<rect x="7520" y="425" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="7540" y="501" font-size="40" fill="#e0e0e0">bw-hjrn.14</text>
+<rect x="6584" y="100" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="6604" y="176" font-size="40" fill="#e0e0e0">bw-hjrn.15</text>
+<rect x="7052" y="708" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="7072" y="784" font-size="40" fill="#e0e0e0">bw-hjrn.9</text>
+<rect x="8040" y="286" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="8060" y="362" font-size="40" fill="#e0e0e0">bw-uhtd.1</text>
+<rect x="8508" y="412" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="8528" y="488" font-size="40" fill="#e0e0e0">bw-uhtd.2</text>
+<rect x="8508" y="264" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="8528" y="340" font-size="40" fill="#e0e0e0">bw-uhtd.3</text>
+<rect x="8976" y="351" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="8996" y="427" font-size="40" fill="#e0e0e0">bw-uhtd.4</text>
+<rect x="8976" y="499" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="8996" y="575" font-size="40" fill="#e0e0e0">bw-uhtd.5</text>
+<rect x="8040" y="100" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="8060" y="176" font-size="40" fill="#e0e0e0">bw-uhtd.6</text>
+<rect x="9444" y="297" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="9464" y="373" font-size="40" fill="#e0e0e0">bw-uhtd.7</text>
+<rect x="52" y="992" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="72" y="1068" font-size="40" fill="#e0e0e0">bw-jtcv</text>
+<rect x="520" y="992" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="540" y="1068" font-size="40" fill="#e0e0e0">bw-kurj</text>
+<rect x="1508" y="992" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="1528" y="1068" font-size="40" fill="#e0e0e0">bw-hete</text>
+<rect x="1040" y="992" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="1060" y="1068" font-size="40" fill="#e0e0e0">bw-memb</text>
+<rect x="2028" y="992" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2048" y="1068" font-size="40" fill="#e0e0e0">bw-akcd</text>
+<rect x="2476" y="992" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2496" y="1068" font-size="40" fill="#e0e0e0">bw-apry</text>
+<rect x="2924" y="992" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2944" y="1068" font-size="40" fill="#e0e0e0">bw-arcu</text>
+<rect x="2028" y="1156" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2048" y="1232" font-size="40" fill="#e0e0e0">bw-cpbw</text>
+<rect x="2476" y="1156" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2496" y="1232" font-size="40" fill="#e0e0e0">bw-cwgn</text>
+<rect x="2924" y="1156" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2944" y="1232" font-size="40" fill="#e0e0e0">bw-gduy</text>
+<rect x="2028" y="1320" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2048" y="1396" font-size="40" fill="#e0e0e0">bw-gfdx</text>
+<rect x="2476" y="1320" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2496" y="1396" font-size="40" fill="#e0e0e0">bw-hvct</text>
+<rect x="2924" y="1320" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2944" y="1396" font-size="40" fill="#e0e0e0">bw-jkgc</text>
+<rect x="2028" y="1484" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2048" y="1560" font-size="40" fill="#e0e0e0">bw-khpz</text>
+<rect x="2476" y="1484" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2496" y="1560" font-size="40" fill="#e0e0e0">bw-pmxd</text>
+<rect x="2924" y="1484" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2944" y="1560" font-size="40" fill="#e0e0e0">bw-reys</text>
+<rect x="2028" y="1648" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2048" y="1724" font-size="40" fill="#e0e0e0">bw-tvpv</text>
+<rect x="2476" y="1648" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2496" y="1724" font-size="40" fill="#e0e0e0">bw-yzkc</text>
+<rect x="3444" y="992" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="3464" y="1068" font-size="40" fill="#e0e0e0">bw-bjwp</text>
+<rect x="3444" y="1156" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="3464" y="1232" font-size="40" fill="#e0e0e0">bw-gqts</text>
+<rect x="3964" y="992" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="3984" y="1068" font-size="40" fill="#e0e0e0">bw-zhdd.1</text>
+<rect x="4484" y="992" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4504" y="1068" font-size="40" fill="#e0e0e0">bw-cbtx</text>
+<rect x="4932" y="992" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4952" y="1068" font-size="40" fill="#e0e0e0">bw-csfr</text>
+<rect x="4484" y="1156" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4504" y="1232" font-size="40" fill="#e0e0e0">bw-dwhu</text>
+<rect x="4932" y="1156" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4952" y="1232" font-size="40" fill="#e0e0e0">bw-hkwv</text>
+<rect x="4484" y="1320" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4504" y="1396" font-size="40" fill="#e0e0e0">bw-jdjp</text>
+<rect x="4932" y="1320" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4952" y="1396" font-size="40" fill="#e0e0e0">bw-jqjb</text>
+<rect x="4484" y="1484" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4504" y="1560" font-size="40" fill="#e0e0e0">bw-nfvq</text>
+<rect x="4932" y="1484" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4952" y="1560" font-size="40" fill="#e0e0e0">bw-qmhd</text>
+<rect x="4484" y="1648" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4504" y="1724" font-size="40" fill="#e0e0e0">bw-skdg</text>
+<rect x="4932" y="1648" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4952" y="1724" font-size="40" fill="#e0e0e0">bw-vzgs.7</text>
+<rect x="4484" y="1812" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4504" y="1888" font-size="40" fill="#e0e0e0">bw-vzgs.9</text>
+<rect x="5452" y="992" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="5472" y="1068" font-size="40" fill="#e0e0e0">bw-ajwn.9</text>
+<rect x="5972" y="992" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="5992" y="1068" font-size="40" fill="#e0e0e0">bw-nzzt.5</text>
+<rect x="5972" y="1156" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="5992" y="1232" font-size="40" fill="#e0e0e0">bw-uwrt</text>
+<rect x="6492" y="992" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="6512" y="1068" font-size="40" fill="#e0e0e0">bw-eazq.6</text>
+<rect x="7012" y="992" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="7032" y="1068" font-size="40" fill="#e0e0e0">bw-vkgh.5</text>
+<rect x="7532" y="992" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="7552" y="1068" font-size="40" fill="#e0e0e0">bw-uzkw.4</text>
+<rect x="8000" y="992" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="8020" y="1068" font-size="40" fill="#e0e0e0">bw-uzkw.5</text>
+<rect x="52" y="2414" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="72" y="2490" font-size="40" fill="#e0e0e0">bw-zdzd.1</text>
+<rect x="52" y="2222" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="72" y="2298" font-size="40" fill="#e0e0e0">bw-zdzd.2</text>
+<rect x="520" y="2392" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="540" y="2468" font-size="40" fill="#e0e0e0">bw-zdzd.3</text>
+<rect x="520" y="2096" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="540" y="2172" font-size="40" fill="#e0e0e0">bw-zdzd.4</text>
+<rect x="520" y="2244" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="540" y="2320" font-size="40" fill="#e0e0e0">bw-zdzd.5</text>
+<rect x="520" y="2540" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="540" y="2616" font-size="40" fill="#e0e0e0">bw-zdzd.6</text>
+<rect x="988" y="2257" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="1008" y="2333" font-size="40" fill="#e0e0e0">bw-zdzd.7</text>
+<rect x="1508" y="3272" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="1528" y="3348" font-size="40" fill="#e0e0e0">bw-jegk.1</text>
+<rect x="2048" y="3576" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2068" y="3652" font-size="40" fill="#e0e0e0">bw-jegk.10</text>
+<rect x="2048" y="2096" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2068" y="2172" font-size="40" fill="#e0e0e0">bw-jegk.11</text>
+<rect x="2048" y="2688" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2068" y="2764" font-size="40" fill="#e0e0e0">bw-jegk.12</text>
+<rect x="2048" y="3724" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2068" y="3800" font-size="40" fill="#e0e0e0">bw-jegk.13</text>
+<rect x="2048" y="3897" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2068" y="3973" font-size="40" fill="#e0e0e0">bw-jegk.14</text>
+<rect x="2516" y="3813" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2536" y="3889" font-size="40" fill="#e0e0e0">bw-jegk.15</text>
+<rect x="2516" y="3961" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2536" y="4037" font-size="40" fill="#e0e0e0">bw-jegk.16</text>
+<rect x="2516" y="3132" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2536" y="3208" font-size="40" fill="#e0e0e0">bw-jegk.17</text>
+<rect x="2048" y="2984" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2068" y="3060" font-size="40" fill="#e0e0e0">bw-jegk.2</text>
+<rect x="2048" y="3132" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2068" y="3208" font-size="40" fill="#e0e0e0">bw-jegk.3</text>
+<rect x="2048" y="3428" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2068" y="3504" font-size="40" fill="#e0e0e0">bw-jegk.4</text>
+<rect x="2048" y="3280" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2068" y="3356" font-size="40" fill="#e0e0e0">bw-jegk.5</text>
+<rect x="2048" y="2392" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2068" y="2468" font-size="40" fill="#e0e0e0">bw-jegk.6</text>
+<rect x="2048" y="2836" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2068" y="2912" font-size="40" fill="#e0e0e0">bw-jegk.7</text>
+<rect x="2048" y="2244" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2068" y="2320" font-size="40" fill="#e0e0e0">bw-jegk.8</text>
+<rect x="2048" y="2540" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="2068" y="2616" font-size="40" fill="#e0e0e0">bw-jegk.9</text>
+<rect x="3036" y="2096" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="3056" y="2172" font-size="40" fill="#e0e0e0">bw-gtmy</text>
+<rect x="3036" y="2260" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="3056" y="2336" font-size="40" fill="#e0e0e0">bw-n4c.2</text>
+<rect x="3036" y="2424" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="3056" y="2500" font-size="40" fill="#e0e0e0">bw-n4c.3</text>
+<rect x="4024" y="2096" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4044" y="2172" font-size="40" fill="#e0e0e0">bw-hs8.7</text>
+<rect x="3556" y="2096" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="3576" y="2172" font-size="40" fill="#e0e0e0">bw-zcbt</text>
+<rect x="6106" y="5056" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="6126" y="5132" font-size="40" fill="#e0e0e0">bw-1wr.14</text>
+<rect x="6574" y="5096" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="6594" y="5172" font-size="40" fill="#e0e0e0">bw-1wr.15</text>
+<rect x="6574" y="4795" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="6594" y="4871" font-size="40" fill="#e0e0e0">bw-1wr.16</text>
+<rect x="6574" y="4948" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="6594" y="5024" font-size="40" fill="#e0e0e0">bw-1wr.17</text>
+<rect x="6574" y="4647" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="6594" y="4723" font-size="40" fill="#e0e0e0">bw-1wr.18</text>
+<rect x="6106" y="4908" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="6126" y="4984" font-size="40" fill="#e0e0e0">bw-1wr.19</text>
+<rect x="7042" y="4871" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="7062" y="4947" font-size="40" fill="#e0e0e0">bw-1wr.20</text>
+<rect x="4544" y="4612" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="4688" font-size="40" fill="#e0e0e0">bw-0mc</text>
+<rect x="4544" y="2096" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="2172" font-size="40" fill="#e0e0e0">bw-apqe</text>
+<rect x="4544" y="4760" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="4836" font-size="40" fill="#e0e0e0">bw-atnb</text>
+<rect x="4544" y="2540" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="2616" font-size="40" fill="#e0e0e0">bw-avaq</text>
+<rect x="4544" y="5944" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="6020" font-size="40" fill="#e0e0e0">bw-bzhq</text>
+<rect x="4544" y="2836" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="2912" font-size="40" fill="#e0e0e0">bw-cgns.1</text>
+<rect x="5012" y="3576" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="5032" y="3652" font-size="40" fill="#e0e0e0">bw-cpfr</text>
+<rect x="4544" y="5648" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="5724" font-size="40" fill="#e0e0e0">bw-ctgr</text>
+<rect x="4544" y="4168" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="4244" font-size="40" fill="#e0e0e0">bw-dasy</text>
+<rect x="4544" y="5796" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="5872" font-size="40" fill="#e0e0e0">bw-djaj</text>
+<rect x="4544" y="5204" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="5280" font-size="40" fill="#e0e0e0">bw-fzbf</text>
+<rect x="4544" y="5500" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="5576" font-size="40" fill="#e0e0e0">bw-heyd</text>
+<rect x="4544" y="3724" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="3800" font-size="40" fill="#e0e0e0">bw-hyuf</text>
+<rect x="4544" y="3428" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="3504" font-size="40" fill="#e0e0e0">bw-jjmt</text>
+<rect x="4544" y="5352" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="5428" font-size="40" fill="#e0e0e0">bw-jpbr</text>
+<rect x="4544" y="3132" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="3208" font-size="40" fill="#e0e0e0">bw-juzc</text>
+<rect x="4544" y="2688" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="2764" font-size="40" fill="#e0e0e0">bw-kbgk</text>
+<rect x="4544" y="3576" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="3652" font-size="40" fill="#e0e0e0">bw-kfsb</text>
+<rect x="5480" y="4908" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="5500" y="4984" font-size="40" fill="#e0e0e0">bw-mafk</text>
+<rect x="4544" y="2984" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="3060" font-size="40" fill="#e0e0e0">bw-nakg</text>
+<rect x="4544" y="3280" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="3356" font-size="40" fill="#e0e0e0">bw-reus</text>
+<rect x="4544" y="3872" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="3948" font-size="40" fill="#e0e0e0">bw-sjse</text>
+<rect x="4544" y="5056" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="5132" font-size="40" fill="#e0e0e0">bw-sukq</text>
+<rect x="4544" y="2392" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="2468" font-size="40" fill="#e0e0e0">bw-umfx</text>
+<rect x="4544" y="4020" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="4096" font-size="40" fill="#e0e0e0">bw-vnjy</text>
+<rect x="4544" y="4908" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="4984" font-size="40" fill="#e0e0e0">bw-vqmf</text>
+<rect x="5480" y="4760" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="5500" y="4836" font-size="40" fill="#e0e0e0">bw-vvke</text>
+<rect x="4544" y="4316" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="4392" font-size="40" fill="#e0e0e0">bw-xjzf</text>
+<rect x="4544" y="4464" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="4540" font-size="40" fill="#e0e0e0">bw-yfws</text>
+<rect x="4544" y="2244" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="4564" y="2320" font-size="40" fill="#e0e0e0">bw-yxvt</text>
+<rect x="5012" y="4760" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="5032" y="4836" font-size="40" fill="#e0e0e0">bw-zgdn</text>
+<rect x="7562" y="2244" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="7582" y="2320" font-size="40" fill="#e0e0e0">bw-suxd.6</text>
+<rect x="7562" y="2096" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="7582" y="2172" font-size="40" fill="#e0e0e0">bw-suxd.7</text>
+<rect x="8030" y="2118" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="8050" y="2194" font-size="40" fill="#e0e0e0">bw-suxd.8</text>
+<rect x="8550" y="2096" width="416" height="132" rx="10" fill="#2d2d30" stroke="#888888" stroke-width="3"/>
+<text x="8570" y="2172" font-size="40" fill="#e0e0e0">bw-smgt.5</text>
+</svg>

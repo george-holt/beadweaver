@@ -1926,7 +1926,23 @@ the root's between-layers spacing is 80px (was 44) so a ~10-character id fits th
 10px padding left no room inside the box, and a label drawn from its cut point inward printed over the card.
 The bigger cards make the complex fixture's folded layout ~3,500px wide; fitting the beads level to the panel
 is bw-uczr.14's (human, 2026-10-22: "Let it be cut off for now"), so the fold test now pins only that folding at
-least halves the width. A line whose two beads sit in different groups is drawn darker and
+least halves the width.
+
+**Why the beads level packs clusters into rows, not one ELK pass (bw-uczr.14).** One `layered` pass with
+`INCLUDE_CHILDREN` puts every bead with no edge in layer 0 and every group with no edge in one root layer, so a
+store with few cross-epic dependencies came out as one tall column: this repo's own store laid out 3,481 x
+20,835px (ratio 0.17; measured 2026-10-24, 38 groups, 151 beads after folding). ELK's own fixes --
+`elk.separateConnectedComponents` with `elk.aspectRatio`, `elk.layered.wrapping.strategy` -- changed nothing
+under `INCLUDE_CHILDREN` (tried on the same data). So `layoutBeads` splits the groups into clusters joined by
+cross-group edges (union-find), lays each cluster out with ELK on its own -- a cluster of one group as a flat
+graph, where ELK's component packing does apply, so that group's unlinked beads wrap too -- and shelf-packs the
+clusters left to right in group order, choosing the narrowest row width whose result is at least
+`BEADS_ASPECT_RATIO` (1.6, a 16:10 panel) wide for its height. No edge crosses two clusters, so every line keeps
+ELK's left-to-right routing (0 of 64 dogfood lines and 0 of 60 fixture lines point backward). After: dogfood
+9,912 x 6,128 (1.62), the folded complex fixture 7,236 x 2,748 (2.63, was 1.92). A cluster of several groups
+still stacks its own unlinked beads, as before. Before/after renders: `docs/demos/bw-uczr.14/`.
+
+A line whose two beads sit in different groups is drawn darker and
 thicker (`.dep-edge.cross`), not just dashed, so the distinction survives without colour. Selecting a bead
 (`state.selected`) dims every bead and line off its blocker/dependent path -- `pathOf`/`downstreamOf`
 (`dispatchGraphModel.ts`, exported for this bead rather than re-walked here: the all-epics graph's own

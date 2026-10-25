@@ -4,7 +4,7 @@ import * as path from 'path';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { foldChains } from '../../../views/chainFold';
-import { BEAD_NODE_H, BEAD_NODE_W, Box, LayoutGroup, Pt, layoutBeads, layoutEpics } from '../../../views/dependencyLayout';
+import { BEADS_ASPECT_RATIO, BEAD_NODE_H, BEAD_NODE_W, Box, LayoutGroup, Pt, layoutBeads, layoutEpics } from '../../../views/dependencyLayout';
 import { CARD_H, CARD_W } from '../../../views/dispatchGraphModel';
 
 // Compiled to out/test/suite/views; the repo root is 4 levels up (as mergeGatePlugin.test.ts's require of
@@ -180,6 +180,55 @@ suite('dependencyLayout: ELK adapter for the dependency views (bw-uczr.2)', () =
     const folded = foldChains(beads, edges, { neverFold: () => false });
     const layout = await layoutBeads(groups, folded.beads, folded.edges);
     assert.ok(layout.width <= unfolded.width / 2, `folded width ${layout.width} is not at most half the unfolded ${unfolded.width}`);
+  });
+
+  // bw-uczr.14: ELK's layered algorithm stacks every bead with no edge into layer 0 and every group with no
+  // edge into one root layer, and ignores its own component packing under INCLUDE_CHILDREN -- this repo's
+  // own store laid out 3,481 x 20,835px (ratio 0.17). layoutBeads now packs unlinked clusters into rows.
+  test('layoutBeads: independent beads and unlinked groups pack landscape, at least BEADS_ASPECT_RATIO', async () => {
+    const groups: LayoutGroup[] = Array.from({ length: 12 }, (_, i) => ({ id: `e${i}`, title: `Epic ${i}` }));
+    // Group sizes 1..12 independent beads; the last group also has one two-bead chain inside it.
+    const beads = groups.flatMap((g, i) => Array.from({ length: i + 1 }, (_, j) => ({ id: `${g.id}.${j}`, epic: g.id })));
+    const edges = [{ from: 'e11.0', to: 'e11.1' }];
+    const layout = await layoutBeads(groups, beads, edges);
+    const ratio = layout.width / layout.height;
+    assert.ok(ratio >= BEADS_ASPECT_RATIO, `ratio ${ratio.toFixed(2)} (${layout.width}x${layout.height}) is below ${BEADS_ASPECT_RATIO}`);
+    assertNoOverlaps(layout.nodes);
+    assertNoOverlaps(layout.groups);
+    const groupBox = new Map(layout.groups.map((b) => [b.id, b]));
+    for (const n of layout.nodes) {
+      const box = groupBox.get(n.id.split('.')[0])!;
+      assert.ok(n.x >= box.x && n.x + n.w <= box.x + box.w && n.y >= box.y && n.y + n.h <= box.y + box.h, `${n.id} sits outside its group`);
+      assert.ok(n.x + n.w <= layout.width && n.y + n.h <= layout.height, `${n.id} sits outside the layout`);
+    }
+    const [line] = layout.edges;
+    const [from, to] = [layout.nodes.find((n) => n.id === 'e11.0')!, layout.nodes.find((n) => n.id === 'e11.1')!];
+    assert.ok(onBox(line.points[0], from) && onBox(line.points[line.points.length - 1], to), 'the in-group line does not land on its beads');
+  });
+
+  test('layoutBeads: one group of many independent beads wraps instead of one tall column', async () => {
+    const beads = Array.from({ length: 30 }, (_, j) => ({ id: `b${j}`, epic: 'only' }));
+    const layout = await layoutBeads([{ id: 'only', title: 'Only' }], beads, []);
+    assert.ok(layout.width / layout.height >= 1, `${layout.width}x${layout.height} is still portrait`);
+    assertNoOverlaps(layout.nodes);
+  });
+
+  test('layoutBeads: the folded complex scenario is at least BEADS_ASPECT_RATIO wide', async () => {
+    const { groups, beads, edges } = scenario();
+    const folded = foldChains(beads, edges, { neverFold: () => false });
+    const layout = await layoutBeads(groups, folded.beads, folded.edges);
+    const ratio = layout.width / layout.height;
+    assert.ok(ratio >= BEADS_ASPECT_RATIO, `ratio ${ratio.toFixed(2)} (${layout.width}x${layout.height}) is below ${BEADS_ASPECT_RATIO}`);
+  });
+
+  test('layoutBeads: every dependency still runs left to right, blocker before dependent', async () => {
+    const { groups, beads, edges } = scenario();
+    const layout = await layoutBeads(groups, beads, edges);
+    const nodeAt = new Map(layout.nodes.map((n) => [n.id, n]));
+    for (const e of edges) {
+      const [from, to] = [nodeAt.get(e.from)!, nodeAt.get(e.to)!];
+      assert.ok(from.x + from.w <= to.x, `${e.from} (x=${from.x}) is not left of ${e.to} (x=${to.x})`);
+    }
   });
 });
 
