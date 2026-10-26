@@ -2020,11 +2020,16 @@ demo (bw-uczr.21).
   `ROW_GRID_COLS` (4) wide after the row's last column. Each row is one flat ELK `layered` run (`RIGHT`,
   partitioning on, partition = column, `separateConnectedComponents: false`), stacked by our code `ROW_GAP` (96px)
   apart; the grid is placed by our code too. A line between rows is routed by our code (`routeBetweenRows`):
-  out of the blocker's right side into its column gap, along the gap between rows, down or up a channel clear of
-  the cards in any row it passes, and into the waiting bead's left side. So a cross-epic stub is cut on its row's
-  top or bottom border, and `stubLabelPlacement` puts that label in the gap between rows (below a bottom cut,
-  above a top one); `DepBeadEdges` stacks labels that would overprint at one border (several lines leaving one
-  bead) a line further out. Stubs at rest and the full path on hover or selection are unchanged (bw-gkqm).
+  out of the blocker's right side into its column gap, along the gap between rows, down or up a channel in the
+  canvas margin beside the rows (bw-uczr.20; the nearer side, one lane per line), and into the waiting bead's
+  left side. So a cross-epic stub is cut on its row's top or bottom border, and `stubLabelPlacement` puts that
+  label in the gap between rows (below a bottom cut, above a top one); `DepBeadEdges` stacks labels that would
+  overprint at one border (several lines leaving one bead) a line further out. Stubs at rest and the full path on
+  hover or selection are unchanged (bw-gkqm), with arc jumps as for every drawn piece. **The full path never
+  crosses another epic's row (bw-uczr.20):** between its two stub tips (`crossRoute`, `depGraphEdges.ts`) it runs
+  only through the gaps between rows and the margin. Every row spans the canvas, so bw-uczr.18's first router,
+  which took a channel between two cards of a row it passed, still went through that row's box (Engineering to
+  Other through i18n on the complex fixture); the margin is the only way past a row that is neither end's.
 - **Shared** (bw-uczr.19) is `layoutBeadRows(..., 'shared')`: the same rows, but a bead's column is its depth
   across the whole folded dependency map, other epics' lines included, and each column sits at one x in every
   row, so a blocker is always left of what waits on it, across epics too. A folded chain is one node, so it

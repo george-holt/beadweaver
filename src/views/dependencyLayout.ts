@@ -297,7 +297,6 @@ export async function layoutBeadRows<E extends LayoutEdge>(
   routeBetweenRows(
     edges.map((edge, index) => ({ edge, index })).filter(({ edge }) => epicOf.get(edge.from) !== epicOf.get(edge.to)),
     groupBoxes,
-    nodes,
     (id) => rowIndex.get(epicOf.get(id) ?? ''),
     nodeAt,
   ).forEach((pts, index) => (points[index] = pts));
@@ -448,14 +447,15 @@ function placeRowGrid(row: RowAxisLayout, grid: readonly LayoutBead[]): ClusterL
 /**
  * The lines between two epic rows, orthogonal (spike bw-uczr.17's `routeCross`): out of the blocker's right
  * side into the column gap beside it, down (or up) that gap to the gap between rows, along it, down (or up) a
- * channel clear of every card in the rows passed over, along the gap next to the waiting bead's row, and into
- * that bead's left side out of the column gap before it. A column gap holds no card, so a line never crosses
- * its own row's cards; each line takes its own lane in a gap between rows.
+ * channel in the canvas margin beside the rows passed over, along the gap next to the waiting bead's row, and
+ * into that bead's left side out of the column gap before it. A column gap holds no card, so a line never
+ * crosses its own row's cards; each line takes its own lane in a gap between rows and in the margin. Every row
+ * spans the canvas, so the margin is the only way past a row that is neither end's (bw-uczr.20): a channel
+ * between two cards would still cross that row's box, which the full path drawn on hover must never do.
  */
 function routeBetweenRows<E extends LayoutEdge>(
   cross: readonly { edge: E; index: number }[],
   rows: readonly Box[],
-  nodes: readonly Box[],
   rowOf: (id: string) => number | undefined,
   nodeAt: ReadonlyMap<string, Box>,
 ): Map<number, Pt[]> {
@@ -467,16 +467,14 @@ function routeBetweenRows<E extends LayoutEdge>(
     const r = rows[gapBelowRow];
     return r.y + r.h + 4 * GRAPH_SCALE + ((k * 4) % (ROW_GAP - 8 * GRAPH_SCALE));
   };
-  const clearX = (want: number, from: number, to: number): number => {
-    const blocked = nodes.filter((n) => {
-      const r = rowOf(n.id);
-      return r !== undefined && r >= from && r <= to;
-    }).map((n) => [n.x - 4 * GRAPH_SCALE, n.x + n.w + 4 * GRAPH_SCALE]);
-    const free = (x: number) => blocked.every(([l, r]) => x < l || x > r);
-    if (free(want)) return want;
-    // The canvas margin left of every row is always clear.
-    const candidates = [...blocked.flatMap(([l, r]) => [l - 1, r + 1]).filter(free), rows[0].x - 6 * GRAPH_SCALE];
-    return candidates.reduce((best, x) => (Math.abs(x - want) < Math.abs(best - want) ? x : best));
+  // The canvas margin either side of the rows (CLUSTER_PAD wide), nearer side first: one lane per line, wrapping.
+  const margins = { left: 0, right: 0 };
+  const [rowLeft, rowRight] = [rows[0].x, rows[0].x + rows[0].w];
+  const marginX = (from: number, to: number): number => {
+    const side = (from + to) / 2 - rowLeft <= rowRight - (from + to) / 2 ? 'left' : 'right';
+    const k = margins[side]++;
+    const inset = 4 * GRAPH_SCALE + ((k * 4) % (CLUSTER_PAD - 6 * GRAPH_SCALE));
+    return side === 'left' ? rowLeft - inset : rowRight + inset;
   };
   for (const { edge, index } of cross) {
     const [a, b] = [nodeAt.get(edge.from), nodeAt.get(edge.to)];
@@ -490,7 +488,7 @@ function routeBetweenRows<E extends LayoutEdge>(
     const y2 = adjacent ? y1 : laneY(down ? rb - 1 : rb);
     const start = [{ x: a.x + a.w, y: sy }, { x: sx, y: sy }, { x: sx, y: y1 }];
     const end = [{ x: tx, y: y2 }, { x: tx, y: ty }, { x: b.x, y: ty }];
-    const xc = adjacent ? undefined : clearX(tx - 13 * GRAPH_SCALE, Math.min(ra, rb) + 1, Math.max(ra, rb) - 1);
+    const xc = adjacent ? undefined : marginX(sx, tx);
     const pts = xc === undefined ? [...start, ...end] : [...start, { x: xc, y: y1 }, { x: xc, y: y2 }, ...end];
     out.set(index, pts.map((q) => ({ x: Math.round(q.x), y: Math.round(q.y) })));
   }
