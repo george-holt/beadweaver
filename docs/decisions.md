@@ -609,6 +609,15 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 **Applies to.** `webview/dispatch/{depGraph,focus,matrix}`, `src/views/dependencyLayout.ts`. Amends rev 4 §1's Position row ([source](design/source/dispatch-views-rev4/README.md#1-the-visual-system-applies-everywhere)) for these views only; the lanes graph keeps it.
 **Revisit if.** Users can't find "what can I start now" in these views without the columns.
 
+## Beads level: epic rows in plan order; the horizontal layout is still being trialled (2026-10-25, bw-uczr)
+
+**Rule.** In the Dependencies view's beads level, epics are stacked one per row in model.epics order (Other last), never placed in columns by the dependencies between epics. Inside a row, position comes from dependencies only. Three horizontal modes (Current, Own epic, Shared axis) stay switchable until the human picks one; the losers are then removed.
+**Why.** User, 2026-10-25: a flat list of epics top to bottom, where the horizontal room holds each epic's beads; the dependency map should drive the horizontal layout. Which scope of dependencies works best is to be judged by eye.
+**Rejected.** Epic boxes as ELK layers (today's layout: the box position follows the dependencies between epics, not the plan); a persisted or setting-backed toggle (it's an experiment).
+**Kind.** outside constraint
+**Applies to.** `src/views/dependencyLayout.ts`, `webview/dispatch/depGraph.tsx`. Refines "Dependency views: position shows structure; state rides on the card" for the beads level only.
+**Revisit if.** The human picks a mode after the demo (bw-uczr.21); the entry then records the pick and the toggle is removed.
+
 ## Root causes are acted on where they are listed (2026-10-17, bw-pwtv)
 
 **Rule.** The Focus view's trace panel gives each root cause its state's first verb as a button; Peek stays without verb buttons.

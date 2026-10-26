@@ -4,7 +4,7 @@ import * as path from 'path';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { foldChains } from '../../../views/chainFold';
-import { BEADS_ASPECT_RATIO, BEAD_NODE_H, BEAD_NODE_W, Box, GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y, LayoutGroup, Pt, layoutBeads, layoutEpics } from '../../../views/dependencyLayout';
+import { BEADS_ASPECT_RATIO, BEAD_NODE_H, BEAD_NODE_W, Box, GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y, LayoutGroup, Pt, ROW_GRID_COLS, layoutBeadRows, layoutBeads, layoutEpics } from '../../../views/dependencyLayout';
 import { CARD_H, CARD_W } from '../../../views/dispatchGraphModel';
 
 // Compiled to out/test/suite/views; the repo root is 4 levels up (as mergeGatePlugin.test.ts's require of
@@ -262,6 +262,95 @@ suite('dependencyLayout: ELK adapter for the dependency views (bw-uczr.2)', () =
       const [node, box] = [layout.nodes.find((n) => n.id === b.id)!, groupBox.get(b.epic)!];
       assert.ok(node.y >= box.y + GROUP_HEAD_Y + GROUP_HEAD_H, `${b.id} sits under ${b.epic}'s header`);
     }
+  });
+});
+
+// bw-uczr.18: the beads level's "Rows, own epic" layout (spike bw-uczr.17's approach (b)): one row per group,
+// top to bottom in the caller's order, every row as wide as the widest, columns inside a row are dependency
+// layers inside that epic only, and beads with no blocker or dependent in their own epic wrap ROW_GRID_COLS wide.
+suite('layoutBeadRows: one row per epic, own-epic columns (bw-uczr.18)', () => {
+  async function folded() {
+    const { groups, beads, edges } = scenario();
+    const f = foldChains(beads, edges, { neverFold: () => false });
+    const layout = await layoutBeadRows(groups, f.beads, f.edges);
+    return { groups, beads: f.beads, edges: f.edges, layout };
+  }
+
+  test('layoutBeadRows: rows run top to bottom in the groups order', async () => {
+    const { groups, beads, layout } = await folded();
+    const owned = new Set(beads.map((b) => b.epic));
+    const expected = groups.filter((g) => owned.has(g.id)).map((g) => g.id);
+    assert.deepStrictEqual(
+      [...layout.groups].sort((a, b) => a.y - b.y).map((g) => g.id),
+      expected,
+    );
+    for (let i = 1; i < layout.groups.length; i++) {
+      const [above, below] = [layout.groups[i - 1], layout.groups[i]];
+      assert.ok(below.y >= above.y + above.h, `${below.id} starts above ${above.id}'s bottom`);
+    }
+  });
+
+  test('layoutBeadRows: every group box has the same width and x', async () => {
+    const { layout } = await folded();
+    assert.ok(layout.groups.length > 1, 'premise: several rows');
+    assert.deepStrictEqual(new Set(layout.groups.map((g) => g.w)).size, 1, JSON.stringify(layout.groups.map((g) => g.w)));
+    assert.deepStrictEqual(new Set(layout.groups.map((g) => g.x)).size, 1);
+    const g = layout.groups[0];
+    assert.ok(layout.width >= g.x + g.w, 'the canvas holds the rows');
+  });
+
+  test('layoutBeadRows: inside an epic every edge runs to a later column', async () => {
+    const { beads, edges, layout } = await folded();
+    const epicOf = new Map(beads.map((b) => [b.id, b.epic]));
+    const nodeAt = new Map(layout.nodes.map((n) => [n.id, n]));
+    const inEpic = edges.filter((e) => epicOf.get(e.from) === epicOf.get(e.to));
+    assert.ok(inEpic.length > 0, 'premise: the fixture has in-epic edges');
+    for (const e of inEpic) {
+      const [from, to] = [nodeAt.get(e.from)!, nodeAt.get(e.to)!];
+      assert.ok(from.x + from.w <= to.x, `${e.from} (x=${from.x}) is not in a column left of ${e.to} (x=${to.x})`);
+    }
+  });
+
+  test('layoutBeadRows: beads with no in-epic neighbour fill at most ROW_GRID_COLS per grid row', async () => {
+    const groups: LayoutGroup[] = [{ id: 'e1', title: 'One' }, { id: 'e2', title: 'Two' }];
+    const beads = [
+      ...Array.from({ length: 10 }, (_, j) => ({ id: `g${j}`, epic: 'e1' })),
+      { id: 'c1', epic: 'e1' },
+      { id: 'c2', epic: 'e1' },
+      { id: 'x', epic: 'e2' },
+    ];
+    // g0 has only a cross-epic dependent: it still counts as having no in-epic neighbour.
+    const edges = [{ from: 'c1', to: 'c2' }, { from: 'g0', to: 'x' }];
+    const layout = await layoutBeadRows(groups, beads, edges);
+    const grid = layout.nodes.filter((n) => n.id.startsWith('g'));
+    const perRow = new Map<number, number>();
+    for (const n of grid) perRow.set(n.y, (perRow.get(n.y) ?? 0) + 1);
+    assert.deepStrictEqual([...perRow.values()], [ROW_GRID_COLS, ROW_GRID_COLS, 2]);
+    assertNoOverlaps(layout.nodes);
+    const box = layout.groups.find((g) => g.id === 'e1')!;
+    for (const n of layout.nodes.filter((n) => n.id !== 'x')) {
+      assert.ok(n.x >= box.x && n.x + n.w <= box.x + box.w && n.y >= box.y + GROUP_HEAD_Y + GROUP_HEAD_H && n.y + n.h <= box.y + box.h, `${n.id} sits outside e1's row`);
+    }
+  });
+
+  test('layoutBeadRows: every line lands on its two bead boxes, cross-epic ones included', async () => {
+    const { edges, layout } = await folded();
+    const nodeAt = new Map(layout.nodes.map((n) => [n.id, n]));
+    assert.strictEqual(layout.edges.length, edges.length);
+    for (const e of layout.edges) {
+      assert.ok(onBox(e.points[0], nodeAt.get(e.from)!) && onBox(e.points[e.points.length - 1], nodeAt.get(e.to)!), `${e.from}>${e.to} does not land on its beads`);
+      for (let i = 1; i < e.points.length; i++) {
+        const [a, b] = [e.points[i - 1], e.points[i]];
+        assert.ok(a.x === b.x || a.y === b.y, `${e.from}>${e.to} has a diagonal segment`);
+      }
+    }
+    assertNoOverlaps(layout.nodes);
+  });
+
+  test('layoutBeadRows: a row is at least as wide as its measured header', async () => {
+    const headWidth = BEAD_NODE_W * 3;
+    const layout = await layoutBeadRows([{ id: 'e1', title: 'A very long epic title', headWidth }, { id: 'e2', title: 'Short' }], [{ id: 'a', epic: 'e1' }, { id: 'b', epic: 'e2' }], [{ from: 'a', to: 'b' }]);
+    for (const box of layout.groups) assert.ok(box.w >= headWidth + 2 * GROUP_HEAD_X, `${box.id}: ${box.w}px is narrower than the widest header`);
   });
 });
 

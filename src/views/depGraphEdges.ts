@@ -86,11 +86,22 @@ export const STUB_LABEL_LINE_H = 12;
  * the box, in the gutter, so it never prints over a card inside it (bw-uczr.13 -- the Graph view's card
  * fills its group to 10px of the border). A from-stub's label sits above the line, a to-stub's below it, so
  * one edge's two labels never share a band when ELK routes it straight across a gutter.
+ *
+ * A cut on the top or bottom border (the epic-rows layout, bw-uczr.18, whose cross-epic lines leave a row
+ * vertically into the gap between rows) puts the label in that gap instead: below a bottom cut, above a top
+ * one, beside the line. `stack` moves it one line further into the gap per step, for labels the caller found
+ * would otherwise overprint at the same border.
  */
-export function stubLabelPlacement(tip: Pt, box: Box, end: 'from' | 'to'): StubLabelPlacement {
+export function stubLabelPlacement(tip: Pt, box: Box, end: 'from' | 'to', stack = 0): StubLabelPlacement {
+  const step = stack * (STUB_LABEL_LINE_H + STUB_LABEL_GAP);
+  if (tip.y === box.y + box.h && tip.x !== box.x && tip.x !== box.x + box.w) {
+    return { x: tip.x + STUB_LABEL_GAP, y: tip.y + STUB_LABEL_GAP + STUB_LABEL_LINE_H + step, anchor: 'start' };
+  }
+  if (tip.y === box.y && tip.x !== box.x && tip.x !== box.x + box.w) {
+    return { x: tip.x + STUB_LABEL_GAP, y: tip.y - STUB_LABEL_GAP - step, anchor: 'start' };
+  }
   const y = end === 'from' ? tip.y - STUB_LABEL_GAP : tip.y + STUB_LABEL_GAP + STUB_LABEL_LINE_H;
-  // Cut on the left border: the text runs leftward, away from the box. Right border (and, rarely, a top or
-  // bottom one, whose line already leaves the box vertically): rightward from the line.
+  // Cut on the left border: the text runs leftward, away from the box. Right border: rightward from the line.
   return tip.x === box.x ? { x: tip.x - STUB_LABEL_GAP, y, anchor: 'end' } : { x: tip.x + STUB_LABEL_GAP, y, anchor: 'start' };
 }
 

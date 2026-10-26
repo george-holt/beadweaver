@@ -3,7 +3,7 @@
  * elkjs (1.6 MB minified) runs in the webview only, bundled as its own lazy chunk by esbuild.js -- never in
  * dist/extension.js (bw-uczr.2). layoutEpics lays out one box per group and the lines between them; layoutBeads
  * lays out one container box per group, the beads inside it, and the lines between beads, including across
- * groups. With `elk.hierarchyHandling: INCLUDE_CHILDREN`, ELK reports an edge's points relative to the lowest
+ * groups; layoutBeadRows lays out the same as one row per group instead (bw-uczr.18). With `elk.hierarchyHandling: INCLUDE_CHILDREN`, ELK reports an edge's points relative to the lowest
  * common ancestor of its two ends, even when the edge is declared at the root: scripts/spike/elk-layout/README.md
  * found 50 of 60 lines misplaced without correcting for this, so both functions translate points back to the
  * root's coordinate space before returning them.
@@ -223,6 +223,193 @@ export async function layoutBeads<E extends LayoutEdge>(
     nodes,
     edges: edges.map((e, i) => ({ ...e, points: points[i] })),
   };
+}
+
+/** How many beads with no blocker and no dependent inside their own epic sit side by side in a row's grid. */
+export const ROW_GRID_COLS = 4;
+/** The gap between two epic rows: it holds the cross-epic lines' horizontal runs and their stub labels. */
+const ROW_GAP = 48 * GRAPH_SCALE;
+/** A column gap inside a row, also between two grid beads. */
+const ROW_COLUMN_GAP = 26 * GRAPH_SCALE;
+
+/**
+ * The beads level as epic rows, "Rows, own epic" (bw-uczr.18): one row per group that owns a bead, top to
+ * bottom in the caller's `groups` order, each row as wide as the widest. Inside a row a bead's column is its
+ * depth among the dependencies inside its own epic; beads with no blocker and no dependent inside their epic
+ * wrap ROW_GRID_COLS wide after the last column. Spike bw-uczr.17's approach (b) (scripts/spike/elk-rows/):
+ * one flat ELK run per row, columns pinned with partitions, stacked here; the lines between rows are routed
+ * here too ({@link routeBetweenRows}), since one ELK run over every row ignores each row's own direction under
+ * INCLUDE_CHILDREN. Returns the same shape as {@link layoutBeads}, so the view draws either.
+ */
+export async function layoutBeadRows<E extends LayoutEdge>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[]): Promise<BeadLayout<E>> {
+  const epicOf = new Map(beads.map((b) => [b.id, b.epic]));
+  const inEpic = edges.map((edge, index) => ({ edge, index })).filter(({ edge }) => epicOf.get(edge.from) === epicOf.get(edge.to));
+  const onAxis = new Set(inEpic.flatMap(({ edge }) => [edge.from, edge.to]));
+  const column = longestPath(inEpic.map(({ edge }) => edge));
+  const rows = groups
+    .map((grp) => ({ grp, list: beads.filter((b) => b.epic === grp.id) }))
+    .filter((r) => r.list.length > 0);
+
+  const laid = await Promise.all(
+    rows.map(({ grp, list }) =>
+      layoutRow(
+        list.filter((b) => onAxis.has(b.id)),
+        list.filter((b) => !onAxis.has(b.id)),
+        inEpic.filter(({ edge }) => epicOf.get(edge.from) === grp.id),
+        column,
+      ),
+    ),
+  );
+  const width = Math.max(0, ...laid.map((l) => l.width), ...rows.map((r) => minGroupWidth(r.grp)));
+
+  const p = CLUSTER_PAD;
+  const groupBoxes: Box[] = [];
+  const nodes: Box[] = [];
+  const points: Pt[][] = [];
+  let y = p;
+  laid.forEach((l, i) => {
+    groupBoxes.push({ id: rows[i].grp.id, x: p, y, w: width, h: l.height });
+    nodes.push(...l.nodes.map((n) => ({ ...n, x: n.x + p, y: n.y + y })));
+    for (const [index, pts] of l.points) points[index] = pts.map((q) => ({ x: q.x + p, y: q.y + y }));
+    y += l.height + ROW_GAP;
+  });
+  const rowIndex = new Map(rows.map((r, i) => [r.grp.id, i]));
+  const nodeAt = new Map(nodes.map((n) => [n.id, n]));
+  routeBetweenRows(
+    edges.map((edge, index) => ({ edge, index })).filter(({ edge }) => epicOf.get(edge.from) !== epicOf.get(edge.to)),
+    groupBoxes,
+    nodes,
+    (id) => rowIndex.get(epicOf.get(id) ?? ''),
+    nodeAt,
+  ).forEach((pts, index) => (points[index] = pts));
+
+  return {
+    width: laid.length > 0 ? width + 2 * p : 2 * p,
+    height: laid.length > 0 ? y - ROW_GAP + p : 2 * p,
+    groups: groupBoxes,
+    nodes,
+    edges: edges.map((e, i) => ({ ...e, points: points[i] ?? [] })),
+  };
+}
+
+/** Each node's depth along `edges`: 0 with no blocker in them, else one more than its deepest blocker's. */
+function longestPath(edges: readonly LayoutEdge[]): Map<string, number> {
+  const preds = new Map<string, string[]>();
+  for (const e of edges) preds.set(e.to, [...(preds.get(e.to) ?? []), e.from]);
+  const depth = new Map<string, number>();
+  const visit = (id: string, seen: Set<string>): number => {
+    const known = depth.get(id);
+    if (known !== undefined) return known;
+    if (seen.has(id)) return 0; // a cycle: bd refuses them, but never loop
+    seen.add(id);
+    const ps = preds.get(id) ?? [];
+    const d = ps.length === 0 ? 0 : 1 + Math.max(...ps.map((q) => visit(q, seen)));
+    depth.set(id, d);
+    return d;
+  };
+  for (const e of edges) {
+    visit(e.from, new Set());
+    visit(e.to, new Set());
+  }
+  return depth;
+}
+
+/** One epic row in its own coordinates, its header and padding included: the beads on its dependency axis
+ * laid out by ELK, each pinned to its column, then the rest in a grid after the last column. */
+async function layoutRow<E extends LayoutEdge>(
+  axis: readonly LayoutBead[],
+  grid: readonly LayoutBead[],
+  edges: readonly { edge: E; index: number }[],
+  column: ReadonlyMap<string, number>,
+): Promise<ClusterLayout> {
+  let [width, height] = [2 * GROUP_HEAD_X, GROUP_PAD_TOP + 10 * GRAPH_SCALE];
+  const nodes: Box[] = [];
+  const points = new Map<number, Pt[]>();
+  if (axis.length > 0) {
+    const g = await new ELK().layout({
+      id: 'row',
+      layoutOptions: {
+        ...BEAD_SPACING,
+        ...GROUP_OPTIONS,
+        'elk.layered.spacing.nodeNodeBetweenLayers': String(ROW_COLUMN_GAP),
+        'elk.layered.considerModelOrder.strategy': 'NODES_AND_EDGES',
+        'elk.partitioning.activate': 'true',
+        // Without this ELK lays out each connected component on its own and packs them side by side,
+        // and a partition then only holds inside its component (bw-uczr.17's finding).
+        'elk.separateConnectedComponents': 'false',
+      },
+      children: axis.map((b) => ({ id: b.id, width: BEAD_NODE_W, height: BEAD_NODE_H, layoutOptions: { 'elk.partitioning.partition': String(column.get(b.id) ?? 0) } })),
+      edges: edges.map(({ edge, index }) => ({ id: String(index), sources: [edge.from], targets: [edge.to] })),
+    });
+    [width, height] = [Math.round(g.width!), Math.round(g.height!)];
+    for (const c of g.children ?? []) nodes.push({ id: c.id, x: Math.round(c.x!), y: Math.round(c.y!), w: BEAD_NODE_W, h: BEAD_NODE_H });
+    for (const e of g.edges ?? []) points.set(Number(e.id), sectionPoints(e));
+  }
+  if (grid.length > 0) {
+    const x0 = axis.length > 0 ? width - GROUP_HEAD_X + ROW_COLUMN_GAP : GROUP_HEAD_X;
+    const rowGap = 8 * GRAPH_SCALE;
+    grid.forEach((b, k) => {
+      const [col, line] = [k % ROW_GRID_COLS, Math.floor(k / ROW_GRID_COLS)];
+      nodes.push({ id: b.id, x: x0 + col * (BEAD_NODE_W + ROW_COLUMN_GAP), y: GROUP_PAD_TOP + line * (BEAD_NODE_H + rowGap), w: BEAD_NODE_W, h: BEAD_NODE_H });
+    });
+    const cols = Math.min(grid.length, ROW_GRID_COLS);
+    const lines = Math.ceil(grid.length / ROW_GRID_COLS);
+    width = x0 + cols * BEAD_NODE_W + (cols - 1) * ROW_COLUMN_GAP + GROUP_HEAD_X;
+    height = Math.max(height, GROUP_PAD_TOP + lines * BEAD_NODE_H + (lines - 1) * rowGap + 10 * GRAPH_SCALE);
+  }
+  return { width, height, groups: [], nodes, points };
+}
+
+/**
+ * The lines between two epic rows, orthogonal (spike bw-uczr.17's `routeCross`): out of the blocker's right
+ * side into the column gap beside it, down (or up) that gap to the gap between rows, along it, down (or up) a
+ * channel clear of every card in the rows passed over, along the gap next to the waiting bead's row, and into
+ * that bead's left side out of the column gap before it. A column gap holds no card, so a line never crosses
+ * its own row's cards; each line takes its own lane in a gap between rows.
+ */
+function routeBetweenRows<E extends LayoutEdge>(
+  cross: readonly { edge: E; index: number }[],
+  rows: readonly Box[],
+  nodes: readonly Box[],
+  rowOf: (id: string) => number | undefined,
+  nodeAt: ReadonlyMap<string, Box>,
+): Map<number, Pt[]> {
+  const out = new Map<number, Pt[]>();
+  const lanes = new Map<number, number>();
+  const laneY = (gapBelowRow: number): number => {
+    const k = lanes.get(gapBelowRow) ?? 0;
+    lanes.set(gapBelowRow, k + 1);
+    const r = rows[gapBelowRow];
+    return r.y + r.h + 4 * GRAPH_SCALE + ((k * 4) % (ROW_GAP - 8 * GRAPH_SCALE));
+  };
+  const clearX = (want: number, from: number, to: number): number => {
+    const blocked = nodes.filter((n) => {
+      const r = rowOf(n.id);
+      return r !== undefined && r >= from && r <= to;
+    }).map((n) => [n.x - 4 * GRAPH_SCALE, n.x + n.w + 4 * GRAPH_SCALE]);
+    const free = (x: number) => blocked.every(([l, r]) => x < l || x > r);
+    if (free(want)) return want;
+    // The canvas margin left of every row is always clear.
+    const candidates = [...blocked.flatMap(([l, r]) => [l - 1, r + 1]).filter(free), rows[0].x - 6 * GRAPH_SCALE];
+    return candidates.reduce((best, x) => (Math.abs(x - want) < Math.abs(best - want) ? x : best));
+  };
+  for (const { edge, index } of cross) {
+    const [a, b] = [nodeAt.get(edge.from), nodeAt.get(edge.to)];
+    const [ra, rb] = [rowOf(edge.from), rowOf(edge.to)];
+    if (!a || !b || ra === undefined || rb === undefined) continue;
+    const [sx, tx] = [a.x + a.w + 6 * GRAPH_SCALE, b.x - 6 * GRAPH_SCALE];
+    const [sy, ty] = [a.y + a.h / 2, b.y + b.h / 2];
+    const down = rb > ra;
+    const adjacent = Math.abs(rb - ra) === 1;
+    const y1 = laneY(down ? ra : ra - 1);
+    const y2 = adjacent ? y1 : laneY(down ? rb - 1 : rb);
+    const start = [{ x: a.x + a.w, y: sy }, { x: sx, y: sy }, { x: sx, y: y1 }];
+    const end = [{ x: tx, y: y2 }, { x: tx, y: ty }, { x: b.x, y: ty }];
+    const xc = adjacent ? undefined : clearX(tx - 13 * GRAPH_SCALE, Math.min(ra, rb) + 1, Math.max(ra, rb) - 1);
+    const pts = xc === undefined ? [...start, ...end] : [...start, { x: xc, y: y1 }, { x: xc, y: y2 }, ...end];
+    out.set(index, pts.map((q) => ({ x: Math.round(q.x), y: Math.round(q.y) })));
+  }
+  return out;
 }
 
 /** One cluster laid out in its own coordinates, its margin included; `points` is keyed by the edge's index in

@@ -1,5 +1,5 @@
 import type { Box, Pt } from '../../src/views/dependencyLayout';
-import { STUB_LABEL_LINE_H, StubLabelPlacement, edgeStubs, showsFullPath, stubLabelPlacement } from '../../src/views/depGraphEdges';
+import { STUB_LABEL_GAP, STUB_LABEL_LINE_H, StubLabelPlacement, edgeStubs, showsFullPath, stubLabelPlacement } from '../../src/views/depGraphEdges';
 import { DrawnPiece, Rect, depPathsWithJumps } from '../../src/views/depGraphJumps';
 
 export { pathFor } from '../../src/views/depGraphJumps';
@@ -61,6 +61,26 @@ export function DepBeadEdges({
   labelOf: (id: string) => string;
 }) {
   const boxAt = new Map(groupBoxes.map((b): [string, Box] => [b.id, b]));
+  // Labels cut on a top or bottom border (the epic-rows layout, bw-uczr.18) share that row's gap: where several
+  // lines leave one bead, or two labels' text would run into each other, each later one stacks a line further out.
+  const taken = new Map<string, [number, number][][]>();
+  const stackFor = (tip: Pt, box: Box, text: string): number => {
+    const side = tip.y === box.y + box.h ? 'bottom' : tip.y === box.y ? 'top' : undefined;
+    if (side === undefined) {
+      return 0;
+    }
+    const key = `${box.id}:${side}`;
+    const levels = taken.get(key) ?? [];
+    taken.set(key, levels);
+    const span: [number, number] = [tip.x, tip.x + STUB_LABEL_GAP + text.length * 7];
+    let k = levels.findIndex((spans) => spans.every(([l, r]) => span[1] < l || span[0] > r));
+    if (k < 0) {
+      k = levels.length;
+      levels.push([]);
+    }
+    levels[k].push(span);
+    return k;
+  };
   const plans = edges.map((e): Plan => {
     const key = `${e.from}>${e.to}`;
     const cross = groupOf(e.from) !== groupOf(e.to);
@@ -71,9 +91,11 @@ export function DepBeadEdges({
     }
     const { fromStub, toStub } = edgeStubs(e.points, fromBox, toBox);
     // Outside the box, in the gutter (bw-uczr.13): never over a card.
-    const fromLabel = stubLabelPlacement(fromStub[fromStub.length - 1], fromBox, 'from');
-    const toLabel = stubLabelPlacement(toStub[0], toBox, 'to');
-    return { kind: 'stub', key, cls, fromStub, toStub, fromLabel, toLabel, fromText: labelOf(e.to), toText: labelOf(e.from) };
+    const [fromText, toText] = [labelOf(e.to), labelOf(e.from)];
+    const [fromTip, toTip] = [fromStub[fromStub.length - 1], toStub[0]];
+    const fromLabel = stubLabelPlacement(fromTip, fromBox, 'from', stackFor(fromTip, fromBox, fromText));
+    const toLabel = stubLabelPlacement(toTip, toBox, 'to', stackFor(toTip, toBox, toText));
+    return { kind: 'stub', key, cls, fromStub, toStub, fromLabel, toLabel, fromText, toText };
   });
   const pieces: DrawnPiece[] = plans.flatMap((p): DrawnPiece[] =>
     p.kind === 'full'

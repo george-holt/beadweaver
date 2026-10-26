@@ -281,6 +281,47 @@ suite('depGraphEdges: on the dependency-view gallery fixture (bw-gkqm.5)', () =>
   });
 });
 
+// bw-uczr.18: in the epic-rows layout a cross-epic line leaves its row through the top or bottom border into the
+// gap between rows; its stub's label belongs in that gap, never inside either row.
+suite('depGraphEdges: stubLabelPlacement at a top or bottom cut point (bw-uczr.18)', () => {
+  const upper: Box = { id: 'a', x: 0, y: 0, w: 400, h: 200 };
+  const lower: Box = { id: 'b', x: 0, y: 280, w: 400, h: 200 };
+  const LABEL_W = 10 * 7;
+  const rectOf = (p: StubLabelPlacement) => ({ id: 'label', x: p.anchor === 'end' ? p.x - LABEL_W : p.x, y: p.y - STUB_LABEL_LINE_H, w: LABEL_W, h: STUB_LABEL_LINE_H });
+  const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+  test('stubLabelPlacement: a label at a bottom cut sits in the gap below, outside both boxes', () => {
+    for (const end of ['from', 'to'] as const) {
+      const label = rectOf(stubLabelPlacement({ x: 120, y: upper.y + upper.h }, upper, end));
+      assert.ok(!overlaps(label, upper) && !overlaps(label, lower), `${end}: ${JSON.stringify(label)}`);
+      assert.ok(label.y >= upper.y + upper.h && label.y + label.h <= lower.y, `${end}: ${JSON.stringify(label)} is not in the gap`);
+    }
+  });
+
+  test('stubLabelPlacement: a label at a top cut sits in the gap above, outside both boxes', () => {
+    for (const end of ['from', 'to'] as const) {
+      const label = rectOf(stubLabelPlacement({ x: 120, y: lower.y }, lower, end));
+      assert.ok(!overlaps(label, upper) && !overlaps(label, lower), `${end}: ${JSON.stringify(label)}`);
+      assert.ok(label.y >= upper.y + upper.h && label.y + label.h <= lower.y, `${end}: ${JSON.stringify(label)} is not in the gap`);
+    }
+  });
+
+  test('stubLabelPlacement: stacked labels at one border move further into the gap, never into the box', () => {
+    const first = rectOf(stubLabelPlacement({ x: 120, y: upper.y + upper.h }, upper, 'from', 0));
+    const second = rectOf(stubLabelPlacement({ x: 120, y: upper.y + upper.h }, upper, 'from', 1));
+    assert.ok(!overlaps(first, second), 'two stacked labels overprint');
+    assert.ok(second.y > first.y, 'below the box, the second label should sit lower');
+    const top0 = rectOf(stubLabelPlacement({ x: 120, y: lower.y }, lower, 'to', 0));
+    const top1 = rectOf(stubLabelPlacement({ x: 120, y: lower.y }, lower, 'to', 1));
+    assert.ok(!overlaps(top0, top1) && top1.y < top0.y && !overlaps(top1, lower));
+  });
+
+  test('stubLabelPlacement: a left or right cut is unchanged (beside the box, from above / to below the line)', () => {
+    assert.deepStrictEqual(stubLabelPlacement({ x: 400, y: 50 }, upper, 'from'), { x: 404, y: 46, anchor: 'start' });
+    assert.deepStrictEqual(stubLabelPlacement({ x: 0, y: 50 }, upper, 'to'), { x: -4, y: 66, anchor: 'end' });
+  });
+});
+
 suite('depGraphEdges: DepBeadEdges webview layer (bw-gkqm.5)', () => {
   const groupBoxes: Box[] = [
     { id: 'a', x: 0, y: 0, w: 60, h: 40 },

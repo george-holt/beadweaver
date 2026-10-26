@@ -20,6 +20,8 @@ const SELF_SCRIPT = document.currentScript as HTMLScriptElement | null;
 export interface DependencyLayoutModule {
   layoutEpics: <E extends { from: string; to: string }>(groups: readonly LayoutGroup[], edges: readonly E[]) => Promise<EpicLayout<E>>;
   layoutBeads: <E extends { from: string; to: string }>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[]) => Promise<BeadLayout<E>>;
+  /** The beads level as epic rows, "Rows, own epic" (bw-uczr.18). */
+  layoutBeadRows: <E extends { from: string; to: string }>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[]) => Promise<BeadLayout<E>>;
 }
 
 declare global {

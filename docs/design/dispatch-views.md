@@ -1976,6 +1976,35 @@ real CSS and passes it as `headWidth`; every group's top padding reserves `GROUP
 is an ELK minimum size for the group node; a lone group is ELK's root graph, which a minimum node size does not
 reach, so its box is widened after layout. A character-count estimate would clip on wide glyphs or another font.
 
+**Layout modes: Current, Own epic, Shared (bw-uczr.18).** Beside the Epics|Beads toggle, the beads level has a
+second button group that switches its horizontal layout. It is held in `DepGraph`'s component state only (no
+`vscode.setState`, no setting), so every panel opens on **Own epic**; decision "Beads level: epic rows in plan
+order" ([docs/decisions.md](../decisions.md)) keeps all three switchable until the human picks one after the
+demo (bw-uczr.21).
+
+- **Current** is `layoutBeads` above, unchanged: epic boxes placed by the dependencies between them, clusters
+  packed into rows.
+- **Own epic** (the default) is `layoutBeadRows` (`dependencyLayout.ts`): one row per group that has a bead, top to
+  bottom in `view.groups` order (model.epics, then Other), every row stretched to the widest (and never narrower
+  than any measured header). Inside a row a bead's column is its depth among the dependencies inside its own
+  epic (longest path), never its state. Beads with no blocker and no dependent inside their own epic wrap
+  `ROW_GRID_COLS` (4) wide after the row's last column. Each row is one flat ELK `layered` run (`RIGHT`,
+  partitioning on, partition = column, `separateConnectedComponents: false`), stacked by our code `ROW_GAP` (96px)
+  apart; the grid is placed by our code too. A line between rows is routed by our code (`routeBetweenRows`):
+  out of the blocker's right side into its column gap, along the gap between rows, down or up a channel clear of
+  the cards in any row it passes, and into the waiting bead's left side. So a cross-epic stub is cut on its row's
+  top or bottom border, and `stubLabelPlacement` puts that label in the gap between rows (below a bottom cut,
+  above a top one); `DepBeadEdges` stacks labels that would overprint at one border (several lines leaving one
+  bead) a line further out. Stubs at rest and the full path on hover or selection are unchanged (bw-gkqm).
+- **Shared** (disabled until bw-uczr.19): the same rows on one column axis across epics.
+
+**Why per-row ELK runs and our own router (spike bw-uczr.17, `scripts/spike/elk-rows/README.md`).** One ELK run
+over every row (root `DOWN`, containers `RIGHT`, `INCLUDE_CHILDREN`) ignores each container's own direction and
+lays every row's beads top to bottom: 44 beads off their column on the complex fixture, 8,150px wide. Per-row
+runs were clean on every measure (0 misplaced lines, 0 rows out of order, 0 beads off column) and 2,392px wide
+in own-epic mode, a third of Current's 7,236px. `separateConnectedComponents: false` is required: without it
+ELK packs each connected component on its own and a partition only holds inside its component.
+
 A line whose two beads sit in different groups is drawn darker and
 thicker (`.dep-edge.cross`), not just dashed, so the distinction survives without colour. Selecting a bead
 (`state.selected`) dims every bead and line off its blocker/dependent path -- `pathOf`/`downstreamOf`

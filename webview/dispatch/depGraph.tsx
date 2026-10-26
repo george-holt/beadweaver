@@ -97,6 +97,16 @@ function EpicBoxView({ box, data, onOpen }: { box: Box; data: EpicBox; onOpen: (
 
 const noop = (): void => {};
 
+type BeadsLayoutMode = 'current' | 'own' | 'shared';
+
+/** The beads level's layout toggle (bw-uczr.18), kept until the human picks one after the demo (bw-uczr.21).
+ * "Shared" stays disabled until its own layout lands (bw-uczr.19). */
+const BEADS_LAYOUT_MODES: { id: BeadsLayoutMode; label: string; title: string }[] = [
+  { id: 'current', label: 'Current', title: 'Epic boxes placed by the dependencies between them' },
+  { id: 'own', label: 'Own epic', title: 'One row per epic, in epic-list order; columns follow the dependencies inside each epic' },
+  { id: 'shared', label: 'Shared', title: 'One row per epic on one shared column axis (not built yet)' },
+];
+
 /** The rendered width of a group header (graph.tsx's `LaneHead`, same `.lane-head` markup and CSS), measured
  * off-screen inside `host` so it inherits the same font; the layout then sizes the group box to fit it. */
 function headWidthOf(host: HTMLElement | null, title: string, meta: string): number {
@@ -205,6 +215,10 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
   // The bead or chain node currently under the pointer (beads level, bw-gkqm.5): reveals the full path of
   // a cross-epic edge attached to it, in place of that edge's stub.
   const [hoveredNode, setHoveredNode] = useState<string | undefined>(undefined);
+  // The beads level's horizontal layout while it is being trialled (bw-uczr.18): component state only -- no
+  // vscode.setState, no setting -- so every new panel starts on "Own epic" (docs/decisions.md, "Beads level:
+  // epic rows in plan order").
+  const [layoutMode, setLayoutMode] = useState<BeadsLayoutMode>('own');
   const rootRef = useRef<HTMLDivElement>(null);
   const groupAt = new Map(dependencies.groups.map((g): [string, DependencyGroup] => [g.id, g]));
 
@@ -247,7 +261,7 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
     // Each group's box is laid out at least as wide as its header as actually rendered (bw-uczr.15).
     const measured = g.map((grp) => ({ ...grp, headWidth: headWidthOf(rootRef.current, grp.title, laneMeta(grp.head)) }));
     loadDependencyLayout()
-      .then((mod) => mod.layoutBeads(measured, folded.beads, folded.edges))
+      .then((mod) => (layoutMode === 'current' ? mod.layoutBeads : mod.layoutBeadRows)(measured, folded.beads, folded.edges))
       .then((l) => {
         if (!cancelled) {
           setBeadsLayout(l);
@@ -262,7 +276,7 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.level, state.selected, dependencies, expanded]);
+  }, [state.level, state.selected, dependencies, expanded, layoutMode]);
 
   // Ctrl+wheel (and a trackpad pinch, which arrives as one): a semantic zoom between the two levels, not a
   // continuous visual scale (dependencyViewState.ts). A plain wheel is left to the page's own scroll.
@@ -299,6 +313,21 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
       <div class="dep-graph" ref={rootRef} onWheel={onWheel}>
         <div class="dep-level-head">
           {levelToggle}
+          <div class="dep-level-toggle dep-layout-toggle" role="group" aria-label="Beads layout">
+            {BEADS_LAYOUT_MODES.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                class={layoutMode === m.id ? 'active' : ''}
+                aria-pressed={layoutMode === m.id}
+                disabled={m.id === 'shared'}
+                title={m.title}
+                onClick={() => setLayoutMode(m.id)}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
           {focused && <h3>{focused.title}</h3>}
         </div>
         {beadsLayout === undefined || beadsLayout === 'loading' ? (
