@@ -26,6 +26,7 @@ suite('readPreferences', () => {
       retryBudget: 1,
       terminalLocation: 'panel',
       pools: { sessions: 8 },
+      capacityReserve: { windowPercent: 15, weekPercent: 10 },
     });
   });
 
@@ -41,7 +42,7 @@ suite('readPreferences', () => {
         'lite.verifyRetries': 3,
       }),
     );
-    assert.deepStrictEqual(p, { rankMode: 'priority', cap: 4, gateLabels: ['hold'], staleAfterDays: 9, waitAlertMinutes: 30, retryBudget: 3, terminalLocation: 'editor', pools: { sessions: 4 } });
+    assert.deepStrictEqual(p, { rankMode: 'priority', cap: 4, gateLabels: ['hold'], staleAfterDays: 9, waitAlertMinutes: 30, retryBudget: 3, terminalLocation: 'editor', pools: { sessions: 4 }, capacityReserve: { windowPercent: 15, weekPercent: 10 } });
   });
 
   test('invalid values fall back to the defaults; non-string and blank gate labels are dropped', () => {
@@ -55,7 +56,7 @@ suite('readPreferences', () => {
         'lite.terminalLocation': 'moon',
       }),
     );
-    assert.deepStrictEqual(p, { rankMode: 'epic', cap: 8, gateLabels: ['ok'], staleAfterDays: 5, waitAlertMinutes: 120, retryBudget: 1, terminalLocation: 'panel', pools: { sessions: 8 } });
+    assert.deepStrictEqual(p, { rankMode: 'epic', cap: 8, gateLabels: ['ok'], staleAfterDays: 5, waitAlertMinutes: 120, retryBudget: 1, terminalLocation: 'panel', pools: { sessions: 8 }, capacityReserve: { windowPercent: 15, weekPercent: 10 } });
     assert.strictEqual(readPreferences(from({ 'lite.maxSessions': 2.5 })).cap, 8);
     assert.strictEqual(readPreferences(from({ 'lite.maxSessions': 50 })).cap, 50);
     assert.deepStrictEqual(readPreferences(from({ 'dispatch.gateLabels': 'x' })).gateLabels, ['needs-design', 'needs-decision']);

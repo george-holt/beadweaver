@@ -5,6 +5,7 @@ import {
   WEEK_DURATION_MS,
   WINDOW_DURATION_MS,
   batchLands,
+  buildCapacityMeters,
   buildDispatchView,
   editBatch,
   filterEpicCards,
@@ -14,6 +15,8 @@ import {
   TextSegment,
 } from '../../../views/dispatchPanelModel';
 import { LIVE_SESSIONS, NOW, bead, blocks, syntheticIssues } from '../dispatch/model/fixture';
+import { DEFAULT_CAPACITY_RESERVE, capacityOutlook } from '../../../dispatch/capacityOutlook';
+import { capacityWarning } from '../../../views/needsYouModel';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
 const model = (over: Partial<DispatchPrefs> = {}) => deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW }, { ...PREFS, ...over });
@@ -803,5 +806,66 @@ suite('capacity mini-meters (bw-rnhf, pace-projection redesign of bw-hjrn.2)', (
     const [, weekMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
     assert.match(weekMeter.tooltip, /^7-day window · 80% used/);
     assert.match(weekMeter.tooltip, /running out in /);
+  });
+});
+
+suite('the low-fuel warning and the reserve zone (bw-hjrn.9)', () => {
+  const windowReading = (utilization: number, remainingMs: number) => ({ utilization, resetsAt: new Date(NOW + remainingMs).toISOString() });
+  const reading = (window: number, week: number) => ({
+    window: windowReading(window, WINDOW_DURATION_MS / 2),
+    week: windowReading(week, WEEK_DURATION_MS / 2),
+    observedAt: new Date(NOW).toISOString(),
+    sessionId: 'probe-1',
+  });
+  const viewOf = (capacity: ReturnType<typeof reading> | undefined, over: Partial<DispatchPrefs> = {}) =>
+    buildDispatchView(deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity }, { ...PREFS, ...over }), undefined, undefined, NOW);
+
+  // Each outlook state, both at once, and no reading: the row's text in the panel, and that it is needsYouModel's own value.
+  for (const [name, capacity, text] of [
+    ['window will run out (into the reserve)', reading(50, 40), /^Window reaches your 15% reserve ~\d\d:\d\d at this pace; resets \d\d:\d\d$/],
+    ['week will run out (to empty)', reading(40, 80), /^Week runs out ~\w{3} \d\d:\d\d at this pace; resets \w{3} \d\d:\d\d$/],
+    ['window in the reserve', reading(90, 40), /^Window: in your 15% reserve, resets \d\d:\d\d$/],
+    ['both periods at once', reading(90, 92), /^Window: in your 15% reserve, resets \d\d:\d\d · Week: in your 10% reserve, resets \w{3} \d\d:\d\d$/],
+    ['neither running low', reading(40, 40), undefined],
+    ['no reading', undefined, undefined],
+  ] as const) {
+    test(`${name}: ${text ? 'the panel carries the row' : 'no row'}, the same value as needsYouModel's capacityWarning`, () => {
+      const view = viewOf(capacity);
+      assert.deepStrictEqual(view.capacityWarning, capacityWarning(capacityOutlook(capacity, DEFAULT_CAPACITY_RESERVE, NOW)));
+      if (text) {
+        assert.match(view.capacityWarning?.text ?? '', text);
+      } else {
+        assert.strictEqual(view.capacityWarning, undefined);
+      }
+    });
+  }
+
+  test('the warning follows the reserve setting carried on the model', () => {
+    const view = viewOf(reading(82, 40), { capacityReserve: { windowPercent: 20, weekPercent: 10 } });
+    assert.match(view.capacityWarning?.text ?? '', /^Window: in your 20% reserve, /);
+  });
+
+  test('each meter with a reading carries its reserve zone: window from 85%, week from 90% by default', () => {
+    const [windowMeter, weekMeter] = viewOf(reading(40, 40)).capacityMeters;
+    assert.deepStrictEqual(windowMeter.reserve, { startPct: 85, label: 'Your 15% reserve starts at 85%' });
+    assert.deepStrictEqual(weekMeter.reserve, { startPct: 90, label: 'Your 10% reserve starts at 90%' });
+  });
+
+  test('the reserve zone follows the settings', () => {
+    const [windowMeter, weekMeter] = viewOf(reading(40, 40), { capacityReserve: { windowPercent: 20, weekPercent: 5 } }).capacityMeters;
+    assert.strictEqual(windowMeter.reserve?.startPct, 80);
+    assert.strictEqual(weekMeter.reserve?.startPct, 95);
+  });
+
+  test('no reading, no zone: there is no bar to shade', () => {
+    for (const meter of viewOf(undefined).capacityMeters) {
+      assert.strictEqual(meter.reserve, undefined);
+    }
+  });
+
+  test('buildCapacityMeters with no reserve given draws no zone (its existing callers are unchanged)', () => {
+    for (const meter of buildCapacityMeters(reading(40, 40), NOW)) {
+      assert.strictEqual(meter.reserve, undefined);
+    }
   });
 });

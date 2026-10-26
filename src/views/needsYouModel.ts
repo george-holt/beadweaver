@@ -12,7 +12,12 @@ import { pendingLabel } from '../dispatch/pendingActions';
 import { RunawayAlert } from '../dispatch/stall';
 import { PendingAsk, toInteraction } from '../dispatch/permissionBroker';
 import { BeadNode, Icon, PendingView } from './dispatchTreeModel';
-import { WINDOW_DURATION_MS, projectedUtilization } from './dispatchPanelModel';
+import { DEFAULT_CAPACITY_RESERVE, WINDOW_DURATION_MS, capacityOutlook, projectedUtilization } from '../dispatch/capacityOutlook';
+import { capacityWarning } from './capacityWarning';
+
+// The low-fuel row (bw-hjrn.9) the status bar, the panel and the strip all show; its own module so the webview can bundle it.
+export type { CapacityWarning } from './capacityWarning';
+export { capacityWarning };
 
 export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
   'session-lost',
@@ -388,7 +393,7 @@ export const needsYouBadge = (model: DispatchModel, asking = 0): number => model
 export interface StatusBarState {
   text: string;
   tooltip: string;
-  /** The window will go unused at this pace while ready work waits (bw-hjrn.2). */
+  /** The window will go unused at this pace while ready work waits (bw-hjrn.2), or a period is running low (bw-hjrn.9). */
   warning: boolean;
 }
 
@@ -413,24 +418,32 @@ function pct(w: CapacityWindow | undefined): string {
  * waits") projects the window's own reading to its reset at the current burn rate -- always an estimate, since
  * there is no sampled history to extrapolate from, so the tooltip names it as such. Pending asks count as
  * needing you, and are named in words: `(n asking)`.
+ *
+ * The low-fuel light (bw-hjrn.9): while either period is running low (`capacityWarning`, against the reserve
+ * carried on the model), the same warning background, plus `$(warning) running low` in the text so colour is never
+ * the only signal, and the row's own words in the tooltip. It warns whether or not work is ready. A window running
+ * low is never also reported as going unused: the outlook's states are exclusive, and low fuel wins.
  */
 export function statusBarState(model: DispatchModel, asking = 0, now: number = Date.now()): StatusBarState {
   const { ledger, capacity } = model;
   const need = model.needsYou.length + asking;
   const asks = asking > 0 ? ` (${asking} asking)` : '';
   const ready = ledger.byState.ready;
+  const outlook = capacityOutlook(capacity, model.capacityReserve ?? DEFAULT_CAPACITY_RESERVE, now);
+  const lowFuel = capacityWarning(outlook);
+  const windowLow = outlook.window?.state === 'will-run-out' || outlook.window?.state === 'in-reserve';
   const windowProjected = capacity?.window ? projectedUtilization(capacity.window, WINDOW_DURATION_MS, now) : undefined;
-  const warning = windowProjected !== undefined && windowProjected <= 100 - UNUSED_WARNING_THRESHOLD_PCT && ready > 0;
+  const unused = !windowLow && windowProjected !== undefined && windowProjected <= 100 - UNUSED_WARNING_THRESHOLD_PCT && ready > 0;
   const windowText = pct(capacity?.window);
   const weekText = pct(capacity?.week);
   return {
-    text: `$(pulse) ${need} need you${asks}`,
+    text: `$(pulse) ${need} need you${asks}${lowFuel ? ' · $(warning) running low' : ''}`,
     tooltip: `Window ${windowText} and week ${weekText} utilization${capacity ? '' : ' (no capacity reading yet)'}, ${need} need you${asks}.${
-      warning
+      unused
         ? ` About ${Math.round(100 - (windowProjected ?? 100))}% of this window's capacity is projected to go unused at this pace (estimated) while ${ready} ready bead${ready === 1 ? '' : 's'} wait${ready === 1 ? 's' : ''}.`
         : ''
-    }`,
-    warning,
+    }${lowFuel ? ` Running low: ${lowFuel.text}. ${lowFuel.hint}` : ''}`,
+    warning: unused || lowFuel !== undefined,
   };
 }
 

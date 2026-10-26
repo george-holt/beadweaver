@@ -18,7 +18,7 @@ import { EPIC_FILTER_LABEL, STATE_LABEL, STATE_MEANING, UNBLOCK_GROUP_LABEL, fil
 import { dropTargetPriority, epicHandleKeyTarget } from '../../src/dispatch/model/epicReorder';
 import { type FailureMap, NO_FAILURE, NO_PENDING, type PendingMap } from '../../src/views/pendingSling';
 import { StateBar } from './stateBar';
-import { CapacityMeters } from './capacityMeter';
+import { CapacityMeters, CapacityWarningRow } from './capacityMeter';
 import { BeadweaverMark } from '../shared/BeadweaverMark';
 import '../shared/beadweaverMark.css';
 import { ACTIVITY_GLYPH_ICON } from '../../src/views/dispatchGraphModel';
@@ -66,13 +66,14 @@ const shortSession = (id: string | undefined): string => (id ?? '').slice(0, 8);
 /**
  * The ledger row (rev-4 §2): the one 7-state bar (`StateBar`, bw-reme.3) drawn at each segment's attention level
  * with its count, the two capacity mini-meters (bw-hjrn.2; `CapacityMeters`, shared with the sidebar strip,
- * bw-hjrn.16), the pools chip (any `beadweaver.pools`, bw-hjrn.4;
+ * bw-hjrn.16) and, while a period is running low, the low-fuel row under them (bw-hjrn.9), the pools chip (any `beadweaver.pools`, bw-hjrn.4;
  * the session cap itself shows only in the slot planner, bw-hxxz), and the Sling... button. Replaces the
  * dispatch bar, slot strip, held strip and the seven standalone legend chips.
  */
 export function LedgerRow({
   stateBar,
   capacityMeters,
+  capacityWarning,
   pools,
   canSling,
   pinned,
@@ -87,6 +88,8 @@ export function LedgerRow({
 }: {
   stateBar: DispatchView['stateBar'];
   capacityMeters: DispatchView['capacityMeters'];
+  /** The low-fuel row (bw-hjrn.9), on its own line at the row's end; absent while neither period is running low. */
+  capacityWarning?: DispatchView['capacityWarning'];
   /** The pools chip (bw-hjrn.4); empty when none is configured, so no chip renders at all (bw-hxxz). */
   pools: DispatchView['pools'];
   canSling: boolean;
@@ -134,6 +137,7 @@ export function LedgerRow({
       <button class="sling" disabled={!canSling} onClick={onSling}>
         Sling…
       </button>
+      <CapacityWarningRow warning={capacityWarning} />
     </div>
   );
 }

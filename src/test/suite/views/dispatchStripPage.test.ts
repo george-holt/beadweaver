@@ -36,7 +36,7 @@ function load(file: string): any {
   return mod.exports;
 }
 
-const { CapacityMeters } = load('capacityMeter.tsx');
+const { CapacityMeters, CapacityWarningRow } = load('capacityMeter.tsx');
 const { LedgerRow } = load('components.tsx');
 
 const reading = (utilization: number, remainingMs: number) => ({ utilization, resetsAt: new Date(NOW + remainingMs).toISOString() });
@@ -48,27 +48,25 @@ const CAPACITY: CapacityReading = {
 };
 
 const unescape = (s: string) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
-const ledgerHtml = (meters: unknown) =>
-  render(
-    h(LedgerRow, {
-      stateBar: [],
-      capacityMeters: meters,
-      pools: [],
-      canSling: true,
-      epicPinned: false,
-      onPin: () => {},
-      onHover: () => {},
-      onClear: () => {},
-      onSling: () => {},
-      onGoTo: () => {},
-      onCreateIssue: () => {},
-    }),
-  );
+const ledgerProps = (meters: unknown) => ({
+  stateBar: [],
+  capacityMeters: meters,
+  pools: [],
+  canSling: true,
+  epicPinned: false,
+  onPin: () => {},
+  onHover: () => {},
+  onClear: () => {},
+  onSling: () => {},
+  onGoTo: () => {},
+  onCreateIssue: () => {},
+});
+const ledgerHtml = (meters: unknown) => render(h(LedgerRow, ledgerProps(meters)));
 
 suite('the sidebar strip page: capacity meters (bw-hjrn.16)', () => {
   test('strip.tsx renders the shared CapacityMeters from its view’s capacityMeters, as the panel’s ledger row does', () => {
     const strip = fs.readFileSync(path.join(PAGE, 'strip.tsx'), 'utf8');
-    assert.match(strip, /import \{ CapacityMeters \} from '\.\/capacityMeter'/);
+    assert.match(strip, /import \{ CapacityMeters(, CapacityWarningRow)? \} from '\.\/capacityMeter'/);
     assert.match(strip, /<CapacityMeters meters=\{capacityMeters\} \/>/);
     const components = fs.readFileSync(path.join(PAGE, 'components.tsx'), 'utf8');
     assert.match(components, /<CapacityMeters meters=\{capacityMeters\} \/>/);
@@ -105,5 +103,39 @@ suite('the sidebar strip page: capacity meters (bw-hjrn.16)', () => {
       const strip = render(h(CapacityMeters, { meters }));
       assert.ok(ledgerHtml(meters).includes(strip), 'the ledger row contains the strip’s meter markup verbatim');
     }
+  });
+});
+
+suite('the sidebar strip page: the low-fuel row and the reserve zone (bw-hjrn.9)', () => {
+  const WARNING = { text: 'Week runs out ~Wed 14:00 at this pace; resets Thu 09:00', hint: 'Nothing is stopped: sling less.', tooltip: 'An estimate.' };
+
+  test('strip.tsx and the ledger row both render the shared CapacityWarningRow from their view’s capacityWarning', () => {
+    assert.match(fs.readFileSync(path.join(PAGE, 'strip.tsx'), 'utf8'), /<CapacityWarningRow warning=\{capacityWarning\} \/>/);
+    assert.match(fs.readFileSync(path.join(PAGE, 'components.tsx'), 'utf8'), /<CapacityWarningRow warning=\{capacityWarning\} \/>/);
+  });
+
+  test('the row shows its words and what to do, with an icon, not colour alone; the ledger row carries the same markup', () => {
+    const row = render(h(CapacityWarningRow, { warning: WARNING }));
+    assert.ok(row.includes(`>${WARNING.text}</span>`), row);
+    assert.ok(row.includes(`>${WARNING.hint}</span>`), row);
+    assert.match(row, /codicon-warning/);
+    assert.match(row, /role="status"/);
+    const meters = buildCapacityMeters(CAPACITY, NOW);
+    assert.ok(render(h(LedgerRow, { ...ledgerProps(meters), capacityWarning: WARNING })).includes(row), 'the ledger row contains the strip’s row verbatim');
+  });
+
+  test('no warning, no row', () => {
+    assert.strictEqual(render(h(CapacityWarningRow, { warning: undefined })), '');
+    assert.doesNotMatch(ledgerHtml(buildCapacityMeters(CAPACITY, NOW)), /capacity-warning/);
+  });
+
+  test('a meter with a reserve draws the zone from its start, and names it in words for hover and screen readers', () => {
+    const meters = buildCapacityMeters(CAPACITY, NOW, { windowPercent: 15, weekPercent: 10 });
+    const html = unescape(render(h(CapacityMeters, { meters })));
+    assert.match(html, /class="capacity-meter-reserve" style="left:\s?85%;?"/);
+    assert.match(html, /class="capacity-meter-reserve" style="left:\s?90%;?"/);
+    assert.ok(html.includes('Your 15% reserve starts at 85%'), html);
+    assert.ok(html.includes('Your 10% reserve starts at 90%'), html);
+    assert.doesNotMatch(render(h(CapacityMeters, { meters: buildCapacityMeters(CAPACITY, NOW) })), /capacity-meter-reserve/, 'no reserve given, no zone');
   });
 });

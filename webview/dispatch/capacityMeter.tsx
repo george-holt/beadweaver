@@ -1,4 +1,5 @@
 import type { MiniMeter } from '../../src/views/dispatchPanelModel';
+import type { CapacityWarning } from '../../src/views/capacityWarning';
 import './capacityMeter.css';
 
 /**
@@ -11,13 +12,17 @@ import './capacityMeter.css';
  * dispatch-views.md §5). No reading, and no projection before `PROJECTION_MIN_ELAPSED`, say so in words
  * (row 2's "No reading"; row 4 left empty) rather than drawing a bar that would imply a reading exists.
  * `meter.tooltip` is always visible without hover (`sr-only`) for screen readers.
+ *
+ * The reserve zone (bw-hjrn.9): the user's own share at the bar's end, hatched (not only tinted, so it reads without
+ * colour), from `meter.reserve.startPct`; its words ride on the tooltip and the screen-reader text.
  */
 function CapacityMeter({ meter }: { meter: MiniMeter }) {
   const accent = meter.projection?.over ? 'over' : 'under';
   const usedMark = meter.hasReading ? meter.usedPct : undefined;
   const projectedMark = meter.projection?.pct;
+  const words = meter.reserve ? `${meter.tooltip} · ${meter.reserve.label}` : meter.tooltip;
   return (
-    <span class={`capacity-meter accent-${accent}`} title={meter.tooltip}>
+    <span class={`capacity-meter accent-${accent}`} title={words}>
       <span class="capacity-meter-row1">
         <span class="capacity-meter-label">{meter.label}</span>
         <span class="capacity-meter-timeleft">{meter.timeLeftLabel}</span>
@@ -26,6 +31,7 @@ function CapacityMeter({ meter }: { meter: MiniMeter }) {
         {meter.usedLabel}
       </span>
       <span class="capacity-meter-bar" aria-hidden="true">
+        {meter.reserve && <span class="capacity-meter-reserve" style={{ left: `${meter.reserve.startPct}%` }} />}
         {meter.hasReading && (
           <>
             <span class="capacity-meter-used" style={{ width: `${meter.usedPct}%` }} />
@@ -38,8 +44,28 @@ function CapacityMeter({ meter }: { meter: MiniMeter }) {
       <span class="capacity-meter-row4" style={projectedMark !== undefined ? { left: `${projectedMark}%`, transform: `translateX(-${projectedMark}%)` } : undefined}>
         {meter.projection?.label ?? ''}
       </span>
-      <span class="sr-only">{meter.tooltip}</span>
+      <span class="sr-only">{words}</span>
     </span>
+  );
+}
+
+/**
+ * The low-fuel row (bw-hjrn.9): the warning's own words with times, then what to do, beside the meters in both the
+ * Dispatch panel's ledger row and the sidebar strip, from the one `CapacityWarning` value. A warning icon and the
+ * words carry it, never colour alone; `role="status"` announces it politely when it appears. Nothing renders while
+ * neither period is running low.
+ */
+export function CapacityWarningRow({ warning }: { warning: CapacityWarning | undefined }) {
+  if (!warning) {
+    return null;
+  }
+  return (
+    <p class="capacity-warning" role="status" title={warning.tooltip}>
+      <span class="codicon codicon-warning" aria-hidden="true" />
+      <span class="capacity-warning-words">
+        <span class="capacity-warning-text">{warning.text}</span> <span class="capacity-warning-hint">{warning.hint}</span>
+      </span>
+    </p>
   );
 }
 

@@ -1,8 +1,8 @@
 /**
  * What the sidebar dispatch strip renders (handoff surface 2.1, bw-reme.4): the panel's own 7-state bar
  * segments and slot cells, the "n running · n need you · n ready" line (bw-hxxz: the session cap itself
- * shows only in the slot planner, never here), the Window and Week capacity meters (bw-hjrn.16), and the bead
- * the Sling button launches. Built from `buildDispatchView`, so the strip's bar and meters cannot disagree with
+ * shows only in the slot planner, never here), the Window and Week capacity meters (bw-hjrn.16) with the low-fuel
+ * warning beside them (bw-hjrn.9), and the bead the Sling button launches. Built from `buildDispatchView`, so the strip's bar and meters cannot disagree with
  * the panel's. No `vscode` import.
  */
 
@@ -27,6 +27,8 @@ export interface StripView {
   current: StripCurrentPhase[];
   /** The panel ledger row's own Window and Week meters (bw-hjrn.16), so a sidebar-only user sees capacity too. */
   capacityMeters: DispatchView['capacityMeters'];
+  /** The panel's own low-fuel warning (bw-hjrn.9), shown next to the meters in the same words; absent while neither period is running low. */
+  capacityWarning?: DispatchView['capacityWarning'];
 }
 
 /** Host → strip page. `slingProgress`/`slingDone` (bw-xuhh) are one-shot nudges the strip page folds into its own pending state, same as the panel. */
@@ -34,7 +36,7 @@ export type StripHostMessage = { type: 'strip'; view: StripView } | { type: 'mes
 
 /** `now` is injectable for tests; the meters' time-left and projection are read at render time, like the panel's. */
 export function buildStripView(model: DispatchModel, now: number = Date.now()): StripView {
-  const { stateBar, slots, capacityMeters } = buildDispatchView(model, undefined, undefined, now);
+  const { stateBar, slots, capacityMeters, capacityWarning } = buildDispatchView(model, undefined, undefined, now);
   const need = stateBar.find((s) => s.group === 'you')!.count;
   const ready = stateBar.find((s) => s.group === 'ready')!.count;
   const current: StripCurrentPhase[] = model.items
@@ -47,5 +49,6 @@ export function buildStripView(model: DispatchModel, now: number = Date.now()): 
     next: model.queue[0],
     current,
     capacityMeters,
+    ...(capacityWarning ? { capacityWarning } : {}),
   };
 }

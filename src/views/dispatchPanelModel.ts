@@ -9,7 +9,17 @@
 import { Attention, DispatchItem, DispatchModel, DispatchState, GateName, Group, PoolCount, STATE_PRESENTATION, STATES, waitingWordOf } from '../dispatch/model/dispatch';
 import type { WaitingReason } from '../dispatch/conventions';
 import { CapacityReading, CapacityWindow } from '../dispatch/capacity';
-import { PROJECTION_MIN_ELAPSED, WEEK_DURATION_MS, WINDOW_DURATION_MS, elapsedFraction, projectedUtilization } from '../dispatch/capacityOutlook';
+import {
+  CapacityReserve,
+  DEFAULT_CAPACITY_RESERVE,
+  PROJECTION_MIN_ELAPSED,
+  WEEK_DURATION_MS,
+  WINDOW_DURATION_MS,
+  capacityOutlook,
+  elapsedFraction,
+  projectedUtilization,
+} from '../dispatch/capacityOutlook';
+import { type CapacityWarning, capacityWarning } from './capacityWarning';
 import { batchOpens } from '../dispatch/model/graph';
 import { poolFromWaitReason, poolHolderFromWaitReason } from '../dispatch/conventions';
 import { VERB_TABLE, stalledLive, verbOffered } from './beadContext';
@@ -438,6 +448,8 @@ export interface DispatchView {
   stateBar: StateBarSegment[];
   /** The ledger row's two capacity mini-meters, window then week (bw-hjrn.2, rev-4 §6 UI). */
   capacityMeters: MiniMeter[];
+  /** The low-fuel warning beside the meters (bw-hjrn.9; `needsYouModel.ts`'s `capacityWarning`); absent while neither period is running low. */
+  capacityWarning?: CapacityWarning;
   /** The ledger row's pools chip beyond Sessions (bw-hjrn.4, rule 4): `model.ledger.pools`, unchanged. Empty when no extra pool is configured. */
   pools: PoolCount[];
   epics: EpicRow[];
@@ -561,7 +573,8 @@ function formatClockTime(ms: number): string {
  * a 6px bar showing used and projected-by-reset. `hasReading` false means the snapshot carries no capacity
  * reading for this window yet (AC: "with no reading the meters say so instead of showing zero").
  * `projection` is absent before `PROJECTION_MIN_ELAPSED` of the period has elapsed -- a reading that young is
- * too noisy to extrapolate from, so only the used mark shows.
+ * too noisy to extrapolate from, so only the used mark shows. `reserve` brings back a reserve zone (bw-hjrn.9), now
+ * that the low-fuel warning gives it something real to stand for.
  */
 export interface MiniMeter {
   label: string;
@@ -579,10 +592,20 @@ export interface MiniMeter {
     /** Row 4: "{p}% at reset" under pace, "runs out in {t}" over pace. */
     label: string;
   };
+  /**
+   * The user's reserve for their own Claude use (bw-hjrn.9, `beadweaver.capacity.*ReservePercent`): the bar is
+   * shaded from `startPct` to the end. Absent with no reading (no bar to shade) or when no reserve was given.
+   */
+  reserve?: {
+    /** Where the reserve begins on the bar: 100 minus the reserve percent. */
+    startPct: number;
+    /** In words, for hover and screen readers: "Your 15% reserve starts at 85%". */
+    label: string;
+  };
   tooltip: string;
 }
 
-function paceMeter(label: string, longName: string, w: CapacityWindow | undefined, durationMs: number, now: number): MiniMeter {
+function paceMeter(label: string, longName: string, w: CapacityWindow | undefined, durationMs: number, now: number, reservePercent?: number): MiniMeter {
   if (!w) {
     return {
       label,
@@ -625,15 +648,16 @@ function paceMeter(label: string, longName: string, w: CapacityWindow | undefine
     usedLabel: `${Math.round(used)}% used`,
     timeLeftLabel: `${timeLeftText} left`,
     ...(projection ? { projection } : {}),
+    ...(reservePercent !== undefined ? { reserve: { startPct: 100 - reservePercent, label: `Your ${reservePercent}% reserve starts at ${100 - reservePercent}%` } } : {}),
     tooltip: `${longName} · ${Math.round(used)}% used · resets ${resetClock} (in ${timeLeftText}) · ${paceText}`,
   };
 }
 
-/** The ledger row's two meters, in order: window then week (bw-rnhf). */
-export function buildCapacityMeters(capacity: CapacityReading | undefined, now: number): MiniMeter[] {
+/** The ledger row's two meters, in order: window then week (bw-rnhf); with `reserve`, each carries its reserve zone (bw-hjrn.9). */
+export function buildCapacityMeters(capacity: CapacityReading | undefined, now: number, reserve?: CapacityReserve): MiniMeter[] {
   return [
-    paceMeter('Window', '5-hour window', capacity?.window, WINDOW_DURATION_MS, now),
-    paceMeter('Week', '7-day window', capacity?.week, WEEK_DURATION_MS, now),
+    paceMeter('Window', '5-hour window', capacity?.window, WINDOW_DURATION_MS, now, reserve?.windowPercent),
+    paceMeter('Week', '7-day window', capacity?.week, WEEK_DURATION_MS, now, reserve?.weekPercent),
   ];
 }
 
@@ -711,6 +735,8 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
   const idle = Math.max(0, ledger.cap - ledger.slotsUsed);
   const heldNoSession = HATCHED.reduce((n, s) => n + ledger.byState[s], 0);
   const dependencies = buildDependencyView(model);
+  const reserve = model.capacityReserve ?? DEFAULT_CAPACITY_RESERVE;
+  const lowFuel = capacityWarning(capacityOutlook(model.capacity, reserve, now));
   return {
     working: model.items.some((i) => i.working),
     bar: {
@@ -724,7 +750,8 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     slots: { cap: ledger.cap, used: ledger.slotsUsed, free: idle, cells },
     held,
     stateBar: STATE_BAR_GROUPS.map((c) => ({ ...c, count: model.items.filter((i) => i.group === c.group).length })),
-    capacityMeters: buildCapacityMeters(model.capacity, now),
+    capacityMeters: buildCapacityMeters(model.capacity, now, reserve),
+    ...(lowFuel ? { capacityWarning: lowFuel } : {}),
     pools: ledger.pools,
     epics,
     epicMap: epicCards(model, epics),

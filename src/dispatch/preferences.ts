@@ -74,6 +74,7 @@ export function readPreferences(read: SettingReader): Preferences {
     retryBudget: verifyRetries(read),
     terminalLocation: location === 'editor' ? 'editor' : 'panel',
     pools: readPools(read, cap),
+    capacityReserve: capacityReserve(read),
   };
 }
 

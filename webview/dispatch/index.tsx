@@ -260,6 +260,7 @@ function App() {
         <LedgerRow
           stateBar={view.stateBar}
           capacityMeters={view.capacityMeters}
+          capacityWarning={view.capacityWarning}
           pools={view.pools}
           canSling={view.planner.candidates.length > 0}
           pinned={pinned}

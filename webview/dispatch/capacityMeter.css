@@ -1,4 +1,4 @@
-/* Capacity mini-meters (bw-rnhf, pace-projection redesign of bw-hjrn.2): 176px each, a four-row stack over a
+/* Capacity mini-meters (bw-rnhf, pace-projection redesign of bw-hjrn.2; reserve zone and low-fuel row, bw-hjrn.9): 176px each, a four-row stack over a
    6px bar -- label/time-left, the used value, the bar, the projection label. Under pace reads in --blue;
    over pace (projected to exceed the cap before reset) reads in --yellow, with the projected segment filling
    to the end and the row-4 label in a lighter warning tone for text contrast. Imported by `CapacityMeters`
@@ -98,4 +98,41 @@
 
 .capacity-meter.accent-over .capacity-meter-row4 {
   color: var(--meter-accent-text);
+}
+
+/* The user's reserve (bw-hjrn.9): the bar's end, from `reserve.startPct`, hatched so it reads without colour; drawn
+   under the used and projected fills, which stay legible across it. */
+.capacity-meter-reserve {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  border-radius: 0 var(--r-button) var(--r-button) 0;
+  border-left: 1px solid var(--mut);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--mut) 45%, transparent) 0 2px, transparent 2px 4px);
+}
+
+/* The low-fuel row (bw-hjrn.9): its own line under the meters (a full-width item in the ledger's wrapping flex row),
+   a warning icon and words; calm, not an alarm -- the icon alone takes the warning colour. */
+.capacity-warning {
+  display: flex;
+  flex-basis: 100%;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--fg);
+}
+
+.capacity-warning .codicon {
+  flex: none;
+  color: var(--yellow);
+}
+
+.capacity-warning-text {
+  font-weight: var(--fw-semibold);
+}
+
+.capacity-warning-hint {
+  color: var(--mut);
 }

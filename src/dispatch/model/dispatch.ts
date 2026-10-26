@@ -9,6 +9,7 @@
 import { BackendChoice, beadBackend } from '../../backend/backendSelection';
 import { Issue } from '../../backend/types';
 import { CapacityReading } from '../capacity';
+import type { CapacityReserve } from '../capacityOutlook';
 import { CityJoinRow, DEFAULT_CITY_SKEW_STALE_MS, joinCityFacts } from '../cityJoin';
 import { checkEligibility, poolUsage } from '../eligibility';
 import { verifyOwed } from '../reconcile';
@@ -77,6 +78,12 @@ export interface DispatchPrefs {
    * existing `DispatchPrefs` literal still compiles; `DEFAULT_CITY_SKEW_STALE_MS` applies when unset.
    */
   citySkewStaleMs?: number;
+  /**
+   * `beadweaver.capacity.windowReservePercent` / `weekReservePercent` (bw-hjrn.7), carried onto the model for the
+   * low-fuel warning and the meters' reserve zone (bw-hjrn.9) only: nothing in eligibility or the launcher reads it.
+   * Optional so every existing `DispatchPrefs` literal still compiles; `DEFAULT_CAPACITY_RESERVE` applies when unset.
+   */
+  capacityReserve?: CapacityReserve;
 }
 
 /** The ledger's pools chip (bw-hjrn.4): one entry per `beadweaver.pools` name other than the implicit `sessions` one (already shown via `Ledger.cap`/`slotsUsed`). */
@@ -911,6 +918,8 @@ export interface DispatchModel {
   ledger: Ledger;
   /** Passed through from the snapshot (bw-hjrn.1). Absent means no reading yet. */
   capacity?: CapacityReading;
+  /** Passed through from `prefs.capacityReserve` (bw-hjrn.9); display only. */
+  capacityReserve?: CapacityReserve;
 }
 
 export interface DeriveOptions {
@@ -1212,6 +1221,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       pools,
     },
     capacity: snapshot.capacity,
+    ...(prefs.capacityReserve ? { capacityReserve: prefs.capacityReserve } : {}),
   };
 }
 

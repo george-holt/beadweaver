@@ -829,10 +829,12 @@ the epic name, id, priority and counts). All geometry is one pure function,
   estimate), then the projection label. Under pace reads in the theme's blue with "{p}% at reset"; projected to
   exceed the cap before reset (over pace) reads in warning yellow with the projected segment filling to the
   end and "runs out in {t}" in a lighter warning tone for text contrast — colour is never the only signal (§5):
-  the wording and the solid-vs-dotted tick also carry the distinction. No reserve zone and no pace tick (the
-  rev-4 §6 UI design this replaced had both; dropped here since the new design's projected mark already
-  carries what the pace tick showed, and there is no reserve the dispatcher itself enforces yet — that is
-  bw-hjrn.5, the budget rule, which may want reserve shading back once it exists). With no capacity reading
+  the wording and the solid-vs-dotted tick also carry the distinction. No pace tick (the rev-4 §6 UI design this
+  replaced had one; the projected mark already carries what it showed). The **reserve zone** is back (bw-hjrn.9):
+  the bar's end, hatched from where the user's reserve starts (`MiniMeter.reserve`, from
+  `beadweaver.capacity.windowReservePercent`/`weekReservePercent`, defaults 15 and 10), named in words in the
+  meter's hover and screen-reader text ("Your 15% reserve starts at 85%"). While either period is running low, the
+  **low-fuel row** (`DispatchView.capacityWarning`, below) takes its own line at the end of the ledger row. With no capacity reading
   yet, or before 5% of the period has elapsed (too noisy to extrapolate from), a meter says so in words rather
   than drawing a bar that implies a reading. Then, only when `beadweaver.pools` names any pools beyond the
   implicit session cap (`DispatchView.pools`, bw-hjrn.4), a **pools** count chip, each pool's own used/size —
@@ -859,7 +861,9 @@ the epic name, id, priority and counts). All geometry is one pure function,
   surfaces carry the same label, value, used and projected-by-reset bar, tooltip, and "No reading" / "no
   capacity reading yet" with no reading. The only difference is layout: in the narrow sidebar each meter takes
   half the row (`strip.css`) instead of 176 px, wrapping under the other when even that will not fit.
-  Sling #1 and Open are unchanged.
+  Under the meters, the panel's own **low-fuel row** (bw-hjrn.9): `StripView.capacityWarning` is
+  `buildDispatchView`'s `capacityWarning`, rendered by the same `CapacityWarningRow`, so a sidebar-only user
+  sees the warning in the panel's words without opening it. Sling #1 and Open are unchanged.
 - **Kept.** Show done (closed beads appended to the end of In flight), critical path (per lane), roving-tabindex
   arrow-key navigation (`neighborTile`, pure geometry), epic list up/down, drag and Reset.
 - **Edges** (bw-vczt.5, `routeEdge` in `src/views/dispatchEdges.ts`, pure) run from the blocker's right edge, mid-height, to
@@ -1808,10 +1812,28 @@ burn rate is heading), and there is no reserve the dispatcher itself enforces ye
 `WEEK_RESERVE_PCT` and the `.capacity-meter-reserve`/`.capacity-meter-pace` CSS are removed, not just hidden).
 Reserve shading can come back once bw-hjrn.5 (the budget rule) or bw-hjrn.4 (pools) gives it something real to
 show against, rather than README §6's recommended-default constants standing in for an enforced rule.
-*(not built)* Re-planned 2026-10-24: bw-hjrn.5 was never built and README §6's enforced rule is replaced
+Re-planned 2026-10-24: bw-hjrn.5 was never built and README §6's enforced rule is replaced
 by warn-and-ask (docs/decisions.md, "Capacity warns and asks; it never silently holds work"):
-bw-hjrn.9 brings the reserve zone back behind a low-fuel warning, bw-hjrn.11 makes the queue ask
-before it would run out.
+bw-hjrn.9 brings the reserve zone back behind a low-fuel warning (built, below), bw-hjrn.11 makes the queue
+ask before it would run out *(not built)*.
+
+**Built (bw-hjrn.9): the low-fuel light.** While either period's outlook (`capacityOutlook`, bw-hjrn.7) is
+`will-run-out` or `in-reserve`, `capacityWarning` (`src/views/capacityWarning.ts`, re-exported by
+`needsYouModel.ts`) gives one row in words with times, window first, both joined by " · ": "Window reaches your
+15% reserve ~15:40 at this pace; resets 17:10" (into the reserve, not to empty, before reset), "Week runs out ~Wed
+14:00 at this pace; resets Thu 09:00" (to empty before reset; the week names its weekday), "Window: in your 15%
+reserve, resets 17:10". Under it, what to do: "Nothing is stopped: to keep your reserve for your own Claude use,
+sling less until it resets." That one value shows in three places, so their words never differ: the status bar
+(`statusBarState`: the warning background plus `$(warning) running low` in the text, so colour is never the
+only signal, and the row in the tooltip), the Dispatch panel's ledger row and the sidebar strip (both
+`CapacityWarningRow`, `webview/dispatch/capacityMeter.tsx`). It warns whether or not work is ready, and only
+warns: nothing in eligibility, the launcher or the wait queue reads it. The reserve settings reach the model as
+`DispatchPrefs.capacityReserve` → `DispatchModel.capacityReserve` (display only), so a settings change redraws
+through the store's existing refresh. The going-unused warning above stays as it was, except that a window
+running low is never also reported as going unused: the outlook's states are exclusive and low fuel wins (a
+window on pace for 92% is short of full by more than the going-unused threshold but past a 15% reserve).
+**Why its own module:** `dispatchPanelModel.ts` is bundled into the webview, and `needsYouModel.ts` imports
+Node-only code (`permissionBroker`'s `net`), so the panel cannot import the function from there.
 
 **Why the Agent SDK is vendored into the VSIX rather than excluded or downloaded (bw-etns).** bw-jeuj made
 `capacity.ts`'s `require('@anthropic-ai/claude-agent-sdk')` lazy so a VSIX built with `.vscodeignore`'s blanket

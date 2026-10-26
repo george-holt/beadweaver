@@ -57,6 +57,9 @@ export interface CapacityReserve {
 export const DEFAULT_WINDOW_RESERVE_PERCENT = 15;
 export const DEFAULT_WEEK_RESERVE_PERCENT = 10;
 
+/** Both defaults, for a reader with no settings of its own (a `DispatchModel` built without `capacityReserve`). */
+export const DEFAULT_CAPACITY_RESERVE: CapacityReserve = { windowPercent: DEFAULT_WINDOW_RESERVE_PERCENT, weekPercent: DEFAULT_WEEK_RESERVE_PERCENT };
+
 /**
  * A period is going unused once its projection at reset falls this many points short of where the reserve
  * starts -- the same margin the status bar's going-unused warning uses below 100% (needsYouModel.ts), so noise

@@ -79,6 +79,39 @@ suite('buildStripView: the capacity meters (bw-hjrn.16, the panel ledger row\'s 
   }
 });
 
+suite('buildStripView: the low-fuel warning next to the meters (bw-hjrn.9)', () => {
+  const reading = (utilization: number, remainingMs: number) => ({ utilization, resetsAt: new Date(NOW + remainingMs).toISOString() });
+  const capacity = (window: number, week: number): CapacityReading => ({
+    window: reading(window, 2.5 * 60 * 60 * 1000),
+    week: reading(week, 3.5 * 24 * 60 * 60 * 1000),
+    observedAt: new Date(NOW).toISOString(),
+    sessionId: 'probe-1',
+  });
+
+  for (const [name, c] of [
+    ['window in the reserve', capacity(90, 40)],
+    ['week on pace to run out', capacity(40, 80)],
+    ['both at once', capacity(90, 92)],
+  ] as const) {
+    test(`${name}: the strip carries the panel's own warning, the same words`, () => {
+      const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: c }, PREFS);
+      const strip = buildStripView(m, NOW);
+      assert.ok(strip.capacityWarning, 'a warning shows in the sidebar without opening the panel');
+      assert.deepStrictEqual(strip.capacityWarning, buildDispatchView(m, undefined, undefined, NOW).capacityWarning);
+    });
+  }
+
+  for (const [name, c] of [
+    ['neither running low', capacity(40, 40)],
+    ['no reading', undefined],
+  ] as const) {
+    test(`${name}: no warning in the strip`, () => {
+      const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: c }, PREFS);
+      assert.strictEqual(buildStripView(m, NOW).capacityWarning, undefined);
+    });
+  }
+});
+
 // bw-ajwn.6, docs/design/progress.md: dispatchTreeModel and dispatchStripModel must never disagree about the
 // current phase/step text for the same bead -- both call the one shared `currentPhaseWord`.
 suite('dispatchTreeModel & dispatchStripModel: current phase (bw-ajwn.6)', () => {

@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { CapacityReading } from '../../../dispatch/capacity';
+import { CapacityReserve, DEFAULT_CAPACITY_RESERVE, capacityOutlook } from '../../../dispatch/capacityOutlook';
 import {
   FrictionClass,
   GuardFrictionAlert,
@@ -19,6 +20,7 @@ import {
 import { activeNodeOf, DispatchPrefs, NeedsYouEntry, NeedsYouKind, deriveDispatch } from '../../../dispatch/model/dispatch';
 import {
   activeBeadsNeedsYouChildren,
+  capacityWarning,
   FIRST_MOVE_LABEL,
   GroupNode,
   GUARD_FRICTION_ROW_ID,
@@ -48,8 +50,9 @@ const modelWithCapacity = (capacity: CapacityReading | undefined, prefsOver: Par
 /** A window whose reset is `remainingMs` away, out of a `durationMs` rolling window (bw-hjrn.2). */
 const windowReading = (utilization: number, remainingMs: number): CapacityReading['window'] => ({ utilization, resetsAt: new Date(NOW + remainingMs).toISOString() });
 const READING = (over: Partial<CapacityReading> = {}): CapacityReading => ({
-  window: windowReading(46, 2.5 * 60 * 60 * 1000), // half the 5h window elapsed
-  week: windowReading(62, 3.5 * 24 * 60 * 60 * 1000),
+  // Half of each period elapsed; both on pace for 80%, short of their reserves (bw-hjrn.9), so no low-fuel warning.
+  window: windowReading(40, 2.5 * 60 * 60 * 1000),
+  week: windowReading(40, 3.5 * 24 * 60 * 60 * 1000),
   observedAt: new Date(NOW).toISOString(),
   sessionId: 'probe-1',
   ...over,
@@ -185,7 +188,7 @@ suite('statusBarState', () => {
 
   test('the tooltip keeps the Window/Week figures, alongside the warning they explain (bw-hjrn.16)', () => {
     const s = statusBarState(modelWithCapacity(READING()), 0, NOW);
-    assert.match(s.tooltip, /^Window 46% and week 62% utilization/);
+    assert.match(s.tooltip, /^Window 40% and week 40% utilization/);
   });
 
   test('with no reading, the text is unchanged and the tooltip says "—" and "no capacity reading yet" instead of "0%"', () => {
@@ -197,7 +200,7 @@ suite('statusBarState', () => {
   });
 
   test('warns when the window is projected to go unused at this pace while ready work waits', () => {
-    // 46% used at the window's halfway point projects to 92%: still short of (100 - threshold), so it warns.
+    // 40% used at the window's halfway point projects to 80%: still short of (100 - threshold), so it warns.
     const m = modelWithCapacity(READING());
     assert.ok(m.ledger.byState.ready > 0, 'the fixture exercises ready work');
     const s = statusBarState(m, 0, NOW);
@@ -205,10 +208,11 @@ suite('statusBarState', () => {
     assert.match(s.tooltip, /projected to go unused.*\(estimated\)/);
   });
 
-  test('no warning once the window is projected to fill (projection clamped to 100, within the threshold)', () => {
-    const full = READING({ window: windowReading(96, 2.5 * 60 * 60 * 1000) }); // 96/0.5 clamps to 100
+  test('no going-unused warning once the window is projected to fill; at 96% it is in the reserve, so the warning is low fuel instead (bw-hjrn.9)', () => {
+    const full = READING({ window: windowReading(96, 2.5 * 60 * 60 * 1000) });
     const s = statusBarState(modelWithCapacity(full), 0, NOW);
-    assert.strictEqual(s.warning, false);
+    assert.doesNotMatch(s.tooltip, /go unused/);
+    assert.match(s.tooltip, /in your 15% reserve/);
   });
 
   test('no warning when nothing is ready, even if the window will go unused', () => {
@@ -219,6 +223,105 @@ suite('statusBarState', () => {
 
   test('no warning with no capacity reading at all', () => {
     assert.strictEqual(statusBarState(modelWithCapacity(undefined), 0, NOW).warning, false);
+  });
+});
+
+// bw-hjrn.9: the low-fuel light. Times are the viewer's local clock, so expectations are built the same way.
+const HOUR = 60 * 60 * 1000;
+const WIN_MS = 5 * HOUR;
+const WEEK_MS = 7 * 24 * HOUR;
+const hhmm = (ms: number): string => {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+const dayHhmm = (ms: number): string => `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(ms).getDay()]} ${hhmm(ms)}`;
+const outlookOf = (over: Partial<CapacityReading>, reserve: CapacityReserve = DEFAULT_CAPACITY_RESERVE) => capacityOutlook(READING(over), reserve, NOW);
+
+suite('capacityWarning: the low-fuel row, in words with times (bw-hjrn.9)', () => {
+  test('will-run-out into the reserve but not to empty before reset: when it reaches the reserve, and when the period resets', () => {
+    // 50% used at the window's halfway point: the 15% reserve (from 85%) is reached 1h45m from now; 100% only at reset.
+    const w = capacityWarning(outlookOf({ window: windowReading(50, WIN_MS / 2) }));
+    assert.strictEqual(w?.text, `Window reaches your 15% reserve ~${hhmm(NOW + 1.75 * HOUR)} at this pace; resets ${hhmm(NOW + WIN_MS / 2)}`);
+  });
+
+  test('will-run-out to empty: "runs out ~Wed 14:00 at this pace; resets Thu 09:00", the week with its weekday', () => {
+    // 80% used at the week's halfway point: 100% is reached an eighth of a week (21h) from now.
+    const w = capacityWarning(outlookOf({ week: windowReading(80, WEEK_MS / 2) }));
+    assert.strictEqual(w?.text, `Week runs out ~${dayHhmm(NOW + 21 * HOUR)} at this pace; resets ${dayHhmm(NOW + WEEK_MS / 2)}`);
+  });
+
+  test('in-reserve: "Window: in your 15% reserve, resets 17:10"', () => {
+    const w = capacityWarning(outlookOf({ window: windowReading(90, WIN_MS / 2) }));
+    assert.strictEqual(w?.text, `Window: in your 15% reserve, resets ${hhmm(NOW + WIN_MS / 2)}`);
+  });
+
+  test('both periods at once: one row, window first, joined by " · "', () => {
+    const w = capacityWarning(outlookOf({ window: windowReading(90, WIN_MS / 2), week: windowReading(92, WEEK_MS / 2) }));
+    assert.strictEqual(w?.text, `Window: in your 15% reserve, resets ${hhmm(NOW + WIN_MS / 2)} · Week: in your 10% reserve, resets ${dayHhmm(NOW + WEEK_MS / 2)}`);
+  });
+
+  test('the reserve named is the setting in force, not the default', () => {
+    const w = capacityWarning(outlookOf({ window: windowReading(82, WIN_MS / 2) }, { windowPercent: 20, weekPercent: 10 }));
+    assert.match(w?.text ?? '', /^Window: in your 20% reserve, /);
+  });
+
+  test('no row when neither period is running low: ok, going unused, too early to project, or no reading', () => {
+    assert.strictEqual(capacityWarning(outlookOf({})), undefined, 'both going unused');
+    assert.strictEqual(capacityWarning(outlookOf({ window: windowReading(42, WIN_MS / 2), week: windowReading(42, WEEK_MS / 2) })), undefined, 'both ok');
+    assert.strictEqual(capacityWarning(outlookOf({ window: windowReading(3, WIN_MS * 0.97), week: undefined })), undefined, 'too early; no week');
+    assert.strictEqual(capacityWarning(capacityOutlook(undefined, DEFAULT_CAPACITY_RESERVE, NOW)), undefined, 'no reading');
+  });
+
+  test('it only warns, and says what to do: the hint and tooltip say nothing is stopped, and the tooltip names the estimate and the settings', () => {
+    const w = capacityWarning(outlookOf({ week: windowReading(80, WEEK_MS / 2) }))!;
+    assert.match(w.hint, /Nothing is stopped/);
+    assert.match(w.hint, /sling/i);
+    assert.match(w.tooltip, /estimate/);
+    assert.match(w.tooltip, /beadweaver\.capacity\.weekReservePercent/);
+  });
+});
+
+suite('statusBarState: the low-fuel light (bw-hjrn.9)', () => {
+  test('a period running low turns the warning on and says so in the text, not by colour alone', () => {
+    const m = modelWithCapacity(READING({ week: windowReading(80, WEEK_MS / 2) }));
+    const s = statusBarState(m, 0, NOW);
+    assert.strictEqual(s.warning, true);
+    assert.strictEqual(s.text, `$(pulse) ${m.needsYou.length} need you · $(warning) running low`);
+    assert.ok(s.tooltip.includes(capacityWarning(outlookOf({ week: windowReading(80, WEEK_MS / 2) }))!.text), s.tooltip);
+  });
+
+  test('both periods at once: one warning, the row naming both', () => {
+    const over = { window: windowReading(90, WIN_MS / 2), week: windowReading(92, WEEK_MS / 2) };
+    const s = statusBarState(modelWithCapacity(READING(over)), 0, NOW);
+    assert.strictEqual(s.warning, true);
+    assert.ok(s.tooltip.includes(capacityWarning(outlookOf(over))!.text), s.tooltip);
+  });
+
+  test('it warns with no ready work too: running low concerns the user\'s own Claude, not only the queue', () => {
+    const idle = deriveDispatch({ issues: [bead('bw-a', { acceptanceCriteria: '' })], liveSessions: new Set(), now: NOW, capacity: READING({ week: windowReading(80, WEEK_MS / 2) }) }, PREFS);
+    assert.strictEqual(idle.ledger.byState.ready, 0);
+    assert.strictEqual(statusBarState(idle, 0, NOW).warning, true);
+  });
+
+  test('the window cannot be both going unused and running low: low fuel wins', () => {
+    // 46% at the halfway point projects to 92%: short of full by more than the going-unused threshold, but past the 15% reserve.
+    const s = statusBarState(modelWithCapacity(READING({ window: windowReading(46, WIN_MS / 2) })), 0, NOW);
+    assert.doesNotMatch(s.tooltip, /go unused/);
+    assert.match(s.tooltip, /Window reaches your 15% reserve/);
+  });
+
+  test('reads the reserve setting carried on the model', () => {
+    // 90% used: in the default 15% reserve, but short of a 5% one (and on pace to run out).
+    const s = statusBarState(modelWithCapacity(READING({ window: windowReading(90, WIN_MS / 2) }), { capacityReserve: { windowPercent: 5, weekPercent: 10 } }), 0, NOW);
+    assert.match(s.tooltip, /Window runs out ~/);
+    assert.doesNotMatch(s.tooltip, /in your/);
+  });
+
+  test('no reading: no low-fuel light and the text is unchanged', () => {
+    const m = modelWithCapacity(undefined);
+    const s = statusBarState(m, 0, NOW);
+    assert.strictEqual(s.text, `$(pulse) ${m.needsYou.length} need you`);
+    assert.strictEqual(s.warning, false);
   });
 });
 
