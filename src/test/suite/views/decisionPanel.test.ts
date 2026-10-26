@@ -319,6 +319,124 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
   });
 });
 
+suite('decision screen evidence cards (bw-msxj.14): one card per criterion, bullets, check line, inline media', () => {
+  setup(() => vscode.commands.executeCommand('workbench.action.closeAllEditors'));
+  teardown(() => {
+    panels.splice(0).forEach((p) => p.panel.dispose());
+  });
+
+  const AC = '1. it builds\n2. it types\n3. [review] it looks right\n4. it is documented';
+  const VERIFY = JSON.stringify({
+    passed: true,
+    checks: [
+      { name: 'handoff', ok: true, detail: 'outcome done' },
+      { name: 'rerun', ok: true, detail: 'ok', runs: [{ command: 'npm test', exitCode: 0, passing: 12, failing: 0, durationMs: 61000 }, { command: 'npm run compile', exitCode: 0, durationMs: 9000 }] },
+    ],
+  });
+
+  /** The worktree a bead's evidence resolves against, with demo media and one file outside it. */
+  function worktreeFixture(id: string): { tmp: string; worktree: string } {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-msxj14-'));
+    const worktree = path.join(tmp, 'wt');
+    const demos = path.join(worktree, 'docs', 'demos', id);
+    fs.mkdirSync(demos, { recursive: true });
+    fs.mkdirSync(path.join(worktree, 'src'));
+    fs.writeFileSync(path.join(worktree, 'src', 'thing.ts'), 'x\n');
+    for (const f of ['shot.png', 'other.png', 'review.png', 'diagram.svg']) {
+      fs.writeFileSync(path.join(demos, f), 'img');
+    }
+    fs.writeFileSync(path.join(tmp, 'outside.png'), 'img');
+    return { tmp, worktree };
+  }
+
+  function cardsOf(html: string): string[] {
+    return html.split('<div class="ac-card').slice(1).map((c) => c.slice(0, c.indexOf('<!-- /ac-card -->')));
+  }
+
+  /** The panel's html once its first bead render (the cards) has landed. */
+  async function renderedHtml(p: DecisionPanel): Promise<string> {
+    await settledAt(() => p.panel.webview.html.includes('ac-card'), true);
+    return p.panel.webview.html;
+  }
+
+  const demoOf = (html: string): string => {
+    const at = html.indexOf('<h2>Demo</h2>');
+    return html.slice(at, html.indexOf('<h2>', at + 1));
+  };
+
+  test('the decision screen: each criterion is its own card with text, status word and evidence; points render as bullets, plain evidence as today', async () => {
+    const id = 'bw-c1';
+    const { tmp, worktree } = worktreeFixture(id);
+    try {
+      const evidence = [
+        { criterion: 1, met: true, evidence: 'see points', points: ['first point', 'second <b>point</b>'] },
+        { criterion: 2, met: true, evidence: 'typechecks: src/thing.ts:3 <ok>' },
+        { criterion: 3, met: true, evidence: 'shot taken', review: 'judge the shot' },
+      ];
+      const { panel } = open(issue(id, { labels: ['dispatch-needs-merge'], acceptanceCriteria: AC, metadata: { git_worktree_path: worktree, ac_evidence: JSON.stringify(evidence) } }), fakeActions());
+      const html = await renderedHtml(panel);
+      const cards = cardsOf(html);
+      assert.strictEqual(cards.length, 4, 'one card per criterion');
+      const byN = (n: number) => cards.find((c) => c.includes(`>#${n}`)) ?? '';
+      assert.ok(byN(3).includes('it looks right') && byN(3).includes('for your review'), 'the [review] card: text and status word');
+      assert.ok(byN(1).includes('it builds') && /class="status met">met</.test(byN(1)), 'a met card: text and status word');
+      assert.ok(byN(4).includes('it is documented') && byN(4).includes('no evidence'), 'a criterion with no entry says so');
+      assert.ok(byN(1).includes('<ul class="points"><li>first point</li><li>second &lt;b&gt;point&lt;/b&gt;</li></ul>'), `points as an escaped bulleted list: ${byN(1)}`);
+      assert.ok(!byN(1).includes('see points'), 'points replace the evidence string');
+      assert.ok(byN(2).includes('data-path="src/thing.ts" data-line="3"'), 'plain evidence still links paths');
+      assert.ok(byN(2).includes('&lt;ok&gt;') && !byN(2).includes('<ul class="points">'), 'plain evidence still escaped, not a list');
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test('the decision screen: a met entry with check shows the command and exit on its own line, with verify\'s rerun of the same command beside it', async () => {
+    const id = 'bw-c2';
+    const evidence = [
+      { criterion: 1, met: true, evidence: 'suite green', check: { command: 'npm test', exit: 0 } },
+      { criterion: 2, met: true, evidence: 'compiles', check: { command: 'npm run lint', exit: 0 } },
+      { criterion: 3, met: true, evidence: 'x', review: 'y' },
+      { criterion: 4, met: true, evidence: 'docs' },
+    ];
+    const { panel } = open(issue(id, { labels: ['dispatch-needs-merge'], acceptanceCriteria: AC, metadata: { verify: VERIFY, ac_evidence: JSON.stringify(evidence) } }), fakeActions());
+    const html = await renderedHtml(panel);
+    const cards = cardsOf(html);
+    const byN = (n: number) => cards.find((c) => c.includes(`>#${n}`)) ?? '';
+    assert.ok(byN(1).includes('<p class="check"><code>npm test</code> exit 0'), `check line: ${byN(1)}`);
+    assert.ok(byN(1).includes('verify reran: exit 0, 12 passing, 0 failing'), `verify's run beside it: ${byN(1)}`);
+    assert.ok(byN(2).includes('<code>npm run lint</code> exit 0') && !byN(2).includes('verify reran'), 'a command verify did not rerun shows the check only');
+    assert.ok(!byN(4).includes('class="check"'), 'no check, no check line');
+    assert.ok(/<table class="runs">[\s\S]*<td><code>npm test<\/code><\/td><td>0<\/td><td>12<\/td><td>0<\/td><td>1m 1s<\/td>/.test(html), 'Checks shows verify\'s runs as a table');
+  });
+
+  test('the decision screen: media inside the evidence root render inline under the criterion; outside or missing paths are text; unclaimed demo media stay in Demo', async () => {
+    const id = 'bw-c3';
+    const { tmp, worktree } = worktreeFixture(id);
+    try {
+      const evidence = [
+        { criterion: 1, met: true, evidence: 'shots', media: [`docs/demos/${id}/shot.png`, `docs/demos/${id}/diagram.svg`, '../outside.png', `docs/demos/${id}/gone.png`] },
+        { criterion: 2, met: true, evidence: 'ok' },
+        { criterion: 3, met: true, evidence: 'x', review: `judge docs/demos/${id}/review.png` },
+        { criterion: 4, met: true, evidence: 'docs' },
+      ];
+      const { panel } = open(issue(id, { labels: ['dispatch-needs-merge'], acceptanceCriteria: AC, metadata: { git_worktree_path: worktree, ac_evidence: JSON.stringify(evidence) } }), fakeActions());
+      const html = await renderedHtml(panel);
+      const cards = cardsOf(html);
+      const byN = (n: number) => cards.find((c) => c.includes(`>#${n}`)) ?? '';
+      assert.ok(/<img src="[^"]*shot\.png"/.test(byN(1)), `inline image under its criterion: ${byN(1)}`);
+      assert.ok(/<img src="[^"]*diagram\.svg"/.test(byN(1)), 'svg renders inline too');
+      assert.ok(!/src="[^"]*outside\.png"/.test(html) && byN(1).includes('../outside.png'), 'an out-of-root path is text, not loaded');
+      assert.ok(!/src="[^"]*gone\.png"/.test(html) && byN(1).includes('gone.png'), 'a missing path is text, not loaded');
+      assert.ok(/<img src="[^"]*review\.png"/.test(byN(3)), 'a [review] pointer naming a media file renders the file');
+      const demo = demoOf(html);
+      assert.ok(/<img src="[^"]*other\.png"/.test(demo), `unclaimed demo media stay in Demo: ${demo}`);
+      assert.ok(!demo.includes('shot.png') && !demo.includes('review.png') && !demo.includes('diagram.svg'), 'claimed media are not repeated in Demo');
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+});
+
 suite('decisionPanel: explain cost (bw-uzkw.4)', () => {
   setup(() => vscode.commands.executeCommand('workbench.action.closeAllEditors'));
   teardown(() => {

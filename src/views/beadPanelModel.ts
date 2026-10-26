@@ -9,6 +9,12 @@ export interface AcEvidence {
   evidence: string;
   /** [review] criteria only (bw-svkc): what the human should judge and where the evidence is on the branch. */
   review?: string;
+  /** The command that backs a met criterion and its exit (contract 4, bw-phxb.9). */
+  check?: { command: string; exit: number };
+  /** The evidence as bullets for the decision screen's card (bw-msxj.14); `evidence` is shown when absent. */
+  points?: string[];
+  /** Branch-relative image/video paths the decision screen shows under the criterion (bw-msxj.14). */
+  media?: string[];
 }
 
 export interface TestTouched {
@@ -60,6 +66,25 @@ const isAcEvidence = (e: unknown): e is AcEvidence => {
   return !!a && typeof a.criterion === 'number' && typeof a.met === 'boolean' && typeof a.evidence === 'string';
 };
 
+const strings = (v: unknown): string[] | undefined => (Array.isArray(v) && v.every((s) => typeof s === 'string') ? v : undefined);
+
+/** The entry's optional fields kept only when well-formed: they are agent-written, and the views trust their types. */
+function acEvidenceOf(a: AcEvidence): AcEvidence {
+  const c = a.check as { command?: unknown; exit?: unknown } | undefined;
+  const check = c && typeof c.command === 'string' && typeof c.exit === 'number' ? { command: c.command, exit: c.exit } : undefined;
+  const points = strings(a.points);
+  const media = strings(a.media);
+  return {
+    criterion: a.criterion,
+    met: a.met,
+    evidence: a.evidence,
+    ...(typeof a.review === 'string' ? { review: a.review } : {}),
+    ...(check ? { check } : {}),
+    ...(points ? { points } : {}),
+    ...(media ? { media } : {}),
+  };
+}
+
 /** The handoff the session's last step wrote (docs/design/conventions.md#handoff-metadata), or undefined if none was. */
 export function readHandoff(issue: Issue): Handoff | undefined {
   const meta = issue.metadata;
@@ -73,7 +98,7 @@ export function readHandoff(issue: Issue): Handoff | undefined {
     question: text(meta.question),
     handoff: text(meta.handoff),
     testsTouched: readArray(meta, 'tests_touched', isTestTouched, problems),
-    acEvidence: readArray(meta, 'ac_evidence', isAcEvidence, problems),
+    acEvidence: readArray(meta, 'ac_evidence', isAcEvidence, problems).map(acEvidenceOf),
     problems,
   };
 }

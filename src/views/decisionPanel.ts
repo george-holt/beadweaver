@@ -50,7 +50,7 @@ export interface DecisionPanelDeps {
   why?: WhyDeps;
 }
 
-const MEDIA_KIND: Record<string, 'image' | 'video' | undefined> = { '.png': 'image', '.gif': 'image', '.mp4': 'video' };
+const MEDIA_KIND: Record<string, 'image' | 'video' | undefined> = { '.png': 'image', '.gif': 'image', '.svg': 'image', '.mp4': 'video' };
 
 /** Where evidence paths resolve (bw-tqme): the repo root once `merged_commit` is stamped, the bead's worktree before. */
 function evidenceRoot(issue: Issue, repoRoot: string | undefined): string | undefined {
@@ -154,6 +154,13 @@ export class DecisionPanel {
     });
   }
 
+  /** A criterion's media path (bw-msxj.14) as a webview URI, only for an image or video file strictly inside `root`. */
+  private evidenceMedia(root: string, rel: string): DecisionDemoItem | undefined {
+    const kind = MEDIA_KIND[path.extname(rel).toLowerCase()];
+    const file = kind ? resolveEvidenceFile(root, rel) : undefined;
+    return kind && file ? { rel, uri: this.panel.webview.asWebviewUri(vscode.Uri.file(file)).toString(), kind } : undefined;
+  }
+
   private async render(): Promise<void> {
     const seq = ++this.renderSeq;
     let state: DecisionPanelState;
@@ -170,7 +177,8 @@ export class DecisionPanel {
         const root = evidenceRoot(issue, this.deps.repoRoot?.());
         this.fileRoot = root;
         const fileExists = root === undefined ? undefined : (rel: string) => resolveEvidenceFile(root, rel) !== undefined;
-        state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue), fileExists, ...this.why.state(issue) };
+        const mediaFor = root === undefined ? undefined : (rel: string) => this.evidenceMedia(root, rel);
+        state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue), fileExists, mediaFor, ...this.why.state(issue) };
       }
     } catch (err) {
       state = { kind: 'message', text: err instanceof Error ? err.message : String(err) };

@@ -224,6 +224,50 @@ test('a met:false entry for a command criterion carries attempt, not check', () 
   assert.deepStrictEqual(validateHandoff(h, ac), []);
 });
 
+// bw-msxj.14: optional points (bullets for the Merge screen's card) and media (branch-relative image/video paths shown under the criterion).
+test('an ac_evidence entry may carry points (array of strings) and media (array of relative paths)', () => {
+  const h = good({ ac_evidence: [{ ...good().ac_evidence[0], points: ['a', 'b'], media: ['docs/demos/bw-x/shot.png'] }, good().ac_evidence[1]] });
+  assert.deepStrictEqual(validateHandoff(h, AC), []);
+});
+
+test('points and media of the wrong type are rejected', () => {
+  const entry = (extra) => good({ ac_evidence: [{ ...good().ac_evidence[0], ...extra }, good().ac_evidence[1]] });
+  for (const points of ['a', [1], [''], {}]) {
+    assert.ok(validateHandoff(entry({ points }), AC).some((e) => /ac_evidence\[0\]\.points/.test(e)), `points ${JSON.stringify(points)}`);
+  }
+  for (const media of ['x.png', [3], [''], ['/abs/x.png'], ['C:/x.png'], ['../x.png']]) {
+    assert.ok(validateHandoff(entry({ media }), AC).some((e) => /ac_evidence\[0\]\.media/.test(e)), `media ${JSON.stringify(media)}`);
+  }
+});
+
+test('main writes points and media inside ac_evidence and they read back from the store', () => {
+  const { spawnSync } = require('node:child_process');
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-ho-'));
+  try {
+    const store = path.join(dir, 'store.json');
+    const fakeBd = path.join(dir, 'fakebd.js');
+    fs.writeFileSync(fakeBd, `
+const fs = require('fs'); const f = ${JSON.stringify(store)}; const a = process.argv.slice(2);
+const st = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : { metadata: {} };
+if (a[0] === 'show') { console.log(JSON.stringify([{ acceptance_criteria: 'one', metadata: st.metadata }])); }
+else { for (let i = 0; i < a.length; i++) if (a[i] === '--set-metadata') { const [k, ...v] = a[i + 1].split('='); st.metadata[k] = v.join('='); } fs.writeFileSync(f, JSON.stringify(st)); }
+`);
+    const hf = path.join(dir, 'h.json');
+    const entry = { criterion: 1, met: false, evidence: 'e', attempt: ATTEMPT, points: ['first point', 'second point'], media: ['docs/demos/bw-x/a.png'] };
+    fs.writeFileSync(hf, JSON.stringify({ outcome: 'blocked', summary: 's', handoff: 'h', tests_touched: [], decision: DECISION, ac_evidence: [entry] }));
+    const r = spawnSync(process.execPath, [path.join(__dirname, 'handoff.js'), 'bw-x', hf], { encoding: 'utf8', env: { ...process.env, BW_HANDOFF_BD: fakeBd } });
+    assert.strictEqual(r.status, 0, r.stderr);
+    const back = JSON.parse(JSON.parse(fs.readFileSync(store, 'utf8')).metadata.ac_evidence);
+    assert.deepStrictEqual(back[0].points, entry.points);
+    assert.deepStrictEqual(back[0].media, entry.media);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a bead with no acceptance criteria cannot be handed off', () => {
   assert.ok(validateHandoff(good({ ac_evidence: [] }), '').some((e) => /acceptance criteria/.test(e)));
 });

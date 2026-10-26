@@ -754,6 +754,14 @@ non-blank lines of the bead's acceptance criteria (list markers stripped; a one-
 one criterion) and `criterion` is the 1-based line number; every criterion needs exactly one entry,
 and `outcome: done` requires all `met: true` (a `[review]` entry is `met: true` with `review`: the scripted part is met, the judgement is the human's). A bead with no acceptance criteria cannot be handed off.
 
+Two optional presentation fields on any entry (bw-msxj.14, no contract change): `"points": ["...", ...]`, the
+evidence as short bullets, which the decision screen shows as the criterion card's list in place of the `evidence`
+string (still required, and shown when `points` is absent); and `"media": ["docs/demos/<id>/shot.png", ...]`,
+branch-relative `.png`/`.gif`/`.mp4`/`.svg` paths the decision screen shows inline under that criterion. `handoff.js`
+refuses a `points` that is not an array of non-empty strings and a `media` that is not an array of relative paths
+(absolute, drive-letter and `..` paths refused); a listed file that is missing, or resolves outside the evidence root,
+is shown as text, never loaded.
+
 **Writing order (bw-henm, absorbed by bw-bmtp.1).** A `blocked`/`needs-input` handoff is read by
 an engineer with no time for each item's detail, so it opens with: (1) the bottom line plus a
 recommendation; (2) what it means for the user of the product; (3) the options, each with its
@@ -1028,7 +1036,10 @@ One panel ([src/views/decisionHtml.ts](../../src/views/decisionHtml.ts) renders,
 owns the webview) meant to replace the bead-panel-plus-modal combo above at **Merge…**, and to show the same shape at **Stuck**
 (`dispatch-waiting` for a failure): customer value (the bead's, then its epic's, `customerValueFor`), demo media (`demoMediaOf`) or the
 `[review]` criteria's own review pointers as text when there is none, the checks line (`checkSummary`) with every check named
-and a failing one's full detail, the bill (`billOf`), and every criterion with its `ac_evidence`, `[review]` ones first. A
+and a failing one's full detail with verify's command runs as a table, the bill (`billOf`), and every criterion as its own card
+(bw-msxj.14: status word, the `points` as bullets or else the `evidence` string, the `check` command and exit on a line of its own
+with verify's rerun of the same command beside it, and the entry's `media` inline; demo media no criterion claims stay in Demo),
+`[review]` ones first. A
 Ready-to-merge bead offers *Merge* (one confirm when no `[review]` criterion is ticked "unsatisfied" on the page), *Reject with
 reason…* and, when it has `[review]` criteria, *Accept and defer*; a Failed bead offers *Talk* (primary) and
 *Set aside…*, never *Merge* (bw-eptd.7 removed *Retry* and *Send back…*: the failure goes into the bead's own session). A Ready-to-merge bead's *Merge* also carries an optional experience rating (bw-gmcr): five radio

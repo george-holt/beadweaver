@@ -30,6 +30,9 @@
  * (2-4 of {label (<=6 words), consequence (<=25 words)}), recommendation ({option naming one of the options' labels, why
  * (<=25 words)}), if_unanswered (optional)} -- instead of (or alongside) the free-text question field, so the human reads
  * a decision with options, never an engineering log; decision is refused on a done handoff.
+ * bw-msxj.14 (no CONTRACT change: both optional, nothing a session must send moved): an ac_evidence entry may carry
+ * points (array of non-empty strings, the Merge screen's bullets) and media (array of branch-relative .png/.gif/.mp4/.svg
+ * paths shown inline under the criterion); a wrong type is refused.
  * BW_HANDOFF_BD, when set, is a JS file run with node in place of `bd` (tests only).
  */
 

@@ -2,8 +2,8 @@ import { Issue } from '../backend/types';
 import { billOf, whyOf } from '../dispatch/bill';
 import { META_VERIFY, META_VERIFY_OVERRIDE, verifyOverrideOf } from '../dispatch/conventions';
 import { CostTimelineResult } from '../dispatch/costTimeline';
-import { CheckResult, checkSummary, criteriaOf, reviewCriteriaOf } from '../dispatch/verify';
-import { readHandoff } from './beadPanelModel';
+import { CheckResult, checkSummary, CommandRun, criteriaOf, reviewCriteriaOf } from '../dispatch/verify';
+import { formatTimelineDuration, readHandoff } from './beadPanelModel';
 import { EXPLAIN_SCRIPT, explanationBlock, ExplanationView } from './costExplanationHtml';
 import { formatDuration } from './dispatchGraphModel';
 import { esc, TOKEN_STYLE, ZOOM_SOURCE } from './html';
@@ -34,6 +34,11 @@ export interface DecisionData {
   fileExists?: (rel: string) => boolean;
   /** The explanation half of the Why section (bw-uzkw.4): the investigation's own cost, a refused launch. */
   explanation?: ExplanationView;
+  /**
+   * A criterion's media path (bw-msxj.14) as a servable item, when it names an image or video strictly inside the
+   * evidence root; undefined otherwise, and the path is then shown as text. Undefined: no media load at all.
+   */
+  mediaFor?: (rel: string) => DecisionDemoItem | undefined;
 }
 
 /** A run of path-ish characters; trailing sentence punctuation is trimmed off before it is judged. */
@@ -90,6 +95,13 @@ const STYLE = `
   textarea { width: 100%; box-sizing: border-box; min-height: 4em; margin: 4px 0; padding: 4px 6px; font-family: inherit; }
   textarea:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
   img, video { max-width: 100%; display: block; margin: 6px 0; }
+  .ac-card { border: 1px solid var(--vscode-panel-border); border-radius: var(--r-chip); padding: 6px 10px; margin: 8px 0; }
+  .ac-head { display: flex; gap: 8px; align-items: baseline; }
+  .ac-n { color: var(--vscode-descriptionForeground); }
+  .ac-text { flex: 1; font-weight: var(--fw-semibold); }
+  .status.review { color: var(--vscode-charts-yellow); }
+  .points { margin: 4px 0; padding-left: 20px; }
+  .check code, .runs code { font-family: var(--vscode-editor-font-family); }
 `;
 
 const section = (title: string, inner: string): string => `<h2>${esc(title)}</h2>\n${inner}`;
@@ -102,7 +114,16 @@ interface CriterionRow {
   met?: boolean;
   evidence?: string;
   reviewNote?: string;
+  check?: { command: string; exit: number };
+  points?: string[];
+  /** The entry's `media`, then any media file its [review] pointer names (bw-msxj.14). */
+  media: string[];
 }
+
+/** Media paths a [review] pointer names, so the file shows rather than only a link (closeout.md "Merge-flow variant"). */
+const MEDIA_IN_TEXT = /[\w./\\-]+\.(?:png|gif|mp4|svg)\b/gi;
+
+const slashed = (p: string): string => p.replace(/\\/g, '/');
 
 /** Every criterion with its ac_evidence (bw-jmqz.5): [review] criteria first, each group in its own order. */
 function criterionRows(issue: Issue): CriterionRow[] {
@@ -113,7 +134,8 @@ function criterionRows(issue: Issue): CriterionRow[] {
   const rows = texts.map((text, i): CriterionRow => {
     const n = i + 1;
     const e = evidenceByN.get(n);
-    return { n, text, review: reviewSet.has(n), met: e?.met, evidence: e?.evidence, reviewNote: e?.review };
+    const media = [...new Set([...(e?.media ?? []), ...(e?.review?.match(MEDIA_IN_TEXT) ?? [])])];
+    return { n, text, review: reviewSet.has(n), met: e?.met, evidence: e?.evidence, reviewNote: e?.review, check: e?.check, points: e?.points, media };
   });
   return [...rows.filter((r) => r.review), ...rows.filter((r) => !r.review)];
 }
@@ -123,12 +145,14 @@ export function customerValueSection(value: string | undefined): string {
   return section('Customer value', value ? `<p>${esc(value)}</p>` : empty('No customer value recorded on the bead or its epic.'));
 }
 
-function demoSection(demoMedia: DecisionDemoItem[], rows: CriterionRow[], exists: ((rel: string) => boolean) | undefined): string {
+const mediaTag = (m: DecisionDemoItem): string => (m.kind === 'video' ? `<video src="${esc(m.uri)}" controls></video>` : `<img src="${esc(m.uri)}" alt="${esc(m.rel)}">`);
+
+/** Demo media under `docs/demos/<id>/` (rel is relative to that folder); those a criterion shows inline are left out (bw-msxj.14). */
+function demoSection(id: string, demoMedia: DecisionDemoItem[], rows: CriterionRow[], exists: ((rel: string) => boolean) | undefined): string {
   if (demoMedia.length > 0) {
-    const tags = demoMedia
-      .map((m) => (m.kind === 'video' ? `<video src="${esc(m.uri)}" controls></video>` : `<img src="${esc(m.uri)}" alt="${esc(m.rel)}">`))
-      .join('');
-    return section('Demo', tags);
+    const claimed = new Set(rows.flatMap((r) => r.media.map(slashed)));
+    const unclaimed = demoMedia.filter((m) => !claimed.has(`docs/demos/${id}/${slashed(m.rel)}`));
+    return section('Demo', unclaimed.length > 0 ? unclaimed.map(mediaTag).join('') : empty('Every demo file is shown under the criterion it evidences.'));
   }
   const pointers = rows.filter((r) => r.review && r.reviewNote);
   if (pointers.length === 0) {
@@ -142,27 +166,59 @@ const isCheckResult = (e: unknown): e is CheckResult => {
   return !!c && typeof c.name === 'string' && typeof c.ok === 'boolean' && typeof c.detail === 'string';
 };
 
-/** The checks line (`checkSummary`), every result including failures (bw-jmqz.2, bw-jmqz.5): a failing
- * check's full detail follows below its name, since the one-line summary only carries its first line. */
-function checksSection(issue: Issue): string {
+/** Verify's recorded check results on the bead; `[]` when none or unreadable. */
+function verifyChecksOf(issue: Issue): CheckResult[] {
   const raw = issue.metadata?.[META_VERIFY];
   if (raw === undefined || raw === '') {
-    return section('Checks', empty('No verify results recorded.'));
+    return [];
   }
   try {
     const parsed = JSON.parse(typeof raw === 'string' ? raw : JSON.stringify(raw)) as { checks?: unknown };
-    const checks = Array.isArray(parsed.checks) ? parsed.checks.filter(isCheckResult) : [];
-    if (checks.length === 0) {
-      return section('Checks', empty('No verify results recorded.'));
-    }
-    const failing = checks.filter((c) => !c.ok);
-    return section(
-      'Checks',
-      `<p>${esc(checkSummary(checks))}</p>` + failing.map((c) => `<p class="problem">${esc(c.name)}:</p><pre>${esc(c.detail)}</pre>`).join('') + overrideHtml(issue),
-    );
+    return Array.isArray(parsed.checks) ? parsed.checks.filter(isCheckResult) : [];
   } catch {
+    return [];
+  }
+}
+
+const isCommandRun = (r: unknown): r is CommandRun => {
+  const c = r as CommandRun | null;
+  return !!c && typeof c.command === 'string' && typeof c.exitCode === 'number';
+};
+
+/** Every command verify ran (`CheckResult.runs`, bw-ajwn.3), in order. */
+const verifyRunsOf = (checks: CheckResult[]): CommandRun[] => checks.flatMap((c) => (Array.isArray(c.runs) ? c.runs.filter(isCommandRun) : []));
+
+const count = (n: number | undefined): string => (n === undefined ? '' : String(n));
+
+/** Verify's runs as a table (bw-msxj.14): tabular numbers read better in columns than in the summary line. */
+function runsTable(runs: CommandRun[]): string {
+  if (runs.length === 0) {
+    return '';
+  }
+  const body = runs
+    .map(
+      (r) =>
+        `<tr><td><code>${esc(r.command)}</code></td><td>${esc(String(r.exitCode))}</td><td>${esc(count(r.passing))}</td><td>${esc(count(r.failing))}</td><td>${r.durationMs === undefined ? '' : esc(formatTimelineDuration(r.durationMs))}</td></tr>`,
+    )
+    .join('');
+  return `<table class="runs"><tr><th>Command</th><th>Exit</th><th>Passing</th><th>Failing</th><th>Duration</th></tr>${body}</table>`;
+}
+
+/** The checks line (`checkSummary`), every result including failures (bw-jmqz.2, bw-jmqz.5): a failing
+ * check's full detail follows below its name, since the one-line summary only carries its first line. */
+function checksSection(issue: Issue): string {
+  const checks = verifyChecksOf(issue);
+  if (checks.length === 0) {
     return section('Checks', empty('No verify results recorded.'));
   }
+  const failing = checks.filter((c) => !c.ok);
+  return section(
+    'Checks',
+    `<p>${esc(checkSummary(checks))}</p>` +
+      runsTable(verifyRunsOf(checks)) +
+      failing.map((c) => `<p class="problem">${esc(c.name)}:</p><pre>${esc(c.detail)}</pre>`).join('') +
+      overrideHtml(issue),
+  );
 }
 
 /** The human's Merge with override, when the bead carries one (bw-eptd.4): which failed checks, why, who and when. */
@@ -254,20 +310,59 @@ function whyNumbers(timelines: CostTimelineResult[] | undefined, firstCommitAt: 
   return rows.join('\n');
 }
 
-/** Every criterion with its ac_evidence, [review] ones first; a [review] row on the ready screen gets an
+/** A card's status word: met / not met / for your review ([review], scripted part met) / no evidence. */
+function statusHtml(r: CriterionRow): string {
+  if (r.met === undefined) {
+    return '<span class="status muted">no evidence</span>';
+  }
+  if (!r.met) {
+    return '<span class="status unmet">not met</span>';
+  }
+  return r.review ? '<span class="status review">for your review</span>' : '<span class="status met">met</span>';
+}
+
+/** The backing command on a line of its own, with verify's rerun of the same command beside it: a display join on the command string, not an analysis. */
+function checkLine(check: CriterionRow['check'], runs: CommandRun[]): string {
+  if (!check) {
+    return '';
+  }
+  const run = runs.find((r) => r.command.trim() === check.command.trim());
+  const counts = run ? [run.passing !== undefined ? `${run.passing} passing` : '', run.failing !== undefined ? `${run.failing} failing` : ''].filter((s) => s !== '') : [];
+  const rerun = run ? ` <span class="muted">· verify reran: ${esc([`exit ${run.exitCode}`, ...counts].join(', '))}</span>` : '';
+  return `<p class="check"><code>${esc(check.command)}</code> exit ${esc(String(check.exit))}${rerun}</p>`;
+}
+
+/** The criterion's media inline (bw-msxj.14); a path the panel could not vouch for is text, never loaded. */
+function mediaHtml(media: string[], mediaFor: DecisionData['mediaFor']): string {
+  return media
+    .map((rel) => {
+      const item = mediaFor?.(rel);
+      return item ? mediaTag(item) : `<p class="muted">${esc(rel)} (not shown: missing, or outside the branch)</p>`;
+    })
+    .join('');
+}
+
+/** Every criterion as its own card (bw-msxj.14), [review] ones first; a [review] card on the ready screen gets an
  * "unsatisfied" checkbox so Accept and defer… knows which ones the human means. */
-function criteriaSection(rows: CriterionRow[], kind: DecisionKind, exists: ((rel: string) => boolean) | undefined): string {
+function criteriaSection(rows: CriterionRow[], kind: DecisionKind, exists: ((rel: string) => boolean) | undefined, runs: CommandRun[], mediaFor: DecisionData['mediaFor']): string {
   if (rows.length === 0) {
     return section('Acceptance criteria', empty('No acceptance criteria.'));
   }
   const body = rows
     .map((r) => {
-      const status = r.met === undefined ? '' : `<span class="${r.met ? 'met' : 'unmet'}">${r.met ? 'met' : 'not met'}</span>`;
       const checkbox = kind === 'ready' && r.review ? `<label><input type="checkbox" class="unsat" data-n="${r.n}"> unsatisfied</label>` : '';
-      return `<tr class="${r.review ? 'review-row' : ''}"><td>#${esc(r.n)}${r.review ? ' [review]' : ''}</td><td>${esc(r.text)}</td><td>${status}</td><td>${evidenceHtml(r.evidence ?? '', exists)}${r.reviewNote ? `<br><em>${evidenceHtml(r.reviewNote, exists)}</em>` : ''}</td><td>${checkbox}</td></tr>`;
+      const evidence = r.points
+        ? `<ul class="points">${r.points.map((p) => `<li>${evidenceHtml(p, exists)}</li>`).join('')}</ul>`
+        : r.evidence
+          ? `<p class="evidence">${evidenceHtml(r.evidence, exists)}</p>`
+          : '';
+      return `<div class="ac-card${r.review ? ' review-row' : ''}">
+<div class="ac-head"><span class="ac-n">#${esc(r.n)}${r.review ? ' [review]' : ''}</span><span class="ac-text">${esc(r.text)}</span>${statusHtml(r)}${checkbox}</div>
+${evidence}${r.reviewNote ? `<p><em>${evidenceHtml(r.reviewNote, exists)}</em></p>` : ''}${checkLine(r.check, runs)}${mediaHtml(r.media, mediaFor)}
+</div><!-- /ac-card -->`;
     })
-    .join('');
-  return section('Acceptance criteria', `<table><tr><th>#</th><th>Criterion</th><th>Evidence</th><th></th><th></th></tr>${body}</table>`);
+    .join('\n');
+  return section('Acceptance criteria', body);
 }
 
 /** Rev-4 state words (design handoff README, "State → icon + word"): the decision screen shows
@@ -361,11 +456,11 @@ export function renderDecisionPanel(state: DecisionPanelState, customerValue: st
       ? `<p class="muted">${esc(state.text)}</p>`
       : `${header(state.issue, state.kind)}
 ${customerValueSection(customerValue)}
-${demoSection(state.demoMedia, criterionRows(state.issue), state.fileExists)}
+${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), state.fileExists)}
 ${checksSection(state.issue)}
 ${billSection(state.issue)}
 ${whySection(state.issue, state.costTimelines, state.firstCommitAt, state.explanation)}
-${criteriaSection(criterionRows(state.issue), state.kind, state.fileExists)}
+${criteriaSection(criterionRows(state.issue), state.kind, state.fileExists, verifyRunsOf(verifyChecksOf(state.issue)), state.mediaFor)}
 ${actionsSection(state.kind, criterionRows(state.issue).some((r) => r.review))}`;
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">

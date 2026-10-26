@@ -1253,6 +1253,7 @@
     "demo:promo-capture": "npm run compile && npm run compile:tests && node scripts/demo/promo/capture-all.js",
     "demo:sling-preview": "npm run compile && npm run compile:tests && node scripts/demo/run-sling-preview-demo.js",
     "demo:form-baseline": "npm run compile && npm run compile:tests && node scripts/demo/run-form-baseline-demo.js",
+    "demo:evidence-cards": "npm run compile && npm run compile:tests && node scripts/demo/run-evidence-cards-demo.js",
     "demo:bw-henm-ac3": "node scripts/demo/run-bw-henm-ac3-demo.js",
     "demo:reliability": "npm run compile && npm run compile:demo && node scripts/demo/run-reliability-demo.js",
     "demo:setup": "node scripts/demo/setup-demo-state.js",

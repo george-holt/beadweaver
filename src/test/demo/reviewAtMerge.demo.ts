@@ -204,7 +204,7 @@ interface DecisionContent {
 const decisionContent = (id: string) =>
   inDecisionScreen<DecisionContent>(
     id,
-    `(() => { const checks = [...document.querySelectorAll('h2')].find(h => h.textContent.trim() === 'Checks'); return { review: (document.querySelector('tr.review-row') || {}).innerText || '', checks: (checks && checks.nextElementSibling && checks.nextElementSibling.innerText) || '' }; })()`,
+    `(() => { const checks = [...document.querySelectorAll('h2')].find(h => h.textContent.trim() === 'Checks'); return { review: (document.querySelector('.review-row') || {}).innerText || '', checks: (checks && checks.nextElementSibling && checks.nextElementSibling.innerText) || '' }; })()`,
   );
 /** Clicks `button` on `id`'s decision screen: the page's own handler posts the message, as a real click does. */
 async function click(id: string, button: string): Promise<void> {
@@ -267,7 +267,7 @@ suite('[review] criteria are judged at Merge demo', function () {
       '03-approve-decision-screen',
       `Merge... on \`${APPROVE}\` opens the decision screen. The \`[review]\` criterion is listed first, highlighted, with the session's evidence and its pointer to what to judge on the branch; **Checks** above it carries verify's result. Pressing **Merge** here is the human approving criterion 2; **Reject with reason...** is the way to say no.`,
     );
-    readback(`${APPROVE}: the decision screen's [review] row`, 'decision screen, tr.review-row', shown.review);
+    readback(`${APPROVE}: the decision screen's [review] row`, 'decision screen, .review-row card', shown.review);
     readback(`${APPROVE}: the decision screen's Checks line`, 'decision screen, Checks', shown.checks);
     await click(APPROVE, 'btn-merge');
     await until(`${APPROVE} closed`, async () => (await show(APPROVE)).status === 'closed', 240_000);
