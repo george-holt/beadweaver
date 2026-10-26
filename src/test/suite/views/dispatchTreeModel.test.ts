@@ -296,9 +296,9 @@ suite('commandCandidates', () => {
     assert.deepStrictEqual(ids('stop'), ['bw-run']);
   });
 
-  test('bw-eptd.7: Merge and Verify now offer every bead waiting on you, Ready to merge first for Merge; Merge… (review) only a ready one', () => {
+  test('bw-eptd.7: Merge offers every bead waiting on you, Ready to merge first; Verify now every open bead (bw-eptd.11); Merge… (review) only a ready one', () => {
     assert.deepStrictEqual(ids('merge'), ['bw-merge', 'bw-input', 'bw-fail']);
-    assert.deepStrictEqual([...ids('verifyNow')].sort(), ['bw-fail', 'bw-input', 'bw-merge']);
+    assert.ok(['bw-fail', 'bw-input', 'bw-merge', 'bw-run', 'bw-lost', 'bw-r1'].every((id) => ids('verifyNow').includes(id)), ids('verifyNow').join());
     assert.deepStrictEqual(ids('review'), ['bw-merge']);
     // bw-eekp: View output is for the sessions that are running or were lost; the others have a handoff to read instead
     assert.deepStrictEqual(ids('viewOutput'), ['bw-run', 'bw-lost']);
@@ -613,18 +613,13 @@ suite('commandCandidates: the reconcile offer (bw-rzuv.3)', () => {
     return deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, reconcileOffers: new Set(['bw-end', 'bw-dead']), now: NOW }, PREFS);
   };
 
-  /** The fixture's beads waiting on you, which Verify now offers whatever their handoff (bw-eptd.7). */
-  const WAITING = ['bw-fail', 'bw-input', 'bw-merge'];
-
-  test('verifyNow also offers a bead owed a verify by a fresh handoff (bw-bzdf)', () => {
-    const m = model();
-    const owed = { ...m, items: m.items.map((i, n) => (n === 0 ? { ...i, verifyOwed: true } : i)) };
-    assert.deepStrictEqual(commandCandidates(owed, 'verifyNow').map((n) => n.id).sort(), [m.items[0].id, ...WAITING].sort());
-  });
-
-  test('verifyNow offers the beads that ended without a handoff, running or retrying, besides every bead waiting on you', () => {
-    assert.deepStrictEqual(commandCandidates(offered(), 'verifyNow').map((n) => n.id).sort(), ['bw-dead', 'bw-end', ...WAITING].sort());
-    assert.deepStrictEqual(commandCandidates(model(), 'verifyNow').map((n) => n.id).sort(), WAITING);
+  test('AC1 (bw-eptd.11): the verifyNow picker lists every open bead, whatever its label, each with what Verify now would do', () => {
+    const m = offered();
+    const picked = commandCandidates(m, 'verifyNow');
+    assert.deepStrictEqual(picked.map((n) => n.id).sort(), m.items.filter((i) => i.state !== 'cleanup-pending').map((i) => i.id).sort());
+    const detail = (id: string) => pickItem(picked.find((n) => n.id === id)!).detail;
+    assert.strictEqual(detail('bw-end'), 'Verify now: verifies it', 'ended without a handoff: verify runs');
+    assert.match(detail('bw-r1') ?? '', /^Verify now: bw-r1 was never dispatched/);
   });
 
   test('set aside also offers a dead retrying bead; relaunch never does', () => {

@@ -800,7 +800,7 @@
         },
         {
           "command": "beadweaver.verifyNowBead",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && (beadState =~ /^(needs-input|failed|awaiting-merge)$/ || beadState =~ /^(session-lost|retrying|in-session)$/ && beadEnded)",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|parked|draft|deferred|waiting|gated|ready)$/",
           "group": "1_state@7"
         },
         {
@@ -1007,7 +1007,7 @@
         },
         {
           "command": "beadweaver.verifyNowBead",
-          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && (viewItem =~ /;state=(needs-input|failed|awaiting-merge);/ || viewItem =~ /;state=(session-lost|retrying|in-session);/ && viewItem =~ /;ended=1;/ || viewItem =~ /;owed=1;/)",
+          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|parked|draft|deferred|waiting|gated|ready);/",
           "group": "1_state@7"
         },
         {

@@ -12,6 +12,7 @@ import { CapacityReading } from '../capacity';
 import { CityJoinRow, DEFAULT_CITY_SKEW_STALE_MS, joinCityFacts } from '../cityJoin';
 import { checkEligibility, poolUsage } from '../eligibility';
 import { verifyOwed } from '../reconcile';
+import { verifyNowDecision, verifyNowHint } from '../verifyNow';
 import { ActivityAction, SessionActivity } from '../sessionActivity';
 import { RunawayAlert } from '../stall';
 import { StoredEvent } from '../events';
@@ -741,6 +742,12 @@ export interface DispatchItem {
    * would run once its grace is out. False while a verify is already showing (`verifying`).
    */
   verifyOwed: boolean;
+  /**
+   * What Verify now would do, in words (`verifyNowHint` of `verifyNowDecision`, src/dispatch/verifyNow.ts, bw-eptd.11): the
+   * row tooltip and the palette picker show it, and the notification Verify now raises reads the same function.
+   * Optional only so a hand-built fixture need not carry it; derive always sets it.
+   */
+  verifyNowHint?: string;
   /** Counts against the cap: carries `dispatch-running`, with or without a live session. */
   usesSlot: boolean;
   /** Held and hatched and untouched for `staleAfterDays`. */
@@ -1062,6 +1069,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
         }
       : undefined;
     const currentPhaseAgeMs = current ? Math.max(0, snapshot.now - Date.parse(current.startedAt)) : undefined;
+    // bw-eptd.3: dispatch-waiting on a live session is the same signal, recorded on the bead by the reconciler (R8).
+    const sessionWaiting = state === 'in-session' && ((snapshot.waitingSessions?.has(i.id) ?? false) || waitingReason !== undefined);
     return {
       id: i.id,
       title: i.title,
@@ -1082,8 +1091,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       terminal: state === 'in-session' && (snapshot.terminalSessions?.has(i.id) ?? false),
       sessionShown: snapshot.sessionShown?.has(i.id) ?? false,
       working: (state === 'in-session' || state === 'retrying') && (snapshot.workingSessions?.has(i.id) ?? false),
-      // bw-eptd.3: dispatch-waiting on a live session is the same signal, recorded on the bead by the reconciler (R8).
-      sessionWaiting: state === 'in-session' && ((snapshot.waitingSessions?.has(i.id) ?? false) || waitingReason !== undefined),
+      sessionWaiting,
       ...(activity?.latestAction !== undefined ? { latestAction: activity.latestAction } : {}),
       ...(activity?.recentActions !== undefined ? { recentActions: activity.recentActions } : {}),
       ...(excerpt !== undefined ? { descriptionExcerpt: excerpt } : {}),
@@ -1095,6 +1103,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       ...(labelConflictOf(i) ? { labelConflict: labelConflictOf(i) } : {}),
       endedNoHandoff,
       verifyOwed: state !== 'verifying' && verifyOwed(i),
+      verifyNowHint: verifyNowHint(verifyNowDecision(i, { state, endedNoHandoff, sessionWaiting })),
       // bw-eptd.2: a registered session terminal still alive (idle after its handoff, or waiting on the human) holds its slot too.
       usesSlot: i.status !== 'closed' && ((i.labels ?? []).some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING) || (snapshot.terminalSessions?.has(i.id) ?? false)),
       stale,

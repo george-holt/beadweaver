@@ -159,7 +159,7 @@ export const NOTHING: Record<CandidateKind, string> = {
   startSession: 'No eligible bead to start a session on.',
   stop: 'No bead is in session.',
   relaunch: 'No bead is session-lost.',
-  verifyNow: 'No bead is waiting on you, has ended without a handoff, or is owed a verify (a handoff since its last verify).',
+  verifyNow: 'No open bead to verify.',
   setAside: 'No bead is waiting on you to set aside.',
   merge: 'No bead is waiting on you to merge.',
   review: 'No bead is ready to merge.',
@@ -479,12 +479,31 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     }),
     reg('verifyNowBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'verifyNow', 'Verify which bead?');
-      if (id) {
-        await runPending('verify', 'Not verified:', id, async () => {
-          const r = await actions.verifyNow(id);
-          return r.verified ? { ok: true } : { ok: false, message: r.message };
-        });
+      if (!id || !pendingActions.start(id, 'verify')) {
+        return;
       }
+      // bw-eptd.11: offered on every bead, so a run that verified nothing says why, non-modally, and the row keeps the reason;
+      // a re-check says how it came out.
+      await run(
+        'Not verified:',
+        id,
+        async () => {
+          const r = await actions.verifyNow(id);
+          if (!r.verified) {
+            pendingActions.fail(id, r.message);
+            const buttons = r.reason === 'session-working' ? ['Talk'] : [];
+            void vscode.window.showInformationMessage(r.message, ...buttons).then((picked) => (picked ? vscode.commands.executeCommand('beadweaver.showSessionBead', id) : undefined));
+          } else if (r.message) {
+            void vscode.window.showInformationMessage(r.message);
+          }
+          return { ok: true };
+        },
+        (result, error) => {
+          if (result === undefined) {
+            pendingActions.fail(id, error ?? '');
+          }
+        },
+      );
     }),
     reg('setAsideBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'setAside', 'Set aside which bead?');

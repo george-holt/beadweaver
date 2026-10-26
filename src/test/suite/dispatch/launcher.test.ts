@@ -1397,6 +1397,21 @@ suite('Every session runs in a hidden terminal (bw-eptd.2)', () => {
     assert.deepStrictEqual(backend.writes, [], 'Show session writes no bead field');
   });
 
+  // bw-eptd.11: Verify now on a session that is not working hands Show session the reason as a first prompt.
+  test('Show session with a prompt types it, inert, into the live idle terminal and opens nothing', async () => {
+    const { window, registry, launcher } = real([held(['dispatch-waiting'])]);
+    registry.open('bw-a', 'claude x', '/wt/bw-a');
+    assert.deepStrictEqual(await launcher.showSession('bw-a', { prompt: 'Verify now was requested: "re-submit" `now`' }), { shown: true, resumed: false });
+    assert.strictEqual(window.terminals.length, 1);
+    assert.deepStrictEqual(window.terminals[0].sent, ['claude x', 'Verify now was requested: re-submit now']);
+  });
+
+  test('Show session with a prompt and no live session resumes dispatch_session with it as the first prompt', async () => {
+    const { window, launcher } = real([held(['dispatch-waiting'])]);
+    assert.deepStrictEqual(await launcher.showSession('bw-a', { prompt: 'Verify now was requested (at 2026-10-25T06:36:59Z).' }), { shown: true, resumed: true });
+    assert.deepStrictEqual(window.terminals[0].sent, [`claude --PERMS --resume ${SESSION} --append-system-prompt "${resumeReminder('bw-a')}" "Verify now was requested (at 2026-10-25T06:36:59Z)."`]);
+  });
+
   test('Show session refuses a bead with no recorded session, a closed bead, and a custom session command', async () => {
     const none = real([bead('bw-a', { status: 'in_progress', labels: ['dispatch-running'], metadata: { git_worktree_path: '/wt/bw-a' } })]);
     assert.strictEqual(reason(await none.launcher.showSession('bw-a')), 'no-session');

@@ -25,14 +25,14 @@ export interface ActionCatalogueEntry {
  */
 export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   // The shared lifecycle verbs (VERB_TABLE in beadContext.ts): already reachable from both surfaces, each via
-  // its own mechanism -- the webview/context and view/item/context menus for most, the inspector's own button
-  // for verifyNow (not in webview/context: bw-eekp put it only in the tree menu and the inspector).
+  // the webview/context and view/item/context menus and the inspector's own button. Verify now (bw-eptd.11) is on
+  // every open bead, so it carries no `states`.
   { kind: 'sling', command: 'beadweaver.launchBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['ready', 'waiting'] },
   { kind: 'startSession', command: 'beadweaver.startSessionBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['ready'] },
   { kind: 'stop', command: 'beadweaver.stopBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['in-session'] },
   { kind: 'relaunch', command: 'beadweaver.relaunchBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['session-lost'] },
-  // bw-eptd.7: Talk, Verify now, Merge, Set aside and Hold on every bead waiting on you (needs-input, failed, awaiting-merge).
-  { kind: 'verifyNow', command: 'beadweaver.verifyNowBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['needs-input', 'failed', 'awaiting-merge', 'session-lost', 'retrying'] },
+  // bw-eptd.7: Talk, Verify now, Merge, Set aside and Hold on every bead waiting on you; Verify now on every other open bead too (bw-eptd.11).
+  { kind: 'verifyNow', command: 'beadweaver.verifyNowBead', withId: true, surfaces: ['sidebar', 'panel'] },
   { kind: 'setAside', command: 'beadweaver.setAsideBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'retrying'] },
   { kind: 'merge', command: 'beadweaver.mergeBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['needs-input', 'failed', 'awaiting-merge'] },
   // The decision screen (Merge…, View decision…) and the diff: looking, not lifecycle verbs (BEAD_MENU's bespoke items).

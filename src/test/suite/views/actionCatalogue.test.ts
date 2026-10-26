@@ -40,8 +40,8 @@ function commandsByView(entries: MenuEntry[]): Map<string, Set<string>> {
 
 /**
  * The inspector's own buttons (`view.selected.actions` in `dispatchPanelModel.ts`, routed through
- * `panelCommandFor`) reach a command from the panel regardless of any webview/context entry: `verifyNowBead`
- * (bw-eekp) has one but no menu entry, and `openDrafts` only ever had the inspector's "Approve in Drafts".
+ * `panelCommandFor`) reach a command from the panel regardless of any webview/context entry: `openDrafts` only ever
+ * had the inspector's "Approve in Drafts".
  */
 const INSPECTOR_KINDS = new Set(['sling', 'startSession', 'stop', 'relaunch', 'talk', 'verifyNow', 'setAside', 'merge', 'mergeReview', 'viewDecision', 'viewOutput', 'openDiff', 'openDetails', 'openDrafts']);
 

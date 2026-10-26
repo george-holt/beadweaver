@@ -154,11 +154,6 @@ export interface BeadMenuItem {
   endedStates?: readonly DispatchState[];
   /** Also shown in these states, but only for a live stalled bead (`beadStalled`, `stalledLive`, bw-cmmw). */
   stalledStates?: readonly DispatchState[];
-  /**
-   * Also shown, in any state, on a sidebar row owed a verify (`;owed=1;`, bw-bzdf): Verify now (`VerbSpec.whenVerifyOwed`).
-   * The webview menu has no such key, so it is a sidebar-only widening.
-   */
-  owed?: true;
   /** Shown only when the bead records a session (`beadSession`). */
   session?: true;
   /** Hidden on a manual claim (`beadManual`, bw-vsnu): see `VerbSpec.hideWhenManual`. */
@@ -184,14 +179,11 @@ export interface VerbSpec {
   states: readonly DispatchState[];
   /**
    * States in which it is offered only to a bead the reconciler flagged `endedNoHandoff` (bw-rzuv.3): the session is gone and wrote no
-   * fresh handoff. The inspector, the webview context menu (`beadEnded`, bw-cmmw) and the sidebar rows all know the flag; a verb with
-   * no `states` (Verify now) is still left out of the menu.
+   * fresh handoff. The inspector, the webview context menu (`beadEnded`, bw-cmmw) and the sidebar rows all know the flag.
    */
   endedStates?: readonly DispatchState[];
   /** States in which it is offered only to a bead with a registered session terminal (bw-zfkb.5): Attach on an In-session bead. */
   terminalStates?: readonly DispatchState[];
-  /** Also offered, in any state, to a bead owed a verify (`DispatchItem.verifyOwed`, bw-bzdf): Verify now. */
-  whenVerifyOwed?: true;
   /** States in which it is offered only to a live stalled bead (`stalledLive`, bw-cmmw). No verb uses it since Connect went (bw-eptd.7). */
   stalledStates?: readonly DispatchState[];
   /**
@@ -238,7 +230,10 @@ export const VERB_TABLE: readonly VerbSpec[] = [
   // is verified as a fresh handoff. Merge asks which failed checks to override on checks-failed (bw-eptd.4) and refuses,
   // with its reason, a bead with nothing to merge.
   { command: 'beadweaver.showSessionBead', kind: 'talk', states: SESSION_STATES, hideWhenManual: true },
-  { command: 'beadweaver.verifyNowBead', kind: 'verifyNow', states: WAITING_STATES, endedStates: ['session-lost', 'retrying', 'in-session'], whenVerifyOwed: true },
+  // Verify now (bw-eptd.11): also on every other open bead, whatever its label; what it then does (re-check, verify, leave a
+  // working session alone, bring one forward with why, or say why not) is `verifyNowDecision`'s (src/dispatch/verifyNow.ts),
+  // not the menu's. The inspector puts it first where it would verify (`verbsOf`).
+  { command: 'beadweaver.verifyNowBead', kind: 'verifyNow', states: HOLDABLE_STATES },
   { command: 'beadweaver.mergeBead', kind: 'merge', states: WAITING_STATES },
   { command: 'beadweaver.setAsideBead', kind: 'setAside', states: ['session-lost', 'runner-offline', ...WAITING_STATES, 'yours'], endedStates: ['retrying'] },
   // Hold / Release hold (bw-eptd.5): an overlay on any non-closed state (HOLDABLE_STATES excludes
@@ -256,11 +251,10 @@ const MENU_VERBS = VERB_TABLE.filter((v) => v.states.length > 0);
  * for it, `terminal` whether it has a registered session terminal, `manual` whether it is a manual
  * claim (bw-vsnu): a `hideWhenManual` verb is never offered to one, regardless of what else matched.
  * `held` is the hold overlay (bw-eptd.5): a `hideWhenHeld` verb (Hold) is never offered once it is
- * set, an `onlyWhenHeld` one (Release hold) only once it is. `owed` is `DispatchItem.verifyOwed` (bw-bzdf).
+ * set, an `onlyWhenHeld` one (Release hold) only once it is.
  */
-export const verbOffered = (verb: VerbSpec, state: DispatchState, ended = false, terminal = false, manual = false, held = false, stalled = false, owed = false): boolean =>
+export const verbOffered = (verb: VerbSpec, state: DispatchState, ended = false, terminal = false, manual = false, held = false, stalled = false): boolean =>
   (verb.states.includes(state) ||
-    (owed && verb.whenVerifyOwed === true) ||
     (ended && (verb.endedStates?.includes(state) ?? false)) ||
     (terminal && (verb.terminalStates?.includes(state) ?? false)) ||
     (stalled && (verb.stalledStates?.includes(state) ?? false))) &&
@@ -278,7 +272,6 @@ const stateVerb = (v: VerbSpec): BeadMenuItem => ({
   ...(v.terminalStates ? { terminalStates: v.terminalStates } : {}),
   ...(v.endedStates ? { endedStates: v.endedStates } : {}),
   ...(v.stalledStates ? { stalledStates: v.stalledStates } : {}),
-  ...(v.whenVerifyOwed ? { owed: true as const } : {}),
   ...(v.hideWhenManual ? { hideWhenManual: true as const } : {}),
   ...(v.hideWhenHeld ? { hideWhenHeld: true as const } : {}),
   ...(v.onlyWhenHeld ? { onlyWhenHeld: true as const } : {}),
@@ -392,13 +385,11 @@ export interface MenuFacts {
   asking: boolean;
   labelConflict: boolean;
   mergedUnverified: boolean;
-  /** `DispatchItem.verifyOwed` (bw-bzdf): only the sidebar's Verify now entry reads it; the webview menu does not list Verify now. */
-  owed: boolean;
 }
 
 /** The facts for `item` (undefined: a closed or unread bead, or an epic with `epic`), and whether it has a live pending ask. */
 export function menuFactsOf(
-  item: (Pick<DispatchItem, 'state' | 'session' | 'terminal' | 'manualClaim' | 'onHold' | 'endedNoHandoff' | 'stalled' | 'labelConflict' | 'mergedUnverified'> & { verifyOwed?: boolean }) | undefined,
+  item: Pick<DispatchItem, 'state' | 'session' | 'terminal' | 'manualClaim' | 'onHold' | 'endedNoHandoff' | 'stalled' | 'labelConflict' | 'mergedUnverified'> | undefined,
   opts: { epic?: boolean; asking?: boolean } = {},
 ): MenuFacts {
   return {
@@ -413,7 +404,6 @@ export function menuFactsOf(
     asking: opts.asking === true,
     labelConflict: item?.labelConflict !== undefined,
     mergedUnverified: Boolean(item?.mergedUnverified),
-    owed: Boolean(item?.verifyOwed),
   };
 }
 
@@ -441,7 +431,7 @@ const bit = (b: boolean): string => (b ? '1' : '0');
 export function treeMenuSuffix(f: MenuFacts): string {
   return (
     `;state=${f.state};session=${bit(f.session)};terminal=${bit(f.terminal)};manual=${bit(f.manual)};epic=${bit(f.epic)};held=${bit(f.held)}` +
-    `;ended=${bit(f.ended)};stalled=${bit(f.stalled)};asking=${bit(f.asking)};conflict=${bit(f.labelConflict)};unverified=${bit(f.mergedUnverified)};owed=${bit(f.owed)};`
+    `;ended=${bit(f.ended)};stalled=${bit(f.stalled)};asking=${bit(f.asking)};conflict=${bit(f.labelConflict)};unverified=${bit(f.mergedUnverified)};`
   );
 }
 
@@ -458,7 +448,6 @@ export function treeMenuWhen(m: BeadMenuItem): string {
     ...(m.terminalStates ? [`${st(m.terminalStates)} && viewItem =~ /;terminal=1;/`] : []),
     ...(m.endedStates ? [`${st(m.endedStates)} && viewItem =~ /;ended=1;/`] : []),
     ...(m.stalledStates ? [`${st(m.stalledStates)} && viewItem =~ /;stalled=1;/`] : []),
-    ...(m.owed ? ['viewItem =~ /;owed=1;/'] : []),
   ];
   const gate = alts.length === 0 ? 'viewItem =~ /;state=/' : alts.length === 1 ? alts[0] : `(${alts.join(' || ')})`;
   const flags = [

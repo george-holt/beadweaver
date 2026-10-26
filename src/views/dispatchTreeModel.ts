@@ -560,8 +560,10 @@ export function dependencyNodes(model: DispatchModel, beadId: string): Dependenc
   return [group('waitingOn', item.unmet), group('unblocks', [...item.opens, ...item.advances])].filter((g): g is DependencyGroupNode => g !== undefined);
 }
 
+/** A row's tooltip; its last line (bw-eptd.11) is what Verify now would do, the same words its notification uses. */
 function tooltip(i: DispatchItem): string {
-  return `${i.id}: ${i.title}\nP${i.priority}${i.effectivePriority < i.priority ? ` (effective P${i.effectivePriority})` : ''} · ${i.issueType} · unblocks ${i.unblockCount}`;
+  const verify = i.verifyNowHint ? `\n${i.verifyNowHint}` : '';
+  return `${i.id}: ${i.title}\nP${i.priority}${i.effectivePriority < i.priority ? ` (effective P${i.effectivePriority})` : ''} · ${i.issueType} · unblocks ${i.unblockCount}${verify}`;
 }
 
 export type CandidateKind = 'sling' | 'startSession' | 'stop' | 'relaunch' | 'verifyNow' | 'setAside' | 'merge' | 'review' | 'viewDecision' | 'viewOutput' | 'diff' | 'approve' | 'show' | 'confirmAlreadyMerged' | 'confirmMergedUnverified' | 'hold' | 'releaseHold' | 'showSession' | 'hideSession';
@@ -625,10 +627,11 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
     case 'relaunch':
       return withState('session-lost');
     case 'verifyNow':
-      // The reconciler's offer (bw-rzuv.3): ended without a handoff; or owed a verify by a fresh handoff (bw-bzdf); or any bead
-      // waiting on you or ready to merge, re-checked as it stands (bw-eptd.7). A dead retrying bead is not a session node,
-      // so these come from the items.
-      return model.items.filter((i) => (i.endedNoHandoff || i.verifyOwed || WAITING_STATES.includes(i.state)) && !i.onHold).map(plain);
+      // Every open bead (bw-eptd.11): the closed cleanup-pending one aside, whatever its label, held ones included (they
+      // are told why nothing runs). Each row's detail is what Verify now would do for it, so a pick is never a surprise.
+      return model.items
+        .filter((i) => i.state !== 'cleanup-pending')
+        .map((i) => ({ ...plain(i), tooltip: `${i.id}: ${i.title}\n${i.verifyNowHint ?? ''}` }));
     case 'merge':
       // Merge (bw-eptd.7): offered on every bead waiting on you; Ready to merge first, then a failed check it can override.
       return [...withState('awaiting-merge'), ...withState('failed', 'needs-input')];

@@ -1259,14 +1259,40 @@ stuck bead. It is `reconcileBead` (pure, `src/dispatch/reconcile.ts`) plus a run
   work may be done, so Needs You gives this row **Verify now** too (its own contextValue,
   `ended-no-handoff-in-session`, keeps **Relaunch** off it, which does not apply to a bead that is still
   `in-session`) — never while the session is actually live.
-- **Verify now on a bead owed a verify (bw-bzdf).** Verify now is also offered, in any state, on a bead `verifyOwed`
-  (R1, above) holds for — a `handoff_at` after its last verify record, whatever its `dispatch-*` label — so a human can
-  force the verify the reconciler would run once its grace is out (seen on a `dispatch-waiting` bead after a failed
-  verify and a fresh handoff, when the palette said only "No bead has ended without a handoff"). The model carries it
-  as `DispatchItem.verifyOwed` (false while `verifying` shows); the inspector and the palette's picker read it, and the
-  sidebar row gets it as an `;owed=1;` `treeMenuSuffix` token keyed by its own `view/item/context` entry.
-  `DispatchActions.verifyNow` re-reads the bead and verifies it when `verifyOwed` holds on that read, skipping the
-  running/retrying and ended-without-a-handoff checks the reconciler's offer needs.
+- **Verify now on a bead owed a verify (bw-bzdf).** A bead `verifyOwed` (R1, above) holds for — a `handoff_at` after
+  its last verify record, whatever its `dispatch-*` label — is verified by Verify now at once, so a human can force the
+  verify the reconciler would run once its grace is out (seen on a `dispatch-waiting` bead after a failed verify and a
+  fresh handoff). The model carries it as `DispatchItem.verifyOwed` (false while `verifying` shows).
+- **Verify now on every open bead (bw-eptd.11).** Verify now is offered on every open bead, whatever its label: the
+  Active Beads and All Issues row menus, the graph's bead menu, the inspector and the palette's picker (which lists every
+  open bead, each row's detail saying what Verify now would do for it). Invoking it never silently does nothing.
+  `DispatchActions.verifyNow` re-reads the bead and does what `verifyNowDecision` (`src/dispatch/verifyNow.ts`) says:
+  1. **Re-check, then explain** — a bead waiting on you (`dispatch-waiting`, any reason) or ready to merge, with a
+     worktree: re-checked as it stands, fresh handoff or not, with no session (bw-eptd.7 AC6, `SessionEndChain.recheck`).
+     A notification then says how it came out, read back from the bead (`recheckOutcome`): *passed, ready to merge*, or
+     *still waiting on you, rejected: `verify.reason`*, so a re-check that fails again (bw-apqe's) says why.
+  2. **Verify** — `verifyOwed`, or ended without a handoff (the reconciler's offer, on a bead still `dispatch-running`
+     or `dispatch-retrying` on that read): the guarded session-end path, unchanged.
+  3. **A live session is working** (`in-session` and not waiting at its prompt, or a live `retrying`): nothing is typed
+     into, focused or restarted. A non-modal notification says why (*bw-x's session is still working; verify runs on its
+     own when it hands off*), with a **Talk** button.
+  4. **A session with nothing to re-check** (a session-lost bead the reconciler has not yet found ended): **Talk** with
+     a first prompt saying why Verify now could not run and what would unblock it — *Verify now was requested, but this
+     session has not written a handoff yet …* (or, with one, *your last handoff (`handoff_at`) was already verified at
+     `verify.at` and rejected: `verify.reason` …*), ending *If the work is complete and committed, re-submit your
+     handoff; otherwise say what is missing.* A live idle terminal gets it typed in (`SessionControl.message`); with
+     none, the session is resumed with it as its first prompt (`Launcher.showSession(id, { prompt })`, inert like every
+     prompt). No label changes; only the `verify-now` event is stamped. A short notification gives the same reason.
+  5. **Nothing to verify, re-check or resume** — closed, on hold, never dispatched, held by a human outside the
+     dispatcher, no `git_worktree_path`, already `verifying`, in the merge queue (`merging`, `parked`), `queued`, or no
+     recorded `dispatch_session`: a notification with that specific reason; nothing is launched.
+
+  Why one function: before this, the verb was hidden unless the bead was owed a verify, ended without a handoff or (since
+  bw-eptd.7) waited on you, and a human could not tell why it was missing or what it had done. The reason text now comes
+  from `verifyNowDecision` alone and is carried on each item (`DispatchItem.verifyNowHint`) for the row tooltip and the
+  picker, so the menu, the tooltip, the notification and the session's prompt never disagree. The bead first planned case
+  4 for bw-apqe (`dispatch-waiting`, its handoff 27 s older than its retry session); bw-eptd.7 landed first with a
+  no-session re-check for every waiting bead, and the human chose (2026-10-26) to keep that and explain its result.
 - **The merge queue is driven from the tick (bw-rzuv.4).** A `dispatch-merging` bead whose pass threw (`error`
   outcome) keeps its label, and the snapshot only changes when the bead data does, so the 60 s tick calls
   `MergeQueue.process(snapshot)` whenever any non-closed bead is `dispatch-merging`. The queue serialises itself

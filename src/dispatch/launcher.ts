@@ -12,7 +12,7 @@
 
 import { randomUUID } from 'crypto';
 import { dispatchPermissionFlags, SCRIPT_PATH } from './permissions';
-import { BackendError, Issue, IssueBackend, StopResult } from '../backend/types';
+import { BackendError, Issue, IssueBackend, MessageResult, StopResult } from '../backend/types';
 import {
   DISPATCH_COMMAND,
   encodeSling,
@@ -34,7 +34,7 @@ import {
 import { checkEligibility, fullPool, PoolAvailability, poolOccupancy } from './eligibility';
 import { effectiveBlockers } from './epicSling';
 import type { EventSink } from './events';
-import { SESSION_ID } from './retry';
+import { inert, SESSION_ID } from './retry';
 
 export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'update' | 'unsetMetadata' | 'setStatus'>;
 
@@ -53,6 +53,8 @@ export interface SessionTerminals {
   isLive(beadId: string): boolean;
   /** `SessionControl.stop` (bw-smgt.4): soft-cancel the bead's live session, touching no bead field. */
   stop(beadId: string): Promise<StopResult>;
+  /** `SessionControl.message` (bw-eptd.4): type `text` into the bead's live session terminal. Absent: Show session sends no prompt to a live one. */
+  message?(beadId: string, text: string): Promise<MessageResult>;
 }
 
 /** A bead's own branch and worktree (the git side of sling). */
@@ -276,11 +278,19 @@ export class Launcher {
    * field; the rebuilt session is registered, so it counts against `maxSessions` and Hide session puts it away again. The
    * human asked to see it, so the cap is not checked first. A rebuilt session is told, in its system prompt, to write the
    * handoff again after any change (`resumeReminder`): its next handoff is what gets verified.
+   *
+   * `prompt` (bw-eptd.11, Verify now on a session with nothing it can re-check): its next message, reduced to an inert
+   * character set like every other prompt -- typed into the live terminal, or the rebuilt session's first prompt. The
+   * caller decides the session is not mid-turn; this only delivers it.
    */
-  async showSession(id: string): Promise<ShowSessionResult> {
+  async showSession(id: string, opts: { prompt?: string } = {}): Promise<ShowSessionResult> {
     safeId(id);
+    const said = opts.prompt === undefined ? '' : inert(opts.prompt);
     return this.serialized(async () => {
       if (this.terminals.show(id)) {
+        if (said !== '') {
+          await this.terminals.message?.(id, said);
+        }
         return { shown: true, resumed: false };
       }
       const issue = await this.backend.show(id);
@@ -294,7 +304,7 @@ export class Launcher {
       if (!found.ok) {
         return { shown: false, reason: found.reason, message: found.message };
       }
-      this.terminals.open(id, `claude ${this.permissionFlags(id)} --resume ${found.session} --append-system-prompt "${resumeReminder(id, this.handoffPath())}"`, found.cwd);
+      this.terminals.open(id, `claude ${this.permissionFlags(id)} --resume ${found.session} --append-system-prompt "${resumeReminder(id, this.handoffPath())}"${said === '' ? '' : ` "${said}"`}`, found.cwd);
       this.terminals.show(id);
       return { shown: true, resumed: true };
     });

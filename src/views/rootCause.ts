@@ -78,8 +78,11 @@ const GROUP_KEY: Record<WhoseMove, keyof Omit<RootCauses, 'cycles'>> = {
  * excluded -- they pause or resume Beadweaver's own machinery, never move a bead toward unblocking anything,
  * so they are never a root cause's "fix" even though `HOLDABLE_STATES` makes one of them match almost every
  * state (otherwise every root cause would show Hold, including a `queued`/`outside` one with no real fix at all).
+ * Verify now (bw-eptd.11) is excluded for the same reason: it is on every open state, and by state alone it is
+ * not a fix -- what it does depends on the bead (`verifyNowDecision`).
  */
-const firstVerb = (state: DispatchState): string | undefined => VERB_TABLE.find((v) => v.states.includes(state) && v.kind !== 'hold' && v.kind !== 'releaseHold')?.command;
+const NOT_A_FIX: readonly string[] = ['hold', 'releaseHold', 'verifyNow'];
+const firstVerb = (state: DispatchState): string | undefined => VERB_TABLE.find((v) => v.states.includes(state) && !NOT_A_FIX.includes(v.kind))?.command;
 
 /** `rootCauses` for a bead nothing resolved (unknown id, or every list empty). */
 const EMPTY: RootCauses = { you: [], nobody: [], notReady: [], system: [], outside: [], cycles: [] };

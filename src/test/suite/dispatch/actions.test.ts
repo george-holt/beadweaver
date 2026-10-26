@@ -31,8 +31,13 @@ class FakeLauncher {
     return { launched: true };
   }
   showResult: ShowSessionResult = { shown: true, resumed: false };
-  async showSession(id: string): Promise<ShowSessionResult> {
+  /** Every prompt Talk was asked to deliver (bw-eptd.11: Verify now on a session with nothing to re-check). */
+  readonly prompts: string[] = [];
+  async showSession(id: string, opts: { prompt?: string } = {}): Promise<ShowSessionResult> {
     this.calls.push(`show ${id}`);
+    if (opts.prompt !== undefined) {
+      this.prompts.push(opts.prompt);
+    }
     return this.showResult;
   }
   async outputTarget(id: string): Promise<OutputTarget> {
@@ -1189,7 +1194,12 @@ suite('DispatchActions.confirmMergedUnverified (bw-jvwf)', () => {
 suite('DispatchActions.verifyNow (bw-rzuv.3)', () => {
   const ENDED = { status: 'in_progress', labels: ['dispatch-running'], metadata: { git_worktree_path: '/w/bw-e', dispatch_started_at: '2026-10-07T00:00:00Z' } };
 
-  function rig(issue: Issue, offered = true, verify?: (id: string) => Promise<void>, over: { liveSessions?: ReadonlySet<string>; stalledIds?: ReadonlySet<string> } = {}) {
+  function rig(
+    issue: Issue,
+    offered = true,
+    verify?: (id: string) => Promise<void>,
+    over: { liveSessions?: ReadonlySet<string>; stalledIds?: ReadonlySet<string>; waitingSessions?: ReadonlySet<string>; recheck?: (id: string) => Promise<void> } = {},
+  ) {
     const backend = new FakeBackend(issue);
     const verified: string[] = [];
     let refreshes = 0;
@@ -1198,21 +1208,24 @@ suite('DispatchActions.verifyNow (bw-rzuv.3)', () => {
         issues: [issue],
         liveSessions: over.liveSessions ?? new Set(),
         stalledIds: over.stalledIds,
+        waitingSessions: over.waitingSessions,
         reconcileOffers: offered ? new Set([issue.id]) : new Set(),
         now: NOW,
       },
       PREFS,
     );
+    const launcher = new FakeLauncher();
     const actions = new DispatchActions({
-      launcher: new FakeLauncher(),
+      launcher,
       backend,
       ui: { chooseSetAside: async () => ({ kind: 'later' }) },
       model: () => m,
       refresh: () => void refreshes++,
       epicBaseline: () => new Map(),
       verify: verify ?? (async (id) => void verified.push(id)),
+      ...(over.recheck ? { recheck: over.recheck } : {}),
     });
-    return { actions, backend, verified, refreshes: () => refreshes };
+    return { actions, backend, launcher, verified, refreshes: () => refreshes };
   }
 
   test('runs the session-end path (deps.verify) for a bead the model offers, then refreshes; writes nothing itself', async () => {
@@ -1236,18 +1249,82 @@ suite('DispatchActions.verifyNow (bw-rzuv.3)', () => {
     assert.deepStrictEqual(dead.verified, ['bw-e']);
     const live = rig(bead('bw-e', STALLED_IN_SESSION), true, undefined, { liveSessions: new Set(['bw-e']), stalledIds: new Set(['bw-e']) });
     const r = await live.actions.verifyNow('bw-e');
-    assert.deepStrictEqual([r.verified, 'reason' in r ? r.reason : ''], [false, 'not-offered']);
+    assert.deepStrictEqual([r.verified, 'reason' in r ? r.reason : ''], [false, 'session-working']);
     assert.deepStrictEqual(live.verified, []);
   });
 
-  test('refuses a bead the reconciler does not offer (live, in grace, or already moved on), and one that is no longer running', async () => {
+  test('a bead the reconciler has not found ended is not verified on a guess: with no recorded session it says why (bw-eptd.11)', async () => {
     const notOffered = rig(bead('bw-e', ENDED), false);
     const r1 = await notOffered.actions.verifyNow('bw-e');
-    assert.deepStrictEqual([r1.verified, 'reason' in r1 ? r1.reason : ''], [false, 'not-offered']);
+    assert.deepStrictEqual([r1.verified, 'reason' in r1 ? r1.reason : ''], [false, 'nothing-to-verify'], 'no recorded session to bring forward');
+    assert.deepStrictEqual(notOffered.verified, []);
+  });
+
+  test('a bead that moved on to ready to merge is re-checked as it stands, and the result is put in words (bw-eptd.7 AC6, bw-eptd.11)', async () => {
     const moved = rig(bead('bw-e', { ...ENDED, labels: ['dispatch-needs-merge'] }));
-    const r2 = await moved.actions.verifyNow('bw-e');
-    assert.deepStrictEqual([r2.verified, 'reason' in r2 ? r2.reason : ''], [false, 'not-running']);
-    assert.deepStrictEqual([notOffered.verified, moved.verified], [[], []]);
+    const r = await moved.actions.verifyNow('bw-e');
+    assert.deepStrictEqual(r, { verified: true, message: 'bw-e re-checked: passed, ready to merge' });
+    assert.deepStrictEqual([moved.verified, moved.launcher.calls], [['bw-e'], []], 'no re-check wired in this rig, so verify runs; no session is touched');
+  });
+
+  const SESSION = '57f04559-06eb-4a8e-b5c6-780b9b201d7d';
+
+  test('AC3: a live working session gets a notification naming the reason, and no session write, focus or restart (bw-eptd.11)', async () => {
+    const running = bead('bw-e', { status: 'in_progress', labels: ['dispatch-running'], metadata: { git_worktree_path: '/w/bw-e', dispatch_session: SESSION } });
+    const { actions, launcher, backend, verified } = rig(running, false, undefined, { liveSessions: new Set(['bw-e']) });
+    const r = await actions.verifyNow('bw-e');
+    assert.deepStrictEqual(r, { verified: false, reason: 'session-working', message: "bw-e's session is still working; verify runs on its own when it hands off" });
+    assert.deepStrictEqual([launcher.calls, launcher.prompts, backend.writes, verified], [[], [], [], []], 'nothing typed, shown, restarted, written or verified');
+  });
+
+  // bw-apqe on 2026-10-25: dispatch-waiting / checks-failed, its handoff rejected by a verify that postdates it.
+  const APQE = {
+    status: 'in_progress',
+    labels: ['dispatch-waiting'],
+    metadata: {
+      git_worktree_path: '/w/bw-e',
+      dispatch_session: SESSION,
+      waiting_reason: 'checks-failed',
+      handoff_at: '2026-10-24T22:11:25Z',
+      verify: JSON.stringify({ passed: false, reason: 'handoff_at is from an earlier attempt', checks: [], at: '2026-10-25T06:36:59Z' }),
+    },
+  };
+
+  test('AC4: bw-apqe is re-checked with no session, and the re-check that fails again says why: verify.reason (re-check, then explain)', async () => {
+    const recheck: string[] = [];
+    const { actions, launcher, backend } = rig(bead('bw-e', APQE), false, undefined, { recheck: async (id) => void recheck.push(id) });
+    const r = await actions.verifyNow('bw-e');
+    assert.deepStrictEqual(r, { verified: true, message: 'bw-e re-checked at 2026-10-25T06:36:59Z: still waiting on you, rejected: handoff_at is from an earlier attempt' });
+    assert.deepStrictEqual([recheck, launcher.calls, launcher.prompts, backend.writes], [['bw-e'], [], [], []], 'a re-check, no session typed into or shown, no write of its own');
+  });
+
+  test('AC4: a session with nothing to re-check (session-lost, its handoff already verified) is brought forward with a prompt naming verify.reason and both timestamps; no label written', async () => {
+    const lost = bead('bw-e', { ...ENDED, metadata: { ...ENDED.metadata, dispatch_session: SESSION, handoff_at: APQE.metadata.handoff_at, verify: APQE.metadata.verify } });
+    const { actions, launcher, backend, verified } = rig(lost, false);
+    const r = await actions.verifyNow('bw-e');
+    assert.deepStrictEqual([r.verified, 'reason' in r ? r.reason : ''], [false, 'session-resumed']);
+    assert.deepStrictEqual(launcher.calls, ['show bw-e']);
+    assert.deepStrictEqual(launcher.prompts, [
+      'Verify now was requested, but your last handoff (2026-10-24T22:11:25Z) was already verified at 2026-10-25T06:36:59Z and rejected: handoff_at is from an earlier attempt. If the work is complete and committed, re-submit your handoff; otherwise say what is missing.',
+    ]);
+    assert.match(r.verified ? '' : r.message, /2026-10-25T06:36:59Z and rejected: handoff_at is from an earlier attempt/);
+    assert.deepStrictEqual([backend.writes, verified], [[], []]);
+  });
+
+  test('AC5: a never-dispatched or worktree-less bead gets the specific reason; nothing is launched', async () => {
+    const cases: [Issue, RegExp][] = [
+      [bead('bw-e', { status: 'open', labels: [], metadata: {} }), /never dispatched/],
+      [bead('bw-e', { ...APQE, metadata: { ...APQE.metadata, git_worktree_path: undefined } }), /records no git_worktree_path/],
+      [bead('bw-e', { ...APQE, labels: ['dispatch-waiting', 'hold'] }), /on hold/],
+      [bead('bw-e', { ...APQE, labels: ['dispatch-merging'] }), /merge queue/],
+    ];
+    for (const [issue, want] of cases) {
+      const { actions, launcher, backend, verified } = rig(issue, false);
+      const r = await actions.verifyNow('bw-e');
+      assert.deepStrictEqual([r.verified, 'reason' in r ? r.reason : ''], [false, 'nothing-to-verify'], String(want));
+      assert.match(r.verified ? '' : r.message, want);
+      assert.deepStrictEqual([launcher.calls, backend.writes, verified], [[], [], []], String(want));
+    }
   });
 
   test('Set aside… is allowed for a dead retrying bead the reconciler offers, and still refused for a retrying one it does not', async () => {
@@ -1273,14 +1350,16 @@ suite('DispatchActions.verifyNow (bw-rzuv.3)', () => {
     },
   };
 
-  test('a dispatch-waiting bead whose handoff postdates its verify record is verified, offered or not; one without a fresh handoff is refused (bw-bzdf)', async () => {
+  test('a dispatch-waiting bead is checked whether or not its handoff postdates its verify record (bw-bzdf; re-checked as it stands since bw-eptd.7)', async () => {
     const owed = rig(bead('bw-e', OWED), false);
-    assert.deepStrictEqual(await owed.actions.verifyNow('bw-e'), { verified: true });
+    const r1 = await owed.actions.verifyNow('bw-e');
+    assert.strictEqual(r1.verified, true);
     assert.deepStrictEqual([owed.verified, owed.backend.writes], [['bw-e'], []]);
     const stale = rig(bead('bw-e', { ...OWED, metadata: { ...OWED.metadata, handoff_at: '2026-10-24T20:00:00Z' } }), false);
-    const r = await stale.actions.verifyNow('bw-e');
-    assert.deepStrictEqual([r.verified, 'reason' in r ? r.reason : ''], [false, 'not-running']);
-    assert.deepStrictEqual(stale.verified, []);
+    const r2 = await stale.actions.verifyNow('bw-e');
+    assert.strictEqual(r2.verified, true);
+    assert.match(r2.verified ? r2.message ?? '' : '', /^bw-e re-checked at 2026-10-24T20:18:35Z: still waiting on you/);
+    assert.deepStrictEqual(stale.verified, ['bw-e']);
   });
 
   test('goes through the shared in-flight guard: two clicks at once verify once', async () => {

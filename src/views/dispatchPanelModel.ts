@@ -956,9 +956,9 @@ const OPEN_DIFF: PanelAction = { kind: 'openDiff', label: 'Open diff' };
 const VIEW_DECISION: PanelAction = { kind: 'viewDecision', label: 'View decision…' };
 
 /** `VERB_TABLE`'s entries offered in `i.state`, in the inspector's own order (its first button is primary). */
-export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean; terminal?: boolean; manualClaim?: boolean; onHold?: boolean; stalled?: boolean; verifyOwed?: boolean }): PanelAction[] {
+export function verbsOf(i: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean; terminal?: boolean; manualClaim?: boolean; onHold?: boolean; stalled?: boolean }): PanelAction[] {
   const stalled = i.stalled === true && i.endedNoHandoff !== true;
-  return VERB_TABLE.filter((v) => verbOffered(v, i.state, i.endedNoHandoff, i.terminal, i.manualClaim, i.onHold, stalled, i.verifyOwed)).map((v) => ({
+  return VERB_TABLE.filter((v) => verbOffered(v, i.state, i.endedNoHandoff, i.terminal, i.manualClaim, i.onHold, stalled)).map((v) => ({
     kind: v.kind,
     label: PANEL_LABEL[v.kind as keyof typeof PANEL_LABEL],
   }));
@@ -972,6 +972,9 @@ function insertBefore(actions: PanelAction[], kind: ActionKind, toInsert: PanelA
 
 /** View output (bw-eekp): a read-only transcript, ahead of Talk, to watch a session without bringing it forward. */
 const VIEW_OUTPUT: PanelAction = { kind: 'viewOutput', label: 'View output' };
+
+/** Verify now (bw-eptd.11), for a state whose branch below does not go through `verbsOf`: it is on every open bead. */
+const VERIFY_NOW: PanelAction = { kind: 'verifyNow', label: 'Verify now' };
 
 /**
  * Hold / Release hold (bw-eptd.5), for a state whose branch below does not already go through `verbsOf`
@@ -1001,27 +1004,28 @@ export function actionsOf(i: DispatchItem): PanelAction[] {
     case 'failed':
       return [{ kind: 'openDetails', label: 'Open handoff' }, ...verbsOf(i), VIEW_DECISION];
     case 'retrying':
-      // Nothing to do while its resumed session runs (not even Hold, bw-eptd.5: the webview menu's own Hold
-      // entry still applies there, the same pre-existing asymmetry Talk has, VERB_TABLE's own doc comment); a
-      // dead one that wrote no handoff is offered its verbs (bw-rzuv.3), and one owed a verify Verify now (bw-bzdf).
-      return i.endedNoHandoff || i.verifyOwed ? verbsOf(i) : [];
+      // Nothing to do while its resumed session runs but Verify now, which says so (bw-eptd.11) -- not even Hold
+      // (bw-eptd.5: the webview menu's own Hold entry still applies there, the same pre-existing asymmetry Talk has,
+      // VERB_TABLE's own doc comment); a dead one that wrote no handoff is offered its verbs (bw-rzuv.3), as is one
+      // owed a verify (bw-bzdf).
+      return i.endedNoHandoff || i.verifyOwed ? verbsOf(i) : [VERIFY_NOW];
     case 'verifying':
     case 'merging':
       // Talk (bw-eptd.7): the session stays alive through verify and the merge queue, so it can be talked to there too.
       return verbsOf(i);
     case 'outside':
     case 'queued':
-      return [holdAction(i)];
-    case 'cleanup-pending':
-      // Only ever a closed bead (heldStateOf): not holdable (HOLDABLE_STATES excludes it).
-      return [];
     case 'parked':
-      return [holdAction(i)];
+      return [VERIFY_NOW, holdAction(i)];
+    case 'cleanup-pending':
+      // Only ever a closed bead (heldStateOf): not holdable (HOLDABLE_STATES excludes it), nothing to verify.
+      return [];
     case 'gated': {
       const criteria = i.gates.find((g) => g.gate === 'criteria' && !g.ok);
       const label = i.gates.find((g) => g.gate === 'label' && !g.ok);
       return [
         { kind: 'openDetails', label: label ? `Resolve: ${i.gateLabels[0] ?? label.detail}` : criteria ? 'Write acceptance criteria' : 'Open details' },
+        VERIFY_NOW,
         holdAction(i),
       ];
     }
@@ -1031,9 +1035,9 @@ export function actionsOf(i: DispatchItem): PanelAction[] {
       return [...(first ? [{ kind: 'select' as const, label: `Open ${first}`, target: first }] : []), ...verbsOf(i)];
     }
     case 'draft':
-      return [{ kind: 'openDrafts', label: 'Approve in Drafts' }, holdAction(i)];
+      return [{ kind: 'openDrafts', label: 'Approve in Drafts' }, VERIFY_NOW, holdAction(i)];
     case 'deferred':
-      return [{ kind: 'openDetails', label: 'Open details' }, holdAction(i)];
+      return [{ kind: 'openDetails', label: 'Open details' }, VERIFY_NOW, holdAction(i)];
   }
 }
 

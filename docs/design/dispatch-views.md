@@ -338,8 +338,9 @@ above every other group, because a live session is blocked on it:
   (`prefixError`: at least one prefix, each the start of a command in the line), and the prompter checks again before it
   grants; a refusal shows above the button and sends nothing. Never a silent grant; **closing the tab answers nothing**.
   *Allow once* and *Deny* on the notification still answer directly.
-- **Question form (bw-kahf):** only a background session (`beadweaver.lite.sessionMode: background`) asks through the
-  broker; a terminal session, the default since bw-zfkb.2, asks in its own terminal and never reaches this group. *Answer…* on that notification, or the entry, opens an editor tab "<bead id> asks" with every
+- **Question form (bw-kahf):** only a background session asks through the broker; a terminal session asks in its own
+  terminal and never reaches this group. Since bw-eptd.7 every Lite session is a terminal (the background mode and its
+  `beadweaver.lite.sessionMode` setting are gone), so nothing reaches it from Lite. *Answer…* on that notification, or the entry, opens an editor tab "<bead id> asks" with every
   question of the ask at once: the `header` as a chip, a radio group for a single-select and checkboxes for a `multiSelect`,
   each option with its `description` and its `preview` (monospace), and an *Other* text field per question (typing in it
   clears a single-select's radio, and picking a radio clears it). *Submit answer* is checked by the extension, not the page
@@ -1279,8 +1280,8 @@ what right-clicking the same bead in the graph offers (`BEAD_MENU`, `menuFor`), 
 (`treeMenuSuffix`, applied by `rowContextValue` in `dispatchTrees.ts`) -- and each shared verb has one
 `view/item/context` entry whose `when` is `treeMenuWhen` of its `BEAD_MENU` item, verbatim (tested). A row kind can
 therefore never widen or narrow a verb: a failed bead offers the same verbs as a Needs you row, an All Issues row or a
-graph card. What stays keyed on the row kind (`^kind;`): the inline icons, Verify now (an ended Needs you row; the graph
-has no ended row to put it on, the inspector offers it) and the guard-friction row's two verbs (not a bead; its row
+graph card. What stays keyed on the row kind (`^kind;`): the inline icons (Verify now's among them, on an ended Needs you row; its
+right-click entry is a shared verb on every open bead since bw-eptd.11) and the guard-friction row's two verbs (not a bead; its row
 carries no facts, so no bead verb matches it). Set Epic Priority and Focus Epic stay sidebar-only inline icons on an
 epic row. `actionCatalogue.test.ts`'s parity suite evaluates every entry for both trees, every state (closed
 included) and every combination of the ten flags against `menuForFacts`, and checks that the rows both trees build
@@ -1671,7 +1672,8 @@ Dispatch panel's "Open diff" action now runs `beadweaver.diffBead` directly inst
 a `dispatch-running` or `dispatch-retrying` bead the reconciler offers ([Reconcile](conventions.md#reconcile-lite-bw-rzuv1)),
 shown in place of *Session lost* (and new for a dead retrying bead); `DispatchItem.endedNoHandoff`; verbs Verify now, Relaunch (running only), Talk (Connect… until bw-eptd.7),
 Set aside…, as `VERB_TABLE` rows (`endedStates`), so the inspector and the Needs You tree menus (`needsyou.ended-no-handoff`, `…-retrying`)
-come from one table. The webview context menu is keyed on state alone and lists only a verb's `states`, so it does not offer Verify now.
+come from one table. Since bw-eptd.11 Verify now is a plain `states` row on every open state, so the webview context menu
+and every sidebar row offer it too ([conventions](conventions.md), "Verify now on every open bead").
 *Label conflict* (`label-conflict`): any bead with more than one `dispatch-*` label (`DispatchItem.labelConflict`), with Open Bead.
 **Built (bw-bhmc.7):** the *Dispatch panel* shell, `beadweaver.openDispatch`: the dispatch bar, slot and
 held strips, headline, gated breakdown, the epic picker, a state-grouped bead list and the bead column

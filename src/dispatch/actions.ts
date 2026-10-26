@@ -47,7 +47,8 @@ import {
 import { ExplainCostResult, LaunchOptions, LaunchResult, OutputTarget, RelaunchResult, ShowSessionResult, SlingContext, StopBeadResult } from './launcher';
 import type { QueueGit } from './mergeQueue';
 import { createFollowUp } from './followUp';
-import { releaseHold as rederiveReleaseHold, verifyOwed } from './reconcile';
+import { releaseHold as rederiveReleaseHold } from './reconcile';
+import { recheckOutcome, verifyNowDecision } from './verifyNow';
 import { criteriaOf, Decision, decisionOf, reviewCriteriaOf } from './verify';
 import { BeadEvent } from './events';
 import { DispatchModel, sessionPresenceOf } from './model/dispatch';
@@ -58,8 +59,11 @@ export interface ActionsLauncher {
   /** `onProgress` (bw-xuhh): the launcher's own phase text, relayed as-is to the cockpit's pending-sling UI. */
   launch(id: string, context?: SlingContext, onProgress?: (phase: string) => void, opts?: LaunchOptions): Promise<LaunchResult>;
   relaunch(id: string): Promise<RelaunchResult>;
-  /** Talk (bw-eptd.7, Show session from bw-eptd.2): bring the bead's session forward, resuming it if none is live. */
-  showSession(id: string): Promise<ShowSessionResult>;
+  /**
+   * Talk (bw-eptd.7, Show session from bw-eptd.2): bring the bead's session forward, resuming it if none is live. `prompt`
+   * (bw-eptd.11): its next message, when Verify now brings forward a session it has nothing to re-check for.
+   */
+  showSession(id: string, opts?: { prompt?: string }): Promise<ShowSessionResult>;
   outputTarget(id: string): Promise<OutputTarget>;
   stop(id: string): Promise<StopBeadResult>;
   /** Explain the cost (bw-uzkw.4). Optional so a fixture exercising none of this need not implement it. */
@@ -194,7 +198,14 @@ export type RejectResult = { rejected: true; shown: boolean; message?: string } 
 export type AcceptAndDeferResult =
   | { queued: true; followUpId: string }
   | { queued: false; reason: 'reason-required' | 'no-criteria' | 'not-ready'; message: string };
-export type VerifyNowResult = { verified: true } | { verified: false; reason: 'not-running' | 'not-offered'; message: string };
+/**
+ * Verify now (bw-eptd.11): `verified` ran a verify or a re-check; a re-check's `message` says how it came out
+ * (`recheckOutcome`). Otherwise `session-working` left a live session alone, `session-resumed` brought one with nothing to
+ * re-check forward with why, and `nothing-to-verify` launched nothing; `message` is `verifyNowDecision`'s reason.
+ */
+export type VerifyNowResult =
+  | { verified: true; message?: string }
+  | { verified: false; reason: 'session-working' | 'session-resumed' | 'nothing-to-verify'; message: string };
 export type SetAsideResult =
   | { setAside: true; kind: 'later' | 'never' }
   | { setAside: false; reason: 'not-held' | 'system-owned' | 'session-live' | 'reason-required' | 'cancelled'; message: string };
@@ -576,36 +587,45 @@ export class DispatchActions {
   }
 
   /**
-   * Verify now (bw-rzuv.3): the guarded session-end path (`deps.verify`, the in-flight-guarded endSession) for a bead the reconciler
-   * offered, i.e. `dispatch-running`/`dispatch-retrying`, not live past grace, with no fresh handoff. Verify records `failed` ("no handoff")
-   * and the normal one retry resumes the session; a bead with a fresh handoff is verified. Re-reads the bead; refuses what the model
-   * does not offer (it went live, or moved on). Also verifies, whatever its label, a bead the re-read says is owed a verify
-   * (`verifyOwed`: a handoff since its last verify, bw-bzdf) -- the verify the reconciler runs once its grace is out. A bead
-   * waiting on you or ready to merge (bw-eptd.7) is re-checked as it stands, fresh handoff or not, with no session
-   * (`deps.recheck`). Writes nothing itself.
+   * Verify now (bw-rzuv.3; on every open bead since bw-eptd.11): re-reads the bead and does what `verifyNowDecision`
+   * (verifyNow.ts) says, never nothing. `recheck`: a bead waiting on you or ready to merge (bw-eptd.7) is re-checked as it
+   * stands, fresh handoff or not, with no session (`deps.recheck`), and the result is put in words from the re-read
+   * (`recheckOutcome`). `verify`: the guarded session-end path (`deps.verify`) for a bead owed a verify (`verifyOwed`,
+   * bw-bzdf) or one the reconciler found ended without a handoff. `working`: a live session mid-work is left alone
+   * (nothing typed, focused or restarted). `resume`: a session with nothing to re-check is brought forward with a first
+   * prompt saying why; no label changes, only the `verify-now` event. `none`: the reason, nothing launched.
    */
   async verifyNow(id: string): Promise<VerifyNowResult> {
     const prompted = this.promptedNow(id);
     const before = await this.deps.backend.show(id);
-    const labels = before.labels ?? [];
-    if (isHeld(before)) {
-      return { verified: false, reason: 'not-offered', message: `${id} is held: release the hold first` };
-    }
-    if (this.deps.recheck && before.status !== 'closed' && (waitingLabelOf(before) !== undefined || labels.includes(LABEL_NEEDS_MERGE))) {
-      await this.stamp(id, 'verify-now', prompted);
-      try {
-        await this.deps.recheck(id);
-      } finally {
-        this.deps.refresh();
+    const d = verifyNowDecision(before, this.deps.model()?.items.find((i) => i.id === id));
+    switch (d.kind) {
+      case 'working':
+        return { verified: false, reason: 'session-working', message: d.reason };
+      case 'none':
+        return { verified: false, reason: 'nothing-to-verify', message: d.reason };
+      case 'recheck': {
+        // Without a re-check wired, such a bead is verified through `verify` instead (`recheck`'s own contract).
+        const run = this.deps.recheck ?? this.deps.verify;
+        await this.stamp(id, 'verify-now', prompted);
+        try {
+          await run(id);
+        } finally {
+          this.deps.refresh();
+        }
+        return { verified: true, message: recheckOutcome(await this.deps.backend.show(id)) };
       }
-      return { verified: true };
-    }
-    const owed = verifyOwed(before);
-    if (!owed && !labels.includes(LABEL_RUNNING) && !labels.includes(LABEL_RETRYING)) {
-      return { verified: false, reason: 'not-running', message: `${id} is not dispatch-running or dispatch-retrying any more and has no handoff since its last verify, so there is nothing to verify` };
-    }
-    if (!owed && this.deps.model()?.items.find((i) => i.id === id)?.endedNoHandoff !== true) {
-      return { verified: false, reason: 'not-offered', message: `${id} is not offered: it has a live session, is still starting, or the reconciler has not yet found it ended` };
+      case 'resume': {
+        const shown = await this.deps.launcher.showSession(id, { prompt: d.prompt });
+        if (!shown.shown) {
+          return { verified: false, reason: 'nothing-to-verify', message: `${id} has nothing new to verify, and its session could not be brought forward: ${shown.message}` };
+        }
+        await this.stamp(id, 'verify-now', prompted);
+        this.deps.refresh();
+        return { verified: false, reason: 'session-resumed', message: d.reason };
+      }
+      case 'verify':
+        break;
     }
     await this.stamp(id, 'verify-now', prompted);
     try {
