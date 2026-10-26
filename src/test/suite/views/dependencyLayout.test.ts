@@ -354,6 +354,119 @@ suite('layoutBeadRows: one row per epic, own-epic columns (bw-uczr.18)', () => {
   });
 });
 
+// bw-uczr.19: "Rows, shared axis": the same rows, but a bead's column is its depth across the whole folded
+// dependency map, so a blocker is always left of what waits on it, across epics too; a bead with a line to
+// another epic has a fixed column and does not join the wrap grid.
+suite('layoutBeadRows: shared axis, one column axis across every row (bw-uczr.19)', () => {
+  async function folded() {
+    const { groups, beads, edges } = scenario();
+    const f = foldChains(beads, edges, { neverFold: () => false });
+    const layout = await layoutBeadRows(groups, f.beads, f.edges, 'shared');
+    return { groups, beads: f.beads, edges: f.edges, chains: f.chains, layout };
+  }
+
+  /** Each node's depth along every edge, worked out here independently of the layout. */
+  function depths(edges: readonly { from: string; to: string }[]): Map<string, number> {
+    const preds = new Map<string, string[]>();
+    for (const e of edges) preds.set(e.to, [...(preds.get(e.to) ?? []), e.from]);
+    const memo = new Map<string, number>();
+    const depth = (id: string): number => memo.get(id) ?? (memo.set(id, Math.max(0, ...(preds.get(id) ?? []).map((p) => 1 + depth(p)))), memo.get(id)!);
+    for (const e of edges) [e.from, e.to].forEach(depth);
+    return memo;
+  }
+
+  test('shared axis: every edge runs left to right, across epics too', async () => {
+    const { beads, edges, layout } = await folded();
+    const epicOf = new Map(beads.map((b) => [b.id, b.epic]));
+    assert.ok(edges.some((e) => epicOf.get(e.from) !== epicOf.get(e.to)), 'premise: the fixture has cross-epic edges');
+    const nodeAt = new Map(layout.nodes.map((n) => [n.id, n]));
+    for (const e of edges) {
+      const [from, to] = [nodeAt.get(e.from)!, nodeAt.get(e.to)!];
+      assert.ok(from.x + from.w <= to.x, `${e.from} (x=${from.x}) is not left of ${e.to} (x=${to.x})`);
+    }
+  });
+
+  test('shared axis: a column sits at the same x in every row', async () => {
+    const { edges, layout } = await folded();
+    const depth = depths(edges);
+    const xs = new Map<number, Set<number>>();
+    for (const n of layout.nodes) {
+      const d = depth.get(n.id);
+      if (d !== undefined) xs.set(d, new Set([...(xs.get(d) ?? []), n.x]));
+    }
+    for (const [d, at] of xs) assert.strictEqual(at.size, 1, `column ${d} sits at x ${[...at].join(', ')}`);
+  });
+
+  test('shared axis: rows run top to bottom in the groups order, each as wide as the widest', async () => {
+    const { groups, beads, layout } = await folded();
+    const owned = new Set(beads.map((b) => b.epic));
+    assert.deepStrictEqual(
+      [...layout.groups].sort((a, b) => a.y - b.y).map((g) => g.id),
+      groups.filter((g) => owned.has(g.id)).map((g) => g.id),
+    );
+    for (let i = 1; i < layout.groups.length; i++) assert.ok(layout.groups[i].y >= layout.groups[i - 1].y + layout.groups[i - 1].h);
+    assert.strictEqual(new Set(layout.groups.map((g) => g.w)).size, 1);
+  });
+
+  test('shared axis: a folded chain occupies one column', async () => {
+    const { edges, chains, layout } = await folded();
+    assert.ok(chains.length > 0, 'premise: the Release ladder folds');
+    assert.ok(chains.some((c) => c.steps >= 4 && edges.some((e) => e.from === c.id || e.to === c.id)), 'premise: a linked chain folds');
+    const nodeAt = new Map(layout.nodes.map((n) => [n.id, n]));
+    const depth = depths(edges);
+    const columnLefts = [...new Set(layout.nodes.filter((n) => depth.has(n.id)).map((n) => n.x))].sort((a, b) => a - b);
+    for (const c of chains) assert.strictEqual(nodeAt.get(c.id)!.w, BEAD_NODE_W, `${c.id} is wider than one card`);
+    // Column k is exactly depth k over the folded map: a chain of N steps takes one column, not N, and every
+    // bead after it is one column further, not N.
+    for (const [id, d] of depth) assert.strictEqual(columnLefts.indexOf(nodeAt.get(id)!.x), d, `${id} at depth ${d} is not in column ${d}`);
+  });
+
+  test('shared axis: a bead with a line to another epic has a fixed column and is not in the wrap grid', async () => {
+    const groups: LayoutGroup[] = [{ id: 'e1', title: 'One' }, { id: 'e2', title: 'Two' }];
+    const beads = [
+      { id: 'a1', epic: 'e1' },
+      { id: 'a2', epic: 'e1' },
+      { id: 'a3', epic: 'e1' },
+      { id: 's', epic: 'e2' },
+      { id: 'x', epic: 'e2' },
+      ...Array.from({ length: 6 }, (_, j) => ({ id: `g${j}`, epic: 'e2' })),
+    ];
+    // s blocks a1 in the other epic; x waits on a2 in the other epic. Neither has an in-epic neighbour, so
+    // "Own epic" puts both in e2's grid; here s is column 0, a1..a3 columns 1..3 and x column 3.
+    const edges = [{ from: 's', to: 'a1' }, { from: 'a1', to: 'a2' }, { from: 'a2', to: 'a3' }, { from: 'a2', to: 'x' }];
+    const own = await layoutBeadRows(groups, beads, edges);
+    const shared = await layoutBeadRows(groups, beads, edges, 'shared');
+    const [ownAt, at] = [new Map(own.nodes.map((n) => [n.id, n])), new Map(shared.nodes.map((n) => [n.id, n]))];
+    assert.ok(ownAt.get('s')!.y === ownAt.get('g0')!.y || ownAt.get('x')!.y === ownAt.get('g0')!.y, 'premise: Own epic puts them in the grid');
+
+    assert.strictEqual(at.get('x')!.x, at.get('a3')!.x, 'x is not in column 3 with a3');
+    assert.ok(at.get('s')!.x + BEAD_NODE_W <= at.get('a1')!.x, 's is not left of a1');
+    for (let j = 0; j < 6; j++) {
+      const g = at.get(`g${j}`)!;
+      assert.ok(g.x > at.get('x')!.x, `g${j} sits before x: x is in the grid`);
+    }
+    const grid = shared.nodes.filter((n) => n.id.startsWith('g'));
+    const perRow = new Map<number, number>();
+    for (const n of grid) perRow.set(n.y, (perRow.get(n.y) ?? 0) + 1);
+    assert.deepStrictEqual([...perRow.values()], [ROW_GRID_COLS, 2], 'only the six unlinked beads wrap');
+    assertNoOverlaps(shared.nodes);
+  });
+
+  test('shared axis: every line lands on its two bead boxes and stays orthogonal', async () => {
+    const { edges, layout } = await folded();
+    const nodeAt = new Map(layout.nodes.map((n) => [n.id, n]));
+    assert.strictEqual(layout.edges.length, edges.length);
+    for (const e of layout.edges) {
+      assert.ok(onBox(e.points[0], nodeAt.get(e.from)!) && onBox(e.points[e.points.length - 1], nodeAt.get(e.to)!), `${e.from}>${e.to} does not land on its beads`);
+      for (let i = 1; i < e.points.length; i++) {
+        const [a, b] = [e.points[i - 1], e.points[i]];
+        assert.ok(a.x === b.x || a.y === b.y, `${e.from}>${e.to} has a diagonal segment`);
+      }
+    }
+    assertNoOverlaps(layout.nodes);
+  });
+});
+
 // A marker string unique to elkjs's bundled source (its Java-package-derived identifiers), absent from
 // dist/extension.js and present in dist/webview/dependencyLayout.js once `npm run compile` has run.
 const ELK_MARKER = 'org.eclipse.elk';

@@ -99,12 +99,11 @@ const noop = (): void => {};
 
 type BeadsLayoutMode = 'current' | 'own' | 'shared';
 
-/** The beads level's layout toggle (bw-uczr.18), kept until the human picks one after the demo (bw-uczr.21).
- * "Shared" stays disabled until its own layout lands (bw-uczr.19). */
+/** The beads level's layout toggle (bw-uczr.18), kept until the human picks one after the demo (bw-uczr.21). */
 const BEADS_LAYOUT_MODES: { id: BeadsLayoutMode; label: string; title: string }[] = [
   { id: 'current', label: 'Current', title: 'Epic boxes placed by the dependencies between them' },
   { id: 'own', label: 'Own epic', title: 'One row per epic, in epic-list order; columns follow the dependencies inside each epic' },
-  { id: 'shared', label: 'Shared', title: 'One row per epic on one shared column axis (not built yet)' },
+  { id: 'shared', label: 'Shared', title: 'One row per epic on one shared column axis: a blocker is always left of what waits on it, across epics too' },
 ];
 
 /** The rendered width of a group header (graph.tsx's `LaneHead`, same `.lane-head` markup and CSS), measured
@@ -261,7 +260,7 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
     // Each group's box is laid out at least as wide as its header as actually rendered (bw-uczr.15).
     const measured = g.map((grp) => ({ ...grp, headWidth: headWidthOf(rootRef.current, grp.title, laneMeta(grp.head)) }));
     loadDependencyLayout()
-      .then((mod) => (layoutMode === 'current' ? mod.layoutBeads : mod.layoutBeadRows)(measured, folded.beads, folded.edges))
+      .then((mod) => (layoutMode === 'current' ? mod.layoutBeads(measured, folded.beads, folded.edges) : mod.layoutBeadRows(measured, folded.beads, folded.edges, layoutMode)))
       .then((l) => {
         if (!cancelled) {
           setBeadsLayout(l);
@@ -320,7 +319,6 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
                 type="button"
                 class={layoutMode === m.id ? 'active' : ''}
                 aria-pressed={layoutMode === m.id}
-                disabled={m.id === 'shared'}
                 title={m.title}
                 onClick={() => setLayoutMode(m.id)}
               >

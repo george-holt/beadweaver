@@ -2025,14 +2025,26 @@ demo (bw-uczr.21).
   top or bottom border, and `stubLabelPlacement` puts that label in the gap between rows (below a bottom cut,
   above a top one); `DepBeadEdges` stacks labels that would overprint at one border (several lines leaving one
   bead) a line further out. Stubs at rest and the full path on hover or selection are unchanged (bw-gkqm).
-- **Shared** (disabled until bw-uczr.19): the same rows on one column axis across epics.
+- **Shared** (bw-uczr.19) is `layoutBeadRows(..., 'shared')`: the same rows, but a bead's column is its depth
+  across the whole folded dependency map, other epics' lines included, and each column sits at one x in every
+  row, so a blocker is always left of what waits on it, across epics too. A folded chain is one node, so it
+  counts as one column: the axis means order, not exact depth. A bead with any line to another epic has a
+  fixed column and never joins the wrap grid (a grid bead after the last column could land right of a bead
+  that waits on it); only beads with no line at all wrap. Each row is still its own ELK run with its own
+  in-epic lines, pinned to its global columns; `sharedColumnLefts` then sets each column's x to the furthest
+  right any row needs it, keeping every row's own gap before it, and `moveColumns` maps each row onto that
+  axis with a monotone piecewise-linear map of x (each column's card span to the shared one), so in-row lines
+  stay orthogonal. Rows that start several columns in leave empty space on their left: on the complex fixture
+  Shared is wider than Own epic (the spike measured 3,328px against 2,392px).
 
 **Why per-row ELK runs and our own router (spike bw-uczr.17, `scripts/spike/elk-rows/README.md`).** One ELK run
 over every row (root `DOWN`, containers `RIGHT`, `INCLUDE_CHILDREN`) ignores each container's own direction and
 lays every row's beads top to bottom: 44 beads off their column on the complex fixture, 8,150px wide. Per-row
 runs were clean on every measure (0 misplaced lines, 0 rows out of order, 0 beads off column) and 2,392px wide
 in own-epic mode, a third of Current's 7,236px. `separateConnectedComponents: false` is required: without it
-ELK packs each connected component on its own and a partition only holds inside its component.
+ELK packs each connected component on its own and a partition only holds inside its component. The shared axis
+has to be enforced outside ELK: ELK widens each layer gap by the line slots that row needs, so a column's x
+drifts from row to row even with every column present; hence the x map rather than filler nodes.
 
 A line whose two beads sit in different groups is drawn darker and
 thicker (`.dep-edge.cross`), not just dashed, so the distinction survives without colour. Selecting a bead

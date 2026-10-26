@@ -1,4 +1,4 @@
-import type { BeadLayout, EpicLayout, LayoutBead, LayoutGroup } from '../../src/views/dependencyLayout';
+import type { BeadLayout, EpicLayout, LayoutBead, LayoutGroup, RowAxis } from '../../src/views/dependencyLayout';
 
 /**
  * Lazily loads the elkjs-backed layout adapter (`src/views/dependencyLayout.ts`, bw-uczr.2) as its own
@@ -20,8 +20,8 @@ const SELF_SCRIPT = document.currentScript as HTMLScriptElement | null;
 export interface DependencyLayoutModule {
   layoutEpics: <E extends { from: string; to: string }>(groups: readonly LayoutGroup[], edges: readonly E[]) => Promise<EpicLayout<E>>;
   layoutBeads: <E extends { from: string; to: string }>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[]) => Promise<BeadLayout<E>>;
-  /** The beads level as epic rows, "Rows, own epic" (bw-uczr.18). */
-  layoutBeadRows: <E extends { from: string; to: string }>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[]) => Promise<BeadLayout<E>>;
+  /** The beads level as epic rows, "Rows, own epic" (bw-uczr.18) or, with `axis` 'shared', "Rows, shared axis" (bw-uczr.19). */
+  layoutBeadRows: <E extends { from: string; to: string }>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[], axis?: RowAxis) => Promise<BeadLayout<E>>;
 }
 
 declare global {

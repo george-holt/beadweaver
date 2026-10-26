@@ -225,6 +225,10 @@ export async function layoutBeads<E extends LayoutEdge>(
   };
 }
 
+/** Which dependencies set a row's columns: `own`, those inside the bead's own epic (bw-uczr.18); `shared`, every
+ * one, so a column means the same depth in every row (bw-uczr.19). */
+export type RowAxis = 'own' | 'shared';
+
 /** How many beads with no blocker and no dependent inside their own epic sit side by side in a row's grid. */
 export const ROW_GRID_COLS = 4;
 /** The gap between two epic rows: it holds the cross-epic lines' horizontal runs and their stub labels. */
@@ -240,26 +244,41 @@ const ROW_COLUMN_GAP = 26 * GRAPH_SCALE;
  * one flat ELK run per row, columns pinned with partitions, stacked here; the lines between rows are routed
  * here too ({@link routeBetweenRows}), since one ELK run over every row ignores each row's own direction under
  * INCLUDE_CHILDREN. Returns the same shape as {@link layoutBeads}, so the view draws either.
+ *
+ * With `axis` 'shared' ("Rows, shared axis", bw-uczr.19), a bead's column is its depth across every dependency,
+ * other epics' included, and each column sits at one x in every row ({@link sharedColumnLefts}), so a blocker
+ * is always left of what waits on it. A folded chain is one node, so it counts as one column: the axis means
+ * order, not exact depth. A bead with a line to another epic is on the axis, never in the grid.
  */
-export async function layoutBeadRows<E extends LayoutEdge>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[]): Promise<BeadLayout<E>> {
+export async function layoutBeadRows<E extends LayoutEdge>(
+  groups: readonly LayoutGroup[],
+  beads: readonly LayoutBead[],
+  edges: readonly E[],
+  axis: RowAxis = 'own',
+): Promise<BeadLayout<E>> {
   const epicOf = new Map(beads.map((b) => [b.id, b.epic]));
-  const inEpic = edges.map((edge, index) => ({ edge, index })).filter(({ edge }) => epicOf.get(edge.from) === epicOf.get(edge.to));
-  const onAxis = new Set(inEpic.flatMap(({ edge }) => [edge.from, edge.to]));
-  const column = longestPath(inEpic.map(({ edge }) => edge));
+  const indexed = edges.map((edge, index) => ({ edge, index }));
+  const inEpic = indexed.filter(({ edge }) => epicOf.get(edge.from) === epicOf.get(edge.to));
+  // Shared: a bead with a line to another epic has a fixed column too, so it never wraps into the grid, where it
+  // could land right of a bead that waits on it.
+  const axisEdges = (axis === 'shared' ? indexed : inEpic).map(({ edge }) => edge);
+  const onAxis = new Set(axisEdges.flatMap((edge) => [edge.from, edge.to]));
+  const column = longestPath(axisEdges);
   const rows = groups
     .map((grp) => ({ grp, list: beads.filter((b) => b.epic === grp.id) }))
     .filter((r) => r.list.length > 0);
 
-  const laid = await Promise.all(
+  const axes = await Promise.all(
     rows.map(({ grp, list }) =>
-      layoutRow(
+      layoutRowAxis(
         list.filter((b) => onAxis.has(b.id)),
-        list.filter((b) => !onAxis.has(b.id)),
         inEpic.filter(({ edge }) => epicOf.get(edge.from) === grp.id),
         column,
       ),
     ),
   );
+  const lefts = axis === 'shared' ? sharedColumnLefts(axes) : undefined;
+  const laid = axes.map((a, i) => placeRowGrid(lefts ? moveColumns(a, lefts) : a, rows[i].list.filter((b) => !onAxis.has(b.id))));
   const width = Math.max(0, ...laid.map((l) => l.width), ...rows.map((r) => minGroupWidth(r.grp)));
 
   const p = CLUSTER_PAD;
@@ -314,17 +333,22 @@ function longestPath(edges: readonly LayoutEdge[]): Map<string, number> {
   return depth;
 }
 
-/** One epic row in its own coordinates, its header and padding included: the beads on its dependency axis
- * laid out by ELK, each pinned to its column, then the rest in a grid after the last column. */
-async function layoutRow<E extends LayoutEdge>(
+/** One epic row's dependency axis in the row's own coordinates, its header and padding included; `colX` is each
+ * column's left x, keyed by the column number the beads were pinned to. */
+interface RowAxisLayout extends ClusterLayout {
+  colX: Map<number, number>;
+}
+
+/** The beads on one row's dependency axis, laid out by ELK, each pinned to its column. */
+async function layoutRowAxis<E extends LayoutEdge>(
   axis: readonly LayoutBead[],
-  grid: readonly LayoutBead[],
   edges: readonly { edge: E; index: number }[],
   column: ReadonlyMap<string, number>,
-): Promise<ClusterLayout> {
+): Promise<RowAxisLayout> {
   let [width, height] = [2 * GROUP_HEAD_X, GROUP_PAD_TOP + 10 * GRAPH_SCALE];
   const nodes: Box[] = [];
   const points = new Map<number, Pt[]>();
+  const colX = new Map<number, number>();
   if (axis.length > 0) {
     const g = await new ELK().layout({
       id: 'row',
@@ -344,9 +368,70 @@ async function layoutRow<E extends LayoutEdge>(
     [width, height] = [Math.round(g.width!), Math.round(g.height!)];
     for (const c of g.children ?? []) nodes.push({ id: c.id, x: Math.round(c.x!), y: Math.round(c.y!), w: BEAD_NODE_W, h: BEAD_NODE_H });
     for (const e of g.edges ?? []) points.set(Number(e.id), sectionPoints(e));
+    for (const n of nodes) {
+      const c = column.get(n.id) ?? 0;
+      colX.set(c, Math.min(colX.get(c) ?? Infinity, n.x));
+    }
   }
+  return { width, height, groups: [], nodes, points, colX };
+}
+
+/**
+ * The shared axis (bw-uczr.19): each column's left x, the same in every row. ELK widens a row's column gap by
+ * the line slots that row needs, so a column's x drifts from row to row (spike bw-uczr.17's finding); each
+ * column here sits as far right as any row needs it, keeping every row's own gap before it at least.
+ */
+function sharedColumnLefts(rows: readonly RowAxisLayout[]): Map<number, number> {
+  const lefts = new Map<number, number>();
+  const columns = [...new Set(rows.flatMap((r) => [...r.colX.keys()]))].sort((a, b) => a - b);
+  columns.forEach((c, k) => {
+    let x = k === 0 ? GROUP_HEAD_X : lefts.get(columns[k - 1])! + BEAD_NODE_W + ROW_COLUMN_GAP;
+    for (const r of rows) {
+      const at = r.colX.get(c);
+      if (at === undefined) continue;
+      const before = [...r.colX.keys()].filter((p) => p < c);
+      const p = before.length > 0 ? Math.max(...before) : undefined;
+      x = Math.max(x, p === undefined ? at : lefts.get(p)! + at - r.colX.get(p)!);
+    }
+    lefts.set(c, x);
+  });
+  return lefts;
+}
+
+/** One row moved onto the shared axis by a monotone piecewise-linear map of x taking each of its columns'
+ * [left, left + card width] to the shared one: orthogonal lines stay orthogonal, and nothing moves on y. */
+function moveColumns(row: RowAxisLayout, lefts: ReadonlyMap<number, number>): RowAxisLayout {
+  const knots: [number, number][] = [...row.colX.keys()]
+    .sort((a, b) => a - b)
+    .flatMap((c): [number, number][] => [
+      [row.colX.get(c)!, lefts.get(c)!],
+      [row.colX.get(c)! + BEAD_NODE_W, lefts.get(c)! + BEAD_NODE_W],
+    ]);
+  if (knots.length === 0) return row;
+  const map = (x: number): number => {
+    if (x <= knots[0][0]) return x + knots[0][1] - knots[0][0];
+    for (let k = 1; k < knots.length; k++) {
+      const [[x0, y0], [x1, y1]] = [knots[k - 1], knots[k]];
+      if (x <= x1) return Math.round(x1 === x0 ? y1 : y0 + ((x - x0) * (y1 - y0)) / (x1 - x0));
+    }
+    const [xl, yl] = knots[knots.length - 1];
+    return x + yl - xl;
+  };
+  return {
+    ...row,
+    width: map(row.width),
+    nodes: row.nodes.map((n) => ({ ...n, x: map(n.x) })),
+    points: new Map([...row.points].map(([i, pts]) => [i, pts.map((q) => ({ x: map(q.x), y: q.y }))])),
+    colX: new Map([...row.colX.keys()].map((c) => [c, lefts.get(c)!])),
+  };
+}
+
+/** One epic row complete: its axis, then the beads off it in a grid ROW_GRID_COLS wide after the last column. */
+function placeRowGrid(row: RowAxisLayout, grid: readonly LayoutBead[]): ClusterLayout {
+  let { width, height } = row;
+  const nodes = [...row.nodes];
   if (grid.length > 0) {
-    const x0 = axis.length > 0 ? width - GROUP_HEAD_X + ROW_COLUMN_GAP : GROUP_HEAD_X;
+    const x0 = row.nodes.length > 0 ? width - GROUP_HEAD_X + ROW_COLUMN_GAP : GROUP_HEAD_X;
     const rowGap = 8 * GRAPH_SCALE;
     grid.forEach((b, k) => {
       const [col, line] = [k % ROW_GRID_COLS, Math.floor(k / ROW_GRID_COLS)];
@@ -357,7 +442,7 @@ async function layoutRow<E extends LayoutEdge>(
     width = x0 + cols * BEAD_NODE_W + (cols - 1) * ROW_COLUMN_GAP + GROUP_HEAD_X;
     height = Math.max(height, GROUP_PAD_TOP + lines * BEAD_NODE_H + (lines - 1) * rowGap + 10 * GRAPH_SCALE);
   }
-  return { width, height, groups: [], nodes, points };
+  return { width, height, groups: [], nodes, points: row.points };
 }
 
 /**
