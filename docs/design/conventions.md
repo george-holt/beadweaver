@@ -639,10 +639,25 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   (`{id}` and `{session}` substituted; `{permissions}` for the [permission flags](#permissions-bw-napf)) and runs the same way, in the bead's terminal.
 - **When the process exits** (any exit code, or failing to start), the registry reports the session
   ended — no shell integration or closed terminal is involved. The extension then **pushes the bead
-  branch to origin** (`git push -u origin bead/<id>` from the worktree, never forced; a repo with no
+  branch to origin** ([Bead branch pushes](#bead-branch-pushes-bw-rkyk); a repo with no
   `origin` skips the push, same as the merge queue's own push, [decision](../decisions/archive/product.md#a-repo-with-no-origin-remote-skips-the-session-exit-push-too-no-warning-2026-10-11-bw-hfhc);
   any other failed push is shown as a warning and does not skip verify) and then runs [verify](#verify).
   The branch is pushed after every session exit. Every session runs in the bead's terminal; *Relaunch* of a session-lost bead opens a new one.
+- **Bead branch pushes (bw-rkyk).** <a id="bead-branch-pushes-bw-rkyk"></a> A bead branch is updated by a local
+  rebase, never by merging `main` into it (the queue replays each commit onto `main`, so a merge commit's conflict
+  comes back), and a plain push of an already-pushed, rebased branch is rejected non-fast-forward on every later
+  handoff. So the push ([branchPush.ts](../../src/dispatch/branchPush.ts) `pushBeadBranch`) is a leased force-push
+  pinned to the tip the dispatcher last pushed, recorded on the bead as `git_pushed_commit`:
+  `git push -u --force-with-lease=refs/heads/bead/<id>:<git_pushed_commit> origin refs/heads/bead/<id>:refs/heads/bead/<id>`.
+  Origin then follows the rebase, and a branch someone else pushed to is refused ("someone else pushed to it, so it
+  was not overwritten", shown as the push warning) rather than overwritten. The first push, with nothing recorded,
+  is a plain push. A bead pushed before `git_pushed_commit` existed leases on origin's current tip only when the
+  local branch once pointed there (its reflog); otherwise its push is plain, and is rejected if origin diverged. The
+  lease is pinned to a recorded sha, never a bare `--force-with-lease`, because any fetch moves
+  `origin/bead/<id>` and voids a bare lease. Only the extension host pushes this way: no Claude session may
+  force-push at all (the deny list and the forbidden-actions guard still refuse every force), and no other source
+  path forces a push (`src/test/integration/noForcePush.test.ts`). *Why* this narrowing of "never force-push":
+  [Git profile](../decisions.md#git-profile-autonomous-local-2026-10-01-bw-c5g), refined 2026-10-26.
 - **The handoff script travels with the extension, not the repo (bw-rdcs.16; supersedes bw-mgcq).** A worktree of
   any repo other than Beadweaver has no `scripts/dispatch/handoff.js`, so the launch resolves the script inside the
   running extension (`<extension>/scripts/dispatch/handoff.js`, packaged by the `!scripts/dispatch/handoff.js` line
@@ -1562,6 +1577,13 @@ the extension would show that right after the toast saying it merged ([decision]
 0. **`[review]` approval.** A bead whose `[review]` criteria are not all listed in `review_approval` (the Merge verbs record it)
    goes straight to `dispatch-waiting` (`checks-failed`) with a `failure_reason` naming the unapproved criteria; nothing is squashed. This
    covers a bead labelled `dispatch-merging` by any other route.
+
+   **Origin's copy of the branch (bw-rkyk).** The squash is of the *local* branch, so before anything else the queue
+   reads origin's `bead/<id>` (`QueueGit.originBranch`): absent, or *contained* -- its tip is the local tip, an
+   ancestor of it, or a tip the local branch once had (its reflog: a rebase, the queue's own included, leaves the
+   old tip there) -- goes on. Anything else means someone else pushed to it: the bead goes to Stuck
+   (`dispatch-waiting`, `checks-failed`) with a `failure_reason` naming both tips and the `git log local..origin` to
+   compare them; nothing is squashed or deleted. The batch queue skips such a bead the same way.
 1. **Re-check against current main, always.** The refinery check ([Verify](#verify): `checkBead`, the same four
    checks in a fresh checkout rebased on current `main`) runs again whatever verify said before. Rebased onto a
    freshly fetched `origin/main` when the repo has an origin, same reason as step 2 below -- never local `main`
@@ -1616,7 +1638,10 @@ the extension would show that right after the toast saying it merged ([decision]
    rewritten to the twin's hash (326 of them). This was a one-off exception, not a precedent: rewriting pushed
    `main` stays forbidden, and nothing writes `merged_commit_before_rewrite`.
 4. **Clean up, after the confirmation.** The bead's worktree (`git_worktree_path`) is removed, then `bead/<id>` is
-   deleted locally (`-D`: a squashed branch is not reachable) and on `origin`. If either fails the *closed* bead gets
+   deleted on `origin` and then locally (`-D`: a squashed branch is not reachable). Origin's copy is deleted only
+   after the same check as step 0 (contained), or, with no local branch left, when its tip is on `main`; the delete
+   is leased on the tip just checked, so a push landing in between survives (bw-rkyk). A squash-merged branch's tip
+   is never on `main`, so "reachable from main" alone could never clear one. If either fails the *closed* bead gets
    `dispatch-cleanup-pending` and Needs You lists it.
 
 **Lead time, captured before the branch disappears (bw-bnak).** A squash leaves no trace on `main` of how long the

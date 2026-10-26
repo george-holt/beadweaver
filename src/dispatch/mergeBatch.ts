@@ -18,7 +18,7 @@
 
 import { Issue } from '../backend/types';
 import { LABEL_CLEANUP_PENDING, LABEL_MERGING, markWaiting, META_FAILURE_REASON, META_MERGED_COMMIT, META_REVIEW_APPROVAL, unapprovedReviewCriteria } from './conventions';
-import { QueueBackend, QueueGit, QueueOutcome } from './mergeQueue';
+import { divergedReason, QueueBackend, QueueGit, QueueOutcome } from './mergeQueue';
 import { checkBead, reviewCriteriaOf, VerifyWorkspace } from './verify';
 import { RunTag, runLogEnv } from './verifyWorkspace';
 
@@ -41,7 +41,7 @@ export type ChainLandResult = { ok: true; warning?: string } | { ok: false; reas
  * (src/test/fakes/fakeRepo.ts) held to the real adapter (`gitBatchGit`, mergeGit.ts) by
  * src/test/contracts/batchGit.contract.ts. Cleanup and the already-landed check are the live queue's own.
  */
-export interface BatchGit extends Pick<QueueGit, 'isOnMain' | 'removeWorktree' | 'removeBranch'> {
+export interface BatchGit extends Pick<QueueGit, 'isOnMain' | 'removeWorktree' | 'removeBranch' | 'originBranch'> {
   /** origin's main tip, freshly fetched (local main when there is no origin); ok:false naming the fetch when it fails. */
   mainBase(): Promise<{ ok: true; sha: string } | { ok: false; reason: string }>;
   /** A staging chain starting at `base`. */
@@ -197,6 +197,11 @@ export class MergeBatch {
           continue;
         }
         const branch = text(meta.git_branch) || `bead/${id}`;
+        const origin = await git.originBranch(branch); // bw-rkyk: never squash over someone else's push
+        if (origin.kind === 'diverged') {
+          outcomes.push(await this.stuck(issue, divergedReason(id, branch, origin)));
+          continue;
+        }
         const summary = text(meta.summary);
         candidates.push({ id, branch, message: `${issue.title} (${id})${summary === '' ? '' : `\n\n${summary}`}` });
       } catch (e) {

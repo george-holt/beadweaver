@@ -38,11 +38,17 @@ either.** Finished work ends at **Ready to merge** (`dispatch-needs-merge`) and 
 records `merged_commit` and closes the bead. This applies to manual `/bead` sessions exactly
 as to dispatched ones (Gas Town's rule).
 
-**Forbidden regardless of profile, no exception, ever:**
-- force-pushing (`git push --force`, `--force-with-lease`) to any branch
+**Forbidden regardless of profile:**
+- force-pushing (`git push --force`, `--force-with-lease`, a `+` refspec) to any branch from a Claude
+  session. The one exception is the dispatcher's own handoff push of a bead branch, in the extension
+  host: a lease pinned to the sha it last pushed
+  ([decision](docs/decisions.md#git-profile-autonomous-local-2026-10-01-bw-c5g), refined bw-rkyk;
+  [conventions](docs/design/conventions.md#bead-branch-pushes-bw-rkyk))
 - rewriting history already pushed to `main`
 - deleting a remote branch ref without first confirming, per branch, that its tip commit is
-  reachable from `main` (`git merge-base --is-ancestor <branch> main`)
+  reachable from `main` (`git merge-base --is-ancestor <branch> main`). The merge queue's one
+  exception: it deletes origin's `bead/<id>` when that tip is the local tip it squashed, an ancestor
+  of it, or a past tip of the local branch (same decision)
 - changing the GitHub repo's visibility, or publishing the extension anywhere (VS Code
   Marketplace, Open VSX, a GitHub release), unless the user explicitly asks in the current
   conversation — the repo stays private

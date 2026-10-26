@@ -91,6 +91,29 @@ export function realWorld(): BatchContractWorld {
       git(dir, 'push', '-q', '-u', 'origin', `bead/${id}`);
       return { branch: `bead/${id}`, dir };
     },
+    commitBranch: (branch, file, content = file) => commitIn(path.join(repo, '.beads', 'worktrees', branch.replace(/^bead\//, '')), file, content),
+    rewriteBranch(branch, file) {
+      const dir = path.join(repo, '.beads', 'worktrees', branch.replace(/^bead\//, ''));
+      git(dir, 'reset', '-q', '--hard', 'HEAD~1');
+      return commitIn(dir, file, file);
+    },
+    pushToOriginBranch(branch, file) {
+      const side = fs.mkdtempSync(path.join(root, 'side-'));
+      git(root, 'clone', '-q', '-b', branch, origin, side);
+      git(side, 'config', 'user.name', 'T');
+      git(side, 'config', 'user.email', 't@example.com');
+      git(side, 'config', 'commit.gpgsign', 'false');
+      const sha = commitIn(side, file, file);
+      git(side, 'push', '-q', 'origin', branch);
+      return sha;
+    },
+    originBranchTip(branch) {
+      try {
+        return execFileSync('git', ['rev-parse', '--verify', '-q', `refs/heads/${branch}`], { cwd: origin, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+      } catch {
+        return '';
+      }
+    },
     commitMain(file, content = file) {
       const sha = commitIn(repo, file, content);
       git(repo, 'push', '-q', 'origin', 'main');

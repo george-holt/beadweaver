@@ -11,6 +11,7 @@ const drifts: { drift: string; mutate(git: QueueGit): QueueGit; caught: RegExp }
   { drift: 'isOnMain says yes to everything', mutate: (g) => ({ ...g, isOnMain: async () => true }), caught: /^isOnMain/ },
   { drift: 'worktreeDirty ignores untracked files', mutate: (g) => ({ ...g, worktreeDirty: async () => false }), caught: /^worktreeDirty/ },
   { drift: 'removeBranch leaves the branch behind', mutate: (g) => ({ ...g, removeBranch: async () => undefined }), caught: /^removeBranch/ },
+  { drift: 'originBranch never reports origin\'s copy (bw-rkyk)', mutate: (g) => ({ ...g, originBranch: async () => ({ kind: 'absent' as const }) }), caught: /^originBranch: diverged/ },
   {
     drift: 'land reports a conflict without saying so',
     mutate: (g) => ({ ...g, land: async (b, m) => { const r = await g.land(b, m); return r.ok ? r : { ok: false, reason: 'failed' }; } }),

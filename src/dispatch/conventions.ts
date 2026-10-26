@@ -274,6 +274,12 @@ export const META_RETRY_COUNT = 'dispatch_retry_count';
 export const META_MERGED_COMMIT = 'merged_commit';
 
 /**
+ * metadata key holding the bead branch tip the dispatcher last pushed to origin (bw-rkyk): the next push of that branch
+ * is a leased force-push pinned to it, so a local rebase reaches origin and anyone else's push to it is never overwritten.
+ */
+export const META_PUSHED_COMMIT = 'git_pushed_commit';
+
+/**
  * Marks a bead that a close path OTHER than the merge queue's own `finish()` just closed as still
  * needing its worktree and branch removed (bw-ftbk): stamps `merged_commit` when `commit` isn't
  * already recorded under that value, then adds `dispatch-cleanup-pending` so the reconciler's R3

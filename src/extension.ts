@@ -1107,6 +1107,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       branchMergedTip: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').branchMergedTip(branch),
       removeWorktree: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeWorktree(dir),
       removeBranch: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeBranch(branch),
+      originBranch: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').originBranch(branch),
       removeVerifyLogs: (id) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeVerifyLogs(id),
       rebaseOntoMain: (branch, dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').rebaseOntoMain(branch, dir),
       rebaseInProgress: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').rebaseInProgress(dir),

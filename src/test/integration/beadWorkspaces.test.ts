@@ -120,6 +120,71 @@ suite('gitBeadWorkspaces (bw-rdcs.2)', () => {
     assert.throws(() => git(remote, 'rev-parse', '--verify', '-q', 'refs/heads/main'));
   });
 
+  const commitIn = (dir: string, file: string) => {
+    fs.writeFileSync(path.join(dir, file), file);
+    git(dir, 'add', '.');
+    git(dir, '-c', 'user.email=t@example.com', '-c', 'user.name=t', 'commit', '-qm', `add ${file}`);
+    return git(dir, 'rev-parse', 'HEAD');
+  };
+  /** What a local rebase does to an already-pushed branch: the tip is replaced by a commit that does not descend from it. */
+  const rewrite = (dir: string, file: string) => {
+    git(dir, 'reset', '-q', '--hard', 'HEAD~1');
+    return commitIn(dir, file);
+  };
+
+  test('push returns the tip it pushed (bw-rkyk)', async () => {
+    const { main } = repo();
+    const ws = gitBeadWorkspaces(main);
+    const w = await ws.ensure('bw-a');
+    const tip = commitIn(w.path, 'b.txt');
+    assert.strictEqual(await ws.push(w.branch, w.path), tip);
+  });
+
+  test('after a local rebase, a push leased on the last pushed tip replaces origin\'s copy, no plain force (bw-rkyk AC1)', async () => {
+    const { main, remote } = repo();
+    const ws = gitBeadWorkspaces(main);
+    const w = await ws.ensure('bw-a');
+    const first = commitIn(w.path, 'b.txt');
+    await ws.push(w.branch, w.path);
+    const rebased = rewrite(w.path, 'c.txt');
+    const second = await ws.push(w.branch, w.path, first);
+    assert.strictEqual(second, rebased);
+    assert.strictEqual(git(remote, 'rev-parse', 'refs/heads/bead/bw-a'), rebased, 'origin holds the rebased work');
+  });
+
+  test('a leased push is refused, never overwriting, when someone else pushed to origin\'s branch (bw-rkyk AC1)', async () => {
+    const { root, main, remote } = repo();
+    const ws = gitBeadWorkspaces(main);
+    const w = await ws.ensure('bw-a');
+    const first = commitIn(w.path, 'b.txt');
+    await ws.push(w.branch, w.path);
+    const other = path.join(root, 'other');
+    git(root, 'clone', '-q', '-b', 'bead/bw-a', remote, other);
+    const theirs = commitIn(other, 'theirs.txt');
+    git(other, 'push', '-q', 'origin', 'bead/bw-a');
+    rewrite(w.path, 'c.txt');
+    await assert.rejects(ws.push(w.branch, w.path, first), /someone else pushed to it, so it was not overwritten/);
+    assert.strictEqual(git(remote, 'rev-parse', 'refs/heads/bead/bw-a'), theirs, 'their commit is still on origin');
+  });
+
+  test('with no recorded tip, origin\'s tip stands in as the lease only when the local branch once pointed there (bw-rkyk)', async () => {
+    const { root, main, remote } = repo();
+    const ws = gitBeadWorkspaces(main);
+    const w = await ws.ensure('bw-a');
+    commitIn(w.path, 'b.txt');
+    await ws.push(w.branch, w.path);
+    const rebased = rewrite(w.path, 'c.txt');
+    assert.strictEqual(await ws.push(w.branch, w.path), rebased, 'pushed by a bead that predates the recorded tip');
+    assert.strictEqual(git(remote, 'rev-parse', 'refs/heads/bead/bw-a'), rebased);
+    const other = path.join(root, 'other');
+    git(root, 'clone', '-q', '-b', 'bead/bw-a', remote, other);
+    const theirs = commitIn(other, 'theirs.txt');
+    git(other, 'push', '-q', 'origin', 'bead/bw-a');
+    rewrite(w.path, 'd.txt');
+    await assert.rejects(ws.push(w.branch, w.path), /rejected/);
+    assert.strictEqual(git(remote, 'rev-parse', 'refs/heads/bead/bw-a'), theirs, 'a tip the local branch never had is not overwritten');
+  });
+
   test('push is a no-op when there is no origin (bw-hfhc): nothing to push to, so no warning', async () => {
     const { main } = repo();
     git(main, 'remote', 'remove', 'origin');

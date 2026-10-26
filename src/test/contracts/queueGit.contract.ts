@@ -231,6 +231,65 @@ export const queueGitScenarios: ContractScenario[] = [
     },
   },
   {
+    title: 'originBranch: contained while origin is at the local tip or behind it (bw-rkyk AC3)',
+    run: async (w) => {
+      const { branch } = w.makeBead('bw-r', 'r.txt');
+      const pushed = w.branchTip(branch);
+      assert.deepStrictEqual(await w.git.originBranch(branch), { kind: 'contained', originTip: pushed });
+      w.commitBranch(branch, 'r2.txt');
+      assert.deepStrictEqual(await w.git.originBranch(branch), { kind: 'contained', originTip: pushed });
+    },
+  },
+  {
+    title: 'originBranch: after a local rebase, origin\'s old tip is contained -- the local branch once held it (bw-rkyk AC3)',
+    run: async (w) => {
+      const { branch } = w.makeBead('bw-r', 'r.txt');
+      const pushed = w.branchTip(branch);
+      w.rewriteBranch(branch, 'rebased.txt');
+      assert.deepStrictEqual(await w.git.originBranch(branch), { kind: 'contained', originTip: pushed });
+    },
+  },
+  {
+    title: 'originBranch: diverged, naming both tips, when someone else pushed to origin\'s branch (bw-rkyk AC3)',
+    run: async (w) => {
+      const { branch } = w.makeBead('bw-r', 'r.txt');
+      const theirs = w.pushToOriginBranch(branch, 'theirs.txt');
+      assert.deepStrictEqual(await w.git.originBranch(branch), { kind: 'diverged', originTip: theirs, localTip: w.branchTip(branch) });
+    },
+  },
+  {
+    title: 'originBranch: absent when origin has no such branch (bw-rkyk AC3)',
+    run: async (w) => {
+      const { branch, dir } = w.makeBead('bw-r', 'r.txt');
+      await w.git.removeWorktree(dir);
+      await w.git.removeBranch(branch);
+      assert.deepStrictEqual(await w.git.originBranch(branch), { kind: 'absent' });
+      assert.deepStrictEqual(await w.git.originBranch('bead/never-existed'), { kind: 'absent' });
+    },
+  },
+  {
+    title: 'cleanup after a local rebase: removeBranch deletes origin\'s pre-rebase copy (bw-rkyk AC3)',
+    run: async (w) => {
+      const { branch, dir } = w.makeBead('bw-r', 'r.txt');
+      w.rewriteBranch(branch, 'rebased.txt');
+      await w.git.removeWorktree(dir);
+      await w.git.removeBranch(branch);
+      assert.strictEqual(w.localBranchExists(branch), false);
+      assert.strictEqual(w.remoteBranchExists(branch), false);
+    },
+  },
+  {
+    title: 'cleanup when origin holds a commit the local branch never had: removeBranch deletes nothing, and says why (bw-rkyk AC3)',
+    run: async (w) => {
+      const { branch, dir } = w.makeBead('bw-r', 'r.txt');
+      const theirs = w.pushToOriginBranch(branch, 'theirs.txt');
+      await w.git.removeWorktree(dir);
+      await assert.rejects(w.git.removeBranch(branch), /never held/);
+      assert.strictEqual(w.localBranchExists(branch), true, 'the local branch is kept');
+      assert.strictEqual(w.originBranchTip(branch), theirs, 'their commit is still on origin');
+    },
+  },
+  {
     title: 'land of a branch that touches kit/ reinstalls the kit in a commit on top of the squash, so main\'s tip passes install.js --check (bw-jbnb.4)',
     run: async (w) => {
       w.installKitTooling();

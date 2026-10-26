@@ -15,7 +15,8 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { BatchGit, BatchStaging, ChainLandResult, SquashResult } from './mergeBatch';
-import { LandResult, QueueGit, RebaseResult } from './mergeQueue';
+import { localHolds, originTip, reaches } from './branchPush';
+import { LandResult, OriginBranchState, QueueGit, RebaseResult } from './mergeQueue';
 import { MergeGit } from './mergeWatcher';
 import { withoutAsar } from './noAsarFs';
 import { dependencyDir, REBASE_IDENTITY, runCommand, verifyLogDir } from './verifyWorkspace';
@@ -175,6 +176,23 @@ export function gitQueueGit(
       throw new Error(`fetch of origin ${mainRef} failed: ${fetch.stderr || fetch.stdout}`);
     }
     return must(repo, ['rev-parse', 'FETCH_HEAD']);
+  };
+
+  /** `QueueGit.originBranch` (bw-rkyk): origin's tip read with ls-remote, fetched only when this clone lacks it. */
+  const originBranch = async (branch: string): Promise<OriginBranchState> => {
+    if (!(await hasOrigin())) {
+      return { kind: 'absent' };
+    }
+    const remote = await originTip(repo, branch);
+    if (remote === undefined) {
+      return { kind: 'absent' };
+    }
+    const local = await run(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
+    const localTip = local.code === 0 ? local.stdout : '';
+    if (localTip !== '' && (await localHolds(repo, branch, localTip, remote))) {
+      return { kind: 'contained', originTip: remote };
+    }
+    return { kind: 'diverged', originTip: remote, localTip };
   };
 
   /**
@@ -362,14 +380,26 @@ export function gitQueueGit(
       await run(repo, ['worktree', 'prune']);
     },
 
+    // bw-rkyk: origin first, and only a copy that holds nothing the local branch never had (or, with no local branch
+    // left, one already on main); the delete is leased on the tip just judged, so a push landing in between survives.
     async removeBranch(branch) {
+      const origin = await originBranch(branch);
+      if (origin.kind === 'diverged') {
+        const onMain = origin.localTip === '' && (await reaches(repo, await freshMainRef(), origin.originTip, branch));
+        if (!onMain) {
+          const local = origin.localTip === '' ? 'no local branch is left to compare it with, and it is not on main' : `the local branch (${origin.localTip.slice(0, 12)}) never held it`;
+          throw new Error(`origin's ${branch} is at ${origin.originTip.slice(0, 12)}, and ${local}; neither copy was deleted`);
+        }
+      }
+      if (origin.kind !== 'absent') {
+        await must(repo, ['push', `--force-with-lease=refs/heads/${branch}:${origin.originTip}`, 'origin', '--delete', branch]);
+      }
       if ((await run(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).code === 0) {
         await must(repo, ['branch', '-D', branch]);
       }
-      if ((await hasOrigin()) && (await run(repo, ['ls-remote', '--exit-code', '--heads', 'origin', branch])).code === 0) {
-        await must(repo, ['push', 'origin', '--delete', branch]);
-      }
     },
+
+    originBranch,
 
     async removeVerifyLogs(id) {
       const dir = await verifyLogDir(repo, id);
@@ -534,6 +564,7 @@ export function gitBatchGit(repo: string, mainRef = 'main', tmpDir = os.tmpdir()
     isOnMain: queue.isOnMain,
     removeWorktree: queue.removeWorktree,
     removeBranch: queue.removeBranch,
+    originBranch: queue.originBranch,
 
     async mainBase() {
       if (!(await hasOrigin())) {

@@ -59,6 +59,19 @@ suite('MergeBatch (in-memory repo, bw-bqxx)', () => {
     }
   });
 
+  test('bw-rkyk AC3: a bead whose origin branch holds a commit its local branch never had is not batched; the others still land', async () => {
+    const a = repo.makeBead('bw-a', 'a.txt');
+    const b = repo.makeBead('bw-b', 'b.txt');
+    const theirs = repo.pushToOriginBranch(a.branch, 'theirs.txt');
+    const backend = memoryBackend([bead('bw-a', a.dir), bead('bw-b', b.dir)]);
+
+    const out = await batchFor(backend, ['pass']).process([...backend.all.values()]);
+
+    assert.deepStrictEqual(Object.fromEntries(out.map((o) => [o.id, o.kind])), { 'bw-a': 'stuck', 'bw-b': 'merged' });
+    assert.strictEqual(repo.mainFile('a.txt'), undefined, 'bw-a not merged');
+    assert.strictEqual(repo.originBranchTip(a.branch), theirs, 'their commit is still on origin');
+  });
+
   test('bw-ndws: the batch check command runs with BW_VSCODE_TEST_CACHE set to the same persistent cache gitVerifyWorkspace uses', async () => {
     const probe = repo.envProbe('BW_VSCODE_TEST_CACHE');
     const backend = memoryBackend([bead('bw-a', repo.makeBead('bw-a', 'a.txt').dir)]);

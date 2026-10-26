@@ -62,6 +62,33 @@ suite('MergeQueue (in-memory repo)', () => {
     assert.ok(!repo.folderExists(wt), 'worktree removed');
   });
 
+  test('origin\'s bead branch holding a commit the local branch never had stops the bead at Needs you, naming both tips; nothing merged or deleted (bw-rkyk AC3)', async () => {
+    const { dir: wt, branch } = repo.makeBead('bw-a', 'a.txt');
+    const theirs = repo.pushToOriginBranch(branch, 'theirs.txt');
+    const before = repo.mainSha();
+    const backend = memoryBackend([bead('bw-a', wt)]);
+    const [out] = await queueFor(backend).process([...backend.all.values()]);
+    assert.strictEqual(out.kind, 'stuck');
+    const after = backend.all.get('bw-a') as Issue;
+    const reason = String(after.metadata?.[META_FAILURE_REASON]);
+    assert.ok(reason.includes(theirs.slice(0, 12)) && reason.includes(repo.branchTip(branch).slice(0, 12)), reason);
+    assert.match(reason, /never held/);
+    assert.deepStrictEqual(after.labels, ['dispatch-waiting']);
+    assert.strictEqual(repo.mainSha(), before, 'main untouched');
+    assert.strictEqual(repo.originBranchTip(branch), theirs, 'their commit is still on origin');
+    assert.ok(repo.localBranchExists(branch) && repo.folderExists(wt), 'branch and worktree kept');
+  });
+
+  test('a bead rebased locally after its last push lands, and origin\'s pre-rebase copy is deleted (bw-rkyk AC3)', async () => {
+    const { dir: wt, branch } = repo.makeBead('bw-a', 'a.txt');
+    repo.rewriteBranch(branch, 'rebased.txt');
+    const backend = memoryBackend([bead('bw-a', wt)]);
+    const [out] = await queueFor(backend).process([...backend.all.values()]);
+    assert.strictEqual(out.kind, 'merged', JSON.stringify(out));
+    assert.strictEqual(repo.remoteBranchExists(branch), false, 'origin copy deleted');
+    assert.strictEqual(repo.localBranchExists(branch), false);
+  });
+
   test('AC2 (bw-eptd.2): landing closes the bead\'s session, after the bead is closed and before its worktree is removed', async () => {
     const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
     const backend = memoryBackend([bead('bw-a', wt)]);

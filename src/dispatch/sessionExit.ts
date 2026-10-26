@@ -4,11 +4,15 @@
  */
 
 import { Issue } from '../backend/types';
+import { META_PUSHED_COMMIT } from './conventions';
 import type { SessionExit } from './sessions';
 
 export interface SessionExitDeps {
   show(id: string): Promise<Issue>;
-  push(branch: string, cwd: string): Promise<void>;
+  /** Leased on `lease` when given (bw-rkyk); resolves with the tip pushed, nothing when nothing was pushed (no origin). */
+  push(branch: string, cwd: string, lease?: string): Promise<string | void>;
+  /** Record the tip just pushed as `META_PUSHED_COMMIT`, the next push's lease (bw-rkyk). Optional: no recording. */
+  recordPushed?(id: string, sha: string): Promise<void>;
   verify(id: string): Promise<void>;
   /** Write (or, given undefined, clear) the exit status and log path on the bead, so verify can say why there is no handoff. Optional: no recording. */
   recordExit?(id: string, exit: SessionExit | undefined): Promise<void>;
@@ -39,7 +43,12 @@ export async function finishSession(id: string, deps: SessionExitDeps, exit?: Se
     const branch = meta.git_branch;
     const cwd = meta.git_worktree_path;
     if (typeof branch === 'string' && branch !== '' && typeof cwd === 'string' && cwd !== '') {
-      await deps.push(branch, cwd);
+      const recorded = meta[META_PUSHED_COMMIT];
+      const lease = typeof recorded === 'string' && recorded !== '' ? recorded : undefined;
+      const pushed = await deps.push(branch, cwd, lease);
+      if (typeof pushed === 'string' && pushed !== lease) {
+        await deps.recordPushed?.(id, pushed);
+      }
     }
   } catch (err) {
     result.pushError = `push of ${id} failed: ${err instanceof Error ? err.message : String(err)}`;

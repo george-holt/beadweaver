@@ -1,7 +1,7 @@
 import { Issue } from '../../backend/types';
 import { BatchGit, BatchStaging, SquashResult } from '../../dispatch/mergeBatch';
 import { ALLOWED_DIRTY_PATHS } from '../../dispatch/mergeGit';
-import { LandResult, QueueGit, RebaseResult } from '../../dispatch/mergeQueue';
+import { LandResult, OriginBranchState, QueueGit, RebaseResult } from '../../dispatch/mergeQueue';
 import { ChangedFile, VerifyWorkspace } from '../../dispatch/verify';
 import { vscodeTestCacheDir } from '../../dispatch/verifyWorkspace';
 import { BatchContractWorld } from '../contracts/world';
@@ -58,6 +58,8 @@ export class FakeRepo implements BatchContractWorld {
   private main: string;
   private origin: string;
   private readonly branches = new Map<string, string>();
+  /** Every tip each local branch has had (bw-rkyk): its reflog, dropped with the branch as `git branch -D` drops it. */
+  private readonly pastTips = new Map<string, Set<string>>();
   private readonly remoteBranches = new Map<string, string>();
   private readonly worktrees = new Map<string, Worktree>();
   private readonly folders = new Set<string>();
@@ -146,8 +148,26 @@ export class FakeRepo implements BatchContractWorld {
     },
 
     removeBranch: async (branch) => {
-      this.branches.delete(branch);
+      const origin = await this.git.originBranch(branch);
+      if (origin.kind === 'diverged' && !(origin.localTip === '' && this.ancestors(this.origin).has(origin.originTip))) {
+        const local = origin.localTip === '' ? 'no local branch is left to compare it with, and it is not on main' : `the local branch (${origin.localTip.slice(0, 12)}) never held it`;
+        throw new Error(`origin's ${branch} is at ${origin.originTip.slice(0, 12)}, and ${local}; neither copy was deleted`);
+      }
       this.remoteBranches.delete(branch);
+      this.branches.delete(branch);
+      this.pastTips.delete(branch);
+    },
+
+    originBranch: async (branch): Promise<OriginBranchState> => {
+      const remote = this.remoteBranches.get(branch);
+      if (remote === undefined) {
+        return { kind: 'absent' };
+      }
+      const local = this.branches.get(branch);
+      if (local !== undefined && (this.ancestors(local).has(remote) || this.pastTips.get(branch)?.has(remote))) {
+        return { kind: 'contained', originTip: remote };
+      }
+      return { kind: 'diverged', originTip: remote, localTip: local ?? '' };
     },
 
     removeVerifyLogs: async (id) => {
@@ -184,7 +204,7 @@ export class FakeRepo implements BatchContractWorld {
         return { ok: false, reason: `rebase conflicts in: ${conflicts.join(', ')}`, conflicts };
       }
       const newTip = this.commit([this.origin], files, `${this.get(tip).message} (rebased)`);
-      this.branches.set(branch, newTip);
+      this.setBranch(branch, newTip);
       return { ok: true };
     },
 
@@ -230,6 +250,7 @@ export class FakeRepo implements BatchContractWorld {
     isOnMain: (commit) => this.git.isOnMain(commit),
     removeWorktree: (dir) => this.git.removeWorktree(dir),
     removeBranch: (branch) => this.git.removeBranch(branch),
+    originBranch: (branch) => this.git.originBranch(branch),
 
     mainBase: async () => (this.fetchesBlocked ? { ok: false, reason: 'fetch of origin main failed: could not reach origin' } : { ok: true, sha: this.origin }),
 
@@ -311,7 +332,7 @@ export class FakeRepo implements BatchContractWorld {
     const dir = `/fake/repo/.beads/worktrees/${id}`;
     const files = new Map(this.files(this.main)).set(file, content);
     const tip = this.commit([this.main], files, `add ${file}`);
-    this.branches.set(branch, tip);
+    this.setBranch(branch, tip);
     this.remoteBranches.set(branch, tip);
     this.worktrees.set(dir, { branch, linked: true, untracked: new Set() });
     this.folders.add(dir);
@@ -331,9 +352,32 @@ export class FakeRepo implements BatchContractWorld {
       throw new Error(`FakeRepo: unknown branch ${branch}`);
     }
     const newTip = this.commit([tip], new Map(this.files(tip)).set(file, content), `add ${file}`);
-    this.branches.set(branch, newTip);
+    this.setBranch(branch, newTip);
     return newTip;
   }
+
+  rewriteBranch(branch: string, file: string): string {
+    const tip = this.branches.get(branch);
+    if (tip === undefined) {
+      throw new Error(`FakeRepo: unknown branch ${branch}`);
+    }
+    const [parent] = this.get(tip).parents;
+    const newTip = this.commit([parent], new Map(this.files(tip)).set(file, file), `add ${file}`);
+    this.setBranch(branch, newTip);
+    return newTip;
+  }
+
+  pushToOriginBranch(branch: string, file: string): string {
+    const remote = this.remoteBranches.get(branch);
+    if (remote === undefined) {
+      throw new Error(`FakeRepo: origin has no ${branch}`);
+    }
+    const sha = this.commit([remote], new Map(this.files(remote)).set(file, file), `add ${file}`);
+    this.remoteBranches.set(branch, sha);
+    return sha;
+  }
+
+  originBranchTip = (branch: string): string => this.remoteBranches.get(branch) ?? '';
 
   /** The author time `git.branchStats` would report for `commit` (bw-bnak), for a test to assert against directly. */
   commitAuthorTime(commit: string): string {
@@ -462,7 +506,7 @@ export class FakeRepo implements BatchContractWorld {
     const files = new Map(this.files(this.origin));
     for (const [f, v] of this.files(tip)) files.set(f, v);
     const newTip = this.commit([this.origin], files, `${this.get(tip).message} (rebased, conflicts resolved)`);
-    this.branches.set(w.branch, newTip);
+    this.setBranch(w.branch, newTip);
     w.rebasing = undefined;
   }
 
@@ -477,6 +521,12 @@ export class FakeRepo implements BatchContractWorld {
     const authorAt = new Date(Date.UTC(2026, 0, 1) + this.serial * 1000).toISOString();
     this.commits.set(sha, { parents, files, message, authorAt });
     return sha;
+  }
+
+  private setBranch(branch: string, sha: string): void {
+    this.branches.set(branch, sha);
+    const seen = this.pastTips.get(branch) ?? new Set<string>();
+    this.pastTips.set(branch, seen.add(sha));
   }
 
   private get(sha: string): Commit {

@@ -101,8 +101,18 @@ export interface QueueGit {
   /** `branch`'s own tip when it is reachable from `main`, else undefined (bw-ftbk): see mergeGit.ts's own doc comment. */
   branchMergedTip(branch: string): Promise<string | undefined>;
   removeWorktree(dir: string): Promise<void>;
-  /** Delete the branch locally and on origin; absent branches are fine. */
+  /**
+   * Delete the branch on origin, then locally; absent branches are fine. Origin's copy is deleted only when
+   * `originBranch` calls it `contained`, or, with no local branch left, when its tip is on main (bw-rkyk); otherwise
+   * this throws and deletes neither.
+   */
   removeBranch(branch: string): Promise<void>;
+  /**
+   * origin's copy of the bead branch against the local branch (bw-rkyk): `contained` when origin's tip is the local
+   * tip, an ancestor of it, or a tip the local branch once had (its reflog), so origin holds nothing this branch never
+   * had; `diverged` otherwise (someone else pushed to it); `absent` with no origin or no such branch there.
+   */
+  originBranch(branch: string): Promise<OriginBranchState>;
   /** Remove this bead's verify-run logs (`verifyLogDir`, bw-fgum); a bead with none is fine. */
   removeVerifyLogs(id: string): Promise<void>;
   /**
@@ -190,6 +200,21 @@ export type QueueOutcome =
   /** A conflict or post-rebase test failure went back to the bead's own session (bw-eptd.8); `reason` names the files or tests. */
   | { kind: 'sent-back'; id: string; reason: string }
   | { kind: 'error'; id: string; message: string };
+
+/** `QueueGit.originBranch`'s answer (bw-rkyk). `localTip` is '' when no local branch is left. */
+export type OriginBranchState =
+  | { kind: 'absent' }
+  | { kind: 'contained'; originTip: string }
+  | { kind: 'diverged'; originTip: string; localTip: string };
+
+/** Why a bead whose origin branch diverged is not merged (bw-rkyk): both tips, and what the human does next. */
+export function divergedReason(id: string, branch: string, state: { originTip: string; localTip: string }): string {
+  return (
+    `origin's ${branch} is at ${state.originTip.slice(0, 12)}, a commit the local branch (${state.localTip.slice(0, 12)}) never held: ` +
+    `someone else pushed to it. Nothing was merged or deleted for ${id}; compare with git log ${state.localTip}..${state.originTip}, ` +
+    `bring what belongs into the local branch, then Merge again.`
+  );
+}
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
@@ -399,6 +424,18 @@ export class MergeQueue {
     const subject = `${issue.title} (${id})`;
     const message = `${subject}${summary === '' ? '' : `\n\n${summary}`}`;
     const dir = text(meta.git_worktree_path);
+
+    // bw-rkyk: origin's copy of the branch must hold nothing the local branch never had, or the squash (of the local
+    // branch) and the cleanup after it would lose someone else's push.
+    let origin: OriginBranchState;
+    try {
+      origin = await git.originBranch(branch);
+    } catch (e) {
+      return this.stuck(issue, `could not read origin's ${branch}, so nothing was merged: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    if (origin.kind === 'diverged') {
+      return this.stuck(issue, divergedReason(id, branch, origin));
+    }
 
     const result = await this.reverify(issue, ws);
     if (!result.passed) {

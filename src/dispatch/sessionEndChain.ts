@@ -12,7 +12,7 @@ import * as fs from 'fs';
 import { Issue, IssueBackend, MessageResult } from '../backend/types';
 import { gitBeadWorkspaces } from './beadWorkspaces';
 import { usageFromTranscript } from './capacity';
-import { isHeld, LABEL_WAITING, META_DISPATCH_USAGE, META_EXIT_CODE, META_SESSION_LOG } from './conventions';
+import { isHeld, LABEL_WAITING, META_DISPATCH_USAGE, META_EXIT_CODE, META_PUSHED_COMMIT, META_SESSION_LOG } from './conventions';
 import type { EventSink } from './events';
 import { sessionCommandOverride, SettingReader, verifyRetries } from './preferences';
 import { InFlightGuard } from './reconciler';
@@ -202,7 +202,13 @@ export class SessionEndChain {
         };
         const { pushError, recordError, usageError } = await finishSession(
           id,
-          { show: (i) => backend.show(i), push: (b, cwd) => workspaces.push(b, cwd), verify: this.verifySession, ...(ended ? { recordExit, recordUsage } : {}) },
+          {
+            show: (i) => backend.show(i),
+            push: (b, cwd, lease) => workspaces.push(b, cwd, lease),
+            recordPushed: (i, sha) => backend.setMetadata(i, META_PUSHED_COMMIT, sha),
+            verify: this.verifySession,
+            ...(ended ? { recordExit, recordUsage } : {}),
+          },
           ended?.exit,
         );
         for (const problem of [pushError, recordError, usageError]) {

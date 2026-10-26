@@ -70,8 +70,11 @@ export interface BeadWorkspaces {
   ensure(beadId: string): Promise<BeadWorkspace>;
   /** Remove what `ensure` reported creating (a failed sling's rollback); never anything that existed before. */
   discard(workspace: BeadWorkspace): Promise<void>;
-  /** Push the bead branch to origin from its worktree. */
-  push(branch: string, cwd: string): Promise<void>;
+  /**
+   * Push the bead branch to origin from its worktree; resolves with the tip pushed, nothing when there is no origin.
+   * `lease`: the tip last pushed (`META_PUSHED_COMMIT`), making it a leased force-push (branchPush.ts, bw-rkyk).
+   */
+  push(branch: string, cwd: string, lease?: string): Promise<string | void>;
 }
 
 export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed' | 'store-unsafe';

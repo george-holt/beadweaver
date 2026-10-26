@@ -9,6 +9,7 @@
 import { execFile } from 'child_process';
 import { promises as fs } from 'fs';
 import * as path from 'path';
+import { pushBeadBranch } from './branchPush';
 import type { BeadWorkspace, BeadWorkspaces } from './launcher';
 
 interface Exec {
@@ -106,12 +107,15 @@ export function gitBeadWorkspaces(repoRoot: string): BeadWorkspaces {
       }
     },
 
-    /** A plain push (never forced): later pushes of the same branch fast-forward. A repo with no `origin` skips it, as the merge queue's own push does. */
-    async push(branch, cwd) {
+    /**
+     * Leased on the tip last pushed, so a rebased branch reaches origin and someone else's push is never overwritten
+     * (branchPush.ts, bw-rkyk). A repo with no `origin` skips it, as the merge queue's own push does.
+     */
+    async push(branch, cwd, lease) {
       if (!(await hasOrigin())) {
-        return;
+        return undefined;
       }
-      await git(cwd, ['push', '-u', 'origin', branch]);
+      return pushBeadBranch(cwd, branch, lease);
     },
   };
 }
