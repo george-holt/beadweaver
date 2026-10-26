@@ -1,0 +1,125 @@
+import { ChildEvidence, CloseoutBundle, CriterionEntry, FollowUpRef } from '../closeout/evidence';
+import { esc, TOKEN_STYLE } from './html';
+
+/**
+ * The epic close-out panel's page (bw-msxj.2, docs/design/closeout.md): the evidence bundle (bw-msxj.1) per
+ * acceptance criterion, each criterion a card like the decision screen's (decisionHtml.ts) with the child beads
+ * serving it as a table -- status, close reason, merged commit, demo media, verification sentences, the child's own
+ * ac_evidence -- and its deferred follow-ups. Then the children no criterion claims, the open follow-ups and the
+ * '(not built)' markers. Pure: everything is bead-store text, escaped; the page runs no script and loads nothing.
+ */
+
+const STYLE = `
+  ${TOKEN_STYLE}
+  body { font-family: var(--vscode-font-family); font-size: var(--fs-body); color: var(--vscode-foreground); background: var(--vscode-editor-background); padding: 0 18px 18px; max-width: 1100px; }
+  h1 { font-size: var(--fs-title); font-weight: var(--fw-semibold); margin: 14px 0 4px; }
+  h2 { font-size: var(--fs-meta); font-weight: var(--fw-semibold); margin: 18px 0 4px; border-bottom: 1px solid var(--vscode-panel-border); }
+  .badge { padding: 1px 7px; border-radius: var(--r-chip); color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); margin-right: 6px; }
+  table { border-collapse: collapse; width: 100%; margin: 4px 0; }
+  th, td { text-align: left; vertical-align: top; padding: 3px 10px 3px 0; border-bottom: 1px solid var(--vscode-panel-border); }
+  th { font-size: var(--fs-meta); font-weight: var(--fw-semibold); color: var(--vscode-descriptionForeground); }
+  td ul { margin: 0; padding-left: 16px; }
+  code { font-family: var(--vscode-editor-font-family); }
+  .muted { color: var(--vscode-descriptionForeground); }
+  .met { color: var(--vscode-charts-green); }
+  .unmet { color: var(--vscode-charts-red); }
+  .partial { color: var(--vscode-charts-yellow); }
+  .ac-card { border: 1px solid var(--vscode-panel-border); border-radius: var(--r-chip); padding: 6px 10px; margin: 8px 0; }
+  .ac-head { display: flex; gap: 8px; align-items: baseline; }
+  .ac-n { color: var(--vscode-descriptionForeground); }
+  .ac-text { flex: 1; font-weight: var(--fw-semibold); }
+  .sub { font-size: var(--fs-meta); font-weight: var(--fw-semibold); margin: 8px 0 2px; }
+`;
+
+const section = (title: string, inner: string): string => `<h2>${esc(title)}</h2>\n${inner}`;
+const empty = (text: string): string => `<p class="muted">${esc(text)}</p>`;
+const list = (items: string[]): string => (items.length === 0 ? '' : `<ul>${items.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`);
+
+/** The criterion's status word, from its children alone (no judgement: that is the reasoners', bw-msxj.7). */
+function statusHtml(c: CriterionEntry): string {
+  const total = c.children.length;
+  if (total === 0) {
+    return '<span class="status unmet">no child bead</span>';
+  }
+  const closed = c.children.filter((ch) => ch.status === 'closed').length;
+  const cls = closed === total ? 'met' : closed === 0 ? 'unmet' : 'partial';
+  return `<span class="status ${cls}">${esc(`${closed} of ${total} closed`)}</span>`;
+}
+
+/** The evidence cell: verification sentences from the close reason, then the child's ac_evidence, then its demo media paths. */
+function evidenceCell(ch: ChildEvidence): string {
+  const parts = [
+    list(ch.verification),
+    ch.acEvidence.length > 0 ? list(ch.acEvidence.map((e) => `#${e.criterion} ${e.met ? 'met' : 'not met'}: ${e.evidence}`)) : '',
+    ch.demoMedia.length > 0 ? `<ul>${ch.demoMedia.map((m) => `<li><code>${esc(m)}</code></li>`).join('')}</ul>` : '',
+  ].filter((s) => s !== '');
+  return parts.length > 0 ? parts.join('') : '<span class="muted">none recorded</span>';
+}
+
+function childrenTable(children: ChildEvidence[]): string {
+  const rows = children
+    .map(
+      (ch) =>
+        `<tr><td><code>${esc(ch.id)}</code><br>${esc(ch.title)}</td><td>${esc(ch.status)}</td><td>${ch.closeReason ? esc(ch.closeReason) : '<span class="muted">none</span>'}</td><td>${
+          ch.mergedCommit ? `<code title="${esc(ch.mergedCommit)}">${esc(ch.mergedCommit.slice(0, 8))}</code>` : '<span class="muted">none</span>'
+        }</td><td>${evidenceCell(ch)}</td></tr>`,
+    )
+    .join('');
+  return `<table class="children"><tr><th>Child</th><th>Status</th><th>Close reason</th><th>Commit</th><th>Evidence</th></tr>${rows}</table>`;
+}
+
+function followUpsTable(followUps: FollowUpRef[]): string {
+  const rows = followUps
+    .map(
+      (f) =>
+        `<tr><td><code>${esc(f.id)}</code>${f.title ? `<br>${esc(f.title)}` : ''}</td><td>${esc(f.status ?? 'unreadable')}</td><td><code>${esc(f.fromBead)}</code>${f.criterion !== undefined ? ` #${esc(f.criterion)}` : ''}</td></tr>`,
+    )
+    .join('');
+  return `<table class="followups"><tr><th>Follow-up</th><th>Status</th><th>Deferred from</th></tr>${rows}</table>`;
+}
+
+function criterionCard(c: CriterionEntry): string {
+  const head =
+    c.status === 'unspecified'
+      ? `<div class="ac-head"><span class="ac-text">No acceptance criteria are recorded on this epic: every child is listed here, for you to judge against its description.</span></div>`
+      : `<div class="ac-head"><span class="ac-n">#${esc(c.n)}</span><span class="ac-text">${esc(c.text)}</span>${statusHtml(c)}</div>`;
+  const children = c.children.length > 0 ? childrenTable(c.children) : empty('No child bead names this criterion.');
+  const deferred = c.deferredFollowUps.length > 0 ? `<p class="sub">Deferred at Merge</p>${followUpsTable(c.deferredFollowUps)}` : '';
+  return `<div class="ac-card" data-ac="${c.n === null ? 'unspecified' : esc(c.n)}">
+${head}
+${children}${deferred}
+</div><!-- /ac-card -->`;
+}
+
+/** A page showing only `text`: gathering, or why the bundle could not be gathered. */
+export function renderCloseoutMessage(text: string): string {
+  return page('Beadweaver Close-out', `<p class="muted">${esc(text)}</p>`);
+}
+
+/** The close-out page for `bundle` (bw-msxj.2). */
+export function renderCloseoutPanel(bundle: CloseoutBundle): string {
+  const { epic } = bundle;
+  const content = `<header><h1>${esc(epic.id)} ${esc(epic.title)}</h1>
+<p><span class="badge">Close-out review</span><span class="badge">${esc(epic.status)}</span><span class="muted">gathered ${esc(bundle.generatedAt)}</span></p></header>
+${section('Acceptance criteria', bundle.criteria.map(criterionCard).join('\n'))}
+${section('Not mapped to a criterion', bundle.unmapped.length > 0 ? childrenTable(bundle.unmapped) : empty('Every child names a criterion.'))}
+${section('Open follow-ups', bundle.openFollowUps.length > 0 ? followUpsTable(bundle.openFollowUps) : empty('No open follow-ups.'))}
+${section(
+  '(not built) on the spec pages',
+  bundle.notBuilt.length > 0
+    ? `<table class="notbuilt"><tr><th>Page</th><th>Line</th></tr>${bundle.notBuilt.map((m) => `<tr><td><code>${esc(`${m.page}:${m.line}`)}</code></td><td>${esc(m.text)}</td></tr>`).join('')}</table>`
+    : empty('No (not built) markers on the spec pages the epic names.'),
+)}`;
+  return page(`${epic.id} close-out`, content);
+}
+
+function page(title: string, content: string): string {
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';">
+<title>${esc(title)}</title>
+<style>${STYLE}</style></head>
+<body>
+${content}
+</body></html>`;
+}

@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { BdBackend, execBd } from './backend/bdBackend';
+import { gatherEvidence, RawBead, sourceFromBeads } from './closeout/evidence';
 import { resolveBeadsRoot } from './backend/repositoryPath';
 import { findCollisions, readStorageProfile, StorageIdentity } from './backend/storageCollision';
 import { enableExport, notingWrites, readExportConfig, SnapshotFileReader } from './backend/snapshotFile';
@@ -82,6 +83,7 @@ import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchS
 import { selectRepository } from './views/selectRepository';
 import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, epicsTree, EPICS_VIEW_ID, registerIssueFilterCommands } from './views/dispatchTrees';
 import { registerDispatchStatus } from './views/dispatchStatus';
+import { CloseoutPanel } from './views/closeoutPanel';
 import { DecisionPanel } from './views/decisionPanel';
 import { PendingActions } from './dispatch/pendingActions';
 import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff } from './views/beadMenuActions';
@@ -1052,6 +1054,20 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       },
       stateChanged.event,
     );
+  // The epic close-out panel (bw-msxj.2): the evidence bundle over one raw `bd list --all --json` read, since the
+  // backend's Issue carries no close reason; docs/demos and docs/design are read from the main checkout.
+  const openCloseout = (epicId: string) =>
+    CloseoutPanel.show(epicId, {
+      gather: async (id) => {
+        const folder = beadsFolder();
+        if (!folder) {
+          throw new Error('No folder is open');
+        }
+        const root = folder.uri.fsPath;
+        const { stdout } = await execBd(['list', '--all', '--json'], root, undefined, await workspaceEnv(root, context.secrets)());
+        return gatherEvidence(id, sourceFromBeads(JSON.parse(stdout) as RawBead[]), { repoRoot: root });
+      },
+    });
   // Create / update / close for the plain Issues view (bw-1vx.6); independent of the dispatch state system above.
   const issueActionsBackend: IssueActionsBackend = {
     create: (input: CreateIssueInput) => requireRealBackend().create(input),
@@ -1385,6 +1401,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       },
       openDecision: (id) => {
         openDecision(id);
+      },
+      openCloseout: (epicId) => {
+        openCloseout(epicId);
       },
       openOutput: (id, session, cwd) => sessionOutputs.open(id, transcriptPath(claudeConfigDir(), cwd, session)),
       copy: (text) => vscode.env.clipboard.writeText(text),

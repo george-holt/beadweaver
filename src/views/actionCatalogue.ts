@@ -56,6 +56,8 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'copyBeadId', command: 'beadweaver.copyBeadId', withId: true, surfaces: ['sidebar', 'panel'] },
   { kind: 'editBead', command: 'beadweaver.editBead', withId: true, surfaces: ['sidebar', 'panel'] },
   { kind: 'slingEpic', command: 'beadweaver.slingEpic', withId: true, surfaces: ['sidebar', 'panel'] },
+  // Close-out Review… (bw-msxj.2): on any epic row, any time, like Sling Epic (gated on bead type, not state).
+  { kind: 'closeoutReview', command: 'beadweaver.closeoutReview', withId: true, surfaces: ['sidebar', 'panel'] },
 
   // approveDraft and copySessionId gained a sidebar equivalent in bw-eazq.5 (view/item/context, gated on the
   // same real capability -- a draft bead, a bead that records a session -- as the panel's own menu). The three

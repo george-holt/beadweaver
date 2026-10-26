@@ -163,6 +163,50 @@ suite('actionCatalogue: an action reachable from only one surface needs an allow
   });
 });
 
+suite('action catalogue: Close-out review… is offered on an epic row only, from the sidebar and the panel (bw-msxj.2)', () => {
+  const COMMAND = 'beadweaver.closeoutReview';
+
+  test('cataloged with the epic id as its argument, on both surfaces, and package.json agrees (parity)', () => {
+    const entry = catalogueEntryFor(COMMAND);
+    assert.ok(entry, `${COMMAND} has no catalogue entry`);
+    assert.strictEqual(entry!.withId, true);
+    assert.deepStrictEqual([...entry!.surfaces].sort(), ['panel', 'sidebar']);
+    assert.deepStrictEqual([...groundTruthSurfaces(COMMAND, commandsByView(allMenuEntries()))].sort(), ['panel', 'sidebar']);
+    assert.ok(!PARITY_ALLOW_LIST.some((a) => a.command === COMMAND), 'on both surfaces, so not allow-listed');
+  });
+
+  test('the panel menu offers it for an epic in any state, never for a plain bead', () => {
+    const item = BEAD_MENU.find((m) => m.command === COMMAND);
+    assert.ok(item, `${COMMAND} is not in BEAD_MENU`);
+    assert.strictEqual(item!.epic, true);
+    assert.strictEqual(item!.states, undefined, 'gated by bead type, not by a dispatch state');
+    for (const state of ['', ...STATES]) {
+      const facts = (epic: boolean): MenuFacts => ({ ...menuFactsOf(undefined, { epic }), state });
+      assert.ok(menuForFacts(facts(true)).some((m) => m.command === COMMAND), `${state}: epic`);
+      assert.ok(!menuForFacts(facts(false)).some((m) => m.command === COMMAND), `${state}: not an epic`);
+    }
+  });
+
+  test('the sidebar offers it on an epic row of All Issues, never on a bead row', () => {
+    const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: [], staleAfterDays: 5 };
+    const m = deriveDispatch(
+      { issues: [bead('bw-ep1', { issueType: 'epic', title: 'Epic' }), bead('bw-kid', { parent: 'bw-ep1' }), bead('bw-solo', {})], liveSessions: new Set(), now: Date.parse('2026-10-26T00:00:00Z') },
+      PREFS,
+    );
+    const tree = (manifest.contributes.menus['view/item/context'] as MenuEntry[]).filter((e) => e.command === COMMAND && !(e.group ?? '').startsWith('inline'));
+    assert.strictEqual(tree.length, 1, 'one right-click tree entry');
+    const offered = (row: { id: string; contextValue: string }, epic = false): boolean => evalWhen(tree[0].when, EPICS_VIEW_ID, rowContextValue(m, row, new Set(), epic));
+    const epics = epicBands(m).flatMap((b) => b.epics);
+    assert.ok(epics.length > 0, 'the fixture has an epic row');
+    for (const e of epics) {
+      assert.ok(offered(e, true), `epic row ${e.id}`);
+    }
+    for (const row of [...epicBeadNodes(m, 'bw-ep1'), ...noEpicBeadNodes(m)]) {
+      assert.ok(!offered(row), `bead row ${row.id}`);
+    }
+  });
+});
+
 suite('dispatchPanel.ts routes inspector actions through the catalogue, not a local table (bw-eazq.1 AC2)', () => {
   const dispatchPanelSource = fs.readFileSync(path.join(ROOT, 'src', 'views', 'dispatchPanel.ts'), 'utf8');
 
@@ -196,7 +240,7 @@ suite('actionCatalogue: menu content pinned for regression (bw-eazq.1 AC5, exten
   test('webview/context: the bead-row menu offers exactly this command set (bw-eazq.3 added Close/Undefer/New Child/Delete, bw-eptd.5 added Hold/Release hold, bw-eazq.2 added the asks, label conflict, merge confirmations and logs, bw-eptd.2 added Show/Hide session, bw-eptd.7 removed Input needed…/Send back…/Connect… and added Verify now)', () => {
     assert.deepStrictEqual(
       beadRowMenuCommands({ 'webview/context': manifest.contributes.menus['webview/context'] }).sort(),
-      ['beadweaver.answerAsk', 'beadweaver.approveDraft', 'beadweaver.closeIssue', 'beadweaver.confirmAlreadyMergedBead', 'beadweaver.confirmMergedUnverifiedBead', 'beadweaver.copyBeadId', 'beadweaver.copySessionId', 'beadweaver.deleteIssue', 'beadweaver.denyAsk', 'beadweaver.diffBead', 'beadweaver.editBead', 'beadweaver.hideSessionBead', 'beadweaver.holdBead', 'beadweaver.launchBead', 'beadweaver.mergeBead', 'beadweaver.mergeReviewBead', 'beadweaver.newChildBead', 'beadweaver.openBead', 'beadweaver.peekBead', 'beadweaver.relaunchBead', 'beadweaver.releaseHoldBead', 'beadweaver.resolveLabelConflict', 'beadweaver.setAsideBead', 'beadweaver.showSessionBead', 'beadweaver.slingEpic', 'beadweaver.spotlightEpic', 'beadweaver.spotlightState', 'beadweaver.startSessionBead', 'beadweaver.stopBead', 'beadweaver.undeferIssue', 'beadweaver.verifyNowBead', 'beadweaver.viewDecisionBead', 'beadweaver.viewOutputBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog'],
+      ['beadweaver.answerAsk', 'beadweaver.approveDraft', 'beadweaver.closeIssue', 'beadweaver.closeoutReview', 'beadweaver.confirmAlreadyMergedBead', 'beadweaver.confirmMergedUnverifiedBead', 'beadweaver.copyBeadId', 'beadweaver.copySessionId', 'beadweaver.deleteIssue', 'beadweaver.denyAsk', 'beadweaver.diffBead', 'beadweaver.editBead', 'beadweaver.hideSessionBead', 'beadweaver.holdBead', 'beadweaver.launchBead', 'beadweaver.mergeBead', 'beadweaver.mergeReviewBead', 'beadweaver.newChildBead', 'beadweaver.openBead', 'beadweaver.peekBead', 'beadweaver.relaunchBead', 'beadweaver.releaseHoldBead', 'beadweaver.resolveLabelConflict', 'beadweaver.setAsideBead', 'beadweaver.showSessionBead', 'beadweaver.slingEpic', 'beadweaver.spotlightEpic', 'beadweaver.spotlightState', 'beadweaver.startSessionBead', 'beadweaver.stopBead', 'beadweaver.undeferIssue', 'beadweaver.verifyNowBead', 'beadweaver.viewDecisionBead', 'beadweaver.viewOutputBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog'],
     );
   });
 });

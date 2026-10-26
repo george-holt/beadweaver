@@ -320,6 +320,9 @@ export const BEAD_MENU: readonly BeadMenuItem[] = [
   { command: 'beadweaver.confirmAlreadyMergedBead', group: '1_state', states: ['failed'] },
   { command: 'beadweaver.viewSessionLog', group: '1_state', states: ['failed'] },
   { command: 'beadweaver.viewVerifyLog', group: '1_state', states: ['failed'] },
+  // Close-out Review… (bw-msxj.2): the epic's evidence per acceptance criterion, on any epic row any time -- the
+  // same bead-type gate as Sling Epic (`beadEpic`), not a state.
+  { command: 'beadweaver.closeoutReview', group: '1_state', epic: true },
 
   { command: 'beadweaver.peekBead', group: '2_peek' },
   { command: 'beadweaver.openBead', group: '2_peek' },

@@ -223,6 +223,11 @@
         "icon": "$(run-all)"
       },
       {
+        "command": "beadweaver.closeoutReview",
+        "title": "Beadweaver: Close-out Review…",
+        "icon": "$(checklist)"
+      },
+      {
         "command": "beadweaver.toggleRankingMode",
         "title": "Beadweaver: Toggle Ranking Mode",
         "icon": "$(list-ordered)"
@@ -889,6 +894,11 @@
           "group": "1_state@24"
         },
         {
+          "command": "beadweaver.closeoutReview",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadEpic",
+          "group": "1_state@25"
+        },
+        {
           "command": "beadweaver.peekBead",
           "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead'",
           "group": "2_peek@1"
@@ -1096,6 +1106,11 @@
           "group": "1_state@24"
         },
         {
+          "command": "beadweaver.closeoutReview",
+          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=/ && viewItem =~ /;epic=1;/",
+          "group": "1_state@25"
+        },
+        {
           "command": "beadweaver.openBead",
           "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=/",
           "group": "2_peek@2"
@@ -1254,6 +1269,7 @@
     "demo:sling-preview": "npm run compile && npm run compile:tests && node scripts/demo/run-sling-preview-demo.js",
     "demo:form-baseline": "npm run compile && npm run compile:tests && node scripts/demo/run-form-baseline-demo.js",
     "demo:evidence-cards": "npm run compile && npm run compile:tests && node scripts/demo/run-evidence-cards-demo.js",
+    "demo:closeout": "npm run compile && npm run compile:tests && node scripts/demo/run-closeout-demo.js",
     "demo:bw-henm-ac3": "node scripts/demo/run-bw-henm-ac3-demo.js",
     "demo:reliability": "npm run compile && npm run compile:demo && node scripts/demo/run-reliability-demo.js",
     "demo:setup": "node scripts/demo/setup-demo-state.js",

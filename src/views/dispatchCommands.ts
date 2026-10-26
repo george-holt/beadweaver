@@ -58,6 +58,8 @@ export interface CommandDeps {
    * launches nothing (`src/views/slingPreview.ts`, its own panel, not the Dispatch webview).
    */
   openSlingPreview(epicId: string): Promise<void>;
+  /** Close-out Review… (bw-msxj.2): open or focus the epic's close-out panel (`src/views/closeoutPanel.ts`). Optional so a fixture exercising none of this need not implement it. */
+  openCloseout?(epicId: string): void;
   /** Pending sling (bw-xuhh): relays a sling's phase text to whichever cockpit surface is open. Optional so a fixture exercising none of this need not implement it. */
   reportSlingProgress?(id: string, phase: string): void;
   /** Pending sling (bw-xuhh): relays a sling's terminal outcome, always called once per attempt (success or failure). Optional so a fixture exercising none of this need not implement it. */
@@ -408,6 +410,12 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         return;
       }
       await deps.openSlingPreview(epicId);
+    }),
+    reg('closeoutReview', async (arg?: BeadArg) => {
+      const epicId = await pickEpic(arg, 'Close-out review of which epic? Its evidence, per acceptance criterion');
+      if (epicId) {
+        deps.openCloseout?.(epicId);
+      }
     }),
     reg('launchBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'sling', 'Sling which bead? (ranked)');
