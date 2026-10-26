@@ -7,6 +7,8 @@
 
 import { Issue } from '../backend/types';
 import { billOf } from './bill';
+import type { CapacityReading } from './capacity';
+import { beadRunsOf, CapacityCost, capacityCostOf, totalTokens } from './capacityCost';
 import { META_MERGED_COMMIT } from './conventions';
 
 export interface Estimate {
@@ -17,6 +19,8 @@ export interface Estimate {
   /** Total tokens (input + output + both caches), matching the bead panel's Bill section (beadPanelHtml.ts). */
   medianTokens?: number;
   medianDollars?: number;
+  /** A typical bead's share of the window and week (capacityCost.ts, bw-hjrn.10); present only when readings were given. */
+  capacity?: CapacityCost;
 }
 
 function median(values: readonly number[]): number | undefined {
@@ -35,21 +39,20 @@ function isMerged(issue: Issue): boolean {
   return typeof v === 'string' && v.trim() !== '';
 }
 
-/** The estimate for a Sling Epic preview: medians over every merged bead in `issues`, with their count as the stated basis. */
-export function estimateOf(issues: readonly Issue[]): Estimate {
+/**
+ * The estimate for a Sling Epic preview: medians over every merged bead in `issues`, with their count as the
+ * stated basis. Given the capacity reading history (oldest first), also each period's capacity cost, learned from
+ * every bead in `issues` that ran (merged or not), with its own basis.
+ */
+export function estimateOf(issues: readonly Issue[], readings?: readonly CapacityReading[]): Estimate {
   const bills = issues.filter(isMerged).map(billOf);
   return {
     basisCount: bills.length,
     medianWallClockMs: median(defined(bills.map((b) => b.wallClockMs))),
     medianRetries: median(defined(bills.map((b) => b.retries))),
-    medianTokens: median(
-      defined(
-        bills.map((b) =>
-          b.usage ? b.usage.input_tokens + b.usage.output_tokens + b.usage.cache_read_input_tokens + b.usage.cache_creation_input_tokens : undefined,
-        ),
-      ),
-    ),
+    medianTokens: median(defined(bills.map((b) => (b.usage ? totalTokens(b.usage) : undefined)))),
     medianDollars: median(defined(bills.map((b) => b.usage?.total_cost_usd))),
+    ...(readings ? { capacity: capacityCostOf(readings, beadRunsOf(issues)) } : {}),
   };
 }
 

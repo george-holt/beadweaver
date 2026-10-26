@@ -521,6 +521,22 @@ zero. The reserve is two settings, `beadweaver.capacity.windowReservePercent` (d
 to its default. Nothing holds or starts work on the outlook by itself: capacity warns and asks
 (bw-hjrn's 2026-10-24 re-plan, children .9, .11 and .12).
 
+**What a bead costs in capacity (bw-hjrn.10).** `capacityCostOf` (`src/dispatch/capacityCost.ts`)
+gives, per period, a typical bead's share (`typicalShare`, utilization points on the meters' 0-100
+scale) and utilization per million tokens, always with `basisCount` (how many beads it was learned
+from); below `MIN_CAPACITY_COST_SAMPLES` (3) both are absent and the text says "no basis yet",
+never a guess. It reads the capacity reading history (bw-hjrn.8) against bead runs (`beadRunsOf`:
+every bead with `dispatch_usage` and a `dispatch_started_at` before its `handoff_at`, merged or
+not). Each pair of consecutive readings is an interval; one where either reading lacks the period,
+the period reset in between (the earlier `resetsAt` is not after the later reading) or utilization
+fell is skipped. An interval no bead run overlaps is the user's **own use** (`ownUse`,
+`ownUseIntervals`), never bead cost. An overlapped interval's movement goes to beads, against each
+overlapping bead's tokens prorated by how much of its run lies inside it; per-token rate times the
+sampled beads' median tokens is the typical share. Own use during a bead's run cannot be told apart
+and counts toward the bead. `estimateOf(issues, readings)` carries it as `capacity` when given the
+history; `capacityShareText` states it ("a typical bead uses about 4% of a window (based on 5
+beads)"). Nothing reads it yet: bw-hjrn.11 and .13 are its consumers.
+
 **A plan pool's slot is held until the bead lands (bw-sstr.2).** For eligibility (`poolOccupancy`,
 `eligibility.ts`), a `pool:plan-*` slot is held until the bead holding it is merged or closed, not
 only while its session runs: any dispatched bead in the group that is not `dispatch-queued` (it is
