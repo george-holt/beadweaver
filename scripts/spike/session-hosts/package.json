@@ -1,0 +1,12 @@
+{
+  "name": "bw-spike-session-hosts",
+  "displayName": "Beadweaver spike: session hosts (bw-vkbn)",
+  "description": "Throwaway probe: hide, show and rehydrate one Claude session in a hidden terminal and in the Claude Code tab. Never installed; run with code --extensionDevelopmentPath by scripts/spike/run-session-hosts.js.",
+  "version": "0.0.0",
+  "publisher": "beadweaver-spike",
+  "engines": { "vscode": "^1.90.0" },
+  "activationEvents": ["onStartupFinished"],
+  "main": "./extension.js",
+  "capabilities": { "untrustedWorkspaces": { "supported": true } },
+  "contributes": {}
+}
