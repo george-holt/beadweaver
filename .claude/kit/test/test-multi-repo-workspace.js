@@ -9,8 +9,10 @@
  * a second, ordinary git repo with no Beads project of its own (`sandboxB`,
  * standing in for e.g. jastudy's second content-workspace repo, or
  * ~/.claude) -- confinement, exclusion, and the close-guard's branch/dirty
- * checks must all apply to sandboxB too, discovered purely from the edited
- * file's own path, never from a pre-registered second repo.
+ * checks must all apply to sandboxB too, once the Bead declares it
+ * (git_declared_repos). Since bw-hvct a repo the Bead does NOT declare
+ * (`sandboxC` with a Beads store of its own, like bw-demo; `sandboxD`, a
+ * plain repo) is outside confinement entirely: scenario 7.
  *
  *   node kit/test/test-multi-repo-workspace.js
  *
@@ -66,6 +68,10 @@ function showBead(id) {
   return JSON.parse(out)[0];
 }
 
+function declareRepos(id, repos) {
+  runBd(['update', id, '--set-metadata', `git_declared_repos=${JSON.stringify(repos)}`], { cwd: sandboxA });
+}
+
 function claim(id, sessionId, opts = []) {
   return execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), id, ...opts], {
     cwd: sandboxA,
@@ -86,7 +92,7 @@ function record(name, fn) {
   }
 }
 
-let sandboxA, sandboxB;
+let sandboxA, sandboxB, sandboxC, sandboxD;
 
 function initPlainRepo(name) {
   const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), name)).replace(/\\/g, '/');
@@ -103,6 +109,9 @@ function setup() {
   sandboxA = initPlainRepo('bd-multirepo-A-');
   runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'mra'], { cwd: sandboxA });
   sandboxB = initPlainRepo('bd-multirepo-B-'); // no bd project here -- an ordinary second repo
+  sandboxC = initPlainRepo('bd-multirepo-C-'); // another Beads project, like bw-demo (bw-hvct)
+  runBd(['init', '--non-interactive', '--skip-agents', '--skip-hooks', '-p', 'mrc'], { cwd: sandboxC });
+  sandboxD = initPlainRepo('bd-multirepo-D-'); // an undeclared plain repo (bw-hvct)
 }
 
 function sleep(ms) {
@@ -110,20 +119,22 @@ function sleep(ms) {
 }
 
 function teardown() {
-  for (const dir of [sandboxA, sandboxB]) {
+  for (const dir of [sandboxA, sandboxB, sandboxC, sandboxD]) {
     try {
       git(['-C', dir, 'worktree', 'prune']);
     } catch {
       /* best effort */
     }
   }
-  try {
-    runBd(['dolt', 'stop'], { cwd: sandboxA });
-    sleep(750);
-  } catch {
-    /* best effort */
+  for (const dir of [sandboxA, sandboxC]) {
+    try {
+      runBd(['dolt', 'stop'], { cwd: dir });
+    } catch {
+      /* best effort */
+    }
   }
-  for (const dir of [sandboxA, sandboxB]) {
+  sleep(750);
+  for (const dir of [sandboxA, sandboxB, sandboxC, sandboxD]) {
     for (let attempt = 1; attempt <= 8; attempt++) {
       try {
         fs.rmSync(dir, { recursive: true, force: true });
@@ -144,8 +155,9 @@ function main() {
   try {
     let beadX, beadY, wtA, wtB;
 
-    record('1. claim in sandboxA, then a first edit in sandboxB creates ITS OWN worktree there', () => {
+    record('1. claim in sandboxA, then a first edit in DECLARED sandboxB creates ITS OWN worktree there', () => {
       beadX = createBead('Spans two repos', 'task');
+      declareRepos(beadX, [sandboxB]); // before the claim: the claim invalidates the guard's ownership cache
       claim(beadX, 'session-X', ['--with-workspace']);
       wtA = showBead(beadX).metadata.git_worktree_path;
       assert.ok(fs.existsSync(wtA), 'sandboxA workspace should exist from --with-workspace');
@@ -288,6 +300,46 @@ function main() {
         }),
         'both repos merged and clean'
       );
+    });
+
+    let beadZ, wtZ;
+    const guardAs = (session, tool, toolInput) =>
+      runScriptStdin('bd-claim-guard.js', { tool_name: tool, session_id: session, cwd: sandboxA, tool_input: toolInput });
+
+    record('7. an UNDECLARED repo (own Beads store, or none) is outside confinement: commands and edits allowed, no worktree (bw-hvct)', () => {
+      beadZ = createBead('Drives a test workspace', 'task');
+      claim(beadZ, 'session-Z', ['--with-workspace']);
+      wtZ = showBead(beadZ).metadata.git_worktree_path;
+
+      for (const repo of [sandboxC, sandboxD]) {
+        assertAllowed(guardAs('session-Z', 'Bash', { command: `cd ${repo} && git status` }), `read in ${repo}`);
+        assertAllowed(guardAs('session-Z', 'Bash', { command: `cd ${repo} && echo x > run.txt` }), `run that writes in ${repo}`);
+        assertAllowed(guardAs('session-Z', 'Edit', { file_path: path.join(repo, 'README.md') }), `Edit in ${repo}`);
+        assertAllowed(guardAs('session-Z', 'Write', { file_path: path.join(repo, 'new-dir', 'x.txt') }), `Write in ${repo}`);
+
+        const worktrees = git(['-C', repo, 'worktree', 'list']).trim().split(/\r?\n/);
+        assert.strictEqual(worktrees.length, 1, `no worktree may be created in ${repo}; got:\n${worktrees.join('\n')}`);
+        assert.ok(!fs.existsSync(beadWorktreePath(repo, beadZ)), `no lazy workspace folder in ${repo}`);
+      }
+      const recorded = (showBead(beadZ).metadata.git_workspaces || '[]').toLowerCase();
+      for (const repo of [sandboxC, sandboxD]) {
+        assert.ok(!recorded.includes(path.basename(repo).toLowerCase()), `${repo} recorded on the bead: ${recorded}`);
+      }
+    });
+
+    record("8. the Bead's own repo stays confined, and EXCLUSION still denies another Bead's worktree (bw-hvct)", () => {
+      const deniedBash = assertDenied(guardAs('session-Z', 'Bash', { command: 'echo x > f.txt' }));
+      assert.ok(deniedBash.includes(wtZ), 'own-repo command denial must point at the Bead\'s worktree');
+      const deniedEdit = assertDenied(guardAs('session-Z', 'Edit', { file_path: path.join(sandboxA, 'README.md') }));
+      assert.ok(deniedEdit.includes(wtZ), 'own-repo edit denial must point at the Bead\'s worktree');
+      assertAllowed(guardAs('session-Z', 'Edit', { file_path: path.join(wtZ, 'README.md') }), 'edit inside the Bead\'s own worktree');
+
+      const wtA = showBead(beadX).metadata.git_worktree_path;
+      const foreign = assertDenied(guardAs('session-Z', 'Edit', { file_path: path.join(wtA, 'README.md') }));
+      assert.ok(foreign.includes(beadX), 'EXCLUSION must name the Bead that owns the worktree');
+      // ...including one in a repo that is undeclared for THIS session's Bead (sandboxB is beadX's, not beadZ's).
+      const foreignB = assertDenied(guardAs('session-Z', 'Edit', { file_path: path.join(wtB, 'README.md') }));
+      assert.ok(foreignB.includes(beadX), 'EXCLUSION in an undeclared repo must name the owning Bead');
     });
   } finally {
     teardown();

@@ -111,6 +111,22 @@ function checkErrors(c, at) {
   return errs;
 }
 
+/**
+ * Optional presentation fields on an ac_evidence entry (bw-msxj.14): `points`, the evidence as bullets for the Merge
+ * screen's card, and `media`, branch-relative image/video paths it shows inline under the criterion.
+ */
+function presentationErrors(e, at) {
+  const errs = [];
+  if (e.points !== undefined && (!Array.isArray(e.points) || !e.points.every(isText))) {
+    errs.push(`${at}.points must be an array of non-empty strings when present`);
+  }
+  const relative = (p) => isText(p) && !/^[/\\~]/.test(p) && !/^[A-Za-z]:/.test(p) && !p.split(/[/\\]/).includes('..');
+  if (e.media !== undefined && (!Array.isArray(e.media) || !e.media.every(relative))) {
+    errs.push(`${at}.media must be an array of branch-relative paths (no absolute or .. paths) when present`);
+  }
+  return errs;
+}
+
 /** Returns a list of problems; empty means the handoff is acceptable. */
 function validateHandoff(h, acceptanceCriteria) {
   if (h === null || typeof h !== 'object' || Array.isArray(h)) {
@@ -176,6 +192,7 @@ function validateHandoff(h, acceptanceCriteria) {
     } else if (e.review !== undefined && !isText(e.review)) {
       errs.push(`${at}: review must be a non-empty string when present`);
     }
+    errs.push(...presentationErrors(e, at));
     if (e.met === false) errs.push(...attemptErrors(e.attempt, at));
     else if (namesCommand(criteria[e.criterion - 1])) errs.push(...checkErrors(e.check, at));
     if (e.met === false && h.outcome === 'done') {

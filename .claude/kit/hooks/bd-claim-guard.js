@@ -73,6 +73,14 @@
  *    or a non-implementation one, which left every worktree wide open to a
  *    session with nothing of its own claimed.
  *
+ *    PROJECT SCOPE (bw-hvct) -- CONFINEMENT, including lazy workspace
+ *    creation, applies only to a Bead's own repo (the repo whose Beads store
+ *    the guard queried for ownership) and to repos the Bead declares in its
+ *    git_declared_repos metadata (a JSON array of repo paths). Any other repo
+ *    -- a test workspace like bw-demo, a scratch repo, another project -- is
+ *    not this Bead's work: no confinement, no worktree. EXCLUSION is not
+ *    scoped: a recorded worktree is off-limits wherever it lives.
+ *
  *    No restriction on an edit/command that isn't inside any Bead's repo or
  *    recorded worktree at all -- editing unrelated files, e.g. these hooks
  *    themselves, or ordinary untracked work in the main checkout by a
@@ -457,8 +465,14 @@ function governsPath(rawPath, cwd) {
  * Resolved against the nearest EXISTING ancestor via fs.realpathSync.native, since a Write's target
  * file may not exist yet -- same walk-up-to-existing-ancestor shape as repoRootOrNull in
  * lib/git-workspace.js, for the same reason. A component that can't be resolved (doesn't exist, or
- * realpath fails) is left as the dot/stream-stripped, lower-cased, forward-slash form -- never
- * thrown away, so matching still runs against the best name this guard could resolve.
+ * realpath fails) is left as the dot/stream-stripped, lower-cased (win32 only), forward-slash form
+ * -- never thrown away, so matching still runs against the best name this guard could resolve.
+ *
+ * The lower-casing itself is win32-only (bw-cwgn): on a case-sensitive filesystem, folding case
+ * before KIT_PATH/SETTINGS_PATH's case-insensitive regex match changes nothing, but a lower-cased
+ * path then also flows into changesKitHooks' fs.readFileSync (checkKitEdit's SETTINGS_PATH branch)
+ * -- and a mixed-case real path there (e.g. a mkdtemp directory's random suffix) silently reads the
+ * wrong, nonexistent path, which changesKitHooks treats as "new file" and so never denies.
  */
 function canonicalizeFsPath(rawPath, keepCase = false) {
   let p = String(rawPath);
@@ -495,7 +509,7 @@ function canonicalizeFsPath(rawPath, keepCase = false) {
     }
   }
   const posix = resolved.replace(/\\/g, '/');
-  return keepCase ? posix : posix.toLowerCase();
+  return keepCase || process.platform !== 'win32' ? posix : posix.toLowerCase();
 }
 
 /* file_path (Edit/Write/MultiEdit) or notebook_path (NotebookEdit) -- the two shapes a kit-edit
@@ -952,6 +966,35 @@ function findForeignWorktreeOwner(targetPath, owned, candidates, sessionId) {
   return hit;
 }
 
+/* The repo paths `bead` declares in its git_declared_repos metadata (bw-hvct): a JSON array, as a
+ * string (`bd update --set-metadata git_declared_repos='["C:/x/repo"]'`) or already parsed. Anything
+ * unparseable declares nothing. */
+function declaredRepos(bead) {
+  let raw = bead && bead.metadata && bead.metadata.git_declared_repos;
+  if (typeof raw === 'string') {
+    try {
+      raw = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+  return Array.isArray(raw) ? raw.filter((p) => typeof p === 'string' && p) : [];
+}
+
+/*
+ * bw-hvct: is `repoRoot` (a main repo root) in `bead`'s scope for CONFINEMENT? Its own repo -- the
+ * main root of the Beads workspace the guard queried for ownership (`projectRoot`), the repo the
+ * merge queue manages -- or a repo the Bead declares. Before bw-hvct every repo was in scope, which
+ * in practice planted worktrees in test workspaces (bw-demo), scratch repos and other projects that
+ * the Bead never meant to change (bw-hahj). A null projectRoot (unresolvable) keeps that old
+ * everything-in-scope behaviour: deny-fail-safe, as elsewhere here.
+ */
+function inProjectScope(bead, repoRoot, projectRoot) {
+  if (!projectRoot) return true;
+  const target = normalizePath(repoRoot);
+  return target === normalizePath(projectRoot) || declaredRepos(bead).some((p) => normalizePath(p) === target);
+}
+
 /*
  * Cached resolution of this Edit/Write's guard inputs: workspace status,
  * this session's owned Beads, and the cross-session worktree index. Two
@@ -1127,14 +1170,12 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
   }
 
   // CONFINEMENT: if this session owns exactly one Bead (several: see below), a target inside a repo
-  // that Bead has touched (or is now touching for the first time) but outside
-  // ITS OWN worktree in that repo is denied -- forces implementation into the
-  // worktree rather than any repo's main checkout. Repo-agnostic
-  // (machineTranslate-0pdg.19): which repo is derived from the target's own
-  // path, not from a single stored "the" repo, so a Bead's work spanning
-  // several repos (the tool repo, a content workspace, ~/.claude itself, ...)
-  // gets this same treatment in each one independently.
+  // in that Bead's scope but outside ITS OWN worktree in that repo is denied -- forces implementation
+  // into the worktree rather than the repo's main checkout. Which repo is derived from the target's
+  // own path (machineTranslate-0pdg.19); since bw-hvct only the Bead's own repo and the repos it
+  // declares are in scope (inProjectScope), so touching any other repo creates nothing there.
   if (owned.length === 0) return; // nothing to confine to
+  const projectRoot = repoRootOrNull(workspaceDir);
 
   // bw-exbx: a session may own several Beads. A target inside ANY owned Bead's recorded worktree is
   // fine; one in a repo that some owned Bead has a workspace in, but outside all of them, is denied
@@ -1147,6 +1188,7 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
     const worktrees = owned.flatMap((b) =>
       entriesOf(b)
         .filter((e) => e.repoRoot && normalizePath(e.repoRoot) === normalizePath(repoRoot))
+        .filter(() => inProjectScope(b, repoRoot, projectRoot))
         .map((e) => ({ id: b.id, path: e.worktreePath }))
     );
     if (worktrees.length === 0) return; // no owned bead has a workspace in this repo: not this gate's to guess
@@ -1171,6 +1213,7 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
 
   const targetRepoRoot = repoRootOrNull(resolveDir);
   if (!targetRepoRoot) return; // target isn't inside any repo -- bd-repo-guard.js's invariant, not this gate's
+  if (!inProjectScope(bead, targetRepoRoot, projectRoot)) return; // another project's repo: not this Bead's work
 
   const entry = findWorkspaceEntry(bead, targetRepoRoot);
 

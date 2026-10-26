@@ -604,6 +604,8 @@ function runClaimGuardWorkspaceScenarios() {
   }
 
   const beadX = createBead('Spans repos (X)');
+  // bw-hvct: only declared second repos are confined; declare before the claim, which invalidates the guard cache.
+  runBd(['update', beadX, '--set-metadata', `git_declared_repos=${JSON.stringify([sandboxB, sandboxC])}`], { cwd: sandboxA });
   claim(beadX, 'sess-X');
 
   const beadY = createBead('Foreign to X (Y)');
