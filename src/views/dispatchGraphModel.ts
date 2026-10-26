@@ -399,12 +399,17 @@ export interface CardActivity {
 
 /**
  * The glyph, activity line and age stamp all gate on one thing (bw-jzjz.2 AC1): a working, non-stalled
- * `in-session` item whose transcript has a known latest action. No activity data (a manual bead, or a
- * transcript not yet read) means the card looks exactly as it did before this bead -- `undefined`, not a
- * partial result.
+ * `in-session` item whose transcript has a known latest action. No activity data (a transcript not yet
+ * read) means the card looks exactly as it did before this bead -- `undefined`, not a partial result.
+ * A live manual `/bead` claim (bw-jztr) shows the line and stamp too, busy or idle: its "In chat" word has
+ * no other sign of what the chat is doing or how long it has been quiet. Its icon stays its own.
  */
-export function cardActivity(i: Pick<DispatchItem, 'state' | 'working' | 'stalled' | 'latestAction' | 'lastOutputAt'> & Partial<Pick<DispatchItem, 'recentActions'>>): CardActivity | undefined {
-  if (i.state !== 'in-session' || !i.working || i.stalled || i.latestAction === undefined || i.lastOutputAt === undefined) {
+export function cardActivity(
+  i: Pick<DispatchItem, 'state' | 'working' | 'stalled' | 'latestAction' | 'lastOutputAt'> & Partial<Pick<DispatchItem, 'recentActions' | 'manualClaim' | 'sessionDead'>>,
+): CardActivity | undefined {
+  const liveManual = i.state === 'yours' && i.manualClaim === true && i.sessionDead !== true;
+  const workingDispatched = i.state === 'in-session' && i.working && !i.stalled;
+  if (!(liveManual || workingDispatched) || i.latestAction === undefined || i.lastOutputAt === undefined) {
     return undefined;
   }
   const lines = (i.recentActions ?? [i.latestAction]).map((a) => `${a.verb} ${a.target}`);

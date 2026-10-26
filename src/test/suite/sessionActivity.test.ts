@@ -1,6 +1,8 @@
 import * as assert from 'assert';
+import * as path from 'path';
 import {
   ActivityAction,
+  liveTranscriptPaths,
   parseActivity,
   RECENT_ACTIONS,
   SessionActivityClock,
@@ -9,6 +11,8 @@ import {
 } from '../../dispatch/sessionActivity';
 import { DispatchPrefs, DispatchSnapshot, deriveDispatch } from '../../dispatch/model/dispatch';
 import { bead, NOW } from './dispatch/model/fixture';
+import { cardActivity } from '../../views/dispatchGraphModel';
+import { transcriptPath } from '../../views/sessionOutput';
 
 // Local-time constructors, matching views/sessionOutput.test.ts, so the expected ms figures are
 // stable regardless of the machine's timezone.
@@ -221,5 +225,86 @@ suite('dispatch model: session activity tail (bw-jzjz.1)', () => {
     assert.strictEqual(item('bw-none').state, 'in-session');
     assert.strictEqual(item('bw-none').latestAction, undefined);
     assert.strictEqual(item('bw-none').lastOutputAt, undefined);
+  });
+});
+
+// bw-jztr: a manual /bead session's transcript lives under the cwd it started in, which Claude Code's own
+// live-session file records (claudeSessions.ts) -- not under the bead's worktree.
+suite('sessionActivity manual (bw-jztr)', () => {
+  const CONFIG = path.join(path.sep, 'cfg');
+  const manual = (id: string, metadata: Record<string, unknown> = {}) =>
+    bead(id, { status: 'in_progress', labels: ['dispatch-human'], metadata: { git_worktree_path: `/w/${id}`, ...metadata } });
+
+  test('a live manual bead with a recorded session is tailed from the transcript under that session\'s cwd', () => {
+    const paths = liveTranscriptPaths(
+      [manual('bw-m', { claude_session_id: 'chat-1' })],
+      new Set(['bw-m']),
+      CONFIG,
+      [{ sessionId: 'chat-1', cwd: '/repo/main' }],
+    );
+    assert.deepStrictEqual([...paths], [['bw-m', transcriptPath(CONFIG, '/repo/main', 'chat-1')]]);
+  });
+
+  test('a manual bead without a recorded session, or whose session has no live session file, gets no path', () => {
+    const issues = [manual('bw-nosess'), manual('bw-gone', { claude_session_id: 'chat-gone' }), manual('bw-blank', { claude_session_id: '  ' })];
+    const paths = liveTranscriptPaths(issues, new Set(['bw-nosess', 'bw-gone', 'bw-blank']), CONFIG, [{ sessionId: 'chat-other', cwd: '/repo/main' }]);
+    assert.deepStrictEqual([...paths], []);
+  });
+
+  test('a manual bead that is not live gets no path even with a matching session file', () => {
+    const paths = liveTranscriptPaths([manual('bw-m', { claude_session_id: 'chat-1' })], new Set(), CONFIG, [{ sessionId: 'chat-1', cwd: '/repo/main' }]);
+    assert.deepStrictEqual([...paths], []);
+  });
+
+  test('a dispatched bead still uses its worktree and dispatch_session, not a session file', () => {
+    const run = bead('bw-r', { status: 'in_progress', labels: ['dispatch-running'], metadata: { git_worktree_path: '/w/bw-r', dispatch_session: 'd-1' } });
+    const paths = liveTranscriptPaths([run], new Set(['bw-r']), CONFIG, [{ sessionId: 'd-1', cwd: '/elsewhere' }]);
+    assert.deepStrictEqual([...paths], [['bw-r', transcriptPath(CONFIG, '/w/bw-r', 'd-1')]]);
+  });
+
+  const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 4, gateLabels: [], staleAfterDays: 5 };
+  const ACTIVITY = { latestAction: { verb: 'Editing', target: 'a.ts' }, recentActions: [{ verb: 'Editing', target: 'a.ts' }], lastOutputAt: NOW - 30_000 };
+  const model = deriveDispatch(
+    {
+      issues: [manual('bw-with', { claude_session_id: 'chat-1' }), manual('bw-without', { claude_session_id: 'chat-2' })],
+      liveSessions: new Set(['bw-with', 'bw-without']),
+      sessionActivity: new Map([['bw-with', ACTIVITY]]),
+      now: NOW,
+    },
+    PREFS,
+  );
+  const item = (id: string) => {
+    const found = model.items.find((i) => i.id === id);
+    assert.ok(found, `no item ${id}`);
+    return found;
+  };
+
+  test('a manual bead with a recorded session gets latestAction and lastOutputAt from its transcript; one without gets none', () => {
+    assert.strictEqual(item('bw-with').state, 'yours');
+    assert.strictEqual(item('bw-with').manualClaim, true);
+    assert.deepStrictEqual(item('bw-with').latestAction, ACTIVITY.latestAction);
+    assert.deepStrictEqual(item('bw-with').recentActions, ACTIVITY.recentActions);
+    assert.strictEqual(item('bw-with').lastOutputAt, ACTIVITY.lastOutputAt);
+
+    assert.strictEqual(item('bw-without').latestAction, undefined);
+    assert.strictEqual(item('bw-without').lastOutputAt, undefined);
+  });
+
+  test('a dead manual claim carries no activity, even if one was read before', () => {
+    const dead = deriveDispatch(
+      { issues: [manual('bw-dead', { claude_session_id: 'chat-x' })], liveSessions: new Set(), sessionActivity: new Map([['bw-dead', ACTIVITY]]), now: NOW },
+      PREFS,
+    ).items.find((i) => i.id === 'bw-dead');
+    assert.strictEqual(dead?.sessionDead, true);
+    assert.strictEqual(dead?.latestAction, undefined);
+    assert.strictEqual(dead?.lastOutputAt, undefined);
+  });
+
+  test('a live manual claim\'s card shows the activity line and age stamp, busy or idle', () => {
+    assert.deepStrictEqual(cardActivity(item('bw-with')), { line: 'Editing a.ts', lines: ['Editing a.ts'], lastOutputAt: ACTIVITY.lastOutputAt });
+    assert.deepStrictEqual(cardActivity({ ...item('bw-with'), working: false }), { line: 'Editing a.ts', lines: ['Editing a.ts'], lastOutputAt: ACTIVITY.lastOutputAt });
+    assert.strictEqual(cardActivity(item('bw-without')), undefined);
+    assert.strictEqual(cardActivity({ ...item('bw-with'), sessionDead: true }), undefined);
+    assert.strictEqual(cardActivity({ ...item('bw-with'), manualClaim: false }), undefined, 'a taken-over yours bead is unchanged');
   });
 });

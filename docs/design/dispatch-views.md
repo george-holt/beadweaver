@@ -1165,6 +1165,15 @@ the epic name, id, priority and counts). All geometry is one pure function,
   (`dispatchGraphModel.ts`); the webview re-renders on a 60s timer (bw-ypkh.1) while any card has activity,
   never baking wall-clock time into the model itself. Text swaps in place, no animation -- the same
   reduced-motion baseline Breathe uses, just without a flag to check.
+- **Activity line and age stamp on a manual `/bead` card (bw-jztr).** A live manual claim's "In chat" card
+  shows the same activity lines and age stamp, busy or idle (it has no Working/Stalled word to carry
+  freshness otherwise); its `comment-discussion` icon stays, so it still reads as a chat, not a dispatched
+  session. Why the transcript is found the way it is: a manual session's transcript lives under the cwd it
+  *started* in (usually the main checkout), not the bead's worktree, and nothing in the bead records that cwd.
+  Claude Code's own live-session file (`sessions/<pid>.json`, `claudeSessions.ts`) does, keyed by session id,
+  so `liveTranscriptPaths` matches the bead's `claude_session_id` to it -- no new metadata, and a manual bead
+  whose session has no live file (ended, or never stamped) gets no tail rather than a guessed path. A dead
+  claim (`sessionDead`) drops its activity with it.
 - **Card anatomy: the needle, the ticker roll and the age crossfade (bw-appv, design handoff "Working
   card: motion and freshness spec").** Three more ambient motions layer onto the activity line and age
   stamp, all under the same reduced-motion baseline (a static look, never the only carrier of meaning --

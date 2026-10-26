@@ -8,7 +8,8 @@
 
 import { Issue } from '../backend/types';
 import { describe, transcriptPath } from '../views/sessionOutput';
-import { LABEL_RETRYING, LABEL_RUNNING, META_DISPATCH_SESSION } from './conventions';
+import type { ClaudeSession } from './claudeSessions';
+import { LABEL_RETRYING, LABEL_RUNNING, META_DISPATCH_SESSION, META_SESSION_ID } from './conventions';
 
 export interface ActivityAction {
   verb: string;
@@ -100,23 +101,40 @@ export function parseActivity(text: string): SessionActivity {
   };
 }
 
-/** Transcript path per id, for every open bead that is both `dispatch-running`/`dispatch-retrying` and live right now. */
-export function liveTranscriptPaths(issues: readonly Issue[], live: ReadonlySet<string>, configDir: string): Map<string, string> {
+const nonBlank = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v.trim() : undefined);
+
+/**
+ * Transcript path per id, for every open bead that is live right now and either `dispatch-running`/`dispatch-retrying`
+ * (its worktree + `dispatch_session`) or carries a manual `/bead` session's `claude_session_id` (bw-jztr). The manual
+ * transcript lives under the cwd that session started in, usually the main checkout, not the bead's worktree:
+ * Claude Code's own live-session file (`claudeSessions.ts`) is what records that cwd, so a manual bead whose
+ * session has no live file gets no path.
+ */
+export function liveTranscriptPaths(
+  issues: readonly Issue[],
+  live: ReadonlySet<string>,
+  configDir: string,
+  sessions: ReadonlyArray<Pick<ClaudeSession, 'sessionId' | 'cwd'>> = [],
+): Map<string, string> {
   const out = new Map<string, string>();
   for (const i of issues) {
     if (i.status === 'closed' || !live.has(i.id)) {
       continue;
     }
     const labels = i.labels ?? [];
-    if (!labels.includes(LABEL_RUNNING) && !labels.includes(LABEL_RETRYING)) {
+    if (labels.includes(LABEL_RUNNING) || labels.includes(LABEL_RETRYING)) {
+      const worktree = nonBlank(i.metadata?.git_worktree_path);
+      const session = nonBlank(i.metadata?.[META_DISPATCH_SESSION]);
+      if (worktree !== undefined && session !== undefined) {
+        out.set(i.id, transcriptPath(configDir, worktree, session));
+      }
       continue;
     }
-    const worktree = i.metadata?.git_worktree_path;
-    const session = i.metadata?.[META_DISPATCH_SESSION];
-    if (typeof worktree !== 'string' || worktree.trim() === '' || typeof session !== 'string' || session.trim() === '') {
-      continue;
+    const manual = nonBlank(i.metadata?.[META_SESSION_ID]);
+    const cwd = manual === undefined ? undefined : sessions.find((s) => s.sessionId === manual)?.cwd;
+    if (manual !== undefined && cwd !== undefined) {
+      out.set(i.id, transcriptPath(configDir, cwd, manual));
     }
-    out.set(i.id, transcriptPath(configDir, worktree, session));
   }
   return out;
 }

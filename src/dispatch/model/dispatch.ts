@@ -697,7 +697,8 @@ export interface DispatchItem {
   /**
    * The session activity tail (bw-jzjz.1), from the transcript watched for this bead: the latest
    * tool call's verb (Editing/Reading/Running/Searching, or the tool's own name) and target. Set
-   * only for `in-session`/`retrying`, and only once a transcript with a tool call has been read.
+   * only for `in-session`/`retrying` or a live `manualClaim` (bw-jztr), and only once a transcript
+   * with a tool call has been read.
    */
   latestAction?: ActivityAction;
   /** The same transcript's last few tool calls, newest first (bw-hgdz); set with `latestAction`, which is its first. */
@@ -706,8 +707,9 @@ export interface DispatchItem {
   descriptionExcerpt?: string;
   /**
    * Epoch ms of the newest assistant/user row in that transcript (bw-jzjz.1). Set only for
-   * `in-session`/`retrying`, and only once a readable transcript has been seen -- a bead with no
-   * usable transcript (a manual `/bead` session among them) carries neither this nor `latestAction`.
+   * `in-session`/`retrying` or a live `manualClaim` (bw-jztr: its transcript is found through the
+   * cwd Claude Code records for its session), and only once a readable transcript has been seen --
+   * a bead with no usable transcript carries neither this nor `latestAction`.
    */
   lastOutputAt?: number;
   /** In session with a registered session terminal, so Attach (take over) has something to focus (bw-zfkb.5). Only ever true for `in-session`. */
@@ -1054,7 +1056,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const log = i.metadata?.[META_SESSION_LOG];
     const sessionLog = typeof log === 'string' && log.trim() !== '' ? log.trim() : undefined;
     const verifyLog = state === 'failed' ? verifyLogPathOf(i.metadata?.[META_VERIFY]) : undefined;
-    const activity = state === 'in-session' || state === 'retrying' ? snapshot.sessionActivity?.get(i.id) : undefined;
+    // bw-jztr: a live manual /bead claim is tailed too, from the transcript under its session's own cwd.
+    const activity = state === 'in-session' || state === 'retrying' || (manualClaim && !sessionDead) ? snapshot.sessionActivity?.get(i.id) : undefined;
     const excerpt = descriptionExcerpt(i.description);
     const events = snapshot.events?.get(i.id);
     const current = events && events.length > 0 ? timelineOf(events).current : undefined;
