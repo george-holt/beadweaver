@@ -1,0 +1,23 @@
+{
+  "ok": true,
+  "zoomed": true,
+  "topmost": true,
+  "frameRect": {
+    "left": -3840,
+    "right": 0,
+    "bottom": 2088,
+    "top": 0
+  },
+  "windowRect": {
+    "left": -3851,
+    "right": 11,
+    "bottom": 2099,
+    "top": -11
+  },
+  "target": {
+    "x": -3840,
+    "y": 0,
+    "width": 3840,
+    "height": 2088
+  }
+}
