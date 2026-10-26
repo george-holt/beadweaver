@@ -19,7 +19,7 @@ const path = require('path');
 const assert = require('assert');
 
 const GUARD = path.resolve(__dirname, '..', 'hooks', 'forbidden-actions-guard.js');
-const ALL_RULES = ['force-push', 'rewrite-pushed', 'visibility', 'publish'];
+const ALL_RULES = ['force-push', 'rewrite-pushed', 'visibility', 'publish', 'merge-into-bead'];
 const ruleTag = (rule) => new RegExp(`\\[rule:forbidden-actions-guard/${rule} kit:(?:src|[0-9a-f]{7})\\]$`);
 
 const GIT_ENV = {
@@ -64,6 +64,12 @@ commit(AHEAD, 'three');
 const BEAD = clone('bead');
 git(BEAD, 'checkout', '-q', '-b', 'bead/bw-test');
 commit(BEAD, 'bead-work');
+// A feature branch that is not a bead branch, and a bead branch whose repo sets pull.rebase=true.
+const FEATURE = clone('feature');
+git(FEATURE, 'checkout', '-q', '-b', 'feature/x');
+const BEAD_REBASE = clone('bead-rebase');
+git(BEAD_REBASE, 'checkout', '-q', '-b', 'bead/bw-rebase');
+git(BEAD_REBASE, 'config', 'pull.rebase', 'true');
 
 // A repo with no kit config, and one that opts into force-push only.
 const BARE_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-forbidden-noconfig-'));
@@ -274,6 +280,70 @@ allows('publish', [
   'npm test',
   'git commit -m "vsce publish later"',
 ], PUSHED);
+
+// --- merge-into-bead (bw-kmsq): a bead branch takes main by rebase, never by merge ---------
+// Not on CLAUDE.md's "Forbidden regardless of profile" list, so its message points at kit/POLICY.md instead.
+function deniesMerge(commands, cwd) {
+  for (const tool of TOOLS) {
+    for (const command of commands) {
+      record(`[merge-into-bead] ${tool}: denies ${command} (in ${path.basename(cwd)})`, () => {
+        const reason = denial(run(tool, command, cwd));
+        assert.match(reason, /bead\/bw-/, `reason must name the bead branch: ${reason}`);
+        assert.match(reason, /git rebase origin\/main/, `reason must name the rebase: ${reason}`);
+        assert.match(reason, /replay/, `reason must say why (the queue replays commits): ${reason}`);
+        assert.match(reason, ruleTag('merge-into-bead'), `reason must end with the merge-into-bead rule id: ${reason}`);
+      });
+    }
+  }
+}
+
+deniesMerge([
+  'git merge main',
+  'git merge origin/main',
+  'git merge master',
+  'git merge origin/master',
+  'git merge refs/heads/main',
+  'git merge refs/remotes/origin/main',
+  'git merge --no-ff -m "take main" main',
+  'git merge --no-edit origin/main',
+  'git fetch origin && git merge origin/main',
+  'git -C . merge main',
+  'pwsh -c "git merge origin/main"',
+  'git pull',
+  'git pull origin main',
+  'git pull --no-rebase origin main',
+  'git pull --rebase --no-rebase',
+  'git pull --rebase=false',
+  'git pull --ff origin main',
+], BEAD);
+
+allows('merge-into-bead', [
+  'git merge --abort',
+  'git merge --continue',
+  'git merge feature/x',
+  'git merge bead/bw-other',
+  'git merge --ff-only main',
+  'git merge-base main HEAD',
+  'git pull --rebase',
+  'git pull --rebase origin main',
+  'git pull -r origin main',
+  'git pull --rebase=merges origin main',
+  'git pull --ff-only origin main',
+  'git rebase origin/main',
+  'git commit -m "do not git merge main"',
+], BEAD);
+
+// Not a bead branch: main itself, and an ordinary feature branch.
+allows('merge-into-bead', ['git merge origin/main', 'git pull', 'git pull origin main'], PUSHED);
+allows('merge-into-bead', ['git merge main', 'git merge origin/main', 'git pull origin main'], FEATURE);
+// pull.rebase=true makes a bare git pull a rebase; --no-rebase still overrides it.
+allows('merge-into-bead', ['git pull', 'git pull origin main'], BEAD_REBASE);
+deniesMerge(['git pull --no-rebase origin main', 'git merge main'], BEAD_REBASE);
+// Opt-in: a repo whose config names other rules leaves merging alone.
+const PARTIAL_BEAD = path.join(PARTIAL_ROOT, 'bead');
+execFileSync('git', ['clone', '-q', ORIGIN, PARTIAL_BEAD], { env: GIT_ENV, stdio: 'ignore' });
+git(PARTIAL_BEAD, 'checkout', '-q', '-b', 'bead/bw-partial');
+allows('merge-into-bead-not-opted-in', ['git merge main', 'git pull origin main'], PARTIAL_BEAD);
 
 // --- opt-in per repo, ambiguity allows -----------------------------------------
 allows('no-config', ['git push --force', 'vsce publish', 'gh repo edit --visibility public', 'git reset --hard HEAD~1'], NO_CONFIG);

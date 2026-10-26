@@ -2,6 +2,7 @@
   "idFormat": "bw",
   "dispatchHumanLabel": true,
   "submit": true,
+  "forbiddenActions": ["merge-into-bead"],
   "decisions": {
     "log": "docs/decisions.md",
     "archive": ["docs/decisions/archive/**"],

@@ -197,6 +197,7 @@ guard until `kit/hooks/lib/rule-id.js` lands; fold this row into that bead's tab
 | forbidden-actions-guard | rewrite-pushed | a git command would drop or replace commits already on `origin/main` (or `origin/master`) |
 | forbidden-actions-guard | visibility | `gh repo edit --visibility` or `gh api` on `repos/<o>/<r>` sets anything but private |
 | forbidden-actions-guard | publish | `vsce publish`, `ovsx publish`, `gh release create`, `npm`/`pnpm`/`yarn publish` |
+| forbidden-actions-guard | merge-into-bead | on a `bead/*` branch, `git merge` of `main`/`master`/`origin/main`/`origin/master`, or a `git pull` that merges |
 
 #### Forbidden-actions guard (bw-vuuw)
 
@@ -219,6 +220,14 @@ session cannot turn the guard off by editing its own worktree's copy.
   `private=false` or `visibility=<not private>`.
 - **publish**: `vsce publish` / `ovsx publish` (direct, `node_modules/.bin`, `npx`, `pnpm dlx`, `npm exec`), `gh release
   create`, `npm`/`pnpm`/`yarn publish`. `vsce package` is unaffected.
+- **merge-into-bead** (bw-kmsq; not on CLAUDE.md's list, opted into the same way): with HEAD on a `bead/*` branch,
+  `git merge` naming `main`, `master`, `origin/main` or `origin/master` (also as `refs/heads/...` or
+  `refs/remotes/origin/...`), and `git pull` unless it rebases (`--rebase[=<not false>]`, `-r`, or `branch.<b>.rebase` /
+  `pull.rebase` set and not overridden by `--no-rebase`). A merge of main into a bead branch never helps: verify and
+  the merge queue replay each bead commit onto `origin/main`, so the conflict the merge commit resolved comes back
+  (bw-vzhd.13, bw-eptd.11). The message names the fix, a local `git rebase origin/main`, which needs no force-push (the
+  queue squash-merges the local branch). Unaffected: any other branch (`main`, a feature branch), merging a non-shared
+  branch, `--ff-only` (no merge commit), `git merge --abort`/`--continue`/`--quit`, `git pull --rebase`.
 
 There is no confirm phrase. Force-push and rewriting pushed history have no exception; for visibility and publishing,
 which CLAUDE.md allows when the user explicitly asks in the current conversation, the message tells the user to run

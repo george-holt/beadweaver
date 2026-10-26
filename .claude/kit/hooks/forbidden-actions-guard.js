@@ -12,7 +12,13 @@
  *   visibility      gh repo edit --visibility <anything but private>, or gh api setting private=false /
  *                   visibility=<not private> on repos/<owner>/<repo>;
  *   publish         vsce publish, ovsx publish (direct, npx, node_modules/.bin), gh release create,
- *                   npm/pnpm/yarn publish.
+ *                   npm/pnpm/yarn publish;
+ *   merge-into-bead with HEAD on a bead/* branch: git merge naming main/master/origin/main/origin/master,
+ *                   or git pull that would merge (no --rebase, -r, pull.rebase or branch.<b>.rebase).
+ *
+ * merge-into-bead (bw-kmsq) is not on CLAUDE.md's list: it is here because a merge of main into a bead
+ * branch never helps. Verify and the merge queue replay each bead commit onto origin/main, so the conflict
+ * a merge commit resolved comes back (bw-vzhd.13, bw-eptd.11); a local rebase is the fix.
  *
  * Why (bw-vuuw): the list was prose only, so every session had to remember and self-apply it. Same
  * shape as bd-store-guard.js / process-kill-guard.js: deterministic state only, and anything it cannot
@@ -256,6 +262,38 @@ function judgeRewrite(g) {
   return null;
 }
 
+const MERGE_CONTROL = new Set(['--abort', '--continue', '--quit']);
+const MERGE_WITH_VALUE = new Set(['-m', '-F', '--file', '-s', '--strategy', '-X', '--strategy-option', '--cleanup', '--into-name']);
+const SHARED_MERGE_REFS = /^(?:refs\/heads\/|(?:refs\/)?remotes\/origin\/|origin\/)?(main|master)$/;
+
+/** Whether `git pull` with these args rebases, the later of --rebase/--no-rebase winning, then config. */
+function pullRebases(args, cwd, branch) {
+  let flag = null;
+  for (const a of args) {
+    if (a === '--rebase' || a === '-r' || /^--rebase=(?!false$)/.test(a)) flag = true;
+    else if (a === '--no-rebase' || a === '--rebase=false') flag = false;
+  }
+  if (flag !== null) return flag;
+  const configured = git(cwd, ['config', '--get', `branch.${branch}.rebase`]) || git(cwd, ['config', '--get', 'pull.rebase']);
+  return configured !== null && configured.toLowerCase() !== 'false';
+}
+
+/** On a bead/* branch: a merge of a shared branch into it, or a pull that merges; { branch, what } or null. */
+function judgeMergeIntoBead(g) {
+  if (g.sub !== 'merge' && g.sub !== 'pull') return null;
+  if (g.args.includes('--ff-only')) return null; // cannot make a merge commit
+  if (g.sub === 'merge' && g.args.some((a) => MERGE_CONTROL.has(a))) return null;
+  const branch = currentBranch(g.cwd);
+  if (!branch || !branch.startsWith('bead/')) return null;
+  if (g.sub === 'pull') return pullRebases(g.args, g.cwd, branch) ? null : { branch, what: 'git pull' };
+  for (let i = 0; i < g.args.length; i++) {
+    const a = g.args[i];
+    if (MERGE_WITH_VALUE.has(a)) i++;
+    else if (!a.startsWith('-') && SHARED_MERGE_REFS.test(a)) return { branch, what: a };
+  }
+  return null;
+}
+
 /** For gh argv after the command word: what changes visibility away from private, or null. */
 function judgeVisibility(args) {
   const [group, verb] = args;
@@ -351,6 +389,10 @@ function judgeCommand(command, rules, cwd) {
         const hit = judgeRewrite(g);
         if (hit) return { rule: 'rewrite-pushed', text: segment, detail: hit };
       }
+      if (rules.includes('merge-into-bead')) {
+        const hit = judgeMergeIntoBead(g);
+        if (hit) return { rule: 'merge-into-bead', text: segment, detail: hit };
+      }
       continue;
     }
     if (verb === 'gh' && rules.includes('visibility') && judgeVisibility(args)) return { rule: 'visibility', text: segment };
@@ -372,6 +414,13 @@ function denyReason(hit) {
       return `Rewriting history already pushed to ${hit.detail.branch} is forbidden (${hit.text}): ${RULE_SOURCE}. ` +
         `This would replace or drop commits that are already on origin/${hit.detail.branch} ` +
         `(at ${hit.detail.tip.slice(0, 7)}). Make a new commit instead -- git revert <sha> undoes one. ${tag}`;
+    case 'merge-into-bead':
+      return `Merging main into bead branch ${hit.detail.branch} is denied (${hit.text}; kit/POLICY.md, ` +
+        '"Forbidden-actions guard", merge-into-bead). Verify and the merge queue replay each bead commit onto ' +
+        'origin/main, so the conflict a merge commit resolves comes back there. Rebase the bead branch locally ' +
+        'instead: git fetch origin, then git rebase origin/main (or git pull --rebase). Rebasing a bead branch is ' +
+        'allowed and needs no force-push: the queue squash-merges the local branch. ' +
+        `${tag}`;
     case 'visibility':
       return `Changing the repo's visibility away from private is forbidden (${hit.text}): ${RULE_SOURCE} -- ` +
         `the repo stays private. ${byHand} ${tag}`;

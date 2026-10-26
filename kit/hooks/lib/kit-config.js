@@ -16,7 +16,8 @@
  *                       (bw-wxbb). For a site-specific target like a manual test workspace (e.g. bw-demo),
  *                       which has no fixed path the kit could assume; absent = [] (declared, never guessed).
  *   forbiddenActions    [rule, ...] from FORBIDDEN_ACTIONS -- what forbidden-actions-guard.js denies outright
- *                       (bw-vuuw): the repo's CLAUDE.md "Forbidden regardless of profile" list; absent = [].
+ *                       (bw-vuuw): the repo's CLAUDE.md "Forbidden regardless of profile" list, plus merge-into-bead
+ *                       (bw-kmsq: no merge of main into a bead branch); absent = [].
  * A missing, unreadable or non-object file is {} -- the kit enforces nothing it was not told to.
  */
 
@@ -89,7 +90,7 @@ function storeGuardConfig(config) {
   return { additionalProtectedRoots: roots };
 }
 
-const FORBIDDEN_ACTIONS = ['force-push', 'rewrite-pushed', 'visibility', 'publish'];
+const FORBIDDEN_ACTIONS = ['force-push', 'rewrite-pushed', 'visibility', 'publish', 'merge-into-bead'];
 
 /** forbiddenActions (default []): the rules forbidden-actions-guard.js enforces. Throws naming the bad key. */
 function forbiddenActionsConfig(config) {
