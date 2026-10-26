@@ -168,3 +168,92 @@ suite('handoff parity: every handoff validateHandoff accepts, verifyBead labels 
     assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
   });
 });
+
+// bw-xncg.1: both writers make the same label change in the handoff's own write -- dispatch-verifying, or nothing for a
+// held bead or one the queues own. scripts/dispatch/handoff.js's main runs in-process against a fake bd (this tier may
+// not start a process). bd-submit.js runs only as a process against a real bd sandbox (kit/test/test-submit.js does
+// that end to end), so here its write is pinned to the shared labelArgs/labelErrors it passes, applied to the same bead.
+suite('handoffParity: handoff.js and bd-submit.js leave the same labels (bw-xncg.1)', () => {
+  const root = path.join(__dirname, '..', '..', '..', '..');
+  const lib = require(path.join(root, 'kit', 'hooks', 'lib', 'handoff.js')) as { labelArgs(labels: string[]): string[] };
+  const script = require(path.join(root, 'scripts', 'dispatch', 'handoff.js')) as {
+    main(argv: string[], io: object): number;
+  };
+  const done = { ...base, outcome: 'done', ac_evidence: [{ criterion: 1, met: true, evidence: 'ran it' }] };
+
+  /** The labels a bead carrying `labels` holds after one `bd update` with `args`, applied as bd applies them. */
+  function applied(labels: string[], args: string[]): string[] {
+    let out = [...labels];
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] === '--add-label' && !out.includes(args[i + 1])) out.push(args[i + 1]);
+      if (args[i] === '--remove-label') out = out.filter((l) => l !== args[i + 1]);
+    }
+    return out;
+  }
+
+  /** handoff.js's main against one fake bead carrying `labels`; returns its exit code, its labels after, and the writes. */
+  function runHandoff(labels: string[]): { code: number; labels: string[]; writes: string[][]; err: string } {
+    const fs = require('fs') as typeof import('fs');
+    const os = require('os') as typeof import('os');
+    const store = { labels: [...labels], metadata: {} as Record<string, string> };
+    const writes: string[][] = [];
+    const bd = (args: string[]): string => {
+      if (args[0] === 'show') {
+        return JSON.stringify([{ acceptance_criteria: 'one', labels: store.labels, metadata: store.metadata }]);
+      }
+      writes.push(args);
+      store.labels = applied(store.labels, args);
+      for (let i = 0; i < args.length; i++) {
+        if (args[i] === '--set-metadata') {
+          const at = args[i + 1].indexOf('=');
+          store.metadata[args[i + 1].slice(0, at)] = args[i + 1].slice(at + 1);
+        }
+      }
+      return '';
+    };
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-parity-'));
+    const hf = path.join(dir, 'h.json');
+    fs.writeFileSync(hf, JSON.stringify(done));
+    let err = '';
+    try {
+      const code = script.main(['bw-x', hf], {
+        bd,
+        inspectBranch: () => ({ porcelain: '', ahead: 1 }),
+        stdout: { write: () => true },
+        stderr: { write: (s: string) => ((err += s), true) },
+      });
+      return { code, labels: store.labels, writes, err };
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  test('bd-submit.js writes the shared labelArgs in its handoff update and reads them back with labelErrors', () => {
+    const src = require('fs').readFileSync(path.join(root, 'kit', 'hooks', 'bd-submit.js'), 'utf8') as string;
+    assert.match(src, /runBd\(\['update', id, \.\.\.metadataArgs\(handoff\), \.\.\.labelArgs\(bead\.labels\)/);
+    assert.match(src, /const change = labelChange\(bead\.labels\)/);
+    assert.match(src, /labelErrors\(change, after\.labels\)/);
+  });
+
+  const cases: string[][] = [
+    ['dispatch-running'],
+    ['dispatch-waiting', 'pool:x'],
+    ['dispatch-needs-merge'],
+    ['dispatch-verifying'],
+    ['dispatch-running', 'hold'],
+    ['dispatch-merging'],
+    ['dispatch-parked'],
+    ['dispatch-queued'],
+    ['dispatch-cleanup-pending'],
+  ];
+  for (const labels of cases) {
+    test(`${labels.join(' + ')}: the same labels from either writer, in the handoff's one write`, () => {
+      const r = runHandoff(labels);
+      assert.strictEqual(r.code, 0, r.err);
+      assert.strictEqual(r.writes.length, 1);
+      assert.deepStrictEqual([...r.labels].sort(), applied(labels, lib.labelArgs(labels)).sort());
+      const keeps = labels.includes('hold') || labels.some((l) => ['dispatch-merging', 'dispatch-parked', 'dispatch-queued', 'dispatch-cleanup-pending'].includes(l));
+      assert.deepStrictEqual(r.labels.filter((l) => l.startsWith('dispatch-')), keeps ? labels.filter((l) => l.startsWith('dispatch-')) : ['dispatch-verifying']);
+    });
+  }
+});

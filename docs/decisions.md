@@ -394,6 +394,16 @@ Each divergence is explained where the divergent thing is defined.
 **Applies to.** `kit/hooks/bd-claim-guard.js` (`inProjectScope`, `declaredRepos`), `kit/POLICY.md` "Multi-repo worktree isolation", the `git_declared_repos` metadata key.
 **Revisit if.** Beads here routinely need to change a second repo and declaring it each time becomes the friction, or confinement moves out of session hooks into the extension (the bw-nqdy direction).
 
+## A handoff enters Verifying at once; the system's next step is always shown (2026-10-25, bw-xncg)
+
+**Rule.** A handoff moves the bead to dispatch-verifying in the same write as handoff_at. The bead leaves Verifying only for Ready to merge, for its own session to fix something (shown as Working · fixing ...), or for Waiting on you with the reason verification failed or could not start. Waiting on you means only the human can act; anything the system will do next shows as the system's step.
+**Why.** User, 2026-10-25: the sidebar has to lead, not lag; when they finish something they need to see at once that the system has picked it up. bw-uczr.15 sat in Needs you through a handoff, a verify and a conflict the system could have handled itself.
+**Rejected.** A display-only Verifying inferred from verifyOwed (a guess the store does not record, which every surface would have to re-derive); a separate "preparing for verification" state (overkill); leaving conflicts to the merge step only (the human approves a diff that then bounces).
+**Kind.** contract
+**Applies to.** kit/hooks/lib/handoff.js, src/dispatch/{verifyWorkspace,sessionEndChain,retry,reconcile}.ts, conventions.md. Refines bw-eptd.6's fresh-handoff rule: the trigger stays verifyOwed; the handoff now also moves the label.
+**Revisit if.** "Could not start" failures turn out common (beads handed off with no window open), or double verifies across windows persist despite the claim.
+**Built (bw-xncg.1).** `labelChange` in kit/hooks/lib/handoff.js is the one rule both writers (scripts/dispatch/handoff.js, kit/hooks/bd-submit.js) apply in the handoff's own `bd update`: every dispatch-* label is replaced by dispatch-verifying; a held bead (`hold`) or one carrying dispatch-merging, -parked, -queued or -cleanup-pending (reconcile.ts `NOT_VERIFIABLE`) keeps its labels, and a bead with no dispatch-* label is not pulled into the lifecycle. This reverses the lifecycle entry's earlier rejection of "reusing `dispatch-verifying` directly from Submit": the grace-period worry no longer holds, because `verifyOwed` already counts a dispatch-verifying bead as owed a verify (reconcile.ts:155), so the reconciler's verify-handoff rule and its grace treat it exactly as a fresh handoff.
+
 ## One-way door
 
 ## Dispatched sessions ask through a permission broker, not refusal alone, across three launch modes (2026-10-07..10, bw-napf, bw-pcvv, bw-qjxw.2, bw-urfw, bw-rdcs.15, bw-dejk, bw-zfkb.1, bw-tcpd, bw-zfkb.2)

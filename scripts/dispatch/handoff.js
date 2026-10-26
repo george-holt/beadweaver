@@ -33,6 +33,9 @@
  * bw-msxj.14 (no CONTRACT change: both optional, nothing a session must send moved): an ac_evidence entry may carry
  * points (array of non-empty strings, the Merge screen's bullets) and media (array of branch-relative .png/.gif/.mp4/.svg
  * paths shown inline under the criterion); a wrong type is refused.
+ * bw-xncg.1 (no CONTRACT change: nothing a session sends moved): the same write moves the bead to dispatch-verifying,
+ * replacing its dispatch-* label, unless it is held or the queues or cleanup own it (lib/handoff.js labelChange); the
+ * labels are read back with the keys.
  * BW_HANDOFF_BD, when set, is a JS file run with node in place of `bd` (tests only).
  */
 
@@ -40,7 +43,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { CONTRACT, HANDOFF_AT, KEYS, branchErrors, inspectBranch, criteriaOf, reviewCriteriaOf, validateHandoff, metadataArgs } = require('../../kit/hooks/lib/handoff.js');
+const { CONTRACT, HANDOFF_AT, KEYS, branchErrors, inspectBranch, criteriaOf, reviewCriteriaOf, validateHandoff, metadataArgs, labelChange, labelArgs, labelErrors } = require('../../kit/hooks/lib/handoff.js');
 
 /**
  * On Windows bd is an npm .cmd shim, which spawn cannot run without a shell, and a shell would
@@ -65,48 +68,65 @@ function bd(args) {
   return r.stdout;
 }
 
-function main(argv) {
+/**
+ * `io` replaces the process's bd, git branch reader and output streams; the extension-host parity test runs main
+ * in-process with fakes (handoffParity.test.ts, bw-xncg.1), since that tier may not start a process.
+ */
+function main(argv, io = {}) {
+  const run = io.bd || bd;
+  const inspect = io.inspectBranch || inspectBranch;
+  const stdout = io.stdout || process.stdout;
+  const stderr = io.stderr || process.stderr;
   const [id, src] = argv;
   if (!id || !src) {
-    process.stderr.write('Usage: node scripts/dispatch/handoff.js <bead-id> <handoff.json | ->\n');
+    stderr.write('Usage: node scripts/dispatch/handoff.js <bead-id> <handoff.json | ->\n');
     return 2;
   }
   let handoff;
   try {
     handoff = JSON.parse(fs.readFileSync(src === '-' ? 0 : src, 'utf8'));
   } catch (e) {
-    process.stderr.write(`Rejected: cannot read handoff JSON: ${e.message}\n`);
+    stderr.write(`Rejected: cannot read handoff JSON: ${e.message}\n`);
     return 1;
   }
-  const bead = JSON.parse(bd(['show', id, '--json']))[0];
+  const bead = JSON.parse(run(['show', id, '--json']))[0];
   const errs = validateHandoff(handoff, bead.acceptance_criteria);
   if (errs.length > 0) {
-    process.stderr.write(`Rejected, nothing written to ${id}:\n${errs.map((e) => `  - ${e}`).join('\n')}\n`);
+    stderr.write(`Rejected, nothing written to ${id}:\n${errs.map((e) => `  - ${e}`).join('\n')}\n`);
     return 1;
   }
   if (handoff.outcome === 'done') {
     let berrs;
     try {
-      berrs = branchErrors('done', inspectBranch(process.cwd(), 'main', src === '-' ? undefined : src));
+      berrs = branchErrors('done', inspect(process.cwd(), 'main', src === '-' ? undefined : src));
     } catch (e) {
       berrs = [`cannot inspect the branch: ${e.message}`];
     }
     if (berrs.length > 0) {
-      process.stderr.write(`Rejected, nothing written to ${id}:\n${berrs.map((e) => `  - ${e}`).join('\n')}\n`);
+      stderr.write(`Rejected, nothing written to ${id}:\n${berrs.map((e) => `  - ${e}`).join('\n')}\n`);
       return 1;
     }
   }
-  bd(['update', id, ...metadataArgs(handoff)]);
-  const written = JSON.parse(bd(['show', id, '--json']))[0].metadata || {};
+  // One write: the handoff keys, handoff_at and the move to dispatch-verifying (bw-xncg.1).
+  const change = labelChange(bead.labels);
+  run(['update', id, ...metadataArgs(handoff), ...labelArgs(bead.labels)]);
+  const after = JSON.parse(run(['show', id, '--json']))[0];
+  const written = after.metadata || {};
   const missing = [...KEYS.filter((k) => handoff[k] !== undefined), HANDOFF_AT].filter((k) => written[k] === undefined);
   if (missing.length > 0) {
-    process.stderr.write(`Wrote ${id} but read-back is missing: ${missing.join(', ')}\n`);
+    stderr.write(`Wrote ${id} but read-back is missing: ${missing.join(', ')}\n`);
     return 1;
   }
-  process.stdout.write(`Handoff written to ${id} and read back (${[...KEYS.filter((k) => handoff[k] !== undefined), HANDOFF_AT].join(', ')}).\n`);
+  const lerrs = labelErrors(change, after.labels);
+  if (lerrs.length > 0) {
+    stderr.write(`Wrote ${id} but the labels read back wrong: ${lerrs.join('; ')}\n`);
+    return 1;
+  }
+  const moved = change ? `; now ${change.add}` : '; labels kept';
+  stdout.write(`Handoff written to ${id} and read back (${[...KEYS.filter((k) => handoff[k] !== undefined), HANDOFF_AT].join(', ')}${moved}).\n`);
   return 0;
 }
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { CONTRACT, branchErrors, inspectBranch, criteriaOf, reviewCriteriaOf, validateHandoff, metadataArgs, bd };
+module.exports = { CONTRACT, branchErrors, inspectBranch, criteriaOf, reviewCriteriaOf, validateHandoff, metadataArgs, bd, main };

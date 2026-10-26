@@ -10,9 +10,10 @@
  * Validates the handoff with exactly the rules scripts/dispatch/handoff.js uses (lib/handoff.js is the one
  * implementation), accepts only outcome done, and refuses -- writing nothing -- unless this session owns the
  * bead, the cwd is the bead's worktree, the worktree is clean and the branch has commits beyond the
- * integration branch. Then it writes the handoff keys and handoff_at and clears claude_session_id, in one write,
- * and adds no label (bw-eptd.6): the claim already made the bead dispatch-running, and the extension verifies any
- * bead whose handoff_at postdates its last verify record, whatever its label. It refuses a bead that carries no
+ * integration branch. Then it writes the handoff keys and handoff_at, clears claude_session_id and moves the bead to
+ * dispatch-verifying, in one write (bw-xncg.1, the same label change scripts/dispatch/handoff.js makes: lib/handoff.js
+ * labelChange; a held bead or one the queues own keeps its labels). The trigger stays the fresh handoff (bw-eptd.6):
+ * the extension verifies any bead whose handoff_at postdates its last verify record. It refuses a bead that carries no
  * dispatch-* label at all (a claim made with dispatchHumanLabel off), since nothing would verify its handoff.
  * All of it is read back. A blocked session releases instead; needs-input goes to the human, who is present. A
  * bead with no branch commits closes directly.
@@ -28,7 +29,7 @@ const { resolveWorkspace, runBd, showBead, ownerFromEnv } = require('./lib/bd-co
 const guardCache = require('./lib/guard-cache');
 const { recordSessionEvent } = require('./lib/session-events');
 const { resolveIntegrationBranch } = require('./lib/git-workspace');
-const { KEYS, HANDOFF_AT, branchErrors, inspectBranch, metadataArgs, validateHandoff } = require('./lib/handoff');
+const { KEYS, HANDOFF_AT, branchErrors, inspectBranch, metadataArgs, validateHandoff, labelChange, labelArgs, labelErrors } = require('./lib/handoff');
 
 const SESSION_KEY = 'claude_session_id';
 
@@ -111,9 +112,10 @@ function main() {
   }
   if (berrs.length > 0) rejected(id, berrs);
 
-  // One write: the handoff and the end of this session's ownership. No label changes (bw-eptd.6).
+  // One write: the handoff, the end of this session's ownership and the move to dispatch-verifying (bw-xncg.1).
+  const change = labelChange(bead.labels);
   try {
-    runBd(['update', id, ...metadataArgs(handoff), '--unset-metadata', SESSION_KEY, '-C', cwd]);
+    runBd(['update', id, ...metadataArgs(handoff), ...labelArgs(bead.labels), '--unset-metadata', SESSION_KEY, '-C', cwd]);
   } catch (e) {
     guardCache.bumpInvalidation(resolved.workspaceDir);
     fail(`bd update failed; re-read ${id} (bd show ${id}) and retry the submit: ${e.message}`);
@@ -125,6 +127,7 @@ function main() {
   const problems = [
     ...[...KEYS.filter((k) => handoff[k] !== undefined), HANDOFF_AT].filter((k) => written[k] === undefined).map((k) => `metadata ${k} missing`),
     ...(written[SESSION_KEY] ? [`${SESSION_KEY} still set`] : []),
+    ...labelErrors(change, after.labels),
   ];
   if (problems.length > 0) fail(`Wrote ${id} but the read-back disagrees: ${problems.join('; ')}`);
 

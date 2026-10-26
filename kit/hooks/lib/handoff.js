@@ -254,4 +254,39 @@ function metadataArgs(h, now = new Date().toISOString()) {
   return args;
 }
 
-module.exports = { CONTRACT, OUTCOMES, HANDOFF_AT, KEYS, branchErrors, inspectBranch, criteriaOf, reviewCriteriaOf, validateHandoff, metadataArgs };
+/*
+ * A handoff enters Verifying at once (bw-xncg, docs/decisions.md): the write that stores the handoff also replaces the
+ * bead's dispatch-* label with dispatch-verifying, in that one bd update so no read sees two (bw-yyag). Mirrors
+ * src/dispatch/reconcile.ts: a held bead (`hold`, conventions.ts isHeld) and one whose next step is someone else's
+ * (NOT_VERIFIABLE there) keep their labels, and a bead with no dispatch-* label is not pulled into the lifecycle.
+ */
+const VERIFYING = 'dispatch-verifying';
+const HOLD = 'hold';
+const NOT_VERIFIABLE = ['dispatch-merging', 'dispatch-parked', 'dispatch-queued', 'dispatch-cleanup-pending'];
+
+/** The label change a handoff makes to a bead carrying `labels`: {add, remove}, or null for none. Pure. */
+function labelChange(labels) {
+  const all = labels || [];
+  const dispatch = all.filter((l) => l.startsWith('dispatch-'));
+  if (dispatch.length === 0 || all.includes(HOLD) || dispatch.some((l) => NOT_VERIFIABLE.includes(l))) return null;
+  return { add: VERIFYING, remove: dispatch.filter((l) => l !== VERIFYING) };
+}
+
+/** `bd update` arguments for labelChange(labels); [] when it makes none. */
+function labelArgs(labels) {
+  const change = labelChange(labels);
+  if (!change) return [];
+  return ['--add-label', change.add, ...change.remove.flatMap((l) => ['--remove-label', l])];
+}
+
+/** Read-back problems: the labels after the write (`after`) do not show `change`. */
+function labelErrors(change, after) {
+  if (!change) return [];
+  const labels = after || [];
+  return [
+    ...(labels.includes(change.add) ? [] : [`label ${change.add} missing`]),
+    ...change.remove.filter((l) => labels.includes(l)).map((l) => `label ${l} still set`),
+  ];
+}
+
+module.exports = { CONTRACT, OUTCOMES, HANDOFF_AT, KEYS, branchErrors, inspectBranch, criteriaOf, reviewCriteriaOf, validateHandoff, metadataArgs, labelChange, labelArgs, labelErrors };

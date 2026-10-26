@@ -429,9 +429,10 @@ the claim. From there the bead follows the one lifecycle: no ownership state, no
 
 **Submit** (the kit's `bd-submit.js`, bw-rdcs.20) is how a manual `/bead` session hands off: always an explicit
 last step, run from the bead's worktree as `node <kit>/hooks/bd-submit.js <bead-id> <handoff.json|->`, in a repo
-whose kit config sets `"submit": true` (instead of `bd-merge.js`). Since bw-eptd.6 it **only writes the handoff**:
-the claim already made the bead `dispatch-running`, and a handoff newer than the bead's last verify record is
-verified whatever its label and whoever wrote it ([Verify](#verify), "The fresh-handoff rule").
+whose kit config sets `"submit": true` (instead of `bd-merge.js`). It writes the handoff and, in the same write,
+moves the bead to `dispatch-verifying` (bw-xncg.1): a handoff newer than the bead's last verify record is
+verified whatever its label and whoever wrote it ([Verify](#verify), "The fresh-handoff rule", which also says
+when the label is kept).
 
 - **Accepts only outcome `done`.** A blocked session releases; needs-input goes to the human, who is present.
 - **Refuses, writing nothing,** unless this session owns the bead (`claude_session_id`), the bead carries a
@@ -439,10 +440,10 @@ verified whatever its label and whoever wrote it ([Verify](#verify), "The fresh-
   handoff passes the same validator `scripts/dispatch/handoff.js` uses (one implementation,
   `kit/hooks/lib/handoff.js`, so the two cannot disagree), the cwd is the bead's worktree, the worktree is clean
   and the branch has commits beyond `master`/`main`. A bead with no branch commits closes directly.
-- **Writes** the handoff keys and `handoff_at` and clears `claude_session_id`, in one write; adds or removes no
-  label; reads all of it back. `dispatch_session` stays (it attributes the session, above). The bead stays
+- **Writes** the handoff keys and `handoff_at`, clears `claude_session_id` and replaces the `dispatch-*` label
+  with `dispatch-verifying` (unless held or the queues own the bead), in one write; reads all of it back. `dispatch_session` stays (it attributes the session, above). The bead stays
   `in_progress`; the worktree and branch are kept.
-- **Then.** The reconciler's R1 sees a handoff newer than the last verify record and runs the session-end path
+- **Then.** The reconciler's R1 sees the bead owed a verify (`dispatch-verifying`, a fresh handoff) and runs the session-end path
   ([sessionExit.ts](../../src/dispatch/sessionExit.ts) `finishSession`: push the branch, then verify): Ready to
   merge, or Waiting on you with its reason. A manual bead that reaches `dispatch-needs-merge` is queued and merged
   exactly like a dispatched one (the merge queue needs no sling record).
@@ -771,7 +772,8 @@ Written to the bead by the session's last step, for every outcome:
 `/bw-dispatch` command, `.claude/commands/bw-dispatch.md`), or, for a manual `/bead` session, by the kit's
 `bd-submit.js` ([Submit](#submit-bw-rdcs19-bw-rdcs20-bw-eptd6)); both validate with
 `kit/hooks/lib/handoff.js`. It validates, writes nothing unless the whole
-handoff is valid, then reads the keys back. Stored as `bd` metadata strings; `tests_touched` and
+handoff is valid, then writes the keys and moves the bead to `dispatch-verifying` in one write (bw-xncg.1; see
+"The fresh-handoff rule" under [Verify](#verify)) and reads both back. Stored as `bd` metadata strings; `tests_touched` and
 `ac_evidence` are JSON arrays: `tests_touched` = `[{"test","reason"}]` (reason required),
 `ac_evidence` = `[{"criterion": N, "met": true|false, "evidence": "...", "attempt": {...}}]`, where
 `attempt` = `{"command": "...", "exit": N, "output_tail": "..."}` is **required when `met` is `false`**
@@ -922,6 +924,14 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   faster path to the same verify, no longer the only one. Trigger case: bw-vzhd.20 (2026-10-21) was answered
   through Connect while `dispatch-waiting`, wrote a `done` handoff, and was never verified, because only
   running/retrying beads were. A changed handoff on a Ready-to-merge bead is verified again the same way.
+  **The handoff moves the label (bw-xncg.1, [decision](../decisions.md#a-handoff-enters-verifying-at-once-the-systems-next-step-is-always-shown-2026-10-25-bw-xncg)).**
+  Both writers (`scripts/dispatch/handoff.js`, the kit's `bd-submit.js`) replace the bead's `dispatch-*` label
+  with `dispatch-verifying` in the same `bd update` as `handoff_at`, and read the labels back with the keys: the
+  moment a session hands off, the bead reads Verifying, never Working or Waiting on you while the system has it. A
+  held bead, one carrying `dispatch-merging`, `-parked`, `-queued` or `-cleanup-pending`, or one with no
+  `dispatch-*` label keeps its labels; the handoff is still written. One rule, `labelChange` in
+  `kit/hooks/lib/handoff.js`, so the two writers cannot disagree. The trigger above is unchanged: a
+  `dispatch-verifying` bead is already owed a verify.
 - Trigger: the extension reports a launched session ended when its background process exits
   (bw-rdcs.2; no shell integration needed), and, for a relaunched interactive session, when its
   terminal's command finishes (`onDidEndTerminalShellExecution`, needs VS Code shell integration) or

@@ -8,9 +8,9 @@
  *
  *   node kit/test/test-submit.js
  *
- * Contract: beadweaver docs/design/conventions.md (Handoff metadata, Manual claims join the lifecycle, Submit). Since
- * bw-eptd.6 Submit only writes the handoff: the claim already made the bead dispatch-running, and a fresh handoff is
- * what the extension verifies, whatever the bead's label.
+ * Contract: beadweaver docs/design/conventions.md (Handoff metadata, Manual claims join the lifecycle, Submit). A fresh
+ * handoff is what the extension verifies (bw-eptd.6); since bw-xncg.1 the same write also moves the bead to
+ * dispatch-verifying.
  */
 
 const { execFileSync } = require('child_process');
@@ -158,13 +158,13 @@ function teardown() {
 function main() {
   setup();
   try {
-    record('1. a valid done handoff: keys and handoff_at written, no label added or removed, ownership cleared', () => {
+    record('1. a valid done handoff: keys and handoff_at written, dispatch-running replaced by dispatch-verifying, ownership cleared', () => {
       const b = claimed();
       assert.deepStrictEqual(dispatchLabels(showBead(b.id)), ['dispatch-running']);
       const r = submit(b, validHandoff());
       assert.strictEqual(r.code, 0, r.out);
       const bead = showBead(b.id);
-      assert.deepStrictEqual(dispatchLabels(bead), ['dispatch-running'], 'Submit adds no label: still dispatch-running');
+      assert.deepStrictEqual(dispatchLabels(bead), ['dispatch-verifying'], 'the handoff enters Verifying at once (bw-xncg.1)');
       assert.strictEqual(bead.metadata.claude_session_id, undefined);
       assert.strictEqual(bead.metadata.dispatch_session, b.sid, "the claim's dispatch_session stays");
       assert.strictEqual(bead.metadata.outcome, 'done');
@@ -173,6 +173,18 @@ function main() {
       assert.ok(bead.metadata.ac_evidence, 'ac_evidence written');
       assert.ok(!Number.isNaN(Date.parse(bead.metadata.handoff_at)), bead.metadata.handoff_at);
       assert.strictEqual(bead.status, 'in_progress');
+    });
+
+    record('1b. a held bead keeps its labels; the handoff and handoff_at are still written (bw-xncg.1)', () => {
+      const b = claimed();
+      runBd(['update', b.id, '--add-label', 'hold'], { cwd: sandbox });
+      const r = submit(b, validHandoff());
+      assert.strictEqual(r.code, 0, r.out);
+      const bead = showBead(b.id);
+      assert.deepStrictEqual(dispatchLabels(bead), ['dispatch-running']);
+      assert.ok((bead.labels || []).includes('hold'));
+      assert.strictEqual(bead.metadata.outcome, 'done');
+      assert.ok(!Number.isNaN(Date.parse(bead.metadata.handoff_at)), bead.metadata.handoff_at);
     });
 
     record('2a. refuses when the session does not own the bead', () => {

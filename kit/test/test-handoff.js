@@ -111,6 +111,69 @@ test('a well-formed decision on blocked or needs-input is accepted outright', ()
   assert.deepStrictEqual(validateHandoff(good({ outcome: 'needs-input', decision: DECISION }), AC), []);
 });
 
+// bw-xncg.1: the handoff moves the bead to dispatch-verifying in the same write as handoff_at, unless it is held or
+// the merge queue / wait queue / cleanup owns its next step.
+const { labelChange, labelArgs } = require(path.join(__dirname, '..', 'hooks', 'lib', 'handoff'));
+
+test('labelChange: any other dispatch-* label is replaced by dispatch-verifying, in one change', () => {
+  assert.deepStrictEqual(labelChange(['dispatch-running', 'pool:x']), { add: 'dispatch-verifying', remove: ['dispatch-running'] });
+  assert.deepStrictEqual(labelChange(['dispatch-waiting']), { add: 'dispatch-verifying', remove: ['dispatch-waiting'] });
+  assert.deepStrictEqual(labelChange(['dispatch-needs-merge']), { add: 'dispatch-verifying', remove: ['dispatch-needs-merge'] });
+  assert.deepStrictEqual(labelChange(['dispatch-verifying']), { add: 'dispatch-verifying', remove: [] });
+  assert.deepStrictEqual(labelArgs(['dispatch-running', 'dispatch-waiting']),
+    ['--add-label', 'dispatch-verifying', '--remove-label', 'dispatch-running', '--remove-label', 'dispatch-waiting']);
+});
+
+test('labelChange: a held bead, or one the queues or cleanup own, keeps its labels', () => {
+  for (const owned of ['dispatch-merging', 'dispatch-parked', 'dispatch-queued', 'dispatch-cleanup-pending']) {
+    assert.strictEqual(labelChange([owned]), null, owned);
+    assert.deepStrictEqual(labelArgs([owned]), [], owned);
+  }
+  assert.strictEqual(labelChange(['dispatch-running', 'hold']), null, 'held');
+});
+
+test('labelChange: a bead with no dispatch-* label is not pulled into the lifecycle', () => {
+  assert.strictEqual(labelChange([]), null);
+  assert.strictEqual(labelChange(undefined), null);
+  assert.strictEqual(labelChange(['pool:x']), null);
+});
+
+// The dispatched writer itself, run against a fake bd store, when this kit sits in the Beadweaver repo (a standalone
+// kit install has no scripts/dispatch/).
+const SCRIPT = path.join(__dirname, '..', '..', 'scripts', 'dispatch', 'handoff.js');
+if (require('fs').existsSync(SCRIPT)) {
+  const { runHandoffScript } = require(path.join(__dirname, 'handoff-fake-bd'));
+  const DONE = { ...good(), ac_evidence: [{ criterion: 1, met: true, evidence: 'ran it' }] };
+
+  for (const from of ['dispatch-running', 'dispatch-waiting']) {
+    test(`scripts/dispatch/handoff.js: a done handoff on ${from} leaves exactly dispatch-verifying, read back`, () => {
+      const r = runHandoffScript(SCRIPT, [from, 'pool:x'], DONE);
+      assert.strictEqual(r.status, 0, r.stderr);
+      assert.deepStrictEqual(r.labels.filter((l) => l.startsWith('dispatch-')), ['dispatch-verifying']);
+      assert.ok(r.labels.includes('pool:x'), 'other labels kept');
+      assert.ok(r.metadata.handoff_at, 'handoff_at written');
+      assert.strictEqual(r.writes, 1, 'labels and handoff in one write');
+      assert.match(r.stdout, /dispatch-verifying/);
+    });
+  }
+
+  for (const kept of [['dispatch-running', 'hold'], ['dispatch-merging'], ['dispatch-parked'], ['dispatch-queued'], ['dispatch-cleanup-pending']]) {
+    test(`scripts/dispatch/handoff.js: ${kept.join(' + ')} keeps its labels; the handoff keys and handoff_at are still written`, () => {
+      const r = runHandoffScript(SCRIPT, kept, DONE);
+      assert.strictEqual(r.status, 0, r.stderr);
+      assert.deepStrictEqual(r.labels, kept);
+      assert.strictEqual(r.metadata.outcome, 'done');
+      assert.ok(r.metadata.handoff_at, 'handoff_at written');
+    });
+  }
+
+  test('scripts/dispatch/handoff.js: a label the store did not take is a read-back failure', () => {
+    const r = runHandoffScript(SCRIPT, ['dispatch-running'], DONE, { DROP_LABELS: '1' });
+    assert.strictEqual(r.status, 1);
+    assert.match(r.stderr, /dispatch-verifying/);
+  });
+}
+
 if (failed) {
   console.log(`\n${failed} failed`);
   process.exit(1);
