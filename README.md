@@ -5,23 +5,28 @@
 
 # Beadweaver
 
-A VS Code cockpit for running [Beads](https://github.com/steveyegge/beads) (`bd`) work
-concurrently with AI agents — launch ready beads, keep parallel work from colliding, and surface
-only what needs a human: questions, failures, merge-ready work and stalls.
+Beadweaver lets engineers and PMs delegate work to AI agents without supervising the machinery.
+It turns an idea into work items that each state their customer value and their definition of
+done, runs them in parallel, checks every one, and brings the human only the decisions that are
+theirs: questions, failures, merge-ready work and stalls.
 
-It drives the `bd` CLI; it does not replace it or reimplement Beads storage or sync.
+A VS Code extension over [Beads](https://github.com/steveyegge/beads) (`bd`). It drives the `bd`
+CLI; it does not replace it or reimplement Beads storage or sync.
 
 ## What it is meant to do
 
-- **Lite backend** (first): beads only, on any OS including native Windows. The extension
-  launches `/bead` sessions in VS Code terminals, under a concurrency cap, after an eligibility
-  and file-footprint check.
-- **Gas City backend** (later, WSL 2): the same cockpit as a client of
-  [Gas City](https://github.com/gastownhall/gascity), with a pack that adds footprints, draft-gated
-  planning and advisors.
-- **Gas Town backend** (later): turn-key for people already running
-  [Gas Town](https://github.com/gastownhall/gastown) — no Gas City setup to learn.
-- A human merge gate by default, with automated merging as an option.
+- **The method**: capture intent as customer value, set real quality standards (manual first,
+  automated as each judgment settles), and put cost beside value at every decision. AI-planned
+  work lands as a draft; finished work waits at a merge gate the human holds, with automated
+  merging as an option.
+- **Engines**, interchangeable under the method:
+  - **Lite** (now): beads only, on any OS including native Windows. The extension launches
+    sessions in VS Code terminals under a concurrency cap.
+  - **Gas City** (later, WSL 2): the same cockpit as a client of
+    [Gas City](https://github.com/gastownhall/gascity), with a pack that adds draft-gated
+    planning and what else Gas City lacks.
+  - **Gas Town** (secondary): the Gastown pack on Gas City, for people already running
+    [Gas Town](https://github.com/gastownhall/gastown).
 
 A friendly general-purpose `bd` UI for all Beads users is a later, lower-priority goal.
 

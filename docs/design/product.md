@@ -1,83 +1,150 @@
 # Product
 
 [Spec index](index.md) · Rationale:
-[decisions/product.md](../decisions/archive/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)
-· Source: [v2 §Overview](source/technical-design-v2.md#overview)
+[decisions.md](../decisions.md#the-method-is-the-product-v2-is-source-for-the-engines-two-engines-by-decision-2026-10-26-bw-udnu)
+· Sources: [explainer value proposition](../drafts/explainer/value-prop.md);
+`docs/drafts/how-i-operate/raw-material.md` and `docs/drafts/design-review/01-product-purpose.md`
+(George's answers, §5), both untracked drafts as of 2026-10-26, so not linked;
+[v2 technical design](source/technical-design-v2.md) (the engines)
 
-## What it is
+## Purpose
 
-A **dispatcher** for running ready, well-specified beads concurrently with AI agents: a VS Code
-**cockpit** plus a Gas City **pack**, over one of two backends that share the same bead
-conventions ([conventions.md](conventions.md)), plus a turn-key Gas Town backend:
+**Beadweaver lets engineers and PMs delegate work to AI agents without supervising the
+machinery.** It turns an idea into work items that each state their customer value and their
+definition of done, runs them in parallel, checks every one, and brings the human only the
+decisions that are theirs. The engine room is replaceable; the method, the guardrails and the
+cost-and-value view are the product.
 
-- **Lite** — needs only `bd`; the extension launches `/bead` sessions in VS Code terminals.
-  Runs anywhere, including native Windows. Interactive only: sessions and timers end when VS
-  Code closes.
-- **Gas City** — in WSL 2; Gas City's controller runs agent sessions (polecats) and the pack
-  adds what Gas City lacks.
-- **Gas Town** — its own backend and epic (`bw-n4c`). First target: the Gastown pack on Gas City,
-  reusing the Gas City backend plus a pack-aware agent-naming layer, turn-key for pack users. A
-  standalone-`gt` adapter (people running `gt` without Gas City) is deferred, so those users are not
-  served yet
-  ([decision](../decisions/archive/product.md#gas-town-backend-target-the-gastown-pack-on-gas-city-first-a-standalone-gt-adapter-is-deferred-2026-10-10-bw-vshv); earlier turn-key wording:
-  [bw-wurv](../decisions/archive/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)).
+Secondary purpose: the project is also the author's evidence of the method, for a product
+leadership role or for revenue (George, 2026-10-26).
 
-The user chooses which backend runs a project's new beads (`beadweaver.backend`); when a city
-becomes reachable the extension suggests switching but never switches by itself, and a running
-bead finishes on the backend that launched it *(the setting and the per-bead record are built,
-bw-hs8.6 -- see "Backend choice" in [conventions.md](conventions.md#lifecycle); the suggestion's
-reachability probe is not yet wired to a real city -- that needs a configured city address, a
-later bead;
-[decision](../decisions.md#backend-choice-is-explicit-a-bead-finishes-on-the-backend-that-launched-it-2026-10-14-bw-nqdy),
-superseding v2's "Gas City when a supervisor is reachable")*.
+## The journey
+
+The purpose was reached in three stages, and the product is at the second. In George's words
+(2026-10-26): "We started with an engine room, because that's where my thinking started. I was in
+the engine room and wanted to make it a better experience. Then I decided that I didn't actually
+want to be in the engine room, but I couldn't trust that things would go well in there without my
+supervision. So now we're on a journey to make sure the engine room doesn't need direct
+supervision. Which makes the product accessible to engineers and PMs who want to delegate but
+must not be required to understand the machinery, including non-developer PMs."
+
+| Stage | What the engine room is | Who can use it | Status |
+|---|---|---|---|
+| 1 | The author's own workplace, made a better experience: a cockpit over `bd` and `/bead` sessions | The author | Done (2026-10-01..14: epics bw-1vx, bw-zywh, bw-bhmc, bw-vczt) |
+| 2 | **Supervised.** Every gate is human; each check earns trust on evidence (the verify step, `[review]` criteria judged at Merge, the merge queue as the only path to `main`, the decision screen with the bill) | The author; an engineer who runs agents and can read the machinery | **Now** (bw-rdcs, bw-jmqz, bw-msxj and the reliability epics) |
+| 3 | **Unsupervised.** Checks graduate from human judgment to deterministic or sampled checks as the judgment stops varying; the human decides only what is theirs: what to build, what good means, what it was worth | Engineers and PMs, including non-developer PMs, who never need to open the engine room | The goal; see "Rollout" |
+
+Stage 3 is the thesis of the essay drafts ("the gate is scaffolding, not policy"): a check that
+retires itself on evidence. Purpose and thesis are the same thing.
 
 ## Goals
 
-- Run ready beads concurrently — 2 at first, toward 5–10 — without file or GPU collisions.
-- Surface only what needs the human: questions, failures, merge-ready work, stalls.
-- Rank work by dependency structure plus judged end-user value and flywheel effect.
-- Let the human dive into, or take over, any agent session.
-- Stay compatible with Gas Town and Gas City concepts, terminology and data.
+Three pillars, from the explainer's value proposition (2026-10-24):
 
-## Non-goals (v1)
+- **Intent.** Capture human intent as customer value delivered, not as implementation. Every
+  epic states who it is for and what problem it solves (`/plan-epic`, bw-ermd); every work item
+  has acceptance criteria; AI-planned work lands as a draft until a human approves it.
+- **Guardrails.** Real quality standards across the whole lifecycle, from the idea to the merge to
+  what is learned in use: manual first, automated as each judgment settles. The AI keeps the
+  checklist, but it does not tick its own boxes: deterministic checks and the human verify its
+  claims. Run work in parallel, and surface only what needs the human: questions, failures,
+  merge-ready work, stalls.
+- **Cost and value.** The machine knows what each piece cost; only the human knows what it was
+  worth. Put them side by side at every decision.
 
-- AI creating or restructuring beads without review — AI-planned beads land as `draft`.
-- Unattended or scheduled work in lite mode.
-- Gas City on native Windows; lite covers Windows.
-- Building our own orchestrator.
+Standing constraints, not goals: durable state lives in beads (no side database); the engines'
+concepts, terminology and data stay compatible with Gas Town and Gas City; the human can dive
+into, or take over, any agent session.
+
+## Non-goals
+
+- AI creating or restructuring beads without review: AI-planned beads land as `draft`.
+- Scheduled work in lite mode: sessions and timers end when VS Code closes. The wait queue
+  (`src/dispatch/waitQueue.ts`) and the merge queue (`src/dispatch/mergeQueue.ts`) run while VS
+  Code is open; that is dispatch, not scheduling.
+- Rebuilding what an engine already provides. Discovery on Lite is legitimate when what it
+  finds is written down engine-neutral (how-i-operate §3); building Lite features that Gas City
+  has, for their own sake, is not.
+- Preventing file collisions up front: footprints are shelved
+  ([decision](../decisions.md#footprints-are-shelved-no-file-contention-concept-or-enforcement-for-now-2026-10-05-bw-mafk));
+  conflicts are caught at verify and merge. Pool labels for work that must not run together are
+  a future epic (bw-sstr).
+- The bare-metal developer experience: other people are extremely focused on it (George,
+  2026-10-26). Beadweaver's work is the UX and the product-management technique above the engines.
+- Other IDEs or a host other than VS Code: for the future, if ever; stay very focused now.
 - An outcome layer above epics; replacing `bd` or reimplementing its storage.
-- Publishing — no marketplace release until the user explicitly asks
+- Publishing: no marketplace release until the user explicitly asks
   ([decision](../decisions/archive/process.md#repo-stays-private-nothing-is-published-without-an-explicit-ask-2026-10-01-bw-c5g)).
-
-v2 lists "an automated refinery; George merges" as a non-goal. This repo refines it: merge mode
-is `human` by default with `auto` supported ([conventions.md](conventions.md#merge-mode)).
 
 ## Audience
 
-The primary user is the author, acting as the human orchestrator (Gas City's *mayor*). **Beads
-users broadly** remain an audience but a lower priority: the generic `bd` UI
-([bd-ui.md](bd-ui.md)) and stranger-proofing (`bd` missing, no `.beads/`, multi-root, Cursor /
-Windsurf / VSCodium) are backlog. Design choices should not foreclose them — in particular the
-extension depends only on bead data, not on the bead-workflow kit's hooks (installed per repo; the kit's claim script, not the extension, stamps a manual claim `dispatch-running` — conventions.md).
+In order, when a design choice serves one and costs another:
+
+1. **PMs who delegate to AI**, including technical PMs who are not developers. They set
+   guardrails and judge results without understanding the machinery.
+2. **Engineers who run agents.** The product must make sense to them, and they may want to see
+   more of the machinery than a PM does.
+3. **The hiring or buying audience** is served by the same work, never by work that serves only
+   it.
+
+Not the target: Gas Town and Gas City "bare metal" operators. Beads users broadly remain a
+lower-priority audience, as before: the generic `bd` UI ([bd-ui.md](bd-ui.md)) and
+stranger-proofing (`bd` missing, no `.beads/`, multi-root, other editors) are backlog, and design
+choices should not foreclose them. The author is the first user and the dogfood, not a tier.
+
+**What the user sees of the machinery** (George, 2026-10-26): "abstract when it isn't important or
+helpful to the user's goals." How much a customer needs to know is still being worked out, and
+may depend on which engine dependencies are taken (a Gas Town refinery, say). The vocabulary
+(bead, sling, handoff and the rest) "made sense to me at the time" and is to be rationalized
+thoughtfully, without rush.
+
+**Feedback.** The product demo comes first; a clean install on a stranger's machine (bw-thax) is
+a means to feedback on how the product actually works, not an end. The only external evidence so
+far is one technical PM's reaction to the Dale film (value-prop.md, "First signal").
+
+## Engines
+
+The method runs on one of two engines, chosen per project (`beadweaver.backend`), sharing one set
+of bead conventions ([conventions.md](conventions.md)). Both are engines by decision, and the
+method sits above both: retiring Lite would be an upside, not a plan (how-i-operate §2).
+
+- **Lite**: needs only `bd`; the extension launches sessions in VS Code terminals. Runs anywhere,
+  including native Windows. Interactive only: sessions and timers end when VS Code closes. The
+  demo path today, and possibly permanent.
+- **Gas City**: in WSL 2; Gas City's controller runs agent sessions (polecats) and the pack
+  (`pack/`) adds what Gas City lacks. The bet: better reliability and more features, if it proves
+  extensible enough for the workflow. To be A/B tested against Lite with criteria written first.
+- **Gas Town**: a secondary goal, kept because its refinery may be useful. First target: the
+  Gastown pack on Gas City, reusing the Gas City backend plus a pack-aware agent-naming layer. A
+  standalone-`gt` adapter is deferred
+  ([decision](../decisions/archive/product.md#gas-town-backend-target-the-gastown-pack-on-gas-city-first-a-standalone-gt-adapter-is-deferred-2026-10-10-bw-vshv)).
+
+When a city becomes reachable the extension suggests switching but never switches by itself, and
+a running bead finishes on the backend that launched it *(the setting and the per-bead record are
+built, bw-hs8.6; the reachability probe is not yet wired to a real city;
+[decision](../decisions.md#backend-choice-is-explicit-a-bead-finishes-on-the-backend-that-launched-it-2026-10-14-bw-nqdy))*.
+Merge mode is `human` by default with `auto` supported ([conventions.md](conventions.md#merge-mode)).
 
 ## Rollout
 
-From [v2 §v1 scope and rollout](source/technical-design-v2.md#v1-scope-and-rollout); each phase
-is gated on evidence before the next starts.
+Phases 1 to 4 are v2's; 5 to 7 replace v2's pools, advisors and validation tiers with the trust
+graduation that stage 3 needs. Each phase is gated on evidence before the next starts. v2's own
+later topics stay source material, taken up only when evidence asks for them.
 
 | # | phase | gate |
 |---|---|---|
-| 1 | **Lite v0 on Windows** — [lite-v0.md](lite-v0.md) | a week of parallel beads launched from the cockpit, no collisions |
-| 2 | **A working Gas City setup** in WSL: a reproducible scratch city, live supervisor responses including from Windows; development stays on Windows and the city keeps its own stores in WSL ([decision](../decisions/archive/product.md#development-stays-on-windows-the-gas-city-city-lives-in-wsl-with-its-own-stores-2026-10-10-bw-gesb3); it narrowed the earlier [conditional move](../decisions/archive/product.md#phase-2-is-a-working-gas-city-setup-moving-development-to-wsl-is-decided-later-on-evidence-2026-10-09-bw-gesb1)) | one bead landed through stock Gas City |
+| 1 | **Lite v0 on Windows**: [lite-v0.md](lite-v0.md) | a week of parallel beads launched from the cockpit, no collisions: met by dogfood, October 2026 |
+| 2 | **A working Gas City setup** in WSL: a reproducible scratch city, live supervisor responses from Windows; development stays on Windows ([decision](../decisions/archive/product.md#development-stays-on-windows-the-gas-city-city-lives-in-wsl-with-its-own-stores-2026-10-10-bw-gesb3)) | one bead landed through stock Gas City |
 | 3 | Stock Gas City by hand | five beads landed; attach, peek, reset are comfortable |
 | 4 | Pack v1 and the Gas City backend | a week of parallel work, no collisions, no change to bead data |
-| 5 | Resource pools (`pool:local-model`) | no GPU contention |
-| 6 | Advisors, ranking, `bead-reviewed`, retry | recommendations the human would mostly have chosen |
-| 7 | Validation tiers (opt-in) | one heavy run no later merge invalidated |
+| 5 | **The gate records its judgments**: every human decision at Merge, approvals and rejections with a reason, is durable bead data | a month of decisions on record; the first criterion whose judgment never varied is visible |
+| 6 | **The first check graduates**: one `[review]` criterion becomes a deterministic check or sampled review at a stated rate, on that record | no later merge invalidated by the graduated check; the human's attention per landed bead falls |
+| 7 | **A stranger runs one loop**: plan, dispatch, answer, decide, on their own repo, without the author present | one external user completes the loop and the feedback is recorded |
 
-## The earlier four jobs
+## The earlier framings
 
-The pre-v2 framing (2026-10-01) had four jobs: (1) a human-friendly `bd` UI, (2) supervising AI
-agents, (3) planning views, (4) code ↔ issue linking. v2 makes (2) the product; (3) survives as
-the cockpit's graph, queue and drafts views; (4) as "open the code" and the merge watcher; (1)
-is [bd-ui.md](bd-ui.md).
+Kept so the drift is legible. 2026-10-01 (bw-c5g): four jobs, with a human-friendly `bd` UI as
+the MVP. 2026-10-03 (bw-wurv): the v2 technical design, a cockpit that runs ready, well-specified beads
+concurrently with AI agents, primary user the author as Gas City's mayor.
+2026-10-24 (value-prop.md): the method for engineers and PMs. 2026-10-26: the journey above, which
+contains all three.

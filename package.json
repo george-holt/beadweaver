@@ -1,7 +1,7 @@
 {
   "name": "beadweaver",
   "displayName": "Beadweaver",
-  "description": "Browse, track, and manage Beads (bd) issues from VS Code.",
+  "description": "Delegate work to AI agents without supervising the machinery: Beads (bd) work items with customer value and a definition of done, run in parallel, checked, and brought to you only for the decisions that are yours.",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",

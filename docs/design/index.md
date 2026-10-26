@@ -5,17 +5,18 @@ one topic per page — rather than one large document. Why each choice was made
 lives in the [decisions log](../decisions.md); this spec states *what*, and
 links to the *why*.
 
-**Governing input:** [BeadWeaver — Technical Design (v2)](source/technical-design-v2.md),
-kept verbatim ([decision](../decisions/archive/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)).
-The pages below are the maintained spec: they restate the parts in near-term scope, record this
-repo's refinements of v2 (merge mode, hooks, where the pack lives), and say what is built. For
-later rollout phases (Gas City formulas, verify step, validation tiers, advisors, depth ladder)
-v2 itself is the spec until a page here takes the topic over.
+**Purpose:** [product.md](product.md) states what Beadweaver is for, who it is for and the
+journey it is on; every other page serves that
+([decision](../decisions.md#the-method-is-the-product-v2-is-source-for-the-engines-two-engines-by-decision-2026-10-26-bw-udnu)).
+**Source:** [BeadWeaver — Technical Design (v2)](source/technical-design-v2.md), kept verbatim,
+is source material for the engines (backends, lifecycle, verification, pools, advisors,
+validation tiers), not the governing spec. The pages below are the maintained spec: they restate
+the parts in near-term scope, record this repo's refinements of v2 (merge mode, hooks, where the
+pack lives), and say what is built. For engine topics no page has taken over, v2 is the only
+written design, taken up on evidence.
 
-**Status: partly built.** The extension skeleton, the backend interface, the `bd` adapter and
-two read-only views (Issues tree, Issues list) exist — see [architecture.md](architecture.md).
-None of the dispatch behaviour in [conventions.md](conventions.md) or
-[lite-v0.md](lite-v0.md) is built. Per
+**Status:** each page marks what is built and what is not; [lite-v0.md](lite-v0.md)'s table is
+the live status of the first release, and the bead store is authoritative for every row. Per
 [verification.md §1](../verification.md#what-the-claim-is-about-is-a-second-axis), a page here
 proves what the design intends, never what the system does.
 
@@ -23,7 +24,7 @@ proves what the design intends, never what the system does.
 
 | page | covers |
 |---|---|
-| [product.md](product.md) | what Beadweaver is (the dispatcher), goals, non-goals, audience, rollout |
+| [product.md](product.md) | purpose, the three-stage journey, goals (intent, guardrails, cost and value), non-goals, audience, engines, rollout |
 | [conventions.md](conventions.md) | the shared bead contract: lifecycle labels, handoff metadata, merge mode, hooks |
 | [command-names.md](command-names.md) | why the shipped slash commands are `bw-`-prefixed: observed name-collision precedence and the shadow check |
 | [clean-install.md](clean-install.md) | what Beadweaver needs from `~/.claude`, what it must not inherit, and the conflict policy for a customer's global config |

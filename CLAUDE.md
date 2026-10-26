@@ -187,10 +187,11 @@ for why c8 and why no enforced threshold yet.
 
 ## Architecture Overview
 
-A dispatcher for running beads concurrently with AI agents: a VS Code cockpit (TypeScript) plus
-a Gas City pack (in this repo, `pack/`), over a *lite* backend (beads only, the extension
-launches `/bead` sessions), a *Gas City* backend (WSL 2) and a turn-key *Gas Town* backend,
-sharing one set of bead conventions
+Beadweaver lets engineers and PMs delegate work to AI agents without supervising the machinery
+([docs/design/product.md](docs/design/product.md): purpose, journey, audience). Built as a VS
+Code cockpit (TypeScript) plus a Gas City pack (in this repo, `pack/`), over a *lite* engine
+(beads only, the extension launches `/bead` sessions), a *Gas City* engine (WSL 2) and a
+secondary *Gas Town* target, sharing one set of bead conventions
 ([docs/design/conventions.md](docs/design/conventions.md)). Views talk only to a backend
 interface; the `bd` CLI adapter (`bd ... --json`) is built and read-only. First release: Lite
 v0 on Windows. See [docs/design/architecture.md](docs/design/architecture.md).

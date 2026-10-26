@@ -521,7 +521,9 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 **Applies to (added, bw-rkyk).** `src/dispatch/branchPush.ts`, `src/dispatch/beadWorkspaces.ts` (`push`), `src/dispatch/sessionExit.ts`, `src/dispatch/mergeGit.ts` (`originBranch`, `removeBranch`), `src/dispatch/mergeQueue.ts`, `src/dispatch/mergeBatch.ts`, `docs/design/conventions.md` "Bead branch pushes", CLAUDE.md "Forbidden regardless of profile". No mechanism replaces this entry: the lease, the merge check, the guard and `noForcePush.test.ts` are mechanisms, but the asymmetry itself (the dispatcher may force-push a bead branch, agents may not) is not visible in the code, and a capable agent could plausibly "fix" it in either direction.
 **Revisit if (added, bw-rkyk).** A bead branch gains a second concurrent writer (paired sessions, or a human pushing from another clone), or the queue stops squash-merging.
 
-## Audience, jobs and MVP (2026-10-01, bw-c5g)
+## Audience, jobs and MVP (2026-10-01, bw-c5g) — audience superseded 2026-10-26, bw-udnu
+
+*The audience sentence is superseded (bw-udnu): PMs first, engineers second, Beads users broadly a lower-priority audience that design must not foreclose; see "The method is the product". The four jobs and the MVP history stand as history.*
 
 **Rule.** Audience is Beads users broadly (not just the author or one team) — so onboarding, errors and docs must work for strangers. All four jobs (bd UI, agent supervision, planning views, code↔issue linking) are in scope long-term; the MVP is job 1 (a human-friendly `bd` UI), chosen over leading with agent supervision because it's the foundation the other jobs build on. Distribution target is VS Code Marketplace and Open VSX, MIT, but publishing is on hold (see "Repo stays private" above).
 **Why.** Recorded here because it existed only in conversation and Beads memories before this bead; without it, "why MVP is job 1 and not job 2" has no durable answer.
@@ -530,7 +532,9 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 **Applies to.** Product roadmap, onboarding/error-message design, `bw-1vx` epic scope.
 **Revisit if.** The MVP ships and real users ask for a different job first.
 
-## BeadWeaver v2 technical design is the governing spec (2026-10-03, bw-wurv)
+## BeadWeaver v2 technical design is the governing spec (2026-10-03, bw-wurv) — superseded 2026-10-26, bw-udnu
+
+*Superseded 2026-10-26 (bw-udnu, next entry): v2 is source material for the engines, not the governing spec, and the product is the method above the engines. The backend facts in the rule (two backends, one convention set, merge mode, hook locality, Gas Town separate) stand.*
 
 **Rule.** The user-supplied *BeadWeaver — Technical Design (v2)* is the governing spec; the product is a dispatcher (VS Code cockpit + Gas City pack) over two backends — lite (beads only) and Gas City (WSL 2) — sharing one bead-convention set, Lite v0 on Windows first. Merge mode is a setting (`human` default, `auto`); dispatch hooks are project-local so global `~/.claude` hooks stay untouched; Gas Town stays a separate, turn-key backend rather than folding into Gas City's.
 **Why.** Five open conflicts between the repo and the new spec were resolved by explicit user answers on 2026-10-03 (audience/priority, merge-mode default, hook locality, Gas Town's independence, where the pack/WSL migration live) — decisions that exist only in that conversation.
@@ -538,6 +542,17 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 **Kind.** outside constraint
 **Applies to.** Whole-extension product scope, `docs/design/`, backend interface, `.claude/settings.json` hook wiring.
 **Revisit if.** Lite v0's gate (a week of parallel beads with no collisions) fails for a reason conventions can't fix, or the WSL 2 move is abandoned.
+
+## The method is the product; v2 is source for the engines; two engines by decision (2026-10-26, bw-udnu)
+
+*Written by a standalone bead; flagged for human review (acceptance criterion 4 of bw-udnu).*
+
+**Rule.** Beadweaver's purpose is delegation to AI agents without supervising the machinery, for PMs first and engineers second ([product.md](design/product.md)); the method (intent, guardrails, cost and value, and the views that carry them) is the product. The v2 technical design is source material for the engines, not the governing spec. Lite and Gas City are both engines by decision, Lite possibly permanent; the method sits above both, and nothing user-facing may assume one of them.
+**Why.** The purpose moved in three steps that exist only in conversation and untracked drafts: the author's own engine room (2026-10-01..14), then "I didn't actually want to be in the engine room, but I couldn't trust that things would go well in there without my supervision", then "a journey to make sure the engine room doesn't need direct supervision", which is what opens it to non-developer PMs (George, 2026-10-26). "I've already decided that Lite could be permanent" (George, 2026-10-24, how-i-operate §2). Neither the code nor the spec said which framing a new surface should serve; four documents stated four purposes (design review part 1, §1).
+**Rejected.** Keeping v2 governing (it describes the author as mayor at a controller and is three weeks behind the thinking). Picking one engine (Gas City's native-Windows support is someone else's bet; Lite is the demo path). The bare-metal developer as a customer (others are extremely focused on that experience). Writing the purpose only in drafts (every agent reads product.md; nobody reads docs/drafts).
+**Kind.** outside constraint
+**Applies to.** docs/design/ as a whole, every user-facing surface and its vocabulary, the roadmap, the choice of what to build on Lite versus consume from Gas City.
+**Revisit if.** Gas City runs natively on Windows (Lite may retire); external users ask for the engine room rather than the method; the Lite-versus-Gas City A/B criteria (how-i-operate §4) are written and decide otherwise.
 
 ## Footprints are shelved: no file-contention concept or enforcement for now (2026-10-05, bw-mafk)
 
