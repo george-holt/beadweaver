@@ -280,7 +280,7 @@ export interface BeadRow {
 }
 
 /** What the bead column can ask the host to do. */
-export type ActionKind = 'sling' | 'startSession' | 'stop' | 'relaunch' | 'talk' | 'verifyNow' | 'setAside' | 'merge' | 'mergeReview' | 'viewDecision' | 'viewOutput' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select' | 'hold' | 'releaseHold';
+export type ActionKind = 'sling' | 'startSession' | 'stop' | 'relaunch' | 'showSession' | 'verifyNow' | 'setAside' | 'merge' | 'mergeReview' | 'viewDecision' | 'viewOutput' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select' | 'hold' | 'releaseHold';
 
 export interface PanelAction {
   kind: ActionKind;
@@ -957,7 +957,7 @@ function unblockPath(item: DispatchItem, items: ReadonlyMap<string, DispatchItem
  * though `HOLDABLE_STATES` gives one of them to almost every state (including every one of `HELD` above).
  */
 function fixLabel(b: DispatchItem): string | undefined {
-  // A ready-to-merge blocker is freed by merging it, though Talk leads its verbs (bw-eptd.7).
+  // A ready-to-merge blocker is freed by merging it, though Show Session leads its verbs (bw-eptd.7).
   const actions = actionsOf(b);
   const primary = (b.state === 'awaiting-merge' ? actions.find((a) => a.kind === 'merge') : undefined) ?? actions.find((a) => a.kind !== 'hold' && a.kind !== 'releaseHold');
   return primary ? `${primary.label}, frees ${b.opens.length}` : undefined;
@@ -968,7 +968,7 @@ const PANEL_LABEL: Record<Exclude<PanelAction['kind'], 'viewOutput' | 'openDetai
   sling: 'Sling now',
   startSession: 'Start session',
   stop: 'Stop',
-  talk: 'Talk',
+  showSession: 'Show Session',
   merge: 'Merge',
   relaunch: 'Relaunch',
   verifyNow: 'Verify now',
@@ -997,7 +997,7 @@ function insertBefore(actions: PanelAction[], kind: ActionKind, toInsert: PanelA
   return at === -1 ? [...actions, toInsert] : [...actions.slice(0, at), toInsert, ...actions.slice(at)];
 }
 
-/** View output (bw-eekp): a read-only transcript, ahead of Talk, to watch a session without bringing it forward. */
+/** View output (bw-eekp): a read-only transcript, ahead of Show Session, to watch a session without bringing it forward. */
 const VIEW_OUTPUT: PanelAction = { kind: 'viewOutput', label: 'View output' };
 
 /** Verify now (bw-eptd.11), for a state whose branch below does not go through `verbsOf`: it is on every open bead. */
@@ -1017,7 +1017,7 @@ export function actionsOf(i: DispatchItem): PanelAction[] {
   switch (i.state) {
     case 'in-session':
     case 'session-lost':
-      return insertBefore(verbsOf(i), 'talk', VIEW_OUTPUT);
+      return insertBefore(verbsOf(i), 'showSession', VIEW_OUTPUT);
     case 'needs-input':
     case 'yours':
     case 'ready':
@@ -1032,13 +1032,13 @@ export function actionsOf(i: DispatchItem): PanelAction[] {
       return [{ kind: 'openDetails', label: 'Open handoff' }, ...verbsOf(i), VIEW_DECISION];
     case 'retrying':
       // Nothing to do while its resumed session runs but Verify now, which says so (bw-eptd.11) -- not even Hold
-      // (bw-eptd.5: the webview menu's own Hold entry still applies there, the same pre-existing asymmetry Talk has,
-      // VERB_TABLE's own doc comment); a dead one that wrote no handoff is offered its verbs (bw-rzuv.3), as is one
+      // (bw-eptd.5: the webview menu's own Hold entry still applies there, the same pre-existing asymmetry Show Session
+      // has, VERB_TABLE's own doc comment); a dead one that wrote no handoff is offered its verbs (bw-rzuv.3), as is one
       // owed a verify (bw-bzdf).
       return i.endedNoHandoff || i.verifyOwed ? verbsOf(i) : [VERIFY_NOW];
     case 'verifying':
     case 'merging':
-      // Talk (bw-eptd.7): the session stays alive through verify and the merge queue, so it can be talked to there too.
+      // Show Session (bw-eptd.7): the session stays alive through verify and the merge queue, so it can be talked to there too.
       return verbsOf(i);
     case 'outside':
     case 'queued':

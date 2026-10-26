@@ -93,7 +93,7 @@ suite('Waiting on you, on every surface (bw-eptd.3 AC4)', () => {
     assert.deepStrictEqual(cardLook(legacy.items.find((i) => i.id === 'bw-old2')!), { icon: 'error', word: 'Waiting on you · Checks failed' });
   });
 
-  test('a live session R8 moved to dispatch-waiting is still in session (Talk reaches it), and says Waiting on you · Question', () => {
+  test('a live session R8 moved to dispatch-waiting is still in session (Show Session reaches it), and says Waiting on you · Question', () => {
     const live = model([waiting('bw-live', 'question')], ['bw-live']);
     const item = live.items[0];
     assert.strictEqual(item.state, 'in-session');

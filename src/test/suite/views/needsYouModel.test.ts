@@ -405,7 +405,7 @@ suite('A session waiting on the human (bw-eptd.2 AC4)', () => {
   const at = (waiting: boolean) =>
     deriveDispatch({ issues: [running], liveSessions: new Set(['bw-w']), terminalSessions: new Set(['bw-w']), ...(waiting ? { waitingSessions: new Set(['bw-w']) } : {}), now: NOW }, PREFS);
 
-  test('raises exactly one notification, "<id> is waiting on you" with Talk (Show session until bw-eptd.7), and one Needs You entry', () => {
+  test('raises exactly one notification, "<id> is waiting on you" with Show Session (bw-eptd.2; bw-wbkk reverted the bw-eptd.7 rename), and one Needs You entry', () => {
     const before = at(false);
     const after = at(true);
     assert.deepStrictEqual(before.needsYou, [], 'a working session needs nobody');
@@ -417,7 +417,7 @@ suite('A session waiting on the human (bw-eptd.2 AC4)', () => {
     assert.deepStrictEqual(raised, [{ id: 'bw-w', kind: 'session-waiting' }], 'exactly one notification, on by default');
     assert.strictEqual(notificationText(raised[0], 'title'), 'bw-w is waiting on you');
     assert.deepStrictEqual(notificationActions(raised[0]), [SHOW_SESSION_ACTION]);
-    assert.strictEqual(SHOW_SESSION_ACTION, 'Talk');
+    assert.strictEqual(SHOW_SESSION_ACTION, 'Show Session');
     assert.deepStrictEqual(newNeedsYou(after.needsYou, at(true).needsYou, parseNotifyOn(undefined)), [], 'still waiting on the next refresh: not raised again');
   });
 

@@ -76,8 +76,10 @@ suite('decisionHtml (bw-ypkh.2): Merge as the primary action, state words instea
     for (const tag of buttons) {
       assert.ok(/class="btn-(primary|secondary)"/.test(tag), `button carries a token class: ${tag}`);
     }
-    // bw-eptd.7: Talk is the Stuck screen's one primary action (Retry and Send back were secondary, and are gone).
-    assert.deepStrictEqual(buttons.filter((b) => b.includes('btn-primary')).map((b) => /id="([^"]+)"/.exec(b)?.[1]), ['btn-talk']);
+    // bw-eptd.7: Show Session is the Stuck screen's one primary action (Retry and Send back were secondary, and are gone).
+    assert.deepStrictEqual(buttons.filter((b) => b.includes('btn-primary')).map((b) => /id="([^"]+)"/.exec(b)?.[1]), ['btn-show-session']);
+    // bw-wbkk: its label is Show Session; bw-eptd.7's rename was reversed by user decision 2026-10-25.
+    assert.ok(html.includes('<button id="btn-show-session" class="btn-primary">Show Session</button>'), 'labelled Show Session');
 
     assert.ok(!html.includes('in_progress'), 'no raw status id');
     assert.ok(!html.includes('dispatch-failed'), 'no raw dispatch label');

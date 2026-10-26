@@ -31,7 +31,7 @@ class FakeLauncher {
     return { launched: true };
   }
   showResult: ShowSessionResult = { shown: true, resumed: false };
-  /** Every prompt Talk was asked to deliver (bw-eptd.11: Verify now on a session with nothing to re-check). */
+  /** Every prompt Show Session was asked to deliver (bw-eptd.11: Verify now on a session with nothing to re-check). */
   readonly prompts: string[] = [];
   async showSession(id: string, opts: { prompt?: string } = {}): Promise<ShowSessionResult> {
     this.calls.push(`show ${id}`);
@@ -792,7 +792,7 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(launcher.calls, []);
   });
 
-  test('Reject with a reason records review_rejection {criteria, reason, by, at} and the note, read back, then behaves as Talk: the bead stays ready to merge and its session comes forward (bw-jmqz.5, bw-eptd.7)', async () => {
+  test('Reject with a reason records review_rejection {criteria, reason, by, at} and the note, read back, then behaves as Show Session: the bead stays ready to merge and its session comes forward (bw-jmqz.5, bw-eptd.7)', async () => {
     const { launcher, backend, actions } = make(bead('bw-m', { ...READY, acceptanceCriteria: '1. it works\n2. [review] looks right' }));
     const r = await actions.reject('bw-m', '  The badge is wrong  ');
     assert.deepStrictEqual(r, { rejected: true, shown: true });
@@ -820,7 +820,7 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual([backend.writes, launcher.calls], [[], []]);
   });
 
-  test('a Reject whose review_rejection does not read back is an error, not a Talk', async () => {
+  test('a Reject whose review_rejection does not read back is an error, not a Show Session', async () => {
     const { backend, launcher, actions } = make(bead('bw-m', READY));
     backend.setMetadata = async () => void backend.writes.push('meta review_rejection');
     await assert.rejects(actions.reject('bw-m', 'x'), /review_rejection/);
@@ -954,22 +954,22 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(backend.writes, []);
   });
 
-  test('bw-eptd.7 talk: brings the session forward through the launcher, writes nothing, and stamps a talk verb', async () => {
+  test('bw-eptd.7 showSession: brings the session forward through the launcher, writes nothing, and stamps a show-session verb', async () => {
     const recorded: BeadEvent[] = [];
     const { launcher, backend, actions } = make(bead('bw-q', { status: 'in_progress', labels: ['dispatch-waiting'], metadata: { waiting_reason: 'question' } }), {
       events: { record: async (_id, e) => void recorded.push(e) },
     });
-    assert.deepStrictEqual(await actions.talk('bw-q'), { shown: true, resumed: false });
+    assert.deepStrictEqual(await actions.showSession('bw-q'), { shown: true, resumed: false });
     assert.deepStrictEqual(launcher.calls, ['show bw-q']);
     assert.deepStrictEqual(backend.writes, []);
-    assert.deepStrictEqual(recorded.map((e) => (e.kind === 'verb' ? e.name : e.kind)), ['talk']);
+    assert.deepStrictEqual(recorded.map((e) => (e.kind === 'verb' ? e.name : e.kind)), ['show-session']);
   });
 
-  test('bw-eptd.7 talk refused by the launcher returns the refusal and stamps nothing', async () => {
+  test('bw-eptd.7 showSession refused by the launcher returns the refusal and stamps nothing', async () => {
     const recorded: BeadEvent[] = [];
     const { launcher, actions } = make(bead('bw-q', { status: 'in_progress', labels: ['dispatch-waiting'] }), { events: { record: async (_id, e) => void recorded.push(e) } });
     launcher.showResult = { shown: false, reason: 'no-session', message: 'bw-q has no session' };
-    assert.deepStrictEqual(await actions.talk('bw-q'), launcher.showResult);
+    assert.deepStrictEqual(await actions.showSession('bw-q'), launcher.showResult);
     assert.deepStrictEqual(recorded, []);
   });
 

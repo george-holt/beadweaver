@@ -43,7 +43,7 @@ function commandsByView(entries: MenuEntry[]): Map<string, Set<string>> {
  * `panelCommandFor`) reach a command from the panel regardless of any webview/context entry: `openDrafts` only ever
  * had the inspector's "Approve in Drafts".
  */
-const INSPECTOR_KINDS = new Set(['sling', 'startSession', 'stop', 'relaunch', 'talk', 'verifyNow', 'setAside', 'merge', 'mergeReview', 'viewDecision', 'viewOutput', 'openDiff', 'openDetails', 'openDrafts']);
+const INSPECTOR_KINDS = new Set(['sling', 'startSession', 'stop', 'relaunch', 'showSession', 'verifyNow', 'setAside', 'merge', 'mergeReview', 'viewDecision', 'viewOutput', 'openDiff', 'openDetails', 'openDrafts']);
 
 /**
  * A handful of commands reach a surface through a mechanism neither of the two row menus nor the inspector
@@ -414,7 +414,7 @@ suite('sidebar parity: every sidebar bead row offers the graph\'s verbs for its 
     }
   });
 
-  test('the four verbs this bead added reach the sidebar where the graph offers them: Hold/Release hold by the hold overlay, Talk (Show session)/Hide session by state', () => {
+  test('the four verbs this bead added reach the sidebar where the graph offers them: Hold/Release hold by the hold overlay, Show Session/Hide session by state', () => {
     const row = (id: string) => issueRows().find((r) => r.id === id)!;
     const on = (id: string) => sidebarOffered(EPICS_VIEW_ID, rowContextValue(model, row(id), asking));
     assert.ok(on('bw-held').includes('beadweaver.releaseHoldBead') && !on('bw-held').includes('beadweaver.holdBead'), on('bw-held').join());
@@ -430,7 +430,7 @@ suite('sidebar parity: every sidebar bead row offers the graph\'s verbs for its 
     assert.ok(got.includes('beadweaver.showSessionBead') && got.includes('beadweaver.hideSessionBead'), got.join());
   });
 
-  test('the graph offers what only the sidebar once did: Set aside on a dead retrying bead, and Talk on a live stalled one (Connect\'s place, bw-eptd.7)', () => {
+  test('the graph offers what only the sidebar once did: Set aside on a dead retrying bead, and Show Session on a live stalled one (Connect\'s place, bw-eptd.7)', () => {
     const facts = (id: string) => menuFactsOf(model.items.find((i) => i.id === id), {});
     assert.ok(graphOffered(facts('bw-retry')).includes('beadweaver.setAsideBead'), JSON.stringify(facts('bw-retry')));
     assert.ok(graphOffered(facts('bw-stall')).includes('beadweaver.showSessionBead'), JSON.stringify(facts('bw-stall')));

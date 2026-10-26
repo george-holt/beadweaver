@@ -47,14 +47,14 @@ const WT = { git_worktree_path: '/w/x', dispatch_sling: '2026-10-07T00:00:00Z' }
 suite('human verbs stamp one verb event (bw-vayz.2)', () => {
   const verb = (name: string, prompted: boolean): BeadEvent => ({ kind: 'verb', name, prompted });
 
-  test('talk (bw-eptd.7: replaces answer, send back and connect)', async () => {
+  test('show-session (bw-eptd.7: replaces answer, send back and connect)', async () => {
     const { actions, recorded, model } = rig(held('bw-a', 'dispatch-needs-input'));
     assert.ok(model.needsYou.some((n) => n.id === 'bw-a'), 'fixture: needs-input is in Needs You');
-    await actions.talk('bw-a');
-    assert.deepStrictEqual(recorded, [['bw-a', verb('talk', true)]]);
+    await actions.showSession('bw-a');
+    assert.deepStrictEqual(recorded, [['bw-a', verb('show-session', true)]]);
     const live = rig(held('bw-b', 'dispatch-running'), { live: true });
-    await live.actions.talk('bw-b');
-    assert.deepStrictEqual(live.recorded, [['bw-b', verb('talk', false)]]);
+    await live.actions.showSession('bw-b');
+    assert.deepStrictEqual(live.recorded, [['bw-b', verb('show-session', false)]]);
   });
 
   test('merge', async () => {
@@ -107,7 +107,7 @@ suite('human verbs stamp one verb event (bw-vayz.2)', () => {
 
   test('a refused verb writes no event', async () => {
     const launcherRefusals = rig(held('bw-a', 'dispatch-failed'), { refuse: true });
-    await launcherRefusals.actions.talk('bw-a');
+    await launcherRefusals.actions.showSession('bw-a');
     await launcherRefusals.actions.relaunch('bw-a');
     await launcherRefusals.actions.stop('bw-a');
     const notReady = rig(held('bw-b', 'dispatch-running'));

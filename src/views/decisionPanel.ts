@@ -27,7 +27,7 @@ export interface DecisionActions {
   merge(id: string, opts?: { review?: boolean; rating?: number; note?: string }): Promise<MergeResult>;
   reject(id: string, reason: string): Promise<RejectResult>;
   acceptAndDefer(id: string, deferred: readonly number[], reason: string): Promise<AcceptAndDeferResult>;
-  talk(id: string): Promise<ShowSessionResult>;
+  showSession(id: string): Promise<ShowSessionResult>;
   setAside(id: string): Promise<SetAsideResult>;
 }
 
@@ -89,7 +89,7 @@ const NOT_DONE: Record<string, string> = {
   merge: 'Not merged:',
   reject: 'Not rejected:',
   acceptAndDefer: 'Not queued:',
-  talk: 'Session not shown:',
+  showSession: 'Session not shown:',
   setAside: 'Not set aside:',
 };
 
@@ -233,7 +233,7 @@ export class DecisionPanel {
           break;
         }
         case 'reject': {
-          // bw-eptd.7: the rejection is recorded, then Reject behaves as Talk -- the session comes forward.
+          // bw-eptd.7: the rejection is recorded, then Reject behaves as Show Session -- the session comes forward.
           const r = await this.deps.actions.reject(this.id, reason);
           if (r.rejected) {
             this.deps.report(r.shown ? `${this.id} rejected; its session is open for you to say what to change.` : `${this.id} rejected, but its session was not shown: ${r.message}`);
@@ -253,8 +253,8 @@ export class DecisionPanel {
           this.deps.report(`Not queued: ${r.message}`);
           break;
         }
-        case 'talk': {
-          const r = await this.deps.actions.talk(this.id);
+        case 'showSession': {
+          const r = await this.deps.actions.showSession(this.id);
           if (!r.shown) {
             this.deps.report(`Session not shown: ${r.message}`);
           }

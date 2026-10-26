@@ -164,7 +164,7 @@ suite('DispatchPanel', () => {
     };
     await run('bw-lost', 'relaunch');
     await run('bw-lost', 'setAside');
-    await run('bw-input', 'talk');
+    await run('bw-input', 'showSession');
     await run('bw-input', 'verifyNow');
     await run('bw-merge', 'merge');
     await run('bw-merge', 'mergeReview');

@@ -144,7 +144,7 @@ function fixtureBead(worktree: string): Issue {
 const refuse = async () => {
   throw new Error('demo: no actions');
 };
-const noActions = { merge: refuse, reject: refuse, acceptAndDefer: refuse, talk: refuse, setAside: refuse } as unknown as DecisionActions;
+const noActions = { merge: refuse, reject: refuse, acceptAndDefer: refuse, showSession: refuse, setAside: refuse } as unknown as DecisionActions;
 
 interface Readback {
   cards: number;

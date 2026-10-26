@@ -43,7 +43,7 @@ slung bead in one of three groups (`visibleGroupOf` in [model/dispatch.ts](../..
 **Working** (Queued, Running, Verifying, Merging, Parked), **Waiting on you** with a reason (`question`, `blocked`,
 `checks-failed`, `conflict`, `permission`, or `ready-to-merge` for a `dispatch-needs-merge` bead;
 `waitingOnYouReasonOf`), and **Done** (landed). Every Waiting-on-you reason offers the same five verbs from the one
-`VERB_TABLE` ([beadContext.ts](../../src/views/beadContext.ts)): **Talk** brings the bead's own session forward (its
+`VERB_TABLE` ([beadContext.ts](../../src/views/beadContext.ts)): **Show Session** brings the bead's own session forward (its
 next handoff is verified, since verify follows a fresh handoff, not a label); **Verify now** re-checks the current
 handoff and branch with no session (`recheckBead`, [verifyWorkspace.ts](../../src/dispatch/verifyWorkspace.ts));
 **Merge**; **Set aside**; **Hold**. The labels in the table below are unchanged underneath — the merge queue and the
@@ -72,7 +72,7 @@ flowchart LR
   Running -- "session waits at its prompt" --> question
   Verifying -- "checks pass" --> readyToMerge
   Verifying -- "checks fail / blocked" --> checksFailed
-  WaitingOnYou -- "Talk: a fresh handoff" --> Verifying
+  WaitingOnYou -- "Show Session: a fresh handoff" --> Verifying
   WaitingOnYou -- "Verify now" --> Verifying
   WaitingOnYou -- "Merge" --> Merging
   Merging --> Landed
@@ -80,7 +80,7 @@ flowchart LR
   Merging -- "budget spent" --> conflict
 ```
 
-Every Waiting-on-you reason: **Talk · Verify now · Merge · Set aside · Hold**. The label-level detail follows.
+Every Waiting-on-you reason: **Show Session · Verify now · Merge · Set aside · Hold**. The label-level detail follows.
 
 | state | bd status | label | session slot | eligible | leaves by |
 |---|---|---|---|---|---|
@@ -90,9 +90,9 @@ Every Waiting-on-you reason: **Talk · Verify now · Merge · Set aside · Hold*
 | Deferred | deferred | — | no | no | "later" from *Set aside…*: a date passes (bd wakes it on its own) or the human runs *Undefer* (the plain Issues view; `bd undefer`) |
 | Queued | in_progress | `dispatch-queued` | no | no | [the wait queue](#wait-queue-bw-hjrn3) starts it once a session slot frees (unless it joined Needs You first, past `beadweaver.dispatch.waitAlertMinutes`) |
 | Running | in_progress | `dispatch-running` | yes | no | its session hands off (→ Verifying: a handoff newer than the last verify record is verified whatever the label, [Verify](#verify)); its live session waits at its prompt (→ Waiting on you, `question`, reconciler R8); a missed exit is caught by [Reconcile](#reconcile-lite-bw-rzuv1) |
-| Waiting on you | in_progress | `dispatch-waiting` + metadata `waiting_reason` (`question` \| `blocked` \| `checks-failed` \| `conflict` \| `permission`) | yes while its session is live, else no | no | `question` with a live session: the session's next turn (→ Running, R8). Otherwise one of the five verbs (bw-eptd.7): *Talk* (the human answers in the bead's own session; its fresh handoff → Verifying), *Verify now* (re-check as it stands, no session → Ready to merge or Waiting on you), *Merge* (with override for `checks-failed`, → Merging, [Retry](#retry-bw-rdcs5)), *Set aside…*, or *Hold*. A failed check goes back into the live session first, or resumes it in a hidden terminal (→ Running, bw-eptd.4); the merge queue's conflicts and post-rebase test failures reach Waiting on you only once their own budget is spent (bw-eptd.8); `permission` is not written yet *(not built)* |
+| Waiting on you | in_progress | `dispatch-waiting` + metadata `waiting_reason` (`question` \| `blocked` \| `checks-failed` \| `conflict` \| `permission`) | yes while its session is live, else no | no | `question` with a live session: the session's next turn (→ Running, R8). Otherwise one of the five verbs (bw-eptd.7): *Show Session* (the human answers in the bead's own session; its fresh handoff → Verifying), *Verify now* (re-check as it stands, no session → Ready to merge or Waiting on you), *Merge* (with override for `checks-failed`, → Merging, [Retry](#retry-bw-rdcs5)), *Set aside…*, or *Hold*. A failed check goes back into the live session first, or resumes it in a hidden terminal (→ Running, bw-eptd.4); the merge queue's conflicts and post-rebase test failures reach Waiting on you only once their own budget is spent (bw-eptd.8); `permission` is not written yet *(not built)* |
 | Verifying | in_progress | `dispatch-verifying` | while its session is live | no | the four verify checks finish: → Ready to merge, or → Waiting on you with the reason ([Verify](#verify)) |
-| Ready to merge | in_progress | `dispatch-needs-merge` | while its session is live | no | the human merges (→ Merging); or rejects at *Merge…* or uses *Talk* to give new instructions in the bead's own session, whose fresh handoff is verified again (→ Verifying); or *Verify now* re-checks it as it stands. Shown as Waiting on you, reason `ready-to-merge` (bw-eptd.7) |
+| Ready to merge | in_progress | `dispatch-needs-merge` | while its session is live | no | the human merges (→ Merging); or rejects at *Merge…* or uses *Show Session* to give new instructions in the bead's own session, whose fresh handoff is verified again (→ Verifying); or *Verify now* re-checks it as it stands. Shown as Waiting on you, reason `ready-to-merge` (bw-eptd.7) |
 | Merging | in_progress | `dispatch-merging` | while its session is live | no | the merge queue squash-merges it (→ Closed, or Cleanup pending), parks it (→ Parked), sends a rebase conflict or post-rebase test failure to the bead's own session (→ Running, [bw-eptd.8](#integration-failures-go-to-the-beads-session-bw-eptd8)), or stops (→ Waiting on you, `checks-failed`, or `conflict` once `mergeFixRetries` is spent) |
 | Parked | in_progress | `dispatch-parked` | no | no | the reconciler returns it to Merging once `main` moves on from `parked_on` ([Merge queue: parking](#merge-queue-parking-bw-eptd9)) |
 | Cleanup pending | closed | `dispatch-cleanup-pending` | no | no | the reconciler's R3 retries the queue's cleanup (worktree, then branch) once `merged_commit` is on `main`, the queue is idle and the worktree is clean, then drops the label ([Reconcile](#reconcile-lite-bw-rzuv1)) |
@@ -120,12 +120,12 @@ stateDiagram-v2
   Queued --> Running: slot frees
   Running --> WaitingOnYou: session waits at its prompt (question)
   WaitingOnYou --> Running: session's next turn
-  WaitingOnYou --> Verifying: fresh handoff (Talk), or Verify now
+  WaitingOnYou --> Verifying: fresh handoff (Show Session), or Verify now
   Running --> Verifying: handoff
   Verifying --> ReadyToMerge: checks pass
   Verifying --> WaitingOnYou: blocked, checks-failed, conflict
   ReadyToMerge --> Merging: Merge
-  ReadyToMerge --> Verifying: fresh handoff (Talk, rejected at Merge…), or Verify now
+  ReadyToMerge --> Verifying: fresh handoff (Show Session, rejected at Merge…), or Verify now
   Merging --> Parked: main is red the same way
   Parked --> Merging: main moved on
   Merging --> Running: conflict or post-rebase test failure, to its session
@@ -231,7 +231,7 @@ only when it is stuck or a decision is theirs
 
 **Relaunch (cockpit, bw-bhmc.4).** *Relaunch* starts a new `/bw-dispatch` session for a
 bead that is `dispatch-running` with no live terminal; any other held bead is refused (a waiting bead's own
-session is brought forward, or resumed, by *Talk*, [Resume and connect](#resume-and-connect-bw-rdcs8)).
+session is brought forward, or resumed, by *Show Session*, [Resume and connect](#resume-and-connect-bw-rdcs8)).
 
 *Relaunch* stays interactive (no `-p`), but it is not anonymous: it generates a fresh session id, writes it to
 `dispatch_session` (read back) before the terminal opens, and runs `claude <permission flags> --session-id <id>
@@ -304,7 +304,7 @@ fixed, since nothing yet needs a bead-id-keyed Gas City `SessionControl` (see ab
 labels and reopened the bead, so a bead the human did not want could be slung again
 ([decision](../decisions/archive/product.md#ownership-verbs-take-over-hand-back-to-system-and-set-aside-replace-hand-back-2026-10-07-bw-rdcs9)).
 **There are no ownership states any more (bw-eptd.6, D1):** *Take over* and *Hand back to system* are gone with
-`dispatch-human`. A bead's session is the human's to talk to whoever started it: *Show session* brings a live one
+`dispatch-human`. A bead's session is the human's to talk to whoever started it: *Show Session* brings a live one
 forward (or resumes it), and its next handoff is verified like any other ([Verify](#verify)). The RCA behind this:
 31 of 99 hand-backs (2026-10-12..19) re-failed at once on the stale handoff, and a taken-over bead lost the
 conversation's result.
@@ -635,7 +635,7 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
     mode's classifier decides and never asks the human ([measured in the spike](clean-install.md)); only the deny list is a hard stop. The session does not exit when `/bw-dispatch` finishes; its end is the handoff
     record ([Verify](#verify), bw-zfkb.3). This reverses bw-rdcs.2's no-terminal rule and bw-pcvv's headless ask design for
     dispatched sessions. The flags are composed only by `liteSessionFlags` ([permissions.ts](../../src/dispatch/permissions.ts)), which the clean-install probe also calls (bw-eptd.7).
-  *Talk* on a bead with no live session, a failed check sent back into the session, and an integration fix resume it the same way: the bead's session terminal, hidden unless Talk shows it, running `claude <permission flags> --resume <dispatch_session> …` (no `-p`) in `git_worktree_path`. One process per transcript (bw-eekp) still holds: a session kept alive after its handoff (bw-eptd.2) is typed into, or closed before a resume starts, rather than refusing it. If anything after the label write throws, the label is removed and
+  *Show Session* on a bead with no live session, a failed check sent back into the session, and an integration fix resume it the same way: the bead's session terminal, hidden unless Show Session shows it, running `claude <permission flags> --resume <dispatch_session> …` (no `-p`) in `git_worktree_path`. One process per transcript (bw-eekp) still holds: a session kept alive after its handoff (bw-eptd.2) is typed into, or closed before a resume starts, rather than refusing it. If anything after the label write throws, the label is removed and
   the status set back to `open`. `beadweaver.lite.sessionCommand` still replaces the whole command
   (`{id}` and `{session}` substituted; `{permissions}` for the [permission flags](#permissions-bw-napf)) and runs the same way, in the bead's terminal.
 - **When the process exits** (any exit code, or failing to start), the registry reports the session
@@ -918,7 +918,7 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   (not `dispatch-merging`, `-parked`, `-queued` or `-cleanup-pending`), and its `handoff_at` postdates its last
   `verify` record's `at` (or it has no `verify` record) -- **whatever its label** (running, waiting, needs-merge,
   ...) and **whoever wrote the handoff** (a dispatched session, a session the human talked to through *Show
-  session*, a `/bead` session in a terminal Beadweaver does not own). A `dispatch-verifying` bead is owed one too:
+  Session*, a `/bead` session in a terminal Beadweaver does not own). A `dispatch-verifying` bead is owed one too:
   its verify started and never recorded a result. This one predicate is the reconciler's only verify trigger (R1)
   and `verifyFinishedSession`'s gate; the session registry's `handoffWritten` (a terminal Beadweaver owns) is a
   faster path to the same verify, no longer the only one. Trigger case: bw-vzhd.20 (2026-10-21) was answered
@@ -946,11 +946,11 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   terminal session is live and the bead's `handoff_at` is at or after its `dispatch_started_at`,
   `SessionRegistry.handoffWritten` (driven from the snapshot change in extension.ts) reports it once per `handoff_at`,
   and the extension runs push and verify as above. **The session itself is not ended** — no `/exit`, no dispose — so a
-  failed check, the human's *Talk* or a merge conflict can go into the same session (bw-eptd.4, bw-eptd.7, bw-eptd.8). It stays
+  failed check, the human's *Show Session* or a merge conflict can go into the same session (bw-eptd.4, bw-eptd.7, bw-eptd.8). It stays
   registered and live, hidden, through Verifying and Ready to merge, holds its `maxSessions` slot, and is closed
   (`SessionRegistry.stop`, reported `stopped` so nothing is verified again) when the merge queue lands the bead
   (`MergeQueueDeps.closeSession`, after `bd close`, before the worktree is removed) or the human sets it aside
-  (`ActionsDeps.closeSession`). *Talk* on a bead whose session is still alive brings that terminal forward rather than
+  (`ActionsDeps.closeSession`). *Show Session* on a bead whose session is still alive brings that terminal forward rather than
   resuming ([Resume and connect](#resume-and-connect-bw-rdcs8)); a verify retry's terminal
   replaces it the same way (`SessionRegistry.open` disposes the bead's previous terminal). A `handoff_at` older than the
   launch stamp (an earlier attempt) or a missing stamp does nothing; command-end and terminal-closed endings stay. The
@@ -1016,24 +1016,24 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
 
 ### Resume and connect (bw-rdcs.8)
 
-The human reaches a bead's session only when they choose to. Since bw-eptd.7 that is one verb, **Talk**, beside the
+The human reaches a bead's session only when they choose to. Since bw-eptd.7 that is one verb, **Show Session**, beside the
 read-only *View output* (each is offered in the states below, enforced by `VERB_TABLE`/`BEAD_MENU` and the
 `package.json` menus):
 
 | Verb | Offered in | What it does |
 |---|---|---|
-| *Talk* (`showSessionBead`, `Actions.talk` → `Launcher.showSession`) | Every state with a session (`SESSION_STATES`): In session, Session lost, Retrying, Verifying, Merging, Yours and every Waiting-on-you reason, Ready to merge included; hidden on a manual claim (its session is the human's own) | Brings the bead's live `bead <id>` terminal forward. With no live session it resumes the recorded one in that terminal, shown: `claude <permission flags> --resume <dispatch_session> --append-system-prompt "<reminder>"` in `git_worktree_path` (see below). Changes **no** label or status: the session's next handoff is verified because it is newer than the last verify record ([Verify](#verify)), whatever the label. Refused, with nothing started: a closed bead, a custom `beadweaver.lite.sessionCommand` (not known to be resumable), or no recorded session id or worktree. Gas City beads are refused too: their sessions run in the city. Stamps a `talk` verb event. |
+| *Show Session* (`showSessionBead`, `Actions.showSession` → `Launcher.showSession`) | Every state with a session (`SESSION_STATES`): In session, Session lost, Retrying, Verifying, Merging, Yours and every Waiting-on-you reason, Ready to merge included; hidden on a manual claim (its session is the human's own) | Brings the bead's live `bead <id>` terminal forward. With no live session it resumes the recorded one in that terminal, shown: `claude <permission flags> --resume <dispatch_session> --append-system-prompt "<reminder>"` in `git_worktree_path` (see below). Changes **no** label or status: the session's next handoff is verified because it is newer than the last verify record ([Verify](#verify)), whatever the label. Refused, with nothing started: a closed bead, a custom `beadweaver.lite.sessionCommand` (not known to be resumable), or no recorded session id or worktree. Gas City beads are refused too: their sessions run in the city. Stamps a `show-session` verb event (`talk` in event logs written 2026-10-25..26, before bw-wbkk). |
 | *View output* (`viewOutputBead`) | In session, Session lost, Retrying (needs a `dispatch_session`) | Opens a read-only virtual document of the session transcript `<claude config dir>/projects/<worktree path, non-alphanumerics as `-`>/<dispatch_session>.jsonl`, one line per event (time, tool, its command or file, a short result, assistant text). It follows the file while the session runs, shows `waiting on <tool>` for a tool call with no result yet and `no activity for N min` after 5 quiet minutes. Starts no process and opens no terminal; changes nothing (bw-eekp). |
 
 **Gone (bw-eptd.7):** *Input needed…* (`answerQuestion`, the one-answer box in `textAnswerPanel.ts`), *Send back…*
-(`sendBackBead`) and *Connect…* (`connectBead`). Each was a narrower Talk: one answer, or new instructions, or a
+(`sendBackBead`) and *Connect…* (`connectBead`). Each was a narrower Show Session: one answer, or new instructions, or a
 second terminal on the same transcript. The question, new instructions or anything else now goes into the bead's own
 session. *Merge…*'s review screen can still reject a Ready-to-merge bead: it records the reason as a note and a
-`review_rejection` event, then brings the session forward as Talk does (`Actions.reject`). Detecting a session already
+`review_rejection` event, then brings the session forward as Show Session does (`Actions.reject`). Detecting a session already
 open elsewhere (bw-mzcx's `.shown` suffix and `beadweaver.sessionShown` key) existed only to disable Connect and went
 with it.
 
-**A resumed session writes the handoff again (bw-jwpk).** Talk sends no prompt (the human drives that terminal), so the
+**A resumed session writes the handoff again (bw-jwpk).** Show Session sends no prompt (the human drives that terminal), so the
 resume carries the instruction as `--append-system-prompt` (`resumeReminder` in
 [launcher.ts](../../src/dispatch/launcher.ts)): before ending any turn in which it changed something, commit in the
 worktree and run `node <handoff script> <id> handoff.json` again with an outcome that reflects the work as it now
@@ -1082,14 +1082,14 @@ and a failing one's full detail with verify's command runs as a table, the bill 
 with verify's rerun of the same command beside it, and the entry's `media` inline; demo media no criterion claims stay in Demo),
 `[review]` ones first. A
 Ready-to-merge bead offers *Merge* (one confirm when no `[review]` criterion is ticked "unsatisfied" on the page), *Reject with
-reason…* and, when it has `[review]` criteria, *Accept and defer*; a Failed bead offers *Talk* (primary) and
+reason…* and, when it has `[review]` criteria, *Accept and defer*; a Failed bead offers *Show Session* (primary) and
 *Set aside…*, never *Merge* (bw-eptd.7 removed *Retry* and *Send back…*: the failure goes into the bead's own session). A Ready-to-merge bead's *Merge* also carries an optional experience rating (bw-gmcr): five radio
 buttons (one click, never a dropdown) plus a note field, both optional and never a reason to block *Merge*; `DecisionPanel`
 passes whatever was picked (or nothing) straight to `DispatchActions.merge`'s `rating`/`note` opts.
 
 - **Reject with reason…** (`DispatchActions.reject`) records metadata `review_rejection` — `{"criteria":[N...],"reason":"...",
   "by":"...","at":"<iso>"}`, the bead's own `[review]` criteria numbers at the time, and appends the reason to the notes
-  under `SEND_BACK_HEADING` — **before** bringing the bead's session forward as *Talk* does (bw-eptd.7: no prompt is typed
+  under `SEND_BACK_HEADING` — **before** bringing the bead's session forward as *Show Session* does (bw-eptd.7: no prompt is typed
   for the human; they say what is wrong in the session), so a rejection is recorded, not only sent back. Refused before
   anything is written: an empty reason, or a bead no longer `dispatch-needs-merge`.
 - **Accept and defer** (`DispatchActions.acceptAndDefer`) is for when the human marks one or more `[review]` criteria
@@ -1288,7 +1288,7 @@ stuck bead. It is `reconcileBead` (pure, `src/dispatch/reconcile.ts`) plus a run
   Needs You then shows **Ended without a handoff** (`ended-no-handoff`) in place of *Session lost* for that bead, and for a
   dead `dispatch-retrying` bead, which had no entry before. Its verbs, from the one `VERB_TABLE`: **Verify now** (the
   in-flight-guarded session-end path: verify records `failed` with the no-handoff reason, and the normal one retry resumes
-  the session, so the bead is never left silent), **Relaunch** (running only), **Talk**, **Set aside…** (allowed for a
+  the session, so the bead is never left silent), **Relaunch** (running only), **Show Session**, **Set aside…** (allowed for a
   dead retrying bead, which is otherwise the system's). A bead carrying more than one `dispatch-*` label (`labelConflict`)
   is a **Label conflict** entry with *Open Bead*. Both kinds are in `notifyOn`'s enum; `ended-no-handoff` is in its default.
 - **Verify now on a stalled in-session bead (bw-zsxw).** `endedNoHandoff` is also true for a bead the model still shows
@@ -1316,8 +1316,8 @@ stuck bead. It is `reconcileBead` (pure, `src/dispatch/reconcile.ts`) plus a run
      or `dispatch-retrying` on that read): the guarded session-end path, unchanged.
   3. **A live session is working** (`in-session` and not waiting at its prompt, or a live `retrying`): nothing is typed
      into, focused or restarted. A non-modal notification says why (*bw-x's session is still working; verify runs on its
-     own when it hands off*), with a **Talk** button.
-  4. **A session with nothing to re-check** (a session-lost bead the reconciler has not yet found ended): **Talk** with
+     own when it hands off*), with a **Show Session** button.
+  4. **A session with nothing to re-check** (a session-lost bead the reconciler has not yet found ended): **Show Session** with
      a first prompt saying why Verify now could not run and what would unblock it — *Verify now was requested, but this
      session has not written a handoff yet …* (or, with one, *your last handoff (`handoff_at`) was already verified at
      `verify.at` and rejected: `verify.reason` …*), ending *If the work is complete and committed, re-submit your
@@ -1416,7 +1416,7 @@ prompt-only rule in `.claude/commands/bw-dispatch.md`, which now only restates i
   non-variadic, so they also close the variadic `--disallowedTools` list before `--session-id`/`--resume` and the prompt.
   The `{permissions}` placeholder of `sessionCommand` carries them too.
 - `beadweaver.lite.sessionCommand` receives the flags only where it contains `{permissions}`.
-- *Talk*'s resume carries the same flags ([Resume and connect](#resume-and-connect-bw-rdcs8)), as do a verify retry, an
+- *Show Session*'s resume carries the same flags ([Resume and connect](#resume-and-connect-bw-rdcs8)), as do a verify retry, an
   integration fix and *Relaunch*. No Lite launch carries an ask config: every session is the interactive TUI and asks in
   its own terminal (bw-eptd.7). The flags are composed by `liteSessionFlags`, the one function the extension and the
   clean-install probe both call.
@@ -1426,7 +1426,7 @@ prompt-only rule in `.claude/commands/bw-dispatch.md`, which now only restates i
 **Superseded for Lite (bw-eptd.7, [decision](../decisions.md#dispatched-sessions-ask-through-a-permission-broker-not-refusal-alone-across-three-launch-modes-2026-10-0710-bw-napf-bw-pcvv-bw-qjxw2-bw-urfw-bw-rdcs15-bw-dejk-bw-zfkb1-bw-tcpd-bw-zfkb2)).**
 Lite no longer runs `claude -p`, so none of the ask channel below applies to it: no `--mcp-config`, no Lite
 `PermissionBroker`, no `beadweaver.lite.askTimeoutSeconds`. A Lite session asks in its own terminal and the human answers
-there, through *Talk*. What follows is kept as the record of the channel Gas City's asks still share in part
+there, through *Show Session*. What follows is kept as the record of the channel Gas City's asks still share in part
 (`cityBridge`'s poller feeds the same ask form) and of the measurements behind it.
 
 [Decision](../decisions/archive/process.md#dispatched-sessions-ask-the-human-through-a-permission-prompt-mcp-tool-not-by-refusal-alone-2026-10-07-bw-pcvv).
@@ -1769,7 +1769,7 @@ Removed with this: `src/dispatch/conflictResolution.ts`, its settings `beadweave
 `conflictResolutionEffort`, its permission set, and the `auto_resolved_conflict` metadata the queue wrote after an
 auto-resolved land. The `conflict-resolved` event kind is still read, for older beads' event logs; nothing writes it.
 *Consequence:* a post-rebase test failure that spends the budget waits as `conflict`, not `checks-failed`, so Merge
-with override (which needs `checks-failed`, [Retry](#retry-bw-rdcs5)) is not offered for it; Talk is.
+with override (which needs `checks-failed`, [Retry](#retry-bw-rdcs5)) is not offered for it; Show Session is.
 
 **Merge watcher and the queue.** The squash commit is not reachable from the bead branch, so reachability cannot see a
 queue merge; the watcher keys on `merged_commit` (it must be on `main`) and, for a bead the queue landed but did not

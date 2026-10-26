@@ -74,10 +74,10 @@ grammar:
 |---|---|---|---|---|---|
 | `dispatch-running` | yes | **In session** (solid blue) | yes | no | Attach (= take over, §4.6; offered only with a registered session terminal, so not in `background` session mode, bw-zfkb.5) · View output (read-only transcript tail; Connect is refused while the session is live, bw-eekp) |
 | `dispatch-running` | no | **Session lost** (blue hatch, attention border) | yes (label is the cap counter) | yes | Relaunch · View output · Hand back |
-| `dispatch-waiting`, `question` or `permission` | no | **Waiting on you · Question** (or · Permission; hatch, attention border) | no | yes | Talk · Verify now · Merge · Set aside · Hold (bw-eptd.7; was Answer) |
-| `dispatch-waiting`, `question` | yes | **Waiting on you · Question** (its live session waits at its prompt; reconciler R8) | yes | yes (`session-waiting`) | Talk (and the other four) |
-| `dispatch-waiting`, `blocked`, `checks-failed` or `conflict` | — | **Waiting on you · Blocked on a decision** / **· Checks failed** / **· Merge conflict** (hatch, attention border) | no | yes | Open handoff · Talk · Verify now · Merge · Set aside · Hold · View decision… (bw-eptd.7; was Retry) |
-| `dispatch-needs-merge` | — | **Waiting on you · Ready to merge** (bw-eptd.7; hatch, attention border) | no | yes | Talk · Verify now · Merge · Set aside · Hold · Merge… · Open diff |
+| `dispatch-waiting`, `question` or `permission` | no | **Waiting on you · Question** (or · Permission; hatch, attention border) | no | yes | Show Session · Verify now · Merge · Set aside · Hold (bw-eptd.7; was Answer) |
+| `dispatch-waiting`, `question` | yes | **Waiting on you · Question** (its live session waits at its prompt; reconciler R8) | yes | yes (`session-waiting`) | Show Session (and the other four) |
+| `dispatch-waiting`, `blocked`, `checks-failed` or `conflict` | — | **Waiting on you · Blocked on a decision** / **· Checks failed** / **· Merge conflict** (hatch, attention border) | no | yes | Open handoff · Show Session · Verify now · Merge · Set aside · Hold · View decision… (bw-eptd.7; was Retry) |
+| `dispatch-needs-merge` | — | **Waiting on you · Ready to merge** (bw-eptd.7; hatch, attention border) | no | yes | Show Session · Verify now · Merge · Set aside · Hold · Merge… · Open diff |
 | `dispatch-human` (legacy, bw-eptd.6: read until the reconciler migrates it to `dispatch-running`) | either | **Yours** (hatch; attention border once stale) | no | no (yes once stale) | Set aside |
 | `in_progress`, no `dispatch-*` | — | **In progress outside the dispatcher** (hatch) | no | no | — (see C3) |
 
@@ -312,7 +312,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 ### 4.11 The Asking group (bw-qjxw.2)
 
 **Gas City only since bw-eptd.7.** A Lite session asks in its own terminal and the bead shows as Waiting on you
-(`question`), answered through *Talk*; there is no Lite broker, so only asks relayed by Gas City's `cityBridge` poller reach
+(`question`), answered through *Show Session*; there is no Lite broker, so only asks relayed by Gas City's `cityBridge` poller reach
 this group. `beadweaver.lite.askTimeoutSeconds` and `beadweaver.lite.sessionMode` below are removed.
 
 A dispatched session that needs a permission or a question answered waits for a human (conventions.md,
@@ -1690,7 +1690,7 @@ Dispatch panel's "Open diff" action now runs `beadweaver.diffBead` directly inst
 ([decision](../decisions/archive/product.md#fold-stalled-and-merged-unverified-into-needs-you-retire-the-inbox-tab-2026-10-06-bw-aujf)).
 **Built (bw-rzuv.3):** two `NeedsYouKind`s from the reconciler and the label check. *Ended without a handoff* (`ended-no-handoff`):
 a `dispatch-running` or `dispatch-retrying` bead the reconciler offers ([Reconcile](conventions.md#reconcile-lite-bw-rzuv1)),
-shown in place of *Session lost* (and new for a dead retrying bead); `DispatchItem.endedNoHandoff`; verbs Verify now, Relaunch (running only), Talk (Connect… until bw-eptd.7),
+shown in place of *Session lost* (and new for a dead retrying bead); `DispatchItem.endedNoHandoff`; verbs Verify now, Relaunch (running only), Show Session (Connect… until bw-eptd.7),
 Set aside…, as `VERB_TABLE` rows (`endedStates`), so the inspector and the Needs You tree menus (`needsyou.ended-no-handoff`, `…-retrying`)
 come from one table. Since bw-eptd.11 Verify now is a plain `states` row on every open state, so the webview context menu
 and every sidebar row offer it too ([conventions](conventions.md), "Verify now on every open bead").

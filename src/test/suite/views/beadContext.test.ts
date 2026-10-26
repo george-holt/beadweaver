@@ -135,7 +135,7 @@ suite('menuFor: which items a bead in each state is offered', () => {
     const verbs = (s?: string) => offered(s).slice(0, -(ALWAYS.length + manage(s).length));
     // Verify now (bw-eptd.11) then Hold (bw-eptd.5) trail every holdable state's own verbs (HOLDABLE_STATES: every state but cleanup-pending);
     // `undefined` (closed, or not yet read) stays untouched, since menuFor never matches a state-gated item to it.
-    // Talk (bw-eptd.7; Show session, bw-eptd.2) is a lifecycle verb wherever a session can exist; Hide session follows
+    // Show Session (bw-eptd.2, bw-eptd.7) is a lifecycle verb wherever a session can exist; Hide session follows
     // Hold there. A bead waiting on you gets the five verbs, then Merge…/View decision… and Open diff (bw-eptd.7).
     const FIVE = ['showSessionBead', 'verifyNowBead', 'mergeBead', 'setAsideBead', 'holdBead'];
     const H = 'hideSessionBead';
@@ -167,16 +167,17 @@ suite('Five verbs for every bead waiting on you (bw-eptd.7 AC5)', () => {
   const FIVE = ['beadweaver.showSessionBead', 'beadweaver.verifyNowBead', 'beadweaver.mergeBead', 'beadweaver.setAsideBead', 'beadweaver.holdBead'];
 
   for (const reason of [...WAITING_REASONS, 'ready-to-merge' as const]) {
-    test(`${reason}: exactly Talk, Verify now, Merge, Set aside and Hold, and no other lifecycle verb`, () => {
+    test(`${reason}: exactly Show Session, Verify now, Merge, Set aside and Hold, and no other lifecycle verb`, () => {
       const offered = VERB_TABLE.filter((v) => verbOffered(v, stateOf(reason)));
       assert.deepStrictEqual(offered.map((v) => v.command).sort(), [...FIVE].sort());
-      assert.deepStrictEqual(offered.map((v) => v.kind).sort(), ['hold', 'merge', 'setAside', 'talk', 'verifyNow']);
+      assert.deepStrictEqual(offered.map((v) => v.kind).sort(), ['hold', 'merge', 'setAside', 'showSession', 'verifyNow']);
     });
   }
 
-  test('Talk is Show session, renamed in the UI', () => {
+  test('the verb is named Show Session in the UI, never bw-eptd.7\'s rename (reversed by bw-wbkk)', () => {
     const title = (manifest.contributes.commands as { command: string; title: string }[]).find((c) => c.command === 'beadweaver.showSessionBead')?.title;
-    assert.match(title ?? '', /\bTalk\b/);
+    assert.strictEqual(title, 'Beadweaver: Show Session');
+    assert.doesNotMatch(JSON.stringify(manifest), /\bTalk\b/);
   });
 });
 
@@ -205,7 +206,7 @@ suite('Take over and Hand back to system are gone (bw-eptd.6 AC3)', () => {
 suite('menuFor and beadContext: a manual claim (bw-vsnu)', () => {
   test('a manual Yours claim offers Set aside and Hold, and nothing certain to refuse', () => {
     const verbs = menuFor('yours', false, false, true).filter((m) => m.group === '1_state').map((m) => m.command.replace('beadweaver.', ''));
-    // Talk (bw-eptd.7) is hidden too: a manual claim records no dispatch_session to resume.
+    // Show Session (bw-eptd.7) is hidden too: a manual claim records no dispatch_session to resume.
     assert.deepStrictEqual(verbs, ['verifyNowBead', 'setAsideBead', 'holdBead', 'hideSessionBead']);
   });
 
@@ -242,7 +243,7 @@ suite('Sling Epic in the epic rail\'s right-click menu (bw-acng)', () => {
 
 suite("BEAD_MENU in the README's four groups (bw-vczt.7, rev-4 §3), plus 6_manage (bw-eazq.3)", () => {
   const inGroup = (g: string) => BEAD_MENU.filter((m) => m.group === g).map((m) => m.command);
-  // Hide session (bw-eptd.2): menu-only, in every state a session can exist in (Talk, its pair, is in VERB_TABLE, bw-eptd.7).
+  // Hide session (bw-eptd.2): menu-only, in every state a session can exist in (Show Session, its pair, is in VERB_TABLE, bw-eptd.7).
   const SESSION = ['beadweaver.hideSessionBead'];
   const BESPOKE: Record<string, string[]> = {
     'in-session': ['beadweaver.viewOutputBead', ...SESSION],
@@ -479,7 +480,7 @@ suite('package.json: the session verbs in the trees (bw-rdcs.8), keyed on the be
     }
   });
 
-  test('Talk is on every bead waiting on you and every bead with a session, in either tree; never on one without (bw-eptd.7)', () => {
+  test('Show Session is on every bead waiting on you and every bead with a session, in either tree; never on one without (bw-eptd.7)', () => {
     for (const state of ['needs-input', 'failed', 'awaiting-merge', 'in-session', 'session-lost', 'retrying']) {
       assert.ok(offeredOn('beadweaver.showSessionBead', AB, row(`needsyou.${state}`, state)), state);
       assert.ok(offeredOn('beadweaver.showSessionBead', 'beadweaver.epics', row('bead', state)), state);
@@ -503,7 +504,7 @@ suite('package.json: the session verbs in the trees (bw-rdcs.8), keyed on the be
     }
   });
 
-  test('Merge, Merge… and Talk are offered on the row the Active Beads pane actually builds under Ready to merge (bw-wvfh)', () => {
+  test('Merge, Merge… and Show Session are offered on the row the Active Beads pane actually builds under Ready to merge (bw-wvfh)', () => {
     const m = deriveDispatch({ issues: [issue('bw-rtm', { status: 'in_progress', labels: ['dispatch-needs-merge'] })], liveSessions: new Set(), now: 0 }, { rankMode: 'epic', cap: 4, gateLabels: [], staleAfterDays: 5 });
     const node = activeBeadsNeedsYouChildren(m, waitingOnYouIds(m)).find((g) => g.move === 'merge')!.children.find((c) => c.id === 'bw-rtm')!;
     const viewItem = `${node.contextValue}${treeMenuSuffix(menuFactsOf(m.items.find((i) => i.id === 'bw-rtm')))}`;
@@ -577,14 +578,14 @@ suite('Verify now and the ended-without-a-handoff verbs (bw-rzuv.3)', () => {
   const on = (command: string, viewItem: string) => treeOffers(command, 'beadweaver.activeBeads', viewItem, true);
   const kindsOf =(item: Pick<DispatchItem, 'state'> & { endedNoHandoff?: boolean }) => verbsOf(item).map((a) => a.kind);
 
-  test('a session-lost bead gets Relaunch, Talk, Verify now and Set aside, offered by the reconciler or not (bw-eptd.11)', () => {
-    assert.deepStrictEqual(kindsOf({ state: 'session-lost', endedNoHandoff: true }), ['relaunch', 'talk', 'verifyNow', 'setAside', 'hold']);
-    assert.deepStrictEqual(kindsOf({ state: 'session-lost' }), ['relaunch', 'talk', 'verifyNow', 'setAside', 'hold']);
+  test('a session-lost bead gets Relaunch, Show Session, Verify now and Set aside, offered by the reconciler or not (bw-eptd.11)', () => {
+    assert.deepStrictEqual(kindsOf({ state: 'session-lost', endedNoHandoff: true }), ['relaunch', 'showSession', 'verifyNow', 'setAside', 'hold']);
+    assert.deepStrictEqual(kindsOf({ state: 'session-lost' }), ['relaunch', 'showSession', 'verifyNow', 'setAside', 'hold']);
   });
 
-  test('a dead retrying bead gets Talk, Verify now and Set aside but never Relaunch; a retrying bead not offered keeps Talk and Verify now', () => {
-    assert.deepStrictEqual(kindsOf({ state: 'retrying', endedNoHandoff: true }), ['talk', 'verifyNow', 'setAside', 'hold']);
-    assert.deepStrictEqual(kindsOf({ state: 'retrying' }), ['talk', 'verifyNow', 'hold']);
+  test('a dead retrying bead gets Show Session, Verify now and Set aside but never Relaunch; a retrying bead not offered keeps Show Session and Verify now', () => {
+    assert.deepStrictEqual(kindsOf({ state: 'retrying', endedNoHandoff: true }), ['showSession', 'verifyNow', 'setAside', 'hold']);
+    assert.deepStrictEqual(kindsOf({ state: 'retrying' }), ['showSession', 'verifyNow', 'hold']);
   });
 
   test('AC1 (bw-eptd.11): Verify now is one VERB_TABLE row on every open state, so the webview menu, every sidebar row and the inspector offer it whatever the label', () => {
@@ -602,7 +603,7 @@ suite('Verify now and the ended-without-a-handoff verbs (bw-rzuv.3)', () => {
   const item = (over: Partial<DispatchItem>): DispatchItem => ({ id: 'bw-a', title: 't', state: 'retrying', endedNoHandoff: true, gates: [], unmet: [], gateLabels: [], opens: [], ...over }) as unknown as DispatchItem;
 
   test('the inspector shows the ended verbs plus Hold for a dead retrying bead, and only Verify now for one that is not ended (Hold left out: the pre-existing retrying asymmetry, bw-eptd.5)', () => {
-    assert.deepStrictEqual(actionsOf(item({})).map((a) => a.label), ['Talk', 'Verify now', 'Set aside…', 'Hold']);
+    assert.deepStrictEqual(actionsOf(item({})).map((a) => a.label), ['Show Session', 'Verify now', 'Set aside…', 'Hold']);
     assert.deepStrictEqual(actionsOf(item({ endedNoHandoff: false })).map((a) => a.label), ['Verify now']);
   });
   /** The three ended-without-a-handoff Needs You rows, each with the facts of the bead it is (bw-cmmw). */
@@ -613,7 +614,7 @@ suite('Verify now and the ended-without-a-handoff verbs (bw-rzuv.3)', () => {
   test('package.json: the Needs You rows offer the verbs, Relaunch only on a running one', () => {
     for (const r of [ENDED, ENDED_RETRYING]) {
       assert.ok(on('beadweaver.verifyNowBead', r), `verify ${r}`);
-      assert.ok(on('beadweaver.showSessionBead', r), `talk ${r}`);
+      assert.ok(on('beadweaver.showSessionBead', r), `show session ${r}`);
       assert.ok(on('beadweaver.setAsideBead', r), `set aside ${r}`);
     }
     assert.ok(on('beadweaver.relaunchBead', ENDED));
@@ -623,24 +624,24 @@ suite('Verify now and the ended-without-a-handoff verbs (bw-rzuv.3)', () => {
     assert.ok(manifest.contributes.commands.some((c: { command: string }) => c.command === 'beadweaver.verifyNowBead'));
   });
 
-  test('an in-session bead gets Verify now beside Stop and Talk, stalled with no live session (bw-zsxw) or live (bw-eptd.11: it then says the session is working)', () => {
-    assert.deepStrictEqual(kindsOf({ state: 'in-session', endedNoHandoff: true }), ['stop', 'talk', 'verifyNow', 'hold']);
-    assert.deepStrictEqual(kindsOf({ state: 'in-session' }), ['stop', 'talk', 'verifyNow', 'hold']);
+  test('an in-session bead gets Verify now beside Stop and Show Session, stalled with no live session (bw-zsxw) or live (bw-eptd.11: it then says the session is working)', () => {
+    assert.deepStrictEqual(kindsOf({ state: 'in-session', endedNoHandoff: true }), ['stop', 'showSession', 'verifyNow', 'hold']);
+    assert.deepStrictEqual(kindsOf({ state: 'in-session' }), ['stop', 'showSession', 'verifyNow', 'hold']);
   });
 
-  test('the inspector shows Verify now for an in-session bead beside Stop, View output and Talk, dead or live', () => {
+  test('the inspector shows Verify now for an in-session bead beside Stop, View output and Show Session, dead or live', () => {
     const inSession = (over: Partial<DispatchItem>): DispatchItem =>
       ({ id: 'bw-a', title: 't', state: 'in-session', gates: [], unmet: [], gateLabels: [], opens: [], ...over }) as unknown as DispatchItem;
-    assert.deepStrictEqual(actionsOf(inSession({ endedNoHandoff: true })).map((a) => a.label), ['Stop', 'View output', 'Talk', 'Verify now', 'Hold']);
-    assert.deepStrictEqual(actionsOf(inSession({ endedNoHandoff: false })).map((a) => a.label), ['Stop', 'View output', 'Talk', 'Verify now', 'Hold']);
+    assert.deepStrictEqual(actionsOf(inSession({ endedNoHandoff: true })).map((a) => a.label), ['Stop', 'View output', 'Show Session', 'Verify now', 'Hold']);
+    assert.deepStrictEqual(actionsOf(inSession({ endedNoHandoff: false })).map((a) => a.label), ['Stop', 'View output', 'Show Session', 'Verify now', 'Hold']);
   });
 
-  test('package.json: a stalled, dead in-session row gets Verify now and keeps Stop, View output and Talk, but not Relaunch (bw-zsxw)', () => {
+  test('package.json: a stalled, dead in-session row gets Verify now and keeps Stop, View output and Show Session, but not Relaunch (bw-zsxw)', () => {
     const r = ENDED_IN_SESSION;
     assert.ok(on('beadweaver.verifyNowBead', r), 'verify');
     assert.ok(on('beadweaver.stopBead', r), 'stop');
     assert.ok(on('beadweaver.viewOutputBead', r), 'view output');
-    assert.ok(on('beadweaver.showSessionBead', r), 'talk');
+    assert.ok(on('beadweaver.showSessionBead', r), 'show session');
     assert.ok(!on('beadweaver.relaunchBead', r), 'relaunch');
     assert.ok(!on('beadweaver.setAsideBead', r), 'set aside');
   });
@@ -686,23 +687,23 @@ suite('Verify now and the ended-without-a-handoff verbs (bw-rzuv.3)', () => {
   });
 });
 
-suite('an In-session bead: Stop, Talk, Hold and View output, and no Attach (bw-eptd.6; Talk, bw-eptd.7)', () => {
+suite('an In-session bead: Stop, Show Session, Hold and View output, and no Attach (bw-eptd.6; Show Session, bw-eptd.7)', () => {
   const kindsOf = (terminal?: boolean) => verbsOf({ state: 'in-session', ...(terminal === undefined ? {} : { terminal }) }).map((a) => a.kind);
   const item = (terminal: boolean): DispatchItem => ({ id: 'bw-a', title: 't', state: 'in-session', terminal, dependencies: [], gates: [], unmet: [], gateLabels: [], opens: [] }) as unknown as DispatchItem;
 
-  test('Stop (bw-vbvr), Talk and Hold are offered whether or not a terminal is registered (Verify now too, bw-eptd.11)', () => {
-    assert.deepStrictEqual(kindsOf(true), ['stop', 'talk', 'verifyNow', 'hold']);
-    assert.deepStrictEqual(kindsOf(false), ['stop', 'talk', 'verifyNow', 'hold']);
-    assert.deepStrictEqual(kindsOf(), ['stop', 'talk', 'verifyNow', 'hold']);
+  test('Stop (bw-vbvr), Show Session and Hold are offered whether or not a terminal is registered (Verify now too, bw-eptd.11)', () => {
+    assert.deepStrictEqual(kindsOf(true), ['stop', 'showSession', 'verifyNow', 'hold']);
+    assert.deepStrictEqual(kindsOf(false), ['stop', 'showSession', 'verifyNow', 'hold']);
+    assert.deepStrictEqual(kindsOf(), ['stop', 'showSession', 'verifyNow', 'hold']);
   });
 
-  test('the inspector shows Stop, View output, Talk and Hold with or without a terminal (Verify now too, bw-eptd.11)', () => {
-    assert.deepStrictEqual(actionsOf(item(true)).map((a) => a.label), ['Stop', 'View output', 'Talk', 'Verify now', 'Hold']);
-    assert.deepStrictEqual(actionsOf(item(false)).map((a) => a.label), ['Stop', 'View output', 'Talk', 'Verify now', 'Hold']);
+  test('the inspector shows Stop, View output, Show Session and Hold with or without a terminal (Verify now too, bw-eptd.11)', () => {
+    assert.deepStrictEqual(actionsOf(item(true)).map((a) => a.label), ['Stop', 'View output', 'Show Session', 'Verify now', 'Hold']);
+    assert.deepStrictEqual(actionsOf(item(false)).map((a) => a.label), ['Stop', 'View output', 'Show Session', 'Verify now', 'Hold']);
     assert.strictEqual(beadContext('bw-a', 'in-session', undefined, true).beadTerminal, true);
   });
 
-  test('the Active Beads row of a bead with a terminal is session.in-session-terminal; the package.json menus offer it Stop, Talk and View output but not Set aside', () => {
+  test('the Active Beads row of a bead with a terminal is session.in-session-terminal; the package.json menus offer it Stop, Show Session and View output but not Set aside', () => {
     const base = { issues: [{ id: 'bw-t', title: 't', status: 'in_progress', priority: 2, issueType: 'task', labels: ['dispatch-running'], dependencies: [] }], now: Date.now() } as never;
     const nodes = (terminalSessions: string[]) => allBeadNodes(deriveDispatch({ ...(base as object), liveSessions: new Set(['bw-t']), terminalSessions: new Set(terminalSessions) } as never, { rankMode: 'epic', cap: 4, gateLabels: [], staleAfterDays: 5 }));
     assert.strictEqual(nodes(['bw-t'])[0].contextValue, 'session.in-session-terminal');

@@ -60,7 +60,7 @@ export interface ActionsLauncher {
   launch(id: string, context?: SlingContext, onProgress?: (phase: string) => void, opts?: LaunchOptions): Promise<LaunchResult>;
   relaunch(id: string): Promise<RelaunchResult>;
   /**
-   * Talk (bw-eptd.7, Show session from bw-eptd.2): bring the bead's session forward, resuming it if none is live. `prompt`
+   * Show Session (bw-eptd.2; resumes since bw-eptd.7): bring the bead's session forward, resuming it if none is live. `prompt`
    * (bw-eptd.11): its next message, when Verify now brings forward a session it has nothing to re-check for.
    */
   showSession(id: string, opts?: { prompt?: string }): Promise<ShowSessionResult>;
@@ -193,7 +193,7 @@ export type MergeResult = { queued: true } | { queued: false; reason: 'not-ready
 export type MergeOverrideResult =
   | { queued: true }
   | { queued: false; reason: 'not-checks-failed' | 'checks-required' | 'reason-required' | 'not-failed-check'; message: string };
-/** Reject with reason… (bw-jmqz.5; then Talk, bw-eptd.7): `shown` says whether the session came forward afterwards. */
+/** Reject with reason… (bw-jmqz.5; then Show Session, bw-eptd.7): `shown` says whether the session came forward afterwards. */
 export type RejectResult = { rejected: true; shown: boolean; message?: string } | { rejected: false; reason: 'empty-text' | 'not-ready'; message: string };
 export type AcceptAndDeferResult =
   | { queued: true; followUpId: string }
@@ -375,15 +375,15 @@ export class DispatchActions {
   }
 
   /**
-   * Talk (bw-eptd.7: Show session from bw-eptd.2, renamed): bring the bead's own session forward, resuming its recorded one
+   * Show Session (bw-eptd.2, bw-eptd.7): bring the bead's own session forward, resuming its recorded one
    * in a new terminal when none is live. The human says what they want in it; its next handoff is verified as a fresh
    * handoff (`verifyOwed`). Writes no bead field.
    */
-  async talk(id: string): Promise<ShowSessionResult> {
+  async showSession(id: string): Promise<ShowSessionResult> {
     const prompted = this.promptedNow(id);
     const r = await this.deps.launcher.showSession(id);
     if (r.shown) {
-      await this.stamp(id, 'talk', prompted);
+      await this.stamp(id, 'show-session', prompted);
     }
     return r;
   }
@@ -486,7 +486,7 @@ export class DispatchActions {
   /**
    * Reject with reason… (the decision screen, bw-jmqz.5): records `review_rejection` (the bead's
    * [review] criteria, the reason, who and when) and the reason in its notes, so a rejection is
-   * recorded (amends "One gate, two runners", bw-nqdy); then behaves as Talk (bw-eptd.7): the
+   * recorded (amends "One gate, two runners", bw-nqdy); then behaves as Show Session (bw-eptd.7): the
    * session comes forward for the human to say what to change. An empty reason, or a bead that is
    * not ready to merge, is refused before anything is written.
    */

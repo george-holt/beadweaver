@@ -122,7 +122,7 @@ export class SessionEndChain {
 
   /**
    * Verify now on a bead waiting on you or ready to merge (bw-eptd.7): re-check its current handoff and branch
-   * (`recheckBead`). No session is started or typed into, pass or fail: a failure lands Waiting on you, and Talk is
+   * (`recheckBead`). No session is started or typed into, pass or fail: a failure lands Waiting on you, and Show Session is
    * how the human takes it back to the session. Shares the session end's in-flight guard, so the two never overlap.
    */
   recheck = (id: string): Promise<void> =>

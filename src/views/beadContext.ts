@@ -188,7 +188,7 @@ export interface VerbSpec {
   stalledStates?: readonly DispatchState[];
   /**
    * Hidden on a manual claim (bw-vsnu): a verb that is certain to refuse on a bead the dispatcher never
-   * held -- Talk (bw-eptd.7) has no `dispatch_session` to resume on one. Only ever matters in the `yours`
+   * held -- Show Session (bw-eptd.7) has no `dispatch_session` to resume on one. Only ever matters in the `yours`
    * state, since that is the only state a manual claim is ever in.
    */
   hideWhenManual?: true;
@@ -212,7 +212,7 @@ export interface VerbSpec {
  * offered, not state-gated, so they are not "a verb per state"). A state with no entry at all here
  * (queued, outside, gated, draft, …) offers no shared lifecycle verb but Hold; the inspector still
  * gives most of those a bespoke, non-shared informational button (open details, select a blocker, …),
- * and `retrying`'s own asymmetry (Talk in this menu, nothing in the inspector while its session runs)
+ * and `retrying`'s own asymmetry (Show Session in this menu, nothing in the inspector while its session runs)
  * predates this table.
  */
 export const VERB_TABLE: readonly VerbSpec[] = [
@@ -224,12 +224,11 @@ export const VERB_TABLE: readonly VerbSpec[] = [
   // Stop (bw-vbvr): works on an In-session bead whether or not it has a terminal (SessionControl.stop handles both).
   { command: 'beadweaver.stopBead', kind: 'stop', states: ['in-session'] },
   { command: 'beadweaver.relaunchBead', kind: 'relaunch', states: ['session-lost'] },
-  // The five verbs every Waiting-on-you reason offers (bw-eptd.7, D4): Talk, Verify now, Merge, Set aside and Hold --
-  // `WAITING_STATES` is the reasons' two families plus Ready to merge. Talk is Show session (bw-eptd.2), renamed; it is
-  // offered wherever a session can exist and replaces Input needed…, Send back…, Retry and Connect…: its next handoff
+  // The five verbs every Waiting-on-you reason offers (bw-eptd.7, D4): Show Session, Verify now, Merge, Set aside and
+  // Hold -- `WAITING_STATES` is the reasons' two families plus Ready to merge. Show Session (bw-eptd.2) is offered wherever a session can exist and replaces Input needed…, Send back…, Retry and Connect…: its next handoff
   // is verified as a fresh handoff. Merge asks which failed checks to override on checks-failed (bw-eptd.4) and refuses,
   // with its reason, a bead with nothing to merge.
-  { command: 'beadweaver.showSessionBead', kind: 'talk', states: SESSION_STATES, hideWhenManual: true },
+  { command: 'beadweaver.showSessionBead', kind: 'showSession', states: SESSION_STATES, hideWhenManual: true },
   // Verify now (bw-eptd.11): also on every other open bead, whatever its label; what it then does (re-check, verify, leave a
   // working session alone, bring one forward with why, or say why not) is `verifyNowDecision`'s (src/dispatch/verifyNow.ts),
   // not the menu's. The inspector puts it first where it would verify (`verbsOf`).
@@ -262,8 +261,8 @@ export const verbOffered = (verb: VerbSpec, state: DispatchState, ended = false,
   !(verb.hideWhenHeld && held) &&
   !(verb.onlyWhenHeld && !held);
 
-/** Where `viewOutputBead` (bw-eekp, bespoke like `approveDraft`: see `VERB_TABLE`) sits relative to the shared verbs: just before Talk, in both this menu and the inspector. */
-const TALK_INDEX = MENU_VERBS.findIndex((v) => v.kind === 'talk');
+/** Where `viewOutputBead` (bw-eekp, bespoke like `approveDraft`: see `VERB_TABLE`) sits relative to the shared verbs: just before Show Session, in both this menu and the inspector. */
+const SHOW_SESSION_INDEX = MENU_VERBS.findIndex((v) => v.kind === 'showSession');
 
 const stateVerb = (v: VerbSpec): BeadMenuItem => ({
   command: v.command,
@@ -291,12 +290,12 @@ const stateVerb = (v: VerbSpec): BeadMenuItem => ({
  * `webview/context` `when` clauses, must list the same states (tested).
  */
 export const BEAD_MENU: readonly BeadMenuItem[] = [
-  ...MENU_VERBS.slice(0, TALK_INDEX).map(stateVerb),
+  ...MENU_VERBS.slice(0, SHOW_SESSION_INDEX).map(stateVerb),
   { command: 'beadweaver.viewOutputBead', group: '1_state', states: ['in-session', 'session-lost', 'retrying'] },
-  ...MENU_VERBS.slice(TALK_INDEX).map(stateVerb),
+  ...MENU_VERBS.slice(SHOW_SESSION_INDEX).map(stateVerb),
   { command: 'beadweaver.approveDraft', group: '1_state', states: ['draft'] },
   { command: 'beadweaver.slingEpic', group: '1_state', epic: true },
-  // Hide session (bw-eptd.2): every Lite session runs hidden; Talk shows one and this puts it away again. Not in
+  // Hide session (bw-eptd.2): every Lite session runs hidden; Show Session shows one and this puts it away again. Not in
   // VERB_TABLE: offered in every state a session can exist in, refusing with a reason when nothing is showing.
   { command: 'beadweaver.hideSessionBead', group: '1_state', states: SESSION_STATES },
   // Looking before deciding, not lifecycle verbs (bw-eptd.7 keeps VERB_TABLE to the five on a waiting bead): Merge…

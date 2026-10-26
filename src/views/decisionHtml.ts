@@ -371,11 +371,11 @@ const STATE_WORD: Record<DecisionKind, string> = { ready: 'Ready to merge', fail
 
 function actionsSection(kind: DecisionKind, hasReviewCriteria: boolean): string {
   if (kind === 'failed') {
-    // bw-eptd.7: Talk replaces Retry and Send back -- the session comes forward and the human says what to change there.
+    // bw-eptd.7: Show Session replaces Retry and Send back -- the session comes forward and the human says what to change there.
     return section(
       'Decide',
       `<p>
-<button id="btn-talk" class="btn-primary">Talk</button>
+<button id="btn-show-session" class="btn-primary">Show Session</button>
 <button id="btn-setaside" class="btn-secondary">Set aside...</button>
 </p>
 <p id="hint" class="muted"></p>`,
@@ -418,7 +418,7 @@ document.addEventListener('click', (e) => {
 function script(kind: DecisionKind): string {
   if (kind === 'failed') {
     return `
-document.getElementById('btn-talk')?.addEventListener('click', () => vscode.postMessage({ type: 'talk' }));
+document.getElementById('btn-show-session')?.addEventListener('click', () => vscode.postMessage({ type: 'showSession' }));
 document.getElementById('btn-setaside')?.addEventListener('click', () => vscode.postMessage({ type: 'setAside' }));
 `;
   }

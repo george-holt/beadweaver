@@ -231,7 +231,7 @@ export class Launcher {
     }
   }
 
-  /** A new session for a held bead whose session is gone: session-lost (`dispatch-running`, no terminal). A bead with a recorded session is talked to instead (Talk, `showSession`). */
+  /** A new session for a held bead whose session is gone: session-lost (`dispatch-running`, no terminal). A bead with a recorded session is brought forward instead (Show Session, `showSession`). */
   async relaunch(id: string): Promise<RelaunchResult> {
     safeId(id);
     return this.serialized(() => this.doRelaunch(id));
@@ -276,7 +276,7 @@ export class Launcher {
   }
 
   /**
-   * Talk (bw-eptd.7; Show session, bw-eptd.2): reveal the bead's live session terminal. With none live, rebuild the seeded
+   * Show Session (bw-eptd.2, bw-eptd.7): reveal the bead's live session terminal. With none live, rebuild the seeded
    * session: a new `bead <id>` terminal resuming the bead's own `dispatch_session` in its worktree, shown. Writes no bead
    * field; the rebuilt session is registered, so it counts against `maxSessions` and Hide session puts it away again. The
    * human asked to see it, so the cap is not checked first. A rebuilt session is told, in its system prompt, to write the
@@ -592,7 +592,7 @@ export class Launcher {
     }
     const issue = await this.backend.show(id);
     if (issue.status === 'closed' || !(issue.labels ?? []).includes(LABEL_RUNNING)) {
-      return refuseRelaunch('not-relaunchable', `${id} is not session-lost (use Talk or Set aside)`);
+      return refuseRelaunch('not-relaunchable', `${id} is not session-lost (use Show Session or Set aside)`);
     }
     if (this.terminals.isLive(id)) {
       return refuseRelaunch('session-live', `${id} still has a live session`);
@@ -693,14 +693,14 @@ function resumable(b: Issue): { ok: true; session: string; cwd: string } | { ok:
 }
 
 /**
- * What a session Talk rebuilds (`showSession`, bw-eptd.7) appends to its system prompt (bw-jwpk, first for Connect): a
+ * What a session rebuilt by Show Session (`showSession`, bw-eptd.7) appends to its system prompt (bw-jwpk, first for Connect): a
  * session the human resumes directly gets no prompt at all, so on bw-zsxw it did the literal edit asked of it and ended
  * without rewriting its handoff, and the verify re-read the stale handoff and failed the bead again. A system prompt, not
- * a first message: Talk hands the terminal to a human, so the session must not start a turn on its own. Shell-inert.
+ * a first message: Show Session hands the terminal to a human, so the session must not start a turn on its own. Shell-inert.
  */
 export function resumeReminder(id: string, handoffScript?: string): string {
   const script = handoffScript ?? 'scripts/dispatch/handoff.js';
-  return `The human resumed this dispatched session for ${id} directly (Beadweaver Talk). Do what they ask. Before you end any turn in which you changed something, commit in this worktree and run the handoff script again (node ${script} ${id} handoff.json) with an outcome that reflects the work as it now stands: the dispatcher reads only the latest handoff, so a stale one fails the bead again.`;
+  return `The human resumed this dispatched session for ${id} directly (Beadweaver Show Session). Do what they ask. Before you end any turn in which you changed something, commit in this worktree and run the handoff script again (node ${script} ${id} handoff.json) with an outcome that reflects the work as it now stands: the dispatcher reads only the latest handoff, so a stale one fails the bead again.`;
 }
 
 /** The refusal while the bead has a live session (bw-eekp), for a verb that would start a second process on it. */

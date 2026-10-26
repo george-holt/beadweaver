@@ -58,8 +58,8 @@ function fakeActions(): DecisionActions & { calls: string[] } {
       calls.push(`acceptAndDefer ${id} ${deferred.join(',')} ${reason}`);
       return { queued: true, followUpId: 'fx-0001' };
     },
-    async talk(id): Promise<ShowSessionResult> {
-      calls.push(`talk ${id}`);
+    async showSession(id): Promise<ShowSessionResult> {
+      calls.push(`showSession ${id}`);
       return { shown: true, resumed: false };
     },
     async setAside(id): Promise<SetAsideResult> {
@@ -106,19 +106,19 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     assert.ok(html.includes('id="btn-merge"'), 'Merge offered');
     assert.ok(html.includes('id="btn-reject"'), 'Reject offered');
     assert.ok(html.includes('id="btn-defer"'), 'Accept and defer offered');
-    assert.ok(!html.includes('id="btn-talk"'), 'no Failed-state actions');
+    assert.ok(!html.includes('id="btn-show-session"'), 'no Failed-state actions');
     assert.ok(html.includes('name="dx-rating" value="1"'), 'rating control offered');
     assert.ok(html.includes('name="dx-rating" value="5"'), 'rating goes up to 5');
     assert.ok(html.includes('id="dx-note"'), 'note field offered');
   });
 
-  test('a Failed bead renders the failed check with its detail, offers Talk and Set aside (no Retry or Send back, bw-eptd.7; no Take over, bw-eptd.6), and offers no Merge action', async () => {
+  test('a Failed bead renders the failed check with its detail, offers Show Session and Set aside (no Retry or Send back, bw-eptd.7; no Take over, bw-eptd.6), and offers no Merge action', async () => {
     const { panel } = open(issue('bw-f', FAILED), fakeActions());
     await sleep(80);
     const html = panel.panel.webview.html;
     assert.ok(html.includes('rerun'), 'failed check named');
     assert.ok(html.includes('TypeError: boom at thing.ts:5'), 'full detail shown');
-    assert.ok(html.includes('id="btn-talk"'), 'Talk offered');
+    assert.ok(html.includes('id="btn-show-session"'), 'Show Session offered');
     assert.ok(!html.includes('id="btn-retry"') && !html.includes('id="btn-sendback"'), 'Retry and Send back are gone');
     assert.ok(!html.includes('id="btn-takeover"'), 'Take over is gone');
     assert.ok(html.includes('id="btn-setaside"'), 'Set aside offered');
@@ -131,7 +131,7 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     await sleep(80);
     const html = panel.panel.webview.html;
     assert.ok(html.includes('not awaiting a decision'));
-    assert.ok(!html.includes('id="btn-merge"') && !html.includes('id="btn-talk"'));
+    assert.ok(!html.includes('id="btn-merge"') && !html.includes('id="btn-show-session"'));
   });
 
   test('Merge queues directly, with no modal confirm, and closes the decision panel on a successful queue', async () => {
@@ -175,16 +175,16 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     assert.strictEqual(DecisionPanel.of('bw-m'), panel, 'panel stays open');
   });
 
-  test('Talk (bw-eptd.7) brings the session forward and keeps the panel open; a refusal is reported', async () => {
+  test('Show Session (bw-eptd.7) brings the session forward and keeps the panel open; a refusal is reported', async () => {
     const actions = fakeActions();
     const { panel, reports } = open(issue('bw-f', FAILED), actions);
     await sleep(80);
-    await panel.handleMessage({ type: 'talk' });
-    assert.deepStrictEqual(actions.calls, ['talk bw-f']);
+    await panel.handleMessage({ type: 'showSession' });
+    assert.deepStrictEqual(actions.calls, ['showSession bw-f']);
     assert.deepStrictEqual(reports, []);
     assert.strictEqual(DecisionPanel.of('bw-f'), panel, 'panel stays open beside the session');
-    actions.talk = async () => ({ shown: false, reason: 'no-session', message: 'bw-f has no session' });
-    await panel.handleMessage({ type: 'talk' });
+    actions.showSession = async () => ({ shown: false, reason: 'no-session', message: 'bw-f has no session' });
+    await panel.handleMessage({ type: 'showSession' });
     assert.deepStrictEqual(reports, ['Session not shown: bw-f has no session']);
   });
 
@@ -305,16 +305,17 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     }
   });
 
-  test('Failed-state buttons call Talk and Set aside; Retry, Send back (bw-eptd.7) and Take over (bw-eptd.6) are gone', async () => {
+  test('Failed-state buttons call Show Session and Set aside; Retry, Send back (bw-eptd.7) and Take over (bw-eptd.6) are gone', async () => {
     const actions = fakeActions();
     const { panel, reports } = open(issue('bw-f', FAILED), actions);
     await sleep(80);
     await panel.handleMessage({ type: 'retry' });
     await panel.handleMessage({ type: 'sendBack', reason: 'try again' });
     await panel.handleMessage({ type: 'takeOver' });
-    await panel.handleMessage({ type: 'talk' });
+    await panel.handleMessage({ type: 'talk' }); // bw-wbkk: the old message name does nothing
+    await panel.handleMessage({ type: 'showSession' });
     await panel.handleMessage({ type: 'setAside' });
-    assert.deepStrictEqual(actions.calls, ['talk bw-f', 'setAside bw-f']);
+    assert.deepStrictEqual(actions.calls, ['showSession bw-f', 'setAside bw-f']);
     assert.deepStrictEqual(reports, ['bw-f set aside.']);
   });
 });

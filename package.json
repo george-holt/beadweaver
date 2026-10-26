@@ -109,7 +109,7 @@
       },
       {
         "command": "beadweaver.showSessionBead",
-        "title": "Beadweaver: Talk",
+        "title": "Beadweaver: Show Session",
         "icon": "$(terminal)"
       },
       {

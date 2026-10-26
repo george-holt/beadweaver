@@ -38,7 +38,7 @@ Verification **never** runs against `~/source/bw-demo` (manual use only), anothe
 | extension logic with real git, bd or a faked session | integration | `npm run test:integration` (the session-end chain: `src/test/integration/sessionEndChain.test.ts`, bw-auda.3) | temp workspace, fakes for what is not under test |
 | kit hooks, guards, the installer, workspace rules, with a real `claude -p` | integration, **off lane** | `node scripts/clean-install/run.js --permissions off --scenarios K1,K2,L1` (add `S3,S5a,S5b`) | temp workspace, empty Claude profile, fake home, permissions skipped |
 | permission rules and refusals, the auto-mode classifier, allowed commands, with a real `claude -p` probe of the shipped flags | integration, **launcher lane** | `node scripts/clean-install/run.js --scenarios S0,R3,P1` (no `--scenarios`: every scenario the lane can run; `--list` names them) | temp workspace, empty and polluted profiles, `liteSessionFlags` |
-| a session asking the human in its own terminal (Talk) | end-to-end | bw-eptd.10's `npm run demo:live-sessions` (extest in a real window) | `createDemoRun` |
+| a session asking the human in its own terminal (Show Session) | end-to-end | bw-eptd.10's `npm run demo:live-sessions` (extest in a real window) | `createDemoRun` |
 | the extension in a real VS Code window | end-to-end | `npm run demo:*`, `npm run check:*` | `createDemoRun`: temp workspace, VS Code profile, free debug port |
 | the **packaged VSIX itself** activates (its own `node_modules`, not the repo's devDependencies) | end-to-end | `npm run check:package-activation` | `--extensions-dir`/`--user-data-dir` under the OS temp dir, no ancestor `node_modules` anywhere |
 

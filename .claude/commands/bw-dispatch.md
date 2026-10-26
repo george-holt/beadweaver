@@ -138,7 +138,7 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
 1. **Orient** (report `scope`, then `read-source` as you check the bead against the code -- see
    "Report your phase" above). The dispatcher already claimed the bead (`in_progress`), created its branch
    `bead/$0` and worktree, recorded this session's id on it, and started you inside that
-   worktree, in a terminal the human brings forward with Talk (it may be hidden while you work). A
+   worktree, in a terminal the human brings forward with Show Session (it may be hidden while you work). A
    question for the human is asked at your prompt and waited for ("Ask at your prompt" above); if the human types to you directly, answer them. Never run `bd-claim.js` or `bd-session-release.js`: the
    dispatcher owns the bead from sling to merge. Run `bd show $0`; work only in the
    current directory. No acceptance criteria → ask the human for them at your prompt and wait; do not guess.

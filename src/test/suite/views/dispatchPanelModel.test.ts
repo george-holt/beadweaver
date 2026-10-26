@@ -298,14 +298,14 @@ suite('buildDispatchView: bead column', () => {
   test('the action that names the fix, for each §4.1 state', () => {
     // Hold (bw-eptd.5) trails every state's own verbs (HOLDABLE_STATES: every state but cleanup-pending) -- even
     // outside, which had none before, now gets just Hold -- and Verify now (bw-eptd.11), which is on every open bead.
-    assert.deepStrictEqual(kinds('bw-run'), ['stop', 'viewOutput', 'talk', 'verifyNow', 'hold']);
-    assert.deepStrictEqual(kinds('bw-lost'), ['relaunch', 'viewOutput', 'talk', 'verifyNow', 'setAside', 'hold']);
+    assert.deepStrictEqual(kinds('bw-run'), ['stop', 'viewOutput', 'showSession', 'verifyNow', 'hold']);
+    assert.deepStrictEqual(kinds('bw-lost'), ['relaunch', 'viewOutput', 'showSession', 'verifyNow', 'setAside', 'hold']);
     // bw-eptd.6: no Take over (attach) or Hand back to system on any state. bw-eptd.7: the five verbs on every bead
     // waiting on you, then the decision screen and the diff.
-    assert.deepStrictEqual(kinds('bw-input'), ['talk', 'verifyNow', 'merge', 'setAside', 'hold']);
-    assert.deepStrictEqual(kinds('bw-fail'), ['openDetails', 'talk', 'verifyNow', 'merge', 'setAside', 'hold', 'viewDecision']);
-    assert.deepStrictEqual(kinds('bw-merge'), ['talk', 'verifyNow', 'merge', 'setAside', 'hold', 'mergeReview', 'openDiff']);
-    assert.deepStrictEqual(kinds('bw-yours'), ['talk', 'verifyNow', 'setAside', 'hold']);
+    assert.deepStrictEqual(kinds('bw-input'), ['showSession', 'verifyNow', 'merge', 'setAside', 'hold']);
+    assert.deepStrictEqual(kinds('bw-fail'), ['openDetails', 'showSession', 'verifyNow', 'merge', 'setAside', 'hold', 'viewDecision']);
+    assert.deepStrictEqual(kinds('bw-merge'), ['showSession', 'verifyNow', 'merge', 'setAside', 'hold', 'mergeReview', 'openDiff']);
+    assert.deepStrictEqual(kinds('bw-yours'), ['showSession', 'verifyNow', 'setAside', 'hold']);
     assert.deepStrictEqual(kinds('bw-out'), ['verifyNow', 'hold']);
   });
 
@@ -323,10 +323,10 @@ suite('buildDispatchView: bead column', () => {
     const label = (id: string) => column(id).actions[0]?.label;
     assert.strictEqual(label('bw-run'), 'Stop');
     assert.strictEqual(label('bw-lost'), 'Relaunch');
-    assert.strictEqual(label('bw-input'), 'Talk');
+    assert.strictEqual(label('bw-input'), 'Show Session');
     assert.strictEqual(label('bw-fail'), 'Open handoff');
-    assert.strictEqual(label('bw-merge'), 'Talk');
-    assert.strictEqual(label('bw-yours'), 'Talk');
+    assert.strictEqual(label('bw-merge'), 'Show Session');
+    assert.strictEqual(label('bw-yours'), 'Show Session');
   });
 
   test('open beads: sling when eligible; otherwise the gate or blocker that must be cleared (Hold trails every one, bw-eptd.5)', () => {
@@ -691,13 +691,13 @@ suite('dispatchPanelModel buildDispatchView: bead mentions in the reason and the
 });
 
 suite('a legacy dispatch-submitted bead reads as Verifying until migrated (bw-eptd.6)', () => {
-  test('its tile label, reason and actions are Verifying\'s: Talk (its session lives on through verify, bw-eptd.7), Verify now (bw-eptd.11) and Hold (bw-eptd.5)', () => {
+  test('its tile label, reason and actions are Verifying\'s: Show Session (its session lives on through verify, bw-eptd.7), Verify now (bw-eptd.11) and Hold (bw-eptd.5)', () => {
     const issues = [...syntheticIssues(), bead('bw-sub', { status: 'in_progress', labels: ['dispatch-submitted'] })];
     const m = deriveDispatch({ issues, liveSessions: new Set(), now: NOW }, PREFS);
     const c = buildDispatchView(m, 'bw-sub').selected!;
     assert.strictEqual(c.state, 'verifying');
     assert.ok(c.reason.length > 0);
-    assert.deepStrictEqual(c.actions.map((a) => a.kind), ['talk', 'verifyNow', 'hold']);
+    assert.deepStrictEqual(c.actions.map((a) => a.kind), ['showSession', 'verifyNow', 'hold']);
   });
 });
 

@@ -299,7 +299,7 @@ suite('Flagship demo, as-is cut (bw-ujmx)', function () {
 
   test('3. engineering workflow', async () => {
     // The "answer the open question" step (the one-answer box, beadweaver.answerQuestion) is retired with it (bw-eptd.7):
-    // a question is now answered in the bead's own session, through Talk, which bw-eptd.10's live-sessions demo shows.
+    // a question is now answered in the bead's own session, through Show Session, which bw-eptd.10's live-sessions demo shows.
     beginSection('Sling, verify, merge');
     await vscode.commands.executeCommand('beadweaver.slingEpic', 'demo-play');
     await sleep(2500);

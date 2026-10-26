@@ -23,6 +23,7 @@ import type { SpotlightRequest } from './dispatchPanelModel';
 import { describeFailure } from './failureToast';
 import { pickBead } from './showBeadPicker';
 import { CandidateKind, commandCandidates, pickItem, showBeadPickItems } from './dispatchTreeModel';
+import { SHOW_SESSION_ACTION } from './needsYouModel';
 
 export interface CommandDeps {
   store: DispatchStore;
@@ -447,12 +448,12 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         await run('Session not started:', id, async () => slingResult(await actions.startSession(id)));
       }
     }),
-    // Talk (bw-eptd.7; Show session, bw-eptd.2): bring the bead's session forward, resuming it if none is live.
+    // Show Session (bw-eptd.2; bw-eptd.7 made it resume): bring the bead's session forward, resuming it if none is live.
     reg('showSessionBead', async (arg?: BeadArg) => {
-      const id = await pick(arg, 'showSession', 'Talk to the session of which bead?');
+      const id = await pick(arg, 'showSession', 'Show the session of which bead?');
       if (id) {
         await run('Session not shown:', id, async () => {
-          const r = await actions.talk(id);
+          const r = await actions.showSession(id);
           return r.shown ? { ok: true } : { ok: false, message: r.message };
         });
       }
@@ -499,7 +500,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
           const r = await actions.verifyNow(id);
           if (!r.verified) {
             pendingActions.fail(id, r.message);
-            const buttons = r.reason === 'session-working' ? ['Talk'] : [];
+            const buttons = r.reason === 'session-working' ? [SHOW_SESSION_ACTION] : [];
             void vscode.window.showInformationMessage(r.message, ...buttons).then((picked) => (picked ? vscode.commands.executeCommand('beadweaver.showSessionBead', id) : undefined));
           } else if (r.message) {
             void vscode.window.showInformationMessage(r.message);

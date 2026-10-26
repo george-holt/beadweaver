@@ -31,7 +31,7 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'startSession', command: 'beadweaver.startSessionBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['ready'] },
   { kind: 'stop', command: 'beadweaver.stopBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['in-session'] },
   { kind: 'relaunch', command: 'beadweaver.relaunchBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['session-lost'] },
-  // bw-eptd.7: Talk, Verify now, Merge, Set aside and Hold on every bead waiting on you; Verify now on every other open bead too (bw-eptd.11).
+  // bw-eptd.7: Show Session, Verify now, Merge, Set aside and Hold on every bead waiting on you; Verify now on every other open bead too (bw-eptd.11).
   { kind: 'verifyNow', command: 'beadweaver.verifyNowBead', withId: true, surfaces: ['sidebar', 'panel'] },
   { kind: 'setAside', command: 'beadweaver.setAsideBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'retrying'] },
   { kind: 'merge', command: 'beadweaver.mergeBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['needs-input', 'failed', 'awaiting-merge'] },
@@ -39,11 +39,11 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'mergeReview', command: 'beadweaver.mergeReviewBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['awaiting-merge'] },
   { kind: 'viewDecision', command: 'beadweaver.viewDecisionBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed'] },
   // Hold / Release hold (bw-eptd.5): every non-closed state but cleanup-pending (HOLDABLE_STATES, model/dispatch.ts).
-  // Talk (Show session, bw-eptd.2) / Hide session: every state a session can exist in (SESSION_STATES). bw-cmmw put all four
+  // Show Session (bw-eptd.2) / Hide session: every state a session can exist in (SESSION_STATES). bw-cmmw put all four
   // on every sidebar bead row too, gated as BEAD_MENU gates them (`treeMenuWhen` in beadContext.ts).
   { kind: 'hold', command: 'beadweaver.holdBead', withId: true, surfaces: ['sidebar', 'panel'] },
   { kind: 'releaseHold', command: 'beadweaver.releaseHoldBead', withId: true, surfaces: ['sidebar', 'panel'] },
-  { kind: 'talk', command: 'beadweaver.showSessionBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['in-session', 'session-lost', 'retrying', 'verifying', 'needs-input', 'failed', 'awaiting-merge', 'merging', 'yours'] },
+  { kind: 'showSession', command: 'beadweaver.showSessionBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['in-session', 'session-lost', 'retrying', 'verifying', 'needs-input', 'failed', 'awaiting-merge', 'merging', 'yours'] },
   { kind: 'hideSession', command: 'beadweaver.hideSessionBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['in-session', 'session-lost', 'retrying', 'verifying', 'needs-input', 'failed', 'awaiting-merge', 'merging', 'yours'] },
   { kind: 'viewOutput', command: 'beadweaver.viewOutputBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['in-session', 'session-lost', 'retrying'] },
   { kind: 'openDiff', command: 'beadweaver.diffBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['awaiting-merge'] },

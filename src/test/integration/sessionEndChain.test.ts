@@ -295,9 +295,9 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + SessionEn
     runSession(id, worktree, {}, ['--ask', id]);
     await handOff(rig, id);
     await waitUntilIssue(backend, id, (i) => settled(i, LABEL_WAITING) && i.metadata?.[META_WAITING_REASON] === 'question', 30000, 'ask a question (dispatch-waiting, question)');
-    assert.strictEqual(rig.registry.isLive(id), true, 'the session stays alive, waiting, for Talk to bring forward');
+    assert.strictEqual(rig.registry.isLive(id), true, 'the session stays alive, waiting, for Show Session to bring forward');
 
-    // Talk: the human answers in the session itself; the session then commits and hands off again.
+    // Show Session: the human answers in the session itself; the session then commits and hands off again.
     await backend.appendNotes(id, 'Human answered: call the note first.md.');
     runSession(id, worktree, {}, ['--ask', id]);
     await handOff(rig, id);
