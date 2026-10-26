@@ -6,3 +6,6 @@
 torch==2.9.1+cu128
 kokoro==0.9.4
 soundfile==0.14.0
+# Word timestamps of a recorded guide read (bw-zdzd.8, scripts/demo/tts/words.py), so the human's pauses become
+# (beat x) marks Kokoro voices; small.en on CPU int8, as proven by hand on Dale beat 01 (bw-sukq).
+faster-whisper==1.2.1

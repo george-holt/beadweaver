@@ -1,0 +1,584 @@
+{
+  "source": {
+    "path": "D:\\OneDrive\\Documents\\VoiceOver\\Explainer.wav",
+    "bytes": 52807526,
+    "sha256": "0dba3c2201d833b703d4555e540233faecfb2c4b4bd74560d24a4ac1fb248ee1",
+    "duration": 550.078
+  },
+  "detect": {
+    "noiseDb": -35,
+    "minPause": 0.25,
+    "pauses": 230,
+    "longPauses": [
+      [
+        9.403,
+        10.417
+      ],
+      [
+        18.784,
+        20.76
+      ],
+      [
+        25.137,
+        26.426
+      ],
+      [
+        28.338,
+        29.467
+      ],
+      [
+        38.075,
+        39.657
+      ],
+      [
+        41.04,
+        42.657
+      ],
+      [
+        55.481,
+        59.068
+      ],
+      [
+        60.934,
+        62.008
+      ],
+      [
+        64.443,
+        65.87
+      ],
+      [
+        75.326,
+        76.401
+      ],
+      [
+        84.696,
+        85.949
+      ],
+      [
+        90.182,
+        91.288
+      ],
+      [
+        97.358,
+        99.01
+      ],
+      [
+        105.131,
+        107.563
+      ],
+      [
+        109.132,
+        110.9
+      ],
+      [
+        118.912,
+        120.246
+      ],
+      [
+        124.11,
+        125.8
+      ],
+      [
+        133.528,
+        136.878
+      ],
+      [
+        140.979,
+        142.344
+      ],
+      [
+        146.509,
+        149.25
+      ],
+      [
+        161.433,
+        162.613
+      ],
+      [
+        166.45,
+        167.513
+      ],
+      [
+        174.949,
+        176.189
+      ],
+      [
+        178.435,
+        179.884
+      ],
+      [
+        185.272,
+        186.678
+      ],
+      [
+        189.691,
+        191.038
+      ],
+      [
+        195.95,
+        199.805
+      ],
+      [
+        201.529,
+        202.797
+      ],
+      [
+        210.212,
+        211.428
+      ],
+      [
+        221.971,
+        223.115
+      ],
+      [
+        228.231,
+        231.857
+      ],
+      [
+        234.597,
+        235.634
+      ],
+      [
+        240.552,
+        241.788
+      ],
+      [
+        256.562,
+        260.617
+      ],
+      [
+        262.862,
+        264.367
+      ],
+      [
+        266.24,
+        267.64
+      ],
+      [
+        270.195,
+        273.427
+      ],
+      [
+        282.565,
+        283.941
+      ],
+      [
+        292.511,
+        295.786
+      ],
+      [
+        304.48,
+        307.281
+      ],
+      [
+        312.707,
+        313.841
+      ],
+      [
+        316.623,
+        317.79
+      ],
+      [
+        319.408,
+        321.097
+      ],
+      [
+        326.35,
+        327.503
+      ],
+      [
+        330.322,
+        332.631
+      ],
+      [
+        333.94,
+        335.024
+      ],
+      [
+        336.306,
+        337.382
+      ],
+      [
+        347.3,
+        348.447
+      ],
+      [
+        352.709,
+        354.814
+      ],
+      [
+        356.843,
+        357.921
+      ],
+      [
+        364.009,
+        365.172
+      ],
+      [
+        371.346,
+        374.201
+      ],
+      [
+        383.736,
+        385.26
+      ],
+      [
+        386.758,
+        388.091
+      ],
+      [
+        389.969,
+        391.256
+      ],
+      [
+        393.856,
+        394.962
+      ],
+      [
+        403.658,
+        406.107
+      ],
+      [
+        408.867,
+        410.346
+      ],
+      [
+        411.829,
+        412.907
+      ],
+      [
+        417.306,
+        418.596
+      ],
+      [
+        420.777,
+        421.969
+      ],
+      [
+        429.376,
+        430.638
+      ],
+      [
+        434.262,
+        435.362
+      ],
+      [
+        437.878,
+        439.411
+      ],
+      [
+        452.22,
+        453.291
+      ],
+      [
+        454.127,
+        455.428
+      ],
+      [
+        456.823,
+        458.178
+      ],
+      [
+        459.144,
+        462.008
+      ],
+      [
+        464.253,
+        465.402
+      ],
+      [
+        474.677,
+        475.801
+      ],
+      [
+        485.713,
+        487.44
+      ],
+      [
+        494.661,
+        496.03
+      ],
+      [
+        500.084,
+        502.357
+      ],
+      [
+        503.196,
+        504.555
+      ],
+      [
+        510.593,
+        511.978
+      ],
+      [
+        519.78,
+        521.11
+      ],
+      [
+        528.495,
+        531.762
+      ],
+      [
+        542.142,
+        543.305
+      ]
+    ]
+  },
+  "beats": [
+    {
+      "index": 1,
+      "slug": "cold-open",
+      "file": "01-cold-open.wav",
+      "textKey": "ecf5786bd06dc605109057cb40ccc07f6306fbcd4d63a00dad1ce249cd9c8630",
+      "start": 0,
+      "end": 25,
+      "speechStart": 2.052,
+      "speechEnd": 18.784,
+      "duration": 16.732,
+      "cutStart": 1.902,
+      "cutEnd": 18.934,
+      "pauseBefore": null,
+      "kokoroDuration": 18.7
+    },
+    {
+      "index": 2,
+      "slug": "how-ai-work-goes",
+      "file": "02-how-ai-work-goes.wav",
+      "textKey": "b85efec315952a62d291f7af275b93bd6baf8b9ba716482b1133ad042dd8cc5e",
+      "start": 25,
+      "end": 51,
+      "speechStart": 20.76,
+      "speechEnd": 55.481,
+      "duration": 34.722,
+      "cutStart": 20.61,
+      "cutEnd": 55.631,
+      "pauseBefore": 1.976,
+      "kokoroDuration": 32.015
+    },
+    {
+      "index": 3,
+      "slug": "how-ai-work-goes",
+      "file": "03-how-ai-work-goes.wav",
+      "textKey": "ef73cb9c3bd59cd660698d71c53aa116b25c78d6244338a167275596aa84dab3",
+      "start": 51,
+      "end": 84,
+      "speechStart": 59.068,
+      "speechEnd": 105.131,
+      "duration": 46.063,
+      "cutStart": 58.918,
+      "cutEnd": 105.281,
+      "pauseBefore": 3.587,
+      "kokoroDuration": 42.990875
+    },
+    {
+      "index": 4,
+      "slug": "how-ai-work-goes",
+      "file": "04-how-ai-work-goes.wav",
+      "textKey": "cac480d4ec7c71ef41f94c51be960014d45fa9db1797bff78228859a17376109",
+      "start": 84,
+      "end": 102,
+      "speechStart": 107.563,
+      "speechEnd": 133.528,
+      "duration": 25.965,
+      "cutStart": 107.413,
+      "cutEnd": 133.678,
+      "pauseBefore": 2.432,
+      "kokoroDuration": 25.39
+    },
+    {
+      "index": 5,
+      "slug": "how-ai-work-goes",
+      "file": "05-how-ai-work-goes.wav",
+      "textKey": "cf3e874a1ea531b3a2121abae75ae8746d599e81ca62704ae5d58ae69d1587d4",
+      "start": 102,
+      "end": 110,
+      "speechStart": 136.878,
+      "speechEnd": 146.509,
+      "duration": 9.632,
+      "cutStart": 136.728,
+      "cutEnd": 146.659,
+      "pauseBefore": 3.35,
+      "kokoroDuration": 10.62
+    },
+    {
+      "index": 6,
+      "slug": "the-idea-work-items",
+      "file": "06-the-idea-work-items.wav",
+      "textKey": "e635389f258fb352aaa6cc70c72ce84ab44c5dfef8b1e4b122933c074c84cb43",
+      "start": 110,
+      "end": 145,
+      "speechStart": 149.25,
+      "speechEnd": 195.95,
+      "duration": 46.701,
+      "cutStart": 149.1,
+      "cutEnd": 196.1,
+      "pauseBefore": 2.741,
+      "kokoroDuration": 50.775
+    },
+    {
+      "index": 7,
+      "slug": "fix-one-decide-before",
+      "file": "07-fix-one-decide-before.wav",
+      "textKey": "1a2555616e82f59025a3ec2ceff53fa8e037b4ed4bf91c5defef673747ad5690",
+      "start": 145,
+      "end": 165,
+      "speechStart": 199.805,
+      "speechEnd": 228.231,
+      "duration": 28.426,
+      "cutStart": 199.655,
+      "cutEnd": 228.381,
+      "pauseBefore": 3.855,
+      "kokoroDuration": 28.01
+    },
+    {
+      "index": 8,
+      "slug": "fix-one-decide-before",
+      "file": "08-fix-one-decide-before.wav",
+      "textKey": "722e392a1922c2647c29ac2d6847bf0561b1f20e7b233dd8e2fe800a869a0269",
+      "start": 165,
+      "end": 190,
+      "speechStart": 231.857,
+      "speechEnd": 256.562,
+      "duration": 24.705,
+      "cutStart": 231.707,
+      "cutEnd": 256.712,
+      "pauseBefore": 3.626,
+      "kokoroDuration": 25.015
+    },
+    {
+      "index": 9,
+      "slug": "fix-one-decide-before",
+      "file": "09-fix-one-decide-before.wav",
+      "textKey": "f45686d9ebaec386aea3d1abfeca937c9a2ee06aed7d8b66327588a041957624",
+      "start": 190,
+      "end": 205,
+      "speechStart": 260.617,
+      "speechEnd": 270.195,
+      "duration": 9.578,
+      "cutStart": 260.467,
+      "cutEnd": 270.345,
+      "pauseBefore": 4.055,
+      "kokoroDuration": 11.205
+    },
+    {
+      "index": 10,
+      "slug": "fix-two-parallel-without",
+      "file": "10-fix-two-parallel-without.wav",
+      "textKey": "724b141ce1ac0b454aaa50e0a567c519ab1b3b6e7e3075a5f52f17185241fa95",
+      "start": 205,
+      "end": 225,
+      "speechStart": 273.427,
+      "speechEnd": 292.511,
+      "duration": 19.084,
+      "cutStart": 273.277,
+      "cutEnd": 292.661,
+      "pauseBefore": 3.232,
+      "kokoroDuration": 20.28
+    },
+    {
+      "index": 11,
+      "slug": "fix-two-parallel-without",
+      "file": "11-fix-two-parallel-without.wav",
+      "textKey": "db2dbd3f66fc305bab74be9e826ac1547b9a46a11e94bf54e93f150dd2f3f8ad",
+      "start": 225,
+      "end": 235,
+      "speechStart": 295.786,
+      "speechEnd": 304.48,
+      "duration": 8.694,
+      "cutStart": 295.636,
+      "cutEnd": 304.63,
+      "pauseBefore": 3.275,
+      "kokoroDuration": 10.16
+    },
+    {
+      "index": 12,
+      "slug": "fix-two-parallel-without",
+      "file": "12-fix-two-parallel-without.wav",
+      "textKey": "ffd9ccb534a03f9f392f8fcea8bf12e006992dcebd97edeeb2f95313d687cd60",
+      "start": 245,
+      "end": 270,
+      "speechStart": 307.281,
+      "speechEnd": 330.322,
+      "duration": 23.041,
+      "cutStart": 307.131,
+      "cutEnd": 330.472,
+      "pauseBefore": 2.801,
+      "kokoroDuration": 24.5
+    },
+    {
+      "index": 13,
+      "slug": "fix-three-standards-so",
+      "file": "13-fix-three-standards-so.wav",
+      "textKey": "e601e7f79448a12971c6ab8839077c1d7cba39cf5dfecf8a408646d9067ccb69",
+      "start": 270,
+      "end": 290,
+      "speechStart": 332.631,
+      "speechEnd": 371.346,
+      "duration": 38.715,
+      "cutStart": 332.481,
+      "cutEnd": 371.496,
+      "pauseBefore": 2.309,
+      "kokoroDuration": 39.82
+    },
+    {
+      "index": 14,
+      "slug": "fix-three-standards-so",
+      "file": "14-fix-three-standards-so.wav",
+      "textKey": "15328e564c7c1d974465e5ecd0e43e0b4929fc049f47ba288eab8867922c3b0e",
+      "start": 290,
+      "end": 325,
+      "speechStart": 374.201,
+      "speechEnd": 403.658,
+      "duration": 29.457,
+      "cutStart": 374.051,
+      "cutEnd": 403.808,
+      "pauseBefore": 2.855,
+      "kokoroDuration": 30.290875
+    },
+    {
+      "index": 15,
+      "slug": "fix-three-standards-so",
+      "file": "15-fix-three-standards-so.wav",
+      "textKey": "cafca60be08a0b57488101c93091f13488de184fa96894133d5b8898e61e3b32",
+      "start": 325,
+      "end": 340,
+      "speechStart": 406.107,
+      "speechEnd": 459.144,
+      "duration": 53.038,
+      "cutStart": 405.957,
+      "cutEnd": 459.294,
+      "pauseBefore": 2.449,
+      "kokoroDuration": 53.635
+    },
+    {
+      "index": 16,
+      "slug": "the-loop",
+      "file": "16-the-loop.wav",
+      "textKey": "dbeafc8b002fe066f94c90fb3dfeb00893ae2e30f8da78c0bc710e63e8ffe0ab",
+      "start": 340,
+      "end": 375,
+      "speechStart": 462.008,
+      "speechEnd": 500.084,
+      "duration": 38.077,
+      "cutStart": 461.858,
+      "cutEnd": 500.234,
+      "pauseBefore": 2.864,
+      "kokoroDuration": 40.694208333333336
+    },
+    {
+      "index": 17,
+      "slug": "close",
+      "file": "17-close.wav",
+      "textKey": "72b7d4a70ca4ce7e2df92091dcadf2960d36d4aa453f0f2c17c4b57af80112fb",
+      "start": 375,
+      "end": 405,
+      "speechStart": 502.357,
+      "speechEnd": 547.131,
+      "duration": 44.774,
+      "cutStart": 502.207,
+      "cutEnd": 547.281,
+      "pauseBefore": 2.273,
+      "kokoroDuration": 47.56670833333333
+    }
+  ]
+}

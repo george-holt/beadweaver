@@ -44,6 +44,8 @@ docs/demos/flagship-dale/take-*/
 
 # The explainer film's takes (bw-zdzd.1), the same rule as Dale's
 docs/demos/explainer/take-*/
+# The author's recorded voiceover cut into beats (bw-zdzd.8): rebuilt from Explainer.wav by npm run demo:align-voiceover
+docs/demos/explainer/voiceover/
 
 # demo:verify-graph's diagnostic, written only when its setup fails (bw-mbhu)
 docs/demos/dispatch-cockpit/screenshots/graph-v4-setup-failure.png

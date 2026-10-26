@@ -59,6 +59,13 @@ on the speech either side are trimmed (bw-cubk), so `(beat 0.2)` is a real 0.2s,
 piece, so the phrasing carries across a beat (bw-byby): the silence is spliced in afterwards, at the
 word boundary. Only a `{rate}`/`{gain}` span restarts the intonation.
 
+**Pauses from a recorded read (bw-zdzd.8).** Rather than writing beats by hand, read the script
+aloud once and let `npm run demo:guide-read -- <demo> --wav <recording> --write` write every pause
+of 0.2s or more as a `(beat x)` at the word it falls after (faster-whisper word timings plus ffmpeg
+silencedetect; the script's words are never replaced by the transcript's). Then voice it as usual.
+The recording supplies timing only. The explainer film is voiced this way
+([explainer/README.md](explainer/README.md)).
+
 ## Stress (misaki markup)
 
 Write `[word](mark)`. Stress marks in the output: `ˈ` primary, `ˌ` secondary, none = unstressed.
