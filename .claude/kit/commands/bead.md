@@ -187,6 +187,11 @@ behavior 2. `rebase` and `handoff` can recur.
   `node .claude/kit/scripts/bw-phase.js <id> rebase` (see "Report your phase" above); then
   report `node .claude/kit/scripts/bw-phase.js <id> handoff` as you write the close reason or
   handoff JSON below.
+- **Rebase, never merge, when the integration branch moved** — even when the bead branch is
+  already pushed. Rewriting a bead branch locally is the normal workflow (the forbidden-actions
+  guard judges only the shared branch); a pushed copy that no longer fast-forwards is not a reason
+  to merge instead, and never a reason to force-push. A merge commit of `main` into the bead branch
+  only hides a conflict: a queue that rebases replays each commit and hits it again.
 - **End the bead the way the "Ending for this repo" line printed above says.**
   - *Merge* (the default): merge the bead's branch into the integration
     branch (`master`, else `main`) first with
