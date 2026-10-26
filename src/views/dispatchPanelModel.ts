@@ -437,9 +437,9 @@ export interface GraphScope {
 }
 
 export interface DispatchView {
-  /** Any `DispatchItem.working` true (an in-session or retrying bead whose session is mid-turn): the header
-   * lockup's own animation signal (docs/design/dispatch-views.md §5 "Header lockup"). Never derived in the
-   * webview. */
+  /** Any `DispatchItem.sessionBusy` true (a bead's session is mid-turn, whatever its state: in session, retrying,
+   * or still busy while its bead verifies or merges, bw-pfru): the header lockup's own animation signal
+   * (docs/design/dispatch-views.md §5 "Header lockup"). Never derived in the webview. */
   working: boolean;
   bar: BarView;
   slots: { cap: number; used: number; free: number; cells: SlotCell[] };
@@ -738,7 +738,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
   const reserve = model.capacityReserve ?? DEFAULT_CAPACITY_RESERVE;
   const lowFuel = capacityWarning(capacityOutlook(model.capacity, reserve, now));
   return {
-    working: model.items.some((i) => i.working),
+    working: model.items.some((i) => i.working || i.sessionBusy === true),
     bar: {
       inSession: ledger.byState['in-session'],
       heldNoSession,

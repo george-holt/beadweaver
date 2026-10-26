@@ -699,6 +699,12 @@ export interface DispatchItem {
   waitingReason?: WaitingReason;
   /** In a live session that is mid-turn, not waiting at a prompt. Only ever true for `in-session` or `retrying`. */
   working: boolean;
+  /**
+   * A Claude session attributed to this bead is mid-turn, whatever the bead's state (bw-pfru): the panel header's
+   * "an agent is spending tokens" signal, which also covers a session still busy after its bead moved to verifying
+   * or merging. Set only when true.
+   */
+  sessionBusy?: true;
   /** In a live session that reports it is waiting on the human (Claude Code's `waiting`, bw-eptd.2): Needs You's `session-waiting`. Only ever true for `in-session`. */
   sessionWaiting?: boolean;
   /**
@@ -1103,6 +1109,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       terminal: state === 'in-session' && (snapshot.terminalSessions?.has(i.id) ?? false),
       sessionShown: snapshot.sessionShown?.has(i.id) ?? false,
       working: (state === 'in-session' || state === 'retrying') && (snapshot.workingSessions?.has(i.id) ?? false),
+      ...(snapshot.workingSessions?.has(i.id) ? { sessionBusy: true as const } : {}),
       sessionWaiting,
       ...(activity?.latestAction !== undefined ? { latestAction: activity.latestAction } : {}),
       ...(activity?.recentActions !== undefined ? { recentActions: activity.recentActions } : {}),

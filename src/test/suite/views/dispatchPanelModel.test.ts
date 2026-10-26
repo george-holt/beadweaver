@@ -91,6 +91,26 @@ suite('buildDispatchView: dispatch bar', () => {
     assert.strictEqual(heldOnly.working, false, 'only a prompt or a lost session');
   });
 
+  // bw-pfru: the logo's motion rule is "any agent spending tokens". Verify and the merge queue run git/npm in the
+  // extension host, but a bead's own session can still be mid-turn after its label moved on; a merge-queue conflict
+  // sent back to the session relabels it dispatch-running first (retry.ts's sendMergeFix), so it is in-session.
+  test('panel working is true while a verifying or merging bead\'s session (or a conflict sent back to it) is spending tokens, and false when they are idle', () => {
+    const issues = [
+      ...syntheticIssues().filter((i) => i.id !== 'bw-run'),
+      bead('bw-vf', { status: 'in_progress', labels: ['dispatch-verifying'] }),
+      bead('bw-mg', { status: 'in_progress', labels: ['dispatch-merging'] }),
+      bead('bw-fix', { status: 'in_progress', labels: ['dispatch-running'] }),
+    ];
+    const live = new Set([...LIVE_SESSIONS, 'bw-vf', 'bw-mg', 'bw-fix']);
+    const view = (busy: string[]) => buildDispatchView(deriveDispatch({ issues, liveSessions: live, workingSessions: new Set(busy), now: NOW }, PREFS), undefined);
+    assert.strictEqual(view([]).working, false, 'every session idle');
+    assert.strictEqual(view(['bw-vf']).working, true, 'verifying bead, session mid-turn');
+    assert.strictEqual(view(['bw-mg']).working, true, 'merging bead, session mid-turn');
+    assert.strictEqual(view(['bw-fix']).working, true, 'merge conflict sent back to the session');
+    const vf = view(['bw-vf']).slots.cells.find((c) => c.id === 'bw-vf');
+    assert.ok(vf === undefined || !vf.working, 'a slot cell still animates only for in-session work');
+  });
+
   test('an empty store gives an all-zero bar and no slots in use', () => {
     const v = buildDispatchView(deriveDispatch({ issues: [], liveSessions: new Set(), now: NOW }, PREFS), undefined);
     assert.deepStrictEqual(v.bar, { inSession: 0, heldNoSession: 0, eligible: 0, gated: 0, blocked1: 0, blocked2plus: 0 });

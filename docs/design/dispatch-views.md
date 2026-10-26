@@ -635,12 +635,19 @@ whether empty or not, so expansion and selection survive 0 → n → 0.
 - **Header lockup (bw-ctkn.3).** `<header class="top">` (`webview/dispatch/index.tsx`) leads with the small
   lockup (logo README §3): a 24 px `BeadweaverMark`, 8 px gap, the "BeadWeaver" wordmark at 15 px IBM Plex Sans
   600, sentence case (`HeaderLockup`, `webview/dispatch/components.tsx`), ahead of the ledger row. Its `working`
-  prop is `DispatchView.working` -- any `DispatchItem.working` true (an in-session or retrying bead mid-turn) --
-  computed once by `buildDispatchView`, never derived in the webview. The animation is emphasis only, the same
+  prop is `DispatchView.working` -- any `DispatchItem.sessionBusy` true (a bead's attributed Claude session is
+  mid-turn, whatever the bead's state; bw-pfru) -- computed once by `buildDispatchView`, never derived in the
+  webview. The animation is emphasis only, the same
   motion rule as the point above: the per-card "Working" word stays the real carrier, so losing the lockup's
   motion (reduced motion, or a theme that can't animate) never costs the viewer the only way to tell a session
-  is mid-turn. Widening the signal to verifying/merging/planning sessions, not only in-session/retrying, is a
-  separate follow-up, not this bead.
+  is mid-turn.
+  *Why `sessionBusy`, not "verifying/merging/planning sessions" (bw-pfru):* the logo handoff's rule is "while an
+  agent is spending tokens". Verify and the merge queue run git/npm in the extension host and start no Claude
+  session; a merge-queue conflict or post-rebase test failure goes back to the bead's own session, relabelled
+  `dispatch-running` first (`sendMergeFix`, `retry.ts`), so it is already `in-session`; and planning has no
+  dispatch state or session at all. The only token spend `working` missed was a bead's own session still busy
+  after its label moved to verifying or merging, which `sessionBusy` covers. Slot cells keep `working`
+  (in-session/retrying only).
 
 ### 4.13 Now view (bw-vkgh epic)
 
