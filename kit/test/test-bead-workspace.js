@@ -11,8 +11,9 @@
  *
  * Exits non-zero if any scenario fails.
  *
- * Retirement/sweep and workspace-placement scenarios live in the sibling
- * test-bead-workspace-retire.js instead: those are each self-contained (their own beads, no reuse
+ * Retirement/sweep and workspace-placement scenarios live in the siblings
+ * test-bead-workspace-retire.js, test-bead-workspace-retire-edges.js and
+ * test-bead-workspace-placement.js (bw-cbqz.1) instead: those are each self-contained (their own beads, no reuse
  * of this file's bead1/bead2/bead6), so splitting them into their own process lets the two run
  * concurrently rather than serially in one ~30-scenario file (bw-jkmb). This file's own scenarios
  * stay together because they build on each other through one shared sandbox and shared bead

@@ -3,9 +3,10 @@
 /*
  * Shared helpers for the bead-workspace kit test suite, split across test-bead-workspace.js
  * (claim/confinement, scenarios that build on each other through one shared sandbox) and
- * test-bead-workspace-retire.js (retirement/sweep and placement scenarios, each self-contained) so
- * the two can run as independent processes -- and so in parallel -- instead of one long serial file
- * (bw-jkmb). Deliberately not named test-*.js: kit/test/run-all.js's file selection would otherwise
+ * test-bead-workspace-retire.js, test-bead-workspace-retire-edges.js and
+ * test-bead-workspace-placement.js (retirement/sweep and placement scenarios, each self-contained) so
+ * they can run as independent processes -- and so in parallel -- instead of one long serial file
+ * (bw-jkmb, bw-cbqz.1). Deliberately not named test-*.js: kit/test/run-all.js's file selection would otherwise
  * try to run this as its own (empty) suite.
  */
 

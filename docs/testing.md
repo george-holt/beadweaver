@@ -269,6 +269,33 @@ What it bought `test-bead-workspace-retire.js` (16/16 both ways): run solo, ~430
 under concurrency. The rest is the file's own claims and guard spawns contending with seven other
 files, not the sweep's lookup.
 
+**bw-cbqz.1 reached the 120 s target by splitting the file three ways**, since the remaining cost
+was the scenarios' own work and no single scenario dominated (solo, 2026-10-27: 19 scenarios,
+1.7-14.5 s each, 144 s summed). Each file builds its own sandbox via `H.setup()` and every
+scenario already created only its own beads, so none depends on another's leftovers:
+
+| file | scenarios | solo sum |
+|---|---|---|
+| `test-bead-workspace-retire.js` (core rules: retired, dirty, unmerged, open, stale tag) | 12, 13, 13b, 14, 15, 16, 16e | 52.5 s |
+| `test-bead-workspace-retire-edges.js` (ghost ids, own closer, squash merges, current worktree, junction) | 16f, 16g, 16b, 16c, 16d, 17, 17b | 46.8 s |
+| `test-bead-workspace-placement.js` (bd-claim.js's own sweep, placement, confinement) | 18, 21, 21b, 18b, 19b | 45.0 s |
+
+Two halves would each have been ~72 s solo, ~125-135 s at the ~1.8x contention factor above, so
+three. Before, per-file `durationMs` from runs.jsonl at concurrency 8, the last three logged runs
+(2026-10-25/26, other branches): 219.4 / 245.8 / 276.8 s, median 245.8 s. After, three consecutive
+`npm run test:kit` runs on this bead's branch (concurrency 8, 43/43 files passed each time, 19/19
+scenarios):
+
+| file | run 1 | run 2 | run 3 | median |
+|---|---|---|---|---|
+| `test-bead-workspace-retire.js` | 95.1 s | 99.9 s | 112.5 s | 99.9 s |
+| `test-bead-workspace-retire-edges.js` | 91.0 s | 97.2 s | 106.8 s | 97.2 s |
+| `test-bead-workspace-placement.js` | 83.9 s | 90.7 s | 99.5 s | 90.7 s |
+
+Suite wall clock 427.0 / 417.5 / 493.4 s. Run 3's 112.5 s leaves the least headroom: under heavier
+host load a file can still cross 120 s. The slowest kit file is now `test-bead-workspace.js` (~364 s), whose
+scenarios share one sandbox and bead variables and so cannot be split the same way.
+
 `test-close-guard.js` got the same `claimWithWorkspace`-style treatment for its own `claim()`
 helper (none of its ~20 scenarios inspect `bd-claim.js`'s own output; they all test
 `bd-close-guard.js` instead), for the same reason and a comparable per-file saving.
