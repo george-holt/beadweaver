@@ -61,7 +61,8 @@ export interface ActionsLauncher {
   relaunch(id: string): Promise<RelaunchResult>;
   /**
    * Show Session (bw-eptd.2; resumes since bw-eptd.7): bring the bead's session forward, resuming it if none is live. `prompt`
-   * (bw-eptd.11): its next message, when Verify now brings forward a session it has nothing to re-check for.
+   * (bw-eptd.11): its next message, when Verify now brings forward a session it has nothing to re-check for, or a
+   * decision's option or Discuss (bw-beyk).
    */
   showSession(id: string, opts?: { prompt?: string }): Promise<ShowSessionResult>;
   outputTarget(id: string): Promise<OutputTarget>;
@@ -181,6 +182,17 @@ export interface ActionsDeps {
    */
   closeSession?: (id: string) => Promise<unknown>;
 }
+
+/** What the decision's option or Discuss sends (bw-beyk): never "Continue in this worktree", which would let it act at once. */
+export function decisionPickPrompt(option: string): string {
+  return `My choice: ${option}. Say in one line what you will do, then wait for my reply before acting.`;
+}
+
+export const DECISION_DISCUSS_PROMPT =
+  'Restate the decision you need from me in at most 5 lines: what you are asking, each option and what it leads to, and your recommendation. Then wait for my reply before acting.';
+
+/** An option click or Discuss on the decision screen (bw-beyk): `sent` once the line reached the session. */
+export type DecisionSendResult = { sent: true } | { sent: false; message: string };
 
 /** A dispatch declined because the human did not agree to {@link policyDisclosure} when asked. */
 export type PolicyDeclinedResult = { launched: false; reason: 'declined'; message: string };
@@ -379,13 +391,57 @@ export class DispatchActions {
    * in a new terminal when none is live. The human says what they want in it; its next handoff is verified as a fresh
    * handoff (`verifyOwed`). Writes no bead field.
    */
-  async showSession(id: string): Promise<ShowSessionResult> {
+  async showSession(id: string, prompt?: string): Promise<ShowSessionResult> {
     const prompted = this.promptedNow(id);
-    const r = await this.deps.launcher.showSession(id);
+    const r = await this.deps.launcher.showSession(id, prompt === undefined ? {} : { prompt });
     if (r.shown) {
       await this.stamp(id, 'show-session', prompted);
     }
     return r;
+  }
+
+  /**
+   * An option of the bead's decision, clicked on the decision screen (bw-beyk): Show Session, with the choice as its next
+   * message plus "wait for my reply before acting", so the session answers in the terminal just brought forward
+   * rather than acting on a click. The option is re-checked against a fresh read of the decision, never trusted from
+   * the page; an option labelled Discuss is Discuss. Records `decision-pick` once the line reached the session.
+   */
+  async pickDecision(id: string, option: string): Promise<DecisionSendResult> {
+    const decision = await this.decision(id);
+    if (decision === undefined) {
+      return { sent: false, message: `${id} is not waiting on a decision` };
+    }
+    if (!decision.options.some((o) => o.label === option)) {
+      return { sent: false, message: `"${option}" is not one of ${id}'s options` };
+    }
+    if (option === 'Discuss') {
+      return this.discussDecision(id);
+    }
+    const r = await this.sendToSession(id, decisionPickPrompt(option));
+    if (r.sent) {
+      await this.deps.events?.record(id, { kind: 'decision-pick', option, recommended: decision.recommendation.option === option });
+    }
+    return r;
+  }
+
+  /** Discuss… on the decision screen (bw-beyk): Show Session, asking the session to restate the decision in at most 5 lines and wait. */
+  async discussDecision(id: string): Promise<DecisionSendResult> {
+    const r = await this.sendToSession(id, DECISION_DISCUSS_PROMPT);
+    if (r.sent) {
+      await this.deps.events?.record(id, { kind: 'decision-discuss' });
+    }
+    return r;
+  }
+
+  /** The human opened the decision's collapsed technical detail (bw-beyk): recorded only, nothing else changes. */
+  async decisionDetail(id: string): Promise<void> {
+    await this.deps.events?.record(id, { kind: 'decision-detail' });
+  }
+
+  /** Show Session with `text` as the next thing the session reads (bw-eptd.11's delivery: typed into a live one, the first prompt of a resumed one). */
+  private async sendToSession(id: string, text: string): Promise<DecisionSendResult> {
+    const shown = await this.showSession(id, text);
+    return shown.shown ? { sent: true } : { sent: false, message: shown.message };
   }
 
   /**

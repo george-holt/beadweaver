@@ -1939,6 +1939,11 @@ overwritten per verify and stripped at close (bw-wcph).
     `failed` from the bead's labels, `ask` for an ask pending in Needs You) and `throttled` (`{window: five-hour |
     seven-day, resetsAt}` per used-up plan rate-limit window, from the capacity reading, bw-hjrn.1); all three empty
     reads as deprioritized/idle. `outcome?` (`ended`, manual only): `submitted` or `released`.
+  - `decision-pick` (bw-beyk): `option` (the label the human clicked on the decision screen), `recommended`
+    (boolean: it was the decision's recommended option). Written by `DispatchActions.pickDecision` once the choice
+    reached the session, never for a refused or unsent click.
+  - `decision-discuss` (bw-beyk): no further fields; Discuss… reached the session.
+  - `decision-detail` (bw-beyk): no further fields; the human opened the decision's collapsed technical detail.
 - **Who writes system events (bw-vayz.3):** `sling` by `Launcher` (launcher.ts); `reconcile` by `Reconciler` once a repair
   has been applied, never for a proposal that was only evaluated, skipped or failed; `verify` by `verifyFinishedSession`
   (verifyWorkspace.ts), one per attempt (`attempt` = retries spent + 1), `failed` = names of the checks that failed,

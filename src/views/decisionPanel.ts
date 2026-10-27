@@ -12,10 +12,11 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { Issue, IssueBackend } from '../backend/types';
-import { AcceptAndDeferResult, MergeResult, RejectResult, SetAsideResult } from '../dispatch/actions';
+import { AcceptAndDeferResult, DecisionSendResult, MergeResult, RejectResult, SetAsideResult } from '../dispatch/actions';
 import { customerValueFor, isFailureWait, LABEL_NEEDS_MERGE, META_MERGED_COMMIT } from '../dispatch/conventions';
 import { demoMediaOf } from '../dispatch/demoMedia';
 import { ShowSessionResult } from '../dispatch/launcher';
+import { Decision, decisionOf } from '../dispatch/verify';
 import { PendingActions } from '../dispatch/pendingActions';
 import { DecisionDemoItem, DecisionPanelState, renderDecisionPanel } from './decisionHtml';
 import { WhyDeps, WhyHost } from './whyHost';
@@ -29,6 +30,12 @@ export interface DecisionActions {
   acceptAndDefer(id: string, deferred: readonly number[], reason: string): Promise<AcceptAndDeferResult>;
   showSession(id: string): Promise<ShowSessionResult>;
   setAside(id: string): Promise<SetAsideResult>;
+  /** The decision's option (bw-beyk): Talk, then the choice typed into the session with "wait for my reply before acting". */
+  pickDecision(id: string, option: string): Promise<DecisionSendResult>;
+  /** Discuss… (bw-beyk): Talk, then ask the session to restate the decision in at most 5 lines and wait. */
+  discussDecision(id: string): Promise<DecisionSendResult>;
+  /** The decision's technical detail was opened (bw-beyk): an event only. */
+  decisionDetail(id: string): Promise<void>;
 }
 
 export interface DecisionPanelDeps {
@@ -91,6 +98,8 @@ const NOT_DONE: Record<string, string> = {
   acceptAndDefer: 'Not queued:',
   showSession: 'Session not shown:',
   setAside: 'Not set aside:',
+  decisionPick: 'Not sent:',
+  decisionDiscuss: 'Not sent:',
 };
 
 /** One tab per bead id, like `BeadPanel`; re-reads on every change event and after every button press. */
@@ -102,6 +111,8 @@ export class DecisionPanel {
   private readonly pendingActions: PendingActions;
   /** The root the last render linked evidence paths against; `openFile` resolves against the same one. */
   private fileRoot: string | undefined;
+  /** The decision the last render showed (bw-beyk): a posted option index is mapped to its label against it. */
+  private decision: Decision | undefined;
   private readonly why: WhyHost;
 
   static show(id: string, deps: DecisionPanelDeps, onChange: vscode.Event<void>): DecisionPanel {
@@ -178,7 +189,8 @@ export class DecisionPanel {
         this.fileRoot = root;
         const fileExists = root === undefined ? undefined : (rel: string) => resolveEvidenceFile(root, rel) !== undefined;
         const mediaFor = root === undefined ? undefined : (rel: string) => this.evidenceMedia(root, rel);
-        state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue), fileExists, mediaFor, ...this.why.state(issue) };
+        this.decision = kind === 'failed' ? decisionOf(issue, issue.metadata ?? {}) : undefined;
+        state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue), fileExists, mediaFor, decision: this.decision, ...this.why.state(issue) };
       }
     } catch (err) {
       state = { kind: 'message', text: err instanceof Error ? err.message : String(err) };
@@ -191,7 +203,7 @@ export class DecisionPanel {
 
   /** Public for tests: a webview page cannot be driven from the extension host (same as `AskFormPanel`). */
   async handleMessage(message: unknown): Promise<void> {
-    const m = message as { type?: unknown; reason?: unknown; deferred?: unknown; rating?: unknown; note?: unknown; path?: unknown; line?: unknown } | undefined;
+    const m = message as { type?: unknown; reason?: unknown; deferred?: unknown; rating?: unknown; note?: unknown; path?: unknown; line?: unknown; index?: unknown } | undefined;
     const reason = typeof m?.reason === 'string' ? m.reason : '';
     const deferred = Array.isArray(m?.deferred) ? m.deferred.filter((n): n is number => Number.isInteger(n)) : [];
     if (m && (m.type === 'explainCost' || m.type === 'openCause')) {
@@ -265,6 +277,26 @@ export class DecisionPanel {
           this.deps.report(r.setAside ? `${this.id} set aside.` : `Not set aside: ${r.message}`);
           break;
         }
+        case 'decisionPick': {
+          // bw-beyk: the page posts an index; its label comes from the decision this panel rendered, and the action re-checks it.
+          const option = typeof m.index === 'number' ? this.decision?.options[m.index]?.label : undefined;
+          if (option === undefined) {
+            this.deps.report(`Not sent: ${this.id} has no such option.`);
+            return;
+          }
+          const r = await this.deps.actions.pickDecision(this.id, option);
+          this.deps.report(r.sent ? `${this.id}: "${option}" sent to its session; it will reply before acting.` : `Not sent: ${r.message}`);
+          break;
+        }
+        case 'decisionDiscuss': {
+          const r = await this.deps.actions.discussDecision(this.id);
+          this.deps.report(r.sent ? `${this.id}: its session will restate the decision and wait for you.` : `Not sent: ${r.message}`);
+          break;
+        }
+        case 'decisionDetail':
+          // An event only (bw-beyk): opening the detail changes nothing, so no re-render to collapse it again.
+          await this.deps.actions.decisionDetail(this.id);
+          return;
         default:
           return;
       }

@@ -3,7 +3,7 @@ import { BackendError, Issue } from '../../../backend/types';
 import { InFlightGuard } from '../../../dispatch/reconciler';
 import { DEFER_UNTIL, DispatchActions, ActionsBackend, ActionsUi, SetAsideChoice } from '../../../dispatch/actions';
 import { ExplainCostResult, LaunchOptions, LaunchResult, OutputTarget, RelaunchResult, ShowSessionResult, SlingContext, StopBeadResult } from '../../../dispatch/launcher';
-import { BeadEvent } from '../../../dispatch/events';
+import { BeadEvent, formatEvent, parseEvent } from '../../../dispatch/events';
 import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from './model/fixture';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
@@ -31,7 +31,7 @@ class FakeLauncher {
     return { launched: true };
   }
   showResult: ShowSessionResult = { shown: true, resumed: false };
-  /** Every prompt Show Session was asked to deliver (bw-eptd.11: Verify now on a session with nothing to re-check). */
+  /** Every prompt Show Session was asked to deliver (bw-eptd.11: Verify now on a session with nothing to re-check; bw-beyk: a decision). */
   readonly prompts: string[] = [];
   async showSession(id: string, opts: { prompt?: string } = {}): Promise<ShowSessionResult> {
     this.calls.push(`show ${id}`);
@@ -135,8 +135,7 @@ function make(
     confirmMergedUnverified?: (beadId: string, commit: string) => Promise<boolean>;
     reviewer?: () => string;
     closeSession?: (id: string) => Promise<unknown>;
-    events?: { record(id: string, event: BeadEvent): Promise<void> };
-  } = {},
+    events?: { record(id: string, event: BeadEvent): Promise<void> };  } = {},
 ) {
   const launcher = new FakeLauncher();
   const backend = new FakeBackend(issue);
@@ -165,8 +164,7 @@ function make(
     mergeRecoveryGit: opts.mergeRecoveryGit,
     reviewer: opts.reviewer,
     closeSession: opts.closeSession,
-    events: opts.events,
-  });
+    events: opts.events,  });
   return { launcher, backend, ui, asked, verified, actions, refreshes: () => refreshes, model: m };
 }
 
@@ -1004,6 +1002,86 @@ suite('DispatchActions', () => {
     assert.strictEqual(await actions.decision('bw-x'), undefined);
   });
 
+  const DECISION = JSON.stringify({
+    ask: 'Folding gets the widest row to about 2,400px, short of the 2,000px target.',
+    options: [
+      { label: 'Lower AC2 to 2,500px', consequence: 'Ships today.' },
+      { label: 'Tighten ELK spacing', consequence: 'Every graph gets denser.' },
+    ],
+    recommendation: { option: 'Lower AC2 to 2,500px', why: 'It reads clearly.' },
+  });
+  const blockedOn = () => bead('bw-b', { status: 'in_progress', labels: ['dispatch-waiting'], metadata: { waiting_reason: 'blocked', decision: DECISION } });
+
+  /** A `make` on a bead blocked on DECISION, whose events are kept. What reaches the session is `launcher.prompts`. */
+  function makeDecision() {
+    const recorded: BeadEvent[] = [];
+    const made = make(blockedOn(), { events: { record: async (_id, e) => void recorded.push(e) } });
+    return { ...made, recorded };
+  }
+
+  test('bw-beyk AC2: an option click brings the session forward with the label plus "wait for my reply before acting" as its next message', async () => {
+    const { launcher, backend, actions } = makeDecision();
+    assert.deepStrictEqual(await actions.pickDecision('bw-b', 'Tighten ELK spacing'), { sent: true });
+    assert.deepStrictEqual(launcher.calls, ['show bw-b']);
+    assert.strictEqual(launcher.prompts.length, 1);
+    const text = launcher.prompts[0];
+    assert.ok(text.includes('Tighten ELK spacing'), text);
+    assert.ok(text.includes('wait for my reply before acting'), text);
+    assert.ok(!text.includes('Continue in this worktree'), text);
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('bw-beyk AC2: Discuss sends a restate-in-at-most-5-lines-and-wait prompt, without "Continue in this worktree"', async () => {
+    const { launcher, actions } = makeDecision();
+    assert.deepStrictEqual(await actions.discussDecision('bw-b'), { sent: true });
+    const text = launcher.prompts[0] ?? '';
+    assert.ok(/at most 5 lines/.test(text), text);
+    assert.ok(/wait for my reply/.test(text), text);
+    assert.ok(!text.includes('Continue in this worktree'), text);
+  });
+
+  test('bw-beyk AC2: an option the decision does not offer, or no decision at all, is refused and sends nothing', async () => {
+    const { launcher, actions, recorded } = makeDecision();
+    const r = await actions.pickDecision('bw-b', 'Delete everything');
+    assert.ok(!r.sent && /not one of/.test(r.message), JSON.stringify(r));
+    const none = make(bead('bw-x', { labels: ['dispatch-running'] }));
+    const r2 = await none.actions.pickDecision('bw-x', 'Anything');
+    assert.ok(!r2.sent, JSON.stringify(r2));
+    assert.deepStrictEqual(launcher.calls, []);
+    assert.deepStrictEqual(launcher.prompts, []);
+    assert.deepStrictEqual(recorded, []);
+  });
+
+  test('bw-beyk AC2: a session that cannot be shown is reported, and no decision event is recorded', async () => {
+    const { launcher, actions, recorded } = makeDecision();
+    launcher.showResult = { shown: false, reason: 'no-session', message: 'bw-b has no session' };
+    assert.deepStrictEqual(await actions.pickDecision('bw-b', 'Tighten ELK spacing'), { sent: false, message: 'bw-b has no session' });
+    assert.deepStrictEqual(await actions.discussDecision('bw-b'), { sent: false, message: 'bw-b has no session' });
+    assert.deepStrictEqual(recorded, []);
+  });
+
+  test('bw-beyk AC3: decision-pick {option, recommended}, decision-discuss and decision-detail are written to the event log', async () => {
+    const { actions, recorded } = makeDecision();
+    await actions.pickDecision('bw-b', 'Lower AC2 to 2,500px');
+    await actions.pickDecision('bw-b', 'Tighten ELK spacing');
+    await actions.discussDecision('bw-b');
+    await actions.decisionDetail('bw-b');
+    assert.deepStrictEqual(
+      recorded.filter((e) => e.kind.startsWith('decision-')),
+      [
+        { kind: 'decision-pick', option: 'Lower AC2 to 2,500px', recommended: true },
+        { kind: 'decision-pick', option: 'Tighten ELK spacing', recommended: false },
+        { kind: 'decision-discuss' },
+        { kind: 'decision-detail' },
+      ],
+    );
+  });
+
+  test('bw-beyk AC3: the decision events survive the event log round trip', () => {
+    for (const e of [{ kind: 'decision-pick', option: 'A', recommended: true }, { kind: 'decision-discuss' }, { kind: 'decision-detail' }] as BeadEvent[]) {
+      assert.deepStrictEqual(parseEvent(formatEvent(e, '2026-10-27T00:00:00.000Z')), { v: 1, at: '2026-10-27T00:00:00.000Z', ...e });
+    }
+  });
 });
 
 suite('DispatchActions: resolve label conflict (bw-yzwf.5)', () => {

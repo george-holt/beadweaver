@@ -65,6 +65,12 @@ export type BeadEvent =
   | { kind: 'phase'; phase: PhaseName; ac?: number; behavior?: number; name?: string }
   /** An observed system step (verify, a merge-queue step, a launch phase, rebase); `outcome`/`detail` are set on `ended`. */
   | { kind: 'step'; step: string; edge: StepEdge; outcome?: string; detail?: string }
+  /** The human picked one of a decision's options on the decision screen (bw-beyk); `recommended`: it was the agent's recommendation. */
+  | { kind: 'decision-pick'; option: string; recommended: boolean }
+  /** The human opened a decision's collapsed technical detail (bw-beyk). */
+  | { kind: 'decision-detail' }
+  /** The human asked the session to restate the decision before choosing (bw-beyk). */
+  | { kind: 'decision-discuss' }
   /**
    * A session's lifecycle (bw-sheg). `since` (went-quiet, active-again): when the quiet began (the last output) or
    * the output that ended it -- the event itself is written when the change is noticed, up to a refresh later.
@@ -85,7 +91,7 @@ export type BeadEvent =
 
 export type StoredEvent = BeadEvent & { v: typeof EVENT_VERSION; at: string };
 
-const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state', 'dependency-repair', 'conflict-resolved', 'conflict', 'phase', 'step', 'session']);
+const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state', 'dependency-repair', 'conflict-resolved', 'conflict', 'phase', 'step', 'session', 'decision-pick', 'decision-detail', 'decision-discuss']);
 
 /** Max characters kept in a `verify`/`state` event's `reason` (bw-vwgq.2): enough for a human skimming
  * the event log, not the full failure -- that is `logPath` (bw-fgum) or the bead's own `failure_reason`

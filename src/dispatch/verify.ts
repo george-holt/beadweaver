@@ -262,10 +262,16 @@ export interface Decision {
 
 const DISCUSS_OPTION: DecisionOption = { label: 'Discuss', consequence: 'Opens the session to talk it through before anything changes.' };
 
+/**
+ * A verify failure's options (bw-beyk): a click types the choice into the bead's own session with "wait for my reply
+ * before acting" (`DispatchActions.pickDecision`), so each consequence is what that session then does -- not the
+ * Retry / Send back / Take over verbs bw-eptd.6/.7 removed.
+ */
+const FIX_IT = 'Fix it in this session';
+const EXPLAIN_FIRST = 'Explain the failure first';
 const VERIFY_FAILURE_OPTIONS: DecisionOption[] = [
-  { label: 'Retry', consequence: "Resumes the session once more with the failure, using the system's one automatic retry." },
-  { label: 'Send back', consequence: 'Resumes the session with your own instructions instead of the automatic retry.' },
-  { label: 'Take over', consequence: 'Opens a terminal so you drive the fix yourself.' },
+  { label: FIX_IT, consequence: 'The session says how it will fix the failure, then fixes it and hands off again once you reply.' },
+  { label: EXPLAIN_FIRST, consequence: 'The session explains what failed and why, and changes nothing until you reply.' },
   DISCUSS_OPTION,
 ];
 
@@ -332,8 +338,8 @@ function decisionDetailOf(issue: Issue, meta: Record<string, unknown>): string {
  * 1. The handoff's own `decision` (contract 6), returned unchanged -- the human reads exactly
  *    what the agent asked, never a reshaped version.
  * 2. A verify failure (`dispatch-failed` with no stored `decision`, e.g. the checks failed on a
- *    `done` handoff, or a pre-contract-6 `blocked` handoff): a system-written decision, Retry /
- *    Send back / Take over / Discuss, with Retry recommended only while the system's one
+ *    `done` handoff, or a pre-contract-6 `blocked` handoff): a system-written decision, Fix it /
+ *    Explain first / Discuss (bw-beyk), with Fix it recommended only while the system's one
  *    automatic retry (`dispatch_retry_count`) is still unused.
  * 3. A legacy question-only handoff (`dispatch-needs-input` with a free-text `question` but no
  *    `decision`, pre-contract-6): `ask` is the question itself, with a single Discuss option.
@@ -365,8 +371,8 @@ export function decisionOf(issue: Issue, meta: Record<string, unknown>): Decisio
       ask: `Verification of ${issue.id} failed. How should it proceed?`,
       options: VERIFY_FAILURE_OPTIONS,
       recommendation: retryUnused
-        ? { option: 'Retry', why: "The system's one automatic retry has not run yet; it may fix this without you." }
-        : { option: 'Take over', why: 'The automatic retry already ran once without fixing it.' },
+        ? { option: FIX_IT, why: 'Nothing has retried this failure yet; the session may well fix it.' }
+        : { option: EXPLAIN_FIRST, why: 'The automatic retry already ran once without fixing it, so understand it before another attempt.' },
       detail,
     };
   }

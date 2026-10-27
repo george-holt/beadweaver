@@ -1022,8 +1022,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       findCommitsByMessage: (subject) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').findCommitsByMessage(subject),
     },
     // bw-eptd.2: Set aside… ends the session that stayed alive after its handoff.
-    closeSession: (id) => terminals.stop(id),
-  });
+    closeSession: (id) => terminals.stop(id),  });
   // The Why section's reads and verbs (bw-uzkw.4), shared by the bead panel and the decision screen.
   const transcriptFs: TranscriptFs = {
     list: (dir) => {

@@ -282,9 +282,9 @@ export class Launcher {
    * human asked to see it, so the cap is not checked first. A rebuilt session is told, in its system prompt, to write the
    * handoff again after any change (`resumeReminder`): its next handoff is what gets verified.
    *
-   * `prompt` (bw-eptd.11, Verify now on a session with nothing it can re-check): its next message, reduced to an inert
-   * character set like every other prompt -- typed into the live terminal, or the rebuilt session's first prompt. The
-   * caller decides the session is not mid-turn; this only delivers it.
+   * `prompt` (bw-eptd.11, Verify now on a session with nothing it can re-check; bw-beyk, a decision's option or
+   * Discuss): its next message, reduced to an inert character set like every other prompt -- typed into the live
+   * terminal, or the rebuilt session's first prompt. The caller decides the session is not mid-turn; this only delivers it.
    */
   async showSession(id: string, opts: { prompt?: string } = {}): Promise<ShowSessionResult> {
     safeId(id);

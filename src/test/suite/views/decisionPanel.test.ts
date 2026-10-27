@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { Issue } from '../../../backend/types';
-import { AcceptAndDeferResult, MergeResult, RejectResult, SetAsideResult } from '../../../dispatch/actions';
+import { AcceptAndDeferResult, DecisionSendResult, MergeResult, RejectResult, SetAsideResult } from '../../../dispatch/actions';
 import { ShowSessionResult } from '../../../dispatch/launcher';
 import { DecisionActions, DecisionPanel, DECISION_PANEL_VIEW_TYPE } from '../../../views/decisionPanel';
 import { WhyDeps } from '../../../views/whyHost';
@@ -65,6 +65,17 @@ function fakeActions(): DecisionActions & { calls: string[] } {
     async setAside(id): Promise<SetAsideResult> {
       calls.push(`setAside ${id}`);
       return { setAside: true, kind: 'later' };
+    },
+    async pickDecision(id, option): Promise<DecisionSendResult> {
+      calls.push(`pick ${id} ${option}`);
+      return { sent: true };
+    },
+    async discussDecision(id): Promise<DecisionSendResult> {
+      calls.push(`discuss ${id}`);
+      return { sent: true };
+    },
+    async decisionDetail(id): Promise<void> {
+      calls.push(`detail ${id}`);
     },
   };
 }
@@ -317,6 +328,33 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     await panel.handleMessage({ type: 'setAside' });
     assert.deepStrictEqual(actions.calls, ['showSession bw-f', 'setAside bw-f']);
     assert.deepStrictEqual(reports, ['bw-f set aside.']);
+  });
+
+  test('bw-beyk: a Stuck bead shows its decision first; an option click sends that option\'s label, Discuss and opening the detail reach their actions, and a bad index sends nothing', async () => {
+    const decision = JSON.stringify({
+      ask: 'Lower the target or keep tuning?',
+      options: [
+        { label: 'Lower the target', consequence: 'Ships today.' },
+        { label: 'Keep tuning', consequence: 'Denser graphs.' },
+      ],
+      recommendation: { option: 'Lower the target', why: 'Reads clearly.' },
+    });
+    const actions = fakeActions();
+    const { panel, reports } = open(issue('bw-k', { labels: ['dispatch-waiting'], metadata: { waiting_reason: 'blocked', decision } }), actions);
+    assert.ok(await settledAt(() => panel.panel.webview.html.includes('decision-ask'), true));
+    const html = panel.panel.webview.html;
+    assert.ok(html.includes('Lower the target or keep tuning?') && html.includes('data-option="1"') && html.includes('Recommended'));
+    await panel.handleMessage({ type: 'decisionPick', index: 1 });
+    await panel.handleMessage({ type: 'decisionDiscuss' });
+    await panel.handleMessage({ type: 'decisionDetail' });
+    await panel.handleMessage({ type: 'decisionPick', index: 7 });
+    assert.deepStrictEqual(actions.calls, ['pick bw-k Keep tuning', 'discuss bw-k', 'detail bw-k']);
+    assert.deepStrictEqual(reports, [
+      'bw-k: "Keep tuning" sent to its session; it will reply before acting.',
+      'bw-k: its session will restate the decision and wait for you.',
+      'Not sent: bw-k has no such option.',
+    ]);
+    assert.strictEqual(DecisionPanel.of('bw-k'), panel, 'the panel stays open beside the session');
   });
 });
 

@@ -106,6 +106,65 @@ suite('decisionHtml (bw-ypkh.2): Merge as the primary action, state words instea
   });
 });
 
+suite('decisionHtml: the decision (bw-beyk): ask, options with consequences, recommendation, detail collapsed', () => {
+  const decision = {
+    ask: 'Folding gets the widest row to about 2,400px, short of <2,000px>.',
+    options: [
+      { label: 'Lower AC2 to 2,500px', consequence: 'Ships today; the graph reads clearly.' },
+      { label: 'Tighten ELK spacing', consequence: 'Every dependency graph gets denser.' },
+      { label: 'Reshape the fixture', consequence: 'Only the test number improves.' },
+    ],
+    recommendation: { option: 'Lower AC2 to 2,500px', why: 'It reads clearly.' },
+    detail: 'Full output: C:/logs/verify.log\n\nrerun: npm test exit 1',
+  };
+  const html = renderDecisionPanel({ kind: 'failed', issue: issue('bw-d', { labels: ['dispatch-waiting'] }), demoMedia: [], decision }, undefined, 'n0nce');
+
+  test('bw-beyk AC1: the ask is shown in larger type than the body', () => {
+    assert.ok(html.includes('<p class="decision-ask">Folding gets the widest row to about 2,400px, short of &lt;2,000px&gt;.</p>'), 'the ask, escaped');
+    const ask = ruleFor(html, '.decision-ask');
+    const size = /font-size:\s*var\(--fs-([a-z]+)\)/.exec(ask)?.[1];
+    assert.ok(size === 'title', `the ask uses the title size, larger than --fs-body: ${ask}`);
+    assert.ok(html.indexOf('decision-ask') < html.indexOf('<h2>Customer value</h2>'), 'the ask leads, above the evidence');
+  });
+
+  test('bw-beyk AC1: one button per option, each with its consequence, and "Recommended" on the recommended one only', () => {
+    const options = html.match(/<button class="btn-secondary" data-option="\d+">[\s\S]*?<\/button>/g) ?? [];
+    assert.strictEqual(options.length, 3, 'one button per option');
+    decision.options.forEach((o, i) => {
+      assert.ok(options[i].includes(o.label) && options[i].includes(o.consequence), `option ${i} carries its label and consequence: ${options[i]}`);
+    });
+    assert.ok(options[0].includes('Recommended'), 'the recommended option says so');
+    assert.ok(!options[1].includes('Recommended') && !options[2].includes('Recommended'), 'no other option does');
+    assert.ok(html.includes('It reads clearly.'), 'the recommendation\'s why is shown');
+    assert.ok(html.includes('id="btn-discuss"'), 'Discuss… is offered');
+    assert.deepStrictEqual(buttonTags(html).filter((b) => b.includes('btn-primary')).length, 1, 'Talk stays the one primary button');
+  });
+
+  test('bw-beyk AC1: the technical detail is inside a collapsed details element', () => {
+    const details = /<details class="decision-detail"([^>]*)>([\s\S]*?)<\/details>/.exec(html);
+    assert.ok(details, 'a details element');
+    assert.ok(!/\bopen\b/.test(details[1]), 'collapsed: no open attribute');
+    assert.ok(details[2].includes('<summary>') && details[2].includes('C:/logs/verify.log') && details[2].includes('rerun: npm test exit 1'), details[2]);
+    assert.ok(!html.slice(0, html.indexOf('<details class="decision-detail"')).includes('verify.log'), 'the detail appears nowhere outside it');
+  });
+
+  test('bw-beyk AC1: the page posts the option index, Discuss and the detail being opened', () => {
+    assert.ok(html.includes("vscode.postMessage({ type: 'decisionPick', index: Number(b.getAttribute('data-option')) })"), 'option click');
+    assert.ok(html.includes("vscode.postMessage({ type: 'decisionDiscuss' })"), 'Discuss');
+    assert.ok(html.includes("vscode.postMessage({ type: 'decisionDetail' })"), 'detail opened');
+  });
+
+  test('bw-beyk: an option labelled Discuss is its own button, and Discuss… is not offered twice; no decision, no decision block', () => {
+    const withDiscuss = renderDecisionPanel(
+      { kind: 'failed', issue: issue('bw-d'), demoMedia: [], decision: { ...decision, options: [...decision.options, { label: 'Discuss', consequence: 'Talk it through.' }] } },
+      undefined,
+    );
+    assert.ok(!withDiscuss.includes('id="btn-discuss"'));
+    const none = renderDecisionPanel({ kind: 'failed', issue: issue('bw-d'), demoMedia: [] }, undefined);
+    assert.ok(!none.includes('class="decision-ask"') && !none.includes('data-option'));
+  });
+});
+
 /** The declarations of the first rule in the page's <style> whose selector list includes `selector`. */
 function ruleFor(html: string, selector: string): string {
   const css = (/<style>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? '').replace(/\/\*[\s\S]*?\*\//g, '');

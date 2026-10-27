@@ -2,7 +2,7 @@ import { Issue } from '../backend/types';
 import { billOf, whyOf } from '../dispatch/bill';
 import { META_VERIFY, META_VERIFY_OVERRIDE, verifyOverrideOf } from '../dispatch/conventions';
 import { CostTimelineResult } from '../dispatch/costTimeline';
-import { CheckResult, checkSummary, CommandRun, criteriaOf, reviewCriteriaOf } from '../dispatch/verify';
+import { CheckResult, checkSummary, CommandRun, criteriaOf, Decision, reviewCriteriaOf } from '../dispatch/verify';
 import { formatTimelineDuration, readHandoff } from './beadPanelModel';
 import { EXPLAIN_SCRIPT, explanationBlock, ExplanationView } from './costExplanationHtml';
 import { formatDuration } from './dispatchGraphModel';
@@ -39,6 +39,8 @@ export interface DecisionData {
    * evidence root; undefined otherwise, and the path is then shown as text. Undefined: no media load at all.
    */
   mediaFor?: (rel: string) => DecisionDemoItem | undefined;
+  /** What the bead is waiting on the human to decide (bw-beyk, `decisionOf`); shown first on the Stuck screen. */
+  decision?: Decision;
 }
 
 /** A run of path-ish characters; trailing sentence punctuation is trimmed off before it is judged. */
@@ -102,6 +104,11 @@ const STYLE = `
   .status.review { color: var(--vscode-charts-yellow); }
   .points { margin: 4px 0; padding-left: 20px; }
   .check code, .runs code { font-family: var(--vscode-editor-font-family); }
+  .decision-ask { font-size: var(--fs-title); font-weight: var(--fw-semibold); margin: 14px 0 8px; }
+  .decision-options { list-style: none; padding: 0; margin: 0; }
+  .decision-options button { display: block; width: 100%; text-align: left; margin: 4px 0; }
+  .decision-options .consequence { display: block; color: var(--vscode-descriptionForeground); }
+  .decision-options .rec { margin-left: 6px; }
 `;
 
 const section = (title: string, inner: string): string => `<h2>${esc(title)}</h2>\n${inner}`;
@@ -396,6 +403,36 @@ ${hasReviewCriteria ? '<button id="btn-defer" class="btn-secondary">Accept and d
   );
 }
 
+/**
+ * The decision first (bw-beyk): the ask in larger type, one button per option with its consequence ("Recommended" on
+ * the agent's pick, its why beneath), Discuss… unless an option already is Discuss, and the technical detail collapsed.
+ * A click posts the option's index; the panel maps it to a label and `pickDecision` re-checks it against a fresh read.
+ */
+function decisionSection(d: Decision): string {
+  const options = d.options
+    .map((o, i) => {
+      const rec = o.label === d.recommendation.option ? '<span class="badge rec">Recommended</span>' : '';
+      return `<li><button class="btn-secondary" data-option="${i}"><strong>${esc(o.label)}</strong>${rec}<span class="consequence">${esc(o.consequence)}</span></button></li>`;
+    })
+    .join('');
+  const why = d.recommendation.why ? `<p class="muted">Recommended: ${esc(d.recommendation.why)}</p>` : '';
+  const unanswered = d.if_unanswered ? `<p class="muted">If you do not answer: ${esc(d.if_unanswered)}</p>` : '';
+  const discuss = d.options.some((o) => o.label === 'Discuss') ? '' : '<p><button id="btn-discuss" class="btn-secondary">Discuss...</button></p>';
+  const detail = d.detail ? `<details class="decision-detail"><summary>Technical detail</summary><pre>${esc(d.detail)}</pre></details>` : '';
+  return `<section class="decision">
+<p class="decision-ask">${esc(d.ask)}</p>
+<ul class="decision-options">${options}</ul>
+${why}${unanswered}${discuss}${detail}
+</section>`;
+}
+
+/** The decision's clicks (bw-beyk): the option index, Discuss, and the detail's first opening, each posted to the panel. */
+const DECISION_SCRIPT = `
+document.querySelectorAll('[data-option]').forEach((b) => b.addEventListener('click', () => vscode.postMessage({ type: 'decisionPick', index: Number(b.getAttribute('data-option')) })));
+document.getElementById('btn-discuss')?.addEventListener('click', () => vscode.postMessage({ type: 'decisionDiscuss' }));
+document.querySelector('.decision-detail')?.addEventListener('toggle', (e) => { if (e.target.open) { vscode.postMessage({ type: 'decisionDetail' }); } });
+`;
+
 function header(issue: Issue, kind: DecisionKind): string {
   const labels = (issue.labels ?? []).filter((l) => !l.startsWith('dispatch-'));
   return `<header><h1>${esc(issue.id)} ${esc(issue.title)}</h1>
@@ -420,7 +457,7 @@ function script(kind: DecisionKind): string {
     return `
 document.getElementById('btn-show-session')?.addEventListener('click', () => vscode.postMessage({ type: 'showSession' }));
 document.getElementById('btn-setaside')?.addEventListener('click', () => vscode.postMessage({ type: 'setAside' }));
-`;
+${DECISION_SCRIPT}`;
   }
   return `
 const reasonOf = () => (document.getElementById('reason') || {}).value || '';
@@ -455,6 +492,7 @@ export function renderDecisionPanel(state: DecisionPanelState, customerValue: st
     state.kind === 'message'
       ? `<p class="muted">${esc(state.text)}</p>`
       : `${header(state.issue, state.kind)}
+${state.kind === 'failed' && state.decision ? decisionSection(state.decision) : ''}
 ${customerValueSection(customerValue)}
 ${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), state.fileExists)}
 ${checksSection(state.issue)}

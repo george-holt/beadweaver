@@ -493,19 +493,21 @@ suite('decisionOf (bw-bmtp.2): one decision for every your-move bead', () => {
     }
   });
 
-  test('bw-bmtp.2 AC2: a verify failure with no stored decision gets a system-written one with Retry, Send back, Take over and Discuss', () => {
+  test('bw-beyk (was bw-bmtp.2 AC2): a verify failure with no stored decision gets a system-written one whose options are what a click now does: Fix it, Explain first, Discuss', () => {
     const meta = { outcome: 'done', verify: JSON.stringify({ checks: [{ name: 'rerun', ok: false, detail: '`npm test` exit 1' }] }) };
     const d = decisionOf({ ...ISSUE, labels: ['dispatch-failed'] }, meta);
-    assert.deepStrictEqual(d?.options.map((o) => o.label), ['Retry', 'Send back', 'Take over', 'Discuss']);
+    assert.deepStrictEqual(d?.options.map((o) => o.label), ['Fix it in this session', 'Explain the failure first', 'Discuss']);
+    // bw-eptd.6/.7 removed Retry, Send back and Take over; a click now only types the choice into the session.
+    assert.ok(!d?.options.some((o) => /\b(Retry|Send back|Take over)\b/.test(o.label) || /Opens a terminal|automatic retry/.test(o.consequence)), JSON.stringify(d?.options));
   });
 
-  test('bw-bmtp.2 AC2: Retry is recommended only while the system\'s one automatic retry is unused', () => {
+  test('bw-beyk (was bw-bmtp.2 AC2): Fix it is recommended only while the system\'s one automatic retry is unused', () => {
     const meta = { outcome: 'done', verify: JSON.stringify({ checks: [{ name: 'rerun', ok: false, detail: '`npm test` exit 1' }] }) };
     const unused = decisionOf({ ...ISSUE, labels: ['dispatch-failed'] }, meta);
-    assert.strictEqual(unused?.recommendation.option, 'Retry');
+    assert.strictEqual(unused?.recommendation.option, 'Fix it in this session');
 
     const spent = decisionOf({ ...ISSUE, labels: ['dispatch-failed'] }, { ...meta, dispatch_retry_count: '1' });
-    assert.notStrictEqual(spent?.recommendation.option, 'Retry');
+    assert.strictEqual(spent?.recommendation.option, 'Explain the failure first');
   });
 
   test('bw-bmtp.2 AC3: a legacy question-only handoff (no decision) yields ask = the question and a single Discuss option', () => {
@@ -539,7 +541,7 @@ suite('decisionOf (bw-bmtp.2): one decision for every your-move bead', () => {
     const q = decisionOf({ ...ISSUE, labels: ['dispatch-waiting'], metadata: { waiting_reason: 'question' } }, { outcome: 'needs-input', question: 'Which port?' });
     assert.strictEqual(q?.ask, 'Which port?');
     const f = decisionOf({ ...ISSUE, labels: ['dispatch-waiting'], metadata: { waiting_reason: 'checks-failed' } }, { outcome: 'done' });
-    assert.ok(f?.options.some((o) => o.label === 'Retry'), JSON.stringify(f));
+    assert.ok(f?.options.some((o) => o.label === 'Fix it in this session'), JSON.stringify(f));
   });
 });
 

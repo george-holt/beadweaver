@@ -1370,6 +1370,30 @@ agent-written, so everything else in it stays escaped text.
   bespoke *Open handoff*), on the Needs You row's inline icon and context menu, and on the webview card menu,
   the same reach `mergeReviewBead` gets for `awaiting-merge`.
 
+**The decision leads the Stuck screen (bw-beyk) *(built)*.** A bead waiting on you for a failure (`isFailureWait`)
+shows its decision first, above the evidence: `decisionOf` (verify.ts) -- the handoff's own `decision`, or the
+system-written one for a verify failure -- rendered by `decisionHtml.ts`'s `decisionSection`: the `ask` in title type
+(`--fs-title`, larger than the body), one button per option carrying its consequence, the word *Recommended* on the
+recommended option with its `why` beneath, `if_unanswered` when given, *Discuss…* (unless an option already is
+Discuss), and the technical `detail` inside a collapsed `<details>`. Show Session stays the screen's one primary button.
+
+- **An option click** posts the option's index; `DecisionPanel` maps it to the label of the decision it rendered and
+  calls `DispatchActions.pickDecision`, which re-reads the decision (a label it does not offer is refused, nothing
+  sent), then runs Show Session with the line `My choice: <label>. Say in one line what you will do, then wait for my
+  reply before acting.` as its prompt -- bw-eptd.11's delivery (`Launcher.showSession(id, {prompt})`): typed into a
+  live session, or the first prompt of a resumed one, made shell-inert either way. An option labelled Discuss is Discuss.
+- ***Discuss…*** sends `DECISION_DISCUSS_PROMPT` the same way: restate the decision in at most 5 lines -- the ask,
+  each option and what it leads to, the recommendation -- then wait.
+- **Why wait-for-my-reply, never "Continue in this worktree".** A click is cheap and a session acting on a mis-click
+  is not: the session answers in the terminal Show Session just brought forward, and the human's reply there is what
+  lets it act. No new terminal and no cap logic: Show Session is the one way in (bw-eptd.2 D2 reversed bw-bmtp D2).
+- **Events:** `decision-pick {option, recommended}`, `decision-discuss` once the line reached the session, and
+  `decision-detail` when the detail is opened ([conventions.md "Event log"](conventions.md#event-log-bw-vayz1)).
+- **The system-written options match what a click does.** A verify failure's decision offers *Fix it in this
+  session*, *Explain the failure first* and Discuss (`VERIFY_FAILURE_OPTIONS`); Fix it is recommended only while
+  the one automatic retry is unspent. The Retry / Send back / Take over options it used to offer named verbs
+  bw-eptd.6/.7 removed, so a click on one would only have typed a dead verb's name into the session.
+
 **Plain *Merge* stays, and skips the screen on purpose.** `beadweaver.mergeBead` (`VERB_TABLE`'s `merge` verb)
 queues a Ready-to-merge bead directly, with no decision screen -- the fast path for a bead with nothing to
 review a second time. *Merge…* is the deliberately slower path: open every
