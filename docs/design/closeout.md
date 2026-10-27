@@ -17,9 +17,33 @@ criterion with a closed-count status and its children as a table (status, close 
 commit, verification sentences, ac_evidence, demo media paths), deferred follow-ups under the
 criterion they came from, then unmapped children, open follow-ups and `(not built)` markers. The
 extension gathers the bundle from one raw `bd list --all --json`, because the backend's `Issue`
-carries no close reason. No script runs on the page and nothing loads; inline media, the reasoners'
-case for and against and the close verb come with bw-msxj.8, .7 and .11. Demo: `npm run
-demo:closeout` (`docs/demos/bw-msxj.2/`).
+carries no close reason. The page's only script is the evidence-path wiring below (nonce-tagged)
+and nothing loads; inline media, the reasoners' case for and against and the close verb come with
+bw-msxj.8, .7 and .11. Demo: `npm run demo:closeout` (`docs/demos/bw-msxj.2/`).
+
+## Evidence path actions (built: bw-fwnf)
+
+Both review screens, the epic panel above and the bead decision screen (Merge / Stuck, below),
+give every evidence path two buttons: **Reveal in File Explorer** (VS Code's `revealFileInOS`,
+which opens the containing folder with the file or folder selected) and **Copy full path** (the
+absolute path, via `vscode.env.clipboard`). That covers file links in evidence text and review
+notes, folders named in evidence (shown as code: a folder has nothing to open), criterion and demo
+media, the epic panel's child demo paths and the `(not built)` spec pages.
+
+- **Where a path resolves.** Bead data holds repo-relative paths. The decision screen resolves them
+  in the bead's worktree before merge and in the main checkout after (`evidenceRoot`,
+  `decisionPanel.ts`). The epic panel resolves them in the main checkout, the same root the bundle
+  was gathered from (`repoRoot` in `extension.ts`'s `openCloseout`).
+- **The page is trusted with nothing.** It posts `revealPath` / `copyPath` with the path it shows;
+  the panel re-resolves that path against the root of its last render
+  (`src/views/evidencePaths.ts`: `resolveEvidencePath`, `handleEvidencePathMessage`, shared by both
+  panels together with `openFile`). Absolute paths, `..` escapes and the root itself are refused.
+- **A missing file says so.** Media that could not be shown still carries its buttons, and a path
+  deleted since the render is re-checked on the click, so the human gets a warning such as
+  `Not revealed: docs/demos/bw-x/gone.png is not a file or folder inside <root>; it may have been
+  moved or deleted.` A copy confirms with `Copied <absolute path>`.
+- **Not covered:** the bead panel (`beadPanelHtml.ts`) shows handoff evidence as plain text with
+  no evidence root of its own. It is the bead editor, not a review screen.
 
 ## Merge-flow variant
 

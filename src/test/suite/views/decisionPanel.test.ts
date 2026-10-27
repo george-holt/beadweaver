@@ -316,6 +316,63 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     }
   });
 
+  test('evidence paths (bw-fwnf): files, folders and media offer Reveal and Copy path, served against the worktree; a missing one is reported', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-fwnf-'));
+    const worktree = path.join(tmp, 'wt');
+    fs.mkdirSync(path.join(worktree, 'src'), { recursive: true });
+    fs.mkdirSync(path.join(worktree, 'docs', 'demos', 'bw-m'), { recursive: true });
+    fs.writeFileSync(path.join(worktree, 'src', 'thing.ts'), 'x\n');
+    fs.writeFileSync(path.join(worktree, 'docs', 'demos', 'bw-m', 'screenshot.png'), 'png');
+    try {
+      const reports: string[] = [];
+      const revealed: string[] = [];
+      const copied: string[] = [];
+      const i = issue('bw-m', {
+        ...READY,
+        metadata: {
+          git_worktree_path: worktree,
+          ac_evidence: JSON.stringify([
+            { criterion: 1, met: true, evidence: 'src/thing.ts:3 and the folder docs/demos/bw-m', media: ['docs/demos/bw-m/gone.png'] },
+            { criterion: 2, met: true, evidence: 'see below', review: 'see docs/demos/bw-m/screenshot.png' },
+          ]),
+        },
+      });
+      const p = DecisionPanel.show(
+        i.id,
+        {
+          backend: { show: async () => i },
+          actions: fakeActions(),
+          report: (m) => reports.push(m),
+          revealInOS: async (uri) => {
+            revealed.push(uri.fsPath);
+          },
+          copyText: async (text) => {
+            copied.push(text);
+          },
+        },
+        new vscode.EventEmitter<void>().event,
+      );
+      panels.push(p);
+      await sleep(80);
+      const html = p.panel.webview.html;
+      for (const rel of ['src/thing.ts', 'docs/demos/bw-m', 'docs/demos/bw-m/screenshot.png', 'docs/demos/bw-m/gone.png']) {
+        assert.ok(html.includes(`data-act="reveal" data-path="${rel}"`), `Reveal offered for ${rel}`);
+        assert.ok(html.includes(`data-act="copy" data-path="${rel}"`), `Copy full path offered for ${rel}`);
+      }
+      assert.ok(/postMessage\(\{ type: b\.getAttribute\('data-act'\) === 'reveal' \? 'revealPath' : 'copyPath'/.test(html), 'the page posts revealPath / copyPath');
+
+      await p.handleMessage({ type: 'revealPath', path: 'docs/demos/bw-m' });
+      await p.handleMessage({ type: 'copyPath', path: 'src/thing.ts' });
+      await p.handleMessage({ type: 'revealPath', path: 'docs/demos/bw-m/gone.png' });
+      assert.deepStrictEqual(revealed, [vscode.Uri.file(path.join(worktree, 'docs', 'demos', 'bw-m')).fsPath], 'the folder is revealed');
+      assert.deepStrictEqual(copied, [path.join(worktree, 'src', 'thing.ts')], 'the absolute worktree path is copied');
+      assert.ok(reports.includes(`Copied ${path.join(worktree, 'src', 'thing.ts')}`), reports.join('\n'));
+      assert.ok(reports.some((r) => r.startsWith('Not revealed: docs/demos/bw-m/gone.png')), reports.join('\n'));
+    } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   test('Failed-state buttons call Show Session and Set aside; Retry, Send back (bw-eptd.7) and Take over (bw-eptd.6) are gone', async () => {
     const actions = fakeActions();
     const { panel, reports } = open(issue('bw-f', FAILED), actions);

@@ -8,7 +8,6 @@
  */
 
 import * as crypto from 'crypto';
-import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { Issue, IssueBackend } from '../backend/types';
@@ -19,7 +18,10 @@ import { ShowSessionResult } from '../dispatch/launcher';
 import { Decision, decisionOf } from '../dispatch/verify';
 import { PendingActions } from '../dispatch/pendingActions';
 import { DecisionDemoItem, DecisionPanelState, renderDecisionPanel } from './decisionHtml';
+import { EVIDENCE_PATH_MESSAGES, EvidencePathDeps, handleEvidencePathMessage, resolveEvidenceFile, resolveEvidencePath } from './evidencePaths';
 import { WhyDeps, WhyHost } from './whyHost';
+
+export { resolveEvidenceFile } from './evidencePaths';
 
 export const DECISION_PANEL_VIEW_TYPE = 'beadweaver.decision';
 
@@ -38,7 +40,7 @@ export interface DecisionActions {
   decisionDetail(id: string): Promise<void>;
 }
 
-export interface DecisionPanelDeps {
+export interface DecisionPanelDeps extends Omit<EvidencePathDeps, 'report'> {
   backend: Pick<IssueBackend, 'show'>;
   actions: DecisionActions;
   /** Feedback after a button's action settles (success or refusal); the host decides how to show it. */
@@ -51,8 +53,6 @@ export interface DecisionPanelDeps {
   pending?: PendingActions;
   /** The main checkout (bw-tqme): evidence paths resolve here once the bead is merged; before, in its worktree. */
   repoRoot?: () => string | undefined;
-  /** Opens a resolved evidence file, at a 1-based line when given; defaults to `vscode.open`. Injectable for tests. */
-  openFile?: (uri: vscode.Uri, line?: number) => Thenable<unknown>;
   /** The Why section's reads and verbs (bw-uzkw.4); absent, it shows the bead's own fields only. */
   why?: WhyDeps;
 }
@@ -67,32 +67,11 @@ function evidenceRoot(issue: Issue, repoRoot: string | undefined): string | unde
   return merged ? repoRoot : worktree;
 }
 
-/**
- * `rel` as an existing file strictly inside `root`, or undefined: evidence is agent-written, so an absolute path,
- * a `..` escape or anything that is not a regular file is refused rather than opened.
- */
-export function resolveEvidenceFile(root: string, rel: string): string | undefined {
-  if (rel === '' || path.isAbsolute(rel) || /^[A-Za-z]:/.test(rel)) {
-    return undefined;
-  }
-  const full = path.resolve(root, rel);
-  const inside = path.relative(path.resolve(root), full);
-  if (inside === '' || inside.startsWith('..') || path.isAbsolute(inside)) {
-    return undefined;
-  }
-  try {
-    return fs.statSync(full).isFile() ? full : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-const openWithVscode = (uri: vscode.Uri, line?: number): Thenable<unknown> =>
-  vscode.commands.executeCommand('vscode.open', uri, line ? { selection: new vscode.Range(line - 1, 0, line - 1, 0) } : undefined);
-
 /** The refusal prefix each action reports, reused for a thrown error (bw-stnt). */
 const NOT_DONE: Record<string, string> = {
   openFile: 'Not opened:',
+  revealPath: 'Not revealed:',
+  copyPath: 'Not copied:',
   merge: 'Not merged:',
   reject: 'Not rejected:',
   acceptAndDefer: 'Not queued:',
@@ -188,9 +167,10 @@ export class DecisionPanel {
         const root = evidenceRoot(issue, this.deps.repoRoot?.());
         this.fileRoot = root;
         const fileExists = root === undefined ? undefined : (rel: string) => resolveEvidenceFile(root, rel) !== undefined;
+        const folderExists = root === undefined ? undefined : (rel: string) => resolveEvidencePath(root, rel)?.kind === 'folder';
         const mediaFor = root === undefined ? undefined : (rel: string) => this.evidenceMedia(root, rel);
         this.decision = kind === 'failed' ? decisionOf(issue, issue.metadata ?? {}) : undefined;
-        state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue), fileExists, mediaFor, decision: this.decision, ...this.why.state(issue) };
+        state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue), fileExists, folderExists, mediaFor, decision: this.decision, ...this.why.state(issue) };
       }
     } catch (err) {
       state = { kind: 'message', text: err instanceof Error ? err.message : String(err) };
@@ -214,19 +194,13 @@ export class DecisionPanel {
       return;
     }
     try {
+      if (m && EVIDENCE_PATH_MESSAGES.has(m.type)) {
+        // A file link (bw-tqme) or a path's Reveal / Copy full path (bw-fwnf): re-checked against the root the last
+        // render linked against, not trusted from the page, and no re-render after.
+        await handleEvidencePathMessage(m, this.fileRoot, this.deps);
+        return;
+      }
       switch (m?.type) {
-        case 'openFile': {
-          // A file link (bw-tqme): re-checked here, not trusted from the page, and no re-render after.
-          const rel = typeof m.path === 'string' ? m.path : '';
-          const file = this.fileRoot === undefined ? undefined : resolveEvidenceFile(this.fileRoot, rel);
-          if (!file) {
-            this.deps.report(`Not opened: ${rel || '(no path)'} is not a file inside ${this.fileRoot ?? "the bead's worktree"}.`);
-            return;
-          }
-          const line = typeof m.line === 'number' && Number.isInteger(m.line) && m.line > 0 ? m.line : undefined;
-          await (this.deps.openFile ?? openWithVscode)(vscode.Uri.file(file), line);
-          return;
-        }
         case 'merge': {
           if (!this.pendingActions.start(this.id, 'merge')) {
             break;

@@ -6,6 +6,7 @@ import { CheckResult, checkSummary, CommandRun, criteriaOf, Decision, reviewCrit
 import { formatTimelineDuration, readHandoff } from './beadPanelModel';
 import { EXPLAIN_SCRIPT, explanationBlock, ExplanationView } from './costExplanationHtml';
 import { formatDuration } from './dispatchGraphModel';
+import { PATH_ACTIONS_SCRIPT, PATH_ACTIONS_STYLE, pathActions } from './evidencePathHtml';
 import { esc, TOKEN_STYLE, ZOOM_SOURCE } from './html';
 
 /** One piece of demo media, already resolved to a webview-servable URI by the panel (fs access stays out of this pure module). */
@@ -32,6 +33,8 @@ export interface DecisionData {
    * in evidence or a review note is linked only when this says so. Undefined: nothing is linked.
    */
   fileExists?: (rel: string) => boolean;
+  /** Whether a repo-relative path names a real folder inside that root (bw-fwnf): shown with its path actions, not linked. */
+  folderExists?: (rel: string) => boolean;
   /** The explanation half of the Why section (bw-uzkw.4): the investigation's own cost, a refused launch. */
   explanation?: ExplanationView;
   /**
@@ -50,30 +53,46 @@ const PATH_RUN = /[\w./\\:~-]+/g;
 const relativeInside = (p: string): boolean =>
   !/^[/\\~]/.test(p) && !/^[A-Za-z]:/.test(p) && !p.split(/[/\\]/).includes('..') && /[/\\.]/.test(p);
 
+/** What {@link linkPaths} adds beyond file links (bw-fwnf). */
+export interface LinkPathsOptions {
+  /** Follow each linked path with its Reveal in File Explorer / Copy full path actions. */
+  actions?: boolean;
+  /** A folder this says exists is shown as code with its actions (a folder has nothing to open). */
+  folderExists?: (rel: string) => boolean;
+}
+
 /**
  * Agent-written text with every repo-relative path token (optionally `path:line`) that `exists` vouches for
  * turned into a `.file-link` the page posts back as `openFile` (bw-tqme); everything else, links included, escaped.
  */
-export function linkPaths(text: string, exists: (rel: string) => boolean): string {
+export function linkPaths(text: string, exists: (rel: string) => boolean, opts: LinkPathsOptions = {}): string {
   let out = '';
   let last = 0;
   for (const m of text.matchAll(PATH_RUN)) {
     const token = m[0].replace(/[.,;:]+$/, '');
     const parsed = /^(.+?)(?::(\d+)(?::\d+)?)?$/.exec(token);
     const rel = parsed?.[1];
-    if (!rel || !relativeInside(rel) || !exists(rel)) {
+    if (!rel || !relativeInside(rel)) {
       continue;
     }
     const line = parsed?.[2];
     const start = m.index ?? 0;
-    out += `${esc(text.slice(last, start))}<a href="#" class="file-link" data-path="${esc(rel)}"${line ? ` data-line="${esc(line)}"` : ''}>${esc(token)}</a>`;
+    const acts = opts.actions ? pathActions(rel) : '';
+    if (exists(rel)) {
+      out += `${esc(text.slice(last, start))}<a href="#" class="file-link" data-path="${esc(rel)}"${line ? ` data-line="${esc(line)}"` : ''}>${esc(token)}</a>${acts}`;
+    } else if (!line && opts.folderExists?.(rel)) {
+      out += `${esc(text.slice(last, start))}<code class="folder-path">${esc(token)}</code>${acts}`;
+    } else {
+      continue;
+    }
     last = start + token.length;
   }
   return out + esc(text.slice(last));
 }
 
-/** {@link linkPaths} when the panel supplied an existence check, plain escaping otherwise. */
-const evidenceHtml = (text: string, exists: ((rel: string) => boolean) | undefined): string => (exists ? linkPaths(text, exists) : esc(text));
+/** {@link linkPaths}, with path actions, when the panel supplied an existence check; plain escaping otherwise. */
+const evidenceHtml = (text: string, exists: ((rel: string) => boolean) | undefined, folderExists?: (rel: string) => boolean): string =>
+  exists ? linkPaths(text, exists, { actions: true, folderExists }) : esc(text);
 
 export type DecisionPanelState = DecisionData | { kind: 'message'; text: string };
 
@@ -109,6 +128,8 @@ const STYLE = `
   .decision-options button { display: block; width: 100%; text-align: left; margin: 4px 0; }
   .decision-options .consequence { display: block; color: var(--vscode-descriptionForeground); }
   .decision-options .rec { margin-left: 6px; }
+  .media-path { margin: 0 0 8px; }
+  ${PATH_ACTIONS_STYLE}
 `;
 
 const section = (title: string, inner: string): string => `<h2>${esc(title)}</h2>\n${inner}`;
@@ -154,18 +175,30 @@ export function customerValueSection(value: string | undefined): string {
 
 const mediaTag = (m: DecisionDemoItem): string => (m.kind === 'video' ? `<video src="${esc(m.uri)}" controls></video>` : `<img src="${esc(m.uri)}" alt="${esc(m.rel)}">`);
 
+/** A media file's repo-relative path under it, with its path actions (bw-fwnf). */
+const mediaPath = (rel: string): string => `<p class="media-path"><code>${esc(rel)}</code>${pathActions(rel)}</p>`;
+
+/** The panel's existence checks for evidence paths: files link and get actions, folders get actions. */
+interface PathChecks {
+  exists?: (rel: string) => boolean;
+  folderExists?: (rel: string) => boolean;
+}
+
 /** Demo media under `docs/demos/<id>/` (rel is relative to that folder); those a criterion shows inline are left out (bw-msxj.14). */
-function demoSection(id: string, demoMedia: DecisionDemoItem[], rows: CriterionRow[], exists: ((rel: string) => boolean) | undefined): string {
+function demoSection(id: string, demoMedia: DecisionDemoItem[], rows: CriterionRow[], paths: PathChecks): string {
   if (demoMedia.length > 0) {
     const claimed = new Set(rows.flatMap((r) => r.media.map(slashed)));
     const unclaimed = demoMedia.filter((m) => !claimed.has(`docs/demos/${id}/${slashed(m.rel)}`));
-    return section('Demo', unclaimed.length > 0 ? unclaimed.map(mediaTag).join('') : empty('Every demo file is shown under the criterion it evidences.'));
+    return section(
+      'Demo',
+      unclaimed.length > 0 ? unclaimed.map((m) => mediaTag(m) + mediaPath(`docs/demos/${id}/${slashed(m.rel)}`)).join('') : empty('Every demo file is shown under the criterion it evidences.'),
+    );
   }
   const pointers = rows.filter((r) => r.review && r.reviewNote);
   if (pointers.length === 0) {
     return section('Demo', empty('No demo evidence on the branch and no review pointers recorded.'));
   }
-  return section('Demo', `<ul>${pointers.map((r) => `<li>#${esc(r.n)} ${esc(r.text)}: ${evidenceHtml(r.reviewNote ?? '', exists)}</li>`).join('')}</ul>`);
+  return section('Demo', `<ul>${pointers.map((r) => `<li>#${esc(r.n)} ${esc(r.text)}: ${evidenceHtml(r.reviewNote ?? '', paths.exists, paths.folderExists)}</li>`).join('')}</ul>`);
 }
 
 const isCheckResult = (e: unknown): e is CheckResult => {
@@ -339,33 +372,35 @@ function checkLine(check: CriterionRow['check'], runs: CommandRun[]): string {
   return `<p class="check"><code>${esc(check.command)}</code> exit ${esc(String(check.exit))}${rerun}</p>`;
 }
 
-/** The criterion's media inline (bw-msxj.14); a path the panel could not vouch for is text, never loaded. */
+/** The criterion's media inline (bw-msxj.14); a path the panel could not vouch for is text, never loaded. Either way
+ * the path keeps its actions (bw-fwnf), so a missing file says so when the human goes looking for it. */
 function mediaHtml(media: string[], mediaFor: DecisionData['mediaFor']): string {
   return media
     .map((rel) => {
       const item = mediaFor?.(rel);
-      return item ? mediaTag(item) : `<p class="muted">${esc(rel)} (not shown: missing, or outside the branch)</p>`;
+      return item ? mediaTag(item) + mediaPath(rel) : `<p class="muted">${esc(rel)} (not shown: missing, or outside the branch)${pathActions(rel)}</p>`;
     })
     .join('');
 }
 
 /** Every criterion as its own card (bw-msxj.14), [review] ones first; a [review] card on the ready screen gets an
  * "unsatisfied" checkbox so Accept and defer… knows which ones the human means. */
-function criteriaSection(rows: CriterionRow[], kind: DecisionKind, exists: ((rel: string) => boolean) | undefined, runs: CommandRun[], mediaFor: DecisionData['mediaFor']): string {
+function criteriaSection(rows: CriterionRow[], kind: DecisionKind, paths: PathChecks, runs: CommandRun[], mediaFor: DecisionData['mediaFor']): string {
   if (rows.length === 0) {
     return section('Acceptance criteria', empty('No acceptance criteria.'));
   }
+  const linked = (text: string): string => evidenceHtml(text, paths.exists, paths.folderExists);
   const body = rows
     .map((r) => {
       const checkbox = kind === 'ready' && r.review ? `<label><input type="checkbox" class="unsat" data-n="${r.n}"> unsatisfied</label>` : '';
       const evidence = r.points
-        ? `<ul class="points">${r.points.map((p) => `<li>${evidenceHtml(p, exists)}</li>`).join('')}</ul>`
+        ? `<ul class="points">${r.points.map((p) => `<li>${linked(p)}</li>`).join('')}</ul>`
         : r.evidence
-          ? `<p class="evidence">${evidenceHtml(r.evidence, exists)}</p>`
+          ? `<p class="evidence">${linked(r.evidence)}</p>`
           : '';
       return `<div class="ac-card${r.review ? ' review-row' : ''}">
 <div class="ac-head"><span class="ac-n">#${esc(r.n)}${r.review ? ' [review]' : ''}</span><span class="ac-text">${esc(r.text)}</span>${statusHtml(r)}${checkbox}</div>
-${evidence}${r.reviewNote ? `<p><em>${evidenceHtml(r.reviewNote, exists)}</em></p>` : ''}${checkLine(r.check, runs)}${mediaHtml(r.media, mediaFor)}
+${evidence}${r.reviewNote ? `<p><em>${linked(r.reviewNote)}</em></p>` : ''}${checkLine(r.check, runs)}${mediaHtml(r.media, mediaFor)}
 </div><!-- /ac-card -->`;
     })
     .join('\n');
@@ -439,8 +474,9 @@ function header(issue: Issue, kind: DecisionKind): string {
 <p><span class="badge">${esc(STATE_WORD[kind])}</span><span class="badge">P${esc(issue.priority)}</span>${labels.map((l) => `<span class="badge">${esc(l)}</span>`).join('')}</p></header>`;
 }
 
-/** A `.file-link` click (bw-tqme) posts the path and line; the panel resolves and checks it, the page trusts nothing. */
-const FILE_LINK_SCRIPT = `
+/** A `.file-link` click (bw-tqme) posts the path and line; the panel resolves and checks it, the page trusts nothing.
+ * Exported for the close-out panel (closeoutHtml.ts, bw-fwnf), which links the same way. */
+export const FILE_LINK_SCRIPT = `
 document.addEventListener('click', (e) => {
   const a = e.target instanceof Element ? e.target.closest('.file-link') : null;
   if (!a) { return; }
@@ -494,11 +530,11 @@ export function renderDecisionPanel(state: DecisionPanelState, customerValue: st
       : `${header(state.issue, state.kind)}
 ${state.kind === 'failed' && state.decision ? decisionSection(state.decision) : ''}
 ${customerValueSection(customerValue)}
-${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), state.fileExists)}
+${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
 ${checksSection(state.issue)}
 ${billSection(state.issue)}
 ${whySection(state.issue, state.costTimelines, state.firstCommitAt, state.explanation)}
-${criteriaSection(criterionRows(state.issue), state.kind, state.fileExists, verifyRunsOf(verifyChecksOf(state.issue)), state.mediaFor)}
+${criteriaSection(criterionRows(state.issue), state.kind, { exists: state.fileExists, folderExists: state.folderExists }, verifyRunsOf(verifyChecksOf(state.issue)), state.mediaFor)}
 ${actionsSection(state.kind, criterionRows(state.issue).some((r) => r.review))}`;
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
@@ -507,6 +543,6 @@ ${actionsSection(state.kind, criterionRows(state.issue).some((r) => r.review))}`
 <style>${STYLE}</style></head>
 <body>
 ${content}
-${nonce && state.kind !== 'message' ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FILE_LINK_SCRIPT}${script(state.kind)}${EXPLAIN_SCRIPT}</script>` : ''}
+${nonce && state.kind !== 'message' ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FILE_LINK_SCRIPT}${PATH_ACTIONS_SCRIPT}${script(state.kind)}${EXPLAIN_SCRIPT}</script>` : ''}
 </body></html>`;
 }

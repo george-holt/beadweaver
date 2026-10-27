@@ -1084,6 +1084,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         const { stdout } = await execBd(['list', '--all', '--json'], root, undefined, await workspaceEnv(root, context.secrets)());
         return gatherEvidence(id, sourceFromBeads(JSON.parse(stdout) as RawBead[]), { repoRoot: root });
       },
+      // The bundle's paths are relative to the same checkout (bw-fwnf): its Reveal / Copy full path resolve there.
+      repoRoot: () => beadsFolder()?.uri.fsPath,
     });
   // Create / update / close for the plain Issues view (bw-1vx.6); independent of the dispatch state system above.
   const issueActionsBackend: IssueActionsBackend = {

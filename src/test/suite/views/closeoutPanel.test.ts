@@ -1,4 +1,8 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import * as vscode from 'vscode';
 import { CloseoutBundle, ChildEvidence } from '../../../closeout/evidence';
 import { CloseoutPanel } from '../../../views/closeoutPanel';
 import { renderCloseoutPanel } from '../../../views/closeoutHtml';
@@ -106,6 +110,49 @@ suite('closeout panel (bw-msxj.2)', () => {
     const html = renderCloseoutPanel(b);
     assert.ok(html.includes('No acceptance criteria are recorded on this epic'), 'says so, not an empty pass');
     assert.ok(html.includes('fx-epic.1') && html.includes('fx-epic.2'), 'every child still listed');
+  });
+
+  test('evidence paths (bw-fwnf): demo media, ac_evidence paths and spec pages offer Reveal and Copy path, against the repo root', async () => {
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-fwnf-'));
+    fs.mkdirSync(path.join(repo, 'docs', 'demos', 'fx-epic.1', 'screenshots'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'docs', 'demos', 'fx-epic.1', 'screenshots', 'render.png'), 'png');
+    fs.mkdirSync(path.join(repo, 'docs', 'design'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'docs', 'design', 'widgets.md'), '# Widgets\n');
+    const reports: string[] = [];
+    const revealed: string[] = [];
+    const copied: string[] = [];
+    const b = fixtureBundle();
+    b.criteria[0].children[0].acEvidence = [{ criterion: 1, met: true, evidence: 'see docs/design/widgets.md and docs/demos/fx-epic.1' }];
+    const p = CloseoutPanel.show('fx-paths', {
+      gather: async () => b,
+      repoRoot: () => repo,
+      report: (m) => reports.push(m),
+      revealInOS: async (uri) => {
+        revealed.push(uri.fsPath);
+      },
+      copyText: async (text) => {
+        copied.push(text);
+      },
+    });
+    try {
+      await p.rendered;
+      const html = p.panel.webview.html;
+      for (const rel of ['docs/demos/fx-epic.1/screenshots/render.png', 'docs/design/widgets.md', 'docs/demos/fx-epic.1']) {
+        assert.ok(html.includes(`data-act="reveal" data-path="${rel}"`), `Reveal offered for ${rel}`);
+        assert.ok(html.includes(`data-act="copy" data-path="${rel}"`), `Copy full path offered for ${rel}`);
+      }
+      assert.ok(/<script nonce="/.test(html) && html.includes("script-src 'nonce-"), 'only a nonce-tagged script runs');
+
+      await p.handleMessage({ type: 'revealPath', path: 'docs/demos/fx-epic.1/screenshots/render.png' });
+      await p.handleMessage({ type: 'copyPath', path: 'docs/design/widgets.md' });
+      await p.handleMessage({ type: 'copyPath', path: 'docs/design/gone.md' });
+      assert.deepStrictEqual(revealed, [vscode.Uri.file(path.join(repo, 'docs', 'demos', 'fx-epic.1', 'screenshots', 'render.png')).fsPath]);
+      assert.deepStrictEqual(copied, [path.join(repo, 'docs', 'design', 'widgets.md')]);
+      assert.ok(reports.some((r) => r.startsWith('Not copied: docs/design/gone.md')), reports.join('\n'));
+    } finally {
+      p.panel.dispose();
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
   });
 
   test('CloseoutPanel.show gathers the bundle and renders it; a gather failure shows as a message', async () => {

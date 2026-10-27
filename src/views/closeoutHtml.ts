@@ -1,4 +1,6 @@
 import { ChildEvidence, CloseoutBundle, CriterionEntry, FollowUpRef } from '../closeout/evidence';
+import { FILE_LINK_SCRIPT, linkPaths } from './decisionHtml';
+import { PATH_ACTIONS_SCRIPT, PATH_ACTIONS_STYLE, pathActions } from './evidencePathHtml';
 import { esc, TOKEN_STYLE } from './html';
 
 /**
@@ -6,8 +8,17 @@ import { esc, TOKEN_STYLE } from './html';
  * acceptance criterion, each criterion a card like the decision screen's (decisionHtml.ts) with the child beads
  * serving it as a table -- status, close reason, merged commit, demo media, verification sentences, the child's own
  * ac_evidence -- and its deferred follow-ups. Then the children no criterion claims, the open follow-ups and the
- * '(not built)' markers. Pure: everything is bead-store text, escaped; the page runs no script and loads nothing.
+ * '(not built)' markers. Pure: everything is bead-store text, escaped. Without a nonce the page runs no script and
+ * loads nothing; with one (bw-fwnf) every evidence path carries Reveal in File Explorer / Copy full path, and paths
+ * in evidence text that `exists` vouches for link to the file, as on the decision screen.
  */
+
+/** The panel's half of the page (bw-fwnf): the script nonce and the existence checks against its evidence root. */
+export interface CloseoutRenderOptions {
+  nonce?: string;
+  exists?: (rel: string) => boolean;
+  folderExists?: (rel: string) => boolean;
+}
 
 const STYLE = `
   ${TOKEN_STYLE}
@@ -29,11 +40,24 @@ const STYLE = `
   .ac-n { color: var(--vscode-descriptionForeground); }
   .ac-text { flex: 1; font-weight: var(--fw-semibold); }
   .sub { font-size: var(--fs-meta); font-weight: var(--fw-semibold); margin: 8px 0 2px; }
+  a { color: var(--vscode-textLink-foreground); }
+  ${PATH_ACTIONS_STYLE}
 `;
 
 const section = (title: string, inner: string): string => `<h2>${esc(title)}</h2>\n${inner}`;
 const empty = (text: string): string => `<p class="muted">${esc(text)}</p>`;
-const list = (items: string[]): string => (items.length === 0 ? '' : `<ul>${items.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`);
+/** How paths render on this page: with their actions and links (a nonce was given), or as plain escaped text. */
+interface Paths {
+  actions: boolean;
+  exists?: (rel: string) => boolean;
+  folderExists?: (rel: string) => boolean;
+}
+
+/** Evidence text, its vouched-for paths linked and given their actions when the page is wired. */
+const evidenceText = (s: string, p: Paths): string => (p.actions && p.exists ? linkPaths(s, p.exists, { actions: true, folderExists: p.folderExists }) : esc(s));
+/** A path the bundle names on its own (demo media, a spec page), with its actions when the page is wired. */
+const pathCode = (rel: string, shown: string, p: Paths): string => `<code>${esc(shown)}</code>${p.actions ? pathActions(rel) : ''}`;
+const list = (items: string[], p: Paths): string => (items.length === 0 ? '' : `<ul>${items.map((s) => `<li>${evidenceText(s, p)}</li>`).join('')}</ul>`);
 
 /** The criterion's status word, from its children alone (no judgement: that is the reasoners', bw-msxj.7). */
 function statusHtml(c: CriterionEntry): string {
@@ -47,22 +71,22 @@ function statusHtml(c: CriterionEntry): string {
 }
 
 /** The evidence cell: verification sentences from the close reason, then the child's ac_evidence, then its demo media paths. */
-function evidenceCell(ch: ChildEvidence): string {
+function evidenceCell(ch: ChildEvidence, p: Paths): string {
   const parts = [
-    list(ch.verification),
-    ch.acEvidence.length > 0 ? list(ch.acEvidence.map((e) => `#${e.criterion} ${e.met ? 'met' : 'not met'}: ${e.evidence}`)) : '',
-    ch.demoMedia.length > 0 ? `<ul>${ch.demoMedia.map((m) => `<li><code>${esc(m)}</code></li>`).join('')}</ul>` : '',
+    list(ch.verification, p),
+    ch.acEvidence.length > 0 ? list(ch.acEvidence.map((e) => `#${e.criterion} ${e.met ? 'met' : 'not met'}: ${e.evidence}`), p) : '',
+    ch.demoMedia.length > 0 ? `<ul>${ch.demoMedia.map((m) => `<li>${pathCode(m, m, p)}</li>`).join('')}</ul>` : '',
   ].filter((s) => s !== '');
   return parts.length > 0 ? parts.join('') : '<span class="muted">none recorded</span>';
 }
 
-function childrenTable(children: ChildEvidence[]): string {
+function childrenTable(children: ChildEvidence[], p: Paths): string {
   const rows = children
     .map(
       (ch) =>
         `<tr><td><code>${esc(ch.id)}</code><br>${esc(ch.title)}</td><td>${esc(ch.status)}</td><td>${ch.closeReason ? esc(ch.closeReason) : '<span class="muted">none</span>'}</td><td>${
           ch.mergedCommit ? `<code title="${esc(ch.mergedCommit)}">${esc(ch.mergedCommit.slice(0, 8))}</code>` : '<span class="muted">none</span>'
-        }</td><td>${evidenceCell(ch)}</td></tr>`,
+        }</td><td>${evidenceCell(ch, p)}</td></tr>`,
     )
     .join('');
   return `<table class="children"><tr><th>Child</th><th>Status</th><th>Close reason</th><th>Commit</th><th>Evidence</th></tr>${rows}</table>`;
@@ -78,12 +102,12 @@ function followUpsTable(followUps: FollowUpRef[]): string {
   return `<table class="followups"><tr><th>Follow-up</th><th>Status</th><th>Deferred from</th></tr>${rows}</table>`;
 }
 
-function criterionCard(c: CriterionEntry): string {
+function criterionCard(c: CriterionEntry, p: Paths): string {
   const head =
     c.status === 'unspecified'
       ? `<div class="ac-head"><span class="ac-text">No acceptance criteria are recorded on this epic: every child is listed here, for you to judge against its description.</span></div>`
       : `<div class="ac-head"><span class="ac-n">#${esc(c.n)}</span><span class="ac-text">${esc(c.text)}</span>${statusHtml(c)}</div>`;
-  const children = c.children.length > 0 ? childrenTable(c.children) : empty('No child bead names this criterion.');
+  const children = c.children.length > 0 ? childrenTable(c.children, p) : empty('No child bead names this criterion.');
   const deferred = c.deferredFollowUps.length > 0 ? `<p class="sub">Deferred at Merge</p>${followUpsTable(c.deferredFollowUps)}` : '';
   return `<div class="ac-card" data-ac="${c.n === null ? 'unspecified' : esc(c.n)}">
 ${head}
@@ -96,30 +120,32 @@ export function renderCloseoutMessage(text: string): string {
   return page('Beadweaver Close-out', `<p class="muted">${esc(text)}</p>`);
 }
 
-/** The close-out page for `bundle` (bw-msxj.2). */
-export function renderCloseoutPanel(bundle: CloseoutBundle): string {
+/** The close-out page for `bundle` (bw-msxj.2); `opts` wires its evidence paths (bw-fwnf). */
+export function renderCloseoutPanel(bundle: CloseoutBundle, opts: CloseoutRenderOptions = {}): string {
   const { epic } = bundle;
+  const p: Paths = { actions: opts.nonce !== undefined, exists: opts.exists, folderExists: opts.folderExists };
   const content = `<header><h1>${esc(epic.id)} ${esc(epic.title)}</h1>
 <p><span class="badge">Close-out review</span><span class="badge">${esc(epic.status)}</span><span class="muted">gathered ${esc(bundle.generatedAt)}</span></p></header>
-${section('Acceptance criteria', bundle.criteria.map(criterionCard).join('\n'))}
-${section('Not mapped to a criterion', bundle.unmapped.length > 0 ? childrenTable(bundle.unmapped) : empty('Every child names a criterion.'))}
+${section('Acceptance criteria', bundle.criteria.map((c) => criterionCard(c, p)).join('\n'))}
+${section('Not mapped to a criterion', bundle.unmapped.length > 0 ? childrenTable(bundle.unmapped, p) : empty('Every child names a criterion.'))}
 ${section('Open follow-ups', bundle.openFollowUps.length > 0 ? followUpsTable(bundle.openFollowUps) : empty('No open follow-ups.'))}
 ${section(
   '(not built) on the spec pages',
   bundle.notBuilt.length > 0
-    ? `<table class="notbuilt"><tr><th>Page</th><th>Line</th></tr>${bundle.notBuilt.map((m) => `<tr><td><code>${esc(`${m.page}:${m.line}`)}</code></td><td>${esc(m.text)}</td></tr>`).join('')}</table>`
+    ? `<table class="notbuilt"><tr><th>Page</th><th>Line</th></tr>${bundle.notBuilt.map((m) => `<tr><td>${pathCode(m.page, `${m.page}:${m.line}`, p)}</td><td>${esc(m.text)}</td></tr>`).join('')}</table>`
     : empty('No (not built) markers on the spec pages the epic names.'),
 )}`;
-  return page(`${epic.id} close-out`, content);
+  return page(`${epic.id} close-out`, content, opts.nonce);
 }
 
-function page(title: string, content: string): string {
+function page(title: string, content: string, nonce?: string): string {
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';${nonce ? ` script-src 'nonce-${esc(nonce)}';` : ''}">
 <title>${esc(title)}</title>
 <style>${STYLE}</style></head>
 <body>
 ${content}
+${nonce ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${FILE_LINK_SCRIPT}${PATH_ACTIONS_SCRIPT}</script>` : ''}
 </body></html>`;
 }
