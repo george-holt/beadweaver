@@ -21,9 +21,6 @@ import { JUMP_R, Jump, computeJumps, pathWithJumps } from './edgeJumps';
 
 export { JUMP_R };
 
-/** Below this many screen pixels of radius a jump reads as noise, not an arc: a level drawn that small omits them. */
-export const MIN_JUMP_SCREEN_R = 3;
-
 /** One polyline as drawn, under a key unique among everything drawn at this level. */
 export interface DrawnPiece {
   key: string;
@@ -87,20 +84,16 @@ function suppressed(j: Jump, s: JumpSuppression): boolean {
 /**
  * Every arc across `pieces` under this view's rules: horizontal runs only, crossings on one run closer than
  * `2*JUMP_R` merged into one wider jump (computeJumps), none within {@link JUMP_R} of the horizontal run's own bend
- * or endpoint, nor of anything in `suppress`. `scale` is screen pixels per layout pixel: none at all when
- * `JUMP_R * scale` is under {@link MIN_JUMP_SCREEN_R} (no level is drawn scaled today -- the view's zoom is
- * semantic, `dependencyViewState.ts` -- so callers pass the default).
+ * or endpoint, nor of anything in `suppress`. Layout geometry only, never the zoom: a crossing jumps at every
+ * scale (bw-trds.4), so where the arcs sit does not change as the view is drawn larger or smaller.
  */
-export function depJumps(pieces: readonly DrawnPiece[], suppress: JumpSuppression = {}, scale = 1): Jump[] {
-  if (JUMP_R * scale < MIN_JUMP_SCREEN_R) {
-    return [];
-  }
+export function depJumps(pieces: readonly DrawnPiece[], suppress: JumpSuppression = {}): Jump[] {
   const routes = new Map(pieces.filter((p) => p.points.length >= 2).map((p): [string, Route] => [p.key, toRoute(p.points)]));
   return computeJumps(routes).filter((j) => j.axis === 'h' && !suppressed(j, suppress));
 }
 
 /** Each piece's path data, keyed like `pieces`, with {@link depJumps}'s arcs bumped into its horizontal runs; a piece with no arc keeps {@link pathFor}'s exact string. */
-export function depPathsWithJumps(pieces: readonly DrawnPiece[], suppress: JumpSuppression = {}, scale = 1): Map<string, string> {
-  const jumps = depJumps(pieces, suppress, scale);
+export function depPathsWithJumps(pieces: readonly DrawnPiece[], suppress: JumpSuppression = {}): Map<string, string> {
+  const jumps = depJumps(pieces, suppress);
   return new Map(pieces.map((p): [string, string] => [p.key, p.points.length >= 2 ? pathWithJumps(p.key, toRoute(p.points), jumps) : pathFor(p.points)]));
 }

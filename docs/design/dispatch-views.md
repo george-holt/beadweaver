@@ -2067,8 +2067,9 @@ end dot or count label), is left plain. Unlike the lanes graph, which hands a cr
 run (bw-gkqm.9), this view never jumps a vertical run. Jumps are computed only against what is drawn: a
 same-group edge's full path, a cross-group edge's two stubs at rest, and its full path once revealed. So
 hovering an end adds that edge's jumps and leaving removes them, and nothing jumps over a hidden line. The zoom
-is semantic (two levels, nothing drawn scaled), so there is no zoom gate. `depJumps` still takes a `scale` and
-omits every jump once `JUMP_R` would be under 3 screen px. **Why the arc:** the human chose it on 2026-10-20 for
+is semantic (two levels, nothing drawn scaled), and the jumps never depend on it: `depJumps` takes no scale and
+has no screen-size threshold, so a crossing's arc sits in the same place at any zoom (bw-trds.4 removed the
+3-screen-px gate, which made crossing locations depend on zoom). **Why the arc:** the human chose it on 2026-10-20 for
 the lanes graph ("line jumps" in Visio, "bridges" in yFiles). It is the convention a reader already knows for
 "these lines cross, they do not join", and with orthogonal routing a plain right-angle crossing reads like a
 T-junction. This view uses the same convention, so the two graphs read alike. Horizontal-only, with a crowded

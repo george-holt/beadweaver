@@ -511,11 +511,6 @@ suite('depGraphEdges: arc jumps where one edge crosses another (bw-gkqm.7)', () 
   test('computed against drawn pieces only: a crossing with a piece not passed in is no jump', () => {
     assert.deepStrictEqual(depJumps([H]), []);
   });
-
-  test('a level drawn so small that JUMP_R is under 3 screen px omits the jumps', () => {
-    assert.deepStrictEqual(depJumps([H, vAt(40)], {}, 0.5), []);
-    assert.strictEqual(depJumps([H, vAt(40)], {}, 0.6).length, 1);
-  });
 });
 
 /** Every arc in rendered markup, as `x0-x1@y`: what the drawn path data carries at each crossing. */
