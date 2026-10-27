@@ -1,0 +1,172 @@
+{
+  "variant": {
+    "layout": "fixture",
+    "gap": 24,
+    "layerGap": 72,
+    "png": true,
+    "router": {}
+  },
+  "fixtures": [
+    {
+      "name": "bw-biggest-cluster",
+      "violations": [],
+      "counts": {
+        "represented": 0,
+        "arrowhead": 0,
+        "approach": 0,
+        "rail-spacing": 0,
+        "clearance": 0
+      },
+      "minClearance": 13,
+      "minShaft": 38,
+      "minRailGap": 18,
+      "stats": {
+        "nodes": 44,
+        "edges": 68,
+        "bundles": 12,
+        "crossings": 36,
+        "detours": 17,
+        "tightened": 9,
+        "stretch": 1.3923999999999999
+      }
+    },
+    {
+      "name": "bw-epic-bw-1wr",
+      "violations": [],
+      "counts": {
+        "represented": 0,
+        "arrowhead": 0,
+        "approach": 0,
+        "rail-spacing": 0,
+        "clearance": 0
+      },
+      "minClearance": 13,
+      "minShaft": 18,
+      "minRailGap": 18,
+      "stats": {
+        "nodes": 19,
+        "edges": 33,
+        "bundles": 3,
+        "crossings": 17,
+        "detours": 6,
+        "tightened": 12,
+        "stretch": 1
+      }
+    },
+    {
+      "name": "bw-epic-bw-hs8",
+      "violations": [],
+      "counts": {
+        "represented": 0,
+        "arrowhead": 0,
+        "approach": 0,
+        "rail-spacing": 0,
+        "clearance": 0
+      },
+      "minClearance": 13,
+      "minShaft": 18,
+      "minRailGap": 18,
+      "stats": {
+        "nodes": 17,
+        "edges": 26,
+        "bundles": 4,
+        "crossings": 9,
+        "detours": 5,
+        "tightened": 6,
+        "stretch": 1
+      }
+    },
+    {
+      "name": "bw-epic-bw-jegk",
+      "violations": [],
+      "counts": {
+        "represented": 0,
+        "arrowhead": 0,
+        "approach": 0,
+        "rail-spacing": 0,
+        "clearance": 0
+      },
+      "minClearance": 13,
+      "minShaft": 18,
+      "minRailGap": null,
+      "stats": {
+        "nodes": 17,
+        "edges": 20,
+        "bundles": 3,
+        "crossings": 13,
+        "detours": 2,
+        "tightened": 4,
+        "stretch": 1
+      }
+    },
+    {
+      "name": "bw-epic-bw-rdcs",
+      "violations": [],
+      "counts": {
+        "represented": 0,
+        "arrowhead": 0,
+        "approach": 0,
+        "rail-spacing": 0,
+        "clearance": 0
+      },
+      "minClearance": 13,
+      "minShaft": 18,
+      "minRailGap": 236,
+      "stats": {
+        "nodes": 19,
+        "edges": 24,
+        "bundles": 5,
+        "crossings": 6,
+        "detours": 3,
+        "tightened": 4,
+        "stretch": 1
+      }
+    },
+    {
+      "name": "bw-epic-bw-zywh",
+      "violations": [],
+      "counts": {
+        "represented": 0,
+        "arrowhead": 0,
+        "approach": 0,
+        "rail-spacing": 0,
+        "clearance": 0
+      },
+      "minClearance": 13,
+      "minShaft": 38,
+      "minRailGap": 18,
+      "stats": {
+        "nodes": 22,
+        "edges": 34,
+        "bundles": 7,
+        "crossings": 13,
+        "detours": 12,
+        "tightened": 5,
+        "stretch": 1.3923999999999999
+      }
+    },
+    {
+      "name": "synthetic-high-fan-in",
+      "violations": [],
+      "counts": {
+        "represented": 0,
+        "arrowhead": 0,
+        "approach": 0,
+        "rail-spacing": 0,
+        "clearance": 0
+      },
+      "minClearance": 30,
+      "minShaft": 56,
+      "minRailGap": 18,
+      "stats": {
+        "nodes": 14,
+        "edges": 20,
+        "bundles": 3,
+        "crossings": 5,
+        "detours": 4,
+        "tightened": 0,
+        "stretch": 1
+      }
+    }
+  ]
+}
