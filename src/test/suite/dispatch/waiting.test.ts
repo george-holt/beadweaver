@@ -42,6 +42,12 @@ function backend(issue: Issue, calls: string[] = []): VerifyBackend {
       calls.push(`meta ${key}`);
       issue.metadata = { ...issue.metadata, [key]: value };
     },
+    async unsetMetadata(_id, key) {
+      calls.push(`unset ${key}`);
+      const rest = { ...issue.metadata };
+      delete rest[key];
+      issue.metadata = rest;
+    },
   };
 }
 

@@ -86,6 +86,11 @@ function fakeBackend(issue: Issue): VerifyBackend {
     async setMetadata(_id, key, value) {
       issue.metadata = { ...issue.metadata, [key]: value };
     },
+    async unsetMetadata(_id, key) {
+      const rest = { ...issue.metadata };
+      delete rest[key];
+      issue.metadata = rest;
+    },
   };
 }
 

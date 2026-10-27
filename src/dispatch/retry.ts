@@ -14,11 +14,13 @@ import {
   META_RETRY_COUNT,
   noSessionMessage,
   META_VERIFY,
+  META_WAITING_REASON,
   waitingLabelOf,
+  waitingReasonOf,
 } from './conventions';
 import { verifyLogPathOf } from './verify';
 
-export type RetryBackend = Pick<IssueBackend, 'show' | 'relabel' | 'setMetadata'>;
+export type RetryBackend = Pick<IssueBackend, 'show' | 'relabel' | 'setMetadata' | 'unsetMetadata'>;
 
 export interface RetryDeps {
   backend: RetryBackend;
@@ -64,21 +66,17 @@ const refuse = (reason: RetryRefusal, message: string): RetryOutcome => ({ retri
 /** A claude session id is a UUID; it goes into a command line, so nothing else is accepted. */
 export const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * Send a failed verify back to the bead's own session, if the budget allows (bw-eptd.4): records the attempt count
- * and a fresh `dispatch_started_at` (so only a handoff written after this counts), relabels `dispatch-waiting` back
- * to `dispatch-running`, then types the failure into the live session -- kept alive after its handoff (bw-eptd.2) --
- * or, when there is none, resumes `dispatch_session` interactively in a hidden terminal in the bead's worktree. The
- * session's next handoff is verified like any other. Any refusal leaves the bead untouched: a spent budget leaves it
- * `dispatch-waiting` with the `waiting_reason` verify wrote (`checks-failed`).
- */
-export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<RetryOutcome> {
-  const issue = await deps.backend.show(id);
-  const meta = issue.metadata ?? {};
-  const from = waitingLabelOf(issue);
-  if (from === undefined || !isFailureWait(issue)) {
-    return refuse('not-failed', `${id} is not waiting on a failed check`);
-  }
+/** What a retry needs once nothing refuses it. */
+interface RetryPlan {
+  meta: Record<string, unknown>;
+  spent: number;
+  session: string;
+  cwd: string;
+  prompt: string;
+}
+
+/** Whether a failed verify of `id` can go back to its session (handoff, budget, session, worktree), and with what prompt. */
+function planRetry(id: string, meta: Record<string, unknown>, deps: RetryDeps): RetryPlan | RetryOutcome {
   const outcome = text(meta.outcome);
   if (outcome === 'blocked' || outcome === 'needs-input') {
     return refuse(outcome === 'blocked' ? 'handoff-blocked' : 'handoff-needs-input', `${id}'s session reported ${outcome}: that goes to the human, not back to the session`);
@@ -98,31 +96,98 @@ export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<Re
   }
   const log = verifyLogPathOf(meta[META_VERIFY]);
   const prompt = `Verification of this bead failed. Fix the failure below in this worktree, commit, and write the handoff again. Failure: ${inert(failureReason(meta[META_VERIFY], meta[META_FAILURE_REASON]))}${log ? ` Full output: ${inert(log)}.` : ''}`;
-  const attempt = spent + 1;
+  return { meta, spent, session, cwd, prompt };
+}
+
+/** The attempt count and a fresh `dispatch_started_at` (so only a handoff written after this counts). */
+async function recordAttempt(id: string, plan: RetryPlan, deps: RetryDeps): Promise<number> {
+  const attempt = plan.spent + 1;
   await deps.backend.setMetadata(id, META_RETRY_COUNT, String(attempt));
   await deps.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString());
+  return attempt;
+}
+
+/** Undo `recordAttempt` for a retry that could not start. */
+async function restoreAttempt(id: string, plan: RetryPlan, deps: RetryDeps): Promise<void> {
+  await deps.backend.setMetadata(id, META_RETRY_COUNT, String(plan.spent));
+  // A stamp the bead did not have before stays: it is overwritten by the next start and means nothing while waiting.
+  const prior = plan.meta[META_DISPATCH_STARTED_AT];
+  if (typeof prior === 'string') {
+    await deps.backend.setMetadata(id, META_DISPATCH_STARTED_AT, prior);
+  }
+}
+
+/** Type the failure into the live session -- kept alive after its handoff (bw-eptd.2) -- or resume it in a hidden terminal. Throws when neither starts. */
+async function startRetry(id: string, plan: RetryPlan, deps: RetryDeps): Promise<'message' | 'resume'> {
+  const typed = await deps.message(id, plan.prompt);
+  if (typed.sent) {
+    return 'message';
+  }
+  // No live interactive session: resume it, flags asked for without a session id like a terminal launch (bw-zfkb.4).
+  deps.openTerminal(id, `claude ${deps.permissionFlags(id)} --resume ${plan.session} "${plan.prompt}"`, plan.cwd);
+  return 'resume';
+}
+
+const startFailed = (id: string, err: unknown): RetryOutcome => refuse('start-failed', `could not resume the session of ${id}: ${err instanceof Error ? err.message : String(err)}`);
+
+/**
+ * Send a failed verify back to the bead's own session while verify still holds it at `dispatch-verifying`
+ * (bw-xncg.3): verify's `sendBack`, asked before it writes any label, so the bead goes straight to `dispatch-running`
+ * on `retried` and to `dispatch-waiting` on a refusal, never both. Checks what `retryFailedVerify` checks, records the
+ * attempt and a fresh `dispatch_started_at`, then types the failure into the live session or resumes it in a hidden
+ * terminal. Writes no label; a start that fails restores the count and the stamp.
+ */
+export async function sendFailedVerifyBack(id: string, deps: RetryDeps): Promise<RetryOutcome> {
+  const plan = planRetry(id, (await deps.backend.show(id)).metadata ?? {}, deps);
+  if ('retried' in plan) {
+    return plan;
+  }
+  const attempt = await recordAttempt(id, plan, deps);
+  try {
+    return { retried: true, attempt, via: await startRetry(id, plan, deps) };
+  } catch (err) {
+    await restoreAttempt(id, plan, deps);
+    return startFailed(id, err);
+  }
+}
+
+/**
+ * Send a bead already waiting on a failed check back to its own session, if the budget allows (bw-eptd.4): records
+ * the attempt, relabels `dispatch-waiting` back to `dispatch-running` and drops its `waiting_reason` (bw-xncg.3), then
+ * types the failure into the live session or resumes `dispatch_session` interactively in a hidden terminal in the
+ * bead's worktree. The session's next handoff is verified like any other. Any refusal leaves the bead untouched: a
+ * spent budget leaves it `dispatch-waiting` with the `waiting_reason` verify wrote (`checks-failed`). A session end's
+ * own verify does not come through here: it asks `sendFailedVerifyBack` before writing a label.
+ */
+export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<RetryOutcome> {
+  const issue = await deps.backend.show(id);
+  if (waitingLabelOf(issue) === undefined || !isFailureWait(issue)) {
+    return refuse('not-failed', `${id} is not waiting on a failed check`);
+  }
+  const plan = planRetry(id, issue.metadata ?? {}, deps);
+  if ('retried' in plan) {
+    return plan;
+  }
+  const reason = waitingReasonOf(issue);
+  const attempt = await recordAttempt(id, plan, deps);
   // One write: never outside a held state, never two labels on a read (bw-yyag). A stray second dispatch-*
   // label is cleared in the same write (bw-rdcs.17).
   await deps.backend.relabel(id, LABEL_RUNNING, (issue.labels ?? []).filter((l) => isDispatchLabel(l) && l !== LABEL_RUNNING));
-  try {
-    const typed = await deps.message(id, prompt);
-    if (typed.sent) {
-      return { retried: true, attempt, via: 'message' };
-    }
-    // No live interactive session: resume it, flags asked for without a session id like a terminal launch (bw-zfkb.4).
-    deps.openTerminal(id, `claude ${deps.permissionFlags(id)} --resume ${session} "${prompt}"`, cwd);
-  } catch (err) {
-    // Back to Waiting on you; its waiting_reason was never cleared (a legacy label comes back as dispatch-waiting).
-    await deps.backend.relabel(id, LABEL_WAITING, [LABEL_RUNNING]);
-    await deps.backend.setMetadata(id, META_RETRY_COUNT, String(spent));
-    // A stamp the bead did not have before stays: it is overwritten by the next start and means nothing while waiting.
-    const prior = meta[META_DISPATCH_STARTED_AT];
-    if (typeof prior === 'string') {
-      await deps.backend.setMetadata(id, META_DISPATCH_STARTED_AT, prior);
-    }
-    return refuse('start-failed', `could not resume the session of ${id}: ${err instanceof Error ? err.message : String(err)}`);
+  // After the label, so dispatch-waiting is never read without its reason; no reason outlives the wait (bw-xncg.3).
+  if (plan.meta[META_WAITING_REASON] !== undefined) {
+    await deps.backend.unsetMetadata(id, META_WAITING_REASON);
   }
-  return { retried: true, attempt, via: 'resume' };
+  try {
+    return { retried: true, attempt, via: await startRetry(id, plan, deps) };
+  } catch (err) {
+    // Back to Waiting on you, its reason first (a legacy label comes back as dispatch-waiting with the reason it implied).
+    if (reason !== undefined) {
+      await deps.backend.setMetadata(id, META_WAITING_REASON, reason);
+    }
+    await deps.backend.relabel(id, LABEL_WAITING, [LABEL_RUNNING]);
+    await restoreAttempt(id, plan, deps);
+    return startFailed(id, err);
+  }
 }
 
 /**

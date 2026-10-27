@@ -33,6 +33,11 @@ suite('verifyFinishedSession', () => {
       async setMetadata(_id, k, v) {
         issue.metadata = { ...issue.metadata, [k]: v };
       },
+      async unsetMetadata(_id, k) {
+        const rest = { ...issue.metadata };
+        delete rest[k];
+        issue.metadata = rest;
+      },
     };
   }
   const ws ={ changedFiles: async () => [], addedLines: async () => [], run: async () => ({ exitCode: 0, output: '' }) };

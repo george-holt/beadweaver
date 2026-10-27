@@ -165,6 +165,11 @@ suite('system events: verify attempts and the state they reach (bw-vayz.3)', () 
       show: async () => JSON.parse(JSON.stringify(i)),
       relabel: async (_id, add, remove) => void (i.labels = [...(i.labels ?? []).filter((x) => x !== add && !remove.includes(x)), add]),
       setMetadata: async (_id, k, v) => void (i.metadata = { ...i.metadata, [k]: v }),
+      unsetMetadata: async (_id, k) => {
+        const rest = { ...i.metadata };
+        delete rest[k];
+        i.metadata = rest;
+      },
     };
   }
 

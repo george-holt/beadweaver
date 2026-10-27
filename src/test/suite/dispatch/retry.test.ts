@@ -48,6 +48,12 @@ function setup(issue: Issue, retries = 1, live = false) {
         log.push(`meta ${k}=${v}`);
         issue.metadata = { ...issue.metadata, [k]: v };
       },
+      async unsetMetadata(_id: string, k: string) {
+        log.push(`unset ${k}`);
+        const rest = { ...issue.metadata };
+        delete rest[k];
+        issue.metadata = rest;
+      },
     },
     async message(id: string, text: string): Promise<MessageResult> {
       if (!live) {
@@ -83,10 +89,10 @@ suite('retryFailedVerify: a live session gets the failure typed in (bw-eptd.4 AC
   test('the count and a fresh start stamp are written, and the bead relabelled, before the message goes in', async () => {
     const { deps, log } = setup(failedBead(), 1, true);
     await retryFailedVerify('bw-a', deps);
-    assert.strictEqual(log.length, 4);
+    assert.strictEqual(log.length, 5);
     assert.match(log[1], /^meta dispatch_started_at=\d{4}-\d\d-\d\dT[\d:.]+Z$/);
     log.splice(1, 1);
-    assert.deepStrictEqual(log, [`meta ${META_RETRY_COUNT}=1`, 'relabel +dispatch-running -dispatch-waiting', 'message']);
+    assert.deepStrictEqual(log, [`meta ${META_RETRY_COUNT}=1`, 'relabel +dispatch-running -dispatch-waiting', `unset ${META_WAITING_REASON}`, 'message']);
   });
 
   test('a live session that cannot take a message (a background process) is resumed in a hidden terminal instead', async () => {
@@ -350,6 +356,28 @@ suite('no human-typed text passes through inert() (bw-gevr, bw-utte AC3)', () =>
     const src = "import { inert, SESSION_ID } from './retry';\nconst said = inert(humanReply);";
     assert.ok(IMPORTS_INERT.test(src));
     assert.deepStrictEqual([...src.matchAll(CALL)].map((m) => m[1]), ['humanReply']);
+  });
+});
+
+suite('retryFailedVerify leaves no stale waiting reason (bw-xncg.3)', () => {
+  test('the bead back on dispatch-running carries no waiting_reason', async () => {
+    const { deps, issue } = setup(failedBead({ meta: { waiting_reason: 'conflict' } }));
+    await retryFailedVerify('bw-a', deps);
+    assert.deepStrictEqual(issue.labels, ['dispatch-running']);
+    assert.strictEqual(issue.metadata?.[META_WAITING_REASON], undefined);
+  });
+
+  test('a retry that cannot start puts the reason back before the label, so dispatch-waiting is never read without it', async () => {
+    const { deps, issue, log } = setup(failedBead({ meta: { waiting_reason: 'conflict' } }));
+    await retryFailedVerify('bw-a', {
+      ...deps,
+      openTerminal: () => {
+        throw new Error('no shell');
+      },
+    });
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
+    assert.strictEqual(issue.metadata?.[META_WAITING_REASON], 'conflict');
+    assert.ok(log.indexOf(`meta ${META_WAITING_REASON}=conflict`) < log.indexOf('relabel +dispatch-waiting -dispatch-running'), log.join(', '));
   });
 });
 

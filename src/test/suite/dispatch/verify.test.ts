@@ -45,6 +45,12 @@ function fakeBackend(issue: Issue, calls: string[] = []): VerifyBackend {
       calls.push(`meta ${key}`);
       issue.metadata = { ...issue.metadata, [key]: value };
     },
+    async unsetMetadata(_id, key) {
+      calls.push(`unset ${key}`);
+      const rest = { ...issue.metadata };
+      delete rest[key];
+      issue.metadata = rest;
+    },
   };
 }
 
@@ -710,5 +716,57 @@ suite('one dispatch-* label per bead after any verify outcome (bw-rdcs.17)', () 
     };
     await verifyBead('bw-x', fakeBackend(issue), ws, CMDS);
     assert.deepStrictEqual(dispatchLabels(issue), ['dispatch-waiting']);
+  });
+});
+
+suite('no stale waiting reason after verify moves a bead off dispatch-waiting (bw-xncg.3)', () => {
+  const FAIL_RUN = { 'npm test': { exitCode: 1, output: '' } };
+
+  test('a pass from an earlier wait reaches dispatch-needs-merge with waiting_reason removed, after the label (a reader of dispatch-waiting always sees why)', async () => {
+    const issue = bead({ waiting_reason: 'conflict' }, { labels: ['dispatch-verifying'] });
+    const calls: string[] = [];
+    const r = await verifyBead('bw-x', fakeBackend(issue, calls), fakeWorkspace(), CMDS);
+    assert.strictEqual(r.label, 'dispatch-needs-merge');
+    assert.deepStrictEqual(issue.labels, ['dispatch-needs-merge']);
+    assert.strictEqual(issue.metadata?.waiting_reason, undefined);
+    assert.ok(calls.indexOf('relabel +dispatch-needs-merge -dispatch-verifying') < calls.indexOf('unset waiting_reason'), calls.join(', '));
+  });
+
+  test('a pass also removes a failure_reason left by an earlier failure, so no old failure outlives it', async () => {
+    const issue = bead({ waiting_reason: 'conflict', failure_reason: 'rebase onto main conflicts in: a.ts' }, { labels: ['dispatch-verifying'] });
+    await verifyBead('bw-x', fakeBackend(issue), fakeWorkspace(), CMDS);
+    assert.strictEqual(issue.metadata?.failure_reason, undefined);
+  });
+
+  test('a failure sent back to its session reaches dispatch-running with the earlier waiting_reason removed', async () => {
+    const issue = bead({ waiting_reason: 'conflict' }, { labels: ['dispatch-verifying'] });
+    const r = await verifyBead('bw-x', fakeBackend(issue), fakeWorkspace({ runs: FAIL_RUN }), { ...CMDS, sendBack: async () => true });
+    assert.strictEqual(r.passed, false);
+    assert.deepStrictEqual(issue.labels, ['dispatch-running']);
+    assert.strictEqual(issue.metadata?.waiting_reason, undefined);
+    assert.match(String(issue.metadata?.failure_reason), /rerun/);
+  });
+
+  test('a failure kept on the human overwrites the earlier waiting_reason with its own', async () => {
+    const issue = bead({ waiting_reason: 'conflict' }, { labels: ['dispatch-verifying'] });
+    await verifyBead('bw-x', fakeBackend(issue), fakeWorkspace({ runs: FAIL_RUN }), { ...CMDS, sendBack: async () => false });
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
+    assert.strictEqual(issue.metadata?.waiting_reason, 'checks-failed');
+  });
+
+  test('a question is never offered to sendBack, and a sendBack that throws still leaves the bead Waiting on you before the error surfaces', async () => {
+    let asked = 0;
+    const q = bead({ outcome: 'needs-input', question: 'which?' }, { labels: ['dispatch-verifying'] });
+    await verifyBead('bw-x', fakeBackend(q), fakeWorkspace(), { ...CMDS, sendBack: async () => (asked++, true) });
+    assert.strictEqual(asked, 0);
+    assert.deepStrictEqual(q.labels, ['dispatch-waiting']);
+
+    const issue = bead({}, { labels: ['dispatch-verifying'] });
+    const boom = async (): Promise<boolean> => {
+      throw new Error('store down');
+    };
+    await assert.rejects(verifyBead('bw-x', fakeBackend(issue), fakeWorkspace({ runs: FAIL_RUN }), { ...CMDS, sendBack: boom }), /store down/);
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
+    assert.strictEqual(issue.metadata?.waiting_reason, 'checks-failed');
   });
 });

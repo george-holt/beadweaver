@@ -15,10 +15,10 @@ import * as path from 'path';
 import { Issue } from '../backend/types';
 import { beadweaverHome } from '../settings/projectSettings';
 import { boundReason, type EventSink } from './events';
-import { isDispatchLabel, isHeld, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, LABEL_WAITING, markWaiting, META_FAILURE_REASON, META_RETRY_COUNT, META_VERIFY, waitingLabelOf } from './conventions';
+import { isDispatchLabel, isHeld, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, LABEL_WAITING, markWaiting, META_FAILURE_REASON, META_RETRY_COUNT, META_VERIFY, META_WAITING_REASON, waitingLabelOf } from './conventions';
 import { META_VERIFY_CLAIM, VERIFY_NOT_STARTED, verifyOwed } from './reconcile';
 import { withoutAsar } from './noAsarFs';
-import { ChangedFile, VerifyBackend, verifyBead, VerifyResult, VerifyWorkspace } from './verify';
+import { ChangedFile, VerifyBackend, verifyBead, VerifyOptions, VerifyResult, VerifyWorkspace } from './verify';
 
 // bw-eptd.9: plain JS (not vscode-aware), same module the suite's own `src/test/suite/index.ts` and
 // `testRuns.ts` use -- every tier/runner's reporter appends one line per run here (bw-auda.5), keyed by
@@ -736,6 +736,9 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
  * this as Verifying (beaker) while the refinery checkout runs. `verifyBead`'s own swap — it adds the
  * result label and removes every *other* `dispatch-*` label it finds — then generically replaces
  * `dispatch-verifying` with the outcome label; it needs no change to do that.
+ *
+ * `sendBack` (bw-xncg.3) is verify's own: asked about a failure before its label is written, so a failure going back
+ * to the session goes `dispatch-verifying` -> `dispatch-running` without showing Waiting on you on the way.
  */
 export async function verifyFinishedSession(
   id: string,
@@ -744,6 +747,7 @@ export async function verifyFinishedSession(
   commands: readonly string[],
   events?: EventSink,
   claim?: VerifyClaim,
+  sendBack?: VerifyOptions['sendBack'],
 ): Promise<VerifyResult | undefined> {
   const issue = await backend.show(id);
   const labels = issue.labels ?? [];
@@ -753,7 +757,7 @@ export async function verifyFinishedSession(
   if (!sessionEnded && !verifying && !verifyOwed(issue)) {
     return undefined;
   }
-  return runVerify(issue, backend, workspaceFor, commands, events, claim);
+  return runVerify(issue, backend, workspaceFor, commands, events, claim, sendBack);
 }
 
 /**
@@ -826,6 +830,7 @@ async function runVerify(
   commands: readonly string[],
   events?: EventSink,
   claim?: VerifyClaim,
+  sendBack?: VerifyOptions['sendBack'],
 ): Promise<VerifyResult> {
   const id = issue.id;
   const labels = issue.labels ?? [];
@@ -848,8 +853,12 @@ async function runVerify(
     if (!labels.includes(LABEL_VERIFYING)) {
       await backend.relabel(id, LABEL_VERIFYING, from);
     }
+    // Off dispatch-waiting, the wait's reason goes too, after the label (bw-xncg.3); a failure writes its own again.
+    if (issue.metadata?.[META_WAITING_REASON] !== undefined) {
+      await backend.unsetMetadata(id, META_WAITING_REASON);
+    }
     try {
-      result = await verifyBead(id, backend, ws, { commands });
+      result = await verifyBead(id, backend, ws, { commands, ...(sendBack ? { sendBack } : {}) });
     } catch (err) {
       // The checks never produced a result (the verify workspace failed to open: a checkout git could not add, a
       // dependency install that threw). A result that landed and failed to read back is not this: the bead has left

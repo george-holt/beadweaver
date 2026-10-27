@@ -10,9 +10,11 @@ import {
   isAnswerReason,
   isDispatchLabel,
   LABEL_NEEDS_MERGE,
+  LABEL_RUNNING,
   LABEL_WAITING,
   META_DISPATCH_STARTED_AT,
   META_EXIT_CODE,
+  META_FAILURE_REASON,
   META_HANDOFF_AT,
   META_RETRY_COUNT,
   META_SESSION_LOG,
@@ -23,7 +25,7 @@ import {
 } from './conventions';
 import { boundReason, type EventSink } from './events';
 
-export type VerifyBackend = Pick<IssueBackend, 'show' | 'relabel' | 'setMetadata'>;
+export type VerifyBackend = Pick<IssueBackend, 'show' | 'relabel' | 'setMetadata' | 'unsetMetadata'>;
 
 export interface ChangedFile {
   path: string;
@@ -78,6 +80,13 @@ export interface VerifyOptions {
   events?: EventSink;
   /** Clock for `CommandRun.durationMs` (bw-ajwn.3); defaults to `Date.now`. */
   now?: () => number;
+  /**
+   * Whether a failed verify goes back to the bead's own session (bw-xncg.3), asked before any label is written so the
+   * bead never shows Waiting on you on the way: offered every failure but a question, once the `verify` record and
+   * `failure_reason` are written. True: the failure is with the session now, and the bead goes straight to
+   * `dispatch-running`. False (or absent): `dispatch-waiting` with its reason.
+   */
+  sendBack?: (result: VerifyResult) => Promise<boolean>;
 }
 
 export interface CommandRun {
@@ -717,7 +726,10 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
 
 /**
  * Run the four checks for `id`, set the resulting `dispatch-*` label, record the result under
- * metadata `verify` and read both back (throws if the store disagrees).
+ * metadata `verify` and read both back (throws if the store disagrees). A failure is recorded in
+ * `failure_reason` too, and, when `opts.sendBack` takes it back to the bead's session, the bead goes
+ * to `dispatch-running` instead of `dispatch-waiting` (bw-xncg.3). Off `dispatch-waiting`, no
+ * `waiting_reason` is left behind.
  */
 export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyWorkspace, opts: VerifyOptions): Promise<VerifyResult> {
   const issue = await backend.show(id);
@@ -725,22 +737,50 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
 
   const record = JSON.stringify({ ...result, at: new Date().toISOString() });
   await backend.setMetadata(id, META_VERIFY, record);
+  const failure = !result.passed && !isAnswerReason(result.waitingReason);
+  if (failure && result.reason) {
+    await backend.setMetadata(id, META_FAILURE_REASON, result.reason);
+  }
+  // Decided before any label is written (bw-xncg.3): a failure going back to its session never shows Waiting on you.
+  // A sendBack that throws leaves the bead Waiting on you, and the error is raised once that label is read back.
+  let sentBack = false;
+  let sendBackError: unknown;
+  if (failure && opts.sendBack) {
+    try {
+      sentBack = await opts.sendBack(result);
+    } catch (err) {
+      sendBackError = err;
+    }
+  }
+  const label = sentBack ? LABEL_RUNNING : result.label;
+  const waitingReason = label === LABEL_WAITING ? result.waitingReason : undefined;
   // One write that adds the result and removes every other dispatch-* label: never outside a held state, and
   // never two labels on a read in between (bw-yyag). The labels are read again here, not taken from the
   // snapshot above: the checks take minutes, and an overlapping verify or retry may have relabelled the bead
   // meanwhile (a stale snapshot left a failure label beside dispatch-retrying, bw-rdcs.17).
-  const labels = (await backend.show(id)).labels ?? [];
-  if (result.waitingReason !== undefined) {
+  const current = await backend.show(id);
+  const labels = current.labels ?? [];
+  if (waitingReason !== undefined) {
     // Before the label (bw-eptd.3): a reader that sees dispatch-waiting always sees why.
-    await backend.setMetadata(id, META_WAITING_REASON, result.waitingReason);
+    await backend.setMetadata(id, META_WAITING_REASON, waitingReason);
   }
-  await backend.relabel(id, result.label, labels.filter((x) => isDispatchLabel(x) && x !== result.label));
+  await backend.relabel(id, label, labels.filter((x) => isDispatchLabel(x) && x !== label));
+  // After the label, for the same reason: off dispatch-waiting, an old reason must not outlive the wait (bw-xncg.3).
+  const stale = [...(label !== LABEL_WAITING ? [META_WAITING_REASON] : []), ...(result.passed ? [META_FAILURE_REASON] : [])];
+  for (const key of stale) {
+    if (current.metadata?.[key] !== undefined) {
+      await backend.unsetMetadata(id, key);
+    }
+  }
 
   const back = await backend.show(id);
   const dispatch = (back.labels ?? []).filter(isDispatchLabel);
-  const reasonBack = result.waitingReason === undefined || back.metadata?.[META_WAITING_REASON] === result.waitingReason;
-  if (back.metadata?.[META_VERIFY] !== record || dispatch.length !== 1 || dispatch[0] !== result.label || !reasonBack) {
-    throw new Error(`verify result for ${id} did not read back: labels [${dispatch.join(', ')}], expected ${result.label}${result.waitingReason ? ` (${result.waitingReason})` : ''}`);
+  const reasonBack = back.metadata?.[META_WAITING_REASON] === waitingReason;
+  if (back.metadata?.[META_VERIFY] !== record || dispatch.length !== 1 || dispatch[0] !== label || !reasonBack) {
+    throw new Error(`verify result for ${id} did not read back: labels [${dispatch.join(', ')}], expected ${label}${waitingReason ? ` (${waitingReason})` : ''}`);
+  }
+  if (sendBackError !== undefined) {
+    throw sendBackError;
   }
   return result;
 }

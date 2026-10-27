@@ -350,6 +350,12 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + SessionEn
     assert.match(resumed.sent[0], new RegExp(`^claude .*--resume ${session} "Verification of this bead failed`));
     assert.strictEqual(rig.registry.isLive(id), true);
 
+    // The bead reaches dispatch-running before the first session end's chain finishes (its events are written after
+    // the label, bw-xncg.3); a real resumed session runs for minutes, so only end it once that chain is done.
+    const deadline = Date.now() + 60000;
+    while (rig.chain.isInFlight(id) && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
     rig.window.close(resumed);
     const issue = await waitUntilIssue(backend, id, (i) => settled(i, LABEL_WAITING), 60000, 'spend its one retry and wait on the human');
     assert.strictEqual(issue.metadata?.[META_WAITING_REASON], 'checks-failed');

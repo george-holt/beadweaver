@@ -1,7 +1,7 @@
 /**
  * The session-end chain (bw-auda.3): verify a dispatched session once it ends, retry a failed verify in the
  * same session, and push + record its exit first when the end was a real process exit. Composed here, free of
- * `vscode`, from pieces that were already vscode-free (finishSession, verifyFinishedSession, retryFailedVerify,
+ * `vscode`, from pieces that were already vscode-free (finishSession, verifyFinishedSession, sendFailedVerifyBack,
  * gitVerifyWorkspace, gitBeadWorkspaces); extension.ts wires it to VS Code config reads and notifications, and
  * drives it from the session registry's `onSessionEnded`. Previously this composition lived only in
  * extension.ts (which imports `vscode`), so it could be exercised only by launching a real window; moving it
@@ -16,7 +16,7 @@ import { isHeld, LABEL_WAITING, META_DISPATCH_USAGE, META_EXIT_CODE, META_PUSHED
 import type { EventSink } from './events';
 import { sessionCommandOverride, SettingReader, verifyRetries } from './preferences';
 import { InFlightGuard } from './reconciler';
-import { retryFailedVerify } from './retry';
+import { RetryOutcome, sendFailedVerifyBack } from './retry';
 import { finishSession } from './sessionExit';
 import type { SessionExit } from './sessions';
 import type { VerifyWorkspace } from './verify';
@@ -91,19 +91,23 @@ export class SessionEndChain {
       if (isHeld(await backend.show(id))) {
         return;
       }
-      const r = await verifyFinishedSession(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events, this.deps.verifyClaim?.());
+      // A failed verify goes back to the same session first (bw-rdcs.5), decided before verify writes its label so the
+      // bead never shows Waiting on you on the way (bw-xncg.3); a custom session command cannot be resumed, so it gets none.
+      // One that could not start (bw-xncg.2) never reaches verifyBead, so it is never asked: it checked nothing the session could fix.
+      const sent: { retry?: RetryOutcome } = {};
+      const sendBack = async (): Promise<boolean> => {
+        sent.retry = await sendFailedVerifyBack(id, {
+          backend,
+          message: (i, text) => this.deps.message(i, text),
+          openTerminal: (i, command, cwd) => this.deps.openTerminal(i, command, cwd),
+          retries: () => (sessionCommandOverride(this.deps.read) === undefined ? verifyRetries(this.deps.read) : 0),
+          permissionFlags: (beadId) => this.deps.permissionFlags(beadId),
+        });
+        return sent.retry.retried;
+      };
+      const r = await verifyFinishedSession(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events, this.deps.verifyClaim?.(), sendBack);
       if (r) {
-        // A failed verify goes back to the same session first (bw-rdcs.5); a custom session command cannot be resumed, so it gets none.
-        // One that could not start (bw-xncg.2) checked nothing the session could fix.
-        const retry = r.passed || r.notStarted
-          ? undefined
-          : await retryFailedVerify(id, {
-              backend,
-              message: (i, text) => this.deps.message(i, text),
-              openTerminal: (i, command, cwd) => this.deps.openTerminal(i, command, cwd),
-              retries: () => (sessionCommandOverride(this.deps.read) === undefined ? verifyRetries(this.deps.read) : 0),
-              permissionFlags: (beadId) => this.deps.permissionFlags(beadId),
-            });
+        const retry = sent.retry;
         // verifyFinishedSession stamps needs-merge and a question; a failure is a state only once it is not sent back for a retry.
         if (!r.passed && r.label === LABEL_WAITING && r.waitingReason !== 'question' && !retry?.retried) {
           await this.deps.events.record(id, { kind: 'state', to: 'failed' });
