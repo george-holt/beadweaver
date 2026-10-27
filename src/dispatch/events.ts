@@ -55,7 +55,7 @@ export type BeadEvent =
    * `REASON_MAX_LENGTH`; the full text (if longer) lives in `failure_reason` metadata or a verify log,
    * not here. Absent for every other `to`, including `parked` (bw-eptd.9: the `main` sha is `parked_on` metadata). */
   | { kind: 'state'; to: StateEventTo; reason?: string }
-  /** A stale or missing `node_modules` was repaired with `npm ci` (bw-ayun); `ok: false` means the install itself failed. */
+  /** A stale or missing `node_modules` was repaired with `npm ci` (bw-ayun), or, for a session, by linking the main checkout's matching one (bw-esxq); `ok: false` means the install itself failed. */
   | { kind: 'dependency-repair'; context: 'verify' | 'session'; ok: boolean; detail: string }
   /** Read only since bw-eptd.8, for older logs: bw-hvjk's resolver auto-resolved a rebase conflict in `files` before landing. Never written. */
   | { kind: 'conflict-resolved'; files: string[] }

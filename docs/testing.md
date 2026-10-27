@@ -1262,9 +1262,13 @@ same from any terminal. Confirm which code loaded: the Extension Host log says
 
 A worktree made with `git worktree add` has no `node_modules`. A dispatched session's worktree is repaired
 before the session starts: `ensureWorktreeDependencies` ([src/dispatch/verifyWorkspace.ts](../src/dispatch/verifyWorkspace.ts))
-runs `npm ci` there unless its `node_modules/.package-lock.json` matches its `package-lock.json` (bw-ayun). For a
-worktree you made by hand, either run `npm ci` in it (~0.8 GB of its own copy, bw-esxq) or junction the main
-checkout's install, which costs nothing but is only as good as that install:
+leaves it alone when its `node_modules/.package-lock.json` matches its `package-lock.json` (bw-ayun); otherwise, when
+the **main checkout's** install matches the worktree's lockfile (same install record, and `.bin` present when the
+lockfile declares any bins), it replaces the worktree's `node_modules` with a junction to it (bw-esxq) and only when
+neither matches -- the bead changed `package-lock.json` -- runs `npm ci` for a copy of its own, unlinking any old
+junction first so the install cannot empty the main checkout's through it. The event log's `dependency-repair`
+detail says which happened. For a worktree you made by hand, either run `npm ci` in it (~0.8 GB of its own copy) or
+junction the main checkout's install, which costs nothing but is only as good as that install:
 
 ```powershell
 New-Item -ItemType Junction -Path node_modules -Target ~\source\beadweaver\node_modules

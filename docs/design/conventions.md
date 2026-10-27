@@ -908,8 +908,14 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
     temporary checkout — right before `launch`, `resume`, `relaunch` and the queue's own `startQueued` start the
     session command (`Launcher`'s injected `dependencyRepair`, `ensureWorktreeDependencies` in
     `verifyWorkspace.ts`): if the worktree's `node_modules` does not match its own `package-lock.json` (including
-    having none), `npm ci` runs there first, so the agent's session starts against dependencies that actually
-    match instead of chasing a phantom build failure. A repair is recorded as a `dependency-repair` event
+    having none), it is repaired first, so the agent's session starts against dependencies that actually
+    match instead of chasing a phantom build failure. **Link before copy (bw-esxq):** when the main checkout's
+    `node_modules` matches the worktree's lockfile, the worktree's is replaced by a junction to it; only when it
+    does not (the bead changed the lockfile) does `npm ci` run there, after unlinking any earlier junction so the
+    install cannot empty the main checkout's through it. Why: each worktree's own install cost ~0.8 GB (35 of 43
+    worktrees had one on 2026-10-20), so parked and leaked worktrees filled the disk. A match also requires
+    `node_modules/.bin` when the lockfile declares any bins, since an install record survives a lost `.bin`
+    (bw-eybk). A repair is recorded as a `dependency-repair` event
     (`context: "session"`); the preflight is best-effort and never blocks the session it was meant to help, even
     if it throws.
 - **The fresh-handoff rule (bw-eptd.6, the epic's Simplification B).** Verify follows a fact, not a label

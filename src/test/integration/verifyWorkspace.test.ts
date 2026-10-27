@@ -651,4 +651,112 @@ suite('ensureWorktreeDependencies (bw-ayun: launch/resume preflight, real git)',
     commit('no package files at all');
     assert.deepStrictEqual(await ensureWorktreeDependencies(dir), { repaired: false, ok: true });
   });
+
+  /** A linked bead worktree of `dir` (the main checkout) on its own branch; removed by the caller. */
+  function beadWorktree(): string {
+    const wt = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bw-deps-wt-')), 'wt');
+    git('worktree', 'add', '-q', '-b', 'bead/bw-y', wt);
+    return wt;
+  }
+
+  function removeWorktree(wt: string): void {
+    const nm = path.join(wt, 'node_modules');
+    if (fs.existsSync(nm) && fs.lstatSync(nm).isSymbolicLink()) {
+      fs.unlinkSync(nm); // never recurse through the link into the main checkout's node_modules
+    }
+    git('worktree', 'remove', '--force', wt);
+  }
+
+  test("AC1 (bw-esxq): a worktree whose lockfile matches the main checkout's installed node_modules gets a link to it, not a copy", async () => {
+    write('package.json', JSON.stringify({ name: 'x', version: '1.0.0', dependencies: { dep: 'file:./vendor/dep' } }) + '\n');
+    write('package-lock.json', lockfileFor(['dep']));
+    commit('add package files');
+    write('node_modules/.package-lock.json', installedPackageLockFor(['dep'])); // main checkout, installed
+    write('node_modules/dep/index.js', "module.exports = 'main';\n");
+    const wt = beadWorktree();
+    try {
+      const repair = await ensureWorktreeDependencies(wt);
+      assert.strictEqual(repair.repaired, true);
+      assert.strictEqual(repair.ok, true);
+      assert.match(repair.detail ?? '', /linked the main checkout's node_modules/);
+      const nm = path.join(wt, 'node_modules');
+      assert.ok(fs.lstatSync(nm).isSymbolicLink(), 'node_modules is a link');
+      assert.strictEqual(fs.realpathSync(nm), fs.realpathSync(path.join(dir, 'node_modules')));
+      assert.strictEqual(fs.readFileSync(path.join(nm, 'dep', 'index.js'), 'utf8'), "module.exports = 'main';\n");
+      // a second preflight finds the link already matching and leaves it alone
+      assert.deepStrictEqual(await ensureWorktreeDependencies(wt), { repaired: false, ok: true });
+    } finally {
+      removeWorktree(wt);
+    }
+  });
+
+  test('AC1 (bw-esxq): a stale copy in the worktree is replaced by the link when main matches', async () => {
+    write('package.json', JSON.stringify({ name: 'x', version: '1.0.0', dependencies: { dep: 'file:./vendor/dep' } }) + '\n');
+    write('package-lock.json', lockfileFor(['dep']));
+    commit('add package files');
+    write('node_modules/.package-lock.json', installedPackageLockFor(['dep']));
+    write('node_modules/dep/index.js', "module.exports = 'main';\n");
+    const wt = beadWorktree();
+    try {
+      fs.mkdirSync(path.join(wt, 'node_modules', 'dep'), { recursive: true });
+      fs.writeFileSync(path.join(wt, 'node_modules', '.package-lock.json'), JSON.stringify({ packages: {} }));
+      fs.writeFileSync(path.join(wt, 'node_modules', 'dep', 'index.js'), "module.exports = 'stale';\n");
+      const repair = await ensureWorktreeDependencies(wt);
+      assert.match(repair.detail ?? '', /linked the main checkout's node_modules/);
+      assert.ok(fs.lstatSync(path.join(wt, 'node_modules')).isSymbolicLink());
+      assert.strictEqual(fs.readFileSync(path.join(wt, 'node_modules', 'dep', 'index.js'), 'utf8'), "module.exports = 'main';\n");
+    } finally {
+      removeWorktree(wt);
+    }
+  });
+
+  test("AC1 (bw-esxq): a worktree whose lockfile differs from what main installed gets its own npm ci; a stale link is unlinked first, main's node_modules untouched", async () => {
+    write('vendor/dep/package.json', JSON.stringify({ name: 'dep', version: '1.0.0' }) + '\n');
+    write('vendor/dep/index.js', "module.exports = 'fresh';\n");
+    write('package.json', JSON.stringify({ name: 'x', version: '1.0.0', dependencies: {} }) + '\n');
+    write('package-lock.json', lockfileFor([]));
+    commit('add package files');
+    write('node_modules/.package-lock.json', installedPackageLockFor([])); // main installed with no dependencies
+    write('node_modules/keep.txt', 'main\n');
+    const wt = beadWorktree();
+    try {
+      // the bead adds a dependency main's install lacks
+      fs.writeFileSync(path.join(wt, 'package.json'), JSON.stringify({ name: 'x', version: '1.0.0', dependencies: { dep: 'file:./vendor/dep' } }) + '\n');
+      fs.writeFileSync(path.join(wt, 'package-lock.json'), lockfileFor(['dep']));
+      // left over from an earlier preflight: a link to main's node_modules, now stale
+      fs.symlinkSync(path.join(dir, 'node_modules'), path.join(wt, 'node_modules'), 'junction');
+      const repair = await ensureWorktreeDependencies(wt);
+      assert.deepStrictEqual(repair, { repaired: true, ok: true, detail: 'node_modules did not match package-lock.json; ran npm ci' });
+      assert.ok(!fs.lstatSync(path.join(wt, 'node_modules')).isSymbolicLink(), 'the worktree installed its own');
+      assert.strictEqual(fs.readFileSync(path.join(wt, 'node_modules', 'dep', 'index.js'), 'utf8'), "module.exports = 'fresh';\n");
+      assert.strictEqual(fs.readFileSync(path.join(dir, 'node_modules', 'keep.txt'), 'utf8'), 'main\n', "npm ci reached through the link into main's node_modules");
+      assert.ok(!fs.existsSync(path.join(dir, 'node_modules', 'dep')));
+    } finally {
+      removeWorktree(wt);
+    }
+  });
+
+  test('a main install missing node_modules/.bin when the lockfile declares bins does not count as matching (bw-eybk)', async () => {
+    const lock = JSON.parse(lockfileFor(['dep']));
+    lock.packages['vendor/dep'].bin = { dep: 'cli.js' };
+    write('package.json', JSON.stringify({ name: 'x', version: '1.0.0', dependencies: { dep: 'file:./vendor/dep' } }) + '\n');
+    write('package-lock.json', JSON.stringify(lock));
+    commit('add package files');
+    const installed = JSON.parse(installedPackageLockFor(['dep']));
+    installed.packages['vendor/dep'].bin = { dep: 'cli.js' };
+    write('node_modules/.package-lock.json', JSON.stringify(installed)); // no node_modules/.bin
+    write('vendor/dep/package.json', JSON.stringify({ name: 'dep', version: '1.0.0', bin: { dep: 'cli.js' } }) + '\n');
+    write('vendor/dep/cli.js', '#!/usr/bin/env node\n');
+    const wt = beadWorktree();
+    try {
+      fs.mkdirSync(path.join(wt, 'vendor', 'dep'), { recursive: true });
+      fs.copyFileSync(path.join(dir, 'vendor/dep/package.json'), path.join(wt, 'vendor/dep/package.json'));
+      fs.copyFileSync(path.join(dir, 'vendor/dep/cli.js'), path.join(wt, 'vendor/dep/cli.js'));
+      const repair = await ensureWorktreeDependencies(wt);
+      assert.doesNotMatch(repair.detail ?? '', /linked/);
+      assert.ok(!fs.lstatSync(path.join(wt, 'node_modules')).isSymbolicLink());
+    } finally {
+      removeWorktree(wt);
+    }
+  });
 });

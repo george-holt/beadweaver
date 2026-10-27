@@ -299,6 +299,7 @@ async function nodeModulesMatchesLockfile(nmDir: string, lockfile: LockfileJson)
   if (!installed?.packages || !lockfile.packages) {
     return false;
   }
+  let declaresBins = false;
   for (const [key, entry] of Object.entries(lockfile.packages)) {
     if (key === '') {
       continue;
@@ -309,8 +310,18 @@ async function nodeModulesMatchesLockfile(nmDir: string, lockfile: LockfileJson)
     if (!deepEqual(installed.packages[key], entry)) {
       return false;
     }
+    declaresBins ||= !!entry && typeof entry === 'object' && 'bin' in entry;
   }
-  return true;
+  // bw-eybk: an install whose .bin was lost cannot run npm scripts, whatever its install record says.
+  return !declaresBins || (await isDirectory(path.join(nmDir, '.bin')));
+}
+
+async function isDirectory(p: string): Promise<boolean> {
+  try {
+    return (await fs.stat(p)).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 /** The first candidate `node_modules` (worktree's own, then the main checkout's) that matches `lockfile`; `undefined` if none does. */
@@ -326,6 +337,46 @@ async function matchingDependencyDir(worktree: string, lockfile: LockfileJson): 
     }
   }
   return undefined;
+}
+
+/** The main checkout's `node_modules` (real path) if `worktree` is a linked worktree and it matches `lockfile` (bw-esxq). */
+async function matchingMainDependencyDir(worktree: string, lockfile: LockfileJson): Promise<string | undefined> {
+  const [own, ...others] = await candidateTops(worktree);
+  for (const top of others) {
+    const same = process.platform === 'win32' ? (a: string, b: string) => a.toLowerCase() === b.toLowerCase() : (a: string, b: string) => a === b;
+    if (same(path.resolve(top), path.resolve(own))) {
+      continue;
+    }
+    try {
+      const nm = await fs.realpath(path.join(top, 'node_modules'));
+      if (await nodeModulesMatchesLockfile(nm, lockfile)) {
+        return nm;
+      }
+    } catch {
+      // not here
+    }
+  }
+  return undefined;
+}
+
+/** Removes `nm` if it is a link (the link only, never its target); true when it was one. */
+async function unlinkIfLink(nm: string): Promise<boolean> {
+  try {
+    if (!(await fs.lstat(nm)).isSymbolicLink()) {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+  await fs.rmdir(nm).catch(() => fs.unlink(nm));
+  return true;
+}
+
+/** Removes a worktree's own `node_modules`, whether a link (unlinked, target untouched) or a real install. */
+async function removeNodeModules(nm: string): Promise<void> {
+  if (!(await unlinkIfLink(nm))) {
+    await withoutAsar(() => fs.rm(nm, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  }
 }
 
 function tailOf(output: string, max = 2000): string {
@@ -381,7 +432,7 @@ export async function verifyLogDir(cwd: string, id: string): Promise<string> {
 }
 
 export interface DependencyRepairResult {
-  /** Whether `npm ci` was run (no candidate `node_modules` matched the lockfile, or none existed). */
+  /** Whether anything was done: the main checkout's matching `node_modules` linked in (bw-esxq), or `npm ci` run. */
   repaired: boolean;
   /** False only when `repaired` and the install itself failed. */
   ok: boolean;
@@ -394,15 +445,31 @@ export interface DependencyRepairResult {
  * (bw-ayun): a worktree whose `bd-claim` created it before `main` gained a dependency — or that has none installed
  * at all — is repaired before its session starts, instead of producing a build failure nobody can see. A repo with
  * no lockfile has nothing to check.
+ *
+ * bw-esxq: when the main checkout's `node_modules` matches the worktree's lockfile, the worktree gets a junction to
+ * it rather than its own ~0.8 GB install; only a lockfile main's install does not match gets `npm ci`. A link left
+ * from an earlier preflight is unlinked before `npm ci`, which would otherwise empty main's `node_modules` through it.
  */
 export async function ensureWorktreeDependencies(worktree: string, timeoutMs: number = DEFAULT_TIMEOUT_MS): Promise<DependencyRepairResult> {
   const lockfile = await readJsonFile(path.join(worktree, 'package-lock.json'));
   if (!lockfile) {
     return { repaired: false, ok: true };
   }
-  if (await nodeModulesMatchesLockfile(path.join(worktree, 'node_modules'), lockfile)) {
+  const own = path.join(worktree, 'node_modules');
+  if (await nodeModulesMatchesLockfile(own, lockfile)) {
     return { repaired: false, ok: true };
   }
+  const shared = await matchingMainDependencyDir(worktree, lockfile);
+  if (shared !== undefined) {
+    try {
+      await removeNodeModules(own);
+      await fs.symlink(shared, own, 'junction');
+      return { repaired: true, ok: true, detail: `node_modules did not match package-lock.json; linked the main checkout's node_modules (${shared})` };
+    } catch {
+      // could not replace or link (a locked file, say): install a copy instead
+    }
+  }
+  await unlinkIfLink(own);
   const { exitCode, output } = await runCommand('npm ci', worktree, timeoutMs);
   return exitCode === 0
     ? { repaired: true, ok: true, detail: 'node_modules did not match package-lock.json; ran npm ci' }
