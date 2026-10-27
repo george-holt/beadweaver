@@ -1,0 +1,74 @@
+{
+  "barBefore": "Dispatch state bar: 0 needs you, 0 system working, 0 queued, 0 yours, 2 ready, 1 blocked, 0 needs planning",
+  "barSlung": "Dispatch state bar: 0 needs you, 2 system working, 0 queued, 0 yours, 0 ready, 1 blocked, 0 needs planning",
+  "hiddenSessions": 2,
+  "activeBeadsSlung": "Working (2)\ndemo-farewell.1 Add a farewell functionIn session · session live\ndemo-farewell.3 Show goodbye in the READMEIn session · session live\nWaiting on you (0)\nAnswer (0)\nReady to merge (0)\nCheck on it (0)\nTidy up (0)\nDone (0)",
+  "waitingOnYou": "Working (1)\ndemo-farewell.3 Show goodbye in the READMEIn session · session live\nWaiting on you (1)\nAnswer (1)\ndemo-farewell.1 Add a farewell functionP2\nReady to merge (0)\nCheck on it (0)\nTidy up (0)\nDone (0)",
+  "sessionQuestion": "\n  1. Just goodbye\n     farewell(\"Ada\") is always \"Goodbye, Ada!\", as the criteria say.\n  2. Good evening after 6pm\n     Depends on the clock, so its test has to fix the time.\n\n  Type a number (1-2) and press Enter:\n ",
+  "answered": "[scripted session 2026-10-27T15:54:07.752Z] the human answered in the terminal: Just goodbye",
+  "verifyChecks": [
+    "handoff ok",
+    "acceptance ok",
+    "rebase ok",
+    "rerun ok",
+    "test-integrity ok"
+  ],
+  "verifyLog": "$ node \"~/source/beadweaver/.beads/worktrees/bw-zdzd.5/scripts/demo/dale/section3.js\" check\ntest_farewell: no farewell.py in this change, nothing to run\n0 failed\n\n[exit 0, 63 ms]\n\n",
+  "decisionScreen": "demo-farewell.3 Show goodbye in the README\n\nReady to mergeP2\n\nCustomer value\n\npeople who run greet to welcome a visitor have no way to see them off -- the app only says hello, so every goodbye is typed by hand.\n\nDemo\n#2 [review] the README reads well to someone who has never run greet: scripted/demo-farewell.3.md: read it and judge whether it satisfies the criterion\nChecks\n\nVerified: handoff, evidence, rebase, rerun, integrity (5 of 5)\n\nCommand\tExit\tPassing\tFailing\tDuration\nnode \"~/source/beadweaver/.beads/worktrees/bw-zdzd.5/scripts/demo/dale/section3.js\" check\t0\t\t0\t0s\nBill\nWall-clock\n0m\nRetries\n0\nHuman interactions\n0\nCost\n$1.37\nTokens\n459,570\nWhy\n\nNo explanation yet.\n\nExplain the cost\n\nNo per-call cost data available.\n\nAcceptance criteria\n#2 [review]\n[review] the README reads well to someone who has never run greet\nfor your review\n unsatisfied\n\nscripted demo session (no real evidence)\n\nscripted/demo-farewell.3.md: read it and judge whether it satisfies the criterion\n\n#1\nREADME.md has a \"Saying goodbye\" section showing `python greet.py --bye Ada`\nmet\n\nscripted demo session (no real evidence)\n\npython greet.py --bye Ada exit 0\n\nDecide\n\nExperience rating (optional, one click, never blocks Merge):  1  2  3  4  5\n\n \n\nMerge Reject with reason... Accept and defer",
+  "billCost": "$1.37",
+  "decisionButtons": [
+    "Merge",
+    "Reject with reason...",
+    "Accept and defer"
+  ],
+  "mergePresses": 1,
+  "mergedCommit": "1f4a3f04daa6ca572e120d3ca9b5e546f6093af1",
+  "activeBeadsMerged": "Working (1)\ndemo-farewell.1 Add a farewell functionIn session · session live\nWaiting on you (0)\nAnswer (0)\nReady to merge (0)\nCheck on it (0)\nTidy up (0)\nDone (4h)\ndemo-farewell.3 Show goodbye in the READMEClosed now · unblocked 0",
+  "cleanupPendingAfterMerge": true,
+  "cleanupWaitMs": 3288,
+  "barClose": "Dispatch state bar: 0 needs you, 1 system working, 0 queued, 0 yours, 0 ready, 1 blocked, 0 needs planning",
+  "activeBeadsClose": "Working (1)\ndemo-farewell.1 Add a farewell functionIn session · session live\nWaiting on you (0)\nAnswer (0)\nReady to merge (0)\nCheck on it (0)\nTidy up (0)\nDone (4h)\ndemo-farewell.3 Show goodbye in the READMEClosed now · unblocked 0",
+  "events": [
+    {
+      "t": 2.176,
+      "kind": "dispatched",
+      "beadId": "demo-farewell.1"
+    },
+    {
+      "t": 2.176,
+      "kind": "running",
+      "beadId": "demo-farewell.1"
+    },
+    {
+      "t": 9.215,
+      "kind": "dispatched",
+      "beadId": "demo-farewell.3"
+    },
+    {
+      "t": 9.215,
+      "kind": "running",
+      "beadId": "demo-farewell.3"
+    },
+    {
+      "t": 57.228,
+      "kind": "verify-pass",
+      "beadId": "demo-farewell.3"
+    },
+    {
+      "t": 103.598,
+      "kind": "merged",
+      "beadId": "demo-farewell.3"
+    }
+  ],
+  "clicksFile": "~\\source\\beadweaver\\.beads\\worktrees\\bw-zdzd.5\\docs\\demos\\bw-zdzd.5\\clicks.json",
+  "notices": [
+    "demo-farewell.1 is waiting on you",
+    "demo-farewell.3: dispatch-needs-merge",
+    "demo-farewell.3 Show goodbye in the README: waiting on you · ready to merge",
+    "demo-farewell.3 queued for merge.",
+    "demo-farewell.3: merged in 1f4a3f04daa6ca572e120d3ca9b5e546f6093af1, but cleanup did not finish: git worktree failed: error: failed to delete '~/AppData/Local/Temp/bw-demo-57b3bd8d/bw-demo/.beads/worktrees/demo-farewell.3': Permission denied"
+  ],
+  "warnings": [
+    "Before Beadweaver starts its first AI session"
+  ]
+}

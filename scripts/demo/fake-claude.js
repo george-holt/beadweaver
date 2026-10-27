@@ -36,7 +36,13 @@ const list = (v) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
  *   BW_FAKE_LIVE_ASK=id,...            the launch first raises BW_FAKE_LIVE_ASK_INPUT (an AskUserQuestion input, JSON)
  *                                        as tool_use_id BW_FAKE_LIVE_ASK_ID through the real ask MCP server its
  *                                        --mcp-config names, and waits live for the answer (bw-dbjw.6)
+ *   BW_FAKE_TERMINAL_ASK=id,...        the launch works BW_FAKE_TERMINAL_ASK_AFTER seconds, then asks
+ *                                        BW_FAKE_TERMINAL_ASK_INPUT (an AskUserQuestion input, JSON) in its own terminal,
+ *                                        as a Lite session does since bw-eptd.7, its Claude Code session file under
+ *                                        CLAUDE_CONFIG_DIR saying waiting until a number is typed (terminal-ask.js, bw-zdzd.5)
  *   BW_FAKE_OUTPUT={"id":{file,content}} what the session commits (fake-session.js sessionOutput)
+ *   BW_FAKE_STAYS=id,...               the launch stays alive after its handoff, as an interactive claude idles at its
+ *                                        prompt, until the cockpit closes its terminal on landing the bead (bw-zdzd.5)
  */
 function plan(args, env, cwd) {
   const prompt = args[args.length - 1] ?? '';
@@ -61,7 +67,14 @@ function plan(args, env, cwd) {
     if (!env.BW_FAKE_LIVE_ASK_INPUT) throw new Error(`fake claude: BW_FAKE_LIVE_ASK names ${id} but BW_FAKE_LIVE_ASK_INPUT is not set`);
     liveAsk = { input: JSON.parse(env.BW_FAKE_LIVE_ASK_INPUT), toolUseId: env.BW_FAKE_LIVE_ASK_ID || `toolu_fake_${id}` };
   }
-  return { argv, ...(resume ? { revision: prompt } : {}), ...(liveAsk ? { liveAsk } : {}) };
+  let terminalAsk;
+  if (!resume && list(env.BW_FAKE_TERMINAL_ASK).includes(id)) {
+    if (!env.BW_FAKE_TERMINAL_ASK_INPUT) throw new Error(`fake claude: BW_FAKE_TERMINAL_ASK names ${id} but BW_FAKE_TERMINAL_ASK_INPUT is not set`);
+    if (!env.CLAUDE_CONFIG_DIR) throw new Error('fake claude: BW_FAKE_TERMINAL_ASK writes a Claude Code session file: set CLAUDE_CONFIG_DIR to a temp directory');
+    terminalAsk = { input: JSON.parse(env.BW_FAKE_TERMINAL_ASK_INPUT), afterSeconds: Number(env.BW_FAKE_TERMINAL_ASK_AFTER) || 0, configDir: env.CLAUDE_CONFIG_DIR, sessionId: session };
+  }
+  const stays = !resume && list(env.BW_FAKE_STAYS).includes(id) ? true : undefined;
+  return { argv, ...(resume ? { revision: prompt } : {}), ...(liveAsk ? { liveAsk } : {}), ...(terminalAsk ? { terminalAsk } : {}), ...(stays ? { stays } : {}) };
 }
 
 /** Raises `p.liveAsk` over the launch's own ask server first, when there is one, then runs the session. */
@@ -83,7 +96,26 @@ async function run(args, p) {
       }
     }
   }
+  if (p.terminalAsk) {
+    const fs = require('node:fs');
+    const { terminalAsk, writeSessionFile } = require('./terminal-ask');
+    const { input, afterSeconds, configDir, sessionId } = p.terminalAsk;
+    const facts = { configDir, pid: process.pid, sessionId, cwd: process.cwd() };
+    // To the session log only: the terminal is on screen when Talk brings it forward, and shows just the question.
+    const logFile = process.env.BW_SESSION_LOG;
+    const say = (s) => logFile && fs.appendFileSync(logFile, `[scripted session ${new Date().toISOString()}] ${s}\n`);
+    writeSessionFile({ ...facts, status: 'busy' });
+    say(`${p.argv[0]}: working; asking in its terminal in ${afterSeconds}s`);
+    if (afterSeconds) await new Promise((resolve) => setTimeout(resolve, afterSeconds * 1000));
+    await terminalAsk({ ...facts, input, say });
+  }
   main(p.argv);
+  if (p.stays) {
+    // Idle at the prompt until the cockpit closes the terminal on landing the bead: a stand-in that exits leaves a bare
+    // shell in the worktree, which on Windows keeps the queue from removing it (bw-zdzd.5).
+    console.log(`[scripted session] ${p.argv[0]}: handed off; waiting at the prompt`);
+    setInterval(() => {}, 60_000);
+  }
 }
 
 if (require.main === module) {

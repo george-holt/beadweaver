@@ -1,0 +1,13 @@
+{
+  "startedAt": "2026-10-27T15:53:13.506Z",
+  "width": 3840,
+  "height": 2088,
+  "fps": 30,
+  "source": {
+    "kind": "region",
+    "output": 0,
+    "x": 0,
+    "y": 0
+  },
+  "encoder": "h264_nvenc"
+}

@@ -46,6 +46,20 @@ test('BW_FAKE_LIVE_ASK asks over the ask MCP server on a launch only, with the q
   assert.throws(() => plan(['-p', '/bw-dispatch demo-a'], { BW_FAKE_LIVE_ASK: 'demo-a' }, '/x'), /BW_FAKE_LIVE_ASK_INPUT/);
 });
 
+test('BW_FAKE_TERMINAL_ASK asks in the terminal on a launch only, after BW_FAKE_TERMINAL_ASK_AFTER seconds, as the session it was given (bw-zdzd.5)', () => {
+  const question = { questions: [{ question: 'q?', header: 'h', multiSelect: false, options: [{ label: 'a', description: 'b' }, { label: 'c', description: 'd' }] }] };
+  const env = { BW_FAKE_TERMINAL_ASK: 'demo-a', BW_FAKE_TERMINAL_ASK_INPUT: JSON.stringify(question), BW_FAKE_TERMINAL_ASK_AFTER: '20', CLAUDE_CONFIG_DIR: '/tmp/cfg' };
+  assert.deepStrictEqual(plan(['-p', '--session-id', UUID, '/bw-dispatch demo-a'], env, '/x').terminalAsk, { input: question, afterSeconds: 20, configDir: '/tmp/cfg', sessionId: UUID });
+  assert.strictEqual(plan(['-p', '/bw-dispatch demo-b'], env, '/x').terminalAsk, undefined);
+  assert.strictEqual(plan(['-p', '--resume', UUID, 'x'], env, String.raw`C:\w\.beads\worktrees\demo-a`).terminalAsk, undefined);
+  assert.throws(() => plan(['-p', '/bw-dispatch demo-a'], { ...env, CLAUDE_CONFIG_DIR: '' }, '/x'), /CLAUDE_CONFIG_DIR/);
+});
+
+test('BW_FAKE_STAYS keeps a launch alive after its handoff, as a real session idles at its prompt, so landing it closes its terminal (bw-zdzd.5)', () => {
+  assert.strictEqual(plan(['-p', '/bw-dispatch demo-a'], { BW_FAKE_STAYS: 'demo-z,demo-a' }, '/x').stays, true);
+  assert.strictEqual(plan(['-p', '/bw-dispatch demo-b'], { BW_FAKE_STAYS: 'demo-a' }, '/x').stays, undefined);
+});
+
 test('a merge-queue conflict sent back to the session (bw-eptd.8) is an interactive resume like any other: revise and hand off', () => {
   const cwd = String.raw`C:\w\.beads\worktrees\demo-b`;
   const prompt = 'The merge queue could not land this bead: rebasing it onto main conflicts in: shared_feature.py. The rebase is paused in this worktree.';

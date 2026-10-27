@@ -1,0 +1,32 @@
+[
+  {
+    "t": 2.176,
+    "kind": "dispatched",
+    "beadId": "demo-farewell.1"
+  },
+  {
+    "t": 2.176,
+    "kind": "running",
+    "beadId": "demo-farewell.1"
+  },
+  {
+    "t": 9.215,
+    "kind": "dispatched",
+    "beadId": "demo-farewell.3"
+  },
+  {
+    "t": 9.215,
+    "kind": "running",
+    "beadId": "demo-farewell.3"
+  },
+  {
+    "t": 57.228,
+    "kind": "verify-pass",
+    "beadId": "demo-farewell.3"
+  },
+  {
+    "t": 103.598,
+    "kind": "merged",
+    "beadId": "demo-farewell.3"
+  }
+]

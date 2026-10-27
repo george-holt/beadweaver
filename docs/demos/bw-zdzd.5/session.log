@@ -1,0 +1,3 @@
+[scripted session 2026-10-27T15:53:17.566Z] demo-farewell.1: working; asking in its terminal in 40s
+[scripted session 2026-10-27T15:53:57.573Z] asking in its terminal: demo-farewell.1: should farewell() also wish the visitor a good evening after 6pm, or always just say goodbye?
+[scripted session 2026-10-27T15:54:07.752Z] the human answered in the terminal: Just goodbye
