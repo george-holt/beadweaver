@@ -8,7 +8,7 @@
 
 import { Attention, DispatchItem, DispatchModel, DispatchState, GateName, Group, PoolCount, STATE_PRESENTATION, STATES, waitingWordOf } from '../dispatch/model/dispatch';
 import type { WaitingReason } from '../dispatch/conventions';
-import { CapacityReading, CapacityWindow } from '../dispatch/capacity';
+import { CapacityReading, CapacityUnavailable, CapacityWindow } from '../dispatch/capacity';
 import {
   CapacityReserve,
   DEFAULT_CAPACITY_RESERVE,
@@ -605,7 +605,17 @@ export interface MiniMeter {
   tooltip: string;
 }
 
-function paceMeter(label: string, longName: string, w: CapacityWindow | undefined, durationMs: number, now: number, reservePercent?: number): MiniMeter {
+function paceMeter(label: string, longName: string, w: CapacityWindow | undefined, durationMs: number, now: number, reservePercent?: number, unavailable?: CapacityUnavailable): MiniMeter {
+  if (!w && unavailable === 'claude-not-found') {
+    return {
+      label,
+      hasReading: false,
+      usedPct: 0,
+      usedLabel: 'claude not found',
+      timeLeftLabel: '',
+      tooltip: `${longName}: no reading. Beadweaver could not find your claude CLI on the PATH VS Code started with, nor in ~/.local/bin, Homebrew, npm's global prefix or nvm/fnm. Install Claude Code, or start VS Code from a terminal where \`claude\` runs, then reload the window.`,
+    };
+  }
   if (!w) {
     return {
       label,
@@ -653,11 +663,14 @@ function paceMeter(label: string, longName: string, w: CapacityWindow | undefine
   };
 }
 
-/** The ledger row's two meters, in order: window then week (bw-rnhf); with `reserve`, each carries its reserve zone (bw-hjrn.9). */
-export function buildCapacityMeters(capacity: CapacityReading | undefined, now: number, reserve?: CapacityReserve): MiniMeter[] {
+/**
+ * The ledger row's two meters, in order: window then week (bw-rnhf); with `reserve`, each carries its reserve zone
+ * (bw-hjrn.9); `unavailable` (bw-hjrn.15) names why a meter has no reading.
+ */
+export function buildCapacityMeters(capacity: CapacityReading | undefined, now: number, reserve?: CapacityReserve, unavailable?: CapacityUnavailable): MiniMeter[] {
   return [
-    paceMeter('Window', '5-hour window', capacity?.window, WINDOW_DURATION_MS, now, reserve?.windowPercent),
-    paceMeter('Week', '7-day window', capacity?.week, WEEK_DURATION_MS, now, reserve?.weekPercent),
+    paceMeter('Window', '5-hour window', capacity?.window, WINDOW_DURATION_MS, now, reserve?.windowPercent, unavailable),
+    paceMeter('Week', '7-day window', capacity?.week, WEEK_DURATION_MS, now, reserve?.weekPercent, unavailable),
   ];
 }
 
@@ -750,7 +763,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
     slots: { cap: ledger.cap, used: ledger.slotsUsed, free: idle, cells },
     held,
     stateBar: STATE_BAR_GROUPS.map((c) => ({ ...c, count: model.items.filter((i) => i.group === c.group).length })),
-    capacityMeters: buildCapacityMeters(model.capacity, now, reserve),
+    capacityMeters: buildCapacityMeters(model.capacity, now, reserve, model.capacityUnavailable),
     ...(lowFuel ? { capacityWarning: lowFuel } : {}),
     pools: ledger.pools,
     epics,

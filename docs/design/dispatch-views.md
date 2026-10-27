@@ -1852,11 +1852,25 @@ else this project installs; a runtime fetch would add a new supply-chain surface
 real benefit at this audience size, and would reintroduce version drift the lockfile already solves). Instead
 `scripts/vendor-sdk/run.js` copies the SDK's exact runtime dependency closure (walked from what `npm ci` already
 resolved on disk, not a hand-maintained list) into `vendor/node_modules/` as an `npm run package` step, and
-`capacity.ts`'s `makeCapacityQueryOpener` tries that vendored copy before the bare specifier. Platform-scoped:
-only copies whichever one of the SDK's eight per-OS/arch optional native packages npm actually resolved on the
-machine that runs `npm run package` (today, always win32-x64 -- this project is developed only on Windows,
-docs/decisions/archive/process.md's "Dev on Windows, city in WSL"). Mac and Linux installs still degrade to "No
-reading" until someone builds and tests the VSIX from that platform (tracked separately, not blocking here).
+`capacity.ts`'s `makeCapacityQueryOpener` tries that vendored copy before the bare specifier. bw-etns first
+copied whichever one of the SDK's per-OS/arch native packages npm resolved on the packaging machine (always
+win32-x64), leaving Mac and Linux at "No reading"; the plan to vendor a binary per platform (bw-cenr, bw-dmph)
+was dropped when bw-cmys stopped vendoring any native binary: the probe now spawns the user's own installed
+`claude` (`claudeExecutable.ts`'s `resolveClaudeExecutable`, passed as `pathToClaudeCodeExecutable`), so one
+VSIX serves every platform.
+
+**Built (bw-hjrn.15): finding `claude` on macOS and Linux, and saying when it can't.** On POSIX, `which claude`
+comes first; an npm-generated `#!/bin/sh` shim is followed to the binary it execs, and a symlink is followed
+only when it lands in npm's `@anthropic-ai/claude-code` package (npm global, nvm, fnm), whose path survives
+updates. The native installer's `~/.local/bin/claude` and Homebrew's `bin/claude` link into a versioned
+directory an update replaces, so the link itself is kept. When `which` finds nothing -- VS Code launched from
+the macOS Dock or Finder inherits launchd's PATH, not the login shell's -- a fixed list of well-known
+locations is tried (native installer, `~/.claude/local`, Homebrew's three prefixes, `~/.npm-global`, Volta,
+then each nvm/fnm node version, newest first). A Remote/WSL extension host is just a Linux host here: the same
+resolution runs where the extension host runs. When nothing is found, `CapacityStore.unavailable()` reports
+`claude-not-found` and the meters read "claude not found", with a tooltip giving the next step, instead of a
+bare "No reading". Windows resolution is PATH-only, as bw-cmys left it. Checked by fixtures only; a live check
+on a real Mac and Linux box belongs to the epic (bw-hjrn).
 
 **Why the meters still read through the Agent SDK, not the bare `claude` CLI (bw-wczf).** A spike checked every
 non-SDK route the installed `claude` CLI (2.1.301) offers for the same `five_hour`/`seven_day` utilization and

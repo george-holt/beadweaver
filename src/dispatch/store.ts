@@ -8,7 +8,7 @@
 import { BackendChoice } from '../backend/backendSelection';
 import { BeadComment, Issue } from '../backend/types';
 import { PlanningModel, derivePlanning } from '../views/planningModel';
-import { CapacityReading } from './capacity';
+import { CapacityReading, CapacityUnavailable } from './capacity';
 import { attributeSessions, ClaudeSession } from './claudeSessions';
 import { BridgeUserBackend, META_BW_ORIGIN, returnHandoff, shouldCopyHandoff } from './cityBridge';
 import { LABEL_MERGING, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING } from './conventions';
@@ -137,6 +137,8 @@ export class DispatchStore {
     private readonly sessionEvents?: { observe(o: SessionObservation): Promise<void> },
     /** The StallMonitor's runaway alerts (bw-jbnb.8), read fresh at each refresh. Absent means none. */
     private readonly runaway: () => ReadonlyMap<string, RunawayAlert> = () => new Map(),
+    /** `CapacityStore.unavailable()` (bw-hjrn.15), read fresh at each refresh. Absent means the cause is never known. */
+    private readonly capacityUnavailable: () => CapacityUnavailable | undefined = () => undefined,
   ) {
     this.subscription = source.onDidChange(() => void this.refresh());
     sessions.onDidChange(() => void this.refresh());
@@ -199,6 +201,7 @@ export class DispatchStore {
         reconcileOffers: this.reconcileOffers(),
         verifyInFlight: this.verifyInFlight(),
         capacity: this.capacity(),
+        capacityUnavailable: this.capacityUnavailable(),
         unreachableBackends,
         city,
         sessionActivity: this.sessionActivity?.snapshot(),

@@ -17,6 +17,7 @@
 
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 
 const WIN_EXT_PRIORITY = ['.exe', '.cmd', '.bat', '.com'];
@@ -77,17 +78,74 @@ function shimTarget(shimText: string, shimDir: string, platform: NodeJS.Platform
   return p.join(shimDir, ...match[0].split(/[\\/]/));
 }
 
+/** `v22.11.0` before `v9.0.0`: newest node first, so a stale old nvm/fnm version never shadows the current one. */
+function byVersionDescending(a: string, b: string): number {
+  const parts = (v: string) => v.replace(/^v/, '').split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const [pa, pb] = [parts(a), parts(b)];
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pb[i] ?? 0) - (pa[i] ?? 0);
+    if (d !== 0) {
+      return d;
+    }
+  }
+  return 0;
+}
+
+/**
+ * Where `claude` lands when it is installed but not on the PATH the extension host inherited (bw-hjrn.15):
+ * VS Code launched from the macOS Dock or Finder gets launchd's PATH, not the login shell's, so `~/.local/bin`
+ * and every nvm/fnm directory are missing from it. In order: Anthropic's native installer, its older
+ * `claude migrate-installer` local install, Homebrew (Apple silicon, Intel/`/usr/local`, Linuxbrew), npm with a
+ * user prefix, Volta, then each nvm and fnm node version, newest first.
+ */
+function wellKnownCandidates(home: string, listDir: (dir: string) => string[]): string[] {
+  const p = path.posix;
+  const versioned = (root: string, binUnder: string[]): string[] => {
+    let versions: string[];
+    try {
+      versions = listDir(root);
+    } catch {
+      return [];
+    }
+    return [...versions].sort(byVersionDescending).map((v) => p.join(root, v, ...binUnder, 'claude'));
+  };
+  return [
+    p.join(home, '.local', 'bin', 'claude'),
+    p.join(home, '.claude', 'local', 'claude'),
+    '/opt/homebrew/bin/claude',
+    '/usr/local/bin/claude',
+    '/home/linuxbrew/.linuxbrew/bin/claude',
+    p.join(home, '.npm-global', 'bin', 'claude'),
+    p.join(home, '.volta', 'bin', 'claude'),
+    ...versioned(p.join(home, '.nvm', 'versions', 'node'), ['bin']),
+    ...versioned(p.join(home, '.local', 'share', 'fnm', 'node-versions'), ['installation', 'bin']),
+    ...versioned(p.join(home, 'Library', 'Application Support', 'fnm', 'node-versions'), ['installation', 'bin']),
+  ];
+}
+
 export interface ClaudeExecutableDeps {
   platform?: NodeJS.Platform;
   lookupOnPath?: () => string[];
   readHead?: (filePath: string) => string;
   exists?: (filePath: string) => boolean;
+  /** POSIX only (bw-hjrn.15): the base for the well-known install locations. */
+  homeDir?: string;
+  /** POSIX only (bw-hjrn.15): resolves a symlink, so an npm global link is followed into its package. */
+  realpath?: (filePath: string) => string;
+  /** POSIX only (bw-hjrn.15): the version directories under an nvm/fnm root. */
+  listDir?: (dir: string) => string[];
 }
 
 /**
  * Never throws: any failure along the way (claude not on PATH, an unreadable or unrecognized shim, a
  * vanished real binary) returns the best candidate found, or undefined if there was none -- the capacity
  * probe already treats a missing/wrong executable as a degraded reading, not a crash (bw-cmys AC1).
+ *
+ * On POSIX (bw-hjrn.15), a PATH lookup that finds nothing falls back to `wellKnownCandidates`, and a
+ * symlink is followed only when it lands in npm's `@anthropic-ai/claude-code` package (npm global, nvm,
+ * fnm): that path is stable across updates. The native installer's and Homebrew's links point into a
+ * versioned directory an update replaces, so the link itself is kept -- spawning a symlink to a real
+ * binary works, and it survives the update. Windows resolution is PATH-only, unchanged from bw-cmys.
  */
 export function resolveClaudeExecutable(deps: ClaudeExecutableDeps = {}): string | undefined {
   const platform = deps.platform ?? process.platform;
@@ -99,7 +157,12 @@ export function resolveClaudeExecutable(deps: ClaudeExecutableDeps = {}): string
   try {
     candidates = lookupOnPath();
   } catch {
-    return undefined;
+    candidates = [];
+  }
+  if (candidates.length === 0 && platform !== 'win32') {
+    const listDir = deps.listDir ?? ((dir: string) => fs.readdirSync(dir));
+    const found = wellKnownCandidates(deps.homeDir ?? os.homedir(), listDir).find((c) => exists(c));
+    candidates = found ? [found] : [];
   }
   const candidate = pickCandidate(candidates, platform);
   if (!candidate) {
@@ -107,6 +170,17 @@ export function resolveClaudeExecutable(deps: ClaudeExecutableDeps = {}): string
   }
   if (platform === 'win32' && candidate.toLowerCase().endsWith('.exe')) {
     return candidate;
+  }
+  if (platform !== 'win32') {
+    const realpath = deps.realpath ?? ((p: string) => fs.realpathSync(p));
+    try {
+      const real = realpath(candidate);
+      if (real !== candidate && SHIM_TARGET_PATTERN.test(real)) {
+        return real;
+      }
+    } catch {
+      // unresolvable link: judge the candidate itself below
+    }
   }
 
   let head: string;

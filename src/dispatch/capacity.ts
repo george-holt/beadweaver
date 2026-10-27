@@ -216,6 +216,13 @@ export function liveCapacitySource(openQuery: () => CapacityQuery | undefined, n
 }
 
 /**
+ * Why there is no reading, when it is known (bw-hjrn.15), so the meters can name the cause and the next step
+ * instead of a bare "No reading": `claude-not-found` is `resolveClaudeExecutable` finding no `claude` on PATH or
+ * in any well-known install location, so the probe has nothing to spawn.
+ */
+export type CapacityUnavailable = 'claude-not-found';
+
+/**
  * The latest capacity reading, refreshed by calling `refresh()` (extension.ts, on a timer). A failed probe keeps the last good reading rather than clearing it.
  * Each new reading is also recorded to `history` (bw-hjrn.8, capacityHistory.ts) when one is given; extension.ts
  * gives none to a demo source (`capacityHistoryFor`), so `history()` is then empty.
@@ -226,10 +233,16 @@ export class CapacityStore {
   constructor(
     private readonly read: CapacitySource,
     private readonly recorded?: CapacityHistory,
+    private readonly reason: () => CapacityUnavailable | undefined = () => undefined,
   ) {}
 
   latest(): CapacityReading | undefined {
     return this.current;
+  }
+
+  /** Why there is no reading (bw-hjrn.15); undefined once there is one, or when the cause is not known. */
+  unavailable(): CapacityUnavailable | undefined {
+    return this.current ? undefined : this.reason();
   }
 
   /** The kept readings (about 8 days, across reloads), oldest first; empty without a history. */

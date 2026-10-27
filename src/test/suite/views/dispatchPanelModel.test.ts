@@ -754,6 +754,23 @@ suite('capacity mini-meters (bw-rnhf, pace-projection redesign of bw-hjrn.2)', (
     }
   });
 
+  test('claude not found (bw-hjrn.15): each meter names the reason and the next step, not a bare "No reading"', () => {
+    const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacityUnavailable: 'claude-not-found' }, PREFS);
+    for (const meter of buildDispatchView(m, undefined, undefined, NOW).capacityMeters) {
+      assert.strictEqual(meter.hasReading, false);
+      assert.strictEqual(meter.usedLabel, 'claude not found');
+      assert.strictEqual(meter.usedPct, 0);
+      assert.match(meter.tooltip, /could not find your claude CLI/);
+      assert.match(meter.tooltip, /reload the window/i);
+    }
+  });
+
+  test('a real reading wins over a stale not-found reason', () => {
+    const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: READING(), capacityUnavailable: 'claude-not-found' }, PREFS);
+    const [windowMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;
+    assert.strictEqual(windowMeter.usedLabel, '46% used');
+  });
+
   test('a window missing from an otherwise-present reading also says so, not 0%', () => {
     const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, capacity: { ...READING(), week: undefined } }, PREFS);
     const [windowMeter, weekMeter] = buildDispatchView(m, undefined, undefined, NOW).capacityMeters;

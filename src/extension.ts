@@ -538,9 +538,15 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // A test or recorded demo can set the reading instead (bw-tgnf, BW_DEMO_CAPACITY): same store, same meters.
   // A set reading costs nothing to re-read, so it is polled every second, for a stepped file's next step to show on time.
   const DEMO_CAPACITY_POLL_MS = 1000;
+  // Resolved once, by the live source only: a demo source never spawns claude, so it never reports it missing (bw-hjrn.15).
+  let claudeNotFound = false;
   const capacity = capacitySourceFromEnv(
     process.env,
-    () => liveCapacitySource(makeCapacityQueryOpener(noCapacityProbeInput, context.extensionUri.fsPath, resolveClaudeExecutable())),
+    () => {
+      const claudePath = resolveClaudeExecutable();
+      claudeNotFound = claudePath === undefined;
+      return liveCapacitySource(makeCapacityQueryOpener(noCapacityProbeInput, context.extensionUri.fsPath, claudePath));
+    },
     (file) => fs.readFileSync(file, 'utf8'),
     undefined,
     (message) => output.appendLine(message),
@@ -549,7 +555,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const capacityHistory = capacityHistoryFor(capacity, () =>
     new CapacityHistory(nodeCapacityHistoryFile(path.join(context.globalStorageUri.fsPath, CAPACITY_HISTORY_FILE)), undefined, (message) => output.appendLine(message)),
   );
-  const capacityStore = new CapacityStore(capacity.source, capacityHistory);
+  const capacityStore = new CapacityStore(capacity.source, capacityHistory, () => (claudeNotFound ? 'claude-not-found' : undefined));
   // The capacity reading changed, not the beads: redraw from the cached snapshot, no bd read (same as the stall monitor).
   const refreshCapacity = () => void capacityStore.refresh().then(() => source.notify());
   refreshCapacity();
@@ -714,6 +720,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     (id) => getBackend()?.comments(id) ?? Promise.resolve([]),
     sessionEvents,
     () => stallMonitor.runaway(),
+    () => capacityStore.unavailable(),
   );
   context.subscriptions.push(stateChanged, source.onDidChange(() => stateChanged.fire()), store.onDidChange(() => stateChanged.fire()));
   // Pending actions (bw-tjvp): the shared host-side registry behind "Slinging…"/"Merging…"/"Verifying…" on

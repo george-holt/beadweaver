@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { CapacityQuery, makeCapacityQueryOpener, probeCapacity, RawUsageResponse, toCapacityReading, usageFromTranscript } from '../../../dispatch/capacity';
+import { CapacityQuery, CapacityStore, makeCapacityQueryOpener, probeCapacity, RawUsageResponse, toCapacityReading, usageFromTranscript } from '../../../dispatch/capacity';
 import { SessionEndChain } from '../../../dispatch/sessionEndChain';
 import { transcriptPath } from '../../../views/sessionOutput';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
@@ -298,6 +298,25 @@ suite('makeCapacityQueryOpener pathToClaudeCodeExecutable (bw-cmys)', () => {
     }));
     assert.strictEqual(openQuery(), query);
     assert.strictEqual(seenOptions, undefined);
+  });
+});
+
+// bw-hjrn.15: why there is no reading, for the meters to say instead of a bare "No reading".
+suite('CapacityStore.unavailable (bw-hjrn.15)', () => {
+  const reading = { window: undefined, week: undefined, observedAt: '2026-10-26T00:00:00.000Z', sessionId: 's' };
+
+  test('reports the reason while there is no reading, and nothing once a reading arrives', async () => {
+    let next: typeof reading | undefined;
+    const store = new CapacityStore(async () => next, undefined, () => 'claude-not-found');
+    await store.refresh();
+    assert.strictEqual(store.unavailable(), 'claude-not-found');
+    next = reading;
+    await store.refresh();
+    assert.strictEqual(store.unavailable(), undefined);
+  });
+
+  test('no reason given: undefined', () => {
+    assert.strictEqual(new CapacityStore(async () => undefined).unavailable(), undefined);
   });
 });
 

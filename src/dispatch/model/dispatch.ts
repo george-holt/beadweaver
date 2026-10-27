@@ -8,7 +8,7 @@
 
 import { BackendChoice, beadBackend } from '../../backend/backendSelection';
 import { Issue } from '../../backend/types';
-import { CapacityReading } from '../capacity';
+import { CapacityReading, CapacityUnavailable } from '../capacity';
 import type { CapacityReserve } from '../capacityOutlook';
 import { CityJoinRow, DEFAULT_CITY_SKEW_STALE_MS, joinCityFacts } from '../cityJoin';
 import { checkEligibility, poolUsage } from '../eligibility';
@@ -131,6 +131,8 @@ export interface DispatchSnapshot {
   reconcileOffers?: ReadonlySet<string>;
   /** The latest capacity reading (bw-hjrn.1), independent of any bead's session. Absent means none yet. */
   capacity?: CapacityReading;
+  /** Why there is no capacity reading, when known (bw-hjrn.15, `CapacityStore.unavailable`). Absent means not known. */
+  capacityUnavailable?: CapacityUnavailable;
   /**
    * Backends known unreachable right now (bw-hs8.6): a held bead whose own `dispatch_backend` is one of
    * these shows `runner-offline` instead of whatever its label would otherwise say -- unreachable means the
@@ -926,6 +928,8 @@ export interface DispatchModel {
   capacity?: CapacityReading;
   /** Passed through from `prefs.capacityReserve` (bw-hjrn.9); display only. */
   capacityReserve?: CapacityReserve;
+  /** Passed through from the snapshot (bw-hjrn.15). */
+  capacityUnavailable?: CapacityUnavailable;
 }
 
 export interface DeriveOptions {
@@ -1229,6 +1233,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     },
     capacity: snapshot.capacity,
     ...(prefs.capacityReserve ? { capacityReserve: prefs.capacityReserve } : {}),
+    ...(snapshot.capacityUnavailable ? { capacityUnavailable: snapshot.capacityUnavailable } : {}),
   };
 }
 
