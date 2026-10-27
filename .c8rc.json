@@ -2,6 +2,7 @@
   "reporter": ["text", "html", "lcov"],
   "report-dir": "coverage",
   "src": "src",
+  "all": true,
   "exclude-after-remap": true,
   "exclude": [
     "out/test/**",

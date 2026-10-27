@@ -11,6 +11,14 @@ jobs:
           cache: npm
       - run: npm ci
       - run: xvfb-run -a npm run test:coverage
+      # The honest total (every src file, unloaded ones at 0%) and the webview files c8 cannot measure (bw-jztx.1),
+      # on the run's summary page too, so it is read without downloading the coverage artifact.
+      - name: Coverage summary
+        if: always()
+        run: |
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          node scripts/coverage-summary.js >> "$GITHUB_STEP_SUMMARY" || true
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
       # The script and kit tiers need only node, git and bd (some build throwaway bd repos), not VS Code (bw-ezrv).
       # @beads/bd's postinstall skips the binary download when CI is set, so unset it for this one step.
       - name: Install bd
