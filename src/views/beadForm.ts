@@ -136,12 +136,17 @@ export const FORM_SCRIPT = `
   const id = form.getAttribute('data-bead-id') || undefined;
   const mode = form.getAttribute('data-mode');
 
+  // Set while an Add comment is in flight: its confirm/error lands in the banner at the top of the
+  // form, out of sight of the comment box, so that banner is scrolled into view.
+  let commentPending = false;
   function showBanner(kind, html) {
     banner.className = kind;
     banner.innerHTML = html;
     banner.style.display = 'block';
+    if (commentPending && typeof banner.scrollIntoView === 'function') { banner.scrollIntoView({ block: 'nearest' }); }
   }
   function hideBanner() {
+    commentPending = false;
     banner.style.display = 'none';
     banner.innerHTML = '';
   }
@@ -263,6 +268,24 @@ export const FORM_SCRIPT = `
     deleteBtn.addEventListener('click', () => { hideBanner(); vscode.postMessage({ type: 'delete', id }); });
   }
 
+  // Add comment (bw-yzwf.12): the draft sits outside the form, so it has its own dirty flag; either
+  // one refuses a background re-render. 'formDirty' tells the host whether the fields hold unsaved
+  // edits, in which case it keeps this page rather than re-rendering it after the comment lands.
+  const commentBox = document.getElementById('bf-comment');
+  const addCommentBtn = document.getElementById('bf-add-comment');
+  let commentDirty = false;
+  if (commentBox && addCommentBtn) {
+    commentBox.addEventListener('input', () => {
+      commentDirty = commentBox.value !== '';
+      vscode.postMessage({ type: 'editing', editing: dirty || commentDirty });
+    });
+    addCommentBtn.addEventListener('click', () => {
+      hideBanner();
+      commentPending = true;
+      vscode.postMessage({ type: 'addComment', id, text: commentBox.value, formDirty: dirty });
+    });
+  }
+
   window.addEventListener('message', (event) => {
     const msg = event.data;
     if (!msg || typeof msg !== 'object') { return; }
@@ -280,6 +303,14 @@ export const FORM_SCRIPT = `
       });
     } else if (msg.type === 'error') {
       showBanner('error', escapeHtml(msg.message));
+      commentPending = false;
+    } else if (msg.type === 'commentAdded') {
+      // reloaded: this is the new page, the comment already listed. Otherwise the old page was kept for
+      // its unsaved field edits: clear the draft, and the comment shows on the next Reload or Save.
+      if (commentBox) { commentBox.value = ''; }
+      commentDirty = false;
+      showBanner('info', msg.reloaded ? 'Comment added.' : 'Comment added. It shows after Reload or Save; your unsaved edits are kept.');
+      commentPending = false;
     } else if (msg.type === 'saveResult') {
       const problems = (msg.conflicts || []).map((c) => c.field + ': ' + c.message)
         .concat((msg.failures || []).map((f) => f.field + ': ' + f.message));
@@ -296,14 +327,17 @@ export const FORM_SCRIPT = `
     } else if (msg.type === 'canRender') {
       // A background re-render wants to replace this page. Refuse if anything is edited; otherwise
       // agree and make the form inert until the new page lands, so no edit can start in between.
-      if (dirty) {
+      const held = dirty || commentDirty;
+      if (held) {
         showUpdated();
       } else {
         form.inert = true;
+        if (commentBox) { commentBox.disabled = true; }
       }
-      vscode.postMessage({ type: 'renderAnswer', seq: msg.seq, ok: !dirty });
+      vscode.postMessage({ type: 'renderAnswer', seq: msg.seq, ok: !held });
     } else if (msg.type === 'thaw') {
       form.inert = false;
+      if (commentBox) { commentBox.disabled = false; }
     }
   });
 

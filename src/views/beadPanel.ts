@@ -269,7 +269,50 @@ export class BeadPanel {
     }
     if (m.type === 'delete') {
       await this.handleDelete(m as { id?: unknown });
+      return;
     }
+    if (m.type === 'addComment') {
+      await this.handleAddComment(m as { id?: unknown; text?: unknown; formDirty?: unknown });
+    }
+  }
+
+  /**
+   * Add comment (bw-yzwf.12): through `IssueActions.addComment` against a fresh read, so the
+   * live-session confirm is the same guard every other write has; the text reaches bd on stdin
+   * (`bdBackend.addComment`), never a shell. Append-only, so there is no stale value to conflict
+   * with. When the form's fields hold unsaved edits (`formDirty`) the page is kept, not re-rendered.
+   */
+  private async handleAddComment(m: { id?: unknown; text?: unknown; formDirty?: unknown }): Promise<void> {
+    if (this.mode.kind !== 'edit' || m.id !== this.mode.id || typeof m.text !== 'string') {
+      return;
+    }
+    const backend = this.getBackend();
+    if (!backend) {
+      this.post({ type: 'error', message: 'No folder is open.' });
+      return;
+    }
+    this.confirmBatch = false;
+    let issue: Issue;
+    try {
+      issue = await backend.show(this.mode.id);
+    } catch (err) {
+      this.post({ type: 'error', message: messageFor(err) });
+      return;
+    }
+    const r = await this.actions.addComment(issue, m.text);
+    if (!r.ok) {
+      if (r.reason === 'error') {
+        this.post({ type: 'error', message: r.message });
+      }
+      return;
+    }
+    if (m.formDirty === true) {
+      this.post({ type: 'commentAdded', reloaded: false });
+      return;
+    }
+    this.editing = false;
+    await this.render();
+    this.post({ type: 'commentAdded', reloaded: true });
   }
 
   private async handleSave(m: { id?: unknown; mode?: unknown; fields?: unknown }): Promise<void> {

@@ -79,14 +79,24 @@ function timelineSection(comments: BeadComment[], testRuns: TestRunRecord[]): st
   );
 }
 
+/**
+ * The bead's comments plus an Add comment box (bw-yzwf.12), wired by `FORM_SCRIPT`. No per-comment
+ * Edit or Delete: bd 1.3.1 has neither (`bd comments` offers only `add`), so the panel says so
+ * rather than reaching past bd into the database (the comments also carry the `bw-event` journal).
+ */
 function commentsSection(comments: BeadComment[]): string {
-  if (comments.length === 0) {
-    return section('Comments', empty('No comments.'));
-  }
-  const rows = comments
-    .map((c) => `<p>${c.author ? `<strong>${esc(c.author)}</strong> ` : ''}${c.createdAt ? `<span class="muted">${esc(c.createdAt)}</span>` : ''}<br>${esc(c.text)}</p>`)
-    .join('');
-  return section('Comments', rows);
+  const rows = comments.length
+    ? comments
+        .map((c) => `<p>${c.author ? `<strong>${esc(c.author)}</strong> ` : ''}${c.createdAt ? `<span class="muted">${esc(c.createdAt)}</span>` : ''}<br>${esc(c.text)}</p>`)
+        .join('')
+    : empty('No comments.');
+  const add = `<div class="bead-form comment-add">
+<label for="bf-comment">Add a comment</label>
+<textarea id="bf-comment"></textarea>
+<div class="actions"><button type="button" class="btn btn-secondary" id="bf-add-comment">Add comment</button></div>
+<p class="muted">Comments are append-only: bd has no command to edit or delete a comment.</p>
+</div>`;
+  return section('Comments', `${rows}\n${add}`);
 }
 
 /** Children (`parent-child` dependents) and other dependents, in both directions alongside `dependenciesSection`'s "blocked by" (bw-yzwf.9). */

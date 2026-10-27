@@ -28,6 +28,7 @@ skeleton, adapter and Issues views below are the base Lite v0 builds on; the res
 | Create Issue: optional Parent and Labels steps; New Child Bead… on epics pre-fills and skips the Parent step *(superseded by bw-yzwf.11: the bead panel's create form collects every field at once)* | `bw-yzwf.8` | 1vx.6, yzwf.3 |
 | Read and reach: the bead panel also shows design, created/updated, comments and both dependency directions; every surface reaches every field action *(superseded by bw-yzwf.11: the Edit Bead… hub is gone, since the panel is now the form)* | `bw-yzwf.9` | yzwf.2–yzwf.7 |
 | One form for every editable field at once (title, type, priority, status, assignee, description, acceptance criteria, design, notes, labels, parent, dependencies), in the bead panel itself, replacing the QuickPick/InputBox chains bw-yzwf.1–.9 built *(built)* | `bw-yzwf.11` | yzwf.1–yzwf.9 |
+| Add a comment from the bead panel *(built)*; edit and delete a comment *(not built: bd has no such command)* | `bw-yzwf.12` | yzwf.11 |
 
 The bead store is authoritative for status and scope; this table is a map,
 not a status report. Check `bd show <id>` before relying on it.
@@ -75,3 +76,18 @@ Reload and Create replace the page directly. See
 for the trust-boundary reversal this required, and the bead's own worth. Read-only context below
 the form is unchanged: Children/Dependents (`IssueBackend.dependents`, split by `parent-child`),
 Comments, the dispatch Handoff/Verify/Bill sections and other metadata.
+
+Comments are added from the panel and never edited or deleted (bw-yzwf.12). The Comments section
+ends in an Add comment box; its button posts `addComment` with the draft, and the host
+(`BeadPanel.handleAddComment`) re-reads the bead and writes through `IssueActions.addComment`, so a
+blank draft is refused and a live Claude session asks the same in-form confirm as any other write.
+The text travels to `bd comments add <id> -f -` on stdin, never through a shell. A comment is
+append-only, so there is no stale value to conflict with. The draft has its own dirty flag in the
+page, and either it or the fields' flag refuses a background re-render. When the fields hold unsaved
+edits the host keeps the page after the comment lands: the draft is cleared and the comment shows on
+the next Reload or Save. **Why no edit or delete:** bd 1.3.1's `bd comments` has only `add` (and
+`bd batch` has no comment operation either). The only other route is raw `bd sql` against the
+comments table, which skips bd's own checks and audit trail, and those comments also hold the
+dispatcher's `bw-event` journal ([conventions](conventions.md)). So the panel says comments are
+append-only rather than offering edit or delete. Revisit this if bd adds an edit or delete command
+for comments.

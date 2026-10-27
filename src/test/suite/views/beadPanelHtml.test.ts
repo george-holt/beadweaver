@@ -476,6 +476,35 @@ suite('renderBeadPanel (beadPanelHtml, bw-yzwf.9): design, assignee, created/upd
   });
 });
 
+suite('renderBeadPanel: comments are added from the panel (bw-yzwf.12)', () => {
+  const fixture = issue();
+
+  test('AC1: the Comments section carries an Add comment textarea and button, with or without existing comments', () => {
+    for (const comments of [[], [{ text: 'c1' }]]) {
+      const html = renderBeadPanel({ kind: 'bead', issue: fixture, comments });
+      assert.ok(html.includes('<textarea id="bf-comment"'), 'the draft textarea is rendered');
+      assert.ok(html.includes('id="bf-add-comment"') && html.includes('>Add comment</button>'), 'the Add comment button is rendered');
+    }
+  });
+
+  test('AC2/AC3: no per-comment Edit or Delete control; the panel says comments are append-only in bd', () => {
+    const html = renderBeadPanel({ kind: 'bead', issue: fixture, comments: [{ id: '7', text: 'c1' }] });
+    assert.ok(html.includes('bd has no command to edit or delete a comment'), 'the limit is stated');
+    assert.ok(!/data-comment-(edit|delete)/.test(html));
+  });
+
+  test('AC1: with a nonce, the page script posts addComment with the draft and the form-dirty flag', () => {
+    const html = renderBeadPanel({ kind: 'bead', issue: fixture }, 'n0nce');
+    assert.ok(html.includes("type: 'addComment'"), 'the script posts addComment');
+    assert.ok(html.includes('formDirty: dirty'), 'it tells the host whether the fields hold unsaved edits');
+  });
+
+  test('the create form has no comment box (there is no bead to comment on yet)', () => {
+    const html = renderBeadPanel({ kind: 'create', mode: { kind: 'create' } });
+    assert.ok(!html.includes('bf-comment'));
+  });
+});
+
 function phaseComment(at: string, phase: PhaseName, over: Partial<{ ac: number; behavior: number; name: string }> = {}): BeadComment {
   return { text: formatEvent({ kind: 'phase', phase, ...over }, at) };
 }

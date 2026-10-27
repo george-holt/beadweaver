@@ -30,7 +30,7 @@ function recordingActionsBackend(overrides: Partial<IssueActionsBackend> = {}): 
     close: rec('close') as IssueActionsBackend['close'],
     undefer: rec('undefer') as IssueActionsBackend['undefer'],
     reopen: rec('reopen') as IssueActionsBackend['reopen'],
-    addComment: rec('addComment') as IssueActionsBackend['addComment'],
+    addComment: rec('addComment', overrides.addComment as never) as IssueActionsBackend['addComment'],
     addLabel: rec('addLabel') as IssueActionsBackend['addLabel'],
     removeLabel: rec('removeLabel') as IssueActionsBackend['removeLabel'],
     setParent: rec('setParent') as IssueActionsBackend['setParent'],
@@ -345,6 +345,93 @@ suite('BeadPanel save/delete/create messages (bw-yzwf.11)', () => {
     ev.fire();
     await sleep(60);
     assert.strictEqual(p.panel.webview.html, htmlBefore, 'the create form was not re-rendered out from under the user');
+  });
+});
+
+suite('BeadPanel: add a comment from the panel (bw-yzwf.12)', () => {
+  setup(() => vscode.commands.executeCommand('workbench.action.closeAllEditors'));
+  teardown(() => panels.splice(0).forEach((p) => p.panel.dispose()));
+
+  const capture = (p: BeadPanel) => {
+    const posted: { type?: unknown; requestId?: unknown; message?: unknown; reloaded?: unknown }[] = [];
+    (p.panel.webview as unknown as { postMessage: (m: unknown) => void }).postMessage = (m: unknown) => void posted.push(m as { type?: unknown });
+    return posted;
+  };
+
+  test('AC1/AC4: addComment writes the draft verbatim through IssueActions, re-renders, and reports it added', async () => {
+    const { backend: actionsBackend, calls } = recordingActionsBackend();
+    let reads = 0;
+    const p = show('bw-c', backendOf(async (id) => (reads++, issue(id))), new vscode.EventEmitter<void>().event, { backend: actionsBackend, refresh: () => {} });
+    await sleep(60);
+    const posted = capture(p);
+    const readsBefore = reads;
+    const text = `it's "quoted"; $(rm -rf /) & | > \`x\`\nsecond line`;
+    await p.handleMessage({ type: 'addComment', id: 'bw-c', text, formDirty: false });
+    assert.deepStrictEqual(calls, [['addComment', 'bw-c', text]]);
+    assert.ok(reads >= readsBefore + 2, 'a fresh read before the write, and a re-render after it');
+    assert.ok(posted.some((m) => m.type === 'commentAdded' && m.reloaded === true), JSON.stringify(posted));
+  });
+
+  test('AC1: a blank draft is refused with an in-form error, and nothing is written', async () => {
+    const { backend: actionsBackend, calls } = recordingActionsBackend();
+    const p = show('bw-c', backendOf(async (id) => issue(id)), new vscode.EventEmitter<void>().event, { backend: actionsBackend, refresh: () => {} });
+    await sleep(60);
+    const posted = capture(p);
+    await p.handleMessage({ type: 'addComment', id: 'bw-c', text: '   ', formDirty: false });
+    assert.deepStrictEqual(calls, []);
+    assert.ok(posted.some((m) => m.type === 'error' && m.message === 'Comment is required'), JSON.stringify(posted));
+  });
+
+  test('AC5: a bead a live Claude session owns asks the in-form confirm first; declining writes nothing', async () => {
+    const { backend: actionsBackend, calls } = recordingActionsBackend();
+    const p = show('bw-c', backendOf(async (id) => issue(id, { metadata: { claude_session_id: 'sess-1' } })), new vscode.EventEmitter<void>().event, { backend: actionsBackend, refresh: () => {} });
+    await sleep(60);
+    const posted = capture(p);
+    const pending = p.handleMessage({ type: 'addComment', id: 'bw-c', text: 'hi', formDirty: false });
+    await sleep(30);
+    const confirm = posted.find((m) => m.type === 'confirm');
+    assert.ok(confirm && String(confirm.message).includes('live Claude session (sess-1)'), JSON.stringify(posted));
+    await p.handleMessage({ type: 'confirmResult', requestId: confirm!.requestId, confirmed: false });
+    await pending;
+    assert.deepStrictEqual(calls, []);
+    assert.ok(!posted.some((m) => m.type === 'commentAdded'));
+  });
+
+  test('AC5: confirming the live-session guard adds the comment', async () => {
+    const { backend: actionsBackend, calls } = recordingActionsBackend();
+    const p = show('bw-c', backendOf(async (id) => issue(id, { metadata: { claude_session_id: 'sess-1' } })), new vscode.EventEmitter<void>().event, { backend: actionsBackend, refresh: () => {} });
+    await sleep(60);
+    const posted = capture(p);
+    const pending = p.handleMessage({ type: 'addComment', id: 'bw-c', text: 'hi', formDirty: false });
+    await sleep(30);
+    const confirm = posted.find((m) => m.type === 'confirm');
+    await p.handleMessage({ type: 'confirmResult', requestId: confirm!.requestId, confirmed: true });
+    await pending;
+    assert.deepStrictEqual(calls, [['addComment', 'bw-c', 'hi']]);
+  });
+
+  test('unsaved field edits survive adding a comment: the page is not replaced, and says so', async () => {
+    const { backend: actionsBackend, calls } = recordingActionsBackend();
+    const p = show('bw-c', backendOf(async (id) => issue(id)), new vscode.EventEmitter<void>().event, { backend: actionsBackend, refresh: () => {} });
+    await sleep(60);
+    const w = watchPage(p);
+    await p.handleMessage({ type: 'editing', editing: true });
+    await p.handleMessage({ type: 'addComment', id: 'bw-c', text: 'hi', formDirty: true });
+    assert.deepStrictEqual(calls, [['addComment', 'bw-c', 'hi']]);
+    assert.strictEqual(w.htmlSets(), 0, 'the edited form is never replaced');
+    assert.ok(w.posted.some((m) => m.type === 'commentAdded' && (m as { reloaded?: unknown }).reloaded === false), JSON.stringify(w.posted));
+  });
+
+  test('a message for another bead id, or a failed write, adds nothing and reports the failure', async () => {
+    const { backend: actionsBackend, calls } = recordingActionsBackend({ addComment: async () => { throw new BackendError('command-failed', 'bd comments add failed'); } } as Partial<IssueActionsBackend>);
+    const p = show('bw-c', backendOf(async (id) => issue(id)), new vscode.EventEmitter<void>().event, { backend: actionsBackend, refresh: () => {} });
+    await sleep(60);
+    const posted = capture(p);
+    await p.handleMessage({ type: 'addComment', id: 'bw-other', text: 'hi', formDirty: false });
+    assert.deepStrictEqual(calls, []);
+    await p.handleMessage({ type: 'addComment', id: 'bw-c', text: 'hi', formDirty: false });
+    assert.ok(posted.some((m) => m.type === 'error'), JSON.stringify(posted));
+    assert.ok(!posted.some((m) => m.type === 'commentAdded'));
   });
 });
 
