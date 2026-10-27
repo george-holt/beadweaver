@@ -20,7 +20,7 @@ import { retryFailedVerify } from './retry';
 import { finishSession } from './sessionExit';
 import type { SessionExit } from './sessions';
 import type { VerifyWorkspace } from './verify';
-import { gitVerifyWorkspace, recheckBead, verifyFinishedSession } from './verifyWorkspace';
+import { gitVerifyWorkspace, recheckBead, VerifyClaim, verifyFinishedSession } from './verifyWorkspace';
 import { claudeConfigDir, transcriptPath } from '../views/sessionOutput';
 
 export interface SessionEndChainDeps {
@@ -51,6 +51,9 @@ export interface SessionEndChainDeps {
   log(line: string): void;
   /** The verify workspace for a bead; defaults to the real one in its recorded worktree. Injectable for tests. */
   workspaceFor?(issue: Issue): VerifyWorkspace | undefined;
+  /** This window's `verify_claim` (bw-xncg.2), read per verify: stamped before it starts and refreshed while it runs.
+   * Absent: no claim is written. */
+  verifyClaim?(): VerifyClaim;
 }
 
 /** The real verify workspace for a bead's own worktree, if it has recorded one. */
@@ -88,10 +91,11 @@ export class SessionEndChain {
       if (isHeld(await backend.show(id))) {
         return;
       }
-      const r = await verifyFinishedSession(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events);
+      const r = await verifyFinishedSession(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events, this.deps.verifyClaim?.());
       if (r) {
         // A failed verify goes back to the same session first (bw-rdcs.5); a custom session command cannot be resumed, so it gets none.
-        const retry = r.passed
+        // One that could not start (bw-xncg.2) checked nothing the session could fix.
+        const retry = r.passed || r.notStarted
           ? undefined
           : await retryFailedVerify(id, {
               backend,
@@ -133,7 +137,7 @@ export class SessionEndChain {
           return;
         }
         try {
-          const r = await recheckBead(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events);
+          const r = await recheckBead(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events, this.deps.verifyClaim?.());
           if (r) {
             if (!r.passed && r.label === LABEL_WAITING && r.waitingReason !== 'question') {
               await this.deps.events.record(id, { kind: 'state', to: 'failed' });

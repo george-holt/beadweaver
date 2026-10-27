@@ -573,13 +573,8 @@ suite('Reconciler', () => {
 suite('Reconciler R1 verify-handoff on a cut-off verify (bw-rzuv.5, folded into bw-eptd.6)', () => {
   const verifying = () => running({ labels: ['dispatch-verifying'] });
 
-  test('a verifying bead is verified again once it has been owed for the grace, even with a live-looking history; once', async () => {
-    const { rec, t, calls } = rig([verifying()], { onEnd: verifiedOnEnd });
-    await rec.check();
-    t.now += GRACE - 1;
-    await rec.check();
-    assert.deepStrictEqual(calls, []);
-    t.now += 1;
+  test('a verifying bead is verified again on the first pass, with no grace (bw-xncg.2); once', async () => {
+    const { rec, calls } = rig([verifying()], { onEnd: verifiedOnEnd });
     await rec.check();
     assert.strictEqual(calls[0], 'end bw-a');
     assert.match(calls[1], /^note bw-a Reconciler .*verify-handoff - dispatch-verifying/);
@@ -588,9 +583,7 @@ suite('Reconciler R1 verify-handoff on a cut-off verify (bw-rzuv.5, folded into 
   });
 
   test('a verify in flight is skipped with the reason logged', async () => {
-    const { rec, t, calls, logs, guard } = rig([verifying()]);
-    await rec.check();
-    t.now += GRACE;
+    const { rec, calls, logs, guard } = rig([verifying()]);
     let release!: () => void;
     const held = guard.run('bw-a', () => new Promise<void>((r) => (release = r)));
     await rec.check();
@@ -601,9 +594,7 @@ suite('Reconciler R1 verify-handoff on a cut-off verify (bw-rzuv.5, folded into 
   });
 
   test('an apply that leaves it still owed a verify counts as a failure and backs off', async () => {
-    const { rec, t, calls, logs } = rig([verifying()]);
-    await rec.check();
-    t.now += GRACE;
+    const { rec, calls, logs } = rig([verifying()]);
     await rec.check();
     assert.match(logs.join('\n'), /apply failed .*still owed/);
     await rec.check();
@@ -693,6 +684,10 @@ function withRelabel(beads: Issue[], opts: { live?: string[]; waiting?: string[]
   ports.sessionStatus = () => status;
   ports.relabel = async (id, relabel) => {
     const b = beads.find((x) => x.id === id) as Issue;
+    if (relabel.failureReason !== undefined) {
+      writes.push(`meta failure_reason=${relabel.failureReason}`);
+      b.metadata = { ...b.metadata, failure_reason: relabel.failureReason };
+    }
     if (relabel.waitingReason !== undefined) {
       writes.push(`meta waiting_reason=${relabel.waitingReason}`);
       b.metadata = { ...b.metadata, waiting_reason: relabel.waitingReason };
@@ -772,6 +767,89 @@ suite('Reconciler R7 migrate-waiting (bw-eptd.3 AC3)', () => {
     await rec.check();
     assert.deepStrictEqual(beads[0].labels, ['dispatch-failed', 'hold']);
     assert.deepStrictEqual(writes, []);
+  });
+});
+
+suite('Reconciler: Verifying starts at once or says why (bw-xncg.2)', () => {
+  const START = 60_000;
+  const verifying = (meta: Record<string, unknown> = {}) => running({ labels: ['dispatch-verifying'], metadata: { outcome: 'done', git_worktree_path: 'C:/wt/bw-a', handoff_at: HANDOFF_AT, ...meta } });
+  const claim = (window: string, atMs: number) => JSON.stringify({ window, at: new Date(atMs).toISOString() });
+  /** The rig, as window `me`, honouring claims for `START` ms. */
+  function claimed(beads: Issue[]) {
+    const r = rig(beads, { onEnd: verifiedOnEnd });
+    const ports = (r.rec as unknown as { ports: ReconcilerPorts }).ports;
+    ports.windowId = () => 'me';
+    ports.verifyStartMs = () => START;
+    return r;
+  }
+
+  test('verify starts at once: a dispatch-verifying bead with no verify in flight is verified on the first pass, grace 120s notwithstanding', async () => {
+    const { rec, calls } = rig([verifying()], { onEnd: verifiedOnEnd });
+    await rec.check();
+    assert.strictEqual(calls[0], 'end bw-a', 'started on the very first pass, with no grace');
+    assert.match(calls[1], /^note bw-a Reconciler .*verify-handoff - dispatch-verifying with no verify in flight/);
+  });
+
+  test('verify starts at once only for Verifying: a fresh handoff under another label still waits out the grace for the registry fast path', async () => {
+    const { rec, t, calls } = rig([handedOff()], { onEnd: verifiedOnEnd });
+    await rec.check();
+    assert.deepStrictEqual(calls, []);
+    t.now += GRACE;
+    await rec.check();
+    assert.strictEqual(calls[0], 'end bw-a');
+  });
+
+  test('verify starts at once, but not twice: one in flight in this window is left to finish', async () => {
+    const { rec, calls, guard } = rig([verifying()]);
+    let release!: () => void;
+    const held = guard.run('bw-a', () => new Promise<void>((r) => (release = r)));
+    await rec.check();
+    release();
+    await held;
+    assert.deepStrictEqual(calls, []);
+  });
+
+  test('verify claim by another window within verifyStartSeconds: skipped, with the window named', async () => {
+    const r = claimed([]);
+    r.beads.push(verifying({ verify_claim: claim('other', r.t.now - (START - 1)) }));
+    await r.rec.check();
+    assert.deepStrictEqual(r.calls, []);
+    assert.match(r.logs.join('\n'), /bw-a: verify-handoff \| skip \| verify claimed by window other 60s ago/);
+  });
+
+  test('verify claim older than verifyStartSeconds with no verify result since: taken over on the next pass', async () => {
+    const r = claimed([]);
+    r.beads.push(verifying({ verify_claim: claim('other', r.t.now - 1000) }));
+    await r.rec.check();
+    assert.deepStrictEqual(r.calls, [], 'still live');
+    r.t.now += START;
+    await r.rec.check();
+    assert.strictEqual(r.calls[0], 'end bw-a');
+    assert.match(r.calls[1], /taking over window other's stale verify claim/);
+  });
+
+  test('verify claim answered by a verify result since, or written by this window, holds nothing back', async () => {
+    const answered = claimed([]);
+    const at = answered.t.now - 1000;
+    answered.beads.push(verifying({ verify_claim: claim('other', at), verify: JSON.stringify({ passed: false, at: new Date(at + 1).toISOString() }), handoff_at: new Date(at + 2).toISOString() }));
+    await answered.rec.check();
+    assert.strictEqual(answered.calls[0], 'end bw-a', 'answered claim');
+    const mine = claimed([]);
+    mine.beads.push(verifying({ verify_claim: claim('me', mine.t.now - 1000) }));
+    await mine.rec.check();
+    assert.strictEqual(mine.calls[0], 'end bw-a', "this window's own claim");
+  });
+
+  test('could not start: a dispatch-verifying bead with no git_worktree_path ends dispatch-waiting (checks-failed) with the reason, in one relabel, once', async () => {
+    const { rec, beads, writes, events, calls } = withRelabel([running({ labels: ['dispatch-verifying'], metadata: { outcome: 'done', handoff_at: HANDOFF_AT } })]);
+    await rec.check();
+    await rec.check();
+    assert.deepStrictEqual(beads[0].labels, ['dispatch-waiting'], 'never left in dispatch-verifying');
+    assert.strictEqual(beads[0].metadata?.waiting_reason, 'checks-failed');
+    assert.match(String(beads[0].metadata?.failure_reason), /^verification could not start: bw-a records no git_worktree_path/);
+    assert.deepStrictEqual(writes.map((w) => w.replace(/=.*/, '')), ['meta failure_reason', 'meta waiting_reason', 'relabel +dispatch-waiting -dispatch-verifying']);
+    assert.deepStrictEqual(events, [{ id: 'bw-a', rule: 'verify-cannot-start' }]);
+    assert.ok(!calls.some((c) => c.startsWith('end')), 'no verify was attempted');
   });
 });
 

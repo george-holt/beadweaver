@@ -97,8 +97,39 @@ suite('reconcileBead R1 verify-handoff: the fresh-handoff rule (bw-eptd.6)', () 
   test('dispatch-verifying (a verify cut off mid-run, bw-rzuv.5): auto past the grace, even with a stale handoff and a live session', () => {
     const p = reconcileBead(fresh(['dispatch-verifying'], { handoff_at: '2026-10-08T09:00:00.000Z' }), facts({ live: true }));
     assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'verify-handoff', mode: 'auto' });
-    assert.match(p.reason, /host that started it is gone/);
+    assert.match(p.reason, /no verify in flight in this window/);
     assert.strictEqual(reconcileBead(fresh(['dispatch-verifying']), facts({ verifyInFlight: true })).mode, 'skip');
+  });
+
+  test('verify starts at once: dispatch-verifying is auto within the grace and when never seen before (bw-xncg.2)', () => {
+    for (const notLiveSinceMs of [NOW, undefined]) {
+      const p = reconcileBead(fresh(['dispatch-verifying']), facts({ notLiveSinceMs }));
+      assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'verify-handoff', mode: 'auto' }, String(notLiveSinceMs));
+    }
+  });
+
+  test('verify claim: another window\'s claim younger than verifyStartMs skips; older, or answered by a result since, or this window\'s own, does not (bw-xncg.2)', () => {
+    const START = 60_000;
+    const claim = (window: string, atMs: number) => JSON.stringify({ window, at: new Date(atMs).toISOString() });
+    const f = facts({ notLiveSinceMs: NOW, windowId: 'me', verifyStartMs: START });
+    // No verify record unless a case gives one: `fresh`'s own is dated 2026, long after NOW.
+    const mode = (meta: Record<string, unknown>) => reconcileBead(fresh(['dispatch-verifying'], { verify: undefined, ...meta }), f).mode;
+    assert.strictEqual(mode({ verify_claim: claim('other', NOW - START + 1) }), 'skip', 'live claim');
+    assert.strictEqual(mode({ verify_claim: claim('other', NOW - START) }), 'auto', 'stale claim is taken over');
+    assert.strictEqual(mode({ verify_claim: claim('me', NOW - 1) }), 'auto', 'own claim');
+    assert.strictEqual(mode({ verify_claim: claim('other', NOW - 1000), verify: JSON.stringify({ at: new Date(NOW - 999).toISOString() }) }), 'auto', 'answered claim');
+    assert.strictEqual(mode({ verify_claim: 'not json' }), 'auto', 'malformed claim');
+    assert.strictEqual(reconcileBead(fresh(['dispatch-verifying'], { verify: undefined, verify_claim: claim('other', NOW - 1) }), facts({ notLiveSinceMs: NOW })).mode, 'auto', 'claims not honoured without verifyStartMs');
+  });
+
+  test('could not start: dispatch-verifying with no git_worktree_path is moved to dispatch-waiting (checks-failed) with the reason (bw-xncg.2)', () => {
+    const p = reconcileBead(fresh(['dispatch-verifying', 'pool:x'], { git_worktree_path: undefined }), facts({ notLiveSinceMs: undefined }));
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'verify-cannot-start', mode: 'auto' });
+    assert.deepStrictEqual(p.relabel?.from, ['dispatch-verifying']);
+    assert.strictEqual(p.relabel?.to, 'dispatch-waiting');
+    assert.strictEqual(p.relabel?.waitingReason, 'checks-failed');
+    assert.match(String(p.relabel?.failureReason), /^verification could not start: /);
+    assert.strictEqual(reconcileBead(fresh(['dispatch-verifying', 'hold'], { git_worktree_path: undefined }), facts()).kind, 'none', 'held');
   });
 
   test('closed bead: nothing', () => {

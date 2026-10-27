@@ -583,6 +583,12 @@
           "minimum": 0,
           "description": "Seconds a running bead must have had no live session before the reconciler acts on it (verifies a lost session whose handoff was never verified). Counted from when this window first saw it without one, so nothing happens within this long of activation."
         },
+        "beadweaver.lite.verifyStartSeconds": {
+          "type": "integer",
+          "default": 60,
+          "minimum": 1,
+          "description": "Seconds another window's verify claim holds a Verifying bead back before this window takes the verify over. A window refreshes its own claim at half this while its verify runs, so only a claim whose window stopped (closed, crashed) goes stale."
+        },
         "beadweaver.lite.allowedCommands": {
           "type": "array",
           "items": {

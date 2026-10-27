@@ -25,7 +25,7 @@ import { BreachesFile, readBreaches, registerMetricsStatus } from './views/metri
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { Launcher, LaunchResult, StopBeadResult } from './dispatch/launcher';
 import { SessionEndChain } from './dispatch/sessionEndChain';
-import { currentBackend, mergeFixRetries, mergeLandRetries, readPreferences, sessionCommandOverride } from './dispatch/preferences';
+import { currentBackend, mergeFixRetries, mergeLandRetries, readPreferences, sessionCommandOverride, SettingReader, verifyStartMs } from './dispatch/preferences';
 import { sendMergeFix } from './dispatch/retry';
 import { beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings } from './settings/projectSettings';
 import { beadBackend, gasCitySlingGate, META_DISPATCH_BACKEND } from './backend/backendSelection';
@@ -65,7 +65,7 @@ import { branchTipMs, listRunning, readTranscript, transcriptStat, worktreeActiv
 import { computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace, runInCleanCheckout } from './dispatch/verifyWorkspace';
 import { fileIntervalStateStore, fileRedMain, IntervalChecks } from './dispatch/intervalChecks';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
-import { LABEL_MERGING, LABEL_PARKED, META_WAITING_REASON } from './dispatch/conventions';
+import { LABEL_MERGING, LABEL_PARKED, META_FAILURE_REASON, META_WAITING_REASON } from './dispatch/conventions';
 import { BackendError, CreateIssueInput, Issue } from './backend/types';
 import { CityConfig, CityNotConfiguredError, cityConfigFromSettings, CityStore, execWsl, supervisorUrl } from './backend/cityStore';
 import { createGasCitySessionController, createGasCityWriter, cityNameOf } from './backend/gasCityWriter';
@@ -186,6 +186,9 @@ function reconcileGraceMs(): number {
   const n = vscode.workspace.getConfiguration('beadweaver.lite').get<number>('reconcileGraceSeconds', DEFAULT_RECONCILE_GRACE_SECONDS);
   return (Number.isInteger(n) && n >= 0 ? n : DEFAULT_RECONCILE_GRACE_SECONDS) * 1000;
 }
+
+/** A `beadweaver.*` setting, read fresh. */
+const readBeadweaver: SettingReader = (key) => vscode.workspace.getConfiguration('beadweaver').get(key);
 
 /** What the host-level tests can reach: the real provider, wired to the real watcher and bd. */
 export interface BeadweaverApi {
@@ -321,6 +324,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     },
     requestRefresh: () => source.requestRefresh(),
     log: (line) => output.info(line),
+    // bw-xncg.2: this window's verify_claim, refreshed at half the takeover time so a running verify never goes stale.
+    verifyClaim: () => ({ windowId: vscode.env.sessionId, refreshMs: verifyStartMs(readBeadweaver) / 2 }),
   });
   // A dispatched session ended: verify it (a no-op unless the bead is still dispatch-running).
   const verifySession = sessionEndChain.verifySession;
@@ -782,6 +787,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       if (!backend) {
         throw new Error('no bead store is open');
       }
+      if (relabel.failureReason !== undefined) {
+        await backend.setMetadata(id, META_FAILURE_REASON, relabel.failureReason);
+      }
       if (relabel.waitingReason !== undefined) {
         await backend.setMetadata(id, META_WAITING_REASON, relabel.waitingReason);
       }
@@ -795,6 +803,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     log: (line) => output.info(line),
     now: () => Date.now(),
     graceMs: reconcileGraceMs,
+    windowId: () => vscode.env.sessionId,
+    verifyStartMs: () => verifyStartMs(readBeadweaver),
     events,
     // The offer set moved (a bead ended without a handoff, or stopped being offered): re-derive so Needs You shows it.
     onOffersChanged: () => void store.refresh(),

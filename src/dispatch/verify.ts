@@ -90,7 +90,8 @@ export interface CommandRun {
 }
 
 export interface CheckResult {
-  name: 'handoff' | 'acceptance' | 'rebase' | 'rerun' | 'test-integrity';
+  /** `start` only on a verify that could not start (bw-xncg.2, `VerifyResult.notStarted`). */
+  name: 'handoff' | 'acceptance' | 'rebase' | 'rerun' | 'test-integrity' | 'start';
   ok: boolean;
   detail: string;
   /** ok, but worth surfacing. */
@@ -107,6 +108,7 @@ const CHECK_LABEL: Record<CheckResult['name'], string> = {
   rebase: 'rebase',
   rerun: 'rerun',
   'test-integrity': 'integrity',
+  start: 'start',
 };
 
 /**
@@ -148,6 +150,9 @@ export interface VerifyResult {
   awaiting_review?: number[];
   /** Path of the rerun's full-output log (bw-fgum), from `ws.logPath()`; absent when nothing was logged. */
   logPath?: string;
+  /** The verify could not start (bw-xncg.2: no worktree, or its workspace failing to open): nothing was checked, so
+   * there is nothing to send back to the session. Absent for every verify that ran. */
+  notStarted?: true;
 }
 
 /** The `logPath` a verify run recorded, if any (bw-fgum): parses the `verify` metadata JSON value (raw string or

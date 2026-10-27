@@ -105,6 +105,13 @@ suite('Beadweaver extension', () => {
     assert.strictEqual(vscode.workspace.getConfiguration('beadweaver.lite').get('reconcileGraceSeconds'), 120);
   });
 
+  test('beadweaver.lite.verifyStartSeconds is an integer setting that defaults to 60 (bw-xncg.2)', () => {
+    assert.strictEqual(vscode.workspace.getConfiguration('beadweaver.lite').get('verifyStartSeconds'), 60);
+    const pkg = vscode.extensions.getExtension('george-holt.beadweaver')!.packageJSON as { contributes: { configuration: { properties: Record<string, { type: string; default: unknown }> } } };
+    const prop = pkg.contributes.configuration.properties['beadweaver.lite.verifyStartSeconds'];
+    assert.deepStrictEqual({ type: prop?.type, default: prop?.default }, { type: 'integer', default: 60 });
+  });
+
   test('the stall monitor is wired in: activation exposes it (its answer reaches needsYou via the store, see dispatch/model/dispatch.test.ts)', async () => {
     const ext = vscode.extensions.getExtension('george-holt.beadweaver')!;
     const api = await ext.activate();

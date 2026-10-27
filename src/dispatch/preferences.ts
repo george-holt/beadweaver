@@ -97,6 +97,17 @@ export function verifyRetries(read: SettingReader): number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : DEFAULT_VERIFY_RETRIES;
 }
 
+export const DEFAULT_VERIFY_START_SECONDS = 60;
+
+/**
+ * `beadweaver.lite.verifyStartSeconds` in ms (bw-xncg.2): how long another window's `verify_claim` holds a verify back
+ * before this window's reconciler takes it over. The claiming window refreshes its claim at half this while its verify
+ * runs. At least 1 second (a value under that falls back to the default).
+ */
+export function verifyStartMs(read: SettingReader): number {
+  return positiveInt(read('lite.verifyStartSeconds'), DEFAULT_VERIFY_START_SECONDS) * 1000;
+}
+
 /** `beadweaver.backend` (bw-hs8.6): which backend a sling right now goes to. Read fresh at each sling, so Switch takes effect on the next dispatch only; a bead already running keeps the backend it was launched with (its own `dispatch_backend` metadata, not this). */
 export function currentBackend(read: SettingReader): BackendChoice {
   return readBackendSetting(read);

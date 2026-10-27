@@ -31,6 +31,7 @@ import {
 
 export type ReconcileKind =
   | 'verify-handoff'
+  | 'verify-cannot-start'
   | 'verify-lost-session'
   | 'status-matches-label'
   | 'retry-cleanup'
@@ -52,7 +53,32 @@ export interface Proposal {
    * `migrate-waiting`, `migrate-retrying` (bw-eptd.4), `migrate-manual` (bw-eptd.6), `session-waiting` and `session-busy` only
    * (bw-eptd.3): the relabel to apply -- add `to` and remove `from` in one write, after writing `waitingReason` when set.
    */
-  relabel?: { to: string; from: string[]; waitingReason?: WaitingReason };
+  relabel?: { to: string; from: string[]; waitingReason?: WaitingReason; failureReason?: string };
+}
+
+/**
+ * metadata key holding a verify's start claim (bw-xncg.2): JSON `{ "window": <the claiming window's id>, "at": <ISO time> }`,
+ * written before a verify starts and refreshed while it runs, so a second window's reconciler leaves it alone.
+ */
+export const META_VERIFY_CLAIM = 'verify_claim';
+
+/** The `failure_reason` prefix of a verify that could not start (bw-xncg.2): no worktree, or its workspace failing to open. */
+export const VERIFY_NOT_STARTED = 'verification could not start';
+
+/** The bead's `verify_claim`, parsed; undefined when absent or malformed. */
+export function verifyClaimOf(meta: Record<string, unknown>): { window: string; atMs: number } | undefined {
+  const raw = meta[META_VERIFY_CLAIM];
+  let claim: unknown = raw;
+  if (typeof raw === 'string') {
+    try {
+      claim = JSON.parse(raw);
+    } catch {
+      return undefined;
+    }
+  }
+  const c = claim as { window?: unknown; at?: unknown } | null;
+  const atMs = Date.parse(text(c?.at));
+  return typeof c?.window === 'string' && c.window !== '' && !Number.isNaN(atMs) ? { window: c.window, atMs } : undefined;
 }
 
 export interface ReconcileFacts {
@@ -72,6 +98,13 @@ export interface ReconcileFacts {
   notLiveSinceMs?: number;
   now: number;
   graceMs: number;
+  /** This window's id (bw-xncg.2): a `verify_claim` it wrote itself never holds it back. Undefined: every claim is another window's. */
+  windowId?: string;
+  /**
+   * `beadweaver.lite.verifyStartSeconds` in ms (bw-xncg.2): how long another window's `verify_claim` holds a verify back
+   * before it is taken over. Undefined: claims are not honoured.
+   */
+  verifyStartMs?: number;
   /** Cleanup-pending beads only (bw-rzuv.4): the bead's merged_commit is on main. Undefined when not gathered. */
   mergedOnMain?: boolean;
   /** Cleanup-pending beads only: its worktree has uncommitted or untracked changes. Undefined when not gathered. */
@@ -112,26 +145,47 @@ function isAtOrAfter(a: string, b: string): boolean {
   return !Number.isNaN(x) && !Number.isNaN(y) && x >= y;
 }
 
-/** `handoff_at` parses and is later than the verify record's `at`, or there is no verify record at all. */
-function handoffPostdatesVerify(meta: Record<string, unknown>): boolean {
-  const handoffAt = Date.parse(text(meta[META_HANDOFF_AT]));
-  if (Number.isNaN(handoffAt)) {
-    return false;
-  }
+/** The verify record's `at` in ms: null when there is no record, NaN when it does not parse. */
+function verifyRecordAtMs(meta: Record<string, unknown>): number | null {
   const raw = meta[META_VERIFY];
   if (text(raw) === '') {
-    return true;
+    return null;
   }
   let record: unknown = raw;
   if (typeof raw === 'string') {
     try {
       record = JSON.parse(raw);
     } catch {
-      return false;
+      return NaN;
     }
   }
-  const at = Date.parse(text((record as { at?: unknown } | null)?.at));
-  return !Number.isNaN(at) && handoffAt > at;
+  return Date.parse(text((record as { at?: unknown } | null)?.at));
+}
+
+/** `handoff_at` parses and is later than the verify record's `at`, or there is no verify record at all. */
+function handoffPostdatesVerify(meta: Record<string, unknown>): boolean {
+  const handoffAt = Date.parse(text(meta[META_HANDOFF_AT]));
+  if (Number.isNaN(handoffAt)) {
+    return false;
+  }
+  const at = verifyRecordAtMs(meta);
+  return at === null || (!Number.isNaN(at) && handoffAt > at);
+}
+
+/**
+ * Another window's live `verify_claim` (bw-xncg.2): written by a window other than `facts.windowId`, younger than
+ * `facts.verifyStartMs`, and with no verify result recorded at or after it. Undefined when there is none, so a claim
+ * that is this window's, too old (its window stopped refreshing it) or already answered by a result is taken over.
+ */
+function liveForeignClaim(meta: Record<string, unknown>, facts: ReconcileFacts): { window: string; ageMs: number } | undefined {
+  const claim = verifyClaimOf(meta);
+  if (claim === undefined || facts.verifyStartMs === undefined || claim.window === facts.windowId) {
+    return undefined;
+  }
+  const ageMs = facts.now - claim.atMs;
+  const resultAt = verifyRecordAtMs(meta);
+  const answered = resultAt !== null && !Number.isNaN(resultAt) && resultAt >= claim.atMs;
+  return ageMs < facts.verifyStartMs && !answered ? { window: claim.window, ageMs } : undefined;
 }
 
 /**
@@ -269,20 +323,51 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
     return { kind: 'migrate-manual', mode: 'auto', reason: `carries ${manual.join(', ')}: now dispatch-running`, relabel: { to: LABEL_RUNNING, from: manual } };
   }
 
+  // R11 (bw-xncg.2): Verifying is a promise the system keeps or explains. A dispatch-verifying bead with no worktree
+  // recorded has nothing to verify in, so it is never owed a verify (R1) and would sit in Verifying for good: it goes to
+  // Waiting on you instead, saying why.
+  if (labels.includes(LABEL_VERIFYING) && text(issue.metadata?.git_worktree_path) === '') {
+    const kind = 'verify-cannot-start';
+    if (facts.verifyInFlight) {
+      return skip(kind, 'verify in flight');
+    }
+    return {
+      kind,
+      mode: 'auto',
+      reason: 'dispatch-verifying with no git_worktree_path: no worktree to verify in',
+      relabel: {
+        to: LABEL_WAITING,
+        from: labels.filter((l) => isDispatchLabel(l) && l !== LABEL_WAITING),
+        waitingReason: 'checks-failed',
+        failureReason: `${VERIFY_NOT_STARTED}: ${issue.id} records no git_worktree_path, so there is no worktree to verify in`,
+      },
+    };
+  }
+
   // R1 (bw-eptd.6): a verify is owed (`verifyOwed`: a fresh handoff, whatever the label, or an unfinished verify). A live
-  // session does not hold it back -- a session stays alive, idle at its prompt, after its handoff (bw-eptd.2). The grace,
-  // counted from when this window first saw it owed, lets the session registry's own handoff path go first.
+  // session does not hold it back -- a session stays alive, idle at its prompt, after its handoff (bw-eptd.2). For a
+  // fresh handoff under another label, the grace, counted from when this window first saw it owed, lets the session
+  // registry's own handoff path go first. dispatch-verifying waits for no grace (bw-xncg.2): the handoff already promised
+  // a verify, so one starts on this pass -- unless another window's `verify_claim` says that window is starting or
+  // running it (`liveForeignClaim`); a claim it stopped refreshing is taken over.
   if (verifyOwed(issue)) {
     const kind = 'verify-handoff';
     if (facts.verifyInFlight) {
       return skip(kind, 'verify in flight');
     }
-    if (facts.notLiveSinceMs === undefined || facts.now - facts.notLiveSinceMs < facts.graceMs) {
+    const claim = liveForeignClaim(issue.metadata ?? {}, facts);
+    if (claim) {
+      return skip(kind, `verify claimed by window ${claim.window} ${Math.round(claim.ageMs / 1000)}s ago`);
+    }
+    const verifying = labels.includes(LABEL_VERIFYING);
+    if (!verifying && (facts.notLiveSinceMs === undefined || facts.now - facts.notLiveSinceMs < facts.graceMs)) {
       return skip(kind, 'within grace');
     }
-    const reason = labels.includes(LABEL_VERIFYING)
-      ? 'dispatch-verifying with no verify in flight in this window: the host that started it is gone'
-      : 'handoff_at postdates the last verify record';
+    const stale = verifyClaimOf(issue.metadata ?? {});
+    const takeover = stale !== undefined && stale.window !== facts.windowId ? `; taking over window ${stale.window}'s stale verify claim` : '';
+    const reason = verifying
+      ? `dispatch-verifying with no verify in flight in this window${takeover}`
+      : `handoff_at postdates the last verify record${takeover}`;
     return { kind, mode: 'auto', reason };
   }
 

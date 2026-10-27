@@ -75,9 +75,10 @@ export interface ReconcilerPorts {
   sessionStatus?(issues: readonly Issue[]): { waiting: ReadonlySet<string>; working: ReadonlySet<string> };
   /**
    * Applies a proposal's `relabel` (bw-eptd.3: R7 and R8): writes `waiting_reason` when given, then adds `to` and
-   * removes each of `from` in one write (bw-yyag). Absent: those proposals fail and back off.
+   * removes each of `from` in one write (bw-yyag); R11 (bw-xncg.2) also gives `failureReason`, written first. Absent: those
+   * proposals fail and back off.
    */
-  relabel?(id: string, relabel: { to: string; from: readonly string[]; waitingReason?: string }): Promise<void>;
+  relabel?(id: string, relabel: { to: string; from: readonly string[]; waitingReason?: string; failureReason?: string }): Promise<void>;
   isInFlight(id: string): boolean;
   /** The session-end path: push, then verify. Resolves when it is done; failures are the caller's to surface. */
   endSession(id: string): Promise<void>;
@@ -86,6 +87,10 @@ export interface ReconcilerPorts {
   log(line: string): void;
   now(): number;
   graceMs(): number;
+  /** This window's id (bw-xncg.2), matched against a bead's `verify_claim`. Absent: every claim is another window's. */
+  windowId?(): string;
+  /** `beadweaver.lite.verifyStartSeconds` in ms (bw-xncg.2), read each pass. Absent: `verify_claim` is not honoured. */
+  verifyStartMs?(): number;
   /** Longest `queue.retryCleanup` may run before the apply gives up on it and backs off (bw-ajmk: a worktree
    * removal stuck on a locked file must not stall every other bead's reconcile in the same pass). Default
    * `DEFAULT_RETRY_CLEANUP_TIMEOUT_MS`. */
@@ -399,6 +404,8 @@ export class Reconciler {
       notLiveSinceMs: this.notLiveSince.get(issue.id),
       now,
       graceMs: this.ports.graceMs(),
+      windowId: this.ports.windowId?.(),
+      verifyStartMs: this.ports.verifyStartMs?.(),
       mainSha,
       unlabeledHasLeftover: unlabeledCleanup?.hasLeftover,
       unlabeledCommit: unlabeledCleanup?.commit,

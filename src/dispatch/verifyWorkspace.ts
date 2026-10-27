@@ -15,8 +15,8 @@ import * as path from 'path';
 import { Issue } from '../backend/types';
 import { beadweaverHome } from '../settings/projectSettings';
 import { boundReason, type EventSink } from './events';
-import { isDispatchLabel, isHeld, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, META_RETRY_COUNT, waitingLabelOf } from './conventions';
-import { verifyOwed } from './reconcile';
+import { isDispatchLabel, isHeld, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, LABEL_WAITING, markWaiting, META_FAILURE_REASON, META_RETRY_COUNT, META_VERIFY, waitingLabelOf } from './conventions';
+import { META_VERIFY_CLAIM, VERIFY_NOT_STARTED, verifyOwed } from './reconcile';
 import { withoutAsar } from './noAsarFs';
 import { ChangedFile, VerifyBackend, verifyBead, VerifyResult, VerifyWorkspace } from './verify';
 
@@ -726,8 +726,10 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
  * verify then says what is missing -- and otherwise only when `verifyOwed` (`reconcile.ts`) holds: a `handoff_at` that
  * postdates the last verify record, whatever the bead's label (waiting, needs-merge, ...) and whoever wrote it, or a
  * `dispatch-verifying` verify that was cut off. Any other bead (held, closed, waiting with no fresh handoff, the merge
- * queue's) is not verify's to relabel. Returns undefined when it did nothing. Throws, leaving the labels untouched,
- * when the bead records no worktree (`git_worktree_path`) to verify in.
+ * queue's) is not verify's to relabel. Returns undefined when it did nothing. A verify that cannot start (no
+ * `git_worktree_path`, or its workspace failing to open) never leaves the bead in `dispatch-verifying` (bw-xncg.2): it
+ * lands `dispatch-waiting` with "verification could not start: <why>". A bead not yet Verifying that records no
+ * worktree throws instead, leaving the labels untouched. `claim` stamps and refreshes `verify_claim` while it runs.
  *
  * Before the checks run, `dispatch-verifying` replaces the bead's dispatch-* label in one write
  * (`relabel`: never outside a held state, rev-4 §1, bw-vczt.2, and never two labels on a read, bw-yyag): the model shows
@@ -741,14 +743,17 @@ export async function verifyFinishedSession(
   workspaceFor: (issue: Issue) => VerifyWorkspace | undefined,
   commands: readonly string[],
   events?: EventSink,
+  claim?: VerifyClaim,
 ): Promise<VerifyResult | undefined> {
   const issue = await backend.show(id);
   const labels = issue.labels ?? [];
   const sessionEnded = issue.status !== 'closed' && !isHeld(issue) && labels.some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING);
-  if (!sessionEnded && !verifyOwed(issue)) {
+  // A Verifying bead with no worktree is not `verifyOwed` (nothing to verify in), but it is still verify's to land.
+  const verifying = issue.status !== 'closed' && !isHeld(issue) && labels.includes(LABEL_VERIFYING);
+  if (!sessionEnded && !verifying && !verifyOwed(issue)) {
     return undefined;
   }
-  return runVerify(issue, backend, workspaceFor, commands, events);
+  return runVerify(issue, backend, workspaceFor, commands, events, claim);
 }
 
 /**
@@ -763,13 +768,54 @@ export async function recheckBead(
   workspaceFor: (issue: Issue) => VerifyWorkspace | undefined,
   commands: readonly string[],
   events?: EventSink,
+  claim?: VerifyClaim,
 ): Promise<VerifyResult | undefined> {
   const issue = await backend.show(id);
   const labels = issue.labels ?? [];
   if (issue.status === 'closed' || isHeld(issue) || !(waitingLabelOf(issue) !== undefined || labels.includes(LABEL_NEEDS_MERGE))) {
     return undefined;
   }
-  return runVerify(issue, backend, workspaceFor, commands, events);
+  return runVerify(issue, backend, workspaceFor, commands, events, claim);
+}
+
+/**
+ * Who is verifying (bw-xncg.2): `runVerify` stamps `verify_claim` with this window's id before the verify starts and
+ * refreshes it every `refreshMs` while it runs, so another window's reconciler leaves the bead alone until the claim
+ * goes stale (`beadweaver.lite.verifyStartSeconds`).
+ */
+export interface VerifyClaim {
+  windowId: string;
+  refreshMs: number;
+  /** Default `Date.now`. */
+  now?: () => number;
+}
+
+/** Writes `verify_claim` now and every `claim.refreshMs` until the returned stop is called. Best-effort: a write that
+ * fails only risks a second window verifying too, never this verify. */
+async function holdClaim(id: string, backend: VerifyBackend, claim: VerifyClaim | undefined): Promise<() => void> {
+  if (!claim) {
+    return () => undefined;
+  }
+  const now = claim.now ?? Date.now;
+  const stamp = () => backend.setMetadata(id, META_VERIFY_CLAIM, JSON.stringify({ window: claim.windowId, at: new Date(now()).toISOString() })).catch(() => undefined);
+  await stamp();
+  const timer = setInterval(() => void stamp(), Math.max(1, claim.refreshMs));
+  return () => clearInterval(timer);
+}
+
+/**
+ * A verify that could not start (bw-xncg.2): Verifying is never left standing. Lands `dispatch-waiting` (`checks-failed`)
+ * with `failure_reason` "verification could not start: <why>" and a verify record saying the same, so the fresh handoff
+ * is answered and no reconciler starts it again on its own. Reasons first, label last, one label write (bw-yyag).
+ */
+async function verifyNotStarted(id: string, backend: VerifyBackend, why: string): Promise<VerifyResult> {
+  const reason = `${VERIFY_NOT_STARTED}: ${why}`;
+  const result: VerifyResult = { passed: false, label: LABEL_WAITING, waitingReason: 'checks-failed', reason, checks: [{ name: 'start', ok: false, detail: why }], notStarted: true };
+  await backend.setMetadata(id, META_FAILURE_REASON, reason);
+  await backend.setMetadata(id, META_VERIFY, JSON.stringify({ ...result, at: new Date().toISOString() }));
+  const labels = (await backend.show(id)).labels ?? [];
+  await markWaiting(backend, id, 'checks-failed', labels.filter((l) => isDispatchLabel(l) && l !== LABEL_WAITING));
+  return result;
 }
 
 /** `verifyFinishedSession`'s and `recheckBead`'s shared run, once each has decided `issue` is verify's to relabel. */
@@ -779,20 +825,43 @@ async function runVerify(
   workspaceFor: (issue: Issue) => VerifyWorkspace | undefined,
   commands: readonly string[],
   events?: EventSink,
+  claim?: VerifyClaim,
 ): Promise<VerifyResult> {
   const id = issue.id;
   const labels = issue.labels ?? [];
   const ws = workspaceFor(issue);
   if (!ws) {
-    throw new Error(`${id} records no git_worktree_path, so there is no worktree to verify in`);
+    const why = `${id} records no git_worktree_path, so there is no worktree to verify in`;
+    // Already Verifying (the handoff moved it, bw-xncg.1): say why rather than leave it there. Otherwise leave it as it is.
+    if (labels.includes(LABEL_VERIFYING)) {
+      return verifyNotStarted(id, backend, why);
+    }
+    throw new Error(why);
   }
-  // Already verifying: an earlier verify was cut off (the host closed or crashed mid-run, bw-rzuv.5). Verify is repeatable
-  // (it reads the handoff and the committed branch) and its own swap replaces dispatch-verifying with the outcome.
-  const from = labels.filter((l) => isDispatchLabel(l) && l !== LABEL_VERIFYING);
-  if (!labels.includes(LABEL_VERIFYING)) {
-    await backend.relabel(id, LABEL_VERIFYING, from);
+  const releaseClaim = await holdClaim(id, backend, claim);
+  let result: VerifyResult;
+  try {
+    // Already verifying: an earlier verify was cut off (the host closed or crashed mid-run, bw-rzuv.5), or the handoff
+    // moved it here (bw-xncg.1). Verify is repeatable (it reads the handoff and the committed branch) and its own swap
+    // replaces dispatch-verifying with the outcome.
+    const from = labels.filter((l) => isDispatchLabel(l) && l !== LABEL_VERIFYING);
+    if (!labels.includes(LABEL_VERIFYING)) {
+      await backend.relabel(id, LABEL_VERIFYING, from);
+    }
+    try {
+      result = await verifyBead(id, backend, ws, { commands });
+    } catch (err) {
+      // The checks never produced a result (the verify workspace failed to open: a checkout git could not add, a
+      // dependency install that threw). A result that landed and failed to read back is not this: the bead has left
+      // Verifying, so the error stands.
+      if (!((await backend.show(id)).labels ?? []).includes(LABEL_VERIFYING)) {
+        throw err;
+      }
+      return await verifyNotStarted(id, backend, err instanceof Error ? err.message : String(err));
+    }
+  } finally {
+    releaseClaim();
   }
-  const result = await verifyBead(id, backend, ws, { commands });
   if (events) {
     const repair = await ws.dependencyRepair?.();
     if (repair) {

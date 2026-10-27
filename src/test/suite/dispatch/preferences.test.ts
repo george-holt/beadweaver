@@ -11,6 +11,7 @@ import {
   sessionCommandOverride,
   toggledRankSetting,
   verifyRetries,
+  verifyStartMs,
 } from '../../../dispatch/preferences';
 
 const from = (values: Record<string, unknown>) => (key: string) => values[key];
@@ -209,6 +210,16 @@ suite('mergeFixRetries (bw-eptd.8)', () => {
     assert.strictEqual(mergeFixRetries(from({ 'lite.mergeFixRetries': 5 })), 5);
     for (const bad of [-1, 1.5, 'x', null]) {
       assert.strictEqual(mergeFixRetries(from({ 'lite.mergeFixRetries': bad })), 2, String(bad));
+    }
+  });
+});
+
+suite('verifyStartSeconds (bw-xncg.2)', () => {
+  test('verifyStartSeconds unset: 60 s, in ms; a positive integer is taken; anything else falls back to the default', () => {
+    assert.strictEqual(verifyStartMs(from({})), 60_000);
+    assert.strictEqual(verifyStartMs(from({ 'lite.verifyStartSeconds': 5 })), 5000);
+    for (const bad of [0, -1, 1.5, 'x', null]) {
+      assert.strictEqual(verifyStartMs(from({ 'lite.verifyStartSeconds': bad })), 60_000, String(bad));
     }
   });
 });
