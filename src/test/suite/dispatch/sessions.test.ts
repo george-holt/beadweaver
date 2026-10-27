@@ -242,6 +242,16 @@ suite('SessionRegistry session control (bw-smgt.4): terminal sessions', () => {
     assert.deepStrictEqual(w.terminals[0].sent, ['claude x', 'hello']);
   });
 
+  test('a human reply reaches the session unchanged: its question mark and apostrophes survive (bw-gevr, bw-utte AC1)', async () => {
+    // bw-gevr: the reply went through inert() and arrived as "this doesn t seem ... what are our options", no longer a question.
+    const w = new FakeWindow();
+    const { r } = make(w);
+    r.open('bw-a', 'claude x');
+    const reply = "this doesn't seem like the right solution here. what are our options?";
+    assert.deepStrictEqual(await r.message('bw-a', reply), { sent: true });
+    assert.deepStrictEqual(w.terminals[0].sent, ['claude x', reply]);
+  });
+
   test('message refuses an unknown bead as no-session', async () => {
     const { r } = make(new FakeWindow());
     assert.deepStrictEqual(await r.message('bw-none', 'hi'), { sent: false, reason: 'no-session', message: 'bw-none has no live session to message' });

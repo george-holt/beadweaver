@@ -305,6 +305,54 @@ suite('nothing writes dispatch-retrying (bw-eptd.4 AC3)', () => {
   });
 });
 
+suite('no human-typed text passes through inert() (bw-gevr, bw-utte AC3)', () => {
+  const root = path.resolve(__dirname, '../../../..');
+  /**
+   * Every argument retry.ts's inert() may be called with, by file: the dispatcher's own text, never a human's reply.
+   * retry.ts: verify's failure reason, its log path, the merge-fix prompt. launcher.ts (bw-eptd.11): Verify now's
+   * `prompt`, which actions.ts takes from verifyNowDecision (verifyNow.ts resumeOf, built from the bead's own metadata).
+   * A new call site fails this until someone checks where its text comes from and adds it here.
+   */
+  const ALLOWED: Record<string, string[]> = {
+    'src/dispatch/retry.ts': ['failureReason(meta[META_VERIFY], meta[META_FAILURE_REASON])', 'log', 'mergeFixPrompt(failure)'],
+    'src/dispatch/launcher.ts': ['opts.prompt'],
+  };
+  const IMPORTS_INERT = /import\s*\{[^}]*\binert\b[^}]*\}\s*from\s*'[^']*\/retry'/;
+  /** A call's argument, one level of nested parentheses deep; the definition's own `inert(reason: string)` is not a call. */
+  const CALL = /\binert\((?!reason: string)((?:[^()]|\([^()]*\))*)\)/g;
+
+  test('every inert() call site in src/ passes only dispatcher text', () => {
+    const found: Record<string, string[]> = {};
+    const walk = (dir: string): void => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name !== 'test') {
+            walk(full);
+          }
+          continue;
+        }
+        const rel = path.relative(root, full).replace(/\\/g, '/');
+        const src = /\.ts$/.test(entry.name) ? fs.readFileSync(full, 'utf8') : '';
+        if (rel === 'src/dispatch/retry.ts' || IMPORTS_INERT.test(src)) {
+          const outside = [...new Set([...src.matchAll(CALL)].map((m) => m[1]))].filter((a) => !(ALLOWED[rel] ?? []).includes(a));
+          if (outside.length > 0) {
+            found[rel] = outside;
+          }
+        }
+      }
+    };
+    walk(path.join(root, 'src'));
+    assert.deepStrictEqual(found, {});
+  });
+
+  test('the scan does catch a new call site and the import that brings it in', () => {
+    const src = "import { inert, SESSION_ID } from './retry';\nconst said = inert(humanReply);";
+    assert.ok(IMPORTS_INERT.test(src));
+    assert.deepStrictEqual([...src.matchAll(CALL)].map((m) => m[1]), ['humanReply']);
+  });
+});
+
 suite('retry start stamp (bw-rzuv.2 AC1)', () => {
   test('a retry that cannot start restores the stamp it replaced', async () => {
     const { deps, issue } = setup(failedBead({ meta: { [META_DISPATCH_STARTED_AT]: '2020-01-01T00:00:00.000Z' } }));

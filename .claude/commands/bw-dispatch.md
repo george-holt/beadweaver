@@ -59,6 +59,10 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   or `blocked` handoff to ask something: Beadweaver shows the bead as **Waiting on you** while your
   session waits, brings the session forward for the human, and moves the bead back to Running when
   you take your next turn. The handoff is written once, when the work is done.
+- **A question back is not a go-ahead (bw-gevr).** A reply that asks something, or does not choose
+  one of the options you offered, is not a go-ahead: answer what it asks (lay out the options and
+  their consequences if that is what it wants), ask your question again, and wait. Never pick an
+  option yourself because the human did not, and never read "continue" or silence as a choice.
 - **Decisions.** Never write a decision-log entry. The criteria are in `.claude/kit/DECISIONS.md`;
   if this bead meets a candidate decision, ask at your prompt: the question states the candidate
   decision, and the options are accepting it versus the alternative(s). Everything else goes in the

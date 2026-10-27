@@ -46,4 +46,12 @@ suite('.claude/commands/bw-dispatch.md (bw-rdcs.2 AC2)', () => {
     assert.doesNotMatch(text, /hand off `(needs-input|blocked)`/);
     assert.match(text, /Fields: `outcome` \(`done`\)/);
   });
+
+  test('a reply that asks something or does not choose is not a go-ahead (bw-gevr, bw-utte AC2)', () => {
+    const text = fs.readFileSync(file, 'utf8');
+    // bw-gevr: the human answered "what are our options?", and the session picked an option itself and kept working.
+    assert.match(text, /\*\*A question back is not a go-ahead \(bw-gevr\)\.\*\*/);
+    assert.match(text, /asks something, or does not choose[^.]*is not a go-ahead/);
+    assert.match(text, /never\s+pick\s+an\s+option\s+yourself/i);
+  });
 });
