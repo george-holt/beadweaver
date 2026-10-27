@@ -2,14 +2,14 @@ import { useEffect, useReducer, useRef, useState } from 'preact/hooks';
 import { contextProps } from '../../src/views/beadContext';
 import { foldChains } from '../../src/views/chainFold';
 import type { FoldedChain } from '../../src/views/chainFold';
-import type { BeadLayout, Box, EpicLayout, LayoutGroup, Pt } from '../../src/views/dependencyLayout';
+import type { BeadLayout, Box, EpicLayout, EpicRoutes, LayoutGroup, Pt } from '../../src/views/dependencyLayout';
 import { OTHER_GROUP_ID, beadLayoutInputs } from '../../src/views/dependencyViewModel';
 import type { DependencyBead, DependencyGroup, DependencyLine, DependencyView, GroupLine } from '../../src/views/dependencyViewModel';
-import { GROUP_HEAD_X, GROUP_HEAD_Y, downstreamOf, laneCardOf, laneMeta, pathOf } from '../../src/views/dispatchGraphModel';
+import { GROUP_HEAD_X, GROUP_HEAD_Y, laneCardOf, laneMeta } from '../../src/views/dispatchGraphModel';
 import type { EpicRow } from '../../src/views/dispatchPanelModel';
 import { INITIAL_DEP_VIEW_STATE, depViewReducer } from '../../src/views/dependencyViewState';
 import { depPathsWithJumps } from '../../src/views/depGraphJumps';
-import { DepBeadEdges, pathFor } from './depBeadEdges';
+import { DepBeadEdges, directNeighbours, pathFor } from './depBeadEdges';
 import { loadDependencyLayout } from './dependencyLayoutLoader';
 import { Card, LaneHead } from './graph';
 import { StateBar } from './stateBar';
@@ -125,7 +125,7 @@ function headWidthOf(host: HTMLElement | null, title: string, meta: string): num
 
 /** One bead at the beads level, drawn with the Graph view's own card (bw-uczr.13: title, state icon and word,
  * activity, motion), since position here shows structure only and the card has to carry the state. Selecting
- * it (bw-uczr.5) dims every bead and line off its path -- `dim` and the path marks are decided by the caller,
+ * it (bw-uczr.5) dims every bead and line not directly attached to it (bw-trds.3) -- `dim` and the marks are decided by the caller,
  * which knows the whole selection. Hovering it (bw-gkqm.5) reveals the full path of any cross-epic edge
  * attached to it, in place of that edge's stub. No Peek or arrow-key roving here: those stay the Graph's. */
 function BeadNodeView({
@@ -195,9 +195,9 @@ function ChainNodeView({ node, data, onExpand, onHover }: { node: Box; data: Fol
  * (`dependencyViewState.ts`'s `depViewReducer`, a pure reducer so the switch itself is unit-tested without
  * rendering anything) both drive the same `level`/`scale` state, and a bead selection
  * (`state.selected`) survives every transition between them, since none of the reducer's level-changing
- * actions touch it. Selecting a bead (beads level only) dims every bead and line off its blocker/dependent
- * path (`pathOf`/`downstreamOf`, the same transitive-closure helpers the all-epics graph's own selection
- * spotlight uses, bw-uczr.5 exports them from dispatchGraphModel.ts rather than duplicating the walk).
+ * actions touch it. Selecting a bead (beads level only) lights it, its direct blockers and dependents and the
+ * lines to them, shared stems included, and dims everything else (bw-trds.3, `directNeighbours`; it lit the whole
+ * transitive chain before, bw-uczr.5).
  */
 export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependencies: DependencyView }) {
   const boxes = epicBoxesOf(epics, dependencies);
@@ -206,7 +206,9 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
   const beadAt = new Map(dependencies.beads.map((b): [string, DependencyBead] => [b.id, b]));
 
   const [epicLayout, setEpicLayout] = useState<EpicLayout<GroupLine> | 'loading' | 'error'>('loading');
-  const [beadsLayout, setBeadsLayout] = useState<BeadLayout<DependencyLine> | 'loading' | 'error' | undefined>(undefined);
+  // The layout plus each group's in-group lines through the dependency router (bw-trds.3), routed once per layout,
+  // never per hover or selection.
+  const [beadsLayout, setBeadsLayout] = useState<(BeadLayout<DependencyLine> & { routes: EpicRoutes[] }) | 'loading' | 'error' | undefined>(undefined);
   const [chains, setChains] = useState<FoldedChain[]>([]);
   // Chain ids (chainFold.ts) the human has clicked open, back to their own member beads.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -259,8 +261,12 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
     setChains(folded.chains);
     // Each group's box is laid out at least as wide as its header as actually rendered (bw-uczr.15).
     const measured = g.map((grp) => ({ ...grp, headWidth: headWidthOf(rootRef.current, grp.title, laneMeta(grp.head)) }));
+    const epicOf = new Map(folded.beads.map((x): [string, string] => [x.id, x.epic]));
     loadDependencyLayout()
-      .then((mod) => (layoutMode === 'current' ? mod.layoutBeads(measured, folded.beads, folded.edges) : mod.layoutBeadRows(measured, folded.beads, folded.edges, layoutMode)))
+      .then(async (mod) => {
+        const l = await (layoutMode === 'current' ? mod.layoutBeads(measured, folded.beads, folded.edges) : mod.layoutBeadRows(measured, folded.beads, folded.edges, layoutMode));
+        return { ...l, routes: mod.routeEpicEdges(l.nodes, l.edges, (id) => epicOf.get(id)) };
+      })
       .then((l) => {
         if (!cancelled) {
           setBeadsLayout(l);
@@ -287,9 +293,11 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
     dispatch({ type: 'wheel', deltaY: e.deltaY });
   };
 
-  const onPathSet = new Set(pathOf(state.selected, beadAt));
-  const onDownstreamSet = new Set(downstreamOf(state.selected, beadAt));
+  // A selection lights the bead's direct blockers and dependents and the lines to them only (bw-trds.3), not the
+  // whole chain either way; every other bead and line dims.
+  const { blockers: onPathSet, dependents: onDownstreamSet } = directNeighbours(state.selected, typeof beadsLayout === 'object' ? beadsLayout.edges : []);
   const litBead = (id: string): boolean => state.selected === undefined || id === state.selected || onPathSet.has(id) || onDownstreamSet.has(id);
+  const direct = (from: string, to: string): boolean => state.selected !== undefined && (from === state.selected || to === state.selected);
 
   const levelToggle = (
     <div class="dep-level-toggle" role="group" aria-label="Dependency view level">
@@ -339,8 +347,10 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
                 edges={beadsLayout.edges}
                 groupBoxes={beadsLayout.groups}
                 groupOf={groupIdOf}
-                dim={(from, to) => !(litBead(from) && litBead(to))}
-                revealed={(from, to) => hoveredNode === from || hoveredNode === to || (state.selected !== undefined && litBead(from) && litBead(to))}
+                routes={beadsLayout.routes}
+                dim={(from, to) => state.selected !== undefined && !direct(from, to)}
+                lit={direct}
+                revealed={(from, to) => hoveredNode === from || hoveredNode === to || direct(from, to)}
                 labelOf={(id) => {
                   const chain = chainAt.get(id);
                   return chain ? `${chain.steps} steps` : shortId(id);

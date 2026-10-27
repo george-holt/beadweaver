@@ -9,6 +9,7 @@
  * root's coordinate space before returning them.
  */
 import ELK from 'elkjs/lib/elk.bundled.js';
+import { DepRoutes, RouterGraph, routeDependencies } from './depRouter';
 import { CARD_H, CARD_W, GRAPH_SCALE, GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y } from './dispatchGraphModel';
 
 export interface Pt {
@@ -135,11 +136,16 @@ const BEAD_SPACING = {
   'elk.layered.spacing.edgeNodeBetweenLayers': s(10),
 } as const;
 
+/** The gap between two bead columns inside a group (bw-trds.3): routeEpicEdges draws the cards where the layout puts
+ * them, and depRouter.ts widens any graph whose fan-in has less than 64.5px before its target for the shared stem
+ * (its stretch: 1.5 + a 38px stem + a 13px guard + 12), so the columns are placed at least that far apart. */
+const COLUMN_GAP = 34 * GRAPH_SCALE;
+
 // The top padding reserves the group's header (the Graph view's lane head, bw-uczr.15) above its beads.
 const GROUP_OPTIONS = {
   'elk.padding': `[top=${GROUP_PAD_TOP},left=${GROUP_HEAD_X},bottom=${s(10)},right=${GROUP_HEAD_X}]`,
   'elk.spacing.nodeNode': s(8),
-  'elk.layered.spacing.nodeNodeBetweenLayers': s(26),
+  'elk.layered.spacing.nodeNodeBetweenLayers': String(COLUMN_GAP),
 } as const;
 
 /** The narrowest a group's box may be so its measured header fits inside it, insets included (bw-uczr.15). */
@@ -234,7 +240,7 @@ export const ROW_GRID_COLS = 4;
 /** The gap between two epic rows: it holds the cross-epic lines' horizontal runs and their stub labels. */
 const ROW_GAP = 48 * GRAPH_SCALE;
 /** A column gap inside a row, also between two grid beads. */
-const ROW_COLUMN_GAP = 26 * GRAPH_SCALE;
+const ROW_COLUMN_GAP = COLUMN_GAP;
 
 /**
  * The beads level as epic rows, "Rows, own epic" (bw-uczr.18): one row per group that owns a bead, top to
@@ -515,7 +521,9 @@ async function layoutLoneGroup<E extends LayoutEdge>(grp: LayoutGroup, list: rea
       ...GROUP_OPTIONS,
       'elk.separateConnectedComponents': 'true',
       'elk.aspectRatio': String(BEADS_ASPECT_RATIO),
-      'elk.spacing.componentComponent': s(16),
+      // Two packed components side by side keep the 42.5px the router wants between any two level cards
+      // (bw-trds.3, depRouter.ts's stretch), so it never widens the group.
+      'elk.spacing.componentComponent': s(22),
     },
     children: beadNodes(list),
     edges: edges.map(({ edge, index }) => ({ id: String(index), sources: [edge.from], targets: [edge.to] })),
@@ -590,6 +598,52 @@ async function layoutCluster<E extends LayoutEdge>(
   collect(g, 0, 0);
 
   return { width: Math.round(g.width!), height: Math.round(g.height!), groups: groupBoxes, nodes, points: placed };
+}
+
+/** One group's lines inside it, through the dependency router (bw-trds.3): the router's edge `k` is the layout's
+ * `edges[edges[k]]`, so a drawn path's `members` map back to the layout's own edges. */
+export interface EpicRoutes {
+  group: string;
+  edges: number[];
+  routes: DepRoutes;
+}
+
+/**
+ * Routes each group's in-group lines with depRouter.ts over the placed beads (bw-trds.3): shared stems, junctions
+ * and one arrowhead per destination. A cross-group line is left out -- it keeps its stub and its route from the
+ * layout until spike bw-trds.7 decides whether the router takes those over too. The router may widen a graph so
+ * a fan-in's stem fits; the view draws the cards where the layout put them, so a group the router would widen is
+ * routed again without bundling, and left out (drawn from its layout points) if even that would move a card.
+ */
+export function routeEpicEdges(nodes: readonly Box[], edges: readonly LayoutEdge[], groupOf: (id: string) => string | undefined): EpicRoutes[] {
+  const inGroup = new Map<string, number[]>();
+  edges.forEach((e, i) => {
+    const group = groupOf(e.from);
+    if (group === undefined || group !== groupOf(e.to)) return;
+    inGroup.set(group, [...(inGroup.get(group) ?? []), i]);
+  });
+  const out: EpicRoutes[] = [];
+  for (const [group, index] of inGroup) {
+    const graph: RouterGraph = {
+      nodes: nodes.filter((n) => groupOf(n.id) === group).map((n) => ({ id: n.id, x: n.x + n.w / 2, y: n.y + n.h / 2 })),
+      edges: index.map((i): [string, string] => [edges[i].from, edges[i].to]),
+    };
+    const routes = routeInPlace(graph);
+    if (routes) out.push({ group, edges: index, routes });
+  }
+  return out;
+}
+
+function routeInPlace(graph: RouterGraph): DepRoutes | undefined {
+  for (const shared of [true, false]) {
+    try {
+      const routes = routeDependencies(graph, { nodeWidth: BEAD_NODE_W, nodeHeight: BEAD_NODE_H, shared });
+      if (routes.stretch === 1) return routes;
+    } catch {
+      // No clear route for some line: try unbundled, then leave the group to its layout points.
+    }
+  }
+  return undefined;
 }
 
 /** Left-to-right rows, top-aligned, in the given order, wrapping before an item that would pass `rowWidth`. */

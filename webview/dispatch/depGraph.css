@@ -21,10 +21,32 @@
   pointer-events: none;
 }
 
+/* Strokes are 1.25px at rest and 1.8px for a line a selection lights or a cross-epic line (bw-trds.3), the same on
+   screen at any zoom (non-scaling-stroke); arrowheads (8px) and junction dots (r 2.2) are drawn at that size too. */
 .dep-edge {
   fill: none;
   stroke: var(--edge);
-  stroke-width: 1.5px;
+  stroke-width: 1.25px;
+  vector-effect: non-scaling-stroke;
+}
+
+.dep-edge.lit {
+  stroke-width: 1.8px;
+}
+
+.dep-arrow,
+.dep-junction {
+  fill: var(--edge);
+  stroke: none;
+}
+
+.dep-arrow.cross {
+  fill: var(--fg);
+}
+
+.dep-arrow.dim,
+.dep-junction.dim {
+  opacity: 0.2;
 }
 
 .dep-edge-dot {
@@ -236,7 +258,7 @@
 
 .dep-edge.cross {
   stroke: var(--fg);
-  stroke-width: 2px;
+  stroke-width: 1.8px;
 }
 
 .dep-edge.dim {

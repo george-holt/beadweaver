@@ -1,4 +1,4 @@
-import type { Box, Pt } from '../../src/views/dependencyLayout';
+import type { Box, EpicRoutes, Pt } from '../../src/views/dependencyLayout';
 import { STUB_LABEL_GAP, STUB_LABEL_LINE_H, StubLabelPlacement, edgeStubs, showsFullPath, stubLabelPlacement } from '../../src/views/depGraphEdges';
 import { DrawnPiece, Rect, depPathsWithJumps } from '../../src/views/depGraphJumps';
 
@@ -8,6 +8,40 @@ export interface DepBeadEdgeData {
   from: string;
   to: string;
   points: Pt[];
+}
+
+/** Arrowhead length and the junction dot's radius (bw-trds.3), in screen pixels like the strokes in depGraph.css. */
+export const ARROW_HEAD = 8;
+export const JUNCTION_R = 2.2;
+
+/**
+ * The beads whose lines a selection lights (bw-trds.3): the selected bead and its direct blockers and dependents
+ * only, replacing the whole blocker/dependent chain the selection used to light.
+ */
+export function directNeighbours(selected: string | undefined, edges: readonly { from: string; to: string }[]): { blockers: Set<string>; dependents: Set<string> } {
+  const blockers = new Set<string>();
+  const dependents = new Set<string>();
+  for (const e of edges) {
+    if (e.to === selected) blockers.add(e.from);
+    if (e.from === selected) dependents.add(e.to);
+  }
+  return { blockers, dependents };
+}
+
+/** A filled arrowhead with its tip at `tip`, pointing along `from` -> `tip`. */
+function arrowPoints(from: Pt, tip: Pt): string {
+  const len = Math.hypot(tip.x - from.x, tip.y - from.y) || 1;
+  const [ux, uy] = [(tip.x - from.x) / len, (tip.y - from.y) / len];
+  const [bx, by] = [tip.x - ux * ARROW_HEAD, tip.y - uy * ARROW_HEAD];
+  const half = ARROW_HEAD / 2;
+  return `${tip.x},${tip.y} ${bx - uy * half},${by + ux * half} ${bx + uy * half},${by - ux * half}`;
+}
+
+/** The arrowhead at a polyline's last point, along its last segment of any length. */
+function arrowAtEnd(points: readonly Pt[]): string | undefined {
+  const tip = points[points.length - 1];
+  const from = [...points].reverse().find((p) => p.x !== tip.x || p.y !== tip.y);
+  return tip && from ? arrowPoints(from, tip) : undefined;
 }
 
 /** A stub label's box, for keeping jumps clear of it (bw-gkqm.7): the meta-size line at ~7px per character. */
@@ -44,6 +78,12 @@ type Plan =
  * (bw-gkqm.5) so this layer -- preact only, no webview host, no vscode -- can be rendered and asserted on
  * directly (`preact-render-to-string`), the same way markGeometry.ts / BeadweaverMark.tsx are split for
  * beadweaverMark.test.ts.
+ *
+ * With `routes` (bw-trds.3), the in-group edges they cover draw the dependency router's output instead: each
+ * edge's own branch, each fan-in's shared stem and merge rail once, a junction dot where the branches meet the
+ * stem, and one arrowhead per destination. A drawn piece carries every edge it stands for (`data-members`), so
+ * a shared piece is lit when any edge using it is (`lit`) and dimmed only when every one is (`dim`). Every line
+ * that is drawn whole, or as the stub reaching its waiting bead, ends in an arrowhead too.
  */
 export function DepBeadEdges({
   edges,
@@ -52,6 +92,8 @@ export function DepBeadEdges({
   dim,
   revealed,
   labelOf,
+  routes = [],
+  lit = () => false,
 }: {
   edges: readonly DepBeadEdgeData[];
   groupBoxes: readonly Box[];
@@ -59,8 +101,11 @@ export function DepBeadEdges({
   dim: (from: string, to: string) => boolean;
   revealed: (from: string, to: string) => boolean;
   labelOf: (id: string) => string;
+  routes?: readonly EpicRoutes[];
+  lit?: (from: string, to: string) => boolean;
 }) {
   const boxAt = new Map(groupBoxes.map((b): [string, Box] => [b.id, b]));
+  const routed = new Set(routes.flatMap((r) => r.edges));
   // Labels cut on a top or bottom border (the epic-rows layout, bw-uczr.18) share that row's gap: where several
   // lines leave one bead, or two labels' text would run into each other, each later one stacks a line further out.
   const taken = new Map<string, [number, number][][]>();
@@ -81,13 +126,16 @@ export function DepBeadEdges({
     levels[k].push(span);
     return k;
   };
-  const plans = edges.map((e): Plan => {
+  const plans = edges.flatMap((e, i): Plan[] => {
+    if (routed.has(i)) {
+      return [];
+    }
     const key = `${e.from}>${e.to}`;
     const cross = groupOf(e.from) !== groupOf(e.to);
-    const cls = ['dep-edge', cross ? 'cross' : '', dim(e.from, e.to) ? 'dim' : ''].filter(Boolean).join(' ');
+    const cls = ['dep-edge', cross ? 'cross' : '', dim(e.from, e.to) ? 'dim' : '', lit(e.from, e.to) ? 'lit' : ''].filter(Boolean).join(' ');
     const [fromBox, toBox] = [boxAt.get(groupOf(e.from) ?? ''), boxAt.get(groupOf(e.to) ?? '')];
     if (!(cross && fromBox && toBox) || showsFullPath(cross, revealed(e.from, e.to))) {
-      return { kind: 'full', key, cls, points: e.points };
+      return [{ kind: 'full', key, cls, points: e.points }];
     }
     const { fromStub, toStub } = edgeStubs(e.points, fromBox, toBox);
     // Outside the box, in the gutter (bw-uczr.13): never over a card.
@@ -95,7 +143,7 @@ export function DepBeadEdges({
     const [fromTip, toTip] = [fromStub[fromStub.length - 1], toStub[0]];
     const fromLabel = stubLabelPlacement(fromTip, fromBox, 'from', stackFor(fromTip, fromBox, fromText));
     const toLabel = stubLabelPlacement(toTip, toBox, 'to', stackFor(toTip, toBox, toText));
-    return { kind: 'stub', key, cls, fromStub, toStub, fromLabel, toLabel, fromText, toText };
+    return [{ kind: 'stub', key, cls, fromStub, toStub, fromLabel, toLabel, fromText, toText }];
   });
   const pieces: DrawnPiece[] = plans.flatMap((p): DrawnPiece[] =>
     p.kind === 'full'
@@ -110,18 +158,51 @@ export function DepBeadEdges({
     points: stubs.flatMap((p) => [p.fromStub[p.fromStub.length - 1], p.toStub[0]]),
     rects: stubs.flatMap((p) => [labelRect(p.fromLabel, p.fromText), labelRect(p.toLabel, p.toText)]),
   });
+  const arrowCls = (cls: string): string => cls.replace(/\bdep-edge\b/, 'dep-arrow');
   return (
     <>
+      {routes.map((r) => {
+        const keysOf = (members: readonly number[]) => members.map((k) => edges[r.edges[k]]);
+        const classOf = (members: readonly number[]): string => {
+          const es = keysOf(members);
+          const dimmed = es.every((e) => dim(e.from, e.to));
+          const lighted = es.some((e) => lit(e.from, e.to));
+          return ['dep-edge', dimmed ? 'dim' : '', lighted ? 'lit' : ''].filter(Boolean).join(' ');
+        };
+        const membersAttr = (members: readonly number[]) =>
+          keysOf(members)
+            .map((e) => `${e.from}>${e.to}`)
+            .join(' ');
+        return (
+          <g key={`routes:${r.group}`} class="dep-edge-group routed">
+            {[...r.routes.branches, ...r.routes.shared].map((p, k) => {
+              const cls = classOf(p.members);
+              return (
+                <g key={k}>
+                  <path class={cls} d={p.d} data-members={membersAttr(p.members)} />
+                  {p.head > 0 && <polygon class={arrowCls(cls)} points={arrowPoints({ x: p.tip.x - 1, y: p.tip.y }, p.tip)} data-to={p.target} />}
+                </g>
+              );
+            })}
+            {r.routes.junctions.map((j) => (
+              <circle key={`j:${j.target}`} class={classOf(j.members).replace(/\bdep-edge\b/, 'dep-junction')} cx={j.x} cy={j.y} r={JUNCTION_R} data-to={j.target} />
+            ))}
+          </g>
+        );
+      })}
       {plans.map((p) => {
         if (p.kind === 'full') {
+          const arrow = arrowAtEnd(p.points);
           return (
             <g key={p.key} class="dep-edge-group full">
               <path class={p.cls} d={d.get(p.key)} />
+              {arrow && <polygon class={arrowCls(p.cls)} points={arrow} data-to={p.key.slice(p.key.indexOf('>') + 1)} />}
             </g>
           );
         }
         const fromTip = p.fromStub[p.fromStub.length - 1];
         const toTip = p.toStub[0];
+        const arrow = arrowAtEnd(p.toStub);
         return (
           <g key={p.key} class="dep-edge-group stub">
             <path class={`${p.cls} dep-edge-stub`} d={d.get(`${p.key}#from`)} />
@@ -130,6 +211,7 @@ export function DepBeadEdges({
               {p.fromText}
             </text>
             <path class={`${p.cls} dep-edge-stub`} d={d.get(`${p.key}#to`)} />
+            {arrow && <polygon class={arrowCls(p.cls)} points={arrow} data-to={p.key.slice(p.key.indexOf('>') + 1)} />}
             <circle class="dep-edge-dot" cx={toTip.x} cy={toTip.y} r={2.5} />
             <text class="dep-edge-stub-label" x={p.toLabel.x} y={p.toLabel.y} text-anchor={p.toLabel.anchor}>
               {p.toText}

@@ -2066,10 +2066,24 @@ has to be enforced outside ELK: ELK widens each layer gap by the line slots that
 drifts from row to row even with every column present; hence the x map rather than filler nodes.
 
 A line whose two beads sit in different groups is drawn darker and
-thicker (`.dep-edge.cross`), not just dashed, so the distinction survives without colour. Selecting a bead
-(`state.selected`) dims every bead and line off its blocker/dependent path -- `pathOf`/`downstreamOf`
-(`dispatchGraphModel.ts`, exported for this bead rather than re-walked here: the all-epics graph's own
-selection spotlight already does this transitive-closure walk over `DispatchItem.unmet`).
+thicker (`.dep-edge.cross`, 1.8px), not just dashed, so the distinction survives without colour.
+
+**Arrowheads, shared stems and direct-only highlight (bw-trds.3).** At the beads level, the lines inside one
+group are drawn by the dependency router (`src/views/depRouter.ts`, bw-trds.1) rather than from ELK's points:
+`routeEpicEdges` (`dependencyLayout.ts`) routes each group's in-group lines once per layout, over the cards where
+the layout put them, and `DepBeadEdges` draws each line's own branch, each fan-in's shared stem and merge rail once,
+a junction dot (r 2.2) where the branches meet the stem, and one 8px arrowhead per destination. A line between
+groups keeps its stub and its route from the layout (until spike bw-trds.7 decides whether the router takes those
+over) and ends in its own arrowhead, so a bead fed from another epic as well has two. Strokes are 1.25px, 1.8px
+for a lit or cross-group line, with `vector-effect: non-scaling-stroke`. The router widens a graph whose fan-in
+has no room for its stem, which would move lines off the cards, so the layout places bead columns
+`COLUMN_GAP` (68px) apart, the 64.5px a stem needs plus slack, and a lone group's packed components 44px apart;
+a group the router would still widen is routed unbundled, and failing that drawn from its layout points.
+Selecting a bead (`state.selected`) lights the bead, its direct blockers and dependents, and the lines to them
+(1.8px), including any shared stem or rail one of those lines runs on, and dims every other bead and line
+(`directNeighbours`). A shared piece dims only when every line on it does. **Why direct only:** the human's spec
+for bw-trds. The whole transitive chain (`pathOf`/`downstreamOf`, bw-uczr.5) lit most of a large cluster, and
+with shared stems it no longer said which lines were the bead's own.
 
 **Arc jumps where one edge crosses another (bw-gkqm.7).** Both levels draw their edges through
 `depPathsWithJumps` (`src/views/depGraphJumps.ts`, over the lanes graph's `computeJumps`/`pathWithJumps` in
@@ -2089,7 +2103,10 @@ the lanes graph ("line jumps" in Visio, "bridges" in yFiles). It is the conventi
 T-junction. This view uses the same convention, so the two graphs read alike. Horizontal-only, with a crowded
 crossing left plain, is the rule bw-gkqm.7's own description set; the vertical fallback was bw-gkqm.9's later
 change for the lanes graph only. The unit tests pin each rule with hand-computed positions (`depGraphEdges.test.ts`, on `crossingFixture` in
-`src/test/fixtures/edges/dependencyViewFixture.ts`). The capture is in `docs/demos/bw-gkqm.7/`.
+`src/test/fixtures/edges/dependencyViewFixture.ts`). The capture is in `docs/demos/bw-gkqm.7/`. Since bw-trds.3
+the router-drawn lines inside a group draw no arcs: they carry rounded corners, not ELK polylines, and spike
+bw-trds.8 decides how crossings are marked beside arrowheads and junction dots. The arcs still apply among the
+cross-group lines and any group left to its layout points.
 
 `buildDependencyView` (`dependencyViewModel.ts`) gained two things used only here so far: `groups` now
 excludes an epic with zero open and zero done beads (`e.open + e.done > 0`; on the complex fixture this
