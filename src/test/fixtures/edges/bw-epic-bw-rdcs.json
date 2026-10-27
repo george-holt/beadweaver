@@ -1,0 +1,201 @@
+{
+ "name": "bw-epic-bw-rdcs",
+ "provenance": "Extracted from the out-of-repo prototype dependency-layout-comparison.html (2026-10-25, ~/.codex/visualizations/2026/10/25/01a174cb-e9dd-7470-8b0d-28fabc4f0c3e/), graph \"bw-epic-bw-rdcs\", layout \"elk-ns\" (ELK layered, network-simplex placement). One epic's own blocks graph (bw)",
+ "nodeWidth": 126,
+ "nodeHeight": 32,
+ "nodes": [
+  {
+   "id": "bw-napf",
+   "x": 547,
+   "y": 417
+  },
+  {
+   "id": "bw-rdcs.1",
+   "x": 75,
+   "y": 274
+  },
+  {
+   "id": "bw-rdcs.2",
+   "x": 311,
+   "y": 327
+  },
+  {
+   "id": "bw-rdcs.4",
+   "x": 75,
+   "y": 157
+  },
+  {
+   "id": "bw-rdcs.5",
+   "x": 547,
+   "y": 305
+  },
+  {
+   "id": "bw-rdcs.6",
+   "x": 311,
+   "y": 162
+  },
+  {
+   "id": "bw-rdcs.7",
+   "x": 311,
+   "y": 274
+  },
+  {
+   "id": "bw-rdcs.8",
+   "x": 547,
+   "y": 361
+  },
+  {
+   "id": "bw-rdcs.9",
+   "x": 311,
+   "y": 218
+  },
+  {
+   "id": "bw-rdcs.10",
+   "x": 547,
+   "y": 140
+  },
+  {
+   "id": "bw-rdcs.11",
+   "x": 547,
+   "y": 84
+  },
+  {
+   "id": "bw-rdcs.12",
+   "x": 783,
+   "y": 170
+  },
+  {
+   "id": "bw-rdcs.13",
+   "x": 311,
+   "y": 53
+  },
+  {
+   "id": "bw-rdcs.15",
+   "x": 547,
+   "y": 193
+  },
+  {
+   "id": "bw-rdcs.16",
+   "x": 547,
+   "y": 249
+  },
+  {
+   "id": "bw-rdcs.19",
+   "x": 75,
+   "y": 84
+  },
+  {
+   "id": "bw-rdcs.20",
+   "x": 311,
+   "y": 106
+  },
+  {
+   "id": "bw-rdcs.21",
+   "x": 783,
+   "y": 74
+  },
+  {
+   "id": "bw-rdcs.22",
+   "x": 547,
+   "y": 28
+  }
+ ],
+ "edges": [
+  [
+   "bw-rdcs.19",
+   "bw-rdcs.20"
+  ],
+  [
+   "bw-rdcs.6",
+   "bw-rdcs.10"
+  ],
+  [
+   "bw-rdcs.13",
+   "bw-rdcs.11"
+  ],
+  [
+   "bw-rdcs.19",
+   "bw-rdcs.11"
+  ],
+  [
+   "bw-rdcs.20",
+   "bw-rdcs.11"
+  ],
+  [
+   "bw-rdcs.6",
+   "bw-rdcs.11"
+  ],
+  [
+   "bw-rdcs.2",
+   "bw-rdcs.8"
+  ],
+  [
+   "bw-rdcs.1",
+   "bw-rdcs.6"
+  ],
+  [
+   "bw-rdcs.4",
+   "bw-rdcs.6"
+  ],
+  [
+   "bw-rdcs.1",
+   "bw-rdcs.5"
+  ],
+  [
+   "bw-rdcs.2",
+   "bw-rdcs.5"
+  ],
+  [
+   "bw-rdcs.1",
+   "bw-rdcs.2"
+  ],
+  [
+   "bw-rdcs.11",
+   "bw-rdcs.21"
+  ],
+  [
+   "bw-rdcs.22",
+   "bw-rdcs.21"
+  ],
+  [
+   "bw-rdcs.10",
+   "bw-rdcs.12"
+  ],
+  [
+   "bw-rdcs.11",
+   "bw-rdcs.12"
+  ],
+  [
+   "bw-rdcs.15",
+   "bw-rdcs.12"
+  ],
+  [
+   "bw-rdcs.16",
+   "bw-rdcs.12"
+  ],
+  [
+   "bw-rdcs.5",
+   "bw-rdcs.12"
+  ],
+  [
+   "bw-rdcs.8",
+   "bw-rdcs.12"
+  ],
+  [
+   "bw-rdcs.9",
+   "bw-rdcs.12"
+  ],
+  [
+   "bw-rdcs.1",
+   "bw-rdcs.9"
+  ],
+  [
+   "bw-rdcs.1",
+   "bw-rdcs.7"
+  ],
+  [
+   "bw-rdcs.2",
+   "bw-napf"
+  ]
+ ]
+}

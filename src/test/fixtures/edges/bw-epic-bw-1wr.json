@@ -1,0 +1,237 @@
+{
+ "name": "bw-epic-bw-1wr",
+ "provenance": "Extracted from the out-of-repo prototype dependency-layout-comparison.html (2026-10-25, ~/.codex/visualizations/2026/10/25/01a174cb-e9dd-7470-8b0d-28fabc4f0c3e/), graph \"bw-epic-bw-1wr\", layout \"elk-ns\" (ELK layered, network-simplex placement). One epic's own blocks graph (bw)",
+ "nodeWidth": 126,
+ "nodeHeight": 32,
+ "nodes": [
+  {
+   "id": "bw-1wr.1",
+   "x": 75,
+   "y": 28
+  },
+  {
+   "id": "bw-1wr.2",
+   "x": 311,
+   "y": 193
+  },
+  {
+   "id": "bw-1wr.3",
+   "x": 547,
+   "y": 215
+  },
+  {
+   "id": "bw-1wr.4",
+   "x": 547,
+   "y": 271
+  },
+  {
+   "id": "bw-1wr.5",
+   "x": 547,
+   "y": 327
+  },
+  {
+   "id": "bw-1wr.6",
+   "x": 547,
+   "y": 50
+  },
+  {
+   "id": "bw-1wr.7",
+   "x": 547,
+   "y": 542
+  },
+  {
+   "id": "bw-1wr.8",
+   "x": 547,
+   "y": 651
+  },
+  {
+   "id": "bw-1wr.9",
+   "x": 311,
+   "y": 568
+  },
+  {
+   "id": "bw-1wr.10",
+   "x": 547,
+   "y": 595
+  },
+  {
+   "id": "bw-1wr.11",
+   "x": 547,
+   "y": 106
+  },
+  {
+   "id": "bw-1wr.12",
+   "x": 547,
+   "y": 162
+  },
+  {
+   "id": "bw-1wr.13",
+   "x": 75,
+   "y": 361
+  },
+  {
+   "id": "bw-1wr.14",
+   "x": 311,
+   "y": 409
+  },
+  {
+   "id": "bw-1wr.15",
+   "x": 547,
+   "y": 433
+  },
+  {
+   "id": "bw-1wr.16",
+   "x": 311,
+   "y": 512
+  },
+  {
+   "id": "bw-1wr.17",
+   "x": 547,
+   "y": 380
+  },
+  {
+   "id": "bw-1wr.18",
+   "x": 547,
+   "y": 489
+  },
+  {
+   "id": "bw-1wr.20",
+   "x": 783,
+   "y": 354
+  }
+ ],
+ "edges": [
+  [
+   "bw-1wr.1",
+   "bw-1wr.20"
+  ],
+  [
+   "bw-1wr.10",
+   "bw-1wr.20"
+  ],
+  [
+   "bw-1wr.11",
+   "bw-1wr.20"
+  ],
+  [
+   "bw-1wr.12",
+   "bw-1wr.20"
+  ],
+  [
+   "bw-1wr.13",
+   "bw-1wr.20"
+  ],
+  [
+   "bw-1wr.14",
+   "bw-1wr.20"
+  ],
+  [
+   "bw-1wr.15",
+   "bw-1wr.20"
+  ],
+  [
+   "bw-1wr.16",
+   "bw-1wr.20"
+  ],
+  [
+   "bw-1wr.17",
+   "bw-1wr.20"
+  ],
+  [
+   "bw-1wr.18",
+   "bw-1wr.20"
+  ],
+  [
+   "bw-1wr.2",
+   "bw-1wr.20"
+  ],
+  [
+   "bw-1wr.3",
+   "bw-1wr.20"
+  ],
+  [
+   "bw-1wr.4",
+   "bw-1wr.20"
+  ],
+  [
+   "bw-1wr.5",
+   "bw-1wr.20"
+  ],
+  [
+   "bw-1wr.6",
+   "bw-1wr.20"
+  ],
+  [
+   "bw-1wr.7",
+   "bw-1wr.20"
+  ],
+  [
+   "bw-1wr.8",
+   "bw-1wr.20"
+  ],
+  [
+   "bw-1wr.9",
+   "bw-1wr.20"
+  ],
+  [
+   "bw-1wr.13",
+   "bw-1wr.16"
+  ],
+  [
+   "bw-1wr.14",
+   "bw-1wr.15"
+  ],
+  [
+   "bw-1wr.13",
+   "bw-1wr.14"
+  ],
+  [
+   "bw-1wr.2",
+   "bw-1wr.12"
+  ],
+  [
+   "bw-1wr.9",
+   "bw-1wr.10"
+  ],
+  [
+   "bw-1wr.2",
+   "bw-1wr.3"
+  ],
+  [
+   "bw-1wr.1",
+   "bw-1wr.2"
+  ],
+  [
+   "bw-1wr.14",
+   "bw-1wr.18"
+  ],
+  [
+   "bw-1wr.2",
+   "bw-1wr.18"
+  ],
+  [
+   "bw-1wr.9",
+   "bw-1wr.18"
+  ],
+  [
+   "bw-1wr.14",
+   "bw-1wr.17"
+  ],
+  [
+   "bw-1wr.2",
+   "bw-1wr.17"
+  ],
+  [
+   "bw-1wr.2",
+   "bw-1wr.11"
+  ],
+  [
+   "bw-1wr.2",
+   "bw-1wr.5"
+  ],
+  [
+   "bw-1wr.2",
+   "bw-1wr.4"
+  ]
+ ]
+}

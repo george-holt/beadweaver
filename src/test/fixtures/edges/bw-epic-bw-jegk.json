@@ -1,0 +1,175 @@
+{
+ "name": "bw-epic-bw-jegk",
+ "provenance": "Extracted from the out-of-repo prototype dependency-layout-comparison.html (2026-10-25, ~/.codex/visualizations/2026/10/25/01a174cb-e9dd-7470-8b0d-28fabc4f0c3e/), graph \"bw-epic-bw-jegk\", layout \"elk-ns\" (ELK layered, network-simplex placement). One epic's own blocks graph (bw)",
+ "nodeWidth": 126,
+ "nodeHeight": 32,
+ "nodes": [
+  {
+   "id": "bw-jegk.1",
+   "x": 75,
+   "y": 474
+  },
+  {
+   "id": "bw-jegk.2",
+   "x": 311,
+   "y": 364
+  },
+  {
+   "id": "bw-jegk.3",
+   "x": 311,
+   "y": 308
+  },
+  {
+   "id": "bw-jegk.4",
+   "x": 311,
+   "y": 196
+  },
+  {
+   "id": "bw-jegk.5",
+   "x": 311,
+   "y": 84
+  },
+  {
+   "id": "bw-jegk.6",
+   "x": 311,
+   "y": 582
+  },
+  {
+   "id": "bw-jegk.7",
+   "x": 311,
+   "y": 638
+  },
+  {
+   "id": "bw-jegk.8",
+   "x": 311,
+   "y": 694
+  },
+  {
+   "id": "bw-jegk.9",
+   "x": 311,
+   "y": 140
+  },
+  {
+   "id": "bw-jegk.10",
+   "x": 311,
+   "y": 420
+  },
+  {
+   "id": "bw-jegk.11",
+   "x": 311,
+   "y": 28
+  },
+  {
+   "id": "bw-jegk.12",
+   "x": 311,
+   "y": 252
+  },
+  {
+   "id": "bw-jegk.13",
+   "x": 311,
+   "y": 476
+  },
+  {
+   "id": "bw-jegk.14",
+   "x": 311,
+   "y": 529
+  },
+  {
+   "id": "bw-jegk.15",
+   "x": 547,
+   "y": 550
+  },
+  {
+   "id": "bw-jegk.16",
+   "x": 547,
+   "y": 494
+  },
+  {
+   "id": "bw-jegk.17",
+   "x": 547,
+   "y": 308
+  }
+ ],
+ "edges": [
+  [
+   "bw-jegk.2",
+   "bw-jegk.17"
+  ],
+  [
+   "bw-jegk.3",
+   "bw-jegk.17"
+  ],
+  [
+   "bw-jegk.4",
+   "bw-jegk.17"
+  ],
+  [
+   "bw-jegk.1",
+   "bw-jegk.4"
+  ],
+  [
+   "bw-jegk.1",
+   "bw-jegk.3"
+  ],
+  [
+   "bw-jegk.1",
+   "bw-jegk.2"
+  ],
+  [
+   "bw-jegk.1",
+   "bw-jegk.16"
+  ],
+  [
+   "bw-jegk.14",
+   "bw-jegk.16"
+  ],
+  [
+   "bw-jegk.1",
+   "bw-jegk.15"
+  ],
+  [
+   "bw-jegk.14",
+   "bw-jegk.15"
+  ],
+  [
+   "bw-jegk.1",
+   "bw-jegk.14"
+  ],
+  [
+   "bw-jegk.1",
+   "bw-jegk.13"
+  ],
+  [
+   "bw-jegk.1",
+   "bw-jegk.12"
+  ],
+  [
+   "bw-jegk.1",
+   "bw-jegk.11"
+  ],
+  [
+   "bw-jegk.1",
+   "bw-jegk.10"
+  ],
+  [
+   "bw-jegk.1",
+   "bw-jegk.9"
+  ],
+  [
+   "bw-jegk.1",
+   "bw-jegk.8"
+  ],
+  [
+   "bw-jegk.1",
+   "bw-jegk.7"
+  ],
+  [
+   "bw-jegk.1",
+   "bw-jegk.6"
+  ],
+  [
+   "bw-jegk.1",
+   "bw-jegk.5"
+  ]
+ ]
+}

@@ -1,0 +1,256 @@
+{
+ "name": "bw-epic-bw-zywh",
+ "provenance": "Extracted from the out-of-repo prototype dependency-layout-comparison.html (2026-10-25, ~/.codex/visualizations/2026/10/25/01a174cb-e9dd-7470-8b0d-28fabc4f0c3e/), graph \"bw-epic-bw-zywh\", layout \"elk-ns\" (ELK layered, network-simplex placement). One epic's own blocks graph (bw)",
+ "nodeWidth": 126,
+ "nodeHeight": 32,
+ "nodes": [
+  {
+   "id": "bw-1vx.4",
+   "x": 547,
+   "y": 111
+  },
+  {
+   "id": "bw-1vx.5",
+   "x": 311,
+   "y": 28
+  },
+  {
+   "id": "bw-ctfp",
+   "x": 75,
+   "y": 243
+  },
+  {
+   "id": "bw-dzsp",
+   "x": 547,
+   "y": 304
+  },
+  {
+   "id": "bw-exnc",
+   "x": 783,
+   "y": 66
+  },
+  {
+   "id": "bw-grbz",
+   "x": 783,
+   "y": 175
+  },
+  {
+   "id": "bw-jdrv",
+   "x": 547,
+   "y": 248
+  },
+  {
+   "id": "bw-jyqj",
+   "x": 311,
+   "y": 111
+  },
+  {
+   "id": "bw-mewp",
+   "x": 547,
+   "y": 55
+  },
+  {
+   "id": "bw-mqgg",
+   "x": 547,
+   "y": 360
+  },
+  {
+   "id": "bw-mxyh",
+   "x": 547,
+   "y": 416
+  },
+  {
+   "id": "bw-phfp",
+   "x": 547,
+   "y": 167
+  },
+  {
+   "id": "bw-pqgz",
+   "x": 311,
+   "y": 167
+  },
+  {
+   "id": "bw-rfyv",
+   "x": 1019,
+   "y": 257
+  },
+  {
+   "id": "bw-rmar",
+   "x": 311,
+   "y": 309
+  },
+  {
+   "id": "bw-wmkt",
+   "x": 783,
+   "y": 337
+  },
+  {
+   "id": "bw-yuky",
+   "x": 783,
+   "y": 231
+  },
+  {
+   "id": "bw-yvkd",
+   "x": 783,
+   "y": 284
+  },
+  {
+   "id": "bw-zywh.2",
+   "x": 783,
+   "y": 390
+  },
+  {
+   "id": "bw-zywh.3",
+   "x": 547,
+   "y": 472
+  },
+  {
+   "id": "bw-zywh.4",
+   "x": 783,
+   "y": 477
+  },
+  {
+   "id": "bw-zywh.5",
+   "x": 783,
+   "y": 122
+  }
+ ],
+ "edges": [
+  [
+   "bw-zywh.3",
+   "bw-zywh.4"
+  ],
+  [
+   "bw-jdrv",
+   "bw-yvkd"
+  ],
+  [
+   "bw-dzsp",
+   "bw-wmkt"
+  ],
+  [
+   "bw-1vx.4",
+   "bw-rfyv"
+  ],
+  [
+   "bw-1vx.5",
+   "bw-rfyv"
+  ],
+  [
+   "bw-dzsp",
+   "bw-rfyv"
+  ],
+  [
+   "bw-exnc",
+   "bw-rfyv"
+  ],
+  [
+   "bw-grbz",
+   "bw-rfyv"
+  ],
+  [
+   "bw-jdrv",
+   "bw-rfyv"
+  ],
+  [
+   "bw-mqgg",
+   "bw-rfyv"
+  ],
+  [
+   "bw-mxyh",
+   "bw-rfyv"
+  ],
+  [
+   "bw-phfp",
+   "bw-rfyv"
+  ],
+  [
+   "bw-zywh.2",
+   "bw-rfyv"
+  ],
+  [
+   "bw-zywh.3",
+   "bw-rfyv"
+  ],
+  [
+   "bw-zywh.4",
+   "bw-rfyv"
+  ],
+  [
+   "bw-zywh.5",
+   "bw-rfyv"
+  ],
+  [
+   "bw-ctfp",
+   "bw-dzsp"
+  ],
+  [
+   "bw-rmar",
+   "bw-dzsp"
+  ],
+  [
+   "bw-ctfp",
+   "bw-mxyh"
+  ],
+  [
+   "bw-rmar",
+   "bw-mxyh"
+  ],
+  [
+   "bw-phfp",
+   "bw-exnc"
+  ],
+  [
+   "bw-ctfp",
+   "bw-mqgg"
+  ],
+  [
+   "bw-rmar",
+   "bw-mqgg"
+  ],
+  [
+   "bw-ctfp",
+   "bw-jdrv"
+  ],
+  [
+   "bw-rmar",
+   "bw-jdrv"
+  ],
+  [
+   "bw-jyqj",
+   "bw-phfp"
+  ],
+  [
+   "bw-pqgz",
+   "bw-phfp"
+  ],
+  [
+   "bw-rmar",
+   "bw-phfp"
+  ],
+  [
+   "bw-ctfp",
+   "bw-jyqj"
+  ],
+  [
+   "bw-ctfp",
+   "bw-1vx.5"
+  ],
+  [
+   "bw-jyqj",
+   "bw-1vx.4"
+  ],
+  [
+   "bw-jdrv",
+   "bw-yuky"
+  ],
+  [
+   "bw-ctfp",
+   "bw-mewp"
+  ],
+  [
+   "bw-jyqj",
+   "bw-mewp"
+  ]
+ ]
+}

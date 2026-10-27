@@ -1,0 +1,29 @@
+{
+ "name": "synthetic-high-fan-in",
+ "provenance": "Hand-placed for bw-trds.1 on ELK-like columns (300px apart, 52px rows): ten sources fan into two column-1 targets whose merge rails need the same corridor over overlapping heights (s4, s5 feed both), and u takes seven dependencies, four of them long edges from column 0 that must route past t1, m1 and t2.",
+ "nodeWidth": 126,
+ "nodeHeight": 32,
+ "nodes": [
+  { "id": "s0", "x": 75, "y": 40 },
+  { "id": "s1", "x": 75, "y": 92 },
+  { "id": "s2", "x": 75, "y": 144 },
+  { "id": "s3", "x": 75, "y": 196 },
+  { "id": "s4", "x": 75, "y": 248 },
+  { "id": "s5", "x": 75, "y": 300 },
+  { "id": "s6", "x": 75, "y": 352 },
+  { "id": "s7", "x": 75, "y": 404 },
+  { "id": "s8", "x": 75, "y": 456 },
+  { "id": "s9", "x": 75, "y": 508 },
+  { "id": "t1", "x": 375, "y": 150 },
+  { "id": "m1", "x": 375, "y": 274 },
+  { "id": "t2", "x": 375, "y": 400 },
+  { "id": "u", "x": 675, "y": 274 }
+ ],
+ "edges": [
+  ["s0", "t1"], ["s1", "t1"], ["s2", "t1"], ["s3", "t1"], ["s4", "t1"], ["s5", "t1"],
+  ["s4", "t2"], ["s5", "t2"], ["s6", "t2"], ["s7", "t2"], ["s8", "t2"], ["s9", "t2"],
+  ["s5", "m1"],
+  ["t1", "u"], ["m1", "u"], ["t2", "u"],
+  ["s0", "u"], ["s3", "u"], ["s6", "u"], ["s9", "u"]
+ ]
+}

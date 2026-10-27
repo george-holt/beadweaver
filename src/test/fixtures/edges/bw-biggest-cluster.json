@@ -1,0 +1,502 @@
+{
+ "name": "bw-biggest-cluster",
+ "provenance": "Extracted from the out-of-repo prototype dependency-layout-comparison.html (2026-10-25, ~/.codex/visualizations/2026/10/25/01a174cb-e9dd-7470-8b0d-28fabc4f0c3e/), graph \"bw-biggest-cluster\", layout \"elk-ns\" (ELK layered, network-simplex placement). Largest connected cluster across epics, whole history (bw); groups = parent epic",
+ "nodeWidth": 126,
+ "nodeHeight": 32,
+ "nodes": [
+  {
+   "id": "bw-1vx.1",
+   "x": 75,
+   "y": 121
+  },
+  {
+   "id": "bw-1vx.2",
+   "x": 311,
+   "y": 121
+  },
+  {
+   "id": "bw-1vx.3",
+   "x": 547,
+   "y": 112
+  },
+  {
+   "id": "bw-1vx.4",
+   "x": 547,
+   "y": 174
+  },
+  {
+   "id": "bw-1vx.5",
+   "x": 783,
+   "y": 142
+  },
+  {
+   "id": "bw-1vx.6",
+   "x": 1019,
+   "y": 89
+  },
+  {
+   "id": "bw-1vx.7",
+   "x": 1255,
+   "y": 89
+  },
+  {
+   "id": "bw-1vx.8",
+   "x": 783,
+   "y": 33
+  },
+  {
+   "id": "bw-1vx.9",
+   "x": 1019,
+   "y": 33
+  },
+  {
+   "id": "bw-1vx.10",
+   "x": 1255,
+   "y": 28
+  },
+  {
+   "id": "bw-bhmc.1",
+   "x": 547,
+   "y": 731
+  },
+  {
+   "id": "bw-bhmc.2",
+   "x": 547,
+   "y": 787
+  },
+  {
+   "id": "bw-bhmc.3",
+   "x": 547,
+   "y": 675
+  },
+  {
+   "id": "bw-bhmc.4",
+   "x": 783,
+   "y": 678
+  },
+  {
+   "id": "bw-bhmc.5",
+   "x": 1019,
+   "y": 705
+  },
+  {
+   "id": "bw-bhmc.6",
+   "x": 1019,
+   "y": 761
+  },
+  {
+   "id": "bw-bhmc.7",
+   "x": 1019,
+   "y": 593
+  },
+  {
+   "id": "bw-bhmc.8",
+   "x": 1255,
+   "y": 652
+  },
+  {
+   "id": "bw-bhmc.9",
+   "x": 1255,
+   "y": 484
+  },
+  {
+   "id": "bw-bhmc.10",
+   "x": 1255,
+   "y": 540
+  },
+  {
+   "id": "bw-bhmc.11",
+   "x": 1255,
+   "y": 596
+  },
+  {
+   "id": "bw-bhmc.12",
+   "x": 1491,
+   "y": 674
+  },
+  {
+   "id": "bw-ctfp",
+   "x": 75,
+   "y": 337
+  },
+  {
+   "id": "bw-dphy",
+   "x": 783,
+   "y": 360
+  },
+  {
+   "id": "bw-dzsp",
+   "x": 547,
+   "y": 342
+  },
+  {
+   "id": "bw-exnc",
+   "x": 783,
+   "y": 195
+  },
+  {
+   "id": "bw-fqzx",
+   "x": 547,
+   "y": 454
+  },
+  {
+   "id": "bw-grbz",
+   "x": 783,
+   "y": 304
+  },
+  {
+   "id": "bw-jdrv",
+   "x": 547,
+   "y": 398
+  },
+  {
+   "id": "bw-jyqj",
+   "x": 311,
+   "y": 252
+  },
+  {
+   "id": "bw-mewp",
+   "x": 547,
+   "y": 230
+  },
+  {
+   "id": "bw-mqgg",
+   "x": 547,
+   "y": 510
+  },
+  {
+   "id": "bw-mxyh",
+   "x": 547,
+   "y": 566
+  },
+  {
+   "id": "bw-phfp",
+   "x": 547,
+   "y": 286
+  },
+  {
+   "id": "bw-pqgz",
+   "x": 311,
+   "y": 308
+  },
+  {
+   "id": "bw-rfyv",
+   "x": 1019,
+   "y": 521
+  },
+  {
+   "id": "bw-rmar",
+   "x": 311,
+   "y": 403
+  },
+  {
+   "id": "bw-wmkt",
+   "x": 783,
+   "y": 248
+  },
+  {
+   "id": "bw-yuky",
+   "x": 783,
+   "y": 413
+  },
+  {
+   "id": "bw-yvkd",
+   "x": 783,
+   "y": 469
+  },
+  {
+   "id": "bw-zywh.2",
+   "x": 311,
+   "y": 653
+  },
+  {
+   "id": "bw-zywh.3",
+   "x": 547,
+   "y": 622
+  },
+  {
+   "id": "bw-zywh.4",
+   "x": 783,
+   "y": 622
+  },
+  {
+   "id": "bw-zywh.5",
+   "x": 783,
+   "y": 522
+  }
+ ],
+ "edges": [
+  [
+   "bw-fqzx",
+   "bw-zywh.5"
+  ],
+  [
+   "bw-bhmc.1",
+   "bw-bhmc.4"
+  ],
+  [
+   "bw-bhmc.2",
+   "bw-bhmc.4"
+  ],
+  [
+   "bw-bhmc.3",
+   "bw-bhmc.4"
+  ],
+  [
+   "bw-zywh.3",
+   "bw-bhmc.4"
+  ],
+  [
+   "bw-zywh.2",
+   "bw-bhmc.2"
+  ],
+  [
+   "bw-zywh.3",
+   "bw-zywh.4"
+  ],
+  [
+   "bw-jdrv",
+   "bw-yvkd"
+  ],
+  [
+   "bw-dzsp",
+   "bw-wmkt"
+  ],
+  [
+   "bw-1vx.4",
+   "bw-rfyv"
+  ],
+  [
+   "bw-1vx.5",
+   "bw-rfyv"
+  ],
+  [
+   "bw-bhmc.4",
+   "bw-rfyv"
+  ],
+  [
+   "bw-dphy",
+   "bw-rfyv"
+  ],
+  [
+   "bw-dzsp",
+   "bw-rfyv"
+  ],
+  [
+   "bw-exnc",
+   "bw-rfyv"
+  ],
+  [
+   "bw-fqzx",
+   "bw-rfyv"
+  ],
+  [
+   "bw-grbz",
+   "bw-rfyv"
+  ],
+  [
+   "bw-jdrv",
+   "bw-rfyv"
+  ],
+  [
+   "bw-mqgg",
+   "bw-rfyv"
+  ],
+  [
+   "bw-mxyh",
+   "bw-rfyv"
+  ],
+  [
+   "bw-phfp",
+   "bw-rfyv"
+  ],
+  [
+   "bw-zywh.2",
+   "bw-rfyv"
+  ],
+  [
+   "bw-zywh.3",
+   "bw-rfyv"
+  ],
+  [
+   "bw-zywh.4",
+   "bw-rfyv"
+  ],
+  [
+   "bw-zywh.5",
+   "bw-rfyv"
+  ],
+  [
+   "bw-ctfp",
+   "bw-dzsp"
+  ],
+  [
+   "bw-rmar",
+   "bw-dzsp"
+  ],
+  [
+   "bw-ctfp",
+   "bw-mxyh"
+  ],
+  [
+   "bw-rmar",
+   "bw-mxyh"
+  ],
+  [
+   "bw-phfp",
+   "bw-exnc"
+  ],
+  [
+   "bw-ctfp",
+   "bw-mqgg"
+  ],
+  [
+   "bw-rmar",
+   "bw-mqgg"
+  ],
+  [
+   "bw-ctfp",
+   "bw-jdrv"
+  ],
+  [
+   "bw-rmar",
+   "bw-jdrv"
+  ],
+  [
+   "bw-jyqj",
+   "bw-phfp"
+  ],
+  [
+   "bw-pqgz",
+   "bw-phfp"
+  ],
+  [
+   "bw-rmar",
+   "bw-phfp"
+  ],
+  [
+   "bw-ctfp",
+   "bw-jyqj"
+  ],
+  [
+   "bw-1vx.8",
+   "bw-1vx.9"
+  ],
+  [
+   "bw-1vx.3",
+   "bw-1vx.8"
+  ],
+  [
+   "bw-1vx.3",
+   "bw-1vx.5"
+  ],
+  [
+   "bw-ctfp",
+   "bw-1vx.5"
+  ],
+  [
+   "bw-1vx.2",
+   "bw-1vx.4"
+  ],
+  [
+   "bw-jyqj",
+   "bw-1vx.4"
+  ],
+  [
+   "bw-1vx.2",
+   "bw-1vx.3"
+  ],
+  [
+   "bw-1vx.1",
+   "bw-1vx.2"
+  ],
+  [
+   "bw-bhmc.10",
+   "bw-bhmc.12"
+  ],
+  [
+   "bw-bhmc.11",
+   "bw-bhmc.12"
+  ],
+  [
+   "bw-bhmc.4",
+   "bw-bhmc.12"
+  ],
+  [
+   "bw-bhmc.5",
+   "bw-bhmc.12"
+  ],
+  [
+   "bw-bhmc.6",
+   "bw-bhmc.12"
+  ],
+  [
+   "bw-bhmc.8",
+   "bw-bhmc.12"
+  ],
+  [
+   "bw-bhmc.9",
+   "bw-bhmc.12"
+  ],
+  [
+   "bw-bhmc.7",
+   "bw-bhmc.11"
+  ],
+  [
+   "bw-bhmc.7",
+   "bw-bhmc.10"
+  ],
+  [
+   "bw-bhmc.7",
+   "bw-bhmc.9"
+  ],
+  [
+   "bw-bhmc.7",
+   "bw-bhmc.8"
+  ],
+  [
+   "bw-bhmc.4",
+   "bw-bhmc.7"
+  ],
+  [
+   "bw-bhmc.4",
+   "bw-bhmc.6"
+  ],
+  [
+   "bw-bhmc.4",
+   "bw-bhmc.5"
+  ],
+  [
+   "bw-jdrv",
+   "bw-yuky"
+  ],
+  [
+   "bw-ctfp",
+   "bw-mewp"
+  ],
+  [
+   "bw-jyqj",
+   "bw-mewp"
+  ],
+  [
+   "bw-1vx.9",
+   "bw-1vx.10"
+  ],
+  [
+   "bw-1vx.3",
+   "bw-1vx.7"
+  ],
+  [
+   "bw-1vx.6",
+   "bw-1vx.7"
+  ],
+  [
+   "bw-1vx.9",
+   "bw-1vx.7"
+  ],
+  [
+   "bw-1vx.3",
+   "bw-1vx.6"
+  ]
+ ]
+}

@@ -1,0 +1,199 @@
+{
+ "name": "bw-epic-bw-hs8",
+ "provenance": "Extracted from the out-of-repo prototype dependency-layout-comparison.html (2026-10-25, ~/.codex/visualizations/2026/10/25/01a174cb-e9dd-7470-8b0d-28fabc4f0c3e/), graph \"bw-epic-bw-hs8\", layout \"elk-ns\" (ELK layered, network-simplex placement). One epic's own blocks graph (bw)",
+ "nodeWidth": 126,
+ "nodeHeight": 32,
+ "nodes": [
+  {
+   "id": "bw-dtsm",
+   "x": 311,
+   "y": 206
+  },
+  {
+   "id": "bw-hs8.3",
+   "x": 311,
+   "y": 145
+  },
+  {
+   "id": "bw-hs8.4",
+   "x": 547,
+   "y": 198
+  },
+  {
+   "id": "bw-hs8.5",
+   "x": 547,
+   "y": 254
+  },
+  {
+   "id": "bw-hs8.6",
+   "x": 547,
+   "y": 142
+  },
+  {
+   "id": "bw-hs8.7",
+   "x": 783,
+   "y": 364
+  },
+  {
+   "id": "bw-hs8.8",
+   "x": 547,
+   "y": 33
+  },
+  {
+   "id": "bw-hs8.9",
+   "x": 547,
+   "y": 419
+  },
+  {
+   "id": "bw-hs8.10",
+   "x": 547,
+   "y": 310
+  },
+  {
+   "id": "bw-hs8.11",
+   "x": 783,
+   "y": 28
+  },
+  {
+   "id": "bw-hs8.12",
+   "x": 75,
+   "y": 477
+  },
+  {
+   "id": "bw-hs8.13",
+   "x": 311,
+   "y": 397
+  },
+  {
+   "id": "bw-hs8.14",
+   "x": 311,
+   "y": 501
+  },
+  {
+   "id": "bw-hs8.15",
+   "x": 547,
+   "y": 475
+  },
+  {
+   "id": "bw-hs8.16",
+   "x": 547,
+   "y": 366
+  },
+  {
+   "id": "bw-hs8.17",
+   "x": 311,
+   "y": 557
+  },
+  {
+   "id": "bw-zcbt",
+   "x": 547,
+   "y": 89
+  }
+ ],
+ "edges": [
+  [
+   "bw-hs8.12",
+   "bw-hs8.17"
+  ],
+  [
+   "bw-hs8.12",
+   "bw-hs8.15"
+  ],
+  [
+   "bw-hs8.13",
+   "bw-hs8.15"
+  ],
+  [
+   "bw-hs8.12",
+   "bw-hs8.13"
+  ],
+  [
+   "bw-hs8.12",
+   "bw-hs8.14"
+  ],
+  [
+   "bw-hs8.8",
+   "bw-hs8.11"
+  ],
+  [
+   "bw-dtsm",
+   "bw-hs8.10"
+  ],
+  [
+   "bw-dtsm",
+   "bw-hs8.8"
+  ],
+  [
+   "bw-hs8.10",
+   "bw-hs8.7"
+  ],
+  [
+   "bw-hs8.13",
+   "bw-hs8.7"
+  ],
+  [
+   "bw-hs8.14",
+   "bw-hs8.7"
+  ],
+  [
+   "bw-hs8.15",
+   "bw-hs8.7"
+  ],
+  [
+   "bw-hs8.16",
+   "bw-hs8.7"
+  ],
+  [
+   "bw-hs8.17",
+   "bw-hs8.7"
+  ],
+  [
+   "bw-hs8.3",
+   "bw-hs8.7"
+  ],
+  [
+   "bw-hs8.4",
+   "bw-hs8.7"
+  ],
+  [
+   "bw-hs8.5",
+   "bw-hs8.7"
+  ],
+  [
+   "bw-hs8.6",
+   "bw-hs8.7"
+  ],
+  [
+   "bw-hs8.8",
+   "bw-hs8.7"
+  ],
+  [
+   "bw-hs8.9",
+   "bw-hs8.7"
+  ],
+  [
+   "bw-zcbt",
+   "bw-hs8.7"
+  ],
+  [
+   "bw-hs8.3",
+   "bw-hs8.6"
+  ],
+  [
+   "bw-dtsm",
+   "bw-hs8.5"
+  ],
+  [
+   "bw-hs8.3",
+   "bw-hs8.5"
+  ],
+  [
+   "bw-dtsm",
+   "bw-hs8.4"
+  ],
+  [
+   "bw-hs8.3",
+   "bw-hs8.4"
+  ]
+ ]
+}
