@@ -64,7 +64,12 @@ agreeing and going `inert` until the new page lands so no edit can start in betw
 change events are not about this bead (pollers notify unconditionally), so a re-read that would draw
 exactly the page already shown is dropped: no reload, no `canRender`, no banner (bw-zuwr). A real
 redraw keeps textarea heights the user dragged: the page saves them in the webview's own state
-(`vscode.setState`, beside the zoom level) and restores them on load for the same bead. Save,
+(`vscode.setState`, beside the zoom level) and restores them on load for the same bead. Each
+long-text field starts at its own height for its typical content (description 14em, acceptance
+criteria 11em, design 8em, notes 6em) and, until the user drags it, grows or shrinks to fit its
+text up to 60% of the panel, then scrolls; inputs and selects are at least 28px and labels at body
+size (bw-yzwf.13). That growth writes the same inline height a drag does, so the page remembers
+each height it set and saves only one that differs: a drag. Save,
 Reload and Create replace the page directly. See
 [decisions.md](../decisions.md#the-bead-panel-is-a-single-editable-form-and-posts-messages-2026-10-17-bw-yzwf11)
 for the trust-boundary reversal this required, and the bead's own worth. Read-only context below

@@ -63,6 +63,12 @@ suite('SnapshotFileReader', () => {
     assert.deepStrictEqual(b.dependencies, [{ dependsOnId: 'a', type: 'parent-child' }, { dependsOnId: 'c', type: 'blocks' }]);
   });
 
+  test('every long-text field is carried from the export, design included (bw-yzwf.13: the bead form showed Design empty)', async () => {
+    write(row('a', { description: 'D', acceptance_criteria: 'AC', design: 'DE', notes: 'N' }));
+    const [a] = await new SnapshotFileReader(file, fallback).list();
+    assert.deepStrictEqual([a.description, a.acceptanceCriteria, a.design, a.notes], ['D', 'AC', 'DE', 'N']);
+  });
+
   test('listAndClosed() reads the open beads and, separately, the closed ones with closedAt from the snapshot (bw-vkgh.1, bw-mmqk), not from bd', async () => {
     write(row('a'), row('b', { status: 'closed', closed_at: '2026-10-19T20:55:36Z' }));
     const reader = new SnapshotFileReader(file, fallback);

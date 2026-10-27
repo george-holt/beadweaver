@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { fieldsOf } from '../../../views/beadFormModel';
-import { renderBeadForm } from '../../../views/beadForm';
+import { BEAD_FORM_STYLE, TEXTAREA_HEIGHTS, renderBeadForm } from '../../../views/beadForm';
 import { Issue } from '../../../backend/types';
 
 function issue(over: Partial<Issue> = {}): Issue {
@@ -19,6 +19,25 @@ suite('renderBeadForm', () => {
     assert.ok(html.includes('id="bf-dependencies"'));
     assert.ok(html.includes('id="bf-save"'));
     assert.ok(html.includes('id="bf-delete"'), 'edit mode offers Delete');
+  });
+
+  test('each long-text field gets its own starting height, not one shared height (bw-yzwf.13 AC1)', () => {
+    const ids = ['bf-description', 'bf-acceptanceCriteria', 'bf-design', 'bf-notes'];
+    for (const id of ids) {
+      const rule = new RegExp(`#${id} \\{ min-height: ${TEXTAREA_HEIGHTS[id].replace('.', '\\.')}; \\}`);
+      assert.match(BEAD_FORM_STYLE, rule, id);
+    }
+    assert.strictEqual(new Set(ids.map((id) => TEXTAREA_HEIGHTS[id])).size, ids.length, 'no two long-text fields share a height');
+    const em = (id: string) => parseFloat(TEXTAREA_HEIGHTS[id]);
+    assert.ok(em('bf-description') > em('bf-acceptanceCriteria') && em('bf-acceptanceCriteria') > em('bf-design') && em('bf-design') > em('bf-notes'),
+      'description, the longest typical field, starts tallest; notes shortest');
+    assert.ok(em('bf-notes') >= 5, 'even the shortest shows several lines');
+  });
+
+  test('single-line inputs, selects and labels are comfortably sized (bw-yzwf.13 AC2)', () => {
+    assert.match(BEAD_FORM_STYLE, /\.bead-form input\[type="text"\], \.bead-form select \{ min-height: 28px;/);
+    assert.match(BEAD_FORM_STYLE, /\.bead-form label \{[^}]*font-size: var\(--fs-body\)/, 'labels at body size, not the smaller meta size');
+    assert.match(BEAD_FORM_STYLE, /\.bead-form table\.dep-rows select \{ min-width: 150px; \}/, 'the dependency type select is wide enough for its longest type');
   });
 
   test('a status/type outside the known list is kept selected, not silently coerced to the first option', () => {

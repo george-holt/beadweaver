@@ -24,6 +24,7 @@ interface ExportRow {
   issue_type: string;
   description?: string;
   acceptance_criteria?: string;
+  design?: string;
   notes?: string;
   assignee?: string;
   created_at?: string;
@@ -165,6 +166,7 @@ function toIssue(raw: ExportRow): Issue {
     title: raw.title,
     description: raw.description,
     acceptanceCriteria: raw.acceptance_criteria,
+    design: raw.design,
     notes: raw.notes,
     status: raw.status,
     priority: raw.priority,

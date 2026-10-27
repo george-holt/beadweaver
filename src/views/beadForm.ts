@@ -18,17 +18,34 @@ export const DEPENDENCY_TYPES = ['blocks', 'tracks', 'related', 'discovered-from
 
 export type BeadFormMode = { kind: 'edit'; id: string } | { kind: 'create'; parent?: string; parentLocked?: boolean };
 
+/**
+ * Each long-text field's starting height (bw-yzwf.13), sized to its typical content: a description
+ * runs to paragraphs, acceptance criteria to a numbered list, design and notes shorter. The form
+ * script then grows each one to fit what is actually in it.
+ */
+export const TEXTAREA_HEIGHTS: Record<string, string> = {
+  'bf-description': '14em',
+  'bf-acceptanceCriteria': '11em',
+  'bf-design': '8em',
+  'bf-notes': '6em',
+};
+
 const FORM_STYLE = `
-  .bead-form label { display: block; font-size: var(--fs-meta); color: var(--vscode-descriptionForeground); margin: 10px 0 2px; }
+  .bead-form label { display: block; font-size: var(--fs-body); font-weight: var(--fw-semibold); color: var(--vscode-descriptionForeground); margin: 12px 0 4px; }
   .bead-form input[type="text"], .bead-form select, .bead-form textarea {
-    width: 100%; box-sizing: border-box; font-family: var(--vscode-font-family); padding: 4px 6px;
+    width: 100%; box-sizing: border-box; font-family: var(--vscode-font-family); font-size: var(--fs-body); padding: 5px 8px;
   }
-  .bead-form textarea { min-height: 4em; font-family: var(--vscode-editor-font-family); resize: vertical; }
+  .bead-form input[type="text"], .bead-form select { min-height: 28px; }
+  .bead-form textarea { font-family: var(--vscode-editor-font-family); line-height: 1.45; resize: vertical; }
+${Object.entries(TEXTAREA_HEIGHTS).map(([id, h]) => `  #${id} { min-height: ${h}; }`).join('\n')}
   .bead-form .row { display: flex; gap: 10px; flex-wrap: wrap; }
   .bead-form .row > div { flex: 1; min-width: 140px; }
   .bead-form input[disabled] { opacity: 0.6; }
-  .bead-form table.dep-rows { width: 100%; margin: 4px 0; }
-  .bead-form table.dep-rows td { padding: 2px 4px 2px 0; }
+  .bead-form table.dep-rows { width: 100%; margin: 4px 0; border-collapse: collapse; }
+  .bead-form table.dep-rows td { padding: 3px 6px 3px 0; }
+  .bead-form table.dep-rows td:first-child { width: 1%; }
+  .bead-form table.dep-rows td:last-child { width: 1%; padding-right: 0; }
+  .bead-form table.dep-rows select { min-width: 150px; }
   .bead-form .actions { margin-top: 16px; display: flex; gap: 8px; align-items: center; }
   #bead-form-banner { margin: 10px 0; padding: 8px 10px; border-radius: var(--r-menu-item); display: none; }
   #bead-form-banner.info { background: var(--vscode-inputValidation-infoBackground); border: 1px solid var(--vscode-inputValidation-infoBorder); }
@@ -194,16 +211,37 @@ export const FORM_SCRIPT = `
   const textareaIds = ['bf-description', 'bf-acceptanceCriteria', 'bf-design', 'bf-notes'];
   const savedSizes = (vscode.getState() || {}).textareaHeights;
   const heights = savedSizes && savedSizes.key === sizeKey ? Object.assign({}, savedSizes.heights) : {};
+  // A field the user has not resized grows (or shrinks) to fit its content, from its CSS min-height
+  // up to 60% of the panel, and scrolls beyond that (bw-yzwf.13). That growth writes the same inline
+  // height a drag does, so each one is remembered in autoHeights and the observer below saves only a
+  // height that differs from it: a drag. Once dragged, a field keeps the user's size.
+  const autoHeights = {};
+  function autoGrow(el, tid) {
+    if (typeof heights[tid] === 'string') { return; }
+    el.style.height = 'auto';
+    const border = (el.offsetHeight - el.clientHeight) || 0;
+    const cap = typeof window.innerHeight === 'number' ? Math.round(window.innerHeight * 0.6) : Infinity;
+    autoHeights[tid] = Math.min(el.scrollHeight + border, cap) + 'px';
+    el.style.height = autoHeights[tid];
+  }
   textareaIds.forEach((tid) => {
     const el = document.getElementById(tid);
-    if (el && typeof heights[tid] === 'string') { el.style.height = heights[tid]; }
+    if (!el) { return; }
+    if (typeof heights[tid] === 'string') { el.style.height = heights[tid]; }
+    autoGrow(el, tid);
+    el.addEventListener('input', () => autoGrow(el, tid));
   });
+  // A narrower panel wraps the same text onto more lines.
+  window.addEventListener('resize', () => textareaIds.forEach((tid) => {
+    const el = document.getElementById(tid);
+    if (el) { autoGrow(el, tid); }
+  }));
   if (typeof ResizeObserver === 'function') {
     const observer = new ResizeObserver(() => {
       let changed = false;
       textareaIds.forEach((tid) => {
         const el = document.getElementById(tid);
-        if (el && el.style.height && el.style.height !== heights[tid]) { heights[tid] = el.style.height; changed = true; }
+        if (el && el.style.height && el.style.height !== heights[tid] && el.style.height !== autoHeights[tid]) { heights[tid] = el.style.height; changed = true; }
       });
       if (changed) {
         vscode.setState(Object.assign({}, vscode.getState(), { textareaHeights: { key: sizeKey, heights: heights } }));

@@ -16,10 +16,16 @@ class El {
   readonly style: Record<string, string> = {};
   readonly attrs: Record<string, string> = {};
   inert = false;
+  /** What the browser reports as the content's full height; the auto-grow tests set it. */
+  scrollHeight = 40;
+  innerHeight?: number;
+  readonly listeners: Record<string, (() => void)[]> = {};
   getAttribute(name: string): string | null {
     return name in this.attrs ? this.attrs[name] : null;
   }
-  addEventListener(): void {}
+  addEventListener(type: string, cb: () => void): void {
+    (this.listeners[type] ??= []).push(cb);
+  }
   querySelectorAll(): El[] {
     return [];
   }
@@ -32,11 +38,17 @@ function stateStore() {
 }
 
 /** Loads one page running FORM_SCRIPT for bead `beadId`; `resize` stands in for the user dragging a textarea's handle. */
-function loadPage(beadId: string | undefined, store: ReturnType<typeof stateStore>) {
+function loadPage(beadId: string | undefined, store: ReturnType<typeof stateStore>, opts: { scrollHeights?: Record<string, number>; innerHeight?: number } = {}) {
   const ids = new Map<string, El>();
   for (const id of ['bead-form', 'bead-form-banner', 'bf-add-dep', 'bf-save', 'bf-reload', 'bf-delete', ...TEXTAREAS]) {
-    ids.set(id, new El());
+    const el = new El();
+    if (opts.scrollHeights?.[id] !== undefined) {
+      el.scrollHeight = opts.scrollHeights[id];
+    }
+    ids.set(id, el);
   }
+  const window = new El();
+  window.innerHeight = opts.innerHeight;
   const form = ids.get('bead-form')!;
   form.attrs['data-mode'] = beadId ? 'edit' : 'create';
   if (beadId) {
@@ -55,9 +67,15 @@ function loadPage(beadId: string | undefined, store: ReturnType<typeof stateStor
   }
   const document = { getElementById: (id: string) => ids.get(id) ?? null, createElement: () => new El() };
   const vscode = { postMessage: () => {}, getState: store.getState, setState: store.setState };
-  new vm.Script(FORM_SCRIPT).runInContext(vm.createContext({ document, window: new El(), vscode, ResizeObserver }));
+  new vm.Script(FORM_SCRIPT).runInContext(vm.createContext({ document, window, vscode, ResizeObserver }));
   return {
     el: (id: string) => ids.get(id)!,
+    /** The user typing into a textarea: its content height changes, then 'input' fires on it. */
+    type(id: string, scrollHeight: number): void {
+      const el = ids.get(id)!;
+      el.scrollHeight = scrollHeight;
+      (el.listeners.input ?? []).forEach((cb) => cb());
+    },
     /** The browser's resize handle writes an inline height, then the observer fires. */
     resize(id: string, height: string): void {
       const el = ids.get(id)!;
@@ -76,7 +94,7 @@ suite('Bead form: resized textareas survive a page reload (bw-zuwr AC3)', () => 
     const second = loadPage('bw-a', store);
     assert.strictEqual(second.el('bf-description').style.height, '320px');
     assert.strictEqual(second.el('bf-notes').style.height, '150px');
-    assert.strictEqual(second.el('bf-design').style.height, undefined, 'an untouched textarea keeps its CSS default');
+    assert.strictEqual(second.el('bf-design').style.height, '40px', 'an untouched textarea is sized to its content, not given a saved height');
   });
 
   test('other state the page keeps (the zoom level) is preserved alongside the heights', () => {
@@ -90,6 +108,41 @@ suite('Bead form: resized textareas survive a page reload (bw-zuwr AC3)', () => 
     const store = stateStore();
     loadPage(undefined, store).resize('bf-description', '400px');
     const edit = loadPage('bw-new', store);
-    assert.strictEqual(edit.el('bf-description').style.height, undefined);
+    assert.strictEqual(edit.el('bf-description').style.height, '40px', 'sized to its content, not the other bead\'s 400px');
+  });
+});
+
+suite('Bead form: long-text fields grow to fit their content (bw-yzwf.13 AC3)', () => {
+  test('on load, each textarea grows to its content, and the growth is not saved as a resize', () => {
+    const store = stateStore();
+    const page = loadPage('bw-a', store, { scrollHeights: { 'bf-description': 300, 'bf-notes': 60 } });
+    assert.strictEqual(page.el('bf-description').style.height, '300px');
+    assert.strictEqual(page.el('bf-notes').style.height, '60px');
+    page.resize('bf-design', '90px');
+    const saved = (store.peek() as { textareaHeights: { heights: Record<string, string> } }).textareaHeights.heights;
+    // Compared as JSON: the object was built inside the vm context, with that realm's Object.prototype.
+    assert.strictEqual(JSON.stringify(saved), JSON.stringify({ 'bf-design': '90px' }), 'only the dragged field is remembered');
+  });
+
+  test('typing grows (or shrinks) the field to its new content', () => {
+    const page = loadPage('bw-a', stateStore(), { scrollHeights: { 'bf-design': 50 } });
+    page.type('bf-design', 220);
+    assert.strictEqual(page.el('bf-design').style.height, '220px');
+    page.type('bf-design', 80);
+    assert.strictEqual(page.el('bf-design').style.height, '80px');
+  });
+
+  test('growth stops at 60% of the panel height, after which the field scrolls', () => {
+    const page = loadPage('bw-a', stateStore(), { scrollHeights: { 'bf-description': 2000 }, innerHeight: 1000 });
+    assert.strictEqual(page.el('bf-description').style.height, '600px');
+  });
+
+  test('a field the user has resized keeps that size: auto-grow leaves it alone, on reload and while typing', () => {
+    const store = stateStore();
+    loadPage('bw-a', store).resize('bf-description', '120px');
+    const second = loadPage('bw-a', store, { scrollHeights: { 'bf-description': 500 } });
+    assert.strictEqual(second.el('bf-description').style.height, '120px');
+    second.type('bf-description', 700);
+    assert.strictEqual(second.el('bf-description').style.height, '120px');
   });
 });
