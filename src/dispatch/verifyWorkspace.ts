@@ -55,7 +55,7 @@ export interface GitVerifyOptions {
 
 /** What a test run started by the dispatcher or the merge queue records about who started it (scripts/test-log.js `runTag`). */
 export interface RunTag {
-  /** `queue` (merge queue re-check or batch), `verify` (session-end verify), `baseline` (main's own test baseline). */
+  /** `queue` (merge queue re-check or batch), `verify` (session-end verify), `baseline` (main's own test baseline), `interval` (interval checks, bw-ebra). */
   source: string;
   /** The bead(s) under test; a batch lists every bead in it. */
   beads: readonly string[];
@@ -417,6 +417,21 @@ export async function ensureWorktreeDependencies(worktree: string, timeoutMs: nu
  * or nothing could be read back (no shared log, or no reporter wired for any of `commands`).
  */
 export async function computeMainBaseline(repo: string, sha: string, commands: readonly string[], options: GitVerifyOptions = {}): Promise<string[]> {
+  return [...(await runInCleanCheckout(repo, sha, commands, options, 'baseline')).failingTests];
+}
+
+/**
+ * `computeMainBaseline`'s run, also returning which commands exited non-zero: interval checks (bw-ebra,
+ * intervalChecks.ts) must not read a command that failed without naming a test -- a compile error -- as green.
+ * `logSource` tags the run log lines (`baseline`, `interval`).
+ */
+export async function runInCleanCheckout(
+  repo: string,
+  sha: string,
+  commands: readonly string[],
+  options: GitVerifyOptions,
+  logSource: string,
+): Promise<{ failingTests: string[]; failedCommands: string[] }> {
   const tmpDir = options.tmpDir ?? os.tmpdir();
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const dir = await fs.mkdtemp(path.join(tmpDir, 'bw-baseline-'));
@@ -435,10 +450,13 @@ export async function computeMainBaseline(repo: string, sha: string, commands: r
     } else if (lockfile) {
       await runCommand('npm ci', dir, timeoutMs);
     }
+    const failedCommands: string[] = [];
     for (const command of commands) {
-      await runCommand(command, dir, timeoutMs, runLogEnv({ source: 'baseline', beads: [] }));
+      if ((await runCommand(command, dir, timeoutMs, runLogEnv({ source: logSource, beads: [] }))).exitCode !== 0) {
+        failedCommands.push(command);
+      }
     }
-    return (await readFailingTests(dir, sha)) ?? [];
+    return { failingTests: (await readFailingTests(dir, sha)) ?? [], failedCommands };
   } finally {
     if (linked) {
       await fs.rmdir(path.join(dir, 'node_modules')).catch(() => fs.unlink(path.join(dir, 'node_modules')).catch(() => {}));

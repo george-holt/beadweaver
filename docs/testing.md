@@ -7,10 +7,14 @@
 | unit | `npm test` (extension-host mocha, the files under `src/test/suite/`, plus the `*.fake.test.ts` files in `src/test/contracts/`) | no: `child_process` throws | VS Code (downloaded); file system and temp folders are fine |
 | integration | `npm run test:integration` (the files in `src/test/integration/`, plus every test file in `src/test/contracts/`, under plain node `mocha --parallel`, bw-qhru.6) | yes: real git, real bd, the shell runner, the permission server | git, bd — no VS Code |
 | unit + integration | `npm run test:all`; `npm run test:coverage` (c8, all tiers; both still run inside a launched VS Code, unlike `test:integration` on its own) | per file, as above | VS Code (downloaded), git, bd |
-| script and kit tests (node:test, not split by the tier rule) | `npm run test:scripts` (`scripts/**/*.test.js`, 13 files); `npm run test:kit` (`kit/test/test-*.js`, 35 files, bounded concurrency — [median ~11 min on Windows](#npm-run-testkit-runs-at-bounded-concurrency-median-11-min-on-windows-bw-zary-supersedes-bw-wexg)) | yes | node, git, bd |
+| tooling tests (tier id `script` in the run log and the quarantine list) and kit tests (node:test, not split by the tier rule) | `npm run test:scripts` (`scripts/**/*.test.js`, 13 files); `npm run test:kit` (`kit/test/test-*.js`, 35 files, bounded concurrency — [median ~11 min on Windows](#npm-run-testkit-runs-at-bounded-concurrency-median-11-min-on-windows-bw-zary-supersedes-bw-wexg)) | yes | node, git, bd |
 | end-to-end | `npm run demo:*`, `npm run check:*` ([demo workspaces](#parallel-runs-a-fresh-workspace-per-run-bw-evtx)) | yes | real VS Code via extest, `claude` for some |
 
-GitHub CI is off, so nothing here runs automatically; the [Linux lane](#linux-lane-in-docker-npm-run-testlinux) runs the integration, script and kit tiers in Docker on request. Kit tests exercise the in-repo
+The merge queue runs only the project's gate commands (here `npm run compile` and `npm test`). The tooling tests and the
+real git/bd tests (integration) run on [interval checks](design/conventions.md#interval-checks-the-suites-no-merge-runs-bw-ebra)
+when the project's settings file lists them (bw-ebra), for example in `~/.beadweaver/projects/beadweaver.json`:
+`"intervalCommands": ["npm run test:scripts", "npm run test:integration"]`. A failure files a `Red main:` bead.
+GitHub CI is off, so nothing else here runs automatically; the [Linux lane](#linux-lane-in-docker-npm-run-testlinux) runs the integration, script and kit tiers in Docker on request. Kit tests exercise the in-repo
 `kit/hooks`, not `~/.claude` (bw-ezrv). `npm test` and `test:all` are chosen by `BW_TEST_TIER` (`unit`, the default, or `all`), which
 both pass as `--tier=` to [src/test/runTest.ts](../src/test/runTest.ts) (npm scripts cannot set environment variables portably);
 [src/test/suite/index.ts](../src/test/suite/index.ts) loads `out/test/suite` for unit and `out/test/integration` for integration.
@@ -102,8 +106,9 @@ tier". Where a suite is moved is therefore decided by running the unit tier, not
 beadWorkspaces, events, handoffShipping, mergeBatch, mergeGit, mergeQueue, permissionServer, processRunner, verifyWorkspace). Two of them
 (bdBackendRealBd, events) probed `bd --version` inside a try/catch and would have skipped silently with the guard on, so a file that
 swallows the error can hide from the guard: if a unit suite begins skipping, check that. Unit tests may still use the file system. Whole
-files were moved, so `events` and `verifyWorkspace` carry pure suites in the integration tier until they are split (the pure ones, 'bead
-events' and 'verifyFinishedSession', are fast, so bw-qhru.5 left them).
+files were moved, so `events` carries a pure suite ('bead events') in the integration tier until it is split (it is fast, so bw-qhru.5
+left it). bw-ebra split 'verifyFinishedSession' out of `verifyWorkspace` into the unit tier: in the integration tier, two beads changed
+verify's labels and merged with 8 of its tests red, because the merge gate runs only the unit tier.
 
 ### The integration tier runs under plain node, not inside VS Code (bw-qhru.6)
 
@@ -881,6 +886,42 @@ bw-fgxs's test-placement decision ([docs/drafts/test-placement/decision.md](draf
 the same handful of failures went red in most runs of every tier, so every run was red and a new failure was indistinguishable from the
 known ones. Quarantine is the precondition for the nightly run, the shadow week and any queue gating. Substring rather than exact titles
 because e2e titles embed the error message and one recurring cause fails several tests of a suite.
+
+### Cleanup baseline (bw-ebra, 2026-10-26)
+
+Fresh runs on `bead/bw-ebra`, base `main` at fea35580, before any change, and the same commands after. Shared machine: other
+sessions ran concurrently (the leak checks list their temps), so wall times are noisy.
+
+| Tier | Before: passed / failed / skipped, wall | After: passed / failed / skipped, quarantined, wall |
+|---|---|---|
+| unit (`npm test`) | 3264 / 0 / 0, 40 s | 3292 / 0 / 0, none, ~38 s (three consecutive runs; +12 moved in, see below) |
+| tooling (`npm run test:scripts`) | 1007 / 3 / 12, 202 s | 1009 / 0 / 12, 1 (bw-nswj), 163-211 s over three runs |
+| real git/bd (`npm run test:integration`) | 277 / 12 / 0, 308 s | 271 / 0 / 0, 1 (bw-band), 316 s (12 moved out, 5 deleted) |
+| coverage (`npm run test:coverage`), stmts / branches / funcs / lines | main fea35580: 95.25 / 90.14 / 81.93 / 95.25 | 95.27 / 90.15 / 81.97 / 95.27, exit 0 |
+| kit, e2e | not rerun; run log since 10-20: kit 53 runs, 26 red, median 451 s (test-bd-merge.js 11×); e2e 53 runs, 19 red, median 85 s (extest setup 4× each in demo:pending-actions and demo:working-card) | unchanged by this bead |
+
+Run log since 10-20 (all sessions): unit 1126 runs, 170 red, 21 input keys that both passed and failed (flaky or red-then-green);
+tooling 55 runs, 47 red; real git/bd 67 runs, 53 red. Those two were red almost every run because nothing gating ran them.
+What failed and what happened to each:
+
+| Failure | Cause | Outcome |
+|---|---|---|
+| tooling: no runner makes a bw-* temp with a bare mkdtemp | three demo scripts (dale/section1, explainer/slides, shared/terminal-chaos) | fixed: `tempWorkspace()` |
+| tooling: the Dale script's (beat) lands after "He did not run it." | the script was rewritten; the test pinned its wording | test now checks only what holds for any script; `speechParts` behaviour stays covered by the marker tests above it in run-narrate.test.js |
+| tooling: attemptForbidden; runPreToolUseHooks force-push | EBUSY removing the test's temp under load | fixed: `removeDir` (retries) |
+| tooling: the real webview CSS is clean | 7 literals in product CSS | quarantined under bw-nswj |
+| real git/bd: shipping the handoff script (3) | fake backend cast past `LauncherBackend`, lacked `update` | fixed: the fake is typed, so the compiler catches the next missing method |
+| real git/bd: verifyFinishedSession blocked-handoff (3) | expected pre-bw-eptd.3 `dispatch-failed` | fixed: `dispatch-waiting` |
+| real git/bd: bw-rdcs.19 dispatch-submitted (5) | label retired by bw-eptd.6 | deleted; the migration is covered by reconcile.test.ts "reconcileBead R10 migrate-manual" and reconciler.test.ts "a migrated dispatch-submitted bead ... verified by R1" |
+| real git/bd: QueueGit contract allow-listed tool-config edit | product bug: `mergeGit.ts` `run()` trims the first porcelain line's status column | quarantined under bw-band |
+| tooling: explainer/seed.test.js (3), intermittent | parallel `bd init`s all writing the sealed home's one dolt identity file (`setting dolt user.name: exit status 1`) | fixed: `scripts/test-env.js` seeds `~/.dolt/config_global.json` once; bd leaves an existing identity alone |
+| coverage only: edgeQuality cross-epic-fanout, fan-in-10 (also on main) | pure routing exceeds the 30 s default under c8 instrumentation | fixed: that suite's timeout is 120 s |
+
+Moved to a cheaper tier: 12 tests (the pure `verifyFinishedSession` suite, integration → unit; see "Which tier verifies a change").
+
+The regression guard is [interval checks](design/conventions.md#interval-checks-the-suites-no-merge-runs-bw-ebra): with this
+repo's project settings listing the tooling and real git/bd suites, a test that turns red on `main` files a bead within
+about half an hour, not whenever a session next happens to run it.
 
 # Manual test workspace
 

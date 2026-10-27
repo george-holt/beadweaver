@@ -21,7 +21,7 @@
  */
 
 const fs = require('node:fs');
-const os = require('node:os');
+const { tempWorkspace, removeTempWorkspace } = require('../../temp-workspace.js');
 const path = require('node:path');
 const { spawn, execFileSync } = require('node:child_process');
 const { SCRIPTS } = require('./chaos-session');
@@ -155,7 +155,7 @@ function writeSlide(out, { width = 3840, height = 2160 } = {}) {
   const { findTool, NO_FFMPEG_NOTICE } = require('../recorder');
   const ffmpeg = findTool('ffmpeg');
   if (!ffmpeg) throw new Error(`${NO_FFMPEG_NOTICE}: cannot draw the slide`);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-chaos-slide-'));
+  const tmp = tempWorkspace('bw-chaos-slide-');
   try {
     const textFiles = [...SLIDE.items, SLIDE.line].map((t, i) => {
       const f = path.join(tmp, `${i}.txt`);
@@ -166,7 +166,7 @@ function writeSlide(out, { width = 3840, height = 2160 } = {}) {
     execFileSync(ffmpeg, slideArgs({ output, textFiles, fontFile: slideFont(), width, height }), { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
     return output;
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    removeTempWorkspace(tmp);
   }
 }
 
@@ -191,7 +191,6 @@ function chaosSettings() {
 }
 
 async function record(out, { keep = false } = {}) {
-  const { tempWorkspace, removeTempWorkspace } = require('../../temp-workspace.js');
   const { freePort, ensureVSCode, installShippedCommands } = require('../../demo-workspace.js');
   const { runScreenEnv } = require('../promo/harness');
   delete process.env.ELECTRON_RUN_AS_NODE; // see src/test/runTest.ts

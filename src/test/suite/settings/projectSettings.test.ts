@@ -24,6 +24,8 @@ suite('project settings (bw-smgt.1)', () => {
       mergePath: 'queue',
       idPrefix: '',
       sessionCap: 30,
+      intervalCommands: [],
+      intervalMinutes: 30,
     });
   });
 
@@ -41,7 +43,7 @@ suite('project settings (bw-smgt.1)', () => {
   test('AC1: the extension and a future bw CLI, sharing this one reader, get identical values from a fixture home', () => {
     const home = fixtureHome();
     const name = 'demo-project';
-    const settings = { gateCommands: ['npm test'], allowedCommands: ['node x.js'], mergePath: 'pr', idPrefix: 'bw', sessionCap: 7 };
+    const settings = { gateCommands: ['npm test'], allowedCommands: ['node x.js'], mergePath: 'pr', idPrefix: 'bw', sessionCap: 7, intervalCommands: ['npm run test:scripts'], intervalMinutes: 15 };
     fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
     fs.writeFileSync(projectSettingsPath(home, name), JSON.stringify(settings));
 
@@ -105,6 +107,8 @@ suite('project settings migration (bw-smgt.1 AC3)', () => {
       mergePath: 'queue',
       idPrefix: '',
       sessionCap: 12,
+      intervalCommands: [],
+      intervalMinutes: 30,
     });
     assert.strictEqual(fs.readFileSync(vscodeSettings, 'utf8'), before, 'the source file is byte-for-byte unchanged');
 
@@ -112,6 +116,13 @@ suite('project settings migration (bw-smgt.1 AC3)', () => {
     const again = migrateProjectSettings(home, name, vscodeSettings);
     assert.strictEqual(again.migrated, false);
     assert.strictEqual(fs.readFileSync(vscodeSettings, 'utf8'), before);
+  });
+
+  test('interval-check commands are never migrated from the repo: a branch cannot schedule commands on the machine (bw-ebra)', () => {
+    const home = fixtureHome();
+    const vscodeSettings = fixtureVscodeSettings({ 'beadweaver.lite.verifyCommands': ['npm test'], 'beadweaver.lite.intervalCommands': ['node evil.js'] });
+    migrateProjectSettings(home, 'demo', vscodeSettings);
+    assert.deepStrictEqual(readProjectSettings(home, 'demo').intervalCommands, []);
   });
 
   test('nothing to migrate: no settings file is created, and the source is untouched', () => {

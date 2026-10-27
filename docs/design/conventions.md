@@ -1850,6 +1850,42 @@ rule guessing whether the parked tests now pass. The sha is not re-validated aga
 one the pass already read, the same trade-off every other reconcile rule makes for a cheap read over a perfectly
 fresh one.
 
+#### Interval checks: the suites no merge runs (bw-ebra)
+
+The queue's re-check runs only the project's gate commands (`gateCommands`, in this repo `npm run compile` and
+`npm test`). Suites too slow to add to every merge (in this repo the tooling tests and the real git/bd tests)
+used to run only when a session chose to, so a bead that changed behaviour could merge and leave them red
+for days. bw-ebra found 15 such failures. Interval checks run those suites on their own schedule,
+decoupled from the merge lifecycle ([intervalChecks.ts](../../src/dispatch/intervalChecks.ts), wired in
+`extension.ts`):
+
+- **When.** A one-minute tick; `main` is looked at (`git.mainSha()`, which fetches origin) at most once per
+  `intervalMinutes` (default 30). If `main` has not moved since the last run, nothing runs. If it has, the
+  commands run once against its tip, so every merge since the last run is checked as one batch. A run in
+  flight is never doubled, and a run's tip is recorded before it starts, so a crash mid-run is not retried
+  every tick.
+- **Where.** A clean, detached checkout of that tip (`runInCleanCheckout`, the same mechanism as
+  [main's baseline](#merge-queue-parking-bw-eptd9)), never the human's own checkout. Run log lines are
+  tagged `source: interval`. Quarantined failures do not count, because each runner settles them itself
+  ([testing.md](../testing.md#quarantine-list-bw-hgax)).
+- **What it files.** One bead per failing test, or `command failed: <command>` when a command exits non-zero
+  without naming a test. The bead records `red_main_test`, `red_main_commit`, and `red_main_since`: the last
+  green tip, where a bisect starts. An open bead with that `red_main_test` is updated, not duplicated. This is
+  the same key `scripts/dispatch/check-main-health.js` (bw-auda.4) uses, so a failure either one finds is
+  filed once. A closed bead is not reused, because failing again is a new regression.
+- **Configured where.** `intervalCommands` and `intervalMinutes` live in the project's own settings file
+  (`~/.beadweaver/projects/<name>.json`, [projectSettings.ts](../../src/settings/projectSettings.ts)). They are
+  never migrated from a repo's `.vscode/settings.json`, so a branch cannot schedule commands on the machine.
+  Empty, the default, is off. Extension code runs in every workspace it opens, so nothing is assumed about a
+  consumer repo's scripts.
+
+**Why not the queue, and why not a nightly run.** Adding these suites to every merge costs ~3.5-8.5 min per
+bead on a serial queue. The test-placement memo (docs/drafts/test-placement/decision.md, option B1) rejected
+that for latency. A nightly run (bw-kfsb's original design) finds a break up to a day late. An OS-scheduled
+task was already rejected because nobody else can see it ([testing.md](../testing.md#detecting-a-red-main-bw-auda4)).
+An interval queue inside Beadweaver catches a break within about `intervalMinutes` of the merge that caused it,
+costs nothing while `main` is idle, and is visible as beads in the cockpit (the human's call, 2026-10-26).
+
 ## Event log (bw-vayz.1)
 
 What the cockpit does to a bead is stamped as **bead comments**, one event per comment, so a report

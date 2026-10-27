@@ -17,16 +17,20 @@ const issue: Issue = { id: 'bw-a', title: 'a', status: 'open', priority: 1, issu
 
 function launcherWith(handoff: (() => string | undefined) | undefined, override?: string) {
   const started: string[] = [];
-  const backend = {
+  // Typed, not cast: a method LauncherBackend gains (as `update` did, bw-vzhd.14) fails the compile here instead of
+  // throwing "this.backend.update is not a function" at run time.
+  const backend: LauncherBackend = {
     ready: async () => [issue],
     list: async () => [issue],
     show: async () => ({ ...issue, metadata: { dispatch_sling: 'x' } }),
     addLabel: async () => undefined,
     removeLabel: async () => undefined,
+    relabel: async () => undefined,
     setMetadata: async () => undefined,
+    update: async () => undefined,
     unsetMetadata: async () => undefined,
     setStatus: async () => undefined,
-  } as unknown as LauncherBackend;
+  };
   const terminals = { open: (_i: string, c: string) => started.push(c) } as unknown as SessionTerminals;
   const workspaces = { ensure: async () => ({ branch: 'bead/bw-a', path: 'C:/wt/bw-a' }), discard: async () => undefined, push: async () => undefined };
   const launcher = new Launcher(backend, terminals, () => 2, () => [], () => override, workspaces, () => 'sid', () => 'PERMS', handoff);

@@ -52,15 +52,13 @@ test('speechParts gives a marker at the very start or end a pause with no empty 
   assert.deepStrictEqual(narrate.speechParts('*(beat)* Hm. *(beat)*'), [narrate.BEAT_PAUSE_SECONDS, 'Hm.', narrate.BEAT_PAUSE_SECONDS]);
 });
 
-test('the Dale script\'s (beat) lands between "He did not run it." and "He did not.", and no beat is spoken as a word', () => {
+// The script's wording is the film's to change (the "He did not run it." line this once pinned was rewritten away), so
+// this checks only what holds for any script: its (beat)s become pauses, and none is spoken as a word.
+test('the Dale script\'s (beat)s become pauses, and no beat is spoken as a word', () => {
   const { beats } = narrate.parseBeats(fs.readFileSync(DALE_SCRIPT, 'utf8'));
   const withPause = beats.map((b) => narrate.speechParts(b.text)).filter((parts) => parts.includes(narrate.BEAT_PAUSE_SECONDS));
-  assert.strictEqual(withPause.length, 1, 'exactly one beat carries the pause');
-  const parts = withPause[0];
-  const at = parts.indexOf(narrate.BEAT_PAUSE_SECONDS);
+  assert.ok(withPause.length > 0, 'at least one beat carries a bare (beat) pause');
   const speech = (p) => (typeof p === 'string' ? p : p.text);
-  assert.match(speech(parts[at - 1]), /He did not run it\.$/);
-  assert.match(speech(parts[at + 1]), /^He did not\./);
   for (const b of beats) {
     for (const p of narrate.speechParts(b.text)) {
       if (typeof p !== 'number') {

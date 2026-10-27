@@ -1,0 +1,218 @@
+import * as assert from 'assert';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { CreateIssueInput, Issue } from '../../../backend/types';
+import {
+  failureTitles,
+  fileIntervalStateStore,
+  fileRedMain,
+  IntervalChecks,
+  IntervalRun,
+  IntervalState,
+  META_RED_COMMIT,
+  META_RED_SINCE,
+  META_RED_TEST,
+  RedMainBackend,
+} from '../../../dispatch/intervalChecks';
+
+// bw-ebra: the suites no merge runs, on their own schedule -- every intervalMinutes, only if main moved, once per
+// batch of merges, filing one bead per failing test.
+
+const MIN = 60_000;
+
+function harness(opts: { commands?: string[]; tips?: (string | undefined)[]; runs?: IntervalRun[]; state?: IntervalState } = {}) {
+  let state: IntervalState = { ...opts.state };
+  let clock = 0;
+  const tips = [...(opts.tips ?? ['a'])];
+  const runs = [...(opts.runs ?? [])];
+  const ran: string[] = [];
+  const filed: { titles: readonly string[]; sha: string; since: string | undefined }[] = [];
+  const checks = new IntervalChecks({
+    commands: () => opts.commands ?? ['npm run test:scripts'],
+    intervalMinutes: () => 30,
+    mainTip: async () => (tips.length > 1 ? tips.shift() : tips[0]),
+    run: async (sha) => {
+      ran.push(sha);
+      return runs.shift() ?? { failingTests: [], failedCommands: [] };
+    },
+    file: async (titles, sha, since) => void filed.push({ titles, sha, since }),
+    state: { get: async () => ({ ...state }), set: async (s) => void (state = { ...s }) },
+    now: () => clock,
+  });
+  return { checks, ran, filed, state: () => state, advance: (ms: number) => void (clock += ms) };
+}
+
+suite('IntervalChecks (bw-ebra)', () => {
+  test('no commands configured (the default): off, nothing runs', async () => {
+    const h = harness({ commands: [] });
+    assert.deepStrictEqual(await h.checks.tick(), { kind: 'off' });
+    assert.deepStrictEqual(h.ran, []);
+  });
+
+  test('main moved: one run on its tip, recorded green', async () => {
+    const h = harness({ tips: ['a'] });
+    assert.deepStrictEqual(await h.checks.tick(), { kind: 'green', sha: 'a' });
+    assert.deepStrictEqual(h.ran, ['a']);
+    assert.strictEqual(h.state().lastGreenSha, 'a');
+  });
+
+  test('main has not moved since the last run: nothing runs, however long it has been, and main is looked at once per interval', async () => {
+    const h = harness({ tips: ['a'] });
+    await h.checks.tick();
+    h.advance(5 * 60 * MIN);
+    assert.deepStrictEqual(await h.checks.tick(), { kind: 'unchanged', sha: 'a' });
+    h.advance(MIN);
+    assert.deepStrictEqual(await h.checks.tick(), { kind: 'not-due' }, 'an unchanged look counts: no fetch every tick');
+    assert.deepStrictEqual(h.ran, ['a']);
+  });
+
+  test('merges inside the interval batch up: not due until intervalMinutes after the last run, then one run on the latest tip', async () => {
+    const h = harness({ tips: ['a', 'b', 'c', 'd'] });
+    await h.checks.tick(); // runs a
+    h.advance(10 * MIN);
+    assert.deepStrictEqual(await h.checks.tick(), { kind: 'not-due' });
+    h.advance(10 * MIN);
+    assert.deepStrictEqual(await h.checks.tick(), { kind: 'not-due' });
+    h.advance(10 * MIN);
+    assert.deepStrictEqual(await h.checks.tick(), { kind: 'green', sha: 'b' });
+    assert.deepStrictEqual(h.ran, ['a', 'b'], 'b and later merges are checked by one run, not one per merge');
+  });
+
+  test('a red run files each failing test once, with the last green tip as the start of the range', async () => {
+    const h = harness({ tips: ['a', 'b'], runs: [{ failingTests: [], failedCommands: [] }, { failingTests: ['t1', 't2', 't1'], failedCommands: ['npm run test:scripts'] }] });
+    await h.checks.tick();
+    h.advance(30 * MIN);
+    assert.deepStrictEqual(await h.checks.tick(), { kind: 'red', sha: 'b', titles: ['t1', 't2'] });
+    assert.deepStrictEqual(h.filed, [{ titles: ['t1', 't2'], sha: 'b', since: 'a' }]);
+    assert.strictEqual(h.state().lastGreenSha, 'a', 'a red run does not move the last green tip');
+    assert.strictEqual(h.state().lastRunSha, 'b');
+  });
+
+  test('a run that throws is not retried every tick: its tip is recorded before it starts', async () => {
+    let saved: IntervalState = {};
+    const persisted = new IntervalChecks({
+      commands: () => ['x'],
+      intervalMinutes: () => 30,
+      mainTip: async () => 'a',
+      run: async () => {
+        throw new Error('boom');
+      },
+      file: async () => undefined,
+      state: { get: async () => saved, set: async (s) => void (saved = s) },
+      now: () => 0,
+    });
+    await assert.rejects(persisted.tick(), /boom/);
+    assert.strictEqual(saved.lastRunSha, 'a');
+    assert.deepStrictEqual(await persisted.tick(), { kind: 'not-due' });
+  });
+
+  test('a tick while a run is in flight does not start a second one', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let runs = 0;
+    const checks = new IntervalChecks({
+      commands: () => ['x'],
+      intervalMinutes: () => 30,
+      mainTip: async () => 'a',
+      run: async () => {
+        runs++;
+        await gate;
+        return { failingTests: [], failedCommands: [] };
+      },
+      file: async () => undefined,
+      state: { get: async () => ({}), set: async () => undefined },
+      now: () => 0,
+    });
+    const first = checks.tick();
+    assert.deepStrictEqual(await checks.tick(), { kind: 'busy' });
+    release();
+    await first;
+    assert.strictEqual(runs, 1);
+  });
+
+  test('main unreadable: nothing runs', async () => {
+    const h = harness({ tips: [undefined] });
+    assert.deepStrictEqual(await h.checks.tick(), { kind: 'no-main' });
+    assert.deepStrictEqual(h.ran, []);
+  });
+});
+
+suite('failureTitles (bw-ebra)', () => {
+  test('the failing tests, deduplicated', () => {
+    assert.deepStrictEqual(failureTitles({ failingTests: ['a', 'b', 'a'], failedCommands: ['c'] }), ['a', 'b']);
+  });
+
+  test('a command that failed without naming a test (a compile error) is filed as the command', () => {
+    assert.deepStrictEqual(failureTitles({ failingTests: [], failedCommands: ['npm run compile'] }), ['command failed: npm run compile']);
+  });
+
+  test('nothing failed: green', () => {
+    assert.deepStrictEqual(failureTitles({ failingTests: [], failedCommands: [] }), []);
+  });
+});
+
+suite('fileRedMain (bw-ebra)', () => {
+  function backend(issues: Issue[]) {
+    const created: CreateIssueInput[] = [];
+    const meta: [string, string, string][] = [];
+    const b: RedMainBackend = {
+      list: async () => issues,
+      create: async (input) => {
+        created.push(input);
+        const issue: Issue = { id: `bw-new${created.length}`, title: input.title, status: 'open', priority: input.priority, issueType: input.issueType, labels: [], dependencies: [] };
+        return issue;
+      },
+      setMetadata: async (id, k, v) => void meta.push([id, k, v]),
+    };
+    return { b, created, meta };
+  }
+  const issue = (id: string, status: string, metadata: Record<string, unknown>): Issue => ({ id, title: id, status, priority: 2, issueType: 'bug', labels: [], dependencies: [], metadata });
+
+  test('a new failure creates one bead naming the test, the commit and the range, stamped for the next run to find', async () => {
+    const { b, created, meta } = backend([]);
+    await fileRedMain(b, ['t1'], 'b', 'a');
+    assert.strictEqual(created.length, 1);
+    assert.strictEqual(created[0].title, 'Red main: t1');
+    assert.match(created[0].description ?? '', /a\.\.b/);
+    assert.deepStrictEqual(meta, [
+      ['bw-new1', META_RED_TEST, 't1'],
+      ['bw-new1', META_RED_COMMIT, 'b'],
+      ['bw-new1', META_RED_SINCE, 'a'],
+    ]);
+  });
+
+  test('a repeat updates the open bead already filed for it (by check-main-health.js too) instead of filing another', async () => {
+    const { b, created, meta } = backend([issue('bw-old', 'open', { [META_RED_TEST]: 't1', [META_RED_COMMIT]: 'a' })]);
+    await fileRedMain(b, ['t1'], 'c', 'a');
+    assert.strictEqual(created.length, 0);
+    assert.deepStrictEqual(meta, [
+      ['bw-old', META_RED_COMMIT, 'c'],
+      ['bw-old', META_RED_SINCE, 'a'],
+    ]);
+  });
+
+  test('a closed bead for the same test is not reused: failing again is a new regression', async () => {
+    const { b, created } = backend([issue('bw-done', 'closed', { [META_RED_TEST]: 't1' })]);
+    await fileRedMain(b, ['t1'], 'c', undefined);
+    assert.strictEqual(created.length, 1);
+    assert.match(created[0].description ?? '', /no green run recorded yet/);
+  });
+});
+
+suite('fileIntervalStateStore (bw-ebra)', () => {
+  test('round-trips the state, and a missing or unreadable file reads as none', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-interval-state-'));
+    try {
+      const file = path.join(dir, 'sub', 'state.json');
+      const store = fileIntervalStateStore(file);
+      assert.deepStrictEqual(await store.get(), {});
+      await store.set({ lastRunSha: 'a', lastGreenSha: 'a', lastCheckAt: 5 });
+      assert.deepStrictEqual(await store.get(), { lastRunSha: 'a', lastGreenSha: 'a', lastCheckAt: 5 });
+      fs.writeFileSync(file, 'not json');
+      assert.deepStrictEqual(await store.get(), {});
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

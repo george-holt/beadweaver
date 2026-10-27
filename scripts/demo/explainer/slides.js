@@ -24,7 +24,7 @@
  */
 
 const fs = require('node:fs');
-const os = require('node:os');
+const { tempWorkspace, removeTempWorkspace } = require('../../temp-workspace.js');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
@@ -385,7 +385,7 @@ function render(plan, out) {
   if (!ffmpeg) throw new Error(`${NO_FFMPEG_NOTICE}: cannot draw the slides`);
   const fonts = slideFonts();
   fs.mkdirSync(out, { recursive: true });
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-explainer-slides-'));
+  const tmp = tempWorkspace('bw-explainer-slides-');
   try {
     for (const slide of plan) {
       const output = path.join(out, slide.file);
@@ -404,7 +404,7 @@ function render(plan, out) {
       }
     }
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    removeTempWorkspace(tmp);
   }
   const manifest = plan.map(({ id, section, file, kind, direction }) => ({ id, section, file, kind, direction, text: slideText(plan.find((s) => s.id === id)) }));
   fs.writeFileSync(path.join(out, 'slides.json'), `${JSON.stringify({ size: OUTPUT, slides: manifest }, null, 2)}\n`);

@@ -53,6 +53,11 @@ function createTestEnv({ base = process.env, tmpRoot = os.tmpdir() } = {}) {
     return d;
   };
   const home = sub('home');
+  // bw-ebra: dolt's identity, set once here. Without it, every `bd init` in the run writes this one shared file, and
+  // two test files doing that at once failed with "configuring dolt identity: setting dolt user.name: exit status 1"
+  // (explainer/seed.test.js). bd leaves an existing identity untouched.
+  fs.mkdirSync(path.join(home, '.dolt'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.dolt', 'config_global.json'), JSON.stringify({ 'user.name': 'beads', 'user.email': 'beads@localhost' }));
   const tmp = sub('tmp');
   const gitconfig = path.join(runDir, 'gitconfig');
   fs.writeFileSync(gitconfig, '');

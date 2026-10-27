@@ -62,7 +62,8 @@ import { MergeQueue } from './dispatch/mergeQueue';
 import { WaitQueue } from './dispatch/waitQueue';
 import { MergeWatch } from './dispatch/mergeWatcher';
 import { branchTipMs, listRunning, readTranscript, transcriptStat, worktreeActivityMs } from './dispatch/stallAdapters';
-import { computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace } from './dispatch/verifyWorkspace';
+import { computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace, runInCleanCheckout } from './dispatch/verifyWorkspace';
+import { fileIntervalStateStore, fileRedMain, IntervalChecks } from './dispatch/intervalChecks';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
 import { LABEL_MERGING, LABEL_PARKED, META_WAITING_REASON } from './dispatch/conventions';
 import { BackendError, CreateIssueInput, Issue } from './backend/types';
@@ -1182,6 +1183,33 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     },
   });
   reconcileQueue = mergeQueue;
+  // Interval checks (bw-ebra): the suites no merge runs (the project file's intervalCommands; none by default), once
+  // per intervalMinutes on main's tip when it has moved, in a clean checkout; each failing test files or updates a bead.
+  const intervalChecks = new IntervalChecks({
+    commands: () => currentProjectSettings().intervalCommands,
+    intervalMinutes: () => currentProjectSettings().intervalMinutes,
+    mainTip: async () => {
+      const repo = beadsFolder()?.uri.fsPath;
+      return repo ? gitQueueGit(repo).mainSha().catch(() => undefined) : undefined;
+    },
+    run: (sha, commands) => runInCleanCheckout(beadsFolder()?.uri.fsPath ?? '.', sha, commands, {}, 'interval'),
+    file: (titles, sha, since) => fileRedMain(requireRealBackend(), titles, sha, since),
+    state: fileIntervalStateStore(path.join(context.globalStorageUri.fsPath, 'interval-checks', `${projectName(beadsFolder()?.uri.fsPath ?? 'none')}.json`)),
+    now: () => Date.now(),
+  });
+  const INTERVAL_CHECK_TICK_MS = 60 * 1000;
+  const intervalCheckTick = setInterval(() => {
+    void intervalChecks.tick().then(
+      (r) => {
+        if (r.kind === 'green' || r.kind === 'red') {
+          output.appendLine(`interval checks: main ${r.sha} ${r.kind === 'green' ? 'green' : `red, filed: ${r.titles.join('; ')}`}`);
+          source.requestRefresh();
+        }
+      },
+      (err) => output.appendLine(`interval checks: ${err instanceof Error ? err.message : String(err)}`),
+    );
+  }, INTERVAL_CHECK_TICK_MS);
+  context.subscriptions.push({ dispose: () => clearInterval(intervalCheckTick) });
   const checkMerges = async () => {
     try {
       const issues = await source.get();

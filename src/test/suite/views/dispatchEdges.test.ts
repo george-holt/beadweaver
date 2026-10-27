@@ -448,7 +448,10 @@ const CROSSINGS_BASELINE: Record<string, number> = {
   'narrow-gutter': 0,
 };
 
-suite('edgeQuality: gallery fixtures score clean at the raised margin (bw-gkqm.3, bw-gkqm.9)', () => {
+suite('edgeQuality: gallery fixtures score clean at the raised margin (bw-gkqm.3, bw-gkqm.9)', function () {
+  // Pure routing, ~2.5 s for the largest fixtures in a plain run but over the 30 s default under c8's instrumentation
+  // (`npm run test:coverage`: cross-epic-fanout and fan-in-10 timed out on main and on bw-ebra alike).
+  this.timeout(120_000);
   for (const fixture of buildEdgeFixtures()) {
     test(`${fixture.name}: no ambiguous pairs, every right-angle crossing arced, >=12px clearance (half the gutter in an approach zone), no run along an own card's border, no more crossing places than the baseline`, () => {
       const score = scoreFixture(fixture.name, fixture.cards, fixture.edges);

@@ -22,12 +22,18 @@ export interface ProjectSettings {
   idPrefix: string;
   /** Most dispatched sessions allowed at once (was `beadweaver.lite.maxSessions`). */
   sessionCap: number;
+  /** Commands interval checks run against main's tip when it has moved (bw-ebra, src/dispatch/intervalChecks.ts);
+   * empty, the default, turns them off. Set only in this file: never migrated from a repo's settings. */
+  intervalCommands: string[];
+  /** Minutes between interval-check runs. */
+  intervalMinutes: number;
 }
 
 export const DEFAULT_SESSION_CAP = 30;
+export const DEFAULT_INTERVAL_MINUTES = 30;
 
 export function defaultProjectSettings(): ProjectSettings {
-  return { gateCommands: [], allowedCommands: [], mergePath: 'queue', idPrefix: '', sessionCap: DEFAULT_SESSION_CAP };
+  return { gateCommands: [], allowedCommands: [], mergePath: 'queue', idPrefix: '', sessionCap: DEFAULT_SESSION_CAP, intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES };
 }
 
 /** `BEADWEAVER_HOME`, else `~/.beadweaver`. A test passes its own fixture directory instead of calling this. */
@@ -77,6 +83,8 @@ export function readProjectSettings(home: string, name: string): ProjectSettings
     mergePath: r.mergePath === 'pr' ? 'pr' : 'queue',
     idPrefix: typeof r.idPrefix === 'string' ? r.idPrefix : '',
     sessionCap: positiveInt(r.sessionCap, DEFAULT_SESSION_CAP),
+    intervalCommands: stringArray(r.intervalCommands),
+    intervalMinutes: positiveInt(r.intervalMinutes, DEFAULT_INTERVAL_MINUTES),
   };
 }
 

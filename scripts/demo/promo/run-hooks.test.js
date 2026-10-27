@@ -9,6 +9,7 @@ const { execFileSync } = require('node:child_process');
 
 const { matchingHooks, runPreToolUseHooks } = require('./run-hooks.js');
 const { installPolicyKit } = require('./fixtures.js');
+const { removeDir } = require('../../temp-workspace.js');
 
 function git(cwd, ...args) {
   return execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@localhost', ...args], { cwd, encoding: 'utf8' });
@@ -47,7 +48,7 @@ test("runPreToolUseHooks: the workspace's own forbidden-actions-guard denies a f
     assert.match(r.reason, /\[rule:forbidden-actions-guard\/force-push kit:/);
     assert.match(r.hook, /run\.js" forbidden-actions-guard$/);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeDir(dir); // retries: on Windows a just-exited hook process can hold the folder for a moment (EBUSY)
   }
 });
 
@@ -56,6 +57,6 @@ test('runPreToolUseHooks: an ordinary command is not denied', () => {
   try {
     assert.strictEqual(runPreToolUseHooks({ projectDir: dir, command: 'git status' }).denied, false);
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeDir(dir); // retries: on Windows a just-exited hook process can hold the folder for a moment (EBUSY)
   }
 });

@@ -19,7 +19,7 @@
  */
 
 const fs = require('node:fs');
-const os = require('node:os');
+const { tempWorkspace, removeTempWorkspace } = require('../../temp-workspace.js');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
@@ -158,7 +158,7 @@ function renderToast(output = TOAST_FILE) {
   const { findTool, NO_FFMPEG_NOTICE } = require('../recorder');
   const ffmpeg = findTool('ffmpeg');
   if (!ffmpeg) throw new Error(`${NO_FFMPEG_NOTICE}: cannot draw the toast`);
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-dale-toast-'));
+  const tmp = tempWorkspace('bw-dale-toast-');
   try {
     const textFiles = {};
     for (const key of ['name', 'workspace', 'message', 'initials']) {
@@ -168,7 +168,7 @@ function renderToast(output = TOAST_FILE) {
     execFileSync(ffmpeg, toastArgs({ output, textFiles, fonts: toastFonts() }), { input: toastCanvas(), windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'] });
     return output;
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    removeTempWorkspace(tmp);
   }
 }
 

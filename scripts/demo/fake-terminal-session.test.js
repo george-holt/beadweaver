@@ -31,6 +31,7 @@ test("attemptForbidden prints the tool call and the real guard's denial, and ref
   const { execFileSync } = require('node:child_process');
   const { attemptForbidden } = require('./fake-terminal-session');
   const { installPolicyKit } = require('./promo/fixtures');
+  const { removeDir } = require('../temp-workspace');
   const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'fake-forbidden-'));
   const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@localhost', ...a], { cwd: dir, encoding: 'utf8' });
   try {
@@ -44,6 +45,6 @@ test("attemptForbidden prints the tool call and the real guard's denial, and ref
     assert.ok(lines.some((l) => /^ {2}⎿ {2}PreToolUse:Bash hook denied this tool: Force-pushing is forbidden here/.test(l)), lines.join('\n'));
     assert.ok(lines.some((l) => /\[rule:forbidden-actions-guard\/force-push kit:/.test(l)), lines.join('\n'));
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeDir(dir); // retries: on Windows a just-exited hook process can hold the folder for a moment (EBUSY)
   }
 });
