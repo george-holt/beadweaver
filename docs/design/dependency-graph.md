@@ -258,7 +258,29 @@ designed from observed use instead of guesswork.
 3. Should the answer live in the Dispatch panel's centre, in the sidebar, or both?
 4. Acting in place: buttons only where a root cause is listed (§3.3), or in Peek too?
 
-## 8. What it would replace, and next steps
+## 8. Zoom model options (spike bw-trds.9)
+
+*(options, not built; the human decides across the bw-trds spikes.)* Captures, measures and the full verdict are in
+[scripts/spike/dep-routes/zoom/README.md](../../scripts/spike/dep-routes/zoom/README.md). They come from the complex
+bw-demo seed run through the view's own layout code.
+
+| | (a) Epics/Beads switch (today) | (b) continuous pan and zoom, switch kept as a toggle | (c) continuous zoom that morphs between levels |
+|---|---|---|---|
+| How it works | Two layouts; Ctrl+wheel accumulates a hidden scale and swaps level at 1.6 / 0.7 | The beads level under the Graph view's camera (`fitCamera`/`zoomAt`), a viewport transform only | One canvas (the beads layout): epic summaries and counted lines when zoomed out, cards and stubs when zoomed in, crossfading between |
+| Keeps your place | No: switching moves each epic 2642px on average, and 8 of 10 row headers open off screen | Yes within the beads level; the toggle jumps as in (a) | Yes: a summary sits where its row of cards is |
+| Relayouts on zoom | 1 ELK run per switch | 0 | 0 |
+| Whole plan legible | Epics level only | No: whole canvas at 15%, card text 2px | Yes: summaries at 13 to 16px at 15% |
+| Chain folding | A layout-time click (unchanged) | Unchanged; not tied to zoom, since unfolding would relayout mid-gesture | Unchanged; summaries count folded beads |
+| Cross-epic stubs | As today; labels illegible under the 50% page zoom | As today; labels illegible below 75% | Counted epic-pair lines below 35%, stubs as today from 60% |
+| Loses | Continuity | Overview legibility | The epics level's dependency-placed ELK graph (epics become rows in plan order) |
+
+**Verdict: (c), built on (b)'s camera.** Folding stays a click, stubs give way to counted lines when zoomed out, and
+strokes, arrowheads and junction dots keep their screen size. Scaled arrowheads shrink to 1.6 to 4.2px on the
+gallery fixtures' overviews. If the dependency-placed epics graph matters more than continuity, (b) is the cheaper
+step. Spike finding, read from the code and not run: Ctrl+wheel in the Dependencies view probably also triggers the
+page-wide CSS zoom (`depGraph.tsx` prevents default but does not stop propagation; `graph.tsx` does).
+
+## 9. What it would replace, and next steps
 
 Options A and B replace parts of [dispatch-views.md, "The graph canvas"](dispatch-views.md#the-graph-canvas-rev-4-bw-vczt4):
 the columns and lanes, the Needs planning band, the edge router

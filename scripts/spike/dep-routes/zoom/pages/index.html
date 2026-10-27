@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zoom model spike</title>
+<style>
+  body { margin: 0; padding: 24px; background: #181818; color: #cccccc; font: 13px/1.5 "Segoe UI", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 28px 0 8px; } a { color: #4fc1ff; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; } figure { margin: 0; flex: 1 1 380px; max-width: 640px; }
+  img { width: 100%; display: block; border: 1px solid #333; } figcaption span { color: #9d9d9d; }
+</style></head><body>
+<h1>Zoom model: the Epics/Beads switch, continuous pan and zoom, or a morph (bw-trds.9)</h1>
+<p>The complex bw-demo scenario through the view's own layout (layoutEpics; layoutBeadRows "own" + routeEpicEdges), in a 1280 × 800 panel.
+Switching levels in (a) moves each epic 2642px on average (at most 4595px), and 8 epic row header(s) open off screen. Verdict and numbers: ../README.md.</p>
+<h2>(a) keep the Epics/Beads switch <a href="a.html">try it</a></h2><div class="row"><figure><img src="../screenshots/a1-epics.png" alt="(a) switch · Epics level"><figcaption>(a) switch · Epics level<br><span>1:1 · Ctrl+wheel accumulates a semantic scale; past 1.6 it switches</span></figcaption></figure><figure><img src="../screenshots/a2-beads.png" alt="(a) switch · Beads level, as it opens"><figcaption>(a) switch · Beads level, as it opens<br><span>1:1 from the top-left; the page scrolls · ELK re-run on every switch</span></figcaption></figure><figure><img src="../screenshots/a3-beads-page-50.png" alt="(a) switch · Beads level, page zoom 50%"><figcaption>(a) switch · Beads level, page zoom 50%<br><span>the page-wide CSS zoom (zoom.ts) at its minimum: the only visual zoom today</span></figcaption></figure></div>
+<h2>(b) continuous pan and zoom, switch kept as a toggle <a href="b.html">try it</a></h2><div class="row"><figure><img src="../screenshots/b1-whole.png" alt="(b) continuous · whole canvas"><figcaption>(b) continuous · whole canvas<br><span>scale 15% · strokes and arrowheads keep their screen size · no relayout · the Graph view's fitCamera stops at 51%</span></figcaption></figure><figure><img src="../screenshots/b2-50.png" alt="(b) continuous · 50%, at the busiest cross-epic bead"><figcaption>(b) continuous · 50%, at the busiest cross-epic bead<br><span>scale 50% · strokes and arrowheads keep their screen size · no relayout</span></figcaption></figure><figure><img src="../screenshots/b3-100.png" alt="(b) continuous · 100%, same point"><figcaption>(b) continuous · 100%, same point<br><span>scale 100% · strokes and arrowheads keep their screen size · no relayout</span></figcaption></figure></div>
+<h2>(c) continuous zoom that morphs between levels <a href="c.html">try it</a></h2><div class="row"><figure><img src="../screenshots/c1-whole.png" alt="(c) morph · whole canvas: epic summaries"><figcaption>(c) morph · whole canvas: epic summaries<br><span>scale 15% · summaries ≤ 35%, cards ≥ 60% · no relayout</span></figcaption></figure><figure><img src="../screenshots/c2-45.png" alt="(c) morph · 45%: crossfade"><figcaption>(c) morph · 45%: crossfade<br><span>scale 45% · summaries ≤ 35%, cards ≥ 60% · no relayout</span></figcaption></figure><figure><img src="../screenshots/c3-100.png" alt="(c) morph · 100%: cards and stubs"><figcaption>(c) morph · 100%: cards and stubs<br><span>scale 100% · summaries ≤ 35%, cards ≥ 60% · no relayout</span></figcaption></figure></div>
+<h2>The dep-route gallery fixtures at their overview scale</h2>
+<p>Each fixture fitted into a 420 × 300 panel: arrowheads that scale with the drawing (left) against ones held at 8px (right).</p>
+<img src="../screenshots/gallery-overview.png" alt="gallery fixtures at overview scale">
+</body></html>
