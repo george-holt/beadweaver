@@ -45,6 +45,25 @@ media, the epic panel's child demo paths and the `(not built)` spec pages.
 - **Not covered:** the bead panel (`beadPanelHtml.ts`) shows handoff evidence as plain text with
   no evidence root of its own. It is the bead editor, not a review screen.
 
+## Gatherers (bw-msxj.6)
+
+*(built, not yet wired to a verb or the panel)* For each criterion the script bundle leaves with
+no evidence — none of its children has a verification sentence, a `met` `ac_evidence` entry or
+demo media, or it has no child at all — one Sonnet agent (`claude-sonnet-5-5`) looks for what
+the scripts cannot see and its findings are merged into that criterion as
+`gathered: {source, status, items[{text, ref?}], error?}`
+(`src/closeout/gatherAgents.ts`). `source` names the agent (`agent:gatherer:<model>`), so a
+reader can always tell script evidence from agent evidence. A runner failure, a thrown spawn or
+a reply that is not the asked-for JSON marks the criterion `gather failed` with no items: it
+never reads as evidence, the bundle stays valid (`validateGatheredBundle`), and the other gaps
+still run. Nothing the scripts found is changed.
+
+The runner (`src/closeout/agentRunner.ts`) is one `claude -p --output-format json` call per
+request on the user's installed `claude` (`resolveClaudeExecutable`), argv array, no shell,
+read-only tools only, and `--setting-sources project,local --settings <file>` as a dispatched
+session is isolated (`src/dispatch/isolation.ts`). Callers depend on the `AgentRunner`
+interface only, so the tests stub it and the reasoners (bw-msxj.7) reuse it.
+
 ## Merge-flow variant
 
 **Question (bw-msxj.13):** should closing a *bead* get the same "show the evidence directly in the
