@@ -1,7 +1,7 @@
 # Demos
 
 Most folders here are one bead's demo evidence (`docs/demos/<bead-id>/` or a named walkthrough),
-committed with the bead. Four are longer-running video projects that coexist, each with its own
+committed with the bead. Five are longer-running video projects that coexist, each with its own
 folder, runner and rule for what git tracks:
 
 | Demo | Folder | Runner | Tracked |
@@ -9,6 +9,7 @@ folder, runner and rule for what git tracks:
 | **promo** | `docs/demos/promo/shotN/` | `npm run demo:promo-capture` (`scripts/demo/promo/capture-all.js`; one shot: `npm run demo:promo-shotN`); edited in `video/` (Remotion) | nothing: the whole folder is gitignored (bw-vzhd.1), and the capture writes to the main checkout's copy even from a bead worktree (bw-zsvy) |
 | **flagship** | `docs/demos/flagship/` | `npm run demo:flagship` (`scripts/demo/run-flagship-demo.js`) or `node scripts/demo/run-flagship-record.js` (a human drives, the window is recorded); narration: `npm run demo:narrate -- flagship` | `script.md` and every `take-N/` (recording, captions, narration clips, notes) |
 | **flagship-dale** | `docs/demos/flagship-dale/` | narration: `npm run demo:narrate -- flagship-dale` (`scripts/demo/run-narrate.js`, voice `bm_george` from the script's own `voice:` line); the recording runners are being built under epic bw-dbjw | `script.md` and `narration/` (the script voiced before any take, bw-dbjw.7); `take-*/` is gitignored (bw-dbjw.2) |
+| **make-tests-pass** | `docs/demos/make-tests-pass/` | `node scripts/demo/make-tests-pass/run.js` (dry run) or `--record --out <dir>` (bare VS Code window, 30fps capture, then `final.mp4` with a recorded mechanical-keyboard track (kbsim Alpaca samples, MIT) mixed from the session's keystroke log, bw-vqgf) | `script.md` only; takes go wherever `--out` points |
 | **explainer** | `docs/demos/explainer/` | narration: `npm run demo:narrate -- explainer` (`scripts/demo/run-narrate.js`, voice `bm_george` from the script's own `voice:` line; parse checked by `scripts/demo/explainer/script.test.js`); slides and recording are being built under epic bw-zdzd | `script.md`; `take-*/` is gitignored (bw-zdzd.1) |
 
 **flagship** is the as-is script (the extension today, the `trip-split` project); **flagship-dale**
