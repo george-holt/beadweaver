@@ -18,8 +18,20 @@ test('--section 4,5,7 picks the sections 4-5-7 take and leaves the rest of the a
   assert.throws(() => run.parseSections(['--section', '4']), /4,5,7/);
 });
 
-test("each beat is held from its start in the script to the next filmed beat's: 3:25, 3:45, 4:05, 4:30, 4:50, then 6:15's close", () => {
-  assert.deepStrictEqual(s.beatHolds(), { sling: 20, pilot: 20, ask: 25, verify: 20, decide: 35, close: 30 });
+test('each beat is held for its narration, as the film cuts it, including the guardrail hold and the loop shot (bw-zdzd.7)', () => {
+  const { footageHolds } = require('./assemble');
+  const { voicedBeats } = require('./align');
+  const holds = s.beatHolds();
+  assert.deepStrictEqual(holds, footageHolds(voicedBeats().beats).sections457);
+  assert.deepStrictEqual(Object.keys(holds), ['sling', 'pilot', 'ask', 'verify', 'decide', 'guard', 'use', 'close']);
+});
+
+test("the loop shot's bead mirrors this film's own: its criteria before the review, then the two the review added", () => {
+  const b = s.LOOP_BEAD;
+  assert.match(b.title, /assembled film/);
+  assert.strictEqual(b.before.split('\n').length, 2);
+  assert.deepStrictEqual(b.added.map((c) => c.replace(/^\d+\. /, '')), ['captions burned in only, no soft subtitles beside the film', 'no slide text where the captions go']);
+  assert.match(b.added[0], /^3\. /);
 });
 
 test('the asking bead raises its question after the Slings and stays Working to the end; the merged bead hands off as it goes up', () => {
@@ -44,9 +56,10 @@ test('clicks.json is checked against clicks.js and against the number of scripte
     const click = (t) => ({ t, rect: { x: 10, y: 20, width: 30, height: 40 }, label: `c${t}` });
     const write = (clicks) => fs.writeFileSync(path.join(dir, 'clicks.json'), JSON.stringify({ version: 1, width: 3840, height: 2088, clicks }));
     write(Array.from({ length: s.SCRIPTED_CLICKS }, (_, i) => click(i)));
-    assert.strictEqual(s.checkClicks(dir).clicks.length, 8);
+    // Eight up to Merge, then Open Dispatch for the guardrail beat and the loop shot's criteria field, Save and Open Dispatch.
+    assert.strictEqual(s.checkClicks(dir).clicks.length, 11);
     write([click(0)]);
-    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 8/);
+    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 11/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

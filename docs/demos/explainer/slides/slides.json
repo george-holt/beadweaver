@@ -5,68 +5,77 @@
   },
   "slides": [
     {
-      "id": "cold-open-freeze",
+      "id": "opening-title",
       "section": 0,
-      "file": "01-cold-open-freeze.png",
-      "kind": "frame",
-      "direction": "**Screen:** two seconds of Dale's four tiled terminals, the fourth one silently waiting. Freeze. **slide** (reused Dale footage)",
-      "text": ""
+      "file": "01-opening-title.png",
+      "kind": "text",
+      "direction": "**Screen (0:00–0:20):** the title card, as at the close: Beadweaver and its one line. **slide**",
+      "text": "Beadweaver\nDelegate more to AI without losing control of quality."
     },
     {
       "id": "failure-long-conversation",
       "section": 1,
       "file": "02-failure-long-conversation.png",
       "kind": "text",
-      "direction": "**Screen (0:25–0:51):** the first failure's slide: \"19% slower. Believed 20% faster.\" METR randomized trial, 2025. **slide**",
-      "text": "19% slower. Believed 20% faster.\nMETR randomized trial, 2025"
+      "direction": "**Screen (0:30–0:59):** the first failure's slide: \"Worked 19% slower, but believed they were 20% faster.\" METR randomized trial, 2025. **slide** Held while the study is read (about 12s), then from \"You'll recognise how\" George's recording of one long chat plays whole (23s, `footage/long-conversation.mp4`, its own sound at a quarter volume), running on past the narration until it ends.",
+      "text": "Worked 19% slower, but believed they\nwere 20% faster.\nMETR randomized trial, 2025"
     },
     {
       "id": "failure-many-windows",
       "section": 1,
       "file": "03-failure-many-windows.png",
       "kind": "text",
-      "direction": "**Screen (0:51–1:24):** the second failure's slide: the three quotes. ParallelPilot, Microsoft Research and Columbia, 2026. **slide**",
-      "text": "“like a quarterback across three sessions”\n“couldn't even remember what I had told” the AI\n“pollute each other's context and make conflicting changes.”\nParallelPilot, Microsoft Research and Columbia, 2026"
+      "direction": "**Screen (0:59–1:33):** the second failure's slide: the three quotes. ParallelPilot, Microsoft Research and Columbia, 2026. **slide**",
+      "text": "“like a quarterback across three sessions”\n“couldn't even remember what I had told” the AI\nParallelPilot, Microsoft Research and Columbia, 2026"
+    },
+    {
+      "id": "terminals-zoom",
+      "section": 1,
+      "file": "04-terminals-zoom.png",
+      "kind": "frame",
+      "direction": "**Screen (1:33–1:45):** eight real Claude Code sessions at work, zooming out: one terminal, then four (one of them silently waiting on its unanswered question), then eight. **slide** (filmed: `npm run demo:explainer -- --section 0`; moved here from the cold open, George 2026-10-28)",
+      "text": ""
     },
     {
       "id": "failure-dice-roll",
       "section": 1,
-      "file": "04-failure-dice-roll.png",
+      "file": "05-failure-dice-roll.png",
       "kind": "text",
-      "direction": "**Screen (1:24–1:42):** the third failure's slide: \"66%: almost right, but not quite.\" Stack Overflow Developer Survey, 2025. **slide**",
-      "text": "66%: almost right, but not quite.\nStack Overflow Developer Survey, 2025"
+      "direction": "**Screen (1:45–1:56):** the third failure's slide: \"66%: almost right, but not quite.\" Stack Overflow Developer Survey, 2025. **slide** George's not-quite Mona Lisa (`footage/not-quite-mona-lisa.png`, her face upside down) beside the figure; a second after \"roll again and hope\", the reroll (`footage/not-quite-mona-lisa-sideways.png`, her face sideways) held three seconds without narration.",
+      "text": "66%: almost right,\nbut not quite.\nStack Overflow Developer Survey, 2025"
+    },
+    {
+      "id": "failure-dice-roll-reroll",
+      "section": 1,
+      "file": "05-failure-dice-roll-reroll.png",
+      "kind": "text",
+      "direction": "**Screen (1:45–1:56):** the third failure's slide: \"66%: almost right, but not quite.\" Stack Overflow Developer Survey, 2025. **slide** George's not-quite Mona Lisa (`footage/not-quite-mona-lisa.png`, her face upside down) beside the figure; a second after \"roll again and hope\", the reroll (`footage/not-quite-mona-lisa-sideways.png`, her face sideways) held three seconds without narration.",
+      "variantOf": "failure-dice-roll",
+      "text": "66%: almost right,\nbut not quite.\nStack Overflow Developer Survey, 2025"
     },
     {
       "id": "failures-together",
       "section": 1,
-      "file": "05-failures-together.png",
+      "file": "06-failures-together.png",
       "kind": "text",
-      "direction": "**Screen (1:42–1:50):** the three slides' lines together. **slide**",
-      "text": "The long conversation\n19% slower. Believed 20% faster.\nThe many windows\n“like a quarterback across three sessions”\nThe dice roll\n66%: almost right, but not quite."
+      "direction": "**Screen (1:56–2:07):** the three slides' lines together. **slide**",
+      "text": "The long conversation\nWorked 19% slower, but believed they were 20% faster.\nThe many windows\n“like a quarterback across three sessions”\nThe dice roll\n66%: almost right, but not quite."
     },
     {
       "id": "pilot",
       "section": 4,
-      "file": "06-pilot.png",
+      "file": "07-pilot.png",
       "kind": "text",
-      "direction": "**Screen (3:45–3:55):** a slide of the five PILOT practices (Planning, Isolating, Logging, Observing, Triaging), all five lighting up at once over the Dispatch panel. **slide** over **built** surfaces",
+      "direction": "**Screen (4:11–4:22):** a slide of the five PILOT practices (Planning, Isolating, Logging, Observing, Triaging), all five lighting up at once over the Dispatch panel. **slide** over **built** surfaces",
       "text": "P\nPlanning\nI\nIsolating\nL\nLogging\nO\nObserving\nT\nTriaging\nParallelPilot, Microsoft Research and Columbia, 2026"
-    },
-    {
-      "id": "guardrails-by-phase",
-      "section": 5,
-      "file": "07-guardrails-by-phase.png",
-      "kind": "text",
-      "direction": "**Screen (5:25–5:40):** a slide: guardrails by phase, five columns (Intent, Build, Verify, Decide, Deploy), two or three short entries each, from the table in value-prop.md. A sixth column, Use & learn, drawn in outline with \"growing\". **slide**",
-      "text": "Guardrails by phase\nIntent\nEvery plan says\nwho it's for\nWork isn't work\nuntil a person\napproves it\nAcceptance\ncriteria on\nevery piece\nBuild\nOwn branch, own\ncopy of the code\nAgents can't\nmerge, push or\nclose\nAgents can't\nedit their own\nrules\nVerify\nRebuilt and\nretested in a\nclean copy\nEvidence for\nevery criterion\nTests not\nquietly weakened\nDecide\nValue, checks\nand bill on one\nscreen\nMerge, reject\nwith a reason,\nor defer\nDeploy\nPromote a tested\nbuild, with\nrollback\nSee what's\nrunning versus\nwhat's merged\nUse & learn\ngrowing"
     },
     {
       "id": "the-loop",
       "section": 6,
       "file": "08-the-loop.png",
       "kind": "canvas",
-      "direction": "**Screen:** a simple circle diagram: plan with criteria → build → use it → add criteria → (back to build), narrowing to a point like a cone. Under \"use it\", a small tag: \"the part after merge: next\". **slide**",
-      "text": "plan with criteria\nbuild\nuse it\nthe part after merge: next\nadd criteria"
+      "direction": "**Screen (6:36–6:50):** a simple circle diagram: plan with criteria → build → use it → add criteria → (back to build), narrowing to a point like a cone. **slide**",
+      "text": "plan with criteria\nbuild\nuse it\nadd criteria"
     },
     {
       "id": "title-card",

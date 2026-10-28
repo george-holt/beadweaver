@@ -1,5 +1,11 @@
 # Explainer film: narration, voiced with the author's timing (bw-zdzd.6, bw-zdzd.8)
 
+> **Draft 1.2 (2026-10-28, bw-zdzd.7):** George cut the script to 18 beats; the clips here are
+> now voiced from that text, about 6:22 of narration (from 8:32). Draft 1.2 replaced the
+> read-through's `(beat x)` marks with George's own, so the timings and tables below describe
+> draft 1.1. Once a `take-N/` exists, `npm run demo:narrate -- explainer` renders into that take;
+> move it aside to re-voice these.
+
 One clip per Screen/Narration beat of [../script.md](../script.md) (draft 1.1, as edited
 2026-10-25), voiced by Kokoro's `bm_george` (the script's `voice:` line, Dale's narrator) with
 `npm run demo:narrate -- explainer`. These are the film's narration. There is no take yet, so the

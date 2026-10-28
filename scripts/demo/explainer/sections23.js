@@ -12,8 +12,8 @@
  * Runs through the promo rig (scripts/demo/promo/harness.js runPromoScenario, realtime-recorder.js under --record) and
  * src/test/demo/explainerSections23.demo.ts, which asserts what the screen shows and what bd reports, and logs every
  * click (clickLog.ts) so the film can draw the pointer. A dry run (no --record) drives the same scenario off screen and
- * writes clicks.json and sections23.json into <out>; --record also writes recording.mp4. Each beat is held for its
- * window in the script (beatHolds), so the take lines up with the narration before any editing.
+ * writes clicks.json and sections23.json into <out>; --record also writes recording.mp4. Each beat is held for as long
+ * as the film shows it (beatHolds), so the take lines up with the narration before any editing.
  *
  * The scripted Drafts page and Approve (the bead's first wording) went with bw-pyyk: the planning chat's yes is the
  * approval, as the script's section 3 now says (the human's call, 2026-10-26).
@@ -23,10 +23,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { clearBeads, EPIC_ID, SESSION_CAP, DALE_STORE } = require('../dale/seed.js');
-const { parseBeats } = require('../run-narrate');
 const { validateClicks } = require('../shared/cursor/clicks.js');
 
-const SCRIPT = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'explainer', 'script.md');
 const CHILDREN = [1, 2, 3].map((n) => `${EPIC_ID}.${n}`);
 /** The bead whose criteria include the [review] line (dale/seed.js). */
 const REVIEW_BEAD = `${EPIC_ID}.3`;
@@ -39,19 +37,14 @@ const SCRIPTED_CLICKS = 4;
 const DRY_RUN_ZOOM = { 'window.zoomLevel': -2 };
 
 /**
- * How long each beat is held, in seconds, read from the script's own beat windows: section 2's one beat (the idea),
- * then section 3's three (the plan's Customer value, the rest of the plan, the yes and the bar).
+ * How long each beat is held, in seconds: as long as the film shows it, its voiced clip and tail less the recall before
+ * section 3 (assemble.js footageHolds, bw-zdzd.7) -- section 2's one beat (the idea), then section 3's three (the plan's
+ * Customer value, the rest of the plan, the yes and the bar).
  */
-function beatHolds(markdown = fs.readFileSync(SCRIPT, 'utf8')) {
-  const { beats } = parseBeats(markdown);
-  const span = (b) => b.end - b.start;
-  const idea = beats.filter((b) => b.slug === 'the-idea-work-items');
-  const plan = beats.filter((b) => b.slug === 'fix-one-decide-before');
-  if (idea.length !== 1 || plan.length !== 3) {
-    throw new Error(`expected 1 the-idea-work-items beat and 3 fix-one-decide-before beats in ${SCRIPT}, got ${idea.length} and ${plan.length}`);
-  }
-  const [shown, read, confirm] = plan.map(span);
-  return { idea: span(idea[0]), plan: shown, read, confirm };
+function beatHolds() {
+  const { footageHolds } = require('./assemble');
+  const { voicedBeats } = require('./align');
+  return footageHolds(voicedBeats().beats).sections23;
 }
 
 /** Checks `<out>/clicks.json` is valid (clicks.js) and holds one entry per scripted click (`expected`); returns it. */

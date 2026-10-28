@@ -14,7 +14,11 @@
  *   4:50  Merge... opens its decision screen: Customer value, Checks 5 of 5, the Bill (non-zero), the [review]
  *         criterion and the three buttons; Merge; "queued for merge"; it lands under Active Beads > Done, closed with a
  *         merged_commit.
- *   6:15  back to the Dispatch panel: the README bead Done, the farewell bead Working, .2 Blocked behind it.
+ *   5:46  the Dispatch panel after the merge, under the guardrail paragraph (the refused push was dropped, 2026-10-28).
+ *   6:50  the loop's real instance (bw-zdzd.7): this film's own bead, imported into the store only now, opened in its
+ *         bead panel; the two criteria George's review of a cut added are typed into it and saved; then the Dispatch
+ *         panel with the film epic's bar.
+ *   7:21  the close: the README bead Done, the farewell bead Working, .2 Blocked behind it.
  *
  * Modelled on daleSection3.demo.ts (bw-dbjw.6); no bead fails the gate and there is no Show Session gag. As built today
  * (the human's call, 2026-10-27): View Verify Log is offered only on a failed bead, so the README bead's recorded log
@@ -53,12 +57,19 @@ const MERGE = process.env.BW_EXPLAINER_MERGE_BEAD ?? '';
 const BLOCKED = process.env.BW_EXPLAINER_BLOCKED_BEAD ?? '';
 const ANSWER = process.env.BW_EXPLAINER_ANSWER ?? '';
 const ANSWER_KEY = process.env.BW_EXPLAINER_ANSWER_KEY ?? '';
-const HOLDS = JSON.parse(process.env.BW_EXPLAINER_HOLDS ?? '{}') as Record<'sling' | 'pilot' | 'ask' | 'verify' | 'decide' | 'close', number>;
+const HOLDS = JSON.parse(process.env.BW_EXPLAINER_HOLDS ?? '{}') as Record<'sling' | 'pilot' | 'ask' | 'verify' | 'decide' | 'guard' | 'use' | 'close', number>;
+const LOOP_FILE = process.env.BW_EXPLAINER_LOOP_FILE ?? '';
+const LOOP_EPIC = process.env.BW_EXPLAINER_LOOP_EPIC ?? '';
+const LOOP_BEAD = process.env.BW_EXPLAINER_LOOP_BEAD ?? '';
+const LOOP_ADDED = JSON.parse(process.env.BW_EXPLAINER_LOOP_ADDED ?? '[]') as string[];
 
 const DECISION_BUTTONS = ['Merge', 'Reject with reason...', 'Accept and defer'];
 const DISPATCH = `document_.querySelector('.tabs[role=tablist]')`;
 const dispatchTab = `[...document.querySelectorAll('button[role=tab]')].find((b) => b.textContent.trim() === 'Dispatch')`;
-const epicRow = `[...document.querySelectorAll('.epic-row')].find((r) => (r.querySelector('.id') || {}).textContent === ${JSON.stringify(EPIC)})`;
+const epicRowOf = (id: string): string => `[...document.querySelectorAll('.epic-row')].find((r) => (r.querySelector('.id') || {}).textContent === ${JSON.stringify(id)})`;
+const epicRow = epicRowOf(EPIC);
+/** The loop shot's bead panel: its form, for the film's own bead. */
+const loopForm = `document_.getElementById('bead-form') && document_.getElementById('bead-form').getAttribute('data-bead-id') === ${JSON.stringify(LOOP_BEAD)}`;
 const decisionScreen = `document_.getElementById('btn-merge') && document_.body.innerText.includes(${JSON.stringify(MERGE)})`;
 
 /** The terminals' screens, as the DOM renderer draws them (sections457.js turns GPU acceleration off), one string per terminal. */
@@ -145,7 +156,7 @@ suite('Explainer film, sections 4, 5 and 7: Sling twice, the ask, the verify log
   this.timeout(15 * 60_000);
 
   test('two beads Working, a question answered, a verify of 5 of 5, a non-zero Bill, the merge closed with its commit', async () => {
-    assert.ok(DEMO && OUT && LOG && EPIC && ASK && MERGE && BLOCKED && ANSWER && ANSWER_KEY && HOLDS.sling, 'run through scripts/demo/explainer/run.js --section 4,5,7');
+    assert.ok(DEMO && OUT && LOG && EPIC && ASK && MERGE && BLOCKED && ANSWER && ANSWER_KEY && HOLDS.sling && HOLDS.use && LOOP_FILE && LOOP_BEAD && LOOP_ADDED.length, 'run through scripts/demo/explainer/run.js --section 4,5,7');
     const scenarioStart = new Date().toISOString();
     const clicks = new ClickLog();
     const evidence: Record<string, unknown> = {};
@@ -364,11 +375,59 @@ suite('Explainer film, sections 4, 5 and 7: Sling twice, the ask, the verify log
     evidence.cleanupWaitMs = Date.now() - cleanupStart;
     await held(HOLDS.decide);
 
-    // --- 6:15: back to the Dispatch panel: the README bead Done, the farewell bead still Working, .2 Blocked behind it.
-    clicks.mark('close');
+    // --- 5:46: the guardrail paragraph over the Dispatch panel after the merge (the refused push was dropped, 2026-10-28).
+    clicks.mark('guard');
     held = beat();
     await palette('Beadweaver: Open Dispatch');
-    await until('the Dispatch panel again', async () => (await inWebview<boolean>(DISPATCH, `!!(${epicRow})`)) === true, 60_000);
+    await until('the Dispatch panel after the merge', async () => (await inWebview<boolean>(DISPATCH, `!!(${epicRow})`)) === true, 60_000);
+    evidence.barGuard = await bar();
+    await held(HOLDS.guard);
+
+    // --- 6:50: the loop's real instance. This film's own bead (mirrored into the demo store now, so it was never in play
+    // for Sling or Active Beads), its planned criteria on screen, then the two George's review of a cut added, typed in
+    // and saved; then the Dispatch panel with the film epic's bar.
+    clicks.mark('use');
+    held = beat();
+    await bd(DEMO, 'import', LOOP_FILE);
+    await vscode.commands.executeCommand('beadweaver.openBead', LOOP_BEAD);
+    await until(`${LOOP_BEAD}'s bead panel`, async () => (await inWebview<boolean>(loopForm, 'true')) === true, 60_000);
+    const field = `document.getElementById('bf-acceptanceCriteria')`;
+    const before = await inWebview<string>(loopForm, `(() => { const f = ${field}; f.scrollIntoView({ block: 'center' }); return f.value; })()`);
+    assert.strictEqual(before.split('\n').length, 2, `${LOOP_BEAD} starts with its two planned criteria:\n${before}`);
+    evidence.loopBefore = before;
+    await sleep(RECORD ? 2500 : 100); // the planned criteria read
+    await clicks.around({ webview: loopForm, element: field }, 'Acceptance criteria', () =>
+      inWebview<boolean>(loopForm, `(() => { const f = ${field}; f.focus(); f.setSelectionRange(f.value.length, f.value.length); return true; })()`),
+    );
+    // Typed a few characters at a time, as a person would, each step an input event so the form marks itself edited.
+    const typed = `\n${LOOP_ADDED.join('\n')}`;
+    const step = RECORD ? 3 : typed.length;
+    for (let i = step; i < typed.length + step; i += step) {
+      await inWebview<boolean>(loopForm, `(() => { const f = ${field}; f.value = ${JSON.stringify(before)} + ${JSON.stringify(typed)}.slice(0, ${i}); f.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+      await sleep(RECORD ? 60 : 0);
+    }
+    await sleep(RECORD ? 1200 : 100);
+    const save = `document.getElementById('bf-save')`;
+    await clicks.around({ webview: loopForm, element: save }, 'Save', () => inWebview<boolean>(loopForm, `(() => { ${save}.click(); return true; })()`));
+    let saved = '';
+    await until(`${LOOP_BEAD}'s new criteria saved`, async () => {
+      const shown = JSON.parse(await bd(DEMO, 'show', LOOP_BEAD, '--json')) as Array<{ acceptance_criteria?: string }> | { acceptance_criteria?: string };
+      saved = (Array.isArray(shown) ? shown[0] : shown)?.acceptance_criteria ?? '';
+      return LOOP_ADDED.every((c) => saved.includes(c));
+    }, 60_000);
+    evidence.loopAfter = saved;
+    await sleep(RECORD ? 3000 : 100); // the four criteria read
+    await palette('Beadweaver: Open Dispatch');
+    const loopBar = (): Promise<string | null> =>
+      inDispatchPanel<string | null>(`(() => { const r = ${epicRowOf(LOOP_EPIC)}; const b = r && r.querySelector('.state-bar'); if (r) r.scrollIntoView({ block: 'center' }); return b && b.getAttribute('aria-label'); })()`);
+    await until("the film epic's bar on the Dispatch panel", async () => ((await loopBar()) ?? '') !== '', 60_000);
+    evidence.loopBar = await loopBar();
+    await held(HOLDS.use);
+
+    // --- 7:21: the close on the Dispatch panel: the README bead Done, the farewell bead still Working, .2 Blocked behind it.
+    clicks.mark('close');
+    held = beat();
+    await inDispatchPanel<boolean>(`(() => { const r = ${epicRow}; if (r) r.scrollIntoView({ block: 'center' }); return true; })()`);
     await until("the epic's bar with one Working and one Blocked", async () => {
       const b = await bar();
       return count(b, 'needs you') === 0 && count(b, 'system working') === 1 && count(b, 'blocked') === 1 && count(b, 'ready') === 0;
@@ -380,7 +439,7 @@ suite('Explainer film, sections 4, 5 and 7: Sling twice, the ask, the verify log
     evidence.activeBeadsClose = closePane;
     await held(HOLDS.close);
 
-    const events = await finish(OUT, capture, DEMO, scenarioStart, [ASK, BLOCKED, MERGE]);
+    const events = await finish(OUT, capture, DEMO, scenarioStart, [ASK, BLOCKED, MERGE, LOOP_BEAD]);
     evidence.events = events;
     evidence.clicksFile = clicks.write(OUT, scenarioStart);
     fs.writeFileSync(path.join(OUT, 'sections457.json'), `${JSON.stringify({ ...evidence, notices, warnings }, null, 2)}\n`);

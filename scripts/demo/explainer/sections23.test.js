@@ -19,8 +19,13 @@ test('--section 2,3 picks the sections 2-3 take and leaves the rest of the argum
   assert.throws(() => run.parseSections(['--record']), /usage/);
 });
 
-test("each beat is held for its window in the explainer script: section 2's 1:50-2:25, then section 3's 2:25-2:45-3:10-3:25", () => {
-  assert.deepStrictEqual(s.beatHolds(), { idea: 35, plan: 20, read: 25, confirm: 15 });
+test('each beat is held for its narration, as the film cuts it: the clip and its tail, less the recall before section 3 (bw-zdzd.7)', () => {
+  const { footageHolds } = require('./assemble');
+  const { voicedBeats } = require('./align');
+  const holds = s.beatHolds();
+  assert.deepStrictEqual(holds, footageHolds(voicedBeats().beats).sections23);
+  assert.deepStrictEqual(Object.keys(holds), ['idea', 'plan', 'read', 'confirm']);
+  for (const [mark, seconds] of Object.entries(holds)) assert.ok(seconds > 0, `${mark} ${seconds}`);
 });
 
 test('clicks.json is checked against clicks.js and against the number of scripted clicks', () => {
