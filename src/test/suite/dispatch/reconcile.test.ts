@@ -358,4 +358,105 @@ suite('reconcileBead R6 un-park (bw-eptd.9 AC2)', () => {
   test('live, verifyInFlight or any other fact never changes an un-park decision (main alone decides it)', () => {
     assert.strictEqual(reconcileBead(parked(), facts({ mainSha: 'sha2', live: true })).mode, 'auto');
   });
+
+  test('a parked_on read back with a trailing newline still matches main: not un-parked again and again', () => {
+    const p = reconcileBead(parked({ metadata: { parked_on: 'sha1\n' } }), facts({ mainSha: 'sha1' }));
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'un-park', mode: 'skip' });
+  });
+});
+
+suite('reconcileBead R8 session-waiting / session-busy (bw-eptd.3)', () => {
+  test('dispatch-running, live, its session waiting at the prompt: session-waiting, relabelled dispatch-waiting (question)', () => {
+    const p = reconcileBead(bead(['dispatch-running']), facts({ live: true, sessionStatus: 'waiting' }));
+    assert.deepStrictEqual(
+      { kind: p.kind, mode: p.mode, relabel: p.relabel },
+      { kind: 'session-waiting', mode: 'auto', relabel: { to: 'dispatch-waiting', from: ['dispatch-running'], waitingReason: 'question' } },
+    );
+  });
+
+  test('dispatch-waiting (question), live, its session busy again: session-busy, relabelled dispatch-running', () => {
+    const p = reconcileBead(bead(['dispatch-waiting'], { metadata: { git_worktree_path: 'C:/wt', waiting_reason: 'question' } }), facts({ live: true, sessionStatus: 'busy' }));
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode, relabel: p.relabel }, { kind: 'session-busy', mode: 'auto', relabel: { to: 'dispatch-running', from: ['dispatch-waiting'] } });
+  });
+
+  test('a waiting session moves only a live dispatch-running bead: not a needs-merge bead, not one with no live session', () => {
+    assert.strictEqual(reconcileBead(bead(['dispatch-needs-merge']), facts({ live: true, sessionStatus: 'waiting' })).kind, 'none', 'needs-merge');
+    assert.notStrictEqual(reconcileBead(bead(['dispatch-running']), facts({ live: false, sessionStatus: 'waiting' })).kind, 'session-waiting', 'not live');
+  });
+
+  test('a waiting (question) bead whose live session is idle, not busy, stays waiting', () => {
+    const p = reconcileBead(bead(['dispatch-waiting'], { metadata: { git_worktree_path: 'C:/wt', waiting_reason: 'question' } }), facts({ live: true }));
+    assert.strictEqual(p.kind, 'none');
+  });
+});
+
+suite('reconcileBead: unusual metadata shapes (bw-jztx.5)', () => {
+  const START = 60_000;
+  const claimFacts = facts({ notLiveSinceMs: NOW, windowId: 'me', verifyStartMs: START });
+  const verifying = (meta: Record<string, unknown>) => bead(['dispatch-verifying'], { metadata: { git_worktree_path: 'C:/wt', handoff_at: HANDOFF_AT, ...meta } });
+  const iso = (ms: number) => new Date(ms).toISOString();
+
+  test('a verify_claim stored as a JSON object, not a string, holds a verify back the same way', () => {
+    const p = reconcileBead(verifying({ verify_claim: { window: 'other', at: iso(NOW - 1) } }), claimFacts);
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'verify-handoff', mode: 'skip' });
+    assert.match(p.reason, /claimed by window other/);
+  });
+
+  test('a verify_claim with an empty or non-string window is malformed: it holds nothing back', () => {
+    for (const window of ['', 42]) {
+      assert.strictEqual(reconcileBead(verifying({ verify_claim: JSON.stringify({ window, at: iso(NOW - 1) }) }), claimFacts).mode, 'auto', JSON.stringify(window));
+    }
+  });
+
+  test('a verify result older than the claim does not answer it; one recorded at the claim\'s own instant does', () => {
+    const claim = JSON.stringify({ window: 'other', at: iso(NOW - 1000) });
+    assert.strictEqual(reconcileBead(verifying({ verify_claim: claim, verify: JSON.stringify({ at: iso(NOW - 2000) }) }), claimFacts).mode, 'skip', 'older result: still a live claim');
+    assert.strictEqual(reconcileBead(verifying({ verify_claim: claim, verify: JSON.stringify({ at: iso(NOW - 1000) }) }), claimFacts).mode, 'auto', 'result at the claim instant answers it');
+  });
+
+  test('a verify record stored as a JSON object is read like its JSON string: older than the handoff owes a verify, newer does not', () => {
+    const running = (verify: unknown) => bead(['dispatch-running'], { metadata: { git_worktree_path: 'C:/wt', handoff_at: HANDOFF_AT, verify } });
+    assert.strictEqual(reconcileBead(running({ passed: false, at: VERIFY_AT }), facts()).kind, 'verify-handoff', 'older object record');
+    assert.notStrictEqual(reconcileBead(running({ passed: true, at: '2026-10-08T11:00:00.000Z' }), facts()).kind, 'verify-handoff', 'newer object record');
+  });
+
+  test('a verify record of JSON null is unreadable: not fresh, and nothing throws', () => {
+    const b = bead(['dispatch-running'], { metadata: { git_worktree_path: 'C:/wt', handoff_at: HANDOFF_AT, verify: 'null' } });
+    let p: ReturnType<typeof reconcileBead> | undefined;
+    assert.doesNotThrow(() => (p = reconcileBead(b, facts())));
+    assert.notStrictEqual(p?.kind, 'verify-handoff');
+  });
+
+  test('a null or whitespace-only git_worktree_path is no worktree: dispatch-verifying cannot start', () => {
+    for (const git_worktree_path of [null, '   ']) {
+      assert.strictEqual(reconcileBead(verifying({ git_worktree_path }), facts()).kind, 'verify-cannot-start', JSON.stringify(git_worktree_path));
+    }
+  });
+
+  test('a bead with no metadata at all is reconciled without throwing', () => {
+    const none = { metadata: undefined };
+    const closed = reconcileBead(bead(['dispatch-cleanup-pending'], { status: 'closed', ...none }), facts({ mergedOnMain: true, worktreeDirty: false }));
+    assert.deepStrictEqual({ kind: closed.kind, mode: closed.mode }, { kind: 'retry-cleanup', mode: 'skip' }, 'closed cleanup-pending');
+    const parked = reconcileBead(bead(['dispatch-parked'], none), facts({ mainSha: 'sha2' }));
+    assert.deepStrictEqual({ kind: parked.kind, mode: parked.mode }, { kind: 'un-park', mode: 'auto' }, 'parked');
+    assert.strictEqual(reconcileBead(bead(['dispatch-verifying'], none), facts()).kind, 'verify-cannot-start', 'verifying');
+  });
+
+  test('a merge-queue state beside another label still blocks a verify (any NOT_VERIFIABLE label, not only a lone one)', () => {
+    for (const labels of [['dispatch-merging', 'pool:x'], ['dispatch-needs-merge', 'dispatch-queued']]) {
+      const b = bead(labels, { metadata: { git_worktree_path: 'C:/wt', handoff_at: HANDOFF_AT } });
+      assert.notStrictEqual(reconcileBead(b, facts()).kind, 'verify-handoff', labels.join(','));
+    }
+  });
+
+  test('could not start, but a verify is in flight in this window: skip, no relabel', () => {
+    const p = reconcileBead(bead(['dispatch-verifying'], { metadata: { handoff_at: HANDOFF_AT } }), facts({ verifyInFlight: true }));
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode, relabel: p.relabel }, { kind: 'verify-cannot-start', mode: 'skip', relabel: undefined });
+  });
+
+  test('could not start, already also carrying dispatch-waiting: the relabel removes dispatch-verifying only, never the label it adds', () => {
+    const p = reconcileBead(bead(['dispatch-verifying', 'dispatch-waiting'], { metadata: { handoff_at: HANDOFF_AT } }), facts());
+    assert.strictEqual(p.kind, 'verify-cannot-start');
+    assert.deepStrictEqual(p.relabel?.from, ['dispatch-verifying']);
+  });
 });

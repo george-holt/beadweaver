@@ -11,16 +11,28 @@ import {
   activeBlockerOf,
   activeNodeOf,
   DEFAULT_RETRY_BUDGET,
+  descriptionExcerpt,
   DispatchItem,
   DispatchModel,
   DispatchPrefs,
   DispatchSnapshot,
   deriveDispatch,
+  HOLDABLE_STATES,
+  SESSION_START_GRACE_MS,
+  SESSION_STATES,
   SessionPresence,
   sessionPresenceOf,
   SidebarGroup,
   sidebarGroupOf,
+  startGraceLeftMs,
   STATE_PRESENTATION,
+  STATES,
+  VISIBLE_GROUP_LABEL,
+  VISIBLE_GROUP_ORDER,
+  visibleGroupsOf,
+  WAITING_REASON_PRESENTATION,
+  WAITING_STATES,
+  waitingOnYouReasonOf,
 } from '../../../../dispatch/model/dispatch';
 import { bead, blocks, DAY, LIVE_SESSIONS, NOW, syntheticIssues } from './fixture';
 
@@ -1189,5 +1201,564 @@ suite('deriveDispatch: city join (bw-hs8.4, gas-city-bridge.md section 5 items 2
     const found = item(m, 'bw-r1');
     assert.strictEqual(found.id, 'bw-r1');
     assert.ok(!JSON.stringify(found).includes('ci-should-never-appear'));
+  });
+
+  test('staleness is judged against snapshot.userReadAt when given, not now: an older U read is the stale one', () => {
+    const issues = [bead('bw-r1')];
+    const cityIssue: Issue = { id: 'ci-1', title: 'C', status: 'open', priority: 2, issueType: 'task', dependencies: [], metadata: { bw_origin: 'bw-r1' } };
+    const m = deriveDispatch(snap({ issues, userReadAt: NOW - 10 * 60_000, city: { issues: [cityIssue], readAt: NOW } }), PREFS);
+    assert.strictEqual(item(m, 'bw-r1').city?.stale, 'user');
+  });
+
+  test('an explicit citySkewStaleMs wider than the skew tolerates it, even though the 5-minute default would not', () => {
+    const issues = [bead('bw-r1')];
+    const cityIssue: Issue = { id: 'ci-1', title: 'C', status: 'open', priority: 2, issueType: 'task', dependencies: [], metadata: { bw_origin: 'bw-r1' } };
+    const m = deriveDispatch(snap({ issues, userReadAt: NOW, city: { issues: [cityIssue], readAt: NOW - 10 * 60_000 } }), { ...PREFS, citySkewStaleMs: 15 * 60_000 });
+    assert.strictEqual(item(m, 'bw-r1').city?.stale, undefined);
+  });
+});
+
+// bw-jztx.5: tests written against the surviving mutants of model/dispatch.ts. Every derivation below runs inside
+// its test body (a suite-level `deriveDispatch` runs before Stryker activates a mutant, so it can kill nothing).
+suite('exported state tables other modules key menus, groups and words on (bw-jztx.5)', () => {
+  test('HOLDABLE_STATES is every state but cleanup-pending, in STATES order', () => {
+    assert.deepStrictEqual([...HOLDABLE_STATES], STATES.filter((s) => s !== 'cleanup-pending'));
+    assert.strictEqual(HOLDABLE_STATES.length, STATES.length - 1);
+  });
+
+  test('SESSION_STATES and WAITING_STATES name exactly their states', () => {
+    assert.deepStrictEqual([...SESSION_STATES], ['in-session', 'session-lost', 'retrying', 'verifying', 'needs-input', 'failed', 'awaiting-merge', 'merging', 'yours']);
+    assert.deepStrictEqual([...WAITING_STATES], ['needs-input', 'failed', 'awaiting-merge']);
+  });
+
+  test('the three visible groups, their order and their headings', () => {
+    assert.deepStrictEqual([...VISIBLE_GROUP_ORDER], ['working', 'waitingOnYou', 'done']);
+    assert.deepStrictEqual(VISIBLE_GROUP_LABEL, { working: 'Working', waitingOnYou: 'Waiting on you', done: 'Done' });
+  });
+
+  test('every Active Beads node has its heading', () => {
+    assert.deepStrictEqual(ACTIVE_BEADS_NODE_LABEL, {
+      blocked: 'Blocked', queued: 'Queued', working: 'Working', verifying: 'Verifying', needsYou: 'Needs you', readyToMerge: 'Ready to merge', merging: 'Merging',
+    });
+  });
+
+  test('the word each state shows, and each waiting reason', () => {
+    assert.deepStrictEqual(Object.fromEntries(STATES.map((s) => [s, STATE_PRESENTATION[s].word])), {
+      'in-session': 'In session', 'session-lost': 'Session lost', 'runner-offline': 'Runner offline', 'needs-input': 'Waiting on you', failed: 'Waiting on you',
+      'awaiting-merge': 'Ready to merge', yours: 'Yours', outside: 'In progress outside the dispatcher', queued: 'Queued', retrying: 'Retrying',
+      verifying: 'Verifying', merging: 'Merging', 'cleanup-pending': 'Cleanup pending', parked: 'Parked - main is red', draft: 'Draft',
+      deferred: 'Deferred', waiting: 'Blocked', gated: 'Gated', ready: 'Eligible',
+    });
+    assert.deepStrictEqual(Object.fromEntries(Object.entries(WAITING_REASON_PRESENTATION).map(([r, p]) => [r, p.word])), {
+      question: 'Question', blocked: 'Blocked on a decision', 'checks-failed': 'Checks failed', conflict: 'Merge conflict', permission: 'Permission', 'ready-to-merge': 'Ready to merge',
+    });
+  });
+});
+
+suite('deriveDispatch: which beads are work, held, hatched and stale (bw-jztx.5)', () => {
+  test('bug, feature, chore, task and spike beads are work items; epics and decisions are not', () => {
+    const issues = ['task', 'bug', 'feature', 'chore', 'spike', 'epic', 'decision'].map((t) => bead(`bw-${t}`, { issueType: t }));
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
+    assert.deepStrictEqual(m.items.map((i) => i.id), ['bw-bug', 'bw-chore', 'bw-feature', 'bw-spike', 'bw-task']);
+  });
+
+  test("an epic's inFlight counts exactly its beads in the thirteen held states", () => {
+    const held = (id: string, label: string) => bead(id, { status: 'in_progress', labels: [label], parent: 'bw-ep' });
+    const issues = [
+      bead('bw-ep', { issueType: 'epic' }),
+      held('bw-h01', 'dispatch-running'),
+      held('bw-h02', 'dispatch-running'),
+      bead('bw-h03', { status: 'in_progress', parent: 'bw-ep', metadata: { [META_DISPATCH_BACKEND]: 'gasCity', 'gc.routed_to': 'agent-1' } }),
+      held('bw-h04', 'dispatch-needs-input'),
+      held('bw-h05', 'dispatch-failed'),
+      held('bw-h06', 'dispatch-needs-merge'),
+      bead('bw-h07', { status: 'in_progress', labels: ['dispatch-human'], parent: 'bw-ep', metadata: { dispatch_session: 'd-7' } }),
+      bead('bw-h08', { status: 'in_progress', parent: 'bw-ep' }),
+      held('bw-h09', 'dispatch-queued'),
+      held('bw-h10', 'dispatch-retrying'),
+      held('bw-h11', 'dispatch-verifying'),
+      held('bw-h12', 'dispatch-merging'),
+      held('bw-h13', 'dispatch-parked'),
+      bead('bw-r', { parent: 'bw-ep' }),
+    ];
+    const m = deriveDispatch({ issues, liveSessions: new Set(['bw-h01']), unreachableBackends: new Set(['gasCity']), now: NOW }, PREFS);
+    assert.deepStrictEqual(m.items.map((i) => i.state), [
+      'in-session', 'session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside', 'queued', 'retrying', 'verifying', 'merging', 'parked', 'ready',
+    ]);
+    const ep = m.epics.find((e) => e.id === 'bw-ep')!;
+    assert.deepStrictEqual([ep.open, ep.inFlight, ep.eligible], [14, 13, 1]);
+    assert.deepStrictEqual([item(m, 'bw-h03').attention, item(m, 'bw-h03').group], ['act', 'you']);
+  });
+
+  test('stale: every hatched state past staleAfterDays, no other state, and not at exactly the threshold', () => {
+    const old = new Date(NOW - 6 * DAY).toISOString();
+    const held = (id: string, label: string, over: Partial<Issue> = {}) => bead(id, { status: 'in_progress', labels: [label], updatedAt: old, ...over });
+    const issues = [
+      held('bw-lost', 'dispatch-running'),
+      held('bw-input', 'dispatch-needs-input'),
+      held('bw-fail', 'dispatch-failed'),
+      held('bw-merge', 'dispatch-needs-merge'),
+      held('bw-yours', 'dispatch-human', { metadata: { dispatch_session: 'd-1' } }),
+      held('bw-run', 'dispatch-running'),
+      held('bw-q', 'dispatch-queued'),
+      held('bw-vf', 'dispatch-verifying'),
+      bead('bw-ready', { updatedAt: old }),
+      held('bw-exact', 'dispatch-failed', { updatedAt: new Date(NOW - 5 * DAY).toISOString() }),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set(['bw-run']) }), PREFS);
+    assert.deepStrictEqual(m.items.filter((i) => i.stale).map((i) => i.id), ['bw-fail', 'bw-input', 'bw-lost', 'bw-merge', 'bw-yours']);
+  });
+
+  test('ageDays is whole days since creation', () => {
+    const m = deriveDispatch(snap({ issues: [bead('bw-a', { createdAt: new Date(NOW - 3 * DAY - 60 * 60_000).toISOString() })] }), PREFS);
+    assert.strictEqual(item(m, 'bw-a').ageDays, 3);
+  });
+});
+
+suite('deriveDispatch: the overrides that move a bead into Needs you, per surface (bw-jztx.5)', () => {
+  test('merged-unverified on a bead that is otherwise quiet (queued) is act/you and Active Beads needsYou', () => {
+    const issues = [bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { merged_unverified: 'abc' } })];
+    const q = item(deriveDispatch(snap({ issues }), PREFS), 'bw-q');
+    assert.deepStrictEqual([q.state, q.attention, q.group, activeNodeOf(q)], ['queued', 'act', 'you', 'needsYou']);
+  });
+
+  test('a blank merged_unverified is no flag', () => {
+    const issues = [bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { merged_unverified: '  ' } })];
+    assert.strictEqual(item(deriveDispatch(snap({ issues }), PREFS), 'bw-q').mergedUnverified, false);
+  });
+
+  test('a dead retrying bead the reconciler offers is act/you, Active Beads needsYou, and its session reads ended', () => {
+    const issues = [bead('bw-r', { status: 'in_progress', labels: ['dispatch-retrying'] })];
+    const r = item(deriveDispatch(snap({ issues, liveSessions: new Set(), reconcileOffers: new Set(['bw-r']) }), PREFS), 'bw-r');
+    assert.deepStrictEqual([r.state, r.attention, r.group, activeNodeOf(r), sessionPresenceOf(r)], ['retrying', 'act', 'you', 'needsYou', 'ended']);
+  });
+
+  test('a runaway in-session bead is Active Beads needsYou; a runaway entry for a bead not in session is ignored', () => {
+    const issues = [
+      bead('bw-run', { status: 'in_progress', labels: ['dispatch-running'] }),
+      bead('bw-f', { status: 'in_progress', labels: ['dispatch-failed'] }),
+    ];
+    const runaway = new Map([
+      ['bw-run', { kind: 'over-spend' as const, usd: 5, limitUsd: 2 }],
+      ['bw-f', { kind: 'over-spend' as const, usd: 5, limitUsd: 2 }],
+    ]);
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set(['bw-run']), runaway }), PREFS);
+    assert.deepStrictEqual(item(m, 'bw-run').runaway, { kind: 'over-spend', usd: 5, limitUsd: 2 });
+    assert.strictEqual(activeNodeOf(item(m, 'bw-run')), 'needsYou');
+    assert.strictEqual(item(m, 'bw-f').runaway, undefined);
+  });
+
+  test('a queued bead past waitAlertMinutes is Active Beads needsYou; one at exactly the limit is not yet stale', () => {
+    const sling = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
+    const issues = [
+      bead('bw-q1', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_sling: sling(150) } }),
+      bead('bw-q2', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_sling: sling(120) } }),
+    ];
+    const m = deriveDispatch(snap({ issues }), PREFS);
+    assert.strictEqual(activeNodeOf(item(m, 'bw-q1')), 'needsYou');
+    assert.strictEqual(item(m, 'bw-q2').queueStale, false);
+  });
+
+  test('a manual claim reads session none while its chat is live, ended once it is dead', () => {
+    const manual = (id: string) => bead(id, { status: 'in_progress', labels: ['dispatch-human'], metadata: { claude_session_id: `chat-${id}` } });
+    const m = deriveDispatch(snap({ issues: [manual('bw-live'), manual('bw-dead')], liveSessions: new Set(['bw-live']) }), PREFS);
+    assert.strictEqual(sessionPresenceOf(item(m, 'bw-live')), 'none');
+    assert.strictEqual(sessionPresenceOf(item(m, 'bw-dead')), 'ended');
+  });
+
+  test('a blank claude_session_id counts as never claimed', () => {
+    const issues = [bead('bw-m', { status: 'in_progress', labels: ['dispatch-human'], metadata: { claude_session_id: '   ' } })];
+    assert.strictEqual(item(deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS), 'bw-m').neverClaimed, true);
+  });
+});
+
+suite('activeBlockerOf, activeBeadsGroupsOf, visibleGroupsOf and waitingOnYouReasonOf: whole outputs (bw-jztx.5)', () => {
+  test('activeBlockerOf answers only for a waiting bead, even when another state carries an active unmet blocker', () => {
+    const nodes = new Map<string, ActiveBeadsNode | undefined>([['bw-run', 'working']]);
+    assert.strictEqual(activeBlockerOf({ state: 'waiting', unmet: ['bw-run'] }, nodes), 'bw-run');
+    assert.strictEqual(activeBlockerOf({ state: 'draft', unmet: ['bw-run'] }, nodes), undefined);
+  });
+
+  const lifecycle = (): DispatchModel => {
+    const held = (id: string, label: string) => bead(id, { status: 'in_progress', labels: [label] });
+    const issues = [
+      held('bw-a1', 'dispatch-queued'),
+      held('bw-a2', 'dispatch-running'),
+      held('bw-a3', 'dispatch-verifying'),
+      held('bw-a4', 'dispatch-failed'),
+      held('bw-a5', 'dispatch-needs-merge'),
+      held('bw-a6', 'dispatch-merging'),
+      held('bw-a7', 'dispatch-queued'),
+      held('bw-a8', 'dispatch-parked'),
+      bead('bw-b1', { dependencies: blocks('bw-a2') }),
+      bead('bw-b2'),
+    ];
+    return deriveDispatch(snap({ issues, liveSessions: new Set(['bw-a2']) }), PREFS);
+  };
+
+  test('activeBeadsGroupsOf: every node with exactly its ids, in node order', () => {
+    assert.deepStrictEqual(activeBeadsGroupsOf(lifecycle().items), [
+      { node: 'blocked', ids: ['bw-b1'] },
+      { node: 'queued', ids: ['bw-a1', 'bw-a7'] },
+      { node: 'working', ids: ['bw-a2'] },
+      { node: 'verifying', ids: ['bw-a3'] },
+      { node: 'needsYou', ids: ['bw-a4'] },
+      { node: 'readyToMerge', ids: ['bw-a5'] },
+      { node: 'merging', ids: ['bw-a6'] },
+    ]);
+  });
+
+  test('visibleGroupsOf: Working and Waiting on you with exactly their ids; a blocked or eligible bead is in neither', () => {
+    assert.deepStrictEqual(visibleGroupsOf(lifecycle().items), {
+      working: ['bw-a1', 'bw-a2', 'bw-a3', 'bw-a6', 'bw-a7', 'bw-a8'],
+      waitingOnYou: ['bw-a4', 'bw-a5'],
+    });
+  });
+
+  test('waitingOnYouReasonOf: ready-to-merge for a needs-merge bead, the waiting_reason otherwise', () => {
+    const m = lifecycle();
+    assert.strictEqual(waitingOnYouReasonOf(item(m, 'bw-a5')), 'ready-to-merge');
+    assert.strictEqual(waitingOnYouReasonOf(item(m, 'bw-a4')), 'checks-failed');
+  });
+});
+
+suite('descriptionExcerpt (bw-hgdz): cut at a word boundary within EXCERPT_CHARS (bw-jztx.5)', () => {
+  test('a description of exactly 180 characters is kept whole', () => {
+    assert.strictEqual(descriptionExcerpt('a'.repeat(180)), 'a'.repeat(180));
+  });
+
+  test('a longer one with no space is cut to 179 characters plus the ellipsis', () => {
+    assert.strictEqual(descriptionExcerpt('a'.repeat(200)), `${'a'.repeat(179)}…`);
+  });
+
+  test('a longer one is cut at its last space, with every trailing punctuation mark dropped', () => {
+    const text = `${'x'.repeat(170)} ab.,; ${'y'.repeat(50)}`;
+    assert.strictEqual(descriptionExcerpt(text), `${'x'.repeat(170)} ab…`);
+  });
+});
+
+suite('deriveDispatch: a closed cleanup-pending bead carries nothing of an open one (bw-jztx.5)', () => {
+  test('no graph fields, no gates, no slot and no pool usage, cleanup-pending even with a leftover dispatch-running label, and not an open item of its epic', () => {
+    const issues = [
+      bead('bw-ep', { issueType: 'epic' }),
+      bead('bw-cl', { status: 'closed', parent: 'bw-ep', acceptanceCriteria: '', labels: ['dispatch-cleanup-pending', 'dispatch-running', 'pool:gpu'] }),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set(), terminalSessions: new Set(['bw-cl']) }), { ...PREFS, pools: { sessions: 4, gpu: 2 } });
+    const cl = item(m, 'bw-cl');
+    assert.strictEqual(cl.state, 'cleanup-pending');
+    assert.deepStrictEqual([cl.unmet, cl.epicWaits, cl.opens, cl.advances, cl.gates], [[], [], [], [], []]);
+    assert.strictEqual(cl.usesSlot, false);
+    assert.deepStrictEqual(m.ledger.pools, [{ name: 'gpu', size: 2, used: 0 }]);
+    assert.deepStrictEqual([m.ledger.slotsUsed, m.ledger.noCriteria], [0, 0]);
+    assert.strictEqual(m.epics.find((e) => e.id === 'bw-ep')!.open, 0);
+    assert.ok(m.needsYou.some((n) => n.id === 'bw-cl' && n.kind === 'cleanup-pending'));
+  });
+
+  test('a closed Gas City bead pending cleanup is cleanup-pending, whatever its gc.work_outcome says', () => {
+    const issues = [bead('bw-cl', { status: 'closed', labels: ['dispatch-cleanup-pending'], metadata: { [META_DISPATCH_BACKEND]: 'gasCity', 'gc.work_outcome': 'shipped' } })];
+    assert.strictEqual(item(deriveDispatch(snap({ issues }), PREFS), 'bw-cl').state, 'cleanup-pending');
+  });
+});
+
+suite('deriveDispatch: Gas City held states from gc.* fields and hold labels (bw-hs8.10, bw-jztx.5)', () => {
+  const city = (id: string, over: Partial<Issue> & { meta?: Record<string, unknown> } = {}) => {
+    const { meta, ...rest } = over;
+    return bead(id, { ...rest, metadata: { [META_DISPATCH_BACKEND]: 'gasCity', ...meta } });
+  };
+
+  test('hold labels, work outcome, routing and liveness each give their state', () => {
+    const issues = [
+      city('bw-c01', { labels: ['hold:mayor'] }),
+      city('bw-c02', { labels: ['hold:external'] }),
+      city('bw-c03', { meta: { 'gc.work_outcome': 'shipped' } }),
+      city('bw-c04', { meta: { 'gc.work_outcome': 'no-op' } }),
+      city('bw-c05', { meta: { 'gc.work_outcome': 'abandoned' } }),
+      city('bw-c06', { meta: { 'gc.work_outcome': 'blocked' } }),
+      city('bw-c07', { meta: { 'gc.routed_to': 'agent-1' } }),
+      city('bw-c08', { status: 'in_progress', meta: { 'gc.routed_to': 'agent-1' } }),
+      city('bw-c09', { status: 'in_progress', meta: { 'gc.routed_to': 'agent-1' } }),
+      city('bw-c10', { status: 'in_progress' }),
+      city('bw-c11'),
+      city('bw-c12', { meta: { 'gc.routed_to': '   ' } }),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set(['bw-c08']) }), PREFS);
+    assert.deepStrictEqual(Object.fromEntries(m.items.map((i) => [i.id, i.state])), {
+      'bw-c01': 'yours', 'bw-c02': 'yours', 'bw-c03': 'verifying', 'bw-c04': 'verifying', 'bw-c05': 'failed', 'bw-c06': 'failed',
+      'bw-c07': 'queued', 'bw-c08': 'in-session', 'bw-c09': 'session-lost', 'bw-c10': 'outside', 'bw-c11': 'ready', 'bw-c12': 'ready',
+    });
+    assert.deepStrictEqual([item(m, 'bw-c05').waitingReason, item(m, 'bw-c05').blocked], ['checks-failed', false]);
+    assert.deepStrictEqual([item(m, 'bw-c06').waitingReason, item(m, 'bw-c06').blocked], ['blocked', true]);
+    assert.ok(m.needsYou.some((n) => n.id === 'bw-c06' && n.kind === 'blocked'));
+  });
+});
+
+suite('deriveDispatch: held states from dispatch-* labels, edge cases (bw-jztx.5)', () => {
+  test('dispatch-verifying wins over a dispatch-running label it briefly coexists with, even with a live session', () => {
+    const issues = [bead('bw-v', { status: 'in_progress', labels: ['dispatch-running', 'dispatch-verifying'] })];
+    assert.strictEqual(item(deriveDispatch(snap({ issues, liveSessions: new Set(['bw-v']) }), PREFS), 'bw-v').state, 'verifying');
+  });
+
+  test('a live session keeps a bead in session only while it waits on a question; any other wait, or a legacy needs-input label, is Waiting on you', () => {
+    const issues = [
+      bead('bw-q', { status: 'in_progress', labels: ['dispatch-waiting'], metadata: { waiting_reason: 'question' } }),
+      bead('bw-cf', { status: 'in_progress', labels: ['dispatch-waiting'], metadata: { waiting_reason: 'checks-failed' } }),
+      bead('bw-ni', { status: 'in_progress', labels: ['dispatch-needs-input'] }),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set(['bw-q', 'bw-cf', 'bw-ni']) }), PREFS);
+    assert.deepStrictEqual(m.items.map((i) => `${i.id}:${i.state}`), ['bw-cf:failed', 'bw-ni:needs-input', 'bw-q:in-session']);
+  });
+
+  test('sessionWaiting is only ever true in session, even for a waiting bead whose session is listed as waiting', () => {
+    const issues = [
+      bead('bw-f', { status: 'in_progress', labels: ['dispatch-failed'] }),
+      bead('bw-ni', { status: 'in_progress', labels: ['dispatch-needs-input'] }),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set(), waitingSessions: new Set(['bw-f', 'bw-ni']) }), PREFS);
+    assert.strictEqual(item(m, 'bw-f').sessionWaiting, false);
+    assert.strictEqual(item(m, 'bw-ni').sessionWaiting, false);
+  });
+
+  test('labelConflict counts dispatch-* labels only, and lists them sorted', () => {
+    const issues = [
+      bead('bw-one', { status: 'in_progress', labels: ['dispatch-running', 'pool:gpu'] }),
+      bead('bw-two', { status: 'in_progress', labels: ['dispatch-retrying', 'dispatch-failed'] }),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
+    assert.strictEqual(item(m, 'bw-one').labelConflict, undefined);
+    assert.deepStrictEqual(item(m, 'bw-two').labelConflict, ['dispatch-failed', 'dispatch-retrying']);
+  });
+
+  test('a parent cycle that does not include the bead itself ends the epic walk', () => {
+    const issues = [bead('bw-w', { parent: 'bw-x' }), bead('bw-x', { parent: 'bw-y' }), bead('bw-y', { parent: 'bw-x' })];
+    assert.strictEqual(item(deriveDispatch(snap({ issues }), PREFS), 'bw-w').epicId, undefined);
+  });
+});
+
+suite('deriveDispatch: per-item metadata reads (bw-jztx.5)', () => {
+  const verifyRecord = (over: Record<string, unknown>) => JSON.stringify({ passed: false, checks: [], at: '2026-10-09T00:00:00Z', ...over });
+
+  test('why: a blank reason is none; a padded one is trimmed', () => {
+    const issues = [
+      bead('bw-blank', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { verify: verifyRecord({ reason: '   ' }) } }),
+      bead('bw-pad', { status: 'in_progress', labels: ['dispatch-needs-input'], metadata: { verify: verifyRecord({ reason: '  Which port?  ' }) } }),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
+    assert.strictEqual(item(m, 'bw-blank').why, undefined);
+    assert.strictEqual(item(m, 'bw-pad').why, 'Which port?');
+  });
+
+  test('sessionLog: a blank dispatch_session_log is none; a padded one is trimmed', () => {
+    const issues = [
+      bead('bw-blank', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { dispatch_session_log: '   ' } }),
+      bead('bw-pad', { status: 'in_progress', labels: ['dispatch-failed'], metadata: { dispatch_session_log: '  /tmp/s.log ' } }),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
+    assert.strictEqual(item(m, 'bw-blank').sessionLog, undefined);
+    assert.strictEqual(item(m, 'bw-pad').sessionLog, '/tmp/s.log');
+  });
+
+  test('verifyLog is the failed verify run\'s log only: a needs-input bead with the same record carries none', () => {
+    const metadata = { verify: verifyRecord({ reason: 'r', logPath: '/tmp/v.log' }) };
+    const issues = [
+      bead('bw-f', { status: 'in_progress', labels: ['dispatch-failed'], metadata }),
+      bead('bw-ni', { status: 'in_progress', labels: ['dispatch-needs-input'], metadata }),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
+    assert.strictEqual(item(m, 'bw-f').verifyLog, '/tmp/v.log');
+    assert.strictEqual(item(m, 'bw-ni').verifyLog, undefined);
+  });
+
+  test('waitReason, queuedAt and queuedAgeMs belong to a queued bead only, even when another carries the same metadata', () => {
+    const issues = [bead('bw-run', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_wait_reason: 'sessions', dispatch_sling: '2026-10-01T00:00:00Z/r1' } })];
+    const run = item(deriveDispatch(snap({ issues, liveSessions: new Set(['bw-run']) }), PREFS), 'bw-run');
+    assert.deepStrictEqual([run.waitReason, run.queuedAt, run.queuedAgeMs], [undefined, undefined, undefined]);
+  });
+
+  test('a padded dispatch_wait_reason is trimmed', () => {
+    const issues = [bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_wait_reason: ' sessions ' } })];
+    assert.strictEqual(item(deriveDispatch(snap({ issues }), PREFS), 'bw-q').waitReason, 'sessions');
+  });
+
+  test('retryCount reads a numeric string the way bd may hand it back', () => {
+    const issues = [bead('bw-rt', { status: 'in_progress', labels: ['dispatch-retrying'], metadata: { dispatch_retry_count: '2' } })];
+    assert.strictEqual(item(deriveDispatch(snap({ issues }), PREFS), 'bw-rt').retryCount, 2);
+  });
+
+  test('verifyOwed: a fresh handoff since the last verify is owed one, except while it shows verifying', () => {
+    const meta = { git_worktree_path: '/wt', handoff_at: '2026-10-09T12:00:00Z' };
+    const issues = [
+      bead('bw-nm', { status: 'in_progress', labels: ['dispatch-needs-merge'], metadata: meta }),
+      bead('bw-vf', { status: 'in_progress', labels: ['dispatch-verifying'], metadata: meta }),
+      bead('bw-none', { status: 'in_progress', labels: ['dispatch-needs-merge'] }),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
+    assert.deepStrictEqual(m.items.map((i) => `${i.id}:${i.verifyOwed}`), ['bw-nm:true', 'bw-none:false', 'bw-vf:false']);
+  });
+
+  test('the session activity tail rides on in-session, retrying and a live manual claim only', () => {
+    const act = { latestAction: { verb: 'Editing', target: 'a.ts' }, recentActions: [{ verb: 'Editing', target: 'a.ts' }], lastOutputAt: NOW - 1000 };
+    const issues = [
+      bead('bw-a1', { status: 'in_progress', labels: ['dispatch-running'] }),
+      bead('bw-a2', { status: 'in_progress', labels: ['dispatch-retrying'] }),
+      bead('bw-a3', { status: 'in_progress', labels: ['dispatch-human'], metadata: { claude_session_id: 'c-3' } }),
+      bead('bw-a4', { status: 'in_progress', labels: ['dispatch-human'], metadata: { claude_session_id: 'c-4' } }),
+      bead('bw-a5', { status: 'in_progress', labels: ['dispatch-failed'] }),
+    ];
+    const sessionActivity = new Map(issues.map((i) => [i.id, act]));
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set(['bw-a1', 'bw-a2', 'bw-a3']), sessionActivity }), PREFS);
+    for (const id of ['bw-a1', 'bw-a2', 'bw-a3']) {
+      const i = item(m, id);
+      assert.deepStrictEqual([i.latestAction, i.recentActions, i.lastOutputAt], [act.latestAction, act.recentActions, act.lastOutputAt], id);
+    }
+    for (const id of ['bw-a4', 'bw-a5']) {
+      const i = item(m, id);
+      assert.deepStrictEqual([i.latestAction, i.recentActions, i.lastOutputAt], [undefined, undefined, undefined], id);
+    }
+  });
+});
+
+suite('deriveDispatch: gates, gate labels and the ledger (bw-jztx.5)', () => {
+  test('only configured gateLabels gate a bead or raise gate-label; a draft or held bead carrying one raises nothing', () => {
+    const issues = [
+      bead('bw-plain', { labels: ['frontend'] }),
+      bead('bw-gate', { labels: ['needs-design', 'frontend'] }),
+      bead('bw-draft', { labels: ['draft', 'needs-design'] }),
+      bead('bw-held', { status: 'in_progress', labels: ['dispatch-human', 'needs-design'], metadata: { dispatch_session: 'd-1' } }),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set(['bw-held']) }), PREFS);
+    assert.deepStrictEqual([item(m, 'bw-plain').state, item(m, 'bw-plain').gateLabels], ['ready', []]);
+    assert.deepStrictEqual([item(m, 'bw-gate').state, item(m, 'bw-gate').gateLabels], ['gated', ['needs-design']]);
+    assert.deepStrictEqual(m.needsYou, [{ id: 'bw-gate', kind: 'gate-label' }]);
+  });
+
+  test('ledger.noCriteria counts the open, unheld beads failing the criteria gate, and nothing else', () => {
+    const issues = [
+      bead('bw-r'),
+      bead('bw-noac', { acceptanceCriteria: '' }),
+      bead('bw-gate', { labels: ['needs-design'] }),
+      bead('bw-w', { dependencies: blocks('bw-r') }),
+      bead('bw-run', { status: 'in_progress', labels: ['dispatch-running'] }),
+    ];
+    assert.strictEqual(deriveDispatch(snap({ issues, liveSessions: new Set(['bw-run']) }), PREFS).ledger.noCriteria, 1);
+  });
+
+  test('closedItems lists a closed bead\'s blocks dependencies only, not its parent-child one', () => {
+    const issues = [bead('bw-c', { status: 'closed', dependencies: [...blocks('bw-a'), { dependsOnId: 'bw-e', type: 'parent-child' }] })];
+    assert.deepStrictEqual(deriveDispatch(snap({ issues }), PREFS).closedItems.map((c) => c.blocks), [['bw-a']]);
+  });
+
+  test('landed: closed work only, each once, including beads only snapshot.closed carries', () => {
+    const at = (h: number) => new Date(NOW - h * 60 * 60_000).toISOString();
+    const t1 = bead('bw-t1', { status: 'closed', closedAt: at(1) });
+    const issues = [t1, bead('bw-ep', { issueType: 'epic', status: 'closed', closedAt: at(1) })];
+    const closed = [t1, bead('bw-t2', { status: 'closed', closedAt: at(2) })];
+    assert.deepStrictEqual(deriveDispatch(snap({ issues, closed }), PREFS).landed.map((l) => l.id), ['bw-t1', 'bw-t2']);
+  });
+
+  test('a fix preview treats a held blocker as held: closing a bead advances a waiter whose other blocker is held', () => {
+    const issues = [
+      bead('bw-z'),
+      bead('bw-x', { dependencies: blocks('bw-z') }),
+      bead('bw-p'),
+      bead('bw-h', { status: 'in_progress', labels: ['dispatch-running'], dependencies: blocks('bw-p') }),
+      bead('bw-w', { dependencies: blocks('bw-x', 'bw-h') }),
+    ];
+    const x = item(deriveDispatch(snap({ issues, liveSessions: new Set(['bw-h']) }), PREFS), 'bw-x');
+    assert.deepStrictEqual([x.opens, x.advances], [[], ['bw-w']]);
+  });
+
+  test('capstone is the trimmed first line of the epic description, and empty for an epic with none', () => {
+    const issues = [bead('bw-ea', { issueType: 'epic', description: '  First line.  \nMore.' }), bead('bw-eb', { issueType: 'epic', description: undefined })];
+    assert.deepStrictEqual(deriveDispatch(snap({ issues }), PREFS).epics.map((e) => e.capstone), ['First line.', '']);
+  });
+});
+
+suite('deriveDispatch: rank tie-breaks and Needs You order (bw-jztx.5)', () => {
+  test('among ready beads of equal epic and priority: more unblocks first, then older, then unknown age last; rank follows', () => {
+    const created = (days: number) => new Date(NOW - days * DAY).toISOString();
+    const issues = [
+      bead('bw-t1', { createdAt: undefined }),
+      bead('bw-t2', { createdAt: created(0) }),
+      bead('bw-t3', { createdAt: created(1) }),
+      bead('bw-t4', { createdAt: created(5) }),
+      bead('bw-t5', { createdAt: created(0) }),
+      bead('bw-wt', { dependencies: blocks('bw-t5') }),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
+    const expected = ['bw-t5', 'bw-t4', 'bw-t3', 'bw-t2', 'bw-t1'];
+    assert.deepStrictEqual(m.order.epic, expected);
+    assert.deepStrictEqual(m.order.priority, expected);
+    assert.deepStrictEqual(item(m, 'bw-t5').rank, { epic: 1, priority: 1 });
+    assert.deepStrictEqual(item(m, 'bw-t1').rank, { epic: 5, priority: 5 });
+  });
+
+  test('within one Needs You kind, more urgent priority first, then id', () => {
+    const issues = [
+      bead('bw-a', { status: 'in_progress', labels: ['dispatch-failed'], priority: 3 }),
+      bead('bw-b', { status: 'in_progress', labels: ['dispatch-failed'], priority: 1 }),
+    ];
+    assert.deepStrictEqual(deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS).needsYou.map((n) => n.id), ['bw-b', 'bw-a']);
+  });
+
+  test('every Needs You kind, in NEEDS_YOU_ORDER, whatever the ids say', () => {
+    const KINDS = [
+      'session-lost', 'runner-offline', 'ended-no-handoff', 'stalled', 'session-waiting', 'over-spend', 'no-commit', 'failed', 'blocked',
+      'needs-input', 'awaiting-merge', 'merged-unverified', 'cleanup-pending', 'session-dead', 'stale', 'queue-stale', 'gate-label', 'label-conflict',
+    ];
+    // Ids run against the expected order, so falling back to id order anywhere shows.
+    const id = (kind: string) => `bw-k${String(KINDS.length - KINDS.indexOf(kind)).padStart(2, '0')}`;
+    const held = (kind: string, labels: string[], over: Partial<Issue> = {}) => bead(id(kind), { status: 'in_progress', labels, ...over });
+    const issues = [
+      held('session-lost', ['dispatch-running']),
+      held('runner-offline', [], { metadata: { [META_DISPATCH_BACKEND]: 'gasCity', 'gc.routed_to': 'agent-1' } }),
+      held('ended-no-handoff', ['dispatch-retrying']),
+      held('stalled', ['dispatch-running']),
+      held('session-waiting', ['dispatch-running']),
+      held('over-spend', ['dispatch-running']),
+      held('no-commit', ['dispatch-running']),
+      held('failed', ['dispatch-failed']),
+      held('blocked', ['dispatch-waiting'], { metadata: { waiting_reason: 'blocked' } }),
+      held('needs-input', ['dispatch-needs-input']),
+      held('awaiting-merge', ['dispatch-needs-merge']),
+      held('merged-unverified', ['dispatch-queued'], { metadata: { merged_unverified: 'abc' } }),
+      bead(id('cleanup-pending'), { status: 'closed', labels: ['dispatch-cleanup-pending'] }),
+      held('session-dead', ['dispatch-human']),
+      held('stale', ['dispatch-human'], { updatedAt: new Date(NOW - 10 * DAY).toISOString(), metadata: { dispatch_session: 'd-1' } }),
+      held('queue-stale', ['dispatch-queued'], { metadata: { dispatch_sling: new Date(NOW - 180 * 60_000).toISOString() } }),
+      bead(id('gate-label'), { labels: ['needs-design'] }),
+      held('label-conflict', ['dispatch-queued', 'dispatch-merging']),
+    ];
+    const live = ['stalled', 'session-waiting', 'over-spend', 'no-commit'].map(id);
+    const m = deriveDispatch(
+      {
+        issues,
+        liveSessions: new Set(live),
+        stalledIds: new Set([id('stalled')]),
+        waitingSessions: new Set([id('session-waiting')]),
+        runaway: new Map([
+          [id('over-spend'), { kind: 'over-spend' as const, usd: 5, limitUsd: 2 }],
+          [id('no-commit'), { kind: 'no-commit' as const, minutes: 90, limitMinutes: 60 }],
+        ]),
+        reconcileOffers: new Set([id('ended-no-handoff')]),
+        unreachableBackends: new Set(['gasCity']),
+        now: NOW,
+      },
+      PREFS,
+    );
+    assert.deepStrictEqual(m.needsYou.map((n) => `${n.kind}:${n.id}`), KINDS.map((k) => `${k}:${id(k)}`));
+  });
+});
+
+suite('startGraceLeftMs (bw-aakp): start grace for a dispatch-running bead with no registered session (bw-jztx.5)', () => {
+  const running = (startedAt: string) => bead('bw-s', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_started_at: startedAt } });
+
+  test('a stamp ten seconds old leaves twenty seconds of grace', () => {
+    assert.strictEqual(startGraceLeftMs(running(new Date(NOW - 10_000).toISOString()), new Set(), NOW), SESSION_START_GRACE_MS - 10_000);
+  });
+
+  test('a stamp further in the future than the grace gives none, so the bead reads session-lost', () => {
+    const future = running(new Date(NOW + 10 * 60_000).toISOString());
+    assert.strictEqual(startGraceLeftMs(future, new Set(), NOW), 0);
+    assert.strictEqual(item(deriveDispatch(snap({ issues: [future], liveSessions: new Set() }), PREFS), 'bw-s').state, 'session-lost');
   });
 });

@@ -1436,4 +1436,437 @@ suite('Every session runs in a hidden terminal (bw-eptd.2)', () => {
     assert.deepStrictEqual(r, { launched: true, queued: true });
     assert.ok((backend.beads.find((b) => b.id === 'bw-b')?.labels ?? []).includes('dispatch-queued'));
   });
+
+  test('Show session on a live terminal with no prompt types nothing into it', async () => {
+    const { window, registry, launcher } = real([held(['dispatch-waiting'])]);
+    registry.open('bw-a', 'claude x', '/wt/bw-a');
+    assert.deepStrictEqual(await launcher.showSession('bw-a'), { shown: true, resumed: false });
+    assert.deepStrictEqual(window.terminals[0].sent, ['claude x']);
+  });
+});
+
+/** bw-jztx.5: surviving mutants of launcher.ts that were real gaps, one test per behaviour. */
+suite('Launcher: guards and rollbacks pinned by mutation testing (bw-jztx.5)', () => {
+  const running = (id: string, over: Partial<Issue> = {}) => bead(id, { status: 'in_progress', labels: ['dispatch-running'], ...over });
+  const queued = (id: string, over: Partial<Issue> = {}) =>
+    bead(id, { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_wait_reason: 'sessions', [META_SLING]: '2020-01-01T00:00:00.000Z' }, ...over });
+  const exactly = (text: string) => (e: Error) => {
+    assert.strictEqual(e.message, text);
+    return true;
+  };
+
+  test('every entry point rejects an id that is not safe on a command line, as a command-failed BackendError, before any call', async () => {
+    const bad = 'bw-a" ; calc';
+    const { backend, terminals, launcher } = setup([bead('bw-a')]);
+    const calls: [string, () => Promise<unknown>][] = [
+      ['launch', () => launcher.launch(bad)],
+      ['relaunch', () => launcher.relaunch(bad)],
+      ['explainCost', () => launcher.explainCost(bad)],
+      ['outputTarget', () => launcher.outputTarget(bad)],
+      ['showSession', () => launcher.showSession(bad)],
+      ['hideSession', () => launcher.hideSession(bad)],
+      ['startQueued', () => launcher.startQueued(bad)],
+      ['stop', () => launcher.stop(bad)],
+    ];
+    for (const [name, call] of calls) {
+      await assert.rejects(call(), (e: Error) => {
+        assert.ok(e instanceof BackendError, name);
+        assert.strictEqual(e.kind, 'command-failed', name);
+        assert.strictEqual(e.message, `Not a valid issue id: ${bad}`, name);
+        return true;
+      });
+    }
+    assert.deepStrictEqual([backend.writes, backend.metaWrites, terminals.opened, terminals.plain, terminals.hidden, terminals.shown], [[], [], [], [], [], []]);
+  });
+
+  test('a store preflight that fails with anything but a BackendError is thrown, not reported as store-unsafe', async () => {
+    const terminals = new FakeTerminals();
+    const store = async () => {
+      throw new Error('preflight crashed');
+    };
+    const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--PERMS', () => undefined, store);
+    await assert.rejects(launcher.launch('bw-a'), exactly('preflight crashed'));
+    assert.deepStrictEqual(terminals.opened, []);
+  });
+
+  test('a stale dispatch-running label on a closed bead holds no slot, for a launch and a queue start alike', async () => {
+    const stale = running('bw-old', { status: 'closed' });
+    const launched = setup([stale, bead('bw-a')], 1);
+    assert.deepStrictEqual(await launched.launcher.launch('bw-a'), { launched: true });
+    const started = setup([stale, queued('bw-a')], 1);
+    assert.deepStrictEqual(await started.launcher.startQueued('bw-a'), { started: true });
+  });
+
+  test('a running bead carrying other labels too still holds its slot', async () => {
+    const { launcher } = setup([running('bw-r', { labels: ['dispatch-running', 'pool:gpu', 'area:ui'] }), bead('bw-a')], 1, undefined, undefined, () => ({ gpu: 9 }));
+    assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true, queued: true });
+  });
+
+  test('a bead bd ready leaves out is not-ready, not queued: in progress, already dispatch-labelled, or unready for another reason (an epic)', async () => {
+    const blocker = bead('bw-x');
+    const blocks = [{ dependsOnId: 'bw-x', type: 'blocks' }];
+    for (const [name, b] of [
+      ['in progress, blocked', bead('bw-a', { status: 'in_progress', dependencies: blocks })],
+      ['dispatch-queued, blocked', bead('bw-a', { labels: ['dispatch-queued'], dependencies: blocks })],
+      ['an open epic, unblocked', bead('bw-a', { issueType: 'epic' })],
+    ] as const) {
+      const { backend, terminals, launcher } = setup([blocker, b]);
+      const r = await launcher.launch('bw-a');
+      assert.deepStrictEqual(r, { launched: false, reason: 'not-ready', message: 'bw-a is not ready (not open, blocked, or unknown)' }, name);
+      assert.deepStrictEqual([backend.writes, backend.metaWrites, terminals.opened], [[], [], []], name);
+    }
+  });
+
+  suite('progress: "Waiting for <id>"', () => {
+    /** bw-a's launch parks in `ready` until released, so a second launch sees it running. */
+    const parked = (beads: Issue[]) => {
+      const made = setup(beads, 5);
+      const slow = made.backend.ready.bind(made.backend);
+      let release: (() => void) | undefined;
+      made.backend.ready = async () => {
+        if (release === undefined) {
+          await new Promise<void>((r) => (release = r));
+        }
+        return slow();
+      };
+      return { ...made, release: () => release?.() };
+    };
+
+    test('a second launch of the same bead is not told it waits for itself', async () => {
+      const { launcher, release } = parked([bead('bw-a')]);
+      const a = launcher.launch('bw-a');
+      await new Promise((r) => setImmediate(r));
+      const phases: string[] = [];
+      const again = launcher.launch('bw-a', {}, (p) => phases.push(p));
+      release();
+      await Promise.all([a, again]);
+      assert.ok(!phases.some((p) => p.startsWith('Waiting for')), JSON.stringify(phases));
+    });
+
+    test('a launch queued behind another needs no onProgress', async () => {
+      const { launcher, release } = parked([bead('bw-a'), bead('bw-b')]);
+      const a = launcher.launch('bw-a');
+      await new Promise((r) => setImmediate(r));
+      const b = launcher.launch('bw-b');
+      release();
+      assert.deepStrictEqual(await Promise.all([a, b]), [{ launched: true }, { launched: true }]);
+    });
+
+    test('once a launch has finished, the next one waits for nothing', async () => {
+      const { launcher } = setup([bead('bw-a'), bead('bw-b')], 5);
+      await launcher.launch('bw-a');
+      const phases: string[] = [];
+      await launcher.launch('bw-b', {}, (p) => phases.push(p));
+      assert.strictEqual(phases[0], 'Checking the store');
+    });
+  });
+
+  suite('step events', () => {
+    const recorder = () => {
+      const recorded: Array<[string, BeadEvent]> = [];
+      return { recorded, events: { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) } };
+    };
+
+    test('a refused launch ends its last phase as failed', async () => {
+      const { recorded, events } = recorder();
+      const { launcher } = setup([bead('bw-a', { acceptanceCriteria: '' })], 2, () => [], () => undefined, () => ({}), events);
+      assert.strictEqual(reason(await launcher.launch('bw-a')), 'ineligible');
+      assert.deepStrictEqual(recorded[recorded.length - 1], ['bw-a', { kind: 'step', step: 'Checking eligibility', edge: 'ended', outcome: 'failed' }]);
+    });
+
+    test('a launch that throws before any phase records no step at all', async () => {
+      const { recorded, events } = recorder();
+      const problems = () => {
+        throw new Error('shadow check crashed');
+      };
+      const { launcher } = setup([bead('bw-a')], 2, problems, () => undefined, () => ({}), events);
+      await assert.rejects(launcher.launch('bw-a'), /shadow check crashed/);
+      assert.deepStrictEqual(recorded, []);
+    });
+
+    test('a dependency repair with no detail records an empty detail', async () => {
+      const { recorded, events } = recorder();
+      const repair = async () => ({ repaired: true, ok: true });
+      const launcher = new Launcher(new FakeBackend([bead('bw-a')]), new FakeTerminals(), () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', undefined, undefined, undefined, events, repair);
+      await launcher.launch('bw-a');
+      assert.deepStrictEqual(recorded.filter(([, e]) => e.kind === 'dependency-repair'), [['bw-a', { kind: 'dependency-repair', context: 'session', ok: true, detail: '' }]]);
+    });
+  });
+
+  suite('launch rollback', () => {
+    test('a failed sling whose rollback is complete rejects with the original message alone', async () => {
+      const { terminals, launcher } = setup([bead('bw-a')]);
+      terminals.failOpen = true;
+      await assert.rejects(launcher.launch('bw-a'), exactly('no shell'));
+    });
+
+    test('every rollback step that fails is named, in order', async () => {
+      const { backend, terminals, workspaces, launcher } = setup([bead('bw-a')]);
+      terminals.failOpen = true;
+      backend.removeLabel = async () => {
+        throw new Error('label locked');
+      };
+      workspaces.discard = async () => {
+        throw new Error('worktree is locked');
+      };
+      await assert.rejects(launcher.launch('bw-a'), exactly('no shell (rollback incomplete: label: label locked; branch/worktree: worktree is locked)'));
+    });
+
+    test('a bead that cannot be read back after the failed claim is rolled back in full', async () => {
+      const { backend, terminals, launcher } = setup([bead('bw-a')]);
+      terminals.failOpen = true;
+      backend.show = async () => {
+        throw new Error('bd unreadable');
+      };
+      await assert.rejects(launcher.launch('bw-a'), exactly('no shell'));
+      const b = backend.beads[0];
+      assert.deepStrictEqual([b.status, b.labels, b.metadata], ['open', [], {}]);
+    });
+
+    test('a prior number or boolean metadata value is restored as text, not removed', async () => {
+      const { backend, terminals, launcher } = setup([bead('bw-a', { metadata: { [META_RETRY_COUNT]: 3, git_worktree_path: true } as unknown as Record<string, string> })]);
+      terminals.failOpen = true;
+      await assert.rejects(launcher.launch('bw-a'), exactly('no shell'));
+      assert.deepStrictEqual(backend.beads[0].metadata, { [META_RETRY_COUNT]: '3', git_worktree_path: 'true' });
+    });
+
+    test('a workspace that reports nothing about what it created is not discarded, and does not break the rollback', async () => {
+      const { backend, terminals, workspaces, launcher } = setup([bead('bw-a')]);
+      workspaces.ensure = async (id: string) => ({ branch: `bead/${id}`, path: `C:/repo/.beads/worktrees/${id}` });
+      terminals.failOpen = true;
+      await assert.rejects(launcher.launch('bw-a'), exactly('no shell'));
+      assert.deepStrictEqual(workspaces.discarded, []);
+      assert.deepStrictEqual(backend.beads[0].labels, []);
+    });
+  });
+
+  suite('enqueue rollback', () => {
+    /** At the cap, so the launch queues bw-a. */
+    const atCap = () => setup([running('bw-r'), bead('bw-a')], 1);
+    const a = (backend: FakeBackend) => backend.beads.find((b) => b.id === 'bw-a')!;
+
+    test('a wait reason that cannot be written undoes only that, and nothing it never did', async () => {
+      const { backend, workspaces, launcher } = atCap();
+      backend.failKey = 'dispatch_wait_reason';
+      await assert.rejects(launcher.launch('bw-a'), exactly('metadata write refused'));
+      assert.deepStrictEqual(backend.writes, [], 'no label removed, no status reset: neither was written');
+      assert.deepStrictEqual(workspaces.discarded, [], 'a queued bead has no workspace to discard');
+      assert.deepStrictEqual([a(backend).status, a(backend).labels, a(backend).metadata ?? {}], ['open', [], {}]);
+    });
+
+    test('a queued label that cannot be added removes the wait reason already written', async () => {
+      const { backend, launcher } = atCap();
+      backend.failAdd = true;
+      await assert.rejects(launcher.launch('bw-a'), exactly('bd down'));
+      assert.deepStrictEqual(a(backend).metadata, {});
+    });
+
+    test('a status that cannot be set removes the queued label and the wait reason', async () => {
+      const { backend, launcher } = atCap();
+      backend.setStatus = async () => {
+        throw new Error('status refused');
+      };
+      await assert.rejects(launcher.launch('bw-a'), exactly('status refused'));
+      assert.deepStrictEqual([a(backend).status, a(backend).labels, a(backend).metadata], ['open', [], {}]);
+      assert.ok(backend.writes.includes('remove bw-a dispatch-queued'), JSON.stringify(backend.writes));
+    });
+
+    test('rollback steps that fail are named in the error', async () => {
+      const { backend, launcher } = atCap();
+      backend.setStatus = async () => {
+        throw new Error('status refused');
+      };
+      backend.removeLabel = async () => {
+        throw new Error('label locked');
+      };
+      backend.unsetMetadata = async () => {
+        throw new Error('meta locked');
+      };
+      await assert.rejects(launcher.launch('bw-a'), exactly('status refused (rollback incomplete: label: label locked; metadata dispatch_wait_reason: meta locked)'));
+    });
+  });
+
+  suite('startQueued', () => {
+    test('a closed bead still labelled dispatch-queued is not started', async () => {
+      const { backend, terminals, launcher } = setup([queued('bw-a', { status: 'closed' })]);
+      assert.deepStrictEqual(await launcher.startQueued('bw-a'), { started: false, reason: 'not-queued', message: 'bw-a is not dispatch-queued any more' });
+      assert.deepStrictEqual([backend.writes, backend.metaWrites, terminals.opened], [[], [], []]);
+    });
+
+    test('a start resets the retry count to "0"', async () => {
+      const { backend, launcher } = setup([queued('bw-a', { metadata: { dispatch_wait_reason: 'sessions', [META_RETRY_COUNT]: '2' } })]);
+      assert.deepStrictEqual(await launcher.startQueued('bw-a'), { started: true });
+      assert.strictEqual(backend.beads[0].metadata?.[META_RETRY_COUNT], '0');
+    });
+
+    test('a wait reason already right is not rewritten on every pass', async () => {
+      const capped = setup([running('bw-r'), queued('bw-a')], 1);
+      assert.strictEqual((await capped.launcher.startQueued('bw-a')).started, false);
+      assert.deepStrictEqual(capped.backend.metaWrites, []);
+      const holder = running('bw-g', { labels: ['dispatch-running', 'pool:gpu'] });
+      const pooled = setup([holder, queued('bw-a', { labels: ['dispatch-queued', 'pool:gpu'], metadata: { dispatch_wait_reason: 'pool:gpu' } })], 5, undefined, undefined, () => ({ gpu: 1 }));
+      assert.strictEqual(reason(await pooled.launcher.startQueued('bw-a')), 'pool');
+      assert.deepStrictEqual(pooled.backend.metaWrites, []);
+    });
+
+    test('a failed start with a complete rollback rejects with the original message alone', async () => {
+      const { terminals, launcher } = setup([queued('bw-a')]);
+      terminals.failOpen = true;
+      await assert.rejects(launcher.startQueued('bw-a'), exactly('no shell'));
+    });
+
+    test('a failed start names every rollback step that failed', async () => {
+      const { backend, terminals, workspaces, launcher } = setup([queued('bw-a')]);
+      terminals.open = () => {
+        backend.failAdd = true; // the relabel back to dispatch-queued fails too
+        throw new Error('no shell');
+      };
+      workspaces.discard = async () => {
+        throw new Error('worktree is locked');
+      };
+      await assert.rejects(launcher.startQueued('bw-a'), exactly('no shell (rollback incomplete: label: bd down; branch/worktree: worktree is locked)'));
+    });
+
+    test('a bead that cannot be read back after the failed claim goes back to queued, still in_progress', async () => {
+      const { backend, terminals, launcher } = setup([queued('bw-a')]);
+      terminals.failOpen = true;
+      const show = backend.show.bind(backend);
+      let shows = 0;
+      backend.show = async (id: string) => {
+        if (++shows > 1) {
+          throw new Error('bd unreadable');
+        }
+        return show(id);
+      };
+      await assert.rejects(launcher.startQueued('bw-a'), exactly('no shell'));
+      const b = backend.beads[0];
+      assert.deepStrictEqual([b.status, b.labels, b.metadata], ['in_progress', ['dispatch-queued'], { dispatch_wait_reason: 'sessions', [META_SLING]: '2020-01-01T00:00:00.000Z' }]);
+    });
+  });
+
+  suite('relaunch', () => {
+    const lost = (metadata: Record<string, string> = { git_worktree_path: '/wt/bw-a' }) => running('bw-a', { metadata });
+
+    test('a refusal is a full not-launched result', async () => {
+      const { launcher } = setup([bead('bw-a')]);
+      assert.deepStrictEqual(await launcher.relaunch('bw-a'), { launched: false, reason: 'not-relaunchable', message: 'bw-a is not session-lost (use Show Session or Set aside)' });
+    });
+
+    test('a custom sessionCommand skips the shadow check, as a launch does', async () => {
+      const { terminals, launcher } = setup([lost()], 2, () => ['/bw-dispatch is shadowed'], () => 'fake {id}');
+      assert.deepStrictEqual(await launcher.relaunch('bw-a'), { launched: true });
+      assert.strictEqual(terminals.opened.length, 1);
+    });
+
+    test('a session id that is silently not stored starts nothing', async () => {
+      const { backend, terminals, launcher } = setup([running('bw-a')]);
+      backend.setMetadata = async () => undefined;
+      await assert.rejects(launcher.relaunch('bw-a'), exactly('dispatch_session not recorded for bw-a: did not read back'));
+      assert.deepStrictEqual(terminals.opened, []);
+    });
+
+    test('dependencies are repaired in the recorded worktree, and not at all without one', async () => {
+      for (const [metadata, expected] of [
+        [{ git_worktree_path: '/wt/bw-a' }, ['/wt/bw-a']],
+        [{}, []],
+      ] as const) {
+        const repaired: string[] = [];
+        const repair = async (dir: string) => (repaired.push(dir), { repaired: false, ok: true });
+        const launcher = new Launcher(new FakeBackend([lost(metadata)]), new FakeTerminals(), () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', undefined, undefined, undefined, undefined, repair);
+        assert.deepStrictEqual(await launcher.relaunch('bw-a'), { launched: true });
+        assert.deepStrictEqual(repaired, expected);
+      }
+    });
+  });
+
+  suite('the handoff script on the command line', () => {
+    const make = (handoff: string | undefined, sessionCommand: () => string | undefined = () => undefined) => {
+      const terminals = new FakeTerminals();
+      const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], sessionCommand, new FakeWorkspaces(), () => 'sid', () => '--PERMS', () => handoff);
+      return { terminals, launcher };
+    };
+
+    test('a shell-inert handoff path is the second argument of /bw-dispatch; an unsafe one, or none, is left out', async () => {
+      for (const [handoff, expected] of [
+        ['/ext/scripts/dispatch/handoff.js', 'claude --PERMS --session-id sid "/bw-dispatch bw-a /ext/scripts/dispatch/handoff.js"'],
+        ['/ext/a b"; calc', 'claude --PERMS --session-id sid "/bw-dispatch bw-a"'],
+        [undefined, 'claude --PERMS --session-id sid "/bw-dispatch bw-a"'],
+      ] as const) {
+        const { terminals, launcher } = make(handoff);
+        await launcher.launch('bw-a');
+        assert.strictEqual(terminals.opened[0].command, expected, String(handoff));
+      }
+    });
+
+    test('a custom sessionCommand gets the handoff path for {handoff}, or nothing when there is none', async () => {
+      for (const [handoff, expected] of [
+        ['/ext/handoff.js', 'mycl /ext/handoff.js bw-a'],
+        [undefined, 'mycl  bw-a'],
+      ] as const) {
+        const { terminals, launcher } = make(handoff, () => 'mycl {handoff} {id}');
+        await launcher.launch('bw-a');
+        assert.strictEqual(terminals.opened[0].command, expected, String(handoff));
+      }
+    });
+  });
+
+  suite('Show session, Hide session, View output, Stop', () => {
+    const meta = { [META_DISPATCH_SESSION]: SID, git_worktree_path: '/wt/bw-a' };
+    const make = (over: Partial<Issue>, sessionCommand: () => string | undefined = () => undefined) => {
+      const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-waiting'], ...over })]);
+      const terminals = new FakeTerminals();
+      return { backend, terminals, launcher: new Launcher(backend, terminals, () => 2, () => [], sessionCommand, new FakeWorkspaces()) };
+    };
+
+    test('refusals are full not-shown results', async () => {
+      assert.deepStrictEqual(await make({ status: 'closed', metadata: { ...meta } }).launcher.showSession('bw-a'), { shown: false, reason: 'closed', message: 'bw-a is closed' });
+      assert.deepStrictEqual(await make({ metadata: { ...meta } }, () => 'mycl {id}').launcher.showSession('bw-a'), {
+        shown: false,
+        reason: 'custom-command',
+        message: 'bw-a has no live session, and a custom beadweaver.lite.sessionCommand cannot be resumed',
+      });
+      assert.deepStrictEqual(await make({}).launcher.hideSession('bw-a'), { hidden: false, reason: 'no-session', message: 'bw-a has no live session to hide' });
+    });
+
+    test('a recorded session id with surrounding whitespace is resumed, trimmed', async () => {
+      const { terminals, launcher } = make({ metadata: { ...meta, [META_DISPATCH_SESSION]: ` ${SID}\n` } });
+      assert.deepStrictEqual(await launcher.showSession('bw-a'), { shown: true, resumed: true });
+      assert.strictEqual(terminals.opened[0].command, resumeCommand('bw-a'));
+    });
+
+    test('a bead with no metadata at all is no-session, not an error', async () => {
+      const r = await make({}).launcher.showSession('bw-a');
+      assert.strictEqual(reason(r), 'no-session');
+    });
+
+    test('an empty git_worktree_path is no worktree', async () => {
+      const { terminals, launcher } = make({ metadata: { ...meta, git_worktree_path: '' } });
+      assert.deepStrictEqual(await launcher.showSession('bw-a'), { shown: false, reason: 'no-worktree', message: 'bw-a records no git_worktree_path to resume in' });
+      assert.deepStrictEqual(terminals.opened, []);
+    });
+
+    test('a prompt for a live session whose terminals cannot be typed into is dropped, not an error', async () => {
+      const { terminals, launcher } = make({ metadata: { ...meta } });
+      terminals.live.add('bw-a');
+      assert.deepStrictEqual(await launcher.showSession('bw-a', { prompt: 'Verify now was requested' }), { shown: true, resumed: false });
+    });
+
+    test('View output refuses a closed bead even with a recorded session and worktree', async () => {
+      const { launcher } = make({ status: 'closed', metadata: { ...meta } });
+      assert.deepStrictEqual(await launcher.outputTarget('bw-a'), { ok: false, reason: 'not-viewable', message: 'bw-a is closed' });
+    });
+
+    test('Stop refuses a closed or unlabelled bead even while its terminal is live', async () => {
+      for (const over of [{ status: 'closed', labels: ['dispatch-running'] }, { labels: [] }] as Partial<Issue>[]) {
+        const { terminals, launcher } = make(over);
+        terminals.live.add('bw-a');
+        assert.deepStrictEqual(await launcher.stop('bw-a'), { stopped: false, reason: 'not-in-session', message: 'bw-a is not in session (no live dispatch-running session to stop)' }, JSON.stringify(over));
+        assert.deepStrictEqual(terminals.stopped, []);
+      }
+    });
+
+    test('the live-session refusal names the bead and the verb', () => {
+      assert.strictEqual(liveSessionMessage('bw-a', 'Explain the cost'), 'bw-a has a live session: Explain the cost would start a second process on its transcript. Use View output to watch it');
+    });
+  });
 });

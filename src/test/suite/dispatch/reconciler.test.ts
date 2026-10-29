@@ -6,7 +6,6 @@ import { SnapshotFileReader } from '../../../backend/snapshotFile';
 import { Issue } from '../../../backend/types';
 import { QueueOutcome } from '../../../dispatch/mergeQueue';
 import { InFlightGuard, Reconciler, ReconcilerPorts, ReconcileQueue } from '../../../dispatch/reconciler';
-import { SnapshotSource } from '../../../dispatch/snapshot';
 
 const GRACE = 120_000;
 const MIN = 60_000;
@@ -137,6 +136,7 @@ suite('Reconciler', () => {
     t.now += GRACE - 1;
     await rec.check();
     assert.deepStrictEqual(calls, []);
+    assert.deepStrictEqual([...rec.offers()], [], 'the grace restarted when it stopped being live, so no offer yet');
   });
 
   test('re-reads the bead before applying: one that was verified meanwhile is left alone', async () => {
@@ -183,6 +183,53 @@ suite('Reconciler', () => {
     beads[0].metadata = { ...beads[0].metadata, summary: 'changed' }; // metadata change resets
     await rec.check(); // attempt 3, immediately
     assert.strictEqual(calls.filter((c) => c === 'end bw-a').length, 3);
+    t.now += MIN;
+    await rec.check(); // attempt 4: the reset started the count again, so this failure backed off 1 min, not 4
+    assert.strictEqual(calls.filter((c) => c === 'end bw-a').length, 4, 'the backoff restarts at 1 min after a reset');
+  });
+
+  test('a label change resets the backoff; the same labels in another order do not (bw-jztx.5)', async () => {
+    const { rec, t, calls, beads } = rig([handedOff({ labels: ['dispatch-running', 'pool:x'] })]);
+    const ends = () => calls.filter((c) => c === 'end bw-a').length;
+    await rec.check();
+    t.now += GRACE;
+    await rec.check(); // attempt 1 fails: the verify left it owed
+    assert.strictEqual(ends(), 1);
+    beads[0].labels = ['pool:x', 'dispatch-running'];
+    t.now += 1;
+    await rec.check();
+    assert.strictEqual(ends(), 1, 'a reordering is not a change: still inside the backoff');
+    beads[0].labels = ['dispatch-waiting', 'pool:x'];
+    await rec.check();
+    assert.strictEqual(ends(), 2, 'a real label change: tried afresh at once');
+  });
+
+  test('a successful apply clears the failure count: a later failure backs off 1 min again (bw-jztx.5)', async () => {
+    // a cleanup that succeeds without dropping the label keeps the bead proposing retry-cleanup, so every pass applies again
+    const beads = [running({ id: 'bw-c', status: 'closed', labels: ['dispatch-cleanup-pending'], metadata: { merged_commit: 'abc', git_worktree_path: 'C:/wt/bw-c' } })];
+    const { rec, t } = rig(beads);
+    let attempts = 0;
+    (rec as unknown as { ports: ReconcilerPorts }).ports.queue = {
+      busy: () => false,
+      process: async () => [],
+      cleanupFacts: async () => ({ mergedOnMain: true, worktreeDirty: false }),
+      retryCleanup: async () => {
+        attempts++;
+        if (attempts % 2 === 1) {
+          throw new Error(`attempt ${attempts} failed`);
+        }
+      },
+      unlabeledCleanupFacts: async () => ({ hasLeftover: false, worktreeDirty: false }),
+      markUnlabeledCleanupPending: async () => undefined,
+    };
+    await rec.check(); // attempt 1 fails: 1 min
+    t.now += MIN;
+    await rec.check(); // attempt 2 succeeds
+    await rec.check(); // attempt 3 fails: 1 min again, since the success cleared the count
+    assert.strictEqual(attempts, 3);
+    t.now += MIN;
+    await rec.check();
+    assert.strictEqual(attempts, 4, 'not held back by a doubled 2 min backoff');
   });
 
   test('backoff caps at 30 minutes', async () => {
@@ -276,6 +323,138 @@ suite('Reconciler', () => {
     assert.match(first[0], /2 beads/);
   });
 
+  test('start polls on its interval once however often it is called; stop clears it, once; start works again after (bw-jztx.5)', async () => {
+    const { rec: base } = rig([running()]);
+    const ports = (base as unknown as { ports: ReconcilerPorts }).ports;
+    let lists = 0;
+    const list = ports.list;
+    ports.list = () => {
+      lists++;
+      return list();
+    };
+    const timers: { set: { fn: () => void; ms: number }[]; cleared: unknown[] } = { set: [], cleared: [] };
+    const rec = new Reconciler(ports, {
+      setInterval: (fn, ms) => {
+        timers.set.push({ fn, ms });
+        return `handle${timers.set.length}`;
+      },
+      clearInterval: (h) => timers.cleared.push(h),
+    });
+    rec.start(5000);
+    rec.start(5000);
+    assert.deepStrictEqual(timers.set.map((s) => s.ms), [5000], 'one interval');
+    timers.set[0].fn();
+    assert.strictEqual(lists, 1, 'each tick runs a pass');
+    await rec.check(); // let that pass (and the trailing one this queues) finish
+    rec.stop();
+    rec.stop();
+    assert.deepStrictEqual(timers.cleared, ['handle1'], 'cleared once');
+    rec.start(7000);
+    assert.deepStrictEqual(timers.set.map((s) => s.ms), [5000, 7000], 'a stopped reconciler can start again');
+  });
+
+  test('a bead store that cannot be read is logged as such, ends the pass quietly, and the next pass reads again (bw-jztx.5)', async () => {
+    const { rec, logs } = rig([running()]);
+    const ports = (rec as unknown as { ports: ReconcilerPorts }).ports;
+    const list = ports.list;
+    let fail = true;
+    ports.list = async () => {
+      if (fail) {
+        throw new Error('bd is locked');
+      }
+      return list();
+    };
+    await rec.check();
+    assert.ok(logs.some((l) => /could not read the bead store: bd is locked/.test(l)), logs.join('\n'));
+    assert.ok(!logs.some((l) => /pass failed/.test(l)), 'handled, not a crashed pass');
+    fail = false;
+    await rec.check();
+    assert.ok(logs.some((l) => /first pass over 1 beads/.test(l)));
+  });
+
+  test('the grace for a fresh handoff counts from when the bead was first seen owed one, not from when it was first seen (bw-jztx.5)', async () => {
+    const beads = [running({ labels: ['dispatch-needs-merge'] })]; // not live, not running, no handoff: owed nothing
+    const { rec, t, calls } = rig(beads, { onEnd: verifiedOnEnd });
+    await rec.check();
+    t.now += GRACE;
+    beads[0].metadata = { ...beads[0].metadata, handoff_at: HANDOFF_AT }; // a /bead session hands off now
+    await rec.check();
+    assert.deepStrictEqual(calls, [], 'just became owed: within grace');
+    t.now += GRACE;
+    await rec.check();
+    assert.strictEqual(calls[0], 'end bw-a');
+  });
+
+  test('re-read says the same kind but no longer auto (a verify started meanwhile): not applied, and logged (bw-jztx.5)', async () => {
+    const { rec, t, calls, logs } = rig([handedOff()]);
+    await rec.check();
+    t.now += GRACE;
+    let asked = 0;
+    (rec as unknown as { ports: ReconcilerPorts }).ports.isInFlight = () => asked++ > 0; // free when the pass looks, in flight on re-read
+    await rec.check();
+    assert.deepStrictEqual(calls, []);
+    assert.match(logs.join('\n'), /bw-a: verify-handoff not applied: on re-read it is verify-handoff \| skip \| verify in flight/);
+  });
+
+  test('re-read proposes a different auto repair: the stale one is not applied, the new one waits for its own pass (bw-jztx.5)', async () => {
+    const beads = [running({ status: 'open', labels: ['dispatch-needs-merge'] })]; // R2 on the snapshot
+    const { rec, calls, writes } = withRelabel(beads);
+    const ports = (rec as unknown as { ports: ReconcilerPorts }).ports;
+    const stale = await ports.list();
+    ports.list = async () => stale;
+    beads[0].status = 'in_progress';
+    beads[0].labels = ['dispatch-retrying']; // R9 on re-read
+    await rec.check();
+    assert.deepStrictEqual(writes, [], 'no relabel on a proposal it did not decide');
+    assert.ok(!calls.some((c) => c.startsWith('status')), 'no status write either');
+  });
+
+  test('liveness on re-read is judged on the re-read bead, not the stale snapshot (bw-jztx.5)', async () => {
+    // the live port attributes sessions from the beads it is given, as extension.ts's does
+    const beads = [running({ metadata: { git_worktree_path: 'C:/wt/bw-a', attached: false } })];
+    const { rec, writes, logs } = withRelabel(beads, { waiting: ['bw-a'] });
+    const ports = (rec as unknown as { ports: ReconcilerPorts }).ports;
+    ports.live = (issues) => new Set(issues.filter((i) => i.metadata?.attached === true).map((i) => i.id));
+    const stale = (await ports.list()).map((b) => ({ ...b, metadata: { ...b.metadata, attached: true } }));
+    ports.list = async () => stale;
+    await rec.check();
+    assert.deepStrictEqual(writes, [], 'its session is gone on re-read: not moved to waiting');
+    assert.match(logs.join('\n'), /bw-a: session-waiting not applied/);
+    assert.ok(!logs.some((l) => /pass failed/.test(l)), logs.join('\n'));
+  });
+
+  test('a bead that cannot be re-read backs off, and a later bead in the same pass is still applied (bw-jztx.5)', async () => {
+    const beads = [running({ status: 'open', labels: ['dispatch-needs-merge'] }), running({ id: 'bw-b', status: 'open', labels: ['dispatch-needs-merge'] })];
+    const { rec, t, calls, logs } = rig(beads);
+    const ports = (rec as unknown as { ports: ReconcilerPorts }).ports;
+    const show = ports.show;
+    let shows = 0;
+    ports.show = async (id) => {
+      if (id === 'bw-a') {
+        shows++;
+        throw new Error('bd is down');
+      }
+      return show(id);
+    };
+    await rec.check();
+    assert.ok(calls.includes('status bw-b in_progress'), calls.join('\n'));
+    assert.match(logs.join('\n'), /bw-a: apply failed \(attempt 1, next in 60s\): could not re-read: bd is down/);
+    t.now += MIN - 1;
+    await rec.check();
+    assert.strictEqual(shows, 1, 'inside the backoff: not re-read again');
+  });
+
+  test('a note that cannot be written leaves the repair applied, and says so (bw-jztx.5)', async () => {
+    const { rec, calls, logs } = rig([running({ status: 'open', labels: ['dispatch-needs-merge'] })]);
+    (rec as unknown as { ports: ReconcilerPorts }).ports.appendNotes = async () => {
+      throw new Error('notes locked');
+    };
+    await rec.check();
+    assert.deepStrictEqual(calls, ['status bw-a in_progress']);
+    assert.match(logs.join('\n'), /bw-a: applied, but the note was not written: notes locked/);
+    assert.ok(!logs.some((l) => /apply failed/.test(l)));
+  });
+
   suite('offers (bw-rzuv.3)', () => {
     const noHandoff = (over: Partial<Issue> = {}) => running({ metadata: { git_worktree_path: 'C:/wt/bw-a' }, ...over });
 
@@ -328,6 +507,27 @@ suite('Reconciler', () => {
       await rec.check();
       await rec.check();
       assert.deepStrictEqual(changes, [['bw-a']]);
+    });
+
+    test('onOffersChanged also fires when the set shrinks, or swaps one bead for another at the same size (bw-jztx.5)', async () => {
+      const live = new Set<string>();
+      const changes: string[][] = [];
+      const { rec, t, guard } = rig([noHandoff(), noHandoff({ id: 'bw-b' }), noHandoff({ id: 'bw-c' })]);
+      const ports = (rec as unknown as { ports: ReconcilerPorts }).ports;
+      ports.live = () => live;
+      ports.onOffersChanged = () => changes.push([...rec.offers().keys()].sort());
+      let release!: () => void;
+      const held = guard.run('bw-b', () => new Promise<void>((r) => (release = r))); // bw-b: a verify in flight, so not offered
+      await rec.check();
+      t.now += GRACE;
+      await rec.check();
+      live.add('bw-c');
+      await rec.check();
+      release();
+      await held;
+      live.add('bw-a');
+      await rec.check();
+      assert.deepStrictEqual(changes, [['bw-a', 'bw-c'], ['bw-a'], ['bw-b']]);
     });
   });
 
@@ -457,6 +657,86 @@ suite('Reconciler', () => {
       assert.deepStrictEqual(qcalls, ['cleanup bw-c']);
     });
 
+    test('once the queue has acted, the same pass re-reads the store and reconciles what it left (bw-jztx.5)', async () => {
+      const beads = [merging()];
+      const { rec, qcalls } = withQueue(beads, {
+        process: async () => {
+          // the queue squash-merged and closed it, but its cleanup failed: closed + dispatch-cleanup-pending
+          beads[0].status = 'closed';
+          beads[0].labels = ['dispatch-cleanup-pending'];
+          beads[0].metadata = { merged_commit: 'sq1', git_worktree_path: 'C:/wt/bw-m' };
+          return [{ kind: 'cleanup-pending', id: 'bw-m', commit: 'sq1', message: 'worktree locked' }];
+        },
+      });
+      await rec.check();
+      assert.deepStrictEqual(qcalls, ['cleanup bw-m'], 'retried in the same pass, from the re-read');
+    });
+
+    test('a re-read that fails after the queue acted falls back to the pass\'s own snapshot (bw-jztx.5)', async () => {
+      const { rec, qcalls, logs } = withQueue([merging(), pending()], {
+        process: async () => [{ kind: 'error', id: 'bw-m', message: 'bd exploded' }],
+      });
+      const ports = (rec as unknown as { ports: ReconcilerPorts }).ports;
+      const list = ports.list;
+      let lists = 0;
+      ports.list = async () => {
+        if (++lists === 2) {
+          throw new Error('bd went away');
+        }
+        return list();
+      };
+      await rec.check();
+      assert.deepStrictEqual(qcalls, ['cleanup bw-c'], 'the rest of the pass still ran');
+      assert.ok(!logs.some((l) => /pass failed/.test(l)), logs.join('\n'));
+    });
+
+    test('git facts are gathered only for the beads whose rule reads them (bw-jztx.5)', async () => {
+      const closed = (id: string, metadata: Record<string, unknown>, labels: string[] = []): Issue => running({ id, status: 'closed', labels, metadata });
+      const beads = [
+        running({ id: 'bw-r', metadata: { git_worktree_path: 'C:/wt/bw-r', git_branch: 'bead/bw-r' } }), // open work
+        running({ id: 'bw-o', labels: ['dispatch-cleanup-pending'], metadata: { git_worktree_path: 'C:/wt/bw-o' } }), // the label, but not closed
+        pending(), // bw-c: closed + dispatch-cleanup-pending
+        closed('bw-w', { git_worktree_path: 'C:/wt/bw-w' }), // a worktree recorded, no branch
+        closed('bw-b', { git_branch: 'bead/bw-b' }), // a branch recorded, no worktree
+        closed('bw-e', { git_worktree_path: '', git_branch: '' }), // both blanked
+        closed('bw-n', {}), // never had a workspace
+      ];
+      const cleanupAsked = new Set<string>();
+      const unlabeledAsked = new Set<string>();
+      const { rec, qcalls } = withQueue(beads, {
+        cleanupFacts: async (i) => {
+          cleanupAsked.add(i.id);
+          return { mergedOnMain: true, worktreeDirty: false };
+        },
+        unlabeledCleanupFacts: async (i) => {
+          unlabeledAsked.add(i.id);
+          return { hasLeftover: true, commit: 'sq2', worktreeDirty: false };
+        },
+      });
+      await rec.check();
+      assert.deepStrictEqual([...cleanupAsked].sort(), ['bw-c'], 'cleanup facts: closed + dispatch-cleanup-pending only');
+      assert.deepStrictEqual([...unlabeledAsked].sort(), ['bw-b', 'bw-w'], 'unlabeled facts: closed, unlabeled, a workspace on record');
+      assert.deepStrictEqual(qcalls.filter((c) => c.startsWith('mark')).sort(), ['mark-cleanup-pending bw-b', 'mark-cleanup-pending bw-w']);
+    });
+
+    test('a bead whose git facts cannot be read is logged and left alone; the pass goes on (bw-jztx.5)', async () => {
+      const unlabeled = running({ id: 'bw-u', status: 'closed', labels: [], metadata: { git_worktree_path: 'C:/wt/bw-u' } });
+      const { rec, qcalls, logs, calls } = withQueue([pending(), unlabeled, running({ id: 'bw-s', status: 'open', labels: ['dispatch-needs-merge'] })], {
+        cleanupFacts: async () => {
+          throw new Error('git index locked');
+        },
+        unlabeledCleanupFacts: async () => {
+          throw new Error('git worktree list failed');
+        },
+      });
+      await rec.check();
+      const log = logs.join('\n');
+      assert.match(log, /bw-c: could not read cleanup facts: git index locked/);
+      assert.match(log, /bw-u: could not read unlabeled cleanup facts: git worktree list failed/);
+      assert.deepStrictEqual(qcalls, [], 'nothing done on facts it could not read');
+      assert.deepStrictEqual(calls.filter((c) => c.startsWith('status')), ['status bw-s in_progress'], 'the rest of the pass still ran');
+    });
+
     suite('R3b: closed, leftover, never labeled dispatch-cleanup-pending (bw-ftbk)', () => {
       const unlabeled = (over: Partial<Issue> = {}): Issue =>
         running({ id: 'bw-u', status: 'closed', labels: [], metadata: { git_worktree_path: 'C:/wt/bw-u', git_branch: 'bead/bw-u' }, ...over });
@@ -540,6 +820,8 @@ suite('Reconciler', () => {
       });
 
       test('R3b acts the same whichever read path served the list: the snapshot file or the spawned bd list --all (bw-apqe)', async () => {
+        // snapshot.ts imports vscode: loaded here, not at the top, so the rest of this file runs under plain mocha (mutation runs, bw-jztx.5)
+        const { SnapshotSource } = await import('../../../dispatch/snapshot');
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-apqe-'));
         try {
           const file = path.join(dir, 'issues.jsonl');
@@ -671,6 +953,33 @@ suite('Reconciler R6 un-park (bw-eptd.9 AC2)', () => {
     });
     await rec.check();
     assert.strictEqual(calls, 0);
+  });
+
+  test('a closed bead still carrying dispatch-parked does not cause a fetch either (bw-jztx.5)', async () => {
+    let calls = 0;
+    const { rec } = withMainSha([parked({ status: 'closed' })], async () => {
+      calls += 1;
+      return 'sha2';
+    });
+    await rec.check();
+    assert.strictEqual(calls, 0);
+  });
+
+  test('a parked bead among other beads is still un-parked (bw-jztx.5)', async () => {
+    const { rec, unparked } = withMainSha([running({ id: 'bw-r' }), parked()], async () => 'sha2');
+    await rec.check();
+    assert.deepStrictEqual(unparked, ['bw-a']);
+  });
+
+  test("main's sha failing to fetch is logged; the parked bead stays parked and the pass goes on (bw-jztx.5)", async () => {
+    const { rec, beads, logs, calls, unparked } = withMainSha([parked(), running({ id: 'bw-s', status: 'open', labels: ['dispatch-needs-merge'] })], async () => {
+      throw new Error('fetch timed out');
+    });
+    await rec.check();
+    assert.deepStrictEqual(unparked, []);
+    assert.deepStrictEqual(beads[0].labels, ['dispatch-parked']);
+    assert.match(logs.join('\n'), /could not read main's sha: fetch timed out/);
+    assert.ok(calls.includes('status bw-s in_progress'));
   });
 });
 

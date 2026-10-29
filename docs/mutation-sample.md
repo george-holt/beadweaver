@@ -278,6 +278,111 @@ Score counts no-coverage mutants as survivors; covered score leaves them out. So
 
 The 2,800 survivors and 2,646 no-coverage mutants are not listed here; rerun the command and read `reports/mutation/dispatch.json` (the HTML viewer at stryker-mutator.io reads it too). The sample's 277 survivors below remain the hand-read set.
 
+## Third run: the coordination modules' real gaps (bw-jztx.5, 2026-10-29)
+
+bw-jztx.5 read the survivors of six dispatch-core modules: `launcher.ts`, `model/dispatch.ts`,
+`mergeQueue.ts`, `reconcile.ts`, `reconciler.ts` and `sessionEndChain.ts`. Each survivor was
+classified, and tests were written for the real gaps. The work was judged by real gaps closed,
+not by score.
+
+### Config changes
+
+- `stryker.dispatch.conf.json` now runs `reconciler.test.js`. Before, that file imported
+  `SnapshotSource` from `snapshot.ts` (which imports `vscode`) at the top level, so it could not load
+  under plain mocha. That import now happens inside the one test that needs it (R3b). The config's
+  grep now also leaves out that test (`R3b acts the same whichever read path served the list`). This change
+  alone took `reconciler.ts` from 21.5 % to 64.8 %.
+- The sandbox copies `dist/`, and tests read `dist/build-identity.json` and `dist/extension.js`. A
+  fresh worktree must run `npm run compile` before `npm run test:mutation:dispatch`, or the dry run
+  fails with ENOENT.
+- At the default 4 workers the full run was stopped for low system memory on this machine. The
+  after-run used `npm run test:mutation:dispatch -- --concurrency 2`.
+
+### Before and after
+
+There are three runs:
+- **jztx.4**: the second run above.
+- **Baseline**: the same command on this branch before any new tests. It differs from jztx.4 only
+  by `reconciler.test.js`, plus a rebase onto main, which shifted mutant totals slightly. It took
+  2,440 s at 4 workers.
+- **After**: the same command with the new tests, exit 0, 3,367 s at 2 workers.
+
+Survived and no-coverage counts per module:
+
+| Module | jztx.4 score | Baseline score | After score | Baseline survived | After survived | Baseline no cov | After no cov |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `launcher.ts` | 72.8 | 73.0 | 93.3 | 141 | 34 | 40 | 11 |
+| `model/dispatch.ts` | 67.3 | 67.4 | 78.4 | 519 | 356 | 17 | 4 |
+| `mergeQueue.ts` | 63.9 | 63.7 | 95.1 | 170 | 33 | 102 | 4 |
+| `reconcile.ts` | 72.5 | 81.9 | 87.6 | 75 | 55 | 7 | 1 |
+| `reconciler.ts` | 21.5 | 64.8 | 87.2 | 96 | 41 | 47 | 11 |
+| `sessionEndChain.ts` | 30.5 | 34.8 | 86.2 | 95 | 24 | 23 | 1 |
+
+All of `src/dispatch` went from 61.6 % to 68.0 %.
+
+### Classification
+
+Every baseline survivor and no-coverage mutant in the six modules was classified one by one into
+these categories:
+
+- **Real gap**: a behavior change no test notices.
+- **Equivalent**: no observable difference. Examples are a speed-only cache, a sort over input
+  that is already sorted, message wording nothing reads, and an unreachable guard.
+- **Integration-tier**: covered only by the real-git tests in `src/test/integration`, which this
+  config does not run.
+- **Static artifact**: a module-level constant (see below).
+
+Counts are survived + no coverage:
+
+| Module | Real gap | Killed | Left | Equivalent | Integration-tier | Static artifact |
+|---|---:|---:|---:|---:|---:|---:|
+| `launcher.ts` | 90 + 25 | 115 | 0 | 51 + 15 | 0 | 0 |
+| `model/dispatch.ts` | 293 + 13 | 177 | 129 | 133 + 4 | 0 | 93 |
+| `mergeQueue.ts` | 134 + 96 | 230 | 0 | 36 + 6 | 0 | 0 |
+| `reconcile.ts` | 23 + 3 | 26 | 0 | 52 + 4 | 0 | 0 |
+| `reconciler.ts` | 54 + 27 | 81 | 0 | 42 + 20 | 0 | 0 |
+| `sessionEndChain.ts` | 74 + 18 | 89 | 3 | 18 + 5 | 3 | 0 |
+
+The after-run's survivors are the equivalent, integration-tier and static ones, plus the real gaps
+left below. A few equivalent mutants also died as a side effect of the new tests.
+
+### Real gaps left, and why
+
+- **`model/dispatch.ts`, 127 mutants in module-level constants**, such as
+  `ACTIVE_BEADS_NODE_ORDER` and the lane and label tables. These constants are now asserted, but
+  this config cannot kill their mutants. Under `ignoreStatic` with `perTest` coverage, Stryker does
+  not reload a module for a mutant that is also covered when the module loads. So the constant is
+  built before the mutant switches on. The evidence: an existing AC7 test asserts
+  `ACTIVE_BEADS_NODE_ORDER` with `deepStrictEqual`, and all 8 of its mutants still survive. The
+  same applies to assertions on models built at suite level, outside the test body, so the new
+  tests build their models inside the test body. To kill these, run that file without
+  `ignoreStatic`, which costs a module reload per mutant.
+- **`model/dispatch.ts`, 2 mutants left on purpose (7713, 8809).** Killing them would pin
+  behavior that is a bug: bw-hgxk and bw-zxgk below.
+- **`sessionEndChain.ts`, 3 mutants.** 11987 and 11988 cover the post-verify push and its
+  `pushed_commit` stamp. They have no seam: `gitBeadWorkspaces(root)` is real git, so they belong
+  to the integration tier. 11826 is the `{beadId}` in the verify log line, which only a logger spy
+  could assert. Separately, 11814, 11817 and 11821 (integration-tier) are covered by
+  `src/test/integration`.
+
+### Bugs found (filed, not fixed here)
+
+- **bw-hgxk** (P2): the session badge says *live* for a stalled `in-session` bead with no live
+  session. `sessionPresenceOf` (`model/dispatch.ts`) returns `'live'` for `in-session`, while the
+  same model's `endedNoHandoff` counts that bead as ended.
+- **bw-zxgk** (P3): `startGraceLeftMs` gives a start stamp up to 60 s in the future up to 60 s of
+  grace. Its doc says "a future one gives none".
+
+### Notes for whoever reads these tests
+
+- In `mergeQueue.ts` the empty-argument guards are real. Without them, `mergeGit` resolves
+  `path.join('', '.git')` against the current directory. The bw-hfhc test's "stale snapshot" was
+  never stale. The close reason is a parsed contract (`closeout/evidence.ts`), not wording.
+- In `reconciler.ts`, the existing test "re-reads the bead before applying..." did not test what
+  its name says: its bead produces an offer. The new tests pin the re-read. `unpark?.(id)` is
+  treated as unreachable.
+- In `launcher.ts`, the metadata rollback stringifies numeric metadata. That is a quirk, not a bug.
+
 ## Surviving mutants by file:line
 
 All 277 surviving mutants, from run 2's `reports/mutation/mutation.json`. Lines are in the `.ts`

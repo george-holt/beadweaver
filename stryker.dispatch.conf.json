@@ -141,6 +141,7 @@
       "out/test/suite/dispatch/pluginDir.test.js",
       "out/test/suite/dispatch/preferences.test.js",
       "out/test/suite/dispatch/reconcile.test.js",
+      "out/test/suite/dispatch/reconciler.test.js",
       "out/test/suite/dispatch/retry.test.js",
       "out/test/suite/dispatch/sessionAnswerSurface.test.js",
       "out/test/suite/dispatch/sessionControl.test.js",
@@ -232,7 +233,7 @@
     "require": [
       "scripts/mutation/mocha-setup.js"
     ],
-    "grep": "^(?!.*(falls back to the bare specifier when nothing is vendored|edgeQuality: gallery fixtures))"
+    "grep": "^(?!.*(falls back to the bare specifier when nothing is vendored|edgeQuality: gallery fixtures|R3b acts the same whichever read path served the list))"
   },
   "coverageAnalysis": "perTest",
   "concurrency": 4,
