@@ -1,0 +1,588 @@
+# Mutation-testing sample (bw-jztx.4)
+
+A one-off sample to find out whether mutation testing tells us anything coverage does not, at what
+cost, on this machine. It ran Stryker on five modules that do not import `vscode`, with their tests
+under plain mocha (no extension host). The question was whether to keep mutation testing, and in
+what form. The recommendation comes [first](#recommendation); the data follows.
+
+A second run on 2026-10-28 widened it to all 63 modules under `src/dispatch` against every unit
+test file that runs outside the extension host ([below](#second-run-all-of-srcdispatch-2026-10-28)),
+after an attempt at all 131 `vscode`-free modules proved too slow to finish.
+
+Parent epic: bw-jztx (test results you can trust at Merge).
+
+## Recommendation
+
+**Run it as a scheduled machine-time job. Do not set a per-module floor, and do not drop it.**
+
+- **Not drop.** The sample found real untested behavior that line coverage reports as covered.
+  The two clearest cases:
+  - `mergeBatch.ts:185`: the batch path's `[review]` approval gate. Replacing the condition
+    with `false` (never stop a bead with unapproved `[review]` criteria) survives every test.
+  - `costTimeline.ts:168-169`: the 5-minute cache-write price and the fallback for transcripts
+    without the cache split. Replacing `*` with `/` survives.
+
+  Coverage shows both as covered. Only mutation shows that no test fails when they break.
+- **Not a per-module floor.** By a hand read, roughly a third of the survivors are equivalent or near-equivalent
+  mutants, which no test can or should kill:
+  - string constants asserted nowhere (`conventions.ts` has 36);
+  - memo-cache early returns that only change speed (`graph.ts:117/138/164`);
+  - id-sort comparators run over input that is already sorted (`graph.ts:56`).
+
+  A floor would push agents to write assertions against those, which is test theatre: the
+  opposite of what bw-jztx is for. Scores also depend on which test files are in the spec list,
+  not only on how good the tests are. `conventions.ts` scores 39.9% here because only its own
+  test file ran, while 143 of its mutants are covered by tests outside the sample. A floor on
+  that number would be a floor on config. The second run bears this out: with every unit test
+  file in play, `conventions.ts` rose to 56.8%, `graph.ts` to 76.3% and `capacity.ts` to 79.5%,
+  with no test changed. And `mergeGit.ts` scores 0% only because its tests are in the integration
+  tier (real git), which mutation does not run.
+- **Scheduled job.** It is cheap enough to run unattended and noisy enough that a human (or an
+  agent) should read the survivors list, not a gate. Suggested shape: weekly, or nightly while
+  bw-jztx is active, over `src/dispatch` (`npm run test:mutation:dispatch`, measured at 28 min),
+  using Stryker's `--incremental` mode so only changed code is re-mutated. It writes the survivor
+  list as a report, not a pass/fail. Not per-merge: even the dispatch run is far too slow to gate on.
+
+### Cost
+
+| | Sample (5 modules) | `src/dispatch` (63 modules) | All 131 `vscode`-free modules |
+|---|---|---|---|
+| Source lines mutated | 1,580 | 13,739 | 27,101 |
+| Mutants | 1,226 | 14,425 (247 static skipped) | 29,187 (static included) |
+| Wall time, concurrency 4 | 40-61 s | 1,676 s (28 min) | not finished: stopped at 48 min with Stryker estimating ~13 h left (concurrency 8) |
+| Peak sandbox (`.stryker-tmp/`) | 19.3 MB | ~266 MB (same copy set as the full run's peak, not sampled again) | 265.7 MB |
+| Install | `@stryker-mutator/core` + `mocha-runner` 10.1.1 (3.2 MB itself; lockfile +~1,600 lines) | same | same |
+
+The first projection here was ~15-20 minutes for all 133 modules, assuming time scales with
+mutant count. That was wrong by more than an order of magnitude: **static mutants** (module-level
+values, which no single test covers) make Stryker rerun the whole suite for each one. With all
+131 modules instrumented the suite took 4 min 52 s per pass (22 s uninstrumented); the heavy
+layout code in `src/views` is what slows it, since with only `src/dispatch` instrumented the same
+2,695 tests took 12 s. Narrowing to `src/dispatch` and skipping static mutants (`ignoreStatic`)
+together brought the run to 28 minutes. The full run also ran out of memory at concurrency 8 and was stopped by the
+host. A full run over all 131 modules with `ignoreStatic` has not been measured; by line count
+it should be roughly twice the dispatch run, but the `src/views` tests are heavier.
+
+### Proposed follow-up beads (not created)
+
+1. **Test the batch path's `[review]` gate and already-landed shortcut**
+   (`mergeBatch.ts:180`, `:185`). The single-bead queue has these tests; the batch path does not.
+   A bead with an unapproved `[review]` criterion could land through a batch with no test failing.
+2. **Price-test 5-minute cache writes and the pre-split `cache_creation_input_tokens` fallback**
+   (`costTimeline.ts:167-169`). Add a transcript fixture with both shapes and assert the
+   per-entry cost.
+3. **Assert that a failing per-bead check excludes that bead in `mergeBatch`**
+   (`mergeBatch.ts:195`). The test named "a bead that fails its cheap per-bead checks is
+   excluded" covers 163 mutants and kills none of them.
+4. **Scheduled mutation job.** Turn `stryker.conf.json` into a weekly job over the
+   `vscode`-free modules, with `--incremental`, writing the survivor list where the cockpit or a
+   bead can read it. This needs a home for the report and a decision on who reads it.
+5. *(Optional, small)* **`capacity.ts:194-198`**: the probe timeout's message and the
+   `catch` branch survive. A test that checks the timeout reason would kill them.
+6. **A unit test starts a real `claude` process.** `capacity.test.ts`'s "falls back to the bare
+   specifier when nothing is vendored" calls the SDK's `query()`, which spawns `claude`. Under
+   plain mocha with the unit tier's process guard installed it fails with "unit tests may not
+   start processes"; in `npm test` it passes, which suggests the guard does not reach the SDK's
+   spawn inside the extension host. The mutation configs exclude it by `grep`.
+7. **Low-scoring `src/dispatch` modules with real logic:** `reconciler.ts` (21.5%, 178 survived),
+   `sessionEndChain.ts` (30.5%), `events.ts` (52.3%) and `model/dispatch.ts` (517 survived, the
+   most of any module). Read their survivors before writing tests; many will be equivalent.
+8. **Mutation over the integration tier.** `mergeGit.ts`, `beadWorkspaces.ts` and most of
+   `verifyWorkspace.ts` show no coverage only because their tests use real git
+   (`src/test/integration/`). Whether to mutate that tier too (slower, real processes) is open.
+9. **The `edgeQuality: gallery fixtures` suite** (`dispatchEdges.test.ts`) never finished
+   in 30 minutes when `src/views` was instrumented, and is excluded from the mutation runs. A full
+   run over `src/views` needs it made cheaper or left out.
+
+## How it ran
+
+`npm run test:mutation` runs `stryker run stryker.conf.json`:
+
+- **Mutates** `src/dispatch/{conventions,mergeBatch,capacity,costTimeline}.ts` and
+  `src/dispatch/model/graph.ts`.
+- **Builds** the sandbox with `npx tsc -p tsconfig.json --outDir out`. Stryker's mutant schemata
+  plus `// @ts-nocheck` let the whole project compile once for all mutants.
+- **Tests** with the mocha runner, `ui: tdd`, on those five modules' own compiled test files,
+  with `perTest` coverage analysis.
+- **Sandbox** is `.stryker-tmp/`, holding only `src/`, `scripts/`, `kit/`, `tsconfig.json` and
+  `package.json`. `verifyWorkspace.ts` requires `scripts/test-log.js`, which requires
+  `kit/scripts/run-measure.js`. `node_modules` is not copied: the sandbox sits inside the
+  worktree, so module resolution walks up to the worktree's install.
+- **Cleanup:** `cleanTempDir: always` deletes `.stryker-tmp/` after every run. The JSON report
+  goes to `reports/mutation/` (gitignored) and was deleted after reading.
+- **Sealed and guarded.** Stryker runs the compiled test files directly, bypassing
+  `src/test/runTest.ts` and `src/test/suite/index.ts`, so `scripts/mutation/mocha-setup.js`
+  (`mochaOptions.require`) gives each worker what those give the unit tier: the sealed environment
+  from `scripts/test-env.js` and the process guard. The sealed folder goes under `.stryker-tmp/`
+  because Stryker kills its workers, so their exit-time cleanup never runs (in `TEMP` it leaked 91
+  folders). The first two sample runs below predate this: they ran unsealed, and the capacity
+  fallback test spawned real `claude` processes. Rerun sealed, the sample scores 58.24% overall
+  (`capacity.ts` 70.54%, one fewer kill, since that test is now excluded); the other four modules
+  are unchanged.
+- **No per-test timeout.** Stryker's mocha runner sets mocha's `timeout` to 0
+  (`node_modules/@stryker-mutator/mocha-runner/src/mocha-test-runner.ts:85`) and `mochaOptions`
+  has no timeout key. The only hang protection is Stryker's per-mutant limit: 1.5 × the test's
+  dry-run time + `timeoutMS` (10 s).
+
+Stryker drove these tests without trouble, so no hand-rolled mutator was needed.
+
+## Results
+
+Two runs (2026-10-27) gave identical scores, so the run is deterministic.
+
+| Module | Score (total) | Score (covered) | Killed | Timeout | Survived | No coverage | Mutants |
+|---|---|---|---|---|---|---|---|
+| `dispatch/model/graph.ts` | 66.67 | 71.88 | 131 | 7 | 54 | 15 | 207 |
+| `dispatch/capacity.ts` | 71.43 | 80.81 | 77 | 3 | 19 | 13 | 112 |
+| `dispatch/conventions.ts` | 39.89 | 66.06 | 144 | 0 | 74 | 143 | 361 |
+| `dispatch/costTimeline.ts` | 69.78 | 74.92 | 224 | 0 | 75 | 22 | 321 |
+| `dispatch/mergeBatch.ts` | 57.33 | 70.11 | 122 | 7 | 55 | 41 | 225 |
+| **All** | **58.32** | **72.08** | **698** | **17** | **277** | **234** | **1,226** |
+
+### Wall time and disk
+
+| | Run 1 | Run 2 (isolated `TEMP`) |
+|---|---|---|
+| Wall time, `npm run test:mutation` | 52.2 s (Stryker: "Done in 49 seconds") | 60.9 s (Stryker: "Done in 56 seconds") |
+| Peak `.stryker-tmp/` size, sampled every 2 s | 19.3 MB | 19.3 MB |
+| Largest drop in C: free space during the window | 317 MB* | 222 MB* |
+| `.stryker-tmp/` after the run | gone | gone |
+| Entries left in `TEMP` by Stryker | none | none |
+
+\*Whole-drive free space, with other dispatched sessions running at the same time. It is an upper
+bound, not Stryker's own use. Run 1's sampling window also covered three failed config attempts.
+
+C: had about 222 GB free during the sample.
+
+Run 2 pointed `TEMP`/`TMP` at an empty directory for the run. Afterwards it held only:
+
+- `node-compile-cache/`: Node 22's module compile cache;
+- `claude/fswatch-probe-*`: the Claude Code shell's own probe.
+
+Neither came from Stryker's sandbox. The temp dirs the sampled tests create
+(`bw-tui-usage-*` and `bw-etns-vendor-*`, from `capacity.test.ts`) are removed by those tests.
+
+### What the survivors are
+
+Grouped by kind, for reading the full list below:
+
+- **Real gaps (tests missing or not asserting):**
+  - `mergeBatch.ts:180`, `:185`, `:190`, `:195`, `:258`: the batch path's already-landed, review,
+    no-worktree, failed-check and merged-commit branches;
+  - `costTimeline.ts:167-169`: cache-write pricing;
+  - `costTimeline.ts:116-122`: row-shape guards (each `typeof` check can be dropped one at a time);
+  - `conventions.ts:331`: `approvedReviewCriteria` with a string value;
+  - `conventions.ts:488`: the legacy-sling branch of `noSessionMessage`;
+  - `capacity.ts:194-198`: the probe timeout;
+  - `graph.ts:146`: the `DEPTH_GUARD` boundary, `>=` vs `>`.
+- **Equivalent or near-equivalent (no test should chase these):**
+  - memo-cache early returns and `visiting` bookkeeping in `graph.ts` (`:117`, `:128`, `:138`,
+    `:154`, `:164`, `:175`);
+  - id-sort comparators over already-sorted input (`graph.ts:56`, `mergeBatch.ts:172`);
+  - string constants asserted nowhere (`conventions.ts`, 36 `StringLiteral`);
+  - anchors dropped from regexes that are only ever fed well-formed input (`conventions.ts:182`,
+    `:502`, `:540-541`);
+  - error-message text (`StringLiteral` in `throw new Error(...)`).
+- **No coverage in this sample but covered elsewhere:** most of `conventions.ts`'s 143. Its
+  helpers are exercised by tests for other modules, which were not in the spec list.
+
+## Second run: all of `src/dispatch` (2026-10-28)
+
+`npm run test:mutation:dispatch` runs `stryker run stryker.dispatch.conf.json`:
+
+- **Mutates** all 63 modules under `src/dispatch/` (13,739 lines), with `ignoreStatic: true`.
+- **Tests** with every compiled unit test file that loads and passes under plain mocha with the
+  seal and guard: 148 files, 2,695 tests. The other 36 unit test files import `vscode` and need
+  the extension host. Also left out:
+  - `retiredLabels.test.ts`, which greps `src/*.ts` text that instrumentation rewrites;
+  - `mochaTimeout.test.ts`, which asserts the harness's 30 s timeout that Stryker turns off;
+  - by `grep`, the capacity fallback test (follow-up 6) and the gallery-fixture suite (follow-up 9).
+- **Sandbox** copies the whole project except `out/`, `video/`, `reports/`, `.beads/`,
+  `coverage/` and `test-results/`, since tests read webview, docs and resource files.
+- **Result:** exit 0, 1,676 s wall (Stryker's dry run: 2,695 tests in 12 s), 4 workers.
+  `.stryker-tmp/` was gone afterwards and the isolated `TEMP` held only `node-compile-cache/`.
+
+`stryker.full.conf.json` (`npm run test:mutation:full`) is the same setup over all 131
+`vscode`-free modules, minus `src/views/zoom.ts` and `src/views/issuesListModel.ts`: their
+functions are stringified into webview page script, where Stryker's helpers do not exist. It did
+not finish (see [Cost](#cost)).
+
+Score counts no-coverage mutants as survivors; covered score leaves them out. Sorted by score:
+
+| Module | Score | Covered score | Killed | Timeout | Survived | No cov | Static (skipped) | Mutants |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `beadWorkspaces.ts` | 0.0 | 0.0 | 0 | 0 | 4 | 185 | 2 | 191 |
+| `mergeGit.ts` | 0.0 | – | 0 | 0 | 0 | 852 | 6 | 858 |
+| `slingProgress.ts` | 0.0 | – | 0 | 0 | 0 | 12 | 0 | 12 |
+| `verifyWorkspace.ts` | 12.7 | 88.3 | 91 | 0 | 12 | 616 | 20 | 739 |
+| `reconciler.ts` | 21.5 | 32.8 | 80 | 7 | 178 | 139 | 6 | 410 |
+| `sessionEndChain.ts` | 30.5 | 46.2 | 54 | 0 | 63 | 60 | 0 | 177 |
+| `stallAdapters.ts` | 34.6 | 78.3 | 47 | 0 | 13 | 76 | 4 | 140 |
+| `humanNotes.ts` | 35.3 | 54.5 | 6 | 0 | 5 | 6 | 2 | 19 |
+| `toolVersion.ts` | 42.9 | 97.8 | 45 | 0 | 1 | 59 | 0 | 105 |
+| `events.ts` | 52.3 | 58.1 | 79 | 0 | 57 | 15 | 0 | 151 |
+| `sessionActivity.ts` | 54.4 | 80.2 | 93 | 0 | 23 | 55 | 9 | 180 |
+| `claudeExecutable.ts` | 56.3 | 85.3 | 58 | 0 | 10 | 35 | 10 | 113 |
+| `conventions.ts` | 56.8 | 60.5 | 205 | 0 | 134 | 22 | 0 | 361 |
+| `mergeBatch.ts` | 58.5 | 70.4 | 124 | 7 | 55 | 38 | 1 | 225 |
+| `capacityHistory.ts` | 61.3 | 64.7 | 119 | 0 | 65 | 10 | 5 | 199 |
+| `mergeQueue.ts` | 63.9 | 73.9 | 466 | 4 | 166 | 100 | 6 | 742 |
+| `cityJoin.ts` | 64.4 | 70.1 | 47 | 0 | 20 | 6 | 0 | 73 |
+| `store.ts` | 66.5 | 75.5 | 105 | 0 | 34 | 19 | 1 | 159 |
+| `model/dispatch.ts` | 67.3 | 68.0 | 1099 | 1 | 517 | 17 | 22 | 1656 |
+| `model/landed.ts` | 68.4 | 68.4 | 67 | 0 | 31 | 0 | 0 | 98 |
+| `testRuns.ts` | 69.4 | 70.3 | 111 | 0 | 47 | 2 | 0 | 160 |
+| `costTimeline.ts` | 69.8 | 74.9 | 224 | 0 | 75 | 22 | 0 | 321 |
+| `demoCapacity.ts` | 70.0 | 75.0 | 84 | 0 | 28 | 8 | 1 | 121 |
+| `verify.ts` | 70.4 | 73.0 | 636 | 0 | 235 | 33 | 0 | 904 |
+| `stall.ts` | 71.1 | 75.8 | 160 | 0 | 51 | 14 | 2 | 227 |
+| `reconcile.ts` | 72.5 | 79.7 | 251 | 0 | 64 | 31 | 0 | 346 |
+| `launcher.ts` | 72.8 | 77.5 | 476 | 0 | 138 | 40 | 5 | 659 |
+| `claudeSessionFiles.ts` | 73.9 | 81.0 | 17 | 0 | 4 | 2 | 0 | 23 |
+| `waitQueue.ts` | 75.0 | 83.2 | 98 | 1 | 20 | 13 | 1 | 133 |
+| `costExplanation.ts` | 75.2 | 75.8 | 200 | 0 | 64 | 2 | 4 | 270 |
+| `permissionBroker.ts` | 75.3 | 80.8 | 194 | 4 | 47 | 18 | 0 | 263 |
+| `actions.ts` | 75.5 | 80.2 | 732 | 0 | 181 | 56 | 13 | 982 |
+| `followUp.ts` | 76.0 | 76.0 | 19 | 0 | 6 | 0 | 0 | 25 |
+| `retry.ts` | 76.2 | 79.9 | 163 | 0 | 41 | 10 | 14 | 228 |
+| `model/graph.ts` | 76.3 | 77.5 | 154 | 4 | 46 | 3 | 0 | 207 |
+| `estimate.ts` | 76.8 | 81.1 | 43 | 0 | 10 | 3 | 1 | 57 |
+| `permissions.ts` | 78.3 | 78.3 | 119 | 0 | 33 | 0 | 35 | 187 |
+| `mergeWatcher.ts` | 78.6 | 83.3 | 124 | 1 | 25 | 9 | 3 | 162 |
+| `bill.ts` | 79.0 | 80.1 | 170 | 3 | 43 | 3 | 0 | 219 |
+| `capacity.ts` | 79.5 | 82.4 | 86 | 3 | 19 | 4 | 0 | 112 |
+| `claudeConfigDir.ts` | 80.0 | 80.0 | 8 | 0 | 2 | 0 | 0 | 10 |
+| `cityBridge.ts` | 80.1 | 86.5 | 230 | 0 | 36 | 21 | 9 | 296 |
+| `isolation.ts` | 81.3 | 81.3 | 13 | 0 | 3 | 0 | 0 | 16 |
+| `model/timeline.ts` | 81.7 | 82.3 | 107 | 0 | 23 | 1 | 0 | 131 |
+| `capacityOutlook.ts` | 81.8 | 83.5 | 81 | 0 | 16 | 2 | 7 | 106 |
+| `epicSling.ts` | 83.2 | 83.2 | 120 | 9 | 26 | 0 | 8 | 163 |
+| `sessionEvents.ts` | 84.8 | 89.7 | 140 | 0 | 16 | 9 | 0 | 165 |
+| `sessionExit.ts` | 84.8 | 84.8 | 28 | 0 | 5 | 0 | 0 | 33 |
+| `claudeSessions.ts` | 85.5 | 85.5 | 106 | 0 | 18 | 0 | 6 | 130 |
+| `sessions.ts` | 86.7 | 92.4 | 182 | 0 | 15 | 13 | 1 | 211 |
+| `footprint.ts` | 87.1 | 87.1 | 203 | 6 | 31 | 0 | 0 | 240 |
+| `mainBaseline.ts` | 87.2 | 87.2 | 41 | 0 | 6 | 0 | 0 | 47 |
+| `commandShadow.ts` | 87.3 | 87.3 | 59 | 3 | 9 | 0 | 0 | 71 |
+| `model/epicReorder.ts` | 88.2 | 88.2 | 45 | 0 | 6 | 0 | 0 | 51 |
+| `model/goalback.ts` | 91.9 | 93.4 | 44 | 13 | 4 | 1 | 0 | 62 |
+| `eligibility.ts` | 92.8 | 95.3 | 142 | 0 | 7 | 4 | 0 | 153 |
+| `preferences.ts` | 94.1 | 94.1 | 144 | 0 | 9 | 0 | 5 | 158 |
+| `demoMedia.ts` | 95.7 | 95.7 | 22 | 0 | 1 | 0 | 4 | 27 |
+| `pendingActions.ts` | 96.6 | 96.6 | 57 | 0 | 2 | 0 | 16 | 75 |
+| `costPrices.ts` | 100.0 | 100.0 | 2 | 0 | 0 | 0 | 16 | 18 |
+| `installCommands.ts` | 100.0 | 100.0 | 39 | 0 | 0 | 0 | 2 | 41 |
+| `noAsarFs.ts` | 100.0 | 100.0 | 4 | 0 | 0 | 0 | 0 | 4 |
+| `pluginDir.ts` | 100.0 | 100.0 | 3 | 0 | 0 | 0 | 0 | 3 |
+| **All src/dispatch** | 61.6 | 75.7 | 8666 | 66 | 2800 | 2646 | 247 | 14425 |
+
+The 2,800 survivors and 2,646 no-coverage mutants are not listed here; rerun the command and read `reports/mutation/dispatch.json` (the HTML viewer at stryker-mutator.io reads it too). The sample's 277 survivors below remain the hand-read set.
+
+## Surviving mutants by file:line
+
+All 277 surviving mutants, from run 2's `reports/mutation/mutation.json`. Lines are in the `.ts`
+source at the branch's base commit. "Replacement" is what Stryker put in place of the original
+code.
+
+### src/dispatch/capacity.ts
+
+| line | mutator | replacement | original |
+|---|---|---|---|
+| 65 | ConditionalExpression | `false` | `if (raw.trim() === '') {` |
+| 65 | MethodExpression | `raw` | `if (raw.trim() === '') {` |
+| 65 | StringLiteral | `"Stryker was here!"` | `if (raw.trim() === '') {` |
+| 65 | BlockStatement | `{}` | `if (raw.trim() === '') {` |
+| 74 | ConditionalExpression | `true` | `if (row.type === 'cost-state' && typeof row.totalCostUSD === 'numbe...` |
+| 74 | LogicalOperator | `row.type === 'cost-state' \|\| typeof row.total...` | `if (row.type === 'cost-state' && typeof row.totalCostUSD === 'numbe...` |
+| 74 | ConditionalExpression | `true` | `if (row.type === 'cost-state' && typeof row.totalCostUSD === 'numbe...` |
+| 74 | ConditionalExpression | `true` | `if (row.type === 'cost-state' && typeof row.totalCostUSD === 'numbe...` |
+| 78 | ConditionalExpression | `false` | `if (last === undefined \|\| last.totalCostUSD === undefined) {` |
+| 143 | ConditionalExpression | `false` | `if (!raw \|\| typeof raw.utilization !== 'number' \|\| typeof raw.r...` |
+| 155 | ConditionalExpression | `false` | `if (!raw \|\| raw.rate_limits_available !== true \|\| !raw.rate_lim...` |
+| 186 | ArrowFunction | `() => undefined` | `export async function probeCapacity(openQuery: () => CapacityQuery ...` |
+| 190 | ConditionalExpression | `false` | `if (!q) {` |
+| 190 | BlockStatement | `{}` | `if (!q) {` |
+| 194 | StringLiteral | `""` | `setTimeout(() => reject(new Error('capacity probe timed out')), tim...` |
+| 196 | ObjectLiteral | `{}` | `const raw = await Promise.race([q.usage_EXPERIMENTAL_MAY_CHANGE_DO_...` |
+| 196 | BooleanLiteral | `false` | `const raw = await Promise.race([q.usage_EXPERIMENTAL_MAY_CHANGE_DO_...` |
+| 198 | BlockStatement | `{}` | `} catch {` |
+| 295 | BlockStatement | `{}` | `} catch {` |
+
+### src/dispatch/conventions.ts
+
+| line | mutator | replacement | original |
+|---|---|---|---|
+| 8 | StringLiteral | `""` | `export const DISPATCH_COMMAND = 'bw-dispatch';` |
+| 17 | StringLiteral | `""` | `export const LABEL_HUMAN_ONLY = 'human-only';` |
+| 18 | StringLiteral | `""` | `export const HUMAN_ONLY_REASON = 'human-only: work it with /bead';` |
+| 28 | StringLiteral | `""` | `export const LABEL_HOLD = 'hold';` |
+| 30 | StringLiteral | `""` | `export const META_HOLD_AT = 'hold_at';` |
+| 33 | BlockStatement | `{}` | `export function isHeld(issue: { labels?: readonly string[] }): bool...` |
+| 34 | LogicalOperator | `issue.labels && []` | `return (issue.labels ?? []).includes(LABEL_HOLD);` |
+| 52 | StringLiteral | `""` | `export const LEGACY_LABEL_NEEDS_INPUT = 'dispatch-needs-input';` |
+| 54 | StringLiteral | `""` | `export const LEGACY_LABEL_FAILED = 'dispatch-failed';` |
+| 62 | StringLiteral | `""` | `export const LEGACY_LABEL_HUMAN = 'dispatch-human';` |
+| 68 | StringLiteral | `""` | `export const LEGACY_LABEL_SUBMITTED = 'dispatch-submitted';` |
+| 182 | Regex | `/^Customer value:\s*([\s\S]*)/` | `const CUSTOMER_VALUE_LABEL = /^Customer value:\s*([\s\S]*)$/;` |
+| 182 | Regex | `/^Customer value:\S*([\s\S]*)$/` | `const CUSTOMER_VALUE_LABEL = /^Customer value:\s*([\s\S]*)$/;` |
+| 182 | Regex | `/^Customer value:\s([\s\S]*)$/` | `const CUSTOMER_VALUE_LABEL = /^Customer value:\s*([\s\S]*)$/;` |
+| 182 | Regex | `/Customer value:\s*([\s\S]*)$/` | `const CUSTOMER_VALUE_LABEL = /^Customer value:\s*([\s\S]*)$/;` |
+| 186 | MethodExpression | `description ?? ''` | `const firstParagraph = (description ?? '').trim().split(/\n\s*\n/, ...` |
+| 186 | StringLiteral | `"Stryker was here!"` | `const firstParagraph = (description ?? '').trim().split(/\n\s*\n/, ...` |
+| 186 | Regex | `/\n\S*\n/` | `const firstParagraph = (description ?? '').trim().split(/\n\s*\n/, ...` |
+| 187 | OptionalChaining | `CUSTOMER_VALUE_LABEL.exec(firstParagraph.trim()...` | `const value = CUSTOMER_VALUE_LABEL.exec(firstParagraph.trim())?.[1]...` |
+| 187 | MethodExpression | `CUSTOMER_VALUE_LABEL.exec(firstParagraph.trim()...` | `const value = CUSTOMER_VALUE_LABEL.exec(firstParagraph.trim())?.[1]...` |
+| 187 | MethodExpression | `firstParagraph` | `const value = CUSTOMER_VALUE_LABEL.exec(firstParagraph.trim())?.[1]...` |
+| 205 | StringLiteral | `""` | `export const SCOPE_ASK_HEADER = 'Scope';` |
+| 206 | StringLiteral | `""` | `export const SCOPE_OPTION_ADD = 'Add to this bead';` |
+| 207 | StringLiteral | `""` | `export const SCOPE_OPTION_DEFER = 'Defer to a new bead';` |
+| 208 | StringLiteral | `""` | `export const SCOPE_OPTION_DROP = 'Drop';` |
+| 257 | StringLiteral | `""` | `export const META_DISPATCH_STARTED_AT = 'dispatch_started_at';` |
+| 264 | StringLiteral | `""` | `export const META_EXIT_CODE = 'dispatch_exit_code';` |
+| 265 | StringLiteral | `""` | `export const META_SESSION_LOG = 'dispatch_session_log';` |
+| 268 | StringLiteral | `""` | `export const META_HANDOFF_AT = 'handoff_at';` |
+| 304 | StringLiteral | `""` | `export const META_FIRST_COMMIT_AT = 'first_commit_at';` |
+| 307 | StringLiteral | `""` | `export const META_BRANCH_COMMIT_COUNT = 'branch_commit_count';` |
+| 313 | StringLiteral | `""` | `export const META_MERGED_UNVERIFIED = 'merged_unverified';` |
+| 319 | StringLiteral | `""` | `export const META_MERGE_FIX_COUNT = 'merge_fix_count';` |
+| 326 | StringLiteral | `""` | `export const META_REVIEW_APPROVAL = 'review_approval';` |
+| 329 | BlockStatement | `{}` | `export function approvedReviewCriteria(raw: unknown): number[] {` |
+| 331 | ConditionalExpression | `true` | `if (typeof v === 'string') {` |
+| 331 | ConditionalExpression | `false` | `if (typeof v === 'string') {` |
+| 331 | EqualityOperator | `typeof v !== 'string'` | `if (typeof v === 'string') {` |
+| 331 | StringLiteral | `""` | `if (typeof v === 'string') {` |
+| 339 | ArrayDeclaration | `["Stryker was here"]` | `return Array.isArray(list) ? list.filter((n): n is number => Number...` |
+| 345 | MethodExpression | `required` | `return required.filter((n) => !approved.has(n));` |
+| 345 | ArrowFunction | `() => undefined` | `return required.filter((n) => !approved.has(n));` |
+| 354 | StringLiteral | `""` | `export const META_VERIFY_OVERRIDE = 'verify_override';` |
+| 406 | StringLiteral | `""` | `export const META_REVIEW_REJECTION = 'review_rejection';` |
+| 414 | StringLiteral | `""` | `export const META_DX_RATING = 'dx_rating';` |
+| 415 | StringLiteral | `""` | `export const META_DX_NOTE = 'dx_note';` |
+| 427 | StringLiteral | `""` | `export const META_DISPATCH_WAIT_REASON = 'dispatch_wait_reason';` |
+| 430 | StringLiteral | `""` | `export const WAIT_REASON_SESSIONS = 'sessions';` |
+| 432 | StringLiteral | `""` | `export const WAIT_REASON_BLOCKED = 'blocked';` |
+| 450 | ConditionalExpression | `false` | `return poolFromWaitReason(reason) === undefined ? undefined : reaso...` |
+| 475 | StringLiteral | `""` | `export const META_PARKED_ON = 'parked_on';` |
+| 484 | MethodExpression | `String(meta?.[META_DISPATCH_SESSION] ?? '')` | `const session = String(meta?.[META_DISPATCH_SESSION] ?? '').trim();` |
+| 484 | OptionalChaining | `meta[META_DISPATCH_SESSION]` | `const session = String(meta?.[META_DISPATCH_SESSION] ?? '').trim();` |
+| 485 | OptionalChaining | `meta[META_SLING]` | `if (meta?.[META_SLING] === undefined && session === '') {` |
+| 488 | ConditionalExpression | `true` | `if (meta?.[META_SLING] !== undefined && session === '') {` |
+| 488 | OptionalChaining | `meta[META_SLING]` | `if (meta?.[META_SLING] !== undefined && session === '') {` |
+| 488 | LogicalOperator | `meta?.[META_SLING] !== undefined \|\| session =...` | `if (meta?.[META_SLING] !== undefined && session === '') {` |
+| 488 | ConditionalExpression | `true` | `if (meta?.[META_SLING] !== undefined && session === '') {` |
+| 488 | ConditionalExpression | `true` | `if (meta?.[META_SLING] !== undefined && session === '') {` |
+| 491 | StringLiteral | ```` | `return `${id} records no resumable session (${META_DISPATCH_SESSION...` |
+| 502 | Regex | `/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z/` | `const SLING_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;` |
+| 502 | Regex | `/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)Z$/` | `const SLING_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;` |
+| 502 | Regex | `/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/` | `const SLING_AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;` |
+| 511 | StringLiteral | ```` | `throw new Error(`sling time is not a UTC ISO timestamp: ${rec.at}`);` |
+| 516 | StringLiteral | ```` | `throw new Error(`sling rank must be a positive integer: ${rec.rank}`);` |
+| 522 | StringLiteral | ```` | `throw new Error(`sling score component not encodable: ${name}=${val...` |
+| 540 | Regex | `/^r(\d)$/` | `const rank = /^r(\d+)$/.exec(part);` |
+| 540 | Regex | `/^r(\d+)/` | `const rank = /^r(\d+)$/.exec(part);` |
+| 540 | Regex | `/r(\d+)$/` | `const rank = /^r(\d+)$/.exec(part);` |
+| 541 | Regex | `/^([A-Za-z0-9_]+):(.+)/` | `const comp = /^([A-Za-z0-9_]+):(.+)$/.exec(part);` |
+| 541 | Regex | `/([A-Za-z0-9_]+):(.+)$/` | `const comp = /^([A-Za-z0-9_]+):(.+)$/.exec(part);` |
+| 542 | ConditionalExpression | `true` | `if (rank && rec.rank === undefined) {` |
+| 544 | ConditionalExpression | `true` | `} else if (comp && Number.isFinite(Number(comp[2]))) {` |
+| 544 | LogicalOperator | `comp \|\| Number.isFinite(Number(comp[2]))` | `} else if (comp && Number.isFinite(Number(comp[2]))) {` |
+
+### src/dispatch/costTimeline.ts
+
+| line | mutator | replacement | original |
+|---|---|---|---|
+| 116 | ConditionalExpression | `true` | `typeof raw.timestamp === 'string' &&` |
+| 118 | ConditionalExpression | `true` | `raw.message !== null &&` |
+| 119 | ConditionalExpression | `true` | `typeof raw.message.id === 'string' &&` |
+| 120 | ConditionalExpression | `true` | `typeof raw.message.model === 'string' &&` |
+| 121 | ConditionalExpression | `true` | `typeof raw.message.usage === 'object' &&` |
+| 122 | ConditionalExpression | `true` | `raw.message.usage !== null` |
+| 128 | ConditionalExpression | `true` | `if (typeof content === 'string') {` |
+| 139 | OptionalChaining | `m.content` | `const blocks = Array.isArray(m?.content) ? (m?.content as Array<{ t...` |
+| 140 | ConditionalExpression | `true` | `const block = blocks.find((b) => b.type === 'tool_result');` |
+| 141 | ConditionalExpression | `false` | `return block === undefined ? undefined : toolResultContentText(bloc...` |
+| 167 | ConditionalExpression | `true` | `write1h !== undefined \|\| write5m !== undefined` |
+| 167 | LogicalOperator | `write1h !== undefined && write5m !== undefined` | `write1h !== undefined \|\| write5m !== undefined` |
+| 167 | ConditionalExpression | `false` | `write1h !== undefined \|\| write5m !== undefined` |
+| 167 | EqualityOperator | `write1h === undefined` | `write1h !== undefined \|\| write5m !== undefined` |
+| 167 | ConditionalExpression | `false` | `write1h !== undefined \|\| write5m !== undefined` |
+| 167 | EqualityOperator | `write5m === undefined` | `write1h !== undefined \|\| write5m !== undefined` |
+| 168 | ArithmeticOperator | `(write1h ?? 0) / 1_000_000 * price.cacheWrite1h...` | `? ((write1h ?? 0) / 1_000_000) * price.cacheWrite1hPerMTok + ((writ...` |
+| 168 | ArithmeticOperator | `(write5m ?? 0) / 1_000_000 / price.cacheWrite5m...` | `? ((write1h ?? 0) / 1_000_000) * price.cacheWrite1hPerMTok + ((writ...` |
+| 168 | ArithmeticOperator | `(write5m ?? 0) * 1_000_000` | `? ((write1h ?? 0) / 1_000_000) * price.cacheWrite1hPerMTok + ((writ...` |
+| 168 | LogicalOperator | `write5m && 0` | `? ((write1h ?? 0) / 1_000_000) * price.cacheWrite1hPerMTok + ((writ...` |
+| 169 | ArithmeticOperator | `(usage.cache_creation_input_tokens ?? 0) / 1_00...` | `: ((usage.cache_creation_input_tokens ?? 0) / 1_000_000) * price.ca...` |
+| 169 | ArithmeticOperator | `(usage.cache_creation_input_tokens ?? 0) * 1_00...` | `: ((usage.cache_creation_input_tokens ?? 0) / 1_000_000) * price.ca...` |
+| 169 | LogicalOperator | `usage.cache_creation_input_tokens && 0` | `: ((usage.cache_creation_input_tokens ?? 0) / 1_000_000) * price.ca...` |
+| 183 | ConditionalExpression | `false` | `if (line.trim() === '') {` |
+| 183 | MethodExpression | `line` | `if (line.trim() === '') {` |
+| 183 | StringLiteral | `"Stryker was here!"` | `if (line.trim() === '') {` |
+| 183 | BlockStatement | `{}` | `if (line.trim() === '') {` |
+| 197 | ConditionalExpression | `false` | `if (Number.isNaN(ts)) {` |
+| 201 | ConditionalExpression | `true` | `} else if (raw.type === 'user' \|\| raw.type === 'cost-state') {` |
+| 202 | ConditionalExpression | `true` | `const ts = raw.type === 'user' && typeof raw.timestamp === 'string'...` |
+| 202 | LogicalOperator | `raw.type === 'user' \|\| typeof raw.timestamp =...` | `const ts = raw.type === 'user' && typeof raw.timestamp === 'string'...` |
+| 202 | ConditionalExpression | `true` | `const ts = raw.type === 'user' && typeof raw.timestamp === 'string'...` |
+| 202 | ConditionalExpression | `true` | `const ts = raw.type === 'user' && typeof raw.timestamp === 'string'...` |
+| 203 | ConditionalExpression | `true` | `rows.push({ raw, ts: ts !== undefined && !Number.isNaN(ts) ? ts : -...` |
+| 203 | LogicalOperator | `ts !== undefined \|\| !Number.isNaN(ts)` | `rows.push({ raw, ts: ts !== undefined && !Number.isNaN(ts) ? ts : -...` |
+| 203 | ConditionalExpression | `true` | `rows.push({ raw, ts: ts !== undefined && !Number.isNaN(ts) ? ts : -...` |
+| 203 | UnaryOperator | `+Infinity` | `rows.push({ raw, ts: ts !== undefined && !Number.isNaN(ts) ? ts : -...` |
+| 208 | MethodExpression | `rows.filter(r => r.raw.type !== 'cost-state')` | `const timed = rows.filter((r) => r.raw.type !== 'cost-state').sort(...` |
+| 208 | ArrowFunction | `() => undefined` | `const timed = rows.filter((r) => r.raw.type !== 'cost-state').sort(...` |
+| 208 | ConditionalExpression | `true` | `const timed = rows.filter((r) => r.raw.type !== 'cost-state').sort(...` |
+| 208 | ConditionalExpression | `false` | `const timed = rows.filter((r) => r.raw.type !== 'cost-state').sort(...` |
+| 208 | LogicalOperator | `a.ts - b.ts && 0` | `const timed = rows.filter((r) => r.raw.type !== 'cost-state').sort(...` |
+| 208 | ArithmeticOperator | `a.ts + b.ts` | `const timed = rows.filter((r) => r.raw.type !== 'cost-state').sort(...` |
+| 213 | ConditionalExpression | `true` | `if (raw.type === 'assistant' && typeof raw.uuid === 'string' && typ...` |
+| 213 | ConditionalExpression | `true` | `if (raw.type === 'assistant' && typeof raw.uuid === 'string' && typ...` |
+| 213 | LogicalOperator | `raw.type === 'assistant' \|\| typeof raw.uuid =...` | `if (raw.type === 'assistant' && typeof raw.uuid === 'string' && typ...` |
+| 213 | ConditionalExpression | `true` | `if (raw.type === 'assistant' && typeof raw.uuid === 'string' && typ...` |
+| 213 | LogicalOperator | `raw.type === 'assistant' && typeof raw.uuid ===...` | `if (raw.type === 'assistant' && typeof raw.uuid === 'string' && typ...` |
+| 213 | ConditionalExpression | `true` | `if (raw.type === 'assistant' && typeof raw.uuid === 'string' && typ...` |
+| 213 | ConditionalExpression | `true` | `if (raw.type === 'assistant' && typeof raw.uuid === 'string' && typ...` |
+| 213 | OptionalChaining | `raw.message.id` | `if (raw.type === 'assistant' && typeof raw.uuid === 'string' && typ...` |
+| 222 | LogicalOperator | `raw.type === 'user' \|\| raw.toolUseResult !== ...` | `if (raw.type === 'user' && raw.toolUseResult !== undefined && typeo...` |
+| 222 | ConditionalExpression | `true` | `if (raw.type === 'user' && raw.toolUseResult !== undefined && typeo...` |
+| 222 | LogicalOperator | `raw.type === 'user' && raw.toolUseResult !== un...` | `if (raw.type === 'user' && raw.toolUseResult !== undefined && typeo...` |
+| 222 | ConditionalExpression | `true` | `if (raw.type === 'user' && raw.toolUseResult !== undefined && typeo...` |
+| 222 | ConditionalExpression | `true` | `if (raw.type === 'user' && raw.toolUseResult !== undefined && typeo...` |
+| 222 | ConditionalExpression | `true` | `if (raw.type === 'user' && raw.toolUseResult !== undefined && typeo...` |
+| 222 | ConditionalExpression | `true` | `if (raw.type === 'user' && raw.toolUseResult !== undefined && typeo...` |
+| 226 | ConditionalExpression | `true` | `if (groupId !== undefined && size !== undefined) {` |
+| 226 | LogicalOperator | `groupId !== undefined \|\| size !== undefined` | `if (groupId !== undefined && size !== undefined) {` |
+| 226 | ConditionalExpression | `true` | `if (groupId !== undefined && size !== undefined) {` |
+| 226 | ConditionalExpression | `true` | `if (groupId !== undefined && size !== undefined) {` |
+| 229 | ConditionalExpression | `true` | `if (useTs !== undefined) {` |
+| 245 | ConditionalExpression | `true` | `if (open.startPrevTs !== undefined) {` |
+| 283 | OptionalChaining | `raw.message.stop_reason` | `stopReason: raw.message?.stop_reason,` |
+| 289 | OptionalChaining | `raw.message.stop_reason` | `open.stopReason = raw.message?.stop_reason ?? open.stopReason;` |
+| 289 | LogicalOperator | `raw.message?.stop_reason && open.stopReason` | `open.stopReason = raw.message?.stop_reason ?? open.stopReason;` |
+| 290 | ConditionalExpression | `true` | `if (open.toolName === undefined) {` |
+| 291 | OptionalChaining | `raw.message.content` | `open.toolName = (raw.message?.content ?? []).find((b) => b.type ===...` |
+| 291 | ConditionalExpression | `true` | `open.toolName = (raw.message?.content ?? []).find((b) => b.type ===...` |
+| 299 | ConditionalExpression | `false` | `if (reportedTotalUsd === undefined \|\| timed.length === 0) {` |
+| 324 | ConditionalExpression | `true` | `if (row.type === 'cost-state' && typeof row.totalCostUSD === 'numbe...` |
+| 324 | LogicalOperator | `row.type === 'cost-state' \|\| typeof row.total...` | `if (row.type === 'cost-state' && typeof row.totalCostUSD === 'numbe...` |
+| 324 | ConditionalExpression | `true` | `if (row.type === 'cost-state' && typeof row.totalCostUSD === 'numbe...` |
+| 324 | ConditionalExpression | `true` | `if (row.type === 'cost-state' && typeof row.totalCostUSD === 'numbe...` |
+
+### src/dispatch/mergeBatch.ts
+
+| line | mutator | replacement | original |
+|---|---|---|---|
+| 70 | MethodExpression | `v` | `const text = (v: unknown): string => (typeof v === 'string' ? v.tri...` |
+| 70 | StringLiteral | `"Stryker was here!"` | `const text = (v: unknown): string => (typeof v === 'string' ? v.tri...` |
+| 105 | ConditionalExpression | `false` | `if (landed.length === 0) {` |
+| 108 | ConditionalExpression | `false` | `if (ctx.commands.length === 0) {` |
+| 119 | ConditionalExpression | `true` | `detail: (failed.length === 0 ? runs : failed).map((r) => `\`${r.com...` |
+| 119 | ConditionalExpression | `false` | `detail: (failed.length === 0 ? runs : failed).map((r) => `\`${r.com...` |
+| 119 | EqualityOperator | `failed.length !== 0` | `detail: (failed.length === 0 ? runs : failed).map((r) => `\`${r.com...` |
+| 119 | ArrowFunction | `() => undefined` | `detail: (failed.length === 0 ? runs : failed).map((r) => `\`${r.com...` |
+| 119 | StringLiteral | ```` | `detail: (failed.length === 0 ? runs : failed).map((r) => `\`${r.com...` |
+| 119 | StringLiteral | `""` | `detail: (failed.length === 0 ? runs : failed).map((r) => `\`${r.com...` |
+| 121 | BlockStatement | `{}` | `} finally {` |
+| 139 | ConditionalExpression | `false` | `if (candidates.length === 0) {` |
+| 170 | MethodExpression | `issues.filter(i => i.status !== 'closed' && (i....` | `const queued = issues` |
+| 171 | ConditionalExpression | `true` | `.filter((i) => i.status !== 'closed' && (i.labels ?? []).includes(L...` |
+| 171 | StringLiteral | `""` | `.filter((i) => i.status !== 'closed' && (i.labels ?? []).includes(L...` |
+| 172 | ArrowFunction | `() => undefined` | `.sort((a, b) => (a.updatedAt ?? '￿').localeCompare(b.updatedAt ?? '...` |
+| 172 | LogicalOperator | `b.updatedAt && '￿'` | `.sort((a, b) => (a.updatedAt ?? '￿').localeCompare(b.updatedAt ?? '...` |
+| 172 | StringLiteral | `""` | `.sort((a, b) => (a.updatedAt ?? '￿').localeCompare(b.updatedAt ?? '...` |
+| 178 | LogicalOperator | `issue.metadata && {}` | `const meta = issue.metadata ?? {};` |
+| 180 | ConditionalExpression | `false` | `if (landedAlready !== '' && (await git.isOnMain(landedAlready))) {` |
+| 180 | LogicalOperator | `landedAlready !== '' \|\| (await git.isOnMain(l...` | `if (landedAlready !== '' && (await git.isOnMain(landedAlready))) {` |
+| 180 | ConditionalExpression | `true` | `if (landedAlready !== '' && (await git.isOnMain(landedAlready))) {` |
+| 180 | EqualityOperator | `landedAlready === ''` | `if (landedAlready !== '' && (await git.isOnMain(landedAlready))) {` |
+| 180 | StringLiteral | `"Stryker was here!"` | `if (landedAlready !== '' && (await git.isOnMain(landedAlready))) {` |
+| 185 | ConditionalExpression | `false` | `if (unapproved.length > 0) {` |
+| 190 | ConditionalExpression | `false` | `if (!ws) {` |
+| 190 | BlockStatement | `{}` | `if (!ws) {` |
+| 191 | StringLiteral | ```` | `outcomes.push(await this.stuck(issue, `${id} records no git_worktre...` |
+| 195 | ConditionalExpression | `false` | `if (!result.passed) {` |
+| 199 | LogicalOperator | `text(meta.git_branch) && `bead/${id}`` | `const branch = text(meta.git_branch) \|\| `bead/${id}`;` |
+| 201 | StringLiteral | ```` | `candidates.push({ id, branch, message: `${issue.title} (${id})${sum...` |
+| 201 | ConditionalExpression | `true` | `candidates.push({ id, branch, message: `${issue.title} (${id})${sum...` |
+| 201 | ConditionalExpression | `false` | `candidates.push({ id, branch, message: `${issue.title} (${id})${sum...` |
+| 201 | EqualityOperator | `summary !== ''` | `candidates.push({ id, branch, message: `${issue.title} (${id})${sum...` |
+| 201 | StringLiteral | `"Stryker was here!"` | `candidates.push({ id, branch, message: `${issue.title} (${id})${sum...` |
+| 201 | StringLiteral | ```` | `candidates.push({ id, branch, message: `${issue.title} (${id})${sum...` |
+| 207 | ConditionalExpression | `false` | `if (candidates.length === 0) {` |
+| 207 | BlockStatement | `{}` | `if (candidates.length === 0) {` |
+| 221 | LogicalOperator | `this.deps.timeoutMs && 10 * 60 * 1000` | `timeoutMs: this.deps.timeoutMs ?? 10 * 60 * 1000,` |
+| 221 | ArithmeticOperator | `10 * 60 / 1000` | `timeoutMs: this.deps.timeoutMs ?? 10 * 60 * 1000,` |
+| 221 | ArithmeticOperator | `10 / 60` | `timeoutMs: this.deps.timeoutMs ?? 10 * 60 * 1000,` |
+| 227 | EqualityOperator | `landed.length >= 0` | `if (landed.length > 0) {` |
+| 227 | ConditionalExpression | `true` | `if (landed.length > 0) {` |
+| 229 | ConditionalExpression | `false` | `if (!land.ok) {` |
+| 248 | OptionalChaining | `issue.metadata.git_worktree_path` | `const dir = text(issue.metadata?.git_worktree_path);` |
+| 249 | ConditionalExpression | `true` | `if (dir !== '') {` |
+| 249 | StringLiteral | `"Stryker was here!"` | `if (dir !== '') {` |
+| 252 | LogicalOperator | `text(issue.metadata?.git_branch) && `bead/${iss...` | `await this.deps.git.removeBranch(text(issue.metadata?.git_branch) \...` |
+| 252 | OptionalChaining | `issue.metadata.git_branch` | `await this.deps.git.removeBranch(text(issue.metadata?.git_branch) \...` |
+| 258 | ConditionalExpression | `true` | `if (text(issue.metadata?.[META_MERGED_COMMIT]) !== commit) {` |
+| 258 | ConditionalExpression | `false` | `if (text(issue.metadata?.[META_MERGED_COMMIT]) !== commit) {` |
+| 258 | EqualityOperator | `text(issue.metadata?.[META_MERGED_COMMIT]) === ...` | `if (text(issue.metadata?.[META_MERGED_COMMIT]) !== commit) {` |
+| 258 | OptionalChaining | `issue.metadata[META_MERGED_COMMIT]` | `if (text(issue.metadata?.[META_MERGED_COMMIT]) !== commit) {` |
+| 261 | StringLiteral | ```` | `await backend.close(id, `Merged to main in ${commit} by the batch m...` |
+| 269 | ConditionalExpression | `false` | `return { kind: 'merged', id, commit, ...(warning === undefined ? {}...` |
+
+### src/dispatch/model/graph.ts
+
+| line | mutator | replacement | original |
+|---|---|---|---|
+| 56 | MethodExpression | `[...issues]` | `for (const b of [...issues].sort((a, b) => (a.id < b.id ? -1 : a.id...` |
+| 56 | ArrowFunction | `() => undefined` | `for (const b of [...issues].sort((a, b) => (a.id < b.id ? -1 : a.id...` |
+| 56 | ConditionalExpression | `true` | `for (const b of [...issues].sort((a, b) => (a.id < b.id ? -1 : a.id...` |
+| 56 | ConditionalExpression | `false` | `for (const b of [...issues].sort((a, b) => (a.id < b.id ? -1 : a.id...` |
+| 56 | EqualityOperator | `a.id <= b.id` | `for (const b of [...issues].sort((a, b) => (a.id < b.id ? -1 : a.id...` |
+| 56 | EqualityOperator | `a.id >= b.id` | `for (const b of [...issues].sort((a, b) => (a.id < b.id ? -1 : a.id...` |
+| 56 | UnaryOperator | `+1` | `for (const b of [...issues].sort((a, b) => (a.id < b.id ? -1 : a.id...` |
+| 56 | ConditionalExpression | `true` | `for (const b of [...issues].sort((a, b) => (a.id < b.id ? -1 : a.id...` |
+| 56 | ConditionalExpression | `false` | `for (const b of [...issues].sort((a, b) => (a.id < b.id ? -1 : a.id...` |
+| 56 | EqualityOperator | `a.id >= b.id` | `for (const b of [...issues].sort((a, b) => (a.id < b.id ? -1 : a.id...` |
+| 56 | EqualityOperator | `a.id <= b.id` | `for (const b of [...issues].sort((a, b) => (a.id < b.id ? -1 : a.id...` |
+| 67 | ConditionalExpression | `true` | `if (d.type === BLOCKS && open.has(d.dependsOnId) && !mine.includes(...` |
+| 73 | ArrowFunction | `() => undefined` | `const parentOf = (b: Issue): string \| undefined => b.parent ?? b.d...` |
+| 73 | LogicalOperator | `b.parent && b.dependencies.find(d => d.type ===...` | `const parentOf = (b: Issue): string \| undefined => b.parent ?? b.d...` |
+| 73 | ArrowFunction | `() => undefined` | `const parentOf = (b: Issue): string \| undefined => b.parent ?? b.d...` |
+| 73 | ConditionalExpression | `true` | `const parentOf = (b: Issue): string \| undefined => b.parent ?? b.d...` |
+| 73 | ConditionalExpression | `false` | `const parentOf = (b: Issue): string \| undefined => b.parent ?? b.d...` |
+| 73 | EqualityOperator | `d.type !== 'parent-child'` | `const parentOf = (b: Issue): string \| undefined => b.parent ?? b.d...` |
+| 73 | StringLiteral | `""` | `const parentOf = (b: Issue): string \| undefined => b.parent ?? b.d...` |
+| 77 | ConditionalExpression | `true` | `const parent = pid !== undefined ? open.get(pid) : undefined;` |
+| 77 | ConditionalExpression | `false` | `const parent = pid !== undefined ? open.get(pid) : undefined;` |
+| 77 | EqualityOperator | `pid === undefined` | `const parent = pid !== undefined ? open.get(pid) : undefined;` |
+| 78 | ConditionalExpression | `false` | `if (parent && !seen.has(parent.id)) {` |
+| 92 | ArrayDeclaration | `[]` | `const mine = effective(b, new Set([b.id]));` |
+| 100 | ArrayDeclaration | `[]` | `const seen = new Set<string>([start]);` |
+| 117 | ConditionalExpression | `false` | `if (known !== undefined) {` |
+| 117 | BlockStatement | `{}` | `if (known !== undefined) {` |
+| 128 | CallExpression | `;` | `visiting.delete(id);` |
+| 129 | CallExpression | `;` | `waits.set(id, wait);` |
+| 138 | ConditionalExpression | `false` | `if (known !== undefined) {` |
+| 138 | BlockStatement | `{}` | `if (known !== undefined) {` |
+| 142 | ConditionalExpression | `false` | `if (isHeld(id) \|\| mine.length === 0) {` |
+| 142 | LogicalOperator | `isHeld(id) && mine.length === 0` | `if (isHeld(id) \|\| mine.length === 0) {` |
+| 142 | ConditionalExpression | `false` | `if (isHeld(id) \|\| mine.length === 0) {` |
+| 142 | BlockStatement | `{}` | `if (isHeld(id) \|\| mine.length === 0) {` |
+| 143 | CallExpression | `;` | `depths.set(id, 0);` |
+| 146 | EqualityOperator | `chain > DEPTH_GUARD` | `if (chain >= DEPTH_GUARD \|\| depthVisiting.has(id)) {` |
+| 146 | ConditionalExpression | `false` | `if (chain >= DEPTH_GUARD \|\| depthVisiting.has(id)) {` |
+| 146 | EqualityOperator | `chain < DEPTH_GUARD` | `if (chain >= DEPTH_GUARD \|\| depthVisiting.has(id)) {` |
+| 146 | ConditionalExpression | `true` | `if (chain >= DEPTH_GUARD \|\| depthVisiting.has(id)) {` |
+| 146 | LogicalOperator | `chain >= DEPTH_GUARD && depthVisiting.has(id)` | `if (chain >= DEPTH_GUARD \|\| depthVisiting.has(id)) {` |
+| 149 | CallExpression | `;` | `depthVisiting.add(id);` |
+| 152 | ArithmeticOperator | `chain - 1` | `d = Math.max(d, depthOf(dep, chain + 1));` |
+| 154 | CallExpression | `;` | `depthVisiting.delete(id);` |
+| 156 | CallExpression | `;` | `depths.set(id, result);` |
+| 164 | ConditionalExpression | `false` | `if (known !== undefined) {` |
+| 164 | BlockStatement | `{}` | `if (known !== undefined) {` |
+| 175 | CallExpression | `;` | `stepsVisiting.delete(id);` |
+| 176 | CallExpression | `;` | `steps.set(id, s);` |
+| 205 | OptionalChaining | `open.get(id).issueType` | `epicWaits: mine.filter((id) => open.get(id)?.issueType === 'epic'),` |
+| 228 | OptionalChaining | `before.get(closingId).unblocks` | `const reach = before.get(closingId)?.unblocks ?? [];` |
+| 229 | ConditionalExpression | `false` | `if (reach.length === 0) {` |
+| 229 | BlockStatement | `{}` | `if (reach.length === 0) {` |
+| 240 | ConditionalExpression | `false` | `if (!a) {` |
+

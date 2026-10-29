@@ -1257,6 +1257,9 @@
     "metrics:host:uninstall": "node scripts/metrics/host-collector.js --uninstall",
     "metrics:backfill": "node scripts/metrics/backfill/deploys.js && node scripts/metrics/backfill/attribution.js",
     "pack:smoke": "npm run compile && node scripts/pack/smoke.js",
+    "test:mutation": "stryker run stryker.conf.json",
+    "test:mutation:full": "stryker run stryker.full.conf.json",
+    "test:mutation:dispatch": "stryker run stryker.dispatch.conf.json",
     "test:coverage": "npm run pretest && node scripts/coverage-summary.js --run node scripts/quiet-launch.js c8 node ./out/test/runTest.js --tier=all",
     "compile:demo": "tsc -p tsconfig.demo.json",
     "demo:lite-v0": "npm run compile && npm run compile:tests && node scripts/demo/run-lite-v0.js",
@@ -1342,6 +1345,8 @@
     "preact": "^11.0.0"
   },
   "devDependencies": {
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/mocha-runner": "^10.1.1",
     "@types/mocha": "^10.0.0",
     "@types/node": "^20.0.0",
     "@types/vscode": "^1.90.0",

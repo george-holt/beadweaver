@@ -35,6 +35,10 @@ out/demo/
 # Test reporter timings (bw-qhru.3)
 test-results/
 
+# Mutation sample sandbox and reports (bw-jztx.4); never committed
+.stryker-tmp/
+reports/mutation/
+
 # Promo video renders and raw footage (bw-vzhd.1)
 video/out/
 docs/demos/promo/

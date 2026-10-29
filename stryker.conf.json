@@ -1,0 +1,35 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "_comment": "Mutation sample (bw-jztx.4): five VS Code-free modules, their tests under plain mocha, sealed and process-guarded by scripts/mutation/mocha-setup.js. The grep drops the one test that starts a real claude process. See docs/mutation-sample.md.",
+  "packageManager": "npm",
+  "testRunner": "mocha",
+  "mutate": [
+    "src/dispatch/conventions.ts",
+    "src/dispatch/mergeBatch.ts",
+    "src/dispatch/capacity.ts",
+    "src/dispatch/model/graph.ts",
+    "src/dispatch/costTimeline.ts"
+  ],
+  "ignorePatterns": ["/*", "!/src", "!/scripts", "!/kit", "!/tsconfig.json", "!/package.json"],
+  "buildCommand": "npx tsc -p tsconfig.json --outDir out",
+  "mochaOptions": {
+    "spec": [
+      "out/test/suite/dispatch/conventions.test.js",
+      "out/test/suite/dispatch/mergeBatch.test.js",
+      "out/test/suite/dispatch/capacity.test.js",
+      "out/test/suite/dispatch/model/graph.test.js",
+      "out/test/suite/dispatch/costTimeline.test.js"
+    ],
+    "ui": "tdd",
+    "require": ["scripts/mutation/mocha-setup.js"],
+    "grep": "^(?!.*falls back to the bare specifier when nothing is vendored)"
+  },
+  "coverageAnalysis": "perTest",
+  "concurrency": 4,
+  "timeoutMS": 10000,
+  "tempDirName": ".stryker-tmp",
+  "cleanTempDir": "always",
+  "reporters": ["clear-text", "progress", "json"],
+  "jsonReporter": { "fileName": "reports/mutation/mutation.json" },
+  "clearTextReporter": { "allowColor": false, "logTests": false, "reportMutants": false }
+}
