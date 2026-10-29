@@ -362,10 +362,9 @@ export function sessionPresenceOf(i: Pick<DispatchItem, 'state' | 'manualClaim' 
     case 'runner-offline':
       return 'unknown';
     case 'in-session':
-      return 'live';
     case 'retrying':
-      // A dead retrying bead (no live process, no fresh handoff) is a definite "ended" (bw-rzuv.3's offer);
-      // otherwise the same session is still resuming.
+      // A dead bead the reconciler offers (no live process, no fresh handoff: a dead retrying bead, bw-rzuv.3, or a
+      // stalled in-session one, bw-zsxw) is a definite "ended" (bw-hgxk); otherwise the session is still running or resuming.
       return i.endedNoHandoff ? 'ended' : 'live';
     case 'session-lost':
     case 'needs-input':

@@ -1013,6 +1013,9 @@ suite('deriveDispatch: reconcile offers and label conflicts in needsYou (bw-rzuv
     assert.strictEqual(item(m, 'bw-busy').stalled, true);
     assert.strictEqual(item(m, 'bw-busy').endedNoHandoff, false);
     assert.deepStrictEqual(kinds(m), ['ended-no-handoff:bw-dead', 'stalled:bw-busy']);
+    // bw-hgxk: no process is running for bw-dead, so its session badge says ended; bw-busy's still says live.
+    assert.strictEqual(sessionPresenceOf(item(m, 'bw-dead')), 'ended');
+    assert.strictEqual(sessionPresenceOf(item(m, 'bw-busy')), 'live');
   });
 
   test('a stale offer for a live or in-grace bead, or a bead no longer running, shows nothing', () => {
