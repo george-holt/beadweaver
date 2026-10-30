@@ -212,7 +212,22 @@ async function main() {
   }
   const suiteStart = Date.now();
   const measure = beginRunLog();
+  // bw-tzrz: the files' own throwaway sandboxes go in one per-run temp dir, removed when the run ends, instead of
+  // straight into the OS temp dir: most files never remove theirs (rid-create-*, no-progress-*, bd-ws-test-* ...
+  // piled up by the hundred). A run killed before the end leaves one bw-kit-run-* dir for scripts/sweep-temp.js.
+  const runTemp = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-kit-run-'));
+  const savedTemp = Object.fromEntries(['TEMP', 'TMP', 'TMPDIR'].map((k) => [k, process.env[k]]));
+  for (const k of Object.keys(savedTemp)) process.env[k] = runTemp;
   const results = await runFiles(files, CONCURRENCY);
+  for (const [k, v] of Object.entries(savedTemp)) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+  try {
+    fs.rmSync(runTemp, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
+  } catch (e) {
+    console.error(`could not remove the run's temp dir ${runTemp}: ${e.message}`);
+  }
   const suiteElapsedS = (Date.now() - suiteStart) / 1000;
 
   // A fixture run (test-run-all-log.js) is not this repo's kit suite: no quarantine, and no bead lookup, unless it brings its own list.

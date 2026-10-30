@@ -331,7 +331,9 @@ projects that don't run the Beadweaver kit. Tests: `node kit/test/test-no-progre
 
 The guards run from the main checkout, not a bead worktree: each kit hook entry in `.claude/settings.json` goes through
 `hooks/run.js` (found via `git rev-parse --git-common-dir`), which executes the main checkout's copy. So an agent that
-edits the guard in its own worktree changes nothing that runs. `bd-claim-guard.js` also denies Edit/Write under
+edits the guard in its own worktree changes nothing that runs. `run.js` kills a hook still running after
+`BW_KIT_HOOK_TIMEOUT_MS` (default 1260 s, past the longest hook timeout in `settings.fragment.json`) and exits 1, and
+gives the git lookup 30 s, so a hung child never leaves the wrapper blocked for good (bw-tzrz). `bd-claim-guard.js` also denies Edit/Write under
 `.claude/kit/`, Edit/Write to `.claude/settings.json` that changes a kit hook group, and shell writes to either, unless
 the human confirmed for this session by typing `confirm kit edit` (see below). Updating the kit goes through the installer after that,
 and the installer is gated by the same confirmation: any `node .../scripts/kit/install.js <repo>` (with or without `--kit`)

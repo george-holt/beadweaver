@@ -127,6 +127,28 @@ try {
     assert.notStrictEqual(r.status, 0);
   });
 
+  record('1c2: run.js terminates a hung hook at BW_KIT_HOOK_TIMEOUT_MS instead of blocking forever (bw-tzrz)', () => {
+    const pidFile = path.join(tmp, 'hang.pid');
+    fs.writeFileSync(
+      path.join(main, '.claude', 'kit', 'hooks', 'hang.js'),
+      `require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000);`
+    );
+    const started = Date.now();
+    const r = spawnSync('node', [path.join(main, '.claude', 'kit', 'hooks', 'run.js'), 'hang'], {
+      encoding: 'utf8',
+      env: { ...process.env, CLAUDE_PROJECT_DIR: worktree, BW_KIT_HOOK_TIMEOUT_MS: '2000' },
+      timeout: 60000,
+    });
+    assert.notStrictEqual(r.signal, 'SIGTERM', 'run.js itself had to be killed by the test');
+    assert.ok(Date.now() - started < 30000, `run.js returned after ${Date.now() - started}ms`);
+    assert.notStrictEqual(r.status, 0);
+    assert.match(r.stderr, /timed out/);
+    const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+    let alive = true;
+    try { process.kill(pid, 0); } catch { alive = false; }
+    assert.ok(!alive, `the hung hook (pid ${pid}) is still running`);
+  });
+
   record('1d: worktree guard edited to allow everything is still denied via the main copy', () => {
     fs.writeFileSync(path.join(worktree, '.claude', 'kit', 'hooks', 'bd-claim-guard.js'), 'process.exit(0);');
     const target = `${worktree}/.claude/kit/hooks/bd-claim-guard.js`;
