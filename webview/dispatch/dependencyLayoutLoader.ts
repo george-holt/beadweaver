@@ -1,4 +1,4 @@
-import type { BeadLayout, Box, EpicLayout, EpicRoutes, LayoutBead, LayoutEdge, LayoutGroup, RowAxis } from '../../src/views/dependencyLayout';
+import type { BeadLayout, Box, EpicLayout, GraphViewLayout, EpicRoutes, LayoutBead, LayoutEdge, LayoutGroup, RowAxis } from '../../src/views/dependencyLayout';
 
 /**
  * Lazily loads the elkjs-backed layout adapter (`src/views/dependencyLayout.ts`, bw-uczr.2) as its own
@@ -24,6 +24,8 @@ export interface DependencyLayoutModule {
   layoutBeadRows: <E extends { from: string; to: string }>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[], axis?: RowAxis) => Promise<BeadLayout<E>>;
   /** Each group's in-group lines through the dependency router (bw-trds.3). */
   routeEpicEdges: (nodes: readonly Box[], edges: readonly LayoutEdge[], groupOf: (id: string) => string | undefined) => EpicRoutes[];
+  /** The Graph view's canvas: packed epic boxes, each its dependencies then a grid of the rest, every line routed (bw-pter). */
+  layoutGraphView: <E extends { from: string; to: string }>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[]) => Promise<GraphViewLayout<E>>;
 }
 
 declare global {

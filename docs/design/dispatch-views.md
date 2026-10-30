@@ -730,21 +730,68 @@ one hop as beads change, and posted as `DispatchView.graphScope`; the Graph head
 
 ### The graph canvas (rev 4, bw-vczt.4)
 
-Supersedes the per-epic tier graph (bw-bhmc.8) and the capstone box (bw-hshj, retired with it: the lane header carries
-the epic name, id, priority and counts). All geometry is one pure function,
-`layoutLanes` (`src/views/dispatchGraphModel.ts`), pinned by unit tests against the README table; the page draws what
-`buildLanesView` returns and derives nothing.
+Supersedes the per-epic tier graph (bw-bhmc.8) and the capstone box (bw-hshj, retired with it: the epic box's header
+carries the epic name, id, priority and counts). The page draws what `buildLanesView` returns and what
+`layoutGraphView` (`src/views/dependencyLayout.ts`) lays out, and derives nothing.
 
-- **Canvas.** All epics at once: one lane per epic in epic order, then **No epic**. The epic row's arrow button opens one
-  lane on its own (`focusEpic`), the arrow again (or "All epics") returns. The canvas is `CANVAS_W` wide (2048 px at 2x, bw-hgdz; rev-4: 1024), `--canvas`
+**Packed epic boxes, no status columns (bw-pter, 2026-10-30; human, accepted at the bead's prompt).** The canvas no
+longer places a card by its state: rev-4 §2's Ready / In flight / Next / Later columns, the full-width row per epic
+and the Needs planning band are gone, and so are the column headers. The human's reason: the goal of this view is
+information density -- seeing as much of an epic's content at once as possible -- and the card's own state icon and
+word already say what state a bead is in. Instead:
+
+- **One box per epic** (then No epic), each as wide as its own content, packed into rows toward a 16:10 canvas
+  (`layoutEpicParts`, the Dependencies view's `packRows` and `BEADS_ASPECT_RATIO`), in epic order. A box's header is
+  the same `LaneHead` (`.lane-head`) the Dependencies view's beads level uses, sized to fit it (`headWidthOf`).
+- **Two parts per epic.** The beads with a dependency (to or from any bead, other epics' included) come first, laid out
+  **exactly as the Dependencies view's "Own epic" rows lay them out** (`layoutRowAxis`: one flat ELK run, each bead
+  pinned to its depth among the dependencies inside its epic, a blocker always left of what waits on it); every other
+  bead wraps after them in a grid four wide (`placeRowGrid`). Within each part the cards keep the lanes model's order
+  (Ready, In flight, Next, Later, Needs planning, then done with Show done).
+- **Long chains fold, as in the Dependencies view** (`foldChains`, bw-uczr.6): a run of 4+ beads, each the sole
+  same-epic blocker of the next, is one dashed "N steps · a → b" node (`ChainNodeView`, shared with the Dependencies
+  view) that opens back into its cards on click; a selected bead, or one that needs you, never folds. *Why (human, at
+  bw-pter's prompt):* unfolded, the complex seed's 18-step Release ladder laid out 18 columns wide, so the packed
+  canvas was ~8,700 px and Fit stopped at its 0.3× floor with every card unreadable. A chain node is not a card: the
+  arrow keys and Peek skip it.
+- **Lines: the Dependencies view's router and edge layer.** The in-epic lines go through `routeEpicEdges`, i.e.
+  `routeDependencies` (`src/views/depRouter.ts`, bw-trds.1) with the same options the Dependencies view uses
+  (corner 48, clearance 10, approach 18, arrowhead 8, lane spacing 18), over the Graph's own card size (416 × 132, the
+  same `BEAD_NODE_W`/`BEAD_NODE_H` the Dependencies view's beads level already draws): rounded orthogonal paths, one
+  shared stem and one arrowhead per fan-in, a junction dot where the branches meet. A line between two epics goes
+  through `routeCrossEdges`, the same router over every placed card but unbundled (it may run in any direction between
+  packed boxes, so it keeps its own arrowhead; several into one bead all land on the one tip the router gives every
+  line into it, along one horizontal shaft, so they draw as one -- the human accepted this in place of merging
+  cross-epic fan-ins into a stem, at bw-pter's prompt), and is drawn as the Dependencies view draws a cross-group line: a
+  labelled stub at each end at rest (`edgeStubs`, cut at the box border; the label is the far end's short id and epic
+  title), the full polyline while either end is hovered or it is one of the selected bead's own lines. Both views draw
+  through one component, `DepBeadEdges` (`webview/dispatch/depBeadEdges.tsx`), so the same dependency looks the same
+  in either. Crossings between drawn polylines get arcs (`depPathsWithJumps`). Every coordinate is graph space,
+  computed once per change of the graph's structure, never per pan, zoom, hover or selection.
+- **Selection** lights exactly the selected bead's own lines (`direct`), as the Dependencies view has since bw-trds.3,
+  and dims the rest; the cards keep their transitive on-path / downstream glow. **Critical path** colours the chain's
+  lines (`.dep-edge.critical`; a shared stem when any edge it carries is on the chain) and outlines its cards.
+- **Why the router could not just replace the lanes router over the old columns** (found at the start of bw-pter):
+  `depRouter` routes left to right and widens the whole graph (`stretch`) when two cards in one row are too close
+  for an arrowhead; the old Ready → In flight gutter (28 px) forced a 1.03× stretch on any row with both, so lines
+  missed the cards, and Later held every bead two or more steps deep, so a fan-in with a blocker in its own column
+  made the stretch infinite. Placing by dependency removes both.
+- **bw-trds' boundary lifted.** bw-trds routed only the Dependencies view and left the lanes graph untouched
+  ("edgeJumps.ts read-only here"); bw-pter lifts that for the Graph view. The lanes router (`dispatchEdges.ts`), its
+  metrics (`edgeMetrics.ts`), their tests and `npm run edges:gallery` are removed; `edgeJumps.ts` stays, for
+  `depGraphJumps.ts`. The bullets below that describe columns, lanes, the band and the lanes router's edges
+  (bw-vczt.5 through bw-gkqm.8) are kept as the record of that design, not as what is built.
+
+- **Canvas.** All epics at once, as above. The epic row's arrow button opens one
+  epic on its own (`focusEpic`), the arrow again (or "All epics") returns. The canvas is as wide as its packing, `--canvas`
   background, in a box **as tall as the whole scaled graph** (bw-gptn). The page under the ledger and tabs scrolls
   (`.page-scroll`): the **wheel scrolls** it natively, with a scrollbar, to the end of the graph, while the ledger row,
   the tabs and the graph header (Beads / Graph, Critical path, Show done, **Fit**) stay frozen at the top of the pane.
   **Ctrl+wheel zooms** the graph at the pointer (0.3-2.5x; a trackpad pinch arrives as one, and the event stops there,
   so the page-wide Ctrl+wheel zoom does not also fire); zoomed past the width, the box scrolls sideways. Drag pans,
   **Fit** returns to fit-width at the top. **Sizing rule (bw-pdhb, superseding bw-reme.11):** Fit is width-first but
-  never enlarges: scale = (box width - 16) / `CANVAS_W`, clamped to **0.3 .. 1** (`fitCamera`, `MAX_FIT_SCALE = 1`). In a box
-  `CANVAS_W` + 16 px or wider the Graph is drawn at **1x**, so its 13 px card title is 13 px on screen, the same type and card
+  never enlarges: scale = (box width - 16) / canvas width, clamped to **0.3 .. 1** (`fitCamera`, `MAX_FIT_SCALE = 1`). In a box
+  the canvas width + 16 px or wider the Graph is drawn at **1x**, so its 13 px card title is 13 px on screen, the same type and card
   scale as the Dependencies and Focus views, which render unscaled; the 1x canvas sits **left-aligned at the 8 px
   margin** (`placeCanvas`, which also places a Ctrl+wheel zoom), leaving the space to its right empty, not centred.
   Narrower, the scale falls with the width (bw-wnbc's single column still draws the Graph) down to the 0.3 floor, so
@@ -759,22 +806,23 @@ the epic name, id, priority and counts). All geometry is one pure function,
   Fit or a scope change. `scrollContent` and `zoomAt` are in
   `src/views/dispatchGraphModel.ts`. The box fills the row when the epic list is taller (bw-msjk). Peek is
   placed in the box's pixels, outside its sideways scroll, through `onScreen(cam, { left: scrollLeft, top: 0 })`.
-- **2x geometry (bw-hgdz, an experiment).** Every length in the next three bullets is rev-4's number below times
+- **2x geometry (bw-hgdz, an experiment).** The card is still **416 × 132** and every spacing around it in
+  `dependencyLayout.ts` is at `GRAPH_SCALE`; the column, lane and band numbers below are retired (bw-pter). Every length in the next three bullets is rev-4's number below times
   `GRAPH_SCALE` (2): the card is **416 × 132**, columns at x **32 / 476 / 1048 / 1620**, step **180**, the canvas
   **2048** wide, and the edge router's clearances (`EDGE_MARGIN`, `RUN_PAD`, `CORNER_R`, …) and the Dependencies
   view's ELK spacing scale with it, so routing keeps its shape. Font sizes do not scale: the extra room holds more
   content (full title, description excerpt, recent activity), not bigger text. The spacing is derived from
   `CARD_W`/`CARD_H` (column x = previous column + card + gutter; step = card + row gap), and the CSS card size reads
   `--card-w`/`--card-h`, which `graph.tsx` sets from them, so the drawn card cannot drift from the layout.
-- **Columns by depth**, left edge x **16 / 238 / 524 / 810**: Ready (group `ready`), In flight (groups `you`,
+- *(Retired by bw-pter.)* **Columns by depth**, left edge x **16 / 238 / 524 / 810**: Ready (group `ready`), In flight (groups `you`,
   `system`, `queue`, `yours`), Next (blocked, `depth` ≤ 1), Later (blocked, `depth` ≥ 2; a deferred bead waits on
   nothing, so it is Later too). Headers at y 12. Within a column: Ready by queue rank; In flight by attention
   (act first), priority, then group; Next and Later by the smallest row of their blockers (fewer crossings).
-- **Lane.** Starts at y 40 with a 1 px top border; header at +10 (epic name, then `bw-id · P1 · N open · N done · N
+- *(Retired by bw-pter.)* **Lane.** Starts at y 40 with a 1 px top border; header at +10 (epic name, then `bw-id · P1 · N open · N done · N
   deferred`); cards start at lane y + 40. Card **208 × 66**, step **90** (24px between rows, two edge margins, so
   an edge can pass between any two rows; rev-4 had 74, an 8px gap: bw-gkqm.8, below). A lane is one row tall at
   least.
-- **Needs planning band.** Gated and draft beads (group `plan`), column-aligned under the lane: 6 below the columns, x 10,
+- *(Retired by bw-pter.)* **Needs planning band.** Gated and draft beads (group `plan`), column-aligned under the lane: 6 below the columns, x 10,
   width 1002, dashed `--bd2`, radius 9; header `checklist` + count; cards sit in the same four column x's from band y +
   32, wrapping every four. Lane height = band bottom + 16, or columns bottom + 8 with no band.
 - **Card.** Line 1: codicon (state), sentence-case state word (600), id without `bw-` (muted); line 2: the title **in
@@ -871,9 +919,9 @@ the epic name, id, priority and counts). All geometry is one pure function,
   Under the meters, the panel's own **low-fuel row** (bw-hjrn.9): `StripView.capacityWarning` is
   `buildDispatchView`'s `capacityWarning`, rendered by the same `CapacityWarningRow`, so a sidebar-only user
   sees the warning in the panel's words without opening it. Start #1 and Open are unchanged.
-- **Kept.** Show done (closed beads appended to the end of In flight), critical path (per lane), roving-tabindex
+- **Kept.** Show done (closed beads join their epic's box), critical path (per epic), roving-tabindex
   arrow-key navigation (`neighborTile`, pure geometry), epic list up/down, drag and Reset.
-- **Edges** (bw-vczt.5, `routeEdge` in `src/views/dispatchEdges.ts`, pure) run from the blocker's right edge, mid-height, to
+- *(Retired by bw-pter, through bw-gkqm.8 below: the lanes router.)* **Edges** (bw-vczt.5, `routeEdge` in `src/views/dispatchEdges.ts`, pure) run from the blocker's right edge, mid-height, to
   the dependent's left edge, mid-height, ending in a 3 px dot, and never cross a card (4 px margin). Adjacent columns are one
   horizontal-tangent cubic; each skipped column gets a free y (current y, else the nearest card top-4 / bottom+4) and a flat
   run between cx-6 and cx+CW+6. Where the 14 px Ready/In flight gutter is too narrow for the standard cubic to finish its

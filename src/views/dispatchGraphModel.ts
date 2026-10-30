@@ -1,7 +1,7 @@
 /**
- * The bead graph, a lane per epic (docs/design/dispatch-views.md §9, rev-4 §2), as plain data plus a pure
- * layout. Position and weight come from the model (`group`, `attention`, `depth`), so the graph cannot
- * disagree with the ledger chips or the trees about what a bead is. No `vscode` import and no DOM: the
+ * The bead graph, a box per epic (docs/design/dispatch-views.md §9), as plain data plus the layout input; the
+ * layout itself is dependencyLayout.ts's (bw-pter). State and weight come from the model (`group`, `attention`),
+ * so the graph cannot disagree with the ledger chips or the trees about what a bead is. No `vscode` import and no DOM: the
  * page draws what this returns and derives nothing.
  */
 
@@ -34,15 +34,6 @@ export interface GraphEdge {
 
 /** The card id without its `bw-` prefix (rev-4 §2 "Card anatomy"); also the stub label's own id (bw-gkqm.4). */
 export const shortId = (id: string): string => id.replace(/^bw-/, '');
-
-/**
- * Whether a cross-epic edge draws its full path rather than its two end stubs (bw-gkqm.4): either end is
- * hovered, or the edge is on the current selection path (the selected bead's transitive blockers or
- * dependents). A non-cross edge is always "expanded": only cross-epic edges ever draw as stubs.
- */
-export function crossEdgeExpanded(e: Pick<GraphEdge, 'cross' | 'onPath' | 'onDownstream'>, from: string, to: string, hoveredId: string | undefined): boolean {
-  return !e.cross || e.onPath || e.onDownstream || hoveredId === from || hoveredId === to;
-}
 
 /** Everything that must finish before `id` can start, transitively; closed beads are not in `items`. A cycle never lists the bead itself. */
 export function pathOf(id: string | undefined, items: ReadonlyMap<string, DispatchItem>): string[] {
@@ -263,12 +254,12 @@ export function revealDue(request: { id: string; n: number } | undefined, handle
 }
 
 
-// ---- rev-4 §2 canvas: one lane per epic, four depth columns, a Needs planning band ----
+// ---- the canvas: one packed box per epic, its dependencies laid out, the rest in a grid (bw-pter) ----
 
 /**
  * Every length on the canvas is rev-4's at this multiple (bw-hgdz): the card is twice as wide and tall, so it has room
- * for its full title, a description excerpt and several activity lines, and every gap around it doubles with it, so
- * the layout and the edge router (dispatchEdges.ts) keep rev-4's proportions. Font sizes do not scale.
+ * for its full title, a description excerpt and several activity lines, and every gap around it doubles with it
+ * (dependencyLayout.ts spaces the cards at this scale too). Font sizes do not scale.
  */
 export const GRAPH_SCALE = 2;
 export const CARD_W = 208 * GRAPH_SCALE;
@@ -278,82 +269,34 @@ export const CARD_H = 66 * GRAPH_SCALE;
 export const GROUP_HEAD_X = 10 * GRAPH_SCALE;
 export const GROUP_HEAD_Y = 8 * GRAPH_SCALE;
 export const GROUP_HEAD_H = 12 * GRAPH_SCALE;
+/** One epic's box on the Graph view's canvas (bw-pter): the lane's id and title, for its header. */
+export interface GraphLayoutGroup {
+  id: string;
+  title: string;
+}
+
+/** The Graph view's layout input (bw-pter), shaped for `dependencyLayout.ts`'s `layoutEpicParts` (which this module
+ * cannot import: it would pull elkjs in), one group per lane in lane order. */
+export interface GraphLayoutInputs {
+  groups: GraphLayoutGroup[];
+  /** Every card drawn, with its lane's id as `epic`: Ready, In flight, Next, Later, Needs planning, then done (with Show done). */
+  beads: { id: string; epic: string }[];
+  /** The edges whose two ends are both drawn. */
+  edges: { from: string; to: string }[];
+}
+
 /**
- * The gap between rows: two of dispatchEdges' EDGE_MARGIN (bw-gkqm.8, was rev-4's 8px). At 8px, adjacent rows'
- * margins overlapped, so no edge could pass between two rows, and a dependent straight below its own blocker had to
- * go around the whole column. At two margins an edge passes between any two rows at the full margin.
+ * The layout input for `view` (bw-pter): a card's position no longer says its state -- its icon and word do -- so
+ * each lane is just its cards, in the order the lanes model sorts them, closed ones only with Show done.
  */
-const ROW_GAP = 24 * GRAPH_SCALE;
-/** Card height plus the gap between rows. */
-export const CARD_STEP = CARD_H + ROW_GAP;
-/** The canvas's left margin, the narrow Ready->In flight gutter, the wider gutters after it, and the right margin. */
-const CANVAS_PAD_LEFT = 16 * GRAPH_SCALE;
-const READY_GUTTER = 14 * GRAPH_SCALE;
-const COLUMN_GUTTER = 78 * GRAPH_SCALE;
-const CANVAS_PAD_RIGHT = 6 * GRAPH_SCALE;
-/** Left edge of the Ready, In flight, Next and Later columns (rev-4 §2 "Canvas geometry"). */
-export const LANE_COLUMN_X = [
-  CANVAS_PAD_LEFT,
-  CANVAS_PAD_LEFT + CARD_W + READY_GUTTER,
-  CANVAS_PAD_LEFT + 2 * CARD_W + READY_GUTTER + COLUMN_GUTTER,
-  CANVAS_PAD_LEFT + 3 * CARD_W + READY_GUTTER + 2 * COLUMN_GUTTER,
-] as const;
-export const CANVAS_W = LANE_COLUMN_X[3] + CARD_W + CANVAS_PAD_RIGHT;
-export const COLUMN_HEADER_Y = 12 * GRAPH_SCALE;
-const LANE_TOP = 40 * GRAPH_SCALE;
-const LANE_CARDS_OFFSET = 40 * GRAPH_SCALE;
-const BAND_X = 10 * GRAPH_SCALE;
-const BAND_W = CANVAS_W - BAND_X - 12 * GRAPH_SCALE;
-const BAND_GAP = 6 * GRAPH_SCALE;
-const BAND_HEAD = 32 * GRAPH_SCALE;
-const BAND_FOOT = 4 * GRAPH_SCALE;
-const BAND_BOTTOM = 16 * GRAPH_SCALE;
-const NO_BAND_BOTTOM = 8 * GRAPH_SCALE;
-
-/** One lane's cards by column (Ready, In flight, Next, Later), already in order, and its band cards. */
-export interface LaneInput {
-  id: string;
-  columns: [string[], string[], string[], string[]];
-  plan: string[];
-}
-
-export interface PlacedLane {
-  id: string;
-  y: number;
-  height: number;
-  /** The band's rectangle in canvas coordinates; unset when the lane has no planning cards. */
-  band?: { x: number; y: number; width: number; height: number };
-}
-
-export interface LanesLayout {
-  width: number;
-  height: number;
-  lanes: PlacedLane[];
-  cards: Map<string, PlacedTile>;
-}
-
-/** Stack `lanes` top to bottom from `LANE_TOP`, per the rev-4 geometry table at {@link GRAPH_SCALE}. */
-export function layoutLanes(lanes: readonly LaneInput[]): LanesLayout {
-  const cards = new Map<string, PlacedTile>();
-  const placed: PlacedLane[] = [];
-  let y = LANE_TOP;
-  for (const lane of lanes) {
-    const y0 = y + LANE_CARDS_OFFSET;
-    lane.columns.forEach((ids, col) => ids.forEach((id, n) => cards.set(id, { x: LANE_COLUMN_X[col], y: y0 + n * CARD_STEP })));
-    const columnsH = Math.max(1, ...lane.columns.map((c) => c.length)) * CARD_STEP;
-    let band: PlacedLane['band'];
-    let bottom = y0 + columnsH + NO_BAND_BOTTOM;
-    if (lane.plan.length > 0) {
-      const bandY = y0 + columnsH + BAND_GAP;
-      lane.plan.forEach((id, n) => cards.set(id, { x: LANE_COLUMN_X[n % 4], y: bandY + BAND_HEAD + Math.floor(n / 4) * CARD_STEP }));
-      const height = BAND_HEAD + Math.ceil(lane.plan.length / 4) * CARD_STEP + BAND_FOOT;
-      band = { x: BAND_X, y: bandY, width: BAND_W, height };
-      bottom = bandY + height + BAND_BOTTOM;
-    }
-    placed.push({ id: lane.id, y, height: bottom - y, band });
-    y = bottom;
-  }
-  return { width: CANVAS_W, height: y, lanes: placed, cards };
+export function graphLayoutInputs(view: LanesView, showDone: boolean): GraphLayoutInputs {
+  const beads = view.lanes.flatMap((l) => [...l.columns.flat(), ...l.plan, ...(showDone ? l.doneCards : [])].map((c) => ({ id: c.id, epic: l.id })));
+  const drawn = new Set(beads.map((b) => b.id));
+  return {
+    groups: view.lanes.map((l) => ({ id: l.id, title: l.title })),
+    beads,
+    edges: view.edges.filter((e) => drawn.has(e.from) && drawn.has(e.to)).map((e) => ({ from: e.from, to: e.to })),
+  };
 }
 
 /** The lane for beads that belong to no epic. */
@@ -911,12 +854,4 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
   }
   edgesAll.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : a.to < b.to ? -1 : a.to > b.to ? 1 : 0));
   return { lanes, edges: edgesAll, path, downstream, criticalPath: [...critical].sort() };
-}
-
-/** The layout input for `view`: with Show done on, each lane's closed beads are appended to its In flight column. */
-export function laneInputs(view: LanesView, showDone: boolean): LaneInput[] {
-  return view.lanes.map((l) => {
-    const [ready, flight, next, later] = l.columns.map((c) => c.map((x) => x.id));
-    return { id: l.id, columns: [ready, showDone ? [...flight, ...l.doneCards.map((d) => d.id)] : flight, next, later], plan: l.plan.map((x) => x.id) };
-  });
 }

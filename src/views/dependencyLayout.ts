@@ -3,7 +3,8 @@
  * elkjs (1.6 MB minified) runs in the webview only, bundled as its own lazy chunk by esbuild.js -- never in
  * dist/extension.js (bw-uczr.2). layoutEpics lays out one box per group and the lines between them; layoutBeads
  * lays out one container box per group, the beads inside it, and the lines between beads, including across
- * groups; layoutBeadRows lays out the same as one row per group instead (bw-uczr.18). With `elk.hierarchyHandling: INCLUDE_CHILDREN`, ELK reports an edge's points relative to the lowest
+ * groups; layoutBeadRows lays out the same as one row per group instead (bw-uczr.18); layoutGraphView lays out and
+ * routes the Graph view's packed epic boxes (bw-pter). With `elk.hierarchyHandling: INCLUDE_CHILDREN`, ELK reports an edge's points relative to the lowest
  * common ancestor of its two ends, even when the edge is declared at the root: scripts/spike/elk-layout/README.md
  * found 50 of 60 lines misplaced without correcting for this, so both functions translate points back to the
  * root's coordinate space before returning them.
@@ -313,6 +314,134 @@ export async function layoutBeadRows<E extends LayoutEdge>(
     groups: groupBoxes,
     nodes,
     edges: edges.map((e, i) => ({ ...e, points: points[i] ?? [] })),
+  };
+}
+
+/**
+ * The Graph view's canvas (bw-pter): one box per group that owns a bead, each as wide as its own content, packed
+ * into rows toward BEADS_ASPECT_RATIO rather than one full-width row per epic, so as much of every epic as fits is
+ * on screen at once. Inside a box, the beads with a dependency (to or from any bead, other epics' included) are laid
+ * out exactly as the Dependencies view's "Own epic" rows lay them out ({@link layoutRowAxis}: a bead's column is its
+ * depth among the dependencies inside its epic), and every other bead wraps in a grid ROW_GRID_COLS wide after them
+ * ({@link placeRowGrid}). Position no longer says a bead's state: its card does. A line to another epic gets no
+ * points here; {@link routeCrossEdges} routes it over the packed boxes.
+ */
+export async function layoutEpicParts<E extends LayoutEdge>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[]): Promise<BeadLayout<E>> {
+  const epicOf = new Map(beads.map((b) => [b.id, b.epic]));
+  const indexed = edges.map((edge, index) => ({ edge, index })).filter(({ edge }) => epicOf.has(edge.from) && epicOf.has(edge.to));
+  const inEpic = indexed.filter(({ edge }) => epicOf.get(edge.from) === epicOf.get(edge.to));
+  const linked = new Set(indexed.flatMap(({ edge }) => [edge.from, edge.to]));
+  const column = longestPath(inEpic.map(({ edge }) => edge));
+  const rows = groups.map((grp) => ({ grp, list: beads.filter((b) => b.epic === grp.id) })).filter((r) => r.list.length > 0);
+
+  const p = CLUSTER_PAD;
+  const laid = await Promise.all(
+    rows.map(async ({ grp, list }): Promise<ClusterLayout> => {
+      const axis = await layoutRowAxis(
+        list.filter((b) => linked.has(b.id)),
+        inEpic.filter(({ edge }) => epicOf.get(edge.from) === grp.id),
+        column,
+      );
+      const part = placeRowGrid(axis, list.filter((b) => !linked.has(b.id)));
+      const w = Math.max(part.width, minGroupWidth(grp));
+      return {
+        width: w + 2 * p,
+        height: part.height + 2 * p,
+        groups: [{ id: grp.id, x: p, y: p, w, h: part.height }],
+        nodes: part.nodes.map((n) => ({ ...n, x: n.x + p, y: n.y + p })),
+        points: new Map([...part.points].map(([i, pts]) => [i, pts.map((q) => ({ x: q.x + p, y: q.y + p }))])),
+      };
+    }),
+  );
+  const packed = packRows(laid, BEADS_ASPECT_RATIO);
+  const groupBoxes: Box[] = [];
+  const nodes: Box[] = [];
+  const points: Pt[][] = [];
+  laid.forEach((l, i) => {
+    const { x: dx, y: dy } = packed.at[i];
+    groupBoxes.push(...l.groups.map((b) => ({ ...b, x: b.x + dx, y: b.y + dy })));
+    nodes.push(...l.nodes.map((b) => ({ ...b, x: b.x + dx, y: b.y + dy })));
+    for (const [index, pts] of l.points) points[index] = pts.map((q) => ({ x: q.x + dx, y: q.y + dy }));
+  });
+  return {
+    width: laid.length > 0 ? packed.width : 2 * p,
+    height: laid.length > 0 ? packed.height : 2 * p,
+    groups: groupBoxes,
+    nodes,
+    edges: edges.map((e, i) => ({ ...e, points: points[i] ?? [] })),
+  };
+}
+
+/** The lines between groups through the dependency router (bw-pter): `routes` is set when they were routed together,
+ * `points` is each line's orthogonal polyline keyed by its index in the layout's `edges`. */
+export interface CrossRoutes {
+  edges: number[];
+  graph: RouterGraph;
+  routes?: DepRoutes;
+  points: Map<number, Pt[]>;
+}
+
+/**
+ * Routes every line between two groups with depRouter.ts over every placed bead (bw-pter), unbundled: such a line
+ * may run in any direction between packed boxes, and is drawn whole only on hover or selection (as a stub at each
+ * end at rest, bw-gkqm.4), so it keeps its own arrowhead rather than joining a stem. Routed together when the router
+ * can do so without moving a card; otherwise each line alone, and a line with no clear route at all is a plain
+ * three-run polyline from its blocker's right side to its dependent's left.
+ */
+export function routeCrossEdges(nodes: readonly Box[], edges: readonly LayoutEdge[], groupOf: (id: string) => string | undefined): CrossRoutes {
+  const at = new Map(nodes.map((n) => [n.id, n]));
+  const index = edges.flatMap((e, i) => (at.has(e.from) && at.has(e.to) && groupOf(e.from) !== groupOf(e.to) ? [i] : []));
+  const graph: RouterGraph = {
+    nodes: nodes.map((n) => ({ id: n.id, x: n.x + n.w / 2, y: n.y + n.h / 2 })),
+    edges: index.map((i): [string, string] => [edges[i].from, edges[i].to]),
+  };
+  const options = { nodeWidth: BEAD_NODE_W, nodeHeight: BEAD_NODE_H, shared: false };
+  const inPlace = (g: RouterGraph): DepRoutes | undefined => {
+    try {
+      const r = routeDependencies(g, options);
+      return r.stretch === 1 ? r : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const points = new Map<number, Pt[]>();
+  if (index.length === 0) return { edges: index, graph, points };
+  const routes = inPlace(graph);
+  index.forEach((i, k) => {
+    const own = routes ?? inPlace({ nodes: graph.nodes, edges: [graph.edges[k]] });
+    if (own) {
+      points.set(i, own.routes[routes ? k : 0].points);
+      return;
+    }
+    const [a, b] = [at.get(edges[i].from)!, at.get(edges[i].to)!];
+    const [s, t] = [{ x: a.x + a.w, y: a.y + a.h / 2 }, { x: b.x - 1.5, y: b.y + b.h / 2 }];
+    const mid = (s.x + t.x) / 2;
+    points.set(i, [s, { x: mid, y: s.y }, { x: mid, y: t.y }, t]);
+  });
+  return { edges: index, graph, ...(routes ? { routes } : {}), points };
+}
+
+/** The Graph view's whole canvas (bw-pter): the layout, each group's in-group lines through the router exactly as
+ * the Dependencies view routes them (routeEpicEdges), and the lines between groups (routeCrossEdges), whose
+ * polylines replace their empty layout points. */
+export interface GraphViewLayout<E extends LayoutEdge> extends BeadLayout<E> {
+  routes: EpicRoutes[];
+  cross: CrossRoutes;
+}
+
+export async function layoutGraphView<E extends LayoutEdge>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[]): Promise<GraphViewLayout<E>> {
+  const l = await layoutEpicParts(groups, beads, edges);
+  const epicOf = new Map(beads.map((b) => [b.id, b.epic]));
+  const groupOf = (id: string): string | undefined => epicOf.get(id);
+  const cross = routeCrossEdges(l.nodes, l.edges, groupOf);
+  return {
+    ...l,
+    edges: l.edges.map((e, i) => {
+      const points = cross.points.get(i);
+      return points ? { ...e, points } : e;
+    }),
+    routes: routeEpicEdges(l.nodes, l.edges, groupOf),
+    cross,
   };
 }
 

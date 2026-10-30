@@ -11,7 +11,7 @@ import { INITIAL_DEP_VIEW_STATE, depViewReducer } from '../../src/views/dependen
 import { depPathsWithJumps } from '../../src/views/depGraphJumps';
 import { DepBeadEdges, directNeighbours, pathFor } from './depBeadEdges';
 import { loadDependencyLayout } from './dependencyLayoutLoader';
-import { Card, LaneHead } from './graph';
+import { Card, ChainNodeView, LaneHead, headWidthOf } from './graph';
 import { StateBar } from './stateBar';
 import './depGraph.css';
 
@@ -106,23 +106,6 @@ const BEADS_LAYOUT_MODES: { id: BeadsLayoutMode; label: string; title: string }[
   { id: 'shared', label: 'Shared', title: 'One row per epic on one shared column axis: a blocker is always left of what waits on it, across epics too' },
 ];
 
-/** The rendered width of a group header (graph.tsx's `LaneHead`, same `.lane-head` markup and CSS), measured
- * off-screen inside `host` so it inherits the same font; the layout then sizes the group box to fit it. */
-function headWidthOf(host: HTMLElement | null, title: string, meta: string): number {
-  const probe = document.createElement('h3');
-  probe.className = 'lane-head';
-  probe.style.visibility = 'hidden';
-  const b = document.createElement('b');
-  b.textContent = title;
-  const span = document.createElement('span');
-  span.textContent = meta;
-  probe.append(b, ' ', span);
-  (host ?? document.body).appendChild(probe);
-  const w = probe.getBoundingClientRect().width;
-  probe.remove();
-  return w;
-}
-
 /** One bead at the beads level, drawn with the Graph view's own card (bw-uczr.13: title, state icon and word,
  * activity, motion), since position here shows structure only and the card has to carry the state. Selecting
  * it (bw-uczr.5) dims every bead and line not directly attached to it (bw-trds.3) -- `dim` and the marks are decided by the caller,
@@ -160,31 +143,6 @@ function BeadNodeView({
       showCritical={false}
       dim={dim}
     />
-  );
-}
-
-/** A folded run of 4+ beads (bw-uczr.6): "N steps · a -> b", opening the chain back into its own member
- * beads on click. Dashed, like the Other box, so a glance at the border -- not just the text -- already
- * says "this hides something"; the full span is also the title/aria-label, since the card is too small to
- * spell it out in full. Hovering it (bw-gkqm.5) reveals the full path of any cross-epic edge attached to it. */
-function ChainNodeView({ node, data, onExpand, onHover }: { node: Box; data: FoldedChain; onExpand: () => void; onHover: (id: string | undefined) => void }) {
-  const span = `${shortId(data.from)} → ${shortId(data.to)}`;
-  const title = `${data.steps} steps · ${span} (opens on click)`;
-  return (
-    <button
-      type="button"
-      class="dep-bead dep-chain"
-      style={{ left: `${node.x}px`, top: `${node.y}px`, width: `${node.w}px`, height: `${node.h}px` }}
-      title={title}
-      aria-label={title}
-      onClick={onExpand}
-      onPointerEnter={() => onHover(data.id)}
-      onPointerLeave={() => onHover(undefined)}
-    >
-      <span class="codicon codicon-list-ordered" aria-hidden="true" />
-      <span class="bid">{data.steps} steps</span>
-      <span class="word">{span}</span>
-    </button>
   );
 }
 

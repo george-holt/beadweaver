@@ -265,6 +265,17 @@
   opacity: 0.2;
 }
 
+/* The Graph view's Critical path toggle (bw-pter), drawn through this same edge layer. */
+.dep-edge.critical {
+  stroke: var(--critical);
+  stroke-width: 3px;
+}
+
+.dep-arrow.critical,
+.dep-junction.critical {
+  fill: var(--critical);
+}
+
 /* A cross-epic edge's stub (bw-gkqm.5, amending bw-gkqm's cross-epic-stub decision for this view): at rest
    it draws only the piece of its path inside its own endpoint's group, cut at the box border. The dot
    marks the cut; the label names the other end, so collapsing the line to a stub does not also hide where

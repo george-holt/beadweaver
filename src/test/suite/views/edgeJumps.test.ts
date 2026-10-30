@@ -1,7 +1,5 @@
 import * as assert from 'assert';
-import { CARD_H, CARD_W, PlacedTile } from '../../../views/dispatchGraphModel';
-import { Route, STUB_LEN, Seg } from '../../../views/dispatchEdges';
-import { JUMP_R, computeJumps, drawnSkeletons, pathWithJumps } from '../../../views/edgeJumps';
+import { JUMP_R, Route, Seg, computeJumps, pathWithJumps } from '../../../views/edgeJumps';
 
 const flat = (p0: Seg['p0'], p3: Seg['p3']): Seg => ({ p0, p1: p0, p2: p3, p3, flat: true });
 const route = (...segments: Seg[]): Route => ({ segments, d: '', end: segments[segments.length - 1].p3 });
@@ -101,38 +99,7 @@ suite('edgeJumps: arc jumps over a crossing (bw-gkqm.3)', () => {
     assert.strictEqual(jumps.length, 0);
   });
 
-  suite('drawnSkeletons: jumps are computed only against what is drawn (bw-gkqm.4 stubs)', () => {
-    // 'v' is a cross-epic edge from card A (right edge at x=CARD_W) to card B (left edge x=600); its full
-    // route has a vertical at x=50 that crosses 'h' -- but that route is only drawn when expanded.
-    const cards = new Map<string, PlacedTile>([
-      ['A', { x: 0, y: 200 }],
-      ['B', { x: 600, y: 400 }],
-    ]);
-    const routes = new Map<string, Route>([
-      ['h>i', route(flat({ x: 0, y: 50 }, { x: 100, y: 50 }))],
-      ['A>B', route(flat({ x: 50, y: 0 }, { x: 50, y: 100 }))],
-    ]);
-    const edges = [
-      { from: 'h', to: 'i' },
-      { from: 'A', to: 'B' },
-    ];
-
-    test('a collapsed cross-epic edge contributes its two stubs, not its hidden full path: no jump', () => {
-      const drawn = drawnSkeletons(edges, routes, cards, (k) => k !== 'A>B');
-      assert.ok(!drawn.has('A>B'), 'the hidden full path is not drawn');
-      assert.deepStrictEqual(drawn.get('A>B#from')!.segments.map((s) => [s.p0, s.p3]), [[{ x: CARD_W, y: 200 + CARD_H / 2 }, { x: CARD_W + STUB_LEN, y: 200 + CARD_H / 2 }]]);
-      assert.deepStrictEqual(drawn.get('A>B#to')!.segments.map((s) => [s.p0, s.p3]), [[{ x: 600, y: 400 + CARD_H / 2 }, { x: 600 - STUB_LEN, y: 400 + CARD_H / 2 }]]);
-      assert.strictEqual(computeJumps(drawn).length, 0);
-    });
-
-    test('once expanded (hovered or on the selection path), its full path is drawn and the crossing jumps', () => {
-      const drawn = drawnSkeletons(edges, routes, cards, () => true);
-      assert.strictEqual(drawn.get('A>B'), routes.get('A>B'));
-      assert.deepStrictEqual(computeJumps(drawn).map((j) => j.keys), [['h>i']]);
-    });
-  });
-
-  test('pathWithJumps leaves an edge with no jumps on its own run exactly as routeEdge drew it', () => {
+  test('pathWithJumps leaves an edge with no jumps on its own run exactly as its route drew it', () => {
     const r = route(flat({ x: 0, y: 50 }, { x: 100, y: 50 }));
     r.d = 'M 0 50 L 100 50';
     assert.strictEqual(pathWithJumps('h', r, []), r.d);

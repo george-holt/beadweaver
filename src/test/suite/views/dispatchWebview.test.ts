@@ -7,7 +7,7 @@ import { h } from 'preact';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const render = require('preact-render-to-string') as (vnode: unknown) => string;
 import { PEEK_W, cardKeyAction, isInput, nextPeek, peekOnScreen, peekPlacement } from '../../../views/dispatchPeek';
-import { CARD_W, LANE_COLUMN_X } from '../../../views/dispatchGraphModel';
+import { CARD_W } from '../../../views/dispatchGraphModel';
 import { buildDispatchView } from '../../../views/dispatchPanelModel';
 import { deriveDispatch } from '../../../dispatch/model/dispatch';
 import { LIVE_SESSIONS, NOW, bead, syntheticIssues } from '../dispatch/model/fixture';
@@ -303,11 +303,11 @@ suite('the Dispatch graph: where Peek goes (bw-vczt.7, rev-4 §3)', () => {
     assert.deepStrictEqual(peekPlacement({ x: 2800, y: 300 }, canvas, 200), { side: 'left', x: 2444, y: 284 });
   });
 
-  test('the Ready, In flight and Next columns open Peek to the right of the card, the Later column to its left -- never over the card', () => {
-    for (const [n, x] of LANE_COLUMN_X.entries()) {
+  test('a card left of the switch opens Peek to its right, one past it to its left -- never over the card', () => {
+    for (const x of [32, 476, 1048, 1620, 2400]) {
       const p = peekPlacement({ x, y: 300 }, canvas, 200);
-      assert.strictEqual(p.side, n < 3 ? 'right' : 'left', `column ${n}`);
-      assert.ok(p.side === 'right' ? p.x >= x + CARD_W : p.x + PEEK_W <= x, `column ${n}: Peek clears the card`);
+      assert.strictEqual(p.side, x < 1120 ? 'right' : 'left', `card at x ${x}`);
+      assert.ok(p.side === 'right' ? p.x >= x + CARD_W : p.x + PEEK_W <= x, `card at x ${x}: Peek clears the card`);
     }
   });
 
@@ -677,18 +677,21 @@ suite('Dispatch header lockup (bw-ctkn.3: the small lockup, animated while any s
   });
 });
 
-suite("crossEpicStubs: the graph wires hover and the selection path into the cross-epic stub decision (bw-gkqm.4)", () => {
+suite("crossEpicStubs: the graph wires hover and the selection into the cross-epic stub decision (bw-gkqm.4, bw-pter)", () => {
   const tsx = () => fs.readFileSync(path.join(PAGE, 'graph.tsx'), 'utf8');
 
-  test('an edge renders its two end stubs, in place of the full path, only while crossEdgeExpanded (fed the live hovered id) says no', () => {
+  test('the Graph view draws its lines through the Dependencies view edge layer, never the retired lanes router (bw-pter)', () => {
     const src = tsx();
-    assert.match(src, /if \(!crossEdgeExpanded\(e, e\.from, e\.to, hovered\)\) \{/, 'the stub branch is gated on crossEdgeExpanded, fed the live hovered id');
-    const stubBranch = /if \(!crossEdgeExpanded\(e, e\.from, e\.to, hovered\)\) \{([\s\S]*?)\n\s*\}\n\s*const route/.exec(src)?.[1] ?? '';
-    assert.ok(stubBranch, 'premise: the stub branch body was extracted');
-    assert.match(stubBranch, /fromStub\(e\.from, layout\.cards\)/);
-    assert.match(stubBranch, /toStub\(e\.to, layout\.cards\)/);
-    assert.match(stubBranch, /e\.fromStubLabel/);
-    assert.match(stubBranch, /e\.toStubLabel/);
+    assert.match(src, /<DepBeadEdges\b/);
+    assert.match(src, /mod\.layoutGraphView\(/, 'laid out and routed by dependencyLayout.ts');
+    assert.doesNotMatch(src, /dispatchEdges|routeEdges|edgeJumps/);
+  });
+
+  test('a cross-epic edge draws in full only while an end is hovered or it is one of the selected bead\'s own lines', () => {
+    const src = tsx();
+    assert.match(src, /revealed=\{\(from, to\) => hovered === from \|\| hovered === to \|\| direct\(from, to\)\}/);
+    assert.match(src, /lit=\{direct\}/, 'a selection lights exactly its own lines');
+    assert.match(src, /const direct = \(from: string, to: string\): boolean => selected !== undefined && \(from === selected \|\| to === selected\);/);
   });
 
   test('hovered comes from the card pointer handlers already wired for the key shortcuts, not a new input', () => {

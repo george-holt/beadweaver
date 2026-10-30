@@ -16,8 +16,7 @@
  * an edge on hover adds its jumps and hiding it removes them.
  */
 import type { Pt } from './dependencyLayout';
-import type { Route, Seg } from './dispatchEdges';
-import { JUMP_R, Jump, computeJumps, pathWithJumps } from './edgeJumps';
+import { JUMP_R, Jump, Route, Seg, computeJumps, pathWithJumps } from './edgeJumps';
 
 export { JUMP_R };
 

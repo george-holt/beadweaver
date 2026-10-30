@@ -1,5 +1,5 @@
 /**
- * The rev-4 §2 spotlight, as a pure predicate (no DOM, no `vscode`): which cards, lanes, bands and edges
+ * The rev-4 §2 spotlight, as a pure predicate (no DOM, no `vscode`): which cards, epic boxes and edges
  * stay lit when a state group and/or an epic is spotlighted. The page dims whatever is not lit; nothing
  * here moves anything. Epic AND state combine.
  */
@@ -32,9 +32,6 @@ export const lit = (sp: Spotlight, t: Target): boolean => epicMatches(sp, t.lane
 
 /** A lane dims only for an epic spotlight; a state spotlight dims cards, not the lane around them. */
 export const laneLit = (sp: Spotlight, laneId: string): boolean => epicMatches(sp, laneId);
-
-/** The Needs planning band dims unless the state spotlight is plan or empty, and the epic matches. */
-export const bandLit = (sp: Spotlight, laneId: string): boolean => (sp.group === undefined || sp.group === 'plan') && epicMatches(sp, laneId);
 
 /** An edge whose two ends are not both lit drops back. */
 export const edgeLit = (sp: Spotlight, from: Target, to: Target): boolean => lit(sp, from) && lit(sp, to);

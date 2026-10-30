@@ -24,7 +24,8 @@ the user can choose a direction, or a combination, before anything is prototyped
   (Release ladder: 17 steps). On
   `bw-demo`, Release ladder puts all 18 beads in Later. Every line between them joins two cards in the same column,
   so the router loops each one out and back through the same two gutters
-  ([dispatchEdges.ts](../../src/views/dispatchEdges.ts), `backward()`). The loops merge into what looks like a box
+  (`dispatchEdges.ts`'s `backward()`, removed by bw-pter when the Graph view moved to this view's layout and
+  router: [dispatch-views.md](dispatch-views.md#the-graph-canvas-rev-4-bw-vczt4)). The loops merge into what looks like a box
   around the column: 49 overlapping line pairs in spike bw-zahq
   ([findings](../../scripts/spike/elk-layout/README.md)).
 - **Position repeats what the card already says.** Every card leads with a state icon and word, and the ledger bar and

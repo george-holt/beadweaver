@@ -1,12 +1,11 @@
 import * as assert from 'assert';
-import { bandLit, edgeLit, isActive, laneLit, lit, shownGroup, togglePin } from '../../../views/dispatchSpotlight';
+import { edgeLit, isActive, laneLit, lit, shownGroup, togglePin } from '../../../views/dispatchSpotlight';
 
 suite('dispatchSpotlight: the rev-4 spotlight predicate (bw-vczt.6)', () => {
   test('no spotlight lights everything and is not active', () => {
     assert.strictEqual(isActive({}), false);
     assert.strictEqual(lit({}, { laneId: 'e1', group: 'ready' }), true);
     assert.strictEqual(laneLit({}, 'e1'), true);
-    assert.strictEqual(bandLit({}, 'e1'), true);
   });
 
   test('a state spotlight lights only that group, in every lane', () => {
@@ -32,15 +31,6 @@ suite('dispatchSpotlight: the rev-4 spotlight predicate (bw-vczt.6)', () => {
     assert.strictEqual(lit(sp, { laneId: 'e1', group: 'ready' }), true);
     assert.strictEqual(lit(sp, { laneId: 'e1', group: 'you' }), false);
     assert.strictEqual(lit(sp, { laneId: 'e2', group: 'ready' }), false);
-  });
-
-  test('the Needs planning band dims unless the state is plan or empty and the epic matches', () => {
-    assert.strictEqual(bandLit({ group: 'plan' }, 'e1'), true);
-    assert.strictEqual(bandLit({ group: 'ready' }, 'e1'), false);
-    assert.strictEqual(bandLit({ epic: 'e1' }, 'e1'), true);
-    assert.strictEqual(bandLit({ epic: 'e1' }, 'e2'), false);
-    assert.strictEqual(bandLit({ epic: 'e1', group: 'plan' }, 'e2'), false);
-    assert.strictEqual(bandLit({ epic: 'e1', group: 'plan' }, 'e1'), true);
   });
 
   test('an edge is lit only when both ends are lit', () => {

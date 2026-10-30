@@ -1,32 +1,32 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { contextProps } from '../../src/views/beadContext';
-import type { Camera, GraphDirection, LaneCard, LaneHeadFacts, LanesView } from '../../src/views/dispatchGraphModel';
+import type { Camera, GraphDirection, LaneCard, LaneHeadFacts, LanesView, PlacedTile } from '../../src/views/dispatchGraphModel';
 import type { BeadColumn, EpicRow, GraphScope } from '../../src/views/dispatchPanelModel';
-import { fromStub, routeEdges, toStub } from '../../src/views/dispatchEdges';
-import { JUMP_R, computeJumps, drawnSkeletons, pathWithJumps } from '../../src/views/edgeJumps';
-import { type Spotlight, type Target, bandLit, edgeLit, laneLit, lit } from '../../src/views/dispatchSpotlight';
+import type { Box, GraphViewLayout, LayoutEdge } from '../../src/views/dependencyLayout';
+import { type FoldedChain, foldChains } from '../../src/views/chainFold';
+import { type Spotlight, type Target, edgeLit, laneLit, lit } from '../../src/views/dispatchSpotlight';
 import { type PeekEvent, cardKeyAction, isInput, nextPeek, peekOnScreen, peekPlacement } from '../../src/views/dispatchPeek';
 import { type FailureMap, NO_FAILURE, NO_PENDING, type PendingEntry, type PendingMap } from '../../src/views/pendingSling';
 import { Peek } from './components';
+import { DepBeadEdges } from './depBeadEdges';
+import { loadDependencyLayout } from './dependencyLayoutLoader';
 import { BeadweaverMark } from '../shared/BeadweaverMark';
 import {
   ACTIVITY_GLYPH_ICON,
   CARD_H,
   CARD_W,
-  COLUMN_HEADER_Y,
+  GROUP_HEAD_X,
+  GROUP_HEAD_Y,
   IDLE_CAMERA,
-  LANE_COLUMN_X,
   MAX_SCALE,
   MIN_SCALE,
   NEEDLE_PERIOD_MS,
   type TickerState,
   ageStamp,
-  crossEdgeExpanded,
   fitCamera,
-  laneInputs,
+  graphLayoutInputs,
   laneMeta,
-  layoutLanes,
   neighborTile,
   onScreen,
   phaseDelayMs,
@@ -55,13 +55,23 @@ export interface Reveal {
 
 const ZOOM_STEP = 0.0015;
 
-/** rev-4 §2 column headers: a name, then what it means. */
-const COLUMNS = [
-  { name: 'Ready', sub: 'can start' },
-  { name: 'In flight', sub: 'now' },
-  { name: 'Next', sub: 'blocked by 1 step' },
-  { name: 'Later', sub: '2+ steps' },
-];
+/** The rendered width of a group header (`LaneHead`, same `.lane-head` markup and CSS), measured off-screen inside
+ * `host` so it inherits the same font; the layout then sizes the group box to fit it (bw-uczr.15). Shared with the
+ * Dependencies view's beads level (depGraph.tsx). */
+export function headWidthOf(host: HTMLElement | null, title: string, meta: string): number {
+  const probe = document.createElement('h3');
+  probe.className = 'lane-head';
+  probe.style.visibility = 'hidden';
+  const b = document.createElement('b');
+  b.textContent = title;
+  const span = document.createElement('span');
+  span.textContent = meta;
+  probe.append(b, ' ', span);
+  (host ?? document.body).appendChild(probe);
+  const w = probe.getBoundingClientRect().width;
+  probe.remove();
+  return w;
+}
 
 /** rev-4 §4: every breathing card shares one phase, so the delay is -(epoch % period), taken once when the page loads. */
 const BREATHE_PERIOD_MS = 5000;
@@ -90,6 +100,32 @@ export function LaneHead({ title, facts, epicId, style }: { title: string; facts
     <h3 class="lane-head" style={style}>
       <b>{title}</b> <span>{laneMeta(facts)}</span>
     </h3>
+  );
+}
+
+/** A folded run of 4+ beads (bw-uczr.6): "N steps · a -> b", opening the chain back into its own member
+ * beads on click. Dashed, like the Other box, so a glance at the border -- not just the text -- already
+ * says "this hides something"; the full span is also the title/aria-label, since the card is too small to
+ * spell it out in full. Hovering it (bw-gkqm.5) reveals the full path of any cross-epic edge attached to it.
+ * Drawn by both the Dependencies view's beads level and, since bw-pter, the Graph view. */
+export function ChainNodeView({ node, data, onExpand, onHover }: { node: Box; data: FoldedChain; onExpand: () => void; onHover: (id: string | undefined) => void }) {
+  const span = `${shortId(data.from)} → ${shortId(data.to)}`;
+  const title = `${data.steps} steps · ${span} (opens on click)`;
+  return (
+    <button
+      type="button"
+      class="dep-bead dep-chain"
+      style={{ left: `${node.x}px`, top: `${node.y}px`, width: `${node.w}px`, height: `${node.h}px` }}
+      title={title}
+      aria-label={title}
+      onClick={onExpand}
+      onPointerEnter={() => onHover(data.id)}
+      onPointerLeave={() => onHover(undefined)}
+    >
+      <span class="codicon codicon-list-ordered" aria-hidden="true" />
+      <span class="bid">{data.steps} steps</span>
+      <span class="word">{span}</span>
+    </button>
   );
 }
 
@@ -244,8 +280,9 @@ export function Card({
 }
 
 /**
- * The all-epic canvas (rev-4 §2): a lane per epic, four depth columns, a Needs planning band under each
- * lane. A scrolling viewport fitted to the width (bw-gptn): the wheel scrolls, Ctrl+wheel zooms at the pointer, drag
+ * The all-epic canvas (bw-pter): one box per epic, packed side by side, each holding its beads with a dependency
+ * laid out as the Dependencies view lays them out, then the rest in a grid; a card's state is its own icon and
+ * word, not its column. A scrolling viewport fitted to the width (bw-gptn): the wheel scrolls, Ctrl+wheel zooms at the pointer, drag
  * pans, Fit resets. Cards are a roving
  * tabindex: arrow keys move which one has it (`neighborTile`, pure geometry on the layout), Enter/Space
  * select (native `<button>` behaviour), Escape blurs back to the page.
@@ -342,18 +379,45 @@ function Canvas({
     return () => watch.disconnect();
   }, []);
 
-  const layout = layoutLanes(laneInputs(lanes, showDone));
-  // Routing samples every hop against every card, so it runs when the graph or the layout changes, not on each pan/zoom frame.
-  // Routed together, not per edge (bw-gkqm.3): a joint lane assignment needs every sibling edge's own line to steer clear of.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const routes = useMemo(() => routeEdges(lanes.edges, layout.cards), [lanes, showDone]);
-  // Arc jumps (bw-gkqm.3): computed against what is drawn -- a collapsed cross-epic edge's stubs, never its hidden
-  // full path (bw-gkqm.4) -- so they follow hover as cross-epic edges expand and collapse.
-  const jumps = useMemo(() => {
-    const byKey = new Map(lanes.edges.map((e) => [`${e.from}>${e.to}`, e]));
-    return computeJumps(drawnSkeletons(lanes.edges, routes, layout.cards, (k) => crossEdgeExpanded(byKey.get(k)!, byKey.get(k)!.from, byKey.get(k)!.to, hovered)));
+  // The layout and every line through the Dependencies view's router (bw-pter), in graph space: computed when the
+  // graph's structure changes (which beads, which lines, a header's text), never per selection, hover, pan or zoom,
+  // so the camera can never move a line. elkjs is its own chunk, loaded on first use.
+  // Long one-blocker-one-dependent runs fold into one "N steps" node, as the Dependencies view folds them (bw-pter,
+  // human: one 18-step chain otherwise made the canvas ~8,700px wide); a selected bead, one that needs you, or a done
+  // one (the Dependencies view folds open beads only) never folds.
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const unfolded = graphLayoutInputs(lanes, showDone);
+  const keep = new Set(lanes.lanes.flatMap((l) => [...l.columns.flat(), ...l.plan, ...l.doneCards]).filter((c) => c.selected || c.group === 'you' || c.done).map((c) => c.id));
+  const folded = foldChains(unfolded.beads, unfolded.edges, { neverFold: (id) => keep.has(id), expanded });
+  const inputs = { groups: unfolded.groups, beads: folded.beads, edges: folded.edges };
+  const chainAt = new Map(folded.chains.map((c): [string, FoldedChain] => [c.id, c]));
+  const structure = JSON.stringify([inputs, lanes.lanes.map((l) => laneMeta(l))]);
+  // Tagged with the structure it was laid out for: until the next layout arrives, an older one is never drawn
+  // against the newer cards (its lines would name beads no longer on the canvas).
+  const [placed, setPlaced] = useState<{ structure: string; layout: GraphViewLayout<LayoutEdge> } | 'error' | undefined>(undefined);
+  useEffect(() => {
+    let cancelled = false;
+    const measured = inputs.groups.map((g) => {
+      const lane = lanes.lanes.find((l) => l.id === g.id)!;
+      return { ...g, headWidth: headWidthOf(viewportRef.current, lane.title, laneMeta(lane)) };
+    });
+    loadDependencyLayout()
+      .then((mod) => mod.layoutGraphView(measured, inputs.beads, inputs.edges))
+      .then((layout) => !cancelled && setPlaced({ structure, layout }))
+      .catch(() => !cancelled && setPlaced('error'));
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routes, hovered]);
+  }, [structure]);
+  const routed = typeof placed === 'object' && placed.structure === structure ? placed.layout : undefined;
+  // What the camera, the arrow keys and Peek place against: the canvas size and each card's top-left.
+  const layout = useMemo(
+    // A folded chain is no card: the arrow keys and Peek skip it.
+    () => ({ width: routed?.width ?? 0, height: routed?.height ?? 0, cards: new Map<string, PlacedTile>((routed?.nodes ?? []).filter((n) => !chainAt.has(n.id)).map((n) => [n.id, { x: n.x, y: n.y }])) }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [routed],
+  );
   const cards = new Map<string, LaneCard>();
   const targets = new Map<string, Target>();
   for (const l of lanes.lanes) {
@@ -361,6 +425,13 @@ function Canvas({
       cards.set(c.id, c);
       targets.set(c.id, { laneId: l.id, group: c.group });
     });
+  }
+  // A folded chain lights and dims with its first bead, in its own epic.
+  for (const c of folded.chains) {
+    const first = targets.get(c.from);
+    if (first) {
+      targets.set(c.id, first);
+    }
   }
   const hasActivity = [...cards.values()].some((c) => c.activity !== undefined);
   const [now, setNow] = useState(() => Date.now());
@@ -375,9 +446,15 @@ function Canvas({
     return () => window.clearInterval(id);
   }, [hasActivity]);
   const selected = [...cards.values()].find((c) => c.selected)?.id;
+  // A selection lights exactly the selected bead's own lines (bw-pter, as the Dependencies view does since bw-trds.3).
+  const direct = (from: string, to: string): boolean => selected !== undefined && (from === selected || to === selected);
+  const criticalEdges = new Set(lanes.edges.filter((e) => e.onCriticalPath).map((e) => `${e.from}>${e.to}`));
+  const laneTitle = new Map(lanes.lanes.map((l) => [l.id, l.title]));
   // Falls back to the first card when nothing has roving focus yet, or the focused id no longer exists.
-  const effectiveFocus = focusedId !== undefined && cards.has(focusedId) ? focusedId : layout.lanes.length > 0 ? firstCard(layout.cards) : undefined;
+  const effectiveFocus = focusedId !== undefined && layout.cards.has(focusedId) ? focusedId : firstCard(layout.cards);
   const scope = scopeId !== undefined ? `hop:${scopeId}` : lanes.lanes.length === 1 ? lanes.lanes[0].id : '';
+  // A new scope starts with every long chain folded again.
+  useEffect(() => setExpanded(new Set()), [scope]);
 
   const [, rerender] = useState(0);
   /** The page's scrolling pane: it scrolls the graph box vertically. */
@@ -439,7 +516,7 @@ function Canvas({
       placeCam(fitCamera(layout, size.w, window.innerHeight));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope, layout.height, size.w, showDone]);
+  }, [scope, layout.width, layout.height, size.w, showDone]);
 
   // A new scope, and Fit, start at the top-left.
   useEffect(() => {
@@ -652,68 +729,41 @@ function Canvas({
           onPointerUp={onPointerUp}
           onPointerLeave={endDrag}
         >
-          {size.w > 0 && (
+          {!routed && placed !== 'error' && <p class="note">Laying out the beads…</p>}
+          {placed === 'error' && <p class="note">Could not load the graph layout.</p>}
+          {size.w > 0 && routed && (
             <div class="canvas-scroll" style={{ width: `${content.width}px`, height: `${content.height}px` }}>
               <div class="canvas-surface" style={{ width: `${layout.width}px`, height: `${layout.height}px`, transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})` }}>
-                {COLUMNS.map((col, n) => (
-                  <h3 key={col.name} class="col-head" style={{ left: `${LANE_COLUMN_X[n]}px`, top: `${COLUMN_HEADER_Y}px` }}>
-                    <b>{col.name}</b> <span>{col.sub}</span>
-                  </h3>
-                ))}
-                {layout.lanes.map((pl) => {
-                  const lane = lanes.lanes.find((l) => l.id === pl.id)!;
+                {routed.groups.map((box) => {
+                  const lane = lanes.lanes.find((l) => l.id === box.id);
                   return (
-                    <section key={pl.id} class={`lane${laneLit(spotlight, pl.id) ? '' : ' dim'}`} style={{ top: `${pl.y}px`, height: `${pl.height}px` }} aria-label={lane.title}>
-                      <LaneHead title={lane.title} facts={lane} epicId={lane.epicId} />
-                      {pl.band && (
-                        <div class={`band${bandLit(spotlight, pl.id) ? '' : ' dim'}`} style={{ left: `${pl.band.x}px`, top: `${pl.band.y - pl.y}px`, width: `${pl.band.width}px`, height: `${pl.band.height}px` }}>
-                          <span class="band-head">
-                            <span class="codicon codicon-checklist" aria-hidden="true" /> <b>Needs planning</b> <span>{lane.plan.length}</span>
-                          </span>
-                        </div>
-                      )}
-                    </section>
+                    lane && (
+                      <section key={box.id} class={`lane${laneLit(spotlight, box.id) ? '' : ' dim'}`} style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }} aria-label={lane.title}>
+                        <LaneHead title={lane.title} facts={lane} epicId={lane.epicId} style={{ left: `${GROUP_HEAD_X}px`, top: `${GROUP_HEAD_Y}px` }} />
+                      </section>
+                    )
                   );
                 })}
-                <svg class="edges" width={layout.width} height={layout.height} aria-hidden="true">
-                  {/* Two passes: the selection path (transitive blockers and dependents) is drawn after, so on top of, the default edges. */}
-                  {[false, true].flatMap((onTop) =>
-                    lanes.edges.flatMap((e) => {
-                      const from = layout.cards.get(e.from);
-                      const to = layout.cards.get(e.to);
-                      if (!from || !to || (!showDone && (cards.get(e.from)?.done || cards.get(e.to)?.done)) || (e.onPath || e.onDownstream) !== onTop) {
-                        return [];
-                      }
-                      const key = `${e.from}>${e.to}`;
-                      const dim = !edgeLit(spotlight, targets.get(e.from)!, targets.get(e.to)!) ? ' dim' : '';
-                      // At rest, a cross-epic edge is a labelled stub at each end; hovering either end, or the edge
-                      // being on the selection path (already true here when onTop), draws its full path instead.
-                      if (!crossEdgeExpanded(e, e.from, e.to, hovered)) {
-                        const fs = fromStub(e.from, layout.cards);
-                        const ts = toStub(e.to, layout.cards);
-                        return [
-                          <path key={`${e.from}>${e.to}.fs`} class={`edge cross stub${dim}`} d={fs.d} />,
-                          <path key={`${e.from}>${e.to}.ts`} class={`edge cross stub${dim}`} d={ts.d} />,
-                          <text key={`${e.from}>${e.to}.fsl`} class={`edge-label${dim}`} x={fs.label.x} y={fs.label.y - 5}>
-                            → {e.fromStubLabel}
-                          </text>,
-                          <text key={`${e.from}>${e.to}.tsl`} class={`edge-label end${dim}`} x={ts.label.x} y={ts.label.y - 5}>
-                            → {e.toStubLabel}
-                          </text>,
-                        ];
-                      }
-                      const route = routes.get(key)!;
-                      const cls = `edge${e.cross ? ' cross' : ''}${e.onPath ? ' on-path' : ''}${e.onDownstream ? ' on-downstream' : ''}${showCritical && e.onCriticalPath ? ' critical' : ''}${dim}`;
-                      // Jumps are omitted once the zoom would draw them under 3 screen px (bw-gkqm.3 AC4).
-                      const d = cam.scale * JUMP_R >= 3 ? pathWithJumps(key, route, jumps) : route.d;
-                      return [
-                        <path key={key} class={cls} d={d} />,
-                        <circle key={`${key}.dot`} class={`dot${e.onPath ? ' on-path' : ''}${e.onDownstream ? ' on-downstream' : ''}${dim}`} cx={route.end.x} cy={route.end.y} r={3} />,
-                      ];
-                    }),
-                  )}
+                {/* The Dependencies view's own edge layer (bw-pter): routed in-epic lines with shared stems and one
+                    arrowhead per bead, cross-epic lines as a labelled stub at each end until hovered or selected. */}
+                <svg class="edges dep-edges" width={layout.width} height={layout.height} aria-hidden="true">
+                  <DepBeadEdges
+                    edges={routed.edges}
+                    groupBoxes={routed.groups}
+                    groupOf={(id) => targets.get(id)?.laneId}
+                    routes={routed.routes}
+                    dim={(from, to) => !edgeLit(spotlight, targets.get(from)!, targets.get(to)!) || (selected !== undefined && !direct(from, to))}
+                    lit={direct}
+                    critical={(from, to) => showCritical && criticalEdges.has(`${from}>${to}`)}
+                    revealed={(from, to) => hovered === from || hovered === to || direct(from, to)}
+                    labelOf={(id) => `${chainAt.has(id) ? `${chainAt.get(id)!.steps} steps` : shortId(id)} · ${laneTitle.get(targets.get(id)?.laneId ?? '') ?? ''}`}
+                  />
                 </svg>
-                {[...cards.values()].map((c) => (
+                {routed.nodes.map((node) => {
+                  const chain = chainAt.get(node.id);
+                  return chain && <ChainNodeView key={node.id} node={node} data={chain} onExpand={() => setExpanded(new Set([...expanded, chain.id]))} onHover={setHovered} />;
+                })}
+                {[...cards.values()].filter((c) => layout.cards.has(c.id)).map((c) => (
                   <Card
                     key={c.id}
                     c={c}

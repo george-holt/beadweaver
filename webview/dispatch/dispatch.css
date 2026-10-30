@@ -1116,6 +1116,9 @@ main.graph {
 .tree-frame {
   position: relative;
   flex: 1;
+  /* The viewport fills it (bw-pter): packed epic boxes can make the canvas shorter than the epic list beside it. */
+  display: flex;
+  flex-direction: column;
   min-height: 320px;
   overflow: hidden;
   border: 1px solid var(--bd);
@@ -1125,6 +1128,7 @@ main.graph {
 
 /* bw-gptn: as tall as the whole scaled graph, so the pane scrolls it; scrolls itself only sideways, zoomed in. */
 .tree-viewport {
+  flex: 1 0 auto;
   overflow-x: auto;
   overflow-y: hidden;
   touch-action: none;
@@ -1156,29 +1160,27 @@ main.graph {
 }
 
 .col-head b,
-.lane-head b,
-.band-head b {
+.lane-head b {
   font-weight: var(--fw-semibold);
 }
 
 .col-head span,
-.lane-head span,
-.band-head > span:last-child {
+.lane-head span {
   color: var(--mut);
 }
 
+/* An epic's box on the Graph view's canvas (bw-pter), the same dashed box as the Dependencies view's beads level. */
 .lane {
   position: absolute;
-  left: 0;
-  right: 0;
-  border-top: 1px solid var(--bd);
+  border: 1px dashed var(--bd2);
+  border-radius: var(--r-card);
 }
 
-/* Offsets at the canvas's GRAPH_SCALE (2x rev-4's, bw-hgdz), so the head sits over the Ready column's left edge. */
+/* Placed by inline style from GROUP_HEAD_X/Y; these are the same offsets at the canvas's GRAPH_SCALE (bw-hgdz). */
 .lane-head {
   position: absolute;
-  top: 20px;
-  left: 32px;
+  top: 16px;
+  left: 20px;
   margin: 0;
   font-size: var(--fs-body);
   font-weight: var(--fw-regular);
@@ -1190,79 +1192,11 @@ main.graph {
   font-size: var(--fs-meta);
 }
 
-.band {
-  position: absolute;
-  border: 1px dashed var(--bd2);
-  border-radius: var(--r-band);
-}
-
-.band-head {
-  position: absolute;
-  top: 16px;
-  left: 24px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-meta);
-}
-
 .edges {
   position: absolute;
   inset: 0 auto auto 0;
   pointer-events: none;
   overflow: visible;
-}
-
-.edge {
-  fill: none;
-  stroke: var(--edge);
-  stroke-width: 1.25;
-}
-
-.edge.cross {
-  stroke-dasharray: 5 4;
-}
-
-.edge.on-path,
-.edge.on-downstream {
-  stroke: var(--fg);
-  stroke-width: 2;
-}
-
-.edge.critical {
-  stroke: var(--critical);
-  stroke-width: 3;
-}
-
-/* Cross-epic stubs at rest (bw-gkqm.4): a short run at each end, naming the other end instead of drawing the
-   full path through every lane in between. */
-.edge.stub {
-  stroke-linecap: round;
-}
-
-.edge-label {
-  fill: var(--mut);
-  font-size: var(--fs-meta);
-  paint-order: stroke;
-  stroke: var(--canvas);
-  stroke-width: 3px;
-}
-
-.edge-label.end {
-  text-anchor: end;
-}
-
-.edge-label.dim {
-  opacity: 0.2;
-}
-
-.dot {
-  fill: var(--edge);
-}
-
-.dot.on-path,
-.dot.on-downstream {
-  fill: var(--fg);
 }
 
 /* Attention weight (rev-4 §1), shared by cards and legend chips. Hue says whose move it is, never alone:
@@ -1729,23 +1663,16 @@ main.graph {
 /* Spotlight (rev-4 §2): what is outside it drops to .25 (edges .2) and never moves. */
 
 .card.dim,
-.lane.dim,
-.band.dim {
+.lane.dim {
   opacity: 0.25;
-}
-
-.edge.dim,
-.dot.dim {
-  opacity: 0.2;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .card,
   .lane,
-  .band,
-  .edge,
-  .edge-label,
-  .dot,
+  .dep-edge,
+  .dep-arrow,
+  .dep-junction,
   .state-bar .seg,
   .epic-row {
     transition: opacity 0.2s;

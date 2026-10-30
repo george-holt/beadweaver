@@ -26,11 +26,9 @@ const LONG_SETTLE = 4000;
 /** The complex seed's 24-bead chain epic, 6 of them closed: good coverage for Show-done's closed-closed edges. */
 const EPIC_ID = 'demo-rel';
 const RECT_TOLERANCE = 2;
-/** rev-4 §2 "Canvas geometry" at bw-hgdz's 2x (dispatchGraphModel.ts GRAPH_SCALE): column x of Ready, In flight, Next, Later; card size; canvas width. */
-const COLUMN_X = [32, 476, 1048, 1620];
+/** The card at bw-hgdz's 2x (dispatchGraphModel.ts GRAPH_SCALE). The canvas is as wide as its packing (bw-pter). */
 const CARD_W = 416;
 const CARD_H = 132;
-const CANVAS_W = 2048;
 
 function ensureDir(): void {
   fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
@@ -89,8 +87,12 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
 
   const driver = () => VSBrowser.instance.driver;
   const surfaceRect = async (): Promise<Rect> => rectOf(await view.findWebElement(By.css('.canvas-surface')));
-  /** Screen scale of the canvas surface: its on-screen width over its CANVAS_W CSS px. */
-  const scaleNow = async (): Promise<number> => (await surfaceRect()).width / CANVAS_W;
+  /** The canvas surface's own (unscaled) CSS width: the layout's, set inline. */
+  const canvasW = async (): Promise<number> => driver().executeScript<number>("return document.querySelector('.canvas-surface').offsetWidth");
+  /** Screen scale of the canvas surface: its on-screen width over its own CSS width. */
+  const scaleNow = async (): Promise<number> => (await surfaceRect()).width / (await canvasW());
+  /** Every drawn line's path data, in document order. */
+  const edgePaths = async (): Promise<string[]> => driver().executeScript<string[]>("return [...document.querySelectorAll('path.dep-edge')].map((p) => p.getAttribute('d'))");
   /** What of the graph is on screen: the graph box, inside the pane's scroll area, below the frozen graph header (bw-gptn). */
   const visibleRect = async (): Promise<Rect> =>
     driver().executeScript<Rect>(`
@@ -113,7 +115,7 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
       for (let y = bottom - 8; y > top + 8; y -= 12)
         for (let x = left + 4; x < right; x += 12) {
           const e = document.elementFromPoint(x, y);
-          if (e && vp.contains(e) && !e.closest('.card, .lane-head, .band')) return { dx: Math.round(x - cx), dy: Math.round(y - cy) };
+          if (e && vp.contains(e) && !e.closest('.card, .lane-head')) return { dx: Math.round(x - cx), dy: Math.round(y - cy) };
         }
       return null;`);
   /** A scripted Ctrl+wheel up at a client point: the graph's own handler zooms on it, trusted or not. */
@@ -261,8 +263,10 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     // The segments' counts add up to the open beads drawn on the canvas, each exactly once.
     const counts = segLabels.map((al) => Number((al ?? "").split(' ')[0]));
     const total = counts.reduce((a, b) => a + b, 0);
+    // A folded chain (bw-pter) stands for its member beads: "N steps".
     const drawn = await view.findWebElements(By.css('.card:not(.state-closed)'));
-    assert.strictEqual(drawn.length, total, `${drawn.length} cards on the canvas, the segments count ${total}`);
+    const folded = await driver().executeScript<number>("return [...document.querySelectorAll('main.graph .dep-chain')].reduce((n, c) => n + (parseInt(c.getAttribute('aria-label'), 10) || 0), 0)");
+    assert.strictEqual(drawn.length + folded, total, `${drawn.length} cards and ${folded} folded beads on the canvas, the segments count ${total}`);
     const ids = await Promise.all(drawn.map(async (c) => (await c.getAttribute('aria-label')) ?? ''));
     assert.strictEqual(new Set(ids).size, ids.length, 'no bead is drawn twice');
   });
@@ -277,53 +281,110 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.ok(gap >= -(RECT_TOLERANCE + 6), `canvas bottom is ${gap}px from the epic list bottom`);
   });
 
-  test('geometry: cards are 416x132 (2x rev-4) at the 2x column x; lanes in epic order, then No epic', async function () {
-    const surface = await surfaceRect();
-    const s = surface.width / CANVAS_W;
+  test('geometry (bw-pter): cards are 416x132, each inside its own epic box; boxes in epic order, then No epic, packed side by side; no status columns or band', async function () {
+    const s = await scaleNow();
+    const boxes = await view.findWebElements(By.css('section.lane'));
+    const boxRects = await Promise.all(boxes.map(rectOf));
     const cards = await view.findWebElements(By.css('.card'));
     assert.ok(cards.length > 20, `the complex seed draws many cards, found ${cards.length}`);
-    let ready = 0;
-    let flight = 0;
     for (const card of cards.slice(0, 80)) {
       const r = await rectOf(card);
       assert.ok(Math.abs(r.width - CARD_W * s) < 1.5 && Math.abs(r.height - CARD_H * s) < 1.5, `card is ${CARD_W}x${CARD_H} at scale ${s}`);
-      const x = (r.x - surface.x) / s;
-      assert.ok(COLUMN_X.some((cx) => Math.abs(x - cx) < 1.5), `card x ${x.toFixed(1)} is one of ${COLUMN_X}`);
-      const cls = (await card.getAttribute('class')) ?? '';
-      if (cls.includes('grp-ready') && !cls.includes('grp-plan')) {
-        // A ready card sits in the Ready column unless it is in a band (bands hold gated and draft only).
-        assert.ok(Math.abs(x - COLUMN_X[0]) < 1.5, `a Ready card is in the Ready column, x=${x}`);
-        ready++;
-      }
-      if (cls.includes('grp-system')) {
-        assert.ok(Math.abs(x - COLUMN_X[1]) < 1.5, `a System working card is in the In flight column, x=${x}`);
-        flight++;
-      }
+      assert.ok(boxRects.some((b) => within(r, b)), `card ${await card.getAttribute('data-id')} sits inside an epic box`);
     }
-    assert.ok(ready > 0 && flight >= 0, 'saw Ready cards');
     const lanes = await laneIds();
     assert.ok(lanes.length >= 3, `lanes: ${lanes}`);
-    assert.strictEqual(lanes[lanes.length - 1], 'No epic', `No epic is the last lane: ${lanes}`);
-    const heads = await view.findWebElements(By.css('.col-head'));
-    const headTexts = await Promise.all(heads.map((h) => h.getText()));
-    assert.deepStrictEqual(
-      headTexts.map((t) => t.split(/\s+/)[0]),
-      ['Ready', 'In', 'Next', 'Later'],
-    );
+    assert.strictEqual(lanes[lanes.length - 1], 'No epic', `No epic is the last box: ${lanes}`);
+    assert.ok(new Set(boxRects.map((b) => Math.round(b.y))).size < boxRects.length, 'at least two epic boxes share a shelf: no full-width row per epic');
+    for (const gone of ['.col-head', '.band']) {
+      assert.strictEqual((await view.findWebElements(By.css(`main.graph ${gone}`))).length, 0, `${gone} is gone`);
+    }
+    assert.ok((await view.findWebElements(By.css('.card.grp-plan'))).length > 0, 'gated and draft beads are still drawn, in their epic box');
+    await screenshot('02-packed-epic-boxes');
   });
 
-  test('a Needs planning band holds gated and draft beads in the same column x', async function () {
-    const bands = await view.findWebElements(By.css('.band'));
-    assert.ok(bands.length > 0, 'the complex seed has gated and draft beads, so at least one lane has a band');
-    const plan = await view.findWebElements(By.css('.card.grp-plan'));
-    assert.ok(plan.length > 0, 'band cards exist');
-    const surface = await surfaceRect();
-    const s = surface.width / CANVAS_W;
-    for (const card of plan.slice(0, 20)) {
-      const x = ((await rectOf(card)).x - surface.x) / s;
-      assert.ok(COLUMN_X.some((cx) => Math.abs(x - cx) < 1.5), `band card x ${x.toFixed(1)} is a column x`);
+  test('lines (bw-pter): drawn by the Dependencies view edge layer, an arrowhead into each waiting bead; pan and zoom never change a path', async function () {
+    assert.ok((await view.findWebElements(By.css('main.graph g.dep-edge-group.routed path.dep-edge'))).length > 0, 'routed in-epic lines');
+    assert.ok((await view.findWebElements(By.css('main.graph polygon.dep-arrow'))).length > 0, 'with arrowheads');
+    assert.ok((await view.findWebElements(By.css('main.graph g.dep-edge-group.stub'))).length > 0, 'cross-epic lines are stubs at rest');
+    const before = await edgePaths();
+    const viewport = await view.findWebElement(By.css('.tree-viewport'));
+    const shown = await visibleRect();
+    const scale = await scaleNow();
+    await ctrlWheel(viewport, shown.x + shown.width / 2, shown.y + shown.height / 2);
+    await sleep(SETTLE);
+    assert.ok((await scaleNow()) > scale + 0.01, 'Ctrl+wheel zoomed');
+    assert.deepStrictEqual(await edgePaths(), before, 'every path is identical after the zoom (graph-space geometry)');
+    await (await view.findWebElement(By.css('.graph-head .fit'))).click();
+    await sleep(SETTLE);
+    assert.deepStrictEqual(await edgePaths(), before, 'and after Fit');
+  });
+
+  /**
+   * bw-pter AC3: one fan-in, drawn in the Graph view and in the Dependencies view's beads level, side by side
+   * (docs/demos/bw-pter/fan-in-side-by-side.png): the same router and options, so the same shared stem, junction dot
+   * and single arrowhead. Each half is the region left of the waiting bead's card, cropped from a full screenshot.
+   */
+  test('same look (bw-pter): one fan-in in the Graph view and the Dependencies view, side by side', async function () {
+    const DEMO_DIR = path.resolve(__dirname, '../../docs/demos/bw-pter');
+    fs.mkdirSync(DEMO_DIR, { recursive: true });
+    // eslint-disable-next-line @typescript-eslint/no-var-requires, @typescript-eslint/no-explicit-any
+    const sharp = require('sharp') as any;
+    const target = await driver().executeScript<string | null>("return document.querySelector('main.graph circle.dep-junction')?.getAttribute('data-to') ?? null");
+    assert.ok(target, 'the complex seed has an in-epic fan-in in the Graph view');
+    /** The waiting card centred on screen, then the screenshot cropped to it and the stem's run in from its left. */
+    const crop = async (scope: string): Promise<{ png: Buffer; offset: { x: number; y: number } }> => {
+      const card = await driver().wait(until.elementLocated(By.css(`${scope} .card[data-id="${target}"]`)), 20_000);
+      await driver().executeScript("arguments[0].scrollIntoView({ block: 'center', inline: 'center' })", card);
+      await sleep(SETTLE);
+      const r = await rectOf(card);
+      const j = await driver().executeScript<{ x: number; y: number }>(
+        `const b = document.querySelector('${scope} circle.dep-junction[data-to="${target}"]').getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 };`,
+      );
+      // The frame's own body, so the shot and the rects share the frame's coordinates (no frame switching mid-suite).
+      const body = await view.findWebElement(By.css('body'));
+      const b = await rectOf(body);
+      const shot = Buffer.from(await body.takeScreenshot(), 'base64');
+      const meta = await sharp(shot).metadata();
+      const px = meta.width! / b.width;
+      const left = Math.max(0, Math.round((r.x - b.x - r.width * 1.6) * px));
+      const top = Math.max(0, Math.round((r.y - b.y - r.height * 1.2) * px));
+      const width = Math.min(meta.width! - left, Math.round(r.width * 2.8 * px));
+      const height = Math.min(meta.height! - top, Math.round(r.height * 3.4 * px));
+      const png = await sharp(shot).extract({ left, top, width, height }).png().toBuffer();
+      return { png, offset: { x: (j.x - r.x) / (r.width / CARD_W), y: (j.y - r.y) / (r.height / CARD_H) } };
+    };
+    // Zoom the Graph to at least 1x first (its Fit can be well under), so its half is as sharp as the Dependencies'.
+    for (let n = 0; n < 6 && (await scaleNow()) < 0.99; n++) {
+      const shown = await visibleRect();
+      await ctrlWheel(await view.findWebElement(By.css('.tree-viewport')), shown.x + shown.width / 2, shown.y + shown.height / 2);
+      await sleep(500);
     }
-    await screenshot('02-needs-planning-band');
+    const graph = await crop('main.graph');
+    await (await view.findWebElement(By.xpath(".//div[@class='views']//button[normalize-space(text())='Dependencies']"))).click();
+    await sleep(SETTLE);
+    await (await driver().wait(until.elementLocated(By.xpath(".//div[contains(@class,'dep-level-toggle')]//button[normalize-space(text())='Beads']")), 20_000)).click();
+    await driver().wait(until.elementLocated(By.css('.dep-canvas .dep-edge-group.routed')), 20_000);
+    await sleep(LONG_SETTLE);
+    const deps = await crop('.dep-canvas');
+    console.log(`  fan-in into ${target}: junction at ${JSON.stringify(graph.offset)} (Graph) and ${JSON.stringify(deps.offset)} (Dependencies), card px from its top-left`);
+    // Both halves cover the same card-relative region; scaled to one height they show it at one size.
+    const height = (await sharp(deps.png).metadata()).height!;
+    const [left, right] = await Promise.all([sharp(graph.png).resize({ height }).png().toBuffer(), sharp(deps.png).png().toBuffer()]);
+    const [a, b] = await Promise.all([sharp(left).metadata(), sharp(right).metadata()]);
+    const gap = 24;
+    await sharp({ create: { width: a.width! + b.width! + gap, height, channels: 4, background: { r: 128, g: 128, b: 128, alpha: 1 } } })
+      .composite([
+        { input: left, left: 0, top: 0 },
+        { input: right, left: a.width! + gap, top: 0 },
+      ])
+      .png()
+      .toFile(path.join(DEMO_DIR, 'fan-in-side-by-side.png'));
+    fs.writeFileSync(path.join(DEMO_DIR, 'fan-in.json'), `${JSON.stringify({ target, graph: graph.offset, dependencies: deps.offset }, null, 2)}\n`);
+    console.log('  Captured: docs/demos/bw-pter/fan-in-side-by-side.png');
+    await (await view.findWebElement(By.xpath(".//div[@class='views']//button[normalize-space(text())='Graph']"))).click();
+    await driver().wait(until.elementLocated(By.css('main.graph .card')), 20_000);
+    await sleep(SETTLE);
   });
 
   test('the epic row arrow opens the single-epic view and returns; Show done draws real closed cards', async function () {
@@ -334,19 +395,24 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.deepStrictEqual((await laneIds()).length, 1, 'one lane in the single-epic view');
     await screenshot('03-single-epic-view');
 
-    assert.strictEqual((await view.findWebElements(By.css('.card.state-closed'))).length, 0, 'no closed cards while Show done is off');
-    const checkbox = await view.findWebElement(By.css('.show-done input[type="checkbox"]'));
-    await checkbox.click();
-    await sleep(SETTLE);
-    await screenshot('04-show-done-on');
-    const closed = await view.findWebElements(By.css('.card.state-closed'));
-    assert.strictEqual(closed.length, 6, `expected 6 closed cards (demo-rel01..06 are closed in the complex seed), found ${closed.length}`);
-    await checkbox.click();
-    await sleep(SETTLE);
-
-    const back = await view.findWebElement(By.css(`button.epic-open[aria-label="Back to all epics from ${EPIC_ID}"]`));
-    await back.click();
-    await sleep(SETTLE);
+    try {
+      assert.strictEqual((await view.findWebElements(By.css('.card.state-closed'))).length, 0, 'no closed cards while Show done is off');
+      // Present only when the store read carried closed beads: the snapshot-file path leaves them out of `issues`
+      // (src/backend/snapshotFile.ts, listAndClosed), so this fails on that path whatever the Graph draws (bw-pter).
+      const checkbox = await view.findWebElement(By.css('.show-done input[type="checkbox"]'));
+      await checkbox.click();
+      await sleep(SETTLE);
+      await screenshot('04-show-done-on');
+      const closed = await view.findWebElements(By.css('.card.state-closed'));
+      assert.strictEqual(closed.length, 6, `expected 6 closed cards (demo-rel01..06 are closed in the complex seed), found ${closed.length}`);
+      await checkbox.click();
+      await sleep(SETTLE);
+    } finally {
+      // Always back to all epics, so a failure here does not leave every later test on one epic.
+      const back = await view.findWebElement(By.css(`button.epic-open[aria-label="Back to all epics from ${EPIC_ID}"]`));
+      await back.click();
+      await sleep(SETTLE);
+    }
     assert.strictEqual((await laneIds()).length, before, 'all lanes are back');
   });
 
@@ -354,13 +420,18 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     const arrow = await view.findWebElement(By.css(`button.epic-open[aria-label="Open ${EPIC_ID} on its own"]`));
     await arrow.click();
     await sleep(SETTLE);
+    // The chain epic folds into one "N steps" node (bw-pter): open it back into its cards first.
+    for (let n = 0; n < 5 && (await view.findWebElements(By.css('main.graph .dep-chain'))).length > 0; n++) {
+      await driver().executeScript("document.querySelector('main.graph .dep-chain').click()");
+      await sleep(SETTLE);
+    }
     const toggle = await view.findWebElement(By.css('.critical-toggle'));
     assert.strictEqual((await view.findWebElements(By.css('.card.critical'))).length, 0, 'nothing is outlined while it is off');
     await toggle.click();
     await sleep(SETTLE);
     const critical = await view.findWebElements(By.css('.card.critical'));
     assert.ok(critical.length >= 2, `the chain epic has a critical path, outlined ${critical.length} cards`);
-    assert.ok((await view.findWebElements(By.css('path.edge.critical'))).length >= 1, 'and its edges');
+    assert.ok((await view.findWebElements(By.css('path.dep-edge.critical'))).length >= 1, 'and its edges');
     await screenshot('05-critical-path');
     await toggle.click();
     await sleep(SETTLE);
@@ -413,28 +484,35 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.strictEqual(await scrollTop(), 0, 'Fit starts at the top');
     const headerY = async () => Promise.all(['header.top', '.tabs'].map(async (s) => (await rectOf(await view.findWebElement(By.css(s)))).y));
     const headerBefore = await headerY();
+    // The graph header's own offset from the pane's top before any scroll: how far the pane must scroll before it sticks.
+    const offset = (await rectOf(await view.findWebElement(By.css('.graph-sticky')))).y - (await rectOf(pane)).y;
 
     // A real (trusted) wheel turn: only that can scroll natively; a scripted WheelEvent never does. selenium-webdriver
     // has had wheel actions since 4.2, but @types/selenium-webdriver does not declare them.
     type Wheel = { scroll(x: number, y: number, dx: number, dy: number, origin: WebElement): { perform(): Promise<void> } };
     await (driver().actions() as unknown as Wheel).scroll(0, 0, 0, 400, viewport).perform();
     await sleep(SETTLE);
-    assert.ok((await scrollTop()) > 0, 'the wheel scrolled the pane down');
+    // bw-pter: packed epic boxes can fit the pane's height at Fit; then there is nothing to scroll, and that is right.
+    const overflows = await driver().executeScript<boolean>('return arguments[0].scrollHeight > arguments[0].clientHeight + 1', pane);
+    assert.ok(!overflows || (await scrollTop()) > 0, 'the wheel scrolled the pane down (it overflows)');
     assert.ok(Math.abs((await surfaceRect()).width - fitted.width) < 1, 'and did not zoom');
 
-    // The end of the graph is reachable: scrolled all the way down, the last lane's bottom is on screen.
+    // The end of the graph is reachable: scrolled all the way down, the lowest epic box's bottom is on screen.
     await driver().executeScript('arguments[0].scrollTop = arguments[0].scrollHeight', pane);
     await sleep(SETTLE);
     const lanes = await view.findWebElements(By.css('section.lane'));
-    const last = await rectOf(lanes[lanes.length - 1]);
     const shown = await visibleRect();
-    const end = last.y + last.height;
+    const end = Math.max(...(await Promise.all(lanes.map(rectOf))).map((r) => r.y + r.height));
     assert.ok(end <= shown.y + shown.height + RECT_TOLERANCE && end > shown.y, `the last lane ends on screen (${end} in ${shown.y}..${shown.y + shown.height})`);
     // Frozen: the ledger and tabs never moved, and the graph header (Fit, Critical path, Show done) is at the pane's top.
     assert.deepStrictEqual(await headerY(), headerBefore, 'the ledger row and tabs stay put');
     const head = await rectOf(await view.findWebElement(By.css('.graph-sticky')));
     const p = await rectOf(pane);
-    assert.ok(Math.abs(head.y - p.y) <= RECT_TOLERANCE, `the graph header is pinned to the top of the pane (${head.y} vs ${p.y})`);
+    // Pinned only once the pane has scrolled: a packed canvas that fits the pane (bw-pter) leaves it where it sits.
+    // It sticks once the pane has scrolled past the header's own offset in it; a pane overflowing by less never gets there.
+    const scrolled = await scrollTop();
+    assert.ok(scrolled < offset - RECT_TOLERANCE || Math.abs(head.y - p.y) <= RECT_TOLERANCE, `the graph header is pinned to the top of the pane (${head.y} vs ${p.y}; scrolled ${scrolled}, header offset ${offset})`);
+    console.log(`  the pane ${overflows ? 'overflows: scrolled to the end' : 'fits the whole graph at Fit: nothing to scroll'}`);
     assert.ok(await (await view.findWebElement(By.css('.graph-head .fit'))).isDisplayed(), 'with Fit on it');
     await screenshot('gptn-scrolled-to-end');
 
@@ -525,10 +603,9 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.ok(Math.abs(Number(await (await chip('you')).getCssValue('opacity')) - 0.45) < 0.02, 'other chips are at .45 while one is spotlighted');
     assert.strictEqual((await clearButtons()).length, 1, 'Clear spotlight appears while a spotlight is active');
     assert.deepStrictEqual(await positions(), before, 'no card moves under the spotlight');
-    const dimEdges = await view.findWebElements(By.css('path.edge.dim'));
+    const dimEdges = await view.findWebElements(By.css('path.dep-edge.dim'));
     assert.ok(dimEdges.length > 0, 'an edge with an end outside the spotlight drops back');
     assert.ok(Math.abs(Number(await dimEdges[0].getCssValue('opacity')) - 0.2) < 0.02, 'to opacity .2');
-    assert.ok((await view.findWebElements(By.css('.band.dim'))).length > 0, 'the Needs planning band dims unless the state is plan or empty');
 
     // Hover another chip: it overrides the pinned state while hovered, and the pin returns afterwards.
     await driver().actions().move({ origin: await chip('you') }).perform();
@@ -553,7 +630,7 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     await driver().actions().move({ origin: await view.findWebElement(By.css('.ledger .spacer')) }).perform();
     await sleep(SETTLE);
     assert.strictEqual(await dimCount(), 0);
-    assert.strictEqual((await view.findWebElements(By.css('.epic-row.dimmed, section.lane.dim, .band.dim'))).length, 0);
+    assert.strictEqual((await view.findWebElements(By.css('.epic-row.dimmed, section.lane.dim'))).length, 0);
     await (await chip('ready')).click();
     await (await chip('ready')).click();
     await driver().actions().move({ origin: await view.findWebElement(By.css('.ledger .spacer')) }).perform();
@@ -565,23 +642,25 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.ok(mini.length > 0, 'each epic row has a mini state bar');
     assert.strictEqual((await view.findWebElements(By.css('.epic-list .epic-row .counts'))).length, 0, 'and the old counts line is gone');
 
-    // The selection path is drawn over the default edges, in the foreground colour at 2px.
+    // bw-pter: selecting a bead lights exactly its own lines (as the Dependencies view does) and dims every other one.
     const blocked = await view.findWebElement(By.css('.card.grp-blocked'));
+    const id = (await blocked.getAttribute('data-id')) ?? '';
     await driver().executeScript('arguments[0].click()', blocked);
     await sleep(SETTLE);
     await screenshot('vczt6-03-selection-path');
-    const order = await driver().executeScript<{ path: number; lastDefault: number; firstPath: number; width: string }>(`
-      const es = [...document.querySelectorAll('path.edge')];
-      const isPath = (e) => e.classList.contains('on-path') || e.classList.contains('on-downstream');
-      const idx = es.map((e, n) => (isPath(e) ? n : -1)).filter((n) => n >= 0);
-      const plain = es.map((e, n) => (isPath(e) ? -1 : n)).filter((n) => n >= 0);
-      return { path: idx.length, firstPath: idx[0] ?? -1, lastDefault: plain.length ? plain[plain.length - 1] : -1, width: idx.length ? getComputedStyle(es[idx[0]]).strokeWidth : '' };
-    `);
-    assert.ok(order.path > 0, 'a blocked card has blockers, so its selection path has edges');
-    assert.ok(order.firstPath > order.lastDefault, 'the selection path edges come after every default edge in the SVG, so they paint on top');
-    assert.strictEqual(order.width, '2px');
-    const pathColour = await driver().executeScript<string>("return getComputedStyle(document.querySelector('path.edge.on-path, path.edge.on-downstream')).stroke");
-    console.log('  selection path edges:', order.path, 'stroke', pathColour);
+    const lines = await driver().executeScript<{ lit: string[][]; dim: number; width: string }>(`
+      const lit = [...document.querySelectorAll('main.graph path.dep-edge.lit')];
+      return {
+        lit: lit.map((p) => (p.getAttribute('data-members') || '').split(' ').filter(Boolean)),
+        dim: document.querySelectorAll('main.graph path.dep-edge.dim').length,
+        width: lit.length ? getComputedStyle(lit[0]).strokeWidth : '',
+      };`);
+    assert.ok(lines.lit.length > 0, 'a blocked card has blockers, so it has lit lines');
+    for (const members of lines.lit.filter((m) => m.length > 0)) {
+      assert.ok(members.some((k) => k.split('>').includes(id)), `a lit routed piece carries one of ${id}'s own lines: ${members.join(' ')}`);
+    }
+    assert.ok(lines.dim > 0, 'every other line dims');
+    assert.strictEqual(lines.width, '1.8px');
   });
 
   test('no inspector column: two grid columns and a splitter track between them (bw-reme.2), the centre takes the width the inspector had (bw-pqcq)', async function () {

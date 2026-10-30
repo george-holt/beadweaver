@@ -6,28 +6,23 @@ import { DispatchPrefs, EXCERPT_CHARS, STATES, deriveDispatch, descriptionExcerp
 import {
   ACTIVITY_GLYPH_ICON,
   CARD_H,
-  CARD_STEP,
   CARD_W,
-  CANVAS_W,
   Camera,
   GRAPH_SCALE,
   IDLE_CAMERA,
-  LANE_COLUMN_X,
-  LaneInput,
   LanesView,
   MIN_SCALE,
+  PlacedTile,
   ageStamp,
   breathes,
   buildLanesView,
   cardActivity,
   cardLook,
   cardSpins,
-  crossEdgeExpanded,
   fitCamera,
   formatDuration,
+  graphLayoutInputs,
   MAX_FIT_SCALE,
-  laneInputs,
-  layoutLanes,
   onScreen,
   placeCanvas,
   scrollContent,
@@ -370,28 +365,14 @@ suite('crossEpicStubs: cross-epic stubs at rest, full path on hover or selection
     assert.strictEqual(e!.fromStubLabel, undefined);
     assert.strictEqual(e!.toStubLabel, undefined);
   });
-
-  test('crossEdgeExpanded: a non-cross edge is always expanded, hovered or not, on a selection path or not', () => {
-    assert.strictEqual(crossEdgeExpanded({ cross: false, onPath: false, onDownstream: false }, 'a', 'b', undefined), true);
-    assert.strictEqual(crossEdgeExpanded({ cross: false, onPath: false, onDownstream: false }, 'a', 'b', 'z'), true);
-  });
-
-  test('crossEdgeExpanded: a cross edge at rest (no hover, not on a selection path) is not expanded', () => {
-    assert.strictEqual(crossEdgeExpanded({ cross: true, onPath: false, onDownstream: false }, 'a', 'b', undefined), false);
-    assert.strictEqual(crossEdgeExpanded({ cross: true, onPath: false, onDownstream: false }, 'a', 'b', 'z'), false);
-  });
-
-  test('crossEdgeExpanded: hovering either end expands a cross edge', () => {
-    const base = { cross: true, onPath: false, onDownstream: false };
-    assert.strictEqual(crossEdgeExpanded(base, 'a', 'b', 'a'), true);
-    assert.strictEqual(crossEdgeExpanded(base, 'a', 'b', 'b'), true);
-  });
-
-  test('crossEdgeExpanded: being on the selection path (onPath or onDownstream) expands a cross edge, with no hover needed', () => {
-    assert.strictEqual(crossEdgeExpanded({ cross: true, onPath: true, onDownstream: false }, 'a', 'b', undefined), true);
-    assert.strictEqual(crossEdgeExpanded({ cross: true, onPath: false, onDownstream: true }, 'a', 'b', undefined), true);
-  });
 });
+
+/** Cards in a `cols`-wide grid at the canvas's card size and a 48px gap, as a laid-out canvas (bw-pter: the layout
+ * itself is dependencyLayout.ts's, covered by graphViewLayout.test.ts). */
+function gridCanvas(ids: readonly string[], cols: number): { width: number; height: number; cards: Map<string, PlacedTile> } {
+  const cards = new Map<string, PlacedTile>(ids.map((id, n) => [id, { x: 32 + (n % cols) * (CARD_W + 48), y: 32 + Math.floor(n / cols) * (CARD_H + 48) }]));
+  return { width: 32 + cols * (CARD_W + 48), height: 32 + Math.ceil(ids.length / cols) * (CARD_H + 48), cards };
+}
 
 suite('buildLanesView: the downstream chain', () => {
   const chain = () =>
@@ -463,22 +444,8 @@ suite('buildLanesView: the critical path', () => {
 });
 
 suite('neighborTile', () => {
-  const two = () =>
-    layoutLanes(
-      laneInputs(
-        buildLanesView(
-          derive([
-            bead('bw-e', { issueType: 'epic', title: 'E' }),
-            bead('bw-a1', { parent: 'bw-e' }),
-            bead('bw-a2', { parent: 'bw-e' }),
-            bead('bw-b', { parent: 'bw-e', dependencies: blocks('bw-a1') }),
-            bead('bw-run', { parent: 'bw-e', status: 'in_progress', labels: ['dispatch-running'] }),
-          ]),
-          {},
-        ),
-        false,
-      ),
-    );
+  // bw-a1, bw-run, bw-b on the first row; bw-a2 under bw-a1.
+  const two = () => gridCanvas(['bw-a1', 'bw-run', 'bw-b', 'bw-a2'], 3);
 
   test('left/right move along a row across columns; up/down move to the nearest row in x', () => {
     const l = two();
@@ -503,12 +470,11 @@ suite('neighborTile', () => {
 });
 
 suite('fitCamera and scrollTileIntoView: pan/zoom over a 100+ bead epic', () => {
-  const huge = () =>
-    derive([
-      bead('bw-e', { issueType: 'epic', title: 'E' }),
-      ...Array.from({ length: 120 }, (_, n) => bead(`bw-h${String(n).padStart(3, '0')}`, { parent: 'bw-e' })),
-    ]);
-  const layout = () => layoutLanes(laneInputs(buildLanesView(huge(), {}), false));
+  const layout = () =>
+    gridCanvas(
+      Array.from({ length: 120 }, (_, n) => `bw-h${String(n).padStart(3, '0')}`),
+      4,
+    );
 
   test('Fit fits the canvas width (up to 1x): a tall canvas is read by panning, not shrunk to a speck', () => {
     const l = layout();
@@ -574,13 +540,11 @@ suite('fitCamera starts at 1x, left-aligned (bw-pdhb): the Dependencies/Focus vi
 });
 
 suite('fitCamera width-first (bw-reme.11, capped at 1x by bw-pdhb): no sideways scroll at Fit', () => {
-  // A demo-like all-epics graph: eight lanes, a few cards each, two with a Needs planning band.
-  const lane = (id: string, n: number, plan = 0): LaneInput => ({
-    id,
-    columns: [Array.from({ length: n }, (_, i) => `${id}-r${i}`), [`${id}-f`], [], Array.from({ length: n }, (_, i) => `${id}-l${i}`)],
-    plan: Array.from({ length: plan }, (_, i) => `${id}-p${i}`),
-  });
-  const complex = layoutLanes([lane('a', 2), lane('b', 0), lane('c', 7), lane('d', 1, 6), lane('e', 5), lane('f', 3, 4), lane('g', 4), lane('h', 2)]);
+  // A demo-sized all-epics canvas: 60 cards, four wide.
+  const complex = gridCanvas(
+    Array.from({ length: 60 }, (_, i) => `c${i}`),
+    4,
+  );
   const margins = (size: { width: number; height: number }, cam: Camera, vw: number) => ({
     left: cam.x,
     right: vw - (cam.x + size.width * cam.scale),
@@ -603,10 +567,10 @@ suite('fitCamera width-first (bw-reme.11, capped at 1x by bw-pdhb): no sideways 
   });
 
   test('a short graph is not blown up past 1x, and a tall one scrolls rather than shrinking to fit its height', () => {
-    const short = layoutLanes([lane('a', 1)]);
+    const short = gridCanvas(['a'], 4);
     assert.strictEqual(fitCamera(short, 5000, 400).scale, MAX_FIT_SCALE);
     const cam = fitCamera(complex, 900, 300);
-    assert.ok(Math.abs(cam.scale - (900 - 16) / CANVAS_W) < 1e-9, 'width-first even in a short box');
+    assert.ok(Math.abs(cam.scale - (900 - 16) / complex.width) < 1e-9, 'width-first even in a short box');
   });
 });
 
@@ -645,55 +609,10 @@ suite('scrolling canvas (bw-gptn): the wheel scrolls to the end of the graph, Ct
   });
 });
 
-suite('layoutLanes: rev-4 §2 canvas geometry', () => {
-  const lane = (id: string, columns: string[][], plan: string[] = []): LaneInput => ({ id, columns: columns as LaneInput['columns'], plan });
-  const ids = (prefix: string, n: number) => Array.from({ length: n }, (_, k) => `${prefix}${k}`);
-
-  // bw-hgdz: rev-4's geometry at GRAPH_SCALE (2x) -- every length below is rev-4's own number times S.
-  const S = 2;
-
-  test('the card is 416 x 132 (twice rev-4\'s 208 x 66), and the spacing around it is twice rev-4\'s, derived from it', () => {
-    assert.strictEqual(GRAPH_SCALE, S);
+suite('the canvas card (bw-hgdz)', () => {
+  test('the card is 416 x 132, twice rev-4\'s 208 x 66', () => {
+    assert.strictEqual(GRAPH_SCALE, 2);
     assert.deepStrictEqual([CARD_W, CARD_H], [416, 132]);
-    assert.strictEqual(CARD_STEP, CARD_H + 24 * S, 'card height plus two edge margins');
-    assert.deepStrictEqual(LANE_COLUMN_X, [16 * S, 238 * S, 524 * S, 810 * S]);
-    assert.strictEqual(CANVAS_W, 1024 * S);
-    assert.strictEqual(CANVAS_W, LANE_COLUMN_X[3] + CARD_W + 6 * S, 'the canvas ends one right margin past the Later column');
-  });
-
-  test('the four columns sit at x 32, 476, 1048, 1620 with a 180 step (bw-gkqm.8: two edge margins between rows)', () => {
-    const l = layoutLanes([lane('e', [['r0', 'r1'], ['f0'], ['n0'], ['l0']])]);
-    assert.deepStrictEqual([l.cards.get('r0')!.x, l.cards.get('f0')!.x, l.cards.get('n0')!.x, l.cards.get('l0')!.x], [32, 476, 1048, 1620]);
-    // the lane starts at y 80; its cards start 80 below that
-    assert.strictEqual(l.lanes[0].y, 40 * S);
-    assert.strictEqual(l.cards.get('r0')!.y, 80 * S);
-    assert.strictEqual(l.cards.get('r1')!.y, 170 * S);
-  });
-
-  test('a lane with no planning band ends 16 below its tallest column; the next lane starts there', () => {
-    const l = layoutLanes([lane('a', [ids('r', 3), [], [], []]), lane('b', [['x'], [], [], []])]);
-    // rev-4: columns height 3 * 90 = 270; y0 = 80; lane height = 80 + 270 + 8 - 40 = 318 -- all doubled
-    assert.strictEqual(l.lanes[0].height, 318 * S);
-    assert.strictEqual(l.lanes[0].band, undefined);
-    assert.strictEqual(l.lanes[1].y, (40 + 318) * S);
-    assert.strictEqual(l.height, (40 + 318 + (80 + 90 + 8 - 40)) * S);
-  });
-
-  test('the Needs planning band sits 12 below the columns, its cards wrap every 4 in the same column x, and the lane ends 32 below it', () => {
-    const l = layoutLanes([lane('a', [['r0', 'r1'], [], [], []], ids('p', 5))]);
-    // rev-4: y0 = 80, columns height = 2 * 90 = 180, band y = 80 + 180 + 6 = 266 -- all doubled
-    assert.deepStrictEqual(l.lanes[0].band, { x: 10 * S, y: 266 * S, width: 1002 * S, height: (32 + 2 * 90 + 4) * S });
-    assert.deepStrictEqual(l.cards.get('p0'), { x: 16 * S, y: (266 + 32) * S });
-    assert.deepStrictEqual(l.cards.get('p3'), { x: 810 * S, y: (266 + 32) * S });
-    assert.deepStrictEqual(l.cards.get('p4'), { x: 16 * S, y: (266 + 32 + 90) * S });
-    // lane height = band y + band height + 16 - lane y
-    assert.strictEqual(l.lanes[0].height, (266 + 216 + 16 - 40) * S);
-  });
-
-  test('an empty lane still takes one row, and every card is placed exactly once', () => {
-    const l = layoutLanes([lane('a', [[], [], [], []]), lane('b', [['x'], ['y'], [], []], ['z'])]);
-    assert.strictEqual(l.lanes[0].height, (80 + 90 + 8 - 40) * S);
-    assert.deepStrictEqual([...l.cards.keys()].sort(), ['x', 'y', 'z']);
   });
 });
 
@@ -758,11 +677,23 @@ suite('buildLanesView: rev-4 §2 lanes and columns', () => {
     assert.deepStrictEqual(v.path, ['bw-a', 'bw-b']);
   });
 
-  test('laneInputs adds a lane\'s done cards to the end of In flight only when Show done is on', () => {
+  test('graphLayoutInputs: one group per lane, its cards in lane order, done cards only with Show done (bw-pter)', () => {
     const m = derive([bead('bw-e', { issueType: 'epic', title: 'E' }), bead('bw-a', { parent: 'bw-e' }), bead('bw-d', { parent: 'bw-e', status: 'closed' })]);
     const v = buildLanesView(m, {});
-    assert.deepStrictEqual(laneInputs(v, false)[0].columns[1], []);
-    assert.deepStrictEqual(laneInputs(v, true)[0].columns[1], ['bw-d']);
+    assert.deepStrictEqual(graphLayoutInputs(v, false).beads, [{ id: 'bw-a', epic: 'bw-e' }]);
+    assert.deepStrictEqual(graphLayoutInputs(v, true).beads, [
+      { id: 'bw-a', epic: 'bw-e' },
+      { id: 'bw-d', epic: 'bw-e' },
+    ]);
+    assert.deepStrictEqual(graphLayoutInputs(v, true).groups.map((g) => g.id), v.lanes.map((l) => l.id));
+  });
+
+  test('graphLayoutInputs keeps only the edges whose two ends are drawn', () => {
+    const v = buildLanesView(withGate(), {});
+    const inputs = graphLayoutInputs(v, false);
+    const drawn = new Set(inputs.beads.map((b) => b.id));
+    assert.ok(inputs.edges.length > 0 && inputs.edges.every((e) => drawn.has(e.from) && drawn.has(e.to)));
+    assert.deepStrictEqual(inputs.edges, v.edges.map((e) => ({ from: e.from, to: e.to })));
   });
 });
 

@@ -1,18 +1,32 @@
-import { PlacedTile } from './dispatchGraphModel';
-import { Route, Seg, Stub, fromStub, toStub } from './dispatchEdges';
-
 /**
  * Arc jumps over a crossing (bw-gkqm.3): "line jumps" in Visio, "bridges" in yFiles. Computed on
  * the orthogonal skeleton before any corner rounding, as a pure function of the drawn routes --
- * whatever a caller passes in, which for this bead is every edge's full {@link Route}, since the
- * lanes graph has no stub/reveal mechanism yet (bw-gkqm.4). The horizontal run jumps and the vertical
- * run it crosses is drawn unchanged -- unless the horizontal one has no room there, when the vertical
- * one jumps instead (bw-gkqm.9).
+ * whatever a caller passes in; depGraphJumps.ts passes every piece actually drawn. The horizontal run
+ * jumps and the vertical run it crosses is drawn unchanged -- unless the horizontal one has no room
+ * there, when the vertical one jumps instead (bw-gkqm.9). Written for the lanes graph's router, which
+ * bw-pter retired; the Dependencies view's edge layer, which both views now draw through, still uses it.
  */
 export const JUMP_R = 5;
 
-/** Float slack, matching dispatchEdges' own. */
+/** Float slack. */
 const EPS = 1e-6;
+
+/** One piece of a route as a cubic Bézier; a flat run is the degenerate cubic along its line (`flat`). */
+export interface Seg {
+  p0: Pt;
+  p1: Pt;
+  p2: Pt;
+  p3: Pt;
+  flat: boolean;
+}
+
+export interface Route {
+  segments: Seg[];
+  /** The SVG path data. */
+  d: string;
+  /** Where the edge meets its dependent. */
+  end: Pt;
+}
 
 /**
  * One arc on a straight run of every edge in `keys`: one key for a lone edge, every mate riding the run for a bundle
@@ -133,36 +147,6 @@ export function computeJumps(routes: ReadonlyMap<string, Route>): Jump[] {
     add(m.key, m.axis, m.line, lo - JUMP_R, hi + JUMP_R);
   }
   return jumps;
-}
-
-const stubRoute = (s: Stub): Route => ({ segments: s.segments, d: s.d, end: s.segments[s.segments.length - 1].p3 });
-
-/**
- * What the lanes graph actually draws, keyed for {@link computeJumps} (bw-gkqm.3 with bw-gkqm.4's stubs): an
- * expanded edge's full route under its own `from>to` key; a collapsed cross-epic edge's two at-rest stubs under
- * `from>to#from` and `from>to#to`, and never its hidden full path, so nothing jumps over a line that isn't there.
- */
-export function drawnSkeletons(
-  edges: readonly { from: string; to: string }[],
-  routes: ReadonlyMap<string, Route>,
-  cards: ReadonlyMap<string, PlacedTile>,
-  expanded: (key: string) => boolean,
-): Map<string, Route> {
-  const out = new Map<string, Route>();
-  for (const e of edges) {
-    const key = `${e.from}>${e.to}`;
-    const route = routes.get(key);
-    if (!route) {
-      continue;
-    }
-    if (expanded(key)) {
-      out.set(key, route);
-    } else {
-      out.set(`${key}#from`, stubRoute(fromStub(e.from, cards)));
-      out.set(`${key}#to`, stubRoute(toStub(e.to, cards)));
-    }
-  }
-  return out;
 }
 
 const d3 = (n: number): string => String(Math.round(n * 1000) / 1000);

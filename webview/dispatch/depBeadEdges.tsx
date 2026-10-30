@@ -94,6 +94,7 @@ export function DepBeadEdges({
   labelOf,
   routes = [],
   lit = () => false,
+  critical = () => false,
 }: {
   edges: readonly DepBeadEdgeData[];
   groupBoxes: readonly Box[];
@@ -103,6 +104,8 @@ export function DepBeadEdges({
   labelOf: (id: string) => string;
   routes?: readonly EpicRoutes[];
   lit?: (from: string, to: string) => boolean;
+  /** On the critical path while the Graph view shows it (bw-pter); a shared piece is when any edge using it is. */
+  critical?: (from: string, to: string) => boolean;
 }) {
   const boxAt = new Map(groupBoxes.map((b): [string, Box] => [b.id, b]));
   const routed = new Set(routes.flatMap((r) => r.edges));
@@ -132,7 +135,7 @@ export function DepBeadEdges({
     }
     const key = `${e.from}>${e.to}`;
     const cross = groupOf(e.from) !== groupOf(e.to);
-    const cls = ['dep-edge', cross ? 'cross' : '', dim(e.from, e.to) ? 'dim' : '', lit(e.from, e.to) ? 'lit' : ''].filter(Boolean).join(' ');
+    const cls = ['dep-edge', cross ? 'cross' : '', dim(e.from, e.to) ? 'dim' : '', lit(e.from, e.to) ? 'lit' : '', critical(e.from, e.to) ? 'critical' : ''].filter(Boolean).join(' ');
     const [fromBox, toBox] = [boxAt.get(groupOf(e.from) ?? ''), boxAt.get(groupOf(e.to) ?? '')];
     if (!(cross && fromBox && toBox) || showsFullPath(cross, revealed(e.from, e.to))) {
       return [{ kind: 'full', key, cls, points: e.points }];
@@ -167,7 +170,8 @@ export function DepBeadEdges({
           const es = keysOf(members);
           const dimmed = es.every((e) => dim(e.from, e.to));
           const lighted = es.some((e) => lit(e.from, e.to));
-          return ['dep-edge', dimmed ? 'dim' : '', lighted ? 'lit' : ''].filter(Boolean).join(' ');
+          const onCritical = es.some((e) => critical(e.from, e.to));
+          return ['dep-edge', dimmed ? 'dim' : '', lighted ? 'lit' : '', onCritical ? 'critical' : ''].filter(Boolean).join(' ');
         };
         const membersAttr = (members: readonly number[]) =>
           keysOf(members)
