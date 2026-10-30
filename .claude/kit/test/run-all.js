@@ -96,7 +96,7 @@ function appendRunLog({ files, failedFiles, quarantined, durationMs, perFile, me
       failingTests: failedFiles,
       quarantined,
       durationMs,
-      scope: 'full',
+      scope: process.env.BW_RUN_SCOPE || 'full', // bw-atnb: "shadow" for the merge queue's runs after merge
       ...(process.env.BW_EXPECT_RED === '1' ? { expectRed: true } : {}),
       ...(process.env.BW_RUN_SOURCE ? { source: process.env.BW_RUN_SOURCE } : {}),
       ...(beads.length ? { beads } : {}),
