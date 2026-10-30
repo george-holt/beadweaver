@@ -12,6 +12,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { IssueBackend } from '../backend/types';
+import { META_CULPRIT_BEAD, META_CULPRIT_COMMIT } from './conventions';
 
 /** What the last runs left: the tip each one ran on, and the last tip that ran green. */
 export interface IntervalState {
@@ -123,6 +124,32 @@ export async function fileRedMain(backend: RedMainBackend, titles: readonly stri
     if (since) {
       await backend.setMetadata(id, META_RED_SINCE, since);
     }
+  }
+}
+
+export type FixForwardBackend = Pick<IssueBackend, 'list' | 'addDependency' | 'appendNotes'>;
+
+/**
+ * `onPostMergeFailure: 'fixForward'` (bw-zwmx.2): for each open red-main bead of `titles` whose bisect found a
+ * `culprit_bead`, that bead becomes the fix bead -- a `caused-by` relation to the culprit (non-blocking: the
+ * culprit is already merged) and the bisect result in its notes -- and is left ready to dispatch. Nothing is
+ * created and nothing is reverted; the backend type has no `create`. A bead already related to its culprit is
+ * skipped, so a later run neither repeats the relation nor the note.
+ */
+export async function fixForwardRedMain(backend: FixForwardBackend, titles: readonly string[]): Promise<void> {
+  const open = (await backend.list()).filter((i) => i.status !== 'closed');
+  for (const title of titles) {
+    const bead = open.find((i) => i.metadata?.[META_RED_TEST] === title);
+    const culprit = bead?.metadata?.[META_CULPRIT_BEAD];
+    if (!bead || typeof culprit !== 'string' || culprit === '' || bead.dependencies.some((d) => d.dependsOnId === culprit)) {
+      continue;
+    }
+    await backend.addDependency(bead.id, culprit, 'caused-by');
+    const range = `${bead.metadata?.[META_RED_SINCE]}..${bead.metadata?.[META_RED_COMMIT]}`;
+    await backend.appendNotes(
+      bead.id,
+      `Fix forward (onPostMergeFailure): bisect of ${range} found commit ${bead.metadata?.[META_CULPRIT_COMMIT]}, landed by ${culprit}. Fix "${title}" on main; ${culprit} stays merged.`,
+    );
   }
 }
 

@@ -31,13 +31,19 @@ export interface ProjectSettings {
   /** Heavy tiers the merge queue runs, non-blocking, after each merge whose changes touch their paths (bw-atnb,
    * src/dispatch/shadowRuns.ts); empty, the default, turns them off. Like intervalCommands, set only in this file. */
   shadowTiers: ShadowTier[];
+  /** What a red post-merge gate does once its culprit bead is known (bw-zwmx): `revert` (the default) reverts the
+   * culprit through the merge queue; `fixForward` makes the red-main bead the fix bead instead. Like
+   * intervalCommands, set only in this file: never migrated from a repo's settings. */
+  onPostMergeFailure: PostMergeFailure;
 }
+
+export type PostMergeFailure = 'revert' | 'fixForward';
 
 export const DEFAULT_SESSION_CAP = 30;
 export const DEFAULT_INTERVAL_MINUTES = 30;
 
 export function defaultProjectSettings(): ProjectSettings {
-  return { gateCommands: [], allowedCommands: [], mergePath: 'queue', idPrefix: '', sessionCap: DEFAULT_SESSION_CAP, intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [] };
+  return { gateCommands: [], allowedCommands: [], mergePath: 'queue', idPrefix: '', sessionCap: DEFAULT_SESSION_CAP, intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert' };
 }
 
 /** `BEADWEAVER_HOME`, else `~/.beadweaver`. A test passes its own fixture directory instead of calling this. */
@@ -105,6 +111,7 @@ export function readProjectSettings(home: string, name: string): ProjectSettings
     intervalCommands: stringArray(r.intervalCommands),
     intervalMinutes: positiveInt(r.intervalMinutes, DEFAULT_INTERVAL_MINUTES),
     shadowTiers: shadowTiers(r.shadowTiers),
+    onPostMergeFailure: r.onPostMergeFailure === 'fixForward' ? 'fixForward' : 'revert',
   };
 }
 

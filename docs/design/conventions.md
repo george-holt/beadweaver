@@ -1977,10 +1977,17 @@ decoupled from the merge lifecycle ([intervalChecks.ts](../../src/dispatch/inter
   range: no bisect. A commit no bead landed: `culprit_commit` only. No reruns and no confidence threshold, since
   gate correctness is the gate author's job
   ([decision](../decisions.md#a-red-post-merge-gates-response-is-a-per-project-setting-revert-default-or-fix-forward-2026-10-30-bw-zwmx)).
-- **Configured where.** `intervalCommands` and `intervalMinutes` live in the project's own settings file
-  (`~/.beadweaver/projects/<name>.json`, [projectSettings.ts](../../src/settings/projectSettings.ts)). They are
-  never migrated from a repo's `.vscode/settings.json`, so a branch cannot schedule commands on the machine.
-  Empty, the default, is off. Extension code runs in every workspace it opens, so nothing is assumed about a
+- **Fix forward (bw-zwmx.2).** `onPostMergeFailure` is `'revert'` (the default) or `'fixForward'`. Under
+  `fixForward`, once a red bead has a `culprit_bead`, [`fixForwardRedMain`](../../src/dispatch/intervalChecks.ts)
+  makes that red-main bead the fix bead: a non-blocking `caused-by` relation to `culprit_bead` and the bisect
+  result (range, culprit commit, culprit bead) appended to its notes, ready to dispatch. Nothing is created and
+  nothing is reverted. A bead already related to its culprit is skipped. No `culprit_bead` (no range, or a commit
+  no bead landed) means nothing to relate. Under `revert` this does nothing; the revert path is bw-zwmx.3.
+- **Configured where.** `intervalCommands`, `intervalMinutes` and `onPostMergeFailure` live in the project's own
+  settings file (`~/.beadweaver/projects/<name>.json`, [projectSettings.ts](../../src/settings/projectSettings.ts)).
+  They are never migrated from a repo's `.vscode/settings.json`, so a branch cannot schedule commands on the
+  machine or choose how main is repaired. A missing or invalid `onPostMergeFailure` reads as `revert`.
+  `intervalCommands` empty, the default, is off. Extension code runs in every workspace it opens, so nothing is assumed about a
   consumer repo's scripts.
 
 **Why not the queue, and why not a nightly run.** Adding these suites to every merge costs ~3.5-8.5 min per

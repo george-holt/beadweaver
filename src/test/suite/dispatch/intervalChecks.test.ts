@@ -3,8 +3,11 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { CreateIssueInput, Issue } from '../../../backend/types';
+import { META_CULPRIT_BEAD, META_CULPRIT_COMMIT } from '../../../dispatch/conventions';
 import {
   failureTitles,
+  FixForwardBackend,
+  fixForwardRedMain,
   fileIntervalStateStore,
   fileRedMain,
   IntervalChecks,
@@ -197,6 +200,63 @@ suite('fileRedMain (bw-ebra)', () => {
     await fileRedMain(b, ['t1'], 'c', undefined);
     assert.strictEqual(created.length, 1);
     assert.match(created[0].description ?? '', /no green run recorded yet/);
+  });
+});
+
+suite('intervalChecks fixForwardRedMain (bw-zwmx.2)', () => {
+  const issue = (id: string, status: string, metadata: Record<string, unknown>, dependencies: Issue['dependencies'] = []): Issue => ({
+    id,
+    title: id,
+    status,
+    priority: 2,
+    issueType: 'bug',
+    labels: [],
+    dependencies,
+    metadata,
+  });
+  function backend(issues: Issue[]) {
+    const deps: [string, string, string][] = [];
+    const notes: [string, string][] = [];
+    const b: FixForwardBackend = {
+      list: async () => issues,
+      addDependency: async (id, on, type) => void deps.push([id, on, type]),
+      appendNotes: async (id, text) => void notes.push([id, text]),
+    };
+    return { b, deps, notes };
+  }
+  const red = { [META_RED_TEST]: 't1', [META_RED_COMMIT]: 'c', [META_RED_SINCE]: 'a', [META_CULPRIT_COMMIT]: 'b', [META_CULPRIT_BEAD]: 'bw-culprit' };
+
+  test('under fixForward the red-main bead gets a relation to culprit_bead and the bisect result in its notes; nothing is created', async () => {
+    const { b, deps, notes } = backend([issue('bw-red', 'open', red)]);
+    await fixForwardRedMain(b, ['t1']);
+    assert.deepStrictEqual(deps, [['bw-red', 'bw-culprit', 'caused-by']]);
+    assert.strictEqual(notes.length, 1);
+    assert.strictEqual(notes[0][0], 'bw-red');
+    assert.match(notes[0][1], /bw-culprit/);
+    assert.match(notes[0][1], /\bb\b/, 'names the culprit commit');
+    assert.match(notes[0][1], /a\.\.c/, 'names the range searched');
+    assert.ok(!('create' in b), 'the backend it is given cannot create a revert bead');
+  });
+
+  test('a bead already related to its culprit is left alone: a later run does not repeat the relation or the note', async () => {
+    const { b, deps, notes } = backend([issue('bw-red', 'open', red, [{ dependsOnId: 'bw-culprit', type: 'caused-by' }])]);
+    await fixForwardRedMain(b, ['t1']);
+    assert.deepStrictEqual(deps, []);
+    assert.deepStrictEqual(notes, []);
+  });
+
+  test('no culprit_bead (no range, or a commit no bead landed): nothing to relate, nothing written', async () => {
+    const noBead = { [META_RED_TEST]: 't1', [META_RED_COMMIT]: 'c', [META_RED_SINCE]: 'a', [META_CULPRIT_COMMIT]: 'b' };
+    const { b, deps, notes } = backend([issue('bw-red', 'open', noBead)]);
+    await fixForwardRedMain(b, ['t1']);
+    assert.deepStrictEqual(deps, []);
+    assert.deepStrictEqual(notes, []);
+  });
+
+  test('only the beads for the titles just filed, and only open ones', async () => {
+    const { b, deps } = backend([issue('bw-other', 'open', { ...red, [META_RED_TEST]: 't2' }), issue('bw-done', 'closed', red)]);
+    await fixForwardRedMain(b, ['t1']);
+    assert.deepStrictEqual(deps, []);
   });
 });
 

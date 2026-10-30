@@ -27,7 +27,29 @@ suite('project settings (bw-smgt.1)', () => {
       intervalCommands: [],
       intervalMinutes: 30,
       shadowTiers: [],
+      onPostMergeFailure: 'revert',
     });
+  });
+
+  test('projectSettings onPostMergeFailure (bw-zwmx.2): revert and fixForward round-trip; a missing or invalid value reads as revert', () => {
+    const home = fixtureHome();
+    fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
+    const read = (v: unknown) => {
+      fs.writeFileSync(projectSettingsPath(home, 'p'), JSON.stringify(v === undefined ? {} : { onPostMergeFailure: v }));
+      return readProjectSettings(home, 'p').onPostMergeFailure;
+    };
+    assert.strictEqual(read('revert'), 'revert');
+    assert.strictEqual(read('fixForward'), 'fixForward');
+    for (const bad of [undefined, 'fixforward', 'merge', '', 1, true, null, ['fixForward']]) {
+      assert.strictEqual(read(bad), 'revert', `${JSON.stringify(bad)} reads as revert`);
+    }
+  });
+
+  test('onPostMergeFailure is never migrated from a repo\'s .vscode/settings.json', () => {
+    const home = fixtureHome();
+    const vscodeSettings = fixtureVscodeSettings({ 'beadweaver.lite.verifyCommands': ['npm test'], 'beadweaver.lite.onPostMergeFailure': 'fixForward', onPostMergeFailure: 'fixForward' });
+    migrateProjectSettings(home, 'demo', vscodeSettings);
+    assert.strictEqual(readProjectSettings(home, 'demo').onPostMergeFailure, 'revert');
   });
 
   test('shadowTiers (bw-atnb): entries with a tier, a command and string paths are kept; anything malformed is dropped', () => {
@@ -55,7 +77,7 @@ suite('project settings (bw-smgt.1)', () => {
   test('AC1: the extension and a future bw CLI, sharing this one reader, get identical values from a fixture home', () => {
     const home = fixtureHome();
     const name = 'demo-project';
-    const settings = { gateCommands: ['npm test'], allowedCommands: ['node x.js'], mergePath: 'pr', idPrefix: 'bw', sessionCap: 7, intervalCommands: ['npm run test:scripts'], intervalMinutes: 15, shadowTiers: [{ tier: 'kit', command: 'npm run test:kit', paths: ['kit/'] }] };
+    const settings = { gateCommands: ['npm test'], allowedCommands: ['node x.js'], mergePath: 'pr', idPrefix: 'bw', sessionCap: 7, intervalCommands: ['npm run test:scripts'], intervalMinutes: 15, shadowTiers: [{ tier: 'kit', command: 'npm run test:kit', paths: ['kit/'] }], onPostMergeFailure: 'fixForward' };
     fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
     fs.writeFileSync(projectSettingsPath(home, name), JSON.stringify(settings));
 
@@ -122,6 +144,7 @@ suite('project settings migration (bw-smgt.1 AC3)', () => {
       intervalCommands: [],
       intervalMinutes: 30,
       shadowTiers: [],
+      onPostMergeFailure: 'revert',
     });
     assert.strictEqual(fs.readFileSync(vscodeSettings, 'utf8'), before, 'the source file is byte-for-byte unchanged');
 

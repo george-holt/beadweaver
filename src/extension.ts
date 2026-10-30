@@ -66,7 +66,7 @@ import { branchTipMs, listRunning, readTranscript, transcriptStat, worktreeActiv
 import { commitChangedFiles, computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace, runInCleanCheckout } from './dispatch/verifyWorkspace';
 import { ShadowRuns } from './dispatch/shadowRuns';
 import { gitCommits, locateCulprits } from './dispatch/culprit';
-import { fileIntervalStateStore, fileRedMain, IntervalChecks } from './dispatch/intervalChecks';
+import { fileIntervalStateStore, fileRedMain, fixForwardRedMain, IntervalChecks } from './dispatch/intervalChecks';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
 import { LABEL_MERGING, LABEL_PARKED, META_FAILURE_REASON, META_WAITING_REASON } from './dispatch/conventions';
 import { BackendError, CreateIssueInput, Issue } from './backend/types';
@@ -1244,6 +1244,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           currentProjectSettings().intervalCommands,
           titles,
         );
+        // bw-zwmx.2: under fixForward the red-main bead is the fix bead (revert, the default, is bw-zwmx.3's path).
+        if (currentProjectSettings().onPostMergeFailure === 'fixForward') {
+          await fixForwardRedMain(backend, titles);
+        }
       }
     },
     state: fileIntervalStateStore(path.join(context.globalStorageUri.fsPath, 'interval-checks', `${projectName(beadsFolder()?.uri.fsPath ?? 'none')}.json`)),
