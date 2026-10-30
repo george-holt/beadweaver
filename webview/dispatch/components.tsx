@@ -221,7 +221,7 @@ export function EpicPicker({
   shown?: Group;
   onPin: (group: Group) => void;
   onHover: (group: Group | undefined) => void;
-  /** The spotlighted epic; a row click pins it while `spotlighting` (the graph in the all-epics view), else focuses it. */
+  /** The spotlighted epic; the row's filter button pins it (bw-hanx); a row click focuses (navigates to) the epic. */
   spotlightEpic?: string;
   spotlighting: boolean;
   onFocus: (id: string | undefined) => void;
@@ -351,9 +351,9 @@ export function EpicPicker({
                     <div class="epic-body">
                     <button
                       class={`epic stripe-${e.stripe}`}
-                      aria-pressed={spotlighting && focusEpicId === undefined ? e.id === spotlightEpic : e.id === focusEpicId}
+                      aria-pressed={e.id === focusEpicId}
                       {...contextProps(e.id, undefined, undefined, false, false, true)}
-                      onClick={() => (spotlighting && focusEpicId === undefined ? onSpotlight(e.id === spotlightEpic ? undefined : e.id) : onFocus(e.id))}
+                      onClick={() => onFocus(e.id)}
                     >
                       <span class="grow">
                         <span class="title">
@@ -364,12 +364,20 @@ export function EpicPicker({
                     <StateBar mini segments={e.stateBar} pinned={pinned} shown={shown} onPin={onPin} onHover={onHover} />
                     </div>
                     <button
-                      class="epic-open"
-                      aria-label={e.id === focusEpicId ? `Back to all epics from ${e.id}` : `Open ${e.id} on its own`}
-                      title={e.id === focusEpicId ? 'All epics' : 'Open this epic on its own'}
-                      onClick={() => onFocus(e.id === focusEpicId ? undefined : e.id)}
+                      class="epic-filter"
+                      aria-label={`Spotlight ${e.id} in the graph`}
+                      title="Spotlight this epic in the graph"
+                      aria-pressed={focusEpicId === undefined && spotlighting && e.id === spotlightEpic}
+                      onClick={() => {
+                        if (focusEpicId !== undefined) {
+                          onFocus(undefined);
+                          onSpotlight(e.id);
+                        } else {
+                          onSpotlight(e.id === spotlightEpic ? undefined : e.id);
+                        }
+                      }}
                     >
-                      <span class={`codicon codicon-arrow-${e.id === focusEpicId ? 'left' : 'right'}`} aria-hidden="true" />
+                      <span class="codicon codicon-filter" aria-hidden="true" />
                     </button>
                   </li>
                 ))}

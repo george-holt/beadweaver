@@ -824,8 +824,10 @@ word already say what state a bead is in. Instead:
   `depGraphJumps.ts`. The bullets below that describe columns, lanes, the band and the lanes router's edges
   (bw-vczt.5 through bw-gkqm.8) are kept as the record of that design, not as what is built.
 
-- **Canvas.** All epics at once, as above. The epic row's arrow button opens one
-  epic on its own (`focusEpic`), the arrow again (or "All epics") returns. The canvas is as wide as its packing, `--canvas`
+- **Canvas.** All epics at once, as above. Clicking an epic row opens one
+  epic on its own (`focusEpic`); "All epics" returns. Each row's filter button (a keyboard-reachable
+  toggle labelled "Spotlight <id> in the graph") spotlights that epic in the all-epics graph instead (bw-hanx;
+  there is no arrow button). The canvas is as wide as its packing, `--canvas`
   background, in a box **as tall as the whole scaled graph** (bw-gptn). The page under the ledger and tabs scrolls
   (`.page-scroll`): the **wheel scrolls** it natively, with a scrollbar, to the end of the graph, while the ledger row,
   the tabs and the graph header (Beads / Graph, Critical path, Show done, **Fit**) stay frozen at the top of the pane.

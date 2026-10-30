@@ -359,10 +359,32 @@ suite('the Dispatch page: layout pass (bw-reme.1)', () => {
 
   test('bw-reme.1: the epic row shows its priority and has no rank element', () => {
     const tsx = src('components.tsx');
-    const row = tsx.slice(tsx.indexOf('class={`epic stripe-'), tsx.indexOf('class="epic-open"'));
+    const row = tsx.slice(tsx.indexOf('class={`epic stripe-'), tsx.indexOf('class="epic-filter"'));
     assert.ok(row.length > 0, 'found the epic row markup');
     assert.doesNotMatch(row, /class="rank"/);
     assert.match(row, /P\{e\.priority\}/);
+  });
+
+  test('bw-hanx: an epic row click navigates (focuses), never spotlights', () => {
+    const tsx = src('components.tsx');
+    const i = tsx.indexOf('class={`epic stripe-');
+    const btn = tsx.slice(i, tsx.indexOf('</button>', i));
+    assert.match(btn, /onClick=\{\(\) => onFocus\(e\.id\)\}/);
+    assert.doesNotMatch(btn, /onSpotlight/);
+  });
+
+  test('bw-hanx: the filter button spotlights, is a real labelled button, and the arrow button is gone', () => {
+    const tsx = src('components.tsx');
+    const i = tsx.indexOf('class="epic-filter"');
+    assert.ok(i > 0, 'the epic row has a filter button');
+    const btn = tsx.slice(i, tsx.indexOf('</button>', i));
+    assert.match(btn, /onSpotlight\(/);
+    assert.match(btn, /aria-label=\{`Spotlight \$\{e\.id\} in the graph`\}/);
+    assert.match(btn, /title="Spotlight this epic in the graph"/);
+    assert.match(btn, /codicon-filter/);
+    assert.doesNotMatch(btn, /tabindex/i);
+    assert.doesNotMatch(tsx, /epic-open|codicon-arrow-/);
+    assert.doesNotMatch(css(), /\.epic-open/);
   });
 
   test('bw-reme.1: Graph comes before Beads in the centre toggle, and the centre defaults to graph (grown to five views, bw-uczr.3)', () => {

@@ -1861,7 +1861,7 @@ main.graph {
   cursor: default;
 }
 
-.epic-open {
+.epic-filter {
   flex: none;
   width: 26px;
   height: 26px;
@@ -1874,7 +1874,8 @@ main.graph {
   background: transparent;
 }
 
-.epic-open:hover {
+.epic-filter:hover,
+.epic-filter[aria-pressed='true'] {
   background: var(--vscode-list-hoverBackground);
 }
 
