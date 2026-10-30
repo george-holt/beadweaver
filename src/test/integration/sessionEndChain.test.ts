@@ -316,25 +316,27 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + SessionEn
     await waitUntilIssue(backend, id, (i) => settled(i, LABEL_NEEDS_MERGE), 60000, 'reach dispatch-needs-merge after the answer');
   });
 
-  test('retry (bw-eptd.4 AC1): a failed check is typed into the live session once and the bead stays dispatch-running; its fresh handoff then reaches dispatch-needs-merge (bw-fzbt, bw-ggse)', async () => {
+  test('retry (bw-eptd.4 AC1, bw-dvgg): a failed check resumes the live session with the failure as its argument, typing nothing in, and the bead stays dispatch-running; its fresh handoff then reaches dispatch-needs-merge (bw-fzbt, bw-ggse)', async () => {
     const id = await makeBead('failed check, live session');
     await withEnv({ BW_CHECK_FAIL_UNTIL_REVISED: id }, async () => {
       const rig = terminalRig();
       const result = await rig.launcher.launch(id);
       assert.strictEqual(result.launched, true, JSON.stringify(result));
       const worktree = String((await backend.show(id)).metadata?.git_worktree_path);
+      const session = String((await backend.show(id)).metadata?.dispatch_session);
       const terminal = rig.window.terminals[0];
       const launchSent = terminal.sent.length;
 
       runSession(id, worktree);
       await handOff(rig, id);
       const retried = await waitUntilIssue(backend, id, (i) => settled(i, LABEL_RUNNING) && String(i.metadata?.[META_RETRY_COUNT]) === '1', 60000, 'fail verify and go back to dispatch-running');
-      const messages = terminal.sent.slice(launchSent);
-      assert.strictEqual(messages.length, 1, `one message typed into the session: ${JSON.stringify(messages)}`);
-      assert.match(messages[0], /^Verification of this bead failed\..*Failure: .*rerun/);
-      assert.strictEqual(rig.window.terminals.length, 1, 'no second terminal: the live session took the message');
+      assert.deepStrictEqual(terminal.sent.slice(launchSent), [], 'nothing typed into the live session: a long prompt would sit there unsent');
+      assert.strictEqual(terminal.disposed, 1, 'the live session is ended for the resume to take over');
+      assert.strictEqual(rig.window.terminals.length, 2, 'a second terminal resumes the session');
+      const resumed = rig.window.terminals[1];
+      assert.match(resumed.sent[0], new RegExp(`^claude .*--resume ${session} "Verification of this bead failed\\..*Failure: .*rerun`));
       assert.strictEqual(rig.registry.isLive(id), true);
-      assert.deepStrictEqual(rig.endedIds, []);
+      assert.deepStrictEqual(rig.endedIds, [], 'replacing the terminal reports no session end');
       assert.strictEqual(JSON.parse(String(retried.metadata?.[META_VERIFY])).passed, false);
 
       // The session fixes it and hands off again: that handoff postdates the retry's fresh dispatch_started_at.
@@ -342,7 +344,8 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + SessionEn
       await handOff(rig, id);
       const merged = await waitUntilIssue(backend, id, (i) => settled(i, LABEL_NEEDS_MERGE), 60000, 'reach dispatch-needs-merge after the fix');
       assert.strictEqual(String(merged.metadata?.[META_RETRY_COUNT]), '1', 'one retry spent');
-      assert.strictEqual(terminal.sent.length, launchSent + 1, 'nothing more was typed in');
+      assert.strictEqual(rig.window.terminals.length, 2, 'no further terminal');
+      assert.strictEqual(resumed.sent.length, 1, 'nothing typed into the resumed session either');
     });
   });
 

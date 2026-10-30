@@ -215,7 +215,8 @@ suite('SessionEndChain.verifySession: no needs-you flash on a failure sent back 
       await chain.verifySession('bw-a');
       assert.deepStrictEqual(errors, []);
       assert.deepStrictEqual(backend.labelWrites, ['dispatch-verifying', 'dispatch-running']);
-      assert.deepStrictEqual(started, [live ? 'message' : 'resume']);
+      // Live or not, the session is resumed with the failure as its argument: it is too long to type in (bw-dvgg).
+      assert.deepStrictEqual(started, ['resume']);
       assert.deepStrictEqual(issue.labels, ['dispatch-running']);
       assert.strictEqual(issue.metadata?.waiting_reason, undefined, 'never waiting, so no reason');
       // The failure is still recorded for the row to show.
@@ -365,7 +366,7 @@ suite('SessionEndChain.verifySession: notification and failed state per outcome'
     const { chain, out } = rig(doneBead(), { live: true, workspace: failingWorkspace });
     await chain.verifySession('bw-a');
     assert.deepStrictEqual(out.errors, []);
-    assert.deepStrictEqual(out.started, ['message']);
+    assert.deepStrictEqual(out.started, ['resume'], 'resumed with the failure, not typed in (bw-dvgg)');
     assert.deepStrictEqual(out.infos, []);
     assert.strictEqual(out.warnings.length, 1, out.warnings.join(' | '));
     assert.match(out.warnings[0], /^bw-a: verify failed, sent back to its session \(retry 1\) — rerun: /);

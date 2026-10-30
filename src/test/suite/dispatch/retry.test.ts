@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Issue, MessageResult } from '../../../backend/types';
 import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_FAILURE_REASON, META_MERGE_FIX_COUNT, META_RETRY_COUNT, META_VERIFY, META_WAITING_REASON } from '../../../dispatch/conventions';
-import { retryFailedVerify, sendMergeFix } from '../../../dispatch/retry';
+import { MAX_TYPED, retryFailedVerify, sendFailedVerifyBack, sendMergeFix } from '../../../dispatch/retry';
 
 const SESSION = '11111111-2222-4333-8444-555555555555';
 
@@ -73,26 +73,26 @@ function setup(issue: Issue, retries = 1, live = false) {
   return { issue, log, opened, messages, deps };
 }
 
-suite('retryFailedVerify: a live session gets the failure typed in (bw-eptd.4 AC1)', () => {
-  test('one message carrying the failure reason; no terminal is opened; the bead is dispatch-running again', async () => {
+suite('retryFailedVerify: a live session is resumed with the failure as its argument, never typed into (bw-eptd.4 AC1, bw-dvgg)', () => {
+  test('no message; one hidden terminal resuming the session with the failure reason; the bead is dispatch-running again', async () => {
     const { deps, opened, messages, issue } = setup(failedBead(), 1, true);
     const r = await retryFailedVerify('bw-a', deps);
-    assert.deepStrictEqual(r, { retried: true, attempt: 1, via: 'message' });
-    assert.deepStrictEqual(opened, []);
-    assert.strictEqual(messages.length, 1);
-    assert.match(messages[0].text, /^Verification of this bead failed/);
-    assert.match(messages[0].text, /npm test/);
-    assert.match(messages[0].text, /2 failing/);
+    assert.deepStrictEqual(r, { retried: true, attempt: 1, via: 'resume' });
+    assert.deepStrictEqual(messages, []);
+    assert.strictEqual(opened.length, 1);
+    assert.match(opened[0].command, new RegExp(`^claude --PERMS --resume ${SESSION} "Verification of this bead failed`));
+    assert.match(opened[0].command, /npm test/);
+    assert.match(opened[0].command, /2 failing/);
     assert.deepStrictEqual(issue.labels, ['dispatch-running']);
   });
 
-  test('the count and a fresh start stamp are written, and the bead relabelled, before the message goes in', async () => {
+  test('the count and a fresh start stamp are written, and the bead relabelled, before the session is resumed', async () => {
     const { deps, log } = setup(failedBead(), 1, true);
     await retryFailedVerify('bw-a', deps);
     assert.strictEqual(log.length, 5);
     assert.match(log[1], /^meta dispatch_started_at=\d{4}-\d\d-\d\dT[\d:.]+Z$/);
     log.splice(1, 1);
-    assert.deepStrictEqual(log, [`meta ${META_RETRY_COUNT}=1`, 'relabel +dispatch-running -dispatch-waiting', `unset ${META_WAITING_REASON}`, 'message']);
+    assert.deepStrictEqual(log, [`meta ${META_RETRY_COUNT}=1`, 'relabel +dispatch-running -dispatch-waiting', `unset ${META_WAITING_REASON}`, 'open']);
   });
 
   test('a live session that cannot take a message (a background process) is resumed in a hidden terminal instead', async () => {
@@ -104,6 +104,36 @@ suite('retryFailedVerify: a live session gets the failure typed in (bw-eptd.4 AC
     assert.deepStrictEqual(r, { retried: true, attempt: 1, via: 'resume' });
     assert.strictEqual(opened.length, 1);
   });
+});
+
+suite('a retry never types more than MAX_TYPED characters into a live session; it resumes with the prompt as an argument (bw-dvgg AC2)', () => {
+  // A long reason, so every prompt below is well past the limit, as every real retry prompt is.
+  const long = failedBead({ meta: { [META_VERIFY]: JSON.stringify({ reason: `rerun: npm test exit 1 ${'x'.repeat(200)}` }) } });
+  const merging = () => failedBead({ labels: ['dispatch-merging'], meta: { waiting_reason: undefined } });
+  const verifying = () => failedBead({ labels: ['dispatch-verifying'], meta: { waiting_reason: undefined } });
+  const cases: { name: string; run: (deps: ReturnType<typeof setup>['deps']) => Promise<unknown>; issue: () => Issue }[] = [
+    { name: 'retryFailedVerify', run: (d) => retryFailedVerify('bw-a', d), issue: () => JSON.parse(JSON.stringify(long)) as Issue },
+    { name: 'sendFailedVerifyBack', run: (d) => sendFailedVerifyBack('bw-a', d), issue: () => verifying() },
+    { name: 'sendMergeFix, a conflict at Merge', run: (d) => sendMergeFix('bw-a', { kind: 'conflict', files: ['src/a.ts'] }, d), issue: merging },
+    { name: 'sendMergeFix, a conflict at verify', run: (d) => sendMergeFix('bw-a', { kind: 'conflict', files: ['src/a.ts'], at: 'verify' }, d), issue: verifying },
+    { name: 'sendMergeFix, tests failing after the rebase', run: (d) => sendMergeFix('bw-a', { kind: 'tests', tests: ['suite > t'], detail: '' }, d), issue: merging },
+  ];
+
+  test('MAX_TYPED is 80', () => {
+    assert.strictEqual(MAX_TYPED, 80);
+  });
+
+  for (const c of cases) {
+    test(`${c.name}: a live session gets no message over ${MAX_TYPED} characters, and a hidden terminal resumes it with the whole prompt as the argument`, async () => {
+      const { deps, opened, messages } = setup(c.issue(), 2, true);
+      const out = (await c.run(deps)) as { via?: string };
+      assert.deepStrictEqual(messages.filter((m) => m.text.length > MAX_TYPED), []);
+      assert.strictEqual(out.via, 'resume');
+      assert.strictEqual(opened.length, 1);
+      const m = new RegExp(`^claude --PERMS --resume ${SESSION} "([^"]+)"$`).exec(opened[0].command);
+      assert.ok(m && m[1].length > MAX_TYPED, opened[0].command);
+    });
+  }
 });
 
 suite('retryFailedVerify: no live session (bw-eptd.4 AC2)', () => {
@@ -174,7 +204,7 @@ suite('retryFailedVerify (bw-rdcs.5)', () => {
     assert.match(opened[0].command, /Failure: merge queue could not land bw-a: push of refs\/heads\/main failed: stale info \(after 3 attempts\)/);
   });
 
-  test('the failure text cannot break out of the quoted shell argument, nor into the live prompt', async () => {
+  test('the failure text cannot break out of the quoted shell argument, nor across lines', async () => {
     const reason = 'rerun: `npm test` failed "x" & del /q * | echo %PATH% $(whoami) ^ > out';
     const { deps, opened } = setup(failedBead({ meta: { [META_VERIFY]: JSON.stringify({ reason }) } }));
     await retryFailedVerify('bw-a', deps);
@@ -184,7 +214,8 @@ suite('retryFailedVerify (bw-rdcs.5)', () => {
     assert.match(arg, /npm test/);
     const live = setup(failedBead({ meta: { [META_VERIFY]: JSON.stringify({ reason: 'line one\nline two "q"' }) } }), 1, true);
     await retryFailedVerify('bw-a', live.deps);
-    assert.doesNotMatch(live.messages[0].text, /[\r\n"]/);
+    const liveArg = live.opened[0].command.slice(live.opened[0].command.indexOf('"') + 1, -1);
+    assert.doesNotMatch(liveArg, /[\r\n"]/);
   });
 
   test('the budget is verifyRetries', async () => {
@@ -398,18 +429,19 @@ suite('sendMergeFix: a merge-queue integration failure goes to the bead\'s sessi
   const merging = (meta: Record<string, unknown> = {}) => failedBead({ labels: ['dispatch-merging'], meta: { waiting_reason: undefined, ...meta } });
   const conflict = { kind: 'conflict' as const, files: ['src/a.ts', 'src/b.ts'] };
 
-  test('a live session gets one message naming the files; dispatch-merging becomes dispatch-running, count and fresh start stamp written first', async () => {
+  test('a live session is resumed with the fix naming the files as its argument, not typed into (bw-dvgg); dispatch-merging becomes dispatch-running, count and fresh start stamp written first', async () => {
     const { deps, issue, log, messages, opened } = setup(merging(), 2, true);
     const out = await sendMergeFix('bw-a', conflict, deps);
-    assert.deepStrictEqual(out, { sent: true, attempt: 1, via: 'message' });
-    assert.strictEqual(messages.length, 1);
-    assert.match(messages[0].text, /conflicts in: src\/a\.ts, src\/b\.ts/);
-    assert.match(messages[0].text, /git -c core\.editor=true rebase --continue/);
-    assert.deepStrictEqual(opened, []);
+    assert.deepStrictEqual(out, { sent: true, attempt: 1, via: 'resume' });
+    assert.deepStrictEqual(messages, []);
+    assert.strictEqual(opened.length, 1);
+    assert.match(opened[0].command, new RegExp(`^claude --PERMS --resume ${SESSION} "`));
+    assert.match(opened[0].command, /conflicts in: src\/a\.ts, src\/b\.ts/);
+    assert.match(opened[0].command, /git -c core\.editor=true rebase --continue/);
     assert.deepStrictEqual(issue.labels, ['dispatch-running']);
     assert.strictEqual(issue.metadata?.[META_MERGE_FIX_COUNT], '1');
     assert.strictEqual(issue.metadata?.[META_RETRY_COUNT], undefined, 'its own budget, not verifyRetries');
-    assert.deepStrictEqual(log.map((l) => l.replace(/=.*/, '')), [`meta ${META_MERGE_FIX_COUNT}`, `meta ${META_DISPATCH_STARTED_AT}`, 'relabel +dispatch-running -dispatch-merging', 'message']);
+    assert.deepStrictEqual(log.map((l) => l.replace(/=.*/, '')), [`meta ${META_MERGE_FIX_COUNT}`, `meta ${META_DISPATCH_STARTED_AT}`, 'relabel +dispatch-running -dispatch-merging', 'open']);
   });
 
   test('a test failure names the tests; with no live session it resumes dispatch_session in a hidden terminal', async () => {
@@ -449,9 +481,9 @@ suite('sendMergeFix: a merge-queue integration failure goes to the bead\'s sessi
   });
 
   test('bw-xncg.4: a conflict found at verify says so, and a terminal that cannot open puts the bead back to dispatch-verifying, not dispatch-merging', async () => {
-    const { deps, issue, messages } = setup(failedBead({ labels: ['dispatch-verifying'], meta: { waiting_reason: undefined } }), 2, true);
+    const { deps, issue, opened } = setup(failedBead({ labels: ['dispatch-verifying'], meta: { waiting_reason: undefined } }), 2, true);
     await sendMergeFix('bw-a', { ...conflict, at: 'verify' }, deps);
-    assert.match(messages[0].text, /^Verification found that this bead does not rebase onto current main: rebasing it onto main conflicts in: src\/a\.ts, src\/b\.ts\. The rebase is paused/);
+    assert.match(opened[0].command, /--resume \S+ "Verification found that this bead does not rebase onto current main: rebasing it onto main conflicts in: src\/a\.ts, src\/b\.ts\. The rebase is paused/);
     assert.deepStrictEqual(issue.labels, ['dispatch-running']);
 
     const failing = setup(failedBead({ labels: ['dispatch-verifying'], meta: { waiting_reason: undefined } }), 2, false);

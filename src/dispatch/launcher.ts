@@ -34,7 +34,7 @@ import {
 import { checkEligibility, fullPool, PoolAvailability, poolOccupancy } from './eligibility';
 import { effectiveBlockers } from './epicSling';
 import type { EventSink } from './events';
-import { inert, SESSION_ID } from './retry';
+import { inert, MAX_TYPED, SESSION_ID } from './retry';
 
 export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'update' | 'unsetMetadata' | 'setStatus'>;
 
@@ -284,28 +284,40 @@ export class Launcher {
    *
    * `prompt` (bw-eptd.11, Verify now on a session with nothing it can re-check; bw-beyk, a decision's option or
    * Discuss): its next message, reduced to an inert character set like every other prompt -- typed into the live
-   * terminal, or the rebuilt session's first prompt. The caller decides the session is not mid-turn; this only delivers it.
+   * terminal, or the rebuilt session's first prompt. One longer than `MAX_TYPED` would sit unsent in the live TUI
+   * (bw-dvgg), so it replaces the live terminal with a resume carrying it, as a rebuilt session does; only when that
+   * cannot be built is it typed in after all. The caller decides the session is not mid-turn; this only delivers it.
    */
   async showSession(id: string, opts: { prompt?: string } = {}): Promise<ShowSessionResult> {
     safeId(id);
     const said = opts.prompt === undefined ? '' : inert(opts.prompt);
     return this.serialized(async () => {
-      if (this.terminals.show(id)) {
+      const typeIn = async (): Promise<ShowSessionResult | undefined> => {
+        if (!this.terminals.show(id)) {
+          return undefined;
+        }
         if (said !== '') {
           await this.terminals.message?.(id, said);
         }
         return { shown: true, resumed: false };
+      };
+      const refused = async (r: ShowSessionResult): Promise<ShowSessionResult> => (await typeIn()) ?? r;
+      if (said.length <= MAX_TYPED) {
+        const shown = await typeIn();
+        if (shown !== undefined) {
+          return shown;
+        }
       }
       const issue = await this.backend.show(id);
       if (issue.status === 'closed') {
-        return { shown: false, reason: 'closed', message: `${id} is closed` };
+        return refused({ shown: false, reason: 'closed', message: `${id} is closed` });
       }
       if (this.sessionCommand() !== undefined) {
-        return { shown: false, reason: 'custom-command', message: `${id} has no live session, and a custom beadweaver.lite.sessionCommand cannot be resumed` };
+        return refused({ shown: false, reason: 'custom-command', message: `${id} has no live session, and a custom beadweaver.lite.sessionCommand cannot be resumed` });
       }
       const found = resumable(issue);
       if (!found.ok) {
-        return { shown: false, reason: found.reason, message: found.message };
+        return refused({ shown: false, reason: found.reason, message: found.message });
       }
       this.terminals.open(id, `claude ${this.permissionFlags(id)} --resume ${found.session} --append-system-prompt "${resumeReminder(id, this.handoffPath())}"${said === '' ? '' : ` "${said}"`}`, found.cwd);
       this.terminals.show(id);

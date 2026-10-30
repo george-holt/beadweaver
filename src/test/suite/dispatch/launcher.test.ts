@@ -5,7 +5,7 @@ import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, META
 import { BeadEvent } from '../../../dispatch/events';
 import { StopResult } from '../../../backend/types';
 import { BeadWorkspace, BeadWorkspaces, Launcher, LauncherBackend, liveSessionMessage, resumeReminder, SessionTerminals } from '../../../dispatch/launcher';
-import { inert } from '../../../dispatch/retry';
+import { inert, MAX_TYPED } from '../../../dispatch/retry';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
 import { SessionRegistry, TerminalWindow } from '../../../dispatch/sessions';
 
@@ -1410,6 +1410,29 @@ suite('Every session runs in a hidden terminal (bw-eptd.2)', () => {
     const { window, launcher } = real([held(['dispatch-waiting'])]);
     assert.deepStrictEqual(await launcher.showSession('bw-a', { prompt: 'Verify now was requested (at 2026-10-25T06:36:59Z).' }), { shown: true, resumed: true });
     assert.deepStrictEqual(window.terminals[0].sent, [`claude --PERMS --resume ${SESSION} --append-system-prompt "${resumeReminder('bw-a')}" "Verify now was requested (at 2026-10-25T06:36:59Z)."`]);
+  });
+
+  // bw-dvgg: text over MAX_TYPED typed into the live TUI sits unsent as a draft.
+  test('Show session with a prompt over MAX_TYPED and a live session types nothing: it replaces the terminal with a resume carrying the prompt', async () => {
+    const { window, registry, launcher } = real([held(['dispatch-waiting'])]);
+    registry.open('bw-a', 'claude x', '/wt/bw-a');
+    const prompt = `Verify now was requested, and ${'the session has nothing it can re-check '.repeat(3)}`.trim();
+    assert.ok(prompt.length > MAX_TYPED);
+    assert.deepStrictEqual(await launcher.showSession('bw-a', { prompt }), { shown: true, resumed: true });
+    assert.deepStrictEqual(window.terminals[0].sent, ['claude x'], 'nothing typed into the live terminal');
+    assert.strictEqual(window.terminals[0].disposed, 1, 'the live session is ended for the resume to take over');
+    assert.strictEqual(window.terminals.length, 2);
+    assert.deepStrictEqual(window.terminals[1].sent, [`claude --PERMS --resume ${SESSION} --append-system-prompt "${resumeReminder('bw-a')}" "${prompt}"`]);
+    assert.strictEqual(window.terminals[1].shown, 1);
+    assert.strictEqual(registry.isLive('bw-a'), true);
+  });
+
+  test('Show session with a prompt over MAX_TYPED that cannot resume (a custom session command) still types it into the live terminal', async () => {
+    const terminals = new FakeTerminals();
+    terminals.live.add('bw-a');
+    const custom = new Launcher(new FakeBackend([held(['dispatch-waiting'])]), terminals, () => 2, () => [], () => 'mycl {id}', new FakeWorkspaces());
+    assert.deepStrictEqual(await custom.showSession('bw-a', { prompt: 'x'.repeat(MAX_TYPED + 1) }), { shown: true, resumed: false });
+    assert.deepStrictEqual(terminals.opened, []);
   });
 
   test('Show session refuses a bead with no recorded session, a closed bead, and a custom session command', async () => {

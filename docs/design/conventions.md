@@ -1161,14 +1161,26 @@ sent back, `dispatch-verifying` -> `dispatch-waiting` (with its `waiting_reason`
    bead reaches `dispatch-running` in one write (from `dispatch-verifying` once the session has the failure, or, for
    `retryFailedVerify`, from `dispatch-waiting` before it). There is no separate retrying state any more.
 3. **Into the session.** The failure — the `verify` record's `reason` (or `failure_reason`), plus where its full output is,
-   reduced to a plain character set and 1500 characters — is typed into the bead's **live** session as one message
-   (`SessionRegistry.message`, the registry's `sendText`). With **no live** interactive session (it ended, or it is a
-   background process with no stdin) the session is resumed instead in a **hidden** `bead <id>` terminal in the worktree:
-   `claude <permission flags> --resume <dispatch_session> "<failure details>"` (`claude --help`: `-r, --resume [value]`
-   "Resume a conversation by session ID"; the reduced character set is what makes the shell quoting safe). Either way it
+   reduced to a plain character set and 1500 characters — goes to the session as the argument of a resume, in a
+   **hidden** `bead <id>` terminal in the worktree: `claude <permission flags> --resume <dispatch_session> "<failure
+   details>"` (`claude --help`: `-r, --resume [value]` "Resume a conversation by session ID"; the reduced character set
+   is what makes the shell quoting safe). A **live** session is ended for it: the registry's `open` replaces the bead's
+   terminal (disposing the old one, reporting no session end), and the resume carries on the same conversation. It
    stays out of sight until one of you needs the other (*Show session*). If the terminal cannot open, the count and the
    start stamp are restored and the bead goes to `dispatch-waiting` (from `dispatch-verifying`; for `retryFailedVerify`,
    back from `dispatch-running` with its `waiting_reason` written again first).
+
+   **Never type a long prompt into a live session (bw-dvgg).** Text typed into claude's TUI (`SessionRegistry.message`,
+   the terminal's `sendText`) submits only when short: a longer one sits in the input box as an unsent draft
+   (bw-vkbn measured 150 characters doing so; a bw-xncg.4 verify-conflict prompt was seen sitting there on 2026-10-30),
+   so the bead reads Running while nothing happens. `retry.ts` types a prompt in only when it is at most `MAX_TYPED`
+   (80) characters and a live interactive session takes it; anything longer resumes as above. Every retry prompt —
+   this one, and `mergeFixPrompt`'s conflict (at Merge or at verify) and failing-tests prompts — is longer, so in
+   practice every retry resumes. *Show session* with a prompt (Verify now, a decision's option, Discuss) follows the
+   same rule, typing a longer prompt in only when no resume can be built (a custom session command, no recorded
+   session). `scripts/metrics/retry-delivery.js` counts, over the worktrees' transcripts, retry prompts that arrived as a
+   user turn against the attempts recorded: on 2026-10-30, 129 delivered for 114 recorded over 114 beads, but 18 beads
+   short, among them 6 of the 7 merge fixes.
 4. **Verify again.** The session's next handoff is verified like any other ([handoff record](#reconcile-lite-bw-rzuv1),
    `endHandedOffTerminals` in extension.ts; or its terminal closing): pass -> `dispatch-needs-merge`; fail ->
    `dispatch-waiting` (`checks-failed`) and, the budget being spent, no further retry.

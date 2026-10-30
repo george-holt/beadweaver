@@ -28,7 +28,7 @@ export interface RetryDeps {
   retries(): number;
   /** The launch-scoped permission flags of the bead's session: a resumed session keeps the prohibitions of its first launch, and asks the same way (bw-qjxw.1). */
   permissionFlags(beadId: string): string;
-  /** Type `text` into the bead's live session (the registry's `message`, bw-eptd.4); refuses when it has no live interactive one. */
+  /** Type `text` into the bead's live session (the registry's `message`, bw-eptd.4); refuses when it has no live interactive one. Only for text up to `MAX_TYPED`. */
   message(beadId: string, text: string): Promise<MessageResult>;
   /** Open the bead's session terminal, hidden, running `command` in `cwd` (the registry's `open`). May throw. */
   openTerminal(beadId: string, command: string, cwd: string): void;
@@ -117,16 +117,29 @@ async function restoreAttempt(id: string, plan: RetryPlan, deps: RetryDeps): Pro
   }
 }
 
-/** Type the failure into the live session -- kept alive after its handoff (bw-eptd.2) -- or resume it in a hidden terminal. Throws when neither starts. */
-async function startRetry(id: string, plan: RetryPlan, deps: RetryDeps): Promise<'message' | 'resume'> {
-  const typed = await deps.message(id, plan.prompt);
-  if (typed.sent) {
+/**
+ * The longest text typed into a live session (bw-dvgg). Text typed into claude's TUI submits only when short: a longer
+ * one sits in its input box as an unsent draft (bw-vkbn measured 150 characters doing so), and every retry prompt is
+ * longer. A prompt over this goes in as `--resume`'s argument instead.
+ */
+export const MAX_TYPED = 80;
+
+/**
+ * Type `prompt` into the live session -- kept alive after its handoff (bw-eptd.2) -- when it is short enough to submit;
+ * otherwise, or with no live interactive session, resume `session` in a hidden terminal with `prompt` as its argument.
+ * The registry's `open` replaces a live terminal, so the session's idle turn ends there and the resume carries on.
+ * Throws when neither starts.
+ */
+async function deliver(id: string, prompt: string, session: string, cwd: string, deps: Pick<RetryDeps, 'message' | 'openTerminal' | 'permissionFlags'>): Promise<'message' | 'resume'> {
+  if (prompt.length <= MAX_TYPED && (await deps.message(id, prompt)).sent) {
     return 'message';
   }
-  // No live interactive session: resume it, flags asked for without a session id like a terminal launch (bw-zfkb.4).
-  deps.openTerminal(id, `claude ${deps.permissionFlags(id)} --resume ${plan.session} "${plan.prompt}"`, plan.cwd);
+  // Flags asked for without a session id, like a terminal launch (bw-zfkb.4).
+  deps.openTerminal(id, `claude ${deps.permissionFlags(id)} --resume ${session} "${prompt}"`, cwd);
   return 'resume';
 }
+
+const startRetry = (id: string, plan: RetryPlan, deps: RetryDeps): Promise<'message' | 'resume'> => deliver(id, plan.prompt, plan.session, plan.cwd, deps);
 
 const startFailed = (id: string, err: unknown): RetryOutcome => refuse('start-failed', `could not resume the session of ${id}: ${err instanceof Error ? err.message : String(err)}`);
 
@@ -134,8 +147,8 @@ const startFailed = (id: string, err: unknown): RetryOutcome => refuse('start-fa
  * Send a failed verify back to the bead's own session while verify still holds it at `dispatch-verifying`
  * (bw-xncg.3): verify's `sendBack`, asked before it writes any label, so the bead goes straight to `dispatch-running`
  * on `retried` and to `dispatch-waiting` on a refusal, never both. Checks what `retryFailedVerify` checks, records the
- * attempt and a fresh `dispatch_started_at`, then types the failure into the live session or resumes it in a hidden
- * terminal. Writes no label; a start that fails restores the count and the stamp.
+ * attempt and a fresh `dispatch_started_at`, then resumes the session with the failure in a hidden terminal (`deliver`).
+ * Writes no label; a start that fails restores the count and the stamp.
  */
 export async function sendFailedVerifyBack(id: string, deps: RetryDeps): Promise<RetryOutcome> {
   const plan = planRetry(id, (await deps.backend.show(id)).metadata ?? {}, deps);
@@ -154,8 +167,7 @@ export async function sendFailedVerifyBack(id: string, deps: RetryDeps): Promise
 /**
  * Send a bead already waiting on a failed check back to its own session, if the budget allows (bw-eptd.4): records
  * the attempt, relabels `dispatch-waiting` back to `dispatch-running` and drops its `waiting_reason` (bw-xncg.3), then
- * types the failure into the live session or resumes `dispatch_session` interactively in a hidden terminal in the
- * bead's worktree. The session's next handoff is verified like any other. Any refusal leaves the bead untouched: a
+ * resumes `dispatch_session` interactively with the failure in a hidden terminal in the bead's worktree (`deliver`). The session's next handoff is verified like any other. Any refusal leaves the bead untouched: a
  * spent budget leaves it `dispatch-waiting` with the `waiting_reason` verify wrote (`checks-failed`). A session end's
  * own verify does not come through here: it asks `sendFailedVerifyBack` before writing a label.
  */
@@ -203,7 +215,7 @@ export function describeIntegrationFailure(f: IntegrationFailure): string {
   return f.kind === 'conflict' ? `rebase onto main conflicts in: ${f.files.join(', ')}` : `tests fail after rebasing onto main: ${f.tests.length > 0 ? f.tests.join(', ') : f.detail}`;
 }
 
-/** The text typed into the session. `git -c core.editor=true rebase --continue` is exactly the rule permissions.ts allows. */
+/** The text sent to the session (as a resume's argument: it is longer than `MAX_TYPED`). `git -c core.editor=true rebase --continue` is exactly the rule permissions.ts allows. */
 export function mergeFixPrompt(f: IntegrationFailure): string {
   const after = 'Then rerun the tests, commit any fix, and write the handoff again: the changed diff goes back to the human for approval before it lands.';
   return f.kind === 'conflict'
@@ -221,8 +233,7 @@ export type MergeFixOutcome = { sent: true; attempt: number; via: 'message' | 'r
 /**
  * Send a merge-queue integration failure into the bead's own session (bw-eptd.8), C4's mechanism (`retryFailedVerify`)
  * under its own budget: records the attempt in `merge_fix_count` and a fresh `dispatch_started_at`, relabels
- * `dispatch-merging` to `dispatch-running`, then types the failure into the live session or resumes `dispatch_session`
- * in a hidden terminal. The session's next handoff is verified like any other and lands only through Ready to merge
+ * `dispatch-merging` to `dispatch-running`, then resumes `dispatch_session` with the failure in a hidden terminal (`deliver`). The session's next handoff is verified like any other and lands only through Ready to merge
  * again. A refusal leaves the bead on the label it had (`dispatch-merging` from the queue, `dispatch-verifying` from a
  * session-end verify, bw-xncg.4) and its count unchanged; the caller then makes it wait on the human.
  */
@@ -249,11 +260,7 @@ export async function sendMergeFix(id: string, failure: IntegrationFailure, deps
   await deps.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString());
   await deps.backend.relabel(id, LABEL_RUNNING, from);
   try {
-    const typed = await deps.message(id, prompt);
-    if (typed.sent) {
-      return { sent: true, attempt, via: 'message' };
-    }
-    deps.openTerminal(id, `claude ${deps.permissionFlags(id)} --resume ${session} "${prompt}"`, cwd);
+    return { sent: true, attempt, via: await deliver(id, prompt, session, cwd, deps) };
   } catch (err) {
     await deps.backend.relabel(id, from[0] ?? LABEL_MERGING, [LABEL_RUNNING]);
     await deps.backend.setMetadata(id, META_MERGE_FIX_COUNT, String(spent));
@@ -263,5 +270,4 @@ export async function sendMergeFix(id: string, failure: IntegrationFailure, deps
     }
     return { sent: false, reason: 'start-failed', message: `could not reach the session of ${id}: ${err instanceof Error ? err.message : String(err)}` };
   }
-  return { sent: true, attempt, via: 'resume' };
 }
