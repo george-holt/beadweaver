@@ -137,10 +137,10 @@ export function Planner({
         >
           {pendingBatch !== undefined ? (
             <>
-              <span class="codicon codicon-sync spin codicon-modifier-spin" aria-hidden="true" /> {`Slinging ${pendingBatch.done} of ${pendingBatch.total}`}
+              <span class="codicon codicon-sync spin codicon-modifier-spin" aria-hidden="true" /> {`Starting ${pendingBatch.done} of ${pendingBatch.total}`}
             </>
           ) : (
-            `Sling ${batch.length}`
+            `Start ${batch.length}`
           )}
         </button>
         {edited !== undefined && (

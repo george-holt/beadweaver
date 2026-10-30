@@ -2,7 +2,7 @@
 
 *(partly built, epic bw-suxd)* A bead id that appears where you are reading -- a terminal, a
 dispatched session's output document, the free text of a Beadweaver webview -- becomes something
-you can act on: open that bead's verb menu (notably Sling) from where you saw it.
+you can act on: open that bead's verb menu (notably Start) from where you saw it.
 
 ## What is decorated where
 
@@ -26,7 +26,7 @@ Every surface calls one core, `src/views/beadMentions.ts` and `src/views/beadVer
   conflict, merged unverified), an open epic, a closed work item, or unknown.
 - `actOnBead` offers the verbs `menuFor` (beadContext.ts) gives for that state -- the same list
   and order as the bead's right-click menu in a webview -- and runs the chosen one. A closed
-  bead offers only Peek, Open and Copy bead ID; an epic, the epic verbs (Sling Epic first).
+  bead offers only Peek, Open and Copy bead ID; an epic, the epic verbs (Start Epic first).
 
 ## Terminals
 

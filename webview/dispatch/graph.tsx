@@ -175,7 +175,7 @@ export function Card({
   ]
     .filter(Boolean)
     .join(' ');
-  const label = pending ? `Slinging, ${c.id}, ${c.title}` : failure ? `Not slung: ${failure}, ${c.id}, ${c.title}` : title;
+  const label = pending ? `Starting, ${c.id}, ${c.title}` : failure ? `Not started: ${failure}, ${c.id}, ${c.title}` : title;
   const iconName = pending ? 'sync' : failure ? 'warning' : c.icon;
   return (
     <button
@@ -211,7 +211,7 @@ export function Card({
       )}
       <span class="line1">
         {iconName === ACTIVITY_GLYPH_ICON ? <BeadweaverMark size={16} working={false} /> : <span class={`codicon codicon-${iconName}${pending || c.spinning ? ' spin codicon-modifier-spin' : ''}`} aria-hidden="true" />}
-        <span class="word">{pending ? (pending.phase ?? 'Slinging…') : failure ? 'Not slung' : c.word}</span>
+        <span class="word">{pending ? (pending.phase ?? 'Starting…') : failure ? 'Not started' : c.word}</span>
         {stamp && (
           <span key={stamp.style === 'now' ? 'now' : 'age'} class={`age age-${stamp.style}`}>
             · {stamp.text}

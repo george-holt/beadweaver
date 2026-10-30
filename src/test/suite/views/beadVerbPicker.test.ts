@@ -78,7 +78,7 @@ suite('beadVerbs: Act on Bead…', () => {
 
   test('verbsFor an epic offers Sling Epic, and every listed verb is a contributed command', () => {
     const epicVerbs = verbsFor({ kind: 'epic', id: 'bw-e', title: 'E' });
-    assert.ok(epicVerbs.includes('beadweaver.slingEpic'));
+    assert.ok(epicVerbs.includes('beadweaver.startEpic'));
     const declared = new Set((manifest.contributes.commands as { command: string }[]).map((c) => c.command));
     for (const command of [...epicVerbs, ...verbsFor({ kind: 'closed', id: 'x', title: 'x' })]) {
       assert.ok(declared.has(command), command);

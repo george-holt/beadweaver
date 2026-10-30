@@ -55,7 +55,7 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   // webview/context extras already offered on a tree row too (view/item/context), not state-gated.
   { kind: 'copyBeadId', command: 'beadweaver.copyBeadId', withId: true, surfaces: ['sidebar', 'panel'] },
   { kind: 'editBead', command: 'beadweaver.editBead', withId: true, surfaces: ['sidebar', 'panel'] },
-  { kind: 'slingEpic', command: 'beadweaver.slingEpic', withId: true, surfaces: ['sidebar', 'panel'] },
+  { kind: 'slingEpic', command: 'beadweaver.startEpic', withId: true, surfaces: ['sidebar', 'panel'] },
   // Close-out Review… (bw-msxj.2): on any epic row, any time, like Sling Epic (gated on bead type, not state).
   { kind: 'closeoutReview', command: 'beadweaver.closeoutReview', withId: true, surfaces: ['sidebar', 'panel'] },
 

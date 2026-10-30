@@ -97,7 +97,7 @@ export class SlingPreviewPanel {
     private readonly epicId: string,
     private readonly deps: SlingPreviewDeps,
   ) {
-    this.panel = vscode.window.createWebviewPanel(SLING_PREVIEW_VIEW_TYPE, `Sling preview: ${epicId}`, vscode.ViewColumn.Active, {
+    this.panel = vscode.window.createWebviewPanel(SLING_PREVIEW_VIEW_TYPE, `Start preview: ${epicId}`, vscode.ViewColumn.Active, {
       enableScripts: true,
     });
     this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
@@ -118,7 +118,7 @@ export class SlingPreviewPanel {
       const results = await this.deps.slingEpic(this.epicId);
       this.deps.onConfirmed?.(this.epicId, results);
     } catch (err) {
-      this.deps.showError(`Could not sling ${this.epicId}: ${(err as Error).message}`);
+      this.deps.showError(`Could not start ${this.epicId}: ${(err as Error).message}`);
     }
     this.panel.dispose();
   }

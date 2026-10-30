@@ -254,7 +254,7 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     // the count-chip itself is absent (it renders only for pool entries beyond the implicit session cap).
     assert.strictEqual((await view.findWebElements(By.css('.ledger .count-chip'))).length, 0, 'no count-chip with no pools configured');
     const sling = await view.findWebElement(By.css('.ledger .sling'));
-    assert.strictEqual((await sling.getText()).replace(/\s/g, ''), 'Sling…');
+    assert.strictEqual((await sling.getText()).replace(/\s/g, ''), 'Start…');
     for (const gone of ['header.top .bar', 'header.top .strip', 'header.top .slots', '.headline', '.subline', '.legend-chip']) {
       assert.strictEqual((await view.findWebElements(By.css(gone))).length, 0, `${gone} is gone from the top of the panel`);
     }

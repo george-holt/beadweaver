@@ -93,12 +93,12 @@ function App() {
         <button class={pendingId !== undefined ? 'pending-sling' : ''} aria-disabled={pendingId !== undefined || next === undefined} aria-busy={pendingId !== undefined} onClick={sling}>
           {pendingId !== undefined ? (
             <>
-              <span class="codicon codicon-sync spin codicon-modifier-spin" aria-hidden="true" /> {phase ?? `Slinging ${pendingId}…`}
+              <span class="codicon codicon-sync spin codicon-modifier-spin" aria-hidden="true" /> {phase ?? `Starting ${pendingId}…`}
             </>
           ) : next === undefined ? (
-            'Nothing to sling'
+            'Nothing to start'
           ) : (
-            `Sling #1 ${next}`
+            `Start #1 ${next}`
           )}
         </button>
         <button class="secondary" onClick={() => vscode.postMessage({ type: 'open' })}>
@@ -107,7 +107,7 @@ function App() {
       </div>
       {failure && (
         <p class="note sling-failed">
-          <span class="codicon codicon-warning" aria-hidden="true" /> Not slung {failure.id}: {failure.message}
+          <span class="codicon codicon-warning" aria-hidden="true" /> Not started {failure.id}: {failure.message}
         </p>
       )}
     </div>

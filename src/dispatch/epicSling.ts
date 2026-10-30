@@ -106,7 +106,7 @@ export function slingEpicSummary(epicId: string, results: readonly EpicSlingOutc
   const queued = slung.filter((r) => r.queued === true).length;
   const head =
     tried.length === 0
-      ? `${epicId}: no child to sling`
-      : `${epicId}: slung ${slung.length} of ${tried.length} (${slung.length - queued} started, ${queued} queued behind blockers or the session cap)`;
+      ? `${epicId}: no child to start`
+      : `${epicId}: started ${slung.length} of ${tried.length} (${slung.length - queued} running now, ${queued} queued behind blockers or the session cap)`;
   return skipped.length === 0 ? head : `${head}; skipped human-only ${skipped.join(', ')} (work them with /bead)`;
 }

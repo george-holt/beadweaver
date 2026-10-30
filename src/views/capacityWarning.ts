@@ -53,7 +53,7 @@ export function capacityWarning(outlook: CapacityOutlook): CapacityWarning | und
   if (parts.length === 0) {
     return undefined;
   }
-  const hint = 'Nothing is stopped: to keep your reserve for your own Claude use, sling less until it resets.';
+  const hint = 'Nothing is stopped: to keep your reserve for your own Claude use, start fewer beads until it resets.';
   return {
     text: parts.join(' · '),
     hint,

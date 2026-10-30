@@ -969,7 +969,7 @@ suite('legacy-slung beads (bw-buck)', () => {
     const legacy = { dispatch_sling: '2026-10-06T05:44:00.000Z/r1', git_worktree_path: '/wt/bw-a' };
     const backend = new FakeBackend([bead('bw-a', { status: 'in_progress', labels: ['dispatch-waiting'], metadata: { ...legacy } })]);
     const r = await new Launcher(backend, new FakeTerminals(), () => 2, () => [], () => undefined, new FakeWorkspaces()).showSession('bw-a');
-    assert.ok(!r.shown && r.reason === 'no-session' && /slung before session tracking.*Relaunch.*fresh session/.test(r.message), JSON.stringify(r));
+    assert.ok(!r.shown && r.reason === 'no-session' && /started before session tracking.*Relaunch.*fresh session/.test(r.message), JSON.stringify(r));
   });
 
   test('a bead with no session at all is told to run /bead to start one (bw-rdcs.19 AC3; no Take over since bw-eptd.6)', async () => {

@@ -64,7 +64,7 @@ suite('Promo capture shot 5: two conflicting beads, the second fixed by its own 
     await vscode.commands.executeCommand('beadweaver.showDispatchGraph');
     await sleep(1500);
 
-    await vscode.commands.executeCommand('beadweaver.slingBatch', [BEAD_A, BEAD_B]);
+    await vscode.commands.executeCommand('beadweaver.startBatch', [BEAD_A, BEAD_B]);
     // 6 minutes, not the 3-minute default: the "complex" scenario workspace has grown (dispatch/verify derivation
     // over ~100 beads is measurably slower than a small fixture, observed directly on a loaded dev machine).
     await until('both beads ready to merge', async () => (await hasLabel(DEMO, BEAD_A, 'dispatch-needs-merge')) && (await hasLabel(DEMO, BEAD_B, 'dispatch-needs-merge')), 6 * 60_000);

@@ -84,22 +84,22 @@
         "title": "Beadweaver: Open Bead"
       },
       {
-        "command": "beadweaver.slingNext",
-        "title": "Beadweaver: Sling Next Eligible Bead",
+        "command": "beadweaver.startNext",
+        "title": "Beadweaver: Start Next Eligible Bead",
         "icon": "$(play)"
       },
       {
-        "command": "beadweaver.slingBatch",
-        "title": "Beadweaver: Sling Batch"
+        "command": "beadweaver.startBatch",
+        "title": "Beadweaver: Start Batch"
       },
       {
         "command": "beadweaver.launchBead",
-        "title": "Beadweaver: Sling Bead…",
+        "title": "Beadweaver: Start Bead…",
         "icon": "$(play)"
       },
       {
         "command": "beadweaver.startSessionBead",
-        "title": "Beadweaver: Start Session",
+        "title": "Beadweaver: Start & Show",
         "icon": "$(terminal)"
       },
       {
@@ -218,8 +218,8 @@
         "icon": "$(target)"
       },
       {
-        "command": "beadweaver.slingEpic",
-        "title": "Beadweaver: Sling Epic…",
+        "command": "beadweaver.startEpic",
+        "title": "Beadweaver: Start Epic…",
         "icon": "$(run-all)"
       },
       {
@@ -408,9 +408,9 @@
           "default": "lite",
           "enumDescriptions": [
             "New beads run natively on Windows, with no daemon (Lite).",
-            "New beads run on a Gas City (WSL 2); requires beadweaver.gasCity.path and beadweaver.gasCity.gcHome to be set and the city's WSL/supervisor to be reachable, or sling refuses rather than falling back to Lite."
+            "New beads run on a Gas City (WSL 2); requires beadweaver.gasCity.path and beadweaver.gasCity.gcHome to be set and the city's WSL/supervisor to be reachable, or Start refuses rather than falling back to Lite."
           ],
-          "description": "Which backend a bead slung from now on runs on. Read at each dispatch: a bead already running keeps the backend it started with (its own dispatch_backend), so switching here never moves running work."
+          "description": "Which backend a bead started from now on runs on. Read at each dispatch: a bead already running keeps the backend it started with (its own dispatch_backend), so switching here never moves running work."
         },
         "beadweaver.gasCity.path": {
           "type": "string",
@@ -428,7 +428,7 @@
           "type": "string",
           "scope": "machine",
           "default": "worker",
-          "description": "The gc sling target (agent, or rig/agent) a gasCity sling routes to, e.g. worker or a rig's bw-worker. Read when beadweaver.backend is gasCity."
+          "description": "The gc sling target (agent, or rig/agent) a bead started on gasCity routes to, e.g. worker or a rig's bw-worker. Read when beadweaver.backend is gasCity."
         },
         "beadweaver.lite.maxSessions": {
           "type": "integer",
@@ -449,7 +449,7 @@
           "type": "integer",
           "default": 1,
           "minimum": 0,
-          "description": "How many times a bead whose verify failed is sent back to its own session (typed into it, or resumed with the failure details) before it is Stuck and waits in Needs You. 0 turns the retry off. A session that reported itself blocked or asked a question is never retried, and a custom beadweaver.lite.sessionCommand is never resumed. The count is kept on the bead (dispatch_retry_count) and reset when the bead is slung again."
+          "description": "How many times a bead whose verify failed is sent back to its own session (typed into it, or resumed with the failure details) before it is Stuck and waits in Needs You. 0 turns the retry off. A session that reported itself blocked or asked a question is never retried, and a custom beadweaver.lite.sessionCommand is never resumed. The count is kept on the bead (dispatch_retry_count) and reset when the bead is started again."
         },
         "beadweaver.lite.mergeLandRetries": {
           "type": "integer",
@@ -503,7 +503,7 @@
           "type": "integer",
           "default": 120,
           "minimum": 1,
-          "description": "Minutes a dispatch-queued bead (slung, but over the session cap) may wait for a free slot before it joins Needs You. Queued, retrying, running and merging never otherwise appear there."
+          "description": "Minutes a dispatch-queued bead (started, but over the session cap) may wait for a free slot before it joins Needs You. Queued, retrying, running and merging never otherwise appear there."
         },
         "beadweaver.ranking.epicMode": {
           "type": "string",
@@ -611,7 +611,7 @@
       {
         "id": "beadweaver.firstRun",
         "title": "Get started with Beadweaver",
-        "description": "Point Beadweaver at a Beads repository and sling your first bead.",
+        "description": "Point Beadweaver at a Beads repository and start your first bead.",
         "steps": [
           {
             "id": "beadweaver.firstRun.repository",
@@ -638,13 +638,13 @@
           },
           {
             "id": "beadweaver.firstRun.sling",
-            "title": "Sling the top bead",
-            "description": "Start a session on the highest-ranked eligible bead.\n[Sling Next Eligible Bead](command:beadweaver.slingNext)",
+            "title": "Start the top bead",
+            "description": "Start a session on the highest-ranked eligible bead.\n[Start Next Eligible Bead](command:beadweaver.startNext)",
             "media": {
               "markdown": "media/walkthrough/sling.md"
             },
             "completionEvents": [
-              "onCommand:beadweaver.slingNext"
+              "onCommand:beadweaver.startNext"
             ]
           }
         ]
@@ -673,7 +673,7 @@
           "when": "false"
         },
         {
-          "command": "beadweaver.slingBatch",
+          "command": "beadweaver.startBatch",
           "when": "false"
         },
         {
@@ -688,7 +688,7 @@
           "group": "navigation@0"
         },
         {
-          "command": "beadweaver.slingNext",
+          "command": "beadweaver.startNext",
           "when": "view == beadweaver.activeBeads",
           "group": "navigation@1"
         },
@@ -840,7 +840,7 @@
           "group": "1_state@12"
         },
         {
-          "command": "beadweaver.slingEpic",
+          "command": "beadweaver.startEpic",
           "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadEpic",
           "group": "1_state@13"
         },
@@ -977,7 +977,7 @@
           "group": "inline@2"
         },
         {
-          "command": "beadweaver.slingEpic",
+          "command": "beadweaver.startEpic",
           "when": "view == beadweaver.epics && viewItem =~ /^epic;/",
           "group": "inline@3"
         },
@@ -1052,7 +1052,7 @@
           "group": "1_state@12"
         },
         {
-          "command": "beadweaver.slingEpic",
+          "command": "beadweaver.startEpic",
           "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=/ && viewItem =~ /;epic=1;/",
           "group": "1_state@13"
         },

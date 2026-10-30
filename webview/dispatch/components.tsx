@@ -135,7 +135,7 @@ export function LedgerRow({
         <span class="codicon codicon-search" aria-hidden="true" />
       </button>
       <button class="sling" disabled={!canSling} onClick={onSling}>
-        Sling…
+        Start…
       </button>
       <CapacityWarningRow warning={capacityWarning} />
     </div>
@@ -421,11 +421,11 @@ export function BeadList({
                       <span class={`chip state-${b.state}`}>
                         {rowPending ? (
                           <>
-                            <span class="codicon codicon-sync spin codicon-modifier-spin" aria-hidden="true" /> {rowPending.phase ?? 'Slinging…'}
+                            <span class="codicon codicon-sync spin codicon-modifier-spin" aria-hidden="true" /> {rowPending.phase ?? 'Starting…'}
                           </>
                         ) : rowFailure ? (
                           <>
-                            <span class="codicon codicon-warning" aria-hidden="true" /> Not slung: {rowFailure}
+                            <span class="codicon codicon-warning" aria-hidden="true" /> Not started: {rowFailure}
                           </>
                         ) : (
                           <>
@@ -445,7 +445,7 @@ export function BeadList({
                             const slinging = a.kind === 'sling' && pending[selected.id] !== undefined;
                             return (
                               <button key={a.kind + n} class={n === 0 ? 'primary' : 'secondary'} aria-disabled={slinging} onClick={() => onAction(a.kind, selected.id)}>
-                                {slinging ? (pending[selected.id]?.phase ?? 'Slinging…') : a.label}
+                                {slinging ? (pending[selected.id]?.phase ?? 'Starting…') : a.label}
                               </button>
                             );
                           })}

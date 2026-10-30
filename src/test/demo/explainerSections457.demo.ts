@@ -213,10 +213,10 @@ suite('Explainer film, sections 4, 5 and 7: Sling twice, the ask, the verify log
     const slingFailed = (err: Error): never => {
       throw new Error(`${err.message}; warnings: ${JSON.stringify(warnings)}; notices: ${JSON.stringify(notices)}; session log:\n${printed()}`);
     };
-    await palette('Beadweaver: Sling Next Eligible Bead');
+    await palette('Beadweaver: Start Next Eligible Bead');
     await until('the first sling', async () => (await slung(ASK)) || (await slung(MERGE)), 60_000).catch(slingFailed);
     await sleep(RECORD ? 2500 : 300);
-    await palette('Beadweaver: Sling Next Eligible Bead');
+    await palette('Beadweaver: Start Next Eligible Bead');
     await until('both beads slung', async () => (await slung(ASK)) && (await slung(MERGE)), 60_000).catch(slingFailed);
     await until("the epic's bar with two Working and one Blocked", async () => {
       const b = await bar();

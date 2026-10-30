@@ -74,7 +74,7 @@ export const STATE_MEANING: Record<DispatchState, string> = {
   'awaiting-merge': 'finished and verified, waiting on a human to merge — needs you',
   yours: 'handed to you to finish',
   outside: 'in progress, but not started by the dispatcher',
-  queued: 'slung, waiting for a session slot',
+  queued: 'queued, waiting for a session slot',
   retrying: 'a check failed; the failure went back to its session',
   verifying: 'the session has ended; its checks are running before it can merge',
   merging: 'in the merge queue',
@@ -906,15 +906,15 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
       // bw-hjrn.3: `sessions` is the cap, `blocked` a bead slung behind open blockers (bw-fuzw); `pool:<name>`
       // (bw-hjrn.4) names the full pool; a budget reason (bw-hjrn.1/.2) names itself instead.
       if (i.waitReason === 'blocked') {
-        return 'Slung: waiting for its blockers to close';
+        return 'Queued: waiting for its blockers to close';
       }
       const pool = poolFromWaitReason(i.waitReason);
       if (pool !== undefined) {
         // bw-sstr.2: a plan pool's reason also names the bead holding it until it lands.
         const holder = poolHolderFromWaitReason(i.waitReason);
-        return `Slung: waiting for a free unit in pool "${pool}"${holder === undefined ? '' : `, held by ${holder}`}`;
+        return `Queued: waiting for a free unit in pool "${pool}"${holder === undefined ? '' : `, held by ${holder}`}`;
       }
-      return i.waitReason === undefined || i.waitReason === 'sessions' ? 'Slung: waiting for a session slot' : `Waiting for ${i.waitReason}`;
+      return i.waitReason === undefined || i.waitReason === 'sessions' ? 'Queued: waiting for a session slot' : `Waiting for ${i.waitReason}`;
     }
     case 'retrying':
       return 'A check failed: the failure was sent back to its session';
@@ -978,8 +978,8 @@ function fixLabel(b: DispatchItem): string | undefined {
 
 /** `VERB_TABLE`'s kind, per state, to the inspector's own wording. */
 const PANEL_LABEL: Record<Exclude<PanelAction['kind'], 'viewOutput' | 'openDetails' | 'openDrafts' | 'select' | 'mergeReview' | 'viewDecision' | 'openDiff'>, string> = {
-  sling: 'Sling now',
-  startSession: 'Start session',
+  sling: 'Start',
+  startSession: 'Start & show',
   stop: 'Stop',
   showSession: 'Show Session',
   merge: 'Merge',

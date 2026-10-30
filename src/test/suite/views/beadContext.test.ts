@@ -226,15 +226,15 @@ suite('Sling Epic in the epic rail\'s right-click menu (bw-acng)', () => {
 
   test('menuFor offers Sling Epic only for an epic, in any state (an epic row never carries a dispatch state)', () => {
     for (const s of [...STATES, undefined]) {
-      assert.ok(menuFor(s, false, false, false, true).some((m) => m.command === 'beadweaver.slingEpic'), `${s}: epic`);
-      assert.ok(!menuFor(s, false, false, false, false).some((m) => m.command === 'beadweaver.slingEpic'), `${s}: not epic`);
+      assert.ok(menuFor(s, false, false, false, true).some((m) => m.command === 'beadweaver.startEpic'), `${s}: epic`);
+      assert.ok(!menuFor(s, false, false, false, false).some((m) => m.command === 'beadweaver.startEpic'), `${s}: not epic`);
     }
-    assert.ok(!menuFor(undefined).some((m) => m.command === 'beadweaver.slingEpic'), 'epic defaults to false');
+    assert.ok(!menuFor(undefined).some((m) => m.command === 'beadweaver.startEpic'), 'epic defaults to false');
   });
 
   test('Sling Epic sits in the 1_state group, gated by beadEpic rather than by a state', () => {
-    const item = BEAD_MENU.find((m) => m.command === 'beadweaver.slingEpic');
-    assert.ok(item, 'beadweaver.slingEpic is in BEAD_MENU');
+    const item = BEAD_MENU.find((m) => m.command === 'beadweaver.startEpic');
+    assert.ok(item, 'beadweaver.startEpic is in BEAD_MENU');
     assert.strictEqual(item!.group, '1_state');
     assert.strictEqual(item!.epic, true);
     assert.strictEqual(item!.states, undefined);
@@ -378,7 +378,7 @@ suite('package.json: webview/context mirrors BEAD_MENU', () => {
   });
 
   test('Sling Epic tests beadEpic and carries no beadState clause (bw-acng: gated by bead type, not by state)', () => {
-    const when = entries.find((e) => e.command === 'beadweaver.slingEpic')!.when;
+    const when = entries.find((e) => e.command === 'beadweaver.startEpic')!.when;
     assert.ok(/&& beadEpic$/.test(when), when);
     assert.ok(!/beadState/.test(when), when);
   });

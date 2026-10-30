@@ -383,7 +383,7 @@ suite('gasCityCancel / gasCityAbandon: the cockpit-facing wrappers over cancelCi
 
     const result = await gasCityCancel(u, { city, user: new FakeIssueBackend(), session });
 
-    assert.deepStrictEqual(result, { stopped: false, reason: 'no-session', message: 'No city work order to stop (never slung to the city)' });
+    assert.deepStrictEqual(result, { stopped: false, reason: 'no-session', message: 'No city work order to stop (never started on the city)' });
     assert.deepStrictEqual(session.calls, []);
   });
 
@@ -458,7 +458,7 @@ suite('gasCityMessage: nudge/answer over the city session (bw-hs8.15 AC1)', () =
 
     const result = await gasCityMessage(u, 'hi', { city, user: new FakeIssueBackend(), session });
 
-    assert.deepStrictEqual(result, { sent: false, reason: 'no-session', message: 'No city work order to nudge (never slung to the city)' });
+    assert.deepStrictEqual(result, { sent: false, reason: 'no-session', message: 'No city work order to nudge (never started on the city)' });
     assert.deepStrictEqual(session.calls, []);
   });
 

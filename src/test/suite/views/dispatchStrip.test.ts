@@ -57,12 +57,12 @@ suite('DispatchStripProvider', () => {
     assert.strictEqual(sent.length, 1);
   });
 
-  test('Sling runs beadweaver.slingNext with no bead id (the queue’s #1); Open opens Dispatch', async () => {
+  test('Sling runs beadweaver.startNext with no bead id (the queue’s #1); Open opens Dispatch', async () => {
     const { provider, executed } = await harness();
     await provider.handleMessage({ type: 'sling', id: 'bw-r2' });
     await provider.handleMessage({ type: 'open' });
     assert.deepStrictEqual(executed, [
-      { command: 'beadweaver.slingNext', args: [] },
+      { command: 'beadweaver.startNext', args: [] },
       { command: 'beadweaver.openDispatch', args: [] },
     ]);
   });

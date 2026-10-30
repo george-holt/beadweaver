@@ -128,7 +128,7 @@ suite('slingEpicSummary (bw-jbnb.9)', () => {
   test('counts started and queued beads', () => {
     assert.strictEqual(
       slingEpicSummary('bw-e', [{ id: 'bw-e.1', launched: true }, { id: 'bw-e.2', launched: true, queued: true }, { id: 'bw-e.3', launched: false }]),
-      'bw-e: slung 2 of 3 (1 started, 1 queued behind blockers or the session cap)',
+      'bw-e: started 2 of 3 (1 running now, 1 queued behind blockers or the session cap)',
     );
   });
 
@@ -139,14 +139,14 @@ suite('slingEpicSummary (bw-jbnb.9)', () => {
         { id: 'bw-e.2', launched: false, reason: 'human-only' },
         { id: 'bw-e.3', launched: false, reason: 'human-only' },
       ]),
-      'bw-e: slung 1 of 1 (1 started, 0 queued behind blockers or the session cap); skipped human-only bw-e.2, bw-e.3 (work them with /bead)',
+      'bw-e: started 1 of 1 (1 running now, 0 queued behind blockers or the session cap); skipped human-only bw-e.2, bw-e.3 (work them with /bead)',
     );
   });
 
   test('human-only: an epic whose only open children are human-only says so', () => {
     assert.strictEqual(
       slingEpicSummary('bw-e', [{ id: 'bw-e.2', launched: false, reason: 'human-only' }]),
-      'bw-e: no child to sling; skipped human-only bw-e.2 (work them with /bead)',
+      'bw-e: no child to start; skipped human-only bw-e.2 (work them with /bead)',
     );
   });
 });

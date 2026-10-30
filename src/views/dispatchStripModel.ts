@@ -21,7 +21,7 @@ export interface StripView {
   stateBar: StateBarSegment[];
   slots: DispatchView['slots'];
   text: string;
-  /** The #1 bead of the queue, the one `beadweaver.slingNext` launches; unset when nothing is eligible. */
+  /** The #1 bead of the queue, the one `beadweaver.startNext` launches; unset when nothing is eligible. */
   next?: string;
   /** Every bead reporting a current phase/step this pass (bw-ajwn.6); empty when none do, same as before this bead. */
   current: StripCurrentPhase[];

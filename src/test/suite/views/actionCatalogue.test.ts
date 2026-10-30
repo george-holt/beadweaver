@@ -240,7 +240,7 @@ suite('actionCatalogue: menu content pinned for regression (bw-eazq.1 AC5, exten
   test('webview/context: the bead-row menu offers exactly this command set (bw-eazq.3 added Close/Undefer/New Child/Delete, bw-eptd.5 added Hold/Release hold, bw-eazq.2 added the asks, label conflict, merge confirmations and logs, bw-eptd.2 added Show/Hide session, bw-eptd.7 removed Input needed…/Send back…/Connect… and added Verify now)', () => {
     assert.deepStrictEqual(
       beadRowMenuCommands({ 'webview/context': manifest.contributes.menus['webview/context'] }).sort(),
-      ['beadweaver.answerAsk', 'beadweaver.approveDraft', 'beadweaver.closeIssue', 'beadweaver.closeoutReview', 'beadweaver.confirmAlreadyMergedBead', 'beadweaver.confirmMergedUnverifiedBead', 'beadweaver.copyBeadId', 'beadweaver.copySessionId', 'beadweaver.deleteIssue', 'beadweaver.denyAsk', 'beadweaver.diffBead', 'beadweaver.editBead', 'beadweaver.hideSessionBead', 'beadweaver.holdBead', 'beadweaver.launchBead', 'beadweaver.mergeBead', 'beadweaver.mergeReviewBead', 'beadweaver.newChildBead', 'beadweaver.openBead', 'beadweaver.peekBead', 'beadweaver.relaunchBead', 'beadweaver.releaseHoldBead', 'beadweaver.resolveLabelConflict', 'beadweaver.setAsideBead', 'beadweaver.showSessionBead', 'beadweaver.slingEpic', 'beadweaver.spotlightEpic', 'beadweaver.spotlightState', 'beadweaver.startSessionBead', 'beadweaver.stopBead', 'beadweaver.undeferIssue', 'beadweaver.verifyNowBead', 'beadweaver.viewDecisionBead', 'beadweaver.viewOutputBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog'],
+      ['beadweaver.answerAsk', 'beadweaver.approveDraft', 'beadweaver.closeIssue', 'beadweaver.closeoutReview', 'beadweaver.confirmAlreadyMergedBead', 'beadweaver.confirmMergedUnverifiedBead', 'beadweaver.copyBeadId', 'beadweaver.copySessionId', 'beadweaver.deleteIssue', 'beadweaver.denyAsk', 'beadweaver.diffBead', 'beadweaver.editBead', 'beadweaver.hideSessionBead', 'beadweaver.holdBead', 'beadweaver.launchBead', 'beadweaver.mergeBead', 'beadweaver.mergeReviewBead', 'beadweaver.newChildBead', 'beadweaver.openBead', 'beadweaver.peekBead', 'beadweaver.relaunchBead', 'beadweaver.releaseHoldBead', 'beadweaver.resolveLabelConflict', 'beadweaver.setAsideBead', 'beadweaver.showSessionBead', 'beadweaver.spotlightEpic', 'beadweaver.spotlightState', 'beadweaver.startEpic', 'beadweaver.startSessionBead', 'beadweaver.stopBead', 'beadweaver.undeferIssue', 'beadweaver.verifyNowBead', 'beadweaver.viewDecisionBead', 'beadweaver.viewOutputBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog'],
     );
   });
 });
@@ -410,7 +410,7 @@ suite('sidebar parity: every sidebar bead row offers the graph\'s verbs for its 
       const viewItem = rowContextValue(model, e, asking, true);
       const got = sidebarOffered(EPICS_VIEW_ID, viewItem);
       assert.deepStrictEqual(got, graphOffered(menuFactsOf(undefined, { epic: true })), e.id);
-      assert.ok(got.includes('beadweaver.slingEpic') && got.includes('beadweaver.newChildBead'), e.id);
+      assert.ok(got.includes('beadweaver.startEpic') && got.includes('beadweaver.newChildBead'), e.id);
     }
   });
 

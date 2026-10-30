@@ -169,10 +169,10 @@ suite('Stop (bw-vbvr): a real Dispatch-panel click ends a real session with no v
     workbench = new Workbench();
   });
 
-  test('Sling now starts a real background session (a pid the scripted claude reports)', async () => {
-    await pressButton(workbench, BEAD, 'Sling now');
+  test('Start starts a real background session (a pid the scripted claude reports)', async () => {
+    await pressButton(workbench, BEAD, 'Start');
     await waitFor(`${BEAD} to record dispatch-running and a pid`, () => show(BEAD).labels.includes('dispatch-running') && pidOf(BEAD) !== undefined, 60_000);
-    assert.ok(alive(pidOf(BEAD)!), 'the scripted session process is alive right after Sling now');
+    assert.ok(alive(pidOf(BEAD)!), 'the scripted session process is alive right after Start');
   });
 
   test('the Sessions tree right-click menu on the running row offers Stop', async () => {

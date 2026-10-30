@@ -294,7 +294,7 @@ export const BEAD_MENU: readonly BeadMenuItem[] = [
   { command: 'beadweaver.viewOutputBead', group: '1_state', states: ['in-session', 'session-lost', 'retrying'] },
   ...MENU_VERBS.slice(SHOW_SESSION_INDEX).map(stateVerb),
   { command: 'beadweaver.approveDraft', group: '1_state', states: ['draft'] },
-  { command: 'beadweaver.slingEpic', group: '1_state', epic: true },
+  { command: 'beadweaver.startEpic', group: '1_state', epic: true },
   // Hide session (bw-eptd.2): every Lite session runs hidden; Show Session shows one and this puts it away again. Not in
   // VERB_TABLE: offered in every state a session can exist in, refusing with a reason when nothing is showing.
   { command: 'beadweaver.hideSessionBead', group: '1_state', states: SESSION_STATES },

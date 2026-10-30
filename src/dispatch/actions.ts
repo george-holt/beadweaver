@@ -346,7 +346,7 @@ export class DispatchActions {
   async slingNext(onProgress?: (id: string, phase: string) => void): Promise<SlingResult> {
     const next = this.deps.model()?.queue[0];
     if (next === undefined) {
-      return { launched: false, reason: 'none-eligible', message: 'No eligible bead to sling' };
+      return { launched: false, reason: 'none-eligible', message: 'No eligible bead to start' };
     }
     return this.sling(next, onProgress && ((phase) => onProgress(next, phase)));
   }
@@ -746,7 +746,7 @@ export class DispatchActions {
     const kept =
       where === ''
         ? ''
-        : ` The ${where} are kept${never ? ', unmerged: nothing was deleted, so delete them by hand if the work is not wanted' : ' for when the bead is slung again'}.`;
+        : ` The ${where} are kept${never ? ', unmerged: nothing was deleted, so delete them by hand if the work is not wanted' : ' for when the bead is started again'}.`;
     const until = choice.kind === 'later' && choice.until ? ` until ${choice.until}` : '';
     const note = (never ? `Set aside by the human: never wanted (won't do). Reason: ${why}.` : `Set aside by the human: later${until}.`) + kept;
 

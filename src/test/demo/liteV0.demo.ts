@@ -126,7 +126,7 @@ suite('Lite v0 demo', function () {
   });
 
   test('2. sling two beads', async () => {
-    await vscode.commands.executeCommand('beadweaver.slingBatch', ['demo-shout', 'demo-lang']);
+    await vscode.commands.executeCommand('beadweaver.startBatch', ['demo-shout', 'demo-lang']);
     assert.ok(hasLabel('demo-shout', 'dispatch-running') || hasLabel('demo-shout', 'dispatch-needs-merge'));
     await step(
       'Sling two beads at once',

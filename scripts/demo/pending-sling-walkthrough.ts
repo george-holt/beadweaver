@@ -1,5 +1,5 @@
 /**
- * Pending sling demo capture (bw-xuhh): click Sling on a ready bead -> the card marks itself "Slinging…"
+ * Pending sling demo capture (bw-xuhh): click Start on a ready bead -> the card marks itself "Starting…"
  * before the host answers -> the launcher's own phase text -> the bead settles as In session.
  *
  * Run via: npm run demo:pending-sling
@@ -12,7 +12,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { execSync } from 'child_process';
-import { VSBrowser, Workbench, WebView, By } from 'vscode-extension-tester';
+import { VSBrowser, Workbench, WebView, By, until } from 'vscode-extension-tester';
 
 const OUT_DIR = process.env.BW_DEMO_OUT ? path.join(process.env.BW_DEMO_OUT, 'screenshots') : path.resolve(__dirname, '../../docs/demos/bw-xuhh/screenshots');
 const DEMO_PATH = process.env.BW_DEMO_PATH ?? '';
@@ -26,11 +26,6 @@ async function screenshot(name: string): Promise<void> {
   const img = await VSBrowser.instance.driver.takeScreenshot();
   fs.writeFileSync(path.join(OUT_DIR, `${name}.png`), Buffer.from(img, 'base64'));
   console.log(`  Captured: ${name}.png`);
-}
-
-function readyIds(): string[] {
-  const out = execSync('bd ready --json --exclude-type=epic,decision --limit 0', { cwd: DEMO_PATH, encoding: 'utf8' });
-  return (JSON.parse(out) as Array<{ id: string }>).map((b) => b.id);
 }
 
 function beadLabels(id: string): string[] {
@@ -50,11 +45,6 @@ async function waitFor(what: string, ok: () => boolean, timeoutMs: number): Prom
   }
 }
 
-/** The Dispatch panel's list row for a bead (its `.meta` line carries the id); clicking it expands the bead's detail. */
-function rowOf(id: string): ReturnType<typeof By.xpath> {
-  return By.xpath(`//button[contains(@class,'row')][.//span[@class='meta'][contains(., '${id}')]]`);
-}
-
 suite('Pending sling demo capture (bw-xuhh)', function () {
   this.timeout(120_000);
   let workbench: Workbench;
@@ -69,32 +59,37 @@ suite('Pending sling demo capture (bw-xuhh)', function () {
 
   test('01-ready, then click Sling and capture the instant pending card, then the settled In session card', async function () {
     this.timeout(90_000);
-    const id = readyIds()[0];
-    if (!id) {
-      throw new Error('no ready bead in the demo workspace to sling');
-    }
+    // bw-syyh: the palette's own entries for the renamed verb (Start Next Eligible Bead, Start Batch, Start Bead…,
+    // Start Epic…, Start & Show), captured before anything launches.
+    const palette = await workbench.openCommandPrompt();
+    await palette.setText('>Beadweaver: Start');
+    await sleep(1000);
+    await screenshot('00-palette-start-commands');
+    await palette.cancel();
 
     await workbench.executeCommand('Beadweaver: Open Dispatch');
-    await sleep(SETTLE * 2); // the graph/list render async
+    await sleep(SETTLE * 2); // the panel renders async
 
+    // The panel opens on its Now tab: Up next's #1 row carries a Start button for the queue's top bead.
     const view = new WebView();
     await view.switchToFrame(20_000);
-    // The centre defaults to Graph; the Beads (list) view is where a card's row and its Sling action live.
-    const beadsToggle = await view.findWebElement(By.xpath("//div[contains(@class,'views')]/button[normalize-space()='Beads']"));
-    await beadsToggle.click();
-    await sleep(500);
-    const row = await view.findWebElement(rowOf(id));
-    await VSBrowser.instance.driver.executeScript('arguments[0].scrollIntoView({block:"center"})', row);
-    await row.click();
-    await sleep(500); // the detail panel expands with its Sling button
+    const first = await VSBrowser.instance.driver.wait(until.elementLocated(By.xpath("//section[contains(@class,'now-upnext')]//li[1]")), 30_000);
+    const id = ((await first.findElement(By.xpath(".//span[contains(@class,'now-upnext-title')]")).getAttribute('title')) ?? '').split(' ')[0];
+    if (!id) {
+      throw new Error('no ready bead in Up next to start');
+    }
     await view.switchBack();
     await screenshot('01-ready-before-sling');
 
     await view.switchToFrame(20_000);
-    const slingButton = await view.findWebElement(By.xpath("//div[contains(@class,'bead-detail')]//div[contains(@class,'actions')]/button[1]"));
-    await slingButton.click();
+    const startXpath = "//section[contains(@class,'now-upnext')]//li[1]/button";
+    await (await view.findWebElement(By.xpath(startXpath))).click();
+    const pendingText = await (await view.findWebElement(By.xpath(startXpath))).getText();
     await view.switchBack();
-    // Captured right away, no sleep: the webview marks the card "Slinging…" synchronously on the click,
+    // bw-syyh: the pending word is "Starting…" (or the launcher's phase text), never "Slinging…".
+    console.log(`  Pending button text: ${pendingText}`);
+    if (!/Starting/.test(pendingText)) throw new Error(`the pending button does not say Starting…: ${pendingText}`);
+    // Captured right away, no sleep: the webview marks the card "Starting…" synchronously on the click,
     // before the host has answered at all (AC1) -- this is the frame that used to show nothing.
     await screenshot('02-pending-slinging-instant');
 
@@ -114,10 +109,6 @@ suite('Pending sling demo capture (bw-xuhh)', function () {
     await sleep(SETTLE);
     await workbench.executeCommand('Beadweaver: Refresh');
     await sleep(SETTLE);
-    await view.switchToFrame(20_000);
-    const settled = await view.findWebElement(rowOf(id));
-    await VSBrowser.instance.driver.executeScript('arguments[0].scrollIntoView({block:"center"})', settled);
-    await view.switchBack();
     await screenshot('04-in-session-after-launch');
     await workbench.executeCommand('workbench.action.closeActiveEditor');
   });

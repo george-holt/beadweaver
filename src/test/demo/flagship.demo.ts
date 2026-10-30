@@ -241,7 +241,7 @@ suite('Flagship demo, as-is cut (bw-ujmx)', function () {
   });
 
   test('pre-flight: sling demo-shout and demo-lang, off camera', async function () {
-    const results = await vscode.commands.executeCommand('beadweaver.slingBatch', ['demo-shout', 'demo-lang']);
+    const results = await vscode.commands.executeCommand('beadweaver.startBatch', ['demo-shout', 'demo-lang']);
     console.log('[flagship demo] slingBatch results:', JSON.stringify(results));
     await until('demo-shout Ready to merge', () => hasLabel('demo-shout', 'dispatch-needs-merge'), 180_000);
     await until('demo-lang Needs you', () => hasLabel('demo-lang', 'dispatch-needs-input'), 180_000);
@@ -301,7 +301,7 @@ suite('Flagship demo, as-is cut (bw-ujmx)', function () {
     // The "answer the open question" step (the one-answer box, beadweaver.answerQuestion) is retired with it (bw-eptd.7):
     // a question is now answered in the bead's own session, through Show Session, which bw-eptd.10's live-sessions demo shows.
     beginSection('Sling, verify, merge');
-    await vscode.commands.executeCommand('beadweaver.slingEpic', 'demo-play');
+    await vscode.commands.executeCommand('beadweaver.startEpic', 'demo-play');
     await sleep(2500);
     await capture('06-slung-demo-play');
 

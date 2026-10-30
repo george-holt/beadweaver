@@ -492,7 +492,7 @@ export function noSessionMessage(id: string, meta: Record<string, unknown> | und
     return `${id} has no dispatch_session to resume: run /bead ${id} to start a session on it, then Submit.`;
   }
   if (meta?.[META_SLING] !== undefined && session === '') {
-    return `${id} was slung before session tracking, so no session was recorded to resume. Relaunch it to start a fresh session in its worktree.`;
+    return `${id} was started before session tracking, so no session was recorded to resume. Relaunch it to start a fresh session in its worktree.`;
   }
   return `${id} records no resumable session (${META_DISPATCH_SESSION})`;
 }

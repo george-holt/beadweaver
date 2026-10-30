@@ -80,7 +80,7 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
       this.ready = true;
       this.post();
     } else if (type === 'sling') {
-      await this.deps.execute('beadweaver.slingNext');
+      await this.deps.execute('beadweaver.startNext');
     } else if (type === 'open') {
       await this.deps.execute('beadweaver.openDispatch');
     }

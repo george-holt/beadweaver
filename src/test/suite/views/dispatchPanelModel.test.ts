@@ -331,11 +331,11 @@ suite('buildDispatchView: bead column', () => {
 
   test('open beads: sling when eligible; otherwise the gate or blocker that must be cleared (Hold trails every one, bw-eptd.5)', () => {
     // Start session (bw-eptd.6) follows Sling on an Eligible bead.
-    assert.deepStrictEqual(column('bw-r1').actions.map((a) => [a.kind, a.label]), [['sling', 'Sling now'], ['startSession', 'Start session'], ['verifyNow', 'Verify now'], ['hold', 'Hold']]);
+    assert.deepStrictEqual(column('bw-r1').actions.map((a) => [a.kind, a.label]), [['sling', 'Start'], ['startSession', 'Start & show'], ['verifyNow', 'Verify now'], ['hold', 'Hold']]);
     assert.deepStrictEqual(column('bw-noac').actions.map((a) => [a.kind, a.label]), [['openDetails', 'Write acceptance criteria'], ['verifyNow', 'Verify now'], ['hold', 'Hold']]);
     assert.deepStrictEqual(column('bw-gate').actions.map((a) => [a.kind, a.label]), [['openDetails', 'Resolve: needs-design'], ['verifyNow', 'Verify now'], ['hold', 'Hold']]);
     // bw-vddu: a waiting bead also offers Sling (queued behind its blockers), after the blocker to open.
-    assert.deepStrictEqual(column('bw-xblk').actions.map((a) => [a.kind, a.label, a.target]), [['select', 'Open bw-r2', 'bw-r2'], ['sling', 'Sling now', undefined], ['verifyNow', 'Verify now', undefined], ['hold', 'Hold', undefined]]);
+    assert.deepStrictEqual(column('bw-xblk').actions.map((a) => [a.kind, a.label, a.target]), [['select', 'Open bw-r2', 'bw-r2'], ['sling', 'Start', undefined], ['verifyNow', 'Verify now', undefined], ['hold', 'Hold', undefined]]);
     assert.deepStrictEqual(column('bw-draft').actions.map((a) => a.kind), ['openDrafts', 'verifyNow', 'hold']);
     assert.deepStrictEqual(column('bw-def').actions.map((a) => a.kind), ['openDetails', 'verifyNow', 'hold']);
   });
@@ -372,19 +372,19 @@ suite('buildDispatchView: bead column', () => {
   test('a queued bead slung behind its blockers says so (bw-fuzw)', () => {
     const issues = [bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_wait_reason: 'blocked' } })];
     const m = deriveDispatch({ issues, liveSessions: new Set<string>(), now: NOW }, PREFS);
-    assert.strictEqual(buildDispatchView(m, 'bw-q').selected!.reason, 'Slung: waiting for its blockers to close');
+    assert.strictEqual(buildDispatchView(m, 'bw-q').selected!.reason, 'Queued: waiting for its blockers to close');
   });
 
   test('a queued bead waiting on a full pool names it (bw-hjrn.4)', () => {
     const issues = [bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued', 'pool:gpu'], metadata: { dispatch_wait_reason: 'pool:gpu' } })];
     const m = deriveDispatch({ issues, liveSessions: new Set<string>(), now: NOW }, PREFS);
-    assert.strictEqual(buildDispatchView(m, 'bw-q').selected!.reason, 'Slung: waiting for a free unit in pool "gpu"');
+    assert.strictEqual(buildDispatchView(m, 'bw-q').selected!.reason, 'Queued: waiting for a free unit in pool "gpu"');
   });
 
   test('a queued bead whose plan pool slot is held until the holder lands names the holder and its state (bw-sstr.2)', () => {
     const issues = [bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued', 'pool:plan-jbnb-1'], metadata: { dispatch_wait_reason: 'pool:plan-jbnb-1 held by bw-x (failed)' } })];
     const m = deriveDispatch({ issues, liveSessions: new Set<string>(), now: NOW }, PREFS);
-    assert.strictEqual(buildDispatchView(m, 'bw-q').selected!.reason, 'Slung: waiting for a free unit in pool "plan-jbnb-1", held by bw-x (failed)');
+    assert.strictEqual(buildDispatchView(m, 'bw-q').selected!.reason, 'Queued: waiting for a free unit in pool "plan-jbnb-1", held by bw-x (failed)');
   });
 
   test('the reason says why the bead is not simply startable', () => {

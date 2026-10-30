@@ -244,7 +244,7 @@ suite('[review] criteria are judged at Merge demo', function () {
     assert.ok(/^\s*2\.\s*\[review\]/m.test(criteria), `criterion 2 of ${APPROVE} is not [review]: ${criteria}`);
     await vscode.commands.executeCommand('beadweaver.activeBeads.focus');
     await step('Two beads, each with a [review] criterion', '01-before', `\`${APPROVE}\` and \`${DECLINE}\` are ready. Criterion 1 of each is checkable by the session; criterion 2 starts with \`[review]\`: only a human can judge it. Before this work such a bead could never leave Failed.`);
-    await vscode.commands.executeCommand('beadweaver.slingBatch', [APPROVE, DECLINE]);
+    await vscode.commands.executeCommand('beadweaver.startBatch', [APPROVE, DECLINE]);
     await until('both beads Ready to merge', async () => (await hasLabel(APPROVE, 'dispatch-needs-merge')) && (await hasLabel(DECLINE, 'dispatch-needs-merge')));
     assert.ok(!(await hasLabel(APPROVE, 'dispatch-failed')) && !(await hasLabel(DECLINE, 'dispatch-failed')));
     await vscode.commands.executeCommand('beadweaver.activeBeads.focus');

@@ -19,7 +19,7 @@ const OUT = process.env.BW_DEMO_OUT ?? '';
 const PORT = Number(process.env.BW_DEMO_DEBUG_PORT ?? '0');
 const EPIC = 'demo-cmts';
 const BLOCKED = 'demo-cmt-b';
-const PREVIEW_TAB_LABEL = `Sling preview: ${EPIC}`;
+const PREVIEW_TAB_LABEL = `Start preview: ${EPIC}`;
 
 interface Step {
   title: string;
@@ -141,7 +141,7 @@ suite('Sling preview demo', function () {
   });
 
   test('2. Sling Epic... opens the preview; nothing launches', async () => {
-    await vscode.commands.executeCommand('beadweaver.slingEpic', EPIC);
+    await vscode.commands.executeCommand('beadweaver.startEpic', EPIC);
     await until(`the "${PREVIEW_TAB_LABEL}" tab`, () => tabLabels().includes(PREVIEW_TAB_LABEL));
     await step(
       "Sling Epic...'s preview: start order, [review] count, cap and the estimate",

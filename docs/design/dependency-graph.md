@@ -59,7 +59,7 @@ model already has:
 |---|---|---|---|
 | **Waiting on you** | needs input, failed, awaiting merge, session lost, running+stalled, yours+stale | "rel06 has a question for you (2h)" | Input needed…, Merge…, Relaunch, Connect… |
 | **Not ready to start** | draft, gated (no criteria, needs-design, needs-decision), deferred | "rel03 is a draft" | Approve, Plan, Open bead |
-| **Nobody has started it** | ready | "rel02 is ready and not slung" | Sling |
+| **Nobody has started it** | ready | "rel02 is ready and not started" | Start |
 | **The system has it** | running, retrying, verifying, merging, queued, waiting for capacity | "rel05 is being worked on (23m)" | none; it clears on its own |
 | **Yours, in progress** | yours | "You're working on rel04" | Open terminal |
 
@@ -131,7 +131,7 @@ causes are ranked by how much they unlock. The graph becomes a secondary view.
  ▸ ? rel06  Question (2h)        unlocks 12   [Input needed…]   ▾ rel07, rel08 … rel22 (Release ladder), cli4
  ▸ ⇄ eng4   Ready to merge       unlocks 5    [Merge…]
  NOBODY HAS STARTED IT
- ▸ ○ doc2   Ready                unlocks 4    [Sling]
+ ▸ ○ doc2   Ready                unlocks 4    [Start]
  NOT READY TO START
  ▸ ✎ rel03  Draft                unlocks 3    [Approve]
  THE SYSTEM HAS IT
@@ -199,7 +199,7 @@ sets the finish date.
 
 - **Q3** excellent, and it adds *when*: "the release finishes around +9h, and rel06's question costs 2h of that".
   **Q1** good: moving the critical path moves the date. **Q2** fair. **S** poor: projections shift as work moves.
-- **Cost:** high. Needs duration estimates per bead (the Sling preview has an estimate basis,
+- **Cost:** high. Needs duration estimates per bead (the Start preview has an estimate basis,
   bw-jmqz.1 in [dispatch-views.md](dispatch-views.md); how many beads have a usable estimate is unknown) and a scheduler.
 - **Risk:** estimates for agent work are rough. A precise-looking chart built on rough numbers misleads.
 

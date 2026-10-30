@@ -86,16 +86,16 @@ export interface CommandDeps {
  */
 export function reportSlingEpic(epicId: string, results: readonly BatchSlingResult[]): void {
   if (results.length === 0) {
-    void vscode.window.showInformationMessage(`${epicId}: no open child to sling`);
+    void vscode.window.showInformationMessage(`${epicId}: no open child to start`);
     return;
   }
   for (const r of results) {
     if (!r.launched && r.reason === 'human-only') {
       continue;
     } else if (!r.launched) {
-      void vscode.window.showWarningMessage(`Not slung ${r.id}: ${r.message}`);
+      void vscode.window.showWarningMessage(`Not started ${r.id}: ${r.message}`);
     } else if (r.recordError) {
-      void vscode.window.showWarningMessage(`Slung ${r.id}, but ${r.recordError}`);
+      void vscode.window.showWarningMessage(`Started ${r.id}, but ${r.recordError}`);
     }
   }
   void vscode.window.showInformationMessage(slingEpicSummary(epicId, results));
@@ -158,7 +158,7 @@ const RANK_KEY = 'ranking.epicMode';
 
 /** What each command says when its QuickPick would be empty. */
 export const NOTHING: Record<CandidateKind, string> = {
-  sling: 'No eligible beads to sling.',
+  sling: 'No eligible beads to start.',
   startSession: 'No eligible bead to start a session on.',
   stop: 'No bead is in session.',
   relaunch: 'No bead is session-lost.',
@@ -187,7 +187,7 @@ const LABEL_CONFLICT_MEANING: Record<string, string> = {
   [LEGACY_LABEL_NEEDS_INPUT]: 'the session stopped to ask a question (before bw-eptd.3)',
   [LEGACY_LABEL_FAILED]: 'the session ended without finishing (before bw-eptd.3)',
   [LABEL_NEEDS_MERGE]: 'finished and verified, waiting on a human to merge',
-  [LABEL_QUEUED]: 'slung, waiting for a session slot',
+  [LABEL_QUEUED]: 'queued, waiting for a session slot',
   [LABEL_RETRYING]: 'a check failed; the failure went back to its session',
   [LABEL_MERGING]: 'in the merge queue',
   [LABEL_CLEANUP_PENDING]: 'merged, but its worktree or branch is still there',
@@ -323,14 +323,14 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       return { ok: false, message: r.message };
     }
     if ('recordError' in r && r.recordError) {
-      void vscode.window.showWarningMessage(`Slung, but ${r.recordError}`);
+      void vscode.window.showWarningMessage(`Started, but ${r.recordError}`);
     }
     return { ok: true, queued: 'queued' in r && r.queued === true };
   };
 
   const reg = (id: string, fn: (...args: any[]) => unknown) => vscode.commands.registerCommand(`beadweaver.${id}`, fn);
   return [
-    reg('slingNext', async () => {
+    reg('startNext', async () => {
       // The same read `actions.slingNext` itself makes, just so this layer knows which id to guard and report against.
       const id = store.model?.queue[0];
       if (id !== undefined && !pendingActions.start(id, 'sling')) {
@@ -346,7 +346,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         });
         if (!r.launched) {
           message = r.message;
-          void vscode.window.showWarningMessage(`Not slung: ${r.message}`);
+          void vscode.window.showWarningMessage(`Not started: ${r.message}`);
         } else {
           const sr = slingResult(r);
           ok = sr.ok;
@@ -355,7 +355,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         }
       } catch (err) {
         message = err instanceof Error ? err.message : String(err);
-        void vscode.window.showErrorMessage(`Not slung: ${message}`);
+        void vscode.window.showErrorMessage(`Not started: ${message}`);
       } finally {
         // Always, even on a throw (AC5): a pending mark on the page must never be orphaned.
         if (id !== undefined) {
@@ -367,14 +367,14 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         deps.refresh();
       }
     }),
-    reg('slingBatch', async (ids?: unknown) => {
+    reg('startBatch', async (ids?: unknown) => {
       if (!Array.isArray(ids) || ids.length === 0 || !ids.every((id) => typeof id === 'string')) {
         return;
       }
       // Ids already pending (another command for the same bead) are dropped from this batch, not refused loudly.
       const fresh = ids.filter((id) => pendingActions.start(id, 'sling'));
       try {
-        await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: `Slinging ${fresh.length} bead${fresh.length === 1 ? '' : 's'}…` }, async (progress) => {
+        await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: `Starting ${fresh.length} bead${fresh.length === 1 ? '' : 's'}…` }, async (progress) => {
           const results = await actions.slingBatch(
             fresh,
             (id, phase) => {
@@ -391,22 +391,22 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
           );
           for (const r of results) {
             if (!r.launched) {
-              void vscode.window.showWarningMessage(`Not slung ${r.id}: ${r.message}`);
+              void vscode.window.showWarningMessage(`Not started ${r.id}: ${r.message}`);
             } else if (r.recordError) {
-              void vscode.window.showWarningMessage(`Slung ${r.id}, but ${r.recordError}`);
+              void vscode.window.showWarningMessage(`Started ${r.id}, but ${r.recordError}`);
             }
           }
           const slung = results.filter((r) => r.launched).map((r) => r.id);
           void vscode.window.showInformationMessage(
-            `Slung ${slung.length} of ${results.length}${slung.length > 0 ? `: ${slung.join(', ')}` : ''}`,
+            `Started ${slung.length} of ${results.length}${slung.length > 0 ? `: ${slung.join(', ')}` : ''}`,
           );
         });
       } finally {
         deps.refresh();
       }
     }),
-    reg('slingEpic', async (arg?: BeadArg) => {
-      const epicId = await pickEpic(arg, 'Sling which epic? Every open child is queued; each starts as its blockers close');
+    reg('startEpic', async (arg?: BeadArg) => {
+      const epicId = await pickEpic(arg, 'Start which epic? Every open child is queued; each starts as its blockers close');
       if (!epicId) {
         return;
       }
@@ -419,12 +419,12 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       }
     }),
     reg('launchBead', async (arg?: BeadArg) => {
-      const id = await pick(arg, 'sling', 'Sling which bead? (ranked)');
+      const id = await pick(arg, 'sling', 'Start which bead? (ranked)');
       if (!id || !pendingActions.start(id, 'sling')) {
         return;
       }
       await run(
-        'Not slung:',
+        'Not started:',
         id,
         async () =>
           slingResult(
@@ -443,7 +443,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       );
     }),
     reg('startSessionBead', async (arg?: BeadArg) => {
-      const id = await pick(arg, 'startSession', 'Start a session on which bead?');
+      const id = await pick(arg, 'startSession', 'Start & show which bead?');
       if (id) {
         await run('Session not started:', id, async () => slingResult(await actions.startSession(id)));
       }

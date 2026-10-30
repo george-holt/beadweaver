@@ -88,7 +88,7 @@ async function command(workbench: Workbench, name: string): Promise<void> {
   }
 }
 
-/** Selects the bead in the Dispatch panel and presses one of its action buttons (`Relaunch`, `Sling now`, ...). */
+/** Selects the bead in the Dispatch panel and presses one of its action buttons (`Relaunch`, `Start`, ...). */
 async function pressAction(workbench: Workbench, id: string, label: string): Promise<void> {
   await command(workbench, 'Beadweaver: Open Dispatch');
   await sleep(LONG_SETTLE);
@@ -169,7 +169,7 @@ suite('S4a a running session survives a window reload and a quit (bw-pnct)', fun
 
   test('S4a sling, reload: same pid alive, still running, verify not fired; then quit', async function () {
     const id = BEADS.sling;
-    await pressAction(workbench, id, 'Sling now');
+    await pressAction(workbench, id, 'Start');
     await waitFor(`${id} slung with a pid in its log`, () => show(id).labels.includes('dispatch-running') && /pid \d+/.test(logOf(id)), 90_000);
     const pid = Number(/pid (\d+)/.exec(logOf(id))?.[1]);
     const session = /session ([0-9a-f-]{36})/.exec(logOf(id))?.[1];

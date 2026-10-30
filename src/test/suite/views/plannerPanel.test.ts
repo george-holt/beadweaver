@@ -85,7 +85,7 @@ suite('PlannerPanel', () => {
     }
     assert.deepStrictEqual(executed, []);
     await panel.handleMessage({ type: 'slingBatch', ids: [b, a] });
-    assert.deepStrictEqual(executed, [{ command: 'beadweaver.slingBatch', args: [[b, a]] }]);
+    assert.deepStrictEqual(executed, [{ command: 'beadweaver.startBatch', args: [[b, a]] }]);
   });
 
   test('clicking a planner card selects the bead and focuses its epic', async () => {

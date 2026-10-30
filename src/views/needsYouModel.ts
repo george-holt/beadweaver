@@ -207,7 +207,7 @@ export interface NeedsYouChild extends BeadNode {
 }
 
 /** A failed bead with no `dispatch_session` (an old manual claim) has no session for Show Session to resume (bw-rdcs.19 AC3). */
-const NO_SESSION_FAILED_HINT = 'No session to resume: Verify now re-checks it as it stands; otherwise set it aside and sling it again.';
+const NO_SESSION_FAILED_HINT = 'No session to resume: Verify now re-checks it as it stands; otherwise set it aside and start it again.';
 
 /**
  * A `session-dead` bead an old Take over relabelled `dispatch-human` without anything ever actually claiming it

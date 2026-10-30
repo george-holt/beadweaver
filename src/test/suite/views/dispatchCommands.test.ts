@@ -149,7 +149,7 @@ suite('registerDispatchCommands: pending sling (bw-xuhh)', () => {
       restore();
     }
     assert.deepStrictEqual(h.launcher.calls, ['bw-a'], 'launcher.launch was called exactly once');
-    assert.strictEqual(warnings, 0, 'a dropped duplicate shows no "Not slung" warning');
+    assert.strictEqual(warnings, 0, 'a dropped duplicate shows no "Not started" warning');
     assert.strictEqual(h.done.filter(([id]) => id === 'bw-a').length, 1, 'reportSlingDone fired exactly once for bw-a');
   });
 
@@ -211,7 +211,7 @@ suite('registerDispatchCommands: pending sling (bw-xuhh)', () => {
     };
     const restore = stub('showErrorMessage', (async () => undefined) as any);
     try {
-      await h.run('beadweaver.slingNext')();
+      await h.run('beadweaver.startNext')();
     } finally {
       restore();
     }
@@ -221,7 +221,7 @@ suite('registerDispatchCommands: pending sling (bw-xuhh)', () => {
   test('slingNext resolves the queue\'s own #1 id and reports progress/done against it', async () => {
     const h = await harness([bead('bw-a')]);
     assert.strictEqual(h.store.model?.queue[0], 'bw-a');
-    await h.run('beadweaver.slingNext')();
+    await h.run('beadweaver.startNext')();
     assert.deepStrictEqual(h.progress, [['bw-a', 'phase bw-a']]);
     assert.deepStrictEqual(h.done, [['bw-a', true, { queued: false, message: undefined }]]);
   });
@@ -230,7 +230,7 @@ suite('registerDispatchCommands: pending sling (bw-xuhh)', () => {
     const h = await harness([]);
     const restore = stub('showWarningMessage', (async () => undefined) as any);
     try {
-      await h.run('beadweaver.slingNext')();
+      await h.run('beadweaver.startNext')();
     } finally {
       restore();
     }
@@ -247,7 +247,7 @@ suite('registerDispatchCommands: pending sling (bw-xuhh)', () => {
     }) as any);
     const restoreInfo = stub('showInformationMessage', (async () => undefined) as any);
     try {
-      await h.run('beadweaver.slingBatch')(['bw-a', 'bw-b']);
+      await h.run('beadweaver.startBatch')(['bw-a', 'bw-b']);
     } finally {
       restoreProgress();
       restoreInfo();
@@ -269,7 +269,7 @@ suite('registerDispatchCommands: pending sling (bw-xuhh)', () => {
       const first = h.run('beadweaver.launchBead')('bw-a');
       await sleep(); // bw-a is now in flight, parked on the gate
       h.launcher.gate = undefined; // bw-b (and bw-a's own launch call) resolve immediately from here on
-      await h.run('beadweaver.slingBatch')(['bw-a', 'bw-b']);
+      await h.run('beadweaver.startBatch')(['bw-a', 'bw-b']);
       release?.();
       await first;
     } finally {

@@ -68,7 +68,7 @@ suite('Promo capture shot 3: a batch of independent beads dispatched together, e
     // Not awaited: a batch sling launches one bead at a time, and waiting for the last launch before landing the first
     // left the first bead ready and idle for most of the take (bw-vzhd.14). Land each as soon as it is ready, the way a
     // human working the Now tab would, while the rest are still launching: Landed fills over the shot.
-    const slung = vscode.commands.executeCommand('beadweaver.slingBatch', IDS);
+    const slung = vscode.commands.executeCommand('beadweaver.startBatch', IDS);
     const clicked = new Set<string>();
     const end = Date.now() + 25 * 60_000;
     while (clicked.size < IDS.length) {

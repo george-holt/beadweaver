@@ -56,7 +56,7 @@ and its prototype `Bead Dispatch Live.dc.html`; [v2](source/technical-design-v2.
 Five things are new. **Epic order** and **rank modes** (epic-first or priority-first). The
 **dispatch bar and slot strip** (capacity at a glance). The **per-epic skill-tree graph** with
 tiers, blocker-count badges and an **unblock path**. The **slot planner** (a greedy,
-batch filling the free slots, then "Sling N"; without its file-overlap checks). The **epic map**. Also new: the native shell (activity
+batch filling the free slots, then "Start N"; without its file-overlap checks). The **epic map**. Also new: the native shell (activity
 badge, status bar, sidebar trees, 14 commands, `beadweaver.*` settings, walkthrough) and
 success metrics.
 
@@ -235,7 +235,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 - **Attach = take over.** v2 says typing into a live session redirects it, so the cockpit must
   mark the bead human-owned first. **Proposal:** Attach is the existing `takeOverBead`. There is
   no separate "peek" in lite. A focused terminal accepts input, so peek and take over cannot be
-  told apart. *Superseded for seeing a session by bw-eptd.2 (below); Take over itself is gone (bw-eptd.6): a manual claim is Running, and Start session opens an Eligible bead's session shown.*
+  told apart. *Superseded for seeing a session by bw-eptd.2 (below); Take over itself is gone (bw-eptd.6): a manual claim is Running, and Start & show opens an Eligible bead's session shown.*
 - **Sessions are hidden until one of you needs the other (built, bw-eptd.2).** Every Lite session's
   `bead ‹id›` terminal is created with `hideFromUser` and never shown by the launcher, so slinging a
   bead puts nothing on screen. The bead row's menu offers **Show session** and **Hide session** in
@@ -255,7 +255,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   did not want could be slung again. Now *Hand back to system* returns a taken-over bead to the dispatcher and
   verifies it, and *Set aside…* makes the human choose *later* (`bd defer`) or *never wanted* (closed as won't do); a bead
   never drops back into the queue
-  ([conventions.md](conventions.md#ownership-verbs-start-session-stop-set-aside-bw-rdcs9-bw-vbvr-bw-eptd6)).
+  ([conventions.md](conventions.md#ownership-verbs-start--show-stop-set-aside-bw-rdcs9-bw-vbvr-bw-eptd6)).
   Needs a confirmation step (Q7).
 - **Relaunch / Resume** after an answer or a lost session is not built (the inbox notes the
   relaunch-after-answer gap). What command does a relaunch run? Q8.
@@ -407,7 +407,7 @@ flagged where this derivation disagrees with the code.
 | any state + `labelConflict` (`NeedsYouKind` `'label-conflict'`) | you (Resolve Label Conflict…) | whatever the base state says | whatever the base state says | medium (a convention violation) · rare | **unchanged from the base state** — pushed as a *second*, additive `needsYou` entry ([dispatch.ts:936-939](../../src/dispatch/model/dispatch.ts)), never promoted | **Disagreement #3**, same shape as #1: a `ready` bead with a label conflict stays "ignore" on its card while also sitting in Needs you. |
 | `waiting` (blocked on an open dependency; rev-4's informal "Blocked") | nobody, until the blocker closes | no | none | none right now, by definition · very common | ignore / blocked | **Disagreement #2** (naming, not logic): see `failed`+`blocked` above — the model's `'blocked'` `NeedsYouKind` and rev-4's "Blocked" legend group (which this state belongs to) are unrelated. Filed as [bw-uwrt](#). |
 | `deferred` | you, later, by your own earlier choice (not "nobody" — you parked it on purpose) | no | none | none (deliberate) · rare | ignore / blocked (judgment call, [dispatch.ts:231-234](../../src/dispatch/model/dispatch.ts), no rev-4 entry) | semantic nuance only: "chose not to act" (`deferred`) and "cannot act yet" (`waiting`) share a group though they arrived differently; the attention *level* is right either way (nothing to do), so not reopened here |
-| `ready` | system (eligible for the next Sling) | no | none | none immediately (a human noticing "there's ready work" is a throughput concern, not an attention one) · common | ignore / ready | — |
+| `ready` | system (eligible for the next Start) | no | none | none immediately (a human noticing "there's ready work" is a throughput concern, not an attention one) · common | ignore / ready | — |
 | any state + `mergedUnverified` | you (the branch reached `main` unverified — check it, then Confirm Merged… closes it, bw-jvwf) | no, typically (post-merge) | usually none | highest — overrides every other kind ([dispatch.ts:916](../../src/dispatch/model/dispatch.ts)) · rare | **act / you**, regardless of base state | — |
 
 **"Active now" cannot be read off `DispatchState` alone.** It needs the override chain above
@@ -539,8 +539,8 @@ own `statusGroup` contextValue, so the generic bead commands already exclude it.
 `view/item/context`, `view/title` and reveal/focus path that named `beadweaver.needsYou`,
 `beadweaver.queue` or `beadweaver.sessions` now names `beadweaver.activeBeads` instead; rows keep
 their exact `needsyou.*`/`session.*`/`queue.bead` contextValues, so no per-state verb moved. The
-Sling Next/Toggle Ranking Mode/Refresh title-bar buttons that lived on the old Queue view now live
-on Active Beads instead (the ranked queue itself is unchanged, read by `beadweaver.slingNext`
+Start Next/Toggle Ranking Mode/Refresh title-bar buttons that lived on the old Queue view now live
+on Active Beads instead (the ranked queue itself is unchanged, read by `beadweaver.startNext`
 independently of what a tree currently shows). `beadweaver.sessions.terminalLocation` is renamed to
 `beadweaver.lite.terminalLocation` (unrelated setting, caught by the same name prefix once the tree
 view id changed) -- the "Settings: handoff names vs existing names" table (§4.7) above records it.
@@ -702,7 +702,7 @@ are each one click away, unchanged otherwise.
   when built.
 
 **Up next strip**: reuses the existing slot planner data (`DispatchView.planner`, §9) rather than a
-second copy of it -- the top of the ranked queue, with Sling per row and Sling… opening the full
+second copy of it -- the top of the ranked queue, with Start per row and Start… opening the full
 Planner for a custom batch.
 
 **Why `nowModel.ts` is a separate, host-only module from `dispatchPanelModel.ts`.** `needsYouModel.ts`
@@ -849,7 +849,7 @@ the epic name, id, priority and counts). All geometry is one pure function,
   of cap" (`webview/dispatch/planner.tsx`), never here (bw-hxxz). Then a **Create Issue…** button (bw-eazq.3;
   `beadweaver.createIssue`, the same command the sidebar's own `view/title` toolbar runs), an icon-only
   **Go to bead** button (codicon search; accessible name and title "Go to bead", bw-reme.1; no shortcut, bw-hkwm) and
-  **Sling…** (opens the slot planner view, `beadweaver.openPlanner`; slinging itself goes through the planner's batch). The sidebar
+  **Start…** (opens the slot planner view, `beadweaver.openPlanner`; slinging itself goes through the planner's batch). The sidebar
   strip's slot boxes are the same count. The sidebar strip and the epic-row mini bar reuse the same `StateBar`
   component and bar model (bw-reme.4, bw-reme.5); the sidebar strip also shows the same two capacity meters
   (bw-hjrn.16, below).
@@ -870,7 +870,7 @@ the epic name, id, priority and counts). All geometry is one pure function,
   half the row (`strip.css`) instead of 176 px, wrapping under the other when even that will not fit.
   Under the meters, the panel's own **low-fuel row** (bw-hjrn.9): `StripView.capacityWarning` is
   `buildDispatchView`'s `capacityWarning`, rendered by the same `CapacityWarningRow`, so a sidebar-only user
-  sees the warning in the panel's words without opening it. Sling #1 and Open are unchanged.
+  sees the warning in the panel's words without opening it. Start #1 and Open are unchanged.
 - **Kept.** Show done (closed beads appended to the end of In flight), critical path (per lane), roving-tabindex
   arrow-key navigation (`neighborTile`, pure geometry), epic list up/down, drag and Reset.
 - **Edges** (bw-vczt.5, `routeEdge` in `src/views/dispatchEdges.ts`, pure) run from the blocker's right edge, mid-height, to
@@ -1246,9 +1246,9 @@ or the bead panel's header opens VS Code's native menu in the rev-4 README's gro
 and `6_manage` added bw-eazq.3
 (bw-vczt.7, `BEAD_MENU` in `src/views/beadContext.ts`; package.json follows its order, tested):
 
-1. **State verbs**: the bead's state's verbs from `VERB_TABLE` (Sling; Merge, Merge..., Open Diff, Send Back...; Hand Back
+1. **State verbs**: the bead's state's verbs from `VERB_TABLE` (Start; Merge, Merge..., Open Diff, Send Back...; Hand Back
    to System; Relaunch; Input Needed...; Take Over; Connect...; Set Aside...), plus View output (in session, session lost,
-   retrying), Approve (draft) and **Sling Epic** on an epic row, in any state (bw-acng: an epic row carries no dispatch
+   retrying), Approve (draft) and **Start Epic** on an epic row, in any state (bw-acng: an epic row carries no dispatch
    state, so this item is gated on bead type -- `beadEpic` in the row's context -- rather than on `states` like the rest of
    the group). The state's primary verb, the inspector's first button, comes first.
 2. **Peek** and **Open Bead**.
@@ -1258,7 +1258,7 @@ and `6_manage` added bw-eazq.3
    bead regardless of state.
 6. **Close Issue…** and **Delete Bead…** (bw-eazq.3), offered on every bead regardless of state like Edit
    Bead…; **Undefer Issue**, only once deferred; **New Child Bead…**, only on an epic row (gated on
-   `beadEpic`, the same bead-type gate as Sling Epic, not on a state). The commands the All Issues tree's own
+   `beadEpic`, the same bead-type gate as Start Epic, not on a state). The commands the All Issues tree's own
    row menu already ran (`issueCommands.ts`); the panel was the one surface missing them.
 
 Edit Bead… is also reached on every Active Beads and All Issues bead row (`view/item/context`, see "Sidebar trees: the
@@ -1322,9 +1322,9 @@ carries only the id.
 
 Epics are beads too: every epic row shows its id (`bw-xxxx Title` in the Epics tree; the id beside the title in the
 Dispatch panel's epic list, epic map cards and graph capstone), and those rows carry the same menu, now including
-**Sling Epic** on the epic list, epic map and graph lane header rows and the bead panel header for an epic (bw-acng;
+**Start Epic** on the epic list, epic map and graph lane header rows and the bead panel header for an epic (bw-acng;
 not on graph cards, ledger rows or a task/bug bead panel, which never carry `beadEpic`). An All Issues epic row is a
-graph epic to its menu (`state=` empty, `epic=1`): Sling Epic, New Child Bead, Open, Copy, Edit, Close, Delete. Epic
+graph epic to its menu (`state=` empty, `epic=1`): Start Epic, New Child Bead, Open, Copy, Edit, Close, Delete. Epic
 bands, the "No epic" node, status groups and dependency groups are not beads and carry no facts, so they get no bead
 verb. The right-click menu also repeats the row's inline actions (inline icons alone never appear in it).
 
@@ -1422,7 +1422,7 @@ next refresh moved it (or didn't). bw-tjvp generalizes the mechanism past sling 
 
 - one host-side registry keyed by bead id (`PendingActions`, `src/dispatch/pendingActions.ts`): `{action,
   startedAt, phase?}`, generalizing bw-xuhh's sling-only `Set` in `registerDispatchCommands`
-  (`src/views/dispatchCommands.ts`) -- fed by every command that changes a bead's state (Sling, Merge, Verify
+  (`src/views/dispatchCommands.ts`) -- fed by every command that changes a bead's state (Start, Merge, Verify
   now, Retry) and read by every view (the native trees and the webviews);
 - a row with a pending mark renders in its *last observed* group with the pending word, not in a guessed future
   group -- nothing is moved optimistically, so there is nothing to roll back if the action refuses;
@@ -1433,14 +1433,14 @@ next refresh moved it (or didn't). bw-tjvp generalizes the mechanism past sling 
 - a repeat of the same action on a bead already pending is dropped at the registry (one enforcement point, as
   bw-xuhh's host guard already was for sling).
 
-**The layers**, for every entry point (a card's Sling, S on a hovered/focused card, the sidebar strip's Sling
-#1, Planner's Sling N, Sling Epic's Confirm, a tree row's or card's Merge/Merge…/Verify now, and Retry on the
+**The layers**, for every entry point (a card's Start, S on a hovered/focused card, the sidebar strip's Start
+#1, Planner's Start N, Start Epic's Confirm, a tree row's or card's Merge/Merge…/Verify now, and Retry on the
 decision screen's Failed/Stuck view):
 
 1. **Instant feedback, wherever the row is drawn.** A webview marks the bead "pending" in its own state
    (`src/views/pendingSling.ts`) the moment the click, key or Confirm fires, before any host round trip -- the
-   control used and the bead's own card/row both switch to a "Slinging…" state, per the project's colour rule
-   (bd memory `colour-never-the-only-signal`): a word ("Slinging…", later a phase name) and a non-colour shape,
+   control used and the bead's own card/row both switch to a "Starting…" state, per the project's colour rule
+   (bd memory `colour-never-the-only-signal`): a word ("Starting…", later a phase name) and a non-colour shape,
    never colour alone. A native tree row has no page-local state to flip early, so it instead reads the shared
    `PendingActions` registry directly: `registerDispatchCommands` and the decision screen
    (`src/views/decisionPanel.ts`, Merge's and Retry's own buttons) mark the bead pending *before* calling
@@ -1479,13 +1479,13 @@ decision screen's Failed/Stuck view):
    `pendingSling.ts` for a webview; `PendingActions.resolveAgainst`, called from every `DispatchStore` refresh
    in `extension.ts`, for the trees), because the model's own refresh can lag a beat behind the command
    returning; clearing on the command's own answer would flip the row back to its old group for exactly that one
-   frame. A bead the fresh model does not list at all is dropped the same way. Planner's Sling N and Sling Epic
-   mark every id in the batch pending at once, show "Slinging *k* of *N*" on the button (counting down as each
+   frame. A bead the fresh model does not list at all is dropped the same way. Planner's Start N and Start Epic
+   mark every id in the batch pending at once, show "Starting *k* of *N*" on the button (counting down as each
    id's own `slingDone`/model-resolve lands) and disable it for the duration; the VS Code commands run inside
    `vscode.window.withProgress` (Window location), so the same phase text also reaches the status bar when the
    pane itself is hidden.
 5. **Announced for assistive tech.** Each webview surface keeps one `aria-live="polite"` region
-   (`role="status"`) that says "Slinging `<id>`[: phase]" as it starts, then "`<id>` started" / "`<id>` queued" /
+   (`role="status"`) that says "Starting `<id>`[: phase]" as it starts, then "`<id>` started" / "`<id>` queued" /
    "`<id>` not slung: `<reason>`" once it ends (`announceSlingStart`/`announceSlingDone`, `pendingSling.ts`);
    pending cards/rows/buttons also carry `aria-busy`. The native trees rely on VS Code's own tree-item
    accessibility (the row's label/description change is what a screen reader re-announces); no bespoke
@@ -1495,7 +1495,7 @@ Pure logic lives in `src/dispatch/pendingActions.ts` (the shared host-side regis
 `decisionPanel.ts` and both native trees), `src/views/pendingSling.ts` (a webview's own local pending-map
 transitions) and `src/dispatch/slingProgress.ts` (the host-side webview broadcast), all tested directly rather
 than through a page. A user-point-of-view walkthrough with screenshots of sling's own pending state (click →
-instant "Slinging…" → "Waiting for your confirmation" phase text → In session) is at
+instant "Starting…" → "Waiting for your confirmation" phase text → In session) is at
 `docs/demos/bw-xuhh/walkthrough.md`; the Active Beads tree's own Merge is at `docs/demos/bw-tjvp/`.
 
 ### Page errors are reported, not silent (bw-eekz) *(built)*
@@ -1545,7 +1545,7 @@ cause is still unknown; this makes the next occurrence leave a stack in Output a
 - **C4 — One model, many surfaces.** One pure model feeds the trees, status bar, badge,
   QuickPicks and two webviews. Those can only agree if they all read one derived snapshot. They
   must not each re-derive from `bd` (Part 2).
-- **C5 — Batch sling is sequential.** "Sling N" goes through the serialized launcher, one bead
+- **C5 — Batch sling is sequential.** "Start N" goes through the serialized launcher, one bead
   at a time, re-checking each. A later bead can be refused if an earlier one changed held state.
   The planner's suggestion is advice. The launcher stays the enforcement point, and refusals are
   reported per bead.
@@ -1581,7 +1581,7 @@ City already has a concept, use theirs. Where neither has one, don't add one unl
 | Q10 | Metrics | **Yes:** record each sling's rank and score breakdown on the bead now. Defer sampled metrics |
 | Q11 | Where epic order lives | **bd priority on the epic**, nothing new. Gas City's dispatch order is `(priority, created_at, id)`, "priority-first, FIFO within a priority band", with no human ranking beyond bd priority (gascity `engdocs/architecture/dispatch.md`). Gas Town's `gt ready` sorts by priority (`internal/cmd/ready.go`). So epic rank = (epic priority, created_at, id). The picker shows **priority bands** (P0…P4), and "moving" an epic changes its priority. Consequence: two epics in the same band cannot be ordered by hand, only by age. No `epic_rank` metadata |
 | Q12 | Owning epic | **A new "Dispatch cockpit" epic** that blocks `bw-rfyv`. `bw-1wr` is superseded or narrowed |
-| Q13 | UI verb | **"Sling"**. Command ids are unchanged |
+| Q13 | UI verb | **Revised (bw-syyh): "Start"** (was "Sling"); its shown-session sibling is "Start & show" (was "Start session"). Command ids `startNext`/`startBatch`/`startEpic` (were `sling*`); `launchBead` and `startSessionBead` unchanged. Code and metadata keep "sling" ([conventions.md](conventions.md#ui-verb-start-code-term-sling-bw-syyh)) |
 | Q14 | Read path | **Revised (user, 2026-10-05):** the read path is undecided until spike `bw-gwze` (storage modes: embedded, local service, remote service) settles it, and `bw-kyww` is now blocked by `bw-gwze`. `SnapshotSource` (`bw-bhmc.1`) sits behind a read interface, starts with one spawned `bd list` per change, and does not depend on `bw-kyww`. Replacing the drop-events window with defer-not-drop (R2) moves to `bw-kyww` or its replacement, because it depends on whether reads touch the watched files |
 | Q15 | Remove the built footprint enforcement (C1)? | **Yes**, as the first bead of the new epic. Disconnect the uses and keep `footprint.ts` and its tests, so reviving `bw-mafk` is cheap |
 | Q16 | Does `/bead` label in every repository? | **A config setting, default on in every repository** (user, 2026-10-05). Proposed mechanism: a per-workspace `bd config` key that the claim hook reads. An absent key means on. No new file |
@@ -1664,7 +1664,7 @@ batch, a 50 ms slow-derivation warning). Choices the design left open are in the
 checks the model's deps-ready set against `bd ready` output captured in `src/test/fixtures/bd-ready/`
 (see its README).
 **Built (bw-bhmc.4):** *DispatchStore*, *Preferences*, *DispatchActions*, the Queue and Sessions trees and
-the commands (Sling Next, Sling Bead…, Attach, Relaunch, Hand Back, Show Bead…, Refresh), and
+the commands (Start Next, Start Bead…, Attach, Relaunch, Hand Back, Show Bead…, Refresh), and
 `Launcher.relaunch`; the Queue tab is retired ([architecture.md](architecture.md#queue-and-sessions-trees-bw-bhmc4-first-built-as-the-queue-tab-bw-1vx4),
 [decision](../decisions/archive/product.md#queue-and-sessions-trees-relaunch-and-hand-back-semantics-2026-10-05-bw-bhmc4)).
 **Built (bw-bhmc.6):** the Epics tree (priority bands, epics in epic order, each expanding to its open beads),
@@ -1734,11 +1734,11 @@ with a mini dispatch bar (done, in session, held, eligible, gated, blocked), cou
 line, cross-epic "needs" / "unblocks" and an All / In flight / Has eligible filter. Clicking a card focuses that epic
 and shows it in the bead graph
 ([decision](../decisions/archive/product.md#epic-map-cards-from-the-posted-model-click-focuses-the-epic-2026-10-06-bw-bhmc10)).
-The slot planner (bw-bhmc.9) is built, in its own editor-tab view since bw-ywxu (**Beadweaver: Open Slot Planner**, `beadweaver.openPlanner`; the Dispatch ledger's Sling… opens it): slot, batch and held cards, the top-18 candidate table with
-Add/Remove, When this batch lands and Your queue is the release valve under it (bw-1wr.10), and Sling N through `DispatchActions.slingBatch` with per-bead reporting
+The slot planner (bw-bhmc.9) is built, in its own editor-tab view since bw-ywxu (**Beadweaver: Open Slot Planner**, `beadweaver.openPlanner`; the Dispatch ledger's Start… opens it): slot, batch and held cards, the top-18 candidate table with
+Add/Remove, When this batch lands and Your queue is the release valve under it (bw-1wr.10), and Start N through `DispatchActions.slingBatch` with per-bead reporting
 ([architecture.md](architecture.md#dispatch-panel-bw-bhmc7),
 [decision](../decisions/archive/product.md#slot-planner-in-its-own-webview-panel-reusing-the-dispatch-store-and-view-model-2026-10-09-bw-ywxu)).
-**Built (bw-fuzw): Sling Epic…** (`beadweaver.slingEpic`, an inline action on an epic in the Epics view and in the
+**Built (bw-fuzw): Start Epic…** (`beadweaver.startEpic`, an inline action on an epic in the Epics view and in the
 command palette, and (bw-acng) on the right-click menu of every epic row in the Dispatch panel -- epic list, epic map,
 graph lane header -- and of the bead panel header when the bead is an epic) slings every open child of the epic that
 is work (not an epic or decision) and not already dispatched, from a fresh `bd list`, blockers first (`epicSlingIds`,
@@ -1746,19 +1746,19 @@ is work (not an epic or decision) and not already dispatched, from a fresh `bd l
 `blocked`](conventions.md#wait-queue-bw-hjrn3)) and the wait queue starts it once they close, so the stack runs wave
 by wave with no further sling. Each bead still stops at Ready to merge for the human's Merge, which is what closes it
 and frees the next wave. It is Gas Town's convoy stage + launch with the Deacon's feed folded into the wait queue;
-there is no auto-merge. The queued bead's reason reads "Slung: waiting for its blockers to close".
+there is no auto-merge. The queued bead's reason reads "Queued: waiting for its blockers to close".
 
-**Built (bw-vddu): Sling on a waiting bead.** Sling (`beadweaver.launchBead`) is offered on a bead in state `waiting`
+**Built (bw-vddu): Start on a waiting bead.** Start (`beadweaver.launchBead`) is offered on a bead in state `waiting`
 as well as `ready` -- the webview bead menu, the Active Beads and Epics tree menus, **S** on a card and the inspector
 (`VERB_TABLE`, `ACTION_CATALOGUE`, both package.json `when` clauses) -- so one bead can be queued behind its blockers
-without Sling Epic. The launcher already queues it (wait reason `blocked`); the verb keeps its plain name, since the
+without Start Epic. The launcher already queues it (wait reason `blocked`); the verb keeps its plain name, since the
 bead moving to Queued is the feedback (human, 2026-10-23). The page's and the host's pending marks treat `waiting` as
-a from-state too (`PENDING_FROM_STATES.sling`), so "Slinging…" holds until the bead reads Queued. Not changed: the
-ranked Sling picker, Sling Next and the slot planner stay ready-only (they choose what runs next); a bead `waiting`
+a from-state too (`PENDING_FROM_STATES.sling`), so "Starting…" holds until the bead reads Queued. Not changed: the
+ranked Start picker, Start Next and the slot planner stay ready-only (they choose what runs next); a bead `waiting`
 only on its parent's blockers is still refused `not-ready` by the launcher (bw-ukrn).
 *(Not built:* score breakdown and provenance flags, phase 6; the Drafts count in Needs you; the planner's file-overlap hint, footprints being shelved.)*
 
-**Built (bw-jmqz.1): Sling Epic…'s preview.** Clicking Sling Epic… no longer slings at once: it opens a preview, in its
+**Built (bw-jmqz.1): Start Epic…'s preview.** Clicking Start Epic… no longer slings at once: it opens a preview, in its
 own editor tab (`src/views/slingPreview.ts` + `slingPreviewHtml.ts`, `./html.ts`'s plain webview helpers, not the
 Dispatch webview), of exactly what the confirm would do -- the epic's customer value (`customerValueOf`, bw-ermd), its
 children in start order by blocker tier (`epicSlingIds`/`openBlockers`, `epicSling.ts`), each child's own `[review]`
@@ -2325,7 +2325,7 @@ Each slice is small and leaves a usable state. 1–4 make the cockpit useful wit
    synthetic fixture: states (§4.1), gates (§4.3–4.4), rank, ledger, needs-you.
 3. **Sessions + snapshot + store.** Registry extracted with re-association on activation (spike
    on terminal persistence first), `SnapshotSource`, `DispatchStore`.
-4. **Sidebar Queue + Sessions trees, Sling Next / Sling Bead… / Attach.** The first usable
+4. **Sidebar Queue + Sessions trees, Start Next / Start Bead… / Attach.** The first usable
    cockpit. The queue tab is retired here if Q9 = yes.
 5. **Needs-you tree + badge + status bar + notifications.** The inbox tab is demoted.
 6. **Epics tree, grouped into priority bands, + rank-mode toggle + "Set Epic Priority…" / Focus

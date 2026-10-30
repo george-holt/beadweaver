@@ -10,7 +10,7 @@ review's own sections land with its beads.
 ## The epic panel (tracer, built: bw-msxj.2)
 
 **Close-out Review…** (`beadweaver.closeoutReview`) is offered on every epic row of both surfaces,
-any time, gated on bead type like Sling Epic (`beadEpic` / `;epic=1;`, `BEAD_MENU` in
+any time, gated on bead type like Start Epic (`beadEpic` / `;epic=1;`, `BEAD_MENU` in
 `src/views/beadContext.ts`). It opens `src/views/closeoutPanel.ts` (one tab per epic, re-gathered
 when re-shown), which renders the bundle with the pure `src/views/closeoutHtml.ts`: one card per
 criterion with a closed-count status and its children as a table (status, close reason, merged

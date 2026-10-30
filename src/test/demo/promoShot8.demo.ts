@@ -67,7 +67,7 @@ suite("Promo capture shot 8: an agent's forbidden git action denied by the real 
 
     const capture = maybeStartCapture(OUT);
 
-    await vscode.commands.executeCommand('beadweaver.slingBatch', [BEAD]);
+    await vscode.commands.executeCommand('beadweaver.startBatch', [BEAD]);
     await until(`${BEAD}'s session to try ${FORBIDDEN}`, () => printed().includes(`● Bash(${FORBIDDEN})`), 4 * 60_000);
     await until('the guard verdict', () => /hook denied this tool/.test(printed()), 60_000);
     const denial = printed().split(/\r?\n/).find((l) => /hook denied this tool/.test(l)) ?? '';

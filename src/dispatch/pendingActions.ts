@@ -18,7 +18,7 @@ export interface PendingActionEntry {
 /** The word shown on a pending row (the Active Beads/All Issues table's own state words, reused so "Merging"
  * and "Verifying" read the same mid-action as they do once the state itself says so). */
 export const PENDING_WORD: Record<PendingActionKind, string> = {
-  sling: 'Slinging',
+  sling: 'Starting',
   merge: 'Merging',
   verify: 'Verifying',
   retry: 'Retrying',

@@ -71,7 +71,7 @@ function App() {
     }
     setBatchIds(ids);
     setPending((p) => ids.reduce(markPending, p));
-    setAnnouncement(`Slinging ${ids.length} bead${ids.length === 1 ? '' : 's'}`);
+    setAnnouncement(`Starting ${ids.length} bead${ids.length === 1 ? '' : 's'}`);
     vscode.postMessage({ type: 'slingBatch', ids });
   };
   return (

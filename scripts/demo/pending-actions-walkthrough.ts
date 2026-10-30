@@ -91,7 +91,7 @@ suite('Pending actions demo capture (bw-tjvp): Merge on the native Active Beads 
 
   test('01-sling, wait for the scripted session to reach Ready to merge', async function () {
     this.timeout(90_000);
-    await workbench.executeCommand('Beadweaver: Sling Next Eligible Bead');
+    await workbench.executeCommand('Beadweaver: Start Next Eligible Bead');
     await sleep(SETTLE);
     try {
       await new ModalDialog().pushButton('Continue'); // bw-cgns's once-per-installation policy disclosure

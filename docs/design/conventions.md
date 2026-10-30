@@ -85,8 +85,8 @@ Every Waiting-on-you reason: **Show Session · Verify now · Merge · Set aside 
 | state | bd status | label | session slot | eligible | leaves by |
 |---|---|---|---|---|---|
 | Draft | open | `draft` | no | no | human removes the label (no shipped command sets it since bw-pyyk; removal of the state: bw-qktp) |
-| Human-only | open | `human-only` | no | no | never slung: *Sling* refuses it with "human-only: work it with /bead" and *Sling Epic* skips it and names it in its summary (bw-jbnb.9); a person works it with `/bead`, or removes the label |
-| Eligible | open | — | no | yes | dispatcher launches it, the human runs *Start session* (a sling whose session terminal is shown at once), or a manual `/bead` claim stamps it Running ([Manual claims](#manual-claims-join-the-lifecycle-bw-eptd6)) |
+| Human-only | open | `human-only` | no | no | never slung: *Start* refuses it with "human-only: work it with /bead" and *Start Epic* skips it and names it in its summary (bw-jbnb.9); a person works it with `/bead`, or removes the label |
+| Eligible | open | — | no | yes | dispatcher launches it, the human runs *Start & show* (a sling whose session terminal is shown at once), or a manual `/bead` claim stamps it Running ([Manual claims](#manual-claims-join-the-lifecycle-bw-eptd6)) |
 | Deferred | deferred | — | no | no | "later" from *Set aside…*: a date passes (bd wakes it on its own) or the human runs *Undefer* (the plain Issues view; `bd undefer`) |
 | Queued | in_progress | `dispatch-queued` | no | no | [the wait queue](#wait-queue-bw-hjrn3) starts it once a session slot frees (unless it joined Needs You first, past `beadweaver.dispatch.waitAlertMinutes`) |
 | Running | in_progress | `dispatch-running` | yes | no | its session hands off (→ Verifying: a handoff newer than the last verify record is verified whatever the label, [Verify](#verify)); its live session waits at its prompt (→ Waiting on you, `question`, reconciler R8); a missed exit is caught by [Reconcile](#reconcile-lite-bw-rzuv1) |
@@ -297,7 +297,7 @@ reason, but keyed `list`/`attach` on a session's `active_bead`, a field bw-hs8.1
 appears on a real session; it was deleted as dead code with no production importer rather than
 fixed, since nothing yet needs a bead-id-keyed Gas City `SessionControl` (see above).
 
-## Ownership verbs: Start session, Stop, Set aside… (bw-rdcs.9, bw-vbvr, bw-eptd.6)
+## Ownership verbs: Start & show, Stop, Set aside… (bw-rdcs.9, bw-vbvr, bw-eptd.6)
 
 *(Built: [launcher.ts](../../src/dispatch/launcher.ts) `launch` (with `show`) and `stop`, [actions.ts](../../src/dispatch/actions.ts)
 `startSession` and `setAside`, `BdBackend.defer`.)* **The old Hand Back-to-queue verb is gone**: it removed the
@@ -311,7 +311,7 @@ conversation's result.
 
 | Verb | From | What it does |
 |---|---|---|
-| *Start session* (`startSessionBead`) | Eligible | A sling (the same eligibility, cap, worktree and claim as *Sling*) whose session terminal is shown at once instead of starting out of sight: for the human who wants to work the bead with its session from the start. Queued when the cap is full, like any sling; the queued bead then starts out of sight. |
+| *Start & show* (`startSessionBead`) | Eligible | A sling (the same eligibility, cap, worktree and claim as *Start*) whose session terminal is shown at once instead of starting out of sight: for the human who wants to work the bead with its session from the start. Queued when the cap is full, like any sling; the queued bead then starts out of sight. |
 | *Stop* (`stopBead`) | In session only (`dispatch-running`, a live session, any session mode). | Ends the session's process tree via `SessionControl.stop` (`Launcher.stop`) and writes **no bead field**: no push, no verify, so the usual verify retry a lost session gets never starts (`sessionEndChain.endSession` short-circuits on the `reason: 'stopped'` the session registry reports, before it ever reaches the backend — this is what tells a deliberate Stop apart from a crash). The bead stays `dispatch-running` with no live session afterwards — Session lost — which *Set aside…* already accepts; its branch and worktree are kept, same as any Set aside. Refused as `not-in-session` for any other state. |
 | *Set aside…* (`setAsideBead`) | Session lost, Needs input, Failed, Ready to merge, Yours (not a live session, not Queued/Retrying/Verifying/Merging) | The human **must choose**: *Later* runs `bd defer` (status `deferred`, optionally `--until` an ISO date or `+Nd`/`+Nh`/`+Nw`; without a date it is the indefinite icebox) or *Never wanted* runs `bd close` with reason `Won't do: <the human's reason>` (a reason is required). Both remove the `dispatch-*` label and `failure_reason`/`claude_session_id`, append a note and read the bead back. The bead is **never left `open`**, so nothing returns to the queue to be slung again. |
 
@@ -336,7 +336,7 @@ the plain Issues view, grouped under its `deferred` status group. *Undefer* (`un
 issue; `BdBackend.undefer` → `bd undefer`, status back to `open`, read back) is its way out, alongside bd's own
 `--until` wake. It writes nothing else: *Set aside…*'s `later` path already stripped the dispatch label and
 `failure_reason`/`claude_session_id` on the way in, and never touched `git_branch`/`git_worktree_path`, so the next
-*Sling* finds the kept branch and worktree through the same `ensure()` check it always uses (existence on disk, not
+*Start* finds the kept branch and worktree through the same `ensure()` check it always uses (existence on disk, not
 status or metadata) and reuses them.
 
 Invariants:
@@ -415,8 +415,8 @@ the claim. From there the bead follows the one lifecycle: no ownership state, no
   `claude_session_id`, or after Submit by its `dispatch_session`: `claudeSessions.ts` `attributeSessions`), so the
   bead shows In session while it runs and Needs You hears when it waits. It cannot be *shown*: Beadweaver did not
   open its terminal, and its transcript belongs to the cwd it started in, not the worktree a `claude --resume`
-  would run in ([decision bw-nekn](../decisions/archive/product.md)). *Start session* is the way to work a bead
-  with its session in a terminal Beadweaver owns ([Ownership verbs](#ownership-verbs-start-session-stop-set-aside-bw-rdcs9-bw-vbvr-bw-eptd6)).
+  would run in ([decision bw-nekn](../decisions/archive/product.md)). *Start & show* is the way to work a bead
+  with its session in a terminal Beadweaver owns ([Ownership verbs](#ownership-verbs-start--show-stop-set-aside-bw-rdcs9-bw-vbvr-bw-eptd6)).
 - **The merge gate gates it like any dispatched bead** ([Merge mode](#merge-mode)): it closes once verify passed,
   or directly when it has no branch work (no `git_branch`, or a branch with nothing beyond main and a clean
   worktree).
@@ -554,7 +554,7 @@ handoff as before. **Trade-off:** a failed or needs-input bead now holds its who
 is merged, set aside or released. So a plan pool's wait reason names its holder and that bead's
 state -- `dispatch_wait_reason` `pool:plan-jbnb-1 held by bw-x (failed)` (`waitReasonPool`'s
 `holder`; `poolHolderFromWaitReason`), rewritten at each wait-queue pass as the holder's state
-changes, and shown as "Slung: waiting for a free unit in pool "plan-jbnb-1", held by bw-x (failed)"
+changes, and shown as "Queued: waiting for a free unit in pool "plan-jbnb-1", held by bw-x (failed)"
 -- so the human sees which bead to unstick. The ledger's pools chip still counts only slot-holding
 beads.
 
@@ -608,6 +608,26 @@ roughly 9 GB at full occupancy; the default is unchanged here.
 comma-separated argument (`--setting-sources project,local`) into a space-separated list. Any flag Beadweaver types
 through `sendText` whose value contains a comma must be quoted (`isolation.ts` already quotes
 `--setting-sources "project,local"`).
+
+## UI verb Start, code term sling (bw-syyh)
+
+**The user-facing verb is Start; code and metadata say "sling".** Everything a user reads says Start, Starting…,
+started (command titles, the walkthrough, toasts, progress titles, pending labels, buttons, setting descriptions);
+a queued bead reads "Queued: waiting for …". The shown-session sibling is *Start & show* (`startSessionBead`). Command
+ids are `beadweaver.startNext`, `startBatch` and `startEpic`; `launchBead` and `startSessionBead` kept their ids.
+
+**Why the split.** "Sling" is Gas Town's term and reads as jargon to Beadweaver's users. But the word stays in two
+places where renaming costs a lot and buys nothing a user sees:
+
+- **Persisted data.** The Start verb writes `dispatch_sling` (historical name, `META_SLING`) on every dispatched bead,
+  read by the merge gate's ownership rule, the dispatch model and the wait queue, and records the event kind `sling`
+  in the event log. Renaming either needs a migration or a dual read for every existing bead and log.
+- **Internal identifiers.** `slingBatch`, `epicSling.ts`, `SlingPreviewPanel`, the webview `sling` message,
+  `scripts/demo/*sling*` and the tests keep the name, because Gas City's own CLI is `gc sling` and the city bridge
+  maps to it one to one (`src/backend/gasCityWriter.ts`), and a repo-wide rename would conflict with every
+  in-flight bead branch. Pack, Gas City and Gas Town docs keep "sling" as upstream vocabulary.
+
+Do not "fix" the internal name to match the UI. If it causes real confusion later, file a bead for it.
 
 ## Launch and takeover
 
@@ -695,10 +715,10 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   that queue immediately before the label write, so a second launch sees the first's label (held
   state, cap count) — refused (not ready, ineligible) or queued (cap, or open blockers: bw-fuzw). Limit: two VS Code windows
   on one repo can still race between read and write; `bd` has no compare-and-set on labels.
-- **Start session** (`beadweaver.startSessionBead`, bw-eptd.6): the same launch, with the session terminal shown
+- **Start & show** (`beadweaver.startSessionBead`, bw-eptd.6): the same launch, with the session terminal shown
   at once (`launch(id, ctx, onProgress, { show: true })`) instead of out of sight. A bead the cap queues starts out
   of sight when the wait queue starts it. There is no takeover: `dispatch-human` and *Take over* are gone
-  ([Ownership verbs](#ownership-verbs-start-session-stop-set-aside-bw-rdcs9-bw-vbvr-bw-eptd6)).
+  ([Ownership verbs](#ownership-verbs-start--show-stop-set-aside-bw-rdcs9-bw-vbvr-bw-eptd6)).
 
 ### Wait queue (bw-hjrn.3)
 
@@ -731,14 +751,14 @@ hook as the merge queue). The only thing that starts a `dispatch-queued` bead.
   (bw-ukrn, `effectiveBlockers` in `src/dispatch/epicSling.ts`): its own plus those of its open parent, transitively,
   since `bd ready` also omits a child of a blocked parent (bw-mmvr) — the same rule as the model's `waiting` state
   (`src/dispatch/model/graph.ts`). The parent itself is never a blocker; a closed parent passes nothing down. The
-  sling's queue check, the wait queue's skip and `startQueued`'s re-check below all use this one rule. Every Sling surface offers it on such a bead
-  (state `waiting`, bw-vddu), not only Sling Epic. A bead that is not open, unknown, already
+  sling's queue check, the wait queue's skip and `startQueued`'s re-check below all use this one rule. Every Start surface offers it on such a bead
+  (state `waiting`, bw-vddu), not only Start Epic. A bead that is not open, unknown, already
   carries a `dispatch-*` label, or is ineligible is still refused. The wait queue skips a still-blocked queued bead —
   no launcher call, no report (it would repeat on every snapshot) — so an unblocked bead behind it takes the slot;
   `startQueued` re-checks and refuses `blocked` while any blocker is open. A blocker missing from the list counts as
   closed. Once unblocked, a bead still waiting on the cap has its reason rewritten to `sessions`. Nothing distinguishes
   a blocker that will close on its own from one that never will (an open decision, a bead outside the stack): the bead
-  just waits, and joins Needs You past `waitAlertMinutes` like any queued bead. Sling epic
+  just waits, and joins Needs You past `waitAlertMinutes` like any queued bead. Start epic
   ([dispatch-views](dispatch-views.md)) is the batch form: this is what lets one sling run a whole stack.
 - **Holds no slot**: only `dispatch-running` and `dispatch-retrying` do, so a queued bead never counts against
   `beadweaver.lite.maxSessions`.

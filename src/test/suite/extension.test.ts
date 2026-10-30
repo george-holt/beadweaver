@@ -17,7 +17,7 @@ suite('Beadweaver extension', () => {
     assert.ok(commands.includes('beadweaver.installCommands'));
     assert.ok(commands.includes('beadweaver.refreshIssues'));
     assert.ok(commands.includes('beadweaver.openIssuesList'));
-    for (const c of ['slingNext', 'launchBead', 'startSessionBead', 'stopBead', 'relaunchBead', 'setAsideBead', 'mergeBead', 'mergeReviewBead', 'showBead', 'refreshDispatch', 'setEpicPriority', 'focusEpic', 'toggleRankingMode']) {
+    for (const c of ['startNext', 'launchBead', 'startSessionBead', 'stopBead', 'relaunchBead', 'setAsideBead', 'mergeBead', 'mergeReviewBead', 'showBead', 'refreshDispatch', 'setEpicPriority', 'focusEpic', 'toggleRankingMode']) {
       assert.ok(commands.includes(`beadweaver.${c}`), c);
     }
     for (const gone of ['takeOverBead', 'handBackToSystemBead']) {

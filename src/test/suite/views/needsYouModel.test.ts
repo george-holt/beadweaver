@@ -275,7 +275,7 @@ suite('capacityWarning: the low-fuel row, in words with times (bw-hjrn.9)', () =
   test('it only warns, and says what to do: the hint and tooltip say nothing is stopped, and the tooltip names the estimate and the settings', () => {
     const w = capacityWarning(outlookOf({ week: windowReading(80, WEEK_MS / 2) }))!;
     assert.match(w.hint, /Nothing is stopped/);
-    assert.match(w.hint, /sling/i);
+    assert.match(w.hint, /start fewer/i);
     assert.match(w.tooltip, /estimate/);
     assert.match(w.tooltip, /beadweaver\.capacity\.weekReservePercent/);
   });

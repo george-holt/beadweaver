@@ -10,7 +10,7 @@
  *
  * A fresh isolated bw-demo copy, port, profile and extest storage per run (bw-evtx); the window is driven by
  * vscode-extension-tester (scripts/demo/reliability-demo.ts, two phases: the second is a fresh window after a quit). The only
- * things done to a bead are what a user does in the window (Sling now, Verify now); no bd or git repair. Writes
+ * things done to a bead are what a user does in the window (Start, Verify now); no bd or git repair. Writes
  * docs/demos/dispatcher-reliability/: screenshots/, recording.mp4 (window resolution, ffmpeg) and walkthrough.md, whose
  * per-case status comes from what the run recorded: a case it could not drive says so. Exits 1 if any phase or case failed.
  */
@@ -192,7 +192,7 @@ function writeWalkthrough(out, ctx) {
     '(`scripts/demo/fake-claude.js`), so no quota is spent: what is real is the extension, the window, the bead store, git, the dispatcher\'s verify, retry and reconciler. ' +
     'What is scripted is the session\'s behaviour (it commits one file and writes a handoff, or deliberately does not). Dispatch is planned to move to interactive terminals (epic bw-zfkb); ' +
     'the cases below are the headless dispatcher\'s and will need redoing against that.', '');
-  lines.push('**No manual repair.** In every case below the only things done to a bead are what a user does in the window: **Sling now** and, in case F, **Verify now**. ' +
+  lines.push('**No manual repair.** In every case below the only things done to a bead are what a user does in the window: **Start** and, in case F, **Verify now**. ' +
     'No `bd` or `git` command touches a bead between the failure and the end state; the script reads the bead store only to assert and to record evidence.', '');
   lines.push('## Result', '');
   lines.push('| case | what failed | where the bead ends | driven | evidence |', '|---|---|---|---|---|');

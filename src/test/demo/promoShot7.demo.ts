@@ -57,7 +57,7 @@ suite('Promo capture shot 7: the decision screen, then Merge clicked and the bea
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
 
     // Getting to Ready to merge is shot 2's footage; it happens before the recording starts here.
-    await vscode.commands.executeCommand('beadweaver.slingBatch', [BEAD]);
+    await vscode.commands.executeCommand('beadweaver.startBatch', [BEAD]);
     await until(`${BEAD} ready to merge`, async () => hasLabel(DEMO, BEAD, 'dispatch-needs-merge'), 6 * 60_000);
     assert.ok(!(await hasLabel(DEMO, BEAD, 'dispatch-failed')), 'the scripted session should hand off done, not fail verify');
     await vscode.commands.executeCommand('beadweaver.activeBeads.focus');

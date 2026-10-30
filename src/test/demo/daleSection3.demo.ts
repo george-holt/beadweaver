@@ -183,13 +183,13 @@ suite('Dale cut, section 3: the team -- two Slings, the ask, the failed verify, 
     // is marked for the film (beats.json), which cuts the take there.
     clicks.mark('sling');
     let held = beat();
-    await palette('Beadweaver: Sling Next Eligible Bead');
+    await palette('Beadweaver: Start Next Eligible Bead');
     const slingFailed = (err: Error): never => {
       throw new Error(`${err.message}; warnings: ${JSON.stringify(warnings)}; notices: ${JSON.stringify(notices)}; session log:\n${printed()}`);
     };
     await until('the first sling', async () => (await slung(ASK)) || (await slung(MERGE)), 60_000).catch(slingFailed);
     await sleep(RECORD ? 2500 : 300);
-    await palette('Beadweaver: Sling Next Eligible Bead');
+    await palette('Beadweaver: Start Next Eligible Bead');
     await until('both beads slung', async () => (await slung(ASK)) && (await slung(MERGE)), 60_000).catch(slingFailed);
     // Two sessions on the bar (System working, or Needs you once the farewell bead's question is up) and the third Blocked.
     await until("the epic's bar with two sessions and one blocked", async () => {

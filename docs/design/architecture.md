@@ -462,13 +462,13 @@ re-derives on a snapshot change, a session change or a settings change. The tree
   codicon and a `ThemeColor` per state, and "stale" when the bead has sat untouched
   `beadweaver.dispatch.staleAfterDays`. Order: state, then priority, then id.
 - **Commands**, each usable from the palette with no webview open (a ranked QuickPick over the model's
-  candidates, or the tree item's own bead): Sling Next Eligible Bead (`slingNext`), Sling Bead…
-  (`launchBead`), Start Session (`startSessionBead`, bw-eptd.6: Take Over and Hand Back to System are gone), Relaunch… (`relaunchBead`),
+  candidates, or the tree item's own bead): Start Next Eligible Bead (`startNext`), Start Bead…
+  (`launchBead`), Start & Show (`startSessionBead`, bw-eptd.6: Take Over and Hand Back to System are gone), Relaunch… (`relaunchBead`),
   Set Aside… (`setAsideBead`), Show Session (`showSessionBead`, bw-eptd.7: Answer Questions…, Send Back… and Connect to Session…
-  are gone), Verify Now (`verifyNowBead`), Show Bead… (`showBead`), Refresh (`refreshDispatch`). The UI verb is Sling; the
-  command ids of the first two did not change. All writes go through `DispatchActions`
+  are gone), Verify Now (`verifyNowBead`), Show Bead… (`showBead`), Refresh (`refreshDispatch`). The UI verb is Start
+  (bw-syyh; code and metadata keep "sling", [conventions.md](conventions.md#ui-verb-start-code-term-sling-bw-syyh)). All writes go through `DispatchActions`
   ([actions.ts](../../src/dispatch/actions.ts)).
-- **Sling** passes the bead's position in the queue as the sling record's `rank`. The score breakdown
+- **Start** passes the bead's position in the queue as the sling record's `rank`. The score breakdown
   is not recorded: the model has no score until planner judgments exist (phase 6).
 - **Relaunch** is `Launcher.relaunch`: a new `/bw-dispatch` session for a session-lost bead
   (`dispatch-running`, no live terminal; it already holds its slot). It opens in the bead's
@@ -477,7 +477,7 @@ re-derives on a snapshot change, a session change or a settings change. The tree
   [conventions.md](conventions.md#resume-and-connect-bw-rdcs8).
 - **Hand back (to the queue) no longer exists** (bw-rdcs.9): *Hand back to system* returns a taken-over bead to the
   dispatcher and verifies it, and *Set aside…* makes the human choose later (`bd defer`) or never wanted (closed as won't do); see
-  [conventions.md](conventions.md#ownership-verbs-start-session-stop-set-aside-bw-rdcs9-bw-vbvr-bw-eptd6).
+  [conventions.md](conventions.md#ownership-verbs-start--show-stop-set-aside-bw-rdcs9-bw-vbvr-bw-eptd6).
 
 The Queue editor tab (`beadweaver.openQueue`, `QueuePanel`, `renderQueue`) and `buildQueue` are
 retired. *(not built)*: the "show more" paging past 50 rows (dispatch-views.md R5) and a score.
@@ -491,8 +491,8 @@ container: [dispatchStrip.ts](../../src/views/dispatchStrip.ts) hosts it,
 the status bar, which now reads `$(pulse) n need you`) and two buttons — current detail in
 [dispatch-views.md](dispatch-views.md) ("Sidebar strip"). The model is
 `buildStripView` ([dispatchStripModel.ts](../../src/views/dispatchStripModel.ts)), built from
-`buildDispatchView`, so its bar, slots and meters are the panel's own and cannot disagree. **Sling #1 ‹id›** posts
-`sling`, which runs `beadweaver.slingNext` (launches the queue's #1 through the same actions as the
+`buildDispatchView`, so its bar, slots and meters are the panel's own and cannot disagree. **Start #1 ‹id›** posts
+`sling`, which runs `beadweaver.startNext` (launches the queue's #1 through the same actions as the
 palette); the page names no bead, so the host acts on nothing the page says. **Open** runs
 `beadweaver.openDispatch`.
 
@@ -531,7 +531,7 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
   flight, Gated, Also blocked), and the action that names the fix, then Open details, which opens the bead tab. Fixes by state: In session → Stop, View output and Show Session (Attach is gone, bw-eptd.6); Session lost →
   Relaunch, View output, Show Session, Set aside…; every Waiting-on-you reason → the five verbs from `VERB_TABLE`, Show Session, Verify now, Merge,
   Set aside…, Hold (bw-eptd.7), plus Open handoff and View decision… on a failure and Merge… and Open diff on Ready to merge
-  (Answer questions…, Send back… and Connect… are gone); Yours (legacy) → Set aside…; eligible → Sling now, Start session; gated → Write acceptance criteria or
+  (Answer questions…, Send back… and Connect… are gone); Yours (legacy) → Set aside…; eligible → Start, Start & show; gated → Write acceptance criteria or
   Resolve: *label*; blocked → Open *blocker*; draft → Approve in Drafts.
 - **Width:** two columns (epic list, centre); one below about 1100 px, where the epic list becomes a dropdown
   (bw-pqcq; see [dispatch-views.md's "Proposed sidebar grouping"](dispatch-views.md#proposed-sidebar-grouping)).
@@ -548,11 +548,11 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
 - **Slot planner (bw-bhmc.9, own view since bw-ywxu):** `webview/dispatch/planner.tsx`, rendered by its own page
   (`webview/planner/index.tsx`, bundle `planner.js`) in `PlannerPanel` (`src/views/plannerPanel.ts`), an editor tab opened by
   `beadweaver.openPlanner`; it shares the `DispatchStore` and `buildDispatchView` with the Dispatch panel, which no longer
-  renders it and whose ledger Sling… posts `openPlanner`. `view.planner` carries the
+  renders it and whose ledger Start… posts `openPlanner`. `view.planner` carries the
   top 18 of the queue (or the whole suggested batch if longer) and the batch, which is `model.batch`: the top
   of the queue, one per free slot. The page keeps only the user's edit; `editBatch` (`dispatchPanelModel.ts`,
   pure) derives the shown batch from the view, in rank order and capped at the free slots, dropping beads
-  that are no longer candidates. Sling N posts `slingBatch {ids}`; the host runs `beadweaver.slingBatch`
+  that are no longer candidates. Start N posts `slingBatch {ids}`; the host runs `beadweaver.startBatch`
   only if every id is a posted candidate, each appears once and there are no more than the free slots.
   `DispatchActions.slingBatch` awaits each `sling` in turn (so the launcher's serialization and re-checks
   apply to each) and returns one result per bead; a refusal or a throw is that bead's result and the batch

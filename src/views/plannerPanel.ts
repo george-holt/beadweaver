@@ -127,6 +127,6 @@ export class PlannerPanel {
     if (!ids.every((id): id is string => typeof id === 'string' && offered.has(id)) || new Set(ids).size !== ids.length) {
       return;
     }
-    await this.deps.execute('beadweaver.slingBatch', ids);
+    await this.deps.execute('beadweaver.startBatch', ids);
   }
 }

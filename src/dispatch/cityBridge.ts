@@ -249,7 +249,7 @@ export type GasCityStopResult = { stopped: true } | { stopped: false; reason: 'n
 export async function gasCityCancel(u: Pick<Issue, 'metadata'>, deps: BridgeDeps): Promise<GasCityStopResult> {
   const cId = metaString(u.metadata, META_GAS_CITY_BEAD);
   if (cId === undefined) {
-    return { stopped: false, reason: 'no-session', message: 'No city work order to stop (never slung to the city)' };
+    return { stopped: false, reason: 'no-session', message: 'No city work order to stop (never started on the city)' };
   }
   const c = await deps.city.show(cId);
   const sessionId = metaString(c.metadata, META_CITY_SESSION_ID);
@@ -272,7 +272,7 @@ export type GasCityMessageResult = { sent: true } | { sent: false; reason: 'no-s
 export async function gasCityMessage(u: Pick<Issue, 'metadata'>, text: string, deps: BridgeDeps): Promise<GasCityMessageResult> {
   const cId = metaString(u.metadata, META_GAS_CITY_BEAD);
   if (cId === undefined) {
-    return { sent: false, reason: 'no-session', message: 'No city work order to nudge (never slung to the city)' };
+    return { sent: false, reason: 'no-session', message: 'No city work order to nudge (never started on the city)' };
   }
   const c = await deps.city.show(cId);
   const sessionId = metaString(c.metadata, META_CITY_SESSION_ID);

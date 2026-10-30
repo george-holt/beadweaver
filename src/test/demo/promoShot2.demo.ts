@@ -63,7 +63,7 @@ suite('Promo capture shot 2: graph reveal, then dispatch one bead into a hidden 
     await vscode.commands.executeCommand('beadweaver.showDispatchGraph');
     await sleep(2500); // let the graph reveal settle before anything else happens on screen
 
-    await vscode.commands.executeCommand('beadweaver.slingBatch', [BEAD]);
+    await vscode.commands.executeCommand('beadweaver.startBatch', [BEAD]);
     // Rev 2: the session runs in its own terminal, created hidden (bw-eptd.2), and nothing opens on screen.
     const terminal = () => vscode.window.terminals.find((t) => t.name === `bead ${BEAD}`);
     await until(`${BEAD}'s session terminal`, () => terminal() !== undefined, 60_000);

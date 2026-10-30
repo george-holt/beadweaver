@@ -5,7 +5,7 @@
  *
  * Today's headless dispatch: a background `claude -p` per bead, here the scripted stand-in (scripts/demo/fake-claude.js),
  * so no quota is spent. Every assertion reads the bead store of the run's own throwaway copy (BW_WINDOW_DEMO). The only
- * things the script does to a bead are what a user does in the window: Sling now, Verify now.
+ * things the script does to a bead are what a user does in the window: Start, Verify now.
  *
  * Phase 1 (suites R1*) opens a window and runs the cases that need one window; the last suite slings two beads and quits it.
  * Phase 2 (suites R2*) is a fresh window over the same workspace.
@@ -224,7 +224,7 @@ async function beadDetail(workbench: Workbench, id: string, name: string): Promi
 }
 
 async function slingAndWait(workbench: Workbench, id: string, shotName: string): Promise<{ pid: number; session: string }> {
-  await pressAction(workbench, id, 'Sling now');
+  await pressAction(workbench, id, 'Start');
   await waitFor(`${id} slung with a pid in the session log`, () => show(id).labels.includes('dispatch-running') && factsOf(id) !== undefined, 120_000);
   const facts = factsOf(id)!;
   assert.strictEqual(show(id).metadata.dispatch_session, facts.session, 'dispatch_session is the id the session was given');
@@ -320,7 +320,7 @@ suite('R1 cases that need one window', function () {
   test('R1-D verify interrupted by a host crash', async function () {
     current = 'D-interrupted-verify';
     const id = BEADS.interrupted;
-    await pressAction(workbench, id, 'Sling now');
+    await pressAction(workbench, id, 'Start');
     await waitFor(`${id} to be verifying`, () => show(id).labels.includes('dispatch-verifying'), 180_000, 1000);
     await needsYou(workbench, 'D1-verify-in-flight');
     const checkPid = pidOfCommandLine('reliability-check.js');
@@ -342,7 +342,7 @@ suite('R1 cases that need one window', function () {
   test('R1-E failed verify, then the retry fixes it', async function () {
     current = 'E-failed-verify-retry';
     const id = BEADS.retry;
-    await pressAction(workbench, id, 'Sling now');
+    await pressAction(workbench, id, 'Start');
     const trail: string[] = [];
     const seen = new Set<string>();
     await waitFor(
@@ -368,7 +368,7 @@ suite('R1 cases that need one window', function () {
   test('R1-G session ends without a handoff, twice: Failed in Needs You', async function () {
     current = 'G-no-handoff-stuck';
     const id = BEADS.stuck;
-    await pressAction(workbench, id, 'Sling now');
+    await pressAction(workbench, id, 'Start');
     const trail: string[] = [];
     await waitFor(
       `${id} to be Failed after the retry`,
@@ -393,7 +393,7 @@ suite('R1 cases that need one window', function () {
     const quit = BEADS.quit;
     const gone = BEADS.gone;
     const qf = await slingAndWait(workbench, quit, 'C1-quit-before');
-    await pressAction(workbench, gone, 'Sling now');
+    await pressAction(workbench, gone, 'Start');
     await waitFor(`${gone} slung`, () => factsOf(gone) !== undefined && show(gone).labels.includes('dispatch-running'), 120_000);
     const gf = factsOf(gone)!;
     await needsYou(workbench, 'C2-quit-two-in-flight');

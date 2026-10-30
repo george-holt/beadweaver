@@ -166,7 +166,7 @@ function UpNextStrip({
     <section class="now-upnext" aria-label="Up next">
       <h3>Up next</h3>
       {shown.length === 0 ? (
-        <p class="now-empty">Nothing is eligible to sling.</p>
+        <p class="now-empty">Nothing is eligible to start.</p>
       ) : (
         <ul>
           {shown.map((c) => {
@@ -180,10 +180,10 @@ function UpNextStrip({
                 <button class={busy ? 'primary pending-sling' : 'primary'} aria-busy={busy} aria-disabled={busy} onClick={() => onSling(c.id)}>
                   {busy ? (
                     <>
-                      <span class="codicon codicon-sync spin codicon-modifier-spin" aria-hidden="true" /> Slinging…
+                      <span class="codicon codicon-sync spin codicon-modifier-spin" aria-hidden="true" /> Starting…
                     </>
                   ) : (
-                    'Sling'
+                    'Start'
                   )}
                 </button>
                 {failure && <span class="now-sling-failed">{failure}</span>}
@@ -193,7 +193,7 @@ function UpNextStrip({
         </ul>
       )}
       <button class="secondary" onClick={onOpenPlanner}>
-        Sling…
+        Start…
       </button>
     </section>
   );

@@ -1464,7 +1464,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           // and each child's phase/outcome is relayed to whichever cockpit surface is open, same as any other sling.
           slingEpic: (id) =>
             Promise.resolve(
-              vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: `Slinging epic ${id}…` }, (progress) =>
+              vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: `Starting epic ${id}…` }, (progress) =>
                 actions.slingEpic(
                   id,
                   (childId, phase) => {

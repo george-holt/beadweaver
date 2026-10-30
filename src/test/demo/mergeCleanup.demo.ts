@@ -88,7 +88,7 @@ suite('A merged bead worktree is cleaned up live, no restart needed (bw-yrka)', 
   });
 
   test('sling, merge, and the worktree -- asar residue included -- is gone with no cleanup-pending label', async () => {
-    await vscode.commands.executeCommand('beadweaver.slingBatch', [BEAD]);
+    await vscode.commands.executeCommand('beadweaver.startBatch', [BEAD]);
     await until(`${BEAD} ready to merge`, async () => hasLabel(BEAD, 'dispatch-needs-merge'));
     assert.ok(!(await hasLabel(BEAD, 'dispatch-failed')), 'the scripted session should hand off done, not fail verify');
 

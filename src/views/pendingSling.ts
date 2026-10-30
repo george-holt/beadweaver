@@ -93,13 +93,13 @@ export function pruneToKnownIds<T>(map: Readonly<Record<string, T>>, knownIds: R
 
 /** What the aria-live region says the instant a sling starts (AC7). */
 export function announceSlingStart(id: string, phase?: string): string {
-  return phase ? `Slinging ${id}: ${phase}` : `Slinging ${id}`;
+  return phase ? `Starting ${id}: ${phase}` : `Starting ${id}`;
 }
 
 /** What it says when a sling ends (AC7): "started", "queued" (left the cap or a blocker to wait behind) or the refusal's reason. */
 export function announceSlingDone(id: string, ok: boolean, info: { queued?: boolean; message?: string } = {}): string {
   if (!ok) {
-    return `${id} not slung: ${info.message ?? ''}`.trim();
+    return `${id} not started: ${info.message ?? ''}`.trim();
   }
   return info.queued ? `${id} queued` : `${id} started`;
 }

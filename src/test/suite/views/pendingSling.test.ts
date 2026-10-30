@@ -73,14 +73,14 @@ suite('pendingSling (bw-xuhh)', () => {
   });
 
   test('announceSlingStart names the bead, and its phase once there is one', () => {
-    assert.strictEqual(announceSlingStart('bw-a'), 'Slinging bw-a');
-    assert.strictEqual(announceSlingStart('bw-a', 'Creating worktree'), 'Slinging bw-a: Creating worktree');
+    assert.strictEqual(announceSlingStart('bw-a'), 'Starting bw-a');
+    assert.strictEqual(announceSlingStart('bw-a', 'Creating worktree'), 'Starting bw-a: Creating worktree');
   });
 
   test('announceSlingDone: started, queued, or the refusal reason', () => {
     assert.strictEqual(announceSlingDone('bw-a', true), 'bw-a started');
     assert.strictEqual(announceSlingDone('bw-a', true, { queued: true }), 'bw-a queued');
-    assert.strictEqual(announceSlingDone('bw-a', false, { message: 'already running' }), 'bw-a not slung: already running');
+    assert.strictEqual(announceSlingDone('bw-a', false, { message: 'already running' }), 'bw-a not started: already running');
   });
 
   test('markFailure records the reason; clearFailure drops exactly the given id (AC6)', () => {
