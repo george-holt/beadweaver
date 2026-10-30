@@ -5,7 +5,7 @@ import type { FoldedChain } from '../../src/views/chainFold';
 import type { BeadLayout, Box, EpicLayout, EpicRoutes, LayoutGroup, Pt } from '../../src/views/dependencyLayout';
 import { OTHER_GROUP_ID, beadLayoutInputs } from '../../src/views/dependencyViewModel';
 import type { DependencyBead, DependencyGroup, DependencyLine, DependencyView, GroupLine } from '../../src/views/dependencyViewModel';
-import { GROUP_HEAD_X, GROUP_HEAD_Y, laneCardOf, laneMeta } from '../../src/views/dispatchGraphModel';
+import { GRAPH_SCALE, GROUP_HEAD_X, GROUP_HEAD_Y, laneCardOf, laneMeta } from '../../src/views/dispatchGraphModel';
 import type { EpicRow } from '../../src/views/dispatchPanelModel';
 import { INITIAL_DEP_VIEW_STATE, depViewReducer } from '../../src/views/dependencyViewState';
 import { depPathsWithJumps } from '../../src/views/depGraphJumps';
@@ -97,14 +97,9 @@ function EpicBoxView({ box, data, onOpen }: { box: Box; data: EpicBox; onOpen: (
 
 const noop = (): void => {};
 
-type BeadsLayoutMode = 'current' | 'own' | 'shared';
-
-/** The beads level's layout toggle (bw-uczr.18), kept until the human picks one after the demo (bw-uczr.21). */
-const BEADS_LAYOUT_MODES: { id: BeadsLayoutMode; label: string; title: string }[] = [
-  { id: 'current', label: 'Current', title: 'Epic boxes placed by the dependencies between them' },
-  { id: 'own', label: 'Own epic', title: 'One row per epic, in epic-list order; columns follow the dependencies inside each epic' },
-  { id: 'shared', label: 'Shared', title: 'One row per epic on one shared column axis: a blocker is always left of what waits on it, across epics too' },
-];
+/** The strip above an ungrouped card that names its epic: dependencyLayout.ts's LOOSE_TAG_H, which this page cannot
+ * import (it would pull elkjs into the page's own bundle), so the two are kept equal by hand. */
+const LOOSE_TAG_H = 14 * GRAPH_SCALE;
 
 /** One bead at the beads level, drawn with the Graph view's own card (bw-uczr.13: title, state icon and word,
  * activity, motion), since position here shows structure only and the card has to carry the state. Selecting
@@ -157,7 +152,7 @@ function BeadNodeView({
  * lines to them, shared stems included, and dims everything else (bw-trds.3, `directNeighbours`; it lit the whole
  * transitive chain before, bw-uczr.5).
  */
-export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependencies: DependencyView }) {
+export function DepGraph({ epics, dependencies, initialLevel = INITIAL_DEP_VIEW_STATE.level }: { epics: EpicRow[]; dependencies: DependencyView; initialLevel?: 'epics' | 'beads' }) {
   const boxes = epicBoxesOf(epics, dependencies);
   const groups: LayoutGroup[] = boxes.map((b) => ({ id: b.id, title: b.title }));
   const boxAt = new Map(boxes.map((b): [string, EpicBox] => [b.id, b]));
@@ -170,14 +165,10 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
   const [chains, setChains] = useState<FoldedChain[]>([]);
   // Chain ids (chainFold.ts) the human has clicked open, back to their own member beads.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const [state, dispatch] = useReducer(depViewReducer, INITIAL_DEP_VIEW_STATE);
+  const [state, dispatch] = useReducer(depViewReducer, { ...INITIAL_DEP_VIEW_STATE, level: initialLevel });
   // The bead or chain node currently under the pointer (beads level, bw-gkqm.5): reveals the full path of
   // a cross-epic edge attached to it, in place of that edge's stub.
   const [hoveredNode, setHoveredNode] = useState<string | undefined>(undefined);
-  // The beads level's horizontal layout while it is being trialled (bw-uczr.18): component state only -- no
-  // vscode.setState, no setting -- so every new panel starts on "Own epic" (docs/decisions.md, "Beads level:
-  // epic rows in plan order").
-  const [layoutMode, setLayoutMode] = useState<BeadsLayoutMode>('own');
   const rootRef = useRef<HTMLDivElement>(null);
   const groupAt = new Map(dependencies.groups.map((g): [string, DependencyGroup] => [g.id, g]));
 
@@ -222,8 +213,10 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
     const epicOf = new Map(folded.beads.map((x): [string, string] => [x.id, x.epic]));
     loadDependencyLayout()
       .then(async (mod) => {
-        const l = await (layoutMode === 'current' ? mod.layoutBeads(measured, folded.beads, folded.edges) : mod.layoutBeadRows(measured, folded.beads, folded.edges, layoutMode));
-        return { ...l, routes: mod.routeEpicEdges(l.nodes, l.edges, (id) => epicOf.get(id)) };
+        // The ungrouped beads wrap at the pane's width as it is now (bw-tzap.4); panning or zooming does not re-flow them.
+        const l = await mod.layoutBeads(measured, folded.beads, folded.edges, rootRef.current?.clientWidth || undefined);
+        // An epic whose beads fall in several dependency groups has a box in each band: route each box on its own.
+        return { ...l, routes: mod.routeEpicEdges(l.nodes, l.edges, (id) => `${epicOf.get(id)}@${l.band[id]}`) };
       })
       .then((l) => {
         if (!cancelled) {
@@ -239,7 +232,7 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.level, state.selected, dependencies, expanded, layoutMode]);
+  }, [state.level, state.selected, dependencies, expanded]);
 
   // Ctrl+wheel (and a trackpad pinch, which arrives as one): a semantic zoom between the two levels, not a
   // continuous visual scale (dependencyViewState.ts). A plain wheel is left to the page's own scroll.
@@ -278,20 +271,6 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
       <div class="dep-graph" ref={rootRef} onWheel={onWheel}>
         <div class="dep-level-head">
           {levelToggle}
-          <div class="dep-level-toggle dep-layout-toggle" role="group" aria-label="Beads layout">
-            {BEADS_LAYOUT_MODES.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                class={layoutMode === m.id ? 'active' : ''}
-                aria-pressed={layoutMode === m.id}
-                title={m.title}
-                onClick={() => setLayoutMode(m.id)}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
           {focused && <h3>{focused.title}</h3>}
         </div>
         {beadsLayout === undefined || beadsLayout === 'loading' ? (
@@ -320,11 +299,24 @@ export function DepGraph({ epics, dependencies }: { epics: EpicRow[]; dependenci
               const other = box.id === OTHER_GROUP_ID;
               const cls = ['dep-bead-group', other ? 'other' : ''].filter(Boolean).join(' ');
               return (
-                <div key={box.id} class={cls} style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }}>
+                <div key={`${box.id}@${box.y}`} class={cls} style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }}>
                   {group && <LaneHead title={group.title} facts={group.head} epicId={other ? undefined : group.id} style={{ left: `${GROUP_HEAD_X}px`, top: `${GROUP_HEAD_Y}px` }} />}
                 </div>
               );
             })}
+            {/* A bead in no dependency group has no epic box, so its epic is named in the strip above its card (bw-tzap.4). */}
+            {beadsLayout.nodes
+              .filter((node) => beadsLayout.band[node.id] === -1)
+              .map((node) => {
+                const title = groupAt.get(groupIdOf(node.id) ?? '')?.title;
+                return (
+                  title && (
+                    <span key={`epic:${node.id}`} class="dep-bead-epic" title={title} style={{ left: `${node.x}px`, top: `${node.y - LOOSE_TAG_H}px`, width: `${node.w}px`, height: `${LOOSE_TAG_H}px` }}>
+                      {title}
+                    </span>
+                  )
+                );
+              })}
             {beadsLayout.nodes.map((node) => {
               const chain = chainAt.get(node.id);
               if (chain) {

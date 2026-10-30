@@ -7,11 +7,9 @@
  * refused by demo-workspace.js's generic parser.
  *
  *   npm run demo:dep-views -- --view <graph|dependencies|focus|matrix|beads> [--level epics|beads]
- *        [--bead <id>] [--minimap map|list] [--layout current|own|shared] [--keep] [--out <dir>]
+ *        [--bead <id>] [--minimap map|list] [--keep] [--out <dir>]
  *
- * Writes docs/demos/dep-views/screenshots/<view>-<light|dark>.png. `--layout` (bw-uczr.18) always captures the
- * Dependencies view's beads level in that layout mode, whatever `--view` says, as
- * dependencies-beads-<layout>-<light|dark>[-end].png (the top of the canvas, then scrolled to its bottom).
+ * Writes docs/demos/dep-views/screenshots/<view>-<light|dark>.png.
  */
 
 const fs = require('node:fs');
@@ -25,7 +23,6 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const VIEWS = ['graph', 'dependencies', 'focus', 'matrix', 'beads'];
 const LEVELS = ['epics', 'beads'];
 const MINIMAPS = ['map', 'list'];
-const LAYOUTS = ['current', 'own', 'shared'];
 
 function take(argv, name) {
   const i = argv.indexOf(name);
@@ -39,7 +36,6 @@ async function main() {
   const level = take(argv, '--level');
   const bead = take(argv, '--bead');
   const minimap = take(argv, '--minimap');
-  const layout = take(argv, '--layout');
   const out = take(argv, '--out');
   const keep = argv.includes('--keep');
   if (keep) argv.splice(argv.indexOf('--keep'), 1);
@@ -47,7 +43,6 @@ async function main() {
   if (!VIEWS.includes(view)) throw new Error(`--view must be one of ${VIEWS.join(', ')}, got "${view}"`);
   if (level !== undefined && !LEVELS.includes(level)) throw new Error(`--level must be one of ${LEVELS.join(', ')}, got "${level}"`);
   if (minimap !== undefined && !MINIMAPS.includes(minimap)) throw new Error(`--minimap must be one of ${MINIMAPS.join(', ')}, got "${minimap}"`);
-  if (layout !== undefined && !LAYOUTS.includes(layout)) throw new Error(`--layout must be one of ${LAYOUTS.join(', ')}, got "${layout}"`);
 
   const run = await createDemoRun({ scenario: 'complex', keep, label: 'demo:dep-views' });
   const outDir = out ? path.resolve(out) : path.join(ROOT, 'docs', 'demos', 'dep-views');
@@ -80,7 +75,6 @@ async function main() {
         ...(level ? { BW_DEP_LEVEL: level } : {}),
         ...(bead ? { BW_DEP_BEAD: bead } : {}),
         ...(minimap ? { BW_DEP_MINIMAP: minimap } : {}),
-        ...(layout ? { BW_DEP_LAYOUT: layout } : {}),
         ...resolveScreenEnv(),
       },
     );

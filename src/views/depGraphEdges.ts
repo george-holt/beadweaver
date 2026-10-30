@@ -69,19 +69,6 @@ export function edgeStubs(points: readonly Pt[], fromBox: Box, toBox: Box): Edge
   return { fromStub, toStub };
 }
 
-/**
- * What revealing a cross-group edge adds between its two stubs (bw-uczr.20): `points` from the from-stub's cut
- * point to the to-stub's, so `fromStub`, this and `toStub` join into the full path. In the epic-rows layout
- * (`layoutBeadRows`) this piece runs only through the gaps between rows and the canvas margin beside them, never
- * through another row's box.
- */
-export function crossRoute(points: readonly Pt[], fromBox: Box, toBox: Box): Pt[] {
-  const fromStub = clipToBox(points, fromBox);
-  const rest = [fromStub[fromStub.length - 1], ...points.slice(fromStub.length - 1)];
-  const back = clipToBox([...rest].reverse(), toBox);
-  const m = back.length - 1;
-  return [...rest.slice(0, rest.length - m), back[m]];
-}
 
 export interface StubLabelPlacement {
   x: number;

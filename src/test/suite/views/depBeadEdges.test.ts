@@ -4,7 +4,7 @@ import * as path from 'path';
 import * as esbuildLib from 'esbuild';
 import { h } from 'preact';
 import { complexFoldedFixture } from '../../fixtures/edges/complexScenarioFixture';
-import { BEAD_NODE_H, BEAD_NODE_W, Box, EpicRoutes, Pt, layoutBeadRows, layoutBeads, routeEpicEdges } from '../../../views/dependencyLayout';
+import { BEAD_NODE_H, BEAD_NODE_W, Box, EpicRoutes, Pt, layoutBeads, routeEpicEdges } from '../../../views/dependencyLayout';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const render = require('preact-render-to-string') as (vnode: unknown) => string;
@@ -200,24 +200,24 @@ suite('depBeadEdges: router output in the Dependencies view (bw-trds.3)', () => 
     assert.deepStrictEqual([...directNeighbours(undefined, edges).blockers], []);
   });
 
-  for (const mode of ['current', 'own', 'shared'] as const) {
-    test(`routeEpicEdges on the complex fixture (${mode}): every group routes in place, one arrowhead per routed destination`, async () => {
-      const { groups, beads, edges } = complexFoldedFixture();
-      const layout = mode === 'current' ? await layoutBeads(groups, beads, edges) : await layoutBeadRows(groups, beads, edges, mode);
-      const epicOf = new Map(beads.map((b): [string, string] => [b.id, b.epic]));
-      const routes = routeEpicEdges(layout.nodes, layout.edges, (id) => epicOf.get(id));
-      const inGroup = layout.edges.filter((e) => epicOf.get(e.from) === epicOf.get(e.to)).length;
-      assert.strictEqual(
-        routes.reduce((n, r) => n + r.edges.length, 0),
-        inGroup,
-        'a group left to its layout points',
-      );
-      for (const r of routes) {
-        assert.strictEqual(r.routes.stretch, 1);
-        const heads = [...r.routes.branches, ...r.routes.shared].filter((p) => p.head > 0).map((p) => p.target);
-        assert.deepStrictEqual(heads.slice().sort(), [...new Set(r.edges.map((i) => layout.edges[i].to))].sort(), `${r.group}: arrowheads`);
-        assert.strictEqual(r.routes.junctions.length, r.routes.bundleCount);
-      }
-    });
-  }
+  test('routeEpicEdges on the complex fixture: every box routes in place, one arrowhead per routed destination', async () => {
+    const { groups, beads, edges } = complexFoldedFixture();
+    const layout = await layoutBeads(groups, beads, edges);
+    const epicOf = new Map(beads.map((b): [string, string] => [b.id, b.epic]));
+    // As depGraph.tsx groups them: an epic's box in each band on its own.
+    const boxOf = (id: string) => `${epicOf.get(id)}@${layout.band[id]}`;
+    const routes = routeEpicEdges(layout.nodes, layout.edges, boxOf);
+    const inGroup = layout.edges.filter((e) => boxOf(e.from) === boxOf(e.to)).length;
+    assert.strictEqual(
+      routes.reduce((n, r) => n + r.edges.length, 0),
+      inGroup,
+      'a group left to its layout points',
+    );
+    for (const r of routes) {
+      assert.strictEqual(r.routes.stretch, 1);
+      const heads = [...r.routes.branches, ...r.routes.shared].filter((p) => p.head > 0).map((p) => p.target);
+      assert.deepStrictEqual(heads.slice().sort(), [...new Set(r.edges.map((i) => layout.edges[i].to))].sort(), `${r.group}: arrowheads`);
+      assert.strictEqual(r.routes.junctions.length, r.routes.bundleCount);
+    }
+  });
 });

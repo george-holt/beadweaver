@@ -3,7 +3,7 @@
  * elkjs (1.6 MB minified) runs in the webview only, bundled as its own lazy chunk by esbuild.js -- never in
  * dist/extension.js (bw-uczr.2). layoutEpics lays out one box per group and the lines between them; layoutBeads
  * lays out one container box per group, the beads inside it, and the lines between beads, including across
- * groups; layoutBeadRows lays out the same as one row per group instead (bw-uczr.18); layoutGraphView lays out and
+ * groups; layoutBeads stacks one band per dependency group, then wraps the beads in no group (bw-tzap.4); layoutGraphView lays out and
  * routes the Graph view's stacked epic boxes (bw-pter, bw-zmze). With `elk.hierarchyHandling: INCLUDE_CHILDREN`, ELK reports an edge's points relative to the lowest
  * common ancestor of its two ends, even when the edge is declared at the root: scripts/spike/elk-layout/README.md
  * found 50 of 60 lines misplaced without correcting for this, so both functions translate points back to the
@@ -55,10 +55,6 @@ export const BEAD_NODE_H = CARD_H;
 // Kept in dispatchGraphModel.ts so depGraph.tsx can place the header without importing this elkjs chunk.
 export { GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y };
 const GROUP_PAD_TOP = GROUP_HEAD_Y + GROUP_HEAD_H + 14 * GRAPH_SCALE;
-
-/** The target width:height (16:10, a typical editor panel) ELK packs one lone group's unconnected beads toward
- * (bw-uczr.14). Groups and clusters are no longer packed toward it: they stack ({@link stack}, bw-zmze). */
-export const BEADS_ASPECT_RATIO = 1.6;
 
 const LAYERED = {
   'elk.algorithm': 'layered',
@@ -121,6 +117,11 @@ export interface BeadLayout<E extends LayoutEdge> {
   height: number;
   groups: Box[];
   nodes: Box[];
+  /** The ids of the beads in no dependency group: they have no epic box, so the view names their epic itself. */
+  ungrouped: string[];
+  /** Each bead's band: its dependency group's place from the top, or -1 for an ungrouped bead. Two boxes of one epic
+   * are told apart by it, since an epic whose beads fall in several groups has a box in each. */
+  band: Record<string, number>;
   edges: (E & { points: Pt[] })[];
 }
 
@@ -142,6 +143,11 @@ const BEAD_SPACING = {
  * (its stretch: 1.5 + a 38px stem + a 13px guard + 12), so the columns are placed at least that far apart. */
 const COLUMN_GAP = 34 * GRAPH_SCALE;
 
+/** How many beads with no dependency sit side by side in an epic box's grid (the Graph view's, bw-pter). */
+export const ROW_GRID_COLS = 4;
+/** A column gap inside a row, also between two grid beads. */
+const ROW_COLUMN_GAP = COLUMN_GAP;
+
 // The top padding reserves the group's header (the Graph view's lane head, bw-uczr.15) above its beads.
 const GROUP_OPTIONS = {
   'elk.padding': `[top=${GROUP_PAD_TOP},left=${GROUP_HEAD_X},bottom=${s(10)},right=${GROUP_HEAD_X}]`,
@@ -154,166 +160,108 @@ const minGroupWidth = (grp: LayoutGroup): number => (grp.headWidth !== undefined
 
 const beadNodes = (list: readonly LayoutBead[]) => list.map((b) => ({ id: b.id, width: BEAD_NODE_W, height: BEAD_NODE_H }));
 
+/** The pane width the ungrouped beads wrap at when the caller does not pass one. */
+export const DEFAULT_VIEWPORT_WIDTH = 1200;
+/** The gap between two ungrouped cards in a row. */
+const LOOSE_GAP = 8 * GRAPH_SCALE;
+/** The strip above an ungrouped card that carries its epic's name (the card itself does not show it). */
+export const LOOSE_TAG_H = 14 * GRAPH_SCALE;
+
 /**
- * One container box per group that owns at least one bead, the beads inside it (fixed BEAD_NODE_W x
- * BEAD_NODE_H), and `edges` routed between beads, including across groups.
+ * The beads level (bw-tzap.4, docs/design/dispatch-views.md): one band per dependency group, stacked
+ * vertically, then the beads in no dependency group as wrapped rows.
  *
- * ELK's layered algorithm puts every bead with no edge in layer 0 and every group with no edge in one root
- * layer, and ignores its own component packing (`elk.separateConnectedComponents`, `elk.aspectRatio`) under
- * INCLUDE_CHILDREN, so a store with few cross-epic dependencies came out as one tall column (this repo's own:
- * 3,481 x 20,835px, bw-uczr.14). So the groups are split into clusters joined by cross-group edges, each
- * cluster is laid out by ELK on its own -- a lone group flat, where ELK's component packing does work, so its
- * unlinked beads wrap too -- and the clusters are stacked top to bottom, left-aligned, in the caller's group
- * order ({@link stack}, bw-zmze). A cluster of several groups stacks as one unit, its groups side by side as ELK
- * placed them: no edge crosses two clusters, so every edge keeps ELK's left-to-right routing.
+ * A dependency group is a connected component of two or more beads over `edges`, across epics too. Each gets
+ * its own band, laid out by ELK on its own -- one epic flat, several epics as boxes with INCLUDE_CHILDREN --
+ * so blocker-to-dependent runs left to right; an epic whose beads fall in several groups gets a box in each
+ * band. Bands are ordered by the epic-list rank of the group's highest-ranked epic, then larger first.
+ * ELK is never asked to pack unlinked things (it puts every edgeless bead in layer 0 and ignores component
+ * packing under INCLUDE_CHILDREN, bw-uczr.14).
+ *
+ * The ungrouped beads come after every band, left to right in epic-list order then `beads` order (rank),
+ * wrapping before a card would pass `viewportWidth`, left-justified at the canvas margin, so they never make
+ * the canvas wider: `width` is the widest band, or `viewportWidth` if more. They have no epic box; a view
+ * names the epic above each ({@link LOOSE_TAG_H} high). `ungrouped` lists their ids, `band` each bead's band
+ * (-1 for ungrouped), so a view can tell one box of an epic from another.
  */
 export async function layoutBeads<E extends LayoutEdge>(
   groups: readonly LayoutGroup[],
   beads: readonly LayoutBead[],
   edges: readonly E[],
+  viewportWidth = DEFAULT_VIEWPORT_WIDTH,
 ): Promise<BeadLayout<E>> {
-  const own = new Map<string, LayoutBead[]>();
-  for (const b of beads) {
-    const list = own.get(b.epic);
-    if (list) list.push(b);
-    else own.set(b.epic, [b]);
-  }
-  const nonEmpty = groups.filter((grp) => (own.get(grp.id) ?? []).length > 0);
+  const rank = new Map(groups.map((grp, i) => [grp.id, i]));
+  const known = beads.filter((b) => rank.has(b.epic));
+  const order = new Map(known.map((b, i) => [b.id, i]));
 
-  // Union-find over groups: a cross-group edge joins its two ends' groups into one cluster.
-  const root = new Map(nonEmpty.map((grp) => [grp.id, grp.id]));
+  // Union-find over beads: an edge joins its two ends into one dependency group.
+  const up = new Map(known.map((b) => [b.id, b.id]));
   const find = (id: string): string => {
-    const up = root.get(id)!;
-    if (up === id) return id;
-    const top = find(up);
-    root.set(id, top);
+    const parent = up.get(id)!;
+    if (parent === id) return id;
+    const top = find(parent);
+    up.set(id, top);
     return top;
   };
-  const groupOf = new Map(beads.map((b) => [b.id, b.epic]));
-  for (const e of edges) {
-    const [a, b] = [groupOf.get(e.from), groupOf.get(e.to)];
-    if (a !== undefined && b !== undefined && root.has(a) && root.has(b)) root.set(find(a), find(b));
-  }
-  // In the caller's group order, by each cluster's first group.
-  const clusters = new Map<string, { groups: LayoutGroup[]; edges: { edge: E; index: number }[] }>();
-  for (const grp of nonEmpty) {
-    const key = find(grp.id);
-    const c = clusters.get(key);
-    if (c) c.groups.push(grp);
-    else clusters.set(key, { groups: [grp], edges: [] });
-  }
-  edges.forEach((edge, index) => {
-    const from = groupOf.get(edge.from);
-    if (from !== undefined && root.has(from)) clusters.get(find(from))!.edges.push({ edge, index });
-  });
+  const linked = edges.filter((e) => e.from !== e.to && up.has(e.from) && up.has(e.to));
+  for (const e of linked) up.set(find(e.from), find(e.to));
 
+  const members = new Map<string, LayoutBead[]>();
+  for (const b of known) members.set(find(b.id), [...(members.get(find(b.id)) ?? []), b]);
+  const bandsOf = [...members.values()].filter((list) => list.length > 1);
+  const loose = known.filter((b) => members.get(find(b.id))!.length === 1);
+  const topRank = (list: readonly LayoutBead[]): number => Math.min(...list.map((b) => rank.get(b.epic)!));
+  bandsOf.sort((a, b) => topRank(a) - topRank(b) || b.length - a.length || order.get(a[0].id)! - order.get(b[0].id)!);
+
+  const indexed = edges.map((edge, index) => ({ edge, index }));
   const laid = await Promise.all(
-    [...clusters.values()].map((c) =>
-      c.groups.length === 1 ? layoutLoneGroup(c.groups[0], own.get(c.groups[0].id)!, c.edges) : layoutCluster(c.groups, own, c.edges),
-    ),
+    bandsOf.map((list) => {
+      const own = new Map<string, LayoutBead[]>();
+      for (const b of list) own.set(b.epic, [...(own.get(b.epic) ?? []), b]);
+      const bandGroups = groups.filter((grp) => own.has(grp.id));
+      const bandEdges = indexed.filter(({ edge }) => linked.includes(edge) && find(edge.from) === find(list[0].id));
+      return bandGroups.length === 1 ? layoutLoneGroup(bandGroups[0], own.get(bandGroups[0].id)!, bandEdges) : layoutStackedBand(bandGroups, own, bandEdges);
+    }),
   );
-  const packed = stack(laid);
 
   const groupBoxes: Box[] = [];
   const nodes: Box[] = [];
   const points: Pt[][] = [];
+  const band: Record<string, number> = {};
+  let y = 0;
+  let width = 0;
   laid.forEach((l, i) => {
-    const { x: dx, y: dy } = packed.at[i];
-    const move = (b: Box): Box => ({ ...b, x: b.x + dx, y: b.y + dy });
+    const move = (b: Box): Box => ({ ...b, y: b.y + y });
     groupBoxes.push(...l.groups.map(move));
     nodes.push(...l.nodes.map(move));
-    for (const [index, pts] of l.points) points[index] = pts.map((p) => ({ x: p.x + dx, y: p.y + dy }));
+    for (const n of l.nodes) band[n.id] = i;
+    for (const [index, pts] of l.points) points[index] = pts.map((p) => ({ x: p.x, y: p.y + y }));
+    y += l.height;
+    width = Math.max(width, l.width);
   });
+
+  const unlinked = [...loose].sort((a, b) => rank.get(a.epic)! - rank.get(b.epic)! || order.get(a.id)! - order.get(b.id)!);
+  if (unlinked.length > 0) {
+    let [x, top] = [CLUSTER_PAD, y + LOOSE_TAG_H + (laid.length > 0 ? 0 : CLUSTER_PAD)];
+    for (const b of unlinked) {
+      if (x > CLUSTER_PAD && x + BEAD_NODE_W > viewportWidth) [x, top] = [CLUSTER_PAD, top + BEAD_NODE_H + LOOSE_GAP + LOOSE_TAG_H];
+      nodes.push({ id: b.id, x, y: top, w: BEAD_NODE_W, h: BEAD_NODE_H });
+      band[b.id] = -1;
+      x += BEAD_NODE_W + LOOSE_GAP;
+    }
+    y = top + BEAD_NODE_H + CLUSTER_PAD;
+    width = Math.max(width, viewportWidth);
+  }
+  // The lines between epics of one band run between stacked boxes, so the router places them (as the Graph view's).
+  const boxOf = new Map(known.map((b) => [b.id, `${b.epic}@${band[b.id]}`]));
+  for (const [i, pts] of routeCrossEdges(nodes, edges, (id) => boxOf.get(id)).points) points[i] = pts;
   return {
-    width: laid.length > 0 ? packed.width : 2 * CLUSTER_PAD,
-    height: laid.length > 0 ? packed.height : 2 * CLUSTER_PAD,
+    width: laid.length > 0 || unlinked.length > 0 ? width : 2 * CLUSTER_PAD,
+    height: laid.length > 0 || unlinked.length > 0 ? y : 2 * CLUSTER_PAD,
     groups: groupBoxes,
     nodes,
-    edges: edges.map((e, i) => ({ ...e, points: points[i] })),
-  };
-}
-
-/** Which dependencies set a row's columns: `own`, those inside the bead's own epic (bw-uczr.18); `shared`, every
- * one, so a column means the same depth in every row (bw-uczr.19). */
-export type RowAxis = 'own' | 'shared';
-
-/** How many beads with no blocker and no dependent inside their own epic sit side by side in a row's grid. */
-export const ROW_GRID_COLS = 4;
-/** The gap between two epic rows: it holds the cross-epic lines' horizontal runs and their stub labels. */
-const ROW_GAP = 48 * GRAPH_SCALE;
-/** A column gap inside a row, also between two grid beads. */
-const ROW_COLUMN_GAP = COLUMN_GAP;
-
-/**
- * The beads level as epic rows, "Rows, own epic" (bw-uczr.18): one row per group that owns a bead, top to
- * bottom in the caller's `groups` order, each row as wide as the widest. Inside a row a bead's column is its
- * depth among the dependencies inside its own epic; beads with no blocker and no dependent inside their epic
- * wrap ROW_GRID_COLS wide after the last column. Spike bw-uczr.17's approach (b) (scripts/spike/elk-rows/):
- * one flat ELK run per row, columns pinned with partitions, stacked here; the lines between rows are routed
- * here too ({@link routeBetweenRows}), since one ELK run over every row ignores each row's own direction under
- * INCLUDE_CHILDREN. Returns the same shape as {@link layoutBeads}, so the view draws either.
- *
- * With `axis` 'shared' ("Rows, shared axis", bw-uczr.19), a bead's column is its depth across every dependency,
- * other epics' included, and each column sits at one x in every row ({@link sharedColumnLefts}), so a blocker
- * is always left of what waits on it. A folded chain is one node, so it counts as one column: the axis means
- * order, not exact depth. A bead with a line to another epic is on the axis, never in the grid.
- */
-export async function layoutBeadRows<E extends LayoutEdge>(
-  groups: readonly LayoutGroup[],
-  beads: readonly LayoutBead[],
-  edges: readonly E[],
-  axis: RowAxis = 'own',
-): Promise<BeadLayout<E>> {
-  const epicOf = new Map(beads.map((b) => [b.id, b.epic]));
-  const indexed = edges.map((edge, index) => ({ edge, index }));
-  const inEpic = indexed.filter(({ edge }) => epicOf.get(edge.from) === epicOf.get(edge.to));
-  // Shared: a bead with a line to another epic has a fixed column too, so it never wraps into the grid, where it
-  // could land right of a bead that waits on it.
-  const axisEdges = (axis === 'shared' ? indexed : inEpic).map(({ edge }) => edge);
-  const onAxis = new Set(axisEdges.flatMap((edge) => [edge.from, edge.to]));
-  const column = longestPath(axisEdges);
-  const rows = groups
-    .map((grp) => ({ grp, list: beads.filter((b) => b.epic === grp.id) }))
-    .filter((r) => r.list.length > 0);
-
-  const axes = await Promise.all(
-    rows.map(({ grp, list }) =>
-      layoutRowAxis(
-        list.filter((b) => onAxis.has(b.id)),
-        inEpic.filter(({ edge }) => epicOf.get(edge.from) === grp.id),
-        column,
-      ),
-    ),
-  );
-  const lefts = axis === 'shared' ? sharedColumnLefts(axes) : undefined;
-  const laid = axes.map((a, i) => placeRowGrid(lefts ? moveColumns(a, lefts) : a, rows[i].list.filter((b) => !onAxis.has(b.id))));
-  const width = Math.max(0, ...laid.map((l) => l.width), ...rows.map((r) => minGroupWidth(r.grp)));
-
-  const p = CLUSTER_PAD;
-  const groupBoxes: Box[] = [];
-  const nodes: Box[] = [];
-  const points: Pt[][] = [];
-  let y = p;
-  laid.forEach((l, i) => {
-    groupBoxes.push({ id: rows[i].grp.id, x: p, y, w: width, h: l.height });
-    nodes.push(...l.nodes.map((n) => ({ ...n, x: n.x + p, y: n.y + y })));
-    for (const [index, pts] of l.points) points[index] = pts.map((q) => ({ x: q.x + p, y: q.y + y }));
-    y += l.height + ROW_GAP;
-  });
-  const rowIndex = new Map(rows.map((r, i) => [r.grp.id, i]));
-  const nodeAt = new Map(nodes.map((n) => [n.id, n]));
-  routeBetweenRows(
-    edges.map((edge, index) => ({ edge, index })).filter(({ edge }) => epicOf.get(edge.from) !== epicOf.get(edge.to)),
-    groupBoxes,
-    (id) => rowIndex.get(epicOf.get(id) ?? ''),
-    nodeAt,
-  ).forEach((pts, index) => (points[index] = pts));
-
-  return {
-    width: laid.length > 0 ? width + 2 * p : 2 * p,
-    height: laid.length > 0 ? y - ROW_GAP + p : 2 * p,
-    groups: groupBoxes,
-    nodes,
+    ungrouped: unlinked.map((b) => b.id),
+    band,
     edges: edges.map((e, i) => ({ ...e, points: points[i] ?? [] })),
   };
 }
@@ -369,6 +317,9 @@ export async function layoutEpicParts<E extends LayoutEdge>(groups: readonly Lay
     height: laid.length > 0 ? packed.height : 2 * p,
     groups: groupBoxes,
     nodes,
+    // One box per epic here, so nothing is ungrouped and a box is told apart by its id alone.
+    ungrouped: [],
+    band: {},
     edges: edges.map((e, i) => ({ ...e, points: points[i] ?? [] })),
   };
 }
@@ -511,56 +462,6 @@ async function layoutRowAxis<E extends LayoutEdge>(
   return { width, height, groups: [], nodes, points, colX };
 }
 
-/**
- * The shared axis (bw-uczr.19): each column's left x, the same in every row. ELK widens a row's column gap by
- * the line slots that row needs, so a column's x drifts from row to row (spike bw-uczr.17's finding); each
- * column here sits as far right as any row needs it, keeping every row's own gap before it at least.
- */
-function sharedColumnLefts(rows: readonly RowAxisLayout[]): Map<number, number> {
-  const lefts = new Map<number, number>();
-  const columns = [...new Set(rows.flatMap((r) => [...r.colX.keys()]))].sort((a, b) => a - b);
-  columns.forEach((c, k) => {
-    let x = k === 0 ? GROUP_HEAD_X : lefts.get(columns[k - 1])! + BEAD_NODE_W + ROW_COLUMN_GAP;
-    for (const r of rows) {
-      const at = r.colX.get(c);
-      if (at === undefined) continue;
-      const before = [...r.colX.keys()].filter((p) => p < c);
-      const p = before.length > 0 ? Math.max(...before) : undefined;
-      x = Math.max(x, p === undefined ? at : lefts.get(p)! + at - r.colX.get(p)!);
-    }
-    lefts.set(c, x);
-  });
-  return lefts;
-}
-
-/** One row moved onto the shared axis by a monotone piecewise-linear map of x taking each of its columns'
- * [left, left + card width] to the shared one: orthogonal lines stay orthogonal, and nothing moves on y. */
-function moveColumns(row: RowAxisLayout, lefts: ReadonlyMap<number, number>): RowAxisLayout {
-  const knots: [number, number][] = [...row.colX.keys()]
-    .sort((a, b) => a - b)
-    .flatMap((c): [number, number][] => [
-      [row.colX.get(c)!, lefts.get(c)!],
-      [row.colX.get(c)! + BEAD_NODE_W, lefts.get(c)! + BEAD_NODE_W],
-    ]);
-  if (knots.length === 0) return row;
-  const map = (x: number): number => {
-    if (x <= knots[0][0]) return x + knots[0][1] - knots[0][0];
-    for (let k = 1; k < knots.length; k++) {
-      const [[x0, y0], [x1, y1]] = [knots[k - 1], knots[k]];
-      if (x <= x1) return Math.round(x1 === x0 ? y1 : y0 + ((x - x0) * (y1 - y0)) / (x1 - x0));
-    }
-    const [xl, yl] = knots[knots.length - 1];
-    return x + yl - xl;
-  };
-  return {
-    ...row,
-    width: map(row.width),
-    nodes: row.nodes.map((n) => ({ ...n, x: map(n.x) })),
-    points: new Map([...row.points].map(([i, pts]) => [i, pts.map((q) => ({ x: map(q.x), y: q.y }))])),
-    colX: new Map([...row.colX.keys()].map((c) => [c, lefts.get(c)!])),
-  };
-}
-
 /** One epic row complete: its axis, then the beads off it in a grid ROW_GRID_COLS wide after the last column. */
 function placeRowGrid(row: RowAxisLayout, grid: readonly LayoutBead[]): ClusterLayout {
   let { width, height } = row;
@@ -580,57 +481,6 @@ function placeRowGrid(row: RowAxisLayout, grid: readonly LayoutBead[]): ClusterL
   return { width, height, groups: [], nodes, points: row.points };
 }
 
-/**
- * The lines between two epic rows, orthogonal (spike bw-uczr.17's `routeCross`): out of the blocker's right
- * side into the column gap beside it, down (or up) that gap to the gap between rows, along it, down (or up) a
- * channel in the canvas margin beside the rows passed over, along the gap next to the waiting bead's row, and
- * into that bead's left side out of the column gap before it. A column gap holds no card, so a line never
- * crosses its own row's cards; each line takes its own lane in a gap between rows and in the margin. Every row
- * spans the canvas, so the margin is the only way past a row that is neither end's (bw-uczr.20): a channel
- * between two cards would still cross that row's box, which the full path drawn on hover must never do.
- */
-function routeBetweenRows<E extends LayoutEdge>(
-  cross: readonly { edge: E; index: number }[],
-  rows: readonly Box[],
-  rowOf: (id: string) => number | undefined,
-  nodeAt: ReadonlyMap<string, Box>,
-): Map<number, Pt[]> {
-  const out = new Map<number, Pt[]>();
-  const lanes = new Map<number, number>();
-  const laneY = (gapBelowRow: number): number => {
-    const k = lanes.get(gapBelowRow) ?? 0;
-    lanes.set(gapBelowRow, k + 1);
-    const r = rows[gapBelowRow];
-    return r.y + r.h + 4 * GRAPH_SCALE + ((k * 4) % (ROW_GAP - 8 * GRAPH_SCALE));
-  };
-  // The canvas margin either side of the rows (CLUSTER_PAD wide), nearer side first: one lane per line, wrapping.
-  const margins = { left: 0, right: 0 };
-  const [rowLeft, rowRight] = [rows[0].x, rows[0].x + rows[0].w];
-  const marginX = (from: number, to: number): number => {
-    const side = (from + to) / 2 - rowLeft <= rowRight - (from + to) / 2 ? 'left' : 'right';
-    const k = margins[side]++;
-    const inset = 4 * GRAPH_SCALE + ((k * 4) % (CLUSTER_PAD - 6 * GRAPH_SCALE));
-    return side === 'left' ? rowLeft - inset : rowRight + inset;
-  };
-  for (const { edge, index } of cross) {
-    const [a, b] = [nodeAt.get(edge.from), nodeAt.get(edge.to)];
-    const [ra, rb] = [rowOf(edge.from), rowOf(edge.to)];
-    if (!a || !b || ra === undefined || rb === undefined) continue;
-    const [sx, tx] = [a.x + a.w + 6 * GRAPH_SCALE, b.x - 6 * GRAPH_SCALE];
-    const [sy, ty] = [a.y + a.h / 2, b.y + b.h / 2];
-    const down = rb > ra;
-    const adjacent = Math.abs(rb - ra) === 1;
-    const y1 = laneY(down ? ra : ra - 1);
-    const y2 = adjacent ? y1 : laneY(down ? rb - 1 : rb);
-    const start = [{ x: a.x + a.w, y: sy }, { x: sx, y: sy }, { x: sx, y: y1 }];
-    const end = [{ x: tx, y: y2 }, { x: tx, y: ty }, { x: b.x, y: ty }];
-    const xc = adjacent ? undefined : marginX(sx, tx);
-    const pts = xc === undefined ? [...start, ...end] : [...start, { x: xc, y: y1 }, { x: xc, y: y2 }, ...end];
-    out.set(index, pts.map((q) => ({ x: Math.round(q.x), y: Math.round(q.y) })));
-  }
-  return out;
-}
-
 /** One cluster laid out in its own coordinates, its margin included; `points` is keyed by the edge's index in
  * layoutBeads' `edges`. */
 interface ClusterLayout {
@@ -641,19 +491,13 @@ interface ClusterLayout {
   points: Map<number, Pt[]>;
 }
 
-/** A group with no edge to any other group, as a flat graph: ELK packs its unconnected beads (and chains)
- * into rows toward BEADS_ASPECT_RATIO, which it will not do for a group nested under INCLUDE_CHILDREN. */
+/** A dependency group inside one epic, as a flat graph: the epic's box is ELK's root. */
 async function layoutLoneGroup<E extends LayoutEdge>(grp: LayoutGroup, list: readonly LayoutBead[], edges: readonly { edge: E; index: number }[]): Promise<ClusterLayout> {
   const g = await new ELK().layout({
     id: `g:${grp.id}`,
     layoutOptions: {
       ...BEAD_SPACING,
       ...GROUP_OPTIONS,
-      'elk.separateConnectedComponents': 'true',
-      'elk.aspectRatio': String(BEADS_ASPECT_RATIO),
-      // Two packed components side by side keep the 42.5px the router wants between any two level cards
-      // (bw-trds.3, depRouter.ts's stretch), so it never widens the group.
-      'elk.spacing.componentComponent': s(22),
     },
     children: beadNodes(list),
     edges: edges.map(({ edge, index }) => ({ id: String(index), sources: [edge.from], targets: [edge.to] })),
@@ -671,65 +515,57 @@ async function layoutLoneGroup<E extends LayoutEdge>(grp: LayoutGroup, list: rea
   };
 }
 
-/** Two or more groups joined by cross-group edges, laid out together with INCLUDE_CHILDREN. */
-async function layoutCluster<E extends LayoutEdge>(
+/** The gap between two epic boxes stacked in one dependency group's band: it holds the cross-epic lines' runs. */
+const EPIC_GAP = 24 * GRAPH_SCALE;
+
+/**
+ * A dependency group across several epics (bw-tzap.4): the epics' boxes are stacked top to bottom, one per row, in
+ * the caller's order, never side by side. A bead's column is its depth along every dependency in the group, other
+ * epics' included, and a column sits at one x in every box, so a blocker is always left of what waits on it; the
+ * beads of one column in one epic stack inside that epic's box. ELK is not asked to place them (under
+ * INCLUDE_CHILDREN it puts the epics in layers, side by side). Every box is as wide as the band, and the lines
+ * inside an epic get a plain three-run polyline the router replaces ({@link routeEpicEdges}); lines between epics
+ * are routed by {@link layoutBeads} over the finished layout.
+ */
+function layoutStackedBand<E extends LayoutEdge>(
   clusterGroups: readonly LayoutGroup[],
   own: ReadonlyMap<string, LayoutBead[]>,
   edges: readonly { edge: E; index: number }[],
-): Promise<ClusterLayout> {
-  const g = await new ELK().layout({
-    id: 'root',
-    layoutOptions: {
-      ...BEAD_SPACING,
-      'elk.hierarchyHandling': 'INCLUDE_CHILDREN',
-      'elk.spacing.nodeNode': s(22),
-      // The gutter between groups holds a cross-epic stub's far-end label (depGraphEdges.ts's
-      // stubLabelPlacement, bw-uczr.13): wide enough for a ~10-character id at the 12px meta font.
-      'elk.layered.spacing.nodeNodeBetweenLayers': s(80),
-      'elk.padding': `[top=${CLUSTER_PAD},left=${CLUSTER_PAD},bottom=${CLUSTER_PAD},right=${CLUSTER_PAD}]`,
-    },
-    children: clusterGroups.map((grp) => ({
-      id: `g:${grp.id}`,
-      layoutOptions: {
-        ...GROUP_OPTIONS,
-        ...(grp.headWidth !== undefined ? { 'elk.nodeSize.constraints': 'MINIMUM_SIZE', 'elk.nodeSize.minimum': `(${minGroupWidth(grp)}, 0)` } : {}),
-      },
-      children: beadNodes(own.get(grp.id)!),
-    })),
-    edges: edges.map(({ edge, index }) => ({ id: String(index), sources: [edge.from], targets: [edge.to] })),
-  });
+): ClusterLayout {
+  const column = longestPath(edges.map(({ edge }) => edge));
+  const col = (id: string): number => column.get(id) ?? 0;
+  const columns = Math.max(0, ...[...own.values()].flat().map((b) => col(b.id))) + 1;
+  const colLeft = (c: number): number => GROUP_HEAD_X + c * (BEAD_NODE_W + COLUMN_GAP);
+  const innerW = GROUP_HEAD_X + colLeft(columns - 1) + BEAD_NODE_W - GROUP_HEAD_X + GROUP_HEAD_X - GROUP_HEAD_X;
+  const boxW = Math.max(innerW + GROUP_HEAD_X - GROUP_HEAD_X, ...clusterGroups.map(minGroupWidth));
+  const rowGap = 8 * GRAPH_SCALE;
+  const p = CLUSTER_PAD;
 
-  const groupAt = new Map<string, { x: number; y: number }>();
-  const groupBoxes: Box[] = [];
+  const groups: Box[] = [];
   const nodes: Box[] = [];
-  for (const grp of g.children ?? []) {
-    groupBoxes.push({ id: grp.id.slice(2), x: Math.round(grp.x!), y: Math.round(grp.y!), w: Math.round(grp.width!), h: Math.round(grp.height!) });
-    for (const c of grp.children ?? []) {
-      groupAt.set(c.id, { x: grp.x!, y: grp.y! });
-      nodes.push({ id: c.id, x: Math.round(grp.x! + c.x!), y: Math.round(grp.y! + c.y!), w: BEAD_NODE_W, h: BEAD_NODE_H });
+  let y = p;
+  for (const grp of clusterGroups) {
+    const stackAt = new Map<number, number>();
+    for (const b of own.get(grp.id)!) {
+      const c = col(b.id);
+      const k = stackAt.get(c) ?? 0;
+      stackAt.set(c, k + 1);
+      nodes.push({ id: b.id, x: p + colLeft(c), y: y + GROUP_PAD_TOP + k * (BEAD_NODE_H + rowGap), w: BEAD_NODE_W, h: BEAD_NODE_H });
     }
+    const h = GROUP_PAD_TOP + Math.max(...stackAt.values()) * (BEAD_NODE_H + rowGap) - rowGap + 10 * GRAPH_SCALE;
+    groups.push({ id: grp.id, x: p, y, w: boxW, h });
+    y += h + EPIC_GAP;
   }
-
-  const byId = new Map<string, E>(edges.map(({ edge, index }) => [String(index), edge]));
-  const placed = new Map<number, Pt[]>();
-  // ELK reports an edge's points relative to the lowest common ancestor of its two ends, wherever the edge
-  // was declared: an edge whose two ends share one group is relative to that group's box; one that crosses
-  // groups is relative to the root, already absolute.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const collect = (node: any, dx: number, dy: number) => {
-    for (const e of node.edges ?? []) {
-      const edge = byId.get(e.id)!;
-      const [ga, gb] = [groupAt.get(edge.from), groupAt.get(edge.to)];
-      const inOneGroup = ga !== undefined && gb !== undefined && ga.x === gb.x && ga.y === gb.y;
-      placed.set(Number(e.id), sectionPoints(e, dx + (inOneGroup ? ga!.x : 0), dy + (inOneGroup ? ga!.y : 0)));
-    }
-    for (const child of node.children ?? []) if (String(child.id).startsWith('g:')) collect(child, dx + child.x, dy + child.y);
-  };
-  collect(g, 0, 0);
-
-  return { width: Math.round(g.width!), height: Math.round(g.height!), groups: groupBoxes, nodes, points: placed };
+  const nodeAt = new Map(nodes.map((n) => [n.id, n]));
+  const points = new Map<number, Pt[]>();
+  for (const { edge, index } of edges) {
+    const [a, b] = [nodeAt.get(edge.from)!, nodeAt.get(edge.to)!];
+    const [s, t] = [{ x: a.x + a.w, y: a.y + a.h / 2 }, { x: b.x, y: b.y + b.h / 2 }];
+    const mid = Math.round((s.x + t.x) / 2);
+    points.set(index, [s, { x: mid, y: s.y }, { x: mid, y: t.y }, t]);
+  }
+  return { width: boxW + 2 * p, height: y - EPIC_GAP + p, groups, nodes, points };
 }
-
 /** One group's lines inside it, through the dependency router (bw-trds.3): the router's edge `k` is the layout's
  * `edges[edges[k]]`, so a drawn path's `members` map back to the layout's own edges. */
 export interface EpicRoutes {

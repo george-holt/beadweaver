@@ -2132,22 +2132,39 @@ The bigger cards make the complex fixture's folded layout ~3,500px wide; fitting
 is bw-uczr.14's (human, 2026-10-22: "Let it be cut off for now"), so the fold test now pins only that folding at
 least halves the width.
 
-**Why the beads level packs clusters into rows, not one ELK pass (bw-uczr.14).** One `layered` pass with
-`INCLUDE_CHILDREN` puts every bead with no edge in layer 0 and every group with no edge in one root layer, so a
-store with few cross-epic dependencies came out as one tall column: this repo's own store laid out 3,481 x
-20,835px (ratio 0.17; measured 2026-10-24, 38 groups, 151 beads after folding). ELK's own fixes --
-`elk.separateConnectedComponents` with `elk.aspectRatio`, `elk.layered.wrapping.strategy` -- changed nothing
-under `INCLUDE_CHILDREN` (tried on the same data). So `layoutBeads` splits the groups into clusters joined by
-cross-group edges (union-find), lays each cluster out with ELK on its own -- a cluster of one group as a flat
-graph, where ELK's component packing does apply, so that group's unlinked beads wrap too -- and places the
-clusters. No edge crosses two clusters, so every line keeps ELK's left-to-right routing (0 of 64 dogfood lines and
-0 of 60 fixture lines point backward). A cluster of several groups still stacks its own unlinked beads, as before.
-Before/after renders: `docs/demos/bw-uczr.14/`. bw-uczr.14 shelf-packed the clusters left to right toward
-`BEADS_ASPECT_RATIO` (1.6, a 16:10 panel); **since bw-zmze (2026-10-30) they stack top to bottom, left-aligned, in
-group order** (`stack`, the same rule as the Graph view's epic boxes, for the same reason: packed rows ran off the
-panel's right edge). A cluster stacks **as one unit**: its groups stay side by side as ELK placed them, so the lines
-between them keep ELK's left-to-right routing rather than being re-routed between split boxes (human, at bw-zmze's
-prompt). `BEADS_ASPECT_RATIO` now only steers ELK's packing of one lone group's own beads.
+**The beads level: dependency groups stack, everything else wraps (bw-tzap.4; supersedes bw-uczr.14's aspect-ratio
+packing and bw-uczr.18/.19's modes).** `layoutBeads(groups, beads, edges, viewportWidth)` follows one rule.
+
+- A **dependency group** is a connected component of two or more beads over the `blocks` edges, across epics too.
+  Dependency groups are **stacked vertically**: each gets its own band, never two on one band. Inside a band a
+  blocker still runs left to right of what waits on it, and the beads sit in their epic boxes with the epic header; an
+  epic whose beads fall in several groups gets a box in each band (so `Box.id` is not unique in `groups`; `band`
+  maps each bead to its band, and `DepBeadEdges` picks the box that holds a line's end).
+- **Beads in no dependency group** never share a band with one. They are listed left to right in epic-list order
+  then rank (`beads` order) and wrap to the next line when the next card would pass `viewportWidth` (`depGraph.tsx`
+  passes the `.dep-graph` pane's width when it lays out; `DEFAULT_VIEWPORT_WIDTH` 1200 otherwise, the mini-map's
+  case). They are left-justified at the canvas margin and **never widen the canvas**: `width` is the widest band or
+  `viewportWidth`, whichever is larger. Panning or zooming does not re-flow them. They have no epic box, so the
+  view names each one's epic in a strip above its card (`.dep-bead-epic`, `LOOSE_TAG_H`).
+- **Band order:** dependency groups first, by the epic-list rank of the group's highest-ranked epic, then larger
+  groups first; then the ungrouped beads.
+
+A group inside one epic is laid out by ELK as a flat graph. **A group across epics stacks its epic boxes top to bottom,
+one per row, never side by side** (human, 2026-10-30: "epics must be on a new row"): `layoutStackedBand` puts a bead in
+the column of its depth along every line of the group, other epics' included, and a column sits at one x in every
+box, so a blocker is still left of what waits on it; ELK is not used for these, since under `INCLUDE_CHILDREN` it
+lays the epics out in layers side by side. Lines between epics are routed over the finished layout by
+`routeCrossEdges` (the Graph view's router). `routeEpicEdges` is given `epic@band` as the group so each box of a split
+epic is routed on its own. Chain folding and the cross-epic stubs and full paths are unchanged.
+
+**Why not ELK's own packing, and why bands.** One `layered` pass with `INCLUDE_CHILDREN` puts every edgeless bead in
+layer 0 and every edgeless group in one root layer, and ignores `elk.separateConnectedComponents` and
+`elk.aspectRatio` there (tried, bw-uczr.14): this repo's store came out 3,481 x 20,835px. bw-uczr.14 fixed that by
+shelf-packing clusters side by side toward a 1.6 aspect ratio, which made the view about 9,900px wide on this repo,
+so it opened zoomed out too far to read. Stacking the groups bounds the width by the widest group, and wrapping the
+rest at the pane's width bounds it by the pane, so the view opens readable at 1x. The per-row layouts (spike
+bw-uczr.17, `scripts/spike/elk-rows/`) traded width for a row per epic, which separated an epic's work from its
+dependencies; the band rule keeps the dependencies together instead.
 
 Each group's header is the Graph view's own lane head (bw-uczr.15: `graph.tsx`'s `LaneHead`, `.lane-head` CSS,
 meta from `laneMeta`/`laneHeadOf` -- one rule for both views), placed inside the dashed border at
@@ -2157,51 +2174,10 @@ real CSS and passes it as `headWidth`; every group's top padding reserves `GROUP
 is an ELK minimum size for the group node; a lone group is ELK's root graph, which a minimum node size does not
 reach, so its box is widened after layout. A character-count estimate would clip on wide glyphs or another font.
 
-**Layout modes: Current, Own epic, Shared (bw-uczr.18).** Beside the Epics|Beads toggle, the beads level has a
-second button group that switches its horizontal layout. It is held in `DepGraph`'s component state only (no
-`vscode.setState`, no setting), so every panel opens on **Own epic**; decision "Beads level: epic rows in plan
-order" ([docs/decisions.md](../decisions.md)) keeps all three switchable until the human picks one after the
-demo (bw-uczr.21).
-
-- **Current** is `layoutBeads` above: epic boxes placed by the dependencies between them, clusters stacked top to
-  bottom (bw-zmze).
-- **Own epic** (the default) is `layoutBeadRows` (`dependencyLayout.ts`): one row per group that has a bead, top to
-  bottom in `view.groups` order (model.epics, then Other), every row stretched to the widest (and never narrower
-  than any measured header). Inside a row a bead's column is its depth among the dependencies inside its own
-  epic (longest path), never its state. Beads with no blocker and no dependent inside their own epic wrap
-  `ROW_GRID_COLS` (4) wide after the row's last column. Each row is one flat ELK `layered` run (`RIGHT`,
-  partitioning on, partition = column, `separateConnectedComponents: false`), stacked by our code `ROW_GAP` (96px)
-  apart; the grid is placed by our code too. A line between rows is routed by our code (`routeBetweenRows`):
-  out of the blocker's right side into its column gap, along the gap between rows, down or up a channel in the
-  canvas margin beside the rows (bw-uczr.20; the nearer side, one lane per line), and into the waiting bead's
-  left side. So a cross-epic stub is cut on its row's top or bottom border, and `stubLabelPlacement` puts that
-  label in the gap between rows (below a bottom cut, above a top one); `DepBeadEdges` stacks labels that would
-  overprint at one border (several lines leaving one bead) a line further out. Stubs at rest and the full path on
-  hover or selection are unchanged (bw-gkqm), with arc jumps as for every drawn piece. **The full path never
-  crosses another epic's row (bw-uczr.20):** between its two stub tips (`crossRoute`, `depGraphEdges.ts`) it runs
-  only through the gaps between rows and the margin. Every row spans the canvas, so bw-uczr.18's first router,
-  which took a channel between two cards of a row it passed, still went through that row's box (Engineering to
-  Other through i18n on the complex fixture); the margin is the only way past a row that is neither end's.
-- **Shared** (bw-uczr.19) is `layoutBeadRows(..., 'shared')`: the same rows, but a bead's column is its depth
-  across the whole folded dependency map, other epics' lines included, and each column sits at one x in every
-  row, so a blocker is always left of what waits on it, across epics too. A folded chain is one node, so it
-  counts as one column: the axis means order, not exact depth. A bead with any line to another epic has a
-  fixed column and never joins the wrap grid (a grid bead after the last column could land right of a bead
-  that waits on it); only beads with no line at all wrap. Each row is still its own ELK run with its own
-  in-epic lines, pinned to its global columns; `sharedColumnLefts` then sets each column's x to the furthest
-  right any row needs it, keeping every row's own gap before it, and `moveColumns` maps each row onto that
-  axis with a monotone piecewise-linear map of x (each column's card span to the shared one), so in-row lines
-  stay orthogonal. Rows that start several columns in leave empty space on their left: on the complex fixture
-  Shared is wider than Own epic (the spike measured 3,328px against 2,392px).
-
-**Why per-row ELK runs and our own router (spike bw-uczr.17, `scripts/spike/elk-rows/README.md`).** One ELK run
-over every row (root `DOWN`, containers `RIGHT`, `INCLUDE_CHILDREN`) ignores each container's own direction and
-lays every row's beads top to bottom: 44 beads off their column on the complex fixture, 8,150px wide. Per-row
-runs were clean on every measure (0 misplaced lines, 0 rows out of order, 0 beads off column) and 2,392px wide
-in own-epic mode, a third of Current's 7,236px. `separateConnectedComponents: false` is required: without it
-ELK packs each connected component on its own and a partition only holds inside its component. The shared axis
-has to be enforced outside ELK: ELK widens each layer gap by the line slots that row needs, so a column's x
-drifts from row to row even with every column present; hence the x map rather than filler nodes.
+**There is one layout, not three (bw-tzap.4).** The Current / Own epic / Shared toggle (bw-uczr.18/.19, with its
+`layoutBeadRows`, `routeBetweenRows` and `crossRoute`) is gone (the row-axis helpers `layoutRowAxis` and `placeRowGrid` stay, for the Graph view's `layoutEpicParts`; bw-zmze's `stack` stays with them), along with the demo of the modes (bw-uczr.21): the
+rule above replaced all three on the human's say-so (2026-10-30). `DepGraph` keeps no layout state; the beads level's
+head is the Epics|Beads switch alone.
 
 A line whose two beads sit in different groups is drawn darker and
 thicker (`.dep-edge.cross`, 1.8px), not just dashed, so the distinction survives without colour.

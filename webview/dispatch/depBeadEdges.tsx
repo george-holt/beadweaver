@@ -107,7 +107,14 @@ export function DepBeadEdges({
   /** On the critical path while the Graph view shows it (bw-pter); a shared piece is when any edge using it is. */
   critical?: (from: string, to: string) => boolean;
 }) {
-  const boxAt = new Map(groupBoxes.map((b): [string, Box] => [b.id, b]));
+  // An epic whose beads fall in several dependency groups has a box in each band (bw-tzap.4): the one an end of a
+  // line belongs to is the one holding that end.
+  const boxesAt = new Map<string, Box[]>();
+  for (const b of groupBoxes) boxesAt.set(b.id, [...(boxesAt.get(b.id) ?? []), b]);
+  const boxFor = (group: string | undefined, at: Pt | undefined): Box | undefined => {
+    const boxes = boxesAt.get(group ?? '') ?? [];
+    return boxes.find((b) => at !== undefined && at.x >= b.x && at.x <= b.x + b.w && at.y >= b.y && at.y <= b.y + b.h) ?? boxes[0];
+  };
   const routed = new Set(routes.flatMap((r) => r.edges));
   // Labels cut on a top or bottom border (the epic-rows layout, bw-uczr.18) share that row's gap: where several
   // lines leave one bead, or two labels' text would run into each other, each later one stacks a line further out.
@@ -117,7 +124,7 @@ export function DepBeadEdges({
     if (side === undefined) {
       return 0;
     }
-    const key = `${box.id}:${side}`;
+    const key = `${box.id}@${box.x},${box.y}:${side}`;
     const levels = taken.get(key) ?? [];
     taken.set(key, levels);
     const span: [number, number] = [tip.x, tip.x + STUB_LABEL_GAP + text.length * 7];
@@ -136,7 +143,7 @@ export function DepBeadEdges({
     const key = `${e.from}>${e.to}`;
     const cross = groupOf(e.from) !== groupOf(e.to);
     const cls = ['dep-edge', cross ? 'cross' : '', dim(e.from, e.to) ? 'dim' : '', lit(e.from, e.to) ? 'lit' : '', critical(e.from, e.to) ? 'critical' : ''].filter(Boolean).join(' ');
-    const [fromBox, toBox] = [boxAt.get(groupOf(e.from) ?? ''), boxAt.get(groupOf(e.to) ?? '')];
+    const [fromBox, toBox] = [boxFor(groupOf(e.from), e.points[0]), boxFor(groupOf(e.to), e.points[e.points.length - 1])];
     if (!(cross && fromBox && toBox) || showsFullPath(cross, revealed(e.from, e.to))) {
       return [{ kind: 'full', key, cls, points: e.points }];
     }

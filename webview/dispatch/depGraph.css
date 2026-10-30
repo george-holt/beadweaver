@@ -196,11 +196,14 @@
   font-weight: var(--fw-semibold);
 }
 
-/* The beads level's layout toggle (bw-uczr.18) reuses the level switch's look; a mode not built yet is
-   disabled, shown by the default cursor and a faded label, with its title saying why. */
-.dep-level-toggle button:disabled {
-  cursor: default;
-  opacity: 0.5;
+/* The epic named above a bead that is in no dependency group, so has no epic box (bw-tzap.4). */
+.dep-bead-epic {
+  position: absolute;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--vscode-descriptionForeground);
+  font-size: var(--fs-meta, 12px);
 }
 
 /* Beads level (bw-uczr.5): a group box drawn behind its beads (no header controls, unlike the epics-level

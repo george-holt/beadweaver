@@ -9,9 +9,7 @@
  * Run via: npm run demo:dep-views -- --view <graph|dependencies|focus|matrix|beads> [--level epics|beads] [--bead <id>] [--minimap map|list]
  * (scripts/demo/run-dep-views-demo.js parses the CLI and seeds the complex bw-demo scenario.)
  * Writes docs/demos/dep-views/screenshots/<view>-<light|dark>.png, or <view>-<minimap>-<light|dark>.png
- * when `--minimap` is given (bw-uczr.9), so a map run and a list run never overwrite each other. `--layout
- * current|own|shared` (bw-uczr.18) captures the Dependencies view's beads level in that layout mode instead, as
- * dependencies-beads-<layout>-<light|dark>.png plus a -end.png scrolled to the canvas bottom.
+ * when `--minimap` is given (bw-uczr.9), so a map run and a list run never overwrite each other.
  *
  * `BW_DEP_ROUTES=1` (bw-trds.10, `npm run demo:dep-routes`, scripts/demo/run-dep-routes-demo.js) replaces the
  * per-theme captures with the bw-trds epic's user-point-of-view walkthrough on the beads level: the canvas at
@@ -36,11 +34,6 @@ const BEAD = process.env.BW_DEP_BEAD;
 const LEVEL = process.env.BW_DEP_LEVEL;
 // Focus only (bw-uczr.9): clicks the mini-map's own Map/List toggle before the screenshot.
 const MINIMAP = process.env.BW_DEP_MINIMAP;
-// bw-uczr.18: the beads level's layout mode (current|own|shared). Set, it always captures the Dependencies view's
-// beads level in that mode, whatever VIEW is.
-const LAYOUT = process.env.BW_DEP_LAYOUT;
-/** The beads level's layout toggle's button label for each mode (depGraph.tsx's BEADS_LAYOUT_MODES). */
-const LAYOUT_LABEL: Record<string, string> = { current: 'Current', own: 'Own epic', shared: 'Shared' };
 const SETTLE = 1000;
 const LONG_SETTLE = 3500;
 
@@ -66,14 +59,10 @@ suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
   let view: WebView;
   const driver = () => VSBrowser.instance.driver;
 
-  async function shot(themeKey: string, suffix = ''): Promise<void> {
+  async function shot(themeKey: string): Promise<void> {
     await sleep(500);
     const img = await driver().takeScreenshot();
-    const name = LAYOUT
-      ? `dependencies-beads-${LAYOUT}-${themeKey}${suffix}.png`
-      : VIEW === 'focus' && MINIMAP
-        ? `${VIEW}-${MINIMAP}-${themeKey}.png`
-        : `${VIEW}-${themeKey}.png`;
+    const name = VIEW === 'focus' && MINIMAP ? `${VIEW}-${MINIMAP}-${themeKey}.png` : `${VIEW}-${themeKey}.png`;
     fs.writeFileSync(path.join(OUT, name), Buffer.from(img, 'base64'));
     console.log(`  Captured: ${name}`);
   }
@@ -147,40 +136,17 @@ suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
     await level.click();
   }
 
-  /** The beads level's layout toggle (bw-uczr.18), beside the level toggle. */
-  async function clickLayout(label: string): Promise<void> {
-    const button = await driver().wait(until.elementLocated(By.xpath(`.//div[contains(@class,'dep-layout-toggle')]//button[normalize-space(text())='${label}']`)), 20_000);
-    await button.click();
-  }
-
-  /** Scrolls the page pane to the bottom of the canvas, so a tall row layout's last epics are in the shot too. */
-  async function scrollCanvasToBottom(): Promise<void> {
-    await driver().executeScript(`const el = document.querySelector('.page-scroll'); if (el) el.scrollTop = el.scrollHeight;`);
-  }
-
   async function openView(): Promise<void> {
     view = new WebView();
     await view.switchToFrame(20_000);
     await scrollCanvasToStart();
     if (ROUTES) {
-      // The beads level in its default layout (Own epic), as a user opening it sees it.
+      // The beads level as a user opening it sees it.
       await clickToggle('Dependencies');
       await sleep(SETTLE);
       await clickLevel('Beads');
       await driver().wait(until.elementLocated(By.css('.dep-canvas .dep-edge-group.routed')), 20_000);
       await sleep(LONG_SETTLE);
-      return;
-    }
-    if (LAYOUT) {
-      await clickToggle('Dependencies');
-      await sleep(SETTLE);
-      await clickLevel('Beads');
-      await sleep(SETTLE);
-      await clickLayout(LAYOUT_LABEL[LAYOUT]);
-      // ELK lays the beads level out asynchronously: wait until a group is drawn, not "Laying out the beads…".
-      await driver().wait(until.elementLocated(By.css('.dep-canvas .dep-bead-group')), 20_000);
-      await sleep(LONG_SETTLE);
-      await scrollCanvasToStart();
       return;
     }
     if (VIEW === 'focus' && BEAD) {
@@ -571,10 +537,6 @@ suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
     test(`${VIEW} view: ${theme.name}`, async function () {
       await setTheme(theme.name);
       await shot(theme.key);
-      if (LAYOUT) {
-        await scrollCanvasToBottom();
-        await shot(theme.key, '-end');
-      }
       if (VIEW === 'matrix') {
         const problems = await driver().executeScript<string[]>(MATRIX_LAYOUT, MATRIX_ROW_COL_PX);
         assert.deepStrictEqual(problems, [], `matrix layout (${theme.name}):\n  ${problems.join('\n  ')}`);

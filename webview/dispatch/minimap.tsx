@@ -109,7 +109,7 @@ function MapCanvas({ dependencies, minimap, onSelect }: { dependencies: Dependen
           ))}
         </svg>
         {layout.groups.map((g) => (
-          <div key={g.id} class={`mm-group${g.other ? ' other' : ''}`} style={{ left: `${g.x}px`, top: `${g.y}px`, width: `${g.w}px`, height: `${g.h}px` }} title={g.title} />
+          <div key={`${g.id}@${g.y}`} class={`mm-group${g.other ? ' other' : ''}`} style={{ left: `${g.x}px`, top: `${g.y}px`, width: `${g.w}px`, height: `${g.h}px` }} title={g.title} />
         ))}
         {layout.beads.map((b) => (
           <button

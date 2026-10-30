@@ -5,9 +5,9 @@ import * as esbuildLib from 'esbuild';
 import { h } from 'preact';
 import { crossingFixture, skipLevelFixture } from '../../fixtures/edges/dependencyViewFixture';
 import { complexFoldedFixture } from '../../fixtures/edges/complexScenarioFixture';
-import { Box, Pt, layoutBeadRows, layoutBeads } from '../../../views/dependencyLayout';
+import { Box, Pt, layoutBeads } from '../../../views/dependencyLayout';
 import { GRAPH_SCALE, GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y } from '../../../views/dispatchGraphModel';
-import { STUB_LABEL_LINE_H, StubLabelPlacement, clipToBox, crossRoute, edgeStubs, showsFullPath, stubLabelPlacement } from '../../../views/depGraphEdges';
+import { STUB_LABEL_LINE_H, StubLabelPlacement, clipToBox, edgeStubs, showsFullPath, stubLabelPlacement } from '../../../views/depGraphEdges';
 import { DrawnPiece, JUMP_R, depJumps, depPathsWithJumps, pathFor } from '../../../views/depGraphJumps';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -107,7 +107,9 @@ suite('depGraphEdges: box-clipped stubs for a cross-epic edge (bw-gkqm.5)', () =
  * (bw-uczr.15; it was a label above the box, `top: -18px`, the shape the "full-width orthogonal run through the
  * 'Documentation' label" bug, bw-gkqm's own cited screenshot, hit). */
 function labelRect(box: Box): { x: number; y: number; w: number; h: number } {
-  return { x: box.x + GROUP_HEAD_X, y: box.y + GROUP_HEAD_Y, w: box.w - 2 * GROUP_HEAD_X, h: GROUP_HEAD_H };
+  // The header text, not the box's whole width (bw-tzap.4): epic boxes stack, so a line leaves one through its top or
+  // bottom border, and only where the title is does that cross the header.
+  return { x: box.x + GROUP_HEAD_X, y: box.y + GROUP_HEAD_Y, w: Math.min(box.w - 2 * GROUP_HEAD_X, 220), h: GROUP_HEAD_H };
 }
 
 function segsIntersectRect(a: Pt, b: Pt, r: { x: number; y: number; w: number; h: number }): boolean {
@@ -159,7 +161,11 @@ function pointInBox(p: Pt, box: Box): boolean {
 
 suite('depGraphEdges: on the dependency-view gallery fixture (bw-gkqm.5)', () => {
   async function layout() {
-    const { groups, beads, edges } = skipLevelFixture();
+    const fixture = skipLevelFixture();
+    const { groups, beads } = fixture;
+    // The fixture's three chains are three dependency groups, which layoutBeads now stacks (bw-tzap.4); these tests are
+    // about a cross-epic line passing other epics' boxes, so two in-epic edges join them into one group, as before.
+    const edges = [...fixture.edges, { from: 'a1', to: 'a2' }, { from: 'a1', to: 'a3' }];
     const result = await layoutBeads(groups, beads, edges);
     const epicOf = new Map(beads.map((b): [string, string] => [b.id, b.epic]));
     const boxAt = new Map(result.groups.map((b): [string, Box] => [b.id, b]));
@@ -273,12 +279,14 @@ suite('depGraphEdges: on the dependency-view gallery fixture (bw-gkqm.5)', () =>
     // group is now one card plus its 10px side padding wide (228), and groups sit 80px apart (was 44) so the
     // gutter holds a stub's far-end label. Re-captured by bw-hgdz at the 2x card (416x132) and 2x spacing: every
     // number is twice the 1x snapshot's (16, 228, 258, ...) but for ELK's own rounding of the a/b/c row (165, not 166).
-    assert.deepStrictEqual(groupAt.get('a'), { id: 'a', x: 32, y: 165, w: 456, h: 516 });
-    assert.deepStrictEqual(groupAt.get('b'), { id: 'b', x: 658, y: 165, w: 456, h: 368 });
-    assert.deepStrictEqual(groupAt.get('c'), { id: 'c', x: 1284, y: 165, w: 456, h: 516 });
-    assert.deepStrictEqual(groupAt.get('d'), { id: 'd', x: 1910, y: 32, w: 456, h: 368 });
-    assert.deepStrictEqual(nodeAt.get('a1'), { id: 'a1', x: 52, y: 381, w: 416, h: 132 });
-    assert.deepStrictEqual(nodeAt.get('d2'), { id: 'd2', x: 1930, y: 100, w: 416, h: 132 });
+    // Re-captured by bw-tzap.4 for the fixture joined into one dependency group (layout() above), whose epics stack
+    // one per row, each as wide as the group, a bead's column its depth along every line.
+    assert.deepStrictEqual(groupAt.get('a'), { id: 'a', x: 32, y: 32, w: 1888, h: 368 });
+    assert.deepStrictEqual(groupAt.get('b'), { id: 'b', x: 32, y: 448, w: 1888, h: 220 });
+    assert.deepStrictEqual(groupAt.get('c'), { id: 'c', x: 32, y: 716, w: 1888, h: 368 });
+    assert.deepStrictEqual(groupAt.get('d'), { id: 'd', x: 32, y: 1132, w: 1888, h: 220 });
+    assert.deepStrictEqual(nodeAt.get('a1'), { id: 'a1', x: 52, y: 100, w: 416, h: 132 });
+    assert.deepStrictEqual(nodeAt.get('d2'), { id: 'd2', x: 1020, y: 1200, w: 416, h: 132 });
   });
 });
 
@@ -320,77 +328,6 @@ suite('depGraphEdges: stubLabelPlacement at a top or bottom cut point (bw-uczr.1
   test('stubLabelPlacement: a left or right cut is unchanged (beside the box, from above / to below the line)', () => {
     assert.deepStrictEqual(stubLabelPlacement({ x: 400, y: 50 }, upper, 'from'), { x: 404, y: 46, anchor: 'start' });
     assert.deepStrictEqual(stubLabelPlacement({ x: 0, y: 50 }, upper, 'to'), { x: -4, y: 66, anchor: 'end' });
-  });
-});
-
-// bw-uczr.20: in the epic-rows layout every row spans the canvas, so a line between two rows that are not
-// neighbours has to pass the rows between them somewhere outside their boxes -- the gaps between rows and the
-// canvas margin beside them -- and drawn in full it must still read as one right-angled path.
-suite('depGraphEdges: cross-row route in the epic-rows layout (bw-uczr.20)', () => {
-  for (const axis of ['own', 'shared'] as const) {
-    async function layout() {
-      const { groups, beads, edges } = complexFoldedFixture();
-      const result = await layoutBeadRows(groups, beads, edges, axis);
-      const epicOf = new Map(beads.map((b): [string, string] => [b.id, b.epic]));
-      const boxAt = new Map(result.groups.map((b): [string, Box] => [b.id, b]));
-      const cross = result.edges.filter((e) => epicOf.get(e.from) !== epicOf.get(e.to));
-      const rowOf = (id: string) => result.groups.findIndex((g) => g.id === epicOf.get(id));
-      return { result, epicOf, boxAt, cross, rowOf };
-    }
-
-    test(`cross-row route (${axis}): premise -- the fixture has cross-epic lines between rows that are not neighbours`, async () => {
-      const { cross, rowOf } = await layout();
-      assert.ok(cross.length > 0, 'no cross-epic line');
-      assert.ok(cross.some((e) => Math.abs(rowOf(e.from) - rowOf(e.to)) > 1), 'no line skips a row');
-    });
-
-    test(`cross-row route (${axis}): every segment is horizontal or vertical`, async () => {
-      const { cross, epicOf, boxAt } = await layout();
-      for (const e of cross) {
-        const route = crossRoute(e.points, boxAt.get(epicOf.get(e.from)!)!, boxAt.get(epicOf.get(e.to)!)!);
-        for (const pts of [e.points, route]) {
-          for (let i = 1; i < pts.length; i++) {
-            const [a, b] = [pts[i - 1], pts[i]];
-            assert.ok(a.x === b.x || a.y === b.y, `${e.from}>${e.to}: diagonal segment ${JSON.stringify([a, b])}`);
-          }
-        }
-      }
-    });
-
-    test(`cross-row route (${axis}): no segment enters a group box other than its two ends' boxes`, async () => {
-      const { cross, epicOf, boxAt } = await layout();
-      for (const e of cross) {
-        const [fromEpic, toEpic] = [epicOf.get(e.from)!, epicOf.get(e.to)!];
-        for (const [id, box] of boxAt) {
-          if (id === fromEpic || id === toEpic) {
-            continue;
-          }
-          assert.ok(!polylineIntersectsRect(e.points, box), `${e.from}>${e.to} (${fromEpic} to ${toEpic}) enters ${id}'s box: ${JSON.stringify(e.points)}`);
-        }
-      }
-    });
-
-    test(`cross-row route (${axis}): each path starts and ends at its two stub tips`, async () => {
-      const { cross, epicOf, boxAt } = await layout();
-      for (const e of cross) {
-        const [fromBox, toBox] = [boxAt.get(epicOf.get(e.from)!)!, boxAt.get(epicOf.get(e.to)!)!];
-        const { fromStub, toStub } = edgeStubs(e.points, fromBox, toBox);
-        const route = crossRoute(e.points, fromBox, toBox);
-        assert.deepStrictEqual(route[0], fromStub[fromStub.length - 1], `${e.from}>${e.to}: starts off the from-stub's tip`);
-        assert.deepStrictEqual(route[route.length - 1], toStub[0], `${e.from}>${e.to}: ends off the to-stub's tip`);
-        // Between the tips it is outside both ends' boxes too: it runs in the gaps, not back into a row.
-        for (const p of route.slice(1, -1)) {
-          assert.ok(!pointInBox(p, fromBox) && !pointInBox(p, toBox), `${e.from}>${e.to}: bend ${JSON.stringify(p)} is inside an end's box`);
-        }
-      }
-    });
-  }
-
-  test('cross-row route: stubs plus route join back into the full path, on a hand-made two-box path', () => {
-    const fromBox: Box = { id: 'a', x: 0, y: 0, w: 100, h: 50 };
-    const toBox: Box = { id: 'b', x: 0, y: 200, w: 100, h: 50 };
-    const points: Pt[] = [{ x: 40, y: 20 }, { x: 60, y: 20 }, { x: 60, y: 100 }, { x: -10, y: 100 }, { x: -10, y: 150 }, { x: 20, y: 150 }, { x: 20, y: 225 }, { x: 30, y: 225 }];
-    assert.deepStrictEqual(crossRoute(points, fromBox, toBox), [{ x: 60, y: 50 }, { x: 60, y: 100 }, { x: -10, y: 100 }, { x: -10, y: 150 }, { x: 20, y: 150 }, { x: 20, y: 200 }]);
   });
 });
 

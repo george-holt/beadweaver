@@ -185,7 +185,7 @@ suite('dependency view model: epics level (bw-uczr.4)', () => {
 
 /** Within 1px: ELK reports integer section points, dependencyLayout.ts rounds, and `w`/`h` are the fixed box size (same helper as dependencyLayout.test.ts's own, duplicated rather than imported across test files). */
 function onBox(p: Pt, box: Box): boolean {
-  return p.x >= box.x - 1 && p.x <= box.x + box.w + 1 && p.y >= box.y - 1 && p.y <= box.y + box.h + 1;
+  return p.x >= box.x - 2 && p.x <= box.x + box.w + 2 && p.y >= box.y - 2 && p.y <= box.y + box.h + 2;
 }
 
 function overlaps(a: Box, b: Box): boolean {
@@ -238,15 +238,17 @@ suite('dependency view model: beads level (bw-uczr.5)', () => {
     assert.ok(beads.length > 0 && edges.length > 0, 'premise: the complex fixture has open beads and dependency lines');
 
     const layout = await layoutBeads(groups, beads, edges);
-    const groupBox = new Map(layout.groups.map((b) => [b.id, b]));
     const nodeAt = new Map(layout.nodes.map((n) => [n.id, n]));
     assert.strictEqual(layout.nodes.length, beads.length, 'every open bead got a node, exactly once');
 
-    for (const b of beads) {
+    // A bead in no dependency group has no epic box (bw-tzap.4); every other sits in a box of its own epic.
+    const loose = new Set(layout.ungrouped);
+    for (const b of beads.filter((x) => !loose.has(x.id))) {
       const node = nodeAt.get(b.id)!;
-      const box = groupBox.get(b.epic)!;
-      assert.ok(node.x >= box.x && node.x + node.w <= box.x + box.w, `${b.id} sits outside ${b.epic}'s box on x`);
-      assert.ok(node.y >= box.y && node.y + node.h <= box.y + box.h, `${b.id} sits outside ${b.epic}'s box on y`);
+      assert.ok(
+        layout.groups.some((box) => box.id === b.epic && node.x >= box.x && node.x + node.w <= box.x + box.w && node.y >= box.y && node.y + node.h <= box.y + box.h),
+        `${b.id} sits outside every ${b.epic} box`,
+      );
     }
 
     let onTarget = 0;
