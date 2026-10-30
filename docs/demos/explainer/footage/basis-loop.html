@@ -1,0 +1,36 @@
+<!doctype html>
+<!--
+  Section 2's BASIS loop slide (draft 1.3): George's board 12, "The five questions, in the order you ask them" -- in BASIS order, unnumbered, the words
+  enlarged, no arrows, titled BASIS (George, 2026-10-29) --, from his
+  BASIS Diagram Explorations canvas (2026-10-29), recoloured to the film's dark slides (slides.js COLORS) and drawn at
+  1.6x so its 1200x600 board fills the 1920x1080 frame above the caption band. slides.js renders it with a headless
+  browser into slides/08-basis-loop.png.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BASIS loop</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&amp;family=IBM+Plex+Sans:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+  :root { --bg: #15171b; --ink: #f2f3f5; --ask: #d0d3d8; --accent: #7fc4b4; --lit: #1d3330; --plain: #22252b; --rule: #5a5e66; --back: #9a9ea6; }
+  html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); }
+  .board { position: absolute; left: 0; top: 0; width: 1200px; height: 600px; transform: scale(1.6); transform-origin: 0 0; font-family: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif; color: var(--ink); }
+  .box { position: absolute; top: 227px; width: 196px; height: 170px; box-sizing: border-box; padding: 8px 14px; display: flex; align-items: center; justify-content: center; text-align: center; border-radius: 10px; }
+  .box.lit { background: var(--lit); border: 1.5px solid var(--accent); }
+  .box.plain { background: var(--plain); border: 1px solid var(--rule); }
+  .box b { font-family: 'Bricolage Grotesque', 'Helvetica Neue', Arial, sans-serif; font-size: 28px; line-height: 34px; color: var(--accent); }
+  .box span.q { display: block; margin-top: 8px; font-size: 16px; line-height: 22px; color: var(--ask); }
+  .title { position: absolute; left: 64px; top: 70px; width: 1072px; font-family: 'Bricolage Grotesque', 'Helvetica Neue', Arial, sans-serif; font-size: 30px; line-height: 36px; font-weight: 700; letter-spacing: -0.01em; }
+</style>
+</head>
+<body>
+<div class="board">
+  <div class="title">BASIS</div>
+  <div class="box plain" style="left:54px"><span><b>Boundaries</b><span class="q">Where can agents safely act?</span></span></div>
+  <div class="box lit" style="left:278px"><span><b>Awareness</b><span class="q">What is going on right now?</span></span></div>
+  <div class="box plain" style="left:502px"><span><b>State</b><span class="q">What persists, and who can change it?</span></span></div>
+  <div class="box lit" style="left:726px"><span><b>Intent</b><span class="q">What do I actually want?</span></span></div>
+  <div class="box lit" style="left:950px"><span><b>Steering</b><span class="q">Having seen it, what do I change?</span></span></div>
+</div>
+</body>
+</html>

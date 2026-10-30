@@ -10,11 +10,12 @@
  *   --assemble <take-dir>    assembles film.mp4 again from a take already recorded, e.g. after re-voicing the narration
  *   --section 0              the cold open's eight real Claude Code sessions at work (terminals.js; it always records,
  *                            and minimizes every other window for the take). [--out <dir>] [--keep]
- *   --section 2,3            the Dispatch views and the plan (sections23.js, bw-zdzd.4): one take, the sidebar and an
- *                            empty Dispatch panel, then the planning chat, `yes`, and the new epic's bar. [--out <dir>]
- *                            [--record] [--keep], as every promo shot takes them.
- *   --section 4,5,7          Sling twice, the Ask form, the verify log, the decision screen with its Bill, Merge, and
- *                            section 7's hold on the Dispatch panel (sections457.js, bw-zdzd.5). Same options.
+ *   --section 2,3            a real bead and the plan (sections23.js, bw-zdzd.4, bw-zdzd.9): one take, a finished
+ *                            bead's panel lit part by part, then the planning chat printing as it is described, `yes`,
+ *                            and the new epic's bar. [--out <dir>] [--record] [--keep], as every promo shot takes them.
+ *   --section 4,5,7          Sling twice, the question in its terminal, the verify log and record, the decision screen
+ *                            with its Bill, Merge, and section 7's hold on the Dispatch panel (sections457.js,
+ *                            bw-zdzd.5). Same options. Both takes act on their narration's words (cues.js, bw-zdzd.9).
  *   (nothing)                a dry run: the film's plan from the script's windows and the voiced clips, written to a
  *                            scratch folder as film-plan.json, nothing recorded
  *

@@ -27,7 +27,7 @@ const { execFileSync } = require('node:child_process');
 const { OUTPUT, TAIL, fit, captionCues, readMarks } = require('../dale/assemble');
 const { voicedBeats } = require('./align');
 const { speechParts } = require('../run-narrate');
-const { aboveCaptions } = require('./slides');
+const { aboveCaptions, STRIP_HEIGHT, stripId } = require('./slides');
 const { toSrt, findTool, probeMedia, NO_FFMPEG_NOTICE } = require('../recorder');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
@@ -149,7 +149,7 @@ function zoomChain({ input, views, steps, duration, out }) {
   const { ease } = ZOOM;
   const { canvas, top, one, four, eight } = views;
   const t = `(in/${OUTPUT.fps})`;
-  const s = (at) => `(st(9,clip((${t}-${at.toFixed(3)})/${ease},0,1))*ld(9)*(3-2*ld(9)))`;
+  const s = (at) => `(st(9,clip((${t}-(${at.toFixed(3)}))/${ease},0,1))*ld(9)*(3-2*ld(9)))`;
   const lerp = (k) => `${one[k]}+(${four[k] - one[k]})*${s(steps.four)}+(${eight[k] - four[k]})*${s(steps.eight)}`;
   const lz = `${Math.log(one.z).toFixed(6)}+(${Math.log(four.z / one.z).toFixed(6)})*${s(steps.four)}+(${Math.log(eight.z / four.z).toFixed(6)})*${s(steps.eight)}`;
   return [
@@ -160,16 +160,44 @@ function zoomChain({ input, views, steps, duration, out }) {
 }
 
 /**
- * The script's nineteen narration beats (draft 1.2, with George's two-beat cold open of 2026-10-28), in film order, each as the parts shown under it: a take from a
- * beat mark (clickLog.ts mark) or a fixed span, a slide, a take with a slide over it, or a recall (a failure's slide for
- * RECALL_SECONDS). A beat's last part takes up whatever its clip needs beyond the parts before it.
+ * A take segment's push-in (George, 2026-10-29: "zoom in on the beads when we first show beads executing" until they
+ * are readable): eased (smoothstep, ZOOM.ease) into `z` times on the point `cx`,`cy` of the film's frame from `at`
+ * seconds into the segment, held, and eased back out over the segment's last ZOOM.ease seconds. `scale` is how many
+ * times the film's frame the input is: the push-in is drawn from the take at its recorded resolution (2x for a 3840-wide
+ * take on its 16:9 canvas), so the text it enlarges is the recording's own pixels, not the fitted frame's. An ffmpeg
+ * filter, to the film's frame size.
+ */
+function pushIn({ z, cx, cy, at, duration, scale = 1 }) {
+  const { ease } = ZOOM;
+  const { width: W, height: H, fps } = OUTPUT;
+  const t = `(in/${fps})`;
+  const step = (reg, from) => `(st(${reg},clip((${t}-(${from.toFixed(3)}))/${ease},0,1))*ld(${reg})*(3-2*ld(${reg})))`;
+  const k = `(${step(9, at)}-${step(8, duration - ease)})`;
+  const toward = (centre, target) => `(${centre * scale}+(${(target - centre) * scale})*${k})`;
+  return `zoompan=z='1+${z - 1}*${k}':x='max(0,min(iw-iw/zoom,${toward(W / 2, cx)}-iw/zoom/2))':y='max(0,min(ih-ih/zoom,${toward(H / 2, cy)}-ih/zoom/2))':d=1:s=${W}x${H}:fps=${fps},setsar=1`;
+}
+
+/** A take's 16:9 canvas at its recorded size: `{ width, height, top }`, the take centred with `top` rows above it. */
+function canvasOf(width, height) {
+  const h = Math.max(height, Math.round((width * 9) / 16 / 2) * 2);
+  const w = Math.max(width, Math.round((h * 16) / 9 / 2) * 2);
+  return { width: w, height: h, top: Math.round((h - height) / 2), left: Math.round((w - width) / 2) };
+}
+
+/**
+ * The script's eighteen narration beats (draft 1.3, sections 2-9 around BASIS, George 2026-10-29), in film order, each
+ * as the parts shown under it: a take from a beat mark (clickLog.ts mark) or a fixed span, a slide, a take with a slide
+ * over it, a recall (a failure's slide, or the terminals' last framing, for RECALL_SECONDS) or a slide shown `again`. A
+ * beat's last part takes up whatever its clip needs beyond the parts before it; `until` ends a part where its phrase is
+ * spoken. The two screen takes are filmed in draft 1.3's order: sections23 (Intent, State) and sections457
+ * (Boundaries, Awareness, Steering, the close), keeping draft 1.2's names.
  */
 const BEAT_SOURCES = [
   [{ slide: 'opening-title' }],
   // The long conversation (George, 2026-10-28): the study's slide while its figures are read, then his recording of one
-  // long chat playing out from "You'll recognise how", whole, at a quarter of its own volume (its keyboard, George: half
-  // was still too loud); the beat runs on past the narration until it ends.
-  [{ slide: 'failure-long-conversation', until: "You'll recognise how" }, { take: LONG_CONVERSATION, whole: true, volume: 0.25 }],
+  // long chat playing out from "This may sound familiar", whole, at a quarter of its own volume (its keyboard, George:
+  // half was still too loud); the beat runs on past the narration until it ends.
+  [{ slide: 'failure-long-conversation', until: 'This may sound familiar' }, { take: LONG_CONVERSATION, whole: true, volume: 0.25 }],
   [{ slide: 'failure-many-windows' }],
   // The many windows, shown: one terminal, four, eight, a zoom out over the eight-session take, its steps on "Four" and
   // "Eight" (zoomChain); moved here from the cold open (George, 2026-10-28).
@@ -177,52 +205,77 @@ const BEAT_SOURCES = [
   // The dice roll beside the not-quite Mona Lisa; a second after "roll again and hope" lands, the reroll (her face
   // sideways), held without narration (George, 2026-10-28).
   [{ slide: 'failure-dice-roll', afterClip: 1 }, { slide: 'failure-dice-roll-reroll', variant: true, seconds: 3 }],
-  [{ slide: 'failures-together' }],
-  [{ take: 'sections23', mark: 'idea' }],
+  // BASIS (section 2): it opens on section 1's three failures together -- their own narration was cut (George,
+  // 2026-10-29), so the slide is carried into this beat -- held while their common thread is drawn, then the word built
+  // as each pillar is named, a letter and its word on each, then the loop the five make.
+  [
+    { slide: 'failures-together', carried: true, until: 'Boundaries,' },
+    { slide: 'basis-1', variant: true, until: 'Awareness,' },
+    { slide: 'basis-2', variant: true, until: 'State,' },
+    { slide: 'basis-3', variant: true, until: 'Intent,' },
+    { slide: 'basis-4', variant: true, until: 'and Steering.' },
+    { slide: 'basis' },
+  ],
+  [{ slide: 'basis-loop' }],
+  // Intent: the long conversation recalled, then the planning chat; the rest of the plan.
   [{ recall: 'failure-long-conversation' }, { take: 'sections23', mark: 'plan' }],
   [{ take: 'sections23', mark: 'read' }],
-  [{ take: 'sections23', mark: 'confirm' }],
-  [{ recall: 'failure-many-windows' }, { take: 'sections457', mark: 'sling' }],
-  [{ take: 'sections457', mark: 'pilot', slide: 'pilot' }],
+  // State: the second failure recalled, then the yes, the epic's bar and the waiting piece's bead panel.
+  [{ recall: 'failure-many-windows' }, { take: 'sections23', mark: 'state' }],
+  // Boundaries: Sling; then the trust beat over the Dispatch panel (the refused push is still the script's open call).
+  // The first time beads run, the film pushes in on them: the Dispatch panel's critical-path graph, its cards moving from
+  // Ready into In flight with the blocked one behind, drawn from the take at its recorded resolution so they read. 2.5x
+  // keeps all three columns in frame, so the second card is seen moving from Ready into In flight (3.5x cut Ready off);
+  // from a second after the second Sling (7s into the take, about 3:28) to the beat's end. cx, cy: the columns' centre in
+  // the film's frame (take-5, 2026-10-29).
+  [{ recall: 'failure-many-windows' }, { take: 'sections457', mark: 'sling', pushIn: { z: 2.5, cx: 1206, cy: 534, from: 7 } }],
+  [{ take: 'sections457', mark: 'trust' }],
+  // Awareness: the eight terminals' last framing recalled, then Working, blocked and waiting lit; the ask.
+  [{ recall: 'terminals-zoom', zoomed: true }, { take: 'sections457', mark: 'aware' }],
   [{ take: 'sections457', mark: 'ask' }],
+  // Steering: the dice roll recalled, the verify log, then the decision screen and Merge.
   [{ recall: 'failure-dice-roll' }, { take: 'sections457', mark: 'verify' }],
   [{ take: 'sections457', mark: 'decide' }],
-  // The refused push was dropped (George, 2026-10-28): the Dispatch panel after the merge carries the guardrail beat.
-  [{ take: 'sections457', mark: 'guard' }],
   [{ slide: 'the-loop' }],
-  // The loop's real instance: the film's own bead, criteria added from watching a cut, then the film epic's bar.
-  [{ take: 'sections457', mark: 'use' }],
+  // The close: the Dispatch panel once the merge has landed.
   [{ take: 'sections457', mark: 'close' }],
 ];
 const TITLE_SLIDE = 'title-card';
 const SECTION_OF = {
   'cold-open': 0,
   'how-ai-work-goes': 1,
-  'the-idea-work-items': 2,
-  'fix-one-decide-before': 3,
-  'fix-two-parallel-without': 4,
-  'fix-three-standards-so': 5,
-  'the-loop': 6,
-  close: 7,
+  'a-sane-basis-for': 2,
+  'intent-decide-before-you': 3,
+  'state-work-items-kept': 4,
+  'boundaries-parallel-without-trampling': 5,
+  'awareness-they-come-to': 6,
+  'steering-evidence-then-judgement': 7,
+  'the-loop': 8,
+  close: 9,
 };
+/**
+ * The BASIS strip each section from 3 to 8 shows along the top of the frame (draft 1.3): its letter lit, B A S I S
+ * counted from 0, or all five for the loop. Its footage is scaled down beneath it (STRIP_HEIGHT, slides.js).
+ */
+const STRIP_OF = { 3: 3, 4: 2, 5: 0, 6: 1, 7: 4, 8: 'all' };
 
 /** Seconds a part takes before its beat's last part: a fixed take span or a recall. */
 const fixedSeconds = (p) => (p.recall ? RECALL_SECONDS : p.take && !p.mark ? p.to - p.from : 0);
 
 /**
  * How long each take holds each beat mark, in seconds, per take: the beat's clip plus TAIL, less the parts shown before
- * the footage (a recall). sections23.js and sections457.js film to these, so each beat's footage is as long as its
- * narration needs.
+ * the footage (a recall), shared equally where a beat shows two marks. sections23.js and sections457.js film to these,
+ * so each beat's footage is as long as its narration needs. A mark shown twice is held for its later showing.
  */
 function footageHolds(beats) {
   if (beats.length !== BEAT_SOURCES.length) throw new Error(`expected ${BEAT_SOURCES.length} narration beats in the script, got ${beats.length}`);
   const holds = {};
   beats.forEach((b, i) => {
     const parts = BEAT_SOURCES[i];
-    const part = parts.find((p) => p.mark);
-    if (!part) return;
-    const before = parts.slice(0, parts.indexOf(part)).reduce((s, p) => s + fixedSeconds(p), 0);
-    (holds[part.take] ??= {})[part.mark] = Math.round((b.duration + TAIL - before) * 1000) / 1000;
+    const marked = parts.filter((p) => p.mark);
+    if (!marked.length) return;
+    const before = parts.slice(0, parts.indexOf(marked[0])).reduce((s, p) => s + fixedSeconds(p), 0);
+    for (const part of marked) (holds[part.take] ??= {})[part.mark] = Math.round(((b.duration + TAIL - before) / marked.length) * 1000) / 1000;
   });
   return holds;
 }
@@ -286,24 +339,35 @@ function planFilm({ beats, takes, slides }) {
         let { from, to } = p;
         if (p.whole) [from, to] = [0, source.duration];
         if (p.mark) {
-          const next = BEAT_SOURCES.slice(i + 1).flat().find((q) => q.take === p.take && q.mark);
           from = markOf(p.take, p.mark);
-          // A take's last beat stops where its hold does: past it the window closes and the capture shows the desktop.
-          to = next ? markOf(p.take, next.mark) : Math.min(source.duration, from + spans[p.take][p.mark]);
+          // A mark runs to the next one filmed after it, which need not be the next one shown. The take's last stops
+          // where its hold does: past it the window closes and the capture shows the desktop.
+          const later = Object.keys(takes[p.take].marks ?? scripted[p.take]).map((m) => markOf(p.take, m)).filter((t) => t > from);
+          to = later.length ? Math.min(...later) : Math.min(source.duration, from + (spans[p.take][p.mark] ?? Infinity));
         }
         if (!(to > from)) throw new Error(`${p.take}: beat ${p.mark ?? b.index} has no footage (${from}s to ${to}s)`);
         Object.assign(seg, { take: p.take, from, to }, p.volume !== undefined ? { volume: p.volume } : {});
+        // A push-in's start is given in the take's own time; the segment keeps it from its own start.
+        if (p.pushIn) seg.pushIn = { z: p.pushIn.z, cx: p.pushIn.cx, cy: p.pushIn.cy, at: Math.max(0, p.pushIn.from - from) };
         footage = to - from;
       }
-      if (p.slide) Object.assign(seg, { slide: placed(p.slide, section) }, p.take ? { over: true } : {}, p.variant ? { variant: true } : {});
-      if (p.until) footage = phraseAt(b.text, b.duration, p.until);
+      // A slide shown `again` is outside the shown-once order, like a variant; one `carried` into the next section's beat
+      // (section 1's three failures, opening BASIS) is its showing there.
+      if (p.slide) Object.assign(seg, { slide: p.again || p.carried ? p.slide : placed(p.slide, section) }, p.take ? { over: true } : {}, p.variant || p.again ? { variant: true } : {});
+      if (p.until) footage = phraseAt(b.text, b.duration, p.until) - elapsed;
       if (p.afterClip !== undefined) footage = b.duration + p.afterClip;
       if (p.seconds !== undefined) footage = p.seconds;
       if (p.zoom) Object.assign(seg, { slide: placed(p.zoom, section), zoom: zoomSteps(b.text, b.duration) });
       if (p.recall) {
         if (!slideOf[p.recall]) throw new Error(`no slide ${p.recall} in slides.json to recall`);
         Object.assign(seg, { slide: p.recall, recall: true });
+        // The terminals recalled as section 1's zoom left them: all eight, the zoom's steps already behind it.
+        if (p.zoomed) seg.zoom = { four: -2 * ZOOM.ease, eight: -ZOOM.ease };
         footage = RECALL_SECONDS;
+      }
+      if (STRIP_OF[section] !== undefined) {
+        seg.strip = stripId(STRIP_OF[section]);
+        if (!slideOf[seg.strip]) throw new Error(`no slide ${seg.strip} in slides.json (npm run demo:explainer-slides)`);
       }
       const duration = last ? Math.max(footage, need - elapsed, p.take ? 0 : 1) : footage;
       segments.push({ ...seg, hold: p.take ? duration - footage : 0, start, duration });
@@ -314,7 +378,7 @@ function planFilm({ beats, takes, slides }) {
   const title = { slide: placed(TITLE_SLIDE, segments.at(-1).section), start, duration: TITLE_SECONDS };
   // Recalls and variants show a slide again or another way: the order checked is each directed slide's first showing.
   const shown = [...segments.filter((s) => s.slide && !s.recall && !s.variant).map((s) => s.slide), title.slide];
-  const directed = slides.filter((s) => !s.variantOf).map((s) => s.id);
+  const directed = slides.filter((s) => !s.variantOf && s.kind !== 'strip').map((s) => s.id);
   if (shown.join() !== directed.join()) throw new Error(`the film shows slides [${shown.join(', ')}]; slides.json directs [${directed.join(', ')}]`);
   return { segments, clips, title, duration: start + TITLE_SECONDS };
 }
@@ -350,7 +414,8 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
       chains.push(`${chain}[${take}_fit]`);
       chain = `[${take}_fit][${n++}:v]overlay=0:0:format=auto:eof_action=pass`;
     }
-    const segs = plan.segments.map((s, i) => [s, i]).filter(([s]) => s.take === take);
+    // A push-in is cut from the take at full size (below), not from this fitted copy.
+    const segs = plan.segments.map((s, i) => [s, i]).filter(([s]) => s.take === take && !s.pushIn);
     uses[take] = segs.map(([, i]) => `${take}_${i}`);
     chains.push(`${chain},pad=${OUTPUT.width}:${OUTPUT.height}:(ow-iw)/2:(oh-ih)/2:color=black,format=yuv420p,split=${segs.length}${uses[take].map((l) => `[${l}]`).join('')}`);
   }
@@ -358,27 +423,54 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
     args.push('-loop', '1', '-framerate', String(OUTPUT.fps), '-t', duration.toFixed(3), '-i', fileOf(id));
     return `[${n++}:v]fps=${OUTPUT.fps},scale=${OUTPUT.width}:${OUTPUT.height},setsar=1`;
   };
-  plan.segments.forEach((s, i) => {
+  const segment = (s, i) => {
+    // A segment under the BASIS strip is drawn as q<i>, then scaled down beneath the strip into s<i> (below).
+    const o = s.strip ? `q${i}` : `s${i}`;
     if (s.zoom) {
       const t = inputs.terminals;
       if (!t) throw new Error('no input for the terminals take the zoom is made from');
       args.push('-ss', String(t.skip ?? ZOOM.skip), '-t', s.duration.toFixed(3), '-i', t.file);
-      chains.push(zoomChain({ input: `${n++}:v`, views: t.views, steps: s.zoom, duration: s.duration, out: `s${i}` }));
+      chains.push(zoomChain({ input: `${n++}:v`, views: t.views, steps: s.zoom, duration: s.duration, out: o }));
       return;
     }
     if (!s.take) {
-      chains.push(`${still(s.slide, s.duration)},format=yuv420p,trim=duration=${s.duration.toFixed(3)},setpts=PTS-STARTPTS[s${i}]`);
+      chains.push(`${still(s.slide, s.duration)},format=yuv420p,trim=duration=${s.duration.toFixed(3)},setpts=PTS-STARTPTS[${o}]`);
       return;
     }
     const hold = s.hold > 0 ? `,tpad=stop_mode=clone:stop_duration=${s.hold.toFixed(3)}` : '';
-    const cut = `[${s.take}_${i}]trim=start=${s.from}:end=${s.to},setpts=PTS-STARTPTS${hold}`;
+    let cut = `[${s.take}_${i}]trim=start=${s.from}:end=${s.to},setpts=PTS-STARTPTS${hold}`;
+    if (s.pushIn) {
+      // The take again at its recorded size, its cursor scaled up to match, on its 16:9 canvas, then pushed in.
+      const input = inputs[s.take];
+      const canvas = canvasOf(input.width, input.height);
+      args.push('-i', input.file);
+      let raw = `[${n++}:v]fps=${OUTPUT.fps},setsar=1`;
+      if (input.overlay) {
+        args.push('-c:v', 'libvpx-vp9', '-i', input.overlay);
+        chains.push(`${raw}[raw${i}]`, `[${n++}:v]scale=${input.width}:${input.height}[cur${i}]`);
+        raw = `[raw${i}][cur${i}]overlay=0:0:format=auto:eof_action=pass`;
+      }
+      cut = `${raw},trim=start=${s.from}:end=${s.to},setpts=PTS-STARTPTS${hold},pad=${canvas.width}:${canvas.height}:${canvas.left}:${canvas.top}:color=black,` +
+        `${pushIn({ ...s.pushIn, duration: s.duration, scale: canvas.width / OUTPUT.width })},format=yuv420p`;
+    }
     if (!s.over) {
-      chains.push(`${cut}[s${i}]`);
+      chains.push(`${cut}[${o}]`);
       return;
     }
     chains.push(`${cut}[base${i}]`);
     chains.push(`${still(s.slide, s.duration)},format=rgba,colorchannelmixer=aa=${PILOT_OPACITY},fade=t=in:st=0:d=${PILOT_FADE}:alpha=1[over${i}]`);
-    chains.push(`[base${i}][over${i}]overlay=0:0:shortest=1,format=yuv420p[s${i}]`);
+    chains.push(`[base${i}][over${i}]overlay=0:0:shortest=1,format=yuv420p[${o}]`);
+  };
+  plan.segments.forEach((s, i) => {
+    segment(s, i);
+    if (!s.strip) return;
+    // The picture shrinks to the height left under the strip, centred across, and the strip sits along the top.
+    args.push('-loop', '1', '-framerate', String(OUTPUT.fps), '-t', s.duration.toFixed(3), '-i', fileOf(s.strip));
+    chains.push(`[${n++}:v]fps=${OUTPUT.fps},setsar=1,format=yuv420p[strip${i}]`);
+    chains.push(
+      `[q${i}]scale=-2:${OUTPUT.height - STRIP_HEIGHT},setsar=1,pad=${OUTPUT.width}:${OUTPUT.height}:(ow-iw)/2:${STRIP_HEIGHT}:color=0x15171b[r${i}]`,
+      `[r${i}][strip${i}]overlay=0:0:shortest=1,format=yuv420p[s${i}]`,
+    );
   });
   chains.push(`${still(plan.title.slide, plan.title.duration)},format=yuv420p,trim=duration=${plan.title.duration.toFixed(3)},setpts=PTS-STARTPTS[title]`);
   const joined = [...plan.segments.map((_, i) => `[s${i}]`), '[title]'].join('');
@@ -475,4 +567,4 @@ async function assemble(takeDir, { log = console.log } = {}) {
   return { out, plan };
 }
 
-module.exports = { BEAT_SOURCES, SECTION_OF, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, TAIL, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble };
+module.exports = { BEAT_SOURCES, fixedSeconds, SECTION_OF, STRIP_OF, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, TAIL, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble };

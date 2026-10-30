@@ -1,0 +1,74 @@
+/**
+ * The explainer film's takes move with the narration's words (bw-zdzd.9): a beat's steps wait for the phrases they
+ * illustrate rather than running at the beat's start and holding still. Shared by explainerSections23.demo.ts and
+ * explainerSections457.demo.ts; the times come from scripts/demo/explainer/cues.js (BW_EXPLAINER_CUES), the phrases
+ * from each take's CUES (BW_EXPLAINER_CUE_PHRASES).
+ */
+
+import * as assert from 'assert';
+import * as path from 'path';
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { cueAt } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'explainer', 'cues.js')) as {
+  cueAt(times: Array<{ w: string; t: number }>, phrase: string): number;
+};
+
+/** A cue reached after its words were spoken by more than this: a step that could not keep up with the narration. */
+const LATE_MS = 500;
+
+export interface Beat {
+  /** Waits, when recording, until the phrase the take's CUES names is spoken; notes it as late if already past. */
+  cue(name: string): Promise<void>;
+  /** Waits out the rest of the beat's `seconds`. */
+  held(seconds: number): Promise<void>;
+}
+
+/**
+ * The take's beat clock: `beat(mark)` starts a beat, timed from now. `late` collects every cue reached late, for the
+ * take's evidence. A dry run (`record` false) does not wait.
+ */
+export function beatClock(record: boolean): { beat(mark: string): Beat; late: Array<{ mark: string; cue: string; seconds: number }> } {
+  const cues = JSON.parse(process.env.BW_EXPLAINER_CUES ?? '{}') as Record<string, Array<{ w: string; t: number }>>;
+  const phrases = JSON.parse(process.env.BW_EXPLAINER_CUE_PHRASES ?? '{}') as Record<string, Record<string, string>>;
+  const late: Array<{ mark: string; cue: string; seconds: number }> = [];
+  const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+  const beat = (mark: string): Beat => {
+    const start = Date.now();
+    return {
+      cue: async (name) => {
+        const phrase = phrases[mark]?.[name];
+        assert.ok(phrase && cues[mark], `no cue ${mark}.${name} (BW_EXPLAINER_CUES, BW_EXPLAINER_CUE_PHRASES)`);
+        const at = cueAt(cues[mark], phrase) * 1000;
+        const now = Date.now() - start;
+        if (record && now - at > LATE_MS) {
+          late.push({ mark, cue: name, seconds: Math.round(now - at) / 1000 });
+        }
+        await sleep(record ? Math.max(0, at - now) : 50);
+      },
+      held: (seconds) => sleep(record ? Math.max(0, seconds * 1000 - (Date.now() - start)) : 300),
+    };
+  };
+  return { beat, late };
+}
+
+/** A page or webview expression: clears every highlight HIGHLIGHT drew in that document. Returns true. */
+export const CLEAR_HIGHLIGHTS = `(() => {
+  for (const o of document.querySelectorAll('[data-bw-highlight]')) { o.style.outline = ''; o.style.boxShadow = ''; o.removeAttribute('data-bw-highlight'); }
+  return true;
+})()`;
+
+/**
+ * A page or webview expression: a function of one element that draws the eye to it -- the last highlight in its
+ * document cleared, this one scrolled into view and ringed. The ring is an outline and an inset shadow both: an
+ * element inside a clipping box (a state bar's segment, a tree row) loses the outline but keeps the shadow. Returns
+ * true. A tree reuses its row elements, so a highlight in the sidebar is cleared (CLEAR_HIGHLIGHTS) once its beat ends.
+ */
+export const HIGHLIGHT = `((el) => {
+  for (const o of el.ownerDocument.querySelectorAll('[data-bw-highlight]')) { o.style.outline = ''; o.style.boxShadow = ''; o.removeAttribute('data-bw-highlight'); }
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  el.style.outline = '3px solid #e5c07b';
+  el.style.outlineOffset = '3px';
+  el.style.boxShadow = 'inset 0 0 0 3px #e5c07b';
+  el.setAttribute('data-bw-highlight', '');
+  return true;
+})`;

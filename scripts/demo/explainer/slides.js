@@ -60,8 +60,8 @@ function paragraphs(text) {
   });
 }
 
-/** A blockquoted narration paragraph's spoken words: the `>` and `(beat n)` marks removed. */
-const spoken = (p) => squash(p.replace(/^>\s?/gm, '').replace(/\(beat [\d.]+\)/g, ''));
+/** A blockquoted narration paragraph's spoken words: the `>` and `(beat n)` marks removed, a mark broken over lines too. */
+const spoken = (p) => squash(p.replace(/^>\s?/gm, '').replace(/\(beat(?:\s+[\d.]+)?\)/g, ''));
 
 /**
  * Every slide direction in the script, in order: each paragraph of a numbered section carrying a **slide** mark, with its section, its text
@@ -94,9 +94,9 @@ function need(match, what) {
 const figureOf = (d) => need(/"([^"]+)"/.exec(d.text), `a quoted figure in "${d.text}"`)[1];
 /** A direction's source line: the last sentence before its **slide** mark. */
 const sourceOf = (d) => need(/(?:"\s*|\.\s+)([^."]+?)\.\s*\*\*slide\*\*/.exec(d.text), `a source line in "${d.text}"`)[1];
-/** The failure's name from its narration's bold opener ("The first is the long conversation."). */
+/** The failure's name from its narration's opener ("The first is the long conversation.", bold or not). */
 function failureName(d) {
-  const name = need(/\*\*The (?:first|second|third) is (the [^.]+)\.\*\*/.exec(d.narration), `a failure's name in "${d.narration}"`)[1];
+  const name = need(/(?:\*\*)?The (?:first|second|third) is (the [^.]+)\.(?:\*\*)?/.exec(d.narration),`a failure's name in "${d.narration}"`)[1];
   return name[0].toUpperCase() + name.slice(1);
 }
 /** The quotes spoken over a direction, each with any words the script runs on after it ("... told" the AI). */
@@ -181,22 +181,68 @@ function togetherSlide(failures) {
   };
 }
 
-function pilotSlide(d, source) {
-  const words = [...d.text.matchAll(/\(([^)]+)\)/g)].map((m) => m[1].split(', ')).find((ws) => ws.length === 5);
-  need(words, `the five PILOT practices in "${d.text}"`);
+/**
+ * The five BASIS words in the order section 2's narration spells them ("We call them BASIS: Boundaries, Awareness,
+ * State, Intent, and Steering."), refused unless their initials spell BASIS.
+ */
+function basisWords(narration) {
+  const list = need(/BASIS: ([^.]+)\./.exec(narration), `the BASIS words in "${narration}"`)[1];
+  const words = list.split(/,\s*(?:and\s+)?/).map((w) => w.trim());
+  if (words.map((w) => w[0]).join('') !== 'BASIS') throw new Error(`script.md: the BASIS words spell ${words.map((w) => w[0]).join('')}: ${list}`);
+  return words;
+}
+
+/**
+ * Section 2's BASIS build-up (draft 1.3): each letter and its word, `lit` of the five shown so far, in five columns as
+ * the PILOT slide drew its practices. The film shows one variant per word as it is spoken (assemble.js).
+ */
+function basisSlide(words, lit = words.length) {
   const col = OUTPUT.width / 5;
   return {
     kind: 'text',
     words,
+    texts: words.slice(0, lit).flatMap((w, i) => {
+      const cx = Math.round(col * i + col / 2);
+      return [t(w[0], 'bold', 220, COLORS.accent, `${cx}-text_w/2`, 220), t(w, 'regular', 44, COLORS.primary, `${cx}-text_w/2`, 520)];
+    }),
+  };
+}
+
+/** Section 2's BASIS slide: George's five-questions board (footage/basis-loop.html), drawn by a headless browser. */
+const BASIS_LOOP_HTML = path.join(ROOT, 'docs', 'demos', 'explainer', 'footage', 'basis-loop.html');
+
+/**
+ * The BASIS board (George, 2026-10-29: his board 12 in BASIS order, unnumbered, no arrows, titled BASIS): a page, not
+ * drawn here, so its type and boxes are his design's. Refused unless its pillars are the narration's, in its order.
+ */
+function basisLoopSlide(words, html = fs.readFileSync(BASIS_LOOP_HTML, 'utf8')) {
+  const boxes = [...html.matchAll(/<div class="box[^"]*"[^>]*><span><b>([^<]+)<\/b>/g)].map((m) => m[1]);
+  if (boxes.join() !== words.join()) throw new Error(`footage/basis-loop.html has the pillars ${boxes.join(', ')}; the narration names ${words.join(', ')}`);
+  return { kind: 'html', from: BASIS_LOOP_HTML, words, texts: [] };
+}
+
+/** The BASIS strip along the top of the frame from section 3 on (draft 1.3), its height in pixels. */
+const STRIP_HEIGHT = 72;
+
+/**
+ * The strip with letter `lit` of B, A, S, I, S lit (an index, or 'all'), its word beside the letters; drawn at the
+ * film's width, STRIP_HEIGHT high, laid over the top of the frame by the assembly.
+ */
+function stripSlide(words, lit) {
+  const on = (i) => lit === 'all' || lit === i;
+  const x0 = OUTPUT.width / 2 - 2 * 64;
+  return {
+    kind: 'strip',
     texts: [
-      ...words.flatMap((w, i) => {
-        const cx = Math.round(col * i + col / 2);
-        return [t(w[0], 'bold', 220, COLORS.accent, `${cx}-text_w/2`, 220), t(w, 'regular', 44, COLORS.primary, `${cx}-text_w/2`, 520)];
-      }),
-      t(source, 'regular', 30, COLORS.muted, center, SOURCE_Y),
+      ...words.map((w, i) => t(w[0], 'bold', 40, on(i) ? COLORS.accent : COLORS.outline, `${Math.round(x0 + i * 64)}-text_w/2`, 12)),
+      ...(lit === 'all' ? [] : [t(words[lit], 'semibold', 28, COLORS.primary, Math.round(x0 + 4 * 64 + 56), 20)]),
     ],
   };
 }
+
+/** The strips the film lays over sections 3 to 8: one per letter, and all five lit. */
+const STRIPS = [0, 1, 2, 3, 4, 'all'];
+const stripId = (lit) => `strip-${lit}`;
 
 /** The loop's spiral: centre, outer radius and turns, shared by the canvas and the labels placed around it. */
 const SPIRAL = { cx: OUTPUT.width / 2, cy: 450, r0: 320, turns: 2.5 };
@@ -322,9 +368,17 @@ const SLIDES = [
   { id: 'terminals-zoom', section: 1, build: (ctx) => ({ kind: 'frame', from: path.join(ctx.chaos, 'recording.mp4'), at: FREEZE_AT }) },
   { id: 'failure-dice-roll', section: 1, build: (ctx, d) => failureSlide(d, { image: DICE_IMAGE }), variants: [DICE_REROLL] },
   { id: 'failures-together', section: 1, build: (ctx) => togetherSlide(failures(ctx)) },
-  { id: 'pilot', section: 4, build: (ctx, d) => pilotSlide(d, sourceOf(failures(ctx)[1])) },
-  { id: 'the-loop', section: 6, build: (ctx, d) => loopSlide(d) },
-  { id: 'title-card', section: 7, build: (ctx) => titleSlide(ctx.script) },
+  // Draft 1.3's BASIS (section 2): the word built letter by letter as each pillar is named -- a variant per word so far,
+  // the whole word the slide itself -- then the loop the pillars make.
+  {
+    id: 'basis',
+    section: 2,
+    build: (ctx, d) => basisSlide(basisWords(d.narration)),
+    variants: [1, 2, 3, 4].map((lit) => ({ id: `basis-${lit}`, build: (ctx, d) => basisSlide(basisWords(d.narration), lit) })),
+  },
+  { id: 'basis-loop', section: 2, build: (ctx) => basisLoopSlide(basisWords(ctx.directions[SLIDES.findIndex((s) => s.id === 'basis')].narration)) },
+  { id: 'the-loop', section: 8, build: (ctx, d) => loopSlide(d) },
+  { id: 'title-card', section: 9, build: (ctx) => titleSlide(ctx.script) },
 ];
 
 /**
@@ -339,7 +393,7 @@ function planSlides(script, { chaos = CHAOS_DIR } = {}) {
     throw new Error(`script.md has slide directions in sections [${sections(directions)}]; slides.js plans [${sections(SLIDES)}]`);
   }
   const ctx = { script, directions, chaos };
-  return SLIDES.flatMap((s, i) => {
+  const slides = SLIDES.flatMap((s, i) => {
     const slide = {
       id: s.id,
       section: s.section,
@@ -349,16 +403,21 @@ function planSlides(script, { chaos = CHAOS_DIR } = {}) {
       boxes: [],
       ...s.build(ctx, directions[i]),
     };
-    // A variant is the same slide with another picture: no direction of its own, drawn beside its slide's file.
+    // A variant is the same slide with another picture, or built another way: no direction of its own, drawn beside
+    // its slide's file.
     const variants = (s.variants ?? []).map((v) => ({
       ...slide,
+      ...(v.build ? v.build(ctx, directions[i]) : { image: { ...slide.image, file: v.image } }),
       id: v.id,
       file: `${String(i + 1).padStart(2, '0')}-${v.id}.png`,
-      image: { ...slide.image, file: v.image },
       variantOf: s.id,
     }));
     return [slide, ...variants];
   });
+  // The BASIS strips belong to no direction: the assembly lays them over sections 3 to 8 (assemble.js STRIP_OF).
+  const words = basisWords(directions[SLIDES.findIndex((s) => s.id === 'basis')].narration);
+  const strips = STRIPS.map((lit) => ({ id: stripId(lit), section: null, file: `${stripId(lit)}.png`, direction: null, texts: [], boxes: [], strip: true, ...stripSlide(words, lit) }));
+  return [...slides, ...strips];
 }
 
 /** Every line of text a slide draws, one per line. */
@@ -392,6 +451,11 @@ function textArgs({ slide, textFiles, fonts, output }) {
   ];
 }
 
+/** ffmpeg's arguments for a 'strip': its texts on a panel-coloured band at the film's width, STRIP_HEIGHT high. */
+function stripArgs({ slide, textFiles, fonts, output }) {
+  return ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=${COLORS.panel}:s=${OUTPUT.width}x${STRIP_HEIGHT}`, '-vf', `${drawFilters(slide, textFiles, fonts)},format=rgb24`, '-frames:v', '1', output];
+}
+
 /** ffmpeg's arguments for a 'canvas' slide: loopCanvas on stdin as raw RGB24, its texts drawn over it. */
 function canvasArgs({ slide, textFiles, fonts, output }) {
   const { width, height } = OUTPUT;
@@ -410,6 +474,21 @@ function aboveCaptions() {
 /** ffmpeg's arguments for a 'frame' slide: the take's frame at `at` seconds, fitted above the caption band. */
 function frameArgs({ slide, output }) {
   return ['-y', '-loglevel', 'error', '-ss', String(slide.at), '-i', slide.from, '-vf', aboveCaptions(), '-frames:v', '1', output];
+}
+
+/** A Chromium to screenshot an 'html' slide with: Edge (every Windows has it), else Chrome. */
+function findBrowser() {
+  const candidates = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Google/Chrome/Application/chrome.exe'];
+  const hit = candidates.find((c) => fs.existsSync(c));
+  if (!hit) throw new Error(`the BASIS slide is a page drawn by Edge or Chrome; found neither at ${candidates.join(', ')}`);
+  return hit;
+}
+
+/** The browser's arguments for an 'html' slide: its page screenshotted headless at the film's size. */
+function htmlArgs({ slide, output }) {
+  const { width, height } = OUTPUT;
+  const url = `file:///${slide.from.replace(/\\/g, '/')}`;
+  return ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--force-device-scale-factor=1', `--window-size=${width},${height}`, '--virtual-time-budget=5000', `--screenshot=${output}`, url];
 }
 
 function slideFonts() {
@@ -438,6 +517,11 @@ function render(plan, out) {
       if (slide.kind === 'frame') {
         if (!fs.existsSync(slide.from)) throw new Error(`no terminal-chaos take at ${slide.from} (npm run demo:terminal-chaos -- --record, or --chaos <dir>)`);
         execFileSync(ffmpeg, frameArgs({ slide, output }), { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+      } else if (slide.kind === 'html') {
+        execFileSync(findBrowser(), htmlArgs({ slide, output }), { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+        if (!fs.existsSync(output)) throw new Error(`the browser wrote no screenshot of ${slide.from}`);
+      } else if (slide.kind === 'strip') {
+        execFileSync(ffmpeg, stripArgs({ slide, textFiles, fonts, output }), { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
       } else if (slide.kind === 'canvas') {
         execFileSync(ffmpeg, canvasArgs({ slide, textFiles, fonts, output }), { input: loopCanvas(), windowsHide: true, stdio: ['pipe', 'ignore', 'pipe'], maxBuffer: 64 * 1024 * 1024 });
       } else {
@@ -477,4 +561,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { SCRIPT, OUTPUT, FREEZE_AT, CAPTION_TOP, textBottom, aboveCaptions, SLIDES, slideDirections, planSlides, slideText, textArgs, canvasArgs, frameArgs, loopCanvas, wrap, parseArgs, render, main };
+module.exports = { SCRIPT, OUTPUT, FREEZE_AT, CAPTION_TOP, STRIP_HEIGHT, STRIPS, stripId, stripArgs, BASIS_LOOP_HTML, basisLoopSlide, htmlArgs, textBottom, aboveCaptions, SLIDES, slideDirections, planSlides, slideText, textArgs, canvasArgs, frameArgs, loopCanvas, wrap, parseArgs, render, main };

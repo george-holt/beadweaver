@@ -62,28 +62,120 @@
       "text": "The long conversation\nWorked 19% slower, but believed they were 20% faster.\nThe many windows\n“like a quarterback across three sessions”\nThe dice roll\n66%: almost right, but not quite."
     },
     {
-      "id": "pilot",
-      "section": 4,
-      "file": "07-pilot.png",
+      "id": "basis",
+      "section": 2,
+      "file": "07-basis.png",
       "kind": "text",
-      "direction": "**Screen (4:11–4:22):** a slide of the five PILOT practices (Planning, Isolating, Logging, Observing, Triaging), all five lighting up at once over the Dispatch panel. **slide** over **built** surfaces",
-      "text": "P\nPlanning\nI\nIsolating\nL\nLogging\nO\nObserving\nT\nTriaging\nParallelPilot, Microsoft Research and Columbia, 2026"
+      "direction": "**Screen (2:07–2:37):** the three failure lines from section 1 slide away; the word BASIS builds one letter at a time as each word is spoken, the word dropping in under its letter. **slide**",
+      "text": "B\nBoundaries\nA\nAwareness\nS\nState\nI\nIntent\nS\nSteering"
+    },
+    {
+      "id": "basis-1",
+      "section": 2,
+      "file": "07-basis-1.png",
+      "kind": "text",
+      "direction": "**Screen (2:07–2:37):** the three failure lines from section 1 slide away; the word BASIS builds one letter at a time as each word is spoken, the word dropping in under its letter. **slide**",
+      "variantOf": "basis",
+      "text": "B\nBoundaries"
+    },
+    {
+      "id": "basis-2",
+      "section": 2,
+      "file": "07-basis-2.png",
+      "kind": "text",
+      "direction": "**Screen (2:07–2:37):** the three failure lines from section 1 slide away; the word BASIS builds one letter at a time as each word is spoken, the word dropping in under its letter. **slide**",
+      "variantOf": "basis",
+      "text": "B\nBoundaries\nA\nAwareness"
+    },
+    {
+      "id": "basis-3",
+      "section": 2,
+      "file": "07-basis-3.png",
+      "kind": "text",
+      "direction": "**Screen (2:07–2:37):** the three failure lines from section 1 slide away; the word BASIS builds one letter at a time as each word is spoken, the word dropping in under its letter. **slide**",
+      "variantOf": "basis",
+      "text": "B\nBoundaries\nA\nAwareness\nS\nState"
+    },
+    {
+      "id": "basis-4",
+      "section": 2,
+      "file": "07-basis-4.png",
+      "kind": "text",
+      "direction": "**Screen (2:07–2:37):** the three failure lines from section 1 slide away; the word BASIS builds one letter at a time as each word is spoken, the word dropping in under its letter. **slide**",
+      "variantOf": "basis",
+      "text": "B\nBoundaries\nA\nAwareness\nS\nState\nI\nIntent"
+    },
+    {
+      "id": "basis-loop",
+      "section": 2,
+      "file": "08-basis-loop.png",
+      "kind": "html",
+      "direction": "**Screen (2:37–2:52):** the BASIS loop: Intent → agents (inside Boundaries, on State) → Awareness → Steering, with Steering's arrow running back to Intent. **slide** (from the BASIS diagram canvas: board 00, the current loop, or 05, the fast and slow loops)",
+      "text": ""
     },
     {
       "id": "the-loop",
-      "section": 6,
-      "file": "08-the-loop.png",
+      "section": 8,
+      "file": "09-the-loop.png",
       "kind": "canvas",
-      "direction": "**Screen (6:36–6:50):** a simple circle diagram: plan with criteria → build → use it → add criteria → (back to build), narrowing to a point like a cone. **slide**",
+      "direction": "**Screen (6:31–6:48):** the BASIS strip, all five letters lit, then a simple circle diagram: plan with criteria → build → use it → add criteria → (back to build), narrowing to a point like a cone. **slide**",
       "text": "plan with criteria\nbuild\nuse it\nadd criteria"
     },
     {
       "id": "title-card",
-      "section": 7,
-      "file": "09-title-card.png",
+      "section": 9,
+      "file": "10-title-card.png",
       "kind": "text",
-      "direction": "**Screen:** back to the Dispatch panel, one piece Merged, one Working, one Ready. Then a title card. **built**, then **slide**",
+      "direction": "**Screen (7:11–7:51):** back to the Dispatch panel, one piece Merged, one Working, one Ready. Then a title card. **built**, then **slide**",
       "text": "Beadweaver\nDelegate more to AI without losing control of quality."
+    },
+    {
+      "id": "strip-0",
+      "section": null,
+      "file": "strip-0.png",
+      "kind": "strip",
+      "direction": null,
+      "text": "B\nA\nS\nI\nS\nBoundaries"
+    },
+    {
+      "id": "strip-1",
+      "section": null,
+      "file": "strip-1.png",
+      "kind": "strip",
+      "direction": null,
+      "text": "B\nA\nS\nI\nS\nAwareness"
+    },
+    {
+      "id": "strip-2",
+      "section": null,
+      "file": "strip-2.png",
+      "kind": "strip",
+      "direction": null,
+      "text": "B\nA\nS\nI\nS\nState"
+    },
+    {
+      "id": "strip-3",
+      "section": null,
+      "file": "strip-3.png",
+      "kind": "strip",
+      "direction": null,
+      "text": "B\nA\nS\nI\nS\nIntent"
+    },
+    {
+      "id": "strip-4",
+      "section": null,
+      "file": "strip-4.png",
+      "kind": "strip",
+      "direction": null,
+      "text": "B\nA\nS\nI\nS\nSteering"
+    },
+    {
+      "id": "strip-all",
+      "section": null,
+      "file": "strip-all.png",
+      "kind": "strip",
+      "direction": null,
+      "text": "B\nA\nS\nI\nS"
     }
   ]
 }

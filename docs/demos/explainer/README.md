@@ -64,6 +64,23 @@ refused if any is stale against script.md. `voicedBeats(dir, { source: 'voiceove
 recording itself, cut per beat by `npm run demo:align-voiceover` into `voiceover/` (gitignored),
 for listening against the narrator or if the film ever uses the author's own voice.
 
+## The takes move with the words (bw-zdzd.9)
+
+The screen takes for sections 2–5 do each step on the phrase it illustrates, not at the start
+of its beat. That means a bead's purpose lit on "each with a purpose", Sling on "We started all", Merge
+on "You're steering". Each take lists its phrases in order (`CUES` in `sections23.js` and
+`sections457.js`). `scripts/demo/explainer/cues.js` times every word of every clip: the clip's
+faster-whisper word timings (`scripts/demo/tts/words.py`), matched to the script's own words,
+cached by each clip's sha256 in [narration/words.json](narration/words.json). A re-voiced clip
+is transcribed again on the next run. The scenarios wait for each phrase
+(`src/test/demo/beatCues.ts`), and any step that reaches its phrase more than 0.5s late is
+listed in the take's `sections23.json` / `sections457.json` under `lateCues`.
+
+What cues cannot do is speed up a session: its question, its verify and the merge queue keep their
+own pace and are only started in time. So after a script edit, rerun
+`node --test scripts/demo/explainer/sections23.test.js scripts/demo/explainer/sections457.test.js`.
+Those tests fail if a phrase a take acts on is no longer spoken, or is now spoken out of order.
+
 ## For the listen (criterion 5)
 
 Play each Kokoro clip in `narration/` against the same beat of the read in `voiceover/` (rebuild

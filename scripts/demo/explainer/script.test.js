@@ -22,11 +22,11 @@ test('the explainer script names the Dale narrator\'s British voice', () => {
   assert.strictEqual(parsed().voice, 'bm_george');
 });
 
-test('the explainer script has beats in every section, 0-7, in order', () => {
+test('the explainer script has beats in every section, 0-9, in order (draft 1.3, around BASIS)', () => {
   const sections = [...new Set(parsed().beats.map((b) => b.slug))];
   assert.deepStrictEqual(sections, [
-    'cold-open', 'how-ai-work-goes', 'the-idea-work-items', 'fix-one-decide-before',
-    'fix-two-parallel-without', 'fix-three-standards-so', 'the-loop', 'close',
+    'cold-open', 'how-ai-work-goes', 'a-sane-basis-for', 'intent-decide-before-you', 'state-work-items-kept',
+    'boundaries-parallel-without-trampling', 'awareness-they-come-to', 'steering-evidence-then-judgement', 'the-loop', 'close',
   ]);
 });
 

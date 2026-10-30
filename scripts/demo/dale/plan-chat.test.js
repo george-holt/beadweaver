@@ -40,3 +40,41 @@ test('nothing is created until the answer is yes; then the beads are created onc
   assert.deepStrictEqual(r.created, ['C:/demo']);
   assert.match(r.printed(), new RegExp(`Created ${EPIC_ID} \\(epic\\)`));
 });
+
+test('planStages cuts the plan into the epic, one stage per child, then the blocks edge and the question (bw-zdzd.9)', () => {
+  const stages = chat.planStages();
+  assert.strictEqual(stages.length, 5);
+  assert.strictEqual(stages.join(''), chat.planText(), 'the stages together are the whole plan, unchanged');
+  assert.match(stages[0], /Customer value: /);
+  for (const n of [1, 2, 3]) assert.ok(stages[n].trimStart().startsWith(`${EPIC_ID}.${n} `), `stage ${n} is child ${n}`);
+  assert.ok(stages[4].trimEnd().endsWith(chat.QUESTION));
+});
+
+test('with a stage file, the chat prints a stage only once the file names it, and the question still waits for yes (bw-zdzd.9)', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-plan-stages-'));
+  const stageFile = path.join(dir, 'stage');
+  const input = new PassThrough();
+  const output = new PassThrough();
+  let printed = '';
+  output.on('data', (d) => (printed += d));
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 120));
+  try {
+    const done = chat.main('C:/demo', { input, output, create: () => {}, stageFile });
+    await tick();
+    assert.strictEqual(printed, '', 'nothing until the first stage is named');
+    fs.writeFileSync(stageFile, '1');
+    await tick();
+    assert.match(printed, /Customer value: /);
+    assert.ok(!printed.includes(`${EPIC_ID}.1 `), 'the children wait for their stages');
+    fs.writeFileSync(stageFile, '5');
+    await tick();
+    assert.ok(printed.includes(chat.QUESTION), 'naming the last stage prints everything up to it');
+    input.end();
+    await done;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

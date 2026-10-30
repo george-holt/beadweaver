@@ -6,7 +6,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { SCRIPT, slideDirections, planSlides, slideText, textArgs, frameArgs, loopCanvas, OUTPUT, CAPTION_TOP, textBottom } = require('./slides');
+const { SCRIPT, slideDirections, planSlides, slideText, textArgs, frameArgs, htmlArgs, basisLoopSlide, BASIS_LOOP_HTML, loopCanvas, OUTPUT, CAPTION_TOP, textBottom } = require('./slides');
 
 const script = () => fs.readFileSync(SCRIPT, 'utf8');
 const bySection = (n) => planSlides(script()).filter((s) => s.section === n);
@@ -17,16 +17,16 @@ test('one slide per **slide** direction in the script, in the script\'s order', 
   const markers = script().slice(script().indexOf('## 0.')).match(/\*\*slide\*\*/g).length;
   const directions = slideDirections(script());
   assert.strictEqual(directions.length, markers);
-  const plan = planSlides(script()).filter((s) => !s.variantOf);
+  const plan = planSlides(script()).filter((s) => !s.variantOf && s.kind !== 'strip');
   assert.strictEqual(plan.length, markers);
   assert.deepStrictEqual(plan.map((s) => s.section), directions.map((d) => d.section));
-  assert.deepStrictEqual(plan.map((s) => s.section), [0, 1, 1, 1, 1, 1, 4, 6, 7]);
+  assert.deepStrictEqual(plan.map((s) => s.section), [0, 1, 1, 1, 1, 1, 2, 2, 8, 9]);
   assert.deepStrictEqual(plan.slice(1, 6).map((s) => s.id), ['failure-long-conversation', 'failure-many-windows', 'terminals-zoom', 'failure-dice-roll', 'failures-together'], 'the terminals follow the many windows (George, 2026-10-28)');
   assert.strictEqual(new Set(plan.map((s) => s.file)).size, plan.length, 'each slide has its own file');
 });
 
 test('a script with a slide direction slides.js does not plan is refused, not silently skipped', () => {
-  const extra = script().replace('## 7. Close', '**Screen:** an extra slide. **slide**\n\n## 7. Close');
+  const extra = script().replace('## 9. Close', '**Screen:** an extra slide. **slide**\n\n## 9. Close');
   assert.throws(() => planSlides(extra), /slide directions/);
 });
 
@@ -94,30 +94,61 @@ test('the three failures together: each failure\'s name with its slide\'s line',
   }
 });
 
-test('the PILOT slide names the five practices', () => {
-  const text = slideText(bySection(4)[0]);
-  for (const word of ['Planning', 'Isolating', 'Logging', 'Observing', 'Triaging']) assert.ok(text.includes(word), word);
+test('BASIS builds a letter and its word at a time, in the order the narration names them (draft 1.3)', () => {
+  const words = ['Boundaries', 'Awareness', 'State', 'Intent', 'Steering'];
+  assert.deepStrictEqual(byId('basis').words, words);
+  assert.strictEqual(slideText(byId('basis')), words.flatMap((w) => [w[0], w]).join('\n'));
+  for (const lit of [1, 2, 3, 4]) {
+    const v = byId(`basis-${lit}`);
+    assert.strictEqual(v.variantOf, 'basis');
+    assert.strictEqual(slideText(v), words.slice(0, lit).flatMap((w) => [w[0], w]).join('\n'), `basis-${lit}`);
+  }
+  const misspelt = script().replace(' Intent, (beat 0.3) and Steering', ' Purpose, (beat 0.3) and Steering');
+  assert.throws(() => planSlides(misspelt), /spell BASPS/);
 });
 
-test('no slide for section 5: draft 1.2 cut the guardrails-by-phase slide and George dropped its [review] slide (bw-zdzd.7)', () => {
-  assert.deepStrictEqual(bySection(5), []);
+test("the BASIS board: George's five-questions board, its pillars the narration's, in BASIS order (bw-zdzd.9)", () => {
+  const slide = byId('basis-loop');
+  assert.strictEqual(slide.kind, 'html');
+  assert.strictEqual(slide.from, BASIS_LOOP_HTML);
+  assert.deepStrictEqual(slide.words, ['Boundaries', 'Awareness', 'State', 'Intent', 'Steering']);
+  const html = fs.readFileSync(BASIS_LOOP_HTML, 'utf8');
+  assert.match(html, /<div class="title">BASIS<\/div>/, 'titled BASIS');
+  assert.doesNotMatch(html, /<svg|marker/, 'no arrows');
+  const reordered = html.replace('<b>Boundaries</b>', '<b>X</b>').replace('<b>Awareness</b>', '<b>Boundaries</b>').replace('<b>X</b>', '<b>Awareness</b>');
+  assert.throws(() => basisLoopSlide(slide.words, reordered), /Awareness, Boundaries/);
+  const args = htmlArgs({ slide, output: 'C:/out/x.png' });
+  assert.ok(args.includes('--headless=new') && args.includes('--window-size=1920,1080') && args.includes('--screenshot=C:/out/x.png'), args.join(' '));
+  assert.ok(args.at(-1).startsWith('file:///') && args.at(-1).endsWith('footage/basis-loop.html'), args.at(-1));
+});
+
+test('the BASIS strips: one per letter with its word, and all five lit, at the top of the frame and in no section', () => {
+  const strips = planSlides(script()).filter((s) => s.kind === 'strip');
+  assert.deepStrictEqual(strips.map((s) => s.id), ['strip-0', 'strip-1', 'strip-2', 'strip-3', 'strip-4', 'strip-all']);
+  assert.ok(strips.every((s) => s.section === null));
+  assert.ok(slideText(strips[3]).endsWith('Intent'), 'strip-3 is Intent');
+  assert.ok(!slideText(strips[5]).includes('Steering'), 'all five lit, no word');
+});
+
+test('no slide for sections 3 to 7: their footage carries them, under the strip', () => {
+  for (const n of [3, 4, 5, 6, 7]) assert.deepStrictEqual(bySection(n), [], `section ${n}`);
 });
 
 test('the loop: plan, build, use it, add criteria; the tag under use it only when the script still has one', () => {
-  const [slide] = bySection(6);
+  const [slide] = bySection(8);
   const text = slideText(slide);
   for (const label of ['plan with criteria', 'build', 'use it', 'add criteria']) {
     assert.ok(text.includes(label), `missing ${label}`);
   }
   assert.ok(!text.includes('the part after merge'), 'draft 1.2 has no tag');
-  const tagged = script().replace('narrowing to a point like a cone.', 'narrowing to a point like a cone. Under "use it", a small tag: "the part after merge: next".');
-  assert.ok(slideText(planSlides(tagged).find((s) => s.section === 6)).includes('the part after merge: next'));
+  const tagged = script().replace(/narrowing to a point like a\s+cone\./,'narrowing to a point like a cone. Under "use it", a small tag: "the part after merge: next".');
+  assert.ok(slideText(planSlides(tagged).find((s) => s.section === 8)).includes('the part after merge: next'));
   const canvas = loopCanvas();
   assert.strictEqual(canvas.length, OUTPUT.width * OUTPUT.height * 3);
 });
 
 test('the title card: Beadweaver and the script\'s one line', () => {
-  const text = slideText(bySection(7)[0]);
+  const text = slideText(bySection(9)[0]);
   assert.ok(text.includes('Beadweaver'));
   assert.ok(text.includes('Delegate more to AI without losing control of quality.'));
 });

@@ -1,8 +1,9 @@
 'use strict';
 
-// The explainer film's assembly (bw-zdzd.7): the plan orders sections 0-7 from the slides and the two screen takes,
-// starts each narration clip at its beat's start, places each slide where the script directs (slides.json, bw-zdzd.3),
-// and the ffmpeg command overlays the cursor only on the takes that logged a clicks.json.
+// The explainer film's assembly (bw-zdzd.7): the plan orders sections 0-9 (draft 1.3) from the slides and the two screen
+// takes, starts each narration clip at its beat's start, places each slide where the script directs (slides.json,
+// bw-zdzd.3), lays the BASIS strip over sections 3-8, and the ffmpeg command overlays the cursor only on the takes that
+// logged a clicks.json.
 
 const test = require('node:test');
 const assert = require('node:assert');
@@ -10,47 +11,50 @@ const fs = require('node:fs');
 const path = require('node:path');
 const a = require('./assemble');
 const { parseBeats } = require('../run-narrate');
-const { CAPTION_TOP, aboveCaptions } = require('./slides');
+const { CAPTION_TOP, STRIP_HEIGHT, aboveCaptions } = require('./slides');
 
 const DEMO_DIR = path.join(__dirname, '..', '..', '..', 'docs', 'demos', 'explainer');
 const SCRIPT = fs.readFileSync(path.join(DEMO_DIR, 'script.md'), 'utf8');
 const SLIDES = JSON.parse(fs.readFileSync(path.join(DEMO_DIR, 'slides', 'slides.json'), 'utf8')).slides;
-/** The script's nineteen beats (draft 1.2, two-beat cold open) with the voiced clips' durations (narration/manifest.json at the time of writing). */
-const DURATIONS = [20.195, 24.165, 20.065, 14.005, 20.875, 8.205, 40.895, 16.95, 11.7, 4.65, 20.975, 8.775, 11.657, 18.97, 25.55, 30.54, 11.827, 18.145, 35.227];
+/** The script's eighteen beats (draft 1.3) with the voiced clips' durations (narration/manifest.json at the time of writing). */
+const DURATIONS = [17.88, 26.64, 20.335, 14.005, 21.33, 22.945, 12.615, 11.3, 11.86, 18.32, 14.175, 17.065, 10.82, 9.93, 15.18, 16.485, 13.202, 18.275];
 const beats = () => parseBeats(SCRIPT).beats.map((b, i) => ({ ...b, file: `${String(b.index).padStart(2, '0')}-${b.slug}.wav`, duration: DURATIONS[i] }));
+const MARKS_23 = { plan: 0, read: 12, state: 25 };
+const MARKS_457 = { sling: 0, trust: 20, aware: 25, ask: 40, verify: 55, decide: 75, close: 95 };
 const TAKES = {
   [a.LONG_CONVERSATION]: { duration: 23.167, cursor: false },
-  sections23: { duration: 80, width: 3840, height: 2100, cursor: true },
-  sections457: { duration: 200, width: 3840, height: 2100, cursor: true },
+  sections23: { duration: 80, width: 3840, height: 2100, cursor: true, marks: MARKS_23 },
+  sections457: { duration: 200, width: 3840, height: 2100, cursor: true, marks: MARKS_457 },
 };
 /** A 3x3 grid of 1280x696 cells in a 3840x2088 take, column by column, as panes.json logs it. */
 const CELLS = [0, 1, 2].flatMap((c) => [0, 1, 2].map((r) => ({ x: c * 1280, y: r * 696, w: 1280, h: 696 })));
 const TERMINALS = { file: 'terminals.mp4', width: 3840, height: 2088, views: a.zoomViews(CELLS, { width: 3840, height: 2088 }) };
-const MARKS_457 ={ sling: 2, pilot: 22, ask: 32, verify: 50, decide: 70, guard: 100, use: 132, close: 152 };
 const plan = (takes = TAKES) => a.planFilm({ beats: beats(), takes, slides: SLIDES });
 const filterOf = (args) => args[args.indexOf('-filter_complex') + 1];
 const LONG = { file: 'long-conversation.mp4', width: 3840, height: 2088 };
-const ARGS = (p, inputs) =>
+const SCREEN = { terminals: TERMINALS, sections23: { file: 's23.mp4', width: 3840, height: 2100 }, sections457: { file: 's457.mp4', width: 3840, height: 2100 } };
+const ARGS = (p, inputs = SCREEN) =>
   a.filmArgs({ plan: p, inputs: { [a.LONG_CONVERSATION]: LONG, ...inputs }, slidesDir: 'slides', slideFiles: Object.fromEntries(SLIDES.map((s) => [s.id, s.file])), narrationDir: 'narration', srt: 'take/film-work/captions.srt', out: 'take/film.mp4' });
+const near = (x, y) => Math.abs(x - y) < 1e-6;
 
-test('the plan runs sections 0 to 7 in order, back to back, then the title card', () => {
+test('the plan runs sections 0 to 9 in order, back to back, then the title card', () => {
   const p = plan();
   const sections = p.segments.map((s) => s.section);
-  assert.deepStrictEqual([...new Set(sections)], [0, 1, 2, 3, 4, 5, 6, 7]);
+  assert.deepStrictEqual([...new Set(sections)], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
   assert.deepStrictEqual(sections, [...sections].sort((x, y) => x - y), 'never back to an earlier section');
   let t = 0;
   for (const s of p.segments) {
-    assert.ok(Math.abs(s.start - t) < 1e-9, `segment for beat ${s.beat} starts where the last ended`);
+    assert.ok(near(s.start, t), `segment for beat ${s.beat} starts where the last ended`);
     t += s.duration;
   }
-  assert.ok(Math.abs(p.title.start - t) < 1e-9);
+  assert.ok(near(p.title.start, t));
   assert.strictEqual(p.title.slide, 'title-card');
-  assert.ok(Math.abs(p.duration - (t + p.title.duration)) < 1e-9);
+  assert.ok(near(p.duration, t + p.title.duration));
 });
 
 test("each narration clip starts at its beat's start and ends inside its beat", () => {
   const p = plan();
-  assert.strictEqual(p.clips.length, 19);
+  assert.strictEqual(p.clips.length, 18);
   p.clips.forEach((c) => {
     const parts = p.segments.filter((s) => s.beat === c.beat);
     const begin = parts[0].start;
@@ -60,28 +64,44 @@ test("each narration clip starts at its beat's start and ends inside its beat", 
   });
 });
 
-test('each slide is shown once, in the order and section the script directs', () => {
+test('each slide is shown once, in the order and section the script directs; the strips are no slide of their own', () => {
   const p = plan();
-  const shown = [...p.segments.filter((s) => s.slide && !s.recall).map((s) => ({ id: s.slide, section: s.section })), { id: p.title.slide, section: 7 }];
-  assert.deepStrictEqual(shown, SLIDES.map((s) => ({ id: s.id, section: s.section })));
-  const byBeat = Object.fromEntries(p.segments.filter((s) => s.slide && !s.recall).map((s) => [s.slide, s.beat]));
+  const shown = [...p.segments.filter((s) => s.slide && !s.recall && !s.variant).map((s) => ({ id: s.slide, section: s.section })), { id: p.title.slide, section: 9 }];
+  // Section 1's three failures together lost their narration (George, 2026-10-29): the slide opens BASIS instead.
+  const directed = SLIDES.filter((s) => !s.variantOf && s.kind !== 'strip').map((s) => ({ id: s.id, section: s.id === 'failures-together' ? 2 : s.section }));
+  assert.deepStrictEqual(shown, directed);
+  const byBeat = Object.fromEntries(p.segments.filter((s) => s.slide && !s.recall && !s.variant).map((s) => [s.slide, s.beat]));
   assert.deepStrictEqual(
     [byBeat['failure-long-conversation'], byBeat['failure-many-windows'], byBeat['failure-dice-roll'], byBeat['failures-together']],
     [2, 3, 5, 6],
-    "section 1's failures, one slide each",
+    "section 1's failures, one slide each, the three together opening BASIS",
   );
   assert.deepStrictEqual([byBeat['opening-title'], byBeat['terminals-zoom']], [1, 4], 'the cold open is the title card; the terminals follow the many windows');
-  assert.strictEqual(byBeat['the-loop'], 17, "section 6's first beat");
-  assert.ok(!p.segments.some((s) => s.slide === 'guardrails-by-phase'), 'draft 1.2 has no guardrails slide');
+  assert.deepStrictEqual([byBeat.basis, byBeat['basis-loop'], byBeat['the-loop']], [6, 7, 17], 'BASIS and its loop in section 2; the narrowing loop opens section 8');
+  assert.ok(!p.segments.some((s) => s.slide === 'pilot'), 'draft 1.3 has no PILOT slide');
 });
 
-test('each fix opens on two seconds of the failure it answers, then its footage', () => {
+test('BASIS: the three failures held until the first pillar is named, then a letter and its word on each name', () => {
+  const p = plan();
+  const b = beats()[5];
+  const parts = p.segments.filter((s) => s.beat === 6);
+  assert.deepStrictEqual(parts.map((s) => s.slide), ['failures-together', 'basis-1', 'basis-2', 'basis-3', 'basis-4', 'basis']);
+  assert.ok(!parts[0].variant && parts.slice(1, 5).every((s) => s.variant), "the three together's own showing, then the word's variants");
+  assert.strictEqual(parts[0].section, 2, 'carried into BASIS');
+  const on = ['Boundaries,', 'Awareness,', 'State,', 'Intent,', 'and Steering.'];
+  on.forEach((phrase, k) => assert.ok(near(parts[k + 1].start - parts[0].start, a.phraseAt(b.text, b.duration, phrase)), `${parts[k + 1].slide} on "${phrase}"`));
+  assert.ok(near(parts.at(-1).start + parts.at(-1).duration - parts[0].start, b.duration + a.TAIL), 'the whole word to the end of the beat');
+});
+
+test('each pillar opens on two seconds of what it answers, then its footage', () => {
   const p = plan();
   const recalls = p.segments.filter((s) => s.recall).map((s) => [s.beat, s.section, s.slide, s.duration]);
   assert.deepStrictEqual(recalls, [
     [8, 3, 'failure-long-conversation', 2],
-    [11, 4, 'failure-many-windows', 2],
-    [14, 5, 'failure-dice-roll', 2],
+    [10, 4, 'failure-many-windows', 2],
+    [11, 5, 'failure-many-windows', 2],
+    [13, 6, 'terminals-zoom', 2],
+    [15, 7, 'failure-dice-roll', 2],
   ]);
   for (const [beat] of recalls) {
     const [recall, footage] = p.segments.filter((s) => s.beat === beat);
@@ -89,20 +109,34 @@ test('each fix opens on two seconds of the failure it answers, then its footage'
     assert.strictEqual(footage.start, recall.start + 2);
     assert.strictEqual(p.clips.find((c) => c.beat === beat).start, recall.start, 'the narration starts with the recall');
   }
+  const terminals = p.segments.find((s) => s.recall && s.slide === 'terminals-zoom');
+  assert.ok(terminals.zoom.four < 0 && terminals.zoom.eight < 0, 'all eight from its first frame, as the zoom left them');
+});
+
+test('the BASIS strip runs along the top of sections 3 to 8, its letter lit, the picture scaled down beneath it', () => {
+  const p = plan();
+  for (const s of p.segments) {
+    const want = { 3: 'strip-3', 4: 'strip-2', 5: 'strip-0', 6: 'strip-1', 7: 'strip-4', 8: 'strip-all' }[s.section];
+    assert.strictEqual(s.strip, want, `beat ${s.beat} in section ${s.section}`);
+  }
+  const filter = filterOf(ARGS(p));
+  const i = p.segments.findIndex((s) => s.strip);
+  assert.ok(filter.includes(`[q${i}]scale=-2:${1080 - STRIP_HEIGHT},setsar=1,pad=1920:1080:(ow-iw)/2:${STRIP_HEIGHT}:`), 'beneath the strip');
+  assert.ok(filter.includes(`[r${i}][strip${i}]overlay=0:0:shortest=1,format=yuv420p[s${i}]`), 'the strip over it');
+  assert.strictEqual(filter.match(/\]overlay=0:0:shortest=1,format=yuv420p\[s\d+\]/g).length, p.segments.filter((s) => s.strip).length);
 });
 
 test('the takes are filmed to the narration: each beat held for its clip and the tail, less a recall before it', () => {
   const holds = a.footageHolds(beats());
-  const near = (x, y) => Math.abs(x - y) < 0.01;
-  assert.deepStrictEqual(Object.keys(holds.sections23), ['idea', 'plan', 'read', 'confirm']);
-  assert.deepStrictEqual(Object.keys(holds.sections457), ['sling', 'pilot', 'ask', 'verify', 'decide', 'guard', 'use', 'close']);
-  assert.ok(near(holds.sections23.idea, 40.895 + a.TAIL), `idea ${holds.sections23.idea}`);
-  assert.ok(near(holds.sections23.plan, 16.95 + a.TAIL - a.RECALL_SECONDS), `plan ${holds.sections23.plan}`);
-  assert.ok(near(holds.sections457.verify, 18.97 + a.TAIL - a.RECALL_SECONDS), `verify ${holds.sections457.verify}`);
-  assert.ok(near(holds.sections457.use, 18.145 + a.TAIL), `use ${holds.sections457.use}`);
+  assert.deepStrictEqual(Object.keys(holds.sections23), ['plan', 'read', 'state'], 'filmed in the order the film shows them');
+  assert.deepStrictEqual(Object.keys(holds.sections457), ['sling', 'trust', 'aware', 'ask', 'verify', 'decide', 'close']);
+  assert.ok(near(holds.sections23.plan, 11.3 + a.TAIL - a.RECALL_SECONDS), `plan ${holds.sections23.plan}`);
+  assert.ok(near(holds.sections23.state, 18.32 + a.TAIL - a.RECALL_SECONDS), `state ${holds.sections23.state}`);
+  assert.ok(near(holds.sections457.trust, 17.065 + a.TAIL), `trust ${holds.sections457.trust}`);
+  assert.ok(near(holds.sections457.aware, 10.82 + a.TAIL - a.RECALL_SECONDS), `aware ${holds.sections457.aware}`);
   // Filmed to those holds, every beat's footage is as long as its narration needs: no beat holds a frozen frame.
-  const filmed = plan({ ...TAKES, sections23: { ...TAKES.sections23, duration: 1e9 }, sections457: { ...TAKES.sections457, duration: 1e9 } });
-  for (const s of filmed.segments.filter((x) => x.take)) assert.ok(s.hold < 1e-6, `beat ${s.beat} holds ${s.hold}s`);
+  const filmed = plan({ ...TAKES, sections23: { duration: 1e9, cursor: true }, sections457: { duration: 1e9, cursor: true } });
+  for (const s of filmed.segments.filter((x) => x.take && x.take !== a.LONG_CONVERSATION)) assert.ok(s.hold < 1e-6, `beat ${s.beat} holds ${s.hold}s`);
 });
 
 test('the cold open is the title card; the terminals zoom out on "Four" and "Eight" right after the many windows', () => {
@@ -112,15 +146,15 @@ test('the cold open is the title card; the terminals zoom out on "Four" and "Eig
   const [zoom] = p.segments.filter((s) => s.beat === 4);
   assert.deepStrictEqual([zoom.slide, zoom.section], ['terminals-zoom', 1]);
   assert.strictEqual(p.segments.find((s) => s.beat === 3).slide, 'failure-many-windows', 'after the many windows');
-  assert.ok(Math.abs(zoom.duration - (14.005 + a.TAIL)) < 1e-9, 'as long as its clip and the tail');
+  assert.ok(near(zoom.duration, 14.005 + a.TAIL), 'as long as its clip and the tail');
   // "One terminal. Adorable. (beat) Four: ... (beat) Eight. ...": Four after the first part and its pause, Eight later.
   assert.ok(zoom.zoom.four > 1.5 && zoom.zoom.four < zoom.zoom.eight && zoom.zoom.eight < zoom.duration, JSON.stringify(zoom.zoom));
   assert.throws(() => a.zoomSteps('One terminal. (beat) Many.', 5), /Four.*Eight/);
-  const args = ARGS(p, { terminals: TERMINALS, sections23: { file: 's23.mp4', width: 3840, height: 2100 }, sections457: { file: 's457.mp4', width: 3840, height: 2100 } });
-  assert.strictEqual(args.filter((x, i) => x === '-i' && args[i + 1] === 'terminals.mp4').length, 1, 'the eight-session take, once');
+  const args = ARGS(p);
+  assert.strictEqual(args.filter((x, i) => x === '-i' && args[i + 1] === 'terminals.mp4').length, 2, 'the eight-session take, for the zoom and for its recall in Awareness');
   const filter = filterOf(args);
   assert.match(filter, /zoompan=z='exp\(/);
-  assert.ok(filter.includes(`clip(((in/30)-${zoom.zoom.four.toFixed(3)})`) && filter.includes(`clip(((in/30)-${zoom.zoom.eight.toFixed(3)})`), 'the steps land on Four and Eight');
+  assert.ok(filter.includes(`clip(((in/30)-(${zoom.zoom.four.toFixed(3)}))`) && filter.includes(`clip(((in/30)-(${zoom.zoom.eight.toFixed(3)}))`), 'the steps land on Four and Eight');
   assert.ok(filter.includes(aboveCaptions()), 'fitted above the captions, like the slides');
 });
 
@@ -143,22 +177,22 @@ test('the long conversation: the study slide for at least ten seconds, then Geor
   const p = plan();
   const [slide, video] = p.segments.filter((s) => s.beat === 2);
   assert.strictEqual(slide.slide, 'failure-long-conversation');
-  const recognise = a.phraseAt(beats()[1].text, DURATIONS[1], "You'll recognise how");
+  const recognize = a.phraseAt(beats()[1].text, DURATIONS[1], 'This may sound familiar');
   assert.ok(slide.duration >= 10, `the study's figures on screen for ${slide.duration}s`);
-  assert.strictEqual(slide.duration, recognise, 'until "You\'ll recognise how"');
-  assert.ok(beats()[1].text.indexOf('twenty percent faster') < beats()[1].text.indexOf("You'll recognise how"), 'the figures are read before the cut');
+  assert.strictEqual(slide.duration, recognize, 'until "This may sound familiar"');
+  assert.ok(beats()[1].text.indexOf('twenty percent faster') < beats()[1].text.indexOf('This may sound familiar'), 'the figures are read before the cut');
   assert.deepStrictEqual([video.take, video.from, video.to, video.hold, video.volume], [a.LONG_CONVERSATION, 0, 23.167, 0, 0.25], 'whole, at a quarter volume (George: half was still too loud)');
-  assert.ok(Math.abs(video.duration - 23.167) < 1e-9 && video.start === slide.start + slide.duration);
+  assert.ok(near(video.duration, 23.167) && video.start === slide.start + slide.duration);
   assert.ok(slide.duration + video.duration > DURATIONS[1] + a.TAIL, 'longer than the narration: the recording plays out');
   const next = p.segments.find((s) => s.beat === 3);
-  assert.ok(Math.abs(next.start - (video.start + video.duration)) < 1e-9, 'the second failure follows when the recording ends');
+  assert.ok(near(next.start, video.start + video.duration), 'the second failure follows when the recording ends');
   assert.strictEqual(p.clips.find((c) => c.beat === 3).start, next.start);
 });
 
 test("the recording's own sound is mixed at a quarter volume over its stretch of the film, under the narration", () => {
   const p = plan();
   const video = p.segments.find((s) => s.take === a.LONG_CONVERSATION);
-  const args = ARGS(p, { terminals: TERMINALS, sections23: { file: 's23.mp4', width: 3840, height: 2100 }, sections457: { file: 's457.mp4', width: 3840, height: 2100 } });
+  const args = ARGS(p);
   const at = args.flatMap((x, i) => (x === '-i' ? [args[i + 1]] : [])).indexOf('long-conversation.mp4');
   const filter = filterOf(args);
   assert.ok(filter.includes(`[${at}:a]atrim=start=0:end=23.167,asetpts=PTS-STARTPTS,volume=0.25`), filter.slice(0, 400));
@@ -171,52 +205,36 @@ test('the dice roll: the narration over the first Mona Lisa, a second for "roll 
   const p = plan();
   const [first, reroll] = p.segments.filter((s) => s.beat === 5);
   assert.strictEqual(first.slide, 'failure-dice-roll');
-  assert.ok(Math.abs(first.duration - (DURATIONS[4] + 1)) < 1e-9, 'the clip and a second after it');
+  assert.ok(near(first.duration, DURATIONS[4] + 1), 'the clip and a second after it');
   assert.deepStrictEqual([reroll.slide, reroll.variant, reroll.duration], ['failure-dice-roll-reroll', true, 3]);
   assert.ok(beats()[4].text.trimEnd().endsWith('and hope.'), 'the last line before the reroll');
-  assert.ok(Math.abs(p.segments.find((s) => s.beat === 6).start - (reroll.start + 3)) < 1e-9, 'then the three together');
-  const args = ARGS(p, { terminals: TERMINALS, sections23: { file: 's23.mp4', width: 3840, height: 2100 }, sections457: { file: 's457.mp4', width: 3840, height: 2100 } });
+  assert.ok(near(p.segments.find((s) => s.beat === 6).start, reroll.start + 3), 'then BASIS, on the three together');
   const reroller = SLIDES.find((s) => s.id === 'failure-dice-roll-reroll');
-  assert.ok(args.includes(`slides/${reroller.file}`), 'drawn from its own still');
-});
-
-test('PILOT lights up over the Dispatch panel', () => {
-  const p = plan();
-  const pilot = p.segments.find((s) => s.slide === 'pilot');
-  assert.strictEqual(pilot.take, 'sections457', 'the slide is over the take, not instead of it');
-  assert.strictEqual(pilot.over, true);
+  assert.ok(ARGS(p).includes(`slides/${reroller.file}`), 'drawn from its own still');
 });
 
 test("the takes' beats are cut where the take logged each beat, else at the holds it was filmed to", () => {
   const holds = a.footageHolds(beats()).sections23;
-  const scripted = plan({ ...TAKES, sections23: { ...TAKES.sections23, duration: 1e9 } }).segments.filter((s) => s.take === 'sections23');
+  const scripted = plan({ ...TAKES, sections23: { duration: 1e9, cursor: true } }).segments.filter((s) => s.take === 'sections23');
   let t = 0;
-  assert.deepStrictEqual(
-    scripted.map((s) => [s.from, s.to]),
-    Object.values(holds).map((h) => [t, (t += h)]),
-    'laid end to end',
-  );
-  const marked = plan({ ...TAKES, sections457: { ...TAKES.sections457, marks: MARKS_457 } });
-  assert.deepStrictEqual(
-    marked.segments.filter((s) => s.take === 'sections457').map((s) => [s.from, s.to]),
-    [[2, 22], [22, 32], [32, 50], [50, 70], [70, 100], [100, 132], [132, 152], [152, 152 + a.footageHolds(beats()).sections457.close]],
-  );
+  assert.deepStrictEqual(scripted.map((s) => [s.from, s.to]), Object.values(holds).map((h) => [t, (t += h)]), 'laid end to end');
+  const cut = plan().segments.filter((s) => s.take === 'sections457').map((s) => [s.beat, s.from, s.to]);
+  assert.deepStrictEqual(cut, [[11, 0, 20], [12, 20, 25], [13, 25, 40], [14, 40, 55], [15, 55, 75], [16, 75, 95], [18, 95, 95 + a.footageHolds(beats()).sections457.close]]);
 });
 
 test("a take's last beat stops at its hold, never on the window closing after it", () => {
-  const p = plan({ ...TAKES, sections457: { ...TAKES.sections457, duration: 260, marks: MARKS_457 } });
-  const close = p.segments.find((s) => s.take === 'sections457' && s.beat === 19);
-  assert.ok(Math.abs(close.to - close.from - a.footageHolds(beats()).sections457.close) < 1e-9, `${close.from}-${close.to}, not to the take's end at 260s`);
+  const p = plan({ ...TAKES, sections457: { ...TAKES.sections457, duration: 260 } });
+  const close = p.segments.find((s) => s.take === 'sections457' && s.beat === 18);
+  assert.ok(near(close.to - close.from, a.footageHolds(beats()).sections457.close), `${close.from}-${close.to}, not to the take's end at 260s`);
 });
 
-test("a beat whose clip outlasts its footage holds the last frame; a slide lasts its clip and the tail", () => {
-  const p = plan({ ...TAKES, sections23: { ...TAKES.sections23, marks: { idea: 0, plan: 30, read: 40, confirm: 50 } } });
-  const idea = p.segments.find((s) => s.beat === 7); // 30s of take, a 40.895s clip
-  assert.ok(Math.abs(idea.hold - (40.895 + a.TAIL - 30)) < 1e-9, `hold ${idea.hold}`);
-  const together = p.segments.find((s) => s.slide === 'failures-together');
-  assert.ok(Math.abs(together.duration - (8.205 + a.TAIL)) < 1e-9);
-  const long = plan({ ...TAKES, sections23: { ...TAKES.sections23, marks: { idea: 0, plan: 60, read: 100, confirm: 140 }, duration: 160 } });
-  assert.strictEqual(long.segments.find((s) => s.beat === 7).hold, 0, 'footage longer than its clip is shown as is');
+test('a beat whose clip outlasts its footage holds the last frame; a slide lasts its clip and the tail', () => {
+  const p = plan();
+  const trust = p.segments.find((s) => s.beat === 12); // 5s of take, a 17.065s clip
+  assert.ok(near(trust.hold, 17.065 + a.TAIL - 5), `hold ${trust.hold}`);
+  const loop = p.segments.find((s) => s.slide === 'basis-loop');
+  assert.ok(near(loop.duration, 12.615 + a.TAIL));
+  assert.strictEqual(p.segments.find((s) => s.beat === 16).hold, 0, 'footage longer than its clip is shown as is');
 });
 
 test('the ffmpeg command overlays the cursor only on the takes that have a clicks.json', () => {
@@ -236,31 +254,23 @@ test('the ffmpeg command overlays the cursor only on the takes that have a click
   assert.ok(cursors[0].startsWith('[sections23_fit]'));
   assert.ok(filter.includes(`concat=n=${p.segments.length + 1}:v=1:a=0`), 'every segment and the title card');
   assert.ok(filter.includes("subtitles=filename='take/film-work/captions.srt'"), 'captions burned in');
-  // Every slide is an input but the zoom's poster: the zoom is made from the terminals take itself.
+  // Every slide and strip is an input but the zoom's poster: the zoom is made from the terminals take itself.
   for (const s of SLIDES.filter((x) => x.id !== 'terminals-zoom')) assert.ok(inputs.includes(`slides/${s.file}`), `${s.file} is an input`);
   assert.strictEqual(args.at(-1), 'take/film.mp4');
 });
 
 test("the ffmpeg command delays each clip to its beat's start and trims the mix to the picture", () => {
   const p = plan();
-  const args = ARGS(p, {
-    terminals: TERMINALS,
-    sections23: { file: 's23.mp4', width: 3840, height: 2100 },
-    sections457: { file: 's457.mp4', width: 3840, height: 2100 },
-  });
-  const filter = filterOf(args);
+  const filter = filterOf(ARGS(p));
   for (const c of p.clips) assert.ok(filter.includes(`adelay=${Math.round(c.start * 1000)}:all=1`), `${c.file} at its beat`);
-  assert.ok(filter.includes('amix=inputs=20'), "19 narration clips and the long conversation's own sound");
+  assert.ok(filter.includes('amix=inputs=19'), "18 narration clips and the long conversation's own sound");
   assert.ok(!filter.includes('eof_action=pass'), 'no clicks.json, no cursor');
+  const args = ARGS(p);
   assert.strictEqual(args[args.lastIndexOf('-t') + 1], String(p.duration), "the output's length, after each still's own -t");
 });
 
 test('captions are burned in only: no subtitle stream in film.mp4, and the band they take is kept clear on every slide', () => {
-  const args = ARGS(plan(), {
-    terminals: TERMINALS,
-    sections23: { file: 's23.mp4', width: 3840, height: 2100 },
-    sections457: { file: 's457.mp4', width: 3840, height: 2100 },
-  });
+  const args = ARGS(plan());
   assert.ok(args.includes('-sn'), 'no subtitle stream');
   assert.ok(!args.some((x) => x.startsWith('-c:s')), 'no subtitle codec');
   assert.deepStrictEqual(args.flatMap((x, i) => (x === '-map' ? [args[i + 1]] : [])), ['[v]', '[a]']);
@@ -268,8 +278,26 @@ test('captions are burned in only: no subtitle stream in film.mp4, and the band 
 });
 
 test('the plan refuses marks that leave a beat with no footage, a missing beat and a slide out of its section', () => {
-  assert.throws(() => plan({ ...TAKES, sections457: { ...TAKES.sections457, marks: { ...MARKS_457, ask: 20, pilot: 30 } } }), /sections457.*pilot/);
-  assert.throws(() => a.planFilm({ beats: beats().slice(0, 18), takes: TAKES, slides: SLIDES }), /19 narration beats/);
+  assert.throws(() => plan({ ...TAKES, sections457: { ...TAKES.sections457, marks: { ...MARKS_457, close: 250 } } }), /sections457.*close/);
+  assert.throws(() => a.planFilm({ beats: beats().slice(0, 17), takes: TAKES, slides: SLIDES }), /18 narration beats/);
   const moved = SLIDES.map((s) => (s.id === 'the-loop' ? { ...s, section: 5 } : s));
-  assert.throws(() => a.planFilm({ beats: beats(), takes: TAKES, slides: moved }), /the-loop.*section 5.*section 6/);
+  assert.throws(() => a.planFilm({ beats: beats(), takes: TAKES, slides: moved }), /the-loop.*section 5.*section 8/);
+});
+
+test('the first beads running: the Sling footage pushes in on the Dispatch graph after the second Sling, then eases out', () => {
+  const p = plan();
+  const sling = p.segments.find((s) => s.take === 'sections457' && s.beat === 11);
+  assert.deepStrictEqual(sling.pushIn, { z: 2.5, cx: 1206, cy: 534, at: 7 }, '7s into a take whose Sling beat starts at 0');
+  assert.ok(!p.segments.some((s) => s.pushIn && s !== sling), 'only there');
+  const filter = filterOf(ARGS(p));
+  const i = p.segments.indexOf(sling);
+  assert.ok(!filter.includes(`[sections457_${i}]`), 'not cut from the fitted copy');
+  const chain = filter.split(';').find((c) => c.includes(`[s${i}]`) || c.includes(`[q${i}]`));
+  assert.ok(chain.includes(",zoompan=z='1+1.5*") && chain.includes('-(7.000)') && chain.includes(`-(${(sling.duration - a.ZOOM.ease).toFixed(3)})`), chain);
+  assert.ok(chain.includes('pad=3840:2160:0:30:color=black'), `from the take at its recorded 3840x2100, on its 16:9 canvas: ${chain}`);
+  assert.ok(chain.includes(`(${960 * 2}+(${(1206 - 960) * 2})*`), 'the centre at the recorded scale');
+  const args = ARGS(p);
+  assert.strictEqual(args.filter((x, k) => x === '-i' && args[k + 1] === 's457.mp4').length, 2, 'the take twice: fitted, and at full size for the push-in');
+  assert.deepStrictEqual(a.canvasOf(3840, 2088), { width: 3840, height: 2160, top: 36, left: 0 });
+  assert.match(a.pushIn({ z: 2, cx: 960, cy: 540, at: 1, duration: 5 }), /max\(0,min\(iw-iw\/zoom,/, 'kept inside the frame');
 });
