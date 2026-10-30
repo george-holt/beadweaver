@@ -116,7 +116,8 @@ export class FakeRepo implements BatchContractWorld {
       return { ok: true, commit, ...(kitCommit === undefined ? {} : { kitCommit }) };
     },
 
-    isOnMain: async (commit) => this.ancestors(this.main).has(commit),
+    // Origin's main, as the adapter reads it after a fetch (bw-qnwx): local main may lag behind it.
+    isOnMain: async (commit) => this.ancestors(this.origin).has(commit),
 
     worktreeDirty: async (dir) => {
       const w = this.worktrees.get(dir);
@@ -139,7 +140,7 @@ export class FakeRepo implements BatchContractWorld {
       if (tip === undefined) {
         return undefined;
       }
-      return this.ancestors(this.main).has(tip) ? tip : undefined;
+      return this.ancestors(this.origin).has(tip) ? tip : undefined;
     },
 
     removeWorktree: async (dir) => {
@@ -218,7 +219,7 @@ export class FakeRepo implements BatchContractWorld {
     },
 
     findCommitsByMessage: async (subject) =>
-      [...this.ancestors(this.main)]
+      [...this.ancestors(this.origin)] // origin's main, as the adapter reads it after a fetch (bw-qnwx)
         .filter((sha) => this.get(sha).message.split('\n')[0] === subject)
         .sort((a, b) => (a < b ? 1 : a > b ? -1 : 0)), // shas are serial, zero-padded: lexicographic descending is newest first
 
@@ -424,20 +425,25 @@ export class FakeRepo implements BatchContractWorld {
   makeVerifyLog = (id: string): void => void this.verifyLogs.add(id);
   verifyLogExists = (id: string): boolean => this.verifyLogs.has(id);
   /**
-   * Test-only (bw-ftbk, not part of ContractWorld): fast-forwards main AND origin straight to
-   * `branch`'s own tip commit -- the one merge shape `land()` cannot produce (it always squashes
-   * onto a NEW commit, so a squashed branch's tip is never literally main's). Lets a test put the
-   * fake in the one state `branchMergedTip` exists to recognise: a bead with no commits of its own,
-   * or one fast-forward-merged outside the queue, whose branch tip IS main.
+   * Fast-forwards main AND origin straight to `branch`'s own tip commit (bw-ftbk; in ContractWorld since bw-qnwx) --
+   * the one merge shape `land()` cannot produce (it always squashes onto a NEW commit, so a squashed branch's tip is
+   * never literally main's). Puts the fake in the one state `branchMergedTip` exists to recognise: a bead with no
+   * commits of its own, or one fast-forward-merged outside the queue, whose branch tip IS main.
    */
   fastForwardMain = (branch: string): void => {
+    this.main = this.tipOf(branch, 'fastForwardMain');
+    this.origin = this.main;
+  };
+  fastForwardOrigin = (branch: string): void => {
+    this.origin = this.tipOf(branch, 'fastForwardOrigin');
+  };
+  private tipOf(branch: string, caller: string): string {
     const tip = this.branches.get(branch);
     if (tip === undefined) {
-      throw new Error(`fastForwardMain: unknown branch ${branch}`);
+      throw new Error(`${caller}: unknown branch ${branch}`);
     }
-    this.main = tip;
-    this.origin = tip;
-  };
+    return tip;
+  }
   failsIfPresent = (file: string): string => `absent:${file}`;
   /** Wraps the current runner: the probe's own command records the env it ran with and passes; anything else goes through. */
   envProbe = (name: string): { command: string; seen(): string | undefined } => {

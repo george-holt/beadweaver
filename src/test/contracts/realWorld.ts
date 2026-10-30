@@ -129,6 +129,11 @@ export function realWorld(): BatchContractWorld {
       git(side, 'push', '-q', 'origin', 'main');
       return sha;
     },
+    fastForwardMain(branch) {
+      git(repo, 'merge', '-q', '--ff-only', branch);
+      git(repo, 'push', '-q', 'origin', 'main');
+    },
+    fastForwardOrigin: (branch) => void git(repo, 'push', '-q', 'origin', `${branch}:main`),
     breakOrigin() {
       git(repo, 'remote', 'set-url', 'origin', path.join(root, 'no-such-origin.git'));
     },

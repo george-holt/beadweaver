@@ -23,6 +23,13 @@ export interface ContractWorld {
   commitMain(file: string, content?: string): string;
   /** A new commit on origin's main only, local main left behind (another push reaching origin first). */
   advanceOrigin(file: string, content?: string): string;
+  /**
+   * main, local and origin, fast-forwarded to `branch`'s own tip (bw-qnwx): the merge shape `land` never produces (it
+   * always squashes onto a new commit), and the one `branchMergedTip` exists to recognise.
+   */
+  fastForwardMain(branch: string): void;
+  /** origin's main alone fast-forwarded to `branch`'s tip, local main left behind (bw-qnwx): someone else's merge. */
+  fastForwardOrigin(branch: string): void;
   /** From now on, fetching origin fails (e.g. unreachable). */
   breakOrigin(): void;
   mainSha(): string;

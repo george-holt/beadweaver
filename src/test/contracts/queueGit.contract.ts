@@ -219,6 +219,15 @@ export const queueGitScenarios: ContractScenario[] = [
     },
   },
   {
+    title: 'findCommitsByMessage searches origin\'s main: a commit pushed there by someone else is found, local main behind (bw-qnwx)',
+    run: async (w) => {
+      const localBefore = w.mainSha();
+      const theirs = w.advanceOrigin('elsewhere.txt');
+      assert.strictEqual(w.mainSha(), localBefore, 'local main left behind');
+      assert.deepStrictEqual(await w.git.findCommitsByMessage('add elsewhere.txt'), [theirs]);
+    },
+  },
+  {
     title: 'removeBranch deletes the branch locally and on origin, and absent branches are fine',
     run: async (w) => {
       const { branch, dir } = w.makeBead('bw-b', 'b.txt');
@@ -340,6 +349,117 @@ export const queueGitScenarios: ContractScenario[] = [
       assert.strictEqual(await w.git.mainSha(), w.originMainSha());
       const advanced = w.advanceOrigin('baseline.txt');
       assert.strictEqual(await w.git.mainSha(), advanced);
+    },
+  },
+  // The cleanup pre-filter (bw-ftbk), held to real git since bw-qnwx: mergeQueue.ts's reconciler removes a closed
+  // bead's worktree and branch on what these say.
+  {
+    title: 'worktreeExists: true for a bead\'s worktree, false once removed, for an orphaned folder and for a folder never made (bw-qnwx)',
+    run: async (w) => {
+      const { dir } = w.makeBead('bw-e', 'e.txt');
+      assert.strictEqual(await w.git.worktreeExists(dir), true);
+      await w.git.removeWorktree(dir);
+      assert.strictEqual(await w.git.worktreeExists(dir), false);
+      const orphaned = w.makeBead('bw-g', 'g.txt');
+      w.orphan(orphaned.dir);
+      assert.strictEqual(w.folderExists(orphaned.dir), true);
+      assert.strictEqual(await w.git.worktreeExists(orphaned.dir), false, 'git forgot it: only files are left');
+      assert.strictEqual(await w.git.worktreeExists(`${dir}-never-made`), false);
+    },
+  },
+  {
+    title: 'branchExists: true for a local bead branch, false once removed, for one never made and for a prefix of one (bw-qnwx)',
+    run: async (w) => {
+      const { branch, dir } = w.makeBead('bw-e', 'e.txt');
+      assert.strictEqual(await w.git.branchExists(branch), true);
+      assert.strictEqual(await w.git.branchExists('bead'), false);
+      assert.strictEqual(await w.git.branchExists('bead/bw-'), false);
+      assert.strictEqual(await w.git.branchExists('bead/never-existed'), false);
+      await w.git.removeWorktree(dir);
+      await w.git.removeBranch(branch);
+      assert.strictEqual(await w.git.branchExists(branch), false);
+    },
+  },
+  {
+    title: 'branchMergedTip: undefined for a branch that does not exist, never made or removed (bw-qnwx)',
+    run: async (w) => {
+      assert.strictEqual(await w.git.branchMergedTip('bead/never-existed'), undefined);
+      const { branch, dir } = w.makeBead('bw-t', 't.txt');
+      w.fastForwardMain(branch);
+      assert.strictEqual(await w.git.branchMergedTip(branch), w.branchTip(branch));
+      await w.git.removeWorktree(dir);
+      await w.git.removeBranch(branch);
+      assert.strictEqual(await w.git.branchMergedTip(branch), undefined, 'its old tip is on main, but there is no branch');
+    },
+  },
+  {
+    title: 'branchMergedTip: the tip once main is fast-forwarded to it, and still after main moves on past it (bw-qnwx)',
+    run: async (w) => {
+      const { branch } = w.makeBead('bw-t', 't.txt');
+      const tip = w.branchTip(branch);
+      w.fastForwardMain(branch);
+      assert.strictEqual(await w.git.branchMergedTip(branch), tip);
+      w.commitMain('after.txt');
+      assert.strictEqual(await w.git.branchMergedTip(branch), tip, 'an ancestor of main, no longer its tip');
+    },
+  },
+  {
+    title: 'branchMergedTip: undefined for a squash-merged branch, whose own tip is never on main (bw-qnwx)',
+    run: async (w) => {
+      const { branch } = w.makeBead('bw-q', 'q.txt');
+      const r = await w.git.land(branch, 'Title (bw-q)');
+      assert.ok(r.ok);
+      assert.strictEqual(w.mainFile('q.txt'), 'q.txt', 'the work is on main');
+      assert.strictEqual(await w.git.branchMergedTip(branch), undefined);
+    },
+  },
+  {
+    title: 'branchMergedTip: undefined for an unmerged branch (bw-qnwx)',
+    run: async (w) => {
+      const { branch } = w.makeBead('bw-u', 'u.txt');
+      assert.strictEqual(await w.git.branchMergedTip(branch), undefined);
+      w.commitMain('main-moved.txt');
+      assert.strictEqual(await w.git.branchMergedTip(branch), undefined);
+    },
+  },
+  {
+    title: 'branchMergedTip and isOnMain read origin\'s main: a tip origin reached counts though local main is behind (bw-qnwx)',
+    run: async (w) => {
+      const { branch } = w.makeBead('bw-r', 'r.txt');
+      const tip = w.branchTip(branch);
+      const localBefore = w.mainSha();
+      w.fastForwardOrigin(branch);
+      assert.strictEqual(w.mainSha(), localBefore, 'local main left behind');
+      assert.strictEqual(await w.git.branchMergedTip(branch), tip);
+      assert.strictEqual(await w.git.isOnMain(tip), true);
+    },
+  },
+  {
+    title: 'branchStats: undefined for an unknown branch; the branch\'s own commits counted, dated by the oldest (bw-qnwx)',
+    run: async (w) => {
+      assert.strictEqual(await w.git.branchStats('bead/never-existed'), undefined);
+      const { branch } = w.makeBead('bw-s', 's1.txt');
+      const one = await w.git.branchStats(branch);
+      assert.ok(one !== undefined);
+      assert.strictEqual(one.commitCount, 1);
+      assert.strictEqual(new Date(one.firstCommitAt).toISOString(), one.firstCommitAt, 'ISO UTC');
+      w.commitBranch(branch, 's2.txt');
+      const two = await w.git.branchStats(branch);
+      assert.deepStrictEqual(two, { firstCommitAt: one.firstCommitAt, commitCount: 2 }, 'still dated by the first commit');
+      w.commitMain('main-moved.txt');
+      assert.deepStrictEqual(await w.git.branchStats(branch), two, 'main moving on adds nothing to the branch');
+    },
+  },
+  {
+    title: 'branchStats: a squash-merged branch\'s commits still count; undefined once main is fast-forwarded over them (bw-qnwx)',
+    run: async (w) => {
+      const squashed = w.makeBead('bw-q', 'q1.txt');
+      w.commitBranch(squashed.branch, 'q2.txt');
+      assert.ok((await w.git.land(squashed.branch, 'Title (bw-q)')).ok);
+      assert.strictEqual((await w.git.branchStats(squashed.branch))?.commitCount, 2, 'a squash leaves the branch\'s own commits off main');
+      const ff = w.makeBead('bw-f', 'f.txt');
+      w.fastForwardMain(ff.branch);
+      assert.strictEqual(await w.git.branchStats(ff.branch), undefined, 'nothing ahead of main');
     },
   },
 ];
