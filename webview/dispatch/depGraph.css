@@ -101,6 +101,8 @@
   border: none;
   background: transparent;
   font: inherit;
+  /* Must equal EPIC_TITLE_LINE_H (dependencyLayout.ts): the box is one of these lines shorter. */
+  line-height: 18px;
   text-align: left;
 }
 

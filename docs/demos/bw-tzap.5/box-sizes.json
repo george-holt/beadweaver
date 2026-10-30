@@ -1,0 +1,72 @@
+[
+  {
+    "height": 78,
+    "title": "CLI polish",
+    "titleLines": 1,
+    "titleTooltip": "CLI polish",
+    "width": 460
+  },
+  {
+    "height": 78,
+    "title": "Documentation",
+    "titleLines": 1,
+    "titleTooltip": "Documentation",
+    "width": 460
+  },
+  {
+    "height": 78,
+    "title": "Greeting engine",
+    "titleLines": 1,
+    "titleTooltip": "Greeting engine",
+    "width": 460
+  },
+  {
+    "height": 78,
+    "title": "Localisation",
+    "titleLines": 1,
+    "titleTooltip": "Localisation",
+    "width": 460
+  },
+  {
+    "height": 78,
+    "title": "Observability",
+    "titleLines": 1,
+    "titleTooltip": "Observability",
+    "width": 460
+  },
+  {
+    "height": 78,
+    "title": "Greeting toys (ready to sling)",
+    "titleLines": 1,
+    "titleTooltip": "Greeting toys (ready to sling)",
+    "width": 460
+  },
+  {
+    "height": 78,
+    "title": "Plugin system",
+    "titleLines": 1,
+    "titleTooltip": "Plugin system",
+    "width": 460
+  },
+  {
+    "height": 78,
+    "title": "Release ladder",
+    "titleLines": 1,
+    "titleTooltip": "Release ladder",
+    "width": 460
+  },
+  {
+    "height": 78,
+    "title": "Request tracing",
+    "titleLines": 1,
+    "titleTooltip": "Request tracing",
+    "width": 460
+  },
+  {
+    "height": 78,
+    "title": "Other",
+    "titleLines": 1,
+    "titleTooltip": "Other",
+    "width": 460
+  }
+]

@@ -60,7 +60,7 @@ function midpoint(points: readonly Pt[]): Pt {
   return points[Math.floor((points.length - 1) / 2)] ?? { x: 0, y: 0 };
 }
 
-function EpicBoxView({ box, data, onOpen }: { box: Box; data: EpicBox; onOpen: () => void }) {
+export function EpicBoxView({ box, data, onOpen }: { box: Box; data: EpicBox; onOpen: () => void }) {
   const e = data.epic;
   const needsYou = e?.stateBar.find((s) => s.group === 'you');
   const act = (needsYou?.count ?? 0) > 0;
@@ -75,7 +75,9 @@ function EpicBoxView({ box, data, onOpen }: { box: Box; data: EpicBox; onOpen: (
         onClick={onOpen}
       >
         {!data.other && <b class="rank">#{e!.rank}</b>}
-        <span class="title">{data.title}</span>
+        <span class="title" title={data.title}>
+          {data.title}
+        </span>
         {act && (
           <span class="flag" title={`${needsYou!.count} need you`}>
             <span class="codicon codicon-bell-dot" aria-hidden="true" /> {needsYou!.count}

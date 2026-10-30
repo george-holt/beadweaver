@@ -45,9 +45,12 @@ export interface LayoutBead {
   epic: string;
 }
 
+/** The epic box's title line height, as depGraph.css's `.dep-box-title` sets it. The title is one ellipsised line
+ * (bw-tzap.5), so the box is this much shorter than the 96px it had when the title could wrap to two. */
+export const EPIC_TITLE_LINE_H = 18;
 /** The epic box's fixed size at the epics level (docs/design/dependency-graph.md's A.1 sketch). */
-export const EPIC_NODE_W = 230;
-export const EPIC_NODE_H = 96;
+export const EPIC_NODE_W = 460;
+export const EPIC_NODE_H = 96 - EPIC_TITLE_LINE_H;
 /** The bead box's fixed size at the beads level: the Graph view's own card size, since the beads level draws
  * each bead with that same card (bw-uczr.13). */
 export const BEAD_NODE_W = CARD_W;

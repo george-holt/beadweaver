@@ -9,6 +9,7 @@ import {
   BEAD_NODE_W,
   BeadLayout,
   Box,
+  EPIC_TITLE_LINE_H,
   GROUP_HEAD_H,
   GROUP_HEAD_X,
   GROUP_HEAD_Y,
@@ -124,6 +125,16 @@ suite('dependencyLayout: ELK adapter for the dependency views (bw-uczr.2)', () =
     }
     assert.strictEqual(ok, 9, `expected 9/9 lines to land on their boxes, got ${ok}/${layout.edges.length}`);
     assertNoOverlaps(layout.groups);
+  });
+
+  test('layoutEpics: epic box size is twice as wide and one title line shorter than the old 230 x 96 (bw-tzap.5)', async () => {
+    const { groups, epicEdges } = scenario();
+    const layout = await layoutEpics(groups, epicEdges);
+    assert.strictEqual(layout.groups.length, groups.length);
+    for (const b of layout.groups) {
+      assert.strictEqual(b.w, 460, `${b.id} width`);
+      assert.strictEqual(b.h, 96 - EPIC_TITLE_LINE_H, `${b.id} height`);
+    }
   });
 
   test('layoutEpics: an aggregated line keeps the count the caller attached (eng to i18n = 2)', async () => {

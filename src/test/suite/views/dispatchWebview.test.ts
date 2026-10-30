@@ -655,8 +655,8 @@ suite('the dispatcher ledger: no Sessions used/limit chip (bw-hxxz)', () => {
  * uses for BeadweaverMark.tsx, since webview/ sits outside this program's `rootDir` (src/) and a static
  * `import` of it would fail tsc with TS6059.
  */
-function loadComponents(): any {
-  const entryFile = path.join(PAGE, 'components.tsx');
+function loadComponents(file = 'components.tsx'): any {
+  const entryFile = path.join(PAGE, file);
   const result = esbuildLib.buildSync({
     entryPoints: [entryFile],
     bundle: true,
@@ -673,7 +673,15 @@ function loadComponents(): any {
   const mod = new Module(entryFile, undefined);
   mod.filename = entryFile;
   (mod as any).paths = (Module as any)._nodeModulePaths(path.dirname(entryFile));
-  (mod as any)._compile(code, entryFile);
+  // dependencyLayoutLoader.ts reads `document.currentScript` at load; a bare stub lets depGraph.tsx load in node.
+  const g = globalThis as any;
+  const hadDocument = 'document' in g;
+  if (!hadDocument) g.document = { currentScript: null };
+  try {
+    (mod as any)._compile(code, entryFile);
+  } finally {
+    if (!hadDocument) delete g.document;
+  }
   return mod.exports;
 }
 
@@ -830,6 +838,22 @@ suite("crossEpicStubs: the graph wires hover and the selection into the cross-ep
     const src = tsx();
     assert.match(src, /const \[hovered, setHovered\] = useState<string \| undefined>\(undefined\);/);
     assert.match(src, /onHover=\{setHovered\}/, 'the Card is the only thing that sets hovered');
+  });
+});
+
+suite('the Dependencies epics level: epic box title on one line (bw-tzap.5)', () => {
+  const { EpicBoxView } = loadComponents('depGraph.tsx');
+  const title = 'A very long epic title that would wrap onto a second line'.padEnd(60, '.');
+
+  test('a 60-character title renders in a nowrap, ellipsised span with the full title in its title attribute', () => {
+    assert.strictEqual(title.length, 60);
+    const box = { id: 'bw-e1', x: 0, y: 0, w: 460, h: 78 };
+    const data = { id: 'bw-e1', title, other: true, open: 3, done: 0, steps: 1 };
+    const html = render(h(EpicBoxView, { box, data, onOpen: () => undefined })) as string;
+    assert.match(html, new RegExp(`<span class="title" title="${title}">${title}</span>`), 'the full title is on the title span');
+    const rule = /\.dep-box-title \.title \{([^}]*)\}/.exec(fs.readFileSync(path.join(PAGE, 'depGraph.css'), 'utf8'))?.[1] ?? '';
+    assert.match(rule, /white-space:\s*nowrap/);
+    assert.match(rule, /text-overflow:\s*ellipsis/);
   });
 });
 

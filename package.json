@@ -1328,6 +1328,7 @@
     "demo:capture-bw-kbyk": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-kbyk --script out/demo/capture-bw-kbyk.js --capture",
     "demo:capture-bw-mmqk": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-mmqk --script out/demo/capture-bw-mmqk.js --capture",
     "demo:capture-bw-nzzt-6": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-nzzt-6 --script out/demo/capture-bw-nzzt-6.js --capture",
+    "demo:capture-bw-tzap-5": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-tzap-5 --script out/demo/capture-bw-tzap-5.js --capture --scenario complex --stage",
     "demo:capture-bw-hbeg": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-hbeg --script out/demo/capture-bw-hbeg.js --capture --scenario complex",
     "demo:capture-bw-hxxz": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-hxxz --script out/demo/capture-bw-hxxz.js --capture",
     "demo:capture-bw-vfhe": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-vfhe --script out/demo/capture-bw-vfhe.js --capture --stage",
