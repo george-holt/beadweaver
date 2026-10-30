@@ -332,6 +332,7 @@ function ensureWorktreesIgnored(repoDir) {
  */
 function createWorkspace(loc) {
   if (loc.exists) {
+    pinWorktreeStore(loc);
     return { ...loc, action: 'reused' };
   }
   ensureWorktreesIgnored(loc.repoRoot);
@@ -339,11 +340,29 @@ function createWorkspace(loc) {
     // Branch survived a prior session/worktree removal -- reattach it. No
     // data loss: branch commits are independent of worktree directories.
     git(['-C', loc.repoRoot, 'worktree', 'add', loc.worktreePath, loc.branch]);
+    pinWorktreeStore(loc);
     return { ...loc, exists: true, action: 'reattached' };
   }
   const baseRef = resolveBaseRef(loc.repoRoot);
   git(['-C', loc.repoRoot, 'worktree', 'add', '-b', loc.branch, loc.worktreePath, baseRef]);
+  pinWorktreeStore(loc);
   return { ...loc, exists: true, action: 'created' };
+}
+
+/*
+ * bw-nakg: the worktree carries its own tracked .beads/metadata.json + config.yaml, so a `bd` there that cannot ask
+ * git for the main checkout falls back to them and auto-starts a Dolt server of its own with no database. An absolute
+ * .beads/redirect (gitignored by bd's .beads/.gitignore) pins bd to the main store without git. Same rule as
+ * src/dispatch/beadWorkspaces.ts pinWorktreeStore, which the dispatcher uses. A repo with no bd store is skipped.
+ */
+function pinWorktreeStore(loc) {
+  const store = path.join(loc.repoRoot, '.beads');
+  if (!fs.existsSync(path.join(store, 'metadata.json'))) return;
+  const dir = path.join(loc.worktreePath, '.beads');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, 'redirect');
+  const want = store.replace(/\\/g, '/') + '\n';
+  if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== want) fs.writeFileSync(file, want);
 }
 
 /*

@@ -65,6 +65,28 @@ async function ensureWorktreesIgnored(repoRoot: string): Promise<void> {
   await fs.appendFile(file, `${sep}.beads/worktrees/\n`);
 }
 
+/**
+ * bw-nakg: a bead worktree has its own tracked `.beads/metadata.json` + `config.yaml`. When `bd` there cannot ask git
+ * for the main checkout, it falls back to that copy and auto-starts a Dolt server from the worktree's own config, which
+ * has no database ("database ... not found"), so the session cannot write its handoff. An absolute `.beads/redirect`
+ * (gitignored by bd's own .beads/.gitignore) makes bd use the main store without consulting git. Idempotent; skipped
+ * in a repo with no bd store (nothing to point at). Absolute on purpose: bd ignores a relative target that does not resolve to a `.beads`.
+ */
+export async function pinWorktreeStore(repoRoot: string, worktree: string): Promise<void> {
+  const store = path.join(repoRoot, '.beads');
+  // `.beads/` alone proves nothing: `git worktree add` creates `.beads/worktrees/<id>` itself. metadata.json is bd's marker.
+  if (!(await fs.stat(path.join(store, 'metadata.json')).then((s) => s.isFile(), () => false))) {
+    return;
+  }
+  const dir = path.join(worktree, '.beads');
+  await fs.mkdir(dir, { recursive: true });
+  const want = `${forward(store)}\n`;
+  const file = path.join(dir, 'redirect');
+  if ((await fs.readFile(file, 'utf8').catch(() => undefined)) !== want) {
+    await fs.writeFile(file, want);
+  }
+}
+
 /** @param repoRoot the main checkout (not a bead worktree) */
 export function gitBeadWorkspaces(repoRoot: string): BeadWorkspaces {
   const exists = async (ref: string) => (await run(repoRoot, ['rev-parse', '--verify', '--quiet', ref])).code === 0;
@@ -86,15 +108,18 @@ export function gitBeadWorkspaces(repoRoot: string): BeadWorkspaces {
         if (here.branch !== branch) {
           throw new Error(`Worktree at ${wt} is on "${here.branch ?? 'detached HEAD'}", not ${branch}; reconcile manually`);
         }
+        await pinWorktreeStore(repoRoot, wt); // also repairs a worktree made before the pin existed
         return { branch, path: wt, created: { branch: false, worktree: false } };
       }
       await ensureWorktreesIgnored(repoRoot);
       if (await exists(`refs/heads/${branch}`)) {
         await git(repoRoot, ['worktree', 'add', wt, branch]);
+        await pinWorktreeStore(repoRoot, wt);
         return { branch, path: wt, created: { branch: false, worktree: true } };
       }
       const base = (await exists('refs/heads/master')) ? 'master' : 'main';
       await git(repoRoot, ['worktree', 'add', '-b', branch, wt, base]);
+      await pinWorktreeStore(repoRoot, wt);
       return { branch, path: wt, created: { branch: true, worktree: true } };
     },
 

@@ -58,6 +58,13 @@ function main() {
       const wt = git(['-C', sandbox, 'worktree', 'list', '--porcelain']);
       assert.ok(wt.includes(expectedPath), 'git should have the worktree registered');
       assert.ok(r.includes('created'), 'stdout should say the workspace was created');
+      // bw-nakg: the worktree is pinned to the main store, so a bd there that cannot ask git never starts its own server.
+      assert.ok(fs.existsSync(path.join(sandbox, '.beads', 'metadata.json')), 'sandbox is a bd store');
+      assert.strictEqual(
+        fs.readFileSync(path.join(expectedPath, '.beads', 'redirect'), 'utf8'),
+        path.join(sandbox, '.beads').replace(/\\/g, '/') + '\n',
+        'worktree .beads/redirect points at the main .beads',
+      );
     });
 
     record('2. second independent Bead gets a different worktree', () => {

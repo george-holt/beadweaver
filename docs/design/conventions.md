@@ -645,7 +645,11 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   for. Otherwise the **dispatcher owns the bead from
   sling** (bw-rdcs.2; the session never claims or releases): create `bead/<id>` and the worktree
   `.beads/worktrees/<id>` (the kit hooks' names, cut from `master` else `main`; reused if they
-  exist); write `dispatch-running`; set status `in_progress`; record metadata `git_branch`,
+  exist) and pin the worktree to the main store with an absolute `.beads/redirect` (bw-nakg: the worktree's tracked
+  `.beads/metadata.json` + `config.yaml` otherwise let a `bd` that cannot ask git for the main checkout auto-start a
+  Dolt server of its own with no database, so the session could not write its handoff; the redirect is gitignored,
+  rewritten on every reuse, and `node scripts/dispatch/repair-worktree-stores.js` repairs worktrees that already ran one);
+  write `dispatch-running`; set status `in_progress`; record metadata `git_branch`,
   `git_worktree_path` and `dispatch_session` (the id the launcher chose and passes as
   `claude --session-id`; nothing in this path clears it); then start the session. There is one way to start it
   (bw-eptd.7 removed `beadweaver.lite.sessionMode` and its `background` mode, `claude -p` with a headless ask channel;
