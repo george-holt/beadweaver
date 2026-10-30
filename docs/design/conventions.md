@@ -1969,6 +1969,14 @@ decoupled from the merge lifecycle ([intervalChecks.ts](../../src/dispatch/inter
   green tip, where a bisect starts. An open bead with that `red_main_test` is updated, not duplicated. This is
   the same key `scripts/dispatch/check-main-health.js` (bw-auda.4) uses, so a failure either one finds is
   filed once. A closed bead is not reused, because failing again is a new regression.
+- **Who broke it (bw-zwmx.1).** When a red bead has `red_main_since`, [culprit.ts](../../src/dispatch/culprit.ts)
+  binary-searches the first-parent commits in `(red_main_since, red_main_commit]`, running the same
+  `intervalCommands` in a clean checkout at each step; a step is bad iff the test's title is in
+  `failureTitles`. Results are cached per commit, so several failing titles cost one run per commit. The culprit
+  commit is recorded as `culprit_commit`, and `culprit_bead` when a bead's `merged_commit` is that commit. No
+  range: no bisect. A commit no bead landed: `culprit_commit` only. No reruns and no confidence threshold, since
+  gate correctness is the gate author's job
+  ([decision](../decisions.md#a-red-post-merge-gates-response-is-a-per-project-setting-revert-default-or-fix-forward-2026-10-30-bw-zwmx)).
 - **Configured where.** `intervalCommands` and `intervalMinutes` live in the project's own settings file
   (`~/.beadweaver/projects/<name>.json`, [projectSettings.ts](../../src/settings/projectSettings.ts)). They are
   never migrated from a repo's `.vscode/settings.json`, so a branch cannot schedule commands on the machine.

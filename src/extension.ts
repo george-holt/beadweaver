@@ -65,6 +65,7 @@ import { MergeWatch } from './dispatch/mergeWatcher';
 import { branchTipMs, listRunning, readTranscript, transcriptStat, worktreeActivityMs } from './dispatch/stallAdapters';
 import { commitChangedFiles, computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace, runInCleanCheckout } from './dispatch/verifyWorkspace';
 import { ShadowRuns } from './dispatch/shadowRuns';
+import { gitCommits, locateCulprits } from './dispatch/culprit';
 import { fileIntervalStateStore, fileRedMain, IntervalChecks } from './dispatch/intervalChecks';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
 import { LABEL_MERGING, LABEL_PARKED, META_FAILURE_REASON, META_WAITING_REASON } from './dispatch/conventions';
@@ -1231,7 +1232,20 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return repo ? gitQueueGit(repo).mainSha().catch(() => undefined) : undefined;
     },
     run: (sha, commands) => runInCleanCheckout(beadsFolder()?.uri.fsPath ?? '.', sha, commands, {}, 'interval'),
-    file: (titles, sha, since) => fileRedMain(requireRealBackend(), titles, sha, since),
+    file: async (titles, sha, since) => {
+      const backend = requireRealBackend();
+      await fileRedMain(backend, titles, sha, since);
+      // bw-zwmx.1: with a range, find the commit that broke each test and record it (and its bead) on the red-main bead.
+      const repo = beadsFolder()?.uri.fsPath;
+      if (repo && since) {
+        await locateCulprits(
+          backend,
+          { commits: gitCommits(repo), run: (s, commands) => runInCleanCheckout(repo, s, commands, {}, 'interval') },
+          currentProjectSettings().intervalCommands,
+          titles,
+        );
+      }
+    },
     state: fileIntervalStateStore(path.join(context.globalStorageUri.fsPath, 'interval-checks', `${projectName(beadsFolder()?.uri.fsPath ?? 'none')}.json`)),
     now: () => Date.now(),
   });

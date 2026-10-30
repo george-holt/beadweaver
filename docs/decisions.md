@@ -514,6 +514,15 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 **Applies to.** Amends rev 4 §2 "Cross-lane edges" for edges between epics. `src/views/dispatchEdges.ts`, `webview/dispatch/graph.tsx`, `webview/dispatch/depGraph.tsx`, `src/views/dependencyLayout.ts`.
 **Revisit if.** Users act on a bead without noticing its cross-epic blocker.
 
+## A red post-merge gate's response is a per-project setting: revert (default) or fix forward (2026-10-30, bw-zwmx)
+
+**Rule.** onPostMergeFailure (project settings, default revert) decides what a confirmed culprit gets: revert bisects, reverts it through the merge queue and reopens it for its agent with no threshold or approval; fixForward files the fix linked to the culprit. Either way only an action that cannot be carried out goes to Needs-you.
+**Why.** Post-merge tests express the engineer's intent as much as pre-merge gates; only their timing differs, chosen for cost. Gate correctness is the gate author's responsibility, so the system adds no judgment of its own; a wrong gate (flaky, stale expectation) is corrected by fixing the gate. Whether undoing landed work beats a red main depends on the team, so it is a setting; revert is the default because it treats the deferred gate exactly like the immediate one (human, 2026-10-30).
+**Rejected.** One fixed policy for everyone; fix-forward as default; human-approved reverts (makes the deferred gate weaker than the immediate one); rerun-before-blame or confidence thresholds (judgment that belongs to the gate author).
+**Kind.** outside constraint
+**Applies to.** projectSettings, intervalChecks, culprit bisect, autoRevert, merge queue, reconcile.
+**Revisit if.** Reverts of correct work become frequent enough that fixing gates cannot keep up.
+
 ## Git profile: Autonomous-local (2026-10-01, bw-c5g)
 
 **Rule.** Agents commit freely on their own bead branch, in the bead's worktree, without asking first. Agents do not merge into `main` and do not push `main`; the human does not push by hand either. Finished work ends at **Ready to merge** (`dispatch-needs-merge`) and the merge queue (`src/dispatch/mergeQueue.ts`, the cockpit's Merge / Merge… verbs) squash-merges, pushes, records `merged_commit` and closes the bead — for a manual `/bead` bead (via Submit, `bd-submit.js`) exactly as for a dispatched one. No Claude session force-pushes any branch, and rewriting history pushed to `main` and any git write the current user message has withheld stay forbidden regardless of profile. One exception is held by the extension host, never by an agent: the dispatcher's handoff push of a bead branch is a leased force-push, `--force-with-lease=refs/heads/bead/<id>:<sha>`, pinned to the sha it recorded on the bead at its previous push (`git_pushed_commit`). A remote branch is deleted only when its tip is reachable from `main`, except that the merge queue deletes origin's `bead/<id>` when its tip is the local tip it squashed, an ancestor of that tip, or a past tip of the local branch (its reflog).

@@ -273,6 +273,10 @@ export const META_RETRY_COUNT = 'dispatch_retry_count';
 /** metadata key holding the squash commit the merge queue put on `main`; "is merged" checks accept it (bw-dafz). */
 export const META_MERGED_COMMIT = 'merged_commit';
 
+/** metadata keys on a red-main bead (bw-zwmx.1): the commit the bisect found, and the bead whose `merged_commit` it is (absent when no bead landed it). */
+export const META_CULPRIT_COMMIT = 'culprit_commit';
+export const META_CULPRIT_BEAD = 'culprit_bead';
+
 /**
  * metadata key holding the bead branch tip the dispatcher last pushed to origin (bw-rkyk): the next push of that branch
  * is a leased force-push pinned to it, so a local rebase reaches origin and anyone else's push to it is never overwritten.
