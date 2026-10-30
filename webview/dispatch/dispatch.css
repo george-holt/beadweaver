@@ -375,6 +375,49 @@ ul {
   border-color: var(--vscode-focusBorder);
 }
 
+/* The epic column folds to a rail (bw-tzap.2): a chevron bar over the list, or, folded, a 28px rail (EPIC_RAIL_WIDTH in
+   src/views/epicColumn.ts) holding one expand button. Toolbar style: a bare icon button, a border and fill only on hover. */
+.epic-col {
+  min-width: 0;
+}
+
+.epic-col-bar {
+  display: flex;
+  margin-bottom: 4px;
+}
+
+.epic-rail {
+  display: flex;
+  justify-content: center;
+  align-self: stretch;
+  border-right: 1px solid var(--line);
+}
+
+.epic-collapse,
+.epic-rail-expand {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-button);
+  background: transparent;
+  color: var(--muted);
+}
+
+.epic-collapse:hover,
+.epic-rail-expand:hover {
+  background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
+  color: var(--vscode-foreground);
+}
+
+.epic-collapse:focus-visible,
+.epic-rail-expand:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+
 .epic-select {
   display: none;
   width: 100%;
@@ -392,6 +435,8 @@ ul {
   }
 
   .epic-list,
+  .epic-col-bar,
+  .epic-rail,
   .col-splitter {
     display: none;
   }

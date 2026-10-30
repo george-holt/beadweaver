@@ -1,4 +1,6 @@
+import type { ComponentChildren, ComponentProps, Ref } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { epicColumnTracks } from '../../src/views/epicColumn';
 import type {
   ActionKind,
   BeadColumn,
@@ -130,6 +132,66 @@ export function LedgerRow({
 
 /** The five bd priority bands the epic list groups by (bw-reme.6). */
 const EPIC_PRIORITIES = [0, 1, 2, 3, 4];
+
+/**
+ * The Dispatch grid's left side (bw-tzap.2): the epic column with a chevron at its top that folds it, or, folded, a
+ * narrow rail holding one expand button and no splitter. Controlled: the page owns `collapsed` and the dragged `width`
+ * (kept apart, so expanding restores the width), and persists both.
+ */
+export function EpicCols({
+  collapsed,
+  width,
+  colsRef,
+  picker,
+  splitter,
+  onCollapse,
+  onExpand,
+  children,
+}: {
+  collapsed: boolean;
+  width: number;
+  colsRef?: Ref<HTMLDivElement>;
+  picker: ComponentProps<typeof EpicPicker>;
+  splitter: { onPointerDown: (e: PointerEvent) => void; onKeyDown: (e: KeyboardEvent) => void };
+  onCollapse: () => void;
+  onExpand: () => void;
+  /** The centre column. */
+  children?: ComponentChildren;
+}) {
+  return (
+    <div class="cols" ref={colsRef} style={{ gridTemplateColumns: epicColumnTracks(collapsed, width) }}>
+      {collapsed ? (
+        <div class="epic-rail">
+          <button type="button" class="epic-rail-expand" aria-expanded={false} aria-label="Show epics" title="Show epics" onClick={onExpand}>
+            <span class="codicon codicon-chevron-right" aria-hidden="true" />
+          </button>
+        </div>
+      ) : (
+        <div class="epic-col">
+          <div class="epic-col-bar">
+            <button type="button" class="epic-collapse" aria-expanded={true} aria-label="Hide epics" title="Hide epics" onClick={onCollapse}>
+              <span class="codicon codicon-chevron-left" aria-hidden="true" />
+            </button>
+          </div>
+          <EpicPicker {...picker} />
+        </div>
+      )}
+      {!collapsed && (
+        <div
+          class="col-splitter"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize the epic column"
+          aria-valuenow={width}
+          tabIndex={0}
+          onPointerDown={splitter.onPointerDown}
+          onKeyDown={splitter.onKeyDown}
+        />
+      )}
+      {children}
+    </div>
+  );
+}
 
 /**
  * Left column at full width; below ~1200 px the stylesheet hides the list and shows the dropdown.

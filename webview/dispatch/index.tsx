@@ -4,8 +4,8 @@ import type { Group } from '../../src/dispatch/model/dispatch';
 import type { EpicFilter, HostMessage } from '../../src/views/dispatchPanelModel';
 import { shownGroup, togglePin } from '../../src/views/dispatchSpotlight';
 import { CENTRE_VIEWS, Centre, opensFocusOnEnter, restoreCentre } from '../../src/views/centreView';
-import { MinimapMode, restoreMinimapMode } from '../../src/views/minimapModel';import { clampEpicColumnWidth, EPIC_COLUMN_STEP, restoreEpicColumnWidth } from '../../src/views/epicColumn';
-import { BeadList, EpicMap, EpicPicker, LedgerRow } from './components';
+import { MinimapMode, restoreMinimapMode } from '../../src/views/minimapModel';import { clampEpicColumnWidth, EPIC_COLUMN_STEP, restoreEpicCollapsed, restoreEpicColumnWidth } from '../../src/views/epicColumn';
+import { BeadList, EpicCols, EpicMap, LedgerRow } from './components';
 import { DepGraph } from './depGraph';
 import { BeadGraph, type PeekRequest } from './graph';
 import { Matrix } from './matrix';
@@ -104,7 +104,15 @@ function App() {
     setEpicColWidth(next);
     vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), epicColWidth: next }));
   };
-  const onSplitterPointerDown = (e: PointerEvent) => {
+  // Folded to a rail (bw-tzap.2): kept apart from the width, so expanding gives back the width it had.
+  const [epicColCollapsed, setEpicColCollapsed] = useState<boolean>(() =>
+    restoreEpicCollapsed((vscode.getState() as { epicColCollapsed?: unknown } | undefined)?.epicColCollapsed),
+  );
+  const collapseEpicColumn = (next: boolean) => {
+    setEpicColCollapsed(next);
+    vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), epicColCollapsed: next }));
+  };
+  const onSplitterPointerDown =(e: PointerEvent) => {
     const startX = e.clientX;
     const startWidth = epicColWidth;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -301,30 +309,27 @@ function App() {
         <EpicMap cards={view.epicMap} filter={filter} onFilter={setFilter} onOpen={openEpic} />
       ) : (
       <>
-      <div class="cols" ref={colsRef} style={{ gridTemplateColumns: `${epicColWidth}px 1px minmax(0, 1fr)` }}>
-        <EpicPicker
-          epics={view.epics}
-          focusEpicId={focusEpicId}
-          spotlightEpic={spotEpic}
-          spotlighting={spotlighting}
-          onFocus={focus}
-          onSpotlight={setEpicSpot}
-          onReorder={(id, priority) => vscode.postMessage({ type: 'reorderEpics', id, priority })}
-          pinned={pinned}
-          shown={spotGroup}
-          onPin={(g) => setPinned(togglePin(pinned, g))}
-          onHover={setHover}
-        />
-        <div
-          class="col-splitter"
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize the epic column"
-          aria-valuenow={epicColWidth}
-          tabIndex={0}
-          onPointerDown={onSplitterPointerDown}
-          onKeyDown={onSplitterKeyDown}
-        />
+      <EpicCols
+        collapsed={epicColCollapsed}
+        width={epicColWidth}
+        colsRef={colsRef}
+        picker={{
+          epics: view.epics,
+          focusEpicId,
+          spotlightEpic: spotEpic,
+          spotlighting,
+          onFocus: focus,
+          onSpotlight: setEpicSpot,
+          onReorder: (id, priority) => vscode.postMessage({ type: 'reorderEpics', id, priority }),
+          pinned,
+          shown: spotGroup,
+          onPin: (g) => setPinned(togglePin(pinned, g)),
+          onHover: setHover,
+        }}
+        splitter={{ onPointerDown: onSplitterPointerDown, onKeyDown: onSplitterKeyDown }}
+        onCollapse={() => collapseEpicColumn(true)}
+        onExpand={() => collapseEpicColumn(false)}
+      >
         <div class="centre">
           {centre === 'graph' ? (
             <BeadGraph
@@ -390,7 +395,7 @@ function App() {
             </>
           )}
         </div>
-      </div>
+      </EpicCols>
       </>
       )}
       </div>
