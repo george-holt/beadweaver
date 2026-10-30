@@ -84,9 +84,16 @@ export interface VerifyOptions {
    * Whether a failed verify goes back to the bead's own session (bw-xncg.3), asked before any label is written so the
    * bead never shows Waiting on you on the way: offered every failure but a question, once the `verify` record and
    * `failure_reason` are written. True: the failure is with the session now, and the bead goes straight to
-   * `dispatch-running`. False (or absent): `dispatch-waiting` with its reason.
+   * `dispatch-running`. False (or absent): `dispatch-waiting` with its reason. Not asked when `onConflict` takes the failure.
    */
   sendBack?: (result: VerifyResult) => Promise<boolean>;
+  /**
+   * `verifyBead` only (bw-xncg.4): called when the rebase onto main is the only failed check, before any label is
+   * written, instead of `sendBack` (a conflict is offered under `mergeFixRetries`, never `verifyRetries`). `sent: true`
+   * means it took the bead back to its session (now `dispatch-running`), so verify writes no label; otherwise `reason`
+   * becomes `failure_reason` and the bead waits on the human (`conflict`) as before.
+   */
+  onConflict?(issue: Issue): Promise<{ sent: boolean; reason: string }>;
 }
 
 export interface CommandRun {
@@ -162,6 +169,9 @@ export interface VerifyResult {
   /** The verify could not start (bw-xncg.2: no worktree, or its workspace failing to open): nothing was checked, so
    * there is nothing to send back to the session. Absent for every verify that ran. */
   notStarted?: true;
+  /** The conflict went back to the bead's session (`VerifyOptions.onConflict`, bw-xncg.4): the bead is `dispatch-running`,
+   * not `label`, which only says what verify would have written. */
+  sentBack?: true;
 }
 
 /** The `logPath` a verify run recorded, if any (bw-fgum): parses the `verify` metadata JSON value (raw string or
@@ -724,6 +734,11 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
   return result;
 }
 
+/** A failed result whose only failed check is the rebase onto main (bw-xncg.4): a conflict for the session, not a failure. */
+export function onlyConflicts(r: Pick<VerifyResult, 'passed' | 'waitingReason' | 'checks'>): boolean {
+  return !r.passed && r.waitingReason === 'conflict' && r.checks.every((c) => c.ok || c.name === 'rebase');
+}
+
 /**
  * Run the four checks for `id`, set the resulting `dispatch-*` label, record the result under
  * metadata `verify` and read both back (throws if the store disagrees). A failure is recorded in
@@ -737,15 +752,25 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
 
   const record = JSON.stringify({ ...result, at: new Date().toISOString() });
   await backend.setMetadata(id, META_VERIFY, record);
+  // A branch whose only problem is a conflict with main goes to its own session with the rebase paused, as at Merge
+  // (bw-xncg.4), under mergeFixRetries: it is never offered to `sendBack` as well.
+  const conflict = opts.onConflict !== undefined && onlyConflicts(result);
+  if (opts.onConflict && conflict) {
+    const sent = await opts.onConflict(issue);
+    if (sent.sent) {
+      return { ...result, sentBack: true };
+    }
+    await backend.setMetadata(id, META_FAILURE_REASON, sent.reason);
+  }
   const failure = !result.passed && !isAnswerReason(result.waitingReason);
-  if (failure && result.reason) {
+  if (failure && !conflict && result.reason) {
     await backend.setMetadata(id, META_FAILURE_REASON, result.reason);
   }
   // Decided before any label is written (bw-xncg.3): a failure going back to its session never shows Waiting on you.
   // A sendBack that throws leaves the bead Waiting on you, and the error is raised once that label is read back.
   let sentBack = false;
   let sendBackError: unknown;
-  if (failure && opts.sendBack) {
+  if (failure && !conflict && opts.sendBack) {
     try {
       sentBack = await opts.sendBack(result);
     } catch (err) {

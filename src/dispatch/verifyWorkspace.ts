@@ -749,6 +749,8 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
  *
  * `sendBack` (bw-xncg.3) is verify's own: asked about a failure before its label is written, so a failure going back
  * to the session goes `dispatch-verifying` -> `dispatch-running` without showing Waiting on you on the way.
+ * `onConflict` (bw-xncg.4, `VerifyOptions.onConflict`): a branch that only conflicts with main goes back to its session,
+ * the rebase paused in its worktree, instead of waiting on the human; `recheckBead` takes none (it starts no session).
  */
 export async function verifyFinishedSession(
   id: string,
@@ -758,6 +760,7 @@ export async function verifyFinishedSession(
   events?: EventSink,
   claim?: VerifyClaim,
   sendBack?: VerifyOptions['sendBack'],
+  onConflict?: VerifyOptions['onConflict'],
 ): Promise<VerifyResult | undefined> {
   const issue = await backend.show(id);
   const labels = issue.labels ?? [];
@@ -767,7 +770,7 @@ export async function verifyFinishedSession(
   if (!sessionEnded && !verifying && !verifyOwed(issue)) {
     return undefined;
   }
-  return runVerify(issue, backend, workspaceFor, commands, events, claim, sendBack);
+  return runVerify(issue, backend, workspaceFor, commands, events, claim, sendBack, onConflict);
 }
 
 /**
@@ -841,6 +844,7 @@ async function runVerify(
   events?: EventSink,
   claim?: VerifyClaim,
   sendBack?: VerifyOptions['sendBack'],
+  onConflict?: VerifyOptions['onConflict'],
 ): Promise<VerifyResult> {
   const id = issue.id;
   const labels = issue.labels ?? [];
@@ -868,7 +872,7 @@ async function runVerify(
       await backend.unsetMetadata(id, META_WAITING_REASON);
     }
     try {
-      result = await verifyBead(id, backend, ws, { commands, ...(sendBack ? { sendBack } : {}) });
+      result = await verifyBead(id, backend, ws, { commands, ...(sendBack ? { sendBack } : {}), ...(onConflict ? { onConflict } : {}) });
     } catch (err) {
       // The checks never produced a result (the verify workspace failed to open: a checkout git could not add, a
       // dependency install that threw). A result that landed and failed to read back is not this: the bead has left

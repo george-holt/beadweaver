@@ -193,9 +193,10 @@ export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<Re
 /**
  * What the merge queue sends back to the bead's session (bw-eptd.8): a rebase onto main that conflicts in `files` (the
  * rebase is left paused in the bead's worktree), or tests that fail once the branch is rebased onto main (`tests` names
- * them when the run log did; `detail` is the check's own words).
+ * them when the run log did; `detail` is the check's own words). `at: 'verify'` (bw-xncg.4): the conflict was found by the
+ * session-end verify, not at Merge; only the prompt's first sentence differs.
  */
-export type IntegrationFailure = { kind: 'conflict'; files: string[] } | { kind: 'tests'; tests: string[]; detail: string };
+export type IntegrationFailure = { kind: 'conflict'; files: string[]; at?: 'verify' } | { kind: 'tests'; tests: string[]; detail: string };
 
 /** The failure in one line, as `failure_reason` and the queue's report name it. */
 export function describeIntegrationFailure(f: IntegrationFailure): string {
@@ -206,7 +207,7 @@ export function describeIntegrationFailure(f: IntegrationFailure): string {
 export function mergeFixPrompt(f: IntegrationFailure): string {
   const after = 'Then rerun the tests, commit any fix, and write the handoff again: the changed diff goes back to the human for approval before it lands.';
   return f.kind === 'conflict'
-    ? `The merge queue could not land this bead: rebasing it onto main conflicts in: ${f.files.join(', ')}. The rebase is paused in this worktree. Resolve each conflict keeping both what main changed and what this bead is for, git add the files, and run git -c core.editor=true rebase --continue exactly as written (repeat if it stops on a later commit). ${after}`
+    ? `${f.at === 'verify' ? 'Verification found that this bead does not rebase onto current main' : 'The merge queue could not land this bead'}: rebasing it onto main conflicts in: ${f.files.join(', ')}. The rebase is paused in this worktree. Resolve each conflict keeping both what main changed and what this bead is for, git add the files, and run git -c core.editor=true rebase --continue exactly as written (repeat if it stops on a later commit). ${after}`
     : `The merge queue rebased this branch onto current main, and the tests now fail: ${f.tests.length > 0 ? f.tests.join(', ') : f.detail}. Fix them in this worktree. ${after}`;
 }
 
@@ -222,7 +223,8 @@ export type MergeFixOutcome = { sent: true; attempt: number; via: 'message' | 'r
  * under its own budget: records the attempt in `merge_fix_count` and a fresh `dispatch_started_at`, relabels
  * `dispatch-merging` to `dispatch-running`, then types the failure into the live session or resumes `dispatch_session`
  * in a hidden terminal. The session's next handoff is verified like any other and lands only through Ready to merge
- * again. A refusal leaves the bead `dispatch-merging` and its count unchanged; the queue then makes it wait on the human.
+ * again. A refusal leaves the bead on the label it had (`dispatch-merging` from the queue, `dispatch-verifying` from a
+ * session-end verify, bw-xncg.4) and its count unchanged; the caller then makes it wait on the human.
  */
 export async function sendMergeFix(id: string, failure: IntegrationFailure, deps: MergeFixDeps): Promise<MergeFixOutcome> {
   const issue = await deps.backend.show(id);
@@ -242,9 +244,10 @@ export async function sendMergeFix(id: string, failure: IntegrationFailure, deps
   }
   const prompt = inert(mergeFixPrompt(failure));
   const attempt = spent + 1;
+  const from = (issue.labels ?? []).filter((l) => isDispatchLabel(l) && l !== LABEL_RUNNING);
   await deps.backend.setMetadata(id, META_MERGE_FIX_COUNT, String(attempt));
   await deps.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString());
-  await deps.backend.relabel(id, LABEL_RUNNING, (issue.labels ?? []).filter((l) => isDispatchLabel(l) && l !== LABEL_RUNNING));
+  await deps.backend.relabel(id, LABEL_RUNNING, from);
   try {
     const typed = await deps.message(id, prompt);
     if (typed.sent) {
@@ -252,7 +255,7 @@ export async function sendMergeFix(id: string, failure: IntegrationFailure, deps
     }
     deps.openTerminal(id, `claude ${deps.permissionFlags(id)} --resume ${session} "${prompt}"`, cwd);
   } catch (err) {
-    await deps.backend.relabel(id, LABEL_MERGING, [LABEL_RUNNING]);
+    await deps.backend.relabel(id, from[0] ?? LABEL_MERGING, [LABEL_RUNNING]);
     await deps.backend.setMetadata(id, META_MERGE_FIX_COUNT, String(spent));
     const prior = meta[META_DISPATCH_STARTED_AT];
     if (typeof prior === 'string') {

@@ -197,6 +197,47 @@ export interface MergeQueueDeps {
   afterMerge?(id: string, commit: string): unknown;
 }
 
+/** What `rebaseInWorktree` and `sendToSession` need: the merge queue passes its own deps, verify's session end its own (bw-xncg.4). */
+export type IntegrationDeps = Pick<MergeQueueDeps, 'events' | 'fixInSession'> & { git: Pick<QueueGit, 'rebaseOntoMain' | 'abortRebase'> };
+
+/**
+ * Rebase `branch` onto main in its own worktree (`dir`), with a `rebase` step started/ended pair and, when it conflicts,
+ * a `conflict` event naming the files (bw-vzhd.12). A conflict is left paused there for the bead's session (bw-eptd.8).
+ */
+export async function rebaseInWorktree(deps: IntegrationDeps, id: string, branch: string, dir: string): Promise<RebaseResult> {
+  await deps.events?.record(id, { kind: 'step', step: 'rebase', edge: 'started' });
+  const rebase = await deps.git.rebaseOntoMain(branch, dir);
+  await deps.events?.record(id, { kind: 'step', step: 'rebase', edge: 'ended', outcome: rebase.ok ? 'passed' : 'failed', ...(rebase.ok ? {} : { detail: boundReason(rebase.reason) }) });
+  if (!rebase.ok && rebase.conflicts.length > 0) {
+    await deps.events?.record(id, { kind: 'conflict', files: [...rebase.conflicts] });
+  }
+  return rebase;
+}
+
+/**
+ * An integration failure goes to the bead's own session (bw-eptd.8): `sent: true` when `fixInSession` took it (the bead
+ * is `dispatch-running` again). Otherwise a paused rebase is aborted, so the worktree is left clean, and `reason` names
+ * the files or tests and why it was not sent -- what the caller writes as `failure_reason` when the bead waits on the human.
+ */
+export async function sendToSession(deps: IntegrationDeps, issue: Issue, failure: IntegrationFailure, dir: string): Promise<{ sent: boolean; reason: string }> {
+  const id = issue.id;
+  const what = describeIntegrationFailure(failure);
+  let refused = '';
+  if (deps.fixInSession) {
+    await deps.events?.record(id, { kind: 'step', step: 'send-to-session', edge: 'started' });
+    const sent = await deps.fixInSession(issue, failure).catch((e: unknown): MergeFixOutcome => ({ sent: false, reason: 'start-failed', message: e instanceof Error ? e.message : String(e) }));
+    await deps.events?.record(id, { kind: 'step', step: 'send-to-session', edge: 'ended', outcome: sent.sent ? 'passed' : 'failed', ...(sent.sent ? {} : { detail: boundReason(sent.message) }) });
+    if (sent.sent) {
+      return { sent: true, reason: what };
+    }
+    refused = `; not sent to its session: ${sent.message}`;
+  }
+  if (failure.kind === 'conflict') {
+    await deps.git.abortRebase(dir);
+  }
+  return { sent: false, reason: `${what}${refused}` };
+}
+
 export type QueueOutcome =
   | { kind: 'merged'; id: string; commit: string; warning?: string }
   | { kind: 'cleanup-pending'; id: string; commit: string; message: string }
@@ -523,17 +564,13 @@ export class MergeQueue {
     rerun?: CheckResult,
     record?: string,
   ): Promise<{ ok: true } | { ok: false; outcome: QueueOutcome }> {
-    const { git } = this.deps;
     const id = issue.id;
     if (rerun && !this.deps.fixInSession) {
       // No session to send it to: the branch is left exactly as the human approved it.
       return { ok: false, outcome: await this.sendBack(issue, { kind: 'tests', tests: [...(rerun.failingTests ?? [])], detail: rerun.detail }, dir, record) };
     }
-    await this.deps.events?.record(id, { kind: 'step', step: 'rebase', edge: 'started' });
-    const rebase = await git.rebaseOntoMain(branch, dir);
-    await this.deps.events?.record(id, { kind: 'step', step: 'rebase', edge: 'ended', outcome: rebase.ok ? 'passed' : 'failed', ...(rebase.ok ? {} : { detail: boundReason(rebase.reason) }) });
+    const rebase = await rebaseInWorktree(this.deps, id, branch, dir);
     if (!rebase.ok && rebase.conflicts.length > 0) {
-      await this.deps.events?.record(id, { kind: 'conflict', files: [...rebase.conflicts] });
       return { ok: false, outcome: await this.sendBack(issue, { kind: 'conflict', files: [...rebase.conflicts] }, dir, record) };
     }
     if (!rebase.ok) {
@@ -562,22 +599,8 @@ export class MergeQueue {
    * bead waits on the human with `waiting_reason` `conflict` and `failure_reason` naming the files or tests.
    */
   private async sendBack(issue: Issue, failure: IntegrationFailure, dir: string, record?: string): Promise<QueueOutcome> {
-    const id = issue.id;
-    const what = describeIntegrationFailure(failure);
-    let refused = '';
-    if (this.deps.fixInSession) {
-      await this.deps.events?.record(id, { kind: 'step', step: 'send-to-session', edge: 'started' });
-      const sent = await this.deps.fixInSession(issue, failure).catch((e: unknown): MergeFixOutcome => ({ sent: false, reason: 'start-failed', message: e instanceof Error ? e.message : String(e) }));
-      await this.deps.events?.record(id, { kind: 'step', step: 'send-to-session', edge: 'ended', outcome: sent.sent ? 'passed' : 'failed', ...(sent.sent ? {} : { detail: boundReason(sent.message) }) });
-      if (sent.sent) {
-        return { kind: 'sent-back', id, reason: what };
-      }
-      refused = `; not sent to its session: ${sent.message}`;
-    }
-    if (failure.kind === 'conflict') {
-      await this.deps.git.abortRebase(dir);
-    }
-    return this.stuck(issue, `merge queue check failed: ${what}${refused}`, record, 'conflict');
+    const sent = await sendToSession(this.deps, issue, failure, dir);
+    return sent.sent ? { kind: 'sent-back', id: issue.id, reason: sent.reason } : this.stuck(issue, `merge queue check failed: ${sent.reason}`, record, 'conflict');
   }
 
   /**

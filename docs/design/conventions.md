@@ -123,7 +123,8 @@ stateDiagram-v2
   WaitingOnYou --> Verifying: fresh handoff (Show Session), or Verify now
   Running --> Verifying: handoff
   Verifying --> ReadyToMerge: checks pass
-  Verifying --> WaitingOnYou: blocked, checks-failed, conflict
+  Verifying --> WaitingOnYou: blocked, checks-failed, conflict (budget spent)
+  Verifying --> Running: conflict, to its session
   ReadyToMerge --> Merging: Merge
   ReadyToMerge --> Verifying: fresh handoff (Show Session, rejected at Merge…), or Verify now
   Merging --> Parked: main is red the same way
@@ -899,7 +900,8 @@ and the recording — and, in `src/dispatch/verifyWorkspace.ts`, the real `Verif
   rebases it onto current local `main`, and runs the rerun and test-integrity checks there, so
   what is tested is what would land. A **rebase conflict** fails verify with its own check,
   `rebase` (`rebase onto main conflicts in: <files>`), the rebase is aborted, and nothing is rerun
-  (there is no combined result to check). The checkout is removed (`git worktree remove --force`,
+  (there is no combined result to check); at a session end, a conflict that is the only failure then goes to the
+  bead's own session with the rebase paused in its worktree, as at Merge ([bw-xncg.4](#integration-failures-go-to-the-beads-session-bw-eptd8)). The checkout is removed (`git worktree remove --force`,
   then `prune`) in a `finally`, so after a pass, a failure, a command timeout or an exception.
   Before making the checkout, stale `bw-verify-*` directories (untouched for a day, left by a dead host) are
   swept in the shared tmpdir; each entry is bounded to 5 s and the sweep stops at the first entry that does not
@@ -1826,6 +1828,19 @@ Removed with this: `src/dispatch/conflictResolution.ts`, its settings `beadweave
 auto-resolved land. The `conflict-resolved` event kind is still read, for older beads' event logs; nothing writes it.
 *Consequence:* a post-rebase test failure that spends the budget waits as `conflict`, not `checks-failed`, so Merge
 with override (which needs `checks-failed`, [Retry](#retry-bw-rdcs5)) is not offered for it; Show Session is.
+
+**At verify too (bw-xncg.4).** A session-end verify whose only failed check is `rebase` takes the same path rather
+than the generic retry: its prompt ("Verification of this bead failed... fix it") gave a session nothing it may do,
+since it may not start a rebase itself (observed on bw-uczr.15, 10-25: the resumed session ended in a minute with no
+commits). `verifyBead` calls its `onConflict` hook (`VerifyOptions`, [verify.ts](../../src/dispatch/verify.ts))
+before writing any label; `SessionEndChain.conflictToSession` ([sessionEndChain.ts](../../src/dispatch/sessionEndChain.ts))
+fills it from the queue's own pieces, `rebaseInWorktree` and `sendToSession` (exported from mergeQueue.ts, which
+`integrate`/`sendBack` now call too): the worktree is rebased with the rebase left paused, and `sendMergeFix` relabels
+`dispatch-verifying` → `dispatch-running` (never Waiting on you in between) under the same `mergeFixRetries` budget and
+`merge_fix_count`, with the prompt saying verification, not the queue, found it (`IntegrationFailure.at: 'verify'`).
+`verifyRetries` is not spent. Not sent (budget spent, no session): the paused rebase is aborted and verify writes
+`failure_reason` (files plus why) and `dispatch-waiting`/`conflict` as before. A conflict beside another failed check
+still goes the generic way. Verify now (`recheckBead`) passes no hook: it starts no session.
 
 **Merge watcher and the queue.** The squash commit is not reachable from the bead branch, so reachability cannot see a
 queue merge; the watcher keys on `merged_commit` (it must be on `main`) and, for a bead the queue landed but did not

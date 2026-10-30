@@ -84,6 +84,53 @@ function check(r: VerifyResult, name: string) {
   return c;
 }
 
+suite('verifyBead onConflict (bw-xncg.4): a branch that only conflicts with main goes to its session', () => {
+  const conflicting = (): VerifyWorkspace => ({ ...fakeWorkspace(), prepare: async () => ({ ok: false, conflicts: ['src/a.ts'] }) });
+
+  test('sent: the hook relabels it; verify writes no waiting label or reason and returns sentBack', async () => {
+    const issue = bead({}, { labels: ['dispatch-verifying'] });
+    const calls: string[] = [];
+    const backend = fakeBackend(issue, calls);
+    const r = await verifyBead('bw-x', backend, conflicting(), {
+      ...CMDS,
+      onConflict: async (i) => {
+        assert.strictEqual(i.id, 'bw-x');
+        await backend.relabel('bw-x', 'dispatch-running', ['dispatch-verifying']);
+        return { sent: true, reason: 'rebase onto main conflicts in: src/a.ts' };
+      },
+    });
+    assert.strictEqual(r.sentBack, true);
+    assert.deepStrictEqual(issue.labels, ['dispatch-running']);
+    assert.ok(!calls.includes('meta waiting_reason'), calls.join(', '));
+    assert.strictEqual(JSON.parse(String(issue.metadata?.verify)).passed, false, 'the failed check is still recorded');
+  });
+
+  test('not sent: failure_reason is the hook\'s reason and the bead waits on the human (conflict)', async () => {
+    const issue = bead({}, { labels: ['dispatch-verifying'] });
+    const r = await verifyBead('bw-x', fakeBackend(issue), conflicting(), {
+      ...CMDS,
+      onConflict: async () => ({ sent: false, reason: 'rebase onto main conflicts in: src/a.ts; not sent to its session: budget spent' }),
+    });
+    assert.strictEqual(r.sentBack, undefined);
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
+    assert.strictEqual(issue.metadata?.waiting_reason, 'conflict');
+    assert.strictEqual(issue.metadata?.failure_reason, 'rebase onto main conflicts in: src/a.ts; not sent to its session: budget spent');
+  });
+
+  test('a conflict beside another failed check is not offered to the hook', async () => {
+    let called = false;
+    const r = await verifyBead('bw-x', fakeBackend(bead({ ac_evidence: '[]' })), conflicting(), {
+      ...CMDS,
+      onConflict: async () => {
+        called = true;
+        return { sent: true, reason: '' };
+      },
+    });
+    assert.strictEqual(called, false);
+    assert.strictEqual(r.waitingReason, 'conflict');
+  });
+});
+
 suite('verifyBead', () => {
   test('all four checks pass: dispatch-needs-merge, label swapped without a gap, result recorded and read back', async () => {
     const issue = bead();

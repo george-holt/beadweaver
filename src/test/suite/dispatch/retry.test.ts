@@ -447,4 +447,21 @@ suite('sendMergeFix: a merge-queue integration failure goes to the bead\'s sessi
     assert.deepStrictEqual(issue.labels, ['dispatch-merging']);
     assert.strictEqual(issue.metadata?.[META_MERGE_FIX_COUNT], '1');
   });
+
+  test('bw-xncg.4: a conflict found at verify says so, and a terminal that cannot open puts the bead back to dispatch-verifying, not dispatch-merging', async () => {
+    const { deps, issue, messages } = setup(failedBead({ labels: ['dispatch-verifying'], meta: { waiting_reason: undefined } }), 2, true);
+    await sendMergeFix('bw-a', { ...conflict, at: 'verify' }, deps);
+    assert.match(messages[0].text, /^Verification found that this bead does not rebase onto current main: rebasing it onto main conflicts in: src\/a\.ts, src\/b\.ts\. The rebase is paused/);
+    assert.deepStrictEqual(issue.labels, ['dispatch-running']);
+
+    const failing = setup(failedBead({ labels: ['dispatch-verifying'], meta: { waiting_reason: undefined } }), 2, false);
+    const out = await sendMergeFix('bw-a', { ...conflict, at: 'verify' }, {
+      ...failing.deps,
+      openTerminal: () => {
+        throw new Error('no shell');
+      },
+    });
+    assert.strictEqual((out as { reason: string }).reason, 'start-failed');
+    assert.deepStrictEqual(failing.issue.labels, ['dispatch-verifying']);
+  });
 });

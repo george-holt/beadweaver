@@ -6,9 +6,21 @@ import * as path from 'path';
 import { BdBackend, execBd } from '../../backend/bdBackend';
 import { Issue } from '../../backend/types';
 import { gitBeadWorkspaces } from '../../dispatch/beadWorkspaces';
-import { isDispatchLabel, LABEL_NEEDS_MERGE, LABEL_RUNNING, LABEL_WAITING, META_WAITING_REASON, META_RETRY_COUNT, META_VERIFY } from '../../dispatch/conventions';
+import {
+  isDispatchLabel,
+  LABEL_NEEDS_MERGE,
+  LABEL_RUNNING,
+  LABEL_VERIFYING,
+  LABEL_WAITING,
+  META_FAILURE_REASON,
+  META_MERGE_FIX_COUNT,
+  META_WAITING_REASON,
+  META_RETRY_COUNT,
+  META_VERIFY,
+} from '../../dispatch/conventions';
 import { EventLog } from '../../dispatch/events';
 import { Launcher, SessionTerminals } from '../../dispatch/launcher';
+import { gitQueueGit } from '../../dispatch/mergeGit';
 import { SessionEndChain } from '../../dispatch/sessionEndChain';
 import { SessionRegistry, SessionTerminal, TerminalWindow } from '../../dispatch/sessions';
 
@@ -223,15 +235,15 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + SessionEn
    * The wiring extension.ts has: a SessionRegistry over a FakeTerminalWindow (nothing a terminal is sent runs), its
    * `message`/`open` as the chain's retry ports (bw-eptd.4), and a Launcher that opens hidden terminals.
    */
-  function terminalRig() {
+  function terminalRig(settings: Record<string, unknown> = {}, chainBackend: BdBackend = backend) {
     const window = new FakeTerminalWindow();
     const registry = new SessionRegistry(window, () => undefined);
     const endedIds: string[] = [];
     const events = new EventLog(backend, { log: () => undefined, now: () => Date.now() });
     const chain = new SessionEndChain({
-      backend: () => backend,
+      backend: () => chainBackend,
       root: () => main,
-      read: (key) => ({ 'lite.verifyRetries': 1 } as Record<string, unknown>)[key],
+      read: (key) => ({ 'lite.verifyRetries': 1, ...settings } as Record<string, unknown>)[key],
       verifyCommands: () => [`node "${RELIABILITY_CHECK}"`],
       permissionFlags: () => '',
       message: (bid, text) => registry.message(bid, text),
@@ -458,5 +470,112 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + SessionEn
     const after = await backend.show(id);
     assert.strictEqual(settled(after, LABEL_NEEDS_MERGE), true, 'still exactly dispatch-needs-merge');
     assert.strictEqual(String(after.metadata?.[META_VERIFY]), verifyAfterHandoff, 'verify did not run again');
+  });
+
+  /**
+   * bw-xncg.4: a branch that conflicts with main at verify goes to its own session with the rebase paused in its worktree,
+   * exactly as the merge queue does at Merge (bw-eptd.8), under `mergeFixRetries` -- not to Waiting on you with the generic
+   * retry prompt, which leaves the session nothing it may do (it may not start a rebase itself).
+   */
+  suite('verify-time conflict (bw-xncg.4)', () => {
+    /** `backend`, with every `relabel` the chain makes recorded by the label it adds. */
+    function recordingBackend(): { recorded: BdBackend; added: string[] } {
+      const added: string[] = [];
+      const recorded = new Proxy(backend, {
+        get(target, prop) {
+          if (prop === 'relabel') {
+            return async (id: string, add: string, remove: readonly string[]) => {
+              added.push(add);
+              return target.relabel(id, add, remove);
+            };
+          }
+          const v = Reflect.get(target, prop, target);
+          return typeof v === 'function' ? v.bind(target) : v;
+        },
+      });
+      return { recorded, added };
+    }
+
+    /**
+     * Launches a bead whose branch commits `conflict-<id>.txt` beside the session's own scripted note (what the configured
+     * check looks for), then has main change the same file and push it, so the session's handoff verifies against an
+     * origin main it conflicts with. `before`: main's and origin's tips then.
+     */
+    async function launchConflicting(rig: ReturnType<typeof terminalRig>, title: string) {
+      const id = await makeBead(title);
+      const result = await rig.launcher.launch(id);
+      assert.strictEqual(result.launched, true, JSON.stringify(result));
+      const worktree = String((await backend.show(id)).metadata?.git_worktree_path);
+      const file = `conflict-${id}.txt`;
+      fs.writeFileSync(path.join(worktree, file), 'bead side\n');
+      git(worktree, 'add', file);
+      git(worktree, '-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', `bead edits ${file}`);
+      runSession(id, worktree);
+      fs.writeFileSync(path.join(main, file), 'main side\n');
+      git(main, 'add', file);
+      git(main, 'commit', '-q', '-m', `main edits ${file}`);
+      git(main, 'push', '-q', 'origin', 'main');
+      const before = { main: git(main, 'rev-parse', 'main'), origin: git(path.join(root, 'remote.git'), 'rev-parse', 'main') };
+      return { id, worktree, file, before, terminal: rig.window.terminals[0], launchSent: rig.window.terminals[0].sent.length };
+    }
+
+    test('AC1: one message naming the conflicting files, the rebase left paused in the worktree, dispatch-verifying then dispatch-running, main and origin unchanged', async () => {
+      const { recorded, added } = recordingBackend();
+      const rig = terminalRig({}, recorded);
+      const { id, worktree, file, before, terminal, launchSent } = await launchConflicting(rig, 'verify-time conflict, sent back');
+
+      // The handoff's own write moved it to Verifying (bw-xncg.1), outside the chain's backend.
+      assert.strictEqual(settled(await backend.show(id), LABEL_VERIFYING), true, 'the handoff left the bead Verifying');
+      await handOff(rig, id);
+      const sent = await waitUntilIssue(backend, id, (i) => settled(i, LABEL_RUNNING) && String(i.metadata?.[META_MERGE_FIX_COUNT]) === '1', 60000, 'go back to its session with the conflict');
+      assert.deepStrictEqual(added, [LABEL_RUNNING], 'Verifying, then straight back to Working: never Waiting on you in between');
+      const messages = terminal.sent.slice(launchSent);
+      assert.strictEqual(messages.length, 1, JSON.stringify(messages));
+      assert.match(messages[0], new RegExp(`^Verification found that this bead does not rebase onto current main: rebasing it onto main conflicts in: ${file.replace(/\./g, '\\.')}\\.`));
+      assert.match(messages[0], /git -c core\.editor=true rebase --continue/);
+      assert.strictEqual(rig.window.terminals.length, 1, 'the live session took the message');
+      assert.strictEqual(await gitQueueGit(main).rebaseInProgress(worktree), true, 'the rebase is paused in the bead\'s worktree');
+      assert.strictEqual(String(sent.metadata?.[META_RETRY_COUNT]), '0', 'verifyRetries is not spent on a conflict');
+      assert.strictEqual(git(main, 'rev-parse', 'main'), before.main, 'main unchanged');
+      assert.strictEqual(git(path.join(root, 'remote.git'), 'rev-parse', 'main'), before.origin, 'origin unchanged');
+    });
+
+    test('AC2: once the session resolves, runs git -c core.editor=true rebase --continue and hands off again, verify passes to dispatch-needs-merge', async () => {
+      const rig = terminalRig();
+      const { id, worktree, file, before } = await launchConflicting(rig, 'verify-time conflict, resolved');
+      await handOff(rig, id);
+      await waitUntilIssue(backend, id, (i) => settled(i, LABEL_RUNNING) && String(i.metadata?.[META_MERGE_FIX_COUNT]) === '1', 60000, 'go back to its session with the conflict');
+
+      // What the message asks: resolve keeping both sides, git add, the exact rebase --continue the session may run.
+      const resolved = 'main side\nbead side\n';
+      fs.writeFileSync(path.join(worktree, file), resolved);
+      git(worktree, 'add', file);
+      git(worktree, '-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.editor=true', 'rebase', '--continue');
+      runSession(id, worktree);
+      await handOff(rig, id);
+      await waitUntilIssue(backend, id, (i) => settled(i, LABEL_NEEDS_MERGE), 60000, 'reach dispatch-needs-merge after the resolution');
+      assert.strictEqual(git(main, 'rev-parse', 'main'), before.main, 'main unchanged');
+      assert.strictEqual(git(path.join(root, 'remote.git'), 'rev-parse', 'main'), before.origin, 'origin unchanged');
+    });
+
+    test('AC3: with mergeFixRetries spent, the paused rebase is aborted and the bead waits on the human: dispatch-waiting, conflict, failure_reason naming the files', async () => {
+      const rig = terminalRig({ 'lite.mergeFixRetries': 1 });
+      const { id, worktree, file, terminal, launchSent } = await launchConflicting(rig, 'verify-time conflict, budget spent');
+      await handOff(rig, id);
+      await waitUntilIssue(backend, id, (i) => settled(i, LABEL_RUNNING) && String(i.metadata?.[META_MERGE_FIX_COUNT]) === '1', 60000, 'go back to its session with the conflict');
+
+      // The session gives up on the rebase and hands off the same conflicting branch again: the one fix is spent.
+      git(worktree, 'rebase', '--abort');
+      runSession(id, worktree);
+      await handOff(rig, id);
+      const waiting = await waitUntilIssue(backend, id, (i) => settled(i, LABEL_WAITING), 60000, 'wait on the human with the budget spent');
+      assert.strictEqual(waiting.metadata?.[META_WAITING_REASON], 'conflict');
+      assert.match(String(waiting.metadata?.[META_FAILURE_REASON]), new RegExp(`rebase onto main conflicts in: ${file.replace(/\./g, '\\.')}`));
+      assert.match(String(waiting.metadata?.[META_FAILURE_REASON]), /1 of 1 merge fixes \(beadweaver\.lite\.mergeFixRetries\)/);
+      assert.strictEqual(await gitQueueGit(main).rebaseInProgress(worktree), false, 'the paused rebase was aborted');
+      assert.strictEqual(git(worktree, 'status', '--porcelain'), '', 'the worktree is left clean');
+      assert.strictEqual(terminal.sent.length, launchSent + 1, 'nothing more was typed in');
+      assert.strictEqual(String(waiting.metadata?.[META_RETRY_COUNT]), '0', 'no generic verify retry either');
+    });
   });
 });

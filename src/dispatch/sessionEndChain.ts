@@ -14,9 +14,11 @@ import { gitBeadWorkspaces } from './beadWorkspaces';
 import { usageFromTranscript } from './capacity';
 import { isHeld, LABEL_WAITING, META_DISPATCH_USAGE, META_EXIT_CODE, META_PUSHED_COMMIT, META_SESSION_LOG } from './conventions';
 import type { EventSink } from './events';
-import { sessionCommandOverride, SettingReader, verifyRetries } from './preferences';
+import { gitQueueGit } from './mergeGit';
+import { type IntegrationDeps, rebaseInWorktree, sendToSession } from './mergeQueue';
+import { mergeFixRetries, sessionCommandOverride, SettingReader, verifyRetries } from './preferences';
 import { InFlightGuard } from './reconciler';
-import { RetryOutcome, sendFailedVerifyBack } from './retry';
+import { RetryOutcome, sendFailedVerifyBack, sendMergeFix } from './retry';
 import { finishSession } from './sessionExit';
 import type { SessionExit } from './sessions';
 import type { VerifyWorkspace } from './verify';
@@ -54,6 +56,8 @@ export interface SessionEndChainDeps {
   /** This window's `verify_claim` (bw-xncg.2), read per verify: stamped before it starts and refreshed while it runs.
    * Absent: no claim is written. */
   verifyClaim?(): VerifyClaim;
+  /** The git that rebases a conflicting bead in its own worktree (bw-xncg.4); defaults to the merge queue's own over `root()`. */
+  queueGit?(): IntegrationDeps['git'];
 }
 
 /** The real verify workspace for a bead's own worktree, if it has recorded one. */
@@ -105,8 +109,13 @@ export class SessionEndChain {
         });
         return sent.retry.retried;
       };
-      const r = await verifyFinishedSession(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events, this.deps.verifyClaim?.(), sendBack);
-      if (r) {
+      // A conflict with main alone goes to the session under mergeFixRetries instead (bw-xncg.4), never under verifyRetries.
+      const r = await verifyFinishedSession(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events, this.deps.verifyClaim?.(), sendBack, (issue) =>
+        this.conflictToSession(backend, issue),
+      );
+      if (r?.sentBack) {
+        this.deps.notify.warning(`${id}: conflicts with main, sent back to its session to resolve — ${r.reason}`);
+      } else if (r) {
         const retry = sent.retry;
         // verifyFinishedSession stamps needs-merge and a question; a failure is a state only once it is not sent back for a retry.
         if (!r.passed && r.label === LABEL_WAITING && r.waitingReason !== 'question' && !retry?.retried) {
@@ -162,6 +171,44 @@ export class SessionEndChain {
       .then(() => undefined);
 
   private readonly workspaceFor = (issue: Issue): VerifyWorkspace | undefined => (this.deps.workspaceFor ?? workspaceFor)(issue);
+
+  /**
+   * A branch that only conflicts with main at verify (bw-xncg.4): handled as the merge queue handles one at Merge (bw-eptd.8),
+   * through the same pieces -- rebased in its own worktree, the rebase left paused there, and `sendMergeFix`'s instructions
+   * typed into its session under `mergeFixRetries`. Not sent (a spent budget, no session): the paused rebase is aborted and
+   * `reason` names the files, for verify to write as `failure_reason` beside Waiting on you (`conflict`).
+   */
+  private async conflictToSession(backend: IssueBackend, issue: Issue): Promise<{ sent: boolean; reason: string }> {
+    const meta = issue.metadata ?? {};
+    const dir = typeof meta.git_worktree_path === 'string' ? meta.git_worktree_path.trim() : '';
+    const branch = (typeof meta.git_branch === 'string' && meta.git_branch.trim()) || `bead/${issue.id}`;
+    const root = this.deps.root();
+    if (dir === '' || (!this.deps.queueGit && !root)) {
+      return { sent: false, reason: 'rebase onto main conflicts; no worktree to rebase it in' };
+    }
+    const deps: IntegrationDeps = {
+      git: this.deps.queueGit?.() ?? gitQueueGit(root as string),
+      events: this.deps.events,
+      fixInSession: (i, failure) =>
+        sendMergeFix(i.id, failure, {
+          backend,
+          message: (bid, text) => this.deps.message(bid, text),
+          openTerminal: (bid, command, cwd) => this.deps.openTerminal(bid, command, cwd),
+          // A custom session command cannot be resumed, so it gets none (same rule as at Merge).
+          retries: () => (sessionCommandOverride(this.deps.read) === undefined ? mergeFixRetries(this.deps.read) : 0),
+          permissionFlags: (beadId) => this.deps.permissionFlags(beadId),
+        }),
+    };
+    const rebase = await rebaseInWorktree(deps, issue.id, branch, dir);
+    if (rebase.ok) {
+      // main moved between verify's own rebase and this one, and the worktree's rebased cleanly: nothing is paused.
+      return { sent: false, reason: 'rebase onto main conflicted at verify, but its worktree has since rebased cleanly onto main: verify it again' };
+    }
+    if (rebase.conflicts.length === 0) {
+      return { sent: false, reason: `rebase onto main conflicts; rebasing its worktree failed: ${rebase.reason}` };
+    }
+    return sendToSession(deps, issue, { kind: 'conflict', files: [...rebase.conflicts], at: 'verify' }, dir);
+  }
 
   /**
    * `ended` is given when a session's own end triggers this (its exit, or undefined for a terminal end, is recorded
