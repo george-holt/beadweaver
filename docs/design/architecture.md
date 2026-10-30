@@ -488,12 +488,13 @@ retired. *(not built)*: the "show more" paging past 50 rows (dispatch-views.md R
 container: [dispatchStrip.ts](../../src/views/dispatchStrip.ts) hosts it,
 `webview/dispatch/strip.tsx` draws it (own esbuild entry, `dist/webview/strip.*`). It shows the shared
 7-state bar, "n running · n need you · n ready", the Window and Week capacity meters (bw-hjrn.16; they left
-the status bar, which now reads `$(pulse) n need you`) and one button — current detail in
+the status bar, which now reads `$(pulse) n need you`) and no buttons — current detail in
 [dispatch-views.md](dispatch-views.md) ("Sidebar strip"). The model is
 `buildStripView` ([dispatchStripModel.ts](../../src/views/dispatchStripModel.ts)), built from
-`buildDispatchView`, so its bar, slots and meters are the panel's own and cannot disagree. **Open** runs
-`beadweaver.openDispatch`. The strip starts nothing (bw-zqwg): a bead starts from its own context menu in
-the bead trees (`launchBead`, `startSessionBead`).
+`buildDispatchView`, so its bar, slots and meters are the panel's own and cannot disagree. The strip starts
+nothing (bw-zqwg): a bead starts from its own context menu in the bead trees (`launchBead`,
+`startSessionBead`). It opens nothing (bw-qenv): `beadweaver.openDispatch` is in the view title bar of every
+Beadweaver view and the Command Palette, so the strip's own Open button was redundant.
 
 **Walkthrough.** `beadweaver.firstRun` (package.json `walkthroughs`, text in `media/walkthrough/`):
 choose the repository, open Dispatch, start a bead from its context menu. It opens once, on first activation

@@ -11,8 +11,6 @@ export interface DispatchStripDeps {
   store: DispatchStore;
   /** The extension's root: the page's script and stylesheet are `dist/webview/strip.*` under it. */
   extensionUri: vscode.Uri;
-  /** Runs a `beadweaver.*` command, so the Open button reuses the command's own reporting. */
-  execute(command: string, ...args: unknown[]): Thenable<unknown>;
 }
 
 /** The mini dispatch bar at the top of the Beadweaver container (handoff surface 2.1). */
@@ -62,14 +60,12 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
     void this.view.webview.postMessage(this.posted);
   }
 
-  /** Public for tests: a webview cannot be driven from the extension host. The strip starts nothing (bw-zqwg). */
+  /** Public for tests: a webview cannot be driven from the extension host. The strip starts and opens nothing (bw-zqwg, bw-qenv): the page only says `ready`. */
   async handleMessage(message: unknown): Promise<void> {
     const type = (message as { type?: unknown } | null | undefined)?.type;
     if (type === 'ready') {
       this.ready = true;
       this.post();
-    } else if (type === 'open') {
-      await this.deps.execute('beadweaver.openDispatch');
     }
   }
 

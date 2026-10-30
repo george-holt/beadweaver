@@ -26,7 +26,8 @@ function App() {
     return <p class="note">{message.text}</p>;
   }
   const { stateBar, text, capacityMeters, capacityWarning } = message.view;
-  // No Start button (bw-zqwg): a bead starts from its own context menu in Active Beads or All Issues.
+  // No buttons: a bead starts from its own context menu in Active Beads or All Issues (bw-zqwg), and the
+  // Dispatch panel opens from the view title bar and the palette (bw-qenv).
   return (
     <div class="strip-page">
       <StateBar segments={stateBar} onPin={() => undefined} onHover={() => undefined} />
@@ -35,11 +36,6 @@ function App() {
       <CapacityMeters meters={capacityMeters} />
       {/* The panel's own low-fuel row (bw-hjrn.9), same words, so a sidebar-only user sees it too. */}
       <CapacityWarningRow warning={capacityWarning} />
-      <div class="buttons">
-        <button class="secondary" onClick={() => vscode.postMessage({ type: 'open' })}>
-          Open
-        </button>
-      </div>
     </div>
   );
 }

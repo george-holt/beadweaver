@@ -136,12 +136,11 @@ suite('the sidebar strip: no Start #1 button (bw-zqwg)', () => {
   const root = path.resolve(__dirname, '..', '..', '..', '..');
   const read = (...parts: string[]) => fs.readFileSync(path.join(root, ...parts), 'utf8');
 
-  test('strip.tsx renders no Start #1 button, posts no `sling` and keeps no pending-start state; Open stays', () => {
+  test('strip.tsx renders no Start #1 button, posts no `sling` and keeps no pending-start state', () => {
     const text = read('webview', 'dispatch', 'strip.tsx');
     assert.doesNotMatch(text, /Start #1/);
     assert.doesNotMatch(text, /type: 'sling'/);
     assert.doesNotMatch(text, /pendingSling|slingProgress|slingDone/);
-    assert.match(text, /type: 'open'/);
   });
 
   test('the walkthrough points at a bead\'s own Start in its context menu, not the strip or the queue\'s #1', () => {
@@ -158,6 +157,29 @@ suite('the sidebar strip: no Start #1 button (bw-zqwg)', () => {
     for (const file of ['dispatch-views.md', 'architecture.md']) {
       assert.doesNotMatch(read('docs', 'design', file), /Start #1/, file);
     }
+  });
+});
+
+suite('the sidebar strip: no Open button (bw-qenv)', () => {
+  const root = path.resolve(__dirname, '..', '..', '..', '..');
+  const read = (...parts: string[]) => fs.readFileSync(path.join(root, ...parts), 'utf8');
+
+  test('strip.tsx renders no buttons row and posts nothing but `ready`; its CSS keeps no .buttons or .secondary rule', () => {
+    const text = read('webview', 'dispatch', 'strip.tsx');
+    assert.doesNotMatch(text, /type: 'open'/);
+    assert.doesNotMatch(text, /class="buttons"|class="secondary"/);
+    assert.doesNotMatch(read('webview', 'dispatch', 'strip.css'), /^\.buttons|^button\.secondary/m);
+  });
+
+  test('Dispatch stays reachable: openDispatch is in the view title for every beadweaver view and the palette', () => {
+    const pkg = JSON.parse(read('package.json'));
+    const title = pkg.contributes.menus['view/title'].find((m: { command: string; when: string }) => m.command === 'beadweaver.openDispatch' && m.when === 'view =~ /^beadweaver\\./');
+    assert.ok(title, 'no view/title contribution for beadweaver.openDispatch on every beadweaver view');
+    assert.ok(pkg.contributes.commands.some((c: { command: string }) => c.command === 'beadweaver.openDispatch'));
+  });
+
+  test('the walkthrough no longer points at the strip\'s Open button', () => {
+    assert.doesNotMatch(read('media', 'walkthrough', 'dispatch.md'), /\*\*Open\*\*/);
   });
 });
 

@@ -15,12 +15,7 @@ async function harness() {
     () => PREFS,
   );
   await store.refresh();
-  const executed: Array<{ command: string; args: unknown[] }> = [];
-  const provider = new DispatchStripProvider({
-    store,
-    extensionUri: vscode.Uri.file(__dirname),
-    execute: async (command, ...args) => void executed.push({ command, args }),
-  });
+  const provider = new DispatchStripProvider({ store, extensionUri: vscode.Uri.file(__dirname) });
   const sent: unknown[] = [];
   const view = {
     webview: {
@@ -34,7 +29,7 @@ async function harness() {
     onDidDispose: () => ({ dispose: () => undefined }),
   } as unknown as vscode.WebviewView;
   provider.resolveWebviewView(view);
-  return { store, provider, executed, sent, view };
+  return { store, provider, sent, view };
 }
 
 suite('DispatchStripProvider', () => {
@@ -57,24 +52,12 @@ suite('DispatchStripProvider', () => {
     assert.strictEqual(sent.length, 1);
   });
 
-  test('Open opens Dispatch', async () => {
-    const { provider, executed } = await harness();
-    await provider.handleMessage({ type: 'open' });
-    assert.deepStrictEqual(executed, [{ command: 'beadweaver.openDispatch', args: [] }]);
-  });
-
-  test('the strip starts nothing: a `sling` message is ignored (bw-zqwg removed Start #1; a bead starts from its own context menu)', async () => {
-    const { provider, executed } = await harness();
-    await provider.handleMessage({ type: 'sling' });
-    await provider.handleMessage({ type: 'sling', id: 'bw-r2' });
-    assert.deepStrictEqual(executed, []);
-  });
-
-  test('malformed messages do nothing', async () => {
-    const { provider, executed } = await harness();
-    for (const m of [undefined, null, 'sling', 5, {}, { type: 'rm -rf' }]) {
+  test('the page can only say `ready`: `sling` (bw-zqwg) and `open` (bw-qenv) messages, and malformed ones, post nothing', async () => {
+    const { provider, sent } = await harness();
+    for (const m of [{ type: 'sling' }, { type: 'sling', id: 'bw-r2' }, { type: 'open' }, undefined, null, 'sling', 5, {}, { type: 'rm -rf' }]) {
       await provider.handleMessage(m);
     }
-    assert.deepStrictEqual(executed, []);
+    assert.deepStrictEqual(sent, []);
+    assert.strictEqual(provider.posted, undefined);
   });
 });
