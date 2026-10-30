@@ -95,7 +95,7 @@ function fanIn12(): GraphFixture {
   };
 }
 
-/** Stress case: ten small epics with no dependency at all, which pack side by side rather than one row each. */
+/** Stress case: ten small epics with no dependency at all, which stack one per row (bw-zmze). */
 function manySmallEpics(): GraphFixture {
   const epics = ids('e', 10);
   return {

@@ -6,7 +6,7 @@ import { RouterGraph } from '../../../views/depRouter';
 
 const SIZE = { nodeWidth: BEAD_NODE_W, nodeHeight: BEAD_NODE_H };
 
-/** The Graph view's canvas (bw-pter): packed epic boxes, the Dependencies view's own-epic layout and router inside each. */
+/** The Graph view's canvas (bw-pter): stacked epic boxes (bw-zmze), the Dependencies view's own-epic layout and router inside each. */
 suite('layoutGraphView: the Graph view through the Dependencies view router (bw-pter)', function () {
   this.timeout(60_000);
   const fixtures = buildGraphFixtures();
@@ -94,11 +94,26 @@ suite('layoutGraphView: the Graph view through the Dependencies view router (bw-
     assert.ok(at.get('l0')!.x > at.get('r0')!.x, 'a blocker is left of what waits on it');
   });
 
-  test('epics pack side by side: no full-width row per epic', async () => {
-    const l = await layoutOf('many-small-epics');
-    const tops = new Set(l.groups.map((g) => g.y));
-    assert.ok(tops.size < l.groups.length, `ten epic boxes on ${tops.size} shelves`);
-    assert.ok(l.groups.some((g) => g.w < l.width / 2), 'a box is as wide as its own content, not the canvas');
+  // bw-zmze: stacked, not packed toward 16:10 (which ran a row of epics off the panel's right edge), and still no
+  // full-width lane per epic.
+  for (const name of ['many-small-epics', 'complex-demo']) {
+    test(`${name}: epics stack top to bottom in one column, in epic order`, async () => {
+      const l = await layoutOf(name);
+      const f = fixtures.find((x) => x.name === name)!;
+      const owned = new Set(f.inputs.beads.map((b) => b.epic));
+      assert.deepStrictEqual(
+        l.groups.map((g) => g.id),
+        f.inputs.groups.filter((g) => owned.has(g.id)).map((g) => g.id),
+      );
+      assert.strictEqual(new Set(l.groups.map((g) => g.x)).size, 1, 'every box starts at one x');
+      for (let i = 1; i < l.groups.length; i++) assert.ok(l.groups[i].y >= l.groups[i - 1].y + l.groups[i - 1].h, `${l.groups[i].id} is below ${l.groups[i - 1].id}`);
+    });
+  }
+
+  test('complex-demo: each epic box is as wide as its own content, not the widest box or the canvas', async () => {
+    const l = await layoutOf('complex-demo');
+    assert.ok(new Set(l.groups.map((g) => g.w)).size > 1, JSON.stringify(l.groups.map((g) => g.w)));
+    assert.ok(l.groups.some((g) => g.w < l.width / 2), 'a box narrower than half the canvas');
   });
 
   test('graph-space geometry: laying out the same graph again gives identical paths, so pan and zoom can never move a line', async () => {

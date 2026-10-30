@@ -26,7 +26,7 @@ const LONG_SETTLE = 4000;
 /** The complex seed's 24-bead chain epic, 6 of them closed: good coverage for Show-done's closed-closed edges. */
 const EPIC_ID = 'demo-rel';
 const RECT_TOLERANCE = 2;
-/** The card at bw-hgdz's 2x (dispatchGraphModel.ts GRAPH_SCALE). The canvas is as wide as its packing (bw-pter). */
+/** The card at bw-hgdz's 2x (dispatchGraphModel.ts GRAPH_SCALE). The canvas is as wide as its widest epic box (bw-zmze). */
 const CARD_W = 416;
 const CARD_H = 132;
 
@@ -281,7 +281,7 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.ok(gap >= -(RECT_TOLERANCE + 6), `canvas bottom is ${gap}px from the epic list bottom`);
   });
 
-  test('geometry (bw-pter): cards are 416x132, each inside its own epic box; boxes in epic order, then No epic, packed side by side; no status columns or band', async function () {
+  test('geometry (bw-pter, bw-zmze): cards are 416x132, each inside its own epic box; boxes in epic order, then No epic, stacked in one column; no status columns or band', async function () {
     const s = await scaleNow();
     const boxes = await view.findWebElements(By.css('section.lane'));
     const boxRects = await Promise.all(boxes.map(rectOf));
@@ -295,12 +295,22 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     const lanes = await laneIds();
     assert.ok(lanes.length >= 3, `lanes: ${lanes}`);
     assert.strictEqual(lanes[lanes.length - 1], 'No epic', `No epic is the last box: ${lanes}`);
-    assert.ok(new Set(boxRects.map((b) => Math.round(b.y))).size < boxRects.length, 'at least two epic boxes share a shelf: no full-width row per epic');
+    // bw-zmze: one column, top to bottom, each box its own width -- not packed side by side toward 16:10, which ran
+    // a row of epics off the panel's right edge.
+    const lefts = boxRects.map((b) => b.x);
+    assert.ok(Math.max(...lefts) - Math.min(...lefts) <= RECT_TOLERANCE, `no epic box's left edge is right of another's: ${lefts.map(Math.round)}`);
+    for (let i = 1; i < boxRects.length; i++) assert.ok(boxRects[i].y >= boxRects[i - 1].y + boxRects[i - 1].height - RECT_TOLERANCE, `box ${i} is below box ${i - 1}`);
+    assert.ok(new Set(boxRects.map((b) => Math.round(b.width))).size > 1, 'each box is as wide as its own content: no full-width lane per epic');
+    // The canvas is only as wide as its widest box plus the same margin each side: placement adds no width.
+    const surface = await surfaceRect();
+    const margin = Math.min(...lefts) - surface.x;
+    const widest = Math.max(...boxRects.map((b) => b.width));
+    assert.ok(surface.width <= widest + 2 * margin + RECT_TOLERANCE, `canvas ${Math.round(surface.width)}px is wider than its widest box ${Math.round(widest)}px plus margins (${Math.round(margin)}px)`);
     for (const gone of ['.col-head', '.band']) {
       assert.strictEqual((await view.findWebElements(By.css(`main.graph ${gone}`))).length, 0, `${gone} is gone`);
     }
     assert.ok((await view.findWebElements(By.css('.card.grp-plan'))).length > 0, 'gated and draft beads are still drawn, in their epic box');
-    await screenshot('02-packed-epic-boxes');
+    await screenshot('02-stacked-epic-boxes');
   });
 
   test('lines (bw-pter): drawn by the Dependencies view edge layer, an arrowhead into each waiting bead; pan and zoom never change a path', async function () {

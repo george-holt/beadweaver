@@ -4,7 +4,7 @@
  * dist/extension.js (bw-uczr.2). layoutEpics lays out one box per group and the lines between them; layoutBeads
  * lays out one container box per group, the beads inside it, and the lines between beads, including across
  * groups; layoutBeadRows lays out the same as one row per group instead (bw-uczr.18); layoutGraphView lays out and
- * routes the Graph view's packed epic boxes (bw-pter). With `elk.hierarchyHandling: INCLUDE_CHILDREN`, ELK reports an edge's points relative to the lowest
+ * routes the Graph view's stacked epic boxes (bw-pter, bw-zmze). With `elk.hierarchyHandling: INCLUDE_CHILDREN`, ELK reports an edge's points relative to the lowest
  * common ancestor of its two ends, even when the edge is declared at the root: scripts/spike/elk-layout/README.md
  * found 50 of 60 lines misplaced without correcting for this, so both functions translate points back to the
  * root's coordinate space before returning them.
@@ -56,8 +56,8 @@ export const BEAD_NODE_H = CARD_H;
 export { GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y };
 const GROUP_PAD_TOP = GROUP_HEAD_Y + GROUP_HEAD_H + 14 * GRAPH_SCALE;
 
-/** The beads level's target width:height (16:10, a typical editor panel): unlinked clusters are packed into
- * rows until the whole layout is at least this wide for its height (bw-uczr.14). */
+/** The target width:height (16:10, a typical editor panel) ELK packs one lone group's unconnected beads toward
+ * (bw-uczr.14). Groups and clusters are no longer packed toward it: they stack ({@link stack}, bw-zmze). */
 export const BEADS_ASPECT_RATIO = 1.6;
 
 const LAYERED = {
@@ -126,7 +126,7 @@ export interface BeadLayout<E extends LayoutEdge> {
 
 // The beads are the Graph view's cards, so every spacing around them is at that view's GRAPH_SCALE too (bw-hgdz).
 const s = (n: number): string => String(n * GRAPH_SCALE);
-/** Each cluster's margin; two packed side by side are twice this apart. */
+/** Each cluster's margin; two stacked one above the other are twice this apart. */
 const CLUSTER_PAD = 16 * GRAPH_SCALE;
 
 const BEAD_SPACING = {
@@ -163,8 +163,9 @@ const beadNodes = (list: readonly LayoutBead[]) => list.map((b) => ({ id: b.id, 
  * INCLUDE_CHILDREN, so a store with few cross-epic dependencies came out as one tall column (this repo's own:
  * 3,481 x 20,835px, bw-uczr.14). So the groups are split into clusters joined by cross-group edges, each
  * cluster is laid out by ELK on its own -- a lone group flat, where ELK's component packing does work, so its
- * unlinked beads wrap too -- and the clusters are packed into rows toward BEADS_ASPECT_RATIO. No edge crosses
- * two clusters, so every edge keeps ELK's left-to-right routing.
+ * unlinked beads wrap too -- and the clusters are stacked top to bottom, left-aligned, in the caller's group
+ * order ({@link stack}, bw-zmze). A cluster of several groups stacks as one unit, its groups side by side as ELK
+ * placed them: no edge crosses two clusters, so every edge keeps ELK's left-to-right routing.
  */
 export async function layoutBeads<E extends LayoutEdge>(
   groups: readonly LayoutGroup[],
@@ -211,7 +212,7 @@ export async function layoutBeads<E extends LayoutEdge>(
       c.groups.length === 1 ? layoutLoneGroup(c.groups[0], own.get(c.groups[0].id)!, c.edges) : layoutCluster(c.groups, own, c.edges),
     ),
   );
-  const packed = packRows(laid, BEADS_ASPECT_RATIO);
+  const packed = stack(laid);
 
   const groupBoxes: Box[] = [];
   const nodes: Box[] = [];
@@ -318,13 +319,13 @@ export async function layoutBeadRows<E extends LayoutEdge>(
 }
 
 /**
- * The Graph view's canvas (bw-pter): one box per group that owns a bead, each as wide as its own content, packed
- * into rows toward BEADS_ASPECT_RATIO rather than one full-width row per epic, so as much of every epic as fits is
- * on screen at once. Inside a box, the beads with a dependency (to or from any bead, other epics' included) are laid
+ * The Graph view's canvas (bw-pter): one box per group that owns a bead, each as wide as its own content rather
+ * than one full-width row per epic, stacked top to bottom and left-aligned in the caller's group order
+ * ({@link stack}, bw-zmze; bw-pter packed them into rows toward BEADS_ASPECT_RATIO). Inside a box, the beads with a dependency (to or from any bead, other epics' included) are laid
  * out exactly as the Dependencies view's "Own epic" rows lay them out ({@link layoutRowAxis}: a bead's column is its
  * depth among the dependencies inside its epic), and every other bead wraps in a grid ROW_GRID_COLS wide after them
  * ({@link placeRowGrid}). Position no longer says a bead's state: its card does. A line to another epic gets no
- * points here; {@link routeCrossEdges} routes it over the packed boxes.
+ * points here; {@link routeCrossEdges} routes it over the stacked boxes.
  */
 export async function layoutEpicParts<E extends LayoutEdge>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[]): Promise<BeadLayout<E>> {
   const epicOf = new Map(beads.map((b) => [b.id, b.epic]));
@@ -353,7 +354,7 @@ export async function layoutEpicParts<E extends LayoutEdge>(groups: readonly Lay
       };
     }),
   );
-  const packed = packRows(laid, BEADS_ASPECT_RATIO);
+  const packed = stack(laid);
   const groupBoxes: Box[] = [];
   const nodes: Box[] = [];
   const points: Pt[][] = [];
@@ -383,7 +384,7 @@ export interface CrossRoutes {
 
 /**
  * Routes every line between two groups with depRouter.ts over every placed bead (bw-pter), unbundled: such a line
- * may run in any direction between packed boxes, and is drawn whole only on hover or selection (as a stub at each
+ * may run in any direction between stacked boxes, and is drawn whole only on hover or selection (as a stub at each
  * end at rest, bw-gkqm.4), so it keeps its own arrowhead rather than joining a stem. Routed together when the router
  * can do so without moving a card; otherwise each line alone, and a line with no clear route at all is a plain
  * three-run polyline from its blocker's right side to its dependent's left.
@@ -775,40 +776,17 @@ function routeInPlace(graph: RouterGraph): DepRoutes | undefined {
   return undefined;
 }
 
-/** Left-to-right rows, top-aligned, in the given order, wrapping before an item that would pass `rowWidth`. */
-function shelve(sizes: readonly { width: number; height: number }[], rowWidth: number): { width: number; height: number; at: Pt[] } {
-  let [x, y, rowH, width] = [0, 0, 0, 0];
-  const at: Pt[] = [];
-  for (const sz of sizes) {
-    if (x > 0 && x + sz.width > rowWidth) [x, y, rowH] = [0, y + rowH, 0];
-    at.push({ x, y });
-    x += sz.width;
-    rowH = Math.max(rowH, sz.height);
-    width = Math.max(width, x);
-  }
-  return { width, height: y + rowH, at };
-}
-
 /**
- * The narrowest row packing at least `ratio` wide for its height, or, if no row width reaches it (one
- * cluster alone taller than that), the widest-for-its-height one. A packing only changes where a row breaks,
- * so the candidate row widths are the sums of every contiguous run of items.
+ * One column, top to bottom in the given order, every item at x 0 (bw-zmze). Each keeps its own width: the
+ * canvas is as wide as the widest. Not packed into rows toward an aspect ratio, which on the wide, short Graph
+ * panel ran a row of epics off its right edge.
  */
-function packRows(sizes: readonly { width: number; height: number }[], ratio: number): { width: number; height: number; at: Pt[] } {
-  const widest = Math.max(0, ...sizes.map((sz) => sz.width));
-  const candidates = new Set<number>();
-  for (let i = 0; i < sizes.length; i++) {
-    let run = 0;
-    for (let j = i; j < sizes.length; j++) {
-      run += sizes[j].width;
-      if (run >= widest) candidates.add(run);
-    }
-  }
-  let best = shelve(sizes, Infinity);
-  for (const w of [...candidates].sort((a, b) => a - b)) {
-    const p = shelve(sizes, w);
-    if (p.width / p.height >= ratio) return p;
-    if (p.width / p.height > best.width / best.height) best = p;
-  }
-  return best;
+function stack(sizes: readonly { width: number; height: number }[]): { width: number; height: number; at: Pt[] } {
+  let y = 0;
+  const at = sizes.map((sz) => {
+    const p = { x: 0, y };
+    y += sz.height;
+    return p;
+  });
+  return { width: Math.max(0, ...sizes.map((sz) => sz.width)), height: y, at };
 }

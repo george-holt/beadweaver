@@ -6,7 +6,10 @@ level: a dependency graph with no state columns, at an epics and a beads level o
 focus view (D) with the trace (B's third level) and a mini-map, and the matrix (E), built **beside** today's lanes
 graph. C was dropped; F and G were not taken forward. Planned as epic **bw-uczr**; decisions in
 [decisions.md](../decisions.md#dependency-views-position-shows-structure-state-rides-on-the-card-2026-10-17-bw-pwtv).
-The rest of this page is the options as they were reviewed.
+The rest of this page is the options as they were reviewed. As built, both the beads level and the Graph view
+**stack epic boxes top to bottom, one column, left-aligned, each as wide as its own content** -- not packed into rows
+toward a 16:10 canvas, which ran a row of epics off the panel's right edge (bw-zmze, 2026-10-30;
+[dispatch-views.md](dispatch-views.md#the-graph-canvas-rev-4-bw-vczt4)).
 
 The Dispatch graph uses position for **state**: four fixed columns (Ready, In flight, Next, Later) inside one lane
 per epic ([dispatch-views.md, "The graph canvas"](dispatch-views.md#the-graph-canvas-rev-4-bw-vczt4)). It barely

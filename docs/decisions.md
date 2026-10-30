@@ -647,6 +647,24 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 **Applies to.** `src/views/dependencyLayout.ts`, `webview/dispatch/depGraph.tsx`. Refines "Dependency views: position shows structure; state rides on the card" for the beads level only.
 **Revisit if.** The human picks a mode after the demo (bw-uczr.21); the entry then records the pick and the toggle is removed.
 
+## The Graph view drops its state columns too; cards carry state (2026-10-30, bw-pter)
+
+**Rule.** The Dispatch Graph view no longer places a card by its state: no Ready / In flight / Next / Later columns, no full-width row per epic, no Needs planning band, no column headers. Inside each epic's box, position comes from dependencies only (the Dependencies view's own-epic layout); the card's state icon and word say its state.
+**Why.** Human, at bw-pter's prompt: the goal of the view is information density -- seeing as much of an epic's content at once as possible -- and the card already says what state a bead is in, so the columns spent the strongest visual channel repeating it.
+**Rejected.** Keeping rev 4's state columns in the Graph view (the carve-out in "Dependency views: position shows structure; state rides on the card"); state lanes or bands inside the epic boxes.
+**Kind.** outside constraint
+**Applies to.** `webview/dispatch/graph.tsx`, `src/views/dependencyLayout.ts` (`layoutEpicParts`, `layoutGraphView`), [dispatch-views.md "Packed epic boxes, no status columns"](design/dispatch-views.md). Ends that entry's "today's lanes graph keeps its columns" exception: rev 4 §1's Position row no longer holds for the Graph view either.
+**Revisit if.** Users can't find "what can I start now" in the Graph view without the columns.
+
+## Epic boxes stack top to bottom; they are not packed toward an aspect ratio (2026-10-30, bw-zmze)
+
+**Rule.** In the Graph view and the Dependencies view's beads level, epic boxes stack one per row, top to bottom, left-aligned, in epic order with No epic last, each as wide as its own content. They are never packed side by side toward a target aspect ratio (bw-pter's and bw-uczr.14's 16:10 `packRows`), and never stretched to the panel's width. In the beads level a cluster of epics joined by cross-epic lines stacks as one unit, its epics side by side as ELK placed them.
+**Why.** Human, 2026-10-30, after bw-pter shipped: the Graph panel is wide and short, so the packed boxes came out as two or three epics in one row running off the right edge, and reaching the rest meant scrolling sideways or zooming out until the text was unreadable -- "epics should stack vertically." Scrolling down a column of epics is the natural motion in a panel; packing toward 16:10 optimised a ratio, not reading. Clusters stay whole (human, at bw-zmze's prompt) so their cross-epic lines keep ELK's left-to-right routing.
+**Rejected.** Packing toward 16:10 (or any ratio) -- wide rows overflow; full-panel-width lanes per epic (bw-pter removed them: they spent width on emptiness); splitting a beads-level cluster into one epic per row (would need the Graph view's router for its cross-epic lines, a much larger change).
+**Kind.** outside constraint
+**Applies to.** `src/views/dependencyLayout.ts` (`stack`, `layoutEpicParts`, `layoutBeads`); the epics level (`layoutEpics`, ELK's own `elk.aspectRatio`) and ELK's packing of one lone group's own beads are unaffected.
+**Revisit if.** Many small epics make the column so tall that a reader loses the overview, or the panel becomes tall and narrow by default.
+
 ## Root causes are acted on where they are listed (2026-10-17, bw-pwtv)
 
 **Rule.** The Focus view's trace panel gives each root cause its state's first verb as a button; Peek stays without verb buttons.
