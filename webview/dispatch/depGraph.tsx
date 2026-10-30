@@ -7,7 +7,7 @@ import { OTHER_GROUP_ID, beadLayoutInputs } from '../../src/views/dependencyView
 import type { DependencyBead, DependencyGroup, DependencyLine, DependencyView, GroupLine } from '../../src/views/dependencyViewModel';
 import { GRAPH_SCALE, GROUP_HEAD_X, GROUP_HEAD_Y, laneCardOf, laneMeta } from '../../src/views/dispatchGraphModel';
 import type { EpicRow } from '../../src/views/dispatchPanelModel';
-import { INITIAL_DEP_VIEW_STATE, depViewReducer } from '../../src/views/dependencyViewState';
+import { INITIAL_DEP_VIEW_STATE, depViewReducer, seekTarget } from '../../src/views/dependencyViewState';
 import { depPathsWithJumps } from '../../src/views/depGraphJumps';
 import { DepBeadEdges, directNeighbours, pathFor } from './depBeadEdges';
 import { loadDependencyLayout } from './dependencyLayoutLoader';
@@ -152,7 +152,18 @@ function BeadNodeView({
  * lines to them, shared stems included, and dims everything else (bw-trds.3, `directNeighbours`; it lit the whole
  * transitive chain before, bw-uczr.5).
  */
-export function DepGraph({ epics, dependencies, initialLevel = INITIAL_DEP_VIEW_STATE.level }: { epics: EpicRow[]; dependencies: DependencyView; initialLevel?: 'epics' | 'beads' }) {
+export function DepGraph({
+  epics,
+  dependencies,
+  initialLevel = INITIAL_DEP_VIEW_STATE.level,
+  open,
+}: {
+  epics: EpicRow[];
+  dependencies: DependencyView;
+  initialLevel?: 'epics' | 'beads';
+  /** A sidebar "open this epic" request and the last one acted on (the Show Bead… pattern, `reveal` in graph.tsx). */
+  open?: { request?: { id: string; n: number }; handled: number; done: (n: number) => void };
+}) {
   const boxes = epicBoxesOf(epics, dependencies);
   const groups: LayoutGroup[] = boxes.map((b) => ({ id: b.id, title: b.title }));
   const boxAt = new Map(boxes.map((b): [string, EpicBox] => [b.id, b]));
@@ -199,6 +210,8 @@ export function DepGraph({ epics, dependencies, initialLevel = INITIAL_DEP_VIEW_
   // changes under an already-open beads level -- simple enough to read at a glance.
   useEffect(() => {
     if (state.level !== 'beads') {
+      // Dropped, so re-entering never shows (or seeks within) the previous visit's layout while the new one is laid out.
+      setBeadsLayout(undefined);
       return;
     }
     let cancelled = false;
@@ -234,9 +247,54 @@ export function DepGraph({ epics, dependencies, initialLevel = INITIAL_DEP_VIEW_
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.level, state.selected, dependencies, expanded]);
 
+  // An epic opened from the sidebar epic map while Dependencies shows (bw-uczr.16): the same as clicking its box.
+  // `handled` lives in the page, so re-opening this view later does not replay an old request.
+  useEffect(() => {
+    const req = open?.request;
+    if (req && req.n > open.handled && boxAt.has(req.id)) {
+      dispatch({ type: 'openGroup', groupId: req.id });
+      open.done(req.n);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open?.request, epics]);
+
+  // Scroll the opened group into view once its beads layout exists (bw-uczr.16). A layout redone while the request
+  // is still pending (a model refresh re-lays the canvas out, and the page scroll falls back to the top while it is
+  // gone) seeks again; the first pointer, wheel or key press in the view ends the request, so a layout redone for a
+  // later selection or an expanded chain never pulls the view back.
+  const seekPendingRef = useRef(0);
+  const endSeek = () => {
+    seekPendingRef.current = 0;
+  };
+  useEffect(() => {
+    if (state.seek) {
+      seekPendingRef.current = state.seek.n;
+    }
+  }, [state.seek]);
+  useEffect(() => {
+    const seek = state.seek;
+    const scroller = rootRef.current?.closest('.page-scroll') as HTMLElement | null;
+    const canvas = rootRef.current?.querySelector('.dep-canvas') as HTMLElement | null;
+    if (!seek || seekPendingRef.current !== seek.n || state.level !== 'beads' || typeof beadsLayout !== 'object' || !scroller || !canvas) {
+      return;
+    }
+    const box = beadsLayout.groups.find((g) => g.id === seek.group);
+    if (!box) {
+      return;
+    }
+    const c = canvas.getBoundingClientRect();
+    const s = scroller.getBoundingClientRect();
+    // The frozen Beads / Graph toggle covers the top of the scroller, so the group lands below it.
+    const frozen = (scroller.querySelector('.centre > .views') as HTMLElement | null)?.offsetHeight ?? 0;
+    const canvasAt = { x: c.left - s.left + scroller.scrollLeft, y: c.top - s.top + scroller.scrollTop - frozen };
+    const { left, top } = seekTarget(box, canvasAt, { width: scroller.scrollWidth, height: scroller.scrollHeight }, { width: scroller.clientWidth, height: scroller.clientHeight });
+    scroller.scrollTo({ left, top });
+  }, [beadsLayout, state.seek, state.level]);
+
   // Ctrl+wheel (and a trackpad pinch, which arrives as one): a semantic zoom between the two levels, not a
   // continuous visual scale (dependencyViewState.ts). A plain wheel is left to the page's own scroll.
   const onWheel = (e: WheelEvent) => {
+    endSeek();
     if (!(e.ctrlKey || e.metaKey)) {
       return;
     }
@@ -268,7 +326,7 @@ export function DepGraph({ epics, dependencies, initialLevel = INITIAL_DEP_VIEW_
     // The cards' age stamp reads this clock; it advances with every re-render (a model refresh), not on a timer.
     const now = Date.now();
     return (
-      <div class="dep-graph" ref={rootRef} onWheel={onWheel}>
+      <div class="dep-graph" ref={rootRef} onWheel={onWheel} onPointerDown={endSeek} onKeyDown={endSeek}>
         <div class="dep-level-head">
           {levelToggle}
           {focused && <h3>{focused.title}</h3>}

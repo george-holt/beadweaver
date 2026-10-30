@@ -18,6 +18,10 @@ export interface DepViewState {
   /** The bead last selected, at either level. Untouched by every transition below, which is the whole point:
    * switching levels must not lose it. */
   selected?: string;
+  /** A pending "scroll this group into view" request (bw-uczr.16): `n` rises with every open, so opening the
+   * group already focused still seeks again. The view scrolls once its beads layout exists, then notes `n`
+   * as handled itself; the reducer never clears it. */
+  seek?: { group: string; n: number };
 }
 
 export const INITIAL_DEP_VIEW_STATE: DepViewState = { level: 'epics', scale: 1 };
@@ -43,6 +47,27 @@ function zoomedScale(scale: number, deltaY: number): number {
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, scale * (1 - deltaY * ZOOM_STEP)));
 }
 
+/** Breathing room kept above and left of a group when it is scrolled to. */
+export const SEEK_MARGIN = 16;
+
+/**
+ * Where to scroll the beads level so `box` sits at the top-left of the viewport (bw-uczr.16). `canvasAt` is the
+ * canvas's own offset inside the scroll container's content (the header above it); the result is clamped to
+ * the scrollable range, since a group near the far edge cannot reach the corner.
+ */
+export function seekTarget(
+  box: { x: number; y: number },
+  canvasAt: { x: number; y: number },
+  content: { width: number; height: number },
+  viewport: { width: number; height: number },
+): { left: number; top: number } {
+  const clamp = (v: number, max: number) => Math.max(0, Math.min(v, Math.max(0, max)));
+  return {
+    left: clamp(canvasAt.x + box.x - SEEK_MARGIN, content.width - viewport.width),
+    top: clamp(canvasAt.y + box.y - SEEK_MARGIN, content.height - viewport.height),
+  };
+}
+
 export function depViewReducer(state: DepViewState, action: DepViewAction): DepViewState {
   switch (action.type) {
     case 'wheel': {
@@ -58,7 +83,7 @@ export function depViewReducer(state: DepViewState, action: DepViewAction): DepV
     case 'switchLevel':
       return state.level === action.level ? state : { ...state, level: action.level, scale: 1, focusedGroup: action.level === 'epics' ? undefined : state.focusedGroup };
     case 'openGroup':
-      return { ...state, level: 'beads', scale: 1, focusedGroup: action.groupId };
+      return { ...state, level: 'beads', scale: 1, focusedGroup: action.groupId, seek: { group: action.groupId, n: (state.seek?.n ?? 0) + 1 } };
     case 'select':
       return { ...state, selected: state.selected === action.id ? undefined : action.id };
     default:

@@ -23,6 +23,11 @@ export function restoreCentre(saved: unknown): Centre {
   return typeof saved === 'string' && CENTRE_IDS.has(saved) ? (saved as Centre) : 'graph';
 }
 
+/** The centre an epic opened from the sidebar epic map lands in (bw-uczr.16): Dependencies stays put, where the epic's group is sought; every other view goes to Graph. */
+export function centreForOpenedEpic(current: Centre): Centre {
+  return current === 'dependencies' ? 'dependencies' : 'graph';
+}
+
 /**
  * Whether a plain Enter (no modifiers, not already handled by the focused control) should open the shared
  * selection in Focus: there is a selection, the page is not already on Focus, and focus is not on an element

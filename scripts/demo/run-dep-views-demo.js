@@ -37,6 +37,8 @@ async function main() {
   const bead = take(argv, '--bead');
   const minimap = take(argv, '--minimap');
   const out = take(argv, '--out');
+  const seek = argv.includes('--seek'); // bw-uczr.16
+  if (seek) argv.splice(argv.indexOf('--seek'), 1);
   const keep = argv.includes('--keep');
   if (keep) argv.splice(argv.indexOf('--keep'), 1);
   if (argv.length > 0) throw new Error(`unexpected argument ${argv[0]}`);
@@ -75,6 +77,7 @@ async function main() {
         ...(level ? { BW_DEP_LEVEL: level } : {}),
         ...(bead ? { BW_DEP_BEAD: bead } : {}),
         ...(minimap ? { BW_DEP_MINIMAP: minimap } : {}),
+        ...(seek ? { BW_DEP_SEEK: '1' } : {}),
         ...resolveScreenEnv(),
       },
     );
