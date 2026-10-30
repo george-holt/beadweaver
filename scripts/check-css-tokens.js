@@ -27,12 +27,14 @@ const ALLOWLIST = [
   { property: 'font-size', value: '0.95em', reason: 'Relative to the inherited font size by design (scales with its context), not a fixed rev-4 type size.' },
   { property: 'font-size', value: '0.85em', reason: 'Relative to the inherited font size by design (scales with its context), not a fixed rev-4 type size.' },
   { property: 'font-size', value: '1.4em', reason: 'Relative to the inherited font size by design (scales with its context), not a fixed rev-4 type size.' },
+  { property: 'font-size', value: '1em', reason: "Resets a heading (h3) to the inherited size instead of the browser's larger heading default; relative by design, not a fixed rev-4 type size." },
   { property: 'font-size', value: '11px', reason: 'Smaller than every rev-4 type token (12/13/15px); used for compact counters where even --fs-meta reads too large.' },
   { property: 'font-size', value: '14px', reason: 'No rev-4 type token at 14px (tokens are 12/13/15px); kept literal for this one-off size.' },
 
   { property: 'border-radius', value: '1px', reason: 'Hairline radius smaller than every rev-4 radius token (3-10px); barely softens an otherwise square edge.' },
   { property: 'border-radius', value: '2px', reason: 'No rev-4 radius token at 2px (tokens start at 3px); kept literal pending a smaller radius token.' },
   { property: 'border-radius', value: '4px', reason: "Equals --r-menu-item's value, but that token is not defined in every page's :root (e.g. planning.css only defines --line/--fill), so it cannot be swapped in without referencing an undefined variable." },
+  { property: 'border-radius', value: '3px', reason: "Equals --r-button's value, but that token is not defined in every page's :root (e.g. planning.css only defines --line/--fill), so it cannot be swapped in without referencing an undefined variable." },
   { property: 'border-radius', value: '5px', reason: 'No rev-4 radius token at 5px (tokens are 3/4/7/8/9/10px); kept literal.' },
   { property: 'border-radius', value: '6px', reason: 'No rev-4 radius token at 6px (tokens are 3/4/7/8/9/10px); kept literal.' },
   { property: 'border-radius', value: '50%', reason: 'A circular shape (avatar dot, mini-map marker), not a corner-radius scale.' },
@@ -53,6 +55,9 @@ const ALLOWLIST = [
   { property: 'gap', value: '16px', reason: 'No rev-4 spacing token at 16px; kept literal.' },
   { property: 'gap', value: '24px', reason: 'No rev-4 spacing token at 24px; kept literal.' },
   { property: 'gap', value: '2px 10px', reason: 'A mixed row/column gap shorthand; neither value matches a rev-4 spacing token.' },
+  { property: 'gap', value: '4px 16px', reason: 'A mixed row/column gap shorthand; neither value matches a rev-4 spacing token.' },
+  { property: 'gap', value: '0 10px', reason: 'Column-only gap shorthand (no row gap); 10px matches no rev-4 spacing token.' },
+  { property: 'gap', value: '18px', reason: "Equals --pad-panel's value, but planner.css defines no :root tokens and --pad-panel is panel padding, not a gap; kept literal rather than referencing an undefined variable." },
   { property: 'gap', value: '14px', reason: "Equals --gutter-near's value, but that token is not defined in every page's :root (e.g. planning.css only defines --line/--fill), so it cannot be swapped in without referencing an undefined variable." },
 ];
 
