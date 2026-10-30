@@ -21,7 +21,7 @@ import { CAPACITY_HISTORY_FILE, CapacityHistory, capacityHistoryFor, nodeCapacit
 import { capacitySourceFromEnv } from './dispatch/demoCapacity';
 import { resolveClaudeExecutable } from './dispatch/claudeExecutable';
 import { readToolVersionGap, ToolVersionGap } from './dispatch/toolVersion';
-import { BreachesFile, readBreaches, registerMetricsStatus } from './views/metricsStatus';
+import { BreachesFile, metricsReportCommand, readBreaches, registerMetricsStatus } from './views/metricsStatus';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { Launcher, LaunchResult, StopBeadResult } from './dispatch/launcher';
 import { SessionEndChain } from './dispatch/sessionEndChain';
@@ -1405,9 +1405,14 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     registerMetricsStatus({
       breaches: () => metricBreaches,
       runReport: () => {
-        const terminal = vscode.window.createTerminal({ name: 'Beadweaver Metrics' });
+        const root = beadsFolder()?.uri.fsPath;
+        if (!root) {
+          void vscode.window.showWarningMessage('Beadweaver: open the repo with the bead store to run the metrics report.');
+          return;
+        }
+        const terminal = vscode.window.createTerminal({ name: 'Beadweaver Metrics', cwd: root });
         terminal.show();
-        terminal.sendText('npm run metrics');
+        terminal.sendText(metricsReportCommand(root));
       },
       onDidChange: (cb) => source.onDidChange(cb),
     }),

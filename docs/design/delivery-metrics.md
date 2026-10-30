@@ -335,8 +335,10 @@ writes the file to preserve); otherwise `$(warning) N metric alerts`. Past a sta
 (24h by default) the item also adds the file's own age in words (`formatDuration`, reused from
 `dispatchGraphModel.ts`) and warns by `statusBarItem.warningBackground` — the word is what carries
 the "this count might be out of date" signal, colour is only ever a second one, never the only one
-(`docs/decisions.md`'s colour-is-never-the-only-signal rule). Clicking opens a terminal and runs
-`npm run metrics`, the same command a human would type.
+(`docs/decisions.md`'s colour-is-never-the-only-signal rule). Clicking opens a terminal in the
+workspace's repo and runs `npm run metrics -- "<repo>"`, the same command a human would type — the
+repo argument is required: bare `npm run metrics` only prints `report.js`'s usage line and exits 2
+(bw-jqem found the click did exactly that).
 
 `extension.ts` polls `readBreaches()` (off `BEADWEAVER_HOME`, same convention as
 `scripts/metrics/alerts.js`) every 5 minutes, the same cadence and pattern the tool-version gap

@@ -1,0 +1,18 @@
+# How the work felt: the experience rating given at Merge
+# printed by: npm run metrics -- ~/source/beadweaver
+
+experience rating
+week      merges  rated  avg      1  2  3   4   5   unrated
+2026-W40  1       0      no data  0  0  0   0   0   1
+2026-W41  24      0      no data  0  0  0   0   0   24
+2026-W42  199     0      no data  0  0  0   0   0   199
+2026-W43  232     65     4.1      2  3  11  18  31  167
+2026-W44  64      50     4.5      0  1  4   15  30  14
+
+  gap: 1 of 1 merge(s) in 2026-W40 have no rating
+  gap: 24 of 24 merge(s) in 2026-W41 have no rating
+  gap: 199 of 199 merge(s) in 2026-W42 have no rating
+  gap: 167 of 232 merge(s) in 2026-W43 have no rating
+  gap: 14 of 64 merge(s) in 2026-W44 have no rating
+notes
+  2026-W44 bw-utte: sat needing help for a while but what it needed wasn't clear.

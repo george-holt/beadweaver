@@ -1,0 +1,20 @@
+# How long merged changes waited, what failed and how fast it was restored
+# printed by: npm run metrics -- --dora ~/source/beadweaver
+
+deploy frequency (per week):
+  2026-W42: 5
+  2026-W43: 40
+  2026-W44: 13
+lead time: median 12.1h (n=517)
+merge-to-main: median 1.0h (n=517)
+change failure rate: 0% (0/58)
+time to restore: median no data (n=0, 0 still open)
+gaps:
+  no merged_commit: 384
+  claim-time fallback: 241
+  before the deploy log's first entry: 0
+  not yet deployed: 5
+  bugs with no caused_by: 226
+  caused_by bead with no merged_commit: 0
+  caused_by bead not yet deployed: 0
+

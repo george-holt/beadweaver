@@ -67,6 +67,12 @@ export function metricsStatusText(file: BreachesFile | undefined, now: number, s
   return Number.isFinite(age) && age >= staleAfterMs ? `${base} (${formatDuration(age)} old)` : base;
 }
 
+/** The click action's terminal command for `repo`: `scripts/metrics/report.js` prints only its usage line
+ * without a repo argument (bw-jqem), and the scripts are the workspace's own, as guardFriction.ts's are. */
+export function metricsReportCommand(repo: string): string {
+  return `npm run metrics -- "${repo}"`;
+}
+
 /** The tooltip: every breach, then how to act on it. */
 export function metricsStatusTooltip(file: BreachesFile): string {
   const lines = file.breaches.map((b) => `${b.metric}: ${b.value} (threshold ${boundText(b.threshold)})`);

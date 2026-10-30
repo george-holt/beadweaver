@@ -1,0 +1,48 @@
+# Disk: free space and leaked worktrees
+# printed by: npm run metrics -- --disk ~/source/beadweaver
+
+free space: 209.7 GB of 1.8 TB (11.3%)
+
+%TEMP%\bw-*: 15.1 GB, 1097 folder(s)
+  definition: temp folders named bw-* left by sealed test/session runs (leak fixed by bw-qtsp)
+
+bead worktrees: 15.1 GB, 19 folder(s)
+  definition: one folder per bead branch under .beads/worktrees (src/dispatch/beadWorkspaces.ts)
+    closed: 1 (1.9 GB)
+    deferred: 11 (6.4 GB)
+    in_progress: 5 (6.0 GB)
+    open: 2 (710.9 MB)
+  leak: closed-bead worktree(s) still on disk >24h after close: bw-rdcs.12
+
+~/.beadweaver/tts-venv: unknown, 0 folder(s)
+  definition: the promo narration venv (epic bw-vzhd)
+  gap: ~\AppData\Local\Temp\bw-evtx-run-umkh8m\bw-home\tts-venv does not exist
+
+~/.claude/projects: 3.5 GB, 688 folder(s)
+  definition: Claude Code transcript projects, including clean-install harness folders
+
+main .vscode-test: 4.0 GB, 1 folder(s)
+  definition: npm test's downloaded VS Code binaries, in the main checkout
+
+%TEMP%\claude: 12.6 GB, 1 folder(s)
+  definition: Claude Code scratchpads
+
+~/.beadweaver/vscode-test-cache: unknown, 0 folder(s)
+  definition: cached VS Code downloads for demo/extest runs
+  gap: ~\AppData\Local\Temp\bw-evtx-run-umkh8m\bw-home\vscode-test-cache does not exist
+
+main node_modules: 0 B, 1 folder(s)
+  definition: the main checkout's own dependencies
+
+.git: 593.9 MB, 1 folder(s)
+  definition: the main checkout's git object store
+
+bw-demo: 156.3 MB, 1 folder(s)
+  definition: the manual test workspace, a sibling directory (docs/testing.md)
+
+docs/demos: 645.7 MB, 1 folder(s)
+  definition: committed demo screenshots/recordings
+
+leaked worktrees (2026-10-30): BREACH 1 (threshold <= 0)
+free space (2026-10-30): ok 11.264150710270492 (threshold >= 10)
+

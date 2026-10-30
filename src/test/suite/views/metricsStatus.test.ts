@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { BreachesFile, METRICS_STATUS_COMMAND, metricsStatusText, registerMetricsStatus } from '../../../views/metricsStatus';
+import { BreachesFile, METRICS_STATUS_COMMAND, metricsReportCommand, metricsStatusText, registerMetricsStatus } from '../../../views/metricsStatus';
 
 const AS_OF = '2026-10-20T00:00:00.000Z';
 const NOW = Date.parse(AS_OF);
@@ -145,6 +145,11 @@ suite('metricsStatus (bw-mqwq)', () => {
     await vscode.commands.executeCommand(t.commandId);
     assert.strictEqual(t.ranCount(), 1);
     t.dispose();
+  });
+
+  test('the report command names the repo, so npm run metrics does not stop at its usage line (bw-jqem)', () => {
+    assert.strictEqual(metricsReportCommand('C:\\Users\\me\\repo'), 'npm run metrics -- "C:\\Users\\me\\repo"');
+    assert.strictEqual(metricsReportCommand('/home/me/my repo'), 'npm run metrics -- "/home/me/my repo"');
   });
 
   test('METRICS_STATUS_COMMAND is the id package.json contributes', () => {

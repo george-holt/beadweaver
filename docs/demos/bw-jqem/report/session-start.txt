@@ -1,0 +1,4 @@
+# What a Claude session starting now prints (SessionStart hook)
+# printed by: node scripts/metrics/session-alert.js
+
+BREACH disk.leaked_worktrees: 1 (threshold <= 0) (just now)
