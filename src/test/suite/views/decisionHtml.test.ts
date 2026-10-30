@@ -293,10 +293,10 @@ suite('decisionHtml why section (bw-uzkw.2)', () => {
   });
 
   test('why section: reported and reconstructed totals differing by more than 5% are both shown (AC2)', () => {
-    const t = timeline([entry({ costUsd: 0.0095 })], { reportedTotalUsd: 0.011 }); // ~13.6% apart
+    const t = timeline([entry({ costUsd: 0.95 })], { reportedTotalUsd: 1.1 }); // ~13.6% apart
     const state: DecisionPanelState = { kind: 'ready', issue: issue('bw-w3'), demoMedia: [], costTimelines: [t] };
     const html = renderDecisionPanel(state, undefined);
-    assert.ok(html.includes('Reported $0.0110 vs. reconstructed $0.0095'), 'both totals shown on a >5% gap');
+    assert.ok(html.includes('Reported $1.10 vs. reconstructed $0.95'), 'both totals shown on a >5% gap');
   });
 
   test('why section: every dollar figure carries the list-price-estimate label and names the window as the binding constraint on Pro/Max (AC3)', () => {
@@ -344,7 +344,7 @@ suite('decisionHtml why section: explain cost (bw-uzkw.4)', () => {
     assert.ok(why.includes('&lt;cache&gt;') && /<span class="badge"[^>]*>opinion<\/span>/.test(why));
     assert.ok(why.indexOf('opinion') < why.indexOf('Cumulative cost'));
     assert.strictEqual((why.match(/class="explain-cause"/g) ?? []).length, 2);
-    assert.ok(why.includes('Investigation cost: $0.0200 (list-price estimate)'));
+    assert.ok(why.includes('Investigation cost: $0.02 (list-price estimate)'));
   });
 
   test('explain cost AC2: without one, both decision states offer Explain the cost, wired by the page script', () => {

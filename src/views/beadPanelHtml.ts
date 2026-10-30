@@ -13,6 +13,7 @@ import { linkifyBeadIds, MentionResolver, RESOLVE_NONE } from './beadMentions';
 import { EXPLAIN_SCRIPT, explanationBlock, ExplanationView } from './costExplanationHtml';
 import { formatDuration } from './dispatchGraphModel';
 import { esc, PANEL_STYLE, ZOOM_SOURCE } from './html';
+import { usd } from './money';
 import type { StateOf } from './issuesListHtml';
 
 export type BeadPanelState =
@@ -201,7 +202,7 @@ function billSection(issue: Issue): string {
   rows.push(`<tr><th>Human interactions</th><td>${esc(String(bill.humanInteractions))}</td></tr>`);
   if (bill.usage) {
     const tokens = bill.usage.input_tokens + bill.usage.output_tokens + bill.usage.cache_read_input_tokens + bill.usage.cache_creation_input_tokens;
-    rows.push(`<tr><th>Cost</th><td>$${esc(bill.usage.total_cost_usd.toFixed(2))}</td></tr>`);
+    rows.push(`<tr><th>Cost</th><td>${esc(usd(bill.usage.total_cost_usd))}</td></tr>`);
     rows.push(`<tr><th>Tokens</th><td>${esc(tokens.toLocaleString())}</td></tr>`);
   }
   return section('Bill', `<table>${rows.join('')}</table>`);
@@ -231,15 +232,15 @@ function whyNumbers(timelines: CostTimelineResult[] | undefined, firstCommitAt: 
   }
   const rows: string[] = [`<p>${esc(LIST_PRICE_NOTE)}</p>`];
   if (why.totalUsd !== undefined) {
-    rows.push(`<p>Cumulative cost: $${esc(why.totalUsd.toFixed(4))}${why.reconstructed ? ' (reconstructed from calls)' : ''}</p>`);
+    rows.push(`<p>Cumulative cost: ${esc(usd(why.totalUsd))}${why.reconstructed ? ' (reconstructed from calls)' : ''}</p>`);
     if (why.totalsDiffer) {
-      rows.push(`<p>Reported $${esc((why.reportedUsd as number).toFixed(4))} vs. reconstructed $${esc(why.reconstructedUsd.toFixed(4))}</p>`);
+      rows.push(`<p>Reported ${esc(usd(why.reportedUsd as number))} vs. reconstructed ${esc(usd(why.reconstructedUsd))}</p>`);
     }
   }
   if (why.modelSplit.length > 0) {
     rows.push(
       `<h3>Model and thinking split</h3><table><tr><th>Model</th><th>Calls</th><th>Cost</th><th>Thinking tokens</th></tr>${why.modelSplit
-        .map((m) => `<tr><td>${esc(m.model)}</td><td>${esc(String(m.calls))}</td><td>${m.costUsd !== undefined ? `$${esc(m.costUsd.toFixed(4))}` : 'no price'}</td><td>${esc(String(m.thinkingTokens))}</td></tr>`)
+        .map((m) => `<tr><td>${esc(m.model)}</td><td>${esc(String(m.calls))}</td><td>${m.costUsd !== undefined ? esc(usd(m.costUsd)) : 'no price'}</td><td>${esc(String(m.thinkingTokens))}</td></tr>`)
         .join('')}</table>`,
     );
   }
@@ -260,7 +261,7 @@ function whyNumbers(timelines: CostTimelineResult[] | undefined, firstCommitAt: 
   }
   rows.push(`<p>Sessions: ${esc(String(why.sessionsCount))}${retries !== undefined ? `, retries: ${esc(String(retries))}` : ''}</p>`);
   if (why.spendBeforeFirstCommitUsd !== undefined) {
-    rows.push(`<p>Spend before first commit: $${esc(why.spendBeforeFirstCommitUsd.toFixed(4))}</p>`);
+    rows.push(`<p>Spend before first commit: ${esc(usd(why.spendBeforeFirstCommitUsd))}</p>`);
   }
   return rows.join('\n');
 }

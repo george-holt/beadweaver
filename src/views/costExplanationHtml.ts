@@ -2,6 +2,7 @@ import { Issue } from '../backend/types';
 import { costExplanationOf } from '../dispatch/costExplanation';
 import { CostTimelineResult } from '../dispatch/costTimeline';
 import { esc } from './html';
+import { usd } from './money';
 
 /** What the host read for the explanation half of the Why section (bw-uzkw.4); both optional, both from outside the bead. */
 export interface ExplanationView {
@@ -10,8 +11,6 @@ export interface ExplanationView {
   /** Why the last Explain the cost was refused, shown on the "no explanation" line instead of the plain wording. */
   refusal?: string;
 }
-
-const usd = (n: number): string => `$${n.toFixed(4)}`;
 
 function investigationCost(t: CostTimelineResult | undefined): string {
   if (t === undefined) {

@@ -329,9 +329,9 @@ suite('beadPanel why section (bw-uzkw.2)', () => {
   });
 
   test('why section: reported and reconstructed totals differing by more than 5% are both shown (AC2)', () => {
-    const t = timeline([entry({ costUsd: 0.0095 })], { reportedTotalUsd: 0.011 });
+    const t = timeline([entry({ costUsd: 0.95 })], { reportedTotalUsd: 1.1 });
     const html = renderBeadPanel({ kind: 'bead', issue: issue(), costTimelines: [t] });
-    assert.ok(html.includes('Reported $0.0110 vs. reconstructed $0.0095'), 'both totals shown on a >5% gap');
+    assert.ok(html.includes('Reported $1.10 vs. reconstructed $0.95'), 'both totals shown on a >5% gap');
   });
 
   test('why section: every dollar figure carries the list-price-estimate label and names the window as the binding constraint on Pro/Max (AC3)', () => {
@@ -386,7 +386,7 @@ suite('beadPanel why section: explain cost (bw-uzkw.4)', () => {
     assert.ok(why.indexOf('opinion') < why.indexOf('Cumulative cost'), 'the explanation leads, the numbers follow');
     assert.strictEqual((why.match(/class="explain-cause"/g) ?? []).length, 2, 'one link per cause');
     assert.ok(why.includes('data-cause="0"') && why.includes('View output at turns 2-5') && why.includes('View output at turns 9-10'));
-    assert.ok(why.includes('Investigation cost: $0.0700 (list-price estimate)'), 'the investigation cost, from its own cost-state');
+    assert.ok(why.includes('Investigation cost: $0.07 (list-price estimate)'), 'the investigation cost, from its own cost-state');
     assert.ok(!why.includes('Explain the cost</button>'), 'no button while an explanation exists');
     assert.ok(!/<th>cost_explanation<\/th>/.test(html), 'not repeated raw in the Metadata table');
   });
@@ -394,7 +394,7 @@ suite('beadPanel why section: explain cost (bw-uzkw.4)', () => {
   test('explain cost AC1: the investigation transcript reconstructed or missing says so instead of a bare number', () => {
     const at = (investigation?: CostTimeline) =>
       whyBodyOf(renderBeadPanel({ kind: 'bead', issue: issue({ metadata: { cost_explanation: JSON.stringify(EXPLANATION) } }), explanation: { investigation } }));
-    assert.ok(at(timeline([entry({ costUsd: 0.03 })])).includes('Investigation cost: $0.0300 (list-price estimate, reconstructed from calls)'));
+    assert.ok(at(timeline([entry({ costUsd: 0.03 })])).includes('Investigation cost: $0.03 (list-price estimate, reconstructed from calls)'));
     assert.ok(at(undefined).includes('Investigation cost: its transcript was not found'));
   });
 
