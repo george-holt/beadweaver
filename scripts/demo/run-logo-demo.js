@@ -40,7 +40,7 @@ function spawnSessionHolder() {
 function copyReadmeLockup(demo) {
   fs.mkdirSync(path.join(demo, 'docs', 'images'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'README.md'), path.join(demo, 'README.md'));
-  for (const name of ['beadweaver-lockup-horizontal-light.png', 'beadweaver-lockup-horizontal-dark.png']) {
+  for (const name of ['beadweaver-banner.jpg', 'beadweaver-lockup-horizontal-light.png', 'beadweaver-lockup-horizontal-dark.png']) {
     fs.copyFileSync(path.join(ROOT, 'docs', 'images', name), path.join(demo, 'docs', 'images', name));
   }
 }

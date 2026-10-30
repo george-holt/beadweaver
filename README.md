@@ -1,7 +1,4 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/beadweaver-lockup-horizontal-dark.png">
-  <img src="docs/images/beadweaver-lockup-horizontal-light.png" alt="BeadWeaver">
-</picture>
+<img src="docs/images/beadweaver-banner.jpg" alt="BeadWeaver: a woven sheet of blue beads on dark thread">
 
 # Beadweaver
 
