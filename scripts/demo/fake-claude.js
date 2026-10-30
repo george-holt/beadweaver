@@ -33,7 +33,10 @@ const list = (v) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
  *   BW_FAKE_ASK=id,...                 every run (launch or resume) carries fake-session's own
  *                                        --ask <id>, which asks a question unless the bead's
  *                                        notes already carry the human's answer (bw-auda.3)
- *   BW_FAKE_LIVE_ASK=id,...            the launch first raises BW_FAKE_LIVE_ASK_INPUT (an AskUserQuestion input, JSON)
+ *   BW_FAKE_DECISION_ONLY=id,...       that ask is a decision with no free-text question (handoff contract 6; bw-jbnb.12)
+ *   BW_FAKE_SPEND=id:usd,...           the launch appends a cost-state line `usd` higher every 2 s while it lingers, into
+ *                                        the transcript under CLAUDE_CONFIG_DIR: a runaway session (bw-jbnb.12)
+ *   BW_FAKE_LIVE_ASK=id,...          the launch first raises BW_FAKE_LIVE_ASK_INPUT (an AskUserQuestion input, JSON)
  *                                        as tool_use_id BW_FAKE_LIVE_ASK_ID through the real ask MCP server its
  *                                        --mcp-config names, and waits live for the answer (bw-dbjw.6)
  *   BW_FAKE_TERMINAL_ASK=id,...        the launch works BW_FAKE_TERMINAL_ASK_AFTER seconds, then asks
@@ -62,6 +65,9 @@ function plan(args, env, cwd) {
   if (stay > 0) argv.push('--linger', String(stay));
   if (list(env.BW_FAKE_NOHANDOFF_ALWAYS).includes(id) || (!resume && list(env.BW_FAKE_NOHANDOFF_LAUNCH).includes(id))) argv.push('--no-handoff');
   if (list(env.BW_FAKE_ASK).includes(id)) argv.push('--ask', id);
+  if (list(env.BW_FAKE_DECISION_ONLY).includes(id)) argv.push('--decision-only');
+  const spend = Object.fromEntries(list(env.BW_FAKE_SPEND).map((p) => p.split(':')))[id];
+  if (!resume && spend !== undefined) argv.push('--spend', spend);
   let liveAsk;
   if (!resume && list(env.BW_FAKE_LIVE_ASK).includes(id)) {
     if (!env.BW_FAKE_LIVE_ASK_INPUT) throw new Error(`fake claude: BW_FAKE_LIVE_ASK names ${id} but BW_FAKE_LIVE_ASK_INPUT is not set`);

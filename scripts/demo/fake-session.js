@@ -74,6 +74,55 @@ function sessionFacts(argv, pid) {
   return `[scripted session] ${argv[0]}: pid ${pid}, session ${at >= 0 && argv[at + 1] ? argv[at + 1] : '(none)'}`;
 }
 
+/**
+ * Where a scripted session's cost transcript goes (bw-jbnb.12): the same `<config dir>/projects/<worktree slug>/<session>.jsonl`
+ * the extension's spend alert reads (src/views/sessionOutput.ts transcriptPath). Refuses without CLAUDE_CONFIG_DIR, so a
+ * scripted session never writes into the real ~/.claude.
+ */
+function spendTranscriptPath(env, worktree, session) {
+  if (!env.CLAUDE_CONFIG_DIR) throw new Error('--spend needs CLAUDE_CONFIG_DIR set to a throwaway directory');
+  if (!session) throw new Error('--spend needs the session id (--session-id)');
+  return path.join(env.CLAUDE_CONFIG_DIR, 'projects', worktree.replace(/[^A-Za-z0-9]/g, '-'), `${session}.jsonl`);
+}
+
+/** One transcript line with the session's cumulative cost, in Claude Code's own `cost-state` shape (src/dispatch/capacity.ts usageFromTranscript). */
+function costStateRow(totalUsd) {
+  const usd = Math.round(totalUsd * 100) / 100;
+  return JSON.stringify({ type: 'cost-state', totalCostUSD: usd, modelUsage: { 'claude-opus-5-5': { inputTokens: 0, outputTokens: 0, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, costUSD: usd } } });
+}
+
+/** Lingers `seconds`, appending a cost-state line `usdPerStep` higher every 2 s: a session whose spend keeps climbing. */
+function lingerSpending(file, seconds, usdPerStep) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const end = Date.now() + seconds * 1000;
+  for (let total = usdPerStep; Date.now() < end; total += usdPerStep) {
+    fs.appendFileSync(file, costStateRow(total) + '\n');
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+  }
+}
+
+/** The needs-input handoff: a structured decision (contract 6), plus the legacy free-text question unless `decisionOnly`. */
+function askHandoff(id, bead, decisionOnly) {
+  return {
+    outcome: 'needs-input',
+    summary: 'Nothing built yet: the bead leaves a choice open.',
+    handoff: 'Scripted session: stops before building and asks, as a real session would on an unspecified choice.',
+    ...(decisionOnly ? {} : { question: `Which languages should ${id} support, and should the choice be a flag or an environment variable?` }),
+    // Decision handoff contract (bw-bmtp.1): a blocked/needs-input handoff needs a structured decision, not only
+    // the free-text question above.
+    decision: {
+      ask: `Which languages should ${id} support, and a flag or an env var to choose one?`,
+      options: [
+        { label: 'English, French, Spanish; a flag', consequence: 'Three languages, selected with --lang; simplest to build and test.' },
+        { label: 'English, French, Spanish; an env var', consequence: 'Same three languages, selected by an environment variable instead.' },
+      ],
+      recommendation: { option: 'English, French, Spanish; a flag', why: 'A flag is explicit per invocation and needs no environment setup.' },
+    },
+    tests_touched: [],
+    ac_evidence: criteriaOf(bead.acceptance_criteria).map((_, i) => ({ criterion: i + 1, met: false, evidence: 'not started: waiting on an answer', attempt: { command: '(scripted session)', exit: 0, output_tail: '' } })),
+  };
+}
+
 const SHARED_FILE = 'shared_feature.py';
 
 /**
@@ -116,7 +165,14 @@ function main(argv) {
   const { wt } = ensureWorktree(root, id);
   const answered = /answer/i.test(bead.notes || '');
   const linger = lingerSeconds(argv);
-  if (linger > 0) {
+  const spendAt = argv.indexOf('--spend');
+  const spend = spendAt >= 0 ? Number(argv[spendAt + 1]) : 0;
+  if (linger > 0 && spend > 0) {
+    const sessionAt = argv.indexOf('--session-id');
+    const file = spendTranscriptPath(process.env, wt, sessionAt >= 0 ? argv[sessionAt + 1] : undefined);
+    console.log(`[scripted session] ${id}: working for ${linger}s, spending $${spend} every 2s into ${file}`);
+    lingerSpending(file, linger, spend);
+  } else if (linger > 0) {
     console.log(`[scripted session] ${id}: working for ${linger}s`);
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, linger * 1000);
   }
@@ -128,24 +184,7 @@ function main(argv) {
   }
 
   if (ask.includes(id) && !answered) {
-    writeHandoff(id, {
-      outcome: 'needs-input',
-      summary: 'Nothing built yet: the bead leaves a choice open.',
-      handoff: 'Scripted session: stops before building and asks, as a real session would on an unspecified choice.',
-      question: `Which languages should ${id} support, and should the choice be a flag or an environment variable?`,
-      // Decision handoff contract (bw-bmtp.1): a blocked/needs-input handoff needs a structured decision, not only
-      // the free-text question above.
-      decision: {
-        ask: `Which languages should ${id} support, and a flag or an env var to choose one?`,
-        options: [
-          { label: 'English, French, Spanish; a flag', consequence: 'Three languages, selected with --lang; simplest to build and test.' },
-          { label: 'English, French, Spanish; an env var', consequence: 'Same three languages, selected by an environment variable instead.' },
-        ],
-        recommendation: { option: 'English, French, Spanish; a flag', why: 'A flag is explicit per invocation and needs no environment setup.' },
-      },
-      tests_touched: [],
-      ac_evidence: criteriaOf(bead.acceptance_criteria).map((_, i) => ({ criterion: i + 1, met: false, evidence: 'not started: waiting on an answer', attempt: { command: '(scripted session)', exit: 0, output_tail: '' } })),
-    }, wt);
+    writeHandoff(id, askHandoff(id, bead, argv.includes('--decision-only')), wt);
     console.log(`[scripted session] ${id}: asked a question (needs-input)`);
     return;
   }
@@ -187,4 +226,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { lingerSeconds, sessionFacts, sessionOutput, main, repoRoot, show, ensureWorktree, writeHandoff };
+module.exports = { lingerSeconds, sessionFacts, sessionOutput, spendTranscriptPath, costStateRow, askHandoff, main, repoRoot, show, ensureWorktree, writeHandoff };

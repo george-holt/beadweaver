@@ -60,6 +60,17 @@ test('BW_FAKE_STAYS keeps a launch alive after its handoff, as a real session id
   assert.strictEqual(plan(['-p', '/bw-dispatch demo-b'], { BW_FAKE_STAYS: 'demo-a' }, '/x').stays, undefined);
 });
 
+test('BW_FAKE_DECISION_ONLY passes --decision-only: the ask is a decision with no free-text question (bw-jbnb.12)', () => {
+  assert.ok(plan(['-p', '/bw-dispatch demo-a'], { BW_FAKE_DECISION_ONLY: 'demo-z,demo-a' }, '/x').argv.includes('--decision-only'));
+  assert.ok(!plan(['-p', '/bw-dispatch demo-a'], { BW_FAKE_DECISION_ONLY: 'demo-b' }, '/x').argv.includes('--decision-only'));
+});
+
+test('BW_FAKE_SPEND passes --spend <usd per step> on a launch only, so a runaway session climbs its transcript cost (bw-jbnb.12)', () => {
+  assert.deepStrictEqual(plan(['-p', '--session-id', UUID, '/bw-dispatch demo-a'], { BW_FAKE_SPEND: 'demo-b:9,demo-a:1.5' }, '/x').argv, ['demo-a', '--session-id', UUID, '--spend', '1.5']);
+  assert.ok(!plan(['-p', '/bw-dispatch demo-b'], { BW_FAKE_SPEND: 'demo-a:1.5' }, '/x').argv.includes('--spend'));
+  assert.ok(!plan(['-p', '--resume', UUID, 'x'], { BW_FAKE_SPEND: 'demo-a:1.5' }, String.raw`C:\w\.beads\worktrees\demo-a`).argv.includes('--spend'));
+});
+
 test('a merge-queue conflict sent back to the session (bw-eptd.8) is an interactive resume like any other: revise and hand off', () => {
   const cwd = String.raw`C:\w\.beads\worktrees\demo-b`;
   const prompt = 'The merge queue could not land this bead: rebasing it onto main conflicts in: shared_feature.py. The rebase is paused in this worktree.';

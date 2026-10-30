@@ -1,0 +1,22 @@
+~\source\beadweaver -- 938 transcript windows (0 new to ~\AppData\Local\Temp\bw-report-home-QX7f0I\metrics\spend-windows.jsonl)
+efficiency by ISO week (work beads; spikes, decisions and epics apart)
+  2026-W40  spend $40.72  waste 13% (n=28)  landed 32  unit med $1.11 [$0.70, $1.46] p90 $1.83 [$1.56, $8.44] gap 6  value 117*32  attn 0.0  t28 u0 -6
+  2026-W41  spend $738.26  waste 7% (n=214)  landed 220  unit med $2.20 [$1.75, $3.00] p90 $10.90 [$8.41, $13.71] gap 65  value 683*220  attn 0.0  t176 u0 -65
+  2026-W42  spend $2008.89  waste 45% (n=248)  landed 232  unit med $4.91 [$4.27, $5.54] p90 $13.44 [$11.61, $16.54] gap 21  value 725*232  attn 0.6  t234 u0 -21
+  2026-W43  spend $1427.48  waste 32% (n=256)  landed 235  unit med $3.34 [$2.97, $4.16] p90 $14.69 [$12.21, $20.41] gap 9  value 750*235  attn 0.6  t235 u0 -9  <- bw-jbnb.1, bw-jbnb.2
+  2026-W44  spend $495.14  waste 16% (n=75)  landed 62  unit med $4.09 [$3.55, $4.47] p90 $17.15 [$9.36, $41.74] gap 3  value 200*62  attn 0.0  t66 u0 -3
+by bead type, all weeks
+  task     spend $3593.25  waste 32% (n=551)  landed 532  unit med $4.07 [$3.75, $4.48] p90 $14.55 [$12.21, $16.46] gap 76  value 1658*532  attn 0.4  t487 u0 -76
+  bug      spend $637.12  waste 38% (n=167)  landed 156  unit med $2.47 [$1.94, $3.22] p90 $8.67 [$6.72, $11.53] gap 16  value 503*156  attn 0.4  t156 u0 -16
+  feature  spend $477.00  waste 20% (n=97)  landed 91  unit med $3.00 [$2.48, $4.84] p90 $13.96 [$11.94, $23.53] gap 12  value 307*91  attn 0.1  t82 u0 -12
+  chore    spend $3.12  waste $0/$3.12 (n=2)  landed 2  unit med $1.56 p90 $1.86 (n<5)  value 7*2  attn 0.5  t2 u0 -0
+apart: spike 30 beads, 24 closed, spend $213.60, gap 9 with no spend data
+apart: decision 4 beads, 1 closed, spend $0.00, gap 4 with no spend data
+apart: epic 75 beads, 14 closed, spend $0.00, gap 75 with no spend data
+  definition: waste = spend on sessions charged to a failure episode or on beads closed without landing,
+  over all work spend in the week the session ended (open beads count as pending, not waste). unit = a
+  landed bead's whole spend, by close week: median and p90 with 1000-sample bootstrap 95% intervals.
+  value = landed beads weighted P0 5 .. P4 1 at creation (*n: n used current priority, no creation record).
+  attn = take-over/answer/merge/set-aside verbs per landed bead. t/u/- = beads by spend source
+  (transcripts, dispatch_usage, none). <- = intervention (scripts/metrics/interventions.json) that week.
+
