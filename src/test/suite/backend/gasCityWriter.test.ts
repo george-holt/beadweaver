@@ -75,12 +75,12 @@ suite('createGasCityWriter: gc bd\'s own JSON quirks (bw-hs8.13 -- confirmed aga
   });
 
   test('setMetadata/close: a one-element array answer is unwrapped to its issue', async () => {
-    const { run } = fakeRunner('[{"id":"ci-abc","title":"t","status":"closed","priority":2,"issue_type":"task"}]');
+    const { run, calls } = fakeRunner('[{"id":"ci-abc","title":"t","status":"closed","priority":2,"issue_type":"task"}]');
     const writer = createGasCityWriter(config, run);
 
-    await writer.setMetadata('ci-abc', 'gc.work_outcome', 'abandoned');
-    await writer.close('ci-abc', 'abandoned: superseded');
-    // Neither call threw: both accepted the array-wrapped answer.
+    await assert.doesNotReject(writer.setMetadata('ci-abc', 'gc.work_outcome', 'abandoned'));
+    await assert.doesNotReject(writer.close('ci-abc', 'abandoned: superseded'));
+    assert.deepStrictEqual(calls.map((c) => c.args.slice(9, 12)), [['gc', 'bd', 'update'], ['gc', 'bd', 'close']]);
   });
 
   test('setMetadata sends the key/value as one JSON argv element, a string value never type-coerced', async () => {

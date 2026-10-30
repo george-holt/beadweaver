@@ -583,11 +583,16 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
   });
 
   test('dispose is safe without prepare and twice', async () => {
+    const worktrees = () => git('worktree', 'list').split(/\r?\n/).length;
     const ws = gitVerifyWorkspace(dir);
     await ws.dispose!();
+    assert.strictEqual(worktrees(), 1, 'dispose before prepare registers or leaves nothing');
     await ws.prepare!();
+    assert.strictEqual(worktrees(), 2, 'prepare registered its temporary checkout');
     await ws.dispose!();
+    assert.strictEqual(worktrees(), 1, 'the first dispose removed the checkout');
     await ws.dispose!();
+    assert.strictEqual(worktrees(), 1, 'the second dispose is a no-op');
   });
 });
 

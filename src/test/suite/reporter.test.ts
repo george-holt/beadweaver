@@ -90,6 +90,7 @@ function setup() {
 /** A test whose reporter is always ended before mocha emits its own 'pass', so the real output is never captured. */
 function scenario(name: string, fn: () => void): void {
   test(name, function () {
+    // asserts: does not throw -- each scenario's `fn` carries its own assertions
     try {
       fn();
     } finally {

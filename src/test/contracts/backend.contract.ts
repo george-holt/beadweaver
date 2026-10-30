@@ -39,6 +39,7 @@ export function backendContract(label: string, setup: (ctx: Mocha.Context) => Pr
 
     for (const scenario of backendScenarios) {
       test(scenario.title, async () => {
+        // asserts: does not throw -- each scenario's `run` carries its own assertions
         await scenario.run((world as ContractWorld).backend);
       });
     }

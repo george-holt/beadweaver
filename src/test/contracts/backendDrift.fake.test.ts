@@ -94,8 +94,14 @@ suite('Backend contract catches a drifting fake (bw-auda.2)', () => {
   }
 
   test('the unmodified fake passes every scenario (the control for the cases above)', async () => {
+    const failures: string[] = [];
     for (const scenario of backendScenarios) {
-      await scenario.run(new FakeIssueBackend());
+      try {
+        await scenario.run(new FakeIssueBackend());
+      } catch (e) {
+        failures.push(`${scenario.title}: ${(e as Error).message}`);
+      }
     }
+    assert.deepStrictEqual(failures, []);
   });
 });

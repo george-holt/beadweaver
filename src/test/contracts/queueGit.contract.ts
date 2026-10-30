@@ -16,6 +16,7 @@ export function queueGitContract(label: string, makeWorld: () => ContractWorld):
     this.timeout(60000); // the real adapter shells out to git
     for (const scenario of queueGitScenarios) {
       test(scenario.title, async () => {
+        // asserts: does not throw -- each scenario's `run` carries its own assertions
         const w = makeWorld();
         try {
           await scenario.run(w);

@@ -37,8 +37,14 @@ suite('QueueGit contract catches a drifting fake (bw-qhru.5)', () => {
   }
 
   test('the unmodified fake passes every scenario (the control for the cases above)', async () => {
+    const failures: string[] = [];
     for (const scenario of queueGitScenarios) {
-      await scenario.run(new FakeRepo());
+      try {
+        await scenario.run(new FakeRepo());
+      } catch (e) {
+        failures.push(`${scenario.title}: ${(e as Error).message}`);
+      }
     }
+    assert.deepStrictEqual(failures, []);
   });
 });

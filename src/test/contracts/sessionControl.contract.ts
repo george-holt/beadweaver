@@ -37,6 +37,7 @@ export function sessionControlContract(label: string, setup: () => SessionContro
   suite(`session control contract: ${label}`, () => {
     for (const scenario of sessionControlScenarios) {
       test(scenario.title, async () => {
+        // asserts: does not throw -- each scenario's `run` carries its own assertions
         const world = setup();
         try {
           await scenario.run(world);

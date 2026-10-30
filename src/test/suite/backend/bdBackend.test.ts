@@ -407,8 +407,19 @@ suite('BdBackend', () => {
 
     test('setMetadata confirms an echo bd typed as a number or boolean, by its string form (bw-rdcs.14)', async () => {
       for (const [value, echoed] of [['0', 0], ['12345678', 12345678], ['007', 7], ['true', true]] as const) {
-        const r = recorder(issueResult({ metadata: { k: echoed } }));
-        await new BdBackend(workspace(), r.run).setMetadata('bw-1', 'k', value);
+        const sent: unknown[] = [];
+        const run: BdRunner = async (args) => {
+          const file = args.indexOf('--metadata');
+          const inline = args.indexOf('--set-metadata');
+          if (file !== -1) {
+            sent.push(JSON.parse(fs.readFileSync(args[file + 1].replace(/^@/, ''), 'utf8')).k);
+          } else if (inline !== -1) {
+            sent.push(args[inline + 1].replace(/^k=/, ''));
+          }
+          return { stdout: issueResult({ metadata: { k: echoed } }) };
+        };
+        await assert.doesNotReject(new BdBackend(workspace(), run).setMetadata('bw-1', 'k', value), `${value} echoed as ${String(echoed)}`);
+        assert.deepStrictEqual(sent, [value], `${value}: bd is sent the string itself, once`);
       }
     });
 
@@ -659,9 +670,12 @@ ${text}` }));
       }
 
       test('an empty value round-trips for every field but title', async () => {
-        for (const [field, , prop] of FIELDS.filter(([f]) => f !== 'title')) {
+        for (const [field, flag, prop] of FIELDS.filter(([f]) => f !== 'title')) {
           const r = editRecorder(issueResult({ [prop]: undefined }));
-          await new BdBackend(workspace(), r.run).updateText('bw-1', field, '');
+          await assert.doesNotReject(new BdBackend(workspace(), r.run).updateText('bw-1', field, ''), `${field}: an absent read-back confirms an empty value`);
+          const editCall = r.calls.find((c) => c.args[0] === 'edit');
+          assert.deepStrictEqual(editCall?.args, ['edit', 'bw-1', flag], `${field}: ran bd edit ${flag}`);
+          assert.strictEqual(editCall?.sourceFileContent, '', `${field}: the temp file carried the empty value`);
         }
       });
 

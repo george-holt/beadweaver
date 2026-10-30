@@ -18,6 +18,7 @@ export function batchGitContract(label: string, makeWorld: () => BatchContractWo
     this.timeout(60000); // the real adapter shells out to git and node
     for (const scenario of batchGitScenarios) {
       test(scenario.title, async () => {
+        // asserts: does not throw -- each scenario's `run` carries its own assertions
         const w = makeWorld();
         try {
           await scenario.run(w);

@@ -190,6 +190,8 @@ suite('gitBeadWorkspaces (bw-rdcs.2)', () => {
     git(main, 'remote', 'remove', 'origin');
     const ws = gitBeadWorkspaces(main);
     const w = await ws.ensure('bw-a');
-    await ws.push(w.branch, w.path); // resolves; a rejection here would surface as a misleading push-failed warning
+    assert.strictEqual(git(main, 'remote'), '', 'the repo has no remote to push to');
+    // resolves; a rejection here would surface as a misleading push-failed warning
+    await assert.doesNotReject(ws.push(w.branch, w.path));
   });
 });

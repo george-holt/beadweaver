@@ -446,6 +446,7 @@ suite('watchBeadsFolder', () => {
     const watch = watchBeadsFolder(base, () => {
       throw new Error('no event expected: this test only checks construction/disposal wire up');
     });
-    watch.dispose();
+    assert.strictEqual(typeof watch.dispose, 'function', 'a disposable came back without an injected factory');
+    assert.doesNotThrow(() => watch.dispose(), 'disposing the real watcher(s) does not throw');
   });
 });

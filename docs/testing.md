@@ -570,6 +570,23 @@ writes, no silent truncation), not every bd edge case `BdBackend`'s own unit sui
 covers against a recorded-command fake (malformed JSON, bd-missing, storage-mode errors, ...) — those stay there, since they are about the
 adapter's command construction and error mapping, not about a fake standing in for bd elsewhere.
 
+## Every test asserts something (bw-jztx.2)
+
+[scripts/check-test-assertions.js](../scripts/check-test-assertions.js) fails on any `test(...)`/`it(...)` body (also `.only`/`.skip`)
+in a `*.test.*` or `*.contract.*` file that contains no assertion; `node scripts/check-test-assertions.js src/test` prints one
+`file:line: name` per hit. It runs on every `npm run test:scripts` through its own
+[check-test-assertions.test.js](../scripts/check-test-assertions.test.js), whose last case lints the real `src/test`.
+
+An assertion, anywhere in the body (nested callbacks included), is a call whose callee is or ends in a name starting `assert` or `expect`
+(`assert.ok`, `assert(...)`, `expect(x)`, `assertNoLeaks()`), a call to a same-file function whose own body asserts (followed
+transitively), or a `throw` at the body's own level. A `throw` inside a nested function does not count: in a test that is almost always a
+stub simulating a failure. A test whose point is that its body does not throw says so with the marker comment
+`// asserts: does not throw` inside its body, ideally followed by why (`-- each scenario's run carries its own assertions` on the
+contract runners). Prefer a real check where one exists: `await assert.doesNotReject(p)` plus what the call should have done.
+
+The lint parses with the TypeScript compiler rather than counting braces: the 2026-10-26 audit's brace-counting scan miscounted regex
+literals containing braces. It reported 22 hits; the parser found 13 on the same tree.
+
 ## Sealed-off test environment
 
 `npm test` and `npm run test:scripts` run inside an environment built by [scripts/test-env.js](../scripts/test-env.js)
