@@ -9,6 +9,7 @@ import { IssueActions, IssueActionsBackend, IssueActionsUi, WriteResult } from '
 import type { StateOf } from './issuesListHtml';
 import { messageFor } from './backendMessages';
 import { WhyDeps, WhyHost } from './whyHost';
+import type { TestRunRecord } from '../dispatch/model/timeline';
 
 export const BEAD_PANEL_VIEW_TYPE = 'beadweaver.bead';
 
@@ -18,6 +19,8 @@ export interface BeadPanelActionsDeps {
   refresh(): void;
   /** The Why section's reads and verbs (bw-uzkw.4); absent, it shows the bead's own fields only. */
   why?: WhyDeps;
+  /** The bead's own runs from the shared test-run log (bw-ajwn.4's `testRunsFor`), for the Timeline; absent, it shows phases and steps only. */
+  testRuns?(id: string): TestRunRecord[];
 }
 
 type Mode = { kind: 'edit'; id: string } | (BeadFormMode & { kind: 'create' });
@@ -43,6 +46,7 @@ export class BeadPanel {
   private readonly listener: vscode.Disposable;
   private readonly actions: IssueActions;
   private readonly why: WhyHost;
+  private readonly testRunsOf: (id: string) => TestRunRecord[];
   private renderSeq = 0;
   private hasRenderedOnce = false;
   private editing = false;
@@ -110,6 +114,7 @@ export class BeadPanel {
     };
     this.actions = new IssueActions({ backend: actionsDeps.backend, ui, refresh: actionsDeps.refresh });
     this.why = new WhyHost(actionsDeps.why);
+    this.testRunsOf = actionsDeps.testRuns ?? (() => []);
     if (mode.kind === 'edit') {
       BeadPanel.open.set(mode.id, this);
     }
@@ -145,7 +150,7 @@ export class BeadPanel {
           throw new Error('No folder is open');
         }
         const [issue, comments, dependents] = await Promise.all([backend.show(id), backend.comments(id).catch(() => []), backend.dependents(id).catch(() => [])]);
-        state = { kind: 'bead', issue, comments, dependents, ...this.why.state(issue) };
+        state = { kind: 'bead', issue, comments, dependents, testRuns: this.testRunsOf(id), ...this.why.state(issue) };
         fields = fieldsOf(issue);
       } catch (err) {
         // `show` only ever asks bd for this one id, so a command-failed here means bd could not find

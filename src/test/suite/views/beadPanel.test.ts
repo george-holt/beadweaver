@@ -96,6 +96,19 @@ suite('BeadPanel', () => {
     assert.ok(deleted.panel.webview.html.includes('bw-x was deleted'));
   });
 
+  test("the Timeline joins the bead's own test runs from deps.testRuns (bw-ajwn.9)", async () => {
+    const ev = new vscode.EventEmitter<void>();
+    const asked: string[] = [];
+    const deps: BeadPanelActionsDeps = {
+      ...noopActionsDeps,
+      testRuns: (id) => (asked.push(id), [{ at: '2026-10-27T10:00:05.000Z', durationMs: 5000, tier: 'unit', passed: 8, failed: 1, skipped: 0 }]),
+    };
+    const p = show('bw-tr', backendOf(async (id) => issue(id)), ev.event, deps);
+    assert.ok(await settledAt(() => p.panel.webview.html.includes('Test run'), true));
+    assert.deepStrictEqual(asked, ['bw-tr']);
+    assert.ok(p.panel.webview.html.includes('tl-outcome-failed'));
+  });
+
   test('disposing the tab stops listening', async () => {
     const ev = new vscode.EventEmitter<void>();
     let calls = 0;

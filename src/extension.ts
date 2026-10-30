@@ -38,6 +38,7 @@ import { registerSessionOutputLinks } from './views/sessionOutputLinks';
 import { transcriptPath } from './views/sessionOutput';
 import { TranscriptFs, whyReadsOf } from './dispatch/costExplanation';
 import { readCostTimeline } from './dispatch/costTimeline';
+import { testRunsFor } from './dispatch/testRuns';
 import { WhyDeps } from './views/whyHost';
 import { AskFormPanel } from './views/askFormPanel';
 import { resolveBead } from './views/beadMentions';
@@ -272,7 +273,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const openIssuesList = () => IssuesListPanel.show(() => source.get(), stateChanged.event, stateOf);
   // `issueActionsBackend` and `refresh` are declared further down this function but assigned well before
   // any of these closures can actually be called (a user action, after activation finishes) -- fine in JS.
-  const openBead = (id: string) => BeadPanel.show(id, getBackend, stateChanged.event, { backend: issueActionsBackend, refresh, why: whyDeps }, stateOf, (mentioned) => resolveBead(store, mentioned));
+  // The Timeline's test-run rows (bw-ajwn.9): the shared runs.jsonl beside the open folder's repo (scripts/test-log.js sharedLogFile).
+  const beadTestRuns = (id: string) => {
+    const folder = beadsFolder();
+    return folder ? testRunsFor(id, { cwd: folder.uri.fsPath }) : [];
+  };
+  const openBead = (id: string) =>
+    BeadPanel.show(id, getBackend, stateChanged.event, { backend: issueActionsBackend, refresh, why: whyDeps, testRuns: beadTestRuns }, stateOf, (mentioned) => resolveBead(store, mentioned));
   const openCreateForm = (options: { parent?: string; parentLocked?: boolean }) =>
     BeadPanel.showCreate(getBackend, stateChanged.event, { backend: issueActionsBackend, refresh }, options, stateOf);
   const openDrafts = () =>

@@ -1281,6 +1281,7 @@
     "demo:bead-form-sizing": "npm run compile && npm run compile:tests && node scripts/demo/run-bead-form-sizing-demo.js",
     "demo:evidence-cards": "npm run compile && npm run compile:tests && node scripts/demo/run-evidence-cards-demo.js",
     "demo:closeout": "npm run compile && npm run compile:tests && node scripts/demo/run-closeout-demo.js",
+    "demo:progress": "npm run compile && npm run compile:tests && node scripts/demo/progress-run.js",
     "demo:bw-henm-ac3": "node scripts/demo/run-bw-henm-ac3-demo.js",
     "demo:reliability": "npm run compile && npm run compile:demo && node scripts/demo/run-reliability-demo.js",
     "demo:setup": "node scripts/demo/setup-demo-state.js",

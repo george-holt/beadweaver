@@ -23,6 +23,13 @@ import { claudeConfigDir } from '../views/sessionOutput';
  * phase, or the system observing a verify/merge step -- the rest never carry either kind today. */
 const EVENT_LABELS: ReadonlySet<string> = new Set([LABEL_RUNNING, LABEL_RETRYING, LABEL_VERIFYING, LABEL_MERGING]);
 
+/**
+ * How often the store re-derives while any bead carries an `EVENT_LABELS` label (bw-ajwn.9). A phase report is a bead
+ * comment, which changes nothing the snapshot watches, so without this the card kept the phase it had at the last
+ * unrelated refresh (seen frozen on "Scope · 0m" while the session went on to hand off) and its age never ticked.
+ */
+export const EVENT_REFRESH_MS = 5000;
+
 export interface Unsubscribe {
   dispose(): void;
 }
@@ -77,6 +84,7 @@ export class DispatchStore {
   private seq = 0;
   private disposed = false;
   private graceTimer: Unsubscribe | undefined;
+  private eventTimer: Unsubscribe | undefined;
 
   /** @param prefs read at each derivation, so a settings change applies on the next refresh */
   constructor(
@@ -165,6 +173,7 @@ export class DispatchStore {
     let planning: PlanningModel | undefined;
     let error: unknown;
     let graceLeft = Infinity;
+    let liveEvents = false;
     try {
       const cityRead = this.cityStatus();
       const reachableRead = this.cityReachable();
@@ -187,7 +196,8 @@ export class DispatchStore {
       const eventIds = this.comments
         ? issues.filter((i) => i.status !== 'closed' && (i.labels ?? []).some((l) => EVENT_LABELS.has(l))).map((i) => i.id)
         : [];
-      const events = eventIds.length > 0 ? await this.loadEvents(eventIds) : undefined;
+      liveEvents = eventIds.length > 0;
+      const events = liveEvents ? await this.loadEvents(eventIds) : undefined;
       const snapshot = {
         issues,
         closed,
@@ -226,6 +236,8 @@ export class DispatchStore {
     // A bead inside its start grace shows in-session; re-derive when the window ends so a lost session surfaces (bw-aakp).
     this.graceTimer?.dispose();
     this.graceTimer = Number.isFinite(graceLeft) ? this.schedule(() => void this.refresh(), graceLeft + 1) : undefined;
+    this.eventTimer?.dispose();
+    this.eventTimer = liveEvents ? this.schedule(() => void this.refresh(), EVENT_REFRESH_MS) : undefined;
     if (model) {
       for (const e of model.epics) {
         if (!this.epicBaseline.has(e.id)) {
@@ -307,6 +319,7 @@ export class DispatchStore {
   dispose(): void {
     this.disposed = true;
     this.graceTimer?.dispose();
+    this.eventTimer?.dispose();
     this.subscription.dispose();
     this.listeners.length = 0;
   }

@@ -12,6 +12,8 @@ import { verifyFinishedSession } from '../../../dispatch/verifyWorkspace';
 // one verify event per verify attempt (named failed checks), and a state event on reaching a dispatch state.
 
 type Recorded = Array<[string, BeadEvent]>;
+/** Every recorded event but verify's per-check `step` pairs (bw-ajwn.9), which their own test checks. */
+const withoutSteps = (recorded: Recorded): Recorded => recorded.filter(([, e]) => e.kind !== 'step');
 const recorder = () => {
   const recorded: Recorded = [];
   return { recorded, events: { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) } };
@@ -186,7 +188,7 @@ suite('system events: verify attempts and the state they reach (bw-vayz.3)', () 
     const r = await verifyFinishedSession('bw-x', backendOf(i), () => passingWs, ['npm test'], events);
     assert.strictEqual(r?.passed, true);
     const rerunReason = 'rerun: `npm test` exit 1 (2 failing)\n2 failing';
-    assert.deepStrictEqual(recorded, [
+    assert.deepStrictEqual(withoutSteps(recorded), [
       ['bw-x', { kind: 'verify', attempt: 1, passed: false, failed: ['rerun'], reason: rerunReason }],
       ['bw-x', { kind: 'verify', attempt: 2, passed: false, failed: ['rerun'], reason: rerunReason }],
       ['bw-x', { kind: 'verify', attempt: 3, passed: true, failed: [] }],
@@ -198,7 +200,7 @@ suite('system events: verify attempts and the state they reach (bw-vayz.3)', () 
     const { recorded, events } = recorder();
     const i = doneBead(['dispatch-running'], { outcome: 'needs-input', question: 'which port?' });
     await verifyFinishedSession('bw-x', backendOf(i), () => passingWs, ['npm test'], events);
-    assert.deepStrictEqual(recorded, [
+    assert.deepStrictEqual(withoutSteps(recorded), [
       ['bw-x', { kind: 'verify', attempt: 1, passed: false, failed: ['handoff'], reason: 'handoff: session asked: which port?' }],
       ['bw-x', { kind: 'state', to: 'needs-input' }],
     ]);
@@ -216,11 +218,19 @@ suite('system events: verify attempts and the state they reach (bw-vayz.3)', () 
     const i = doneBead(['dispatch-running']);
     const repairedWs = { ...passingWs, dependencyRepair: async () => ({ ok: true, detail: 'ran npm ci' }) };
     await verifyFinishedSession('bw-x', backendOf(i), () => repairedWs, ['npm test'], events);
-    assert.deepStrictEqual(recorded, [
+    assert.deepStrictEqual(withoutSteps(recorded), [
       ['bw-x', { kind: 'dependency-repair', context: 'verify', ok: true, detail: 'ran npm ci' }],
       ['bw-x', { kind: 'verify', attempt: 1, passed: true, failed: [] }],
       ['bw-x', { kind: 'state', to: 'needs-merge' }],
     ]);
+  });
+
+  test("bw-ajwn.9: a session end's verify records one step pair per check it runs, so the Timeline shows them", async () => {
+    const { recorded, events } = recorder();
+    const i = doneBead(['dispatch-running']);
+    await verifyFinishedSession('bw-x', backendOf(i), () => passingWs, ['npm test'], events);
+    const steps = recorded.filter(([, e]) => e.kind === 'step').map(([, e]) => `${(e as { step: string }).step} ${(e as { edge: string }).edge}`);
+    assert.deepStrictEqual(steps, ['handoff started', 'handoff ended', 'acceptance started', 'acceptance ended', 'rerun started', 'rerun ended', 'test-integrity started', 'test-integrity ended']);
   });
 
   test('bw-ayun: no repair (nothing stale) stamps no dependency-repair event', async () => {

@@ -3,9 +3,10 @@
 [Spec index](index.md) · Epic: bw-ajwn · Built so far: bw-ajwn.1 (events and the model), bw-ajwn.3
 (observed system steps), bw-ajwn.4 (test passes joined from runs.jsonl), bw-ajwn.6 (the current
 entry on the card, trees and strip), bw-ajwn.7 (the Queue tree's own step and retry), bw-ajwn.8
-(long-term metrics across beads)
+(long-term metrics across beads), bw-ajwn.2 (`bw-phase.js` self-reports), bw-ajwn.5 (the bead panel's
+Timeline), bw-ajwn.9 (the live end-to-end demo and the three gaps it found)
 
-**Status: mostly not built.** The event kinds and the pure `timelineOf` model
+**Status: built.** Everything below runs live; see "Live, end to end" for the demo. The event kinds and the pure `timelineOf` model
 ([src/dispatch/events.ts](../../src/dispatch/events.ts),
 [src/dispatch/model/timeline.ts](../../src/dispatch/model/timeline.ts)) exist, the system side
 emits `step` events of its own: `src/dispatch/mergeQueue.ts` (`re-verify`, `squash`, `push`,
@@ -17,8 +18,9 @@ emits `step` events of its own: `src/dispatch/mergeQueue.ts` (`re-verify`, `squa
 events exist for it (`DispatchItem.currentPhase`, `src/dispatch/model/dispatch.ts`;
 `currentPhaseWord`, [docs/design/dispatch-views.md](dispatch-views.md)'s card-word section), with
 a retried step (a merge-queue push race) naming its attempt and cap, seconds-precise
-(bw-ajwn.7). Nothing yet calls `bw-phase.js` to self-report a phase, joins real test runs, or
-renders a full timeline view — see "Still to build" below.
+(bw-ajwn.7). `/bead` and `bw-dispatch` self-report each phase through `bw-phase.js` (bw-ajwn.2),
+and the bead panel draws the full Timeline with the bead's joined test runs (bw-ajwn.5, wired live
+by bw-ajwn.9).
 
 ## Why
 
@@ -100,7 +102,7 @@ an ordered list of entries plus the one still open:
 - **`current`** is whichever open entry started most recently — the thing most plausibly
   happening right now. With no open entries, there is no current entry.
 
-## Three surfaces *(bw-ajwn.6 and .7 built; .5 not yet)*
+## Three surfaces *(built: bw-ajwn.5, .6, .7)*
 
 The same timeline model feeds three places, so they can never disagree about what happened:
 
@@ -172,12 +174,19 @@ Reimplemented in plain JS rather than requiring `src/dispatch/events.ts` or `mod
 the script runs standalone with no compile step first — the same convention as every other module
 in `scripts/metrics/`.
 
-## Still to build
+## Live, end to end (bw-ajwn.9)
 
-- `kit/scripts/bw-phase.js`, called from `/bead` and `bw-dispatch` at each phase (bw-ajwn.2) — until
-  it exists, `phases.js` and the per-bead timeline have no `phase` events to read, only `step`.
-- The `runs.jsonl` → timeline join, with suite names, scopes and counts (bw-ajwn.4, including the
-  new `scope` field on `runs.jsonl` entries that bead adds).
-- The per-bead timeline view (bw-ajwn.5).
-- The epic's closing demo (bw-ajwn.9): watching a bead go from scope to Red/Green to merged, and
-  where the time went.
+The epic's closing demo, `npm run demo:progress` ([docs/demos/bw-ajwn.9/](../demos/bw-ajwn.9/walkthrough.md)),
+starts one bead in an isolated workspace and watches it through to merged with nothing seeded. Running it
+found three gaps between the pieces, fixed in that bead:
+
+- **The card's phase did not move while a session worked.** A phase report is a bead comment, which changes
+  nothing the snapshot watches, so the store re-derived only on some unrelated change: the card sat on
+  "Scope · 0m" while the session reached its handoff. `DispatchStore` (`src/dispatch/store.ts`) now
+  re-derives every `EVENT_REFRESH_MS` (5 s) while any bead carries an `EVENT_LABELS` label, and stops when
+  none does.
+- **Verify's checks recorded no steps at a session's end.** `runVerify` (`src/dispatch/verifyWorkspace.ts`)
+  called `verifyBead` without the event sink, so `runCheck` recorded nothing and the Timeline showed one long
+  `handoff` phase where verify's work was. It now passes `events` through.
+- **The live bead panel never joined test runs.** `BeadPanelActionsDeps.testRuns` (`src/views/beadPanel.ts`)
+  supplies them; `extension.ts` wires it to `testRunsFor` against the open folder's repo.

@@ -6,7 +6,7 @@ import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { ClaudeSession } from '../../../dispatch/claudeSessions';
 import { formatEvent } from '../../../dispatch/events';
 import { InFlightGuard, Reconciler, ReconcilerPorts } from '../../../dispatch/reconciler';
-import { DispatchStore } from '../../../dispatch/store';
+import { DispatchStore, EVENT_REFRESH_MS } from '../../../dispatch/store';
 import { bead, LIVE_SESSIONS, NOW, syntheticIssues } from './model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -564,6 +564,42 @@ suite('DispatchStore: phase/step events (bw-ajwn.6)', () => {
     await store.refresh();
     assert.ok(store.model, "one bead's rejected comments read must not fail the whole refresh");
     assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-run')!.currentPhase, undefined);
+  });
+
+  /** A store whose timers are recorded, not run: `timers` holds each scheduled callback and its delay. */
+  const withTimers = (source: FakeSource, comments: (id: string) => Promise<BeadComment[]>) => {
+    const timers: { fn: () => void; ms: number; disposed: boolean }[] = [];
+    const schedule = (fn: () => void, ms: number) => {
+      const t = { fn, ms, disposed: false };
+      timers.push(t);
+      return { dispose: () => void (t.disposed = true) };
+    };
+    const store = new DispatchStore(source, new FakeSessions(), () => PREFS, () => NOW, undefined, undefined, schedule, undefined, undefined, undefined, undefined, undefined, undefined, undefined, comments);
+    return { store, timers, pending: () => timers.filter((t) => !t.disposed && t.ms === EVENT_REFRESH_MS) };
+  };
+
+  test('bw-ajwn.9: while a bead carries a live-event label, the store re-reads its events on a timer, so a new phase reaches the card', async () => {
+    const source = new FakeSource();
+    source.issues = [bead('bw-run', { status: 'in_progress', labels: ['dispatch-running'] })];
+    let phase = 'scope';
+    const comments = async (): Promise<BeadComment[]> => [{ text: formatEvent({ kind: 'phase', phase: phase as 'scope' }, new Date(NOW).toISOString()) }];
+    const { store, pending } = withTimers(source, comments);
+    await store.refresh();
+    assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-run')!.currentPhase?.label, 'scope');
+    assert.strictEqual(pending().length, 1, 'one event refresh scheduled, nothing else having changed');
+    phase = 'red'; // the session reports a phase: a bead comment, which changes nothing the snapshot watches
+    pending()[0].fn();
+    await new Promise((r) => setTimeout(r, 10));
+    assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-run')!.currentPhase?.label, 'red');
+    assert.strictEqual(pending().length, 1, 'the earlier timer is replaced, never stacked');
+  });
+
+  test('bw-ajwn.9: with no bead carrying a live-event label, no event refresh is scheduled', async () => {
+    const source = new FakeSource();
+    source.issues = [bead('bw-merge', { status: 'in_progress', labels: ['dispatch-needs-merge'] })];
+    const { store, pending } = withTimers(source, async () => []);
+    await store.refresh();
+    assert.strictEqual(pending().length, 0);
   });
 
   test('no comments reader at all: no item ever carries a currentPhase, same as before this bead', async () => {

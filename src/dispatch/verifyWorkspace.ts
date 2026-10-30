@@ -872,7 +872,8 @@ async function runVerify(
       await backend.unsetMetadata(id, META_WAITING_REASON);
     }
     try {
-      result = await verifyBead(id, backend, ws, { commands, ...(sendBack ? { sendBack } : {}), ...(onConflict ? { onConflict } : {}) });
+      // `events` reaches the checks too (bw-ajwn.9): each records a step pair, the Timeline's observed verify entries.
+      result = await verifyBead(id, backend, ws, { commands, events, ...(sendBack ? { sendBack } : {}), ...(onConflict ? { onConflict } : {}) });
     } catch (err) {
       // The checks never produced a result (the verify workspace failed to open: a checkout git could not add, a
       // dependency install that threw). A result that landed and failed to read back is not this: the bead has left
