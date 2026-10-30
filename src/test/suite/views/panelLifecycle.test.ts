@@ -40,7 +40,6 @@ function harness(issues: Issue[] = syntheticIssues()) {
     execute: async (command, ...args) => void executed.push({ command, args }),
     reveal: async () => true,
     reorderEpic: async () => ({ ok: true }),
-    resetEpicOrder: async () => ({ ok: true }),
     lastLookAt: { get: () => lastLook, set: (ms) => (lastLook = ms) },
   };
   return { store, deps, executed };
@@ -101,9 +100,9 @@ suite('panelLifecycle: the Dispatch panel offers the sidebar\'s create/close/und
     assert.ok(entries.length > 0, 'no webview/context entry scoped to a bead row');
   });
 
-  // Create Issue… and Toggle Ranking Mode are not bead-row actions (they carry no bead id): the sidebar
-  // reaches them from its `view/title` toolbar, so the panel's equivalent is a header control that posts a
-  // message `dispatchPanel.ts` routes to the exact same command.
+  // Create Issue… is not a bead-row action (it carries no bead id): the sidebar reaches it from its
+  // `view/title` toolbar, so the panel's equivalent is a header control that posts a message
+  // `dispatchPanel.ts` routes to the exact same command. Toggle Ranking Mode is the sidebar toolbar's alone.
 
   test('Create Issue…: a header control in the panel runs the same command the sidebar\'s toolbar does', async () => {
     const { panel, executed } = await opened();
@@ -111,20 +110,8 @@ suite('panelLifecycle: the Dispatch panel offers the sidebar\'s create/close/und
     assert.deepStrictEqual(executed, [{ command: 'beadweaver.createIssue', args: [] }]);
   });
 
-  test('Toggle Ranking Mode: a header control beside Reset to suggested runs the same command the sidebar\'s toolbar does', async () => {
-    const { panel, executed } = await opened();
-    await panel.handleMessage({ type: 'toggleRankingMode' });
-    assert.deepStrictEqual(executed, [{ command: 'beadweaver.toggleRankingMode', args: [] }]);
-  });
-
-  test('the page itself posts createIssue from a header control, and toggleRankingMode beside Reset to suggested', () => {
-    const componentsSrc = fs.readFileSync(path.join(ROOT, 'webview', 'dispatch', 'components.tsx'), 'utf8');
+  test('the page itself posts createIssue from a header control', () => {
     const indexSrc = fs.readFileSync(path.join(ROOT, 'webview', 'dispatch', 'index.tsx'), 'utf8');
     assert.match(indexSrc, /postMessage\(\{\s*type:\s*'createIssue'\s*\}\)/, 'index.tsx should post createIssue');
-    assert.match(indexSrc, /postMessage\(\{\s*type:\s*'toggleRankingMode'\s*\}\)/, 'index.tsx should post toggleRankingMode');
-    // Beside Reset to suggested: both buttons live in the same epic-list-head block.
-    const head = componentsSrc.slice(componentsSrc.indexOf('class="epic-list-head"'), componentsSrc.indexOf('class="epic-list"'));
-    assert.match(head, /reset-order/);
-    assert.match(head, /toggle-ranking-mode/);
   });
 });

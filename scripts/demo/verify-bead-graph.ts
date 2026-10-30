@@ -759,7 +759,7 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     await sleep(SETTLE);
   });
 
-  test('epic list: grouped by priority band, a drag handle with an accessible name, Alt+Down moves a band, Reset to suggested is wired', async function () {
+  test('epic list: grouped by priority band, a drag handle with an accessible name, Alt+Down moves a band', async function () {
     // Drag-and-drop of native HTML5 DnD events is not reliably driven through ChromeDriver's synthetic
     // input (the dragstart/dragover/drop sequence this picker relies on does not fire the same way a real
     // user gesture does), so this exercises the keyboard path (Alt+Up/Down), which is: the pure drop-target
@@ -784,11 +784,6 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     await sleep(SETTLE * 2);
     assert.strictEqual((await rows()).length, before.length, 'the list is intact after a move');
     await screenshot('09-epic-reorder-handle');
-
-    const reset = await view.findWebElement(By.css('.reset-order'));
-    await reset.click();
-    await sleep(SETTLE);
-    assert.deepStrictEqual(await headers(), headersBefore, 'Reset to suggested leaves the suggested grouping');
   });
 
   test('theme: the codicons render in Light Modern and Dark Modern', async function () {

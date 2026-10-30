@@ -101,12 +101,12 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'newChildBead', command: 'beadweaver.newChildBead', withId: true, surfaces: ['sidebar', 'panel'] },
   { kind: 'deleteIssue', command: 'beadweaver.deleteIssue', withId: true, surfaces: ['sidebar', 'panel'] },
 
-  // Closed by bw-eazq.3: a header control (Create Issue…) and a control beside Reset to suggested (Toggle
-  // Ranking Mode), posted to dispatchPanel.ts and routed to the exact commands the sidebar's `view/title`
-  // toolbar runs -- outside the webview/context and view/item/context parity check itself (EXTRA_SURFACES
-  // in actionCatalogue.test.ts), same as the sidebar's own toolbar reach for these two.
+  // Closed by bw-eazq.3: a header control (Create Issue…), posted to dispatchPanel.ts and routed to the exact
+  // command the sidebar's `view/title` toolbar runs -- outside the webview/context and view/item/context parity
+  // check itself (EXTRA_SURFACES in actionCatalogue.test.ts), same as the sidebar's own toolbar reach for it.
+  // Toggle Ranking Mode is that toolbar's alone (allow-listed below).
   { kind: 'createIssue', command: 'beadweaver.createIssue', withId: false, surfaces: ['sidebar', 'panel'] },
-  { kind: 'toggleRankingMode', command: 'beadweaver.toggleRankingMode', withId: false, surfaces: ['sidebar', 'panel'] },
+  { kind: 'toggleRankingMode', command: 'beadweaver.toggleRankingMode', withId: false, surfaces: ['sidebar'] },
 ];
 
 /** An allow-list entry: a catalogue action missing a surface, and why the parity test lets that stand. */
@@ -133,6 +133,7 @@ export const PARITY_ALLOW_LIST: readonly ParityAllowance[] = [
   { command: 'beadweaver.fileGuardFrictionBeads', reason: 'sidebar-only: acts on the guard-friction Needs you row, which is not a bead and has no panel row; the command palette reaches it regardless' },
   { command: 'beadweaver.dismissRunawayBead', reason: 'sidebar-only: it dismisses a Needs You row (over-spend / no-commit), an alert on top of the in-session state, which the panel menu keys on and has no row for' },
   { command: 'beadweaver.retryCleanup', reason: 'sidebar-only: it only runs early a cleanup the reconciler already retries on its own, from the Done row of a closed bead, so the panel loses no capability without it' },
+  { command: 'beadweaver.toggleRankingMode', reason: 'sidebar-only: the Dispatch panel dropped its button to give the epic column\'s vertical space to the work; the sidebar\'s view/title toolbar and the command palette still reach it' },
 ];
 
 /** The catalogue entry for a command, or undefined if none is cataloged. */

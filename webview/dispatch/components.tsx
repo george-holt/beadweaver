@@ -23,20 +23,6 @@ import { BeadweaverMark } from '../shared/BeadweaverMark';
 import '../shared/beadweaverMark.css';
 import { ACTIVITY_GLYPH_ICON } from '../../src/views/dispatchGraphModel';
 
-/**
- * The small lockup (logo README §3): the 24 px mark, 8 px gap, 15 px "BeadWeaver" wordmark, left of the
- * ledger row. `working` animates the mark only while it is true; the per-card "Working" word stays the
- * real carrier (docs/design/dispatch-views.md §5 "Header lockup" -- motion here is emphasis only).
- */
-export function HeaderLockup({ working }: { working: boolean }) {
-  return (
-    <div class="lockup">
-      <BeadweaverMark size={24} working={working} />
-      <span class="wordmark">BeadWeaver</span>
-    </div>
-  );
-}
-
 type Select = (id: string) => void;
 
 /**
@@ -149,8 +135,8 @@ const EPIC_PRIORITIES = [0, 1, 2, 3, 4];
  * Left column at full width; below ~1200 px the stylesheet hides the list and shows the dropdown.
  * Grouped by priority band (Q11: there is no true within-band order, so the picker groups by band
  * with a header per band; within a band, order stays by age, the order `epics` already arrives in).
- * A drag of the three-dots handle, or Alt+Up/Down on it, both end in `onReorder`/`onReset`, which
- * post the same reorder message the host validates and applies through the Set Epic Priority write
+ * A drag of the three-dots handle, or Alt+Up/Down on it, both end in `onReorder`, which
+ * posts the same reorder message the host validates and applies through the Set Epic Priority write
  * path (band-boundary-only: docs/decisions/product.md bw-bhmc.6).
  */
 export function EpicPicker({
@@ -161,8 +147,6 @@ export function EpicPicker({
   onFocus,
   onSpotlight,
   onReorder,
-  onReset,
-  onToggleRankingMode,
   pinned,
   shown,
   onPin,
@@ -181,9 +165,6 @@ export function EpicPicker({
   onFocus: (id: string | undefined) => void;
   onSpotlight: (id: string | undefined) => void;
   onReorder: (id: string, priority: number) => void;
-  onReset: () => void;
-  /** Toggle Ranking Mode (bw-eazq.3): the sidebar's own `view/title` header control, beside Reset to suggested. */
-  onToggleRankingMode: () => void;
 }) {
   const [dragId, setDragId] = useState<string | undefined>(undefined);
   const [dropPriority, setDropPriority] = useState<number | undefined>(undefined);
@@ -249,14 +230,6 @@ export function EpicPicker({
           </option>
         ))}
       </select>
-      <div class="epic-list-head">
-        <button class="reset-order" onClick={onReset}>
-          Reset to suggested
-        </button>
-        <button class="toggle-ranking-mode" onClick={onToggleRankingMode} aria-label="Toggle Ranking Mode" title="Toggle Ranking Mode">
-          <span class="codicon codicon-list-ordered" aria-hidden="true" />
-        </button>
-      </div>
       <div class="epic-list" onDragOver={onListDragOver} onDrop={onListDrop}>
         <button
           class="epic"

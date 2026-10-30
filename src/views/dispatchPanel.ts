@@ -25,7 +25,6 @@ export interface DispatchPanelDeps {
   reveal(id: string): Promise<boolean>;
   /** Writes through DispatchActions.reorderEpic (bw-reme.6): band-boundary-only, same write path as Set Epic Priority. */
   reorderEpic(id: string, priority: number): Promise<{ ok: boolean; message?: string }>;
-  resetEpicOrder(): Promise<{ ok: boolean; message?: string }>;
   /** Pending sling (bw-xuhh): the command layer's own phase/outcome events, relayed to the page as `slingProgress`/`slingDone`. Optional so a fixture exercising none of this need not implement it. */
   slingProgress?: SlingProgressBroadcaster;
   /**
@@ -276,21 +275,13 @@ export class DispatchPanel {
       await this.deps.execute('beadweaver.showBead');
       return;
     }
-    // Create Issue… (a header control) and Toggle Ranking Mode (beside Reset to suggested), bw-eazq.3: the
-    // sidebar's own `view/title` toolbar commands, neither of which takes a bead id.
+    // Create Issue… (a header control), bw-eazq.3: the sidebar's own `view/title` toolbar command, which takes no bead id.
     if (m.type === 'createIssue') {
       await this.deps.execute('beadweaver.createIssue');
       return;
     }
-    if (m.type === 'toggleRankingMode') {
-      await this.deps.execute('beadweaver.toggleRankingMode');
-      return;
-    }
     if (m.type === 'reorderEpics') {
       return this.reorderEpics(view, (m as { id?: unknown }).id, (m as { priority?: unknown }).priority);
-    }
-    if (m.type === 'resetEpicOrder') {
-      return this.runEpicWrite(() => this.deps.resetEpicOrder());
     }
     // Every other message names a bead. The page never says which beads exist: only the model last posted does.
     if (!view || typeof m.id !== 'string' || !view.ids.includes(m.id)) {

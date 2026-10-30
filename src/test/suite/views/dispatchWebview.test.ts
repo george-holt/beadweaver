@@ -648,23 +648,43 @@ function loadComponents(): any {
   return mod.exports;
 }
 
-suite('Dispatch header lockup (bw-ctkn.3: the small lockup, animated while any session is working)', () => {
-  const { HeaderLockup } = loadComponents();
-
-  test('renders a 24px BeadweaverMark and the "BeadWeaver" wordmark, idle and working', () => {
-    for (const working of [false, true]) {
-      const svg = render(h(HeaderLockup, { working })) as string;
-      assert.match(svg, /<svg class="bw-mark" viewBox="0 0 24 24" width="24" height="24"/, `working=${working}: a 24px mark`);
-      assert.match(svg, /<span class="wordmark">BeadWeaver<\/span>/, `working=${working}: the wordmark`);
-      // BeadweaverMark's own lit-bead layer only renders while `working` is true (BeadweaverMark.tsx); this is
-      // how the lockup's own `working` prop can be told apart from the idle render.
-      assert.strictEqual(/class="bw-bead-lit/.test(svg), working, `working=${working}: the lit-bead layer matches`);
-    }
+suite('the Dispatch header: no lockup row, the space goes to the work (bw-tzap.1)', () => {
+  test('header.top renders no .lockup, no .wordmark and no "BeadWeaver" text, only the ledger row', () => {
+    const tsx = fs.readFileSync(path.join(PAGE, 'index.tsx'), 'utf8');
+    const header = /<header class="top">([\s\S]*?)<\/header>/.exec(tsx)?.[1];
+    assert.ok(header, 'premise: index.tsx has a <header class="top">');
+    assert.doesNotMatch(header, /HeaderLockup|BeadweaverMark/, 'no lockup component in the header');
+    assert.match(header.trim(), /^<LedgerRow\b/, 'the ledger row leads the header');
+    const { LedgerRow } = loadComponents();
+    const props = { stateBar: [], capacityMeters: [], pools: [], canSling: false, epicPinned: false, onPin() {}, onHover() {}, onClear() {}, onSling() {}, onGoTo() {}, onCreateIssue() {} };
+    const html = render(h('header', { class: 'top' }, h(LedgerRow, props))) as string;
+    assert.ok(html.startsWith('<header class="top"><div class="ledger"'), `premise: the header rendered: ${html.slice(0, 80)}`);
+    assert.doesNotMatch(html, /class="lockup"|class="wordmark"|BeadWeaver/);
   });
 
-  test('index.tsx wires the lockup\'s working prop straight from the posted view, not derived locally', () => {
+  test('components.tsx exports no HeaderLockup and the stylesheet keeps no .lockup or .wordmark rule', () => {
+    assert.strictEqual(loadComponents().HeaderLockup, undefined);
+    assert.doesNotMatch(css(), /\.lockup\b|\.wordmark\b/);
+  });
+});
+
+suite('the Dispatch epic column: no Reset to suggested, no Toggle Ranking Mode (bw-tzap.1)', () => {
+  const { EpicPicker } = loadComponents();
+  const view = buildDispatchView(deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW }, { rankMode: 'epic', cap: 3, gateLabels: [], staleAfterDays: 5 }), undefined, undefined);
+
+  test('the epic picker renders its epics but no .reset-order, no .toggle-ranking-mode and no .epic-list-head row', () => {
+    assert.ok(view.epics.length > 0, 'premise: the fixture has epics');
+    const html = render(h(EpicPicker, { epics: view.epics, spotlighting: false, onFocus() {}, onSpotlight() {}, onReorder() {}, onPin() {}, onHover() {} })) as string;
+    assert.match(html, /class="epic-list"/, 'premise: the epic list rendered');
+    assert.doesNotMatch(html, /reset-order|Reset to suggested/);
+    assert.doesNotMatch(html, /toggle-ranking-mode|Toggle Ranking Mode/);
+    assert.doesNotMatch(html, /epic-list-head/);
+  });
+
+  test('index.tsx posts neither resetEpicOrder nor toggleRankingMode, and the stylesheet drops their rules', () => {
     const tsx = fs.readFileSync(path.join(PAGE, 'index.tsx'), 'utf8');
-    assert.match(tsx, /<header class="top">\s*<HeaderLockup working=\{view\.working\} \/>/);
+    assert.doesNotMatch(tsx, /resetEpicOrder|toggleRankingMode/);
+    assert.doesNotMatch(css(), /\.reset-order|\.toggle-ranking-mode|\.epic-list-head/);
   });
 });
 

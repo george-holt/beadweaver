@@ -1,8 +1,7 @@
 /**
  * The epic's user-point-of-view demo (bw-ctkn.6): one recognisable Beadweaver mark across every
- * VS Code surface (activity bar, Dispatch panel tab, status bar, README), and the Dispatch header
- * lockup that shows at a glance when an agent is working, without scanning cards for the word
- * "Working". Driven by scripts/demo/run-logo-demo.js via vscode-extension-tester (the same
+ * VS Code surface (activity bar, Dispatch panel tab, status bar, README) and as the working card's
+ * activity glyph. (The Dispatch header lockup this demo once showed pulsing was removed by bw-tzap.1.) Driven by scripts/demo/run-logo-demo.js via vscode-extension-tester (the same
  * mechanism dispatch-graph-v4-walkthrough.ts uses) against a real VS Code Extension Development
  * Host window on the complex bw-demo seed.
  *
@@ -39,7 +38,7 @@ interface Beat {
   dark: string[];
 }
 const beats: Beat[] = [];
-const PRESENTATION_ORDER = ['icons', 'idle', 'working', 'reduced-motion', 'readme'];
+const PRESENTATION_ORDER = ['icons', 'working', 'readme'];
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
@@ -124,7 +123,6 @@ suite('Beadweaver recognisable everywhere, and the header shows when an agent is
     }
   }
 
-  const setReducedMotion = (reduce: boolean): Promise<void> => emulateMedia([{ name: 'prefers-reduced-motion', value: reduce ? 'reduce' : 'no-preference' }]);
   /** The README's `<picture><source media="(prefers-color-scheme: dark)">` swap (bw-ctkn.5) is a real
    * `prefers-color-scheme` media query -- VS Code's own Markdown Preview does not forward its active
    * colour theme to that query (observed: both passes render the light PNG unless this is set explicitly),
@@ -204,21 +202,8 @@ suite('Beadweaver recognisable everywhere, and the header shows when an agent is
     await view.switchToFrame(20_000);
   }
 
-  async function beatIdle(): Promise<void> {
-    const mark = await view.findWebElement(By.css('.lockup .bw-mark'));
-    const beadEls = await mark.findElements(By.css('.bw-bead'));
-    const litEls = await mark.findElements(By.css('.bw-bead-lit'));
-    assert.ok(beadEls.length > 0, 'the idle mark draws plain, static beads');
-    assert.strictEqual(litEls.length, 0, 'the idle mark carries no .bw-bead-lit layer (nothing is working)');
-    const s = await shot('02-header-idle');
-    beat(
-      'idle',
-      'Idle: the header mark sits still',
-      'With no agent spending tokens, the Dispatch header lockup draws a plain, static mark -- no `.bw-bead-lit` pulsing layer in the DOM at all, not merely an animation paused.',
-      [s],
-    );
-  }
-
+  /** The Dispatch header no longer carries a lockup (bw-tzap.1), so the mark's only place in the page is the
+   * working card's activity glyph: static (`working={false}`), beside the word that is the real carrier. */
   async function beatWorking(): Promise<void> {
     await view.switchBack();
     stageBreathing();
@@ -228,46 +213,23 @@ suite('Beadweaver recognisable everywhere, and the header shows when an agent is
     const cls = await card.getAttribute('class');
     assert.ok(cls?.includes('state-in-session'), `${BREATHING_BEAD} is in-session (staged busy): class="${cls}"`);
     const word = await (await card.findElement(By.css('.word'))).getText();
-    assert.ok(/^Working/.test(word), `the per-card word still carries the real signal: got "${word}"`);
-    const mark = await view.findWebElement(By.css('.lockup .bw-mark'));
-    const litEls = await mark.findElements(By.css('.bw-bead-lit'));
-    assert.ok(litEls.length > 0, 'the header mark now carries the .bw-bead-lit pulsing layer');
+    assert.ok(/^Working/.test(word), `the per-card word carries the signal: got "${word}"`);
+    const headerMarks = await view.findWebElements(By.css('header.top .bw-mark, .lockup'));
+    assert.strictEqual(headerMarks.length, 0, 'the Dispatch header carries no mark or lockup');
+    const glyph = await card.findElements(By.css('.bw-mark'));
+    assert.ok(glyph.length > 0, 'the working card draws the Beadweaver mark as its activity glyph');
+    assert.strictEqual((await card.findElements(By.css('.bw-bead-lit'))).length, 0, 'the card glyph is static: no .bw-bead-lit pulsing layer');
     await scrollCardIntoView(BREATHING_BEAD);
-    const s = await shot('03-header-working');
+    const s = await shot('02-card-working');
     beat(
       'working',
-      'Working: the header mark pulses, the card still says so',
-      `Staging \`${BREATHING_BEAD}\` with a live, busy Claude Code session (faked by the runner -- see the file header) flips \`DispatchView.working\` true: the header lockup's mark grows its \`.bw-bead-lit\` pulsing layer, and the card's own word still reads "${word}" -- the lockup is emphasis, the word stays the real carrier (docs/design/dispatch-views.md, "Header lockup").`,
+      'Working: the card says so, with the mark as its glyph',
+      `Staging \`${BREATHING_BEAD}\` with a live, busy Claude Code session (faked by the runner -- see the file header) puts the card in "${word}", with the Beadweaver mark as its static activity glyph. The Dispatch header holds only the ledger row: its lockup was removed to give the space to the work, and the card's own word is the real carrier of "a session is mid-turn".`,
       [s],
     );
     if (currentPassKey === 'light') {
       await recordFor(4);
     }
-  }
-
-  async function beatReducedMotion(): Promise<void> {
-    await setReducedMotion(true);
-    await sleep(SETTLE);
-    const mark = await view.findWebElement(By.css('.lockup .bw-mark'));
-    const lit = await mark.findElement(By.css('.bw-bead-lit'));
-    const anim = await driver().executeScript<string>('return getComputedStyle(arguments[0]).animationName;', lit);
-    assert.strictEqual(anim, 'none', 'prefers-reduced-motion stops the lit-bead keyframe');
-    const rest = await mark.findElements(By.css('.bw-bead-rest'));
-    for (const r of rest) {
-      const display = await driver().executeScript<string>('return getComputedStyle(arguments[0]).display;', r);
-      assert.strictEqual(display, 'none', 'prefers-reduced-motion hides the dim .bw-bead-rest layer');
-    }
-    if (currentPassKey === 'light') {
-      await recordFor(2);
-    }
-    const s = await shot('04-header-reduced-motion');
-    await setReducedMotion(false);
-    beat(
-      'reduced-motion',
-      'Reduced motion: all beads lit, nothing moves',
-      'Under `prefers-reduced-motion: reduce` every bead is lit at full opacity with `animation: none`, and the dim "off" layer is hidden -- a static mark that still reads as busy, never relying on motion to say so (docs/design/source/logo/README.md: "Reduced motion: all beads lit, nothing moves").',
-      [s],
-    );
     unstageBreathing();
     await sleep(POLL_SETTLE);
   }
@@ -287,7 +249,7 @@ suite('Beadweaver recognisable everywhere, and the header shows when an agent is
     beat(
       'readme',
       'The README lockup, outlined, next to the live-text original',
-      'The README opens on the same mark: an outlined wordmark baked into a PNG (GitHub cannot run CSS or load a web font), light/dark-swapped via `<picture>`, immediately above the plain `# Beadweaver` heading -- the live, selectable text original. The Dispatch header lockup (above) is that same live-text rendering, in the running extension rather than a markdown file.',
+      'The README opens on the same mark: an outlined wordmark baked into a PNG (GitHub cannot run CSS or load a web font), light/dark-swapped via `<picture>`, immediately above the plain `# Beadweaver` heading -- the live, selectable text original. ',
       [s],
     );
     await driver().actions().sendKeys(Key.chord(Key.CONTROL, 'w')).perform();
@@ -315,9 +277,7 @@ suite('Beadweaver recognisable everywhere, and the header shows when an agent is
       currentPassKey = pass.key;
       await setTheme(pass.theme);
       await beatIcons();
-      await beatIdle();
       await beatWorking();
-      await beatReducedMotion();
       await beatReadme();
     }
   });
@@ -328,15 +288,15 @@ suite('Beadweaver recognisable everywhere, and the header shows when an agent is
     const lines = [
       '# Demo: Beadweaver recognisable everywhere, and the header shows when an agent is working',
       '',
-      `Generated by \`npm run demo:logo\` on ${new Date().toISOString().slice(0, 10)} against a freshly seeded \`bw-demo\` (complex scenario, [docs/testing.md](../../testing.md)). Recording: [recording.mp4](recording.mp4) -- the header mark working, then going static under reduced motion.`,
+      `Generated by \`npm run demo:logo\` on ${new Date().toISOString().slice(0, 10)} against a freshly seeded \`bw-demo\` (complex scenario, [docs/testing.md](../../testing.md)). Recording: [recording.mp4](recording.mp4) -- the working card.`,
       '',
       '> **Watch it in VLC.** Open `recording.mp4` in [VLC](https://www.videolan.org/). See [docs/testing.md](../../testing.md#demo-recordings-and-their-captions).',
       '',
-      `> **One substitution:** \`${BREATHING_BEAD}\`'s live, busy Claude Code session is faked by the runner (a session file under a \`USERPROFILE\` redirected for just this process -- the real \`~/.claude/sessions\` is never touched), staged and un-staged live from inside the capture script so the same window shows both idle and working. Everything else -- the activity bar, the panel tab, the status bar, the header lockup, the card word and the README preview -- is the real extension.`,
+      `> **One substitution:** \`${BREATHING_BEAD}\`'s live, busy Claude Code session is faked by the runner (a session file under a \`USERPROFILE\` redirected for just this process -- the real \`~/.claude/sessions\` is never touched), staged and un-staged live from inside the capture script so the same window shows both idle and working. Everything else -- the activity bar, the panel tab, the status bar, the card word and glyph and the README preview -- is the real extension.`,
       '',
       '## The problem this solves',
       '',
-      "Today the extension ships a placeholder icon (three dots on a line) that doesn't identify it in the activity bar, the panel tab, the status bar or the extensions list, and the Dispatch header gives no single sign that an agent is spending tokens -- a user has to scan session cards for the word \"Working\". This epic puts one recognisable mark on every VS Code surface, and makes the header mark animate while, and only while, a session is working.",
+      "Today the extension ships a placeholder icon (three dots on a line) that doesn't identify it in the activity bar, the panel tab, the status bar or the extensions list, and nothing carries a recognisable mark. This epic puts one recognisable mark on every VS Code surface.",
       '',
     ];
     for (const b of ordered) {

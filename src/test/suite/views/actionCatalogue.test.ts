@@ -53,10 +53,10 @@ const INSPECTOR_KINDS = new Set(['sling', 'startSession', 'stop', 'relaunch', 's
  * explicit, and checked below against the catalogue's own `surfaces` so the two cannot silently drift apart.
  */
 const EXTRA_SURFACES: Readonly<Record<string, readonly Surface[]>> = {
-  // bw-eazq.3: a header control (Create Issue…) and one beside Reset to suggested (Toggle Ranking Mode),
-  // posted to dispatchPanel.ts and routed to the same commands the sidebar's `view/title` toolbar runs.
+  // bw-eazq.3: a header control (Create Issue…), posted to dispatchPanel.ts and routed to the same command the
+  // sidebar's `view/title` toolbar runs. Toggle Ranking Mode is the sidebar toolbar's alone again (bw-tzap.1).
   'beadweaver.createIssue': ['sidebar', 'panel'],
-  'beadweaver.toggleRankingMode': ['sidebar', 'panel'],
+  'beadweaver.toggleRankingMode': ['sidebar'],
   'beadweaver.openDrafts': ['sidebar'],
 };
 
@@ -160,6 +160,19 @@ suite('actionCatalogue: an action reachable from only one surface needs an allow
         assert.ok(!allowance.reason.startsWith('gap:'), `${allowance.command}: not a known gap but reads "gap: ..."`);
       }
     }
+  });
+});
+
+suite('actionCatalogue: parity — Toggle Ranking Mode is sidebar-only, allow-listed with a reason (bw-tzap.1)', () => {
+  const COMMAND = 'beadweaver.toggleRankingMode';
+
+  test('surfaces [\'sidebar\'], package.json agrees, and the allow-list gives a reason naming no bead', () => {
+    assert.deepStrictEqual(catalogueEntryFor(COMMAND)?.surfaces, ['sidebar']);
+    assert.deepStrictEqual([...groundTruthSurfaces(COMMAND, commandsByView(allMenuEntries()))], ['sidebar']);
+    const allowance = PARITY_ALLOW_LIST.find((a) => a.command === COMMAND);
+    assert.ok(allowance, `${COMMAND} is not allow-listed`);
+    assert.ok(allowance!.reason.trim().length > 0 && !allowance!.reason.startsWith('gap:'), allowance!.reason);
+    assert.doesNotMatch(allowance!.reason, /\bbw-[a-z0-9]{3,4}(\.\d+)*\b/);
   });
 });
 

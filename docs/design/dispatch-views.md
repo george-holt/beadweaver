@@ -671,15 +671,13 @@ is the Needs You row count (`activeBeadsNeedsYouCount`, asks and the friction ro
 - **State by colour *and* word.** This is already the graph's rule. The prototype's tiles keep
   it (`● IN SESSION`, `ELIGIBLE · #3`).
 - **Fonts.** Map to `--vscode-font-family` / `--vscode-editor-font-family`, as the handoff says.
-- **Header lockup (bw-ctkn.3).** `<header class="top">` (`webview/dispatch/index.tsx`) leads with the small
-  lockup (logo README §3): a 24 px `BeadweaverMark`, 8 px gap, the "BeadWeaver" wordmark at 15 px IBM Plex Sans
-  600, sentence case (`HeaderLockup`, `webview/dispatch/components.tsx`), ahead of the ledger row. Its `working`
-  prop is `DispatchView.working` -- any `DispatchItem.sessionBusy` true (a bead's attributed Claude session is
-  mid-turn, whatever the bead's state; bw-pfru) -- computed once by `buildDispatchView`, never derived in the
-  webview. The animation is emphasis only, the same
-  motion rule as the point above: the per-card "Working" word stays the real carrier, so losing the lockup's
-  motion (reduced motion, or a theme that can't animate) never costs the viewer the only way to tell a session
-  is mid-turn.
+- **No header lockup (removed bw-tzap.1; was bw-ctkn.3).** `<header class="top">` (`webview/dispatch/index.tsx`)
+  holds the ledger row alone. It used to lead with the small lockup (logo README §3: a 24 px `BeadweaverMark`
+  and the "BeadWeaver" wordmark, the mark animated while `DispatchView.working`), which cost a row of vertical
+  space in a pane whose space belongs to the work; the editor tab's own icon and title already say whose panel
+  this is. The per-card "Working" word was always the real carrier of "a session is mid-turn", so nothing a
+  viewer needs went with it. `DispatchView.working` is still computed by `buildDispatchView`, though no
+  page reads it any more; the note below records its rule.
   *Why `sessionBusy`, not "verifying/merging/planning sessions" (bw-pfru):* the logo handoff's rule is "while an
   agent is spending tokens". Verify and the merge queue run git/npm in the extension host and start no Claude
   session; a merge-queue conflict or post-rebase test failure goes back to the bead's own session, relabelled
@@ -1914,11 +1912,13 @@ not by colour alone) shows where it would land. Alt+Up/Down on the focused handl
 once through `DispatchActions.reorderEpic`/`setEpicPriority`; dropping in the epic's own band writes nothing
 (bw-bhmc.6: two epics in one band still cannot be hand-ordered). The wire message is `{type:'reorderEpics', id,
 priority}` — the host accepts it only if `id` is one of the epics it last posted and `priority` is one of the
-five bands, never a requested order array (bw-1wr.8's permutation message is gone). Reset to suggested undoes
-this session's picker moves back to each epic's priority as first observed this session
-(`DispatchStore.epicBaselineMap`), not to some computed ideal order — there is no such concept. Beside it, an
-icon-only **Toggle Ranking Mode** button (bw-eazq.3; codicon list-ordered, `beadweaver.toggleRankingMode`), the
-same command the sidebar's `view/title` toolbar runs.
+five bands, never a requested order array (bw-1wr.8's permutation message is gone). The epic column has no
+button row above the list (bw-tzap.1): its **Reset to suggested** and icon-only **Toggle Ranking Mode** buttons
+are gone, to give the column's vertical space to the epics. Toggle Ranking Mode stays in the sidebar's
+`view/title` toolbar (`beadweaver.toggleRankingMode`; the panel side is allow-listed in `actionCatalogue.ts`).
+`DispatchActions.resetEpicOrder` (undo this session's picker moves back to each epic's priority as first
+observed, `DispatchStore.epicBaselineMap`) stays in code, but no UI offers it any more: the human accepted that
+on 2026-10-30.
 **Built (bw-hjrn.2; redesigned bw-rnhf):** the ledger row's two capacity mini-meters
 (`DispatchView.capacityMeters`, `buildCapacityMeters`/`paceMeter` in `dispatchPanelModel.ts`, rendered by
 `CapacityMeters` in `capacityMeter.tsx`), and the status bar's new text and warning rule (`needsYouModel.ts`'s

@@ -29,7 +29,6 @@ function harness(issues: Issue[] = syntheticIssues(), prefs: DispatchPrefs = PRE
   const executed: Array<{ command: string; args: unknown[] }> = [];
   const revealed: string[] = [];
   const reordered: Array<{ id: string; priority: number }> = [];
-  let resets = 0;
   let lastLook: number | undefined;
   const deps: DispatchPanelDeps = {
     store,
@@ -37,10 +36,9 @@ function harness(issues: Issue[] = syntheticIssues(), prefs: DispatchPrefs = PRE
     execute: async (command, ...args) => void executed.push({ command, args }),
     reveal: async (id) => (revealed.push(id), true),
     reorderEpic: async (id, priority) => (reordered.push({ id, priority }), { ok: true }),
-    resetEpicOrder: async () => (resets++, { ok: true }),
     lastLookAt: { get: () => lastLook, set: (ms) => (lastLook = ms) },
   };
-  return { store, deps, executed, revealed, reordered, resets: () => resets, change: () => listeners.forEach((l) => l()) };
+  return { store, deps, executed, revealed, reordered, change: () => listeners.forEach((l) => l()) };
 }
 
 /** A function boundary, so TS does not carry the literal narrowing from this clear into the caller's later read. */
@@ -341,10 +339,12 @@ suite('DispatchPanel: epic reorder (bw-reme.6)', () => {
     assert.deepStrictEqual(reordered, []);
   });
 
-  test('reset to suggested is forwarded with no payload', async () => {
-    const { panel, resets } = await opened();
+  test('the page has no Reset to suggested or Toggle Ranking Mode any more, so neither message runs anything (bw-tzap.1)', async () => {
+    const { panel, executed, reordered } = await opened();
     await panel.handleMessage({ type: 'resetEpicOrder' });
-    assert.strictEqual(resets(), 1);
+    await panel.handleMessage({ type: 'toggleRankingMode' });
+    assert.deepStrictEqual(executed, []);
+    assert.deepStrictEqual(reordered, []);
   });
 });
 

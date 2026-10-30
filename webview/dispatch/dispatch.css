@@ -98,21 +98,6 @@ html:has(.dispatch) body {
   flex: none;
 }
 
-/* Header lockup (logo README §3, docs/design/dispatch-views.md §5 "Header lockup"): 24px mark, 8px gap,
-   15px wordmark, sentence case. */
-.lockup {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-card);
-  padding-top: 8px;
-}
-
-.lockup .wordmark {
-  font-family: 'IBM Plex Sans', var(--vscode-font-family);
-  font-weight: 600;
-  font-size: var(--fs-title);
-}
-
 .page-scroll {
   flex: 1;
   min-height: 0;
@@ -407,7 +392,6 @@ ul {
   }
 
   .epic-list,
-  .epic-list-head,
   .col-splitter {
     display: none;
   }
@@ -438,39 +422,7 @@ ul {
   background: var(--vscode-list-hoverBackground);
 }
 
-/* Epic picker: grouped by priority band, a drag handle and Reset to suggested (bw-reme.6) */
-
-.epic-list-head {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 4px;
-}
-
-.reset-order {
-  flex: 1;
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-menu-item);
-  background: transparent;
-  color: var(--muted);
-}
-
-.reset-order:hover {
-  background: var(--vscode-list-hoverBackground);
-}
-
-.toggle-ranking-mode {
-  flex: none;
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-menu-item);
-  background: transparent;
-  color: var(--muted);
-}
-
-.toggle-ranking-mode:hover {
-  background: var(--vscode-list-hoverBackground);
-}
+/* Epic picker: grouped by priority band, with a drag handle (bw-reme.6) */
 
 .epic-group {
   margin-bottom: 10px;

@@ -5,7 +5,7 @@ import type { EpicFilter, HostMessage } from '../../src/views/dispatchPanelModel
 import { shownGroup, togglePin } from '../../src/views/dispatchSpotlight';
 import { CENTRE_VIEWS, Centre, opensFocusOnEnter, restoreCentre } from '../../src/views/centreView';
 import { MinimapMode, restoreMinimapMode } from '../../src/views/minimapModel';import { clampEpicColumnWidth, EPIC_COLUMN_STEP, restoreEpicColumnWidth } from '../../src/views/epicColumn';
-import { BeadList, EpicMap, EpicPicker, HeaderLockup, LedgerRow } from './components';
+import { BeadList, EpicMap, EpicPicker, LedgerRow } from './components';
 import { DepGraph } from './depGraph';
 import { BeadGraph, type PeekRequest } from './graph';
 import { Matrix } from './matrix';
@@ -256,7 +256,6 @@ function App() {
         {announcement}
       </div>
       <header class="top">
-        <HeaderLockup working={view.working} />
         <LedgerRow
           stateBar={view.stateBar}
           capacityMeters={view.capacityMeters}
@@ -311,8 +310,6 @@ function App() {
           onFocus={focus}
           onSpotlight={setEpicSpot}
           onReorder={(id, priority) => vscode.postMessage({ type: 'reorderEpics', id, priority })}
-          onReset={() => vscode.postMessage({ type: 'resetEpicOrder' })}
-          onToggleRankingMode={() => vscode.postMessage({ type: 'toggleRankingMode' })}
           pinned={pinned}
           shown={spotGroup}
           onPin={(g) => setPinned(togglePin(pinned, g))}

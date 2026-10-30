@@ -111,7 +111,6 @@ suite('nowNeighbourhood: Show in graph scopes the Graph to the bead and its one 
         execute: async () => undefined,
         reveal: async () => true,
         reorderEpic: async () => ({ ok: true }),
-        resetEpicOrder: async () => ({ ok: true }),
         lastLookAt: { get: () => lastLook, set: (ms) => (lastLook = ms) },
       };
       await store.refresh();

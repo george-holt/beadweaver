@@ -400,7 +400,7 @@ suite('Roomier Dispatch panel from the user point of view (bw-reme.7)', function
     const split = await css('.col-splitter');
     // bw-reme.9: before any hover or focus, the splitter must paint a visible cue (a line with width, a non-transparent
     // colour, and the grip mark). Move the pointer away first so :hover is off.
-    await driver().actions().move({ origin: await css('.epic-list-head'), x: 0, y: 0 }).perform();
+    await driver().actions().move({ origin: await css('.ledger'), x: 0, y: 0 }).perform();
     await sleep(SETTLE);
     const rest = await js<{ w: number; bg: string; grip: number; border: string }>(
       "const e = document.querySelector('.col-splitter'); const c = getComputedStyle(e); const a = getComputedStyle(e, '::after'); return { w: e.getBoundingClientRect().width, bg: c.backgroundColor, grip: parseFloat(a.width) || 0, border: a.borderTopWidth };",
