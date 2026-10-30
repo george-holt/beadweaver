@@ -5,7 +5,8 @@
  * npm run promote [<commit>]       install a VSIX built from <commit> (default: origin/main's tip)
  * npm run promote -- --rollback    reinstall the previously promoted commit
  *
- * Builds, tests and packages the commit in a clean temporary checkout (never the working tree),
+ * Builds and packages the commit in a clean temporary checkout (never the working tree; no test
+ * step -- the merge queue already verified the commit, bw-wxax),
  * installs it with `code --install-extension`, and records the commit -- and the one it replaces
  * -- in ~/.beadweaver/tool.json (or BEADWEAVER_HOME's). See scripts/promote/lib.js and
  * docs/decisions.md, "Tool and workpiece".

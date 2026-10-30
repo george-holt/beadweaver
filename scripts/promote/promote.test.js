@@ -250,19 +250,22 @@ test('AC2: refuses (installs nothing) when compile fails', () => {
   }
 });
 
-test('AC2: refuses (installs nothing) when test fails', () => {
+test('bw-wxax AC2: a failing test script does NOT block promote (the merge queue already verified the commit)', () => {
   const { repoDir, commitA } = setupRepo();
   const home = setupHome();
+  const extensionsDir = setupExtensionsDir();
   const log = path.join(home, 'code.log');
   process.env.FIXTURE_TEST_FAIL = '1';
   try {
-    assert.throws(() => promoteTo(repoDir, home, commitA, { codeCommand: codeStub(log) }), /npm run test failed/);
-    assert.deepStrictEqual(readToolJson(home), {});
-    assert.strictEqual(fs.existsSync(log), false);
+    assert.doesNotThrow(() =>
+      promoteTo(repoDir, home, commitA, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir }),
+    );
+    assert.strictEqual(readToolJson(home).commit, commitA);
   } finally {
     delete process.env.FIXTURE_TEST_FAIL;
     rm(repoDir);
     rm(home);
+    rm(extensionsDir);
   }
 });
 

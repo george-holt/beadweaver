@@ -3,7 +3,7 @@
 /**
  * Promote and roll back the pinned Beadweaver tool install
  * (docs/decisions.md#tool-and-workpiece-the-running-beadweaver-is-a-pinned-install-the-repo-is-only-what-it-works-on-2026-10-14-bw-nqdy):
- * build, test and package an `origin/main` commit in a clean temporary checkout (never the
+ * build and package an `origin/main` commit in a clean temporary checkout (never the
  * working tree), install the resulting VSIX, and record it in `home`'s tool.json. No `vscode`
  * import, so this runs as a plain `node` script outside the extension host.
  */
@@ -259,7 +259,7 @@ function pinPack(cityDir, sha, { gcCommand = 'gc', timeoutMs = DEFAULT_TIMEOUT_M
 }
 
 /**
- * Builds, tests and packages `commit` (must be on `origin/main`) in a clean temporary checkout of
+ * Builds and packages `commit` (must be on `origin/main`) in a clean temporary checkout of
  * `repoDir`. Before packaging, rewrites the checkout's (never committed) package.json version to
  * `MAJOR.MINOR.N` ({@link computeBuildVersion}) and stamps the sha itself as `beadweaverBuildCommit`
  * (docs/decisions.md "versioning scheme", bw-tmhq). Installs the resulting VSIX with
@@ -272,7 +272,7 @@ function pinPack(cityDir, sha, { gcCommand = 'gc', timeoutMs = DEFAULT_TIMEOUT_M
  * it replaces (if any) becomes `previousCommit`. When `cityDir` is given, also bumps its
  * `city.toml` `imports.beadweaver` pin to this commit's sha and runs `gcCommand import install`,
  * so one promote updates the Gas City backend's pack pin along with the Lite VSIX. Throws,
- * installing nothing, if the commit is off `origin/main` or any step (compile, test, package,
+ * installing nothing, if the commit is off `origin/main` or any step (compile, package,
  * install, install verification, pack pin) fails; the temporary checkout is always removed. On
  * success also appends a `{at, commit, replaces, source}` line to `home`'s deploy log (bw-rnja,
  * docs/design/delivery-metrics.md#deploy) -- `source` is `'rollback'` when called through
@@ -306,11 +306,10 @@ function promoteTo(
     // Stamped before `package` runs, so the built vsix -- and the extension installed from it -- carries them.
     const version = computeBuildVersion(dir, sha);
     const pkg = stampBuildCommit(dir, version, sha);
-    for (const script of ['compile', 'test', 'package']) {
-      // bw-qsvx: runTest.ts's VS Code test download defaults to cwd/.vscode-test, which would otherwise be
-      // downloaded fresh into every throwaway checkout and then deleted with it.
-      const extraEnv = script === 'test' ? { BW_VSCODE_TEST_CACHE: path.join(home, 'vscode-test-cache') } : undefined;
-      const r = run(`npm run ${script}`, dir, timeoutMs, extraEnv);
+    // No `test` step (bw-wxax): the merge queue already verified this commit, so re-running the
+    // extension-host suite here added minutes and disk cost without new signal.
+    for (const script of ['compile', 'package']) {
+      const r = run(`npm run ${script}`, dir, timeoutMs);
       if (r.exitCode !== 0) {
         throw new Error(`npm run ${script} failed (exit ${r.exitCode}) in the clean checkout of ${sha}:\n${r.output}`);
       }
