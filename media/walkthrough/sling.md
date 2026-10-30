@@ -1,5 +1,7 @@
-# Start the top bead
+# Start a bead
 
-**Start #1** on the sidebar strip (or *Beadweaver: Start Next Eligible Bead*) starts a session on
-the highest-ranked eligible bead: the first bead in the Queue view. Its terminal is named
-`bead <id>`; attach to it from the Sessions view.
+Right-click a ready bead in **Active Beads** or **All Issues** and choose **Start Bead…** to start a
+session on it (**Start & Show** does the same and shows its terminal at once). The bead you pick is
+the one that starts; *Beadweaver: Start Next Eligible Bead* in the Command Palette starts the
+highest-ranked eligible bead instead. Its terminal is named `bead <id>`; attach to it from the
+Sessions view.

@@ -572,13 +572,6 @@ suite('the Dispatch page: pending sling marks the webview state synchronously, b
     assert.match(tsx, /onAction=\{\(kind, id\) => \(kind === 'sling' \? sling\(id\)/);
   });
 
-  test('strip.tsx: sling() marks pending and guards a repeat (or nothing to sling) before it posts', () => {
-    const body = fn(src('strip.tsx'), 'sling');
-    assert.doesNotMatch(body, /\bawait\b/);
-    assert.ok(body.indexOf('pendingId !== undefined || next === undefined') < body.indexOf('setPendingId(next)'));
-    assert.ok(body.indexOf('setPendingId(next)') < body.indexOf("postMessage({ type: 'sling'"));
-  });
-
   test('planner/index.tsx: onSling() marks every batch id pending and guards an in-flight batch before it posts', () => {
     const body = fn(fs.readFileSync(path.join(ROOT, 'webview', 'planner', 'index.tsx'), 'utf8'), 'onSling');
     assert.doesNotMatch(body, /\bawait\b/);
@@ -587,16 +580,14 @@ suite('the Dispatch page: pending sling marks the webview state synchronously, b
   });
 
   test('every pending surface carries an aria-live polite region (AC7) and a non-colour pending cue (AC2)', () => {
-    for (const file of ['index.tsx', 'strip.tsx']) {
-      const tsx = src(file);
-      assert.match(tsx, /role="status" aria-live="polite"/, `${file} has no aria-live region`);
-    }
+    // The sidebar strip is no longer a pending surface: bw-zqwg removed its Start button.
+    assert.match(src('index.tsx'), /role="status" aria-live="polite"/, 'index.tsx has no aria-live region');
     assert.match(fs.readFileSync(path.join(ROOT, 'webview', 'planner', 'index.tsx'), 'utf8'), /role="status" aria-live="polite"/);
     // The word, never colour alone: "Slinging…"/phase text renders in the pending state, and a dashed border (a
-    // shape, not a colour) is the CSS cue; both dispatch.css and strip.css suppress the spin animation under
-    // prefers-reduced-motion (reusing the project's existing .codicon.spin rule).
+    // shape, not a colour) is the CSS cue; dispatch.css suppresses the spin animation under prefers-reduced-motion
+    // (reusing the project's existing .codicon.spin rule).
     assert.match(css(), /\.card\.pending-sling\s*\{[^}]*border-style:\s*dashed/);
-    assert.match(fs.readFileSync(path.join(PAGE, 'strip.css'), 'utf8'), /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.codicon\.spin/);
+    assert.match(css(), /@media \(prefers-reduced-motion: reduce\)\s*\{[^@]*\.codicon\.spin\s*\{\s*animation:\s*none/);
   });
 });
 

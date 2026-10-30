@@ -638,13 +638,14 @@
           },
           {
             "id": "beadweaver.firstRun.sling",
-            "title": "Start the top bead",
-            "description": "Start a session on the highest-ranked eligible bead.\n[Start Next Eligible Bead](command:beadweaver.startNext)",
+            "title": "Start a bead",
+            "description": "Right-click a ready bead in Active Beads or All Issues and choose Start Bead….\n[Show Active Beads](command:beadweaver.activeBeads.focus)",
             "media": {
               "markdown": "media/walkthrough/sling.md"
             },
             "completionEvents": [
-              "onCommand:beadweaver.startNext"
+              "onCommand:beadweaver.launchBead",
+              "onCommand:beadweaver.startSessionBead"
             ]
           }
         ]

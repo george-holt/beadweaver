@@ -937,7 +937,10 @@ word already say what state a bead is in. Instead:
   half the row (`strip.css`) instead of 176 px, wrapping under the other when even that will not fit.
   Under the meters, the panel's own **low-fuel row** (bw-hjrn.9): `StripView.capacityWarning` is
   `buildDispatchView`'s `capacityWarning`, rendered by the same `CapacityWarningRow`, so a sidebar-only user
-  sees the warning in the panel's words without opening it. Start #1 and Open are unchanged.
+  sees the warning in the panel's words without opening it. Its one button is **Open** (the Dispatch panel).
+  It has no Start button (bw-zqwg removed the one that started the queue's top bead): a bead starts from
+  its own context menu in Active Beads or All Issues (**Start Bead…**, **Start & Show**), and the queue's #1
+  is still *Beadweaver: Start Next Eligible Bead* in the palette.
 - **Kept.** Show done (closed beads join their epic's box), critical path (per epic), roving-tabindex
   arrow-key navigation (`neighborTile`, pure geometry), epic list up/down, drag and Reset.
 - *(Retired by bw-pter, through bw-gkqm.8 below: the lanes router.)* **Edges** (bw-vczt.5, `routeEdge` in `src/views/dispatchEdges.ts`, pure) run from the blocker's right edge, mid-height, to

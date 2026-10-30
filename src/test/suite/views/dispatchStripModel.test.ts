@@ -35,17 +35,15 @@ suite('buildStripView: the sidebar dispatch strip (bw-reme.4: the shared 7-state
     assert.ok(!strip.text.includes('/cap') && !strip.text.includes(`/${slots.cap}`), 'no cap value in the strip text');
   });
 
-  test('the Sling button names the top-ranked bead, the one slingNext launches', () => {
+  test('the view names no next bead: the strip has no Start #1 button to label (bw-zqwg)', () => {
     const m = model();
     assert.ok(m.queue.length > 0, 'the fixture has an eligible bead');
-    assert.strictEqual(buildStripView(m).next, m.queue[0]);
+    assert.ok(!('next' in buildStripView(m)), 'StripView.next is gone');
   });
 
-  test('with nothing eligible there is no next bead', () => {
+  test('with nothing eligible the text line reads all zeros', () => {
     const empty = deriveDispatch({ issues: [], liveSessions: new Set(), now: NOW }, PREFS);
-    const strip = buildStripView(empty);
-    assert.strictEqual(strip.next, undefined);
-    assert.strictEqual(strip.text, '0 running · 0 need you · 0 ready');
+    assert.strictEqual(buildStripView(empty).text, '0 running · 0 need you · 0 ready');
   });
 
   test('no events: current is empty, same as before this bead', () => {
@@ -131,6 +129,35 @@ suite('the sidebar strip: no session-cap readout (bw-hxxz)', () => {
     const text = fs.readFileSync(file, 'utf8');
     assert.ok(!/class="sessions"/.test(text), 'strip.tsx still renders a sessions row');
     assert.ok(!/codicon-server-process/.test(text), 'strip.tsx still renders the sessions icon');
+  });
+});
+
+suite('the sidebar strip: no Start #1 button (bw-zqwg)', () => {
+  const root = path.resolve(__dirname, '..', '..', '..', '..');
+  const read = (...parts: string[]) => fs.readFileSync(path.join(root, ...parts), 'utf8');
+
+  test('strip.tsx renders no Start #1 button, posts no `sling` and keeps no pending-start state; Open stays', () => {
+    const text = read('webview', 'dispatch', 'strip.tsx');
+    assert.doesNotMatch(text, /Start #1/);
+    assert.doesNotMatch(text, /type: 'sling'/);
+    assert.doesNotMatch(text, /pendingSling|slingProgress|slingDone/);
+    assert.match(text, /type: 'open'/);
+  });
+
+  test('the walkthrough points at a bead\'s own Start in its context menu, not the strip or the queue\'s #1', () => {
+    const md = read('media', 'walkthrough', 'sling.md');
+    assert.doesNotMatch(md, /Start #1|sidebar strip/);
+    assert.match(md, /Start Bead…/);
+    const pkg = JSON.parse(read('package.json'));
+    const step = pkg.contributes.walkthroughs.find((w: { id: string }) => w.id === 'beadweaver.firstRun').steps.find((s: { id: string }) => s.id === 'beadweaver.firstRun.sling');
+    assert.doesNotMatch(step.description, /startNext/);
+    assert.deepStrictEqual(step.completionEvents, ['onCommand:beadweaver.launchBead', 'onCommand:beadweaver.startSessionBead']);
+  });
+
+  test('the spec pages no longer describe the button', () => {
+    for (const file of ['dispatch-views.md', 'architecture.md']) {
+      assert.doesNotMatch(read('docs', 'design', file), /Start #1/, file);
+    }
   });
 });
 

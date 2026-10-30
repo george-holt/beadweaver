@@ -2,13 +2,13 @@
  * What the sidebar dispatch strip renders (handoff surface 2.1, bw-reme.4): the panel's own 7-state bar
  * segments and slot cells, the "n running · n need you · n ready" line (bw-hxxz: the session cap itself
  * shows only in the slot planner, never here), the Window and Week capacity meters (bw-hjrn.16) with the low-fuel
- * warning beside them (bw-hjrn.9), and the bead the Sling button launches. Built from `buildDispatchView`, so the strip's bar and meters cannot disagree with
- * the panel's. No `vscode` import.
+ * warning beside them (bw-hjrn.9). No Start #1 bead (bw-zqwg): a bead starts from its own context menu. Built from
+ * `buildDispatchView`, so the strip's bar and meters cannot disagree with the panel's. No `vscode` import.
  */
 
 import { DispatchModel, STATE_PRESENTATION } from '../dispatch/model/dispatch';
 import { currentPhaseWord } from './dispatchGraphModel';
-import { DispatchView, SlingDoneMessage, SlingProgressMessage, StateBarSegment, buildDispatchView } from './dispatchPanelModel';
+import { DispatchView, StateBarSegment, buildDispatchView } from './dispatchPanelModel';
 
 /** One bead's current-phase word (bw-ajwn.6), same text `dispatchTreeModel`'s row description shows for the same bead. */
 export interface StripCurrentPhase {
@@ -21,8 +21,6 @@ export interface StripView {
   stateBar: StateBarSegment[];
   slots: DispatchView['slots'];
   text: string;
-  /** The #1 bead of the queue, the one `beadweaver.startNext` launches; unset when nothing is eligible. */
-  next?: string;
   /** Every bead reporting a current phase/step this pass (bw-ajwn.6); empty when none do, same as before this bead. */
   current: StripCurrentPhase[];
   /** The panel ledger row's own Window and Week meters (bw-hjrn.16), so a sidebar-only user sees capacity too. */
@@ -31,8 +29,8 @@ export interface StripView {
   capacityWarning?: DispatchView['capacityWarning'];
 }
 
-/** Host → strip page. `slingProgress`/`slingDone` (bw-xuhh) are one-shot nudges the strip page folds into its own pending state, same as the panel. */
-export type StripHostMessage = { type: 'strip'; view: StripView } | { type: 'message'; text: string } | SlingProgressMessage | SlingDoneMessage;
+/** Host → strip page. */
+export type StripHostMessage = { type: 'strip'; view: StripView } | { type: 'message'; text: string };
 
 /** `now` is injectable for tests; the meters' time-left and projection are read at render time, like the panel's. */
 export function buildStripView(model: DispatchModel, now: number = Date.now()): StripView {
@@ -46,7 +44,6 @@ export function buildStripView(model: DispatchModel, now: number = Date.now()): 
     stateBar,
     slots,
     text: `${slots.used} running · ${need} need you · ${ready} ready`,
-    next: model.queue[0],
     current,
     capacityMeters,
     ...(capacityWarning ? { capacityWarning } : {}),

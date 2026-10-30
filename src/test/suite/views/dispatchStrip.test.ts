@@ -57,14 +57,17 @@ suite('DispatchStripProvider', () => {
     assert.strictEqual(sent.length, 1);
   });
 
-  test('Sling runs beadweaver.startNext with no bead id (the queue’s #1); Open opens Dispatch', async () => {
+  test('Open opens Dispatch', async () => {
     const { provider, executed } = await harness();
-    await provider.handleMessage({ type: 'sling', id: 'bw-r2' });
     await provider.handleMessage({ type: 'open' });
-    assert.deepStrictEqual(executed, [
-      { command: 'beadweaver.startNext', args: [] },
-      { command: 'beadweaver.openDispatch', args: [] },
-    ]);
+    assert.deepStrictEqual(executed, [{ command: 'beadweaver.openDispatch', args: [] }]);
+  });
+
+  test('the strip starts nothing: a `sling` message is ignored (bw-zqwg removed Start #1; a bead starts from its own context menu)', async () => {
+    const { provider, executed } = await harness();
+    await provider.handleMessage({ type: 'sling' });
+    await provider.handleMessage({ type: 'sling', id: 'bw-r2' });
+    assert.deepStrictEqual(executed, []);
   });
 
   test('malformed messages do nothing', async () => {

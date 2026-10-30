@@ -488,16 +488,15 @@ retired. *(not built)*: the "show more" paging past 50 rows (dispatch-views.md R
 container: [dispatchStrip.ts](../../src/views/dispatchStrip.ts) hosts it,
 `webview/dispatch/strip.tsx` draws it (own esbuild entry, `dist/webview/strip.*`). It shows the shared
 7-state bar, "n running · n need you · n ready", the Window and Week capacity meters (bw-hjrn.16; they left
-the status bar, which now reads `$(pulse) n need you`) and two buttons — current detail in
+the status bar, which now reads `$(pulse) n need you`) and one button — current detail in
 [dispatch-views.md](dispatch-views.md) ("Sidebar strip"). The model is
 `buildStripView` ([dispatchStripModel.ts](../../src/views/dispatchStripModel.ts)), built from
-`buildDispatchView`, so its bar, slots and meters are the panel's own and cannot disagree. **Start #1 ‹id›** posts
-`sling`, which runs `beadweaver.startNext` (launches the queue's #1 through the same actions as the
-palette); the page names no bead, so the host acts on nothing the page says. **Open** runs
-`beadweaver.openDispatch`.
+`buildDispatchView`, so its bar, slots and meters are the panel's own and cannot disagree. **Open** runs
+`beadweaver.openDispatch`. The strip starts nothing (bw-zqwg): a bead starts from its own context menu in
+the bead trees (`launchBead`, `startSessionBead`).
 
 **Walkthrough.** `beadweaver.firstRun` (package.json `walkthroughs`, text in `media/walkthrough/`):
-choose the repository, open Dispatch, sling. It opens once, on first activation
+choose the repository, open Dispatch, start a bead from its context menu. It opens once, on first activation
 (`globalState` key `beadweaver.firstRunShown`), never in the test host, and is always reachable from
 *Welcome: Open Walkthrough…*.
 
