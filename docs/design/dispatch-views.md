@@ -216,6 +216,15 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   root, because the worktree does not exist until the `/bw-dispatch` session claims the bead
   ([extension.ts:51](../../src/extension.ts)). **Resume / relaunch** of an existing held bead can
   use `metadata.git_worktree_path`. The first launch cannot.
+- **Model: Sonnet, fixed (built, bw-avma).** Every Lite session's flag line carries `--model sonnet`
+  (`DISPATCH_MODEL`, [permissions.ts](../../src/dispatch/permissions.ts)), on first launch, verify
+  retry and resume alike (one `liteSessionFlags` line). Spec: technical-design-v2.md "Model by
+  role". Without it a session inherits the user's `~/.claude/settings.json` model (Opus in
+  practice). There is no setting: a constant is the smaller change, and a setting can be added when
+  someone needs another model. *Effort:* no `--effort` flag is passed. v2's "low effort" was written
+  for polecats doing small work; beads here are open-ended and the TDD loop (red, green, refactor)
+  rewards reasoning, so the session keeps Claude Code's default effort. Revisit if cost data says
+  otherwise.
 - **Registry survives reload.** `VsCodeTerminals` only knows terminals it opened in this window.
   After a window reload (persistent terminal sessions), the live `bead ‹id›` terminals should be
   re-associated by name on activation. Otherwise every live session reads as "session lost".

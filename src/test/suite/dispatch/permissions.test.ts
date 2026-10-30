@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { askConfigJson, askPipe, dispatchPermissionFlags, liteSessionFlags, parseFlags, policyDisclosure, REBASE_CONTINUE } from '../../../dispatch/permissions';
+import { askConfigJson, askPipe, DISPATCH_MODEL, dispatchPermissionFlags, liteSessionFlags, parseFlags, policyDisclosure, REBASE_CONTINUE } from '../../../dispatch/permissions';
 import { inert, mergeFixPrompt } from '../../../dispatch/retry';
 
 /** The rule lists the flags carry, for asserting on rules rather than on string layout. */
@@ -26,10 +26,17 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
 
   test('bw-eptd.7: liteSessionFlags, the one composition of a Lite session\'s flags (the extension and the clean-install probe both call it), is auto mode with isolation, plugin and handoff, and no ask config', () => {
     const flags = liteSessionFlags({ verifyCommands: ['npm test'], handoffScript: 'C:/ext/handoff.js', allowedCommands: ['make'], isolationSettings: 'C:/s/iso.json', pluginDir: 'C:/ext/plugin' });
-    assert.strictEqual(flags, dispatchPermissionFlags(['npm test'], 'C:/ext/handoff.js', ['make'], 'C:/s/iso.json', 'auto', 'C:/ext/plugin'));
+    assert.strictEqual(flags, dispatchPermissionFlags(['npm test'], 'C:/ext/handoff.js', ['make'], 'C:/s/iso.json', 'auto', 'C:/ext/plugin', DISPATCH_MODEL));
     assert.strictEqual(rules(flags).mode, 'auto');
     assert.ok(flags.includes('--plugin-dir "C:/ext/plugin"') && flags.includes('--settings "C:/s/iso.json"'), flags);
     assert.ok(!/--mcp-config|--permission-prompt-tool/.test(flags), flags);
+  });
+
+  test('bw-avma AC1: a Lite session is launched with --model sonnet, not the user\'s default; a bare call passes no model', () => {
+    assert.strictEqual(DISPATCH_MODEL, 'sonnet');
+    const flags = liteSessionFlags({ verifyCommands: [], allowedCommands: [], isolationSettings: 'C:/s/iso.json' });
+    assert.match(flags, /(^| )--model sonnet( |$)/, flags);
+    assert.ok(!dispatchPermissionFlags([]).includes('--model'));
   });
 
   test('bw-qjxw.1 AC1: manual mode by default, never dontAsk', () => {

@@ -116,6 +116,7 @@ export function dispatchPermissionFlags(
   isolationSettings?: string,
   mode: 'manual' | 'auto' = 'manual',
   pluginDir?: string,
+  model?: string,
 ): string {
   // The extension-shipped handoff script, by absolute path (bw-rdcs.16): a worktree of another repo has no scripts/dispatch/handoff.js.
   const handoff = handoffScript !== undefined && SCRIPT_PATH.test(handoffScript) ? [`Bash(node ${handoffScript}:*)`] : [];
@@ -128,8 +129,15 @@ export function dispatchPermissionFlags(
   // by the extension itself), a plugin dir failing SCRIPT_PATH just means the install path has spaces -- the same
   // "left out, i.e. asked" treatment handoffScript already gets.
   const plugin = pluginDir !== undefined && SCRIPT_PATH.test(pluginDir) ? ` --plugin-dir "${pluginDir}"` : '';
-  return `--permission-mode ${mode} --allowedTools ${quote(twinned([...ALLOWED, ...handoff, ...build]))} --disallowedTools ${quote(denied)}${isolationSettings === undefined ? '' : ` ${isolationFlags(isolationSettings)}`}${plugin}`;
+  return `--permission-mode ${mode} --allowedTools ${quote(twinned([...ALLOWED, ...handoff, ...build]))} --disallowedTools ${quote(denied)}${isolationSettings === undefined ? '' : ` ${isolationFlags(isolationSettings)}`}${plugin}${model !== undefined && INERT.test(model) ? ` --model ${model}` : ''}`;
 }
+
+/**
+ * The model every dispatched Lite session runs on (bw-avma): Sonnet by role, per docs/design/source/technical-design-v2.md
+ * ("Model by role"). Without `--model` a session inherits the user's default (Opus). Passed on the one flag line, so a
+ * first launch, a verify retry and a resume all carry it.
+ */
+export const DISPATCH_MODEL = 'sonnet';
 
 /** What `liteSessionFlags` is built from: the extension's own settings and shipped files, read fresh at each launch. */
 export interface LiteSessionInputs {
@@ -151,7 +159,7 @@ export interface LiteSessionInputs {
  * (scripts/clean-install/run.js) probes exactly these, so the check cannot drift from what ships.
  */
 export function liteSessionFlags(o: LiteSessionInputs): string {
-  return dispatchPermissionFlags(o.verifyCommands, o.handoffScript, o.allowedCommands, o.isolationSettings, 'auto', o.pluginDir);
+  return dispatchPermissionFlags(o.verifyCommands, o.handoffScript, o.allowedCommands, o.isolationSettings, 'auto', o.pluginDir, DISPATCH_MODEL);
 }
 
 export function parseFlags(flags: string): ParsedFlags {
