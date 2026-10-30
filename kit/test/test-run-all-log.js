@@ -40,6 +40,7 @@ function main() {
           stdio: ['ignore', 'pipe', 'pipe'],
           env: {
             ...process.env,
+            BW_RUN_SCOPE: '', // bw-atnb: a shadow run of the kit tier must not make this fixture run's scope "shadow"
             BW_KIT_RUN_ALL_TEST_DIR: fixtureDir,
             BW_KIT_RUNLOG_PATH: logFile,
             BW_KIT_FILE_TIMEOUT_MS: '1500',
@@ -92,6 +93,22 @@ function main() {
         slow.durationMs >= 1000 && slow.durationMs < 5000,
         `expected the timed-out file's durationMs to reflect the ~1500ms timeout, not the full 5000ms sleep, got ${slow.durationMs}`
       );
+    });
+
+    record('bw-atnb AC1: a shadow run after merge logs scope "shadow" with its source and bead', () => {
+      const shadowDir = path.join(fixtureDir, 'shadow');
+      const shadowLog = path.join(fixtureDir, 'shadow-runs.jsonl');
+      fs.mkdirSync(shadowDir);
+      fs.writeFileSync(path.join(shadowDir, 'test-fast-ok.js'), 'process.exit(0);\n');
+      execFileSync('node', [path.join(__dirname, 'run-all.js')], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, BW_KIT_RUN_ALL_TEST_DIR: shadowDir, BW_KIT_RUNLOG_PATH: shadowLog, BW_RUN_SCOPE: 'shadow', BW_RUN_SOURCE: 'shadow', BW_RUN_BEADS: 'bw-test' },
+      });
+      const entry = JSON.parse(fs.readFileSync(shadowLog, 'utf8').trim());
+      assert.strictEqual(entry.scope, 'shadow');
+      assert.strictEqual(entry.source, 'shadow');
+      assert.deepStrictEqual(entry.beads, ['bw-test']);
     });
   } finally {
     // The fixture's "slow" file is still exiting on its own 5s timer in the background on some

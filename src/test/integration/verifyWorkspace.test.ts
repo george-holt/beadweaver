@@ -3,7 +3,8 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { ensureWorktreeDependencies, gitVerifyWorkspace, vscodeTestCacheDir } from '../../dispatch/verifyWorkspace';
+import { shadowTag } from '../../dispatch/shadowRuns';
+import { commitChangedFiles, ensureWorktreeDependencies, gitVerifyWorkspace, runInCleanCheckout, vscodeTestCacheDir } from '../../dispatch/verifyWorkspace';
 
 /** A throwaway repo on `main` with a bead branch checked out; deleted after each test. */
 let dir: string;
@@ -163,6 +164,22 @@ suite('gitVerifyWorkspace (real git)', () => {
     assert.strictEqual(await tagOf({ beadId: 'bw-v' }), 'verify bw-v');
     const inherited = process.env.BW_RUN_SOURCE;
     assert.strictEqual(await tagOf({}), `${inherited || '-'} ${process.env.BW_RUN_BEADS || '-'}`, 'no tag: the host\'s own env passes through unchanged');
+  });
+
+  test('bw-atnb AC1: a shadow run in a clean checkout of a squash commit gets that commit\'s changed paths and runs with source, bead and scope "shadow"', async () => {
+    write('probe.js', "require('fs').writeFileSync(process.argv[2], JSON.stringify({ source: process.env.BW_RUN_SOURCE, beads: process.env.BW_RUN_BEADS, scope: process.env.BW_RUN_SCOPE, noCache: process.env.BW_NO_CACHE }));\n");
+    write('kit/a.js', 'a\n');
+    commit('squash');
+    const sha = git('rev-parse', 'HEAD');
+    assert.deepStrictEqual((await commitChangedFiles(dir, sha)).sort(), ['kit/a.js', 'probe.js']);
+    const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bw-shadow-probe-')), 'env.json');
+    try {
+      const r = await runInCleanCheckout(dir, sha, [`node probe.js "${out}"`], {}, shadowTag('bw-x'), { BW_NO_CACHE: '1' });
+      assert.deepStrictEqual(r.failedCommands, []);
+      assert.deepStrictEqual(JSON.parse(fs.readFileSync(out, 'utf8')), { source: 'shadow', beads: 'bw-x', scope: 'shadow', noCache: '1' });
+    } finally {
+      fs.rmSync(path.dirname(out), { recursive: true, force: true });
+    }
   });
 
   test('run: a later verify run (e.g. a retry) logs to a new file, keeping the earlier run\'s log rather than overwriting it (bw-fgum)', async () => {

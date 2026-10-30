@@ -62,7 +62,8 @@ import { MergeQueue } from './dispatch/mergeQueue';
 import { WaitQueue } from './dispatch/waitQueue';
 import { MergeWatch } from './dispatch/mergeWatcher';
 import { branchTipMs, listRunning, readTranscript, transcriptStat, worktreeActivityMs } from './dispatch/stallAdapters';
-import { computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace, runInCleanCheckout } from './dispatch/verifyWorkspace';
+import { commitChangedFiles, computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace, runInCleanCheckout } from './dispatch/verifyWorkspace';
+import { ShadowRuns } from './dispatch/shadowRuns';
 import { fileIntervalStateStore, fileRedMain, IntervalChecks } from './dispatch/intervalChecks';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
 import { LABEL_MERGING, LABEL_PARKED, META_FAILURE_REASON, META_WAITING_REASON } from './dispatch/conventions';
@@ -1123,6 +1124,16 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     // bw-qyfp: a bead the queue is landing is the queue's to close; read on each pass, after mergeQueue exists.
     { busy: () => mergeQueue.busy() },
   );
+  // Shadow heavy-tier runs after merge (bw-atnb): the project file's shadowTiers (none by default) whose paths a merged
+  // bead's squash touches, in a clean checkout of it, one merge at a time; never awaited by the queue. A real run, not
+  // a pass-cache hit, and long enough for the integration tier; the result goes to the run log and the output channel.
+  const SHADOW_RUN_TIMEOUT_MS = 30 * 60 * 1000;
+  const shadowRuns = new ShadowRuns({
+    tiers: () => currentProjectSettings().shadowTiers,
+    changedFiles: (commit) => commitChangedFiles(beadsFolder()?.uri.fsPath ?? '.', commit),
+    run: (commit, commands, tag) => runInCleanCheckout(beadsFolder()?.uri.fsPath ?? '.', commit, commands, { timeoutMs: SHADOW_RUN_TIMEOUT_MS }, tag, { BW_NO_CACHE: '1' }),
+    report: (m) => output.appendLine(m),
+  });
   // The merge queue (bw-rdcs.6): the only thing that lands work on main. Resolved per call like the watcher's git.
   const reportedQueueErrors = new Set<string>();
   const mergeQueue = new MergeQueue({
@@ -1168,6 +1179,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     events,
     // bw-eptd.2: the session stayed alive, hidden, after its handoff; the bead landing is its end.
     closeSession: (id) => terminals.stop(id),
+    afterMerge: (id, commit) => shadowRuns.enqueue(id, commit),
     // bw-hvjk AC1: how many times a land rejected because main moved is retried before the bead is Stuck.
     landRetries: () => mergeLandRetries((key) => vscode.workspace.getConfiguration('beadweaver').get(key)),
     // bw-eptd.8: a rebase conflict or a post-rebase test failure goes back to the bead's own session, under its own

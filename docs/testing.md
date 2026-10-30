@@ -800,7 +800,7 @@ recorded", never as zero.
 | `inputsHash` | bw-ctas: what the result depends on, 16 hex chars -- `treeId` plus package-lock.json's content, the node version, `command` and `filter` ([scripts/test-log.js](../scripts/test-log.js) `inputsHash`). The pass cache's key (below). The script and integration runners compute it at their start and hand it to their reporter (`BW_RUN_INPUTS_HASH`); other tiers' rows get it computed from their `treeId`. `null` outside a git work tree. Absent on kit rows (kit/test/run-all.js writes its own) |
 | `cached` | bw-ctas: present only on a pass-cache hit -- `{at, commit, durationMs}` of the run it cites. Its tests did not run; `durationMs` is the lookup's own time, `passed`/`skipped` are the cited run's |
 | `treeId` | What was tested: 16 hex chars of a sha256 over HEAD, `git diff HEAD --binary` and every untracked, non-ignored file's path and content, taken when the run **starts**. Two runs on identical trees share it; any edit changes it. `null` with `treeIdReason` outside a git work tree. `commit` alone cannot tell a red-then-green TDD run or a pre-commit fix from a flake, since sessions test uncommitted changes |
-| `scope`, `filter` | `"full"`, or `"narrowed"` with `filter` (`{grep?, files?}`: `BW_TEST_GREP` for the unit and integration tiers). Lines before bw-eawb carry the filter object itself as `scope`, or no `scope` for a full run |
+| `scope`, `filter` | `"full"`, or `"narrowed"` with `filter` (`{grep?, files?}`: `BW_TEST_GREP` for the unit and integration tiers), or whatever `BW_RUN_SCOPE` names -- `"shadow"` for the merge queue's runs after merge (bw-atnb, below). Lines before bw-eawb carry the filter object itself as `scope`, or no `scope` for a full run |
 | `expectRed` | `true` when the run was started with `BW_EXPECT_RED=1` -- a red-first test run that is meant to fail; absent otherwise |
 | `source`, `beads` | Who started it, from `BW_RUN_SOURCE` / `BW_RUN_BEADS` (comma-separated): `"queue"` with the bead under test for the merge queue's re-check, or every bead of a batch check ([src/dispatch/mergeBatch.ts](../src/dispatch/mergeBatch.ts) `batchRunTag`); `"verify"` with the bead for the dispatcher's session-end verify; `"baseline"` for main's own test baseline. Set by `runLogEnv` in [src/dispatch/verifyWorkspace.ts](../src/dispatch/verifyWorkspace.ts) on the commands it runs; absent for a session's or a human's own run. Those runs happen in a detached temporary checkout, so `bead` (from the branch) is empty for them -- read `beads` |
 | `perFile` | `[{file, durationMs, timedOut}]`, for the unit, integration, script and kit tiers. Kit: each file's wall time (it runs files as processes). Mocha tiers and script: the sum of the file's tests' own durations (under `--parallel` mocha replays a file's events only after it finished, so suite timestamps would not measure it); `timedOut` when one of its tests failed on its timeout |
@@ -877,6 +877,50 @@ CPU-seconds were chosen over sampling the run's process tree because the kit and
 processes that periodic sampling misses on Windows; the price is that they include other load, which is why the load record sits beside
 them. The queue's runs carried no bead id (3 of 122 handed-off beads had any logged run after handoff), so how often the queue bounces a
 bead -- the cost of discovering a failure late -- was not countable.
+
+### Shadow runs after merge (bw-atnb)
+
+Once the merge queue lands a bead, the heavy tiers whose area its squash commit touches run on a clean checkout of
+that commit, in the background ([src/dispatch/shadowRuns.ts](../src/dispatch/shadowRuns.ts), queued from
+`MergeQueue`'s `afterMerge`, run by `runInCleanCheckout` in
+[src/dispatch/verifyWorkspace.ts](../src/dispatch/verifyWorkspace.ts)). The queue never awaits them, and a throw from
+them is swallowed, so a shadow failure never blocks or delays a merge. One merge's runs go at a time, in merge order;
+each is a real run (`BW_NO_CACHE=1`), with a 30-minute limit per command. Each line they append carries `source:
+"shadow"`, `beads: [<id>]` and `scope: "shadow"` (`BW_RUN_SOURCE`, `BW_RUN_BEADS`, `BW_RUN_SCOPE`). `bead` stays empty,
+as for every queue run in a detached checkout. The result also goes to the Beadweaver output channel.
+
+Which tiers is the project settings file's `shadowTiers` (`~/.beadweaver/projects/<name>.json`, like
+`intervalCommands`, never read from the repo). Empty, the default, turns shadow runs off. Each entry is `{ "tier",
+"command", "paths" }`. A tier runs when a changed path starts with one of its `paths` and with none of its `!`-prefixed
+ones. The clean checkout links `node_modules` but has no `out/`, so a tier that runs compiled tests compiles first.
+For Experiment 2 in [docs/drafts/test-placement/decision.md](drafts/test-placement/decision.md), the area-to-tier map
+it used is:
+
+```json
+"shadowTiers": [
+  { "tier": "kit", "command": "npm run test:kit", "paths": ["kit/"] },
+  { "tier": "integration", "command": "npm run compile:tests && npm run test:integration", "paths": ["src/", "!src/views/", "!src/test/suite/"] },
+  { "tier": "e2e", "command": "npm run demo:capture", "paths": ["src/views/", "webview/", "scripts/demo/"] }
+]
+```
+
+The e2e tier opens VS Code windows while it runs. Leave it out of `shadowTiers` if those windows would get in the way.
+
+**Report**: `node scripts/shadow-report.js [--runs <runs.jsonl>] [--since <ISO>] [--until <ISO>] [--days N]` (default
+window: the last 7 days) prints a markdown table, one row per tier: shadow runs, beads, bead-caused failures (naming
+the beads), recurring failures, setup failures, wall time and CPU time (`cpu.machineBusyS`, "not recorded" when no
+run has it). Below the table it gives the wall time per merged bead (median and max) and bead-caused failures per
+week. A failing run is *recurring* when every test it failed also failed on main (a `baseline` or `interval` run, or a
+run on branch main) or in shadow runs of 3 or more other beads; that is the rule from `scripts/metrics/tests.js`.
+Disk per run is not recorded. Tests: `node --test scripts/shadow-report.test.js`, plus the `Shadow runs after merge`
+and `MergeQueue` unit suites and `verifyWorkspace.test.ts` (integration).
+
+#### Why
+
+Experiment 2 decides bw-zgdn (path-conditional gating tiers in the queue): gate only if heavy tiers catch at least
+one bead-caused break per week. The queue's own runs cover only compile and unit tests, so no logged run could
+answer that. Running the tiers *after* the merge measures the bounce rate and the queue time a gate would add without
+adding either. Wall time is not the cost here, since the machine has idle hours.
 
 ### The pass cache (bw-ctas)
 

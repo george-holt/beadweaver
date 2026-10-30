@@ -260,6 +260,24 @@ Log each run tagged with the bead and, once bw-eawb lands, with CPU and load.
   +0.01 GB of temps per run on top of the existing checkout.
 - *Dependency:* the quarantine from A must be in first, or every run is red.
 
+### Experiment 2 result (bw-atnb) -- pending: the shadow week has not run yet
+
+Built in bw-atnb: the queue runs the selected heavy tiers after each merge, non-blocking, and logs them with
+`scope: "shadow"` and the bead id (docs/testing.md "Shadow runs after merge"). They are off until the project
+settings file's `shadowTiers` names the tiers; docs/testing.md gives the area-to-tier map from "B. Placement" above.
+**To fill this in:** once shadow runs have been on for 7 days, run `node scripts/shadow-report.js --since <the day
+they were turned on>` from the main checkout and replace the table below with its output. Then apply the decision
+rule in "Revisit when": B2 if bead-caused failures are at least 1 per week, otherwise stay nightly.
+
+| Tier | Shadow runs | Beads | Bead-caused failures | Recurring | Setup failed | Wall time | CPU time |
+|---|---|---|---|---|---|---|---|
+| kit | -- | -- | -- | -- | -- | -- | -- |
+| integration | -- | -- | -- | -- | -- | -- | -- |
+| e2e | -- | -- | -- | -- | -- | -- | -- |
+
+Queue wall time per merged bead (what B2 would add): -- . Disk per run: not recorded by the shadow runs; [D]'s
+~0.008 GB of temps per tier run, on top of the checkout, stands until measured.
+
 **Experiment 3 (needs bw-eawb's concurrency A/B check):** CPU per kit run at concurrency 1 vs 8.
 If 8-way kit costs much more CPU than serial, nightly and queue kit runs should use lower
 concurrency, since wall time doesn't matter there. Cost: two kit runs, ~10-30 min of machine

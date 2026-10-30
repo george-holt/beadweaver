@@ -8,6 +8,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import type { ShadowTier } from '../dispatch/shadowRuns';
 
 export type MergePath = 'queue' | 'pr';
 
@@ -27,13 +28,16 @@ export interface ProjectSettings {
   intervalCommands: string[];
   /** Minutes between interval-check runs. */
   intervalMinutes: number;
+  /** Heavy tiers the merge queue runs, non-blocking, after each merge whose changes touch their paths (bw-atnb,
+   * src/dispatch/shadowRuns.ts); empty, the default, turns them off. Like intervalCommands, set only in this file. */
+  shadowTiers: ShadowTier[];
 }
 
 export const DEFAULT_SESSION_CAP = 30;
 export const DEFAULT_INTERVAL_MINUTES = 30;
 
 export function defaultProjectSettings(): ProjectSettings {
-  return { gateCommands: [], allowedCommands: [], mergePath: 'queue', idPrefix: '', sessionCap: DEFAULT_SESSION_CAP, intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES };
+  return { gateCommands: [], allowedCommands: [], mergePath: 'queue', idPrefix: '', sessionCap: DEFAULT_SESSION_CAP, intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [] };
 }
 
 /** `BEADWEAVER_HOME`, else `~/.beadweaver`. A test passes its own fixture directory instead of calling this. */
@@ -54,6 +58,21 @@ export function projectSettingsPath(home: string, name: string): string {
 
 function stringArray(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string' && s.trim() !== '') : [];
+}
+
+function shadowTiers(v: unknown): ShadowTier[] {
+  if (!Array.isArray(v)) {
+    return [];
+  }
+  return v.flatMap((t): ShadowTier[] => {
+    if (t === null || typeof t !== 'object') {
+      return [];
+    }
+    const { tier, command, paths } = t as Record<string, unknown>;
+    return typeof tier === 'string' && tier.trim() !== '' && typeof command === 'string' && command.trim() !== '' && Array.isArray(paths)
+      ? [{ tier, command, paths: stringArray(paths) }]
+      : [];
+  });
 }
 
 function positiveInt(v: unknown, fallback: number): number {
@@ -85,6 +104,7 @@ export function readProjectSettings(home: string, name: string): ProjectSettings
     sessionCap: positiveInt(r.sessionCap, DEFAULT_SESSION_CAP),
     intervalCommands: stringArray(r.intervalCommands),
     intervalMinutes: positiveInt(r.intervalMinutes, DEFAULT_INTERVAL_MINUTES),
+    shadowTiers: shadowTiers(r.shadowTiers),
   };
 }
 

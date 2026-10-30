@@ -26,7 +26,19 @@ suite('project settings (bw-smgt.1)', () => {
       sessionCap: 30,
       intervalCommands: [],
       intervalMinutes: 30,
+      shadowTiers: [],
     });
+  });
+
+  test('shadowTiers (bw-atnb): entries with a tier, a command and string paths are kept; anything malformed is dropped', () => {
+    const home = fixtureHome();
+    const kit = { tier: 'kit', command: 'npm run test:kit', paths: ['kit/'] };
+    fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
+    fs.writeFileSync(
+      projectSettingsPath(home, 'p'),
+      JSON.stringify({ shadowTiers: [kit, { tier: 'x', paths: ['a/'] }, { tier: 'y', command: 'c', paths: 'a/' }, 'npm test', { tier: '', command: 'c', paths: [] }] }),
+    );
+    assert.deepStrictEqual(readProjectSettings(home, 'p').shadowTiers, [kit]);
   });
 
   test('an unreadable or invalid file falls back to the defaults, never throws', () => {
@@ -43,7 +55,7 @@ suite('project settings (bw-smgt.1)', () => {
   test('AC1: the extension and a future bw CLI, sharing this one reader, get identical values from a fixture home', () => {
     const home = fixtureHome();
     const name = 'demo-project';
-    const settings = { gateCommands: ['npm test'], allowedCommands: ['node x.js'], mergePath: 'pr', idPrefix: 'bw', sessionCap: 7, intervalCommands: ['npm run test:scripts'], intervalMinutes: 15 };
+    const settings = { gateCommands: ['npm test'], allowedCommands: ['node x.js'], mergePath: 'pr', idPrefix: 'bw', sessionCap: 7, intervalCommands: ['npm run test:scripts'], intervalMinutes: 15, shadowTiers: [{ tier: 'kit', command: 'npm run test:kit', paths: ['kit/'] }] };
     fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
     fs.writeFileSync(projectSettingsPath(home, name), JSON.stringify(settings));
 
@@ -109,6 +121,7 @@ suite('project settings migration (bw-smgt.1 AC3)', () => {
       sessionCap: 12,
       intervalCommands: [],
       intervalMinutes: 30,
+      shadowTiers: [],
     });
     assert.strictEqual(fs.readFileSync(vscodeSettings, 'utf8'), before, 'the source file is byte-for-byte unchanged');
 

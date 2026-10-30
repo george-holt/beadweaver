@@ -106,6 +106,32 @@ suite('MergeQueue (in-memory repo)', () => {
     assert.ok(!repo.folderExists(wt), 'the worktree is still removed afterwards');
   });
 
+  test('bw-atnb AC2: afterMerge (the shadow runs) is told the bead and its squash once it is closed; one that never settles or throws never blocks or delays the merge', async () => {
+    const { dir: a } = repo.makeBead('bw-a', 'a.txt');
+    const { dir: b } = repo.makeBead('bw-b', 'b.txt');
+    const backend = memoryBackend([bead('bw-a', a), bead('bw-b', b)]);
+    const told: Array<{ id: string; commit: string; status: string | undefined }> = [];
+    const queue = new MergeQueue({
+      backend,
+      git: repo.git,
+      workspaceFor: repo.workspaceFor,
+      commands: PASS,
+      afterMerge: (id, commit) => {
+        told.push({ id, commit, status: (backend.all.get(id) as Issue).status });
+        if (id === 'bw-a') {
+          return new Promise(() => undefined); // a shadow run that never settles: the queue must not wait for it
+        }
+        throw new Error('shadow runner broke');
+      },
+    });
+    const out = await queue.process([...backend.all.values()]);
+    assert.deepStrictEqual(out.map((o) => o.kind), ['merged', 'merged'], JSON.stringify(out));
+    assert.deepStrictEqual(told.map((t) => [t.id, t.status]), [['bw-a', 'closed'], ['bw-b', 'closed']]);
+    assert.deepStrictEqual(told.map((t) => t.commit), out.map((o) => (o.kind === 'merged' ? o.commit : '')), 'the squash commit each bead landed in');
+    assert.strictEqual((backend.all.get('bw-b') as Issue).status, 'closed');
+    assert.ok(!repo.folderExists(b), 'cleanup still ran after a throwing afterMerge');
+  });
+
   test('a session that cannot be closed never undoes the land (bw-eptd.2)', async () => {
     const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
     const backend = memoryBackend([bead('bw-a', wt)]);

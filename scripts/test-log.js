@@ -98,7 +98,7 @@ function runTag(env = process.env) {
  * `failureDetail`, one per failing title, quarantined ones included; bw-xscq). `entry.scope` is the grep/filter and file list
  * a run was narrowed to ({grep?, files?}); the line records it as `scope: "narrowed"` plus `filter`,
  * or `scope: "full"` when absent (bw-eawb; lines before it carry the object itself as `scope`, or no
- * scope for a full run -- src/dispatch/testRuns.ts reads both). commit, branch, bead, host, the
+ * scope for a full run -- src/dispatch/testRuns.ts reads both); `BW_RUN_SCOPE` overrides either (bw-atnb: "shadow"). commit, branch, bead, host, the
  * timestamp, treeId, expectRed, source/beads and the load and cpu records are filled in here so every
  * call site stays short. `cwd` (whose git state to record; defaults to process.cwd()), `logFile` and
  * `probes` are overridable for scripts/test-log.test.js and for callers whose cwd is not where the
@@ -143,7 +143,8 @@ function appendRun(entry, { cwd = process.cwd(), logFile, quarantine, measure: h
     durationMs: entry.durationMs,
     // bw-hfwc: the run failed before its tests could (an e2e run's VS Code download, package, install or launch).
     ...(entry.setupFailed ? { setupFailed: true } : {}),
-    scope: narrowed ? 'narrowed' : 'full',
+    // bw-atnb: BW_RUN_SCOPE (the merge queue's shadow runs after merge, src/dispatch/shadowRuns.ts) names the scope outright.
+    scope: process.env.BW_RUN_SCOPE || (narrowed ? 'narrowed' : 'full'),
     ...(narrowed ? { filter: entry.scope } : {}),
     // bw-ctas: the runner's own key when it passed one (taken at its start, the one its cache lookup used).
     inputsHash: entry.inputsHash ?? inputsHash({ cwd, command: entry.command, filter: entry.scope, treeId: measured.treeId }),

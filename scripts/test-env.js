@@ -34,6 +34,8 @@ const ALLOW = [
   // bw-eawb: what the shared test-run log records about who started a run and whether it was meant to fail
   // (a red-first test; the merge queue's runs and the bead ids they check). Identify a bead, not the user.
   'BW_EXPECT_RED', 'BW_RUN_SOURCE', 'BW_RUN_BEADS',
+  // bw-atnb: the merge queue's shadow runs after merge record `scope: "shadow"` (src/dispatch/shadowRuns.ts).
+  'BW_RUN_SCOPE',
   // bw-ctas: a meta-test's own run log (scripts/pass-cache.test.js), so the reporter appends where the runner's cache looked.
   'BW_RUN_LOG_FILE',
   // bw-bdhg: where c8 (`npm run test:coverage`) collects V8 coverage; without it the extension host writes none.

@@ -59,11 +59,13 @@ export interface RunTag {
   source: string;
   /** The bead(s) under test; a batch lists every bead in it. */
   beads: readonly string[];
+  /** The run line's `scope` in place of `full`/`narrowed` (bw-atnb: `shadow`, the queue's runs after merge, shadowRuns.ts). */
+  scope?: string;
 }
 
-/** The env that carries `tag` to the test runners a command starts; they write it into their run line as `source` and `beads`. */
+/** The env that carries `tag` to the test runners a command starts; they write it into their run line as `source`, `beads` and `scope`. */
 export function runLogEnv(tag: RunTag | undefined): Record<string, string> {
-  return tag ? { BW_RUN_SOURCE: tag.source, BW_RUN_BEADS: tag.beads.join(',') } : {};
+  return tag ? { BW_RUN_SOURCE: tag.source, BW_RUN_BEADS: tag.beads.join(','), ...(tag.scope ? { BW_RUN_SCOPE: tag.scope } : {}) } : {};
 }
 
 const DEFAULT_STALE_REMOVAL_TIMEOUT_MS = 5 * 1000;
@@ -490,15 +492,18 @@ export async function computeMainBaseline(repo: string, sha: string, commands: r
 /**
  * `computeMainBaseline`'s run, also returning which commands exited non-zero: interval checks (bw-ebra,
  * intervalChecks.ts) must not read a command that failed without naming a test -- a compile error -- as green.
- * `logSource` tags the run log lines (`baseline`, `interval`).
+ * `logTag` tags the run log lines: a bare source (`baseline`, `interval`), or a whole tag (bw-atnb: a shadow run's
+ * bead and scope). `extraEnv` is added to every command's env (bw-atnb: `BW_NO_CACHE`).
  */
 export async function runInCleanCheckout(
   repo: string,
   sha: string,
   commands: readonly string[],
   options: GitVerifyOptions,
-  logSource: string,
+  logTag: string | RunTag,
+  extraEnv: Record<string, string> = {},
 ): Promise<{ failingTests: string[]; failedCommands: string[] }> {
+  const env = { ...extraEnv, ...runLogEnv(typeof logTag === 'string' ? { source: logTag, beads: [] } : logTag) };
   const tmpDir = options.tmpDir ?? os.tmpdir();
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const dir = await fs.mkdtemp(path.join(tmpDir, 'bw-baseline-'));
@@ -519,7 +524,7 @@ export async function runInCleanCheckout(
     }
     const failedCommands: string[] = [];
     for (const command of commands) {
-      if ((await runCommand(command, dir, timeoutMs, runLogEnv({ source: logSource, beads: [] }))).exitCode !== 0) {
+      if ((await runCommand(command, dir, timeoutMs, env)).exitCode !== 0) {
         failedCommands.push(command);
       }
     }
@@ -532,6 +537,11 @@ export async function runInCleanCheckout(
     await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
     await exec('git', ['worktree', 'prune'], repo).catch(() => undefined);
   }
+}
+
+/** The repo-relative paths `commit` changed against its first parent (bw-atnb: what selects a shadow run's tiers). */
+export async function commitChangedFiles(repo: string, commit: string): Promise<string[]> {
+  return (await git(repo, ['diff-tree', '--no-commit-id', '--name-only', '-r', '-z', '--root', commit])).split('\0').filter(Boolean);
 }
 
 /** Identity for a rebase's replayed commits: a temporary checkout need not have one, and the bead's own worktree (mergeGit.ts's

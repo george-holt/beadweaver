@@ -8,6 +8,10 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { appendRun, beginRun, sharedLogFile, beadFromBranch, trackMochaRun } = require('./test-log.js');
 
+// bw-atnb: a shadow run of this tier (src/dispatch/shadowRuns.ts) hands BW_RUN_SCOPE to this process; the lines these
+// tests write to their own fixture logs assert the scope they were given, not the run's.
+delete process.env.BW_RUN_SCOPE;
+
 function sh(cwd, cmd, args) {
   return execFileSync(cmd, args, { cwd, encoding: 'utf8' }).trim();
 }
@@ -270,6 +274,28 @@ test('source and beads come from BW_RUN_SOURCE / BW_RUN_BEADS; absent when unset
   }
 });
 
+// bw-atnb AC1: a shadow run after merge (src/dispatch/shadowRuns.ts) records scope "shadow" and its bead; a narrowed
+// shadow run keeps its filter. Without BW_RUN_SCOPE the scope is "full" or "narrowed" as before.
+test('scope comes from BW_RUN_SCOPE when set: "shadow" with the bead id in beads; the filter is still recorded', () => {
+  const dir = makeRepo();
+  try {
+    const logFile = path.join(dir, 'test-results', 'runs.jsonl');
+    const shadow = withEnv({ BW_RUN_SCOPE: 'shadow', BW_RUN_SOURCE: 'shadow', BW_RUN_BEADS: 'bw-aaaa' }, () => appendRun(RUN, { cwd: dir, logFile }));
+    assert.strictEqual(shadow.scope, 'shadow');
+    assert.strictEqual(shadow.source, 'shadow');
+    assert.deepStrictEqual(shadow.beads, ['bw-aaaa']);
+    const narrowed = withEnv({ BW_RUN_SCOPE: 'shadow' }, () => appendRun({ ...RUN, scope: { grep: 'x' } }, { cwd: dir, logFile }));
+    assert.strictEqual(narrowed.scope, 'shadow');
+    assert.deepStrictEqual(narrowed.filter, { grep: 'x' });
+    const plain = withEnv({ BW_RUN_SCOPE: undefined }, () => appendRun(RUN, { cwd: dir, logFile }));
+    assert.strictEqual(plain.scope, 'full');
+    const logged = fs.readFileSync(logFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+    assert.strictEqual(logged[0].scope, 'shadow', 'the shared log line itself carries it, not only the return value');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 /**
  * Deterministic probes (kit/scripts/run-measure.js): 2 logical CPUs whose counters move only when the
  * test says so; a 200 ms busy sample sees them 25% busy.
@@ -490,7 +516,7 @@ test('the script tier reporter (test-run-log-reporter.js) records perFile with d
     fs.writeFileSync(path.join(dir, 'slow.test.js'), "require('node:test')('too slow', { timeout: 50 }, () => new Promise((r) => setTimeout(r, 2000)));\n");
     const reporter = pathToFileURL(path.join(__dirname, 'test-run-log-reporter.js')).href;
     const env = { ...process.env, BW_RUN_LOG_TIER: 'script', BW_RUN_LOG_COMMAND: 'fixture' };
-    for (const k of ['BW_TEST_LOG_DISABLE', 'BW_RUN_SOURCE', 'BW_RUN_BEADS', 'BW_EXPECT_RED', 'NODE_TEST_CONTEXT']) delete env[k];
+    for (const k of ['BW_TEST_LOG_DISABLE', 'BW_RUN_SOURCE', 'BW_RUN_BEADS', 'BW_RUN_SCOPE', 'BW_EXPECT_RED', 'NODE_TEST_CONTEXT']) delete env[k];
     require('node:child_process').spawnSync(process.execPath, ['--test', `--test-reporter=${reporter}`, '--test-reporter-destination=stdout', 'ok.test.js', 'slow.test.js'], { cwd: dir, env, encoding: 'utf8' });
     const line = JSON.parse(fs.readFileSync(path.join(dir, 'test-results', 'runs.jsonl'), 'utf8').trim());
     assert.strictEqual(line.tier, 'script');

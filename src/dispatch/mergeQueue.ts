@@ -190,6 +190,11 @@ export interface MergeQueueDeps {
    * Best effort: a failure here never undoes the land. Absent: nothing to close.
    */
   closeSession?(id: string): Promise<unknown>;
+  /**
+   * Told each bead that merged and its squash commit, once it is closed (bw-atnb: the shadow heavy-tier runs,
+   * shadowRuns.ts). Never awaited, and a throw is swallowed: whatever it starts must not block or delay a merge.
+   */
+  afterMerge?(id: string, commit: string): unknown;
 }
 
 export type QueueOutcome =
@@ -670,6 +675,11 @@ export class MergeQueue {
     await backend.removeLabel(id, LABEL_MERGING);
     await this.deps.events?.record(id, { kind: 'state', to: 'merged' });
     await this.deps.closeSession?.(id).catch(() => undefined);
+    try {
+      void Promise.resolve(this.deps.afterMerge?.(id, commit)).catch(() => undefined);
+    } catch {
+      // bw-atnb: a shadow run that cannot even be queued is no reason to stop this merge
+    }
     try {
       await this.cleanup(issue);
     } catch (e) {

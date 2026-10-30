@@ -1866,6 +1866,15 @@ against a scratch repo + local bare origin stays in the integration tier, same s
 bead's own stated precondition for not needing batching yet ([decision](../decisions/archive/product.md#batch-merge-queue-built-and-tested-not-wired-in-2026-10-11-bw-bqxx)).
 Revisit if the live queue is actually asked to batch several beads per check.
 
+#### Merge queue: shadow runs after merge (bw-atnb)
+
+After a bead is closed, `MergeQueue.finish` passes the bead id and its squash commit to `afterMerge`, without
+awaiting it and swallowing any throw. The extension's `afterMerge` queues shadow runs
+([shadowRuns.ts](../../src/dispatch/shadowRuns.ts)): the project settings file's `shadowTiers` whose paths the squash
+touches run in a clean checkout of it, one merge at a time, logged with `scope: "shadow"` and the bead id. Their
+result is measurement only: it never blocks, delays, parks or reopens anything. Off unless `shadowTiers` is set.
+Details and the week's report: [docs/testing.md](../testing.md) "Shadow runs after merge".
+
 #### Merge queue: parking (bw-eptd.9)
 
 A re-check (step 1) that fails on nothing but the `rerun` check, with no rebase conflict alongside it, is not
