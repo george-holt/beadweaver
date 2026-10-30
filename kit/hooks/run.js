@@ -16,15 +16,23 @@
  * allows on ambiguity, and a hook that is not installed there constrains nothing yet.
  *
  * Usage: node run.js <hook-name>      (stdin, stdout, stderr and the exit code pass through)
+ *
+ * Neither child can block this wrapper forever (bw-tzrz): four wrappers whose Claude session had gone sat for ten
+ * days in a spawnSync with no timeout. The git lookup gets 30 s; the hook gets BW_KIT_HOOK_TIMEOUT_MS, by default
+ * 1260 s, just past the longest hook timeout settings.fragment.json sets (1200 s), so a timeout Claude Code
+ * enforces still fires first. A hook killed here exits 1 (non-blocking for Claude Code) with a note on stderr.
  */
 
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
+const GIT_TIMEOUT_MS = 30 * 1000;
+const HOOK_TIMEOUT_MS = Number(process.env.BW_KIT_HOOK_TIMEOUT_MS) || 1260 * 1000;
+
 function mainRoot(dir) {
   try {
-    const r = spawnSync('git', ['-C', dir, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' });
+    const r = spawnSync('git', ['-C', dir, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8', timeout: GIT_TIMEOUT_MS });
     if (r.status !== 0) return null;
     return path.dirname(r.stdout.trim());
   } catch {
@@ -48,7 +56,8 @@ function main() {
     process.stderr.write(`kit run.js: ${script} does not exist, kit hook not run\n`);
     process.exit(0);
   }
-  const r = spawnSync(process.execPath, [script], { stdio: 'inherit', env: process.env });
+  const r = spawnSync(process.execPath, [script], { stdio: 'inherit', env: process.env, timeout: HOOK_TIMEOUT_MS });
+  if (r.error && r.error.code === 'ETIMEDOUT') process.stderr.write(`kit run.js: ${name} timed out after ${HOOK_TIMEOUT_MS} ms and was killed\n`);
   process.exit(r.status === null ? 1 : r.status);
 }
 

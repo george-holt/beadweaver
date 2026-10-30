@@ -124,6 +124,30 @@ function main() {
     }
   }
 
+  // bw-tzrz: a file's throwaway sandboxes land in one per-run temp dir that run-all.js removes at the end.
+  const probeDir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-run-all-probe-'));
+  try {
+    const seen = path.join(probeDir, 'seen.txt');
+    fs.writeFileSync(
+      path.join(probeDir, 'test-probe.js'),
+      `const fs = require('fs'), os = require('os'), path = require('path');\n` +
+        `fs.writeFileSync(${JSON.stringify(seen)}, fs.mkdtempSync(path.join(os.tmpdir(), 'probe-')));\n`
+    );
+    record('run-all.js gives its files a per-run temp dir and removes it, sandboxes and all (bw-tzrz)', () => {
+      execFileSync('node', [path.join(__dirname, 'run-all.js')], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, BW_KIT_RUN_ALL_TEST_DIR: probeDir, BW_KIT_RUNLOG_PATH: path.join(probeDir, 'runs.jsonl') },
+      });
+      const sandbox = fs.readFileSync(seen, 'utf8');
+      assert.match(path.basename(path.dirname(sandbox)), /^bw-kit-run-/, `the file's sandbox ${sandbox} is not in a per-run temp dir`);
+      assert.ok(!fs.existsSync(sandbox), `${sandbox} was left behind`);
+      assert.ok(!fs.existsSync(path.dirname(sandbox)), `${path.dirname(sandbox)} was left behind`);
+    });
+  } finally {
+    fs.rmSync(probeDir, { recursive: true, force: true });
+  }
+
   process.exit(finish(results));
 }
 

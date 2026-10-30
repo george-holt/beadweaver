@@ -84,6 +84,46 @@ test('createDemoWorkspace store "server" runs its own Dolt server, and cleanup s
   assert.ok(!running(pid), 'the server is stopped');
 });
 
+test('a run killed mid-run leaves no Dolt server and no workspace behind: its watchdog stops the server and removes the run directory (bw-tzrz)', async () => {
+  // The owner is a child process, killed outright (TerminateProcess on Windows): no exit handler of its runs.
+  const { spawn } = require('node:child_process');
+  const owner = spawn(process.execPath, ['-e', `
+    const ws = require(${JSON.stringify(path.join(__dirname, 'demo-workspace.js'))}).createDemoWorkspace({ store: 'server' });
+    console.log(JSON.stringify({ path: ws.path, root: ws.root }));
+    setInterval(() => {}, 1000);`], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const ws = await new Promise((resolve, reject) => {
+    let out = '';
+    owner.stdout.on('data', (d) => {
+      out += d;
+      if (out.includes('\n')) resolve(JSON.parse(out));
+    });
+    owner.on('exit', (code) => reject(new Error(`the owner exited (${code}) before building its workspace`)));
+  });
+  const pid = serverPid(ws.path);
+  try {
+    assert.ok(pid && running(pid), 'a server process is running for the workspace');
+    owner.kill('SIGKILL');
+    for (let i = 0; i < 120 && (running(pid) || fs.existsSync(ws.root)); i++) await new Promise((r) => setTimeout(r, 250));
+    assert.ok(!running(pid), 'the server is stopped once its run is dead');
+    assert.ok(!fs.existsSync(ws.root), 'the run directory is removed once its run is dead');
+  } finally {
+    if (running(pid)) process.kill(pid);
+    for (let i = 0; i < 40 && running(pid); i++) await new Promise((r) => setTimeout(r, 250));
+    try { fs.rmSync(ws.root, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 }); } catch { /* the assertions above say why */ }
+  }
+});
+
+test('the watchdog removes a run directory its dead owner left behind, with no server to stop (bw-tzrz)', async () => {
+  const { spawnSync } = require('node:child_process');
+  const deadPid = spawnSync(process.execPath, ['-e', 'console.log(process.pid)'], { encoding: 'utf8' }).stdout.trim();
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bw-demo-watchdog-test-'));
+  fs.mkdirSync(path.join(root, 'bw-demo', '.beads'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'bw-demo', 'left.txt'), 'x');
+  const r = spawnSync(process.execPath, [path.join(__dirname, 'demo-watchdog.js'), deadPid, root, path.join(root, 'bw-demo'), BD], { timeout: 60000 });
+  assert.strictEqual(r.status, 0);
+  assert.ok(!fs.existsSync(root), 'the run directory is removed');
+});
+
 test('createDemoWorkspace defaults to the embedded store (other demos unchanged, bw-tvbc)', () => {
   const ws = createDemoWorkspace();
   try {

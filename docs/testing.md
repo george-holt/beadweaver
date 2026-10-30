@@ -744,8 +744,20 @@ non-test script under `scripts/` creates a `bw-*` temp folder with a bare `mkdte
   bead worktree. The folder is gitignored, so a take kept in the worktree's own `docs/demos/promo/` never reaches
   `main` and is deleted with the worktree when the merge queue lands the bead (bw-vzhd.14's final takes were lost
   that way, 2026-10-22). An explicit `--out <dir>` is used as given: keep it outside `.beads/worktrees/`.
-- **A kill runs no exit handler** (Ctrl-C, a closed terminal, `taskkill`), and kit tests and ad-hoc scripts outside
-  `scripts/` do not use the helper. For what those leave there is the sweep:
+- **A demo workspace has a watchdog** (bw-tzrz): `createDemoWorkspace` starts `scripts/demo-watchdog.js` detached,
+  which waits on the creating process and, once it is gone without having removed the run directory (killed: Ctrl-C
+  on Windows, a closed terminal, a dispatched session ended), stops the workspace's Dolt server and removes the
+  directory. Before this, killed server-mode runs left `dolt sql-server`s listening for days. `cleanup()` stops the
+  watchdog only after a successful removal, so it also mops up the run directory that about 1 cleanup in 20 cannot
+  remove on Windows (EBUSY on `bw-demo`, with or without the watchdog; measured 2026-10-30). `--keep` starts none.
+  Tests: `node --test scripts/demo-workspace.test.js` (a killed owner, and a dead owner's leftover directory).
+- **`npm run test:kit` gives its files a per-run temp dir** (bw-tzrz): `kit/test/run-all.js` points the files'
+  `TEMP`/`TMP`/`TMPDIR` at one `bw-kit-run-*` folder and removes it when the run ends, since most kit test files
+  never remove their own sandboxes (`rid-*`, `no-progress-*`, `bd-ws-test-*` had piled up by the hundred). Test:
+  `node kit/test/test-run-all-log.js`.
+- **A kill runs no exit handler** (Ctrl-C, a closed terminal, `taskkill`), and a kit or script test run directly
+  (`node kit/test/<file>`, `node --test <file>`) is outside both the sealed temp and the kit runner's. For what those
+  leave there is the sweep:
 
   ```bash
   node scripts/sweep-temp.js [--age <hours>]      # list bw-* folders untouched for 24 h (default) and their total size

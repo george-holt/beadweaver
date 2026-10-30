@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 
 const { seed, BD } = require('./seed-bw-demo.js');
 const { acquire } = require('./demo-lock.js');
@@ -24,6 +24,7 @@ const GIT_ID = ['-c', 'user.name=bw-demo', '-c', 'user.email=bw-demo@localhost']
 // as shipped" (bw-jbdn) -- seeded here, once, for every demo driver, instead of each one copying its own ad-hoc subset.
 const SHIPPED_COMMANDS_SOURCE = path.join(__dirname, '..', '.claude', 'commands');
 const SHIPPED_COMMAND_NAMES = ['bw-dispatch'];
+const WATCHDOG = path.join(__dirname, 'demo-watchdog.js');
 
 const sh = (cwd, cmd, args) => execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 const rmDir = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 300 });
@@ -56,8 +57,12 @@ const STORES = ['embedded', 'server'];
  * `store` (bw-tvbc): 'embedded' (the default) is bd's in-process Dolt engine, where every bd process opens the store
  * itself and they take turns; 'server' is bd's own per-project Dolt sql-server on an OS-assigned port, the mode the
  * real repo runs in, which cleanup() stops before removing the workspace.
+ *
+ * `watch` (bw-tzrz, default on): a detached watchdog (demo-watchdog.js) does what cleanup() does if this process is
+ * killed before cleanup() runs, since a kill runs no exit handler and left Dolt servers listening for days. A caller
+ * that keeps the workspace past its own exit (createDemoRun's --keep) passes `watch: false`.
  */
-function createDemoWorkspace({ scenario = 'basic', store = 'embedded' } = {}) {
+function createDemoWorkspace({ scenario = 'basic', store = 'embedded', watch = true } = {}) {
   if (!STORES.includes(store)) throw new Error(`unknown store ${store}; expected one of ${STORES.join(', ')}`);
   const runId = crypto.randomBytes(4).toString('hex');
   const root = path.join(os.tmpdir(), `bw-demo-${runId}`);
@@ -66,9 +71,17 @@ function createDemoWorkspace({ scenario = 'basic', store = 'embedded' } = {}) {
     if (store !== 'server' || !fs.existsSync(path.join(dir, '.beads', 'dolt-server.pid'))) return;
     try { sh(dir, BD, ['dolt', 'stop']); } catch { /* already gone: nothing holds the directory */ }
   };
+  fs.mkdirSync(root, { recursive: true });
+  const watchdog = watch
+    ? spawn(process.execPath, [WATCHDOG, String(process.pid), root, dir, BD], { detached: true, stdio: 'ignore', windowsHide: true })
+    : undefined;
+  watchdog?.unref();
+  // The watchdog outlives a failed removal (something holds the workspace past rmSync's retries, about 1 cleanup in
+  // 20 on Windows, watchdog or not) and removes the root once this process has exited.
   const cleanup = () => {
     stopServer();
     rmDir(root);
+    if (watchdog) try { process.kill(watchdog.pid); } catch { /* already gone */ }
   };
   try {
     copyTree(FIXTURE, dir);
@@ -129,7 +142,7 @@ async function createDemoRun({ demo, scenario = 'basic', store = 'embedded', kee
     workspace = path.resolve(demo);
     cleanups.push(acquire(workspace, label));
   } else {
-    const ws = createDemoWorkspace({ scenario, store });
+    const ws = createDemoWorkspace({ scenario, store, watch: !keep });
     workspace = ws.path;
     if (keep) console.error(`Kept demo workspace: ${ws.path}${store === 'server' ? ' (its Dolt server is still running: bd dolt stop there stops it)' : ''}`);
     else cleanups.push(ws.cleanup);
