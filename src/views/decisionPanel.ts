@@ -19,6 +19,7 @@ import { Decision, decisionOf } from '../dispatch/verify';
 import { PendingActions } from '../dispatch/pendingActions';
 import { DecisionDemoItem, DecisionPanelState, renderDecisionPanel } from './decisionHtml';
 import { EVIDENCE_PATH_MESSAGES, EvidencePathDeps, handleEvidencePathMessage, resolveEvidenceFile, resolveEvidencePath } from './evidencePaths';
+import { hasInput, PageState, parsePageState } from './pageState';
 import { WhyDeps, WhyHost } from './whyHost';
 
 export { resolveEvidenceFile } from './evidencePaths';
@@ -42,6 +43,11 @@ export interface DecisionActions {
 
 export interface DecisionPanelDeps extends Omit<EvidencePathDeps, 'report'> {
   backend: Pick<IssueBackend, 'show'>;
+  /**
+   * Where a change event reads the bead (bw-mysd.1): the cached snapshot, so a refresh costs no `bd show`. A button's
+   * result and Reload still read `backend`, which is fresh. Absent, change events read `backend` too.
+   */
+  snapshot?: Pick<IssueBackend, 'show'>;
   actions: DecisionActions;
   /** Feedback after a button's action settles (success or refusal); the host decides how to show it. */
   report(message: string): void;
@@ -93,6 +99,10 @@ export class DecisionPanel {
   /** The decision the last render showed (bw-beyk): a posted option index is mapped to its label against it. */
   private decision: Decision | undefined;
   private readonly why: WhyHost;
+  /** `renderDecisionPanel` of the page now shown, minus its nonce and restore block (bw-mysd.1). */
+  private shownContent: string | undefined;
+  /** What the page last reported it holds (pageState.ts): drives "touched" and is embedded in a redraw as the restore fallback. */
+  private pageState: PageState | undefined;
 
   static show(id: string, deps: DecisionPanelDeps, onChange: vscode.Event<void>): DecisionPanel {
     const existing = DecisionPanel.open.get(id);
@@ -119,7 +129,7 @@ export class DecisionPanel {
     this.pendingActions = deps.pending ?? new PendingActions();
     this.why = new WhyHost(deps.why);
     DecisionPanel.open.set(id, this);
-    this.listener = onChange(() => void this.render());
+    this.listener = onChange(() => void this.render({ background: true }));
     this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
     this.panel.onDidDispose(() => {
       this.listener.dispose();
@@ -151,18 +161,24 @@ export class DecisionPanel {
     return kind && file ? { rel, uri: this.panel.webview.asWebviewUri(vscode.Uri.file(file)).toString(), kind } : undefined;
   }
 
-  private async render(): Promise<void> {
+  /**
+   * `background` is a change event (a store refresh, an agent's transcript write): it reads through the snapshot, draws
+   * nothing when the page would be the same, and over a page the human has typed on only offers Reload (bw-mysd.1).
+   * A button's result and Reload read fresh and always replace the page, restoring what was typed.
+   */
+  private async render(opts: { background?: boolean } = {}): Promise<void> {
     const seq = ++this.renderSeq;
+    const reader = opts.background ? (this.deps.snapshot ?? this.deps.backend) : this.deps.backend;
     let state: DecisionPanelState;
     let customerValue: string | undefined;
     try {
-      const issue = await this.deps.backend.show(this.id);
+      const issue = await reader.show(this.id);
       const labels = issue.labels ?? [];
       const kind = labels.includes(LABEL_NEEDS_MERGE) ? 'ready' : isFailureWait(issue) ? 'failed' : undefined;
       if (kind === undefined) {
         state = { kind: 'message', text: `${this.id} is not awaiting a decision: it is neither ready to merge nor waiting on you for a failure.` };
       } else {
-        const epic = issue.parent ? await this.deps.backend.show(issue.parent).catch(() => undefined) : undefined;
+        const epic = issue.parent ? await reader.show(issue.parent).catch(() => undefined) : undefined;
         customerValue = customerValueFor(issue, epic);
         const root = evidenceRoot(issue, this.deps.repoRoot?.());
         this.fileRoot = root;
@@ -175,15 +191,40 @@ export class DecisionPanel {
     } catch (err) {
       state = { kind: 'message', text: err instanceof Error ? err.message : String(err) };
     }
-    if (seq === this.renderSeq && DecisionPanel.open.get(this.id) === this) {
-      this.panel.title = `${this.id} decision`;
-      this.panel.webview.html = renderDecisionPanel(state, customerValue, crypto.randomBytes(16).toString('hex'));
+    if (seq !== this.renderSeq || DecisionPanel.open.get(this.id) !== this) {
+      return;
     }
+    // Pollers notify unconditionally: a read that draws the page already shown changes nothing (as BeadPanel.contentOf, bw-zuwr).
+    const content = renderDecisionPanel(state, customerValue);
+    if (opts.background && this.shownContent !== undefined) {
+      if (content === this.shownContent) {
+        return;
+      }
+      if (hasInput(this.pageState)) {
+        void this.panel.webview.postMessage({ type: 'changed' });
+        return;
+      }
+    }
+    this.shownContent = content;
+    if (state.kind === 'message') {
+      this.pageState = undefined;
+    }
+    this.panel.title = `${this.id} decision`;
+    this.panel.webview.html = renderDecisionPanel(state, customerValue, crypto.randomBytes(16).toString('hex'), this.pageState);
   }
 
   /** Public for tests: a webview page cannot be driven from the extension host (same as `AskFormPanel`). */
   async handleMessage(message: unknown): Promise<void> {
     const m = message as { type?: unknown; reason?: unknown; deferred?: unknown; rating?: unknown; note?: unknown; path?: unknown; line?: unknown; index?: unknown } | undefined;
+    if (m && (m as { type?: unknown }).type === 'pageState') {
+      // The page's typed input and place (pageState.ts); remembered, never a reason to redraw.
+      this.pageState = parsePageState((m as { state?: unknown }).state) ?? this.pageState;
+      return;
+    }
+    if (m && m.type === 'reload') {
+      await this.render();
+      return;
+    }
     const reason = typeof m?.reason === 'string' ? m.reason : '';
     const deferred = Array.isArray(m?.deferred) ? m.deferred.filter((n): n is number => Number.isInteger(n)) : [];
     if (m && (m.type === 'explainCost' || m.type === 'openCause')) {

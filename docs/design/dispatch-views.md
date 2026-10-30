@@ -1447,6 +1447,20 @@ same screen). The two states still diverge on what can be *done* about the evide
 *Merge*, *Reject with reason…* and *Accept and defer*; only Failed offers the retry-or-escalate verbs -- so the
 actions section, not the evidence sections, is what tells them apart.
 
+**Why a refresh keeps your place (bw-mysd.1).** The screen used to replace its whole page on every change event, and
+change events fire on every store refresh, including an agent's transcript writes: each redraw, with a real `bd show`,
+wiped the merge note, reason, rating, ticked "unsatisfied" boxes, an open Technical detail and the scroll, and a refused
+Merge's own re-render did the same. The rule: *a background re-render never costs the human anything.*
+`DecisionPanel.render({background: true})` (1) reads through the snapshot backend (`deps.snapshot`), not `bd show`;
+(2) draws nothing when the page equals the one shown (`renderDecisionPanel` without nonce, as `BeadPanel.contentOf`,
+bw-zuwr); (3) over a page that has reported input (`pageState.ts` `hasInput`) keeps it and posts `changed`, which
+reveals a "changed -- Reload" banner (BeadPanel's `updated`, bw-eepf). A button's result and Reload read fresh and
+always redraw, and `pageState.ts`'s page script restores note, reason, rating, checkboxes, open details and scroll
+from `vscode.getState()`, falling back to the state the panel embeds from the page's last `pageState` post. Why both:
+`setState` is the webview's own and survives anything the host does; the embedded copy exists because the host cannot
+drive the page, so it is what the extension-host test can see. `pageState.ts` is page-agnostic so the other panels
+reuse it.
+
 **Evidence paths open the file (bw-tqme).** In the criteria table's evidence and `[review]` notes (and the Demo
 section's review pointers), a repo-relative path token -- optionally `path:line` -- renders as a link
 (`decisionHtml.ts`'s `linkPaths`), but only when `DecisionPanel` vouches that it names a regular file inside the

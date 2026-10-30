@@ -580,3 +580,90 @@ suite('decisionPanel: explain cost (bw-uzkw.4)', () => {
     assert.deepStrictEqual(calls, ['open bw-x3 sess-a 2', 'open bw-x3 sess-b 1'], 'turn 9 of 8 + 2 is turn 1 of the second file; an unknown index opens nothing');
   });
 });
+
+suite('decision screen keeps your place (bw-mysd.1)', () => {
+  setup(() => vscode.commands.executeCommand('workbench.action.closeAllEditors'));
+  teardown(() => {
+    panels.splice(0).forEach((p) => p.panel.dispose());
+  });
+
+  /** A panel whose fresh backend and snapshot each count their reads; `current` is what both return. */
+  function openCounting(first: Issue) {
+    const ev = new vscode.EventEmitter<void>();
+    const reads = { fresh: 0, snapshot: 0 };
+    const state = { current: first };
+    const actions = fakeActions();
+    const panel = DecisionPanel.show(
+      first.id,
+      {
+        backend: { show: async () => (reads.fresh++, state.current) },
+        snapshot: { show: async () => (reads.snapshot++, state.current) },
+        actions: { ...actions, merge: async () => ({ queued: false, reason: 'not-ready', message: 'main moved' }) },
+        report: () => undefined,
+      },
+      ev.event,
+    );
+    panels.push(panel);
+    return { panel, reads, state, fire: () => ev.fire() };
+  }
+
+  const typed = { fields: { 'dx-note': 'looks good', reason: 'because' }, checked: ['dx-rating:4', 'unsat:2'], open: [0], scroll: 120 };
+
+  test('a change event whose read draws the same page leaves webview.html unassigned', async () => {
+    const { panel, fire } = openCounting(issue('bw-k1', READY));
+    await sleep(80);
+    const before = panel.panel.webview.html;
+    fire();
+    await sleep(80);
+    assert.strictEqual(panel.panel.webview.html, before, 'same string, so no new nonce, so no assignment');
+  });
+
+  test('a change event while the page has reported touched input posts the banner and does not replace the page', async () => {
+    const { panel, state, fire } = openCounting(issue('bw-k2', READY));
+    await sleep(80);
+    await panel.handleMessage({ type: 'pageState', state: typed });
+    const before = panel.panel.webview.html;
+    state.current = issue('bw-k2', { ...READY, title: 'Retitled' });
+    fire();
+    await sleep(80);
+    assert.strictEqual(panel.panel.webview.html, before, 'the page stays');
+    assert.ok(before.includes('id="bw-changed"') && before.includes('id="bw-reload"'), 'the page carries the banner for the panel to reveal');
+  });
+
+  test('an untouched page whose content changed is replaced, and Reload re-reads fresh', async () => {
+    const { panel, state, reads, fire } = openCounting(issue('bw-k3', READY));
+    await sleep(80);
+    state.current = issue('bw-k3', { ...READY, title: 'Retitled' });
+    fire();
+    assert.ok(await settledAt(() => panel.panel.webview.html.includes('Retitled'), true));
+    const freshBefore = reads.fresh;
+    await panel.handleMessage({ type: 'reload' });
+    assert.strictEqual(reads.fresh, freshBefore + 1, 'Reload reads fresh');
+  });
+
+  test('after a refused Merge, the re-render carries back the typed note, reason, rating and checkboxes', async () => {
+    const { panel } = openCounting(issue('bw-k4', READY));
+    await sleep(80);
+    await panel.handleMessage({ type: 'pageState', state: typed });
+    await panel.handleMessage({ type: 'merge', note: 'looks good' });
+    const html = panel.panel.webview.html;
+    const block = /<script type="application\/json" id="bw-page-state">(.*?)<\/script>/.exec(html);
+    assert.ok(block, 'the redraw embeds the restore state');
+    assert.deepStrictEqual(JSON.parse(block[1]), typed);
+    assert.ok(html.includes('vscode.setState') && html.includes('vscode.getState'), 'the page script saves and restores through setState');
+  });
+
+  test('a change event makes no backend show call beyond the snapshot read', async () => {
+    const { panel, reads, state, fire } = openCounting(issue('bw-k5', READY));
+    await sleep(80);
+    const fresh = reads.fresh;
+    const snap = reads.snapshot;
+    fire();
+    state.current = issue('bw-k5', { ...READY, title: 'Retitled' });
+    fire();
+    await sleep(80);
+    assert.strictEqual(reads.fresh, fresh, 'no fresh show on a change event');
+    assert.ok(reads.snapshot > snap, 'the snapshot was read');
+    assert.ok(panel.panel.webview.html.includes('Retitled'));
+  });
+});

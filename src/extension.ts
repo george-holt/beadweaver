@@ -1070,6 +1070,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       id,
       {
         backend: { show: (beadId) => requireRealBackend().show(beadId) },
+        // Change events fire on every store refresh: read them from the snapshot, not a fresh bd show (bw-mysd.1).
+        snapshot: { show: async (beadId) => (await getBackend()?.show(beadId)) ?? requireRealBackend().show(beadId) },
         actions,
         report: (message) => {
           void (message.startsWith('Not ') ? vscode.window.showWarningMessage(message) : vscode.window.showInformationMessage(message));

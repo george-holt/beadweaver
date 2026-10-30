@@ -9,6 +9,7 @@ import { formatDuration } from './dispatchGraphModel';
 import { PATH_ACTIONS_SCRIPT, PATH_ACTIONS_STYLE, pathActions } from './evidencePathHtml';
 import { esc, TOKEN_STYLE, ZOOM_SOURCE } from './html';
 import { usd } from './money';
+import { CHANGED_BANNER, PAGE_STATE_SCRIPT, PAGE_STATE_STYLE, PageState, pageStateBlock } from './pageState';
 
 /** One piece of demo media, already resolved to a webview-servable URI by the panel (fs access stays out of this pure module). */
 export interface DecisionDemoItem {
@@ -131,6 +132,7 @@ const STYLE = `
   .decision-options .rec { margin-left: 6px; }
   .media-path { margin: 0 0 8px; }
   ${PATH_ACTIONS_STYLE}
+  ${PAGE_STATE_STYLE}
 `;
 
 const section = (title: string, inner: string): string => `<h2>${esc(title)}</h2>\n${inner}`;
@@ -466,7 +468,11 @@ ${why}${unanswered}${discuss}${detail}
 const DECISION_SCRIPT = `
 document.querySelectorAll('[data-option]').forEach((b) => b.addEventListener('click', () => vscode.postMessage({ type: 'decisionPick', index: Number(b.getAttribute('data-option')) })));
 document.getElementById('btn-discuss')?.addEventListener('click', () => vscode.postMessage({ type: 'decisionDiscuss' }));
-document.querySelector('.decision-detail')?.addEventListener('toggle', (e) => { if (e.target.open) { vscode.postMessage({ type: 'decisionDetail' }); } });
+document.querySelector('.decision-detail')?.addEventListener('toggle', (e) => {
+  // A restore after a redraw (pageState.ts) opens it again: that is not the human opening it.
+  if (e.target.hasAttribute('data-restored')) { e.target.removeAttribute('data-restored'); return; }
+  if (e.target.open) { vscode.postMessage({ type: 'decisionDetail' }); }
+});
 `;
 
 function header(issue: Issue, kind: DecisionKind): string {
@@ -523,12 +529,13 @@ document.getElementById('btn-defer')?.addEventListener('click', () => vscode.pos
  * actions. Everything shown is bead-store data, so the page is untrusted: besides the button wiring,
  * it posts nothing and runs no script without a nonce.
  */
-export function renderDecisionPanel(state: DecisionPanelState, customerValue: string | undefined, nonce?: string): string {
+export function renderDecisionPanel(state: DecisionPanelState, customerValue: string | undefined, nonce?: string, restore?: PageState): string {
   const title = state.kind === 'message' ? 'Beadweaver Decision' : `${state.issue.id} ${state.issue.title}`;
   const content =
     state.kind === 'message'
       ? `<p class="muted">${esc(state.text)}</p>`
-      : `${header(state.issue, state.kind)}
+      : `${CHANGED_BANNER}
+${header(state.issue, state.kind)}
 ${state.kind === 'failed' && state.decision ? decisionSection(state.decision) : ''}
 ${customerValueSection(customerValue)}
 ${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
@@ -544,6 +551,6 @@ ${actionsSection(state.kind, criterionRows(state.issue).some((r) => r.review))}`
 <style>${STYLE}</style></head>
 <body>
 ${content}
-${nonce && state.kind !== 'message' ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FILE_LINK_SCRIPT}${PATH_ACTIONS_SCRIPT}${script(state.kind)}${EXPLAIN_SCRIPT}</script>` : ''}
+${nonce && state.kind !== 'message' ? `${pageStateBlock(restore)}<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FILE_LINK_SCRIPT}${PATH_ACTIONS_SCRIPT}${script(state.kind)}${EXPLAIN_SCRIPT}${PAGE_STATE_SCRIPT}</script>` : ''}
 </body></html>`;
 }
