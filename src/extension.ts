@@ -113,8 +113,9 @@ function watchBeads(source: SnapshotSource): vscode.Disposable {
   return folder ? watchBeadsFolder(folder.uri, () => source.requestRefresh()) : new vscode.Disposable(() => {});
 }
 
-/** The `beadweaver.*` settings the dispatcher reads, validated; read fresh each time so a change applies without a restart. */
-const prefs = () => readPreferences((key) => vscode.workspace.getConfiguration('beadweaver').get(key));
+/** The `beadweaver.*` settings the dispatcher reads, validated; read fresh each time so a change applies without a restart.
+ * Plus the project's verify commands, which a Verifying row names while its rerun runs (bw-xncg.5). */
+const prefs = () => ({ ...readPreferences((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), verifyCommands: verifyCommands() });
 
 /** `vscode.window` as the session registry's port. */
 const vscodeTerminalWindow: TerminalWindow<vscode.Terminal> = {

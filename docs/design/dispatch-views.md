@@ -861,6 +861,20 @@ word already say what state a bead is in. Instead:
   common case until bw-ajwn.2/.3 report and observe them) falls back to exactly the word described above,
   unchanged.
 
+  **What the system is doing, ahead of the phase (bw-xncg.5).** Two words win over the timeline entry, in the same
+  `currentPhaseWord`, so card, tree row and strip still read alike. A `verifying` bead reads verify's own current
+  step, `DispatchItem.verifyStep`: the latest `step` started at or after `handoff_at` (so a retried bead's earlier
+  verify never shows), worded "rebasing onto main", "running npm test" (the rerun names `beadweaver.lite.verifyCommands`,
+  carried on `DispatchPrefs.verifyCommands`; none configured reads "running the checks"), "checking the criteria", and
+  so on -- "Verifying · starting" before the first one. It carries no duration: the word is the step. An `in-session`
+  bead its session was sent back to reads what it is fixing, `DispatchItem.fixing`: "Working · fixing: conflict with
+  main (1 of 2)" (`merge_fix_count` of `beadweaver.lite.mergeFixRetries`; "tests failing on main" when the queue sent
+  back a failing rerun instead of a conflict) or "Working · fixing: failed check (1 of 2)" (`dispatch_retry_count` of
+  `beadweaver.lite.verifyRetries`). Neither counter is cleared when its fix lands, so the start stamp decides which one
+  this run is: a merge fix only when the queue's own `send-to-session` step brackets `dispatch_started_at` (both
+  send-backs stamp it; `retry.ts`), else a nonzero retry count (reset at every launch). A session waiting at its
+  prompt keeps its Waiting word. A pending human verb (bw-tjvp) still replaces either word while it is in flight.
+
   **Why snapshot-accurate, not a live ticking clock (bw-vczt.12).** Every duration is computed once, in `derive()`,
   from `DispatchSnapshot.now`; nothing re-renders the graph between snapshots just to age a number up. A ticking
   word would need either a webview timer (cost: a redraw tick never justified by anything else changing, on every

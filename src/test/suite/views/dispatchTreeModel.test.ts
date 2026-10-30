@@ -4,6 +4,7 @@ import { DispatchPrefs, deriveDispatch, SessionPresence, STATE_PRESENTATION, STA
 import { PendingActionEntry } from '../../../dispatch/pendingActions';
 import { activeBeadsBadge, allBeadNodes, commandCandidates, DEFAULT_ISSUE_FILTER, dependencyNodes, epicBeadNodes, epicBands, FilterableIssue, ISSUE_STATUSES, IssueFilter, issueFilterDescription, isIssueFilterActive, landedNode, matchesIssueFilter, noEpicBeadNodes, parseIssueFilter, PendingView, pickItem, queueNodes, SESSION_PILL_LABEL, statusOfState, waitingOnYouIds, workingNode } from '../../../views/dispatchTreeModel';
 import { activeBeadsNeedsYouChildren } from '../../../views/needsYouModel';
+import { cardLook } from '../../../views/dispatchGraphModel';
 import { bead, blocks, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -165,6 +166,83 @@ suite('dispatchTreeModel: current phase (bw-ajwn.6)', () => {
     const events = new Map([['bw-run', [phaseEvent('2026-10-09T23:56:00.000Z', 'green', { ac: 3, behavior: 2 })]]]);
     const m = deriveDispatch({ issues: syntheticIssues(), liveSessions: LIVE_SESSIONS, now: NOW, events }, PREFS);
     assert.strictEqual(workingNode(m).children.find((c) => c.id === 'bw-run')!.description, 'Green 3.2 · 4m · session live');
+  });
+});
+
+// bw-xncg.5: the row says what the system is doing -- verify's own current step, or what a sent-back session is fixing.
+suite('dispatchTreeModel: verify step word and fixing word (bw-xncg.5)', () => {
+  const at = (minsAgo: number): string => new Date(NOW - minsAgo * 60_000).toISOString();
+  const HANDOFF = { handoff_at: at(10) };
+  const verifying = (id: string) => bead(id, { status: 'in_progress', labels: ['dispatch-verifying'], metadata: HANDOFF });
+  const derive = (issues: ReturnType<typeof bead>[], events: Map<string, StoredEvent[]>, over: Partial<DispatchPrefs> = {}, live: ReadonlySet<string> = new Set()) =>
+    deriveDispatch({ issues, liveSessions: live, now: NOW, events }, { ...PREFS, verifyCommands: ['npm test'], ...over });
+  const word = (m: ReturnType<typeof deriveDispatch>, id: string) => allBeadNodes(m).find((n) => n.id === id)!.description.split(' · ').slice(0, 2).join(' · ');
+  const SESSION = 'c3b4cf45-0f89-4a74-a422-a4dc5a11dcac';
+
+  test('verify step word: a started rerun reads "Verifying · running npm test", the rerun command', () => {
+    const events = new Map([['bw-v', [stepEvent(at(9), 'handoff', 'started'), stepEvent(at(9), 'handoff', 'ended', { outcome: 'passed' }), stepEvent(at(8), 'rerun', 'started')]]]);
+    assert.strictEqual(word(derive([verifying('bw-v')], events), 'bw-v'), 'Verifying · running npm test');
+  });
+
+  test('verify step word: no step event since the handoff reads "Verifying · starting", even with an earlier verify\'s steps on record', () => {
+    const events = new Map([['bw-v', [stepEvent(at(30), 'rerun', 'started'), stepEvent(at(29), 'rerun', 'ended', { outcome: 'failed' }), phaseEvent(at(12), 'handoff')]]]);
+    assert.strictEqual(word(derive([verifying('bw-v')], events), 'bw-v'), 'Verifying · starting');
+    assert.strictEqual(word(derive([verifying('bw-w')], new Map()), 'bw-w'), 'Verifying · starting', 'no events at all for the bead');
+  });
+
+  test('verify step word: a started rebase reads "Verifying · rebasing onto main"', () => {
+    const events = new Map([['bw-v', [stepEvent(at(9), 'acceptance', 'started'), stepEvent(at(9), 'acceptance', 'ended', { outcome: 'passed' }), stepEvent(at(8), 'rebase', 'started')]]]);
+    assert.strictEqual(word(derive([verifying('bw-v')], events), 'bw-v'), 'Verifying · rebasing onto main');
+  });
+
+  test('verify step word: several rerun commands are all named; none configured reads "running the checks"', () => {
+    const events = new Map([['bw-v', [stepEvent(at(8), 'rerun', 'started')]]]);
+    assert.strictEqual(word(derive([verifying('bw-v')], events, { verifyCommands: ['npm run compile', 'npm test'] }), 'bw-v'), 'Verifying · running npm run compile, npm test');
+    assert.strictEqual(word(derive([verifying('bw-v')], events, { verifyCommands: [] }), 'bw-v'), 'Verifying · running the checks');
+  });
+
+  test('fixing word: a merge-queue conflict sent back reads "Working · fixing: conflict with main (1 of 2)"', () => {
+    const sentAt = at(5);
+    const issue = bead('bw-f', { status: 'in_progress', labels: ['dispatch-running'], metadata: { merge_fix_count: '1', dispatch_started_at: sentAt, dispatch_session: SESSION } });
+    const events = new Map([['bw-f', [
+      stepEvent(at(6), 'rebase', 'started'), stepEvent(at(6), 'rebase', 'ended', { outcome: 'failed' }),
+      { v: 1, at: at(6), kind: 'conflict', files: ['src/a.ts'] } as StoredEvent,
+      stepEvent(at(6), 'send-to-session', 'started'), stepEvent(at(4), 'send-to-session', 'ended', { outcome: 'passed' }),
+    ]]]);
+    assert.strictEqual(word(derive([issue], events, { mergeFixBudget: 2 }, new Set(['bw-f'])), 'bw-f'), 'Working · fixing: conflict with main (1 of 2)');
+  });
+
+  test('fixing word: a verify retry sent back reads "Working · fixing: failed check (1 of 2)"', () => {
+    const issue = bead('bw-f', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_retry_count: '1', dispatch_started_at: at(5), dispatch_session: SESSION } });
+    assert.strictEqual(word(derive([issue], new Map(), { retryBudget: 2 }, new Set(['bw-f'])), 'bw-f'), 'Working · fixing: failed check (1 of 2)');
+  });
+
+  test('fixing word: a merge fix from before this start (a later verify retry, or a fresh launch) does not count', () => {
+    const old = [stepEvent(at(30), 'send-to-session', 'started'), stepEvent(at(29), 'send-to-session', 'ended', { outcome: 'passed' })];
+    const retried = bead('bw-f', { status: 'in_progress', labels: ['dispatch-running'], metadata: { merge_fix_count: '1', dispatch_retry_count: '1', dispatch_started_at: at(5), dispatch_session: SESSION } });
+    assert.strictEqual(word(derive([retried], new Map([['bw-f', old]]), { retryBudget: 2 }, new Set(['bw-f'])), 'bw-f'), 'Working · fixing: failed check (1 of 2)');
+    const relaunched = bead('bw-f', { status: 'in_progress', labels: ['dispatch-running'], metadata: { merge_fix_count: '1', dispatch_retry_count: '0', dispatch_started_at: at(5), dispatch_session: SESSION } });
+    assert.strictEqual(allBeadNodes(derive([relaunched], new Map([['bw-f', old]]), {}, new Set(['bw-f']))).find((n) => n.id === 'bw-f')!.description, 'In session · live');
+  });
+
+  test('the graph card word matches the tree row word for the same bead', () => {
+    const v = verifying('bw-v');
+    const f = bead('bw-f', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_retry_count: '1', dispatch_started_at: at(5), dispatch_session: SESSION } });
+    const events = new Map([['bw-v', [stepEvent(at(8), 'rerun', 'started')]]]);
+    const m = derive([v, f], events, { retryBudget: 2 }, new Set(['bw-f']));
+    for (const id of ['bw-v', 'bw-f']) {
+      const item = m.items.find((i) => i.id === id)!;
+      const card = cardLook(item).word;
+      assert.ok(allBeadNodes(m).find((n) => n.id === id)!.description.startsWith(`${card} · `), `${id}: tree row starts with the card word "${card}"`);
+      assert.ok(workingNode(m).children.find((n) => n.id === id)!.description.startsWith(`${card} · `), `${id}: Active Beads row too`);
+    }
+  });
+
+  test('a pending-action word (bw-tjvp) still wins over the verify step word while a human verb is in flight', () => {
+    const events = new Map([['bw-v', [stepEvent(at(8), 'rerun', 'started')]]]);
+    const m = derive([verifying('bw-v')], events);
+    const pending: PendingView = { get: (id) => (id === 'bw-v' ? { action: 'merge', startedAt: 0 } : undefined), failureFor: () => undefined };
+    assert.match(allBeadNodes(m, pending).find((n) => n.id === 'bw-v')!.description, /^Merging…/);
   });
 });
 

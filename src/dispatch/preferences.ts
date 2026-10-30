@@ -72,6 +72,7 @@ export function readPreferences(read: SettingReader): Preferences {
     staleAfterDays: positiveInt(read('dispatch.staleAfterDays'), DEFAULT_STALE_AFTER_DAYS),
     waitAlertMinutes: positiveInt(read('dispatch.waitAlertMinutes'), DEFAULT_WAIT_ALERT_MINUTES),
     retryBudget: verifyRetries(read),
+    mergeFixBudget: mergeFixRetries(read),
     terminalLocation: location === 'editor' ? 'editor' : 'panel',
     pools: readPools(read, cap),
     capacityReserve: capacityReserve(read),

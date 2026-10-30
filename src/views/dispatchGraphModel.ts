@@ -5,7 +5,7 @@
  * page draws what this returns and derives nothing.
  */
 
-import { Attention, ClosedItem, CurrentPhase, DispatchItem, DispatchModel, DispatchState, Group, VisibleGroup, visibleGroupOf, WAITING_REASON_PRESENTATION, waitingWordOf } from '../dispatch/model/dispatch';
+import { Attention, ClosedItem, CurrentPhase, DispatchItem, Fixing, DispatchModel, DispatchState, Group, VisibleGroup, visibleGroupOf, WAITING_REASON_PRESENTATION, waitingWordOf } from '../dispatch/model/dispatch';
 import { stalledLive } from './beadContext';
 
 const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -400,8 +400,22 @@ function phaseWordText(p: CurrentPhase): string {
  * bare duration; an observed step (`verifying`/`merging`) is appended to the state's own word instead --
  * "Verifying: rerun · 1m" -- since that word is already system-set, not guessed, and the step only adds detail
  * to it. Any other pairing of state and entry kind (nothing reports one today) falls back to `bareWord` too.
+ *
+ * What the system is doing comes first (bw-xncg.5): a verifying bead reads its own verify step -- "Verifying · running
+ * npm test" -- whatever the timeline's current entry is, and a session sent back to work again reads what it is
+ * fixing and how much of that budget it has used -- "Working · fixing: conflict with main (1 of 2)" -- in place of
+ * its phase, unless it is waiting at its prompt (that word is the card's and the tree's own).
  */
-export function currentPhaseWord(i: Pick<DispatchItem, 'state' | 'currentPhase' | 'currentPhaseAgeMs'>, bareWord: string): string {
+export function currentPhaseWord(
+  i: Pick<DispatchItem, 'state' | 'currentPhase' | 'currentPhaseAgeMs'> & Partial<Pick<DispatchItem, 'verifyStep' | 'fixing' | 'waitingReason'>>,
+  bareWord: string,
+): string {
+  if (i.state === 'verifying' && i.verifyStep !== undefined) {
+    return `Verifying · ${i.verifyStep}`;
+  }
+  if (i.state === 'in-session' && i.fixing !== undefined && i.waitingReason === undefined) {
+    return `Working · fixing: ${FIXING_WORD[i.fixing.what]} (${i.fixing.attempt} of ${i.fixing.budget})`;
+  }
   const p = i.currentPhase;
   if (!p) {
     return bareWord;
@@ -419,6 +433,13 @@ export function currentPhaseWord(i: Pick<DispatchItem, 'state' | 'currentPhase' 
   }
   return bareWord;
 }
+
+/** `Fixing.what` as the row says it (bw-xncg.5). */
+const FIXING_WORD: Record<Fixing['what'], string> = {
+  conflict: 'conflict with main',
+  'main-tests': 'tests failing on main',
+  'failed-check': 'failed check',
+};
 
 /** A step's own duration (bw-ajwn.7), in seconds under a minute -- `formatDuration`'s floor-to-minutes would
  * otherwise read "0m" for a step that is usually done in seconds. One minute and over defers to it unchanged. */
@@ -451,7 +472,7 @@ export function cardLook(
     | 'currentPhase'
     | 'currentPhaseAgeMs'
   > &
-    Partial<Pick<DispatchItem, 'waitingReason'>>,
+    Partial<Pick<DispatchItem, 'waitingReason' | 'verifyStep' | 'fixing'>>,
 ): { icon: string; word: string } {
   if (i.mergedUnverified) {
     return { icon: 'warning', word: 'Merged, unverified' };

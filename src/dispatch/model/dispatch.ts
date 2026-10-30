@@ -39,6 +39,8 @@ import {
   META_DISPATCH_SESSION,
   META_DISPATCH_STARTED_AT,
   META_DISPATCH_WAIT_REASON,
+  META_HANDOFF_AT,
+  META_MERGE_FIX_COUNT,
   META_MERGED_UNVERIFIED,
   META_RETRY_COUNT,
   META_SESSION_LOG,
@@ -65,6 +67,10 @@ export interface DispatchPrefs {
   waitAlertMinutes?: number;
   /** `beadweaver.lite.verifyRetries` (the `m` in a Retry card's "n/m", bw-vczt.12): the budget `retryFailedVerify` checks against. Optional so every existing `DispatchPrefs` literal still compiles; `DEFAULT_RETRY_BUDGET` applies when unset. */
   retryBudget?: number;
+  /** `beadweaver.lite.mergeFixRetries` (the `m` in "fixing: conflict with main (n of m)", bw-xncg.5). Optional so every existing `DispatchPrefs` literal still compiles; `DEFAULT_MERGE_FIX_BUDGET` applies when unset. */
+  mergeFixBudget?: number;
+  /** `beadweaver.lite.verifyCommands`: what verify's rerun step runs, named in "Verifying · running npm test" (bw-xncg.5). Unset or empty: "running the checks". */
+  verifyCommands?: readonly string[];
   /**
    * `beadweaver.pools` (bw-hjrn.4, rule 4): resource pool name -> max concurrent beads, including the
    * implicit `sessions` entry (`preferences.ts`'s `readPools`). Optional so every existing `DispatchPrefs`
@@ -98,6 +104,9 @@ export const DEFAULT_WAIT_ALERT_MINUTES = 120;
 
 /** `beadweaver.lite.verifyRetries`'s own default (`preferences.ts`'s `DEFAULT_VERIFY_RETRIES`); kept here too since `DispatchPrefs.retryBudget` is optional. */
 export const DEFAULT_RETRY_BUDGET = 1;
+
+/** `beadweaver.lite.mergeFixRetries`'s own default (`preferences.ts`'s `DEFAULT_MERGE_FIX_RETRIES`); kept here too since `DispatchPrefs.mergeFixBudget` is optional. */
+export const DEFAULT_MERGE_FIX_BUDGET = 2;
 
 export interface DispatchSnapshot {
   /** Every bead including closed ones (`bd list --all`): closed beads feed the epics' done counts. */
@@ -662,6 +671,13 @@ export interface CurrentPhase {
   retry?: { attempt: number; cap: number };
 }
 
+/** `DispatchItem.fixing` (bw-xncg.5): what the sent-back session is fixing, and how much of that budget it has used. */
+export interface Fixing {
+  what: 'conflict' | 'main-tests' | 'failed-check';
+  attempt: number;
+  budget: number;
+}
+
 export interface DispatchItem {
   id: string;
   title: string;
@@ -831,6 +847,18 @@ export interface DispatchItem {
   currentPhase?: CurrentPhase;
   /** Milliseconds since `currentPhase`'s own `startedAt`, for its duration suffix ("Green 3.2 · 4m"). Snapshot-accurate like every other age on this type. Set only alongside `currentPhase`. */
   currentPhaseAgeMs?: number;
+  /**
+   * What verify is doing right now (bw-xncg.5), in words: "starting" before its first step since `handoff_at`, then the
+   * latest started step's own phrase ("rebasing onto main", "running npm test", …). Set only for `verifying`, and only
+   * when `snapshot.events` was read this pass -- a bead missing from it has no step yet, so "starting".
+   */
+  verifyStep?: string;
+  /**
+   * What a session sent back to work again is fixing (bw-xncg.5): a merge-queue integration failure (`merge_fix_count` of
+   * `mergeFixBudget`) when the queue's own `send-to-session` step brackets this start's `dispatch_started_at`, else a
+   * failed verify (`dispatch_retry_count` of `retryBudget`). Set only for `in-session`.
+   */
+  fixing?: Fixing;
   /** `dispatch_retry_count` (the `n` in a Retry card's "n/m"). Set only for `retrying`, and only when the metadata parses as a number. */
   retryCount?: number;
   /** `prefs.retryBudget` (the `m` in a Retry card's "n/m"), carried onto the item so `cardLook` stays a pure function of `DispatchItem`. Set only for `retrying`. */
@@ -1092,6 +1120,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const currentPhaseAgeMs = current ? Math.max(0, snapshot.now - Date.parse(current.startedAt)) : undefined;
     // bw-eptd.3: dispatch-waiting on a live session is the same signal, recorded on the bead by the reconciler (R8).
     const sessionWaiting = state === 'in-session' && ((snapshot.waitingSessions?.has(i.id) ?? false) || waitingReason !== undefined);
+    const verifyStep = state === 'verifying' && snapshot.events ? verifyStepOf(i.metadata, events ?? [], prefs.verifyCommands) : undefined;
+    const fixing = state === 'in-session' ? fixingOf(i.metadata, events ?? [], prefs) : undefined;
     return {
       id: i.id,
       title: i.title,
@@ -1144,6 +1174,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       ...(touchedAgeMs !== undefined ? { touchedAgeMs } : {}),
       ...(currentPhase !== undefined ? { currentPhase } : {}),
       ...(currentPhaseAgeMs !== undefined ? { currentPhaseAgeMs } : {}),
+      ...(verifyStep !== undefined ? { verifyStep } : {}),
+      ...(fixing !== undefined ? { fixing } : {}),
       ...(retryCount !== undefined ? { retryCount } : {}),
       ...(retryBudget !== undefined ? { retryBudget } : {}),
       gates,
@@ -1258,6 +1290,57 @@ function asNumber(v: unknown): number | undefined {
 }
 
 /** Milliseconds since an ISO metadata stamp; undefined when it is missing, unparsable, or in the future (bw-vczt.12). */
+/** Verify's own check names (`verify.ts`'s `runCheck` steps) as what the system is doing (bw-xncg.5); the rerun is worded from the commands. */
+const VERIFY_STEP_PHRASE: Readonly<Record<string, string>> = {
+  handoff: 'reading the handoff',
+  acceptance: 'checking the criteria',
+  rebase: 'rebasing onto main',
+  'test-integrity': 'checking test integrity',
+};
+
+/**
+ * `DispatchItem.verifyStep` (bw-xncg.5): the latest `step` started at or after `handoff_at` -- so an earlier verify's
+ * steps (a retried bead's) never show -- or "starting" when there is none yet. No usable `handoff_at`: every step counts.
+ */
+function verifyStepOf(meta: Issue['metadata'], events: readonly StoredEvent[], commands: readonly string[] | undefined): string {
+  const since = Date.parse(asText(meta?.[META_HANDOFF_AT]) ?? '');
+  const last = events.filter((e): e is StoredEvent & { kind: 'step' } => e.kind === 'step' && e.edge === 'started' && (Number.isNaN(since) || Date.parse(e.at) >= since)).pop();
+  if (!last) {
+    return 'starting';
+  }
+  if (last.step === 'rerun') {
+    return commands && commands.length > 0 ? `running ${commands.join(', ')}` : 'running the checks';
+  }
+  return VERIFY_STEP_PHRASE[last.step] ?? last.step;
+}
+
+/**
+ * `DispatchItem.fixing` (bw-xncg.5). Both send-backs (`retry.ts`) stamp a fresh `dispatch_started_at`, and both counters
+ * outlive their own send-back, so the stamp decides which one this start is: the merge queue's `send-to-session` step
+ * brackets its own stamp (started before `sendMergeFix`, ended passed after it). A conflict is the event the queue
+ * records just before that step; anything else it sends back is tests failing on main. Otherwise a nonzero
+ * `dispatch_retry_count` -- reset to 0 at every launch -- means a failed verify was sent back.
+ */
+function fixingOf(meta: Issue['metadata'], events: readonly StoredEvent[], prefs: DispatchPrefs): Fixing | undefined {
+  const startedAt = Date.parse(asText(meta?.[META_DISPATCH_STARTED_AT]) ?? '');
+  const mergeFixes = asNumber(meta?.[META_MERGE_FIX_COUNT]) ?? 0;
+  if (mergeFixes > 0 && !Number.isNaN(startedAt)) {
+    const isSend = (e: StoredEvent, edge: 'started' | 'ended'): boolean => e.kind === 'step' && e.step === 'send-to-session' && e.edge === edge;
+    let k = -1;
+    events.forEach((e, n) => {
+      if (isSend(e, 'started') && Date.parse(e.at) <= startedAt) {
+        k = n;
+      }
+    });
+    const sent = k >= 0 && events.slice(k + 1).some((e) => isSend(e, 'ended') && e.kind === 'step' && e.outcome === 'passed' && Date.parse(e.at) >= startedAt);
+    if (sent) {
+      return { what: events[k - 1]?.kind === 'conflict' ? 'conflict' : 'main-tests', attempt: mergeFixes, budget: prefs.mergeFixBudget ?? DEFAULT_MERGE_FIX_BUDGET };
+    }
+  }
+  const retries = asNumber(meta?.[META_RETRY_COUNT]) ?? 0;
+  return retries > 0 ? { what: 'failed-check', attempt: retries, budget: prefs.retryBudget ?? DEFAULT_RETRY_BUDGET } : undefined;
+}
+
 function ageMsOf(raw: unknown, now: number): number | undefined {
   const started = typeof raw === 'string' ? Date.parse(raw) : NaN;
   return Number.isNaN(started) ? undefined : Math.max(0, now - started);
