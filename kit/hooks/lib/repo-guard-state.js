@@ -21,7 +21,8 @@ const path = require('path');
 const { normalizePath } = require('./git-workspace');
 
 // BD_REPO_GUARD_STATE overrides the state file (tests), as BD_STORE_GUARD_STATE does for the store guard.
-const stateFile = () => process.env.BD_REPO_GUARD_STATE || path.join(__dirname, '..', 'state', 'repo-guard-confirmed.json');
+const { stateDir } = require('./kit-location');
+const stateFile = () => process.env.BD_REPO_GUARD_STATE || path.join(stateDir(path.join(__dirname, '..', 'state')), 'repo-guard-confirmed.json');
 
 function readState() {
   try {

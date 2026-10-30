@@ -28,22 +28,22 @@
           },
           {
             "type": "command",
-            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-close-guard",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/beadweaver/run.js\" bd-close-guard",
             "timeout": 15
           },
           {
             "type": "command",
-            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-create-guard",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/beadweaver/run.js\" bd-create-guard",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" process-kill-guard",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/beadweaver/run.js\" process-kill-guard",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" forbidden-actions-guard",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/beadweaver/run.js\" forbidden-actions-guard",
             "timeout": 15
           }
         ],
@@ -54,12 +54,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-repo-guard",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/beadweaver/run.js\" bd-repo-guard",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-decisions-guard",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/beadweaver/run.js\" bd-decisions-guard",
             "timeout": 10
           }
         ]
@@ -69,7 +69,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-store-guard",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/beadweaver/run.js\" bd-store-guard",
             "timeout": 10
           }
         ]
@@ -79,7 +79,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-claim-guard",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/beadweaver/run.js\" bd-claim-guard",
             "timeout": 10
           }
         ]
@@ -89,7 +89,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-no-progress-guard",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/beadweaver/run.js\" bd-no-progress-guard",
             "timeout": 1200
           }
         ]
@@ -104,7 +104,7 @@
           },
           {
             "type": "command",
-            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-session-recover",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/beadweaver/run.js\" bd-session-recover",
             "timeout": 15
           },
           {
@@ -122,7 +122,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-close-cleanup",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/beadweaver/run.js\" bd-close-cleanup",
             "timeout": 15
           }
         ]
@@ -132,7 +132,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-decisions-guard",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/beadweaver/run.js\" bd-decisions-guard",
             "timeout": 10
           }
         ]
@@ -142,7 +142,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-no-progress-guard",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/beadweaver/run.js\" bd-no-progress-guard",
             "timeout": 10
           }
         ]
@@ -154,12 +154,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-stop-guard",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/beadweaver/run.js\" bd-stop-guard",
             "timeout": 15
           },
           {
             "type": "command",
-            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-dolt-autopush",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/beadweaver/run.js\" bd-dolt-autopush",
             "timeout": 15
           }
         ]
@@ -171,7 +171,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/../.claude/kit/hooks/run.js\" bd-confirm-prompt",
+            "command": "node \"$(git -C \"$CLAUDE_PROJECT_DIR\" rev-parse --path-format=absolute --git-common-dir)/beadweaver/run.js\" bd-confirm-prompt",
             "timeout": 10
           }
         ]

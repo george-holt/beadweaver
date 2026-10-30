@@ -23,11 +23,14 @@
 
 const fs = require('fs');
 const path = require('path');
+const { materializedKitDir } = require('./kit-location');
 
 function readKitConfig(startDir) {
+  // bw-axzc.1: a materialized kit is main's committed copy, config included; no working tree is consulted.
+  const own = materializedKitDir();
   let dir = path.resolve(startDir || process.cwd());
   for (;;) {
-    const file = path.join(dir, '.claude', 'kit', 'config.json');
+    const file = own ? path.join(own, 'config.json') : path.join(dir, '.claude', 'kit', 'config.json');
     if (fs.existsSync(file)) {
       try {
         const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -37,7 +40,7 @@ function readKitConfig(startDir) {
       }
     }
     const parent = path.dirname(dir);
-    if (parent === dir) return {};
+    if (own || parent === dir) return {};
     dir = parent;
   }
 }

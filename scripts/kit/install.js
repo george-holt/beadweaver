@@ -7,7 +7,9 @@
  *
  * Copies kit/ into <repo>/.claude/kit/, kit/commands/* into <repo>/.claude/commands/ and kit/agents/*
  * into <repo>/.claude/agents/; merges the hook entries of kit/settings.fragment.json into
- * <repo>/.claude/settings.json (existing entries are kept, none is duplicated); ignores the runtime state
+ * <repo>/.claude/settings.json (existing entries are kept, none is duplicated; an entry that ran the old
+ * working-tree resolver is moved to the new one) and installs hooks/run.js as <git-common-dir>/beadweaver/run.js,
+ * the resolver those commands run from outside every working tree (bw-axzc.1); ignores the runtime state
  * directory in <repo>/.gitignore; writes .claude/kit/VERSION (the last git commit that touched the kit source). --check writes
  * nothing, names every drifted path and exits 1. Only <repo> is ever written; it does not commit there.
  */
@@ -88,6 +90,40 @@ function mergeHooks(settings, fragment) {
   return merged;
 }
 
+// bw-axzc.1: hook commands used to run the main checkout's working-tree resolver; they now run the one installed
+// outside every working tree. An entry in the old form is renamed in place (timeout and matcher kept), or dropped
+// when the new form is already there, so no installed settings.json keeps a branch-dependent guard.
+const RESOLVER = '/beadweaver/run.js"';
+const LEGACY_RESOLVER = '/../.claude/kit/hooks/run.js"';
+
+function migrateLegacyCommands(settings, fragment) {
+  const migrated = JSON.parse(JSON.stringify(settings));
+  for (const [event, groups] of Object.entries(fragment.hooks || {})) {
+    const existing = (migrated.hooks || {})[event];
+    if (!existing) continue;
+    const commands = groups.flatMap((g) => g.hooks.map((h) => h.command)).filter((c) => c.includes(RESOLVER));
+    for (const command of commands) {
+      const legacy = command.replace(RESOLVER, LEGACY_RESOLVER);
+      for (const group of existing) {
+        group.hooks = (group.hooks || []).filter((h) => {
+          if (h.command !== legacy) return true;
+          if (existing.some((x) => (x.hooks || []).some((e) => e.command === command))) return false;
+          h.command = command;
+          return true;
+        });
+      }
+    }
+    migrated.hooks[event] = existing.filter((g) => (g.hooks || []).length > 0);
+  }
+  return migrated;
+}
+
+/** <git-common-dir>/beadweaver/run.js of `repo`, or null when it is not a git checkout. */
+function resolverTarget(repo) {
+  const r = spawnSync('git', ['-C', repo, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' });
+  return r.status === 0 && r.stdout.trim() ? path.join(r.stdout.trim(), 'beadweaver', 'run.js') : null;
+}
+
 function hasGitignoreLine(repo) {
   const f = path.join(repo, '.gitignore');
   return fs.existsSync(f) && fs.readFileSync(f, 'utf8').split(/\r?\n/).includes(GITIGNORE_LINE);
@@ -110,12 +146,26 @@ function installKit(kitDir, repo, { check = false } = {}) {
 
   const settingsFile = path.join(repo, '.claude', 'settings.json');
   const current = readJson(settingsFile);
-  const merged = mergeHooks(current, fragment);
+  const merged = mergeHooks(migrateLegacyCommands(current, fragment), fragment);
   if (JSON.stringify(merged) !== JSON.stringify(current)) {
     drift.push('.claude/settings.json');
     if (!check) {
       fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
       fs.writeFileSync(settingsFile, `${JSON.stringify(merged, null, 2)}\n`);
+    }
+  }
+
+  // The resolver the hook commands run: outside every working tree, so no branch swaps it (bw-axzc.1).
+  const resolver = resolverTarget(repo);
+  const resolverSource = path.join(kitDir, 'hooks', 'run.js');
+  if (resolver && fs.existsSync(resolverSource)) {
+    const bytes = fs.readFileSync(resolverSource);
+    if (!(fs.existsSync(resolver) && fs.readFileSync(resolver).equals(bytes))) {
+      drift.push(path.relative(repo, resolver).split(path.sep).join('/'));
+      if (!check) {
+        fs.mkdirSync(path.dirname(resolver), { recursive: true });
+        fs.writeFileSync(resolver, bytes);
+      }
     }
   }
 
@@ -214,4 +264,4 @@ function main(argv) {
 }
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
-module.exports = { installKit, mergeHooks, plannedFiles, GITIGNORE_LINE };
+module.exports = { installKit, mergeHooks, migrateLegacyCommands, plannedFiles, GITIGNORE_LINE };

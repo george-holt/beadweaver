@@ -1,4 +1,4 @@
-import { execFile } from 'child_process';
+import { execFile, spawnSync } from 'child_process';
 import { randomInt } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -17,10 +17,51 @@ function randomBwId(): string {
   return `bw-${suffix}`;
 }
 
-/** Mirrors the kit's `readKitConfig`: unreadable or non-JSON means "not configured", never a thrown error. */
-function readIdFormat(root: string): string | null {
+/**
+ * Main's committed `.claude/kit/config.json` for the repo at `root` (the checked-out branch is the human's business,
+ * bw-axzc.1): its text, `null` when main exists and carries none, `undefined` when that cannot be told (not a git
+ * repo, no main branch, git not runnable), in which case the working-tree file is read instead.
+ */
+export type MainKitConfigReader = (root: string) => string | null | undefined;
+
+export const readMainKitConfig: MainKitConfigReader = (root) => {
   try {
-    const raw = fs.readFileSync(path.join(root, '.claude', 'kit', 'config.json'), 'utf8');
+    for (const branch of ['master', 'main']) {
+      const shown = spawnSync('git', ['-C', root, 'show', `refs/heads/${branch}:.claude/kit/config.json`], { encoding: 'utf8', windowsHide: true });
+      if (shown.status === 0) {
+        return shown.stdout;
+      }
+      const hasBranch = spawnSync('git', ['-C', root, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], { encoding: 'utf8', windowsHide: true });
+      if (hasBranch.status === 0) {
+        return null;
+      }
+    }
+  } catch {
+    // git is not runnable here: fall back to the working tree
+  }
+  return undefined;
+};
+
+/** The kit config text that governs `root`: main's, else the working-tree file; null when there is none. */
+function readKitConfigText(root: string, readMain: MainKitConfigReader): string | null {
+  const main = readMain(root);
+  if (main !== undefined) {
+    return main;
+  }
+  try {
+    return fs.readFileSync(path.join(root, '.claude', 'kit', 'config.json'), 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+/** Mirrors the kit's `readKitConfig`: unreadable or non-JSON means "not configured", never a thrown error. */
+function readIdFormat(root: string, readMain: MainKitConfigReader): string | null {
+  try {
+    const raw = readKitConfigText(root, readMain);
+    if (raw === null) {
+      return null;
+    }
     const parsed = JSON.parse(raw) as { idFormat?: unknown };
     return typeof parsed.idFormat === 'string' ? parsed.idFormat : null;
   } catch {
@@ -97,6 +138,7 @@ export class BdBackend implements IssueBackend {
     private readonly root: string,
     private readonly run: BdRunner,
     private readonly env?: EnvProvider,
+    private readonly readMainKit: MainKitConfigReader = readMainKitConfig,
   ) {}
 
   /** Every bead, closed included: callers that want only open ones already filter (dispatch.ts's `done` counts need the closed ones). */
@@ -197,7 +239,7 @@ export class BdBackend implements IssueBackend {
    * rename's fresh-read confirmation.
    */
   private async renameToConformantId(mintedId: string): Promise<string | null> {
-    if (readIdFormat(this.root) !== 'bw') {
+    if (readIdFormat(this.root, this.readMainKit) !== 'bw') {
       return null;
     }
     for (let attempt = 0; attempt < 20; attempt++) {

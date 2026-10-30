@@ -206,8 +206,9 @@ force-push, rewriting pushed history, changing visibility, publishing). As prose
 self-apply it. A global `PreToolUse` hook (`.claude/kit/hooks/forbidden-actions-guard.js`, `Bash|PowerShell`, runs with
 or without a claimed Bead) denies them, **only where the repo's kit config opts in** by naming the rules:
 `"forbiddenActions": ["force-push", "rewrite-pushed", "visibility", "publish"]` (each one opt-in, since they are one
-repo's policy, not the kit's -- bw-dtmc). The config is read from the **main checkout**, not the bead worktree, so a
-session cannot turn the guard off by editing its own worktree's copy.
+repo's policy, not the kit's -- bw-dtmc). The config is read from main's committed kit (the governing copy under
+`<git-common-dir>/beadweaver/`, bw-axzc.1), not a working tree, so a session cannot turn the guard off by editing its own
+worktree's copy, and a checked-out branch cannot change it.
 
 - **force-push**: `git push` with `--force`, `-f` (also in a bundle like `-uf`), `--force-with-lease[=...]`, `--mirror`,
   or a refspec starting with `+`; `git -C`/`-c` global options are skipped.
@@ -329,12 +330,18 @@ projects that don't run the Beadweaver kit. Tests: `node kit/test/test-no-progre
 
 #### Kit self-protection
 
-The guards run from the main checkout, not a bead worktree: each kit hook entry in `.claude/settings.json` goes through
-`hooks/run.js` (found via `git rev-parse --git-common-dir`), which executes the main checkout's copy. So an agent that
-edits the guard in its own worktree changes nothing that runs. `run.js` kills a hook still running after
-`BW_KIT_HOOK_TIMEOUT_MS` (default 1260 s, past the longest hook timeout in `settings.fragment.json`) and exits 1, and
-gives the git lookup 30 s, so a hung child never leaves the wrapper blocked for good (bw-tzrz). `bd-claim-guard.js` also denies Edit/Write under
-`.claude/kit/`, Edit/Write to `.claude/settings.json` that changes a kit hook group, and shell writes to either, unless
+The guards run from main's committed kit, never from a working tree (bw-axzc.1): each kit hook entry in
+`.claude/settings.json` runs `<git-common-dir>/beadweaver/run.js` (the installer puts `hooks/run.js` there), which
+extracts main's `.claude/kit` tree to `<git-common-dir>/beadweaver/kit/<tree id>/` the first time it runs after main moves
+and executes the hook from that copy; hook state (confirmations, no-progress, push debounce) lives in
+`<git-common-dir>/beadweaver/state/`, so it survives a kit change and a branch switch. A bead worktree's edit of the guard,
+or a `git checkout` of a branch with another kit (or none) in the main checkout, changes nothing that runs. `run.js` kills
+a hook still running after `BW_KIT_HOOK_TIMEOUT_MS` (default 1260 s, past the longest hook timeout in
+`settings.fragment.json`) and exits 1, and gives each git call and the extraction 30 s, so a hung child never leaves the
+wrapper blocked for good (bw-tzrz). That governing location is protected like the kit always was: `bd-claim-guard.js`
+denies Edit/Write and shell writes under `<git-common-dir>/beadweaver/` (the copy, the resolver and the state), the same
+under `.claude/kit/` (the installer's source and the wrappers an agent runs), and Edit/Write to `.claude/settings.json`
+that changes a kit hook group, unless
 the human confirmed for this session by typing `confirm kit edit` (see below). Updating the kit goes through the installer after that,
 and the installer is gated by the same confirmation: any `node .../scripts/kit/install.js <repo>` (with or without `--kit`)
 is a kit write, denied without it, except `--check`, which only reads (bw-dhay). Only the kit that governs the session is

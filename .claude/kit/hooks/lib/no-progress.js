@@ -31,13 +31,14 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { stateDir } = require('./kit-location');
 
 const GIVE_UP_MS = 30 * 60 * 1000;
 const DOUBLING_STEPS_MS = [2, 4, 8, 16, 32, 64, 128, 256, 512].map((s) => s * 1000);
 const DISTINCT_KEYS_MAX = 200; // bounds memory over a long session; evicted oldest-first (LRU)
 
 function stateFile() {
-  return process.env.BD_NO_PROGRESS_STATE || path.join(__dirname, '..', 'state', 'no-progress.json');
+  return process.env.BD_NO_PROGRESS_STATE || path.join(stateDir(path.join(__dirname, '..', 'state')), 'no-progress.json');
 }
 
 function readStore() {

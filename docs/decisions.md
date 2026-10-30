@@ -438,6 +438,16 @@ Each divergence is explained where the divergent thing is defined.
 **Revisit if.** `kit/test/test-kit-protection.js` finds a new bypass shape, or an already-installed repo's matcher drifts from `kit/settings.fragment.json` (filed as bw-pnpy).
 *Direction changed 2026-10-14 (bw-nqdy, "Tool and workpiece"): once guards load from the pinned tool install, an agent's edits to `kit/` change no running guard, and the typed confirmation is needed only to change the tool install itself. Until then this rule stands.*
 
+## Kit self-protection -- amendment (2026-10-30, bw-axzc)
+
+**Rule.** Every kit hook runs main's committed .claude/kit, materialized outside every working tree under <git-common-dir>/beadweaver/; no working tree, the main checkout's included, is the governing kit.
+**Why.** The main checkout's working tree follows the human's branch. On 2026-10-29, 22 of 24 local branches carried a kit different from main's, so a git checkout changed every session's guards, a branch without a hook disabled it silently (run.js exits 0), and a bead branch's agent-editable kit became governing the moment a human checked it out.
+**Rejected.** The main checkout's copy (branch-dependent, above). Plugin-only (manual sessions and repos without the extension load no plugin; bw-jhhv's stated limit). A detached worktree pinned at main (one more worktree to leak; 11 leaked today).
+**Kind.** one-way door
+**Applies to.** kit/hooks/run.js, kit/settings.fragment.json, scripts/kit/install.js, kit/hooks/bd-claim-guard.js.
+**Revisit if.** Manual sessions also load the shipped plugin, making a per-repo governing copy redundant.
+*Built in bw-axzc.1: the hook command in settings.json runs `<git-common-dir>/beadweaver/run.js` (installed there by the installer, since a command that points into a working tree stays branch-dependent); that resolver extracts main's `.claude/kit` tree to `beadweaver/kit/<tree id>/` on first use after main moves and runs the hook from it; hook state lives in `beadweaver/state/`, which a kit change does not reset. The working-tree `.claude/kit` stays protected from agent edits (it is the installer's source of record and holds the wrappers an agent runs), but no guard runs from it.*
+
 ## Tool and workpiece: the running Beadweaver is a pinned install; the repo is only what it works on (2026-10-14, bw-nqdy)
 
 *Flagged for human review: written by a standalone bead (bw-nqdy), not by `/plan-epic`.*

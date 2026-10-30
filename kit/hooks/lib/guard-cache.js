@@ -65,7 +65,9 @@ const path = require('path');
 const crypto = require('crypto');
 const { normalizePath } = require('./git-workspace');
 
-const STATE_DIR = path.join(__dirname, '..', 'state');
+const { stateDir } = require('./kit-location');
+
+const STATE_DIR = stateDir(path.join(__dirname, '..', 'state'));
 const CWD_TTL_MS = 30 * 60 * 1000; // structural (directory layout); long-lived
 const DATA_TTL_MS = 5 * 60 * 1000; // belt-and-braces cap for ownership/worktree data
 
@@ -75,7 +77,8 @@ const DATA_TTL_MS = 5 * 60 * 1000; // belt-and-braces cap for ownership/worktree
  * recovered from workspaceDir, which is the same physical directory regardless
  * of which checkout's copy of this module is asking. */
 function sharedStateDir(workspaceDir) {
-  return path.join(path.dirname(path.resolve(workspaceDir)), '.claude', 'kit', 'hooks', 'state');
+  // A materialized kit (bw-axzc.1) has one fixed state directory, whichever copy asks.
+  return stateDir(null) || path.join(path.dirname(path.resolve(workspaceDir)), '.claude', 'kit', 'hooks', 'state');
 }
 
 function hashKey(s) {

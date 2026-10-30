@@ -12,9 +12,10 @@
 
 const fs = require('fs');
 const path = require('path');
+const { stateDir } = require('./kit-location');
 
 function stateFile() {
-  return process.env.BD_EPIC_CLOSE_STATE || path.join(__dirname, '..', 'state', 'epic-close-confirmed.json');
+  return process.env.BD_EPIC_CLOSE_STATE || path.join(stateDir(path.join(__dirname, '..', 'state')), 'epic-close-confirmed.json');
 }
 
 function readState() {

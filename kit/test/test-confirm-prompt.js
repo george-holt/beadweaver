@@ -133,13 +133,13 @@ try {
     assert.ok(!JSON.stringify(out).includes('"decision"'), 'the hook must never block the prompt');
   });
 
-  record('9: the hook is registered under UserPromptSubmit through the main-checkout resolver', () => {
+  record('9: the hook is registered under UserPromptSubmit through the resolver outside the working tree', () => {
     const fragment = JSON.parse(fs.readFileSync(FRAGMENT, 'utf8'));
     const groups = fragment.hooks.UserPromptSubmit;
     assert.ok(groups && groups.length > 0, 'no UserPromptSubmit group');
     const cmd = groups.flatMap((g) => g.hooks.map((h) => h.command)).find((c) => /bd-confirm-prompt/.test(c));
     assert.ok(cmd, 'bd-confirm-prompt not registered');
-    assert.ok(/git-common-dir/.test(cmd) && /hooks\/run\.js/.test(cmd), cmd);
+    assert.ok(/git-common-dir/.test(cmd) && /beadweaver\/run\.js/.test(cmd), cmd);
   });
 
   record('10: every denial that names a confirm script also names the phrase to type', () => {

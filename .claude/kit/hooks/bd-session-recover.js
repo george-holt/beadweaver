@@ -30,6 +30,9 @@ const path = require('path');
 const crypto = require('crypto');
 const { checkWorkspace, ownedIssues, readStdinJson, getSessionId, runBd } = require('./lib/bd-common');
 const { getRepoRoot, branchExists } = require('./lib/git-workspace');
+const { stateDir } = require('./lib/kit-location');
+
+const STATE_DIR = stateDir(path.join(__dirname, 'state'));
 const {
   classifyStoreError,
   databaseCheck,
@@ -66,7 +69,7 @@ function checkDoltPushState(cwd) {
   const key = crypto.createHash('sha1').update(workspace.toLowerCase()).digest('hex').slice(0, 16);
   let state;
   try {
-    state = JSON.parse(fs.readFileSync(path.join(__dirname, 'state', `dolt-push-${key}.json`), 'utf8'));
+    state = JSON.parse(fs.readFileSync(path.join(STATE_DIR, `dolt-push-${key}.json`), 'utf8'));
   } catch {
     return null; // never pushed from here yet, or unreadable -- nothing to claim
   }
@@ -158,7 +161,7 @@ function checkDatabasePresent(cwd) {
   }
   if (!empty) return null;
   const key = crypto.createHash('sha1').update(beadsDir.toLowerCase()).digest('hex').slice(0, 16);
-  return emptyStoreWarning(empty, preserveExport(beadsDir, path.join(__dirname, 'state', `dolt-logs-${key}`)));
+  return emptyStoreWarning(empty, preserveExport(beadsDir, path.join(STATE_DIR, `dolt-logs-${key}`)));
 }
 
 /*
@@ -171,7 +174,7 @@ function keepWorkspaceServerLog(cwd) {
     const workspace = runBd(['where', '-C', cwd]).out.split(/\r?\n/)[0].trim();
     if (!workspace) return;
     const key = crypto.createHash('sha1').update(workspace.toLowerCase()).digest('hex').slice(0, 16);
-    keepServerLog(path.join(workspace, 'dolt-server.log'), path.join(__dirname, 'state', `dolt-logs-${key}`));
+    keepServerLog(path.join(workspace, 'dolt-server.log'), path.join(STATE_DIR, `dolt-logs-${key}`));
   } catch {
     /* best effort: archiving never blocks a session start */
   }

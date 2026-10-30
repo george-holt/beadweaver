@@ -44,10 +44,11 @@ const path = require('path');
 const crypto = require('crypto');
 const { checkWorkspace, readStdinJson, runBd } = require('./lib/bd-common');
 const { keepServerLog } = require('./lib/store-health');
+const { stateDir } = require('./lib/kit-location');
 
 const DEBOUNCE_MS = 15 * 60 * 1000;
 const PUSH_TIMEOUT_MS = 10 * 60 * 1000;
-const STATE_DIR = path.join(__dirname, 'state');
+const STATE_DIR = stateDir(path.join(__dirname, 'state'));
 
 /* The .beads directory bd resolves for cwd, or null if it can't be read. */
 function resolveWorkspace(cwd) {

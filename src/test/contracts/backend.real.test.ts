@@ -58,6 +58,9 @@ suite('Backend contract: create with kit idFormat "bw" (real bd, bw-yzwf.8)', fu
     if (idFormat !== undefined) {
       fs.mkdirSync(path.join(dir, '.claude', 'kit'), { recursive: true });
       fs.writeFileSync(path.join(dir, '.claude', 'kit', 'config.json'), JSON.stringify({ idFormat }));
+      // The extension reads main's COMMITTED kit config, not the working tree's (bw-axzc.1).
+      execFileSync('git', ['add', '.claude'], opts);
+      execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=t', 'commit', '-q', '-m', 'kit-config'], opts);
     }
     return dir;
   }

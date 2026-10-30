@@ -270,10 +270,47 @@ test('the real kit fragment only references hook scripts that exist in kit/hooks
   const cmds = Object.values(fragment.hooks).flatMap(commandsIn);
   assert.ok(cmds.length >= 9, `expected the kit's hook entries, got ${cmds.length}`);
   for (const c of cmds) {
-    const m = /\.claude\/kit\/(hooks\/[\w./-]+\.js)"/.exec(c);
-    assert.ok(m, `command does not point into .claude/kit/hooks: ${c}`);
-    assert.ok(fs.existsSync(path.join(kit, m[1])), `missing ${m[1]}`);
+    // bw-axzc.1: every command runs the resolver installed outside the working tree, naming the hook it resolves.
+    const m = /--git-common-dir\)\/beadweaver\/run\.js" ([\w-]+)$/.exec(c);
+    assert.ok(m, `command does not run <git-common-dir>/beadweaver/run.js: ${c}`);
+    assert.ok(fs.existsSync(path.join(kit, 'hooks', `${m[1]}.js`)), `missing hooks/${m[1]}.js`);
   }
+});
+
+test('bw-axzc.1: the installer puts the resolver at <git-common-dir>/beadweaver/run.js; --check reports it missing', () => {
+  const kit = makeKit();
+  write(kit, 'hooks/run.js', '// resolver\n');
+  const repo = makeRepo();
+  assert.strictEqual(spawnSync('git', ['-C', repo, 'init', '-q'], { encoding: 'utf8' }).status, 0);
+  const target = path.join(repo, '.git', 'beadweaver', 'run.js');
+  const check = run(kit, repo, '--check');
+  assert.match(check.stdout, /drift: \.git[\\/]beadweaver[\\/]run\.js/);
+  assert.ok(!fs.existsSync(target), '--check must not write');
+  assert.strictEqual(run(kit, repo).status, 0);
+  assert.strictEqual(fs.readFileSync(target, 'utf8'), '// resolver\n');
+  write(kit, 'hooks/run.js', '// resolver v2\n');
+  assert.strictEqual(run(kit, repo).status, 0);
+  assert.strictEqual(fs.readFileSync(target, 'utf8'), '// resolver v2\n', 'a newer resolver replaces the installed one');
+});
+
+test('bw-axzc.1: a hook command that ran the old working-tree resolver is moved to the new one, timeout kept, never duplicated', () => {
+  const kit = makeKit();
+  const cmd = (resolver, hook) =>
+    `node "$(git -C "$CLAUDE_PROJECT_DIR" rev-parse --path-format=absolute --git-common-dir)${resolver}" ${hook}`;
+  const oldCmd = cmd('/../.claude/kit/hooks/run.js', 'bd-claim-guard');
+  const newCmd = cmd('/beadweaver/run.js', 'bd-claim-guard');
+  write(kit, 'settings.fragment.json', JSON.stringify({
+    hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: newCmd, timeout: 10 }] }] },
+  }));
+  const repo = makeRepo();
+  write(repo, '.claude/settings.json', JSON.stringify({
+    hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: oldCmd, timeout: 77 }] }] },
+  }));
+  assert.notStrictEqual(run(kit, repo, '--check').status, 0, 'the old form is drift');
+  assert.strictEqual(run(kit, repo).status, 0);
+  const hooks = settingsOf(repo).hooks.PreToolUse.flatMap((g) => g.hooks);
+  assert.deepStrictEqual(hooks, [{ type: 'command', command: newCmd, timeout: 77 }]);
+  assert.strictEqual(run(kit, repo, '--check').status, 0);
 });
 
 test('bw-rcxh.11: a kit hook under an old matcher is moved to the fragment matcher; --check reports it; non-kit groups are untouched', () => {

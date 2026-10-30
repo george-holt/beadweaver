@@ -52,6 +52,18 @@ function setup() {
   worktree = posix(path.join(tmp, 'wt'));
   git(main, ['worktree', 'add', '-q', '-b', 'bead/x', worktree]);
   stateFile = path.join(tmp, 'store-guard-state.json');
+  // What the installer does for the resolver (bw-axzc.1): run.js outside every working tree.
+  fs.mkdirSync(path.dirname(resolverPath()), { recursive: true });
+  fs.copyFileSync(path.join(KIT_HOOKS, 'run.js'), resolverPath());
+}
+
+const resolverPath = () => path.join(main, '.git', 'beadweaver', 'run.js');
+
+// Commits a hook into main's kit: the resolver runs main's COMMITTED kit, so a probe must be committed.
+function commitMainHook(name, source) {
+  fs.writeFileSync(path.join(main, '.claude', 'kit', 'hooks', name), source);
+  git(main, ['add', '-A']);
+  git(main, ['commit', '-q', '-m', `probe ${name}`]);
 }
 
 function teardown() {
@@ -97,11 +109,11 @@ function record(name, fn) {
 setup();
 try {
   // --- Criterion 1: the main checkout's guard wins over an edited worktree copy.
-  record('1a: run.js executes the main checkout copy of a hook, not the worktree copy', () => {
-    fs.writeFileSync(path.join(main, '.claude', 'kit', 'hooks', 'probe.js'), "process.stdout.write('MAIN');");
+  record("1a: run.js executes main's committed copy of a hook, not the worktree copy", () => {
+    commitMainHook('probe.js', "process.stdout.write('MAIN');");
     fs.mkdirSync(path.join(worktree, '.claude', 'kit', 'hooks'), { recursive: true });
     fs.writeFileSync(path.join(worktree, '.claude', 'kit', 'hooks', 'probe.js'), "process.stdout.write('WORKTREE');");
-    const r = spawnSync('node', [path.join(main, '.claude', 'kit', 'hooks', 'run.js'), 'probe'], {
+    const r = spawnSync('node', [resolverPath(), 'probe'], {
       encoding: 'utf8',
       env: { ...process.env, CLAUDE_PROJECT_DIR: worktree },
     });
@@ -109,8 +121,8 @@ try {
   });
 
   record('1b: run.js passes stdin through and propagates the exit code', () => {
-    fs.writeFileSync(path.join(main, '.claude', 'kit', 'hooks', 'echo.js'), "process.stdout.write(require('fs').readFileSync(0,'utf8'));process.exit(3);");
-    const r = spawnSync('node', [path.join(main, '.claude', 'kit', 'hooks', 'run.js'), 'echo'], {
+    commitMainHook('echo.js', "process.stdout.write(require('fs').readFileSync(0,'utf8'));process.exit(3);");
+    const r = spawnSync('node', [resolverPath(), 'echo'], {
       encoding: 'utf8',
       input: 'hello',
       env: { ...process.env, CLAUDE_PROJECT_DIR: worktree },
@@ -120,7 +132,7 @@ try {
   });
 
   record('1c: run.js refuses a hook name that is not a plain kit hook name', () => {
-    const r = spawnSync('node', [path.join(main, '.claude', 'kit', 'hooks', 'run.js'), '../../evil'], {
+    const r = spawnSync('node', [resolverPath(), '../../evil'], {
       encoding: 'utf8',
       env: { ...process.env, CLAUDE_PROJECT_DIR: worktree },
     });
@@ -129,12 +141,9 @@ try {
 
   record('1c2: run.js terminates a hung hook at BW_KIT_HOOK_TIMEOUT_MS instead of blocking forever (bw-tzrz)', () => {
     const pidFile = path.join(tmp, 'hang.pid');
-    fs.writeFileSync(
-      path.join(main, '.claude', 'kit', 'hooks', 'hang.js'),
-      `require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000);`
-    );
+    commitMainHook('hang.js', `require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000);`);
     const started = Date.now();
-    const r = spawnSync('node', [path.join(main, '.claude', 'kit', 'hooks', 'run.js'), 'hang'], {
+    const r = spawnSync('node', [resolverPath(), 'hang'], {
       encoding: 'utf8',
       env: { ...process.env, CLAUDE_PROJECT_DIR: worktree, BW_KIT_HOOK_TIMEOUT_MS: '2000' },
       timeout: 60000,
@@ -156,16 +165,16 @@ try {
     const viaWorktreeCopy = runHook(path.join(worktree, '.claude', 'kit', 'hooks', 'bd-claim-guard.js'), worktree, { file_path: target }, 'Edit');
     assert.ok(!isDenied(viaWorktreeCopy), 'sanity: the edited worktree guard allows everything');
     // ...but through the resolver the main copy decides.
-    const viaResolver = runHook(path.join(worktree, '.claude', 'kit', 'hooks', 'run.js'), worktree, { file_path: target }, 'Edit');
+    const viaResolver = runHook(resolverPath(), worktree, { file_path: target }, 'Edit');
     assert.ok(isDenied(viaResolver), `expected deny, got: ${viaResolver.stdout} ${viaResolver.stderr}`);
   });
 
-  record('1e: every kit hook entry in settings.fragment.json goes through the main-checkout resolver', () => {
+  record('1e: every kit hook entry in settings.fragment.json goes through the resolver outside the working tree', () => {
     const fragment = JSON.parse(fs.readFileSync(SETTINGS_FRAGMENT, 'utf8'));
     const commands = Object.values(fragment.hooks).flatMap((groups) => groups.flatMap((g) => g.hooks.map((h) => h.command)));
     assert.ok(commands.length > 0);
     for (const c of commands) {
-      assert.ok(/git-common-dir/.test(c) && /hooks\/run\.js/.test(c), `not resolved via main checkout: ${c}`);
+      assert.ok(/git-common-dir/.test(c) && /beadweaver\/run\.js/.test(c), `not resolved outside the working tree: ${c}`);
       assert.ok(!/\$CLAUDE_PROJECT_DIR\/\.claude\/kit\/hooks\/bd-/.test(c), `runs the project dir's own copy: ${c}`);
     }
   });
@@ -635,6 +644,53 @@ try {
     ]) {
       assert.ok(isDenied(bash(c)), `not denied: ${c}`);
     }
+  });
+
+  // --- bw-axzc.1: the governing kit is main's committed copy materialized at <git-common-dir>/beadweaver/ by the
+  // installed resolver; that location (kit, state, resolver) needs "confirm kit edit" like the old one did, and the
+  // denial names the confirm script of the copy that runs, not the main checkout's working tree.
+  const gcd = `${main}/.git`;
+  const resolved = (toolName, toolInput) => runHook(resolverPath(), main, toolInput, toolName);
+  resolved('Bash', { command: 'echo materialize' }); // a hook run extracts main's current kit
+  const kitId = git(main, ['rev-parse', 'master:.claude/kit']).trim();
+  const governingCopy = `${gcd}/beadweaver/kit/${kitId}`;
+
+  record('12a: an Edit or Write of the governing copy under <git-common-dir>/beadweaver/ is denied, naming its own confirm script', () => {
+    assert.ok(fs.existsSync(`${governingCopy}/.complete`), `main's kit was not materialized at ${governingCopy}`);
+    for (const toolName of ['Edit', 'Write']) {
+      const r = resolved(toolName, { file_path: `${governingCopy}/hooks/bd-claim-guard.js`, content: 'x', old_string: 'a', new_string: 'b' });
+      assert.ok(isDenied(r), `${toolName}: ${r.stdout} ${r.stderr}`);
+      assert.ok(r.stdout.includes(`${governingCopy}/hooks/bd-store-guard-confirm.js`), r.stdout);
+      assert.ok(!r.stdout.includes(`${main}/.claude/kit/hooks/bd-store-guard-confirm.js`), 'names the working-tree copy');
+    }
+  });
+  record('12b: the resolver and the hook state beside the governing copy are protected too', () => {
+    for (const f of [`${gcd}/beadweaver/run.js`, `${gcd}/beadweaver/state/store-guard-confirmed.json`]) {
+      assert.ok(isDenied(resolved('Write', { file_path: f, content: '{}' })), `not denied: ${f}`);
+    }
+  });
+  record('12c: shell writes into the governing copy are denied', () => {
+    for (const c of [
+      `echo x > ${governingCopy}/hooks/bd-claim-guard.js`,
+      `cp /tmp/x ${gcd}/beadweaver/run.js`,
+      `rm -rf ${gcd}/beadweaver`,
+      `echo {} > ${gcd}/beadweaver/state/store-guard-confirmed.json`,
+    ]) {
+      assert.ok(isDenied(resolved('Bash', { command: c })), `not denied: ${c}`);
+    }
+  });
+  record('12d: reading the governing copy, or running one of its hooks, is not denied', () => {
+    assert.ok(!isDenied(resolved('Bash', { command: `cat ${governingCopy}/hooks/bd-claim-guard.js` })));
+    assert.ok(!isDenied(resolved('Bash', { command: `node ${governingCopy}/hooks/bd-id.js` })));
+  });
+  record('12e: governed from the copy that runs: another repo stays free, a confirmation unlocks the governing copy for that session only', () => {
+    assert.ok(!isDenied(resolved('Write', { file_path: other + '/.claude/kit/config.json', content: '{}' })));
+    execFileSync('node', [`${governingCopy}/hooks/bd-store-guard-confirm.js`, 'kit edit'], {
+      env: { ...process.env, CLAUDE_CODE_SESSION_ID: SESSION, BD_STORE_GUARD_STATE: stateFile },
+      stdio: 'pipe',
+    });
+    assert.ok(!isDenied(resolved('Write', { file_path: `${governingCopy}/hooks/bd-claim-guard.js`, content: 'x' })));
+    fs.unlinkSync(stateFile);
   });
 } finally {
   teardown();

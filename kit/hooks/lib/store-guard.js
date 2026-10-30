@@ -48,6 +48,7 @@ const fs = require('fs');
 const { repoRootOrNull, normalizePath, isPathInside } = require('./git-workspace');
 const { readKitConfig, storeGuardConfig } = require('./kit-config');
 const { splitCommandText, parseCommand } = require('./shell');
+const { materializedRepoRoot } = require('./kit-location');
 
 const SHELL_WRAPPER = /^(?:\S*[\\/])?(?:bash|sh|zsh|pwsh|powershell|cmd)(?:\.exe)?\s+(?:-\S+\s+)*(?:-\w*c|-Command|\/c)\s+(.+)$/i;
 const EVALUATOR = /^(?:eval|iex|invoke-expression)\s+(.+)$/i;
@@ -79,7 +80,8 @@ const STORE_DIR_TARGET = /\.beads(?=\s|$|['"])/i;
 // guarantee), so repoRootOrNull(__dirname) names the one repo it protects.
 // Memoized: it shells out to git, and the guard runs on every tool call.
 let governingRootMemo;
-const governingRoot = () => (governingRootMemo === undefined ? (governingRootMemo = repoRootOrNull(__dirname)) : governingRootMemo);
+const governingRoot = () =>
+  governingRootMemo === undefined ? (governingRootMemo = materializedRepoRoot() || repoRootOrNull(__dirname)) : governingRootMemo;
 
 /* storeGuard.additionalProtectedRoots from this repo's own config.json (bw-wxbb),
  * read from the governing root -- not from whatever directory is being judged,

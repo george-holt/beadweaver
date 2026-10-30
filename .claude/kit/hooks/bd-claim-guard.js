@@ -158,6 +158,7 @@ const {
   isPathInside,
 } = require('./lib/git-workspace');
 const guardCache = require('./lib/guard-cache');
+const { materializedRepoRoot } = require('./lib/kit-location');
 const fs = require('fs');
 const storeGuardState = require('./lib/store-guard-state');
 const { parseCommand, splitCommandText } = require('./lib/shell');
@@ -418,16 +419,19 @@ function deny(reason, rule) {
 
 // Kit self-protection (bw-rcxh.3). The confirmation is a store-guard-state label, so it is scoped to
 // one session; bd-store-guard-confirm.js records it and, because the state file lives beside the
-// running copy of the hooks, must be the MAIN checkout's copy (the one run.js executes).
+// running copy of the hooks, must be the governing copy (the one run.js executes, bw-axzc.1).
 const KIT_LABEL = 'kit edit';
-const KIT_PATH = /\/\.claude\/kit(\/|$)/i;
+// bw-axzc.1: the governing copy is <git-common-dir>/beadweaver/ (resolver, materialized kit, hook state);
+// .claude/kit in a working tree stays protected as well, as the installer's source of record and the wrappers
+// (bd-claim.js, ...) an agent runs.
+const KIT_PATH = /\/\.claude\/kit(\/|$)|\/\.git\/beadweaver(\/|$)/i;
 const SETTINGS_PATH = /\/\.claude\/settings\.json$/i;
-const KIT_SHELL_TARGET = /\.claude[\\/](kit\b|settings\.json\b)/i;
-const KIT_COMMAND = /\.claude\/kit\//;
+const KIT_SHELL_TARGET = /\.claude[\\/](kit\b|settings\.json\b)|\.git[\\/]beadweaver\b/i;
+const KIT_COMMAND = /\.claude\/kit\/|\/beadweaver\/run\.js/;
 
 /*
- * bw-rcxh.9: only the kit that GOVERNS this session is protected. The guard that runs is the main checkout's
- * copy (hooks/run.js), so the repo this script lives in -- not anything in the tool input -- says whose kit is
+ * bw-rcxh.9: only the kit that GOVERNS this session is protected. The guard that runs is main's committed copy,
+ * materialized by hooks/run.js (bw-axzc.1), so the repo this script lives in -- not anything in the tool input -- says whose kit is
  * running; another repo's .claude/kit and .claude/settings.json are ordinary files to this session (its guards
  * do not run here), and gating them only produced a confirmation the auto-mode classifier rightly refuses to let
  * an agent give itself. Governed = a path in that repo's main checkout or any of its worktrees. A path outside
@@ -435,7 +439,9 @@ const KIT_COMMAND = /\.claude\/kit\//;
  */
 let governingRootMemo;
 // Lazy: it shells out to git, and the guard runs on every tool call; only kit-path checks need it.
-const governingRoot = () => (governingRootMemo === undefined ? (governingRootMemo = repoRootOrNull(__dirname)) : governingRootMemo);
+// bw-axzc.1: the materialized kit (<git-common-dir>/beadweaver/kit/<id>/) names its repo by where it sits.
+const governingRoot = () =>
+  governingRootMemo === undefined ? (governingRootMemo = materializedRepoRoot() || repoRootOrNull(__dirname)) : governingRootMemo;
 
 function governsPath(rawPath, cwd) {
   const governing = governingRoot();
@@ -594,12 +600,13 @@ function changesKitHooks(input, filePath) {
 function denyKitEdit(input, dir, what) {
   const sessionId = getSessionId(input);
   if (sessionId && storeGuardState.isConfirmed(sessionId, KIT_LABEL)) return;
-  const root = governingRoot() || repoRootOrNull(dir) || dir;
+  // The confirm script of the copy that is running: the materialized governing kit, else this hooks directory.
+  const confirmScript = path.join(__dirname, 'bd-store-guard-confirm.js').replace(/\\/g, '/');
   deny(
     `Denied: ${what}. The kit's guards constrain this session, so changing them needs the human's explicit yes, ` +
       `once per session. Ask the human. If they say yes, they confirm by typing this as a chat message on its own: confirm ${KIT_LABEL} ` +
-      `(the kit records it; you do not). Or they run node ${root}/.claude/kit/hooks/bd-store-guard-confirm.js "${KIT_LABEL}" with the ! prefix, ` +
-      `from the main checkout's copy, the one run.js executes. Never run a confirm script yourself. Then retry. ` +
+      `(the kit records it; you do not). Or they run node ${confirmScript} "${KIT_LABEL}" with the ! prefix, ` +
+      `the governing copy run.js executes. Never run a confirm script yourself. Then retry. ` +
       `A kit update goes through the installer after that confirmation.`,
     'kit-edit'
   );

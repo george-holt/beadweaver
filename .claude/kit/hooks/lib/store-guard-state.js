@@ -13,9 +13,10 @@
 
 const fs = require('fs');
 const path = require('path');
+const { stateDir } = require('./kit-location');
 
 function stateFile() {
-  return process.env.BD_STORE_GUARD_STATE || path.join(__dirname, '..', 'state', 'store-guard-confirmed.json');
+  return process.env.BD_STORE_GUARD_STATE || path.join(stateDir(path.join(__dirname, '..', 'state')), 'store-guard-confirmed.json');
 }
 
 function readState() {
