@@ -15,7 +15,9 @@
   --mut: var(--vscode-descriptionForeground);
   --bd: var(--vscode-panel-border);
   --bd2: var(--vscode-widget-border);
-  --edge: var(--vscode-editorIndentGuide-background);
+  /* Connection lines and group borders (bw-tzap.3): foreground-derived, so they clear 3:1 (WCAG 1.4.11) against both the
+     sidebar-coloured Graph canvas and the editor-coloured Dependencies canvas in every theme; a lit line is --fg itself. */
+  --edge: color-mix(in srgb, var(--vscode-foreground) 70%, transparent);
   --blue: var(--vscode-charts-blue);
   /* The age stamp's "now" look (bw-jzjz.2): bold blue text needs more contrast than the border/tint uses of --blue. */
   --blue-light: color-mix(in srgb, var(--blue) 65%, var(--fg) 35%);
@@ -1169,7 +1171,8 @@ main.graph {
 /* An epic's box on the Graph view's canvas (bw-pter), the same dashed box as the Dependencies view's beads level. */
 .lane {
   position: absolute;
-  border: 1px dashed var(--bd2);
+  /* 2px: this canvas is drawn at GRAPH_SCALE 2 and shown scaled down to fit, where a 1px dashed border thins to a hairline. */
+  border: 2px dashed var(--edge);
   border-radius: var(--r-card);
 }
 

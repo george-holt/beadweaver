@@ -14,7 +14,7 @@
   --mut: var(--vscode-descriptionForeground);
   --bd: var(--vscode-panel-border);
   --bd2: var(--vscode-widget-border);
-  --edge: var(--vscode-editorIndentGuide-background);
+  --edge: color-mix(in srgb, var(--vscode-foreground) 70%, transparent); /* see dispatch.css (bw-tzap.3) */
   --blue: var(--vscode-charts-blue);
   --red: var(--vscode-charts-red);
   --green: var(--vscode-charts-green);

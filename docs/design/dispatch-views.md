@@ -2452,6 +2452,14 @@ Each slice is small and leaves a usable state. 1–4 make the cockpit useful wit
 
 ## 13. Scale: measurements and design rules
 
+**Line contrast (bw-tzap.3).** Connection lines (`.edge`, `.dep-edge`, arrowheads, junction and end dots), edge labels
+and group/lane borders in the Graph and Dependencies views reach 3:1 against the canvas (WCAG 1.4.11). `--edge` is
+`color-mix(in srgb, var(--vscode-foreground) 70%, transparent)`, not the handoff's faint `editorIndentGuide-background`
+(rev-4's `#c2c2c2` is ~1.7:1), so it holds over both the sidebar-coloured Graph canvas and the editor-coloured
+Dependencies canvas; a lit line is `--fg` at 1.8px and the critical path stays orange at 3px. The Graph's `.lane` border
+is 2px because that canvas is drawn at 2x and shown scaled down. `npm run demo:dispatch-contrast` samples rendered pixels
+in Light Modern and Dark Modern and fails below 3:1 (before: 1.08–1.56; after: 4.40–6.00).
+
 Measured 2026-10-04 on machineTranslate's store (`~\source\jastudy`, bd 1.2.2,
 Windows; 908 issues, 295 open work items, 74 open `blocks` edges, 65 bead worktrees under
 `.beads/worktrees/`). The 5× and 10× rows clone that store with renamed ids.

@@ -181,7 +181,6 @@ const TOKENS: Record<string, string> = {
   mut: 'descriptionForeground',
   bd: 'panel-border',
   bd2: 'widget-border',
-  edge: 'editorIndentGuide-background',
   blue: 'charts-blue',
   red: 'charts-red',
   green: 'charts-green',
@@ -199,6 +198,9 @@ suite('the Dispatch page and strip: rev-4 design tokens', () => {
       for (const [role, variable] of Object.entries(TOKENS)) {
         assert.ok(new RegExp(String.raw`--${role}:\s*var\(--vscode-${variable}[,)]`).test(text), `${sheet}: --${role} is not mapped to --vscode-${variable}`);
       }
+      // bw-tzap.3: --edge is no longer the faint indent-guide colour; it is derived from the foreground so lines and group
+      // borders reach 3:1 (npm run demo:dispatch-contrast measures it in a real window).
+      assert.ok(/--edge:\s*color-mix\(in srgb,\s*var\(--vscode-foreground\)/.test(text), `${sheet}: --edge is derived from --vscode-foreground`);
       for (const name of ['--fs-meta', '--fs-body', '--fs-title', '--fw-regular', '--fw-semibold', '--r-card', '--r-chip', '--r-band', '--r-popover', '--r-button', '--r-menu-item', '--gap-card', '--pad-panel']) {
         assert.ok(new RegExp(`${name}:`).test(text), `${sheet}: ${name} is not defined`);
       }
