@@ -23,7 +23,8 @@ suite('dispatch isolation (bw-ymry)', () => {
   test('permission flags carry isolation after --disallowedTools, and a flag follows it before the prompt', () => {
     const flags = dispatchPermissionFlags([], undefined, [], 'C:/s/iso.json');
     assert.ok(flags.includes('--setting-sources "project,local" --settings "C:/s/iso.json"'), flags);
-    assert.ok(flags.indexOf('--disallowedTools') < flags.indexOf('--setting-sources'));
+    // Both flags present, in that order (an indexOf comparison passed with --disallowedTools missing: -1 < n).
+    assert.match(flags, /--disallowedTools [\s\S]* --setting-sources /);
     assert.ok(flags.trimEnd().endsWith('"C:/s/iso.json"'), 'isolation is the non-variadic tail');
     assert.ok(!dispatchPermissionFlags([]).includes('--setting-sources'));
   });

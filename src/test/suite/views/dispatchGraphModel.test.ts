@@ -305,7 +305,10 @@ suite('buildLanesView: the three visible groups (bw-eptd.7 AC7)', () => {
   test('the In flight column puts Waiting on you before Working, even ahead of a more urgent working bead', () => {
     const lane = buildLanesView(flightModel(), {}).lanes.find((l) => l.columns[1].some((c) => c.id === 'bw-run'));
     const ids = lane!.columns[1].map((c) => c.id);
-    assert.ok(ids.indexOf('bw-run') > ids.indexOf('bw-ask') && ids.indexOf('bw-run') > ids.indexOf('bw-mrg'), ids.join(','));
+    // All three present, Working last (an indexOf comparison passed with bw-ask or bw-mrg missing: n > -1).
+    const order = ids.filter((id) => ['bw-ask', 'bw-mrg', 'bw-run'].includes(id));
+    assert.strictEqual(order.length, 3, ids.join(','));
+    assert.strictEqual(order[2], 'bw-run', ids.join(','));
   });
 });
 
@@ -439,7 +442,7 @@ suite('buildLanesView: the critical path', () => {
       bead('bw-p', { parent: 'bw-e', dependencies: blocks('bw-q') }),
       bead('bw-q', { parent: 'bw-e', dependencies: blocks('bw-p') }),
     ]);
-    assert.ok(buildLanesView(cyclic, {}).criticalPath.length <= 2);
+    assert.deepStrictEqual(buildLanesView(cyclic, {}).criticalPath, ['bw-p', 'bw-q']);
   });
 });
 

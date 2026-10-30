@@ -240,9 +240,10 @@ suite('Reconciler', () => {
       await rec.check();
       t.now += 30 * MIN;
     }
-    // 12 failures at 30 min spacing: capped delays mean it still tries each time after the 6th
+    // 12 failures at 30 min spacing: capped delays mean it still tries each time after the 6th. Exact: an uncapped
+    // doubling backoff still made 8 attempts, which the old `n >= 7` let through.
     const n = calls.filter((c) => c === 'end bw-a').length;
-    assert.ok(n >= 7, `expected the cap to let attempts through, got ${n}`);
+    assert.strictEqual(n, 12, 'the cap lets every 30-minute check through');
   });
 
   test('a successful R1 records a verify newer than the handoff, so nothing repeats', async () => {

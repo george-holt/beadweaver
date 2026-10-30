@@ -275,9 +275,9 @@ suite('BeadPanel save/delete/create messages (bw-yzwf.11)', () => {
     (p.panel.webview as unknown as { postMessage: (m: unknown) => void }).postMessage = (m: unknown) => void posted.push(m);
     await p.handleMessage({ type: 'save', id: 'bw-s', fields: { ...FIELDS, notes: 'written in the form', title: 'New title' } });
     assert.ok(!calls.some((c) => c[0] === 'updateText' && c[2] === 'notes'), 'the conflicting field is not written');
-    assert.ok(calls.some((c) => c[0] === 'updateText' && c[2] === 'title'), 'the unrelated field still saves');
+    assert.deepStrictEqual(calls.find((c) => c[0] === 'updateText' && c[2] === 'title'), ['updateText', 'bw-s', 'title', 'New title'], 'the unrelated field still saves, with the form\'s value');
     const result = posted.find((m): m is { type: string; conflicts: { field: string }[] } => (m as { type?: unknown }).type === 'saveResult');
-    assert.ok(result && result.conflicts.some((c) => c.field === 'notes'), JSON.stringify(posted));
+    assert.deepStrictEqual(result?.conflicts.map((c) => c.field), ['notes'], JSON.stringify(posted));
   });
 
   test('delete: the dependents/children confirm round-trips through the webview, then deletes', async () => {
@@ -293,7 +293,7 @@ suite('BeadPanel save/delete/create messages (bw-yzwf.11)', () => {
     assert.ok(confirm, 'a confirm was posted for the dependents warning');
     await p.handleMessage({ type: 'confirmResult', requestId: confirm!.requestId, confirmed: true });
     await pending;
-    assert.ok(calls.some((c) => c[0] === 'delete'), JSON.stringify(calls));
+    assert.deepStrictEqual(calls.filter((c) => c[0] === 'delete'), [['delete', 'bw-s']], JSON.stringify(calls));
   });
 
   test('delete: declining the confirm deletes nothing', async () => {

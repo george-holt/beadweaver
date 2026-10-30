@@ -157,8 +157,8 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
 
   test('bw-jhhv.1: --plugin-dir sits with isolation, after --disallowedTools and before the prompt (the launcher gotcha)', () => {
     const flags = dispatchPermissionFlags([], undefined, [], 'C:/s/iso.json', 'manual', 'C:/ext/plugin');
-    assert.ok(flags.indexOf('--disallowedTools') < flags.indexOf('--setting-sources'));
-    assert.ok(flags.indexOf('--setting-sources') < flags.indexOf('--plugin-dir'));
+    // All three present, in that order (an indexOf comparison passed with a flag missing: -1 < n).
+    assert.match(flags, /--disallowedTools [\s\S]* --setting-sources [\s\S]* --plugin-dir /);
     assert.ok(flags.trimEnd().endsWith('--plugin-dir "C:/ext/plugin"'), 'plugin-dir is the non-variadic tail');
   });
 });

@@ -42,7 +42,7 @@ suite('Beadweaver extension', () => {
     assert.ok(/^view =~ \/\^beadweaver\\\.\/$/.test(entry.when), entry.when);
     assert.ok(entry.group.startsWith('navigation'), entry.group);
     const command = pkg.contributes.commands.find((c: { command: string }) => c.command === 'beadweaver.showBead');
-    assert.ok(command.icon, 'beadweaver.showBead needs an icon to show as a toolbar button');
+    assert.strictEqual(command.icon, '$(search)', 'beadweaver.showBead needs the search icon to show as a toolbar button');
   });
 
   test('the sidebar strip is a webview view, with a first-run walkthrough and a repository.path setting (resource scope)', () => {

@@ -96,9 +96,9 @@ suite('Landed through the snapshot read (bw-mmqk)', () => {
   test('AC2: a bead closed more than 4h ago, or a reopened one, is not in model.landed', async () => {
     writeSnapshot(store());
     const { model } = await modelThrough(new SnapshotFileReader(file, fallbackOf([])));
-    const ids = model.landed.map((l) => l.id);
-    assert.ok(!ids.includes('bw-older'), 'closed 5h ago');
-    assert.ok(!ids.includes('bw-reopened'), 'reopened, no closedAt');
+    // Exact: bw-older (closed 5h ago) and bw-reopened (no closedAt) are out, and the recent one is still in --
+    // two "not includes" checks alone passed on an empty landed list.
+    assert.deepStrictEqual(model.landed.map((l) => l.id), ['bw-recent']);
   });
 
   test('AC3: the fresh-snapshot path and the bd fallback (bd list --all) give the same model.landed', async () => {

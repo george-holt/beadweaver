@@ -106,7 +106,8 @@ suite('nowModel: the "new" marker (AC3)', () => {
 
   test('no last-look recorded (the panel\'s first-ever open) marks nothing new -- there is no earlier look for "since" to mean anything against', () => {
     const nowView = buildNowView(model, undefined);
-    assert.ok(nowView.done.length > 0 && nowView.done.every((l) => l.isNew === false));
+    // Both closed beads listed, neither new (the old check passed with one of them missing).
+    assert.deepStrictEqual(nowView.done.map((l) => [l.id, l.isNew]).sort(), [['bw-fresh', false], ['bw-old', false]]);
   });
 
   test('a bead closed after the last look is new; one closed before it is not', () => {

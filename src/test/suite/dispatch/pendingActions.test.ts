@@ -115,8 +115,12 @@ suite('PendingActions (bw-tjvp): the shared host-side pending-mark registry', ()
   });
 
   test('PENDING_FROM_STATES names a state list for every action', () => {
-    for (const action of ['sling', 'merge', 'verify', 'retry'] as const) {
-      assert.ok(PENDING_FROM_STATES[action].length > 0, action);
-    }
+    // Exact: a missing "from" state resolves a pending mark the moment the model shows the bead still in it.
+    assert.deepStrictEqual(PENDING_FROM_STATES, {
+      sling: ['ready', 'waiting'],
+      merge: ['awaiting-merge'],
+      verify: ['session-lost', 'retrying'],
+      retry: ['failed'],
+    });
   });
 });
