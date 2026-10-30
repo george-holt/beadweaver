@@ -683,9 +683,20 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 **Applies to.** kit (process component).
 **Revisit if.** The user wants the same protection in projects that don't run the Beadweaver kit, or wants this extracted into a standalone reusable hook package.
 
-## Attention hierarchy: two bead trees, Active Beads and All Issues (2026-10-17, bw-fvas; amended 2026-10-19, bw-nzzt.1; amended 2026-10-22, bw-kbyk; amended 2026-10-24, bw-nzzt.6)
+## Attention hierarchy: two bead trees, Active Beads and All Issues (2026-10-17, bw-fvas; amended 2026-10-19, bw-nzzt.1; amended 2026-10-22, bw-kbyk; amended 2026-10-24, bw-nzzt.6; amended 2026-10-30, bw-hbeg)
 
-**Rule.** The sidebar has two bead trees: **Active Beads** (all seven lifecycle nodes, always —
+*Flagged for human review (the bw-hbeg amendment).*
+
+**Rule.** *(bw-hbeg, superseding the seven nodes, the first-move sub-groups and Landed's name below.)* Active
+Beads is three flat groups — **Working (n)**, **Needs You (n)**, **Done (…)** — always shown (an empty one "(0)",
+bw-kbyk still applies), each header words and a count with no icon, no sub-groups. Needs You holds only definite
+human-only signals; the four heuristics (a stalled or no-commit session, a queued bead past `waitAlertMinutes`, a
+stale claim) are Working, flagged on the row, and the shared model moved with them (`attentionGroupOf`,
+`activeNodeOf`), so the graph's Act-now lane and the activity-bar badge follow. Gate-label and label-conflict beads
+are Needs You (no automatic repair exists). `cleanup-pending` splits by who moves next: Done when the reconciler
+will retry it, Needs You when it cannot (its retry-cleanup rule *offers* those). Needs You is ordered newest
+`updated_at` first, whatever the state; each row's icon names its state. Bead-row dependency expansion is a
+setting, default off. *As amended through bw-nzzt.6:* the sidebar has two bead trees: **Active Beads** (all seven lifecycle nodes, always —
 an empty one shown as "‹Label› (0)" with no expand arrow, since stable row positions beat a
 shorter list (bw-kbyk, user direction 2026-10-22; until then empty nodes were omitted and the rows
 below jumped as beads moved) — in this order — Blocked, Queued, Working, Verifying, Needs you, Ready to merge, Merging — with
@@ -717,11 +728,17 @@ each showed part of one bead's journey, so nothing showed in one place what is i
 waits on the human and what starts next; the user does not use the Queue pane; and a bead with no
 parent epic appeared in none of the four. Scoping Blocked to waiting-on-*active* only (not every
 waiting bead) matters because all waiting beads (40 at the time) would otherwise bury in-flight
-work under Blocked.
+work under Blocked. bw-hbeg (user direction 2026-10-30, and VS Code's UX guidance "avoid deep
+nesting"): the first-move sub-groups cost a level of indent and a header each for a split the row
+icon already conveys, and VS Code's tree gives every leaf row a twistie gap whenever its parent has
+an icon or a sibling is collapsible — icon-less headers and non-collapsible rows return that width.
+A heuristic in Needs You trains the human to skim past Needs You.
 **Rejected.** One sub-group per Needs You kind (~15 kinds — `stalled` and `needs-input` differ in
 first move, not root cause, so they share a sub-group); a webview filter header for All Issues
 (loses native VS Code tree behaviour); every waiting bead under Blocked (buries in-flight work
-behind the common case of a bead simply waiting its turn).
+behind the common case of a bead simply waiting its turn). bw-hbeg: keeping the first-move
+sub-groups, collapsed (still nests, still costs the twistie gap); Done for every cleanup-pending
+(hides the dirty-worktree case, which only a person can resolve).
 **Kind.** outside constraint
 **Applies to.** `src/dispatch/model/dispatch.ts` (`activeNodeOf`, `activeBlockerOf`,
 `activeBeadsGroupsOf`), `src/views/dispatchTreeModel.ts` (`SESSION_PILL_LABEL`),
@@ -729,10 +746,13 @@ behind the common case of a bead simply waiting its turn).
 the bare word "Blocked", absorbing bw-uwrt), `docs/design/dispatch-views.md`. The pure model is
 implemented here (bw-nzzt.1); the UI wiring (replacing the Needs you/Queue/Sessions panes with
 Active Beads, and the Epics/Issues panes with All Issues) is bw-nzzt.2 through bw-nzzt.4.
+bw-hbeg adds `src/dispatch/model/dispatch.ts` (`activeBeadsGroupOf`, `cleanupRetryable`),
+`src/dispatch/reconcile.ts` (`retryCleanup`'s offers), `src/views/needsYouModel.ts`
+(`activeBeadsNeedsYouRows`), `src/views/dispatchTrees.ts`.
 **Revisit if.** A future rev-4 revision changes the graph's own 7 legend groups in a way Active
-Beads should track; `gate-label`/`label-conflict` beads are found to need their own Active Beads
-home rather than a badge on their base state; users report the Needs You first-move grouping
-obscures root cause too often to be useful.
+Beads should track; users find a heuristic (stalled, no commit) is missed in Working often enough
+that it needs Needs You after all; the Now tab (bw-rjtj) adopts the three groups and the two
+should share one builder.
 
 ## Two complete surfaces: the sidebar alone and the Dispatch panel alone each do everything (2026-10-19, bw-eazq)
 

@@ -1,0 +1,7 @@
+Working (1)
+demo-eng3 Name normalisationIn progress outside the dispatcher
+Needs You (3)
+demo-eng4 Honorific rulesQuestion · P2
+demo-idea1 Voice greetings (text-to-speech)
+demo-idea2 Where should greeting history live: a file or sqlite?
+Done (4h)

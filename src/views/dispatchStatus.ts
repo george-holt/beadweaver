@@ -3,8 +3,8 @@ import { DispatchModel, NeedsYouEntry } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
 import { ToolVersionGap, toolVersionText, toolVersionTooltip } from '../dispatch/toolVersion';
 import { AskSource } from './dispatchTrees';
-import { activeBeadsBadge } from './dispatchTreeModel';
-import { newNeedsYou, notificationText, parseNotifyOn, statusBarState } from './needsYouModel';
+import type { GuardFrictionAlert } from '../metrics/guardFriction';
+import { activeBeadsNeedsYouCount, newNeedsYou, notificationText, parseNotifyOn, statusBarState } from './needsYouModel';
 
 /** Until the Dispatch panel exists (bw-bhmc.7), a click on the status bar item opens the Active Beads pane. */
 export const STATUS_CLICK_COMMAND = 'beadweaver.activeBeads.focus';
@@ -18,6 +18,8 @@ export interface StatusDeps {
   notify(message: string, entry: NeedsYouEntry): void;
   /** Pending asks of dispatched sessions: counted in the badge and the status bar (bw-qjxw.2). */
   asks?: AskSource;
+  /** The guard-friction alert (bw-vzgs.8): its Needs You row counts in the badge too (bw-hbeg). */
+  friction?: () => GuardFrictionAlert | undefined;
   /** The tool's gap to `origin/main` (bw-jhhv.4), read fresh at each render; absent or `undefined` means never promoted. */
   toolVersion?(): ToolVersionGap | undefined;
 }
@@ -45,11 +47,10 @@ export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
     item.tooltip = `${s.tooltip} ${toolVersionTooltip(gap)}`;
     item.backgroundColor = s.warning || (gap?.guardrailCount ?? 0) > 0 ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
     item.show();
-    // The Active Beads pane's own badge formula (bw-nzzt.2, AC3): Needs you count plus Ready to merge
-    // count, not `needsYouBadge`'s status-bar formula (which also counts pending asks and leaves Ready to
-    // merge folded into Needs you, the pre-Active-Beads grouping).
-    const n = activeBeadsBadge(model);
-    deps.setBadge(n > 0 ? { value: n, tooltip: `${n} bead${n === 1 ? '' : 's'} need you or ${n === 1 ? 'is' : 'are'} ready to merge` } : undefined);
+    // The Active Beads pane's own badge (bw-hbeg AC8): exactly the rows under its Needs You group -- pending asks, the
+    // beads, the guard-friction row -- not `needsYouBadge`'s status-bar formula.
+    const n = activeBeadsNeedsYouCount(model, deps.asks?.pending() ?? [], deps.friction?.());
+    deps.setBadge(n > 0 ? { value: n, tooltip: `${n} need${n === 1 ? 's' : ''} you` } : undefined);
     raise(model);
   };
 

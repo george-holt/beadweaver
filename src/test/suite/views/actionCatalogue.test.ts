@@ -232,7 +232,7 @@ suite('actionCatalogue: menu content pinned for regression (bw-eazq.1 AC5, exten
     const shared = BEAD_MENU.map((m) => m.command).filter((c) => !GRAPH_ONLY_COMMANDS.includes(c));
     assert.deepStrictEqual(
       [...(byView.get('beadweaver.activeBeads') ?? [])].sort(),
-      [...new Set([...shared, 'beadweaver.dismissRunawayBead', 'beadweaver.fileGuardFrictionBeads', 'beadweaver.showGuardFrictionReport', 'beadweaver.verifyNowBead'])].sort(),
+      [...new Set([...shared, 'beadweaver.dismissRunawayBead', 'beadweaver.fileGuardFrictionBeads', 'beadweaver.retryCleanup', 'beadweaver.showGuardFrictionReport', 'beadweaver.verifyNowBead'])].sort(),
     );
     assert.deepStrictEqual([...(byView.get('beadweaver.epics') ?? [])].sort(), [...new Set([...shared, 'beadweaver.focusEpic', 'beadweaver.setEpicPriority'])].sort());
   });

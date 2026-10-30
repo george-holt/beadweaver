@@ -6,6 +6,7 @@
  */
 
 import {
+  activeBeadsGroupOf,
   ActiveBeadsNode,
   activeNodeOf,
   ClosedItem,
@@ -179,10 +180,32 @@ export interface ActiveBeadsGroupNode {
 
 export const VISIBLE_GROUP_ICON: Record<VisibleGroup, string> = { working: 'pulse', waitingOnYou: 'bell', done: 'history' };
 
+/**
+ * A Working bead flagged by a heuristic (bw-hbeg): stalled, no commit, still queued past `waitAlertMinutes`, or a stale
+ * claim. These left Needs You -- the system may still be making progress -- so the row says it in its own icon and a
+ * note instead. Undefined for a bead with no such flag.
+ */
+function heuristicFlagOf(i: DispatchItem): { note: string; icon: string; color: string } | undefined {
+  if (i.state === 'in-session' && i.stalled) {
+    return { note: ' · stalled', icon: 'clock', color: 'charts.yellow' };
+  }
+  if (i.state === 'in-session' && i.runaway?.kind === 'no-commit') {
+    return { note: ` · no commit for ${i.runaway.minutes}m`, icon: 'git-commit', color: 'charts.orange' };
+  }
+  if (i.state === 'queued' && i.queueStale) {
+    return { note: ' · still queued', icon: 'clock', color: 'charts.yellow' };
+  }
+  if (i.state === 'yours' && i.stale) {
+    return { note: '', icon: 'history', color: 'charts.yellow' };
+  }
+  return undefined;
+}
+
 /** Like `beadNode`, but the Active Beads pane's own session pill (`SESSION_PILL_LABEL`) instead of the
  * generic badge every other tree uses (docs/design/dispatch-views.md's Active Beads table). */
 function activeBeadNode(i: DispatchItem, pending?: PendingView): BeadNode {
-  const p = presentationOf(i);
+  const flag = heuristicFlagOf(i);
+  const p = flag ? { ...presentationOf(i), icon: flag.icon, color: flag.color } : presentationOf(i);
   const manual = i.state === 'yours' && i.manualClaim;
   const manualNote = manual ? ` · in chat ${shortSession(i.session)}${i.sessionDead ? ' · ended' : ''}` : '';
   const pillWord = manual ? undefined : SESSION_PILL_LABEL[sessionPresenceOf(i)];
@@ -191,7 +214,7 @@ function activeBeadNode(i: DispatchItem, pending?: PendingView): BeadNode {
   return {
     id: i.id,
     label: `${i.id} ${i.title}`,
-    description: `${word}${manualNote}${i.stale ? ' · stale' : ''}${pill}`,
+    description: `${word}${flag?.note ?? ''}${manualNote}${i.stale ? ' · stale' : ''}${pill}`,
     tooltip: tooltip(i),
     contextValue: stateContextValue(i),
     icon,
@@ -207,11 +230,13 @@ const WORKING_ORDER: readonly (ActiveBeadsNode | 'parked')[] = ['queued', 'worki
 /**
  * The Active Beads pane's Working group (bw-eptd.7): every bead whose next move is the system's (`visibleGroupOf`),
  * in `WORKING_ORDER`, each row naming its own state. Always returned, an empty one as 'Working (0)', so the rows
- * below it do not jump as beads move (bw-kbyk).
+ * below it do not jump as beads move (bw-kbyk). `activeBeads` (the sidebar pane, bw-hbeg) reads `activeBeadsGroupOf`
+ * instead, which sends a label-conflicted bead to Needs You; the Now tab keeps `visibleGroupOf` until bw-rjtj.
  */
-export function workingNode(model: DispatchModel, pending?: PendingView): ActiveBeadsGroupNode {
+export function workingNode(model: DispatchModel, pending?: PendingView, activeBeads = false): ActiveBeadsGroupNode {
   const step = (i: DispatchItem): number => WORKING_ORDER.indexOf(i.state === 'parked' ? 'parked' : activeNodeOf(i) ?? 'parked');
-  const items = model.items.filter((i) => visibleGroupOf(i) === 'working').sort((a, b) => step(a) - step(b));
+  const inWorking = (i: DispatchItem): boolean => (activeBeads ? activeBeadsGroupOf(i) : visibleGroupOf(i)) === 'working';
+  const items = model.items.filter(inWorking).sort((a, b) => step(a) - step(b));
   return {
     kind: 'activeBeadsGroup',
     id: 'active.working',
@@ -224,13 +249,6 @@ export function workingNode(model: DispatchModel, pending?: PendingView): Active
 
 /** The ids Waiting on you, Ready to merge included (bw-eptd.7), for `activeBeadsNeedsYouChildren`. */
 export const waitingOnYouIds = (model: DispatchModel): string[] => visibleGroupsOf(model.items).waitingOnYou;
-
-/** The activity-bar/view badge for the Active Beads pane (bw-nzzt.2, the epic's AC3): how many beads wait on you,
- * Ready to merge included, from the pure model alone -- pending asks are a live, separate signal (`AskSource`),
- * not counted here. */
-export function activeBeadsBadge(model: DispatchModel): number {
-  return waitingOnYouIds(model).length;
-}
 
 /** The Active Beads pane's Done group (bw-eptd.7; Landed, bw-vkgh.4): the beads the landed model (bw-vkgh.1's
  * `landedBeads`) says closed within its window, newest first. */
@@ -277,6 +295,41 @@ export function landedNode(model: DispatchModel): LandedNode | undefined {
     label: `${VISIBLE_GROUP_LABEL.done} (${landedWindowLabel(DEFAULT_LANDED_WINDOW_MS)})`,
     icon: LANDED_NODE_ICON,
     children: model.landed.map(landedBeadNode),
+  };
+}
+
+/** The contextValue of a Done row whose cleanup the reconciler will retry (bw-hbeg): package.json offers Retry cleanup on it. */
+export const CLEANUP_RETRYABLE_CONTEXT = 'bead.cleanup-retryable';
+
+/** A merged bead whose worktree/branch removal the reconciler will retry itself (bw-hbeg): its work landed, so it is
+ * Done, with a warning icon because something is still left behind, and Retry cleanup to run it now. */
+function cleanupDoneNode(i: DispatchItem, pending?: PendingView): BeadNode {
+  const { word, icon, color } = pendingOverride({ word: 'Merged · cleanup pending', icon: 'warning', color: 'charts.yellow' }, i.id, pending);
+  return {
+    id: i.id,
+    label: `${i.id} ${i.title}`,
+    description: word,
+    tooltip: `${i.id}: ${i.title}\nMerged, but its worktree or branch is still there. The reconciler retries the cleanup on its own; Retry cleanup runs it now.`,
+    contextValue: CLEANUP_RETRYABLE_CONTEXT,
+    icon,
+    color,
+  };
+}
+
+/**
+ * The Active Beads pane's Done group (bw-hbeg): the beads whose cleanup the reconciler will retry (`activeBeadsGroupOf`
+ * 'done'), then `landedNode`'s landed beads. Always returned: "Done (0)" with nothing in it, else "Done (4h)", the
+ * landed window.
+ */
+export function doneNode(model: DispatchModel, pending?: PendingView): LandedNode {
+  const cleanups = model.items.filter((i) => activeBeadsGroupOf(i) === 'done').map((i) => cleanupDoneNode(i, pending));
+  const children = [...cleanups, ...(landedNode(model)?.children ?? [])];
+  return {
+    kind: 'landed',
+    id: 'active.done',
+    label: `${VISIBLE_GROUP_LABEL.done} (${children.length === 0 ? 0 : landedWindowLabel(DEFAULT_LANDED_WINDOW_MS)})`,
+    icon: LANDED_NODE_ICON,
+    children,
   };
 }
 

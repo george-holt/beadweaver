@@ -85,6 +85,8 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'viewVerifyLog', command: 'beadweaver.viewVerifyLog', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed', 'blocked'] },
   // bw-jbnb.8: Dismiss on an Over spend limit / No commit Needs You row.
   { kind: 'dismissRunaway', command: 'beadweaver.dismissRunawayBead', withId: true, surfaces: ['sidebar'], states: ['over-spend', 'no-commit'] },
+  // bw-hbeg: Retry cleanup on an Active Beads Done row whose leftover worktree/branch the reconciler will retry itself.
+  { kind: 'retryCleanup', command: 'beadweaver.retryCleanup', withId: true, surfaces: ['sidebar'], states: ['cleanup-pending'] },
   { kind: 'setEpicPriority', command: 'beadweaver.setEpicPriority', withId: true, surfaces: ['sidebar'] },
   { kind: 'focusEpic', command: 'beadweaver.focusEpic', withId: true, surfaces: ['sidebar'] },
   // The guard-friction row's verbs (bw-vzgs.8): a Needs you row that is not a bead, so it has no panel row.
@@ -130,6 +132,7 @@ export const PARITY_ALLOW_LIST: readonly ParityAllowance[] = [
   { command: 'beadweaver.showGuardFrictionReport', reason: 'sidebar-only: acts on the guard-friction Needs you row, which is not a bead and has no panel row; the command palette reaches it regardless' },
   { command: 'beadweaver.fileGuardFrictionBeads', reason: 'sidebar-only: acts on the guard-friction Needs you row, which is not a bead and has no panel row; the command palette reaches it regardless' },
   { command: 'beadweaver.dismissRunawayBead', reason: 'sidebar-only: it dismisses a Needs You row (over-spend / no-commit), an alert on top of the in-session state, which the panel menu keys on and has no row for' },
+  { command: 'beadweaver.retryCleanup', reason: 'sidebar-only: it only runs early a cleanup the reconciler already retries on its own, from the Done row of a closed bead, so the panel loses no capability without it' },
 ];
 
 /** The catalogue entry for a command, or undefined if none is cataloged. */

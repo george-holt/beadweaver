@@ -2,8 +2,8 @@ import * as assert from 'assert';
 import { StoredEvent } from '../../../dispatch/events';
 import { DispatchPrefs, deriveDispatch, SessionPresence, STATE_PRESENTATION, STATES } from '../../../dispatch/model/dispatch';
 import { PendingActionEntry } from '../../../dispatch/pendingActions';
-import { activeBeadsBadge, allBeadNodes, commandCandidates, DEFAULT_ISSUE_FILTER, dependencyNodes, epicBeadNodes, epicBands, FilterableIssue, ISSUE_STATUSES, IssueFilter, issueFilterDescription, isIssueFilterActive, landedNode, matchesIssueFilter, noEpicBeadNodes, parseIssueFilter, PendingView, pickItem, queueNodes, SESSION_PILL_LABEL, statusOfState, waitingOnYouIds, workingNode } from '../../../views/dispatchTreeModel';
-import { activeBeadsNeedsYouChildren } from '../../../views/needsYouModel';
+import { allBeadNodes, commandCandidates, DEFAULT_ISSUE_FILTER, dependencyNodes, epicBeadNodes, epicBands, FilterableIssue, ISSUE_STATUSES, IssueFilter, issueFilterDescription, isIssueFilterActive, landedNode, matchesIssueFilter, noEpicBeadNodes, parseIssueFilter, PendingView, pickItem, queueNodes, SESSION_PILL_LABEL, statusOfState, waitingOnYouIds, workingNode } from '../../../views/dispatchTreeModel';
+import { activeBeadsNeedsYouChildren, activeBeadsNeedsYouCount, activeBeadsNeedsYouRows } from '../../../views/needsYouModel';
 import { cardLook } from '../../../views/dispatchGraphModel';
 import { bead, blocks, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
@@ -298,7 +298,8 @@ suite('workingNode: the Active Beads pane groups beads as Working / Waiting on y
 
   test('Working holds the system\'s moves; Waiting on you every bead that waits on you, Ready to merge included; neither holds an eligible bead', () => {
     const m = model();
-    assert.deepStrictEqual(workingNode(m).children.map((c) => c.id), ['bw-out', 'bw-run']);
+    // bw-yours is the fixture's stale taken-over claim: a heuristic, Working since bw-hbeg.
+    assert.deepStrictEqual(workingNode(m).children.map((c) => c.id), ['bw-out', 'bw-run', 'bw-yours']);
     const waiting = waitingOnYouIds(m);
     for (const id of ['bw-lost', 'bw-input', 'bw-fail', 'bw-merge']) {
       assert.ok(waiting.includes(id), `${id} waits on you`);
@@ -348,14 +349,16 @@ suite('workingNode: the Active Beads pane groups beads as Working / Waiting on y
   });
 });
 
-suite('activeBeadsBadge (AC3): how many beads wait on you, Ready to merge included', () => {
-  test('counts the two buckets of the fixture model, not pending asks (a live signal outside the pure model)', () => {
-    assert.strictEqual(activeBeadsBadge(model()), 5);
+suite('activeBeadsNeedsYouCount (bw-hbeg AC8): the Needs You rows, Ready to merge included', () => {
+  test('counts the fixture model\'s Needs You beads: the gate-labelled one joins, the stale taken-over claim is Working now', () => {
+    const m = model();
+    assert.deepStrictEqual(activeBeadsNeedsYouRows(m).map((r) => r.id).sort(), ['bw-fail', 'bw-gate', 'bw-input', 'bw-lost', 'bw-merge']);
+    assert.strictEqual(activeBeadsNeedsYouCount(m), 5);
   });
 
-  test('zero when neither bucket has a bead', () => {
+  test('zero when nothing needs you', () => {
     const empty = deriveDispatch({ issues: [], liveSessions: new Set(), now: NOW }, PREFS);
-    assert.strictEqual(activeBeadsBadge(empty), 0);
+    assert.strictEqual(activeBeadsNeedsYouCount(empty), 0);
   });
 });
 

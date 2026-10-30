@@ -123,6 +123,11 @@
         "icon": "$(close)"
       },
       {
+        "command": "beadweaver.retryCleanup",
+        "title": "Beadweaver: Retry cleanup",
+        "icon": "$(refresh)"
+      },
+      {
         "command": "beadweaver.relaunchBead",
         "title": "Beadweaver: Relaunch…",
         "icon": "$(debug-restart)"
@@ -503,7 +508,12 @@
           "type": "integer",
           "default": 120,
           "minimum": 1,
-          "description": "Minutes a dispatch-queued bead (started, but over the session cap) may wait for a free slot before it joins Needs You. Queued, retrying, running and merging never otherwise appear there."
+          "description": "Minutes a dispatch-queued bead (started, but over the session cap) may wait for a free slot before its row in Working is flagged \"still queued\"."
+        },
+        "beadweaver.trees.dependencyExpansion": {
+          "type": "boolean",
+          "default": false,
+          "description": "Let a bead row in Active Beads and All Issues expand to its Waiting on / Unblocks beads. Off keeps every row a plain leaf, flush left with no expand arrow."
         },
         "beadweaver.ranking.epicMode": {
           "type": "string",
@@ -1173,6 +1183,16 @@
           "group": "inline@1"
         },
         {
+          "command": "beadweaver.retryCleanup",
+          "when": "view == beadweaver.activeBeads && viewItem =~ /^bead\\.cleanup-retryable;/",
+          "group": "inline@1"
+        },
+        {
+          "command": "beadweaver.retryCleanup",
+          "when": "view == beadweaver.activeBeads && viewItem =~ /^bead\\.cleanup-retryable;/",
+          "group": "2_act@1"
+        },
+        {
           "command": "beadweaver.showGuardFrictionReport",
           "when": "view == beadweaver.activeBeads && viewItem == needsyou.guard-friction",
           "group": "inline@1"
@@ -1308,6 +1328,7 @@
     "demo:capture-bw-kbyk": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-kbyk --script out/demo/capture-bw-kbyk.js --capture",
     "demo:capture-bw-mmqk": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-mmqk --script out/demo/capture-bw-mmqk.js --capture",
     "demo:capture-bw-nzzt-6": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-nzzt-6 --script out/demo/capture-bw-nzzt-6.js --capture",
+    "demo:capture-bw-hbeg": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-hbeg --script out/demo/capture-bw-hbeg.js --capture --scenario complex",
     "demo:capture-bw-hxxz": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-hxxz --script out/demo/capture-bw-hxxz.js --capture",
     "demo:capture-bw-vfhe": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-vfhe --script out/demo/capture-bw-vfhe.js --capture --stage",
     "demo:sidebar-parity": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:sidebar-parity --script out/demo/sidebarParityMenus.js --capture --scenario complex --stage --out docs/demos/bw-cmmw",

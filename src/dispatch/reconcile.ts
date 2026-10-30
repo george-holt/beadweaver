@@ -214,11 +214,15 @@ const skip = (kind: ReconcileKind, reason: string): Proposal => ({ kind, mode: '
 /**
  * R3: a merged bead whose worktree/branch removal failed. The queue's own cleanup is retried once the commit
  * is on main, the queue is idle and the worktree holds nothing uncommitted (removal is `git worktree remove --force`).
+ * What no later pass can fix on its own -- no `merged_commit`, one not on main, a dirty worktree -- is an `offer`
+ * (bw-hbeg): a person has to look, and the Active Beads pane shows the bead under Needs You rather than Done. A busy
+ * queue or facts not gathered yet are transient: a plain skip.
  */
 function retryCleanup(issue: Issue, facts: ReconcileFacts): Proposal {
   const kind = 'retry-cleanup';
+  const offer = (reason: string): Proposal => ({ kind, mode: 'offer', reason });
   if (text(issue.metadata?.[META_MERGED_COMMIT]) === '') {
-    return skip(kind, 'no merged_commit recorded: nothing proves the work is on main');
+    return offer('no merged_commit recorded: nothing proves the work is on main');
   }
   if (facts.queueBusy) {
     return skip(kind, 'a merge-queue pass is running');
@@ -227,10 +231,10 @@ function retryCleanup(issue: Issue, facts: ReconcileFacts): Proposal {
     return skip(kind, 'git facts not gathered');
   }
   if (!facts.mergedOnMain) {
-    return skip(kind, 'merged_commit is not on main');
+    return offer('merged_commit is not on main');
   }
   if (facts.worktreeDirty) {
-    return skip(kind, 'worktree has uncommitted or untracked changes; removing it would discard them');
+    return offer('worktree has uncommitted or untracked changes; removing it would discard them');
   }
   return { kind, mode: 'auto', reason: 'merged to main, worktree clean: retry the queue cleanup' };
 }

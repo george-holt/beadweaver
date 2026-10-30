@@ -367,12 +367,12 @@ Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the
 
 ### 4.12 The attention hierarchy: one table for the graph and the sidebar (bw-fvas)
 
-**Regrouped (bw-eptd.7, D4; [conventions.md#lifecycle](conventions.md#lifecycle)).** The Active Beads tree's root is
-now three nodes: **Working** (queued, running, verifying, merging, parked; `workingNode`), **Waiting on you** (the first-move
-subgroups — Answer, Ready to merge, Check on it, Tidy up — id `active.waitingOnYou`, badge `activeBeadsBadge`) and **Done
-(4h)** (`active.done`). Needs You, the Now tab and the Graph group the same way (`visibleGroupOf`; the Graph sorts its
-in-flight column Waiting on you first and its cards carry `visibleGroup`). The per-state tables below are what each group
-is built from; their own node names are superseded.
+**Regrouped (bw-eptd.7, D4; [conventions.md#lifecycle](conventions.md#lifecycle); flattened, bw-hbeg).** The Active
+Beads tree's root is three flat groups: **Working** (`active.working`), **Needs You** (`active.needsYou`, no sub-groups,
+badge `activeBeadsNeedsYouCount`) and **Done** (`active.done`) — see "Built (bw-hbeg)" below for the mapping. The Now tab
+and the Graph group by `visibleGroupOf` (the Now tab keeps its first-move groups and the "Waiting on you" word until
+bw-rjtj; the Graph sorts its in-flight column Waiting on you first and its cards carry `visibleGroup`). The per-state
+tables below are what each group is built from; their own node names are superseded.
 
 The graph groups beads by rev-4's attention weight (act/glance/ignore) and 7 legend groups
 (`Attention`/`Group`, [dispatch.ts:196-198](../../src/dispatch/model/dispatch.ts)); the sidebar
@@ -603,6 +603,36 @@ the shared functions: `activeBeadsNeedsYouChildren` still returns only the non-e
 because the Now view ([nowModel.ts](../../src/views/nowModel.ts)) reads it too, and `landedNode` still
 returns undefined when nothing landed. Tree ids are `needsyou.move.‹move›` and `active.landed`
 whether empty or not, so expansion and selection survive 0 → n → 0.
+
+**Built (bw-hbeg): three flat groups, no sub-headers.** The first-move sub-groups above are gone from Active Beads
+(the Now tab still reads `activeBeadsNeedsYouChildren` until bw-rjtj). `activeBeadsGroupOf`
+([dispatch.ts](../../src/dispatch/model/dispatch.ts)) places every open bead:
+
+| Group | Technical states |
+|---|---|
+| **Working** | in-session, retrying, verifying, merging, queued, parked, yours, outside — and the four *heuristics*, flagged on the row with their own icon and note rather than moved: in-session + stalled (" · stalled"), in-session + no-commit (" · no commit for ‹n›m"), queued + queue-stale (" · still queued"), yours + stale (" · stale") |
+| **Needs You** | awaiting-merge, needs-input, session-waiting, pending asks, failed (+ blocked), over-spend, merged-unverified, session-lost, ended-no-handoff, session-dead, runner-offline, the guard-friction row; gate-label and label-conflict beads; cleanup-pending the reconciler cannot retry |
+| **Done** | closed within the landed window; cleanup-pending the reconciler will retry itself (warning icon, Retry cleanup) |
+
+The heuristics left Needs You because none is a definite human-only signal — the session may still be working, a slot
+may still free up — and the shared model moved with them (`attentionGroupOf`, `activeNodeOf`), so the graph's Act-now
+lane and the badge follow. Over spend stays: money is being spent past a limit the human set. *Who can retry a
+cleanup* comes from the reconciler: its retry-cleanup rule now makes an `offer` (not a `skip`) for the three cases no
+later pass fixes — no `merged_commit`, one not on main, a dirty worktree — and the model reads the offer set it already
+receives (`snapshot.reconcileOffers`) into `cleanupRetryable`. A busy queue or ungathered facts stay a skip, so the bead
+reads as retryable (Done); Retry cleanup (`beadweaver.retryCleanup`) calls the queue's own `retryCleanup`, which
+re-checks every safety condition and removes nothing when one fails.
+
+Layout: each group header is words and a count, **no icon** — VS Code's tree (`alignIconWithTwisty`; bw-hbeg's design
+read .vscode-test 1.142.0's source) drops a leaf row's twistie gap only when its parent has no icon and no sibling is collapsible, so
+icon-less headers plus non-collapsible rows give the rows the full width. Each bead row's icon names its technical
+state, and a Needs You row's description leads with that state's word ("Question · P2", "Session lost · P1"). Needs You
+lists pending asks first (a session blocked on you now), then its beads newest `updated_at` first whatever their
+state (`touchedAgeMs`), then the guard-friction row. Dependency expansion (bw-eazq.4's Waiting on / Unblocks children)
+is behind `beadweaver.trees.dependencyExpansion`, default off, in both Active Beads and All Issues. Done starts
+Collapsed; its id `active.done` is stable, so VS Code restores a user's expand across a reload. The activity-bar badge
+is the Needs You row count (`activeBeadsNeedsYouCount`, asks and the friction row included). Code:
+`needsYouModel.ts` (`activeBeadsNeedsYouRows`), `dispatchTreeModel.ts` (`workingNode`, `doneNode`), `dispatchTrees.ts`.
 
 - **Width.** The prototype assumes `min-width: 1480px`. An editor tab is often 900–1200 px.
   Two columns (bw-pqcq): the epic list and the centre, which takes the rest; below about 1100 px the epic

@@ -1,10 +1,10 @@
 import * as vscode from 'vscode';
 import { VISIBLE_GROUP_LABEL } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
-import { ActiveBeadsGroupNode, BeadNode, DependencyGroupNode, dependencyNodes, DEFAULT_ISSUE_FILTER, EpicBand, EpicNode, epicBands, epicBeadNodes, ISSUE_STATUS_LABEL, ISSUE_STATUSES, ISSUE_TYPES, IssueFilter, issueFilterDescription, isIssueFilterActive, LANDED_NODE_ICON, LandedNode, landedNode, noEpicBeadNodes, parseIssueFilter, PendingView, VISIBLE_GROUP_ICON, waitingOnYouIds, workingNode } from './dispatchTreeModel';
+import { ActiveBeadsGroupNode, BeadNode, DependencyGroupNode, dependencyNodes, DEFAULT_ISSUE_FILTER, doneNode, EpicBand, EpicNode, epicBands, epicBeadNodes, ISSUE_STATUS_LABEL, ISSUE_STATUSES, ISSUE_TYPES, IssueFilter, issueFilterDescription, isIssueFilterActive, LandedNode, noEpicBeadNodes, parseIssueFilter, PendingView, workingNode } from './dispatchTreeModel';
 import { messageFor } from './backendMessages';
 import { PendingAsk } from '../dispatch/permissionBroker';
-import { activeBeadsNeedsYouChildren, AskNode, FIRST_MOVE_LABEL, FIRST_MOVE_ORDER, FirstMoveGroupNode, GUARD_FRICTION_ROW_ID } from './needsYouModel';
+import { activeBeadsNeedsYouRows, AskNode, GUARD_FRICTION_ROW_ID, NeedsYouChild } from './needsYouModel';
 import type { GuardFrictionAlert } from '../metrics/guardFriction';
 import type { DispatchModel } from '../dispatch/model/dispatch';
 import { menuFactsOf, treeMenuSuffix } from './beadContext';
@@ -64,6 +64,8 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
     private readonly filterState?: FilterMemento,
     /** The pending asks (bw-cmmw): a bead with one offers Answer/Deny Session's Ask here too, as in the graph. */
     private readonly asks?: AskSource,
+    /** `beadweaver.trees.dependencyExpansion` (bw-hbeg), read at each render. */
+    private readonly showDependencies: () => boolean = readDependencyExpansion,
   ) {
     this.currentFilter = parseIssueFilter(filterState?.get(ISSUE_FILTER_KEY));
     const sub = store.onDidChange(() => this.changed.fire());
@@ -119,9 +121,9 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
     if (!('id' in node)) {
       return new vscode.TreeItem(node.message, vscode.TreeItemCollapsibleState.None);
     }
-    // bw-eazq.4: a row with an open blocker or an open dependent is collapsible, to a lazily built
-    // "Waiting on (n)" / "Unblocks (n)" pair (`dependencyNodes`, called from `getChildren` below).
-    const hasDeps = (node.waitingOnCount ?? 0) > 0 || (node.unblocksCount ?? 0) > 0;
+    // bw-eazq.4: with dependency expansion on (bw-hbeg), a row with an open blocker or an open dependent is
+    // collapsible, to a lazily built "Waiting on (n)" / "Unblocks (n)" pair (`dependencyNodes`, from `getChildren`).
+    const hasDeps = this.showDependencies() && ((node.waitingOnCount ?? 0) > 0 || (node.unblocksCount ?? 0) > 0);
     const item = new vscode.TreeItem(node.label, hasDeps ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
     item.id = node.id;
     item.description = node.description;
@@ -158,7 +160,7 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
       return node.children;
     }
     // A bead row (bw-eazq.4): its own Waiting on / Unblocks children, built only now that it is expanded.
-    return 'id' in node ? dependencyNodes(model, node.id) : [];
+    return 'id' in node && this.showDependencies() ? dependencyNodes(model, node.id) : [];
   }
 
   /** Only an epic's parent is needed: `reveal` of an epic walks up to its band. */
@@ -183,7 +185,8 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
   }
 }
 
-export const epicsTree = (store: DispatchStore, pending?: PendingSource, filterState?: FilterMemento, asks?: AskSource) => new EpicsTreeProvider(store, pending, filterState, asks);
+export const epicsTree = (store: DispatchStore, pending?: PendingSource, filterState?: FilterMemento, asks?: AskSource, showDependencies?: () => boolean) =>
+  new EpicsTreeProvider(store, pending, filterState, asks, showDependencies);
 
 /** The workspaceState key the All Issues filter is stored under (bw-nzzt.4). */
 export const ISSUE_FILTER_KEY = 'beadweaver.allIssues.filter';
@@ -250,17 +253,32 @@ export function registerIssueFilterCommands(provider: EpicsTreeProvider, view: {
 
 export const ACTIVE_BEADS_VIEW_ID = 'beadweaver.activeBeads';
 
-/** The Active Beads pane's Waiting on you group (bw-eptd.7), with its first-move sub-groups as children instead
- * of the flat bead list Working has (`ActiveBeadsGroupNode.children`'s own type). */
-type WaitingOnYouGroupNode = Omit<ActiveBeadsGroupNode, 'children'> & { children: FirstMoveGroupNode[] };
+/**
+ * `beadweaver.trees.dependencyExpansion` (bw-hbeg): whether a bead row in Active Beads and All Issues expands to its
+ * Waiting on / Unblocks children (bw-eazq.4). Off by default: a collapsible row anywhere in a group gives every leaf
+ * row beside it VS Code's twistie gap, so the default keeps the rows flush and wide.
+ */
+export const DEPENDENCY_EXPANSION_SETTING = 'trees.dependencyExpansion';
 
-type ActiveBeadsTreeNode = ActiveBeadsGroupNode | WaitingOnYouGroupNode | FirstMoveGroupNode | BeadNode | AskNode | DependencyGroupNode | LandedNode | { message: string };
+export const readDependencyExpansion = (): boolean => vscode.workspace.getConfiguration('beadweaver').get<boolean>(DEPENDENCY_EXPANSION_SETTING) === true;
 
-const isLifecycleGroup = (n: ActiveBeadsTreeNode): n is ActiveBeadsGroupNode | WaitingOnYouGroupNode => 'kind' in n && n.kind === 'activeBeadsGroup';
-const isFirstMove = (n: ActiveBeadsTreeNode): n is FirstMoveGroupNode => 'kind' in n && n.kind === 'firstMove';
+/** The Active Beads pane's Needs You group (bw-hbeg): one flat list of bead, ask and guard-friction rows, no sub-groups. */
+export interface NeedsYouGroupNode {
+  kind: 'needsYouGroup';
+  id: 'active.needsYou';
+  label: string;
+  children: (NeedsYouChild | AskNode)[];
+}
+
+/** The three group headers' words (bw-hbeg): "Needs You" here, while the Now tab keeps "Waiting on you" until bw-rjtj. */
+export const ACTIVE_BEADS_GROUP_LABEL = { working: VISIBLE_GROUP_LABEL.working, needsYou: 'Needs You', done: VISIBLE_GROUP_LABEL.done } as const;
+
+type ActiveBeadsGroup = ActiveBeadsGroupNode | NeedsYouGroupNode | LandedNode;
+
+type ActiveBeadsTreeNode = ActiveBeadsGroup | BeadNode | AskNode | DependencyGroupNode | { message: string };
+
+const isTopGroup = (n: ActiveBeadsTreeNode): n is ActiveBeadsGroup => 'kind' in n && (n.kind === 'activeBeadsGroup' || n.kind === 'needsYouGroup' || n.kind === 'landed');
 const isActiveBeadsDependencyGroup = (n: ActiveBeadsTreeNode): n is DependencyGroupNode => 'kind' in n && n.kind === 'dependencyGroup';
-const isLandedGroup = (n: ActiveBeadsTreeNode): n is LandedNode => 'kind' in n && n.kind === 'landed';
-const isNeedsYouGroup = (g: ActiveBeadsGroupNode | WaitingOnYouGroupNode | LandedNode): g is WaitingOnYouGroupNode => 'group' in g && g.group === 'waitingOnYou';
 
 /** The pending asks of dispatched sessions: the permission broker, or a stand-in. */
 export interface AskSource {
@@ -276,17 +294,17 @@ export interface PendingSource extends PendingView {
 }
 
 /**
- * The Active Beads pane (bw-nzzt.2; three groups, bw-eptd.7): Working, Waiting on you and Done (`VISIBLE_GROUP_ORDER`),
- * Waiting on you sub-grouped by first move (`needsYouModel.ts`'s `activeBeadsNeedsYouChildren`, Ready to merge one of
- * them) with pending asks folded into Answer.
+ * The Active Beads pane (bw-nzzt.2; three flat groups, bw-hbeg): Working, Needs You and Done, each header words and a
+ * count with no icon, and no sub-groups -- VS Code's tree drops a leaf row's twistie gap only when its parent has no
+ * icon and no sibling is collapsible, so this keeps every row flush left. Needs You is `activeBeadsNeedsYouRows`
+ * (pending asks first, then beads newest first); Done starts collapsed, and VS Code remembers a user's expand by id.
  */
 export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBeadsTreeNode>, vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this.changed.event;
   private readonly subscription: { dispose(): void };
-  /** The lifecycle groups last handed to the tree, so `Show Bead…` and `reveal` can walk from a bead back
-   * up through its (possibly two) parent levels. The Landed node (bw-vkgh.4) is always last. */
-  private groups: (ActiveBeadsGroupNode | WaitingOnYouGroupNode | LandedNode)[] = [];
+  /** The groups last handed to the tree, so `Show Bead…` and `reveal` can walk from a bead back up to its group. */
+  private groups: ActiveBeadsGroup[] = [];
 
   constructor(
     private readonly store: DispatchStore,
@@ -294,6 +312,8 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     private readonly pending?: PendingSource,
     /** The guard-friction check's current alert (bw-vzgs.8); its caller fires the store's change when it moves. */
     private readonly friction?: () => GuardFrictionAlert | undefined,
+    /** `beadweaver.trees.dependencyExpansion`, read at each render (a settings change refreshes the store). */
+    private readonly showDependencies: () => boolean = readDependencyExpansion,
   ) {
     const unsubscribe = asks?.onDidChange(() => this.changed.fire());
     const sub = store.onDidChange(() => this.changed.fire());
@@ -305,20 +325,14 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     if ('message' in node) {
       return new vscode.TreeItem(node.message, vscode.TreeItemCollapsibleState.None);
     }
-    if (isLifecycleGroup(node) || isLandedGroup(node)) {
-      // An empty lifecycle node (bw-kbyk) has nothing to expand, so no arrow.
-      const item = new vscode.TreeItem(node.label, node.children.length > 0 ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
+    if (isTopGroup(node)) {
+      // An empty group (bw-kbyk) has nothing to expand, so no arrow; Done starts collapsed (bw-hbeg). No icon: an
+      // icon on the parent would give every leaf row under it the twistie gap.
+      const open = node.kind === 'landed' ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.Expanded;
+      const item = new vscode.TreeItem(node.label, node.children.length > 0 ? open : vscode.TreeItemCollapsibleState.None);
       item.id = node.id;
       // The Issues tree's own status-group contextValue (bw-xuxj precedent): the generic bead commands
       // (`viewItem != statusGroup`) already exclude it, so no new exclusion clause is needed here.
-      item.contextValue = 'statusGroup';
-      item.iconPath = new vscode.ThemeIcon(node.icon);
-      return item;
-    }
-    if (isFirstMove(node)) {
-      // An empty sub-group (bw-nzzt.6), like an empty lifecycle node, has nothing to expand.
-      const item = new vscode.TreeItem(node.label, node.children.length > 0 ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
-      item.id = node.id;
       item.contextValue = 'statusGroup';
       return item;
     }
@@ -329,12 +343,12 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
       item.iconPath = new vscode.ThemeIcon(node.icon);
       return item;
     }
-    // bw-eazq.4: a row with an open blocker or an open dependent is collapsible, to a lazily built
-    // "Waiting on (n)" / "Unblocks (n)" pair (`dependencyNodes`, called from `getChildren` below).
-    const hasDeps = (node.waitingOnCount ?? 0) > 0 || (node.unblocksCount ?? 0) > 0;
+    // bw-eazq.4: with dependency expansion on (bw-hbeg), a row with an open blocker or an open dependent is
+    // collapsible, to a lazily built "Waiting on (n)" / "Unblocks (n)" pair (`dependencyNodes`, from `getChildren`).
+    const hasDeps = this.showDependencies() && ((node.waitingOnCount ?? 0) > 0 || (node.unblocksCount ?? 0) > 0);
     const item = new vscode.TreeItem(node.label, hasDeps ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
-    // A compound id (contextValue plus bead id, not the bare id) because a bead with a label conflict, or an
-    // asking bead whose own state also reads as Working, can be a row in more than one group at once.
+    // A compound id (contextValue plus bead id, not the bare id) because an asking bead can have its ask row under
+    // Needs You while its own row is in Working, or beside it.
     item.id = 'ask' in node ? node.treeId : `${node.contextValue}:${node.id}`;
     item.description = node.description;
     item.tooltip = node.tooltip;
@@ -348,39 +362,23 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
 
   getChildren(node?: ActiveBeadsTreeNode): ActiveBeadsTreeNode[] {
     if (node) {
-      if (isLifecycleGroup(node) || isLandedGroup(node)) {
-        return node.children;
-      }
-      if (isFirstMove(node) || isActiveBeadsDependencyGroup(node)) {
+      if (isTopGroup(node) || isActiveBeadsDependencyGroup(node)) {
         return node.children;
       }
       // A bead or ask row (bw-eazq.4): its own Waiting on / Unblocks children, built only now that it is expanded.
-      return 'message' in node ? [] : (this.store.model ? dependencyNodes(this.store.model, node.id) : []);
+      return 'message' in node || !this.showDependencies() ? [] : this.store.model ? dependencyNodes(this.store.model, node.id) : [];
     }
     const { model, error } = this.store;
     if (!model) {
       this.groups = [];
       return [{ message: error ? messageFor(error) : 'Reading beads…' }];
     }
-    // bw-nzzt.6: every first-move sub-group always shows, an empty one as '<Label> (0)' -- filled in here, not in the
-    // shared `activeBeadsNeedsYouChildren`, which the Now tab (nowModel.ts) reads for its non-empty groups only.
-    const present = activeBeadsNeedsYouChildren(model, waitingOnYouIds(model), this.asks?.pending(), this.pending, this.friction?.());
-    const waitingChildren = FIRST_MOVE_ORDER.map(
-      (m): FirstMoveGroupNode => present.find((g) => g.move === m) ?? { kind: 'firstMove', id: `needsyou.move.${m}`, move: m, label: `${FIRST_MOVE_LABEL[m]} (0)`, children: [] },
-    );
-    // A pending ask can make Waiting on you non-empty even when no bead is in it (its live, unstalled session reads as
-    // Working), so its count is the rows under it. bw-kbyk: each group always shows, an empty one as '<Label> (0)', so
-    // the rows below it don't jump as beads move.
-    const waiting: WaitingOnYouGroupNode = {
-      kind: 'activeBeadsGroup',
-      id: 'active.waitingOnYou',
-      group: 'waitingOnYou',
-      label: `${VISIBLE_GROUP_LABEL.waitingOnYou} (${waitingChildren.reduce((n, m) => n + m.children.length, 0)})`,
-      icon: VISIBLE_GROUP_ICON.waitingOnYou,
-      children: waitingChildren,
-    };
-    const done = landedNode(model) ?? { kind: 'landed', id: 'active.done', label: `${VISIBLE_GROUP_LABEL.done} (0)`, icon: LANDED_NODE_ICON, children: [] };
-    const groups: (ActiveBeadsGroupNode | WaitingOnYouGroupNode | LandedNode)[] = [workingNode(model, this.pending), waiting, done];
+    // bw-kbyk: each group always shows, an empty one as '<Label> (0)', so the rows below it don't jump as beads move.
+    // A pending ask can make Needs You non-empty even when no bead is in it, so its count is the rows under it.
+    const rows = activeBeadsNeedsYouRows(model, this.asks?.pending(), this.pending, this.friction?.());
+    const needsYou: NeedsYouGroupNode = { kind: 'needsYouGroup', id: 'active.needsYou', label: `${ACTIVE_BEADS_GROUP_LABEL.needsYou} (${rows.length})`, children: rows };
+    const working = workingNode(model, this.pending, true);
+    const groups: ActiveBeadsGroup[] = [{ ...working, label: `${ACTIVE_BEADS_GROUP_LABEL.working} (${working.children.length})` }, needsYou, doneNode(model, this.pending)];
     this.groups = groups;
     return groups;
   }
@@ -389,40 +387,18 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     // A dependency-group header or one of its bead children (bw-eazq.4) is built fresh by `getChildren` each
     // time, not kept on `this.groups`, so its parent can't be looked up here -- same as any other node this
     // function doesn't recognise, it falls back to undefined.
-    if ('message' in node || isLifecycleGroup(node) || isActiveBeadsDependencyGroup(node) || isLandedGroup(node)) {
+    if ('message' in node || isTopGroup(node) || isActiveBeadsDependencyGroup(node)) {
       return undefined;
     }
-    if (isFirstMove(node)) {
-      return this.groups.filter(isNeedsYouGroup).find((g) => g.children.some((m) => m.id === node.id));
-    }
-    for (const g of this.groups) {
-      if (isNeedsYouGroup(g)) {
-        const move = g.children.find((m) => m.children.includes(node));
-        if (move) {
-          return move;
-        }
-      } else if (g.children.includes(node)) {
-        return g;
-      }
-    }
-    return undefined;
+    return this.groups.find((g) => (g.children as readonly BeadNode[]).includes(node));
   }
 
-  /** The node for `id` in the current list, if this tree shows it (the first match, in lifecycle-node order). */
+  /** The node for `id` in the current list, if this tree shows it (the first match, in group order). */
   find(id: string): BeadNode | undefined {
     for (const g of this.groups) {
-      if (isNeedsYouGroup(g)) {
-        for (const m of g.children) {
-          const hit = m.children.find((c) => c.id === id);
-          if (hit) {
-            return hit;
-          }
-        }
-      } else {
-        const hit = g.children.find((c) => c.id === id);
-        if (hit) {
-          return hit;
-        }
+      const hit = (g.children as readonly BeadNode[]).find((c) => c.id === id);
+      if (hit) {
+        return hit;
       }
     }
     return undefined;
@@ -434,5 +410,25 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
   }
 }
 
-export const activeBeadsTree = (store: DispatchStore, asks?: AskSource, pending?: PendingSource, friction?: () => GuardFrictionAlert | undefined) =>
-  new ActiveBeadsTreeProvider(store, asks, pending, friction);
+/**
+ * Retry cleanup (bw-hbeg): the Done row's verb for a merged bead whose leftover worktree/branch the reconciler will
+ * retry on its own, run now. The queue's own `retryCleanup` re-checks every safety condition and throws, removing
+ * nothing, when one fails; either way the store is refreshed so the row moves on.
+ */
+export function retryCleanupHandler(deps: { retryCleanup(id: string): Promise<void>; info(message: string): void; warn(message: string): void; refresh(): void }) {
+  return async (id: string | undefined): Promise<void> => {
+    if (!id) {
+      return;
+    }
+    try {
+      await deps.retryCleanup(id);
+      deps.info(`${id}: cleanup done`);
+    } catch (err) {
+      deps.warn(`${id}: cleanup not done: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    deps.refresh();
+  };
+}
+
+export const activeBeadsTree = (store: DispatchStore, asks?: AskSource, pending?: PendingSource, friction?: () => GuardFrictionAlert | undefined, showDependencies?: () => boolean) =>
+  new ActiveBeadsTreeProvider(store, asks, pending, friction, showDependencies);

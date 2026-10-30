@@ -535,9 +535,9 @@ suite('sidebarGroupOf and sessionPresenceOf (docs/decisions.md §4.12, bw-fvas; 
     'bw-mg': { group: 'active', session: 'none' }, // merging: no agent session involved
     'bw-q': { group: 'queued', session: 'none' }, // queued
     'bw-sub': { group: 'active', session: 'ended' }, // legacy dispatch-submitted reads as Verifying until migrated (bw-eptd.6)
-    // bw-yours is the fixture's stale example (10 days old, staleAfterDays 5): the stale override moves a
-    // taken-over `yours` bead into Needs you (its session is still live -- staleness doesn't change that).
-    'bw-yours': { group: 'needsYou', session: 'live' },
+    // bw-yours is the fixture's stale example (10 days old, staleAfterDays 5): since bw-hbeg staleness is a
+    // heuristic and no longer moves a taken-over `yours` bead into Needs you -- its base group stands.
+    'bw-yours': { group: 'yours', session: 'live' },
     'bw-yours2': { group: 'yours', session: 'live' }, // yours, taken over, not stale: the base group
     'bw-out': { group: 'yours', session: 'none' }, // outside
     'bw-r1': { group: 'ready', session: 'none' }, // ready
@@ -623,7 +623,7 @@ suite('activeNodeOf (docs/decisions.md §4.12, bw-nzzt.1, superseding bw-fvas\'s
     'bw-mg': 'merging', // merging
     'bw-q': 'queued', // queued, not stale
     'bw-sub': 'verifying', // submitted joins Verifying now (bw-nzzt.1), not Queued
-    'bw-yours': 'needsYou', // yours + stale override
+    'bw-yours': 'working', // yours + stale: a heuristic, Working since bw-hbeg
     'bw-yours2': 'working', // yours, taken over, not stale: the base node
     'bw-out': 'working', // outside
     'bw-r1': undefined, // ready: no Active Beads node
@@ -737,12 +737,13 @@ suite('dispatch-queued: wait reason, age and Needs You past waitAlertMinutes (bw
     assert.deepStrictEqual(m.needsYou, []);
   });
 
-  test('past the default 120 minutes, it is queueStale and joins Needs You as queue-stale, act/you', () => {
+  // bw-hbeg: still a queue-stale entry (notifications read it), but a heuristic: it stays glance/queue, Working in Active Beads.
+  test('past the default 120 minutes, it is queueStale with a queue-stale entry, but stays glance/queue', () => {
     const m = deriveDispatch(snap({ issues: [queued('bw-q', 150)] }), PREFS);
     const i = item(m, 'bw-q');
     assert.strictEqual(i.queueStale, true);
-    assert.strictEqual(i.attention, 'act');
-    assert.strictEqual(i.group, 'you');
+    assert.strictEqual(i.attention, 'glance');
+    assert.strictEqual(i.group, 'queue');
     assert.deepStrictEqual(m.needsYou, [{ id: 'bw-q', kind: 'queue-stale' }]);
   });
 
@@ -812,7 +813,7 @@ suite('attention, group and depth (rev-4 §1-2, bw-vczt.2): pinned on the dispat
     'bw-acct.8': { attention: 'ignore', group: 'ready' },
     'bw-acct.11': { attention: 'ignore', group: 'blocked' }, // waiting
     'bw-acct.14': { attention: 'ignore', group: 'plan' }, // gated: no criteria
-    'bw-rep.2': { attention: 'act', group: 'you' }, // running + stalled -> override
+    'bw-rep.2': { attention: 'glance', group: 'system' }, // running + stalled: a heuristic, no override since bw-hbeg
     'bw-rep.3': { attention: 'act', group: 'you' }, // failed
     'bw-rep.4': { attention: 'glance', group: 'system' }, // merging
     'bw-rep.5': { attention: 'act', group: 'you' }, // session-lost
@@ -1351,14 +1352,15 @@ suite('deriveDispatch: the overrides that move a bead into Needs you, per surfac
     assert.strictEqual(item(m, 'bw-f').runaway, undefined);
   });
 
-  test('a queued bead past waitAlertMinutes is Active Beads needsYou; one at exactly the limit is not yet stale', () => {
+  test('a queued bead past waitAlertMinutes stays Active Beads queued (bw-hbeg); one at exactly the limit is not yet stale', () => {
     const sling = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
     const issues = [
       bead('bw-q1', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_sling: sling(150) } }),
       bead('bw-q2', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_sling: sling(120) } }),
     ];
     const m = deriveDispatch(snap({ issues }), PREFS);
-    assert.strictEqual(activeNodeOf(item(m, 'bw-q1')), 'needsYou');
+    assert.strictEqual(item(m, 'bw-q1').queueStale, true);
+    assert.strictEqual(activeNodeOf(item(m, 'bw-q1')), 'queued');
     assert.strictEqual(item(m, 'bw-q2').queueStale, false);
   });
 

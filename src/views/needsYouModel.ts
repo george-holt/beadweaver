@@ -5,7 +5,7 @@
  * notifications fire on entries that join it. No `vscode` import, so it is unit-tested without a host.
  */
 
-import { DispatchItem, DispatchModel, NeedsYouEntry, NeedsYouKind, WAITING_REASON_PRESENTATION, waitingOnYouReasonOf, waitingWordOf } from '../dispatch/model/dispatch';
+import { activeBeadsGroupOf, DispatchItem, DispatchModel, NeedsYouEntry, NeedsYouKind, WAITING_REASON_PRESENTATION, waitingOnYouReasonOf, waitingWordOf } from '../dispatch/model/dispatch';
 import { CapacityWindow } from '../dispatch/capacity';
 import type { FrictionClass, GuardFrictionAlert } from '../metrics/guardFriction';
 import { pendingLabel } from '../dispatch/pendingActions';
@@ -58,7 +58,7 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
   'needs-input': { label: 'Waiting on you · Question', hint: 'The session asked a question: Show Session brings its session forward to answer it there', icon: 'question', color: 'charts.yellow' },
   'awaiting-merge': { label: 'Waiting on you · Ready to merge', hint: 'Verified, waiting for you to merge it; Show Session to change something first', icon: 'git-merge', color: 'charts.purple' },
   'merged-unverified': { label: 'Merged, unverified', hint: 'Merged to main, but it was not dispatch-needs-merge, so acceptance criteria were not confirmed: Confirm Merged… accepts it and closes the bead', icon: 'git-merge', color: 'charts.orange' },
-  'cleanup-pending': { label: 'Cleanup pending', hint: 'Merged, but its worktree or branch is still there: remove it', icon: 'trash', color: 'charts.yellow' },
+  'cleanup-pending': { label: 'Cleanup pending', hint: 'Merged, but its worktree or branch is still there and the reconciler will not remove it on its own (a dirty worktree, or no merged_commit on main): look at it, then remove it', icon: 'trash', color: 'charts.yellow' },
   'session-dead': { label: 'Session ended', hint: 'Claimed in a chat session that is no longer running: set it aside to release the claim', icon: 'debug-disconnect', color: 'charts.orange' },
   stale: { label: 'Stale', hint: 'Held by a human and untouched past dispatch.staleAfterDays', icon: 'history', color: 'charts.yellow' },
   'queue-stale': { label: 'Still queued', hint: 'Waiting for a session slot past dispatch.waitAlertMinutes: raise beadweaver.lite.maxSessions, or set it aside', icon: 'clock', color: 'charts.yellow' },
@@ -244,7 +244,14 @@ function runawayDetail(a: RunawayAlert): string {
     : `No new commit on its branch for ${a.minutes} minutes while the session keeps working (limit ${a.limitMinutes}).`;
 }
 
-function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingView): NeedsYouChild {
+/** A kind's own word without the "Waiting on you · " lead-in, for a row already under the Needs You header (bw-hbeg). */
+const flatWord = (kind: NeedsYouKind): string => PRESENTATION[kind].label.replace(/^Waiting on you · /, '');
+
+/**
+ * `flat` (bw-hbeg): the row stands directly under Needs You with no sub-group naming its kind, so its description
+ * leads with its own state word ("Question · P2", "Session lost · P1") instead of the priority.
+ */
+function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingView, flat = false): NeedsYouChild {
   // bw-eptd.3: a Waiting-on-you row shows its own reason's word and icon, whatever group it is in; Ready to merge is one (bw-eptd.7).
   const reasonOf = waitingOnYouReasonOf(item);
   const reason = reasonOf !== undefined ? WAITING_REASON_PRESENTATION[reasonOf] : undefined;
@@ -269,7 +276,8 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingVi
         ? 'needsyou.ended-no-handoff-in-session'
         : `needsyou.${entry.kind}`;
   const word = reason ? ` · ${waitingWordOf(item) ?? `Waiting on you · ${reason.word}`}` : '';
-  const { description, icon, color } = pendingDescription(`P${item.priority}${note}${word}`, p, pending, item.id);
+  const base = flat ? `${reason ? reason.word : flatWord(entry.kind)} · P${item.priority}${note}` : `P${item.priority}${note}${word}`;
+  const { description, icon, color } = pendingDescription(base, p, pending, item.id);
   return {
     id: item.id,
     label: `${item.id} ${item.title}`,
@@ -386,6 +394,50 @@ export function activeBeadsNeedsYouChildren(
     children: byMove.get(m)!,
   }));
 }
+
+/** The Needs You kinds that are heuristics (bw-hbeg): their beads stay in Working, flagged on the row, so they never name a Needs You row. */
+export const WORKING_HEURISTIC_KINDS: readonly NeedsYouKind[] = ['stalled', 'no-commit', 'queue-stale', 'stale'];
+
+/**
+ * The kind a Needs You bead's row is built as: its first entry in the model's order that is neither a Working heuristic
+ * nor `label-conflict` (the conflict's own verb rides on the row's `;conflict=1;` menu fact whatever its kind), else
+ * `label-conflict` itself -- the bead's only reason to be here. Undefined when the model has no entry for it.
+ */
+function rowKindOf(entries: readonly NeedsYouKind[]): NeedsYouKind | undefined {
+  return entries.find((k) => k !== 'label-conflict' && !WORKING_HEURISTIC_KINDS.includes(k)) ?? entries.find((k) => k === 'label-conflict');
+}
+
+/**
+ * The Active Beads pane's Needs You group (bw-hbeg; it replaces `activeBeadsNeedsYouChildren`'s first-move sub-groups
+ * there, which the Now tab still reads): one flat list, pending asks first (a session blocked on you right now, even
+ * when its own bead reads as Working), then every bead `activeBeadsGroupOf` puts in Needs You, newest `updated_at`
+ * first whatever its state (`touchedAgeMs`; a bead with no timestamp last, then by id), then the guard-friction row.
+ * Each bead row carries its own state's icon and word (`childNode`, flat).
+ */
+export function activeBeadsNeedsYouRows(
+  model: DispatchModel,
+  asks: readonly PendingAsk[] = [],
+  pending?: PendingView,
+  friction?: GuardFrictionAlert,
+): (NeedsYouChild | AskNode)[] {
+  const kinds = new Map<string, NeedsYouKind[]>();
+  for (const e of model.needsYou) {
+    kinds.set(e.id, [...(kinds.get(e.id) ?? []), e.kind]);
+  }
+  const age = (i: DispatchItem): number => i.touchedAgeMs ?? Infinity;
+  const beads = model.items
+    .filter((i) => activeBeadsGroupOf(i) === 'needsYou')
+    .sort((a, b) => age(a) - age(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .flatMap((i) => {
+      const kind = rowKindOf(kinds.get(i.id) ?? []);
+      return kind === undefined ? [] : [childNode({ id: i.id, kind }, i, pending, true)];
+    });
+  return [...asks.map(askNode), ...beads, ...(friction ? [guardFrictionNode(friction)] : [])];
+}
+
+/** The Active Beads pane's activity-bar badge (bw-hbeg AC8): exactly the rows under Needs You. */
+export const activeBeadsNeedsYouCount = (model: DispatchModel, asks: readonly PendingAsk[] = [], friction?: GuardFrictionAlert): number =>
+  activeBeadsNeedsYouRows(model, asks, undefined, friction).length;
 
 /** The activity-bar badge: how many beads need a human, and how many pending asks. Eligible work never counts. */
 export const needsYouBadge = (model: DispatchModel, asking = 0): number => model.needsYou.length + asking;

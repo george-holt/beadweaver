@@ -577,12 +577,13 @@ suite('Reconciler', () => {
       assert.deepStrictEqual(qcalls, ['cleanup bw-c'], 'idempotent: nothing more once the label is gone');
     });
 
-    test('a dirty worktree is skipped and the reason logged once', async () => {
+    test('a dirty worktree is offered, not applied, and the reason logged once (bw-hbeg: offer, was skip)', async () => {
       const { rec, qcalls, logs } = withQueue([pending()], { cleanupFacts: async () => ({ mergedOnMain: true, worktreeDirty: true }) });
       await rec.check();
       await rec.check();
       assert.deepStrictEqual(qcalls, []);
-      assert.strictEqual(logs.filter((l) => /bw-c.*retry-cleanup.*skip.*uncommitted or untracked/.test(l)).length, 1);
+      assert.strictEqual(logs.filter((l) => /bw-c.*retry-cleanup.*offer.*uncommitted or untracked/.test(l)).length, 1);
+      assert.ok(rec.offers().has('bw-c'), 'offered, so the model reads it as not retryable');
     });
 
     test('nothing runs while a merge-queue pass is running', async () => {

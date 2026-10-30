@@ -41,6 +41,7 @@ import {
   META_DISPATCH_WAIT_REASON,
   META_HANDOFF_AT,
   META_MERGE_FIX_COUNT,
+  META_MERGED_COMMIT,
   META_MERGED_UNVERIFIED,
   META_RETRY_COUNT,
   META_SESSION_LOG,
@@ -134,7 +135,8 @@ export interface DispatchSnapshot {
   /** The StallMonitor's runaway alerts (bw-jbnb.8): live spend past the limit, or no commit while the transcript grows. Absent means none. */
   runaway?: ReadonlyMap<string, RunawayAlert>;
   /**
-   * The reconciler's offers (bw-rzuv.3): `dispatch-running`/`dispatch-retrying` beads that are not live past grace with no fresh handoff.
+   * The reconciler's offers (bw-rzuv.3): `dispatch-running`/`dispatch-retrying` beads that are not live past grace with no fresh handoff,
+   * and (bw-hbeg) `dispatch-cleanup-pending` beads whose cleanup it cannot retry on its own (`cleanupRetryable`).
    * Passed in as data so the model stays pure; a stale offer (the bead went live, or moved on) is ignored. Absent means none.
    */
   reconcileOffers?: ReadonlySet<string>;
@@ -319,9 +321,14 @@ const ATTENTION_GROUP: Record<DispatchState, { attention: Attention; group: Grou
  * you, unless it waits longer than `dispatch.waitAlertMinutes`"). A manual claim whose owning
  * session has no live process (bw-vsnu) is Act-now too: unlike plain staleness (a day threshold),
  * this is a definite signal that the claim is orphaned.
+ *
+ * bw-hbeg: only definite human-only signals move a bead here now. A stalled or no-commit session, a stale `yours`
+ * claim and a queued bead past `waitAlertMinutes` are heuristics -- the system may still be making progress -- so
+ * they stay in their base group (Working, in the Active Beads pane), flagged on the row instead. Over spend stays:
+ * money is being spent past a limit the human set.
  */
-function attentionGroupOf(i: { state: DispatchState; stalled: boolean; stale: boolean; mergedUnverified: boolean; endedNoHandoff: boolean; queueStale: boolean; sessionDead: boolean }): { attention: Attention; group: Group } {
-  if (i.mergedUnverified || i.endedNoHandoff || (i.state === 'in-session' && i.stalled) || (i.state === 'yours' && (i.stale || i.sessionDead)) || (i.state === 'queued' && i.queueStale)) {
+function attentionGroupOf(i: { state: DispatchState; overSpend: boolean; mergedUnverified: boolean; endedNoHandoff: boolean; sessionDead: boolean }): { attention: Attention; group: Group } {
+  if (i.mergedUnverified || i.endedNoHandoff || (i.state === 'in-session' && i.overSpend) || (i.state === 'yours' && i.sessionDead)) {
     return { attention: 'act', group: 'you' };
   }
   return ATTENTION_GROUP[i.state];
@@ -417,8 +424,8 @@ export const ACTIVE_BEADS_NODE_LABEL: Record<ActiveBeadsNode, string> = {
  * Every item's node but `waiting`'s, which this function never resolves: whether a waiting bead is
  * Blocked depends on its blockers, not its own fields, so `activeBlockerOf` below decides that one
  * from the whole model instead. The same overrides `attentionGroupOf` checks first (merged
- * unverified, ended without a handoff, a stalled in-session bead, a stale or session-dead `yours`
- * claim, a queued bead stuck past `waitAlertMinutes`) move a bead into `needsYou` here exactly as
+ * unverified, ended without a handoff, an in-session bead over its spend limit, a session-dead
+ * `yours` claim) move a bead into `needsYou` here exactly as
  * they move it into the graph's `you` group there -- this is a second, Active-Beads-shaped read of
  * the same chain, not a new one. `ready`, `gated`, `draft`, `deferred`, and a `waiting` bead with no
  * active blocker have no Active Beads node at all (All Issues only, per the epic's description).
@@ -431,16 +438,19 @@ export function activeNodeOf(
   }
   switch (i.state) {
     case 'in-session':
-      // bw-eptd.2: a session waiting on the human is Needs you, same as a stalled one; so is a runaway one (bw-jbnb.8).
-      return i.stalled || i.sessionWaiting || i.runaway !== undefined ? 'needsYou' : 'working';
+      // bw-eptd.2: a session waiting on the human is Needs you; so is one over its spend limit (bw-jbnb.8). A stalled or
+      // no-commit one is a heuristic, not a human-only signal, so it stays Working (bw-hbeg).
+      return i.sessionWaiting || i.runaway?.kind === 'over-spend' ? 'needsYou' : 'working';
     case 'retrying':
       return 'working';
     case 'yours':
-      return i.stale || i.sessionDead ? 'needsYou' : 'working';
+      // A dead claiming session is definite; a stale one is a heuristic and stays Working (bw-hbeg).
+      return i.sessionDead ? 'needsYou' : 'working';
     case 'outside':
       return 'working';
     case 'queued':
-      return i.queueStale ? 'needsYou' : 'queued';
+      // Past waitAlertMinutes is still the system's move (a slot frees up): Queued, flagged on the row (bw-hbeg).
+      return 'queued';
     case 'verifying':
       return 'verifying';
     case 'merging':
@@ -554,6 +564,27 @@ export function visibleGroupsOf(items: readonly DispatchItem[]): Record<Exclude<
     }
   }
   return out;
+}
+
+/**
+ * The Active Beads pane's three flat groups (bw-hbeg): `visibleGroupOf`, plus the beads only a person can unstick that
+ * no `activeNodeOf` node holds -- a label conflict and a gate label (no automatic repair exists for either) -- and the
+ * split of `cleanup-pending` by who moves next: one the reconciler will retry itself is Done (its work landed), one it
+ * cannot (`cleanupRetryable` false) is Needs You. Undefined for a bead the pane does not show.
+ */
+export type ActiveBeadsGroupKey = 'working' | 'needsYou' | 'done';
+
+export function activeBeadsGroupOf(
+  i: Parameters<typeof activeNodeOf>[0] & Pick<DispatchItem, 'labelConflict' | 'gateLabels' | 'cleanupRetryable'>,
+): ActiveBeadsGroupKey | undefined {
+  if (i.state === 'cleanup-pending') {
+    return i.cleanupRetryable ? 'done' : 'needsYou';
+  }
+  if (i.labelConflict !== undefined || (!HELD.has(i.state) && i.state !== 'draft' && i.gateLabels.length > 0)) {
+    return 'needsYou';
+  }
+  const g = visibleGroupOf(i);
+  return g === 'waitingOnYou' ? 'needsYou' : g;
 }
 
 /**
@@ -811,6 +842,12 @@ export interface DispatchItem {
    * branch. Always false outside `sessionDead`.
    */
   neverClaimed: boolean;
+  /**
+   * `cleanup-pending` only (bw-hbeg): the reconciler will retry the cleanup itself -- it has made no offer for this
+   * bead (`snapshot.reconcileOffers`; its retry-cleanup rule offers one when the worktree is dirty, there is no
+   * `merged_commit`, or it is not on main) and a `merged_commit` is recorded. Unset for every other state.
+   */
+  cleanupRetryable?: boolean;
   /** In session, per the StallMonitor, with no worktree change or bead update within the stall window. */
   stalled: boolean;
   /** In session with a runaway alert from the StallMonitor (bw-jbnb.8). Unset otherwise. */
@@ -1088,7 +1125,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const touchedAgeMs = Number.isNaN(touched) ? undefined : Math.max(0, snapshot.now - touched);
     const retryCount = state === 'retrying' ? asNumber(i.metadata?.[META_RETRY_COUNT]) : undefined;
     const retryBudget = state === 'retrying' ? prefs.retryBudget ?? DEFAULT_RETRY_BUDGET : undefined;
-    const { attention, group } = attentionGroupOf({ state, stalled: stalled || runaway !== undefined, stale, mergedUnverified, endedNoHandoff, queueStale, sessionDead });
+    const { attention, group } = attentionGroupOf({ state, overSpend: runaway?.kind === 'over-spend', mergedUnverified, endedNoHandoff, sessionDead });
     const why = whyOf(state, i.metadata);
     // A Gas City bead carries no dispatch-* label: its `failed` comes from gc.work_outcome (cityHeldStateOf).
     const cityReason = (): WaitingReason => (asText(i.metadata?.[META_GC_WORK_OUTCOME]) === 'blocked' ? 'blocked' : 'checks-failed');
@@ -1153,6 +1190,9 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       ...(sessionLog !== undefined ? { sessionLog } : {}),
       ...(verifyLog !== undefined ? { verifyLog } : {}),
       ...(labelConflictOf(i) ? { labelConflict: labelConflictOf(i) } : {}),
+      ...(state === 'cleanup-pending'
+        ? { cleanupRetryable: asText(i.metadata?.[META_MERGED_COMMIT]) !== undefined && !(snapshot.reconcileOffers?.has(i.id) ?? false) }
+        : {}),
       endedNoHandoff,
       verifyOwed: state !== 'verifying' && verifyOwed(i),
       verifyNowHint: verifyNowHint(verifyNowDecision(i, { state, endedNoHandoff, sessionWaiting })),

@@ -217,10 +217,11 @@ suite('reconcileBead R3 retry-cleanup (bw-rzuv.4)', () => {
     assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'retry-cleanup', mode: 'auto' });
   });
 
-  test('a dirty worktree is skipped, and the reason says why', () => {
+  // bw-hbeg: a case no later pass fixes on its own is an offer (a person must look), not a skip.
+  test('a dirty worktree is offered, never auto, and the reason says why', () => {
     const p = reconcileBead(closed(), facts({ ...ready, worktreeDirty: true }));
     assert.strictEqual(p.kind, 'retry-cleanup');
-    assert.strictEqual(p.mode, 'skip');
+    assert.strictEqual(p.mode, 'offer');
     assert.match(p.reason, /uncommitted or untracked/);
   });
 
@@ -230,10 +231,10 @@ suite('reconcileBead R3 retry-cleanup (bw-rzuv.4)', () => {
     assert.match(p.reason, /merge-queue pass is running/);
   });
 
-  test('merged_commit missing or not on main: skip', () => {
-    assert.strictEqual(reconcileBead(closed({ metadata: {} }), facts(ready)).mode, 'skip');
+  test('merged_commit missing or not on main: offered, never auto (bw-hbeg)', () => {
+    assert.strictEqual(reconcileBead(closed({ metadata: {} }), facts(ready)).mode, 'offer');
     const p = reconcileBead(closed(), facts({ ...ready, mergedOnMain: false }));
-    assert.strictEqual(p.mode, 'skip');
+    assert.strictEqual(p.mode, 'offer');
     assert.match(p.reason, /not on main/);
   });
 
@@ -262,7 +263,8 @@ suite('reconcileBead: a held bead proposes nothing (bw-eptd.5)', () => {
 
   test('a closed bead carrying hold is unaffected: closed-handling runs first', () => {
     const p = reconcileBead(bead(['dispatch-cleanup-pending', 'hold'], { status: 'closed', metadata: {} }), facts());
-    assert.strictEqual(p.mode, 'skip');
+    // retry-cleanup's own answer (no merged_commit: an offer, bw-hbeg), not the hold's skip
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'retry-cleanup', mode: 'offer' });
   });
 });
 
@@ -436,7 +438,7 @@ suite('reconcileBead: unusual metadata shapes (bw-jztx.5)', () => {
   test('a bead with no metadata at all is reconciled without throwing', () => {
     const none = { metadata: undefined };
     const closed = reconcileBead(bead(['dispatch-cleanup-pending'], { status: 'closed', ...none }), facts({ mergedOnMain: true, worktreeDirty: false }));
-    assert.deepStrictEqual({ kind: closed.kind, mode: closed.mode }, { kind: 'retry-cleanup', mode: 'skip' }, 'closed cleanup-pending');
+    assert.deepStrictEqual({ kind: closed.kind, mode: closed.mode }, { kind: 'retry-cleanup', mode: 'offer' }, 'closed cleanup-pending, no merged_commit');
     const parked = reconcileBead(bead(['dispatch-parked'], none), facts({ mainSha: 'sha2' }));
     assert.deepStrictEqual({ kind: parked.kind, mode: parked.mode }, { kind: 'un-park', mode: 'auto' }, 'parked');
     assert.strictEqual(reconcileBead(bead(['dispatch-verifying'], none), facts()).kind, 'verify-cannot-start', 'verifying');

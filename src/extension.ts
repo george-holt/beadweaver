@@ -84,7 +84,7 @@ import { DISPATCH_STATE_KEY, DispatchPanelState, PLANNING_STATE_KEY, PlanningPan
 import { VIEWS_VIEW_ID, ViewsTreeProvider } from './views/viewsTree';
 import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchStrip';
 import { selectRepository } from './views/selectRepository';
-import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, epicsTree, EPICS_VIEW_ID, registerIssueFilterCommands } from './views/dispatchTrees';
+import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, epicsTree, EPICS_VIEW_ID, registerIssueFilterCommands, retryCleanupHandler } from './views/dispatchTrees';
 import { registerDispatchStatus } from './views/dispatchStatus';
 import { CloseoutPanel } from './views/closeoutPanel';
 import { DecisionPanel } from './views/decisionPanel';
@@ -1214,6 +1214,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     },
   });
   reconcileQueue = mergeQueue;
+  const retryCleanup = retryCleanupHandler({
+    retryCleanup: (id) => mergeQueue.retryCleanup(id),
+    info: (m) => void vscode.window.showInformationMessage(m),
+    warn: (m) => void vscode.window.showWarningMessage(m),
+    refresh: () => source.requestRefresh(),
+  });
+  context.subscriptions.push(vscode.commands.registerCommand('beadweaver.retryCleanup', (arg?: Parameters<typeof idOf>[0]) => retryCleanup(idOf(arg))));
   // Interval checks (bw-ebra): the suites no merge runs (the project file's intervalCommands; none by default), once
   // per intervalMinutes on main's tip when it has moved, in a clean checkout; each failing test files or updates a bead.
   const intervalChecks = new IntervalChecks({
@@ -1285,10 +1292,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return false;
     }
   };
-  // A lifecycle group or first-move sub-group header (bw-nzzt.2's Active Beads pane) has an `id` too, but
-  // selecting it is not selecting a bead: excluded the same way a `{ message }` row already is.
+  // A group header (Working, Needs You, Done: bw-hbeg) has an `id` too, but selecting it is not selecting a bead:
+  // excluded the same way a `{ message }` row already is.
   const selectedId = (node: { id?: string; kind?: string } | { message: string } | undefined): string | undefined =>
-    node && 'id' in node && node.kind !== 'activeBeadsGroup' && node.kind !== 'firstMove' ? node.id : undefined;
+    node && 'id' in node && node.kind !== 'activeBeadsGroup' && node.kind !== 'needsYouGroup' && node.kind !== 'landed' ? node.id : undefined;
   const reveal = async (id: string): Promise<boolean> => {
     const node = activeBeadsProvider.find(id);
     if (!node) {
@@ -1391,6 +1398,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     registerDispatchStatus({
       store,
       asks: cityAsks,
+      friction: () => guardFrictionAlert,
       setBadge: (badge) => (activeBeadsView.badge = badge),
       notifyOn: () => vscode.workspace.getConfiguration('beadweaver').get('notifications.notifyOn'),
       // A session waiting on the human (bw-eptd.2) offers Show session on its notification.
