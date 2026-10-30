@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { shadowTag } from '../../dispatch/shadowRuns';
-import { commitChangedFiles, ensureWorktreeDependencies, gitVerifyWorkspace, runInCleanCheckout, vscodeTestCacheDir } from '../../dispatch/verifyWorkspace';
+import { commitChangedFiles, computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace, runInCleanCheckout, vscodeTestCacheDir } from '../../dispatch/verifyWorkspace';
 
 /** A throwaway repo on `main` with a bead branch checked out; deleted after each test. */
 let dir: string;
@@ -780,5 +780,135 @@ suite('ensureWorktreeDependencies (bw-ayun: launch/resume preflight, real git)',
     } finally {
       removeWorktree(wt);
     }
+  });
+});
+
+/**
+ * A stand-in test runner, committed into the fixture repo: appends one run line to the shared test-run log (resolved
+ * the way scripts/test-log.js resolves it, from the git common dir) naming the commit it ran at and the titles listed
+ * in `failing.json`, then exits 1 if any are listed. Written by hand rather than through test-log.js's `appendRun`,
+ * which would also overwrite this mocha run's own BW_RUN_RESULT_FILE.
+ */
+const REPORTER = `const { execFileSync } = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const git = (args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+const log = path.join(path.dirname(git(['rev-parse', '--path-format=absolute', '--git-common-dir'])), 'test-results', 'runs.jsonl');
+const failing = JSON.parse(fs.readFileSync('failing.json', 'utf8'));
+fs.mkdirSync(path.dirname(log), { recursive: true });
+fs.appendFileSync(log, JSON.stringify({ at: new Date().toISOString(), command: 'npm test', commit: git(['rev-parse', 'HEAD']), source: process.env.BW_RUN_SOURCE, failingTests: failing }) + '\\n');
+process.exit(failing.length ? 1 : 0);
+`;
+
+suite("computeMainBaseline / runInCleanCheckout: main's own test baseline (bw-xjtt, real git)", () => {
+  /** Where the temporary checkouts go: its own directory, so "removed" is checkable as "empty again". */
+  let tmp: string;
+  let savedLogFile: string | undefined;
+
+  setup(() => {
+    // The shared log resolves from the fixture repo's own git common dir, as it does in the extension host.
+    savedLogFile = process.env.BW_RUN_LOG_FILE;
+    delete process.env.BW_RUN_LOG_FILE;
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-baseline-repo-'));
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-baseline-tmp-'));
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.name', 'T');
+    git('config', 'user.email', 't@example.com');
+    git('config', 'commit.gpgsign', 'false');
+    write('.gitignore', 'node_modules/\ntest-results/\n');
+    write('report.js', REPORTER);
+  });
+  teardown(() => {
+    if (savedLogFile !== undefined) {
+      process.env.BW_RUN_LOG_FILE = savedLogFile;
+    }
+    for (const d of [dir, tmp]) {
+      try {
+        fs.rmSync(d, { recursive: true, force: true });
+      } catch {
+        // best effort
+      }
+    }
+  });
+
+  /** A commit whose `node report.js` fails exactly `failing` (none: it passes); returns its sha. */
+  function commitFailing(failing: string[]): string {
+    write('failing.json', JSON.stringify(failing));
+    commit(`fails ${failing.length}`);
+    return git('rev-parse', 'HEAD');
+  }
+
+  /** AC3: the temporary checkout is gone from git's worktree list and from disk. */
+  function assertCheckoutRemoved(): void {
+    assert.deepStrictEqual(fs.readdirSync(tmp), [], 'the temporary checkout directory is removed');
+    const listed = git('worktree', 'list', '--porcelain')
+      .split(/\r?\n/)
+      .filter((l) => l.startsWith('worktree '));
+    assert.deepStrictEqual(listed.length, 1, `only the main checkout is left in git worktree list:\n${listed.join('\n')}`);
+  }
+
+  test('AC1: a commit whose configured command fails a named test gives that name back; an all-passing commit gives []', async () => {
+    const failingSha = commitFailing(['baseline suite a fails']);
+    const passingSha = commitFailing([]);
+
+    assert.deepStrictEqual(await computeMainBaseline(dir, failingSha, ['node report.js'], { tmpDir: tmp }), ['baseline suite a fails']);
+    assertCheckoutRemoved();
+    // The log still holds the failing commit's line: only the asked-for commit's lines count, so a command that
+    // logs nothing reads back nothing rather than another commit's failures.
+    assert.deepStrictEqual(await computeMainBaseline(dir, passingSha, ['node -e "0"'], { tmpDir: tmp }), []);
+    assertCheckoutRemoved();
+    assert.deepStrictEqual(await computeMainBaseline(dir, passingSha, ['node report.js'], { tmpDir: tmp }), []);
+    assertCheckoutRemoved();
+
+    const lines = fs
+      .readFileSync(path.join(dir, 'test-results', 'runs.jsonl'), 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l));
+    assert.deepStrictEqual(
+      lines.map((l) => [l.commit, l.source]),
+      [
+        [failingSha, 'baseline'],
+        [passingSha, 'baseline'],
+      ],
+      'each run ran at the asked-for commit, tagged as the baseline',
+    );
+  });
+
+  test('AC2: a command that exits non-zero without naming a test is in failedCommands', async () => {
+    const sha = commitFailing([]);
+    const compileError = 'node -e "process.exit(2)"';
+
+    const r = await runInCleanCheckout(dir, sha, ['node report.js', compileError], { tmpDir: tmp }, 'interval');
+    assert.deepStrictEqual(r, { failingTests: [], failedCommands: [compileError] });
+    assertCheckoutRemoved();
+  });
+
+  test('AC2: a command that fails a named test is in failedCommands as well as failingTests', async () => {
+    const sha = commitFailing(['interval suite b fails']);
+
+    const r = await runInCleanCheckout(dir, sha, ['node report.js'], { tmpDir: tmp }, 'interval');
+    assert.deepStrictEqual(r, { failingTests: ['interval suite b fails'], failedCommands: ['node report.js'] });
+    assertCheckoutRemoved();
+  });
+
+  test("AC3: the main checkout's node_modules is linked in for the run and still there, contents intact, after the link is removed", async () => {
+    const sha = commitFailing([]);
+    write('node_modules/dep/index.js', "module.exports = 'main';\n"); // ignored, so never part of a commit
+    const readsDep = `node -e "process.exit(require('dep') === 'main' ? 0 : 3)"`;
+
+    const r = await runInCleanCheckout(dir, sha, [readsDep], { tmpDir: tmp }, 'interval');
+    assert.deepStrictEqual(r.failedCommands, [], 'the checkout could require the linked dependency');
+    assertCheckoutRemoved();
+    assert.strictEqual(fs.readFileSync(path.join(dir, 'node_modules', 'dep', 'index.js'), 'utf8'), "module.exports = 'main';\n", "removing the link deleted through it into the main checkout's node_modules");
+  });
+
+  test('AC3: a run that fails part-way (no such commit) still removes its checkout', async () => {
+    commitFailing([]);
+    write('node_modules/keep.txt', 'main\n');
+
+    await assert.rejects(runInCleanCheckout(dir, 'f'.repeat(40), ['node report.js'], { tmpDir: tmp }, 'interval'), /worktree add/);
+    assertCheckoutRemoved();
+    assert.strictEqual(fs.readFileSync(path.join(dir, 'node_modules', 'keep.txt'), 'utf8'), 'main\n');
   });
 });
