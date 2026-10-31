@@ -2357,6 +2357,11 @@ across the board without recentring (`moveFocusHighlight`, a small left-to-right
 view's own columns); Enter recentres on whatever is highlighted. All four — the walk, the cap, and both
 keyboard functions — are pure and unit-tested without a host or a DOM.
 
+**Mini-map keeps your place (bw-mysd.6).** The Map layout effect keys on a string of what the layout reads
+(groups, beads, lines, classes), not on the `dependencies`/`minimap` objects, which are new on every post;
+and it keeps the last layout drawn while the next computes instead of swapping in "Laying out the map…",
+so a focused mark survives a bd refresh. Marks and Focus nodes carry `data-id` for `probeView`.
+
 **Built (bw-uczr.9): the Focus mini-map, Map and List.** New pure `src/views/minimapModel.ts`:
 `classifyMinimap(dependencies, centerId)` partitions every bead the shared slice (bw-uczr.3's
 `DependencyView`) carries into exactly one of `focus` (the centre) / `upstream` (every bead reachable

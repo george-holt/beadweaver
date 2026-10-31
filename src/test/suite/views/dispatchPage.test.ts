@@ -218,3 +218,48 @@ suite('Dispatch page: graph keeps your place (bw-mysd.4)', function () {
     assert.strictEqual(after.focus?.dataId, id, 'the card is still focused after its lane changed');
   });
 });
+
+suite('Dispatch page: Focus keeps your place (bw-mysd.6)', function () {
+  this.timeout(90000);
+  teardown(async () => {
+    DispatchPanel.current?.panel.dispose();
+    webviewErrors.clear();
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await sleep(50);
+  });
+
+  /** The Focus view with a bead selected, its mini-map laid out. */
+  async function openFocus() {
+    const opened = await openPage();
+    opened.panel.showCentre('focus');
+    const all = syntheticIssues();
+    opened.store.select('bw-xblk'); // a bead with a blocker, so Focus has a centre and neighbours
+    let probe = await opened.panel.probeView({ focus: '.mm-mark' });
+    for (let n = 0; n < 100 && probe.focus?.dataId === undefined; n++) {
+      await sleep(100);
+      probe = await opened.panel.probeView({ focus: '.mm-mark' });
+    }
+    assert.ok(probe.focus?.dataId, `a mini-map mark took focus: ${JSON.stringify(probe.focus)}`);
+    return { ...opened, all, mark: probe.focus.dataId };
+  }
+
+  test('keeps your place: a focused mini-map mark is still focused after a refresh that changes the map', async () => {
+    const { panel, setIssues, all, mark } = await openFocus();
+    // A new bead and a renamed one: the map's inputs change, so it lays out again -- behind the old drawing.
+    await setIssues([...all.map((i) => (i.id === all[1].id ? { ...i, title: 'Renamed' } : { ...i })), bead('bw-focus-new', { parent: 'bw-e1', priority: 0 })]);
+    await sleep(1000);
+    const after = await panel.probeView();
+    assert.strictEqual(after.focus?.dataId, mark, 'the mark kept focus through the re-layout');
+  });
+
+  test('keeps your place: a focused Focus-board node is still focused after an unrelated refresh', async () => {
+    const { panel, setIssues, all } = await openFocus();
+    const focused = await panel.probeView({ focus: '.focus-board .row' });
+    const id = focused.focus?.dataId;
+    assert.ok(id, `a Focus node took focus: ${JSON.stringify(focused.focus)}`);
+    await setIssues(all.map((i) => ({ ...i })));
+    await sleep(800);
+    const after = await panel.probeView();
+    assert.strictEqual(after.focus?.dataId, id, 'the node kept focus');
+  });
+});

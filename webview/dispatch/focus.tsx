@@ -30,6 +30,7 @@ function Node({ node, highlighted, onSelect, nodeRef }: { node: FocusNode; highl
     <button
       class={`row state-${b.state}${highlighted ? ' highlighted' : ''}`}
       ref={nodeRef}
+      data-id={b.id}
       aria-pressed={highlighted}
       title={b.title}
       {...contextProps(b.id, b.state, b.session, b.terminal === true, b.manualClaim)}

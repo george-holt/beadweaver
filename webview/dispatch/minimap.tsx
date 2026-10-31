@@ -51,9 +51,18 @@ interface PackedLayout {
  */
 function useMapLayout(dependencies: DependencyView, minimap: MinimapView): PackedLayout | 'loading' | 'error' {
   const [layout, setLayout] = useState<PackedLayout | 'loading' | 'error'>('loading');
+  // Every post hands over new `dependencies`/`minimap` objects, so keying the effect on them re-laid the map out
+  // (and swapped it for the placeholder, dropping the focused mark) on each bd refresh (bw-mysd.6). Key on what the
+  // layout reads instead, and keep the last layout drawn while the next is computed.
+  const inputs = JSON.stringify([
+    dependencies.groups.map((g) => [g.id, g.title]),
+    dependencies.beads.map((b) => [b.id, b.groupId, b.title]),
+    dependencies.lines.map((l) => [l.from, l.to]),
+    minimap.beads.map((b) => [b.id, b.cls]),
+  ]);
   useEffect(() => {
     let cancelled = false;
-    setLayout('loading');
+    setLayout((prev) => (typeof prev === 'object' ? prev : 'loading'));
     const clsOf = new Map(minimap.beads.map((b): [string, MinimapClass] => [b.id, b.cls]));
     const titleOf = new Map(dependencies.beads.map((b): [string, string] => [b.id, b.title]));
     const groups = dependencies.groups;
@@ -87,7 +96,7 @@ function useMapLayout(dependencies: DependencyView, minimap: MinimapView): Packe
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dependencies, minimap]);
+  }, [inputs]);
   return layout;
 }
 
@@ -115,6 +124,7 @@ function MapCanvas({ dependencies, minimap, onSelect }: { dependencies: Dependen
           <button
             key={b.id}
             type="button"
+            data-id={b.id}
             class={`mm-mark mm-${b.cls}`}
             style={{ left: `${b.cx}px`, top: `${b.cy}px` }}
             title={`${MINIMAP_SHAPES[b.cls].label}: ${b.title}`}
