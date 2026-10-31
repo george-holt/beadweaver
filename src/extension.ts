@@ -1438,7 +1438,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       viewState: memento<PlanningPanelState>(PLANNING_STATE_KEY),
       reveal,
     });
-  const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri });
+  const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri, asks: cityAsks, friction: () => guardFrictionAlert });
   void store.refresh();
   let watching = watchBeads(source);
   // The workspace folders or `beadweaver.repository.path` changed: every surface now reads another `.beads`.

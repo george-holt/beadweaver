@@ -28,7 +28,7 @@ import {
   NEEDS_YOU_KINDS,
   NeedsYouChild,
   newNeedsYou,
-  needsYouBadge,
+  activeBeadsNeedsYouCount,
   needsYouNodes,
   notificationActions,
   notificationText,
@@ -164,17 +164,16 @@ suite('needsYouNodes', () => {
   });
 });
 
-suite('needsYouBadge', () => {
-  test('equals the needs-you count and does not move with eligible work', () => {
+suite('activeBeadsNeedsYouCount', () => {
+  test('does not move with eligible work', () => {
     const m = model();
-    assert.strictEqual(needsYouBadge(m), m.needsYou.length);
     assert.ok(m.queue.length > 0);
     const more = deriveDispatch(
       { issues: [...syntheticIssues(), bead('bw-extra1'), bead('bw-extra2')], liveSessions: LIVE_SESSIONS, now: NOW },
       PREFS,
     );
     assert.ok(more.queue.length > m.queue.length);
-    assert.strictEqual(needsYouBadge(more), needsYouBadge(m));
+    assert.strictEqual(activeBeadsNeedsYouCount(more), activeBeadsNeedsYouCount(m));
   });
 });
 
@@ -182,7 +181,7 @@ suite('statusBarState', () => {
   test('text is "$(pulse) n need you" with no Window/Week percentages: the meters live in the sidebar strip and the panel (bw-hjrn.16)', () => {
     const m = modelWithCapacity(READING());
     const s = statusBarState(m, 0, NOW);
-    assert.strictEqual(s.text, `$(pulse) ${m.needsYou.length} need you`);
+    assert.strictEqual(s.text, `$(pulse) ${activeBeadsNeedsYouCount(m)} need you`);
     assert.doesNotMatch(s.text, /Window|Week|%/);
   });
 
@@ -194,7 +193,7 @@ suite('statusBarState', () => {
   test('with no reading, the text is unchanged and the tooltip says "—" and "no capacity reading yet" instead of "0%"', () => {
     const m = modelWithCapacity(undefined);
     const s = statusBarState(m, 0, NOW);
-    assert.strictEqual(s.text, `$(pulse) ${m.needsYou.length} need you`);
+    assert.strictEqual(s.text, `$(pulse) ${activeBeadsNeedsYouCount(m)} need you`);
     assert.match(s.tooltip, /^Window — and week — utilization \(no capacity reading yet\)/);
     assert.strictEqual(s.warning, false);
   });
@@ -286,7 +285,7 @@ suite('statusBarState: the low-fuel light (bw-hjrn.9)', () => {
     const m = modelWithCapacity(READING({ week: windowReading(80, WEEK_MS / 2) }));
     const s = statusBarState(m, 0, NOW);
     assert.strictEqual(s.warning, true);
-    assert.strictEqual(s.text, `$(pulse) ${m.needsYou.length} need you · $(warning) running low`);
+    assert.strictEqual(s.text, `$(pulse) ${activeBeadsNeedsYouCount(m)} need you · $(warning) running low`);
     assert.ok(s.tooltip.includes(capacityWarning(outlookOf({ week: windowReading(80, WEEK_MS / 2) }))!.text), s.tooltip);
   });
 
@@ -320,7 +319,7 @@ suite('statusBarState: the low-fuel light (bw-hjrn.9)', () => {
   test('no reading: no low-fuel light and the text is unchanged', () => {
     const m = modelWithCapacity(undefined);
     const s = statusBarState(m, 0, NOW);
-    assert.strictEqual(s.text, `$(pulse) ${m.needsYou.length} need you`);
+    assert.strictEqual(s.text, `$(pulse) ${activeBeadsNeedsYouCount(m)} need you`);
     assert.strictEqual(s.warning, false);
   });
 });
@@ -384,7 +383,7 @@ suite('needsYouNodes: v2 states (bw-dafz)', () => {
     const groups = needsYouNodes(m).filter((n) => n.kind === 'group');
     assert.deepStrictEqual(groups.map((g) => `${g.needsYouKind}:${g.children.map((c) => c.id)}`), ['cleanup-pending:bw-cl']);
     assert.strictEqual(groups[0].label, 'Cleanup pending (1)');
-    assert.strictEqual(needsYouBadge(m), 1);
+    assert.strictEqual(activeBeadsNeedsYouCount(m), 1);
   });
 
   test('a new cleanup-pending entry notifies only when it is in notifyOn', () => {
@@ -518,9 +517,10 @@ suite('Asking group (bw-qjxw.2)', () => {
 
   test('the badge and the status bar count pending asks, and say "asking" in words', () => {
     const m = model();
-    assert.strictEqual(needsYouBadge(m, 2), m.needsYou.length + 2);
+    const base = activeBeadsNeedsYouCount(m);
+    assert.strictEqual(activeBeadsNeedsYouCount(m, [bash, bash]), base + 2);
     assert.strictEqual(statusBarState(m, 0).text, statusBarState(m).text);
-    assert.match(statusBarState(m, 2).text, new RegExp(`^\\$\\(pulse\\) ${m.needsYou.length + 2} need you \\(2 asking\\)$`));
+    assert.match(statusBarState(m, 2).text, new RegExp(`^\\$\\(pulse\\) ${base + 2} need you \\(2 asking\\)$`));
   });
 });
 
@@ -713,7 +713,7 @@ suite('needsYouNodes: the reconcile offer and label conflicts (bw-rzuv.3)', () =
 
   test('both kinds count in the badge', () => {
     const model = m();
-    assert.strictEqual(needsYouBadge(model), model.needsYou.length);
+    assert.ok(activeBeadsNeedsYouCount(model) >= 2);
     assert.ok(model.needsYou.some((e) => e.kind === 'ended-no-handoff') && model.needsYou.some((e) => e.kind === 'label-conflict'));
   });
 });

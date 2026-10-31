@@ -5,6 +5,9 @@ import { StripHostMessage, buildStripView } from './dispatchStripModel';
 import { esc } from './html';
 import { messageFor } from './backendMessages';
 import { PostGate } from './postGate';
+import { AskSource } from './dispatchTrees';
+import { activeBeadsNeedsYouCount } from './needsYouModel';
+import type { GuardFrictionAlert } from '../metrics/guardFriction';
 
 export const DISPATCH_STRIP_VIEW_ID = 'beadweaver.dispatchStrip';
 
@@ -12,6 +15,9 @@ export interface DispatchStripDeps {
   store: DispatchStore;
   /** The extension's root: the page's script and stylesheet are `dist/webview/strip.*` under it. */
   extensionUri: vscode.Uri;
+  /** Pending asks and the guard-friction alert, so the strip's "need you" is the sidebar group's count (bw-hfze.3). */
+  asks?: AskSource;
+  friction?: () => GuardFrictionAlert | undefined;
 }
 
 /** The mini dispatch bar at the top of the Beadweaver container (handoff surface 2.1). */
@@ -24,7 +30,9 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
   private readonly subscription: { dispose(): void };
 
   constructor(private readonly deps: DispatchStripDeps) {
-    this.subscription = deps.store.onDidChange(() => this.post());
+    const storeSub = deps.store.onDidChange(() => this.post());
+    const asksSub = deps.asks?.onDidChange(() => this.post());
+    this.subscription = { dispose: () => (storeSub.dispose(), asksSub?.()) };
   }
 
   resolveWebviewView(view: vscode.WebviewView): void {
@@ -60,7 +68,7 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
     const { model, error } = this.deps.store;
     // Only a change is posted, and a failed read keeps the last good counts on the page, marked stale (bw-mysd.2).
     const message = this.gate.next(
-      model ? { type: 'strip', view: buildStripView(model) } : undefined,
+      model ? { type: 'strip', view: buildStripView(model, Date.now(), activeBeadsNeedsYouCount(model, this.deps.asks?.pending() ?? [], this.deps.friction?.())) } : undefined,
       error,
       messageFor,
       (text) => ({ type: 'message', text }),

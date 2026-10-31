@@ -9,6 +9,7 @@
 import { DispatchModel, STATE_PRESENTATION } from '../dispatch/model/dispatch';
 import { currentPhaseWord } from './dispatchGraphModel';
 import { DispatchView, StateBarSegment, buildDispatchView } from './dispatchPanelModel';
+import { activeBeadsNeedsYouCount } from './needsYouModel';
 
 /** One bead's current-phase word (bw-ajwn.6), same text `dispatchTreeModel`'s row description shows for the same bead. */
 export interface StripCurrentPhase {
@@ -33,9 +34,8 @@ export interface StripView {
 export type StripHostMessage = { type: 'strip'; view: StripView; stale?: string } | { type: 'message'; text: string };
 
 /** `now` is injectable for tests; the meters' time-left and projection are read at render time, like the panel's. */
-export function buildStripView(model: DispatchModel, now: number = Date.now()): StripView {
+export function buildStripView(model: DispatchModel, now: number = Date.now(), need: number = activeBeadsNeedsYouCount(model)): StripView {
   const { stateBar, slots, capacityMeters, capacityWarning } = buildDispatchView(model, undefined, undefined, now);
-  const need = stateBar.find((s) => s.group === 'you')!.count;
   const ready = stateBar.find((s) => s.group === 'ready')!.count;
   const current: StripCurrentPhase[] = model.items
     .filter((i) => i.currentPhase !== undefined)

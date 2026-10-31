@@ -365,12 +365,12 @@ export function activeBeadsNeedsYouRows(
   return [...asks.map(askNode), ...beads, ...(friction ? [guardFrictionNode(friction)] : [])];
 }
 
-/** The Active Beads pane's activity-bar badge (bw-hbeg AC8): exactly the rows under Needs You. */
+/**
+ * THE "need you" count (bw-hfze.3): exactly the rows under the sidebar's Needs You group. The status bar, the activity-bar
+ * badge, the strip's text and the group's label all show this one number, so they cannot disagree.
+ */
 export const activeBeadsNeedsYouCount = (model: DispatchModel, asks: readonly PendingAsk[] = [], friction?: GuardFrictionAlert): number =>
   activeBeadsNeedsYouRows(model, asks, undefined, friction).length;
-
-/** The activity-bar badge: how many beads need a human, and how many pending asks. Eligible work never counts. */
-export const needsYouBadge = (model: DispatchModel, asking = 0): number => model.needsYou.length + asking;
 
 export interface StatusBarState {
   text: string;
@@ -406,9 +406,8 @@ function pct(w: CapacityWindow | undefined): string {
  * the only signal, and the row's own words in the tooltip. It warns whether or not work is ready. A window running
  * low is never also reported as going unused: the outlook's states are exclusive, and low fuel wins.
  */
-export function statusBarState(model: DispatchModel, asking = 0, now: number = Date.now()): StatusBarState {
+export function statusBarState(model: DispatchModel, asking = 0, now: number = Date.now(), need: number = activeBeadsNeedsYouCount(model) + asking): StatusBarState {
   const { ledger, capacity } = model;
-  const need = model.needsYou.length + asking;
   const asks = asking > 0 ? ` (${asking} asking)` : '';
   const ready = ledger.byState.ready;
   const outlook = capacityOutlook(capacity, model.capacityReserve ?? DEFAULT_CAPACITY_RESERVE, now);

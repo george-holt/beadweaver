@@ -39,7 +39,9 @@ export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
       return;
     }
     const asking = deps.asks?.pending().length ?? 0;
-    const s = statusBarState(model, asking);
+    // One count for the bar, the badge and the sidebar group (bw-hfze.3): the Needs You rows.
+    const n = activeBeadsNeedsYouCount(model, deps.asks?.pending() ?? [], deps.friction?.());
+    const s = statusBarState(model, asking, Date.now(), n);
     const gap = deps.toolVersion?.();
     const toolText = toolVersionText(gap);
     const text = `$(beadweaver-mark) ${s.text}`;
@@ -47,9 +49,7 @@ export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
     item.tooltip = `${s.tooltip} ${toolVersionTooltip(gap)}`;
     item.backgroundColor = s.warning || (gap?.guardrailCount ?? 0) > 0 ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
     item.show();
-    // The Active Beads pane's own badge (bw-hbeg AC8): exactly the rows under its Needs You group -- pending asks, the
-    // beads, the guard-friction row -- not `needsYouBadge`'s status-bar formula.
-    const n = activeBeadsNeedsYouCount(model, deps.asks?.pending() ?? [], deps.friction?.());
+    // The Active Beads pane's badge (bw-hbeg AC8): the same number.
     deps.setBadge(n > 0 ? { value: n, tooltip: `${n} need${n === 1 ? 's' : ''} you` } : undefined);
     raise(model);
   };

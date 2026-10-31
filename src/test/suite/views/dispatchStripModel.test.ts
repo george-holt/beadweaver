@@ -7,6 +7,7 @@ import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch'
 import { buildDispatchView } from '../../../views/dispatchPanelModel';
 import { allBeadNodes } from '../../../views/dispatchTreeModel';
 import { buildStripView } from '../../../views/dispatchStripModel';
+import { activeBeadsNeedsYouCount } from '../../../views/needsYouModel';
 import { LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -29,7 +30,7 @@ suite('buildStripView: the sidebar dispatch strip (bw-reme.4: the shared 7-state
     const m = model();
     const { stateBar, slots } = buildDispatchView(m, undefined);
     const strip = buildStripView(m);
-    const need = stateBar.find((s) => s.group === 'you')!.count;
+    const need = activeBeadsNeedsYouCount(m); // bw-hfze.3: the sidebar group's count, not the state bar's 'you' segment
     const ready = stateBar.find((s) => s.group === 'ready')!.count;
     assert.strictEqual(strip.text, `${slots.used} running · ${need} need you · ${ready} ready`);
     assert.ok(!strip.text.includes('/cap') && !strip.text.includes(`/${slots.cap}`), 'no cap value in the strip text');
