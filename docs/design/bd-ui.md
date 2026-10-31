@@ -65,7 +65,14 @@ agreeing and going `inert` until the new page lands so no edit can start in betw
 change events are not about this bead (pollers notify unconditionally), so a re-read that would draw
 exactly the page already shown is dropped: no reload, no `canRender`, no banner (bw-zuwr). A real
 redraw keeps textarea heights the user dragged: the page saves them in the webview's own state
-(`vscode.setState`, beside the zoom level) and restores them on load for the same bead. Each
+(`vscode.setState`, beside the zoom level) and restores them on load for the same bead. It also
+keeps scroll, open `<details>` and focus (with its caret) through `pageState.ts`'s script, in
+*place-only* mode: typed values are not restored, because the form's fields are the store's data and
+an old value would undo a real change (bw-mysd.5). The All Issues table and Drafts apply the same
+skip-identical rule as the bead panel (compared minus the nonce and, for All Issues, the clock: the
+page redraws its own ages every 30s) and the full page-state script, so an identical read never
+reloads them and a real change keeps scroll and the search box's focus and caret; All Issues' status
+filter checkboxes carry `data-own-state` because the page restores them itself. Each
 long-text field starts at its own height for its typical content (description 14em, acceptance
 criteria 11em, design 8em, notes 6em) and, until the user drags it, grows or shrinks to fit its
 text up to 60% of the panel, then scrolls; inputs and selects are at least 28px and labels at body

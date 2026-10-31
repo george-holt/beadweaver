@@ -2,6 +2,7 @@ import { Issue } from '../backend/types';
 import { claudeSessionOf, isActiveStatus, relativeAge, rowVisible } from './issuesListModel';
 import { contextAttr } from './beadContext';
 import { esc, PANEL_STYLE, ZOOM_SOURCE } from './html';
+import { PAGE_STATE_SCRIPT } from './pageState';
 
 /** bd's built-in statuses (`bd statuses`), in the order a person scans them. Others follow alphabetically. */
 const STATUS_ORDER = ['in_progress', 'open', 'blocked', 'hooked', 'deferred', 'pinned', 'closed'];
@@ -64,7 +65,8 @@ const SCRIPT = `
     const boxes = [...document.querySelectorAll('[data-status-filter]')];
     const empty = document.getElementById('empty');
     const state = Object.assign({ key: null, dir: 'ascending', search: '', active: false, hidden: [] }, vscode.getState());
-    const save = () => vscode.setState(keepZoom(vscode, state));
+    // Merged over the saved state: the page-state script keeps its scroll and focus there too (pageState.ts).
+    const save = () => vscode.setState(Object.assign({}, vscode.getState(), { key: state.key, dir: state.dir, search: state.search, active: state.active, hidden: state.hidden }));
 
     const applySort = () => {
       for (const th of head) th.removeAttribute('aria-sort');
@@ -153,7 +155,7 @@ function body(state: ListState, now: number, stateOf: StateOf): string {
   return `<div class="toolbar">
 <input id="search" type="search" placeholder="Search id or title" aria-label="Search issues">
 <button id="active" type="button" class="btn btn-secondary" aria-pressed="false" title="Only in_progress, blocked and hooked">Active</button>
-<span class="statuses">${statuses.map((s) => `<label><input type="checkbox" data-status-filter="${esc(s)}" checked> ${esc(s)}</label>`).join('')}</span>
+<span class="statuses">${statuses.map((s) => `<label><input type="checkbox" data-own-state data-status-filter="${esc(s)}" checked> ${esc(s)}</label>`).join('')}</span>
 </div>
 <table>
 <thead><tr>${COLUMNS.map((c) => `<th data-key="${c.key}">${c.label}</th>`).join('')}</tr></thead>
@@ -173,6 +175,6 @@ export function renderIssuesList(state: ListState, nonce: string, now: number = 
 <style>${STYLE}</style></head>
 <body>
 ${body(state, now, stateOf)}
-<script nonce="${nonce}">${SCRIPT}</script>
+<script nonce="${nonce}">${SCRIPT}${PAGE_STATE_SCRIPT}</script>
 </body></html>`;
 }

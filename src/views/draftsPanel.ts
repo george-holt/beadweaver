@@ -23,6 +23,8 @@ export class DraftsPanel {
   readonly panel: vscode.WebviewPanel;
   private readonly listener: vscode.Disposable;
   private renderSeq = 0;
+  /** The page last assigned, minus its nonce: an identical read must not reload the page (bw-mysd.5). */
+  private shownContent: string | undefined;
   /** What the tab currently shows: messages from the page are checked against this, never trusted. */
   private shown: DraftItem[] = [];
 
@@ -82,9 +84,16 @@ export class DraftsPanel {
     // A slower, older read must not overwrite a newer one, nor write into a closed tab.
     if (seq === this.renderSeq && DraftsPanel.current === this) {
       this.shown = drafts ?? [];
-      this.panel.webview.html = drafts
-        ? renderDrafts(drafts, crypto.randomBytes(16).toString('hex'))
-        : `<!DOCTYPE html><html><body style="font-family: var(--vscode-font-family); color: var(--vscode-foreground)"><p>${esc(text)}</p></body></html>`;
+      const page = (nonce: string) =>
+        drafts
+          ? renderDrafts(drafts, nonce)
+          : `<!DOCTYPE html><html><body style="font-family: var(--vscode-font-family); color: var(--vscode-foreground)"><p>${esc(text)}</p></body></html>`;
+      const content = page('');
+      if (content === this.shownContent) {
+        return;
+      }
+      this.shownContent = content;
+      this.panel.webview.html = page(crypto.randomBytes(16).toString('hex'));
     }
   }
 }

@@ -13,6 +13,7 @@ import { linkifyBeadIds, MentionResolver, RESOLVE_NONE } from './beadMentions';
 import { EXPLAIN_SCRIPT, explanationBlock, ExplanationView } from './costExplanationHtml';
 import { formatDuration } from './dispatchGraphModel';
 import { esc, PANEL_STYLE, ZOOM_SOURCE } from './html';
+import { pageStateScript } from './pageState';
 import { usd } from './money';
 import type { StateOf } from './issuesListHtml';
 
@@ -303,6 +304,9 @@ ${whySection(issue, costTimelines, firstCommitAt, explanation)}
 ${otherMetadata(issue)}`;
 }
 
+/** Place only (scroll, open sections, focus): the form's fields are the store's data, so restoring old values would undo a real change. */
+const BEAD_PAGE_STATE_SCRIPT = pageStateScript({ inputs: false });
+
 /**
  * The bead panel is a single editable form (bw-yzwf.11, docs/decisions.md "The bead panel is a
  * single editable form and posts messages"): given a nonce it carries one nonce-tagged script —
@@ -326,6 +330,6 @@ export function renderBeadPanel(state: BeadPanelState, nonce?: string, stateOf: 
 <style>${STYLE}</style></head>
 <body>
 ${body}
-${nonce ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FORM_SCRIPT}${state.kind === 'bead' ? EXPLAIN_SCRIPT : ''}</script>` : ''}
+${nonce ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FORM_SCRIPT}${state.kind === 'bead' ? EXPLAIN_SCRIPT : ''}${BEAD_PAGE_STATE_SCRIPT}</script>` : ''}
 </body></html>`;
 }

@@ -1,6 +1,7 @@
 import { DraftItem } from './draftsModel';
 import { contextAttr } from './beadContext';
 import { esc, PANEL_STYLE, ZOOM_SOURCE } from './html';
+import { PAGE_STATE_SCRIPT } from './pageState';
 
 const STYLE = `
   ${PANEL_STYLE}
@@ -39,6 +40,6 @@ export function renderDrafts(drafts: readonly DraftItem[], nonce?: string): stri
 <body>
 <h1>Drafts (${drafts.length})</h1>
 ${drafts.length ? `<ul>${rows}</ul>` : '<p class="muted">No drafts. A bead labelled draft waits here until approved.</p>'}
-${nonce ? `<script nonce="${esc(nonce)}">${SCRIPT}</script>` : ''}
+${nonce ? `<script nonce="${esc(nonce)}">${SCRIPT}${PAGE_STATE_SCRIPT}</script>` : ''}
 </body></html>`;
 }

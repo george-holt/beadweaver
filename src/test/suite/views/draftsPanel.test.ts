@@ -2,6 +2,8 @@ import * as assert from 'assert';
 import * as vscode from 'vscode';
 import { Issue } from '../../../backend/types';
 import { DRAFTS_VIEW_TYPE, DraftsDeps, DraftsPanel } from '../../../views/draftsPanel';
+import { renderDrafts } from '../../../views/draftsHtml';
+import { pageStateScriptOf, runPageState } from './pageStateHarness';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
 
 const bead = (id: string, labels: string[]): Issue => ({ id, title: `Title ${id}`, status: 'open', priority: 1, issueType: 'task', dependencies: [], labels });
@@ -68,5 +70,35 @@ suite('DraftsPanel', () => {
     const p = DraftsPanel.show(harness([], { load: async () => { throw new Error('bd is gone'); } }).deps);
     await sleep(50);
     assert.ok(p.panel.webview.html.includes('bd is gone'));
+  });
+});
+
+suite('full-page views keep your place: Drafts', () => {
+  teardown(() => DraftsPanel.current?.panel.dispose());
+
+  test('a change event with identical data leaves webview.html unassigned; a real change still assigns', async () => {
+    const h = harness([bead('bw-a', ['draft'])]);
+    const p = DraftsPanel.show(h.deps);
+    await sleep(80);
+    let sets = 0;
+    let html = p.panel.webview.html;
+    Object.defineProperty(p.panel.webview, 'html', { configurable: true, get: () => html, set: (v: string) => ((html = v), sets++) });
+    h.changed.fire();
+    h.changed.fire();
+    await sleep(80);
+    assert.strictEqual(sets, 0, 'identical data does not reload the page');
+    await h.deps.getBackend()!.updateText('bw-a', 'title', 'Retitled');
+    h.changed.fire();
+    await sleep(80);
+    assert.strictEqual(sets, 1);
+    assert.ok(html.includes('Retitled'));
+  });
+
+  test('the page includes the page-state script and restores a saved scroll and open-details set', () => {
+    const script = pageStateScriptOf(renderDrafts([], 'n0nce'));
+    assert.ok(script, 'page-state script present');
+    const r = runPageState(script, { fields: {}, checked: [], open: [1], scroll: 90 }, [false, false]);
+    assert.strictEqual(r.scrolledTo, 90);
+    assert.deepStrictEqual(r.opened, [false, true]);
   });
 });

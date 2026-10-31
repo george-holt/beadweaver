@@ -12,6 +12,8 @@ export class IssuesListPanel {
   readonly panel: vscode.WebviewPanel;
   private readonly listener: vscode.Disposable;
   private renderSeq = 0;
+  /** The page last assigned, minus its per-render nonce and clock: an identical read must not reload the page (bw-mysd.5). */
+  private shownContent: string | undefined;
 
   static show(load: () => Promise<Issue[]>, onChange: vscode.Event<void>, stateOf?: StateOf): IssuesListPanel {
     if (IssuesListPanel.current) {
@@ -48,6 +50,12 @@ export class IssuesListPanel {
     }
     // A slower, older read must not overwrite a newer one, nor write into a closed tab.
     if (seq === this.renderSeq && IssuesListPanel.current === this) {
+      // Ages are redrawn by the page itself every 30s, so the clock is not part of the content.
+      const content = renderIssuesList(state, '', 0, this.stateOf);
+      if (content === this.shownContent) {
+        return;
+      }
+      this.shownContent = content;
       this.panel.webview.html = renderIssuesList(state, crypto.randomBytes(16).toString('hex'), Date.now(), this.stateOf);
     }
   }

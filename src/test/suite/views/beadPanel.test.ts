@@ -3,6 +3,8 @@ import * as vscode from 'vscode';
 import { BackendError, Issue, IssueBackend } from '../../../backend/types';
 import { BeadPanel, BeadPanelActionsDeps, BEAD_PANEL_VIEW_TYPE } from '../../../views/beadPanel';
 import { IssueActionsBackend } from '../../../views/issueActions';
+import { renderBeadPanel } from '../../../views/beadPanelHtml';
+import { pageStateScriptOf, runPageState } from './pageStateHarness';
 import { settledAt } from '../waitFor';
 import { EXPLANATION, fakeWhy } from './costExplanationFixture';
 
@@ -475,5 +477,16 @@ suite('BeadPanel: explain cost (bw-uzkw.4)', () => {
     await sleep(80);
     await p.handleMessage({ type: 'explainCost' });
     assert.ok(await settledAt(() => p.panel.webview.html.includes('No explanation: bw-e2&#39;s session is already open'), true));
+  });
+});
+
+suite('full-page views keep your place: Bead panel', () => {
+  test('the page includes the page-state script and restores a saved scroll and open-details set, but never typed values', () => {
+    const script = pageStateScriptOf(renderBeadPanel({ kind: 'bead', issue: issue('bw-p') }, 'n0nce'));
+    assert.ok(script, 'page-state script present');
+    assert.ok(script.includes('const INPUTS = false'), "form fields are the store's data, not restored");
+    const r = runPageState(script, { fields: { title: 'stale' }, checked: [], open: [0], scroll: 55 }, [false]);
+    assert.strictEqual(r.scrolledTo, 55);
+    assert.deepStrictEqual(r.opened, [true]);
   });
 });

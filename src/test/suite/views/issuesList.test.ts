@@ -3,6 +3,7 @@ import * as vm from 'vm';
 import * as vscode from 'vscode';
 import { BackendError, Issue } from '../../../backend/types';
 import { renderIssuesList } from '../../../views/issuesListHtml';
+import { pageStateScriptOf, runPageState } from './pageStateHarness';
 import { ISSUES_LIST_VIEW_TYPE, IssuesListPanel } from '../../../views/issuesListPanel';
 
 function issue(id: string, over: Partial<Issue> = {}): Issue {
@@ -141,5 +142,46 @@ suite('renderIssuesList: session-manager features', () => {
     for (const fn of ['relativeAge', 'rowVisible', 'isActiveStatus']) {
       assert.ok(script.includes(`function ${fn}`), `${fn} injected`);
     }
+  });
+});
+
+suite('full-page views keep your place: All Issues', () => {
+  teardown(() => {
+    IssuesListPanel.current?.panel.dispose();
+  });
+
+  test('a change event with identical data leaves webview.html unassigned; a real change still assigns', async () => {
+    const changed = new vscode.EventEmitter<void>();
+    let title = 'Same';
+    const p = IssuesListPanel.show(async () => [issue('bw-1', { title })], changed.event);
+    await sleep(80);
+    let sets = 0;
+    let html = p.panel.webview.html;
+    Object.defineProperty(p.panel.webview, 'html', { configurable: true, get: () => html, set: (v: string) => ((html = v), sets++) });
+    changed.fire();
+    changed.fire();
+    await sleep(80);
+    assert.strictEqual(sets, 0, 'identical data does not reload the page');
+    title = 'Different';
+    changed.fire();
+    await sleep(80);
+    assert.strictEqual(sets, 1);
+    assert.ok(html.includes('Different'));
+  });
+
+  test('the page includes the page-state script and restores a saved scroll and focused search caret', () => {
+    const html = renderIssuesList({ kind: 'issues', issues: [issue('a')] }, 'n0nce');
+    const script = pageStateScriptOf(html);
+    assert.ok(script, 'page-state script present');
+    assert.doesNotThrow(() => new vm.Script(html.slice(html.indexOf('<script nonce="n0nce">') + 22, html.lastIndexOf('</script>'))));
+    const r = runPageState(script, { fields: {}, checked: [], open: [], scroll: 240, focus: { id: 'search', start: 2, end: 3 } }, [], true);
+    assert.strictEqual(r.scrolledTo, 240);
+    assert.strictEqual(r.focused, 'search');
+    assert.deepStrictEqual(r.selection, [2, 3]);
+  });
+
+  test('the status filters opt out of page-state checkbox restore, which would tick them all alike', () => {
+    const html = renderIssuesList({ kind: 'issues', issues: [issue('a')] }, 'n0nce');
+    assert.ok(html.includes('<input type="checkbox" data-own-state data-status-filter="open"'));
   });
 });

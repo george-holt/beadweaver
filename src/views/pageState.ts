@@ -15,6 +15,8 @@ export interface PageState {
   /** Indexes of the open `<details>`, in document order. */
   open: number[];
   scroll: number;
+  /** The focused element by id and its selection, so a half-typed search keeps its caret; absent when nothing with an id has focus. */
+  focus?: { id: string; start: number; end: number };
 }
 
 export const EMPTY_PAGE_STATE: PageState = { fields: {}, checked: [], open: [], scroll: 0 };
@@ -31,12 +33,17 @@ export function parsePageState(raw: unknown): PageState | undefined {
       fields[k] = v;
     }
   }
-  return {
+  const state: PageState = {
     fields,
     checked: r.checked.filter((s): s is string => typeof s === 'string'),
     open: r.open.filter((n): n is number => Number.isInteger(n)),
     scroll: typeof r.scroll === 'number' && Number.isFinite(r.scroll) ? r.scroll : 0,
   };
+  const f = (raw as { focus?: { id?: unknown; start?: unknown; end?: unknown } | null }).focus;
+  if (f && typeof f === 'object' && typeof f.id === 'string' && Number.isInteger(f.start) && Number.isInteger(f.end)) {
+    state.focus = { id: f.id, start: f.start as number, end: f.end as number };
+  }
+  return state;
 }
 
 /** Whether the human has put anything on the page: text typed or a box ticked. Open sections and scroll are only place. */
@@ -56,25 +63,36 @@ export const PAGE_STATE_STYLE = `
   .changed-banner { position: sticky; top: 0; margin: 0 -18px; padding: 6px 18px; background: var(--vscode-editorWarning-background, var(--vscode-editor-selectionBackground)); border-bottom: 1px solid var(--vscode-panel-border); }
 `;
 
-/** Nonce-tagged page script: restore, save on change, report to the panel, banner and Reload. Needs `vscode` in scope. */
-export const PAGE_STATE_SCRIPT = `
+/**
+ * Nonce-tagged page script: restore, save on change, report to the panel, banner and Reload. Needs `vscode` in scope.
+ * `inputs: false` keeps only place (scroll, open sections, focus): for a page whose fields are the store's data, where
+ * restoring an old value would undo a real change. A control the page restores itself carries `data-own-state`.
+ * It merges into the saved state rather than replacing it, so the page's own keys (zoom, sort) survive.
+ */
+export function pageStateScript(opts: { inputs: boolean } = { inputs: true }): string {
+  return `
 (() => {
-  const fieldEls = () => Array.from(document.querySelectorAll('textarea[id], input[type="text"][id]'));
-  const boxEls = () => Array.from(document.querySelectorAll('input[type="checkbox"], input[type="radio"]'));
+  const INPUTS = ${opts.inputs ? 'true' : 'false'};
+  const fieldEls = () => (INPUTS ? Array.from(document.querySelectorAll('textarea[id], input[type="text"][id]')) : []);
+  const boxEls = () => (INPUTS ? Array.from(document.querySelectorAll('input[type="checkbox"]:not([data-own-state]), input[type="radio"]:not([data-own-state])')) : []);
   const keyOf = (el) => (el.name || el.className) + ':' + (el.getAttribute('data-n') !== null ? el.getAttribute('data-n') : el.value);
   const read = () => {
     const fields = {};
     fieldEls().forEach((el) => { fields[el.id] = el.value; });
-    return {
+    const a = document.activeElement;
+    const s = {
       fields,
       checked: boxEls().filter((el) => el.checked).map(keyOf),
       open: Array.from(document.querySelectorAll('details')).flatMap((d, i) => (d.open ? [i] : [])),
       scroll: window.scrollY,
     };
+    if (a && a.id && typeof a.selectionStart === 'number') { s.focus = { id: a.id, start: a.selectionStart, end: a.selectionEnd }; }
+    return s;
   };
-  const save = () => { const s = read(); vscode.setState(s); vscode.postMessage({ type: 'pageState', state: s }); };
+  const save = () => { const s = read(); vscode.setState(Object.assign({}, vscode.getState(), s)); vscode.postMessage({ type: 'pageState', state: s }); };
   const embedded = () => { try { return JSON.parse(document.getElementById('bw-page-state').textContent); } catch (e) { return undefined; } };
-  const s = vscode.getState() || embedded();
+  const held = vscode.getState();
+  const s = held && held.fields && held.checked && held.open ? held : embedded();
   if (s) {
     fieldEls().forEach((el) => { if (typeof s.fields[el.id] === 'string') { el.value = s.fields[el.id]; } });
     boxEls().forEach((el) => { el.checked = s.checked.includes(keyOf(el)); });
@@ -82,12 +100,17 @@ export const PAGE_STATE_SCRIPT = `
       if (s.open.includes(i) && !d.open) { d.setAttribute('data-restored', '1'); d.open = true; }
     });
     window.scrollTo(0, s.scroll || 0);
+    const f = s.focus && document.getElementById(s.focus.id);
+    if (f) { f.focus({ preventScroll: true }); try { f.setSelectionRange(s.focus.start, s.focus.end); } catch (e) {} }
   }
   let timer;
   const later = () => { clearTimeout(timer); timer = setTimeout(save, 150); };
   document.addEventListener('input', save);
   document.addEventListener('change', save);
   document.addEventListener('toggle', later, true);
+  document.addEventListener('focusin', later);
+  document.addEventListener('keyup', later);
+  document.addEventListener('click', later);
   window.addEventListener('scroll', later);
   window.addEventListener('message', (e) => {
     if (e.data && e.data.type === 'changed') { const b = document.getElementById('bw-changed'); if (b) { b.hidden = false; } }
@@ -96,3 +119,6 @@ export const PAGE_STATE_SCRIPT = `
   save();
 })();
 `;
+}
+
+export const PAGE_STATE_SCRIPT = pageStateScript();
