@@ -860,6 +860,27 @@ the opposite, so an agent reading it would build the hard stop.
 **Applies to.** `src/dispatch/model/dispatch.ts` (rank modes and the score-off comment), [dispatch-views.md §4.8](design/dispatch-views.md#48-ranking) and Q17, [architecture.md](design/architecture.md), [product.md Rollout](design/product.md#rollout); beads bw-1wr.13/.14/.15/.16/.18, bw-hnsm, bw-dqpn, bw-hjrn.17, bw-mafk, bw-xjzf.
 **Revisit if.** The human override rate on judged epics stays near zero for a month (then a suggested judgment costs nothing and a planner-as-draft is worth a look), or the baseline shows a constraint the sequence has in the wrong place (for example conflicts well above 8% of merges, or no visible concurrency bend at all).
 
+## Costs are shown in the unit the user is billed in (2026-10-31, bw-stxq)
+
+**Rule.** Usage a plan covers is shown as capacity (share of the week and the 5-hour window), never
+as a per-bead dollar charge; dollars appear only as a labelled "of your plan" equivalence (chiefly
+capacity left unused) or as real charges, for extra usage past a limit and for API billing. The
+billing mode is detected per session, not assumed.
+**Why.** User direction 2026-10-31 ([docs/drafts/cost-design.md](drafts/cost-design.md), bw-nhzc):
+list price overstated a plan user's cost by at least 39× (about $740 of list price against a weekly
+cap worth about $23 of a $100/month plan, week reset 2026-10-28). It also hid the two things a plan
+user acts on: capacity going unused, and the moment real money starts.
+**Rejected.** List price as the cost for everyone (today's behavior; right only for API users).
+Amortized plan dollars per bead (presents as a charge something that isn't one). Showing covered work
+as $0 (hides overspend: a runaway bead in a quiet week would look free).
+**Kind.** outside constraint
+**Applies to.** The Bill and the Why section (`src/dispatch/bill.ts`, `src/views/beadPanelHtml.ts`,
+`src/views/decisionHtml.ts`), the capacity meters and weekly statement, the sling preview, the queue's
+asks; epic bw-stxq. `costPrices.ts` stays as the source of the "at API rates" evidence and of real
+charges.
+**Revisit if.** Anthropic bills plan usage per token, or a user population on API keys outgrows plan
+users enough that list price should lead.
+
 ## Chronological log
 
 A dated per-bead record of every decision ever classified for this file, including the ones
