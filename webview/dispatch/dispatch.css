@@ -1906,3 +1906,40 @@ main.graph {
 .state-bar.mini .seg .codicon {
   font-size: var(--fs-meta);
 }
+
+/* The ⋯ More Actions button on a graph card (bw-hnwp): the card button's sibling, placed over its top-right corner
+   by graph.tsx; shown on hover, focus and selection, and always while it has focus itself. */
+.more-actions {
+  position: absolute;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editorWidget-background);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.card:hover + .more-actions,
+.card:focus-visible + .more-actions,
+.card:focus-within + .more-actions,
+.more-actions:hover,
+.more-actions.shown,
+.more-actions:focus-visible {
+  opacity: 1;
+}
+
+.more-actions:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.more-actions:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}

@@ -22,7 +22,9 @@ suite('the Dispatch page: every place a bead is drawn carries its context menu a
   });
 
   test('graph.tsx: the card and Peek (bw-vczt.7, was bw-pqcq\'s popover); the epic lane header is the shared epicBox.tsx control (bw-tzap.6; No epic has none)', () => {
-    assert.strictEqual(uses(source('graph.tsx')), 2);
+    // The card builds its attribute once (`const ctx = contextProps(`, bw-hnwp: shared with its ⋯ button); Peek spreads one.
+    assert.strictEqual(uses(source('graph.tsx')), 1);
+    assert.strictEqual(source('graph.tsx').match(/const ctx = contextProps\(/g)?.length, 1);
     // Spread conditionally: Other / No epic get no context menu.
     assert.strictEqual(source('epicBox.tsx').match(/\{\.\.\.\(data\.other \? \{\} : contextProps\(/g)?.length, 1);
   });
@@ -43,7 +45,8 @@ suite('the Planning Board (bw-1wr.3): a card gets the same bead menu as the Disp
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 
   test('board.tsx spreads contextProps onto the card, with the bead state, session, terminal, manual claim and hold', () => {
-    assert.strictEqual(uses(board()), 1);
+    // Built once (`const ctx`, bw-hnwp) and spread onto the card; the same object goes to its ⋯ button.
+    assert.strictEqual(board().match(/const ctx = contextProps\(/g)?.length, 1);
     assert.match(board(), /contextProps\(card\.id, card\.state, card\.session, card\.terminal, card\.manualClaim, false, card\.held\)/);
     assert.ok(!/contextmenu|onContextMenu/i.test(board()));
   });

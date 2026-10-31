@@ -12,6 +12,7 @@ import { Peek } from './components';
 import { DepBeadEdges } from './depBeadEdges';
 import { loadDependencyLayout } from './dependencyLayoutLoader';
 import { BeadweaverMark } from '../shared/BeadweaverMark';
+import { MoreActions } from '../shared/MoreActions';
 import { type EpicBox, EpicBoxView } from './epicBox';
 import {
   ACTIVITY_GLYPH_ICON,
@@ -191,7 +192,10 @@ export function Card({
     .join(' ');
   const label = pending ? `Starting, ${c.id}, ${c.title}` : failure ? `Not started: ${failure}, ${c.id}, ${c.title}` : title;
   const iconName = pending ? 'sync' : failure ? 'warning' : c.icon;
+  const ctx = contextProps(c.id, c.done ? undefined : (c.state as string), c.session, c.terminal === true, c.manualClaim === true, false, c.held === true, c.ended === true, c.stalled === true);
+  // The ⋯ button is the card button's sibling (bw-hnwp: no nested interactive elements), placed over its top-right corner.
   return (
+    <>
     <button
       class={cls}
       // The size is the layout's own (bw-hgdz): the CSS reads these, so the drawn card cannot drift from CARD_W x CARD_H.
@@ -203,7 +207,7 @@ export function Card({
       tabIndex={tabIndex}
       ref={cardRef}
       data-id={c.id}
-      {...contextProps(c.id, c.done ? undefined : (c.state as string), c.session, c.terminal === true, c.manualClaim === true, false, c.held === true, c.ended === true, c.stalled === true)}
+      {...ctx}
       onClick={() => onSelect(c.id)}
       onDblClick={() => onPeek(c.id)}
       onPointerDown={(e) => e.button === 2 && onRightClick(c.id)}
@@ -254,6 +258,8 @@ export function Card({
         </span>
       ))}
     </button>
+    <MoreActions context={ctx} shown={c.selected} tabIndex={tabIndex} class="card-more" style={{ left: `${at.x + CARD_W - 26}px`, top: `${at.y + 4}px` }} />
+    </>
   );
 }
 
@@ -646,7 +652,7 @@ function Canvas({
     const vp = viewportRef.current;
     const p = pane();
     // A press on a card, or on the box's own scrollbar, is not a pan.
-    if (!vp || !p || (e.target as HTMLElement).closest('.card') || (e.target === vp && e.offsetY >= vp.clientHeight)) {
+    if (!vp || !p || (e.target as HTMLElement).closest('.card, .more-actions') || (e.target === vp && e.offsetY >= vp.clientHeight)) {
       return;
     }
     drag.current = { x: e.clientX, y: e.clientY, left: vp.scrollLeft, top: p.scrollTop, moved: false };

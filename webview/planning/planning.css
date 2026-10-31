@@ -439,3 +439,43 @@ svg.lane-edges path.lit {
   stroke-width: 2;
   opacity: 1;
 }
+
+/* The ⋯ More Actions button (bw-hnwp): a sibling of the card button, shown on hover, focus-within and selection. */
+li.card-item {
+  position: relative;
+}
+
+.more-actions {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editorWidget-background);
+  cursor: pointer;
+  opacity: 0;
+}
+
+li.card-item:hover > .more-actions,
+li.card-item:focus-within > .more-actions,
+.more-actions.shown,
+.more-actions:focus-visible {
+  opacity: 1;
+}
+
+.more-actions:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.more-actions:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}

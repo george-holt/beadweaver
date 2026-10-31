@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { SwimlaneCard, SwimlanesView } from '../../src/views/planningModel';
 import { contextProps } from '../../src/views/beadContext';
+import { MoreActions } from '../shared/MoreActions';
 
 interface Line {
   from: string;
@@ -89,19 +90,14 @@ export function Lanes(props: { lanes: SwimlanesView; onSelect(id: string): void 
 }
 
 function LaneCard({ card, onSelect }: { card: SwimlaneCard; onSelect(id: string): void }) {
+  const ctx = contextProps(card.id, card.state, card.session, card.terminal, card.manualClaim, false, card.held);
   return (
-    <li>
-      <button
-        class={`lane-card${card.selected ? ' selected' : ''}`}
-        data-bead={card.id}
-        aria-pressed={card.selected}
-        title={`${card.id}: ${card.title}`}
-        {...contextProps(card.id, card.state, card.session, card.terminal, card.manualClaim, false, card.held)}
-        onClick={() => onSelect(card.id)}
-      >
+    <li class="card-item">
+      <button class={`lane-card${card.selected ? ' selected' : ''}`} data-bead={card.id} aria-pressed={card.selected} title={`${card.id}: ${card.title}`} {...ctx} onClick={() => onSelect(card.id)}>
         <span class="id">{card.id}</span>
         <span class="lane-card-title">{card.title}</span>
       </button>
+      <MoreActions context={ctx} shown={card.selected} />
     </li>
   );
 }
