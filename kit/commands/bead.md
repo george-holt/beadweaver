@@ -39,6 +39,15 @@ Do not reimplement it by hand.
 
 !`if [ -f docs/verification.md ]; then echo "This project has docs/verification.md -- it is the authority for the standing requirements below. Read it if a case is unclear; where it differs from this summary, it wins."; else echo "This project has no docs/verification.md; the standing requirements below are the whole rule set."; fi`
 
+## Test scope in a session
+
+Run the unit tier (`npm test`) and the script tier (`npm run test:scripts`) in full. Run the heavy
+tiers -- kit, integration and e2e -- only **narrowed to what you changed**: `BW_TEST_GREP='<name>'
+npm run test:integration`, a single kit file (`node kit/test/test-<name>.js`), the one
+`npm run demo:*` script that drives your change. Do not run `npm run test:kit`,
+`npm run test:integration` or the whole demo set unfiltered; the interval and post-merge runs
+cover the full tiers. (docs/testing.md "Test scope in a session"; bw-cpfr.)
+
 ## Report your phase
 
 Self-report the phase you're in as you move through this bead (bw-ajwn.2,

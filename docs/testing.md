@@ -46,6 +46,19 @@ The download itself runs under a hard deadline (15 minutes, `BW_VSCODE_DOWNLOAD_
 per chunk, and a connection that stays open but sends nothing never trips it (two runs sat 36 minutes that way). Source and
 test: [scripts/vscode-test-cache.js](../scripts/vscode-test-cache.js), `node --test scripts/vscode-test-cache.test.js`.
 
+### Test scope in a session (bw-cpfr)
+
+A session (a dispatched `/bw-dispatch` or a manual `/bead`) runs the **unit** tier (`npm test`) and the **script**
+tier (`npm run test:scripts`) in full, and the **kit, integration and e2e** tiers only **narrowed to the files it changed**:
+`BW_TEST_GREP='<name>' npm run test:integration`, a single kit file (`node kit/test/test-<name>.js`), the one
+`npm run demo:*` script that drives the change. Full kit, integration and e2e runs belong to the
+[interval and post-merge runs](#test-tiers), not the session. Why: a full heavy-tier run costs a session
+minutes to tens of minutes (kit ~11 min) and tokens for little catch rate; the decision memo's baseline is in
+`docs/drafts/test-placement/decision.md` (bead 5). The text lives in `.claude/commands/bw-dispatch.md` and
+`kit/commands/bead.md` (copied to `.claude/commands/bead.md`). Measure with `runs.jsonl`: `scope` is `"full"` for
+an unfiltered run and `"narrowed"` otherwise, so full heavy-tier lines with a session `scope` should fall
+by >=70% against the baseline over the week after this lands (not checkable at hand-off).
+
 ### Which tier verifies a change (bw-zqnc)
 
 Verification **never** runs against `~/source/bw-demo` (manual use only), another real repo, your live `~/.claude` or the live

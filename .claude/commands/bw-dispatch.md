@@ -41,6 +41,13 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   (compile, then the extension-host suite in a downloaded VS Code), `npm run demo:capture` and
   `npm run demo:verify-graph` (extest drives a real VS Code instance). A dispatched session
   ran `npm test` on 2026-10-08 (1045 passing). Run them rather than reporting them unverifiable.
+- **Test scope: unit and script in full, heavy tiers narrowed (bw-cpfr).** Run `npm test` and
+  `npm run test:scripts` in full. Run kit, integration and e2e only narrowed to what you changed:
+  `BW_TEST_GREP='<name>' npm run test:integration`, a single kit file (`node kit/test/test-<name>.js`),
+  the one `npm run demo:*` script for your change. Never run `npm run test:kit` or an unfiltered
+  `npm run test:integration` in a session; the full tiers run on the interval and post-merge runs
+  (docs/testing.md "Test scope in a session"). A criterion that names a full heavy-tier run is the
+  exception: run it as written.
 - **A failure that also fails on main is not yours to block on.** If a suite-wide criterion
   (`npm test` exit 0, "no new failures") fails only on tests that are already red on `main`,
   show that by running the same command on `main`'s commit (a temporary worktree of `main` in
