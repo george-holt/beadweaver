@@ -10,16 +10,17 @@
  * about `2*log2(n)+1` checks total (worse than `n` separate per-bead reruns for a very small
  * batch, far fewer once the batch is large) and ends up isolated while everyone else lands.
  *
- * Not wired into the live queue (`mergeQueue.ts`) yet: nothing today needs it, since beads are
- * merged one at a time (docs/decisions/product.md#merge-queue-lands-work-from-a-temporary-worktree...).
- * Wiring this in is a later bead, once the live queue actually needs to batch (same file's "Revisit
- * if" note).
+ * Wired into the live queue (bw-vvke, B3): `MergeQueue` hands it groups of up to
+ * `beadweaver.lite.mergeBatchSize` ready beads (default 1: off, every bead merges alone). Path-conditional
+ * gate commands (`commandPaths`, bw-zgdn) apply per attempt: a command runs only when a bead in that
+ * (sub-)batch touches its paths. `bw land --batch` uses it too.
  */
 
 import { Issue } from '../backend/types';
 import { LABEL_CLEANUP_PENDING, LABEL_MERGING, markWaiting, META_FAILURE_REASON, META_MERGED_COMMIT, META_REVIEW_APPROVAL, unapprovedReviewCriteria } from './conventions';
 import { divergedReason, QueueBackend, QueueGit, QueueOutcome } from './mergeQueue';
-import { checkBead, reviewCriteriaOf, VerifyWorkspace } from './verify';
+import { touchesPaths } from './shadowRuns';
+import { checkBead, CommandPaths, reviewCriteriaOf, VerifyWorkspace } from './verify';
 import { RunTag, runLogEnv } from './verifyWorkspace';
 
 export type SquashResult = { ok: true; commit: string } | { ok: false; reason: string };
@@ -56,6 +57,8 @@ export interface BatchDeps {
   /** The per-bead cheap-check workspace (handoff/acceptance/rebase/integrity); same shape the live queue uses. */
   workspaceFor(issue: Issue): VerifyWorkspace | undefined;
   commands: readonly string[];
+  /** Per-command path filters (bw-zgdn): a command named here runs in an attempt only when a bead in it changed one of its paths. */
+  commandPaths?: CommandPaths;
   timeoutMs?: number;
   /** Called with a line per batch attempt and per bead that merged, went stuck, or could not be cleaned up. */
   report?(message: string): void;
@@ -65,6 +68,8 @@ interface Candidate {
   id: string;
   branch: string;
   message: string;
+  /** Repo-relative paths the bead changes; read only when `commandPaths` is set. */
+  changed: readonly string[];
 }
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
@@ -81,6 +86,12 @@ interface BuildCtx {
   git: BatchGit;
   timeoutMs: number;
   commands: readonly string[];
+  commandPaths?: CommandPaths;
+}
+
+/** The commands an attempt runs: every configured one, minus a path-filtered one no bead in `touched` reaches. */
+function selectCommands(commands: readonly string[], commandPaths: CommandPaths | undefined, touched: readonly string[]): string[] {
+  return commands.filter((c) => !commandPaths?.[c] || touchesPaths([...touched], commandPaths[c]));
 }
 
 /** The test-run tag of a batch check (bw-eawb): source `queue`, every bead squashed into the batch, in batch order. */
@@ -108,8 +119,13 @@ async function buildAndCheck(ctx: BuildCtx, base: string, candidates: readonly C
     if (ctx.commands.length === 0) {
       return { tip: landed[landed.length - 1].commit, landed, excluded, passed: false, detail: 'no build/test commands configured (beadweaver.lite.verifyCommands): nothing to rerun, so nothing is verified' };
     }
+    const landedIds = new Set(landed.map((l) => l.id));
+    const selected = selectCommands(ctx.commands, ctx.commandPaths, candidates.filter((c) => landedIds.has(c.id)).flatMap((c) => c.changed));
+    if (selected.length === 0) {
+      return { tip: landed[landed.length - 1].commit, landed, excluded, passed: true, detail: 'no command selected by the changed paths' };
+    }
     // bw-eawb: the run lines these commands append name every bead in this (sub-)batch, so a failure is attributable.
-    const runs = await staging.run(ctx.commands, runLogEnv(batchRunTag(landed)), ctx.timeoutMs);
+    const runs = await staging.run(selected,runLogEnv(batchRunTag(landed)), ctx.timeoutMs);
     const failed = runs.filter((r) => r.exitCode !== 0);
     return {
       tip: landed[landed.length - 1].commit,
@@ -203,7 +219,8 @@ export class MergeBatch {
           continue;
         }
         const summary = text(meta.summary);
-        candidates.push({ id, branch, message: `${issue.title} (${id})${summary === '' ? '' : `\n\n${summary}`}` });
+        const changed = this.deps.commandPaths ? (await ws.changedFiles()).map((f) => f.path) : [];
+        candidates.push({ id, branch, message: `${issue.title} (${id})${summary === '' ? '' : `\n\n${summary}`}`, changed });
       } catch (e) {
         outcomes.push({ kind: 'error', id, message: e instanceof Error ? e.message : String(e) });
       }
@@ -225,6 +242,7 @@ export class MergeBatch {
       git,
       timeoutMs: this.deps.timeoutMs ?? 10 * 60 * 1000,
       commands: this.deps.commands,
+      commandPaths: this.deps.commandPaths,
       report: this.deps.report,
     };
     const { tip, landed, failed } = await resolve(ctx, base.sha, candidates);

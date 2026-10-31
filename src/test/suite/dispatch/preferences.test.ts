@@ -5,6 +5,7 @@ import {
   capacityReserve,
   currentBackend,
   mergeFixRetries,
+  mergeBatchSize,
   mergeLandRetries,
   readPools,
   readPreferences,
@@ -204,6 +205,19 @@ suite('mergeLandRetries (bw-hvjk AC1)', () => {
     assert.strictEqual(mergeLandRetries(from({ 'lite.mergeLandRetries': 5 })), 5);
     for (const bad of [0, -1, 1.5, 'x', null]) {
       assert.strictEqual(mergeLandRetries(from({ 'lite.mergeLandRetries': bad })), 3, String(bad));
+    }
+  });
+});
+
+suite('mergeBatchSize (bw-vvke)', () => {
+  test('unset: 1, batching off', () => {
+    assert.strictEqual(mergeBatchSize(from({})), 1);
+  });
+
+  test('a valid size is used; under 1 or not an integer falls back to 1', () => {
+    assert.strictEqual(mergeBatchSize(from({ 'lite.mergeBatchSize': 4 })), 4);
+    for (const bad of [0, -2, 2.5, 'x', null]) {
+      assert.strictEqual(mergeBatchSize(from({ 'lite.mergeBatchSize': bad })), 1, String(bad));
     }
   });
 });

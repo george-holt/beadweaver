@@ -359,6 +359,15 @@ B2).
    bisects to the bad bead and merges the rest. (3) Median queue wait is measured before and
    after.
 
+   *Built (bw-vvke), off by default, though the 30-minute condition was not met.* Setting
+   `beadweaver.lite.mergeBatchSize` (default 1 = off). **Before** (`npm run metrics -- <repo>`,
+   "wait at Ready to merge", handoff to close): median 0.30 h in 2026-W42 (n=211), 0.23 h in W43
+   (n=233), 0.21 h in W44 so far (n=126), i.e. about 13 min, under the 30 min trigger. It includes
+   human wait before Merge, so it overstates the queue's own latency. B2 (bw-zgdn) merged on
+   2026-10-31, so no week has measured the queue with path-conditional tiers. **After:** set the
+   size above 1 and compare the same metric for the following week; batch merges are closed with
+   "by the batch merge queue" rather than "by the merge queue".
+
 9. **(Outside test placement) Investigate context size per turn as the dominant token cost.**
    Cache read is ~275× output by volume [T]. Measure context size per turn by session kind and
    find the largest avoidable contributors (hook output, prime text, long tool results).

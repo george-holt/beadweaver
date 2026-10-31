@@ -26,7 +26,7 @@ import { BreachesFile, metricsReportCommand, readBreaches, registerMetricsStatus
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { Launcher, LaunchResult, StopBeadResult } from './dispatch/launcher';
 import { SessionEndChain } from './dispatch/sessionEndChain';
-import { currentBackend, mergeFixRetries, mergeLandRetries, readPreferences, sessionCommandOverride, SettingReader, verifyStartMs } from './dispatch/preferences';
+import { currentBackend, mergeBatchSize, mergeFixRetries, mergeLandRetries, readPreferences, sessionCommandOverride, SettingReader, verifyStartMs } from './dispatch/preferences';
 import { sendMergeFix } from './dispatch/retry';
 import { beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings } from './settings/projectSettings';
 import { beadBackend, gasCitySlingGate, META_DISPATCH_BACKEND } from './backend/backendSelection';
@@ -60,7 +60,8 @@ import { applyHumanRevertReturn, applyRevertReturn } from './dispatch/reconcile'
 import { Reconciler } from './dispatch/reconciler';
 import { attributeSessions } from './dispatch/claudeSessions';
 import { notificationActions, SHOW_SESSION_ACTION } from './views/needsYouModel';
-import { gitMergeGit, gitQueueGit, gitRevertGit } from './dispatch/mergeGit';
+import { MergeBatch } from './dispatch/mergeBatch';
+import { gitBatchGit, gitMergeGit, gitQueueGit, gitRevertGit } from './dispatch/mergeGit';
 import { MergeQueue } from './dispatch/mergeQueue';
 import { WaitQueue } from './dispatch/waitQueue';
 import { MergeWatch } from './dispatch/mergeWatcher';
@@ -1254,6 +1255,21 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return currentProjectSettings().gatePaths;
     },
     events,
+    // bw-vvke: groups of beadweaver.lite.mergeBatchSize ready beads are checked together (1 = one at a time).
+    batchSize: () => mergeBatchSize((key) => vscode.workspace.getConfiguration('beadweaver').get(key)),
+    batch: {
+      process: (issues) =>
+        new MergeBatch({
+          backend: requireRealBackend(),
+          git: gitBatchGit(beadsFolder()?.uri.fsPath ?? '.'),
+          workspaceFor: (issue) => {
+            const wt = issue.metadata?.git_worktree_path;
+            return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id }) : undefined;
+          },
+          commands: verifyCommands(),
+          commandPaths: currentProjectSettings().gatePaths,
+        }).process(issues),
+    },
     // bw-eptd.2: the session stayed alive, hidden, after its handoff; the bead landing is its end.
     closeSession: (id) => terminals.stop(id),
     afterMerge: (id, commit) => shadowRuns.enqueue(id, commit),

@@ -147,6 +147,29 @@ suite('MergeBatch (in-memory repo, bw-bqxx)', () => {
     assert.match(String((stuckOne as { reason: string }).reason), /conflict/);
   });
 
+  test('bw-vvke: a path-filtered command runs only when a bead in the batch touches its paths', async () => {
+    const worktrees = [repo.makeBead('bw-a', 'docs/a.md').dir, repo.makeBead('bw-b', 'docs/b.md').dir];
+    const backend = memoryBackend([bead('bw-a', worktrees[0]), bead('bw-b', worktrees[1])]);
+    const runs = countRuns();
+    const heavy = 'absent:docs/a.md'; // would fail on this batch if it ran
+    const batch = new MergeBatch({ backend, git: repo.batchGit, workspaceFor: repo.workspaceFor, commands: ['pass', heavy], commandPaths: { [heavy]: ['kit/'] } });
+
+    const out = await batch.process([...backend.all.values()]);
+
+    assert.deepStrictEqual(out.map((o) => o.kind), ['merged', 'merged'], 'the kit-only command was skipped');
+    assert.strictEqual(runs(), 1, 'only the unfiltered command ran');
+  });
+
+  test('bw-vvke: a path-filtered command does run when one bead in the batch touches its paths, and a failure bisects to it', async () => {
+    const backend = memoryBackend([bead('bw-a', repo.makeBead('bw-a', 'a.txt').dir), bead('bw-k', repo.makeBead('bw-k', 'kit/bad.txt').dir)]);
+    const gated = 'absent:kit/bad.txt';
+    const batch = new MergeBatch({ backend, git: repo.batchGit, workspaceFor: repo.workspaceFor, commands: [gated], commandPaths: { [gated]: ['kit/'] } });
+
+    const out = await batch.process([...backend.all.values()]);
+
+    assert.deepStrictEqual(Object.fromEntries(out.map((o) => [o.id, o.kind])), { 'bw-a': 'merged', 'bw-k': 'stuck' });
+  });
+
   test('beads without dispatch-merging are left alone', async () => {
     const backend = memoryBackend([bead('bw-n', repo.makeBead('bw-n', 'n.txt').dir, { labels: ['dispatch-needs-merge'] })]);
     const out = await batchFor(backend).process([...backend.all.values()]);

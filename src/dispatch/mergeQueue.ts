@@ -197,6 +197,18 @@ export interface MergeQueueDeps {
    * shadowRuns.ts). Never awaited, and a throw is swallowed: whatever it starts must not block or delay a merge.
    */
   afterMerge?(id: string, commit: string): unknown;
+  /**
+   * Batching (bw-vvke, B3): how many ready beads one pass groups into a batch, read fresh each pass. Under 2, or with
+   * no `batch`, every bead merges alone as before. A group of two or more goes to `batch` (a `MergeBatch`): the checks
+   * run once for the group, and a red group bisects to the bad bead while the rest merge.
+   */
+  batchSize?(): number;
+  batch?: BatchRunner;
+}
+
+/** What the queue needs of `MergeBatch`: process one group of `dispatch-merging` beads to an outcome each. */
+export interface BatchRunner {
+  process(issues: readonly Issue[]): Promise<QueueOutcome[]>;
 }
 
 /** What `rebaseInWorktree` and `sendToSession` need: the merge queue passes its own deps, verify's session end its own (bw-xncg.4). */
@@ -437,17 +449,55 @@ export class MergeQueue {
       .filter((i) => !done.has(i.id) && i.status !== 'closed' && (i.labels ?? []).includes(LABEL_MERGING) && !isHeld(i))
       .sort((a, b) => (a.updatedAt ?? '￿').localeCompare(b.updatedAt ?? '￿'));
     const outcomes: QueueOutcome[] = [];
-    for (const issue of queued) {
-      let outcome: QueueOutcome;
-      try {
-        outcome = await this.one(issue.id);
-      } catch (e) {
-        outcome = { kind: 'error', id: issue.id, message: e instanceof Error ? e.message : String(e) };
+    const size = this.deps.batch ? Math.floor(this.deps.batchSize?.() ?? 1) : 1;
+    if (size >= 2) {
+      for (let i = 0; i < queued.length; i += size) {
+        const group = queued.slice(i, i + size);
+        if (group.length === 1) {
+          outcomes.push(await this.alone(group[0].id));
+        } else {
+          outcomes.push(...(await this.batched(group)));
+        }
       }
-      outcomes.push(outcome);
-      this.deps.report?.(describe(outcome));
+      return outcomes;
+    }
+    for (const issue of queued) {
+      outcomes.push(await this.alone(issue.id));
     }
     return outcomes;
+  }
+
+  /** A group of two or more ready beads through the batch: one check for the group. A throw marks each as an error and leaves it queued. */
+  private async batched(group: readonly Issue[]): Promise<QueueOutcome[]> {
+    let outcomes: QueueOutcome[];
+    try {
+      outcomes = await (this.deps.batch as BatchRunner).process(group);
+    } catch (e) {
+      outcomes = group.map((i) => ({ kind: 'error', id: i.id, message: e instanceof Error ? e.message : String(e) }));
+    }
+    for (const o of outcomes) {
+      if (o.kind === 'merged' || o.kind === 'cleanup-pending') {
+        await this.deps.closeSession?.(o.id).catch(() => undefined);
+        try {
+          void Promise.resolve(this.deps.afterMerge?.(o.id, o.commit)).catch(() => undefined);
+        } catch {
+          // bw-atnb: a shadow run that cannot even be queued is no reason to stop this merge
+        }
+      }
+      this.deps.report?.(describe(o));
+    }
+    return outcomes;
+  }
+
+  private async alone(id: string): Promise<QueueOutcome> {
+    let outcome: QueueOutcome;
+    try {
+      outcome = await this.one(id);
+    } catch (e) {
+      outcome = { kind: 'error', id, message: e instanceof Error ? e.message : String(e) };
+    }
+    this.deps.report?.(describe(outcome));
+    return outcome;
   }
 
   private async one(id: string): Promise<QueueOutcome> {

@@ -471,6 +471,12 @@
           "minimum": 1,
           "description": "How many times the merge queue retries landing a bead whose push was rejected because main moved between its fetch and its push (re-fetch, re-squash, re-push from scratch each time) before the bead is Stuck with the final reason."
         },
+        "beadweaver.lite.mergeBatchSize": {
+          "type": "integer",
+          "default": 1,
+          "minimum": 1,
+          "description": "How many beads waiting to merge the queue checks together as one batch. 1 merges each bead on its own. Above 1, the build and test commands run once for the group; if that fails the queue bisects to the bead that broke it and merges the rest. Path-conditional gate tiers still apply: a tier runs when any bead in the group touches its paths."
+        },
         "beadweaver.lite.mergeFixRetries": {
           "type": "integer",
           "default": 2,

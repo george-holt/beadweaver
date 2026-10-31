@@ -5,7 +5,7 @@ import { BeadEvent, boundReason } from '../../../dispatch/events';
 import { MainBaselineGate } from '../../../dispatch/mainBaseline';
 import { MergeQueue, MergeQueueDeps, QueueBackend, QueueGit, withOverride } from '../../../dispatch/mergeQueue';
 import type { IntegrationFailure, MergeFixOutcome } from '../../../dispatch/retry';
-import { batchRunTag } from '../../../dispatch/mergeBatch';
+import { batchRunTag, MergeBatch } from '../../../dispatch/mergeBatch';
 import { CheckResult, VerifyResult, VerifyWorkspace } from '../../../dispatch/verify';
 import { runLogEnv } from '../../../dispatch/verifyWorkspace';
 import { FakeRepo } from '../../fakes/fakeRepo';
@@ -1812,5 +1812,141 @@ suite('MergeQueue (in-memory repo)', () => {
         assert.strictEqual((backend.all.get('bw-w5') as Issue).metadata?.[META_MERGED_COMMIT], undefined);
       });
     });
+  });
+});
+
+suite('MergeQueue batching (bw-vvke, B3)', () => {
+  setup(() => {
+    repo = new FakeRepo();
+  });
+
+  /** A queue wired to a real MergeBatch over the fake repo; `groups` records the ids each batch call was handed. */
+  function batchingQueue(backend: QueueBackend, size: number, commands: string[] = PASS) {
+    const groups: string[][] = [];
+    const inner = new MergeBatch({ backend, git: repo.batchGit, workspaceFor: repo.workspaceFor, commands });
+    const queue = new MergeQueue({
+      backend,
+      git: repo.git,
+      workspaceFor: repo.workspaceFor,
+      commands,
+      batchSize: () => size,
+      batch: {
+        process: (issues) => {
+          groups.push(issues.map((i) => i.id).sort());
+          return inner.process(issues);
+        },
+      },
+    });
+    return { queue, groups };
+  }
+
+  function beads(ids: string[], badId?: string) {
+    const worktrees = new Map(ids.map((id) => [id, repo.makeBead(id, id === badId ? 'bad.txt' : `${id}.txt`).dir]));
+    return memoryBackend(ids.map((id) => bead(id, worktrees.get(id) as string)));
+  }
+
+  test('AC1: ready beads are grouped up to the batch size; a leftover bead merges alone', async () => {
+    const backend = beads(['bw-a', 'bw-b', 'bw-c']);
+
+    const { queue, groups } = batchingQueue(backend, 2);
+
+    const out = await queue.process([...backend.all.values()]);
+
+    assert.deepStrictEqual(out.map((o) => o.kind), ['merged', 'merged', 'merged']);
+    assert.deepStrictEqual(groups, [['bw-a', 'bw-b']], 'one group of two; the third bead merged alone');
+    for (const id of ['bw-a', 'bw-b', 'bw-c']) {
+      assert.strictEqual((backend.all.get(id) as Issue).status, 'closed', `${id} closed`);
+    }
+  });
+
+  test('AC1: the group handed to the batch holds at most batchSize beads, the rest follow in later groups', async () => {
+    const backend = beads(['bw-a', 'bw-b', 'bw-c', 'bw-d', 'bw-e']);
+    const { queue, groups } = batchingQueue(backend, 2);
+
+    const out = await queue.process([...backend.all.values()]);
+
+    assert.strictEqual(out.filter((o) => o.kind === 'merged').length, 5);
+    assert.deepStrictEqual(groups.map((g) => g.length), [2, 2], 'two groups of two; the fifth bead merged alone');
+  });
+
+  test('AC1: batch size 1 (the default) never calls the batch; each bead merges alone', async () => {
+    const backend = beads(['bw-a', 'bw-b']);
+    const { queue, groups } = batchingQueue(backend, 1);
+
+    const out = await queue.process([...backend.all.values()]);
+
+    assert.deepStrictEqual(out.map((o) => o.kind), ['merged', 'merged']);
+    assert.deepStrictEqual(groups, []);
+  });
+
+  test('AC1: a group is checked once — the command runs once for the group, not once per bead', async () => {
+    const backend = beads(['bw-a', 'bw-b', 'bw-c', 'bw-d']);
+    let runs = 0;
+    const inner = repo.runner;
+    repo.runner = (command, files, env) => {
+      runs += 1;
+      return inner(command, files, env);
+    };
+    const { queue } = batchingQueue(backend, 4);
+
+    await queue.process([...backend.all.values()]);
+
+    assert.strictEqual(runs, 1);
+  });
+
+  test('AC2: a red batch bisects to the bad bead, which waits on the human; the rest merge', async () => {
+    const ids = ['bw-a', 'bw-b', 'bw-c', 'bw-d'];
+    const backend = beads(ids, 'bw-c');
+    const { queue } = batchingQueue(backend, 4, ['absent:bad.txt']);
+
+    const out = await queue.process([...backend.all.values()]);
+
+    const byId = new Map(out.map((o) => [o.id, o.kind]));
+    assert.strictEqual(byId.get('bw-c'), 'stuck');
+    for (const id of ['bw-a', 'bw-b', 'bw-d']) {
+      assert.strictEqual(byId.get(id), 'merged', `${id} merged despite bw-c`);
+      assert.ok(repo.mainFile(`${id}.txt`) !== undefined, `${id}.txt on main`);
+    }
+    assert.strictEqual(repo.mainFile('bad.txt'), undefined, 'the bad bead did not land');
+    assert.deepStrictEqual((backend.all.get('bw-c') as Issue).labels, ['dispatch-waiting']);
+  });
+
+  test('a merged bead in a batch still has its session closed and afterMerge told, as when it merges alone', async () => {
+    const backend = beads(['bw-a', 'bw-b']);
+    const closed: string[] = [];
+    const told: string[] = [];
+    const inner = new MergeBatch({ backend, git: repo.batchGit, workspaceFor: repo.workspaceFor, commands: PASS });
+    const queue = new MergeQueue({
+      backend,
+      git: repo.git,
+      workspaceFor: repo.workspaceFor,
+      commands: PASS,
+      batchSize: () => 2,
+      batch: inner,
+      closeSession: async (id) => void closed.push(id),
+      afterMerge: (id) => void told.push(id),
+    });
+
+    await queue.process([...backend.all.values()]);
+
+    assert.deepStrictEqual(closed.sort(), ['bw-a', 'bw-b']);
+    assert.deepStrictEqual(told.sort(), ['bw-a', 'bw-b']);
+  });
+
+  test('a batch that throws leaves its beads queued and reports an error for each', async () => {
+    const backend = beads(['bw-a', 'bw-b']);
+    const queue = new MergeQueue({
+      backend,
+      git: repo.git,
+      workspaceFor: repo.workspaceFor,
+      commands: PASS,
+      batchSize: () => 2,
+      batch: { process: async () => Promise.reject(new Error('disk full')) },
+    });
+
+    const out = await queue.process([...backend.all.values()]);
+
+    assert.deepStrictEqual(out.map((o) => o.kind), ['error', 'error']);
+    assert.deepStrictEqual((backend.all.get('bw-a') as Issue).labels, ['dispatch-merging']);
   });
 });

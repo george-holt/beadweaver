@@ -126,6 +126,16 @@ export function mergeLandRetries(read: SettingReader): number {
   return positiveInt(read('lite.mergeLandRetries'), DEFAULT_MERGE_LAND_RETRIES);
 }
 
+export const DEFAULT_MERGE_BATCH_SIZE = 1;
+
+/**
+ * `beadweaver.lite.mergeBatchSize` (bw-vvke): how many ready beads the merge queue checks together as one batch.
+ * 1 (the default, and any invalid value) merges every bead alone, as before batching existed.
+ */
+export function mergeBatchSize(read: SettingReader): number {
+  return positiveInt(read('lite.mergeBatchSize'), DEFAULT_MERGE_BATCH_SIZE);
+}
+
 export const DEFAULT_MERGE_FIX_RETRIES = 2;
 
 /**

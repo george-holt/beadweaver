@@ -1905,7 +1905,7 @@ first commit landing between them once flagged the pre-commit tip, already on `m
 Reflogs are local and expire, so an old fast-forward merge can read as not-merged once its reflog is gone — the safe
 direction, since a false "merged" would close a bead wrongly.
 
-#### Batch merge queue, staging branch with bisection (bw-bqxx) *(built, not wired in)*
+#### Batch merge queue, staging branch with bisection (bw-bqxx) *(wired in, off by default: bw-vvke)*
 
 `MergeBatch` ([src/dispatch/mergeBatch.ts](../../src/dispatch/mergeBatch.ts)) checks several `dispatch-merging`
 beads together instead of one rerun per bead: each candidate first passes the cheap per-bead checks (handoff,
@@ -1924,9 +1924,16 @@ queue's `isOnMain` and cleanup), so its suite runs in the unit tier against the 
 BatchGit contract (`src/test/contracts/batchGit.*`) holds that fake to the real adapter, and one end-to-end run
 against a scratch repo + local bare origin stays in the integration tier, same split as `mergeQueue.test.ts`.
 
-**Not wired into `extension.ts`.** The live queue still processes beads strictly one at a time, which is this
-bead's own stated precondition for not needing batching yet ([decision](../decisions/archive/product.md#batch-merge-queue-built-and-tested-not-wired-in-2026-10-11-bw-bqxx)).
-Revisit if the live queue is actually asked to batch several beads per check.
+**Wired into the live queue (bw-vvke), off by default.** `beadweaver.lite.mergeBatchSize` (default 1) is how many
+ready beads one `MergeQueue` pass hands to `MergeBatch` together; 1 keeps the strictly one-at-a-time queue the
+[original decision](../decisions/archive/product.md#batch-merge-queue-built-and-tested-not-wired-in-2026-10-11-bw-bqxx)
+relied on. Above 1, `mergeQueue.ts` `pass()` takes the oldest ready beads in groups of that size (a leftover single
+bead merges alone), still calls `closeSession` and `afterMerge` for each bead that merged, and reports each outcome.
+A batch does not send a conflict or failing test back to the bead's session (`fixInSession`) or park on main's
+baseline: a bead the batch cannot land waits on the human. Path-conditional `gatePaths` apply per attempt (a
+command runs when any bead in that sub-batch touched its paths). It was built although the trigger in
+`docs/drafts/test-placement/decision.md` (median queue wait over 30 min) was not met (baseline about 13 min), at
+the human's instruction; "after" is measured by setting the size above 1 and reading "wait at Ready to merge".
 
 #### Merge queue: shadow runs after merge (bw-atnb)
 
@@ -1943,7 +1950,7 @@ The project settings file's `gatePaths` maps a gate command to path prefixes; th
 ([verify.ts](../../src/dispatch/verify.ts) `checkRerun`) runs such a command only when the bead's diff touches one of
 them, and names every skipped command in the check's detail. A command with no entry always runs, so an empty
 `gatePaths` (the default) is today's behavior. The first verify at handoff does not filter; the merge-batch path
-(`MergeBatch`, not wired) does not either. Details: [docs/testing.md](../testing.md) "Path-conditional gate commands".
+(`MergeBatch`, bw-vvke) filters per attempt by the union of its beads' changed paths. Details: [docs/testing.md](../testing.md) "Path-conditional gate commands".
 
 #### Merge queue: parking (bw-eptd.9)
 
