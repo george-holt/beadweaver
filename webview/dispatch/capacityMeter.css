@@ -107,7 +107,8 @@
   top: 0;
   bottom: 0;
   right: 0;
-  border-radius: 0 var(--r-button) var(--r-button) 0;
+  border-top-right-radius: var(--r-button);
+  border-bottom-right-radius: var(--r-button);
   border-left: 1px solid var(--mut);
   background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--mut) 45%, transparent) 0 2px, transparent 2px 4px);
 }
@@ -120,7 +121,7 @@
   align-items: flex-start;
   gap: 6px;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-meta);
   color: var(--fg);
 }
 

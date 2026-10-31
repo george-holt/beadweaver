@@ -10,11 +10,5 @@
     "tier": "integration",
     "bead": "bw-band",
     "reason": "Product bug found in bw-ebra: mergeGit.ts run() trims stdout, stripping the first porcelain line's leading space, so the bw-ftbk allow-list never matches."
-  },
-  {
-    "test": "the real webview CSS is clean",
-    "tier": "script",
-    "bead": "bw-nswj",
-    "reason": "Product drift found in bw-ebra: 7 hard-coded CSS literals in planner.css, strip.css and planning.css (bw-1wr.10, bw-hjrn.16, bw-1wr.5)."
   }
 ]
