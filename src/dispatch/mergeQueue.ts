@@ -242,6 +242,8 @@ export type QueueOutcome =
   | { kind: 'merged'; id: string; commit: string; warning?: string }
   | { kind: 'cleanup-pending'; id: string; commit: string; message: string }
   | { kind: 'stuck'; id: string; reason: string }
+  /** The land failed reaching origin (a fetch, or a push that never got an answer), not on the bead: it is back at Ready to merge, `reason` the git error (bw-hyuf). */
+  | { kind: 'returned'; id: string; reason: string }
   | { kind: 'parked'; id: string; mainSha: string }
   /** A conflict or post-rebase test failure went back to the bead's own session (bw-eptd.8); `reason` names the files or tests. */
   | { kind: 'sent-back'; id: string; reason: string }
@@ -266,6 +268,12 @@ const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
 /** Matches `QueueGit.land`'s own `push of <mainRef> failed: ...` reason (mergeGit.ts, and the fake's equivalent): a land whose squash reached a fresh fetch cleanly but whose push was then rejected -- main moved again between this land's own fetch and its push (bw-hvjk, AC1). */
 const PUSH_RACE_FAILURE = /^push of .+ failed:/;
+/** Git's own wording when the remote could not be reached or stopped answering (bw-hyuf): the network, not the bead or a remote's decision. */
+const TRANSPORT_ERROR = /could not resolve host|unable to access|could not read from remote|couldn't connect|failed to connect|connection (?:timed out|refused|reset|closed)|network is unreachable|temporary failure in name resolution|early eof|remote end hung up|operation timed out|rpc failed|ssl_|tls |could not reach origin/i;
+/** A land failure that says nothing about the bead (bw-hyuf): the fetch of origin failed, or the push died on the transport. A push the remote answered and declined (a hook, branch protection) is not one. */
+export function isTransportLandFailure(reason: string): boolean {
+  return /^fetch of origin\b.*\bfailed:/.test(reason) || (PUSH_RACE_FAILURE.test(reason) && TRANSPORT_ERROR.test(reason));
+}
 /** Matches `QueueGit.land`'s own `squash of <branch> onto <mainRef> failed: ...<conflict>...` reason: the squash itself conflicted against the freshly fetched base (bw-hvjk, AC2/AC3), as opposed to an unrelated squash failure (an unknown branch, a fetch error surfaced the same way). */
 const SQUASH_CONFLICT_FAILURE = /^squash of .+ failed:.*conflict/i;
 
@@ -477,7 +485,10 @@ export class MergeQueue {
     try {
       origin = await git.originBranch(branch);
     } catch (e) {
-      return this.stuck(issue, `could not read origin's ${branch}, so nothing was merged: ${e instanceof Error ? e.message : String(e)}`);
+      const why = e instanceof Error ? e.message : String(e);
+      return isTransportLandFailure(why) || TRANSPORT_ERROR.test(why)
+        ? this.returnToReady(issue, why)
+        : this.stuck(issue, `could not read origin's ${branch}, so nothing was merged: ${why}`);
     }
     if (origin.kind === 'diverged') {
       return this.stuck(issue, divergedReason(id, branch, origin));
@@ -518,6 +529,9 @@ export class MergeQueue {
         if (matches.length === 1) {
           return this.finish(issue, matches[0]);
         }
+      }
+      if (isTransportLandFailure(landing.reason)) {
+        return this.returnToReady(issue, landing.reason);
       }
       return this.stuck(issue, `merge queue could not land ${id}: ${landing.reason}`);
     }
@@ -670,7 +684,7 @@ export class MergeQueue {
         await this.deps.events?.record(id, { kind: 'step', step: 'push', edge: 'ended', outcome: 'passed' });
         return { landed: true, commit: land.commit, warning: land.warning };
       }
-      const pushRace = PUSH_RACE_FAILURE.test(land.reason);
+      const pushRace = PUSH_RACE_FAILURE.test(land.reason) && !TRANSPORT_ERROR.test(land.reason);
       await this.deps.events?.record(id, { kind: 'step', step: 'push', edge: 'ended', outcome: 'failed', detail: pushRace ? `attempt ${attempt} of ${cap}` : boundReason(land.reason) });
       if (pushRace) {
         if (attempt < cap) {
@@ -774,6 +788,19 @@ export class MergeQueue {
     return { kind: 'parked', id: issue.id, mainSha: sha };
   }
 
+  /**
+   * A land that failed reaching origin after the bead's checks passed (bw-hyuf): nothing is wrong with the bead, so it
+   * goes back to Ready to merge (`dispatch-needs-merge` replaces `dispatch-merging`) and the human merges again when the
+   * network is back. No `failure_reason` or `waiting_reason`: this is a warning on the log and the report, not a failure.
+   */
+  private async returnToReady(issue: Issue, reason: string): Promise<QueueOutcome> {
+    const { backend } = this.deps;
+    await backend.relabel(issue.id, LABEL_NEEDS_MERGE, [LABEL_MERGING]);
+    const bounded = boundReason(reason);
+    await this.deps.events?.record(issue.id, { kind: 'state', to: 'needs-merge', ...(bounded ? { reason: bounded } : {}) });
+    return { kind: 'returned', id: issue.id, reason };
+  }
+
   /** Needs-you: main is untouched; the reason is recorded, `dispatch-waiting` (`why`, bw-eptd.3) replaces `dispatch-merging`. */
   private async stuck(issue: Issue, reason: string, verify?: string, why: WaitingReason = 'checks-failed'): Promise<QueueOutcome> {
     const { backend } = this.deps;
@@ -796,6 +823,8 @@ function describe(o: QueueOutcome): string {
       return `${o.id}: merged in ${o.commit}, but cleanup did not finish: ${o.message}`;
     case 'stuck':
       return `${o.id}: stuck, not merged. ${o.reason}`;
+    case 'returned':
+      return `${o.id}: not merged, back at Ready to merge; could not reach origin. Warning: ${o.reason}`;
     case 'parked':
       return `${o.id}: parked, main (${o.mainSha}) is already failing the same tests.`;
     case 'sent-back':

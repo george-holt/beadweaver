@@ -1817,8 +1817,20 @@ tries, in order, within the one `one()` call that is landing this bead:
 3. **The rebase itself conflicts, or the rebased tip fails its tests.** An integration failure, handled exactly
    as one found at step 1 (next section).
 
-Anything else at step 2 (a fetch failure, an empty squash, a rebase failure that leaves no conflict markers) goes
-straight to Stuck as before, `main` untouched.
+Anything else at step 2 (an empty squash, a rebase failure that leaves no conflict markers, a push the remote
+answered and declined) goes straight to Stuck as before, `main` untouched.
+
+**Landing failures that return to Ready to merge (bw-hyuf).** A land that fails *reaching* origin says nothing about
+the bead, whose checks already passed: the fetch of origin failed (`fetch of origin ... failed:`, including the
+queue's read of origin's bead branch), or the push got no answer (`push of <mainRef> failed:` with git's transport
+wording: could not resolve host, unable to access, connection refused/reset/timed out, remote end hung up). Such a
+push is not retried as a race. `MergeQueue.returnToReady` puts `dispatch-needs-merge` back in place of
+`dispatch-merging` and records a `needs-merge` state event whose reason is the git error; the report line carries it
+as a warning. It sets no `failure_reason` and no `waiting_reason`, so the bead is not Failed: Merge, once the network
+is back, queues it again. A rebase conflict, a failing check, a squash conflict, a remote that declines the push
+(hook, branch protection) and a kit reinstall failure still go to Stuck. Backstop: a bead already stranded in Failed
+(`dispatch-waiting`) whose recorded `verify` passed (`passed: true`, label `dispatch-needs-merge`) is accepted by
+Merge (`DispatchActions.merge`), which queues it from its waiting label.
 
 #### Integration failures go to the bead's session (bw-eptd.8)
 

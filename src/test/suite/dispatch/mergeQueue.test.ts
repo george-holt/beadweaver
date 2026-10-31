@@ -373,6 +373,58 @@ suite('MergeQueue (in-memory repo)', () => {
     assert.ok(repo.folderExists(wt));
   });
 
+  test('bw-hyuf AC1: a land that fails on the fetch of origin returns the bead to Ready to merge with the git error as a warning, not to failed; nothing merged, branch and worktree kept', async () => {
+    const { dir: wt, branch } = repo.makeBead('bw-t', 't.txt');
+    repo.breakOrigin();
+    const before = repo.mainSha();
+    const backend = memoryBackend([bead('bw-t', wt)]);
+    const reports: string[] = [];
+    const states: BeadEvent[] = [];
+    const queue = new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, report: (l) => void reports.push(l), events: { record: async (_id, e) => void states.push(e) } });
+    const [out] = await queue.process([...backend.all.values()]);
+
+    assert.strictEqual(out.kind, 'returned', JSON.stringify(out));
+    assert.match((out as { reason: string }).reason, /could not reach origin/);
+    const after = backend.all.get('bw-t') as Issue;
+    assert.deepStrictEqual(after.labels, ['dispatch-needs-merge']);
+    assert.strictEqual(after.status, 'in_progress');
+    assert.strictEqual(after.metadata?.[META_FAILURE_REASON], undefined, 'not recorded as a failure');
+    assert.strictEqual(after.metadata?.[META_WAITING_REASON], undefined);
+    assert.strictEqual(repo.mainSha(), before);
+    assert.ok(repo.localBranchExists(branch) && repo.folderExists(wt), 'branch and worktree kept');
+    assert.ok(reports.some((l) => /Warning/.test(l) && /could not reach origin/.test(l)), reports.join('\n'));
+    assert.ok(states.some((e) => e.kind === 'state' && e.to === 'needs-merge' && /could not reach origin/.test(e.reason ?? '')), JSON.stringify(states));
+    assert.ok(!states.some((e) => e.kind === 'state' && e.to === 'failed'));
+  });
+
+  test('bw-hyuf AC1: a push that fails on the transport (not a rejection) also returns the bead to Ready to merge, without the retry loop', async () => {
+    const { dir: wt } = repo.makeBead('bw-t', 't.txt');
+    repo.rejectPushesToMain(Infinity, 'fatal: unable to access \'https://github.com/x/y.git/\': Could not resolve host: github.com');
+    const backend = memoryBackend([bead('bw-t', wt)]);
+    const [out] = await queueFor(backend).process([...backend.all.values()]);
+    assert.strictEqual(out.kind, 'returned', JSON.stringify(out));
+    assert.doesNotMatch((out as { reason: string }).reason, /attempts/);
+    assert.deepStrictEqual((backend.all.get('bw-t') as Issue).labels, ['dispatch-needs-merge']);
+  });
+
+  test('bw-hyuf AC2: the split -- a remote that declines the push, and a rebase conflict, still go to failed; only the transport failure returns', async () => {
+    const declined = repo.makeBead('bw-d', 'd.txt').dir;
+    repo.rejectPushesToMain(Infinity, 'remote rejected (pre-receive hook declined)');
+    const backendD = memoryBackend([bead('bw-d', declined)]);
+    const [d] = await queueFor(backendD).process([...backendD.all.values()]);
+    assert.strictEqual(d.kind, 'stuck');
+    assert.deepStrictEqual((backendD.all.get('bw-d') as Issue).labels, ['dispatch-waiting']);
+    assert.ok((backendD.all.get('bw-d') as Issue).metadata?.[META_FAILURE_REASON]);
+
+    repo.rejectPushesToMain(0);
+    const conflicted = repo.makeBead('bw-c', 'root', 'branch edit').dir;
+    repo.commitMain('root', 'main edit');
+    const backendC = memoryBackend([bead('bw-c', conflicted)]);
+    const [c] = await queueFor(backendC).process([...backendC.all.values()]);
+    assert.strictEqual(c.kind, 'stuck');
+    assert.deepStrictEqual((backendC.all.get('bw-c') as Issue).labels, ['dispatch-waiting']);
+  });
+
   test('beads are processed one at a time, oldest first, each checked on top of the one before', async () => {
     const wtA = repo.makeBead('bw-1', 'one.txt').dir;
     const wtB = repo.makeBead('bw-2', 'two.txt').dir;
@@ -1320,10 +1372,10 @@ suite('MergeQueue (in-memory repo)', () => {
         const { dir: wt } = repo.makeBead('bw-o', 'o.txt');
         const before = repo.mainSha();
         let lands = 0;
-        const git = strictGit({ originBranch: async () => Promise.reject(new Error('could not reach origin')), land: async (b, m) => ((lands += 1), repo.git.land(b, m)) });
+        const git = strictGit({ originBranch: async () => Promise.reject(new Error('ls-remote output was garbled')), land: async (b, m) => ((lands += 1), repo.git.land(b, m)) });
         const backend = memoryBackend([bead('bw-o', wt)]);
         const out = await queueFor(backend, PASS, git).process([...backend.all.values()]);
-        assert.deepStrictEqual(out, [{ kind: 'stuck', id: 'bw-o', reason: "could not read origin's bead/bw-o, so nothing was merged: could not reach origin" }]);
+        assert.deepStrictEqual(out, [{ kind: 'stuck', id: 'bw-o', reason: "could not read origin's bead/bw-o, so nothing was merged: ls-remote output was garbled" }]);
         assert.strictEqual(lands, 0);
         assert.strictEqual(repo.mainSha(), before);
         assert.deepStrictEqual((backend.all.get('bw-o') as Issue).labels, ['dispatch-waiting']);
@@ -1572,12 +1624,12 @@ suite('MergeQueue (in-memory repo)', () => {
         let lands = 0;
         let lookups = 0;
         const git = strictGit({
-          land: async () => ((lands += 1), { ok: false, reason: 'fetch of origin failed: could not reach origin' }),
+          land: async () => ((lands += 1), { ok: false, reason: 'squash of bead/bw-f onto main failed: unknown branch' }),
           findCommitsByMessage: async () => ((lookups += 1), [repo.mainSha()]),
         });
         const backend = memoryBackend([bead('bw-f', wt)]);
         const out = await queueFor(backend, PASS, git).process([...backend.all.values()]);
-        assert.deepStrictEqual(out, [{ kind: 'stuck', id: 'bw-f', reason: 'merge queue could not land bw-f: fetch of origin failed: could not reach origin' }]);
+        assert.deepStrictEqual(out, [{ kind: 'stuck', id: 'bw-f', reason: 'merge queue could not land bw-f: squash of bead/bw-f onto main failed: unknown branch' }]);
         assert.strictEqual(lands, 1);
         assert.strictEqual(lookups, 0);
       });

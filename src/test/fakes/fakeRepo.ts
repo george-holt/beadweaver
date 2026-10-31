@@ -66,6 +66,7 @@ export class FakeRepo implements BatchContractWorld {
   private readonly strays = new Set<string>();
   /** Remaining pushes to main that fail before they start succeeding again; `Infinity` is "forever" (bw-hvjk). */
   private pushesRejectedRemaining = 0;
+  private pushFailure = 'remote rejected (pre-receive hook declined)';
   private fetchesBlocked = false;
   private readonly verifyLogs = new Set<string>();
   /** Branches `rebaseOntoMain` resolves cleanly regardless of the threeWay model (bw-hvjk test seam, see `forceRebaseResolves`). */
@@ -107,7 +108,7 @@ export class FakeRepo implements BatchContractWorld {
       }
       if (this.pushesRejectedRemaining > 0) {
         this.pushesRejectedRemaining -= 1;
-        return { ok: false, reason: 'push of main failed: remote rejected (pre-receive hook declined)' };
+        return { ok: false, reason: `push of main failed: ${this.pushFailure}` };
       }
       const commit = this.commit([base], merged.files, message);
       const kitCommit = reinstall ? this.commit([commit], this.installKit(merged.files, commit), `Reinstall the kit after ${message.split('\n')[0]}`) : undefined;
@@ -479,8 +480,9 @@ export class FakeRepo implements BatchContractWorld {
   /** The fake's installer reads its own script: one starting `FAIL:` fails with the rest as its error. */
   breakKitInstall = (error: string): void => void this.commitMain(KIT_INSTALL_SCRIPT, `FAIL:${error}`);
   /** From now on, the next `times` pushes to main fail before they start succeeding again; no argument means forever (bw-hvjk). */
-  rejectPushesToMain = (times: number = Infinity): void => {
+  rejectPushesToMain = (times: number = Infinity, stderr = 'remote rejected (pre-receive hook declined)'): void => {
     this.pushesRejectedRemaining = times;
+    this.pushFailure = stderr;
   };
 
   /**

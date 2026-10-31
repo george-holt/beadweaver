@@ -704,6 +704,23 @@ suite('DispatchActions', () => {
     }
   });
 
+  test('bw-hyuf AC3: Merge queues a failed bead whose recorded verify passed (label dispatch-needs-merge), dispatch-waiting replaced by dispatch-merging', async () => {
+    const passed = JSON.stringify({ passed: true, label: 'dispatch-needs-merge', checks: [{ name: 'handoff', ok: true, detail: 'outcome done' }] });
+    const { backend, actions } = make(bead('bw-m', { ...READY, labels: ['dispatch-waiting'], metadata: { ...READY.metadata, waiting_reason: 'checks-failed', failure_reason: 'fetch failed', verify: passed } }));
+    assert.deepStrictEqual(await actions.merge('bw-m'), { queued: true });
+    assert.deepStrictEqual(backend.writes, ['add dispatch-merging', 'remove dispatch-waiting']);
+  });
+
+  test('bw-hyuf AC3: Merge still refuses a failed bead whose verify failed or is missing; no write', async () => {
+    const failed = JSON.stringify({ passed: false, label: 'dispatch-waiting', checks: [{ name: 'rerun', ok: false, detail: 'x' }] });
+    for (const verify of [failed, undefined, 'not json']) {
+      const { backend, actions } = make(bead('bw-m', { ...READY, labels: ['dispatch-waiting'], metadata: { ...READY.metadata, waiting_reason: 'checks-failed', ...(verify === undefined ? {} : { verify }) } }));
+      const r = await actions.merge('bw-m');
+      assert.deepStrictEqual([r.queued, reasonOf(r)], [false, 'not-ready'], String(verify));
+      assert.deepStrictEqual(backend.writes, []);
+    }
+  });
+
   /** Waiting on you, checks-failed, with a verify record naming its failed checks (bw-eptd.4 AC4). */
   const CHECKS_FAILED = {
     status: 'in_progress',

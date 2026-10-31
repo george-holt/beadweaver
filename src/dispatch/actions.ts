@@ -257,6 +257,17 @@ export function overridableFailedChecks(issue: Issue): string[] {
   return (OVERRIDABLE_CHECKS as readonly string[]).filter((name) => failed.includes(name));
 }
 
+/** Whether the bead's recorded verify passed (`passed: true`, label `dispatch-needs-merge`): what it was before a landing failure parked it (bw-hyuf). */
+function verifyPassed(issue: Issue): boolean {
+  try {
+    const raw = issue.metadata?.[META_VERIFY];
+    const rec = (typeof raw === 'string' ? JSON.parse(raw) : raw) as { passed?: unknown; label?: unknown } | undefined;
+    return rec?.passed === true && rec.label === LABEL_NEEDS_MERGE;
+  } catch {
+    return false;
+  }
+}
+
 export class DispatchActions {
   constructor(private readonly deps: ActionsDeps) {}
 
@@ -455,10 +466,13 @@ export class DispatchActions {
     const { backend } = this.deps;
     const prompted = this.promptedNow(id);
     const before = await backend.show(id);
-    if (!(before.labels ?? []).includes(LABEL_NEEDS_MERGE)) {
+    // Backstop (bw-hyuf): a failed bead whose recorded verify passed was stranded by a landing failure, not by its
+    // checks; Merge queues it from its waiting label so no hand relabel is needed.
+    const from = (before.labels ?? []).includes(LABEL_NEEDS_MERGE) ? LABEL_NEEDS_MERGE : verifyPassed(before) ? waitingLabelOf(before) : undefined;
+    if (from === undefined) {
       return { queued: false, reason: 'not-ready', message: `${id} is not ready to merge (no ${LABEL_NEEDS_MERGE} label), so it was not queued` };
     }
-    await this.enqueue(id, before, LABEL_NEEDS_MERGE, opts);
+    await this.enqueue(id, before, from, opts);
     await this.stamp(id, opts.review ? 'merge-review' : 'merge', prompted);
     return { queued: true };
   }

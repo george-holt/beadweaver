@@ -105,6 +105,12 @@ suite('actionCatalogue: every bead-row menu command is a catalogue entry (bw-eaz
     assert.deepStrictEqual([...ACTION_CATALOGUE.map((e) => e.kind)].sort(), [...new Set(ACTION_CATALOGUE.map((e) => e.kind))].sort());
     assert.deepStrictEqual([...ACTION_CATALOGUE.map((e) => e.command)].sort(), [...new Set(ACTION_CATALOGUE.map((e) => e.command))].sort());
   });
+
+  test('bw-hyuf AC3: Merge is offered on a failed bead, in the catalogue and in the bead menu (it queues one whose recorded verify passed)', () => {
+    assert.ok(catalogueEntryFor('beadweaver.mergeBead')?.states?.includes('failed'));
+    const offered = menuForFacts({ ...menuFactsOf(undefined), state: 'failed' }).map((m) => m.command);
+    assert.ok(offered.includes('beadweaver.mergeBead'), offered.join());
+  });
 });
 
 suite('actionCatalogue: parity — the catalogue\'s surfaces match package.json, named per command (bw-eazq.1 AC3)', () => {
