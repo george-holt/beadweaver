@@ -81,7 +81,11 @@ function optionsWith(known: readonly string[], current: string): readonly string
   return known.includes(current) ? known : [current, ...known];
 }
 
-export function renderBeadForm(fields: BeadFormFields, mode: BeadFormMode): string {
+export function renderBeadForm(fields: BeadFormFields, mode: BeadFormMode, knownLabels: readonly string[] = []): string {
+  const offered = knownLabels.filter((l) => !fields.labels.includes(l));
+  const suggestions = offered.length
+    ? `<div class="label-suggest muted" aria-label="Existing labels">${offered.map((l) => `<button type="button" class="chip" data-add-label="${esc(l)}">${esc(l)}</button>`).join(' ')}</div>`
+    : '';
   const idAttr = mode.kind === 'edit' ? ` data-bead-id="${esc(mode.id)}"` : '';
   const parentValue = mode.kind === 'create' ? (mode.parent ?? '') : fields.parent;
   const parentLocked = mode.kind === 'create' && mode.parentLocked === true;
@@ -106,7 +110,7 @@ export function renderBeadForm(fields: BeadFormFields, mode: BeadFormMode): stri
 <label for="bf-notes">Notes</label>
 <textarea id="bf-notes">${esc(fields.notes)}</textarea>
 <div class="row">
-  <div><label for="bf-labels">Labels (comma-separated)</label><input type="text" id="bf-labels" value="${esc(fields.labels.join(', '))}"></div>
+  <div><label for="bf-labels">Labels (comma-separated)</label><input type="text" id="bf-labels" value="${esc(fields.labels.join(', '))}" title="Your own labels only: the dispatcher's labels (dispatch-*, draft, hold, human-only, pool:*) are managed by Beadweaver and not shown here">${suggestions}</div>
   <div><label for="bf-parent">Parent</label><input type="text" id="bf-parent" value="${esc(parentValue)}"${parentLocked ? ' disabled' : ''}></div>
 </div>
 <label>Dependencies</label>
@@ -203,6 +207,15 @@ export const FORM_SCRIPT = `
     row.querySelector('[data-remove-dep]').addEventListener('click', () => { row.remove(); markEditing(); });
     markEditing();
   });
+  // An existing label offered under the Labels field: one click adds it to the comma-separated list (bw-mxvu).
+  form.querySelectorAll('[data-add-label]').forEach((btn) => btn.addEventListener('click', () => {
+    const input = document.getElementById('bf-labels');
+    const have = input.value.split(',').map((l) => l.trim()).filter((l) => l !== '');
+    if (have.indexOf(btn.dataset.addLabel) < 0) {
+      input.value = have.concat(btn.dataset.addLabel).join(', ');
+      markEditing();
+    }
+  }));
   form.querySelectorAll('[data-remove-dep]').forEach((btn) => btn.addEventListener('click', (e) => { e.target.closest('[data-dep-row]').remove(); markEditing(); }));
 
   // 'change' too, not just 'input': a <select> in some engines fires only 'change', never 'input'.

@@ -15,19 +15,28 @@ export class IssuesListPanel {
   /** The page last assigned, minus its per-render nonce and clock: an identical read must not reload the page (bw-mysd.5). */
   private shownContent: string | undefined;
 
-  static show(load: () => Promise<Issue[]>, onChange: vscode.Event<void>, stateOf?: StateOf): IssuesListPanel {
+  /** Labels the next render filters to, then undefined: the saved filter is the webview's own after that (bw-mxvu). */
+  private pendingLabels: string[] | undefined;
+
+  /** `labels`, when given, filters the list to beads carrying all of them (Browse Labels); an already-open list is told, a new one starts with them. */
+  static show(load: () => Promise<Issue[]>, onChange: vscode.Event<void>, stateOf?: StateOf, labels?: string[]): IssuesListPanel {
     if (IssuesListPanel.current) {
       IssuesListPanel.current.panel.reveal();
+      if (labels) {
+        void IssuesListPanel.current.panel.webview.postMessage({ type: 'setLabels', labels });
+      }
       return IssuesListPanel.current;
     }
-    return (IssuesListPanel.current = new IssuesListPanel(load, onChange, stateOf));
+    return (IssuesListPanel.current = new IssuesListPanel(load, onChange, stateOf, labels));
   }
 
   private constructor(
     private readonly load: () => Promise<Issue[]>,
     onChange: vscode.Event<void>,
     private readonly stateOf?: StateOf,
+    initialLabels?: string[],
   ) {
+    this.pendingLabels = initialLabels;
     this.panel = vscode.window.createWebviewPanel(ISSUES_LIST_VIEW_TYPE, 'Beadweaver Issues', vscode.ViewColumn.Active, {
       enableScripts: true,
       retainContextWhenHidden: true,
@@ -50,13 +59,16 @@ export class IssuesListPanel {
     }
     // A slower, older read must not overwrite a newer one, nor write into a closed tab.
     if (seq === this.renderSeq && IssuesListPanel.current === this) {
-      // Ages are redrawn by the page itself every 30s, so the clock is not part of the content.
+      // Ages are redrawn by the page itself every 30s, so the clock is not part of the content. The initial
+      // labels are not either: they only seed the webview's own filter, so a pending set forces a draw instead.
       const content = renderIssuesList(state, '', 0, this.stateOf);
-      if (content === this.shownContent) {
+      const labels = this.pendingLabels;
+      this.pendingLabels = undefined;
+      if (content === this.shownContent && labels === undefined) {
         return;
       }
       this.shownContent = content;
-      this.panel.webview.html = renderIssuesList(state, crypto.randomBytes(16).toString('hex'), Date.now(), this.stateOf);
+      this.panel.webview.html = renderIssuesList(state, crypto.randomBytes(16).toString('hex'), Date.now(), this.stateOf, labels);
     }
   }
 }

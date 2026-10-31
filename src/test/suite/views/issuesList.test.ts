@@ -37,6 +37,37 @@ suite('renderIssuesList', () => {
     assert.ok(!/https?:\/\//.test(html), 'no remote URLs');
   });
 
+  test('a row shows its user labels as chips and hides system labels (bw-mxvu)', () => {
+    const html = renderIssuesList({ kind: 'issues', issues: [issue('bw-1', { labels: ['design-review', 'dispatch-running', 'hold', 'ui'] })] }, 'n0nce');
+    assert.ok(html.includes('data-label="design-review"') && html.includes('data-label="ui"'));
+    assert.ok(!html.includes('dispatch-running') && !html.includes('data-label="hold"'), 'system labels are not shown');
+    assert.ok(html.includes('data-labels="[&quot;design-review&quot;,&quot;ui&quot;]"'), 'the row carries its labels for the filter');
+  });
+
+  test('free-text search covers label names (bw-mxvu)', () => {
+    const html = renderIssuesList({ kind: 'issues', issues: [issue('bw-1', { labels: ['Design-Review'] })] }, 'n0nce');
+    assert.ok(/data-text="[^"]*design-review/.test(html));
+  });
+
+  test('the toolbar lists each user label with its count and has a clear control (bw-mxvu)', () => {
+    const html = renderIssuesList(
+      { kind: 'issues', issues: [issue('bw-1', { labels: ['a', 'draft'] }), issue('bw-2', { labels: ['a', 'b'] })] },
+      'n0nce',
+    );
+    assert.ok(html.includes('<option value="a">a (2)</option>') && html.includes('<option value="b">b (1)</option>'));
+    assert.ok(!html.includes('<option value="draft">'), 'a system label is not offered');
+    assert.ok(html.includes('label-clear'), 'the script draws a Clear control');
+    assert.ok(html.includes('const initialLabels = undefined;'), 'no initial filter by default');
+  });
+
+  test('initial labels are embedded as data, escaped, and the script still parses (bw-mxvu)', () => {
+    const html = renderIssuesList({ kind: 'issues', issues: [issue('bw-1')] }, 'n0nce', Date.now(), undefined, ['</script><b>', 'ui']);
+    assert.ok(!html.includes('</script><b>'), 'no raw closing tag in the page');
+    const script = html.match(/<script nonce="n0nce">([\s\S]*)<\/script>/)?.[1] ?? '';
+    assert.doesNotThrow(() => new vm.Script(script));
+    assert.ok(script.includes('const initialLabels = ["\\u003c/script>\\u003cb>","ui"];'));
+  });
+
   test('message state shows the text and no table', () => {
     const html = renderIssuesList({ kind: 'message', text: 'No <b>workspace</b>' }, 'n');
     assert.ok(html.includes('No &lt;b&gt;workspace&lt;/b&gt;'));
@@ -57,6 +88,18 @@ suite('IssuesListPanel', () => {
     assert.strictEqual(a, b);
     await sleep(100); // the tab model updates asynchronously
     assert.strictEqual(listTabs().length, 1, 'exactly one list tab in the editor area');
+  });
+
+  test('a panel opened with labels renders them as the initial filter, once (bw-mxvu)', async () => {
+    const changed = new vscode.EventEmitter<void>();
+    let rows = [issue('bw-1', { labels: ['ui'] })];
+    const p = IssuesListPanel.show(async () => rows, changed.event, undefined, ['ui']);
+    await sleep(50);
+    assert.ok(p.panel.webview.html.includes('const initialLabels = ["ui"];'));
+    rows = [...rows, issue('bw-2')]; // an identical re-read is skipped (bw-mysd.5), so the data must change to redraw
+    changed.fire();
+    await sleep(50);
+    assert.ok(p.panel.webview.html.includes('const initialLabels = undefined;'), 'a later data change keeps the webview\'s own filter, not the initial one');
   });
 
   test('renders loaded issues into the webview', async () => {
@@ -132,7 +175,7 @@ suite('renderIssuesList: session-manager features', () => {
 
   test('rows carry the data the filter script needs', () => {
     const html = render([issue('bw-9', { title: 'Hello World', status: 'blocked' })]);
-    assert.ok(/<tr data-id="bw-9" data-status="blocked" data-text="bw-9 hello world"/.test(html), html);
+    assert.ok(/<tr data-id="bw-9" data-status="blocked" data-labels="\[\]" data-text="bw-9 hello world"/.test(html), html);
   });
 
   test('the embedded script is valid JavaScript and carries the shared model functions', () => {

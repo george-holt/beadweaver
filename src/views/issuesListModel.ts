@@ -9,6 +9,8 @@ export interface ListFilter {
   active: boolean;
   /** Statuses the user has unchecked. */
   hiddenStatuses: string[];
+  /** User labels a bead must all carry; empty or absent shows every bead (bw-mxvu). */
+  labels?: string[];
 }
 
 /** "now", "5m", "3h", "2d", "3w", "5mo", "1y": the Session Manager's compact age. */
@@ -39,12 +41,20 @@ export function claudeSessionOf(issue: Issue): string | undefined {
   return issue.status !== 'closed' && typeof id === 'string' && id !== '' ? id : undefined;
 }
 
-export function rowVisible(row: { text: string; status: string }, filter: ListFilter): boolean {
+export function rowVisible(row: { text: string; status: string; labels?: string[] }, filter: ListFilter): boolean {
   if (filter.active && !isActiveStatus(row.status)) {
     return false;
   }
   if (filter.hiddenStatuses.indexOf(row.status) >= 0) {
     return false;
+  }
+  // Label filter (bw-mxvu): a bead must carry every chosen label.
+  const chosen = filter.labels || [];
+  const have = row.labels || [];
+  for (let i = 0; i < chosen.length; i++) {
+    if (have.indexOf(chosen[i]) < 0) {
+      return false;
+    }
   }
   const words = filter.search.toLowerCase().split(/\s+/).filter(Boolean);
   const text = row.text.toLowerCase();

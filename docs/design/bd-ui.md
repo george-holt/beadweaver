@@ -84,6 +84,34 @@ for the trust-boundary reversal this required, and the bead's own worth. Read-on
 the form is unchanged: Children/Dependents (`IssueBackend.dependents`, split by `parent-child`),
 Comments, the dispatch Handoff/Verify/Bill sections and other metadata.
 
+Labels in the cockpit (bw-mxvu) *(built)*. The store mixes the labels a person chose with labels the
+dispatcher or kit owns, and changing the latter by hand changes dispatch behaviour. One rule in code,
+`isSystemLabel` ([src/dispatch/conventions.ts](../../src/dispatch/conventions.ts)), separates them: a
+**system label** is any `dispatch-*`, any `pool:*`, `draft`, `hold` or `human-only`; every other label
+is a **user label**. Every label surface shows and edits user labels only; system labels already on a
+bead are never shown as labels (the dispatch state keeps its own badge in the panel header, and the
+state words of bw-hfze elsewhere) and are never touched by a label edit. Why a rule and not a
+confirm: the old editor let a person add or remove `dispatch-*`/`draft` after a confirm, which is
+exactly the hand-edit that desynchronises the dispatcher; the cockpit has verbs for those states
+(Hold, Sling, Approve), so the label editor no longer offers them and `IssueActions.setLabels`
+refuses to add one.
+- **Display.** The bead panel header shows the bead's user labels as chips; the Issues list has a
+  Labels column of chips (sortable like the other columns). The sidebar tree is unchanged.
+- **Filter and search.** The Issues list toolbar has a *Filter by label…* pick (each user label with
+  its bead count); chosen labels show as removable chips beside a *Clear labels* button, and a bead
+  must carry every chosen label (`rowVisible`, [issuesListModel.ts](../../src/views/issuesListModel.ts)).
+  Clicking a chip in a row adds it to the filter. The free-text search also matches label names. The
+  filter is kept in the webview's saved state with the sort and the other filters.
+- **Edit.** The form's Labels field holds the bead's user labels (comma-separated) and offers every
+  other existing user label as a button that adds it; typing a new name creates it. Save goes through
+  the same planned write as every field, then `IssueActions.setLabels`, then `addLabel`/`removeLabel`,
+  which `BdBackend` reads back and refuses to report as written unless bd's answer confirms it.
+- **Browse.** *Beadweaver: Browse Labels* (`beadweaver.browseLabels`) is a quick pick of every user
+  label with its bead count ([labelsModel.ts](../../src/views/labelsModel.ts)); the pick opens the
+  Issues list filtered to that label (a list already open is told by a `setLabels` message).
+- **Not built:** label colours, hierarchies, renaming a label across beads, and labels on the sidebar
+  tree rows.
+
 Comments are added from the panel and never edited or deleted (bw-yzwf.12). The Comments section
 ends in an Add comment box; its button posts `addComment` with the draft, and the host
 (`BeadPanel.handleAddComment`) re-reads the bead and writes through `IssueActions.addComment`, so a

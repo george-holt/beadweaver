@@ -5,7 +5,7 @@
  */
 
 import { CreateIssueInput, Issue, IssueBackend, TextField } from '../backend/types';
-import { LABEL_DRAFT, isDispatchLabel } from '../dispatch/conventions';
+import { isSystemLabel, userLabels } from '../dispatch/conventions';
 import { messageFor } from './backendMessages';
 import { claudeSessionOf } from './issuesListModel';
 
@@ -29,11 +29,6 @@ export type IssueActionsBackend = Pick<
   | 'delete'
   | 'updateText'
 >;
-
-/** A label the dispatch lifecycle owns (`dispatch-*`, plus `draft`): package.json's and docs/design/conventions.md's "managed by Beadweaver" set. */
-export function isLifecycleLabel(label: string): boolean {
-  return label === LABEL_DRAFT || isDispatchLabel(label);
-}
 
 /** A free-text label bd will accept; whitespace and commas would corrupt bd's comma-joined label list. */
 export function isValidNewLabel(label: string): boolean {
@@ -104,34 +99,28 @@ export class IssueActions {
   /**
    * Applies the removeLabel/addLabel difference between `issue`'s current labels and
    * `targetLabels` (bw-yzwf.4). No change: writes nothing and does not refresh. A new label with
-   * whitespace or a comma is refused before any backend call. Touching a lifecycle label
-   * (`isLifecycleLabel`) asks a confirm naming it and the consequence; declining any one of them
-   * writes nothing. Writes run remove-then-add, in order; a failure stops the remaining writes,
+   * whitespace or a comma is refused before any backend call, and so is a system label
+   * (`isSystemLabel`, bw-mxvu): the editor changes user labels only, so system labels already on the
+   * bead are left as they are. Writes run remove-then-add, in order; a failure stops the remaining writes,
    * and the result names which labels were applied and which were not — the views still refresh
    * since some labels may already have changed.
    */
   async setLabels(issue: Issue, targetLabels: string[]): Promise<WriteResult> {
-    const current = issue.labels ?? [];
+    // Only user labels are the editor's to change (bw-mxvu): a system label the bead carries is neither
+    // removed by a target that omits it nor re-added by one that names it.
+    const current = userLabels(issue.labels);
     const toRemove = current.filter((l) => !targetLabels.includes(l));
-    const toAdd = targetLabels.filter((l) => !current.includes(l));
+    const toAdd = targetLabels.filter((l) => !(issue.labels ?? []).includes(l));
     if (toRemove.length === 0 && toAdd.length === 0) {
       return { ok: true };
+    }
+    const systemLabel = toAdd.find(isSystemLabel);
+    if (systemLabel !== undefined) {
+      return { ok: false, reason: 'error', message: `"${systemLabel}" is a system label managed by Beadweaver; it cannot be added by hand.` };
     }
     const badLabel = toAdd.find((l) => !isValidNewLabel(l));
     if (badLabel !== undefined) {
       return { ok: false, reason: 'error', message: `"${badLabel}" cannot contain whitespace or a comma.` };
-    }
-    for (const label of [...toRemove, ...toAdd]) {
-      if (!isLifecycleLabel(label)) {
-        continue;
-      }
-      const verb = toRemove.includes(label) ? 'Removing' : 'Adding';
-      const confirmed = await this.deps.ui.confirm(
-        `${verb} the lifecycle label "${label}" on ${issue.id}: it is managed by Beadweaver and ${verb === 'Removing' ? 'removing it may desynchronize the dispatcher\'s view of this bead' : 'adding it may make the dispatcher treat this bead as if it were in that state'}. Continue?`,
-      );
-      if (!confirmed) {
-        return { ok: false, reason: 'cancelled' };
-      }
     }
     const applied: string[] = [];
     const notApplied: string[] = [];

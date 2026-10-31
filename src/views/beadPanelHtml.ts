@@ -1,6 +1,6 @@
 import { BeadComment, Dependent, Issue } from '../backend/types';
 import { billOf, whyOf } from '../dispatch/bill';
-import { HANDOFF_KEYS, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_HANDOFF_AT, META_RETRY_COUNT, META_VERIFY } from '../dispatch/conventions';
+import { HANDOFF_KEYS, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_HANDOFF_AT, META_RETRY_COUNT, META_VERIFY, userLabels } from '../dispatch/conventions';
 import { META_COST_EXPLANATION } from '../dispatch/costExplanation';
 import { CostTimelineResult } from '../dispatch/costTimeline';
 import { CheckResult, checkSummary, reviewCriteriaOf } from '../dispatch/verify';
@@ -30,8 +30,10 @@ export type BeadPanelState =
       firstCommitAt?: string;
       /** The explanation half of the Why section (bw-uzkw.4): the investigation's own cost, a refused launch. */
       explanation?: ExplanationView;
+      /** Every user label in the store, offered under the Labels field (bw-mxvu). */
+      knownLabels?: string[];
     }
-  | { kind: 'create'; mode: BeadFormMode & { kind: 'create' } }
+  | { kind: 'create'; mode: BeadFormMode & { kind: 'create' }; knownLabels?: string[] }
   | { kind: 'message'; text: string };
 
 const STYLE = `
@@ -287,12 +289,15 @@ function bead(
   firstCommitAt: string | undefined,
   resolve: MentionResolver,
   explanation: ExplanationView | undefined,
+  knownLabels: readonly string[],
 ): string {
   const dispatch = dispatchLabelOf(issue);
+  const labels = userLabels(issue.labels);
   return `<header${contextAttr(issue.id, stateOf(issue.id), undefined, issue.issueType === 'epic')}><h1>${esc(issue.id)} ${esc(issue.title)}</h1>
 <p class="meta">${issue.createdAt ? `<span>Created ${esc(issue.createdAt)}</span>` : ''}${issue.updatedAt ? `<span>Updated ${esc(issue.updatedAt)}</span>` : ''}</p>
-${dispatch ? `<p><span class="badge" title="Dispatch state (managed by Beadweaver; also listed in Labels below)">${esc(dispatch)}</span></p>` : ''}</header>
-${renderBeadForm(fieldsOf(issue), { kind: 'edit', id: issue.id })}
+${dispatch ? `<p><span class="badge" title="Dispatch state (managed by Beadweaver; not editable as a label)">${esc(dispatch)}</span></p>` : ''}
+${labels.length ? `<p class="bead-labels">${labels.map((l) => `<span class="chip" title="A label on this bead; edit it in Labels below">${esc(l)}</span>`).join(' ')}</p>` : ''}</header>
+${renderBeadForm(fieldsOf(issue), { kind: 'edit', id: issue.id }, knownLabels)}
 ${childrenSection(dependents)}
 ${dependentsSection(dependents)}
 ${timelineSection(comments, testRuns)}
@@ -319,9 +324,9 @@ export function renderBeadPanel(state: BeadPanelState, nonce?: string, stateOf: 
   const title = state.kind === 'bead' ? `${state.issue.id} ${state.issue.title}` : state.kind === 'create' ? 'New Bead' : 'Beadweaver Bead';
   const body =
     state.kind === 'bead'
-      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt, resolve, state.explanation)
+      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt, resolve, state.explanation, state.knownLabels ?? [])
       : state.kind === 'create'
-        ? renderBeadForm({ title: '', issueType: 'task', priority: 2, status: 'open', assignee: '', description: '', acceptanceCriteria: '', design: '', notes: '', labels: [], parent: '', dependencies: [] }, state.mode)
+        ? renderBeadForm({ title: '', issueType: 'task', priority: 2, status: 'open', assignee: '', description: '', acceptanceCriteria: '', design: '', notes: '', labels: [], parent: '', dependencies: [] }, state.mode, state.knownLabels ?? [])
         : `<p class="muted">${esc(state.text)}</p>`;
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">

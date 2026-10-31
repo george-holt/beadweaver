@@ -9,6 +9,7 @@
  */
 
 import { Dependency, Issue } from '../backend/types';
+import { userLabels } from '../dispatch/conventions';
 
 export interface BeadFormFields {
   title: string;
@@ -39,7 +40,7 @@ export function fieldsOf(issue: Issue): BeadFormFields {
     acceptanceCriteria: issue.acceptanceCriteria ?? '',
     design: issue.design ?? '',
     notes: issue.notes ?? '',
-    labels: [...(issue.labels ?? [])],
+    labels: userLabels(issue.labels), // system labels are not the form's to show or edit (bw-mxvu)
     parent: issue.parent ?? '',
     dependencies: issue.dependencies.map((d) => ({ ...d })),
   };

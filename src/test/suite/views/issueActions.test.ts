@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { BdBackend, BdRunner } from '../../../backend/bdBackend';
 import { BackendError, CreateIssueInput, Dependent, Issue, TextField } from '../../../backend/types';
-import { IssueActions, IssueActionsBackend, IssueActionsUi, isLifecycleLabel, isValidNewLabel } from '../../../views/issueActions';
+import { IssueActions, IssueActionsBackend, IssueActionsUi, isValidNewLabel } from '../../../views/issueActions';
 import { DISPATCH_LABELS, LABEL_DRAFT } from '../../../dispatch/conventions';
 
 function issue(id: string, over: Partial<Issue> = {}): Issue {
@@ -488,35 +488,29 @@ suite('IssueActions setLabels', () => {
     assert.strictEqual(refreshes(), 0);
   });
 
-  test('adding or removing any lifecycle label asks a confirm naming it; a no writes nothing', async () => {
-    for (const lifecycleLabel of [LABEL_DRAFT, ...DISPATCH_LABELS]) {
-      const { backend, actions, refreshes, asked, confirmAnswer } = make();
-      confirmAnswer.value = false;
-      const r = await actions.setLabels(issue('bw-1', { labels: [] }), [lifecycleLabel]);
-      assert.deepStrictEqual(r, { ok: false, reason: 'cancelled' }, lifecycleLabel);
-      assert.deepStrictEqual(backend.calls, [], lifecycleLabel);
-      assert.strictEqual(refreshes(), 0, lifecycleLabel);
-      assert.strictEqual(asked.length, 1, lifecycleLabel);
-      assert.ok(asked[0].includes(lifecycleLabel), `${lifecycleLabel}: ${asked[0]}`);
+  test('adding any system label is refused, naming it, and writes nothing (bw-mxvu)', async () => {
+    for (const systemLabel of [LABEL_DRAFT, 'hold', 'human-only', 'pool:local-model', ...DISPATCH_LABELS]) {
+      const { backend, actions, refreshes, asked } = make();
+      const r = await actions.setLabels(issue('bw-1', { labels: [] }), [systemLabel]);
+      assert.ok(!r.ok && r.reason === 'error' && r.message.includes(systemLabel), systemLabel);
+      assert.deepStrictEqual(backend.calls, [], systemLabel);
+      assert.strictEqual(refreshes(), 0, systemLabel);
+      assert.strictEqual(asked.length, 0, 'no confirm: the label editor does not offer system labels at all');
     }
   });
 
-  test('a yes to the lifecycle confirm writes the lifecycle label like any other', async () => {
-    const { backend, actions, refreshes, confirmAnswer } = make();
-    confirmAnswer.value = true;
-    const r = await actions.setLabels(issue('bw-1', { labels: [] }), [LABEL_DRAFT]);
+  test('system labels a bead carries are left alone: a target without them does not remove them (bw-mxvu)', async () => {
+    const { backend, actions } = make();
+    const r = await actions.setLabels(issue('bw-1', { labels: [LABEL_DRAFT, 'dispatch-running', 'a'] }), ['b']);
     assert.deepStrictEqual(r, { ok: true });
-    assert.deepStrictEqual(backend.calls, [`addLabel bw-1 ${LABEL_DRAFT}`]);
-    assert.strictEqual(refreshes(), 1);
+    assert.deepStrictEqual(backend.calls, ['removeLabel bw-1 a', 'addLabel bw-1 b']);
   });
 
-  test('removing a lifecycle label also asks, naming it', async () => {
-    const { backend, actions, asked, confirmAnswer } = make();
-    confirmAnswer.value = true;
-    const r = await actions.setLabels(issue('bw-1', { labels: [LABEL_DRAFT] }), []);
+  test('a target that still names a system label the bead already carries is not a change to it (bw-mxvu)', async () => {
+    const { backend, actions } = make();
+    const r = await actions.setLabels(issue('bw-1', { labels: [LABEL_DRAFT, 'a'] }), [LABEL_DRAFT, 'a']);
     assert.deepStrictEqual(r, { ok: true });
-    assert.deepStrictEqual(backend.calls, [`removeLabel bw-1 ${LABEL_DRAFT}`]);
-    assert.ok(asked[0].includes(LABEL_DRAFT));
+    assert.deepStrictEqual(backend.calls, []);
   });
 
   test('a new label containing whitespace or a comma is refused before bd runs', async () => {
@@ -540,15 +534,7 @@ suite('IssueActions setLabels', () => {
   });
 });
 
-suite('isLifecycleLabel and isValidNewLabel', () => {
-  test('every DISPATCH_LABELS entry and draft are lifecycle labels; a plain label is not', () => {
-    for (const l of [LABEL_DRAFT, ...DISPATCH_LABELS]) {
-      assert.ok(isLifecycleLabel(l), l);
-    }
-    assert.ok(!isLifecycleLabel('bug'));
-    assert.ok(!isLifecycleLabel('needs-merge'), 'the bare word, not the dispatch- form, is not a lifecycle label');
-  });
-
+suite('isValidNewLabel', () => {
   test('whitespace or a comma makes a new label invalid', () => {
     assert.ok(isValidNewLabel('bug'));
     assert.ok(isValidNewLabel('p0-fix'));

@@ -476,6 +476,24 @@ suite('renderBeadPanel (beadPanelHtml, bw-yzwf.9): design, assignee, created/upd
   });
 });
 
+suite('renderBeadPanel: labels (bw-mxvu)', () => {
+  test('the header shows the bead\'s user labels as chips; the dispatch state stays a separate badge', () => {
+    const html = render(issue({ labels: ['design-review', 'dispatch-running', 'ui'] }));
+    const header = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+    assert.ok(header.includes('class="bead-labels"') && header.includes('>design-review</span>') && header.includes('>ui</span>'));
+    assert.ok(header.includes('dispatch-running') && !/class="chip"[^>]*>dispatch-running/.test(header), 'dispatch state is a badge, not a label chip');
+  });
+
+  test('a bead with only system labels has no label row', () => {
+    assert.ok(!render(issue({ labels: ['hold', 'draft'] })).includes('bead-labels'));
+  });
+
+  test('known labels reach the form as suggestions', () => {
+    const html = renderBeadPanel({ kind: 'bead', issue: issue({ labels: ['ui'] }), knownLabels: ['bug', 'ui'] });
+    assert.ok(html.includes('data-add-label="bug"'));
+  });
+});
+
 suite('renderBeadPanel: comments are added from the panel (bw-yzwf.12)', () => {
   const fixture = issue();
 

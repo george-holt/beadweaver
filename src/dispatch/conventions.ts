@@ -104,6 +104,26 @@ export function isDispatchLabel(label: string): boolean {
   return label.startsWith('dispatch-');
 }
 
+/**
+ * Whether `label` is a system label (bw-mxvu): one the dispatcher or the kit owns, so the cockpit's label surfaces
+ * neither list it among a bead's labels nor let it be added or removed by hand -- doing so changes dispatch behaviour.
+ * Every other label is a user label. The set: any `dispatch-*`, `pool:*` (a pool wait), `draft`, `hold`, `human-only`.
+ */
+export function isSystemLabel(label: string): boolean {
+  return (
+    isDispatchLabel(label) ||
+    label.startsWith(WAIT_REASON_POOL_PREFIX) ||
+    label === LABEL_DRAFT ||
+    label === LABEL_HOLD ||
+    label === LABEL_HUMAN_ONLY
+  );
+}
+
+/** `labels` without the system ones, order kept (bw-mxvu). */
+export function userLabels(labels: readonly string[] | undefined): string[] {
+  return (labels ?? []).filter((l) => !isSystemLabel(l));
+}
+
 function isWaitingReason(v: unknown): v is WaitingReason {
   return (WAITING_REASONS as readonly unknown[]).includes(v);
 }

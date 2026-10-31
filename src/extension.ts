@@ -78,6 +78,8 @@ import { BeadPanel } from './views/beadPanel';
 import { bindAsking, bindLabelConflict, bindMergedUnverified, bindSessionShown } from './views/beadContext';
 import { DraftsPanel } from './views/draftsPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
+import { labelPickItems } from './views/labelsModel';
+import { messageFor } from './views/backendMessages';
 import { DispatchPanel } from './views/dispatchPanel';
 import { webviewErrors } from './views/webviewErrors';
 import { PlannerPanel } from './views/plannerPanel';
@@ -273,6 +275,25 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // Pages that show the menu re-draw when the cockpit's derived state moves too: it re-derives after the snapshot, so a page drawn on the snapshot alone would carry the old state.
   const stateChanged = new vscode.EventEmitter<void>();
   const openIssuesList = () => IssuesListPanel.show(() => source.get(), stateChanged.event, stateOf);
+  // Browse Labels (bw-mxvu): every user label with its bead count; the pick opens the Issues list filtered to it.
+  const browseLabels = async () => {
+    let issues: Issue[];
+    try {
+      issues = await source.get();
+    } catch (err) {
+      void vscode.window.showErrorMessage(messageFor(err));
+      return;
+    }
+    const items = labelPickItems(issues);
+    if (items.length === 0) {
+      void vscode.window.showInformationMessage('No bead carries a label yet.');
+      return;
+    }
+    const picked = await vscode.window.showQuickPick(items, { title: 'Beadweaver: Browse Labels', placeHolder: 'Pick a label to list its beads' });
+    if (picked) {
+      IssuesListPanel.show(() => source.get(), stateChanged.event, stateOf, [picked.label]);
+    }
+  };
   // `issueActionsBackend` and `refresh` are declared further down this function but assigned well before
   // any of these closures can actually be called (a user action, after activation finishes) -- fine in JS.
   // The Timeline's test-run rows (bw-ajwn.9): the shared runs.jsonl beside the open folder's repo (scripts/test-log.js sharedLogFile).
@@ -1618,6 +1639,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       }
     }),
     vscode.commands.registerCommand('beadweaver.openIssuesList', openIssuesList),
+    vscode.commands.registerCommand('beadweaver.browseLabels', browseLabels),
     vscode.commands.registerCommand('beadweaver.openDrafts', openDrafts),
     vscode.commands.registerCommand('beadweaver.openDispatch', openDispatch),
     vscode.commands.registerCommand('beadweaver.openPlanning', openPlanning),

@@ -90,6 +90,15 @@ suite('rowVisible', () => {
     assert.strictEqual(rowVisible(row, { ...none, hiddenStatuses: ['open'] }), true);
   });
 
+  test('a label filter keeps only beads carrying every chosen label; empty shows all (bw-mxvu)', () => {
+    const labelled = { ...row, labels: ['design-review', 'ui'] };
+    assert.strictEqual(rowVisible(labelled, { ...none, labels: ['design-review'] }), true);
+    assert.strictEqual(rowVisible(labelled, { ...none, labels: ['design-review', 'ui'] }), true);
+    assert.strictEqual(rowVisible(labelled, { ...none, labels: ['design-review', 'bug'] }), false);
+    assert.strictEqual(rowVisible(row, { ...none, labels: ['ui'] }), false, 'a bead with no labels fails any label filter');
+    assert.strictEqual(rowVisible(row, { ...none, labels: [] }), true, 'cleared filter: the full list');
+  });
+
   test('filters combine with AND', () => {
     assert.strictEqual(rowVisible(row, { search: 'age', active: true, hiddenStatuses: ['open'] }), true);
     assert.strictEqual(rowVisible(row, { search: 'zzz', active: true, hiddenStatuses: [] }), false);

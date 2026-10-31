@@ -322,6 +322,11 @@
         "icon": "$(list-flat)"
       },
       {
+        "command": "beadweaver.browseLabels",
+        "title": "Beadweaver: Browse Labels",
+        "icon": "$(tag)"
+      },
+      {
         "command": "beadweaver.openDrafts",
         "title": "Beadweaver: Open Drafts"
       },

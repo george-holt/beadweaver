@@ -7,6 +7,28 @@ function issue(over: Partial<Issue> = {}): Issue {
   return { id: 'bw-1', title: 'Title', status: 'open', priority: 1, issueType: 'task', dependencies: [], ...over };
 }
 
+suite('renderBeadForm labels (bw-mxvu)', () => {
+  test('the Labels field holds user labels only; a system label is neither shown nor submitted', () => {
+    const fields = fieldsOf(issue({ labels: ['design-review', 'dispatch-running', 'draft', 'hold', 'ui'] }));
+    assert.deepStrictEqual(fields.labels, ['design-review', 'ui']);
+    const html = renderBeadForm(fields, { kind: 'edit', id: 'bw-1' });
+    assert.ok(html.includes('id="bf-labels" value="design-review, ui"'));
+    assert.ok(!html.includes('dispatch-running" '), 'the dispatcher\'s label is not an input value');
+  });
+
+  test('existing labels not yet on the bead are offered as add buttons; ones it has are not', () => {
+    const html = renderBeadForm(fieldsOf(issue({ labels: ['ui'] })), { kind: 'edit', id: 'bw-1' }, ['bug', 'ui']);
+    assert.ok(html.includes('data-add-label="bug"'));
+    assert.ok(!html.includes('data-add-label="ui"'));
+  });
+
+  test('no known labels, no suggestion row; a hostile name is escaped', () => {
+    assert.ok(!renderBeadForm(fieldsOf(issue()), { kind: 'create' }).includes('label-suggest'));
+    const html = renderBeadForm(fieldsOf(issue()), { kind: 'create' }, ['"><img src=x>']);
+    assert.ok(!html.includes('<img src=x>'));
+  });
+});
+
 suite('renderBeadForm', () => {
   test('every editable field is present as an input, select or textarea (bw-yzwf.11 AC1)', () => {
     const html = renderBeadForm(

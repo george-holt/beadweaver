@@ -354,6 +354,7 @@ suite('BeadPanel save/delete/create messages (bw-yzwf.11)', () => {
     const ev = new vscode.EventEmitter<void>();
     const p = BeadPanel.showCreate(() => backendOf(async (id) => issue(id)), ev.event, { backend: actionsBackend, refresh: () => {} }, {});
     panels.push(p);
+    await sleep(60); // the first render reads the known labels (bw-mxvu), so it lands a tick after show
     await p.handleMessage({ type: 'editing', editing: true });
     const htmlBefore = p.panel.webview.html;
     await p.handleMessage({ type: 'save', mode: 'create', fields: { ...FIELDS, title: '   ' } }); // refused: blank title

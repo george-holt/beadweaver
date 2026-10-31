@@ -4,6 +4,7 @@ import { BackendError, CreateIssueInput, Issue, IssueBackend } from '../backend/
 import { BeadPanelState, renderBeadPanel } from './beadPanelHtml';
 import { MentionResolver } from './beadMentions';
 import { BeadFormMode } from './beadForm';
+import { knownLabelNames } from './labelsModel';
 import { BeadFormFields, fieldsOf, planBeadSave, PlannedWrite } from './beadFormModel';
 import { IssueActions, IssueActionsBackend, IssueActionsUi, WriteResult } from './issueActions';
 import type { StateOf } from './issuesListHtml';
@@ -140,8 +141,16 @@ export class BeadPanel {
     this.dropPendingRender();
     let state: BeadPanelState;
     let fields: BeadFormFields | undefined;
+    // Every user label in the store, offered under the Labels field; a failed read just offers none (bw-mxvu).
+    const knownLabels = async (): Promise<string[]> => {
+      try {
+        return knownLabelNames((await this.getBackend()?.list()) ?? []);
+      } catch {
+        return [];
+      }
+    };
     if (this.mode.kind === 'create') {
-      state = { kind: 'create', mode: this.mode };
+      state = { kind: 'create', mode: this.mode, knownLabels: await knownLabels() };
     } else {
       const id = this.mode.id;
       try {
@@ -149,8 +158,8 @@ export class BeadPanel {
         if (!backend) {
           throw new Error('No folder is open');
         }
-        const [issue, comments, dependents] = await Promise.all([backend.show(id), backend.comments(id).catch(() => []), backend.dependents(id).catch(() => [])]);
-        state = { kind: 'bead', issue, comments, dependents, testRuns: this.testRunsOf(id), ...this.why.state(issue) };
+        const [issue, comments, dependents, known] = await Promise.all([backend.show(id), backend.comments(id).catch(() => []), backend.dependents(id).catch(() => []), knownLabels()]);
+        state = { kind: 'bead', issue, comments, dependents, testRuns: this.testRunsOf(id), knownLabels: known, ...this.why.state(issue) };
         fields = fieldsOf(issue);
       } catch (err) {
         // `show` only ever asks bd for this one id, so a command-failed here means bd could not find
