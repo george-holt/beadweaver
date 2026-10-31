@@ -11,7 +11,7 @@ import { Issue } from '../backend/types';
 import { LABEL_CLEANUP_PENDING, LABEL_MERGING, LABEL_PARKED, LABEL_RETRYING, LABEL_RUNNING } from './conventions';
 import type { EventSink } from './events';
 import { QueueOutcome } from './mergeQueue';
-import { Proposal, reconcileBead, verifyOwed } from './reconcile';
+import { Proposal, reconcileBead, RevertReturn, revertReturns, verifyOwed } from './reconcile';
 
 /**
  * One in-flight session-end per bead id, shared by every path that ends a session (the terminal
@@ -105,6 +105,8 @@ export interface ReconcilerPorts {
   /** Swaps `dispatch-parked` for `dispatch-merging` (bw-eptd.9): add before remove, so the bead is never
    * outside a held state. Required whenever `mainSha` is provided. */
   unpark?(id: string): Promise<void>;
+  /** R12 (bw-zwmx.4): applies a `RevertReturn` (`applyRevertReturn`) to the store; `culprit` is the bead as this pass read it. Absent: reverts are never returned. */
+  returnReverted?(r: RevertReturn, culprit: Issue | undefined): Promise<void>;
 }
 
 export interface ReconcilerTimers {
@@ -267,6 +269,33 @@ export class Reconciler {
       }
     }
     this.setOffers(offers);
+    await this.returnReverts(issues);
+  }
+
+  /**
+   * R12 (bw-zwmx.4): a merged revert bead returns its culprit to its agent and closes the red-main bead. Cross-bead, so
+   * it is not a `reconcileBead` proposal; it re-reads the revert bead's facts from the store before writing, and a failed
+   * write is logged and tried again on the next pass (every step is idempotent on re-read).
+   */
+  private async returnReverts(issues: readonly Issue[]): Promise<void> {
+    if (!this.ports.returnReverted) {
+      return;
+    }
+    for (const r of revertReturns(issues)) {
+      try {
+        const fresh = await this.ports.list();
+        const again = revertReturns(fresh).find((x) => x.revertId === r.revertId);
+        if (!again) {
+          continue;
+        }
+        this.ports.log(`${again.culpritId}: returning to its agent after ${again.revertId}'s revert`);
+        await this.ports.returnReverted(again, fresh.find((i) => i.id === again.culpritId));
+        this.ports.log(`${again.culpritId}: returned to its agent`);
+        await this.ports.events?.record(again.culpritId, { kind: 'reconcile', rule: 'return-reverted' });
+      } catch (err) {
+        this.ports.log(`${r.revertId}: could not return ${r.culpritId} to its agent: ${(err as Error).message}`);
+      }
+    }
   }
 
   /** Origin main's current sha (bw-eptd.9), fetched only when a `dispatch-parked` bead is actually present

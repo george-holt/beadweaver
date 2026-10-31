@@ -4,7 +4,7 @@
  * an `auto` proposal; everything else is only reported.
  */
 
-import { Issue } from '../backend/types';
+import { Issue, IssueBackend } from '../backend/types';
 import {
   isDispatchLabel,
   isHeld,
@@ -21,9 +21,18 @@ import {
   LEGACY_LABEL_HUMAN,
   LEGACY_LABEL_NEEDS_INPUT,
   LEGACY_LABEL_SUBMITTED,
+  META_CULPRIT_BEAD,
+  META_CULPRIT_COMMIT,
+  META_FAILURE_REASON,
   META_HANDOFF_AT,
   META_MERGED_COMMIT,
   META_PARKED_ON,
+  META_RED_COMMIT,
+  META_RED_SINCE,
+  META_RED_TEST,
+  META_REVERT_BEAD,
+  META_REVERTED_BY,
+  META_REVERTS_COMMIT,
   META_VERIFY,
   WaitingReason,
   waitingReasonOf,
@@ -42,6 +51,7 @@ export type ReconcileKind =
   | 'migrate-manual'
   | 'session-waiting'
   | 'session-busy'
+  | 'return-reverted'
   | 'none';
 
 export interface Proposal {
@@ -401,6 +411,90 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
   }
 
   return skip('none', '');
+}
+
+/**
+ * R12 (bw-zwmx.4): what one merged revert bead owes. Derived from durable facts alone: a closed revert bead
+ * (`reverts_commit`) that the queue merged (`merged_commit`), the red-main beads that name it in `revert_bead`, and the
+ * culprit bead those record in `culprit_bead`.
+ */
+export interface RevertReturn {
+  revertId: string;
+  /** The squash commit the revert landed as on main. */
+  revertCommit: string;
+  culpritId: string;
+  /** The culprit is closed and not yet marked `reverted_by` this revert: reopen it with the reason. Absent: only the red-main beads remain. */
+  reopenCulprit: boolean;
+  /** The still-open red-main beads naming this revert; each is closed citing it. */
+  redIds: string[];
+  /** The failing tests, the bisect result and the revert commit, as the culprit's `failure_reason` and notes carry them. */
+  reason: string;
+}
+
+const shortSha = (sha: string): string => sha.slice(0, 10);
+
+/**
+ * Every merged revert bead in `issues` that still has something to do (R12). An unmerged revert bead (no `merged_commit`,
+ * still open or in the queue) yields nothing; so does one already fully returned, which is what makes a second pass a
+ * no-op. Pure.
+ */
+export function revertReturns(issues: readonly Issue[]): RevertReturn[] {
+  const out: RevertReturn[] = [];
+  for (const revert of issues) {
+    const revertedSha = text(revert.metadata?.[META_REVERTS_COMMIT]);
+    const revertCommit = text(revert.metadata?.[META_MERGED_COMMIT]);
+    if (revert.status !== 'closed' || revertedSha === '' || revertCommit === '') {
+      continue;
+    }
+    const reds = issues.filter((i) => text(i.metadata?.[META_REVERT_BEAD]) === revert.id);
+    const culpritId = reds.map((r) => text(r.metadata?.[META_CULPRIT_BEAD])).find((c) => c !== '');
+    if (culpritId === undefined) {
+      continue;
+    }
+    const culprit = issues.find((i) => i.id === culpritId);
+    const reopenCulprit = culprit !== undefined && culprit.status === 'closed' && text(culprit.metadata?.[META_REVERTED_BY]) !== revert.id;
+    const openReds = reds.filter((r) => r.status !== 'closed');
+    if (!reopenCulprit && openReds.length === 0) {
+      continue;
+    }
+    const tests = reds.map((r) => text(r.metadata?.[META_RED_TEST])).filter((t) => t !== '');
+    const first = reds[0];
+    const range = `${text(first.metadata?.[META_RED_SINCE])}..${text(first.metadata?.[META_RED_COMMIT])}`;
+    const reason =
+      `Reverted from main: ${tests.map((t) => `"${t}"`).join(', ') || 'a post-merge check'} failed on main. ` +
+      `Bisect of ${range} found commit ${text(first.metadata?.[META_CULPRIT_COMMIT]) || revertedSha} (this bead's merge) as the first failing commit. ` +
+      `Revert ${revertCommit} (${revert.id}) landed on main. Redo the work so those tests pass.`;
+    out.push({ revertId: revert.id, revertCommit, culpritId, reopenCulprit, redIds: openReds.map((r) => r.id), reason });
+  }
+  return out;
+}
+
+export type RevertReturnBackend = Pick<IssueBackend, 'reopen' | 'removeLabel' | 'setMetadata' | 'unsetMetadata' | 'appendNotes' | 'close'>;
+
+/**
+ * Applies one `RevertReturn`: the culprit gets its reason (`failure_reason` and a note) before it reopens, comes back
+ * with no `dispatch-*` label and no record of the merge that was undone (`merged_commit`, the handoff and verify
+ * records), and `reverted_by` is written last; then each open red-main bead is closed citing the revert. Each step is
+ * idempotent on re-read, so a pass that fails halfway is simply run again.
+ */
+export async function applyRevertReturn(backend: RevertReturnBackend, culprit: Issue | undefined, r: RevertReturn): Promise<void> {
+  if (r.reopenCulprit) {
+    await backend.setMetadata(r.culpritId, META_FAILURE_REASON, r.reason);
+    await backend.appendNotes(r.culpritId, `Returned to its agent by ${r.revertId}: ${r.reason}`);
+    for (const label of (culprit?.labels ?? []).filter(isDispatchLabel)) {
+      await backend.removeLabel(r.culpritId, label);
+    }
+    for (const key of [META_MERGED_COMMIT, META_HANDOFF_AT, META_VERIFY]) {
+      if (culprit?.metadata?.[key] !== undefined) {
+        await backend.unsetMetadata(r.culpritId, key);
+      }
+    }
+    await backend.reopen(r.culpritId);
+    await backend.setMetadata(r.culpritId, META_REVERTED_BY, r.revertId);
+  }
+  for (const id of r.redIds) {
+    await backend.close(id, `Reverted by ${r.revertId} (${shortSha(r.revertCommit)}); ${r.culpritId} returned to its agent.`);
+  }
 }
 
 /** What Release hold needs to re-derive the next step (bw-eptd.5): the hold overlay's own facts, gathered by the caller. */

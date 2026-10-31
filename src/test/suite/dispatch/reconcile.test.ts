@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { reconcileBead, ReconcileFacts, releaseHold } from '../../../dispatch/reconcile';
+import { applyRevertReturn, reconcileBead, ReconcileFacts, releaseHold, RevertReturnBackend, revertReturns } from '../../../dispatch/reconcile';
+import { InFlightGuard, Reconciler, ReconcilerPorts } from '../../../dispatch/reconciler';
 
 const GRACE = 120_000;
 
@@ -460,5 +461,134 @@ suite('reconcileBead: unusual metadata shapes (bw-jztx.5)', () => {
     const p = reconcileBead(bead(['dispatch-verifying', 'dispatch-waiting'], { metadata: { handoff_at: HANDOFF_AT } }), facts());
     assert.strictEqual(p.kind, 'verify-cannot-start');
     assert.deepStrictEqual(p.relabel?.from, ['dispatch-verifying']);
+  });
+});
+
+suite('reconcile R12 return-reverted (bw-zwmx.4)', () => {
+  const SHA = 'c0ffee0123456789';
+  const REVERT_SHA = 'abcdef9876543210';
+  const mk = (id: string, over: Partial<Issue> = {}): Issue => ({ id, title: id, status: 'open', priority: 1, issueType: 'task', labels: [], dependencies: [], metadata: {}, ...over });
+  /** culprit (closed, merged, cleanup pending), the revert bead (closed, merged) and the red-main bead (open). */
+  const store = (revertOver: Partial<Issue> = {}): Issue[] => [
+    mk('bw-culprit', { status: 'closed', labels: ['dispatch-cleanup-pending'], metadata: { merged_commit: SHA, handoff_at: HANDOFF_AT, verify: '{}', git_branch: 'bead/bw-culprit' } }),
+    mk('bw-revert', { status: 'closed', metadata: { reverts_commit: SHA, merged_commit: REVERT_SHA }, ...revertOver }),
+    mk('bw-red', { metadata: { red_main_test: 'parses a date', red_main_since: 'aaa111', red_main_commit: 'bbb222', culprit_commit: SHA, culprit_bead: 'bw-culprit', revert_bead: 'bw-revert' } }),
+  ];
+
+  /** A backend over `beads`, applying each write the way bd does. */
+  function backendOver(beads: Issue[]): RevertReturnBackend {
+    const get = (id: string): Issue => beads.find((b) => b.id === id)!;
+    return {
+      reopen: async (id) => void (get(id).status = 'open'),
+      close: async (id, reason) => {
+        get(id).status = 'closed';
+        get(id).metadata = { ...get(id).metadata, close_reason: reason };
+      },
+      removeLabel: async (id, label) => void (get(id).labels = (get(id).labels ?? []).filter((l) => l !== label)),
+      setMetadata: async (id, key, value) => void (get(id).metadata = { ...get(id).metadata, [key]: value }),
+      unsetMetadata: async (id, key) => {
+        const m = { ...get(id).metadata };
+        delete m[key];
+        get(id).metadata = m;
+      },
+      appendNotes: async (id, text) => void (get(id).notes = `${get(id).notes ?? ''}${text}\n`),
+    } as RevertReturnBackend;
+  }
+
+  function rigOver(beads: Issue[]) {
+    const logs: string[] = [];
+    const guard = new InFlightGuard((l) => logs.push(l));
+    const backend = backendOver(beads);
+    const ports: ReconcilerPorts = {
+      list: async () => beads.map((b) => ({ ...b })),
+      show: async (id) => ({ ...beads.find((b) => b.id === id)! }),
+      live: () => new Set(),
+      isInFlight: (id) => guard.has(id),
+      endSession: async () => {},
+      setStatus: async () => {},
+      appendNotes: async () => {},
+      log: (l) => logs.push(l),
+      now: () => NOW,
+      graceMs: () => GRACE,
+      returnReverted: (r, culprit) => applyRevertReturn(backend, culprit, r),
+    };
+    return { rec: new Reconciler(ports), logs };
+  }
+
+  test('AC1: a closed, merged revert reopens its closed culprit ready to dispatch, with reverted_by and the reason, and closes the red-main bead', async () => {
+    const beads = store();
+    const { rec } = rigOver(beads);
+    await rec.check();
+    const culprit = beads.find((b) => b.id === 'bw-culprit')!;
+    assert.strictEqual(culprit.status, 'open');
+    assert.deepStrictEqual(culprit.labels, [], 'no dispatch-* label: ready to dispatch');
+    assert.strictEqual(culprit.metadata?.reverted_by, 'bw-revert');
+    assert.strictEqual(culprit.metadata?.merged_commit, undefined, 'the undone merge is no longer recorded');
+    assert.strictEqual(culprit.metadata?.git_branch, 'bead/bw-culprit', 'its branch record is kept for the next session');
+    for (const where of [String(culprit.metadata?.failure_reason), culprit.notes ?? '']) {
+      assert.match(where, /parses a date/, 'the failing test');
+      assert.match(where, /aaa111\.\.bbb222/, 'the bisect range');
+      assert.match(where, new RegExp(SHA), 'the bisect result');
+      assert.match(where, new RegExp(REVERT_SHA), 'the revert commit');
+    }
+    const red = beads.find((b) => b.id === 'bw-red')!;
+    assert.strictEqual(red.status, 'closed');
+    assert.match(String(red.metadata?.close_reason), /bw-revert/);
+  });
+
+  test('AC1: a second pass changes nothing, even after the rework closes again', async () => {
+    const beads = store();
+    const { rec } = rigOver(beads);
+    await rec.check();
+    const after = JSON.stringify(beads);
+    await rec.check();
+    assert.strictEqual(JSON.stringify(beads), after, 'second pass');
+    beads[0].status = 'closed'; // the rework merged and closed
+    const closedAgain = JSON.stringify(beads);
+    await rec.check();
+    assert.strictEqual(JSON.stringify(beads), closedAgain, 'reverted_by keeps a closed rework from being reopened');
+  });
+
+  test('AC2: an unmerged revert bead changes nothing (open, in the queue, or closed without a merged_commit)', async () => {
+    for (const over of [
+      { status: 'open', metadata: { reverts_commit: SHA } },
+      { status: 'in_progress', labels: ['dispatch-merging'], metadata: { reverts_commit: SHA } },
+      { status: 'closed', metadata: { reverts_commit: SHA } },
+    ] as Partial<Issue>[]) {
+      const beads = store(over);
+      const before = JSON.stringify(beads);
+      assert.deepStrictEqual(revertReturns(beads), []);
+      await rigOver(beads).rec.check();
+      assert.strictEqual(JSON.stringify(beads), before, JSON.stringify(over));
+    }
+  });
+
+  test('a culprit that is not closed is left alone, while the red-main bead is still closed by the revert', async () => {
+    const beads = store();
+    beads[0].status = 'in_progress';
+    await rigOver(beads).rec.check();
+    assert.strictEqual(beads[0].status, 'in_progress');
+    assert.strictEqual(beads[0].metadata?.reverted_by, undefined);
+    assert.strictEqual(beads[2].status, 'closed');
+  });
+
+  test('a failed write is logged and retried on the next pass, never thrown out of the pass', async () => {
+    const beads = store();
+    const r = rigOver(beads);
+    const ports = (r.rec as unknown as { ports: ReconcilerPorts }).ports;
+    let fail = true;
+    const real = ports.returnReverted!;
+    ports.returnReverted = async (x, c) => {
+      if (fail) {
+        throw new Error('store busy');
+      }
+      return real(x, c);
+    };
+    await r.rec.check();
+    assert.match(r.logs.join('\n'), /could not return bw-culprit.*store busy/);
+    assert.strictEqual(beads[0].status, 'closed');
+    fail = false;
+    await r.rec.check();
+    assert.strictEqual(beads[0].status, 'open');
   });
 });

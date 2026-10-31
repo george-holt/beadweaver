@@ -56,6 +56,7 @@ import { SnapshotReader, SnapshotSource, snapshotBackend } from './dispatch/snap
 import { CHECK_EVERY_MS, StallMonitor } from './dispatch/stall';
 import { SessionActivityWatcher } from './dispatch/sessionActivity';
 import { SessionEventTracker } from './dispatch/sessionEvents';
+import { applyRevertReturn } from './dispatch/reconcile';
 import { Reconciler } from './dispatch/reconciler';
 import { attributeSessions } from './dispatch/claudeSessions';
 import { notificationActions, SHOW_SESSION_ACTION } from './views/needsYouModel';
@@ -849,6 +850,15 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         throw new Error('no bead store is open');
       }
       await backend.relabel(id, LABEL_MERGING, [LABEL_PARKED]);
+      source.requestRefresh();
+    },
+    // bw-zwmx.4: a merged revert bead returns its culprit to its agent and closes the red-main bead.
+    returnReverted: async (r, culprit) => {
+      const backend = getRealBackend();
+      if (!backend) {
+        throw new Error('no bead store is open');
+      }
+      await applyRevertReturn(backend, culprit, r);
       source.requestRefresh();
     },
   });

@@ -12,7 +12,7 @@
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import { IssueBackend } from '../backend/types';
-import { META_CULPRIT_BEAD, META_CULPRIT_COMMIT } from './conventions';
+import { META_CULPRIT_BEAD, META_CULPRIT_COMMIT, META_RED_COMMIT, META_RED_SINCE, META_RED_TEST } from './conventions';
 
 /** What the last runs left: the tip each one ran on, and the last tip that ran green. */
 export interface IntervalState {
@@ -89,11 +89,8 @@ export function failureTitles(run: IntervalRun): string[] {
   return run.failedCommands.map((c) => `command failed: ${c}`);
 }
 
-/** check-main-health.js's metadata keys, shared so a failure either one finds is filed once. */
-export const META_RED_TEST = 'red_main_test';
-export const META_RED_COMMIT = 'red_main_commit';
-/** The last green tip before `red_main_commit`: the bisect range starts here. */
-export const META_RED_SINCE = 'red_main_since';
+// check-main-health.js's metadata keys (defined in conventions.ts, which the browser-bundled reconcile.ts can import).
+export { META_RED_COMMIT, META_RED_SINCE, META_RED_TEST };
 
 export type RedMainBackend = Pick<IssueBackend, 'list' | 'create' | 'setMetadata'>;
 

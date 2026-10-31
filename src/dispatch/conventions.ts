@@ -293,6 +293,12 @@ export const META_RETRY_COUNT = 'dispatch_retry_count';
 /** metadata key holding the squash commit the merge queue put on `main`; "is merged" checks accept it (bw-dafz). */
 export const META_MERGED_COMMIT = 'merged_commit';
 
+/** check-main-health.js's metadata keys on a red-main bead, shared so a failure either one finds is filed once. */
+export const META_RED_TEST = 'red_main_test';
+export const META_RED_COMMIT = 'red_main_commit';
+/** The last green tip before `red_main_commit`: the bisect range starts here. */
+export const META_RED_SINCE = 'red_main_since';
+
 /** metadata keys on a red-main bead (bw-zwmx.1): the commit the bisect found, and the bead whose `merged_commit` it is (absent when no bead landed it). */
 export const META_CULPRIT_COMMIT = 'culprit_commit';
 export const META_CULPRIT_BEAD = 'culprit_bead';
@@ -305,6 +311,13 @@ export const META_CULPRIT_BEAD = 'culprit_bead';
 export const META_REVERTS_COMMIT = 'reverts_commit';
 export const META_REVERT_BEAD = 'revert_bead';
 export const META_REVERT_CONFLICT = 'revert_conflict';
+
+/**
+ * metadata key on a culprit bead whose merge was reverted (bw-zwmx.4): the revert bead that did it. Set when the
+ * reconciler returns the culprit to its agent, and what makes a second pass do nothing -- it also stays set when the
+ * rework later closes again.
+ */
+export const META_REVERTED_BY = 'reverted_by';
 
 /**
  * metadata key holding the bead branch tip the dispatcher last pushed to origin (bw-rkyk): the next push of that branch
