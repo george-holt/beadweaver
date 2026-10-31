@@ -779,8 +779,8 @@ word already say what state a bead is in. Instead:
 
 - **One box per epic** (then No epic), each as wide as its own content, **stacked top to bottom, one per row,
   left-aligned**, in epic order (`layoutEpicParts` through `stack`, shared with the Dependencies view's beads level).
-  A box's header is the same `LaneHead` (`.lane-head`) the Dependencies view's beads level uses, sized to fit it
-  (`headWidthOf`). *Why stacked, not packed (bw-zmze, 2026-10-30; human):* bw-pter packed the boxes into rows toward a
+  A box's header is the epic header control (`epicBox.tsx`'s `EpicBoxView`, bw-tzap.6), the same one the Dependencies
+  view's epics level and beads level use, at `EPIC_NODE_W` x `EPIC_NODE_H`; the box is at least that wide. *Why stacked, not packed (bw-zmze, 2026-10-30; human):* bw-pter packed the boxes into rows toward a
   16:10 canvas, and the Graph panel is wide and short, so two or three epics came out in one row running off its right
   edge: reaching the rest meant scrolling sideways or zooming out until the text was unreadable. The human: "epics
   should stack vertically." Inside a box nothing changed, and no box is stretched to the panel's or the widest box's
@@ -2199,13 +2199,14 @@ rest at the pane's width bounds it by the pane, so the view opens readable at 1x
 bw-uczr.17, `scripts/spike/elk-rows/`) traded width for a row per epic, which separated an epic's work from its
 dependencies; the band rule keeps the dependencies together instead.
 
-Each group's header is the Graph view's own lane head (bw-uczr.15: `graph.tsx`'s `LaneHead`, `.lane-head` CSS,
-meta from `laneMeta`/`laneHeadOf` -- one rule for both views), placed inside the dashed border at
-`GROUP_HEAD_X`/`GROUP_HEAD_Y`; right-click opens the epic's menu, Other has no ident or menu. **Why measured,
-not estimated:** the header must never be clipped, so `depGraph.tsx` measures each header off-screen with the
-real CSS and passes it as `headWidth`; every group's top padding reserves `GROUP_HEAD_H`. In a cluster `headWidth`
-is an ELK minimum size for the group node; a lone group is ELK's root graph, which a minimum node size does not
-reach, so its box is widened after layout. A character-count estimate would clip on wide glyphs or another font.
+Each group's header is the epic header control (bw-tzap.6: `epicBox.tsx`'s `EpicBoxView`, the epics-level box itself -- rank,
+title, need-you flag, mini state bar, open / done and step counts), placed inside the dashed border at
+`GROUP_HEAD_X`/`GROUP_HEAD_Y`; right-click opens the epic's menu, Other has no menu. The Graph view's lanes use the
+same control. **Why fixed, not measured:** the header has one size (`EPIC_NODE_W` x `EPIC_NODE_H`, the epics-level box;
+`GROUP_HEAD_H` is `EPIC_NODE_H`) and ellipsises its title, so the layout reserves it outright -- every group's box is
+at least `EPIC_NODE_W` + 2 x `GROUP_HEAD_X` wide and its top padding reserves `GROUP_HEAD_H` -- instead of measuring
+the text off-screen as bw-uczr.15 did (`headWidth`, `headWidthOf`, now gone). One header control means the three places
+that head a group of beads cannot drift apart.
 
 **There is one layout, not three (bw-tzap.4).** The Current / Own epic / Shared toggle (bw-uczr.18/.19, with its
 `layoutBeadRows`, `routeBetweenRows` and `crossRoute`) is gone (the row-axis helpers `layoutRowAxis` and `placeRowGrid` stay, for the Graph view's `layoutEpicParts`; bw-zmze's `stack` stays with them), along with the demo of the modes (bw-uczr.21): the

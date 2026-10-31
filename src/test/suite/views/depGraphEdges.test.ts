@@ -281,12 +281,14 @@ suite('depGraphEdges: on the dependency-view gallery fixture (bw-gkqm.5)', () =>
     // number is twice the 1x snapshot's (16, 228, 258, ...) but for ELK's own rounding of the a/b/c row (165, not 166).
     // Re-captured by bw-tzap.4 for the fixture joined into one dependency group (layout() above), whose epics stack
     // one per row, each as wide as the group, a bead's column its depth along every line.
-    assert.deepStrictEqual(groupAt.get('a'), { id: 'a', x: 32, y: 32, w: 1888, h: 368 });
-    assert.deepStrictEqual(groupAt.get('b'), { id: 'b', x: 32, y: 448, w: 1888, h: 220 });
-    assert.deepStrictEqual(groupAt.get('c'), { id: 'c', x: 32, y: 716, w: 1888, h: 368 });
-    assert.deepStrictEqual(groupAt.get('d'), { id: 'd', x: 32, y: 1132, w: 1888, h: 220 });
-    assert.deepStrictEqual(nodeAt.get('a1'), { id: 'a1', x: 52, y: 100, w: 416, h: 132 });
-    assert.deepStrictEqual(nodeAt.get('d2'), { id: 'd2', x: 1020, y: 1200, w: 416, h: 132 });
+    // Re-captured by bw-tzap.6: each group's header is the 460x78 epic header control (was 24px high), so every
+    // group is 54px taller and the rows below it sit 54px lower per group above.
+    assert.deepStrictEqual(groupAt.get('a'), { id: 'a', x: 32, y: 32, w: 1888, h: 422 });
+    assert.deepStrictEqual(groupAt.get('b'), { id: 'b', x: 32, y: 502, w: 1888, h: 274 });
+    assert.deepStrictEqual(groupAt.get('c'), { id: 'c', x: 32, y: 824, w: 1888, h: 422 });
+    assert.deepStrictEqual(groupAt.get('d'), { id: 'd', x: 32, y: 1294, w: 1888, h: 274 });
+    assert.deepStrictEqual(nodeAt.get('a1'), { id: 'a1', x: 52, y: 154, w: 416, h: 132 });
+    assert.deepStrictEqual(nodeAt.get('d2'), { id: 'd2', x: 1020, y: 1416, w: 416, h: 132 });
   });
 });
 

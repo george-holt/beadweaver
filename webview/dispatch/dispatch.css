@@ -1174,13 +1174,11 @@ main.graph {
   white-space: nowrap;
 }
 
-.col-head b,
-.lane-head b {
+.col-head b {
   font-weight: var(--fw-semibold);
 }
 
-.col-head span,
-.lane-head span {
+.col-head span {
   color: var(--mut);
 }
 
@@ -1190,22 +1188,6 @@ main.graph {
   /* 2px: this canvas is drawn at GRAPH_SCALE 2 and shown scaled down to fit, where a 1px dashed border thins to a hairline. */
   border: 2px dashed var(--edge);
   border-radius: var(--r-card);
-}
-
-/* Placed by inline style from GROUP_HEAD_X/Y; these are the same offsets at the canvas's GRAPH_SCALE (bw-hgdz). */
-.lane-head {
-  position: absolute;
-  top: 16px;
-  left: 20px;
-  margin: 0;
-  font-size: var(--fs-body);
-  font-weight: var(--fw-regular);
-  white-space: nowrap;
-}
-
-.lane-head span {
-  margin-left: 6px;
-  font-size: var(--fs-meta);
 }
 
 .edges {

@@ -857,6 +857,47 @@ suite('the Dependencies epics level: epic box title on one line (bw-tzap.5)', ()
   });
 });
 
+suite('the epic header control: one component heads every group of beads (bw-tzap.6)', () => {
+  const { LaneHead } = loadComponents('graph.tsx');
+  const { EpicBoxView } = loadComponents('depGraph.tsx');
+  const bar = [
+    { group: 'you', label: 'Need you', icon: 'bell', count: 2 },
+    { group: 'running', label: 'Running', icon: 'play', count: 1 },
+  ];
+  const epic = { id: 'bw-e1', rank: 3, title: 'Alpha epic', stripe: 2, stateBar: bar };
+  const facts = { ident: 'bw-e1 · P1', open: 4, done: 1, deferred: 0, steps: 2 };
+  const header = (html: string) => /^<div class="([^"]*)"/.exec(html);
+  const contextOf = (html: string) => /data-vscode-context="([^"]*)"/.exec(html)?.[1];
+
+  test('the Graph lane header, the Dependencies group header and the epics-level box share one root class and show the rank and title', () => {
+    const lane = render(h(LaneHead, { lane: { id: 'bw-e1', epicId: 'bw-e1', title: 'Alpha epic', ...facts }, epic })) as string;
+    const data = { id: 'bw-e1', title: 'Alpha epic', other: false, epic, open: 4, done: 1, steps: 2 };
+    const box = { id: 'bw-e1', x: 0, y: 0, w: 460, h: 78 };
+    const group = render(h(EpicBoxView, { box, data })) as string;
+    const epicsBox = render(h(EpicBoxView, { box, data, onOpen: () => undefined })) as string;
+    for (const html of [lane, group, epicsBox]) {
+      assert.match(header(html)![1], /^dep-box\b/, `root class in ${html.slice(0, 60)}`);
+      assert.match(html, /<b class="rank">#3<\/b>/);
+      assert.match(html, /<span class="title" title="Alpha epic">Alpha epic<\/span>/);
+    }
+    assert.doesNotMatch(lane, /lane-head/);
+  });
+
+  test('the Graph lane header carries the epic data-vscode-context; the No epic lane header carries none', () => {
+    const lane = render(h(LaneHead, { lane: { id: 'bw-e1', epicId: 'bw-e1', title: 'Alpha epic', ...facts }, epic })) as string;
+    assert.strictEqual(JSON.parse((contextOf(lane) ?? '').replace(/&quot;/g, '"')).id, 'bw-e1');
+    const none = render(h(LaneHead, { lane: { id: 'no-epic', title: 'No epic', ident: '', open: 2, done: 0, deferred: 0, steps: 1 } })) as string;
+    assert.strictEqual(contextOf(none), undefined);
+    assert.match(none, /<span class="title" title="No epic">No epic<\/span>/);
+  });
+
+  test('the beads-level group header is the shared control, not the Graph lane head', () => {
+    const src = fs.readFileSync(path.join(PAGE, 'depGraph.tsx'), 'utf8');
+    assert.doesNotMatch(src, /<LaneHead\b/);
+    assert.match(src, /<EpicBoxView\b[^>]*box=\{\{ id: box\.id, x: GROUP_HEAD_X/);
+  });
+});
+
 suite('dispatchWebview, the Dispatch page: bead mentions as pills in the reason, Peek and the epic capstone (bw-suxd.6)', () => {
   const { BeadWhy, Peek, EpicMap } = loadComponents();
   const why = 'Should bw-r1 land before bw-ask?';

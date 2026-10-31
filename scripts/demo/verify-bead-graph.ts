@@ -115,7 +115,7 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
       for (let y = bottom - 8; y > top + 8; y -= 12)
         for (let x = left + 4; x < right; x += 12) {
           const e = document.elementFromPoint(x, y);
-          if (e && vp.contains(e) && !e.closest('.card, .lane-head')) return { dx: Math.round(x - cx), dy: Math.round(y - cy) };
+          if (e && vp.contains(e) && !e.closest('.card, .dep-box')) return { dx: Math.round(x - cx), dy: Math.round(y - cy) };
         }
       return null;`);
   /** A scripted Ctrl+wheel up at a client point: the graph's own handler zooms on it, trusted or not. */

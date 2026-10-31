@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { buildGraphFixtures } from '../../fixtures/edges/fixtures';
-import { BEAD_NODE_H, BEAD_NODE_W, GraphViewLayout, LayoutEdge, layoutGraphView } from '../../../views/dependencyLayout';
+import { BEAD_NODE_H, BEAD_NODE_W, EPIC_NODE_H, EPIC_NODE_W, GROUP_HEAD_X, GROUP_HEAD_Y, GraphViewLayout, LayoutEdge, layoutGraphView } from '../../../views/dependencyLayout';
 import { checkRoutes } from '../../../views/depRouteChecks';
 import { RouterGraph } from '../../../views/depRouter';
 
@@ -18,6 +18,22 @@ suite('layoutGraphView: the Graph view through the Dependencies view router (bw-
     }
     return laid.get(name)!;
   };
+
+  // bw-tzap.6: each lane's header is the epic header control, EPIC_NODE_W x EPIC_NODE_H at GROUP_HEAD_X/Y.
+  for (const f of fixtures) {
+    test(`${f.name}: no card overlaps its lane's header, and every lane is wide enough for the header (bw-tzap.6)`, async () => {
+      const l = await layoutOf(f.name);
+      const epicOf = new Map(f.inputs.beads.map((b) => [b.id, b.epic]));
+      for (const lane of l.groups) {
+        const head = { x: lane.x + GROUP_HEAD_X, y: lane.y + GROUP_HEAD_Y, w: EPIC_NODE_W, h: EPIC_NODE_H };
+        assert.ok(lane.w >= EPIC_NODE_W + 2 * GROUP_HEAD_X, `${lane.id}: ${lane.w}px is narrower than the header plus insets`);
+        for (const n of l.nodes.filter((x) => epicOf.get(x.id) === lane.id)) {
+          const apart = n.x >= head.x + head.w || n.x + n.w <= head.x || n.y >= head.y + head.h || n.y + n.h <= head.y;
+          assert.ok(apart, `${n.id} overlaps ${lane.id}'s header`);
+        }
+      }
+    });
+  }
 
   for (const f of fixtures) {
     test(`${f.name}: every in-epic line is routed by depRouter, and passes every rule check`, async () => {

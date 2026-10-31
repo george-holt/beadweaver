@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { contextProps } from '../../src/views/beadContext';
-import type { Camera, GraphDirection, LaneCard, LaneHeadFacts, LanesView, PlacedTile } from '../../src/views/dispatchGraphModel';
+import type { Camera, GraphDirection, Lane, LaneCard, LanesView, PlacedTile } from '../../src/views/dispatchGraphModel';
 import type { BeadColumn, EpicRow, GraphScope } from '../../src/views/dispatchPanelModel';
 import type { Box, GraphViewLayout, LayoutEdge } from '../../src/views/dependencyLayout';
 import { type FoldedChain, foldChains } from '../../src/views/chainFold';
@@ -12,10 +12,13 @@ import { Peek } from './components';
 import { DepBeadEdges } from './depBeadEdges';
 import { loadDependencyLayout } from './dependencyLayoutLoader';
 import { BeadweaverMark } from '../shared/BeadweaverMark';
+import { type EpicBox, EpicBoxView } from './epicBox';
 import {
   ACTIVITY_GLYPH_ICON,
   CARD_H,
   CARD_W,
+  EPIC_NODE_H,
+  EPIC_NODE_W,
   GROUP_HEAD_X,
   GROUP_HEAD_Y,
   IDLE_CAMERA,
@@ -26,7 +29,6 @@ import {
   ageStamp,
   fitCamera,
   graphLayoutInputs,
-  laneMeta,
   neighborTile,
   onScreen,
   phaseDelayMs,
@@ -55,24 +57,6 @@ export interface Reveal {
 
 const ZOOM_STEP = 0.0015;
 
-/** The rendered width of a group header (`LaneHead`, same `.lane-head` markup and CSS), measured off-screen inside
- * `host` so it inherits the same font; the layout then sizes the group box to fit it (bw-uczr.15). Shared with the
- * Dependencies view's beads level (depGraph.tsx). */
-export function headWidthOf(host: HTMLElement | null, title: string, meta: string): number {
-  const probe = document.createElement('h3');
-  probe.className = 'lane-head';
-  probe.style.visibility = 'hidden';
-  const b = document.createElement('b');
-  b.textContent = title;
-  const span = document.createElement('span');
-  span.textContent = meta;
-  probe.append(b, ' ', span);
-  (host ?? document.body).appendChild(probe);
-  const w = probe.getBoundingClientRect().width;
-  probe.remove();
-  return w;
-}
-
 /** rev-4 §4: every breathing card shares one phase, so the delay is -(epoch % period), taken once when the page loads. */
 const BREATHE_PERIOD_MS = 5000;
 const BREATHE_DELAY = `${-(Date.now() % BREATHE_PERIOD_MS)}ms`;
@@ -88,19 +72,12 @@ function cardTitle(c: LaneCard): string {
   return `${c.word}, ${c.id}, ${c.title}`;
 }
 
-/** An epic lane's head: bold title, then the muted `laneMeta` line; right-click opens the epic's context menu
- * when `epicId` is set (No epic / Other gets none). Also each group's header at the Dependencies view's beads
- * level (bw-uczr.15, depGraph.tsx), which places it with `style`. */
-export function LaneHead({ title, facts, epicId, style }: { title: string; facts: LaneHeadFacts; epicId?: string; style?: { left: string; top: string } }) {
-  return epicId !== undefined ? (
-    <h3 class="lane-head" style={style} {...contextProps(epicId, undefined, undefined, false, false, true)}>
-      <b>{title}</b> <span>{laneMeta(facts)}</span>
-    </h3>
-  ) : (
-    <h3 class="lane-head" style={style}>
-      <b>{title}</b> <span>{laneMeta(facts)}</span>
-    </h3>
-  );
+/** An epic lane's head (bw-tzap.6): the shared epic header control (epicBox.tsx), placed inside the lane's border at
+ * GROUP_HEAD_X/Y. `epic` is the lane's row in the epic list (rank, stripe, state bar); the context menu is the epic's
+ * when `lane.epicId` is set (No epic gets none). */
+export function LaneHead({ lane, epic }: { lane: Lane; epic?: EpicRow }) {
+  const data: EpicBox = { id: lane.id, title: lane.title, other: lane.epicId === undefined, epic, open: lane.open, done: lane.done, steps: lane.steps };
+  return <EpicBoxView box={{ id: lane.id, x: GROUP_HEAD_X, y: GROUP_HEAD_Y, w: EPIC_NODE_W, h: EPIC_NODE_H }} data={data} />;
 }
 
 /** A folded run of 4+ beads (bw-uczr.6): "N steps · a -> b", opening the chain back into its own member
@@ -380,7 +357,7 @@ function Canvas({
   }, []);
 
   // The layout and every line through the Dependencies view's router (bw-pter), in graph space: computed when the
-  // graph's structure changes (which beads, which lines, a header's text), never per selection, hover, pan or zoom,
+  // graph's structure changes (which beads, which lines), never per selection, hover, pan or zoom,
   // so the camera can never move a line. elkjs is its own chunk, loaded on first use.
   // Long one-blocker-one-dependent runs fold into one "N steps" node, as the Dependencies view folds them (bw-pter,
   // human: one 18-step chain otherwise made the canvas ~8,700px wide); a selected bead, one that needs you, or a done
@@ -391,18 +368,14 @@ function Canvas({
   const folded = foldChains(unfolded.beads, unfolded.edges, { neverFold: (id) => keep.has(id), expanded });
   const inputs = { groups: unfolded.groups, beads: folded.beads, edges: folded.edges };
   const chainAt = new Map(folded.chains.map((c): [string, FoldedChain] => [c.id, c]));
-  const structure = JSON.stringify([inputs, lanes.lanes.map((l) => laneMeta(l))]);
+  const structure = JSON.stringify(inputs);
   // Tagged with the structure it was laid out for: until the next layout arrives, an older one is never drawn
   // against the newer cards (its lines would name beads no longer on the canvas).
   const [placed, setPlaced] = useState<{ structure: string; layout: GraphViewLayout<LayoutEdge> } | 'error' | undefined>(undefined);
   useEffect(() => {
     let cancelled = false;
-    const measured = inputs.groups.map((g) => {
-      const lane = lanes.lanes.find((l) => l.id === g.id)!;
-      return { ...g, headWidth: headWidthOf(viewportRef.current, lane.title, laneMeta(lane)) };
-    });
     loadDependencyLayout()
-      .then((mod) => mod.layoutGraphView(measured, inputs.beads, inputs.edges))
+      .then((mod) => mod.layoutGraphView(inputs.groups, inputs.beads, inputs.edges))
       .then((layout) => !cancelled && setPlaced({ structure, layout }))
       .catch(() => !cancelled && setPlaced('error'));
     return () => {
@@ -739,7 +712,7 @@ function Canvas({
                   return (
                     lane && (
                       <section key={box.id} class={`lane${laneLit(spotlight, box.id) ? '' : ' dim'}`} style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }} aria-label={lane.title}>
-                        <LaneHead title={lane.title} facts={lane} epicId={lane.epicId} style={{ left: `${GROUP_HEAD_X}px`, top: `${GROUP_HEAD_Y}px` }} />
+                        <LaneHead lane={lane} epic={epics.find((e) => e.id === lane.epicId)} />
                       </section>
                     )
                   );

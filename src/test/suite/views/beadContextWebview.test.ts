@@ -21,8 +21,10 @@ suite('the Dispatch page: every place a bead is drawn carries its context menu a
     assert.strictEqual(uses(source('components.tsx')), 7);
   });
 
-  test('graph.tsx: the card, Peek (bw-vczt.7, was bw-pqcq\'s popover) and the epic lane header (No epic has none)', () => {
-    assert.strictEqual(uses(source('graph.tsx')), 3);
+  test('graph.tsx: the card and Peek (bw-vczt.7, was bw-pqcq\'s popover); the epic lane header is the shared epicBox.tsx control (bw-tzap.6; No epic has none)', () => {
+    assert.strictEqual(uses(source('graph.tsx')), 2);
+    // Spread conditionally: Other / No epic get no context menu.
+    assert.strictEqual(source('epicBox.tsx').match(/\{\.\.\.\(data\.other \? \{\} : contextProps\(/g)?.length, 1);
   });
 
   test('planner.tsx: in-session card, batch card, held card, candidate row, batch-lands entry, valve entry', () => {

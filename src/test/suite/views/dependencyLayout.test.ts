@@ -9,6 +9,8 @@ import {
   BEAD_NODE_W,
   BeadLayout,
   Box,
+  EPIC_NODE_H,
+  EPIC_NODE_W,
   EPIC_TITLE_LINE_H,
   GROUP_HEAD_H,
   GROUP_HEAD_X,
@@ -218,26 +220,25 @@ suite('dependencyLayout: ELK adapter for the dependency views (bw-uczr.2)', () =
   // header's height above its beads and is never narrower than the header the webview measured. A group in
   // one epic is laid out flat (the lone-group path); one spanning epics goes through ELK together (the
   // cluster path): both must honour the header width.
-  test('layoutBeads: a one-epic group with a long title lays out at least as wide as its header', async () => {
-    const headWidth = BEAD_NODE_W * 3;
+  test('layoutBeads: a one-epic group lays out at least as wide as the epic header control (bw-tzap.6)', async () => {
     const beads = [{ id: 'b1', epic: 'e1' }, { id: 'b2', epic: 'e1' }];
-    const layout = await layoutBeads([{ id: 'e1', title: 'A very long epic title', headWidth }], beads, [{ from: 'b1', to: 'b2' }]);
+    const layout = await layoutBeads([{ id: 'e1', title: 'A very long epic title' }], beads, [{ from: 'b1', to: 'b2' }]);
     const box = layout.groups.find((g) => g.id === 'e1')!;
-    assert.ok(box.w >= headWidth + 2 * GROUP_HEAD_X, `box ${box.w}px is narrower than its ${headWidth}px header plus insets`);
+    assert.ok(box.w >= EPIC_NODE_W + 2 * GROUP_HEAD_X, `box ${box.w}px is narrower than the ${EPIC_NODE_W}px header plus insets`);
     assert.ok(layout.width >= box.x + box.w, 'the canvas holds the widened box');
     for (const node of layout.nodes) assert.ok(holds(box, node), `${node.id} stays inside its box`);
   });
 
-  test('layoutBeads: a long-titled group linked to another lays out at least as wide as its header', async () => {
-    const headWidth = BEAD_NODE_W * 3;
-    const groups = [{ id: 'e1', title: 'A very long epic title', headWidth }, { id: 'e2', title: 'Short' }];
+  test('layoutBeads: a group linked to another lays out at least as wide as the epic header control (bw-tzap.6)', async () => {
+    const groups = [{ id: 'e1', title: 'A very long epic title' }, { id: 'e2', title: 'Short' }];
     const layout = await layoutBeads(groups, [{ id: 'a', epic: 'e1' }, { id: 'b', epic: 'e2' }], [{ from: 'a', to: 'b' }]);
     const box = layout.groups.find((g) => g.id === 'e1')!;
-    assert.ok(box.w >= headWidth + 2 * GROUP_HEAD_X, `box ${box.w}px is narrower than its ${headWidth}px header plus insets`);
+    assert.ok(box.w >= EPIC_NODE_W + 2 * GROUP_HEAD_X, `box ${box.w}px is narrower than the ${EPIC_NODE_W}px header plus insets`);
     assertNoOverlaps(layout.groups);
   });
 
-  test('layoutBeads: every group reserves the header height above its beads', async () => {
+  test('layoutBeads: the header is the epic box size, and every group reserves it above its beads (bw-tzap.6)', async () => {
+    assert.deepStrictEqual([GROUP_HEAD_H, EPIC_NODE_H], [EPIC_NODE_H, 96 - EPIC_TITLE_LINE_H]);
     const { groups, beads, edges } = scenario();
     const layout = await layoutBeads(groups, beads, edges);
     const loose = new Set(layout.ungrouped);

@@ -70,6 +70,7 @@
   stroke-width: 3px;
 }
 
+/* The epic header control (epicBox.tsx, bw-tzap.6): the epics-level box, and the header of each beads-level group and Graph lane. */
 .dep-box {
   position: absolute;
   display: flex;
@@ -106,11 +107,11 @@
   text-align: left;
 }
 
-.dep-box-title:hover {
+button.dep-box-title:hover {
   text-decoration: underline;
 }
 
-.dep-box-title:focus-visible {
+button.dep-box-title:focus-visible {
   outline: 1px solid var(--vscode-focusBorder);
   outline-offset: 1px;
 }
@@ -208,8 +209,7 @@
   font-size: var(--fs-meta, 12px);
 }
 
-/* Beads level (bw-uczr.5): a group box drawn behind its beads (no header controls, unlike the epics-level
-   box), each bead the Graph view's own .card (bw-uczr.13, dispatch.css), each folded chain a .dep-bead.dep-chain
+/* Beads level (bw-uczr.5): a group box drawn behind its beads, headed by the epic header control, each bead the Graph view's own .card (bw-uczr.13, dispatch.css), each folded chain a .dep-bead.dep-chain
    node of the same size. Selecting a bead dims everything off its path;
    colour is never the only signal for either cross-group lines (also dashed-free but thicker) or dimming
    (also an opacity drop, matching the all-epics graph's own .dim rule). */
@@ -224,8 +224,8 @@
   border-style: dotted;
 }
 
-/* The group header is the Graph view's own .lane-head (graph.tsx's LaneHead, dispatch.css), placed inside the
-   border by inline style from GROUP_HEAD_X/Y; layoutBeads sizes the box to fit it (bw-uczr.15). */
+/* The group header is the epics-level .dep-box (epicBox.tsx's EpicBoxView, bw-tzap.6), placed inside the border by
+   inline style from GROUP_HEAD_X/Y at EPIC_NODE_W x EPIC_NODE_H; layoutBeads sizes the box to fit it. */
 
 .dep-bead {
   position: absolute;

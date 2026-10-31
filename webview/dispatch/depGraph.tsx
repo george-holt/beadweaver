@@ -1,32 +1,18 @@
 import { useEffect, useReducer, useRef, useState } from 'preact/hooks';
-import { contextProps } from '../../src/views/beadContext';
 import { foldChains } from '../../src/views/chainFold';
 import type { FoldedChain } from '../../src/views/chainFold';
 import type { BeadLayout, Box, EpicLayout, EpicRoutes, LayoutGroup, Pt } from '../../src/views/dependencyLayout';
 import { OTHER_GROUP_ID, beadLayoutInputs } from '../../src/views/dependencyViewModel';
 import type { DependencyBead, DependencyGroup, DependencyLine, DependencyView, GroupLine } from '../../src/views/dependencyViewModel';
-import { GRAPH_SCALE, GROUP_HEAD_X, GROUP_HEAD_Y, laneCardOf, laneMeta } from '../../src/views/dispatchGraphModel';
+import { EPIC_NODE_H, EPIC_NODE_W, GRAPH_SCALE, GROUP_HEAD_X, GROUP_HEAD_Y, laneCardOf } from '../../src/views/dispatchGraphModel';
 import type { EpicRow } from '../../src/views/dispatchPanelModel';
 import { INITIAL_DEP_VIEW_STATE, depViewReducer, seekTarget } from '../../src/views/dependencyViewState';
 import { depPathsWithJumps } from '../../src/views/depGraphJumps';
 import { DepBeadEdges, directNeighbours, pathFor } from './depBeadEdges';
 import { loadDependencyLayout } from './dependencyLayoutLoader';
-import { Card, ChainNodeView, LaneHead, headWidthOf } from './graph';
-import { StateBar } from './stateBar';
+import { type EpicBox, EpicBoxView } from './epicBox';
+import { Card, ChainNodeView } from './graph';
 import './depGraph.css';
-
-/** One epic's (or Other's) box: the epic row it comes from (unset for Other), plus what the epics-level view
- * draws that `EpicRow` does not already carry. */
-interface EpicBox {
-  id: string;
-  title: string;
-  other: boolean;
-  epic?: EpicRow;
-  open: number;
-  done: number;
-  /** The longest chain of open blockers (`DispatchItem.steps`) among this group's own open beads. */
-  steps: number;
-}
 
 /** One box per `dependencies.groups` entry (already only groups with open or done work, dependencyViewModel.ts),
  * joined back to its `EpicRow` for the rank, stripe and mini state bar; Other carries none of those. */
@@ -60,42 +46,8 @@ function midpoint(points: readonly Pt[]): Pt {
   return points[Math.floor((points.length - 1) / 2)] ?? { x: 0, y: 0 };
 }
 
-export function EpicBoxView({ box, data, onOpen }: { box: Box; data: EpicBox; onOpen: () => void }) {
-  const e = data.epic;
-  const needsYou = e?.stateBar.find((s) => s.group === 'you');
-  const act = (needsYou?.count ?? 0) > 0;
-  const cls = ['dep-box', data.other ? 'other' : `stripe-${e!.stripe}`, act ? 'act' : ''].filter(Boolean).join(' ');
-  return (
-    <div class={cls} style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }}>
-      <button
-        type="button"
-        class="dep-box-title"
-        {...(data.other ? {} : contextProps(data.id, undefined, undefined, false, false, true))}
-        title={data.other ? 'Open the beads with no epic' : `Open ${data.title} at the beads level`}
-        onClick={onOpen}
-      >
-        {!data.other && <b class="rank">#{e!.rank}</b>}
-        <span class="title" title={data.title}>
-          {data.title}
-        </span>
-        {act && (
-          <span class="flag" title={`${needsYou!.count} need you`}>
-            <span class="codicon codicon-bell-dot" aria-hidden="true" /> {needsYou!.count}
-          </span>
-        )}
-      </button>
-      {e && <StateBar mini segments={e.stateBar} onPin={() => {}} onHover={() => {}} />}
-      <span class="dep-box-meta">
-        <span class="meta">
-          {data.open} open{data.done > 0 ? ` · ${data.done} done` : ''}
-        </span>
-        <span class="meta chain">
-          <span class="codicon codicon-list-ordered" aria-hidden="true" /> {data.steps} step{data.steps === 1 ? '' : 's'}
-        </span>
-      </span>
-    </div>
-  );
-}
+// The epics-level box and (since bw-tzap.6) the beads-level group header are one component, epicBox.tsx.
+export { EpicBoxView };
 
 const noop = (): void => {};
 
@@ -223,13 +175,11 @@ export function DepGraph({
     // needs you never folds away, since either is exactly the bead a person is there to look at.
     const folded = foldChains(b, e, { neverFold: (id) => id === state.selected || beadAt.get(id)?.group === 'you', expanded });
     setChains(folded.chains);
-    // Each group's box is laid out at least as wide as its header as actually rendered (bw-uczr.15).
-    const measured = g.map((grp) => ({ ...grp, headWidth: headWidthOf(rootRef.current, grp.title, laneMeta(grp.head)) }));
     const epicOf = new Map(folded.beads.map((x): [string, string] => [x.id, x.epic]));
     loadDependencyLayout()
       .then(async (mod) => {
         // The ungrouped beads wrap at the pane's width as it is now (bw-tzap.4); panning or zooming does not re-flow them.
-        const l = await mod.layoutBeads(measured, folded.beads, folded.edges, rootRef.current?.clientWidth || undefined);
+        const l = await mod.layoutBeads(g, folded.beads, folded.edges, rootRef.current?.clientWidth || undefined);
         // An epic whose beads fall in several dependency groups has a box in each band: route each box on its own.
         return { ...l, routes: mod.routeEpicEdges(l.nodes, l.edges, (id) => `${epicOf.get(id)}@${l.band[id]}`) };
       })
@@ -355,12 +305,12 @@ export function DepGraph({
               />
             </svg>
             {beadsLayout.groups.map((box) => {
-              const group = groupAt.get(box.id);
+              const head = boxAt.get(box.id);
               const other = box.id === OTHER_GROUP_ID;
               const cls = ['dep-bead-group', other ? 'other' : ''].filter(Boolean).join(' ');
               return (
                 <div key={`${box.id}@${box.y}`} class={cls} style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }}>
-                  {group && <LaneHead title={group.title} facts={group.head} epicId={other ? undefined : group.id} style={{ left: `${GROUP_HEAD_X}px`, top: `${GROUP_HEAD_Y}px` }} />}
+                  {head && <EpicBoxView box={{ id: box.id, x: GROUP_HEAD_X, y: GROUP_HEAD_Y, w: EPIC_NODE_W, h: EPIC_NODE_H }} data={head} />}
                 </div>
               );
             })}

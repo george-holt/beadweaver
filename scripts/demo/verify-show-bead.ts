@@ -87,7 +87,7 @@ suite('Show Bead… lands on the bead in the Dispatch graph (bw-twjg)', function
       const cards = [...document.querySelectorAll('.card')].map((c) => ({ id: c.dataset.id, top: parseFloat(c.style.top) }));
       return [...document.querySelectorAll('section.lane')].map((s) => {
         const top = parseFloat(s.style.top), h = parseFloat(s.style.height);
-        const head = s.querySelector('.lane-head[data-vscode-context]');
+        const head = s.querySelector('.dep-box[data-vscode-context]');
         return {
           epic: head ? JSON.parse(head.getAttribute('data-vscode-context')).id : null,
           cards: cards.filter((c) => c.top >= top && c.top < top + h).sort((a, b) => a.top - b.top).map((c) => c.id),
@@ -123,7 +123,7 @@ suite('Show Bead… lands on the bead in the Dispatch graph (bw-twjg)', function
     assert.strictEqual(await driver().executeScript<string | undefined>('return document.activeElement && document.activeElement.dataset.id'), target, 'its card has focus');
     assert.strictEqual((await view.findWebElements(By.css('.peek'))).length, 0, 'Peek stays closed');
     const drawn = await driver().executeScript<string[]>(
-      "return [...document.querySelectorAll('.lane-head[data-vscode-context]')].map((h) => JSON.parse(h.getAttribute('data-vscode-context')).id)",
+      "return [...document.querySelectorAll('.dep-box[data-vscode-context]')].map((h) => JSON.parse(h.getAttribute('data-vscode-context')).id)",
     );
     assert.deepStrictEqual(drawn, [targetEpic], `the graph moved from ${focusEpic} to the bead's own epic`);
 

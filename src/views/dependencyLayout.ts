@@ -11,7 +11,7 @@
  */
 import ELK from 'elkjs/lib/elk.bundled.js';
 import { DepRoutes, RouterGraph, routeDependencies } from './depRouter';
-import { CARD_H, CARD_W, GRAPH_SCALE, GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y } from './dispatchGraphModel';
+import { CARD_H, CARD_W, EPIC_NODE_H, EPIC_NODE_W, EPIC_TITLE_LINE_H, GRAPH_SCALE, GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y } from './dispatchGraphModel';
 
 export interface Pt {
   x: number;
@@ -29,9 +29,6 @@ export interface Box {
 export interface LayoutGroup {
   id: string;
   title: string;
-  /** The rendered width of this group's header (beads level, bw-uczr.15), measured by the caller: the box is
-   * laid out at least this wide plus its {@link GROUP_HEAD_X} insets, so the header is never cut off. */
-  headWidth?: number;
 }
 
 export interface LayoutEdge {
@@ -45,18 +42,13 @@ export interface LayoutBead {
   epic: string;
 }
 
-/** The epic box's title line height, as depGraph.css's `.dep-box-title` sets it. The title is one ellipsised line
- * (bw-tzap.5), so the box is this much shorter than the 96px it had when the title could wrap to two. */
-export const EPIC_TITLE_LINE_H = 18;
-/** The epic box's fixed size at the epics level (docs/design/dependency-graph.md's A.1 sketch). */
-export const EPIC_NODE_W = 460;
-export const EPIC_NODE_H = 96 - EPIC_TITLE_LINE_H;
 /** The bead box's fixed size at the beads level: the Graph view's own card size, since the beads level draws
  * each bead with that same card (bw-uczr.13). */
 export const BEAD_NODE_W = CARD_W;
 export const BEAD_NODE_H = CARD_H;
-// Kept in dispatchGraphModel.ts so depGraph.tsx can place the header without importing this elkjs chunk.
-export { GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y };
+// Kept in dispatchGraphModel.ts so the webview can place the header without importing this elkjs chunk. The epic
+// header control is the epics-level box (EPIC_NODE_W x EPIC_NODE_H), so GROUP_HEAD_H follows its height (bw-tzap.6).
+export { EPIC_NODE_H, EPIC_NODE_W, EPIC_TITLE_LINE_H, GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y };
 const GROUP_PAD_TOP = GROUP_HEAD_Y + GROUP_HEAD_H + 14 * GRAPH_SCALE;
 
 const LAYERED = {
@@ -151,15 +143,15 @@ export const ROW_GRID_COLS = 4;
 /** A column gap inside a row, also between two grid beads. */
 const ROW_COLUMN_GAP = COLUMN_GAP;
 
-// The top padding reserves the group's header (the Graph view's lane head, bw-uczr.15) above its beads.
+// The top padding reserves the group's header (the epic header control, bw-tzap.6) above its beads.
 const GROUP_OPTIONS = {
   'elk.padding': `[top=${GROUP_PAD_TOP},left=${GROUP_HEAD_X},bottom=${s(10)},right=${GROUP_HEAD_X}]`,
   'elk.spacing.nodeNode': s(8),
   'elk.layered.spacing.nodeNodeBetweenLayers': String(COLUMN_GAP),
 } as const;
 
-/** The narrowest a group's box may be so its measured header fits inside it, insets included (bw-uczr.15). */
-const minGroupWidth = (grp: LayoutGroup): number => (grp.headWidth !== undefined ? Math.ceil(grp.headWidth) + 2 * GROUP_HEAD_X : 0);
+/** The narrowest a group's box may be so its header (the fixed-size epic header control, bw-tzap.6) fits inside it, insets included. */
+const MIN_GROUP_W = EPIC_NODE_W + 2 * GROUP_HEAD_X;
 
 const beadNodes = (list: readonly LayoutBead[]) => list.map((b) => ({ id: b.id, width: BEAD_NODE_W, height: BEAD_NODE_H }));
 
@@ -295,7 +287,7 @@ export async function layoutEpicParts<E extends LayoutEdge>(groups: readonly Lay
         column,
       );
       const part = placeRowGrid(axis, list.filter((b) => !linked.has(b.id)));
-      const w = Math.max(part.width, minGroupWidth(grp));
+      const w = Math.max(part.width, MIN_GROUP_W);
       return {
         width: w + 2 * p,
         height: part.height + 2 * p,
@@ -508,7 +500,7 @@ async function layoutLoneGroup<E extends LayoutEdge>(grp: LayoutGroup, list: rea
   const p = CLUSTER_PAD;
   // The group is ELK's root graph here, which a minimum node size does not reach: widen the box to its header
   // after layout instead. The beads keep their places from the left edge.
-  const w = Math.max(Math.round(g.width!), minGroupWidth(grp));
+  const w = Math.max(Math.round(g.width!), MIN_GROUP_W);
   return {
     width: w + 2 * p,
     height: Math.round(g.height! + 2 * p),
@@ -540,7 +532,7 @@ function layoutStackedBand<E extends LayoutEdge>(
   const columns = Math.max(0, ...[...own.values()].flat().map((b) => col(b.id))) + 1;
   const colLeft = (c: number): number => GROUP_HEAD_X + c * (BEAD_NODE_W + COLUMN_GAP);
   const innerW = GROUP_HEAD_X + colLeft(columns - 1) + BEAD_NODE_W - GROUP_HEAD_X + GROUP_HEAD_X - GROUP_HEAD_X;
-  const boxW = Math.max(innerW + GROUP_HEAD_X - GROUP_HEAD_X, ...clusterGroups.map(minGroupWidth));
+  const boxW = Math.max(innerW + GROUP_HEAD_X - GROUP_HEAD_X, MIN_GROUP_W);
   const rowGap = 8 * GRAPH_SCALE;
   const p = CLUSTER_PAD;
 

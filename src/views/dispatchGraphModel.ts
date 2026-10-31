@@ -266,9 +266,16 @@ export const CARD_W = 208 * GRAPH_SCALE;
 export const CARD_H = 66 * GRAPH_SCALE;
 /** Where a Dependencies-view beads-level group's header (this view's lane head, bw-uczr.15) sits inside its box,
  * and the height `dependencyLayout.ts`'s `layoutBeads` reserves for it above the beads. */
+/** The epic box's title line height, as depGraph.css's `.dep-box-title` sets it. The title is one ellipsised line
+ * (bw-tzap.5), so the box is this much shorter than the 96px it had when the title could wrap to two. */
+export const EPIC_TITLE_LINE_H = 18;
+/** The epic header control's fixed size (bw-tzap.5, docs/design/dependency-graph.md's A.1 sketch): the Dependencies
+ * epics-level box, and since bw-tzap.6 the header of each group at the beads level and of each Graph lane. */
+export const EPIC_NODE_W = 460;
+export const EPIC_NODE_H = 96 - EPIC_TITLE_LINE_H;
 export const GROUP_HEAD_X = 10 * GRAPH_SCALE;
 export const GROUP_HEAD_Y = 8 * GRAPH_SCALE;
-export const GROUP_HEAD_H = 12 * GRAPH_SCALE;
+export const GROUP_HEAD_H = EPIC_NODE_H;
 /** One epic's box on the Graph view's canvas (bw-pter): the lane's id and title, for its header. */
 export interface GraphLayoutGroup {
   id: string;
@@ -663,6 +670,8 @@ export interface LaneHeadFacts {
   open: number;
   done: number;
   deferred: number;
+  /** The longest chain of open blockers (`DispatchItem.steps`) among the group's own open items. */
+  steps: number;
 }
 
 /** A lane's head facts from its epic (unset for No epic / Other), its own open items and, with no epic,
@@ -673,6 +682,7 @@ export function laneHeadOf(epic: { id: string; priority: number; done: number } 
     open: own.length,
     done: epic ? epic.done : closedCount,
     deferred: own.filter((i) => i.state === 'deferred').length,
+    steps: own.reduce((most, i) => Math.max(most, i.steps), 0),
   };
 }
 
