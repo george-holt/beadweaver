@@ -193,7 +193,8 @@ function main() {
       );
       workspaceMsg =
         `\nWorkspace (${created.action}): ${created.worktreePath} (branch ${created.branch}). ` +
-        'Do all implementation work there, not in the main checkout.';
+        'Do all implementation work there, not in the main checkout.' +
+        (created.startNote ? `\nBase: ${created.startNote}.` : '');
     } else {
       // Lazy default: no worktree/branch yet. Record the repo root so
       // bd-claim-guard.js can create the workspace transparently the moment

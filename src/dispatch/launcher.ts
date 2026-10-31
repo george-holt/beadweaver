@@ -64,6 +64,8 @@ export interface BeadWorkspace {
   path: string;
   /** What this `ensure` call created; absent or false means it was already there and is not this launch's to remove. */
   created?: { branch: boolean; worktree: boolean };
+  /** Why the new branch was not cut from a fresh origin tip (fetch failed, local main ahead), or which tip it was cut from when local lagged (bw-vftd). */
+  startNote?: string;
 }
 export interface BeadWorkspaces {
   /** Create `bead/<id>` and `.beads/worktrees/<id>`, or reuse them if they exist. */

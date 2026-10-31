@@ -92,6 +92,35 @@ export function gitBeadWorkspaces(repoRoot: string): BeadWorkspaces {
   const exists = async (ref: string) => (await run(repoRoot, ['rev-parse', '--verify', '--quiet', ref])).code === 0;
   const hasOrigin = async () => (await run(repoRoot, ['remote', 'get-url', 'origin'])).code === 0;
 
+  /**
+   * bw-vftd: where a NEW bead branch is cut from. Local main lags origin whenever the merge queue's post-push
+   * `merge --ff-only` is refused (mergeGit.ts, bw-upxw), so with an origin fetch the base branch and cut from the
+   * fetched tip. Falls back to the local base, with a `note` saying why, when the fetch fails or local carries commits
+   * origin lacks. No origin: local, no note. Mirrors kit/hooks/lib/git-workspace.js resolveStartPoint.
+   */
+  const startPoint = async (): Promise<{ ref: string; note?: string }> => {
+    const base = (await exists('refs/heads/master')) ? 'master' : 'main';
+    if (!(await hasOrigin())) {
+      return { ref: base };
+    }
+    const tracking = `refs/remotes/origin/${base}`;
+    const fetched = await run(repoRoot, ['fetch', '--quiet', 'origin', `refs/heads/${base}:${tracking}`]);
+    if (fetched.code !== 0) {
+      const why = fetched.stderr.trim().split(/\r?\n/)[0] || `exit ${fetched.code}`;
+      return { ref: base, note: `could not fetch origin ${base} (${why}); cut from local ${base}, which may lag origin` };
+    }
+    const tip = await git(repoRoot, ['rev-parse', '--verify', `${tracking}^{commit}`]);
+    const localTip = await git(repoRoot, ['rev-parse', '--verify', `refs/heads/${base}^{commit}`]);
+    if (tip === localTip) {
+      return { ref: base };
+    }
+    if ((await run(repoRoot, ['merge-base', '--is-ancestor', localTip, tip])).code !== 0) {
+      return { ref: base, note: `local ${base} has commits origin/${base} lacks; cut from local ${base}` };
+    }
+    const behind = await git(repoRoot, ['rev-list', '--count', `${localTip}..${tip}`]);
+    return { ref: tip, note: `cut from origin/${base} (${tip.slice(0, 8)}); local ${base} was ${behind} commit(s) behind` };
+  };
+
   return {
     async ensure(id): Promise<BeadWorkspace> {
       const branch = `bead/${id}`;
@@ -117,10 +146,10 @@ export function gitBeadWorkspaces(repoRoot: string): BeadWorkspaces {
         await pinWorktreeStore(repoRoot, wt);
         return { branch, path: wt, created: { branch: false, worktree: true } };
       }
-      const base = (await exists('refs/heads/master')) ? 'master' : 'main';
-      await git(repoRoot, ['worktree', 'add', '-b', branch, wt, base]);
+      const start = await startPoint();
+      await git(repoRoot, ['worktree', 'add', '-b', branch, wt, start.ref]);
       await pinWorktreeStore(repoRoot, wt);
-      return { branch, path: wt, created: { branch: true, worktree: true } };
+      return { branch, path: wt, created: { branch: true, worktree: true }, ...(start.note ? { startNote: start.note } : {}) };
     },
 
     async discard(w) {

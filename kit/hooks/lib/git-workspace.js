@@ -187,6 +187,44 @@ function resolveBaseRef(repoRoot) {
   return git(['-C', repoRoot, 'rev-parse', '--abbrev-ref', 'HEAD']).trim();
 }
 
+/*
+ * bw-vftd: where a NEW bead branch is cut from. Local main lags origin whenever the merge queue's post-push
+ * `merge --ff-only` in the main checkout is refused, and the lag is sticky, so a branch cut from local main starts
+ * dozens of commits behind. When the repo has an origin, fetch its base branch and cut from the fetched tip
+ * (a sha, so a concurrent fetch cannot move it). Falls back to the local base, with a `note` saying why, when the
+ * fetch fails, or when local carries commits origin lacks (cutting from origin would drop them). No origin: local,
+ * no note. Mirrors src/dispatch/beadWorkspaces.ts startPoint. Returns { ref, note }.
+ */
+function resolveStartPoint(repoRoot) {
+  const base = resolveBaseRef(repoRoot);
+  const local = { ref: base, note: null };
+  try {
+    git(['-C', repoRoot, 'remote', 'get-url', 'origin']);
+  } catch {
+    return local;
+  }
+  const tracking = `refs/remotes/origin/${base}`;
+  try {
+    git(['-C', repoRoot, 'fetch', '--quiet', 'origin', `refs/heads/${base}:${tracking}`], {
+      timeout: 60000,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    });
+  } catch (e) {
+    const why = String((e.stderr || e.message || '')).trim().split(/\r?\n/)[0];
+    return { ref: base, note: `could not fetch origin ${base} (${why}); cut from local ${base}, which may lag origin` };
+  }
+  const tip = git(['-C', repoRoot, 'rev-parse', '--verify', `${tracking}^{commit}`]).trim();
+  const localTip = git(['-C', repoRoot, 'rev-parse', '--verify', `refs/heads/${base}^{commit}`]).trim();
+  if (tip === localTip) return local;
+  try {
+    git(['-C', repoRoot, 'merge-base', '--is-ancestor', localTip, tip]);
+  } catch {
+    return { ref: base, note: `local ${base} has commits origin/${base} lacks; cut from local ${base}` };
+  }
+  const behind = git(['-C', repoRoot, 'rev-list', '--count', `${localTip}..${tip}`]).trim();
+  return { ref: tip, note: `cut from origin/${base} (${tip.slice(0, 8)}); local ${base} was ${behind} commit(s) behind` };
+}
+
 function branchExists(repoRoot, branch) {
   try {
     git(['-C', repoRoot, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
@@ -343,10 +381,10 @@ function createWorkspace(loc) {
     pinWorktreeStore(loc);
     return { ...loc, exists: true, action: 'reattached' };
   }
-  const baseRef = resolveBaseRef(loc.repoRoot);
-  git(['-C', loc.repoRoot, 'worktree', 'add', '-b', loc.branch, loc.worktreePath, baseRef]);
+  const start = resolveStartPoint(loc.repoRoot);
+  git(['-C', loc.repoRoot, 'worktree', 'add', '-b', loc.branch, loc.worktreePath, start.ref]);
   pinWorktreeStore(loc);
-  return { ...loc, exists: true, action: 'created' };
+  return { ...loc, exists: true, action: 'created', startNote: start.note };
 }
 
 /*
@@ -851,6 +889,7 @@ module.exports = {
   workspacesMetadataArgs,
   resolveMainRepoRoot,
   resolveBaseRef,
+  resolveStartPoint,
   resolveIntegrationBranch,
   branchExists,
   listWorktrees,
