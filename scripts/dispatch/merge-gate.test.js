@@ -250,3 +250,61 @@ test('the gate loaded from the plugin denies git push main', () => {
   assert.strictEqual(denied.hookSpecificOutput.permissionDecision, 'deny');
   assert.match(denied.hookSpecificOutput.permissionDecisionReason, /merge queue/);
 });
+
+// bw-zfhd: main()'s per-bead loop (bd show -> queueOnlyReason -> decide -> deny JSON), end to end. The bd under test is a
+// stub script BW_HANDOFF_BD points handoff.js's bd() at: it prints $BW_STUB_BEAD as `bd show --json` would, or fails.
+function runGateWithStubBd(command, { bead, stubFails = false, stubOutput } = {}) {
+  const { spawnSync } = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-merge-gate-stub-'));
+  try {
+    const stub = path.join(dir, 'bd.js');
+    fs.writeFileSync(stub, 'if (process.env.BW_STUB_FAIL) { process.stderr.write("stub bd: store unreachable"); process.exit(1); }\n' +
+      'process.stdout.write(process.env.BW_STUB_OUT);\n');
+    return spawnSync(process.execPath, [require.resolve('./merge-gate.js')], {
+      input: JSON.stringify({ tool_input: { command } }),
+      env: {
+        ...process.env, BW_QUEUE_ONLY: '1', BW_HANDOFF_BD: stub,
+        BW_STUB_FAIL: stubFails ? '1' : '', BW_STUB_OUT: stubOutput !== undefined ? stubOutput : JSON.stringify([bead]),
+      },
+      encoding: 'utf8',
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('the hook process denies bd close of a bead with a branch and work beyond main (queue-only-close-branch), and allows one without a branch', () => {
+  const branch = 'bead/bw-abcd';
+  const repo = makeRepoWithWorktree(branch);
+  try {
+    fs.writeFileSync(path.join(repo.worktreePath, 'work.txt'), 'done');
+    git(['add', '.'], repo.worktreePath);
+    git(['commit', '-q', '-m', 'work'], repo.worktreePath);
+    const withBranch = { id: 'bw-abcd', labels: [], metadata: { git_repo_root: repo.repoRoot, git_worktree_path: repo.worktreePath, git_branch: branch } };
+
+    const denied = runGateWithStubBd('bd close bw-abcd --reason=x', { bead: withBranch });
+    const out = JSON.parse(denied.stdout);
+    assert.strictEqual(out.hookSpecificOutput.permissionDecision, 'deny');
+    assert.match(out.hookSpecificOutput.permissionDecisionReason, /\[rule:merge-gate\/queue-only-close-branch kit:/);
+    assert.match(out.hookSpecificOutput.permissionDecisionReason, /bw-abcd has a bead branch/);
+
+    const noBranch = runGateWithStubBd('bd close bw-abcd --reason=x', { bead: { id: 'bw-abcd', labels: [], metadata: {} } });
+    assert.strictEqual(noBranch.status, 0);
+    assert.strictEqual(noBranch.stdout, '');
+  } finally {
+    removeRepoWithWorktree(repo);
+  }
+});
+
+// Pins the documented fail-open (merge-gate.js header: "Every ambiguity allows (unreadable bead, ...)"): when bd show fails or
+// returns nothing, the command is allowed, because a false denial blocks legitimate work with no way round it. The same bead that
+// is denied above is allowed here only because the gate never saw it; bd close in the same cwd needs the same bd, so it fails too.
+test('the hook process allows bd close when bd show fails or returns no bead (fail-open, pinned)', () => {
+  const cmd = 'bd close bw-abcd --reason=x';
+  for (const [name, opts] of [['bd exits non-zero', { stubFails: true }], ['bd prints nothing', { stubOutput: '' }],
+    ['bd prints not-JSON', { stubOutput: 'oops' }], ['bd prints an empty list', { stubOutput: '[]' }]]) {
+    const r = runGateWithStubBd(cmd, opts);
+    assert.strictEqual(r.status, 0, name);
+    assert.strictEqual(r.stdout, '', name);
+  }
+});
