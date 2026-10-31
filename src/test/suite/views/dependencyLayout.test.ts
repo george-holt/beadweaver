@@ -298,6 +298,34 @@ suite('epic boxes stack top to bottom (bw-zmze)', () => {
 
 });
 
+suite('a bead with no blockers sits one column before its earliest dependent (bw-rbdp)', () => {
+  // bw-mysd's shape: m2 blocks m3, m4, m6 and m7; those three and m5 (no blockers) block m7.
+  const groups: LayoutGroup[] = [{ id: 'e', title: 'Epic e' }];
+  const beads: LayoutBead[] = ['m2', 'm3', 'm4', 'm5', 'm6', 'm7'].map((id) => ({ id, epic: 'e' }));
+  const edges: LayoutEdge[] = [
+    ...['m3', 'm4', 'm6', 'm7'].map((to) => ({ from: 'm2', to })),
+    ...['m3', 'm4', 'm5', 'm6'].map((from) => ({ from, to: 'm7' })),
+  ];
+
+  test('layoutEpicParts (Graph view): m5 shares the middle column, every other bead keeps its depth', async () => {
+    const l = await layoutEpicParts(groups, beads, edges);
+    const x = (id: string) => l.nodes.find((n) => n.id === id)!.x;
+    assert.strictEqual(x('m5'), x('m3'), `m5 (x=${x('m5')}) is not in m3's column (x=${x('m3')})`);
+    assert.ok(x('m2') < x('m3') && x('m3') === x('m4') && x('m4') === x('m6') && x('m6') < x('m7'), 'm2 | m3 m4 m6 | m7');
+    for (const e of edges) assert.ok(x(e.from) < x(e.to), `${e.from} is not left of ${e.to}`);
+  });
+
+  test('layoutBeads (a group across epics): a source in one epic sits just before its dependent in another', async () => {
+    const gs: LayoutGroup[] = [{ id: 'e0', title: 'Epic 0' }, { id: 'e1', title: 'Epic 1' }];
+    const bs: LayoutBead[] = [{ id: 's', epic: 'e0' }, ...['a1', 'a2', 'a3'].map((id) => ({ id, epic: 'e1' }))];
+    const es: LayoutEdge[] = [{ from: 'a1', to: 'a2' }, { from: 'a2', to: 'a3' }, { from: 's', to: 'a3' }];
+    const l = await layoutBeads(gs, bs, es, 1600);
+    const x = (id: string) => l.nodes.find((n) => n.id === id)!.x;
+    assert.strictEqual(x('s'), x('a2'), `s (x=${x('s')}) is not in a2's column (x=${x('a2')})`);
+    assert.ok(x('a1') < x('a2') && x('a2') < x('a3'), 'a1 | a2 | a3');
+  });
+});
+
 /** Whether two ids are joined by `edges`, as a Map from each id to a component number. */
 function components(ids: readonly string[], edges: readonly { from: string; to: string }[]): Map<string, number> {
   const up = new Map(ids.map((id) => [id, id]));

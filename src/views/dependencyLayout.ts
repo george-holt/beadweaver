@@ -392,8 +392,20 @@ export async function layoutGraphView<E extends LayoutEdge>(groups: readonly Lay
   };
 }
 
-/** Each node's depth along `edges`: 0 with no blocker in them, else one more than its deepest blocker's. */
+/**
+ * Each node's column along `edges`: one more than its deepest blocker's, and with no blocker one before its
+ * earliest dependent (bw-rbdp) -- at 0 such a bead's line skipped every column between, and on bw-mysd ran round
+ * the whole middle column.
+ */
 function longestPath(edges: readonly LayoutEdge[]): Map<string, number> {
+  const depth = depthOf(edges);
+  const earliest = new Map<string, number>();
+  for (const e of edges) earliest.set(e.from, Math.min(earliest.get(e.from) ?? Infinity, depth.get(e.to)!));
+  return new Map([...depth].map(([id, d]) => [id, d === 0 && earliest.has(id) ? earliest.get(id)! - 1 : d]));
+}
+
+/** Each node's depth along `edges`: 0 with no blocker in them, else one more than its deepest blocker's. */
+function depthOf(edges: readonly LayoutEdge[]): Map<string, number> {
   const preds = new Map<string, string[]>();
   for (const e of edges) preds.set(e.to, [...(preds.get(e.to) ?? []), e.from]);
   const depth = new Map<string, number>();

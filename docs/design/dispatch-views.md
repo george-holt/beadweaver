@@ -787,7 +787,9 @@ word already say what state a bead is in. Instead:
   width.
 - **Two parts per epic.** The beads with a dependency (to or from any bead, other epics' included) come first, laid out
   **exactly as the Dependencies view's "Own epic" rows lay them out** (`layoutRowAxis`: one flat ELK run, each bead
-  pinned to its depth among the dependencies inside its epic, a blocker always left of what waits on it); every other
+  pinned to its depth among the dependencies inside its epic, a blocker always left of what waits on it -- except
+  that a bead with no blocker sits one column before its earliest dependent, not in column 0, so its line never skips
+  a column (bw-rbdp: on bw-mysd such a line ran round the whole middle column and drew a false box); every other
   bead wraps after them in a grid four wide (`placeRowGrid`). Within each part the cards keep the lanes model's order
   (Ready, In flight, Next, Later, Needs planning, then done with Show done).
 - **Long chains fold, as in the Dependencies view** (`foldChains`, bw-uczr.6): a run of 4+ beads, each the sole
@@ -2184,7 +2186,8 @@ packing and bw-uczr.18/.19's modes).** `layoutBeads(groups, beads, edges, viewpo
 
 A group inside one epic is laid out by ELK as a flat graph. **A group across epics stacks its epic boxes top to bottom,
 one per row, never side by side** (human, 2026-10-30: "epics must be on a new row"): `layoutStackedBand` puts a bead in
-the column of its depth along every line of the group, other epics' included, and a column sits at one x in every
+the column of its depth along every line of the group, other epics' included (a bead with no blocker one before its
+earliest dependent, bw-rbdp), and a column sits at one x in every
 box, so a blocker is still left of what waits on it; ELK is not used for these, since under `INCLUDE_CHILDREN` it
 lays the epics out in layers side by side. Lines between epics are routed over the finished layout by
 `routeCrossEdges` (the Graph view's router). `routeEpicEdges` is given `epic@band` as the group so each box of a split
