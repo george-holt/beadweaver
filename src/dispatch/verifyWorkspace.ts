@@ -572,6 +572,8 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
   /** The base `make` actually rebased onto: origin's freshly fetched tip when the repo has one, else local
    * `mainRef` (bw-vwgq.1) -- read by `root`'s error message and `base` so they agree with what the checkout holds. */
   let rebasedOnto: string | undefined;
+  /** The tree of the rebased checkout the checks ran in (bw-fpmn); kept after `dispose`, for `checkLanded`. */
+  let verifiedTree: string | undefined;
 
   /** Appends one rerun command's header, output, exit code and timing to this run's log (bw-fgum); opens the
    * file (one per run, under the bead's log dir) on first use. A no-op without `options.beadId`. Best-effort:
@@ -620,6 +622,7 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       }
       return { ok: false, conflicts };
     }
+    verifiedTree = (await git(dir, ['rev-parse', 'HEAD^{tree}'])).trim();
     // The fresh checkout has no dependencies (bw-udye). In order: link the bead worktree's node_modules if it
     // matches the checkout's own lockfile (now rebased onto main), else the main checkout's, else `npm ci` into
     // the checkout itself when the repo has a lockfile (bw-ayun: a candidate that does not match the lockfile is
@@ -662,6 +665,16 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
     async dependencyRepair() {
       await prepare();
       return depsRepair;
+    },
+
+    async checkLanded(commit) {
+      if (verifiedTree === undefined) {
+        return { ok: false, detail: 'no rebased tree was verified for this bead, so the landed commit cannot be compared with one' };
+      }
+      const landed = (await git(worktree, ['rev-parse', `${commit}^{tree}`])).trim();
+      return landed === verifiedTree
+        ? { ok: true }
+        : { ok: false, detail: `its tree ${landed} is not the verified rebased tree ${verifiedTree} (main moved after the check, or the squash merged differently from the rebase)` };
     },
 
     async dispose() {

@@ -67,6 +67,14 @@ export interface VerifyWorkspace {
    * caller treats as "no signal", never as "nothing is failing".
    */
   failingTests?(): Promise<string[] | undefined>;
+  /**
+   * Post-land check (bw-fpmn): is the landed squash `commit` exactly what was verified? `ok: true` only when its tree
+   * equals the tree of the rebased checkout the last `prepare` made (the one the rerun ran in). Anything else --
+   * main moved between that verify and the land, the squash merged differently from the rebase, or nothing was ever
+   * prepared -- is `ok: false` with why: the landed commit was not tested as landed. Readable after `dispose`.
+   * Absent: the workspace cannot say, and the queue does not check.
+   */
+  checkLanded?(commit: string): Promise<{ ok: true } | { ok: false; detail: string }>;
 }
 
 export interface VerifyOptions {

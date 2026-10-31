@@ -529,6 +529,14 @@ export class MergeQueue {
     if (!(await git.isOnMain(landing.commit))) {
       throw new Error(`${id}: squash commit ${landing.commit} is not on main after landing; branch and worktree kept`);
     }
+    // bw-fpmn: the squash itself was never built or tested, only the rebased tree the re-verify ran in. It is already
+    // pushed, so a mismatch cannot be undone here: the bead is parked (merged_commit stays stamped, so nothing is
+    // squashed twice) for the human, rather than closed and promoted on an untested commit.
+    const checked = await ws.checkLanded?.(landing.commit);
+    if (checked && !checked.ok) {
+      await this.deps.events?.record(id, { kind: 'step', step: 'verify-landed', edge: 'ended', outcome: 'failed', detail: boundReason(checked.detail) });
+      return this.stuck(issue, `${id}: squash commit ${landing.commit} is on main but was not verified as landed: ${checked.detail}. Nothing was reverted; check main, then Retry to close the bead.`);
+    }
     return this.finish(issue, landing.commit, landing.warning);
   }
 

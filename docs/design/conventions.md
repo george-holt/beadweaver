@@ -1718,6 +1718,19 @@ the extension would show that right after the toast saying it merged ([decision]
    fast-forward. The bead is then closed ("Merged to main in <sha> by the merge queue (squash)") and
    `dispatch-merging` removed.
 
+   **Verify the landed commit (bw-fpmn).** Between the reachability check and the close, the queue asks the
+   workspace `checkLanded(squash)`: is the squash's tree exactly the tree of the rebased checkout the re-verify ran
+   in (`gitVerifyWorkspace` records that tree when it prepares, and keeps it after dispose)? The re-verify tests the
+   *rebased* branch, not the squash, and `promote` no longer re-tests (bw-wxax), so otherwise the squash itself would
+   reach `main` untested whenever `main` moved between the re-verify and the land or the squash merged differently
+   from the rebase. Equal trees: the verified result is the landed result, and the bead closes as above. Unequal (or
+   no tree was ever verified): the bead goes Stuck (Needs You) with `merged_commit` kept and the tree mismatch as
+   the reason, a `verify-landed` step ending `failed`, and is not closed. The squash is already pushed, so nothing is
+   reverted here; Retry re-enters through `merged_commit` and closes it once the human has looked. *Why a tree
+   comparison and not a second test run:* it costs one `rev-parse`, where a rerun would double every merge's test
+   time, and it flags exactly the cases where the tested code and the landed code differ; a legitimate `main` move
+   also parks, which is the safe direction. A workspace without `checkLanded` is not checked.
+
    **`merged_commit_before_rewrite` (bw-dcyz).** `main`'s history was rewritten from the root once, on or before
    2026-10-15 (author email moved to the GitHub noreply address; dates kept, hashes quoted in messages rewritten;
    local `main` was reset onto it at 2026-10-15 18:53 -0700). That left 122 closed beads with a `merged_commit`

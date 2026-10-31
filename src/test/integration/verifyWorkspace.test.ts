@@ -337,6 +337,24 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     assert.ok(fs.existsSync(path.join(dir, 'dirty.ts')), 'session worktree was touched');
   });
 
+  test('checkLanded (bw-fpmn): a squash with the verified tree passes, kept after dispose; a commit with another tree, or no prepare at all, does not', async () => {
+    const ws = gitVerifyWorkspace(dir);
+    const before = await ws.checkLanded!('HEAD');
+    assert.strictEqual(before.ok, false, 'nothing prepared yet');
+    assert.deepStrictEqual(await ws.prepare!(), { ok: true });
+    await ws.dispose!();
+    git('checkout', '-q', 'main');
+    git('merge', '--squash', 'bead/bw-x');
+    git('commit', '-q', '-m', 'squash');
+    const squash = git('rev-parse', 'HEAD');
+    assert.deepStrictEqual(await ws.checkLanded!(squash), { ok: true });
+    write('moved-after.ts', 'x\n');
+    commit('main moves after the check');
+    const later = await ws.checkLanded!(git('rev-parse', 'HEAD'));
+    assert.strictEqual(later.ok, false);
+    assert.match(later.ok ? '' : later.detail, /is not the verified rebased tree/);
+  });
+
   test('preparing removes temporary checkouts a dead host left behind, but not recent ones or other directories', async () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-verifyws-tmp-'));
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-verifyws-outside-'));

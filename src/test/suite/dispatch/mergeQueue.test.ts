@@ -1525,6 +1525,34 @@ suite('MergeQueue (in-memory repo)', () => {
     });
 
     suite('landing', () => {
+      test('a landed commit that fails post-land verification parks the bead Stuck, merged_commit kept, not closed (bw-fpmn)', async () => {
+        const { dir: wt } = repo.makeBead('bw-pv', 'pv.txt');
+        const checked: string[] = [];
+        const backend = memoryBackend([bead('bw-pv', wt)]);
+        const queue = new MergeQueue({
+          backend,
+          git: repo.git,
+          workspaceFor: scripted({ checkLanded: async (c) => (checked.push(c), { ok: false, detail: 'its tree abc is not the verified rebased tree def' }) }),
+          commands: PASS,
+        });
+        const out = await queue.process([...backend.all.values()]);
+        assert.strictEqual(out[0].kind, 'stuck', JSON.stringify(out[0]));
+        assert.match((out[0] as { reason: string }).reason, /was not verified as landed: its tree abc is not the verified rebased tree def/);
+        assert.deepStrictEqual(checked, [repo.mainSha()]);
+        const after = backend.all.get('bw-pv') as Issue;
+        assert.strictEqual(after.status, 'in_progress');
+        assert.strictEqual(after.metadata?.[META_MERGED_COMMIT], repo.mainSha());
+      });
+
+      test('a landed commit that passes post-land verification closes the bead as before (bw-fpmn)', async () => {
+        const { dir: wt } = repo.makeBead('bw-pw', 'pw.txt');
+        const backend = memoryBackend([bead('bw-pw', wt)]);
+        const queue = new MergeQueue({ backend, git: repo.git, workspaceFor: scripted({ checkLanded: async () => ({ ok: true }) }), commands: PASS });
+        const out = await queue.process([...backend.all.values()]);
+        assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
+        assert.strictEqual((backend.all.get('bw-pw') as Issue).status, 'closed');
+      });
+
       test('a squash that still conflicts after one rebase gives up: rebased once, Stuck with the land\'s reason', async () => {
         const { dir: wt, branch } = repo.makeBead('bw-l', 'l.txt');
         repo.forceRebaseResolves(branch);
