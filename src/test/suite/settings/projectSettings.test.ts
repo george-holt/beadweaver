@@ -17,14 +17,14 @@ function fixtureVscodeSettings(initial: Record<string, unknown>): string {
 }
 
 suite('project settings (bw-smgt.1)', () => {
-  test('readProjectSettings gives the documented defaults when the file is missing', () => {
+  test('readProjectSettings gives the documented defaults when the file is missing (sessionCap 8: bw-jbnb.7, bw-zeev)', () => {
     assert.deepStrictEqual(readProjectSettings(fixtureHome(), 'anything'), {
       gateCommands: [],
       gatePaths: {},
       allowedCommands: [],
       mergePath: 'queue',
       idPrefix: '',
-      sessionCap: 30,
+      sessionCap: 8,
       intervalCommands: [],
       intervalMinutes: 30,
       shadowTiers: [],

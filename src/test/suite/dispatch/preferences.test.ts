@@ -65,6 +65,12 @@ suite('readPreferences', () => {
     assert.deepStrictEqual(readPreferences(from({ 'dispatch.gateLabels': 'x' })).gateLabels, ['needs-design', 'needs-decision']);
   });
 
+  test("the project settings' sessionCap, when given, is the cap and the sessions pool, whatever lite.maxSessions says (bw-zeev)", () => {
+    const p = readPreferences(from({ 'lite.maxSessions': 3 }), 12);
+    assert.strictEqual(p.cap, 12);
+    assert.deepStrictEqual(p.pools, { sessions: 12 });
+  });
+
   test('dispatch.waitAlertMinutes (bw-hjrn.3): default 120, a configured value is used', () => {
     assert.strictEqual(readPreferences(from({})).waitAlertMinutes, 120);
     assert.strictEqual(readPreferences(from({ 'dispatch.waitAlertMinutes': 45 })).waitAlertMinutes, 45);

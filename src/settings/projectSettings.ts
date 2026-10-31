@@ -42,7 +42,8 @@ export interface ProjectSettings {
 
 export type PostMergeFailure = 'revert' | 'fixForward';
 
-export const DEFAULT_SESSION_CAP = 30;
+// bw-zeev: was 30; matches DEFAULT_MAX_SESSIONS (bw-jbnb.7: claude launches hung for good at 15-25 sessions).
+export const DEFAULT_SESSION_CAP = 8;
 export const DEFAULT_INTERVAL_MINUTES = 30;
 
 export function defaultProjectSettings(): ProjectSettings {

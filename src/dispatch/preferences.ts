@@ -61,10 +61,11 @@ export function readPools(read: SettingReader, cap: number): Readonly<Record<str
 
 const positiveInt = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isInteger(v) && v >= 1 ? v : fallback);
 
-export function readPreferences(read: SettingReader): Preferences {
+/** `sessionCap`: the project settings' cap (src/settings/projectSettings.ts), which wins over `lite.maxSessions` when given (bw-zeev). */
+export function readPreferences(read: SettingReader, sessionCap?: number): Preferences {
   const labels = read('dispatch.gateLabels');
   const location = read('lite.terminalLocation');
-  const cap = positiveInt(read('lite.maxSessions'), DEFAULT_MAX_SESSIONS);
+  const cap = sessionCap ?? positiveInt(read('lite.maxSessions'), DEFAULT_MAX_SESSIONS);
   return {
     rankMode: read('ranking.epicMode') === 'priorityFirst' ? 'priority' : 'epic',
     cap,

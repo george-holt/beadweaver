@@ -122,8 +122,12 @@ function watchBeads(source: SnapshotSource): vscode.Disposable {
 }
 
 /** The `beadweaver.*` settings the dispatcher reads, validated; read fresh each time so a change applies without a restart.
+ * The session cap is the project settings' `sessionCap` (bw-zeev), not `lite.maxSessions`.
  * Plus the project's verify commands, which a Verifying row names while its rerun runs (bw-xncg.5). */
-const prefs = () => ({ ...readPreferences((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), verifyCommands: verifyCommands() });
+const prefs = () => {
+  const project = currentProjectSettings();
+  return { ...readPreferences((key) => vscode.workspace.getConfiguration('beadweaver').get(key), project.sessionCap), verifyCommands: project.gateCommands };
+};
 
 /** `vscode.window` as the session registry's port. */
 const vscodeTerminalWindow: TerminalWindow<vscode.Terminal> = {
