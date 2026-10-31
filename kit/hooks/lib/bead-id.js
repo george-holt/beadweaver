@@ -88,7 +88,12 @@ function verbTokens(tokens) {
 function createOf(tokens) {
   const t = verbTokens(tokens);
   if (t[0] !== 'create' || hasFlag(t, BATCH_FLAGS) || t.some((x) => x === '--help' || x === '-h')) return null;
-  return { id: flagValue(t, '--id'), parent: flagValue(t, '--parent'), type: flagValue(t, '--type') ?? flagValue(t, '-t') };
+  return {
+    id: flagValue(t, '--id'),
+    parent: flagValue(t, '--parent'),
+    type: flagValue(t, '--type') ?? flagValue(t, '-t'),
+    acceptance: flagValue(t, '--acceptance'),
+  };
 }
 
 /* One {id, parent} per plain `bd create` in command; id/parent null when absent. */

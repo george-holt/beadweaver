@@ -57,6 +57,7 @@ const CATALOG = [
   ['create-guard', 'missing-id'],
   ['create-guard', 'invalid-id-format'],
   ['create-guard', 'outcome-type'],
+  ['create-guard', 'missing-acceptance'],
   ['create-guard', 'uncontrolled-creator'],
   ['decisions-guard', 'malformed-config'],
   ['decisions-guard', 'archived-log'],
@@ -233,9 +234,17 @@ function main() {
   record('create-guard: outcome-type', () => {
     const cwd = withIdFormatConfig(initPlainRepo('rid-create-'));
     const reason = denyReason(
-      runGuard('bd-create-guard.js', { tool_name: 'Bash', cwd, tool_input: { command: 'bd create --title=x --id bw-abcd --type outcome' } })
+      runGuard('bd-create-guard.js', { tool_name: 'Bash', cwd, tool_input: { command: 'bd create --title=x --id bw-abcd --acceptance=ok --type outcome' } })
     );
     assertRuleTag(reason, 'create-guard', 'outcome-type');
+  });
+
+  record('create-guard: missing-acceptance', () => {
+    const cwd = withIdFormatConfig(initPlainRepo('rid-create-'));
+    const reason = denyReason(
+      runGuard('bd-create-guard.js', { tool_name: 'Bash', cwd, tool_input: { command: 'bd create --title=x --id bw-abcd' } })
+    );
+    assertRuleTag(reason, 'create-guard', 'missing-acceptance');
   });
 
   record('create-guard: uncontrolled-creator', () => {

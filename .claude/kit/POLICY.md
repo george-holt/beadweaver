@@ -43,6 +43,7 @@ untagged denial.
 | create-guard | missing-id | `bd create` carries no `--id` |
 | create-guard | invalid-id-format | `--id` is not conformant with the `bw-` id spec |
 | create-guard | outcome-type | `--type outcome` (there is no outcome layer above epics) |
+| create-guard | missing-acceptance | `bd create` carries no `--acceptance`, or an empty one (bw-jqjb) |
 | create-guard | uncontrolled-creator | a bypass that mints its own id (`bd q`, `--file`/`--graph`, `mol pour`) |
 | decisions-guard | malformed-config | the repo's kit config's `decisions` section cannot be read |
 | decisions-guard | archived-log | the edit targets a path matching `decisions.archive` |

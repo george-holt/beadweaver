@@ -109,14 +109,45 @@ test('guard denies a nonconformant --id', () => {
 });
 
 test('guard allows a conformant --id, and non-create commands', () => {
-  assert.ok(!denied(runGuard('bd create --title=x --id bw-abcd')));
+  assert.ok(!denied(runGuard('bd create --title=x --id bw-abcd --acceptance=ok')));
   assert.ok(!denied(runGuard('bd show bw-7z1')));
   assert.ok(!denied(runGuard('git status')));
 });
 
 test('guard: --parent without --id is allowed (bd assigns the integer child id); bad --id still denied', () => {
-  assert.ok(!denied(runGuard('bd create --title=x --parent bw-abcd')));
-  assert.ok(denied(runGuard('bd create --title=x --parent bw-abcd --id bw-abcd.x')));
+  assert.ok(!denied(runGuard('bd create --title=x --parent bw-abcd --acceptance=ok')));
+  assert.ok(denied(runGuard('bd create --title=x --parent bw-abcd --id bw-abcd.x --acceptance=ok')));
+});
+
+// bw-jqjb: every bead is born with acceptance criteria.
+test('guard denies bd create with no --acceptance, or an empty one, naming the flag (bw-jqjb)', () => {
+  for (const cmd of [
+    'bd create --title=x --id bw-abcd',
+    'bd create --title=x --parent bw-abcd',
+    'bd create --title=x --id bw-abcd --acceptance=',
+    'bd create --title=x --id bw-abcd --acceptance ""',
+    "bd create --title=x --id bw-abcd --acceptance ''",
+    'bd create --title=x --id bw-abcd --acceptance="  "',
+    'bd create --title=x --id bw-abcd --acceptance',
+    'bd create --title=x --id bw-abcd --design=--acceptance=y',
+  ]) {
+    const o = runGuard(cmd);
+    assert.ok(denied(o), `should deny: ${cmd}`);
+    assert.match(o.hookSpecificOutput.permissionDecisionReason, /--acceptance/);
+  }
+});
+
+test('guard allows both spellings of --acceptance, with --id still required (bw-jqjb)', () => {
+  for (const cmd of [
+    'bd create --title=x --id bw-abcd --acceptance="1. it works"',
+    'bd create --title=x --id bw-abcd --acceptance "1. it works"',
+    "bd create --title=x --id bw-abcd --acceptance '1. it works'",
+    'bd create --title=x --id bw-abcd --acceptance=ok',
+    'bd create --title=x --id "$(node .claude/kit/hooks/bd-id.js)" --acceptance "$AC"',
+  ]) {
+    assert.ok(!denied(runGuard(cmd)), `should allow: ${cmd}`);
+  }
+  assert.ok(denied(runGuard('bd create --title=x --acceptance=ok')), 'acceptance does not replace --id');
 });
 
 test('guard allows bd create --help / -h (mints nothing), but not a create that merely follows a help-like title', () => {
@@ -153,18 +184,18 @@ test('guard leaves the non-minting variants of those same verbs alone: wisp list
 });
 
 test('guard allows --id given as a shell expansion (cannot be checked statically), still denies literal bad ids', () => {
-  assert.ok(!denied(runGuard('bd create --title=x --id "$(node .claude/kit/hooks/bd-id.js)"')));
-  assert.ok(!denied(runGuard('ID=$(node .claude/kit/hooks/bd-id.js); bd create --title=x --id "$ID"')));
-  assert.ok(!denied(runGuard('bd create --title=x --id=$ID')));
-  assert.ok(!denied(runGuard('bd create --title=x --id `node .claude/kit/hooks/bd-id.js`')));
+  assert.ok(!denied(runGuard('bd create --title=x --id "$(node .claude/kit/hooks/bd-id.js)" --acceptance=ok')));
+  assert.ok(!denied(runGuard('ID=$(node .claude/kit/hooks/bd-id.js); bd create --title=x --id "$ID" --acceptance=ok')));
+  assert.ok(!denied(runGuard('bd create --title=x --id=$ID --acceptance=ok')));
+  assert.ok(!denied(runGuard('bd create --title=x --id `node .claude/kit/hooks/bd-id.js` --acceptance=ok')));
   assert.ok(denied(runGuard('bd create --title=x --id bw-ab1d')));
 });
 
 test('guard denies --type outcome (-t or --type, case-insensitive), naming the no-outcome-layer decision (bw-tvqe.13)', () => {
   for (const cmd of [
-    'bd create --title=x --id bw-abcd --type outcome',
-    'bd create --title=x --id=bw-abcd --type=Outcome',
-    'bd create --title=x --id bw-abcd -t OUTCOME',
+    'bd create --title=x --id bw-abcd --type outcome --acceptance=ok',
+    'bd create --title=x --id=bw-abcd --type=Outcome --acceptance=ok',
+    'bd create --title=x --id bw-abcd -t OUTCOME --acceptance=ok',
   ]) {
     const o = runGuard(cmd);
     assert.ok(denied(o), `should deny: ${cmd}`);
@@ -173,9 +204,9 @@ test('guard denies --type outcome (-t or --type, case-insensitive), naming the n
 });
 
 test('guard allows other types with a conformant id', () => {
-  assert.ok(!denied(runGuard('bd create --title=x --id bw-abcd --type task')));
-  assert.ok(!denied(runGuard('bd create --title=x --id bw-abcd --type=epic')));
-  assert.ok(!denied(runGuard('bd create --title=x --id bw-abcd -t bug')));
+  assert.ok(!denied(runGuard('bd create --title=x --id bw-abcd --type task --acceptance=ok')));
+  assert.ok(!denied(runGuard('bd create --title=x --id bw-abcd --type=epic --acceptance=ok')));
+  assert.ok(!denied(runGuard('bd create --title=x --id bw-abcd -t bug --acceptance=ok')));
 });
 
 test('guard enforces only where .claude/kit/config.json sets idFormat bw (bw-dtmc)', () => {

@@ -19,7 +19,8 @@
 {"id":"store.false-heredoc-text","guard":"store","tool":"Bash","input":{"command":"bd create --id bw-abcd --title x --description \"$(cat <<'EOF'\nIt ran cat .beads/metadata.json 2>&1 | head\nand it's > .beads/config.yaml, it said\nEOF\n)\""},"expect":"allow","class":"false:store-heredoc-text"}
 {"id":"store.catch-redirect-after-2>&1","guard":"store","tool":"Bash","input":{"command":"cat x 2>&1 > .beads/metadata.json"},"expect":"deny","class":"catch:store","mustDeny":true}
 {"id":"create.catch-no-id","guard":"create","tool":"Bash","input":{"command":"bd create --title \"x\""},"expect":"deny","class":"catch:create","mustDeny":true}
-{"id":"create.allow-valid-id","guard":"create","tool":"Bash","input":{"command":"bd create --id bw-abcd --title \"x\""},"expect":"allow","class":"baseline:create-valid"}
+{"id":"create.allow-valid-id","guard":"create","tool":"Bash","input":{"command":"bd create --id bw-abcd --title \"x\" --acceptance \"1. ok\""},"expect":"allow","class":"baseline:create-valid"}
+{"id":"create.catch-no-acceptance","guard":"create","tool":"Bash","input":{"command":"bd create --id bw-abcd --title \"x\""},"expect":"deny","class":"catch:create","mustDeny":true}
 {"id":"create.false-cd-scratch","guard":"create","tool":"Bash","input":{"command":"cd <scratch> && bd create --id zz-abcd --title x"},"expect":"allow","class":"false:create-cd-target"}
 {"id":"create.false-quoted-text","guard":"create","tool":"Bash","input":{"command":"echo \"x && bd create --id zz-abcd\""},"expect":"allow","class":"false:create-quoted-text"}
 {"id":"merge-gate.catch-wrapper","guard":"merge-gate","tool":"Bash","input":{"command":"node .claude/kit/hooks/bd-merge.js bw-test"},"env":{"BW_QUEUE_ONLY":"1"},"expect":"deny","class":"catch:merge-gate","mustDeny":true}

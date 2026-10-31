@@ -67,7 +67,7 @@ function bdInvocations(command, toolName, cwd) {
 function violation(tokens) {
   const create = createOf(tokens);
   if (create) {
-    const { id, parent, type } = create;
+    const { id, parent, type, acceptance } = create;
     if (id === null && parent === null) return { message: '`bd create` needs --id <bw-xxxx>.', rule: 'missing-id' };
     // A shell expansion ($ID, $(bd-id.js), `...`) can't be checked statically;
     // the documented usage is exactly `--id "$(node .../bd-id.js)"`.
@@ -76,6 +76,11 @@ function violation(tokens) {
         message: `--id "${id}" is not conformant (bw- + 4 letters from a-z minus o,l,i; child ids end in .<integer>).`,
         rule: 'invalid-id-format',
       };
+    }
+    // bw-jqjb: every bead is born with acceptance criteria. A shell expansion ("$AC") can't be
+    // read statically and counts as present, as for --id.
+    if (acceptance === null || (!/[$`]/.test(acceptance) && acceptance.trim() === '')) {
+      return { message: '`bd create` needs a non-empty --acceptance "<criteria>".', rule: 'missing-acceptance' };
     }
     // No outcome type or outcome layer above epics (docs/decisions.md "No outcome layer; epics end
     // in a demo and close on a human yes"): only built-in Beads types are used.
@@ -113,7 +118,11 @@ function main() {
     hookSpecificOutput: {
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
-      permissionDecisionReason: withRule(`${v.message} Generate an id with: node .claude/kit/hooks/bd-id.js`, GUARD, v.rule),
+      permissionDecisionReason: withRule(
+        v.rule === 'missing-acceptance' ? v.message : `${v.message} Generate an id with: node .claude/kit/hooks/bd-id.js`,
+        GUARD,
+        v.rule,
+      ),
     },
   }));
 }

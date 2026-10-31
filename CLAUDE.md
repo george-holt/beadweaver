@@ -147,7 +147,7 @@ children are the parent id + `.` + an integer (`bw-kdnq.1`), which bd assigns it
 `bd create --parent`. Create a bead with
 `bd create --id "$(node .claude/kit/hooks/bd-id.js)" ...` (source: `kit/hooks/bd-id.js`); the kit's guard
 (`kit/hooks/bd-create-guard.js`, active where `.claude/kit/config.json` sets `"idFormat": "bw"`) denies
-`bd create` without a conformant `--id`, and also `bd q`, `bd create --file/--graph` and `bd mol pour`, which mint ids without
+`bd create` without a conformant `--id`, and without a non-empty `--acceptance "<criteria>"` (every bead is born with acceptance criteria, bw-jqjb), and also `bd q`, `bd create --file/--graph` and `bd mol pour`, which mint ids without
 accepting `--id`. Older ids (`bw-7z1`, `bw-1vx`) are grandfathered.
 
 ## Epics
