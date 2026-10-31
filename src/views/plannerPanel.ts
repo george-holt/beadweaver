@@ -5,6 +5,7 @@ import type { SlingProgressBroadcaster } from '../dispatch/slingProgress';
 import { DispatchView, HostMessage, buildDispatchView } from './dispatchPanelModel';
 import { esc } from './html';
 import { messageFor } from './backendMessages';
+import { PostGate } from './postGate';
 
 export const PLANNER_VIEW_TYPE = 'beadweaver.planner';
 
@@ -30,6 +31,7 @@ export class PlannerPanel {
   /** What the page was last sent: messages from the page are checked against this, never trusted. */
   posted: HostMessage | undefined;
   private ready = false;
+  private readonly gate = new PostGate<HostMessage>();
   private readonly subscription: { dispose(): void };
   private readonly slingSubscription: { dispose(): void } | undefined;
 
@@ -85,10 +87,18 @@ export class PlannerPanel {
       return;
     }
     const { model, error, selectedBeadId, focusEpicId } = this.deps.store;
-    this.posted = model
-      ? { type: 'model', view: buildDispatchView(model, selectedBeadId, focusEpicId) }
-      : { type: 'message', text: error ? messageFor(error) : 'Reading beads…' };
-    void this.panel.webview.postMessage(this.posted);
+    // Only a change is posted, and a failed read keeps the last good model on the page, marked stale (bw-mysd.2).
+    const message = this.gate.next(
+      model ? { type: 'model', view: buildDispatchView(model, selectedBeadId, focusEpicId) } : undefined,
+      error,
+      messageFor,
+      (text) => ({ type: 'message', text }),
+      (good, text) => (good.type === 'model' ? { ...good, stale: text } : good),
+    );
+    if (message) {
+      this.posted = message;
+      void this.panel.webview.postMessage(message);
+    }
   }
 
   /** Public for tests: a webview cannot be driven from the extension host. */
@@ -99,6 +109,7 @@ export class PlannerPanel {
     }
     if (m.type === 'ready') {
       this.ready = true;
+      this.gate.reset();
       this.post();
       return;
     }

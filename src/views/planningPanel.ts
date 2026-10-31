@@ -5,6 +5,7 @@ import { esc } from './html';
 import { HostMessage, SortKey, buildGoalBackView, buildPlanningView } from './planningPanelModel';
 import { PlanningPanelState, PlanningTab, isPlanningTab, restorePlanningState } from './panelState';
 import { ALL_BOARD, BoardFilter, buildBoard, buildSwimlanes } from './planningModel';
+import { PostGate } from './postGate';
 
 export const PLANNING_VIEW_TYPE = 'beadweaver.planning';
 
@@ -29,6 +30,7 @@ export class PlanningPanel {
   /** What the page was last sent: messages from the page are checked against this, never trusted. */
   posted: HostMessage | undefined;
   private ready = false;
+  private readonly gate = new PostGate<HostMessage>();
   private includeClosed = false;
   private sort: SortKey = 'priority';
   private goalBackTarget: string | undefined;
@@ -87,10 +89,18 @@ export class PlanningPanel {
     const slots = model ? Math.max(1, model.ledger.cap) : 1;
     const goalBack = buildGoalBackView(model?.items ?? [], this.goalBackTarget, slots);
     const lanes = buildSwimlanes(model?.epics ?? [], model?.items ?? [], this.deps.store.selectedBeadId);
-    this.posted = planning
-      ? { type: 'model', view: buildPlanningView(planning, this.includeClosed, this.sort, goalBack, buildBoard(planning, model?.items ?? [], this.boardFilter), lanes) }
-      : { type: 'message', text: error ? String(error) : 'Reading beads…' };
-    void this.panel.webview.postMessage(this.posted);
+    // Only a change is posted, and a failed read keeps the last good view on the page, marked stale (bw-mysd.2).
+    const message = this.gate.next(
+      planning ? { type: 'model', view: buildPlanningView(planning, this.includeClosed, this.sort, goalBack, buildBoard(planning, model?.items ?? [], this.boardFilter), lanes) } : undefined,
+      error,
+      String,
+      (text) => ({ type: 'message', text }),
+      (good, text) => (good.type === 'model' ? { ...good, stale: text } : good),
+    );
+    if (message) {
+      this.posted = message;
+      void this.panel.webview.postMessage(message);
+    }
     this.save();
   }
 
@@ -130,6 +140,7 @@ export class PlanningPanel {
     }
     if (m.type === 'ready') {
       this.ready = true;
+      this.gate.reset();
       return this.post();
     }
     if (m.type === 'setIncludeClosed') {

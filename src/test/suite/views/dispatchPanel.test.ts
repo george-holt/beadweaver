@@ -232,6 +232,58 @@ suite('DispatchPanel', () => {
   });
 });
 
+/** Make the store announce a change without changing anything (a `bd` event that touched nothing visible). */
+function fire(store: DispatchStore): void {
+  (store as unknown as { fire(): void }).fire();
+}
+
+/** The store as a failed read leaves it: no model, an error (store.ts: "model unset while failed"). */
+function failRead(store: DispatchStore): void {
+  store.model = undefined;
+  store.planning = undefined;
+  store.error = new Error('bd is gone');
+  fire(store);
+}
+
+suite('cockpit pages post only changes (bw-mysd.2): Dispatch panel', () => {
+  teardown(settle);
+
+  test('two store changes yielding an identical model produce one post', async () => {
+    const { panel, store } = await opened();
+    const first = panel.posted;
+    assert.strictEqual(first?.type, 'model');
+    fire(store);
+    fire(store);
+    assert.strictEqual(panel.posted, first, 'the same message object: nothing was sent again');
+    store.select('bw-noac');
+    assert.notStrictEqual(panel.posted, first, 'a real change still posts');
+  });
+
+  test('a failed read after a good one posts the last model marked stale, never a message', async () => {
+    const { panel, store } = await opened();
+    const good = panel.posted;
+    assert.ok(good?.type === 'model' && good.stale === undefined);
+    failRead(store);
+    assert.ok(panel.posted?.type === 'model', `posted ${panel.posted?.type}`);
+    assert.deepStrictEqual(panel.posted.view, good.view);
+    assert.match(panel.posted.stale ?? '', /./);
+    const stale = panel.posted;
+    fire(store);
+    assert.strictEqual(panel.posted, stale, 'the same failure is not posted twice');
+    // The page may still name beads of the kept view.
+    await panel.handleMessage({ type: 'select', id: 'bw-noac' });
+    assert.strictEqual(store.selectedBeadId, 'bw-noac');
+  });
+
+  test('a recovered read posts the fresh model without the stale mark', async () => {
+    const { panel, store } = await opened();
+    failRead(store);
+    await store.refresh();
+    assert.ok(panel.posted?.type === 'model');
+    assert.strictEqual(panel.posted.stale, undefined);
+  });
+});
+
 suite('DispatchPanel: trace panel verb routing (bw-uczr.8)', () => {
   teardown(settle);
 

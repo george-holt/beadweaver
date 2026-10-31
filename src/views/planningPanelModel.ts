@@ -50,7 +50,7 @@ export interface PlanningView {
 export const NO_LANES: SwimlanesView = { columnLabels: LANE_COLUMN_LABELS, lanes: [], edges: [], ids: [] };
 
 /** `restoreView` (bw-1wr.12) is a one-shot nudge before the first model: the tab the page had before a reload. */
-export type HostMessage = { type: 'model'; view: PlanningView } | { type: 'message'; text: string } | { type: 'restoreView'; tab: PlanningTab };
+export type HostMessage = { type: 'model'; view: PlanningView; stale?: string } | { type: 'message'; text: string } | { type: 'restoreView'; tab: PlanningTab };
 
 const byId = (a: EpicProgressRow, b: EpicProgressRow): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 

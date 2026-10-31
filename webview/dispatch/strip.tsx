@@ -36,6 +36,11 @@ function App() {
       <CapacityMeters meters={capacityMeters} />
       {/* The panel's own low-fuel row (bw-hjrn.9), same words, so a sidebar-only user sees it too. */}
       <CapacityWarningRow warning={capacityWarning} />
+      {message.stale !== undefined && (
+        <p class="note" role="status">
+          Showing the last good read. {message.stale}
+        </p>
+      )}
     </div>
   );
 }

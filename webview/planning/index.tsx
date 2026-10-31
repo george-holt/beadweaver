@@ -74,6 +74,11 @@ function App() {
           onOpen={(id) => vscode.postMessage({ type: 'openBead', id })}
         />
       )}
+      {message.stale !== undefined && (
+        <p class="note" role="status">
+          Showing the last good read. {message.stale}
+        </p>
+      )}
     </div>
   );
 }

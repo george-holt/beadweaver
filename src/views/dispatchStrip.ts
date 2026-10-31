@@ -4,6 +4,7 @@ import { DispatchStore } from '../dispatch/store';
 import { StripHostMessage, buildStripView } from './dispatchStripModel';
 import { esc } from './html';
 import { messageFor } from './backendMessages';
+import { PostGate } from './postGate';
 
 export const DISPATCH_STRIP_VIEW_ID = 'beadweaver.dispatchStrip';
 
@@ -19,6 +20,7 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
   posted: StripHostMessage | undefined;
   private view: vscode.WebviewView | undefined;
   private ready = false;
+  private readonly gate = new PostGate<StripHostMessage>();
   private readonly subscription: { dispose(): void };
 
   constructor(private readonly deps: DispatchStripDeps) {
@@ -56,8 +58,18 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
       return;
     }
     const { model, error } = this.deps.store;
-    this.posted = model ? { type: 'strip', view: buildStripView(model) } : { type: 'message', text: error ? messageFor(error) : 'Reading beads…' };
-    void this.view.webview.postMessage(this.posted);
+    // Only a change is posted, and a failed read keeps the last good counts on the page, marked stale (bw-mysd.2).
+    const message = this.gate.next(
+      model ? { type: 'strip', view: buildStripView(model) } : undefined,
+      error,
+      messageFor,
+      (text) => ({ type: 'message', text }),
+      (good, text) => (good.type === 'strip' ? { ...good, stale: text } : good),
+    );
+    if (message) {
+      this.posted = message;
+      void this.view.webview.postMessage(message);
+    }
   }
 
   /** Public for tests: a webview cannot be driven from the extension host. The strip starts and opens nothing (bw-zqwg, bw-qenv): the page only says `ready`. */
@@ -65,6 +77,7 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
     const type = (message as { type?: unknown } | null | undefined)?.type;
     if (type === 'ready') {
       this.ready = true;
+      this.gate.reset();
       this.post();
     }
   }

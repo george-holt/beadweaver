@@ -80,6 +80,11 @@ function App() {
       <div class="sr-only" role="status" aria-live="polite">
         {announcement}
       </div>
+      {message.stale !== undefined && (
+        <p class="note" role="status">
+          Showing the last good read. {message.stale}
+        </p>
+      )}
       <Planner
         view={view}
         selectedId={view.selected?.id}

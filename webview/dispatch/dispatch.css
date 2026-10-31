@@ -93,6 +93,22 @@ html:has(.dispatch) body {
   display: flex;
   flex-direction: column;
   height: 100%;
+  position: relative;
+}
+
+/* bw-mysd.2: the last read failed and the view below is the last good one. Laid over it, never in the flow, so
+   showing or clearing it moves nothing the user was looking at. */
+.stale-banner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  margin: 0;
+  padding: 4px 10px;
+  background: var(--vscode-inputValidation-warningBackground);
+  border-top: 1px solid var(--vscode-inputValidation-warningBorder);
+  color: var(--vscode-foreground);
 }
 
 .dispatch > header.top,

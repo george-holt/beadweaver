@@ -41,6 +41,24 @@ async function opened(h = harness()) {
   return { ...h, panel };
 }
 
+suite('cockpit pages post only changes (bw-mysd.2): Planner panel', () => {
+  teardown(settle);
+
+  test('an unchanged model is not posted again; a failed read keeps the last model, marked stale', async () => {
+    const { panel, store } = await opened();
+    const first = panel.posted;
+    assert.strictEqual(first?.type, 'model');
+    const fire = () => (store as unknown as { fire(): void }).fire();
+    fire();
+    assert.strictEqual(panel.posted, first);
+    store.model = undefined;
+    store.error = new Error('bd is gone');
+    fire();
+    assert.ok(panel.posted?.type === 'model' && panel.posted.stale !== undefined, `posted ${panel.posted?.type}`);
+    assert.deepStrictEqual(panel.posted.view, first.view);
+  });
+});
+
 suite('PlannerPanel', () => {
   teardown(settle);
 

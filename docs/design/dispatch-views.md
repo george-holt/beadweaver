@@ -1643,6 +1643,25 @@ real built page in a real webview, switching every centre view while the store c
 error behind it reached only a devtools console nobody had open, so the repro was lost without a stack. The root
 cause is still unknown; this makes the next occurrence leave a stack in Output and fail a test.
 
+### Cockpit pages keep your place through a refresh (bw-mysd.2) *(built)*
+
+- **Only a change is posted.** Each panel (Dispatch, Planner, Planning) and the sidebar strip pass what they would
+  send through a `PostGate` (`src/views/postGate.ts`): a message whose JSON equals the last one posted is dropped, so
+  a store change that altered nothing visible re-posts nothing.
+- **A failed read keeps the view.** `DispatchStore` still unsets `model` while a read has failed (`store.ts`); the
+  gate keeps the last good model and posts it with `stale: <why>`, never `{type: 'message'}` (which unmounts every
+  component and loses zoom, expanded chains, level, Peek and scroll). The page shows a `.stale-banner` laid over the
+  view (absolutely positioned, so it moves nothing). With no good model yet, the plain message is still sent.
+  A page that says `ready` again (first load, Reload view) holds nothing, so the gate is reset and it is sent the model.
+- **`probeView` (test seam).** `DispatchPanel.probeView()` posts `{type:'probeView', nonce}`; the page answers
+  `{type:'viewProbe', ...}` (`webview/dispatch/probe.ts`) with the `.page-scroll` and `.tree-viewport` scroll offsets,
+  graph zoom, focused element id / `data-id`, the centre of the visible area in unzoomed content units, and whether
+  the view is stale. The extension-host suite cannot read a webview's DOM, so the graph views' place-keeping is
+  measured through this (`dispatchPage.test.ts`, "Dispatch page: probeView").
+
+**Why:** every `bd` event re-posted the model, and a failed read replaced the page with a message, so a refresh moved
+the user's viewport, focus and half-typed input (epic bw-mysd).
+
 ## 6. Concerns
 
 - **C1 — Built footprint enforcement must come out first.** Today the launcher refuses any bead

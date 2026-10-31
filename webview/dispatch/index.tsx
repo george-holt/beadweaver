@@ -31,6 +31,7 @@ import {
 import { PENDING_FROM_STATES } from '../../src/dispatch/pendingActions';
 import { checkCopies, type ErrorWhere, installErrorReporting, type WebviewErrorMessage } from '../../src/views/webviewErrors';
 import { ErrorBoundary } from './errorBoundary';
+import { probeView } from './probe';
 import './dispatch.css';
 
 declare function acquireVsCodeApi(): { postMessage(message: unknown): void; getState(): unknown; setState(state: unknown): void };
@@ -48,6 +49,8 @@ type RenderMessage = Extract<HostMessage, { type: 'model' | 'message' }>;
 
 function App() {
   const [message, setMessage] = useState<RenderMessage | undefined>();
+  // Whether the model on screen is a stale one (bw-mysd.2), for `probeView`, whose handler is set up once.
+  const staleRef = useRef(false);
   // Pending sling (bw-xuhh): marked the instant a sling control fires, before the host answers; `pending`
   // resolves via the next posted model (see the `model` branch below), never a timer (AC5). `announcement`
   // is the aria-live polite region's text (AC7).
@@ -148,6 +151,11 @@ function App() {
   useEffect(() => {
     const onMessage = (e: MessageEvent<HostMessage>) => {
       const m = e.data;
+      // bw-mysd.2: a test seam, answered from the DOM as it is right now; it changes nothing.
+      if (m.type === 'probeView') {
+        vscode.postMessage(probeView(document, m.nonce, staleRef.current));
+        return;
+      }
       if (m.type === 'restoreView') {
         setTab(m.tab);
         setFilter(m.epicFilter);
@@ -201,6 +209,7 @@ function App() {
         setFailures((f) => pruneToKnownIds(f, new Set(m.view.ids)) as FailureMap);
         setPending((p) => resolvePending(p, m.view.beads, PENDING_FROM_STATES.sling));
       }
+      staleRef.current = m.type === 'model' && m.stale !== undefined;
       setMessage(m);
     };
     window.addEventListener('message', onMessage);
@@ -266,6 +275,11 @@ function App() {
   );
   return (
     <div class="dispatch">
+      {message.stale !== undefined && (
+        <p class="stale-banner" role="status">
+          Showing the last good read. {message.stale}
+        </p>
+      )}
       {/* Pending sling (bw-xuhh AC7): announces "Slinging <id>" then its outcome, for assistive tech. */}
       <div class="sr-only" role="status" aria-live="polite">
         {announcement}

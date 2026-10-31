@@ -491,8 +491,11 @@ export interface DispatchView {
  * card (bw-twjg).
  */
 export type HostMessage =
-  | { type: 'model'; view: DispatchView }
+  // `stale` (bw-mysd.2): the last read failed; `view` is the last good one, kept on screen with this why.
+  | { type: 'model'; view: DispatchView; stale?: string }
   | { type: 'message'; text: string }
+  // bw-mysd.2: a test seam. The page answers with a `viewProbe` (below); nothing else asks.
+  | { type: 'probeView'; nonce: number }
   | { type: 'showGraph' }
   | { type: 'showCentre'; centre: Centre }
   | { type: 'peek'; id: string }
@@ -502,6 +505,27 @@ export type HostMessage =
   | { type: 'restoreView'; tab: DispatchTab; epicFilter: EpicFilter }
   | SlingProgressMessage
   | SlingDoneMessage;
+
+/**
+ * The page's answer to `probeView` (bw-mysd.2): where its viewport is, so a test can tell a refresh left the
+ * user's place alone -- the extension-host suite cannot read a webview's DOM. Offsets are `null` when that
+ * element is not on screen (no graph viewport in the List view, say).
+ */
+export interface ViewProbe {
+  type: 'viewProbe';
+  nonce: number;
+  /** `.page-scroll`'s scroll offsets. */
+  page: { left: number; top: number } | null;
+  /** The graph's own scrolling viewport (`.tree-viewport`). */
+  graph: { left: number; top: number } | null;
+  /** The graph's zoom factor, from the page's zoom control (1 when none). */
+  zoom: number;
+  /** The focused element: its id and `data-id`, when it has them. */
+  focus: { id: string; dataId: string } | null;
+  /** The centre of the visible area of the scrolling viewport, in its content's coordinates. */
+  centre: { x: number; y: number } | null;
+  stale: boolean;
+}
 
 /**
  * Pending sling (bw-xuhh): the launcher's own phase text for a sling in flight, relayed to whichever surface

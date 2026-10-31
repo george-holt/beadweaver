@@ -32,6 +32,25 @@ async function harness() {
   return { store, provider, sent, view };
 }
 
+suite('cockpit pages post only changes (bw-mysd.2): dispatch strip', () => {
+  test('an unchanged model is not posted again; a failed read keeps the last counts, marked stale', async () => {
+    const { store, provider, sent } = await harness();
+    await provider.handleMessage({ type: 'ready' });
+    const first = provider.posted;
+    assert.strictEqual(first?.type, 'strip');
+    const fire = () => (store as unknown as { fire(): void }).fire();
+    fire();
+    fire();
+    assert.strictEqual(sent.length, 1);
+    store.model = undefined;
+    store.error = new Error('bd is gone');
+    fire();
+    assert.strictEqual(sent.length, 2);
+    assert.ok(provider.posted?.type === 'strip' && provider.posted.stale !== undefined, `posted ${provider.posted?.type}`);
+    assert.deepStrictEqual(provider.posted.view, first.view);
+  });
+});
+
 suite('DispatchStripProvider', () => {
   test('its page is a nonce-guarded script from the extension, with no inline script', async () => {
     const { view } = await harness();

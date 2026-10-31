@@ -3,7 +3,8 @@ import * as vscode from 'vscode';
 import { DispatchStore } from '../dispatch/store';
 import type { SlingProgressBroadcaster } from '../dispatch/slingProgress';
 import type { AskSource } from './dispatchTrees';
-import { DispatchView, HostMessage, SpotlightRequest, buildDispatchView } from './dispatchPanelModel';
+import { DispatchView, HostMessage, SpotlightRequest, ViewProbe, buildDispatchView } from './dispatchPanelModel';
+import { PostGate } from './postGate';
 import { esc } from './html';
 import { messageFor } from './backendMessages';
 import { buildNowView, neighbourhoodIds, nowNeighbourhood } from './nowModel';
@@ -52,6 +53,11 @@ export class DispatchPanel {
   /** What the page was last sent: messages from the page are checked against this, never trusted. */
   posted: HostMessage | undefined;
   private ready = false;
+  private readonly gate = new PostGate<HostMessage>();
+  /** The view of the last model (fresh or stale) sent: what a message from the page is checked against. */
+  private postedView: DispatchView | undefined;
+  private probeNonce = 0;
+  private readonly probes = new Map<number, (probe: ViewProbe) => void>();
   /** Nudges asked for before the page was listening, sent in order once it is (after the model). */
   private pending: HostMessage[] = [];
   private readonly subscription: { dispose(): void };
@@ -165,19 +171,43 @@ export class DispatchPanel {
       this.restore(this.deps.store.model);
     }
     const { model, error, selectedBeadId, focusEpicId } = this.deps.store;
-    if (!model) {
-      this.send({ type: 'message', text: error ? messageFor(error) : 'Reading beads…' });
-      return;
+    let fresh: HostMessage | undefined;
+    if (model) {
+      // Show in graph (bw-vkgh.3): the scope is re-read from each model, so it follows the bead's one hop as
+      // it changes; once the bead is no longer open there is nothing to scope to, and the Graph shows every bead.
+      const hop = this.graphScopeId !== undefined ? nowNeighbourhood(model, this.graphScopeId) : undefined;
+      if (!hop) {
+        this.graphScopeId = undefined;
+      }
+      const graphScope = hop ? { id: hop.id, ids: neighbourhoodIds(hop) } : undefined;
+      fresh = { type: 'model', view: buildDispatchView(model, selectedBeadId, focusEpicId, Date.now(), buildNowView(model, this.lastLookAt, selectedBeadId, this.deps.asks?.pending()), graphScope) };
     }
-    // Show in graph (bw-vkgh.3): the scope is re-read from each model, so it follows the bead's one hop as
-    // it changes; once the bead is no longer open there is nothing to scope to, and the Graph shows every bead.
-    const hop = this.graphScopeId !== undefined ? nowNeighbourhood(model, this.graphScopeId) : undefined;
-    if (!hop) {
-      this.graphScopeId = undefined;
+    // Only a change is posted (bw-mysd.2); a failed read keeps the last good model on the page, marked stale.
+    const message = this.gate.next(
+      fresh,
+      error,
+      messageFor,
+      (text) => ({ type: 'message', text }),
+      (good, text) => (good.type === 'model' ? { ...good, stale: text } : good),
+    );
+    if (message) {
+      this.send(message);
     }
-    const graphScope = hop ? { id: hop.id, ids: neighbourhoodIds(hop) } : undefined;
-    this.send({ type: 'model', view: buildDispatchView(model, selectedBeadId, focusEpicId, Date.now(), buildNowView(model, this.lastLookAt, selectedBeadId, this.deps.asks?.pending()), graphScope) });
-    this.save();
+    if (model) {
+      this.save();
+    }
+  }
+
+  /**
+   * Ask the page where its viewport is (bw-mysd.2): the test seam the graph views' place-keeping is measured
+   * through, since the extension-host suite cannot read a webview's DOM. Resolves with the page's answer.
+   */
+  probeView(): Promise<ViewProbe> {
+    const nonce = ++this.probeNonce;
+    return new Promise((resolve) => {
+      this.probes.set(nonce, resolve);
+      void this.panel.webview.postMessage({ type: 'probeView', nonce } satisfies HostMessage);
+    });
   }
 
   /**
@@ -217,6 +247,13 @@ export class DispatchPanel {
   /** What the page was last sent, including a one-shot nudge like `showGraph`. */
   private send(message: HostMessage): void {
     this.posted = message;
+    // A nudge (`showGraph`, `peek`...) follows the model without replacing it, and an unchanged model is no
+    // longer re-posted behind it (bw-mysd.2): the ids the page may name are those of the last model it was sent.
+    if (message.type === 'model') {
+      this.postedView = message.view;
+    } else if (message.type === 'message') {
+      this.postedView = undefined;
+    }
     void this.panel.webview.postMessage(message);
   }
 
@@ -226,8 +263,16 @@ export class DispatchPanel {
     if (!m || typeof m !== 'object') {
       return;
     }
+    if (m.type === 'viewProbe') {
+      const probe = message as ViewProbe;
+      this.probes.get(probe.nonce)?.(probe);
+      this.probes.delete(probe.nonce);
+      return;
+    }
     if (m.type === 'ready') {
       this.ready = true;
+      // A page that says ready holds nothing yet (a first load, or Reload view): send it the model even if unchanged.
+      this.gate.reset();
       this.post();
       for (const message of this.pending.splice(0)) {
         this.send(message);
@@ -251,7 +296,7 @@ export class DispatchPanel {
       this.save();
       return;
     }
-    const view = this.posted?.type === 'model' ? this.posted.view : undefined;
+    const view = this.postedView;
     if (m.type === 'focusEpic') {
       // No id means every epic; an id must be an epic of the model last posted. Either ends a Show in graph scope.
       if (view && (m.id === undefined || (typeof m.id === 'string' && view.epics.some((e) => e.id === m.id)))) {

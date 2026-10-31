@@ -28,9 +28,17 @@ async function until(what: string, read: () => boolean, timeoutMs = 30000): Prom
 
 function harness() {
   let issues: Issue[] = syntheticIssues();
+  let failing = false;
   const listeners: Array<() => void> = [];
   const store = new DispatchStore(
-    { get: async () => issues, onDidChange: (cb) => (listeners.push(cb), { dispose: () => undefined }) },
+    {
+      get: async () => {
+        if (failing) {
+          throw new Error('bd is gone');
+        }
+        return issues;
+      },
+      onDidChange: (cb) => (listeners.push(cb), { dispose: () => undefined }) },
     { liveSessions: () => [...LIVE_SESSIONS], onDidChange: () => undefined },
     () => ({ rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 }),
   );
@@ -51,7 +59,10 @@ function harness() {
     listeners.forEach((l) => l());
     await store.refresh();
   };
-  return { store, deps, lines, setIssues, readies: () => readies, countReady: () => readies++ };
+  const failReads = (on: boolean) => {
+    failing = on;
+  };
+  return { store, deps, lines, setIssues, failReads, readies: () => readies, countReady: () => readies++ };
 }
 
 /** The real page, open and past its `ready`. */
@@ -122,5 +133,39 @@ suite('the real Dispatch page reports its errors (bw-eekz)', function () {
     await sleep(500);
     assert.deepStrictEqual(lines, []);
     assert.strictEqual(webviewErrors.count(), 0);
+  });
+});
+
+suite('Dispatch page: probeView (bw-mysd.2)', function () {
+  this.timeout(90000);
+  teardown(async () => {
+    DispatchPanel.current?.panel.dispose();
+    webviewErrors.clear();
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await sleep(50);
+  });
+
+  test('the page answers probeView with its viewport', async () => {
+    const { panel } = await openPage();
+    const probe = await panel.probeView();
+    assert.strictEqual(probe.type, 'viewProbe');
+    assert.ok(probe.page, 'the page pane is on screen');
+    assert.ok(probe.centre, 'a centre is reported');
+    assert.ok(probe.zoom > 0);
+    assert.strictEqual(probe.stale, false);
+  });
+
+  test('a stale post leaves the probed centre and scroll unchanged', async () => {
+    const h = harness();
+    const { panel, store, failReads } = await openPage(h);
+    await sleep(300);
+    const before = await panel.probeView();
+    failReads(true);
+    await store.refresh();
+    await until('a stale post', () => panel.posted?.type === 'model' && panel.posted.stale !== undefined);
+    await sleep(300);
+    const after = await panel.probeView();
+    assert.strictEqual(after.stale, true, 'the page shows the kept view marked stale');
+    assert.deepStrictEqual({ ...after, nonce: 0, stale: false }, { ...before, nonce: 0, stale: false });
   });
 });

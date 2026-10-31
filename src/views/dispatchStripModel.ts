@@ -30,7 +30,7 @@ export interface StripView {
 }
 
 /** Host → strip page. */
-export type StripHostMessage = { type: 'strip'; view: StripView } | { type: 'message'; text: string };
+export type StripHostMessage = { type: 'strip'; view: StripView; stale?: string } | { type: 'message'; text: string };
 
 /** `now` is injectable for tests; the meters' time-left and projection are read at render time, like the panel's. */
 export function buildStripView(model: DispatchModel, now: number = Date.now()): StripView {
