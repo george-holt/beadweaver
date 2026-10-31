@@ -24,6 +24,13 @@ import {
   WaitingReason,
 } from './conventions';
 import { boundReason, type EventSink } from './events';
+import { touchesPaths } from './shadowRuns';
+
+/**
+ * Path filters for gate commands (bw-zgdn): a command named here runs only when the bead's diff touches one of its
+ * paths (prefixes, repo-relative, `!` excludes -- `touchesPaths`); a command not named always runs.
+ */
+export type CommandPaths = Readonly<Record<string, readonly string[]>>;
 
 export type VerifyBackend = Pick<IssueBackend, 'show' | 'relabel' | 'setMetadata' | 'unsetMetadata'>;
 
@@ -80,6 +87,8 @@ export interface VerifyWorkspace {
 export interface VerifyOptions {
   /** The configured build and test commands (`beadweaver.lite.verifyCommands`). */
   commands: readonly string[];
+  /** Per-command path filters (bw-zgdn): a command listed here runs only when the bead changed one of its paths. */
+  commandPaths?: CommandPaths;
   /** Skip the rerun (build/test) check, keeping handoff, acceptance and test-integrity. The batch
    * merge queue (bw-bqxx) uses this to filter beads before running the rerun once for the whole batch. */
   skipRerun?: boolean;
@@ -567,13 +576,24 @@ function describeRun(r: CommandRun, output: string): string {
   return r.exitCode === 0 ? base : `${base}\n${tailOf(output)}`;
 }
 
-async function checkRerun(ws: VerifyWorkspace, commands: readonly string[], now: () => number): Promise<CheckResult> {
-  if (commands.length === 0) {
+async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], now: () => number, commandPaths?: CommandPaths): Promise<CheckResult> {
+  if (configured.length === 0) {
     return {
       name: 'rerun',
       ok: false,
       detail: 'no build/test commands configured (beadweaver.lite.verifyCommands): nothing to rerun, so nothing is verified',
     };
+  }
+  let commands = configured;
+  let skipped: string[] = [];
+  if (commandPaths && configured.some((c) => commandPaths[c])) {
+    const changed = (await ws.changedFiles()).map((f) => f.path);
+    skipped = configured.filter((c) => commandPaths[c] && !touchesPaths(changed, commandPaths[c]));
+    commands = configured.filter((c) => !skipped.includes(c));
+  }
+  const skippedNote = skipped.length > 0 ? `; skipped (no changed path in their tier): ${skipped.map((c) => `\`${c}\``).join(', ')}` : '';
+  if (commands.length === 0) {
+    return { name: 'rerun', ok: true, detail: `no command selected by the changed paths${skippedNote}`, runs: [] };
   }
   const pairs: { run: CommandRun; output: string }[] = [];
   for (const command of commands) {
@@ -593,7 +613,7 @@ async function checkRerun(ws: VerifyWorkspace, commands: readonly string[], now:
   return {
     name: 'rerun',
     ok: failed.length === 0,
-    detail: (failed.length === 0 ? pairs : failed).map((p) => describeRun(p.run, p.output)).join('; '),
+    detail: (failed.length === 0 ? pairs : failed).map((p) => describeRun(p.run, p.output)).join('; ') + skippedNote,
     runs: pairs.map((p) => p.run),
     ...(failingTests ? { failingTests } : {}),
   };
@@ -712,7 +732,7 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
                 // The dependency install failed, not the configured commands: nothing was run to blame on the code.
                 return { name: 'rerun', ok: false, detail: `dependency install failed: ${repair.detail}` };
               }
-              const rerun = await checkRerun(ws, opts.commands, now);
+              const rerun = await checkRerun(ws, opts.commands, now, opts.commandPaths);
               return repair ? { ...rerun, detail: `dependencies repaired (${repair.detail}); ${rerun.detail}` } : rerun;
             }),
           );

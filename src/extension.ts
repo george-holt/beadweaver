@@ -1226,6 +1226,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     get commands() {
       return verifyCommands();
     },
+    // bw-zgdn: a gate command with paths runs in the queue's rerun only when the bead's diff touches them.
+    get commandPaths() {
+      return currentProjectSettings().gatePaths;
+    },
     events,
     // bw-eptd.2: the session stayed alive, hidden, after its handoff; the bead landing is its end.
     closeSession: (id) => terminals.stop(id),

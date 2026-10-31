@@ -88,6 +88,63 @@ suite('MergeQueue end to end (real git, real check command)', function () {
     assert.ok(!fs.existsSync(wt), 'worktree removed');
   });
 
+  test('bw-zgdn AC3: two beads through the real queue -- a docs-only bead runs compile and unit only; one touching kit/ also runs the kit tier', async () => {
+    const origin = path.join(root, 'origin.git');
+    const repo = path.join(root, 'repo');
+    git(root, 'init', '-q', '--bare', '-b', 'main', origin);
+    git(root, 'init', '-q', '-b', 'main', repo);
+    git(repo, 'config', 'user.name', 'T');
+    git(repo, 'config', 'user.email', 't@example.com');
+    git(repo, 'config', 'commit.gpgsign', 'false');
+    git(repo, 'remote', 'add', 'origin', origin);
+    fs.writeFileSync(path.join(repo, 'root'), 'root');
+    git(repo, 'add', 'root');
+    git(repo, 'commit', '-q', '-m', 'add root');
+    git(repo, 'push', '-q', '-u', 'origin', 'main');
+    fs.writeFileSync(path.join(repo, '.git', 'info', 'exclude'), '.beads/\n', { flag: 'a' });
+    const bead = (id: string, file: string): string => {
+      const wt = path.join(repo, '.beads', 'worktrees', id);
+      git(repo, 'worktree', 'add', '-q', '-b', `bead/${id}`, wt, 'main');
+      fs.mkdirSync(path.dirname(path.join(wt, file)), { recursive: true });
+      fs.writeFileSync(path.join(wt, file), id);
+      git(wt, 'add', file);
+      git(wt, 'commit', '-q', '-m', `add ${file}`);
+      git(wt, 'push', '-q', '-u', 'origin', `bead/${id}`);
+      return wt;
+    };
+    const docsWt = bead('bw-docs', 'docs/note.md');
+    const kitWt = bead('bw-kit', 'kit/hook.js');
+
+    // Each command appends "<which bead's checkout>:<tier>" to one log; the kit bead's checkout is the one holding kit/hook.js.
+    const log = path.join(root, 'ran.log').split(path.sep).join('/');
+    const tier = (name: string): string =>
+      `node -e "const fs=require('fs');fs.appendFileSync('${log}',(fs.existsSync('kit/hook.js')?'kit-bead':'docs-bead')+':${name}\\n')"`;
+    const [compile, unit, kit] = [tier('compile'), tier('unit'), tier('kit')];
+
+    const backend = memoryBackend([queuedBead('bw-docs', docsWt), queuedBead('bw-kit', kitWt)]);
+    const queue = new MergeQueue({
+      backend,
+      git: gitQueueGit(repo),
+      workspaceFor: (issue) => gitVerifyWorkspace(String(issue.metadata?.git_worktree_path)),
+      commands: [compile, unit, kit],
+      commandPaths: { [kit]: ['kit/'] },
+    });
+    const out = await queue.process([...backend.all.values()]);
+
+    assert.deepStrictEqual(out.map((o) => o.kind), ['merged', 'merged']);
+    const ran = fs.readFileSync(log.split('/').join(path.sep), 'utf8').trim().split('\n');
+    assert.deepStrictEqual(
+      ran.filter((l) => l.startsWith('docs-bead')),
+      ['docs-bead:compile', 'docs-bead:unit'],
+      'the docs-only bead ran compile and unit, not the kit tier',
+    );
+    assert.deepStrictEqual(
+      ran.filter((l) => l.startsWith('kit-bead')),
+      ['kit-bead:compile', 'kit-bead:unit', 'kit-bead:kit'],
+      'the bead touching kit/ also ran the kit tier',
+    );
+  });
+
   test('bw-hvjk AC1: a push rejected by a racing push to origin is retried (re-fetch, re-squash, re-push) and lands once the race stops', async () => {
     const origin = path.join(root, 'origin.git');
     const repo = path.join(root, 'repo');

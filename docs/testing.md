@@ -914,6 +914,19 @@ processes that periodic sampling misses on Windows; the price is that they inclu
 them. The queue's runs carried no bead id (3 of 122 handed-off beads had any logged run after handoff), so how often the queue bounces a
 bead -- the cost of discovering a failure late -- was not countable.
 
+### Path-conditional gate commands (bw-zgdn)
+
+The project settings file's `gatePaths` (`~/.beadweaver/projects/<name>.json`, next to `gateCommands`) maps a gate
+command to path prefixes: `{ "npm run test:kit": ["kit/"] }`. The merge queue's rerun
+([src/dispatch/verify.ts](../src/dispatch/verify.ts) `checkRerun`, reached through `MergeQueue`'s `commandPaths`) runs such a
+command only when the bead's diff touches one of its paths; a `!`-prefixed path excludes what is under it (the same
+matcher as `shadowTiers`, `touchesPaths`). A command not named in `gatePaths` always runs, so an empty `gatePaths`, the
+default, changes nothing. A docs-only bead then runs compile and unit only; one touching `kit/` also runs the kit tier.
+The rerun's detail names each skipped command, so a green check never hides what did not run. If every configured
+command is path-gated and none is selected, the rerun passes and says so. The first verify at handoff
+(`verifyFinishedSession`) does not filter: it still runs every command, so the session sees the full result before
+the queue re-checks. Tests: `verify.test.ts` "bw-zgdn" (unit), the two-bead run in `mergeQueue.test.ts` (integration).
+
 ### Shadow runs after merge (bw-atnb)
 
 Once the merge queue lands a bead, the heavy tiers whose area its squash commit touches run on a clean checkout of

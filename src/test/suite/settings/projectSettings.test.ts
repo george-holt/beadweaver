@@ -20,6 +20,7 @@ suite('project settings (bw-smgt.1)', () => {
   test('readProjectSettings gives the documented defaults when the file is missing', () => {
     assert.deepStrictEqual(readProjectSettings(fixtureHome(), 'anything'), {
       gateCommands: [],
+      gatePaths: {},
       allowedCommands: [],
       mergePath: 'queue',
       idPrefix: '',
@@ -63,6 +64,15 @@ suite('project settings (bw-smgt.1)', () => {
     assert.deepStrictEqual(readProjectSettings(home, 'p').shadowTiers, [kit]);
   });
 
+  test('gatePaths (bw-zgdn): a command mapped to string paths is kept; anything malformed or empty is dropped', () => {
+    const home = fixtureHome();
+    fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
+    fs.writeFileSync(projectSettingsPath(home, 'p'), JSON.stringify({ gatePaths: { 'npm run test:kit': ['kit/', '!kit/test/'], a: 'kit/', b: [], c: [1] } }));
+    assert.deepStrictEqual(readProjectSettings(home, 'p').gatePaths, { 'npm run test:kit': ['kit/', '!kit/test/'] });
+    fs.writeFileSync(projectSettingsPath(home, 'p'), JSON.stringify({ gatePaths: ['kit/'] }));
+    assert.deepStrictEqual(readProjectSettings(home, 'p').gatePaths, {});
+  });
+
   test('an unreadable or invalid file falls back to the defaults, never throws', () => {
     const home = fixtureHome();
     const name = 'bad';
@@ -77,7 +87,7 @@ suite('project settings (bw-smgt.1)', () => {
   test('AC1: the extension and a future bw CLI, sharing this one reader, get identical values from a fixture home', () => {
     const home = fixtureHome();
     const name = 'demo-project';
-    const settings = { gateCommands: ['npm test'], allowedCommands: ['node x.js'], mergePath: 'pr', idPrefix: 'bw', sessionCap: 7, intervalCommands: ['npm run test:scripts'], intervalMinutes: 15, shadowTiers: [{ tier: 'kit', command: 'npm run test:kit', paths: ['kit/'] }], onPostMergeFailure: 'fixForward' };
+    const settings = { gateCommands: ['npm test'], gatePaths: { 'npm test': ['src/'] }, allowedCommands: ['node x.js'], mergePath: 'pr', idPrefix: 'bw', sessionCap: 7, intervalCommands: ['npm run test:scripts'], intervalMinutes: 15, shadowTiers: [{ tier: 'kit', command: 'npm run test:kit', paths: ['kit/'] }], onPostMergeFailure: 'fixForward' };
     fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
     fs.writeFileSync(projectSettingsPath(home, name), JSON.stringify(settings));
 
@@ -137,6 +147,7 @@ suite('project settings migration (bw-smgt.1 AC3)', () => {
     assert.strictEqual(result.migrated, true);
     assert.deepStrictEqual(readProjectSettings(home, name), {
       gateCommands: ['npm run compile', 'npm test'],
+      gatePaths: {},
       allowedCommands: ['node scripts/check.js'],
       mergePath: 'queue',
       idPrefix: '',

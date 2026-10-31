@@ -32,7 +32,7 @@ import {
 import { boundReason, type EventSink } from './events';
 import { MainBaselineGate, parkable } from './mainBaseline';
 import { describeIntegrationFailure, type IntegrationFailure, type MergeFixOutcome } from './retry';
-import { checkBead, CheckResult, reviewCriteriaOf, VerifyResult, VerifyWorkspace } from './verify';
+import { checkBead, CheckResult, CommandPaths, reviewCriteriaOf, VerifyResult, VerifyWorkspace } from './verify';
 import type { RunTag } from './verifyWorkspace';
 
 /**
@@ -161,6 +161,8 @@ export interface MergeQueueDeps {
    */
   workspaceFor(issue: Issue, tag?: RunTag): VerifyWorkspace | undefined;
   commands: readonly string[];
+  /** Per-command path filters (bw-zgdn, `verify.ts` `CommandPaths`): the queue's rerun skips a command whose paths the bead did not touch. */
+  commandPaths?: CommandPaths;
   /** Called with a line for each bead that merged, went stuck, or could not be cleaned up. */
   report?(message: string): void;
   /** The cockpit event log (bw-vayz.3): a `state` event when a bead is merged or stuck, and `conflict` when a rebase conflict is found (bw-vzhd.12). */
@@ -564,7 +566,7 @@ export class MergeQueue {
     await this.deps.events?.record(id, { kind: 'step', step: 're-verify', edge: 'started' });
     // Merge with override (bw-eptd.4): the checks the human overrode are skipped; the rebase and every other check run.
     const overridden = overriddenChecks(issue);
-    const result = withOverride(await checkBead(issue, ws, { commands: this.deps.commands, skipRerun: overridden.includes('rerun') }), overridden);
+    const result = withOverride(await checkBead(issue, ws, { commands: this.deps.commands, commandPaths: this.deps.commandPaths, skipRerun: overridden.includes('rerun') }), overridden);
     await this.deps.events?.record(id, { kind: 'step', step: 're-verify', edge: 'ended', outcome: result.passed ? 'passed' : 'failed', ...(result.reason ? { detail: boundReason(result.reason) } : {}) });
     return result;
   }

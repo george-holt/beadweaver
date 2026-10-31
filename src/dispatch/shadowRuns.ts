@@ -24,14 +24,22 @@ export function shadowTag(bead: string): RunTag {
   return { source: SHADOW, beads: [bead], scope: SHADOW };
 }
 
+/**
+ * Whether some path of `changed` is under one of `paths` (prefixes, forward slashes, repo-relative; one starting with
+ * `!` excludes what is under it). Shared by shadow tiers and the gate's path-conditional commands (bw-zgdn).
+ */
+export function touchesPaths(changed: readonly string[], paths: readonly string[]): boolean {
+  const include = paths.filter((p) => !p.startsWith('!'));
+  const exclude = paths.filter((p) => p.startsWith('!')).map((p) => p.slice(1));
+  return changed.some((raw) => {
+    const f = raw.replace(/\\/g, '/');
+    return include.some((p) => f.startsWith(p)) && !exclude.some((p) => f.startsWith(p));
+  });
+}
+
 /** The tiers of `tiers`, in their configured order, that some path of `changed` selects. */
 export function selectShadowTiers(changed: readonly string[], tiers: readonly ShadowTier[]): ShadowTier[] {
-  const files = changed.map((f) => f.replace(/\\/g, '/'));
-  return tiers.filter((t) => {
-    const include = t.paths.filter((p) => !p.startsWith('!'));
-    const exclude = t.paths.filter((p) => p.startsWith('!')).map((p) => p.slice(1));
-    return files.some((f) => include.some((p) => f.startsWith(p)) && !exclude.some((p) => f.startsWith(p)));
-  });
+  return tiers.filter((t) => touchesPaths(changed, t.paths));
 }
 
 export interface ShadowRunsDeps {

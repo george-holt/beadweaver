@@ -15,6 +15,9 @@ export type MergePath = 'queue' | 'pr';
 export interface ProjectSettings {
   /** Build and test commands the gate reruns during verify (was `beadweaver.lite.verifyCommands`). */
   gateCommands: string[];
+  /** Path filters for gate commands (bw-zgdn): `{ "<a gateCommands entry>": ["kit/", "!kit/test/"] }`. The merge queue's
+   * rerun runs such a command only when the bead's diff touches one of its paths; a command not named always runs. */
+  gatePaths: Record<string, string[]>;
   /** Extra commands a dispatched session may run beyond the defaults (was `beadweaver.lite.allowedCommands`). */
   allowedCommands: string[];
   /** How a bead reaches `main`: Beadweaver's merge queue, or a plain GitHub PR. */
@@ -43,7 +46,7 @@ export const DEFAULT_SESSION_CAP = 30;
 export const DEFAULT_INTERVAL_MINUTES = 30;
 
 export function defaultProjectSettings(): ProjectSettings {
-  return { gateCommands: [], allowedCommands: [], mergePath: 'queue', idPrefix: '', sessionCap: DEFAULT_SESSION_CAP, intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert' };
+  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', sessionCap: DEFAULT_SESSION_CAP, intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert' };
 }
 
 /** `BEADWEAVER_HOME`, else `~/.beadweaver`. A test passes its own fixture directory instead of calling this. */
@@ -64,6 +67,20 @@ export function projectSettingsPath(home: string, name: string): string {
 
 function stringArray(v: unknown): string[] {
   return Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string' && s.trim() !== '') : [];
+}
+
+function gatePaths(v: unknown): Record<string, string[]> {
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) {
+    return {};
+  }
+  const out: Record<string, string[]> = {};
+  for (const [command, paths] of Object.entries(v)) {
+    const list = stringArray(paths);
+    if (command.trim() !== '' && Array.isArray(paths) && list.length > 0) {
+      out[command] = list;
+    }
+  }
+  return out;
 }
 
 function shadowTiers(v: unknown): ShadowTier[] {
@@ -104,6 +121,7 @@ export function readProjectSettings(home: string, name: string): ProjectSettings
   const r = raw as Record<string, unknown>;
   return {
     gateCommands: stringArray(r.gateCommands),
+    gatePaths: gatePaths(r.gatePaths),
     allowedCommands: stringArray(r.allowedCommands),
     mergePath: r.mergePath === 'pr' ? 'pr' : 'queue',
     idPrefix: typeof r.idPrefix === 'string' ? r.idPrefix : '',

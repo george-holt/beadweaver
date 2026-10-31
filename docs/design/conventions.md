@@ -1935,6 +1935,14 @@ touches run in a clean checkout of it, one merge at a time, logged with `scope: 
 result is measurement only: it never blocks, delays, parks or reopens anything. Off unless `shadowTiers` is set.
 Details and the week's report: [docs/testing.md](../testing.md) "Shadow runs after merge".
 
+#### Merge queue: path-conditional gate commands (bw-zgdn)
+
+The project settings file's `gatePaths` maps a gate command to path prefixes; the queue's rerun
+([verify.ts](../../src/dispatch/verify.ts) `checkRerun`) runs such a command only when the bead's diff touches one of
+them, and names every skipped command in the check's detail. A command with no entry always runs, so an empty
+`gatePaths` (the default) is today's behavior. The first verify at handoff does not filter; the merge-batch path
+(`MergeBatch`, not wired) does not either. Details: [docs/testing.md](../testing.md) "Path-conditional gate commands".
+
 #### Merge queue: parking (bw-eptd.9)
 
 A re-check (step 1) that fails on nothing but the `rerun` check, with no rebase conflict alongside it, is not

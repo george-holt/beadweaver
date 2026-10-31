@@ -349,6 +349,44 @@ suite('verifyBead', () => {
     assert.match(check(none, 'rerun').detail, /no build\/test commands configured/);
   });
 
+  test('bw-zgdn AC1: a command with paths runs only when the bead changed one of them; a command without paths always runs', async () => {
+    const commandPaths = { 'npm run test:kit': ['kit/'] };
+    const cmds = { commands: ['npm run compile', 'npm test', 'npm run test:kit'], commandPaths };
+    const docs: ChangedFile[] = [{ path: 'docs/design/index.md', status: 'modified' }];
+    const ran: string[] = [];
+    const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ files: docs }, ran), cmds);
+    assert.deepStrictEqual(ran, ['npm run compile', 'npm test'], 'a docs-only bead runs compile and unit only');
+    assert.strictEqual(check(r, 'rerun').ok, true);
+    assert.match(check(r, 'rerun').detail, /skipped.*npm run test:kit/, 'the skipped tier is named, not silently absent');
+
+    const kitRan: string[] = [];
+    await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ files: [...docs, { path: 'kit/hooks/bd-claim.js', status: 'modified' }] }, kitRan), cmds);
+    assert.deepStrictEqual(kitRan, ['npm run compile', 'npm test', 'npm run test:kit'], 'touching kit/ also runs the kit tier');
+  });
+
+  test('bw-zgdn: a deletion under the paths selects the tier; a "!" path excludes; an empty commandPaths changes nothing', async () => {
+    const del: ChangedFile[] = [{ path: 'kit/old.js', status: 'deleted' }];
+    const ran: string[] = [];
+    await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ files: del }, ran), { commands: ['a', 'b'], commandPaths: { b: ['kit/'] } });
+    assert.deepStrictEqual(ran, ['a', 'b']);
+
+    const excl: string[] = [];
+    await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ files: [{ path: 'kit/test/x.js', status: 'added' }] }, excl), { commands: ['a', 'b'], commandPaths: { b: ['kit/', '!kit/test/'] } });
+    assert.deepStrictEqual(excl, ['a']);
+
+    const none: string[] = [];
+    await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({}, none), { commands: ['a', 'b'], commandPaths: {} });
+    assert.deepStrictEqual(none, ['a', 'b']);
+  });
+
+  test('bw-zgdn: when every configured command is path-gated and none is selected, rerun passes and says nothing ran', async () => {
+    const ran: string[] = [];
+    const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ files: [{ path: 'docs/a.md', status: 'added' }] }, ran), { commands: ['b'], commandPaths: { b: ['kit/'] } });
+    assert.deepStrictEqual(ran, []);
+    assert.strictEqual(check(r, 'rerun').ok, true);
+    assert.match(check(r, 'rerun').detail, /no command selected by the changed paths/);
+  });
+
   test('bw-fgum: a failing command detail includes the tail of its output; a passing one does not', async () => {
     const long = 'x'.repeat(3000) + 'TAIL-MARKER';
     const runs = { 'npm test': { exitCode: 1, output: long } };
