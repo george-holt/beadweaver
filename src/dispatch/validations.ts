@@ -1,0 +1,354 @@
+/**
+ * Validations as one declared table (bw-djaj): a project names each validation, the commands it runs and the
+ * trigger that starts it, in the project settings file (`validations`), instead of one bespoke key and one wiring per
+ * trigger. Trigger names and fields follow Gas City's orders (docs.gascity.com/tutorials/07-orders.md): `cooldown`
+ * (`interval`), `cron` (`schedule`), `condition` (`check`), `event` (`on`) and `manual`; the divergences, and the
+ * alias mapping from the three older keys (`gateCommands`, `intervalCommands`/`intervalMinutes`, `shadowTiers`), are
+ * in docs/design/conventions.md "Validations". Pure, no `vscode` import: extension.ts wires the clock, git and bd.
+ */
+
+import type { ShadowTier } from './shadowRuns';
+import { failureTitles, IntervalChecks, IntervalRun, IntervalState, IntervalStateStore } from './intervalChecks';
+
+export type TriggerKind = 'cooldown' | 'cron' | 'condition' | 'event' | 'manual';
+
+/** Beadweaver's event names for `event` triggers (the event log, bw-vayz.1). */
+export const EVENT_MERGE_GATE = 'bead.merge-gate';
+export const EVENT_MERGED = 'bead.merged';
+
+export interface Validation {
+  name: string;
+  commands: string[];
+  trigger: TriggerKind;
+  /** cooldown: how often, `"30m"` / `"2h"` / `"1d"` (Gas City's spelling). */
+  interval?: string;
+  /** cron: five fields, minute hour day-of-month month day-of-week, local time. */
+  schedule?: string;
+  /** condition: a command; the validation fires when it exits 0. */
+  check?: string;
+  /** event: `bead.merge-gate` (the merge queue's rerun) or `bead.merged` (after each landed merge). */
+  on?: string;
+  /** event: path prefixes (a leading `!` excludes); the validation runs only when the change touches them. */
+  paths?: string[];
+}
+
+const TRIGGERS: readonly TriggerKind[] = ['cooldown', 'cron', 'condition', 'event', 'manual'];
+
+/** The minutes an `interval` string names, or undefined when it is not `<n>m|h|d`. */
+export function intervalMinutes(interval: string | undefined): number | undefined {
+  const m = /^\s*(\d+)\s*([mhd])\s*$/.exec(interval ?? '');
+  if (!m || Number(m[1]) < 1) {
+    return undefined;
+  }
+  return Number(m[1]) * { m: 1, h: 60, d: 1440 }[m[2] as 'm' | 'h' | 'd'];
+}
+
+/** One entry of the table as written, or undefined when it is not a usable validation (never throws). */
+export function parseValidation(raw: unknown): Validation | undefined {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    return undefined;
+  }
+  const r = raw as Record<string, unknown>;
+  const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() !== '' ? v : undefined);
+  const name = str(r.name);
+  const trigger = TRIGGERS.find((t) => t === r.trigger);
+  const commands = Array.isArray(r.commands) ? r.commands.filter((c): c is string => typeof c === 'string' && c.trim() !== '') : [];
+  if (!name || !trigger || commands.length === 0) {
+    return undefined;
+  }
+  const v: Validation = { name, commands, trigger };
+  if (trigger === 'cooldown') {
+    if (intervalMinutes(str(r.interval)) === undefined) {
+      return undefined;
+    }
+    v.interval = str(r.interval);
+  } else if (trigger === 'cron') {
+    if (!parseCron(str(r.schedule))) {
+      return undefined;
+    }
+    v.schedule = str(r.schedule);
+  } else if (trigger === 'condition') {
+    const check = str(r.check);
+    if (!check) {
+      return undefined;
+    }
+    v.check = check;
+  } else if (trigger === 'event') {
+    const on = str(r.on);
+    if (on !== EVENT_MERGE_GATE && on !== EVENT_MERGED) {
+      return undefined;
+    }
+    v.on = on;
+    if (Array.isArray(r.paths)) {
+      const paths = r.paths.filter((p): p is string => typeof p === 'string' && p.trim() !== '');
+      if (paths.length > 0) {
+        v.paths = paths;
+      }
+    }
+  }
+  return v;
+}
+
+/** The legacy keys of a project file, as the table entries they stand for (docs/design/conventions.md, "Validations"). */
+export interface LegacyKeys {
+  gateCommands: readonly string[];
+  intervalCommands: readonly string[];
+  intervalMinutes: number;
+  shadowTiers: readonly ShadowTier[];
+}
+
+export function legacyValidations(k: LegacyKeys): Validation[] {
+  const out: Validation[] = [];
+  if (k.gateCommands.length > 0) {
+    out.push({ name: 'gate', commands: [...k.gateCommands], trigger: 'event', on: EVENT_MERGE_GATE });
+  }
+  if (k.intervalCommands.length > 0) {
+    out.push({ name: 'interval', commands: [...k.intervalCommands], trigger: 'cooldown', interval: `${k.intervalMinutes}m` });
+  }
+  for (const t of k.shadowTiers) {
+    out.push({ name: t.tier, commands: [t.command], trigger: 'event', on: EVENT_MERGED, ...(t.paths.length > 0 ? { paths: [...t.paths] } : {}) });
+  }
+  return out;
+}
+
+/**
+ * The effective table: the legacy keys read as aliases, then the explicit `validations`; an explicit entry replaces
+ * an alias of the same name, so a project can migrate one validation at a time. Nothing declared, nothing runs.
+ */
+export function resolveValidations(settings: LegacyKeys & { validations: readonly Validation[] }): Validation[] {
+  const explicit = new Set(settings.validations.map((v) => v.name));
+  return [...legacyValidations(settings).filter((v) => !explicit.has(v.name)), ...settings.validations];
+}
+
+/** The commands the merge queue's re-verify runs: every `bead.merge-gate` validation, in table order. */
+export function gateCommandsOf(table: readonly Validation[]): string[] {
+  return table.filter((v) => v.trigger === 'event' && v.on === EVENT_MERGE_GATE).flatMap((v) => v.commands);
+}
+
+/** Each `bead.merged` validation as the shadow tier it is. */
+export function mergedTiersOf(table: readonly Validation[]): ShadowTier[] {
+  return table.filter((v) => v.trigger === 'event' && v.on === EVENT_MERGED).map((v) => ({ tier: v.name, command: v.commands.join(' && '), paths: v.paths ?? [] }));
+}
+
+// --- cron -------------------------------------------------------------------------------------------------------
+
+interface Cron {
+  minute: Set<number>;
+  hour: Set<number>;
+  dom: Set<number>;
+  month: Set<number>;
+  dow: Set<number>;
+  domStar: boolean;
+  dowStar: boolean;
+}
+
+function field(text: string, min: number, max: number): Set<number> | undefined {
+  const out = new Set<number>();
+  for (const part of text.split(',')) {
+    const m = /^(\*|\d+(?:-\d+)?)(?:\/(\d+))?$/.exec(part);
+    if (!m) {
+      return undefined;
+    }
+    const step = m[2] === undefined ? 1 : Number(m[2]);
+    let lo = min;
+    let hi = max;
+    if (m[1] !== '*') {
+      const [a, b] = m[1].split('-').map(Number);
+      lo = a;
+      hi = b ?? (m[2] === undefined ? a : max);
+    }
+    if (step < 1 || lo < min || hi > max || lo > hi) {
+      return undefined;
+    }
+    for (let i = lo; i <= hi; i += step) {
+      out.add(i);
+    }
+  }
+  return out;
+}
+
+/** A five-field cron schedule, or undefined when it is not one. Day-of-week 7 is Sunday, as in cron. */
+export function parseCron(schedule: string | undefined): Cron | undefined {
+  const f = (schedule ?? '').trim().split(/\s+/);
+  if (f.length !== 5) {
+    return undefined;
+  }
+  const [minute, hour, dom, month, dow] = [field(f[0], 0, 59), field(f[1], 0, 23), field(f[2], 1, 31), field(f[3], 1, 12), field(f[4], 0, 7)];
+  if (!minute || !hour || !dom || !month || !dow) {
+    return undefined;
+  }
+  if (dow.has(7)) {
+    dow.add(0);
+  }
+  return { minute, hour, dom, month, dow, domStar: f[2].startsWith('*'), dowStar: f[4].startsWith('*') };
+}
+
+const MINUTE = 60_000;
+
+function matches(c: Cron, at: number): boolean {
+  const d = new Date(at);
+  const day = c.domStar || c.dowStar ? c.dom.has(d.getDate()) && c.dow.has(d.getDay()) : c.dom.has(d.getDate()) || c.dow.has(d.getDay());
+  return c.minute.has(d.getMinutes()) && c.hour.has(d.getHours()) && c.month.has(d.getMonth() + 1) && day;
+}
+
+/**
+ * Whether a `cron` validation is due at `now`, as Gas City's cron does: the matched minute fires once; a scheduled
+ * minute missed since `lastRunAt` (the host was asleep, a quiet window) is caught up once, however many were missed;
+ * one that has never run is never backfilled, only a match of the current minute fires. At most a year back.
+ */
+export function cronDue(schedule: string, lastRunAt: number | undefined, now: number): boolean {
+  const c = parseCron(schedule);
+  if (!c) {
+    return false;
+  }
+  const thisMinute = Math.floor(now / MINUTE) * MINUTE;
+  if (lastRunAt === undefined) {
+    return matches(c, thisMinute);
+  }
+  const floor = Math.max(Math.floor(lastRunAt / MINUTE) * MINUTE, thisMinute - 366 * 1440 * MINUTE);
+  for (let at = thisMinute; at > floor; at -= MINUTE) {
+    if (matches(c, at)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Whether `at` is inside one of `windows`, each `"HH:MM-HH:MM"` in local time; a window may wrap midnight. */
+export function inQuietWindow(windows: readonly string[], at: number): boolean {
+  const d = new Date(at);
+  const now = d.getHours() * 60 + d.getMinutes();
+  return windows.some((w) => {
+    const m = /^\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s*$/.exec(w);
+    if (!m) {
+      return false;
+    }
+    const from = Number(m[1]) * 60 + Number(m[2]);
+    const to = Number(m[3]) * 60 + Number(m[4]);
+    return from <= to ? now >= from && now < to : now >= from || now < to;
+  });
+}
+
+// --- the runner -------------------------------------------------------------------------------------------------
+
+export interface ValidationsDeps {
+  /** The effective table, read fresh each tick. */
+  table(): readonly Validation[];
+  /** Quiet windows, read fresh each tick: a cron or condition run never starts inside one. */
+  quietWindows(): readonly string[];
+  mainTip(): Promise<string | undefined>;
+  /** Runs `v.commands` against `sha` in a clean checkout; `source` tags the run log (`interval`, `cron`, `manual`). */
+  run(sha: string, v: Validation, source: string): Promise<IntervalRun>;
+  /** Files or updates one red-main bead per title (the same key interval checks use) and responds to it. */
+  file(titles: readonly string[], sha: string, since: string | undefined, v: Validation): Promise<void>;
+  /** A condition's check command: its exit code. */
+  check(command: string): Promise<number>;
+  /** One state store per validation name. */
+  state(name: string): IntervalStateStore;
+  now(): number;
+  report?(message: string): void;
+}
+
+export type ValidationTick =
+  | { name: string; kind: 'green' | 'red' | 'unchanged' | 'skipped' | 'not-due' | 'busy' | 'no-main' | 'off'; sha?: string; titles?: string[] };
+
+export class Validations {
+  private readonly cooldowns = new Map<string, IntervalChecks>();
+  private readonly running = new Set<string>();
+
+  constructor(private readonly deps: ValidationsDeps) {}
+
+  /** Called often (extension.ts: every minute); runs whichever cooldown, cron and condition validations are due. */
+  async tick(): Promise<ValidationTick[]> {
+    const out: ValidationTick[] = [];
+    for (const v of this.deps.table()) {
+      try {
+        if (v.trigger === 'cooldown') {
+          out.push(await this.cooldown(v));
+        } else if (v.trigger === 'cron') {
+          out.push(await this.scheduled(v, 'cron'));
+        } else if (v.trigger === 'condition') {
+          out.push(await this.scheduled(v, 'condition'));
+        }
+      } catch (e) {
+        this.deps.report?.(`validation ${v.name}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    return out;
+  }
+
+  /** The cockpit verb: runs the `manual` validation `name` now, on main's tip, with the same filing. */
+  async runManual(name: string): Promise<ValidationTick | { name: string; kind: 'unknown' | 'not-manual' }> {
+    const v = this.deps.table().find((t) => t.name === name);
+    if (!v) {
+      return { name, kind: 'unknown' };
+    }
+    if (v.trigger !== 'manual') {
+      return { name, kind: 'not-manual' };
+    }
+    return this.go(v, 'manual');
+  }
+
+  private cooldown(v: Validation): Promise<ValidationTick> {
+    let checks = this.cooldowns.get(v.name);
+    if (!checks) {
+      checks = new IntervalChecks({
+        commands: () => this.deps.table().find((t) => t.name === v.name)?.commands ?? [],
+        intervalMinutes: () => intervalMinutes(this.deps.table().find((t) => t.name === v.name)?.interval) ?? 30,
+        mainTip: () => this.deps.mainTip(),
+        run: (sha) => this.deps.run(sha, v, 'interval'),
+        file: (titles, sha, since) => this.deps.file(titles, sha, since, v),
+        state: this.deps.state(v.name),
+        now: () => this.deps.now(),
+      });
+      this.cooldowns.set(v.name, checks);
+    }
+    return checks.tick().then((t) => ({ name: v.name, kind: t.kind, ...('sha' in t ? { sha: t.sha } : {}), ...('titles' in t ? { titles: t.titles } : {}) }));
+  }
+
+  private async scheduled(v: Validation, source: string): Promise<ValidationTick> {
+    const now = this.deps.now();
+    if (inQuietWindow(this.deps.quietWindows(), now)) {
+      return { name: v.name, kind: 'skipped' };
+    }
+    const state = await this.deps.state(v.name).get();
+    if (v.trigger === 'cron') {
+      if (!cronDue(v.schedule ?? '', state.lastCheckAt, now)) {
+        return { name: v.name, kind: 'not-due' };
+      }
+    } else if ((await this.deps.check(v.check ?? 'exit 1')) !== 0) {
+      return { name: v.name, kind: 'not-due' };
+    }
+    return this.go(v, source);
+  }
+
+  /** One run of `v` on main's tip. A condition runs once per tip; cron and manual run whether or not main moved. */
+  private async go(v: Validation, source: string): Promise<ValidationTick> {
+    if (this.running.has(v.name)) {
+      return { name: v.name, kind: 'busy' };
+    }
+    this.running.add(v.name);
+    try {
+      const store = this.deps.state(v.name);
+      const state: IntervalState = await store.get();
+      const sha = await this.deps.mainTip();
+      if (!sha) {
+        return { name: v.name, kind: 'no-main' };
+      }
+      if (v.trigger === 'condition' && sha === state.lastRunSha) {
+        return { name: v.name, kind: 'unchanged', sha };
+      }
+      // Recorded before the run, so a run that throws is not retried every tick.
+      await store.set({ ...state, lastRunSha: sha, lastCheckAt: this.deps.now() });
+      const titles = failureTitles(await this.deps.run(sha, v, source));
+      if (titles.length === 0) {
+        await store.set({ ...state, lastRunSha: sha, lastCheckAt: this.deps.now(), lastGreenSha: sha });
+        return { name: v.name, kind: 'green', sha };
+      }
+      await this.deps.file(titles, sha, state.lastGreenSha, v);
+      return { name: v.name, kind: 'red', sha, titles };
+    } finally {
+      this.running.delete(v.name);
+    }
+  }
+}

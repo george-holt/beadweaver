@@ -481,6 +481,15 @@ central decision per `.claude/kit/DECISIONS.md` -- a child bead's own call to ma
 since it binds future work and a later agent could plausibly undo it without the reason here), the
 trigger is manual: run `npm run check:main-health` after a merge queue push to this repo's `main`.
 
+**Relation to validations (bw-djaj).** `check-main-health.js` **stays a script; it does not become a manual
+validation.** A validation runs its commands in a clean checkout of main's tip, where the script files beads against the
+store of the directory it runs in, so declared as a validation it would read the temporary checkout's bead store, not the
+project's. Its job (run the build and tests on main, file a bead per failing test under `red_main_test`) is what the
+validation runner now does for any declared command, with the same key, so a project that wants it automated declares
+the commands as a `cooldown`, `cron` or `manual` validation (see
+[conventions.md](design/conventions.md#validations-one-declared-table-bw-djaj)) and the script remains the
+hand-run check of a checkout.
+
 ## Fakes and contract tests
 
 Logic that depends on an interface is tested against an in-memory fake in the unit tier; the fake is kept honest by a **contract suite**

@@ -2163,3 +2163,55 @@ repo's kit config sets `dispatchHumanLabel`; **the kit's claim script stamps it,
 ### Revert… and its metadata (bw-jktu)
 
 The Revert… verb (merged bead, human reason) reuses bw-zwmx.3's revert bead (`reverts_commit`, branch from origin/main, system handoff naming the reason, `dispatch-merging`). On the reverted bead it writes `revert_bead` (the revert), `revert_reason` (the human's text, also in `failure_reason` and notes), a `blocks` edge on the revert bead, clears `dispatch-*`, `merged_commit`, `handoff_at`, `verify`, and reopens it. `reverted_by` is written when the revert merges (R12b). A revert that does not apply creates no bead or branch and changes nothing.
+
+## Validations: one declared table (bw-djaj)
+
+A project declares what runs, and when, as one table in its project settings file
+(`~/.beadweaver/projects/<name>.json`, `src/settings/projectSettings.ts`), key `validations`:
+`{ name, commands, trigger, ...trigger fields }`. Pure logic in `src/dispatch/validations.ts`;
+`extension.ts` wires one runner (a one-minute tick) for the scheduled triggers, the queue's gate and the
+post-merge runs for the event triggers, and the **Beadweaver: Run Validation…** command for `manual`.
+Moving a suite between "before merge" and "after merge", or adding a time for one to run, is an edit to
+this table, not to `src/dispatch`.
+
+**Triggers.** Names and fields are Gas City's order triggers
+(docs.gascity.com/tutorials/07-orders.md, looked up 2026-10-31):
+
+| `trigger` | field | fires |
+|---|---|---|
+| `cooldown` | `interval` (`"30m"`, `"2h"`, `"1d"`) | when the interval has elapsed since the last look **and main moved** since the last run |
+| `cron` | `schedule` (five fields, local time) | at a matched minute; one missed occurrence is caught up once on the next tick; never backfilled for a validation that has never run |
+| `condition` | `check` (a command) | each tick the check exits 0, at most once per main tip |
+| `event` | `on`: `bead.merge-gate` or `bead.merged`, optional `paths` | `bead.merge-gate`: in the merge queue's re-verify (a blocking gate). `bead.merged`: after each landed merge whose changes touch `paths`, non-blocking |
+| `manual` | none | only through Run Validation… |
+
+`quietWindows` (`["22:00-06:00"]`, local time, may wrap midnight) is a project setting beside the table: a `cron` or
+`condition` run never starts inside one. A cron occurrence that fell inside a window is caught up once after it ends
+if the validation has run before.
+
+**What a run does.** Scheduled and manual runs execute `commands` against main's tip in a clean checkout, never the
+human's own, tagged in the run log with `source` `interval` (cooldown), `cron`, `condition` or `manual`. A red run files
+or updates one `Red main: <test>` bead per failing test under the `red_main_test` key (`fileRedMain`, the key
+`check-main-health.js` also uses), then bisects and responds per `onPostMergeFailure`, so bisect and revert apply unchanged.
+
+**Aliases.** The three older keys keep working and are read as table entries; a project file written before this table
+behaves as before, and a file with no table and no keys runs the gate only:
+
+| key | table entry |
+|---|---|
+| `gateCommands` | `{ name: "gate", trigger: "event", on: "bead.merge-gate", commands }` |
+| `intervalCommands` + `intervalMinutes` | `{ name: "interval", trigger: "cooldown", interval: "<n>m", commands }` |
+| each `shadowTiers` entry | `{ name: <tier>, trigger: "event", on: "bead.merged", commands: [command], paths }` |
+
+An explicit entry of the same name replaces its alias. Precedence is the project file only; there is no per-bead override.
+The `interval` alias keeps its last-run state file, so moving to the table loses nothing. `gatePaths` stays keyed by gate command.
+
+**Divergences from Gas City, and why.**
+- `cooldown` also requires that main moved since the last run. Gas City's cooldown alone would rerun an unchanged main;
+  bw-ebra rejected that, nothing runs while main is idle. `cron` has no such condition: a nightly run exists to catch
+  what a changed main did not show.
+- `event` names are Beadweaver's own (`bead.merge-gate`, `bead.merged`), not Gas City bus events; no bus integration.
+- An order runs a formula or an exec script; a validation only runs `commands` (exec-shaped). Several commands in one
+  entry run in order in one checkout.
+- `condition` runs once per main tip, where Gas City runs on every tick the check passes.
+- A `manual` validation runs on main's tip through the cockpit command rather than `gc order run`.

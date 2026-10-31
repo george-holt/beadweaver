@@ -132,6 +132,10 @@
         "title": "Beadweaver: Revert…"
       },
       {
+        "command": "beadweaver.runValidation",
+        "title": "Beadweaver: Run Validation…"
+      },
+      {
         "command": "beadweaver.relaunchBead",
         "title": "Beadweaver: Relaunch…",
         "icon": "$(debug-restart)"

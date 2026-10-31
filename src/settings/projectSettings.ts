@@ -9,6 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type { ShadowTier } from '../dispatch/shadowRuns';
+import { parseValidation, resolveValidations, type Validation } from '../dispatch/validations';
 
 export type MergePath = 'queue' | 'pr';
 
@@ -38,6 +39,11 @@ export interface ProjectSettings {
    * culprit through the merge queue; `fixForward` makes the red-main bead the fix bead instead. Like
    * intervalCommands, set only in this file: never migrated from a repo's settings. */
   onPostMergeFailure: PostMergeFailure;
+  /** The declared validations table (bw-djaj, docs/design/conventions.md "Validations"): name, commands, trigger. The
+   * keys above are read as aliases into it (`resolveValidations`); an entry here of the same name replaces its alias. */
+  validations: Validation[];
+  /** Local-time windows (`"22:00-06:00"`) inside which a cron or condition validation never starts. */
+  quietWindows: string[];
 }
 
 export type PostMergeFailure = 'revert' | 'fixForward';
@@ -47,7 +53,7 @@ export const DEFAULT_SESSION_CAP = 8;
 export const DEFAULT_INTERVAL_MINUTES = 30;
 
 export function defaultProjectSettings(): ProjectSettings {
-  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', sessionCap: DEFAULT_SESSION_CAP, intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert' };
+  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', sessionCap: DEFAULT_SESSION_CAP, intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert', validations: [], quietWindows: [] };
 }
 
 /** `BEADWEAVER_HOME`, else `~/.beadweaver`. A test passes its own fixture directory instead of calling this. */
@@ -131,6 +137,8 @@ export function readProjectSettings(home: string, name: string): ProjectSettings
     intervalMinutes: positiveInt(r.intervalMinutes, DEFAULT_INTERVAL_MINUTES),
     shadowTiers: shadowTiers(r.shadowTiers),
     onPostMergeFailure: r.onPostMergeFailure === 'fixForward' ? 'fixForward' : 'revert',
+    validations: Array.isArray(r.validations) ? r.validations.flatMap((v) => parseValidation(v) ?? []) : [],
+    quietWindows: stringArray(r.quietWindows),
   };
 }
 
@@ -172,4 +180,9 @@ export function migrateProjectSettings(home: string, name: string, vscodeSetting
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, JSON.stringify(settings, null, 2) + '\n');
   return { migrated: true };
+}
+
+/** The effective validations table of `settings`: the three older keys as aliases, then the explicit table. */
+export function validationsOf(settings: ProjectSettings): Validation[] {
+  return resolveValidations(settings);
 }

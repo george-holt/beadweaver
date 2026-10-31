@@ -28,7 +28,8 @@ import { Launcher, LaunchResult, StopBeadResult } from './dispatch/launcher';
 import { SessionEndChain } from './dispatch/sessionEndChain';
 import { currentBackend, mergeBatchSize, mergeFixRetries, mergeLandRetries, readPreferences, sessionCommandOverride, SettingReader, verifyStartMs } from './dispatch/preferences';
 import { sendMergeFix } from './dispatch/retry';
-import { beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings } from './settings/projectSettings';
+import { beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
+import * as cp from 'child_process';
 import { beadBackend, gasCitySlingGate, META_DISPATCH_BACKEND } from './backend/backendSelection';
 import { isolationSettingsJson } from './dispatch/isolation';
 import { liteSessionFlags } from './dispatch/permissions';
@@ -70,7 +71,8 @@ import { commitChangedFiles, computeMainBaseline, ensureWorktreeDependencies, gi
 import { ShadowRuns } from './dispatch/shadowRuns';
 import { gitCommits, locateCulprits } from './dispatch/culprit';
 import { respondToRedMain, revertMergedBead } from './dispatch/autoRevert';
-import { fileIntervalStateStore, fileRedMain, IntervalChecks } from './dispatch/intervalChecks';
+import { fileIntervalStateStore, fileRedMain } from './dispatch/intervalChecks';
+import { gateCommandsOf, mergedTiersOf, Validations } from './dispatch/validations';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
 import { LABEL_MERGING, LABEL_PARKED, META_FAILURE_REASON, META_WAITING_REASON } from './dispatch/conventions';
 import { BackendError, CreateIssueInput, Issue } from './backend/types';
@@ -127,7 +129,7 @@ function watchBeads(source: SnapshotSource): vscode.Disposable {
  * Plus the project's verify commands, which a Verifying row names while its rerun runs (bw-xncg.5). */
 const prefs = () => {
   const project = currentProjectSettings();
-  return { ...readPreferences((key) => vscode.workspace.getConfiguration('beadweaver').get(key), project.sessionCap), verifyCommands: project.gateCommands };
+  return { ...readPreferences((key) => vscode.workspace.getConfiguration('beadweaver').get(key), project.sessionCap), verifyCommands: gateCommandsOf(validationsOf(project)) };
 };
 
 /** `vscode.window` as the session registry's port. */
@@ -162,7 +164,7 @@ function currentProjectSettings(): ProjectSettings {
 
 /** `beadweaver.lite.verifyCommands`, migrated once into the per-user project settings file (docs/decisions.md, "Tool and workpiece"). */
 function verifyCommands(): string[] {
-  return currentProjectSettings().gateCommands;
+  return gateCommandsOf(validationsOf(currentProjectSettings()));
 }
 
 /** `beadweaver.lite.allowedCommands`: commands a dispatched session may run beyond the defaults (bw-urfw), migrated the same way. */
@@ -1203,7 +1205,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // a pass-cache hit, and long enough for the integration tier; the result goes to the run log and the output channel.
   const SHADOW_RUN_TIMEOUT_MS = 30 * 60 * 1000;
   const shadowRuns = new ShadowRuns({
-    tiers: () => currentProjectSettings().shadowTiers,
+    tiers: () => mergedTiersOf(validationsOf(currentProjectSettings())),
     changedFiles: (commit) => commitChangedFiles(beadsFolder()?.uri.fsPath ?? '.', commit),
     run: (commit, commands, tag) => runInCleanCheckout(beadsFolder()?.uri.fsPath ?? '.', commit, commands, { timeoutMs: SHADOW_RUN_TIMEOUT_MS }, tag, { BW_NO_CACHE: '1' }),
     report: (m) => output.appendLine(m),
@@ -1330,28 +1332,30 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     refresh: () => source.requestRefresh(),
   });
   context.subscriptions.push(vscode.commands.registerCommand('beadweaver.revertBead', (arg?: Parameters<typeof idOf>[0]) => revertBead(idOf(arg))));
-  // Interval checks (bw-ebra): the suites no merge runs (the project file's intervalCommands; none by default), once
-  // per intervalMinutes on main's tip when it has moved, in a clean checkout; each failing test files or updates a bead.
-  const intervalChecks = new IntervalChecks({
-    commands: () => currentProjectSettings().intervalCommands,
-    intervalMinutes: () => currentProjectSettings().intervalMinutes,
+  // Validations (bw-djaj): the project file's declared table (the older gateCommands / intervalCommands / shadowTiers
+  // keys read as aliases into it). The cooldown, cron and condition triggers tick here once a minute against main's tip
+  // in a clean checkout; each failing test files or updates a red-main bead (bw-ebra's filing, bisect and revert
+  // unchanged). The event triggers are wired above (the queue's gate, shadowRuns); manual is the runValidation verb.
+  const validationRepo = () => beadsFolder()?.uri.fsPath;
+  const validations = new Validations({
+    table: () => validationsOf(currentProjectSettings()),
+    quietWindows: () => currentProjectSettings().quietWindows,
     mainTip: async () => {
-      const repo = beadsFolder()?.uri.fsPath;
+      const repo = validationRepo();
       return repo ? gitQueueGit(repo).mainSha().catch(() => undefined) : undefined;
     },
-    run: (sha, commands) => runInCleanCheckout(beadsFolder()?.uri.fsPath ?? '.', sha, commands, {}, 'interval'),
-    file: async (titles, sha, since) => {
+    run: (sha, v, source) => runInCleanCheckout(validationRepo() ?? '.', sha, v.commands, {}, source),
+    check: (command) =>
+      new Promise<number>((resolve) => {
+        cp.exec(command, { cwd: validationRepo() ?? '.', timeout: 60_000 }, (err) => resolve(err ? (typeof err.code === 'number' ? err.code : 1) : 0));
+      }),
+    file: async (titles, sha, since, v) => {
       const backend = requireRealBackend();
       await fileRedMain(backend, titles, sha, since);
       // bw-zwmx.1: with a range, find the commit that broke each test and record it (and its bead) on the red-main bead.
-      const repo = beadsFolder()?.uri.fsPath;
+      const repo = validationRepo();
       if (repo && since) {
-        await locateCulprits(
-          backend,
-          { commits: gitCommits(repo), run: (s, commands) => runInCleanCheckout(repo, s, commands, {}, 'interval') },
-          currentProjectSettings().intervalCommands,
-          titles,
-        );
+        await locateCulprits(backend, { commits: gitCommits(repo), run: (s, commands) => runInCleanCheckout(repo, s, commands, {}, 'interval') }, v.commands, titles);
         // bw-zwmx.2 / bw-zwmx.3: fixForward makes the red-main bead the fix bead; revert (the default) sends the
         // culprit's revert through the merge queue as an ordinary bead.
         await respondToRedMain(
@@ -1361,22 +1365,48 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         );
       }
     },
-    state: fileIntervalStateStore(path.join(context.globalStorageUri.fsPath, 'interval-checks', `${projectName(beadsFolder()?.uri.fsPath ?? 'none')}.json`)),
+    // The interval alias keeps the file bw-ebra wrote, so a project's last-run state survives the move to the table.
+    state: (name) =>
+      fileIntervalStateStore(
+        path.join(context.globalStorageUri.fsPath, 'interval-checks', `${projectName(beadsFolder()?.uri.fsPath ?? 'none')}${name === 'interval' ? '' : `.${name}`}.json`),
+      ),
     now: () => Date.now(),
+    report: (m) => output.appendLine(m),
   });
-  const INTERVAL_CHECK_TICK_MS = 60 * 1000;
-  const intervalCheckTick = setInterval(() => {
-    void intervalChecks.tick().then(
-      (r) => {
-        if (r.kind === 'green' || r.kind === 'red') {
-          output.appendLine(`interval checks: main ${r.sha} ${r.kind === 'green' ? 'green' : `red, filed: ${r.titles.join('; ')}`}`);
-          source.requestRefresh();
-        }
-      },
-      (err) => output.appendLine(`interval checks: ${err instanceof Error ? err.message : String(err)}`),
+  const logValidation = (r: { name: string; kind: string; sha?: string; titles?: string[] }, origin: string) => {
+    if (r.kind === 'green' || r.kind === 'red') {
+      output.appendLine(`validation ${r.name} (${origin}): main ${r.sha} ${r.kind === 'green' ? 'green' : `red, filed: ${(r.titles ?? []).join('; ')}`}`);
+      source.requestRefresh();
+    }
+  };
+  const VALIDATION_TICK_MS = 60 * 1000;
+  const validationTick = setInterval(() => {
+    void validations.tick().then(
+      (rs) => rs.forEach((r) => logValidation(r, 'scheduled')),
+      (err) => output.appendLine(`validations: ${err instanceof Error ? err.message : String(err)}`),
     );
-  }, INTERVAL_CHECK_TICK_MS);
-  context.subscriptions.push({ dispose: () => clearInterval(intervalCheckTick) });
+  }, VALIDATION_TICK_MS);
+  context.subscriptions.push({ dispose: () => clearInterval(validationTick) });
+  // Run Validation… (bw-djaj): a named manual validation, now, on main's tip, same filing; source "manual" in the run log.
+  context.subscriptions.push(
+    vscode.commands.registerCommand('beadweaver.runValidation', async (name?: string) => {
+      const manual = validationsOf(currentProjectSettings()).filter((v) => v.trigger === 'manual');
+      if (manual.length === 0) {
+        void vscode.window.showInformationMessage('No manual validations are declared in the project settings file.');
+        return;
+      }
+      const chosen = name ?? (await vscode.window.showQuickPick(manual.map((v) => ({ label: v.name, description: v.commands.join(' && ') })), { title: 'Run validation on main' }))?.label;
+      if (!chosen) {
+        return;
+      }
+      output.appendLine(`validation ${chosen} (manual): running`);
+      const r = await validations.runManual(chosen);
+      logValidation(r, 'manual');
+      void vscode.window.showInformationMessage(
+        r.kind === 'green' ? `Validation ${chosen} is green on main.` : r.kind === 'red' ? `Validation ${chosen} is red on main; filed: ${(('titles' in r && r.titles) || []).join('; ')}` : `Validation ${chosen} did not run (${r.kind}).`,
+      );
+    }),
+  );
   const checkMerges = async () => {
     try {
       const issues = await source.get();
