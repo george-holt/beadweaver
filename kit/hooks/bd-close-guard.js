@@ -59,6 +59,7 @@ const { getRepoRoot, branchExists, parseWorkspaceEntries, isRecordedMergeCommitO
 const { parseCloseIds } = require('./lib/bd-close-ids');
 const { isEpicCloseConfirmed } = require('./lib/epic-close-state');
 const { withRule } = require('./lib/rule-id');
+const { isAlreadyClosed, isEntryUnmerged, isEntryDirty, epicNeedsHuman } = require('./lib/close-decision');
 
 const GUARD = 'close-guard';
 
@@ -137,12 +138,13 @@ function checkCloseCommand(command, cwd) {
         continue; // recorded repo no longer a git repo -- nothing to be unmerged into
       }
       const baseRef = resolveIntegrationBranch(repoRoot);
-      if (!baseRef) continue;
-      if (!branchExists(repoRoot, entry.branch)) continue; // already cleaned up
-      if (isAncestor(repoRoot, entry.branch, baseRef)) continue;
-      // Squash merges never make the tip an ancestor: a recorded merge commit
-      // (generic `merged_commit` metadata) that is on baseRef counts as merged.
-      if (isRecordedMergeCommitOn(repoRoot, bead, baseRef)) continue;
+      // The decision is close-decision.js's (bw-jztx.7); facts are read lazily, as before.
+      // A missing branch is "already cleaned up". Squash merges never make the tip an ancestor:
+      // a recorded merge commit (generic `merged_commit` metadata) on baseRef counts as merged.
+      const exists = !!baseRef && branchExists(repoRoot, entry.branch);
+      const ancestor = exists && isAncestor(repoRoot, entry.branch, baseRef);
+      const recordedMerge = exists && !ancestor && isRecordedMergeCommitOn(repoRoot, bead, baseRef);
+      if (!isEntryUnmerged({ integrationBranch: !!baseRef, branchExists: exists, ancestor, recordedMerge })) continue;
       unmerged.push({ id, branch: entry.branch, repoRoot, baseRef });
     }
   }
@@ -201,7 +203,7 @@ function checkDirtyWorktree(command, cwd) {
       } catch {
         continue; // not a readable git worktree -- don't guess
       }
-      if (status.trim() !== '') dirty.push({ id, worktreePath });
+      if (isEntryDirty({ worktreeExists: true, status })) dirty.push({ id, worktreePath });
     }
   }
 
@@ -243,7 +245,7 @@ function checkAlreadyClosed(command, cwd) {
     } catch {
       continue; // unknown/unreadable Bead -- don't guess
     }
-    if (bead.status === 'closed') alreadyClosed.push(bead);
+    if (isAlreadyClosed(bead)) alreadyClosed.push(bead);
   }
 
   if (alreadyClosed.length === 0) return;
@@ -289,8 +291,7 @@ function checkEpicClose(command, cwd, sessionId) {
     } catch {
       continue; // unknown/unreadable Bead -- don't guess
     }
-    if (bead.issue_type !== 'epic') continue;
-    if (isEpicCloseConfirmed(sessionId, id)) continue;
+    if (!epicNeedsHuman({ issueType: bead.issue_type, confirmed: isEpicCloseConfirmed(sessionId, id) })) continue;
 
     deny(
       `Blocked: ${id} is an epic. An epic closes only on an explicit human yes (CLAUDE.md, "Epics"), ` +

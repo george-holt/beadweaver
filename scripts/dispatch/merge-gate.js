@@ -254,4 +254,4 @@ function main() {
 
 if (require.main === module) process.exit(main());
 
-module.exports = { targetIds, decide, hookOutput, queueOnlyReason, queueOnlyEnabled, branchHasNoWorkBeyondMain, noBranchWork };
+module.exports = { targetIds, decide, pushTouchesMain, hookOutput, queueOnlyReason, queueOnlyEnabled, branchHasNoWorkBeyondMain, noBranchWork };

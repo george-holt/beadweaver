@@ -587,6 +587,30 @@ contract runners). Prefer a real check where one exists: `await assert.doesNotRe
 The lint parses with the TypeScript compiler rather than counting braces: the 2026-10-26 audit's brace-counting scan miscounted regex
 literals containing braces. It reported 22 hits; the parser found 13 on the same tree.
 
+## Invariant tests for the gates and the merge path (bw-jztx.7)
+
+An invariant test enumerates (or, for free-form shell text, generates) a small input space through a decision, and asserts
+named rules, each citing the doc, spec or decision line it comes from. A failure names the rule and the exact combination.
+It finds contradictions with *stated* rules; it does not grade existing tests (that stays [mutation's](design/conventions.md) job).
+The technique earned its place in bw-yyqq: 1,984 combinations in 7 ms, where a Stryker run over `src/dispatch` took 28-56 min.
+
+| Area | File | Run by | Space | Wall time |
+|---|---|---|---|---|
+| merge gate `decide()`, `pushTouchesMain()` | [scripts/dispatch/merge-gate.invariants.test.js](../scripts/dispatch/merge-gate.invariants.test.js) | `npm run test:scripts` | 4 dispatched shapes x 10 verify values x 10 review states x branchHasNoWork; 35 push arg shapes | ~0.1 s |
+| close guard decision | [kit/test/test-close-guard-invariants.js](../kit/test/test-close-guard-invariants.js) over [kit/hooks/lib/close-decision.js](../kit/hooks/lib/close-decision.js) | `npm run test:kit` | 122,912 fact combinations | ~0.1 s |
+| claim guard confinement | [kit/test/test-claim-guard-invariants.js](../kit/test/test-claim-guard-invariants.js) | `npm run test:kit` | wrapper x verb x target x placement, the real script over stdin in a bd sandbox | ~1-3 min |
+| merge path | [src/test/integration/mergePathInvariants.test.ts](../src/test/integration/mergePathInvariants.test.ts) | `npm run test:integration` | main moved x conflict x pushed x dirty x review, 36 rows of real git | ~3 min |
+
+- **Pure decisions are extracted, not mocked.** The close guard's decision lives in `close-decision.js`; `bd-close-guard.js` gathers facts
+  and calls the same predicates, and the invariant test fails if the guard stops calling them.
+- **A rule the code does not keep is a finding, not a deletion.** It goes in the file's known-gap list (`todo` test, `claim-guard-invariants-gaps.json`,
+  `KNOWN_GAPS`) with the bug bead filed for it. A known gap that starts to pass fails the run, so the entry must be removed when the bug is fixed.
+- **The merge-path grid is sealed:** one `mkdtemp` root, `TEMP/TMP/TMPDIR` pointed inside it so the queue's own `bw-land-*` checkouts are counted,
+  removed in `suiteTeardown`, which asserts it is gone.
+- **Kit tests that use a bd sandbox must be started from a directory outside the repo.** From inside a repo whose `.beads` redirects to the live
+  store, bd 1.3.1 ignores `-C <sandbox>` and reads the live store, so every guard sees "no such bead" and allows; `test-close-guard.js` then reports
+  9/21 scenarios passing. Run them from a temp directory (`cd $TEMP && node <repo>/kit/test/...`) when working in a bead worktree.
+
 ## Sealed-off test environment
 
 `npm test` and `npm run test:scripts` run inside an environment built by [scripts/test-env.js](../scripts/test-env.js)

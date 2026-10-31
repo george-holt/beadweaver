@@ -1,0 +1,17 @@
+[
+  {
+    "bead": "bw-rbzh",
+    "what": "an absolute-path write from the own worktree into the main checkout or another bead's worktree is not denied (confinement is cwd-keyed)",
+    "match": { "target": ["main checkout", "other bead's worktree"], "placement": "absolute path from own worktree", "write": true }
+  },
+  {
+    "bead": "bw-eytq",
+    "what": "node -e / python -c writing a relative path after a leading cd into .claude/kit is not treated as a kit write",
+    "match": { "target": ".claude/kit", "placement": "leading cd to target", "write": true, "wrapper": ["node -e", "python -c"] }
+  },
+  {
+    "bead": "bw-nfvq",
+    "what": "python -c that only reads a .claude path is denied as a kit write (the node -e half was fixed; python cannot be proven read-only)",
+    "match": { "target": ".claude/kit", "placement": "absolute path from own worktree", "write": false, "wrapper": "python -c" }
+  }
+]
