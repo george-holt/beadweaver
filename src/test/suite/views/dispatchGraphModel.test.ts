@@ -30,6 +30,7 @@ import {
   neighborTile,
   revealDue,
   scrollTileIntoView,
+  anchorScroll,
   needleActive,
   NEEDLE_PERIOD_MS,
   phaseDelayMs,
@@ -511,6 +512,33 @@ suite('fitCamera and scrollTileIntoView: pan/zoom over a 100+ bead epic', () => 
     const cam = fitCamera(l, 20000, 20000);
     assert.deepStrictEqual(scrollTileIntoView(cam, l.cards, 'bw-h000', 20000, 20000), cam);
     assert.deepStrictEqual(scrollTileIntoView(cam, l.cards, 'bw-missing', 20000, 20000), cam);
+  });
+});
+
+suite('graph scroll anchor (bw-mysd.4): a card that moved in a new layout stays where the reader saw it', () => {
+  test('a card pushed down by cards inserted above scrolls the pane by the same scaled distance', () => {
+    const scroll = anchorScroll(0.5, { left: 30, top: 400 }, { x: 100, y: 800 }, { x: 100, y: 1000 });
+    assert.deepStrictEqual(scroll, { left: 30, top: 500 });
+  });
+
+  test('a card that moved sideways and up scrolls both ways, scaled', () => {
+    assert.deepStrictEqual(anchorScroll(2, { left: 10, top: 300 }, { x: 600, y: 900 }, { x: 400, y: 800 }), { left: -390, top: 100 });
+  });
+
+  test('its on-screen position is the same before and after', () => {
+    const cam = { scale: 0.75, x: 8, y: 8 };
+    const from = { x: 250, y: 640 };
+    const to = { x: 330, y: 910 };
+    const before = { left: 40, top: 200 };
+    const after = anchorScroll(cam.scale, before, from, to);
+    assert.ok(Math.abs(to.x * cam.scale + cam.x - after.left - (from.x * cam.scale + cam.x - before.left)) < 1e-9);
+    assert.ok(Math.abs(to.y * cam.scale + cam.y - after.top - (from.y * cam.scale + cam.y - before.top)) < 1e-9);
+  });
+
+  test('an anchor missing from either layout leaves the scroll alone', () => {
+    const scroll = { left: 5, top: 7 };
+    assert.deepStrictEqual(anchorScroll(1, scroll, undefined, { x: 1, y: 1 }), scroll);
+    assert.deepStrictEqual(anchorScroll(1, scroll, { x: 1, y: 1 }, undefined), scroll);
   });
 });
 

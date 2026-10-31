@@ -245,6 +245,18 @@ export function scrollTileIntoView(cam: Camera, cards: ReadonlyMap<string, Place
 }
 
 /**
+ * The scroll that keeps an anchor card at the same on-screen position when a new layout moves it from `from` to `to`
+ * (graph space, at an unchanged `scale`, bw-mysd.4): the old scroll plus how far the card moved, scaled. Unchanged if the
+ * card is in only one of the two layouts.
+ */
+export function anchorScroll(scale: number, scroll: Scroll, from: PlacedTile | undefined, to: PlacedTile | undefined): Scroll {
+  if (!from || !to) {
+    return scroll;
+  }
+  return { left: scroll.left + (to.x - from.x) * scale, top: scroll.top + (to.y - from.y) * scale };
+}
+
+/**
  * The card a Show Bead… request (bw-twjg) should scroll into view now: the requested one, once per request (`n`
  * counts them; `handled` is the last one acted on), and only once it is laid out, which after an epic switch is a
  * render later. Selection alone cannot do this: re-showing the bead already selected changes no selection.

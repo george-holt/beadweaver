@@ -157,6 +157,14 @@ function App() {
         if (m.act?.click) {
           document.querySelector<HTMLElement>(m.act.click)?.click();
         }
+        if (m.act?.focus) {
+          document.querySelector<HTMLElement>(m.act.focus)?.focus();
+        }
+        if (m.act?.zoomDeltaY !== undefined) {
+          const box = document.querySelector('.tree-viewport');
+          const r = box?.getBoundingClientRect();
+          box?.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: m.act.zoomDeltaY, clientX: r?.left, clientY: r?.top, bubbles: true, cancelable: true }));
+        }
         if (m.act?.scrollTop !== undefined) {
           document.querySelector('.page-scroll')?.scrollTo({ top: m.act.scrollTop });
         }

@@ -6,7 +6,7 @@ import { DispatchStore } from '../../../dispatch/store';
 import { CENTRE_VIEWS } from '../../../views/centreView';
 import { DispatchPanel, DispatchPanelDeps } from '../../../views/dispatchPanel';
 import { webviewErrors } from '../../../views/webviewErrors';
-import { LIVE_SESSIONS, syntheticIssues } from '../dispatch/model/fixture';
+import { LIVE_SESSIONS, bead, syntheticIssues } from '../dispatch/model/fixture';
 
 /**
  * bw-eekz: the real Dispatch page (dist/webview/dispatch.js, built by pretest) in a real webview, unlike
@@ -155,8 +155,7 @@ suite('Dispatch page: probeView (bw-mysd.2)', function () {
     assert.strictEqual(probe.stale, false);
   });
 
-  test('a stale post leaves the probed centre and scroll unchanged', async () => {
-    const h = harness();
+  test('a stale post leaves the probed centre and scroll unchanged', async () => {    const h = harness();
     const { panel, store, failReads } = await openPage(h);
     await sleep(300);
     const before = await panel.probeView();
@@ -167,5 +166,55 @@ suite('Dispatch page: probeView (bw-mysd.2)', function () {
     const after = await panel.probeView();
     assert.strictEqual(after.stale, true, 'the page shows the kept view marked stale');
     assert.deepStrictEqual({ ...after, nonce: 0, stale: false }, { ...before, nonce: 0, stale: false });
+  });
+});
+
+suite('Dispatch page: graph keeps your place (bw-mysd.4)', function () {
+  this.timeout(90000);
+  teardown(async () => {
+    DispatchPanel.current?.panel.dispose();
+    webviewErrors.clear();
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await sleep(50);
+  });
+
+  /** The graph, laid out and probed once. */
+  async function openGraph() {
+    const h = harness();
+    const opened = await openPage(h);
+    opened.panel.showCentre('graph');
+    let probe = await opened.panel.probeView();
+    for (let n = 0; n < 100 && probe.graph === null; n++) {
+      await sleep(100);
+      probe = await opened.panel.probeView();
+    }
+    assert.ok(probe.graph, 'the graph is drawn');
+    await sleep(500);
+    return opened;
+  }
+
+  const moreBeads = (n: number) => [...syntheticIssues(), ...Array.from({ length: n }, (_, i) => bead(`bw-more${i}`, { parent: 'bw-e1', priority: 0 }))];
+
+  test('AC2: a zoom survives a model that changes the layout height', async () => {
+    const { panel, setIssues } = await openGraph();
+    const idle = await panel.probeView();
+    const zoomed = await panel.probeView({ zoomDeltaY: -300 });
+    assert.notStrictEqual(zoomed.zoom, idle.zoom, 'the Ctrl+wheel zoomed the graph');
+    await setIssues(moreBeads(12));
+    await sleep(800);
+    const after = await panel.probeView();
+    assert.strictEqual(after.zoom, zoomed.zoom, 'the zoom is the reader\'s, not a refit');
+  });
+
+  test('AC3: a focused card that changes lane is still the document.activeElement', async () => {
+    const { panel, setIssues } = await openGraph();
+    const focused = await panel.probeView({ focus: '.card' });
+    const id = focused.focus?.dataId;
+    assert.ok(id, `a card took focus: ${JSON.stringify(focused.focus)}`);
+    const moved = syntheticIssues().map((i) => (i.id === id ? { ...i, status: 'in_progress', labels: ['dispatch-needs-input'] } : i));
+    await setIssues(moved);
+    await sleep(800);
+    const after = await panel.probeView();
+    assert.strictEqual(after.focus?.dataId, id, 'the card is still focused after its lane changed');
   });
 });

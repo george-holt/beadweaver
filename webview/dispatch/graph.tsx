@@ -27,6 +27,7 @@ import {
   NEEDLE_PERIOD_MS,
   type TickerState,
   ageStamp,
+  anchorScroll,
   fitCamera,
   graphLayoutInputs,
   neighborTile,
@@ -482,14 +483,67 @@ function Canvas({
     }
   });
 
-  // Fit the width (bw-pdhb: at most 1x, left-aligned in a wide box) whenever the scope, the content size, the box width (panel resize, splitter, window zoom) or Show done changes, or Fit is pressed. A selection
-  // always stays visible.
+  // Fit the width (bw-pdhb: at most 1x, left-aligned in a wide box) when the scope, the box width (panel resize, splitter,
+  // window zoom) or Show done changes, or Fit is pressed -- once the layout for that is drawn. Not when a data change
+  // alone resizes the layout (bw-mysd.4): that keeps the reader's zoom, and the anchor effect below holds their place.
+  const needFit = useRef(true);
   useEffect(() => {
-    if (size.w > 0) {
+    needFit.current = true;
+  }, [scope, size.w, showDone, fits]);
+  useEffect(() => {
+    if (needFit.current && size.w > 0 && layout.width > 0) {
+      needFit.current = false;
       placeCam(fitCamera(layout, size.w, window.innerHeight));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope, layout.width, layout.height, size.w, showDone]);
+  }, [scope, size.w, showDone, fits, layout]);
+
+  // Across a new layout that is not a refit (bw-mysd.4): the anchor card -- the selected one, else the focused one, else
+  // the topmost visible -- stays at the same place on screen, so cards inserted above do not shift what the reader looked at.
+  const drawnCards = useRef<ReadonlyMap<string, PlacedTile>>(new Map());
+  useLayoutEffect(() => {
+    const before = drawnCards.current;
+    if (layout.cards.size === 0) {
+      return;
+    }
+    drawnCards.current = layout.cards;
+    const vp = viewportRef.current;
+    const p = pane();
+    if (needFit.current || !vp || !p || before.size === 0) {
+      return;
+    }
+    const inBoth = (id: string) => before.has(id) && layout.cards.has(id);
+    const vpTop = vp.getBoundingClientRect().top - p.getBoundingClientRect().top + p.scrollTop;
+    const seen = p.scrollTop - vpTop;
+    const topmost = [...before.entries()]
+      .filter(([id, at]) => inBoth(id) && cam.y + at.y * cam.scale + CARD_H * cam.scale > seen)
+      .sort((a, b) => a[1].y - b[1].y || a[1].x - b[1].x)[0]?.[0];
+    const anchor = [selected, focusedId].find((id) => id !== undefined && inBoth(id)) ?? topmost;
+    if (anchor === undefined) {
+      return;
+    }
+    const was = { left: vp.scrollLeft, top: p.scrollTop };
+    const next = anchorScroll(cam.scale, was, before.get(anchor), layout.cards.get(anchor));
+    vp.scrollLeft = next.left;
+    p.scrollTop = next.top;
+  }, [layout]);
+
+  // A focused card whose canvas was redrawn for a new layout is focused again (bw-mysd.4).
+  // The render that takes the canvas down still sees the DOM as it was: a card holding focus then is the one to give it back to.
+  const hadFocus = useRef<string | undefined>(undefined);
+  const wasDrawn = useRef(false);
+  if (!routed && wasDrawn.current) {
+    hadFocus.current = [...cardRefs.current.entries()].find(([, el]) => el === document.activeElement)?.[0];
+  }
+  useLayoutEffect(() => {
+    if (routed && !wasDrawn.current && hadFocus.current !== undefined) {
+      cardRefs.current.get(hadFocus.current)?.focus();
+    }
+    if (routed) {
+      hadFocus.current = undefined;
+    }
+    wasDrawn.current = routed !== undefined;
+  });
 
   // A new scope, and Fit, start at the top-left.
   useEffect(() => {
@@ -519,6 +573,10 @@ function Canvas({
   // in the Later column (Peek past its right edge) is not pushed back over itself by the layout width.
   // Peek is placed in the box's own pixels: the whole graph is in it, so only the sideways scroll moves the camera.
   const content = scrollContent(layout, cam);
+  const lastContent = useRef<{ width: number; height: number } | undefined>(undefined);
+  if (routed) {
+    lastContent.current = content;
+  }
   const screen = onScreen(cam, { left: scrollLeft, top: 0 });
   const box = { w: size.w, h: content.height };
   const canvasArea = { w: Math.max(layout.width, (box.w - screen.x) / cam.scale), h: Math.max(layout.height, (box.h - screen.y) / cam.scale) };
@@ -702,8 +760,10 @@ function Canvas({
           onPointerUp={onPointerUp}
           onPointerLeave={endDrag}
         >
-          {!routed && placed !== 'error' && <p class="note">Laying out the beads…</p>}
+          {!routed && placed !== 'error' && lastContent.current === undefined && <p class="note">Laying out the beads…</p>}
           {placed === 'error' && <p class="note">Could not load the graph layout.</p>}
+          {/* While a new layout is computed the box keeps the last one's extent, so the page's scroll is not clamped away (bw-mysd.4). */}
+          {size.w > 0 && !routed && lastContent.current && <div class="canvas-scroll" style={{ width: `${lastContent.current.width}px`, height: `${lastContent.current.height}px` }} />}
           {size.w > 0 && routed && (
             <div class="canvas-scroll" style={{ width: `${content.width}px`, height: `${content.height}px` }}>
               <div class="canvas-surface" style={{ width: `${layout.width}px`, height: `${layout.height}px`, transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})` }}>

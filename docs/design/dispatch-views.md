@@ -849,7 +849,13 @@ word already say what state a bead is in. Instead:
   right for a graph that happens to be short, and would leave side margins). Refits
   (the Fit effect in `graph.tsx`) on first draw, any change of the box's width (panel resize, epic-column splitter,
   window zoom: a ResizeObserver), Show done, a new scope, and the Fit button; a manual wheel-zoom or pan stands until
-  Fit or a scope change. `scrollContent` and `zoomAt` are in
+  Fit or a scope change. **A data change never refits (bw-mysd.4):** a bead changing column or appearing re-lays the
+  canvas out but keeps the zoom; the Fit effect waits on the layout for the scope, width, Show done or Fit that asked for
+  it, not on `layout.height`. Across such a layout an anchor card (selected, else focused, else the topmost visible)
+  keeps its on-screen position: `anchorScroll` (`dispatchGraphModel.ts`) gives the scroll, applied in a layout effect
+  before paint. While the next layout is computed the box keeps the last one's extent (an empty spacer, no "Laying out"
+  note), so the pane's scroll is not clamped away, and a card that held focus when the canvas came down is focused
+  again. Measured through `probeView` (`zoomDeltaY` and `focus` acts). `scrollContent` and `zoomAt` are in
   `src/views/dispatchGraphModel.ts`. The box fills the row when the epic list is taller (bw-msjk). Peek is
   placed in the box's pixels, outside its sideways scroll, through `onScreen(cam, { left: scrollLeft, top: 0 })`.
 - **2x geometry (bw-hgdz, an experiment).** The card is still **416 × 132** and every spacing around it in

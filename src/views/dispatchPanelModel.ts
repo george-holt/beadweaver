@@ -506,9 +506,11 @@ export type HostMessage =
   | SlingProgressMessage
   | SlingDoneMessage;
 
-/** What a test asks the page to do before it answers `probeView` (bw-mysd.3): click one element, scroll the pane. */
+/** What a test asks the page to do before it answers `probeView` (bw-mysd.3): click one element, scroll the pane; (bw-mysd.4) Ctrl+wheel the graph by `zoomDeltaY`, focus one element. */
 export interface ProbeAct {
   click?: string;
+  focus?: string;
+  zoomDeltaY?: number;
   scrollTop?: number;
 }
 
