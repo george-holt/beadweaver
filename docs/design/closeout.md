@@ -83,6 +83,28 @@ a criterion with no evidence in the bundle (no script evidence, nothing gathered
 `unclear` and says why; a missing or unrecognised row is `unclear`; a failed agent never reads as a
 verdict (a failed synthesizer is `unclear` for every criterion, `synthError` records why).
 
+## Report store (bw-msxj.4)
+
+*(built, not yet wired to the panel or a verb)* A close-out report is persisted, not held in the
+panel, so a fresh session can resume it (`src/closeout/reportStore.ts`):
+
+- **Files.** `docs/closeouts/<epic-id>/<stamp>.md` is the report; its images are
+  `docs/closeouts/<epic-id>/<stamp>/<image>` (png, gif, jpg, svg, webp; a plain file name), which
+  the markdown references as `<stamp>/<image>`. `<stamp>` is the UTC save time,
+  `YYYY-MM-DDTHHMMSSZ` (`2026-10-31T061648Z`): no colons, so it is a valid Windows file name.
+- **Pointer.** The epic's metadata key `closeout_report` holds the repo-relative path of the newest
+  `.md`. `saveReport` writes the files first and the key second, then reads the report back through
+  the key and throws if it differs, so the key never names a missing file. `readReport` refuses a
+  value that is not `docs/closeouts/<epic-id>/<stamp>.md`, so a hand-edited key cannot read outside
+  that folder.
+- **Re-run.** Every save is a new stamp; the earlier report and its images stay, and the key moves.
+  Two saves in the same second take the next free second rather than overwrite.
+- **Seam.** The key is read and written through `ReportMeta` (`get` / `set`), which the extension
+  backs with the backend's `setMetadata`; the store itself spawns nothing and imports no `vscode`.
+
+Why this shape, and the alternatives rejected: the decision entry in
+[docs/decisions.md](../decisions.md) ("A close-out report is a dated file in the repo").
+
 ## Merge-flow variant
 
 **Question (bw-msxj.13):** should closing a *bead* get the same "show the evidence directly in the
