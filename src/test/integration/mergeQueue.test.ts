@@ -303,12 +303,11 @@ suite('MergeQueue end to end (real git, real check command)', function () {
           backend: backend as unknown as MergeFixDeps['backend'],
           retries: () => retries,
           permissionFlags: () => '',
-          message: async (id, text) => {
-            messages.push({ id, text });
-            return { sent: true };
-          },
-          openTerminal: () => {
-            throw new Error('not used: the session is live');
+          // A merge-fix prompt is longer than MAX_TYPED, so it is never typed into the live session: it resumes the
+          // session in a hidden terminal with the prompt as the argument (bw-dvgg). The recorder takes that command.
+          message: async () => ({ sent: false, reason: 'not-interactive', message: 'a merge-fix prompt is never typed' }),
+          openTerminal: (id, command) => {
+            messages.push({ id, text: command });
           },
         }),
     });

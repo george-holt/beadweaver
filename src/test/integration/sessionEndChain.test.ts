@@ -100,9 +100,15 @@ function settled(issue: Issue, label: string): boolean {
   return dispatch.length === 1 && dispatch[0] === label;
 }
 
+/**
+ * Every wait and test timeout here is scaled by this: each flow runs real bd, git fetch and a verify checkout, which on
+ * a loaded or nearly full disk takes 50-80s for a single handoff (bw-qkus), past the old 60s waits and 120s ceiling.
+ */
+const SLOW_MACHINE = 3;
+
 /** Polls `backend.show(id)` until `predicate` is true (or throws, naming the last labels/metadata seen). */
 async function waitUntilIssue(backend: BdBackend, id: string, predicate: (issue: Issue) => boolean, timeoutMs: number, what: string): Promise<Issue> {
-  const until = Date.now() + timeoutMs;
+  const until = Date.now() + timeoutMs * SLOW_MACHINE;
   let issue = await backend.show(id);
   while (!predicate(issue)) {
     if (Date.now() > until) {
@@ -181,7 +187,7 @@ class FakeTerminalWindow implements TerminalWindow<FakeTerminal> {
 }
 
 suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + SessionEndChain, real bd and real git', function () {
-  this.timeout(120000);
+  this.timeout(120000 * SLOW_MACHINE);
   let root = '';
   let main = '';
   let backend: BdBackend;
@@ -532,11 +538,13 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + SessionEn
       await handOff(rig, id);
       const sent = await waitUntilIssue(backend, id, (i) => settled(i, LABEL_RUNNING) && String(i.metadata?.[META_MERGE_FIX_COUNT]) === '1', 60000, 'go back to its session with the conflict');
       assert.deepStrictEqual(added, [LABEL_RUNNING], 'Verifying, then straight back to Working: never Waiting on you in between');
-      const messages = terminal.sent.slice(launchSent);
+      // The prompt is over MAX_TYPED, so it is the resume's argument, never typed into the live session (bw-dvgg).
+      assert.deepStrictEqual(terminal.sent.slice(launchSent), [], 'nothing typed into the live session');
+      assert.strictEqual(rig.window.terminals.length, 2, 'a second terminal resumes the session with the conflict');
+      const messages = rig.window.terminals[1].sent;
       assert.strictEqual(messages.length, 1, JSON.stringify(messages));
-      assert.match(messages[0], new RegExp(`^Verification found that this bead does not rebase onto current main: rebasing it onto main conflicts in: ${file.replace(/\./g, '\\.')}\\.`));
+      assert.match(messages[0], new RegExp(`--resume \\S+ "Verification found that this bead does not rebase onto current main: rebasing it onto main conflicts in: ${file.replace(/\./g, '\\.')}\\.`));
       assert.match(messages[0], /git -c core\.editor=true rebase --continue/);
-      assert.strictEqual(rig.window.terminals.length, 1, 'the live session took the message');
       assert.strictEqual(await gitQueueGit(main).rebaseInProgress(worktree), true, 'the rebase is paused in the bead\'s worktree');
       assert.strictEqual(String(sent.metadata?.[META_RETRY_COUNT]), '0', 'verifyRetries is not spent on a conflict');
       assert.strictEqual(git(main, 'rev-parse', 'main'), before.main, 'main unchanged');
@@ -577,7 +585,7 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + SessionEn
       assert.match(String(waiting.metadata?.[META_FAILURE_REASON]), /1 of 1 merge fixes \(beadweaver\.lite\.mergeFixRetries\)/);
       assert.strictEqual(await gitQueueGit(main).rebaseInProgress(worktree), false, 'the paused rebase was aborted');
       assert.strictEqual(git(worktree, 'status', '--porcelain'), '', 'the worktree is left clean');
-      assert.strictEqual(terminal.sent.length, launchSent + 1, 'nothing more was typed in');
+      assert.strictEqual(terminal.sent.length, launchSent, 'nothing was typed into the live session: the one fix was a resume');
       assert.strictEqual(String(waiting.metadata?.[META_RETRY_COUNT]), '0', 'no generic verify retry either');
     });
   });

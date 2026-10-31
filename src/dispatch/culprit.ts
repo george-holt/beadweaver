@@ -99,7 +99,7 @@ export async function locateCulprits(backend: CulpritBackend, deps: BisectDeps, 
 export function gitCommits(repo: string): BisectDeps['commits'] {
   return (since, until) =>
     new Promise((resolve, reject) => {
-      execFile('git', ['rev-list', '--first-parent', '--reverse', `${since}..${until}`], { cwd: repo, maxBuffer: 16 * 1024 * 1024 }, (err, stdout) =>
+      execFile('git', ['rev-list', '--first-parent', '--reverse', `${since}..${until}`], { cwd: repo, maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (err, stdout) =>
         err ? reject(err) : resolve(stdout.split('\n').filter(Boolean)),
       );
     });
