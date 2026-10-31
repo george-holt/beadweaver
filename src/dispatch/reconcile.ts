@@ -31,6 +31,7 @@ import {
   META_RED_SINCE,
   META_RED_TEST,
   META_REVERT_BEAD,
+  META_REVERT_REASON,
   META_REVERTED_BY,
   META_REVERTS_COMMIT,
   META_VERIFY,
@@ -495,6 +496,40 @@ export async function applyRevertReturn(backend: RevertReturnBackend, culprit: I
   for (const id of r.redIds) {
     await backend.close(id, `Reverted by ${r.revertId} (${shortSha(r.revertCommit)}); ${r.culpritId} returned to its agent.`);
   }
+}
+
+/** A human-initiated revert (bw-jktu) whose revert bead has merged: the reopened bead is ready again once it records `reverted_by`. */
+export interface HumanRevertReturn {
+  originalId: string;
+  revertId: string;
+  revertCommit: string;
+}
+
+/**
+ * Every bead reopened by Revert… (it carries `revert_reason` and a `revert_bead`) whose revert bead is closed with a
+ * `merged_commit` and which does not yet carry `reverted_by` that revert. The bead is blocked on the revert bead, so
+ * closing it is what frees it; this writes the durable record. Pure; a second pass finds nothing.
+ */
+export function humanRevertReturns(issues: readonly Issue[]): HumanRevertReturn[] {
+  const out: HumanRevertReturn[] = [];
+  for (const original of issues) {
+    const revertId = text(original.metadata?.[META_REVERT_BEAD]);
+    if (original.status === 'closed' || revertId === '' || original.metadata?.[META_REVERT_REASON] === undefined || text(original.metadata?.[META_REVERTED_BY]) === revertId) {
+      continue;
+    }
+    const revert = issues.find((i) => i.id === revertId);
+    const revertCommit = text(revert?.metadata?.[META_MERGED_COMMIT]);
+    if (revert?.status === 'closed' && text(revert.metadata?.[META_REVERTS_COMMIT]) !== '' && revertCommit !== '') {
+      out.push({ originalId: original.id, revertId, revertCommit });
+    }
+  }
+  return out;
+}
+
+/** Records that the revert landed: `reverted_by` last, with a note, so a pass that fails halfway is simply run again. */
+export async function applyHumanRevertReturn(backend: Pick<IssueBackend, 'setMetadata' | 'appendNotes'>, r: HumanRevertReturn): Promise<void> {
+  await backend.appendNotes(r.originalId, `Reverted from main by ${r.revertId} (${shortSha(r.revertCommit)}); ready to be redone.`);
+  await backend.setMetadata(r.originalId, META_REVERTED_BY, r.revertId);
 }
 
 /** What Release hold needs to re-derive the next step (bw-eptd.5): the hold overlay's own facts, gathered by the caller. */

@@ -320,6 +320,13 @@ export const META_REVERT_CONFLICT = 'revert_conflict';
 export const META_REVERTED_BY = 'reverted_by';
 
 /**
+ * metadata key of a human-initiated revert (bw-jktu): on the merged bead the human reverted, why they did (the Revert…
+ * prompt's text). It marks the bead as reopened by the verb rather than by a red-main bisect (both write `revert_bead`
+ * on the bead they return): the reconciler writes `reverted_by` on it when the revert bead merges.
+ */
+export const META_REVERT_REASON = 'revert_reason';
+
+/**
  * metadata key holding the bead branch tip the dispatcher last pushed to origin (bw-rkyk): the next push of that branch
  * is a leased force-push pinned to it, so a local rebase reaches origin and anyone else's push to it is never overwritten.
  */

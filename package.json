@@ -128,6 +128,10 @@
         "icon": "$(refresh)"
       },
       {
+        "command": "beadweaver.revertBead",
+        "title": "Beadweaver: Revert…"
+      },
+      {
         "command": "beadweaver.relaunchBead",
         "title": "Beadweaver: Relaunch…",
         "icon": "$(debug-restart)"
@@ -1196,6 +1200,11 @@
           "command": "beadweaver.retryCleanup",
           "when": "view == beadweaver.activeBeads && viewItem =~ /^bead\\.cleanup-retryable;/",
           "group": "2_act@1"
+        },
+        {
+          "command": "beadweaver.revertBead",
+          "when": "view == beadweaver.activeBeads && viewItem =~ /^bead\\.(landed|closed)/",
+          "group": "2_act@2"
         },
         {
           "command": "beadweaver.showGuardFrictionReport",

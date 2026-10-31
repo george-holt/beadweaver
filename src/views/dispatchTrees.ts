@@ -1,4 +1,6 @@
 import * as vscode from 'vscode';
+import { Issue } from '../backend/types';
+import { canRevert, HumanRevertResult, revertReasonPrefill } from '../dispatch/autoRevert';
 import { VISIBLE_GROUP_LABEL } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
 import { ActiveBeadsGroupNode, BeadNode, DependencyGroupNode, dependencyNodes, DEFAULT_ISSUE_FILTER, doneNode, EpicBand, EpicNode, epicBands, epicBeadNodes, ISSUE_STATUS_LABEL, ISSUE_STATUSES, ISSUE_TYPES, IssueFilter, issueFilterDescription, isIssueFilterActive, LandedNode, noEpicBeadNodes, parseIssueFilter, PendingView, workingNode } from './dispatchTreeModel';
@@ -425,6 +427,46 @@ export function retryCleanupHandler(deps: { retryCleanup(id: string): Promise<vo
       deps.info(`${id}: cleanup done`);
     } catch (err) {
       deps.warn(`${id}: cleanup not done: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    deps.refresh();
+  };
+}
+
+/**
+ * Revert… (bw-jktu): the verb on a merged bead. Asks for the reason (prefilled from the bead's last review_rejection),
+ * then reverts and reopens it in one action; a bead that is not merged, a cancelled prompt and a revert that cannot be
+ * made are each reported and change nothing.
+ */
+export function revertBeadHandler(deps: {
+  show(id: string): Promise<Issue>;
+  prompt(prefill: string): Promise<string | undefined>;
+  revert(id: string, reason: string): Promise<HumanRevertResult>;
+  info(message: string): void;
+  warn(message: string): void;
+  refresh(): void;
+}) {
+  return async (id: string | undefined): Promise<void> => {
+    if (!id) {
+      return;
+    }
+    try {
+      const bead = await deps.show(id);
+      if (!canRevert(bead)) {
+        deps.warn(`${id} is not a merged bead (closed, with a merged_commit), so there is nothing to revert`);
+        return;
+      }
+      const reason = await deps.prompt(revertReasonPrefill(bead));
+      if (reason === undefined) {
+        return;
+      }
+      const out = await deps.revert(id, reason);
+      if (out.ok) {
+        deps.info(`${id}: reverting through the merge queue as ${out.revertId}; it returns to its agent when that lands`);
+      } else {
+        deps.warn(`${id}: not reverted. ${out.message}`);
+      }
+    } catch (err) {
+      deps.warn(`${id}: not reverted: ${err instanceof Error ? err.message : String(err)}`);
     }
     deps.refresh();
   };

@@ -2688,3 +2688,8 @@ the bead it only read. `connect` is the launcher's existing unregistered visible
 dispatched bead keeps its session alive, hidden, until it lands (bw-eptd.2), so on its decision
 screen Explain the cost is refused until then; after the merge, or for a background-mode bead, it
 runs.
+
+
+## Revert… (bw-jktu)
+
+A Done row (a closed bead) in Active Beads offers **Revert…**, as does the command palette; the handler refuses a bead without `merged_commit` (`canRevert`). It asks for a reason (prefilled from the last `review_rejection`), then in one action creates the revert bead for the merge queue and reopens the bead blocked on it, so it is not dispatched before the revert lands. Sidebar-only: the Dispatch panel shows no row for a closed bead. A conflicting revert is reported and nothing is created. Metadata: [conventions](conventions.md#revert-and-its-metadata-bw-jktu).

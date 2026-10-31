@@ -7,17 +7,22 @@
  * No `vscode` import: extension.ts wires the git adapter and the project setting.
  */
 
-import { IssueBackend } from '../backend/types';
+import { Issue, IssueBackend } from '../backend/types';
 import {
+  isDispatchLabel,
   LABEL_MERGING,
   markWaiting,
   META_CULPRIT_BEAD,
   META_CULPRIT_COMMIT,
   META_FAILURE_REASON,
   META_HANDOFF_AT,
+  META_MERGED_COMMIT,
   META_REVERT_BEAD,
   META_REVERT_CONFLICT,
+  META_REVERT_REASON,
   META_REVERTS_COMMIT,
+  META_REVIEW_REJECTION,
+  META_VERIFY,
 } from './conventions';
 import { FixForwardBackend, fixForwardRedMain, META_RED_COMMIT, META_RED_SINCE, META_RED_TEST } from './intervalChecks';
 
@@ -114,6 +119,120 @@ export async function revertCulprits(deps: AutoRevertDeps, titles: readonly stri
     await backend.addDependency(created.id, culpritId, 'related');
     await backend.addDependency(created.id, red.id, 'related');
     await backend.appendNotes(red.id, `Reverting ${short(sha)} (${culpritId}) through the merge queue as ${created.id} (onPostMergeFailure: revert).`);
+  }
+}
+
+// --- Revert… (bw-jktu): a human reverts a merged bead --------------------------------------------------------------
+
+/** Whether the Revert… verb is offered: a closed bead the merge queue merged (`merged_commit`). */
+export function canRevert(issue: Pick<Issue, 'status' | 'metadata'>): boolean {
+  const sha = issue.metadata?.[META_MERGED_COMMIT];
+  return issue.status === 'closed' && typeof sha === 'string' && sha !== '';
+}
+
+/** The Revert… prompt's starting text: the reason of the bead's last `review_rejection`, else empty. */
+export function revertReasonPrefill(issue: Pick<Issue, 'metadata'>): string {
+  try {
+    const parsed = JSON.parse(String(issue.metadata?.[META_REVIEW_REJECTION] ?? '')) as { reason?: unknown };
+    return typeof parsed.reason === 'string' ? parsed.reason : '';
+  } catch {
+    return '';
+  }
+}
+
+export type HumanRevertResult = { ok: true; revertId: string } | { ok: false; reason: 'not-merged' | 'reason-required' | 'conflict' | 'branch-failed'; message: string };
+
+export type HumanRevertBackend = AutoRevertBackend & Pick<IssueBackend, 'show' | 'reopen' | 'removeLabel'>;
+
+/**
+ * Revert… on a merged bead (bw-jktu), with the human's `reason`: one revert bead made the way `revertCulprits` makes
+ * one (branch from origin/main holding `git revert --no-edit <merged_commit>`, a system-written handoff, then
+ * `dispatch-merging`), and the original reopened, blocked on it, carrying the reason, with no `dispatch-*` label so it
+ * is not dispatched before the revert lands. When the revert merges, the reconciler writes `reverted_by`
+ * (`humanRevertReturns`). A revert that does not apply creates no bead and no branch, and nothing on the original
+ * changes. A second call finds the revert bead (`reverts_commit`) and only finishes the original's side, so a call that
+ * failed halfway is simply made again.
+ */
+export async function revertMergedBead(deps: AutoRevertDeps & { backend: HumanRevertBackend }, id: string, reason: string): Promise<HumanRevertResult> {
+  const { backend, git } = deps;
+  const why = reason.trim();
+  if (why === '') {
+    return { ok: false, reason: 'reason-required', message: 'Revert needs a reason' };
+  }
+  const original = await backend.show(id);
+  // Already reverting (a second call, or one that failed halfway): finish the original's side, make nothing new.
+  const pendingRevert = String(original.metadata?.[META_REVERT_BEAD] ?? '');
+  if (pendingRevert !== '' && original.metadata?.[META_REVERT_REASON] !== undefined && (await backend.list()).some((i) => i.id === pendingRevert && i.status !== 'closed')) {
+    await returnToAgent(backend, original, pendingRevert, original.metadata[META_REVERT_REASON] as string);
+    return { ok: true, revertId: pendingRevert };
+  }
+  if (!canRevert(original)) {
+    return { ok: false, reason: 'not-merged', message: `${id} is not a merged bead (closed, with a merged_commit), so there is nothing to revert` };
+  }
+  const sha = String(original.metadata?.[META_MERGED_COMMIT]);
+  const existing = (await backend.list()).find((i) => i.metadata?.[META_REVERTS_COMMIT] === sha && i.status !== 'closed');
+  if (existing) {
+    await returnToAgent(backend, original, existing.id, why);
+    return { ok: true, revertId: existing.id };
+  }
+  const checked = await git.check(sha);
+  if (!checked.ok) {
+    return { ok: false, reason: 'conflict', message: `${REVERT_CONFLICT_REASON}: ${checked.reason}` };
+  }
+  const created = await backend.create({
+    title: `Revert ${original.title} (${id})`.slice(0, 200),
+    issueType: 'task',
+    priority: 1,
+    description: `Reverts commit ${short(sha)}, landed by ${id}. Reverted by the human: ${why}`,
+    acceptanceCriteria: `The change ${short(sha)} made is reverted on main, and nothing else.`,
+  });
+  await backend.setMetadata(created.id, META_REVERTS_COMMIT, sha);
+  const branch = `bead/${created.id}`;
+  const dir = deps.worktreeDir(created.id);
+  const made = await git.createBranch(branch, dir, sha);
+  if (!made.ok) {
+    await backend.close(created.id, `no revert branch: ${made.reason}`);
+    return { ok: false, reason: 'branch-failed', message: `${REVERT_CONFLICT_REASON}: ${made.reason}` };
+  }
+  const finding = `The human reverted ${id}'s merge ${sha}: ${why}`;
+  await backend.update(created.id, {
+    metadata: {
+      git_branch: branch,
+      git_worktree_path: dir,
+      outcome: 'done',
+      summary: `Reverts ${short(sha)} (${id}) at the human's request.`,
+      handoff: `Written by Beadweaver, not a session. ${finding} The revert is \`git revert --no-edit ${sha}\` on origin/main (${short(made.commit)}); the merge queue runs the usual gate on it before it lands.`,
+      tests_touched: '[]',
+      ac_evidence: JSON.stringify([{ criterion: 1, met: true, evidence: `git revert --no-edit ${sha} applied cleanly to origin/main as ${made.commit}. ${finding}` }]),
+      [META_HANDOFF_AT]: deps.now().toISOString(),
+    },
+    addLabels: [LABEL_MERGING],
+  });
+  await backend.addDependency(created.id, id, 'related');
+  await returnToAgent(backend, original, created.id, why);
+  return { ok: true, revertId: created.id };
+}
+
+/** The original's side of Revert…, each step idempotent: blocked on the revert, the reason, no record of the undone merge, then reopened. */
+async function returnToAgent(backend: HumanRevertBackend, original: Issue, revertId: string, why: string): Promise<void> {
+  const id = original.id;
+  if (!original.dependencies.some((d) => d.dependsOnId === revertId)) {
+    await backend.addDependency(id, revertId, 'blocks');
+  }
+  await backend.setMetadata(id, META_REVERT_BEAD, revertId);
+  await backend.setMetadata(id, META_REVERT_REASON, why);
+  await backend.setMetadata(id, META_FAILURE_REASON, `Reverted by the human: ${why}`);
+  if (original.status === 'closed') {
+    await backend.appendNotes(id, `Reverted by the human (${revertId}): ${why}`);
+    for (const label of (original.labels ?? []).filter(isDispatchLabel)) {
+      await backend.removeLabel(id, label);
+    }
+    for (const key of [META_MERGED_COMMIT, META_HANDOFF_AT, META_VERIFY]) {
+      if (original.metadata?.[key] !== undefined) {
+        await backend.unsetMetadata(id, key);
+      }
+    }
+    await backend.reopen(id);
   }
 }
 

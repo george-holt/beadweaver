@@ -56,7 +56,7 @@ import { SnapshotReader, SnapshotSource, snapshotBackend } from './dispatch/snap
 import { CHECK_EVERY_MS, StallMonitor } from './dispatch/stall';
 import { SessionActivityWatcher } from './dispatch/sessionActivity';
 import { SessionEventTracker } from './dispatch/sessionEvents';
-import { applyRevertReturn } from './dispatch/reconcile';
+import { applyHumanRevertReturn, applyRevertReturn } from './dispatch/reconcile';
 import { Reconciler } from './dispatch/reconciler';
 import { attributeSessions } from './dispatch/claudeSessions';
 import { notificationActions, SHOW_SESSION_ACTION } from './views/needsYouModel';
@@ -68,7 +68,7 @@ import { branchTipMs, listRunning, readTranscript, transcriptStat, worktreeActiv
 import { commitChangedFiles, computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace, runInCleanCheckout } from './dispatch/verifyWorkspace';
 import { ShadowRuns } from './dispatch/shadowRuns';
 import { gitCommits, locateCulprits } from './dispatch/culprit';
-import { respondToRedMain } from './dispatch/autoRevert';
+import { respondToRedMain, revertMergedBead } from './dispatch/autoRevert';
 import { fileIntervalStateStore, fileRedMain, IntervalChecks } from './dispatch/intervalChecks';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
 import { LABEL_MERGING, LABEL_PARKED, META_FAILURE_REASON, META_WAITING_REASON } from './dispatch/conventions';
@@ -90,7 +90,7 @@ import { DISPATCH_STATE_KEY, DispatchPanelState, PLANNING_STATE_KEY, PlanningPan
 import { VIEWS_VIEW_ID, ViewsTreeProvider } from './views/viewsTree';
 import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchStrip';
 import { selectRepository } from './views/selectRepository';
-import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, epicsTree, EPICS_VIEW_ID, registerIssueFilterCommands, retryCleanupHandler } from './views/dispatchTrees';
+import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, epicsTree, EPICS_VIEW_ID, registerIssueFilterCommands, retryCleanupHandler, revertBeadHandler } from './views/dispatchTrees';
 import { registerDispatchStatus } from './views/dispatchStatus';
 import { CloseoutPanel } from './views/closeoutPanel';
 import { DecisionPanel } from './views/decisionPanel';
@@ -861,6 +861,15 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       await applyRevertReturn(backend, culprit, r);
       source.requestRefresh();
     },
+    // bw-jktu: a merged revert bead the human asked for records reverted_by on the reopened bead.
+    markRevertLanded: async (r) => {
+      const backend = getRealBackend();
+      if (!backend) {
+        throw new Error('no bead store is open');
+      }
+      await applyHumanRevertReturn(backend, r);
+      source.requestRefresh();
+    },
   });
   reconcilerOffers = () => new Set(reconciler.offers().keys());
   context.subscriptions.push(store.onDidChange(() => void reconciler.check()), { dispose: () => reconciler.stop() });
@@ -1278,6 +1287,29 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     refresh: () => source.requestRefresh(),
   });
   context.subscriptions.push(vscode.commands.registerCommand('beadweaver.retryCleanup', (arg?: Parameters<typeof idOf>[0]) => retryCleanup(idOf(arg))));
+  // Revert… (bw-jktu): a human reverts a merged bead and sends it back to its agent, in one action.
+  const revertBead = revertBeadHandler({
+    show: async (id) => {
+      const backend = getRealBackend();
+      if (!backend) {
+        throw new Error('no bead store is open');
+      }
+      return backend.show(id);
+    },
+    prompt: (prefill) => Promise.resolve(vscode.window.showInputBox({ title: 'Revert this bead', prompt: 'Why is it being reverted? The agent sees this when the bead comes back.', value: prefill, ignoreFocusOut: true })),
+    revert: async (id, reason) => {
+      const backend = getRealBackend();
+      const repo = beadsFolder()?.uri.fsPath;
+      if (!backend || !repo) {
+        throw new Error('no bead store is open');
+      }
+      return revertMergedBead({ backend, git: gitRevertGit(repo), worktreeDir: (wid) => path.join(repo, '.beads', 'worktrees', wid).split(path.sep).join('/'), now: () => new Date() }, id, reason);
+    },
+    info: (m) => void vscode.window.showInformationMessage(m),
+    warn: (m) => void vscode.window.showWarningMessage(m),
+    refresh: () => source.requestRefresh(),
+  });
+  context.subscriptions.push(vscode.commands.registerCommand('beadweaver.revertBead', (arg?: Parameters<typeof idOf>[0]) => revertBead(idOf(arg))));
   // Interval checks (bw-ebra): the suites no merge runs (the project file's intervalCommands; none by default), once
   // per intervalMinutes on main's tip when it has moved, in a clean checkout; each failing test files or updates a bead.
   const intervalChecks = new IntervalChecks({

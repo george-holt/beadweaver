@@ -11,7 +11,7 @@ import { Issue } from '../backend/types';
 import { LABEL_CLEANUP_PENDING, LABEL_MERGING, LABEL_PARKED, LABEL_RETRYING, LABEL_RUNNING } from './conventions';
 import type { EventSink } from './events';
 import { QueueOutcome } from './mergeQueue';
-import { Proposal, reconcileBead, RevertReturn, revertReturns, verifyOwed } from './reconcile';
+import { HumanRevertReturn, humanRevertReturns, Proposal, reconcileBead, RevertReturn, revertReturns, verifyOwed } from './reconcile';
 
 /**
  * One in-flight session-end per bead id, shared by every path that ends a session (the terminal
@@ -107,6 +107,8 @@ export interface ReconcilerPorts {
   unpark?(id: string): Promise<void>;
   /** R12 (bw-zwmx.4): applies a `RevertReturn` (`applyRevertReturn`) to the store; `culprit` is the bead as this pass read it. Absent: reverts are never returned. */
   returnReverted?(r: RevertReturn, culprit: Issue | undefined): Promise<void>;
+  /** R12b (bw-jktu): records `reverted_by` on a bead the human reverted (Revert…) once its revert bead has merged (`applyHumanRevertReturn`). Absent: never recorded. */
+  markRevertLanded?(r: HumanRevertReturn): Promise<void>;
 }
 
 export interface ReconcilerTimers {
@@ -278,6 +280,7 @@ export class Reconciler {
    * write is logged and tried again on the next pass (every step is idempotent on re-read).
    */
   private async returnReverts(issues: readonly Issue[]): Promise<void> {
+    await this.markHumanReverts(issues);
     if (!this.ports.returnReverted) {
       return;
     }
@@ -294,6 +297,26 @@ export class Reconciler {
         await this.ports.events?.record(again.culpritId, { kind: 'reconcile', rule: 'return-reverted' });
       } catch (err) {
         this.ports.log(`${r.revertId}: could not return ${r.culpritId} to its agent: ${(err as Error).message}`);
+      }
+    }
+  }
+
+  /** R12b (bw-jktu): a merged revert bead the human asked for makes the reopened bead's `reverted_by` durable; re-read before writing, retried next pass on failure. */
+  private async markHumanReverts(issues: readonly Issue[]): Promise<void> {
+    if (!this.ports.markRevertLanded) {
+      return;
+    }
+    for (const r of humanRevertReturns(issues)) {
+      try {
+        const again = humanRevertReturns(await this.ports.list()).find((x) => x.originalId === r.originalId && x.revertId === r.revertId);
+        if (!again) {
+          continue;
+        }
+        await this.ports.markRevertLanded(again);
+        this.ports.log(`${again.originalId}: ${again.revertId} landed; ready to be redone`);
+        await this.ports.events?.record(again.originalId, { kind: 'reconcile', rule: 'return-reverted' });
+      } catch (err) {
+        this.ports.log(`${r.originalId}: could not record ${r.revertId} landing: ${(err as Error).message}`);
       }
     }
   }
