@@ -23,7 +23,7 @@ import {
   layoutEpicParts,
   layoutEpics,
 } from '../../../views/dependencyLayout';
-import { CARD_H, CARD_W } from '../../../views/dispatchGraphModel';
+import { CARD_H, CARD_W, GRAPH_SCALE } from '../../../views/dispatchGraphModel';
 
 // Compiled to out/test/suite/views; the repo root is 4 levels up (as mergeGatePlugin.test.ts's require of
 // scripts/kit/build-plugin.js does from the same depth).
@@ -296,6 +296,39 @@ suite('epic boxes stack top to bottom (bw-zmze)', () => {
     for (let i = 1; i < l.groups.length; i++) assert.ok(l.groups[i].y >= l.groups[i - 1].y + l.groups[i - 1].h);
   });
 
+});
+
+// An epic with no beads takes no space on the Graph canvas (bw-qekw): it gets no box, so a store full of childless
+// epics does not scroll through empty rows (20 of 44 open epics had no open children on 2026-10-26).
+suite('an epic with no beads takes no height on the Graph canvas (bw-qekw)', () => {
+  const full: LayoutGroup[] = [{ id: 'a', title: 'A' }, { id: 'c', title: 'C' }];
+  const withEmpty: LayoutGroup[] = [{ id: 'a', title: 'A' }, { id: 'empty1', title: 'Empty 1' }, { id: 'empty2', title: 'Empty 2' }, { id: 'c', title: 'C' }];
+  const beads: LayoutBead[] = [{ id: 'a.0', epic: 'a' }, { id: 'c.0', epic: 'c' }];
+
+  test('layoutEpicParts: childless epics get no box, and the canvas is exactly as tall as without them', async () => {
+    const [bare, padded] = [await layoutEpicParts(full, beads, []), await layoutEpicParts(withEmpty, beads, [])];
+    assert.deepStrictEqual(padded.groups.map((g) => g.id), ['a', 'c'], 'no box for an epic without beads');
+    assert.strictEqual(padded.height, bare.height, 'the empty epics add no height');
+    assert.deepStrictEqual(padded.groups.map((g) => g.y), bare.groups.map((g) => g.y), 'later boxes do not shift down');
+  });
+
+  test('layoutEpicParts on the bw-demo complex seed: demo-a11y and demo-telem (no open beads) draw no box', async () => {
+    const { groups, beads, edges } = scenario();
+    const model = deriveDispatch({ issues: issues(), liveSessions: new Set(), now: NOW }, PREFS);
+    const everyEpic: LayoutGroup[] = [...model.epics.map((e) => ({ id: e.id, title: e.title })), ...groups.filter((g) => g.id === OTHER)];
+    const childless = everyEpic.filter((g) => !beads.some((b) => b.epic === g.id)).map((g) => g.id);
+    assert.ok(childless.includes('demo-a11y') && childless.includes('demo-telem'), `premise: ${JSON.stringify(childless)}`);
+    const l = await layoutEpicParts(everyEpic, beads, edges);
+    const drawn = new Set(l.groups.map((g) => g.id));
+    for (const id of childless) assert.ok(!drawn.has(id), `${id} has no open bead, so it draws no box`);
+    assert.strictEqual(l.groups.length, everyEpic.length - childless.length, 'every epic with a bead is drawn, no other');
+  });
+
+  test('layoutEpicParts: an epic with one bead is header, one card row and padding, nothing more', async () => {
+    const [box] = (await layoutEpicParts([full[0]], [beads[0]], [])).groups;
+    const expected = GROUP_HEAD_Y + EPIC_NODE_H + 14 * GRAPH_SCALE + BEAD_NODE_H + 10 * GRAPH_SCALE;
+    assert.strictEqual(box.h, expected);
+  });
 });
 
 suite('a bead with no blockers sits one column before its earliest dependent (bw-rbdp)', () => {
