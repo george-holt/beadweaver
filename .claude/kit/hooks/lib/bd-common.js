@@ -128,8 +128,22 @@ function checkWorkspace(cwd) {
  * Run bd with argv, returning { out, usedShell }. Throws on a non-zero exit
  * (same as execFileSync). Prefers the native exe (safe for free text);
  * falls back to the `bd` shim via shell:true only when no exe is found.
+ *
+ * `-C <dir>` alone is not enough (bw-cbqz.2): bd takes the database name from the PROCESS cwd's
+ * tracked .beads/metadata.json (dolt_database) and applies it to the -C target, so from a bead
+ * worktree `bd show <id> -C <other>` answers "not found" for a bead that exists there. When the
+ * caller names a directory with -C and gives no spawn cwd, spawn in that directory too.
  */
+function dirOfC(args) {
+  const i = args.lastIndexOf('-C');
+  return i >= 0 && typeof args[i + 1] === 'string' ? args[i + 1] : undefined;
+}
+
 function runBd(args, opts = {}) {
+  if (opts.cwd === undefined && Array.isArray(args)) {
+    const dir = dirOfC(args);
+    if (dir !== undefined && fs.existsSync(dir)) opts = { ...opts, cwd: dir };
+  }
   const exe = findBdExe();
   if (exe) {
     const out = execFileSync(exe, args, {
