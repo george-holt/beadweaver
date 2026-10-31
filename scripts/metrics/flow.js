@@ -204,6 +204,22 @@ function isDeployed(cwd, mergedCommit, deployCommits) {
   return deployCommits.some((d) => d === mergedCommit || gitIsAncestor(cwd, mergedCommit, d));
 }
 
+/** Every commit reachable from any of `deployCommits`, as one Set: one `git rev-list` per deploy
+ * commit instead of one `git merge-base --is-ancestor` per (merged commit, deploy commit) pair --
+ * the pair loop was ~40k spawns (~11 min) on this repo's store (bw-pctd). A deploy commit git does
+ * not know contributes nothing, as `gitIsAncestor` treats it as "not an ancestor". */
+function deployedCommits(cwd, deployCommits) {
+  const set = new Set();
+  for (const d of new Set(deployCommits)) {
+    const r = spawnSync('git', ['rev-list', d], { cwd, encoding: 'utf8', maxBuffer: 1 << 28 });
+    if (r.status !== 0) continue;
+    for (const sha of r.stdout.split('\n')) if (sha) set.add(sha);
+  }
+  return set;
+}
+
+const FULL_SHA = /^[0-9a-f]{40}$/;
+
 /** The merged-not-deployed backlog: closed beads whose merged_commit has not reached any deploy.
  * `deployCommits` is the deploy log's own commits (docs/design/delivery-metrics.md "Deploy log");
  * `cwd` is the repo to check reachability in. Attached to the current (never-completed) ISO week
@@ -212,7 +228,10 @@ function mergedNotDeployedRow(beads, deployCommits, { cwd = process.cwd(), now =
   const landedThroughQueue = beads.filter((b) => b.status === 'closed' && !!b.closed_at && b.metadata && b.metadata.handoff_at);
   const withCommit = landedThroughQueue.filter((b) => b.metadata.merged_commit);
   const noCommitGap = landedThroughQueue.length - withCommit.length;
-  const notDeployed = withCommit.filter((b) => !isDeployed(cwd, b.metadata.merged_commit, deployCommits));
+  const deployed = deployedCommits(cwd, deployCommits);
+  // A full sha is looked up in the reachable set; anything else (abbreviated, a ref) still goes through git.
+  const isShipped = (c) => deployed.has(c) || deployCommits.includes(c) || (!FULL_SHA.test(c) && isDeployed(cwd, c, deployCommits));
+  const notDeployed = withCommit.filter((b) => !isShipped(b.metadata.merged_commit));
   return {
     key: 'flow.merged_not_deployed', label: 'merged, not deployed', window: isoWeek(now.toISOString()), kind: 'count',
     value: notDeployed.length, n: withCommit.length,
@@ -340,4 +359,4 @@ function report(data) {
   return frame.renderFrame(flowFrameRows(data));
 }
 
-module.exports = { report, flowFrameRows, analyse, weeklyGroups, weekRows, wipRows, sessionRows, mergedNotDeployedRow, isDeployed, gitIsAncestor, parseEvent, isoWeek, median };
+module.exports = { report, flowFrameRows, analyse, weeklyGroups, weekRows, wipRows, sessionRows, mergedNotDeployedRow, isDeployed, deployedCommits, gitIsAncestor, parseEvent, isoWeek, median };

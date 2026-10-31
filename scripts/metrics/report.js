@@ -10,7 +10,7 @@
  *   npm run metrics -- --tests [repo] [--runs <runs.jsonl>] [--transcripts <file-or-dir>...]  (test-run cost per tier; tests.js)
  *   npm run metrics -- --verify-causes [repo] [--week YYYY-Www] [--check handoff] [--since <iso>]  (one week's failed verify checks by cause; verifyCauses)
  *
- * Reads each repo's store (`bd list --all --json`; `bd comments` only for beads with comment_count > 0),
+ * Reads each repo's store (`bd list --all --json`; one `bd export --all` for every bead's comments),
  * the bw-event comments (docs/design/conventions.md "Event log") and the transcript windows of
  * scripts/metrics/transcripts.js. Read-only. Prints aggregates only: no transcript text, bead title,
  * description or comment text.
@@ -671,10 +671,29 @@ function transcriptFiles(repo) {
     .flatMap((d) => fs.readdirSync(path.join(root, d)).filter((f) => f.endsWith('.jsonl')).map((f) => path.join(root, d, f)));
 }
 
+/** `bd export` JSONL (every row carries its `comments`) -> `{id: [text]}` for the beads that have
+ * any. Rows whose id is not in `beads` (`--all` also emits memories) are dropped. */
+function commentsFromExport(jsonl, beads) {
+  const known = new Set(beads.map((b) => b.id));
+  const comments = {};
+  for (const line of jsonl.split('\n')) {
+    if (!line.trim()) continue;
+    const row = JSON.parse(line);
+    if (known.has(row.id) && row.comments && row.comments.length > 0) comments[row.id] = row.comments.map((c) => c.text);
+  }
+  return comments;
+}
+
+/** One `bd export` for every bead's comments, instead of one `bd comments` spawn per bead (~0.5 s each on Windows). */
+function loadComments(repo, beads) {
+  const r = spawnSync('bd', ['export', '--all'], { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 29, shell: process.platform === 'win32' /* bd is a .cmd shim there; args are fixed words */ });
+  if (r.status !== 0) throw new Error(`bd export failed in ${repo}: ${(r.stderr || '').split('\n')[0]}`);
+  return commentsFromExport(r.stdout, beads);
+}
+
 function loadRepo(repo) {
   const beads = bd(repo, ['list', '--all', '--json', '--limit', '0']);
-  const comments = {};
-  for (const b of beads) if (b.comment_count > 0) comments[b.id] = bd(repo, ['comments', b.id, '--json']).map((c) => c.text);
+  const comments = loadComments(repo, beads);
   return { beads, comments, windows: readFiles(transcriptFiles(repo)) };
 }
 
@@ -813,6 +832,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  commentsFromExport,
   report,
   parseEvent,
   isoWeek,

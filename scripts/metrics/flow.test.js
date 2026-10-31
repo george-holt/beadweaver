@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { flowFrameRows, report, weekRows, wipRows, mergedNotDeployedRow, isDeployed, sessionRows } = require('./flow.js');
+const { flowFrameRows, report, weekRows, wipRows, mergedNotDeployedRow, isDeployed, deployedCommits, sessionRows } = require('./flow.js');
 const { formatValue, renderFrame } = require('./frame.js');
 
 const ev = (o) => 'bw-event ' + JSON.stringify({ v: 1, ...o });
@@ -139,6 +139,19 @@ test('isDeployed: a merged_commit reachable from a deploy-log commit counts as d
     assert.equal(isDeployed(dir, a, [b]), true, 'A is an ancestor of the deployed commit B');
     assert.equal(isDeployed(dir, c, [b]), false, 'C was committed after the deploy at B; not yet shipped');
     assert.equal(isDeployed(dir, b, [b]), true, 'the deploy commit itself counts as deployed');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('deployedCommits: one set of every commit reachable from the deploy-log commits; an unknown deploy commit contributes nothing (bw-pctd)', () => {
+  const { dir, a, b, c } = tmpGitRepo();
+  try {
+    const set = deployedCommits(dir, [b, '0'.repeat(40)]);
+    assert.equal(set.has(a), true, 'A is an ancestor of B');
+    assert.equal(set.has(b), true, 'the deploy commit itself');
+    assert.equal(set.has(c), false, 'C is newer than the deploy');
+    assert.equal(deployedCommits(dir, []).size, 0);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

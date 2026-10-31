@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const path = require('node:path');
 const { readFiles } = require('./transcripts.js');
-const { report, parseEvent, isoWeek, aiFrameRows, ratingReport, regimeDates, regimeOf, regimeAgentGroups, augmentBugsWithAttribution, baselineSections, renderBaseline, verifyCauses, renderVerifyCauses } = require('./report.js');
+const { commentsFromExport, report, parseEvent, isoWeek, aiFrameRows, ratingReport, regimeDates, regimeOf, regimeAgentGroups, augmentBugsWithAttribution, baselineSections, renderBaseline, verifyCauses, renderVerifyCauses } = require('./report.js');
 const { formatValue, renderFrame } = require('./frame.js');
 
 const fx = (n) => path.join(__dirname, 'fixtures', n);
@@ -44,6 +44,20 @@ function table(text) {
   return lines.filter((l) => /^\d{4}-W\d\d\s/.test(l.trim())).map((l) => Object.fromEntries(cells(l).map((c, i) => [head[i], c])));
 }
 const row = (text, p) => table(text).find((r) => r.path === p);
+
+test('commentsFromExport maps each listed bead to its comment texts and drops rows bd list does not know (memories)', () => {
+  const row = (o) => JSON.stringify(o);
+  const jsonl = [
+    row({ id: 'bw-aaaa', comments: [{ id: 'c1', issue_id: 'bw-aaaa', author: 'x', text: 'first', created_at: 't1' }, { id: 'c2', issue_id: 'bw-aaaa', author: 'x', text: 'second', created_at: 't2' }] }),
+    row({ id: 'bw-bbbb' }),
+    row({ id: 'bw-cccc', comments: [] }),
+    row({ _type: 'memory', key: 'a-memory', value: 'v' }),
+    row({ id: 'bw-mem', comments: [{ text: 'not a listed bead' }] }),
+    '',
+  ].join('\n');
+  const beads = [{ id: 'bw-aaaa', comment_count: 2 }, { id: 'bw-bbbb', comment_count: 0 }, { id: 'bw-cccc', comment_count: 0 }];
+  assert.deepStrictEqual(commentsFromExport(jsonl, beads), { 'bw-aaaa': ['first', 'second'] });
+});
 
 test('isoWeek names the ISO week of an instant', () => {
   assert.equal(isoWeek('2026-10-01T10:00:00Z'), '2026-W40');
