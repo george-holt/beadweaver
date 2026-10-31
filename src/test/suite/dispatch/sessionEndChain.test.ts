@@ -328,7 +328,8 @@ function rig(issue: Issue, opts: RigOptions = {}) {
   return { chain: new SessionEndChain(deps), store, out };
 }
 
-const states = (events: BeadEvent[]) => events.filter((e) => e.kind === 'state');
+// Terminal states only: entering Verifying has its own tests (bw-aftb.2, systemEvents.test.ts).
+const states = (events: BeadEvent[]) => events.filter((e) => e.kind === 'state' && e.to !== 'verifying');
 
 /** What a user sees once a session's verify lands: info on a pass, warning on a failure, and a `failed` state only for a failure that stays with the human. */
 suite('SessionEndChain.verifySession: notification and failed state per outcome', () => {
@@ -338,7 +339,7 @@ suite('SessionEndChain.verifySession: notification and failed state per outcome'
     assert.deepStrictEqual(out.errors, []);
     assert.deepStrictEqual(out.infos, ['bw-a: dispatch-needs-merge']);
     assert.deepStrictEqual(out.warnings, []);
-    assert.deepStrictEqual(states(out.events), [{ kind: 'state', to: 'needs-merge' }]);
+    assert.deepStrictEqual(states(out.events), [{ kind: 'state', to: 'needs-merge', source: 'observed', cause: 'verify-attempt-1' }]);
     assert.strictEqual(out.refreshes, 1);
   });
 
@@ -359,7 +360,7 @@ suite('SessionEndChain.verifySession: notification and failed state per outcome'
     assert.deepStrictEqual(out.errors, []);
     assert.deepStrictEqual(out.infos, []);
     assert.deepStrictEqual(out.warnings, ['bw-a: dispatch-waiting (question) — handoff: session asked: Which one?']);
-    assert.deepStrictEqual(states(out.events), [{ kind: 'state', to: 'needs-input' }]);
+    assert.deepStrictEqual(states(out.events), [{ kind: 'state', to: 'needs-input', source: 'observed', cause: 'verify-attempt-1' }]);
   });
 
   test('a failure sent back to its live session: a warning naming the retry attempt and the failure, no failed state', async () => {
@@ -434,7 +435,7 @@ suite('SessionEndChain.recheck', () => {
     assert.deepStrictEqual(out.errors, []);
     assert.deepStrictEqual(out.infos, ['bw-a: dispatch-needs-merge']);
     assert.deepStrictEqual(out.warnings, []);
-    assert.deepStrictEqual(states(out.events), [{ kind: 'state', to: 'needs-merge' }]);
+    assert.deepStrictEqual(states(out.events), [{ kind: 'state', to: 'needs-merge', source: 'observed', cause: 'verify-attempt-1' }]);
     assert.strictEqual(out.refreshes, 1);
   });
 
@@ -455,7 +456,7 @@ suite('SessionEndChain.recheck', () => {
     await chain.recheck('bw-a');
     assert.deepStrictEqual(out.errors, []);
     assert.deepStrictEqual(out.warnings, ['bw-a: dispatch-waiting (question) — handoff: session asked: Which one?']);
-    assert.deepStrictEqual(states(out.events), [{ kind: 'state', to: 'needs-input' }]);
+    assert.deepStrictEqual(states(out.events), [{ kind: 'state', to: 'needs-input', source: 'observed', cause: 'verify-attempt-1' }]);
   });
 
   test('a running bead is not recheck\'s: nothing notified, still refreshed', async () => {

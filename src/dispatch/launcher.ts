@@ -434,7 +434,7 @@ export class Launcher {
       }
       throw err;
     }
-    return this.recordSling(id, context);
+    return this.recordSling(id, context, 'running');
   }
 
   /**
@@ -463,7 +463,7 @@ export class Launcher {
       }
       throw err;
     }
-    const recorded = await this.recordSling(id, context);
+    const recorded = await this.recordSling(id, context, 'queued');
     return recorded.launched ? { ...recorded, queued: true } : recorded;
   }
 
@@ -517,6 +517,7 @@ export class Launcher {
       }
       throw err;
     }
+    await this.events?.record(id, { kind: 'state', to: 'running', source: 'observed', cause: 'queue-start' }); // bw-aftb.2
     return { started: true };
   }
 
@@ -582,8 +583,10 @@ export class Launcher {
   }
 
   /** Only reached after a session opened. A failure is reported, not thrown: the session already exists. */
-  private async recordSling(id: string, context: SlingContext): Promise<LaunchResult> {
+  private async recordSling(id: string, context: SlingContext, to: 'running' | 'queued'): Promise<LaunchResult> {
     await this.events?.record(id, { kind: 'sling' }); // bw-vayz.3: the sling happened whether or not its record below is written
+    // bw-aftb.2: the label the sling set, observed because the launcher set it itself.
+    await this.events?.record(id, { kind: 'state', to, source: 'observed', cause: 'sling' });
     try {
       const record = encodeSling({ at: new Date().toISOString(), ...context });
       await this.backend.setMetadata(id, META_SLING, record);

@@ -73,6 +73,7 @@ suite('system events: sling (bw-vayz.3)', () => {
     events?: { record(id: string, e: BeadEvent): Promise<void> },
     problems: string[] = [],
     dependencyRepair?: (worktree: string) => Promise<{ repaired: boolean; ok: boolean; detail?: string }>,
+    maxSessions = 2,
   ) {
     const beads = [issue('bw-a', { status: 'open' })];
     const backend: LauncherBackend = {
@@ -97,7 +98,7 @@ suite('system events: sling (bw-vayz.3)', () => {
       discard: async () => undefined,
       ensure: async (id): Promise<BeadWorkspace> => ({ branch: `bead/${id}`, path: `C:/wt/${id}`, created: { branch: true, worktree: true } }),
     };
-    const launcher = new Launcher(backend, terminals, () => 2, () => problems, () => undefined, workspaces, () => 'sid', undefined, undefined, undefined, events, dependencyRepair);
+    const launcher = new Launcher(backend, terminals, () => maxSessions, () => problems, () => undefined, workspaces, () => 'sid', undefined, undefined, undefined, events, dependencyRepair);
     return { launcher, beads };
   }
 
@@ -106,7 +107,7 @@ suite('system events: sling (bw-vayz.3)', () => {
     const { launcher } = rig(events);
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
     // step events (bw-ajwn.3: the sling phases) are covered by their own tests; filtered out here.
-    assert.deepStrictEqual(recorded.filter(([, e]) => e.kind !== 'step'), [['bw-a', { kind: 'sling' }]]);
+    assert.deepStrictEqual(recorded.filter(([, e]) => e.kind !== 'step'), [['bw-a', { kind: 'sling' }], ['bw-a', { kind: 'state', to: 'running', source: 'observed', cause: 'sling' }]]);
   });
 
   test('a refused launch stamps none', async () => {
@@ -131,7 +132,40 @@ suite('system events: sling (bw-vayz.3)', () => {
     assert.deepStrictEqual(recorded.filter(([, e]) => e.kind !== 'step'), [
       ['bw-a', { kind: 'dependency-repair', context: 'session', ok: true, detail: 'node_modules did not match package-lock.json; ran npm ci' }],
       ['bw-a', { kind: 'sling' }],
+      ['bw-a', { kind: 'state', to: 'running', source: 'observed', cause: 'sling' }],
     ]);
+  });
+
+  suite('state events (bw-aftb.2)', () => {
+    const states = (recorded: Recorded) => recorded.filter(([, e]) => e.kind === 'state');
+
+    test('sling-to-start writes one state event, to running, source observed, caused by the sling', async () => {
+      const { recorded, events } = recorder();
+      const { launcher } = rig(events);
+      await launcher.launch('bw-a');
+      assert.deepStrictEqual(states(recorded), [['bw-a', { kind: 'state', to: 'running', source: 'observed', cause: 'sling' }]]);
+    });
+
+    test('sling-to-queue writes one state event, to queued, source observed, caused by the sling', async () => {
+      const { recorded, events } = recorder();
+      const { launcher } = rig(events, [], undefined, 0);
+      const r = await launcher.launch('bw-a');
+      assert.strictEqual((r as { queued?: boolean }).queued, true);
+      assert.deepStrictEqual(states(recorded), [['bw-a', { kind: 'state', to: 'queued', source: 'observed', cause: 'sling' }]]);
+    });
+
+    test('a queued bead the wait queue starts writes a state event to running, caused by the queue start', async () => {
+      const { recorded, events } = recorder();
+      const { launcher } = rig(events, [], undefined, 0);
+      await launcher.launch('bw-a');
+      const again = rig(events, [], undefined, 2);
+      again.beads[0].labels = ['dispatch-queued'];
+      assert.deepStrictEqual(await again.launcher.startQueued('bw-a'), { started: true });
+      assert.deepStrictEqual(states(recorded).map(([, e]) => e), [
+        { kind: 'state', to: 'queued', source: 'observed', cause: 'sling' },
+        { kind: 'state', to: 'running', source: 'observed', cause: 'queue-start' },
+      ]);
+    });
   });
 
   test('bw-ayun: nothing stale stamps no dependency-repair event', async () => {
@@ -148,7 +182,46 @@ suite('system events: sling (bw-vayz.3)', () => {
     });
     assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
     // step events (bw-ajwn.3: the sling phases) are covered by their own tests; filtered out here.
-    assert.deepStrictEqual(recorded.filter(([, e]) => e.kind !== 'step'), [['bw-a', { kind: 'sling' }]]);
+    assert.deepStrictEqual(recorded.filter(([, e]) => e.kind !== 'step'), [['bw-a', { kind: 'sling' }], ['bw-a', { kind: 'state', to: 'running', source: 'observed', cause: 'sling' }]]);
+  });
+});
+
+suite('state events: entering Verifying (bw-aftb.2)', () => {
+  const SESSION = '11111111-2222-4333-8444-555555555555';
+  const passingWs = { changedFiles: async () => [], addedLines: async () => [], run: async () => ({ exitCode: 0, output: '9 passing' }) };
+  const backendOf = (i: Issue): VerifyBackend => ({
+    show: async () => JSON.parse(JSON.stringify(i)),
+    relabel: async (_id, add, remove) => void (i.labels = [...(i.labels ?? []).filter((x) => x !== add && !remove.includes(x)), add]),
+    setMetadata: async (_id, k, v) => void (i.metadata = { ...i.metadata, [k]: v }),
+    unsetMetadata: async () => undefined,
+  });
+  const bead = (labels: string[]) =>
+    issue('bw-x', { labels, metadata: { git_worktree_path: '/wt', outcome: 'done', summary: 's', ac_evidence: '[{"criterion":1,"met":true,"evidence":"e"}]', dispatch_session: SESSION } });
+
+  test('a bead the handoff script already moved to Verifying writes a state event to verifying, reported, caused by the handoff', async () => {
+    const { recorded, events } = recorder();
+    await verifyFinishedSession('bw-x', backendOf(bead(['dispatch-verifying'])), () => passingWs, ['npm test'], events);
+    const verifying = recorded.filter(([, e]) => e.kind === 'state' && e.to === 'verifying');
+    assert.deepStrictEqual(verifying, [['bw-x', { kind: 'state', to: 'verifying', source: 'reported', cause: 'handoff' }]]);
+  });
+});
+
+suite('events parse: state sources (bw-aftb.2)', () => {
+  const AT = '2026-10-31T00:00:00.000Z';
+
+  test('a legacy state event without a source parses as source unknown, never observed', () => {
+    const text = `${EVENT_PREFIX}${JSON.stringify({ v: 1, at: AT, kind: 'state', to: 'needs-merge' })}`;
+    assert.deepStrictEqual(parseEvent(text), { v: 1, at: AT, kind: 'state', to: 'needs-merge', source: 'unknown' });
+  });
+
+  test('a source outside the vocabulary also reads as unknown', () => {
+    const text = `${EVENT_PREFIX}${JSON.stringify({ v: 1, at: AT, kind: 'state', to: 'merged', source: 'guess' })}`;
+    assert.strictEqual((parseEvent(text) as { source?: string }).source, 'unknown');
+  });
+
+  test('a state event with a source and cause round-trips', () => {
+    const text = formatEvent({ kind: 'state', to: 'queued', source: 'observed', cause: 'sling' }, AT);
+    assert.deepStrictEqual(parseEvent(text), { v: 1, at: AT, kind: 'state', to: 'queued', source: 'observed', cause: 'sling' });
   });
 });
 
@@ -189,10 +262,13 @@ suite('system events: verify attempts and the state they reach (bw-vayz.3)', () 
     assert.strictEqual(r?.passed, true);
     const rerunReason = 'rerun: `npm test` exit 1 (2 failing)\n2 failing';
     assert.deepStrictEqual(withoutSteps(recorded), [
+      ['bw-x', { kind: 'state', to: 'verifying', source: 'observed', cause: 'session-end' }],
       ['bw-x', { kind: 'verify', attempt: 1, passed: false, failed: ['rerun'], reason: rerunReason }],
+      ['bw-x', { kind: 'state', to: 'verifying', source: 'observed', cause: 'session-end' }],
       ['bw-x', { kind: 'verify', attempt: 2, passed: false, failed: ['rerun'], reason: rerunReason }],
+      ['bw-x', { kind: 'state', to: 'verifying', source: 'observed', cause: 'session-end' }],
       ['bw-x', { kind: 'verify', attempt: 3, passed: true, failed: [] }],
-      ['bw-x', { kind: 'state', to: 'needs-merge' }],
+      ['bw-x', { kind: 'state', to: 'needs-merge', source: 'observed', cause: 'verify-attempt-3' }],
     ]);
   });
 
@@ -201,8 +277,9 @@ suite('system events: verify attempts and the state they reach (bw-vayz.3)', () 
     const i = doneBead(['dispatch-running'], { outcome: 'needs-input', question: 'which port?' });
     await verifyFinishedSession('bw-x', backendOf(i), () => passingWs, ['npm test'], events);
     assert.deepStrictEqual(withoutSteps(recorded), [
+      ['bw-x', { kind: 'state', to: 'verifying', source: 'observed', cause: 'session-end' }],
       ['bw-x', { kind: 'verify', attempt: 1, passed: false, failed: ['handoff'], reason: 'handoff: session asked: which port?' }],
-      ['bw-x', { kind: 'state', to: 'needs-input' }],
+      ['bw-x', { kind: 'state', to: 'needs-input', source: 'observed', cause: 'verify-attempt-1' }],
     ]);
   });
 
@@ -219,9 +296,10 @@ suite('system events: verify attempts and the state they reach (bw-vayz.3)', () 
     const repairedWs = { ...passingWs, dependencyRepair: async () => ({ ok: true, detail: 'ran npm ci' }) };
     await verifyFinishedSession('bw-x', backendOf(i), () => repairedWs, ['npm test'], events);
     assert.deepStrictEqual(withoutSteps(recorded), [
+      ['bw-x', { kind: 'state', to: 'verifying', source: 'observed', cause: 'session-end' }],
       ['bw-x', { kind: 'dependency-repair', context: 'verify', ok: true, detail: 'ran npm ci' }],
       ['bw-x', { kind: 'verify', attempt: 1, passed: true, failed: [] }],
-      ['bw-x', { kind: 'state', to: 'needs-merge' }],
+      ['bw-x', { kind: 'state', to: 'needs-merge', source: 'observed', cause: 'verify-attempt-1' }],
     ]);
   });
 

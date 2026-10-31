@@ -866,6 +866,13 @@ async function runVerify(
     const from = labels.filter((l) => isDispatchLabel(l) && l !== LABEL_VERIFYING);
     if (!labels.includes(LABEL_VERIFYING)) {
       await backend.relabel(id, LABEL_VERIFYING, from);
+      // bw-aftb.2: this window set the label itself, so it is observed: a session that ended without moving the bead
+      // itself, or a recheck of a bead already waiting or ready.
+      const sessionEnded = labels.some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING);
+      await events?.record(id, { kind: 'state', to: 'verifying', source: 'observed', cause: sessionEnded ? 'session-end' : 'recheck' });
+    } else {
+      // bw-aftb.2: the handoff script moved it here (bw-xncg.1) -- the session's own report, which this window only saw.
+      await events?.record(id, { kind: 'state', to: 'verifying', source: 'reported', cause: 'handoff' });
     }
     // Off dispatch-waiting, the wait's reason goes too, after the label (bw-xncg.3); a failure writes its own again.
     if (issue.metadata?.[META_WAITING_REASON] !== undefined) {
@@ -904,7 +911,7 @@ async function runVerify(
     // A failed verify is not a state yet: it may go back to its session (the caller decides, and stamps `failed` if not).
     // The event log keeps its own words (conventions.md "Event log"): a question is still `needs-input` there.
     if (result.label === LABEL_NEEDS_MERGE || result.waitingReason === 'question') {
-      await events.record(id, { kind: 'state', to: result.label === LABEL_NEEDS_MERGE ? 'needs-merge' : 'needs-input' });
+      await events.record(id, { kind: 'state', to: result.label === LABEL_NEEDS_MERGE ? 'needs-merge' : 'needs-input', source: 'observed', cause: `verify-attempt-${attempt}` });
     }
   }
   return result;
