@@ -265,6 +265,10 @@ Log each run tagged with the bead and, once bw-eawb lands, with CPU and load.
 Built in bw-atnb: the queue runs the selected heavy tiers after each merge, non-blocking, and logs them with
 `scope: "shadow"` and the bead id (docs/testing.md "Shadow runs after merge"). They are off until the project
 settings file's `shadowTiers` names the tiers; docs/testing.md gives the area-to-tier map from "B. Placement" above.
+**Shadow week start: 2026-10-31** (bw-ujmq set `shadowTiers` in `~/.beadweaver/projects/beadweaver.json` that day: kit,
+integration and e2e, as in docs/testing.md). Runs only begin once bw-ujmq itself merges, so the first shadow lines
+appear after that. On or after **2026-11-07**, from the main checkout, run:
+`node scripts/shadow-report.js --since 2026-10-31 --until 2026-11-07`
 **To fill this in:** once shadow runs have been on for 7 days, run `node scripts/shadow-report.js --since <the day
 they were turned on>` from the main checkout and replace the table below with its output. Then apply the decision
 rule in "Revisit when": B2 if bead-caused failures are at least 1 per week, otherwise stay nightly.
