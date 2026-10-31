@@ -404,4 +404,109 @@ suite('gitQueueGit.rebaseOntoMain / rebaseInProgress / abortRebase (bw-hvjk, rea
     assert.deepStrictEqual((result as { conflicts: string[] }).conflicts, []);
     assert.match((result as { reason: string }).reason, /not clean/);
   });
+
+  test('bw-fnhj: origin refuses the fetch: ok:false naming the fetch, no conflicts, nothing rebased or left mid-rebase', async () => {
+    git('remote', 'set-url', 'origin', path.join(origin, 'missing'));
+    const before = execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim();
+
+    const result = await gitQueueGit(dir).rebaseOntoMain('bead/bw-a', wt);
+
+    assert.strictEqual(result.ok, false);
+    assert.match((result as { reason: string }).reason, /^fetch of origin failed: /);
+    assert.deepStrictEqual((result as { conflicts: string[] }).conflicts, []);
+    assert.strictEqual(execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim(), before, 'branch untouched');
+    assert.strictEqual(await gitQueueGit(dir).rebaseInProgress(wt), false);
+  });
+
+  test('bw-fnhj: a rebase that fails without a content conflict is aborted and reported: reason names git rebase, worktree not mid-rebase', async () => {
+    // A paused rebase with no unmerged path: the apply backend (git am) refuses a commit that adds trailing
+    // whitespace under apply.whitespace=error, leaving .git/.../rebase-apply behind unless it is aborted.
+    fs.writeFileSync(path.join(wt, 'a.txt'), 'a   \n');
+    execFileSync('git', ['add', 'a.txt'], { cwd: wt });
+    execFileSync('git', ['-c', 'core.whitespace=-trailing-space', 'commit', '-q', '-m', 'add a.txt'], { cwd: wt });
+    fs.writeFileSync(path.join(dir, 'unrelated.txt'), 'unrelated');
+    git('add', 'unrelated.txt');
+    git('commit', '-q', '-m', 'add unrelated.txt');
+    git('push', '-q', 'origin', 'main'); // main moves on, so the rebase has real work
+    git('config', 'rebase.backend', 'apply');
+    git('config', 'apply.whitespace', 'error');
+    git('config', 'core.whitespace', 'trailing-space');
+    const before = execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim();
+
+    const result = await gitQueueGit(dir).rebaseOntoMain('bead/bw-a', wt);
+
+    assert.strictEqual(result.ok, false);
+    assert.match((result as { reason: string }).reason, /^git rebase FETCH_HEAD failed in .*trailing whitespace/s);
+    assert.deepStrictEqual((result as { conflicts: string[] }).conflicts, []);
+    assert.strictEqual(await gitQueueGit(dir).rebaseInProgress(wt), false, 'no rebase-merge / rebase-apply directory left');
+    assert.strictEqual(execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim(), before, 'branch tip unchanged');
+    assert.strictEqual(execFileSync('git', ['status', '--porcelain'], { cwd: wt, encoding: 'utf8' }).trim(), '', 'worktree clean');
+  });
+
+  test('bw-fnhj: isOnMain throws, naming the fetch, when origin cannot be fetched (never reads a stale local main)', async () => {
+    git('remote', 'set-url', 'origin', path.join(origin, 'missing'));
+    await assert.rejects(() => gitQueueGit(dir).isOnMain(git('rev-parse', 'main')), /^Error: fetch of origin main failed: /);
+  });
+});
+
+suite('gitQueueGit.removeWorktree: demo output cannot be listed (bw-fnhj)', () => {
+  setup(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-demolist-'));
+    git('init', '-q', '-b', 'main');
+  });
+  teardown(() => removeRepo(dir));
+
+  test('a worktree whose git link is broken is refused, not removed: the throw names the listing step and the folder survives', async () => {
+    const wt = path.join(dir, 'wt');
+    fs.mkdirSync(wt);
+    fs.writeFileSync(path.join(wt, '.git'), 'gitdir: ' + path.join(dir, 'nowhere') + '\n');
+    fs.mkdirSync(path.join(wt, 'docs', 'demos'), { recursive: true });
+    fs.writeFileSync(path.join(wt, 'docs', 'demos', 'film.mp4'), 'the film');
+
+    await assert.rejects(() => gitQueueGit(dir).removeWorktree(wt), /listing ignored demo output in .* failed .*; not removing it/);
+
+    assert.strictEqual(fs.readFileSync(path.join(wt, 'docs', 'demos', 'film.mp4'), 'utf8'), 'the film', 'the demo output is still there');
+  });
+});
+
+suite('gitQueueGit.land: kit reinstall (bw-fnhj, real git)', () => {
+  let origin: string;
+  setup(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-landkit-'));
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.name', 'T');
+    git('config', 'user.email', 't@example.com');
+    git('config', 'commit.gpgsign', 'false');
+    // An installer that "installs" fine but whose --check always reports drift.
+    fs.mkdirSync(path.join(dir, 'scripts', 'kit'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'scripts', 'kit', 'install.js'), "if (process.argv.includes('--check')) { console.error('kit drifted'); process.exit(1); }\n");
+    git('add', '-A');
+    git('commit', '-q', '-m', 'root with installer');
+    origin = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-landkit-origin-'));
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+    git('remote', 'add', 'origin', origin);
+    git('push', '-q', '-u', 'origin', 'main');
+  });
+  teardown(() => {
+    removeRepo(dir);
+    removeRepo(origin);
+  });
+
+  test('a squash that changed kit/ whose --check still reports drift after the reinstall fails the land (kitInstall) and pushes nothing', async () => {
+    git('checkout', '-q', '-b', 'bead/bw-a');
+    fs.mkdirSync(path.join(dir, 'kit'));
+    fs.writeFileSync(path.join(dir, 'kit', 'README.md'), 'kit v2');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'change kit');
+    git('checkout', '-q', 'main');
+    const before = git('rev-parse', 'origin/main');
+
+    const result = await gitQueueGit(dir).land('bead/bw-a', 'squash it');
+
+    assert.strictEqual(result.ok, false);
+    assert.strictEqual((result as { kitInstall?: boolean }).kitInstall, true);
+    assert.match((result as { reason: string }).reason, /--check still reports drift after the reinstall: kit drifted/);
+    assert.strictEqual(execFileSync('git', ['rev-parse', 'main'], { cwd: origin, encoding: 'utf8' }).trim(), before, 'origin main did not move');
+    assert.strictEqual(git('rev-parse', 'main'), before, 'local main did not move');
+  });
 });
