@@ -14,6 +14,7 @@ import { execFile } from 'child_process';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
+import type { RevertGit } from './autoRevert';
 import { BatchGit, BatchStaging, ChainLandResult, SquashResult } from './mergeBatch';
 import { localHolds, originTip, reaches } from './branchPush';
 import { LandResult, OriginBranchState, QueueGit, RebaseResult } from './mergeQueue';
@@ -486,6 +487,65 @@ export function gitQueueGit(
       } catch {
         return undefined;
       }
+    },
+  };
+}
+
+/**
+ * The automatic revert's git side (bw-zwmx.3; autoRevert.ts's `RevertGit`). `repo` is the main checkout. Both calls
+ * start from a freshly fetched `origin/mainRef` (just `mainRef` in a repo with no origin), so the revert is cut from
+ * what the queue would squash onto. Nothing is pushed: the queue squash-merges the local branch.
+ */
+export function gitRevertGit(repo: string, mainRef = 'main'): RevertGit {
+  const base = async (): Promise<string> => {
+    if ((await run(repo, ['remote', 'get-url', 'origin'])).code !== 0) {
+      return mainRef;
+    }
+    const fetch = await run(repo, ['fetch', 'origin', mainRef]);
+    if (fetch.code !== 0) {
+      throw new Error(`fetch of origin ${mainRef} failed: ${fetch.stderr || fetch.stdout}`);
+    }
+    return must(repo, ['rev-parse', 'FETCH_HEAD']);
+  };
+
+  /** `git revert <flags> sha` in `dir`; a failure is aborted, so `dir` is left clean on the base it started from. */
+  async function revertIn(dir: string, onto: string, sha: string, flags: string[]): Promise<{ ok: true } | { ok: false; reason: string }> {
+    if ((await run(repo, ['merge-base', '--is-ancestor', sha, onto])).code !== 0) {
+      return { ok: false, reason: `${sha} is not on ${mainRef}` };
+    }
+    const parents = (await must(repo, ['rev-list', '--parents', '-n', '1', sha])).split(' ').length - 1;
+    const revert = await run(dir, [...REBASE_IDENTITY, 'revert', ...flags, ...(parents > 1 ? ['-m', '1'] : []), sha]);
+    if (revert.code === 0) {
+      return { ok: true };
+    }
+    await run(dir, ['revert', '--abort']);
+    return { ok: false, reason: `git revert ${sha} failed: ${revert.stderr || revert.stdout || `exit ${revert.code}`}` };
+  }
+
+  return {
+    async check(sha) {
+      const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bw-revert-'));
+      try {
+        const onto = await base();
+        await must(repo, ['worktree', 'add', '--detach', dir, onto]);
+        return await revertIn(dir, onto, sha, ['--no-commit']);
+      } finally {
+        await run(repo, ['worktree', 'remove', '--force', dir]);
+        await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })).catch(() => undefined);
+        await run(repo, ['worktree', 'prune']);
+      }
+    },
+
+    async createBranch(branch, dir, sha) {
+      const onto = await base();
+      await must(repo, ['worktree', 'add', '-b', branch, dir, onto]);
+      const reverted = await revertIn(dir, onto, sha, ['--no-edit']);
+      if (!reverted.ok) {
+        await run(repo, ['worktree', 'remove', '--force', dir]);
+        await run(repo, ['branch', '-D', branch]);
+        return reverted;
+      }
+      return { ok: true, commit: await must(dir, ['rev-parse', 'HEAD']) };
     },
   };
 }

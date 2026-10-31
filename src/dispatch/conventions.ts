@@ -298,6 +298,15 @@ export const META_CULPRIT_COMMIT = 'culprit_commit';
 export const META_CULPRIT_BEAD = 'culprit_bead';
 
 /**
+ * metadata keys of the automatic revert (bw-zwmx.3). On the revert bead: the culprit commit it reverts. On the
+ * red-main bead: the revert bead made for it, or why no revert could be made (a conflict); either one stops a
+ * second pass from acting again.
+ */
+export const META_REVERTS_COMMIT = 'reverts_commit';
+export const META_REVERT_BEAD = 'revert_bead';
+export const META_REVERT_CONFLICT = 'revert_conflict';
+
+/**
  * metadata key holding the bead branch tip the dispatcher last pushed to origin (bw-rkyk): the next push of that branch
  * is a leased force-push pinned to it, so a local rebase reaches origin and anyone else's push to it is never overwritten.
  */

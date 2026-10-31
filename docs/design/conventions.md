@@ -1982,7 +1982,20 @@ decoupled from the merge lifecycle ([intervalChecks.ts](../../src/dispatch/inter
   makes that red-main bead the fix bead: a non-blocking `caused-by` relation to `culprit_bead` and the bisect
   result (range, culprit commit, culprit bead) appended to its notes, ready to dispatch. Nothing is created and
   nothing is reverted. A bead already related to its culprit is skipped. No `culprit_bead` (no range, or a commit
-  no bead landed) means nothing to relate. Under `revert` this does nothing; the revert path is bw-zwmx.3.
+  no bead landed) means nothing to relate. Under `revert` this does nothing; the revert path is the next entry.
+- **Revert (bw-zwmx.3).** Under `revert` (the default), once a red bead has a `culprit_bead`,
+  [`revertCulprits`](../../src/dispatch/autoRevert.ts) makes one revert bead per culprit commit (`reverts_commit`),
+  `related` to the culprit and to the red-main bead, and records `revert_bead` on the red-main bead, which is what
+  makes a second pass do nothing. Its branch `bead/<id>` and worktree `.beads/worktrees/<id>` are cut from a fresh
+  origin/main and hold `git revert --no-edit <culprit commit>`
+  ([`gitRevertGit`](../../src/dispatch/mergeGit.ts)). It carries a system-written `done` handoff (no session wrote
+  it; it cites the failing test and the bisect result, and its one criterion's evidence is the revert commit), and
+  gets `dispatch-merging` last, after branch, worktree and handoff are stamped, so the queue takes it like any bead
+  with no approval step. `verify`'s `checkBead` needs nothing special for it: it reads only the bead's metadata and
+  acceptance criteria. A revert that does not apply (checked first in a throwaway checkout) gets no bead and no
+  branch; the red-main bead goes to Needs you (`dispatch-waiting`, `conflict`, `failure_reason` "revert does not
+  apply cleanly: ..."). A revert that fails the queue's gate takes the queue's normal Needs-you path. A
+  `culprit_commit` no bead landed is never reverted automatically.
 - **Configured where.** `intervalCommands`, `intervalMinutes` and `onPostMergeFailure` live in the project's own
   settings file (`~/.beadweaver/projects/<name>.json`, [projectSettings.ts](../../src/settings/projectSettings.ts)).
   They are never migrated from a repo's `.vscode/settings.json`, so a branch cannot schedule commands on the

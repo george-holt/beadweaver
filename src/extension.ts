@@ -59,7 +59,7 @@ import { SessionEventTracker } from './dispatch/sessionEvents';
 import { Reconciler } from './dispatch/reconciler';
 import { attributeSessions } from './dispatch/claudeSessions';
 import { notificationActions, SHOW_SESSION_ACTION } from './views/needsYouModel';
-import { gitMergeGit, gitQueueGit } from './dispatch/mergeGit';
+import { gitMergeGit, gitQueueGit, gitRevertGit } from './dispatch/mergeGit';
 import { MergeQueue } from './dispatch/mergeQueue';
 import { WaitQueue } from './dispatch/waitQueue';
 import { MergeWatch } from './dispatch/mergeWatcher';
@@ -67,7 +67,8 @@ import { branchTipMs, listRunning, readTranscript, transcriptStat, worktreeActiv
 import { commitChangedFiles, computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace, runInCleanCheckout } from './dispatch/verifyWorkspace';
 import { ShadowRuns } from './dispatch/shadowRuns';
 import { gitCommits, locateCulprits } from './dispatch/culprit';
-import { fileIntervalStateStore, fileRedMain, fixForwardRedMain, IntervalChecks } from './dispatch/intervalChecks';
+import { respondToRedMain } from './dispatch/autoRevert';
+import { fileIntervalStateStore, fileRedMain, IntervalChecks } from './dispatch/intervalChecks';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
 import { LABEL_MERGING, LABEL_PARKED, META_FAILURE_REASON, META_WAITING_REASON } from './dispatch/conventions';
 import { BackendError, CreateIssueInput, Issue } from './backend/types';
@@ -1285,10 +1286,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           currentProjectSettings().intervalCommands,
           titles,
         );
-        // bw-zwmx.2: under fixForward the red-main bead is the fix bead (revert, the default, is bw-zwmx.3's path).
-        if (currentProjectSettings().onPostMergeFailure === 'fixForward') {
-          await fixForwardRedMain(backend, titles);
-        }
+        // bw-zwmx.2 / bw-zwmx.3: fixForward makes the red-main bead the fix bead; revert (the default) sends the
+        // culprit's revert through the merge queue as an ordinary bead.
+        await respondToRedMain(
+          currentProjectSettings().onPostMergeFailure,
+          { backend, git: gitRevertGit(repo), worktreeDir: (id) => path.join(repo, '.beads', 'worktrees', id).split(path.sep).join('/'), now: () => new Date() },
+          titles,
+        );
       }
     },
     state: fileIntervalStateStore(path.join(context.globalStorageUri.fsPath, 'interval-checks', `${projectName(beadsFolder()?.uri.fsPath ?? 'none')}.json`)),
