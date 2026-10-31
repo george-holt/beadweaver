@@ -10,7 +10,8 @@ import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { CloseoutBundle } from '../closeout/evidence';
 import { renderCloseoutMessage, renderCloseoutPanel } from './closeoutHtml';
-import { EVIDENCE_PATH_MESSAGES, EvidencePathDeps, handleEvidencePathMessage, resolveEvidenceFile, resolveEvidencePath } from './evidencePaths';
+import { MainFiles } from '../dispatch/mainFiles';
+import { checkoutSource, EVIDENCE_PATH_MESSAGES, EvidencePathDeps, EvidenceSource, firstSource, handleEvidencePathMessage, mainSource } from './evidencePaths';
 
 export const CLOSEOUT_PANEL_VIEW_TYPE = 'beadweaver.closeout';
 
@@ -22,6 +23,8 @@ export interface CloseoutPanelDeps extends Partial<EvidencePathDeps> {
    * pages are); absent, paths show without their Reveal / Copy full path actions.
    */
   repoRoot?: () => string | undefined;
+  /** The main ref's files (bw-axzc.2): tried before `repoRoot`, so merged evidence is main's whatever branch the checkout has out. */
+  mainFiles?: () => MainFiles | undefined;
 }
 
 const reportWithVscode = (message: string): void =>
@@ -36,7 +39,7 @@ export class CloseoutPanel {
   private renderSeq = 0;
   private deps: CloseoutPanelDeps;
   /** The root the last render resolved evidence paths against; the page's messages resolve against the same one. */
-  private fileRoot: string | undefined;
+  private fileRoot: EvidenceSource | undefined;
 
   static show(epicId: string, deps: CloseoutPanelDeps): CloseoutPanel {
     const existing = CloseoutPanel.open.get(epicId);
@@ -62,10 +65,18 @@ export class CloseoutPanel {
     this.rendered = this.render();
   }
 
+  /** Main's files first, then the checkout (bw-axzc.2): what is merged is on main whatever branch the checkout has out. */
+  private evidenceSource(): EvidenceSource | undefined {
+    const main = this.deps.mainFiles?.();
+    const root = this.deps.repoRoot?.();
+    const sources = [...(main ? [mainSource(main)] : []), ...(root === undefined ? [] : [checkoutSource(root)])];
+    return sources.length === 0 ? undefined : firstSource(...sources);
+  }
+
   private async render(): Promise<void> {
     const seq = ++this.renderSeq;
     let html: string;
-    const root = this.deps.repoRoot?.();
+    const root = this.evidenceSource();
     try {
       const bundle = await this.deps.gather(this.epicId);
       html =
@@ -73,8 +84,8 @@ export class CloseoutPanel {
           ? renderCloseoutPanel(bundle)
           : renderCloseoutPanel(bundle, {
               nonce: crypto.randomBytes(16).toString('hex'),
-              exists: (rel) => resolveEvidenceFile(root, rel) !== undefined,
-              folderExists: (rel) => resolveEvidencePath(root, rel)?.kind === 'folder',
+              exists: (rel) => root.kind(rel) === 'file',
+              folderExists: (rel) => root.kind(rel) === 'folder',
             });
     } catch (err) {
       html = renderCloseoutMessage(err instanceof Error ? err.message : String(err));

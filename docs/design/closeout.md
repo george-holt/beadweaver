@@ -30,10 +30,17 @@ absolute path, via `vscode.env.clipboard`). That covers file links in evidence t
 notes, folders named in evidence (shown as code: a folder has nothing to open), criterion and demo
 media, the epic panel's child demo paths and the `(not built)` spec pages.
 
-- **Where a path resolves.** Bead data holds repo-relative paths. The decision screen resolves them
-  in the bead's worktree before merge and in the main checkout after (`evidenceRoot`,
-  `decisionPanel.ts`). The epic panel resolves them in the main checkout, the same root the bundle
-  was gathered from (`repoRoot` in `extension.ts`'s `openCloseout`).
+- **Where a path resolves (bw-axzc.2).** Bead data holds repo-relative paths. **Merged evidence is
+  read from the `main` ref, never from the main checkout's working tree**, which may have any branch
+  out: `src/dispatch/mainFiles.ts` (`gitMainFiles`: `git cat-file` / `show` / `ls-tree` against
+  `main`) serves the close-out bundle's merged children's demo media and `(not built)` spec pages
+  (`gatherEvidence`'s `mainFiles` option) and the decision screen's evidence for a bead with
+  `merged_commit` (`evidenceSource`, `decisionPanel.ts`). An unmerged bead keeps its own worktree.
+  The epic panel tries main first, then the checkout (`repoRoot`, for what is not committed yet).
+  Reveal / Copy full path / open on a file that exists only on main act on a **temp copy** of main's
+  version (`MainFiles.materialize`, under the OS temp folder, removed when the extension
+  deactivates; a decision-screen webview lists it in `localResourceRoots`), never a path that does
+  not exist; the copy is a snapshot, so an edit to it does not reach main.
 - **The page is trusted with nothing.** It posts `revealPath` / `copyPath` with the path it shows;
   the panel re-resolves that path against the root of its last render
   (`src/views/evidencePaths.ts`: `resolveEvidencePath`, `handleEvidencePathMessage`, shared by both

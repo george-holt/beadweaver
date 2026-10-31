@@ -11,6 +11,11 @@ import * as path from 'path';
 
 const MEDIA_EXTENSIONS = new Set(['.mp4', '.png', '.gif']);
 
+/** Whether `name` is a media file a demo folder is searched for (bw-axzc.2: the main-ref reader filters with it too). */
+export function isDemoMedia(name: string): boolean {
+  return MEDIA_EXTENSIONS.has(path.extname(name).toLowerCase());
+}
+
 /**
  * Media files (mp4, png, gif) under `docs/demos/<id>/` in `worktree`, found recursively (a demo
  * commonly nests its screenshots under a `screenshots/` or `frames/` subdirectory) and returned as

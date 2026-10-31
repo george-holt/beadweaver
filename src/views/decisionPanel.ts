@@ -14,11 +14,12 @@ import { Issue, IssueBackend } from '../backend/types';
 import { AcceptAndDeferResult, DecisionSendResult, MergeResult, RejectResult, SetAsideResult } from '../dispatch/actions';
 import { customerValueFor, isFailureWait, LABEL_NEEDS_MERGE, META_MERGED_COMMIT } from '../dispatch/conventions';
 import { demoMediaOf } from '../dispatch/demoMedia';
+import { MainFiles } from '../dispatch/mainFiles';
 import { ShowSessionResult } from '../dispatch/launcher';
 import { Decision, decisionOf } from '../dispatch/verify';
 import { PendingActions } from '../dispatch/pendingActions';
 import { DecisionDemoItem, DecisionPanelState, renderDecisionPanel } from './decisionHtml';
-import { EVIDENCE_PATH_MESSAGES, EvidencePathDeps, handleEvidencePathMessage, resolveEvidenceFile, resolveEvidencePath } from './evidencePaths';
+import { checkoutSource, EVIDENCE_PATH_MESSAGES, EvidencePathDeps, EvidenceSource, handleEvidencePathMessage, mainSource } from './evidencePaths';
 import { hasInput, PageState, parsePageState } from './pageState';
 import { WhyDeps, WhyHost } from './whyHost';
 
@@ -59,18 +60,27 @@ export interface DecisionPanelDeps extends Omit<EvidencePathDeps, 'report'> {
   pending?: PendingActions;
   /** The main checkout (bw-tqme): evidence paths resolve here once the bead is merged; before, in its worktree. */
   repoRoot?: () => string | undefined;
+  /** The main ref's files (bw-axzc.2): a merged bead's evidence and demo media are read from here, not the checkout's branch. */
+  mainFiles?: () => MainFiles | undefined;
   /** The Why section's reads and verbs (bw-uzkw.4); absent, it shows the bead's own fields only. */
   why?: WhyDeps;
 }
 
 const MEDIA_KIND: Record<string, 'image' | 'video' | undefined> = { '.png': 'image', '.gif': 'image', '.svg': 'image', '.mp4': 'video' };
 
-/** Where evidence paths resolve (bw-tqme): the repo root once `merged_commit` is stamped, the bead's worktree before. */
-function evidenceRoot(issue: Issue, repoRoot: string | undefined): string | undefined {
-  const meta = issue.metadata ?? {};
-  const merged = typeof meta[META_MERGED_COMMIT] === 'string' && meta[META_MERGED_COMMIT] !== '';
-  const worktree = typeof meta.git_worktree_path === 'string' && meta.git_worktree_path.trim() !== '' ? meta.git_worktree_path : undefined;
-  return merged ? repoRoot : worktree;
+const isMerged = (issue: Issue): boolean => typeof issue.metadata?.[META_MERGED_COMMIT] === 'string' && issue.metadata[META_MERGED_COMMIT] !== '';
+
+/**
+ * Where evidence paths resolve (bw-tqme, bw-axzc.2): the main ref once `merged_commit` is stamped (the main checkout's
+ * working tree may have any branch out; the checkout is only the fallback when no main ref can be read), the bead's
+ * worktree before.
+ */
+function evidenceSource(issue: Issue, repoRoot: string | undefined, main: MainFiles | undefined): EvidenceSource | undefined {
+  if (isMerged(issue)) {
+    return main ? mainSource(main) : repoRoot === undefined ? undefined : checkoutSource(repoRoot);
+  }
+  const worktree = issue.metadata?.git_worktree_path;
+  return typeof worktree === 'string' && worktree.trim() !== '' ? checkoutSource(worktree) : undefined;
 }
 
 /** The refusal prefix each action reports, reused for a thrown error (bw-stnt). */
@@ -95,7 +105,7 @@ export class DecisionPanel {
   private renderSeq = 0;
   private readonly pendingActions: PendingActions;
   /** The root the last render linked evidence paths against; `openFile` resolves against the same one. */
-  private fileRoot: string | undefined;
+  private fileRoot: EvidenceSource | undefined;
   /** The decision the last render showed (bw-beyk): a posted option index is mapped to its label against it. */
   private decision: Decision | undefined;
   private readonly why: WhyHost;
@@ -122,9 +132,12 @@ export class DecisionPanel {
     private readonly deps: DecisionPanelDeps,
     onChange: vscode.Event<void>,
   ) {
+    const main = deps.mainFiles?.();
     this.panel = vscode.window.createWebviewPanel(DECISION_PANEL_VIEW_TYPE, `${id} decision`, vscode.ViewColumn.Active, {
       enableScripts: true,
       retainContextWhenHidden: true,
+      // A merged bead's media is a temp copy of main's file (bw-axzc.2); the webview may serve it as well as the workspace.
+      ...(main ? { localResourceRoots: [...(vscode.workspace.workspaceFolders ?? []).map((f) => f.uri), vscode.Uri.file(main.tempRoot)] } : {}),
     });
     this.pendingActions = deps.pending ?? new PendingActions();
     this.why = new WhyHost(deps.why);
@@ -138,8 +151,19 @@ export class DecisionPanel {
     void this.render();
   }
 
-  /** Demo media under `docs/demos/<id>/` in the bead's own worktree, as webview-servable URIs; `[]` without a worktree or evidence. */
+  /**
+   * Demo media under `docs/demos/<id>/` as webview-servable URIs: a merged bead's from the main ref (a temp copy of
+   * each file, bw-axzc.2), an unmerged bead's from its own worktree; `[]` without either or without evidence.
+   */
   private demoMediaFor(issue: Issue): DecisionDemoItem[] {
+    const main = isMerged(issue) ? this.deps.mainFiles?.() : undefined;
+    if (main) {
+      return main.files(`docs/demos/${issue.id}`).flatMap((rel) => {
+        const kind = MEDIA_KIND[path.extname(rel).toLowerCase()];
+        const file = kind ? main.materialize(`docs/demos/${issue.id}/${rel}`) : undefined;
+        return kind && file ? [{ rel, uri: this.panel.webview.asWebviewUri(vscode.Uri.file(file)).toString(), kind }] : [];
+      });
+    }
     const worktree = issue.metadata?.git_worktree_path;
     if (typeof worktree !== 'string' || worktree.trim() === '') {
       return [];
@@ -154,10 +178,10 @@ export class DecisionPanel {
     });
   }
 
-  /** A criterion's media path (bw-msxj.14) as a webview URI, only for an image or video file strictly inside `root`. */
-  private evidenceMedia(root: string, rel: string): DecisionDemoItem | undefined {
+  /** A criterion's media path (bw-msxj.14) as a webview URI, only for an image or video file strictly inside `source`. */
+  private evidenceMedia(source: EvidenceSource, rel: string): DecisionDemoItem | undefined {
     const kind = MEDIA_KIND[path.extname(rel).toLowerCase()];
-    const file = kind ? resolveEvidenceFile(root, rel) : undefined;
+    const file = kind && source.kind(rel) === 'file' ? source.resolve(rel)?.full : undefined;
     return kind && file ? { rel, uri: this.panel.webview.asWebviewUri(vscode.Uri.file(file)).toString(), kind } : undefined;
   }
 
@@ -180,10 +204,10 @@ export class DecisionPanel {
       } else {
         const epic = issue.parent ? await reader.show(issue.parent).catch(() => undefined) : undefined;
         customerValue = customerValueFor(issue, epic);
-        const root = evidenceRoot(issue, this.deps.repoRoot?.());
+        const root = evidenceSource(issue, this.deps.repoRoot?.(), this.deps.mainFiles?.());
         this.fileRoot = root;
-        const fileExists = root === undefined ? undefined : (rel: string) => resolveEvidenceFile(root, rel) !== undefined;
-        const folderExists = root === undefined ? undefined : (rel: string) => resolveEvidencePath(root, rel)?.kind === 'folder';
+        const fileExists = root === undefined ? undefined : (rel: string) => root.kind(rel) === 'file';
+        const folderExists = root === undefined ? undefined : (rel: string) => root.kind(rel) === 'folder';
         const mediaFor = root === undefined ? undefined : (rel: string) => this.evidenceMedia(root, rel);
         this.decision = kind === 'failed' ? decisionOf(issue, issue.metadata ?? {}) : undefined;
         state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue), fileExists, folderExists, mediaFor, decision: this.decision, ...this.why.state(issue) };

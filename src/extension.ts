@@ -4,6 +4,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { BdBackend, execBd } from './backend/bdBackend';
 import { gatherEvidence, RawBead, sourceFromBeads } from './closeout/evidence';
+import { gitMainFiles, MainFiles } from './dispatch/mainFiles';
 import { resolveBeadsRoot } from './backend/repositoryPath';
 import { findCollisions, readStorageProfile, StorageIdentity } from './backend/storageCollision';
 import { enableExport, notingWrites, readExportConfig, SnapshotFileReader } from './backend/snapshotFile';
@@ -1064,6 +1065,21 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     },
     report: (message) => void (message.startsWith('Not ') ? vscode.window.showWarningMessage(message) : vscode.window.showInformationMessage(message)),
   };
+  // The main ref's files (bw-axzc.2): merged evidence is read from `main` itself, so the main checkout's branch is
+  // irrelevant. One reader per folder, its temp copies removed when the extension deactivates.
+  let mainFilesOf: { repo: string; files: MainFiles } | undefined;
+  const mainFiles = (): MainFiles | undefined => {
+    const repo = beadsFolder()?.uri.fsPath;
+    if (repo === undefined) {
+      return undefined;
+    }
+    if (mainFilesOf?.repo !== repo) {
+      mainFilesOf?.files.dispose();
+      mainFilesOf = { repo, files: gitMainFiles(repo) };
+    }
+    return mainFilesOf.files;
+  };
+  context.subscriptions.push({ dispose: () => mainFilesOf?.files.dispose() });
   // The decision screen (bw-btfj): Merge… and the Failed/Stuck Needs-you row both open it directly.
   const openDecision = (id: string) =>
     DecisionPanel.show(
@@ -1079,6 +1095,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         },
         pending: pendingActions,
         repoRoot: () => beadsFolder()?.uri.fsPath,
+        mainFiles,
         why: whyDeps,
       },
       stateChanged.event,
@@ -1094,10 +1111,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         }
         const root = folder.uri.fsPath;
         const { stdout } = await execBd(['list', '--all', '--json'], root, undefined, await workspaceEnv(root, context.secrets)());
-        return gatherEvidence(id, sourceFromBeads(JSON.parse(stdout) as RawBead[]), { repoRoot: root });
+        return gatherEvidence(id, sourceFromBeads(JSON.parse(stdout) as RawBead[]), { repoRoot: root, mainFiles: mainFiles() });
       },
-      // The bundle's paths are relative to the same checkout (bw-fwnf): its Reveal / Copy full path resolve there.
+      // The bundle's paths are relative to the repo (bw-fwnf): Reveal / Copy full path resolve on main first (bw-axzc.2), then here.
       repoRoot: () => beadsFolder()?.uri.fsPath,
+      mainFiles,
     });
   // Create / update / close for the plain Issues view (bw-1vx.6); independent of the dispatch state system above.
   const issueActionsBackend: IssueActionsBackend = {

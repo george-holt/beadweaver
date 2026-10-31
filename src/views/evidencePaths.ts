@@ -8,6 +8,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { MainFiles } from '../dispatch/mainFiles';
 
 export interface EvidencePath {
   /** Absolute, inside the root. */
@@ -42,6 +43,47 @@ export function resolveEvidenceFile(root: string, rel: string): string | undefin
   return p?.kind === 'file' ? p.full : undefined;
 }
 
+/**
+ * Where a screen's evidence paths resolve (bw-axzc.2): a checkout folder, the main ref, or main then a checkout.
+ * `resolve` always yields a path that exists on disk (for the main ref, a temp copy of main's version); `kind` only
+ * asks, so drawing a page never copies anything.
+ */
+export interface EvidenceSource {
+  kind(rel: string): EvidencePath['kind'] | undefined;
+  resolve(rel: string): EvidencePath | undefined;
+}
+
+/** A checkout folder as a source (`resolveEvidencePath`). */
+export function checkoutSource(root: string): EvidenceSource {
+  return { kind: (rel) => resolveEvidencePath(root, rel)?.kind, resolve: (rel) => resolveEvidencePath(root, rel) };
+}
+
+/** The main ref as a source; `kind` answers are remembered for this source's life (one render), so make one per render. */
+export function mainSource(main: MainFiles): EvidenceSource {
+  const kinds = new Map<string, EvidencePath['kind'] | undefined>();
+  return {
+    kind: (rel) => {
+      if (!kinds.has(rel)) {
+        kinds.set(rel, main.kind(rel));
+      }
+      return kinds.get(rel);
+    },
+    resolve: (rel) => {
+      const kind = main.kind(rel);
+      const full = kind ? main.materialize(rel) : undefined;
+      return kind && full ? { full, kind } : undefined;
+    },
+  };
+}
+
+/** `sources` tried in order; the first that has `rel` answers. */
+export function firstSource(...sources: EvidenceSource[]): EvidenceSource {
+  return {
+    kind: (rel) => sources.reduce<EvidencePath['kind'] | undefined>((found, s) => found ?? s.kind(rel), undefined),
+    resolve: (rel) => sources.reduce<EvidencePath | undefined>((found, s) => found ?? s.resolve(rel), undefined),
+  };
+}
+
 export interface EvidencePathDeps {
   /** Shows the outcome; a refusal starts with "Not ". */
   report(message: string): void;
@@ -70,15 +112,17 @@ export const EVIDENCE_PATH_MESSAGES: ReadonlySet<unknown> = new Set(['openFile',
  */
 export async function handleEvidencePathMessage(
   m: { type?: unknown; path?: unknown; line?: unknown },
-  root: string | undefined,
+  root: string | EvidenceSource | undefined,
   deps: EvidencePathDeps,
   where = "the bead's worktree",
 ): Promise<void> {
   const rel = typeof m.path === 'string' ? m.path : '';
   const shown = rel || '(no path)';
-  const inside = root ?? where;
+  const inside = typeof root === 'string' ? root : where;
+  const source = typeof root === 'string' ? checkoutSource(root) : root;
   if (m.type === 'openFile') {
-    const file = root === undefined ? undefined : resolveEvidenceFile(root, rel);
+    const found = source?.resolve(rel);
+    const file = found?.kind === 'file' ? found.full : undefined;
     if (!file) {
       deps.report(`Not opened: ${shown} is not a file inside ${inside}.`);
       return;
@@ -87,7 +131,7 @@ export async function handleEvidencePathMessage(
     await (deps.openFile ?? openWithVscode)(vscode.Uri.file(file), line);
     return;
   }
-  const target = root === undefined ? undefined : resolveEvidencePath(root, rel);
+  const target = source?.resolve(rel);
   if (m.type === 'revealPath') {
     if (!target) {
       deps.report(`Not revealed: ${shown} is not a file or folder inside ${inside}; it may have been moved or deleted.`);

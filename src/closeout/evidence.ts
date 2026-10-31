@@ -16,7 +16,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { approvedReviewCriteria, META_MERGED_COMMIT, META_REVIEW_APPROVAL } from '../dispatch/conventions';
-import { demoMediaOf } from '../dispatch/demoMedia';
+import { demoMediaOf, isDemoMedia } from '../dispatch/demoMedia';
+import { MainFiles } from '../dispatch/mainFiles';
 import { criteriaOf } from '../dispatch/verify';
 
 export const CLOSEOUT_BUNDLE_VERSION = 1;
@@ -109,8 +110,10 @@ export interface CloseoutBundle {
 }
 
 export interface GatherOptions {
-  /** The checkout docs/demos and docs/design are read from (main, for merged children). */
+  /** The checkout docs/demos and docs/design are read from when neither `mainFiles` nor a worktree has the file. */
   repoRoot: string;
+  /** The main ref's files (bw-axzc.2): merged children's demos and the spec pages are read from here, not the checkout's branch. */
+  mainFiles?: MainFiles;
   now?: () => Date;
 }
 
@@ -183,7 +186,19 @@ function deferredOf(source: BeadSource, child: RawBead): FollowUpRef[] {
     .sort(byId);
 }
 
-function childEvidence(source: BeadSource, child: RawBead, repoRoot: string): ChildEvidence {
+/**
+ * A child's demo media, relative to its docs/demos/<id>/ (bw-axzc.2): a merged child's is on the main ref, whatever
+ * branch the main checkout has out; an unmerged child's is in its own worktree. Without either, `repoRoot`.
+ */
+function demoMediaFor(child: RawBead, merged: boolean, repoRoot: string, mainFiles: MainFiles | undefined): string[] {
+  if (merged && mainFiles) {
+    return mainFiles.files(`docs/demos/${child.id}`).filter(isDemoMedia);
+  }
+  const worktree = child.metadata?.git_worktree_path;
+  return demoMediaOf(!merged && typeof worktree === 'string' && worktree.trim() !== '' ? worktree : repoRoot, child.id);
+}
+
+function childEvidence(source: BeadSource, child: RawBead, repoRoot: string, mainFiles: MainFiles | undefined): ChildEvidence {
   const recorded = child.metadata?.[META_MERGED_COMMIT];
   const mergedCommit =
     typeof recorded === 'string' && recorded !== '' ? recorded : /Merged to main in ([0-9a-f]{7,40})\b/i.exec(child.close_reason ?? '')?.[1];
@@ -195,7 +210,7 @@ function childEvidence(source: BeadSource, child: RawBead, repoRoot: string): Ch
     ...(child.close_reason ? { closeReason: child.close_reason } : {}),
     ...(child.closed_at ? { closedAt: child.closed_at } : {}),
     ...(mergedCommit ? { mergedCommit } : {}),
-    demoMedia: demoMediaOf(repoRoot, child.id).map((f) => `docs/demos/${child.id}/${f}`),
+    demoMedia: demoMediaFor(child, mergedCommit !== undefined, repoRoot, mainFiles).map((f) => `docs/demos/${child.id}/${f}`),
     verification: verificationOf(child.close_reason),
     acEvidence: acEvidenceOf(child.metadata?.ac_evidence),
     deferredFollowUps: deferredOf(source, child),
@@ -203,7 +218,7 @@ function childEvidence(source: BeadSource, child: RawBead, repoRoot: string): Ch
 }
 
 /** '(not built)' lines on each docs/design/ page (not the source/ material) named in `texts`. */
-function notBuiltMarkers(repoRoot: string, texts: readonly string[]): NotBuiltMarker[] {
+function notBuiltMarkers(repoRoot: string, mainFiles: MainFiles | undefined, texts: readonly string[]): NotBuiltMarker[] {
   const pages = new Set<string>();
   for (const t of texts) {
     for (const m of t.matchAll(/docs\/design\/([\w./-]+?\.md)\b/g)) {
@@ -214,11 +229,14 @@ function notBuiltMarkers(repoRoot: string, texts: readonly string[]): NotBuiltMa
   }
   const markers: NotBuiltMarker[] = [];
   for (const page of [...pages].sort()) {
-    let text: string;
-    try {
-      text = fs.readFileSync(path.join(repoRoot, page), 'utf8');
-    } catch {
-      continue; // a page the text names but the checkout lacks: nothing to report from it
+    // The main ref first (bw-axzc.2): merged work's spec pages are there, not necessarily in the checkout's branch.
+    let text = mainFiles?.read(page);
+    if (text === undefined) {
+      try {
+        text = fs.readFileSync(path.join(repoRoot, page), 'utf8');
+      } catch {
+        continue; // a page the text names but neither main nor the checkout has: nothing to report from it
+      }
     }
     text.split(/\r?\n/).forEach((line, i) => {
       if (line.includes('(not built)')) {
@@ -236,7 +254,7 @@ export function gatherEvidence(epicId: string, source: BeadSource, options: Gath
     throw new Error(`${epicId}: no such bead`);
   }
   const children = source.children(epicId).slice().sort(byId);
-  const evidence = new Map(children.map((c) => [c.id, childEvidence(source, c, options.repoRoot)]));
+  const evidence = new Map(children.map((c) => [c.id, childEvidence(source, c, options.repoRoot, options.mainFiles)]));
   const all = children.map((c) => evidence.get(c.id) as ChildEvidence);
   const flatDeferred = (list: ChildEvidence[]): FollowUpRef[] => list.flatMap((c) => c.deferredFollowUps);
 
@@ -274,7 +292,7 @@ export function gatherEvidence(epicId: string, source: BeadSource, options: Gath
     criteria,
     unmapped,
     openFollowUps,
-    notBuilt: notBuiltMarkers(options.repoRoot, [epic, ...children].map((b) => `${b.title}\n${b.description ?? ''}\n${b.acceptance_criteria ?? ''}`)),
+    notBuilt: notBuiltMarkers(options.repoRoot, options.mainFiles, [epic, ...children].map((b) => `${b.title}\n${b.description ?? ''}\n${b.acceptance_criteria ?? ''}`)),
   };
 }
 
