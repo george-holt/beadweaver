@@ -200,7 +200,8 @@ suite('gitBeadWorkspaces (bw-rdcs.2)', () => {
     const r = repo();
     git(r.main, 'push', '-q', 'origin', 'main');
     const other = path.join(r.root, 'other');
-    git(r.root, 'clone', '-q', r.remote, other);
+    // -b main: the bare remote's HEAD names the machine's init.defaultBranch, which is not always main.
+    git(r.root, 'clone', '-q', '-b', 'main', r.remote, other);
     git(other, 'config', 'user.email', 't@example.com');
     git(other, 'config', 'user.name', 't');
     for (let i = 0; i < n; i++) {

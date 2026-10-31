@@ -2040,6 +2040,16 @@ decoupled from the merge lifecycle ([intervalChecks.ts](../../src/dispatch/inter
   machine or choose how main is repaired. A missing or invalid `onPostMergeFailure` reads as `revert`.
   `intervalCommands` empty, the default, is off. Extension code runs in every workspace it opens, so nothing is assumed about a
   consumer repo's scripts.
+- **This repo's configuration (bw-kfsb).** `intervalMinutes` 30 (the default, so not written) and
+  `intervalCommands`: `npm run test:scripts`, `npm run test:integration`, `npm run check:package-activation`. The
+  first two are the suites no merge runs; the integration tier is the only one that tests `mergeGit.ts` and
+  `beadWorkspaces.ts` against real git, and it went red unnoticed twice (bw-qkus: 12 failures; bw-ftbk shipped broken).
+  `check:package-activation` is in because it is the only check of the installed VSIX and nothing else runs it
+  automatically; two shipped bugs were of that class (bw-jeuj, bw-etns). The kit and e2e tiers stay out until they are
+  green (bw-ebra recorded kit 26/53 and e2e 19/53 red): switching a red tier on files a red-main bead per failure with
+  no culprit, since the first run has no last-green tip to bisect from. The integration tier was greened first
+  (12 failures, all fixed here; the existing bw-band quarantine entry stays); a tier that is red on `main` must be
+  greened or quarantined before it is added.
 
 **Why not the queue, and why not a nightly run.** Adding these suites to every merge costs ~3.5-8.5 min per
 bead on a serial queue. The test-placement memo (docs/drafts/test-placement/decision.md, option B1) rejected

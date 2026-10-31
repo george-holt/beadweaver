@@ -38,7 +38,8 @@ function removeTree(dir: string): void {
 }
 
 suite('MergeQueue end to end (real git, real check command)', function () {
-  this.timeout(60000);
+  // Real git and a real check command per test: 6-22 s alone, over 60 s when other sessions load the machine (bw-kfsb).
+  this.timeout(180000);
   let root: string;
 
   setup(() => {
