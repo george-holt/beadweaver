@@ -1,7 +1,7 @@
 /**
  * The Now tab (docs/design/dispatch-views.md "Now view", bw-vkgh.2's epic): its three columns are the three visible
  * groups (bw-eptd.7), built from the same grouping the sidebar's Active Beads pane uses (`visibleGroupOf`, via
- * `workingNode`/`waitingOnYouIds`/`activeBeadsNeedsYouChildren`), so the two surfaces cannot disagree; Done is
+ * `workingNode`/`activeBeadsNeedsYouRows`), so the two surfaces cannot disagree; Done is
  * `model.landed`, the one shared landed model both surfaces read (bw-vkgh.1). Host-only, unlike
  * `dispatchPanelModel.ts`: `needsYouModel.ts` pulls in the pending-ask plumbing (`permissionBroker.ts`, a `net`
  * import), which must never reach the webview bundle -- `dispatchPanelModel.ts` (shared with the webview) only ever
@@ -11,8 +11,8 @@
 import type { PendingAsk } from '../dispatch/permissionBroker';
 import { DispatchModel, DispatchState } from '../dispatch/model/dispatch';
 import { LandedBead } from '../dispatch/model/landed';
-import { ActiveBeadsGroupNode, waitingOnYouIds, workingNode } from './dispatchTreeModel';
-import { activeBeadsNeedsYouChildren, FirstMoveGroupNode } from './needsYouModel';
+import { ActiveBeadsGroupNode, BeadNode, CLEANUP_RETRYABLE_CONTEXT, doneNode, workingNode } from './dispatchTreeModel';
+import { activeBeadsNeedsYouRows, AskNode, NeedsYouChild } from './needsYouModel';
 
 /** A landed bead (bw-vkgh.1's `landedBeads`, read off `model.landed`), plus whether it closed after
  * the Now tab's own "last looked" timestamp (AC3). */
@@ -36,12 +36,14 @@ export interface NowNeighbourhood {
 }
 
 export interface NowView {
-  /** Waiting on you, by first move (Ready to merge one of them), pending asks folded into Answer. */
-  waitingOnYou: FirstMoveGroupNode[];
+  /** Needs You (bw-rjtj): Active Beads' flat list, pending asks first, then beads newest `updated_at` first. */
+  needsYou: (NeedsYouChild | AskNode)[];
   /** Working: the system's move. */
   working: ActiveBeadsGroupNode;
   /** Done: what landed in the window. */
   done: NowLandedBead[];
+  /** Done, before the landed beads: merged beads whose leftover worktree/branch the reconciler will clean up (warning icon). */
+  cleanups: BeadNode[];
   /** The selected bead's one hop, drawn under its Now card (bw-vkgh.3); unset with no open bead selected. */
   selected?: NowNeighbourhood;
 }
@@ -83,8 +85,9 @@ export function buildNowView(model: DispatchModel, lastLookAtMs: number | undefi
   const selected = nowNeighbourhood(model, selectedId);
   return {
     ...(selected ? { selected } : {}),
-    waitingOnYou: activeBeadsNeedsYouChildren(model, waitingOnYouIds(model), asks),
-    working: workingNode(model),
+    needsYou: activeBeadsNeedsYouRows(model, asks),
+    working: workingNode(model, undefined, true),
+    cleanups: doneNode(model).children.filter((c) => c.contextValue === CLEANUP_RETRYABLE_CONTEXT),
     done: model.landed.map((l) => ({ ...l, isNew: lastLookAtMs !== undefined && Date.parse(l.closedAt) > lastLookAtMs })),
   };
 }

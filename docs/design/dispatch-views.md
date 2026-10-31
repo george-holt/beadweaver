@@ -370,8 +370,8 @@ Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the
 **Regrouped (bw-eptd.7, D4; [conventions.md#lifecycle](conventions.md#lifecycle); flattened, bw-hbeg).** The Active
 Beads tree's root is three flat groups: **Working** (`active.working`), **Needs You** (`active.needsYou`, no sub-groups,
 badge `activeBeadsNeedsYouCount`) and **Done** (`active.done`) — see "Built (bw-hbeg)" below for the mapping. The Now tab
-and the Graph group by `visibleGroupOf` (the Now tab keeps its first-move groups and the "Waiting on you" word until
-bw-rjtj; the Graph sorts its in-flight column Waiting on you first and its cards carry `visibleGroup`). The per-state
+reads the same three groups (§4.13, bw-rjtj); the Graph groups by `visibleGroupOf` (it sorts its in-flight column
+Waiting on you first and its cards carry `visibleGroup`). The per-state
 tables below are what each group is built from; their own node names are superseded.
 
 The graph groups beads by rev-4's attention weight (act/glance/ignore) and 7 legend groups
@@ -599,13 +599,11 @@ always shows, last: "Landed (4h)" with its rows as before when something landed 
 "Landed (0)" with no arrow when nothing did -- a zero count, like every other empty node, rather than
 the window, since there is nothing in it to time. Both are filled in by
 `ActiveBeadsTreeProvider.getChildren` ([dispatchTrees.ts](../../src/views/dispatchTrees.ts)), not in
-the shared functions: `activeBeadsNeedsYouChildren` still returns only the non-empty sub-groups,
-because the Now view ([nowModel.ts](../../src/views/nowModel.ts)) reads it too, and `landedNode` still
-returns undefined when nothing landed. Tree ids are `needsyou.move.‹move›` and `active.landed`
+the shared functions: `landedNode` still returns undefined when nothing landed. Tree ids are `needsyou.move.‹move›` and `active.landed`
 whether empty or not, so expansion and selection survive 0 → n → 0.
 
 **Built (bw-hbeg): three flat groups, no sub-headers.** The first-move sub-groups above are gone from Active Beads
-(the Now tab still reads `activeBeadsNeedsYouChildren` until bw-rjtj). `activeBeadsGroupOf`
+(`activeBeadsNeedsYouChildren` and `FirstMoveGroupNode` were removed with the Now tab's own sub-groups, bw-rjtj). `activeBeadsGroupOf`
 ([dispatch.ts](../../src/dispatch/model/dispatch.ts)) places every open bead:
 
 | Group | Technical states |
@@ -688,9 +686,12 @@ is the Needs You row count (`activeBeadsNeedsYouCount`, asks and the friction ro
 
 ### 4.13 Now view (bw-vkgh epic)
 
-**Three columns since bw-eptd.7 (D4):** *Waiting on you* (the first-move groups), *Working* and *Done*
-(`NowView{waitingOnYou, working, done}` in [nowModel.ts](../../src/views/nowModel.ts); `WaitingOnYouColumn`,
-`WorkingColumn`, `DoneColumn` in `webview/dispatch/now.tsx`). Column names below that differ are superseded.
+**Three columns, the same as Active Beads (bw-eptd.7 D4; bw-hbeg; bw-rjtj):** *Needs You*, *Working* and *Done*
+(`NowView{needsYou, working, done, cleanups}` in [nowModel.ts](../../src/views/nowModel.ts); `NeedsYouColumn`,
+`WorkingColumn`, `DoneColumn` in `webview/dispatch/now.tsx`). They hold exactly what the sidebar's three groups hold:
+`activeBeadsNeedsYouRows` (§4.12) for Needs You, `workingNode(model, undefined, true)` (`activeBeadsGroupOf`) for
+Working, and Done is the landed beads plus the retryable cleanup-pending beads. Column names below that differ
+(*Waiting on you*, first-move groups, *In flight*, *Landed*) are superseded.
 
 **Why the panel opens on Now, not the graph.** A developer supervising several agent sessions works
 by the minute and the hour: what is running, what just finished, and what that unblocked. Opening
@@ -703,16 +704,19 @@ are each one click away, unchanged otherwise.
 **Three columns, built from the model, not re-derived in the page** (`src/views/nowModel.ts`'s
 `buildNowView`, host-only -- see below):
 
-- **Needs you**, grouped by first move (Answer / Check on it / Tidy up): the same ids and the same
-  sub-grouping the sidebar's Active Beads pane shows (`activeBeadsGroupsOf`'s `needsYou` bucket,
-  `activeBeadsNeedsYouChildren`, §4.12), so the two surfaces cannot disagree. That includes pending
-  asks (bw-wcyn): `DispatchPanel` takes the same live ask source the sidebar reads (`combinedAsks`),
-  passes it to `buildNowView`, which folds each ask into Answer, and re-posts when an ask arrives or
-  is answered -- an asking bead whose own state still reads Working comes forward here too.
-- **In flight**: Working, Verifying, Ready to merge, Merging -- four of `activeNodeOf`'s seven Active
-  Beads nodes (`activeBeadsNodes`, §4.12); Blocked and Queued have no Now tab column, and Needs you
-  is the column above instead.
-- **Landed (4h)**: `DispatchModel.landed` (bw-vkgh.1's `landedBeads`, `src/dispatch/model/landed.ts`),
+- **Needs You** (bw-rjtj): one flat list, no Answer / Ready to merge / Check on it / Tidy up sub-groups -- the
+  same rows, in the same order (pending asks first, then beads newest `updated_at` first), that the sidebar's
+  Needs You group shows (`activeBeadsNeedsYouRows`, §4.12), so the two surfaces cannot disagree
+  (`nowModel.test.ts` compares them). Each card carries the icon of its technical state, as its Active
+  Beads row does. Pending asks (bw-wcyn): `DispatchPanel` takes the same live ask source the sidebar reads
+  (`combinedAsks`), passes it to `buildNowView`, and re-posts when an ask arrives or is answered -- an asking
+  bead whose own state still reads Working comes forward here too.
+- **Working**: `activeBeadsGroupOf` 'working', including the four heuristic-flagged states (stalled, no
+  commit, still queued, stale) with their own icon and note.
+- **Done (4h)**: first the merged beads whose leftover worktree/branch the reconciler will retry
+  (`NowView.cleanups`, warning icon, from `doneNode`), then the landed beads below. A cleanup-pending bead the
+  reconciler cannot retry is in Needs You instead.
+- **Landed beads** (Done's rows): `DispatchModel.landed` (bw-vkgh.1's `landedBeads`, `src/dispatch/model/landed.ts`),
   the one shared landed model this column and the sidebar's matching "Landed (4h)" node (bw-vkgh.4)
   both read, so they cannot disagree either. Each row shows its age (minute-granular: "now", "23m",
   "3h 20m" -- never seconds or days, bw-rnhf's duration rule) and what it unblocked ("unblocked 2 ->

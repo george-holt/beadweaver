@@ -270,7 +270,7 @@ export interface NeedsYouGroupNode {
   children: (NeedsYouChild | AskNode)[];
 }
 
-/** The three group headers' words (bw-hbeg): "Needs You" here, while the Now tab keeps "Waiting on you" until bw-rjtj. */
+/** The three group headers' words (bw-hbeg): "Needs You", on the Now tab's middle column too (bw-rjtj). */
 export const ACTIVE_BEADS_GROUP_LABEL = { working: VISIBLE_GROUP_LABEL.working, needsYou: 'Needs You', done: VISIBLE_GROUP_LABEL.done } as const;
 
 type ActiveBeadsGroup = ActiveBeadsGroupNode | NeedsYouGroupNode | LandedNode;

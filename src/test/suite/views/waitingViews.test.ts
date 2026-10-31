@@ -4,7 +4,7 @@ import { deriveDispatch, DispatchModel, DispatchPrefs, WAITING_REASON_PRESENTATI
 import { cardLook } from '../../../views/dispatchGraphModel';
 import { buildDispatchView } from '../../../views/dispatchPanelModel';
 import { allBeadNodes, BeadNode, workingNode } from '../../../views/dispatchTreeModel';
-import { activeBeadsNeedsYouChildren, needsYouNodes, NeedsYouChild } from '../../../views/needsYouModel';
+import { activeBeadsNeedsYouRows, needsYouNodes, NeedsYouChild } from '../../../views/needsYouModel';
 import { bead, NOW } from '../dispatch/model/fixture';
 
 // bw-eptd.3 AC4: every surface says "Waiting on you" and names the reason with a word and an icon.
@@ -53,12 +53,12 @@ suite('Waiting on you, on every surface (bw-eptd.3 AC4)', () => {
   });
 
   test('Active Beads (Needs you node): the same word and icon per reason', () => {
-    const ids = CASES.map((c) => c.id);
-    const rows = activeBeadsNeedsYouChildren(m, ids).flatMap((g) => g.children) as BeadNode[];
+    const rows = activeBeadsNeedsYouRows(m) as BeadNode[];
     for (const c of CASES) {
       const row = rows.find((r) => r.id === c.id);
       assert.ok(row, c.id);
-      assert.match(row.description ?? '', new RegExp(c.word.replace(/[·]/g, '.')), c.id);
+      // Flat under the Needs You header (bw-hbeg): the reason's own word, without the "Waiting on you · " lead-in.
+      assert.match(row.description ?? '', new RegExp(c.word.replace(/^Waiting on you · /, '')), c.id);
       assert.strictEqual(row.icon, c.icon, c.id);
     }
   });
@@ -100,8 +100,8 @@ suite('Waiting on you, on every surface (bw-eptd.3 AC4)', () => {
     assert.strictEqual(item.sessionWaiting, true);
     assert.deepStrictEqual(live.needsYou, [{ id: 'bw-live', kind: 'session-waiting' }]);
     assert.deepStrictEqual(cardLook(item), { icon: 'question', word: 'Waiting on you · Question' });
-    const rows = activeBeadsNeedsYouChildren(live, ['bw-live']).flatMap((g) => g.children) as BeadNode[];
-    assert.match(rows[0].description ?? '', /Waiting on you · Question/);
+    const rows = activeBeadsNeedsYouRows(live) as BeadNode[];
+    assert.match(rows[0].description ?? '', /Question/);
     assert.deepStrictEqual(workingNode(live).children, [], 'not shown as Working');
   });
 });

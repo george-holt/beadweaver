@@ -3,7 +3,7 @@ import { StoredEvent } from '../../../dispatch/events';
 import { DispatchPrefs, deriveDispatch, SessionPresence, STATE_PRESENTATION, STATES } from '../../../dispatch/model/dispatch';
 import { PendingActionEntry } from '../../../dispatch/pendingActions';
 import { allBeadNodes, commandCandidates, DEFAULT_ISSUE_FILTER, dependencyNodes, epicBeadNodes, epicBands, FilterableIssue, ISSUE_STATUSES, IssueFilter, issueFilterDescription, isIssueFilterActive, landedNode, matchesIssueFilter, noEpicBeadNodes, parseIssueFilter, PendingView, pickItem, queueNodes, SESSION_PILL_LABEL, statusOfState, waitingOnYouIds, workingNode } from '../../../views/dispatchTreeModel';
-import { activeBeadsNeedsYouChildren, activeBeadsNeedsYouCount, activeBeadsNeedsYouRows } from '../../../views/needsYouModel';
+import { activeBeadsNeedsYouCount, activeBeadsNeedsYouRows } from '../../../views/needsYouModel';
 import { cardLook } from '../../../views/dispatchGraphModel';
 import { bead, blocks, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
@@ -806,13 +806,13 @@ suite('pending actions (bw-tjvp AC2): a stubbed registry decorates a row in its 
     assert.deepStrictEqual(allBeadNodes(m, stub()), allBeadNodes(m));
   });
 
-  test('Waiting on you: a Ready-to-merge row reads "Merging…" the instant it is marked pending, still in its own (unchanged) sub-group', () => {
+  test('Needs You: a Ready-to-merge row reads "Merging…" the instant it is marked pending, in the same (unchanged) list', () => {
     const m = model();
     const pending = stub({ 'bw-merge': { action: 'merge', startedAt: 0 } });
-    const before = activeBeadsNeedsYouChildren(m, waitingOnYouIds(m)).find((g) => g.move === 'merge')!;
-    const after = activeBeadsNeedsYouChildren(m, waitingOnYouIds(m), [], pending).find((g) => g.move === 'merge')!;
-    assert.deepStrictEqual(after.children.map((c) => c.id), before.children.map((c) => c.id), 'same group, same membership');
-    assert.match(after.children.find((c) => c.id === 'bw-merge')!.description ?? '', /^Merging…/);
+    const before = activeBeadsNeedsYouRows(m);
+    const after = activeBeadsNeedsYouRows(m, [], pending);
+    assert.deepStrictEqual(after.map((c) => c.id), before.map((c) => c.id), 'same membership and order');
+    assert.match(after.find((c) => c.id === 'bw-merge')!.description ?? '', /^Merging…/);
   });
 
   test('epicBeadNodes/noEpicBeadNodes: the pending word reaches the All Issues tree\'s rows too', () => {

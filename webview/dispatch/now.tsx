@@ -1,6 +1,6 @@
 import type { ActiveBeadsGroupNode, BeadNode } from '../../src/views/dispatchTreeModel';
 import type { Candidate } from '../../src/views/dispatchPanelModel';
-import type { AskNode, FirstMoveGroupNode, NeedsYouChild } from '../../src/views/needsYouModel';
+import type { AskNode, NeedsYouChild } from '../../src/views/needsYouModel';
 import type { NowLandedBead, NowNeighbour, NowNeighbourhood, NowView } from '../../src/views/nowModel';
 import { isPending } from '../../src/views/pendingSling';
 import type { FailureMap, PendingMap } from '../../src/views/pendingSling';
@@ -67,24 +67,19 @@ function Row({ node, onSelect, onShowInGraph, hop }: { node: BeadNode | NeedsYou
   );
 }
 
-/** Waiting on you (bw-eptd.7): by first move, Ready to merge one of them. */
-function WaitingOnYouColumn({ groups, ...actions }: { groups: readonly FirstMoveGroupNode[] } & RowActions) {
+/** Needs You (bw-rjtj): one flat list, the same rows as the sidebar's Active Beads pane, each with its own state's icon. */
+function NeedsYouColumn({ rows, ...actions }: { rows: readonly (NeedsYouChild | AskNode)[] } & RowActions) {
   return (
-    <section class="now-col now-needsyou" aria-label="Waiting on you">
-      <h3>Waiting on you</h3>
-      {groups.length === 0 ? (
-        <p class="now-empty">Nothing is waiting on you right now.</p>
+    <section class="now-col now-needsyou" aria-label="Needs You">
+      <h3>Needs You</h3>
+      {rows.length === 0 ? (
+        <p class="now-empty">Nothing needs you right now.</p>
       ) : (
-        groups.map((g) => (
-          <div class="now-group" key={g.id}>
-            <h4>{g.label}</h4>
-            <ul>
-              {g.children.map((c) => (
-                <Row key={'treeId' in c ? c.treeId : c.id} node={c} {...actions} />
-              ))}
-            </ul>
-          </div>
-        ))
+        <ul>
+          {rows.map((c) => (
+            <Row key={'treeId' in c ? c.treeId : c.id} node={c} {...actions} />
+          ))}
+        </ul>
       )}
     </section>
   );
@@ -131,14 +126,18 @@ function LandedRow({ bead, onSelect }: { bead: NowLandedBead; onSelect: (id: str
   );
 }
 
-function DoneColumn({ landed, onSelect }: { landed: readonly NowLandedBead[]; onSelect: (id: string) => void }) {
+function DoneColumn({ landed, cleanups, ...actions }: { landed: readonly NowLandedBead[]; cleanups: readonly BeadNode[] } & RowActions) {
+  const { onSelect } = actions;
   return (
     <section class="now-col now-landed" aria-label="Done">
       <h3>Done (4h)</h3>
-      {landed.length === 0 ? (
+      {landed.length === 0 && cleanups.length === 0 ? (
         <p class="now-empty">Nothing has landed in the last 4 hours.</p>
       ) : (
         <ul>
+          {cleanups.map((c) => (
+            <Row key={c.id} node={c} {...actions} />
+          ))}
           {landed.map((b) => (
             <LandedRow key={b.id} bead={b} onSelect={onSelect} />
           ))}
@@ -228,9 +227,9 @@ export function NowTab({
   return (
     <div class="now-page">
       <div class="now-cols">
-        <WaitingOnYouColumn groups={nowView.waitingOnYou} onSelect={onSelect} onShowInGraph={onShowInGraph} hop={nowView.selected} />
+        <NeedsYouColumn rows={nowView.needsYou} onSelect={onSelect} onShowInGraph={onShowInGraph} hop={nowView.selected} />
         <WorkingColumn group={nowView.working} onSelect={onSelect} onShowInGraph={onShowInGraph} hop={nowView.selected} />
-        <DoneColumn landed={nowView.done} onSelect={onSelect} />
+        <DoneColumn landed={nowView.done} cleanups={nowView.cleanups} onSelect={onSelect} onShowInGraph={onShowInGraph} />
       </div>
       <UpNextStrip candidates={upNext} onSling={onSling} onOpenPlanner={onOpenPlanner} pending={pending} failures={failures} />
     </div>

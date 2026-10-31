@@ -5,9 +5,9 @@ import { ACTION_CATALOGUE, PARITY_ALLOW_LIST, Surface, catalogueEntryFor } from 
 import { DispatchPrefs, STATES, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { LABEL_HOLD } from '../../../dispatch/conventions';
 import { BEAD_MENU, GRAPH_ONLY_COMMANDS, MenuFacts, SIDEBAR_BEAD_VIEWS, menuFactsOf, menuForFacts, treeMenuSuffix, treeMenuWhen } from '../../../views/beadContext';
-import { allBeadNodes, epicBands, epicBeadNodes, noEpicBeadNodes, waitingOnYouIds, workingNode } from '../../../views/dispatchTreeModel';
+import { allBeadNodes, epicBands, epicBeadNodes, noEpicBeadNodes, workingNode } from '../../../views/dispatchTreeModel';
 import { ACTIVE_BEADS_VIEW_ID, EPICS_VIEW_ID, rowContextValue } from '../../../views/dispatchTrees';
-import { activeBeadsNeedsYouChildren } from '../../../views/needsYouModel';
+import { activeBeadsNeedsYouRows } from '../../../views/needsYouModel';
 import { LIVE_SESSIONS, NOW, bead, syntheticIssues } from '../dispatch/model/fixture';
 
 /** The repo root, from `out/test/suite/views/`. */
@@ -402,7 +402,7 @@ suite('sidebar parity: every sidebar bead row offers the graph\'s verbs for its 
     PREFS,
   );
   const asking = new Set(['bw-input']);
-  const activeRows = (): { id: string; contextValue: string }[] => [...workingNode(model).children, ...activeBeadsNeedsYouChildren(model, waitingOnYouIds(model)).flatMap((g) => g.children)];
+  const activeRows = (): { id: string; contextValue: string }[] => [...workingNode(model, undefined, true).children, ...activeBeadsNeedsYouRows(model)];
   const issueRows = (): { id: string; contextValue: string }[] => [
     ...noEpicBeadNodes(model),
     ...model.epics.flatMap((e) => epicBeadNodes(model, e.id)),

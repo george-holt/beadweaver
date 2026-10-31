@@ -8,9 +8,9 @@ import { BEAD_MENU, MenuFacts, VERB_TABLE, beadContext, bindAsking, bindLabelCon
 import { renderBeadPanel } from '../../../views/beadPanelHtml';
 import { idOf, NOTHING } from '../../../views/dispatchCommands';
 import { actionsOf, verbsOf } from '../../../views/dispatchPanelModel';
-import { allBeadNodes, commandCandidates, pickItem, waitingOnYouIds } from '../../../views/dispatchTreeModel';
+import { allBeadNodes, commandCandidates, pickItem } from '../../../views/dispatchTreeModel';
 import { ISSUE_FILTER_ACTIVE_CONTEXT } from '../../../views/dispatchTrees';
-import { activeBeadsNeedsYouChildren, needsYouNodes } from '../../../views/needsYouModel';
+import { activeBeadsNeedsYouRows, needsYouNodes } from '../../../views/needsYouModel';
 import { deriveDispatch } from '../../../dispatch/model/dispatch';
 import type { DispatchItem } from '../../../dispatch/model/dispatch';
 
@@ -506,7 +506,7 @@ suite('package.json: the session verbs in the trees (bw-rdcs.8), keyed on the be
 
   test('Merge, Merge… and Show Session are offered on the row the Active Beads pane actually builds under Ready to merge (bw-wvfh)', () => {
     const m = deriveDispatch({ issues: [issue('bw-rtm', { status: 'in_progress', labels: ['dispatch-needs-merge'] })], liveSessions: new Set(), now: 0 }, { rankMode: 'epic', cap: 4, gateLabels: [], staleAfterDays: 5 });
-    const node = activeBeadsNeedsYouChildren(m, waitingOnYouIds(m)).find((g) => g.move === 'merge')!.children.find((c) => c.id === 'bw-rtm')!;
+    const node = activeBeadsNeedsYouRows(m).find((c) => c.id === 'bw-rtm')!;
     const viewItem = `${node.contextValue}${treeMenuSuffix(menuFactsOf(m.items.find((i) => i.id === 'bw-rtm')))}`;
     for (const command of ['beadweaver.mergeBead', 'beadweaver.mergeReviewBead', 'beadweaver.showSessionBead']) {
       assert.ok(offeredOn(command, AB, viewItem), `${command} on ${viewItem}`);

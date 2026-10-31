@@ -19,7 +19,7 @@ import {
 } from '../../../metrics/guardFriction';
 import { activeNodeOf, DispatchPrefs, NeedsYouEntry, NeedsYouKind, deriveDispatch } from '../../../dispatch/model/dispatch';
 import {
-  activeBeadsNeedsYouChildren,
+  activeBeadsNeedsYouRows,
   capacityWarning,
   FIRST_MOVE_LABEL,
   GroupNode,
@@ -817,9 +817,7 @@ suite('guardFriction: the Needs you row appears only for a new or regressed clas
   const cls = (key: string, status: string, extra: Partial<FrictionClass> = {}): FrictionClass => ({ key, status, denials: 5, sessions: 3, ...extra });
   const QUIET = [cls('a/open', 'open bead', { bead: 'bw-aaaa' }), cls('a/verifying', 'verifying (2 of 7 days)'), cls('a/verified', 'fixed, verified'), cls('a/pending', 'fix merged, not installed yet')];
   const rowOf = (alert: GuardFrictionAlert | undefined) =>
-    activeBeadsNeedsYouChildren(model(), [], [], undefined, alert)
-      .flatMap((g) => g.children.map((c) => [g.move, c] as const))
-      .find(([, c]) => c.id === GUARD_FRICTION_ROW_ID);
+    activeBeadsNeedsYouRows(model(), [], undefined, alert).find((c) => c.id === GUARD_FRICTION_ROW_ID);
 
   // The real friction-file.js output for every status, so a format change there breaks this parser here.
   const frictionText = (): string => {
@@ -860,11 +858,10 @@ suite('guardFriction: the Needs you row appears only for a new or regressed clas
     assert.strictEqual(frictionAlert(undefined), undefined);
   });
 
-  test('a new class over threshold shows one Check on it row', () => {
+  test('a new class over threshold shows one guard-friction row', () => {
     const alert = frictionAlert(run([...QUIET, cls('claim/heredoc', 'would file')]));
     assert.deepStrictEqual(alert?.newClasses.map((c) => c.key), ['claim/heredoc']);
-    const [move, row] = rowOf(alert)!;
-    assert.strictEqual(move, 'checkOnIt');
+    const row = rowOf(alert)!;
     assert.strictEqual(row.contextValue, 'needsyou.guard-friction');
     assert.match(row.label, /1 new guard misfire class/);
     assert.match(row.tooltip, /claim\/heredoc/);
@@ -874,7 +871,7 @@ suite('guardFriction: the Needs you row appears only for a new or regressed clas
   test('a regressed class (noted or not) shows the row too', () => {
     const alert = frictionAlert(run([cls('claim/x', 'regressed', { bead: 'bw-fixd', sinceInstall: 2 }), cls('claim/y', 'regressed (already noted)')]));
     assert.deepStrictEqual(alert?.regressed.map((c) => c.key), ['claim/x', 'claim/y']);
-    const [, row] = rowOf(alert)!;
+    const row = rowOf(alert)!;
     assert.match(row.label, /2 regressed/);
     assert.match(row.tooltip, /claim\/x.*bw-fixd/);
   });

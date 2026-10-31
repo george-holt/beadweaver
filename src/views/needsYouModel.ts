@@ -326,75 +326,6 @@ export function guardFrictionNode(alert: GuardFrictionAlert): NeedsYouChild {
   };
 }
 
-/** One of the Active Beads pane's Needs you sub-groups (bw-nzzt.2): Answer, Check on it or Tidy up. */
-export interface FirstMoveGroupNode {
-  kind: 'firstMove';
-  id: string;
-  move: NeedsYouFirstMove;
-  label: string;
-  children: (NeedsYouChild | AskNode)[];
-}
-
-export const FIRST_MOVE_ORDER: readonly NeedsYouFirstMove[] = ['answer', 'merge', 'checkOnIt', 'tidyUp'];
-
-/** The primary (non-`label-conflict`) `NeedsYouEntry` for each id, the one `activeNodeOf` itself resolved
- * the bead's `needsYou` bucket from -- a `label-conflict` entry is additive (`dispatch.ts`'s `needsYouOf`
- * always pushes it beside the item's own primary kind, never alone), so this never needs it as a
- * fallback. */
-function primaryKindById(model: DispatchModel): ReadonlyMap<string, NeedsYouKind> {
-  const out = new Map<string, NeedsYouKind>();
-  for (const e of model.needsYou) {
-    if (e.kind !== 'label-conflict' && !out.has(e.id)) {
-      out.set(e.id, e.kind);
-    }
-  }
-  return out;
-}
-
-/**
- * The Active Beads pane's Waiting on you group (bw-eptd.7; Needs you, bw-nzzt.2): `ids` is its beads
- * (`dispatchTreeModel.ts`'s `waitingOnYouIds`, Ready to merge included), sub-grouped by `NEEDS_YOU_FIRST_MOVE`;
- * pending asks are folded into Answer even though their own bead is not in that bucket (a live, unstalled
- * session reads as Working) -- the same overlap the old Needs You tree's Asking group already tolerated
- * (bw-qjxw.2), so an asking bead is never hidden waiting for its session to stall first.
- */
-export function activeBeadsNeedsYouChildren(
-  model: DispatchModel,
-  ids: readonly string[],
-  asks: readonly PendingAsk[] = [],
-  pending?: PendingView,
-  friction?: GuardFrictionAlert,
-): FirstMoveGroupNode[] {
-  const items = new Map(model.items.map((i) => [i.id, i]));
-  const kindById = primaryKindById(model);
-  const byMove = new Map<NeedsYouFirstMove, (NeedsYouChild | AskNode)[]>();
-  const pushTo = (move: NeedsYouFirstMove, node: NeedsYouChild | AskNode) => byMove.set(move, [...(byMove.get(move) ?? []), node]);
-  for (const a of asks) {
-    pushTo('answer', askNode(a));
-  }
-  for (const id of ids) {
-    const kind = kindById.get(id);
-    if (kind === undefined) {
-      continue;
-    }
-    const move = NEEDS_YOU_FIRST_MOVE[kind];
-    if (move !== undefined) {
-      pushTo(move, childNode({ id, kind }, items.get(id)!, pending));
-    }
-  }
-  // Last in Check on it: the first move is reading the report, and it never outranks a bead's own row.
-  if (friction) {
-    pushTo('checkOnIt', guardFrictionNode(friction));
-  }
-  return FIRST_MOVE_ORDER.filter((m) => (byMove.get(m) ?? []).length > 0).map((m) => ({
-    kind: 'firstMove',
-    id: `needsyou.move.${m}`,
-    move: m,
-    label: `${FIRST_MOVE_LABEL[m]} (${byMove.get(m)!.length})`,
-    children: byMove.get(m)!,
-  }));
-}
-
 /** The Needs You kinds that are heuristics (bw-hbeg): their beads stay in Working, flagged on the row, so they never name a Needs You row. */
 export const WORKING_HEURISTIC_KINDS: readonly NeedsYouKind[] = ['stalled', 'no-commit', 'queue-stale', 'stale'];
 
@@ -408,8 +339,7 @@ function rowKindOf(entries: readonly NeedsYouKind[]): NeedsYouKind | undefined {
 }
 
 /**
- * The Active Beads pane's Needs You group (bw-hbeg; it replaces `activeBeadsNeedsYouChildren`'s first-move sub-groups
- * there, which the Now tab still reads): one flat list, pending asks first (a session blocked on you right now, even
+ * The Active Beads pane's Needs You group (bw-hbeg; the Now tab's Needs You column reads it too, bw-rjtj): one flat list, pending asks first (a session blocked on you right now, even
  * when its own bead reads as Working), then every bead `activeBeadsGroupOf` puts in Needs You, newest `updated_at`
  * first whatever its state (`touchedAgeMs`; a bead with no timestamp last, then by id), then the guard-friction row.
  * Each bead row carries its own state's icon and word (`childNode`, flat).

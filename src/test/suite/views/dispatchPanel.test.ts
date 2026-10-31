@@ -117,7 +117,7 @@ suite('DispatchPanel', () => {
       onDidChange: (cb) => (askListeners.push(cb), () => void unsubscribed++),
     };
     const { panel } = await opened(h);
-    const askRows = () => (panel.posted?.type === 'model' ? panel.posted.view.nowView.waitingOnYou.flatMap((g) => g.children).filter((c) => 'ask' in c) : undefined);
+    const askRows = () => (panel.posted?.type === 'model' ? panel.posted.view.nowView.needsYou.filter((c) => 'ask' in c) : undefined);
     assert.deepStrictEqual(askRows(), []);
     pending = [{ beadId: 'bw-r1', sessionId: 's1', toolUseId: 'tu-1', toolName: 'AskUserQuestion', input: { questions: [{ question: 'Which way?' }] } }];
     askListeners.forEach((l) => l());

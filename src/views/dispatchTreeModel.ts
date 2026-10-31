@@ -166,9 +166,8 @@ export function allBeadNodes(model: DispatchModel, pending?: PendingView): BeadN
   return [...model.items].sort((a, b) => STATES.indexOf(a.state) - STATES.indexOf(b.state) || a.priority - b.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map((i) => beadNode(i, pending));
 }
 
-/** One of the Active Beads pane's three visible groups (bw-eptd.7): Working's rows are beads; Waiting on you's are its
- * first-move sub-groups (`needsYouModel.ts`'s `activeBeadsNeedsYouChildren`, which also folds in pending asks), and
- * Done is a `LandedNode`. */
+/** One of the Active Beads pane's three visible groups (bw-eptd.7): Working's rows are beads; Needs You's are
+ * `needsYouModel.ts`'s `activeBeadsNeedsYouRows` (a flat list, pending asks folded in), and Done is a `LandedNode`. */
 export interface ActiveBeadsGroupNode {
   kind: 'activeBeadsGroup';
   id: string;
@@ -231,7 +230,7 @@ const WORKING_ORDER: readonly (ActiveBeadsNode | 'parked')[] = ['queued', 'worki
  * The Active Beads pane's Working group (bw-eptd.7): every bead whose next move is the system's (`visibleGroupOf`),
  * in `WORKING_ORDER`, each row naming its own state. Always returned, an empty one as 'Working (0)', so the rows
  * below it do not jump as beads move (bw-kbyk). `activeBeads` (the sidebar pane, bw-hbeg) reads `activeBeadsGroupOf`
- * instead, which sends a label-conflicted bead to Needs You; the Now tab keeps `visibleGroupOf` until bw-rjtj.
+ * instead, which sends a label-conflicted bead to Needs You; the Now tab reads it too (bw-rjtj).
  */
 export function workingNode(model: DispatchModel, pending?: PendingView, activeBeads = false): ActiveBeadsGroupNode {
   const step = (i: DispatchItem): number => WORKING_ORDER.indexOf(i.state === 'parked' ? 'parked' : activeNodeOf(i) ?? 'parked');
@@ -247,7 +246,7 @@ export function workingNode(model: DispatchModel, pending?: PendingView, activeB
   };
 }
 
-/** The ids Waiting on you, Ready to merge included (bw-eptd.7), for `activeBeadsNeedsYouChildren`. */
+/** The ids Waiting on you, Ready to merge included (bw-eptd.7). */
 export const waitingOnYouIds = (model: DispatchModel): string[] => visibleGroupsOf(model.items).waitingOnYou;
 
 /** The Active Beads pane's Done group (bw-eptd.7; Landed, bw-vkgh.4): the beads the landed model (bw-vkgh.1's

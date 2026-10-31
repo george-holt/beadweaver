@@ -722,9 +722,10 @@ const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1
  * `dispatchPanel.ts`'s own, bw-vkgh.2): empty columns, never undefined, so the page always has a `NowView`
  * to render even where the real one (`nowModel.ts`'s `buildNowView`) was never built for it. */
 const EMPTY_NOW_VIEW: NowView = {
-  waitingOnYou: [],
+  needsYou: [],
   working: { kind: 'activeBeadsGroup', id: 'active.working', group: 'working', label: 'Working (0)', icon: 'pulse', children: [] },
   done: [],
+  cleanups: [],
 };
 
 /** `graphScope` (Show in graph, bw-vkgh.3) replaces the epic focus for the canvas while it is set. */
