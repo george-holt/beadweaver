@@ -71,6 +71,18 @@ read-only tools only, and `--setting-sources project,local --settings <file>` as
 session is isolated (`src/dispatch/isolation.ts`). Callers depend on the `AgentRunner`
 interface only, so the tests stub it and the reasoners (bw-msxj.7) reuse it.
 
+## Reasoners (bw-msxj.7)
+
+*(built, not yet wired to a verb or the panel)* Two Opus agents (`claude-opus-5-5`) read the same
+bundle: `caseFor` argues for closing, `caseAgainst` against, each citing `path:line`, commit or bead
+id per point (`src/closeout/reason.ts`). Independence is the signature: both take only
+`(bundle, runner, options)`, so neither can be handed the other's output; they run concurrently.
+`synthesize` alone takes both cases and answers per criterion `{n, verdict: met | not met | unclear,
+reasoning, evidence[]}`. The reply is held to the bundle afterwards: `met` with no cited item, or for
+a criterion with no evidence in the bundle (no script evidence, nothing gathered), becomes
+`unclear` and says why; a missing or unrecognised row is `unclear`; a failed agent never reads as a
+verdict (a failed synthesizer is `unclear` for every criterion, `synthError` records why).
+
 ## Merge-flow variant
 
 **Question (bw-msxj.13):** should closing a *bead* get the same "show the evidence directly in the

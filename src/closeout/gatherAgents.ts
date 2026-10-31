@@ -37,9 +37,12 @@ export const gathererSource = (model: string): string => `agent:gatherer:${model
 /** A child's `ac_evidence` numbers its own criteria, not the epic's, so any `met` entry counts. */
 const childHasEvidence = (child: ChildEvidence): boolean => child.verification.length > 0 || child.demoMedia.length > 0 || child.acEvidence.some((e) => e.met);
 
+/** Whether any child of the criterion carries script evidence. */
+export const criterionHasScriptEvidence = (c: CriterionEntry): boolean => c.children.some(childHasEvidence);
+
 /** The criteria the scripts found no evidence for. */
 export function evidenceGaps(bundle: CloseoutBundle): CriterionEntry[] {
-  return bundle.criteria.filter((c) => !c.children.some(childHasEvidence));
+  return bundle.criteria.filter((c) => !criterionHasScriptEvidence(c));
 }
 
 export function gathererPrompt(bundle: CloseoutBundle, criterion: CriterionEntry): string {
