@@ -794,8 +794,14 @@ word already say what state a bead is in. Instead:
   pinned to its depth among the dependencies inside its epic, a blocker always left of what waits on it -- except
   that a bead with no blocker sits one column before its earliest dependent, not in column 0, so its line never skips
   a column (bw-rbdp: on bw-mysd such a line ran round the whole middle column and drew a false box); every other
-  bead wraps after them in a grid four wide (`placeRowGrid`). Within each part the cards keep the lanes model's order
-  (Ready, In flight, Next, Later, Needs planning, then done with Show done).
+  bead starts on a new line below them, left-aligned at the box's left content edge, left to right and wrapping
+  (`placeRowGrid`; a line holds as many cards as the dependency rows are wide, never fewer than four, so the grid
+  never widens a box). Within each part the cards keep the lanes model's order
+  (Ready, In flight, Next, Later, Needs planning, then done with Show done). *Why below, not beside (bw-bctf,
+  2026-10-31; human, superseding bw-pter's "grid after them"):* bw-pter put the grid to the right of the last
+  dependency column on the same rows, so in the No epic box `dzgy`, `ktkn`, `yfws` started in column 2 beside the
+  `hnsm → mafk` chain and read as part of it. The human: beads with no dependency "should start on a new line on the
+  left side", the rule the Dependencies view's beads level already follows (bw-tzap.4).
 - **Long chains fold, as in the Dependencies view** (`foldChains`, bw-uczr.6): a run of 4+ beads, each the sole
   same-epic blocker of the next, is one dashed "N steps · a → b" node (`ChainNodeView`, shared with the Dependencies
   view) that opens back into its cards on click; a selected bead, or one that needs you, never folds. *Why (human, at

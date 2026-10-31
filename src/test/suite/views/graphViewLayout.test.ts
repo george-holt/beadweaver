@@ -98,14 +98,14 @@ suite('layoutGraphView: the Graph view through the Dependencies view router (bw-
     });
   }
 
-  test('an epic is two parts: the beads with a dependency, then every other bead in a grid to their right', async () => {
+  test('an epic is two parts: the beads with a dependency, then every other bead in a grid below them (bw-bctf)', async () => {
     const l = await layoutOf('fan-in-12');
     const at = new Map(l.nodes.map((n) => [n.id, n]));
     const linked = [...Array.from({ length: 12 }, (_, i) => `r${i}`), 'l0'];
     const rest = Array.from({ length: 9 }, (_, i) => `x${i}`);
-    const right = Math.max(...linked.map((id) => at.get(id)!.x + BEAD_NODE_W));
+    const bottom = Math.max(...linked.map((id) => at.get(id)!.y + at.get(id)!.h));
     for (const id of rest) {
-      assert.ok(at.get(id)!.x > right, `${id} sits right of every bead with a dependency`);
+      assert.ok(at.get(id)!.y >= bottom, `${id} sits below every bead with a dependency`);
     }
     assert.ok(at.get('l0')!.x > at.get('r0')!.x, 'a blocker is left of what waits on it');
   });

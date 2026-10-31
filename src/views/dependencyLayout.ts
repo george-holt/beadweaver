@@ -266,8 +266,8 @@ export async function layoutBeads<E extends LayoutEdge>(
  * than one full-width row per epic, stacked top to bottom and left-aligned in the caller's group order
  * ({@link stack}, bw-zmze; bw-pter packed them into rows toward BEADS_ASPECT_RATIO). Inside a box, the beads with a dependency (to or from any bead, other epics' included) are laid
  * out exactly as the Dependencies view's "Own epic" rows lay them out ({@link layoutRowAxis}: a bead's column is its
- * depth among the dependencies inside its epic), and every other bead wraps in a grid ROW_GRID_COLS wide after them
- * ({@link placeRowGrid}). Position no longer says a bead's state: its card does. A line to another epic gets no
+ * depth among the dependencies inside its epic), and every other bead wraps in a grid on new lines below them, left-aligned
+ * ({@link placeRowGrid}, bw-bctf). Position no longer says a bead's state: its card does. A line to another epic gets no
  * points here; {@link routeCrossEdges} routes it over the stacked boxes.
  */
 export async function layoutEpicParts<E extends LayoutEdge>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[]): Promise<BeadLayout<E>> {
@@ -469,21 +469,28 @@ async function layoutRowAxis<E extends LayoutEdge>(
   return { width, height, groups: [], nodes, points, colX };
 }
 
-/** One epic row complete: its axis, then the beads off it in a grid ROW_GRID_COLS wide after the last column. */
+/**
+ * One epic row complete: its axis, then the beads off it (bw-bctf) on new lines below the axis, left-aligned at the
+ * box's left content edge, left to right in order and wrapping. A line is as many cards wide as the axis is wide
+ * (never fewer than ROW_GRID_COLS), so the grid does not make a box wider than its dependency rows.
+ */
 function placeRowGrid(row: RowAxisLayout, grid: readonly LayoutBead[]): ClusterLayout {
   let { width, height } = row;
   const nodes = [...row.nodes];
   if (grid.length > 0) {
-    const x0 = row.nodes.length > 0 ? width - GROUP_HEAD_X + ROW_COLUMN_GAP : GROUP_HEAD_X;
     const rowGap = 8 * GRAPH_SCALE;
+    const bottomPad = 10 * GRAPH_SCALE;
+    const y0 = row.nodes.length > 0 ? height - bottomPad + rowGap : GROUP_PAD_TOP;
+    const axisCols = row.nodes.length > 0 ? Math.floor((width - 2 * GROUP_HEAD_X + ROW_COLUMN_GAP) / (BEAD_NODE_W + ROW_COLUMN_GAP)) : 0;
+    const perLine = Math.max(ROW_GRID_COLS, axisCols);
     grid.forEach((b, k) => {
-      const [col, line] = [k % ROW_GRID_COLS, Math.floor(k / ROW_GRID_COLS)];
-      nodes.push({ id: b.id, x: x0 + col * (BEAD_NODE_W + ROW_COLUMN_GAP), y: GROUP_PAD_TOP + line * (BEAD_NODE_H + rowGap), w: BEAD_NODE_W, h: BEAD_NODE_H });
+      const [col, line] = [k % perLine, Math.floor(k / perLine)];
+      nodes.push({ id: b.id, x: GROUP_HEAD_X + col * (BEAD_NODE_W + ROW_COLUMN_GAP), y: y0 + line * (BEAD_NODE_H + rowGap), w: BEAD_NODE_W, h: BEAD_NODE_H });
     });
-    const cols = Math.min(grid.length, ROW_GRID_COLS);
-    const lines = Math.ceil(grid.length / ROW_GRID_COLS);
-    width = x0 + cols * BEAD_NODE_W + (cols - 1) * ROW_COLUMN_GAP + GROUP_HEAD_X;
-    height = Math.max(height, GROUP_PAD_TOP + lines * BEAD_NODE_H + (lines - 1) * rowGap + 10 * GRAPH_SCALE);
+    const cols = Math.min(grid.length, perLine);
+    const lines = Math.ceil(grid.length / perLine);
+    width = Math.max(width, 2 * GROUP_HEAD_X + cols * BEAD_NODE_W + (cols - 1) * ROW_COLUMN_GAP);
+    height = y0 + lines * BEAD_NODE_H + (lines - 1) * rowGap + bottomPad;
   }
   return { width, height, groups: [], nodes, points: row.points };
 }

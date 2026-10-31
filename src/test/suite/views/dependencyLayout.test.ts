@@ -298,6 +298,50 @@ suite('epic boxes stack top to bottom (bw-zmze)', () => {
 
 });
 
+// Beads with no dependency start on a new line under the dependency rows (bw-bctf), not beside them.
+suite('unlinked beads start below the dependency rows in an epic box (bw-bctf)', () => {
+  const g: LayoutGroup[] = [{ id: 'e', title: 'Epic e' }];
+  const ids = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}${i}`);
+  const mk = (linked: string[], free: string[]): LayoutBead[] => [...linked, ...free].map((id) => ({ id, epic: 'e' }));
+  const edges: LayoutEdge[] = [{ from: 'a', to: 'b' }, { from: 'b', to: 'c' }];
+
+  test('layoutEpicParts: every unlinked bead is below every linked bead, the first at the box left content edge', async () => {
+    const free = ids('f', 3);
+    const l = await layoutEpicParts(g, mk(['a', 'b', 'c'], free), edges);
+    const at = (id: string) => l.nodes.find((n) => n.id === id)!;
+    const linkedBottom = Math.max(...['a', 'b', 'c'].map((id) => at(id).y + at(id).h));
+    for (const id of free) assert.ok(at(id).y >= linkedBottom, `${id} (y=${at(id).y}) overlaps the dependency rows (bottom ${linkedBottom})`);
+    assert.strictEqual(at('f0').x, l.groups[0].x + GROUP_HEAD_X, 'first unlinked bead at the left content edge');
+    assert.ok(l.groups[0].y + l.groups[0].h >= at('f0').y + at('f0').h, 'the box encloses them');
+  });
+
+  test('layoutEpicParts: unlinked beads keep rank order, left to right, wrapping, and no two cards overlap', async () => {
+    const free = ids('f', 9);
+    const l = await layoutEpicParts(g, mk(['a', 'b', 'c'], free), edges);
+    const at = (id: string) => l.nodes.find((n) => n.id === id)!;
+    const order = free.map(at);
+    for (let i = 1; i < order.length; i++) {
+      const [p, q] = [order[i - 1], order[i]];
+      assert.ok(q.y > p.y || (q.y === p.y && q.x > p.x), `${q.id} does not follow ${p.id}`);
+    }
+    assert.ok(new Set(order.map((n) => n.y)).size > 1, 'premise: nine beads wrap');
+    for (let i = 0; i < l.nodes.length; i++)
+      for (let j = i + 1; j < l.nodes.length; j++) {
+        const [a, b] = [l.nodes[i], l.nodes[j]];
+        assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${a.id} overlaps ${b.id}`);
+      }
+  });
+
+  test('layoutEpicParts: a box of only unlinked beads is a grid at the left edge; only linked beads gain nothing below', async () => {
+    const onlyFree = await layoutEpicParts(g, mk([], ids('f', 5)), []);
+    const first = onlyFree.nodes.find((n) => n.id === 'f0')!;
+    assert.strictEqual(first.x, onlyFree.groups[0].x + GROUP_HEAD_X);
+    assert.strictEqual(first.y, onlyFree.nodes.find((n) => n.id === 'f1')!.y, 'f0 and f1 share a line');
+    const onlyLinked = await layoutEpicParts(g, mk(['a', 'b', 'c'], []), edges);
+    assert.strictEqual(onlyLinked.groups[0].h, (await layoutEpicParts(g, mk(['a', 'b', 'c'], ['f']), edges)).groups[0].h - (BEAD_NODE_H + 8 * GRAPH_SCALE), 'the unlinked line is the only extra height');
+  });
+});
+
 // An epic with no beads takes no space on the Graph canvas (bw-qekw): it gets no box, so a store full of childless
 // epics does not scroll through empty rows (20 of 44 open epics had no open children on 2026-10-26).
 suite('an epic with no beads takes no height on the Graph canvas (bw-qekw)', () => {
