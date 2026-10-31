@@ -129,7 +129,10 @@ Merge mode is `human` by default with `auto` supported ([conventions.md](convent
 
 Phases 1 to 4 are v2's; 5 to 7 replace v2's pools, advisors and validation tiers with the trust
 graduation that stage 3 needs. Each phase is gated on evidence before the next starts. v2's own
-later topics stay source material, taken up only when evidence asks for them.
+later topics stay source material, taken up only when evidence asks for them. v2's advisors (its
+rollout step 6) were dropped with this rewrite; the value ranking they were to feed is now
+human-judged, stage-3 work, and the order in which execution-order work proceeds is recorded in
+[decisions.md](../decisions.md#v2s-advisors-are-dropped-the-human-judges-value-per-epic-execution-order-work-runs-measurement-first-2026-10-31-bw-ccep).
 
 | # | phase | gate |
 |---|---|---|

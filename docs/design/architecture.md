@@ -469,7 +469,7 @@ re-derives on a snapshot change, a session change or a settings change. The tree
   (bw-syyh; code and metadata keep "sling", [conventions.md](conventions.md#ui-verb-start-code-term-sling-bw-syyh)). All writes go through `DispatchActions`
   ([actions.ts](../../src/dispatch/actions.ts)).
 - **Start** passes the bead's position in the queue as the sling record's `rank`. The score breakdown
-  is not recorded: the model has no score until planner judgments exist (phase 6).
+  is not recorded: the model has no score until human value judgments exist (bw-1wr.13; v2's advisors phase was dropped, [decision](../decisions.md#v2s-advisors-are-dropped-the-human-judges-value-per-epic-execution-order-work-runs-measurement-first-2026-10-31-bw-ccep)).
 - **Relaunch** is `Launcher.relaunch`: a new `/bw-dispatch` session for a session-lost bead
   (`dispatch-running`, no live terminal; it already holds its slot). It opens in the bead's
   `git_worktree_path` and writes no new sling record. A waiting bead is not relaunched: **Show Session**

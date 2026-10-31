@@ -2,7 +2,7 @@
  * The dispatch display model (docs/design/dispatch-views.md §4, §9, §10): one pure function from a
  * snapshot of the bead store and live sessions to everything the cockpit surfaces render. No I/O
  * and no clock (`now` is in the snapshot), and the output order depends only on the input's
- * content, so it is unit-tested without VS Code. Score is off until phase 6 (§4.8): ranking uses
+ * content, so it is unit-tested without VS Code. Score is off until human value judgments exist (bw-1wr.13; docs/decisions.md "v2's advisors are dropped", §4.8): ranking uses
  * effective priority, unblock count, age and id.
  */
 

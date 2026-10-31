@@ -1739,7 +1739,7 @@ City already has a concept, use theirs. Where neither has one, don't add one unl
 | Q14 | Read path | **Revised (user, 2026-10-05):** the read path is undecided until spike `bw-gwze` (storage modes: embedded, local service, remote service) settles it, and `bw-kyww` is now blocked by `bw-gwze`. `SnapshotSource` (`bw-bhmc.1`) sits behind a read interface, starts with one spawned `bd list` per change, and does not depend on `bw-kyww`. Replacing the drop-events window with defer-not-drop (R2) moves to `bw-kyww` or its replacement, because it depends on whether reads touch the watched files |
 | Q15 | Remove the built footprint enforcement (C1)? | **Yes**, as the first bead of the new epic. Disconnect the uses and keep `footprint.ts` and its tests, so reviving `bw-mafk` is cheap |
 | Q16 | Does `/bead` label in every repository? | **A config setting, default on in every repository** (user, 2026-10-05). Proposed mechanism: a per-workspace `bd config` key that the claim hook reads. An absent key means on. No new file |
-| Q17 | Keep effective priority (our invention, not Gas City's) | **Yes**, keep it. The v2 weighted score stays off until planner judgments exist (phase 6) |
+| Q17 | Keep effective priority (our invention, not Gas City's) | **Yes**, keep it. The v2 weighted score stays off until human value judgments exist (bw-1wr.13; v2's advisors were dropped 2026-10-26, [decision](../decisions.md#v2s-advisors-are-dropped-the-human-judges-value-per-epic-execution-order-work-runs-measurement-first-2026-10-31-bw-ccep)) |
 
 **Note on Q6: `/bead` applying a label.** The existing state that fits is `dispatch-human`
 (Human-owned: `in_progress`, "human finishes or hands back", uses no slot), so no new label is
@@ -1763,7 +1763,7 @@ id)`. Our queue uses effective priority (inherited from what a bead blocks), and
 weighted score. v2 calls the score a deliberate deviation. Effective priority is also our
 invention. Keep both (they are pure display logic and already built), or fall back to Gas
 City's order? *Rec:* keep effective priority. It is what makes a low-priority blocker of urgent
-work rise. Keep the v2 score off until planner judgments exist (phase 6), because with no judgments
+work rise. Keep the v2 score off until value judgments exist (human-set per epic since the advisors were dropped: bw-1wr.13, [decision](../decisions.md#v2s-advisors-are-dropped-the-human-judges-value-per-epic-execution-order-work-runs-measurement-first-2026-10-31-bw-ccep)), because with no judgments
 it is noise.
 
 ---
@@ -1910,7 +1910,7 @@ bead moving to Queued is the feedback (human, 2026-10-23). The page's and the ho
 a from-state too (`PENDING_FROM_STATES.sling`), so "Starting…" holds until the bead reads Queued. Not changed: the
 ranked Start picker, Start Next and the slot planner stay ready-only (they choose what runs next); a bead `waiting`
 only on its parent's blockers is still refused `not-ready` by the launcher (bw-ukrn).
-*(Not built:* score breakdown and provenance flags, phase 6; the Drafts count in Needs you; the planner's file-overlap hint, footprints being shelved.)*
+*(Not built:* score breakdown and provenance flags, bw-1wr.14/.15 (after bw-1wr.13); the Drafts count in Needs you; the planner's file-overlap hint, footprints being shelved.)*
 
 **Built (bw-jmqz.1): Start Epic…'s preview.** Clicking Start Epic… no longer slings at once: it opens a preview, in its
 own editor tab (`src/views/slingPreview.ts` + `slingPreviewHtml.ts`, `./html.ts`'s plain webview helpers, not the
