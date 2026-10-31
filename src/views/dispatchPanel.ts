@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { DispatchStore } from '../dispatch/store';
 import type { SlingProgressBroadcaster } from '../dispatch/slingProgress';
 import type { AskSource } from './dispatchTrees';
-import { DispatchView, HostMessage, SpotlightRequest, ViewProbe, buildDispatchView } from './dispatchPanelModel';
+import { DispatchView, HostMessage, ProbeAct, SpotlightRequest, ViewProbe, buildDispatchView } from './dispatchPanelModel';
 import { PostGate } from './postGate';
 import { esc } from './html';
 import { messageFor } from './backendMessages';
@@ -202,11 +202,11 @@ export class DispatchPanel {
    * Ask the page where its viewport is (bw-mysd.2): the test seam the graph views' place-keeping is measured
    * through, since the extension-host suite cannot read a webview's DOM. Resolves with the page's answer.
    */
-  probeView(): Promise<ViewProbe> {
+  probeView(act?: ProbeAct): Promise<ViewProbe> {
     const nonce = ++this.probeNonce;
     return new Promise((resolve) => {
       this.probes.set(nonce, resolve);
-      void this.panel.webview.postMessage({ type: 'probeView', nonce } satisfies HostMessage);
+      void this.panel.webview.postMessage({ type: 'probeView', nonce, act } satisfies HostMessage);
     });
   }
 

@@ -153,7 +153,19 @@ function App() {
       const m = e.data;
       // bw-mysd.2: a test seam, answered from the DOM as it is right now; it changes nothing.
       if (m.type === 'probeView') {
-        vscode.postMessage(probeView(document, m.nonce, staleRef.current));
+        // bw-mysd.3: a test may ask for one click or scroll first; the answer waits a frame for what that redrew.
+        if (m.act?.click) {
+          document.querySelector<HTMLElement>(m.act.click)?.click();
+        }
+        if (m.act?.scrollTop !== undefined) {
+          document.querySelector('.page-scroll')?.scrollTo({ top: m.act.scrollTop });
+        }
+        const answer = () => vscode.postMessage(probeView(document, m.nonce, staleRef.current));
+        if (m.act) {
+          setTimeout(answer, 50);
+        } else {
+          answer();
+        }
         return;
       }
       if (m.type === 'restoreView') {

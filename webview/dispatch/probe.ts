@@ -1,4 +1,6 @@
 import type { ViewProbe } from '../../src/views/dispatchPanelModel';
+import { anchorOf } from './depAnchor';
+import { depLayoutStats } from './depGraph';
 
 /**
  * bw-mysd.2: what the page answers `probeView` with -- its scroll offsets, the graph's zoom, the focused element and the
@@ -19,9 +21,11 @@ export function probeView(doc: Document, nonce: number, stale: boolean): ViewPro
   const centre = pane
     ? { x: ((graph?.scrollLeft ?? 0) + (graph?.clientWidth ?? pane.clientWidth) / 2) / zoom, y: (pane.scrollTop + pane.clientHeight / 2) / zoom }
     : null;
+  const depRoot = doc.querySelector('.dep-graph');
   return {
     type: 'viewProbe',
     nonce,
+    dep: depRoot ? { ...depLayoutStats, anchor: anchorOf(depRoot) } : null,
     page: offsets(pane),
     graph: offsets(graph),
     zoom,

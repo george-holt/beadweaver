@@ -9,6 +9,13 @@
   position: relative;
 }
 
+/* depGraph.tsx puts the anchor bead back itself after a re-layout (bw-mysd.3). The browser's own scroll anchoring
+   would correct for any other node that moved (an epic row added in the picker beside the graph) before that
+   runs, and then be corrected a second time. */
+.page-scroll:has(.dep-graph) {
+  overflow-anchor: none;
+}
+
 .dep-canvas {
   position: relative;
 }

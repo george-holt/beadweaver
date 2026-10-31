@@ -495,7 +495,7 @@ export type HostMessage =
   | { type: 'model'; view: DispatchView; stale?: string }
   | { type: 'message'; text: string }
   // bw-mysd.2: a test seam. The page answers with a `viewProbe` (below); nothing else asks.
-  | { type: 'probeView'; nonce: number }
+  | { type: 'probeView'; nonce: number; act?: ProbeAct }
   | { type: 'showGraph' }
   | { type: 'showCentre'; centre: Centre }
   | { type: 'peek'; id: string }
@@ -506,6 +506,12 @@ export type HostMessage =
   | SlingProgressMessage
   | SlingDoneMessage;
 
+/** What a test asks the page to do before it answers `probeView` (bw-mysd.3): click one element, scroll the pane. */
+export interface ProbeAct {
+  click?: string;
+  scrollTop?: number;
+}
+
 /**
  * The page's answer to `probeView` (bw-mysd.2): where its viewport is, so a test can tell a refresh left the
  * user's place alone -- the extension-host suite cannot read a webview's DOM. Offsets are `null` when that
@@ -514,6 +520,16 @@ export type HostMessage =
 export interface ViewProbe {
   type: 'viewProbe';
   nonce: number;
+  /** The Dependencies view's layout bookkeeping (bw-mysd.3); `null` when that view is not drawn. */
+  dep: {
+    /** Epics-level and beads-level layouts that have resolved since the page loaded. */
+    epicLayouts: number;
+    beadLayouts: number;
+    /** Times a "Laying out…" placeholder was drawn after that level's first layout. */
+    placeholders: number;
+    /** The bead a re-layout holds still, and how far below the top of `.page-scroll` it is drawn. */
+    anchor: { id: string; top: number } | null;
+  } | null;
   /** `.page-scroll`'s scroll offsets. */
   page: { left: number; top: number } | null;
   /** The graph's own scrolling viewport (`.tree-viewport`). */

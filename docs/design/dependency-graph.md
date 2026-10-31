@@ -284,6 +284,31 @@ gallery fixtures' overviews. If the dependency-placed epics graph matters more t
 step. Spike finding, read from the code and not run: Ctrl+wheel in the Dependencies view probably also triggers the
 page-wide CSS zoom (`depGraph.tsx` prevents default but does not stop propagation; `graph.tsx` does).
 
+## 8.1 A refresh keeps your place (bw-mysd.3)
+
+Why the built Dependencies view (`webview/dispatch/depGraph.tsx`) lays out on content, not on the model post.
+Every bd refresh deserializes a new `dependencies` object, and both layout effects used to depend on it. Each post
+reset the layout to `'loading'`, the graph was replaced by the "Laying out…" placeholder, the page shrank, the
+scroll clamped to the top, and elk ran again. So:
+
+- **Keyed on content.** The epics layout re-runs when `JSON.stringify([groups, groupLines])` changes, the beads
+  layout when `JSON.stringify(beadLayoutInputs(dependencies))` (groups with their head facts, bead id and epic, the
+  lines between them), the selection or an expanded chain changes. A card's state, title or age moves nothing, so a
+  post that changes only those lays nothing out.
+- **No placeholder after the first layout.** The layout already drawn stays until the new one resolves. The chains
+  a layout was folded for live inside it, so the kept layout never meets another layout's chain ids; a group or bead
+  the new data no longer has simply draws nothing until then. Leaving the beads level still drops its layout, so a
+  later visit never shows the old one.
+- **The anchor holds still.** The selected bead if it is drawn, else the topmost bead visible in `.page-scroll`
+  (`depAnchor.ts`): its on-screen offset is read from the old layout just before the new one is set, and the pane is
+  scrolled by the difference in a layout effect, before paint.
+- **Browser scroll anchoring is off here** (`.page-scroll:has(.dep-graph)`). Left on, it moved the pane for other
+  nodes that changed (a new epic row in the picker beside the graph) before the anchor was read, and the anchor was
+  then corrected a second time: the probe showed the bead 73px off.
+
+Measured through `probeView` (`depGraphRefresh.test.ts`): layout counters, the placeholder count after a first
+layout, and the anchor's offset.
+
 ## 9. What it would replace, and next steps
 
 Options A and B replace parts of [dispatch-views.md, "The graph canvas"](dispatch-views.md#the-graph-canvas-rev-4-bw-vczt4):

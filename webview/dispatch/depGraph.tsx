@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'preact/hooks';
 import { foldChains } from '../../src/views/chainFold';
 import type { FoldedChain } from '../../src/views/chainFold';
 import type { BeadLayout, Box, EpicLayout, EpicRoutes, LayoutGroup, Pt } from '../../src/views/dependencyLayout';
@@ -9,6 +9,8 @@ import type { EpicRow } from '../../src/views/dispatchPanelModel';
 import { INITIAL_DEP_VIEW_STATE, depViewReducer, seekTarget } from '../../src/views/dependencyViewState';
 import { depPathsWithJumps } from '../../src/views/depGraphJumps';
 import { DepBeadEdges, directNeighbours, pathFor } from './depBeadEdges';
+import { anchorOf, keepAnchor } from './depAnchor';
+import type { DepAnchor } from './depAnchor';
 import { loadDependencyLayout } from './dependencyLayoutLoader';
 import { type EpicBox, EpicBoxView } from './epicBox';
 import { Card, ChainNodeView } from './graph';
@@ -50,6 +52,9 @@ function midpoint(points: readonly Pt[]): Pt {
 export { EpicBoxView };
 
 const noop = (): void => {};
+
+/** bw-mysd.3: layouts resolved per level, and placeholders drawn after a level's first layout. Read only by `probeView`. */
+export const depLayoutStats = { epicLayouts: 0, beadLayouts: 0, placeholders: 0 };
 
 /** The strip above an ungrouped card that names its epic: dependencyLayout.ts's LOOSE_TAG_H, which this page cannot
  * import (it would pull elkjs into the page's own bundle), so the two are kept equal by hand. */
@@ -126,8 +131,14 @@ export function DepGraph({
   const [epicLayout, setEpicLayout] = useState<EpicLayout<GroupLine> | 'loading' | 'error'>('loading');
   // The layout plus each group's in-group lines through the dependency router (bw-trds.3), routed once per layout,
   // never per hover or selection.
-  const [beadsLayout, setBeadsLayout] = useState<(BeadLayout<DependencyLine> & { routes: EpicRoutes[] }) | 'loading' | 'error' | undefined>(undefined);
-  const [chains, setChains] = useState<FoldedChain[]>([]);
+  // `chains` belong to the layout they were folded for, so a layout kept drawn while the next one resolves keeps its own.
+  const [beadsLayout, setBeadsLayout] = useState<(BeadLayout<DependencyLine> & { routes: EpicRoutes[]; chains: FoldedChain[] }) | 'loading' | 'error' | undefined>(undefined);
+  // What each layout reads, as content: a model post deserializes a new `dependencies` every time, but a layout is only
+  // redone when this changes (bw-mysd.3). Card state (the beads' own fields) does not move a card, so it is not in it.
+  const epicsKey = JSON.stringify([groups, dependencies.groupLines]);
+  const beadsKey = JSON.stringify(beadLayoutInputs(dependencies));
+  // The bead held still across the next layout, read from the old one just before it is replaced.
+  const anchorRef = useRef<DepAnchor | null>(null);
   // Chain ids (chainFold.ts) the human has clicked open, back to their own member beads.
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [state, dispatch] = useReducer(depViewReducer, { ...INITIAL_DEP_VIEW_STATE, level: initialLevel });
@@ -139,11 +150,12 @@ export function DepGraph({
 
   useEffect(() => {
     let cancelled = false;
-    setEpicLayout('loading');
+    // No 'loading' here: the layout already drawn stays until the new one resolves (bw-mysd.3).
     loadDependencyLayout()
       .then((mod) => mod.layoutEpics(groups, dependencies.groupLines))
       .then((l) => {
         if (!cancelled) {
+          depLayoutStats.epicLayouts++;
           setEpicLayout(l);
         }
       })
@@ -156,12 +168,11 @@ export function DepGraph({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dependencies]);
+  }, [epicsKey]);
 
   // Loaded only once the beads level is actually reached (button or zoom threshold), and reloaded every
-  // time it is reached again: the complex-scenario-sized data this view carries makes re-running elk on
-  // every switch cheap, and it keeps this effect's own logic -- no cache to invalidate when `dependencies`
-  // changes under an already-open beads level -- simple enough to read at a glance.
+  // time it is reached again; redone under an open beads level only when what the layout reads changed
+  // (`beadsKey`), with the previous layout drawn until the new one resolves (bw-mysd.3).
   useEffect(() => {
     if (state.level !== 'beads') {
       // Dropped, so re-entering never shows (or seeks within) the previous visit's layout while the new one is laid out.
@@ -169,22 +180,24 @@ export function DepGraph({
       return;
     }
     let cancelled = false;
-    setBeadsLayout('loading');
+    setBeadsLayout((prev) => prev ?? 'loading');
     const { groups: g, beads: b, edges: e } = beadLayoutInputs(dependencies);
     // Fold long one-blocker-one-dependent runs before layout (bw-uczr.6): a selected bead or one that
     // needs you never folds away, since either is exactly the bead a person is there to look at.
     const folded = foldChains(b, e, { neverFold: (id) => id === state.selected || beadAt.get(id)?.group === 'you', expanded });
-    setChains(folded.chains);
     const epicOf = new Map(folded.beads.map((x): [string, string] => [x.id, x.epic]));
     loadDependencyLayout()
       .then(async (mod) => {
         // The ungrouped beads wrap at the pane's width as it is now (bw-tzap.4); panning or zooming does not re-flow them.
         const l = await mod.layoutBeads(g, folded.beads, folded.edges, rootRef.current?.clientWidth || undefined);
         // An epic whose beads fall in several dependency groups has a box in each band: route each box on its own.
-        return { ...l, routes: mod.routeEpicEdges(l.nodes, l.edges, (id) => `${epicOf.get(id)}@${l.band[id]}`) };
+        return { ...l, routes: mod.routeEpicEdges(l.nodes, l.edges, (id) => `${epicOf.get(id)}@${l.band[id]}`), chains: folded.chains };
       })
       .then((l) => {
         if (!cancelled) {
+          depLayoutStats.beadLayouts++;
+          // The old layout is still in the DOM here: note where its anchor bead sits, to put it back after the swap.
+          anchorRef.current = anchorOf(rootRef.current);
           setBeadsLayout(l);
         }
       })
@@ -197,7 +210,13 @@ export function DepGraph({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.level, state.selected, dependencies, expanded]);
+  }, [state.level, state.selected, beadsKey, expanded]);
+
+  // The new layout is in the DOM and not yet painted: scroll so the anchor bead is where it was.
+  useLayoutEffect(() => {
+    keepAnchor(rootRef.current, anchorRef.current);
+    anchorRef.current = null;
+  }, [beadsLayout]);
 
   // An epic opened from the sidebar epic map while Dependencies shows (bw-uczr.16): the same as clicking its box.
   // `handled` lives in the page, so re-opening this view later does not replay an old request.
@@ -273,7 +292,7 @@ export function DepGraph({
 
   if (state.level === 'beads') {
     const focused = state.focusedGroup ? boxAt.get(state.focusedGroup) : undefined;
-    const chainAt = new Map(chains.map((c): [string, FoldedChain] => [c.id, c]));
+    const chainAt = new Map((typeof beadsLayout === 'object' ? beadsLayout.chains : []).map((c): [string, FoldedChain] => [c.id, c]));
     const groupIdOf = (id: string): string | undefined => beadAt.get(id)?.groupId ?? chainAt.get(id)?.epic;
     // The cards' age stamp reads this clock; it advances with every re-render (a model refresh), not on a timer.
     const now = Date.now();
@@ -284,7 +303,7 @@ export function DepGraph({
           {focused && <h3>{focused.title}</h3>}
         </div>
         {beadsLayout === undefined || beadsLayout === 'loading' ? (
-          <p class="note">Laying out the beads…</p>
+          <p class="note" ref={(el) => void (el && depLayoutStats.beadLayouts > 0 && depLayoutStats.placeholders++)}>Laying out the beads…</p>
         ) : beadsLayout === 'error' ? (
           <p class="note">Could not load the dependency layout.</p>
         ) : (
@@ -358,7 +377,7 @@ export function DepGraph({
     return (
       <div class="dep-graph" onWheel={onWheel}>
         <div class="dep-level-head">{levelToggle}</div>
-        <p class="note">Laying out the epics…</p>
+        <p class="note" ref={(el) => void (el && depLayoutStats.epicLayouts > 0 && depLayoutStats.placeholders++)}>Laying out the epics…</p>
       </div>
     );
   }
@@ -397,8 +416,9 @@ export function DepGraph({
           })}
         </svg>
         {epicLayout.groups.map((box) => {
-          const data = boxAt.get(box.id)!;
-          return <EpicBoxView key={box.id} box={box} data={data} onOpen={() => dispatch({ type: 'openGroup', groupId: data.id })} />;
+          // The layout drawn may be the previous one (bw-mysd.3): a group the new data no longer has draws nothing.
+          const data = boxAt.get(box.id);
+          return data && <EpicBoxView key={box.id} box={box} data={data} onOpen={() => dispatch({ type: 'openGroup', groupId: data.id })} />;
         })}
       </div>
     </div>
