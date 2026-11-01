@@ -258,7 +258,7 @@ wired in [src/extension.ts](../../src/extension.ts). It imports only the backend
 ## One shared read (bw-bhmc.1)
 
 [src/dispatch/snapshot.ts](../../src/dispatch/snapshot.ts) `SnapshotSource` is the only thing that
-reads the bead store for display. The Issues tree, Issues list, Inbox, Drafts, Queue, the Dispatch panel, bead
+reads the bead store for display. The All Issues and Active Beads trees, Issues list, Inbox, Drafts, the Dispatch panel, bead
 tabs and the stall monitor pull from it; none spawns `bd` itself. [extension.ts](../../src/extension.ts)
 hands them `snapshotBackend(source, backend)`, an `IssueBackend` whose `list`/`ready`/`show` are
 answered from the snapshot, so the views still depend only on the backend interface.
@@ -268,8 +268,8 @@ answered from the snapshot, so the views still depend only on the backend interf
   consumer.
 - **One read per change:** single-flight with exactly one trailing read for requests that arrive
   during a read. Output is hashed; consumers are told (`onDidChange`) only when it differs, so an
-  unchanged read re-renders nothing. `ready` is read lazily, once per snapshot, only when the Queue
-  asks.
+  unchanged read re-renders nothing. `ready` is read lazily, once per snapshot, only when the ranked
+  queue (Start Next, the Dispatch panel) asks.
 - **Triggers:** the watcher ([beadsWatch.ts](../../src/dispatch/beadsWatch.ts)) on `.beads/*` and
   `.beads/embeddeddolt/**` (not `.beads/**`, so `.beads/worktrees/` events are never delivered), the
   refresh command, a write through `snapshotBackend` (refreshes before resolving), and a 60 s safety
@@ -362,7 +362,7 @@ User-defined groups are `bw-1vx.10`.
 ## Bead panel (bw-1vx.5)
 
 `beadweaver.openBead <id>` (hidden from the palette; it needs an id) opens it — from an item's
-context menu in the Issues tree and the Dispatch trees (Queue, Sessions, Epics, Needs you), or
+context menu in the All Issues and Active Beads trees, or
 from the Dispatch panel's inspector; a plain click only selects (bw-cuzr).
 [src/views/beadPanel.ts](../../src/views/beadPanel.ts) opens one editor tab per bead
 (a second open focuses it), reads it with `backend.show(id)` and re-reads on the provider's
@@ -436,31 +436,30 @@ stalled and merged-unverified were the last two still missing from it (`needsYou
 moved to `beadMenuActions.ts`, used by `beadweaver.diffBead` (which the Dispatch panel's "Open
 diff" action now runs directly, with the bead's id, instead of opening the retired tab). Keys are
 in [conventions.md](conventions.md#inbox-inputs). See [conventions.md](conventions.md#resume-and-connect-bw-rdcs8) for Show Session.
-## Queue and Sessions trees (bw-bhmc.4; first built as the Queue tab, bw-1vx.4)
+## Active Beads and All Issues trees (bw-bhmc.4, bw-nzzt.2/.3; first built as the Queue tab, bw-1vx.4)
 
-Built: two sidebar trees in the Beadweaver container, *Queue* and *Sessions*, over the shared
+Built: the *Queue* and *Sessions* trees (bw-bhmc.4) are **retired** (bw-nzzt.2); the sidebar's bead trees are
+`beadweaver.activeBeads` (*Active Beads*) and `beadweaver.epics` (*All Issues*, with a *No epic* node), declared
+in `package.json` `contributes.views`, over the shared
 `DispatchStore` ([src/dispatch/store.ts](../../src/dispatch/store.ts)). The store holds the
 `DispatchModel` ([dispatch.ts](../../src/dispatch/model/dispatch.ts)) and the selected bead, and
 re-derives on a snapshot change, a session change or a settings change. The trees
-([src/views/dispatchTrees.ts](../../src/views/dispatchTrees.ts)) read nodes from the pure
+(`ActiveBeadsTreeProvider` and `EpicsTreeProvider` in [src/views/dispatchTrees.ts](../../src/views/dispatchTrees.ts)) read nodes from the pure
 [dispatchTreeModel.ts](../../src/views/dispatchTreeModel.ts); they never call `bd`.
 
-- **Queue** lists the model's `queue`: the ready beads in the active rank order, labelled
-  `#rank P<effective priority> title`, with the id and "↑ via X" in the description. The rank rules
+- **Active Beads** has three flat groups, *Working*, *Needs You* and *Done* (bw-hbeg), over the model's states;
+  [dispatch-views.md](dispatch-views.md) §4.12 has the mapping. Beads that are only ready, gated or draft live in
+  **All Issues**.
+- **The model's `queue`** (the ready beads in rank order) no longer has a tree; it feeds Start Next Eligible Bead and the
+  Dispatch panel. The rank rules
   are the model's: epic order first by default (`beadweaver.ranking.epicMode`), then **effective
   priority**, **unblock count** (more first), **age** (older first), id
   ([decision bw-1vx.4](../decisions/archive/product.md#queue-ranks-on-graph-inputs-from-blocks-edges-age-from-created_at-2026-10-04-bw-1vx4)).
-  Ineligible beads are not listed; the old tab's ineligible half and "why this bead" line are gone with it.
   Why a bead with no blocker of its own can still be missing (bw-mmvr): real `bd ready` omits a bead
   whose open *parent* has an open `blocks` blocker, an undocumented bd semantic found against bd 1.3.1
   on the `bw-demo` seed. `computeGraph`'s own eligibility must match that, or the model offers a bead
   the launcher then refuses: effective blockers are a bead's own open `blocks` blockers plus its open
   parent's, transitively (cycle-guarded).
-- **Sessions** lists held beads and unmanaged `in_progress` ones with their
-  [§4.1 state](dispatch-views.md#41-held-states-two-handoff-vs-five-labels--session-built) (In session,
-  Session lost, Needs input, Failed, Ready to merge, Yours, In progress outside the dispatcher), a
-  codicon and a `ThemeColor` per state, and "stale" when the bead has sat untouched
-  `beadweaver.dispatch.staleAfterDays`. Order: state, then priority, then id.
 - **Commands**, each usable from the palette with no webview open (a ranked QuickPick over the model's
   candidates, or the tree item's own bead): Start Next Eligible Bead (`startNext`), Start Bead…
   (`launchBead`), Start & Show (`startSessionBead`, bw-eptd.6: Take Over and Hand Back to System are gone), Relaunch… (`relaunchBead`),
@@ -475,8 +474,7 @@ re-derives on a snapshot change, a session change or a settings change. The tree
   `git_worktree_path` and writes no new sling record. A waiting bead is not relaunched: **Show Session**
   (`Launcher.showSession`) brings its own session forward, or resumes it in its terminal; see
   [conventions.md](conventions.md#resume-and-connect-bw-rdcs8).
-- **Hand back (to the queue) no longer exists** (bw-rdcs.9): *Hand back to system* returns a taken-over bead to the
-  dispatcher and verifies it, and *Set aside…* makes the human choose later (`bd defer`) or never wanted (closed as won't do); see
+- **Hand back and Take over are gone** (bw-rdcs.9, bw-eptd.6): *Set aside…* makes the human choose later (`bd defer`) or never wanted (closed as won't do); see
   [conventions.md](conventions.md#ownership-verbs-start--show-stop-set-aside-bw-rdcs9-bw-vbvr-bw-eptd6).
 
 The Queue editor tab (`beadweaver.openQueue`, `QueuePanel`, `renderQueue`) and `buildQueue` are
@@ -512,7 +510,7 @@ to the setting rebinds them like a workspace-folder change. *Beadweaver: Select 
 
 ## Dispatch panel (bw-bhmc.7)
 
-Built: `Beadweaver: Open Dispatch` (`beadweaver.openDispatch`, also a button on the Queue view's title)
+Built: `Beadweaver: Open Dispatch` (`beadweaver.openDispatch`, in the title bar of every Beadweaver view)
 opens one editor tab, [dispatchPanel.ts](../../src/views/dispatchPanel.ts), over the shared
 `DispatchStore`. Like the trees it never calls `bd`: the pure
 [dispatchPanelModel.ts](../../src/views/dispatchPanelModel.ts) turns the `DispatchModel` and the selected
@@ -520,10 +518,10 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
 ([webview/dispatch/index.tsx](../../webview/dispatch/index.tsx)), bundled by a second esbuild entry to
 `dist/webview/dispatch.{js,css}`; `npm run compile` also typechecks it (`webview/tsconfig.json`).
 
-- **Top:** the dispatch bar (in session · held, no session · eligible · gated · blocked 1 · blocked 2+,
-  sized by count, each with a word and a number), the slot strip (`cap` cells, in-session solid, a lost
-  session hatched, free ones dashed), the held strip (held beads that use no slot), the headline and the
-  gated breakdown (no criteria · gate label).
+- **Top:** the ledger row (bw-vczt.4), which replaced the original dispatch bar, slot strip and held strip: one
+  proportional 7-state bar (Needs you, System working, Queued, Yours, Ready, Blocked, Needs planning), each segment
+  a word and a number ([dispatch-views.md](dispatch-views.md) "Ledger row"), then the headline and the gated
+  breakdown (no criteria · gate label). The panel opens on the *Now* tab (§4.13).
 - **Body:** epics (rank number and a thin orange, purple or neutral stripe; never state colour), the beads
   grouped Eligible (ranked), In flight, Gated, Blocked, Draft and deferred. The selected row expands in place
   (bw-pqcq; the graph shows the same as a popover beside the card, without the buttons): type/epic, priority

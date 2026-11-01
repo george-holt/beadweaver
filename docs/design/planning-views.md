@@ -28,8 +28,8 @@ time; the page derives nothing, the same discipline as the Dispatch panel
 
 One row per epic, open or closed — the No-epic bucket is not an epic and never appears here.
 Each row shows the epic's title, its done/in-progress/ready/blocked counts and a percent-done
-bar. Two controls, held in the panel (not persisted across reloads — bw-1wr.12 is the bead for
-that):
+bar. Two controls, held in the panel and kept across reloads in workspaceState (bw-1wr.12;
+`PlanningPanel.restore`/`save`, [planningPanel.ts](../../src/views/planningPanel.ts)):
 
 - **Include closed** — off by default; on shows closed epics too.
 - **Sort** — by the epic's own bd priority (most urgent first), by percent done (most complete
@@ -86,7 +86,7 @@ Stats shown: beads on the route, number of waves, the widest wave, and **untouch
 items that are neither the target nor on its route, i.e. what picking this goal leaves alone.
 `buildGoalBackView` ([planningPanelModel.ts](../../src/views/planningPanelModel.ts)) adapts
 `DispatchModel.items` into `computeGoalBack`'s input and is the only new piece of host state
-(`PlanningPanel.goalBackTarget`, not persisted across reloads — bw-1wr.12).
+(`PlanningPanel.goalBackTarget`, restored across reloads unless the bead is gone, bw-1wr.12).
 
 ## The Board tab
 
@@ -137,6 +137,6 @@ reposts on every store change. Right-click gives the shared bead menu (`contextP
 
 ## Not built yet
 
-- Burn-up, value ledger, option cards — bw-1wr's other children.
-- Persisting the panel's tab, Include-closed, sort and Goal-back target across a reload
-  (bw-1wr.12).
+- Value ledger, option cards and the opportunity-cost view — bw-1wr's other children. (The
+  burn-up, bw-1wr.5, and persisting the tab, Include-closed, sort, Goal-back target and board
+  filters across a reload, bw-1wr.12, are built; see above.)

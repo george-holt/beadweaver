@@ -68,11 +68,11 @@ export function stateLabelOf(state: DispatchState, onHold: boolean, waitingReaso
 export const STATE_MEANING: Record<DispatchState, string> = {
   'in-session': 'a live session is working on it',
   'session-lost': 'marked running, but its terminal is gone — needs you',
-  'runner-offline': 'its backend is unreachable right now — Wait, or Retry once it is back',
+  'runner-offline': 'its backend is unreachable right now — wait for it, or Set aside',
   'needs-input': 'waiting on you: the session asked a question',
   failed: 'waiting on you: a check failed, the session is blocked on a decision, or a conflict',
   'awaiting-merge': 'finished and verified, waiting on a human to merge — needs you',
-  yours: 'handed to you to finish',
+  yours: 'claimed by you outside the dispatcher; Show Session or Set aside',
   outside: 'in progress, but not started by the dispatcher',
   queued: 'queued, waiting for a session slot',
   retrying: 'a check failed; the failure went back to its session',
@@ -931,7 +931,7 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
     case 'session-lost':
       return 'Marked running, but its terminal is gone';
     case 'runner-offline':
-      return 'Its backend is unreachable right now; Wait, or Retry once it is back';
+      return 'Its backend is unreachable right now; wait for it, or Set aside';
     case 'needs-input':
       return i.why ?? 'The session stopped to ask a question';
     case 'failed':
@@ -942,7 +942,7 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
       if (i.manualClaim) {
         return i.sessionDead ? `Claimed in a chat session (${i.session ?? 'unknown'}) that is no longer running` : `Claimed in a chat session (${i.session ?? 'unknown'})`;
       }
-      return 'Handed to you';
+      return 'Claimed by you outside the dispatcher';
     case 'outside':
       return 'In progress, but not started by the dispatcher';
     case 'queued': {
@@ -1077,7 +1077,7 @@ export function actionsOf(i: DispatchItem): PanelAction[] {
     case 'needs-input':
     case 'yours':
     case 'ready':
-    // Wait (doing nothing) or Set aside; its backend being unreachable is exactly what makes View output (Lite-specific:
+    // Wait (doing nothing) or Set aside (Retry is gone, bw-eptd.7); its backend being unreachable is exactly what makes View output (Lite-specific:
     // a local session file) and Relaunch (would start a local claude process for what may be a gasCity bead) unsafe to
     // offer here (bw-hs8.6).
     case 'runner-offline':

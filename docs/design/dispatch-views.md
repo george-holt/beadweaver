@@ -716,7 +716,7 @@ are each one click away, unchanged otherwise.
 - **Done (4h)**: first the merged beads whose leftover worktree/branch the reconciler will retry
   (`NowView.cleanups`, warning icon, from `doneNode`), then the landed beads below. A cleanup-pending bead the
   reconciler cannot retry is in Needs You instead.
-- **Landed beads** (Done's rows): `DispatchModel.landed` (bw-vkgh.1's `landedBeads`, `src/dispatch/model/landed.ts`),
+- **Landed beads** (Done's rows; the column was called *Landed* before bw-rjtj): `DispatchModel.landed` (bw-vkgh.1's `landedBeads`, `src/dispatch/model/landed.ts`),
   the one shared landed model this column and the sidebar's matching "Landed (4h)" node (bw-vkgh.4)
   both read, so they cannot disagree either. Each row shows its age (minute-granular: "now", "23m",
   "3h 20m" -- never seconds or days, bw-rnhf's duration rule) and what it unblocked ("unblocked 2 ->
@@ -756,8 +756,8 @@ never add a *value*-level import reaching `net`; it only ever imports `nowModel.
 (`buildDispatchView`'s last argument, defaulting to an empty one for every other caller).
 `DispatchPanel.post()` is the one place that calls `buildNowView` and threads its result in.
 
-**One hop on the selected card, and Show in graph** (bw-vkgh.3). Selecting a Needs you or In flight
-row draws, inline under it, what that bead **waits on** and what it **unblocks**: one hop each way,
+**One hop on the selected card, and Show in graph** (bw-vkgh.3). Selecting a Needs You or Working
+row (the columns' current names, bw-rjtj; *In flight* is superseded) draws, inline under it, what that bead **waits on** and what it **unblocks**: one hop each way,
 open beads only (`nowModel.ts`'s `nowNeighbourhood`, carried as `NowView.selected` for the store's
 selected bead). Waits on is the bead's `unmet` -- the same open blockers the graph's edges and Peek's
 "waiting on" read, including any it inherits from a blocked parent; an open epic or decision blocker

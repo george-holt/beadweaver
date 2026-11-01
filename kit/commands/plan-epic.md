@@ -14,7 +14,12 @@ nothing here creates a branch.
 
 If the project documents its own planning rules (a contention or footprint
 file, an epic convention in CLAUDE.md or docs/), read them first; where they
-are stricter than this command, they win.
+are stricter than this command, they win. Where a project has **shelved**
+footprints (Beadweaver: nothing reads or writes `metadata.footprint`, see
+`docs/design/conventions.md` "Footprints (shelved)"), skip the footprint and
+conflict-set asks below (Step 1's file question and comparison, Step 3's
+per-child footprint) and say in the proposal that they were skipped; the
+customer-value framing and Step 2's untracked-paths question still apply.
 
 ## Current state
 

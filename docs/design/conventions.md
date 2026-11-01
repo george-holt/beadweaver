@@ -445,7 +445,7 @@ moves the bead to `dispatch-verifying` (bw-xncg.1): a handoff newer than the bea
 verified whatever its label and whoever wrote it ([Verify](#verify), "The fresh-handoff rule", which also says
 when the label is kept).
 
-- **Accepts only outcome `done`.** A blocked session releases; needs-input goes to the human, who is present.
+- **Accepts only outcome `done`.** A blocked session releases; a question goes to the human, who is present, at the session's prompt.
 - **Refuses, writing nothing,** unless this session owns the bead (`claude_session_id`), the bead carries a
   `dispatch-*` label (a claim made with `dispatchHumanLabel` off has none, and nothing would verify it), the
   handoff passes the same validator `scripts/dispatch/handoff.js` uses (one implementation,
@@ -801,7 +801,7 @@ Written to the bead by the session's last step, for every outcome:
 
 | key | content |
 |---|---|
-| `outcome` | `done`, `blocked` or `needs-input` |
+| `outcome` | `done`, or (legacy) `blocked` / `needs-input`. `handoff.js` still accepts and verify still routes the latter two, but a dispatched session no longer ends with either: it asks at its prompt and waits, and hands off once, `done` ([bw-dispatch.md](../../.claude/commands/bw-dispatch.md) "Ask at your prompt", bw-eptd.3) |
 | `summary` | what was built, a few sentences |
 | `question` | optional free text; a legacy field kept so an older stored handoff still reads back. No longer required for `needs-input` — the human's ask is `decision.ask` (contract 6), and verify reads `decision.ask` as the question when `question` is empty (bw-jbnb.1) |
 | `decision` | **required** when `outcome` is `blocked` or `needs-input`, **refused** when `outcome` is `done` (contract 6, bw-bmtp.1). The ask a human reads and the options they can pick, never a free-text engineering log: `{"ask": "...", "options": [{"label": "...", "consequence": "..."}, ...], "recommendation": {"option": "...", "why": "..."}, "if_unanswered": "..."}` — `ask` at most 30 words; 2-4 `options`, each `label` at most 6 words and `consequence` at most 25 words; `recommendation.option` must name one of the options' own `label`s and `why` is at most 25 words; `if_unanswered` is optional free text |
@@ -1110,7 +1110,7 @@ shows capacity only and carries no bead entities), offered in **Ready to merge**
 | Verb | What it does |
 |---|---|
 | *Merge* (`mergeBead`) | At once: `DispatchActions.merge` re-reads the bead, requires `dispatch-needs-merge`, adds `dispatch-merging`, then removes `dispatch-needs-merge` (never unlabelled), reads back. The [merge queue](#merge-queue-bw-rdcs6) does the rest. |
-| *Merge…* (`mergeReviewBead`) | First re-reads the bead (refused if it is no longer `dispatch-needs-merge`), then opens or focuses its bead panel (`beadweaver.openBead` -> `BeadPanel`, [src/views/beadPanel.ts](../../src/views/beadPanel.ts)) — no document is generated. The panel's Handoff section (`beadPanelHtml.ts`) is the review: the handoff `summary`, each acceptance criterion with its `ac_evidence` entry (or "No evidence"), and a Verify section with the parsed `verify` result ("Verify: passed"/"Verify: FAILED: <reason>", or the raw value if unparseable). A bead with `[review]` criteria ([bw-puwb](../decisions/archive/process.md)) gets an **Awaiting your review** table first: each `[review]` criterion with the `review` pointer from its `ac_evidence` entry (what to judge, where the evidence is on the branch); the confirmation then reads "Merging approves N [review] criteria" (`mergeConfirmText`). A modal confirm follows the panel; only "Merge" queues, anything else changes nothing. It also offers **Send back...** (the decline): it asks for a note and calls `DispatchActions.sendBack`, so the session resumes with the reviewer's note; dismissing the modal changes nothing. A bead without `[review]` criteria sees none of the Awaiting-your-review table. The diff is not part of the panel; it stays reachable via *Open Diff* (`diffBead`), a separate verb. (`src/views/mergeReview.ts` holds `mergeAfterReview`/`reviewIfAwaitingMerge`/`mergeConfirmText`; bw-dwhr.) |
+| *Merge…* (`mergeReviewBead`) | First re-reads the bead (refused if it is no longer `dispatch-needs-merge`), then opens or focuses its bead panel (`beadweaver.openBead` -> `BeadPanel`, [src/views/beadPanel.ts](../../src/views/beadPanel.ts)) — no document is generated. The panel's Handoff section (`beadPanelHtml.ts`) is the review: the handoff `summary`, each acceptance criterion with its `ac_evidence` entry (or "No evidence"), and a Verify section with the parsed `verify` result ("Verify: passed"/"Verify: FAILED: <reason>", or the raw value if unparseable). A bead with `[review]` criteria ([bw-puwb](../decisions/archive/process.md)) gets an **Awaiting your review** table first: each `[review]` criterion with the `review` pointer from its `ac_evidence` entry (what to judge, where the evidence is on the branch); the confirmation then reads "Merging approves N [review] criteria" (`mergeConfirmText`). A modal confirm follows the panel; only "Merge" queues, anything else changes nothing. It also offers **Reject with reason...** (the decline; *Send back...* is gone, bw-eptd.7): it asks for a reason and calls `DispatchActions.reject`, which records a note and a `review_rejection` event and brings the session forward ([Gone](#resume-and-connect-bw-rdcs8)); dismissing the modal changes nothing. A bead without `[review]` criteria sees none of the Awaiting-your-review table. The diff is not part of the panel; it stays reachable via *Open Diff* (`diffBead`), a separate verb. (`src/views/mergeReview.ts` holds `mergeAfterReview`/`reviewIfAwaitingMerge`/`mergeConfirmText`; bw-dwhr.) |
 
 **Merge approves the `[review]` criteria (bw-puwb.1).** Both verbs go through `DispatchActions.merge`. For a bead with `[review]` criteria
 it writes metadata `review_approval` (a JSON string `{"criteria":[N...],"by":"<user>","at":"<iso>"}`, the numbers of its `[review]`
@@ -1118,7 +1118,7 @@ criteria) **before** adding `dispatch-merging`, reads it back, and throws withou
 The key is the human's alone: the merge queue and the merge gate require it ([Merge queue](#merge-queue-bw-rdcs6), [Merge mode](#merge-mode)).
 
 The queue picks up `dispatch-merging` (not `dispatch-queued`, which is "waiting for a session slot"). Both verbs refuse a bead
-that is no longer Ready to merge when clicked, so a stale menu cannot queue a bead that was sent back or already queued.
+that is no longer Ready to merge when clicked, so a stale menu cannot queue a bead that was rejected or already queued.
 
 ### Decision screen (bw-jmqz.5)
 
@@ -1651,10 +1651,12 @@ the launch denies `git push`, `git merge` and `bd close` unconditionally
   the bead only if it was `dispatch-needs-merge` (verify passed) — see
   [Lifecycle](#lifecycle). This answers v2's open question "is auto-closing acceptable?":
   yes, behind that condition (user, 2026-10-03).
-- **`auto`**. The bead is merged and closed without the human, but only after the same
+- **`auto`** (designed, not built). The bead would be merged and closed without the human, but only after the same
   [verify](#verify) passes — enforced by a project-local hook, since the kit's close guard only
-  checks that the branch is merged. (Today `/bead` in this repo merges and closes on the
-  session's own judgment; dispatched beads do not.) Later, v2's narrow automated refinery (green, no
+  checks that the branch is merged. No session merges or closes today, `/bead` included: the
+  queue-only profile (`BW_QUEUE_ONLY`, default on; `merge-gate.js` denies a `main` push, `bd-merge.js` and
+  a `bd close` of a bead with branch work, [CLAUDE.md](../../CLAUDE.md) "Enforcement") sends every
+  bead through Submit and the merge queue. Later, v2's narrow automated refinery (green, no
   test changes) decides per bead.
 The former `ask` mode and its `/merge-bead` command are removed (bw-rdcs.10): the human's half of the handoff is
 now two verbs in the cockpit ([Merge verbs](#merge-verbs-bw-rdcs10)), which put the bead on the merge queue instead of
