@@ -61,6 +61,8 @@ test('with every slot held, the next run waits, says so at least every 30 s, and
     a.release();
     const s = await c;
     assert.strictEqual(got, true);
+    // bw-cbqz.3: the wait ends with a line that tells a reader of the output the slot was in the end taken.
+    assert.strictEqual(lines[lines.length - 1], 'got a test slot');
     b.release();
     s.release();
     assert.deepStrictEqual(fs.readdirSync(dir), [], 'released slots and the wait entry leave nothing behind');

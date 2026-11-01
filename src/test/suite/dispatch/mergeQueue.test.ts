@@ -940,6 +940,67 @@ suite('MergeQueue (in-memory repo)', () => {
       assert.strictEqual(repo.mainSha(), before);
     });
 
+    suite('bw-cbqz.3: a verify that never got a test slot is not a test failure', () => {
+      const WAITING = 'waiting for a test slot (position 2) -- 2 slot(s), held by pid 3132, 111896; BW_TEST_SLOTS sets the count';
+      const withRunOutput = (exitCode: number, output: string) => (issue: Issue): VerifyWorkspace | undefined => {
+        const ws = repo.workspaceFor(issue);
+        return ws && { ...ws, run: async () => ({ exitCode, output }), failingTests: async () => ['suite > would not be read'] };
+      };
+
+      test('AC1+AC2: a run killed while waiting for a slot spends no merge fix and messages no session; the bead is back at Ready to merge with a reason naming the slot contention', async () => {
+        const { dir: wt } = repo.makeBead('bw-s1', 's1.txt');
+        const before = repo.mainSha();
+        const { calls, fixInSession } = sentTo();
+        const backend = memoryBackend([bead('bw-s1', wt)]);
+        const states: BeadEvent[] = [];
+        const out = await new MergeQueue({
+          backend,
+          git: repo.git,
+          workspaceFor: withRunOutput(-1, `${WAITING}\n${WAITING}\ncommand timed out after 600000 ms and was killed`),
+          commands: failing,
+          fixInSession,
+          events: { record: async (_id, e) => void states.push(e) },
+        }).process([...backend.all.values()]);
+
+        assert.strictEqual(out[0].kind, 'returned', JSON.stringify(out[0]));
+        assert.match((out[0] as { reason: string }).reason, /test slots? busy/i);
+        assert.deepStrictEqual(calls, [], 'nothing is sent to the session');
+        const after = backend.all.get('bw-s1') as Issue;
+        assert.strictEqual(after.metadata?.merge_fix_count, undefined, 'merge_fix_count unchanged');
+        assert.deepStrictEqual(after.labels, ['dispatch-needs-merge']);
+        assert.strictEqual(after.metadata?.[META_FAILURE_REASON], undefined, 'not recorded as a failure');
+        assert.ok(states.some((e) => e.kind === 'state' && e.to === 'needs-merge' && /test slots? busy/i.test(e.reason ?? '')), JSON.stringify(states));
+        assert.strictEqual(repo.mainSha(), before, 'main untouched');
+      });
+
+      test('AC3: a run that waited, got its slot and then failed a test still goes to the session as a test failure', async () => {
+        const { dir: wt } = repo.makeBead('bw-s2', 's2.txt');
+        const { calls, fixInSession } = sentTo();
+        const backend = memoryBackend([bead('bw-s2', wt)]);
+        const out = await new MergeQueue({
+          backend,
+          git: repo.git,
+          workspaceFor: withRunOutput(1, `${WAITING}\ngot a test slot\n1 passing\n1 failing`),
+          commands: failing,
+          fixInSession,
+        }).process([...backend.all.values()]);
+
+        assert.strictEqual(out[0].kind, 'sent-back', JSON.stringify(out[0]));
+        assert.strictEqual(calls.length, 1);
+        assert.strictEqual(calls[0].failure.kind, 'tests');
+      });
+
+      test('a plain failing run that never waited for a slot still goes to the session', async () => {
+        const { dir: wt } = repo.makeBead('bw-s3', 's3.txt');
+        const { calls, fixInSession } = sentTo();
+        const backend = memoryBackend([bead('bw-s3', wt)]);
+        const out = await new MergeQueue({ backend, git: repo.git, workspaceFor: withRunOutput(1, '0 passing\n1 failing'), commands: failing, fixInSession }).process([...backend.all.values()]);
+
+        assert.strictEqual(out[0].kind, 'sent-back', JSON.stringify(out[0]));
+        assert.strictEqual(calls.length, 1);
+      });
+    });
+
     test('a pre-land failure that is not integration (acceptance) is never sent to the session', async () => {
       const { dir: wt } = repo.makeBead('bw-t2', 't2.txt');
       const { calls, fixInSession } = sentTo();

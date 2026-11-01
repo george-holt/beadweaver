@@ -280,6 +280,14 @@ export function divergedReason(id: string, branch: string, state: { originTip: s
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
+/** Shown as the Ready to merge reason when the re-check could not get a test slot (bw-cbqz.3). */
+const SLOT_CONTENTION_REASON = 'test slots busy: the re-check waited for a machine-wide test slot and never got one, so nothing was tested. Nothing is wrong with the bead; Merge again once other test runs finish.';
+
+/** The only failed check is a rerun that never got a test slot (bw-cbqz.3): not a test failure, so no merge fix is spent and nothing goes to the session. */
+function isSlotContention(failed: readonly CheckResult[]): boolean {
+  return failed.length === 1 && failed[0].name === 'rerun' && failed[0].slotContention === true;
+}
+
 /** Matches `QueueGit.land`'s own `push of <mainRef> failed: ...` reason (mergeGit.ts, and the fake's equivalent): a land whose squash reached a fresh fetch cleanly but whose push was then rejected -- main moved again between this land's own fetch and its push (bw-hvjk, AC1). */
 const PUSH_RACE_FAILURE = /^push of .+ failed:/;
 /** Git's own wording when the remote could not be reached or stopped answering (bw-hyuf): the network, not the bead or a remote's decision. */
@@ -553,6 +561,9 @@ export class MergeQueue {
       // squash below. When that is the *only* failure it is an integration failure (bw-eptd.8): rebased in the
       // bead's own worktree and sent back to its session. Any other failure goes straight to Stuck as before.
       const failed = result.checks.filter((c) => !c.ok);
+      if (isSlotContention(failed)) {
+        return this.returnToReady(issue, SLOT_CONTENTION_REASON);
+      }
       const parked = await this.tryPark(issue, failed);
       if (parked) {
         return parked;
@@ -657,6 +668,9 @@ export class MergeQueue {
         return { ok: true };
       }
       const failed = reverify.checks.filter((c) => !c.ok);
+      if (isSlotContention(failed)) {
+        return { ok: false, outcome: await this.returnToReady(issue, SLOT_CONTENTION_REASON) };
+      }
       const verify = JSON.stringify({ ...reverify, at: new Date().toISOString() });
       if (failed.length !== 1 || failed[0].name !== 'rerun') {
         return { ok: false, outcome: await this.stuck(issue, `rebased onto main but the check failed: ${reverify.reason ?? reverify.label}`, verify, reverify.waitingReason) };

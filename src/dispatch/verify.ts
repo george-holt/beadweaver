@@ -133,6 +133,23 @@ export interface CheckResult {
   /** `rerun` only, and only when it failed: the failing test names `ws.failingTests()` read back, if any
    * (bw-eptd.9). Absent when there is no such signal -- a caller must not read that as "nothing failing". */
   failingTests?: string[];
+  /** `rerun` only: every failed command never got a machine-wide test slot (bw-cbqz.3, `neverGotTestSlot`), so
+   * nothing was tested and the failure says nothing about the branch. */
+  slotContention?: true;
+}
+
+/** The wait and end-of-wait lines `scripts/test-slot.js` prints (`GOT_SLOT_MESSAGE`). */
+const WAITING_FOR_SLOT = 'waiting for a test slot';
+const GOT_SLOT = 'got a test slot';
+
+/**
+ * A command that failed having waited for a test slot and never got one (bw-cbqz.3): its output has a "waiting for a
+ * test slot" line and no "got a test slot" after the last one -- the command was killed (the verify timeout, exit -1)
+ * or died still queued, so no test ran. A run that got its slot and then failed is a real failure.
+ */
+export function neverGotTestSlot(output: string): boolean {
+  const waited = output.lastIndexOf(WAITING_FOR_SLOT);
+  return waited !== -1 && output.lastIndexOf(GOT_SLOT) < waited;
 }
 
 const CHECK_LABEL: Record<CheckResult['name'], string> = {
@@ -609,13 +626,15 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
     pairs.push({ run: { command, exitCode, durationMs: now() - startedAt, ...counts(output) }, output });
   }
   const failed = pairs.filter((p) => p.run.exitCode !== 0);
-  const failingTests = failed.length > 0 ? await ws.failingTests?.() : undefined;
+  const slotContention = failed.length > 0 && failed.every((p) => neverGotTestSlot(p.output));
+  const failingTests = failed.length > 0 && !slotContention ? await ws.failingTests?.() : undefined;
   return {
     name: 'rerun',
     ok: failed.length === 0,
     detail: (failed.length === 0 ? pairs : failed).map((p) => describeRun(p.run, p.output)).join('; ') + skippedNote,
     runs: pairs.map((p) => p.run),
     ...(failingTests ? { failingTests } : {}),
+    ...(slotContention ? { slotContention: true as const } : {}),
   };
 }
 

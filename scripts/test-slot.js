@@ -27,6 +27,8 @@ const { execFileSync, spawnSync } = require('node:child_process');
 const DEFAULT_SLOTS = 2;
 const REPORT_MS = 20_000;
 const POLL_MS = 1_000;
+/** Printed once, only after at least one `waiting for a test slot` line, when the wait ends (src/dispatch/verify.ts reads it). */
+const GOT_SLOT_MESSAGE = 'got a test slot';
 // A lock or wait file that cannot be parsed is mid-write; past this age it is a leftover instead.
 const UNREADABLE_GRACE_MS = 60_000;
 
@@ -155,7 +157,12 @@ async function acquire({ env = process.env, cwd = process.cwd(), log = console.l
       const k = position(dir, waitName);
       if (k === 1) {
         const file = tryTake(dir, slots, body);
-        if (file) return held(file, token);
+        if (file) {
+          // bw-cbqz.3: a caller reading this run's output (the merge queue's verify) tells "never got a slot" from
+          // "got one, then the tests failed" by whether a wait message is followed by this one.
+          if (lastReport !== 0) log(GOT_SLOT_MESSAGE);
+          return held(file, token);
+        }
       }
       if (Date.now() - lastReport >= reportMs) {
         lastReport = Date.now();
@@ -203,4 +210,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { acquire, slotCount, slotDir, REPORT_MS };
+module.exports = { acquire, slotCount, slotDir, REPORT_MS, GOT_SLOT_MESSAGE };
