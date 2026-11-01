@@ -7,7 +7,7 @@
  *   npm run demo:closeout     (compiles first; a fresh isolated bw-demo by default; a path argument targets that one, --keep keeps the fresh one, --out <dir> sets the output)
  *
  * Opens a fresh bw-demo in a downloaded VS Code with this extension and a throwaway profile, and runs
- * src/test/demo/closeout.demo.ts in the extension host, which writes docs/demos/bw-msxj.2/ (screenshots, walkthrough.md).
+ * src/test/demo/closeout.demo.ts in the extension host, which writes docs/demos/bw-msxj.8/ (screenshots, walkthrough.md).
  * Same shape as run-evidence-cards-demo.js.
  */
 
@@ -25,7 +25,7 @@ async function main() {
   const args = parseRunArgs(process.argv.slice(2));
   const run = await createDemoRun({ demo: args.demo, keep: args.keep, label: 'demo:closeout' });
   const demo = run.demo;
-  const out = args.out ?? path.join(ROOT, 'docs', 'demos', 'bw-msxj.2');
+  const out = args.out ?? path.join(ROOT, 'docs', 'demos', 'bw-msxj.8');
 
   if (args.demo) execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'seed-bw-demo.js'), demo], { stdio: 'inherit' }); // a fresh workspace is already seeded
   assertNoSessionCommandOverride(demo);

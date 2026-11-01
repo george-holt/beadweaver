@@ -7,8 +7,10 @@
  */
 
 import * as crypto from 'crypto';
+import * as os from 'os';
 import * as vscode from 'vscode';
 import { CloseoutBundle } from '../closeout/evidence';
+import { CloseoutReasoning } from '../closeout/reason';
 import { renderCloseoutMessage, renderCloseoutPanel } from './closeoutHtml';
 import { MainFiles } from '../dispatch/mainFiles';
 import { checkoutSource, EVIDENCE_PATH_MESSAGES, EvidencePathDeps, EvidenceSource, firstSource, handleEvidencePathMessage, mainSource } from './evidencePaths';
@@ -25,6 +27,10 @@ export interface CloseoutPanelDeps extends Partial<EvidencePathDeps> {
   repoRoot?: () => string | undefined;
   /** The main ref's files (bw-axzc.2): tried before `repoRoot`, so merged evidence is main's whatever branch the checkout has out. */
   mainFiles?: () => MainFiles | undefined;
+  /** The epic's saved report as reasoning (bw-msxj.8); absent or undefined: the page says there is no report yet. */
+  reasoning?(epicId: string): Promise<CloseoutReasoning | undefined>;
+  /** Re-run the reasoners and save the new report (bw-msxj.8); the panel then renders what `reasoning` returns. */
+  rerun?(epicId: string): Promise<void>;
 }
 
 const reportWithVscode = (message: string): void =>
@@ -57,7 +63,10 @@ export class CloseoutPanel {
     deps: CloseoutPanelDeps,
   ) {
     this.deps = deps;
-    this.panel = vscode.window.createWebviewPanel(CLOSEOUT_PANEL_VIEW_TYPE, `${epicId} close-out`, vscode.ViewColumn.Active, { enableScripts: true });
+    this.panel = vscode.window.createWebviewPanel(CLOSEOUT_PANEL_VIEW_TYPE, `${epicId} close-out`, vscode.ViewColumn.Active, {
+      enableScripts: true,
+      localResourceRoots: [...(vscode.workspace.workspaceFolders ?? []).map((f) => f.uri), vscode.Uri.file(os.tmpdir()), ...(deps.repoRoot?.() ? [vscode.Uri.file(deps.repoRoot()!)] : [])],
+    });
     CloseoutPanel.open.set(epicId, this);
     this.panel.onDidDispose(() => CloseoutPanel.open.delete(epicId));
     this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
@@ -79,6 +88,7 @@ export class CloseoutPanel {
     const root = this.evidenceSource();
     try {
       const bundle = await this.deps.gather(this.epicId);
+      const reasoning = await this.deps.reasoning?.(this.epicId);
       html =
         root === undefined
           ? renderCloseoutPanel(bundle)
@@ -86,6 +96,13 @@ export class CloseoutPanel {
               nonce: crypto.randomBytes(16).toString('hex'),
               exists: (rel) => root.kind(rel) === 'file',
               folderExists: (rel) => root.kind(rel) === 'folder',
+              reasoning,
+              cspSource: this.panel.webview.cspSource,
+              // An image a report cites loads through the webview URI of the file the evidence source vouches for.
+              imageSrc: (ref) => {
+                const file = root.resolve(ref);
+                return file?.kind === 'file' ? this.panel.webview.asWebviewUri(vscode.Uri.file(file.full)).toString() : undefined;
+              },
             });
     } catch (err) {
       html = renderCloseoutMessage(err instanceof Error ? err.message : String(err));
@@ -96,9 +113,30 @@ export class CloseoutPanel {
     }
   }
 
+  /** Re-run action (bw-msxj.8): runs the reasoners through `deps.rerun`, then renders the new report. */
+  private async rerun(): Promise<void> {
+    const report = this.deps.report ?? reportWithVscode;
+    if (!this.deps.rerun) {
+      report('Not re-run: no reasoner is wired to this panel.');
+      return;
+    }
+    try {
+      await this.deps.rerun(this.epicId);
+    } catch (e) {
+      report(`Not re-run: ${e instanceof Error ? e.message : String(e)}`);
+      return;
+    }
+    this.rendered = this.render();
+    await this.rendered;
+  }
+
   /** Public for tests: a webview page cannot be driven from the extension host (same as `DecisionPanel`). */
   async handleMessage(message: unknown): Promise<void> {
     const m = message as { type?: unknown; path?: unknown; line?: unknown } | undefined;
+    if (m?.type === 'rerun') {
+      await this.rerun();
+      return;
+    }
     if (!m || !EVIDENCE_PATH_MESSAGES.has(m.type)) {
       return;
     }

@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 import { CloseoutBundle, ChildEvidence } from '../../../closeout/evidence';
 import { CloseoutPanel } from '../../../views/closeoutPanel';
 import { renderCloseoutPanel } from '../../../views/closeoutHtml';
+import { CloseoutReasoning } from '../../../closeout/reason';
 
 const SHA = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
@@ -181,6 +182,85 @@ suite('closeout panel (bw-msxj.2)', () => {
       assert.ok(failing.panel.webview.html.includes('fx-bad: no such bead'), failing.panel.webview.html);
     } finally {
       failing.panel.dispose();
+    }
+  });
+});
+
+function fixtureReasoning(): CloseoutReasoning {
+  return {
+    for: {
+      ok: true,
+      source: 'agent:reasoner-for:m',
+      cases: [
+        { n: 1, points: [{ text: 'Render test passes <i>fast</i>', ref: 'widgets.test.ts:10' }, { text: 'Screenshot of the widgets', ref: 'docs/demos/fx-epic.1/screenshots/render.png' }] },
+        { n: 2, points: [{ text: 'Rename child closed' }] },
+      ],
+    },
+    against: { ok: true, source: 'agent:reasoner-against:m', cases: [{ n: 1, points: [{ text: 'No test for empty list' }] }, { n: 3, points: [{ text: 'No child serves export' }] }] },
+    verdicts: [
+      { n: 1, verdict: 'met', reasoning: 'Render is tested and shown.', evidence: [{ text: 'Screenshot of the widgets', ref: 'docs/demos/fx-epic.1/screenshots/render.png' }] },
+      { n: 2, verdict: 'unclear', reasoning: 'Only a close reason, no test.', evidence: [] },
+      { n: 3, verdict: 'not met', reasoning: 'Nothing serves it.', evidence: [] },
+    ],
+  };
+}
+
+suite('closeout panel verdict (bw-msxj.8)', () => {
+  test('each AC renders both cases, the verdict and its inline evidence; images use the webview URI', () => {
+    const html = renderCloseoutPanel(fixtureBundle(), {
+      reasoning: fixtureReasoning(),
+      cspSource: 'vscode-resource:',
+      imageSrc: (ref) => (ref.endsWith('render.png') ? 'https://file+.vscode-resource.vscode-cdn.net/render.png' : undefined),
+    });
+    const ac1 = cardOf(html, 1);
+    assert.ok(ac1.includes('Case for closing') && ac1.includes('Case against closing'), 'both cases');
+    assert.ok(ac1.includes('Render test passes &lt;i&gt;fast&lt;/i&gt;') && ac1.includes('widgets.test.ts:10'), 'case-for point, escaped, with its ref');
+    assert.ok(ac1.includes('No test for empty list'), 'case-against point');
+    assert.ok(ac1.includes('data-verdict="met"') && ac1.includes('Render is tested and shown.'), 'verdict and reasoning');
+    assert.ok(ac1.includes('<img class="evidence-img" src="https://file+.vscode-resource.vscode-cdn.net/render.png"'), 'image embedded via the webview URI');
+    assert.ok(html.includes("img-src vscode-resource:;"), 'CSP allows the webview source for images');
+    assert.ok(ac1.includes('class="bar"'), 'child progress graph');
+    const ac2 = cardOf(html, 2);
+    assert.ok(ac2.includes('data-verdict="unclear"') && ac2.includes('Verdict: unclear') && ac2.includes('Only a close reason'), 'unclear is stated, not hidden');
+    assert.ok(cardOf(html, 3).includes('data-verdict="not met"') && cardOf(html, 3).includes('No child serves export'), 'AC3 not met with its case');
+  });
+
+  test('a failed reasoner and a missing verdict read as such, never as met; no report says so', () => {
+    const r = fixtureReasoning();
+    r.against = { ok: false, error: 'agent timed out' };
+    r.verdicts = [];
+    r.synthError = 'synth failed';
+    const html = renderCloseoutPanel(fixtureBundle(), { reasoning: r });
+    assert.ok(cardOf(html, 1).includes('Failed: agent timed out'));
+    assert.ok(cardOf(html, 1).includes('Verdict: unclear') && cardOf(html, 1).includes('synth failed'));
+    assert.ok(!html.includes('data-verdict="met"'));
+    assert.ok(renderCloseoutPanel(fixtureBundle()).includes('No report yet'));
+  });
+
+  test('the panel loads the saved report, offers Re-run, and re-renders after it', async () => {
+    let current: CloseoutReasoning | undefined;
+    let runs = 0;
+    const reports: string[] = [];
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-msxj8-'));
+    const p = CloseoutPanel.show('fx-verdict', {
+      gather: async () => fixtureBundle(),
+      repoRoot: () => repo,
+      report: (m) => reports.push(m),
+      reasoning: async () => current,
+      rerun: async () => {
+        runs++;
+        current = fixtureReasoning();
+      },
+    });
+    try {
+      await p.rendered;
+      assert.ok(p.panel.webview.html.includes('No report yet') && p.panel.webview.html.includes('data-act="rerun"'));
+      await p.handleMessage({ type: 'rerun' });
+      assert.strictEqual(runs, 1);
+      assert.ok(p.panel.webview.html.includes('Case for closing') && p.panel.webview.html.includes('Render is tested and shown.'));
+    } finally {
+      p.panel.dispose();
+      fs.rmSync(repo, { recursive: true, force: true });
     }
   });
 });

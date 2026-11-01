@@ -12,6 +12,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { gatherEvidence, RawBead, sourceFromBeads } from '../../closeout/evidence';
 import { CloseoutPanel } from '../../views/closeoutPanel';
+import { CloseoutReasoning } from '../../closeout/reason';
 
 const OUT = process.env.BW_DEMO_OUT ?? '';
 const PORT = Number(process.env.BW_DEMO_DEBUG_PORT ?? '0');
@@ -74,11 +75,51 @@ async function inPanel<T>(marker: string, body: string): Promise<T> {
 const SHA1 = '3f9c2a71d4e8b05c6a1f2e3d4c5b6a7980f1e2d3';
 const SHA2 = '8b7a6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b';
 
+/** A small valid PNG standing in for the demo screenshot a child left: a menu-like mock, 240x80, so the embedded image is visible. */
+function menuPng(): Buffer {
+  const w = 240;
+  const h = 80;
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) {
+    raw[y * (w * 3 + 1)] = 0;
+    for (let x = 0; x < w; x++) {
+      const row = Math.floor(y / 20) % 4;
+      const hi = row === 1 && x > 8 && x < 200;
+      const o = y * (w * 3 + 1) + 1 + x * 3;
+      [raw[o], raw[o + 1], raw[o + 2]] = hi ? [38, 99, 170] : y % 20 === 0 ? [90, 90, 90] : [45, 45, 48];
+    }
+  }
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (b: Buffer) => {
+    let c = 0xffffffff;
+    for (const x of b) c = crcTable[(c ^ x) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc(body), body.length + 4);
+    return out;
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', require('zlib').deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+
 /** A repo folder inside the demo workspace: the demo screenshot one child left, and the spec page the epic names. */
 function fixtureRepo(): string {
   const repo = path.join(DEMO, '.bw-msxj2-fixture');
   fs.mkdirSync(path.join(repo, 'docs', 'demos', `${EPIC}.1`, 'screenshots'), { recursive: true });
-  fs.writeFileSync(path.join(repo, 'docs', 'demos', `${EPIC}.1`, 'screenshots', 'export-menu.png'), '');
+  fs.writeFileSync(path.join(repo, 'docs', 'demos', `${EPIC}.1`, 'screenshots', 'export-menu.png'), menuPng());
   fs.mkdirSync(path.join(repo, 'docs', 'design'), { recursive: true });
   fs.writeFileSync(path.join(repo, 'docs', 'design', 'export.md'), '# Export\n\nCSV export from the issue list.\n\n## Scheduled exports *(not built)*\n');
   return repo;
@@ -208,12 +249,51 @@ suite('bw-msxj.2: the close-out panel shows an epic\'s evidence per acceptance c
     );
   });
 
+  test('the report: per criterion the case for, the case against and the verdict, with evidence inline (bw-msxj.8)', async () => {
+    const repo = fixtureRepo();
+    const source = sourceFromBeads(fixtureBeads());
+    const shotPng = `docs/demos/${EPIC}.1/screenshots/export-menu.png`;
+    const reasoning: CloseoutReasoning = {
+      for: {
+        ok: true,
+        source: 'agent:reasoner-for:demo',
+        cases: [
+          { n: 1, points: [{ text: 'exportCsv.test.ts: 6 passing, visible rows only, filters respected', ref: 'src/exportCsv.test.ts' }, { text: 'The Export… menu item as merged', ref: shotPng }] },
+          { n: 2, points: [{ text: 'A title with é and 漢字 round-trips and the BOM is present', ref: 'src/csvEncoding.test.ts' }] },
+        ],
+      },
+      against: {
+        ok: true,
+        source: 'agent:reasoner-against:demo',
+        cases: [
+          { n: 2, points: [{ text: 'Only checked by test; nobody opened the file in Excel (the macOS check was deferred)' }] },
+          { n: 3, points: [{ text: 'The streamed-writer child is still in progress; no timing was recorded' }] },
+        ],
+      },
+      verdicts: [
+        { n: 1, verdict: 'met', reasoning: 'Merged, tested, and the menu item is shown.', evidence: [{ text: 'The Export… menu item as merged', ref: shotPng }] },
+        { n: 2, verdict: 'unclear', reasoning: 'The encoding is tested, but the criterion says it opens in Excel and nothing shows that; the deferred follow-up is still open.', evidence: [] },
+        { n: 3, verdict: 'not met', reasoning: 'No merged work and no measurement for the 2 s target.', evidence: [] },
+      ],
+    };
+    const p = CloseoutPanel.show(EPIC, { gather: async (id) => gatherEvidence(id, source, { repoRoot: repo }), repoRoot: () => repo, reasoning: async () => reasoning });
+    await p.rendered;
+    await sleep(3000);
+    const verdicts = await inPanel<string[]>('data-verdict', "return [...d.querySelectorAll('.verdict')].map((v) => v.getAttribute('data-verdict'));");
+    assert.deepStrictEqual(verdicts, ['met', 'unclear', 'not met']);
+    await shot(
+      'Each criterion: both cases, the verdict, and the evidence inline',
+      '02-closeout-report',
+      'With a saved report the cards also show the case for closing and the case against, side by side, then the synthesized verdict with its reasoning and the evidence it cites; a cited screenshot is embedded in the card. AC2 is "unclear" and says why instead of passing. A bar shows how many of the children serving the criterion are closed, and Re-run (top) asks the reasoners for a fresh report.',
+    );
+  });
+
   suiteTeardown(() => {
     if (steps.length === 0) {
       return;
     }
     const md = [
-      '# bw-msxj.2: the epic close-out panel',
+      '# bw-msxj.8: the epic close-out panel with the report',
       '',
       "Close-out Review… (on any epic row of the sidebar or the Dispatch panel, any time) opens a panel rendering the epic's close-out evidence bundle (bw-msxj.1) per acceptance criterion, as tables.",
       '',
