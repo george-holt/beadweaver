@@ -9,6 +9,7 @@
 import { BackendChoice, beadBackend } from '../../backend/backendSelection';
 import { Issue } from '../../backend/types';
 import { CapacityReading, CapacityUnavailable } from '../capacity';
+import { BillingMismatch, billingMismatch as billingMismatchOf } from '../billingMode';
 import type { CapacityReserve } from '../capacityOutlook';
 import { CityJoinRow, DEFAULT_CITY_SKEW_STALE_MS, joinCityFacts } from '../cityJoin';
 import { checkEligibility, poolUsage } from '../eligibility';
@@ -37,6 +38,7 @@ import {
   LEGACY_LABEL_HUMAN,
   LEGACY_LABEL_SUBMITTED,
   META_DISPATCH_SESSION,
+  META_BILLING_MODE,
   META_DISPATCH_STARTED_AT,
   META_DISPATCH_WAIT_REASON,
   META_HANDOFF_AT,
@@ -854,6 +856,8 @@ export interface DispatchItem {
   runaway?: RunawayAlert;
   /** Carries `META_MERGED_UNVERIFIED`: its branch reached main, but it was not `dispatch-needs-merge` so verify never ran. */
   mergedUnverified: boolean;
+  /** In session, and its recorded `billing_mode` differs from what the capacity probe says now (bw-stxq.1). Unset otherwise. */
+  billingMismatch?: BillingMismatch;
   /** `dispatch_wait_reason` (bw-hjrn.3): why a `queued` bead is still waiting (`sessions` today). Unset for any other state. */
   waitReason?: string;
   /** When this wait began, from `dispatch_sling` (bw-hjrn.3): the ISO time it was slung, i.e. queued. Unset for any other state, or with no usable sling record. */
@@ -952,7 +956,7 @@ export interface EpicSummary {
   eligible: number;
 }
 
-export type NeedsYouKind = 'session-lost' | 'runner-offline' | 'stalled' | 'over-spend' | 'no-commit' | 'failed' | 'blocked' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict' | 'session-waiting';
+export type NeedsYouKind = 'session-lost' | 'runner-offline' | 'stalled' | 'over-spend' | 'no-commit' | 'failed' | 'blocked' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict' | 'session-waiting' | 'billing-mismatch';
 
 export interface NeedsYouEntry {
   id: string;
@@ -1025,6 +1029,7 @@ const NEEDS_YOU_ORDER: readonly NeedsYouKind[] = [
   'queue-stale',
   'gate-label',
   'label-conflict',
+  'billing-mismatch',
 ];
 
 const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -1113,6 +1118,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const endedNoHandoff =
       (state === 'session-lost' || (state === 'retrying' && !snapshot.liveSessions.has(i.id)) || (state === 'in-session' && stalled && !snapshot.liveSessions.has(i.id))) &&
       (snapshot.reconcileOffers?.has(i.id) ?? false);
+    const billingMismatch = state === 'in-session' ? billingMismatchOf(i.metadata?.[META_BILLING_MODE], snapshot.capacity) : undefined;
     const waitReason = state === 'queued' ? waitReasonOf(i.metadata) : undefined;
     const queuedAt = state === 'queued' ? decodeSling(asText(i.metadata?.[META_SLING]))?.at : undefined;
     const queuedMs = queuedAt ? snapshot.now - Date.parse(queuedAt) : NaN;
@@ -1206,6 +1212,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       stalled,
       ...(runaway !== undefined ? { runaway } : {}),
       mergedUnverified,
+      ...(billingMismatch !== undefined ? { billingMismatch } : {}),
       ...(waitReason !== undefined ? { waitReason } : {}),
       ...(queuedAt !== undefined ? { queuedAt } : {}),
       queueStale,
@@ -1595,6 +1602,10 @@ function needsYouOf(items: readonly DispatchItem[]): NeedsYouEntry[] {
     // A convention violation, shown beside whatever the bead's own state says (the state shown is one, deterministically).
     if (i.labelConflict !== undefined) {
       out.push({ id: i.id, kind: 'label-conflict' });
+    }
+    // Likewise beside the state: a session billed otherwise than the probe says (bw-stxq.1), one row per bead.
+    if (i.billingMismatch !== undefined) {
+      out.push({ id: i.id, kind: 'billing-mismatch' });
     }
   }
   const priority = new Map(items.map((i) => [i.id, i.priority]));

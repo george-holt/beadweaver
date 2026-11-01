@@ -609,7 +609,7 @@ whether empty or not, so expansion and selection survive 0 → n → 0.
 | Group | Technical states |
 |---|---|
 | **Working** | in-session, retrying, verifying, merging, queued, parked, yours, outside — and the four *heuristics*, flagged on the row with their own icon and note rather than moved: in-session + stalled (" · stalled"), in-session + no-commit (" · no commit for ‹n›m"), queued + queue-stale (" · still queued"), yours + stale (" · stale") |
-| **Needs You** | awaiting-merge, needs-input, session-waiting, pending asks, failed (+ blocked), over-spend, merged-unverified, session-lost, ended-no-handoff, session-dead, runner-offline, the guard-friction row; gate-label and label-conflict beads; cleanup-pending the reconciler cannot retry |
+| **Needs You** | awaiting-merge, needs-input, session-waiting, pending asks, failed (+ blocked), over-spend, billing-mismatch (a running session billed differently from what the plan probe says now, bw-stxq.1), merged-unverified, session-lost, ended-no-handoff, session-dead, runner-offline, the guard-friction row; gate-label and label-conflict beads; cleanup-pending the reconciler cannot retry |
 | **Done** | closed within the landed window; cleanup-pending the reconciler will retry itself (warning icon, Retry cleanup) |
 
 The heuristics left Needs You because none is a definite human-only signal — the session may still be working, a slot

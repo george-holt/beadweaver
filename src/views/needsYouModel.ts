@@ -38,6 +38,7 @@ export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
   'queue-stale',
   'gate-label',
   'label-conflict',
+  'billing-mismatch',
 ];
 
 /** Exported for `AC6`: the agent-blocked row's own label, read by tests asserting it is not the
@@ -63,6 +64,7 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
   stale: { label: 'Stale', hint: 'Held by a human and untouched past dispatch.staleAfterDays', icon: 'history', color: 'charts.yellow' },
   'queue-stale': { label: 'Still queued', hint: 'Waiting for a session slot past dispatch.waitAlertMinutes: raise beadweaver.lite.maxSessions, or set it aside', icon: 'clock', color: 'charts.yellow' },
   'gate-label': { label: 'Gated', hint: 'Carries a gate label (dispatch.gateLabels): a human must clear it', icon: 'lock' },
+  'billing-mismatch': { label: 'Billed differently', hint: "Its recorded billing mode differs from what your plan reports now (billing_mode vs the capacity probe). Nothing was stopped: check how it is being charged, then Stop it or carry on", icon: 'credit-card', color: 'charts.orange' },
   'label-conflict': { label: 'Label conflict', hint: 'Carries more than one dispatch-* label, which the lifecycle never does: Resolve Label Conflict… keeps the one you choose and removes the rest', icon: 'warning', color: 'charts.orange' },
 };
 
@@ -82,6 +84,7 @@ export const NEEDS_YOU_FIRST_MOVE: Record<NeedsYouKind, NeedsYouFirstMove | unde
   'session-waiting': 'answer',
   stalled: 'checkOnIt',
   'over-spend': 'checkOnIt',
+  'billing-mismatch': 'checkOnIt',
   'no-commit': 'checkOnIt',
   'session-lost': 'checkOnIt',
   'ended-no-handoff': 'checkOnIt',
@@ -266,7 +269,9 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingVi
         ? ` · ${(item.labelConflict ?? []).join(', ')}`
         : runaway
           ? ` · ${runawayText(runaway)}`
-          : '';
+          : entry.kind === 'billing-mismatch' && item.billingMismatch
+            ? ` · ${item.billingMismatch.recorded} vs ${item.billingMismatch.probe}`
+            : '';
   // Relaunch is for a running-but-not-live bead only, so a dead retrying one (bw-rzuv.3) and a dead in-session one
   // (bw-zsxw: still stalled, no live process/terminal -- Stop stays offered, but not Relaunch) each get their own row kind.
   const contextValue =
@@ -285,7 +290,7 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingVi
     // A failed or blocked bead says what is known: why (the verify reason, or the handoff's own summary when
     // blocked, which names the exit status when there was no handoff) and where the output is.
     tooltip: `${item.id}: ${item.title}\n${hint}${entry.kind === 'label-conflict' ? `
-Labels: ${(item.labelConflict ?? []).join(', ')}` : ''}${runaway ? `\n${runawayDetail(runaway)}` : ''}${failedLike && item.why !== undefined ? `\n${item.why}` : ''}${
+Labels: ${(item.labelConflict ?? []).join(', ')}` : ''}${entry.kind === 'billing-mismatch' && item.billingMismatch ? `\n${item.billingMismatch.cause}.` : ''}${runaway ? `\n${runawayDetail(runaway)}` : ''}${failedLike && item.why !== undefined ? `\n${item.why}` : ''}${
       failedLike && item.sessionLog !== undefined ? `\nSession output: ${item.sessionLog}` : ''
     }${failedLike && item.verifyLog !== undefined ? `\nVerify output: ${item.verifyLog}` : ''}`,
     contextValue,

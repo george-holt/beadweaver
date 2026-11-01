@@ -360,3 +360,55 @@ suite('makeCapacityQueryOpener default loadSdk (bw-etns)', () => {
     }
   });
 });
+
+suite('toCapacityReading: extra usage and model-scoped windows (bw-stxq.1 AC2)', () => {
+  const base = { five_hour: { utilization: 4, resets_at: 'a' }, seven_day: { utilization: 50, resets_at: 'b' } };
+
+  test('extra_usage and model_scoped are carried when present', () => {
+    const reading = toCapacityReading(
+      {
+        rate_limits_available: true,
+        rate_limits: {
+          ...base,
+          model_scoped: [{ display_name: 'Fable', utilization: 12, resets_at: 'c' }, { display_name: 'Opus', utilization: null, resets_at: null }],
+          extra_usage: { is_enabled: true, monthly_limit: 5000, used_credits: 1250, utilization: 25, currency: 'USD' },
+        },
+      },
+      'now',
+      'p',
+    );
+    assert.deepStrictEqual(reading?.extraUsage, { isEnabled: true, monthlyLimit: 5000, usedCredits: 1250, utilization: 25, currency: 'USD' });
+    assert.deepStrictEqual(reading?.modelScoped, [
+      { displayName: 'Fable', utilization: 12, resetsAt: 'c' },
+      { displayName: 'Opus', utilization: undefined, resetsAt: undefined },
+    ]);
+  });
+
+  test('absent: the reading is well-formed and carries neither key', () => {
+    const reading = toCapacityReading({ rate_limits_available: true, rate_limits: base }, 'now', 'p');
+    assert.deepStrictEqual(reading, { window: { utilization: 4, resetsAt: 'a' }, week: { utilization: 50, resetsAt: 'b' }, observedAt: 'now', sessionId: 'p' });
+  });
+
+  test('null extra_usage, null model_scoped and a malformed row leave the reading well-formed', () => {
+    const reading = toCapacityReading(
+      { rate_limits_available: true, rate_limits: { ...base, extra_usage: null, model_scoped: null } },
+      'now',
+      'p',
+    );
+    assert.ok(reading);
+    assert.strictEqual('extraUsage' in reading, false);
+    assert.strictEqual('modelScoped' in reading, false);
+    const odd = toCapacityReading({ rate_limits_available: true, rate_limits: { ...base, extra_usage: {} as never, model_scoped: [{} as never] } }, 'now', 'p');
+    assert.strictEqual(odd?.extraUsage, undefined);
+    assert.deepStrictEqual(odd?.modelScoped, []);
+  });
+
+  test('an empty model_scoped array (the endpoint listed none) is kept as an empty list', () => {
+    assert.deepStrictEqual(toCapacityReading({ rate_limits_available: true, rate_limits: { ...base, model_scoped: [] } }, 'now', 'p')?.modelScoped, []);
+  });
+
+  test('extra usage disabled with null amounts', () => {
+    const reading = toCapacityReading({ rate_limits_available: true, rate_limits: { ...base, extra_usage: { is_enabled: false, monthly_limit: null, used_credits: null, utilization: null } } }, 'now', 'p');
+    assert.deepStrictEqual(reading?.extraUsage, { isEnabled: false, monthlyLimit: undefined, usedCredits: undefined, utilization: undefined, currency: undefined });
+  });
+});

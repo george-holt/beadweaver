@@ -12,6 +12,7 @@
 
 import { randomUUID } from 'crypto';
 import { dispatchPermissionFlags, SCRIPT_PATH } from './permissions';
+import type { BillingMode } from './billingMode';
 import { BackendError, Issue, IssueBackend, MessageResult, StopResult } from '../backend/types';
 import {
   DISPATCH_COMMAND,
@@ -20,6 +21,7 @@ import {
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
+  META_BILLING_MODE,
   META_DISPATCH_SESSION,
   META_DISPATCH_STARTED_AT,
   META_DISPATCH_WAIT_REASON,
@@ -160,7 +162,15 @@ export class Launcher {
     private readonly dependencyRepair: DependencyRepairCheck = async () => ({ repaired: false, ok: true }),
     /** `beadweaver.pools` (name -> max concurrent beads), read at each launch (bw-hjrn.4, rule 4). No pools configured, no pool check. */
     private readonly pools: () => Readonly<Record<string, number>> = () => ({}),
+    /** How a session launched now is billed (bw-stxq.1, billingMode.ts `classifyBilling`), read at each claim; undefined records nothing. */
+    private readonly billingMode: () => BillingMode | undefined = () => undefined,
   ) {}
+
+  /** The claim's `billing_mode` entry, or nothing when the mode is not known. */
+  private billingEntry(): Record<string, string> {
+    const mode = this.billingMode();
+    return mode === undefined ? {} : { [META_BILLING_MODE]: mode };
+  }
 
   /** Runs the dependency preflight in `worktree` and records an event when it had to repair anything; never throws. */
   private async repairDependencies(id: string, worktree: string): Promise<void> {
@@ -420,6 +430,7 @@ export class Launcher {
       git_worktree_path: workspace.path,
       [META_DISPATCH_SESSION]: sessionId,
       [META_RETRY_COUNT]: '0',
+      ...this.billingEntry(),
     };
     try {
       await this.backend.update(id, { addLabels: [LABEL_RUNNING], status: 'in_progress', metadata });
@@ -508,6 +519,7 @@ export class Launcher {
       git_worktree_path: workspace.path,
       [META_DISPATCH_SESSION]: sessionId,
       [META_RETRY_COUNT]: '0',
+      ...this.billingEntry(),
     };
     try {
       await this.backend.update(id, { addLabels: [LABEL_RUNNING], removeLabels: [LABEL_QUEUED], metadata });

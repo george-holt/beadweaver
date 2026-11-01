@@ -123,11 +123,47 @@ export interface CapacityReading {
   observedAt: string;
   /** The probe's own ephemeral SDK session id (not a dispatched bead's session: the probe is independent of any bead). */
   sessionId: string;
+  /** Per-model weekly windows (bw-stxq.1); absent when the response lists none or does not carry the field. */
+  modelScoped?: ModelScopedWindow[];
+  /** Extra usage (overage) state (bw-stxq.1); absent when the response does not carry it. */
+  extraUsage?: ExtraUsage;
+}
+
+/** One per-model weekly window, e.g. `displayName: 'Fable'`; `utilization`/`resetsAt` are undefined when the server sent null. */
+export interface ModelScopedWindow {
+  displayName: string;
+  utilization: number | undefined;
+  resetsAt: string | undefined;
+}
+
+/**
+ * The plan's extra-usage (overage) state. `usedCredits` and `monthlyLimit` are in minor units of `currency` per the SDK's
+ * comment on a sibling type (cents for USD); the unit and period are documented, not observed on a live response
+ * (docs/design/conventions.md "Extra usage: used_credits").
+ */
+export interface ExtraUsage {
+  isEnabled: boolean;
+  monthlyLimit: number | undefined;
+  usedCredits: number | undefined;
+  utilization: number | undefined;
+  currency: string | undefined;
 }
 
 interface RawCapacityWindow {
   utilization?: number | null;
   resets_at?: string | null;
+}
+
+interface RawModelScoped extends RawCapacityWindow {
+  display_name?: string;
+}
+
+interface RawExtraUsage {
+  is_enabled?: boolean;
+  monthly_limit?: number | null;
+  used_credits?: number | null;
+  utilization?: number | null;
+  currency?: string | null;
 }
 
 /** The shape this build reads from `SDKControlGetUsageResponse`; every field is optional, since the API is explicitly unstable. */
@@ -136,7 +172,37 @@ export interface RawUsageResponse {
   rate_limits?: {
     five_hour?: RawCapacityWindow | null;
     seven_day?: RawCapacityWindow | null;
+    model_scoped?: RawModelScoped[] | null;
+    extra_usage?: RawExtraUsage | null;
   } | null;
+}
+
+const numberOrUndefined = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined);
+
+function toModelScoped(raw: RawModelScoped[] | null | undefined): ModelScopedWindow[] | undefined {
+  if (!Array.isArray(raw)) {
+    return undefined;
+  }
+  return raw
+    .filter((w) => w && typeof w.display_name === 'string')
+    .map((w) => ({
+      displayName: w.display_name as string,
+      utilization: numberOrUndefined(w.utilization),
+      resetsAt: typeof w.resets_at === 'string' ? w.resets_at : undefined,
+    }));
+}
+
+function toExtraUsage(raw: RawExtraUsage | null | undefined): ExtraUsage | undefined {
+  if (!raw || typeof raw.is_enabled !== 'boolean') {
+    return undefined;
+  }
+  return {
+    isEnabled: raw.is_enabled,
+    monthlyLimit: numberOrUndefined(raw.monthly_limit),
+    usedCredits: numberOrUndefined(raw.used_credits),
+    utilization: numberOrUndefined(raw.utilization),
+    currency: typeof raw.currency === 'string' ? raw.currency : undefined,
+  };
 }
 
 function toWindow(raw: RawCapacityWindow | null | undefined): CapacityWindow | undefined {
@@ -155,11 +221,15 @@ export function toCapacityReading(raw: RawUsageResponse | undefined, observedAt:
   if (!raw || raw.rate_limits_available !== true || !raw.rate_limits) {
     return undefined;
   }
+  const modelScoped = toModelScoped(raw.rate_limits.model_scoped);
+  const extraUsage = toExtraUsage(raw.rate_limits.extra_usage);
   return {
     window: toWindow(raw.rate_limits.five_hour),
     week: toWindow(raw.rate_limits.seven_day),
     observedAt,
     sessionId,
+    ...(modelScoped !== undefined ? { modelScoped } : {}),
+    ...(extraUsage !== undefined ? { extraUsage } : {}),
   };
 }
 

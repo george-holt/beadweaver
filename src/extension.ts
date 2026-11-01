@@ -18,6 +18,7 @@ import { installCommands, planInstall } from './dispatch/installCommands';
 import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/actions';
 import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
 import { CapacityStore, liveCapacitySource, makeCapacityQueryOpener } from './dispatch/capacity';
+import { classifyBilling, hasApiKeyHelper } from './dispatch/billingMode';
 import { CAPACITY_HISTORY_FILE, CapacityHistory, capacityHistoryFor, nodeCapacityHistoryFile } from './dispatch/capacityHistory';
 import { capacitySourceFromEnv } from './dispatch/demoCapacity';
 import { resolveClaudeExecutable } from './dispatch/claudeExecutable';
@@ -163,6 +164,18 @@ function currentProjectSettings(): ProjectSettings {
 }
 
 /** `beadweaver.lite.verifyCommands`, migrated once into the per-user project settings file (docs/decisions.md, "Tool and workpiece"). */
+/** Whether the user's or the workspace's Claude Code settings configure `apiKeyHelper` (bw-stxq.1): such a session bills the API. Unreadable files count as no. */
+function claudeSettingsHaveApiKeyHelper(workspace: string | undefined): boolean {
+  const files = [path.join(claudeConfigDir(), 'settings.json'), ...(workspace ? [path.join(workspace, '.claude', 'settings.json'), path.join(workspace, '.claude', 'settings.local.json')] : [])];
+  return files.some((f) => {
+    try {
+      return hasApiKeyHelper(fs.readFileSync(f, 'utf8'));
+    } catch {
+      return false;
+    }
+  });
+}
+
 function verifyCommands(): string[] {
   return gateCommandsOf(validationsOf(currentProjectSettings()));
 }
@@ -567,7 +580,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       if (root) {
         await checkStore(detectStorageProfile(root), execBd);
       }
-    }, events, ensureWorktreeDependencies, () => prefs().pools ?? {}) : undefined);
+    }, events, ensureWorktreeDependencies, () => prefs().pools ?? {}, () =>
+      classifyBilling({ env: process.env, apiKeyHelper: claudeSettingsHaveApiKeyHelper(beadsFolder()?.uri.fsPath), reading: capacityStore.latest() }),
+    ) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.

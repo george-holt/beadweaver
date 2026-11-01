@@ -953,3 +953,46 @@ suite('PRESENTATION.blocked label (AC6): the agent-blocked row is not labelled "
     assert.notStrictEqual(PRESENTATION.blocked.label, 'Blocked');
   });
 });
+
+suite('needsYouNodes: a session billed differently from the probe (bw-stxq.1 AC4)', () => {
+  const probe = (isEnabled: boolean): CapacityReading => READING({ extraUsage: { isEnabled, monthlyLimit: undefined, usedCredits: undefined, utilization: undefined, currency: undefined } });
+  const withMode = (mode: string | undefined, capacity: CapacityReading | undefined) =>
+    deriveDispatch(
+      {
+        issues: syntheticIssues().map((i) => (i.id === 'bw-run' && mode !== undefined ? { ...i, metadata: { ...i.metadata, billing_mode: mode } } : i)),
+        liveSessions: LIVE_SESSIONS,
+        now: NOW,
+        capacity,
+      },
+      PREFS,
+    );
+  const rows = (m: ReturnType<typeof model>) => needsYouNodes(m).flatMap((g) => (g.kind === 'group' && g.needsYouKind === 'billing-mismatch' ? g.children : []));
+
+  test('an API-billed running session on an account with a plan raises exactly one item naming the cause', () => {
+    const m = withMode('api', probe(false));
+    assert.deepStrictEqual(m.needsYou.filter((e) => e.kind === 'billing-mismatch'), [{ id: 'bw-run', kind: 'billing-mismatch' }]);
+    const [row] = rows(m);
+    assert.match(row.description ?? '', /api vs plan/);
+    assert.match(row.tooltip ?? '', /API billing/);
+    assert.strictEqual(row.contextValue, 'needsyou.billing-mismatch');
+    assert.strictEqual(NEEDS_YOU_FIRST_MOVE['billing-mismatch'], 'checkOnIt');
+  });
+
+  test('extra usage switched on since launch names that cause', () => {
+    const [row] = rows(withMode('plan', probe(true)));
+    assert.match(row.tooltip ?? '', /switched on/);
+  });
+
+  test('a session whose mode agrees with the probe raises nothing; neither does one with no mode or no reading', () => {
+    assert.deepStrictEqual(withMode('plan', probe(false)).needsYou.filter((e) => e.kind === 'billing-mismatch'), []);
+    assert.deepStrictEqual(withMode(undefined, probe(false)).needsYou.filter((e) => e.kind === 'billing-mismatch'), []);
+    assert.deepStrictEqual(withMode('api', undefined).needsYou.filter((e) => e.kind === 'billing-mismatch'), []);
+  });
+
+  test('it sits beside the bead\'s own state: the same bead still has its other entries', () => {
+    const m = withMode('api', probe(false));
+    const run = m.items.find((i) => i.id === 'bw-run');
+    assert.ok(run?.billingMismatch);
+    assert.strictEqual(run?.state, 'in-session');
+  });
+});

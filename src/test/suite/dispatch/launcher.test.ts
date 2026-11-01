@@ -1893,3 +1893,31 @@ suite('Launcher: guards and rollbacks pinned by mutation testing (bw-jztx.5)', (
     });
   });
 });
+
+suite('Launcher: billing_mode (bw-stxq.1 AC3)', () => {
+  const launcherWith = (beads: Issue[], mode: () => 'plan' | 'plan+extra' | 'api' | undefined) => {
+    const backend = new FakeBackend(beads);
+    const launcher = new Launcher(backend, new FakeTerminals(), () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', undefined, undefined, undefined, undefined, undefined, undefined, mode);
+    return { backend, launcher };
+  };
+
+  test('a launched session records billing_mode on its bead, read back', async () => {
+    for (const mode of ['plan', 'plan+extra', 'api'] as const) {
+      const { backend, launcher } = launcherWith([bead('bw-a')], () => mode);
+      assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
+      assert.strictEqual((await backend.show('bw-a')).metadata?.billing_mode, mode);
+    }
+  });
+
+  test('an unknown mode records nothing rather than a guess', async () => {
+    const { backend, launcher } = launcherWith([bead('bw-a')], () => undefined);
+    await launcher.launch('bw-a');
+    assert.strictEqual((await backend.show('bw-a')).metadata?.billing_mode, undefined);
+  });
+
+  test('a queued bead started later records the mode at the start', async () => {
+    const { backend, launcher } = launcherWith([bead('bw-a', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_wait_reason: 'sessions' } })], () => 'api');
+    assert.deepStrictEqual(await launcher.startQueued('bw-a'), { started: true });
+    assert.strictEqual((await backend.show('bw-a')).metadata?.billing_mode, 'api');
+  });
+});

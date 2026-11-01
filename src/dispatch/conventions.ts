@@ -528,6 +528,13 @@ export function poolLabelName(label: string): string | undefined {
  */
 export const META_DISPATCH_USAGE = 'dispatch_usage';
 
+/**
+ * metadata key holding how the bead's session is billed (bw-stxq.1; dispatch/billingMode.ts): `plan`, `plan+extra` or
+ * `api`. Stamped by the launcher, in the claim write, from the environment the session is launched into plus the
+ * latest capacity reading; absent when neither says (no API route in the environment and no reading yet).
+ */
+export const META_BILLING_MODE = 'billing_mode';
+
 /** The `main` sha a bead was `dispatch-parked` against (bw-eptd.9): main's own tests were already failing the
  * same way, so parking is this sha's doing, not the bead's. Set when `LABEL_PARKED` is added; stale once the
  * bead leaves it (readers key off the label, not this metadata's absence). */

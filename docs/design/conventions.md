@@ -218,7 +218,17 @@ only when it is stuck or a decision is theirs
   input/output/cache tokens, and a per-model breakdown. Written best-effort at session end from the last
   `cost-state` line in the session's own transcript ([sessionOutput.ts](../../src/views/sessionOutput.ts)
   `transcriptPath`); absent when the transcript has none yet, and a missing or unreadable transcript never
-  fails the session end. `dispatch_backend` — which backend (`lite`/`gasCity`) launched this bead
+  fails the session end. `billing_mode` — how the session is billed (bw-stxq.1,
+  [billingMode.ts](../../src/dispatch/billingMode.ts)): `plan`, `plan+extra` or `api`. Stamped in the launch
+  claim write (and a queued bead's start) from the environment the session is launched into
+  (`ANTHROPIC_API_KEY`, `apiKeyHelper`, `CLAUDE_CODE_USE_BEDROCK`/`VERTEX`/`FOUNDRY` → `api`; the environment wins,
+  since a key overrides the plan) and otherwise the latest capacity reading (`extra_usage.is_enabled` →
+  `plan+extra`, else `plan`); absent when neither says. It must be recorded at launch: `apiKeySource` is not
+  written to transcripts (checked 2026-10-31), so it cannot be read back. A running session whose recorded mode
+  differs from the probe now is a Needs You *Billed differently* row (`billing-mismatch`, one per bead, beside its
+  own state). Limit: the probe runs in the extension host's environment, so a key present only in the terminal's
+  shell profile is invisible to both. See [Extra usage: `used_credits`](#extra-usage-used_credits-bw-stxq1).
+  `dispatch_backend` — which backend (`lite`/`gasCity`) launched this bead
   ([backendSelection.ts](../../src/backend/backendSelection.ts)); stamped once, at launch, from
   `beadweaver.backend` as it read then — never rewritten by a later setting change, so the bead finishes on
   the backend it started with (see "Backend choice" above). `dx_rating`/`dx_note` — the human's experience
@@ -1246,6 +1256,24 @@ per field that has a value (Human interactions always shown); the metadata keys 
 Metadata table so the same number is never shown twice under two different labels. This is the per-bead row of
 the outcome log `docs/drafts/merge-gate-narrowing.md` (sections 2 and 7) argues for, and the input the sling
 preview's estimate will read from *(not built)*.
+
+## Extra usage: `used_credits` (bw-stxq.1)
+
+The capacity reading carries the plan's extra-usage state ([capacity.ts](../../src/dispatch/capacity.ts)
+`ExtraUsage`, from `rate_limits.extra_usage` of the SDK's `/usage` response) and the per-model weekly windows
+(`modelScoped`, `rate_limits.model_scoped`); both are absent when the response does not carry them.
+
+- **Unit of `used_credits` and `monthly_limit`: minor units of `currency`** (cents for USD), per the SDK's own comment on
+  the sibling `extra_usage` type, `node_modules/@anthropic-ai/claude-agent-sdk/sdk.d.ts:6296` ("Amounts are in minor
+  units of `currency` (cents for USD)"). `utilization` is a percentage of `monthly_limit`. **Not confirmed on a live
+  response:** no real `extra_usage` payload with a non-zero `used_credits` has been captured in this repo, so a
+  figure shown from it must not be presented as verified dollars until one is.
+- **Period: the billing period, named monthly by `monthly_limit`** (same comment: "for the billing period"). Unknown:
+  whether it resets on the calendar month or on the account's billing-cycle day, and whether `used_credits` counts
+  only this machine's sessions (the response is account-wide, so it should not).
+
+Until a live payload settles these, the dollar figures in the cockpit that read `used_credits` must say "per the SDK
+documentation" or stay off screen.
 
 ## Cost explanation (bw-uzkw.3)
 
