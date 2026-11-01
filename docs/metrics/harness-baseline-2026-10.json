@@ -1,0 +1,201 @@
+{
+  "source": "~/AppData/Local/Temp/claude/C--Users-Georg-source-beadweaver--beads-worktrees-bw-hnsm/7a5e1753-7967-417e-b883-5e09b4bd5785/scratchpad/issues.jsonl",
+  "maxSessionsChange": "2026-10-20",
+  "beads": 1290,
+  "window": {
+    "first": "2026-10-21T00:35:08.484Z",
+    "last": "2026-11-01T07:44:58.283Z"
+  },
+  "sessions": {
+    "total": 607,
+    "unterminated": 7,
+    "bySource": {
+      "dispatcher": 553,
+      "manual": 54
+    },
+    "byClosedBy": {
+      "next-start": 139,
+      "ended": 454,
+      "state": 14
+    },
+    "maxRunning": 12
+  },
+  "bands": [
+    {
+      "band": "1-4",
+      "sessionsStarted": 277,
+      "sessionHours": 301.11,
+      "stallOrFailureRate": 0.25,
+      "verifySamples": 262,
+      "medianVerifySeconds": 67.61,
+      "readySamples": 464,
+      "medianReadyToMergedHours": 0.25,
+      "merged": 156,
+      "costSamples": 64,
+      "costPerMerged": 5.49,
+      "mergedPerSessionHour": 0.52
+    },
+    {
+      "band": "5-8",
+      "sessionsStarted": 306,
+      "sessionHours": 664.64,
+      "stallOrFailureRate": 0.3,
+      "verifySamples": 94,
+      "medianVerifySeconds": 88,
+      "readySamples": 95,
+      "medianReadyToMergedHours": 0.14,
+      "merged": 132,
+      "costSamples": 42,
+      "costPerMerged": 2.56,
+      "mergedPerSessionHour": 0.2
+    },
+    {
+      "band": "9-12",
+      "sessionsStarted": 24,
+      "sessionHours": 26.99,
+      "stallOrFailureRate": 0.29,
+      "verifySamples": 3,
+      "medianVerifySeconds": 70.38,
+      "readySamples": 4,
+      "medianReadyToMergedHours": 0.04,
+      "merged": 8,
+      "costSamples": 5,
+      "costPerMerged": 2.52,
+      "mergedPerSessionHour": 0.3
+    },
+    {
+      "band": "13+",
+      "sessionsStarted": 0,
+      "sessionHours": 0,
+      "stallOrFailureRate": null,
+      "verifySamples": 0,
+      "medianVerifySeconds": null,
+      "readySamples": 0,
+      "medianReadyToMergedHours": null,
+      "merged": 0,
+      "costSamples": 0,
+      "costPerMerged": null,
+      "mergedPerSessionHour": null
+    }
+  ],
+  "weekly": [
+    {
+      "week": "2026-W40",
+      "merged": 1,
+      "conflicts": 0,
+      "conflictsPerMerge": 0,
+      "costSamples": 0,
+      "costPerMerged": null,
+      "maxSessionsChange": false,
+      "humanTouches": 0,
+      "touchesPerLanded": 0
+    },
+    {
+      "week": "2026-W41",
+      "merged": 24,
+      "conflicts": 0,
+      "conflictsPerMerge": 0,
+      "costSamples": 0,
+      "costPerMerged": null,
+      "maxSessionsChange": false,
+      "humanTouches": 7,
+      "touchesPerLanded": 0.29
+    },
+    {
+      "week": "2026-W42",
+      "merged": 199,
+      "conflicts": 0,
+      "conflictsPerMerge": 0,
+      "costSamples": 137,
+      "costPerMerged": 5.35,
+      "maxSessionsChange": false,
+      "humanTouches": 551,
+      "touchesPerLanded": 2.77
+    },
+    {
+      "week": "2026-W43",
+      "merged": 232,
+      "conflicts": 7,
+      "conflictsPerMerge": 0.03,
+      "costSamples": 152,
+      "costPerMerged": 4.94,
+      "maxSessionsChange": true,
+      "humanTouches": 309,
+      "touchesPerLanded": 1.33
+    },
+    {
+      "week": "2026-W44",
+      "merged": 143,
+      "conflicts": 24,
+      "conflictsPerMerge": 0.17,
+      "costSamples": 29,
+      "costPerMerged": 3.89,
+      "maxSessionsChange": false,
+      "humanTouches": 328,
+      "touchesPerLanded": 2.29
+    }
+  ],
+  "conflictFiles": [
+    {
+      "file": "docs/design/dispatch-views.md",
+      "count": 4
+    },
+    {
+      "file": "src/extension.ts",
+      "count": 4
+    },
+    {
+      "file": "src/dispatch/model/dispatch.ts",
+      "count": 3
+    },
+    {
+      "file": "src/views/decisionHtml.ts",
+      "count": 3
+    },
+    {
+      "file": "package.json",
+      "count": 2
+    },
+    {
+      "file": "src/test/suite/views/beadContext.test.ts",
+      "count": 2
+    },
+    {
+      "file": "src/test/suite/views/dependencyLayout.test.ts",
+      "count": 2
+    },
+    {
+      "file": "src/test/suite/views/dispatchTreeModel.test.ts",
+      "count": 2
+    },
+    {
+      "file": "src/views/actionCatalogue.ts",
+      "count": 2
+    },
+    {
+      "file": "src/views/decisionPanel.ts",
+      "count": 2
+    }
+  ],
+  "humanTouchVerbs": {
+    "relaunch": 32,
+    "show-session": 87,
+    "merge-review": 512,
+    "talk": 46,
+    "take-over": 145,
+    "hand-back": 118,
+    "confirm-already-merged": 7,
+    "connect": 38,
+    "verify-now": 4,
+    "decision-pick": 3,
+    "reject": 12,
+    "hold": 4,
+    "merge": 75,
+    "answer": 76,
+    "set-aside": 30,
+    "stop": 2,
+    "start-session": 2,
+    "send-back": 1,
+    "confirm-merged-unverified": 1
+  }
+}
