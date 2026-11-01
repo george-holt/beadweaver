@@ -34,6 +34,7 @@ const { execFileSync } = require('child_process');
 const { showBead, ownerFromEnv } = require('./lib/bd-common');
 const { parseWorkspaceEntries, resolveIntegrationBranch, getRepoRoot, isAncestorStrict } = require('./lib/git-workspace');
 
+/** @returns {never} */
 function fail(msg) {
   process.stderr.write(msg + '\n');
   process.exit(1);

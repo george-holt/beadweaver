@@ -496,6 +496,7 @@ function canonicalizeFsPath(rawPath, keepCase = false) {
     .join('');
 
   let resolved = path.resolve(p);
+  /** @type {string | null} */
   let dir = resolved;
   for (;;) {
     if (fs.existsSync(dir)) break;
@@ -739,9 +740,7 @@ function sedScriptWriteFiles(args) {
 }
 
 function programName(word) {
-  return String(word || '')
-    .split(/[\\/]/)
-    .pop()
+  return /** @type {string} */ (String(word || '').split(/[\\/]/).pop())
     .toLowerCase()
     .replace(/\.(exe|cmd|bat)$/, '');
 }

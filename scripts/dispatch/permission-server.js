@@ -39,7 +39,7 @@ function attempt(pipe, req, onConnect) {
         }
       }
     });
-    sock.on('error', (e) => finish({ gone: e.code || e.message }));
+    sock.on('error', (e) => finish({ gone: /** @type {NodeJS.ErrnoException} */ (e).code || e.message }));
     sock.on('close', () => finish({ gone: 'closed without an answer' }));
   });
 }

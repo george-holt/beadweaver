@@ -33,6 +33,7 @@ const { KEYS, HANDOFF_AT, branchErrors, inspectBranch, metadataArgs, validateHan
 
 const SESSION_KEY = 'claude_session_id';
 
+/** @returns {never} */
 function fail(msg) {
   process.stderr.write(msg + '\n');
   process.exit(1);

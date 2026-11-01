@@ -36,7 +36,7 @@ function listDoltProcesses() {
     return out.split(/\r?\n/).filter(Boolean).map((l) => ({ pid: Number(l.split('\t')[0]), commandLine: l.split('\t').slice(1).join('\t') }));
   }
   const out = execFileSync('ps', ['-eo', 'pid=,args='], { encoding: 'utf8' });
-  return out.split('\n').map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).filter((m) => m && /\bdolt\b/.test(m[2]) && m[2].includes('sql-server')).map((m) => ({ pid: Number(m[1]), commandLine: m[2] }));
+  return out.split('\n').map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).flatMap((m) => (m && /\bdolt\b/.test(m[2]) && m[2].includes('sql-server') ? [m] : [])).map((m) => ({ pid: Number(m[1]), commandLine: m[2] }));
 }
 
 /** The `--config <path>` a dolt command line names, or undefined. Paths may be quoted and contain spaces. */
@@ -64,7 +64,7 @@ function mainCheckout(cwd) {
 }
 
 /**
- * @param {{repo: string, dryRun?: boolean, list?: () => {pid:number,commandLine:string}[], kill?: (pid:number) => void, log?: (s:string) => void}} o
+ * @param {{repo: string, dryRun?: boolean, alive?: (pid:number) => boolean, list?: () => {pid:number,commandLine:string}[], kill?: (pid:number) => void, log?: (s:string) => void}} o
  * @returns {{worktree: string, stopped: number[], removed: string[], redirect: boolean, failed: string[]}[]}
  */
 function repair({ repo, dryRun = false, list = listDoltProcesses, kill = (pid) => process.kill(pid), alive = isAlive, log = () => {} }) {
@@ -77,6 +77,7 @@ function repair({ repo, dryRun = false, list = listDoltProcesses, kill = (pid) =
   const procs = list();
   return dirs.map((wt) => {
     const beads = path.join(wt, '.beads');
+    /** @type {{worktree: string, stopped: number[], removed: string[], redirect: boolean, failed: string[]}} */
     const out = { worktree: wt, stopped: [], removed: [], redirect: false, failed: [] };
     const cfg = path.join(beads, 'dolt-server-config.yaml');
     for (const p of procs) {

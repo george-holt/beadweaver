@@ -47,6 +47,7 @@ const {
   removeWorktree,
 } = require('./lib/git-workspace');
 
+/** @returns {never} */
 function fail(msg) {
   process.stderr.write(msg + '\n');
   process.exit(1);

@@ -611,7 +611,7 @@ function retireWorkspaces(cwd, { execute = false } = {}) {
   );
 
   for (const wt of candidates) {
-    const beadId = wt.branch.slice('bead/'.length);
+    const beadId = /** @type {string} */ (wt.branch).slice('bead/'.length);
     const entry = { beadId, path: wt.path, branch: wt.branch, kind: 'worktree' };
 
     if (isPathInside(wt.path, cwd)) {

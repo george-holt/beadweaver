@@ -49,6 +49,7 @@ const { CONTRACT, HANDOFF_AT, KEYS, branchErrors, inspectBranch, criteriaOf, rev
  * On Windows bd is an npm .cmd shim, which spawn cannot run without a shell, and a shell would
  * mangle free-text metadata values (&, %, quotes). Run the shim's bd.js with node directly.
  */
+/** @returns {[string, string[]]} */
 function bdCommand() {
   if (process.env.BW_HANDOFF_BD) return [process.execPath, [process.env.BW_HANDOFF_BD]];
   if (process.platform !== 'win32') return ['bd', []];

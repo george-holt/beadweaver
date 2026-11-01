@@ -1277,7 +1277,7 @@
     }
   },
   "scripts": {
-    "compile": "tsc -p ./ --noEmit && tsc -p webview && node esbuild.js && node scripts/kit/build-plugin.js",
+    "compile": "tsc -p ./ --noEmit && tsc -p tsconfig.kit.json && tsc -p webview && node esbuild.js && node scripts/kit/build-plugin.js",
     "vscode:prepublish": "npm run compile",
     "vendor:sdk": "node scripts/vendor-sdk/run.js",
     "package": "npm run compile && npm run vendor:sdk && vsce package",

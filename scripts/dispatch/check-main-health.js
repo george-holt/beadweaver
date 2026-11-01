@@ -33,6 +33,7 @@ const META_COMMIT = 'red_main_commit';
 const DEFAULT_CMDS = ['npm run compile', 'npm test'];
 
 function parseArgs(argv) {
+  /** @type {{repo: string, cmds: string[], commit: string | undefined, report: string | undefined}} */
   const out = { repo: process.cwd(), cmds: [], commit: undefined, report: undefined };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -85,7 +86,7 @@ function existingBead(repo, title) {
 /** A fresh bw- id, only where this repo's kit config opts into that convention (bd-create-guard.js's own rule); undefined elsewhere. */
 function conformantId(repo) {
   if (readKitConfig(repo).idFormat !== 'bw') return undefined;
-  const exists = (id) => {
+  const exists = (/** @type {string} */ id) => {
     try {
       runBd(['show', id, '--json'], { cwd: repo });
       return true;

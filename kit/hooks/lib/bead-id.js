@@ -28,6 +28,7 @@ function defaultRandomIndexes() {
  * A fresh top-level id for which exists(id) is false. Throws after
  * maxAttempts collisions rather than lengthening the id silently.
  */
+/** @param {{exists?: (id: string) => boolean, randomIndexes?: () => number[], maxAttempts?: number}} [opts] */
 function generateId({ exists = () => false, randomIndexes = defaultRandomIndexes, maxAttempts = 100 } = {}) {
   for (let i = 0; i < maxAttempts; i++) {
     const id = PREFIX + randomIndexes().map((n) => ALPHABET[n]).join('');
@@ -98,12 +99,12 @@ function createOf(tokens) {
 
 /* One {id, parent} per plain `bd create` in command; id/parent null when absent. */
 function parseCreate(command) {
-  return bdSegments(command).map(createOf).filter(Boolean).map(({ id, parent }) => ({ id, parent }));
+  return bdSegments(command).flatMap((t) => { const c = createOf(t); return c ? [{ id: c.id, parent: c.parent }] : []; });
 }
 
 /* The --type/-t value of each plain `bd create` in command, null when absent. */
 function parseCreateTypes(command) {
-  return bdSegments(command).map(createOf).filter(Boolean).map(({ type }) => type);
+  return bdSegments(command).flatMap((t) => { const c = createOf(t); return c ? [c.type] : []; });
 }
 
 /*
