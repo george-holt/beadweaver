@@ -127,7 +127,10 @@ const STYLE = `
   .check code, .runs code { font-family: var(--vscode-editor-font-family); }
   .decision-ask { font-size: var(--fs-title); font-weight: var(--fw-semibold); margin: 14px 0 8px; }
   .decision-options { list-style: none; padding: 0; margin: 0; }
-  .decision-options button { display: block; width: 100%; text-align: left; margin: 4px 0; }
+  .decision-options button { display: block; position: relative; width: 100%; text-align: left; margin: 4px 0; padding: 6px 28px 6px 12px; border: 1px solid var(--vscode-button-border, var(--vscode-panel-border, var(--vscode-contrastBorder, currentColor))); }
+  .decision-options button:hover { background: var(--vscode-button-secondaryHoverBackground, var(--vscode-button-secondaryBackground)); }
+  .decision-options button:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+  .decision-options button::after { content: "›"; position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-size: var(--fs-title); }
   .decision-options .consequence { display: block; color: var(--vscode-descriptionForeground); }
   .decision-options .rec { margin-left: 6px; }
   .media-path { margin: 0 0 8px; }

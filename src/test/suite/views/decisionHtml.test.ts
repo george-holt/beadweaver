@@ -140,6 +140,14 @@ suite('decisionHtml: the decision (bw-beyk): ask, options with consequences, rec
     assert.deepStrictEqual(buttonTags(html).filter((b) => b.includes('btn-primary')).length, 1, 'Talk stays the one primary button');
   });
 
+  test('bw-xmcn AC1: option buttons have a visible edge (--vscode-button-border with a fallback), a hover and a focus ring', () => {
+    const rule = ruleFor(html, '.decision-options button');
+    assert.match(rule, /border:\s*1px solid var\(--vscode-button-border,\s*var\(--vscode-panel-border[^)]*\)\)/, `edge: ${rule}`);
+    assert.match(ruleFor(html, '.decision-options button:hover'), /background:\s*var\(--vscode-button-secondaryHoverBackground/, 'hover');
+    assert.match(ruleFor(html, '.decision-options button:focus-visible'), /outline:\s*1px solid var\(--vscode-focusBorder\)/, 'focus ring');
+    assert.match(ruleFor(html, '.decision-options button::after'), /content:\s*"›"/, 'trailing chevron');
+  });
+
   test('bw-beyk AC1: the technical detail is inside a collapsed details element', () => {
     const details = /<details class="decision-detail"([^>]*)>([\s\S]*?)<\/details>/.exec(html);
     assert.ok(details, 'a details element');
