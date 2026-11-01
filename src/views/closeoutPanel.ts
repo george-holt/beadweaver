@@ -11,6 +11,8 @@ import * as os from 'os';
 import * as vscode from 'vscode';
 import { CloseoutBundle } from '../closeout/evidence';
 import { CloseoutReasoning } from '../closeout/reason';
+import { createFollowUpBead, editEpicCriterion, OutcomesBackend, reparentChildren } from '../closeout/outcomes';
+import { DeferredCriterion } from '../dispatch/followUp';
 import { renderCloseoutMessage, renderCloseoutPanel } from './closeoutHtml';
 import { MainFiles } from '../dispatch/mainFiles';
 import { checkoutSource, EVIDENCE_PATH_MESSAGES, EvidencePathDeps, EvidenceSource, firstSource, handleEvidencePathMessage, mainSource } from './evidencePaths';
@@ -31,7 +33,15 @@ export interface CloseoutPanelDeps extends Partial<EvidencePathDeps> {
   reasoning?(epicId: string): Promise<CloseoutReasoning | undefined>;
   /** Re-run the reasoners and save the new report (bw-msxj.8); the panel then renders what `reasoning` returns. */
   rerun?(epicId: string): Promise<void>;
+  /** The store the outcomes write to (bw-msxj.10); absent: the outcome messages answer "no store is wired". */
+  outcomes?: OutcomesBackend;
+  /** Asks the human to confirm one write, naming it; every outcome runs only on `true` (bw-msxj.10). */
+  confirm?(question: string): Promise<boolean>;
+  /** Repo-relative path of the epic's newest saved report, for the follow-up's pointer. */
+  reportPath?(epicId: string): Promise<string | undefined>;
 }
+
+const confirmWithVscode = async (question: string): Promise<boolean> => (await vscode.window.showWarningMessage(question, { modal: true }, 'Yes')) === 'Yes';
 
 const reportWithVscode = (message: string): void =>
   void (message.startsWith('Not ') ? vscode.window.showWarningMessage(message) : vscode.window.showInformationMessage(message));
@@ -130,11 +140,58 @@ export class CloseoutPanel {
     await this.rendered;
   }
 
+  /** Outcome actions (bw-msxj.10): ask the human, write only on a yes, read back, then re-render to show the result. */
+  private async outcome(m: { type: string; n?: unknown; text?: unknown; childIds?: unknown; toEpicId?: unknown; reason?: unknown; criteria?: unknown }): Promise<void> {
+    const report = this.deps.report ?? reportWithVscode;
+    const backend = this.deps.outcomes;
+    if (!backend) {
+      report('Not done: no store is wired to this panel.');
+      return;
+    }
+    const ask = this.deps.confirm ?? confirmWithVscode;
+    try {
+      let done: string;
+      if (m.type === 'editCriterion') {
+        const n = Number(m.n);
+        const text = String(m.text ?? '');
+        const confirm = await ask(`Reword criterion ${n} of ${this.epicId} to: ${text}`);
+        await editEpicCriterion(backend, { epicId: this.epicId, n, text, confirm });
+        done = `Reworded criterion ${n} of ${this.epicId}.`;
+      } else if (m.type === 'reparent') {
+        const childIds = Array.isArray(m.childIds) ? m.childIds.map(String) : [];
+        const toEpicId = String(m.toEpicId ?? '');
+        const confirm = await ask(`Move ${childIds.join(', ')} under ${toEpicId}?`);
+        const r = await reparentChildren(backend, { childIds, toEpicId, confirm });
+        done = `Moved ${r.moved.join(', ')} under ${toEpicId}.`;
+      } else {
+        const reason = String(m.reason ?? '');
+        const reportPath = await this.deps.reportPath?.(this.epicId);
+        if (!reportPath) {
+          report('Not done: this epic has no saved close-out report to point the follow-up at.');
+          return;
+        }
+        const criteria = Array.isArray(m.criteria) ? (m.criteria as DeferredCriterion[]) : [];
+        const confirm = await ask(`File a follow-up under ${this.epicId}: ${reason}`);
+        const r = await createFollowUpBead(backend, { epicId: this.epicId, reportPath, reason, criteria, confirm });
+        done = `Filed ${r.id} under ${this.epicId}.`;
+      }
+      report(done);
+      this.rendered = this.render();
+      await this.rendered;
+    } catch (e) {
+      report(`${e instanceof Error ? e.message : String(e)}`.replace(/^(?!Not )/, 'Not done: '));
+    }
+  }
+
   /** Public for tests: a webview page cannot be driven from the extension host (same as `DecisionPanel`). */
   async handleMessage(message: unknown): Promise<void> {
     const m = message as { type?: unknown; path?: unknown; line?: unknown } | undefined;
     if (m?.type === 'rerun') {
       await this.rerun();
+      return;
+    }
+    if (m?.type === 'editCriterion' || m?.type === 'reparent' || m?.type === 'followUp') {
+      await this.outcome(m as { type: string });
       return;
     }
     if (!m || !EVIDENCE_PATH_MESSAGES.has(m.type)) {

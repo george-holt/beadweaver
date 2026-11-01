@@ -205,6 +205,49 @@ function fixtureReasoning(): CloseoutReasoning {
   };
 }
 
+suite('closeout outcomes panel (bw-msxj.10)', () => {
+  test('an outcome message asks the human; a no writes nothing, a yes writes and re-renders', async () => {
+    const reports: string[] = [];
+    const writes: string[] = [];
+    let ac = '1. first\n2. second';
+    const outcomes = {
+      show: async () => ({ id: 'fx-out', title: 't', status: 'open', priority: 2, issueType: 'epic', acceptanceCriteria: ac, dependencies: [] }),
+      updateText: async (_id: string, _f: string, v: string) => {
+        writes.push(v);
+        ac = v;
+      },
+      setParent: async () => undefined,
+      create: async () => {
+        throw new Error('unused');
+      },
+    };
+    let answer = false;
+    let gathers = 0;
+    const p = CloseoutPanel.show('fx-out', {
+      gather: async () => {
+        gathers++;
+        return fixtureBundle();
+      },
+      report: (m) => reports.push(m),
+      outcomes,
+      confirm: async () => answer,
+    });
+    try {
+      await p.rendered;
+      await p.handleMessage({ type: 'editCriterion', n: 2, text: 'second, reworded' });
+      assert.deepStrictEqual(writes, [], 'no write without a yes');
+      assert.ok(reports.some((m) => m.startsWith('Not done')));
+      answer = true;
+      const before = gathers;
+      await p.handleMessage({ type: 'editCriterion', n: 2, text: 'second, reworded' });
+      assert.deepStrictEqual(writes, ['1. first\n2. second, reworded']);
+      assert.ok(gathers > before, 'the panel re-gathered to show the outcome');
+    } finally {
+      p.panel.dispose();
+    }
+  });
+});
+
 suite('closeout panel verdict (bw-msxj.8)', () => {
   test('each AC renders both cases, the verdict and its inline evidence; images use the webview URI', () => {
     const html = renderCloseoutPanel(fixtureBundle(), {
