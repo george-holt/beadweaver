@@ -633,6 +633,29 @@ The technique earned its place in bw-yyqq: 1,984 combinations in 7 ms, where a S
   store, bd 1.3.1 ignores `-C <sandbox>` and reads the live store, so every guard sees "no such bead" and allows; `test-close-guard.js` then reports
   9/21 scenarios passing. Run them from a temp directory (`cd $TEMP && node <repo>/kit/test/...`) when working in a bead worktree.
 
+## General-purpose static analysis: measured, not adopted (bw-uvdx, 2026-11-01)
+
+There is no ESLint, knip or hosted analyzer in this repo; `tsc --strict` over `src/` plus the purpose-built lints above
+(assertions, CSS tokens, import boundaries) are the static checks. A one-off spike ran each candidate against `origin/main`
+(33bc4c47), with deps installed (a run without `node_modules` makes every type `any` and silently reports nothing):
+
+| Candidate | Production findings | Triage |
+|---|---|---|
+| typescript-eslint, type-aware: `no-floating-promises` (with `checkThenables`, which VS Code's `Thenable` API needs), `no-misused-promises`, `await-thenable`, `switch-exhaustiveness-check` | 0 floating/misused promises; 1 `await-thenable` (`Promise.all` over sync values, `src/views/dependencyLayout.ts:213`, harmless); 0 non-exhaustive switches once a `default` counts | Nothing real. `src/` already discards 113 promises explicitly with `void` |
+| `no-unnecessary-condition` | 62 (211 more in tests) | Noise: the flagged checks are correct guards on index access and external data, flagged only because the compiler cannot see the `undefined` |
+| `noUncheckedIndexedAccess` | 281 errors (1,306 in tests) | Noise: every sampled site already has a length or regex guard |
+| `checkJs` (non-strict) over `kit/` + `scripts/` | 510 errors, 225 in `scripts/demo` | JSDoc drift and inference artifacts; no runtime bug found. `kit/hooks/*.js` + `merge-gate.js`: 4. Strict mode there: 1,322, nearly all implicit `any` |
+| knip | 40 "unused" files, 3 "unused" devDeps, 112 exports | Noise: the files are demo/spike entries loaded by path; the deps are used outside import graphs; the exports are used inside their own file |
+
+No bead in the store records a bug of these classes (unhandled rejection, floating promise, `TypeError`, dead code).
+
+### Why
+
+Adopting one costs a dependency, a config to keep honest, and suppressions for noise, against a defect class with no recorded
+instances. The one cheap candidate is `checkJs` on the kit hooks, since they are the trust base and the change adds no dependency
+(filed separately). Revisit if a shipped bug turns out to be a floating promise or a type error in a `.js` script. Then adopt the
+single rule that would have caught it, at zero baseline, not a preset.
+
 ## Sealed-off test environment
 
 `npm test` and `npm run test:scripts` run inside an environment built by [scripts/test-env.js](../scripts/test-env.js)
