@@ -126,4 +126,13 @@ suite('a fresh handoff is verified whatever the label: the reconciler drives it 
       }
     });
   }
+
+  test('AC3 (bw-dzgy): once verified, the same bead is not verified again on later passes with no new handoff', async () => {
+    const { backend, verified, reconciler } = harness(structuredClone(CASES[0].issue));
+    await reconciler.check();
+    await reconciler.check();
+    await reconciler.check();
+    assert.deepStrictEqual(verified, [CASES[0].issue.id], 'a bead with no new handoff was verified again');
+    assert.deepStrictEqual(((await backend.show(CASES[0].issue.id)).labels ?? []).filter(isDispatchLabel), ['dispatch-needs-merge']);
+  });
 });

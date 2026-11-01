@@ -221,6 +221,35 @@ suite('gitQueueGit.removeWorktree keeps gitignored demo output (bw-vybd)', () =>
     assert.strictEqual(read(dir, 'docs/demos/film/take-1/same.from-wt.srt'), undefined, 'an identical file is not duplicated');
   });
 
+  test("AC2 (bw-dzgy): removing a worktree whose node_modules is a junction into main's leaves main's node_modules intact", async () => {
+    const mainModules = path.join(dir, 'node_modules');
+    write(dir, 'node_modules/dep/index.js', 'keep');
+    write(dir, 'node_modules/.package-lock.json', '{}');
+    fs.appendFileSync(path.join(dir, '.git', 'info', 'exclude'), 'node_modules\n.vscode-test\n');
+    fs.symlinkSync(mainModules, path.join(wt, 'node_modules'), 'junction'); // what ensureWorktreeDependencies links (bw-esxq)
+    const cache = path.join(dir, '.vscode-test');
+    write(dir, '.vscode-test/vscode/Code.exe', 'keep');
+    fs.symlinkSync(cache, path.join(wt, '.vscode-test'), 'junction');
+    assert.strictEqual(await gitQueueGit(dir).worktreeDirty(wt), false, 'ignored links read clean, which is why removal proceeds');
+
+    await gitQueueGit(dir).removeWorktree(wt);
+
+    assert.ok(!fs.existsSync(wt), 'the worktree is removed');
+    assert.strictEqual(read(dir, 'node_modules/dep/index.js'), 'keep', "main's node_modules was emptied through the junction");
+    assert.strictEqual(read(dir, 'node_modules/.package-lock.json'), '{}');
+    assert.strictEqual(read(dir, '.vscode-test/vscode/Code.exe'), 'keep');
+  });
+
+  test('a leftover worktree directory git no longer owns has its links unlinked before the recursive remove (bw-dzgy)', async () => {
+    write(dir, 'node_modules/dep/index.js', 'keep');
+    fs.appendFileSync(path.join(dir, '.git', 'info', 'exclude'), 'node_modules\n');
+    fs.symlinkSync(path.join(dir, 'node_modules'), path.join(wt, 'node_modules'), 'junction');
+    fs.rmSync(path.join(wt, '.git')); // not a worktree git can remove any more: only the recursive remove is left
+    await gitQueueGit(dir).removeWorktree(wt);
+    assert.ok(!fs.existsSync(wt));
+    assert.strictEqual(read(dir, 'node_modules/dep/index.js'), 'keep');
+  });
+
   test('gitignored files outside docs/demos/ are not carried over', async () => {
     write(wt, 'build/out.js', 'built');
     await gitQueueGit(dir).removeWorktree(wt);

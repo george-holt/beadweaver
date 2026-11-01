@@ -20,7 +20,7 @@ import { localHolds, originTip, reaches } from './branchPush';
 import { LandResult, OriginBranchState, QueueGit, RebaseResult } from './mergeQueue';
 import { MergeGit } from './mergeWatcher';
 import { withoutAsar } from './noAsarFs';
-import { dependencyDir, REBASE_IDENTITY, runCommand, verifyLogDir } from './verifyWorkspace';
+import { dependencyDir, REBASE_IDENTITY, runCommand, unlinkCheckoutLinks, verifyLogDir } from './verifyWorkspace';
 
 interface GitResult {
   code: number;
@@ -373,6 +373,11 @@ export function gitQueueGit(
     async removeWorktree(dir) {
       if (await exists(path.join(dir, '.git'))) {
         await keepIgnoredDemoOutput(dir);
+      }
+      // bw-dzgy: a bead worktree's node_modules is a junction into the main checkout (bw-esxq); `git worktree remove
+      // --force` and the recursive remove below can follow it and empty the main checkout's. Unlink the links first.
+      await unlinkCheckoutLinks(dir);
+      if (await exists(path.join(dir, '.git'))) {
         await must(repo, ['worktree', 'remove', '--force', dir]);
       }
       if (await exists(dir)) {
@@ -554,6 +559,7 @@ export function gitRevertGit(repo: string, mainRef = 'main'): RevertGit {
 async function gitStaging(repo: string, tmpDir: string, base: string): Promise<BatchStaging> {
   const dir = await fs.mkdtemp(path.join(tmpDir, 'bw-batch-'));
   const dispose = async (): Promise<void> => {
+    await unlinkCheckoutLinks(dir); // a run() cut short leaves its junction; never let removal follow it (bw-dzgy)
     await run(repo, ['worktree', 'remove', '--force', dir]);
     await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
     await run(repo, ['worktree', 'prune']);

@@ -71,7 +71,7 @@ export function runLogEnv(tag: RunTag | undefined): Record<string, string> {
 const DEFAULT_STALE_REMOVAL_TIMEOUT_MS = 5 * 1000;
 
 async function defaultRemoveDir(dir: string): Promise<void> {
-  await fs.rmdir(path.join(dir, 'node_modules')).catch(() => undefined); // a junction; fails harmlessly on a real directory
+  await unlinkCheckoutLinks(dir);
   await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
 }
 
@@ -92,12 +92,59 @@ function finishesWithin(work: Promise<void>, ms: number): Promise<boolean> {
   });
 }
 
-/** A `bw-verify-*` checkout older than this was left by a host that died mid-verify (bw-wcph). */
-const STALE_CHECKOUT_MS = 24 * 60 * 60 * 1000;
+/**
+ * A `bw-verify-*` checkout with no owner marker (one an older build made) is left alone this long, then treated as
+ * left by a host that died mid-verify (bw-wcph). A checkout that has a marker is judged by its owner instead
+ * (bw-dzgy): the day-long wait let about 70 checkouts (22 GB) pile up.
+ */
+const UNOWNED_CHECKOUT_MS = 60 * 60 * 1000;
+
+/** The checkouts this process is verifying in right now: owned by definition, whatever the marker says. */
+const liveCheckouts = new Set<string>();
+
+/** `<checkout>.owner` beside the checkout, not inside it: the checkout is a git worktree and the checks run in it. */
+const ownerFileOf = (dir: string): string => `${dir}.owner`;
+
+const sameDir = (a: string, b: string): boolean => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+
+function pidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM'; // exists, just not ours to signal
+  }
+}
+
+/** Whether a live verify owns `dir`: this process is in it, or another process that is still running wrote its marker. */
+async function ownedByLiveVerify(dir: string): Promise<boolean> {
+  if ([...liveCheckouts].some((d) => sameDir(d, dir))) {
+    return true;
+  }
+  try {
+    const owner = JSON.parse(await fs.readFile(ownerFileOf(dir), 'utf8')) as { pid?: unknown };
+    return typeof owner.pid === 'number' && owner.pid !== process.pid && pidAlive(owner.pid);
+  } catch {
+    return false;
+  }
+}
 
 /**
- * Removes `bw-verify-*` directories in `tmpDir` untouched for a day: a reload or crash mid-verify never reaches
- * `dispose`. Best effort and per entry; links are unlinked, never followed (bw-ncrj), and git's record is pruned.
+ * Removes the links a checkout keeps into the main checkout (`node_modules`, `.vscode-test`), the links only: `git
+ * worktree remove --force` and a recursive remove can follow a junction and empty its target, which is what left the
+ * main checkout's `node_modules` empty (bw-dzgy; the kit's own retire path guards the same case, bw-ncrj).
+ */
+export async function unlinkCheckoutLinks(dir: string): Promise<void> {
+  for (const name of ['node_modules', '.vscode-test']) {
+    await unlinkIfLink(path.join(dir, name)).catch(() => false);
+  }
+}
+
+/**
+ * Removes `bw-verify-*` directories in `tmpDir` that no live verify owns: a reload or crash mid-verify never reaches
+ * `dispose`. A directory is kept while the process that marked it is running (or this one is verifying in it); one
+ * whose owner is gone goes at once, empty leftovers included, and one with no marker once it is an hour old. Best
+ * effort and per entry; links are unlinked, never followed (bw-ncrj), and git's record is pruned.
  */
 async function removeStaleCheckouts(
   tmpDir: string,
@@ -114,12 +161,26 @@ async function removeStaleCheckouts(
   }
   for (const name of names) {
     const dir = path.join(tmpDir, name);
+    if (name.endsWith('.owner')) {
+      // A marker whose checkout is gone (its removal finished, the marker's did not).
+      if (!(await fs.stat(dir.slice(0, -'.owner'.length)).then(() => true, () => false))) {
+        await fs.rm(dir, { force: true }).catch(() => undefined);
+      }
+      continue;
+    }
     // A locked directory can stall stat or removal indefinitely (bw-wdcn): bound the whole entry, skip, report, move on.
     const finished = await finishesWithin(
       (async () => {
         const st = await fs.stat(dir);
-        if (st.isDirectory() && Date.now() - st.mtimeMs >= STALE_CHECKOUT_MS) {
+        if (!st.isDirectory() || (await ownedByLiveVerify(dir))) {
+          return;
+        }
+        const hasOwner = await fs.stat(ownerFileOf(dir)).then(() => true, () => false);
+        if (hasOwner || Date.now() - st.mtimeMs >= UNOWNED_CHECKOUT_MS) {
           await removeDir(dir);
+          if (!(await fs.stat(dir).then(() => true, () => false))) {
+            await fs.rm(ownerFileOf(dir), { force: true });
+          }
         }
       })(),
       timeoutMs,
@@ -565,7 +626,6 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
   const tmpDir = options.tmpDir ?? os.tmpdir();
   const runEnv = runLogEnv(options.runTag ?? (options.beadId ? { source: 'verify', beads: [options.beadId] } : undefined));
   let checkout: string | undefined;
-  let linked = false;
   let prepared: Promise<Prepared> | undefined;
   let depsRepair: { ok: boolean; detail: string } | undefined;
   let logFile: string | undefined;
@@ -599,6 +659,8 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
     await removeStaleCheckouts(tmpDir, worktree, options);
     const dir = await fs.mkdtemp(path.join(tmpDir, 'bw-verify-'));
     checkout = dir; // set before anything can fail so dispose always sees it
+    liveCheckouts.add(dir);
+    await fs.writeFile(ownerFileOf(dir), JSON.stringify({ pid: process.pid, at: new Date().toISOString() })).catch(() => undefined);
     await git(worktree, ['worktree', 'add', '--detach', dir, head]);
     // Rebase onto origin's freshly fetched tip, not local `mainRef` directly: local main can lag behind origin
     // (a push already landed there but the local fast-forward afterward was refused, bw-vwgq.1), and a refinery
@@ -633,7 +695,6 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
     if (source !== undefined) {
       try {
         await fs.symlink(source, path.join(dir, 'node_modules'), 'junction');
-        linked = true;
       } catch {
         // could not link: the commands must provide what they need
       }
@@ -684,17 +745,21 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       if (dir === undefined) {
         return;
       }
-      if (linked) {
-        linked = false;
-        // unlink only the junction: removing it recursively could delete the real node_modules
-        await fs.rmdir(path.join(dir, 'node_modules')).catch(() => fs.unlink(path.join(dir, 'node_modules')).catch(() => {}));
-      }
+      // unlink only the junctions: removing them recursively could delete the real node_modules
+      await unlinkCheckoutLinks(dir);
       try {
         await exec('git', ['worktree', 'remove', '--force', dir], worktree);
       } finally {
         // whatever git did (or could not), the directory goes and git's record of it is pruned
         await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+        // An empty directory can outlive the removal (a handle or cwd inside it): try the directory itself once more.
+        await fs.rmdir(dir).catch(() => undefined);
         await exec('git', ['worktree', 'prune'], worktree).catch(() => undefined);
+        liveCheckouts.delete(dir);
+        // The marker stays while the directory does: the next sweep sees no live owner and removes both.
+        if (!(await fs.stat(dir).then(() => true, () => false))) {
+          await fs.rm(ownerFileOf(dir), { force: true }).catch(() => undefined);
+        }
       }
     },
 

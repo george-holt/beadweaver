@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { execFileSync } from 'child_process';
+import { execFileSync, spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -416,6 +416,74 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
       await ws.dispose!();
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('AC1 (bw-dzgy): a checkout no live verify owns goes at the next verify, however young; one a live process or this one owns stays', async () => {
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-verifyws-tmp-'));
+    try {
+      const gone = spawnSync(process.execPath, ['-e', '0']); // a process that has exited: its pid is no owner
+      assert.strictEqual(gone.status, 0);
+      const mark = (name: string, pid: number, mkdir = true): string => {
+        const d = path.join(tmpRoot, name);
+        if (mkdir) {
+          fs.mkdirSync(d);
+        }
+        fs.writeFileSync(`${d}.owner`, JSON.stringify({ pid, at: new Date().toISOString() }));
+        return d;
+      };
+      const orphan = mark('bw-verify-orphan', gone.pid!);
+      fs.writeFileSync(path.join(orphan, 'f.txt'), 'x');
+      const emptyOrphan = mark('bw-verify-empty-orphan', gone.pid!); // dispose emptied it but could not remove the directory
+      const lonelyMarker = mark('bw-verify-lonely', gone.pid!, false);
+      const otherLive = mark('bw-verify-other-window', process.ppid); // another running process (the host's parent)
+      const unmarked = path.join(tmpRoot, 'bw-verify-unmarked'); // an older build's checkout, young: left alone
+      fs.mkdirSync(unmarked);
+
+      const first = gitVerifyWorkspace(dir, { tmpDir: tmpRoot });
+      await first.prepare!();
+      const second = gitVerifyWorkspace(dir, { tmpDir: tmpRoot }); // sweeps while `first` is mid-verify
+      await second.prepare!();
+
+      assert.ok(!fs.existsSync(orphan), 'a dead owner\'s checkout survived');
+      assert.ok(!fs.existsSync(`${orphan}.owner`), 'its marker survived');
+      assert.ok(!fs.existsSync(emptyOrphan), 'an empty leftover directory survived');
+      assert.ok(!fs.existsSync(lonelyMarker), 'a marker whose checkout is gone survived');
+      assert.ok(fs.existsSync(otherLive), 'a checkout another live process owns was removed');
+      assert.ok(fs.existsSync(unmarked), 'a young unmarked checkout was removed');
+      const mine = fs.readdirSync(tmpRoot).filter((n) => n.startsWith('bw-verify-') && !n.endsWith('.owner') && !['bw-verify-other-window', 'bw-verify-unmarked'].includes(n));
+      assert.strictEqual(mine.length, 2, `both live verifies keep their checkout: ${mine.join(', ')}`);
+      for (const n of mine) {
+        assert.strictEqual(JSON.parse(fs.readFileSync(path.join(tmpRoot, `${n}.owner`), 'utf8')).pid, process.pid);
+      }
+
+      await first.dispose!();
+      await second.dispose!();
+      assert.deepStrictEqual(
+        fs.readdirSync(tmpRoot).filter((n) => n.startsWith('bw-verify-') && !n.includes('other-window') && !n.includes('unmarked')),
+        [],
+        'dispose left a checkout or its marker behind',
+      );
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  test('AC1 (bw-dzgy): dispose leaves main\'s node_modules alone when the checkout still holds a link to it', async () => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-verifyws-outside-'));
+    try {
+      fs.mkdirSync(path.join(outside, 'dep'));
+      fs.writeFileSync(path.join(outside, 'dep', 'index.js'), 'keep');
+      const ws = gitVerifyWorkspace(dir);
+      await ws.prepare!();
+      const root = (await ws.run('node -e "process.stdout.write(process.cwd())"')).output;
+      fs.rmSync(path.join(root, 'node_modules'), { recursive: true, force: true });
+      fs.symlinkSync(outside, path.join(root, 'node_modules'), 'junction'); // as if a cut-short run had left it
+      await ws.dispose!();
+      assert.ok(!fs.existsSync(root));
+      assert.strictEqual(fs.readFileSync(path.join(outside, 'dep', 'index.js'), 'utf8'), 'keep');
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
     }
   });
 
