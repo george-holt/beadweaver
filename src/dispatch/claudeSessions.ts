@@ -19,7 +19,15 @@ export interface ClaudeSession {
   cwd: string;
   /** Unset when the file has none, or one this build does not know. */
   status?: ClaudeStatus;
+  /**
+   * When the reader first saw this session `idle` in an unbroken run (ms since epoch). Set by `ClaudeSessionReader`,
+   * never by the file: Claude's file carries no timestamp for a status change (bw-dxyw).
+   */
+  idleSince?: number;
 }
+
+/** How long a session must read `idle` before it counts as stopped, so the gap between two turns is not a stop (bw-dxyw). */
+export const IDLE_GRACE_MS = 30_000;
 
 /** Undefined for anything that is not a recognisable session file; never throws. */
 export function parseSessionFile(text: string): ClaudeSession | undefined {
@@ -52,7 +60,13 @@ export class ClaudeSessionReader {
   private signature = '[]';
   private readonly listeners: Array<() => void> = [];
 
-  constructor(private readonly files: SessionFiles) {}
+  /** `idleSince` per session id, kept only while the session keeps reading `idle`. */
+  private readonly idle = new Map<string, number>();
+
+  constructor(
+    private readonly files: SessionFiles,
+    private readonly now: () => number = Date.now,
+  ) {}
 
   onDidChange(cb: () => void): void {
     this.listeners.push(cb);
@@ -76,6 +90,21 @@ export class ClaudeSessionReader {
       found = [];
     }
     found.sort((a, b) => a.pid - b.pid);
+    const at = this.now();
+    const seen = new Set<string>();
+    for (const s of found) {
+      if (s.status === 'idle') {
+        seen.add(s.sessionId);
+        const since = this.idle.get(s.sessionId) ?? at;
+        this.idle.set(s.sessionId, since);
+        s.idleSince = since;
+      }
+    }
+    for (const id of [...this.idle.keys()]) {
+      if (!seen.has(id)) {
+        this.idle.delete(id);
+      }
+    }
     const signature = JSON.stringify(found);
     this.current = found;
     if (signature !== this.signature) {
@@ -98,10 +127,15 @@ const normalizePath = (p: string): string => p.replace(/\\/g, '/').replace(/\/+$
 export function attributeSessions(
   sessions: readonly ClaudeSession[],
   issues: readonly Issue[],
-): { live: Set<string>; working: Set<string>; waiting: Set<string>; shown: Set<string> } {
+  /** Given, `stopped` holds the beads whose session has read `idle` for `IDLE_GRACE_MS` by `now`; `idleLeftMs` the soonest remaining grace. */
+  idle?: { now: number; graceMs?: number },
+): { live: Set<string>; working: Set<string>; waiting: Set<string>; shown: Set<string>; stopped: Set<string>; idleLeftMs: number } {
   const live = new Set<string>();
   const working = new Set<string>();
   const waiting = new Set<string>();
+  const stopped = new Set<string>();
+  let idleLeftMs = Infinity;
+  const graceMs = idle?.graceMs ?? IDLE_GRACE_MS;
   const shown = new Set<string>();
   const open = issues.filter((i) => i.status !== 'closed');
   for (const s of sessions) {
@@ -122,8 +156,16 @@ export function attributeSessions(
         working.add(bead.id);
       } else if (s.status === 'waiting') {
         waiting.add(bead.id);
+      } else if (s.status === 'idle' && idle !== undefined && s.idleSince !== undefined) {
+        // bw-dxyw: idle for the whole grace is a stop, not the gap between two turns.
+        const left = s.idleSince + graceMs - idle.now;
+        if (left <= 0) {
+          stopped.add(bead.id);
+        } else {
+          idleLeftMs = Math.min(idleLeftMs, left);
+        }
       }
     }
   }
-  return { live, working, waiting, shown };
+  return { live, working, waiting, shown, stopped, idleLeftMs };
 }

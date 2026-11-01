@@ -25,6 +25,7 @@ export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
   'ended-no-handoff',
   'stalled',
   'session-waiting',
+  'session-stopped',
   'over-spend',
   'no-commit',
   'failed',
@@ -50,6 +51,7 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
   'ended-no-handoff': { label: 'Ended without a handoff', hint: 'Its session is gone and wrote no fresh handoff: Verify now records the outcome (and resumes a failed one), or Show Session, relaunch, or set it aside', icon: 'debug-disconnect', color: 'charts.orange' },
   stalled: { label: 'Stalled', hint: 'No worktree change or bead update within the stall window (dispatch.lite.stallMinutes)', icon: 'clock', color: 'charts.yellow' },
   'session-waiting': { label: 'Waiting on you', hint: 'Its session is waiting at its prompt for you: Show Session brings its terminal forward', icon: 'bell', color: 'charts.yellow' },
+  'session-stopped': { label: 'Session stopped, waiting for you', hint: 'Its session went idle without writing a handoff, and a dispatched session gets one prompt, so only you continue it: Show Session brings it forward', icon: 'bell', color: 'charts.yellow' },
   'over-spend': { label: 'Over spend limit', hint: 'Its live session has spent past beadweaver.lite.spendAlertUsd. Nothing was stopped: Stop it, or Dismiss to be warned again at twice this amount', icon: 'credit-card', color: 'charts.orange' },
   'no-commit': { label: 'No commit', hint: 'Its session keeps working but has committed nothing for beadweaver.lite.noCommitMinutes. Nothing was stopped: Stop it, or Dismiss to be warned again at twice this long', icon: 'git-commit', color: 'charts.orange' },
   // bw-eptd.3: one state, Waiting on you; these kinds are its reasons' groups, and each row also names its own reason
@@ -69,7 +71,7 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
 };
 
 /** A kind that appears in `notifyOn` when the setting is absent or invalid: those that block a session or finished work, or that cost money while nobody looks (bw-jbnb.8). */
-export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'runner-offline', 'ended-no-handoff', 'over-spend', 'no-commit', 'failed', 'blocked', 'needs-input', 'awaiting-merge', 'session-dead', 'session-waiting'];
+export const DEFAULT_NOTIFY_ON: readonly NeedsYouKind[] = ['session-lost', 'runner-offline', 'ended-no-handoff', 'over-spend', 'no-commit', 'failed', 'blocked', 'needs-input', 'awaiting-merge', 'session-dead', 'session-waiting', 'session-stopped'];
 
 /**
  * The Active Beads pane's Waiting on you sub-groups (bw-nzzt.1; Ready to merge joined them, bw-eptd.7): by what the
@@ -82,6 +84,7 @@ export const NEEDS_YOU_FIRST_MOVE: Record<NeedsYouKind, NeedsYouFirstMove | unde
   'needs-input': 'answer',
   blocked: 'answer',
   'session-waiting': 'answer',
+  'session-stopped': 'answer',
   stalled: 'checkOnIt',
   'over-spend': 'checkOnIt',
   'billing-mismatch': 'checkOnIt',
@@ -279,7 +282,8 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingVi
       ? 'needsyou.ended-no-handoff-retrying'
       : entry.kind === 'ended-no-handoff' && item.state === 'in-session'
         ? 'needsyou.ended-no-handoff-in-session'
-        : `needsyou.${entry.kind}`;
+        : // A stopped session is offered the verbs of a waiting one (Show Session first): package.json's menus key on `session-waiting`.
+          `needsyou.${entry.kind === 'session-stopped' ? 'session-waiting' : entry.kind}`;
   const word = reason ? ` · ${waitingWordOf(item) ?? `Waiting on you · ${reason.word}`}` : '';
   const base = flat ? `${reason ? reason.word : flatWord(entry.kind)} · P${item.priority}${note}` : `P${item.priority}${note}${word}`;
   const { description, icon, color } = pendingDescription(base, p, pending, item.id);
@@ -457,6 +461,9 @@ export function notificationText(entry: NeedsYouEntry, title: string): string {
   if (entry.kind === 'session-waiting') {
     return `${entry.id} is waiting on you`;
   }
+  if (entry.kind === 'session-stopped') {
+    return `${entry.id}'s session stopped and is waiting for you`;
+  }
   return `${entry.id} ${title}: ${PRESENTATION[entry.kind].label.toLowerCase()}`;
 }
 
@@ -465,5 +472,5 @@ export const SHOW_SESSION_ACTION = 'Show Session';
 
 /** The buttons a Needs-you notification offers: Show session for a session waiting on the human, none otherwise. */
 export function notificationActions(entry: NeedsYouEntry): string[] {
-  return entry.kind === 'session-waiting' ? [SHOW_SESSION_ACTION] : [];
+  return entry.kind === 'session-waiting' || entry.kind === 'session-stopped' ? [SHOW_SESSION_ACTION] : [];
 }

@@ -345,7 +345,7 @@ suite('newNeedsYou / parseNotifyOn', () => {
 
   test('parseNotifyOn keeps known kinds, defaults on a bad value', () => {
     assert.deepStrictEqual([...parseNotifyOn(['failed', 'bogus', 7])], ['failed']);
-    assert.deepStrictEqual([...parseNotifyOn(undefined)].sort(), ['awaiting-merge', 'blocked', 'ended-no-handoff', 'failed', 'needs-input', 'no-commit', 'over-spend', 'runner-offline', 'session-dead', 'session-lost', 'session-waiting']);
+    assert.deepStrictEqual([...parseNotifyOn(undefined)].sort(), ['awaiting-merge', 'blocked', 'ended-no-handoff', 'failed', 'needs-input', 'no-commit', 'over-spend', 'runner-offline', 'session-dead', 'session-lost', 'session-stopped', 'session-waiting']);
     assert.deepStrictEqual([...parseNotifyOn([])], []);
   });
 
@@ -994,5 +994,49 @@ suite('needsYouNodes: a session billed differently from the probe (bw-stxq.1 AC4
     const run = m.items.find((i) => i.id === 'bw-run');
     assert.ok(run?.billingMismatch);
     assert.strictEqual(run?.state, 'in-session');
+  });
+});
+
+suite('A session that stopped without a handoff (bw-dxyw)', () => {
+  const STARTED = new Date(NOW - 3_600_000).toISOString();
+  const running = (meta: Record<string, string> = {}) => bead('bw-s', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_started_at: STARTED, ...meta } });
+  const at = (issue: ReturnType<typeof bead>, over: Partial<Parameters<typeof deriveDispatch>[0]> = {}) =>
+    deriveDispatch({ issues: [issue], liveSessions: new Set(['bw-s']), terminalSessions: new Set(['bw-s']), now: NOW, ...over }, PREFS);
+
+  test('AC1: lands in Active Beads Needs You and the count, labelled, with Show Session first', () => {
+    const m = at(running(), { stoppedSessions: new Set(['bw-s']) });
+    assert.strictEqual(m.items[0].sessionStopped, true);
+    assert.strictEqual(activeNodeOf(m.items[0]), 'needsYou');
+    assert.deepStrictEqual(m.needsYou, [{ id: 'bw-s', kind: 'session-stopped' }]);
+    assert.strictEqual(activeBeadsNeedsYouCount(m), 1);
+    const rows = activeBeadsNeedsYouRows(m);
+    assert.strictEqual(rows.length, 1);
+    assert.ok(rows[0].description?.toString().includes('Session stopped, waiting for you'), String(rows[0].description));
+    assert.strictEqual(rows[0].contextValue.startsWith('needsyou.session-waiting'), true, 'the verbs of a waiting session: Show Session inline');
+    const raised = newNeedsYou([], m.needsYou, parseNotifyOn(undefined));
+    assert.deepStrictEqual(raised, [{ id: 'bw-s', kind: 'session-stopped' }]);
+    assert.deepStrictEqual(notificationActions(raised[0]), [SHOW_SESSION_ACTION]);
+    assert.strictEqual(notificationText(raised[0], 't'), "bw-s's session stopped and is waiting for you");
+  });
+
+  test('AC2: a busy but quiet (stalled) session stays in Working, flagged stalled', () => {
+    const m = at(running(), { workingSessions: new Set(['bw-s']), stalledIds: new Set(['bw-s']) });
+    assert.strictEqual(m.items[0].sessionStopped, undefined);
+    assert.strictEqual(activeNodeOf(m.items[0]), 'working');
+    assert.strictEqual(m.items[0].stalled, true);
+  });
+
+  test('a handoff newer than the last start/send means it is not stopped; one older than a later send does not count', () => {
+    const stopped = new Set(['bw-s']);
+    const after = at(running({ handoff_at: new Date(NOW - 60_000).toISOString() }), { stoppedSessions: stopped });
+    assert.strictEqual(after.items[0].sessionStopped, undefined, 'the session handed off after it started');
+    const resent = at(running({ handoff_at: new Date(NOW - 2 * 3_600_000).toISOString() }), { stoppedSessions: stopped });
+    assert.strictEqual(resent.items[0].sessionStopped, true, 'the queue sent it back later (dispatch_started_at restamped): the old handoff is the previous attempt');
+  });
+
+  test('a session not in stoppedSessions, or a bead that is not in-session, is never stopped', () => {
+    assert.strictEqual(at(running()).items[0].sessionStopped, undefined);
+    const failed = bead('bw-s', { status: 'in_progress', labels: ['dispatch-failed'] });
+    assert.strictEqual(at(failed, { stoppedSessions: new Set(['bw-s']) }).items[0].sessionStopped, undefined);
   });
 });

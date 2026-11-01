@@ -138,3 +138,45 @@ suite('attributeSessions', () => {
     assert.strictEqual(r.live.size, 0);
   });
 });
+
+suite('A session that stopped (bw-dxyw)', () => {
+  const one = (over: Partial<ClaudeSession>): ClaudeSession => ({ pid: 1, sessionId: 's', cwd: 'c:\elsewhere', status: 'idle', ...over });
+  const issues = [bead('bw-i', { status: 'in_progress', metadata: { claude_session_id: 's-i' } })];
+
+  test('the reader stamps idleSince at the first idle read, keeps it while idle, and drops it when the session works again', () => {
+    const f = new FakeFiles();
+    let t = 1000;
+    const r = new ClaudeSessionReader(f, () => t);
+    f.files = [{ name: '45220.json', text: file({ status: 'idle' }) }];
+    r.refresh();
+    assert.strictEqual(r.sessions()[0].idleSince, 1000);
+    t = 5000;
+    r.refresh();
+    assert.strictEqual(r.sessions()[0].idleSince, 1000, 'still the same unbroken idle run');
+    f.files = [{ name: '45220.json', text: file({ status: 'busy', updatedAt: 2 }) }];
+    r.refresh();
+    assert.strictEqual(r.sessions()[0].idleSince, undefined, 'busy is not idle');
+    t = 9000;
+    f.files = [{ name: '45220.json', text: file({ status: 'idle', updatedAt: 3 }) }];
+    r.refresh();
+    assert.strictEqual(r.sessions()[0].idleSince, 9000, 'a new run starts a new clock');
+  });
+
+  test('AC3: idle shorter than the grace period is not stopped, and reports how long is left; at the grace it is', () => {
+    const s = one({ sessionId: 's-i', idleSince: 1000 });
+    const early = attributeSessions([s], issues, { now: 1000 + 10_000, graceMs: 30_000 });
+    assert.deepStrictEqual([...early.stopped], [], 'between two turns: no flicker');
+    assert.strictEqual(early.idleLeftMs, 20_000);
+    const late = attributeSessions([s], issues, { now: 1000 + 30_000, graceMs: 30_000 });
+    assert.deepStrictEqual([...late.stopped], ['bw-i']);
+    assert.ok(late.live.has('bw-i'));
+  });
+
+  test('busy, waiting and idle-without-a-clock sessions are never stopped; without a clock argument nothing is', () => {
+    const now = 10_000_000;
+    for (const s of [one({ sessionId: 's-i', status: 'busy', idleSince: 1 }), one({ sessionId: 's-i', status: 'waiting', idleSince: 1 }), one({ sessionId: 's-i' })]) {
+      assert.deepStrictEqual([...attributeSessions([s], issues, { now }).stopped], [], String(s.status));
+    }
+    assert.deepStrictEqual([...attributeSessions([one({ sessionId: 's-i', idleSince: 1 })], issues).stopped], []);
+  });
+});

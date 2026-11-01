@@ -128,6 +128,11 @@ export interface DispatchSnapshot {
    * bead among these joins Needs You as `session-waiting`, and its notification offers Show session. Absent means none.
    */
   waitingSessions?: ReadonlySet<string>;
+  /**
+   * Ids whose live session has read `idle` for the whole grace period (bw-dxyw, `IDLE_GRACE_MS`). An in-session bead among
+   * these with no handoff since its last start/send joins Needs You as `session-stopped`. Absent means none.
+   */
+  stoppedSessions?: ReadonlySet<string>;
   /** Ids with a registered `bead ‹id›` terminal that has not ended (bw-zfkb.5): Attach is offered only to these. Absent means none. */
   terminalSessions?: ReadonlySet<string>;
   /** Ids whose own `dispatch_session` is running in some terminal or VS Code Claude window (bw-mzcx): Connect is disabled for these. Absent means none. */
@@ -433,7 +438,7 @@ export const ACTIVE_BEADS_NODE_LABEL: Record<ActiveBeadsNode, string> = {
  * active blocker have no Active Beads node at all (All Issues only, per the epic's description).
  */
 export function activeNodeOf(
-  i: Pick<DispatchItem, 'state' | 'stalled' | 'runaway' | 'stale' | 'sessionDead' | 'mergedUnverified' | 'endedNoHandoff' | 'queueStale' | 'sessionWaiting'>,
+  i: Pick<DispatchItem, 'state' | 'stalled' | 'runaway' | 'stale' | 'sessionDead' | 'mergedUnverified' | 'endedNoHandoff' | 'queueStale' | 'sessionWaiting'> & Partial<Pick<DispatchItem, 'sessionStopped'>>,
 ): ActiveBeadsNode | undefined {
   if (i.mergedUnverified || i.endedNoHandoff) {
     return 'needsYou';
@@ -442,7 +447,8 @@ export function activeNodeOf(
     case 'in-session':
       // bw-eptd.2: a session waiting on the human is Needs you; so is one over its spend limit (bw-jbnb.8). A stalled or
       // no-commit one is a heuristic, not a human-only signal, so it stays Working (bw-hbeg).
-      return i.sessionWaiting || i.runaway?.kind === 'over-spend' ? 'needsYou' : 'working';
+      // bw-dxyw: so is a live session that stopped without a handoff -- a dispatched session gets one prompt, so only the human continues it.
+      return i.sessionWaiting || i.sessionStopped || i.runaway?.kind === 'over-spend' ? 'needsYou' : 'working';
     case 'retrying':
       return 'working';
     case 'yours':
@@ -758,6 +764,11 @@ export interface DispatchItem {
   /** In a live session that reports it is waiting on the human (Claude Code's `waiting`, bw-eptd.2): Needs You's `session-waiting`. Only ever true for `in-session`. */
   sessionWaiting?: boolean;
   /**
+   * A live session that stopped (idle past the grace) with no handoff since its last start or send (bw-dxyw). A dispatched
+   * session gets one prompt, so nothing continues it but the human: Needs You's `session-stopped`. Only ever true for `in-session`.
+   */
+  sessionStopped?: boolean;
+  /**
    * The session activity tail (bw-jzjz.1), from the transcript watched for this bead: the latest
    * tool call's verb (Editing/Reading/Running/Searching, or the tool's own name) and target. Set
    * only for `in-session`/`retrying` or a live `manualClaim` (bw-jztr), and only once a transcript
@@ -956,7 +967,7 @@ export interface EpicSummary {
   eligible: number;
 }
 
-export type NeedsYouKind = 'session-lost' | 'runner-offline' | 'stalled' | 'over-spend' | 'no-commit' | 'failed' | 'blocked' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict' | 'session-waiting' | 'billing-mismatch';
+export type NeedsYouKind = 'session-lost' | 'runner-offline' | 'stalled' | 'over-spend' | 'no-commit' | 'failed' | 'blocked' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict' | 'session-waiting' | 'session-stopped' | 'billing-mismatch';
 
 export interface NeedsYouEntry {
   id: string;
@@ -1016,6 +1027,7 @@ const NEEDS_YOU_ORDER: readonly NeedsYouKind[] = [
   'ended-no-handoff',
   'stalled',
   'session-waiting',
+  'session-stopped',
   'over-spend',
   'no-commit',
   'failed',
@@ -1163,6 +1175,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const currentPhaseAgeMs = current ? Math.max(0, snapshot.now - Date.parse(current.startedAt)) : undefined;
     // bw-eptd.3: dispatch-waiting on a live session is the same signal, recorded on the bead by the reconciler (R8).
     const sessionWaiting = state === 'in-session' && ((snapshot.waitingSessions?.has(i.id) ?? false) || waitingReason !== undefined);
+    // bw-dxyw: idle past the grace, still in-session, and no handoff newer than the last start/send (every send restamps dispatch_started_at).
+    const sessionStopped = state === 'in-session' && !sessionWaiting && (snapshot.stoppedSessions?.has(i.id) ?? false) && !handedOffSinceStart(i.metadata);
     const verifyStep = state === 'verifying' && snapshot.events ? verifyStepOf(i.metadata, events ?? [], prefs.verifyCommands) : undefined;
     const fixing = state === 'in-session' ? fixingOf(i.metadata, events ?? [], prefs) : undefined;
     return {
@@ -1187,6 +1201,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       working: (state === 'in-session' || state === 'retrying') && (snapshot.workingSessions?.has(i.id) ?? false),
       ...(snapshot.workingSessions?.has(i.id) ? { sessionBusy: true as const } : {}),
       sessionWaiting,
+      ...(sessionStopped ? { sessionStopped: true } : {}),
       ...(activity?.latestAction !== undefined ? { latestAction: activity.latestAction } : {}),
       ...(activity?.recentActions !== undefined ? { recentActions: activity.recentActions } : {}),
       ...(excerpt !== undefined ? { descriptionExcerpt: excerpt } : {}),
@@ -1393,6 +1408,13 @@ function ageMsOf(raw: unknown, now: number): number | undefined {
   return Number.isNaN(started) ? undefined : Math.max(0, now - started);
 }
 
+/** `handoff_at` is later than `dispatch_started_at` (bw-dxyw): the session wrote a handoff since it last started or was sent to. */
+function handedOffSinceStart(metadata: Record<string, unknown> | undefined): boolean {
+  const handoff = Date.parse(String(metadata?.[META_HANDOFF_AT] ?? ''));
+  const started = Date.parse(String(metadata?.[META_DISPATCH_STARTED_AT] ?? ''));
+  return !Number.isNaN(handoff) && (Number.isNaN(started) || handoff > started);
+}
+
 /** `dispatch_wait_reason` (bw-hjrn.3), read for display; undefined when absent or blank. */
 function waitReasonOf(metadata: Record<string, unknown> | undefined): string | undefined {
   return asText(metadata?.[META_DISPATCH_WAIT_REASON]);
@@ -1586,6 +1608,9 @@ function needsYouOf(items: readonly DispatchItem[]): NeedsYouEntry[] {
     } else if (i.state === 'in-session' && i.sessionWaiting) {
       // bw-eptd.2: the live (hidden) session is waiting on the human; ahead of stalled, since that is why it went quiet.
       out.push({ id: i.id, kind: 'session-waiting' });
+    } else if (i.state === 'in-session' && i.sessionStopped) {
+      // bw-dxyw: the session went idle with no handoff; only the human continues it. Ahead of stalled, which is why it went quiet.
+      out.push({ id: i.id, kind: 'session-stopped' });
     } else if (i.state === 'in-session' && i.stalled) {
       out.push({ id: i.id, kind: 'stalled' });
     } else if (i.state === 'in-session' && i.runaway !== undefined) {

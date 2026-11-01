@@ -186,7 +186,7 @@ export class DispatchStore {
         cityRead ? cityRead.then((v): readonly Issue[] | undefined => v, () => undefined) : Promise.resolve(undefined),
         reachableRead ? reachableRead.then((v) => v, () => false) : Promise.resolve(undefined),
       ]);
-      const files = attributeSessions(this.claude?.sessions() ?? [], issues);
+      const files = attributeSessions(this.claude?.sessions() ?? [], issues, { now: this.now() });
       const liveSessions = new Set([...this.sessions.liveSessions(), ...files.live]);
       const city = cityIssues ? { issues: cityIssues, readAt: this.now() } : undefined;
       const unreachableBackends = reachable === false ? new Set<BackendChoice>(['gasCity']) : undefined;
@@ -204,6 +204,7 @@ export class DispatchStore {
         liveSessions,
         workingSessions: files.working,
         waitingSessions: files.waiting,
+        stoppedSessions: files.stopped,
         terminalSessions: new Set(this.sessions.terminalSessions?.() ?? []),
         sessionShown: files.shown,
         stalledIds: this.stalledIds(),
@@ -220,7 +221,8 @@ export class DispatchStore {
       };
       model = deriveDispatch(snapshot, this.prefs());
       planning = derivePlanning(snapshot, model);
-      graceLeft = Math.min(...issues.map((i) => startGraceLeftMs(i, liveSessions, snapshot.now)).filter((ms) => ms > 0));
+      // Also re-derive when an idle session's grace ends, so a stopped one surfaces without another file change (bw-dxyw).
+      graceLeft = Math.min(files.idleLeftMs, ...issues.map((i) => startGraceLeftMs(i, liveSessions, snapshot.now)).filter((ms) => ms > 0));
       if (city) {
         await this.applyCityHandoffs(city.issues, issues);
       }
