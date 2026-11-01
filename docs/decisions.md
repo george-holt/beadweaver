@@ -602,12 +602,20 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 
 ## Footprints are shelved: no file-contention concept or enforcement for now (2026-10-05, bw-mafk)
 
-**Rule.** Beadweaver has no footprint/file-contention concept for now — new views don't introduce it, nothing enforces it — reversing bw-ctfp's "no footprint, no launch" and departing from the v2 spec's footprint principle.
-**Why.** 0 of 62 beads in this repo carried `metadata.footprint`, so the prior gate made every bead ineligible; Gas Town/Gas City also have no footprint concept, catching collisions after the fact in their merge queue instead — a product call, not a derivable fact.
-**Rejected.** Keeping bw-ctfp's gate (makes every real bead ineligible); building footprints now (no evidence of real collisions yet).
+*Amended 2026-11-01 (bw-mafk.1): the revisit condition fired. The harness baseline ([bw-hnsm](metrics/harness-baseline-2026-10.md)) shows rebase conflicts at 0.03 per merge in 2026-W43 and 0.17 in W44 (31 conflicts over 375 merges since they were recorded, about 8%). The original rule below is **superseded as of 2026-11-01**; the amended rule is first.*
+
+**Rule.** Footprints are scheduling advice in the wait queue only, never an eligibility rule; pool:plan-* labels stay the hard gate until bw-mafk.6's measurement shows footprints make them unnecessary.
+**Why.** The baseline caps the gain near one merge in twelve, and loosening a working gate before its advisory replacement is measured is the irreversible option. The "never eligibility" half is already a mechanism (guard bw-tvqe.8); this entry is needed for the "pools stay" half.
+**Rejected.** Retiring pools now; predicting footprints from bead text (speculative, costly); a hard footprint gate (bw-ctfp, reversed).
 **Kind.** outside constraint
-**Applies to.** Eligibility rule 3, verify's footprint-drift check, graph conflicts, the bead panel's footprint section, the `/dispatch` prompt line.
-**Revisit if.** Parallel sessions actually collide on files in practice.
+**Applies to.** `src/dispatch/waitQueue.ts`, `footprintSource.ts`, `hotspots.ts`, `pool:plan-*` labels (conventions.md), `/plan-epic`.
+**Revisit if.** bw-mafk.6 shows conflicts per merge not falling, or pools and footprints disagree in practice.
+
+**Superseded (2026-10-05) — Rule.** Beadweaver has no footprint/file-contention concept for now — new views don't introduce it, nothing enforces it — reversing bw-ctfp's "no footprint, no launch" and departing from the v2 spec's footprint principle.
+**Superseded — Why.** 0 of 62 beads in this repo carried `metadata.footprint`, so the prior gate made every bead ineligible; Gas Town/Gas City also have no footprint concept, catching collisions after the fact in their merge queue instead — a product call, not a derivable fact.
+**Superseded — Rejected.** Keeping bw-ctfp's gate (makes every real bead ineligible); building footprints now (no evidence of real collisions yet).
+**Superseded — Applies to.** Eligibility rule 3, verify's footprint-drift check, graph conflicts, the bead panel's footprint section, the `/dispatch` prompt line (the removal of that code stands).
+**Superseded — Revisit if.** Parallel sessions actually collide on files in practice (met: W43-W44).
 
 ## Session cap raised to 30, with the mechanisms that make it safe to run (2026-10-05/06, bw-dfub, bw-yrru, bw-gmdc, bw-fnjd)
 
