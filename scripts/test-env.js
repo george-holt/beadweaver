@@ -143,6 +143,12 @@ function createTestEnv({ base = process.env, tmpRoot = os.tmpdir() } = {}) {
 // size and mtime.
 const LIVE_STORE = new Set(['embeddeddolt', 'dolt', 'shared-server', 'eventsData', 'backup']);
 
+// bd itself rewrites some files directly in ~/.beads on ordinary activity (bw-vafg). `last-touched`,
+// `.local_version` and `dolt-server.*` are bd bookkeeping: ignored entirely. `config.yaml` is rewritten by
+// session-start hooks, so only its presence is compared, not its size or mtime.
+const BD_VOLATILE = (name) => name === 'last-touched' || name === '.local_version' || name.startsWith('dolt-server.');
+const BD_PRESENCE_ONLY = new Set(['config.yaml']);
+
 function walkNames(dir, out, skipTop) {
   let entries;
   try {
@@ -151,7 +157,7 @@ function walkNames(dir, out, skipTop) {
     return;
   }
   for (const e of entries) {
-    if (skipTop && LIVE_STORE.has(e.name)) continue;
+    if (skipTop && (LIVE_STORE.has(e.name) || BD_VOLATILE(e.name))) continue;
     const p = path.join(dir, e.name);
     out.add(p);
     if (e.isDirectory()) walkNames(p, out, false);
@@ -177,7 +183,7 @@ function snapshotLeaks({ home = os.homedir(), tmpRoot = os.tmpdir() } = {}) {
   walkNames(beadsDir, names, true);
   const stats = {};
   for (const p of names) {
-    if (path.dirname(p) === beadsDir) stats[p] = stat(p);
+    if (path.dirname(p) === beadsDir) stats[p] = BD_PRESENCE_ONLY.has(path.basename(p)) ? 'present' : stat(p);
   }
   const gitconfig = path.join(home, '.gitconfig');
   stats[gitconfig] = stat(gitconfig);

@@ -161,6 +161,32 @@ test('the leak check fails, naming the path, when a file is written into ~/.bead
   }
 });
 
+test('the leak check ignores bd-owned volatile files in ~/.beads but still fails on other files (bw-vafg)', () => {
+  const m = fakeMachine();
+  try {
+    const beads = path.join(m.home, '.beads');
+    fs.writeFileSync(path.join(beads, 'last-touched'), '1');
+    fs.writeFileSync(path.join(beads, 'config.yaml'), 'a: 1\n');
+    fs.writeFileSync(path.join(beads, 'metadata.json'), '{}');
+    const before = snapshotLeaks({ home: m.home, tmpRoot: m.tmp });
+    const later = new Date(Date.now() + 60000);
+    fs.writeFileSync(path.join(beads, 'last-touched'), '2222');
+    fs.utimesSync(path.join(beads, 'last-touched'), later, later);
+    fs.writeFileSync(path.join(beads, 'config.yaml'), 'a: 22222\n');
+    fs.utimesSync(path.join(beads, 'config.yaml'), later, later);
+    fs.writeFileSync(path.join(beads, '.local_version'), 'x');
+    fs.writeFileSync(path.join(beads, 'dolt-server.pid'), '1');
+    assertNoLeaks(before, { home: m.home, tmpRoot: m.tmp });
+    fs.rmSync(path.join(beads, 'config.yaml'));
+    assert.throws(() => assertNoLeaks(before, { home: m.home, tmpRoot: m.tmp }), /config\.yaml/);
+    fs.writeFileSync(path.join(beads, 'config.yaml'), 'a: 1\n');
+    fs.writeFileSync(path.join(beads, 'metadata.json'), '{"x":1}');
+    assert.throws(() => assertNoLeaks(before, { home: m.home, tmpRoot: m.tmp }), /metadata\.json/);
+  } finally {
+    fs.rmSync(m.root, { recursive: true, force: true });
+  }
+});
+
 test('the leak check fails, naming the path, for a changed ~/.gitconfig and for a bw-* temp entry the run created', () => {
   const m = fakeMachine();
   try {
