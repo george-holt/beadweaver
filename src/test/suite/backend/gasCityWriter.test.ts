@@ -54,6 +54,16 @@ suite('createGasCityWriter: wsl.exe argv shape (bw-hs8.13 -- confirmed against a
   });
 });
 
+suite('createGasCityWriter: estimated_minutes (bw-jauv)', () => {
+  test('create returns estimatedMinutes from the echo; absent and 0 stay undefined', async () => {
+    const base = { id: 'ci-abc', title: 't', status: 'open', priority: 2, issue_type: 'task' };
+    const withEstimate = await createGasCityWriter(config, fakeRunner(JSON.stringify({ ...base, estimated_minutes: 25 })).run).create({ title: 't', issueType: 'task', priority: 2 });
+    const without = await createGasCityWriter(config, fakeRunner(JSON.stringify(base)).run).create({ title: 't', issueType: 'task', priority: 2 });
+    const zero = await createGasCityWriter(config, fakeRunner(JSON.stringify({ ...base, estimated_minutes: 0 })).run).create({ title: 't', issueType: 'task', priority: 2 });
+    assert.deepStrictEqual([withEstimate.estimatedMinutes, without.estimatedMinutes, zero.estimatedMinutes], [25, undefined, undefined]);
+  });
+});
+
 suite('createGasCityWriter: gc bd\'s own JSON quirks (bw-hs8.13 -- confirmed against a real scratch city)', () => {
   test('show: a stray non-JSON line before the JSON array is skipped, not treated as bad-output', async () => {
     const { run } = fakeRunner('gc bd: answering from the city store\n[{"id":"ci-abc","title":"t","status":"open","priority":2,"issue_type":"task"}]');

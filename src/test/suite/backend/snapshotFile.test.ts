@@ -63,6 +63,12 @@ suite('SnapshotFileReader', () => {
     assert.deepStrictEqual(b.dependencies, [{ dependsOnId: 'a', type: 'parent-child' }, { dependsOnId: 'c', type: 'blocks' }]);
   });
 
+  test('estimated_minutes is carried as estimatedMinutes; absent and 0 stay undefined (bw-jauv)', async () => {
+    write(row('a', { estimated_minutes: 30 }), row('b'), row('c', { estimated_minutes: 0 }));
+    const issues = await new SnapshotFileReader(file, fallback).list();
+    assert.deepStrictEqual(issues.map((i) => i.estimatedMinutes), [30, undefined, undefined]);
+  });
+
   test('every long-text field is carried from the export, design included (bw-yzwf.13: the bead form showed Design empty)', async () => {
     write(row('a', { description: 'D', acceptance_criteria: 'AC', design: 'DE', notes: 'N' }));
     const [a] = await new SnapshotFileReader(file, fallback).list();

@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { classifyBdFailure } from './storageProfile';
-import { BackendError, BeadComment, CreateIssueInput, Dependent, Issue, IssueBackend, IssueChanges, TextField } from './types';
+import { BackendError, BeadComment, CreateIssueInput, Dependent, Issue, IssueBackend, IssueChanges, TextField, estimateOf } from './types';
 
 /** Same alphabet as `.claude/kit/hooks/lib/bead-id.js` (bw-7z1): a-z minus the confusables o, l, i. */
 const BW_ID_ALPHABET = 'abcdefghjkmnpqrstuvwxyz';
@@ -753,6 +753,7 @@ interface RawIssue {
   parent?: string;
   created_at?: string;
   updated_at?: string;
+  estimated_minutes?: number | null;
   closed_at?: string;
   metadata?: Record<string, unknown>;
   labels?: string[];
@@ -787,6 +788,7 @@ function toIssue(raw: RawIssue): Issue {
     parent: raw.parent,
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
+    estimatedMinutes: estimateOf(raw.estimated_minutes),
     closedAt: raw.closed_at,
     metadata: raw.metadata,
     labels: raw.labels,

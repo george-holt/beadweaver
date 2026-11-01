@@ -22,7 +22,7 @@
  *   `~/gas-ci-1/city` answered `{"name":"city","path":".../gas-ci-1/city"}`) -- {@link cityNameOf}.
  */
 
-import { BackendError, CreateIssueInput, Issue } from './types';
+import { BackendError, CreateIssueInput, Issue, estimateOf } from './types';
 import { CityConfig, wslArgs } from './cityStore';
 import { assertOk, gcFetch, GasCityFetch, sessionUrl } from './gasCityClient';
 import { CityWriter, SessionController } from '../dispatch/cityBridge';
@@ -41,6 +41,7 @@ interface RawCityIssue {
   priority: number;
   issue_type: string;
   assignee?: string;
+  estimated_minutes?: number | null;
   metadata?: Record<string, unknown>;
 }
 
@@ -54,6 +55,7 @@ function toIssue(raw: RawCityIssue): Issue {
     priority: raw.priority,
     issueType: raw.issue_type,
     assignee: raw.assignee,
+    estimatedMinutes: estimateOf(raw.estimated_minutes),
     metadata: raw.metadata,
     dependencies: [],
   };

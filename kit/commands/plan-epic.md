@@ -105,6 +105,14 @@ bead. Never word it so the session must sit at a window ("a human has viewed
 it in a real window") -- that reads as "the session cannot do this" and gets
 the bead released.
 
+**Every child gets a time estimate, in minutes** (`bd create --estimate <minutes>`,
+stored as `estimated_minutes`), so anything sizing work against the time left can
+tell a quick bead from a long one. Show it with the child and **say how you
+arrived at it**: one line naming the basis (e.g. "similar to bw-xxxx, which took
+~40 min", "two files, one new test: ~30 min wall-clock"). It is wall-clock minutes
+for a dispatched session, not effort-days. Never default it or write 0: if you
+cannot ground an estimate, ask the human rather than guess.
+
 Then two checks, both reported:
 
 **1. Ordering — `blocks` edges for correctness constraints only.**
@@ -206,7 +214,7 @@ false-positives, and a guard that cries wolf gets worked around.
 ## Step 7 — Show the plan, confirm, create
 
 Show in one block: the footprint, conflict set and untracked paths; every
-child with footprint and acceptance criteria; every proposed `blocks` edge
+child with footprint, acceptance criteria and time estimate (with its basis); every proposed `blocks` edge
 with its correctness justification; the demo bead or the recorded exemption;
 duplicate-check results. Ask once.
 
@@ -214,7 +222,7 @@ Only then create — epic, then children, then edges:
 
 ```bash
 bd create --type epic --title "<name>" --description "<...>"
-bd create --type task --parent <epic-id> --title "..." --description "..." --acceptance "..."
+bd create --type task --parent <epic-id> --title "..." --description "..." --acceptance "..." --estimate <minutes>
 #   ... one per child, demo bead last ...
 bd dep add <later> <earlier> --type blocks
 ```

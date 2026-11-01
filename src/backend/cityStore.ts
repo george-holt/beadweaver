@@ -1,7 +1,7 @@
 import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { BackendError, Dependency, Issue } from './types';
+import { BackendError, Dependency, Issue, estimateOf } from './types';
 import { extractJson } from './cityJson';
 
 /**
@@ -129,6 +129,7 @@ interface RawCityIssue {
   parent?: string;
   created_at?: string;
   updated_at?: string;
+  estimated_minutes?: number | null;
   metadata?: Record<string, unknown>;
   labels?: string[];
   dependencies?: { depends_on_id?: string; type?: string }[];
@@ -147,6 +148,7 @@ function toIssue(raw: RawCityIssue): Issue {
     parent: raw.parent,
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
+    estimatedMinutes: estimateOf(raw.estimated_minutes),
     metadata: raw.metadata,
     labels: raw.labels,
     dependencies: (raw.dependencies ?? []).map((d): Dependency => ({ dependsOnId: d.depends_on_id ?? '', type: d.type ?? '' })),

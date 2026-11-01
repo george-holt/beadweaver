@@ -58,6 +58,17 @@ suite('BdBackend', () => {
     assert.deepStrictEqual(issue.dependencies, [{ dependsOnId: 'bw-0', type: 'blocks' }]);
   });
 
+  test('estimated_minutes becomes estimatedMinutes; absent, null and 0 stay undefined, never 0 (bw-jauv)', async () => {
+    const backend = new BdBackend(workspace(), fakeRunner(JSON.stringify([
+      { ...rawIssue, id: 'a', estimated_minutes: 45 },
+      { ...rawIssue, id: 'b' },
+      { ...rawIssue, id: 'c', estimated_minutes: null },
+      { ...rawIssue, id: 'd', estimated_minutes: 0 },
+    ])));
+    const issues = await backend.list();
+    assert.deepStrictEqual(issues.map((i) => i.estimatedMinutes), [45, undefined, undefined, undefined]);
+  });
+
   test('show returns the single issue from the array bd emits', async () => {
     const calls: string[][] = [];
     const backend = new BdBackend(workspace(), fakeRunner(JSON.stringify([rawIssue]), calls));

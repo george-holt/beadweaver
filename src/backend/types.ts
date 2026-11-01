@@ -42,12 +42,19 @@ export interface Issue {
   parent?: string;
   createdAt?: string;
   updatedAt?: string;
+  /** Planning's time estimate in minutes (bd's `estimated_minutes`, set by `bd create --estimate`); unset when the bead has none, never 0 (bw-jauv). */
+  estimatedMinutes?: number;
   /** When `status` became `closed` (`bd reopen` clears it); unset on an open bead. */
   closedAt?: string;
   /** bd metadata key/values (e.g. claude_session_id, stamped when a Claude session claims the bead). */
   metadata?: Record<string, unknown>;
   labels?: string[];
   dependencies: Dependency[];
+}
+
+/** bd's `estimated_minutes` as `Issue.estimatedMinutes`: a positive finite number, else undefined (absent, null and 0 all mean "no estimate"). */
+export function estimateOf(raw: unknown): number | undefined {
+  return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : undefined;
 }
 
 /** A free-text issue field that can be set whole, as opposed to `appendNotes`'s append-only notes. */

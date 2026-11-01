@@ -97,6 +97,13 @@ suite('CityStore: status via an injectable fake runner (no real WSL needed)', ()
     assert.deepStrictEqual(issues[0].dependencies, [{ dependsOnId: 'ci-0', type: 'blocks' }]);
   });
 
+  test('status() carries estimated_minutes as estimatedMinutes; absent and 0 stay undefined (bw-jauv)', async () => {
+    const config: CityConfig = { path: '/home/george/city1', gcHome: gcHome(undefined) };
+    const raw = [{ ...rawIssue, id: 'a', estimated_minutes: 20 }, { ...rawIssue, id: 'b' }, { ...rawIssue, id: 'c', estimated_minutes: 0 }];
+    const issues = await new CityStore(config, fakeRunner(JSON.stringify(raw))).status();
+    assert.deepStrictEqual(issues.map((i) => i.estimatedMinutes), [20, undefined, undefined]);
+  });
+
   test('status() rejects with bad-output when gc bd list does not emit JSON', async () => {
     const config: CityConfig = { path: '/home/george/city1', gcHome: gcHome(undefined) };
     const store = new CityStore(config, fakeRunner('not json'));

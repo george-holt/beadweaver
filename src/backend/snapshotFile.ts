@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { BdRunner, EnvProvider } from './bdBackend';
-import { Issue, IssueBackend } from './types';
+import { Issue, IssueBackend, estimateOf } from './types';
 
 /** What the file reader stands in for, and falls back to. */
 export type ListReadyReader = Pick<IssueBackend, 'list' | 'ready'>;
@@ -29,6 +29,7 @@ interface ExportRow {
   assignee?: string;
   created_at?: string;
   updated_at?: string;
+  estimated_minutes?: number | null;
   closed_at?: string;
   metadata?: Record<string, unknown>;
   labels?: string[];
@@ -175,6 +176,7 @@ function toIssue(raw: ExportRow): Issue {
     parent: dependencies.find((d) => d.type === 'parent-child')?.dependsOnId,
     createdAt: raw.created_at,
     updatedAt: raw.updated_at,
+    estimatedMinutes: estimateOf(raw.estimated_minutes),
     closedAt: raw.closed_at,
     metadata: raw.metadata,
     labels: raw.labels,
