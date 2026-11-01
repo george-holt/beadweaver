@@ -362,7 +362,7 @@ the human said, and `bd-claim-guard.js` now refuses an agent-run `node` invocati
 is exact (one line, starting `confirm`); a sentence containing the phrase, a quote or a multi-line paste confirms nothing. The label is
 stored lower-case; extra words only record a longer label no guard asks for. The session id is the hook's own stdin. The human can still
 run `bd-store-guard-confirm.js "<label>"` or `bd-repo-guard-confirm.js <directory>` with the `!` prefix (set `CLAUDE_CODE_SESSION_ID`
-to the session's id first). In a dispatched session, the Input needed answer is a prompt, so the same phrase works there. Residual: an
+to the session's id first). In a dispatched session, the human's reply at the session's prompt is a prompt too (the *Input needed…* answer box is gone, bw-eptd.7), so the same phrase works there. Residual: an
 agent that spawns a nested `claude` with this session's id and a typed-looking prompt is not told apart from the human; only the
 classifier stands in the way. Tests: `node kit/test/test-confirm-prompt.js`; real run: scenarios K3 and K3b.
 
