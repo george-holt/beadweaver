@@ -102,6 +102,16 @@ an ordered list of entries plus the one still open:
 - **`current`** is whichever open entry started most recently — the thing most plausibly
   happening right now. With no open entries, there is no current entry.
 
+## The journey *(built: bw-aftb.3)*
+
+`journeyOf(events)` (`src/dispatch/model/journey.ts`, beside `timelineOf`) turns the `state` events into the
+ordered lifecycle states a bead went through: each with a duration (to the next state), its `cause`, its
+`source` (an event with none reads `unknown`, never `observed`) and the verb / verify / reconcile / session
+events that fell inside it. It flags `loops` (Verifying back to Running, counted), `skipped: 'verifying'`
+(reached needs-merge or merged with no Verifying before), `incomplete` (no state events: an older bead) and a
+`reported` state whose later observed event contradicts it (a failed verify, an observed `failed`):
+`contradicted`. The store loads events for active beads only, so a closed bead has no journey.
+
 ## Three surfaces *(built: bw-ajwn.5, .6, .7)*
 
 The same timeline model feeds three places, so they can never disagree about what happened:
