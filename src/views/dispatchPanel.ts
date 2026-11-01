@@ -9,12 +9,15 @@ import { esc } from './html';
 import { messageFor } from './backendMessages';
 import { buildNowView, neighbourhoodIds, nowNeighbourhood } from './nowModel';
 import { flattenCauses } from './rootCause';
-import { panelCommandFor } from './actionCatalogue';
+import { ACTION_CATALOGUE, panelCommandFor } from './actionCatalogue';
 import type { Centre } from './centreView';
 import { formatWebviewError, parseWebviewError, webviewErrors } from './webviewErrors';
 import { DEFAULT_DISPATCH_STATE, DispatchPanelState, isDispatchTab, isEpicFilter, restoreDispatchState } from './panelState';
 
 export const DISPATCH_VIEW_TYPE = 'beadweaver.dispatch';
+
+/** The verbs a card or Peek button may ask for (bw-zwhb); 'viewVerifyLog' is the one that is no catalogue entry. */
+const CARD_ACTIONS: readonly string[] = ['showSession', 'stop', 'mergeReview', 'viewDecision', 'verifyNow', 'viewVerifyLog', 'startSession', 'sling'];
 
 export interface DispatchPanelDeps {
   store: DispatchStore;
@@ -347,6 +350,9 @@ export class DispatchPanel {
       if (state === 'ready' || state === 'waiting') {
         await this.deps.execute('beadweaver.launchBead', { id: m.id, beadState: state });
       }
+    } else if (m.type === 'cardAction' && typeof m.kind === 'string') {
+      // A card's own buttons (bw-zwhb: Open session, Stop, Decide…) and Peek's, on a bead that need not be the selection.
+      await this.cardAction(view, m.id, m.kind);
     } else if (m.type === 'openDetails') {
       await this.deps.execute(panelCommandFor('openDetails').command, m.id);
     } else if (m.type === 'action' && typeof m.kind === 'string') {
@@ -415,6 +421,26 @@ export class DispatchPanel {
   }
 
   /** Run one of the actions the selected bead's column offered, on that bead. */
+  /**
+   * A card or Peek button on bead `id` (bw-zwhb). Only the catalogue verbs a card offers, and only in a state the
+   * catalogue lists for them: the page's word that a bead is running is not enough to stop it.
+   */
+  private async cardAction(view: DispatchView, id: string, kind: string): Promise<void> {
+    if (!CARD_ACTIONS.includes(kind)) {
+      return;
+    }
+    const state = view.beads.find((b) => b.id === id)?.state;
+    if (kind === 'viewVerifyLog') {
+      await this.deps.execute('beadweaver.viewVerifyLog', { id });
+      return;
+    }
+    const entry = ACTION_CATALOGUE.find((e) => e.kind === kind);
+    if (!entry || state === undefined || (entry.states !== undefined && !entry.states.includes(state))) {
+      return;
+    }
+    await (entry.withId ? this.deps.execute(entry.command, id) : this.deps.execute(entry.command));
+  }
+
   private async act(view: DispatchView, id: string, kind: string): Promise<void> {
     const action = view.selected?.id === id ? view.selected.actions.find((a) => a.kind === kind) : undefined;
     if (!action) {

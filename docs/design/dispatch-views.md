@@ -1250,6 +1250,33 @@ word already say what state a bead is in. Instead:
   16 when card.x < 1120, i.e. left of the Later column, else card.x - 340 - 16; y = card.y - 16). Drawn at 340 viewport px with the edge
   facing the card through the camera (`peekOnScreen`), so it stays beside the card at any zoom
   ([decision](../decisions/archive/product.md#peek-replaces-the-graph-popover-the-bead-menu-in-four-groups-s-space-enter-and-esc-on-the-hovered-card-2026-10-09-bw-vczt7)).
+- **Card redesign and docked Peek (bw-zwhb)** supersede the placement above and the card anatomy below where they differ
+  (the card keeps its `CARD_W` x `CARD_H` and its place in the lanes layout; no dependency line moves).
+  - *Six kinds* (`cardKindOf`, `src/views/cardAnatomy.ts`): ready, running, needs decision, blocked, failed, done. A bead
+    waiting on a person (`needs-input`, `awaiting-merge`, any `waitingReason`) is a decision, not a failure. Each has its
+    own icon **shape** besides its colour (`KIND_SHAPE`: hollow ring, spinning ring, filled disc, dashed ring, filled disc
+    with a cross, faint filled disc), so a greyscale screenshot still tells them apart; a 3px top edge carries the colour.
+  - *Header row*, one line that never wraps: icon, monospace id, dim "·", state label (ellipsis, `min-width: 0`), elapsed
+    time right-aligned (running and decision cards only, once -- the "· now" age stamp is gone; a quiet running session
+    turns it amber), then an always-reserved 24x22 slot for the ⋯ button, so the id never shifts when it appears.
+  - *Body*: title (14px, two lines), description (12px, two lines), and one optional meta line only when informative
+    ("Unblocks xmcn, vjcv", "Waiting on xmcn", "✓ Verify passed", "Agent is asking"). A decision card has an amber "Decide…"
+    button.
+  - *Running card*: the description gives way to a live section -- the reported phase, then progress, then the last three
+    log lines (oldest dimmest) -- and Open session / Stop. Progress is **"step N of M"** with M segments (current one
+    pulsing) when the reported phase is one of the eight in `PHASE_SEQUENCE` (scope ... handoff), else **"steps unknown"**
+    with a sweeping bar (`progressOf`). The buttons post `cardAction`, which the host checks against the action catalogue
+    and the bead's state (`DispatchPanel.cardAction`) because the card need not be the selection.
+  - *Context menu*: unchanged and native (`webview/context`, bw-jxcp); the human kept it over an in-page menu on
+    2026-11-01, so its items show no shortcut column. **Shift+F10** on a focused card opens it from the ⋯ button.
+  - *Group header* (`EpicBoxView` with `kinds`): epic id chip, title (15px), "9 / 15 done", a 6px bar with one segment per
+    bead (done, running, decision, failed, ready, blocked) and a legend with a count per kind. The "N steps" line shows
+    only when the count is above zero, and the coloured left stripe is gone.
+  - *Peek is docked* right of the board (`flex: 1 1 320px`, max 400px) and wraps below it when narrow, following the
+    selection: **Space** toggles, the **arrows** move the selection and Peek follows, **Esc** closes it (an open native
+    menu takes its own Esc first). It shows the kind edge, icon, id chip (click copies), state, title, description and
+    Epic / Depends on / Verify, with the primary verb as a button, View verify log and Open in panel.
+    `peekPlacement` / `peekOnScreen` remain in `dispatchPeek.ts` (tested) but the graph no longer calls them.
 - **Keys on the hovered card (bw-vczt.7)**, else the focused one (roving tabindex as before): **S** slings a ready or waiting bead (bw-vddu),
   **Space** toggles Peek, **Enter** selects and opens the bead, **Esc** closes Peek. Ignored while focus is in an input
   and with Ctrl, Alt or Meta held (`cardKeyAction`, unit-tested). No hover-expand.

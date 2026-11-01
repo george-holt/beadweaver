@@ -7,6 +7,7 @@
 
 import { Attention, ClosedItem, CurrentPhase, DispatchItem, Fixing, DispatchModel, DispatchState, Group, VisibleGroup, visibleGroupOf, WAITING_REASON_PRESENTATION, waitingWordOf } from '../dispatch/model/dispatch';
 import { stalledLive } from './beadContext';
+import { type CardKind, cardKindOf } from './cardAnatomy';
 
 const byId = (a: { id: string }, b: { id: string }): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -672,6 +673,15 @@ export interface LaneCard {
   activity?: CardActivity;
   /** The description excerpt under the title (bw-hgdz); set only when the bead has a description. */
   excerpt?: string;
+  /** Which of the six redesigned looks it is (bw-zwhb, cardAnatomy.ts). */
+  kind: CardKind;
+  /** The reported phase of a running card, for its live section. */
+  phase?: { label: string; ac?: number; behavior?: number };
+  /** The one elapsed time the header shows (running and decision cards only). */
+  elapsedMs?: number;
+  /** Open blockers and direct unblocks, as the card's meta line names them. */
+  waitingOn: string[];
+  unblocks: string[];
 }
 
 /** The counts a lane head's muted meta line is built from; the Dependencies view's group header carries the
@@ -733,6 +743,8 @@ export interface LanesView {
 export function laneCardOf(i: DispatchItem, marks: { onPath: boolean; onDownstream: boolean; selected: boolean }): LaneCard {
   const activity = cardActivity(i);
   const visible = visibleGroupOf(i);
+  const kind = cardKindOf({ state: i.state, ...(i.waitingReason !== undefined ? { waitingReason: i.waitingReason } : {}), stalled: stalledLive(i) });
+  const elapsed = kind === 'running' ? (i.sessionAgeMs ?? i.queuedAgeMs) : kind === 'decision' ? i.touchedAgeMs : undefined;
   return {
     id: i.id,
     title: i.title,
@@ -755,6 +767,11 @@ export function laneCardOf(i: DispatchItem, marks: { onPath: boolean; onDownstre
     ...(stalledLive(i) ? { stalled: true as const } : {}),
     ...(activity ? { activity } : {}),
     ...(i.descriptionExcerpt !== undefined ? { excerpt: i.descriptionExcerpt } : {}),
+    kind,
+    ...(i.currentPhase?.kind === 'phase' ? { phase: { label: i.currentPhase.label, ...(i.currentPhase.ac !== undefined ? { ac: i.currentPhase.ac } : {}), ...(i.currentPhase.behavior !== undefined ? { behavior: i.currentPhase.behavior } : {}) } } : {}),
+    ...(elapsed !== undefined ? { elapsedMs: elapsed } : {}),
+    waitingOn: i.unmet.map(shortId),
+    unblocks: i.opens.map(shortId),
   };
 }
 
@@ -882,6 +899,9 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
           onDownstream: false,
           onCriticalPath: false,
           selected: c.id === selectedId,
+          kind: 'done',
+          waitingOn: [],
+          unblocks: [],
         }),
       ),
     });

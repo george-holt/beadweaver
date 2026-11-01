@@ -12,7 +12,8 @@ import { Peek } from './components';
 import { DepBeadEdges } from './depBeadEdges';
 import { loadDependencyLayout } from './dependencyLayoutLoader';
 import { BeadweaverMark } from '../shared/BeadweaverMark';
-import { MoreActions } from '../shared/MoreActions';
+import { MoreActions, openNativeMenu } from '../shared/MoreActions';
+import { type CardKind, type CardProgress, ELAPSED_KINDS, KIND_SHAPE, metaLineOf, phaseName, progressOf, progressText } from '../../src/views/cardAnatomy';
 import { type EpicBox, EpicBoxView } from './epicBox';
 import {
   ACTIVITY_GLYPH_ICON,
@@ -30,6 +31,7 @@ import {
   ageStamp,
   anchorScroll,
   fitCamera,
+  formatDuration,
   graphLayoutInputs,
   neighborTile,
   onScreen,
@@ -43,6 +45,10 @@ import {
 } from '../../src/views/dispatchGraphModel';
 
 type Select = (id: string) => void;
+
+/** A card or Peek button (bw-zwhb): the verb, by the catalogue's kind, on a bead that need not be the selection. */
+export type CardActionKind = 'showSession' | 'stop' | 'mergeReview' | 'viewDecision' | 'verifyNow' | 'viewVerifyLog' | 'startSession';
+export type CardAction = (id: string, kind: CardActionKind) => void;
 
 /** The context menu's Peek (bw-vczt.7): `n` changes on every request, so asking twice for one bead still opens it. */
 export interface PeekRequest {
@@ -66,9 +72,6 @@ const BREATHE_DELAY = `${-(Date.now() % BREATHE_PERIOD_MS)}ms`;
 /** bw-appv §2: every needle shares one phase too, from the same one-time clock reading (phaseDelayMs). */
 const NEEDLE_DELAY = `${phaseDelayMs(Date.now(), NEEDLE_PERIOD_MS)}ms`;
 
-/** bw-appv §3: how long the ticker's roll animation plays, so the `.rolling` class can be cleared once it finishes. */
-const TICKER_ROLL_MS = 500;
-
 /** State, id, title, in that order (the ARIA label and the tooltip). */
 function cardTitle(c: LaneCard): string {
   return `${c.word}, ${c.id}, ${c.title}`;
@@ -78,7 +81,8 @@ function cardTitle(c: LaneCard): string {
  * GROUP_HEAD_X/Y. `epic` is the lane's row in the epic list (rank, stripe, state bar); the context menu is the epic's
  * when `lane.epicId` is set (No epic gets none). */
 export function LaneHead({ lane, epic }: { lane: Lane; epic?: EpicRow }) {
-  const data: EpicBox = { id: lane.id, title: lane.title, other: lane.epicId === undefined, epic, open: lane.open, done: lane.done, steps: lane.steps };
+  const kinds = [...lane.columns.flat(), ...lane.plan].map((c) => c.kind).concat(Array.from({ length: lane.done }, (): CardKind => 'done'));
+  const data: EpicBox = { id: lane.id, title: lane.title, other: lane.epicId === undefined, epic, open: lane.open, done: lane.done, steps: lane.steps, kinds };
   return <EpicBoxView box={{ id: lane.id, x: GROUP_HEAD_X, y: GROUP_HEAD_Y, w: EPIC_NODE_W, h: EPIC_NODE_H }} data={data} />;
 }
 
@@ -108,7 +112,30 @@ export function ChainNodeView({ node, data, onExpand, onHover }: { node: Box; da
   );
 }
 
-/** The rev-4 card; also drawn by the Dependencies view's beads level (bw-uczr.13, depGraph.tsx). */
+/** The state icon (bw-zwhb): a distinct SHAPE per kind, so greyscale still tells them apart -- hollow ring, spinning ring, filled disc, dashed ring, filled disc with a cross, faint filled disc with a tick. */
+function KindIcon({ kind }: { kind: CardKind }) {
+  return <span class={`kind-icon kind-${KIND_SHAPE[kind]}`} aria-hidden="true" />;
+}
+
+/** A running card's progress (bw-zwhb): M segments with the current one pulsing when the activity reports a step total, a sweeping bar when it does not. */
+function ProgressBar({ progress }: { progress: CardProgress }) {
+  if (progress.mode === 'known') {
+    return (
+      <span class="progress-segs" aria-hidden="true">
+        {Array.from({ length: progress.total }, (_, n) => (
+          <i key={n} class={`progress-seg ${n + 1 < progress.step ? 'done' : n + 1 === progress.step ? 'current' : 'future'}`} />
+        ))}
+      </span>
+    );
+  }
+  return (
+    <span class="progress-track" aria-hidden="true">
+      <i class="progress-sweep" />
+    </span>
+  );
+}
+
+/** The rev-4 card, redesigned (bw-zwhb); also drawn by the Dependencies view's beads level (bw-uczr.13, depGraph.tsx). */
 export function Card({
   c,
   at,
@@ -124,6 +151,7 @@ export function Card({
   dim,
   pending,
   failure,
+  onAction,
 }: {
   c: LaneCard;
   at: { x: number; y: number };
@@ -146,38 +174,23 @@ export function Card({
   pending?: PendingEntry;
   /** The last sling's refusal reason (bw-xuhh AC6), shown inline until the card is slung again; never set while `pending` is. */
   failure?: string;
+  /** The running card's Open session / Stop and the decision card's Decide… (bw-zwhb); the buttons are drawn only when this is given. */
+  onAction?: CardAction;
 }) {
   const title = cardTitle(c);
   const activity = pending || failure ? undefined : c.activity;
   const stamp = activity ? ageStamp(now, activity.lastOutputAt) : undefined;
   const needle = c.needle && !pending;
-
-  // bw-appv §3: the ticker's roll state (one TickerState per card, surviving re-renders since Card is keyed
-  // by c.id) -- a new activity line decides, via tickerAdvance, whether to roll (briefly stacking the old
-  // line behind the new one and animating) or just swap text in place (an unchanged line, or a throttled burst).
-  const tickerRef = useRef<TickerState | undefined>(undefined);
-  const [display, setDisplay] = useState<{ text: string; prev?: string; rolling: boolean }>(() => ({ text: activity?.line ?? '', rolling: false }));
-  useEffect(() => {
-    if (!activity) {
-      return;
-    }
-    const prevText = tickerRef.current?.text;
-    const { state, rolled } = tickerAdvance(tickerRef.current, activity.line, activity.lastOutputAt);
-    tickerRef.current = state;
-    if (rolled) {
-      setDisplay({ text: state.text, prev: prevText, rolling: true });
-      const t = window.setTimeout(() => setDisplay((d) => ({ text: d.text, rolling: false })), TICKER_ROLL_MS);
-      return () => window.clearTimeout(t);
-    }
-    setDisplay((d) => (d.text === state.text ? d : { text: state.text, rolling: false }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activity?.line, activity?.lastOutputAt]);
+  const running = c.kind === 'running' && !pending && !failure;
+  const decision = c.kind === 'decision' && !pending && !failure;
+  const progress = progressOf(c.phase);
 
   const cls = [
     'card',
     `attn-${c.attention}`,
     `grp-${c.group}`,
     `state-${c.state}`,
+    `kind-${c.kind}`,
     c.onPath ? 'on-path' : '',
     c.onDownstream ? 'on-downstream' : '',
     showCritical && c.onCriticalPath ? 'critical' : '',
@@ -186,14 +199,20 @@ export function Card({
     pending ? 'pending-sling' : '',
     failure ? 'sling-failed' : '',
     stamp ? 'has-activity' : '',
+    running ? 'live' : '',
+    stamp?.style === 'quiet' ? 'quiet' : '',
     needle ? 'has-needle' : '',
   ]
     .filter(Boolean)
     .join(' ');
   const label = pending ? `Starting, ${c.id}, ${c.title}` : failure ? `Not started: ${failure}, ${c.id}, ${c.title}` : title;
-  const iconName = pending ? 'sync' : failure ? 'warning' : c.icon;
+  const stateLabel = pending ? (pending.phase ?? 'Starting…') : failure ? 'Not started' : running ? 'Running' : c.word;
   const ctx = contextProps(c.id, c.done ? undefined : (c.state as string), c.session, c.terminal === true, c.manualClaim === true, false, c.held === true, c.ended === true, c.stalled === true);
-  // The ⋯ button is the card button's sibling (bw-hnwp: no nested interactive elements), placed over its top-right corner.
+  const meta = pending || failure ? undefined : metaLineOf({ kind: c.kind, waitingOn: c.waitingOn, unblocks: c.unblocks });
+  const elapsed = c.elapsedMs !== undefined && ELAPSED_KINDS.has(c.kind) && !pending ? formatDuration(c.elapsedMs) : undefined;
+  // The newest three log lines, oldest first and dimmest (`lines` is newest first).
+  const log = running && activity ? activity.lines.slice(0, 3).reverse() : [];
+  // The ⋯ button and the live buttons are the card button's siblings (bw-hnwp: no nested interactive elements), placed over it.
   return (
     <>
     <button
@@ -228,40 +247,59 @@ export function Card({
         </span>
       )}
       <span class="line1">
-        {iconName === ACTIVITY_GLYPH_ICON ? <BeadweaverMark size={16} working={false} /> : <span class={`codicon codicon-${iconName}${pending || c.spinning ? ' spin codicon-modifier-spin' : ''}`} aria-hidden="true" />}
-        <span class="word">{pending ? (pending.phase ?? 'Starting…') : failure ? 'Not started' : c.word}</span>
-        {stamp && (
-          <span key={stamp.style === 'now' ? 'now' : 'age'} class={`age age-${stamp.style}`}>
-            · {stamp.text}
-          </span>
-        )}
+        <KindIcon kind={pending ? 'running' : failure ? 'failed' : c.kind} />
         <span class="cid">{shortId(c.id)}</span>
+        <span class="dot" aria-hidden="true">·</span>
+        <span class="state-label">{stateLabel}</span>
+        {elapsed !== undefined && <span class="elapsed">{elapsed}</span>}
+        {/* The ⋯ slot is always reserved, so the ID never shifts when the button appears. */}
+        <span class="more-slot" aria-hidden="true" />
       </span>
       <span class="ctitle">{c.title}</span>
-      {c.excerpt !== undefined && <span class="excerpt">{c.excerpt}</span>}
-      {activity && (
-        <span class="activity">
-          <span class="activity-marker" aria-hidden="true" />
-          <span class="activity-viewport">
-            <span class={`activity-lines${display.rolling ? ' rolling' : ''}`}>
-              {display.rolling && display.prev !== undefined && <span class="activity-line">{display.prev}</span>}
-              <span class="activity-line">{display.text}</span>
-            </span>
+      {running ? (
+        <span class="live-section">
+          <span class="live-phase">
+            <b class="phase-name">{c.phase ? phaseName(c.phase) : 'Working'}</b>
+            <span class="phase-step">{progressText(progress)}</span>
           </span>
+          <ProgressBar progress={progress} />
+          {log.length > 0 && (
+            <span class="logbox">
+              {log.map((line, n) => (
+                <span key={n} class={`log-line log-${log.length - 1 - n}`}>
+                  {line}
+                </span>
+              ))}
+            </span>
+          )}
         </span>
+      ) : (
+        <>
+          {c.excerpt !== undefined && <span class="excerpt">{c.excerpt}</span>}
+          {meta && <span class={`meta-line${meta.tone ? ` tone-${meta.tone}` : ''}`}>{meta.text}</span>}
+        </>
       )}
-      {/* The older recent actions (bw-hgdz): no roll of their own, they just shift down as a new line rolls in above. */}
-      {activity?.lines.slice(1).map((line, n) => (
-        <span key={n} class="activity older">
-          <span class="activity-marker" aria-hidden="true" />
-          <span class="activity-line">{line}</span>
-        </span>
-      ))}
     </button>
-    <MoreActions context={ctx} shown={c.selected} tabIndex={tabIndex} class="card-more" style={{ left: `${at.x + CARD_W - 26}px`, top: `${at.y + 4}px` }} />
+    <MoreActions context={ctx} shown={c.selected} tabIndex={tabIndex} class="card-more" style={{ left: `${at.x + CARD_W - 34}px`, top: `${at.y + 8}px` }} />
+    {running && onAction && (
+      <span class="live-actions" style={{ left: `${at.x + CARD_W - 118}px`, top: `${at.y + CARD_H - 62}px` }}>
+        <button type="button" class="secondary" onClick={() => onAction(c.id, 'showSession')}>
+          Open session
+        </button>
+        <button type="button" class="secondary" onClick={() => onAction(c.id, 'stop')}>
+          Stop
+        </button>
+      </span>
+    )}
+    {decision && onAction && (
+      <button type="button" class="decide-btn" style={{ left: `${at.x + CARD_W - 96}px`, top: `${at.y + CARD_H - 36}px` }} onClick={() => onAction(c.id, c.state === 'awaiting-merge' ? 'mergeReview' : 'viewDecision')}>
+        Decide…
+      </button>
+    )}
     </>
   );
 }
+
 
 /**
  * The all-epic canvas (bw-pter): one box per epic, packed side by side, each holding its beads with a dependency
@@ -293,8 +331,11 @@ function Canvas({
   fits,
   pending,
   failures,
+  onAction,
 }: {
   lanes: LanesView;
+  /** The running card's Open session / Stop, the decision card's Decide…, and Peek's actions (bw-zwhb). */
+  onAction: CardAction;
   /** The bead a Show in graph scope centres on (bw-vkgh.3): a new scope refits and starts at the top-left, like a new epic focus. */
   scopeId?: string;
   selected?: BeadColumn;
@@ -322,15 +363,12 @@ function Canvas({
   // vertically (a plain wheel, natively); the box itself scrolls only sideways, when zoomed in past the width, and
   // `scrollLeft` mirrors that for Peek.
   const [cam, setCam] = useState<Camera>(IDLE_CAMERA);
-  const [scrollLeft, setScrollLeft] = useState(0);
   // Scrolls to apply once the box has been resized for a new `cam` (Ctrl+wheel, Fit), and a card to bring on screen
   // then; the latest camera, for wheel events that arrive before the render.
   const pendingScroll = useRef<{ left?: number; top?: number; card?: string } | null>(null);
   const camNow = useRef(cam);
   camNow.current = cam;
   const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
-  const popRef = useRef<HTMLDivElement>(null);
-  const [popH, setPopH] = useState(200);
   const [peek, setPeek] = useState<string | undefined>(undefined);
   const [hovered, setHovered] = useState<string | undefined>(undefined);
   const peekEvent = (ev: PeekEvent) => setPeek((open) => nextPeek(open, ev));
@@ -574,26 +612,13 @@ function Canvas({
     }
   }, [focusedId]);
 
-  const peekAnchor = peek !== undefined && column?.id === peek ? layout.cards.get(peek) : undefined;
-  // "The canvas" Peek is clamped to: the laid-out surface, or as much of it as the viewport shows past it, so a card
-  // in the Later column (Peek past its right edge) is not pushed back over itself by the layout width.
-  // Peek is placed in the box's own pixels: the whole graph is in it, so only the sideways scroll moves the camera.
+  // Peek is docked beside the board (bw-zwhb), not placed over it: it needs no canvas geometry.
+  const peekOpen = peek !== undefined && column?.id === peek && layout.cards.has(peek);
   const content = scrollContent(layout, cam);
   const lastContent = useRef<{ width: number; height: number } | undefined>(undefined);
   if (routed) {
     lastContent.current = content;
   }
-  const screen = onScreen(cam, { left: scrollLeft, top: 0 });
-  const box = { w: size.w, h: content.height };
-  const canvasArea = { w: Math.max(layout.width, (box.w - screen.x) / cam.scale), h: Math.max(layout.height, (box.h - screen.y) / cam.scale) };
-  const pop = peekAnchor ? peekOnScreen(screen, peekPlacement(peekAnchor, canvasArea, popH / cam.scale), popH, box) : undefined;
-
-  useLayoutEffect(() => {
-    const h = popRef.current?.offsetHeight;
-    if (h !== undefined && h > 0 && h !== popH) {
-      setPopH(h);
-    }
-  });
 
   /** Close Peek and give focus back to its card. */
   const closePeek = (ev: PeekEvent) => {
@@ -684,11 +709,25 @@ function Canvas({
     const next = neighborTile(layout.cards, id, dir);
     if (next) {
       setFocusedId(next);
+      // The docked Peek follows the arrows (bw-zwhb): with it open, the next card becomes the selection and Peek shows it.
+      const peekFollows = peek !== undefined;
+      if (peekFollows) {
+        onSelect(next);
+      }
     }
   };
 
   const KEYS: Record<string, GraphDirection> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
   const keyHandlerFor = (id: string) => (e: KeyboardEvent) => {
+    // Shift+F10 opens the card's native context menu (bw-zwhb, bw-jxcp: native, no messages), from its ⋯ button.
+    if (e.key === 'F10' && e.shiftKey) {
+      e.preventDefault();
+      const more = cardRefs.current.get(id)?.nextElementSibling;
+      if (more instanceof HTMLElement && more.classList.contains('more-actions')) {
+        openNativeMenu(more);
+      }
+      return;
+    }
     const dir = KEYS[e.key];
     if (dir) {
       e.preventDefault();
@@ -760,7 +799,6 @@ function Canvas({
           class="tree-viewport"
           ref={viewportRef}
           onWheel={onWheel}
-          onScroll={(e) => setScrollLeft((e.target as HTMLElement).scrollLeft)}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -816,6 +854,7 @@ function Canvas({
                     dim={!lit(spotlight, targets.get(c.id)!)}
                     pending={pending[c.id]}
                     failure={failures[c.id]}
+                    onAction={onAction}
                     tabIndex={effectiveFocus === c.id ? 0 : -1}
                     onKeyDown={keyHandlerFor(c.id)}
                     cardRef={(el) => {
@@ -831,20 +870,18 @@ function Canvas({
             </div>
           )}
         </div>
-        {/* Outside the scrolling viewport: Peek is placed in viewport pixels and follows its card through `screen`. */}
-        {pop && column && cards.has(column.id) && (
-          <div
-            class="peek"
-            ref={popRef}
-            role="dialog"
-            aria-label={`Peek: ${column.id}, ${column.stateLabel.toLowerCase()}`}
-            style={{ left: `${pop.x}px`, top: `${pop.y}px` }}
-            {...contextProps(column.id, column.state, column.session, column.terminal === true, column.manualClaim, false, column.held, column.ended === true, column.stalled === true)}
-          >
-            <Peek column={column} epics={epics} icon={cards.get(column.id)!.icon} word={cards.get(column.id)!.word} onClose={() => closePeek({ type: 'closeButton' })} onSelect={onSelect} />
-          </div>
-        )}
       </div>
+      {/* Docked (bw-zwhb): a panel right of the board that drops below it when narrow; it follows the selection. */}
+      {peekOpen && column && cards.has(column.id) && (
+        <div
+          class="peek docked"
+          role="dialog"
+          aria-label={`Peek: ${column.id}, ${column.stateLabel.toLowerCase()}`}
+          {...contextProps(column.id, column.state, column.session, column.terminal === true, column.manualClaim, false, column.held, column.ended === true, column.stalled === true)}
+        >
+          <Peek column={column} epics={epics} card={cards.get(column.id)!} onClose={() => closePeek({ type: 'closeButton' })} onSelect={onSelect} onSling={onSling} onOpen={onOpen} onAction={onAction} />
+        </div>
+      )}
     </div>
   );
 }
@@ -875,6 +912,7 @@ export function BeadGraph({
   reveal,
   pending = NO_PENDING,
   failures = NO_FAILURE,
+  onAction,
 }: {
   /** The Beads / Graph toggle, drawn first in the frozen header. */
   lead?: ComponentChildren;
@@ -895,6 +933,8 @@ export function BeadGraph({
   pending?: PendingMap;
   /** Pending sling (bw-xuhh AC6): which cards' last sling was refused, and why. */
   failures?: FailureMap;
+  /** Card and Peek buttons (bw-zwhb). */
+  onAction: CardAction;
 }) {
   const [showCritical, setShowCritical] = useState(false);
   const [showDone, setShowDone] = useState(false);
@@ -934,7 +974,7 @@ export function BeadGraph({
           )}
         </div>
       </div>
-      {empty ? <p class="note">No open beads.</p> : <Canvas lanes={lanes} scopeId={scope?.id} selected={selected} epics={epics} onSelect={onSelect} onSling={onSling} onOpen={onOpen} peekRequest={peekRequest} reveal={reveal} spotlight={spotlight} showDone={showDone} showCritical={showCritical} fits={fits} pending={pending} failures={failures} />}
+      {empty ? <p class="note">No open beads.</p> : <Canvas lanes={lanes} scopeId={scope?.id} selected={selected} epics={epics} onSelect={onSelect} onSling={onSling} onOpen={onOpen} peekRequest={peekRequest} reveal={reveal} spotlight={spotlight} showDone={showDone} showCritical={showCritical} fits={fits} pending={pending} failures={failures} onAction={onAction} />}
     </main>
   );
 }

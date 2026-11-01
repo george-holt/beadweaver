@@ -388,6 +388,7 @@ function App() {
               reveal={{ request: revealRequest, handled: revealHandled, done: setRevealHandled }}
               pending={pending}
               failures={failures}
+              onAction={(id, kind) => vscode.postMessage({ type: 'cardAction', id, kind })}
             />
           ) : centre === 'list' ? (
             <>

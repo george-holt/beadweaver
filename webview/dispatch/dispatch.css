@@ -1948,3 +1948,542 @@ main.graph {
   outline: 1px solid var(--vscode-focusBorder);
   outline-offset: 1px;
 }
+
+/* ---- Bead card redesign (bw-zwhb, docs/design/dispatch-views.md "Card anatomy") ----
+   One colour per kind and, never alone, one icon SHAPE per kind. VS Code theme variables wherever one exists. */
+:root {
+  --k-running: var(--vscode-charts-blue);
+  --k-decision: var(--vscode-charts-yellow);
+  --k-failed: var(--vscode-charts-red);
+  --k-done: var(--vscode-charts-green);
+  --fs-card: 12px;
+  --fs-card-id: 13px;
+  --fs-group: 15px;
+  --fs-peek: 16px;
+  --gap-card-row: 8px;
+  --gap-card-col: 12px;
+  --k-neutral: var(--vscode-editorWidget-border, var(--bd2));
+}
+
+.kind-ready,
+.kind-blocked {
+  --kc: var(--k-neutral);
+}
+
+.kind-running {
+  --kc: var(--k-running);
+}
+
+.kind-decision {
+  --kc: var(--k-decision);
+}
+
+.kind-failed {
+  --kc: var(--k-failed);
+}
+
+.kind-done {
+  --kc: var(--k-done);
+}
+
+/* The state icon: an 11px circle whose SHAPE says the kind. */
+.kind-icon {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: 11px;
+  height: 11px;
+  border: 1.5px solid var(--kc, var(--mut));
+  border-radius: 50%;
+  background: transparent;
+}
+
+.kind-icon.kind-ring-spin {
+  border-color: color-mix(in srgb, var(--k-running) 40%, transparent);
+  border-top-color: transparent;
+  border-right-color: var(--k-running);
+  animation: kind-spin 0.9s linear infinite;
+}
+
+.kind-icon.kind-filled {
+  background: var(--k-decision);
+  border-color: var(--k-decision);
+}
+
+.kind-icon.kind-dashed {
+  border-style: dashed;
+}
+
+.kind-icon.kind-filled-cross {
+  position: relative;
+  background: var(--k-failed);
+  border-color: var(--k-failed);
+}
+
+.kind-icon.kind-filled-cross::before,
+.kind-icon.kind-filled-cross::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 1.5px;
+  background: var(--vscode-editor-background);
+  content: '';
+}
+
+.kind-icon.kind-filled-cross::before {
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.kind-icon.kind-filled-cross::after {
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+.kind-icon.kind-faint-filled {
+  background: color-mix(in srgb, var(--k-done) 35%, transparent);
+  border-color: var(--k-done);
+}
+
+@keyframes kind-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The card: a 3px edge in the kind's colour, one neutral hairline around the rest. */
+.card.kind-ready,
+.card.kind-running,
+.card.kind-decision,
+.card.kind-blocked,
+.card.kind-failed,
+.card.kind-done {
+  gap: 3px;
+  justify-content: flex-start;
+  padding: 6px 12px 8px;
+  border: 1px solid var(--vscode-editorWidget-border, var(--bd2));
+  border-top: 3px solid var(--kc);
+  background: var(--surface);
+  box-shadow: none;
+  color: var(--fg);
+}
+
+.card.kind-decision {
+  border-color: color-mix(in srgb, var(--k-decision) 40%, var(--bd2));
+  border-top-color: var(--k-decision);
+}
+
+.card.kind-blocked {
+  opacity: 0.8;
+  background: color-mix(in srgb, var(--vscode-editor-background) 55%, var(--surface));
+}
+
+.card.kind-done {
+  opacity: 0.85;
+}
+
+.card.kind-ready.selected,
+.card.kind-running.selected,
+.card.kind-decision.selected,
+.card.kind-blocked.selected,
+.card.kind-failed.selected,
+.card.kind-done.selected {
+  border-color: var(--vscode-focusBorder);
+  border-top-color: var(--kc);
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+.card.kind-ready:focus-visible,
+.card.kind-running:focus-visible,
+.card.kind-decision:focus-visible,
+.card.kind-blocked:focus-visible,
+.card.kind-failed:focus-visible,
+.card.kind-done:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+/* Header row: single line, never wraps. The ⋯ slot is reserved, so the ID never shifts when ⋯ appears. */
+.card .line1 {
+  flex: none;
+  gap: 7px;
+  height: 22px;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.card .cid {
+  flex: none;
+  margin-left: 0;
+  font-family: var(--vscode-editor-font-family), monospace;
+  font-size: var(--fs-card-id);
+  font-weight: var(--fw-semibold);
+  color: var(--fg);
+  white-space: nowrap;
+}
+
+.card .dot {
+  flex: none;
+  color: var(--mut);
+}
+
+.card .state-label {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--fs-card);
+  font-weight: var(--fw-semibold);
+  color: var(--kc, var(--mut));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card.kind-ready .state-label,
+.card.kind-blocked .state-label {
+  color: var(--mut);
+}
+
+.card .elapsed {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--fs-card);
+  font-variant-numeric: tabular-nums;
+  color: var(--mut);
+  white-space: nowrap;
+}
+
+.card.quiet .elapsed {
+  color: var(--amber);
+}
+
+.card .more-slot {
+  flex: none;
+  width: 24px;
+  height: 22px;
+  margin-left: auto;
+}
+
+.card .elapsed + .more-slot {
+  margin-left: 0;
+}
+
+.card-more {
+  width: 24px;
+  height: 22px;
+}
+
+/* Title: 14px semibold, brightest, two lines at most; the description under it is quieter and also clamped. */
+.card .ctitle {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: var(--fw-semibold);
+  line-height: 18px;
+  color: var(--fg);
+}
+
+.card.live .ctitle {
+  -webkit-line-clamp: 1;
+}
+
+.card .excerpt {
+  -webkit-line-clamp: 2;
+  font-size: var(--fs-card);
+  line-height: 16px;
+}
+
+.card .meta-line {
+  flex: none;
+  overflow: hidden;
+  font-size: var(--fs-card);
+  line-height: 16px;
+  color: var(--mut);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card .meta-line.tone-green {
+  color: var(--k-done);
+}
+
+.card .meta-line.tone-amber {
+  color: var(--k-decision);
+}
+
+/* The running card's live section: phase and progress, then the last three log lines. */
+.card .live-section {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-height: 0;
+  padding-right: 112px;
+}
+
+.card .live-phase {
+  display: flex;
+  align-items: baseline;
+  gap: var(--gap-card-row);
+  font-size: var(--fs-card);
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.card .phase-name {
+  overflow: hidden;
+  font-weight: var(--fw-semibold);
+  color: var(--k-running);
+  text-overflow: ellipsis;
+}
+
+.card .phase-step {
+  flex: none;
+  color: var(--mut);
+}
+
+.card .progress-segs {
+  display: flex;
+  gap: 3px;
+  height: 3px;
+}
+
+.card .progress-seg {
+  flex: 1;
+  border-radius: 1px;
+  background: var(--bd2);
+}
+
+.card .progress-seg.done,
+.card .progress-seg.current {
+  background: var(--k-running);
+}
+
+.card .progress-seg.current {
+  animation: pulse-seg 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse-seg {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.card .progress-track {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--bd2);
+}
+
+.card .progress-sweep {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 35%;
+  border-radius: 2px;
+  background: var(--k-running);
+  animation: sweep 3.2s ease-in-out infinite;
+}
+
+@keyframes sweep {
+  0% {
+    left: -35%;
+  }
+
+  100% {
+    left: 100%;
+  }
+}
+
+.card .logbox {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 3px 6px;
+  border-radius: 3px;
+  background: var(--vscode-textCodeBlock-background);
+  font-family: var(--vscode-editor-font-family), monospace;
+  font-size: var(--fs-card);
+  line-height: 15px;
+}
+
+.card .log-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card .log-2 {
+  color: color-mix(in srgb, var(--fg) 45%, transparent);
+}
+
+.card .log-1 {
+  color: color-mix(in srgb, var(--fg) 70%, transparent);
+}
+
+.card .log-0 {
+  color: var(--fg);
+}
+
+/* Open session / Stop (siblings of the card, over its bottom-right), and Decide…. Buttons never wrap. */
+.live-actions {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 104px;
+}
+
+.card .live-actions button,
+.live-actions button,
+.decide-btn {
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.decide-btn {
+  position: absolute;
+  z-index: 2;
+  border: 1px solid var(--k-decision);
+  border-radius: var(--r-button);
+  color: var(--k-decision);
+  background: transparent;
+  font: inherit;
+  font-size: var(--fs-card);
+  cursor: pointer;
+}
+
+.decide-btn:hover {
+  background: color-mix(in srgb, var(--k-decision) 15%, transparent);
+}
+
+.decide-btn:focus-visible,
+.live-actions button:focus-visible {
+  outline: 2px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kind-icon.kind-ring-spin,
+  .card .progress-seg.current,
+  .card .progress-sweep {
+    animation: none;
+  }
+
+  .card .progress-sweep {
+    left: 0;
+  }
+}
+
+/* Peek, docked right of the board (flex 1 1 320px, max 400px); drops below the board when the row is too narrow. */
+.tree-toolbar {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.tree-toolbar > .tree-frame {
+  flex: 1 1 480px;
+  align-self: stretch;
+  min-width: 0;
+}
+
+.peek.docked {
+  position: sticky;
+  top: 48px;
+  z-index: 3;
+  flex: 1 1 320px;
+  width: auto;
+  max-width: 400px;
+  max-height: calc(100vh - 64px);
+  box-sizing: border-box;
+  border-top: 3px solid var(--kc, var(--bd2));
+}
+
+.peek .peek-edge {
+  display: none;
+}
+
+.peek.docked:has(.peek-edge.kind-running) {
+  --kc: var(--k-running);
+}
+
+.peek.docked:has(.peek-edge.kind-decision) {
+  --kc: var(--k-decision);
+}
+
+.peek.docked:has(.peek-edge.kind-failed) {
+  --kc: var(--k-failed);
+}
+
+.peek.docked:has(.peek-edge.kind-done) {
+  --kc: var(--k-done);
+}
+
+.peek .peek-state {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-card-row);
+  white-space: nowrap;
+}
+
+.peek .peek-state .close {
+  float: none;
+  margin-left: auto;
+}
+
+.peek .id-chip,
+.dep-box .id-chip {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid var(--bd2);
+  border-radius: var(--r-chip);
+  background: var(--surface);
+  color: var(--fg);
+  font-family: var(--vscode-editor-font-family), monospace;
+  font-size: var(--fs-card);
+  white-space: nowrap;
+}
+
+.peek .peek-title {
+  font-size: var(--fs-peek);
+}
+
+.peek-meta {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  row-gap: 2px;
+  column-gap: var(--gap-card-col);
+  margin: 8px 0;
+  font-size: var(--fs-meta);
+}
+
+.peek-meta dt {
+  color: var(--mut);
+}
+
+.peek-meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.peek-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.peek-actions button {
+  white-space: nowrap;
+}

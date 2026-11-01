@@ -870,23 +870,24 @@ suite('the epic header control: one component heads every group of beads (bw-tza
   const contextOf = (html: string) => /data-vscode-context="([^"]*)"/.exec(html)?.[1];
 
   test('the Graph lane header, the Dependencies group header and the epics-level box share one root class and show the rank and title', () => {
-    const lane = render(h(LaneHead, { lane: { id: 'bw-e1', epicId: 'bw-e1', title: 'Alpha epic', ...facts }, epic })) as string;
+    const lane = render(h(LaneHead, { lane: { id: 'bw-e1', epicId: 'bw-e1', title: 'Alpha epic', columns: [[], [], [], []], plan: [], doneCards: [], ...facts }, epic })) as string;
     const data = { id: 'bw-e1', title: 'Alpha epic', other: false, epic, open: 4, done: 1, steps: 2 };
     const box = { id: 'bw-e1', x: 0, y: 0, w: 460, h: 78 };
     const group = render(h(EpicBoxView, { box, data })) as string;
     const epicsBox = render(h(EpicBoxView, { box, data, onOpen: () => undefined })) as string;
     for (const html of [lane, group, epicsBox]) {
       assert.match(header(html)![1], /^dep-box\b/, `root class in ${html.slice(0, 60)}`);
-      assert.match(html, /<b class="rank">#3<\/b>/);
+      // bw-zwhb: the Graph lane's header leads with the epic id chip; the other two keep the rank.
+      assert.match(html, html === lane ? /<b class="rank id-chip">bw-e1<\/b>/ : /<b class="rank">#3<\/b>/);
       assert.match(html, /<span class="title" title="Alpha epic">Alpha epic<\/span>/);
     }
     assert.doesNotMatch(lane, /lane-head/);
   });
 
   test('the Graph lane header carries the epic data-vscode-context; the No epic lane header carries none', () => {
-    const lane = render(h(LaneHead, { lane: { id: 'bw-e1', epicId: 'bw-e1', title: 'Alpha epic', ...facts }, epic })) as string;
+    const lane = render(h(LaneHead, { lane: { id: 'bw-e1', epicId: 'bw-e1', title: 'Alpha epic', columns: [[], [], [], []], plan: [], doneCards: [], ...facts }, epic })) as string;
     assert.strictEqual(JSON.parse((contextOf(lane) ?? '').replace(/&quot;/g, '"')).id, 'bw-e1');
-    const none = render(h(LaneHead, { lane: { id: 'no-epic', title: 'No epic', ident: '', open: 2, done: 0, deferred: 0, steps: 1 } })) as string;
+    const none = render(h(LaneHead, { lane: { id: 'no-epic', title: 'No epic', columns: [[], [], [], []], plan: [], doneCards: [], ident: '', open: 2, done: 0, deferred: 0, steps: 1 } })) as string;
     assert.strictEqual(contextOf(none), undefined);
     assert.match(none, /<span class="title" title="No epic">No epic<\/span>/);
   });
@@ -927,7 +928,7 @@ suite('dispatchWebview, the Dispatch page: bead mentions as pills in the reason,
   });
 
   test("BeadWhy and Peek pill the other bead the reason names, with every flag explicit, and leave the bead's own id plain", () => {
-    for (const html of [render(h(BeadWhy, { column: view.selected, epics: view.epics, onSelect: noop })), render(h(Peek, { column: view.selected, epics: view.epics, icon: 'question', word: 'Waiting on you', onClose: noop, onSelect: noop }))]) {
+    for (const html of [render(h(BeadWhy, { column: view.selected, epics: view.epics, onSelect: noop })), render(h(Peek, { column: view.selected, epics: view.epics, card: { kind: 'decision', state: 'needs-input', word: 'Waiting on you' }, onClose: noop, onSelect: noop, onSling: noop, onOpen: noop, onAction: noop }))]) {
       assert.deepStrictEqual(pills(html), [{ text: 'bw-r1', context: explicit('bw-r1', 'ready', false) }]);
       assert.match(html, /<p class="reason">Should <span class="bead-pill"[^>]*>bw-r1<\/span> land before bw-ask\?<\/p>/);
     }

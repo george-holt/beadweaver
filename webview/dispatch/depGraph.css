@@ -307,3 +307,65 @@ button.dep-box-title:focus-visible {
   stroke: var(--canvas);
   stroke-width: 3px;
 }
+
+/* The epic header (bw-zwhb): no orange/purple left stripe, a monospace id chip, a done count, a 6px bar with one segment per
+   bead and a legend with a count per state. */
+.dep-box {
+  border-left-width: 1px;
+}
+
+.dep-box .group-done {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--fs-meta);
+  color: var(--mut);
+  white-space: nowrap;
+}
+
+.dep-box-title .title {
+  font-size: var(--fs-group);
+}
+
+.group-bar {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  height: 6px;
+}
+
+.group-bar .seg {
+  flex: 1;
+  min-width: 2px;
+  border-radius: 1px;
+  background: var(--kc, var(--bd2));
+}
+
+.group-legend {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  overflow: hidden;
+  font-size: var(--fs-meta);
+  line-height: 14px;
+  color: var(--mut);
+}
+
+.group-legend .legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.group-legend .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--kc, var(--bd2));
+}
+
+.dep-box.stripe-orange,
+.dep-box.stripe-purple,
+.dep-box.stripe-neutral {
+  border-left-color: var(--edge);
+}

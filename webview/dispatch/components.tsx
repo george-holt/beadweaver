@@ -21,9 +21,10 @@ import { dropTargetPriority, epicHandleKeyTarget } from '../../src/dispatch/mode
 import { type FailureMap, NO_FAILURE, NO_PENDING, type PendingMap } from '../../src/views/pendingSling';
 import { StateBar } from './stateBar';
 import { CapacityMeters, CapacityWarningRow } from './capacityMeter';
-import { BeadweaverMark } from '../shared/BeadweaverMark';
 import '../shared/beadweaverMark.css';
-import { ACTIVITY_GLYPH_ICON } from '../../src/views/dispatchGraphModel';
+import type { LaneCard } from '../../src/views/dispatchGraphModel';
+import { type CardKind, KIND_SHAPE } from '../../src/views/cardAnatomy';
+import type { CardAction } from './graph';
 
 type Select = (id: string) => void;
 
@@ -587,29 +588,78 @@ function PeekColumn({ title, refs, onSelect }: { title: string; refs: PeekRef[];
   );
 }
 
+/** The icon shape of a kind (bw-zwhb), shared by the card header and Peek's. */
+function PeekKindIcon({ kind }: { kind: CardKind }) {
+  return <span class={`kind-icon kind-${KIND_SHAPE[kind]}`} aria-hidden="true" />;
+}
+
 /**
- * Peek (rev-4 §3, bw-vczt.7): the selected card's state line and attention level, title, id · epic · priority, the
- * reason, the session it records, what it waits on and what it unblocks, and the keys. No verb buttons: the card's
- * context menu has them (bw-pqcq, kept by the human on 2026-10-09). `icon` and `word` are the card's own.
+ * Peek (rev-4 §3, bw-vczt.7; docked beside the board since bw-zwhb): the selected card's state, id chip (click to copy),
+ * title, description and the metadata the card has no room for -- Epic, Depends on, Verify -- with the primary verb
+ * as a button, then View verify log and Open in panel. `card` is the board's own card for the bead, so its kind, icon
+ * and word are the card's.
  */
-export function Peek({ column, epics, icon, word, onClose, onSelect }: { column: BeadColumn; epics: EpicRow[]; icon: string; word: string; onClose: () => void; onSelect: Select }) {
+export function Peek({
+  column,
+  epics,
+  card,
+  onClose,
+  onSelect,
+  onSling,
+  onOpen,
+  onAction,
+}: {
+  column: BeadColumn;
+  epics: EpicRow[];
+  card: LaneCard;
+  onClose: () => void;
+  onSelect: Select;
+  onSling: Select;
+  onOpen: Select;
+  onAction: CardAction;
+}) {
   const epic = epics.find((e) => e.id === column.epicId);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => setCopied(false), [column.id]);
+  const copy = () => {
+    void navigator.clipboard?.writeText(column.id);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1200);
+  };
+  const primary =
+    card.state === 'ready' || card.state === 'waiting'
+      ? { label: card.state === 'ready' ? 'Start' : 'Queue', run: () => onSling(column.id) }
+      : card.kind === 'decision'
+        ? { label: 'Decide…', run: () => onAction(column.id, card.state === 'awaiting-merge' ? 'mergeReview' : 'viewDecision') }
+        : card.kind === 'running'
+          ? { label: 'Open session', run: () => onAction(column.id, 'showSession') }
+          : undefined;
   return (
     <>
+      <span class={`peek-edge kind-${card.kind}`} aria-hidden="true" />
       <p class="peek-state">
-        {icon === ACTIVITY_GLYPH_ICON ? <BeadweaverMark size={16} working={false} /> : <span class={`codicon codicon-${icon}`} aria-hidden="true" />} <b>{word}</b> <span class="meta">· {ATTENTION_WORD[column.attention]}</span>
+        <PeekKindIcon kind={card.kind} />
+        <button type="button" class="id-chip" title="Copy the bead id" onClick={copy}>
+          {copied ? 'Copied' : column.id}
+        </button>
+        <b class="state-label">{card.word}</b>
         <button type="button" class="close" aria-label="Close" title="Close (Space or Escape)" onClick={onClose}>
           <span class="codicon codicon-close" aria-hidden="true" />
         </button>
       </p>
       <h3 class="peek-title">{column.title}</h3>
-      <p class="meta">
-        {column.id}
-        {epic ? ` · ${epic.title}` : ''} · P{column.priority}
-      </p>
       <p class="reason">
         <Mentions segments={column.reasonText} />
       </p>
+      {card.excerpt !== undefined && <p class="meta peek-description">{card.excerpt}</p>}
+      <dl class="peek-meta">
+        <dt>Epic</dt>
+        <dd>{epic ? epic.title : 'No epic'}</dd>
+        <dt>Depends on</dt>
+        <dd>{column.waitingOn.length === 0 ? 'Nothing' : column.waitingOn.map((r) => r.id).join(', ')}</dd>
+        <dt>Verify</dt>
+        <dd>{card.kind === 'done' ? 'Passed' : card.kind === 'failed' ? 'Failed' : card.state === 'verifying' ? 'Running' : 'Not yet'}</dd>
+      </dl>
       {column.session !== undefined && (
         <p class="meta peek-session">
           <span class="codicon codicon-terminal" aria-hidden="true" /> Session {column.session.slice(0, 8)}
@@ -620,7 +670,20 @@ export function Peek({ column, epics, icon, word, onClose, onSelect }: { column:
         <PeekColumn title="Waiting on" refs={column.waitingOn} onSelect={onSelect} />
         <PeekColumn title="Unblocks" refs={column.unblocks} onSelect={onSelect} />
       </div>
-      <p class="meta peek-hint">Space or Esc closes · Enter opens the bead</p>
+      <div class="peek-actions">
+        {primary && (
+          <button type="button" class="primary" onClick={primary.run}>
+            {primary.label}
+          </button>
+        )}
+        <button type="button" class="secondary" onClick={() => onAction(column.id, 'viewVerifyLog')}>
+          View verify log
+        </button>
+        <button type="button" class="secondary" onClick={() => onOpen(column.id)}>
+          Open in panel
+        </button>
+      </div>
+      <p class="meta peek-hint">↑ ↓ ← → peek the next bead · Esc close</p>
     </>
   );
 }

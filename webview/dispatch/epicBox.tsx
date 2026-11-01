@@ -1,6 +1,7 @@
 import { contextProps } from '../../src/views/beadContext';
 import type { Box } from '../../src/views/dependencyLayout';
 import type { EpicRow } from '../../src/views/dispatchPanelModel';
+import { type CardKind, KIND_LABEL, doneText, kindCounts } from '../../src/views/cardAnatomy';
 import { StateBar } from './stateBar';
 
 /** One epic's (or Other's, or No epic's) box: the epic row it comes from (unset for Other / No epic), plus what the
@@ -14,6 +15,8 @@ export interface EpicBox {
   done: number;
   /** The longest chain of open blockers (`DispatchItem.steps`) among this group's own open beads. */
   steps: number;
+  /** Every bead in the group, one entry each, closed ones as 'done' (bw-zwhb): the header's one-segment-per-bead bar and legend. Unset: the epic's own mini state bar. */
+  kinds?: CardKind[];
 }
 
 /**
@@ -29,11 +32,12 @@ export function EpicBoxView({ box, data, onOpen }: { box: Box; data: EpicBox; on
   const cls = ['dep-box', data.other ? 'other' : e ? `stripe-${e.stripe}` : '', act ? 'act' : ''].filter(Boolean).join(' ');
   const content = (
     <>
-      {!data.other && e && <b class="rank">#{e.rank}</b>}
+      {!data.other && e && (data.kinds ? <b class="rank id-chip">{data.id}</b> : <b class="rank">#{e.rank}</b>)}
       <span class="title" title={data.title}>
         {data.title}
       </span>
-      {act && (
+      {data.kinds && <span class="group-done">{doneText(data.kinds.filter((k) => k === 'done').length, data.kinds.length)}</span>}
+      {act && !data.kinds && (
         <span class="flag" title={`${needsYou!.count} need you`}>
           <span class="codicon codicon-bell-dot" aria-hidden="true" /> {needsYou!.count}
         </span>
@@ -49,15 +53,38 @@ export function EpicBoxView({ box, data, onOpen }: { box: Box; data: EpicBox; on
       ) : (
         <div class="dep-box-title">{content}</div>
       )}
-      {e && <StateBar mini segments={e.stateBar} onPin={() => {}} onHover={() => {}} />}
-      <span class="dep-box-meta">
-        <span class="meta">
-          {data.open} open{data.done > 0 ? ` · ${data.done} done` : ''}
+      {data.kinds ? <GroupBar kinds={data.kinds} /> : e && <StateBar mini segments={e.stateBar} onPin={() => {}} onHover={() => {}} />}
+      {!data.kinds && (
+        <span class="dep-box-meta">
+          <span class="meta">
+            {data.open} open{data.done > 0 ? ` · ${data.done} done` : ''}
+          </span>
+          {data.steps > 0 && (
+            <span class="meta chain">
+              <span class="codicon codicon-list-ordered" aria-hidden="true" /> {data.steps} step{data.steps === 1 ? '' : 's'}
+            </span>
+          )}
         </span>
-        <span class="meta chain">
-          <span class="codicon codicon-list-ordered" aria-hidden="true" /> {data.steps} step{data.steps === 1 ? '' : 's'}
-        </span>
-      </span>
+      )}
     </div>
+  );
+}
+
+/** The group header's bar (bw-zwhb): one 6px segment per bead, done -> running -> needs decision -> ready -> blocked, coloured by state, with a legend counting each state under it. */
+function GroupBar({ kinds }: { kinds: CardKind[] }) {
+  const counts = kindCounts(kinds);
+  return (
+    <>
+      <span class="group-bar" role="img" aria-label={counts.map((c) => `${c.count} ${KIND_LABEL[c.kind].toLowerCase()}`).join(', ')}>
+        {counts.flatMap((c) => Array.from({ length: c.count }, (_, n) => <i key={`${c.kind}${n}`} class={`seg kind-${c.kind}`} />))}
+      </span>
+      <span class="group-legend">
+        {counts.map((c) => (
+          <span key={c.kind} class="legend-item">
+            <i class={`dot kind-${c.kind}`} aria-hidden="true" /> {c.count} {KIND_LABEL[c.kind].toLowerCase()}
+          </span>
+        ))}
+      </span>
+    </>
   );
 }
