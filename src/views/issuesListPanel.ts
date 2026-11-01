@@ -1,7 +1,7 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { Issue } from '../backend/types';
-import { StateOf, renderIssuesList } from './issuesListHtml';
+import { FlagsOf, StateOf, renderIssuesList } from './issuesListHtml';
 import { messageFor } from './backendMessages';
 
 export const ISSUES_LIST_VIEW_TYPE = 'beadweaver.issuesList';
@@ -19,7 +19,7 @@ export class IssuesListPanel {
   private pendingLabels: string[] | undefined;
 
   /** `labels`, when given, filters the list to beads carrying all of them (Browse Labels); an already-open list is told, a new one starts with them. */
-  static show(load: () => Promise<Issue[]>, onChange: vscode.Event<void>, stateOf?: StateOf, labels?: string[]): IssuesListPanel {
+  static show(load: () => Promise<Issue[]>, onChange: vscode.Event<void>, stateOf?: StateOf, labels?: string[], flagsOf?: FlagsOf): IssuesListPanel {
     if (IssuesListPanel.current) {
       IssuesListPanel.current.panel.reveal();
       if (labels) {
@@ -27,7 +27,7 @@ export class IssuesListPanel {
       }
       return IssuesListPanel.current;
     }
-    return (IssuesListPanel.current = new IssuesListPanel(load, onChange, stateOf, labels));
+    return (IssuesListPanel.current = new IssuesListPanel(load, onChange, stateOf, labels, flagsOf));
   }
 
   private constructor(
@@ -35,6 +35,7 @@ export class IssuesListPanel {
     onChange: vscode.Event<void>,
     private readonly stateOf?: StateOf,
     initialLabels?: string[],
+    private readonly flagsOf?: FlagsOf,
   ) {
     this.pendingLabels = initialLabels;
     this.panel = vscode.window.createWebviewPanel(ISSUES_LIST_VIEW_TYPE, 'Beadweaver Issues', vscode.ViewColumn.Active, {
@@ -61,14 +62,14 @@ export class IssuesListPanel {
     if (seq === this.renderSeq && IssuesListPanel.current === this) {
       // Ages are redrawn by the page itself every 30s, so the clock is not part of the content. The initial
       // labels are not either: they only seed the webview's own filter, so a pending set forces a draw instead.
-      const content = renderIssuesList(state, '', 0, this.stateOf);
+      const content = renderIssuesList(state, '', 0, this.stateOf, undefined, this.flagsOf);
       const labels = this.pendingLabels;
       this.pendingLabels = undefined;
       if (content === this.shownContent && labels === undefined) {
         return;
       }
       this.shownContent = content;
-      this.panel.webview.html = renderIssuesList(state, crypto.randomBytes(16).toString('hex'), Date.now(), this.stateOf, labels);
+      this.panel.webview.html = renderIssuesList(state, crypto.randomBytes(16).toString('hex'), Date.now(), this.stateOf, labels, this.flagsOf);
     }
   }
 }

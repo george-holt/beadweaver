@@ -1,5 +1,5 @@
 import { DraftItem } from './draftsModel';
-import { contextAttr } from './beadContext';
+import { FlagsOf, rowContextAttr } from './issuesListHtml';
 import { esc, PANEL_STYLE, ZOOM_SOURCE } from './html';
 import { PAGE_STATE_SCRIPT } from './pageState';
 
@@ -24,12 +24,12 @@ const SCRIPT = `
  * The Drafts page: one row per draft with an Approve button. Given a nonce it carries one
  * nonce-tagged script; without one it is static and script-free. All bead data is escaped.
  */
-export function renderDrafts(drafts: readonly DraftItem[], nonce?: string): string {
+export function renderDrafts(drafts: readonly DraftItem[], nonce?: string, flagsOf: FlagsOf = () => undefined): string {
   const csp = nonce ? `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${esc(nonce)}';` : `default-src 'none'; style-src 'unsafe-inline';`;
   const rows = drafts
     .map(
       (i) =>
-        `<li${contextAttr(i.id, 'draft')}><code>${esc(i.id)}</code> ${esc(i.title)} <span class="muted">(${esc(i.type)}${i.parent ? `, under <code>${esc(i.parent)}</code>` : ''})</span>${nonce ? `<button class="btn btn-secondary" data-approve="${esc(i.id)}">Approve</button>` : ''}</li>`,
+        `<li${rowContextAttr(i.id, () => 'draft', flagsOf)}><code>${esc(i.id)}</code> ${esc(i.title)} <span class="muted">(${esc(i.type)}${i.parent ? `, under <code>${esc(i.parent)}</code>` : ''})</span>${nonce ? `<button class="btn btn-secondary" data-approve="${esc(i.id)}">Approve</button>` : ''}</li>`,
     )
     .join('');
   return `<!DOCTYPE html>

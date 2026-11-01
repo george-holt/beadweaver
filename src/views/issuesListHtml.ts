@@ -172,7 +172,7 @@ const script = (initialLabels: string[] | undefined) => `
 
 const statusClass = (s: string) => s.replace(/[^a-z0-9_-]/gi, '-');
 
-function row(i: Issue, now: number, stateOf: StateOf): string {
+function row(i: Issue, now: number, stateOf: StateOf, flagsOf: FlagsOf): string {
   const session = claudeSessionOf(i);
   const updated = i.updatedAt ?? '';
   const labels = userLabels(i.labels);
@@ -187,10 +187,16 @@ function row(i: Issue, now: number, stateOf: StateOf): string {
     `<td class="labels" data-v="${esc(labels.join(' '))}">${labels.map((l) => `<span class="chip" data-label="${esc(l)}" title="Filter to beads labelled ${esc(l)}">${esc(l)}</span>`).join('')}</td>`,
     `<td class="updated" data-v="${esc(updated)}" title="${esc(updated)}">${esc(relativeAge(i.updatedAt, now))}</td>`,
   ];
-  return `<tr data-id="${esc(i.id)}" data-status="${esc(i.status)}" data-labels="${esc(JSON.stringify(labels))}" data-text="${esc([i.id, i.title, ...labels].join(' ').toLowerCase())}"${contextAttr(i.id, stateOf(i.id))}>${cells.join('')}</tr>`;
+  return `<tr data-id="${esc(i.id)}" data-status="${esc(i.status)}" data-labels="${esc(JSON.stringify(labels))}" data-text="${esc([i.id, i.title, ...labels].join(' ').toLowerCase())}"${rowContextAttr(i.id, stateOf, flagsOf)}>${cells.join('')}</tr>`;
 }
 
-function body(state: ListState, now: number, stateOf: StateOf): string {
+/** The context attribute for a bead row: its state plus the hold and session flags the menu gates on (bw-steg). */
+export function rowContextAttr(id: string, stateOf: StateOf, flagsOf: FlagsOf): string {
+  const flags = flagsOf(id);
+  return contextAttr(id, stateOf(id), flags?.session, false, flags?.held === true);
+}
+
+function body(state: ListState, now: number, stateOf: StateOf, flagsOf: FlagsOf): string {
   if (state.kind === 'message') {
     return `<p class="muted">${esc(state.text)}</p>`;
   }
@@ -210,13 +216,16 @@ function body(state: ListState, now: number, stateOf: StateOf): string {
 </div>
 <table>
 <thead><tr>${COLUMNS.map((c) => `<th data-key="${c.key}">${c.label}</th>`).join('')}</tr></thead>
-<tbody>${sorted.map((i) => row(i, now, stateOf)).join('\n')}</tbody>
+<tbody>${sorted.map((i) => row(i, now, stateOf, flagsOf)).join('\n')}</tbody>
 </table>
 <p id="empty" class="muted" hidden>No issues match the filters.</p>`;
 }
 
 /** The dispatch state of a bead, for its context menu; undefined for one the dispatcher does not track. */
 export type StateOf = (id: string) => string | undefined;
+
+/** The menu flags of a bead beyond its state: the hold overlay and the session id it records (bw-steg). */
+export type FlagsOf = (id: string) => { held?: boolean; session?: string } | undefined;
 
 export function renderIssuesList(
   state: ListState,
@@ -225,6 +234,7 @@ export function renderIssuesList(
   stateOf: StateOf = () => undefined,
   /** Labels to filter to on load, replacing the saved filter (Browse Labels, bw-mxvu); undefined keeps the saved one. */
   initialLabels?: string[],
+  flagsOf: FlagsOf = () => undefined,
 ): string {
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
@@ -232,7 +242,7 @@ export function renderIssuesList(
 <title>Beadweaver Issues</title>
 <style>${STYLE}</style></head>
 <body>
-${body(state, now, stateOf)}
+${body(state, now, stateOf, flagsOf)}
 <script nonce="${nonce}">${script(initialLabels)}${PAGE_STATE_SCRIPT}</script>
 </body></html>`;
 }

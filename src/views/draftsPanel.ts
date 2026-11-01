@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import { Issue, IssueBackend } from '../backend/types';
 import { approveDraft } from './draftsApprove';
 import { renderDrafts } from './draftsHtml';
+import type { FlagsOf } from './issuesListHtml';
 import { DraftItem, buildDrafts } from './draftsModel';
 import { esc } from './html';
 import { messageFor } from './backendMessages';
@@ -15,6 +16,8 @@ export interface DraftsDeps {
   getBackend: () => IssueBackend | undefined;
   onChange: vscode.Event<void>;
   showError: (message: string) => void;
+  /** Hold and session flags for each row's menu (bw-steg). */
+  flagsOf?: FlagsOf;
 }
 
 /** The draft gate in an editor tab: beads labelled `draft`, each with Approve. One per window; re-reads on every change event. */
@@ -86,7 +89,7 @@ export class DraftsPanel {
       this.shown = drafts ?? [];
       const page = (nonce: string) =>
         drafts
-          ? renderDrafts(drafts, nonce)
+          ? renderDrafts(drafts, nonce, this.deps.flagsOf)
           : `<!DOCTYPE html><html><body style="font-family: var(--vscode-font-family); color: var(--vscode-foreground)"><p>${esc(text)}</p></body></html>`;
       const content = page('');
       if (content === this.shownContent) {

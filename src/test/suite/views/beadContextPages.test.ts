@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { BeadContext } from '../../../views/beadContext';
+import { BeadContext, menuFor } from '../../../views/beadContext';
 import { renderBeadPanel } from '../../../views/beadPanelHtml';
 import { renderDrafts } from '../../../views/draftsHtml';
 import { renderIssuesList } from '../../../views/issuesListHtml';
@@ -28,6 +28,19 @@ suite('webview/context: server-rendered pages tag each bead with its id and stat
   test('Issues list: with no state lookup the rows are still tagged, with an empty state', () => {
     const html = renderIssuesList({ kind: 'issues', issues: [issue('bw-a')] }, 'n0nce');
     assert.deepStrictEqual(contexts(html).map((c) => [c.id, c.beadState]), [['bw-a', '']]);
+  });
+
+  test('issues list: a held bead\'s row carries the held flag and its menu offers Release hold, not Hold (bw-steg)', () => {
+    const flagsOf = (id: string) => (id === 'bw-a' ? { held: true, session: 'sess-1' } : undefined);
+    const html = renderIssuesList({ kind: 'issues', issues: [issue('bw-a'), issue('bw-b')] }, 'n0nce', Date.now(), () => 'ready', undefined, flagsOf);
+    const [held, free] = ['bw-a', 'bw-b'].map((id) => contexts(html).find((c) => c.id === id)!);
+    assert.strictEqual(held.beadHeld, true);
+    assert.strictEqual(held.beadSession, true);
+    assert.strictEqual(free.beadHeld, false);
+    const offered = (c: BeadContext) => menuFor(c.beadState, c.beadSession, c.beadTerminal, c.beadManual, c.beadEpic, c.beadHeld).map((m) => m.command);
+    assert.ok(offered(held).includes('beadweaver.releaseHoldBead'), 'Release hold offered on a held row');
+    assert.ok(!offered(held).includes('beadweaver.holdBead'), 'Hold not offered on a held row');
+    assert.ok(offered(free).includes('beadweaver.holdBead') && !offered(free).includes('beadweaver.releaseHoldBead'));
   });
 
   test('Drafts: every draft is tagged as a draft, whatever the lookup says', () => {

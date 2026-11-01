@@ -294,9 +294,14 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
     return indexed.states.get(id);
   };
+  // The hold overlay and recorded session of a bead, so a row's menu offers Release hold (not Hold) on a held one (bw-steg).
+  const flagsOf = (id: string): { held: boolean; session: string | undefined } | undefined => {
+    const item = store.model?.items.find((i) => i.id === id);
+    return item ? { held: Boolean(item.onHold), session: item.session } : undefined;
+  };
   // Pages that show the menu re-draw when the cockpit's derived state moves too: it re-derives after the snapshot, so a page drawn on the snapshot alone would carry the old state.
   const stateChanged = new vscode.EventEmitter<void>();
-  const openIssuesList = () => IssuesListPanel.show(() => source.get(), stateChanged.event, stateOf);
+  const openIssuesList = () => IssuesListPanel.show(() => source.get(), stateChanged.event, stateOf, undefined, flagsOf);
   // Browse Labels (bw-mxvu): every user label with its bead count; the pick opens the Issues list filtered to it.
   const browseLabels = async () => {
     let issues: Issue[];
@@ -313,7 +318,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
     const picked = await vscode.window.showQuickPick(items, { title: 'Beadweaver: Browse Labels', placeHolder: 'Pick a label to list its beads' });
     if (picked) {
-      IssuesListPanel.show(() => source.get(), stateChanged.event, stateOf, [picked.label]);
+      IssuesListPanel.show(() => source.get(), stateChanged.event, stateOf, [picked.label], flagsOf);
     }
   };
   // `issueActionsBackend` and `refresh` are declared further down this function but assigned well before
@@ -333,6 +338,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       getBackend,
       onChange: source.onDidChange,
       showError: (m) => void vscode.window.showErrorMessage(m),
+      flagsOf,
     });
   // What the reconciler and the session-end paths did, one line each (bw-rzuv.1).
   const output = vscode.window.createOutputChannel('Beadweaver', { log: true });
