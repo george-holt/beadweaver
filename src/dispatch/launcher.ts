@@ -33,6 +33,7 @@ import {
   WAIT_REASON_SESSIONS,
   waitReasonPool,
 } from './conventions';
+import type { ConfigFinding } from './configConflicts';
 import { checkEligibility, fullPool, PoolAvailability, poolOccupancy } from './eligibility';
 import { effectiveBlockers } from './epicSling';
 import type { EventSink } from './events';
@@ -81,7 +82,7 @@ export interface BeadWorkspaces {
   push(branch: string, cwd: string, lease?: string): Promise<string | void>;
 }
 
-export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed' | 'store-unsafe';
+export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed' | 'store-unsafe' | 'config-blocked';
 export type RelaunchRefusal = 'not-relaunchable' | 'session-live' | 'command-shadowed';
 
 /** `show` (Start session, bw-eptd.6): open the session's terminal shown, not out of sight. A bead the cap queues starts out of sight later. */
@@ -164,6 +165,8 @@ export class Launcher {
     private readonly pools: () => Readonly<Record<string, number>> = () => ({}),
     /** How a session launched now is billed (bw-stxq.1, billingMode.ts `classifyBilling`), read at each claim; undefined records nothing. */
     private readonly billingMode: () => BillingMode | undefined = () => undefined,
+    /** Global-config preflight (bw-memb, clean-install.md section 5): findings are reported by the caller; a `blocks` one refuses the launch. Read-only. */
+    private readonly configCheck: () => Promise<ConfigFinding[]> = async () => [],
   ) {}
 
   /** The claim's `billing_mode` entry, or nothing when the mode is not known. */
@@ -379,6 +382,10 @@ export class Launcher {
         return refuse('store-unsafe', e.message);
       }
       throw e;
+    }
+    const blocking = (await this.configCheck()).filter((f) => f.severity === 'blocks');
+    if (blocking.length > 0) {
+      return refuse('config-blocked', blocking.map((f) => f.message).join('; '));
     }
     onProgress?.('Checking eligibility');
     const [ready, all] = await Promise.all([this.backend.ready(), this.backend.list()]);

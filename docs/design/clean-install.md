@@ -322,10 +322,19 @@ dispatched session by global settings is a defect; a customer's own manual sessi
 | managed (enterprise) settings, hooks, `CLAUDE.md` | cannot be overridden or excluded (docs, V8 unverified) | **detect** | preflight reads `C:\Program Files\ClaudeCode\managed-settings.json` (and `CLAUDE.md`) if present; if it has `hooks` or `permissions`, warn once with the keys and that dispatch may be refused by policy; do not refuse launch |
 | same-named command/skill/plugin shadows `/bw-dispatch` | user command beats project command (command-names.md, 8/8) | **detect** *(built)*, isolation also removes user-level ones | keep `commandShadow.ts`; pointed at the resolved config dir *(built, bw-ddda)* |
 | existing `bd` setup / global `~/.beads` config / store topology | bd override is silent | **detect** *(built, bw-chny)* | preflight refuses when bd's effective store ≠ declared (`docs/decisions/archive/process.md` "Dispatch preflights the store") |
-| user sets `CLAUDE_CONFIG_DIR` | child inherits it; sign-in lives there | **detect + honour** | honour *(built, bw-ddda)*: `claudeConfigDir()` (`src/dispatch/claudeConfigDir.ts`) = env else `~/.claude`, used for session files, transcripts and shadow checks; detect *(not built, bw-memb)* |
+| user sets `CLAUDE_CONFIG_DIR` | child inherits it; sign-in lives there | **detect + honour** | honour *(built, bw-ddda)*: `claudeConfigDir()` (`src/dispatch/claudeConfigDir.ts`) = env else `~/.claude`, used for session files, transcripts and shadow checks; detect *(built, bw-memb)*: `detectConfigConflicts` (`src/dispatch/configConflicts.ts`) |
 | user's plugin/marketplace hooks | plugin hooks scope: untested under isolation | **UNVERIFIED** → detect via `installed_plugins.json` until tested | listed in preflight notice |
 | signed-out / expired auth | `-p` returns "Not logged in" (V3) | **detect** | preflight runs a cheap `claude -p` probe; message "sign in to Claude Code", no auth handling in the extension |
 | customer's own manual `/bead`-style workflow | out of scope | none | — |
+
+**Preflight (built, bw-memb).** `detectConfigConflicts` (read-only, fake-fs tested) yields `notice` findings for
+managed `managed-settings.json` (with `hooks`/`permissions`, or unparseable), managed `CLAUDE.md`, the user's
+`CLAUDE.md`, `CLAUDE_CONFIG_DIR` set, and `plugins/installed_plugins.json`; `signInFinding` maps a `claude -p` probe
+reply containing "Not logged in" to a `blocks` finding. `Launcher` takes them as its `configCheck`: a `blocks`
+finding refuses the launch (`config-blocked`), notices are logged once to the Beadweaver output channel (extension.ts
+`globalConfigFindings`). The probe runs once per window after it succeeds. Managed-settings behaviour is still
+**UNVERIFIED** on a machine that has the file (V8); the notice text is from the documented paths. Presentation as
+panel entries is not built; only the output channel shows notices.
 
 **Preflight output.** One panel entry per finding, severity `blocks` (store mismatch, not signed in, command
 missing) or `notice` (managed settings present, user `CLAUDE.md` present but excluded, config dir overridden),

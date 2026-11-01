@@ -11,6 +11,7 @@ import { enableExport, notingWrites, readExportConfig, SnapshotFileReader } from
 import { checkStore, detectStorageProfile, ensureReady, setDoltPassword, workspaceEnv } from './backend/storageProfile';
 import { findCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
 import { DISPATCH_COMMAND } from './dispatch/conventions';
+import { ConfigFinding, detectConfigConflicts, signInFinding } from './dispatch/configConflicts';
 import { EventLog } from './dispatch/events';
 import { buildIdentity, recordActivation } from './metrics/deployLog';
 import { fileBeads, frictionAlert, GuardFrictionAlert, GuardFrictionDeps, nodeScriptRunner, readLastRun, runIfDue } from './metrics/guardFriction';
@@ -395,6 +396,38 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     const workspace = beadsFolder()?.uri.fsPath;
     return workspace ? findCommandProblems(name, { configDir: claudeConfigDir(), workspace }, nodeCommandFs()) : [];
   };
+  // Global-config preflight (bw-memb, clean-install.md section 5): read-only. Notices are logged once per distinct
+  // finding; a signed-in result is remembered for this window so the probe runs once, a failure is probed again.
+  const reportedConfigFindings = new Set<string>();
+  let signedIn = false;
+  const globalConfigFindings = async (): Promise<ConfigFinding[]> => {
+    const findings = detectConfigConflicts(
+      { configDir: claudeConfigDir(), configDirOverridden: !!process.env.CLAUDE_CONFIG_DIR, managedDir: path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'ClaudeCode') },
+      nodeCommandFs(),
+    );
+    if (!signedIn) {
+      const exe = resolveClaudeExecutable();
+      if (exe) {
+        const probe = await new Promise<string>((resolve) => {
+          cp.execFile(exe, ['-p', 'Reply with OK', '--model', 'haiku'], { timeout: 60_000, windowsHide: true }, (_err, stdout, stderr) => resolve(`${stdout}\n${stderr}`));
+        });
+        const f = signInFinding(probe);
+        if (f) {
+          findings.push(f);
+        } else {
+          signedIn = true;
+        }
+      }
+    }
+    for (const f of findings) {
+      const key = `${f.code}:${f.file}`;
+      if (!reportedConfigFindings.has(key)) {
+        reportedConfigFindings.add(key);
+        output.info(`[${f.severity}] ${f.message}`);
+      }
+    }
+    return findings;
+  };
   /** The handoff script shipped inside the extension, forward-slashed, for the launch prompt (bw-rdcs.16); undefined if not packaged. */
   const shippedHandoffScript = (): string | undefined => {
     const p = path.join(context.extensionUri.fsPath, 'scripts', 'dispatch', 'handoff.js');
@@ -588,7 +621,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       }
     }, events, ensureWorktreeDependencies, () => prefs().pools ?? {}, () =>
       classifyBilling({ env: process.env, apiKeyHelper: claudeSettingsHaveApiKeyHelper(beadsFolder()?.uri.fsPath), reading: capacityStore.latest() }),
-    ) : undefined);
+    globalConfigFindings) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.

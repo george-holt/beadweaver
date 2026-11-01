@@ -338,6 +338,20 @@ suite('Launcher.launch', () => {
     assert.strictEqual(terminals.opened.length, 0);
   });
 
+  test('a blocks config finding refuses the launch; a notice does not (bw-memb)', async () => {
+    const mk = (severity: 'blocks' | 'notice') => {
+      const terminals = new FakeTerminals();
+      const finding = { code: 'not-signed-in' as const, severity, file: '', message: 'sign in to Claude Code' };
+      const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--PERMS', () => undefined, undefined, undefined, undefined, () => ({}), undefined, async () => [finding]);
+      return { terminals, launcher };
+    };
+    const blocked = mk('blocks');
+    assert.deepStrictEqual(await blocked.launcher.launch('bw-a'), { launched: false, reason: 'config-blocked', message: 'sign in to Claude Code' });
+    assert.strictEqual(blocked.terminals.opened.length, 0);
+    const noticed = mk('notice');
+    assert.strictEqual((await noticed.launcher.launch('bw-a')).launched, true);
+  });
+
   test('a passing store preflight changes nothing (bw-chny)', async () => {
     const terminals = new FakeTerminals();
     const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--PERMS', () => undefined, async () => undefined);
