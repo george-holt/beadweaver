@@ -72,7 +72,12 @@ export interface ReconcilerPorts {
    * Of those, the ids whose session reports it is waiting on the human, and the ids mid-turn (bw-eptd.3: R8 moves a
    * bead between `dispatch-running` and `dispatch-waiting` on them). Absent: R8 never fires.
    */
-  sessionStatus?(issues: readonly Issue[]): { waiting: ReadonlySet<string>; working: ReadonlySet<string> };
+  sessionStatus?(issues: readonly Issue[]): { waiting: ReadonlySet<string>; working: ReadonlySet<string>; stopped?: ReadonlySet<string> };
+  /**
+   * The text of the bead's session's last reply (bw-cbqz.4), asked only for a bead R8b would move; undefined when it cannot be
+   * read. Best-effort. `stopped` above (idle for the whole grace) is what makes R8b fire.
+   */
+  lastReply?(issue: Issue): string | undefined;
   /**
    * Applies a proposal's `relabel` (bw-eptd.3: R7 and R8): writes `waiting_reason` when given, then adds `to` and
    * removes each of `from` in one write (bw-yyag); R11 (bw-xncg.2) also gives `failureReason`, written first. Absent: those
@@ -444,10 +449,13 @@ export class Reconciler {
     cleanup?: { mergedOnMain: boolean; worktreeDirty: boolean },
     mainSha?: string,
     unlabeledCleanup?: { hasLeftover: boolean; commit?: string; worktreeDirty: boolean },
-    status?: { waiting: ReadonlySet<string>; working: ReadonlySet<string> },
+    status?: { waiting: ReadonlySet<string>; working: ReadonlySet<string>; stopped?: ReadonlySet<string> },
   ): Proposal {
+    // Only a merge-fix bead can be moved by R8b, so only then is the transcript read.
+    const stopped = (status?.stopped?.has(issue.id) ?? false) && Number(issue.metadata?.merge_fix_count ?? 0) > 0;
     return reconcileBead(issue, {
       sessionStatus: status?.waiting.has(issue.id) ? 'waiting' : status?.working.has(issue.id) ? 'busy' : undefined,
+      ...(stopped ? { sessionStopped: true, lastReply: this.lastReplyOf(issue) } : {}),
       mergedOnMain: cleanup?.mergedOnMain,
       worktreeDirty: cleanup?.worktreeDirty,
       queueBusy: this.ports.queue?.busy() ?? false,
@@ -463,6 +471,14 @@ export class Reconciler {
       unlabeledCommit: unlabeledCleanup?.commit,
       unlabeledWorktreeDirty: unlabeledCleanup?.worktreeDirty,
     });
+  }
+
+  private lastReplyOf(issue: Issue): string | undefined {
+    try {
+      return this.ports.lastReply?.(issue);
+    } catch {
+      return undefined;
+    }
   }
 
   /** One line per bead when its (kind, mode, reason) changes; a bead with nothing to propose is silent. */

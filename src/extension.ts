@@ -39,7 +39,7 @@ import { shippedPluginDir } from './dispatch/pluginDir';
 import { PendingAsk } from './dispatch/permissionBroker';
 import { SessionOutputViews, claudeConfigDir } from './views/sessionOutputView';
 import { registerSessionOutputLinks } from './views/sessionOutputLinks';
-import { transcriptPath } from './views/sessionOutput';
+import { lastAssistantText, transcriptPath } from './views/sessionOutput';
 import { TranscriptFs, whyReadsOf } from './dispatch/costExplanation';
 import { readCostTimeline } from './dispatch/costTimeline';
 import { testRunsFor } from './dispatch/testRuns';
@@ -910,7 +910,20 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     },
     live: (issues) => new Set([...terminals.liveSessions(), ...attributeSessions(claudeSessions.sessions(), issues).live]),
     // bw-eptd.3: R8 moves a bead to Waiting on you while its live session waits at its prompt, and back on its next turn.
-    sessionStatus: (issues) => attributeSessions(claudeSessions.sessions(), issues),
+    // bw-cbqz.4: `stopped` (idle for the whole grace) is what lets R8b move a merge-fix session that ended its turn with no handoff.
+    sessionStatus: (issues) => attributeSessions(claudeSessions.sessions(), issues, { now: Date.now() }),
+    lastReply: (issue) => {
+      const worktree = issue.metadata?.git_worktree_path;
+      const session = issue.metadata?.dispatch_session;
+      if (typeof worktree !== 'string' || typeof session !== 'string' || worktree === '' || session === '') {
+        return undefined;
+      }
+      try {
+        return lastAssistantText(fs.readFileSync(transcriptPath(claudeConfigDir(), worktree, session), 'utf8'));
+      } catch {
+        return undefined;
+      }
+    },
     relabel: async (id, relabel) => {
       const backend = getRealBackend();
       if (!backend) {

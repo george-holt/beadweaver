@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { lineOfTurn, renderTranscript, transcriptPath } from '../../../views/sessionOutput';
+import { lastAssistantText, lineOfTurn, renderTranscript, transcriptPath } from '../../../views/sessionOutput';
 
 // Local-time constructors, so the expected HH:MM:SS is the same in any timezone.
 const at = (h: number, m: number, s = 0) => new Date(2026, 9, 9, h, m, s);
@@ -11,6 +11,20 @@ const toolUse = (d: Date, id: string, name: string, input: object) => assistant(
 const toolResult = (d: Date, id: string, content: string, isError = false) =>
   user(d, [{ type: 'tool_result', tool_use_id: id, content, ...(isError ? { is_error: true } : {}) }]);
 const jsonl = (...rows: object[]) => rows.map((r) => JSON.stringify(r)).join('\n') + '\n';
+
+suite('lastAssistantText (bw-cbqz.4)', () => {
+  test('the last assistant row with text, in full; tool calls, user rows and a half-written last line are skipped', () => {
+    const text =
+      jsonl(assistant(at(10, 0, 1), { type: 'text', text: 'first' }), assistant(at(10, 0, 2), { type: 'text', text: ' Re-queue the merge.\nIt was contention. ' }), toolUse(at(10, 0, 3), 't1', 'Bash', { command: 'ls' }), user(at(10, 0, 4), 'go')) +
+      '{"type":"assis';
+    assert.strictEqual(lastAssistantText(text), 'Re-queue the merge.\nIt was contention.');
+  });
+
+  test('a session that said nothing: undefined', () => {
+    assert.strictEqual(lastAssistantText(jsonl(user(at(10, 0, 0), 'go'), toolUse(at(10, 0, 1), 't1', 'Bash', { command: 'ls' }))), undefined);
+    assert.strictEqual(lastAssistantText(''), undefined);
+  });
+});
 
 suite('lineOfTurn: explain cost (bw-uzkw.4 AC1)', () => {
   test('explain cost: a cited turn opens at the first rendered line of that turn or later, counting user and assistant rows', () => {

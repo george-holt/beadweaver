@@ -24,7 +24,9 @@ import {
   META_CULPRIT_BEAD,
   META_CULPRIT_COMMIT,
   META_FAILURE_REASON,
+  META_DISPATCH_STARTED_AT,
   META_HANDOFF_AT,
+  META_MERGE_FIX_COUNT,
   META_MERGED_COMMIT,
   META_PARKED_ON,
   META_RED_COMMIT,
@@ -52,6 +54,7 @@ export type ReconcileKind =
   | 'migrate-manual'
   | 'session-waiting'
   | 'session-busy'
+  | 'merge-fix-idle'
   | 'return-reverted'
   | 'none';
 
@@ -100,6 +103,10 @@ export interface ReconcileFacts {
    * prompt, or `busy` mid-turn. Undefined when not gathered, not live, or any other status (idle, shell).
    */
   sessionStatus?: 'waiting' | 'busy';
+  /** The live session has read `idle` for the whole grace (bw-dxyw's `stopped`): its turn is over and it is waiting for a prompt that will not come (bw-cbqz.4). */
+  sessionStopped?: boolean;
+  /** The session's last reply, from its transcript, for R8b's reason; undefined when unreadable. */
+  lastReply?: string;
   /** A session-end / verify for this bead is already running in this window. */
   verifyInFlight: boolean;
   /**
@@ -218,6 +225,16 @@ export function verifyOwed(issue: Issue): boolean {
     return false;
   }
   return labels.includes(LABEL_VERIFYING) || handoffPostdatesVerify(meta);
+}
+
+/** The longest slice of a session's last reply kept as a failure reason. */
+const MAX_REPLY = 500;
+
+/** `handoff_at` is later than `dispatch_started_at` (every merge fix restamps it): the session wrote a handoff since it was sent to. */
+function handedOffSinceStart(meta: Record<string, unknown>): boolean {
+  const handoff = Date.parse(text(meta[META_HANDOFF_AT]));
+  const started = Date.parse(text(meta[META_DISPATCH_STARTED_AT]));
+  return !Number.isNaN(handoff) && (Number.isNaN(started) || handoff > started);
 }
 
 const skip = (kind: ReconcileKind, reason: string): Proposal => ({ kind, mode: 'skip', reason });
@@ -393,6 +410,21 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
   }
   if (labels.includes(LABEL_WAITING) && waitingReasonOf(issue) === 'question' && facts.live && facts.sessionStatus === 'busy') {
     return { kind: 'session-busy', mode: 'auto', reason: 'its live session took its next turn', relabel: { to: LABEL_RUNNING, from: [LABEL_WAITING] } };
+  }
+
+  // R8b (bw-cbqz.4): a merge-fix session (`merge_fix_count` > 0, resumed by sendMergeFix) that ended its turn without a new
+  // handoff stays alive and idle, so nothing else would move the bead out of Running -- the stale handoff is not fresh, so R1
+  // does not apply. It waits on the human instead, with the session's own last reply as the reason: Waiting on you
+  // (checks-failed) offers Merge, so "re-queue the merge" is one click. A first session going idle is bw-dxyw's, not this.
+  if (labels.includes(LABEL_RUNNING) && facts.live && facts.sessionStopped && Number(text(issue.metadata?.[META_MERGE_FIX_COUNT]) || '0') > 0 && !handedOffSinceStart(issue.metadata ?? {})) {
+    const reply = (facts.lastReply ?? '').replace(/\s+/g, ' ').trim();
+    const failureReason = `The merge-fix session ended without a new handoff${reply === '' ? '' : `; its last reply: ${reply.length > MAX_REPLY ? `${reply.slice(0, MAX_REPLY)}…` : reply}`}`;
+    return {
+      kind: 'merge-fix-idle',
+      mode: 'auto',
+      reason: 'its merge-fix session ended its turn without a new handoff',
+      relabel: { to: LABEL_WAITING, from: labels.filter((l) => isDispatchLabel(l) && l !== LABEL_WAITING), waitingReason: 'checks-failed', failureReason },
+    };
   }
 
   // R1b: a running or retrying bead whose session is gone with no fresh handoff (R1 did not apply): weak evidence that

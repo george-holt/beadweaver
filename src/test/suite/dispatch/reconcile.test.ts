@@ -159,6 +159,53 @@ suite('reconcileBead R1b verify-lost-session: the offer (bw-rzuv.3)', () => {
   });
 });
 
+suite('reconcileBead R8b merge-fix-idle: a merge-fix session that ends its turn with no handoff (bw-cbqz.4)', () => {
+  const fix = (over: Record<string, unknown> = {}, labels = ['dispatch-running']) =>
+    bead(labels, { metadata: { git_worktree_path: 'C:/wt/bw-a', outcome: 'done', handoff_at: '2026-10-08T09:00:00.000Z', verify: verifyAt('2026-10-08T09:30:00.000Z'), merge_fix_count: 1, dispatch_started_at: '2026-10-08T10:00:00.000Z', ...over } });
+  const idle = (over: Partial<ReconcileFacts> = {}) => facts({ live: true, sessionStopped: true, lastReply: 'Test-slot contention, not a code break: re-queue the merge.', ...over });
+
+  test('AC1/AC2: running, merge-fix spent, session idle past the grace, no handoff since it started: Waiting on you with the reply as the reason', () => {
+    const p = reconcileBead(fix(), idle());
+    assert.strictEqual(p.kind, 'merge-fix-idle');
+    assert.strictEqual(p.mode, 'auto');
+    assert.deepStrictEqual(p.relabel, {
+      to: 'dispatch-waiting',
+      from: ['dispatch-running'],
+      waitingReason: 'checks-failed',
+      failureReason: 'The merge-fix session ended without a new handoff; its last reply: Test-slot contention, not a code break: re-queue the merge.',
+    });
+  });
+
+  test('no reply to quote: the reason still says the session ended without a handoff', () => {
+    const p = reconcileBead(fix(), idle({ lastReply: undefined }));
+    assert.strictEqual(p.relabel?.failureReason, 'The merge-fix session ended without a new handoff');
+  });
+
+  test('a long reply is bounded', () => {
+    const p = reconcileBead(fix(), idle({ lastReply: 'x'.repeat(5000) }));
+    assert.ok((p.relabel?.failureReason ?? '').length < 700);
+  });
+
+  test('not when the session handed off since it started (AC3: that handoff goes through verify as before)', () => {
+    const p = reconcileBead(fix({ handoff_at: '2026-10-08T10:05:00.000Z', verify: verifyAt('2026-10-08T09:30:00.000Z') }), idle());
+    assert.strictEqual(p.kind, 'verify-handoff');
+  });
+
+  test('not while the session is working or has not been idle for the grace (sessionStopped unset)', () => {
+    assert.notStrictEqual(reconcileBead(fix(), idle({ sessionStopped: false })).kind, 'merge-fix-idle');
+  });
+
+  test('not for a bead that never had a merge fix (a first session idling is bw-dxyw\'s session-stopped, the human continues it)', () => {
+    assert.notStrictEqual(reconcileBead(fix({ merge_fix_count: undefined }), idle()).kind, 'merge-fix-idle');
+    assert.notStrictEqual(reconcileBead(fix({ merge_fix_count: 0 }), idle()).kind, 'merge-fix-idle');
+  });
+
+  test('not for a held bead, nor one not running', () => {
+    assert.strictEqual(reconcileBead(fix({}, ['dispatch-running', 'hold']), idle()).kind, 'none');
+    assert.notStrictEqual(reconcileBead(fix({}, ['dispatch-waiting']), idle()).kind, 'merge-fix-idle');
+  });
+});
+
 suite('reconcileBead R10 migrate-manual (bw-eptd.6)', () => {
   for (const label of ['dispatch-human', 'dispatch-submitted']) {
     test(`${label}: relabelled dispatch-running in one write`, () => {

@@ -986,13 +986,16 @@ suite('Reconciler R6 un-park (bw-eptd.9 AC2)', () => {
 });
 
 /** bw-eptd.3: the relabel port, applied to the fake store the way extension.ts applies it to bd (reason, then one relabel write). */
-function withRelabel(beads: Issue[], opts: { live?: string[]; waiting?: string[]; working?: string[] } = {}) {
+function withRelabel(beads: Issue[], opts: { live?: string[]; waiting?: string[]; working?: string[]; stopped?: string[]; lastReply?: string } = {}) {
   const r = rig(beads, { live: opts.live });
   const ports = (r.rec as unknown as { ports: ReconcilerPorts }).ports;
   const writes: string[] = [];
   const events: { id: string; rule: string }[] = [];
-  const status = { waiting: new Set(opts.waiting ?? []), working: new Set(opts.working ?? []) };
+  const status = { waiting: new Set(opts.waiting ?? []), working: new Set(opts.working ?? []), stopped: new Set(opts.stopped ?? []) };
   ports.sessionStatus = () => status;
+  if (opts.lastReply !== undefined) {
+    ports.lastReply = () => opts.lastReply;
+  }
   ports.relabel = async (id, relabel) => {
     const b = beads.find((x) => x.id === id) as Issue;
     if (relabel.failureReason !== undefined) {
@@ -1053,6 +1056,39 @@ suite('Reconciler R8 session-waiting / session-busy (bw-eptd.3 AC2)', () => {
     await rec.check();
     assert.deepStrictEqual(beads[0].labels, ['dispatch-waiting']);
     assert.deepStrictEqual(writes, []);
+  });
+});
+
+suite('Reconciler R8b merge-fix-idle (bw-cbqz.4 AC1, AC2)', () => {
+  const FIX_META = { git_worktree_path: 'C:/wt/bw-a', merge_fix_count: 1, dispatch_started_at: '2026-10-08T10:00:00.000Z', outcome: 'done', handoff_at: '2026-10-08T09:00:00.000Z', verify: JSON.stringify({ passed: true, at: '2026-10-08T09:30:00.000Z' }) };
+
+  test('a merge-fix session idle past the grace with no new handoff: Waiting on you (checks-failed) with its reply as the reason, in one pass', async () => {
+    const { rec, beads, writes, events } = withRelabel([running({ metadata: FIX_META })], { live: ['bw-a'], stopped: ['bw-a'], lastReply: 'Test-slot contention; re-queue the merge.' });
+    await rec.check();
+    assert.deepStrictEqual(beads[0].labels, ['dispatch-waiting']);
+    assert.strictEqual(beads[0].metadata?.waiting_reason, 'checks-failed');
+    assert.match(String(beads[0].metadata?.failure_reason), /ended without a new handoff; its last reply: Test-slot contention; re-queue the merge\./);
+    assert.strictEqual(writes.length, 3);
+    assert.deepStrictEqual(events, [{ id: 'bw-a', rule: 'merge-fix-idle' }]);
+  });
+
+  test('an unreadable transcript still moves it, without a quoted reply', async () => {
+    const { rec, beads } = withRelabel([running({ metadata: FIX_META })], { live: ['bw-a'], stopped: ['bw-a'] });
+    await rec.check();
+    assert.deepStrictEqual(beads[0].labels, ['dispatch-waiting']);
+    assert.strictEqual(beads[0].metadata?.failure_reason, 'The merge-fix session ended without a new handoff');
+  });
+
+  test('a first session idling (no merge fix spent) is left to bw-dxyw: no relabel', async () => {
+    const { rec, beads } = withRelabel([running({ metadata: { ...FIX_META, merge_fix_count: undefined } })], { live: ['bw-a'], stopped: ['bw-a'] });
+    await rec.check();
+    assert.deepStrictEqual(beads[0].labels, ['dispatch-running']);
+  });
+
+  test('a session still inside the idle grace (not in `stopped`) is left running', async () => {
+    const { rec, beads } = withRelabel([running({ metadata: FIX_META })], { live: ['bw-a'] });
+    await rec.check();
+    assert.deepStrictEqual(beads[0].labels, ['dispatch-running']);
   });
 });
 

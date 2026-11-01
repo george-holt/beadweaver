@@ -217,7 +217,7 @@ export function describeIntegrationFailure(f: IntegrationFailure): string {
 
 /** The text sent to the session (as a resume's argument: it is longer than `MAX_TYPED`). `git -c core.editor=true rebase --continue` is exactly the rule permissions.ts allows. */
 export function mergeFixPrompt(f: IntegrationFailure): string {
-  const after = 'Then rerun the tests, commit any fix, and write the handoff again: the changed diff goes back to the human for approval before it lands.';
+  const after = 'Then rerun the tests, commit any fix, and write the handoff again, even if you changed nothing (a failure that was not your code, such as a busy test slot, still ends with a handoff; ending your turn without one leaves the bead waiting on the human): the diff goes back to the human for approval before it lands.';
   return f.kind === 'conflict'
     ? `${f.at === 'verify' ? 'Verification found that this bead does not rebase onto current main' : 'The merge queue could not land this bead'}: rebasing it onto main conflicts in: ${f.files.join(', ')}. The rebase is paused in this worktree. Resolve each conflict keeping both what main changed and what this bead is for, git add the files, and run git -c core.editor=true rebase --continue exactly as written (repeat if it stops on a later commit). ${after}`
     : `The merge queue rebased this branch onto current main, and the tests now fail: ${f.tests.length > 0 ? f.tests.join(', ') : f.detail}. Fix them in this worktree. ${after}`;

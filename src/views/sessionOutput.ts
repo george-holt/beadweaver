@@ -104,6 +104,31 @@ function renderWithTurns(text: string, now: Date, quietMinutes: number): { lines
   return { lines, turns };
 }
 
+/** The text of the transcript's last assistant row that has any (bw-cbqz.4): what the session last said, untruncated; undefined when it said nothing. */
+export function lastAssistantText(text: string): string | undefined {
+  let last: string | undefined;
+  for (const raw of text.split('\n')) {
+    let r: Row;
+    try {
+      r = JSON.parse(raw) as Row;
+    } catch {
+      continue;
+    }
+    if (r.type !== 'assistant') {
+      continue;
+    }
+    const said = blocksOf(r)
+      .filter((b) => b.type === 'text' && typeof b.text === 'string')
+      .map((b) => (b.text as string).trim())
+      .filter((t) => t !== '')
+      .join('\n');
+    if (said !== '') {
+      last = said;
+    }
+  }
+  return last;
+}
+
 function blocksOf(r: Row): Block[] {
   const c = r.message?.content;
   return Array.isArray(c) ? c : [];
