@@ -86,6 +86,12 @@ export async function watchMerges(held: readonly Issue[], backend: MergeBackend,
       if (commit === undefined) {
         continue;
       }
+      // bw-avaq: the queue's squash reaches main before it records `merged_commit`. While it runs a pass it owns
+      // every dispatch-merging bead and will record the commit and close it, so this is not a merge made outside
+      // the queue: flagging it "acceptance criteria not confirmed" would be a false alarm on a verified bead.
+      if (labels.includes(LABEL_MERGING) && queue?.busy()) {
+        continue;
+      }
       if (labels.includes(LABEL_NEEDS_MERGE)) {
         // Closing leaves the held state (held = in_progress + dispatch label); drop the label after.
         await backend.close(issue.id, `Merged to main in ${commit}; verified before handoff (dispatch-needs-merge).`);

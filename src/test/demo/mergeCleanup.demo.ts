@@ -77,6 +77,12 @@ suite('A merged bead worktree is cleaned up live, no restart needed (bw-yrka)', 
       const original = win[key].bind(vscode.window);
       win[key] = (message: unknown, ...rest: unknown[]) => {
         if (typeof message === 'string') notices.push(`${key}: ${message}`);
+        // VS Code refuses modal dialogs in an extension-test run ("DialogService: refused to show dialog in tests"), so
+        // the one-time first-session disclosure (dispatchCommands.ts confirmDispatchPolicy, bw-cgns) is answered
+        // Continue, as reviewAtMerge.demo.ts and promoDialogs.ts do. Without this the sling is never started (bw-avaq).
+        if (key === 'showWarningMessage' && typeof message === 'string' && /^Before Beadweaver starts its first AI session$/.test(message)) {
+          return Promise.resolve('Continue');
+        }
         return original(message as string, ...(rest as []));
       };
     }
@@ -89,7 +95,13 @@ suite('A merged bead worktree is cleaned up live, no restart needed (bw-yrka)', 
 
   test('sling, merge, and the worktree -- asar residue included -- is gone with no cleanup-pending label', async () => {
     await vscode.commands.executeCommand('beadweaver.startBatch', [BEAD]);
-    await until(`${BEAD} ready to merge`, async () => hasLabel(BEAD, 'dispatch-needs-merge'));
+    try {
+      await until(`${BEAD} ready to merge`, async () => hasLabel(BEAD, 'dispatch-needs-merge'));
+    } catch (e) {
+      // A refused sling shows only as a toast; without this a failure reads as a bare timeout (bw-avaq).
+      console.log('Notifications seen before the timeout:\n' + notices.join('\n'));
+      throw e;
+    }
     assert.ok(!(await hasLabel(BEAD, 'dispatch-failed')), 'the scripted session should hand off done, not fail verify');
 
     const wt = (await show(BEAD)).metadata?.git_worktree_path;

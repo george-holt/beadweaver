@@ -146,6 +146,14 @@ suite('watchMerges: merge queue merges (bw-rdcs.6)', () => {
     assert.deepStrictEqual(out.map((o) => o.kind), ['flagged']);
     assert.deepStrictEqual(calls, ['meta bw-o merged_unverified=ff9']);
   });
+
+  test('bw-avaq: a dispatch-merging bead whose work is on main but whose merged_commit is not recorded yet, while the queue runs a pass, is neither flagged nor stamped merged_unverified', async () => {
+    const calls: string[] = [];
+    const bead = held('bw-w', 'dispatch-merging');
+    const out = await watchMerges([bead], fakeBackend(calls), gitWith({ 'bead/bw-w': 'sq9' }, ['sq9']), undefined, { busy: () => true });
+    assert.deepStrictEqual(out, []);
+    assert.deepStrictEqual(calls, []);
+  });
 });
 suite('watchMerges: flagging', () => {
   test('a flagged bead gets merged_unverified stamped with the commit; an already-stamped one is left alone', async () => {
