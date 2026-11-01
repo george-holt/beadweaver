@@ -53,7 +53,8 @@ export const PANEL_STYLE = `
   .chip { display: inline-block; font-size: var(--fs-meta); font-weight: 400; padding: 0 6px; margin-right: 6px; border: 1px solid var(--vscode-badge-background); border-radius: var(--r-chip); }
   table { border-collapse: collapse; width: 100%; }
   th, td { text-align: left; vertical-align: top; padding: 3px 10px 3px 0; border-bottom: 1px solid var(--vscode-panel-border); }
-  .btn { font-family: var(--vscode-font-family); font-size: var(--fs-body); font-weight: 400; border: 0; border-radius: var(--r-button); padding: 4px 14px; cursor: pointer; }
+  .btn { font-family: var(--vscode-font-family); font-size: var(--fs-body); font-weight: 400; border: 1px solid var(--vscode-button-border, transparent); border-radius: var(--r-button); padding: 4px 14px; cursor: pointer; }
+  .btn:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
   .btn-primary { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
   .btn-primary:hover { background: var(--vscode-button-hoverBackground); }
   .btn-secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
@@ -98,7 +99,8 @@ export const TOKEN_STYLE = `
     --r-button: 3px;
     --r-chip: 7px;
   }
-  button.btn-primary, button.btn-secondary { font: inherit; font-size: var(--fs-body); padding: 4px 14px; margin: 4px 6px 4px 0; border: 0; border-radius: var(--r-button); cursor: pointer; }
+  button.btn-primary, button.btn-secondary { font: inherit; font-size: var(--fs-body); padding: 4px 14px; margin: 4px 6px 4px 0; border: 1px solid var(--vscode-button-border, transparent); border-radius: var(--r-button); cursor: pointer; }
+  button.btn-primary:focus-visible, button.btn-secondary:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
   button.btn-primary { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
   button.btn-primary:hover { background: var(--vscode-button-hoverBackground); }
   button.btn-secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
