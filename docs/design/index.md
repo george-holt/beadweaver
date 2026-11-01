@@ -28,6 +28,7 @@ proves what the design intends, never what the system does.
 | [conventions.md](conventions.md) | the shared bead contract: lifecycle labels, handoff metadata, merge mode, hooks |
 | [command-names.md](command-names.md) | why the shipped slash commands are `bw-`-prefixed: observed name-collision precedence and the shadow check |
 | [clean-install.md](clean-install.md) | what Beadweaver needs from `~/.claude`, what it must not inherit, and the conflict policy for a customer's global config |
+| [stealth.md](stealth.md) | Shared or Stealth: the user's recorded choice of how Beadweaver lives in a repo, the setup flow, what `bd init --stealth` really writes, and the leak inventory with its owning bead |
 | [lite-v0.md](lite-v0.md) | the first release: lite backend on Windows, its features mapped to beads |
 | [architecture.md](architecture.md) | backends, the backend interface, the `bd` adapter, the built views, the pack |
 | [bd-ui.md](bd-ui.md) | the generic human-friendly `bd` UI (lower priority since v2) |

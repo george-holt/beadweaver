@@ -95,6 +95,9 @@ import { DISPATCH_STATE_KEY, DispatchPanelState, PLANNING_STATE_KEY, PlanningPan
 import { VIEWS_VIEW_ID, ViewsTreeProvider } from './views/viewsTree';
 import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchStrip';
 import { selectRepository } from './views/selectRepository';
+import { initializeBeadsStealth, repoMode, beadsTracked } from './backend/stealth';
+import { dismissForMe, dismissScopes, promptText, shouldPrompt } from './backend/snapshotPrompt';
+import { MODE_CHOSEN_CONTEXT, SetupPage } from './views/setupPage';
 import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, epicsTree, EPICS_VIEW_ID, registerIssueFilterCommands, retryCleanupHandler, revertBeadHandler } from './views/dispatchTrees';
 import { registerDispatchStatus } from './views/dispatchStatus';
 import { CloseoutPanel } from './views/closeoutPanel';
@@ -572,6 +575,37 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const startupProblems = commandProblems(DISPATCH_COMMAND);
   if (startupProblems.length > 0) {
     warnWithInstall(`Beadweaver commands may not run as shipped: ${startupProblems.join('; ')}`, startupProblems);
+  }
+  // bw-dfsv.1: how Beadweaver lives in this repo (Shared or Stealth) is the user's recorded choice, made on the setup page.
+  const setupDeps = () => {
+    const repoRoot = beadsFolder()?.uri.fsPath;
+    return repoRoot
+      ? { home: beadweaverHome(), repoRoot, onChosen: () => void vscode.commands.executeCommand('setContext', MODE_CHOSEN_CONTEXT, true) }
+      : undefined;
+  };
+  const markModeChosen = (): void => {
+    const deps = setupDeps();
+    void vscode.commands.executeCommand('setContext', MODE_CHOSEN_CONTEXT, deps ? repoMode(deps.home, deps.repoRoot).recorded : false);
+  };
+  markModeChosen();
+  const openSetup = (): void => {
+    const deps = setupDeps();
+    if (!deps) {
+      void vscode.window.showWarningMessage('Setup: open a folder first.');
+      return;
+    }
+    SetupPage.show(deps);
+  };
+  // First open of a repo with no recorded choice: show the page. Not under the extension-host tests, and a setting turns it off.
+  const firstOpenDeps = setupDeps();
+  if (
+    firstOpenDeps &&
+    context.extensionMode !== vscode.ExtensionMode.Test &&
+    vscode.workspace.getConfiguration('beadweaver').get<boolean>('setup.promptOnOpen', true) &&
+    fs.existsSync(path.join(firstOpenDeps.repoRoot, '.beads')) &&
+    !repoMode(firstOpenDeps.home, firstOpenDeps.repoRoot).recorded
+  ) {
+    openSetup();
   }
   const shellPids = {
     get: (id: string) => context.workspaceState.get<number>(`beadweaver.shellPid.${id}`),
@@ -1534,19 +1568,25 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void source.invalidate();
       return;
     }
-    const dismissed = `beadweaver.snapshotPromptDismissed:${root}`;
-    if (context.extensionMode === vscode.ExtensionMode.Test || context.workspaceState.get(dismissed)) {
+    const asked = { home: beadweaverHome(), repoRoot: root, tracked: beadsTracked(root) };
+    // The older per-workspace dismissal (VS Code storage) is still honoured; new answers go to the home file or the team setting.
+    const legacy = Boolean(context.workspaceState.get(`beadweaver.snapshotPromptDismissed:${root}`));
+    const teamSetting = vscode.workspace.getConfiguration('beadweaver').get<boolean>('snapshot.promptOnOpen', true);
+    if (context.extensionMode === vscode.ExtensionMode.Test || !shouldPrompt({ ...asked, teamSetting, legacyDismissed: legacy })) {
       return;
     }
-    const choice = await vscode.window.showInformationMessage(
-      'Beadweaver can read beads ~100x faster from a snapshot bd keeps up to date. Enabling it sets export.auto in .beads/config.yaml (a tracked file).',
-      'Enable',
-      "Don't ask again",
-    );
+    const choice = await vscode.window.showInformationMessage(promptText(asked), 'Enable', "Don't ask again");
     if (choice === 'Enable') {
       await vscode.commands.executeCommand('beadweaver.enableSnapshotReads');
     } else if (choice) {
-      await context.workspaceState.update(dismissed, true);
+      // Ask who the answer is for; the team answer is a committed workspace setting, so Stealth is only ever offered "just me".
+      const scopes = dismissScopes(asked);
+      const who = scopes.length === 1 ? 'me' : await vscode.window.showInformationMessage("Don't ask again for:", { modal: false }, 'Just me', 'Everyone on this repo').then((p) => (p === 'Everyone on this repo' ? 'team' : p === 'Just me' ? 'me' : undefined));
+      if (who === 'team') {
+        await vscode.workspace.getConfiguration('beadweaver').update('snapshot.promptOnOpen', false, vscode.ConfigurationTarget.Workspace);
+      } else if (who === 'me') {
+        dismissForMe(asked.home, root);
+      }
     }
   };
   void learnExportConfig();
@@ -1884,6 +1924,29 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void vscode.window.showInformationMessage(
         r.written.length > 0 ? `Installed ${r.written.map((n) => `/${n}`).join(', ')} into ${workspace}.` : 'No commands installed: the workspace already has them.',
       );
+    }),
+    vscode.commands.registerCommand('beadweaver.chooseSetup', openSetup),
+    // bw-dfsv.1: in Stealth, bd init with the flags verified to commit nothing and touch no global config (src/backend/stealth.ts).
+    vscode.commands.registerCommand('beadweaver.initializeBeads', async () => {
+      const deps = setupDeps();
+      if (!deps) {
+        void vscode.window.showWarningMessage('Initialize Beads: open a folder first.');
+        return;
+      }
+      if (!repoMode(deps.home, deps.repoRoot).recorded) {
+        openSetup();
+        return;
+      }
+      if (repoMode(deps.home, deps.repoRoot).mode !== 'stealth') {
+        void vscode.window.showInformationMessage('Shared mode: run bd init in a terminal; it commits .beads/ for your team.');
+        return;
+      }
+      try {
+        initializeBeadsStealth(deps.repoRoot);
+        void vscode.window.showInformationMessage('Beads initialized in Stealth: nothing was added to the project.');
+      } catch (err) {
+        void vscode.window.showErrorMessage(`Initialize Beads: ${err instanceof Error ? err.message : String(err)}`);
+      }
     }),
     vscode.commands.registerCommand('beadweaver.ping', () => {
       void vscode.window.showInformationMessage('Beadweaver is active.');

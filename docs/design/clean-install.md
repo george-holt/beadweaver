@@ -5,6 +5,10 @@ Status: **design (bw-jmec)**. Nothing here is built unless a row says *(built)*.
 
 ## 1. Definition
 
+> **Shared or Stealth (bw-dfsv).** What this page installs into a repo is the *Shared* behaviour. A user may instead choose Stealth
+> at setup, from the walkthrough's second step or on first open, and nothing is then added to the repo:
+> [stealth.md](stealth.md).
+
 **Clean install** = a Windows user profile where all of the following hold, and *only* these:
 
 1. VS Code, the Beadweaver extension, `git`, `bd` and the Claude Code CLI are installed, and Claude Code is signed in. (Sign-in is the one piece of `~/.claude` state Beadweaver may assume; it is Claude Code's own.)

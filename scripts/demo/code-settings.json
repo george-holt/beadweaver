@@ -1,5 +1,6 @@
 {
   "window.newWindowDimensions": "maximized",
   "window.restoreWindows": "none",
-  "security.workspace.trust.enabled": false
+  "security.workspace.trust.enabled": false,
+  "beadweaver.setup.promptOnOpen": false
 }

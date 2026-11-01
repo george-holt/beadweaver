@@ -1,0 +1,131 @@
+# Stealth mode
+
+**Status: partly built (epic bw-dfsv).** The setup choice, the recorded mode, the single mode accessor and the
+Stealth `bd init` are built (bw-dfsv.1). Everything marked *(not built)* below belongs to a later child of the epic.
+
+## What it is
+
+A developer who wants Beadweaver in a team repo that has not adopted Beads should not leave Beads or Beadweaver
+in the team's tree, remote or history. Each repository is therefore **Shared** or **Stealth**, by the user's own
+recorded choice. Why the choice is the user's, why it lives outside the repo, and why only local ignore
+mechanisms are used: [docs/decisions.md](../decisions.md) ("Stealth is the user's explained choice at setup",
+"In Stealth, only local ignore mechanisms", "Stealth lands by pull request").
+
+| | Shared (today's behaviour) | Stealth |
+|---|---|---|
+| Working tree | `.beads/` and the tools are committed | nothing added; `.beads/` hidden by `.git/info/exclude` |
+| Remote | `bead/*` branches, `refs/dolt/data` | nothing *(not built: bw-dfsv.5)* |
+| History | bead ids in commit subjects | none *(not built: bw-dfsv.6)* |
+| Landing | the queue squashes and pushes `main` | the queue opens a pull request *(not built: bw-dfsv.6, .7)* |
+| Git hooks and config | `bd init` may set `core.hooksPath` | none installed, no git config written |
+| Backup | may sync to a remote | local only |
+
+An unset repo behaves as Shared. Whether the repo tracks `.beads/` only **pre-selects** the recommendation
+(tracked: Shared; untracked: Stealth); nothing is applied until the user presses Save.
+
+## Where the text lives
+
+One source: `MODE_OPTIONS` and `STORE_OPTIONS` in `src/backend/stealth.ts`. The setup page
+(`src/views/setupHtml.ts`) renders cards from it; the walkthrough step's media panel
+`media/walkthrough/mode.md` is its `modeMarkdown()` rendering, and a test fails if the file drifts from it.
+Regenerate the file by writing `modeMarkdown()`'s output over it.
+
+## Setup flow
+
+1. **Walkthrough.** `beadweaver.firstRun` has the step *Choose how Beadweaver lives in this repo* second, after
+   choosing the repository. Its button runs `beadweaver.chooseSetup`. It completes on the context key
+   `beadweaver.modeChosen` (set when a choice is recorded, and at activation when one already is): the choice is
+   not a VS Code setting, so `onSettingChanged` cannot see it.
+2. **First open.** On activation, a workspace with a `.beads` folder and no recorded choice opens the same page
+   (setting `beadweaver.setup.promptOnOpen`, default on; never under the extension-host tests).
+3. **The page** (`src/views/setupPage.ts`): the two modes side by side with what changes for the user and what a
+   teammate would see; for Stealth, where the store lives (in the checkout, excluded: the page warns that
+   `git clean -fdx` deletes it; under `~/.beadweaver/stores/` is shown as coming, until bw-dfsv.2). Choosing
+   Stealth where `.beads/` is already tracked shows an explained warning (`TRACKED_BEADS_WARNING`): hiding does not
+   un-commit.
+4. **Recorded** in `~/.beadweaver/projects/<name>.json` as `mode` (and `storeLocation` for Stealth) by
+   `writeProjectMode`, which keeps every other key in the file. Nothing is written into the repo. The page can be
+   reopened with *Beadweaver: Choose Setup* and the choice changed.
+5. **Read** through `repoMode(home, repoRoot)` / `isStealth(...)` in `src/backend/stealth.ts`, the one accessor
+   every later child consults.
+
+## `bd init` in Stealth (verified on bd 1.3.1)
+
+*Beadweaver: Initialize Beads Here* in Stealth runs `bd init --stealth --non-interactive --skip-hooks
+--skip-agents` (`STEALTH_INIT_ARGS`) after adding `.beads/` to the common `.git/info/exclude`.
+
+What each variant of `bd init` did, run on 2026-11-01 in a throwaway git repo with a one-commit history, a temp
+`HOME`/`USERPROFILE` and a temp `GIT_CONFIG_GLOBAL` (`GIT_CONFIG_NOSYSTEM=1`):
+
+| Command | `git status --porcelain` | Commits | Global git config | `core.hooksPath` |
+|---|---|---|---|---|
+| `bd init --prefix zz --non-interactive --skip-hooks --skip-agents` | clean (a store was committed) | **+1** (`bd init: initialize beads issue tracking`) | unchanged | unset |
+| same, repo with a tracked `.gitignore` and `.beads/` pre-excluded | ` M .gitignore` | 0 | unchanged | unset |
+| same plus `--setup-exclude` | `?? .gitignore` (new file) or ` M .gitignore` | 0 | unchanged | unset |
+| `bd init --stealth --prefix zz --non-interactive --skip-hooks --skip-agents` | **empty** | 0 | **byte-identical** | unset |
+
+`--stealth` was the only variant that touched nothing in the repo. Its writes, as observed:
+
+- `.git/info/exclude`: appends `.beads/`, `.claude/settings.local.json` and the Dolt patterns (`.dolt/`, `*.db`,
+  `.beads-credential-key`, `.beads/proxieddb/`, `*.gate.lock*`) under a `# Beads stealth mode (added by bd init
+  --stealth)` comment.
+- The help text says `--stealth` edits *global gitignore and gitattributes*. On 1.3.1 it wrote **neither** (no
+  `~/.config/git/ignore`, no attributes file, global git config byte-identical).
+- **It does rewrite bd's own user-level `~/.beads/config.yaml`** (content seen: `no-git-ops: true`,
+  `export.auto: true`, `dolt.shared-server: false`), found through the OS account: setting `HOME`, `USERPROFILE`
+  and `HOMEDRIVE`/`HOMEPATH` did **not** redirect it on Windows, and making the file read-only did not stop the
+  rewrite. A global `no-git-ops` would change bd's behaviour in every other repo of the user's, which the second
+  Stealth decision forbids.
+
+So `initializeBeadsStealth` snapshots that file before `bd init --stealth` and writes the bytes back if they
+changed. bd cannot be stopped from rewriting it, only undone; the modification time still moves. The test-env
+leak check (`scripts/test-env.js`) cannot check the restore: it compares `~/.beads/config.yaml` for presence only
+(bw-vafg: session-start hooks rewrite it during a run), so the restore is asserted by
+`src/test/integration/stealth.test.ts` ("stealth init"), which checks the whole row above plus: `.beads/` listed in
+`.git/info/exclude`, no new commit, and the bytes of bd's user config as they were.
+
+**Revisit** when bd offers a way to run `init --stealth` without its user-level write (then drop the restore), or
+when a bd upgrade starts writing the global gitignore or attributes (the test asserts it does not).
+
+## Snapshot prompt
+
+On activation, when bd's `export.auto` is off, Beadweaver offers to turn it on (reads become much faster). Code:
+`src/backend/snapshotPrompt.ts` (pure) and `learnExportConfig` in `src/extension.ts`.
+
+- **Wording follows the mode.** Where `.beads/` is tracked the text says the change reaches teammates; where it is not
+  (Stealth) it says the change stays on this machine.
+- **Stealth over a tracked `.beads/` is never prompted**: enabling it would edit a tracked file, and the setup page
+  already warns about that combination.
+- **"Don't ask again" asks who the answer is for.**
+
+  | Answer | Stored | Offered in |
+  |---|---|---|
+  | Just me | `snapshotPromptDismissed` in `~/.beadweaver/projects/<name>.json`, keyed by repo | Shared and Stealth |
+  | Everyone on this repo | workspace setting `beadweaver.snapshot.promptOnOpen` = `false` in `.vscode/settings.json`, committed | Shared only |
+
+  A Stealth repo commits nothing, so it is only ever offered "Just me". The earlier per-workspace dismissal (VS Code
+  storage) is still honoured.
+
+## Leak inventory
+
+Where the extension (or a dispatched session, at the dispatch contract's insistence) puts Beads or Beadweaver into
+the team's tree, remote or history, and which child of epic bw-dfsv owns closing each. Source: a code read on
+2026-10-30, with line numbers from then.
+
+| # | Leak | Where | Owner |
+|---|---|---|---|
+| 1 | `.claude/commands/bw-dispatch.md` written into the repo | `src/dispatch/installCommands.ts:42` | bw-dfsv.3 (command comes from the plugin; no Install Commands) |
+| 2 | `.vscode/settings.json` keys | `src/views/selectRepository.ts:53`, `src/views/dispatchCommands.ts:711` | bw-dfsv.3 (settings move to `~/.beadweaver`) |
+| 3a | The snapshot-reads prompt told Stealth users `.beads/config.yaml` was tracked, and its "Don't ask again" lived in VS Code storage | `src/extension.ts` `learnExportConfig` | **bw-dfsv.1 (built: [snapshot prompt](#snapshot-prompt))** |
+| 3b | `.beads/config.yaml` export toggle write | `src/backend/snapshotFile.ts:222` | bw-dfsv.2 (store outside the checkout) |
+| 4 | `bd init` commits, edits `.gitignore`, sets `core.hooksPath` | `bd init` | **bw-dfsv.1 (built: Stealth init above)** |
+| 5 | The dispatch contract forces committing every untracked file in the worktree | `kit/hooks/lib/handoff.js:209` | bw-dfsv.4 (leak check at verify) |
+| 6 | `bd-merge.js` auto-commits `.beads/interactions.jsonl` | `kit/hooks/bd-merge.js:105` | bw-dfsv.4 |
+| 7 | `bw-dispatch.md` requires committed `docs/demos/<id>/` evidence | `plugin/commands/bw-dispatch.md` | bw-dfsv.3 and bw-dfsv.4 |
+| 8 | `refs/dolt/data` via `sync.remote` | bd sync | bw-dfsv.5 |
+| 9 | `bead/<id>` branches pushed to origin | `src/dispatch/branchPush.ts` | bw-dfsv.5 |
+| 10 | Squash subject `<title> (<id>)` and its self-heal lookup | `src/dispatch/mergeQueue.ts:470`, `:517` | bw-dfsv.6, bw-dfsv.7 |
+| 11 | The queue pushes `main` | `src/dispatch/mergeGit.ts:276` | bw-dfsv.6 |
+
+Already safe: `.beads/worktrees/` via `info/exclude` (bw-rggx), isolation and plugin files in extension storage,
+no git config writes.

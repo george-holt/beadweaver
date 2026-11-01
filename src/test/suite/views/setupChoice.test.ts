@@ -1,0 +1,160 @@
+import * as assert from 'assert';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { MODE_OPTIONS, TRACKED_BEADS_WARNING, isStealth, modeMarkdown, modeWarning, recommendedMode, repoMode } from '../../../backend/stealth';
+import { readProjectSettings } from '../../../settings/projectSettings';
+import { applyChoice, setupModel } from '../../../views/setupPage';
+import { renderSetup } from '../../../views/setupHtml';
+
+const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
+
+/** Every file under `dir` with its size and bytes, so "the repo is unchanged" is a comparison, not a hope. */
+function snapshot(dir: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const walk = (d: string): void => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) {
+        out[path.relative(dir, p) + '/'] = '';
+        walk(p);
+      } else {
+        out[path.relative(dir, p)] = fs.readFileSync(p, 'utf8');
+      }
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+function fixture(trackBeads: boolean): { home: string; repo: string; tracked: () => boolean } {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-setup-'));
+  const repo = path.join(base, 'team-repo');
+  fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'README.md'), 'hello\n');
+  if (trackBeads) {
+    fs.mkdirSync(path.join(repo, '.beads'));
+  }
+  return { home: path.join(base, 'home'), repo, tracked: () => trackBeads };
+}
+
+suite('setup choice (bw-dfsv.1)', () => {
+  test('a repo with no recorded mode reads as unrecorded Shared, so the page is due', () => {
+    const f = fixture(false);
+    const read = repoMode(f.home, f.repo);
+    assert.deepStrictEqual({ mode: read.mode, recorded: read.recorded }, { mode: 'shared', recorded: false });
+    assert.strictEqual(isStealth(f.home, f.repo), false);
+    assert.strictEqual(setupModel({ home: f.home, repoRoot: f.repo, tracked: f.tracked }).recorded, undefined);
+  });
+
+  test('choosing a mode persists it to the project file under the temp home and leaves the repo untouched', () => {
+    const f = fixture(false);
+    const before = snapshot(f.repo);
+    const chosen: string[] = [];
+    const r = applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked, onChosen: (m) => chosen.push(m) }, { type: 'choose', mode: 'stealth', storeLocation: 'checkout' });
+    assert.strictEqual(r.ok, true);
+    assert.deepStrictEqual(chosen, ['stealth']);
+    const file = path.join(f.home, 'projects', 'team-repo.json');
+    assert.ok(fs.existsSync(file), 'the project file is written under the home folder');
+    assert.strictEqual(JSON.parse(fs.readFileSync(file, 'utf8')).mode, 'stealth');
+    assert.deepStrictEqual(repoMode(f.home, f.repo), { mode: 'stealth', recorded: true, storeLocation: 'checkout' });
+    assert.deepStrictEqual(snapshot(f.repo), before, 'no file in the repo changed, appeared or went');
+  });
+
+  test('a recorded choice keeps the other project settings, and Shared drops a store location', () => {
+    const f = fixture(false);
+    const file = path.join(f.home, 'projects', 'team-repo.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ sessionCap: 3, futureKey: 'kept' }));
+    applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'stealth', storeLocation: 'checkout' });
+    applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'shared', storeLocation: 'checkout' });
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.strictEqual(raw.futureKey, 'kept');
+    assert.strictEqual(raw.sessionCap, 3);
+    assert.strictEqual(raw.storeLocation, undefined);
+    assert.strictEqual(readProjectSettings(f.home, 'team-repo').mode, 'shared');
+  });
+
+  test('a missing or unknown mode, or a store that is not available yet, records nothing', () => {
+    const f = fixture(false);
+    assert.strictEqual(applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { type: 'choose' }).ok, false);
+    assert.strictEqual(applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'sneaky' }).ok, false);
+    assert.strictEqual(applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'stealth', storeLocation: 'home' }).ok, false);
+    assert.strictEqual(fs.existsSync(path.join(f.home, 'projects')), false);
+  });
+});
+
+suite('setup recommendation (bw-dfsv.1)', () => {
+  test('tracked .beads/ pre-selects Shared; untracked pre-selects Stealth', () => {
+    assert.strictEqual(recommendedMode(true), 'shared');
+    assert.strictEqual(recommendedMode(false), 'stealth');
+    const tracked = fixture(true);
+    const untracked = fixture(false);
+    assert.strictEqual(setupModel({ home: tracked.home, repoRoot: tracked.repo, tracked: tracked.tracked }).preselected, 'shared');
+    assert.strictEqual(setupModel({ home: untracked.home, repoRoot: untracked.repo, tracked: untracked.tracked }).preselected, 'stealth');
+    assert.match(renderSetup(setupModel({ home: untracked.home, repoRoot: untracked.repo, tracked: untracked.tracked }), 'n'), /id="mode-stealth" value="stealth" checked/);
+    assert.match(renderSetup(setupModel({ home: tracked.home, repoRoot: tracked.repo, tracked: tracked.tracked }), 'n'), /id="mode-shared" value="shared" checked/);
+  });
+
+  test('neither recommendation is applied without the user\'s pick', () => {
+    for (const trackBeads of [true, false]) {
+      const f = fixture(trackBeads);
+      setupModel({ home: f.home, repoRoot: f.repo, tracked: f.tracked });
+      renderSetup(setupModel({ home: f.home, repoRoot: f.repo, tracked: f.tracked }), 'n');
+      assert.strictEqual(repoMode(f.home, f.repo).recorded, false);
+      assert.strictEqual(fs.existsSync(f.home), false, 'nothing is written under the home folder either');
+    }
+  });
+});
+
+suite('stealth over tracked beads (bw-dfsv.1)', () => {
+  test('choosing Stealth where .beads/ is tracked returns the warning; elsewhere it does not', () => {
+    const tracked = fixture(true);
+    const r = applyChoice({ home: tracked.home, repoRoot: tracked.repo, tracked: tracked.tracked }, { mode: 'stealth', storeLocation: 'checkout' });
+    assert.strictEqual(r.warning, TRACKED_BEADS_WARNING);
+    assert.ok(r.message.includes(TRACKED_BEADS_WARNING));
+    assert.strictEqual(modeWarning('shared', true), undefined);
+    assert.strictEqual(modeWarning('stealth', false), undefined);
+    const untracked = fixture(false);
+    assert.strictEqual(applyChoice({ home: untracked.home, repoRoot: untracked.repo, tracked: untracked.tracked }, { mode: 'stealth' }).warning, undefined);
+  });
+
+  test('the page carries the warning text only for a repo that tracks .beads/', () => {
+    const tracked = fixture(true);
+    const untracked = fixture(false);
+    const withIt = renderSetup(setupModel({ home: tracked.home, repoRoot: tracked.repo, tracked: tracked.tracked }), 'n');
+    const without = renderSetup(setupModel({ home: untracked.home, repoRoot: untracked.repo, tracked: untracked.tracked }), 'n');
+    assert.ok(withIt.includes('already tracks .beads/'));
+    assert.ok(!without.includes('Stealth cannot hide files that are committed'));
+    assert.match(withIt, /id="warning"[^>]*hidden/, 'hidden until Stealth is selected; the script shows it');
+  });
+});
+
+suite('walkthrough mode step (bw-dfsv.1)', () => {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const steps = pkg.contributes.walkthroughs.find((w: { id: string }) => w.id === 'beadweaver.firstRun').steps as Array<{ id: string; description: string; media: { markdown: string }; completionEvents: string[] }>;
+
+  test('the mode step is second, after choosing the repository', () => {
+    assert.deepStrictEqual(steps.slice(0, 2).map((s) => s.id), ['beadweaver.firstRun.repository', 'beadweaver.firstRun.mode']);
+  });
+
+  test('its command opens the setup page and its completion event is the recorded-choice context key, not a setting', () => {
+    const step = steps[1];
+    assert.ok(step.description.includes('(command:beadweaver.chooseSetup)'));
+    assert.deepStrictEqual(step.completionEvents, ['onContext:beadweaver.modeChosen']);
+    assert.ok(pkg.contributes.commands.some((c: { command: string }) => c.command === 'beadweaver.chooseSetup'));
+  });
+
+  test('its media text and the setup page comparison come from one source', () => {
+    const media = fs.readFileSync(path.join(ROOT, steps[1].media.markdown), 'utf8').replace(/\r\n/g, '\n');
+    assert.strictEqual(media, modeMarkdown(), 'media/walkthrough/mode.md is the rendering of MODE_OPTIONS; regenerate it');
+    const f = fixture(false);
+    const page = renderSetup(setupModel({ home: f.home, repoRoot: f.repo, tracked: f.tracked }), 'n');
+    for (const o of MODE_OPTIONS) {
+      for (const line of [o.summary, ...o.forYou, ...o.teammateSees]) {
+        assert.ok(media.includes(line), `media has: ${line}`);
+        assert.ok(page.includes(line), `page has: ${line}`);
+      }
+    }
+  });
+});

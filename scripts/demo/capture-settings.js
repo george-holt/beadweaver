@@ -21,6 +21,8 @@ function buildCaptureSettings(root, logDir = path.join(root, '.demo-vscode')) {
     'beadweaver.lite.sessionCommand': `node "${fake}" {id} --linger ${LINGER_SECONDS} >> "${log}/session-{id}.log" 2>&1`,
     'beadweaver.lite.verifyCommands': ['python -m pytest -q'],
     'beadweaver.lite.maxSessions': 2,
+    // bw-dfsv.1: the first-open setup page would sit over every later step; the setup scenario opens it on purpose.
+    'beadweaver.setup.promptOnOpen': false,
       };
 }
 

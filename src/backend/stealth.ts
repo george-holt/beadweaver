@@ -1,0 +1,266 @@
+/**
+ * Shared or Stealth: how Beadweaver lives in a repo (bw-dfsv.1, docs/design/stealth.md).
+ *
+ * The choice is the user's, made on the setup page and recorded in `~/.beadweaver/projects/<name>.json`
+ * (src/settings/projectSettings.ts), never in the repo. {@link repoMode} is the one accessor every code path that
+ * writes into a repo, its remote or its history consults. Unset reads as Shared, today's behaviour.
+ *
+ * This module owns the one source of the implications text ({@link MODE_OPTIONS}): the setup page and the
+ * walkthrough's media panel (media/walkthrough/mode.md) are both rendered from it.
+ *
+ * Imports `child_process` for the git and bd helpers at the bottom; the pure part above runs anywhere.
+ */
+
+import { execFileSync } from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { projectName, readProjectSettings, writeProjectMode, type RepoMode, type StoreLocation } from '../settings/projectSettings';
+
+export type { RepoMode, StoreLocation };
+
+export interface ModeOption {
+  mode: RepoMode;
+  title: string;
+  /** One sentence: what choosing it means. */
+  summary: string;
+  /** What changes for the user. */
+  forYou: string[];
+  /** What a teammate would see in the repo, on the remote and in history. */
+  teammateSees: string[];
+}
+
+/** The implications of each mode: the single source for the setup page and the walkthrough media (AC4). */
+export const MODE_OPTIONS: readonly ModeOption[] = [
+  {
+    mode: 'shared',
+    title: 'Shared',
+    summary: 'Beads is part of the project: the whole team can see and use it.',
+    forYou: [
+      '.beads/ and the Beadweaver tools are committed to the repository.',
+      'Bead ids appear in commit subjects, which is how a merged bead is found again.',
+      'Merge squashes onto main and pushes main for you.',
+      'Bead data can sync through the remote (refs/dolt/data).',
+    ],
+    teammateSees: ['A .beads/ folder and tool files in the tree.', 'bead/* branches on the remote.', 'Commits whose subjects end in a bead id.'],
+  },
+  {
+    mode: 'stealth',
+    title: 'Stealth',
+    summary: 'Beadweaver is yours alone: nothing of it is in the project, on its remote or in its history.',
+    forYou: [
+      'Nothing is added to the working tree: .beads/ is hidden with .git/info/exclude (a file inside .git, not shared).',
+      'No git hooks are installed and no git config is changed.',
+      'Merge opens a pull request instead of pushing main; the pull request carries no bead id.',
+      'Backups of your beads stay on your machine.',
+    ],
+    teammateSees: ['An ordinary pull request from you.', 'No .beads/ folder, no tool files, no bead branches, no bead ids.'],
+  },
+];
+
+/** Where Stealth keeps the bead store, with what each costs (the page offers both; `home` is marked as coming). */
+export const STORE_OPTIONS: readonly { location: StoreLocation; title: string; detail: string; available: boolean }[] = [
+  {
+    location: 'checkout',
+    title: 'In this checkout',
+    detail: 'The store sits in .beads/, hidden by .git/info/exclude. Warning: git clean -fdx deletes it, beads and all.',
+    available: true,
+  },
+  {
+    location: 'home',
+    title: 'In your home folder',
+    detail: 'The store lives in ~/.beadweaver/stores/ and survives git clean. Coming soon.',
+    available: false,
+  },
+];
+
+/** Shown when Stealth is chosen in a repo that already tracks `.beads/` (AC3). */
+export const TRACKED_BEADS_WARNING =
+  'This repository already tracks .beads/, so your teammates already see it. Stealth cannot hide files that are committed: they stay visible and Beadweaver will not remove them. Shared is usually the better fit here.';
+
+/** Whether the repo tracks `.beads/` only pre-selects the recommendation; it never decides the mode. */
+export function recommendedMode(beadsTracked: boolean): RepoMode {
+  return beadsTracked ? 'shared' : 'stealth';
+}
+
+/** The warning to show for `mode` in a repo that does (or does not) track `.beads/`, or undefined. */
+export function modeWarning(mode: RepoMode, beadsTracked: boolean): string | undefined {
+  return mode === 'stealth' && beadsTracked ? TRACKED_BEADS_WARNING : undefined;
+}
+
+/** The walkthrough step's media panel (media/walkthrough/mode.md), rendered from {@link MODE_OPTIONS}. */
+export function modeMarkdown(): string {
+  const bullets = (items: readonly string[]): string => items.map((i) => `- ${i}`).join('\n');
+  const sections = MODE_OPTIONS.map(
+    (o) => `## ${o.title}\n\n${o.summary}\n\n${bullets(o.forYou)}\n\n**A teammate would see:**\n\n${bullets(o.teammateSees)}\n`,
+  );
+  return [
+    '# Choose how Beadweaver lives in this repo',
+    '',
+    'Pick once per repository. The choice is saved in your home folder, never in the repo, and you can change it later from the same page.',
+    '',
+    ...sections,
+    'Select **Choose Setup…** to read the comparison and make your choice. Nothing changes until you do.',
+    '',
+  ].join('\n');
+}
+
+export interface RepoModeRead {
+  /** What the code should act on: the recorded mode, or `shared` when none is recorded. */
+  mode: RepoMode;
+  /** Whether the user has recorded a choice (false: the setup page still has to be shown). */
+  recorded: boolean;
+  storeLocation?: StoreLocation;
+}
+
+/** The one mode accessor (bw-dfsv.1): every later child consults this. Unset = Shared, today's behaviour. */
+export function repoMode(home: string, repoRoot: string): RepoModeRead {
+  const s = readProjectSettings(home, projectName(repoRoot));
+  return { mode: s.mode ?? 'shared', recorded: s.mode !== undefined, ...(s.storeLocation ? { storeLocation: s.storeLocation } : {}) };
+}
+
+export function isStealth(home: string, repoRoot: string): boolean {
+  return repoMode(home, repoRoot).mode === 'stealth';
+}
+
+/** Records the user's pick under `home`. Touches nothing in the repo. */
+export function recordMode(home: string, repoRoot: string, mode: RepoMode, storeLocation?: StoreLocation): void {
+  const location = mode === 'stealth' ? (storeLocation ?? 'checkout') : undefined;
+  if (location === 'home') {
+    throw new Error('A store under ~/.beadweaver/stores/ is not available yet; choose the checkout.');
+  }
+  writeProjectMode(home, projectName(repoRoot), mode, location);
+}
+
+// ---- git and bd (real processes; never called from the unit tier) ----
+
+function git(repoRoot: string, args: string[], env?: NodeJS.ProcessEnv): string {
+  return execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', windowsHide: true, env: env ?? process.env }).trim();
+}
+
+/** Whether git tracks anything under `.beads/` in `repoRoot`. False when it is not a git repo. */
+export function beadsTracked(repoRoot: string, env?: NodeJS.ProcessEnv): boolean {
+  try {
+    return git(repoRoot, ['ls-files', '--', '.beads'], env) !== '';
+  } catch {
+    return false;
+  }
+}
+
+/** The common `.git/info/exclude`: shared by every worktree of the repo. */
+export function commonExcludePath(repoRoot: string, env?: NodeJS.ProcessEnv): string {
+  const common = git(repoRoot, ['rev-parse', '--path-format=absolute', '--git-common-dir'], env);
+  return path.join(common, 'info', 'exclude');
+}
+
+/** Adds `.beads/` to the common `.git/info/exclude` unless a line already says so. Returns whether it wrote. */
+export function excludeBeads(repoRoot: string, env?: NodeJS.ProcessEnv): boolean {
+  const file = commonExcludePath(repoRoot, env);
+  let current = '';
+  try {
+    current = fs.readFileSync(file, 'utf8');
+  } catch {
+    // no exclude file yet
+  }
+  if (current.split(/\r?\n/).some((l) => l.trim() === '.beads/' || l.trim() === '.beads')) {
+    return false;
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${current}${current === '' || current.endsWith('\n') ? '' : '\n'}# Beadweaver (Stealth): keep the bead store out of the project\n.beads/\n`);
+  return true;
+}
+
+/**
+ * The `bd init` flags Stealth uses, verified on bd 1.3.1 in a temp repo with a temp HOME and GIT_CONFIG_GLOBAL
+ * (docs/design/stealth.md): with `--stealth` the run left `git status` empty, made no commit, left the global git
+ * config byte-identical, wrote no global gitignore or gitattributes and left `core.hooksPath` unset. Without it
+ * `bd init` committed ("bd init: initialize beads issue tracking") or left an untracked root .gitignore. bd's help
+ * says `--stealth` edits the global gitignore/gitattributes, which the epic forbids; the stealth-init test asserts
+ * that it did not, so a bd upgrade that starts to is caught. It does rewrite bd's own user-level config
+ * (`~/.beads/config.yaml`), which {@link initializeBeadsStealth} puts back.
+ */
+export const STEALTH_INIT_ARGS: readonly string[] = ['init', '--stealth', '--non-interactive', '--skip-hooks', '--skip-agents'];
+
+/** bd's own user-level config. `bd init --stealth` rewrites it (verified on bd 1.3.1: it set `no-git-ops` for every repo the user has), and bd finds it through the OS account, so a temp HOME does not redirect it. */
+export function globalBdConfigPath(): string {
+  return path.join(os.homedir(), '.beads', 'config.yaml');
+}
+
+function snapshotFile(file: string): Buffer | null {
+  try {
+    return fs.readFileSync(file);
+  } catch {
+    return null;
+  }
+}
+
+/** Puts `file` back to `before`, (deleting it when it did not exist), if bd changed its bytes. Returns whether it had to. */
+function restoreFile(file: string, before: Buffer | null): boolean {
+  const after = snapshotFile(file);
+  if ((before === null && after === null) || (before !== null && after !== null && before.equals(after))) {
+    return false;
+  }
+  if (before === null) {
+    fs.rmSync(file, { force: true });
+  } else {
+    fs.writeFileSync(file, before);
+  }
+  return true;
+}
+
+/**
+ * The environment `bd init --stealth` runs in: a throwaway home, so the user-level config it rewrites (and any other
+ * file it keeps under the home folder) lands there and is deleted, never in the real one. Windows programs find the home
+ * through USERPROFILE and HOMEDRIVE/HOMEPATH as well as HOME, so all of them move. Git keeps its identity: its global
+ * config is pointed at the real one, read-only.
+ */
+export function isolatedHomeEnv(base: NodeJS.ProcessEnv, home: string, realHome: string = os.homedir()): NodeJS.ProcessEnv {
+  const realGitConfig = path.join(realHome, '.gitconfig');
+  return {
+    ...base,
+    HOME: home,
+    USERPROFILE: home,
+    HOMEDRIVE: path.parse(home).root.replace(/[\\/]+$/, ''),
+    HOMEPATH: home.slice(path.parse(home).root.length - 1),
+    ...(base.GIT_CONFIG_GLOBAL === undefined && fs.existsSync(realGitConfig) ? { GIT_CONFIG_GLOBAL: realGitConfig } : {}),
+  };
+}
+
+/**
+ * Initialize Beads in `repoRoot` the Stealth way: exclude `.beads/` first, then `bd init` with {@link STEALTH_INIT_ARGS}
+ * in an isolated home ({@link isolatedHomeEnv}), then put bd's user-level config back if it changed anyway. `--stealth`
+ * is the only flag that keeps `bd init` from editing the tracked .gitignore or committing, but it also rewrites that
+ * config (docs/design/stealth.md). Returns whether it had to restore.
+ */
+export function initializeBeadsStealth(repoRoot: string, options: { prefix?: string; env?: NodeJS.ProcessEnv; globalConfig?: string } = {}): { restoredGlobalConfig: boolean } {
+  if (options.prefix !== undefined && !/^[A-Za-z][A-Za-z0-9-]*$/.test(options.prefix)) {
+    throw new Error(`Not a usable issue prefix: ${options.prefix}`);
+  }
+  excludeBeads(repoRoot, options.env);
+  const globalConfig = options.globalConfig ?? globalBdConfigPath();
+  const before = snapshotFile(globalConfig);
+  const args = [...STEALTH_INIT_ARGS, ...(options.prefix ? ['--prefix', options.prefix] : [])];
+  const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-stealth-home-'));
+  // bd finds its user-level config through the OS account, which no environment variable redirects (verified on Windows),
+  // so the file is made read-only while bd runs: its rewrite fails instead of moving the file's modification time.
+  const mode = before ? fs.statSync(globalConfig).mode : undefined;
+  if (before) {
+    fs.chmodSync(globalConfig, 0o444);
+  }
+  let restored = false;
+  try {
+    const env = isolatedHomeEnv(options.env ?? process.env, tmpHome);
+    execFileSync('bd', args, { cwd: repoRoot, encoding: 'utf8', windowsHide: true, env, stdio: 'pipe', shell: process.platform === 'win32' });
+  } finally {
+    if (before && mode !== undefined) {
+      fs.chmodSync(globalConfig, mode & 0o777);
+    }
+    restored = restoreFile(globalConfig, before);
+    try {
+      fs.rmSync(tmpHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {
+      // a lingering Dolt handle on Windows; the OS reaps the temp folder
+    }
+  }
+  return { restoredGlobalConfig: restored };
+}

@@ -67,6 +67,14 @@
         "title": "Beadweaver: Ping"
       },
       {
+        "command": "beadweaver.chooseSetup",
+        "title": "Beadweaver: Choose Setup (Shared or Stealth)"
+      },
+      {
+        "command": "beadweaver.initializeBeads",
+        "title": "Beadweaver: Initialize Beads Here"
+      },
+      {
         "command": "beadweaver.installCommands",
         "title": "Beadweaver: Install Commands"
       },
@@ -412,6 +420,16 @@
     "configuration": {
       "title": "Beadweaver",
       "properties": {
+        "beadweaver.setup.promptOnOpen": {
+          "type": "boolean",
+          "default": true,
+          "description": "Open the setup page (Shared or Stealth) when a repository with a .beads folder is opened and no choice has been recorded for it."
+        },
+        "beadweaver.snapshot.promptOnOpen": {
+          "type": "boolean",
+          "default": true,
+          "description": "Offer to turn on snapshot reads (bd's export.auto) when a repository has them off. Set to false in the workspace settings (.vscode/settings.json, committed) to stop the prompt for everyone on the repo; \"Don't ask again > Just me\" is kept in your home folder instead."
+        },
         "beadweaver.repository.path": {
           "type": "string",
           "scope": "resource",
@@ -652,6 +670,17 @@
             "completionEvents": [
               "onCommand:beadweaver.selectRepository",
               "onSettingChanged:beadweaver.repository.path"
+            ]
+          },
+          {
+            "id": "beadweaver.firstRun.mode",
+            "title": "Choose how Beadweaver lives in this repo",
+            "description": "Shared puts Beads in the project for the whole team. Stealth keeps Beadweaver invisible to them. Read what each means, then choose.\n[Choose Setup…](command:beadweaver.chooseSetup)",
+            "media": {
+              "markdown": "media/walkthrough/mode.md"
+            },
+            "completionEvents": [
+              "onContext:beadweaver.modeChosen"
             ]
           },
           {

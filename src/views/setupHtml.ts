@@ -1,0 +1,78 @@
+import { MODE_OPTIONS, STORE_OPTIONS, TRACKED_BEADS_WARNING, type RepoMode, type StoreLocation } from '../backend/stealth';
+import { esc, PANEL_STYLE } from './html';
+
+/** What the setup page (bw-dfsv.1) shows. Nothing here is applied until the user presses Save. */
+export interface SetupModel {
+  repoName: string;
+  /** Whether the repo tracks `.beads/`: pre-selects the recommendation and decides the Stealth warning. */
+  beadsTracked: boolean;
+  /** The mode pre-selected (the recommendation for an unset repo, the recorded mode otherwise). */
+  preselected: RepoMode;
+  /** The mode the user already recorded, if any. */
+  recorded?: RepoMode;
+  storeLocation: StoreLocation;
+  /** Shown after a save. */
+  saved?: string;
+}
+
+const list = (items: readonly string[]): string => `<ul>${items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>`;
+
+/** The setup page: one card per mode with its implications, the store choice for Stealth, and a Save button. */
+export function renderSetup(m: SetupModel, nonce: string): string {
+  const cards = MODE_OPTIONS.map((o) => {
+    const recommended = (o.mode === 'shared') === m.beadsTracked;
+    return `<label class="card" for="mode-${o.mode}">
+  <input type="radio" name="mode" id="mode-${o.mode}" value="${o.mode}"${m.preselected === o.mode ? ' checked' : ''}>
+  <span class="card-body">
+    <strong>${esc(o.title)}</strong>${recommended ? ' <span class="badge" title="Suggested because of what this repository tracks">suggested</span>' : ''}
+    <span class="muted">${esc(o.summary)}</span>
+    <em>What changes for you</em>${list(o.forYou)}
+    <em>What a teammate would see</em>${list(o.teammateSees)}
+  </span>
+</label>`;
+  }).join('\n');
+  const stores = STORE_OPTIONS.map(
+    (s) => `<label class="store"><input type="radio" name="store" value="${s.location}"${m.storeLocation === s.location ? ' checked' : ''}${s.available ? '' : ' disabled'}> <strong>${esc(s.title)}</strong> <span class="muted">${esc(s.detail)}</span></label>`,
+  ).join('\n');
+  const why = m.beadsTracked ? 'This repository already tracks .beads/, so Shared is suggested.' : 'This repository does not track .beads/, so Stealth is suggested.';
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
+<title>Set up Beadweaver</title>
+<style nonce="${nonce}">${PANEL_STYLE}
+  .card { display: flex; gap: 10px; border: 1px solid var(--vscode-panel-border); border-radius: var(--r-chip); padding: 10px 12px; margin: 10px 0; cursor: pointer; }
+  .card:has(input:checked) { border-color: var(--vscode-focusBorder); }
+  .card-body { display: block; } .card-body > span:not(.badge), .card-body > em { display: block; margin-top: 4px; }
+  .card ul { margin: 2px 0 0; padding-left: 18px; }
+  .store { display: block; margin: 4px 0; }
+  .warning { border: 1px solid var(--vscode-editorWarning-foreground); border-radius: var(--r-chip); padding: 8px 12px; margin: 10px 0; }
+  .saved { margin-top: 10px; }
+</style></head>
+<body>
+<h1>How should Beadweaver live in ${esc(m.repoName)}?</h1>
+<p class="muted">${esc(why)} The suggestion only pre-selects a choice: nothing changes until you press Save. The choice is stored in your home folder, never in the repository, and you can come back here to change it.</p>
+${cards}
+<div id="store" ${m.preselected === 'stealth' ? '' : 'hidden'}>
+<h2>Where should the bead store live?</h2>
+${stores}
+</div>
+<div id="warning" class="warning" role="alert" hidden>${m.beadsTracked ? esc(TRACKED_BEADS_WARNING) : ''}</div>
+<p><button type="button" class="btn btn-primary" id="save">Save choice</button></p>
+<p id="status" class="saved" role="status">${m.saved ? esc(m.saved) : m.recorded ? `Currently recorded: ${esc(m.recorded)}.` : 'No choice recorded yet; Beadweaver behaves as Shared until you choose.'}</p>
+<script nonce="${nonce}">
+const vscode = acquireVsCodeApi();
+const tracked = ${m.beadsTracked ? 'true' : 'false'};
+const mode = () => document.querySelector('input[name=mode]:checked')?.value;
+const sync = () => {
+  document.getElementById('store').hidden = mode() !== 'stealth';
+  document.getElementById('warning').hidden = !(tracked && mode() === 'stealth');
+};
+document.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', sync));
+sync();
+document.getElementById('save').addEventListener('click', () => {
+  vscode.postMessage({ type: 'choose', mode: mode(), storeLocation: document.querySelector('input[name=store]:checked')?.value });
+});
+window.addEventListener('message', (e) => { if (e.data?.type === 'status') { document.getElementById('status').textContent = e.data.message; } });
+</script>
+</body></html>`;
+}

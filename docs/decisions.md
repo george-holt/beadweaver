@@ -422,6 +422,15 @@ Each divergence is explained where the divergent thing is defined.
 **Applies to.** `src/dispatch/model/dispatch.ts` (`sessionPresenceOf`, `needsYouOf`), `src/dispatch/stall.ts`, `src/dispatch/stallAdapters.ts`, `src/views/dispatchTreeModel.ts` (badge and pill), `docs/design/dispatch-views.md`.
 **Revisit if.** Claude Code's session file gains a field that separates hung from idle, or the session file stops being written, which would remove the process signal this relies on.
 
+## Stealth lands by pull request; the queue never pushes main (2026-10-30, bw-dfsv)
+
+**Rule.** In Stealth, Merge squashes onto fresh origin/main, pushes one neutrally named branch and opens a PR via gh; no bead id appears in the branch name, commit subject or PR body; the bead is done when the PR merges on the host.
+**Why.** In a team repo main is protected and reviewed, and the team must see only an ordinary PR; the bead id in the subject was also the queue's self-heal key, so that lookup moves to the PR branch.
+**Rejected.** Local-only squash with no push (work never reaches the team); pushing main (visible, usually forbidden).
+**Kind.** contract
+**Applies to.** mergeGit, mergeQueue, prLanding, the dispatch lifecycle (new PR open state).
+**Revisit if.** Hosts other than GitHub are needed, or a whole-team mode wants the queue to push main again.
+
 ## One-way door
 
 ## Dispatched sessions ask through a permission broker, not refusal alone, across three launch modes (2026-10-07..10, bw-napf, bw-pcvv, bw-qjxw.2, bw-urfw, bw-rdcs.15, bw-dejk, bw-zfkb.1, bw-tcpd, bw-zfkb.2)
@@ -889,6 +898,24 @@ asks; epic bw-stxq. `costPrices.ts` stays as the source of the "at API rates" ev
 charges.
 **Revisit if.** Anthropic bills plan usage per token, or a user population on API keys outgrows plan
 users enough that list price should lead.
+
+## Stealth is the user's explained choice at setup, stored outside the repo (2026-10-30, bw-dfsv)
+
+**Rule.** Each repo is Shared or Stealth by the user's recorded choice (~/.beadweaver/projects/<name>.json), made on the setup page with its implications shown; every code path that writes into the repo, its remote or its history consults that mode.
+**Why.** The human (2026-10-30): the mode has consequences for the user's team and deserves an informed choice, not a silent switch; storing it in the repo would itself be a leak.
+**Rejected.** Inferring the mode from whether .beads/ is tracked (silent switch; used only to pre-select the recommendation). A tracked setting (leaks in Stealth).
+**Kind.** outside constraint
+**Applies to.** setup page, walkthrough, every repo writer; the stealth leak check at verify is the enforcing mechanism.
+**Revisit if.** A whole-team mode needs a shared, committed setting.
+
+## In Stealth, only local ignore mechanisms; never a tracked .gitignore or the user's global git config (2026-10-30, bw-dfsv)
+
+**Rule.** Stealth hides Beadweaver and Beads paths with .git/info/exclude and state under ~/.beadweaver only; it never edits a tracked .gitignore, the user's global gitignore or gitattributes, even where bd's own --stealth does.
+**Why.** A global edit leaks into every other repo of the user's; a tracked edit is exactly what Stealth exists to avoid (extends bw-efzs, which rejected tracked .gitignore lines for repos we don't own).
+**Rejected.** Running bd init --stealth as-is; tracked .gitignore lines.
+**Kind.** outside constraint
+**Applies to.** stealth init, beadWorkspaces, anything that ignores a path.
+**Revisit if.** bd's stealth mode stops writing global config.
 
 ## Chronological log
 

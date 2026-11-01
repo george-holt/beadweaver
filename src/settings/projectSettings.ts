@@ -13,6 +13,11 @@ import { parseValidation, resolveValidations, type Validation } from '../dispatc
 
 export type MergePath = 'queue' | 'pr';
 
+/** How Beadweaver lives in a repo (bw-dfsv.1, docs/design/stealth.md): committed and shared with the team, or invisible. */
+export type RepoMode = 'shared' | 'stealth';
+/** Where a Stealth repo's bead store lives: in the checkout (excluded via .git/info/exclude) or under ~/.beadweaver/stores/. */
+export type StoreLocation = 'checkout' | 'home';
+
 export interface ProjectSettings {
   /** Build and test commands the gate reruns during verify (was `beadweaver.lite.verifyCommands`). */
   gateCommands: string[];
@@ -44,6 +49,12 @@ export interface ProjectSettings {
   validations: Validation[];
   /** Local-time windows (`"22:00-06:00"`) inside which a cron or condition validation never starts. */
   quietWindows: string[];
+  /** The user's recorded choice for this repo (bw-dfsv.1); absent until they choose, and absent means today's (Shared) behaviour. */
+  mode?: RepoMode;
+  /** Where a Stealth repo's store lives; absent until chosen. Read through src/backend/stealth.ts. */
+  storeLocation?: StoreLocation;
+  /** The user said "Don't ask again, just me" to the snapshot-reads prompt for this repo (bw-dfsv.1); absent until they do. */
+  snapshotPromptDismissed?: boolean;
 }
 
 export type PostMergeFailure = 'revert' | 'fixForward';
@@ -139,7 +150,57 @@ export function readProjectSettings(home: string, name: string): ProjectSettings
     onPostMergeFailure: r.onPostMergeFailure === 'fixForward' ? 'fixForward' : 'revert',
     validations: Array.isArray(r.validations) ? r.validations.flatMap((v) => parseValidation(v) ?? []) : [],
     quietWindows: stringArray(r.quietWindows),
+    // Present only when recorded, so an unset repo reads exactly as the defaults do.
+    ...(r.mode === 'shared' || r.mode === 'stealth' ? { mode: r.mode } : {}),
+    ...(r.storeLocation === 'checkout' || r.storeLocation === 'home' ? { storeLocation: r.storeLocation } : {}),
+    ...(r.snapshotPromptDismissed === true ? { snapshotPromptDismissed: true } : {}),
   };
+}
+
+/** Reads `name`'s settings file as a loose object for a keep-unknown-keys update; an unreadable one becomes the defaults. */
+function readLoose(dest: string): Record<string, unknown> {
+  try {
+    const raw = JSON.parse(fs.readFileSync(dest, 'utf8')) as unknown;
+    if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+      return raw as Record<string, unknown>;
+    }
+  } catch {
+    // fall through to the defaults
+  }
+  return { ...defaultProjectSettings() };
+}
+
+/** Records one boolean flag for `name` in `home`'s settings file, keeping every other key. Writes only under `home`. */
+export function writeProjectFlag(home: string, name: string, flag: 'snapshotPromptDismissed', value: boolean): void {
+  const dest = projectSettingsPath(home, name);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.writeFileSync(dest, JSON.stringify({ ...readLoose(dest), [flag]: value }, null, 2) + '\n');
+}
+
+/**
+ * Records the user's mode choice for `name` in `home`'s settings file, keeping every other key the file holds
+ * (including ones this version does not know). Creates the file when missing; an unreadable one is replaced by
+ * the defaults plus the choice. Writes only under `home`, never into a repo.
+ */
+export function writeProjectMode(home: string, name: string, mode: RepoMode, storeLocation?: StoreLocation): void {
+  const dest = projectSettingsPath(home, name);
+  let existing: Record<string, unknown> = {};
+  try {
+    const raw = JSON.parse(fs.readFileSync(dest, 'utf8')) as unknown;
+    if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+      existing = raw as Record<string, unknown>;
+    }
+  } catch {
+    existing = { ...defaultProjectSettings() };
+  }
+  const next: Record<string, unknown> = { ...existing, mode };
+  if (mode === 'stealth' && storeLocation) {
+    next.storeLocation = storeLocation;
+  } else {
+    delete next.storeLocation;
+  }
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.writeFileSync(dest, JSON.stringify(next, null, 2) + '\n');
 }
 
 /**

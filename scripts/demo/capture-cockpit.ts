@@ -95,6 +95,33 @@ suite('Dispatch Cockpit Demo Capture', function () {
     workbench = new Workbench();
   });
 
+  // ── Setup scenario (bw-dfsv.1): the walkthrough's mode step, then the setup page ──────────────────────────────────
+  test('00a-walkthrough-mode-step', async function () {
+    await workbench.executeCommand('Welcome: Open Walkthrough...');
+    const input = await InputBox.create();
+    await input.setText('Get started with Beadweaver');
+    await sleep(1500);
+    await input.confirm();
+    await sleep(LONG_SETTLE);
+    try {
+      // The step is second; selecting it shows its media panel (media/walkthrough/mode.md) beside the list.
+      const step = await VSBrowser.instance.driver.findElement(By.xpath("//*[contains(@class,'getting-started-step')][.//*[contains(.,'Choose how Beadweaver lives')]]"));
+      await step.click();
+      await sleep(SETTLE);
+    } catch (e) {
+      console.log(`  (could not select the mode step: ${e instanceof Error ? e.message : e})`);
+    }
+    await screenshot('00a-walkthrough-mode-step');
+    await workbench.executeCommand('workbench.action.closeActiveEditor');
+  });
+
+  test('00b-setup-page', async function () {
+    await workbench.executeCommand('Beadweaver: Choose Setup (Shared or Stealth)');
+    await sleep(LONG_SETTLE);
+    await screenshot('00b-setup-page');
+    await workbench.executeCommand('workbench.action.closeActiveEditor');
+  });
+
   // ── Step 1: Status bar item and sidebar badge ─────────────────────────────
   test('01-status-bar-and-badge', async function () {
     await openBeadweaverSidebar();
