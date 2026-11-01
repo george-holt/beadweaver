@@ -29,6 +29,7 @@ const guardCache = require('./lib/guard-cache');
 const { unstampArgs } = require('./lib/dispatch-label');
 const { recordSessionEvent } = require('./lib/session-events');
 
+/** @returns {never} */
 function fail(msg) {
   process.stderr.write(msg + '\n');
   process.exit(1);

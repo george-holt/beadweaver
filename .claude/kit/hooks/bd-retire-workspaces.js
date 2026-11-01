@@ -47,7 +47,7 @@ function main() {
     process.stdout.write(`${execute ? 'RETIRED' : 'WOULD RETIRE'}: ${r.beadId} (${r.branch}) -- ${what}; ${why}.\n`);
   }
   for (const s of result.skipped) {
-    process.stdout.write(`${s.failed ? 'FAILED' : 'SKIPPED'}: ${s.beadId} (${s.branch}) -- ${s.reason}\n`);
+    process.stdout.write(`${'failed' in s && s.failed ? 'FAILED' : 'SKIPPED'}: ${s.beadId} (${s.branch}) -- ${s.reason}\n`);
   }
   process.stdout.write(
     `\n${result.retired.length} ${execute ? 'retired' : 'eligible'}, ${result.skipped.length} skipped.\n`
