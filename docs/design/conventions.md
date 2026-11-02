@@ -799,6 +799,14 @@ metadata). `src/dispatch/footprint.ts` (the glob parser and overlap check) and i
 imported by no production module, so reviving the idea is cheap; `META_FOOTPRINT` stays in
 `src/dispatch/conventions.ts` for the same reason.
 
+**Footprint source** (bw-mafk.2, *built, not yet consumed*): `footprintOf(issue, branchFiles?)` in
+`src/dispatch/footprintSource.ts` returns a bead's footprint as path globs. Precedence: the
+measured list (`git diff --name-only main...bead/<id>`, passed by the caller, which does the git
+call) when non-empty; else `metadata.footprint` (via `parseFootprint`); else the comma-separated
+paths on the description's `Footprint:` line (reading stops at the first sentence end, so trailing
+prose like "No src/ changes." is ignored); else `[]` (not an error). Pure, and never imported by
+`eligibility.ts` (guard bw-tvqe.8).
+
 ## Stack rank (bw-aggm)
 
 Metadata key `stack_rank` (`META_STACK_RANK`), on an epic (its order among epics) and on a bead (its order
