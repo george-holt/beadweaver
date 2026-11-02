@@ -1573,6 +1573,18 @@ suite('deriveDispatch: per-item metadata reads (bw-jztx.5)', () => {
     assert.strictEqual(item(m, 'bw-ni').verifyLog, undefined);
   });
 
+  test('verifyLog: a Ready to merge bead whose verify record has a logPath carries it; one with no logPath has none (bw-ruag)', () => {
+    const labels = ['dispatch-needs-merge'];
+    const issues = [
+      bead('bw-am', { status: 'in_progress', labels, metadata: { verify: verifyRecord({ reason: 'ok', logPath: '/tmp/pass.log' }) } }),
+      bead('bw-nolog', { status: 'in_progress', labels, metadata: { verify: verifyRecord({ reason: 'ok' }) } }),
+    ];
+    const m = deriveDispatch(snap({ issues, liveSessions: new Set() }), PREFS);
+    assert.strictEqual(item(m, 'bw-am').state, 'awaiting-merge');
+    assert.strictEqual(item(m, 'bw-am').verifyLog, '/tmp/pass.log');
+    assert.strictEqual(item(m, 'bw-nolog').verifyLog, undefined);
+  });
+
   test('waitReason, queuedAt and queuedAgeMs belong to a queued bead only, even when another carries the same metadata', () => {
     const issues = [bead('bw-run', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_wait_reason: 'sessions', dispatch_sling: '2026-10-01T00:00:00Z/r1' } })];
     const run = item(deriveDispatch(snap({ issues, liveSessions: new Set(['bw-run']) }), PREFS), 'bw-run');

@@ -145,7 +145,7 @@ suite('menuFor: which items a bead in each state is offered', () => {
     assert.deepStrictEqual(verbs('waiting'), ['launchBead', 'verifyNowBead', 'holdBead']);
     assert.deepStrictEqual(verbs('in-session'), ['stopBead', 'viewOutputBead', 'showSessionBead', 'verifyNowBead', 'holdBead', H]);
     assert.deepStrictEqual(verbs('session-lost'), ['relaunchBead', 'viewOutputBead', 'showSessionBead', 'verifyNowBead', 'setAsideBead', 'holdBead', H]);
-    assert.deepStrictEqual(verbs('awaiting-merge'), [...FIVE, H, 'mergeReviewBead', 'diffBead']);
+    assert.deepStrictEqual(verbs('awaiting-merge'), [...FIVE, H, 'mergeReviewBead', 'diffBead', 'viewVerifyLog']);
     assert.deepStrictEqual(verbs('needs-input'), [...FIVE, H]);
     assert.deepStrictEqual(verbs('failed'), [...FIVE, H, 'viewDecisionBead', 'confirmAlreadyMergedBead', 'viewSessionLog', 'viewVerifyLog']);
     // bw-eptd.6: a legacy dispatch-human bead (Yours until the reconciler migrates it) has no Hand back or Take over.
@@ -252,7 +252,7 @@ suite("BEAD_MENU in the README's four groups (bw-vczt.7, rev-4 §3), plus 6_mana
     verifying: SESSION,
     'needs-input': SESSION,
     // bw-eptd.7: the decision screen and the diff are looking, not lifecycle verbs.
-    'awaiting-merge': [...SESSION, 'beadweaver.mergeReviewBead', 'beadweaver.diffBead'],
+    'awaiting-merge': [...SESSION, 'beadweaver.mergeReviewBead', 'beadweaver.diffBead', 'beadweaver.viewVerifyLog'],
     merging: SESSION,
     draft: ['beadweaver.approveDraft'],
     // bw-eazq.2: not inspector buttons (no VERB_TABLE entry), state-gated like the others above.

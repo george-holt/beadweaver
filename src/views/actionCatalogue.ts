@@ -82,7 +82,7 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'confirmMergedUnverified', command: 'beadweaver.confirmMergedUnverifiedBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['merged-unverified'] },
   { kind: 'confirmAlreadyMerged', command: 'beadweaver.confirmAlreadyMergedBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed', 'blocked'] },
   { kind: 'viewSessionLog', command: 'beadweaver.viewSessionLog', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed', 'blocked'] },
-  { kind: 'viewVerifyLog', command: 'beadweaver.viewVerifyLog', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed', 'blocked'] },
+  { kind: 'viewVerifyLog', command: 'beadweaver.viewVerifyLog', withId: true, surfaces: ['sidebar', 'panel'], states: ['failed', 'blocked', 'awaiting-merge'] },
   // bw-jbnb.8: Dismiss on an Over spend limit / No commit Needs You row.
   { kind: 'dismissRunaway', command: 'beadweaver.dismissRunawayBead', withId: true, surfaces: ['sidebar'], states: ['over-spend', 'no-commit'] },
   // bw-hbeg: Retry cleanup on an Active Beads Done row whose leftover worktree/branch the reconciler will retry itself.

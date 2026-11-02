@@ -1160,7 +1160,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const hasDispatchSession = String(i.metadata?.[META_DISPATCH_SESSION] ?? '').trim() !== '';
     const log = i.metadata?.[META_SESSION_LOG];
     const sessionLog = typeof log === 'string' && log.trim() !== '' ? log.trim() : undefined;
-    const verifyLog = state === 'failed' ? verifyLogPathOf(i.metadata?.[META_VERIFY]) : undefined;
+    const verifyLog = state === 'failed' || state === 'awaiting-merge' ?verifyLogPathOf(i.metadata?.[META_VERIFY]) : undefined;
     // bw-jztr: a live manual /bead claim is tailed too, from the transcript under its session's own cwd.
     const activity = state === 'in-session' || state === 'retrying' || (manualClaim && !sessionDead) ? snapshot.sessionActivity?.get(i.id) : undefined;
     const excerpt = descriptionExcerpt(i.description);

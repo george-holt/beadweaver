@@ -318,7 +318,8 @@ export const BEAD_MENU: readonly BeadMenuItem[] = [
   { command: 'beadweaver.confirmMergedUnverifiedBead', group: '1_state', mergedUnverified: true },
   { command: 'beadweaver.confirmAlreadyMergedBead', group: '1_state', states: ['failed'] },
   { command: 'beadweaver.viewSessionLog', group: '1_state', states: ['failed'] },
-  { command: 'beadweaver.viewVerifyLog', group: '1_state', states: ['failed'] },
+  // bw-ruag: a passing verify run logs its output too, so a human about to Merge can open it.
+  { command: 'beadweaver.viewVerifyLog', group: '1_state', states: ['failed', 'awaiting-merge'] },
   // Close-out Review… (bw-msxj.2): the epic's evidence per acceptance criterion, on any epic row any time -- the
   // same bead-type gate as Sling Epic (`beadEpic`), not a state.
   { command: 'beadweaver.closeoutReview', group: '1_state', epic: true },
