@@ -72,8 +72,9 @@ async function ensureWorktreesIgnored(repoRoot: string): Promise<void> {
  * (gitignored by bd's own .beads/.gitignore) makes bd use the main store without consulting git. Idempotent; skipped
  * in a repo with no bd store (nothing to point at). Absolute on purpose: bd ignores a relative target that does not resolve to a `.beads`.
  */
-export async function pinWorktreeStore(repoRoot: string, worktree: string): Promise<void> {
-  const store = path.join(repoRoot, '.beads');
+export async function pinWorktreeStore(repoRoot: string, worktree: string, outsideStore?: string): Promise<void> {
+  // A Stealth repo whose store is under the home folder (bw-dfsv.2) points the worktree there instead.
+  const store = outsideStore ?? path.join(repoRoot, '.beads');
   // `.beads/` alone proves nothing: `git worktree add` creates `.beads/worktrees/<id>` itself. metadata.json is bd's marker.
   if (!(await fs.stat(path.join(store, 'metadata.json')).then((s) => s.isFile(), () => false))) {
     return;
@@ -88,7 +89,7 @@ export async function pinWorktreeStore(repoRoot: string, worktree: string): Prom
 }
 
 /** @param repoRoot the main checkout (not a bead worktree) */
-export function gitBeadWorkspaces(repoRoot: string): BeadWorkspaces {
+export function gitBeadWorkspaces(repoRoot: string, outsideStore: () => string | undefined = () => undefined): BeadWorkspaces {
   const exists = async (ref: string) => (await run(repoRoot, ['rev-parse', '--verify', '--quiet', ref])).code === 0;
   const hasOrigin = async () => (await run(repoRoot, ['remote', 'get-url', 'origin'])).code === 0;
 
@@ -137,18 +138,18 @@ export function gitBeadWorkspaces(repoRoot: string): BeadWorkspaces {
         if (here.branch !== branch) {
           throw new Error(`Worktree at ${wt} is on "${here.branch ?? 'detached HEAD'}", not ${branch}; reconcile manually`);
         }
-        await pinWorktreeStore(repoRoot, wt); // also repairs a worktree made before the pin existed
+        await pinWorktreeStore(repoRoot, wt, outsideStore()); // also repairs a worktree made before the pin existed
         return { branch, path: wt, created: { branch: false, worktree: false } };
       }
       await ensureWorktreesIgnored(repoRoot);
       if (await exists(`refs/heads/${branch}`)) {
         await git(repoRoot, ['worktree', 'add', wt, branch]);
-        await pinWorktreeStore(repoRoot, wt);
+        await pinWorktreeStore(repoRoot, wt, outsideStore());
         return { branch, path: wt, created: { branch: false, worktree: true } };
       }
       const start = await startPoint();
       await git(repoRoot, ['worktree', 'add', '-b', branch, wt, start.ref]);
-      await pinWorktreeStore(repoRoot, wt);
+      await pinWorktreeStore(repoRoot, wt, outsideStore());
       return { branch, path: wt, created: { branch: true, worktree: true }, ...(start.note ? { startNote: start.note } : {}) };
     },
 

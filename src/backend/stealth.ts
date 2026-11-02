@@ -15,6 +15,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { outsideBeadsDir } from './repositoryPath';
 import { projectName, readProjectSettings, writeProjectMode, type RepoMode, type StoreLocation } from '../settings/projectSettings';
 
 export type { RepoMode, StoreLocation };
@@ -58,7 +59,7 @@ export const MODE_OPTIONS: readonly ModeOption[] = [
   },
 ];
 
-/** Where Stealth keeps the bead store, with what each costs (the page offers both; `home` is marked as coming). */
+/** Where Stealth keeps the bead store, with what each costs (the page offers both). */
 export const STORE_OPTIONS: readonly { location: StoreLocation; title: string; detail: string; available: boolean }[] = [
   {
     location: 'checkout',
@@ -69,8 +70,8 @@ export const STORE_OPTIONS: readonly { location: StoreLocation; title: string; d
   {
     location: 'home',
     title: 'In your home folder',
-    detail: 'The store lives in ~/.beadweaver/stores/ and survives git clean. Coming soon.',
-    available: false,
+    detail: 'The store lives in ~/.beadweaver/stores/<project>/, outside the checkout: it survives git clean -fdx and leaves nothing in the tree.',
+    available: true,
   },
 ];
 
@@ -125,11 +126,22 @@ export function isStealth(home: string, repoRoot: string): boolean {
 
 /** Records the user's pick under `home`. Touches nothing in the repo. */
 export function recordMode(home: string, repoRoot: string, mode: RepoMode, storeLocation?: StoreLocation): void {
-  const location = mode === 'stealth' ? (storeLocation ?? 'checkout') : undefined;
-  if (location === 'home') {
-    throw new Error('A store under ~/.beadweaver/stores/ is not available yet; choose the checkout.');
-  }
-  writeProjectMode(home, projectName(repoRoot), mode, location);
+  writeProjectMode(home, projectName(repoRoot), mode, mode === 'stealth' ? (storeLocation ?? 'checkout') : undefined);
+}
+
+/**
+ * The `.beads` folder of the outside store (bw-dfsv.2) when this repo is Stealth with its store under the home
+ * folder; undefined otherwise (the store is the checkout's own `.beads/`).
+ */
+export function outsideStoreDir(home: string, repoRoot: string): string | undefined {
+  const r = repoMode(home, repoRoot);
+  return r.mode === 'stealth' && r.storeLocation === 'home' ? outsideBeadsDir(home, repoRoot) : undefined;
+}
+
+/** `BEADS_DIR` for every bd the extension, a bead worktree or a launched session runs against this repo; empty unless the store is outside. */
+export function storeEnv(home: string, repoRoot: string): Record<string, string> {
+  const dir = outsideStoreDir(home, repoRoot);
+  return dir ? { BEADS_DIR: dir } : {};
 }
 
 // ---- git and bd (real processes; never called from the unit tier) ----
@@ -232,11 +244,14 @@ export function isolatedHomeEnv(base: NodeJS.ProcessEnv, home: string, realHome:
  * is the only flag that keeps `bd init` from editing the tracked .gitignore or committing, but it also rewrites that
  * config (docs/design/stealth.md). Returns whether it had to restore.
  */
-export function initializeBeadsStealth(repoRoot: string, options: { prefix?: string; env?: NodeJS.ProcessEnv; globalConfig?: string } = {}): { restoredGlobalConfig: boolean } {
+export function initializeBeadsStealth(repoRoot: string, options: { prefix?: string; env?: NodeJS.ProcessEnv; globalConfig?: string; storeDir?: string } = {}): { restoredGlobalConfig: boolean } {
   if (options.prefix !== undefined && !/^[A-Za-z][A-Za-z0-9-]*$/.test(options.prefix)) {
     throw new Error(`Not a usable issue prefix: ${options.prefix}`);
   }
   excludeBeads(repoRoot, options.env);
+  if (options.storeDir) {
+    fs.mkdirSync(path.dirname(options.storeDir), { recursive: true });
+  }
   const globalConfig = options.globalConfig ?? globalBdConfigPath();
   const before = snapshotFile(globalConfig);
   const args = [...STEALTH_INIT_ARGS, ...(options.prefix ? ['--prefix', options.prefix] : [])];
@@ -249,7 +264,7 @@ export function initializeBeadsStealth(repoRoot: string, options: { prefix?: str
   }
   let restored = false;
   try {
-    const env = isolatedHomeEnv(options.env ?? process.env, tmpHome);
+    const env = isolatedHomeEnv({ ...(options.env ?? process.env), ...(options.storeDir ? { BEADS_DIR: options.storeDir } : {}) }, tmpHome);
     execFileSync('bd', args, { cwd: repoRoot, encoding: 'utf8', windowsHide: true, env, stdio: 'pipe', shell: process.platform === 'win32' });
   } finally {
     if (before && mode !== undefined) {

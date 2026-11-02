@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { MODE_OPTIONS, TRACKED_BEADS_WARNING, isStealth, modeMarkdown, modeWarning, recommendedMode, repoMode } from '../../../backend/stealth';
+import { MODE_OPTIONS, STORE_OPTIONS, outsideStoreDir, storeEnv, TRACKED_BEADS_WARNING, isStealth, modeMarkdown, modeWarning, recommendedMode, repoMode } from '../../../backend/stealth';
 import { readProjectSettings } from '../../../settings/projectSettings';
 import { applyChoice, setupModel } from '../../../views/setupPage';
 import { renderSetup } from '../../../views/setupHtml';
@@ -75,11 +75,10 @@ suite('setup choice (bw-dfsv.1)', () => {
     assert.strictEqual(readProjectSettings(f.home, 'team-repo').mode, 'shared');
   });
 
-  test('a missing or unknown mode, or a store that is not available yet, records nothing', () => {
+  test('a missing or unknown mode records nothing', () => {
     const f = fixture(false);
     assert.strictEqual(applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { type: 'choose' }).ok, false);
     assert.strictEqual(applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'sneaky' }).ok, false);
-    assert.strictEqual(applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'stealth', storeLocation: 'home' }).ok, false);
     assert.strictEqual(fs.existsSync(path.join(f.home, 'projects')), false);
   });
 });
@@ -156,5 +155,30 @@ suite('walkthrough mode step (bw-dfsv.1)', () => {
         assert.ok(page.includes(line), `page has: ${line}`);
       }
     }
+  });
+});
+
+suite('stealth store choice (bw-dfsv.2)', () => {
+  test('the page offers both locations, and the in-checkout text names git clean -fdx', () => {
+    const f = fixture(false);
+    const html = renderSetup(setupModel({ home: f.home, repoRoot: f.repo, tracked: f.tracked }), 'n');
+    assert.match(html, /name="store" value="checkout"(?![^>]*disabled)/);
+    assert.match(html, /name="store" value="home"(?![^>]*disabled)/);
+    assert.ok(STORE_OPTIONS.every((o) => o.available));
+    assert.match(STORE_OPTIONS.find((o) => o.location === 'checkout')!.detail, /git clean -fdx/);
+    assert.match(STORE_OPTIONS.find((o) => o.location === 'home')!.detail, /~\/\.beadweaver\/stores\//);
+  });
+
+  test('choosing the home location records it, and BEADS_DIR then names the store under that home', () => {
+    const f = fixture(false);
+    assert.deepStrictEqual(storeEnv(f.home, f.repo), {}, 'unset: the checkout store, no env');
+    const r = applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { type: 'choose', mode: 'stealth', storeLocation: 'home' });
+    assert.strictEqual(r.ok, true);
+    assert.deepStrictEqual(repoMode(f.home, f.repo), { mode: 'stealth', recorded: true, storeLocation: 'home' });
+    assert.strictEqual(setupModel({ home: f.home, repoRoot: f.repo, tracked: f.tracked }).storeLocation, 'home');
+    assert.strictEqual(outsideStoreDir(f.home, f.repo), path.join(f.home, 'stores', path.basename(f.repo), '.beads'));
+    assert.deepStrictEqual(storeEnv(f.home, f.repo), { BEADS_DIR: outsideStoreDir(f.home, f.repo) });
+    applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'stealth', storeLocation: 'checkout' });
+    assert.deepStrictEqual(storeEnv(f.home, f.repo), {}, 'the checkout choice has no env');
   });
 });

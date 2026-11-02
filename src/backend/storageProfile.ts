@@ -1,8 +1,10 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { outsideStoreDir, storeEnv } from './stealth';
 import { SHARED_FLAT, SHARED_NESTED } from './storageCollision';
 import { BackendError, BackendErrorKind } from './types';
+import { beadweaverHome } from '../settings/projectSettings';
 
 export type StorageMode = 'embedded' | 'local-service' | 'remote-service';
 
@@ -15,6 +17,8 @@ export interface StorageProfile {
   mode: StorageMode;
   /** The main checkout: a bead worktree resolves to it via the git common dir. */
   root: string;
+  /** The `.beads` folder the store is read from when it is not `<root>/.beads`: a Stealth repo's outside store (bw-dfsv.2). */
+  beadsDir?: string;
   /** metadata.json `dolt_database`; with `projectId`, the identity for collision checks. */
   database: string;
   projectId?: string;
@@ -59,12 +63,13 @@ export function mainCheckoutOf(folder: string): string {
   }
 }
 
-export function detectStorageProfile(folder: string): StorageProfile {
-  const beads = path.join(folder, '.beads');
+export function detectStorageProfile(folder: string, beadsDir?: string): StorageProfile {
+  const beads = beadsDir ?? path.join(folder, '.beads');
   const meta = readJson(path.join(beads, 'metadata.json'));
   const str = (k: string) => (typeof meta[k] === 'string' && meta[k] !== '' ? (meta[k] as string) : undefined);
   const base = {
     root: mainCheckoutOf(folder),
+    ...(beadsDir ? { beadsDir } : {}),
     database: str('dolt_database') ?? '',
     projectId: str('project_id'),
   };
@@ -151,16 +156,29 @@ export interface SecretWriter {
 
 /** Stores (or, given `undefined`, clears) the Dolt password under the key `workspaceEnv` reads for this workspace. */
 export async function setDoltPassword(folder: string, secrets: SecretWriter, password: string | undefined): Promise<void> {
-  const key = secretKey(detectStorageProfile(folder).root);
+  const key = secretKey(mainCheckoutOf(folder));
   await (password === undefined ? secrets.delete(key) : secrets.store(key, password));
 }
 
+/**
+ * The profile of the store bd really uses for `folder`: the outside store of a Stealth repo (bw-dfsv.2) when the user
+ * chose one, else the checkout's own `.beads/`.
+ */
+export function profileFor(folder: string, home: string = beadweaverHome()): StorageProfile {
+  return detectStorageProfile(folder, outsideStoreDir(home, mainCheckoutOf(folder)));
+}
+
+/** `run` with `env` merged into every call: how the preflight reaches the same store the backend does. */
+export function withEnv(run: (args: string[], cwd: string, stdin?: string, env?: Record<string, string>) => Promise<{ stdout: string }>, env: () => Promise<Record<string, string>>): StatusRunner {
+  return async (args, cwd) => run(args, cwd, undefined, await env());
+}
+
 /** An env provider for one workspace folder; re-detects on each call so a changed `.beads` is picked up. */
-export function workspaceEnv(folder: string, secrets: SecretReader): () => Promise<Record<string, string>> {
+export function workspaceEnv(folder: string, secrets: SecretReader, home: string = beadweaverHome()): () => Promise<Record<string, string>> {
   return async () => {
-    const profile = detectStorageProfile(folder);
+    const profile = profileFor(folder, home);
     const password = profile.mode === 'remote-service' ? await secrets.get(secretKey(profile.root)) : undefined;
-    return spawnEnv(profile, { password });
+    return { ...spawnEnv(profile, { password }), ...storeEnv(home, profile.root) };
   };
 }
 
@@ -263,7 +281,7 @@ export const STORE_RECOVERY =
  * or no `.beads` at all (that is `no-workspace`, not a missing database).
  */
 export function databaseDir(profile: StorageProfile, home: string = os.homedir()): string | undefined {
-  const beads = path.join(profile.root, '.beads');
+  const beads = profile.beadsDir ?? path.join(profile.root, '.beads');
   if (!profile.database || !fs.existsSync(beads)) {
     return undefined;
   }
@@ -278,9 +296,9 @@ export function databaseDir(profile: StorageProfile, home: string = os.homedir()
 }
 
 /** Non-blank lines of the passive export beside the store, or 0. */
-function exportRows(root: string): number {
+function exportRows(beadsDir: string): number {
   try {
-    return fs.readFileSync(path.join(root, '.beads', 'issues.jsonl'), 'utf8').split(/\r?\n/).filter((l) => l.trim()).length;
+    return fs.readFileSync(path.join(beadsDir, 'issues.jsonl'), 'utf8').split(/\r?\n/).filter((l) => l.trim()).length;
   } catch {
     return 0;
   }
@@ -305,7 +323,7 @@ async function checkNotEmpty(profile: StorageProfile, run: StatusRunner): Promis
   if (!databaseDir(profile)) {
     return;
   }
-  const rows = exportRows(profile.root);
+  const rows = exportRows(profile.beadsDir ?? path.join(profile.root, '.beads'));
   if (rows === 0) {
     return;
   }

@@ -1,7 +1,7 @@
 # Stealth mode
 
 **Status: partly built (epic bw-dfsv).** The setup choice, the recorded mode, the single mode accessor and the
-Stealth `bd init` are built (bw-dfsv.1). Everything marked *(not built)* below belongs to a later child of the epic.
+Stealth `bd init` are built (bw-dfsv.1), and so is the store outside the checkout (bw-dfsv.2). Everything marked *(not built)* below belongs to a later child of the epic.
 
 ## What it is
 
@@ -40,7 +40,7 @@ Regenerate the file by writing `modeMarkdown()`'s output over it.
    (setting `beadweaver.setup.promptOnOpen`, default on; never under the extension-host tests).
 3. **The page** (`src/views/setupPage.ts`): the two modes side by side with what changes for the user and what a
    teammate would see; for Stealth, where the store lives (in the checkout, excluded: the page warns that
-   `git clean -fdx` deletes it; under `~/.beadweaver/stores/` is shown as coming, until bw-dfsv.2). Choosing
+   `git clean -fdx` deletes it; or under `~/.beadweaver/stores/<project>/`, see [Store outside the checkout](#store-outside-the-checkout)). Choosing
    Stealth where `.beads/` is already tracked shows an explained warning (`TRACKED_BEADS_WARNING`): hiding does not
    un-commit.
 4. **Recorded** in `~/.beadweaver/projects/<name>.json` as `mode` (and `storeLocation` for Stealth) by
@@ -87,6 +87,32 @@ leak check (`scripts/test-env.js`) cannot check the restore: it compares `~/.bea
 **Revisit** when bd offers a way to run `init --stealth` without its user-level write (then drop the restore), or
 when a bd upgrade starts writing the global gitignore or attributes (the test asserts it does not).
 
+## Store outside the checkout
+
+Choosing *In your home folder* records `storeLocation: home`; the store is then `~/.beadweaver/stores/<project>/.beads`
+(`outsideBeadsDir`, `src/backend/repositoryPath.ts`), nothing in the tree, and it survives `git clean -fdx`.
+
+**Mechanism: `BEADS_DIR`** (bd 1.3.1; `bd`'s own error text says "set BEADS_DIR to point to your .beads directory").
+Verified 2026-11-02 in a scratch git repo with a temp HOME: `BEADS_DIR=<store>/.beads bd init --prefix zz ...` created
+the store there and left the repo with only `.git` (no `.beads`, no `.gitignore`); `bd list` from a linked worktree
+with the same variable saw that store; with the variable unset, bd from the same repo said "no beads database found".
+So every bd must be given the variable; there is no discovery from the checkout. `storeEnv(home, repoRoot)`
+(`src/backend/stealth.ts`) is the one place it is built, empty unless the repo is Stealth with `home`:
+
+| Who runs bd | How it gets the store |
+|---|---|
+| The extension backend | `workspaceEnv` (`storageProfile.ts`) adds `BEADS_DIR` to every spawn; `BdBackend` accepts the outside store as its workspace |
+| Store preflight (`checkStore`, `ensureReady`) | `withEnv(execBd, workspaceEnv(...))`; `profileFor` reads `metadata.json` and the database directory from the outside `.beads` (`StorageProfile.beadsDir`), so declared and effective stores compare equal |
+| Launched sessions | the terminal is created with `env: storeEnv(...)` (`extension.ts`) |
+| A bead worktree | `pinWorktreeStore` writes its `.beads/redirect` at the outside `.beads` (the worktree sits under the excluded `.beads/worktrees/`), so bd there finds the store even without the variable |
+| `Initialize Beads Here` | `initializeBeadsStealth(..., { storeDir })` runs the Stealth `bd init` with `BEADS_DIR` set |
+
+Tests: `stealth outside store` (`src/test/integration/stealth.test.ts`, real bd and git, temp home) and
+`stealth store choice` (`src/test/suite/views/setupChoice.test.ts`).
+
+Not covered: the `bw` command-line tool (`src/cli/bw.ts`) builds its backend without an env, so it does not find an
+outside store; and a bd run by hand in the checkout needs `BEADS_DIR` exported.
+
 ## Snapshot prompt
 
 On activation, when bd's `export.auto` is off, Beadweaver offers to turn it on (reads become much faster). Code:
@@ -117,7 +143,7 @@ the team's tree, remote or history, and which child of epic bw-dfsv owns closing
 | 1 | `.claude/commands/bw-dispatch.md` written into the repo | `src/dispatch/installCommands.ts:42` | bw-dfsv.3 (command comes from the plugin; no Install Commands) |
 | 2 | `.vscode/settings.json` keys | `src/views/selectRepository.ts:53`, `src/views/dispatchCommands.ts:711` | bw-dfsv.3 (settings move to `~/.beadweaver`) |
 | 3a | The snapshot-reads prompt told Stealth users `.beads/config.yaml` was tracked, and its "Don't ask again" lived in VS Code storage | `src/extension.ts` `learnExportConfig` | **bw-dfsv.1 (built: [snapshot prompt](#snapshot-prompt))** |
-| 3b | `.beads/config.yaml` export toggle write | `src/backend/snapshotFile.ts:222` | bw-dfsv.2 (store outside the checkout) |
+| 3b | `.beads/config.yaml` export toggle write | `src/backend/snapshotFile.ts:222` | bw-dfsv.2 (built for the outside store: the config is under `~/.beadweaver/stores/`; the checkout-store choice still writes it, excluded) |
 | 4 | `bd init` commits, edits `.gitignore`, sets `core.hooksPath` | `bd init` | **bw-dfsv.1 (built: Stealth init above)** |
 | 5 | The dispatch contract forces committing every untracked file in the worktree | `kit/hooks/lib/handoff.js:209` | bw-dfsv.4 (leak check at verify) |
 | 6 | `bd-merge.js` auto-commits `.beads/interactions.jsonl` | `kit/hooks/bd-merge.js:105` | bw-dfsv.4 |

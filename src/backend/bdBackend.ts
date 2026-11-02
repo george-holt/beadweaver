@@ -174,7 +174,7 @@ export class BdBackend implements IssueBackend {
     if (!Number.isInteger(input.priority) || input.priority < 0 || input.priority > 4) {
       throw new BackendError('command-failed', `Not a valid priority: ${input.priority}`);
     }
-    if (!fs.existsSync(path.join(this.root, '.beads'))) {
+    if (!(await this.hasWorkspace())) {
       throw new BackendError('no-workspace', `No .beads directory in ${this.root}`);
     }
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-create-'));
@@ -481,7 +481,7 @@ export class BdBackend implements IssueBackend {
     if (field === 'title' && value.trim() === '') {
       throw new BackendError('command-failed', 'Title is required');
     }
-    if (!fs.existsSync(path.join(this.root, '.beads'))) {
+    if (!(await this.hasWorkspace())) {
       throw new BackendError('no-workspace', `No .beads directory in ${this.root}`);
     }
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-edit-'));
@@ -542,7 +542,7 @@ export class BdBackend implements IssueBackend {
    */
   async delete(id: string): Promise<void> {
     inert(INERT_ID, 'issue id', id);
-    if (!fs.existsSync(path.join(this.root, '.beads'))) {
+    if (!(await this.hasWorkspace())) {
       throw new BackendError('no-workspace', `No .beads directory in ${this.root}`);
     }
     const check = ['delete', id, '--dry-run', '--json'];
@@ -622,7 +622,7 @@ export class BdBackend implements IssueBackend {
    * mapping, surfaced verbatim rather than wrapped.
    */
   private async runWrite(args: string[]): Promise<void> {
-    if (!fs.existsSync(path.join(this.root, '.beads'))) {
+    if (!(await this.hasWorkspace())) {
       throw new BackendError('no-workspace', `No .beads directory in ${this.root}`);
     }
     try {
@@ -641,6 +641,15 @@ export class BdBackend implements IssueBackend {
     return parsed[0] as Record<string, unknown>;
   }
 
+  /** The checkout's `.beads/`, or the outside store a Stealth repo's env names with BEADS_DIR (bw-dfsv.2). */
+  private async hasWorkspace(): Promise<boolean> {
+    if (fs.existsSync(path.join(this.root, '.beads'))) {
+      return true;
+    }
+    const outside = this.env ? (await this.env()).BEADS_DIR : undefined;
+    return !!outside && fs.existsSync(outside);
+  }
+
   /** bd exits 0 with `[]` outside a workspace, so the .beads check must come first. */
   private async query(args: string[]): Promise<Issue[]> {
     return (await this.exec(args) as RawIssue[]).map(toIssue);
@@ -648,7 +657,7 @@ export class BdBackend implements IssueBackend {
 
   /** `bareObject`: the command emits one object rather than an array (`bd note --json` does); it is returned as a one-element array. */
   private async exec(args: string[], stdin?: string, bareObject = false): Promise<unknown[]> {
-    if (!fs.existsSync(path.join(this.root, '.beads'))) {
+    if (!(await this.hasWorkspace())) {
       throw new BackendError('no-workspace', `No .beads directory in ${this.root}`);
     }
     let stdout: string;

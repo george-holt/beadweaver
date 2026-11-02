@@ -8,7 +8,7 @@ import { gitMainFiles, MainFiles } from './dispatch/mainFiles';
 import { resolveBeadsRoot } from './backend/repositoryPath';
 import { findCollisions, readStorageProfile, StorageIdentity } from './backend/storageCollision';
 import { enableExport, notingWrites, readExportConfig, SnapshotFileReader } from './backend/snapshotFile';
-import { checkStore, detectStorageProfile, ensureReady, setDoltPassword, workspaceEnv } from './backend/storageProfile';
+import { checkStore, ensureReady, profileFor, setDoltPassword, withEnv, workspaceEnv } from './backend/storageProfile';
 import { findCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
 import { DISPATCH_COMMAND } from './dispatch/conventions';
 import { ConfigFinding, detectConfigConflicts, signInFinding } from './dispatch/configConflicts';
@@ -95,7 +95,7 @@ import { DISPATCH_STATE_KEY, DispatchPanelState, PLANNING_STATE_KEY, PlanningPan
 import { VIEWS_VIEW_ID, ViewsTreeProvider } from './views/viewsTree';
 import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchStrip';
 import { selectRepository } from './views/selectRepository';
-import { initializeBeadsStealth, repoMode, beadsTracked } from './backend/stealth';
+import { initializeBeadsStealth, outsideStoreDir, repoMode, beadsTracked, storeEnv } from './backend/stealth';
 import { dismissForMe, dismissScopes, promptText, shouldPrompt } from './backend/snapshotPrompt';
 import { MODE_CHOSEN_CONTEXT, SetupPage } from './views/setupPage';
 import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, epicsTree, EPICS_VIEW_ID, registerIssueFilterCommands, retryCleanupHandler, revertBeadHandler } from './views/dispatchTrees';
@@ -145,6 +145,7 @@ const vscodeTerminalWindow: TerminalWindow<vscode.Terminal> = {
   create: (o) =>
     vscode.window.createTerminal({
       ...o,
+      env: storeEnv(beadweaverHome(), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? ''),
       location: prefs().terminalLocation === 'editor' ? vscode.TerminalLocation.Editor : vscode.TerminalLocation.Panel,
     }),
   onDidClose: (cb) => vscode.window.onDidCloseTerminal(cb),
@@ -250,9 +251,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     const root = folder.uri.fsPath;
     if (!readyRoots.has(root)) {
       readyRoots.add(root);
-      void ensureReady(detectStorageProfile(root), execBd).catch(() => undefined);
+      const storeBd = withEnv(execBd, workspaceEnv(root, context.secrets));
+      void ensureReady(profileFor(root), storeBd).catch(() => undefined);
       // bw-chny: surface a declared/effective store mismatch at activation, not only when a launch is refused
-      void checkStore(detectStorageProfile(root), execBd).catch((e: unknown) => {
+      void checkStore(profileFor(root), storeBd).catch((e: unknown) => {
         if (e instanceof BackendError) {
           void vscode.window.showWarningMessage(`Beadweaver: ${e.message}`);
         }
@@ -280,7 +282,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     const root = folder.uri.fsPath;
     if (snapshotFile?.root !== root || snapshotFile.file !== config.file) {
       // Another client can write a remote Dolt store without touching this file: reconcile by spawning now and then.
-      const reconcileEveryMs = detectStorageProfile(root).mode === 'remote-service' ? 30_000 : undefined;
+      const reconcileEveryMs = profileFor(root).mode === 'remote-service' ? 30_000 : undefined;
       snapshotFile = { root, file: config.file, reader: new SnapshotFileReader(config.file, backend, { reconcileEveryMs }) };
     }
     return snapshotFile.reader;
@@ -638,11 +640,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           warnWithInstall(`Not launched: ${problems.join('; ')}`, problems);
         }
         return problems;
-      }, () => sessionCommandOverride((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), gitBeadWorkspaces(beadsFolder()?.uri.fsPath ?? ''), undefined, sessionPermissionFlags, shippedHandoffScript, async () => {
+      }, () => sessionCommandOverride((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), gitBeadWorkspaces(beadsFolder()?.uri.fsPath ?? '', () => outsideStoreDir(beadweaverHome(), beadsFolder()?.uri.fsPath ?? '')), undefined, sessionPermissionFlags, shippedHandoffScript, async () => {
       // bw-chny: before each dispatch, bd's effective store must be the declared one and openable
       const root = beadsFolder()?.uri.fsPath;
       if (root) {
-        await checkStore(detectStorageProfile(root), execBd);
+        await checkStore(profileFor(root), withEnv(execBd, workspaceEnv(root, context.secrets)));
       }
     }, events, ensureWorktreeDependencies, () => prefs().pools ?? {}, () =>
       classifyBilling({ env: process.env, apiKeyHelper: claudeSettingsHaveApiKeyHelper(beadsFolder()?.uri.fsPath), reading: capacityStore.latest() }),
@@ -1961,7 +1963,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         return;
       }
       try {
-        initializeBeadsStealth(deps.repoRoot);
+        initializeBeadsStealth(deps.repoRoot, { storeDir: outsideStoreDir(deps.home, deps.repoRoot) });
         void vscode.window.showInformationMessage('Beads initialized in Stealth: nothing was added to the project.');
       } catch (err) {
         void vscode.window.showErrorMessage(`Initialize Beads: ${err instanceof Error ? err.message : String(err)}`);

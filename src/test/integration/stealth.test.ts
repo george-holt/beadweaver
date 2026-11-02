@@ -3,7 +3,10 @@ import { execFileSync, spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { STEALTH_INIT_ARGS, beadsTracked, commonExcludePath, excludeBeads, globalBdConfigPath, initializeBeadsStealth, isolatedHomeEnv } from '../../backend/stealth';
+import { BdBackend, execBd } from '../../backend/bdBackend';
+import { checkStore, profileFor, withEnv, workspaceEnv } from '../../backend/storageProfile';
+import { pinWorktreeStore } from '../../dispatch/beadWorkspaces';
+import { STEALTH_INIT_ARGS, outsideStoreDir, recordMode, beadsTracked, commonExcludePath, excludeBeads, globalBdConfigPath, initializeBeadsStealth, isolatedHomeEnv } from '../../backend/stealth';
 
 /**
  * bw-dfsv.1 AC5. Real git and bd in a temp repo, with a temp HOME and a temp GIT_CONFIG_GLOBAL: never the real home,
@@ -96,5 +99,87 @@ suite('stealth init (bw-dfsv.1)', function () {
     const lines = fs.readFileSync(commonExcludePath(repo, env), 'utf8').split(/\r?\n/).filter((l) => l.trim() === '.beads/');
     assert.strictEqual(lines.length, 1);
     assert.ok(STEALTH_INIT_ARGS.includes('--skip-hooks') && STEALTH_INIT_ARGS.includes('--stealth'));
+  });
+});
+
+/**
+ * bw-dfsv.2 AC1. The store under a temp home (never ~/.beadweaver): the backend, a bead worktree and a launched session's
+ * env all reach it, and the checkout shows nothing. Real git and bd.
+ */
+suite('stealth outside store (bw-dfsv.2)', function () {
+  this.timeout(240000);
+  let base = '';
+  let repo = '';
+  let home = '';
+  let wt = '';
+  let env: NodeJS.ProcessEnv;
+  const git = (cwd: string, ...args: string[]): string => execFileSync('git', args, { cwd, encoding: 'utf8', env }).trim();
+  const noSecrets = { get: async () => undefined };
+  const storeEnv = async (): Promise<Record<string, string>> => ({ BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false', ...(await workspaceEnv(repo, noSecrets, home)()) });
+
+  suiteSetup(function () {
+    if (!bdInstalled()) {
+      console.log('SKIPPED: bd is not installed, so the outside store cannot be exercised');
+      this.skip();
+    }
+    base = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-outside-'));
+    home = path.join(base, 'bwhome');
+    const userHome = path.join(base, 'userhome');
+    fs.mkdirSync(userHome);
+    const gitConfig = path.join(base, 'gitconfig');
+    fs.writeFileSync(gitConfig, '[user]\n\tname = Test\n\temail = test@example.com\n');
+    env = { ...process.env, HOME: userHome, USERPROFILE: userHome, GIT_CONFIG_GLOBAL: gitConfig, GIT_CONFIG_NOSYSTEM: '1', BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false' };
+    delete env.BEADS_DIR;
+    repo = path.join(base, 'team-repo');
+    fs.mkdirSync(repo);
+    git(repo, 'init', '-q', '.');
+    fs.writeFileSync(path.join(repo, 'README.md'), 'team code\n');
+    git(repo, 'add', '.');
+    git(repo, 'commit', '-qm', 'initial');
+    recordMode(home, repo, 'stealth', 'home');
+  });
+
+  suiteTeardown(() => {
+    if (base) {
+      try {
+        fs.rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      } catch {
+        // a lingering Dolt handle on Windows
+      }
+    }
+  });
+
+  test('create, list and update through the backend hit the outside store; the checkout shows nothing', async () => {
+    const dir = outsideStoreDir(home, repo)!;
+    assert.strictEqual(dir, path.join(home, 'stores', 'team-repo', '.beads'));
+    initializeBeadsStealth(repo, { prefix: 'zz', env, storeDir: dir });
+    assert.ok(fs.existsSync(path.join(dir, 'metadata.json')), 'the store is under the temp home');
+    assert.ok(!fs.existsSync(path.join(repo, '.beads', 'metadata.json')), 'no store in the checkout');
+    const backend = new BdBackend(repo, execBd, storeEnv);
+    const created = await backend.create({ title: 'outside', issueType: 'task', priority: 2 });
+    assert.ok((await backend.list()).some((i) => i.id === created.id));
+    await backend.update(created.id, { status: 'in_progress' });
+    assert.strictEqual((await backend.show(created.id)).status, 'in_progress');
+    assert.ok(fs.readdirSync(dir).some((n) => n !== 'metadata.json'), 'the writes landed in the outside store');
+    assert.strictEqual(git(repo, 'status', '--porcelain'), '', 'git status --porcelain is empty');
+    const cleanable = git(repo, 'clean', '-ndx');
+    assert.ok(!cleanable.includes('.beads') && !cleanable.includes('bwhome'), `git clean -ndx lists no store file: ${cleanable}`);
+    assert.strictEqual(profileFor(repo, home).beadsDir, dir);
+    assert.strictEqual(await checkStore(profileFor(repo, home), withEnv(execBd, storeEnv)), undefined, 'the preflight accepts the outside store');
+  });
+
+  test("a bead worktree's bd sees the same beads, by redirect and by the session env", async () => {
+    const dir = outsideStoreDir(home, repo)!;
+    wt = path.join(base, 'wt');
+    git(repo, 'worktree', 'add', '-q', '-b', 'bead/zz-1', wt);
+    const ids = async (e: Record<string, string>): Promise<string[]> =>
+      (JSON.parse((await execBd(['list', '--all', '--json'], wt, undefined, e)).stdout) as { id: string }[]).map((i) => i.id);
+    const want = (await new BdBackend(repo, execBd, storeEnv).list()).map((i) => i.id);
+    assert.ok(want.length > 0);
+    assert.deepStrictEqual(await ids(await storeEnv()), want, 'with the session env');
+    await pinWorktreeStore(repo, wt, dir);
+    assert.deepStrictEqual(await ids({ BEADS_DOLT_SHARED_SERVER: 'false' }), want, 'by the worktree redirect alone');
+    assert.strictEqual(git(wt, 'status', '--porcelain'), '', 'the worktree shows nothing');
+    assert.strictEqual(git(repo, 'status', '--porcelain'), '');
   });
 });
