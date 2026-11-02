@@ -674,6 +674,60 @@ suite('Reconciler', () => {
       assert.deepStrictEqual(qcalls, ['cleanup bw-m'], 'retried in the same pass, from the re-read');
     });
 
+    /** A queue whose run stays open until `release()`, so a test can act while it runs (bw-yjdk.2). */
+    function gatedQueue() {
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const queue: ReconcileQueue = {
+        busy: () => true,
+        process: async () => {
+          await gate;
+          return [];
+        },
+        cleanupFacts: async () => ({ mergedOnMain: true, worktreeDirty: false }),
+        retryCleanup: async () => undefined,
+        unlabeledCleanupFacts: async () => ({ hasLeftover: false, worktreeDirty: false }),
+        markUnlabeledCleanupPending: async () => undefined,
+      };
+      return { queue, release };
+    }
+    const settle = async (): Promise<void> => {
+      for (let i = 0; i < 5; i++) {
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+    };
+
+    test('a session-status edge (R8 running -> waiting) is applied while a merge-queue run is in progress (bw-yjdk.2 AC1)', async () => {
+      const beads = [merging(), running({ id: 'bw-w', metadata: { git_worktree_path: 'C:/wt/bw-w' } })];
+      const r = withRelabel(beads, { live: ['bw-w'] });
+      const { queue, release } = gatedQueue();
+      (r.rec as unknown as { ports: ReconcilerPorts }).ports.queue = queue;
+      const first = r.rec.check();
+      await settle();
+      r.status.waiting.add('bw-w'); // the edge, mid-queue-run
+      void r.rec.check();
+      await settle();
+      assert.deepStrictEqual(beads[1].labels, ['dispatch-waiting'], 'applied before the queue run finished');
+      release();
+      await first;
+    });
+
+    test('a bead the merge queue is mid-way through is left alone by every rule while it runs (bw-yjdk.2 AC2)', async () => {
+      const beads = [running({ id: 'bw-m', labels: ['dispatch-running', 'dispatch-merging'] })];
+      const r = withRelabel(beads, { live: ['bw-m'], waiting: ['bw-m'] });
+      const { queue, release } = gatedQueue();
+      (r.rec as unknown as { ports: ReconcilerPorts }).ports.queue = queue;
+      const first = r.rec.check();
+      await settle();
+      void r.rec.check();
+      await settle();
+      assert.deepStrictEqual(r.writes, [], 'no rule wrote to the bead the queue holds');
+      release();
+      await first;
+      await r.rec.check();
+      assert.deepStrictEqual(r.writes, ['meta waiting_reason=question', 'relabel +dispatch-waiting -dispatch-running'], 'once the queue run is over the rule applies');
+    });
+
     test('a re-read that fails after the queue acted falls back to the pass\'s own snapshot (bw-jztx.5)', async () => {
       const { rec, qcalls, logs } = withQueue([merging(), pending()], {
         process: async () => [{ kind: 'error', id: 'bw-m', message: 'bd exploded' }],

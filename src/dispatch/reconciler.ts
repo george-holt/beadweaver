@@ -164,6 +164,9 @@ const signatureOf = (i: Issue): string => JSON.stringify([i.status, [...(i.label
 export class Reconciler {
   private running: Promise<void> | undefined;
   private trailing = false;
+  /** The merge-queue run in flight, beside the pass (bw-yjdk.2). */
+  private queueRun: Promise<void> | undefined;
+  private afterQueue = false;
   private passed = false;
   private pollHandle: unknown;
   private readonly notLiveSince = new Map<string, number>();
@@ -217,7 +220,9 @@ export class Reconciler {
       }
     })();
     this.running = run;
-    return run;
+    // Resolves when the queue run this pass started (and the pass after it) is done too, but `running` does not wait for
+    // it: a check() while the queue runs gets its own pass.
+    return run.then(() => this.queueRun);
   }
 
   private async pass(): Promise<void> {
@@ -232,7 +237,15 @@ export class Reconciler {
       this.passed = true;
       this.ports.log(`reconcile: first pass over ${issues.length} beads`);
     }
-    issues = await this.runQueue(issues);
+    // bw-yjdk.2: the queue runs beside the pass, never in front of it. A queue run can take minutes; awaiting it here
+    // held every other rule (session-waiting, lost-session, verify) until it finished. While it runs, a bead it is
+    // working on (`dispatch-merging`) is left alone by this pass, and a pass that follows the queue's run does not
+    // start another one (that would loop on a bead whose outcome is an error).
+    if (this.afterQueue) {
+      this.afterQueue = false;
+    } else {
+      this.startQueue(issues);
+    }
     const now = this.ports.now();
     const live = this.ports.live(issues);
     const status = this.ports.sessionStatus?.(issues);
@@ -266,6 +279,9 @@ export class Reconciler {
 
     const offers = new Map<string, string>();
     for (const issue of issues) {
+      if (this.queueHolds(issue)) {
+        continue;
+      }
       const proposal = this.propose(issue, live, now, cleanup.get(issue.id), mainSha, unlabeledCleanup.get(issue.id), status);
       this.report(issue.id, proposal);
       if (proposal.mode === 'offer') {
@@ -346,18 +362,43 @@ export class Reconciler {
    * label and nothing else retries it between snapshot changes. The queue serialises itself and recovers from
    * `merged_commit`. Each outcome is logged once per change. Returns the snapshot to evaluate (re-read if the queue acted).
    */
-  private async runQueue(issues: readonly Issue[]): Promise<readonly Issue[]> {
-    const queue = this.ports.queue;
-    if (!queue || !issues.some((i) => i.status !== 'closed' && (i.labels ?? []).includes(LABEL_MERGING))) {
-      this.lastOutcome.clear();
-      return issues;
+  private startQueue(issues: readonly Issue[]): void {
+    if (this.queueRun || !this.ports.queue || !issues.some((i) => i.status !== 'closed' && (i.labels ?? []).includes(LABEL_MERGING))) {
+      if (!this.queueRun && !issues.some((i) => i.status !== 'closed' && (i.labels ?? []).includes(LABEL_MERGING))) {
+        this.lastOutcome.clear();
+      }
+      return;
     }
+    const run: Promise<void> = this.runQueue(issues)
+      .then(async (acted) => {
+        this.queueRun = undefined;
+        if (acted) {
+          // what the queue left (closed + cleanup-pending, a new label) is reconciled now, from a fresh read
+          this.afterQueue = true;
+          await this.check();
+        }
+      })
+      .catch((err) => {
+        this.queueRun = undefined;
+        this.ports.log(`reconcile: after the merge queue: ${err instanceof Error ? err.message : String(err)}`);
+      });
+    this.queueRun = run;
+  }
+
+  /** A bead the merge queue is working on right now: no rule acts on it until the queue's run is over. */
+  private queueHolds(issue: Pick<Issue, 'status' | 'labels'>): boolean {
+    return this.queueRun !== undefined && issue.status !== 'closed' && (issue.labels ?? []).includes(LABEL_MERGING);
+  }
+
+  /** Resolves true when the queue acted on a bead (the store changed). */
+  private async runQueue(issues: readonly Issue[]): Promise<boolean> {
+    const queue = this.ports.queue as ReconcileQueue;
     let outcomes: QueueOutcome[];
     try {
       outcomes = await queue.process(issues);
     } catch (err) {
       this.ports.log(`reconcile: merge queue pass failed: ${err instanceof Error ? err.message : String(err)}`);
-      return issues;
+      return false;
     }
     const seen = new Map<string, string>();
     for (const o of outcomes) {
@@ -371,14 +412,7 @@ export class Reconciler {
     for (const [id, key] of seen) {
       this.lastOutcome.set(id, key);
     }
-    if (outcomes.length === 0) {
-      return issues;
-    }
-    try {
-      return await this.ports.list();
-    } catch {
-      return issues;
-    }
+    return outcomes.length > 0;
   }
 
   /** Git facts for each closed `dispatch-cleanup-pending` bead; a bead whose facts cannot be read is left out (the rule skips it). */
@@ -518,6 +552,10 @@ export class Reconciler {
     const freshCleanup = (await this.cleanupFactsFor([fresh])).get(id);
     const freshUnlabeledCleanup = (await this.unlabeledCleanupFactsFor([fresh])).get(id);
     const freshMainSha = proposal.kind === 'un-park' ? await this.mainShaIfNeeded([fresh]) : undefined;
+    if (this.queueHolds(fresh)) {
+      this.ports.log(`${id}: ${proposal.kind} not applied: the merge queue is working on it`);
+      return;
+    }
     const freshIssues = issues.map((i) => (i.id === id ? fresh : i));
     const again = this.propose(fresh, this.ports.live(freshIssues), this.ports.now(), freshCleanup, freshMainSha, freshUnlabeledCleanup, this.ports.sessionStatus?.(freshIssues));
     if (again.mode !== 'auto' || again.kind !== proposal.kind) {
