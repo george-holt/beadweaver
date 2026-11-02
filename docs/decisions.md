@@ -925,6 +925,15 @@ users enough that list price should lead.
 **Applies to.** stealth init, beadWorkspaces, anything that ignores a path.
 **Revisit if.** bd's stealth mode stops writing global config.
 
+## Stack rank is the order; priority and the WSJF score only seed and re-sort it (2026-11-01, bw-kkqa)
+
+**Rule.** Epics carry a stack rank among epics and beads a stack rank within their epic; views and the dispatcher's launch order follow it; bd priority and the WSJF score only place unranked items and re-sort on request, and a reorder writes rank only, never priority.
+**Why.** The human found four bd priorities cannot order real work, and wants what they see to be what runs; manual order must stick once set.
+**Rejected.** Priority-band-only ordering with no stored rank (bw-1wr.8, 'invent as little as possible', reversed here); the score as the order (takes the ordering away from the human); drags changing priority (bw-1wr.8's band-boundary snap).
+**Kind.** outside constraint
+**Applies to.** src/dispatch/model/dispatch.ts, src/dispatch/launcher.ts, src/dispatch/model/epicReorder.ts, docs/design/dispatch-views.md §4.8, docs/design/conventions.md.
+**Revisit if.** Stack ranks are rarely set by hand (seeded ranks dominate), so the manual order adds nothing over the score.
+
 ## Chronological log
 
 A dated per-bead record of every decision ever classified for this file, including the ones

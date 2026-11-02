@@ -293,6 +293,12 @@ export const META_RETRY_COUNT = 'dispatch_retry_count';
 /** metadata key holding the squash commit the merge queue put on `main`; "is merged" checks accept it (bw-dafz). */
 export const META_MERGED_COMMIT = 'merged_commit';
 
+/**
+ * metadata key holding a stack rank (bw-aggm): on an epic, its order among epics; on a bead, its order within its epic.
+ * A lowercase a-z string, not ending in `a`, compared lexicographically (src/dispatch/model/stackRank.ts); absent = unranked.
+ */
+export const META_STACK_RANK = 'stack_rank';
+
 /** check-main-health.js's metadata keys on a red-main bead, shared so a failure either one finds is filed once. */
 export const META_RED_TEST = 'red_main_test';
 export const META_RED_COMMIT = 'red_main_commit';

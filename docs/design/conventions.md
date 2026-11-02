@@ -795,6 +795,17 @@ metadata). `src/dispatch/footprint.ts` (the glob parser and overlap check) and i
 imported by no production module, so reviving the idea is cheap; `META_FOOTPRINT` stays in
 `src/dispatch/conventions.ts` for the same reason.
 
+## Stack rank (bw-aggm)
+
+Metadata key `stack_rank` (`META_STACK_RANK`), on an epic (its order among epics) and on a bead (its order
+within its epic). The stack rank is the order views show and the dispatcher launches in: epic rank, then child
+rank (docs/design/dispatch-views.md §4.8). Value: a lowercase `a`–`z` string read as a base-26 fraction, compared
+lexicographically, **never ending in `a`**; anything else counts as unranked. Sparse by construction:
+`rankBetween(before, after)` (`src/dispatch/model/stackRank.ts`) yields a rank strictly between two neighbours (either
+may be absent for the top, the bottom or an empty list), so a move rewrites only the moved item. Unranked items sort
+after ranked ones by the older order (priority, unblocks, age, id). Priority and the score never write it except to
+seed an unranked item or on an explicit re-sort; a reorder writes `stack_rank` only, never bd priority.
+
 ## Handoff metadata
 
 Written to the bead by the session's last step, for every outcome:

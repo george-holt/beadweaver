@@ -49,11 +49,13 @@ import {
   META_SESSION_LOG,
   META_SESSION_ID,
   META_SLING,
+  META_STACK_RANK,
   META_VERIFY,
   WaitingReason,
   waitingReasonOf,
 } from '../conventions';
 import { verifyLogPathOf } from '../verify';
+import { compareStackRank, stackRankOf } from './stackRank';
 import { computeFixPreview, computeGraph } from './graph';
 
 export type RankMode = 'epic' | 'priority';
@@ -956,8 +958,10 @@ export interface EpicSummary {
   /** The first line of the description (there is no outcome layer, §4.5). */
   capstone: string;
   priority: number;
-  /** 1-based position in epic order: (epic bd priority, created_at, id). */
+  /** 1-based position in epic order: ranked epics by stack rank, then unranked by (epic bd priority, created_at, id). */
   order: number;
+  /** The epic's stack rank among epics (bw-aggm); absent = unranked. */
+  stackRank?: string;
   /** Closed work items. */
   done: number;
   /** Open work items. */
@@ -1275,8 +1279,11 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
   const age = (i: DispatchItem): number => i.ageDays ?? -1;
   const epicPos = (i: DispatchItem): number => (i.epicId !== undefined ? epicRank.get(i.epicId) ?? Infinity : Infinity);
   const tail = (a: DispatchItem, b: DispatchItem): number => b.unblockCount - a.unblockCount || age(b) - age(a) || byId(a, b);
+  const beadRank = new Map(issues.map((i) => [i.id, stackRankOf(i.metadata?.[META_STACK_RANK])]));
+  const rankCmp = (a: DispatchItem, b: DispatchItem): number => compareStackRank(beadRank.get(a.id), beadRank.get(b.id));
   const order: Record<RankMode, DispatchItem[]> = {
-    epic: [...ready].sort((a, b) => cmp(epicPos(a), epicPos(b)) || a.effectivePriority - b.effectivePriority || tail(a, b)),
+    // Stack rank is the order (bw-aggm): epic rank, then child rank; unranked sort after ranked by today's order.
+    epic: [...ready].sort((a, b) => cmp(epicPos(a), epicPos(b)) || rankCmp(a, b) || a.effectivePriority - b.effectivePriority || tail(a, b)),
     priority: [...ready].sort((a, b) => a.effectivePriority - b.effectivePriority || cmp(epicPos(a), epicPos(b)) || tail(a, b)),
   };
   const position = (mode: RankMode): Map<string, number> => new Map(order[mode].map((i, n) => [i.id, n + 1]));
@@ -1573,8 +1580,15 @@ function epicSummaries(
   }
   const all = issues
     .filter((i) => i.issueType === 'epic')
-    .sort((a, b) => a.priority - b.priority || (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || byId(a, b))
+    .sort(
+      (a, b) =>
+        compareStackRank(stackRankOf(a.metadata?.[META_STACK_RANK]), stackRankOf(b.metadata?.[META_STACK_RANK])) ||
+        a.priority - b.priority ||
+        (a.createdAt ?? '').localeCompare(b.createdAt ?? '') ||
+        byId(a, b),
+    )
     .map((e, n): EpicSummary => {
+      const stackRank = stackRankOf(e.metadata?.[META_STACK_RANK]);
       const mine = items.filter((i) => i.epicId === e.id && i.state !== 'cleanup-pending');
       return {
         id: e.id,
@@ -1582,6 +1596,7 @@ function epicSummaries(
         capstone: (e.description ?? '').split('\n')[0].trim(),
         priority: e.priority,
         order: n + 1,
+        ...(stackRank !== undefined ? { stackRank } : {}),
         done: done.get(e.id) ?? 0,
         open: mine.length,
         inFlight: mine.filter((i) => HELD.has(i.state)).length,

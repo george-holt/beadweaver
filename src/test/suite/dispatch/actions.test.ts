@@ -1561,3 +1561,29 @@ suite('DispatchActions.hold / releaseHold (bw-eptd.5)', () => {
     assert.deepStrictEqual(verified, []);
   });
 });
+
+suite('DispatchActions: stack rank launch order (bw-aggm)', () => {
+  test('stack rank: slingNext launches the ready bead first in epic rank, then child rank', async () => {
+    const issues = [
+      bead('bw-e1', { issueType: 'epic', priority: 0, metadata: { stack_rank: 'n' } }),
+      bead('bw-e2', { issueType: 'epic', priority: 4, metadata: { stack_rank: 'd' } }),
+      bead('bw-a1', { parent: 'bw-e1', priority: 0 }),
+      bead('bw-b1', { parent: 'bw-e2', priority: 4, metadata: { stack_rank: 'x' } }),
+      bead('bw-b2', { parent: 'bw-e2', priority: 4, metadata: { stack_rank: 'c' } }),
+    ];
+    const launcher = new FakeLauncher();
+    const backend = new MultiFakeBackend(new Map(issues.map((i): [string, Issue] => [i.id, i])));
+    const actions = new DispatchActions({
+      launcher,
+      backend,
+      ui: { chooseSetAside: async () => undefined },
+      verify: async () => {},
+      model: () => deriveDispatch({ issues: backend.issues, liveSessions: new Set(), now: NOW }, PREFS),
+      refresh: () => {},
+      epicBaseline: () => new Map(),
+    });
+    await actions.slingNext();
+    assert.deepStrictEqual(launcher.calls, ['launch bw-b2']);
+    assert.deepStrictEqual(launcher.contexts, [{ rank: 1 }]);
+  });
+});

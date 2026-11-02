@@ -290,6 +290,13 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 - v2: "sort by effective priority first". The handoff defaults to **epic order first**. Those
   conflict. **Answered (Q2, Q11):** epic order first, where epic order is
   (epic bd priority, created_at, id), the same order Gas City uses for work.
+- **Stack rank (bw-aggm, bw-kkqa) supersedes the derived epic order above whenever it is set.** The
+  stored `stack_rank` metadata is the order: epics are ordered by their rank among epics, and an
+  epic's ready beads by their rank within it; the queue and the dispatcher's launch order (`slingNext`
+  takes `queue[0]`) are epic rank, then child rank. An item with no (or a malformed) rank sorts after
+  every ranked one, in the order above (priority, then unblocks, age, id) until the seeding child
+  (bw-kkqa.2) places it. The `priority` rank mode is unchanged. This reverses Q11's "no `epic_rank`
+  metadata" (decision "Stack rank is the order", docs/decisions.md). The reorder UI for the stack rank is a separate bead (bw-kkqa.1).
 - The prototype's score is a hard-coded stand-in (`6 + 1.5·log2(1+unblocks) + min(age/7, 2)`)
   without the in-flight-epic term. **Proposal:** implement v2's formula with
   `ranking.weights`. In-flight epic means the epic has a child labelled `dispatch-running` or
