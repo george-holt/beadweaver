@@ -22,6 +22,52 @@ export interface ToolVersionGap {
   aheadCount: number;
   /** Of `aheadCount`, how many touch `kit/` or `pack/`. */
   guardrailCount: number;
+  /** Of `aheadCount`, how many touch `src/dispatch/` or `src/extension.ts` -- the dispatcher itself (bw-yxvt). */
+  dispatchCount?: number;
+  /** Subjects of those dispatch-touching commits (newest first), for naming beads. */
+  subjects?: string[];
+  /** `origin/main`'s sha when read: identifies the gap, so an escalation fires once per distinct gap. */
+  head?: string;
+}
+
+const DISPATCH_PATHS = ['src/dispatch/', 'src/extension.ts'];
+const BEAD_ID = /\bbw-[a-km-z]{4}(?:\.\d+)*\b/g;
+
+/** An escalation to show the human: dispatcher fixes sit unpromoted. */
+export interface ToolGapEscalation {
+  message: string;
+  action: 'Promote';
+}
+
+/** The escalation for a gap whose commits touch the dispatcher, or undefined (no gap, or docs/other only). */
+export function toolGapEscalation(gap: ToolVersionGap | undefined): ToolGapEscalation | undefined {
+  const n = gap?.dispatchCount ?? 0;
+  if (!gap || n <= 0) {
+    return undefined;
+  }
+  const ids = [...new Set((gap.subjects ?? []).flatMap((s) => s.match(BEAD_ID) ?? []))].slice(0, 3);
+  const named = ids.length > 0 ? ` (${ids.join(', ')})` : '';
+  return {
+    message: `Beadweaver: the installed tool is missing ${n} dispatcher commit${n === 1 ? '' : 's'} on main${named}. Beads can stall on fixes you have not promoted.`,
+    action: 'Promote',
+  };
+}
+
+/** Yields an escalation once per distinct gap (same head and count => silent). */
+export class ToolGapNotifier {
+  private last: string | undefined;
+  next(gap: ToolVersionGap | undefined): ToolGapEscalation | undefined {
+    const e = toolGapEscalation(gap);
+    if (!e || !gap) {
+      return undefined;
+    }
+    const key = `${gap.head ?? ''}:${gap.dispatchCount}`;
+    if (key === this.last) {
+      return undefined;
+    }
+    this.last = key;
+    return e;
+  }
 }
 
 function git(repoRoot: string, args: string[]): string {
@@ -62,7 +108,10 @@ export function readToolVersionGap(repoRoot: string, home: string = beadweaverHo
     const range = `${tool.commit}..origin/main`;
     const aheadCount = parseInt(git(repoRoot, ['rev-list', '--count', range]), 10);
     const guardrailCount = parseInt(git(repoRoot, ['rev-list', '--count', range, '--', 'kit/', 'pack/']), 10);
-    return { commit: tool.commit, version: tool.version, aheadCount, guardrailCount };
+    const dispatchCount = parseInt(git(repoRoot, ['rev-list', '--count', range, '--', ...DISPATCH_PATHS]), 10);
+    const subjects = git(repoRoot, ['log', '--format=%s', range, '--', ...DISPATCH_PATHS]).split('\n').filter(Boolean);
+    const head = git(repoRoot, ['rev-parse', 'origin/main']);
+    return { commit: tool.commit, version: tool.version, aheadCount, guardrailCount, dispatchCount, subjects, head };
   } catch {
     return undefined;
   }

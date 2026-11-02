@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { ToolVersionGap, toolVersionText, toolVersionTooltip } from '../../../dispatch/toolVersion';
+import { ToolGapNotifier, toolGapEscalation, ToolVersionGap, toolVersionText, toolVersionTooltip } from '../../../dispatch/toolVersion';
 
 const COMMIT = 'abc1234def5678901234567890123456789abcd';
 const VERSION = '0.1.538';
@@ -12,6 +12,33 @@ function gap(aheadCount: number, guardrailCount: number): ToolVersionGap {
 function gapWithoutVersion(aheadCount: number, guardrailCount: number): ToolVersionGap {
   return { commit: COMMIT, aheadCount, guardrailCount };
 }
+
+function escalating(dispatchCount: number, subjects: string[], head = 'head1'): ToolVersionGap {
+  return { ...gap(subjects.length, 0), dispatchCount, subjects, head };
+}
+
+suite('tool version escalation (bw-yxvt)', () => {
+  test('a gap whose commits touch src/dispatch/ escalates; a docs-only gap does not', () => {
+    assert.ok(toolGapEscalation(escalating(2, ['Fix verify (bw-eptd.6)', 'Docs (bw-aaaa)'])));
+    assert.strictEqual(toolGapEscalation(escalating(0, ['Docs only (bw-aaaa)'])), undefined);
+    assert.strictEqual(toolGapEscalation(gap(0, 0)), undefined);
+    assert.strictEqual(toolGapEscalation(undefined), undefined);
+  });
+
+  test('the message names the commit count and a bead id, and offers Promote', () => {
+    const e = toolGapEscalation(escalating(2, ['Fix verify (bw-eptd.6)', 'Other']))!;
+    assert.match(e.message, /2 dispatcher commits/);
+    assert.match(e.message, /bw-eptd\.6/);
+    assert.strictEqual(e.action, 'Promote');
+  });
+
+  test('fires once per distinct gap, again when the gap changes', () => {
+    const seen = new ToolGapNotifier();
+    assert.ok(seen.next(escalating(1, ['A (bw-aaaa)'], 'h1')));
+    assert.strictEqual(seen.next(escalating(1, ['A (bw-aaaa)'], 'h1')), undefined);
+    assert.ok(seen.next(escalating(2, ['A (bw-aaaa)', 'B (bw-bbbb)'], 'h2')));
+  });
+});
 
 suite('tool version', () => {
   test('never promoted: no status text, and a tooltip that says so', () => {

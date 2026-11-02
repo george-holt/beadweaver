@@ -23,7 +23,7 @@ import { classifyBilling, hasApiKeyHelper } from './dispatch/billingMode';
 import { CAPACITY_HISTORY_FILE, CapacityHistory, capacityHistoryFor, nodeCapacityHistoryFile } from './dispatch/capacityHistory';
 import { capacitySourceFromEnv } from './dispatch/demoCapacity';
 import { resolveClaudeExecutable } from './dispatch/claudeExecutable';
-import { readToolVersionGap, ToolVersionGap } from './dispatch/toolVersion';
+import { readToolVersionGap, ToolGapNotifier, ToolVersionGap } from './dispatch/toolVersion';
 import { LocalMainBehind, readLocalMainBehind } from './dispatch/localMainBehind';
 import { BreachesFile, metricsReportCommand, readBreaches, registerMetricsStatus } from './views/metricsStatus';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
@@ -695,9 +695,20 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // bead's session, so it is polled the same way capacity is, off the current workspace's repo root.
   const TOOL_VERSION_POLL_MS = 5 * 60 * 1000;
   let toolVersionGap: ToolVersionGap | undefined;
+  const toolGapNotifier = new ToolGapNotifier();
   const refreshToolVersion = () => {
     const root = beadsFolder()?.uri.fsPath;
     toolVersionGap = root ? readToolVersionGap(root) : undefined;
+    const escalation = toolGapNotifier.next(toolVersionGap);
+    if (escalation) {
+      void vscode.window.showWarningMessage(escalation.message, escalation.action).then((pick) => {
+        if (pick === escalation.action) {
+          const terminal = vscode.window.createTerminal({ name: 'Promote', cwd: root });
+          terminal.show();
+          terminal.sendText('npm run promote');
+        }
+      });
+    }
     source.notify();
   };
   refreshToolVersion();
