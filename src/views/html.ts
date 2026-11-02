@@ -23,6 +23,10 @@ export const FORM_STYLE = `
   input[type="text"], input[type="search"], input:not([type]), textarea, select { color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); }
   input::placeholder, textarea::placeholder { color: var(--vscode-input-placeholderForeground); }
   input[type="radio"], input[type="checkbox"] { accent-color: var(--vscode-focusBorder); }
+  input:focus-visible, textarea:focus-visible, select:focus-visible, input[type="radio"]:focus-visible, input[type="checkbox"]:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  input:disabled, textarea:disabled, select:disabled { opacity: 0.5; cursor: not-allowed; }
+  body.vscode-high-contrast input[type="text"], body.vscode-high-contrast input[type="search"], body.vscode-high-contrast input:not([type]), body.vscode-high-contrast textarea, body.vscode-high-contrast select,
+  body.vscode-high-contrast-light input[type="text"], body.vscode-high-contrast-light input[type="search"], body.vscode-high-contrast-light input:not([type]), body.vscode-high-contrast-light textarea, body.vscode-high-contrast-light select { border-color: var(--vscode-contrastBorder, var(--vscode-input-border)); }
   body.vscode-dark, body.vscode-high-contrast { color-scheme: dark; }
   body.vscode-light, body.vscode-high-contrast-light { color-scheme: light; }
 `;
@@ -55,6 +59,7 @@ export const PANEL_STYLE = `
   th, td { text-align: left; vertical-align: top; padding: 3px 10px 3px 0; border-bottom: 1px solid var(--vscode-panel-border); }
   .btn { font-family: var(--vscode-font-family); font-size: var(--fs-body); font-weight: 400; border: 1px solid var(--vscode-button-border, transparent); border-radius: var(--r-button); padding: 4px 14px; cursor: pointer; }
   .btn:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
   .btn-primary { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
   .btn-primary:hover { background: var(--vscode-button-hoverBackground); }
   .btn-secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
@@ -107,6 +112,7 @@ export const TOKEN_STYLE = `
   th, td { text-align: left; vertical-align: top; padding: 3px 10px 3px 0; border-bottom: 1px solid var(--vscode-panel-border); }
   button.btn-primary, button.btn-secondary { font: inherit; font-size: var(--fs-body); padding: 4px 14px; margin: 4px 6px 4px 0; border: 1px solid var(--vscode-button-border, transparent); border-radius: var(--r-button); cursor: pointer; }
   button.btn-primary:focus-visible, button.btn-secondary:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
+  button.btn-primary:disabled, button.btn-secondary:disabled { opacity: 0.5; cursor: not-allowed; }
   button.btn-primary { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
   button.btn-primary:hover { background: var(--vscode-button-hoverBackground); }
   button.btn-secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }

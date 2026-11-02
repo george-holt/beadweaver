@@ -61,9 +61,20 @@ const ALLOWLIST = [
   { property: 'gap', value: '14px', reason: "Equals --gutter-near's value, but that token is not defined in every page's :root (e.g. planning.css only defines --line/--fill), so it cannot be swapped in without referencing an undefined variable." },
 ];
 
-for (const entry of ALLOWLIST) {
+/**
+ * Colour literals (hex, rgb(), rgba(), hsl(), hsla()) are not allowed in webview CSS outside a
+ * `:root` block: every colour comes from a `--vscode-*` theme variable so the surface follows
+ * Dark, Light and High Contrast (bw-qzpx). Exceptions are per file and exact value, with a reason.
+ */
+const COLOR_ALLOWLIST = [
+  { file: 'webview/shared/beadweaverMark.css', value: '#2971c6', reason: 'The brand mark lit-bead colour (docs/design/source/logo/README.md); the theme has no token for a brand colour, so it is the --beadweaver-bead fallback and High Contrast swaps it to --vscode-contrastActiveBorder.' },
+];
+
+const COLOR_LITERAL = /#[0-9a-fA-F]{3,8}(?![\w-])|\b(?:rgba?|hsla?)\(/g;
+
+for (const entry of ALLOWLIST.concat(COLOR_ALLOWLIST)) {
   if (!entry.reason || !entry.reason.trim()) {
-    throw new Error(`allow-list entry for ${entry.property}: ${entry.value} has no reason`);
+    throw new Error(`allow-list entry for ${entry.property || entry.file}: ${entry.value} has no reason`);
   }
 }
 
@@ -120,6 +131,37 @@ function scanFile(file, content) {
     if (isAllowed(property, value)) continue;
     violations.push({ file, line: lineOf(stripped, idx), property, value });
   }
+  return violations.concat(scanColors(file, stripped, rootRanges));
+}
+
+function normPath(p) {
+  return p.replace(/\\/g, '/');
+}
+
+function isColorAllowed(file, literal) {
+  const f = normPath(file);
+  return COLOR_ALLOWLIST.some((a) => a.value.toLowerCase() === literal.toLowerCase() && (f === a.file || f.endsWith('/' + a.file)));
+}
+
+/** Colour literals in declaration values (not selectors such as `#bead-form`), outside :root. */
+function scanColors(file, stripped, rootRanges) {
+  const violations = [];
+  let m;
+  COLOR_LITERAL.lastIndex = 0;
+  while ((m = COLOR_LITERAL.exec(stripped))) {
+    const idx = m.index;
+    if (rootRanges.some(([s, e]) => idx >= s && idx < e)) continue;
+    const rest = stripped.slice(idx).search(/[;{}]/);
+    if (rest === -1 || stripped[idx + rest] === '{') continue; // a selector, not a value
+    const start = Math.max(stripped.lastIndexOf(';', idx), stripped.lastIndexOf('{', idx), stripped.lastIndexOf('}', idx)) + 1;
+    const colon = stripped.indexOf(':', start);
+    if (colon === -1 || colon > idx) continue;
+    const property = stripped.slice(start, colon).trim().toLowerCase();
+    const valueEnd = idx + rest;
+    const value = stripped.slice(colon + 1, valueEnd).trim().replace(/\s+/g, ' ');
+    if (isColorAllowed(file, m[0])) continue;
+    violations.push({ file, line: lineOf(stripped, idx), property, value });
+  }
   return violations;
 }
 
@@ -140,6 +182,6 @@ function main() {
   console.log(`0 stray literals across ${files.length} file(s) under ${root}/`);
 }
 
-module.exports = { ALLOWLIST, CHECKED_PROPERTIES, scanFile, stripComments, findRootRanges, listCss };
+module.exports = { ALLOWLIST, COLOR_ALLOWLIST, CHECKED_PROPERTIES, scanFile, stripComments, findRootRanges, listCss };
 
 if (require.main === module) main();

@@ -123,6 +123,54 @@ test('scanFile finds nothing in a file with no checked property at all', () => {
   assert.deepStrictEqual(violations, []);
 });
 
+test('a hex colour literal outside :root fails, naming the file, line and value', () => {
+  const dir = makeCssDir({ 'page.css': '.row {\n  color: #123abc;\n}\n' });
+  try {
+    const { status, stdout } = run(dir);
+    assert.strictEqual(status, 1);
+    assert.match(stdout, /page\.css:2: color: #123abc/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('rgb(), rgba() and hsl() literals fail, including inside a var() fallback', () => {
+  const dir = makeCssDir({
+    'page.css': '.a {\n  background: rgba(0, 0, 0, 0.5);\n}\n.b {\n  border: 1px solid var(--x, rgb(1 2 3));\n}\n.c {\n  fill: hsl(10 20% 30%);\n}\n',
+  });
+  try {
+    const { status, stdout } = run(dir);
+    assert.strictEqual(status, 1);
+    assert.match(stdout, /page\.css:2: background/);
+    assert.match(stdout, /page\.css:5: border/);
+    assert.match(stdout, /page\.css:8: fill/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a colour literal inside :root, a comment, or a selector like #id is not flagged', () => {
+  const dir = makeCssDir({
+    'page.css': ':root {\n  --brand: #abcdef;\n}\n/* color: #fff; */\n#bead-form-banner.info {\n  color: var(--vscode-foreground);\n}\n',
+  });
+  try {
+    const { status, stdout } = run(dir);
+    assert.strictEqual(status, 0, stdout);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the colour allow-list carries a reason per entry and permits only its file and value', () => {
+  const { COLOR_ALLOWLIST, scanFile: scan } = require('./check-css-tokens.js');
+  assert.ok(COLOR_ALLOWLIST.length > 0);
+  for (const e of COLOR_ALLOWLIST) assert.ok(e.reason && e.reason.trim(), `${e.file} ${e.value} has no reason`);
+  const entry = COLOR_ALLOWLIST[0];
+  const css = `.x {\n  fill: var(--beadweaver-bead, ${entry.value});\n}\n`;
+  assert.deepStrictEqual(scan(entry.file, css), []);
+  assert.strictEqual(scan('other/elsewhere.css', css).length, 1);
+});
+
 test('the real webview CSS is clean (bw-ypkh.4 cleaned up the drift the lint found)', () => {
   const { status, stdout } = run(path.join(REPO_ROOT, 'webview'));
   assert.strictEqual(status, 0, stdout);
