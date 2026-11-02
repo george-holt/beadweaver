@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { DispatchModel, NeedsYouEntry } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
+import { LocalMainBehind, localMainBehindText, localMainBehindTooltip } from '../dispatch/localMainBehind';
 import { ToolVersionGap, toolVersionText, toolVersionTooltip } from '../dispatch/toolVersion';
 import { AskSource } from './dispatchTrees';
 import type { GuardFrictionAlert } from '../metrics/guardFriction';
@@ -22,6 +23,8 @@ export interface StatusDeps {
   friction?: () => GuardFrictionAlert | undefined;
   /** The tool's gap to `origin/main` (bw-jhhv.4), read fresh at each render; absent or `undefined` means never promoted. */
   toolVersion?(): ToolVersionGap | undefined;
+  /** Local main's lag behind origin/main and what blocks the fast-forward (bw-dkue); `undefined` while level. */
+  localMainBehind?(): LocalMainBehind | undefined;
 }
 
 /** The status bar item, the badge and the notifications, all re-derived from the store's model on each change. */
@@ -44,10 +47,14 @@ export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
     const s = statusBarState(model, asking, Date.now(), n);
     const gap = deps.toolVersion?.();
     const toolText = toolVersionText(gap);
+    const stuck = deps.localMainBehind?.();
+    const stuckText = localMainBehindText(stuck);
     const text = `$(beadweaver-mark) ${s.text}`;
-    item.text = toolText ? `${text} · ${toolText}` : text;
-    item.tooltip = `${s.tooltip} ${toolVersionTooltip(gap)}`;
-    item.backgroundColor = s.warning || (gap?.guardrailCount ?? 0) > 0 ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
+    const withTool = toolText ? `${text} · ${toolText}` : text;
+    item.text = stuckText ? `${withTool} · ${stuckText}` : withTool;
+    item.tooltip = `${s.tooltip} ${toolVersionTooltip(gap)}${stuck ? ` ${localMainBehindTooltip(stuck)}` : ''}`;
+    item.backgroundColor =
+      s.warning || (gap?.guardrailCount ?? 0) > 0 || stuck ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
     item.show();
     // The Active Beads pane's badge (bw-hbeg AC8): the same number.
     deps.setBadge(n > 0 ? { value: n, tooltip: `${n} need${n === 1 ? 's' : ''} you` } : undefined);

@@ -24,6 +24,7 @@ import { CAPACITY_HISTORY_FILE, CapacityHistory, capacityHistoryFor, nodeCapacit
 import { capacitySourceFromEnv } from './dispatch/demoCapacity';
 import { resolveClaudeExecutable } from './dispatch/claudeExecutable';
 import { readToolVersionGap, ToolVersionGap } from './dispatch/toolVersion';
+import { LocalMainBehind, readLocalMainBehind } from './dispatch/localMainBehind';
 import { BreachesFile, metricsReportCommand, readBreaches, registerMetricsStatus } from './views/metricsStatus';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { Launcher, LaunchResult, StopBeadResult } from './dispatch/launcher';
@@ -709,6 +710,21 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   refreshToolVersion();
   const toolVersionPoll = setInterval(refreshToolVersion, TOOL_VERSION_POLL_MS);
   context.subscriptions.push({ dispose: () => clearInterval(toolVersionPoll) });
+  // Local main behind origin (bw-dkue): the merge queue's fast-forward of the main checkout is best effort, so
+  // a dirty file can leave it stuck; read it on a short poll so the status bar shows it for as long as it holds.
+  const LOCAL_MAIN_POLL_MS = 30 * 1000;
+  let localMainBehind: LocalMainBehind | undefined;
+  const refreshLocalMain = () => {
+    const root = beadsFolder()?.uri.fsPath;
+    const next = root ? readLocalMainBehind(root) : undefined;
+    if (JSON.stringify(next) !== JSON.stringify(localMainBehind)) {
+      localMainBehind = next;
+      source.notify();
+    }
+  };
+  refreshLocalMain();
+  const localMainPoll = setInterval(refreshLocalMain, LOCAL_MAIN_POLL_MS);
+  context.subscriptions.push({ dispose: () => clearInterval(localMainPoll) });
   // Metric breaches (bw-mqwq, epic bw-zttx): `<home>/metrics/breaches.json`, written by `npm run metrics`
   // once a threshold is configured (scripts/metrics/alerts.js). Independent of any bead's session, so it is
   // polled the same way the tool-version gap is, off BEADWEAVER_HOME rather than the workspace's repo root.
@@ -1674,6 +1690,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           }
         }),
       toolVersion: () => toolVersionGap,
+      localMainBehind: () => localMainBehind,
     }),
     registerMetricsStatus({
       breaches: () => metricBreaches,
