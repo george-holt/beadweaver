@@ -148,7 +148,8 @@ export function Card({
   failure,
 }: {
   c: LaneCard;
-  at: { x: number; y: number };
+  /** Canvas position. Unset draws the card in flow (the Now tab, bw-byxb): the same card, laid out by its container. */
+  at?: { x: number; y: number };
   /** Clock reading for {@link ageStamp} (bw-jzjz.2); the page ticks this once a minute (bw-ypkh.1) while any card has `activity`. */
   now: number;
   onSelect: Select;
@@ -177,6 +178,7 @@ export function Card({
 
   const cls = [
     'card',
+    at ? '' : 'in-flow',
     `attn-${c.attention}`,
     `grp-${c.group}`,
     `state-${c.state}`,
@@ -202,12 +204,12 @@ export function Card({
   // The newest three log lines, oldest first and dimmest (`lines` is newest first).
   const log = running && activity ? activity.lines.slice(0, 3).reverse() : [];
   // The ⋯ button and the live buttons are the card button's siblings (bw-hnwp: no nested interactive elements), placed over it.
-  return (
+  const body = (
     <>
     <button
       class={cls}
       // The size is the layout's own (bw-hgdz): the CSS reads these, so the drawn card cannot drift from CARD_W x CARD_H.
-      style={{ left: `${at.x}px`, top: `${at.y}px`, '--card-w': `${CARD_W}px`, '--card-h': `${CARD_H}px` }}
+      style={{ ...(at ? { left: `${at.x}px`, top: `${at.y}px` } : {}), '--card-w': `${CARD_W}px`, '--card-h': `${CARD_H}px` }}
       title={label}
       aria-label={label}
       aria-pressed={c.selected}
@@ -260,9 +262,11 @@ export function Card({
         </>
       )}
     </button>
-    <MoreActions context={ctx} shown={c.selected} tabIndex={tabIndex} class="card-more" style={{ left: `${at.x + CARD_W - 34}px`, top: `${at.y + 8}px` }} />
+    <MoreActions context={ctx} shown={c.selected} tabIndex={tabIndex} class="card-more" {...(at ? { style: { left: `${at.x + CARD_W - 34}px`, top: `${at.y + 8}px` } } : {})} />
     </>
   );
+  // In flow the card and its ⋯ sit in a positioned wrapper, the ⋯ placed by the CSS (.card-flow .card-more).
+  return at ? body : <div class="card-flow">{body}</div>;
 }
 
 

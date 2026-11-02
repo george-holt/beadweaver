@@ -13,6 +13,7 @@ import { DispatchModel, DispatchState } from '../dispatch/model/dispatch';
 import { LandedBead } from '../dispatch/model/landed';
 import { ActiveBeadsGroupNode, BeadNode, CLEANUP_RETRYABLE_CONTEXT, doneNode, workingNode } from './dispatchTreeModel';
 import { activeBeadsNeedsYouRows, AskNode, NeedsYouChild } from './needsYouModel';
+import { doneLaneCard, LaneCard, laneCardOf } from './dispatchGraphModel';
 
 /** A landed bead (bw-vkgh.1's `landedBeads`, read off `model.landed`), plus whether it closed after
  * the Now tab's own "last looked" timestamp (AC3). */
@@ -46,6 +47,12 @@ export interface NowView {
   cleanups: BeadNode[];
   /** The selected bead's one hop, drawn under its Now card (bw-vkgh.3); unset with no open bead selected. */
   selected?: NowNeighbourhood;
+  /**
+   * The Graph's own card for every entry above (bw-byxb), so the page draws `Card` and the context menu is the
+   * graph card's. Keyed by a Needs You row's `treeId` (an ask) or bead id; a Working/cleanup entry by bead id;
+   * a landed bead by id (a done card, its age and unblocked beads as the excerpt).
+   */
+  cards: Record<string, LaneCard>;
 }
 
 /**
@@ -83,11 +90,35 @@ export function neighbourhoodIds(n: NowNeighbourhood): string[] {
  */
 export function buildNowView(model: DispatchModel, lastLookAtMs: number | undefined, selectedId?: string, asks: readonly PendingAsk[] = []): NowView {
   const selected = nowNeighbourhood(model, selectedId);
-  return {
-    ...(selected ? { selected } : {}),
-    needsYou: activeBeadsNeedsYouRows(model, asks),
-    working: workingNode(model, undefined, true),
-    cleanups: doneNode(model).children.filter((c) => c.contextValue === CLEANUP_RETRYABLE_CONTEXT),
-    done: model.landed.map((l) => ({ ...l, isNew: lastLookAtMs !== undefined && Date.parse(l.closedAt) > lastLookAtMs })),
+  const needsYou = activeBeadsNeedsYouRows(model, asks);
+  const working = workingNode(model, undefined, true);
+  const cleanups = doneNode(model).children.filter((c) => c.contextValue === CLEANUP_RETRYABLE_CONTEXT);
+  const done = model.landed.map((l) => ({ ...l, isNew: lastLookAtMs !== undefined && Date.parse(l.closedAt) > lastLookAtMs }));
+
+  // The cards (bw-byxb): the Graph's own card for each bead, built here so the page only draws them.
+  const items = new Map(model.items.map((i) => [i.id, i]));
+  const cards: Record<string, LaneCard> = {};
+  const isSelected = (id: string): boolean => id === selectedId;
+  const beadCard = (n: BeadNode): LaneCard => {
+    const item = items.get(n.id);
+    return item
+      ? laneCardOf(item, { onPath: false, onDownstream: false, selected: isSelected(n.id) })
+      : doneLaneCard(n.id, n.label, isSelected(n.id), n.description || undefined);
   };
+  for (const n of needsYou) {
+    // A pending ask is a Needs decision card: the bead's own, worded "Asking", the question as its excerpt.
+    cards[nowKey(n)] = 'ask' in n ? { ...beadCard(n), kind: 'decision', word: 'Asking', ...(n.description ? { excerpt: n.description } : {}) } : beadCard(n);
+  }
+  for (const n of [...working.children, ...cleanups]) {
+    cards[n.id] = beadCard(n);
+  }
+  for (const l of done) {
+    cards[l.id] = doneLaneCard(l.id, l.title, isSelected(l.id), `${l.isNew ? 'New · ' : ''}${l.age}${l.unblocked.length > 0 ? ` · unblocked ${l.unblocked.join(', ')}` : ''}`);
+  }
+  return { ...(selected ? { selected } : {}), needsYou, working, cleanups, done, cards };
+}
+
+/** A Needs You row's key in {@link NowView.cards}: an ask's `treeId` (a bead can have several), else the bead id. */
+export function nowKey(n: { id: string; treeId?: string }): string {
+  return n.treeId ?? n.id;
 }

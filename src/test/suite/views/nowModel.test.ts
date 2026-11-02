@@ -2,6 +2,7 @@ import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import { deriveDispatch, DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
+import { buildLanesView } from '../../../views/dispatchGraphModel';
 import { workingNode } from '../../../views/dispatchTreeModel';
 import { activeBeadsNeedsYouRows } from '../../../views/needsYouModel';
 import { buildNowView } from '../../../views/nowModel';
@@ -83,6 +84,51 @@ suite('nowModel: the Now tab groups beads as Working / Needs You / Done, the way
 
   test('with no asks, Needs You holds no ask row', () => {
     assert.ok(buildNowView(model, undefined).needsYou.every((r) => !('ask' in r)));
+  });
+});
+
+suite('nowModel: every entry has the Graph\'s own card (bw-byxb AC1, AC2)', () => {
+  const issues = [...issuesWithEveryState()];
+  const model = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+  const asks: PendingAsk[] = [
+    { beadId: 'bw-q', sessionId: 's1', toolUseId: 'tu-1', toolName: 'AskUserQuestion', input: { questions: [{ question: 'Which way?', options: [{ label: 'A' }] }] } },
+  ];
+  const nowView = buildNowView(model, NOW - 90 * 60 * 1000, 'bw-mg', asks);
+  const graphCards = new Map(buildLanesView(model, {}).lanes.flatMap((l) => [...l.columns.flat(), ...l.plan]).map((c) => [c.id, c]));
+
+  test('every Needs You, Working and Done entry has a card, and nothing else does', () => {
+    const want = [
+      ...nowView.needsYou.map((r) => ('treeId' in r ? r.treeId : r.id)),
+      ...nowView.working.children.map((c) => c.id),
+      ...nowView.cleanups.map((c) => c.id),
+      ...nowView.done.map((l) => l.id),
+    ];
+    assert.deepStrictEqual(Object.keys(nowView.cards).sort(), [...new Set(want)].sort());
+  });
+
+  test('a bead\'s Now card is its Graph card (same facts, so the same contextProps), selection aside', () => {
+    const working = nowView.working.children.filter((c) => graphCards.has(c.id));
+    assert.ok(working.length > 0);
+    for (const n of working) {
+      assert.deepStrictEqual({ ...nowView.cards[n.id], selected: false, onPath: false, onDownstream: false, onCriticalPath: false }, { ...graphCards.get(n.id)!, selected: false, onPath: false, onDownstream: false, onCriticalPath: false }, n.id);
+    }
+  });
+
+  test('a landed bead is a done card whose line is its age and what it unblocked; new ones say so', () => {
+    const c = nowView.cards['bw-landed1']!;
+    assert.deepStrictEqual([c.kind, c.done, c.word, c.title], ['done', true, 'Done', nowView.done.find((l) => l.id === 'bw-landed1')!.title]);
+    assert.match(c.excerpt!, /^New · 1h 0m/);
+    assert.ok(!nowView.cards['bw-landed2']!.excerpt!.startsWith('New'));
+  });
+
+  test('a pending ask is the bead\'s card worded Asking, a decision card carrying the question', () => {
+    const ask = nowView.needsYou.find((r) => 'ask' in r)! as { treeId: string; description: string };
+    const c = nowView.cards[ask.treeId]!;
+    assert.deepStrictEqual([c.id, c.kind, c.word, c.excerpt], ['bw-q', 'decision', 'Asking', ask.description]);
+  });
+
+  test('the selected bead\'s card is marked selected, and only it', () => {
+    assert.deepStrictEqual(Object.values(nowView.cards).filter((c) => c.selected).map((c) => c.id), ['bw-mg']);
   });
 });
 

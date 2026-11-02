@@ -727,6 +727,7 @@ const EMPTY_NOW_VIEW: NowView = {
   working: { kind: 'activeBeadsGroup', id: 'active.working', group: 'working', label: 'Working (0)', icon: 'pulse', children: [] },
   done: [],
   cleanups: [],
+  cards: {},
 };
 
 /** `graphScope` (Show in graph, bw-vkgh.3) replaces the epic focus for the canvas while it is set. */

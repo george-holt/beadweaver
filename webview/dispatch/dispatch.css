@@ -1303,6 +1303,22 @@ main.graph {
   text-align: left;
 }
 
+/* A card drawn in flow (the Now tab, bw-byxb): the same card, sized by its column instead of placed on a canvas. */
+.card.in-flow {
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.card-flow {
+  position: relative;
+}
+
+.card-flow .card-more {
+  top: 8px;
+  right: 10px;
+}
+
 .card .line1 {
   display: flex;
   align-items: center;

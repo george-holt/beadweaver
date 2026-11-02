@@ -701,6 +701,29 @@ is the Needs You row count (`activeBeadsNeedsYouCount`, asks and the friction ro
 Working, and Done is the landed beads plus the retryable cleanup-pending beads. Column names below that differ
 (*Waiting on you*, first-move groups, *In flight*, *Landed*) are superseded.
 
+**Cards, not text rows (bw-byxb).** Every entry in the three columns is drawn with the Graph's own `Card`
+(`webview/dispatch/graph.tsx`, the same component the Graph and Dependencies views use), in flow: `Card`'s `at`
+is optional, and without it the card is `position: relative; width: 100%` (class `in-flow`) inside a `.card-flow`
+wrapper that holds its ⋯ button, rather than placed on a canvas. The host builds the cards, the page does not
+re-derive them: `NowView.cards` maps each entry to a `LaneCard` (`laneCardOf` for a bead the model tracks, so
+the look and the `contextProps` are the Graph card's for the same bead; keyed by `treeId` for a pending ask,
+else bead id). Two entries have no graph equivalent and a defined look:
+
+- **A pending ask** is its bead's card worded *Asking*, kind `decision` (the amber "Agent is asking" meta line),
+  with the question as its excerpt.
+- **A landed bead** (and a cleanup-pending one the model no longer holds as an item) is `doneLaneCard`
+  (the same builder the Graph's Show-done cards use): the Done word, the bead id and title, and as its line
+  its age, `New ·` first when it landed since the last look, then `unblocked <ids>`.
+
+**Gestures and verbs match the Graph's.** Click selects; double-click opens Peek (Peek lives on the Graph, so
+the page selects the bead, switches to the Dispatch tab's Graph and sends the same peek request the context menu's
+Peek does); right-click selects (on the right-button press) and then VS Code's webview context menu opens with the
+card's `data-vscode-context`. The menu is therefore the one from `package.json`'s `webview/context` entries,
+gated by the same state, and a verb runs through the same host handler as from the sidebar row (so the same
+`staleReason` guard applies). The selected card shows its one hop (waits on / unblocks) and Show in graph under
+it, as before (bw-vkgh.3). `nowRowMenu.test.ts` asserts a Now card's `data-vscode-context` equals the Graph
+card's for the same bead.
+
 **Why the panel opens on Now, not the graph.** A developer supervising several agent sessions works
 by the minute and the hour: what is running, what just finished, and what that unblocked. Opening
 the Dispatch panel on the bead graph shows the whole universe instead, so finding that meant hunting

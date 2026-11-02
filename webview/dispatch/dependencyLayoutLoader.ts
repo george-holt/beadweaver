@@ -15,7 +15,8 @@ import type { BeadLayout, Box, EpicLayout, GraphViewLayout, EpicRoutes, LayoutBe
  * is how a dynamically inserted script is meant to authenticate itself against a nonce-only
  * `script-src`.
  */
-const SELF_SCRIPT = document.currentScript as HTMLScriptElement | null;
+// Guarded so a module that only imports `Card` (now.tsx) can be loaded under node by the render tests (bw-byxb).
+const SELF_SCRIPT = (typeof document !== 'undefined' ? document.currentScript : null) as HTMLScriptElement | null;
 
 export interface DependencyLayoutModule {
   layoutEpics: <E extends { from: string; to: string }>(groups: readonly LayoutGroup[], edges: readonly E[]) => Promise<EpicLayout<E>>;

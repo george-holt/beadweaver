@@ -1379,6 +1379,7 @@
     "demo:capture-bw-vfhe": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-vfhe --script out/demo/capture-bw-vfhe.js --capture --stage",
     "demo:capture-bw-dkue": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-dkue --script out/demo/capture-bw-dkue.js --capture --out docs/demos/bw-dkue",
     "demo:capture-bw-hnwp": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-hnwp --script out/demo/capture-bw-hnwp.js --capture --scenario complex --stage",
+    "demo:capture-bw-byxb": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-byxb --script out/demo/capture-bw-byxb.js --capture --scenario complex --stage",
     "demo:sidebar-parity": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:sidebar-parity --script out/demo/sidebarParityMenus.js --capture --scenario complex --stage --out docs/demos/bw-cmmw",
     "demo:metrics": "npm run compile && npm run compile:demo && node scripts/demo/run-metrics-demo.js",
     "demo:verify-graph": "npm run compile && npm run compile:demo && node scripts/demo/run-verify-graph-demo.js",

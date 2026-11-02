@@ -760,6 +760,34 @@ export function laneCardOf(i: DispatchItem, marks: { onPath: boolean; onDownstre
   };
 }
 
+/**
+ * A closed bead's card (Show-done cards on the Graph, the Now tab's Done column, bw-byxb): one builder, so a
+ * landed bead is the same card wherever it is drawn. `excerpt` is the line under the title, when the caller has one.
+ */
+export function doneLaneCard(id: string, title: string, selected: boolean, excerpt?: string): LaneCard {
+  return {
+    id,
+    title,
+    state: 'closed',
+    attention: 'ignore',
+    group: 'done',
+    visibleGroup: 'done',
+    icon: 'check',
+    word: 'Done',
+    breathing: false,
+    spinning: false,
+    done: true,
+    onPath: false,
+    onDownstream: false,
+    onCriticalPath: false,
+    selected,
+    ...(excerpt !== undefined ? { excerpt } : {}),
+    kind: 'done',
+    waitingOn: [],
+    unblocks: [],
+  };
+}
+
 const FLIGHT_GROUPS: readonly Group[] = ['you', 'system', 'queue', 'yours'];
 /** The In flight column's visible groups, top first (bw-eptd.7); a card in neither sorts last. */
 const FLIGHT_VISIBLE_ORDER: readonly (VisibleGroup | undefined)[] = ['waitingOnYou', 'working', undefined];
@@ -867,26 +895,7 @@ export function buildLanesView(model: DispatchModel, opts: { scopeEpicId?: strin
       columns: [ready.map(card), flight.map(card), next.map(card), later.map(card)],
       plan: plan.map(card),
       doneCards: closed.map(
-        (c): LaneCard => ({
-          id: c.id,
-          title: c.title,
-          state: 'closed',
-          attention: 'ignore',
-          group: 'done',
-          visibleGroup: 'done',
-          icon: 'check',
-          word: 'Done',
-          breathing: false,
-          spinning: false,
-          done: true,
-          onPath: false,
-          onDownstream: false,
-          onCriticalPath: false,
-          selected: c.id === selectedId,
-          kind: 'done',
-          waitingOn: [],
-          unblocks: [],
-        }),
+        (c): LaneCard => doneLaneCard(c.id, c.title, c.id === selectedId),
       ),
     });
   }

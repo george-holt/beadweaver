@@ -338,9 +338,15 @@ function App() {
       {tab === 'now' ? (
         <NowTab
           nowView={view.nowView}
-          beads={view.beads}
           upNext={view.planner.candidates}
           onSelect={select}
+          onPeek={(id) => {
+            // Peek lives on the Graph: select the bead, show the graph and open it there (the context menu's Peek does the same).
+            select(id);
+            choose('graph');
+            setTab('dispatch');
+            setPeekRequest((r) => ({ id, n: (r?.n ?? 0) + 1 }));
+          }}
           onShowInGraph={(id) => vscode.postMessage({ type: 'showInGraph', id })}
           onSling={sling}
           onOpenPlanner={() => vscode.postMessage({ type: 'openPlanner' })}
