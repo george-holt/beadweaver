@@ -195,7 +195,19 @@ export interface DispatchSnapshot {
    * no events were read for that bead this pass, same as an empty list: no `currentPhase`.
    */
   events?: ReadonlyMap<string, StoredEvent[]>;
+  /** Live test-run progress by bead id (bw-awcj, scripts/test-progress.js), read fresh each refresh. Absent: none running. */
+  testProgress?: ReadonlyMap<string, TestProgress>;
   now: number;
+}
+
+/** A test run's live progress for one bead (bw-awcj): `total` is absent where the runner cannot know it (mocha --parallel). */
+export interface TestProgress {
+  done: number;
+  failed: number;
+  total?: number;
+  startedAt: number;
+  /** The file of the test that ended last. */
+  file?: string;
 }
 
 /** How long after dispatch_started_at a dispatch-running bead with no registered session still counts as starting (bw-aakp). */
@@ -903,6 +915,8 @@ export interface DispatchItem {
    * when `snapshot.events` was read this pass -- a bead missing from it has no step yet, so "starting".
    */
   verifyStep?: string;
+  /** The test run under this bead's verifying/merging step, live (bw-awcj); unset when none is running. */
+  testProgress?: TestProgress;
   /**
    * What a session sent back to work again is fixing (bw-xncg.5): a merge-queue integration failure (`merge_fix_count` of
    * `mergeFixBudget`) when the queue's own `send-to-session` step brackets this start's `dispatch_started_at`, else a
@@ -1237,6 +1251,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       ...(currentPhase !== undefined ? { currentPhase } : {}),
       ...(currentPhaseAgeMs !== undefined ? { currentPhaseAgeMs } : {}),
       ...(verifyStep !== undefined ? { verifyStep } : {}),
+      ...((state === 'verifying' || state === 'merging') && snapshot.testProgress?.has(i.id) ? { testProgress: snapshot.testProgress.get(i.id) } : {}),
       ...(fixing !== undefined ? { fixing } : {}),
       ...(retryCount !== undefined ? { retryCount } : {}),
       ...(retryBudget !== undefined ? { retryBudget } : {}),

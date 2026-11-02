@@ -194,6 +194,32 @@ opaque "Merging: re-verify" for the whole multi-minute run; `re-verify` names th
 A `rebase` step inside `re-verify` is the check's own; the queue's separate land-recovery `rebase` step stays a
 sibling after it.
 
+## Test-run progress (bw-awcj)
+
+A test run is the longest single step verify and the merge queue have, so while one is open the word carries
+how far it is: **"Merging: rerun · tests 212/480 · 1m 40s"**, **"Verifying · running npm test · tests 212/480,
+1 failed"**. `tests <done>/<total>`; where the runner cannot know the total (mocha `--parallel`, the
+integration tier) it reads `tests 212 run`; `, N failed` is appended the moment the first failure lands, so a
+red run shows before it ends. Card, queue tree and strip all read it through `currentPhaseWord`
+(`src/views/dispatchGraphModel.ts`); it is shown only for a `verifying` or `merging` bead.
+
+**Source: a progress file the runner writes, polled, not a streamed reporter.** Any mocha runner that goes
+through `trackMochaRun` (`scripts/test-log.js`: the extension-host suite behind `npm test`, and the integration
+reporter) writes `test-results/progress/<bead>.json` (`scripts/test-progress.js`) beside `runs.jsonl` in the
+main checkout, so one place serves every worktree. The bead is `BW_RUN_BEADS` (set by verify's and the
+queue's `runLogEnv`; a batch lists several, each gets the file), else the branch's `bead/<id>`; a run with
+neither (a human's `npm test` on main) writes nothing. The file holds `{pid, tier, startedAt, at, done, failed,
+total?, file?}`, written at most every 500 ms, at once on a failure, and removed when the run ends.
+`DispatchStore` reads the directory on every refresh (`liveTestProgress`, `src/dispatch/testRuns.ts`) and keeps
+the 5 s refresh timer going while any file exists. A file whose pid is gone or that has not been rewritten for
+two minutes is a crashed run's: ignored and removed, so it never reads as running.
+
+*Why a file, not the reporter stream.* The tests run in a child (`npm test` -> a downloaded VS Code), whose
+output the host only collects at the end (`runCommand`); parsing it would couple the word to one reporter's
+text. A file needs nothing from the process boundary, touches neither the bead store nor the repo under test,
+and the same file serves any future runner that can write JSON. The ETA-from-`runs.jsonl` alternative was left
+out: the count already moves, and a past duration says nothing about a run on a loaded machine.
+
 ## Live, end to end (bw-ajwn.9)
 
 The epic's closing demo, `npm run demo:progress` ([docs/demos/bw-ajwn.9/](../demos/bw-ajwn.9/walkthrough.md)),

@@ -6,12 +6,27 @@
  */
 
 import * as fs from 'fs';
+import type { TestProgress } from './model/dispatch';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const testLog = require('../../scripts/test-log.js') as {
   sharedLogFile(cwd?: string): string;
   appendRun(entry: Record<string, unknown>, opts?: { cwd?: string; logFile?: string }): unknown;
 };
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const testProgress = require('../../scripts/test-progress.js') as {
+  progressDirFor(logFile: string): string;
+  readProgress(dir: string): Map<string, TestProgress>;
+};
+
+/**
+ * Test runs in progress right now, by bead id (bw-awcj): the progress files the runners write beside the
+ * shared log (`scripts/test-progress.js`). Read fresh on every call; a dead or quiet run is dropped.
+ */
+export function liveTestProgress(opts: { cwd?: string; logFile?: string } = {}): Map<string, TestProgress> {
+  const file = opts.logFile ?? testLog.sharedLogFile(opts.cwd);
+  return testProgress.readProgress(testProgress.progressDirFor(file));
+}
 
 /**
  * One `runs.jsonl` line for a merge-queue rerun that was skipped (bw-unfy.1): nothing ran (zero counts, zero duration),

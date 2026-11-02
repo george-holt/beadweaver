@@ -184,6 +184,12 @@ suite('dispatchTreeModel: verify step word and fixing word (bw-xncg.5)', () => {
     assert.strictEqual(word(derive([verifying('bw-v')], events), 'bw-v'), 'Verifying · running npm test');
   });
 
+  test('bw-awcj: a verifying bead\'s word carries the live test count after the step, failures included (AC1, AC2)', () => {
+    const events = new Map([['bw-v', [stepEvent(at(8), 'rerun', 'started')]]]);
+    const m = deriveDispatch({ issues: [verifying('bw-v')], liveSessions: new Set(), now: NOW, events, testProgress: new Map([['bw-v', { done: 40, failed: 1, total: 100, startedAt: NOW }]]) }, { ...PREFS, verifyCommands: ['npm test'] });
+    assert.strictEqual(allBeadNodes(m).find((n) => n.id === 'bw-v')!.description.split(' · ').slice(0, 3).join(' · '), 'Verifying · running npm test · tests 40/100, 1 failed');
+  });
+
   test('verify step word: no step event since the handoff reads "Verifying · starting", even with an earlier verify\'s steps on record', () => {
     const events = new Map([['bw-v', [stepEvent(at(30), 'rerun', 'started'), stepEvent(at(29), 'rerun', 'ended', { outcome: 'failed' }), phaseEvent(at(12), 'handoff')]]]);
     assert.strictEqual(word(derive([verifying('bw-v')], events), 'bw-v'), 'Verifying · starting');
@@ -285,6 +291,18 @@ suite('dispatchTreeModel: the Queue tree\'s "queue step" (bw-ajwn.7, docs/design
     ]);
     const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW, events }, PREFS);
     assert.strictEqual(queueRow(m, 'merging', 'bw-mg3').description, 'Merging: rerun · 30s');
+  });
+
+  test('bw-awcj: the queue tree word carries the live test count and failures while the rerun runs, and nothing once it is gone (AC1, AC2)', () => {
+    const issues = [...syntheticIssues(), bead('bw-mg4', { status: 'in_progress', labels: ['dispatch-merging'] })];
+    const events = new Map([['bw-mg4', [stepEvent(new Date(NOW - 30_000).toISOString(), 'rerun', 'started')]]]);
+    const run = (testProgress?: Map<string, { done: number; failed: number; total?: number; startedAt: number }>) =>
+      queueRow(deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW, events, testProgress }, PREFS), 'merging', 'bw-mg4').description;
+    assert.strictEqual(run(new Map([['bw-mg4', { done: 212, failed: 0, total: 480, startedAt: NOW }]])), 'Merging: rerun · tests 212/480 · 30s');
+    assert.strictEqual(run(new Map([['bw-mg4', { done: 300, failed: 2, total: 480, startedAt: NOW }]])), 'Merging: rerun · tests 300/480, 2 failed · 30s');
+    assert.strictEqual(run(new Map([['bw-mg4', { done: 9, failed: 0, startedAt: NOW }]])), 'Merging: rerun · tests 9 run · 30s', 'no total (mocha --parallel)');
+    assert.strictEqual(run(new Map()), 'Merging: rerun · 30s');
+    assert.strictEqual(run(new Map([['bw-other', { done: 1, failed: 0, total: 2, startedAt: NOW }]])), 'Merging: rerun · 30s', "another bead's run is not this bead's");
   });
 
   test('a merging bead retrying a push race names the attempt and cap, seconds-precise: "Merging: push (retry 2/3) · 20s"', () => {

@@ -13,7 +13,7 @@ import { attributeSessions, ClaudeSession } from './claudeSessions';
 import { BridgeUserBackend, META_BW_ORIGIN, returnHandoff, shouldCopyHandoff } from './cityBridge';
 import { LABEL_MERGING, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING } from './conventions';
 import { eventsFromComments, StoredEvent } from './events';
-import { DispatchModel, DispatchPrefs, deriveDispatch, startGraceLeftMs } from './model/dispatch';
+import { DispatchModel, DispatchPrefs, TestProgress, deriveDispatch, startGraceLeftMs } from './model/dispatch';
 import { liveTranscriptPaths, SessionActivity } from './sessionActivity';
 import type { SessionObservation } from './sessionEvents';
 import { RunawayAlert } from './stall';
@@ -147,6 +147,8 @@ export class DispatchStore {
     private readonly runaway: () => ReadonlyMap<string, RunawayAlert> = () => new Map(),
     /** `CapacityStore.unavailable()` (bw-hjrn.15), read fresh at each refresh. Absent means the cause is never known. */
     private readonly capacityUnavailable: () => CapacityUnavailable | undefined = () => undefined,
+    /** Live test-run progress by bead id (bw-awcj, `readTestProgress`), read fresh each refresh. Absent means none. */
+    private readonly testProgress: () => ReadonlyMap<string, TestProgress> = () => new Map(),
   ) {
     this.subscription = source.onDidChange(() => void this.refresh());
     sessions.onDidChange(() => void this.refresh());
@@ -196,8 +198,10 @@ export class DispatchStore {
       const eventIds = this.comments
         ? issues.filter((i) => i.status !== 'closed' && (i.labels ?? []).some((l) => EVENT_LABELS.has(l))).map((i) => i.id)
         : [];
-      liveEvents = eventIds.length > 0;
-      const events = liveEvents ? await this.loadEvents(eventIds) : undefined;
+      const testProgress = this.testProgress();
+      // A running suite is polled on the same short timer as events: the file changes without any bd or session signal.
+      liveEvents = eventIds.length > 0 || testProgress.size > 0;
+      const events = eventIds.length > 0 ? await this.loadEvents(eventIds) : undefined;
       const snapshot = {
         issues,
         closed,
@@ -217,6 +221,7 @@ export class DispatchStore {
         city,
         sessionActivity: this.sessionActivity?.snapshot(),
         events,
+        testProgress,
         now: this.now(),
       };
       model = deriveDispatch(snapshot, this.prefs());

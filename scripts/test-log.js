@@ -22,6 +22,7 @@ const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
 const { loadEntries, partition } = require('./quarantine.js');
 const measure = require('../kit/scripts/run-measure.js');
+const { progressDirFor, beadsOf, trackMochaProgress } = require('./test-progress.js');
 
 function git(args, cwd) {
   try {
@@ -231,7 +232,22 @@ function isMochaTimeout(err) {
  * only after the file finished, so suite timestamps would not measure it). Used by both mocha tiers
  * (scripts/mocha-run-log-reporter.js, src/test/suite/index.ts).
  */
-function trackMochaRun(runner, root) {
+function trackMochaRun(runner, root, opts = {}) {
+  // bw-awcj: live progress for the cockpit (scripts/test-progress.js). `opts.progress` is for tests; otherwise the
+  // run's beads come from BW_RUN_BEADS or the branch, and nothing is written for a run that has none.
+  if (!process.env.BW_TEST_LOG_DISABLE) {
+    try {
+      const cwd = root ?? process.cwd();
+      const progress = opts.progress ?? {
+        dir: progressDirFor(sharedLogFile(cwd)),
+        beads: beadsOf(process.env, beadFromBranch(git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd))),
+        tier: process.env.BW_RUN_LOG_TIER,
+      };
+      if (progress.beads.length) trackMochaProgress(runner, progress);
+    } catch {
+      /* progress is display only: never fail a run over it */
+    }
+  }
   const tally = perFileTally(root);
   const counts = { passed: 0, failed: 0, skipped: 0 };
   const failingTests = [];

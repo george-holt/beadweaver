@@ -43,7 +43,7 @@ import { registerSessionOutputLinks } from './views/sessionOutputLinks';
 import { lastAssistantText, transcriptPath } from './views/sessionOutput';
 import { TranscriptFs, whyReadsOf } from './dispatch/costExplanation';
 import { readCostTimeline } from './dispatch/costTimeline';
-import { appendSkippedRun, testRunsFor } from './dispatch/testRuns';
+import { appendSkippedRun, liveTestProgress, testRunsFor } from './dispatch/testRuns';
 import { WhyDeps } from './views/whyHost';
 import { AskFormPanel } from './views/askFormPanel';
 import { resolveBead } from './views/beadMentions';
@@ -862,6 +862,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     sessionEvents,
     () => stallMonitor.runaway(),
     () => capacityStore.unavailable(),
+    () => {
+      const folder = beadsFolder();
+      return folder ? liveTestProgress({ cwd: folder.uri.fsPath }) : new Map();
+    },
   );
   context.subscriptions.push(stateChanged, source.onDidChange(() => stateChanged.fire()), store.onDidChange(() => stateChanged.fire()));
   // Pending actions (bw-tjvp): the shared host-side registry behind "Slinging…"/"Merging…"/"Verifying…" on

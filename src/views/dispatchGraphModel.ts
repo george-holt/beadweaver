@@ -427,11 +427,12 @@ function phaseWordText(p: CurrentPhase): string {
  * its phase, unless it is waiting at its prompt (that word is the card's and the tree's own).
  */
 export function currentPhaseWord(
-  i: Pick<DispatchItem, 'state' | 'currentPhase' | 'currentPhaseAgeMs'> & Partial<Pick<DispatchItem, 'verifyStep' | 'fixing' | 'waitingReason'>>,
+  i: Pick<DispatchItem, 'state' | 'currentPhase' | 'currentPhaseAgeMs'> & Partial<Pick<DispatchItem, 'verifyStep' | 'fixing' | 'waitingReason' | 'testProgress'>>,
   bareWord: string,
 ): string {
+  const tests = i.testProgress ? ` · ${testProgressText(i.testProgress)}` : '';
   if (i.state === 'verifying' && i.verifyStep !== undefined) {
-    return `Verifying · ${i.verifyStep}`;
+    return `Verifying · ${i.verifyStep}${tests}`;
   }
   if (i.state === 'in-session' && i.fixing !== undefined && i.waitingReason === undefined) {
     return `Working · fixing: ${FIXING_WORD[i.fixing.what]} (${i.fixing.attempt} of ${i.fixing.budget})`;
@@ -449,9 +450,20 @@ export function currentPhaseWord(
     // usually seconds old, and `formatDuration`'s minute floor would read "0m" for every one of them.
     const dur = i.currentPhaseAgeMs !== undefined ? ` · ${stepDurationStamp(i.currentPhaseAgeMs)}` : '';
     const retry = p.retry ? ` (retry ${p.retry.attempt}/${p.retry.cap})` : '';
-    return `${bareWord}: ${p.label}${retry}${dur}`;
+    return `${bareWord}: ${p.label}${retry}${tests}${dur}`;
   }
-  return bareWord;
+  return i.testProgress && (i.state === 'verifying' || i.state === 'merging') ? `${bareWord}${tests}` : bareWord;
+}
+
+/**
+ * A running test suite's progress (bw-awcj, docs/design/progress.md "Test-run progress"): "tests 212/480", or
+ * "tests 212 run" where the runner cannot know the total, then ", 1 failed" once anything has failed -- so a
+ * failure shows while the run is still going. Capped at the total: a `done` past it (a hook failure counted
+ * beside its test) never reads "481/480".
+ */
+export function testProgressText(p: { done: number; failed: number; total?: number }): string {
+  const count = p.total !== undefined ? `${Math.min(p.done, p.total)}/${p.total}` : `${p.done} run`;
+  return `tests ${count}${p.failed > 0 ? `, ${p.failed} failed` : ''}`;
 }
 
 /** `Fixing.what` as the row says it (bw-xncg.5). */
@@ -492,7 +504,7 @@ export function cardLook(
     | 'currentPhase'
     | 'currentPhaseAgeMs'
   > &
-    Partial<Pick<DispatchItem, 'waitingReason' | 'verifyStep' | 'fixing'>>,
+    Partial<Pick<DispatchItem, 'waitingReason' | 'verifyStep' | 'fixing' | 'testProgress'>>,
 ): { icon: string; word: string } {
   if (i.mergedUnverified) {
     return { icon: 'warning', word: 'Merged, unverified' };
