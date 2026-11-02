@@ -463,6 +463,11 @@ export class MergeQueue {
     const dir = text(issue.metadata?.git_worktree_path);
     const branch = text(issue.metadata?.git_branch) || `bead/${issue.id}`;
     if (dir !== '') {
+      // removeWorktree is --force: verify only sees committed work, so a dirty worktree holds files nothing else has (bw-yjdk.1).
+      // Throwing keeps the worktree and branch; finish() labels the closed bead dispatch-cleanup-pending.
+      if (await git.worktreeDirty(dir)) {
+        throw new Error(`${issue.id}: its worktree has uncommitted or untracked changes; kept, not removed`);
+      }
       await git.removeWorktree(dir);
     }
     await git.removeBranch(branch);

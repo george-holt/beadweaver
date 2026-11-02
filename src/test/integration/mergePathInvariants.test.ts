@@ -39,9 +39,7 @@ const REVIEW = ['none', 'approved', 'unapproved'] as const;
 type Row = { moved: (typeof MOVED)[number]; pushed: boolean; dirty: boolean; review: (typeof REVIEW)[number] };
 
 /** Postconditions the queue does not keep yet: [predicate on the row, bead filed, what]. Removed when fixed (the row then fails if it passes). */
-const KNOWN_GAPS: { bead: string; what: string; applies: (r: Row, merged: boolean) => boolean }[] = [
-  { bead: 'bw-zgcu', what: 'a merged bead with a dirty worktree has it force-removed, uncommitted work lost', applies: (r, merged) => r.dirty && merged },
-];
+const KNOWN_GAPS: { bead: string; what: string; applies: (r: Row, merged: boolean) => boolean }[] = [];
 
 const rowName = (r: Row) => `moved=${r.moved} pushed=${r.pushed} dirty=${r.dirty} review=${r.review}`;
 
@@ -187,6 +185,7 @@ suite('Merge path invariants (real git, sealed temp repos)', function () {
         check('merged: merged_commit is the new tip of main, local and origin (steps 2-3)', squash === mainAfter && mainAfter === originMainAfter, `merged_commit ${squash} main ${mainAfter} origin ${originMainAfter}`);
         check('merged: exactly one commit was added on top of the prior main (a squash, step 2)', git(repo, 'rev-list', '--count', `${originMainBefore}..${mainAfter}`) === '1');
         check('merged: the bead is closed (step 3)', done.status === 'closed');
+      if (row.dirty) check('merged with a dirty worktree: the outcome is cleanup-pending and the bead is labeled so', outcome.kind === 'cleanup-pending' && (done.labels ?? []).includes('dispatch-cleanup-pending'));
         check('merged: the branch work is on main', git(repo, 'show', `${mainAfter}:a.txt`) === 'a');
         if (row.moved === 'clean') check('merged: work that landed on main meanwhile is kept', git(repo, 'show', `${mainAfter}:other.txt`) === 'main moved');
         const uncommittedKept = fs.existsSync(path.join(wt, 'scratch.txt'));
