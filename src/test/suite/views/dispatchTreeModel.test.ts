@@ -1,9 +1,12 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
+import type { CapacityAsk } from '../../../dispatch/capacityGate';
 import { StoredEvent } from '../../../dispatch/events';
 import { DispatchPrefs, deriveDispatch, SessionPresence, STATE_PRESENTATION, STATES } from '../../../dispatch/model/dispatch';
 import { PendingActionEntry } from '../../../dispatch/pendingActions';
 import { allBeadNodes, commandCandidates, DEFAULT_ISSUE_FILTER, dependencyNodes, epicBeadNodes, epicBands, FilterableIssue, ISSUE_STATUSES, IssueFilter, issueFilterDescription, isIssueFilterActive, landedNode, matchesIssueFilter, noEpicBeadNodes, parseIssueFilter, PendingView, pickItem, queueNodes, SESSION_PILL_LABEL, statusOfState, waitingOnYouIds, workingNode } from '../../../views/dispatchTreeModel';
-import { activeBeadsNeedsYouCount, activeBeadsNeedsYouRows } from '../../../views/needsYouModel';
+import { activeBeadsNeedsYouCount, activeBeadsNeedsYouRows, CAPACITY_ASK_ROW_ID } from '../../../views/needsYouModel';
 import { cardLook } from '../../../views/dispatchGraphModel';
 import { bead, blocks, LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
@@ -892,5 +895,40 @@ suite('landedNode', () => {
 
   test('the node is omitted when the landed model is empty', () => {
     assert.strictEqual(landedNode(model()), undefined);
+  });
+});
+
+// bw-yjdk.4 AC7: a bead the capacity gate holds, and the ask itself, show in the sidebar; the ask is answered from there.
+suite('dispatchTreeModel: the capacity gate in the sidebar (bw-yjdk.4)', () => {
+  const resetISO = new Date(NOW + 2 * 60 * 60_000).toISOString();
+  const ask: CapacityAsk = { period: 'window', key: `window:${resetISO}`, resetISO, waiting: 2, costUnknown: false, text: 'Starting the next 2 would run out the window ~2h early. Continue / Continue just this one / Hold until reset' };
+
+  test('a bead held by a window: or week: wait reason reads "Held until <period> reset" with the reset time, in Working', () => {
+    for (const period of ['window', 'week'] as const) {
+      const issues = [...syntheticIssues(), bead('bw-h', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_wait_reason: `${period}:${resetISO}` } })];
+      const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+      const row = workingNode(m).children.find((c) => c.id === 'bw-h')!;
+      assert.strictEqual(row.description.split(' · ').slice(0, 2).join(' · '), `Held until ${period} reset · ${resetISO.slice(0, 16).replace('T', ' ')}Z`);
+    }
+  });
+
+  test('the ask is a Needs You row of its own kind, counted with the rest, and carries the three answers in its text', () => {
+    const m = model();
+    const base = activeBeadsNeedsYouRows(m);
+    const rows = activeBeadsNeedsYouRows(m, [], undefined, undefined, ask);
+    assert.strictEqual(rows.length, base.length + 1);
+    const row = rows.find((r) => r.id === CAPACITY_ASK_ROW_ID)!;
+    assert.strictEqual(row.contextValue, 'needsyou.capacity-ask');
+    assert.match(row.tooltip, /Continue \/ Continue just this one \/ Hold until reset/);
+    assert.strictEqual(activeBeadsNeedsYouCount(m, [], undefined, ask), base.length + 1);
+  });
+
+  test('the three answers are sidebar verbs on that row alone (package.json), so it is answered from the sidebar', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../../package.json'), 'utf8'));
+    for (const command of ['beadweaver.capacityAskContinue', 'beadweaver.capacityAskContinueOne', 'beadweaver.capacityAskHold']) {
+      assert.ok(pkg.contributes.commands.some((c: { command: string }) => c.command === command), `${command} is contributed`);
+      const items = pkg.contributes.menus['view/item/context'].filter((x: { command: string }) => x.command === command);
+      assert.ok(items.length >= 1 && items.every((x: { when: string }) => /viewItem == needsyou\.capacity-ask/.test(x.when)), `${command} shows on the ask row only`);
+    }
   });
 });

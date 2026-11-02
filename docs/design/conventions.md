@@ -554,7 +554,24 @@ overlapping bead's tokens prorated by how much of its run lies inside it; per-to
 sampled beads' median tokens is the typical share. Own use during a bead's run cannot be told apart
 and counts toward the bead. `estimateOf(issues, readings)` carries it as `capacity` when given the
 history; `capacityShareText` states it ("a typical bead uses about 4% of a window (based on 5
-beads)"). Nothing reads it yet: bw-hjrn.11 and .13 are its consumers.
+beads)"). The capacity gate (bw-yjdk.4, below) reads it; bw-hjrn.13 is its other consumer.
+
+**The capacity gate: the queue asks before it would run out (bw-yjdk.4).** Before the wait queue starts
+a queued bead, `decideGate` (`src/dispatch/capacityGate.ts`, pure) checks each period's outlook plus
+the bead's typical share: if starting one more would push a period past `100 - reserve` before it
+resets (already past it; used + share over it, with beads started earlier in the same pass counted
+against the older reading; or, with no cost basis, the projection alone over it), the answer is
+**ask**, and the pass starts nothing more. Every bead left in the pass gets the wait reason
+`window:<resetISO>` or `week:<resetISO>` (the week first when both are over) and ONE Needs You row
+asks "Continue / Continue just this one / Hold until reset". No answer means hold. An answer is
+stored in VS Code globalState under `<period>:<resetISO>`, so it lasts only until that period
+resets and then the gate asks again. `Continue just this one` is spent by one start. A running
+bead is never read or touched. Once a period's reset time has passed, its stale reading no longer
+gates, so held beads start by themselves with no answer. A bead slung directly (`Launcher.launch`
+with a free slot) is not gated; only beads that wait in the queue (Sling Epic queues its beads,
+as does a full session cap) pass the gate. Held beads read "Held until <period> reset" in the
+sidebar and panel; the ask is a sidebar row (`needsyou.capacity-ask`) with the three answers as its
+verbs, and counts in the strip, badge and status bar like any Needs You row.
 
 **A plan pool's slot is held until the bead lands (bw-sstr.2).** For eligibility (`poolOccupancy`,
 `eligibility.ts`), a `pool:plan-*` slot is held until the bead holding it is merged or closed, not
@@ -761,7 +778,7 @@ hook as the merge queue). The only thing that starts a `dispatch-queued` bead.
 
 - **Queuing a sling** writes, in order: metadata `dispatch_wait_reason` (`sessions` for the cap, `blocked` for a bead
   slung behind open blockers — see below, `pool:<name>` for a full resource pool (bw-hjrn.4) — same metadata key;
-  a budget window is later work, values `window:<resetISO>`, `week:<resetISO>`), the `dispatch-queued` label, status
+  a bead the capacity gate holds gets `window:<resetISO>` / `week:<resetISO>`, written by the wait queue), the `dispatch-queued` label, status
   `in_progress`, then [the sling record](#launch-and-takeover) as usual. The reason is stamped before the label for
   the same reason as `dispatch_started_at` before `dispatch-running` (bw-aakp): the label never shows with no reason
   to give. No workspace or session exists yet.

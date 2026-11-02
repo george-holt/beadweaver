@@ -21,7 +21,7 @@ import {
 } from '../dispatch/capacityOutlook';
 import { type CapacityWarning, capacityWarning } from './capacityWarning';
 import { batchOpens } from '../dispatch/model/graph';
-import { poolFromWaitReason, poolHolderFromWaitReason } from '../dispatch/conventions';
+import { budgetFromWaitReason, poolFromWaitReason, poolHolderFromWaitReason } from '../dispatch/conventions';
 import { VERB_TABLE, stalledLive, verbOffered } from './beadContext';
 import { ResolvedBead, findBeadMentions, resolveBead } from './beadMentions';
 import { DependencyView, buildDependencyView } from './dependencyViewModel';
@@ -959,6 +959,10 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
         // bw-sstr.2: a plan pool's reason also names the bead holding it until it lands.
         const holder = poolHolderFromWaitReason(i.waitReason);
         return `Queued: waiting for a free unit in pool "${pool}"${holder === undefined ? '' : `, held by ${holder}`}`;
+      }
+      const budget = budgetFromWaitReason(i.waitReason);
+      if (budget !== undefined) {
+        return `Held by the capacity gate: starts by itself when the ${budget.period} resets (${budget.resetISO})`;
       }
       return i.waitReason === undefined || i.waitReason === 'sessions' ? 'Queued: waiting for a session slot' : `Waiting for ${i.waitReason}`;
     }

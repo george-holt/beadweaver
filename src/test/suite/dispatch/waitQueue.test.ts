@@ -2,7 +2,11 @@ import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import { META_SLING } from '../../../dispatch/conventions';
 import { StartQueuedResult } from '../../../dispatch/launcher';
-import { WaitQueue } from '../../../dispatch/waitQueue';
+import { WaitQueue, WaitQueueGate } from '../../../dispatch/waitQueue';
+import type { CapacityReading } from '../../../dispatch/capacity';
+import type { CapacityCost, PeriodCost } from '../../../dispatch/capacityCost';
+import { CapacityAsk, GateAnswer, gateKey } from '../../../dispatch/capacityGate';
+import { WINDOW_DURATION_MS, capacityOutlook } from '../../../dispatch/capacityOutlook';
 
 function bead(id: string, over: Partial<Issue> = {}): Issue {
   return {
@@ -196,5 +200,133 @@ suite('WaitQueue (bw-hjrn.3)', () => {
     const launcher = new FakeLauncher(beads);
     const queue = new WaitQueue({ launcher, maxSessions: () => 5 });
     assert.deepStrictEqual(await queue.process(beads), []);
+  });
+});
+
+const NOW = Date.parse('2026-10-24T12:00:00Z');
+const RESERVE = { windowPercent: 15, weekPercent: 10 };
+const noBasis: PeriodCost = { basisCount: 0, ownUse: 0, ownUseIntervals: 0 };
+
+/** A window `used`% used, half through; a typical bead costs `share` (so 30 + 60 crosses the 85% reserve start). */
+class FakeGate implements WaitQueueGate {
+  answers: Record<string, GateAnswer> = {};
+  asks: CapacityAsk[] = [];
+  holds: { id: string; reason: string }[] = [];
+  spent: string[] = [];
+  cleared = 0;
+  constructor(
+    public used = 30,
+    public share: number | undefined = 60,
+    public now = NOW,
+  ) {}
+  input() {
+    const window = { utilization: this.used, resetsAt: new Date(NOW + WINDOW_DURATION_MS / 2).toISOString() };
+    const reading: CapacityReading = { window, week: undefined, observedAt: new Date(NOW).toISOString(), sessionId: 'probe' };
+    const cost: CapacityCost = { window: this.share === undefined ? noBasis : { ...noBasis, basisCount: 5, typicalShare: this.share }, week: noBasis };
+    return { outlook: capacityOutlook(reading, RESERVE, this.now), cost, now: this.now, answers: this.answers };
+  }
+  async hold(id: string, reason: string) {
+    this.holds.push({ id, reason });
+  }
+  raiseAsk(ask: CapacityAsk) {
+    this.asks.push(ask);
+  }
+  spend(key: string) {
+    this.spent.push(key);
+  }
+  clearAsk() {
+    this.cleared++;
+  }
+}
+const resetISO = new Date(NOW + WINDOW_DURATION_MS / 2).toISOString();
+
+suite('WaitQueue capacity gate (bw-yjdk.4)', () => {
+  const two = () => [queued('bw-a', '2026-01-01T00:00:00Z'), queued('bw-b', '2026-01-02T00:00:00Z')];
+
+  test('AC2: a pass that would go over starts nothing, writes the window: reason on every waiting bead and raises exactly one ask', async () => {
+    const beads = two();
+    const launcher = new FakeLauncher(beads);
+    const gate = new FakeGate();
+    const queue = new WaitQueue({ launcher, maxSessions: () => 5, gate });
+    const outcomes = await queue.process(beads);
+    assert.deepStrictEqual(launcher.started, []);
+    assert.strictEqual(gate.asks.length, 1, 'one ask for the pass, not one per bead');
+    assert.match(gate.asks[0].text, /Starting the next 2 would run out the window/);
+    assert.deepStrictEqual(gate.holds, [
+      { id: 'bw-a', reason: `window:${resetISO}` },
+      { id: 'bw-b', reason: `window:${resetISO}` },
+    ]);
+    assert.deepStrictEqual(
+      outcomes.map((o) => o.kind),
+      ['asked', 'held', 'held'],
+    );
+  });
+
+  test('AC2: Continue resumes the pass; with no answer the beads stay queued (still held on the next pass, no second ask for the same key is needed)', async () => {
+    const beads = two();
+    const launcher = new FakeLauncher(beads);
+    const gate = new FakeGate();
+    const queue = new WaitQueue({ launcher, maxSessions: () => 5, gate });
+    await queue.process(beads);
+    assert.deepStrictEqual(launcher.started, [], 'no answer: nothing starts');
+    gate.answers[gate.asks[0].key] = { choice: 'continue' };
+    const outcomes = await queue.process(beads);
+    assert.deepStrictEqual(outcomes, [{ kind: 'started', id: 'bw-a' }, { kind: 'started', id: 'bw-b' }]);
+    assert.ok(gate.cleared > 0, 'the ask is withdrawn once the pass has nothing to ask');
+  });
+
+  test('Continue just this one starts one bead and spends the answer; Hold keeps both queued', async () => {
+    const one = two();
+    const gate = new FakeGate(30, 30);
+    gate.answers[gateKey('window', Date.parse(resetISO))] = { choice: 'continue-one' };
+    const launcher = new FakeLauncher(one);
+    const outcomes = await new WaitQueue({ launcher, maxSessions: () => 5, gate }).process(one);
+    // 30 + 30 = 60 fits, so no answer is needed for the first; the second (30 + 60 = 90) crosses and uses the answer.
+    assert.deepStrictEqual(outcomes.map((o) => o.kind), ['started', 'started']);
+    assert.deepStrictEqual(gate.spent, [gateKey('window', Date.parse(resetISO))]);
+
+    const held = two();
+    const holdGate = new FakeGate();
+    holdGate.answers[gateKey('window', Date.parse(resetISO))] = { choice: 'hold' };
+    const heldLauncher = new FakeLauncher(held);
+    await new WaitQueue({ launcher: heldLauncher, maxSessions: () => 5, gate: holdGate }).process(held);
+    assert.deepStrictEqual(heldLauncher.started, []);
+    assert.strictEqual(holdGate.asks.length, 0, 'an explicit Hold does not ask again');
+  });
+
+  test('AC3: after the reset time, held beads start with no answer', async () => {
+    const beads = [queued('bw-a', '2026-01-01T00:00:00Z', { metadata: { dispatch_wait_reason: `window:${resetISO}`, [META_SLING]: '2026-01-01T00:00:00Z' } })];
+    const launcher = new FakeLauncher(beads);
+    const gate = new FakeGate(90, 60, Date.parse(resetISO) + 1000); // the reading is from before the reset; its period has now reset
+    const outcomes = await new WaitQueue({ launcher, maxSessions: () => 5, gate }).process(beads);
+    assert.deepStrictEqual(outcomes, [{ kind: 'started', id: 'bw-a' }]);
+    assert.strictEqual(gate.asks.length, 0);
+  });
+
+  test('AC4: a running bead is never stopped or touched by the gate', async () => {
+    const beads = [running('bw-r'), queued('bw-a', '2026-01-01T00:00:00Z')];
+    const launcher = new FakeLauncher(beads);
+    const gate = new FakeGate(95, 60); // already over
+    const outcomes = await new WaitQueue({ launcher, maxSessions: () => 5, gate }).process(beads);
+    assert.deepStrictEqual(launcher.started, []);
+    assert.ok(!gate.holds.some((h) => h.id === 'bw-r'), 'no wait reason is written on the running bead');
+    assert.ok(outcomes.every((o) => o.id !== 'bw-r'));
+    assert.deepStrictEqual(beads[0].labels, ['dispatch-running'], 'its labels are untouched');
+  });
+
+  test('a bead already carrying the wait reason is not rewritten on every pass', async () => {
+    const beads = [queued('bw-a', '2026-01-01T00:00:00Z', { metadata: { dispatch_wait_reason: `window:${resetISO}`, [META_SLING]: '2026-01-01T00:00:00Z' } })];
+    const gate = new FakeGate();
+    await new WaitQueue({ launcher: new FakeLauncher(beads), maxSessions: () => 5, gate }).process(beads);
+    assert.deepStrictEqual(gate.holds, []);
+  });
+
+  test('no capacity reading: the gate has nothing to go on and the bead starts', async () => {
+    const beads = two();
+    const launcher = new FakeLauncher(beads);
+    const gate = new FakeGate();
+    gate.input = () => undefined as never;
+    const outcomes = await new WaitQueue({ launcher, maxSessions: () => 5, gate }).process(beads);
+    assert.deepStrictEqual(outcomes.map((o) => o.kind), ['started', 'started']);
   });
 });

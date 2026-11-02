@@ -89,6 +89,10 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   // The guard-friction row's verbs (bw-vzgs.8): a Needs you row that is not a bead, so it has no panel row.
   { kind: 'showGuardFrictionReport', command: 'beadweaver.showGuardFrictionReport', withId: false, surfaces: ['sidebar'], states: ['guard-friction'] },
   { kind: 'fileGuardFrictionBeads', command: 'beadweaver.fileGuardFrictionBeads', withId: false, surfaces: ['sidebar'], states: ['guard-friction'] },
+  // The wait queue's capacity ask (bw-yjdk.4): a Needs you row that is not a bead; its three answers.
+  { kind: 'capacityAskContinue', command: 'beadweaver.capacityAskContinue', withId: false, surfaces: ['sidebar'], states: ['capacity-ask'] },
+  { kind: 'capacityAskContinueOne', command: 'beadweaver.capacityAskContinueOne', withId: false, surfaces: ['sidebar'], states: ['capacity-ask'] },
+  { kind: 'capacityAskHold', command: 'beadweaver.capacityAskHold', withId: false, surfaces: ['sidebar'], states: ['capacity-ask'] },
 
   // Closed by bw-eazq.3: the panel's own bead-row context menu (webview/context, BEAD_MENU's new `6_manage`
   // group) now offers Close Issue…, Undefer Issue and Delete Bead… on every webview, and New Child Bead… on
@@ -130,6 +134,9 @@ export const PARITY_ALLOW_LIST: readonly ParityAllowance[] = [
   { command: 'beadweaver.focusEpic', reason: 'equivalent capability reachable in the panel via the epic row click / Spotlight epic, not this command' },
   { command: 'beadweaver.showGuardFrictionReport', reason: 'sidebar-only: acts on the guard-friction Needs you row, which is not a bead and has no panel row; the command palette reaches it regardless' },
   { command: 'beadweaver.fileGuardFrictionBeads', reason: 'sidebar-only: acts on the guard-friction Needs you row, which is not a bead and has no panel row; the command palette reaches it regardless' },
+  { command: 'beadweaver.capacityAskContinue', reason: 'sidebar-only: answers the wait queue\'s capacity ask, a Needs you row that is not a bead and has no panel row; the command palette reaches it regardless' },
+  { command: 'beadweaver.capacityAskContinueOne', reason: 'sidebar-only: answers the wait queue\'s capacity ask, a Needs you row that is not a bead and has no panel row; the command palette reaches it regardless' },
+  { command: 'beadweaver.capacityAskHold', reason: 'sidebar-only: answers the wait queue\'s capacity ask, a Needs you row that is not a bead and has no panel row; the command palette reaches it regardless' },
   { command: 'beadweaver.dismissRunawayBead', reason: 'sidebar-only: it dismisses a Needs You row (over-spend / no-commit), an alert on top of the in-session state, which the panel menu keys on and has no row for' },
   { command: 'beadweaver.retryCleanup', reason: 'sidebar-only: it only runs early a cleanup the reconciler already retries on its own, from the Done row of a closed bead, so the panel loses no capability without it' },
   { command: 'beadweaver.revertBead', reason: 'sidebar-only: it acts on a closed bead, and the Dispatch panel shows no row for one; the Done rows and the command palette reach it' },

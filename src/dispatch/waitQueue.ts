@@ -12,8 +12,9 @@
 import { Issue } from '../backend/types';
 import { checkEligibility } from './eligibility';
 import { effectiveBlockers } from './epicSling';
-import { decodeSling, isHeld, LABEL_QUEUED, LABEL_RETRYING, LABEL_RUNNING, META_SLING } from './conventions';
+import { decodeSling, isHeld, LABEL_QUEUED, LABEL_RETRYING, LABEL_RUNNING, META_DISPATCH_WAIT_REASON, META_SLING, waitReasonBudget } from './conventions';
 import { StartQueuedResult } from './launcher';
+import { CapacityAsk, decideGate, GateInput } from './capacityGate';
 
 export interface WaitQueueLauncher {
   startQueued(id: string): Promise<StartQueuedResult>;
@@ -30,13 +31,32 @@ export interface WaitQueueDeps {
   liveSessions?: () => ReadonlySet<string>;
   /** Called with a line for each bead the pass started or skipped. */
   report?(message: string): void;
+  /** The capacity gate (bw-yjdk.4). Absent: no gating. */
+  gate?: WaitQueueGate;
+}
+
+/** What the wait queue needs to gate on capacity; extension.ts supplies the reading, cost and persisted answers. */
+export interface WaitQueueGate {
+  /** Read fresh each pass; undefined (no reading yet) means nothing to gate on. */
+  input(issues: readonly Issue[]): Pick<GateInput, 'outlook' | 'cost' | 'now' | 'answers'> | undefined;
+  /** Record the wait reason on a bead the gate holds (`window:<resetISO>` / `week:<resetISO>`). */
+  hold(id: string, reason: string): Promise<void>;
+  /** The pass would go over and nobody has answered: raise exactly one ask (replaces any earlier one for the same key). */
+  raiseAsk(ask: CapacityAsk): void;
+  /** A `continue-one` answer's one start was taken. */
+  spend(key: string): void;
+  /** The pass found nothing to ask about: withdraw any ask still showing. */
+  clearAsk(): void;
 }
 
 export type WaitQueueOutcome =
   | { kind: 'started'; id: string }
   | { kind: 'ineligible'; id: string; reason: string }
   | { kind: 'still-queued'; id: string; reason: string }
-  | { kind: 'error'; id: string; message: string };
+  | { kind: 'error'; id: string; message: string }
+  /** The capacity gate kept it queued (bw-yjdk.4): `reason` is the `window:`/`week:` wait reason it now carries. */
+  | { kind: 'held'; id: string; reason: string }
+  | { kind: 'asked'; id: string; question: string };
 
 function usesSlot(b: Issue): boolean {
   return (b.labels ?? []).some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING);
@@ -98,6 +118,12 @@ export class WaitQueue {
       .filter((i) => i.status !== 'closed' && (i.labels ?? []).includes(LABEL_QUEUED) && !isHeld(i))
       .sort(byOldestSling);
     const outcomes: WaitQueueOutcome[] = [];
+    const gate = this.deps.gate;
+    // Beads this pass could start: unblocked, so the ask's "next N" counts what would really run.
+    const waiting = queued.filter((i) => effectiveBlockers(i, issues).length === 0).length;
+    let startedThisPass = 0;
+    let holdReason: string | undefined;
+    let asked = false;
     for (const issue of queued) {
       if (running >= max) {
         break;
@@ -116,6 +142,36 @@ export class WaitQueue {
         outcomes.push({ kind: 'ineligible', id: issue.id, reason });
         continue;
       }
+      // bw-yjdk.4: would starting it push a period past its reserve before it resets? Only a bead not yet started is
+      // ever gated; a running bead is never read here (the loop above counts it and moves on).
+      let spend: string | undefined;
+      const gateInput = gate?.input(issues);
+      if (gate && gateInput) {
+        const decision =
+          holdReason !== undefined
+            ? ({ kind: 'hold', reason: holdReason } as const)
+            : decideGate({ ...gateInput, waiting: waiting - startedThisPass, startedThisPass });
+        if (decision.kind !== 'start') {
+          let reason: string;
+          if (decision.kind === 'ask') {
+            reason = waitReasonBudget(decision.ask.period, decision.ask.resetISO);
+            gate.raiseAsk(decision.ask);
+            asked = true;
+            outcomes.push({ kind: 'asked', id: issue.id, question: decision.ask.text });
+          } else {
+            reason = decision.reason;
+          }
+          // The first held bead settles it for the rest of the pass: nothing more starts until the ask is answered
+          // or the period resets, and every bead left says why it waits.
+          holdReason = reason;
+          if (issue.metadata?.[META_DISPATCH_WAIT_REASON] !== reason) {
+            await gate.hold(issue.id, reason);
+          }
+          outcomes.push({ kind: 'held', id: issue.id, reason });
+          continue;
+        }
+        spend = decision.spend;
+      }
       let outcome: WaitQueueOutcome;
       try {
         const r = await this.deps.launcher.startQueued(issue.id);
@@ -125,8 +181,15 @@ export class WaitQueue {
       }
       if (outcome.kind === 'started') {
         running++;
+        startedThisPass++;
+        if (spend !== undefined) {
+          gate?.spend(spend);
+        }
       }
       outcomes.push(outcome);
+    }
+    if (gate && !asked) {
+      gate.clearAsk();
     }
     for (const o of outcomes) {
       this.deps.report?.(describe(o));
@@ -145,5 +208,9 @@ function describe(o: WaitQueueOutcome): string {
       return `${o.id}: still queued: ${o.reason}`;
     case 'error':
       return `Wait queue: ${o.id} failed: ${o.message}`;
+    case 'held':
+      return `${o.id}: held by the capacity gate (${o.reason}); starts by itself after the reset.`;
+    case 'asked':
+      return `Wait queue asks: ${o.question}`;
   }
 }

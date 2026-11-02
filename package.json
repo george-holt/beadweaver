@@ -188,6 +188,21 @@
         "icon": "$(new-file)"
       },
       {
+        "command": "beadweaver.capacityAskContinue",
+        "title": "Beadweaver: Queue — Continue",
+        "icon": "$(play)"
+      },
+      {
+        "command": "beadweaver.capacityAskContinueOne",
+        "title": "Beadweaver: Queue — Continue Just This One",
+        "icon": "$(debug-step-over)"
+      },
+      {
+        "command": "beadweaver.capacityAskHold",
+        "title": "Beadweaver: Queue — Hold Until Reset",
+        "icon": "$(debug-pause)"
+      },
+      {
         "command": "beadweaver.confirmAlreadyMergedBead",
         "title": "Beadweaver: Confirm Already Merged…",
         "icon": "$(git-merge)"
@@ -1249,6 +1264,36 @@
           "command": "beadweaver.fileGuardFrictionBeads",
           "when": "view == beadweaver.activeBeads && viewItem == needsyou.guard-friction",
           "group": "2_act@2"
+        },
+        {
+          "command": "beadweaver.capacityAskContinue",
+          "when": "view == beadweaver.activeBeads && viewItem == needsyou.capacity-ask",
+          "group": "inline@1"
+        },
+        {
+          "command": "beadweaver.capacityAskContinueOne",
+          "when": "view == beadweaver.activeBeads && viewItem == needsyou.capacity-ask",
+          "group": "inline@2"
+        },
+        {
+          "command": "beadweaver.capacityAskHold",
+          "when": "view == beadweaver.activeBeads && viewItem == needsyou.capacity-ask",
+          "group": "inline@3"
+        },
+        {
+          "command": "beadweaver.capacityAskContinue",
+          "when": "view == beadweaver.activeBeads && viewItem == needsyou.capacity-ask",
+          "group": "2_act@1"
+        },
+        {
+          "command": "beadweaver.capacityAskContinueOne",
+          "when": "view == beadweaver.activeBeads && viewItem == needsyou.capacity-ask",
+          "group": "2_act@2"
+        },
+        {
+          "command": "beadweaver.capacityAskHold",
+          "when": "view == beadweaver.activeBeads && viewItem == needsyou.capacity-ask",
+          "group": "2_act@3"
         },
         {
           "command": "beadweaver.resolveLabelConflict",

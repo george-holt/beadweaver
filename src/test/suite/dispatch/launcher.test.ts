@@ -1942,6 +1942,18 @@ suite('Launcher: billing_mode (bw-stxq.1 AC3)', () => {
   });
 });
 
+suite('Launcher: a bead slung directly is not gated by capacity (bw-yjdk.4 AC5)', () => {
+  test('with a free slot it starts running at once: no window:/week: wait reason, nothing queued, whatever the capacity reading says', async () => {
+    // The capacity gate lives in the wait queue (waitQueue.ts) only; the launcher takes no capacity input but the billing mode.
+    const { backend, launcher } = setup([bead('bw-a')]);
+    assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
+    const b = backend.beads[0];
+    assert.ok((b.labels ?? []).includes('dispatch-running'));
+    assert.ok(!(b.labels ?? []).includes('dispatch-queued'));
+    assert.strictEqual(b.metadata?.dispatch_wait_reason, undefined);
+  });
+});
+
 suite('Launcher: bead branch checked out in the main checkout (bw-axzc.3)', () => {
   const checkedOut = () => new BranchCheckedOutError('bead/bw-a', 'Z:/repo');
 

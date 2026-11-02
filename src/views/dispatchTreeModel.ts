@@ -29,6 +29,7 @@ import {
   visibleGroupsOf,
 } from '../dispatch/model/dispatch';
 import { currentPhaseWord, formatDuration } from './dispatchGraphModel';
+import { budgetFromWaitReason } from '../dispatch/conventions';
 import { PendingActionEntry, pendingLabel } from '../dispatch/pendingActions';
 import { DEFAULT_LANDED_WINDOW_MS, LandedBead } from '../dispatch/model/landed';
 
@@ -135,6 +136,11 @@ function stateContextValue(i: DispatchItem): string {
  * (bw-ajwn.3) always close out before a bead ever becomes `dispatch-queued`, so `currentPhase` is never set for
  * one. Every other state's bare word is unchanged. */
 function queueAwareWord(i: DispatchItem, p: { word: string }): string {
+  // bw-yjdk.4: held by the capacity gate (`window:`/`week:` wait reason): say so, with when it starts again.
+  const budget = i.state === 'queued' ? budgetFromWaitReason(i.waitReason) : undefined;
+  if (budget) {
+    return `Held until ${budget.period} reset · ${budget.resetISO.slice(0, 16).replace('T', ' ')}Z`;
+  }
   return i.state === 'queued' && i.queuedAgeMs !== undefined ? `${p.word} · ${formatDuration(i.queuedAgeMs)}` : p.word;
 }
 

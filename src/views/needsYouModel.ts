@@ -14,6 +14,7 @@ import { PendingAsk, toInteraction } from '../dispatch/permissionBroker';
 import { BeadNode, Icon, PendingView } from './dispatchTreeModel';
 import { DEFAULT_CAPACITY_RESERVE, WINDOW_DURATION_MS, capacityOutlook, projectedUtilization } from '../dispatch/capacityOutlook';
 import { capacityWarning } from './capacityWarning';
+import type { CapacityAsk } from '../dispatch/capacityGate';
 
 // The low-fuel row (bw-hjrn.9) the status bar, the panel and the strip all show; its own module so the webview can bundle it.
 export type { CapacityWarning } from './capacityWarning';
@@ -335,6 +336,26 @@ export function guardFrictionNode(alert: GuardFrictionAlert): NeedsYouChild {
   };
 }
 
+/** The capacity ask's row id: not a bead id (`viewItem == needsyou.capacity-ask` carries its three verbs, bw-yjdk.4). */
+export const CAPACITY_ASK_ROW_ID = 'capacity-ask';
+
+/**
+ * The wait queue's capacity ask (bw-yjdk.4) as a Needs You row: one row, not a bead, while the queue is paused on
+ * "this would run the period out". Continue / Continue just this one / Hold until reset are its sidebar verbs, so
+ * it can be answered from the sidebar alone (bw-eazq parity); no answer means the queued beads stay held.
+ */
+export function capacityAskNode(ask: CapacityAsk): NeedsYouChild {
+  return {
+    id: CAPACITY_ASK_ROW_ID,
+    label: `Queue paused: ${ask.period} would run out`,
+    description: `${ask.waiting} waiting`,
+    tooltip: `${ask.text}\nNo answer holds the queued beads until the ${ask.period} resets (${ask.resetISO}); a running bead is never stopped.`,
+    contextValue: 'needsyou.capacity-ask',
+    icon: 'dashboard',
+    color: 'charts.orange',
+  };
+}
+
 /** The Needs You kinds that are heuristics (bw-hbeg): their beads stay in Working, flagged on the row, so they never name a Needs You row. */
 export const WORKING_HEURISTIC_KINDS: readonly NeedsYouKind[] = ['stalled', 'no-commit', 'queue-stale', 'stale'];
 
@@ -358,6 +379,7 @@ export function activeBeadsNeedsYouRows(
   asks: readonly PendingAsk[] = [],
   pending?: PendingView,
   friction?: GuardFrictionAlert,
+  capacityAsk?: CapacityAsk,
 ): (NeedsYouChild | AskNode)[] {
   const kinds = new Map<string, NeedsYouKind[]>();
   for (const e of model.needsYou) {
@@ -371,15 +393,15 @@ export function activeBeadsNeedsYouRows(
       const kind = rowKindOf(kinds.get(i.id) ?? []);
       return kind === undefined ? [] : [childNode({ id: i.id, kind }, i, pending, true)];
     });
-  return [...asks.map(askNode), ...beads, ...(friction ? [guardFrictionNode(friction)] : [])];
+  return [...asks.map(askNode), ...(capacityAsk ? [capacityAskNode(capacityAsk)] : []), ...beads, ...(friction ? [guardFrictionNode(friction)] : [])];
 }
 
 /**
  * THE "need you" count (bw-hfze.3): exactly the rows under the sidebar's Needs You group. The status bar, the activity-bar
  * badge, the strip's text and the group's label all show this one number, so they cannot disagree.
  */
-export const activeBeadsNeedsYouCount = (model: DispatchModel, asks: readonly PendingAsk[] = [], friction?: GuardFrictionAlert): number =>
-  activeBeadsNeedsYouRows(model, asks, undefined, friction).length;
+export const activeBeadsNeedsYouCount = (model: DispatchModel, asks: readonly PendingAsk[] = [], friction?: GuardFrictionAlert, capacityAsk?: CapacityAsk): number =>
+  activeBeadsNeedsYouRows(model, asks, undefined, friction, capacityAsk).length;
 
 export interface StatusBarState {
   text: string;

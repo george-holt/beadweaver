@@ -6,7 +6,8 @@ import { DispatchStore } from '../dispatch/store';
 import { ActiveBeadsGroupNode, BeadNode, CLOSED_ROW_KIND, DependencyGroupNode, dependencyNodes, DEFAULT_ISSUE_FILTER, doneNode, EpicBand, EpicNode, epicBands, epicBeadNodes, ISSUE_STATUS_LABEL, ISSUE_STATUSES, ISSUE_TYPES, IssueFilter, issueFilterDescription, isIssueFilterActive, LandedNode, noEpicBeadNodes, parseIssueFilter, PendingView, workingNode } from './dispatchTreeModel';
 import { messageFor } from './backendMessages';
 import { PendingAsk } from '../dispatch/permissionBroker';
-import { activeBeadsNeedsYouRows, AskNode, GUARD_FRICTION_ROW_ID, NeedsYouChild } from './needsYouModel';
+import { activeBeadsNeedsYouRows, AskNode, CAPACITY_ASK_ROW_ID, GUARD_FRICTION_ROW_ID, NeedsYouChild } from './needsYouModel';
+import type { CapacityAsk } from '../dispatch/capacityGate';
 import type { GuardFrictionAlert } from '../metrics/guardFriction';
 import type { DispatchModel } from '../dispatch/model/dispatch';
 import { menuFactsOf, treeMenuSuffix } from './beadContext';
@@ -19,7 +20,7 @@ export const EPICS_VIEW_ID = 'beadweaver.epics';
  * guard-friction row is not a bead and keeps its bare kind.
  */
 export function rowContextValue(model: DispatchModel | undefined, node: { id: string; contextValue: string }, asking: ReadonlySet<string>, epic = false): string {
-  if (node.id === GUARD_FRICTION_ROW_ID) {
+  if (node.id === GUARD_FRICTION_ROW_ID || node.id === CAPACITY_ASK_ROW_ID) {
     return node.contextValue;
   }
   const item = epic ? undefined : model?.items.find((i) => i.id === node.id);
@@ -316,6 +317,8 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     private readonly friction?: () => GuardFrictionAlert | undefined,
     /** `beadweaver.trees.dependencyExpansion`, read at each render (a settings change refreshes the store). */
     private readonly showDependencies: () => boolean = readDependencyExpansion,
+    /** The wait queue's capacity ask, when one is pending (bw-yjdk.4); its caller fires the store's change when it moves. */
+    private readonly capacityAsk?: () => CapacityAsk | undefined,
   ) {
     const unsubscribe = asks?.onDidChange(() => this.changed.fire());
     const sub = store.onDidChange(() => this.changed.fire());
@@ -380,7 +383,7 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     }
     // bw-kbyk: each group always shows, an empty one as '<Label> (0)', so the rows below it don't jump as beads move.
     // A pending ask can make Needs You non-empty even when no bead is in it, so its count is the rows under it.
-    const rows = activeBeadsNeedsYouRows(model, this.asks?.pending(), this.pending, this.friction?.());
+    const rows = activeBeadsNeedsYouRows(model, this.asks?.pending(), this.pending, this.friction?.(), this.capacityAsk?.());
     const needsYou: NeedsYouGroupNode = { kind: 'needsYouGroup', id: 'active.needsYou', label: `${ACTIVE_BEADS_GROUP_LABEL.needsYou} (${rows.length})`, children: rows };
     const working = workingNode(model, this.pending, true);
     const groups: ActiveBeadsGroup[] = [{ ...working, label: `${ACTIVE_BEADS_GROUP_LABEL.working} (${working.children.length})` }, needsYou, doneNode(model, this.pending)];
@@ -475,5 +478,5 @@ export function revertBeadHandler(deps: {
   };
 }
 
-export const activeBeadsTree = (store: DispatchStore, asks?: AskSource, pending?: PendingSource, friction?: () => GuardFrictionAlert | undefined, showDependencies?: () => boolean) =>
-  new ActiveBeadsTreeProvider(store, asks, pending, friction, showDependencies);
+export const activeBeadsTree = (store: DispatchStore, asks?: AskSource, pending?: PendingSource, friction?: () => GuardFrictionAlert | undefined, showDependencies?: () => boolean, capacityAsk?: () => CapacityAsk | undefined) =>
+  new ActiveBeadsTreeProvider(store, asks, pending, friction, showDependencies, capacityAsk);

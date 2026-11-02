@@ -8,6 +8,7 @@ import { PostGate } from './postGate';
 import { AskSource } from './dispatchTrees';
 import { activeBeadsNeedsYouCount } from './needsYouModel';
 import type { GuardFrictionAlert } from '../metrics/guardFriction';
+import type { CapacityAsk } from '../dispatch/capacityGate';
 
 export const DISPATCH_STRIP_VIEW_ID = 'beadweaver.dispatchStrip';
 
@@ -18,6 +19,8 @@ export interface DispatchStripDeps {
   /** Pending asks and the guard-friction alert, so the strip's "need you" is the sidebar group's count (bw-hfze.3). */
   asks?: AskSource;
   friction?: () => GuardFrictionAlert | undefined;
+  /** The wait queue's capacity ask (bw-yjdk.4): one Needs You row, so it counts here too. */
+  capacityAsk?: () => CapacityAsk | undefined;
 }
 
 /** The mini dispatch bar at the top of the Beadweaver container (handoff surface 2.1). */
@@ -68,7 +71,7 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
     const { model, error } = this.deps.store;
     // Only a change is posted, and a failed read keeps the last good counts on the page, marked stale (bw-mysd.2).
     const message = this.gate.next(
-      model ? { type: 'strip', view: buildStripView(model, Date.now(), activeBeadsNeedsYouCount(model, this.deps.asks?.pending() ?? [], this.deps.friction?.())) } : undefined,
+      model ? { type: 'strip', view: buildStripView(model, Date.now(), activeBeadsNeedsYouCount(model, this.deps.asks?.pending() ?? [], this.deps.friction?.(), this.deps.capacityAsk?.())) } : undefined,
       error,
       messageFor,
       (text) => ({ type: 'message', text }),

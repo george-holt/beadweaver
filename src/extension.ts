@@ -22,6 +22,10 @@ import { CapacityStore, liveCapacitySource, makeCapacityQueryOpener } from './di
 import { classifyBilling, hasApiKeyHelper } from './dispatch/billingMode';
 import { CAPACITY_HISTORY_FILE, CapacityHistory, capacityHistoryFor, nodeCapacityHistoryFile } from './dispatch/capacityHistory';
 import { capacitySourceFromEnv } from './dispatch/demoCapacity';
+import { CapacityAsk, GateAnswer, GateChoice } from './dispatch/capacityGate';
+import { beadRunsOf, capacityCostOf } from './dispatch/capacityCost';
+import { capacityOutlook, DEFAULT_CAPACITY_RESERVE } from './dispatch/capacityOutlook';
+import { META_DISPATCH_WAIT_REASON } from './dispatch/conventions';
 import { resolveClaudeExecutable } from './dispatch/claudeExecutable';
 import { readToolVersionGap, ToolGapNotifier, ToolVersionGap } from './dispatch/toolVersion';
 import { LocalMainBehind, readLocalMainBehind } from './dispatch/localMainBehind';
@@ -1147,6 +1151,22 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const cityAskTimer = setInterval(() => void pollCityAsks(), CITY_ASK_POLL_MS);
   context.subscriptions.push({ dispose: () => clearInterval(cityAskTimer) });
   void pollCityAsks();
+  // The capacity gate's answers (bw-yjdk.4), per period and reset time in globalState; those whose period has reset are dropped on read.
+  const CAPACITY_GATE_ANSWERS_KEY = 'beadweaver.capacityGateAnswers';
+  const capacityGateAnswers = (now: number): Record<string, GateAnswer> =>
+    Object.fromEntries(
+      Object.entries(context.globalState.get<Record<string, GateAnswer>>(CAPACITY_GATE_ANSWERS_KEY, {})).filter(([key]) => Date.parse(key.slice(key.indexOf(':') + 1)) > now),
+    );
+  let capacityAsk: CapacityAsk | undefined;
+  const answerCapacityAsk = async (choice: GateChoice) => {
+    if (!capacityAsk) {
+      return;
+    }
+    await context.globalState.update(CAPACITY_GATE_ANSWERS_KEY, { ...capacityGateAnswers(Date.now()), [capacityAsk.key]: { choice } });
+    capacityAsk = undefined;
+    source.notify();
+    void checkMerges();
+  };
   // The wait queue (waitQueue.ts, bw-hjrn.3): starts the oldest dispatch-queued bead once a session slot frees.
   // Resolved per call like the merge queue's git, since the workspace folder can change after activation.
   const waitQueue = new WaitQueue({
@@ -1155,6 +1175,42 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     // bw-eptd.2: a session kept alive after its handoff (idle, or waiting on the human) still holds its slot.
     liveSessions: () => new Set(terminals.terminalSessions()),
     report: (m) => output.info(m),
+    // bw-yjdk.4: ask before a queued start would run a period out; an answer lasts until that period resets.
+    gate: {
+      input: (issues) => {
+        const reading = capacityStore.latest();
+        if (!reading) {
+          return undefined;
+        }
+        const now = Date.now();
+        const readings = capacityHistory?.readings();
+        return {
+          outlook: capacityOutlook(reading, prefs().capacityReserve ?? DEFAULT_CAPACITY_RESERVE, now),
+          ...(readings ? { cost: capacityCostOf(readings, beadRunsOf(issues)) } : {}),
+          now,
+          answers: capacityGateAnswers(now),
+        };
+      },
+      hold: (id, reason) => requireRealBackend().setMetadata(id, META_DISPATCH_WAIT_REASON, reason),
+      raiseAsk: (ask) => {
+        if (capacityAsk?.key !== ask.key || capacityAsk.waiting !== ask.waiting) {
+          capacityAsk = ask;
+          source.notify();
+        }
+      },
+      spend: (key) => {
+        const all = capacityGateAnswers(Date.now());
+        if (all[key]) {
+          void context.globalState.update(CAPACITY_GATE_ANSWERS_KEY, { ...all, [key]: { ...all[key], spent: true } });
+        }
+      },
+      clearAsk: () => {
+        if (capacityAsk) {
+          capacityAsk = undefined;
+          source.notify();
+        }
+      },
+    },
   });
   const sessionOutputs = new SessionOutputViews();
   // Fresh reads and writes, resolved per call: the workspace folder can change after activation.
@@ -1561,7 +1617,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
   };
   checkCollisions();
-  const activeBeadsProvider = activeBeadsTree(store, cityAsks, pendingActions, () => guardFrictionAlert);
+  const activeBeadsProvider = activeBeadsTree(store, cityAsks, pendingActions, () => guardFrictionAlert, undefined, () => capacityAsk);
   const activeBeadsView = vscode.window.createTreeView(ACTIVE_BEADS_VIEW_ID, { treeDataProvider: activeBeadsProvider });
   const viewsView = vscode.window.createTreeView(VIEWS_VIEW_ID, { treeDataProvider: new ViewsTreeProvider() });
   const epicsProvider = epicsTree(store, pendingActions, context.workspaceState, cityAsks);
@@ -1668,7 +1724,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       viewState: memento<PlanningPanelState>(PLANNING_STATE_KEY),
       reveal,
     });
-  const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri, asks: cityAsks, friction: () => guardFrictionAlert });
+  const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri, asks: cityAsks, friction: () => guardFrictionAlert, capacityAsk: () => capacityAsk });
   void store.refresh();
   let watching = watchBeads(source);
   // The workspace folders or `beadweaver.repository.path` changed: every surface now reads another `.beads`.
@@ -1691,6 +1747,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       store,
       asks: cityAsks,
       friction: () => guardFrictionAlert,
+      capacityAsk: () => capacityAsk,
       setBadge: (badge) => (activeBeadsView.badge = badge),
       notifyOn: () => vscode.workspace.getConfiguration('beadweaver').get('notifications.notifyOn'),
       // A session waiting on the human (bw-eptd.2) offers Show session on its notification.
@@ -1834,6 +1891,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void vscode.window.showInformationMessage('Snapshot reads enabled (export.auto on, 1 s interval); .beads/config.yaml changed.');
     }),
     vscode.commands.registerCommand('beadweaver.refreshIssues', () => void source.refresh()),
+    // The wait queue's capacity ask (bw-yjdk.4): answered from the Needs You row.
+    vscode.commands.registerCommand('beadweaver.capacityAskContinue', () => answerCapacityAsk('continue')),
+    vscode.commands.registerCommand('beadweaver.capacityAskContinueOne', () => answerCapacityAsk('continue-one')),
+    vscode.commands.registerCommand('beadweaver.capacityAskHold', () => answerCapacityAsk('hold')),
     // The guard-friction row's verbs (bw-vzgs.8).
     vscode.commands.registerCommand('beadweaver.showGuardFrictionReport', async () => {
       const run = readLastRun(beadweaverHome());

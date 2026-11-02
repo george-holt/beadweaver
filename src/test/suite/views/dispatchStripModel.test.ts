@@ -8,6 +8,7 @@ import { buildDispatchView } from '../../../views/dispatchPanelModel';
 import { allBeadNodes } from '../../../views/dispatchTreeModel';
 import { buildStripView } from '../../../views/dispatchStripModel';
 import { activeBeadsNeedsYouCount } from '../../../views/needsYouModel';
+import type { CapacityAsk } from '../../../dispatch/capacityGate';
 import { LIVE_SESSIONS, NOW, syntheticIssues } from '../dispatch/model/fixture';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
@@ -200,5 +201,17 @@ suite('the sidebar strip: none of the old six bar labels remain (bw-reme.4)', ()
         assert.ok(!quoted.test(text), `${path.relative(process.cwd(), file)} still has the label "${label}"`);
       }
     }
+  });
+});
+
+suite('buildStripView: the capacity ask counts in "need you" (bw-yjdk.4 AC7)', () => {
+  const resetISO = new Date(NOW + 2 * 60 * 60_000).toISOString();
+  const ask: CapacityAsk = { period: 'week', key: `week:${resetISO}`, resetISO, waiting: 4, costUnknown: true, text: 'The week is already past your reserve.' };
+
+  test('the strip text carries the ask in its need-you count, the same number as the sidebar group', () => {
+    const m = model();
+    const need = activeBeadsNeedsYouCount(m, [], undefined, ask);
+    assert.strictEqual(need, activeBeadsNeedsYouCount(m) + 1);
+    assert.match(buildStripView(m, NOW, need).text, new RegExp(`· ${need} need you ·`));
   });
 });

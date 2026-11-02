@@ -511,6 +511,15 @@ const HELD_BY = ' held by ';
 export function waitReasonPool(name: string, holder?: { id: string; state: string }): string {
   return `${WAIT_REASON_POOL_PREFIX}${name}${holder ? `${HELD_BY}${holder.id} (${holder.state})` : ''}`;
 }
+/** `window:<resetISO>` / `week:<resetISO>` (bw-yjdk.4): a queued bead held by the capacity gate until that period resets. */
+export function waitReasonBudget(period: 'window' | 'week', resetISO: string): string {
+  return `${period}:${resetISO}`;
+}
+/** The period and reset time from a `window:`/`week:` wait reason; undefined for any other. */
+export function budgetFromWaitReason(reason: string | undefined): { period: 'window' | 'week'; resetISO: string } | undefined {
+  const m = /^(window|week):(.+)$/.exec(reason ?? '');
+  return m ? { period: m[1] as 'window' | 'week', resetISO: m[2] } : undefined;
+}
 /** The pool name from a `dispatch_wait_reason` value, if it names a pool; undefined otherwise. */
 export function poolFromWaitReason(reason: string | undefined): string | undefined {
   return reason?.startsWith(WAIT_REASON_POOL_PREFIX) ? reason.slice(WAIT_REASON_POOL_PREFIX.length).split(HELD_BY)[0] : undefined;
