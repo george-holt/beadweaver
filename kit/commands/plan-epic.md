@@ -15,10 +15,10 @@ nothing here creates a branch.
 If the project documents its own planning rules (a contention or footprint
 file, an epic convention in CLAUDE.md or docs/), read them first; where they
 are stricter than this command, they win. Where a project has **shelved**
-footprints (Beadweaver: nothing reads or writes `metadata.footprint`, see
-`docs/design/conventions.md` "Footprints (shelved)"), skip the footprint and
+footprints and say so (see `docs/design/conventions.md` "Footprints (shelved)",
+which bw-mafk amends), skip the footprint and
 conflict-set asks below (Step 1's file question and comparison, Step 3's
-per-child footprint) and say in the proposal that they were skipped; the
+per-child footprint and `metadata.footprint`) and say in the proposal that they were skipped; the
 customer-value framing and Step 2's untracked-paths question still apply.
 
 ## Current state
@@ -80,6 +80,12 @@ an omission is not.
 
 Propose the child beads. For each: title, one-paragraph description, **its
 own file footprint**, and acceptance criteria.
+
+**Record each child's footprint twice** (Step 7 has the exact form): as a
+`Footprint: <paths>` line in its description, for the human, and as
+`metadata.footprint`, a JSON array of repo-relative paths/globs
+(e.g. `["src/dispatch/foo.ts","src/dispatch/**"]`), so `footprintOf` (bw-mafk.2)
+reads a structured value instead of parsing prose.
 
 **Every acceptance criterion names the command, test or harness scenario that
 checks it** (e.g. `npm test -- --grep "..."`, a `bd` query and its expected
@@ -227,8 +233,8 @@ Only then create — epic, then children, then edges:
 
 ```bash
 bd create --type epic --title "<name>" --description "<...>"
-bd create --type task --parent <epic-id> --title "..." --description "..." --acceptance "..." --estimate <minutes>
-#   ... one per child, demo bead last ...
+bd create --type task --parent <epic-id> --title "..." --description "..." --acceptance "..." --estimate <minutes> --metadata '{"footprint":["<path-or-glob>","..."]}'
+#   ... one per child, demo bead last. --metadata sets metadata.footprint; the description also carries "Footprint: <paths>" ...
 bd dep add <later> <earlier> --type blocks
 ```
 
