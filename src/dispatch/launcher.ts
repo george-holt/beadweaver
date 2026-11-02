@@ -13,6 +13,7 @@
 import { randomUUID } from 'crypto';
 import { dispatchPermissionFlags, SCRIPT_PATH } from './permissions';
 import type { BillingMode } from './billingMode';
+import { BranchCheckedOutError } from './branchCheckout';
 import { BackendError, Issue, IssueBackend, MessageResult, StopResult } from '../backend/types';
 import {
   DISPATCH_COMMAND,
@@ -21,7 +22,9 @@ import {
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
+  markWaiting,
   META_BILLING_MODE,
+  META_FAILURE_REASON,
   META_DISPATCH_SESSION,
   META_DISPATCH_STARTED_AT,
   META_DISPATCH_WAIT_REASON,
@@ -82,7 +85,7 @@ export interface BeadWorkspaces {
   push(branch: string, cwd: string, lease?: string): Promise<string | void>;
 }
 
-export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed' | 'store-unsafe' | 'config-blocked';
+export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed' | 'store-unsafe' | 'config-blocked' | 'branch-checked-out';
 export type RelaunchRefusal = 'not-relaunchable' | 'session-live' | 'command-shadowed';
 
 /** `show` (Start session, bw-eptd.6): open the session's terminal shown, not out of sight. A bead the cap queues starts out of sight later. */
@@ -97,7 +100,7 @@ export type SlingContext = Pick<SlingRecord, 'rank' | 'score'>;
  * left no slot: the bead is `dispatch-queued`, not started, and the wait queue starts it once a slot frees (bw-hjrn.3). */
 export type LaunchResult = { launched: true; recordError?: string; queued?: boolean } | { launched: false; reason: LaunchRefusal; message: string };
 /** The wait queue's own result for starting a bead that was already `dispatch-queued` (bw-hjrn.3; `pool` added bw-hjrn.4). */
-export type StartQueuedResult = { started: true } | { started: false; reason: 'not-queued' | 'cap' | 'blocked' | 'pool'; message: string };
+export type StartQueuedResult = { started: true } | { started: false; reason: 'not-queued' | 'cap' | 'blocked' | 'pool' | 'checked-out'; message: string };
 /** A relaunch writes no sling record: the bead keeps the one from its first launch. */
 export type RelaunchResult = { launched: true } | { launched: false; reason: RelaunchRefusal; message: string };
 export type ExplainCostResult = { launched: true } | { launched: false; reason: 'session-live' | 'session-shown'; message: string };
@@ -423,7 +426,16 @@ export class Launcher {
     }
 
     onProgress?.('Creating worktree');
-    const workspace = await this.workspaces.ensure(id);
+    let workspace: BeadWorkspace;
+    try {
+      workspace = await this.workspaces.ensure(id);
+    } catch (e) {
+      if (e instanceof BranchCheckedOutError) {
+        await this.waitOnCheckout(id, e, []);
+        return refuse('branch-checked-out', e.message);
+      }
+      throw e;
+    }
     onProgress?.('Repairing dependencies');
     await this.repairDependencies(id, workspace.path);
     const sessionId = this.newSessionId();
@@ -455,6 +467,16 @@ export class Launcher {
       throw err;
     }
     return this.recordSling(id, context, 'running');
+  }
+
+  /**
+   * The bead's branch is checked out in the main checkout (bw-axzc.3): Needs you (`blocked`), the reason naming that
+   * checkout and the two ways out. In progress, as any held bead; nothing was created, so there is nothing to roll back.
+   */
+  private async waitOnCheckout(id: string, err: BranchCheckedOutError, from: readonly string[]): Promise<void> {
+    await this.backend.setMetadata(id, META_FAILURE_REASON, err.message);
+    await markWaiting(this.backend, id, 'blocked', from);
+    await this.backend.setStatus(id, 'in_progress');
   }
 
   /**
@@ -515,7 +537,16 @@ export class Launcher {
       }
       return { started: false, reason: 'cap', message: `${running} of ${max} sessions already running (beadweaver.lite.maxSessions)` };
     }
-    const workspace = await this.workspaces.ensure(id);
+    let workspace: BeadWorkspace;
+    try {
+      workspace = await this.workspaces.ensure(id);
+    } catch (e) {
+      if (e instanceof BranchCheckedOutError) {
+        await this.waitOnCheckout(id, e, [LABEL_QUEUED]);
+        return { started: false, reason: 'checked-out', message: e.message };
+      }
+      throw e;
+    }
     await this.repairDependencies(id, workspace.path);
     const sessionId = this.newSessionId();
     // One write, as a fresh launch's claim (bw-vzhd.14): the bead is never briefly without a dispatch label, nor seen

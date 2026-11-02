@@ -38,6 +38,19 @@ suite('gitBeadWorkspaces (bw-rdcs.2)', () => {
     assert.deepStrictEqual(again.created, { branch: false, worktree: false }, 'a reused workspace reports nothing created');
   });
 
+  test('bead branch checked out in the main checkout: ensure throws the plain error, not git\'s, and works once the checkout moved (bw-axzc.3)', async () => {
+    const { main } = repo();
+    git(main, 'checkout', '-q', '-b', 'bead/bw-a');
+    const ws = gitBeadWorkspaces(main);
+    await assert.rejects(ws.ensure('bw-a'), (e: Error) => {
+      assert.match(e.message, /^bead\/bw-a is checked out in .+; switch it to another branch, or use Open bead worktree$/);
+      assert.doesNotMatch(e.message, /already/);
+      return true;
+    });
+    git(main, 'checkout', '-q', 'main');
+    assert.strictEqual((await ws.ensure('bw-a')).branch, 'bead/bw-a');
+  });
+
   test('ensure reattaches a branch whose worktree was removed', async () => {
     const { main } = repo();
     const ws = gitBeadWorkspaces(main);

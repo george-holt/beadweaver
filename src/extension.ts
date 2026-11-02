@@ -104,6 +104,7 @@ import { CloseoutPanel } from './views/closeoutPanel';
 import { DecisionPanel } from './views/decisionPanel';
 import { PendingActions } from './dispatch/pendingActions';
 import { diffIfAwaitingMerge, gitBranchDiff } from './views/beadMenuActions';
+import { openBeadWorktree } from './dispatch/openWorktree';
 import { actOnBead, BEAD_VERBS_COMMAND, commandTitles, pickAnyBead } from './views/beadVerbPicker';
 import { BeadTerminalLinkProvider } from './views/terminalBeadLinks';
 import { idOf, registerDispatchCommands, reportSlingEpic, vscodeActionsUi } from './views/dispatchCommands';
@@ -1881,6 +1882,25 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       const id = idOf(arg);
       if (id) {
         openBead(id);
+      }
+    }),
+    // Open bead worktree (bw-axzc.3): the bead's recorded worktree in a new window, so looking at its work never needs a checkout of its branch.
+    vscode.commands.registerCommand('beadweaver.beadWorktree', async (arg?: Parameters<typeof idOf>[0]) => {
+      const warn = (message: string) => void vscode.window.showWarningMessage(message);
+      const id = idOf(arg) ?? (await pickAnyBead(store.model, () => vscode.env.clipboard.readText(), warn));
+      if (!id) {
+        return;
+      }
+      const backend = getRealBackend();
+      if (!backend) {
+        return warn('Open a folder with a Beads workspace first');
+      }
+      const result = await openBeadWorktree(
+        { show: (i) => backend.show(i), exists: (d) => fs.existsSync(d), execute: (c, ...a) => vscode.commands.executeCommand(c, ...a), toUri: (p) => vscode.Uri.file(p) },
+        id,
+      );
+      if (!result.opened) {
+        warn(result.message);
       }
     }),
     // Act on Bead… (bw-suxd.2): the verb menu of any bead, from wherever its id is mentioned (docs/design/bead-mentions.md).

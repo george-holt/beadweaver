@@ -694,6 +694,25 @@ suite('MergeQueue (in-memory repo)', () => {
     assert.deepStrictEqual(out, []);
   });
 
+  test('bead branch checked out in the main checkout: cleanup-pending names the checkout and the two ways out, and the retry succeeds once it has moved (bw-axzc.3 AC3)', async () => {
+    const { dir: wt, branch } = repo.makeBead('bw-co', 'co.txt');
+    repo.checkOutInMain(branch);
+    const backend = memoryBackend([bead('bw-co', wt)]);
+    const q = queueFor(backend);
+    const [out] = await q.process([...backend.all.values()]);
+
+    assert.strictEqual(out.kind, 'cleanup-pending');
+    const message = (out as { message: string }).message;
+    assert.match(message, /bead\/bw-co is checked out in .+; switch it to another branch, or use Open bead worktree/);
+    assert.doesNotMatch(message, /git branch failed|cannot delete branch/);
+    assert.strictEqual((backend.all.get('bw-co') as Issue).status, 'closed');
+
+    repo.checkOutMainBranch();
+    await q.retryCleanup('bw-co');
+    assert.strictEqual(repo.localBranchExists(branch), false);
+    assert.deepStrictEqual((backend.all.get('bw-co') as Issue).labels, []);
+  });
+
   suite('retryCleanup (bw-rzuv.4)', () => {
     /** A bead merged by the queue whose cleanup failed once: closed, cleanup-pending, merged_commit on main. */
     async function pendingBead(id: string) {

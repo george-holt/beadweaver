@@ -65,6 +65,9 @@ export class FakeRepo implements BatchContractWorld {
   private readonly worktrees = new Map<string, Worktree>();
   private readonly folders = new Set<string>();
   private readonly strays = new Set<string>();
+  /** The branch the main checkout has checked out (bw-axzc.3), and the path the real adapter's message would name. */
+  private mainCheckoutBranch = 'main';
+  private readonly mainCheckoutPath = '/fake/main-checkout';
   /** Remaining pushes to main that fail before they start succeeding again; `Infinity` is "forever" (bw-hvjk). */
   private pushesRejectedRemaining = 0;
   private pushFailure = 'remote rejected (pre-receive hook declined)';
@@ -151,6 +154,9 @@ export class FakeRepo implements BatchContractWorld {
     },
 
     removeBranch: async (branch) => {
+      if (this.mainCheckoutBranch === branch) {
+        throw new Error(`${branch} is checked out in ${this.mainCheckoutPath}; switch it to another branch, or use Open bead worktree`);
+      }
       const origin = await this.git.originBranch(branch);
       if (origin.kind === 'diverged' && !(origin.localTip === '' && this.ancestors(this.origin).has(origin.originTip))) {
         const local = origin.localTip === '' ? 'no local branch is left to compare it with, and it is not on main' : `the local branch (${origin.localTip.slice(0, 12)}) never held it`;
@@ -435,6 +441,8 @@ export class FakeRepo implements BatchContractWorld {
     const w = this.worktrees.get(dir);
     if (w) w.linked = false;
   };
+  checkOutInMain = (branch: string): void => void (this.mainCheckoutBranch = branch);
+  checkOutMainBranch = (): void => void (this.mainCheckoutBranch = 'main');
   makeStray = (file: string): void => void this.strays.add(file);
   strayExists = (file: string): boolean => this.strays.has(file);
   /** Pretends a verify run already left logs for `id` (bw-fgum), so a test can assert `removeVerifyLogs` clears them. */

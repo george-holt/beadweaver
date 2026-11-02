@@ -705,6 +705,17 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   force-push at all (the deny list and the forbidden-actions guard still refuse every force), and no other source
   path forces a push (`src/test/integration/noForcePush.test.ts`). *Why* this narrowing of "never force-push":
   [Git profile](../decisions.md#git-profile-autonomous-local-2026-10-01-bw-c5g), refined 2026-10-26.
+- **A bead branch checked out in the main checkout (bw-axzc.3).** If the human checks out `bead/<id>` in the main
+  checkout, git refuses a second worktree for it and refuses to delete it. Three places detect that and say it plainly,
+  `bead/<id> is checked out in <main checkout>; switch it to another branch, or use Open bead worktree`, never git's
+  "already checked out" text: dispatch (`gitBeadWorkspaces.ensure` throws `BranchCheckedOutError`, and the launcher
+  moves the bead to Needs you with `waiting_reason: blocked` and that sentence as `failure_reason`, from a sling and
+  from the wait queue alike; nothing is created); the kit's claim (`locateWorkspace`, the same sentence on stderr);
+  and the merge queue's cleanup (`removeBranch` checks first, deleting neither copy, so the bead goes
+  `dispatch-cleanup-pending` with the sentence and the retry succeeds once the checkout has moved).
+  **Open bead worktree** (`beadweaver.beadWorktree`, [openWorktree.ts](../../src/dispatch/openWorktree.ts)) opens
+  the bead's recorded `git_worktree_path` in a new window (`vscode.openFolder`, `forceNewWindow`), so looking at a
+  bead's work never needs a checkout of its branch.
 - **The handoff script travels with the extension, not the repo (bw-rdcs.16; supersedes bw-mgcq).** A worktree of
   any repo other than Beadweaver has no `scripts/dispatch/handoff.js`, so the launch resolves the script inside the
   running extension (`<extension>/scripts/dispatch/handoff.js`, packaged by the `!scripts/dispatch/handoff.js` line

@@ -60,6 +60,10 @@ export interface ContractWorld {
   dropWorktree(dir: string): void;
   /** What a locked file leaves on Windows: git forgot the worktree, its files remain on disk (bw-ezvg). */
   orphan(dir: string): void;
+  /** The human checks `branch` out in the main checkout (bw-axzc.3); its own worktree, if any, must be gone first. */
+  checkOutInMain(branch: string): void;
+  /** The human switches the main checkout back to `main`. */
+  checkOutMainBranch(): void;
   /** An untracked file in the main checkout; `strayExists` reads it back. */
   makeStray(file: string): void;
   strayExists(file: string): boolean;

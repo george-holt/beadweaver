@@ -1,7 +1,8 @@
 import * as assert from 'assert';
 import { dispatchPermissionFlags } from '../../../dispatch/permissions';
 import { BackendError, Issue, IssueChanges } from '../../../backend/types';
-import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_RETRY_COUNT, META_SESSION_ID, META_SLING, META_VERIFY, decodeSling } from '../../../dispatch/conventions';
+import { BranchCheckedOutError } from '../../../dispatch/branchCheckout';
+import { META_DISPATCH_SESSION, META_DISPATCH_STARTED_AT, META_FAILURE_REASON, META_RETRY_COUNT, waitingReasonOf, META_SESSION_ID, META_SLING, META_VERIFY, decodeSling } from '../../../dispatch/conventions';
 import { BeadEvent } from '../../../dispatch/events';
 import { StopResult } from '../../../backend/types';
 import { BeadWorkspace, BeadWorkspaces, Launcher, LauncherBackend, liveSessionMessage, resumeReminder, SessionTerminals } from '../../../dispatch/launcher';
@@ -161,11 +162,16 @@ class FakeWorkspaces implements BeadWorkspaces {
   readonly ensured: string[] = [];
   readonly discarded: BeadWorkspace[] = [];
   failEnsure = false;
+  /** Thrown by `ensure` when set (bw-axzc.3). */
+  ensureError: Error | undefined;
   async push() {}
   async discard(w: BeadWorkspace) {
     this.discarded.push(w);
   }
   async ensure(id: string): Promise<BeadWorkspace> {
+    if (this.ensureError) {
+      throw this.ensureError;
+    }
     if (this.failEnsure) {
       throw new Error('git worktree failed');
     }
@@ -1933,5 +1939,43 @@ suite('Launcher: billing_mode (bw-stxq.1 AC3)', () => {
     const { backend, launcher } = launcherWith([bead('bw-a', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_wait_reason: 'sessions' } })], () => 'api');
     assert.deepStrictEqual(await launcher.startQueued('bw-a'), { started: true });
     assert.strictEqual((await backend.show('bw-a')).metadata?.billing_mode, 'api');
+  });
+});
+
+suite('Launcher: bead branch checked out in the main checkout (bw-axzc.3)', () => {
+  const checkedOut = () => new BranchCheckedOutError('bead/bw-a', 'Z:/repo');
+
+  test('bead branch checked out: a sling goes to Needs you naming the main checkout and the two ways out, with no git text and nothing created (AC1)', async () => {
+    const { backend, workspaces, terminals, launcher } = setup([bead('bw-a')]);
+    workspaces.ensureError = checkedOut();
+    const r = await launcher.launch('bw-a');
+
+    assert.strictEqual(r.launched, false);
+    assert.strictEqual(reason(r), 'branch-checked-out');
+    const b = backend.beads[0];
+    assert.deepStrictEqual(b.labels, ['dispatch-waiting']);
+    assert.strictEqual(waitingReasonOf(b), 'blocked');
+    assert.strictEqual(b.metadata?.[META_FAILURE_REASON], 'bead/bw-a is checked out in Z:/repo; switch it to another branch, or use Open bead worktree');
+    assert.doesNotMatch(String(b.metadata?.[META_FAILURE_REASON]), /already checked out|already used by worktree/);
+    assert.strictEqual(b.status, 'in_progress');
+    assert.deepStrictEqual(terminals.opened, []);
+    assert.strictEqual(b.metadata?.git_worktree_path, undefined);
+  });
+
+  test('bead branch checked out: a queued bead the wait queue starts goes to Needs you the same way', async () => {
+    const { backend, workspaces, launcher } = setup([bead('bw-a', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_wait_reason: 'sessions' } })]);
+    workspaces.ensureError = checkedOut();
+    const r = await launcher.startQueued('bw-a');
+
+    assert.deepStrictEqual(r, { started: false, reason: 'checked-out', message: 'bead/bw-a is checked out in Z:/repo; switch it to another branch, or use Open bead worktree' });
+    assert.deepStrictEqual(backend.beads[0].labels, ['dispatch-waiting']);
+    assert.strictEqual(waitingReasonOf(backend.beads[0]), 'blocked');
+  });
+
+  test('bead branch checked out: any other ensure failure still throws and leaves the bead alone', async () => {
+    const { backend, workspaces, launcher } = setup([bead('bw-a')]);
+    workspaces.ensureError = new Error('git worktree failed');
+    await assert.rejects(launcher.launch('bw-a'), /git worktree failed/);
+    assert.deepStrictEqual(backend.writes, []);
   });
 });

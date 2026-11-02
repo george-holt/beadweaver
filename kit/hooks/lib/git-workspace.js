@@ -326,6 +326,12 @@ function locateWorkspace(beadId, cwd, bdCwd = cwd) {
   if (branchExists(repoRoot, branch)) {
     const elsewhere = worktrees.find((w) => w.branch === branch);
     if (elsewhere) {
+      // bw-axzc.3: the human has the bead branch checked out in the main checkout.
+      if (elsewhere.path && normalizePath(elsewhere.path) === normalizePath(repoRoot)) {
+        throw new WorkspaceConflictError(
+          `${branch} is checked out in ${elsewhere.path.replace(/\\/g, '/')}; switch it to another branch, or use Open bead worktree`
+        );
+      }
       throw new WorkspaceConflictError(
         `Branch "${branch}" is already checked out at ${elsewhere.path}, not the expected ` +
           `${worktreePath}. Refusing -- reconcile manually.`

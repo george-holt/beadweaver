@@ -17,6 +17,7 @@ import * as path from 'path';
 import type { RevertGit } from './autoRevert';
 import { BatchGit, BatchStaging, ChainLandResult, SquashResult } from './mergeBatch';
 import { localHolds, originTip, reaches } from './branchPush';
+import { checkedOutInMainMessage, mainCheckoutHolding } from './branchCheckout';
 import { LandResult, OriginBranchState, QueueGit, RebaseResult } from './mergeQueue';
 import { MergeGit } from './mergeWatcher';
 import { withoutAsar } from './noAsarFs';
@@ -389,6 +390,12 @@ export function gitQueueGit(
     // bw-rkyk: origin first, and only a copy that holds nothing the local branch never had (or, with no local branch
     // left, one already on main); the delete is leased on the tip just judged, so a push landing in between survives.
     async removeBranch(branch) {
+      // bw-axzc.3: checked out in the main checkout, git would refuse the local delete with its own text, after origin's was
+      // already gone. Say so first, plainly; the cleanup retry succeeds once the human has switched the checkout.
+      const inMain = mainCheckoutHolding(await must(repo, ['worktree', 'list', '--porcelain']), branch, repo);
+      if (inMain !== undefined) {
+        throw new Error(checkedOutInMainMessage(branch, inMain));
+      }
       const origin = await originBranch(branch);
       if (origin.kind === 'diverged') {
         const onMain = origin.localTip === '' && (await reaches(repo, await freshMainRef(), origin.originTip, branch));

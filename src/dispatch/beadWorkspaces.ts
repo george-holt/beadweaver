@@ -9,6 +9,7 @@
 import { execFile } from 'child_process';
 import { promises as fs } from 'fs';
 import * as path from 'path';
+import { BranchCheckedOutError, mainCheckoutHolding } from './branchCheckout';
 import { pushBeadBranch } from './branchPush';
 import type { BeadWorkspace, BeadWorkspaces } from './launcher';
 
@@ -140,6 +141,10 @@ export function gitBeadWorkspaces(repoRoot: string, outsideStore: () => string |
         }
         await pinWorktreeStore(repoRoot, wt, outsideStore()); // also repairs a worktree made before the pin existed
         return { branch, path: wt, created: { branch: false, worktree: false } };
+      }
+      const inMain = mainCheckoutHolding(listing, branch, repoRoot); // bw-axzc.3: git's "already checked out" says nothing useful
+      if (inMain !== undefined) {
+        throw new BranchCheckedOutError(branch, inMain);
       }
       await ensureWorktreesIgnored(repoRoot);
       if (await exists(`refs/heads/${branch}`)) {

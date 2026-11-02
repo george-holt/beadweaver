@@ -166,6 +166,8 @@ export function realWorld(): BatchContractWorld {
       fs.rmSync(path.join(dir, '.git'));
       git(repo, 'worktree', 'prune');
     },
+    checkOutInMain: (branch) => void git(repo, 'checkout', '-q', branch),
+    checkOutMainBranch: () => void git(repo, 'checkout', '-q', 'main'),
     makeStray: (file) => fs.writeFileSync(path.join(repo, file), 'untracked in the main checkout'),
     strayExists: (file) => fs.existsSync(path.join(repo, file)),
     rejectPushesToMain() {

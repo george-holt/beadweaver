@@ -92,6 +92,10 @@
         "title": "Beadweaver: Open Bead"
       },
       {
+        "command": "beadweaver.beadWorktree",
+        "title": "Beadweaver: Open Bead Worktree"
+      },
+      {
         "command": "beadweaver.startNext",
         "title": "Beadweaver: Start Next Eligible Bead",
         "icon": "$(play)"

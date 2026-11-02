@@ -859,6 +859,30 @@ function main() {
         );
       }
     );
+
+    record('12. a bead branch checked out in the main checkout is named plainly, with the two ways out (bw-axzc.3)', () => {
+      const id = createBead(sandbox, 'Bead checked out in main', 'task');
+      git(['-C', sandbox, 'checkout', '-b', beadBranch(id)]);
+      try {
+        let stderr = '';
+        try {
+          execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), id, '--with-workspace'], {
+            cwd: sandbox,
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+            env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'session-checkout' },
+          });
+          assert.fail('claim must refuse while the branch is checked out in the main checkout');
+        } catch (e) {
+          stderr = e.stderr || '';
+        }
+        assert.ok(stderr.includes(`${beadBranch(id)} is checked out in ${sandbox.replace(/\\/g, '/')}`), stderr);
+        assert.ok(stderr.includes('switch it to another branch, or use Open bead worktree'), stderr);
+        assert.ok(!/already checked out|already used by worktree/i.test(stderr), "git's own text must not surface: " + stderr);
+      } finally {
+        git(['-C', sandbox, 'checkout', 'master']);
+      }
+    });
   } finally {
     H.teardown(sandbox);
   }

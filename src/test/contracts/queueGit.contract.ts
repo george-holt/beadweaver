@@ -241,6 +241,20 @@ export const queueGitScenarios: ContractScenario[] = [
     },
   },
   {
+    title: 'bead branch checked out in the main checkout: removeBranch names that and the two ways out, deletes nothing, and succeeds once the checkout has moved (bw-axzc.3)',
+    run: async (w) => {
+      const { branch, dir } = w.makeBead('bw-co', 'co.txt');
+      await w.git.removeWorktree(dir);
+      w.checkOutInMain(branch);
+      await assert.rejects(w.git.removeBranch(branch), /bead\/bw-co is checked out in .+; switch it to another branch, or use Open bead worktree$/);
+      assert.ok(w.localBranchExists(branch) && w.remoteBranchExists(branch), 'neither copy is deleted while the checkout holds it');
+      w.checkOutMainBranch();
+      await w.git.removeBranch(branch);
+      assert.strictEqual(w.localBranchExists(branch), false);
+      assert.strictEqual(w.remoteBranchExists(branch), false);
+    },
+  },
+  {
     title: 'originBranch: contained while origin is at the local tip or behind it (bw-rkyk AC3)',
     run: async (w) => {
       const { branch } = w.makeBead('bw-r', 'r.txt');
