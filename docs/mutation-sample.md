@@ -451,6 +451,59 @@ deleted the install it ran from. Before scheduling it: run it from a disposable 
 - Test worktree-list parsing with a detached HEAD and a path containing a trailing space (`beadWorkspaces.ts:132-137`).
 - Finish the run: `verifyWorkspace.ts:131-end`, and find the mutant that deletes `node_modules`.
 
+## Fifth run: every `vscode`-free module, `ignoreStatic` (bw-jztx.18, 2026-11-02)
+
+The all-modules run that was stopped at 48 minutes in run 2 (estimated ~13 h left) finishes in under an hour once
+static mutants are skipped. Command, from a detached worktree at local `main` `4baa28ac` (54 commits behind
+`origin/main` at the time) with `node_modules` junctioned to the main checkout's:
+
+```
+node esbuild.js   # dist/build-identity.json; without it the dry run fails (see run 3's Config changes)
+npx stryker run stryker.full.conf.json --ignoreStatic --concurrency 4
+```
+
+Wall time **55 min 32 s**; the dry run took 14 s per suite pass (run 2 measured 4 min 52 s with static mutants
+instrumented). The junctioned `node_modules` survived: the unit configs install the process guard, unlike run 4's
+integration setup. Report (gitignored, main checkout): `reports/mutation/full-2026-11-02.json` and `.log`.
+
+| | Killed | Timeout | Survived | No coverage | Static (skipped) | Score | Covered score |
+|---|---|---|---|---|---|---|---|
+| All 129 modules | 18,324 | 113 | 5,684 | 4,721 | 870 | 63.9 % | 76.4 % |
+| `src/dispatch` | 10,140 | 74 | 2,651 | 2,915 | | 64.7 % | 79.4 % |
+| `src/views` | 6,179 | 37 | 2,380 | 1,454 | | 61.9 % | 72.3 % |
+| `src/backend` | 1,377 | 2 | 398 | 244 | | 68.2 % | 77.6 % |
+| `src/closeout` | 290 | 0 | 156 | 39 | | 59.8 % | 65.0 % |
+| `src/settings` | 143 | 0 | 60 | 3 | | 69.4 % | 70.4 % |
+| `src/metrics` | 164 | 0 | 38 | 43 | | 66.9 % | 81.2 % |
+
+### Read this before any per-module number: the config's lists are stale (bw-jztx.17)
+
+`stryker.full.conf.json`'s `spec` and `mutate` lists were written by hand on 2026-10-28. On `origin/main`
+`f410bbbf`, 79 of 223 `src/test/suite` test files are not in `spec`; some were left out on purpose (they do not
+pass under plain mocha), but others were added since and import nothing from `vscode`. Ten `vscode`-free source
+files added since are not mutated at all (e.g. `dispatch/autoRevert.ts`, `culprit.ts`, `shadowRuns.ts`,
+`closeout/reason.ts`, `views/money.ts`). So a low score here can mean a missing test file, not a missing test:
+
+- `reconciler.ts` scores 23.2 % here, but the full config has no `reconciler.test.js` (run 3 added it, with the R3b
+  exclusion, to the dispatch config only), where it scores 64.8 %.
+- `views/actionCatalogue.ts`: 445 no-coverage mutants; `actionCatalogue.test.ts` exists and is `vscode`-free.
+- `views/beadContext.ts` (18.4 %), `closeout/evidence.ts` (59.8 %), `conventions.ts` and `dependencyLayout.ts` also
+  have `vscode`-free test files missing from `spec`.
+- `mergeGit.ts`'s 1,020 no-coverage mutants are the integration tier's, measured by run 4.
+
+### Low scores whose own tests all ran
+
+Every `vscode`-free test file importing these modules was in `spec`, so these numbers are worth reading survivors
+for (covered score, survivors): `views/decisionHtml.ts` 47.0 %, 229; `views/matrixModel.ts` 46.3 %, 73;
+`views/minimapModel.ts` 50.5 %, 51; `views/rootCause.ts` 60.6 %, 63. `views/issuesListHtml.ts` (20.0 %, 56) is
+mainly tested by `issuesList.test.ts`, which imports `vscode` and so cannot run here.
+
+### Not a signal: tests that kill nothing
+
+The report attributes each kill only to the first test that failed (Stryker stops a mutant at its first kill), so
+the 1,122 tests with zero kills are mostly tests that some other test beat to it, not tests that assert nothing.
+For that, use the assertion check in [testing.md](testing.md#every-test-asserts-something-bw-jztx2), not this report.
+
 ## Surviving mutants by file:line
 
 All 277 surviving mutants, from run 2's `reports/mutation/mutation.json`. Lines are in the `.ts`
