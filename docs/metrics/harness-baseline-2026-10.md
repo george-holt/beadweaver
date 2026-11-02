@@ -53,6 +53,45 @@ Files that conflict most (31 events in all): `docs/design/dispatch-views.md` 4, 
 `src/views/actionCatalogue.ts` and `src/views/decisionPanel.ts` at 2 each. Shared spec pages,
 the extension entry point and the dispatch model are the hot spots; that is the input for conflict-aware batching.
 
+## Conflicts by bead-pair class (bw-yjdk.6)
+
+Which beads conflicted with each other, so the fix for running several epics at once is chosen by
+data. Reproduce: `node scripts/metrics/conflict-classes.js <issues.jsonl>` (run from a checkout that
+holds the merged commits; set `BW_VERBOSE=1` for the per-conflict list, `--out f.json` for the rows;
+pinned by `scripts/metrics/conflict-classes.test.js`). Source: a fresh `bd export --all` taken
+2026-11-02, so it holds 37 conflict events, 2026-10-19 to 2026-11-02, more than the 31 counted above
+(that export stopped 2026-11-01).
+
+Method: for each `conflict` event, the partner is the bead that merged most recently before the
+event and whose `merged_commit` diff touches one of the conflicting files; the pair is then classed by
+parent and `pool:plan-*` label.
+
+| Class | Conflict events | Share |
+|---|---|---|
+| Same epic, pooled | 3 | 8% |
+| Same epic, unpooled | 9 | 24% |
+| Across epics | 14 | 38% |
+| No epic (either bead has no parent) | 11 | 30% |
+| Unattributable | 0 | 0% |
+
+**Across epics dominates, and with no-epic it is 25 of 37 (68%): two beads with no planned relationship
+collided on a file.** That points to raising bw-mafk (queued beads that share hot files with running
+work wait their turn) from P4, with bw-yjdk.7/.5 as its first pieces. Same-epic unpooled is the next
+class at 9 (24%), so `/plan-epic`'s overlap step still misses about a quarter; it is worth fixing but
+second. The 3 pooled conflicts are all inside bw-tzap (bw-tzap.2 vs .1, .4 vs .3, .5 vs .4, all 2026-10-30),
+too few to call a pool enforcement bug but worth one look at why pooled children still ran concurrently.
+
+What the method cannot see:
+
+- **Attribution is a guess.** The most recent toucher of the file is not necessarily the bead the rebase
+  actually collided with (two earlier merges can both touch it). Zero events were unattributable and zero
+  merged commits were unreadable, which says only that every conflicting file had some earlier toucher, not
+  that every partner is right. Hot files (`src/extension.ts`, shared spec pages) make wrong partners likely.
+- **"No epic" mixes two things:** a standalone bead on either side, and a bead whose parent link is not a
+  direct `parent-child` dependency. Neither is split further here.
+- **Merge time** is the `state merged` event, else `closed_at`; a bead merged without either is left out of the
+  candidates.
+
 ## Cost per merged bead, per week
 
 `dispatch_usage.total_cost_usd`, averaged over merged beads that carry it. `*` marks the week of the
