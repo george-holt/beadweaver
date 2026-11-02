@@ -39,6 +39,7 @@ proves what the design intends, never what the system does.
 | [gas-city-bridge.md](gas-city-bridge.md) | *(design, not built)* the Gas City backend's bridge between the user's store and the city's stores: identity, status, closure, failure, and what the read path must expose |
 | [bead-mentions.md](bead-mentions.md) | *(partly built, epic bw-suxd)* acting on a bead from wherever its id is mentioned: what is decorated where, the resolve-only rule, verbs at click time, why the Claude Code chat panel is out of reach |
 | [closeout.md](closeout.md) | *(not built, epic bw-msxj)* evidence per acceptance criterion, shown so it can be judged at a glance: the epic close-out review, and its bead-sized Merge-flow variant (readable evidence cards on the decision screen, no automated analysis; bw-msxj.13) |
+| [main-authority.md](main-authority.md) | *(design, not built, epic bw-mjzh)* where `main` lives: a queue-owned local integration ref with origin as a mirror, append-only bead branches (nothing rebases), the per-project land strategy (squash or merge), and settings in three layers (local, repo, global) |
 | [delivery-metrics.md](delivery-metrics.md) | *(partly built, epic bw-zttx)* the honesty layer every delivery metric prints through — definition, data gaps, speed/quality pairs, frozen weeks — plus deploy log, flow, DORA, experience rating and thresholds as each child bead lands |
 
 ## How to maintain this spec
