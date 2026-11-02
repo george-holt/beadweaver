@@ -170,6 +170,8 @@ export interface BeadMenuItem {
   labelConflict?: true;
   /** Shown only when the bead merged unverified (bw-eazq.2): Confirm Merged…, gated by `bindMergedUnverified`'s published ids rather than by `states`. */
   mergedUnverified?: true;
+  /** Hidden on a closed bead (bw-vrtg): only the All Issues tree lists one, so only `treeMenuSuffix`'s `closed=1` ever sets it. */
+  hideWhenClosed?: true;
 }
 
 export interface VerbSpec {
@@ -333,7 +335,7 @@ export const BEAD_MENU: readonly BeadMenuItem[] = [
   // Lifecycle management (bw-eazq.3, sidebar parity): Close Issue… and Delete Bead… apply regardless of
   // state, like Edit Bead…; Undefer Issue only once deferred; New Child Bead… only on an epic row, the same
   // bead-type gate as Sling Epic (`beadEpic`, bw-acng), not a state.
-  { command: 'beadweaver.closeIssue', group: '6_manage' },
+  { command: 'beadweaver.closeIssue', group: '6_manage', hideWhenClosed: true },
   { command: 'beadweaver.undeferIssue', group: '6_manage', states: ['deferred'] },
   { command: 'beadweaver.newChildBead', group: '6_manage', epic: true },
   { command: 'beadweaver.deleteIssue', group: '6_manage' },
@@ -354,6 +356,7 @@ export function menuFor(
   mergedUnverified = false,
   ended = false,
   stalled = false,
+  closed = false,
 ): BeadMenuItem[] {
   const inAny = (states: readonly DispatchState[] | undefined): boolean => state !== undefined && ((states ?? []) as readonly string[]).includes(state);
   return BEAD_MENU.filter(
@@ -366,7 +369,8 @@ export function menuFor(
       (m.mergedUnverified !== true || mergedUnverified) &&
       !(m.hideWhenManual && manual) &&
       !(m.hideWhenHeld && held) &&
-      !(m.onlyWhenHeld && !held),
+      !(m.onlyWhenHeld && !held) &&
+      !(m.hideWhenClosed && closed),
   );
 }
 
@@ -385,12 +389,14 @@ export interface MenuFacts {
   asking: boolean;
   labelConflict: boolean;
   mergedUnverified: boolean;
+  /** A closed bead's row (bw-vrtg): it has no dispatch state, like an epic, so the state cannot tell the two apart. */
+  closed: boolean;
 }
 
-/** The facts for `item` (undefined: a closed or unread bead, or an epic with `epic`), and whether it has a live pending ask. */
+/** The facts for `item` (undefined: a closed or unread bead, or an epic with `epic`), and whether it has a live pending ask or is a closed row. */
 export function menuFactsOf(
   item: Pick<DispatchItem, 'state' | 'session' | 'terminal' | 'manualClaim' | 'onHold' | 'endedNoHandoff' | 'stalled' | 'labelConflict' | 'mergedUnverified'> | undefined,
-  opts: { epic?: boolean; asking?: boolean } = {},
+  opts: { epic?: boolean; asking?: boolean; closed?: boolean } = {},
 ): MenuFacts {
   return {
     state: item?.state ?? '',
@@ -404,12 +410,13 @@ export function menuFactsOf(
     asking: opts.asking === true,
     labelConflict: item?.labelConflict !== undefined,
     mergedUnverified: Boolean(item?.mergedUnverified),
+    closed: opts.closed === true,
   };
 }
 
 /** `menuFor`, from one `MenuFacts`. */
 export const menuForFacts = (f: MenuFacts): BeadMenuItem[] =>
-  menuFor(f.state === '' ? undefined : f.state, f.session, f.terminal, f.manual, f.epic, f.held, f.asking, f.labelConflict, f.mergedUnverified, f.ended, f.stalled);
+  menuFor(f.state === '' ? undefined : f.state, f.session, f.terminal, f.manual, f.epic, f.held, f.asking, f.labelConflict, f.mergedUnverified, f.ended, f.stalled, f.closed);
 
 /** The sidebar trees that carry the graph's bead menu (bw-cmmw): every bead row in them gets `treeMenuSuffix`. */
 export const SIDEBAR_BEAD_VIEWS = ['beadweaver.activeBeads', 'beadweaver.epics'] as const;
@@ -431,7 +438,7 @@ const bit = (b: boolean): string => (b ? '1' : '0');
 export function treeMenuSuffix(f: MenuFacts): string {
   return (
     `;state=${f.state};session=${bit(f.session)};terminal=${bit(f.terminal)};manual=${bit(f.manual)};epic=${bit(f.epic)};held=${bit(f.held)}` +
-    `;ended=${bit(f.ended)};stalled=${bit(f.stalled)};asking=${bit(f.asking)};conflict=${bit(f.labelConflict)};unverified=${bit(f.mergedUnverified)};`
+    `;ended=${bit(f.ended)};stalled=${bit(f.stalled)};asking=${bit(f.asking)};conflict=${bit(f.labelConflict)};unverified=${bit(f.mergedUnverified)};closed=${bit(f.closed)};`
   );
 }
 
@@ -455,6 +462,7 @@ export function treeMenuWhen(m: BeadMenuItem): string {
     ...(m.epic ? ['epic=1'] : []),
     ...(m.hideWhenManual ? ['manual=0'] : []),
     ...(m.hideWhenHeld ? ['held=0'] : []),
+    ...(m.hideWhenClosed ? ['closed=0'] : []),
     ...(m.onlyWhenHeld ? ['held=1'] : []),
     ...(m.asking ? ['asking=1'] : []),
     ...(m.labelConflict ? ['conflict=1'] : []),

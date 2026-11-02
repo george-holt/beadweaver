@@ -9,7 +9,7 @@ import { renderBeadPanel } from '../../../views/beadPanelHtml';
 import { idOf, NOTHING } from '../../../views/dispatchCommands';
 import { actionsOf, verbsOf } from '../../../views/dispatchPanelModel';
 import { allBeadNodes, commandCandidates, pickItem } from '../../../views/dispatchTreeModel';
-import { ISSUE_FILTER_ACTIVE_CONTEXT } from '../../../views/dispatchTrees';
+import { ISSUE_FILTER_ACTIVE_CONTEXT, rowContextValue } from '../../../views/dispatchTrees';
 import { activeBeadsNeedsYouRows, needsYouNodes } from '../../../views/needsYouModel';
 import { deriveDispatch } from '../../../dispatch/model/dispatch';
 import type { DispatchItem } from '../../../dispatch/model/dispatch';
@@ -781,5 +781,24 @@ suite('bindAsking (bw-eazq.2): the webview menus read beadweaver.askingIds', () 
     pending = [];
     listeners.forEach((cb) => cb());
     assert.deepStrictEqual(calls.slice(1), [['beadweaver.askingIds', []]]);
+  });
+});
+
+suite('All Issues closed rows: context value (bw-vrtg)', () => {
+  const view = 'beadweaver.epics';
+  const model = deriveDispatch({ issues: [issue('bw-open')], now: new Date('2026-10-01T00:00:00Z').getTime() } as never, { rankMode: 'epic', cap: 3, gateLabels: [], staleAfterDays: 5 });
+
+  test('a closed row\'s context value offers Reopen and not Close, and an open row the reverse', () => {
+    const closed = rowContextValue(model, { id: 'bw-gone', contextValue: 'bead.closed' }, new Set());
+    const open = rowContextValue(model, { id: 'bw-open', contextValue: 'bead' }, new Set());
+    assert.ok(treeOffers('beadweaver.reopenIssue', view, closed), `reopen on ${closed}`);
+    assert.ok(!treeOffers('beadweaver.closeIssue', view, closed), `no close on ${closed}`);
+    assert.ok(treeOffers('beadweaver.closeIssue', view, open), `close on ${open}`);
+    assert.ok(!treeOffers('beadweaver.reopenIssue', view, open), `no reopen on ${open}`);
+  });
+
+  test('an epic row\'s context value (no dispatch item either) is not a closed one: Close, not Reopen', () => {
+    const epic = rowContextValue(model, { id: 'bw-epic', contextValue: 'epic' }, new Set(), true);
+    assert.ok(treeOffers('beadweaver.closeIssue', view, epic) && !treeOffers('beadweaver.reopenIssue', view, epic), epic);
   });
 });

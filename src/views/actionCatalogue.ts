@@ -97,6 +97,8 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'undeferIssue', command: 'beadweaver.undeferIssue', withId: true, surfaces: ['sidebar', 'panel'], states: ['deferred'] },
   { kind: 'newChildBead', command: 'beadweaver.newChildBead', withId: true, surfaces: ['sidebar', 'panel'] },
   { kind: 'deleteIssue', command: 'beadweaver.deleteIssue', withId: true, surfaces: ['sidebar', 'panel'] },
+  // bw-vrtg: Reopen Issue… on a closed All Issues row (the Close Issue… of a closed bead).
+  { kind: 'reopenIssue', command: 'beadweaver.reopenIssue', withId: true, surfaces: ['sidebar'], states: ['closed'] },
 
   // Closed by bw-eazq.3: a header control (Create Issue…), posted to dispatchPanel.ts and routed to the exact
   // command the sidebar's `view/title` toolbar runs -- outside the webview/context and view/item/context parity
@@ -131,6 +133,7 @@ export const PARITY_ALLOW_LIST: readonly ParityAllowance[] = [
   { command: 'beadweaver.dismissRunawayBead', reason: 'sidebar-only: it dismisses a Needs You row (over-spend / no-commit), an alert on top of the in-session state, which the panel menu keys on and has no row for' },
   { command: 'beadweaver.retryCleanup', reason: 'sidebar-only: it only runs early a cleanup the reconciler already retries on its own, from the Done row of a closed bead, so the panel loses no capability without it' },
   { command: 'beadweaver.revertBead', reason: 'sidebar-only: it acts on a closed bead, and the Dispatch panel shows no row for one; the Done rows and the command palette reach it' },
+  { command: 'beadweaver.reopenIssue', reason: 'sidebar-only: it acts on a closed bead, and the Dispatch panel shows no row for one; the All Issues tree and the command palette reach it' },
   { command: 'beadweaver.toggleRankingMode', reason: 'sidebar-only: the Dispatch panel dropped its button to give the epic column\'s vertical space to the work; the sidebar\'s view/title toolbar and the command palette still reach it' },
 ];
 

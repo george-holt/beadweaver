@@ -525,6 +525,9 @@ export function parseIssueFilter(raw: unknown): IssueFilter {
 
 const itemMatches = (filter: IssueFilter, i: DispatchItem): boolean => matchesIssueFilter(filter, { ...i, status: statusOfState(i.state) });
 
+/** The contextValue kind of a closed bead's row (bw-vrtg: `rowContextValue` reads it to set the `closed` menu fact). */
+export const CLOSED_ROW_KIND = 'bead.closed';
+
 /** A closed bead (`model.closedItems`) as a row: no dispatch state left to show, so a plain "Closed". */
 function closedBeadNode(c: ClosedItem): BeadNode {
   return {
@@ -532,7 +535,7 @@ function closedBeadNode(c: ClosedItem): BeadNode {
     label: `${c.id} ${c.title}`,
     description: 'Closed',
     tooltip: `${c.id}: ${c.title}\nclosed · ${c.issueType}`,
-    contextValue: 'bead.closed',
+    contextValue: CLOSED_ROW_KIND,
     icon: 'pass',
   };
 }

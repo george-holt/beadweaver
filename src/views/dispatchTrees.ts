@@ -3,7 +3,7 @@ import { Issue } from '../backend/types';
 import { canRevert, HumanRevertResult, revertReasonPrefill } from '../dispatch/autoRevert';
 import { VISIBLE_GROUP_LABEL } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
-import { ActiveBeadsGroupNode, BeadNode, DependencyGroupNode, dependencyNodes, DEFAULT_ISSUE_FILTER, doneNode, EpicBand, EpicNode, epicBands, epicBeadNodes, ISSUE_STATUS_LABEL, ISSUE_STATUSES, ISSUE_TYPES, IssueFilter, issueFilterDescription, isIssueFilterActive, LandedNode, noEpicBeadNodes, parseIssueFilter, PendingView, workingNode } from './dispatchTreeModel';
+import { ActiveBeadsGroupNode, BeadNode, CLOSED_ROW_KIND, DependencyGroupNode, dependencyNodes, DEFAULT_ISSUE_FILTER, doneNode, EpicBand, EpicNode, epicBands, epicBeadNodes, ISSUE_STATUS_LABEL, ISSUE_STATUSES, ISSUE_TYPES, IssueFilter, issueFilterDescription, isIssueFilterActive, LandedNode, noEpicBeadNodes, parseIssueFilter, PendingView, workingNode } from './dispatchTreeModel';
 import { messageFor } from './backendMessages';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { activeBeadsNeedsYouRows, AskNode, GUARD_FRICTION_ROW_ID, NeedsYouChild } from './needsYouModel';
@@ -23,7 +23,7 @@ export function rowContextValue(model: DispatchModel | undefined, node: { id: st
     return node.contextValue;
   }
   const item = epic ? undefined : model?.items.find((i) => i.id === node.id);
-  return `${node.contextValue}${treeMenuSuffix(menuFactsOf(item, { epic, asking: asking.has(node.id) }))}`;
+  return `${node.contextValue}${treeMenuSuffix(menuFactsOf(item, { epic, asking: asking.has(node.id), closed: node.contextValue === CLOSED_ROW_KIND }))}`;
 }
 
 const askingIds = (asks: AskSource | undefined): ReadonlySet<string> => new Set((asks?.pending() ?? []).map((a) => a.beadId));

@@ -1173,7 +1173,12 @@
         },
         {
           "command": "beadweaver.closeIssue",
-          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=/",
+          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=/ && viewItem =~ /;closed=0;/",
+          "group": "6_manage@1"
+        },
+        {
+          "command": "beadweaver.reopenIssue",
+          "when": "view == beadweaver.epics && viewItem =~ /;closed=1;/",
           "group": "6_manage@1"
         },
         {

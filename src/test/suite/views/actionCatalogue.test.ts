@@ -247,7 +247,7 @@ suite('actionCatalogue: menu content pinned for regression (bw-eazq.1 AC5, exten
       [...(byView.get('beadweaver.activeBeads') ?? [])].sort(),
       [...new Set([...shared, 'beadweaver.dismissRunawayBead', 'beadweaver.fileGuardFrictionBeads', 'beadweaver.retryCleanup', 'beadweaver.revertBead', 'beadweaver.showGuardFrictionReport', 'beadweaver.verifyNowBead'])].sort(),
     );
-    assert.deepStrictEqual([...(byView.get('beadweaver.epics') ?? [])].sort(), [...new Set([...shared, 'beadweaver.focusEpic', 'beadweaver.setEpicPriority'])].sort());
+    assert.deepStrictEqual([...(byView.get('beadweaver.epics') ?? [])].sort(), [...new Set([...shared, 'beadweaver.focusEpic', 'beadweaver.reopenIssue', 'beadweaver.setEpicPriority'])].sort());
   });
 
   test('webview/context: the bead-row menu offers exactly this command set (bw-eazq.3 added Close/Undefer/New Child/Delete, bw-eptd.5 added Hold/Release hold, bw-eazq.2 added the asks, label conflict, merge confirmations and logs, bw-eptd.2 added Show/Hide session, bw-eptd.7 removed Input needed…/Send back…/Connect… and added Verify now)', () => {
@@ -328,8 +328,8 @@ suite('sidebar parity: every sidebar bead row offers the graph\'s verbs for its 
     [...new Set(treeEntries.filter((e) => SHARED_COMMANDS.has(e.command) && evalWhen(e.when, view, viewItem)).map((e) => e.command))].sort();
   const graphOffered = (f: MenuFacts): string[] => menuForFacts(f).map((m) => m.command).filter((c) => SHARED_COMMANDS.has(c)).sort();
 
-  const FLAGS = ['session', 'terminal', 'manual', 'epic', 'held', 'ended', 'stalled', 'asking', 'labelConflict', 'mergedUnverified'] as const;
-  /** Every combination of the ten flags, for one state. */
+  const FLAGS = ['session', 'terminal', 'manual', 'epic', 'held', 'ended', 'stalled', 'asking', 'labelConflict', 'mergedUnverified', 'closed'] as const;
+  /** Every combination of the eleven flags, for one state. */
   function* allFacts(state: string): Generator<MenuFacts> {
     for (let bits = 0; bits < 1 << FLAGS.length; bits++) {
       const f = { state } as MenuFacts;
