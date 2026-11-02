@@ -82,6 +82,12 @@ export interface VerifyWorkspace {
    * Absent: the workspace cannot say, and the queue does not check.
    */
   checkLanded?(commit: string): Promise<{ ok: true } | { ok: false; detail: string }>;
+  /**
+   * The tree id of the rebased checkout the last `prepare` made (bw-unfy.1): what the rerun would test. Undefined when
+   * nothing was prepared or the workspace cannot say, which a caller reads as "not known to be the same", never "same".
+   * Readable after `dispose`.
+   */
+  rebasedTree?(): Promise<string | undefined>;
 }
 
 export interface VerifyOptions {
@@ -92,6 +98,9 @@ export interface VerifyOptions {
   /** Skip the rerun (build/test) check, keeping handoff, acceptance and test-integrity. The batch
    * merge queue (bw-bqxx) uses this to filter beads before running the rerun once for the whole batch. */
   skipRerun?: boolean;
+  /** The tree an earlier verify passed (`VerifyResult.verifiedTree`, bw-unfy.1): when the rebased tree is exactly this one
+   * the rerun cannot say anything new, so it is skipped and recorded as `skipped` with that reason. Absent: always rerun. */
+  reuseVerifiedTree?: string;
   /** The cockpit event log (bw-ajwn.3): a `step` started/ended pair per check, so the bead's timeline shows an
    * observed entry for each one. Undefined: checks run exactly as before, nothing recorded. */
   events?: EventSink;
@@ -136,6 +145,10 @@ export interface CheckResult {
   /** `rerun` only: every failed command never got a machine-wide test slot (bw-cbqz.3, `neverGotTestSlot`), so
    * nothing was tested and the failure says nothing about the branch. */
   slotContention?: true;
+  /** `rerun` only (bw-unfy.1): the check did not run the commands, because the rebased tree is the tree an earlier verify
+   * passed. `detail` says so; the check is `ok`, with `skipReason` as the text a state event and run-log line carry. */
+  skipped?: true;
+  skipReason?: string;
 }
 
 /** The wait and end-of-wait lines `scripts/test-slot.js` prints (`GOT_SLOT_MESSAGE`). */
@@ -200,6 +213,9 @@ export interface VerifyResult {
   awaiting_review?: number[];
   /** Path of the rerun's full-output log (bw-fgum), from `ws.logPath()`; absent when nothing was logged. */
   logPath?: string;
+  /** The tree the rerun passed on (bw-unfy.1, `VerifyWorkspace.rebasedTree`); absent when the rerun did not run and pass
+   * (skipped, overridden, failed) or the workspace cannot name a tree. The merge queue reads it back from `verify`. */
+  verifiedTree?: string;
   /** The verify could not start (bw-xncg.2: no worktree, or its workspace failing to open): nothing was checked, so
    * there is nothing to send back to the session. Absent for every verify that ran. */
   notStarted?: true;
@@ -224,6 +240,20 @@ export function verifyLogPathOf(raw: unknown): string | undefined {
   }
   const logPath = (v as { logPath?: unknown } | null)?.logPath;
   return typeof logPath === 'string' && logPath.trim() !== '' ? logPath.trim() : undefined;
+}
+
+/** The `verifiedTree` a verify run recorded, if any (bw-unfy.1): parses the `verify` metadata JSON value (raw string or already-decoded). */
+export function verifiedTreeOf(raw: unknown): string | undefined {
+  let v: unknown = raw;
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return undefined;
+    }
+  }
+  const tree = (v as { verifiedTree?: unknown } | null)?.verifiedTree;
+  return typeof tree === 'string' && tree.trim() !== '' ? tree.trim() : undefined;
 }
 
 const OUTCOMES = ['done', 'blocked', 'needs-input'];
@@ -730,6 +760,7 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
     const checks: CheckResult[] = [await runCheck(events, id, 'handoff', () => ({ name: 'handoff', ok: true, detail: `outcome done: ${h.summary}` }))];
     checks.push(await runCheck(events, id, 'acceptance', () => checkAcceptance(issue, h)));
     let prepared: { ok: true } | { ok: false; conflicts: string[] } = { ok: true };
+    let rebasedTree: string | undefined;
     try {
       if (ws.prepare) {
         checks.push(
@@ -743,7 +774,12 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
       }
       // A branch that does not rebase has no combined result to check.
       if (prepared.ok) {
-        if (!opts.skipRerun) {
+        const tree = opts.skipRerun ? undefined : await ws.rebasedTree?.();
+        rebasedTree = tree;
+        if (!opts.skipRerun && tree !== undefined && tree === opts.reuseVerifiedTree) {
+          const reason = `skipped: the rebased tree ${tree.slice(0, 12)} is the tree verify already passed`;
+          checks.push(await runCheck(events, id, 'rerun', () => ({ name: 'rerun', ok: true, detail: reason, skipped: true, skipReason: reason })));
+        } else if (!opts.skipRerun) {
           checks.push(
             await runCheck(events, id, 'rerun', async () => {
               const repair = await ws.dependencyRepair?.();
@@ -765,9 +801,12 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
     const logPath = await ws.logPath?.();
     const awaiting = reviewCriteriaOf(issue.acceptanceCriteria);
     const failed = checks.filter((c) => !c.ok);
+    // The tree the commands actually ran and passed on (bw-unfy.1): never one the rerun skipped, overrode or only trivially passed.
+    const rerun = checks.find((c) => c.name === 'rerun');
+    const verifiedTree = rebasedTree !== undefined && rerun?.ok && !rerun.skipped && !rerun.warning && (rerun.runs?.length ?? 0) > 0 ? rebasedTree : undefined;
     result =
       failed.length === 0
-        ? { passed: true, label: LABEL_NEEDS_MERGE, checks, ...(awaiting.length > 0 ? { awaiting_review: awaiting } : {}), ...(logPath ? { logPath } : {}) }
+        ? { passed: true, label: LABEL_NEEDS_MERGE, checks, ...(awaiting.length > 0 ? { awaiting_review: awaiting } : {}), ...(logPath ? { logPath } : {}), ...(verifiedTree ? { verifiedTree } : {}) }
         : {
             passed: false,
             label: LABEL_WAITING,

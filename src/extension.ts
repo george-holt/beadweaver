@@ -43,7 +43,7 @@ import { registerSessionOutputLinks } from './views/sessionOutputLinks';
 import { lastAssistantText, transcriptPath } from './views/sessionOutput';
 import { TranscriptFs, whyReadsOf } from './dispatch/costExplanation';
 import { readCostTimeline } from './dispatch/costTimeline';
-import { testRunsFor } from './dispatch/testRuns';
+import { appendSkippedRun, testRunsFor } from './dispatch/testRuns';
 import { WhyDeps } from './views/whyHost';
 import { AskFormPanel } from './views/askFormPanel';
 import { resolveBead } from './views/beadMentions';
@@ -1374,6 +1374,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return currentProjectSettings().gatePaths;
     },
     events,
+    // bw-unfy.1: skip the rerun when the rebased tree is the tree verify passed (project setting queueRerun).
+    queueRerun: () => currentProjectSettings().queueRerun,
+    recordSkippedRun: (entry) => appendSkippedRun(entry, { cwd: beadsFolder()?.uri.fsPath }),
     // bw-vvke: groups of beadweaver.lite.mergeBatchSize ready beads are checked together (1 = one at a time).
     batchSize: () => mergeBatchSize((key) => vscode.workspace.getConfiguration('beadweaver').get(key)),
     batch: {

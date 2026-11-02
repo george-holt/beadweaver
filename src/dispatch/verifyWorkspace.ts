@@ -728,6 +728,11 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       return depsRepair;
     },
 
+    async rebasedTree() {
+      await prepare();
+      return verifiedTree;
+    },
+
     async checkLanded(commit) {
       if (verifiedTree === undefined) {
         return { ok: false, detail: 'no rebased tree was verified for this bead, so the landed commit cannot be compared with one' };

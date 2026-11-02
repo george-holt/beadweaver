@@ -32,7 +32,8 @@ import {
 import { boundReason, type EventSink } from './events';
 import { MainBaselineGate, parkable } from './mainBaseline';
 import { describeIntegrationFailure, type IntegrationFailure, type MergeFixOutcome } from './retry';
-import { checkBead, CheckResult, CommandPaths, reviewCriteriaOf, VerifyResult, VerifyWorkspace } from './verify';
+import type { QueueRerun } from '../settings/projectSettings';
+import { checkBead, CheckResult, CommandPaths, reviewCriteriaOf, verifiedTreeOf, VerifyResult, VerifyWorkspace } from './verify';
 import type { RunTag } from './verifyWorkspace';
 
 /**
@@ -204,6 +205,24 @@ export interface MergeQueueDeps {
    */
   batchSize?(): number;
   batch?: BatchRunner;
+  /**
+   * The project's `queueRerun` (bw-unfy.1), read fresh at each check: `whenChanged` skips the rerun when the rebased tree
+   * is the tree verify passed, `always` reruns. Absent: `whenChanged`, the setting's default.
+   */
+  queueRerun?(): QueueRerun;
+  /**
+   * Appends a line to the shared test-run log (`test-results/runs.jsonl`) for a rerun the queue skipped (bw-unfy.1), so
+   * the log shows the gate was not run and why. Absent: only the bead's event history records it. Best effort: a throw
+   * here never fails the check.
+   */
+  recordSkippedRun?(entry: SkippedRun): void | Promise<void>;
+}
+
+/** What `recordSkippedRun` is told (bw-unfy.1): the bead whose rerun was skipped, the commands it would have run, and why. */
+export interface SkippedRun {
+  bead: string;
+  commands: readonly string[];
+  reason: string;
 }
 
 /** What the queue needs of `MergeBatch`: process one group of `dispatch-merging` beads to an outcome each. */
@@ -627,7 +646,20 @@ export class MergeQueue {
     await this.deps.events?.record(id, { kind: 'step', step: 're-verify', edge: 'started' });
     // Merge with override (bw-eptd.4): the checks the human overrode are skipped; the rebase and every other check run.
     const overridden = overriddenChecks(issue);
-    const result = withOverride(await checkBead(issue, ws, { commands: this.deps.commands, commandPaths: this.deps.commandPaths, events: this.deps.events, skipRerun: overridden.includes('rerun') }), overridden);
+    const reuse = (this.deps.queueRerun?.() ?? 'whenChanged') === 'whenChanged' ? verifiedTreeOf(issue.metadata?.[META_VERIFY]) : undefined;
+    const result = withOverride(
+      await checkBead(issue, ws, { commands: this.deps.commands, commandPaths: this.deps.commandPaths, events: this.deps.events, skipRerun: overridden.includes('rerun'), ...(reuse ? { reuseVerifiedTree: reuse } : {}) }),
+      overridden,
+    );
+    const skipped = result.checks.find((c) => c.name === 'rerun' && c.skipped && c.skipReason);
+    if (skipped?.skipReason) {
+      await this.deps.events?.record(id, { kind: 'state', to: 'verifying', source: 'observed', cause: 'rerun-skipped', reason: boundReason(skipped.skipReason) });
+      try {
+        await this.deps.recordSkippedRun?.({ bead: id, commands: this.deps.commands, reason: skipped.skipReason });
+      } catch {
+        // the run log is a record, never a check
+      }
+    }
     await this.deps.events?.record(id, { kind: 'step', step: 're-verify', edge: 'ended', outcome: result.passed ? 'passed' : 'failed', ...(result.reason ? { detail: boundReason(result.reason) } : {}) });
     return result;
   }

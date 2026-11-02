@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { testRunsFor } from '../../dispatch/testRuns';
+import { appendSkippedRun, testRunsFor } from '../../dispatch/testRuns';
 
 function tempLogFile(lines: string[]): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-testruns-'));
@@ -28,6 +28,23 @@ function run(over: Partial<Record<string, unknown>> = {}): string {
     ...over,
   });
 }
+
+suite('appendSkippedRun (bw-unfy.1 AC4)', () => {
+  test('a skipped rerun appends one queue-tagged runs.jsonl line with zero counts and the reason', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-skippedrun-'));
+    const file = path.join(dir, 'runs.jsonl');
+    appendSkippedRun({ bead: 'bw-x', commands: ['npm test'], reason: 'skipped: the rebased tree abc is the tree verify already passed' }, { cwd: dir, logFile: file });
+    const lines = fs.readFileSync(file, 'utf8').trim().split('\n');
+    assert.strictEqual(lines.length, 1);
+    const line = JSON.parse(lines[0]) as Record<string, unknown>;
+    assert.strictEqual(line.rerunSkipped, 'skipped: the rebased tree abc is the tree verify already passed');
+    assert.strictEqual(line.source, 'queue');
+    assert.deepStrictEqual(line.beads, ['bw-x']);
+    assert.strictEqual(line.command, 'npm test');
+    assert.strictEqual(line.passed, 0);
+    assert.strictEqual(line.durationMs, 0);
+  });
+});
 
 suite('testRunsFor (bw-ajwn.4)', () => {
   test('a missing log file yields an empty list', () => {

@@ -44,6 +44,9 @@ export interface ProjectSettings {
    * culprit through the merge queue; `fixForward` makes the red-main bead the fix bead instead. Like
    * intervalCommands, set only in this file: never migrated from a repo's settings. */
   onPostMergeFailure: PostMergeFailure;
+  /** Whether the merge queue reruns the gate after rebasing (bw-unfy.1): `whenChanged` (the default) skips the rerun when
+   * the rebased tree is the tree verify already passed; `always` reruns every time. Set only in this file. */
+  queueRerun: QueueRerun;
   /** The declared validations table (bw-djaj, docs/design/conventions.md "Validations"): name, commands, trigger. The
    * keys above are read as aliases into it (`resolveValidations`); an entry here of the same name replaces its alias. */
   validations: Validation[];
@@ -59,12 +62,14 @@ export interface ProjectSettings {
 
 export type PostMergeFailure = 'revert' | 'fixForward';
 
+export type QueueRerun = 'always' | 'whenChanged';
+
 // bw-zeev: was 30; matches DEFAULT_MAX_SESSIONS (bw-jbnb.7: claude launches hung for good at 15-25 sessions).
 export const DEFAULT_SESSION_CAP = 8;
 export const DEFAULT_INTERVAL_MINUTES = 30;
 
 export function defaultProjectSettings(): ProjectSettings {
-  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', sessionCap: DEFAULT_SESSION_CAP, intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert', validations: [], quietWindows: [] };
+  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', sessionCap: DEFAULT_SESSION_CAP, intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert', queueRerun: 'whenChanged', validations: [], quietWindows: [] };
 }
 
 /** `BEADWEAVER_HOME`, else `~/.beadweaver`. A test passes its own fixture directory instead of calling this. */
@@ -148,6 +153,7 @@ export function readProjectSettings(home: string, name: string): ProjectSettings
     intervalMinutes: positiveInt(r.intervalMinutes, DEFAULT_INTERVAL_MINUTES),
     shadowTiers: shadowTiers(r.shadowTiers),
     onPostMergeFailure: r.onPostMergeFailure === 'fixForward' ? 'fixForward' : 'revert',
+    queueRerun: r.queueRerun === 'always' ? 'always' : 'whenChanged',
     validations: Array.isArray(r.validations) ? r.validations.flatMap((v) => parseValidation(v) ?? []) : [],
     quietWindows: stringArray(r.quietWindows),
     // Present only when recorded, so an unset repo reads exactly as the defaults do.

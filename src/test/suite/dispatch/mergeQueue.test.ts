@@ -62,6 +62,101 @@ suite('MergeQueue (in-memory repo)', () => {
     assert.ok(!repo.folderExists(wt), 'worktree removed');
   });
 
+  suite('queueRerun (bw-unfy.1)', () => {
+    /** A bead whose `verify` record names `tree` as the tree verify passed. */
+    const verified = (id: string, wt: string, tree: string | undefined): Issue => {
+      const base = bead(id, wt);
+      return { ...base, metadata: { ...base.metadata, verify: JSON.stringify({ passed: true, checks: [], ...(tree ? { verifiedTree: tree } : {}) }) } };
+    };
+    const gateCalls = (): string[] => {
+      const calls: string[] = [];
+      repo.runner = (command) => {
+        calls.push(command);
+        return 0;
+      };
+      return calls;
+    };
+
+    test('AC1: whenChanged, the rebased tree is the verified tree: no gate command runs and the bead lands', async () => {
+      const { dir: wt, branch } = repo.makeBead('bw-a', 'a.txt');
+      const calls = gateCalls();
+      const backend = memoryBackend([verified('bw-a', wt, repo.rebasedTreeOf(branch))]);
+      const out = await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, queueRerun: () => 'whenChanged' }).process([...backend.all.values()]);
+      assert.strictEqual(out[0].kind, 'merged');
+      assert.deepStrictEqual(calls, [], 'the gate was not run');
+      assert.strictEqual((backend.all.get('bw-a') as Issue).status, 'closed');
+    });
+
+    test('AC1: the default (no queueRerun dep) is whenChanged', async () => {
+      const { dir: wt, branch } = repo.makeBead('bw-a', 'a.txt');
+      const calls = gateCalls();
+      const backend = memoryBackend([verified('bw-a', wt, repo.rebasedTreeOf(branch))]);
+      const out = await queueFor(backend).process([...backend.all.values()]);
+      assert.strictEqual(out[0].kind, 'merged');
+      assert.deepStrictEqual(calls, []);
+    });
+
+    test('AC1: whenChanged, main moved so the rebased tree differs from the verified one: the rerun runs', async () => {
+      const { dir: wt, branch } = repo.makeBead('bw-a', 'a.txt');
+      const tree = repo.rebasedTreeOf(branch);
+      repo.commitMain('other.txt'); // verify passed before this landed
+      const calls = gateCalls();
+      const backend = memoryBackend([verified('bw-a', wt, tree)]);
+      const out = await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, queueRerun: () => 'whenChanged' }).process([...backend.all.values()]);
+      assert.strictEqual(out[0].kind, 'merged');
+      assert.deepStrictEqual(calls, PASS, 'the gate ran once');
+    });
+
+    test('AC1: whenChanged with no verified tree on record (an older bead): the rerun runs', async () => {
+      const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
+      const calls = gateCalls();
+      const backend = memoryBackend([verified('bw-a', wt, undefined)]);
+      await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, queueRerun: () => 'whenChanged' }).process([...backend.all.values()]);
+      assert.deepStrictEqual(calls, PASS);
+    });
+
+    test('AC2: always, the identical-tree case still reruns', async () => {
+      const { dir: wt, branch } = repo.makeBead('bw-a', 'a.txt');
+      const calls = gateCalls();
+      const backend = memoryBackend([verified('bw-a', wt, repo.rebasedTreeOf(branch))]);
+      const out = await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, queueRerun: () => 'always' }).process([...backend.all.values()]);
+      assert.strictEqual(out[0].kind, 'merged');
+      assert.deepStrictEqual(calls, PASS);
+    });
+
+    test('AC4: a skipped rerun writes a state event and a run-log entry, each carrying the reason', async () => {
+      const { dir: wt, branch } = repo.makeBead('bw-a', 'a.txt');
+      const tree = repo.rebasedTreeOf(branch);
+      const recorded: Array<[string, BeadEvent]> = [];
+      const runs: Array<{ bead: string; commands: readonly string[]; reason: string }> = [];
+      const backend = memoryBackend([verified('bw-a', wt, tree)]);
+      await new MergeQueue({
+        backend,
+        git: repo.git,
+        workspaceFor: repo.workspaceFor,
+        commands: PASS,
+        events: { record: async (id, e) => void recorded.push([id, e]) },
+        recordSkippedRun: (entry) => void runs.push(entry),
+      }).process([...backend.all.values()]);
+      const state = recorded.map(([, e]) => e).find((e) => e.kind === 'state' && e.cause === 'rerun-skipped');
+      assert.ok(state && state.kind === 'state', 'a rerun-skipped state event');
+      assert.match(state.reason ?? '', /skipped/);
+      assert.ok((state.reason ?? '').includes(tree.slice(0, 12)), 'names the tree');
+      assert.strictEqual(runs.length, 1);
+      assert.strictEqual(runs[0].bead, 'bw-a');
+      assert.deepStrictEqual(runs[0].commands, PASS);
+      assert.strictEqual(runs[0].reason, state.reason);
+    });
+
+    test('AC4: a rerun that runs writes no skipped entry', async () => {
+      const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
+      const runs: unknown[] = [];
+      const backend = memoryBackend([verified('bw-a', wt, undefined)]);
+      await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, recordSkippedRun: (e) => void runs.push(e) }).process([...backend.all.values()]);
+      assert.deepStrictEqual(runs, []);
+    });
+  });
+
   test('origin\'s bead branch holding a commit the local branch never had stops the bead at Needs you, naming both tips; nothing merged or deleted (bw-rkyk AC3)', async () => {
     const { dir: wt, branch } = repo.makeBead('bw-a', 'a.txt');
     const theirs = repo.pushToOriginBranch(branch, 'theirs.txt');

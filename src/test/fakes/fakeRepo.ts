@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { Issue } from '../../backend/types';
 import { BatchGit, BatchStaging, SquashResult } from '../../dispatch/mergeBatch';
 import { ALLOWED_DIRTY_PATHS } from '../../dispatch/mergeGit';
@@ -324,8 +325,22 @@ export class FakeRepo implements BatchContractWorld {
           .filter((c) => c.status !== 'deleted')
           .flatMap((c) => (this.files(tip).get(c.path) ?? '').split('\n').map((text) => ({ path: c.path, text }))),
       run: async (command) => ({ exitCode: this.runner(command, this.threeWay(tip, this.main).files), output: '' }),
+      rebasedTree: async () => this.treeIdOf(this.threeWay(tip, this.main).files),
     };
   };
+
+  /** The tree id the fake workspace reports for `branch` rebased on main now (bw-unfy.1): what a verify run would have recorded as `verifiedTree`. */
+  rebasedTreeOf(branch: string): string {
+    const tip = this.branches.get(branch);
+    if (tip === undefined) {
+      throw new Error(`FakeRepo: unknown branch ${branch}`);
+    }
+    return this.treeIdOf(this.threeWay(tip, this.main).files);
+  }
+
+  private treeIdOf(files: Map<string, string>): string {
+    return createHash('sha1').update(JSON.stringify([...files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))).digest('hex');
+  }
 
   // --- ContractWorld: building and reading the repository ------------------------------------------------------
 

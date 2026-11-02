@@ -1983,6 +1983,17 @@ them, and names every skipped command in the check's detail. A command with no e
 `gatePaths` (the default) is today's behavior. The first verify at handoff does not filter; the merge-batch path
 (`MergeBatch`, bw-vvke) filters per attempt by the union of its beads' changed paths. Details: [docs/testing.md](../testing.md) "Path-conditional gate commands".
 
+#### Merge queue: skipping a rerun on an identical tree (bw-unfy.1)
+
+The project settings file's `queueRerun` is `whenChanged` (the default; a missing or invalid value reads as it) or
+`always`. When verify's rerun passes it records the tree it passed on as `verifiedTree` in the bead's `verify`
+metadata ([verify.ts](../../src/dispatch/verify.ts) `VerifyResult`, from `VerifyWorkspace.rebasedTree`). Under
+`whenChanged` the queue's re-check rebases as before, and when the rebased tree is exactly that tree it does not run the
+gate commands: the `rerun` check passes as `skipped` with its reason, a `state` event (`cause: rerun-skipped`) carries the
+reason, and `test-results/runs.jsonl` gets a zero-count `source: "queue"` line with `rerunSkipped` set to it. A different
+tree (main moved), no recorded tree (an older bead), or `always` reruns as before. A rerun that was overridden at Merge,
+skipped, or selected no command records no `verifiedTree`.
+
 #### Merge queue: parking (bw-eptd.9)
 
 A re-check (step 1) that fails on nothing but the `rerun` check, with no rebase conflict alongside it, is not

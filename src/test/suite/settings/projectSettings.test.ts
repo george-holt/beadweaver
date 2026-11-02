@@ -29,6 +29,7 @@ suite('project settings (bw-smgt.1)', () => {
       intervalMinutes: 30,
       shadowTiers: [], validations: [], quietWindows: [],
       onPostMergeFailure: 'revert',
+      queueRerun: 'whenChanged',
     });
   });
 
@@ -43,6 +44,20 @@ suite('project settings (bw-smgt.1)', () => {
     assert.strictEqual(read('fixForward'), 'fixForward');
     for (const bad of [undefined, 'fixforward', 'merge', '', 1, true, null, ['fixForward']]) {
       assert.strictEqual(read(bad), 'revert', `${JSON.stringify(bad)} reads as revert`);
+    }
+  });
+
+  test('queueRerun (bw-unfy.1): always and whenChanged round-trip; a missing or invalid value reads as whenChanged', () => {
+    const home = fixtureHome();
+    fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
+    const read = (v: unknown) => {
+      fs.writeFileSync(projectSettingsPath(home, 'p'), JSON.stringify(v === undefined ? {} : { queueRerun: v }));
+      return readProjectSettings(home, 'p').queueRerun;
+    };
+    assert.strictEqual(read('always'), 'always');
+    assert.strictEqual(read('whenChanged'), 'whenChanged');
+    for (const bad of [undefined, 'whenchanged', 'sometimes', '', 1, true, null, ['always']]) {
+      assert.strictEqual(read(bad), 'whenChanged', `${JSON.stringify(bad)} reads as whenChanged`);
     }
   });
 
@@ -87,7 +102,7 @@ suite('project settings (bw-smgt.1)', () => {
   test('AC1: the extension and a future bw CLI, sharing this one reader, get identical values from a fixture home', () => {
     const home = fixtureHome();
     const name = 'demo-project';
-    const settings = { gateCommands: ['npm test'], gatePaths: { 'npm test': ['src/'] }, allowedCommands: ['node x.js'], mergePath: 'pr', idPrefix: 'bw', sessionCap: 7, intervalCommands: ['npm run test:scripts'], intervalMinutes: 15, shadowTiers: [{ tier: 'kit', command: 'npm run test:kit', paths: ['kit/'] }], onPostMergeFailure: 'fixForward', validations: [{ name: 'nightly', commands: ['npm run test:kit'], trigger: 'cron', schedule: '0 3 * * *' }], quietWindows: ['22:00-06:00'] };
+    const settings = { gateCommands: ['npm test'], gatePaths: { 'npm test': ['src/'] }, allowedCommands: ['node x.js'], mergePath: 'pr', idPrefix: 'bw', sessionCap: 7, intervalCommands: ['npm run test:scripts'], intervalMinutes: 15, shadowTiers: [{ tier: 'kit', command: 'npm run test:kit', paths: ['kit/'] }], onPostMergeFailure: 'fixForward', queueRerun: 'always', validations: [{ name: 'nightly', commands: ['npm run test:kit'], trigger: 'cron', schedule: '0 3 * * *' }], quietWindows: ['22:00-06:00'] };
     fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
     fs.writeFileSync(projectSettingsPath(home, name), JSON.stringify(settings));
 
@@ -156,6 +171,7 @@ suite('project settings migration (bw-smgt.1 AC3)', () => {
       intervalMinutes: 30,
       shadowTiers: [], validations: [], quietWindows: [],
       onPostMergeFailure: 'revert',
+      queueRerun: 'whenChanged',
     });
     assert.strictEqual(fs.readFileSync(vscodeSettings, 'utf8'), before, 'the source file is byte-for-byte unchanged');
 

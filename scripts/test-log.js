@@ -152,6 +152,9 @@ function appendRun(entry, { cwd = process.cwd(), logFile, quarantine, measure: h
     ...(entry.cached ? { cached: entry.cached } : {}),
     ...(process.env.BW_EXPECT_RED === '1' ? { expectRed: true } : {}),
     ...runTag(),
+    // bw-unfy.1: the merge queue skipped this rerun (the rebased tree is the tree verify passed); nothing ran, `rerunSkipped` says why.
+    ...(entry.rerunSkipped ? { rerunSkipped: entry.rerunSkipped } : {}),
+    ...(entry.tag ?? {}),
     ...measured,
     ...(entry.perFile !== undefined ? { perFile: entry.perFile } : {}),
     ...(entry.failures !== undefined ? { failures: entry.failures } : {}),

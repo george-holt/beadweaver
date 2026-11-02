@@ -10,7 +10,19 @@ import * as fs from 'fs';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const testLog = require('../../scripts/test-log.js') as {
   sharedLogFile(cwd?: string): string;
+  appendRun(entry: Record<string, unknown>, opts?: { cwd?: string; logFile?: string }): unknown;
 };
+
+/**
+ * One `runs.jsonl` line for a merge-queue rerun that was skipped (bw-unfy.1): nothing ran (zero counts, zero duration),
+ * `rerunSkipped` is the reason, and the line is tagged as the queue's own for `bead`. `cwd` is the repo, `logFile` a test seam.
+ */
+export function appendSkippedRun(entry: { bead: string; commands: readonly string[]; reason: string }, opts: { cwd?: string; logFile?: string } = {}): void {
+  testLog.appendRun(
+    { tier: 'unit', command: entry.commands.join(' && '), passed: 0, failed: 0, skipped: 0, failingTests: [], durationMs: 0, rerunSkipped: entry.reason, tag: { source: 'queue', beads: [entry.bead] } },
+    opts,
+  );
+}
 
 /** The grep/filter and file list a run was narrowed to (`scripts/test-log.js`); absent when the run covered the whole suite. */
 export interface TestRunScope {
