@@ -383,6 +383,74 @@ left below. A few equivalent mutants also died as a side effect of the new tests
   treated as unreachable.
 - In `launcher.ts`, the metadata rollback stringifies numeric metadata. That is a quirk, not a bug.
 
+## Fourth run: the merge path over the integration tier (bw-jztx.6, 2026-11-02) — PARTIAL
+
+`npm run test:mutation:integration` (`stryker.integration.conf.json`) mutates `mergeGit.ts`,
+`beadWorkspaces.ts` and `verifyWorkspace.ts` against `mergeGit`, `beadWorkspaces`, `verifyWorkspace`,
+`mergePathInvariants` (bw-jztx.7), `mergeQueue`, `mergeBatch`, `revertVerb` and `autoRevert`
+integration tests (real git in sealed temp repos). The setup variant `scripts/mutation/mocha-setup-integration.js`
+seals HOME/APPDATA/TEMP/git config and installs the vscode guard but, unlike the unit configs, no process guard
+(these tests start git/node/npm). `scripts/mutation/mutant-log-reporter.js` appends one JSON line per mutant as it
+is tested (`reports/mutation/mutants-*.jsonl`), because Stryker writes its own report only at the end.
+
+**The run did not finish.** Two stops, so the numbers below are for the mutants that ran, not the module:
+
+1. Run 1 reached 1,495 of 2,213 tested after 2 h 29 m (218 survived, 63 timed out), then **`node_modules` of the
+   worktree was deleted while it ran** and Stryker's workers died (`Cannot find module .../@stryker-mutator/core/...`).
+   The same had happened in an earlier attempt. The mutants running at that moment (ids 1321, 1324, 1327, 1331,
+   around `verifyWorkspace.ts:78-93`, `finishesWithin`) are the only candidates the log allows; none was shown to be
+   the cause. The sandbox's `node_modules` is a symlink to the real one, so any mutant that makes code run a
+   recursive remove or `npm ci` against the sandbox cwd reaches the real install.
+2. The resume (`verifyWorkspace.ts` from line 131) was killed by Claude Code for low system memory after 254 log
+   lines, and was not restarted.
+
+Scores over the mutants that ran (killed+timeout over killed+timeout+survived+no coverage; "covered" excludes no coverage):
+
+| File | Killed | Timeout | Survived | No coverage | Score | Covered score |
+| --- | --- | --- | --- | --- | --- | --- |
+| `mergeGit.ts` | 573 | 59 | 163 | 225 | 62.0 | 79.5 |
+| `beadWorkspaces.ts` | 169 | 4 | 49 | 37 | 66.8 | 77.9 |
+| `verifyWorkspace.ts` (lines 1-130 only) | 73 | 11 | 24 | 350* | not comparable | 77.8 |
+
+\* `verifyWorkspace.ts` no-coverage mutants include those logged up front for lines 131 onward; roughly 440-480
+mutants there that have coverage never ran, so its overall score is not stated.
+
+**Wall time:** about 2 h 30 m for 1,495 mutants at concurrency 4 (~6 s each, dominated by real git and `npm ci`);
+a full run is estimated at 3.5-4 h. **Peak disk: not measured.** **Cleanup:** `.stryker-tmp/` is removed (checked
+with `ls`). The sealed folders are created under it, so none should remain; the real `%TEMP%` still holds 93
+`bw-*` entries newer than 10 hours (`bw-sealed-*`, `bw-repair-*`, ...) that were not attributed to this run and not
+deleted. The unit and integration suites of other sessions also write there.
+
+### Survivors, classified by pattern (not mutant by mutant)
+
+236 survived (163 + 49 + 24), listed by `file:line` in `reports/mutation/mutants-part1.jsonl` and `-part2.jsonl`
+(gitignored). I grouped them by what the mutated expression is; I did not prove each equivalent.
+
+- **Diagnostic text, likely equivalent or low value (about 40%):** `stderr && stdout`, `` `exit ${code}` ``,
+  `.split(/\r?\n/)[0]`, `""` for message strings (`mergeGit.ts:177,209,290,419,432,522`; `beadWorkspaces.ts:109`). No
+  test reads the failure detail text of these paths.
+- **Real gaps, merge-commit and remote handling:** `mergeGit.ts:516-517` (`parents <= 1`, `parents >= 1`: the
+  revert-a-merge-commit boundary), `:501` (`remote get-url origin` success check and its args), `:193` (`localTip !== ''`
+  ||`localHolds`, the branch-delete safety condition), `:247` (`leftover === undefined && !result.ok`), `:363-370`
+  (`.git` existence check before removal).
+- **Real gaps, worktree listing parse:** `beadWorkspaces.ts:132-137` (porcelain `worktree`/`branch` regexes and
+  `?.[1].trim`), `:64` (line-split of a block), `:78` (`metadata.json` store check).
+- **Possibly equivalent, retry/timing options:** `maxRetries`, `retryDelay`, `{ recursive, force }` option objects.
+
+### Does this belong in the scheduled job?
+
+Not as it stands. A full run is about 4 hours, needs memory beyond what this machine had free, and has twice
+deleted the install it ran from. Before scheduling it: run it from a disposable copy of the worktree with its own
+`node_modules` (not a symlink to a shared one), at concurrency 2, and find the `node_modules`-deleting mutant first
+(bisect the four in-flight ids above). Cost then: ~4 h per run, weekly at most.
+
+### Follow-up beads for the real gaps (not created)
+
+- Test the revert of a merge commit at the 1-parent boundary (`mergeGit.ts:516-517`).
+- Test branch-delete safety with an empty local tip (`mergeGit.ts:193`) and the missing-`origin` path (`:501`).
+- Test worktree-list parsing with a detached HEAD and a path containing a trailing space (`beadWorkspaces.ts:132-137`).
+- Finish the run: `verifyWorkspace.ts:131-end`, and find the mutant that deletes `node_modules`.
+
 ## Surviving mutants by file:line
 
 All 277 surviving mutants, from run 2's `reports/mutation/mutation.json`. Lines are in the `.ts`

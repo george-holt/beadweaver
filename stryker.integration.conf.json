@@ -1,0 +1,61 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "_comment": "Mutation run over the merge path (bw-jztx.6): mergeGit.ts, beadWorkspaces.ts and verifyWorkspace.ts against the integration-tier tests, which use real git in sealed temp repos. Setup variant scripts/mutation/mocha-setup-integration.js seals the environment but, unlike the unit configs, installs no process guard (these tests start processes). The spec list includes mergePathInvariants (bw-jztx.7). See docs/mutation-sample.md.",
+  "packageManager": "npm",
+  "testRunner": "mocha",
+  "mutate": [
+    "src/dispatch/mergeGit.ts",
+    "src/dispatch/beadWorkspaces.ts",
+    "src/dispatch/verifyWorkspace.ts"
+  ],
+  "ignorePatterns": [
+    "/out",
+    "/video",
+    "/reports",
+    "/.beads",
+    "/coverage",
+    "/test-results"
+  ],
+  "buildCommand": "npx tsc -p tsconfig.json --outDir out",
+  "mochaOptions": {
+    "spec": [
+      "out/test/integration/mergeGit.test.js",
+      "out/test/integration/beadWorkspaces.test.js",
+      "out/test/integration/verifyWorkspace.test.js",
+      "out/test/integration/mergePathInvariants.test.js",
+      "out/test/integration/mergeQueue.test.js",
+      "out/test/integration/mergeBatch.test.js",
+      "out/test/integration/revertVerb.test.js",
+      "out/test/integration/autoRevert.test.js"
+    ],
+    "ui": "tdd",
+    "require": [
+      "scripts/mutation/mocha-setup-integration.js"
+    ]
+  },
+  "coverageAnalysis": "perTest",
+  "concurrency": 4,
+  "timeoutMS": 60000,
+  "dryRunTimeoutMinutes": 30,
+  "tempDirName": ".stryker-tmp",
+  "cleanTempDir": "always",
+  "plugins": [
+    "@stryker-mutator/*",
+    "./scripts/mutation/mutant-log-reporter.js"
+  ],
+  "reporters": [
+    "clear-text",
+    "progress",
+    "json",
+    "mutantLog"
+  ],
+  "jsonReporter": {
+    "fileName": "reports/mutation/integration.json"
+  },
+  "clearTextReporter": {
+    "allowColor": false,
+    "logTests": false,
+    "reportMutants": false
+  },
+  "ignoreStatic": true
+}
