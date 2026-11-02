@@ -146,15 +146,18 @@ out to be preference, not a real dependency.
 
 **2. Intra-epic overlap.** List every pair of children sharing a file. These
 conflict at merge even when correctly ordered. Report them as a dispatch
-note — they are handled by one-bead-at-a-time merging, **not** by adding
-edges. Where two children are genuinely the same work, propose merging the
+note — they are enforced by a size-1 plan pool (below), **not** by adding
+edges. Serial merging alone does not prevent the rebase conflict. Where two children are genuinely the same work, propose merging the
 beads instead; where they are changes running in opposite directions (one
 adding, one removing), keep them separate.
 
 For each overlapping group not already ordered by a `blocks` edge, label
 every child in that group with a shared `pool:plan-<epic>-<n>` label (`<n>`
 numbering the groups within this epic, e.g. `pool:plan-ajwn-1`). This makes a
-size-1 pool: the beads that carry it run one at a time, so the overlap that
+size-1 pool: the beads that carry it run one at a time — the pool is held from
+start until the bead lands on main (`poolOccupancy`,
+`src/dispatch/eligibility.ts`), so the next one starts from a main that
+contains it — and the overlap that
 can't be expressed as a correctness dependency is still enforced at launch
 instead of only surfacing at merge. No matching entry in `beadweaver.pools`
 is needed — an undeclared `pool:plan-*` name defaults to size 1 (`readPools`,
