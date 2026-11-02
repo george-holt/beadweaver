@@ -362,7 +362,7 @@ function App() {
           spotlighting,
           onFocus: focus,
           onSpotlight: setEpicSpot,
-          onReorder: (id, priority) => vscode.postMessage({ type: 'reorderEpics', id, priority }),
+          onReorder: (id, to) => vscode.postMessage({ type: 'reorder', id, ...to }),
           pinned,
           shown: spotGroup,
           onPin: (g) => setPinned(togglePin(pinned, g)),
@@ -402,6 +402,7 @@ function App() {
               onSelect={select}
               onAction={(kind, id) => (kind === 'sling' ? sling(id) : vscode.postMessage({ type: 'action', kind, id }))}
               onOpenDetails={(id) => vscode.postMessage({ type: 'openDetails', id })}
+              onReorder={(id, to) => vscode.postMessage({ type: 'reorder', id, ...to })}
               pending={pending}
               failures={failures}
             />

@@ -4,7 +4,9 @@ import * as vscode from 'vscode';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { PendingAsk } from '../../../dispatch/permissionBroker';
+import { DispatchActions } from '../../../dispatch/actions';
 import { DispatchStore } from '../../../dispatch/store';
+import { FakeIssueBackend } from '../../fakes/fakeBackend';
 import { DISPATCH_VIEW_TYPE, DispatchPanel, DispatchPanelDeps } from '../../../views/dispatchPanel';
 import { LIVE_SESSIONS, syntheticIssues } from '../dispatch/model/fixture';
 import { settledAt } from '../waitFor';
@@ -28,14 +30,14 @@ function harness(issues: Issue[] = syntheticIssues(), prefs: DispatchPrefs = PRE
   );
   const executed: Array<{ command: string; args: unknown[] }> = [];
   const revealed: string[] = [];
-  const reordered: Array<{ id: string; priority: number }> = [];
+  const reordered: Array<{ id: string; before?: string; after?: string }> = [];
   let lastLook: number | undefined;
   const deps: DispatchPanelDeps = {
     store,
     extensionUri: vscode.Uri.file(__dirname),
     execute: async (command, ...args) => void executed.push({ command, args }),
     reveal: async (id) => (revealed.push(id), true),
-    reorderEpic: async (id, priority) => (reordered.push({ id, priority }), { ok: true }),
+    reorder: async (id, before, after) => (reordered.push({ id, before, after }), { ok: true }),
     lastLookAt: { get: () => lastLook, set: (ms) => (lastLook = ms) },
   };
   return { store, deps, executed, revealed, reordered, change: () => listeners.forEach((l) => l()) };
@@ -362,31 +364,80 @@ suite('DispatchPanel: requestGraph (the Planning panel\'s "open on the graph")',
   });
 });
 
-suite('DispatchPanel: epic reorder (bw-reme.6)', () => {
+suite('DispatchPanel: reorder writes stack rank (bw-kkqa.1)', () => {
   teardown(settle);
 
-  test('a reorder for an epic of the last posted model, naming a priority band 0-4, is forwarded', async () => {
+  test('a reorder of an epic below another epic of the last posted model is forwarded', async () => {
     const { panel, reordered } = await opened();
-    await panel.handleMessage({ type: 'reorderEpics', id: 'bw-e1', priority: 2 });
-    assert.deepStrictEqual(reordered, [{ id: 'bw-e1', priority: 2 }]);
+    await panel.handleMessage({ type: 'reorder', id: 'bw-e1', before: 'bw-e2' });
+    assert.deepStrictEqual(reordered, [{ id: 'bw-e1', before: 'bw-e2', after: undefined }]);
   });
 
-  test('a reorder is ignored when the id is not an epic of the last posted model, or priority is out of range or malformed', async () => {
+  test('a reorder of a bead above another bead of the same epic is forwarded', async () => {
+    const { panel, reordered } = await opened();
+    await panel.handleMessage({ type: 'reorder', id: 'bw-r2', after: 'bw-r1' });
+    assert.deepStrictEqual(reordered, [{ id: 'bw-r2', before: undefined, after: 'bw-r1' }]);
+  });
+
+  test('a reorder naming an item outside the posted set, or a bead across epics, or an epic beside a bead, is refused', async () => {
     const { panel, reordered } = await opened();
     const bad: unknown[] = [
-      { type: 'reorderEpics', id: 'bw-r1', priority: 2 }, // a bead, not an epic
-      { type: 'reorderEpics', id: 'bw-gone', priority: 2 },
-      { type: 'reorderEpics', id: 'bw-e1', priority: -1 },
-      { type: 'reorderEpics', id: 'bw-e1', priority: 5 },
-      { type: 'reorderEpics', id: 'bw-e1', priority: 1.5 },
-      { type: 'reorderEpics', id: 'bw-e1', priority: '2' },
-      { type: 'reorderEpics', id: 'bw-e1' },
-      { type: 'reorderEpics', priority: 2 },
+      { type: 'reorder', id: 'bw-gone', before: 'bw-e1' }, // not in the posted set
+      { type: 'reorder', id: 'bw-e1', before: 'bw-gone' },
+      { type: 'reorder', id: 'bw-e1', after: 'bw-e1' }, // itself
+      { type: 'reorder', id: 'bw-r1', before: 'bw-x1' }, // a bead of another epic
+      { type: 'reorder', id: 'bw-r1', after: 'bw-e1' }, // an epic beside a bead
+      { type: 'reorder', id: 'bw-e1', before: 'bw-r1' }, // a bead beside an epic
+      { type: 'reorder', id: 'bw-e1', before: 7 },
+      { type: 'reorder', id: 7, before: 'bw-e2' },
+      { type: 'reorder', before: 'bw-e2' },
     ];
     for (const m of bad) {
       await panel.handleMessage(m);
     }
     assert.deepStrictEqual(reordered, []);
+  });
+
+  test('the old priority-band message runs nothing', async () => {
+    const { panel, reordered } = await opened();
+    await panel.handleMessage({ type: 'reorderEpics', id: 'bw-e1', priority: 2 });
+    assert.deepStrictEqual(reordered, []);
+  });
+
+  test('after a reorder and a refresh, the posted model shows the new order and the epics\' priorities are unchanged', async () => {
+    const backend = new FakeIssueBackend();
+    for (const i of syntheticIssues()) {
+      backend.seed(i);
+    }
+    const store = new DispatchStore(
+      { get: () => backend.list(), onDidChange: () => ({ dispose: () => undefined }) },
+      { liveSessions: () => [...LIVE_SESSIONS], onDidChange: () => undefined },
+      () => PREFS,
+    );
+    const actions = new DispatchActions({
+      launcher: {} as never,
+      backend,
+      ui: { chooseSetAside: async () => undefined },
+      verify: async () => {},
+      model: () => store.model,
+      refresh: () => void store.refresh(),
+      epicBaseline: () => new Map(),
+    });
+    const h = harness();
+    const panel = DispatchPanel.show({ ...h.deps, store, reorder: (id, before, after) => actions.reorder(id, before, after) });
+    await store.refresh();
+    await panel.handleMessage({ type: 'ready' });
+    const orderOf = () => (panel.posted?.type === 'model' ? panel.posted.view.epics.map((e) => e.id) : []);
+    const before = orderOf();
+    assert.deepStrictEqual(before, ['bw-e2', 'bw-e1']); // unranked: by priority, P0 first
+    await panel.handleMessage({ type: 'reorder', id: 'bw-e2', before: 'bw-e1' });
+    await store.refresh();
+    await panel.handleMessage({ type: 'ready' });
+    assert.deepStrictEqual(orderOf(), ['bw-e1', 'bw-e2']);
+    assert.deepStrictEqual(
+      (await backend.list()).filter((i) => i.issueType === 'epic').map((i) => [i.id, i.priority]),
+      [['bw-e1', 1], ['bw-e2', 0]],
+    );
   });
 
   test('the page has no Reset to suggested or Toggle Ranking Mode any more, so neither message runs anything (bw-tzap.1)', async () => {

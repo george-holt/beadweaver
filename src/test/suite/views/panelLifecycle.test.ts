@@ -39,7 +39,7 @@ function harness(issues: Issue[] = syntheticIssues()) {
     extensionUri: vscode.Uri.file(__dirname),
     execute: async (command, ...args) => void executed.push({ command, args }),
     reveal: async () => true,
-    reorderEpic: async () => ({ ok: true }),
+    reorder: async () => ({ ok: true }),
     lastLookAt: { get: () => lastLook, set: (ms) => (lastLook = ms) },
   };
   return { store, deps, executed };

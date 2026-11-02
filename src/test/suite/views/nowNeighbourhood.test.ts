@@ -110,7 +110,7 @@ suite('nowNeighbourhood: Show in graph scopes the Graph to the bead and its one 
         extensionUri: vscode.Uri.file(__dirname),
         execute: async () => undefined,
         reveal: async () => true,
-        reorderEpic: async () => ({ ok: true }),
+        reorder: async () => ({ ok: true }),
         lastLookAt: { get: () => lastLook, set: (ms) => (lastLook = ms) },
       };
       await store.refresh();

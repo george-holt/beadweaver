@@ -33,6 +33,7 @@ import {
   META_MERGED_UNVERIFIED,
   META_REVIEW_APPROVAL,
   META_REVIEW_REJECTION,
+  META_STACK_RANK,
   unapprovedReviewCriteria,
   META_SESSION_ID,
   META_SLING,
@@ -53,6 +54,8 @@ import { criteriaOf, Decision, decisionOf, reviewCriteriaOf } from './verify';
 import { BeadEvent } from './events';
 import { DispatchModel, sessionPresenceOf } from './model/dispatch';
 import { epicHumanOnlyIds, epicSlingIds } from './epicSling';
+import { planMove, Slot } from './model/epicReorder';
+import { compareStackRank, stackRankOf } from './model/stackRank';
 import { policyDisclosure } from './permissions';
 
 export interface ActionsLauncher {
@@ -1006,24 +1009,49 @@ export class DispatchActions {
   }
 
   /**
-   * A drag drop or Alt+Up/Down on the handle (docs/design/dispatch-views.md, bw-reme.6) names the
-   * priority band to join directly: the epic list groups by band, so there is nothing else to ask.
-   * Writes through `setEpicPriority` only when `priority` differs from the epic's own (bw-bhmc.6:
-   * dropping in its own band writes nothing, since two epics in one band cannot be hand-ordered).
+   * A drag drop or Alt+Up/Down (bw-kkqa.1): move an epic among the epics, or a bead among the beads of
+   * its epic, to sit below `before` (else above `after`). Writes `stack_rank` only -- the moved item's,
+   * between its new neighbours' (`planMove`; unranked neighbours are seeded first) -- never bd priority.
+   * Refuses a neighbour that is not a sibling of the moved item (another epic's bead, a bead beside an epic).
+   * Refreshes, then reads each written rank back and throws if one is not what was asked for.
    */
-  async reorderEpic(id: string, priority: number): Promise<SetEpicPriorityResult> {
-    const epics = this.deps.model()?.epics;
-    if (!epics) {
-      return { ok: false, message: 'No epics loaded yet' };
+  async reorder(id: string, before?: string, after?: string): Promise<SetEpicPriorityResult> {
+    const model = this.deps.model();
+    if (!model) {
+      return { ok: false, message: 'Nothing loaded yet' };
     }
-    const epic = epics.find((e) => e.id === id);
-    if (!epic) {
-      return { ok: false, message: `${id} is not a known epic` };
+    const epic = model.epics.find((e) => e.id === id);
+    let siblings: Slot[];
+    if (epic) {
+      siblings = model.epics.map((e) => ({ id: e.id, rank: e.stackRank }));
+    } else {
+      const item = model.items.find((i) => i.id === id);
+      if (!item || item.epicId === undefined) {
+        return { ok: false, message: `${id} is not an epic or a bead of an epic` };
+      }
+      siblings = model.items
+        .filter((i) => i.epicId === item.epicId && i.issueType !== 'epic')
+        .sort((a, b) => compareStackRank(a.stackRank, b.stackRank) || a.effectivePriority - b.effectivePriority || (a.id < b.id ? -1 : 1))
+        .map((i) => ({ id: i.id, rank: i.stackRank }));
     }
-    if (epic.priority === priority) {
-      return { ok: true };
+    const plan = planMove(siblings, id, before, after);
+    if (!plan.ok) {
+      return { ok: false, message: plan.message };
     }
-    return this.setEpicPriority(id, priority);
+    const { backend } = this.deps;
+    for (const w of plan.writes) {
+      await backend.setMetadata(w.id, META_STACK_RANK, w.rank);
+    }
+    if (plan.writes.length > 0) {
+      this.deps.refresh();
+    }
+    for (const w of plan.writes) {
+      const read = stackRankOf((await backend.show(w.id)).metadata?.[META_STACK_RANK]);
+      if (read !== w.rank) {
+        throw new BackendError('bad-output', `${w.id} has stack rank ${read ?? '(none)'} when read back, not the ${w.rank} asked for`);
+      }
+    }
+    return { ok: true };
   }
 
   /** Undo this session's picker moves: write every epic whose priority no longer matches its baseline back to it. */

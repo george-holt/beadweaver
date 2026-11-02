@@ -14,10 +14,11 @@ import type {
   TextSegment,
 } from '../../src/views/dispatchPanelModel';
 import type { Attention, Group } from '../../src/dispatch/model/dispatch';
-import type { PriorityGroup, Rect } from '../../src/dispatch/model/epicReorder';
+import type { Neighbours, RowRect } from '../../src/dispatch/model/epicReorder';
 import { contextProps } from '../../src/views/beadContext';
 import { EPIC_FILTER_LABEL, STATE_LABEL, STATE_MEANING, UNBLOCK_GROUP_LABEL, filterEpicCards } from '../../src/views/dispatchPanelModel';
-import { dropTargetPriority, epicHandleKeyTarget } from '../../src/dispatch/model/epicReorder';
+import { dropNeighbours, keyNeighbours } from '../../src/dispatch/model/epicReorder';
+import { compareStackRank } from '../../src/dispatch/model/stackRank';
 import { type FailureMap, NO_FAILURE, NO_PENDING, type PendingMap } from '../../src/views/pendingSling';
 import { StateBar } from './stateBar';
 import { CapacityMeters, CapacityWarningRow } from './capacityMeter';
@@ -131,9 +132,6 @@ export function LedgerRow({
   );
 }
 
-/** The five bd priority bands the epic list groups by (bw-reme.6). */
-const EPIC_PRIORITIES = [0, 1, 2, 3, 4];
-
 /**
  * The Dispatch grid's left side (bw-tzap.2): the epic column with a chevron at its top that folds it, or, folded, a
  * narrow rail holding one expand button and no splitter. Controlled: the page owns `collapsed` and the dragged `width`
@@ -196,11 +194,9 @@ export function EpicCols({
 
 /**
  * Left column at full width; below ~1200 px the stylesheet hides the list and shows the dropdown.
- * Grouped by priority band (Q11: there is no true within-band order, so the picker groups by band
- * with a header per band; within a band, order stays by age, the order `epics` already arrives in).
- * A drag of the three-dots handle, or Alt+Up/Down on it, both end in `onReorder`, which
- * posts the same reorder message the host validates and applies through the Set Epic Priority write
- * path (band-boundary-only: docs/decisions/product.md bw-bhmc.6).
+ * One flat list in stack-rank order (the order `epics` arrives in; bw-kkqa.1). A drag of the handle, or
+ * Alt+Up/Down on it, ends in `onReorder` with the moved epic's new neighbours; the host rewrites that
+ * epic's stack rank only, never its bd priority (the P-number on each row is display only).
  */
 export function EpicPicker({
   epics,
@@ -227,34 +223,26 @@ export function EpicPicker({
   spotlighting: boolean;
   onFocus: (id: string | undefined) => void;
   onSpotlight: (id: string | undefined) => void;
-  onReorder: (id: string, priority: number) => void;
+  onReorder: (id: string, to: Neighbours) => void;
 }) {
   const [dragId, setDragId] = useState<string | undefined>(undefined);
-  const [dropPriority, setDropPriority] = useState<number | undefined>(undefined);
-
-  const groups = new Map<number, EpicRow[]>(EPIC_PRIORITIES.map((p) => [p, []]));
-  for (const e of epics) {
-    groups.get(e.priority)?.push(e);
-  }
+  const [drop, setDrop] = useState<Neighbours | undefined>(undefined);
 
   // Populated by ref callbacks as this render commits; read back by the drag handlers created in
   // this same render, so they always see this render's elements, never a stale one.
-  const headerEls = new Map<number, HTMLElement>();
   const rowEls = new Map<string, HTMLElement>();
-  const rectOf = (el: HTMLElement | undefined): Rect => (el ? el.getBoundingClientRect() : { top: 0, bottom: 0 });
-  const currentGroups = (): PriorityGroup[] =>
-    EPIC_PRIORITIES.map((p) => ({
-      priority: p,
-      header: rectOf(headerEls.get(p)),
-      rows: (groups.get(p) ?? []).map((e) => rectOf(rowEls.get(e.id))),
-    }));
+  const currentRows = (): RowRect[] =>
+    epics.map((e) => {
+      const r = rowEls.get(e.id)?.getBoundingClientRect();
+      return { id: e.id, top: r?.top ?? 0, bottom: r?.bottom ?? 0 };
+    });
 
   const onListDragOver = (ev: DragEvent) => {
     if (dragId === undefined) {
       return;
     }
     ev.preventDefault();
-    setDropPriority(dropTargetPriority(ev.clientY, currentGroups()));
+    setDrop(dropNeighbours(ev.clientY, currentRows(), dragId));
   };
 
   const onListDrop = (ev: DragEvent) => {
@@ -263,16 +251,16 @@ export function EpicPicker({
     }
     ev.preventDefault();
     const id = dragId;
-    const target = dropPriority;
+    const target = drop;
     setDragId(undefined);
-    setDropPriority(undefined);
+    setDrop(undefined);
     if (target !== undefined) {
       onReorder(id, target);
     }
   };
 
   const onHandleKeyDown = (ev: KeyboardEvent, e: EpicRow) => {
-    const target = epicHandleKeyTarget(ev.key, ev.altKey, e.priority);
+    const target = keyNeighbours(ev.key, ev.altKey, epics.map((x) => x.id), e.id);
     if (target !== undefined) {
       ev.preventDefault();
       onReorder(e.id, target);
@@ -304,23 +292,9 @@ export function EpicPicker({
         >
           <span class="rank">∗</span> All epics
         </button>
-        {/* Every band shows while a drag is in progress, an empty one included: it is still a drop target. */}
-        {EPIC_PRIORITIES.filter((p) => dragId !== undefined || (groups.get(p)?.length ?? 0) > 0).map((p) => {
-          const rows = groups.get(p) ?? [];
-          return (
-            <section key={`epic-group-${p}`} class="epic-group">
-              <h2
-                ref={(el) => {
-                  if (el) {
-                    headerEls.set(p, el);
-                  }
-                }}
-                class={`epic-group-head${dropPriority === p ? ' drop-target' : ''}`}
-              >
-                P{p} <span class="count">{rows.length}</span>
-              </h2>
+        <section class="epic-group">
               <ul>
-                {rows.map((e) => (
+                {epics.map((e) => (
                   <li
                     key={e.id}
                     ref={(el) => {
@@ -328,7 +302,7 @@ export function EpicPicker({
                         rowEls.set(e.id, el);
                       }
                     }}
-                    class={`epic-row stripe-${e.stripe}${spotlightEpic !== undefined && spotlightEpic !== e.id ? ' dimmed' : ''}${dragId === e.id ? ' dragging' : ''}`}
+                    class={`epic-row stripe-${e.stripe}${spotlightEpic !== undefined && spotlightEpic !== e.id ? ' dimmed' : ''}${dragId === e.id ? ' dragging' : ''}${drop?.after === e.id ? ' drop-above' : ''}${drop?.before === e.id ? ' drop-below' : ''}`}
                   >
                     <div class="epic-reorder" role="group" aria-label={`Move ${e.id}`}>
                       <button
@@ -342,7 +316,7 @@ export function EpicPicker({
                         }}
                         onDragEnd={() => {
                           setDragId(undefined);
-                          setDropPriority(undefined);
+                          setDrop(undefined);
                         }}
                         onKeyDown={(ev) => onHandleKeyDown(ev, e)}
                       >
@@ -383,9 +357,7 @@ export function EpicPicker({
                   </li>
                 ))}
               </ul>
-            </section>
-          );
-        })}
+        </section>
       </div>
     </nav>
   );
@@ -408,6 +380,7 @@ export function BeadList({
   onSelect,
   onAction,
   onOpenDetails,
+  onReorder,
   pending = NO_PENDING,
   failures = NO_FAILURE,
 }: {
@@ -418,6 +391,8 @@ export function BeadList({
   onSelect: Select;
   onAction: (kind: ActionKind, id: string) => void;
   onOpenDetails: Select;
+  /** A drag or Alt+Up/Down of a bead among the beads of its epic in the same group (bw-kkqa.1). */
+  onReorder: (id: string, to: Neighbours) => void;
   /** Pending sling (bw-xuhh): which rows are mid-sling, and their current phase text. */
   pending?: PendingMap;
   /** Pending sling (bw-xuhh AC6): which rows' last sling was refused, and why. */
@@ -429,12 +404,47 @@ export function BeadList({
   useEffect(() => detailRef.current?.scrollIntoView({ block: 'nearest' }), [selectedId]);
   const stripeOf = new Map(epics.map((e) => [e.id, e]));
   const shown = beads.filter((b) => focusEpicId === undefined || b.epicId === focusEpicId);
+  const [dragId, setDragId] = useState<string | undefined>(undefined);
+  const [drop, setDrop] = useState<Neighbours | undefined>(undefined);
+  // This render's row elements, read back by this render's drag handlers (as in EpicPicker).
+  const rowEls = new Map<string, HTMLElement>();
+  /** The visible rows of `moved`'s epic in its group, top to bottom: the only neighbours a drop can name. */
+  const siblingRects = (rows: BeadRow[], moved: BeadRow): RowRect[] =>
+    rows
+      .filter((r) => r.epicId === moved.epicId)
+      .map((r) => {
+        const rect = rowEls.get(r.id)?.getBoundingClientRect();
+        return { id: r.id, top: rect?.top ?? 0, bottom: rect?.bottom ?? 0 };
+      });
   return (
     <main class="beads">
       {GROUPS.map((g) => {
-        const rows = shown.filter(g.of).sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || a.effectivePriority - b.effectivePriority || (a.id < b.id ? -1 : 1));
+        const rows = shown
+          .filter(g.of)
+          .sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity) || compareStackRank(a.stackRank, b.stackRank) || a.effectivePriority - b.effectivePriority || (a.id < b.id ? -1 : 1));
+        const dragged = dragId !== undefined ? rows.find((r) => r.id === dragId) : undefined;
         return rows.length === 0 ? null : (
-          <section key={g.title}>
+          <section
+            key={g.title}
+            onDragOver={(ev: DragEvent) => {
+              if (dragged?.epicId !== undefined) {
+                ev.preventDefault();
+                setDrop(dropNeighbours(ev.clientY, siblingRects(rows, dragged), dragged.id));
+              }
+            }}
+            onDrop={(ev: DragEvent) => {
+              if (dragged?.epicId === undefined) {
+                return;
+              }
+              ev.preventDefault();
+              const target = drop;
+              setDragId(undefined);
+              setDrop(undefined);
+              if (target !== undefined) {
+                onReorder(dragged.id, target);
+              }
+            }}
+          >
             <h2>
               {g.title} <span class="count">{rows.length}</span>
             </h2>
@@ -446,6 +456,39 @@ export function BeadList({
                 const rowFailure = !rowPending ? failures[b.id] : undefined;
                 return (
                   <li key={b.id}>
+                    <div
+                      class={`bead-row${dragId === b.id ? ' dragging' : ''}${drop?.after === b.id ? ' drop-above' : ''}${drop?.before === b.id ? ' drop-below' : ''}`}
+                      ref={(el) => {
+                        if (el) {
+                          rowEls.set(b.id, el);
+                        }
+                      }}
+                    >
+                    {b.epicId !== undefined && (
+                      <button
+                        class="handle"
+                        draggable
+                        aria-label={`Move ${b.id} (drag, or Alt+Up or Alt+Down)`}
+                        title="Move within its epic (drag, or Alt+Up / Alt+Down)"
+                        onDragStart={(ev) => {
+                          ev.dataTransfer?.setData('text/plain', b.id);
+                          setDragId(b.id);
+                        }}
+                        onDragEnd={() => {
+                          setDragId(undefined);
+                          setDrop(undefined);
+                        }}
+                        onKeyDown={(ev) => {
+                          const target = keyNeighbours(ev.key, ev.altKey, rows.filter((r) => r.epicId === b.epicId).map((r) => r.id), b.id);
+                          if (target !== undefined) {
+                            ev.preventDefault();
+                            onReorder(b.id, target);
+                          }
+                        }}
+                      >
+                        <span class="grip" aria-hidden="true" />
+                      </button>
+                    )}
                     <button
                       class={`row state-${b.state}${epic ? ` stripe-${epic.stripe}` : ''}${rowPending ? ' pending-sling' : ''}${rowFailure ? ' sling-failed' : ''}`}
                       aria-pressed={open}
@@ -481,6 +524,7 @@ export function BeadList({
                         )}
                       </span>
                     </button>
+                    </div>
                     {open && selected && (
                       <div class={`bead-detail${epic ? ` stripe-${epic.stripe}` : ''}`} id={`detail-${b.id}`} ref={detailRef} role="region" aria-label={`Bead ${b.id}`} {...contextProps(b.id, b.state, b.session, b.terminal === true, b.manualClaim, false, b.held, b.ended === true, b.stalled === true)}>
                         <BeadWhy column={selected} epics={epics} onSelect={onSelect} />

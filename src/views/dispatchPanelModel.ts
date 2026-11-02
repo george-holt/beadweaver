@@ -261,6 +261,8 @@ export interface BeadRow {
   epicId?: string;
   /** 1-based position in the queue; set only for an eligible bead. */
   rank?: number;
+  /** The bead's stack rank within its epic (bw-aggm); absent = unranked. Orders the list where `rank` is not set. */
+  stackRank?: string;
   stale: boolean;
   /** A manual claim (dispatch-human, no sling/session record, bw-vsnu): visibly different from a taken-over `yours` bead, and its context menu offers no verb that is certain to refuse or do nothing. */
   manualClaim: boolean;
@@ -756,6 +758,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
       effectivePriority: i.effectivePriority,
       epicId: i.epicId,
       rank: rankOf.get(i.id),
+      ...(i.stackRank !== undefined ? { stackRank: i.stackRank } : {}),
       stale: i.stale,
       manualClaim: i.manualClaim,
       sessionDead: i.sessionDead,

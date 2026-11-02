@@ -1985,19 +1985,21 @@ that epic's own startable beads (no unmet of their own) rather than being a node
 the epic is not walked into, so acting on a whole-epic wait means acting on whatever in it can be started now.
 A path that revisits a bead already on it is a cycle, reported once by the id that closes the loop rather than
 folded into any whose-move group.
-**Built (bw-1wr.8, superseded by bw-reme.6):** the epic picker groups epics by priority band, one header per band
-P0–P4 (only non-empty bands normally; all five while a drag is in progress, so an empty band is still a drop
-target). Epic order is still purely derived (Q11: priority, created_at, id; no `epic_rank` metadata) — within a
-band the order stays by age and cannot be set by hand, so moving an epic only ever answers one question: which
-band it joins. The drag handle (bw-reme.8) is a borderless grip of two columns of three dots, drawn by the stylesheet (`.handle .grip`) inside the epic row's own left edge: the row (`li.epic-row`) is the card, with the border, radius and priority stripe, and the handle, title, mini bar and open arrow all sit within that one outline, so the row reads as a single draggable object (full-height strip, at least 22 px wide). It is the drag source; dragging computes the
-target band from the pointer position against the bands' header and row rectangles (`dropTargetPriority`,
-[epicReorder.ts](../../src/dispatch/model/epicReorder.ts)), and a drop indicator (the target header outlined,
-not by colour alone) shows where it would land. Alt+Up/Down on the focused handle moves to the adjacent band
-(`epicHandleKeyTarget`, same module), doing nothing past P0 or P4. Dropping in another band writes that priority
-once through `DispatchActions.reorderEpic`/`setEpicPriority`; dropping in the epic's own band writes nothing
-(bw-bhmc.6: two epics in one band still cannot be hand-ordered). The wire message is `{type:'reorderEpics', id,
-priority}` — the host accepts it only if `id` is one of the epics it last posted and `priority` is one of the
-five bands, never a requested order array (bw-1wr.8's permutation message is gone). The epic column has no
+**Built (bw-kkqa.1, replacing bw-1wr.8 / bw-reme.6's band-boundary snap):** the epic picker is one flat list in
+stack-rank order (`DispatchModel.epics`, [conventions](conventions.md) "Stack rank"); a row still prints its bd
+priority, but priority no longer groups or orders it. A move of an epic among epics, or of a bead among the beads
+of its epic in the list view, writes **only the moved item's `stack_rank`** and never bd priority. The page names
+the item's new neighbours -- `dropNeighbours` for a drop (a row's midpoint decides above or below), `keyNeighbours`
+for Alt+Up/Down ([epicReorder.ts](../../src/dispatch/model/epicReorder.ts)) -- and the host's `planMove` ranks it
+directly below `before` (else directly above `after`) with `rankBetween`, leaving the neighbours' ranks alone.
+Only when the item it must sit below is unranked are the unranked siblings above it seeded first (unranked sort
+after ranked). The wire message is `{type:'reorder', id, before?, after?}`: the host (`DispatchPanel.reorder`)
+accepts it only if `id` and each neighbour are in the model it last posted, of the same kind, and (beads) in the
+same epic; `DispatchActions.reorder` writes, refreshes and reads each rank back. Bead handles appear in the list
+view only, and a bead moves among the same-epic beads of its state group. The old `{type:'reorderEpics', id,
+priority}` message is gone. The drag handle (bw-reme.8) is a borderless grip of two columns of three dots, drawn by the stylesheet (`.handle .grip`) inside the epic row's own left edge: the row (`li.epic-row`) is the card, with the border, radius and priority stripe, and the handle, title, mini bar and open arrow all sit within that one outline, so the row reads as a single draggable object (full-height strip, at least 22 px wide). It is the drag source; dragging computes the
+drop position from the pointer against the rows' rectangles, and a line above or below the row it would sit
+beside (not by colour alone) shows where it would land. The epic column has no
 button row above the list (bw-tzap.1): its **Reset to suggested** and icon-only **Toggle Ranking Mode** buttons
 are gone, to give the column's vertical space to the epics. Toggle Ranking Mode stays in the sidebar's
 `view/title` toolbar (`beadweaver.toggleRankingMode`; the panel side is allow-listed in `actionCatalogue.ts`).

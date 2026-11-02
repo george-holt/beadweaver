@@ -190,7 +190,7 @@ suite('webview errors: the host side (bw-eekz)', () => {
       extensionUri: vscode.Uri.file(__dirname),
       execute: async () => undefined,
       reveal: async () => true,
-      reorderEpic: async () => ({ ok: true }),
+      reorder: async () => ({ ok: true }),
       lastLookAt: { get: () => undefined, set: () => undefined },
       output: { error: (line) => void lines.push(line), show: () => void shown++ },
       warn: async (message) => (warnings.push(message), answer),

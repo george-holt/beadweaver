@@ -441,23 +441,30 @@ suite('the Dispatch page: epic list grouped by priority with a drag handle (bw-r
     assert.match(handle, /aria-label=\{`Move \$\{e\.id\}/);
   });
 
-  test('the epic list groups by priority band, with a header per band naming P0-P4', () => {
+  test('bw-kkqa.1: the epic list is one list in stack-rank order, no priority-band groups', () => {
     const tsx = src('components.tsx');
-    assert.match(tsx, /EPIC_PRIORITIES\s*=\s*\[0,\s*1,\s*2,\s*3,\s*4\]/);
-    assert.match(tsx, /class="epic-group"/);
-    assert.match(tsx, /class=\{`epic-group-head/);
-    assert.match(tsx, />\s*P\{p\}/);
+    assert.doesNotMatch(tsx, /EPIC_PRIORITIES/);
+    assert.doesNotMatch(tsx, /epic-group-head/);
+    assert.match(tsx, /epics\.map\(\(e\) => \(\s*<li/);
   });
 
-  test('an empty priority band still renders as a drop target while a drag is in progress', () => {
+  test('bw-kkqa.1: a drop names the moved epic\'s neighbours, and posts a reorder message, not a priority', () => {
     const tsx = src('components.tsx');
-    assert.match(tsx, /dragId !== undefined \|\| \(groups\.get\(p\)\?\.length \?\? 0\) > 0/);
+    assert.match(tsx, /dropNeighbours\(ev\.clientY/);
+    assert.match(src('index.tsx'), /type: 'reorder', id, \.\.\.to/);
+    assert.doesNotMatch(src('index.tsx'), /reorderEpics/);
   });
 
-  test('Alt+Up/Down on the handle is wired to the pure key-target function', () => {
+  test('Alt+Up/Down on the handle is wired to the pure key-neighbours function', () => {
     const tsx = src('components.tsx');
-    assert.match(tsx, /epicHandleKeyTarget\(/);
+    assert.match(tsx, /keyNeighbours\(/);
     assert.match(tsx, /onKeyDown=\{.*onHandleKeyDown/);
+  });
+
+  test('bw-kkqa.1: a bead row in the list has its own handle, only when the bead has an epic', () => {
+    const tsx = src('components.tsx');
+    assert.match(tsx, /\{b\.epicId !== undefined && \(\s*<button\s+class="handle"/);
+    assert.match(src('index.tsx'), /onReorder=\{\(id, to\) => vscode\.postMessage\(\{ type: 'reorder', id, \.\.\.to \}\)\}/);
   });
 
   test('bw-reme.8: the drag handle is a child of the epic row (inside its border box), before the card body, not a detached sibling', () => {

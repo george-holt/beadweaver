@@ -1,53 +1,132 @@
 /**
- * Grouped-by-priority epic drag (docs/design/dispatch-views.md Q11, docs/decisions/product.md
- * bw-bhmc.6): the epic list has one header per priority band P0..P4, and two epics in the same band
- * cannot be hand-ordered (order within a band is fixed by age). So a drag or a keyboard move only
- * ever answers one question — which band does the epic land in. Pure and total: no DOM, no
- * `vscode`; the page computes the drop target with these, and `DispatchActions.reorderEpic` writes
- * the result through the existing `setEpicPriority` path.
+ * Reorder writes stack rank only (bw-kkqa.1, docs/design/conventions.md "Stack rank"): a drag or an
+ * Alt+Up/Down move of an epic among epics, or of a bead among the beads of its epic, names where the
+ * item now sits as the item directly above it (`before`) and/or directly below it (`after`), and the
+ * host rewrites that one item's `stack_rank` between them. It never writes bd priority; this replaces
+ * the band-boundary snap of bw-1wr.8 / bw-bhmc.6. Pure and total: no DOM, no `vscode`. The page computes
+ * the neighbours with `dropNeighbours` / `keyNeighbours`; the host computes the write with `planMove`.
  */
+
+import { isStackRank, rankBetween } from './stackRank';
+
+/** Where a moved item now sits: below `before`, else above `after`. Both absent = the only item in its list. */
+export interface Neighbours {
+  before?: string;
+  after?: string;
+}
+
+/** One sibling in display order; `rank` absent = unranked. */
+export interface Slot {
+  id: string;
+  rank?: string;
+}
+
+export interface RankWrite {
+  id: string;
+  rank: string;
+}
+
+export type MovePlan = { ok: true; writes: RankWrite[] } | { ok: false; message: string };
+
+/**
+ * The rank writes that move `id` to sit directly below `before` (or, with no `before`, directly above
+ * `after`) among `siblings`, which are in display order. Ordinarily exactly one write: `id`'s own rank,
+ * strictly between its new neighbours' (they are not touched). When the item it must sit below is
+ * unranked, that item and each unranked sibling above it are first seeded with ranks (unranked items
+ * sort after ranked ones, so nothing else is possible). A move that leaves the order as it is writes nothing.
+ */
+export function planMove(siblings: readonly Slot[], id: string, before?: string, after?: string): MovePlan {
+  const at = siblings.findIndex((s) => s.id === id);
+  if (at < 0) {
+    return { ok: false, message: `${id} is not in its list` };
+  }
+  const rest = siblings.filter((s) => s.id !== id);
+  const index = (name: string | undefined): number => (name === undefined ? -2 : rest.findIndex((s) => s.id === name));
+  const b = index(before);
+  const a = index(after);
+  if (b === -1 || a === -1) {
+    return { ok: false, message: `${b === -1 ? before : after} is not a neighbour of ${id}` };
+  }
+  if (b >= 0 && a >= 0 && b >= a) {
+    return { ok: false, message: `${before} is not above ${after}` };
+  }
+  let lower: number;
+  if (b >= 0) {
+    lower = b;
+  } else if (a >= 0) {
+    lower = a - 1;
+  } else if (rest.length === 0) {
+    lower = -1;
+  } else {
+    return { ok: false, message: `${id} was given no neighbour` };
+  }
+  if (lower + 1 === at) {
+    return { ok: true, writes: [] };
+  }
+
+  const writes: RankWrite[] = [];
+  const ranks = rest.map((s) => (isStackRank(s.rank) ? s.rank : undefined));
+  if (lower >= 0 && ranks[lower] === undefined) {
+    // Unranked sorts after ranked: seed from the first unranked sibling through `lower`, in display order.
+    const firstUnranked = ranks.findIndex((r) => r === undefined);
+    let last = ranks.reduce<string | undefined>((hi, r) => (r !== undefined && (hi === undefined || r > hi) ? r : hi), undefined);
+    for (let n = firstUnranked; n <= lower; n++) {
+      if (ranks[n] === undefined) {
+        last = rankBetween(last, undefined);
+        ranks[n] = last;
+        writes.push({ id: rest[n].id, rank: last });
+      }
+    }
+  }
+  const lowRank = lower >= 0 ? ranks[lower] : undefined;
+  const highRank = ranks[lower + 1];
+  try {
+    writes.push({ id, rank: rankBetween(lowRank, highRank) });
+  } catch (err) {
+    return { ok: false, message: (err as Error).message };
+  }
+  return { ok: true, writes };
+}
 
 export interface Rect {
   top: number;
   bottom: number;
 }
 
-export interface PriorityGroup {
-  priority: number;
-  /** The group's header rect; present even for an empty group, which is still a drop target while a drag is in progress. */
-  header: Rect;
-  /** Rects of the epic rows currently shown in this group, top to bottom. */
-  rows: readonly Rect[];
+export interface RowRect extends Rect {
+  id: string;
 }
 
 /**
- * The band a drop at `pointerY` lands in. Each band's own rect runs from its header through its
- * last row (or just its header, when the band is empty); the first band (top to bottom) whose rect
- * reaches past `pointerY` wins. A pointer above every band's bottom lands in the first band; one
- * below every band's bottom lands in the last.
+ * The neighbours for a drop at `pointerY` over `rows` (the visible rows of one list, top to bottom,
+ * the dragged one included): the row's midpoint decides above or below it. The dragged row is skipped.
  */
-export function dropTargetPriority(pointerY: number, groups: readonly PriorityGroup[]): number {
-  if (groups.length === 0) {
-    throw new Error('dropTargetPriority needs at least one group');
-  }
-  const sorted = [...groups].sort((a, b) => a.priority - b.priority);
-  for (const g of sorted) {
-    const bottom = g.rows.length > 0 ? g.rows[g.rows.length - 1].bottom : g.header.bottom;
-    if (pointerY < bottom) {
-      return g.priority;
+export function dropNeighbours(pointerY: number, rows: readonly RowRect[], movedId: string): Neighbours {
+  const others = rows.filter((r) => r.id !== movedId);
+  let before: string | undefined;
+  for (const r of others) {
+    if (pointerY < (r.top + r.bottom) / 2) {
+      return before !== undefined ? { before, after: r.id } : { after: r.id };
     }
+    before = r.id;
   }
-  return sorted[sorted.length - 1].priority;
+  return before !== undefined ? { before } : {};
 }
 
 /**
- * Alt+Up/Down on the focused handle: the adjacent band, or `undefined` when the key is not
- * Alt+Up/Down, or the move would leave P0..P4.
+ * Alt+Up/Down on a focused handle: `order` is the visible list's ids, top to bottom. `undefined` when
+ * the key is not Alt+Up/Down, `id` is not in the list, or the move would leave it.
  */
-export function epicHandleKeyTarget(key: string, altKey: boolean, currentPriority: number): number | undefined {
+export function keyNeighbours(key: string, altKey: boolean, order: readonly string[], id: string): Neighbours | undefined {
   if (!altKey || (key !== 'ArrowUp' && key !== 'ArrowDown')) {
     return undefined;
   }
-  const next = currentPriority + (key === 'ArrowUp' ? -1 : 1);
-  return next < 0 || next > 4 ? undefined : next;
+  const n = order.indexOf(id);
+  if (n < 0) {
+    return undefined;
+  }
+  if (key === 'ArrowUp') {
+    return n === 0 ? undefined : { after: order[n - 1] };
+  }
+  return n === order.length - 1 ? undefined : { before: order[n + 1] };
 }

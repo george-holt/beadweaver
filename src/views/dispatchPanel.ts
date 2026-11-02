@@ -27,8 +27,8 @@ export interface DispatchPanelDeps {
   execute(command: string, ...args: unknown[]): Thenable<unknown>;
   /** Select `id` in whichever tree shows it. */
   reveal(id: string): Promise<boolean>;
-  /** Writes through DispatchActions.reorderEpic (bw-reme.6): band-boundary-only, same write path as Set Epic Priority. */
-  reorderEpic(id: string, priority: number): Promise<{ ok: boolean; message?: string }>;
+  /** Writes through DispatchActions.reorder (bw-kkqa.1): the moved item's stack rank only, never bd priority. */
+  reorder(id: string, before?: string, after?: string): Promise<{ ok: boolean; message?: string }>;
   /** Pending sling (bw-xuhh): the command layer's own phase/outcome events, relayed to the page as `slingProgress`/`slingDone`. Optional so a fixture exercising none of this need not implement it. */
   slingProgress?: SlingProgressBroadcaster;
   /**
@@ -328,8 +328,8 @@ export class DispatchPanel {
       await this.deps.execute('beadweaver.createIssue');
       return;
     }
-    if (m.type === 'reorderEpics') {
-      return this.reorderEpics(view, (m as { id?: unknown }).id, (m as { priority?: unknown }).priority);
+    if (m.type === 'reorder') {
+      return this.reorder(view, (m as { id?: unknown }).id, (m as { before?: unknown }).before, (m as { after?: unknown }).after);
     }
     // Every other message names a bead. The page never says which beads exist: only the model last posted does.
     if (!view || typeof m.id !== 'string' || !view.ids.includes(m.id)) {
@@ -391,17 +391,25 @@ export class DispatchPanel {
     }
   }
 
-  /** A drag drop or Alt+Up/Down on the handle (bw-reme.6) all reach here: the host accepts the move only if
-   * `id` is one of the epics it last posted and `priority` is one of the five bands, never trusting the
-   * page's own bookkeeping. */
-  private async reorderEpics(view: DispatchView | undefined, id: unknown, priority: unknown): Promise<void> {
-    if (!view || typeof id !== 'string' || typeof priority !== 'number' || !Number.isInteger(priority) || priority < 0 || priority > 4) {
+  /** A drag drop or Alt+Up/Down on a handle (bw-kkqa.1) reaches here: the host accepts the move only if `id`
+   * is an epic or a bead of an epic in the model it last posted, and each neighbour it names is in that
+   * set too, of the same kind and (for a bead) the same epic -- never trusting the page's own bookkeeping. */
+  private async reorder(view: DispatchView | undefined, id: unknown, before: unknown, after: unknown): Promise<void> {
+    if (!view || typeof id !== 'string' || (before !== undefined && typeof before !== 'string') || (after !== undefined && typeof after !== 'string')) {
       return;
     }
-    if (!view.epics.some((e) => e.id === id)) {
+    const group = (name: string): string | undefined => {
+      if (view.epics.some((e) => e.id === name)) {
+        return 'epics';
+      }
+      const bead = view.beads.find((b) => b.id === name);
+      return bead?.epicId !== undefined ? `epic:${bead.epicId}` : undefined;
+    };
+    const mine = group(id);
+    if (mine === undefined || [before, after].some((n) => n !== undefined && (n === id || group(n) !== mine))) {
       return;
     }
-    await this.runEpicWrite(() => this.deps.reorderEpic(id, priority));
+    await this.runEpicWrite(() => this.deps.reorder(id, before as string | undefined, after as string | undefined));
   }
 
   private async runEpicWrite(act: () => Promise<{ ok: boolean; message?: string }>): Promise<void> {

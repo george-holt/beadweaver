@@ -49,7 +49,7 @@ function harness() {
     extensionUri: vscode.Uri.file(ROOT),
     execute: async () => undefined,
     reveal: async () => true,
-    reorderEpic: async () => ({ ok: true }),
+    reorder: async () => ({ ok: true }),
     lastLookAt: { get: () => undefined, set: () => undefined },
     output: { error: (line) => void lines.push(line), show: () => undefined },
     warn: async () => undefined,

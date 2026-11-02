@@ -737,6 +737,8 @@ export interface DispatchItem {
   /** Set when effectivePriority is more urgent than priority: the waiting bead it comes from. */
   priorityFrom?: string;
   epicId?: string;
+  /** The bead's stack rank within its epic (bw-aggm); absent = unranked. */
+  stackRank?: string;
   state: DispatchState;
   /** rev-4 §1 "Attention levels": act now, glance, or ignore. */
   attention: Attention;
@@ -1201,6 +1203,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       effectivePriority: g.effectivePriority,
       priorityFrom: g.priorityFrom,
       epicId: epicOf(i),
+      ...(stackRankOf(i.metadata?.[META_STACK_RANK]) !== undefined ? { stackRank: stackRankOf(i.metadata?.[META_STACK_RANK]) } : {}),
       state,
       attention,
       group,

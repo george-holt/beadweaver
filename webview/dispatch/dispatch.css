@@ -511,6 +511,26 @@ ul {
   outline: 2px dashed var(--vscode-focusBorder);
   outline-offset: 2px;
 }
+/* Where a dragged epic or bead will land (bw-kkqa.1): a line above or below the row it sits beside. */
+.epic-row.drop-above,
+.bead-row.drop-above {
+  box-shadow: 0 -2px 0 var(--vscode-focusBorder);
+}
+.epic-row.drop-below,
+.bead-row.drop-below {
+  box-shadow: 0 2px 0 var(--vscode-focusBorder);
+}
+.bead-row {
+  display: flex;
+  align-items: stretch;
+}
+.bead-row > .row {
+  flex: 1;
+  min-width: 0;
+}
+.bead-row.dragging {
+  opacity: 0.5;
+}
 
 /* The epic row is the card (bw-reme.8): its own border, radius and left stripe, with the drag grip drawn inside
    its left edge and the title button, mini bar and open arrow sharing the one outline. */
