@@ -2,7 +2,7 @@
 'use strict';
 
 /*
- * `npm run demo:working-card` -- the needle, the ticker roll and the age crossfade (bw-appv), plus the
+ * `npm run demo:working-card` -- the ticker roll and the age crossfade (bw-appv; the needle was removed, bw-uvdz), plus the
  * reduced-motion fallback, against a real VS Code Extension Development Host window. Runs the whole
  * verify-bead-graph.ts suite (the same one demo:verify-graph runs), not a BW_CAPTURE_GREP-filtered
  * subset: its "working card activity" test (bw-jzjz.2) is the one that makes `demo-play1` genuinely
@@ -12,7 +12,7 @@
  * grep-filtered run skipping straight to those two tests was tried and flaked (the state never left
  * `ready` inside one fixed `sleep`, since the extension's first few poll cycles hadn't landed yet).
  *
- * Writes docs/demos/working-card/ (screenshots, recording.mp4 -- the needle, roll and crossfade in
+ * Writes docs/demos/working-card/ (screenshots, recording.mp4 -- the roll and crossfade in
  * motion, built from frames the test itself writes while `prefers-reduced-motion` is off).
  *
  * Nothing here touches the real ~/.claude: USERPROFILE and HOME are redirected to a throwaway

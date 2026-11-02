@@ -26,7 +26,6 @@ import {
   IDLE_CAMERA,
   MAX_SCALE,
   MIN_SCALE,
-  NEEDLE_PERIOD_MS,
   type TickerState,
   ageStamp,
   anchorScroll,
@@ -35,7 +34,6 @@ import {
   graphLayoutInputs,
   neighborTile,
   onScreen,
-  phaseDelayMs,
   revealDue,
   scrollContent,
   scrollTileIntoView,
@@ -68,9 +66,6 @@ const ZOOM_STEP = 0.0015;
 /** rev-4 §4: every breathing card shares one phase, so the delay is -(epoch % period), taken once when the page loads. */
 const BREATHE_PERIOD_MS = 5000;
 const BREATHE_DELAY = `${-(Date.now() % BREATHE_PERIOD_MS)}ms`;
-
-/** bw-appv §2: every needle shares one phase too, from the same one-time clock reading (phaseDelayMs). */
-const NEEDLE_DELAY = `${phaseDelayMs(Date.now(), NEEDLE_PERIOD_MS)}ms`;
 
 /** State, id, title, in that order (the ARIA label and the tooltip). */
 function cardTitle(c: LaneCard): string {
@@ -180,7 +175,6 @@ export function Card({
   const title = cardTitle(c);
   const activity = pending || failure ? undefined : c.activity;
   const stamp = activity ? ageStamp(now, activity.lastOutputAt) : undefined;
-  const needle = c.needle && !pending;
   const running = c.kind === 'running' && !pending && !failure;
   const decision = c.kind === 'decision' && !pending && !failure;
   const progress = progressOf(c.phase);
@@ -201,7 +195,6 @@ export function Card({
     stamp ? 'has-activity' : '',
     running ? 'live' : '',
     stamp?.style === 'quiet' ? 'quiet' : '',
-    needle ? 'has-needle' : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -237,15 +230,6 @@ export function Card({
       onKeyUp={(e) => e.key === ' ' && e.preventDefault()}
     >
       {c.breathing && !pending && <span class="motion" style={{ animationDelay: BREATHE_DELAY }} aria-hidden="true" />}
-      {needle && (
-        <span class="needle-track" aria-hidden="true">
-          <span class="needle" style={{ animationDelay: NEEDLE_DELAY }}>
-            <span class="needle-thread" />
-            <span class="needle-beads" />
-            <span class="needle-tip" />
-          </span>
-        </span>
-      )}
       <span class="line1">
         <KindIcon kind={pending ? 'running' : failure ? 'failed' : c.kind} />
         <span class="cid">{shortId(c.id)}</span>

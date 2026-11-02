@@ -900,11 +900,11 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
   });
 
   /**
-   * Working card motion (bw-appv): the needle, the ticker roll and the age crossfade, plus the
-   * reduced-motion fallback. Runs right after the jzjz.2 test above, on the `demo-play1` card it just
+   * Working card motion (bw-appv): the ticker roll and the age crossfade, plus the reduced-motion
+   * fallback; the needle is gone (bw-uvdz). Runs right after the jzjz.2 test above, on the `demo-play1` card it just
    * made genuinely live -- same bead, same transcript file, no restaging.
    */
-  test('working card motion: the needle, the ticker roll, and the age crossfade, with a reduced-motion fallback (bw-appv)', async function () {
+  test('working card motion: the ticker roll and the age crossfade, no needle, with a reduced-motion fallback (bw-appv, bw-uvdz)', async function () {
     const WORKTREE = process.env.BW_DEMO_PATH ?? '';
     const BD_BIN = process.env.BW_BD_BIN ?? '';
     const SESSION_ID = 'demo-busy-1';
@@ -930,20 +930,17 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
       await sleep(500);
       return card;
     };
-    /** getComputedStyle on a descendant of `card`, found by its own selector. */
-    const styleOf = async (card: WebElement, selector: string, prop: string): Promise<string> =>
-      driver().executeScript<string>('return getComputedStyle(arguments[0].querySelector(arguments[1]))[arguments[2]];', card, selector, prop);
 
-    // A fresh action: "now", needle running (state in-session, working, not stalled -- needleActive()).
+    // A fresh action: "now". The card carries no needle: bw-zwhb's progress bar replaced it (bw-uvdz).
     writeAction('Edit', { file_path: 'src/dispatch/sling.ts' }, new Date().toISOString());
     await sleep(LONG_SETTLE);
     let card = await scrollIn();
-    assert.ok((await card.getAttribute('class'))?.includes('has-needle'), 'the working card carries the needle');
-    assert.notStrictEqual(await styleOf(card, '.needle', 'animationName'), 'none', 'the needle animates while the process is alive');
-    await screenshot('motion-01-needle-ticker-active');
+    assert.ok(!(await card.getAttribute('class'))?.includes('has-needle'), 'the working card carries no needle');
+    assert.strictEqual((await card.findElements(By.css('.needle-track'))).length, 0, 'no .needle-track element');
+    await screenshot('motion-01-ticker-active');
 
     // A changed activity line, well past the ticker's ~1.5s throttle since the card was staged: rolls in.
-    // recordFor spans the write so the needle, the roll and (after ~1.8s) the age's now->recent crossfade
+    // recordFor spans the write so the roll and (after ~1.8s) the age's now->recent crossfade
     // are all on the same clip, for a human to judge calm vs flicker.
     const recording = recordFor(4);
     await sleep(500);
@@ -961,18 +958,13 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.ok(olderLines.length <= 2, `at most two older lines (3 recent actions in all): ${JSON.stringify(olderLines)}`);
     await screenshot('motion-02-ticker-rolled');
 
-    // Reduced motion: a static full-width thread with beads, no tip; the needle keeps running (the handoff's
-    // own wording) even though it no longer animates.
+    // Reduced motion: the card still shows no needle (bw-uvdz) and its live section is unchanged.
     await setReducedMotion(true);
     writeAction('Edit', { file_path: 'src/dispatch/sling.ts' }, new Date().toISOString());
     await sleep(LONG_SETTLE);
     card = await findCard();
-    assert.strictEqual(await styleOf(card, '.needle', 'animationName'), 'none', 'prefers-reduced-motion stops the needle-draw keyframe');
-    const trackWidth = await driver().executeScript<number>('return arguments[0].querySelector(".needle-track").getBoundingClientRect().width;', card);
-    const needleWidth = await driver().executeScript<number>('return arguments[0].querySelector(".needle").getBoundingClientRect().width;', card);
-    assert.ok(Math.abs(trackWidth - needleWidth) < 1, `the needle is full-width under reduced motion: track ${trackWidth}, needle ${needleWidth}`);
-    assert.strictEqual(await styleOf(card, '.needle-tip', 'display'), 'none', 'no tip under reduced motion');
-    await screenshot('motion-03-reduced-motion-static-thread');
+    assert.strictEqual((await card.findElements(By.css('.needle-track'))).length, 0, 'no needle under reduced motion either');
+    await screenshot('motion-03-reduced-motion');
     await setReducedMotion(false);
   });
 

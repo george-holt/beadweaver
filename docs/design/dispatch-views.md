@@ -1347,19 +1347,14 @@ word already say what state a bead is in. Instead:
   so `liveTranscriptPaths` matches the bead's `claude_session_id` to it -- no new metadata, and a manual bead
   whose session has no live file (ended, or never stamped) gets no tail rather than a guessed path. A dead
   claim (`sessionDead`) drops its activity with it.
-- **Card anatomy: the needle, the ticker roll and the age crossfade (bw-appv, design handoff "Working
-  card: motion and freshness spec").** Three more ambient motions layer onto the activity line and age
-  stamp, all under the same reduced-motion baseline (a static look, never the only carrier of meaning --
-  the needle duplicates the "Working" word already there).
-  - **Needle.** A thread-and-beads needle draws along the card's bottom edge (`.needle-track`, inset from
-    the card's own padding; `.needle` grows 0→100% of it over 3.2s, `cubic-bezier(.4,0,.6,1)`, then fades
-    and repeats) while the bead's process is alive: `needleActive()` is narrower than `breathes()` --
-    working in-session, working retrying, or merging, never verifying, since the handoff's own list names
-    only those three. Every needle-bearing card takes the same `animation-delay` from one `Date.now()`
-    read (`phaseDelayMs`, graph.tsx's `NEEDLE_DELAY`, the same one-clock pattern Breathe's `BREATHE_DELAY`
-    already uses) -- a per-card clock read would stagger the draw into flicker instead of one heartbeat.
-    `.card.has-needle` grows the card's bottom padding from 6px to 10px to fit it. Reduced motion: the
-    needle becomes a static full-width thread with beads, no tip.
+- **Card anatomy: the ticker roll and the age crossfade (bw-appv, design handoff "Working card: motion
+  and freshness spec").** Two ambient motions layer onto the activity line and age stamp, both under the
+  same reduced-motion baseline (a static look, never the only carrier of meaning).
+  - **Needle: removed (bw-uvdz).** bw-appv also drew a thread-and-beads "needle" along the card's bottom
+    edge. bw-zwhb's card redesign added its own live progress (phase word plus the "step N of M" segments
+    or the "steps unknown" sweep, `cardAnatomy.ts`), so a running card showed two progress visualizations
+    at once; the bar supersedes it and the needle (with its shared-clock helper and the extra bottom
+    padding) is no longer built.
   - **Ticker roll.** When `cardActivity`'s line changes, the activity line rolls up 18px over ~500ms
     (`.activity-lines.rolling`, `cubic-bezier(.3,0,.2,1)`) instead of just swapping text. `tickerAdvance`
     (`dispatchGraphModel.ts`) decides: unchanged text never rolls, and rolls are throttled to one per
