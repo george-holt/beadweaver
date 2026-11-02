@@ -263,13 +263,34 @@ suite('dispatchTreeModel: the Queue tree\'s "queue step" (bw-ajwn.7, docs/design
   test('a queued bead with no step events shows today\'s wording: "Queued", with how long it has waited', () => {
     const issues = [...syntheticIssues(), bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_sling: new Date(NOW - 3 * 60_000).toISOString() } })];
     const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
-    assert.strictEqual(queueRow(m, 'queued', 'bw-q').description, 'Queued · 3m');
+    // bw-yjdk.5: the row now starts with what it waits for (no reason recorded = the session cap), then the wait so far.
+    assert.strictEqual(queueRow(m, 'queued', 'bw-q').description, 'a session slot · 3m');
   });
 
-  test('a queued bead with no sling record yet (just enqueued) stays the bare word', () => {
+  test('a queued bead with no sling record yet (just enqueued) shows what it waits for, without an age', () => {
     const issues = [...syntheticIssues(), bead('bw-q2', { status: 'in_progress', labels: ['dispatch-queued'] })];
     const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
-    assert.strictEqual(queueRow(m, 'queued', 'bw-q2').description, 'Queued');
+    assert.strictEqual(queueRow(m, 'queued', 'bw-q2').description, 'a session slot');
+  });
+
+  test('bw-yjdk.5: a queued Active Beads row\'s description starts with its waitingFor phrase, one per wait reason', () => {
+    // A window:/week: reason keeps bw-yjdk.4's "Held until <period> reset" row wording (tested separately); waitingFor's own phrase is unit-tested.
+    const queued = (id: string, reason: string) => bead(id, { status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_wait_reason: reason } });
+    const issues = [
+      ...syntheticIssues(),
+      queued('bw-w1', 'sessions'),
+      queued('bw-w2', 'blocked'),
+      queued('bw-w3', 'pool:plan-jbnb-1 held by bw-y (needs-input)'),
+    ];
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    const expected: Record<string, string> = {
+      'bw-w1': 'a session slot',
+      'bw-w3': 'pool plan-jbnb-1, held by bw-y (Waiting on you)',
+    };
+    for (const [id, phrase] of Object.entries(expected)) {
+      assert.ok(queueRow(m, 'queued', id).description.startsWith(phrase), `${id}: ${queueRow(m, 'queued', id).description}`);
+    }
+    assert.ok(queueRow(m, 'queued', 'bw-w2').description.startsWith('its blockers to land'));
   });
 
   test('a merging bead with a plain observed step shows it and the elapsed time: "Merging: re-verify · 1m"', () => {

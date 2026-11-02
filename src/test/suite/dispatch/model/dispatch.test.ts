@@ -28,6 +28,7 @@ import {
   STATE_PRESENTATION,
   STATES,
   VISIBLE_GROUP_LABEL,
+  waitingFor,
   VISIBLE_GROUP_ORDER,
   visibleGroupsOf,
   WAITING_REASON_PRESENTATION,
@@ -261,6 +262,33 @@ suite('deriveDispatch', () => {
     assert.ok(/60 ?ms/.test(warnings[0]), warnings[0]);
     deriveDispatch(snap(), PREFS, { clock: tick([0, 10]), warn: (m) => warnings.push(m) });
     assert.strictEqual(warnings.length, 1);
+  });
+});
+
+suite('waitingFor (bw-yjdk.5)', () => {
+  const q = (waitReason: string | undefined, unmet: string[] = []) => ({ state: 'queued' as const, waitReason, unmet });
+
+  test('sessions: a session slot, with the count when it is known', () => {
+    assert.strictEqual(waitingFor(q('sessions'), { inUse: 3, max: 3 }), 'a session slot (3 of 3 in use)');
+    assert.strictEqual(waitingFor(q(undefined)), 'a session slot');
+  });
+
+  test('blocked: names the blocker to land', () => {
+    assert.strictEqual(waitingFor(q('blocked', ['bw-x', 'bw-z'])), 'bw-x to land');
+  });
+
+  test('pool: names the holder and its state; a holder waiting on the user says so', () => {
+    assert.strictEqual(waitingFor(q('pool:plan-jbnb-1 held by bw-y (needs-input)')), 'pool plan-jbnb-1, held by bw-y (Waiting on you)');
+    assert.strictEqual(waitingFor(q('pool:plan-jbnb-1')), 'pool plan-jbnb-1');
+  });
+
+  test('budget window: the usage window and its reset time', () => {
+    const at = new Date(2026, 10, 2, 14, 20);
+    assert.strictEqual(waitingFor(q(`window:${at.toISOString()}`)), 'the usage window, resets 14:20');
+  });
+
+  test('any other state has no wait phrase', () => {
+    assert.strictEqual(waitingFor({ state: 'in-session', waitReason: undefined, unmet: [] }), undefined);
   });
 });
 

@@ -1963,6 +1963,12 @@ by wave with no further sling. Each bead still stops at Ready to merge for the h
 and frees the next wave. It is Gas Town's convoy stage + launch with the Deacon's feed folded into the wait queue;
 there is no auto-merge. The queued bead's reason reads "Queued: waiting for its blockers to close".
 
+**What a queued bead waits for (bw-yjdk.5).** `waitingFor(item)` (`src/dispatch/model/dispatch.ts`) turns
+`dispatch_wait_reason` into a phrase: "a session slot (3 of 3 in use)" (count when the caller knows it), "bw-x to land",
+"pool plan-jbnb-1, held by bw-y (Waiting on you)" (the holder's state as the user sees it: answering a waiting holder
+frees the pool), "the usage window, resets 14:20". An Active Beads row's description *starts with* the phrase, then the
+wait so far (`a session slot · 3m`). The graph card's word is unchanged (*not built* there).
+
 **Built (bw-vddu): Start on a waiting bead.** Start (`beadweaver.launchBead`) is offered on a bead in state `waiting`
 as well as `ready` -- the webview bead menu, the Active Beads and Epics tree menus, **S** on a card and the inspector
 (`VERB_TABLE`, `ACTION_CATALOGUE`, both package.json `when` clauses) -- so one bead can be queued behind its blockers

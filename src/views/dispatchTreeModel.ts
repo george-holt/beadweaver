@@ -27,6 +27,7 @@ import {
   VisibleGroup,
   visibleGroupOf,
   visibleGroupsOf,
+  waitingFor,
 } from '../dispatch/model/dispatch';
 import { currentPhaseWord, formatDuration } from './dispatchGraphModel';
 import { budgetFromWaitReason } from '../dispatch/conventions';
@@ -141,7 +142,10 @@ function queueAwareWord(i: DispatchItem, p: { word: string }): string {
   if (budget) {
     return `Held until ${budget.period} reset · ${budget.resetISO.slice(0, 16).replace('T', ' ')}Z`;
   }
-  return i.state === 'queued' && i.queuedAgeMs !== undefined ? `${p.word} · ${formatDuration(i.queuedAgeMs)}` : p.word;
+  // bw-yjdk.5: every other wait reason starts the row with what it waits for.
+  const waiting = waitingFor(i);
+  const age = i.state === 'queued' && i.queuedAgeMs !== undefined ? ` · ${formatDuration(i.queuedAgeMs)}` : '';
+  return waiting !== undefined ? `${waiting}${age}` : `${p.word}${age}`;
 }
 
 /** One bead, as a row for any tree but Queue and Epics (whose own node builders have their own label/contextValue

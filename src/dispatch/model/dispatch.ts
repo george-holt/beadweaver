@@ -40,6 +40,8 @@ import {
   META_BILLING_MODE,
   META_DISPATCH_STARTED_AT,
   META_DISPATCH_WAIT_REASON,
+  poolFromWaitReason,
+  poolHolderFromWaitReason,
   META_HANDOFF_AT,
   META_MERGE_FIX_COUNT,
   META_MERGED_COMMIT,
@@ -1439,6 +1441,43 @@ function handedOffSinceStart(metadata: Record<string, unknown> | undefined): boo
 /** `dispatch_wait_reason` (bw-hjrn.3), read for display; undefined when absent or blank. */
 function waitReasonOf(metadata: Record<string, unknown> | undefined): string | undefined {
   return asText(metadata?.[META_DISPATCH_WAIT_REASON]);
+}
+
+/**
+ * What a `queued` bead is waiting for, as a phrase (bw-yjdk.5): "a session slot (3 of 3 in use)", "bw-x to land",
+ * "pool plan-jbnb-1, held by bw-y (Waiting on you)", "the usage window, resets 14:20". Undefined for any other
+ * state. The pool holder's state is shown as the user sees it: a holder Waiting on you frees the pool once answered.
+ */
+export function waitingFor(
+  i: Pick<DispatchItem, 'state' | 'waitReason' | 'unmet'>,
+  slots?: { inUse: number; max: number },
+): string | undefined {
+  if (i.state !== 'queued') {
+    return undefined;
+  }
+  const reason = i.waitReason;
+  if (reason === 'blocked') {
+    return i.unmet.length > 0 ? `${i.unmet[0]} to land` : 'its blockers to land';
+  }
+  const pool = poolFromWaitReason(reason);
+  if (pool !== undefined) {
+    const holder = poolHolderFromWaitReason(reason);
+    const m = holder === undefined ? undefined : /^(\S+) \((.+)\)$/.exec(holder);
+    const word = m ? (STATE_PRESENTATION as Record<string, { word: string } | undefined>)[m[2]]?.word ?? m[2] : undefined;
+    return `pool ${pool}${m ? `, held by ${m[1]} (${word})` : holder !== undefined ? `, held by ${holder}` : ''}`;
+  }
+  const budget = /^(window|week):(.+)$/.exec(reason ?? '');
+  if (budget) {
+    const at = new Date(budget[2]);
+    const label = budget[1] === 'window' ? 'the usage window' : 'the weekly limit';
+    return Number.isNaN(at.getTime())
+      ? label
+      : `${label}, resets ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  }
+  if (reason === undefined || reason === 'sessions') {
+    return `a session slot${slots ? ` (${slots.inUse} of ${slots.max} in use)` : ''}`;
+  }
+  return reason;
 }
 
 function labelConflictOf(i: Issue): string[] | undefined {
