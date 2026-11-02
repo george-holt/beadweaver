@@ -32,7 +32,7 @@ export const KIND_ORDER: readonly CardKind[] = ['done', 'running', 'decision', '
 
 const RUNNING_STATES: ReadonlySet<string> = new Set(['in-session', 'queued', 'retrying', 'verifying', 'merging', 'cleanup-pending', 'yours']);
 const FAILED_STATES: ReadonlySet<string> = new Set(['failed', 'session-lost', 'runner-offline', 'parked']);
-const BLOCKED_STATES: ReadonlySet<string> = new Set(['waiting', 'gated', 'draft', 'deferred', 'outside']);
+const BLOCKED_STATES: ReadonlySet<string> = new Set(['waiting', 'gated', 'deferred', 'outside']);
 
 /**
  * The kind a card is. A bead waiting on a person -- `needs-input`, a merge to approve, or any session/failure that

@@ -84,7 +84,6 @@ Every Waiting-on-you reason: **Show Session · Verify now · Merge · Set aside 
 
 | state | bd status | label | session slot | eligible | leaves by |
 |---|---|---|---|---|---|
-| Draft | open | `draft` | no | no | human removes the label (no shipped command sets it since bw-pyyk; removal of the state: bw-qktp) |
 | Human-only | open | `human-only` | no | no | never slung: *Start* refuses it with "human-only: work it with /bead" and *Start Epic* skips it and names it in its summary (bw-jbnb.9); a person works it with `/bead`, or removes the label |
 | Eligible | open | — | no | yes | dispatcher launches it, the human runs *Start & show* (a sling whose session terminal is shown at once), or a manual `/bead` claim stamps it Running ([Manual claims](#manual-claims-join-the-lifecycle-bw-eptd6)) |
 | Deferred | deferred | — | no | no | "later" from *Set aside…*: a date passes (bd wakes it on its own) or the human runs *Undefer* (the plain Issues view; `bd undefer`) |
@@ -97,6 +96,12 @@ Every Waiting-on-you reason: **Show Session · Verify now · Merge · Set aside 
 | Parked | in_progress | `dispatch-parked` | no | no | the reconciler returns it to Merging once `main` moves on from `parked_on` ([Merge queue: parking](#merge-queue-parking-bw-eptd9)) |
 | Cleanup pending | closed | `dispatch-cleanup-pending` | no | no | the reconciler's R3 retries the queue's cleanup (worktree, then branch) once `merged_commit` is on `main`, the queue is idle and the worktree is clean, then drops the label ([Reconcile](#reconcile-lite-bw-rzuv1)) |
 | Closed | closed | — | no | no | terminal: merged, or *Set aside…* "never really wanted this" (won't do, reason in the close reason) |
+
+**Gone:** Draft and the `draft` label's meaning (bw-qktp). Nothing creates draft beads (bw-pyyk: approving the plan in
+chat is the approval), and the Drafts view and Approve are removed. Holds that remain are the gate labels
+(`beadweaver.dispatch.gateLabels`), `human-only` and `bd defer`. `draft` is an ordinary user label now, but a bead an
+existing store still carries it on is not dispatched silently: `checkEligibility` keeps refusing it (a retired hold,
+`RETIRED_HOLD_LABELS`), so it reads as Gated until a human removes the label.
 
 **Hold** is an overlay, not a row: the label `hold` (plus `hold_at`) on a bead in any state but Cleanup pending
 stops Beadweaver acting on it, and Release re-derives the next step ([Hold](#hold-bw-eptd5)).
@@ -111,8 +116,7 @@ and `dispatch-failed` are gone (bw-eptd.3): nothing writes them, the model still
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Draft
-  Draft --> Eligible: approved
+  [*] --> Eligible
   Eligible --> Queued: slung, no slot
   Eligible --> Running: slung
   Eligible --> Deferred: set aside (later)
@@ -352,7 +356,7 @@ status or metadata) and reuses them.
 
 Invariants:
 
-- The dispatcher only considers beads with no `draft`, `human-only` or `dispatch-*` label, whatever
+- The dispatcher only considers beads with no `human-only`, `dispatch-*` or retired `draft` label, whatever
   `bd ready` returns.
 - A failed bead goes back to *its own session* (not the queue) at most `beadweaver.lite.verifyRetries` times
   (default 1; [Retry](#retry-bw-rdcs5)); after that it leaves its held state only when the human abandons it or clears the label.
@@ -484,7 +488,7 @@ above. The human's answer to a `question` is appended to the bead's notes (and r
 All must hold ([v2 §Selection](source/technical-design-v2.md#selection-and-ranking)):
 
 1. returned by `bd ready --json` (open, no open blockers);
-2. no `draft`, `human-only` or `dispatch-*` label (`human-only`'s reason is "human-only: work it with /bead",
+2. no `human-only`, `dispatch-*` or retired `draft` label (`human-only`'s reason is "human-only: work it with /bead",
    bw-jbnb.9: work only a person can do, which a session could only ask about and wait on);
 3. *(footprint and overlap — shelved, no longer a rule; see [Footprints](#footprints-shelved))*;
 4. its resource pools (`pool:*` labels) have a free slot;

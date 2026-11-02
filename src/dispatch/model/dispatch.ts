@@ -26,7 +26,6 @@ import {
   isAnswerReason,
   isHeld,
   LABEL_CLEANUP_PENDING,
-  LABEL_DRAFT,
   LABEL_MERGING,
   LABEL_NEEDS_MERGE,
   LABEL_PARKED,
@@ -64,7 +63,7 @@ export interface DispatchPrefs {
   rankMode: RankMode;
   /** Concurrent-session cap; slots in use are the `dispatch-running` labels (§4.2). */
   cap: number;
-  /** Labels that hold an open bead back until a human clears them (§4.4), beyond `draft`. */
+  /** Labels that hold an open bead back until a human clears them (§4.4). */
   gateLabels: readonly string[];
   /** A hatched held bead untouched this many days is stale (§4.1). */
   staleAfterDays: number;
@@ -217,7 +216,6 @@ export const STATES = [
   'merging',
   'cleanup-pending',
   'parked',
-  'draft',
   'deferred',
   'waiting',
   'gated',
@@ -315,7 +313,6 @@ const ATTENTION_GROUP: Record<DispatchState, { attention: Attention; group: Grou
   merging: { attention: 'glance', group: 'system' },
   'cleanup-pending': { attention: 'act', group: 'you' },
   parked: { attention: 'glance', group: 'system' },
-  draft: { attention: 'ignore', group: 'plan' },
   deferred: { attention: 'ignore', group: 'blocked' },
   waiting: { attention: 'ignore', group: 'blocked' },
   gated: { attention: 'ignore', group: 'plan' },
@@ -590,7 +587,7 @@ export function activeBeadsGroupOf(
   if (i.state === 'cleanup-pending') {
     return i.cleanupRetryable ? 'done' : 'needsYou';
   }
-  if (i.labelConflict !== undefined || (!HELD.has(i.state) && i.state !== 'draft' && i.gateLabels.length > 0)) {
+  if (i.labelConflict !== undefined || (!HELD.has(i.state) && i.gateLabels.length > 0)) {
     return 'needsYou';
   }
   const g = visibleGroupOf(i);
@@ -622,7 +619,6 @@ export const STATE_PRESENTATION: Record<DispatchState, { word: string; icon: str
   merging: { word: 'Merging', icon: 'git-merge' },
   'cleanup-pending': { word: 'Cleanup pending', icon: 'trash', color: 'charts.yellow' },
   parked: { word: 'Parked - main is red', icon: 'circle-slash' },
-  draft: { word: 'Draft', icon: 'edit' },
   deferred: { word: 'Deferred', icon: 'circle-slash' },
   waiting: { word: 'Blocked', icon: 'circle-slash' },
   gated: { word: 'Gated', icon: 'lock' },
@@ -1521,9 +1517,6 @@ function openStateOf(i: Issue, gates: readonly GateResult[], hasUnmet: boolean):
   if (i.status === 'deferred') {
     return 'deferred';
   }
-  if ((i.labels ?? []).includes(LABEL_DRAFT)) {
-    return 'draft';
-  }
   if (hasUnmet) {
     return 'waiting';
   }
@@ -1636,7 +1629,7 @@ function needsYouOf(items: readonly DispatchItem[]): NeedsYouEntry[] {
       out.push({ id: i.id, kind: 'stale' });
     } else if (i.state === 'queued' && i.queueStale) {
       out.push({ id: i.id, kind: 'queue-stale' });
-    } else if (!HELD.has(i.state) && i.state !== 'draft' && i.gateLabels.length > 0) {
+    } else if (!HELD.has(i.state) && i.gateLabels.length > 0) {
       out.push({ id: i.id, kind: 'gate-label' });
     }
     // A convention violation, shown beside whatever the bead's own state says (the state shown is one, deterministically).

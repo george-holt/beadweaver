@@ -553,7 +553,7 @@ never correct-bd behaviour (a drift there would be caught the same way `backendD
   map.
 - `verbEvents.test.ts` needs no subclass at all: its `Backend` never exercised `setPriority`/`setStatus` (unused by the verbs it tests),
   so `rig()` seeds a plain `FakeIssueBackend`.
-- `views/beadMenuActions.test.ts`, `views/draftsModel.test.ts`, `views/draftsPanel.test.ts` and `views/inboxAnswer.test.ts` each replace a
+- `views/beadMenuActions.test.ts` and `views/inboxAnswer.test.ts` (and the removed drafts tests, bw-qktp) each replace a
   `{ ... } as unknown as IssueBackend` partial-object stub with a `FakeIssueBackend` subclass (or a plain instance), removing the cast.
   `draftsModel.test.ts`'s tests that read the bead back after a write now read it from the backend (`await b.show(id)`) rather than
   from the plain object the test constructed, for the same aliasing reason as `MultiFakeBackend` above: `seed()` clones, so the

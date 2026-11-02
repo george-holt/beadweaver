@@ -98,9 +98,8 @@ suite('BEAD_MENU and the inspector agree (bw-vczt.2): both derive from VERB_TABL
     }
   });
 
-  test('VERB_TABLE itself is the whole story: every BEAD_MENU item with states is in it, except the draft-only approveDraft, the bespoke viewOutputBead (bw-eekp), the deferred-only undeferIssue (bw-eazq.3), confirmAlreadyMergedBead/viewSessionLog/viewVerifyLog (bw-eazq.2, not inspector buttons), Hide session (bw-eptd.2, menu-only) and the decision screen and diff (bw-eptd.7: looking, not lifecycle)', () => {
+  test('VERB_TABLE itself is the whole story: every BEAD_MENU item with states is in it, except the bespoke viewOutputBead (bw-eekp), the deferred-only undeferIssue (bw-eazq.3), confirmAlreadyMergedBead/viewSessionLog/viewVerifyLog (bw-eazq.2, not inspector buttons), Hide session (bw-eptd.2, menu-only) and the decision screen and diff (bw-eptd.7: looking, not lifecycle)', () => {
     const bespoke = [
-      'beadweaver.approveDraft',
       'beadweaver.viewOutputBead',
       'beadweaver.undeferIssue',
       'beadweaver.confirmAlreadyMergedBead',
@@ -153,7 +152,6 @@ suite('menuFor: which items a bead in each state is offered', () => {
     assert.deepStrictEqual(verbs('retrying'), ['viewOutputBead', 'showSessionBead', 'verifyNowBead', 'holdBead', H]);
     assert.deepStrictEqual(verbs('verifying'), ['showSessionBead', 'verifyNowBead', 'holdBead', H]);
     assert.deepStrictEqual(verbs('merging'), ['showSessionBead', 'verifyNowBead', 'holdBead', H]);
-    assert.deepStrictEqual(verbs('draft'), ['verifyNowBead', 'holdBead', 'approveDraft']);
     for (const s of ['gated', 'deferred', 'outside']) {
       assert.deepStrictEqual(verbs(s), ['verifyNowBead', 'holdBead'], String(s));
     }
@@ -254,7 +252,6 @@ suite("BEAD_MENU in the README's four groups (bw-vczt.7, rev-4 §3), plus 6_mana
     // bw-eptd.7: the decision screen and the diff are looking, not lifecycle verbs.
     'awaiting-merge': [...SESSION, 'beadweaver.mergeReviewBead', 'beadweaver.diffBead', 'beadweaver.viewVerifyLog'],
     merging: SESSION,
-    draft: ['beadweaver.approveDraft'],
     // bw-eazq.2: not inspector buttons (no VERB_TABLE entry), state-gated like the others above.
     failed: ['beadweaver.viewDecisionBead', 'beadweaver.confirmAlreadyMergedBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog', ...SESSION],
     yours: SESSION, // bw-eptd.6: Confirm Already Merged… is for a failure only; a legacy dispatch-human bead is not one
@@ -335,7 +332,7 @@ suite('package.json: webview/context mirrors BEAD_MENU', () => {
   });
 
   test('the webviewId clause matches every Beadweaver webview id and no other extension\'s', () => {
-    const ids = ['beadweaver.bead', 'beadweaver.dispatch', 'beadweaver.dispatchStrip', 'beadweaver.drafts', 'beadweaver.issuesList', 'beadweaver.planning'];
+    const ids = ['beadweaver.bead', 'beadweaver.dispatch', 'beadweaver.dispatchStrip', 'beadweaver.issuesList', 'beadweaver.planning'];
     for (const e of entries) {
       const rx = new RegExp(/webviewId =~ \/(.+?)\/ &&/.exec(e.when)![1]);
       for (const id of ids) {
@@ -470,11 +467,11 @@ suite('package.json: the session verbs in the trees (bw-rdcs.8), keyed on the be
   const offeredOn = (command: string, view: string, viewItem: string): boolean => treeOffers(command, view, viewItem);
   const AB = 'beadweaver.activeBeads';
 
-  test('Sling is on a ready or waiting bead in either tree, never on a draft, gated or deferred one (bw-vddu)', () => {
+  test('Sling is on a ready or waiting bead in either tree, never on a gated or deferred one (bw-vddu)', () => {
     for (const view of [AB, 'beadweaver.epics']) {
       assert.ok(offeredOn('beadweaver.launchBead', view, row('bead', 'ready')), `${view} ready`);
       assert.ok(offeredOn('beadweaver.launchBead', view, row('bead', 'waiting')), `${view} waiting`);
-      for (const state of ['draft', 'gated', 'deferred', 'queued', 'in-session']) {
+      for (const state of ['gated', 'deferred', 'queued', 'in-session']) {
         assert.ok(!offeredOn('beadweaver.launchBead', view, row('bead', state)), `${view} ${state}`);
       }
     }

@@ -62,7 +62,7 @@ model already has:
 | Group | States (model) | Says | Verb (first in the [verb contract](../decisions/archive/product.md#dispatch-graph-v4-design-handoff-rev-4-is-the-input-and-its-open-questions-are-settled-2026-10-07-bw-vczt1)) |
 |---|---|---|---|
 | **Waiting on you** | needs input, failed, awaiting merge, session lost, running+stalled, yours+stale | "rel06 has a question for you (2h)" | Input needed…, Merge…, Relaunch, Connect… |
-| **Not ready to start** | draft, gated (no criteria, needs-design, needs-decision), deferred | "rel03 is a draft" | Approve, Plan, Open bead |
+| **Not ready to start** | gated (no criteria, needs-design, needs-decision), deferred | "rel03 needs acceptance criteria" | Plan, Open bead |
 | **Nobody has started it** | ready | "rel02 is ready and not started" | Start |
 | **The system has it** | running, retrying, verifying, merging, queued, waiting for capacity | "rel05 is being worked on (23m)" | none; it clears on its own |
 | **Yours, in progress** | yours | "You're working on rel04" | Open terminal |
@@ -137,7 +137,7 @@ causes are ranked by how much they unlock. The graph becomes a secondary view.
  NOBODY HAS STARTED IT
  ▸ ○ doc2   Ready                unlocks 4    [Start]
  NOT READY TO START
- ▸ ✎ rel03  Draft                unlocks 3    [Approve]
+ ▸ ✎ rel03  Gated                unlocks 3    [Open bead]
  THE SYSTEM HAS IT
  ▸ ⟳ rel05  Working 23m          unlocks 2
 ```

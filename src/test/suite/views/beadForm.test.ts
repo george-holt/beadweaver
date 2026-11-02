@@ -9,7 +9,7 @@ function issue(over: Partial<Issue> = {}): Issue {
 
 suite('renderBeadForm labels (bw-mxvu)', () => {
   test('the Labels field holds user labels only; a system label is neither shown nor submitted', () => {
-    const fields = fieldsOf(issue({ labels: ['design-review', 'dispatch-running', 'draft', 'hold', 'ui'] }));
+    const fields = fieldsOf(issue({ labels: ['design-review', 'dispatch-running', 'hold', 'ui'] }));
     assert.deepStrictEqual(fields.labels, ['design-review', 'ui']);
     const html = renderBeadForm(fields, { kind: 'edit', id: 'bw-1' });
     assert.ok(html.includes('id="bf-labels" value="design-review, ui"'));

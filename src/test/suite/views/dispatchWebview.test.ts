@@ -239,7 +239,7 @@ suite('the Dispatch graph: keys on the hovered or focused card (bw-vczt.7, rev-4
     assert.strictEqual(cardKeyAction('S', { ...none, card: ready }), 'sling');
     // bw-vddu: a waiting (blocked) bead slings too -- the launcher queues it behind its blockers.
     assert.strictEqual(cardKeyAction('s', { ...none, card: { state: 'waiting' } }), 'sling');
-    for (const state of ['in-session', 'queued', 'gated', 'draft', 'deferred', 'awaiting-merge', 'done']) {
+    for (const state of ['in-session', 'queued', 'gated', 'deferred', 'awaiting-merge', 'done']) {
       assert.strictEqual(cardKeyAction('s', { ...none, card: { state } }), undefined, state);
     }
     assert.strictEqual(cardKeyAction('s', none), undefined, 'no card under the pointer or focused');

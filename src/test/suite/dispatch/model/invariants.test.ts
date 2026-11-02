@@ -3,7 +3,6 @@ import { Issue } from '../../../../backend/types';
 import { META_DISPATCH_BACKEND } from '../../../../backend/backendSelection';
 import {
   LABEL_CLEANUP_PENDING,
-  LABEL_DRAFT,
   LABEL_MERGING,
   LABEL_NEEDS_MERGE,
   LABEL_PARKED,
@@ -75,7 +74,6 @@ const SHAPES: Record<string, Partial<Issue>> = {
   'manual-never-claimed': { status: 'in_progress', labels: [LEGACY_LABEL_HUMAN] },
   outside: { status: 'in_progress' },
   'cleanup-pending': { status: 'closed', labels: [LABEL_CLEANUP_PENDING], metadata: dispatched },
-  draft: { labels: [LABEL_DRAFT] },
   deferred: { status: 'deferred' },
   waiting: { dependencies: blocks('bw-ready') },
   'gated-label': { labels: ['needs-design'] },

@@ -431,6 +431,15 @@ Each divergence is explained where the divergent thing is defined.
 **Applies to.** mergeGit, mergeQueue, prLanding, the dispatch lifecycle (new PR open state).
 **Revisit if.** Hosts other than GitHub are needed, or a whole-team mode wants the queue to push main again.
 
+## There is no draft state: planning in chat is the approval, and a leftover `draft` label stays a hold (2026-11-02, bw-qktp)
+
+**Rule.** The Draft state, the Drafts view and Approve are removed; a bead's hold comes from gate labels (`beadweaver.dispatch.gateLabels`), `human-only` or `bd defer`. `draft` is an ordinary user label, but `checkEligibility` still refuses a bead carrying it (`RETIRED_HOLD_LABELS`), so it reads as Gated until a human removes the label.
+**Why.** After bw-pyyk nothing creates draft beads (the human's yes to the plan in chat already is the approval), and Draft duplicated gate labels and `bd defer`. The refusal is kept because existing stores (user repos, bw-demo, the demo seeds) still carry `draft` beads, and the launcher, the wait queue and `bw eligible` read `checkEligibility` without `gateLabels`: dropping the refusal, or only adding `draft` to the default gate labels, would make those beads dispatchable silently, and an explicit `gateLabels` setting would bypass the second.
+**Rejected.** Adding `draft` to the default gate labels (bypassed by any explicit setting; the launcher and CLI ignore gate labels); a one-time relabel of existing stores (writes to stores Beadweaver does not own); keeping the state and view (a second, redundant hold).
+**Kind.** contract
+**Applies to.** `checkEligibility`, the dispatch model's states, the bead menus and inspector, the Drafts view (gone).
+**Revisit if.** No store anyone runs still carries a `draft` label (then `RETIRED_HOLD_LABELS` can go), or a first-class "proposed by an agent" state is wanted again.
+
 ## One-way door
 
 ## Dispatched sessions ask through a permission broker, not refusal alone, across three launch modes (2026-10-07..10, bw-napf, bw-pcvv, bw-qjxw.2, bw-urfw, bw-rdcs.15, bw-dejk, bw-zfkb.1, bw-tcpd, bw-zfkb.2)

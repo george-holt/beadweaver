@@ -99,7 +99,7 @@ cards go most urgent first (`effectivePriority`), ties by id.
 
 A card shows id, type, priority and title. A Ready-gated card says which gate fails — the first
 failing gate of `DispatchItem.gates` with its detail (`criteria: …`, `label: …`), or
-`draft: awaiting approval` for a draft, which `bucketOf` also files as Ready-gated. One step and
+`label: carries the "draft" label` for a leftover retired draft label (gated like any label gate; the Draft state is gone, bw-qktp). One step and
 Further out cards show how many open blockers they wait on.
 
 Two filters, **Epic** (an epic with open work, or No epic) and **Type** (an issue type among open

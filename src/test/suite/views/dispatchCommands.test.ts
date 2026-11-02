@@ -102,7 +102,6 @@ async function harness(issues: Issue[]) {
     reveal: async () => true,
     revealEpic: async () => true,
     refresh: () => void refreshes++,
-    approve: async () => ({ ok: true }),
     openDiff: async () => ({ ok: true }),
     showReview: async () => undefined,
     openDecision: (id) =>

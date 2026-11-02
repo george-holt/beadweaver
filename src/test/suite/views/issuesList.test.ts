@@ -51,11 +51,11 @@ suite('renderIssuesList', () => {
 
   test('the toolbar lists each user label with its count and has a clear control (bw-mxvu)', () => {
     const html = renderIssuesList(
-      { kind: 'issues', issues: [issue('bw-1', { labels: ['a', 'draft'] }), issue('bw-2', { labels: ['a', 'b'] })] },
+      { kind: 'issues', issues: [issue('bw-1', { labels: ['a', 'hold'] }), issue('bw-2', { labels: ['a', 'b'] })] },
       'n0nce',
     );
     assert.ok(html.includes('<option value="a">a (2)</option>') && html.includes('<option value="b">b (1)</option>'));
-    assert.ok(!html.includes('<option value="draft">'), 'a system label is not offered');
+    assert.ok(!html.includes('<option value="hold">'), 'a system label is not offered');
     assert.ok(html.includes('label-clear'), 'the script draws a Clear control');
     assert.ok(html.includes('const initialLabels = undefined;'), 'no initial filter by default');
   });

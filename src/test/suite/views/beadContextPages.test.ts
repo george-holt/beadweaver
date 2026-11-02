@@ -2,7 +2,6 @@ import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import { BeadContext, menuFor } from '../../../views/beadContext';
 import { renderBeadPanel } from '../../../views/beadPanelHtml';
-import { renderDrafts } from '../../../views/draftsHtml';
 import { renderIssuesList } from '../../../views/issuesListHtml';
 
 const unescape = (s: string) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
@@ -41,11 +40,6 @@ suite('webview/context: server-rendered pages tag each bead with its id and stat
     assert.ok(offered(held).includes('beadweaver.releaseHoldBead'), 'Release hold offered on a held row');
     assert.ok(!offered(held).includes('beadweaver.holdBead'), 'Hold not offered on a held row');
     assert.ok(offered(free).includes('beadweaver.holdBead') && !offered(free).includes('beadweaver.releaseHoldBead'));
-  });
-
-  test('Drafts: every draft is tagged as a draft, whatever the lookup says', () => {
-    const html = renderDrafts([{ id: 'bw-a', title: 'T', type: 'task' }, { id: 'bw-b', title: 'T', type: 'task' }], 'n0nce');
-    assert.deepStrictEqual(contexts(html).map((c) => [c.id, c.beadState]), [['bw-a', 'draft'], ['bw-b', 'draft']]);
   });
 
   test("Bead panel: the header carries the bead's id and state; no other 'bead' section does", () => {

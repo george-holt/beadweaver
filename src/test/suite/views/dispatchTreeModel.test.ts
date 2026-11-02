@@ -402,9 +402,8 @@ suite('commandCandidates', () => {
     assert.deepStrictEqual(ids('viewOutput'), ['bw-run', 'bw-lost']);
   });
 
-  test('diff offers only beads ready to merge; approve only drafts', () => {
+  test('diff offers only beads ready to merge', () => {
     assert.deepStrictEqual(ids('diff'), ['bw-merge']);
-    assert.deepStrictEqual(ids('approve'), ['bw-draft']);
   });
 
   test('set aside offers the beads waiting on the human, never a live session or an unmanaged bead (bw-rdcs.9)', () => {
@@ -611,7 +610,6 @@ suite('All Issues filters (bw-nzzt.4 AC1): matchesIssueFilter over status, type 
   test('statusOfState: held states read as in progress, waiting as blocked, cleanup pending as closed', () => {
     assert.strictEqual(statusOfState('ready'), 'open');
     assert.strictEqual(statusOfState('gated'), 'open');
-    assert.strictEqual(statusOfState('draft'), 'open');
     assert.strictEqual(statusOfState('waiting'), 'blocked');
     assert.strictEqual(statusOfState('deferred'), 'deferred');
     assert.strictEqual(statusOfState('in-session'), 'in_progress');

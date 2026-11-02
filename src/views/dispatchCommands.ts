@@ -35,8 +35,6 @@ export interface CommandDeps {
   /** Expand and select `id` in the Epics tree; false when it does not show it. */
   revealEpic(id: string): Promise<boolean>;
   refresh(): void;
-  /** Approve `id` if a fresh read still shows it a draft (`approveDraft`). */
-  approve(id: string): Promise<{ ok: true } | { ok: false; message: string }>;
   /** Show the diff of the branch `id` records now, if a fresh read still shows it ready to merge (`diffBead`). */
   openDiff(id: string): Promise<{ ok: true } | { ok: false; message: string }>;
   /** Open text for reading (long failure messages). */
@@ -169,7 +167,6 @@ export const NOTHING: Record<CandidateKind, string> = {
   viewDecision: 'No bead is failed or blocked.',
   viewOutput: 'No bead has a session whose output can be viewed.',
   diff: 'No bead is ready to merge.',
-  approve: 'No drafts to approve.',
   show: 'No beads.',
   confirmAlreadyMerged: 'No bead waiting on a failure to confirm.',
   confirmMergedUnverified: 'No bead is merged, unverified.',
@@ -670,12 +667,6 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       const id = await pick(arg, 'diff', 'Open the diff of which bead?');
       if (id) {
         await run('No diff:', id, () => deps.openDiff(id));
-      }
-    }),
-    reg('approveDraft', async (arg?: BeadArg) => {
-      const id = await pick(arg, 'approve', 'Approve which draft?');
-      if (id) {
-        await run('Not approved:', id, () => deps.approve(id));
       }
     }),
     reg('showBead', async (arg?: BeadArg) => {

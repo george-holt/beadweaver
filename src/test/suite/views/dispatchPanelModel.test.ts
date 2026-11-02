@@ -336,7 +336,7 @@ suite('buildDispatchView: bead column', () => {
     assert.deepStrictEqual(column('bw-gate').actions.map((a) => [a.kind, a.label]), [['openDetails', 'Resolve: needs-design'], ['verifyNow', 'Verify now'], ['hold', 'Hold']]);
     // bw-vddu: a waiting bead also offers Sling (queued behind its blockers), after the blocker to open.
     assert.deepStrictEqual(column('bw-xblk').actions.map((a) => [a.kind, a.label, a.target]), [['select', 'Open bw-r2', 'bw-r2'], ['sling', 'Start', undefined], ['verifyNow', 'Verify now', undefined], ['hold', 'Hold', undefined]]);
-    assert.deepStrictEqual(column('bw-draft').actions.map((a) => a.kind), ['openDrafts', 'verifyNow', 'hold']);
+    assert.deepStrictEqual(column('bw-draft').actions.map((a) => [a.kind, a.label]), [['openDetails', 'Resolve: carries the "draft" label'], ['verifyNow', 'Verify now'], ['hold', 'Hold']]);
     assert.deepStrictEqual(column('bw-def').actions.map((a) => a.kind), ['openDetails', 'verifyNow', 'hold']);
   });
 
@@ -457,7 +457,7 @@ suite('buildDispatchView: epic map', () => {
       assert.strictEqual(c.open, e.open);
       assert.strictEqual(c.capstone, e.capstone);
     }
-    assert.deepStrictEqual(card('bw-e1').bar, { done: 1, inSession: 1, held: 5, eligible: 2, gated: 2, blocked: 0 });
+    assert.deepStrictEqual(card('bw-e1').bar, { done: 1, inSession: 1, held: 5, eligible: 2, gated: 3, blocked: 0 });
   });
 
   test('cross-epic needs and unblocks follow the unmet blocks edges between epics', () => {

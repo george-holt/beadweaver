@@ -40,15 +40,13 @@ function commandsByView(entries: MenuEntry[]): Map<string, Set<string>> {
 
 /**
  * The inspector's own buttons (`view.selected.actions` in `dispatchPanelModel.ts`, routed through
- * `panelCommandFor`) reach a command from the panel regardless of any webview/context entry: `openDrafts` only ever
- * had the inspector's "Approve in Drafts".
+ * `panelCommandFor`) reach a command from the panel regardless of any webview/context entry.
  */
-const INSPECTOR_KINDS = new Set(['sling', 'startSession', 'stop', 'relaunch', 'showSession', 'verifyNow', 'setAside', 'merge', 'mergeReview', 'viewDecision', 'viewOutput', 'openDiff', 'openDetails', 'openDrafts']);
+const INSPECTOR_KINDS = new Set(['sling', 'startSession', 'stop', 'relaunch', 'showSession', 'verifyNow', 'setAside', 'merge', 'mergeReview', 'viewDecision', 'viewOutput', 'openDiff', 'openDetails']);
 
 /**
  * A handful of commands reach a surface through a mechanism neither of the two row menus nor the inspector
- * covers: `view/title` toolbar buttons (`createIssue`, `toggleRankingMode`) and the sidebar's own Views tree
- * entry for Drafts (`openDrafts`, on top of the inspector's button). Outside this test's two examined menus
+ * covers: `view/title` toolbar buttons (`createIssue`, `toggleRankingMode`). Outside this test's two examined menus
  * by construction, so it cannot be read back from package.json the way the rest of parity is -- kept short and
  * explicit, and checked below against the catalogue's own `surfaces` so the two cannot silently drift apart.
  */
@@ -57,7 +55,6 @@ const EXTRA_SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   // sidebar's `view/title` toolbar runs. Toggle Ranking Mode is the sidebar toolbar's alone again (bw-tzap.1).
   'beadweaver.createIssue': ['sidebar', 'panel'],
   'beadweaver.toggleRankingMode': ['sidebar'],
-  'beadweaver.openDrafts': ['sidebar'],
 };
 
 /** Ground truth: which surfaces reach `command` today, read from package.json's two menus plus the two
@@ -234,14 +231,11 @@ suite('dispatchPanel.ts routes inspector actions through the catalogue, not a lo
   });
 
   test('every inspector ActionKind other than select is in the catalogue, with withId true', () => {
-    for (const kind of [...INSPECTOR_KINDS].filter((k) => k !== 'openDrafts')) {
+    for (const kind of INSPECTOR_KINDS) {
       const entry = ACTION_CATALOGUE.find((e) => e.kind === kind);
       assert.ok(entry, `no catalogue entry for inspector kind ${kind}`);
       assert.strictEqual(entry!.withId, true, kind);
     }
-    const drafts = ACTION_CATALOGUE.find((e) => e.kind === 'openDrafts');
-    assert.ok(drafts, 'no catalogue entry for openDrafts');
-    assert.strictEqual(drafts!.withId, false);
   });
 });
 
@@ -259,16 +253,15 @@ suite('actionCatalogue: menu content pinned for regression (bw-eazq.1 AC5, exten
   test('webview/context: the bead-row menu offers exactly this command set (bw-eazq.3 added Close/Undefer/New Child/Delete, bw-eptd.5 added Hold/Release hold, bw-eazq.2 added the asks, label conflict, merge confirmations and logs, bw-eptd.2 added Show/Hide session, bw-eptd.7 removed Input needed…/Send back…/Connect… and added Verify now)', () => {
     assert.deepStrictEqual(
       beadRowMenuCommands({ 'webview/context': manifest.contributes.menus['webview/context'] }).sort(),
-      ['beadweaver.answerAsk', 'beadweaver.approveDraft', 'beadweaver.closeIssue', 'beadweaver.closeoutReview', 'beadweaver.confirmAlreadyMergedBead', 'beadweaver.confirmMergedUnverifiedBead', 'beadweaver.copyBeadId', 'beadweaver.copySessionId', 'beadweaver.deleteIssue', 'beadweaver.denyAsk', 'beadweaver.diffBead', 'beadweaver.editBead', 'beadweaver.hideSessionBead', 'beadweaver.holdBead', 'beadweaver.launchBead', 'beadweaver.mergeBead', 'beadweaver.mergeReviewBead', 'beadweaver.newChildBead', 'beadweaver.openBead', 'beadweaver.peekBead', 'beadweaver.relaunchBead', 'beadweaver.releaseHoldBead', 'beadweaver.resolveLabelConflict', 'beadweaver.setAsideBead', 'beadweaver.showSessionBead', 'beadweaver.spotlightEpic', 'beadweaver.spotlightState', 'beadweaver.startEpic', 'beadweaver.startSessionBead', 'beadweaver.stopBead', 'beadweaver.undeferIssue', 'beadweaver.verifyNowBead', 'beadweaver.viewDecisionBead', 'beadweaver.viewOutputBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog'],
+      ['beadweaver.answerAsk', 'beadweaver.closeIssue', 'beadweaver.closeoutReview', 'beadweaver.confirmAlreadyMergedBead', 'beadweaver.confirmMergedUnverifiedBead', 'beadweaver.copyBeadId', 'beadweaver.copySessionId', 'beadweaver.deleteIssue', 'beadweaver.denyAsk', 'beadweaver.diffBead', 'beadweaver.editBead', 'beadweaver.hideSessionBead', 'beadweaver.holdBead', 'beadweaver.launchBead', 'beadweaver.mergeBead', 'beadweaver.mergeReviewBead', 'beadweaver.newChildBead', 'beadweaver.openBead', 'beadweaver.peekBead', 'beadweaver.relaunchBead', 'beadweaver.releaseHoldBead', 'beadweaver.resolveLabelConflict', 'beadweaver.setAsideBead', 'beadweaver.showSessionBead', 'beadweaver.spotlightEpic', 'beadweaver.spotlightState', 'beadweaver.startEpic', 'beadweaver.startSessionBead', 'beadweaver.stopBead', 'beadweaver.undeferIssue', 'beadweaver.verifyNowBead', 'beadweaver.viewDecisionBead', 'beadweaver.viewOutputBead', 'beadweaver.viewSessionLog', 'beadweaver.viewVerifyLog'],
     );
   });
 });
 
-suite('actionCatalogue: sidebarVerbs — approveDraft and copySessionId reach the sidebar tree too (bw-eazq.5 AC1)', () => {
+suite('actionCatalogue: sidebarVerbs — copySessionId reaches the sidebar tree too (bw-eazq.5 AC1)', () => {
   const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: [], staleAfterDays: 5 };
   const issues = [
     bead('bw-se1', { issueType: 'epic', title: 'Epic' }),
-    bead('bw-draft', { labels: ['draft'], parent: 'bw-se1' }),
     bead('bw-sess', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_session: 'sid-1' } }),
     bead('bw-out', { status: 'in_progress' }),
     bead('bw-ready', {}),
@@ -281,13 +274,6 @@ suite('actionCatalogue: sidebarVerbs — approveDraft and copySessionId reach th
     const viewItem = rowContextValue(m, node, new Set());
     return treeEntries.some((e) => e.command === command && !(e.group ?? '').startsWith('inline') && evalWhen(e.when, view, viewItem));
   }
-
-  test('approveDraft: offered on the draft bead\'s own row in All Issues, not on a plain one', () => {
-    const draftRow = epicBeadNodes(m, 'bw-se1').find((n) => n.id === 'bw-draft')!;
-    const plainRow = noEpicBeadNodes(m).find((n) => n.id === 'bw-out')!;
-    assert.ok(offeredOn('beadweaver.approveDraft', 'beadweaver.epics', draftRow), draftRow.contextValue);
-    assert.ok(!offeredOn('beadweaver.approveDraft', 'beadweaver.epics', plainRow), plainRow.contextValue);
-  });
 
   test('copySessionId: offered on a sessioned bead\'s own row in All Issues, not on a session-less one', () => {
     const sessionRow = noEpicBeadNodes(m).find((n) => n.id === 'bw-sess')!;
@@ -303,9 +289,8 @@ suite('actionCatalogue: sidebarVerbs — approveDraft and copySessionId reach th
     assert.ok(!offeredOn('beadweaver.copySessionId', 'beadweaver.activeBeads', noSessionRow), noSessionRow.contextValue);
   });
 
-  test('a ready bead (no session, not a draft) is offered neither verb in All Issues', () => {
+  test('a ready bead (no session) is not offered Copy session ID in All Issues', () => {
     const readyRow = noEpicBeadNodes(m).find((n) => n.id === 'bw-ready')!;
-    assert.ok(!offeredOn('beadweaver.approveDraft', 'beadweaver.epics', readyRow));
     assert.ok(!offeredOn('beadweaver.copySessionId', 'beadweaver.epics', readyRow));
   });
 });

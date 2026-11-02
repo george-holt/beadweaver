@@ -4,19 +4,13 @@ import { PendingAsk } from '../../../dispatch/permissionBroker';
 import { renderAskForm, renderPermissionForm, renderScopeAsk } from '../../../views/askFormHtml';
 import { parseQuestions } from '../../../views/askPrompt';
 import { renderBeadPanel } from '../../../views/beadPanelHtml';
-import { renderDrafts } from '../../../views/draftsHtml';
-import { DraftItem } from '../../../views/draftsModel';
 import { ListState, renderIssuesList } from '../../../views/issuesListHtml';
 
-// bw-ypkh.3: the Ask form, bead panel, Drafts and Issues list share one rev-4 stylesheet (tokens,
+// bw-ypkh.3: the Ask form, bead panel and Issues list share one rev-4 stylesheet (tokens,
 // button hierarchy, type sizes 12/13/15, weights 400/600) instead of per-panel literals.
 
 function issue(over: Partial<Issue> = {}): Issue {
   return { id: 'bw-1', title: 'Title', status: 'open', priority: 2, issueType: 'task', dependencies: [], ...over };
-}
-
-function draft(id: string): DraftItem {
-  return { id, title: `T ${id}`, type: 'task' };
 }
 
 const ask = (): PendingAsk => ({
@@ -111,7 +105,5 @@ suite('panelStyles (bw-ypkh.3)', () => {
   );
   checkPanel('bead panel (edit)', renderBeadPanel({ kind: 'bead', issue: issue() }, 'n0nce'));
   checkPanel('bead panel (create)', renderBeadPanel({ kind: 'create', mode: { kind: 'create' } }, 'n0nce'));
-  checkPanel('drafts (with rows)', renderDrafts([draft('bw-a'), draft('bw-b')], 'n0nce'));
-  checkPanel('drafts (empty)', renderDrafts([], 'n0nce'));
   checkPanel('issues list', renderIssuesList({ kind: 'issues', issues: [issue({ id: 'bw-2' })] } as ListState, 'n0nce'));
 });

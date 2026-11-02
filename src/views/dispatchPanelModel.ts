@@ -80,7 +80,6 @@ export const STATE_MEANING: Record<DispatchState, string> = {
   merging: 'in the merge queue',
   'cleanup-pending': 'merged, but its worktree or branch is still there — needs you',
   parked: 'tests already fail on main; parked until main changes',
-  draft: 'a draft, not queued until approved',
   deferred: 'deferred',
   waiting: 'blocked on other beads',
   gated: 'needs a human before it can start',
@@ -231,7 +230,7 @@ export interface EpicCard {
   stripe: Stripe;
   /** Open work items. */
   open: number;
-  /** Segments of the mini bar. Draft, deferred and outside-the-dispatcher beads are open but in no segment. */
+  /** Segments of the mini bar. Deferred and outside-the-dispatcher beads are open but in no segment. */
   bar: { done: number; inSession: number; held: number; eligible: number; gated: number; blocked: number };
   /** Border: solid with a live session, dashed with only held beads, plain otherwise. */
   live: 'session' | 'parked' | 'none';
@@ -280,7 +279,7 @@ export interface BeadRow {
 }
 
 /** What the bead column can ask the host to do. */
-export type ActionKind = 'sling' | 'startSession' | 'stop' | 'relaunch' | 'showSession' | 'verifyNow' | 'setAside' | 'merge' | 'mergeReview' | 'viewDecision' | 'viewOutput' | 'openDiff' | 'openDetails' | 'openDrafts' | 'select' | 'hold' | 'releaseHold';
+export type ActionKind = 'sling' | 'startSession' | 'stop' | 'relaunch' | 'showSession' | 'verifyNow' | 'setAside' | 'merge' | 'mergeReview' | 'viewDecision' | 'viewOutput' | 'openDiff' | 'openDetails' | 'select' | 'hold' | 'releaseHold';
 
 export interface PanelAction {
   kind: ActionKind;
@@ -969,8 +968,6 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
       return 'Merged, but its worktree or branch has not been removed';
     case 'parked':
       return 'Main itself already fails the same tests; parked until main changes';
-    case 'draft':
-      return 'A draft: it is not queued until it is approved';
     case 'deferred':
       return 'Deferred';
   }
@@ -1020,7 +1017,7 @@ function fixLabel(b: DispatchItem): string | undefined {
 }
 
 /** `VERB_TABLE`'s kind, per state, to the inspector's own wording. */
-const PANEL_LABEL: Record<Exclude<PanelAction['kind'], 'viewOutput' | 'openDetails' | 'openDrafts' | 'select' | 'mergeReview' | 'viewDecision' | 'openDiff'>, string> = {
+const PANEL_LABEL: Record<Exclude<PanelAction['kind'], 'viewOutput' | 'openDetails' | 'select' | 'mergeReview' | 'viewDecision' | 'openDiff'>, string> = {
   sling: 'Start',
   startSession: 'Start & show',
   stop: 'Stop',
@@ -1117,8 +1114,6 @@ export function actionsOf(i: DispatchItem): PanelAction[] {
       // verbsOf: Sling (bw-vddu, queued behind its blockers) and Hold, VERB_TABLE's verbs for `waiting`.
       return [...(first ? [{ kind: 'select' as const, label: `Open ${first}`, target: first }] : []), ...verbsOf(i)];
     }
-    case 'draft':
-      return [{ kind: 'openDrafts', label: 'Approve in Drafts' }, VERIFY_NOW, holdAction(i)];
     case 'deferred':
       return [{ kind: 'openDetails', label: 'Open details' }, VERIFY_NOW, holdAction(i)];
   }

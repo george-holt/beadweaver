@@ -37,7 +37,7 @@ Why every webview rolls its own zoom (bw-xdgy): VS Code's `editor.mouseWheelZoom
 apply inside webviews, and `window.zoomLevel` scales the whole editor, not one panel — so
 [src/views/zoom.ts](../../src/views/zoom.ts) holds one shared `installZoom` (Ctrl+wheel in 10%
 steps, Ctrl+0 resets, CSS `zoom` on the page root, clamped 50-200%), injected into the bead panel,
-Issues, Inbox and Drafts pages and imported by the Preact Dispatch page.
+Issues and Inbox pages and imported by the Preact Dispatch page.
 
 One form for every editable field (bw-yzwf.11, superseding bw-yzwf.2/.3/.6/.8/.9's own commands and
 the Edit Bead… QuickPick hub they were reached through): **Edit Bead…**, Create Issue, New Child
@@ -68,7 +68,7 @@ redraw keeps textarea heights the user dragged: the page saves them in the webvi
 (`vscode.setState`, beside the zoom level) and restores them on load for the same bead. It also
 keeps scroll, open `<details>` and focus (with its caret) through `pageState.ts`'s script, in
 *place-only* mode: typed values are not restored, because the form's fields are the store's data and
-an old value would undo a real change (bw-mysd.5). The All Issues table and Drafts apply the same
+an old value would undo a real change (bw-mysd.5). The All Issues table applies the same
 skip-identical rule as the bead panel (compared minus the nonce and, for All Issues, the clock: the
 page redraws its own ages every 30s) and the full page-state script, so an identical read never
 reloads them and a real change keeps scroll and the search box's focus and caret; All Issues' status
@@ -87,13 +87,13 @@ Comments, the dispatch Handoff/Verify/Bill sections and other metadata.
 Labels in the cockpit (bw-mxvu) *(built)*. The store mixes the labels a person chose with labels the
 dispatcher or kit owns, and changing the latter by hand changes dispatch behaviour. One rule in code,
 `isSystemLabel` ([src/dispatch/conventions.ts](../../src/dispatch/conventions.ts)), separates them: a
-**system label** is any `dispatch-*`, any `pool:*`, `draft`, `hold` or `human-only`; every other label
+**system label** is any `dispatch-*`, any `pool:*`, `hold` or `human-only`; every other label
 is a **user label**. Every label surface shows and edits user labels only; system labels already on a
 bead are never shown as labels (the dispatch state keeps its own badge in the panel header, and the
 state words of bw-hfze elsewhere) and are never touched by a label edit. Why a rule and not a
-confirm: the old editor let a person add or remove `dispatch-*`/`draft` after a confirm, which is
+confirm: the old editor let a person add or remove `dispatch-*` after a confirm, which is
 exactly the hand-edit that desynchronises the dispatcher; the cockpit has verbs for those states
-(Hold, Sling, Approve), so the label editor no longer offers them and `IssueActions.setLabels`
+(Hold, Sling), so the label editor no longer offers them and `IssueActions.setLabels`
 refuses to add one.
 - **Display.** The bead panel header shows the bead's user labels as chips; the Issues list has a
   Labels column of chips (sortable like the other columns). The sidebar tree is unchanged.

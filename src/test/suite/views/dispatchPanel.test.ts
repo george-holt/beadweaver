@@ -169,7 +169,6 @@ suite('DispatchPanel', () => {
     await run('bw-run', 'viewOutput');
     await run('bw-merge', 'openDiff');
     await run('bw-noac', 'openDetails');
-    await run('bw-draft', 'openDrafts');
     assert.deepStrictEqual(executed, [
       { command: 'beadweaver.relaunchBead', args: ['bw-lost'] },
       { command: 'beadweaver.setAsideBead', args: ['bw-lost'] },
@@ -180,7 +179,6 @@ suite('DispatchPanel', () => {
       { command: 'beadweaver.viewOutputBead', args: ['bw-run'] },
       { command: 'beadweaver.diffBead', args: ['bw-merge'] },
       { command: 'beadweaver.openBead', args: ['bw-noac'] },
-      { command: 'beadweaver.openDrafts', args: [] },
     ]);
   });
 

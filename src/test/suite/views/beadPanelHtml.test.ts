@@ -485,7 +485,7 @@ suite('renderBeadPanel: labels (bw-mxvu)', () => {
   });
 
   test('a bead with only system labels has no label row', () => {
-    assert.ok(!render(issue({ labels: ['hold', 'draft'] })).includes('bead-labels'));
+    assert.ok(!render(issue({ labels: ['hold', 'dispatch-running'] })).includes('bead-labels'));
   });
 
   test('known labels reach the form as suggestions', () => {

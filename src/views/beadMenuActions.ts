@@ -1,8 +1,7 @@
 import { execFile } from 'child_process';
 import { IssueBackend } from '../backend/types';
-import { LABEL_DRAFT, LABEL_NEEDS_MERGE } from '../dispatch/conventions';
+import { LABEL_NEEDS_MERGE } from '../dispatch/conventions';
 import type { Group } from '../dispatch/model/dispatch';
-import { approveDraft } from './draftsApprove';
 import type { SpotlightRequest } from './dispatchPanelModel';
 
 /** `git diff main...<branch>` as text. A branch name that could be read as an option is refused. */
@@ -28,16 +27,6 @@ export function staleReason(id: string, drawn: string | undefined, current: stri
 }
 
 export type MenuResult = { ok: true } | { ok: false; message: string };
-
-/** Approve from a menu: re-read the bead, and only a bead that is still a draft is approved. */
-export async function approveIfDraft(backend: IssueBackend, id: string): Promise<MenuResult> {
-  const issue = await backend.show(id);
-  if (!(issue.labels ?? []).includes(LABEL_DRAFT)) {
-    return { ok: false, message: `${id} is not a draft` };
-  }
-  await approveDraft(backend, id);
-  return { ok: true };
-}
 
 /** Open Diff from a menu: re-read the bead, and diff the branch it records now if it is still ready to merge. */
 export async function diffIfAwaitingMerge(

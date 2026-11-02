@@ -132,7 +132,7 @@ suite('issue menus', () => {
     assert.ok(entry, 'beadweaver.editBead is in webview/context');
     assert.ok(entry!.when.includes("webviewSection == 'bead'"), entry!.when);
     const rx = new RegExp(/webviewId =~ \/(.+?)\/ &&/.exec(entry!.when)![1]);
-    for (const id of ['beadweaver.issuesList', 'beadweaver.dispatch', 'beadweaver.dispatchStrip', 'beadweaver.bead', 'beadweaver.drafts', 'beadweaver.planning']) {
+    for (const id of ['beadweaver.issuesList', 'beadweaver.dispatch', 'beadweaver.dispatchStrip', 'beadweaver.bead', 'beadweaver.planning']) {
       assert.ok(rx.test(id), `${entry!.when} does not match ${id}`);
     }
   });

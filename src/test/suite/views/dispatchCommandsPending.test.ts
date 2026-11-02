@@ -118,7 +118,6 @@ async function harness(issues: Issue[], opts: { backend?: FakeIssueBackend; veri
     reveal: async () => true,
     revealEpic: async () => true,
     refresh: () => void refreshes++,
-    approve: async () => ({ ok: true }),
     openDiff: async () => ({ ok: true }),
     showReview: async () => undefined,
     openDecision: (id) => void DecisionPanel.show(id, { backend, actions, report: () => undefined, pending }, new vscode.EventEmitter<void>().event),

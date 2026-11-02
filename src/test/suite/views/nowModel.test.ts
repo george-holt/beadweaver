@@ -74,9 +74,9 @@ suite('nowModel: the Now tab groups beads as Working / Needs You / Done, the way
     assert.deepStrictEqual(buildNowView(parked, undefined).working.children.map((c) => c.id), ['bw-pk']);
   });
 
-  test('an eligible, blocked or draft bead is in none of the three', () => {
+  test('an eligible, blocked or deferred bead is in none of the three', () => {
     const shown = new Set([...nowView.needsYou.map((r) => r.id), ...nowView.working.children.map((c) => c.id)]);
-    for (const i of model.items.filter((x) => ['ready', 'waiting', 'draft', 'deferred'].includes(x.state))) {
+    for (const i of model.items.filter((x) => ['ready', 'waiting', 'deferred'].includes(x.state))) {
       assert.ok(!shown.has(i.id), `${i.id} (${i.state}) is shown`);
     }
   });

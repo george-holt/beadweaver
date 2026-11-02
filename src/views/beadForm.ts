@@ -110,7 +110,7 @@ export function renderBeadForm(fields: BeadFormFields, mode: BeadFormMode, known
 <label for="bf-notes">Notes</label>
 <textarea id="bf-notes">${esc(fields.notes)}</textarea>
 <div class="row">
-  <div><label for="bf-labels">Labels (comma-separated)</label><input type="text" id="bf-labels" value="${esc(fields.labels.join(', '))}" title="Your own labels only: the dispatcher's labels (dispatch-*, draft, hold, human-only, pool:*) are managed by Beadweaver and not shown here">${suggestions}</div>
+  <div><label for="bf-labels">Labels (comma-separated)</label><input type="text" id="bf-labels" value="${esc(fields.labels.join(', '))}" title="Your own labels only: the dispatcher's labels (dispatch-*, hold, human-only, pool:*) are managed by Beadweaver and not shown here">${suggestions}</div>
   <div><label for="bf-parent">Parent</label><input type="text" id="bf-parent" value="${esc(parentValue)}"${parentLocked ? ' disabled' : ''}></div>
 </div>
 <label>Dependencies</label>

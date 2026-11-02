@@ -113,8 +113,8 @@ suite('derivePlanning: epic progress and readiness buckets', () => {
     }
   });
 
-  test('draft and deferred items still get one bucket', () => {
-    const { planning } = derive([bead('d1', { labels: ['draft'] }), bead('d2', { status: 'deferred' })]);
+  test('gated and deferred items still get one bucket', () => {
+    const { planning } = derive([bead('d1', { labels: ['needs-design'] }), bead('d2', { status: 'deferred' })]);
     assert.strictEqual(planning.buckets.get('d1'), 'ready-gated');
     assert.strictEqual(planning.buckets.get('d2'), 'further-out');
   });
@@ -142,12 +142,11 @@ suite('buildBoard: the Board tab (bw-1wr.3)', () => {
     }
   });
 
-  test('a gated card says which gate fails; a draft says it is a draft; other cards carry no gate', () => {
-    const { view } = board(ALL_BOARD, [...fixture(), bead('d1', { labels: ['draft'] }), bead('g1', { labels: ['needs-design'] })]);
+  test('a gated card says which gate fails; other cards carry no gate', () => {
+    const { view } = board(ALL_BOARD, [...fixture(), bead('g1', { labels: ['needs-design'] })]);
     const card = (id: string) => view.columns.flatMap((c) => c.cards).find((c) => c.id === id)!;
     assert.match(card('af.1').gate ?? '', /^criteria: /);
     assert.match(card('g1').gate ?? '', /^label: .*needs-design/);
-    assert.strictEqual(card('d1').gate, 'draft: awaiting approval');
     assert.strictEqual(card('a3').gate, undefined);
     assert.strictEqual(card('a4').waitingOn, 1);
   });

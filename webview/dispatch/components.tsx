@@ -396,7 +396,7 @@ const GROUPS: Array<{ title: string; of: (b: BeadRow) => boolean }> = [
   { title: 'In flight', of: (b) => ['in-session', 'session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside'].includes(b.state) },
   { title: 'Gated', of: (b) => b.state === 'gated' },
   { title: 'Blocked', of: (b) => b.state === 'waiting' },
-  { title: 'Draft and deferred', of: (b) => b.state === 'draft' || b.state === 'deferred' },
+  { title: 'Deferred', of: (b) => b.state === 'deferred' },
 ];
 
 /** The selected bead's detail under its row (bw-pqcq): why it is or is not ready, then its verbs. */

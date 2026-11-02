@@ -3,7 +3,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vm from 'vm';
 import { renderBeadPanel } from '../../../views/beadPanelHtml';
-import { renderDrafts } from '../../../views/draftsHtml';
 import { renderIssuesList } from '../../../views/issuesListHtml';
 
 const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
@@ -13,7 +12,6 @@ const issue = { id: 'bw-1', title: 'T', status: 'open', priority: 2, issueType: 
 const PAGES: Record<string, string> = {
   'bead panel': renderBeadPanel({ kind: 'bead', issue }, 'n0nce'),
   'Issues list': renderIssuesList({ kind: 'issues', issues: [] }, 'n0nce'),
-  Drafts: renderDrafts([], 'n0nce'),
 };
 
 suite('Ctrl+wheel zoom on every Beadweaver page', () => {

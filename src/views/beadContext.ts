@@ -204,13 +204,12 @@ export interface VerbSpec {
  * not by order: the menu groups by habit, the inspector puts the primary verb first, and those two
  * orders differ by design, matching this table's declaration order).
  *
- * Not here, because the two surfaces genuinely differ on purpose: `beadweaver.approveDraft` (this
- * menu approves at once; the inspector's draft button opens Drafts for the bulk-review flow),
+ * Not here, because the two surfaces genuinely differ on purpose:
  * `beadweaver.viewOutputBead` (bw-eekp: also offered on `retrying` in this menu, which the
  * inspector's primary-button list leaves out), the decision screen and the diff (Merge…, View
  * decision…, Open diff: looking, not lifecycle) and `beadweaver.openBead`/`copyBeadId` (always
  * offered, not state-gated, so they are not "a verb per state"). A state with no entry at all here
- * (queued, outside, gated, draft, …) offers no shared lifecycle verb but Hold; the inspector still
+ * (queued, outside, gated, …) offers no shared lifecycle verb but Hold; the inspector still
  * gives most of those a bespoke, non-shared informational button (open details, select a blocker, …),
  * and `retrying`'s own asymmetry (Show Session in this menu, nothing in the inspector while its session runs)
  * predates this table.
@@ -261,7 +260,7 @@ export const verbOffered = (verb: VerbSpec, state: DispatchState, ended = false,
   !(verb.hideWhenHeld && held) &&
   !(verb.onlyWhenHeld && !held);
 
-/** Where `viewOutputBead` (bw-eekp, bespoke like `approveDraft`: see `VERB_TABLE`) sits relative to the shared verbs: just before Show Session, in both this menu and the inspector. */
+/** Where `viewOutputBead` (bw-eekp, bespoke: see `VERB_TABLE`) sits relative to the shared verbs: just before Show Session, in both this menu and the inspector. */
 const SHOW_SESSION_INDEX = MENU_VERBS.findIndex((v) => v.kind === 'showSession');
 
 const stateVerb = (v: VerbSpec): BeadMenuItem => ({
@@ -279,9 +278,8 @@ const stateVerb = (v: VerbSpec): BeadMenuItem => ({
 /**
  * The menu, in the README's groups (rev-4 §3, bw-vczt.7, plus `5_edit` added bw-yzwf.9) and in display order:
  * package.json's `webview/context` entries follow it (tested). 1, state verbs: `VERB_TABLE`'s lifecycle verbs, in
- * its order so each state's primary (the inspector's first button) comes first, plus three bespoke items
- * deliberately not shared with the inspector (see `VERB_TABLE`): `approveDraft` (this menu approves at once; the
- * inspector's draft button opens Drafts), `viewOutputBead` (bw-eekp: also offered on `retrying` here, which the
+ * its order so each state's primary (the inspector's first button) comes first, plus two bespoke items
+ * deliberately not shared with the inspector (see `VERB_TABLE`): `viewOutputBead` (bw-eekp: also offered on `retrying` here, which the
  * inspector's primary-button list omits) and `slingEpic` (bw-acng: gated on bead type via `beadEpic`, not on
  * `states`, since an epic row never carries a dispatch state — it is grouped with the state verbs because, like
  * Launch, it is a lifecycle verb that starts work). 2, Peek and Open bead; 3, Spotlight epic and state; 4, Copy bead
@@ -293,7 +291,6 @@ export const BEAD_MENU: readonly BeadMenuItem[] = [
   ...MENU_VERBS.slice(0, SHOW_SESSION_INDEX).map(stateVerb),
   { command: 'beadweaver.viewOutputBead', group: '1_state', states: ['in-session', 'session-lost', 'retrying'] },
   ...MENU_VERBS.slice(SHOW_SESSION_INDEX).map(stateVerb),
-  { command: 'beadweaver.approveDraft', group: '1_state', states: ['draft'] },
   { command: 'beadweaver.startEpic', group: '1_state', epic: true },
   // Hide session (bw-eptd.2): every Lite session runs hidden; Show Session shows one and this puts it away again. Not in
   // VERB_TABLE: offered in every state a session can exist in, refusing with a reason when nothing is showing.

@@ -25,7 +25,7 @@ const longAgo = new Date(NOW - 10 * DAY).toISOString();
 
 /**
  * A synthetic store in this repo's own conventions (no real project data). Two epics (`bw-e2` is
- * more urgent, so it orders first), every §4.1 state, a draft, a gate-labelled bead, a bead with no
+ * more urgent, so it orders first), every §4.1 state, a leftover draft label, a gate-labelled bead, a bead with no
  * acceptance criteria, a cross-epic block (`bw-xblk` in e2 waits on `bw-r2` in e1), a dependency
  * cycle, a spike between a task and its epic, a deferred bead, a decision (a container, not work)
  * and a closed bead. `bw-run` is the only bead with a live session.

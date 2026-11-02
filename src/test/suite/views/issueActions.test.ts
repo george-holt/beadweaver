@@ -5,7 +5,7 @@ import * as path from 'path';
 import { BdBackend, BdRunner } from '../../../backend/bdBackend';
 import { BackendError, CreateIssueInput, Dependent, Issue, TextField } from '../../../backend/types';
 import { IssueActions, IssueActionsBackend, IssueActionsUi, isValidNewLabel } from '../../../views/issueActions';
-import { DISPATCH_LABELS, LABEL_DRAFT } from '../../../dispatch/conventions';
+import { DISPATCH_LABELS } from '../../../dispatch/conventions';
 
 function issue(id: string, over: Partial<Issue> = {}): Issue {
   return { id, title: `Title ${id}`, status: 'open', priority: 2, issueType: 'task', dependencies: [], ...over };
@@ -489,7 +489,7 @@ suite('IssueActions setLabels', () => {
   });
 
   test('adding any system label is refused, naming it, and writes nothing (bw-mxvu)', async () => {
-    for (const systemLabel of [LABEL_DRAFT, 'hold', 'human-only', 'pool:local-model', ...DISPATCH_LABELS]) {
+    for (const systemLabel of ['hold', 'human-only', 'pool:local-model', ...DISPATCH_LABELS]) {
       const { backend, actions, refreshes, asked } = make();
       const r = await actions.setLabels(issue('bw-1', { labels: [] }), [systemLabel]);
       assert.ok(!r.ok && r.reason === 'error' && r.message.includes(systemLabel), systemLabel);
@@ -501,14 +501,14 @@ suite('IssueActions setLabels', () => {
 
   test('system labels a bead carries are left alone: a target without them does not remove them (bw-mxvu)', async () => {
     const { backend, actions } = make();
-    const r = await actions.setLabels(issue('bw-1', { labels: [LABEL_DRAFT, 'dispatch-running', 'a'] }), ['b']);
+    const r = await actions.setLabels(issue('bw-1', { labels: ['hold', 'dispatch-running', 'a'] }), ['b']);
     assert.deepStrictEqual(r, { ok: true });
     assert.deepStrictEqual(backend.calls, ['removeLabel bw-1 a', 'addLabel bw-1 b']);
   });
 
   test('a target that still names a system label the bead already carries is not a change to it (bw-mxvu)', async () => {
     const { backend, actions } = make();
-    const r = await actions.setLabels(issue('bw-1', { labels: [LABEL_DRAFT, 'a'] }), [LABEL_DRAFT, 'a']);
+    const r = await actions.setLabels(issue('bw-1', { labels: ['hold', 'a'] }), ['hold', 'a']);
     assert.deepStrictEqual(r, { ok: true });
     assert.deepStrictEqual(backend.calls, []);
   });

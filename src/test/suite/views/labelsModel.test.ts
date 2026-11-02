@@ -24,7 +24,7 @@ suite('labelsModel (bw-mxvu)', () => {
 
   test('no beads, or none with user labels, gives none', () => {
     assert.deepStrictEqual(labelCounts([]), []);
-    assert.deepStrictEqual(labelCounts([{ labels: ['draft'] }]), []);
+    assert.deepStrictEqual(labelCounts([{ labels: ['hold'] }]), []);
   });
 
   test('labelPickItems pairs each label with its bead count', () => {

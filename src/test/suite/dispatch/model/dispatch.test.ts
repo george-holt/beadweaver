@@ -85,7 +85,7 @@ suite('deriveDispatch', () => {
   test('§4.1: every lifecycle × session state', () => {
     const states = Object.fromEntries(model.items.map((i) => [i.id, i.state]));
     assert.deepStrictEqual(states, {
-      'bw-c1': 'waiting', 'bw-c2': 'waiting', 'bw-def': 'deferred', 'bw-draft': 'draft',
+      'bw-c1': 'waiting', 'bw-c2': 'waiting', 'bw-def': 'deferred', 'bw-draft': 'gated',
       'bw-fail': 'failed', 'bw-gate': 'gated', 'bw-input': 'needs-input', 'bw-kid': 'ready',
       'bw-lost': 'session-lost', 'bw-merge': 'awaiting-merge', 'bw-n1': 'ready', 'bw-noac': 'gated',
       'bw-out': 'outside', 'bw-r1': 'ready', 'bw-r2': 'ready', 'bw-run': 'in-session',
@@ -97,7 +97,7 @@ suite('deriveDispatch', () => {
     assert.deepStrictEqual(model.items.filter((i) => i.usesSlot).map((i) => i.id), ['bw-lost', 'bw-run']);
   });
 
-  test('gates: deps, label (draft, dispatch-*, gateLabels) and criteria, all reported, in that order', () => {
+  test('gates: deps, label (dispatch-*, gateLabels) and criteria, all reported, in that order', () => {
     const gates = (id: string) => item(model, id).gates.map((g) => `${g.gate}:${g.ok ? 'ok' : 'fail'}`);
     assert.deepStrictEqual(gates('bw-r1'), ['deps:ok', 'label:ok', 'criteria:ok']);
     assert.deepStrictEqual(gates('bw-xblk'), ['deps:fail', 'label:ok', 'criteria:ok']);
@@ -200,7 +200,7 @@ suite('deriveDispatch', () => {
     assert.deepStrictEqual(model.ledger.byState, {
       'in-session': 1, 'session-lost': 1, 'runner-offline': 0, 'needs-input': 1, failed: 1, 'awaiting-merge': 1, yours: 1, outside: 1,
       queued: 0, retrying: 0, verifying: 0, merging: 0, 'cleanup-pending': 0, parked: 0,
-      draft: 1, deferred: 1, waiting: 3, gated: 2, ready: 7,
+      deferred: 1, waiting: 3, gated: 3, ready: 7,
     });
     assert.deepStrictEqual(
       [model.ledger.cap, model.ledger.slotsUsed, model.ledger.free, model.ledger.needsYou, model.ledger.noCriteria],
@@ -822,7 +822,7 @@ suite('attention, group and depth (rev-4 §1-2, bw-vczt.2): pinned on the dispat
     'bw-rep.20': { attention: 'act', group: 'you' }, // cleanup-pending
     'bw-srch.1': { attention: 'act', group: 'you' }, // yours + stale -> override
     'bw-srch.2': { attention: 'glance', group: 'yours' }, // outside
-    'bw-srch.17': { attention: 'ignore', group: 'plan' }, // draft
+    'bw-srch.17': { attention: 'ignore', group: 'plan' }, // leftover draft label: gated
     'bw-srch.18': { attention: 'ignore', group: 'blocked' }, // deferred
   };
 
@@ -1250,7 +1250,7 @@ suite('exported state tables other modules key menus, groups and words on (bw-jz
     assert.deepStrictEqual(Object.fromEntries(STATES.map((s) => [s, STATE_PRESENTATION[s].word])), {
       'in-session': 'In session', 'session-lost': 'Session lost', 'runner-offline': 'Runner offline', 'needs-input': 'Waiting on you', failed: 'Waiting on you',
       'awaiting-merge': 'Ready to merge', yours: 'Yours', outside: 'In progress outside the dispatcher', queued: 'Queued', retrying: 'Retrying',
-      verifying: 'Verifying', merging: 'Merging', 'cleanup-pending': 'Cleanup pending', parked: 'Parked - main is red', draft: 'Draft',
+      verifying: 'Verifying', merging: 'Merging', 'cleanup-pending': 'Cleanup pending', parked: 'Parked - main is red',
       deferred: 'Deferred', waiting: 'Blocked', gated: 'Gated', ready: 'Eligible',
     });
     assert.deepStrictEqual(Object.fromEntries(Object.entries(WAITING_REASON_PRESENTATION).map(([r, p]) => [r, p.word])), {
@@ -1381,7 +1381,7 @@ suite('activeBlockerOf, activeBeadsGroupsOf, visibleGroupsOf and waitingOnYouRea
   test('activeBlockerOf answers only for a waiting bead, even when another state carries an active unmet blocker', () => {
     const nodes = new Map<string, ActiveBeadsNode | undefined>([['bw-run', 'working']]);
     assert.strictEqual(activeBlockerOf({ state: 'waiting', unmet: ['bw-run'] }, nodes), 'bw-run');
-    assert.strictEqual(activeBlockerOf({ state: 'draft', unmet: ['bw-run'] }, nodes), undefined);
+    assert.strictEqual(activeBlockerOf({ state: 'gated', unmet: ['bw-run'] }, nodes), undefined);
   });
 
   const lifecycle = (): DispatchModel => {
@@ -1635,17 +1635,28 @@ suite('deriveDispatch: per-item metadata reads (bw-jztx.5)', () => {
 });
 
 suite('deriveDispatch: gates, gate labels and the ledger (bw-jztx.5)', () => {
-  test('only configured gateLabels gate a bead or raise gate-label; a draft or held bead carrying one raises nothing', () => {
+  test('only configured gateLabels gate a bead or raise gate-label; a held bead carrying one raises nothing', () => {
     const issues = [
       bead('bw-plain', { labels: ['frontend'] }),
       bead('bw-gate', { labels: ['needs-design', 'frontend'] }),
-      bead('bw-draft', { labels: ['draft', 'needs-design'] }),
       bead('bw-held', { status: 'in_progress', labels: ['dispatch-human', 'needs-design'], metadata: { dispatch_session: 'd-1' } }),
     ];
     const m = deriveDispatch(snap({ issues, liveSessions: new Set(['bw-held']) }), PREFS);
     assert.deepStrictEqual([item(m, 'bw-plain').state, item(m, 'bw-plain').gateLabels], ['ready', []]);
     assert.deepStrictEqual([item(m, 'bw-gate').state, item(m, 'bw-gate').gateLabels], ['gated', ['needs-design']]);
     assert.deepStrictEqual(m.needsYou, [{ id: 'bw-gate', kind: 'gate-label' }]);
+  });
+
+  // bw-qktp AC2: the draft state is gone, but a bead an existing store still labels `draft` must not become dispatch-eligible.
+  test('a bead labelled draft in an existing store is held (gated, label gate failing), not ready, whatever gateLabels says', () => {
+    const issues = [bead('bw-old', { labels: ['draft'] }), bead('bw-plain')];
+    for (const gateLabels of [['needs-design'], []]) {
+      const m = deriveDispatch(snap({ issues }), { ...PREFS, gateLabels });
+      assert.strictEqual(item(m, 'bw-old').state, 'gated', JSON.stringify(gateLabels));
+      assert.deepStrictEqual(item(m, 'bw-old').gates.map((g) => `${g.gate}:${g.ok ? 'ok' : 'fail'}`), ['deps:ok', 'label:fail', 'criteria:ok']);
+      assert.strictEqual(item(m, 'bw-plain').state, 'ready');
+      assert.ok(!m.queue.includes('bw-old'), 'a held draft is not in the dispatch queue');
+    }
   });
 
   test('ledger.noCriteria counts the open, unheld beads failing the criteria gate, and nothing else', () => {

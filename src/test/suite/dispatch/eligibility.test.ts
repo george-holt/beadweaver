@@ -25,7 +25,8 @@ suite('checkEligibility', () => {
     assert.deepStrictEqual(result.ineligible, []);
   });
 
-  test('draft label: ineligible, reason names the label', () => {
+  // bw-qktp: the draft state is gone, but a bead an existing store still labels draft must not become eligible silently.
+  test('a leftover draft label (retired hold): ineligible, reason names the label', () => {
     const result = checkEligibility([bead('a', { labels: ['draft'] })]);
     assert.deepStrictEqual(result.eligible, []);
     assert.strictEqual(result.ineligible.length, 1);
@@ -61,12 +62,12 @@ suite('checkEligibility', () => {
   });
 
   test('only the missing-acceptance rule flags; other ineligible beads are not flagged', () => {
-    const result = checkEligibility([bead('a', { labels: ['draft'] })]);
+    const result = checkEligibility([bead('a', { labels: ['human-only'] })]);
     assert.strictEqual(result.ineligible[0].flagged, false);
   });
 
   test('a bead failing several rules gets every reason; input order is kept in both lists', () => {
-    const bad = bead('b', { labels: ['draft'], acceptanceCriteria: undefined });
+    const bad = bead('b', { labels: ['human-only'], acceptanceCriteria: undefined });
     const ok1 = bead('c');
     const ok2 = bead('a');
     const result = checkEligibility([ok1, bad, ok2]);

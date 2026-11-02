@@ -3,7 +3,6 @@ import {
   DISPATCH_LABELS,
   HANDOFF_KEYS,
   LABEL_CLEANUP_PENDING,
-  LABEL_DRAFT,
   LABEL_MERGING,
   LABEL_QUEUED,
   LABEL_RETRYING,
@@ -18,14 +17,14 @@ import {
 import { SlingRecord, decodeSling, encodeSling, isDispatchLabel, isSystemLabel, userLabels, isPlanPool, poolFromWaitReason, poolHolderFromWaitReason, poolLabelName, waitReasonPool } from '../../../dispatch/conventions';
 
 suite('system and user labels (bw-mxvu)', () => {
-  test('dispatch-*, pool:*, draft, hold and human-only are system labels', () => {
-    for (const l of [...DISPATCH_LABELS, 'dispatch-something-new', 'pool:local-model', LABEL_DRAFT, 'hold', 'human-only']) {
+  test('dispatch-*, pool:*, hold and human-only are system labels', () => {
+    for (const l of [...DISPATCH_LABELS, 'dispatch-something-new', 'pool:local-model', 'hold', 'human-only']) {
       assert.ok(isSystemLabel(l), l);
     }
   });
 
   test('every other label is a user label, including near misses', () => {
-    for (const l of ['design-review', 'ui', 'user-facing', 'needs-merge', 'pool', 'holdover', 'drafty', 'my-dispatch-x']) {
+    for (const l of ['design-review', 'ui', 'user-facing', 'needs-merge', 'pool', 'holdover', 'drafty', 'my-dispatch-x', 'draft']) {
       assert.ok(!isSystemLabel(l), l);
     }
   });
@@ -46,7 +45,6 @@ suite('dispatch conventions', () => {
   });
 
   test('constants match docs/design/conventions.md', () => {
-    assert.strictEqual(LABEL_DRAFT, 'draft');
     assert.strictEqual(META_FOOTPRINT, 'footprint');
     assert.deepStrictEqual(
       [...DISPATCH_LABELS].sort(),

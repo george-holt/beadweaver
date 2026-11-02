@@ -5,7 +5,7 @@
  * takes its real launch, resume and merge paths; only the agent's own work is scripted. Pre-flight (off camera):
  * sling demo-shout and demo-lang and confirm they land Ready to merge / Needs you for real, never staged with
  * labels (the script's honesty rule) -- their states are written to preflight.json for the runner's notes.md.
- * Then the camera: section 0 (the sidebar), section 2 (product management: Show Bead, Drafts, approve, Dispatch),
+ * Then the camera: section 0 (the sidebar), section 2 (product management: Show Bead, Dispatch),
  * section 3 (engineering: Sling an epic, Merge... a Ready-to-merge bead; its "Answer the open question" step is
  * retired with the one-answer box, bw-eptd.7). Frames are
  * captured over the DevTools protocol the runner opened; the runner turns them into recording.mp4 and
@@ -283,14 +283,7 @@ suite('Flagship demo, as-is cut (bw-ujmx)', function () {
     await sleep(2000);
     await capture('02-demo-play-customer-value');
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-    await vscode.commands.executeCommand('beadweaver.openDrafts');
-    await sleep(2000);
-    await capture('03-drafts-demo-plugin');
-    await vscode.commands.executeCommand('beadweaver.approveDraft', 'demo-plugin');
-    await vscode.commands.executeCommand('beadweaver.approveDraft', 'demo-plug1');
-    await vscode.commands.executeCommand('beadweaver.approveDraft', 'demo-plug2');
-    await sleep(1500);
-    await capture('04-drafts-approved');
+    // The Drafts / Approve beat is gone with the draft concept (bw-qktp); bw-vjtr re-cuts this beat around planning in chat.
     await vscode.commands.executeCommand('beadweaver.openDispatch');
     await sleep(2000);
     await capture('05-dispatch-epic-rail');

@@ -1,27 +1,19 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff, graphFocusFor, sessionFor, spotlightFor, staleReason } from '../../../views/beadMenuActions';
+import { diffIfAwaitingMerge, gitBranchDiff, graphFocusFor, sessionFor, spotlightFor, staleReason } from '../../../views/beadMenuActions';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
 
 const bead = (id: string, labels: string[], metadata?: Record<string, unknown>): Issue => ({
   id, title: `Title ${id}`, status: 'open', priority: 1, issueType: 'task', dependencies: [], labels, metadata,
 });
 
-/** `FakeIssueBackend` (bw-auda.2) seeded with `issues`, plus the `removed` log `removeLabel` tests assert against
- * (bw-auda.6). Replaces the old hand-rolled `show`/`removeLabel` stub cast `as unknown as IssueBackend`. */
+/** `FakeIssueBackend` (bw-auda.2) seeded with `issues`. Replaces the old hand-rolled `show` stub cast `as unknown as IssueBackend`. */
 function backend(issues: Issue[]) {
-  const removed: string[] = [];
-  class Backend extends FakeIssueBackend {
-    async removeLabel(id: string, label: string) {
-      removed.push(`${id}:${label}`);
-      await super.removeLabel(id, label);
-    }
-  }
-  const b = new Backend();
+  const b = new FakeIssueBackend();
   for (const i of issues) {
     b.seed(i);
   }
-  return { b, removed };
+  return { b };
 }
 
 suite('staleReason: a menu is only as fresh as the page it was drawn on', () => {
@@ -39,26 +31,7 @@ suite('staleReason: a menu is only as fresh as the page it was drawn on', () => 
   });
 
   test('a bead that has left the model (closed, deleted) is stale too', () => {
-    assert.strictEqual(staleReason('bw-a', 'draft', undefined), 'bw-a is now not tracked, not draft as the menu was drawn; nothing was done');
-  });
-});
-
-suite('approveIfDraft: Approve from a menu re-reads the bead first', () => {
-  test('a draft loses the label, and the read-back confirms it', async () => {
-    const { b, removed } = backend([bead('bw-a', ['draft', 'keep'])]);
-    assert.deepStrictEqual(await approveIfDraft(b, 'bw-a'), { ok: true });
-    assert.deepStrictEqual(removed, ['bw-a:draft']);
-  });
-
-  test('a bead that is no longer a draft is refused and nothing is written', async () => {
-    const { b, removed } = backend([bead('bw-a', ['keep'])]);
-    assert.deepStrictEqual(await approveIfDraft(b, 'bw-a'), { ok: false, message: 'bw-a is not a draft' });
-    assert.deepStrictEqual(removed, []);
-  });
-
-  test('a bead that cannot be read is an error, not an approval', async () => {
-    const { b } = backend([]);
-    await assert.rejects(approveIfDraft(b, 'bw-x'), /no such issue bw-x/);
+    assert.strictEqual(staleReason('bw-a', 'gated', undefined), 'bw-a is now not tracked, not gated as the menu was drawn; nothing was done');
   });
 });
 

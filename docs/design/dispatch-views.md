@@ -187,7 +187,7 @@ as its own open `blocks` blockers plus its open parent's, transitively (parent v
 | gate | handoff | built | proposal |
 |---|---|---|---|
 | deps | graph wait = 0 | `bd ready` | §4.3 |
-| label | `needs-design`, `needs-decision` (setting `gateLabels`) | `draft`, any `dispatch-*` | `draft` stays a hard lifecycle state with its own tile ("DRAFT · approve", linking to the Drafts view). `gateLabels` adds human-defined gates on top. **New eligibility rule** → conventions.md, Q4 |
+| label | `needs-design`, `needs-decision` (setting `gateLabels`) | any `dispatch-*` (and a leftover retired `draft` label, which reads as Gated) | The Draft state, its tile and the Drafts view were removed in bw-qktp. `gateLabels` adds human-defined gates on top. **New eligibility rule** → conventions.md, Q4 |
 | footprint | shared *file* with a held bead; footprint optional (`requireFootprint` false) | glob overlap with any held bead; **footprint required** | **none.** Footprints are shelved (`bw-mafk`). The gate strip has three segments: deps, label, criteria |
 | criteria | `acceptance_criteria` present | rule 5 | same |
 | pools | — | rule 4, built (bw-hjrn.4): `checkEligibility`'s `pool` reason, enforced at launch and the wait queue, not in the 3-segment gate strip | gate strip stays deps/label/criteria; a full pool is a wait (`dispatch-queued`), not a gate a card shows |
@@ -323,7 +323,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 | Graph panel (tab): all open beads, layered; conflicts between *any* two open beads | per-epic skill tree; conflicts only against *held* beads | **retired** (bw-bhmc.8: the bead graph shipped). Keep the "two ready beads overlap" hint as a slot-planner status ("shares a file with X") |
 | Attention inbox (tab) | Needs-you tree + badge + Answer Question… | **retired** (bw-aujf: every category it showed, stalled and merged-unverified included, is now in `model.needsYou`). Keep the answer flow (from the tree, the same `answerQuestion`; an editor tab since bw-wubr) |
 | Bead panel (tab): handoff, verify, footprint vs changed files | the selected row's expansion (list) or card popover (graph) in Dispatch | both. The expansion is the dispatch summary, and "Open details" opens the existing tab |
-| Drafts panel (tab) | — | keep. Its count goes into Needs you |
+| Drafts panel (tab) | — | removed (bw-qktp) |
 
 ### 4.11 The Asking group (bw-qjxw.2)
 
@@ -417,9 +417,8 @@ flagged where this derivation disagrees with the code.
 | `merging` | system (merge queue) | yes (Motion) | none (no agent session involved) | low · common | glance / system | — |
 | `submitted` (manual `/bead` session, Submit, awaiting verify pickup) | system | no — waits its turn, same as `queued`, but has no Motion | ended (the manual session already finished) | low · occasional | glance / system | `submitted` sits in the `system` *group* but is not Active — the group conflates "system owns it" with "system is visibly doing it right now" (see "Active" below). It also has no stale/age escape hatch the way `queued` does: a wedged verify pipeline leaves a `submitted` bead with no path into Needs you at all — filed as [bw-zafh](#) |
 | `cleanup-pending` (closed, worktree/branch not yet gone) | system first (`reconcile.ts`'s `retryCleanup`), you if it keeps failing | no (bead is closed; "active" doesn't really apply to housekeeping on finished work) | none | low (cosmetic/disk, not blocking) but deliberately **act / you** per rev-4 README:60 · common (every merge) | act / you | low perceived urgency vs. the handoff's own deliberate Act-now placement; not a disagreement, since the handoff explicitly lists it, but it is the most common Act-now entry the Needs-you tree will ever show, worth naming as a noise risk |
-| `draft` | you (Approve, or Plan) | no | none | low · common | ignore / plan | — |
 | `gated` (no criteria / gate label) | you (write criteria, clear the gate label) | no | none | low (nothing is running; a gate costs nothing by being missed today) · common | ignore / plan | — |
-| `gated`/`ready`/any non-held, non-draft state + `gateLabels.length > 0` (`NeedsYouKind` `'gate-label'`) | you | no | none | low-medium · occasional | **ignore / plan (unchanged)** — `attentionGroupOf` never reads `gateLabels` | **Disagreement #1.** The same bead is "ignore" weight on its card and simultaneously an entry in `model.needsYou` ([dispatch.ts:933](../../src/dispatch/model/dispatch.ts)). Today's Needs-you tree and the graph's card weight disagree about the same bead at the same instant. |
+| `gated`/`ready`/any non-held state + `gateLabels.length > 0` (`NeedsYouKind` `'gate-label'`) | you | no | none | low-medium · occasional | **ignore / plan (unchanged)** — `attentionGroupOf` never reads `gateLabels` | **Disagreement #1.** The same bead is "ignore" weight on its card and simultaneously an entry in `model.needsYou` ([dispatch.ts:933](../../src/dispatch/model/dispatch.ts)). Today's Needs-you tree and the graph's card weight disagree about the same bead at the same instant. |
 | any state + `labelConflict` (`NeedsYouKind` `'label-conflict'`) | you (Resolve Label Conflict…) | whatever the base state says | whatever the base state says | medium (a convention violation) · rare | **unchanged from the base state** — pushed as a *second*, additive `needsYou` entry ([dispatch.ts:936-939](../../src/dispatch/model/dispatch.ts)), never promoted | **Disagreement #3**, same shape as #1: a `ready` bead with a label conflict stays "ignore" on its card while also sitting in Needs you. |
 | `waiting` (blocked on an open dependency; rev-4's informal "Blocked") | nobody, until the blocker closes | no | none | none right now, by definition · very common | ignore / blocked | **Disagreement #2** (naming, not logic): see `failed`+`blocked` above — the model's `'blocked'` `NeedsYouKind` and rev-4's "Blocked" legend group (which this state belongs to) are unrelated. Filed as [bw-uwrt](#). |
 | `deferred` | you, later, by your own earlier choice (not "nobody" — you parked it on purpose) | no | none | none (deliberate) · rare | ignore / blocked (judgment call, [dispatch.ts:231-234](../../src/dispatch/model/dispatch.ts), no rev-4 entry) | semantic nuance only: "chose not to act" (`deferred`) and "cannot act yet" (`waiting`) share a group though they arrived differently; the attention *level* is right either way (nothing to do), so not reopened here |
@@ -456,7 +455,7 @@ row's true group, never a second home for the same bead.
 | **Yours** | `yours` (fresh), `outside` | Same as the graph's "Yours" chip. |
 | **Ready** | `ready` | Same as the graph's "Ready" chip. |
 | **Blocked** | `waiting`, `deferred` | Same as the graph's "Blocked" chip. |
-| **Needs planning** | `draft`, `gated` | Same as the graph's "Needs planning" chip. |
+| **Needs planning** | `gated` | Same as the graph's "Needs planning" chip. |
 
 Every `DispatchState` appears in exactly one group by this function (instance-level, same as
 `attentionGroupOf`'s own override chain — a bead's *group* depends on its overrides, not its state
@@ -496,7 +495,7 @@ Package.json's `view/item/context` entries for `beadweaver.sessions` that named 
 Sessions-tree row any more; Needs You already carried the matching `needsyou.*` entry, so no verb
 is lost) — the states that remain there are `in-session`/`in-session-terminal`, `retrying`,
 `yours`/`yours-manual`, plus the ones with no state-specific verb at all (`queued`, `submitted`,
-`verifying`, `merging`, `outside`, `waiting`, `deferred`, `draft`, `gated`), which fall through to
+`verifying`, `merging`, `outside`, `waiting`, `deferred`, `gated`), which fall through to
 the generic Open/Copy/Edit entries only.
 
 **Superseded by bw-nzzt.1 (2026-10-19).** The "Proposed sidebar grouping" table above and its
@@ -509,7 +508,7 @@ entry. The sidebar no longer shares the graph's grouping function at all: the gr
 
 | Active Beads node | States / entries | Relation to the superseded grouping above |
 |---|---|---|
-| **Blocked** | `waiting` with at least one open blocker (`unmet`) itself in an Active Beads node — the row names that blocker. A `waiting` bead with no active blocker, and every `ready`/`gated`/`draft`/`deferred` bead, has no Active Beads node at all (All Issues only). | Narrower than the old **Blocked** (`waiting`, `deferred` unconditionally): scoped to waiting-on-*active*, so the ~40 ordinarily-waiting beads don't bury in-flight work. |
+| **Blocked** | `waiting` with at least one open blocker (`unmet`) itself in an Active Beads node — the row names that blocker. A `waiting` bead with no active blocker, and every `ready`/`gated`/`deferred` bead, has no Active Beads node at all (All Issues only). | Narrower than the old **Blocked** (`waiting`, `deferred` unconditionally): scoped to waiting-on-*active*, so the ~40 ordinarily-waiting beads don't bury in-flight work. |
 | **Queued** | `queued` (not stale) | Same as the old **Queued**, minus `submitted` (moved to Verifying below). |
 | **Working** | `in-session` (not stalled), `retrying` (alive), `yours` (fresh, taken over or manual), `outside` | Same beads as the old **Active** plus the old **Yours**, merged into one node: both read as "someone or something is working this by hand or in a live process" from the pane's point of view. |
 | **Verifying** | `submitted`, `verifying` | `submitted` moves here from the old **Queued** — the epic's description places it with the system step it is waiting to be picked up for, same as `verifying` itself, not with `queued`'s "waiting for a slot" meaning. |
@@ -517,7 +516,7 @@ entry. The sidebar no longer shares the graph's grouping function at all: the gr
 | **Ready to merge** | `awaiting-merge` | Split out of the old **Needs you**: a verified, finished bead waiting for a human to merge reads as a different kind of "done" than a bead actively asking a question, even though both are nominally Act-now. |
 | **Merging** | `merging` | Same as the old **Active**'s `merging` member, now its own node rather than sharing Active/Working with live sessions. |
 
-`ready`, `gated` and `draft` have no Active Beads node (the old **Ready** and **Needs planning**
+`ready` and `gated` have no Active Beads node (the old **Ready** and **Needs planning**
 are gone from this pane entirely — they live in All Issues instead, whose status/type/text filters
 are built in bw-nzzt.4, under "Built (bw-nzzt.4)" further down).
 
@@ -893,7 +892,7 @@ word already say what state a bead is in. Instead:
   deferred`); cards start at lane y + 40. Card **208 × 66**, step **90** (24px between rows, two edge margins, so
   an edge can pass between any two rows; rev-4 had 74, an 8px gap: bw-gkqm.8, below). A lane is one row tall at
   least.
-- *(Retired by bw-pter.)* **Needs planning band.** Gated and draft beads (group `plan`), column-aligned under the lane: 6 below the columns, x 10,
+- *(Retired by bw-pter.)* **Needs planning band.** Gated beads (group `plan`), column-aligned under the lane: 6 below the columns, x 10,
   width 1002, dashed `--bd2`, radius 9; header `checklist` + count; cards sit in the same four column x's from band y +
   32, wrapping every four. Lane height = band bottom + 16, or columns bottom + 8 with no band.
 - **Card.** Line 1: codicon (state), sentence-case state word (600), id without `bw-` (muted); line 2: the title **in
@@ -902,7 +901,7 @@ word already say what state a bead is in. Instead:
   an ellipsis; three lines at most, one under activity lines, and the first thing to shrink when the card is full).
   Content is vertically centred in the card (`safe center`, so an overfull card keeps its state line). Weight from the
   model's `attention`: act = tinted red fill, 2 px red border, shadow; glance = surface fill, 1 px hue border (dashed for
-  queued, dotted grey for outside); ignore = transparent, hairline `--bd2`, muted title (dashed for draft and gated).
+  queued, dotted grey for outside); ignore = transparent, hairline `--bd2`, muted title (dashed for gated).
   Hue and icon follow the group; the state word is always present. The word carries the age or count rev-4 §1 asks
   for wherever a source exists -- `DispatchItem.sessionAgeMs` (Working/Running/Stalled, from `dispatch_started_at`),
   `queuedAgeMs` (Queued, the sling time), `touchedAgeMs` (the `yours`+stale card's "Stale 5d", the same clock `stale`
@@ -1404,14 +1403,14 @@ actually opens, the same way `dispatch.js` is loaded today (`dispatchPanel.ts`),
 
 ### Context menus on beads
 
-Right-clicking a bead in the Issues list, Inbox, Drafts, the Dispatch panel (list, graph cards, Peek, planner)
+Right-clicking a bead in the Issues list, Inbox, the Dispatch panel (list, graph cards, Peek, planner)
 or the bead panel's header opens VS Code's native menu in the rev-4 README's groups, plus `5_edit` added bw-yzwf.9
 and `6_manage` added bw-eazq.3
 (bw-vczt.7, `BEAD_MENU` in `src/views/beadContext.ts`; package.json follows its order, tested):
 
 1. **State verbs**: the bead's state's verbs from `VERB_TABLE` (Start; Merge, Merge..., Open Diff, Send Back...; Hand Back
    to System; Relaunch; Input Needed...; Take Over; Connect...; Set Aside...), plus View output (in session, session lost,
-   retrying), Approve (draft) and **Start Epic** on an epic row, in any state (bw-acng: an epic row carries no dispatch
+   retrying) and **Start Epic** on an epic row, in any state (bw-acng: an epic row carries no dispatch
    state, so this item is gated on bead type -- `beadEpic` in the row's context -- rather than on `states` like the rest of
    the group). The state's primary verb, the inspector's first button, comes first.
 2. **Peek** and **Open Bead**.
@@ -1726,7 +1725,7 @@ the user's viewport, focus and half-typed input (epic bw-mysd).
 - **C2 — The fixture and the handoff's counts belong to another repo.** "304 open work items,
   12 held" uses the *inferred* held rule on machineTranslate data. Under our rules the same file
   has 0 held, because it has no `dispatch-*` labels. **Proposal:** build a small synthetic
-  fixture in our conventions (labels, a cross-epic block, a cycle, a draft, a
+  fixture in our conventions (labels, a cross-epic block, a cycle, a leftover draft label, a
   lost session) for the unit tests. Optionally use the 908-bead file only as a performance and
   smoke fixture. Standing note: files from machineTranslate are not copied into this repo
   without the user's ask. Committing `data/beads.json` (machineTranslate titles and
@@ -1884,7 +1883,7 @@ stored per workspace in `workspaceState` (`beadweaver.allIssues.filter`), so it 
 pure function, `matchesIssueFilter` in [dispatchTreeModel.ts](../../src/views/dispatchTreeModel.ts), applied by
 `epicBands`, `epicBeadNodes` and `noEpicBeadNodes`.
 - **Status buckets** are Open, In progress, Blocked, Deferred and Closed, read off the dispatch state
-  (`statusOfState`): `ready`/`gated`/`draft` are Open, `waiting` is Blocked (waiting on an open blocker -- the model
+  (`statusOfState`): `ready`/`gated` are Open, `waiting` is Blocked (waiting on an open blocker -- the model
   does not carry bd's own `blocked` status separately), every held state is In progress, and `cleanup-pending` is
   Closed. **Closed is off by default**, so the default filter is the tree as it was before filters existed.
 - **Closed beads** come from `model.closedItems` (every closed work item, already derived for the graph's
@@ -1952,7 +1951,7 @@ bead moving to Queued is the feedback (human, 2026-10-23). The page's and the ho
 a from-state too (`PENDING_FROM_STATES.sling`), so "Starting…" holds until the bead reads Queued. Not changed: the
 ranked Start picker, Start Next and the slot planner stay ready-only (they choose what runs next); a bead `waiting`
 only on its parent's blockers is still refused `not-ready` by the launcher (bw-ukrn).
-*(Not built:* score breakdown and provenance flags, bw-1wr.14/.15 (after bw-1wr.13); the Drafts count in Needs you; the planner's file-overlap hint, footprints being shelved.)*
+*(Not built:* score breakdown and provenance flags, bw-1wr.14/.15 (after bw-1wr.13); the planner's file-overlap hint, footprints being shelved.)*
 
 **Built (bw-jmqz.1): Start Epic…'s preview.** Clicking Start Epic… no longer slings at once: it opens a preview, in its
 own editor tab (`src/views/slingPreview.ts` + `slingPreviewHtml.ts`, `./html.ts`'s plain webview helpers, not the
@@ -2550,7 +2549,7 @@ Windows; 908 issues, 295 open work items, 74 open `blocks` edges, 65 bead worktr
 consolidation** (verified in code at the time; the Queue and Graph panels it names,
 `queuePanel.ts`/`graphPanel.ts`, no longer exist as separate files -- both now share one
 `DispatchStore` read, `store.ts`/`snapshot.ts`, and are not re-measured here):
-the Issues tree, Issues list, Inbox and Drafts each call `list` through the provider. The Queue
+the Issues tree, Issues list and Inbox each call `list` through the provider. The Queue
 calls `ready` + `list`, and the Graph calls `list`, both directly on the backend.
 Each open bead tab calls `show` ([beadPanel.ts:69](../../src/views/beadPanel.ts)). That is
 **7 + (open bead tabs)** `bd` calls, about 4–6 s of serialized wall time at machineTranslate

@@ -384,12 +384,12 @@ ${e.capstone}` : ''}`,
  * badge detail beyond the word), since neither place is the Sessions tree. `queue.bead` marks an eligible bead
  * (so Sling works from here, same as the Queue tree); `bead.deferred` marks a deferred one, so Undefer Issue…
  * can find it (bw-nzzt.3 AC3) now that the Issues tree -- the only other place that distinguished it -- is gone;
- * `bead.draft` marks a draft, so Approve (bw-eazq.5) can find it. A `.session` suffix, on any of the above, marks
+ * A `.session` suffix, on any of the above, marks
  * a bead that records a real session (`i.session`, the id Copy session id… puts on the clipboard) -- package.json's
  * `closeIssue`/`undeferIssue`/`deleteIssue` tolerate it as an optional suffix so they keep matching a sessioned bead. */
 function issueBeadNode(i: DispatchItem, pending?: PendingView): BeadNode {
   const p = presentationOf(i);
-  const base = i.state === 'ready' ? 'queue.bead' : i.state === 'deferred' ? 'bead.deferred' : i.state === 'draft' ? 'bead.draft' : 'bead';
+  const base = i.state === 'ready' ? 'queue.bead' : i.state === 'deferred' ? 'bead.deferred' : 'bead';
   const { word, icon, color } = pendingOverride({ ...p, word: currentPhaseWord(i, queueAwareWord(i, p)) }, i.id, pending);
   return {
     id: i.id,
@@ -440,7 +440,6 @@ export function statusOfState(state: DispatchState): IssueStatus {
       return 'closed';
     case 'waiting':
       return 'blocked';
-    case 'draft':
     case 'gated':
     case 'ready':
       return 'open';
@@ -618,7 +617,7 @@ function tooltip(i: DispatchItem): string {
   return `${i.id}: ${i.title}\nP${i.priority}${i.effectivePriority < i.priority ? ` (effective P${i.effectivePriority})` : ''} · ${i.issueType} · unblocks ${i.unblockCount}${verify}`;
 }
 
-export type CandidateKind = 'sling' | 'startSession' | 'stop' | 'relaunch' | 'verifyNow' | 'setAside' | 'merge' | 'review' | 'viewDecision' | 'viewOutput' | 'diff' | 'approve' | 'show' | 'confirmAlreadyMerged' | 'confirmMergedUnverified' | 'hold' | 'releaseHold' | 'showSession' | 'hideSession';
+export type CandidateKind = 'sling' | 'startSession' | 'stop' | 'relaunch' | 'verifyNow' | 'setAside' | 'merge' | 'review' | 'viewDecision' | 'viewOutput' | 'diff' | 'show' | 'confirmAlreadyMerged' | 'confirmMergedUnverified' | 'hold' | 'releaseHold' | 'showSession' | 'hideSession';
 /** The states Set aside… is offered in: the beads waiting on the human, never a live session (bw-rdcs.9). */
 export const SET_ASIDE_STATES: readonly DispatchState[] = ['session-lost', 'runner-offline', ...WAITING_STATES, 'yours'];
 
@@ -695,8 +694,6 @@ export function commandCandidates(model: DispatchModel, kind: CandidateKind): Be
       return withState(...VIEW_OUTPUT_STATES);
     case 'diff':
       return withState('awaiting-merge');
-    case 'approve':
-      return model.items.filter((i) => i.state === 'draft').map(plain);
     case 'setAside':
       return [...withState(...SET_ASIDE_STATES), ...endedRetrying()];
     case 'confirmAlreadyMerged':

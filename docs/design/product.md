@@ -43,7 +43,7 @@ Three pillars, from the explainer's value proposition (2026-10-24):
 
 - **Intent.** Capture human intent as customer value delivered, not as implementation. Every
   epic states who it is for and what problem it solves (`/plan-epic`, bw-ermd); every work item
-  has acceptance criteria; AI-planned work lands as a draft until a human approves it.
+  has acceptance criteria; AI-planned work is approved by the human in chat before any bead is created.
 - **Guardrails.** Real quality standards across the whole lifecycle, from the idea to the merge to
   what is learned in use: manual first, automated as each judgment settles. The AI keeps the
   checklist, but it does not tick its own boxes: deterministic checks and the human verify its
@@ -58,7 +58,7 @@ into, or take over, any agent session.
 
 ## Non-goals
 
-- AI creating or restructuring beads without review: AI-planned beads land as `draft`.
+- AI creating or restructuring beads without review: planning is confirmed in chat before any bead is created.
 - Scheduled work in lite mode: sessions and timers end when VS Code closes. The wait queue
   (`src/dispatch/waitQueue.ts`) and the merge queue (`src/dispatch/mergeQueue.ts`) run while VS
   Code is open; that is dispatch, not scheduling.

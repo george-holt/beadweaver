@@ -10,8 +10,7 @@ import { VERB_TABLE } from './beadContext';
 
 /**
  * Whose move a root-cause bead's state represents: `you` (it is on the dispatcher user to act),
- * `nobody` (eligible, but no one has claimed it), `not-ready` (blocked on a dependency, a gate or
- * still a draft), `system` (the dispatcher machinery is already working it) or `outside` (in
+ * `nobody` (eligible, but no one has claimed it), `not-ready` (blocked on a dependency or a gate), `system` (the dispatcher machinery is already working it) or `outside` (in
  * progress, but never started by the dispatcher). Covers every `DispatchState` exactly once.
  */
 export type WhoseMove = 'you' | 'nobody' | 'not-ready' | 'system' | 'outside';
@@ -25,7 +24,6 @@ const WHOSE_MOVE: Record<DispatchState, WhoseMove> = {
   'cleanup-pending': 'you',
   yours: 'you',
   ready: 'nobody',
-  draft: 'not-ready',
   deferred: 'not-ready',
   waiting: 'not-ready',
   gated: 'not-ready',

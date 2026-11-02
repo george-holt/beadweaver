@@ -48,9 +48,6 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'viewOutput', command: 'beadweaver.viewOutputBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['in-session', 'session-lost', 'retrying'] },
   { kind: 'openDiff', command: 'beadweaver.diffBead', withId: true, surfaces: ['sidebar', 'panel'], states: ['awaiting-merge'] },
   { kind: 'openDetails', command: 'beadweaver.openBead', withId: true, surfaces: ['sidebar', 'panel'] },
-  // Approve in Drafts (the inspector's draft button): opens the Drafts view, also reached from the sidebar's
-  // own Views tree / view/title group (not a per-row menu, so outside this parity test's two menus).
-  { kind: 'openDrafts', command: 'beadweaver.openDrafts', withId: false, surfaces: ['sidebar', 'panel'] },
 
   // webview/context extras already offered on a tree row too (view/item/context), not state-gated.
   { kind: 'copyBeadId', command: 'beadweaver.copyBeadId', withId: true, surfaces: ['sidebar', 'panel'] },
@@ -59,11 +56,9 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   // Close-out Review… (bw-msxj.2): on any epic row, any time, like Sling Epic (gated on bead type, not state).
   { kind: 'closeoutReview', command: 'beadweaver.closeoutReview', withId: true, surfaces: ['sidebar', 'panel'] },
 
-  // approveDraft and copySessionId gained a sidebar equivalent in bw-eazq.5 (view/item/context, gated on the
-  // same real capability -- a draft bead, a bead that records a session -- as the panel's own menu). The three
-  // graph-canvas actions below (Peek, Spotlight epic/state) still have no sidebar tree to act on -- see
-  // PARITY_ALLOW_LIST.
-  { kind: 'approveDraft', command: 'beadweaver.approveDraft', withId: true, surfaces: ['sidebar', 'panel'], states: ['draft'] },
+  // copySessionId gained a sidebar equivalent in bw-eazq.5 (view/item/context, gated on the same real capability
+  // -- a bead that records a session -- as the panel's own menu). The three graph-canvas actions below (Peek,
+  // Spotlight epic/state) still have no sidebar tree to act on -- see PARITY_ALLOW_LIST.
   { kind: 'copySessionId', command: 'beadweaver.copySessionId', withId: true, surfaces: ['sidebar', 'panel'] },
   { kind: 'peekBead', command: 'beadweaver.peekBead', withId: true, surfaces: ['panel'] },
   { kind: 'spotlightEpic', command: 'beadweaver.spotlightEpic', withId: true, surfaces: ['panel'] },

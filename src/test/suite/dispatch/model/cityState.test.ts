@@ -18,7 +18,7 @@ const city = (id: string, over: Partial<Issue> = {}): Issue =>
 suite('dispatch model: city state, read from Gas City\'s own fields (bw-hs8.10)', () => {
   const FIXTURES: Record<string, { issue: Issue; state: string; group: Group; attention: Attention }> = {
     'c-ready': { issue: city('c-ready'), state: 'ready', group: 'ready', attention: 'ignore' },
-    'c-plan': { issue: city('c-plan', { labels: ['draft'] }), state: 'draft', group: 'plan', attention: 'ignore' },
+    'c-plan': { issue: city('c-plan', { labels: ['draft'] }), state: 'gated', group: 'plan', attention: 'ignore' },
     'c-blocked': { issue: city('c-blocked', { status: 'deferred' }), state: 'deferred', group: 'blocked', attention: 'ignore' },
     'c-queue': { issue: city('c-queue', { metadata: { 'gc.routed_to': 'agent-1' } }), state: 'queued', group: 'queue', attention: 'glance' },
     'c-system': {

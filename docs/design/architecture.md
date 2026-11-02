@@ -258,7 +258,7 @@ wired in [src/extension.ts](../../src/extension.ts). It imports only the backend
 ## One shared read (bw-bhmc.1)
 
 [src/dispatch/snapshot.ts](../../src/dispatch/snapshot.ts) `SnapshotSource` is the only thing that
-reads the bead store for display. The All Issues and Active Beads trees, Issues list, Inbox, Drafts, the Dispatch panel, bead
+reads the bead store for display. The All Issues and Active Beads trees, Issues list, Inbox, the Dispatch panel, bead
 tabs and the stall monitor pull from it; none spawns `bd` itself. [extension.ts](../../src/extension.ts)
 hands them `snapshotBackend(source, backend)`, an `IssueBackend` whose `list`/`ready`/`show` are
 answered from the snapshot, so the views still depend only on the backend interface.
@@ -392,7 +392,7 @@ longer builds a separate review document, it opens/focuses this same panel.
 ## Views tree and entry points (bw-bjxn)
 
 Built: a *Views* tree at the top of the Beadweaver container ([viewsTree.ts](../../src/views/viewsTree.ts)),
-one item per panel (Dispatch, Slot Planner, Planning, Drafts, Issues List), each with a codicon and
+one item per panel (Dispatch, Slot Planner, Planning, Issues List), each with a codicon and
 its `beadweaver.open*` command. The same commands are in the overflow (`...`) menu of every
 Beadweaver view: one `view/title` entry each with `when: view =~ /^beadweaver\./`, group `views@N`
 (outside `navigation`), so a view added later inherits them.
@@ -448,7 +448,7 @@ re-derives on a snapshot change, a session change or a settings change. The tree
 [dispatchTreeModel.ts](../../src/views/dispatchTreeModel.ts); they never call `bd`.
 
 - **Active Beads** has three flat groups, *Working*, *Needs You* and *Done* (bw-hbeg), over the model's states;
-  [dispatch-views.md](dispatch-views.md) §4.12 has the mapping. Beads that are only ready, gated or draft live in
+  [dispatch-views.md](dispatch-views.md) §4.12 has the mapping. Beads that are only ready or gated live in
   **All Issues**.
 - **The model's `queue`** (the ready beads in rank order) no longer has a tree; it feeds Start Next Eligible Bead and the
   Dispatch panel. The rank rules
@@ -523,14 +523,14 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
   a word and a number ([dispatch-views.md](dispatch-views.md) "Ledger row"), then the headline and the gated
   breakdown (no criteria · gate label). The panel opens on the *Now* tab (§4.13).
 - **Body:** epics (rank number and a thin orange, purple or neutral stripe; never state colour), the beads
-  grouped Eligible (ranked), In flight, Gated, Blocked, Draft and deferred. The selected row expands in place
+  grouped Eligible (ranked), In flight, Gated, Blocked and deferred. The selected row expands in place
   (bw-pqcq; the graph shows the same as a popover beside the card, without the buttons): type/epic, priority
   with inheritance, the gate strip (deps, label, criteria), the reason, the unblock path (Start now, In
   flight, Gated, Also blocked), and the action that names the fix, then Open details, which opens the bead tab. Fixes by state: In session → Stop, View output and Show Session (Attach is gone, bw-eptd.6); Session lost →
   Relaunch, View output, Show Session, Set aside…; every Waiting-on-you reason → the five verbs from `VERB_TABLE`, Show Session, Verify now, Merge,
   Set aside…, Hold (bw-eptd.7), plus Open handoff and View decision… on a failure and Merge… and Open diff on Ready to merge
   (Answer questions…, Send back… and Connect… are gone); Yours (legacy) → Set aside…; eligible → Start, Start & show; gated → Write acceptance criteria or
-  Resolve: *label*; blocked → Open *blocker*; draft → Approve in Drafts.
+  Resolve: *label*; blocked → Open *blocker*.
 - **Width:** two columns (epic list, centre); one below about 1100 px, where the epic list becomes a dropdown
   (bw-pqcq; see [dispatch-views.md's "Proposed sidebar grouping"](dispatch-views.md#proposed-sidebar-grouping)).
 - **Trust:** the host acts on a bead id only if it is in the model it last posted, and on an action only if
@@ -578,7 +578,7 @@ is page-local state, not posted (§bw-1wr.7). The page is [webview/dispatch/grap
   the in-flight tier ends with a **done** tile (the epic's closed work items).
 - **Tiles** are 132 x 84, wrapped to as many per row as fit the width. State is a caption as well as a
   colour: `ELIGIBLE · #rank`, `● IN SESSION`, `◌ SESSION LOST` (and the other held states), `NO CRITERIA` or the
-  gate label (`NEEDS DESIGN`), `BLOCKED`, `DRAFT`. A **badge** counts the open beads a tile directly waits on.
+  gate label (`NEEDS DESIGN`), `BLOCKED`. A **badge** counts the open beads a tile directly waits on.
   A blocker in another epic is drawn as a dashed `OUTSIDE · EPIC` tile: the epic's direct ones, and any on
   the selected bead's path.
 - **Edges** are vertical béziers from the top of a blocker to the bottom of the bead it blocks (blockers sit

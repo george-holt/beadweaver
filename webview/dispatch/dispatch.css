@@ -681,7 +681,6 @@ ul {
 }
 
 .chip.state-waiting,
-.chip.state-draft,
 .chip.state-deferred,
 .chip.state-outside {
   color: var(--blocked);
@@ -1255,7 +1254,6 @@ main.graph {
 }
 
 .grp-queue.attn-glance,
-.card.state-draft,
 .card.state-gated {
   border-style: dashed;
 }

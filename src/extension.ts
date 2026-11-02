@@ -84,7 +84,6 @@ import { createGasCitySessionController, createGasCityWriter, cityNameOf } from 
 import { answerCityAsk, BridgeDeps, cityAskTargets, gasCityAbandon, gasCityCancel, GasCityAskPoller, gasCitySling, routeByBackend } from './dispatch/cityBridge';
 import { BeadPanel } from './views/beadPanel';
 import { bindAsking, bindLabelConflict, bindMergedUnverified, bindSessionShown } from './views/beadContext';
-import { DraftsPanel } from './views/draftsPanel';
 import { IssuesListPanel } from './views/issuesListPanel';
 import { labelPickItems } from './views/labelsModel';
 import { messageFor } from './views/backendMessages';
@@ -104,7 +103,7 @@ import { registerDispatchStatus } from './views/dispatchStatus';
 import { CloseoutPanel } from './views/closeoutPanel';
 import { DecisionPanel } from './views/decisionPanel';
 import { PendingActions } from './dispatch/pendingActions';
-import { approveIfDraft, diffIfAwaitingMerge, gitBranchDiff } from './views/beadMenuActions';
+import { diffIfAwaitingMerge, gitBranchDiff } from './views/beadMenuActions';
 import { actOnBead, BEAD_VERBS_COMMAND, commandTitles, pickAnyBead } from './views/beadVerbPicker';
 import { BeadTerminalLinkProvider } from './views/terminalBeadLinks';
 import { idOf, registerDispatchCommands, reportSlingEpic, vscodeActionsUi } from './views/dispatchCommands';
@@ -230,7 +229,6 @@ export interface BeadweaverApi {
   openIssuesList(): IssuesListPanel;
   openBead(id: string): BeadPanel;
   stallMonitor: StallMonitor;
-  openDrafts(): DraftsPanel;
   dispatchStore: DispatchStore;
   openDispatch(): DispatchPanel;
   openPlanning(): PlanningPanel;
@@ -337,14 +335,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     BeadPanel.show(id, getBackend, stateChanged.event, { backend: issueActionsBackend, refresh, why: whyDeps, testRuns: beadTestRuns }, stateOf, (mentioned) => resolveBead(store, mentioned));
   const openCreateForm = (options: { parent?: string; parentLocked?: boolean }) =>
     BeadPanel.showCreate(getBackend, stateChanged.event, { backend: issueActionsBackend, refresh }, options, stateOf);
-  const openDrafts = () =>
-    DraftsPanel.show({
-      load: () => source.get(),
-      getBackend,
-      onChange: source.onDidChange,
-      showError: (m) => void vscode.window.showErrorMessage(m),
-      flagsOf,
-    });
   // What the reconciler and the session-end paths did, one line each (bw-rzuv.1).
   const output = vscode.window.createOutputChannel('Beadweaver', { log: true });
   context.subscriptions.push(output);
@@ -1741,13 +1731,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         show: (id) => requireLauncher().showSession(id),
         hide: (id) => requireLauncher().hideSession(id),
       },
-      approve: async (id) => {
-        const backend = getRealBackend();
-        if (!backend) {
-          throw new Error('No folder is open');
-        }
-        return approveIfDraft(backend, id);
-      },
       openDiff: async (id) => {
         const backend = getRealBackend();
         if (!backend) {
@@ -1867,7 +1850,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }),
     vscode.commands.registerCommand('beadweaver.openIssuesList', openIssuesList),
     vscode.commands.registerCommand('beadweaver.browseLabels', browseLabels),
-    vscode.commands.registerCommand('beadweaver.openDrafts', openDrafts),
     vscode.commands.registerCommand('beadweaver.openDispatch', openDispatch),
     vscode.commands.registerCommand('beadweaver.openPlanning', openPlanning),
     vscode.commands.registerCommand('beadweaver.openPlanner', openPlanner),
@@ -1985,7 +1967,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void vscode.window.showInformationMessage('Beadweaver is active.');
     }),
   );
-  return { snapshot: source, openIssuesList, openBead, openDrafts, openDispatch, openPlanning, openPlanner, stallMonitor, dispatchStore: store, webviewErrors };
+  return { snapshot: source, openIssuesList, openBead, openDispatch, openPlanning, openPlanner, stallMonitor, dispatchStore: store, webviewErrors };
 }
 
 /** Set by activate: waits for the event log's background writes (bw-vzhd.14), so shutting down does not drop them. */

@@ -7,12 +7,18 @@
  */
 export const DISPATCH_COMMAND = 'bw-dispatch';
 
-export const LABEL_DRAFT = 'draft';
+/**
+ * Labels that were a built-in dispatch hold before the draft state was removed (bw-qktp). No state, view or verb is
+ * left for them, but a bead an existing store still carries one on must not become dispatch-eligible silently:
+ * `checkEligibility` keeps refusing it (so the model reads it as Gated, Sling and `bw eligible` skip it) until a human
+ * removes the label. The label is an ordinary user label now.
+ */
+export const RETIRED_HOLD_LABELS: readonly string[] = ['draft'];
 
 /**
  * Human-only (bw-jbnb.9): work only a person can do (recording by hand, a purchase, a sign-off). Sling refuses the
  * bead with `HUMAN_ONLY_REASON` instead of launching a session that can only ask and wait; Sling Epic skips it and
- * names it. Set and cleared by the human, like `draft`; never by Beadweaver.
+ * names it. Set and cleared by the human; never by Beadweaver.
  */
 export const LABEL_HUMAN_ONLY = 'human-only';
 export const HUMAN_ONLY_REASON = 'human-only: work it with /bead';
@@ -107,13 +113,12 @@ export function isDispatchLabel(label: string): boolean {
 /**
  * Whether `label` is a system label (bw-mxvu): one the dispatcher or the kit owns, so the cockpit's label surfaces
  * neither list it among a bead's labels nor let it be added or removed by hand -- doing so changes dispatch behaviour.
- * Every other label is a user label. The set: any `dispatch-*`, `pool:*` (a pool wait), `draft`, `hold`, `human-only`.
+ * Every other label is a user label. The set: any `dispatch-*`, `pool:*` (a pool wait), `hold`, `human-only`.
  */
 export function isSystemLabel(label: string): boolean {
   return (
     isDispatchLabel(label) ||
     label.startsWith(WAIT_REASON_POOL_PREFIX) ||
-    label === LABEL_DRAFT ||
     label === LABEL_HOLD ||
     label === LABEL_HUMAN_ONLY
   );

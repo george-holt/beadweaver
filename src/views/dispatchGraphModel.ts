@@ -498,8 +498,6 @@ export function cardLook(
     return { icon: 'warning', word: 'Merged, unverified' };
   }
   switch (i.state) {
-    case 'draft':
-      return { icon: 'edit', word: 'Draft · approve' };
     case 'gated':
       return { icon: 'lock', word: i.firstFailedGate === 'label' ? (i.gateLabels[0] ?? 'gate label').replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase()) : 'No criteria' };
     case 'ready':
@@ -721,7 +719,7 @@ export interface Lane extends LaneHeadFacts {
   title: string;
   /** Ready, In flight, Next, Later. */
   columns: [LaneCard[], LaneCard[], LaneCard[], LaneCard[]];
-  /** Needs planning: gated and draft beads. */
+  /** Needs planning: gated beads. */
   plan: LaneCard[];
   /** The lane's closed work items, shown only with Show done. */
   doneCards: LaneCard[];

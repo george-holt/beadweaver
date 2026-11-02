@@ -21,7 +21,7 @@ export interface EpicProgress {
   done: number;
   /** Open work items in a held state (tier 0). */
   inProgress: number;
-  /** Open work items in any other non-ready state: waiting, gated, draft, deferred. */
+  /** Open work items in any other non-ready state: waiting, gated, deferred. */
   blocked: number;
   ready: number;
   /** done + inProgress + blocked + ready; each work item counted once, however deeply nested. */
@@ -57,7 +57,6 @@ export function bucketOf(item: DispatchItem): ReadinessBucket {
     case 'ready':
       return 'ready-now';
     case 'gated':
-    case 'draft':
       return 'ready-gated';
     case 'waiting':
       return item.tier <= 2 ? 'one-step' : 'further-out';
@@ -185,9 +184,6 @@ export interface BoardView {
 }
 
 const gateOf = (item: DispatchItem): string | undefined => {
-  if (item.state === 'draft') {
-    return 'draft: awaiting approval';
-  }
   const failed = item.gates.find((g) => !g.ok);
   return failed ? `${failed.gate}${failed.detail ? `: ${failed.detail}` : ''}` : undefined;
 };
