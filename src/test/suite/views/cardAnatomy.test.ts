@@ -69,10 +69,33 @@ suite('card redesign wiring (bw-zwhb): source-level checks of the webview and CS
   });
 
   test('AC3: IDs, state labels, buttons and legend items never wrap', () => {
-    for (const sel of ['.card .cid', '.card .state-label', '.card .live-actions button', '.group-legend .legend-item']) {
+    for (const sel of ['.card .cid', '.card .state-label', '.group-legend .legend-item']) {
       const esc = sel.replace(/[.\s]/g, (m) => (m === '.' ? '\\.' : '\\s+'));
       assert.match(css, new RegExp(`${esc}[^{]*\\{[^}]*white-space: nowrap`), sel);
     }
+  });
+
+  test('bw-cfwm AC1: the card face draws no Open session / Stop / Decide… buttons; its verbs live in the menus', () => {
+    assert.doesNotMatch(card, /live-actions|decide-btn|Decide…|Open session/);
+    assert.doesNotMatch(css, /\.live-actions|\.decide-btn/);
+    assert.match(card, /<MoreActions/);
+  });
+
+  test('bw-cfwm AC2: each verb a removed button really performed is in the webview context menu (the one the ⋯ opens) for its states', () => {
+    const menu = (JSON.parse(read('package.json')).contributes.menus['webview/context'] as Array<{ command: string; when: string }>).reduce<Record<string, string>>((m, e) => ({ ...m, [e.command]: e.when }), {});
+    const covers = (command: string, state: string) => {
+      const states = /beadState =~ \/\^\(([^)]*)\)\$\//.exec(String(menu[command]))?.[1];
+      return states !== undefined && new RegExp(`^(${states})$`).test(state);
+    };
+    // Stop: only in-session (the catalogue's states; every other running kind was a no-op).
+    assert.ok(covers('beadweaver.stopBead', 'in-session'));
+    // Open session: every state the catalogue lists (running kinds in-session, retrying, verifying, merging, yours).
+    for (const s of ['in-session', 'retrying', 'verifying', 'merging', 'yours']) {
+      assert.ok(covers('beadweaver.showSessionBead', s), s);
+    }
+    // Decide…: merge review on awaiting-merge, View decision on failed (the catalogue allowed it nowhere else).
+    assert.ok(covers('beadweaver.mergeReviewBead', 'awaiting-merge'));
+    assert.ok(covers('beadweaver.viewDecisionBead', 'failed'));
   });
 
   test('AC4: both progress modes are drawn, the sweep with the specified keyframes', () => {

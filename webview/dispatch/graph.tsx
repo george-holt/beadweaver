@@ -44,8 +44,8 @@ import {
 
 type Select = (id: string) => void;
 
-/** A card or Peek button (bw-zwhb): the verb, by the catalogue's kind, on a bead that need not be the selection. */
-export type CardActionKind = 'showSession' | 'stop' | 'mergeReview' | 'viewDecision' | 'verifyNow' | 'viewVerifyLog' | 'startSession';
+/** A Peek button (bw-zwhb): the verb, by the catalogue's kind, on a bead that need not be the selection. */
+export type CardActionKind = 'showSession' | 'mergeReview' | 'viewDecision' | 'viewVerifyLog';
 export type CardAction = (id: string, kind: CardActionKind) => void;
 
 /** The context menu's Peek (bw-vczt.7): `n` changes on every request, so asking twice for one bead still opens it. */
@@ -146,7 +146,6 @@ export function Card({
   dim,
   pending,
   failure,
-  onAction,
 }: {
   c: LaneCard;
   at: { x: number; y: number };
@@ -169,14 +168,11 @@ export function Card({
   pending?: PendingEntry;
   /** The last sling's refusal reason (bw-xuhh AC6), shown inline until the card is slung again; never set while `pending` is. */
   failure?: string;
-  /** The running card's Open session / Stop and the decision card's Decide… (bw-zwhb); the buttons are drawn only when this is given. */
-  onAction?: CardAction;
 }) {
   const title = cardTitle(c);
   const activity = pending || failure ? undefined : c.activity;
   const stamp = activity ? ageStamp(now, activity.lastOutputAt) : undefined;
   const running = c.kind === 'running' && !pending && !failure;
-  const decision = c.kind === 'decision' && !pending && !failure;
   const progress = progressOf(c.phase);
 
   const cls = [
@@ -265,21 +261,6 @@ export function Card({
       )}
     </button>
     <MoreActions context={ctx} shown={c.selected} tabIndex={tabIndex} class="card-more" style={{ left: `${at.x + CARD_W - 34}px`, top: `${at.y + 8}px` }} />
-    {running && onAction && (
-      <span class="live-actions" style={{ left: `${at.x + CARD_W - 118}px`, top: `${at.y + CARD_H - 62}px` }}>
-        <button type="button" class="secondary" onClick={() => onAction(c.id, 'showSession')}>
-          Open session
-        </button>
-        <button type="button" class="secondary" onClick={() => onAction(c.id, 'stop')}>
-          Stop
-        </button>
-      </span>
-    )}
-    {decision && onAction && (
-      <button type="button" class="decide-btn" style={{ left: `${at.x + CARD_W - 96}px`, top: `${at.y + CARD_H - 36}px` }} onClick={() => onAction(c.id, c.state === 'awaiting-merge' ? 'mergeReview' : 'viewDecision')}>
-        Decide…
-      </button>
-    )}
     </>
   );
 }
@@ -318,7 +299,7 @@ function Canvas({
   onAction,
 }: {
   lanes: LanesView;
-  /** The running card's Open session / Stop, the decision card's Decide…, and Peek's actions (bw-zwhb). */
+  /** Peek's actions (bw-zwhb); the card face has no buttons (bw-cfwm), its verbs are in the context menu and ⋯. */
   onAction: CardAction;
   /** The bead a Show in graph scope centres on (bw-vkgh.3): a new scope refits and starts at the top-left, like a new epic focus. */
   scopeId?: string;
@@ -838,7 +819,6 @@ function Canvas({
                     dim={!lit(spotlight, targets.get(c.id)!)}
                     pending={pending[c.id]}
                     failure={failures[c.id]}
-                    onAction={onAction}
                     tabIndex={effectiveFocus === c.id ? 0 : -1}
                     onKeyDown={keyHandlerFor(c.id)}
                     cardRef={(el) => {

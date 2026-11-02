@@ -17,7 +17,7 @@ import { DEFAULT_DISPATCH_STATE, DispatchPanelState, isDispatchTab, isEpicFilter
 export const DISPATCH_VIEW_TYPE = 'beadweaver.dispatch';
 
 /** The verbs a card or Peek button may ask for (bw-zwhb); 'viewVerifyLog' is the one that is no catalogue entry. */
-const CARD_ACTIONS: readonly string[] = ['showSession', 'stop', 'mergeReview', 'viewDecision', 'verifyNow', 'viewVerifyLog', 'startSession', 'sling'];
+const CARD_ACTIONS: readonly string[] = ['showSession', 'mergeReview', 'viewDecision', 'viewVerifyLog'];
 
 export interface DispatchPanelDeps {
   store: DispatchStore;
@@ -351,7 +351,7 @@ export class DispatchPanel {
         await this.deps.execute('beadweaver.launchBead', { id: m.id, beadState: state });
       }
     } else if (m.type === 'cardAction' && typeof m.kind === 'string') {
-      // A card's own buttons (bw-zwhb: Open session, Stop, Decide…) and Peek's, on a bead that need not be the selection.
+      // Peek's buttons (bw-zwhb), on a bead that need not be the selection. The card face has none (bw-cfwm).
       await this.cardAction(view, m.id, m.kind);
     } else if (m.type === 'openDetails') {
       await this.deps.execute(panelCommandFor('openDetails').command, m.id);
@@ -422,7 +422,7 @@ export class DispatchPanel {
 
   /** Run one of the actions the selected bead's column offered, on that bead. */
   /**
-   * A card or Peek button on bead `id` (bw-zwhb). Only the catalogue verbs a card offers, and only in a state the
+   * A Peek button on bead `id` (bw-zwhb). Only the catalogue verbs a card offers, and only in a state the
    * catalogue lists for them: the page's word that a bead is running is not enough to stop it.
    */
   private async cardAction(view: DispatchView, id: string, kind: string): Promise<void> {

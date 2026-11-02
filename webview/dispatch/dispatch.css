@@ -2242,45 +2242,6 @@ main.graph {
   color: var(--fg);
 }
 
-/* Open session / Stop (siblings of the card, over its bottom-right), and Decide…. Buttons never wrap. */
-.live-actions {
-  position: absolute;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  width: 104px;
-}
-
-.card .live-actions button,
-.live-actions button,
-.decide-btn {
-  padding: 2px 8px;
-  white-space: nowrap;
-}
-
-.decide-btn {
-  position: absolute;
-  z-index: 2;
-  border: 1px solid var(--k-decision);
-  border-radius: var(--r-button);
-  color: var(--k-decision);
-  background: transparent;
-  font: inherit;
-  font-size: var(--fs-card);
-  cursor: pointer;
-}
-
-.decide-btn:hover {
-  background: color-mix(in srgb, var(--k-decision) 15%, transparent);
-}
-
-.decide-btn:focus-visible,
-.live-actions button:focus-visible {
-  outline: 2px solid var(--vscode-focusBorder);
-  outline-offset: 1px;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .kind-icon.kind-ring-spin,
   .card .progress-seg.current,

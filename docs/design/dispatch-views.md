@@ -1266,13 +1266,15 @@ word already say what state a bead is in. Instead:
     time right-aligned (running and decision cards only, once -- the "· now" age stamp is gone; a quiet running session
     turns it amber), then an always-reserved 24x22 slot for the ⋯ button, so the id never shifts when it appears.
   - *Body*: title (14px, two lines), description (12px, two lines), and one optional meta line only when informative
-    ("Unblocks xmcn, vjcv", "Waiting on xmcn", "✓ Verify passed", "Agent is asking"). A decision card has an amber "Decide…"
-    button.
+    ("Unblocks xmcn, vjcv", "Waiting on xmcn", "✓ Verify passed", "Agent is asking"). The card face has **no buttons**
+    (bw-cfwm, human 2026-11-01): every verb is in the context menu or the ⋯ button, which opens the same native menu.
   - *Running card*: the description gives way to a live section -- the reported phase, then progress, then the last three
-    log lines (oldest dimmest) -- and Open session / Stop. Progress is **"step N of M"** with M segments (current one
+    log lines (oldest dimmest). Progress is **"step N of M"** with M segments (current one
     pulsing) when the reported phase is one of the eight in `PHASE_SEQUENCE` (scope ... handoff), else **"steps unknown"**
-    with a sweeping bar (`progressOf`). The buttons post `cardAction`, which the host checks against the action catalogue
-    and the bead's state (`DispatchPanel.cardAction`) because the card need not be the selection.
+    with a sweeping bar (`progressOf`). Only Peek's buttons still post `cardAction`, which the host checks against the
+    action catalogue and the bead's state (`DispatchPanel.cardAction`) because the card need not be the selection.
+    The removed buttons did something only where the catalogue allowed it -- Stop in `in-session`, View decision in
+    `failed`, Merge… in `awaiting-merge` -- and the menu's `when` clauses already cover exactly those.
   - *Context menu*: unchanged and native (`webview/context`, bw-jxcp); the human kept it over an in-page menu on
     2026-11-01, so its items show no shortcut column. **Shift+F10** on a focused card opens it from the ⋯ button.
   - *Group header* (`EpicBoxView` with `kinds`): epic id chip, title (15px), "9 / 15 done", a 6px bar with one segment per
