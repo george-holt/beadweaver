@@ -338,6 +338,7 @@ function App() {
       {tab === 'now' ? (
         <NowTab
           nowView={view.nowView}
+          beads={view.beads}
           upNext={view.planner.candidates}
           onSelect={select}
           onShowInGraph={(id) => vscode.postMessage({ type: 'showInGraph', id })}

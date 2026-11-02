@@ -1,5 +1,6 @@
 import type { ActiveBeadsGroupNode, BeadNode } from '../../src/views/dispatchTreeModel';
-import type { Candidate } from '../../src/views/dispatchPanelModel';
+import type { BeadRow, Candidate } from '../../src/views/dispatchPanelModel';
+import { contextProps } from '../../src/views/beadContext';
 import type { AskNode, NeedsYouChild } from '../../src/views/needsYouModel';
 import type { NowLandedBead, NowNeighbour, NowNeighbourhood, NowView } from '../../src/views/nowModel';
 import { isPending } from '../../src/views/pendingSling';
@@ -12,6 +13,8 @@ interface RowActions {
   onShowInGraph: (id: string) => void;
   /** The selected bead's one hop, from the model; drawn under that bead's own row only. */
   hop?: NowNeighbourhood;
+  /** Every bead's facts by id, so a row carries the same context menu as its graph card (bw-jpbr). */
+  beads: ReadonlyMap<string, BeadRow>;
 }
 
 function HopList({ label, refs, onSelect }: { label: string; refs: readonly NowNeighbour[]; onSelect: (id: string) => void }) {
@@ -51,11 +54,14 @@ function Hop({ hop, onSelect, onShowInGraph }: { hop: NowNeighbourhood; onSelect
 /** One row shared by every Now tab column: an id, an icon, and the label/description a `BeadNode`-shaped
  * entry already carries (bw-vkgh.2: Waiting on you and Working read `needsYouModel.ts`/`dispatchTreeModel.ts`
  * straight, so this is the one place that draws their shared shape). */
-function Row({ node, onSelect, onShowInGraph, hop }: { node: BeadNode | NeedsYouChild | AskNode } & RowActions) {
+function Row({ node, onSelect, onShowInGraph, hop, beads }: { node: BeadNode | NeedsYouChild | AskNode } & RowActions) {
   const selected = hop?.id === node.id;
+  const b = beads.get(node.id);
+  // An ask row stands for its bead too; a row for a bead the model no longer tracks gets no menu.
+  const ctx = b ? contextProps(b.id, b.state, b.session, b.terminal === true, b.manualClaim, false, b.held, b.ended === true, b.stalled === true) : {};
   return (
     <li>
-      <button class={`now-row${selected ? ' selected' : ''}`} title={node.tooltip} aria-pressed={selected} onClick={() => onSelect(node.id)}>
+      <button class={`now-row${selected ? ' selected' : ''}`} title={node.tooltip} aria-pressed={selected} {...ctx} onClick={() => onSelect(node.id)}>
         {node.icon && <span class={`codicon codicon-${node.icon}`} aria-hidden="true" />}
         <span class="now-row-text">
           <span class="now-row-label">{node.label}</span>
@@ -207,6 +213,7 @@ function UpNextStrip({
  */
 export function NowTab({
   nowView,
+  beads,
   upNext,
   onSelect,
   onShowInGraph,
@@ -216,6 +223,7 @@ export function NowTab({
   failures,
 }: {
   nowView: NowView;
+  beads: readonly BeadRow[];
   upNext: readonly Candidate[];
   onSelect: (id: string) => void;
   onShowInGraph: (id: string) => void;
@@ -224,12 +232,13 @@ export function NowTab({
   pending: PendingMap;
   failures: FailureMap;
 }) {
+  const byId = new Map(beads.map((b) => [b.id, b]));
   return (
     <div class="now-page">
       <div class="now-cols">
-        <NeedsYouColumn rows={nowView.needsYou} onSelect={onSelect} onShowInGraph={onShowInGraph} hop={nowView.selected} />
-        <WorkingColumn group={nowView.working} onSelect={onSelect} onShowInGraph={onShowInGraph} hop={nowView.selected} />
-        <DoneColumn landed={nowView.done} cleanups={nowView.cleanups} onSelect={onSelect} onShowInGraph={onShowInGraph} />
+        <NeedsYouColumn rows={nowView.needsYou} onSelect={onSelect} onShowInGraph={onShowInGraph} hop={nowView.selected} beads={byId} />
+        <WorkingColumn group={nowView.working} onSelect={onSelect} onShowInGraph={onShowInGraph} hop={nowView.selected} beads={byId} />
+        <DoneColumn landed={nowView.done} cleanups={nowView.cleanups} onSelect={onSelect} onShowInGraph={onShowInGraph} beads={byId} />
       </div>
       <UpNextStrip candidates={upNext} onSling={onSling} onOpenPlanner={onOpenPlanner} pending={pending} failures={failures} />
     </div>

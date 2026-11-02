@@ -358,6 +358,9 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     item.iconPath = new vscode.ThemeIcon(node.icon ?? 'circle-outline', node.color ? new vscode.ThemeColor(node.color) : undefined);
     if ('ask' in node) {
       item.command = { command: 'beadweaver.answerAsk', title: 'Answer', arguments: [node.ask.beadId, node.ask.toolUseId] };
+    } else if (node.contextValue.startsWith('needsyou.session-waiting')) {
+      // bw-jpbr: a session waiting at its prompt (or stopped, which wears the same verbs) has one useful action.
+      item.command = { command: 'beadweaver.showSessionBead', title: 'Show Session', arguments: [node.id] };
     }
     return item;
   }

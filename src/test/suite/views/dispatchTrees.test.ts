@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { DispatchPrefs } from '../../../dispatch/model/dispatch';
+import { DispatchPrefs, deriveDispatch } from '../../../dispatch/model/dispatch';
 import { PendingActions } from '../../../dispatch/pendingActions';
 import { DispatchStore } from '../../../dispatch/store';
 import { registerDispatchStatus } from '../../../views/dispatchStatus';
@@ -53,6 +53,33 @@ suite('dispatch trees: no default open-bead click (bw-cuzr)', () => {
       const item = tree.getTreeItem(n);
       assert.strictEqual(item.command, undefined, item.label as string);
     }
+  });
+});
+
+// bw-jpbr AC3: a session-waiting row's only useful action is to bring its terminal forward, so a click does.
+suite('Active Beads tree: clicking a Waiting on you session row brings its terminal forward (bw-jpbr)', () => {
+  test('a session-waiting row (and a stopped session, which wears its verbs) runs showSessionBead with its bead id; other bead rows keep no command', () => {
+    const issues = [
+      bead('bw-w', { status: 'in_progress', labels: ['dispatch-running'] }),
+      bead('bw-s', { status: 'in_progress', labels: ['dispatch-running'] }),
+      bead('bw-r', { status: 'in_progress', labels: ['dispatch-running'] }),
+    ];
+    const store = {
+      model: deriveDispatch({ issues, liveSessions: new Set(['bw-w', 'bw-s', 'bw-r']), terminalSessions: new Set(['bw-w', 'bw-s']), waitingSessions: new Set(['bw-w']), stoppedSessions: new Set(['bw-s']), now: 0 }, PREFS),
+      error: undefined,
+      onDidChange: () => ({ dispose: () => undefined }),
+    } as unknown as DispatchStore;
+    const tree = new ActiveBeadsTreeProvider(store);
+    const rows = tree.getChildren().flatMap((g) => tree.getChildren(g));
+    const waiting = rows.filter((n) => 'contextValue' in n && n.contextValue.startsWith('needsyou.session-waiting'));
+    assert.deepStrictEqual(waiting.map((n) => (n as { id: string }).id).sort(), ['bw-s', 'bw-w']);
+    for (const n of waiting) {
+      const item = tree.getTreeItem(n);
+      assert.strictEqual(item.command?.command, 'beadweaver.showSessionBead');
+      assert.deepStrictEqual(item.command?.arguments, [(n as { id: string }).id]);
+    }
+    const other = rows.find((n) => 'id' in n && n.id === 'bw-r')!;
+    assert.strictEqual(tree.getTreeItem(other).command, undefined);
   });
 });
 
