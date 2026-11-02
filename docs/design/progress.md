@@ -184,6 +184,16 @@ Reimplemented in plain JS rather than requiring `src/dispatch/events.ts` or `mod
 the script runs standalone with no compile step first — the same convention as every other module
 in `scripts/metrics/`.
 
+## The merge queue's inner steps (bw-qxcq)
+
+The queue's `re-verify` step (`MergeQueue.reverify`) passes `events` into `checkBead`, so each check it runs
+(`handoff`, `acceptance`, `rebase`, `rerun`, `test-integrity`) records its own started/ended pair *inside* the
+open `re-verify` pair, exactly as `runVerify` does. `timelineOf` takes the latest-started open entry as current,
+so while `rerun` is open inside `re-verify` the card and the Queue tree read "Merging: rerun · 30s", not an
+opaque "Merging: re-verify" for the whole multi-minute run; `re-verify` names the card again between checks.
+A `rebase` step inside `re-verify` is the check's own; the queue's separate land-recovery `rebase` step stays a
+sibling after it.
+
 ## Live, end to end (bw-ajwn.9)
 
 The epic's closing demo, `npm run demo:progress` ([docs/demos/bw-ajwn.9/](../demos/bw-ajwn.9/walkthrough.md)),

@@ -1040,8 +1040,18 @@ suite('MergeQueue (in-memory repo)', () => {
   });
 
   suite('bw-ajwn.3: mergeQueue step events', () => {
-    const steps = (recorded: Array<[string, BeadEvent]>) =>
+    const allSteps = (recorded: Array<[string, BeadEvent]>) =>
       recorded.filter(([, e]) => e.kind === 'step').map(([, e]) => `${(e as { step: string }).step} ${(e as { edge: string }).edge}`);
+    // The queue's own steps: re-verify's inner checks (bw-qxcq) are filtered out, and asserted by their own test.
+    const steps = (recorded: Array<[string, BeadEvent]>) => {
+      let inside = false;
+      return allSteps(recorded).filter((s) => {
+        if (s === 're-verify started') inside = true;
+        const keep = !inside || s.startsWith('re-verify');
+        if (s === 're-verify ended') inside = false;
+        return keep;
+      });
+    };
 
     test('a fake landing emits re-verify, squash, push, close step events in order with durations', async () => {
       const { dir: wt } = repo.makeBead('bw-sq', 'sq.txt');
@@ -1065,9 +1075,26 @@ suite('MergeQueue (in-memory repo)', () => {
       // timestamps `EventLog` stamps when it actually writes these -- durations are that model's job, already
       // covered by src/test/suite/timeline.test.ts; this only checks the right pairs are emitted, in order.
       assert.deepStrictEqual(
-        recorded.filter(([, e]) => e.kind === 'step' && e.edge === 'ended').map(([, e]) => (e as { outcome?: string }).outcome),
+        recorded
+          .filter(([, e]) => e.kind === 'step' && e.edge === 'ended' && ['re-verify', 'squash', 'push', 'close'].includes(e.step))
+          .map(([, e]) => (e as { outcome?: string }).outcome),
         ['passed', 'passed', 'passed', 'passed'],
       );
+    });
+
+    test('bw-qxcq: re-verify records its inner checks (handoff, acceptance, rerun, ...) as step pairs nested inside it', async () => {
+      const { dir: wt } = repo.makeBead('bw-inr', 'inr.txt');
+      const recorded: Array<[string, BeadEvent]> = [];
+      const events = { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) };
+      const backend = memoryBackend([bead('bw-inr', wt)]);
+      const out = await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, events }).process([...backend.all.values()]);
+      assert.strictEqual(out[0].kind, 'merged');
+      const all = allSteps(recorded);
+      const from = all.indexOf('re-verify started');
+      const to = all.indexOf('re-verify ended');
+      const inner = all.slice(from + 1, to);
+      assert.ok(inner.includes('handoff started') && inner.includes('handoff ended'), `inner steps nested in re-verify: ${inner.join(', ')}`);
+      assert.ok(inner.includes('acceptance started') && inner.includes('acceptance ended'), `inner steps nested in re-verify: ${inner.join(', ')}`);
     });
 
     test('a conflict path (squash conflict, rebase recovers) adds a rebase step between the failed squash and the retried landing', async () => {
@@ -1531,6 +1558,9 @@ suite('MergeQueue (in-memory repo)', () => {
         assert.strictEqual(await repo.git.rebaseInProgress(wt), false, 'aborted');
         assert.strictEqual(repo.mainSha(), before);
         assert.deepStrictEqual(stepEvents(recorded, 'rebase'), [
+          // the check's own inner rebase (bw-qxcq), then the queue's real rebase attempt
+          { kind: 'step', step: 'rebase', edge: 'started' },
+          { kind: 'step', step: 'rebase', edge: 'ended', outcome: 'failed', detail: 'rebase onto main conflicts in: root' },
           { kind: 'step', step: 'rebase', edge: 'started' },
           { kind: 'step', step: 'rebase', edge: 'ended', outcome: 'failed', detail: 'rebase conflicts in: root' },
         ]);

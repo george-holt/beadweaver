@@ -270,6 +270,23 @@ suite('dispatchTreeModel: the Queue tree\'s "queue step" (bw-ajwn.7, docs/design
     assert.strictEqual(queueRow(m, 'merging', 'bw-mg').description, 'Merging: re-verify · 1m');
   });
 
+  test('bw-qxcq: a rerun open inside re-verify wins over the open outer step: "Merging: rerun · 30s"', () => {
+    const issues = [...syntheticIssues(), bead('bw-mg3', { status: 'in_progress', labels: ['dispatch-merging'] })];
+    const events = new Map([
+      [
+        'bw-mg3',
+        [
+          stepEvent(new Date(NOW - 90_000).toISOString(), 're-verify', 'started'),
+          stepEvent(new Date(NOW - 80_000).toISOString(), 'rebase', 'started'),
+          stepEvent(new Date(NOW - 70_000).toISOString(), 'rebase', 'ended', { outcome: 'passed' }),
+          stepEvent(new Date(NOW - 30_000).toISOString(), 'rerun', 'started'),
+        ],
+      ],
+    ]);
+    const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW, events }, PREFS);
+    assert.strictEqual(queueRow(m, 'merging', 'bw-mg3').description, 'Merging: rerun · 30s');
+  });
+
   test('a merging bead retrying a push race names the attempt and cap, seconds-precise: "Merging: push (retry 2/3) · 20s"', () => {
     const issues = [...syntheticIssues(), bead('bw-mg2', { status: 'in_progress', labels: ['dispatch-merging'] })];
     const events = new Map([

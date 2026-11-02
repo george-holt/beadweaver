@@ -627,7 +627,7 @@ export class MergeQueue {
     await this.deps.events?.record(id, { kind: 'step', step: 're-verify', edge: 'started' });
     // Merge with override (bw-eptd.4): the checks the human overrode are skipped; the rebase and every other check run.
     const overridden = overriddenChecks(issue);
-    const result = withOverride(await checkBead(issue, ws, { commands: this.deps.commands, commandPaths: this.deps.commandPaths, skipRerun: overridden.includes('rerun') }), overridden);
+    const result = withOverride(await checkBead(issue, ws, { commands: this.deps.commands, commandPaths: this.deps.commandPaths, events: this.deps.events, skipRerun: overridden.includes('rerun') }), overridden);
     await this.deps.events?.record(id, { kind: 'step', step: 're-verify', edge: 'ended', outcome: result.passed ? 'passed' : 'failed', ...(result.reason ? { detail: boundReason(result.reason) } : {}) });
     return result;
   }
