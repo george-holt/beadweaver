@@ -470,7 +470,7 @@ export class DispatchActions {
     // checks; Merge queues it from its waiting label so no hand relabel is needed.
     const from = (before.labels ?? []).includes(LABEL_NEEDS_MERGE) ? LABEL_NEEDS_MERGE : verifyPassed(before) ? waitingLabelOf(before) : undefined;
     if (from === undefined) {
-      return { queued: false, reason: 'not-ready', message: `${id} is not ready to merge (no ${LABEL_NEEDS_MERGE} label), so it was not queued` };
+      return { queued: false, reason: 'not-ready', message: `${id} is not ready to merge, so it was not queued` };
     }
     await this.enqueue(id, before, from, opts);
     await this.stamp(id, opts.review ? 'merge-review' : 'merge', prompted);
@@ -569,7 +569,7 @@ export class DispatchActions {
     }
     const before = await backend.show(id);
     if (!(before.labels ?? []).includes(LABEL_NEEDS_MERGE)) {
-      return { rejected: false, reason: 'not-ready', message: `${id} is not ready to merge (no ${LABEL_NEEDS_MERGE} label), so there is nothing to reject` };
+      return { rejected: false, reason: 'not-ready', message: `${id} is not ready to merge, so there is nothing to reject` };
     }
     const criteria = reviewCriteriaOf(before.acceptanceCriteria);
     const by = this.deps.reviewer?.() ?? os.userInfo().username;
@@ -610,7 +610,7 @@ export class DispatchActions {
     }
     const before = await backend.show(id);
     if (!(before.labels ?? []).includes(LABEL_NEEDS_MERGE)) {
-      return { queued: false, reason: 'not-ready', message: `${id} is not ready to merge (no ${LABEL_NEEDS_MERGE} label), so nothing was deferred` };
+      return { queued: false, reason: 'not-ready', message: `${id} is not ready to merge, so nothing was deferred` };
     }
     const review = reviewCriteriaOf(before.acceptanceCriteria);
     const deferred = [...new Set(deferredCriteria)].filter((n) => review.includes(n));
@@ -733,12 +733,12 @@ export class DispatchActions {
     const before = await backend.show(id);
     const labels = (before.labels ?? []).filter(isDispatchLabel);
     if (labels.length === 0) {
-      return { setAside: false, reason: 'not-held', message: `${id} carries no dispatch-* label` };
+      return { setAside: false, reason: 'not-held', message: `${id} is not waiting on you or held, so there is nothing to set aside` };
     }
     // A retrying bead whose session is gone and wrote no handoff is offered to the human, so it is theirs to set aside (bw-rzuv.3).
     const ended = this.deps.model()?.items.find((i) => i.id === id)?.endedNoHandoff === true;
     if (labels.some((l) => SYSTEM_OWNED.includes(l) && !(ended && l === LABEL_RETRYING))) {
-      return { setAside: false, reason: 'system-owned', message: `${id} is still the system's (${labels.join(', ')}); set it aside once it waits on you` };
+      return { setAside: false, reason: 'system-owned', message: `${id} is still with the system; set it aside once it waits on you` };
     }
     if (labels.includes(LABEL_RUNNING) && this.deps.model()?.items.find((i) => i.id === id)?.state === 'in-session') {
       return { setAside: false, reason: 'session-live', message: `${id} has a live session; stop it (Stop) or wait for it to end first` };

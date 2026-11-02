@@ -99,6 +99,12 @@ export const TOKEN_STYLE = `
     --r-button: 3px;
     --r-chip: 7px;
   }
+  h1 { font-size: var(--fs-title); font-weight: var(--fw-semibold); margin: 14px 0 4px; }
+  h2 { font-size: var(--fs-body); font-weight: var(--fw-semibold); margin: 18px 0 4px; border-bottom: 1px solid var(--vscode-panel-border); }
+  .muted { color: var(--vscode-descriptionForeground); }
+  .badge { display: inline-block; font-size: var(--fs-meta); padding: 1px 7px; margin-right: 6px; border-radius: var(--r-chip); color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; vertical-align: top; padding: 3px 10px 3px 0; border-bottom: 1px solid var(--vscode-panel-border); }
   button.btn-primary, button.btn-secondary { font: inherit; font-size: var(--fs-body); padding: 4px 14px; margin: 4px 6px 4px 0; border: 1px solid var(--vscode-button-border, transparent); border-radius: var(--r-button); cursor: pointer; }
   button.btn-primary:focus-visible, button.btn-secondary:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
   button.btn-primary { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }

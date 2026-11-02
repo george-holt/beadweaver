@@ -124,7 +124,7 @@ suite('decisionHtml: the decision (bw-beyk): ask, options with consequences, rec
     const ask = ruleFor(html, '.decision-ask');
     const size = /font-size:\s*var\(--fs-([a-z]+)\)/.exec(ask)?.[1];
     assert.ok(size === 'title', `the ask uses the title size, larger than --fs-body: ${ask}`);
-    assert.ok(html.indexOf('decision-ask') < html.indexOf('<h2>Customer value</h2>'), 'the ask leads, above the evidence');
+    assert.ok(html.indexOf('decision-ask') < html.indexOf('Customer value'), 'the ask leads, above the evidence');
   });
 
   test('bw-beyk AC1: one button per option, each with its consequence, and "Recommended" on the recommended one only', () => {
@@ -374,5 +374,31 @@ suite('decisionHtml why section: explain cost (bw-uzkw.4)', () => {
       assert.strictEqual((why.match(/No explanation/g) ?? []).length, 1);
       assert.strictEqual(numbersOf(why), numbersOf(plain));
     }
+  });
+});
+
+suite('decision screen empty sections and shared stylesheet (bw-expb)', () => {
+  const bare = (over: Partial<Issue> = {}): DecisionPanelState => ({ kind: 'ready', issue: issue('bw-e', { labels: ['dispatch-needs-merge'], acceptanceCriteria: '1. it works', ...over }), demoMedia: [] });
+
+  test('decision screen: an empty section renders one muted line, no heading', () => {
+    const html = renderDecisionPanel(bare(), undefined);
+    for (const title of ['Customer value', 'Demo', 'Checks']) {
+      assert.ok(!html.includes(`<h2>${title}</h2>`), `${title} has no heading when empty`);
+      assert.match(html, new RegExp(`<p class="muted empty-section">${title}: [^<]+</p>`), `${title} is one muted line`);
+    }
+    assert.ok(html.indexOf('<h2>Acceptance criteria</h2>') < html.indexOf('it works') && html.indexOf('empty-section') < html.indexOf('<h2>Acceptance criteria</h2>'), 'the empty lines sit above the first criterion');
+  });
+
+  test('decision screen: a filled section renders its heading and content', () => {
+    const html = renderDecisionPanel(bare(), 'ships the thing');
+    assert.ok(html.includes('<h2>Customer value</h2>\n<p>ships the thing</p>'));
+    assert.ok(!html.includes('Customer value: '), 'no empty line for a filled section');
+  });
+
+  test('decision screen: headings come from the shared stylesheet at 13px, not a local 12px rule', () => {
+    const html = renderDecisionPanel(bare(), undefined);
+    const css = /<style[^>]*>([\s\S]*?)<\/style>/.exec(html)?.[1] ?? '';
+    assert.strictEqual((css.match(/\bh2\s*\{/g) ?? []).length, 1, 'one h2 rule');
+    assert.match(css, /h2\s*\{\s*font-size:\s*var\(--fs-body\)/);
   });
 });

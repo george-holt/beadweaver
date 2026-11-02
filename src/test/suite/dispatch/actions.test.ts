@@ -828,6 +828,16 @@ suite('DispatchActions', () => {
     assert.ok(typeof backend.issue.metadata?.review_rejection === 'string');
   });
 
+  test('decision screen refusals name the state, never a dispatch-* label (bw-expb)', async () => {
+    const { actions } = make(bead('bw-m', { status: 'in_progress', labels: ['dispatch-waiting'] }));
+    const results = [await actions.merge('bw-m'), await actions.reject('bw-m', 'x'), await actions.acceptAndDefer('bw-m', [1], 'x')];
+    for (const r of results) {
+      const message = (r as { message?: string }).message ?? '';
+      assert.ok(message.length > 0, 'a refusal carries a message');
+      assert.ok(!/dispatch-/.test(message), message);
+    }
+  });
+
   test('Reject refuses a bead that is not ready to merge, writing nothing', async () => {
     const { backend, launcher, actions } = make(bead('bw-m', { status: 'in_progress', labels: ['dispatch-waiting'] }));
     const r = await actions.reject('bw-m', 'x');
@@ -861,7 +871,7 @@ suite('DispatchActions', () => {
   test('Accept-and-defer refuses a bead that is not Ready to merge, writing nothing', async () => {
     const { backend, actions } = make(bead('bw-m', { ...REVIEW_READY, labels: ['dispatch-failed'] }));
     const r = await actions.acceptAndDefer('bw-m', [2], 'skip it');
-    assert.deepStrictEqual(r, { queued: false, reason: 'not-ready', message: 'bw-m is not ready to merge (no dispatch-needs-merge label), so nothing was deferred' });
+    assert.deepStrictEqual(r, { queued: false, reason: 'not-ready', message: 'bw-m is not ready to merge, so nothing was deferred' });
     assert.deepStrictEqual(backend.writes, []);
   });
 

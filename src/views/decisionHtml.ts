@@ -101,16 +101,10 @@ export type DecisionPanelState = DecisionData | { kind: 'message'; text: string 
 const STYLE = `
   ${TOKEN_STYLE}
   body { font-family: var(--vscode-font-family); font-size: var(--fs-body); color: var(--vscode-foreground); padding: 0 18px 18px; max-width: 900px; }
-  h1 { font-size: var(--fs-title); font-weight: var(--fw-semibold); margin: 14px 0 4px; }
-  h2 { font-size: var(--fs-meta); font-weight: var(--fw-semibold); margin: 18px 0 4px; border-bottom: 1px solid var(--vscode-panel-border); }
-  .badge { padding: 1px 7px; border-radius: var(--r-chip); color: var(--vscode-badge-foreground); background: var(--vscode-badge-background); margin-right: 6px; }
-  table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; vertical-align: top; padding: 3px 10px 3px 0; border-bottom: 1px solid var(--vscode-panel-border); }
   .bill { display: inline-grid; grid-template-columns: max-content max-content; column-gap: 14px; row-gap: 2px; }
   .bill-label { color: var(--vscode-descriptionForeground); }
   .bill-value { font-weight: var(--fw-semibold); }
   pre { white-space: pre-wrap; word-break: break-word; font-family: inherit; margin: 4px 0; }
-  .muted { color: var(--vscode-descriptionForeground); }
   .met { color: var(--vscode-charts-green); }
   .unmet, .problem { color: var(--vscode-charts-red); }
   .review-row { background: var(--vscode-editor-selectionBackground); }
@@ -140,6 +134,8 @@ const STYLE = `
 
 const section = (title: string, inner: string): string => `<h2>${esc(title)}</h2>\n${inner}`;
 const empty = (text: string): string => `<p class="muted">${esc(text)}</p>`;
+/** An empty section is one muted line carrying its title, not a heading over a sentence (bw-expb): the first criterion stays on screen. */
+const emptySection = (title: string, text: string): string => `<p class="muted empty-section">${esc(title)}: ${esc(text)}</p>`;
 
 interface CriterionRow {
   n: number;
@@ -176,7 +172,7 @@ function criterionRows(issue: Issue): CriterionRow[] {
 
 /** Exported for the Scope ask screen (askFormHtml.ts, bw-jmqz.6), which shows the same section mid-work. */
 export function customerValueSection(value: string | undefined): string {
-  return section('Customer value', value ? `<p>${esc(value)}</p>` : empty('No customer value recorded on the bead or its epic.'));
+  return value ? section('Customer value', `<p>${esc(value)}</p>`) : emptySection('Customer value', 'none recorded on the bead or its epic.');
 }
 
 const mediaTag = (m: DecisionDemoItem): string => (m.kind === 'video' ? `<video src="${esc(m.uri)}" controls></video>` : `<img src="${esc(m.uri)}" alt="${esc(m.rel)}">`);
@@ -202,7 +198,7 @@ function demoSection(id: string, demoMedia: DecisionDemoItem[], rows: CriterionR
   }
   const pointers = rows.filter((r) => r.review && r.reviewNote);
   if (pointers.length === 0) {
-    return section('Demo', empty('No demo evidence on the branch and no review pointers recorded.'));
+    return emptySection('Demo', 'no demo evidence on the branch and no review pointers recorded.');
   }
   return section('Demo', `<ul>${pointers.map((r) => `<li>#${esc(r.n)} ${esc(r.text)}: ${evidenceHtml(r.reviewNote ?? '', paths.exists, paths.folderExists)}</li>`).join('')}</ul>`);
 }
@@ -255,7 +251,7 @@ function runsTable(runs: CommandRun[]): string {
 function checksSection(issue: Issue): string {
   const checks = verifyChecksOf(issue);
   if (checks.length === 0) {
-    return section('Checks', empty('No verify results recorded.'));
+    return emptySection('Checks', 'no verify results recorded.');
   }
   const failing = checks.filter((c) => !c.ok);
   return section(
@@ -393,7 +389,7 @@ function mediaHtml(media: string[], mediaFor: DecisionData['mediaFor']): string 
  * "unsatisfied" checkbox so Accept and defer… knows which ones the human means. */
 function criteriaSection(rows: CriterionRow[], kind: DecisionKind, paths: PathChecks, runs: CommandRun[], mediaFor: DecisionData['mediaFor']): string {
   if (rows.length === 0) {
-    return section('Acceptance criteria', empty('No acceptance criteria.'));
+    return emptySection('Acceptance criteria', 'none.');
   }
   const linked = (text: string): string => evidenceHtml(text, paths.exists, paths.folderExists);
   const body = rows
