@@ -91,6 +91,8 @@ interface BuildCtx {
   timeoutMs: number;
   commands: readonly string[];
   commandPaths?: CommandPaths;
+  /** The test slot the queue holds, passed to every command (bw-unfy.8). */
+  env?: Readonly<Record<string, string>>;
 }
 
 /** The commands an attempt runs: every configured one, minus a path-filtered one no bead in `touched` reaches. */
@@ -99,8 +101,8 @@ function selectCommands(commands: readonly string[], commandPaths: CommandPaths 
 }
 
 /** The test-run tag of a batch check (bw-eawb): source `queue`, every bead squashed into the batch, in batch order. */
-export function batchRunTag(landed: readonly { id: string }[]): RunTag {
-  return { source: 'queue', beads: landed.map((l) => l.id) };
+export function batchRunTag(landed: readonly { id: string }[], env?: Readonly<Record<string, string>>): RunTag {
+  return { source: 'queue', beads: landed.map((l) => l.id), ...(env && Object.keys(env).length > 0 ? { env } : {}) };
 }
 
 /** One staging chain at `base`: squash every candidate onto it in order, then run the configured commands once against the tip. */
@@ -129,7 +131,7 @@ async function buildAndCheck(ctx: BuildCtx, base: string, candidates: readonly C
       return { tip: landed[landed.length - 1].commit, landed, excluded, passed: true, detail: 'no command selected by the changed paths' };
     }
     // bw-eawb: the run lines these commands append name every bead in this (sub-)batch, so a failure is attributable.
-    const runs = await staging.run(selected,runLogEnv(batchRunTag(landed)), ctx.timeoutMs);
+    const runs = await staging.run(selected, runLogEnv(batchRunTag(landed, ctx.env)), ctx.timeoutMs);
     const failed = runs.filter((r) => r.exitCode !== 0);
     return {
       tip: landed[landed.length - 1].commit,
@@ -180,8 +182,8 @@ async function resolve(ctx: BuildCtx & { report?(message: string): void }, base:
 export class MergeBatch {
   constructor(private readonly deps: BatchDeps) {}
 
-  /** Processes every `dispatch-merging` bead in `issues` as one batch. */
-  async process(issues: readonly Issue[]): Promise<QueueOutcome[]> {
+  /** Processes every `dispatch-merging` bead in `issues` as one batch. `env`: the test slot the queue holds (bw-unfy.8), handed to the gate commands. */
+  async process(issues: readonly Issue[], env?: Readonly<Record<string, string>>): Promise<QueueOutcome[]> {
     const { backend, git } = this.deps;
     const outcomes: QueueOutcome[] = [];
     const candidates: Candidate[] = [];
@@ -248,6 +250,7 @@ export class MergeBatch {
       commands: this.deps.commands,
       commandPaths: this.deps.commandPaths,
       report: this.deps.report,
+      env,
     };
     const { tip, landed, failed } = await resolve(ctx, base.sha, candidates);
 

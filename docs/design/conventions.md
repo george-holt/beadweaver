@@ -2038,6 +2038,15 @@ command runs when any bead in that sub-batch touched its paths). It was built al
 `docs/drafts/test-placement/decision.md` (median queue wait over 30 min) was not met (baseline about 13 min), at
 the human's instruction; "after" is measured by setting the size above 1 and reading "wait at Ready to merge".
 
+**The queue takes the test slot itself (bw-unfy.8).** With `acquireSlot` wired (`queueSlot.ts`, a merging-class
+`scripts/test-slot.js` run), `pass()` first lands every bead whose rerun runs no tests (`whenChanged` with an unchanged
+rebased tree, an overridden rerun, a rebase conflict) with no slot, then takes one slot for the rest and, once it is
+granted, forms the batch from the newest snapshot: an idle machine lands a single bead at once, a busy one batches what
+became ready while it waited -- no fill timer, no minimum. The held slot's token travels as `BW_TEST_SLOT_HELD`
+(`RunTag.env`, to the gate commands of both `one()` and `MergeBatch`); `test-slot.js` `acquire` honours it while a live
+lock carries that token, so `runTest.ts` and `run-integration.js` take no second slot. Why a pre-check and not a lazy
+slot inside `checkBead`: the batch must be chosen after the grant, which a slot taken mid-check cannot do.
+
 **Landed-tree guard for batches (bw-unfy.3).** After `landChain`, `MergeBatch` compares main's tip tree
 (`BatchGit.landedTree`, origin's, freshly fetched) with the tree of the chain tip it tested (`BatchGit.treeOf`),
 bw-fpmn's single-bead guarantee extended to a batch. A mismatch (or a failure to compare) parks every bead of the

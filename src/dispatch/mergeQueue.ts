@@ -244,6 +244,14 @@ export interface MergeQueueDeps {
    * here never fails the check.
    */
   recordSkippedRun?(entry: SkippedRun): void | Promise<void>;
+  /**
+   * Take a merging-class test slot (bw-unfy.8), waiting for it. Present: a pass lands first every bead whose rerun
+   * `whenChanged` skips (they run no tests, so never wait), then takes one slot for the rest and, once it is granted,
+   * forms the batch from everything ready at that moment -- an idle machine lands one bead at once, a busy one batches
+   * while it waits. The slot's `env` goes to the gate commands, so the runner under them does not queue for a second.
+   * Absent: each gate command queues for its own slot, as before.
+   */
+  acquireSlot?(): Promise<HeldSlot>;
 }
 
 /** What `recordSkippedRun` is told (bw-unfy.1): the bead whose rerun was skipped, the commands it would have run, and why. */
@@ -253,9 +261,15 @@ export interface SkippedRun {
   reason: string;
 }
 
-/** What the queue needs of `MergeBatch`: process one group of `dispatch-merging` beads to an outcome each. */
+/** What the queue needs of `MergeBatch`: process one group of `dispatch-merging` beads to an outcome each. `env`: the test slot the queue holds (bw-unfy.8). */
 export interface BatchRunner {
-  process(issues: readonly Issue[]): Promise<QueueOutcome[]>;
+  process(issues: readonly Issue[], env?: Readonly<Record<string, string>>): Promise<QueueOutcome[]>;
+}
+
+/** A machine-wide test slot the queue holds (bw-unfy.8): `env` is passed to every gate command so none queues for a second one. */
+export interface HeldSlot {
+  env: Readonly<Record<string, string>>;
+  release(): void;
 }
 
 /** What `rebaseInWorktree` and `sendToSession` need: the merge queue passes its own deps, verify's session end its own (bw-xncg.4). */
@@ -363,6 +377,8 @@ const DEFAULT_LAND_RETRIES = 3; // keep in sync with preferences.ts DEFAULT_MERG
 export class MergeQueue {
   private running: Promise<QueueOutcome[]> | undefined;
   private trailing: readonly Issue[] | undefined;
+  /** The env of the test slot this pass holds, while it holds one (bw-unfy.8): put on the tag of every workspace `one()` builds. */
+  private slotEnv: Readonly<Record<string, string>> | undefined;
 
   constructor(private readonly deps: MergeQueueDeps) {}
 
@@ -514,12 +530,93 @@ export class MergeQueue {
     await git.removeVerifyLogs(issue.id);
   }
 
-  private async pass(issues: readonly Issue[], done: ReadonlySet<string>): Promise<QueueOutcome[]> {
-    // Hold (bw-eptd.5): a held dispatch-merging bead is skipped, same as the reconciler, the wait queue and the
-    // stall monitor; Release re-derives whether it still belongs in the queue.
-    const queued = issues
+  /** Hold (bw-eptd.5): a held dispatch-merging bead is skipped, same as the reconciler, the wait queue and the stall monitor; Release re-derives whether it still belongs in the queue. */
+  private queuedOf(issues: readonly Issue[], done: ReadonlySet<string>): Issue[] {
+    return issues
       .filter((i) => !done.has(i.id) && i.status !== 'closed' && (i.labels ?? []).includes(LABEL_MERGING) && !isHeld(i))
       .sort((a, b) => (a.updatedAt ?? '￿').localeCompare(b.updatedAt ?? '￿'));
+  }
+
+  /**
+   * Whether landing `issue` would run the gate commands (bw-unfy.8): false when its rerun is overridden or `whenChanged`
+   * will skip it (its rebased tree is the verified one) or the rebase conflicts (nothing to run), so it needs no slot.
+   * Anything unclear is true: a wrong "needs one" costs a wait, a wrong "needs none" runs tests outside a held slot.
+   */
+  private async needsGate(issue: Issue): Promise<boolean> {
+    if (overriddenChecks(issue).includes('rerun')) {
+      return false;
+    }
+    const reuse = (this.deps.queueRerun?.() ?? 'whenChanged') === 'whenChanged' ? verifiedTreeOf(issue.metadata?.[META_VERIFY]) : undefined;
+    if (reuse === undefined) {
+      return true;
+    }
+    const ws = this.deps.workspaceFor(issue);
+    if (!ws?.rebasedTree) {
+      return true;
+    }
+    try {
+      if (ws.prepare && !(await ws.prepare()).ok) {
+        return false;
+      }
+      return (await ws.rebasedTree()) !== reuse;
+    } catch {
+      return true;
+    } finally {
+      await ws.dispose?.().catch(() => undefined);
+    }
+  }
+
+  private async pass(issues: readonly Issue[], done: ReadonlySet<string>): Promise<QueueOutcome[]> {
+    const queued = this.queuedOf(issues, done);
+    if (!this.deps.acquireSlot) {
+      return this.landGroup(queued);
+    }
+    // bw-unfy.8: beads that run no tests land now, whoever holds the slots.
+    const outcomes: QueueOutcome[] = [];
+    const handled = new Set<string>();
+    const gated: Issue[] = [];
+    for (const issue of queued) {
+      if (await this.needsGate(issue)) {
+        gated.push(issue);
+      } else {
+        handled.add(issue.id);
+        outcomes.push(await this.alone(issue.id));
+      }
+    }
+    if (gated.length === 0) {
+      return outcomes;
+    }
+    let slot: HeldSlot;
+    try {
+      slot = await this.deps.acquireSlot();
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      return [...outcomes, ...gated.map((i): QueueOutcome => ({ kind: 'error', id: i.id, message: `no test slot: ${message}` }))];
+    }
+    try {
+      // The batch is formed now, not when the wait began: what became ready while waiting goes in. That newer snapshot
+      // is consumed here, so the trailing pass does not look at the same beads again.
+      const latest = this.trailing;
+      this.trailing = undefined;
+      const ready = this.queuedOf(latest ?? issues, new Set([...done, ...handled]));
+      outcomes.push(...(await this.landGroup(ready, slot.env)));
+    } finally {
+      slot.release();
+    }
+    return outcomes;
+  }
+
+  /** Land `queued` oldest first: in groups of `batchSize` through the batch when it is on, else one at a time. `slotEnv`: the slot this pass holds. */
+  private async landGroup(queued: readonly Issue[], slotEnv?: Readonly<Record<string, string>>): Promise<QueueOutcome[]> {
+    this.slotEnv = slotEnv;
+    try {
+      return await this.landQueued(queued, slotEnv);
+    } finally {
+      this.slotEnv = undefined;
+    }
+  }
+
+  private async landQueued(queued: readonly Issue[], slotEnv?: Readonly<Record<string, string>>): Promise<QueueOutcome[]> {
     const outcomes: QueueOutcome[] = [];
     // Stealth (bw-dfsv.6) lands one pull request per bead: a batch is one push of main, which Stealth never makes.
     const size = this.deps.batch && !this.deps.pullRequests?.stealth() ? Math.floor(this.deps.batchSize?.() ?? 1) : 1;
@@ -529,7 +626,7 @@ export class MergeQueue {
         if (group.length === 1) {
           outcomes.push(await this.alone(group[0].id));
         } else {
-          outcomes.push(...(await this.batched(group)));
+          outcomes.push(...(await this.batched(group, slotEnv)));
         }
       }
       return outcomes;
@@ -541,10 +638,10 @@ export class MergeQueue {
   }
 
   /** A group of two or more ready beads through the batch: one check for the group. A throw marks each as an error and leaves it queued. */
-  private async batched(group: readonly Issue[]): Promise<QueueOutcome[]> {
+  private async batched(group: readonly Issue[], slotEnv?: Readonly<Record<string, string>>): Promise<QueueOutcome[]> {
     let outcomes: QueueOutcome[];
     try {
-      outcomes = await (this.deps.batch as BatchRunner).process(group);
+      outcomes = await (this.deps.batch as BatchRunner).process(group, slotEnv);
     } catch (e) {
       outcomes = group.map((i) => ({ kind: 'error', id: i.id, message: e instanceof Error ? e.message : String(e) }));
     }
@@ -593,7 +690,7 @@ export class MergeQueue {
       return this.stuck(issue, `${id} has [review] criteria not approved at Merge (no ${META_REVIEW_APPROVAL} for criterion ${unapproved.join(', ')}); nothing was merged`);
     }
 
-    const ws = this.deps.workspaceFor(issue, { source: 'queue', beads: [id] });
+    const ws = this.deps.workspaceFor(issue, { source: 'queue', beads: [id], ...(this.slotEnv ? { env: this.slotEnv } : {}) });
     if (!ws) {
       return this.stuck(issue, `${id} records no git_worktree_path, so there is no checkout to verify`);
     }

@@ -62,11 +62,13 @@ export interface RunTag {
   beads: readonly string[];
   /** The run line's `scope` in place of `full`/`narrowed` (bw-atnb: `shadow`, the queue's runs after merge, shadowRuns.ts). */
   scope?: string;
+  /** More env for the commands (bw-unfy.8): the test slot the merge queue holds, so a gate command does not queue for a second one. */
+  env?: Readonly<Record<string, string>>;
 }
 
 /** The env that carries `tag` to the test runners a command starts; they write it into their run line as `source`, `beads` and `scope`. */
 export function runLogEnv(tag: RunTag | undefined): Record<string, string> {
-  return tag ? { BW_RUN_SOURCE: tag.source, BW_RUN_BEADS: tag.beads.join(','), ...(tag.scope ? { BW_RUN_SCOPE: tag.scope } : {}) } : {};
+  return tag ? { ...tag.env, BW_RUN_SOURCE: tag.source, BW_RUN_BEADS: tag.beads.join(','), ...(tag.scope ? { BW_RUN_SCOPE: tag.scope } : {}) } : {};
 }
 
 const DEFAULT_STALE_REMOVAL_TIMEOUT_MS = 5 * 1000;

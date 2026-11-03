@@ -75,6 +75,7 @@ import { notificationActions, SHOW_SESSION_ACTION } from './views/needsYouModel'
 import { MergeBatch } from './dispatch/mergeBatch';
 import { gitBatchGit, gitMergeGit, gitQueueGit, gitRevertGit } from './dispatch/mergeGit';
 import { MergeQueue, type QueueGit } from './dispatch/mergeQueue';
+import { acquireQueueSlot } from './dispatch/queueSlot';
 import { ghPrHost } from './dispatch/prLanding';
 import { WaitQueue } from './dispatch/waitQueue';
 import { liveSessionIds } from './dispatch/slots';
@@ -1526,8 +1527,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     recordSkippedRun: (entry) => appendSkippedRun(entry, { cwd: beadsFolder()?.uri.fsPath }),
     // bw-vvke: groups of beadweaver.lite.mergeBatchSize ready beads are checked together (1 = one at a time).
     batchSize: () => mergeBatchSize((key) => vscode.workspace.getConfiguration('beadweaver').get(key)),
+    // bw-unfy.8: one merging-class test slot per pass, taken before the batch is formed and passed down to the gate commands.
+    acquireSlot: () => acquireQueueSlot(beadsFolder()?.uri.fsPath ?? '.', (m) => output.appendLine(`merge queue: ${m}`)),
     batch: {
-      process: (issues) =>
+      process: (issues, env) =>
         new MergeBatch({
           backend: requireRealBackend(),
           git: gitBatchGit(beadsFolder()?.uri.fsPath ?? '.'),
@@ -1537,7 +1540,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           },
           commands: verifyCommands(),
           commandPaths: currentProjectSettings().gatePaths,
-        }).process(issues),
+        }).process(issues, env),
     },
     // bw-eptd.2: the session stayed alive, hidden, after its handoff; the bead landing is its end.
     closeSession: (id) => terminals.stop(id),

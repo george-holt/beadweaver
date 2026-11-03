@@ -22,6 +22,8 @@
  *
  * BW_TEST_SLOT_DIR overrides the directory (tests, never the real one); BW_TEST_SLOT_PROJECT the project name;
  * BW_TEST_SLOT_POLL_MS the poll interval; BEADWEAVER_HOME the home that holds machine.json and projects/.
+ * A holder passes its slot down with BW_TEST_SLOT_HELD=<its token> (`slot.env`, bw-unfy.8): a run started with it,
+ * while a live lock carries that token, takes no second slot and releases nothing.
  * (src/settings/machineSettings.ts and projectSettings.ts read the same files for the extension.)
  */
 const fs = require('node:fs');
@@ -271,6 +273,8 @@ async function acquire({ env = process.env, cwd = process.cwd(), project: projec
   const limit = projectSlotLimit(env, project);
   const poll = pollMs ?? (Number(env.BW_TEST_SLOT_POLL_MS) || POLL_MS);
   fs.mkdirSync(dir, { recursive: true });
+  const inherited = inheritedSlot(dir, slots, env);
+  if (inherited) return inherited;
   const token = crypto.randomUUID();
   const cls = runClass(env);
   const startedAt = Date.now();
@@ -315,6 +319,21 @@ async function acquire({ env = process.env, cwd = process.cwd(), project: projec
   }
 }
 
+/**
+ * A slot passed down by its holder (bw-unfy.8): the merge queue takes one, then starts gate commands that would each
+ * queue for a second. `BW_TEST_SLOT_HELD` names the holder's token; it is honoured only while a live lock carries it.
+ */
+function inheritedSlot(dir, slots, env) {
+  const token = env.BW_TEST_SLOT_HELD;
+  if (!token) return undefined;
+  for (let i = 0; i < slots; i++) {
+    const file = path.join(dir, `slot-${i}.lock`);
+    const e = readEntry(file);
+    if (e && e.token === token && typeof e.pid === 'number' && isAlive(e.pid)) return { file, token, env: { BW_TEST_SLOT_HELD: token }, inherited: true, release() {} };
+  }
+  return undefined;
+}
+
 function held(file, token, dir, cls, grantedAt) {
   let released = false;
   const release = () => {
@@ -326,7 +345,7 @@ function held(file, token, dir, cls, grantedAt) {
     if (readEntry(file)?.token === token) removeQuietly(file);
   };
   process.on('exit', release);
-  return { file, release };
+  return { file, token, env: { BW_TEST_SLOT_HELD: token }, release };
 }
 
 async function main(argv) {

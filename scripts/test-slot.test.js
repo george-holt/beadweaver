@@ -373,6 +373,46 @@ test('every slot held by dead pids of the waiter\'s own project is reclaimed, no
   }
 });
 
+// bw-unfy.8 AC4: the merge queue holds a slot and passes it down; the gate command it starts must not queue for a second one.
+test('a run started with an inherited slot does not take a second one', async () => {
+  const dir = tempDir();
+  try {
+    const env = { BW_TEST_SLOT_DIR: dir, BEADWEAVER_HOME: homeWith(1) };
+    const parent = await acquire({ env, log: () => {}, pollMs: 20, reportMs: 100 });
+    assert.deepStrictEqual(parent.env, { BW_TEST_SLOT_HELD: parent.token }, 'a held slot says how to pass it down');
+    const lines = [];
+    const child = await Promise.race([
+      acquire({ env: { ...env, ...parent.env }, log: (m) => lines.push(m), pollMs: 20, reportMs: 100 }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('the child queued for a second slot')), 2000)),
+    ]);
+    assert.deepStrictEqual(fs.readdirSync(dir).filter((n) => n.startsWith('slot-')), ['slot-0.lock'], 'still one lock');
+    assert.ok(!lines.some((l) => /waiting/.test(l)), lines.join('\n'));
+    child.release();
+    assert.ok(fs.existsSync(parent.file), 'the child releasing does not free the parent\'s slot');
+    assert.ok(!fs.readdirSync(dir).some((n) => n.startsWith('wait-')), 'and left no wait file');
+    parent.release();
+    assert.ok(!fs.existsSync(parent.file));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an inherited slot that nobody holds any more is not honoured: the run queues for its own', async () => {
+  const dir = tempDir();
+  try {
+    const env = { BW_TEST_SLOT_DIR: dir, BEADWEAVER_HOME: homeWith(1) };
+    const parent = await acquire({ env, log: () => {}, pollMs: 20, reportMs: 100 });
+    const stale = { ...env, BW_TEST_SLOT_HELD: 'no-such-token' };
+    const lines = [];
+    const child = acquire({ env: stale, log: (m) => lines.push(m), pollMs: 20, reportMs: 50 });
+    await waitFor(() => lines.some((l) => /waiting for a test slot/.test(l)), 3000, 'the child to wait');
+    parent.release();
+    (await child).release();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // AC3: npm run test:integration takes a slot before running, so a second concurrent run waits.
 test('a second concurrent test:integration run waits for the slot the first holds', async () => {
   const dir = tempDir();

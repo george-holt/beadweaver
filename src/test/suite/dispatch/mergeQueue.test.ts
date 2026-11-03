@@ -2202,3 +2202,140 @@ suite('MergeQueue batching (bw-vvke, B3)', () => {
     assert.deepStrictEqual((backend.all.get('bw-a') as Issue).labels, ['dispatch-merging']);
   });
 });
+
+suite('MergeQueue takes the test slot itself (bw-unfy.8)', () => {
+  setup(() => {
+    repo = new FakeRepo();
+  });
+
+  /** A slot the test controls: `acquireSlot` waits on `open()` once `block()` has been called, and counts grants and releases. */
+  function fakeSlot() {
+    const state = { acquired: 0, released: 0, asked: 0 };
+    let gate: Promise<void> | undefined;
+    let open = (): void => undefined;
+    return {
+      state,
+      block: () => {
+        gate = new Promise<void>((resolve) => (open = resolve));
+      },
+      open: () => open(),
+      acquireSlot: async () => {
+        state.asked += 1;
+        await gate;
+        state.acquired += 1;
+        return { env: { BW_TEST_SLOT_HELD: 'tok' }, release: () => void (state.released += 1) };
+      },
+    };
+  }
+
+  const until = async (cond: () => boolean, what: string): Promise<void> => {
+    for (let i = 0; i < 200 && !cond(); i++) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    assert.ok(cond(), `timed out waiting for ${what}`);
+  };
+
+  /** A bead whose `verify` record names the tree its branch rebases to, so a whenChanged rerun is skipped. */
+  const verifiedBead = (id: string): Issue => {
+    const { dir, branch } = repo.makeBead(id, `${id}.txt`);
+    const base = bead(id, dir);
+    return { ...base, metadata: { ...base.metadata, verify: JSON.stringify({ passed: true, checks: [], verifiedTree: repo.rebasedTreeOf(branch) }) } };
+  };
+  const plainBead = (id: string): Issue => bead(id, repo.makeBead(id, `${id}.txt`).dir);
+
+  function queueWith(backend: QueueBackend, slot: ReturnType<typeof fakeSlot>, size = 3) {
+    const groups: string[][] = [];
+    const inner = new MergeBatch({ backend, git: repo.batchGit, workspaceFor: repo.workspaceFor, commands: PASS });
+    const queue = new MergeQueue({
+      backend,
+      git: repo.git,
+      workspaceFor: repo.workspaceFor,
+      commands: PASS,
+      acquireSlot: slot.acquireSlot,
+      batchSize: () => size,
+      batch: {
+        process: (issues, env) => {
+          groups.push(issues.map((i) => i.id).sort());
+          return inner.process(issues, env);
+        },
+      },
+    });
+    return { queue, groups };
+  }
+
+  test('AC1: slot free, one bead ready: a batch of one runs at once, holding the slot only while it runs', async () => {
+    const slot = fakeSlot();
+    const backend = memoryBackend([plainBead('bw-a')]);
+    const { queue, groups } = queueWith(backend, slot);
+
+    const out = await queue.process([...backend.all.values()]);
+
+    assert.deepStrictEqual(out.map((o) => o.kind), ['merged']);
+    assert.deepStrictEqual(slot.state, { asked: 1, acquired: 1, released: 1 });
+    assert.deepStrictEqual(groups, [], 'one bead needs no batch');
+  });
+
+  test('AC2: slot held while three beads become ready: one batch of three on release, run under that slot', async () => {
+    const slot = fakeSlot();
+    slot.block();
+    const backend = memoryBackend([plainBead('bw-a'), plainBead('bw-b'), plainBead('bw-c')]);
+    const all = [...backend.all.values()];
+    const envs: Array<string | undefined> = [];
+    const inner = repo.runner;
+    repo.runner = (command, files, env) => {
+      envs.push(env?.BW_TEST_SLOT_HELD);
+      return inner(command, files, env);
+    };
+    const { queue, groups } = queueWith(backend, slot);
+
+    const first = queue.process([all[0]]); // only bw-a was ready when the slot was asked for
+    await until(() => slot.state.asked === 1, 'the queue to ask for the slot');
+    void queue.process(all); // bw-b and bw-c became ready while it waited
+    assert.deepStrictEqual(groups, [], 'nothing is chosen before the slot is granted');
+    slot.open();
+    const out = await first;
+
+    assert.deepStrictEqual(groups, [['bw-a', 'bw-b', 'bw-c']], 'one batch of everything ready at grant');
+    assert.deepStrictEqual(out.map((o) => o.kind).sort(), ['merged', 'merged', 'merged']);
+    assert.deepStrictEqual(slot.state, { asked: 1, acquired: 1, released: 1 }, 'one slot for the whole batch');
+    assert.deepStrictEqual(envs, ['tok'], 'the gate command ran once, with the slot passed down');
+  });
+
+  test('AC3: a bead whose rerun is skipped lands while another holder has the slot', async () => {
+    const slot = fakeSlot();
+    slot.block();
+    const backend = memoryBackend([plainBead('bw-slow'), verifiedBead('bw-skip')]);
+    const { queue } = queueWith(backend, slot);
+
+    const run = queue.process([...backend.all.values()]);
+
+    await until(() => (backend.all.get('bw-skip') as Issue).status === 'closed', 'the skipped bead to land without the slot');
+    assert.strictEqual((backend.all.get('bw-slow') as Issue).status, 'in_progress', 'the bead that needs the gate still waits');
+    assert.strictEqual(slot.state.acquired, 0);
+    slot.open();
+    const out = await run;
+    assert.deepStrictEqual(out.map((o) => `${o.id}:${o.kind}`).sort(), ['bw-skip:merged', 'bw-slow:merged']);
+    assert.strictEqual(slot.state.asked, 1, 'only the bead that runs the gate asked for a slot');
+    assert.strictEqual(slot.state.released, 1);
+  });
+
+  test('a failed slot request leaves the beads queued and reports an error for each; no slot is released that was not taken', async () => {
+    const backend = memoryBackend([plainBead('bw-a')]);
+    const queue = new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, acquireSlot: () => Promise.reject(new Error('no slot dir')) });
+
+    const out = await queue.process([...backend.all.values()]);
+
+    assert.deepStrictEqual(out.map((o) => o.kind), ['error']);
+    assert.deepStrictEqual((backend.all.get('bw-a') as Issue).labels, ['dispatch-merging']);
+  });
+
+  test('the slot is released when a bead throws inside it', async () => {
+    const slot = fakeSlot();
+    const backend = memoryBackend([plainBead('bw-a')]);
+    const queue = new MergeQueue({ backend, git: { ...repo.git, land: () => Promise.reject(new Error('boom')) }, workspaceFor: repo.workspaceFor, commands: PASS, acquireSlot: slot.acquireSlot });
+
+    await queue.process([...backend.all.values()]);
+
+    assert.deepStrictEqual(slot.state, { asked: 1, acquired: 1, released: 1 });
+  });
+});
