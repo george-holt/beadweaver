@@ -835,6 +835,14 @@ paths on the description's `Footprint:` line (reading stops at the first sentenc
 prose like "No src/ changes." is ignored); else `[]` (not an error). Pure, and never imported by
 `eligibility.ts` (guard bw-tvqe.8).
 
+**Hot files** (bw-yjdk.7, *built, not yet consumed*): `hotspots(events, now)` in
+`src/dispatch/hotspots.ts` returns the files with 2 or more `conflict` events
+(`src/dispatch/events.ts`) in the 60 days up to `now` (ms; an event exactly 60 days old still counts).
+A footprint overlap counts only on a hot file, so a broad declared glob (`src/dispatch`) does not
+serialize everything: `overlapCounts(files, hot)`. With no `conflict` events at all it returns the
+marker `ANY_OVERLAP`, meaning any overlap counts; conflict events that leave no file hot give an
+empty set. Pure.
+
 ## Stack rank (bw-aggm)
 
 Metadata key `stack_rank` (`META_STACK_RANK`), on an epic (its order among epics) and on a bead (its order
