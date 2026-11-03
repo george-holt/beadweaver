@@ -148,8 +148,8 @@ the team's tree, remote or history, and which child of epic bw-dfsv owns closing
 | 5 | The dispatch contract forces committing every untracked file in the worktree | `kit/hooks/lib/handoff.js:209` | **bw-dfsv.4 (built: [leak check](#leak-check-at-verify))** |
 | 6 | `bd-merge.js` auto-commits `.beads/interactions.jsonl` | `kit/hooks/bd-merge.js:105` | bw-dfsv.4 (the check catches the path; Stealth lands by pull request, not `bd-merge.js`) |
 | 7 | `bw-dispatch.md` requires committed `docs/demos/<id>/` evidence | `plugin/commands/bw-dispatch.md` | **bw-dfsv.4 (built: Stealth contract variant)** |
-| 8 | `refs/dolt/data` via `sync.remote` | bd sync | bw-dfsv.5 |
-| 9 | `bead/<id>` branches pushed to origin | `src/dispatch/branchPush.ts` | bw-dfsv.5 |
+| 8 | `refs/dolt/data` via `sync.remote` | bd sync | **bw-dfsv.5 (built: [Nothing reaches the remote](#nothing-reaches-the-remote))** |
+| 9 | `bead/<id>` branches pushed to origin | `src/dispatch/branchPush.ts` | **bw-dfsv.5 (built: same section)** |
 | 10 | Squash subject `<title> (<id>)` and its self-heal lookup | `src/dispatch/mergeQueue.ts:470`, `:517` | bw-dfsv.6, bw-dfsv.7 |
 | 11 | The queue pushes `main` | `src/dispatch/mergeGit.ts:276` | bw-dfsv.6 |
 
@@ -170,6 +170,18 @@ checked. The queue's own re-check does not run it: a branch reaches the queue on
 Stealth sessions run `/beadweaver-kit:bw-dispatch-stealth`, the contract derived from `bw-dispatch.md` at plugin
 build (`scripts/kit/stealth-contract.js`): evidence goes on the bead (`bd comments add`), the decision-log and
 `docs/demos/` instructions are replaced, and bead ids in commit messages are forbidden.
+
+## Nothing reaches the remote (bw-dfsv.5)
+
+- **No bead branch push.** `gitBeadWorkspaces(...).push` (`src/dispatch/beadWorkspaces.ts`) returns without calling
+  `pushBeadBranch` when the repo is Stealth (the mode is read at each push). The only branch Stealth ever pushes is the
+  neutral PR branch of [landing by pull request](#landing-by-pull-request-bw-dfsv6).
+- **No `refs/dolt/data`.** Stealth init sets no `sync.remote`. A store that has one equal to the repo's `origin`
+  (`git+https://…`, `git@…:` and plain URLs compare as one remote, `remoteIdentity`) is reported once per session with
+  `bd config unset sync.remote` (`stealthSyncRemoteWarning`, `src/backend/stealth.ts`), at activation and when Stealth is
+  chosen. A Shared repo is never reported. The extension does not run the command; it is the user's to confirm.
+- **The kit's `bd-dolt-autopush.js` must respect the mode if the kit is ever shipped to customers.** It is not today
+  (clean-install.md); if bw-thax.4 ships it, it must skip the push in a Stealth repo, or it recreates leak 8.
 
 ## Landing by pull request (bw-dfsv.6)
 

@@ -102,7 +102,7 @@ import { DISPATCH_STATE_KEY, DispatchPanelState, PLANNING_STATE_KEY, PlanningPan
 import { VIEWS_VIEW_ID, ViewsTreeProvider } from './views/viewsTree';
 import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchStrip';
 import { selectRepository } from './views/selectRepository';
-import { configuredRepositoryPath, dispatchCommandName, initializeBeadsStealth, installCommandsOffered, isStealth, outsideStoreDir, repoMode, beadsTracked, storeEnv } from './backend/stealth';
+import { configuredRepositoryPath, dispatchCommandName, initializeBeadsStealth, installCommandsOffered, isStealth, originUrlOf, outsideStoreDir, repoMode, beadsTracked, stealthSyncRemoteWarning, storeEnv } from './backend/stealth';
 import { dismissForMe, dismissScopes, promptText, shouldPrompt } from './backend/snapshotPrompt';
 import { MODE_CHOSEN_CONTEXT, SetupPage } from './views/setupPage';
 import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, epicsTree, EPICS_VIEW_ID, registerIssueFilterCommands, retryCleanupHandler, revertBeadHandler } from './views/dispatchTrees';
@@ -590,7 +590,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const setupDeps = () => {
     const repoRoot = beadsFolder()?.uri.fsPath;
     return repoRoot
-      ? { home: beadweaverHome(), repoRoot, onChosen: () => void vscode.commands.executeCommand('setContext', MODE_CHOSEN_CONTEXT, true) }
+      ? { home: beadweaverHome(), repoRoot, onChosen: () => {
+            void vscode.commands.executeCommand('setContext', MODE_CHOSEN_CONTEXT, true);
+            warnStealthSyncRemote();
+          },
+        }
       : undefined;
   };
   const markModeChosen = (): void => {
@@ -598,6 +602,18 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     void vscode.commands.executeCommand('setContext', MODE_CHOSEN_CONTEXT, deps ? repoMode(deps.home, deps.repoRoot).recorded : false);
   };
   markModeChosen();
+  // bw-dfsv.5: a Stealth store that syncs to the team's origin is warned about once per session, with the command that clears it.
+  const syncRemoteReported = new Set<string>();
+  const warnStealthSyncRemote = (): void => {
+    const deps = setupDeps();
+    const message = deps && stealthSyncRemoteWarning(deps.home, deps.repoRoot, originUrlOf(deps.repoRoot), syncRemoteReported);
+    if (message) {
+      void vscode.window.showWarningMessage(message);
+    }
+  };
+  if (context.extensionMode !== vscode.ExtensionMode.Test) {
+    warnStealthSyncRemote();
+  }
   const openSetup = (): void => {
     const deps = setupDeps();
     if (!deps) {
@@ -657,7 +673,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           warnWithInstall(`Not launched: ${problems.join('; ')}`, problems);
         }
         return problems;
-      }, () => sessionCommandOverride((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), gitBeadWorkspaces(beadsFolder()?.uri.fsPath ?? '', () => outsideStoreDir(beadweaverHome(), beadsFolder()?.uri.fsPath ?? '')), undefined, sessionPermissionFlags, shippedHandoffScript, async () => {
+      }, () => sessionCommandOverride((key) => vscode.workspace.getConfiguration('beadweaver').get(key)), gitBeadWorkspaces(beadsFolder()?.uri.fsPath ?? '', () => outsideStoreDir(beadweaverHome(), beadsFolder()?.uri.fsPath ?? ''), () => isStealth(beadweaverHome(), beadsFolder()?.uri.fsPath ?? '')), undefined, sessionPermissionFlags, shippedHandoffScript, async () => {
       // bw-chny: before each dispatch, bd's effective store must be the declared one and openable
       const root = beadsFolder()?.uri.fsPath;
       if (root) {

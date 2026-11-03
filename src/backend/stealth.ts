@@ -165,7 +165,76 @@ export function storeEnv(home: string, repoRoot: string): Record<string, string>
   return dir ? { BEADS_DIR: dir } : {};
 }
 
+/**
+ * bw-dfsv.5: a store whose `sync.remote` is the repo's own origin pushes `refs/dolt/data` there, which a teammate can see.
+ * Stealth backups stay on this machine, so that is worth one warning with the command that clears it.
+ */
+export const CLEAR_SYNC_REMOTE_COMMAND = 'bd config unset sync.remote';
+
+/** `sync.remote` from a bd config.yaml, flat (`sync.remote: x`) or nested (`sync:` / `  remote: x`). */
+export function readSyncRemote(configYaml: string): string | undefined {
+  const unquote = (s: string): string => s.trim().replace(/\s+#.*$/, '').replace(/^["']|["']$/g, '');
+  const flat = /^sync\.remote:\s*(\S.*)$/m.exec(configYaml);
+  if (flat) {
+    return unquote(flat[1]) || undefined;
+  }
+  const nested = /^sync:\s*\r?\n(?:[ \t]+.*\r?\n)*?[ \t]+remote:\s*(\S.*)$/m.exec(configYaml);
+  return nested ? unquote(nested[1]) || undefined : undefined;
+}
+
+/** A remote URL reduced to `host/path` so `git+https://h/a/b.git`, `git@h:a/b` and `https://h/a/b/` compare equal. */
+export function remoteIdentity(url: string): string {
+  return url
+    .trim()
+    .replace(/^git\+/, '')
+    .replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
+    .replace(/^[^@/]+@/, '')
+    .replace(/^([^/:]+):(?!\d+\/)/, '$1/')
+    .replace(/\/+$/, '')
+    .replace(/\.git$/, '')
+    .toLowerCase();
+}
+
+/**
+ * The warning for a Stealth repo whose store syncs to its own origin, or undefined: not Stealth, no `sync.remote`, or one
+ * that is not origin. `reported` makes it once per repo and remote for as long as the caller keeps the set.
+ */
+export function stealthSyncRemoteWarning(home: string, repoRoot: string, originUrl: string | undefined, reported: Set<string> = new Set()): string | undefined {
+  if (!originUrl || !isStealth(home, repoRoot)) {
+    return undefined;
+  }
+  const beads = outsideStoreDir(home, repoRoot) ?? path.join(repoRoot, '.beads');
+  let remote: string | undefined;
+  try {
+    remote = readSyncRemote(fs.readFileSync(path.join(beads, 'config.yaml'), 'utf8'));
+  } catch {
+    return undefined;
+  }
+  if (!remote || remoteIdentity(remote) !== remoteIdentity(originUrl)) {
+    return undefined;
+  }
+  const key = `${repoRoot}\n${remote}`;
+  if (reported.has(key)) {
+    return undefined;
+  }
+  reported.add(key);
+  const where = outsideStoreDir(home, repoRoot) ? `BEADS_DIR=${beads} ` : '';
+  return (
+    `This Stealth repo's bead store syncs to its origin (sync.remote ${remote}), so its data is pushed to refs/dolt/data on the team's remote. ` +
+    `Stealth keeps backups on your machine. To stop it, run: ${where}${CLEAR_SYNC_REMOTE_COMMAND}`
+  );
+}
+
 // ---- git and bd (real processes; never called from the unit tier) ----
+
+/** The URL of `origin`, or undefined when there is none. */
+export function originUrlOf(repoRoot: string): string | undefined {
+  try {
+    return git(repoRoot, ['remote', 'get-url', 'origin']) || undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function git(repoRoot: string, args: string[], env?: NodeJS.ProcessEnv): string {
   return execFileSync('git', args, { cwd: repoRoot, encoding: 'utf8', windowsHide: true, env: env ?? process.env }).trim();

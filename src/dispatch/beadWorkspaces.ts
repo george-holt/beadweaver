@@ -90,7 +90,12 @@ export async function pinWorktreeStore(repoRoot: string, worktree: string, outsi
 }
 
 /** @param repoRoot the main checkout (not a bead worktree) */
-export function gitBeadWorkspaces(repoRoot: string, outsideStore: () => string | undefined = () => undefined): BeadWorkspaces {
+export function gitBeadWorkspaces(
+  repoRoot: string,
+  outsideStore: () => string | undefined = () => undefined,
+  /** bw-dfsv.5: true in a Stealth repo, where nothing of ours reaches the team's remote (docs/design/stealth.md). Read at each push, so a mode change applies. */
+  stealth: () => boolean = () => false,
+): BeadWorkspaces {
   const exists = async (ref: string) => (await run(repoRoot, ['rev-parse', '--verify', '--quiet', ref])).code === 0;
   const hasOrigin = async () => (await run(repoRoot, ['remote', 'get-url', 'origin'])).code === 0;
 
@@ -172,6 +177,9 @@ export function gitBeadWorkspaces(repoRoot: string, outsideStore: () => string |
      * (branchPush.ts, bw-rkyk). A repo with no `origin` skips it, as the merge queue's own push does.
      */
     async push(branch, cwd, lease) {
+      if (stealth()) {
+        return undefined; // Stealth: the bead branch stays local; the PR branch is the only thing pushed (mergeGit.ts)
+      }
       if (!(await hasOrigin())) {
         return undefined;
       }
