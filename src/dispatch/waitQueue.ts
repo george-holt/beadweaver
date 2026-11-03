@@ -104,6 +104,8 @@ export class WaitQueue {
   private trailing: readonly Issue[] | undefined;
   /** Times each queued bead was passed over for a non-overlapping one (bw-yjdk.8); in memory, cleared when it starts. */
   private readonly skips = new Map<string, number>();
+  /** The own wait reason each bead's last still-queued line was reported for (bw-ayyu); in memory, cleared when its outcome changes kind. */
+  private readonly reported = new Map<string, string>();
 
   constructor(private readonly deps: WaitQueueDeps) {}
 
@@ -196,11 +198,18 @@ export class WaitQueue {
     const queued = issues
       .filter((i) => i.status !== 'closed' && (i.labels ?? []).includes(LABEL_QUEUED) && !isHeld(i))
       .sort(byOldestSling);
+    for (const id of [...this.reported.keys()]) {
+      if (!queued.some((q) => q.id === id)) {
+        this.reported.delete(id);
+      }
+    }
     const outcomes: WaitQueueOutcome[] = [];
     const gate = this.deps.gate;
     // Beads this pass could start: unblocked, so the ask's "next N" counts what would really run.
     const waiting = queued.filter((i) => effectiveBlockers(i, issues).length === 0).length;
     let startedThisPass = 0;
+    // bw-ayyu: the bead's own wait reason behind each still-queued outcome, the key its line is reported once per change of.
+    const keys = new Map<string, string>();
     let holdReason: string | undefined;
     let asked = false;
     // bw-fuzw: slung behind open blockers. Not started, not reported (it would repeat on every snapshot), and it
@@ -256,6 +265,9 @@ export class WaitQueue {
       try {
         const r = await this.deps.launcher.startQueued(issue.id);
         outcome = r.started ? { kind: 'started', id: issue.id } : { kind: 'still-queued', id: issue.id, reason: r.message };
+        if (!r.started) {
+          keys.set(issue.id, r.waitReason ?? r.message);
+        }
       } catch (e) {
         outcome = { kind: 'error', id: issue.id, message: e instanceof Error ? e.message : String(e) };
       }
@@ -274,6 +286,16 @@ export class WaitQueue {
       gate.clearAsk();
     }
     for (const o of outcomes) {
+      if (o.kind === 'still-queued') {
+        // bw-bqjf / bw-ayyu: the same still-queued line is not repeated on every pass.
+        const key = keys.get(o.id) ?? o.reason;
+        if (this.reported.get(o.id) === key) {
+          continue;
+        }
+        this.reported.set(o.id, key);
+      } else {
+        this.reported.delete(o.id);
+      }
       this.deps.report?.(describe(o));
     }
     return outcomes;

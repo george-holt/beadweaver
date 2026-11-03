@@ -84,11 +84,14 @@ suite('dispatch conventions', () => {
     assert.strictEqual(poolLabelName('draft'), undefined);
   });
 
-  test('a plan pool slot is held until merged: its wait reason round-trips the pool and its holder (bw-sstr.2)', () => {
-    const r = waitReasonPool('plan-jbnb-1', { id: 'bw-x', state: 'failed' });
-    assert.strictEqual(r, 'pool:plan-jbnb-1 held by bw-x (failed)');
+  test('a pool wait reason holds only the pool (bw-ayyu); a legacy `held by` value still reads (bw-sstr.2)', () => {
+    const r = waitReasonPool('plan-jbnb-1');
+    assert.strictEqual(r, 'pool:plan-jbnb-1');
     assert.strictEqual(poolFromWaitReason(r), 'plan-jbnb-1');
-    assert.strictEqual(poolHolderFromWaitReason(r), 'bw-x (failed)');
+    assert.strictEqual(poolHolderFromWaitReason(r), undefined);
+    const legacy = 'pool:plan-jbnb-1 held by bw-x (failed)';
+    assert.strictEqual(poolFromWaitReason(legacy), 'plan-jbnb-1');
+    assert.strictEqual(poolHolderFromWaitReason(legacy), 'bw-x (failed)');
     assert.strictEqual(poolHolderFromWaitReason('pool:gpu'), undefined);
     assert.strictEqual(poolHolderFromWaitReason('sessions'), undefined);
     assert.strictEqual(isPlanPool('plan-jbnb-1'), true);

@@ -590,7 +590,7 @@ suite('Launcher.launch', () => {
       let size = 1;
       const { backend, terminals, launcher } = setup([holder, queued], 5, undefined, undefined, () => ({ gpu: size }));
       const stillFull = await launcher.startQueued('bw-a');
-      assert.deepStrictEqual(stillFull, { started: false, reason: 'pool', message: 'pool "gpu" has no free unit (1/1 in use)' });
+      assert.deepStrictEqual(stillFull, { started: false, reason: 'pool', message: 'pool "gpu" has no free unit (1/1 in use)', waitReason: 'pool:gpu' });
       assert.deepStrictEqual(backend.beads.find((b) => b.id === 'bw-a')!.labels, ['dispatch-queued', 'pool:gpu']);
       size = 2;
       assert.deepStrictEqual(await launcher.startQueued('bw-a'), { started: true });
@@ -650,16 +650,34 @@ suite('Launcher.launch', () => {
       assert.deepStrictEqual(await launcher.launch('bw-y'), { launched: true });
     });
 
-    test('a plan pool slot is held until merged, and the wait reason names the holder and its state', async () => {
+    test('bw-ayyu: the wait reason holds only the pool; the holder changing state writes nothing to the waiting bead', async () => {
       const first = bead('bw-x', { status: 'in_progress', labels: ['dispatch-running', 'pool:plan-jbnb-1'] });
       const { backend, launcher } = setup([first, bead('bw-y', { labels: ['pool:plan-jbnb-1'] })], 5, undefined, undefined, planPools);
       await launcher.launch('bw-y');
       const y = () => backend.beads.find((b) => b.id === 'bw-y')!;
-      assert.strictEqual(y().metadata?.dispatch_wait_reason, 'pool:plan-jbnb-1 held by bw-x (running)');
-      backend.beads.find((b) => b.id === 'bw-x')!.labels = ['pool:plan-jbnb-1', 'dispatch-failed'];
-      const r = await launcher.startQueued('bw-y');
-      assert.deepStrictEqual(r, { started: false, reason: 'pool', message: 'pool "plan-jbnb-1" has no free unit (1/1 in use; held by bw-x (failed))' });
-      assert.strictEqual(y().metadata?.dispatch_wait_reason, 'pool:plan-jbnb-1 held by bw-x (failed)');
+      assert.strictEqual(y().metadata?.dispatch_wait_reason, 'pool:plan-jbnb-1');
+      const writes: string[] = [];
+      const setMetadata = backend.setMetadata.bind(backend);
+      backend.setMetadata = async (id: string, key: string, value: string) => {
+        writes.push(`${id}:${key}`);
+        return setMetadata(id, key, value);
+      };
+      for (const label of ['dispatch-verifying', 'dispatch-needs-merge', 'dispatch-failed']) {
+        backend.beads.find((b) => b.id === 'bw-x')!.labels = ['pool:plan-jbnb-1', label];
+        const r = await launcher.startQueued('bw-y');
+        assert.strictEqual(r.started, false, label);
+        assert.strictEqual(r.started === false && r.reason, 'pool', label);
+      }
+      assert.deepStrictEqual(writes, [], 'no setMetadata call on the waiting bead');
+      assert.strictEqual(y().metadata?.dispatch_wait_reason, 'pool:plan-jbnb-1');
+    });
+
+    test('bw-ayyu: a legacy `held by` value for the same pool is left as it is, not rewritten', async () => {
+      const first = bead('bw-x', { status: 'in_progress', labels: ['dispatch-running', 'pool:plan-jbnb-1'] });
+      const queued = bead('bw-y', { status: 'in_progress', labels: ['dispatch-queued', 'pool:plan-jbnb-1'], metadata: { dispatch_wait_reason: 'pool:plan-jbnb-1 held by bw-x (running)', [META_SLING]: '2020-01-01T00:00:00.000Z' } });
+      const { backend, launcher } = setup([first, queued], 5, undefined, undefined, planPools);
+      assert.strictEqual((await launcher.startQueued('bw-y')).started, false);
+      assert.strictEqual(backend.beads.find((b) => b.id === 'bw-y')!.metadata?.dispatch_wait_reason, 'pool:plan-jbnb-1 held by bw-x (running)');
     });
   });
 
@@ -1080,7 +1098,7 @@ suite('Launcher.startQueued (bw-hjrn.3)', () => {
   test('re-checks the cap: leaves a bead queued, starting nothing, if the cap is full again', async () => {
     const running = bead('bw-r', { status: 'in_progress', labels: ['dispatch-running'] });
     const { backend, terminals, launcher } = setup([running, queued('bw-a')], 1);
-    assert.deepStrictEqual(await launcher.startQueued('bw-a'), { started: false, reason: 'cap', message: '1 of 1 sessions already running (beadweaver.lite.maxSessions)' });
+    assert.deepStrictEqual(await launcher.startQueued('bw-a'), { started: false, reason: 'cap', message: '1 of 1 sessions already running (beadweaver.lite.maxSessions)', waitReason: 'sessions' });
     assert.deepStrictEqual(backend.beads.find((b) => b.id === 'bw-a')!.labels, ['dispatch-queued']);
     assert.deepStrictEqual(terminals.opened, []);
   });

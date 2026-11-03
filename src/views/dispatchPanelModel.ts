@@ -6,7 +6,7 @@
  * can import its types.
  */
 
-import { Attention, DispatchItem, DispatchModel, DispatchState, GateName, Group, PoolCount, STATE_PRESENTATION, STATES, waitingWordOf } from '../dispatch/model/dispatch';
+import { Attention, DispatchItem, DispatchModel, DispatchState, GateName, Group, PoolCount, poolHolderText, STATE_PRESENTATION, STATES, waitingWordOf } from '../dispatch/model/dispatch';
 import type { WaitingReason } from '../dispatch/conventions';
 import { CapacityReading, CapacityUnavailable, CapacityWindow } from '../dispatch/capacity';
 import {
@@ -21,7 +21,7 @@ import {
 } from '../dispatch/capacityOutlook';
 import { type CapacityWarning, capacityWarning } from './capacityWarning';
 import { batchOpens } from '../dispatch/model/graph';
-import { budgetFromWaitReason, poolFromWaitReason, poolHolderFromWaitReason } from '../dispatch/conventions';
+import { budgetFromWaitReason, poolFromWaitReason } from '../dispatch/conventions';
 import { VERB_TABLE, stalledLive, verbOffered } from './beadContext';
 import { ResolvedBead, findBeadMentions, resolveBead } from './beadMentions';
 import { DependencyView, buildDependencyView } from './dependencyViewModel';
@@ -964,8 +964,7 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
       const pool = poolFromWaitReason(i.waitReason);
       if (pool !== undefined) {
         // bw-sstr.2: a plan pool's reason also names the bead holding it until it lands.
-        const holder = poolHolderFromWaitReason(i.waitReason);
-        return `Queued: waiting for a free unit in pool "${pool}"${holder === undefined ? '' : `, held by ${holder}`}`;
+        return `Queued: waiting for a free unit in pool "${pool}"${poolHolderText(i.poolHolder, i.waitReason)}`;
       }
       const budget = budgetFromWaitReason(i.waitReason);
       if (budget !== undefined) {

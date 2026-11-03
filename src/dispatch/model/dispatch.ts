@@ -12,7 +12,7 @@ import { CapacityReading, CapacityUnavailable } from '../capacity';
 import { BillingMismatch, billingMismatch as billingMismatchOf } from '../billingMode';
 import type { CapacityReserve } from '../capacityOutlook';
 import { CityJoinRow, DEFAULT_CITY_SKEW_STALE_MS, joinCityFacts } from '../cityJoin';
-import { checkEligibility, poolUsage } from '../eligibility';
+import { checkEligibility, poolOccupancy, poolUsage } from '../eligibility';
 import { verifyOwed } from '../reconcile';
 import { verifyNowDecision, verifyNowHint } from '../verifyNow';
 import { ActivityAction, SessionActivity } from '../sessionActivity';
@@ -893,6 +893,11 @@ export interface DispatchItem {
   billingMismatch?: BillingMismatch;
   /** `dispatch_wait_reason` (bw-hjrn.3): why a `queued` bead is still waiting (`sessions` today). Unset for any other state. */
   waitReason?: string;
+  /**
+   * The bead holding the pool a `queued` bead waits on, and its dispatch state, derived from the snapshot (bw-ayyu):
+   * never read from `dispatch_wait_reason`, so it is current on every draw. Unset when the reason names no pool or no one holds it.
+   */
+  poolHolder?: { id: string; state: DispatchState };
   /** The pull request a Stealth land opened (`pr_url`, bw-dfsv.7); set only for `pr-open`, for the views to show as a link. */
   prUrl?: string;
   /** When this wait began, from `dispatch_sling` (bw-hjrn.3): the ISO time it was slung, i.e. queued. Unset for any other state, or with no usable sling record. */
@@ -1139,6 +1144,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     : undefined;
 
   const epicOf = (i: Issue): string | undefined => resolveEpic(i, known);
+  const poolHolders = poolOccupancy(issues).holders; // bw-ayyu: who holds each plan pool, from the snapshot
   const items: DispatchItem[] = open.map((i) => {
     // The graph covers open beads only: a closed bead (cleanup pending) has no dependents to free.
     const closed = i.status === 'closed';
@@ -1160,6 +1166,9 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       (snapshot.reconcileOffers?.has(i.id) ?? false);
     const billingMismatch = state === 'in-session' ? billingMismatchOf(i.metadata?.[META_BILLING_MODE], snapshot.capacity) : undefined;
     const waitReason = state === 'queued' ? waitReasonOf(i.metadata) : undefined;
+    const waitPool = poolFromWaitReason(waitReason);
+    const heldBy = waitPool === undefined ? undefined : poolHolders[waitPool]?.find((h) => h.id !== i.id);
+    const poolHolder = heldBy === undefined ? undefined : { id: heldBy.id, state: heldState.get(heldBy.id) ?? ('in-session' as DispatchState) };
     const queuedAt = state === 'queued' ? decodeSling(asText(i.metadata?.[META_SLING]))?.at : undefined;
     const queuedMs = queuedAt ? snapshot.now - Date.parse(queuedAt) : NaN;
     const queueStale = state === 'queued' && !Number.isNaN(queuedMs) && queuedMs > (prefs.waitAlertMinutes ?? DEFAULT_WAIT_ALERT_MINUTES) * 60_000;
@@ -1258,6 +1267,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       mergedUnverified,
       ...(billingMismatch !== undefined ? { billingMismatch } : {}),
       ...(waitReason !== undefined ? { waitReason } : {}),
+      ...(poolHolder !== undefined ? { poolHolder } : {}),
       ...(state === 'pr-open' && asText(i.metadata?.[META_PR_URL]) !== undefined ? { prUrl: asText(i.metadata?.[META_PR_URL]) } : {}),
       ...(queuedAt !== undefined ? { queuedAt } : {}),
       queueStale,
@@ -1455,12 +1465,28 @@ function waitReasonOf(metadata: Record<string, unknown> | undefined): string | u
 }
 
 /**
+ * `, held by bw-y (Waiting on you)` for a queued bead's pool (bw-ayyu): the holder derived from the snapshot; failing
+ * that, a legacy stored `pool:<name> held by <id> (<state>)` value is still read (never written). Empty when neither names one.
+ */
+export function poolHolderText(holder: DispatchItem['poolHolder'], reason?: string): string {
+  if (holder !== undefined) {
+    return `, held by ${holder.id} (${STATE_PRESENTATION[holder.state]?.word ?? holder.state})`;
+  }
+  const legacy = poolHolderFromWaitReason(reason);
+  const m = legacy === undefined ? undefined : /^(\S+) \((.+)\)$/.exec(legacy);
+  if (m) {
+    return `, held by ${m[1]} (${(STATE_PRESENTATION as Record<string, { word: string } | undefined>)[m[2]]?.word ?? m[2]})`;
+  }
+  return legacy !== undefined ? `, held by ${legacy}` : '';
+}
+
+/**
  * What a `queued` bead is waiting for, as a phrase (bw-yjdk.5): "a session slot (3 of 3 in use)", "bw-x to land",
  * "pool plan-jbnb-1, held by bw-y (Waiting on you)", "the usage window, resets 14:20". Undefined for any other
  * state. The pool holder's state is shown as the user sees it: a holder Waiting on you frees the pool once answered.
  */
 export function waitingFor(
-  i: Pick<DispatchItem, 'state' | 'waitReason' | 'unmet'>,
+  i: Pick<DispatchItem, 'state' | 'waitReason' | 'unmet'> & { poolHolder?: DispatchItem['poolHolder'] },
   slots?: { inUse: number; max: number },
 ): string | undefined {
   if (i.state !== 'queued') {
@@ -1472,10 +1498,7 @@ export function waitingFor(
   }
   const pool = poolFromWaitReason(reason);
   if (pool !== undefined) {
-    const holder = poolHolderFromWaitReason(reason);
-    const m = holder === undefined ? undefined : /^(\S+) \((.+)\)$/.exec(holder);
-    const word = m ? (STATE_PRESENTATION as Record<string, { word: string } | undefined>)[m[2]]?.word ?? m[2] : undefined;
-    return `pool ${pool}${m ? `, held by ${m[1]} (${word})` : holder !== undefined ? `, held by ${holder}` : ''}`;
+    return `pool ${pool}${poolHolderText(i.poolHolder, reason)}`;
   }
   const budget = /^(window|week):(.+)$/.exec(reason ?? '');
   if (budget) {

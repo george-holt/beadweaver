@@ -115,6 +115,22 @@ suite('WaitQueue (bw-hjrn.3)', () => {
     assert.deepStrictEqual(outcomes, [{ kind: 'still-queued', id: 'bw-a', reason: '1 of 1 sessions already running (beadweaver.lite.maxSessions)' }]);
   });
 
+  test('bw-ayyu: a still-queued line is reported once per change of the bead\'s own reason, not once per pass', async () => {
+    const beads = [queued('bw-a', '2026-01-01T00:00:00Z')];
+    const launcher = new FakeLauncher(beads);
+    const lines: string[] = [];
+    const queue = new WaitQueue({ launcher, maxSessions: () => 1, report: (m) => lines.push(m) });
+    // The holder's state is in the message, and changes each pass; the bead's own reason (pool:gpu) does not.
+    for (const state of ['running', 'verifying', 'needs-merge']) {
+      launcher.refuse['bw-a'] = { started: false, reason: 'pool', message: `pool "gpu" has no free unit (1/1 in use; held by bw-x (${state}))`, waitReason: 'pool:gpu' };
+      await queue.process(beads);
+    }
+    assert.strictEqual(lines.length, 1, lines.join('\n'));
+    launcher.refuse['bw-a'] = { started: false, reason: 'cap', message: '1 of 1 sessions already running (beadweaver.lite.maxSessions)', waitReason: 'sessions' };
+    await queue.process(beads);
+    assert.strictEqual(lines.length, 2, 'a changed own reason is reported again');
+  });
+
   test('a launcher throw becomes an error outcome for that bead; the pass continues to the next', async () => {
     const beads = [queued('bw-a', '2026-01-01T00:00:00Z'), queued('bw-b', '2026-01-02T00:00:00Z')];
     const launcher = new FakeLauncher(beads);

@@ -32,6 +32,7 @@ import {
   META_RETRY_COUNT,
   META_SLING,
   SlingRecord,
+  poolFromWaitReason,
   WAIT_REASON_BLOCKED,
   WAIT_REASON_SESSIONS,
   waitReasonPool,
@@ -100,7 +101,7 @@ export type SlingContext = Pick<SlingRecord, 'rank' | 'score'>;
  * left no slot: the bead is `dispatch-queued`, not started, and the wait queue starts it once a slot frees (bw-hjrn.3). */
 export type LaunchResult = { launched: true; recordError?: string; queued?: boolean } | { launched: false; reason: LaunchRefusal; message: string };
 /** The wait queue's own result for starting a bead that was already `dispatch-queued` (bw-hjrn.3; `pool` added bw-hjrn.4). */
-export type StartQueuedResult = { started: true } | { started: false; reason: 'not-queued' | 'cap' | 'blocked' | 'pool' | 'checked-out'; message: string };
+export type StartQueuedResult = { started: true } | { started: false; reason: 'not-queued' | 'cap' | 'blocked' | 'pool' | 'checked-out'; message: string; /** The bead's own wait reason (bw-ayyu): the key the wait queue reports a still-queued line once per change of. */ waitReason?: string };
 /** A relaunch writes no sling record: the bead keeps the one from its first launch. */
 export type RelaunchResult = { launched: true } | { launched: false; reason: RelaunchRefusal; message: string };
 export type ExplainCostResult = { launched: true } | { launched: false; reason: 'session-live' | 'session-shown'; message: string };
@@ -419,7 +420,7 @@ export class Launcher {
       }
       // bw-hjrn.4 (rule 4): every reason left is 'pool' -- a full resource pool waits, it is not refused.
       const poolReason = reasons.find((r) => r.rule === 'pool')!;
-      return this.enqueue(id, target, context, waitReasonPool(poolReason.pool!, poolReason.holder));
+      return this.enqueue(id, target, context, waitReasonPool(poolReason.pool!));
     }
     const max = this.maxSessions();
     const running = this.slotsUsed(held);
@@ -524,11 +525,13 @@ export class Launcher {
     // bw-hjrn.4 (rule 4): a still-full pool keeps the bead queued, same as the cap, re-checked on every pass.
     const poolReason = fullPool(before.labels ?? [], this.poolAvailability(held));
     if (poolReason) {
-      const reason = waitReasonPool(poolReason.pool!, poolReason.holder);
-      if (before.metadata?.[META_DISPATCH_WAIT_REASON] !== reason) {
+      // bw-ayyu: only the bead's own fact is stored; a legacy `held by` value for the same pool is left as it is.
+      const reason = waitReasonPool(poolReason.pool!);
+      const stored = before.metadata?.[META_DISPATCH_WAIT_REASON];
+      if (poolFromWaitReason(typeof stored === 'string' ? stored : undefined) !== poolReason.pool) {
         await this.backend.setMetadata(id, META_DISPATCH_WAIT_REASON, reason);
       }
-      return { started: false, reason: 'pool', message: poolReason.message };
+      return { started: false, reason: 'pool', message: poolReason.message, waitReason: reason };
     }
     const max = this.maxSessions();
     const running = this.slotsUsed(held);
@@ -537,7 +540,7 @@ export class Launcher {
       if (before.metadata?.[META_DISPATCH_WAIT_REASON] !== WAIT_REASON_SESSIONS) {
         await this.backend.setMetadata(id, META_DISPATCH_WAIT_REASON, WAIT_REASON_SESSIONS);
       }
-      return { started: false, reason: 'cap', message: `${running} of ${max} sessions already running (beadweaver.lite.maxSessions)` };
+      return { started: false, reason: 'cap', message: `${running} of ${max} sessions already running (beadweaver.lite.maxSessions)`, waitReason: WAIT_REASON_SESSIONS };
     }
     let workspace: BeadWorkspace;
     try {

@@ -524,14 +524,14 @@ export const WAIT_REASON_SESSIONS = 'sessions';
 export const WAIT_REASON_BLOCKED = 'blocked';
 /** Prefix of the `dispatch_wait_reason` value for a full resource pool (bw-hjrn.4): `pool:<name>`. */
 export const WAIT_REASON_POOL_PREFIX = 'pool:';
-/** Separates a pool wait reason's pool name from the bead holding it (bw-sstr.2): `pool:<name> held by <id> (<state>)`. */
-const HELD_BY = ' held by ';
 /**
- * The `dispatch_wait_reason` value for a bead waiting on pool `name` having no free unit; with `holder`, it also names
- * the bead occupying the pool and its state (bw-sstr.2), e.g. `pool:plan-jbnb-1 held by bw-x (failed)`.
+ * LEGACY separator (bw-sstr.2): older stores hold `pool:<name> held by <id> (<state>)`. Read, never written (bw-ayyu):
+ * the holder and its state are derived from the snapshot where the wait is drawn.
  */
-export function waitReasonPool(name: string, holder?: { id: string; state: string }): string {
-  return `${WAIT_REASON_POOL_PREFIX}${name}${holder ? `${HELD_BY}${holder.id} (${holder.state})` : ''}`;
+const HELD_BY = ' held by ';
+/** The `dispatch_wait_reason` value for a bead waiting on pool `name` having no free unit: only the bead's own fact, `pool:<name>`. */
+export function waitReasonPool(name: string): string {
+  return `${WAIT_REASON_POOL_PREFIX}${name}`;
 }
 /** Prefix of the `dispatch_wait_reason` value for a queued bead skipped over because it shares a hot file with running work (bw-yjdk.8). */
 export const WAIT_REASON_OVERLAP_PREFIX = 'overlap:';
@@ -554,7 +554,7 @@ export function budgetFromWaitReason(reason: string | undefined): { period: 'win
 export function poolFromWaitReason(reason: string | undefined): string | undefined {
   return reason?.startsWith(WAIT_REASON_POOL_PREFIX) ? reason.slice(WAIT_REASON_POOL_PREFIX.length).split(HELD_BY)[0] : undefined;
 }
-/** The `<id> (<state>)` holding the pool a `dispatch_wait_reason` names, if it names one (bw-sstr.2); undefined otherwise. */
+/** LEGACY: the `<id> (<state>)` a pre-bw-ayyu `pool:<name> held by ...` value carries; undefined for the current format. Read-only fallback. */
 export function poolHolderFromWaitReason(reason: string | undefined): string | undefined {
   return poolFromWaitReason(reason) === undefined ? undefined : reason!.split(HELD_BY)[1];
 }

@@ -87,7 +87,10 @@ suite('pool wait reason round trip (bw-jztx.9)', () => {
     for (let i = 0; i < 300; i++) {
       const name = word(r, 'abcdefghijklmnopqrstuvwxyz0123456789-_.', 1, 20);
       const holder = r() < 0.5 ? undefined : { id: `bw-${word(r, 'abcdefghjkmnpqrstuvwxyz', 4, 4)}`, state: pick(r, ['failed', 'running', 'waiting', 'needs-merge']) };
-      const reason = waitReasonPool(name, holder);
+      assert.strictEqual(poolFromWaitReason(waitReasonPool(name)), name);
+      assert.strictEqual(poolHolderFromWaitReason(waitReasonPool(name)), undefined);
+      // A value in the legacy format (never written now) still reads back.
+      const reason = holder ? `${waitReasonPool(name)} held by ${holder.id} (${holder.state})` : waitReasonPool(name);
       assert.strictEqual(poolFromWaitReason(reason), name, reason);
       assert.strictEqual(poolHolderFromWaitReason(reason), holder ? `${holder.id} (${holder.state})` : undefined, reason);
     }

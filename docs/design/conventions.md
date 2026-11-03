@@ -584,12 +584,17 @@ the rebase conflict a plan pool exists to prevent; freeing the slot at handoff o
 from running *at once*, still from the same stale base. Declared non-plan pools keep running-only
 accounting: they model concurrent use of a resource, not a shared base, so their slot frees at
 handoff as before. **Trade-off:** a failed or needs-input bead now holds its whole group until it
-is merged, set aside or released. So a plan pool's wait reason names its holder and that bead's
-state -- `dispatch_wait_reason` `pool:plan-jbnb-1 held by bw-x (failed)` (`waitReasonPool`'s
-`holder`; `poolHolderFromWaitReason`), rewritten at each wait-queue pass as the holder's state
-changes, and shown as "Queued: waiting for a free unit in pool "plan-jbnb-1", held by bw-x (failed)"
--- so the human sees which bead to unstick. The ledger's pools chip still counts only slot-holding
-beads.
+is merged, set aside or released. So the queued row names the holder and that bead's current state,
+shown as "Queued: waiting for a free unit in pool "plan-jbnb-1", held by bw-x (Failed)" -- so the
+human sees which bead to unstick. **The holder is derived, never stored (bw-ayyu):**
+`dispatch_wait_reason` holds only the waiting bead's own fact (`pool:plan-jbnb-1`, `sessions`,
+`blocked`, `window:...`); the model finds the holder and its state in the snapshot it already has
+(`poolOccupancy`, `DispatchItem.poolHolder`), so a holder's transition costs no store write and the row
+is never stale. The wait queue writes the reason only when the bead's own reason changes, and reports
+a still-queued line once per change of that reason, not once per pass. A value stored in the old
+format (`pool:plan-jbnb-1 held by bw-x (failed)`) still reads (`poolFromWaitReason`,
+`poolHolderFromWaitReason`, used only when the snapshot names no holder); it is never written.
+The ledger's pools chip still counts only slot-holding beads.
 
 ## Session visibility: Show session, Hide session (bw-eptd.2)
 

@@ -381,10 +381,25 @@ suite('buildDispatchView: bead column', () => {
     assert.strictEqual(buildDispatchView(m, 'bw-q').selected!.reason, 'Queued: waiting for a free unit in pool "gpu"');
   });
 
-  test('a queued bead whose plan pool slot is held until the holder lands names the holder and its state (bw-sstr.2)', () => {
+  test('bw-ayyu: a queued row names the pool holder and its current state, derived from the snapshot with no store write', () => {
+    const waiting = bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued', 'pool:plan-jbnb-1'], metadata: { dispatch_wait_reason: 'pool:plan-jbnb-1' } });
+    const reasonWith = (holderLabel: string) => {
+      const holder = bead('bw-x', { status: 'in_progress', labels: [holderLabel, 'pool:plan-jbnb-1'] });
+      const m = deriveDispatch({ issues: [waiting, holder], liveSessions: new Set<string>(), now: NOW }, PREFS);
+      return buildDispatchView(m, 'bw-q').selected!.reason;
+    };
+    const before = JSON.stringify(waiting);
+    const failed = reasonWith('dispatch-failed');
+    const merge = reasonWith('dispatch-needs-merge');
+    assert.match(failed, /^Queued: waiting for a free unit in pool "plan-jbnb-1", held by bw-x \(.+\)$/);
+    assert.notStrictEqual(failed, merge, 'the holder changing state changes the row text');
+    assert.strictEqual(JSON.stringify(waiting), before, 'and the waiting bead is untouched');
+  });
+
+  test('bw-ayyu: a stored legacy `held by` value still renders its holder when the snapshot has none', () => {
     const issues = [bead('bw-q', { status: 'in_progress', labels: ['dispatch-queued', 'pool:plan-jbnb-1'], metadata: { dispatch_wait_reason: 'pool:plan-jbnb-1 held by bw-x (failed)' } })];
     const m = deriveDispatch({ issues, liveSessions: new Set<string>(), now: NOW }, PREFS);
-    assert.strictEqual(buildDispatchView(m, 'bw-q').selected!.reason, 'Queued: waiting for a free unit in pool "plan-jbnb-1", held by bw-x (failed)');
+    assert.match(buildDispatchView(m, 'bw-q').selected!.reason, /^Queued: waiting for a free unit in pool "plan-jbnb-1", held by bw-x \(/);
   });
 
   test('the reason says why the bead is not simply startable', () => {
