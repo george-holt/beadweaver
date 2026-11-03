@@ -313,6 +313,81 @@ suite('MergeQueue end to end (real git, real check command)', function () {
     assert.strictEqual(done.status, 'closed');
   });
 
+  suite('bw-yjdk.3: a pre-land rerun killed by the timeout is infrastructure, retried once', () => {
+    function setUpBead(): { origin: string; repo: string; wt: string } {
+      const origin = path.join(root, 'origin.git');
+      const repo = path.join(root, 'repo');
+      git(root, 'init', '-q', '--bare', '-b', 'main', origin);
+      git(root, 'init', '-q', '-b', 'main', repo);
+      git(repo, 'config', 'user.name', 'T');
+      git(repo, 'config', 'user.email', 't@example.com');
+      git(repo, 'config', 'commit.gpgsign', 'false');
+      git(repo, 'remote', 'add', 'origin', origin);
+      fs.writeFileSync(path.join(repo, 'root'), 'root');
+      git(repo, 'add', 'root');
+      git(repo, 'commit', '-q', '-m', 'add root');
+      git(repo, 'push', '-q', '-u', 'origin', 'main');
+      fs.writeFileSync(path.join(repo, '.git', 'info', 'exclude'), '.beads/\n', { flag: 'a' });
+      const wt = path.join(repo, '.beads', 'worktrees', 'bw-i');
+      git(repo, 'worktree', 'add', '-q', '-b', 'bead/bw-i', wt, 'main');
+      fs.writeFileSync(path.join(wt, 'i.txt'), 'i');
+      git(wt, 'add', 'i.txt');
+      git(wt, 'commit', '-q', '-m', 'add i.txt');
+      git(wt, 'push', '-q', '-u', 'origin', 'bead/bw-i');
+      return { origin, repo, wt };
+    }
+
+    /** A real command that hangs (so the 1 s timeout kills it) on its first `hangs` runs, then exits 0; the counter lives outside any checkout. */
+    function hangingCommand(hangs: number): string {
+      const counter = path.join(root, 'runs.txt').replace(/\\/g, '/');
+      const script = `const fs=require('fs');const p='${counter}';const n=fs.existsSync(p)?Number(fs.readFileSync(p,'utf8')):0;fs.writeFileSync(p,String(n+1));if(n<${hangs}){setTimeout(()=>{},60000)}`;
+      return `node -e "${script}"`;
+    }
+
+    const runs = (): number => Number(fs.readFileSync(path.join(root, 'runs.txt'), 'utf8'));
+
+    function rig(backend: ReturnType<typeof memoryBackend>, repo: string, command: string) {
+      const sent: unknown[] = [];
+      const queue = new MergeQueue({
+        backend,
+        git: gitQueueGit(repo),
+        workspaceFor: (issue) => gitVerifyWorkspace(String(issue.metadata?.git_worktree_path), { timeoutMs: 1500 }),
+        commands: [command],
+        fixInSession: async (_issue, failure) => {
+          sent.push(failure);
+          return { sent: true as const, attempt: 1, via: 'message' as const };
+        },
+      });
+      return { queue, sent };
+    }
+
+    test('AC2: a rerun killed by the timeout is retried once and a pass on the retry lands the bead', async () => {
+      const { origin, repo, wt } = setUpBead();
+      const backend = memoryBackend([queuedBead('bw-i', wt)]);
+      const { queue, sent } = rig(backend, repo, hangingCommand(1));
+      const out = await queue.process([...backend.all.values()]);
+
+      assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
+      assert.strictEqual(runs(), 2, 'killed once, passed on the single retry');
+      assert.deepStrictEqual(sent, []);
+      assert.strictEqual(git(origin, 'rev-parse', 'main'), git(repo, 'rev-parse', 'main'));
+    });
+
+    test('AC2: a second timeout goes Stuck with "infra" in the reason, is not sent to the session, and main is untouched', async () => {
+      const { origin, repo, wt } = setUpBead();
+      const before = git(origin, 'rev-parse', 'main');
+      const backend = memoryBackend([queuedBead('bw-i', wt)]);
+      const { queue, sent } = rig(backend, repo, hangingCommand(2));
+      const out = await queue.process([...backend.all.values()]);
+
+      assert.strictEqual(out[0].kind, 'stuck', JSON.stringify(out[0]));
+      assert.match((out[0] as { reason: string }).reason, /infra/i);
+      assert.strictEqual(runs(), 2, 'retried once, not more');
+      assert.deepStrictEqual(sent, [], 'a machine failure is not a test failure for the session to fix');
+      assert.strictEqual(git(origin, 'rev-parse', 'main'), before);
+    });
+  });
+
   /** A bead branch, and a later main commit, that conflict on the same file -- the pre-land check's own rebase
    * (`gitVerifyWorkspace.prepare`, in a temporary checkout) fails on it before the squash ever runs. */
   function setUpPreLandConflict(root: string): { origin: string; repo: string; wt: string } {

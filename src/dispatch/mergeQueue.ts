@@ -307,6 +307,16 @@ function isSlotContention(failed: readonly CheckResult[]): boolean {
   return failed.length === 1 && failed[0].name === 'rerun' && failed[0].slotContention === true;
 }
 
+/** The only failed check is a rerun the verify timeout killed (bw-yjdk.3): the machine's failure, not a test's. */
+function isTimedOutRerun(failed: readonly CheckResult[]): boolean {
+  return failed.length === 1 && failed[0].name === 'rerun' && failed[0].timedOut === true;
+}
+
+/** The Stuck reason for a rerun that timed out twice: says "infra" so it is not mistaken for the bead's own fault. */
+function infraReason(failed: CheckResult): string {
+  return `infra: the check was killed by the timeout on both attempts, so nothing was tested. Nothing is known to be wrong with the bead; Retry once the machine is quieter. ${failed.detail}`;
+}
+
 /** Matches `QueueGit.land`'s own `push of <mainRef> failed: ...` reason (mergeGit.ts, and the fake's equivalent): a land whose squash reached a fresh fetch cleanly but whose push was then rejected -- main moved again between this land's own fetch and its push (bw-hvjk, AC1). */
 const PUSH_RACE_FAILURE = /^push of .+ failed:/;
 /** Git's own wording when the remote could not be reached or stopped answering (bw-hyuf): the network, not the bead or a remote's decision. */
@@ -593,6 +603,9 @@ export class MergeQueue {
         return parked;
       }
       const record = JSON.stringify({ ...result, at: new Date().toISOString() });
+      if (isTimedOutRerun(failed)) {
+        return this.stuck(issue, infraReason(failed[0]), record, result.waitingReason);
+      }
       if (failed.length !== 1 || (failed[0].name !== 'rebase' && failed[0].name !== 'rerun') || dir === '') {
         return this.stuck(issue, `merge queue check failed: ${result.reason ?? result.label}`, record, result.waitingReason);
       }
@@ -652,10 +665,18 @@ export class MergeQueue {
     // Merge with override (bw-eptd.4): the checks the human overrode are skipped; the rebase and every other check run.
     const overridden = overriddenChecks(issue);
     const reuse = (this.deps.queueRerun?.() ?? 'whenChanged') === 'whenChanged' ? verifiedTreeOf(issue.metadata?.[META_VERIFY]) : undefined;
-    const result = withOverride(
-      await checkBead(issue, ws, { commands: this.deps.commands, commandPaths: this.deps.commandPaths, events: this.deps.events, skipRerun: overridden.includes('rerun'), ...(reuse ? { reuseVerifiedTree: reuse } : {}) }),
-      overridden,
-    );
+    const check = async () =>
+      withOverride(
+        await checkBead(issue, ws, { commands: this.deps.commands, commandPaths: this.deps.commandPaths, events: this.deps.events, skipRerun: overridden.includes('rerun'), ...(reuse ? { reuseVerifiedTree: reuse } : {}) }),
+        overridden,
+      );
+    let result = await check();
+    // bw-yjdk.3: a rerun the verify timeout killed says nothing about the bead; run it once more before anyone is blamed.
+    if (!result.passed && isTimedOutRerun(result.checks.filter((c) => !c.ok))) {
+      await this.deps.events?.record(id, { kind: 'step', step: 're-verify', edge: 'ended', outcome: 'failed', detail: 'rerun killed by the timeout (infra); retrying once' });
+      await this.deps.events?.record(id, { kind: 'step', step: 're-verify', edge: 'started' });
+      result = await check();
+    }
     const skipped = result.checks.find((c) => c.name === 'rerun' && c.skipped && c.skipReason);
     if (skipped?.skipReason) {
       await this.deps.events?.record(id, { kind: 'state', to: 'verifying', source: 'observed', cause: 'rerun-skipped', reason: boundReason(skipped.skipReason) });
@@ -709,6 +730,9 @@ export class MergeQueue {
         return { ok: false, outcome: await this.returnToReady(issue, SLOT_CONTENTION_REASON) };
       }
       const verify = JSON.stringify({ ...reverify, at: new Date().toISOString() });
+      if (isTimedOutRerun(failed)) {
+        return { ok: false, outcome: await this.stuck(issue, infraReason(failed[0]), verify, reverify.waitingReason) };
+      }
       if (failed.length !== 1 || failed[0].name !== 'rerun') {
         return { ok: false, outcome: await this.stuck(issue, `rebased onto main but the check failed: ${reverify.reason ?? reverify.label}`, verify, reverify.waitingReason) };
       }

@@ -145,6 +145,9 @@ export interface CheckResult {
   /** `rerun` only: every failed command never got a machine-wide test slot (bw-cbqz.3, `neverGotTestSlot`), so
    * nothing was tested and the failure says nothing about the branch. */
   slotContention?: true;
+  /** `rerun` only (bw-yjdk.3): every failed command was killed by the verify timeout (`killedByTimeout`) -- the machine's
+   * failure rather than a test's, so the merge queue retries it once and calls a second one "infra". */
+  timedOut?: true;
   /** `rerun` only (bw-unfy.1): the check did not run the commands, because the rebased tree is the tree an earlier verify
    * passed. `detail` says so; the check is `ok`, with `skipReason` as the text a state event and run-log line carry. */
   skipped?: true;
@@ -163,6 +166,11 @@ const GOT_SLOT = 'got a test slot';
 export function neverGotTestSlot(output: string): boolean {
   const waited = output.lastIndexOf(WAITING_FOR_SLOT);
   return waited !== -1 && output.lastIndexOf(GOT_SLOT) < waited;
+}
+
+/** A command the verify timeout killed (bw-yjdk.3): `runCommand` (verifyWorkspace.ts) ends such output with this line. */
+export function killedByTimeout(output: string): boolean {
+  return /command timed out after \d+ ms and was killed\s*$/.test(output);
 }
 
 const CHECK_LABEL: Record<CheckResult['name'], string> = {
@@ -657,7 +665,8 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
   }
   const failed = pairs.filter((p) => p.run.exitCode !== 0);
   const slotContention = failed.length > 0 && failed.every((p) => neverGotTestSlot(p.output));
-  const failingTests = failed.length > 0 && !slotContention ? await ws.failingTests?.() : undefined;
+  const timedOut = failed.length > 0 && !slotContention && failed.every((p) => killedByTimeout(p.output));
+  const failingTests = failed.length > 0 && !slotContention && !timedOut ? await ws.failingTests?.() : undefined;
   return {
     name: 'rerun',
     ok: failed.length === 0,
@@ -665,6 +674,7 @@ async function checkRerun(ws: VerifyWorkspace, configured: readonly string[], no
     runs: pairs.map((p) => p.run),
     ...(failingTests ? { failingTests } : {}),
     ...(slotContention ? { slotContention: true as const } : {}),
+    ...(timedOut ? { timedOut: true as const } : {}),
   };
 }
 
