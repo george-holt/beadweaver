@@ -10,10 +10,10 @@
  */
 
 import { Issue } from '../backend/types';
-import { checkEligibility } from './eligibility';
+import { checkEligibility, fullPool, poolOccupancy } from './eligibility';
 import { effectiveBlockers } from './epicSling';
 import { slotsUsed, usesSlot } from './slots';
-import { decodeSling, isHeld, LABEL_NEEDS_MERGE, LABEL_QUEUED, LABEL_RETRYING, LABEL_RUNNING, META_DISPATCH_WAIT_REASON, META_SLING, OVERLAP_MAX_SKIPS, waitReasonBudget, waitReasonOverlap } from './conventions';
+import { decodeSling, isHeld, poolFromWaitReason, waitReasonPool, LABEL_NEEDS_MERGE, LABEL_QUEUED, LABEL_RETRYING, LABEL_RUNNING, META_DISPATCH_WAIT_REASON, META_SLING, OVERLAP_MAX_SKIPS, waitReasonBudget, waitReasonOverlap } from './conventions';
 import { globsOverlap } from './footprint';
 import { ANY_OVERLAP, Hotspots } from './hotspots';
 import { StartQueuedResult } from './launcher';
@@ -36,8 +36,19 @@ export interface WaitQueueDeps {
   report?(message: string): void;
   /** The capacity gate (bw-yjdk.4). Absent: no gating. */
   gate?: WaitQueueGate;
+  /**
+   * The resource pools (bw-nyne): a queued bead whose pool is full, by the snapshot, stays queued without asking the
+   * launcher (which would spawn bd twice to reach the same answer). Absent: the launcher decides.
+   */
+  pools?: WaitQueuePools;
   /** Prefer a queued bead that shares no hot file with dispatched, unmerged work (bw-yjdk.8). Absent: oldest first. */
   overlap?: WaitQueueOverlap;
+}
+
+/** `beadweaver.pools` and the wait-reason write the wait queue needs to decide 'pool full' from the snapshot. */
+export interface WaitQueuePools {
+  sizes(): Readonly<Record<string, number>>;
+  setReason(id: string, reason: string): Promise<void>;
 }
 
 /** What the wait queue needs to prefer non-overlapping beads; extension.ts supplies the setting, branch files and events. */
@@ -103,6 +114,8 @@ export class WaitQueue {
   private readonly skips = new Map<string, number>();
   /** The own wait reason each bead's last still-queued line was reported for (bw-ayyu); in memory, cleared when its outcome changes kind. */
   private readonly reported = new Map<string, string>();
+  /** Digest of the inputs of the last pass that did nothing but leave beads waiting (bw-nyne); an equal digest skips the pass. */
+  private lastDigest: string | undefined;
 
   constructor(private readonly deps: WaitQueueDeps) {}
 
@@ -200,11 +213,25 @@ export class WaitQueue {
         this.reported.delete(id);
       }
     }
+    const pools = this.deps.pools;
+    const poolSizes = pools?.sizes() ?? {};
+    const digest = JSON.stringify({
+      max,
+      running,
+      poolSizes,
+      poolUse: poolOccupancy(issues),
+      queued: queued.map((q) => [q.id, [...(q.labels ?? [])].sort(), q.metadata?.[META_DISPATCH_WAIT_REASON], q.metadata?.[META_SLING], q.acceptanceCriteria, q.status, effectiveBlockers(q, issues)]),
+    });
+    if (digest === this.lastDigest) {
+      return [];
+    }
+    this.lastDigest = undefined;
     const outcomes: WaitQueueOutcome[] = [];
     const gate = this.deps.gate;
     // Beads this pass could start: unblocked, so the ask's "next N" counts what would really run.
     const waiting = queued.filter((i) => effectiveBlockers(i, issues).length === 0).length;
     let startedThisPass = 0;
+    const startedAsRunning: Issue[] = [];
     // bw-ayyu: the bead's own wait reason behind each still-queued outcome, the key its line is reported once per change of.
     const keys = new Map<string, string>();
     let holdReason: string | undefined;
@@ -228,6 +255,20 @@ export class WaitQueue {
         const reason = ineligible[0].reasons.map((r) => r.message).join('; ');
         outcomes.push({ kind: 'ineligible', id: issue.id, reason });
         continue;
+      }
+      // bw-nyne: a full pool is decided from the snapshot, as the launcher would, without its two bd reads.
+      if (pools) {
+        const full = fullPool(issue.labels ?? [], { sizes: poolSizes, ...poolOccupancy([...issues, ...startedAsRunning]) });
+        if (full) {
+          const reason = waitReasonPool(full.pool!);
+          const stored = issue.metadata?.[META_DISPATCH_WAIT_REASON];
+          if (poolFromWaitReason(typeof stored === 'string' ? stored : undefined) !== full.pool) {
+            await pools.setReason(issue.id, reason);
+          }
+          keys.set(issue.id, reason);
+          outcomes.push({ kind: 'still-queued', id: issue.id, reason: full.message });
+          continue;
+        }
       }
       // bw-yjdk.4: would starting it push a period past its reserve before it resets? Only a bead not yet started is
       // ever gated; a running bead is never read here (the loop above counts it and moves on).
@@ -271,6 +312,7 @@ export class WaitQueue {
       if (outcome.kind === 'started') {
         this.skips.delete(issue.id);
         dispatched.push(issue);
+        startedAsRunning.push({ ...issue, labels: [LABEL_RUNNING] });
         running++;
         startedThisPass++;
         if (spend !== undefined) {
@@ -281,6 +323,11 @@ export class WaitQueue {
     }
     if (gate && !asked) {
       gate.clearAsk();
+    }
+    // Only a pass that left beads waiting (or had none) is repeatable from its inputs; a start, a hold, an ask or an
+    // error depends on more than the digest covers (the launcher's fresh read, the clock, the capacity reading).
+    if (outcomes.every((o) => o.kind === 'still-queued')) {
+      this.lastDigest = digest;
     }
     for (const o of outcomes) {
       if (o.kind === 'still-queued') {

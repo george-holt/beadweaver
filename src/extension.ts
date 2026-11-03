@@ -1235,6 +1235,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const waitQueue = new WaitQueue({
     launcher: { startQueued: (id) => requireLauncher().startQueued(id) },
     maxSessions: () => prefs().cap,
+    // bw-nyne: a full pool is decided from the snapshot; the launcher re-reads bd only for a bead that can start.
+    pools: { sizes: () => prefs().pools ?? {}, setReason: (id, reason) => requireRealBackend().setMetadata(id, META_DISPATCH_WAIT_REASON, reason) },
     // bw-eptd.2: a session kept alive after its handoff (idle, or waiting on the human) still holds its slot.
     liveSessions: () => new Set(terminals.terminalSessions()),
     report: (m) => output.info(m),

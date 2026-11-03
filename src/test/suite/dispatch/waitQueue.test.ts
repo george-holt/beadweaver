@@ -123,10 +123,13 @@ suite('WaitQueue (bw-hjrn.3)', () => {
     // The holder's state is in the message, and changes each pass; the bead's own reason (pool:gpu) does not.
     for (const state of ['running', 'verifying', 'needs-merge']) {
       launcher.refuse['bw-a'] = { started: false, reason: 'pool', message: `pool "gpu" has no free unit (1/1 in use; held by bw-x (${state}))`, waitReason: 'pool:gpu' };
+      // The launcher stores the reason it refused with, so the next snapshot carries it (bw-nyne: an unchanged snapshot is not re-run).
+      beads[0].metadata = { ...beads[0].metadata, dispatch_wait_reason: 'pool:gpu' };
       await queue.process(beads);
     }
     assert.strictEqual(lines.length, 1, lines.join('\n'));
-    launcher.refuse['bw-a'] = { started: false, reason: 'cap', message: '1 of 1 sessions already running (beadweaver.lite.maxSessions)', waitReason: 'sessions' };
+    beads[0].metadata = { ...beads[0].metadata, dispatch_wait_reason: 'sessions' };
+    launcher.refuse['bw-a'] ={ started: false, reason: 'cap', message: '1 of 1 sessions already running (beadweaver.lite.maxSessions)', waitReason: 'sessions' };
     await queue.process(beads);
     assert.strictEqual(lines.length, 2, 'a changed own reason is reported again');
   });
@@ -420,5 +423,95 @@ suite('wait queue overlap preference (bw-yjdk.8)', () => {
     await queue.process(beads);
     assert.deepStrictEqual(launcher.started, ['bw-old']);
     assert.deepStrictEqual(reasons, []);
+  });
+});
+
+suite('wait queue decides still-waiting from the snapshot (bw-nyne)', () => {
+  /** A launcher that counts every call: each call stands for the two bd processes (show + list) the real one spawns. */
+  class CountingLauncher extends FakeLauncher {
+    calls = 0;
+    override async startQueued(id: string): Promise<StartQueuedResult> {
+      this.calls++;
+      return super.startQueued(id);
+    }
+  }
+  const pooled = (id: string, at: string, over: Partial<Issue> = {}) => queued(id, at, { labels: ['dispatch-queued', 'pool:gpu'], ...over });
+  const holder = () => bead('bw-h', { labels: ['dispatch-running', 'pool:gpu'] });
+  const poolDeps = (reasons: string[] = []) => ({ sizes: () => ({ gpu: 1 }), setReason: async (id: string, r: string) => void reasons.push(`${id}=${r}`) });
+
+  test('AC1: pool full, cap reached and blocked each leave the bead waiting with zero launcher (bd) calls', async () => {
+    const blocker = bead('bw-x', { status: 'open', labels: [] });
+    const blocked = queued('bw-b', '2026-01-01T00:00:00Z', { dependencies: [{ dependsOnId: 'bw-x', type: 'blocks' }] });
+    const pool = pooled('bw-p', '2026-01-02T00:00:00Z');
+    const beads = [blocker, holder(), blocked, pool];
+    const launcher = new CountingLauncher(beads);
+    const reasons: string[] = [];
+    const queue = new WaitQueue({ launcher, maxSessions: () => 5, pools: poolDeps(reasons) });
+    const outcomes = await queue.process(beads);
+    assert.deepStrictEqual(outcomes.map((o) => [o.kind, o.id]), [['still-queued', 'bw-p']]);
+    assert.deepStrictEqual(reasons, ['bw-p=pool:gpu'], 'the bead\'s own wait reason is written, as the launcher would');
+    const capped = new WaitQueue({ launcher, maxSessions: () => 1 });
+    assert.deepStrictEqual(await capped.process(beads), []);
+    assert.strictEqual(launcher.calls, 0);
+  });
+
+  test('AC2: a pass over the same inputs as the last does nothing and reports nothing; a changed input runs again', async () => {
+    const pool = pooled('bw-p', '2026-01-02T00:00:00Z');
+    const beads = [holder(), pool];
+    const launcher = new CountingLauncher(beads);
+    const lines: string[] = [];
+    const reasons: string[] = [];
+    const queue = new WaitQueue({ launcher, maxSessions: () => 5, report: (m) => lines.push(m), pools: poolDeps(reasons) });
+    await queue.process(beads);
+    assert.strictEqual(lines.length, 1);
+    pool.metadata = { ...pool.metadata, dispatch_wait_reason: 'pool:gpu' };
+    await queue.process(beads); // the stored reason changed: one more pass, which reports nothing new
+    reasons.length = 0;
+    const again = await queue.process([...beads, bead('bw-unrelated', { status: 'open', labels: [] })]);
+    assert.deepStrictEqual(again, [], 'an unrelated bead changes nothing the queue reads');
+    assert.deepStrictEqual(reasons, []);
+    assert.strictEqual(lines.length, 1);
+    // The holder merges: the pool frees, the digest differs, the bead is offered to the launcher.
+    const freed = await queue.process([bead('bw-h', { status: 'closed', labels: [] }), pool]);
+    assert.deepStrictEqual(freed, [{ kind: 'started', id: 'bw-p' }]);
+  });
+
+  test('AC3: the snapshot says free but the launcher\'s fresh read says full: asked once, not started', async () => {
+    const beads = [queued('bw-a', '2026-01-01T00:00:00Z')];
+    const launcher = new CountingLauncher(beads);
+    launcher.refuse['bw-a'] = { started: false, reason: 'cap', message: '1 of 1 sessions already running (beadweaver.lite.maxSessions)', waitReason: 'sessions' };
+    const queue = new WaitQueue({ launcher, maxSessions: () => 1, pools: poolDeps() });
+    const outcomes = await queue.process(beads);
+    assert.strictEqual(launcher.calls, 1);
+    assert.deepStrictEqual(launcher.started, []);
+    assert.strictEqual(outcomes[0].kind, 'still-queued');
+  });
+
+  test('an error or a start is never skipped as unchanged: the next pass over the same snapshot retries', async () => {
+    const beads = [queued('bw-a', '2026-01-01T00:00:00Z')];
+    const launcher = new CountingLauncher(beads);
+    launcher.throwFor.add('bw-a');
+    const queue = new WaitQueue({ launcher, maxSessions: () => 1 });
+    assert.strictEqual((await queue.process(beads))[0].kind, 'error');
+    launcher.throwFor.clear();
+    assert.deepStrictEqual(await queue.process(beads), [{ kind: 'started', id: 'bw-a' }]);
+  });
+});
+
+suite('wait queue bd spawns during a busy dispatch (bw-nyne AC4)', () => {
+  test('3 queued beads, pool full, 30 snapshot changes: before = 2 bd spawns x 3 beads x 30; after = 0', async () => {
+    const pooled = (id: string, at: string) => queued(id, at, { labels: ['dispatch-queued', 'pool:gpu'], metadata: { dispatch_wait_reason: 'pool:gpu', [META_SLING]: at } });
+    const beads = [bead('bw-h', { labels: ['dispatch-running', 'pool:gpu'] }), pooled('bw-a', '2026-01-01T00:00:00Z'), pooled('bw-b', '2026-01-02T00:00:00Z'), pooled('bw-c', '2026-01-03T00:00:00Z')];
+    let launcherCalls = 0;
+    const queue = new WaitQueue({
+      launcher: { startQueued: async () => (launcherCalls++, { started: false, reason: 'pool', message: 'full' } as StartQueuedResult) },
+      maxSessions: () => 5,
+      pools: { sizes: () => ({ gpu: 1 }), setReason: async () => undefined },
+    });
+    for (let n = 0; n < 30; n++) {
+      await queue.process([...beads, bead(`bw-noise-${n}`, { status: 'open', labels: [] })]);
+    }
+    const before = launcherCalls === 0 ? 2 * 3 * 30 : launcherCalls * 2;
+    assert.strictEqual(launcherCalls, 0, `after: 0 bd spawns over 30 snapshot changes (before the change: ${before})`);
   });
 });
