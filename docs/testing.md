@@ -1459,6 +1459,33 @@ Development Host from the worktree on `bw-demo`. `node scripts/dev-host.js [bead
 same from any terminal. Confirm which code loaded: the Extension Host log says
 `Loading development extension at …`. No debugger is attached in this mode.
 
+### A real-sized snapshot of the bead store: `bw-snapshot` (bw-yjxt)
+
+`bw-demo` is too small to reproduce cockpit lag (profiling: bw-dkuz, bw-tqzp). For real-sized data
+there is a **one-time copy** of Beadweaver's own bead store at **`~\source\bw-snapshot`**
+(sibling of `bw-demo`), **taken 2026-11-03**: 1,398 beads (`bd count` and `bd list --all --json`
+both 1,398 in the copy; the live store read 1,398 the same moment) and 20 memories, with their
+comments, labels, dependencies and event comments. It is not a sync or a backup and is never refreshed
+automatically; to refresh it, delete the folder and redo the steps below.
+
+- **How it was made (read-only on the live store).** `bd export --all -o <file>` in the main repo (a
+  logical read; the 1.7 GB `.beads/dolt` was not copied), then in a fresh `git init` folder:
+  `bd init --prefix bw --non-interactive` and `bd import <file>`. Run `bd init` from *inside* the new
+  folder (`cd` first): `bd -C <dir> init` finds the home-level `~/.beads` database and aborts.
+- **It cannot reach the real repo.** `git remote -v` prints nothing, `bd dolt remote list` prints
+  `No remotes configured.`, and `git config --get-regexp 'remote\..*'` exits 1 (no remote config). It is a
+  separate embedded Dolt store, so `bd` there never touches the live one. Do not add a remote.
+- **Opening a dev host on it.** `scripts/dev-host.js` and F5 are hardwired to `bw-demo`, so launch
+  directly: `code --extensionDevelopmentPath <checkout-or-worktree> ~\source\bw-snapshot`
+  (after `npm run compile` in that checkout). Confirm in the Extension Host log:
+  `Loading development extension at …`. Use a throwaway `--user-data-dir` for CPU-profile runs.
+- **What it does not contain.** No git history, no `bead/*` branches or bead worktrees, so every bead
+  that was merged or in flight shows no branch/worktree/diff; no session transcripts
+  (`~/.claude/projects/...`), so session, cost and transcript views are empty; no live sessions or
+  slot holders, so every bead's `dispatch-*` label and `dispatch_session` metadata is a stale copy of
+  the moment it was taken and the dispatcher/reconciler will see them as sessions that are gone. Do
+  not dispatch from it; it is for reading and profiling the views.
+
 ### Giving a fresh worktree a working `node_modules` (bw-eybk)
 
 A worktree made with `git worktree add` has no `node_modules`. A dispatched session's worktree is repaired
