@@ -261,6 +261,24 @@ test('a slot held by a dead pid is reclaimed', async () => {
   }
 });
 
+// bw-zphx: dead holders of the waiter's own project must not count toward its limit, or nobody ever gets a turn.
+test('every slot held by dead pids of the waiter\'s own project is reclaimed, not waited on forever', async () => {
+  const dir = tempDir();
+  try {
+    const project = 'p';
+    for (const i of [0, 1]) fs.writeFileSync(path.join(dir, `slot-${i}.lock`), JSON.stringify({ pid: deadPid(), token: `gone${i}`, at: new Date().toISOString(), class: 'session', project }));
+    const env = { BW_TEST_SLOT_DIR: dir, BEADWEAVER_HOME: homeWith(2, { p: 2 }) };
+    const s = await Promise.race([
+      acquire({ env, project, log: () => {}, pollMs: 20, reportMs: 100 }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('acquire() still waiting on dead holders')), 3000)),
+    ]);
+    assert.strictEqual(JSON.parse(fs.readFileSync(s.file, 'utf8')).pid, process.pid);
+    s.release();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // AC3: npm run test:integration takes a slot before running, so a second concurrent run waits.
 test('a second concurrent test:integration run waits for the slot the first holds', async () => {
   const dir = tempDir();

@@ -144,7 +144,9 @@ function holderEntries(dir, slots) {
   const entries = [];
   for (let i = 0; i < slots; i++) {
     const e = readEntry(path.join(dir, `slot-${i}.lock`));
-    if (e && typeof e.pid === 'number') entries.push(e);
+    // A dead holder holds nothing (bw-zphx): counting it let a project's killed runs fill its limit, so no waiter
+    // got a turn and tryTake never reached the lock to reclaim it. The dead lock itself is reclaimed by tryTake.
+    if (e && typeof e.pid === 'number' && isAlive(e.pid)) entries.push(e);
   }
   return entries;
 }
