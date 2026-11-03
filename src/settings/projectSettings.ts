@@ -45,6 +45,9 @@ export interface ProjectSettings {
   /** Whether the merge queue reruns the gate after rebasing (bw-unfy.1): `whenChanged` (the default) skips the rerun when
    * the rebased tree is the tree verify already passed; `always` reruns every time. Set only in this file. */
   queueRerun: QueueRerun;
+  /** How many of the machine's test slots (machine.json `testSlots`) this project's runs may hold at once (bw-unfy.6): a
+   * ceiling, not a reservation, and capped at the machine total. scripts/test-slot.js reads the same key. Set only in this file. */
+  testSlotLimit: number;
   /** The declared validations table (bw-djaj, docs/design/conventions.md "Validations"): name, commands, trigger. The
    * keys above are read as aliases into it (`resolveValidations`); an entry here of the same name replaces its alias. */
   validations: Validation[];
@@ -67,9 +70,10 @@ export type PostMergeFailure = 'revert' | 'fixForward';
 export type QueueRerun = 'always' | 'whenChanged';
 
 export const DEFAULT_INTERVAL_MINUTES = 30;
+export const DEFAULT_TEST_SLOT_LIMIT = 2;
 
 export function defaultProjectSettings(): ProjectSettings {
-  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert', queueRerun: 'whenChanged', validations: [], quietWindows: [] };
+  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert', queueRerun: 'whenChanged', testSlotLimit: DEFAULT_TEST_SLOT_LIMIT, validations: [], quietWindows: [] };
 }
 
 /** `BEADWEAVER_HOME`, else `~/.beadweaver`. A test passes its own fixture directory instead of calling this. */
@@ -153,6 +157,7 @@ export function readProjectSettings(home: string, name: string): ProjectSettings
     shadowTiers: shadowTiers(r.shadowTiers),
     onPostMergeFailure: r.onPostMergeFailure === 'fixForward' ? 'fixForward' : 'revert',
     queueRerun: r.queueRerun === 'always' ? 'always' : 'whenChanged',
+    testSlotLimit: positiveInt(r.testSlotLimit, DEFAULT_TEST_SLOT_LIMIT),
     validations: Array.isArray(r.validations) ? r.validations.flatMap((v) => parseValidation(v) ?? []) : [],
     quietWindows: stringArray(r.quietWindows),
     // Present only when recorded, so an unset repo reads exactly as the defaults do.

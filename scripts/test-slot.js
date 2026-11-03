@@ -3,13 +3,16 @@
 /**
  * Machine-wide test slots (bw-jbnb.7). Each `npm test` launches a full VS Code test instance and each
  * `npm run test:integration` a pool of mocha workers; several sessions running them at once were the likeliest
- * memory spike on 2026-10-20. A run takes one of BW_TEST_SLOTS (default 2) slots before it starts and waits,
- * first in, first served, while all are held.
+ * memory spike on 2026-10-20. A run takes one of the machine's slots (`~/.beadweaver/machine.json` `testSlots`,
+ * default 2) before it starts and waits while none is free for it.
  *
- * Slots are lock files in the git common dir (`<common>/bw-test-slots/slot-<n>.lock`), so every worktree of a
- * clone shares them. A lock holds `{ pid, token, at, cwd }`; one whose pid is gone is reclaimed, so a killed run
- * never holds a slot for good. Waiters queue as `wait-<ms>-<pid>.json` files; position is the waiter's rank among
- * live ones.
+ * Shared by every project on the machine (bw-unfy.6): slots are lock files in `~/.beadweaver/test-slots/slot-<n>.lock`,
+ * each naming its project (the main checkout's directory name, so every worktree of a clone is one project). A
+ * project's `testSlotLimit` (`~/.beadweaver/projects/<name>.json`, default 2) is a ceiling, not a reservation, and is
+ * capped at the machine total. A run starts only when its project holds fewer than its limit and a slot is free; a
+ * freed slot goes to the waiting project holding the fewest slots, a tie to the longest waiter. A lock holds
+ * `{ pid, token, at, cwd, class, project }`; one whose pid is gone is reclaimed, so a killed run never holds a slot
+ * for good. Waiters queue as `wait-<ms>-<pid>.json` files; position is the waiter's rank among live ones, oldest first.
  *
  * Waiting prints `waiting for a test slot (position k)` at once and every REPORT_MS (under 30 s), so a caller
  * watching output sees progress rather than a hang. A wait that may outlast a tool's own timeout belongs in the
@@ -17,11 +20,14 @@
  *
  *   node scripts/test-slot.js <command> [args...]   runs a command while holding a slot
  *
- * BW_TEST_SLOT_DIR overrides the directory (tests); BW_TEST_SLOT_POLL_MS the poll interval.
+ * BW_TEST_SLOT_DIR overrides the directory (tests, never the real one); BW_TEST_SLOT_PROJECT the project name;
+ * BW_TEST_SLOT_POLL_MS the poll interval; BEADWEAVER_HOME the home that holds machine.json and projects/.
+ * (src/settings/machineSettings.ts and projectSettings.ts read the same files for the extension.)
  */
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const os = require('node:os');
 const { execFileSync, spawnSync } = require('node:child_process');
 
 const DEFAULT_SLOTS = 2;
@@ -34,15 +40,45 @@ const UNREADABLE_GRACE_MS = 60_000;
 /** Contention log beside the locks (bw-unfy.5): a `grant` line per run, a `release` line when it lets go. scripts/metrics/slots.js reads it. */
 const WAITS_LOG = 'waits.jsonl';
 
-function slotCount(env = process.env) {
-  const n = Number(env.BW_TEST_SLOTS);
-  return Number.isInteger(n) && n >= 1 ? n : DEFAULT_SLOTS;
+function beadweaverHome(env = process.env) {
+  return env.BEADWEAVER_HOME ? env.BEADWEAVER_HOME : path.join(os.homedir(), '.beadweaver');
 }
 
-function slotDir({ env = process.env, cwd = process.cwd() } = {}) {
-  if (env.BW_TEST_SLOT_DIR) return env.BW_TEST_SLOT_DIR;
-  const common = execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  return path.join(path.resolve(cwd, common), 'bw-test-slots');
+function readJson(file) {
+  try {
+    const v = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return v !== null && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+
+const positiveInt = (v, fallback) => (Number.isInteger(v) && v >= 1 ? v : fallback);
+
+/** The machine's slot total: machine.json `testSlots`, default 2. */
+function slotCount(env = process.env) {
+  return positiveInt(readJson(path.join(beadweaverHome(env), 'machine.json')).testSlots, DEFAULT_SLOTS);
+}
+
+/** A project's ceiling: its `testSlotLimit` (default 2), never above the machine total. */
+function projectSlotLimit(env = process.env, project) {
+  const own = positiveInt(readJson(path.join(beadweaverHome(env), 'projects', `${project}.json`)).testSlotLimit, DEFAULT_SLOTS);
+  return Math.min(own, slotCount(env));
+}
+
+/** The project a run belongs to: the main checkout's directory name, the same from any of its worktrees. */
+function projectOf({ env = process.env, cwd = process.cwd() } = {}) {
+  if (env.BW_TEST_SLOT_PROJECT) return env.BW_TEST_SLOT_PROJECT;
+  try {
+    const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return path.basename(path.dirname(common));
+  } catch {
+    return path.basename(path.resolve(cwd));
+  }
+}
+
+function slotDir({ env = process.env } = {}) {
+  return env.BW_TEST_SLOT_DIR ? env.BW_TEST_SLOT_DIR : path.join(beadweaverHome(env), 'test-slots');
 }
 
 function isAlive(pid) {
@@ -137,6 +173,34 @@ function logRecord(dir, record) {
   }
 }
 
+/** Live wait entries, oldest first, as { name, project }; dead waiters' files are removed on the way. */
+function liveWaiters(dir, mine) {
+  const out = [];
+  for (const name of fs.readdirSync(dir).filter((n) => n.startsWith('wait-')).sort()) {
+    const file = path.join(dir, name);
+    if (name !== mine) {
+      removeIfStale(file);
+      if (!fs.existsSync(file)) continue;
+    }
+    out.push({ name, project: readEntry(file)?.project });
+  }
+  return out;
+}
+
+/**
+ * The waiter that may take the next free slot: among waiters whose project holds fewer than its limit, the one whose
+ * project holds the fewest slots, a tie to the longest waiter. `undefined` when every waiter's project is at its limit.
+ */
+function nextWaiter(waiters, held, limitOf) {
+  const heldBy = (p) => held.filter((e) => e.project === p).length;
+  let best;
+  for (const w of waiters) {
+    if (heldBy(w.project) >= limitOf(w.project)) continue;
+    if (!best || heldBy(w.project) < heldBy(best.project)) best = w;
+  }
+  return best;
+}
+
 /** 1-based rank of `mine` among the live wait files, oldest first; dead waiters' files are removed on the way. */
 function position(dir, mine) {
   const waiters = fs.readdirSync(dir).filter((n) => n.startsWith('wait-')).sort();
@@ -165,15 +229,17 @@ function removeQuietly(file) {
  * Waits for a free slot and takes it. Resolves `{ file, release }`; release() is idempotent, and the slot is
  * also released on process exit. A process killed outright leaves its lock behind, which the next run reclaims.
  */
-async function acquire({ env = process.env, cwd = process.cwd(), log = console.log, pollMs, reportMs = REPORT_MS } = {}) {
+async function acquire({ env = process.env, cwd = process.cwd(), project: project_, log = console.log, pollMs, reportMs = REPORT_MS } = {}) {
   const dir = slotDir({ env, cwd });
   const slots = slotCount(env);
+  const project = project_ ?? projectOf({ env, cwd });
+  const limit = projectSlotLimit(env, project);
   const poll = pollMs ?? (Number(env.BW_TEST_SLOT_POLL_MS) || POLL_MS);
   fs.mkdirSync(dir, { recursive: true });
   const token = crypto.randomUUID();
   const cls = runClass(env);
   const startedAt = Date.now();
-  const body = JSON.stringify({ pid: process.pid, token, at: new Date(startedAt).toISOString(), cwd, class: cls });
+  const body = JSON.stringify({ pid: process.pid, token, at: new Date(startedAt).toISOString(), cwd, class: cls, project });
   const behind = [];
   const waitName = `wait-${String(Date.now()).padStart(15, '0')}-${process.pid}-${token.slice(0, 8)}.json`;
   const waitFile = path.join(dir, waitName);
@@ -184,7 +250,8 @@ async function acquire({ env = process.env, cwd = process.cwd(), log = console.l
   try {
     for (;;) {
       const k = position(dir, waitName);
-      if (k === 1) {
+      const turn = nextWaiter(liveWaiters(dir, waitName), holderEntries(dir, slots), (p) => (p === project ? limit : projectSlotLimit(env, p)));
+      if (turn?.name === waitName) {
         const file = tryTake(dir, slots, body);
         if (file) {
           // bw-cbqz.3: a caller reading this run's output (the merge queue's verify) tells "never got a slot" from
@@ -193,7 +260,7 @@ async function acquire({ env = process.env, cwd = process.cwd(), log = console.l
           const grantedAt = Date.now();
           // Others still queued behind this run at grant: our own wait file is still there, so it is not counted.
           const depth = fs.readdirSync(dir).filter((n) => n.startsWith('wait-') && n !== waitName).length;
-          logRecord(dir, { kind: 'grant', token, at: new Date(grantedAt).toISOString(), pid: process.pid, class: cls, slots, waitMs: grantedAt - startedAt, depth, behind });
+          logRecord(dir, { kind: 'grant', token, project, at: new Date(grantedAt).toISOString(), pid: process.pid, class: cls, slots, waitMs: grantedAt - startedAt, depth, behind });
           return held(file, token, dir, cls, grantedAt);
         }
       }
@@ -203,7 +270,7 @@ async function acquire({ env = process.env, cwd = process.cwd(), log = console.l
       }
       if (Date.now() - lastReport >= reportMs) {
         lastReport = Date.now();
-        log(`waiting for a test slot (position ${k}) -- ${slots} slot(s), held by pid ${holders(dir, slots).join(', ') || '?'}; BW_TEST_SLOTS sets the count`);
+        log(`waiting for a test slot (position ${k}) -- ${slots} slot(s) on this machine, ${limit} for ${project}, held by pid ${holders(dir, slots).join(', ') || '?'}; machine.json testSlots and the project's testSlotLimit set them`);
       }
       await new Promise((r) => setTimeout(r, poll));
     }
@@ -248,4 +315,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { acquire, slotCount, slotDir, runClass, REPORT_MS, GOT_SLOT_MESSAGE, WAITS_LOG };
+module.exports = { acquire, slotCount, projectSlotLimit, projectOf, nextWaiter, slotDir, runClass, REPORT_MS, GOT_SLOT_MESSAGE, WAITS_LOG };

@@ -699,11 +699,15 @@ Limits, by design of the check:
 `npm test` (and every other entry through `out/test/runTest.js`: `test:all`, `test:coverage`) and `npm run test:integration` take a
 machine-wide **test slot** before running, from [scripts/test-slot.js](../scripts/test-slot.js), and release it when the run ends:
 
-- **Where:** lock files `slot-<n>.lock` in `bw-test-slots/` under the git common dir (`git rev-parse --git-common-dir`), so the main
-  checkout and every bead worktree share one set. Each holds the run's pid; a slot whose pid is gone (a killed run) is reclaimed by
-  the next one.
-- **How many:** `BW_TEST_SLOTS`, default 2. Set it in the environment of the run that waits, e.g. `BW_TEST_SLOTS=3 npm test`.
-- **Waiting:** with every slot held, the run queues (first in, first served) and prints
+- **Where (bw-unfy.6):** lock files `slot-<n>.lock` in `~/.beadweaver/test-slots/` (`BEADWEAVER_HOME` moves it), shared by **every
+  project on the machine**. Each holds the run's pid and its **project** (the main checkout's directory name, the same from any of
+  its worktrees); a slot whose pid is gone (a killed run) is reclaimed by the next one.
+- **How many:** `testSlots` in `~/.beadweaver/machine.json` (default 2) is the machine total; it replaces `BW_TEST_SLOTS`. A project's
+  `testSlotLimit` in `~/.beadweaver/projects/<name>.json` (default 2) is a **ceiling, not a reservation**, capped at the machine total
+  (the cockpit says "limited to N by this machine", `src/views/testSlotLimitView.ts`).
+- **Who goes next:** a run starts only when its project holds fewer slots than its limit and the machine has a free one. A freed slot
+  goes to the waiting project holding the fewest slots; a tie goes to the longest waiter.
+- **Waiting:** with no slot available to it, the run queues and prints
   `waiting for a test slot (position k) -- 2 slot(s), held by pid ...` at once and every 20 s, then starts on its own when a slot
   frees. The compile step of `npm test` (`pretest`) runs before the slot is taken; only the run itself queues.
 - **Long waits and tool timeouts:** a wait plus a full suite can outlast the Bash tool's 2-minute default (10-minute maximum). When
@@ -711,8 +715,8 @@ machine-wide **test slot** before running, from [scripts/test-slot.js](../script
   (`run_in_background`) and let its completion wake you, rather than retrying it in the foreground, where a timeout kills the run
   mid-wait and looks like a hang.
 - **Anything else under a slot:** `node scripts/test-slot.js <command> [args...]` runs a command while holding one.
-- Tests: `node --test scripts/test-slot.test.js` (`BW_TEST_SLOT_DIR` points them at a private directory, so they never queue behind
-  real runs; [scripts/run-integration.test.js](../scripts/run-integration.test.js) does the same).
+- Tests: `node --test scripts/test-slot.test.js` (`BW_TEST_SLOT_DIR` points them at a private directory and a temp
+  `BEADWEAVER_HOME` holds their machine.json, so they never queue behind real runs or touch the real `~/.beadweaver`; [scripts/run-integration.test.js](../scripts/run-integration.test.js) does the same).
 
 ### Why
 
@@ -740,7 +744,7 @@ window you are typing in, and never takes the keyboard.
   rights down a chain that owns a console; why was not pinned down, only that a console-less chain does not get them.
 - **Environment forwarding rule:** a WMI-created process gets the registry environment, not your terminal's. The
   wrapper writes the whole of its own `process.env` to the request file and the launched side runs the command with
-  exactly that, so `BW_TEST_TIER`, `BW_DEMO_SCREEN`, `BW_VSCODE_TEST_CACHE`, `BW_TEST_SLOTS`, npm's `PATH` (with
+  exactly that, so `BW_TEST_TIER`, `BW_DEMO_SCREEN`, `BW_VSCODE_TEST_CACHE`, `BEADWEAVER_HOME`, npm's `PATH` (with
   `node_modules/.bin`, which `c8` needs) and the rest all arrive. Anything new a run needs from your shell therefore needs
   no extra wiring; but a launch site that builds its own environment must pass it to the wrapper, not set it afterwards.
 - **What still behaves as before:** output streams to your terminal (stdout and stderr both arrive on stdout, via a log

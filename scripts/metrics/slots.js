@@ -3,7 +3,7 @@
 /**
  * Test-slot contention report (bw-unfy.5, epic bw-unfy). scripts/test-slot.js appends a `grant` line (class, wait
  * duration, queue depth at grant, the classes that held the slots while it waited) and a `release` line (hold
- * duration) per run to `<git common dir>/bw-test-slots/waits.jsonl`. This reads that log and answers: how often
+ * duration) per run to `~/.beadweaver/test-slots/waits.jsonl`. This reads that log and answers: how often
  * did a merge (queue-class run) wait behind background runs, for how long, and how busy were the slots. The
  * numbers set bw-unfy.7's wait bounds and say whether preemption is worth revisiting.
  *

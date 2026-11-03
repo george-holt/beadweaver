@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
-const { acquire, slotCount, slotDir, runClass, WAITS_LOG } = require('./test-slot.js');
+const { acquire, slotCount, projectSlotLimit, slotDir, projectOf, runClass, WAITS_LOG } = require('./test-slot.js');
 
 function readLog(dir) {
   return fs.readFileSync(path.join(dir, WAITS_LOG), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
@@ -14,6 +14,15 @@ function readLog(dir) {
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const RUN_INTEGRATION = path.join(__dirname, 'run-integration.js');
+
+/** A fixture ~/.beadweaver: machine.json with `testSlots`, and a projects/<name>.json per entry of `limits` (bw-unfy.6). */
+function homeWith(testSlots, limits = {}) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-slot-home-'));
+  if (testSlots !== undefined) fs.writeFileSync(path.join(home, 'machine.json'), JSON.stringify({ testSlots }));
+  fs.mkdirSync(path.join(home, 'projects'));
+  for (const [name, testSlotLimit] of Object.entries(limits)) fs.writeFileSync(path.join(home, 'projects', name + '.json'), JSON.stringify({ testSlotLimit }));
+  return home;
+}
 
 function tempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'bw-test-slot-'));
@@ -36,23 +45,117 @@ function waitFor(cond, ms, what) {
   });
 }
 
-test('the slot count comes from BW_TEST_SLOTS, default 2', () => {
-  assert.strictEqual(slotCount({}), 2);
-  assert.strictEqual(slotCount({ BW_TEST_SLOTS: '5' }), 5);
-  assert.strictEqual(slotCount({ BW_TEST_SLOTS: '0' }), 2);
-  assert.strictEqual(slotCount({ BW_TEST_SLOTS: 'many' }), 2);
+test('the machine total comes from machine.json testSlots, default 2', () => {
+  assert.strictEqual(slotCount({ BEADWEAVER_HOME: homeWith() }), 2, 'no machine.json');
+  assert.strictEqual(slotCount({ BEADWEAVER_HOME: homeWith(5) }), 5);
+  assert.strictEqual(slotCount({ BEADWEAVER_HOME: homeWith(0) }), 2);
+  assert.strictEqual(slotCount({ BEADWEAVER_HOME: homeWith('many') }), 2);
+  assert.strictEqual(slotCount({ BEADWEAVER_HOME: homeWith(5), BW_TEST_SLOTS: '9' }), 5, 'BW_TEST_SLOTS is gone');
 });
 
-test('the slot directory lives in the git common dir, so every worktree of a clone shares it', () => {
-  const common = spawnSync('git', ['rev-parse', '--git-common-dir'], { cwd: REPO_ROOT, encoding: 'utf8' }).stdout.trim();
-  assert.strictEqual(slotDir({ env: {}, cwd: REPO_ROOT }), path.join(path.resolve(REPO_ROOT, common), 'bw-test-slots'));
+test('a project limit is a ceiling: default 2, capped to the machine total', () => {
+  assert.strictEqual(projectSlotLimit({ BEADWEAVER_HOME: homeWith(4) }, 'p'), 2);
+  assert.strictEqual(projectSlotLimit({ BEADWEAVER_HOME: homeWith(4, { p: 1 }) }, 'p'), 1);
+  assert.strictEqual(projectSlotLimit({ BEADWEAVER_HOME: homeWith(2, { p: 3 }) }, 'p'), 2, 'capped by the machine');
+  assert.strictEqual(projectSlotLimit({ BEADWEAVER_HOME: homeWith(1) }, 'p'), 1, 'the default 2 is capped too');
+});
+
+test('the slot directory is ~/.beadweaver/test-slots, and the project is the main checkout name, from any worktree', () => {
+  const home = homeWith(2);
+  assert.strictEqual(slotDir({ env: { BEADWEAVER_HOME: home }, cwd: REPO_ROOT }), path.join(home, 'test-slots'));
   assert.strictEqual(slotDir({ env: { BW_TEST_SLOT_DIR: '/x/y' }, cwd: REPO_ROOT }), '/x/y');
+  const common = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: REPO_ROOT, encoding: 'utf8' }).stdout.trim();
+  assert.strictEqual(projectOf({ env: {}, cwd: REPO_ROOT }), path.basename(path.dirname(common)));
+  assert.strictEqual(projectOf({ env: { BW_TEST_SLOT_PROJECT: 'zed' }, cwd: REPO_ROOT }), 'zed');
+});
+
+// bw-unfy.6 AC1
+test('two projects limited to 1 on a 2-slot machine each hold one slot; a third run from either waits', async () => {
+  const dir = tempDir();
+  try {
+    const env = { BW_TEST_SLOT_DIR: dir, BEADWEAVER_HOME: homeWith(2, { a: 1, b: 1 }) };
+    const a1 = await acquire({ env, project: 'a', log: () => {} });
+    const b1 = await acquire({ env, project: 'b', log: () => {} });
+    assert.deepStrictEqual(fs.readdirSync(dir).filter((n) => n.endsWith('.lock')).map((n) => JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8')).project).sort(), ['a', 'b']);
+    const got = [];
+    const la = [];
+    const lb = [];
+    const a2 = acquire({ env, project: 'a', log: (m) => la.push(m), pollMs: 20, reportMs: 50 }).then((s) => { got.push('a'); return s; });
+    const b2 = acquire({ env, project: 'b', log: (m) => lb.push(m), pollMs: 20, reportMs: 50 }).then((s) => { got.push('b'); return s; });
+    await waitFor(() => la.length >= 2 && lb.length >= 2, 5000, 'both third runs to report waiting');
+    assert.deepStrictEqual(got, []);
+    a1.release();
+    const sa = await a2;
+    assert.deepStrictEqual(got, ['a'], 'a freed slot goes to the project that is under its limit');
+    sa.release();
+    b1.release();
+    (await b2).release();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function waiterOf(env, got) {
+  return (project) => {
+    const lines = [];
+    const p = acquire({ env, project, log: (m) => lines.push(m), pollMs: 20, reportMs: 50 }).then((s) => { got.push(project); return s; });
+    return { p, lines, ready: () => waitFor(() => lines.length >= 1, 5000, project + ' to wait') };
+  };
+}
+
+// bw-unfy.6 AC2
+test('with both projects waiting, the freed slot goes to the one holding fewer, even if it arrived later', async () => {
+  const dir = tempDir();
+  try {
+    const env = { BW_TEST_SLOT_DIR: dir, BEADWEAVER_HOME: homeWith(3, { a: 3, b: 3 }) };
+    const a1 = await acquire({ env, project: 'a', log: () => {} });
+    const a2 = await acquire({ env, project: 'a', log: () => {} });
+    const b1 = await acquire({ env, project: 'b', log: () => {} });
+    const got = [];
+    const waiter = waiterOf(env, got);
+    const wa = waiter('a'); // arrives first
+    await wa.ready();
+    const wb = waiter('b');
+    await wb.ready();
+    b1.release(); // a holds 2, b holds 0
+    const sb = await wb.p;
+    assert.deepStrictEqual(got, ['b']);
+    sb.release();
+    a1.release();
+    a2.release();
+    (await wa.p).release();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('with equal holdings, the freed slot goes to the longest waiter', async () => {
+  const dir = tempDir();
+  try {
+    const env = { BW_TEST_SLOT_DIR: dir, BEADWEAVER_HOME: homeWith(2, { c: 1, d: 1 }) };
+    const c1 = await acquire({ env, project: 'c', log: () => {} });
+    const d1 = await acquire({ env, project: 'd', log: () => {} });
+    const got = [];
+    const waiter = waiterOf(env, got);
+    const wb = waiter('b');
+    await wb.ready();
+    const wa = waiter('a');
+    await wa.ready();
+    c1.release(); // a and b both hold nothing
+    const sb = await wb.p;
+    assert.deepStrictEqual(got, ['b']);
+    sb.release();
+    d1.release();
+    (await wa.p).release();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('with every slot held, the next run waits, says so at least every 30 s, and gets the slot once one is released', async () => {
   const dir = tempDir();
   try {
-    const env = { BW_TEST_SLOT_DIR: dir, BW_TEST_SLOTS: '2' };
+    const env = { BW_TEST_SLOT_DIR: dir, BEADWEAVER_HOME: homeWith(2) };
     const a = await acquire({ env, log: () => {} });
     const b = await acquire({ env, log: () => {} });
     const lines = [];
@@ -78,7 +181,7 @@ test('with every slot held, the next run waits, says so at least every 30 s, and
 test('a second waiter reports position 2', async () => {
   const dir = tempDir();
   try {
-    const env = { BW_TEST_SLOT_DIR: dir, BW_TEST_SLOTS: '1' };
+    const env = { BW_TEST_SLOT_DIR: dir, BEADWEAVER_HOME: homeWith(1) };
     const held = await acquire({ env, log: () => {} });
     const first = [];
     const second = [];
@@ -99,7 +202,7 @@ test('a second waiter reports position 2', async () => {
 test('a wait records its duration, its class and the queue depth at grant; the release records the hold', async () => {
   const dir = tempDir();
   try {
-    const base = { BW_TEST_SLOT_DIR: dir, BW_TEST_SLOTS: '1' };
+    const base = { BW_TEST_SLOT_DIR: dir, BEADWEAVER_HOME: homeWith(1) };
     const bg = await acquire({ env: { ...base, BW_RUN_SOURCE: 'queue', BW_RUN_SCOPE: 'shadow' }, log: () => {} });
     const lines = [];
     const w1 = acquire({ env: { ...base, BW_RUN_SOURCE: 'queue' }, log: (m) => lines.push(m), pollMs: 20, reportMs: 50 });
@@ -148,7 +251,7 @@ test('a slot held by a dead pid is reclaimed', async () => {
   try {
     fs.writeFileSync(path.join(dir, 'slot-0.lock'), JSON.stringify({ pid: deadPid(), token: 'gone', at: new Date().toISOString() }));
     const lines = [];
-    const s = await acquire({ env: { BW_TEST_SLOT_DIR: dir, BW_TEST_SLOTS: '1' }, log: (m) => lines.push(m), pollMs: 20, reportMs: 100 });
+    const s = await acquire({ env: { BW_TEST_SLOT_DIR: dir, BEADWEAVER_HOME: homeWith(1) }, log: (m) => lines.push(m), pollMs: 20, reportMs: 100 });
     assert.strictEqual(s.file, path.join(dir, 'slot-0.lock'));
     assert.strictEqual(JSON.parse(fs.readFileSync(s.file, 'utf8')).pid, process.pid);
     assert.ok(!lines.some((l) => /waiting/.test(l)), lines.join('\n'));
@@ -168,7 +271,7 @@ test('a second concurrent test:integration run waits for the slot the first hold
     const env = {
       ...process.env,
       BW_TEST_SLOT_DIR: dir,
-      BW_TEST_SLOTS: '1',
+      BEADWEAVER_HOME: homeWith(1),
       BW_TEST_SLOT_POLL_MS: '50',
       BW_INTEGRATION_FILES: slow,
       BW_INTEGRATION_JOBS: '2',

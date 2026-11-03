@@ -59,7 +59,7 @@ async function main(): Promise<void> {
   const closedMessages: string[] = [];
   const keep = (m: string): number => closedMessages.push(m);
   const closedStatus = quarantine.settle({ tier, status: 0, cwd: extensionDevelopmentPath, log: { log: keep, warn: keep, error: keep } });
-  // Taken before the seal: it runs git, and reads BW_TEST_SLOTS from the real environment.
+  // Taken before the seal: it runs git, and reads machine.json and the project's settings from the real home.
   const slot = await testSlot.acquire({ cwd: extensionDevelopmentPath });
   // Snapshot the real machine before the environment is replaced (os.homedir() reads USERPROFILE).
   const before = testEnv.snapshotLeaks();

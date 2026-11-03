@@ -2,7 +2,14 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://beadweaver/schemas/machine-settings.schema.json",
   "title": "Beadweaver machine settings",
-  "description": "~/.beadweaver/machine.json: settings that belong to this machine, shared by every project on it. No setting is read from it yet; a bead that adds one adds it here too.",
+  "description": "~/.beadweaver/machine.json: settings that belong to this machine, shared by every project on it. A key set to an invalid value reads as its default. A bead that adds a setting adds it here too.",
   "type": "object",
-  "properties": {}
+  "properties": {
+    "testSlots": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 2,
+      "description": "How many test runs (npm test, test:integration, ...) the whole machine runs at once, across every project. Each project's testSlotLimit is a ceiling within this total."
+    }
+  }
 }

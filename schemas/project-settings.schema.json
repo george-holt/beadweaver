@@ -64,6 +64,12 @@
       "default": "whenChanged",
       "description": "Whether the merge queue reruns the gate after rebasing: whenChanged skips the rerun when the rebased tree is the tree verify already passed; always reruns every time."
     },
+    "testSlotLimit": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 2,
+      "description": "How many of this machine's test slots (machine.json testSlots) this project's test runs may hold at once. A ceiling, not a reservation: a run starts only when the project holds fewer than this and a slot is free. A value above the machine total is capped to it."
+    },
     "validations": {
       "type": "array",
       "description": "The declared validations table. An entry of the same name replaces the alias the older keys make.",
