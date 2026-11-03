@@ -1475,7 +1475,9 @@ automatically; to refresh it, delete the folder and redo the steps below.
 - **It cannot reach the real repo.** `git remote -v` prints nothing, `bd dolt remote list` prints
   `No remotes configured.`, and `git config --get-regexp 'remote\..*'` exits 1 (no remote config). It is a
   separate embedded Dolt store, so `bd` there never touches the live one. Do not add a remote.
-- **Opening a dev host on it.** `scripts/dev-host.js` and F5 are hardwired to `bw-demo`, so launch
+- **Opening a dev host on it.** From the main checkout, F5 with the **Run Extension on bw-snapshot
+  (real-sized store)** config (`.vscode/launch.json`, bw-ughn; the plain **Run Extension** still opens
+  `bw-demo`). `scripts/dev-host.js` is still hardwired to `bw-demo`, so for a worktree build launch
   directly: `code --extensionDevelopmentPath <checkout-or-worktree> ~\source\bw-snapshot`
   (after `npm run compile` in that checkout). Confirm in the Extension Host log:
   `Loading development extension at …`. Use a throwaway `--user-data-dir` for CPU-profile runs.

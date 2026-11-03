@@ -15,6 +15,19 @@
       "preLaunchTask": "npm: compile"
     },
     {
+      "name": "Run Extension on bw-snapshot (real-sized store)",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}",
+        "~\\source\\bw-snapshot"
+      ],
+      "outFiles": [
+        "${workspaceFolder}/dist/**/*.js"
+      ],
+      "preLaunchTask": "npm: compile"
+    },
+    {
       "name": "Run Extension from a bead worktree",
       "type": "node",
       "request": "launch",
