@@ -2099,6 +2099,53 @@ suite('MergeQueue batching (bw-vvke, B3)', () => {
     assert.strictEqual(runs, 1);
   });
 
+  test('bw-unfy.3 AC1: batch size 3 with three beads runs the gate once and lands all three, each with its own merged_commit', async () => {
+    const backend = beads(['bw-a', 'bw-b', 'bw-c']);
+    let runs = 0;
+    const inner = repo.runner;
+    repo.runner = (command, files, env) => {
+      runs += 1;
+      return inner(command, files, env);
+    };
+    const { queue, groups } = batchingQueue(backend, 3);
+
+    const out = await queue.process([...backend.all.values()]);
+
+    assert.deepStrictEqual(out.map((o) => o.kind), ['merged', 'merged', 'merged']);
+    assert.strictEqual(runs, 1, 'the gate command ran once');
+    assert.deepStrictEqual(groups, [['bw-a', 'bw-b', 'bw-c']]);
+    const commits = ['bw-a', 'bw-b', 'bw-c'].map((id) => String((backend.all.get(id) as Issue).metadata?.[META_MERGED_COMMIT]));
+    assert.ok(commits.every((c) => c !== '' && c !== 'undefined'), 'each has a merged_commit');
+    assert.strictEqual(new Set(commits).size, 3, 'each its own');
+  });
+
+  test('bw-unfy.3 AC4: main\'s tip tree equals the tree the batch tested, and the beads close', async () => {
+    const backend = beads(['bw-a', 'bw-b']);
+    const { queue } = batchingQueue(backend, 2);
+
+    const out = await queue.process([...backend.all.values()]);
+
+    assert.deepStrictEqual(out.map((o) => o.kind), ['merged', 'merged']);
+    const tip = String((backend.all.get('bw-b') as Issue).metadata?.[META_MERGED_COMMIT]);
+    assert.strictEqual(await repo.batchGit.landedTree(), await repo.batchGit.treeOf(tip), 'the last landed commit is the chain tip');
+  });
+
+  test('bw-unfy.3 AC4: a landed tree that is not the tested one parks every bead of the batch instead of closing it', async () => {
+    const backend = beads(['bw-a', 'bw-b']);
+    repo.landedTreeSkew = 'not-the-tested-tree';
+    const { queue } = batchingQueue(backend, 2);
+
+    const out = await queue.process([...backend.all.values()]);
+
+    assert.deepStrictEqual(out.map((o) => o.kind), ['stuck', 'stuck']);
+    for (const id of ['bw-a', 'bw-b']) {
+      const issue = backend.all.get(id) as Issue;
+      assert.notStrictEqual(issue.status, 'closed', `${id} not closed`);
+      assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
+      assert.match(String(issue.metadata?.[META_FAILURE_REASON]), /not verified as landed.*not-the-tested-tree/);
+    }
+  });
+
   test('AC2: a red batch bisects to the bad bead, which waits on the human; the rest merge', async () => {
     const ids = ['bw-a', 'bw-b', 'bw-c', 'bw-d'];
     const backend = beads(ids, 'bw-c');

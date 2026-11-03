@@ -80,6 +80,8 @@ export const batchGitScenarios: BatchScenario[] = [
       assert.strictEqual(w.mainFile('a.txt'), 'alpha');
       assert.strictEqual(w.mainFile('b.txt'), 'beta');
       assert.strictEqual(w.checkoutFile('b.txt'), 'beta', 'the main checkout followed');
+      assert.strictEqual(await w.batchGit.landedTree(), await w.batchGit.treeOf(r2.commit), 'main\'s tip tree is the chain tip\'s tree (bw-unfy.3)');
+      assert.notStrictEqual(await w.batchGit.treeOf(r1.commit), await w.batchGit.treeOf(r2.commit), 'trees differ between chain commits');
     },
   },
   {

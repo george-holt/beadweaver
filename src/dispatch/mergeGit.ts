@@ -732,5 +732,17 @@ export function gitBatchGit(repo: string, mainRef = 'main', tmpDir = os.tmpdir()
       }
       return { ok: true };
     },
+
+    async treeOf(commit) {
+      return must(repo, ['rev-parse', `${commit}^{tree}`]);
+    },
+
+    async landedTree() {
+      if (await hasOrigin()) {
+        await must(repo, ['fetch', 'origin', mainRef]);
+        return must(repo, ['rev-parse', 'FETCH_HEAD^{tree}']);
+      }
+      return must(repo, ['rev-parse', `${mainRef}^{tree}`]);
+    },
   };
 }

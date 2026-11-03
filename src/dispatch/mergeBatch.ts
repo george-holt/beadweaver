@@ -49,6 +49,10 @@ export interface BatchGit extends Pick<QueueGit, 'isOnMain' | 'removeWorktree' |
   stage(base: string): Promise<BatchStaging>;
   /** Pushes `tip` to origin's main (when there is an origin), then moves local main to it; a refused local fast-forward after the push is a warning. */
   landChain(tip: string): Promise<ChainLandResult>;
+  /** The tree of `commit` (bw-unfy.3): what the chain tip's tree is, to compare with `landedTree`. */
+  treeOf(commit: string): Promise<string>;
+  /** The tree of main's tip as it now stands after `landChain` (origin's, freshly fetched, when there is an origin). */
+  landedTree(): Promise<string>;
 }
 
 export interface BatchDeps {
@@ -253,6 +257,8 @@ export class MergeBatch {
         for (const { id } of landed) {
           outcomes.push(await this.stuck(byId.get(id) as Issue, `merge queue could not land the batch: ${land.reason}`));
         }
+      } else if (!(await this.landedTreeMatches(tip, outcomes, landed, byId))) {
+        // parked above: the tree that landed is not the tree the batch tested (bw-unfy.3, bw-fpmn extended to batches)
       } else {
         for (const { id, commit } of landed) {
           await backend.setMetadata(id, META_MERGED_COMMIT, commit);
@@ -265,6 +271,27 @@ export class MergeBatch {
     }
 
     return outcomes;
+  }
+
+  /** After a land: main's tip tree must equal the tested chain tip's tree; otherwise every bead of the batch is parked, none closed. */
+  private async landedTreeMatches(tip: string, outcomes: QueueOutcome[], landed: readonly { id: string }[], byId: ReadonlyMap<string, Issue>): Promise<boolean> {
+    const { git } = this.deps;
+    let detail: string | undefined;
+    try {
+      const [tested, onMain] = [await git.treeOf(tip), await git.landedTree()];
+      if (tested !== onMain) {
+        detail = `main's tip tree ${onMain} is not the tree the batch tested ${tested} (main moved after the check, or the chain landed differently)`;
+      }
+    } catch (e) {
+      detail = `could not compare the landed tree with the tested one: ${e instanceof Error ? e.message : String(e)}`;
+    }
+    if (detail === undefined) {
+      return true;
+    }
+    for (const { id } of landed) {
+      outcomes.push(await this.stuck(byId.get(id) as Issue, `the batch was not verified as landed: ${detail}`));
+    }
+    return false;
   }
 
   private async cleanup(issue: Issue): Promise<void> {

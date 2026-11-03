@@ -348,7 +348,14 @@ export class FakeRepo implements BatchContractWorld {
       this.main = tip;
       return { ok: true };
     },
+
+    treeOf: async (commit) => this.treeIdOf(this.files(commit)),
+
+    landedTree: async () => this.landedTreeSkew ?? this.treeIdOf(this.files(this.origin)),
   };
+
+  /** Makes `batchGit.landedTree` report this tree instead of origin's real one: main moved under the batch (bw-unfy.3). */
+  landedTreeSkew: string | undefined;
 
   // --- the merge queue's view of a bead's checkout ----------------------------------------------------------
 

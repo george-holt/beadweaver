@@ -2032,6 +2032,13 @@ command runs when any bead in that sub-batch touched its paths). It was built al
 `docs/drafts/test-placement/decision.md` (median queue wait over 30 min) was not met (baseline about 13 min), at
 the human's instruction; "after" is measured by setting the size above 1 and reading "wait at Ready to merge".
 
+**Landed-tree guard for batches (bw-unfy.3).** After `landChain`, `MergeBatch` compares main's tip tree
+(`BatchGit.landedTree`, origin's, freshly fetched) with the tree of the chain tip it tested (`BatchGit.treeOf`),
+bw-fpmn's single-bead guarantee extended to a batch. A mismatch (or a failure to compare) parks every bead of the
+batch at `dispatch-waiting` with `failure_reason` "the batch was not verified as landed: ..." and closes none. The
+checkSummary wording for a skipped rerun stays "rerun skipped (batch merge)": the per-bead cheap checks run with
+`skipRerun`, and the one batch run is the real gate.
+
 #### Merge queue: shadow runs after merge (bw-atnb)
 
 After a bead is closed, `MergeQueue.finish` passes the bead id and its squash commit to `afterMerge`, without
