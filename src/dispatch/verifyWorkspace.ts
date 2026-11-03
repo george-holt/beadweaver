@@ -9,6 +9,7 @@
  */
 
 import { execFile, spawn } from 'child_process';
+import { createHash } from 'crypto';
 import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
@@ -459,7 +460,15 @@ function tailOf(output: string, max = 2000): string {
  * docs/design/conventions.md "Merge queue: parking". `undefined` when the log is missing or unreadable, or
  * nothing in it names `commit` at all: a caller treats that as "no signal", never as "nothing failing".
  */
-async function readFailingTests(cwd: string, commit: string): Promise<string[] | undefined> {
+/**
+ * The `treeId` (kit/scripts/run-measure.js) of a run on `commit` with nothing uncommitted: sha256 of the commit, a NUL
+ * and an empty diff, 16 hex chars.
+ */
+export function cleanTreeId(commit: string): string {
+  return createHash('sha256').update(commit).update('\0').digest('hex').slice(0, 16);
+}
+
+export async function readFailingTests(cwd: string, commit: string): Promise<string[] | undefined> {
   let text: string;
   try {
     text = await fs.readFile(testLog.sharedLogFile(cwd), 'utf8');
@@ -479,6 +488,10 @@ async function readFailingTests(cwd: string, commit: string): Promise<string[] |
     }
     const r = raw as Record<string, unknown>;
     if (r.commit !== commit || typeof r.command !== 'string' || typeof r.at !== 'string' || !Array.isArray(r.failingTests)) {
+      continue;
+    }
+    // bw-eqwu: `commit` is only HEAD. A bead session's run on its dirty worktree at this commit is not the commit's own result.
+    if (typeof r.treeId === 'string' && r.treeId !== cleanTreeId(commit)) {
       continue;
     }
     const prior = latestByCommand.get(r.command);
