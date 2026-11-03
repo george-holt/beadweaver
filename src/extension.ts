@@ -431,7 +431,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       const exe = resolveClaudeExecutable();
       if (exe) {
         const probe = await new Promise<string>((resolve) => {
-          cp.execFile(exe, ['-p', 'Reply with OK', '--model', 'haiku'], { timeout: 60_000, windowsHide: true }, (_err, stdout, stderr) => resolve(`${stdout}\n${stderr}`));
+          try {
+            cp.execFile(exe, ['-p', 'Reply with OK', '--model', 'haiku'], { timeout: 60_000, windowsHide: true }, (_err, stdout, stderr) => resolve(`${stdout}\n${stderr}`));
+          } catch {
+            // Node 22 throws `spawn EINVAL` at once for a `.cmd` shim (the demos' scripted claude): no output, so no finding.
+            resolve('');
+          }
         });
         const f = signInFinding(probe);
         if (f) {

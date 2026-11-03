@@ -1,0 +1,15 @@
+{
+  "outcome": "done",
+  "summary": "npm run demo:walk-away seeds three planned epics in an isolated bw-demo, slings them with a scripted claude, and screenshots overlap, quota pause, waits and end state into docs/demos/bw-yjdk/ with a README. Full run: 5 passing. The infra scene is a marked substitute.",
+  "handoff": "Out-of-footprint change, approved by the human: src/extension.ts wraps the sign-in probe execFile in try/catch (Node 22 throws spawn EINVAL for a .cmd claude shim, which broke every demo launch including demo:review). Infra (bw-yjdk.3) cannot be staged: the verify timeout is 10 min and not configurable; the README shows the integration test (2 passing) as a marked substitute. Quota row reads 'week would run out' as staged (the week projection tripped, not the 5h window); README says so. I hand-edited that line and the infra evidence in the README after the run, so a regeneration will differ in those lines. A run takes about 16 min and a lot of memory. I ran npm run compile and the demo; not the full npm test / test:scripts.",
+  "tests_touched": [
+    { "test": "src/test/demo/walkAway.demo.ts", "reason": "New demo driver; exercised by npm run demo:walk-away (5 passing)." }
+  ],
+  "ac_evidence": [
+    {
+      "criterion": 1,
+      "met": true,
+      "evidence": "AC1: npm run demo:walk-away, 5 passing; wrote docs/demos/bw-yjdk/README.md and screenshots 01-overlap, 02-quota-ask, 03-waits, 04-end-state; the infra scene is a marked substitute with the reason. AC2 (human judgement): README read-back shows 3 epics slung, 6 beads merged to main (a1, b0, c1, c2, c3, c5), 4 (a2, b1, b2, c4) queued each with a wait reason, nothing in Failed/Stuck/Session lost, and b1 held for overlap on shared_feature.py with a1 instead of colliding. For the human at Merge: open docs/demos/bw-yjdk/README.md and the four screenshots, confirm each scene matches its caption and the infra substitute is marked, and judge AC2."
+    }
+  ]
+}

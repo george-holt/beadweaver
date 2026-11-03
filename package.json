@@ -1398,6 +1398,7 @@
     "demo:beads-ui": "npm run compile && npm run compile:tests && node scripts/demo/run-beads-ui-demo.js",
     "demo:bead-crud": "npm run compile && npm run compile:tests && node scripts/demo/run-bead-crud-demo.js",
     "demo:review": "npm run compile && npm run compile:tests && node scripts/demo/run-review-demo.js",
+    "demo:walk-away": "npm run compile && npm run compile:demo && node scripts/demo/run-walk-away-demo.js",
     "demo:keep-place": "npm run compile && npm run compile:tests && node scripts/demo/run-keep-place-demo.js",
     "demo:expensive-failures": "npm run compile && npm run compile:tests && node scripts/demo/run-expensive-failures-demo.js",
     "demo:revert": "npm run compile && npm run compile:tests && node scripts/demo/run-revert-demo.js",
