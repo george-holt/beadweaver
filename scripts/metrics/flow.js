@@ -81,14 +81,48 @@ function median(xs) {
 
 const isoWeek = frame.isoWeek;
 
+/** Bucket of a failed `handoff` check's verify reason (src/dispatch/verify.ts readHandoff/unfinished
+ * wording; the text itself is never printed). */
+function handoffCauseOf(reason) {
+  const t = String(reason || '');
+  if (t === '') return 'no reason recorded';
+  if (/from an earlier attempt/.test(t)) return 'stale handoff (earlier attempt)';
+  if (/session exited with status/.test(t)) return 'exited without handoff';
+  if (/metadata `outcome` is missing/.test(t)) return 'no handoff (no exit code)';
+  if (/session asked:/.test(t)) return 'question (needs-input)';
+  if (/needs-input but no question/.test(t)) return 'needs-input without question';
+  if (/outcome is blocked/.test(t)) return 'blocked';
+  if (/is not one of|is not a JSON array/.test(t)) return 'malformed handoff';
+  if (/outcome is /.test(t)) return 'other outcome';
+  return 'other';
+}
+
+const ESCALATION_CAUSES = new Set(['blocked', 'question (needs-input)', 'needs-input without question']);
+
+/** The rework bucket of one failed verify event (bw-sdkc), exactly one of: `no-reason` (the event
+ * carries no reason, so it cannot be classified), `escalation` (a handoff that stopped for the
+ * human: blocked, a session question, needs-input), `integration` (the rebase onto main
+ * conflicted), else `defect` (rerun, test-integrity, acceptance, a malformed/stale/missing handoff). */
+function reworkBucketOf(e) {
+  if (!e.reason) return 'no-reason';
+  const failed = e.failed || [];
+  if (failed.includes('handoff')) return ESCALATION_CAUSES.has(handoffCauseOf(e.reason)) ? 'escalation' : 'defect';
+  if (failed.includes('rebase')) return 'integration';
+  return 'defect';
+}
+
 /** Per-bead flow facts. `*Gap` is true when the bead landed (or, for WIP, is open) but lacks the
  * timestamp its metric needs -- the caller must surface that as a gap, not fold it in as zero. */
 function analyse(bead, texts) {
   const meta = bead.metadata || {};
   const landed = bead.status === 'closed' && !!bead.closed_at;
   const events = (texts || []).flatMap((t) => parseEvent(t) || []);
-  const verifyRetries = events.filter((e) => e.kind === 'verify' && e.passed === false).length;
+  const failedVerifies = events.filter((e) => e.kind === 'verify' && e.passed === false);
+  const verifyRetries = failedVerifies.length;
+  const reworkBuckets = { defect: 0, escalation: 0, integration: 0, 'no-reason': 0 };
+  for (const e of failedVerifies) reworkBuckets[reworkBucketOf(e)]++;
   return {
+    reworkBuckets,
     id: bead.id,
     status: bead.status,
     startedAt: bead.started_at || null,
@@ -124,7 +158,15 @@ function gapNote(n, text) {
 
 const REWORK_GAP = "reopens are not counted: bd records no reopen event or status history, so this is verify retries only, not a full rework count";
 
-/** The five per-close-week flow rows for one week's analysed beads. */
+/** The rework total split by cause (bw-sdkc); the four sum to the `flow.rework` total. */
+const REWORK_SPLIT = [
+  { key: 'defect', bucket: 'defect', label: 'defect retries', definition: 'failed verify attempts that were the work\'s fault: rerun (build/test), test-integrity or acceptance failures, a malformed, stale or missing handoff' },
+  { key: 'escalation', bucket: 'escalation', label: 'escalations', definition: 'failed verify attempts where the session stopped for the human by design: handoff blocked, a session question, needs-input -- not defects' },
+  { key: 'integration', bucket: 'integration', label: 'integration', definition: 'failed verify attempts where the rebase onto main conflicted because main moved -- not a defect in the bead' },
+  { key: 'no_reason', bucket: 'no-reason', label: 'no reason recorded', definition: 'failed verify attempts with no recorded reason (verify events gained one 2026-10-19): unclassifiable, neither defect nor escalation' },
+];
+
+/** The per-close-week flow rows for one week's analysed beads. */
 function weekRows(week, items) {
   const cycleSamples = items.map((i) => i.cycleHours).filter((n) => n !== null);
   const commitSamples = items.map((i) => i.claimToCommitHours).filter((n) => n !== null);
@@ -158,6 +200,12 @@ function weekRows(week, items) {
       definition: 'verify retries (failed verify attempts) over beads closed that week',
       gaps: [REWORK_GAP],
     },
+    ...REWORK_SPLIT.map((s) => ({
+      key: `flow.rework.${s.key}`, label: `rework: ${s.label}`, window: week, kind: 'count',
+      value: sum(items.map((i) => i.reworkBuckets[s.bucket])), n: items.length,
+      definition: s.definition,
+      gaps: s.gaps || [],
+    })),
     {
       key: 'flow.wait_ready', label: 'wait at Ready to merge', window: week, kind: 'duration',
       value: median(waitSamples), n: waitSamples.length,
@@ -359,4 +407,4 @@ function report(data) {
   return frame.renderFrame(flowFrameRows(data));
 }
 
-module.exports = { report, flowFrameRows, analyse, weeklyGroups, weekRows, wipRows, sessionRows, mergedNotDeployedRow, isDeployed, deployedCommits, gitIsAncestor, parseEvent, isoWeek, median };
+module.exports = { handoffCauseOf, reworkBucketOf, report, flowFrameRows, analyse, weeklyGroups, weekRows, wipRows, sessionRows, mergedNotDeployedRow, isDeployed, deployedCommits, gitIsAncestor, parseEvent, isoWeek, median };

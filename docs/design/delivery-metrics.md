@@ -90,7 +90,18 @@ week of their close:
 - **Rework** — verify retries (failed `verify` events) over beads closed that week. The agreed
   definition also counts reopens, but `bd` exposes no reopen event or status history, so every
   rework row carries that as a standing gap — this count is verify retries only, never presented
-  as a complete rework total.
+  as a complete rework total. The total is kept for continuity and split by cause into four
+  rows that sum to it (bw-sdkc; `reworkBucketOf` in `scripts/metrics/flow.js`), because a bare
+  total reads as "a third of beads fail verification" when most failures are not defects. Each
+  failed verify event lands in exactly one bucket:
+  - **defect retries** — the work's fault: a failed `rerun` (build/test), `test-integrity` or
+    `acceptance` check, or a malformed, stale or missing handoff.
+  - **escalations** — a handoff that stopped for the human by design (`/bead`'s "stop rather than
+    implement around a contradicted premise"): outcome blocked, a session question, needs-input.
+    Not defects.
+  - **integration** — the rebase onto main conflicted because main moved. Not a defect in the bead.
+  - **no reason recorded** — the event carries no `reason` (verify events gained one 2026-10-19),
+    so it cannot be classified; this takes precedence over every other bucket.
 - **Wait at Ready to merge** — median hours from handoff (`handoff_at` metadata) to close; the
   queue's own latency, separate from how long the agent took.
 

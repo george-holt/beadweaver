@@ -76,6 +76,49 @@ test('throughput counts every bead closed that week and pairs with rework, adjac
   assert.match(blocks[tIdx + 1], /^rework:/, 'rework renders directly beside throughput');
 });
 
+// --- bw-sdkc: rework split by cause. -------------------------------------------------------------
+
+test('reworkBucketOf puts each failed verify event in exactly one bucket by its failed checks and reason', () => {
+  const { reworkBucketOf } = require('./flow.js');
+  const e = (failed, reason) => ({ kind: 'verify', passed: false, failed, ...(reason === undefined ? {} : { reason }) });
+  // defect: rerun, test-integrity, acceptance, malformed or stale handoff, exited without a handoff
+  assert.equal(reworkBucketOf(e(['rerun'], 'rerun: tests failed')), 'defect');
+  assert.equal(reworkBucketOf(e(['test-integrity'], 'test-integrity: .only added')), 'defect');
+  assert.equal(reworkBucketOf(e(['acceptance'], 'acceptance: criterion 2 unmet')), 'defect');
+  assert.equal(reworkBucketOf(e(['handoff'], 'handoff: handoff is from an earlier attempt')), 'defect');
+  assert.equal(reworkBucketOf(e(['handoff'], 'handoff: outcome is not one of done')), 'defect');
+  assert.equal(reworkBucketOf(e(['handoff'], 'handoff: session exited with status 1')), 'defect');
+  // escalation: the designed stop-for-the-human path
+  assert.equal(reworkBucketOf(e(['handoff'], 'handoff: outcome is blocked: need a call')), 'escalation');
+  assert.equal(reworkBucketOf(e(['handoff'], 'handoff: session asked: which one?')), 'escalation');
+  assert.equal(reworkBucketOf(e(['handoff'], 'handoff: needs-input but no question')), 'escalation');
+  // integration: main moved under the bead
+  assert.equal(reworkBucketOf(e(['rebase'], 'rebase: rebase onto main conflicts in: a.ts')), 'integration');
+  // no reason recorded: unclassifiable, whatever checks failed
+  assert.equal(reworkBucketOf(e(['rerun'])), 'no-reason');
+  assert.equal(reworkBucketOf(e(['handoff'], '')), 'no-reason');
+});
+
+test('the rework row keeps the total and is followed by one row per bucket summing to it, each with its definition', () => {
+  const f = (at, failed, reason) => ev({ at, kind: 'verify', attempt: 1, passed: false, failed, ...(reason === undefined ? {} : { reason }) });
+  const rows = flowFrameRows({
+    beads: [bead('bw-aaaa', { started_at: '2026-10-01T08:00:00Z', closed_at: '2026-10-01T12:00:00Z' })],
+    comments: { 'bw-aaaa': [
+      f('2026-10-01T09:00:00Z', ['rerun'], 'rerun: x'),
+      f('2026-10-01T09:10:00Z', ['handoff'], 'handoff: outcome is blocked: y'),
+      f('2026-10-01T09:20:00Z', ['handoff'], 'handoff: session asked: z'),
+      f('2026-10-01T09:30:00Z', ['rebase'], 'rebase: conflicts'),
+      f('2026-10-01T09:40:00Z', ['rerun']),
+    ] },
+    weeks: [],
+  });
+  const week = '2026-W40';
+  assert.equal(rowFor(rows, 'flow.rework', week).value, 5, 'total kept for continuity');
+  const got = Object.fromEntries(['defect', 'escalation', 'integration', 'no_reason'].map((k) => [k, rowFor(rows, `flow.rework.${k}`, week)]));
+  assert.deepEqual(Object.values(got).map((r) => r.value), [1, 2, 1, 1]);
+  for (const r of Object.values(got)) assert.ok(r.definition.length > 20, `${r.key} carries its definition`);
+});
+
 test('a bead missing a timestamp a metric needs renders "no data" rather than a false zero when it is the only bead that week', () => {
   const rows = flowFrameRows({ beads: [bead('bw-zzzz', { closed_at: '2026-10-01T10:00:00Z' })], comments: {}, weeks: [] });
   const week = '2026-W40';

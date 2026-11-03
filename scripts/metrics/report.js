@@ -548,21 +548,7 @@ function renderBaseline(sections, { reproduceCmd, thresholds = {} }) {
   return out;
 }
 
-/** Bucket of a failed `handoff` check's verify reason (src/dispatch/verify.ts readHandoff/unfinished
- * wording; the text itself is never printed). */
-function handoffCauseOf(reason) {
-  const t = String(reason || '');
-  if (t === '') return 'no reason recorded';
-  if (/from an earlier attempt/.test(t)) return 'stale handoff (earlier attempt)';
-  if (/session exited with status/.test(t)) return 'exited without handoff';
-  if (/metadata `outcome` is missing/.test(t)) return 'no handoff (no exit code)';
-  if (/session asked:/.test(t)) return 'question (needs-input)';
-  if (/needs-input but no question/.test(t)) return 'needs-input without question';
-  if (/outcome is blocked/.test(t)) return 'blocked';
-  if (/is not one of|is not a JSON array/.test(t)) return 'malformed handoff';
-  if (/outcome is /.test(t)) return 'other outcome';
-  return 'other';
-}
+const { handoffCauseOf } = flow; // moved to flow.js (bw-sdkc), which classifies rework by it
 
 /** bw-jbnb.13: every failed `check` (default `handoff`) verify event of `week`'s landed dispatched
  * beads -- the same events summarise() counts under 'verify fails' -- grouped by cause. `since` (ISO)
