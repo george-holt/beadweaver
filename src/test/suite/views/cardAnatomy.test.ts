@@ -26,6 +26,14 @@ suite('cardAnatomy (bw-zwhb): the six card kinds, progress modes, meta line and 
     assert.strictEqual(cardKindOf({ state: 'closed', done: true }), 'done');
   });
 
+  test('bw-kvka: a queued bead waiting on its blockers is blocked; other queued beads stay running', () => {
+    assert.strictEqual(cardKindOf({ state: 'queued', queueWaitReason: 'blocked' }), 'blocked');
+    assert.strictEqual(cardKindOf({ state: 'queued', queueWaitReason: 'sessions' }), 'running');
+    assert.strictEqual(cardKindOf({ state: 'queued', queueWaitReason: 'pool:db' }), 'running');
+    assert.strictEqual(cardKindOf({ state: 'queued' }), 'running');
+    assert.strictEqual(cardKindOf({ state: 'in-session', queueWaitReason: 'blocked' }), 'running');
+  });
+
   test('AC4: a reported phase gives "step N of M"; no recognised phase gives "steps unknown"', () => {
     assert.deepStrictEqual(progressOf({ label: 'read-source' }), { mode: 'known', step: 2, total: 8 });
     assert.strictEqual(progressText(progressOf({ label: 'green: tests' })), 'step 6 of 8');

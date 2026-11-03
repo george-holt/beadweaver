@@ -731,7 +731,7 @@ export interface LanesView {
 export function laneCardOf(i: DispatchItem, marks: { onPath: boolean; onDownstream: boolean; selected: boolean }): LaneCard {
   const activity = cardActivity(i);
   const visible = visibleGroupOf(i);
-  const kind = cardKindOf({ state: i.state, ...(i.waitingReason !== undefined ? { waitingReason: i.waitingReason } : {}), stalled: stalledLive(i) });
+  const kind = cardKindOf({ state: i.state, ...(i.waitingReason !== undefined ? { waitingReason: i.waitingReason } : {}), stalled: stalledLive(i), ...(i.waitReason !== undefined ? { queueWaitReason: i.waitReason } : {}) });
   const elapsed = kind === 'running' ? (i.sessionAgeMs ?? i.queuedAgeMs) : kind === 'decision' ? i.touchedAgeMs : undefined;
   return {
     id: i.id,

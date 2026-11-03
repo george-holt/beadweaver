@@ -38,7 +38,7 @@ const BLOCKED_STATES: ReadonlySet<string> = new Set(['waiting', 'gated', 'deferr
  * The kind a card is. A bead waiting on a person -- `needs-input`, a merge to approve, or any session/failure that
  * reports a `waitingReason` -- is a decision, not a failure or a run.
  */
-export function cardKindOf(c: { state: string; done?: boolean; waitingReason?: string; stalled?: boolean }): CardKind {
+export function cardKindOf(c: { state: string; done?: boolean; waitingReason?: string; stalled?: boolean; queueWaitReason?: string }): CardKind {
   if (c.done || c.state === 'closed') {
     return 'done';
   }
@@ -47,6 +47,10 @@ export function cardKindOf(c: { state: string; done?: boolean; waitingReason?: s
   }
   if (FAILED_STATES.has(c.state) || (c.state === 'in-session' && c.stalled === true)) {
     return 'failed';
+  }
+  // A queued bead held back by its own blockers is waiting, not running (bw-kvka); other queue waits (slots, pools) are unchanged.
+  if (c.state === 'queued' && c.queueWaitReason === 'blocked') {
+    return 'blocked';
   }
   if (RUNNING_STATES.has(c.state)) {
     return 'running';
