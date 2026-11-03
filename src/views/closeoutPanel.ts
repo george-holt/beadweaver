@@ -9,6 +9,7 @@
 import * as crypto from 'crypto';
 import * as os from 'os';
 import * as vscode from 'vscode';
+import { PaintChannel } from '../metrics/paintTrace';
 import { CloseoutBundle } from '../closeout/evidence';
 import { CloseoutReasoning } from '../closeout/reason';
 import { createFollowUpBead, editEpicCriterion, OutcomesBackend, reparentChildren } from '../closeout/outcomes';
@@ -50,6 +51,11 @@ const reportWithVscode = (message: string): void =>
 export class CloseoutPanel {
   private static readonly open = new Map<string, CloseoutPanel>();
   readonly panel: vscode.WebviewPanel;
+  private paintChannel?: PaintChannel;
+  /** View-build and paint spans for this tab (bw-tqzp); created on first use, after the panel exists. */
+  private get paint(): PaintChannel {
+    return (this.paintChannel ??= new PaintChannel('closeout', this.panel));
+  }
   /** Settles when the latest gather has been rendered (tests and the demo wait on it). */
   rendered: Promise<void>;
   private renderSeq = 0;
@@ -80,7 +86,7 @@ export class CloseoutPanel {
     CloseoutPanel.open.set(epicId, this);
     this.panel.onDidDispose(() => CloseoutPanel.open.delete(epicId));
     this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
-    this.panel.webview.html = renderCloseoutMessage(`Gathering the close-out evidence for ${epicId}…`);
+    this.paint.setHtml(() => renderCloseoutMessage(`Gathering the close-out evidence for ${epicId}…`));
     this.rendered = this.render();
   }
 
@@ -119,7 +125,7 @@ export class CloseoutPanel {
     }
     if (seq === this.renderSeq && CloseoutPanel.open.get(this.epicId) === this) {
       this.fileRoot = root;
-      this.panel.webview.html = html;
+      this.paint.setHtml(() => html);
     }
   }
 

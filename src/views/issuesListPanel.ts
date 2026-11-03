@@ -1,5 +1,6 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
+import { PaintChannel } from '../metrics/paintTrace';
 import { Issue } from '../backend/types';
 import { FlagsOf, StateOf, renderIssuesList } from './issuesListHtml';
 import { messageFor } from './backendMessages';
@@ -10,6 +11,11 @@ export const ISSUES_LIST_VIEW_TYPE = 'beadweaver.issuesList';
 export class IssuesListPanel {
   static current: IssuesListPanel | undefined;
   readonly panel: vscode.WebviewPanel;
+  private paintChannel?: PaintChannel;
+  /** View-build and paint spans for this tab (bw-tqzp); created on first use, after the panel exists. */
+  private get paint(): PaintChannel {
+    return (this.paintChannel ??= new PaintChannel('issuesList', this.panel));
+  }
   private readonly listener: vscode.Disposable;
   private renderSeq = 0;
   /** The page last assigned, minus its per-render nonce and clock: an identical read must not reload the page (bw-mysd.5). */
@@ -23,7 +29,7 @@ export class IssuesListPanel {
     if (IssuesListPanel.current) {
       IssuesListPanel.current.panel.reveal();
       if (labels) {
-        void IssuesListPanel.current.panel.webview.postMessage({ type: 'setLabels', labels });
+        void IssuesListPanel.current.paint.post({ type: 'setLabels', labels });
       }
       return IssuesListPanel.current;
     }
@@ -69,7 +75,7 @@ export class IssuesListPanel {
         return;
       }
       this.shownContent = content;
-      this.panel.webview.html = renderIssuesList(state, crypto.randomBytes(16).toString('hex'), Date.now(), this.stateOf, labels, this.flagsOf);
+      this.paint.setHtml(() => renderIssuesList(state, crypto.randomBytes(16).toString('hex'), Date.now(), this.stateOf, labels, this.flagsOf));
     }
   }
 }

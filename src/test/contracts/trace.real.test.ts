@@ -6,6 +6,8 @@ import * as path from 'path';
 import { BdBackend, execBd } from '../../backend/bdBackend';
 import { DispatchStore } from '../../dispatch/store';
 import { configureTrace, TraceEvent } from '../../metrics/trace';
+import { PaintChannel } from '../../metrics/paintTrace';
+import { renderIssuesList } from '../../views/issuesListHtml';
 
 // Real bd: integration tier only (the unit tier selects *.fake.test.js from this folder; see suite/index.ts).
 const ENV = { BEADS_DOLT_SHARED_SERVER: 'false', BD_DOLT_SHARED_SERVER: 'false' };
@@ -48,6 +50,16 @@ suite('Trace: a real refresh over real bd (bw-dkuz)', function () {
         () => ({ rankMode: 'epic', cap: 3, gateLabels: [], staleAfterDays: 5 }),
       );
       await store.refresh('test: file watch');
+      // The view half (bw-tqzp): build the issues page from the same read through a channel over a host that
+      // never acks, standing in for a panel; no real webview paints in this tier, so its paint span ends unfinished.
+      const issues = await backend.list();
+      const host = {
+        webview: { html: '', postMessage: async () => true, onDidReceiveMessage: () => ({ dispose: () => undefined }) },
+        onDidDispose: () => ({ dispose: () => undefined }),
+      };
+      const channel = new PaintChannel('issuesList', host);
+      channel.setHtml(() => renderIssuesList({ kind: 'issues', issues }, 'nonce', Date.now()));
+      channel.dispose();
       configureTrace(undefined);
 
       const events = JSON.parse(`${fs.readFileSync(file, 'utf8').replace(/,\s*$/, '')}]`) as TraceEvent[];
@@ -60,6 +72,9 @@ suite('Trace: a real refresh over real bd (bw-dkuz)', function () {
       assert.ok(bdEnd && bdEnd.ts >= bdBegin[0].ts, 'the bd call ends after it begins');
       assert.ok(events.some((e) => e.name === 'deriveDispatch' && e.ph === 'X'), 'deriveDispatch is traced');
       assert.ok(events.some((e) => e.name === 'derivePlanning' && e.ph === 'X'), 'derivePlanning is traced');
+      assert.ok(events.some((e) => e.name === 'build issuesList' && e.cat === 'view' && e.ph === 'X'), 'the page build is traced');
+      const paintEnd = events.find((e) => e.cat === 'paint' && e.ph === 'e');
+      assert.strictEqual(paintEnd?.args?.unfinished, true, 'a paint that never acked is marked unfinished');
       if (process.env.BW_TRACE_KEEP) {
         fs.copyFileSync(file, process.env.BW_TRACE_KEEP);
       }

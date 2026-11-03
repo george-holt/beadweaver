@@ -11,6 +11,7 @@ import type { StateOf } from './issuesListHtml';
 import { messageFor } from './backendMessages';
 import { WhyDeps, WhyHost } from './whyHost';
 import type { TestRunRecord } from '../dispatch/model/timeline';
+import { PaintChannel } from '../metrics/paintTrace';
 
 export const BEAD_PANEL_VIEW_TYPE = 'beadweaver.bead';
 
@@ -44,6 +45,11 @@ const RENDER_ANSWER_TIMEOUT_MS = 3000;
 export class BeadPanel {
   private static readonly open = new Map<string, BeadPanel>();
   readonly panel: vscode.WebviewPanel;
+  private paintChannel?: PaintChannel;
+  /** View-build and paint spans for this tab (bw-tqzp); created on first use, after the panel exists. */
+  private get paint(): PaintChannel {
+    return (this.paintChannel ??= new PaintChannel('bead', this.panel));
+  }
   private readonly listener: vscode.Disposable;
   private readonly actions: IssueActions;
   private readonly why: WhyHost;
@@ -105,7 +111,7 @@ export class BeadPanel {
         const requestId = ++this.confirmSeq;
         const result = await new Promise<boolean>((resolve) => {
           this.pendingConfirms.set(requestId, resolve);
-          void this.panel.webview.postMessage({ type: 'confirm', requestId, message, actionLabel });
+          void this.paint.post({ type: 'confirm', requestId, message, actionLabel });
         });
         if (result) {
           this.confirmBatch = true;
@@ -178,7 +184,7 @@ export class BeadPanel {
     }
     if (this.editing && this.hasRenderedOnce) {
       // Unsaved edits are in the open form; never overwrite them silently. Save always re-reads fresh anyway.
-      void this.panel.webview.postMessage({ type: 'updated' });
+      void this.paint.post({ type: 'updated' });
       return;
     }
     if (opts.background && this.hasRenderedOnce && this.showingForm) {
@@ -189,7 +195,7 @@ export class BeadPanel {
       }, RENDER_ANSWER_TIMEOUT_MS);
       this.dropPendingRender();
       this.pendingRender = { seq, state, fields, timer };
-      void this.panel.webview.postMessage({ type: 'canRender', seq });
+      void this.paint.post({ type: 'canRender', seq });
       return;
     }
     this.show(state, fields);
@@ -202,7 +208,7 @@ export class BeadPanel {
     this.shownContent = this.contentOf(state);
     this.showingForm = state.kind !== 'message';
     this.panel.title = state.kind === 'bead' ? state.issue.id : this.mode.kind === 'edit' ? this.mode.id : 'New Bead';
-    this.panel.webview.html = renderBeadPanel(state, crypto.randomBytes(16).toString('hex'), this.stateOf, this.mentions);
+    this.paint.setHtml(() => renderBeadPanel(state, crypto.randomBytes(16).toString('hex'), this.stateOf, this.mentions));
   }
 
   /** The page `state` draws, minus its per-render nonce: equal content means an identical page, whatever part of the read changed. */
@@ -238,7 +244,7 @@ export class BeadPanel {
   }
 
   private post(message: unknown): void {
-    void this.panel.webview.postMessage(message);
+    void this.paint.post(message);
   }
 
   /** Public for tests: a webview cannot be driven from the extension host. */

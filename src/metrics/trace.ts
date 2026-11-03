@@ -109,6 +109,25 @@ export function traceAsync<T>(name: string, cat: string, args: TraceArgs | undef
   );
 }
 
+/**
+ * Opens an async span that the caller ends later (bw-tqzp: a webview paint ack closes it). Returns
+ * `undefined` while tracing is off, so callers hold nothing and do no work. `end` is idempotent.
+ */
+export function beginAsync(name: string, cat: string, args?: TraceArgs): ((extra?: TraceArgs) => void) | undefined {
+  if (!sink) {
+    return undefined;
+  }
+  const id = String(++nextId);
+  emit({ name, cat, ph: 'b', ts: nowUs(), tid: ASYNC_TID, id, args });
+  let ended = false;
+  return (extra) => {
+    if (!ended) {
+      ended = true;
+      emit({ name, cat, ph: 'e', ts: nowUs(), tid: ASYNC_TID, id, args: extra });
+    }
+  };
+}
+
 /** Wraps a synchronous function in a complete event. */
 export function traceSync<T>(name: string, cat: string, args: TraceArgs | undefined, fn: () => T): T {
   if (!sink) {

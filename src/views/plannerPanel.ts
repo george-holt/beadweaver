@@ -1,5 +1,6 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
+import { PaintChannel } from '../metrics/paintTrace';
 import { DispatchStore } from '../dispatch/store';
 import type { SlingProgressBroadcaster } from '../dispatch/slingProgress';
 import { DispatchView, HostMessage, buildDispatchView } from './dispatchPanelModel';
@@ -28,6 +29,11 @@ export interface PlannerPanelDeps {
 export class PlannerPanel {
   static current: PlannerPanel | undefined;
   readonly panel: vscode.WebviewPanel;
+  private paintChannel?: PaintChannel;
+  /** View-build and paint spans for this tab (bw-tqzp); created on first use, after the panel exists. */
+  private get paint(): PaintChannel {
+    return (this.paintChannel ??= new PaintChannel('planner', this.panel));
+  }
   /** What the page was last sent: messages from the page are checked against this, never trusted. */
   posted: HostMessage | undefined;
   private ready = false;
@@ -50,14 +56,14 @@ export class PlannerPanel {
       retainContextWhenHidden: true,
       localResourceRoots: [root],
     });
-    this.panel.webview.html = this.html(root);
+    this.paint.setHtml(() => this.html(root));
     this.subscription = deps.store.onDidChange(() => this.post());
     // Pending sling (bw-xuhh): the command layer's own phase text and the sling's terminal outcome, while the
     // page is open and listening -- sling only ever starts from a click in an already-rendered page, so there
     // is nothing to queue for a page that is not ready yet, unlike the Dispatch panel's graph nudges.
     this.slingSubscription = deps.slingProgress?.onEvent((e) => {
       if (this.ready) {
-        void this.panel.webview.postMessage(e.kind === 'progress' ? { type: 'slingProgress', id: e.id, phase: e.phase } : { type: 'slingDone', id: e.id, ok: e.ok, queued: e.queued, message: e.message });
+        void this.paint.post(e.kind === 'progress' ? { type: 'slingProgress', id: e.id, phase: e.phase } : { type: 'slingDone', id: e.id, ok: e.ok, queued: e.queued, message: e.message });
       }
     });
     this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
@@ -97,7 +103,7 @@ export class PlannerPanel {
     );
     if (message) {
       this.posted = message;
-      void this.panel.webview.postMessage(message);
+      void this.paint.post(message);
     }
   }
 

@@ -1,5 +1,6 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
+import { PaintChannel } from '../metrics/paintTrace';
 import { DispatchStore } from '../dispatch/store';
 import { StripHostMessage, buildStripView } from './dispatchStripModel';
 import { esc } from './html';
@@ -28,6 +29,8 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
   /** What the page was last sent. */
   posted: StripHostMessage | undefined;
   private view: vscode.WebviewView | undefined;
+  /** View-build and paint spans for the strip (bw-tqzp). */
+  private paint: PaintChannel | undefined;
   private ready = false;
   private readonly gate = new PostGate<StripHostMessage>();
   private readonly subscription: { dispose(): void };
@@ -43,9 +46,11 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
     this.view = view;
     this.ready = false;
     view.webview.options = { enableScripts: true, localResourceRoots: [root] };
-    view.webview.html = this.html(view.webview, root);
+    this.paint = new PaintChannel('dispatchStrip', view);
+    this.paint.setHtml(() => this.html(view.webview, root));
     view.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
     view.onDidDispose(() => {
+      this.paint = undefined;
       this.view = undefined;
       this.ready = false;
     });
@@ -79,7 +84,7 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
     );
     if (message) {
       this.posted = message;
-      void this.view.webview.postMessage(message);
+      void (this.paint ? this.paint.post(message) : this.view.webview.postMessage(message));
     }
   }
 

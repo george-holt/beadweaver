@@ -1,5 +1,6 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
+import { PaintChannel } from '../metrics/paintTrace';
 import { beadsTracked, modeWarning, recommendedMode, recordMode, repoMode, type RepoMode, type StoreLocation } from '../backend/stealth';
 import { projectName } from '../settings/projectSettings';
 import { renderSetup, type SetupModel } from './setupHtml';
@@ -54,6 +55,11 @@ export function applyChoice(deps: SetupDeps, message: unknown): { ok: boolean; m
 export class SetupPage {
   private static current: SetupPage | undefined;
   readonly panel: vscode.WebviewPanel;
+  private paintChannel?: PaintChannel;
+  /** View-build and paint spans for this tab (bw-tqzp); created on first use, after the panel exists. */
+  private get paint(): PaintChannel {
+    return (this.paintChannel ??= new PaintChannel('setup', this.panel));
+  }
 
   static show(deps: SetupDeps): SetupPage {
     if (SetupPage.current) {
@@ -67,7 +73,7 @@ export class SetupPage {
     this.panel = vscode.window.createWebviewPanel(SETUP_VIEW_TYPE, 'Set up Beadweaver', vscode.ViewColumn.Active, { enableScripts: true });
     this.panel.onDidDispose(() => (SetupPage.current = undefined));
     this.panel.webview.onDidReceiveMessage((m) => this.handleMessage(m));
-    this.panel.webview.html = renderSetup(setupModel(deps), crypto.randomBytes(16).toString('hex'));
+    this.paint.setHtml(() => renderSetup(setupModel(deps), crypto.randomBytes(16).toString('hex')));
   }
 
   /** Public for tests: a webview cannot be driven from the extension host. */
@@ -76,6 +82,6 @@ export class SetupPage {
       return;
     }
     const r = applyChoice(this.deps, message);
-    void this.panel.webview.postMessage({ type: 'status', message: r.message });
+    void this.paint.post({ type: 'status', message: r.message });
   }
 }

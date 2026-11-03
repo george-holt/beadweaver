@@ -1,5 +1,6 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
+import { PaintChannel } from '../metrics/paintTrace';
 import { DispatchStore } from '../dispatch/store';
 import type { SlingProgressBroadcaster } from '../dispatch/slingProgress';
 import type { AskSource } from './dispatchTrees';
@@ -53,6 +54,11 @@ export interface DispatchPanelDeps {
 export class DispatchPanel {
   static current: DispatchPanel | undefined;
   readonly panel: vscode.WebviewPanel;
+  private paintChannel?: PaintChannel;
+  /** View-build and paint spans for this tab (bw-tqzp); created on first use, after the panel exists. */
+  private get paint(): PaintChannel {
+    return (this.paintChannel ??= new PaintChannel('dispatch', this.panel));
+  }
   /** What the page was last sent: messages from the page are checked against this, never trusted. */
   posted: HostMessage | undefined;
   private ready = false;
@@ -134,7 +140,7 @@ export class DispatchPanel {
       light: vscode.Uri.joinPath(deps.extensionUri, 'resources', 'logo', 'beadweaver-16-color-light.svg'),
       dark: vscode.Uri.joinPath(deps.extensionUri, 'resources', 'logo', 'beadweaver-16-color-dark.svg'),
     };
-    this.panel.webview.html = this.html(root);
+    this.paint.setHtml(() => this.html(root));
     this.subscription = deps.store.onDidChange(() => this.post());
     this.unsubscribeAsks = deps.asks?.onDidChange(() => this.post());
     // Pending sling (bw-xuhh): the launcher's own phase text and the sling's terminal outcome, relayed as a
@@ -209,7 +215,7 @@ export class DispatchPanel {
     const nonce = ++this.probeNonce;
     return new Promise((resolve) => {
       this.probes.set(nonce, resolve);
-      void this.panel.webview.postMessage({ type: 'probeView', nonce, act } satisfies HostMessage);
+      void this.paint.post({ type: 'probeView', nonce, act } satisfies HostMessage);
     });
   }
 
@@ -225,7 +231,7 @@ export class DispatchPanel {
     const known = buildDispatchView(model, undefined, undefined);
     const saved = restoreDispatchState(this.deps.viewState.get(), { beadIds: known.ids, epicIds: known.epics.map((e) => e.id) });
     this.pageView = { tab: saved.tab, epicFilter: saved.epicFilter };
-    void this.panel.webview.postMessage({ type: 'restoreView', ...this.pageView } satisfies HostMessage);
+    void this.paint.post({ type: 'restoreView', ...this.pageView } satisfies HostMessage);
     // Each fires the store, which re-posts: `restored` is already set, so that post sends the model.
     if (this.deps.store.focusEpicId === undefined && saved.focusEpicId !== undefined) {
       this.deps.store.focusEpic(saved.focusEpicId);
@@ -257,7 +263,7 @@ export class DispatchPanel {
     } else if (message.type === 'message') {
       this.postedView = undefined;
     }
-    void this.panel.webview.postMessage(message);
+    void this.paint.post(message);
   }
 
   /** Public for tests: a webview cannot be driven from the extension host. */
@@ -289,7 +295,7 @@ export class DispatchPanel {
     if (m.type === 'reloadView') {
       // The error fallback's Reload view: a fresh page, which says ready and is sent the model again.
       this.ready = false;
-      this.panel.webview.html = this.html(this.root);
+      this.paint.setHtml(() => this.html(this.root));
       return;
     }
     if (m.type === 'viewState') {

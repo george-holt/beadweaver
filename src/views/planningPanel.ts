@@ -1,5 +1,6 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
+import { PaintChannel } from '../metrics/paintTrace';
 import { DispatchStore } from '../dispatch/store';
 import { esc } from './html';
 import { HostMessage, SortKey, buildGoalBackView, buildPlanningView } from './planningPanelModel';
@@ -27,6 +28,11 @@ export interface PlanningPanelDeps {
 export class PlanningPanel {
   static current: PlanningPanel | undefined;
   readonly panel: vscode.WebviewPanel;
+  private paintChannel?: PaintChannel;
+  /** View-build and paint spans for this tab (bw-tqzp); created on first use, after the panel exists. */
+  private get paint(): PaintChannel {
+    return (this.paintChannel ??= new PaintChannel('planning', this.panel));
+  }
   /** What the page was last sent: messages from the page are checked against this, never trusted. */
   posted: HostMessage | undefined;
   private ready = false;
@@ -56,7 +62,7 @@ export class PlanningPanel {
       retainContextWhenHidden: true,
       localResourceRoots: [root],
     });
-    this.panel.webview.html = this.html(root);
+    this.paint.setHtml(() => this.html(root));
     this.subscription = deps.store.onDidChange(() => this.post());
     this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
     this.panel.onDidDispose(() => {
@@ -100,7 +106,7 @@ export class PlanningPanel {
     );
     if (message) {
       this.posted = message;
-      void this.panel.webview.postMessage(message);
+      void this.paint.post(message);
     }
     this.save();
   }
@@ -117,7 +123,7 @@ export class PlanningPanel {
     this.sort = saved.sort;
     this.goalBackTarget = saved.goalBackTarget;
     this.boardFilter = { epic: saved.boardEpic ?? 'all', type: saved.boardType ?? 'all' };
-    void this.panel.webview.postMessage({ type: 'restoreView', tab: this.tab } satisfies HostMessage);
+    void this.paint.post({ type: 'restoreView', tab: this.tab } satisfies HostMessage);
   }
 
   private save(): void {

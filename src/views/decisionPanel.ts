@@ -10,6 +10,7 @@
 import * as crypto from 'crypto';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { PaintChannel } from '../metrics/paintTrace';
 import { Issue, IssueBackend } from '../backend/types';
 import { AcceptAndDeferResult, DecisionSendResult, MergeResult, RejectResult, SetAsideResult } from '../dispatch/actions';
 import { customerValueFor, isFailureWait, LABEL_NEEDS_MERGE, META_MERGED_COMMIT } from '../dispatch/conventions';
@@ -101,6 +102,11 @@ const NOT_DONE: Record<string, string> = {
 export class DecisionPanel {
   private static readonly open = new Map<string, DecisionPanel>();
   readonly panel: vscode.WebviewPanel;
+  private paintChannel?: PaintChannel;
+  /** View-build and paint spans for this tab (bw-tqzp); created on first use, after the panel exists. */
+  private get paint(): PaintChannel {
+    return (this.paintChannel ??= new PaintChannel('decision', this.panel));
+  }
   private readonly listener: vscode.Disposable;
   private renderSeq = 0;
   private readonly pendingActions: PendingActions;
@@ -225,7 +231,7 @@ export class DecisionPanel {
         return;
       }
       if (hasInput(this.pageState)) {
-        void this.panel.webview.postMessage({ type: 'changed' });
+        void this.paint.post({ type: 'changed' });
         return;
       }
     }
@@ -234,7 +240,7 @@ export class DecisionPanel {
       this.pageState = undefined;
     }
     this.panel.title = `${this.id} decision`;
-    this.panel.webview.html = renderDecisionPanel(state, customerValue, crypto.randomBytes(16).toString('hex'), this.pageState);
+    this.paint.setHtml(() => renderDecisionPanel(state, customerValue, crypto.randomBytes(16).toString('hex'), this.pageState));
   }
 
   /** Public for tests: a webview page cannot be driven from the extension host (same as `AskFormPanel`). */

@@ -6,6 +6,7 @@ import { createFollowUp, FollowUpBackend } from '../dispatch/followUp';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { renderAskForm, renderPermissionForm, renderScopeAsk } from './askFormHtml';
 import { MentionResolver, RESOLVE_NONE } from './beadMentions';
+import { PaintChannel } from '../metrics/paintTrace';
 import { ALLOW_SESSION, AskQuestion, PermissionAnswer, PermissionOffer, QuestionPick, answersFrom, prefixError } from './askPrompt';
 
 export const ASK_FORM_VIEW_TYPE = 'beadweaver.askForm';
@@ -36,7 +37,12 @@ export class AskFormPanel {
   readonly answered: Promise<unknown>;
   private resolve!: (value: unknown) => void;
   /** Public for tests: what the panel sends to the page. */
-  post: (message: unknown) => void = (m) => void this.panel.webview.postMessage(m);
+  post: (message: unknown) => void = (m) => void this.paint.post(m);
+  private paintChannel?: PaintChannel;
+  /** View-build and paint spans for this tab (bw-tqzp); created on first use, after the panel exists. */
+  private get paint(): PaintChannel {
+    return (this.paintChannel ??= new PaintChannel('askForm', this.panel));
+  }
 
   /**
    * One AskUserQuestion ask (bw-kahf), or, when `deps` is given and the ask is the single-question Scope shape
@@ -153,7 +159,7 @@ export class AskFormPanel {
       AskFormPanel.open.delete(keyOf(this.ask));
       this.resolve(undefined);
     });
-    this.panel.webview.html = render(crypto.randomBytes(16).toString('hex'));
+    this.paint.setHtml(() => render(crypto.randomBytes(16).toString('hex')));
   }
 
   /** Public for tests: a webview cannot be driven from the extension host. */

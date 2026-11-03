@@ -15,8 +15,21 @@ which measures delivery, not the extension's own runtime.
 | `git` | `run` in `mergeGit.ts` | async span `git <verb>` with `args`, `cwd` |
 | `verify` | `exec` in `verifyWorkspace.ts` | async span with `args`, `cwd` |
 | `state` | `DispatchStore` | complete events `deriveDispatch` and `derivePlanning` |
+| `view` | `PaintChannel.setHtml` ([src/metrics/paintTrace.ts](../../src/metrics/paintTrace.ts)), used by every panel that sets `webview.html` (bead, ask form, close-out, decision, dispatch, issues list, planner, planning, setup, dispatch strip) | complete event `build <panel>`: the HTML generation |
+| `paint` | `PaintChannel.setHtml` / `post` | async span `paint <panel>` from send to painted (below), with `panel`, `kind` (`html`/`post`), `messageType`, `paintId` |
 
-Not yet traced: `reconciler.ts`, `graph.ts`, `timeline.ts` and the webview paint (bw-tqzp, the next bead).
+*(built, bw-tqzp)* Not yet traced: `reconciler.ts`, `graph.ts` and `timeline.ts`.
+
+### Paint spans
+
+With tracing on, the host stamps each posted message with a `bwPaintId` (`<panel>#<n>`, unique per
+process) and injects a small script into each page it sets. The script waits two animation frames after
+a message carrying an id (or after the page's `load`) and answers `{type: 'bwPaintAck', id}`; the host
+closes the span with that id and no other, so the duration is a round trip on the **host's** clock (the
+webview's clock is never read). An ack that never comes (the page was replaced before it loaded, or the panel
+closed) ends the span with `unfinished: true` and a `why`, rather than dropping it. With tracing off the
+host stamps and injects nothing, and the page script only acks a message that carries an id, so the webview
+sends no acks. The ack is also posted to the page's own handler, which ignores unknown message types.
 
 Async spans (`ph: b/e`) each carry a unique `id`, so two `bd` calls running at once render as two
 overlapping bars, not as nesting. Synchronous spans are complete events on one thread.
@@ -56,6 +69,34 @@ and 29.8 ms without, so `cmd.exe` alone is about 13 ms. With `shell:false`, plai
 Limits of this number: it is an isolated microbenchmark of a trivial command, not a refresh trace.
 It says what a call costs before `bd` does any work; a refresh of N calls pays about N × 55 ms of it,
 and calls that overlap pay it in parallel. Whether to call `bd.exe` directly is a separate decision.
+
+## One annotated trace: where a refresh's time goes
+
+Captured on Windows 11 from `Trace: a real refresh over real bd` (a throwaway `git init` + `bd init`
+workspace with one bead, not `bw-demo`), then the issues page built from the same read. Times are
+`ts` / `dur` in the trace, in ms from when tracing was configured:
+
+```
+   0.1  b  refresh            trigger "test: file watch"          ─┐
+   0.7  b  bd list            (shell:true, Windows)                │ subprocess: 1748.9 ms
+1749.6  e  bd list                                                 ─┘
+1750.5  X  deriveDispatch     dur 3.06 ms                          ─┐ state: 4.3 ms
+1753.9  X  derivePlanning     dur 1.20 ms                          ─┘
+1755.7  e  refresh                                         refresh total 1755.5 ms
+2642.9  X  build issuesList   dur 0.57 ms                          view build: 0.6 ms
+2643.9  b  paint issuesList → 2644.3 e  (unfinished: no webview in this tier)
+```
+
+(The second `bd list`, 1755–2642 ms, is the test's own re-read for the page, not part of the refresh.)
+
+From it: of the 1755.5 ms refresh, **99.6 % (1748.9 ms) is waiting on the `bd` subprocess**, **0.25 %
+(4.3 ms) is state derivation** and the view build is **0.6 ms** (one bead; it grows with the page, not
+with `bd`). So on this machine a slow cockpit is a slow `bd`, not slow state code or HTML; the first
+`bd list` here also pays a cold embedded-store start, so a warm refresh will be shorter, but the order
+of the split holds. **The send-to-painted figure is not in this trace**: the integration tier has no
+webview, so its paint span ends `unfinished`. Read a real one by tracing a window (`beadweaver.trace.path`),
+refreshing the cockpit (a real Dispatch webview acking is covered by `dispatchPaint.test.ts`) and opening the file in Perfetto: each panel's `paint <panel>` bar sits after its
+`refresh` and `build <panel>`.
 
 ## Why
 
