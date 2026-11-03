@@ -45,7 +45,7 @@ import { TraceView, buildTraceView } from './rootCause';
  * hold a slot), and verifying is the refinery checkout's checks running after the session that
  * made the branch has already exited.
  */
-const HATCHED: readonly DispatchState[] = ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'queued', 'verifying', 'merging', 'cleanup-pending', 'parked'];
+const HATCHED: readonly DispatchState[] = ['session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'queued', 'verifying', 'merging', 'pr-open', 'cleanup-pending', 'parked'];
 const HELD: readonly DispatchState[] = ['in-session', ...HATCHED, 'outside'];
 
 /** The tile label for every state (§4.1 for the held ones): `STATE_PRESENTATION`'s word, the one
@@ -78,6 +78,7 @@ export const STATE_MEANING: Record<DispatchState, string> = {
   retrying: 'a check failed; the failure went back to its session',
   verifying: 'the session has ended; its checks are running before it can merge',
   merging: 'in the merge queue',
+  'pr-open': 'a pull request is open; it merges when GitHub merges it',
   'cleanup-pending': 'merged, but its worktree or branch is still there — needs you',
   parked: 'tests already fail on main; parked until main changes',
   deferred: 'deferred',
@@ -278,6 +279,8 @@ export interface BeadRow {
   ended?: true;
   /** A live stalled bead (`stalledLive`): its context menu offers Connect (bw-cmmw). Set only when true. */
   stalled?: true;
+  /** The pull request a `pr-open` bead waits on (bw-dfsv.7). */
+  prUrl?: string;
 }
 
 /** What the bead column can ask the host to do. */
@@ -303,6 +306,8 @@ export interface BeadColumn {
   title: string;
   state: DispatchState;
   stateLabel: string;
+  /** The pull request a `pr-open` bead waits on (bw-dfsv.7). */
+  prUrl?: string;
   issueType: string;
   epicId?: string;
   priority: number;
@@ -766,6 +771,7 @@ export function buildDispatchView(model: DispatchModel, selectedId: string | und
       held: i.onHold,
       ...(i.endedNoHandoff ? { ended: true as const } : {}),
       ...(stalledLive(i) ? { stalled: true as const } : {}),
+      ...(i.prUrl !== undefined ? { prUrl: i.prUrl } : {}),
       ...(i.session !== undefined ? { session: i.session } : {}),
       ...(i.terminal ? { terminal: true as const } : {}),
     }),
@@ -888,6 +894,7 @@ function column(item: DispatchItem | undefined, items: ReadonlyMap<string, Dispa
     title: item.title,
     state: item.state,
     stateLabel: stateLabelOf(item.state, item.onHold, item.waitingReason),
+    ...(item.prUrl !== undefined ? { prUrl: item.prUrl } : {}),
     issueType: item.issueType,
     epicId: item.epicId,
     priority: item.priority,
@@ -972,6 +979,8 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
       return 'The session has ended; its checks are running before it can merge';
     case 'merging':
       return 'In the merge queue';
+    case 'pr-open':
+      return i.prUrl ? `A pull request is open: ${i.prUrl}. The bead closes when it is merged.` : 'A pull request is open; the bead closes when it is merged';
     case 'cleanup-pending':
       return 'Merged, but its worktree or branch has not been removed';
     case 'parked':
@@ -1099,6 +1108,7 @@ export function actionsOf(i: DispatchItem): PanelAction[] {
       return i.endedNoHandoff || i.verifyOwed ? verbsOf(i) : [VERIFY_NOW];
     case 'verifying':
     case 'merging':
+    case 'pr-open':
       // Show Session (bw-eptd.7): the session stays alive through verify and the merge queue, so it can be talked to there too.
       return verbsOf(i);
     case 'outside':

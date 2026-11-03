@@ -11,6 +11,7 @@ import {
   LABEL_CLEANUP_PENDING,
   LABEL_MERGING,
   LABEL_PARKED,
+  LABEL_PR_OPEN,
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
@@ -146,13 +147,13 @@ export interface ReconcileFacts {
 }
 
 /** The dispatcher-owned labels whose state is `in_progress` (conventions.md Lifecycle). */
-const OWNED_LABELS = [LABEL_RUNNING, LABEL_RETRYING, LABEL_VERIFYING, LABEL_WAITING, LEGACY_LABEL_NEEDS_INPUT, LEGACY_LABEL_FAILED, LABEL_NEEDS_MERGE, LABEL_MERGING, LABEL_QUEUED, LEGACY_LABEL_SUBMITTED];
+const OWNED_LABELS = [LABEL_RUNNING, LABEL_RETRYING, LABEL_VERIFYING, LABEL_WAITING, LEGACY_LABEL_NEEDS_INPUT, LEGACY_LABEL_FAILED, LABEL_NEEDS_MERGE, LABEL_MERGING, LABEL_PR_OPEN, LABEL_QUEUED, LEGACY_LABEL_SUBMITTED];
 
 /**
  * The states whose next step belongs to someone else, never to a verify: the merge queue's (merging, parked), the
  * wait queue's (queued: no session yet), and a merged bead's cleanup. Every other dispatch-* label can be owed one.
  */
-const NOT_VERIFIABLE = [LABEL_MERGING, LABEL_PARKED, LABEL_QUEUED, LABEL_CLEANUP_PENDING];
+const NOT_VERIFIABLE = [LABEL_MERGING, LABEL_PR_OPEN, LABEL_PARKED, LABEL_QUEUED, LABEL_CLEANUP_PENDING];
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : v === undefined || v === null ? '' : String(v).trim());
 

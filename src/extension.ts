@@ -1435,6 +1435,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     events,
     // bw-qyfp: a bead the queue is landing is the queue's to close; read on each pass, after mergeQueue exists.
     { busy: () => mergeQueue.busy() },
+    // bw-dfsv.7: a Stealth bead whose pull request is open follows it to Merged (or Waiting on you when closed unmerged).
+    ghPrHost(() => beadsFolder()?.uri.fsPath ?? '.'),
   );
   // Shadow heavy-tier runs after merge (bw-atnb): the project file's shadowTiers (none by default) whose paths a merged
   // bead's squash touches, in a clean checkout of it, one merge at a time; never awaited by the queue. A real run, not

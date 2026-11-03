@@ -29,6 +29,7 @@ import {
   LABEL_MERGING,
   LABEL_NEEDS_MERGE,
   LABEL_PARKED,
+  LABEL_PR_OPEN,
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
@@ -46,6 +47,7 @@ import {
   META_MERGE_FIX_COUNT,
   META_MERGED_COMMIT,
   META_MERGED_UNVERIFIED,
+  META_PR_URL,
   META_RETRY_COUNT,
   META_SESSION_LOG,
   META_SESSION_ID,
@@ -228,6 +230,7 @@ export const STATES = [
   'retrying',
   'verifying',
   'merging',
+  'pr-open',
   'cleanup-pending',
   'parked',
   'deferred',
@@ -253,7 +256,7 @@ export const SESSION_STATES: readonly DispatchState[] = ['in-session', 'session-
 
 /** Held: someone or something owns the bead's work. */
 const HELD: ReadonlySet<DispatchState> = new Set([
-  'in-session', 'session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside', 'queued', 'retrying', 'verifying', 'merging', 'parked',
+  'in-session', 'session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside', 'queued', 'retrying', 'verifying', 'merging', 'pr-open', 'parked',
 ]);
 
 /**
@@ -294,6 +297,7 @@ const LABEL_STATE: Record<string, DispatchState> = {
   [LABEL_QUEUED]: 'queued',
   [LABEL_RETRYING]: 'retrying',
   [LABEL_MERGING]: 'merging',
+  [LABEL_PR_OPEN]: 'pr-open',
   [LEGACY_LABEL_SUBMITTED]: 'verifying',
   [LABEL_PARKED]: 'parked',
 };
@@ -325,6 +329,7 @@ const ATTENTION_GROUP: Record<DispatchState, { attention: Attention; group: Grou
   retrying: { attention: 'glance', group: 'system' },
   verifying: { attention: 'glance', group: 'system' },
   merging: { attention: 'glance', group: 'system' },
+  'pr-open': { attention: 'glance', group: 'system' },
   'cleanup-pending': { attention: 'act', group: 'you' },
   parked: { attention: 'glance', group: 'system' },
   deferred: { attention: 'ignore', group: 'blocked' },
@@ -475,6 +480,8 @@ export function activeNodeOf(
     case 'verifying':
       return 'verifying';
     case 'merging':
+    case 'pr-open':
+      // bw-dfsv.7: a PR open is the system's move too (GitHub merges it), so it sits in the Merging node.
       return 'merging';
     case 'awaiting-merge':
       return 'readyToMerge';
@@ -631,6 +638,7 @@ export const STATE_PRESENTATION: Record<DispatchState, { word: string; icon: str
   retrying: { word: 'Retrying', icon: 'refresh' },
   verifying: { word: 'Verifying', icon: 'beaker' },
   merging: { word: 'Merging', icon: 'git-merge' },
+  'pr-open': { word: 'PR open', icon: 'git-pull-request' },
   'cleanup-pending': { word: 'Cleanup pending', icon: 'trash', color: 'charts.yellow' },
   parked: { word: 'Parked - main is red', icon: 'circle-slash' },
   deferred: { word: 'Deferred', icon: 'circle-slash' },
@@ -885,6 +893,8 @@ export interface DispatchItem {
   billingMismatch?: BillingMismatch;
   /** `dispatch_wait_reason` (bw-hjrn.3): why a `queued` bead is still waiting (`sessions` today). Unset for any other state. */
   waitReason?: string;
+  /** The pull request a Stealth land opened (`pr_url`, bw-dfsv.7); set only for `pr-open`, for the views to show as a link. */
+  prUrl?: string;
   /** When this wait began, from `dispatch_sling` (bw-hjrn.3): the ISO time it was slung, i.e. queued. Unset for any other state, or with no usable sling record. */
   queuedAt?: string;
   /** `queued`, `queuedAt` set, and waiting longer than `waitAlertMinutes`: joins Needs you (bw-hjrn.3). Always false for any other state. */
@@ -1248,6 +1258,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       mergedUnverified,
       ...(billingMismatch !== undefined ? { billingMismatch } : {}),
       ...(waitReason !== undefined ? { waitReason } : {}),
+      ...(state === 'pr-open' && asText(i.metadata?.[META_PR_URL]) !== undefined ? { prUrl: asText(i.metadata?.[META_PR_URL]) } : {}),
       ...(queuedAt !== undefined ? { queuedAt } : {}),
       queueStale,
       ...(sessionAgeMs !== undefined ? { sessionAgeMs } : {}),
@@ -1356,7 +1367,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
 const cmp = (a: number, b: number): number => (a === b ? 0 : a < b ? -1 : 1);
 
 /** States in which the merge queue is verifying or merging the bead itself, so `merged_unverified` does not apply. */
-const QUEUE_OWNED: ReadonlySet<DispatchState> = new Set(['verifying', 'awaiting-merge', 'merging']);
+const QUEUE_OWNED: ReadonlySet<DispatchState> = new Set(['verifying', 'awaiting-merge', 'merging', 'pr-open']);
 
 /** The MergeWatch flagged this bead: its branch reached main but it was not `dispatch-needs-merge`, so verify never ran. */
 function hasMergedUnverified(i: Issue): boolean {

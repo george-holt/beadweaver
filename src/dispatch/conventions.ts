@@ -98,6 +98,13 @@ export const LABEL_CLEANUP_PENDING = 'dispatch-cleanup-pending';
  * the bead to `dispatch-merging` once `main` moves on from it.
  */
 export const LABEL_PARKED = 'dispatch-parked';
+/**
+ * PR open (bw-dfsv.7): a Stealth land opened a pull request (`META_PR_URL`) and the bead waits for GitHub to merge it.
+ * Between Ready to merge and Merged. Holds no session slot. The merge watcher polls the PR (`prLanding.ts`'s
+ * `PrHost.state`): MERGED closes the bead with `merged_commit` = the PR's merge commit, CLOSED unmerged moves it to
+ * Waiting on you naming the PR, OPEN leaves it here.
+ */
+export const LABEL_PR_OPEN = 'dispatch-pr-open';
 
 export const DISPATCH_LABELS = [
   LABEL_RUNNING,
@@ -109,6 +116,7 @@ export const DISPATCH_LABELS = [
   LABEL_MERGING,
   LABEL_CLEANUP_PENDING,
   LABEL_PARKED,
+  LABEL_PR_OPEN,
 ] as const;
 
 /** Any `dispatch-*` label, known or not: the dispatcher skips a bead carrying one. */

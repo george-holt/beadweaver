@@ -880,7 +880,7 @@
         },
         {
           "command": "beadweaver.verifyNowBead",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|parked|deferred|waiting|gated|ready)$/",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|pr-open|parked|deferred|waiting|gated|ready)$/",
           "group": "1_state@7"
         },
         {
@@ -895,12 +895,12 @@
         },
         {
           "command": "beadweaver.holdBead",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|parked|deferred|waiting|gated|ready)$/ && !beadHeld",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|pr-open|parked|deferred|waiting|gated|ready)$/ && !beadHeld",
           "group": "1_state@10"
         },
         {
           "command": "beadweaver.releaseHoldBead",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|parked|deferred|waiting|gated|ready)$/ && beadHeld",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|pr-open|parked|deferred|waiting|gated|ready)$/ && beadHeld",
           "group": "1_state@11"
         },
         {
@@ -1087,7 +1087,7 @@
         },
         {
           "command": "beadweaver.verifyNowBead",
-          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|parked|deferred|waiting|gated|ready);/",
+          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|pr-open|parked|deferred|waiting|gated|ready);/",
           "group": "1_state@7"
         },
         {
@@ -1102,12 +1102,12 @@
         },
         {
           "command": "beadweaver.holdBead",
-          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|parked|deferred|waiting|gated|ready);/ && viewItem =~ /;held=0;/",
+          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|pr-open|parked|deferred|waiting|gated|ready);/ && viewItem =~ /;held=0;/",
           "group": "1_state@10"
         },
         {
           "command": "beadweaver.releaseHoldBead",
-          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|parked|deferred|waiting|gated|ready);/ && viewItem =~ /;held=1;/",
+          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|pr-open|parked|deferred|waiting|gated|ready);/ && viewItem =~ /;held=1;/",
           "group": "1_state@11"
         },
         {

@@ -23,6 +23,7 @@ function shimHost(): ShimHost {
     creates: [],
     preflight: async () => ({ ok: true }),
     find: async (branch) => prs.get(branch),
+    state: async () => ({ state: 'OPEN' }),
     create: async (args) => {
       host.creates.push(args);
       if (host.failNextCreate === 'before') {
@@ -87,6 +88,7 @@ suite('stealth land', () => {
     assert.strictEqual(after.metadata?.[META_MERGED_COMMIT], undefined, 'nothing is merged until the PR is');
     assert.strictEqual(after.status, 'in_progress', 'not closed: the bead follows its PR');
     assert.ok(!(after.labels ?? []).includes('dispatch-merging'));
+    assert.deepStrictEqual((after.labels ?? []).filter((l) => l.startsWith('dispatch-')), ['dispatch-pr-open'], 'PR open, and only that dispatch label (bw-dfsv.7)');
   });
 
   test('opens PR: a second bead with the same title gets a different branch, and each bead its own PR', async () => {

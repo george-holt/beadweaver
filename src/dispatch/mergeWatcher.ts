@@ -7,7 +7,8 @@
 
 import { Issue, IssueBackend } from '../backend/types';
 import type { EventSink } from './events';
-import { isDispatchLabel, LABEL_MERGING, LABEL_NEEDS_MERGE, markCleanupPending, markWaiting, META_FAILURE_REASON, META_MERGED_COMMIT, META_MERGED_UNVERIFIED } from './conventions';
+import { isDispatchLabel, LABEL_MERGING, LABEL_NEEDS_MERGE, LABEL_PR_OPEN, markCleanupPending, markWaiting, META_FAILURE_REASON, META_MERGED_COMMIT, META_MERGED_UNVERIFIED, META_PR_URL } from './conventions';
+import type { PrHost } from './prLanding';
 
 export interface MergeGit {
   /**
@@ -42,8 +43,40 @@ function branchOf(issue: Issue): string {
   return typeof stamped === 'string' && stamped !== '' ? stamped : `bead/${issue.id}`;
 }
 
+/** The slice of the PR host the watcher follows a PR with (`PrHost.state`). */
+export type PrFollower = Pick<PrHost, 'state'>;
+
+/**
+ * One PR-open bead (bw-dfsv.7). OPEN: nothing. MERGED: close with `merged_commit` = the PR's merge commit and mark the
+ * worktree/branch cleanup, as after a queue merge. CLOSED unmerged: Waiting on you, naming the PR. A gh failure, or a
+ * MERGED answer with no merge commit, changes nothing (the next pass asks again).
+ */
+async function followPullRequest(issue: Issue, backend: MergeBackend, prs: PrFollower, events?: EventSink): Promise<MergeOutcome | undefined> {
+  const url = issue.metadata?.[META_PR_URL];
+  if (typeof url !== 'string' || url === '') {
+    return undefined;
+  }
+  const pr = await prs.state(url);
+  if (pr.state === 'MERGED' && pr.mergeCommit) {
+    await backend.setMetadata(issue.id, META_MERGED_COMMIT, pr.mergeCommit);
+    await backend.close(issue.id, `Merged to main in ${pr.mergeCommit} through pull request ${url}.`);
+    await backend.removeLabel(issue.id, LABEL_PR_OPEN);
+    await markCleanupPending(backend, issue.id, pr.mergeCommit, pr.mergeCommit);
+    await events?.record(issue.id, { kind: 'state', to: 'merged' });
+    return { kind: 'closed', id: issue.id, commit: pr.mergeCommit };
+  }
+  if (pr.state === 'CLOSED') {
+    const reason = `${issue.id}: pull request ${url} was closed without being merged. Reopen it on GitHub, or Retry to open a new one.`;
+    await backend.setMetadata(issue.id, META_FAILURE_REASON, reason);
+    await markWaiting(backend, issue.id, 'checks-failed', [LABEL_PR_OPEN]);
+    await events?.record(issue.id, { kind: 'state', to: 'failed', reason });
+    return { kind: 'stuck', id: issue.id, commit: '', reason };
+  }
+  return undefined;
+}
+
 /** @param held beads in a held state; those without a `dispatch-*` label are ignored */
-export async function watchMerges(held: readonly Issue[], backend: MergeBackend, git: MergeGit, events?: EventSink, queue?: MergeQueueOwner): Promise<MergeOutcome[]> {
+export async function watchMerges(held: readonly Issue[], backend: MergeBackend, git: MergeGit, events?: EventSink, queue?: MergeQueueOwner, prs?: PrFollower): Promise<MergeOutcome[]> {
   const outcomes: MergeOutcome[] = [];
   for (const issue of held) {
     const labels = issue.labels ?? [];
@@ -51,6 +84,14 @@ export async function watchMerges(held: readonly Issue[], backend: MergeBackend,
       continue;
     }
     try {
+      // bw-dfsv.7: a Stealth bead whose PR is open follows the PR, not its branch (the PR landed a squash under another name).
+      if (labels.includes(LABEL_PR_OPEN)) {
+        const followed = prs ? await followPullRequest(issue, backend, prs, events) : undefined;
+        if (followed) {
+          outcomes.push(followed);
+        }
+        continue;
+      }
       // The queue landed it (merged_commit on main) but did not get to close the bead: finish the close.
       // Guarded on LABEL_MERGING so a close failure below (which swaps it for dispatch-waiting) is not retried
       // forever on every later pass (bw-tugd).
@@ -152,6 +193,8 @@ export class MergeWatch {
     private readonly events?: EventSink,
     /** The merge queue (bw-qyfp): a queue-landed bead is left to the queue while it runs a pass. */
     private readonly queue?: MergeQueueOwner,
+    /** bw-dfsv.7: follows PR-open beads' pull requests; absent where nothing lands by PR. */
+    private readonly prs?: PrFollower,
   ) {}
 
   /**
@@ -210,7 +253,7 @@ export class MergeWatch {
       return;
     }
     const held = issues.filter((i) => i.status !== 'closed');
-    const outcomes = await watchMerges(held, backend, this.git, this.events, this.queue);
+    const outcomes = await watchMerges(held, backend, this.git, this.events, this.queue, this.prs);
     const stillFailing = new Map<string, string>();
     for (const o of outcomes) {
       if (o.kind === 'flagged') {

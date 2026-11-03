@@ -195,8 +195,8 @@ After the same re-check it:
 3. **Pushes** only that branch: the bead branch squashed onto freshly fetched origin main in a temporary worktree
    (`pushPrBranch`, `mergeGit.ts`). Main is never pushed or moved. The commit subject is the bead title with every bead id
    stripped (`stripBeadIds`); the PR body is the handoff summary plus each acceptance criterion with its evidence, ids stripped.
-4. **Opens** the PR with `gh pr create` and records `pr_url`. The queue's outcome is `pr-opened`; the bead keeps its branch
-   and is not closed (following the PR to Merged is bw-dfsv.7).
+4. **Opens** the PR with `gh pr create` and records `pr_url`, then swaps `dispatch-merging` for `dispatch-pr-open` in one
+   write. The queue's outcome is `pr-opened`; the bead keeps its branch and is not closed ([bw-dfsv.7](#following-the-pull-request-bw-dfsv7)).
 
 **Retry.** The old self-heal looked for a commit on main by subject, which no longer carries the id. Here `pr_branch` is the
 key: a retry asks the host for a PR on that branch (`PrHost.find`) and uses it; if none exists but the branch is on origin it
@@ -204,6 +204,25 @@ opens the missing PR for the branch as pushed (no re-squash); only with neither 
 interrupted at any point therefore opens at most one PR.
 
 **Batches.** A Stealth repo's beads are never batched (`pass`): one PR each.
+
+## Following the pull request (bw-dfsv.7)
+
+A bead in **PR open** (`dispatch-pr-open`, [conventions.md](conventions.md) lifecycle table) follows its PR, not its branch:
+the squash on the PR's branch has a different sha and name from the bead branch, so the merge watcher's branch-reached-main
+check can never see it. Each watcher pass (snapshot change or the safety poll) asks `PrHost.state(pr_url)`
+(`gh pr view <url> --json state,mergeCommit`, `src/dispatch/prLanding.ts`):
+
+| GitHub says | The bead |
+|---|---|
+| `MERGED` with a merge commit | closes with `merged_commit` = that commit; `dispatch-cleanup-pending` is added so the reconciler's R3 removes the worktree and local branches, as after a queue merge |
+| `CLOSED`, not merged | Waiting on you (`checks-failed`) with `failure_reason` naming the PR URL |
+| `OPEN`, or `gh` fails, or `MERGED` without a merge commit | unchanged; the next pass asks again (a `gh` failure is reported once as a merge-check error) |
+
+The sidebar row and the Dispatch panel (row and bead column) show *PR open* and the PR URL. PR open sits in the Active Beads
+**Merging** node: it is the system's move, not the human's.
+
+**Residual.** Merge on a bead whose PR was closed reuses the recorded `pr_url` (and `PrHost.find` uses `--state all`), so it
+returns to PR open and then to Waiting on you again; reopen the PR on GitHub, or Set aside the bead.
 
 The `gh` calls sit behind `PrHost`; tests shim it. Table rows 10 and 11 above are done by this bead for the queue's own path;
 `mergeBatch.ts` is not reachable in Stealth because of the one-at-a-time rule.

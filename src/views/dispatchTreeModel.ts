@@ -161,7 +161,7 @@ function beadNode(i: DispatchItem, pending?: PendingView): BeadNode {
   return {
     id: i.id,
     label: `${i.id} ${i.title}`,
-    description: `${word}${manualNote}${i.stale ? ' · stale' : ''}${badge}`,
+    description: `${word}${manualNote}${i.stale ? ' · stale' : ''}${badge}${i.prUrl ? ` · ${i.prUrl}` : ''}`,
     tooltip: tooltip(i),
     contextValue: stateContextValue(i),
     icon,
@@ -627,7 +627,8 @@ export function dependencyNodes(model: DispatchModel, beadId: string): Dependenc
 /** A row's tooltip; its last line (bw-eptd.11) is what Verify now would do, the same words its notification uses. */
 function tooltip(i: DispatchItem): string {
   const verify = i.verifyNowHint ? `\n${i.verifyNowHint}` : '';
-  return `${i.id}: ${i.title}\nP${i.priority}${i.effectivePriority < i.priority ? ` (effective P${i.effectivePriority})` : ''} · ${i.issueType} · unblocks ${i.unblockCount}${verify}`;
+  const pr = i.prUrl ? `\nPull request: ${i.prUrl}` : '';
+  return `${i.id}: ${i.title}\nP${i.priority}${i.effectivePriority < i.priority ? ` (effective P${i.effectivePriority})` : ''} · ${i.issueType} · unblocks ${i.unblockCount}${pr}${verify}`;
 }
 
 export type CandidateKind = 'sling' | 'startSession' | 'stop' | 'relaunch' | 'verifyNow' | 'setAside' | 'merge' | 'review' | 'viewDecision' | 'viewOutput' | 'diff' | 'show' | 'confirmAlreadyMerged' | 'confirmMergedUnverified' | 'hold' | 'releaseHold' | 'showSession' | 'hideSession';

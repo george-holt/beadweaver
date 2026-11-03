@@ -17,6 +17,14 @@ export interface PrHost {
   find(branch: string): Promise<string | undefined>;
   /** Opens a PR from `branch` into `base`; resolves with its URL. */
   create(args: { branch: string; base: string; title: string; body: string }): Promise<string>;
+  /** The PR's state (`gh pr view --json state,mergeCommit`); `mergeCommit` is the merge commit's sha once MERGED. Throws when gh cannot say. */
+  state(url: string): Promise<PrState>;
+}
+
+/** What GitHub says about a pull request (bw-dfsv.7). */
+export interface PrState {
+  state: 'OPEN' | 'MERGED' | 'CLOSED';
+  mergeCommit?: string;
 }
 
 /** Runs a command and resolves with its exit code and output; `code` is -1 when it could not be spawned. */
@@ -79,7 +87,28 @@ export function ghPrHost(cwd: () => string, run: CommandRun = runCommand): PrHos
       }
       return url;
     },
+    async state(url) {
+      const r = await gh(['pr', 'view', url, '--json', 'state,mergeCommit']);
+      if (r.code !== 0) {
+        throw new Error(`gh pr view failed: ${r.stderr || `exit ${r.code}`}`);
+      }
+      try {
+        return parsePrState(r.stdout);
+      } catch {
+        throw new Error(`gh pr view printed something that is not a PR state: ${r.stdout.slice(0, 200)}`);
+      }
+    },
   };
+}
+
+/** `gh pr view --json state,mergeCommit` output: `{"state":"MERGED","mergeCommit":{"oid":"<sha>"}}` (mergeCommit is null until merged). Throws on anything else. */
+export function parsePrState(stdout: string): PrState {
+  const v = JSON.parse(stdout) as { state?: unknown; mergeCommit?: { oid?: unknown } | null };
+  if (v.state !== 'OPEN' && v.state !== 'MERGED' && v.state !== 'CLOSED') {
+    throw new Error('unknown state');
+  }
+  const oid = v.mergeCommit?.oid;
+  return { state: v.state, ...(typeof oid === 'string' && oid !== '' ? { mergeCommit: oid } : {}) };
 }
 
 /** A bead id (`bw-kdnq`, `bw-kdnq.1`, grandfathered `bw-7z1`) or the bead's own id, wherever it stands in `text`. */

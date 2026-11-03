@@ -15,6 +15,7 @@ import {
   LABEL_MERGING,
   LABEL_NEEDS_MERGE,
   LABEL_PARKED,
+  LABEL_PR_OPEN,
   LABEL_WAITING,
   markCleanupPending,
   markWaiting,
@@ -849,7 +850,8 @@ export class MergeQueue {
       return this.stuck(issue, `merge queue could not open the pull request for ${id}: ${why}. Any pushed branch (${prBranch || 'none'}) is kept; Retry finds it and opens no second.`);
     }
     await backend.setMetadata(id, META_PR_URL, url);
-    await backend.removeLabel(id, LABEL_MERGING);
+    // bw-dfsv.7: PR open is its own state (one write, so the bead never shows two dispatch-* labels); the merge watcher follows the PR from here.
+    await backend.relabel(id, LABEL_PR_OPEN, [LABEL_MERGING]);
     await this.deps.events?.record(id, { kind: 'step', step: 'pull-request', edge: 'ended', outcome: 'passed', detail: url });
     return { kind: 'pr-opened', id, url, branch: prBranch };
   }

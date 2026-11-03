@@ -49,6 +49,7 @@ suite('stealth land (real git, shimmed gh)', function () {
     const host: PrHost = {
       preflight: async () => ({ ok: true }),
       find: async () => undefined,
+      state: async () => ({ state: 'OPEN' }),
       create: async (args) => {
         creates.push(args);
         return 'https://github.com/example/repo/pull/7';

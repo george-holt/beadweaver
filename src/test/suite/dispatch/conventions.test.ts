@@ -53,6 +53,7 @@ suite('dispatch conventions', () => {
         'dispatch-merging',
         'dispatch-needs-merge',
         'dispatch-parked',
+        'dispatch-pr-open',
         'dispatch-queued',
         'dispatch-retrying',
         'dispatch-running',
