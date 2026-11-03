@@ -170,6 +170,8 @@ export class Launcher {
     private readonly billingMode: () => BillingMode | undefined = () => undefined,
     /** Global-config preflight (bw-memb, clean-install.md section 5): findings are reported by the caller; a `blocks` one refuses the launch. Read-only. */
     private readonly configCheck: () => Promise<ConfigFinding[]> = async () => [],
+    /** The slash command a session runs (bw-dfsv.3): `bw-dispatch`, or the plugin's own in Stealth, where nothing is installed into the repo. */
+    private readonly dispatchCommand: () => string = () => DISPATCH_COMMAND,
   ) {}
 
   /** The claim's `billing_mode` entry, or nothing when the mode is not known. */
@@ -691,7 +693,7 @@ export class Launcher {
     if (override !== undefined) {
       return override.split('{id}').join(id).split('{session}').join(sessionId).split('{permissions}').join(this.permissionFlags(id)).split('{handoff}').join(this.handoffPath() ?? '');
     }
-    return `claude ${this.permissionFlags(id)} --session-id ${sessionId} "/${DISPATCH_COMMAND} ${id}${this.handoffArg()}"`;
+    return `claude ${this.permissionFlags(id)} --session-id ${sessionId} "/${this.dispatchCommand()} ${id}${this.handoffArg()}"`;
   }
 
   private handoffPath(): string | undefined {

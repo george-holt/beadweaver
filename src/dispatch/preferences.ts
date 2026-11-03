@@ -61,6 +61,14 @@ export function readPools(read: SettingReader, cap: number): Readonly<Record<str
 
 const positiveInt = (v: unknown, fallback: number): number => (typeof v === 'number' && Number.isInteger(v) && v >= 1 ? v : fallback);
 
+/**
+ * A reader that answers `ranking.epicMode` from the project file's `rankMode` when it has one (bw-dfsv.3: Stealth keeps the
+ * choice under ~/.beadweaver instead of in the repo's settings), and every other key from `read`.
+ */
+export function withProjectRankMode(read: SettingReader, rankMode: 'epicFirst' | 'priorityFirst' | undefined): SettingReader {
+  return rankMode === undefined ? read : (key) => (key === 'ranking.epicMode' ? rankMode : read(key));
+}
+
 /** `sessionCap`: the project settings' cap (src/settings/projectSettings.ts), which wins over `lite.maxSessions` when given (bw-zeev). */
 export function readPreferences(read: SettingReader, sessionCap?: number): Preferences {
   const labels = read('dispatch.gateLabels');

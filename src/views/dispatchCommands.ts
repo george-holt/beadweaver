@@ -14,7 +14,9 @@ import {
 } from '../dispatch/conventions';
 import { slingEpicSummary } from '../dispatch/epicSling';
 import { PendingActionKind, PendingActions } from '../dispatch/pendingActions';
-import { toggledRankSetting } from '../dispatch/preferences';
+import { toggledRankSetting, withProjectRankMode } from '../dispatch/preferences';
+import { isStealth } from '../backend/stealth';
+import { beadweaverHome, projectName, readProjectSettings, writeProjectValue } from '../settings/projectSettings';
 import { DispatchStore } from '../dispatch/store';
 import type { HideSessionResult, ShowSessionResult } from '../dispatch/launcher';
 import { graphFocusFor, sessionFor, spotlightFor, staleReason } from './beadMenuActions';
@@ -701,11 +703,19 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     }),
     reg('toggleRankingMode', async () => {
       const config = vscode.workspace.getConfiguration('beadweaver');
-      const next = toggledRankSetting((key) => config.get(key));
+      const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      const stealth = folder !== undefined && isStealth(beadweaverHome(), folder);
+      const next = toggledRankSetting(withProjectRankMode((key) => config.get(key), stealth ? readProjectSettings(beadweaverHome(), projectName(folder)).rankMode : undefined));
       const where = config.inspect(RANK_KEY);
       const target = where?.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder : where?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
       try {
-        await config.update(RANK_KEY, next, target);
+        if (stealth) {
+          // Stealth (bw-dfsv.3): the choice stays in ~/.beadweaver/projects/<name>.json; no workspace setting is written.
+          writeProjectValue(beadweaverHome(), projectName(folder), 'rankMode', next);
+          void deps.store.refresh();
+        } else {
+          await config.update(RANK_KEY, next, target);
+        }
         void vscode.window.showInformationMessage(`Queue ranking: ${next === 'epicFirst' ? 'epic first' : 'priority first'}.`);
       } catch (err) {
         void vscode.window.showErrorMessage(`Could not change the ranking mode: ${(err as Error).message}`);

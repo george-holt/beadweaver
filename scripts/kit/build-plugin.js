@@ -25,6 +25,8 @@ const path = require('node:path');
 const DEFAULT_KIT = path.join(__dirname, '..', '..', 'kit');
 const DEFAULT_OUT = path.join(__dirname, '..', '..', 'plugin');
 const DEFAULT_DISPATCH = path.join(__dirname, '..', 'dispatch');
+// The dispatch command is not a kit command (it is Beadweaver's, not the kit's); Stealth launches it from the plugin (bw-dfsv.3).
+const DEFAULT_DISPATCH_COMMAND = path.join(__dirname, '..', '..', '.claude', 'commands', 'bw-dispatch.md');
 
 const MANIFEST = {
   name: 'beadweaver-kit',
@@ -49,12 +51,15 @@ function writeJson(file, value) {
   fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 }
 
-function buildPlugin(kitDir = DEFAULT_KIT, outDir = DEFAULT_OUT, dispatchDir = DEFAULT_DISPATCH) {
+function buildPlugin(kitDir = DEFAULT_KIT, outDir = DEFAULT_OUT, dispatchDir = DEFAULT_DISPATCH, dispatchCommand = DEFAULT_DISPATCH_COMMAND) {
   fs.rmSync(outDir, { recursive: true, force: true });
   const commandsOut = path.join(outDir, 'commands');
   fs.mkdirSync(commandsOut, { recursive: true });
   for (const name of fs.readdirSync(path.join(kitDir, 'commands'))) {
     fs.copyFileSync(path.join(kitDir, 'commands', name), path.join(commandsOut, name));
+  }
+  if (fs.existsSync(dispatchCommand)) {
+    fs.copyFileSync(dispatchCommand, path.join(commandsOut, 'bw-dispatch.md'));
   }
   fs.copyFileSync(path.join(kitDir, 'POLICY.md'), path.join(outDir, 'POLICY.md'));
   writeJson(path.join(outDir, '.claude-plugin', 'plugin.json'), MANIFEST);

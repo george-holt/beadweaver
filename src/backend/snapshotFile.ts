@@ -205,7 +205,7 @@ export function notingWrites(backend: IssueBackend, onWrite: () => void): IssueB
 const DEFAULT_EXPORT_FILE = 'issues.jsonl';
 
 /** Whether bd keeps the snapshot fresh in this workspace, and where it writes it. Unknown counts as off. */
-export async function readExportConfig(run: BdRunner, root: string, env?: EnvProvider): Promise<{ auto: boolean; file: string }> {
+export async function readExportConfig(run: BdRunner, root: string, env?: EnvProvider, beadsDir: string = path.join(root, '.beads')): Promise<{ auto: boolean; file: string }> {
   const get = async (key: string): Promise<string | undefined> => {
     try {
       return (await run(['config', 'get', key], root, undefined, await env?.())).stdout.trim();
@@ -214,13 +214,15 @@ export async function readExportConfig(run: BdRunner, root: string, env?: EnvPro
     }
   };
   const [auto, file] = [await get('export.auto'), await get('export.path')];
-  return { auto: auto === 'true', file: path.join(root, '.beads', file || DEFAULT_EXPORT_FILE) };
+  return { auto: auto === 'true', file: path.join(beadsDir, file || DEFAULT_EXPORT_FILE) };
 }
 
 /**
  * Turn the snapshot on. `bd config set` writes the workspace's config.yaml, which is usually
  * tracked, so this only ever runs when the user asks for it. The 1 s interval is because the
  * default 60 s throttle leaves the snapshot behind every write inside the window.
+ * In Stealth (bw-dfsv.3) that config.yaml is the one inside the excluded `.beads/` or, with the outside store, the one
+ * under `~/.beadweaver/stores/` (BEADS_DIR comes in through `env`): never a tracked file, so nothing here reaches the repo.
  */
 export async function enableExport(run: BdRunner, root: string, env?: EnvProvider): Promise<void> {
   await run(['config', 'set', 'export.auto', 'true'], root, undefined, await env?.());

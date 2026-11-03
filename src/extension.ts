@@ -35,7 +35,7 @@ import { BreachesFile, metricsReportCommand, readBreaches, registerMetricsStatus
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { Launcher, LaunchResult, StopBeadResult } from './dispatch/launcher';
 import { SessionEndChain } from './dispatch/sessionEndChain';
-import { currentBackend, mergeBatchSize, mergeFixRetries, mergeLandRetries, readPreferences, sessionCommandOverride, SettingReader, verifyStartMs } from './dispatch/preferences';
+import { currentBackend, mergeBatchSize, mergeFixRetries, mergeLandRetries, readPreferences, sessionCommandOverride, SettingReader, verifyStartMs, withProjectRankMode } from './dispatch/preferences';
 import { sendMergeFix } from './dispatch/retry';
 import { beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
 import * as cp from 'child_process';
@@ -102,7 +102,7 @@ import { DISPATCH_STATE_KEY, DispatchPanelState, PLANNING_STATE_KEY, PlanningPan
 import { VIEWS_VIEW_ID, ViewsTreeProvider } from './views/viewsTree';
 import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchStrip';
 import { selectRepository } from './views/selectRepository';
-import { initializeBeadsStealth, isStealth, outsideStoreDir, repoMode, beadsTracked, storeEnv } from './backend/stealth';
+import { configuredRepositoryPath, dispatchCommandName, initializeBeadsStealth, installCommandsOffered, isStealth, outsideStoreDir, repoMode, beadsTracked, storeEnv } from './backend/stealth';
 import { dismissForMe, dismissScopes, promptText, shouldPrompt } from './backend/snapshotPrompt';
 import { MODE_CHOSEN_CONTEXT, SetupPage } from './views/setupPage';
 import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, epicsTree, EPICS_VIEW_ID, registerIssueFilterCommands, retryCleanupHandler, revertBeadHandler } from './views/dispatchTrees';
@@ -121,7 +121,7 @@ import { registerIssueCommands, vscodeIssueActionsUi } from './views/issueComman
 
 /** Where bd runs for `folder`: its `beadweaver.repository.path` (a `.beads` folder, resource scope) if set, else the folder itself. */
 function rootOf(folder: vscode.WorkspaceFolder): vscode.Uri {
-  const configured = vscode.workspace.getConfiguration('beadweaver', folder.uri).get<string>('repository.path');
+  const configured = configuredRepositoryPath(beadweaverHome(), folder.uri.fsPath, vscode.workspace.getConfiguration('beadweaver', folder.uri).get<string>('repository.path'));
   return vscode.Uri.file(resolveBeadsRoot(configured, folder.uri.fsPath));
 }
 
@@ -142,7 +142,7 @@ function watchBeads(source: SnapshotSource): vscode.Disposable {
  * Plus the project's verify commands, which a Verifying row names while its rerun runs (bw-xncg.5). */
 const prefs = () => {
   const project = currentProjectSettings();
-  return { ...readPreferences((key) => vscode.workspace.getConfiguration('beadweaver').get(key), project.sessionCap), verifyCommands: gateCommandsOf(validationsOf(project)) };
+  return { ...readPreferences(withProjectRankMode((key) => vscode.workspace.getConfiguration('beadweaver').get(key), project.rankMode), project.sessionCap), verifyCommands: gateCommandsOf(validationsOf(project)) };
 };
 
 /** `vscode.window` as the session registry's port. */
@@ -398,6 +398,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const endSession = sessionEndChain.endSession;
   const commandProblems = (name: string) => {
     const workspace = beadsFolder()?.uri.fsPath;
+    // Stealth (bw-dfsv.3): the plugin delivers the command, so nothing in the repo can be missing or shadowed.
+    if (workspace && !installCommandsOffered(beadweaverHome(), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? workspace)) {
+      return [];
+    }
     return workspace ? findCommandProblems(name, { configDir: claudeConfigDir(), workspace }, nodeCommandFs()) : [];
   };
   // Global-config preflight (bw-memb, clean-install.md section 5): read-only. Notices are logged once per distinct
@@ -656,7 +660,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       }
     }, events, ensureWorktreeDependencies, () => prefs().pools ?? {}, () =>
       classifyBilling({ env: process.env, apiKeyHelper: claudeSettingsHaveApiKeyHelper(beadsFolder()?.uri.fsPath), reading: capacityStore.latest() }),
-    globalConfigFindings) : undefined);
+    globalConfigFindings, () => dispatchCommandName(beadweaverHome(), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '')) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.
@@ -1700,7 +1704,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return;
     }
     const root = folder.uri.fsPath;
-    const config = await readExportConfig(execBd, root, workspaceEnv(root, context.secrets));
+    const config = await readExportConfig(execBd, root, workspaceEnv(root, context.secrets), outsideStoreDir(beadweaverHome(), root));
     exportConfig.set(root, config);
     if (config.auto) {
       void source.invalidate();
@@ -1914,7 +1918,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }),
     vscode.window.registerWebviewViewProvider(DISPATCH_STRIP_VIEW_ID, strip),
     strip,
-    vscode.commands.registerCommand('beadweaver.selectRepository', () => selectRepository(vscode.window, vscode.workspace)),
+    vscode.commands.registerCommand('beadweaver.selectRepository', () => selectRepository(vscode.window, vscode.workspace, { home: beadweaverHome(), onSaved: rebind })),
     vscode.commands.registerCommand('beadweaver.enableSnapshotReads', async () => {
       const folder = beadsFolder();
       if (!folder) {
@@ -1928,7 +1932,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         void vscode.window.showErrorMessage(`Could not enable the snapshot: ${err instanceof Error ? err.message : String(err)}`);
         return;
       }
-      exportConfig.set(root, await readExportConfig(execBd, root, workspaceEnv(root, context.secrets)));
+      exportConfig.set(root, await readExportConfig(execBd, root, workspaceEnv(root, context.secrets), outsideStoreDir(beadweaverHome(), root)));
       void source.invalidate();
       void vscode.window.showInformationMessage('Snapshot reads enabled (export.auto on, 1 s interval); .beads/config.yaml changed.');
     }),
@@ -2056,6 +2060,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }),
     vscode.commands.registerCommand(INSTALL_COMMANDS, async () => {
       const workspace = beadsFolder()?.uri.fsPath;
+      if (workspace && !installCommandsOffered(beadweaverHome(), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? workspace)) {
+        void vscode.window.showInformationMessage('Install Commands: not needed in Stealth; /bw-dispatch comes from the Beadweaver plugin and nothing is written into the repo.');
+        return;
+      }
       if (!workspace) {
         void vscode.window.showWarningMessage('Install Commands: no workspace folder with a .beads directory is open.');
         return;

@@ -256,6 +256,13 @@ suite('Launcher.launch', () => {
     assert.strictEqual(terminals.opened[0].command, 'claude --PERMS --session-id sid "/bw-dispatch bw-a"');
   });
 
+  test('bw-dispatch via plugin: a launch with the Stealth command name runs the plugin-delivered command (bw-dfsv.3)', async () => {
+    const terminals = new FakeTerminals();
+    const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--PERMS', () => 'C:/ext/handoff.js', undefined, undefined, undefined, undefined, undefined, undefined, () => 'beadweaver-kit:bw-dispatch');
+    await launcher.launch('bw-a');
+    assert.strictEqual(terminals.opened[0].command, 'claude --PERMS --session-id sid "/beadweaver-kit:bw-dispatch bw-a C:/ext/handoff.js"');
+  });
+
   test('the flags are asked for with the bead (bw-qjxw.1)', async () => {
     const terminals = new FakeTerminals();
     const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', (id: string) => `--PERMS:${id}`);

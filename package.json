@@ -678,7 +678,7 @@
           {
             "id": "beadweaver.firstRun.repository",
             "title": "Choose your Beads repository",
-            "description": "Pick the project directory (or its .beads folder) Beadweaver should read. It is saved as beadweaver.repository.path for this workspace folder.\n[Select Bead Repository…](command:beadweaver.selectRepository)",
+            "description": "Pick the project directory (or its .beads folder) Beadweaver should read. Shared mode saves it as beadweaver.repository.path in this workspace folder's settings; Stealth mode saves it in ~/.beadweaver/projects/<name>.json, so nothing is written into the project.\n[Select Bead Repository…](command:beadweaver.selectRepository)",
             "media": {
               "markdown": "media/walkthrough/repository.md"
             },

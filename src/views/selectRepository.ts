@@ -1,6 +1,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { isStealth } from '../backend/stealth';
+import { projectName, writeProjectValue } from '../settings/projectSettings';
 
 /** What choosing a repository touches, so the choice is testable without a host. */
 export interface RepositoryPorts {
@@ -34,8 +36,14 @@ export async function chooseRepository(ports: RepositoryPorts): Promise<string |
 }
 
 /** `beadweaver.selectRepository`, against the real window and settings. */
-export async function selectRepository(window: typeof vscode.window, workspace: typeof vscode.workspace): Promise<string | undefined> {
+export async function selectRepository(
+  window: typeof vscode.window,
+  workspace: typeof vscode.workspace,
+  /** Stealth (bw-dfsv.3): the choice is kept under `home`, never in the repo's `.vscode/settings.json`; `onSaved` rebinds, since no setting changes. */
+  stealth?: { home: string; onSaved: () => void },
+): Promise<string | undefined> {
   const folder = workspace.workspaceFolders?.[0];
+  const inStealth = stealth !== undefined && folder !== undefined && isStealth(stealth.home, folder.uri.fsPath);
   return chooseRepository({
     workspaceFolder: folder?.uri.fsPath,
     pickFolder: async (defaultPath) => {
@@ -50,7 +58,14 @@ export async function selectRepository(window: typeof vscode.window, workspace: 
       return uris?.[0]?.fsPath;
     },
     exists: (candidate) => fs.existsSync(candidate),
-    save: (value) => Promise.resolve(workspace.getConfiguration('beadweaver', folder!.uri).update('repository.path', value, vscode.ConfigurationTarget.WorkspaceFolder)),
+    save: async (value) => {
+      if (inStealth) {
+        writeProjectValue(stealth.home, projectName(folder!.uri.fsPath), 'repositoryPath', value);
+        stealth.onSaved();
+        return;
+      }
+      await workspace.getConfiguration('beadweaver', folder!.uri).update('repository.path', value, vscode.ConfigurationTarget.WorkspaceFolder);
+    },
     warn: (m) => void window.showWarningMessage(m),
   });
 }

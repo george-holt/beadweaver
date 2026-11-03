@@ -58,6 +58,10 @@ export interface ProjectSettings {
   storeLocation?: StoreLocation;
   /** The user said "Don't ask again, just me" to the snapshot-reads prompt for this repo (bw-dfsv.1); absent until they do. */
   snapshotPromptDismissed?: boolean;
+  /** Stealth only (bw-dfsv.3): the `.beads` folder Select Repository chose, kept here instead of in the committed `.vscode/settings.json`. Keyed by the workspace folder's name. */
+  repositoryPath?: string;
+  /** Stealth only (bw-dfsv.3): the ranking mode Toggle Ranking Mode chose, kept here instead of in `.vscode/settings.json`. */
+  rankMode?: 'epicFirst' | 'priorityFirst';
 }
 
 export type PostMergeFailure = 'revert' | 'fixForward';
@@ -160,6 +164,8 @@ export function readProjectSettings(home: string, name: string): ProjectSettings
     ...(r.mode === 'shared' || r.mode === 'stealth' ? { mode: r.mode } : {}),
     ...(r.storeLocation === 'checkout' || r.storeLocation === 'home' ? { storeLocation: r.storeLocation } : {}),
     ...(r.snapshotPromptDismissed === true ? { snapshotPromptDismissed: true } : {}),
+    ...(typeof r.repositoryPath === 'string' && r.repositoryPath.trim() !== '' ? { repositoryPath: r.repositoryPath } : {}),
+    ...(r.rankMode === 'epicFirst' || r.rankMode === 'priorityFirst' ? { rankMode: r.rankMode } : {}),
   };
 }
 
@@ -181,6 +187,13 @@ export function writeProjectFlag(home: string, name: string, flag: 'snapshotProm
   const dest = projectSettingsPath(home, name);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, JSON.stringify({ ...readLoose(dest), [flag]: value }, null, 2) + '\n');
+}
+
+/** Records `repositoryPath` or `rankMode` for `name` in `home`'s settings file (bw-dfsv.3), keeping every other key. Writes only under `home`. */
+export function writeProjectValue(home: string, name: string, key: 'repositoryPath' | 'rankMode', value: string): void {
+  const dest = projectSettingsPath(home, name);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.writeFileSync(dest, JSON.stringify({ ...readLoose(dest), [key]: value }, null, 2) + '\n');
 }
 
 /**

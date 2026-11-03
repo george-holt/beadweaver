@@ -16,6 +16,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { outsideBeadsDir } from './repositoryPath';
+import { DISPATCH_COMMAND, PLUGIN_NAME } from '../dispatch/conventions';
 import { projectName, readProjectSettings, writeProjectMode, type RepoMode, type StoreLocation } from '../settings/projectSettings';
 
 export type { RepoMode, StoreLocation };
@@ -122,6 +123,26 @@ export function repoMode(home: string, repoRoot: string): RepoModeRead {
 
 export function isStealth(home: string, repoRoot: string): boolean {
   return repoMode(home, repoRoot).mode === 'stealth';
+}
+
+/**
+ * What a Stealth repo changes about the settings and the launch command (bw-dfsv.3). All take the workspace folder's own
+ * path, the key the project file uses; none touches the repo.
+ */
+
+/** The slash command a dispatched session runs: the plugin-delivered one in Stealth (nothing is installed into the repo), else the project's own `/bw-dispatch`. */
+export function dispatchCommandName(home: string, repoRoot: string): string {
+  return isStealth(home, repoRoot) ? `${PLUGIN_NAME}:${DISPATCH_COMMAND}` : DISPATCH_COMMAND;
+}
+
+/** Whether Install Commands is offered: never in Stealth, where the plugin delivers the command. */
+export function installCommandsOffered(home: string, repoRoot: string): boolean {
+  return !isStealth(home, repoRoot);
+}
+
+/** The `beadweaver.repository.path` value in force: in Stealth the one kept in the project file wins over a workspace setting. */
+export function configuredRepositoryPath(home: string, workspaceFolder: string, workspaceSetting: string | undefined): string | undefined {
+  return isStealth(home, workspaceFolder) ? (readProjectSettings(home, projectName(workspaceFolder)).repositoryPath ?? workspaceSetting) : workspaceSetting;
 }
 
 /** Records the user's pick under `home`. Touches nothing in the repo. */
