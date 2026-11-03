@@ -95,7 +95,7 @@ suite('stealth no writes (bw-dfsv.3)', () => {
     const cfg = await readExportConfig(run, f.repo, undefined, store);
     assert.strictEqual(path.dirname(cfg.file), store, 'the snapshot is read from the outside store, not the checkout');
     // the launch command, and the sum of it all
-    assert.strictEqual(dispatchCommandName(f.home, f.repo), 'beadweaver-kit:bw-dispatch');
+    assert.strictEqual(dispatchCommandName(f.home, f.repo), 'beadweaver-kit:bw-dispatch-stealth');
     assert.deepStrictEqual(snapshot(f.repo), before, 'the working tree is unchanged (git status --porcelain stays empty)');
     assert.ok(!fs.existsSync(path.join(f.repo, '.vscode')), 'no .vscode/');
     assert.ok(!fs.existsSync(path.join(f.repo, '.claude')), 'no .claude/');
@@ -114,14 +114,15 @@ suite('stealth no writes (bw-dfsv.3)', () => {
 suite('bw-dispatch via plugin (bw-dfsv.3)', () => {
   test('bw-dispatch via plugin: Stealth names the plugin-delivered command and does not offer Install Commands', () => {
     const f = fixture('stealth');
-    assert.strictEqual(dispatchCommandName(f.home, f.repo), 'beadweaver-kit:bw-dispatch');
+    assert.strictEqual(dispatchCommandName(f.home, f.repo), 'beadweaver-kit:bw-dispatch-stealth');
     assert.strictEqual(installCommandsOffered(f.home, f.repo), false);
   });
 
   test('bw-dispatch via plugin: the command is in the built plugin, under the manifest name the launch uses', () => {
     const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin', '.claude-plugin', 'plugin.json'), 'utf8')) as { name: string };
     const f = fixture('stealth');
-    assert.strictEqual(dispatchCommandName(f.home, f.repo), `${manifest.name}:bw-dispatch`);
+    assert.strictEqual(dispatchCommandName(f.home, f.repo), `${manifest.name}:bw-dispatch-stealth`);
+    assert.ok(fs.existsSync(path.join(ROOT, 'plugin', 'commands', 'bw-dispatch-stealth.md')));
     assert.strictEqual(
       fs.readFileSync(path.join(ROOT, 'plugin', 'commands', 'bw-dispatch.md'), 'utf8'),
       fs.readFileSync(path.join(ROOT, '.claude', 'commands', 'bw-dispatch.md'), 'utf8'),

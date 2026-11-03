@@ -25,6 +25,7 @@ import {
 } from './conventions';
 import { boundReason, type EventSink } from './events';
 import { touchesPaths } from './shadowRuns';
+import { checkStealthLeaks } from './stealthLeaks';
 
 /**
  * Path filters for gate commands (bw-zgdn): a command named here runs only when the bead's diff touches one of its
@@ -58,6 +59,8 @@ export interface VerifyWorkspace {
   changedFiles(): Promise<ChangedFile[]>;
   /** Lines added against that base, with the file each is in. */
   addedLines(): Promise<{ path: string; text: string }[]>;
+  /** The full message of each commit on the branch beyond that base (bw-dfsv.4: the Stealth leak check). Absent: not checked. */
+  branchCommits?(): Promise<{ sha: string; message: string }[]>;
   /** Run a shell command in the worktree. */
   run(command: string): Promise<{ exitCode: number; output: string }>;
   /**
@@ -98,6 +101,8 @@ export interface VerifyOptions {
   /** Skip the rerun (build/test) check, keeping handoff, acceptance and test-integrity. The batch
    * merge queue (bw-bqxx) uses this to filter beads before running the rerun once for the whole batch. */
   skipRerun?: boolean;
+  /** This is a Stealth repo (bw-dfsv.4): add the leak check (`stealthLeaks.ts`). Absent or false (Shared): never checked. */
+  stealth?: boolean;
   /** The tree an earlier verify passed (`VerifyResult.verifiedTree`, bw-unfy.1): when the rebased tree is exactly this one
    * the rerun cannot say anything new, so it is skipped and recorded as `skipped` with that reason. Absent: always rerun. */
   reuseVerifiedTree?: string;
@@ -133,7 +138,7 @@ export interface CommandRun {
 
 export interface CheckResult {
   /** `start` only on a verify that could not start (bw-xncg.2, `VerifyResult.notStarted`). */
-  name: 'handoff' | 'acceptance' | 'rebase' | 'rerun' | 'test-integrity' | 'start';
+  name: 'handoff' | 'acceptance' | 'rebase' | 'rerun' | 'test-integrity' | 'stealth-leaks' | 'start';
   ok: boolean;
   detail: string;
   /** ok, but worth surfacing. */
@@ -179,6 +184,7 @@ const CHECK_LABEL: Record<CheckResult['name'], string> = {
   rebase: 'rebase',
   rerun: 'rerun',
   'test-integrity': 'integrity',
+  'stealth-leaks': 'stealth',
   start: 'start',
 };
 
@@ -803,6 +809,9 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
           );
         }
         checks.push(await runCheck(events, id, 'test-integrity', () => checkIntegrity(ws, h)));
+        if (opts.stealth) {
+          checks.push(await runCheck(events, id, 'stealth-leaks', () => checkStealthLeaks(ws, id)));
+        }
       }
     } finally {
       await ws.dispose?.();

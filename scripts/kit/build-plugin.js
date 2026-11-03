@@ -21,6 +21,7 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
+const { stealthDispatchContract } = require('./stealth-contract.js');
 
 const DEFAULT_KIT = path.join(__dirname, '..', '..', 'kit');
 const DEFAULT_OUT = path.join(__dirname, '..', '..', 'plugin');
@@ -60,6 +61,8 @@ function buildPlugin(kitDir = DEFAULT_KIT, outDir = DEFAULT_OUT, dispatchDir = D
   }
   if (fs.existsSync(dispatchCommand)) {
     fs.copyFileSync(dispatchCommand, path.join(commandsOut, 'bw-dispatch.md'));
+    // bw-dfsv.4: the Stealth session's contract, derived from the same file.
+    fs.writeFileSync(path.join(commandsOut, 'bw-dispatch-stealth.md'), stealthDispatchContract(fs.readFileSync(dispatchCommand, 'utf8')));
   }
   fs.copyFileSync(path.join(kitDir, 'POLICY.md'), path.join(outDir, 'POLICY.md'));
   writeJson(path.join(outDir, '.claude-plugin', 'plugin.json'), MANIFEST);

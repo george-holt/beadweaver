@@ -391,6 +391,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     log: (line) => output.info(line),
     // bw-xncg.2: this window's verify_claim, refreshed at half the takeover time so a running verify never goes stale.
     verifyClaim: () => ({ windowId: vscode.env.sessionId, refreshMs: verifyStartMs(readBeadweaver) / 2 }),
+    // bw-dfsv.4: in Stealth, verify also checks the branch for anything that shows Beads or Beadweaver.
+    stealth: () => {
+      const repoRoot = beadsFolder()?.uri.fsPath;
+      return repoRoot !== undefined && isStealth(beadweaverHome(), repoRoot);
+    },
   });
   // A dispatched session ended: verify it (a no-op unless the bead is still dispatch-running).
   const verifySession = sessionEndChain.verifySession;

@@ -10,6 +10,9 @@ export const DISPATCH_COMMAND = 'bw-dispatch';
 /** The shipped plugin's name (scripts/kit/build-plugin.js MANIFEST): its commands are `/<PLUGIN_NAME>:<command>` (bw-dfsv.3). */
 export const PLUGIN_NAME = 'beadweaver-kit';
 
+/** The plugin's Stealth variant of the dispatch contract (bw-dfsv.4, scripts/kit/stealth-contract.js): evidence on the bead, nothing of ours in the repo. */
+export const DISPATCH_STEALTH_COMMAND = 'bw-dispatch-stealth';
+
 /**
  * Labels that were a built-in dispatch hold before the draft state was removed (bw-qktp). No state, view or verb is
  * left for them, but a bead an existing store still carries one on must not become dispatch-eligible silently:

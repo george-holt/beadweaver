@@ -145,9 +145,9 @@ the team's tree, remote or history, and which child of epic bw-dfsv owns closing
 | 3a | The snapshot-reads prompt told Stealth users `.beads/config.yaml` was tracked, and its "Don't ask again" lived in VS Code storage | `src/extension.ts` `learnExportConfig` | **bw-dfsv.1 (built: [snapshot prompt](#snapshot-prompt))** |
 | 3b | `.beads/config.yaml` export toggle write | `src/backend/snapshotFile.ts:222` | bw-dfsv.2 (built for the outside store: the config is under `~/.beadweaver/stores/`; the checkout-store choice still writes it, excluded) |
 | 4 | `bd init` commits, edits `.gitignore`, sets `core.hooksPath` | `bd init` | **bw-dfsv.1 (built: Stealth init above)** |
-| 5 | The dispatch contract forces committing every untracked file in the worktree | `kit/hooks/lib/handoff.js:209` | bw-dfsv.4 (leak check at verify) |
-| 6 | `bd-merge.js` auto-commits `.beads/interactions.jsonl` | `kit/hooks/bd-merge.js:105` | bw-dfsv.4 |
-| 7 | `bw-dispatch.md` requires committed `docs/demos/<id>/` evidence | `plugin/commands/bw-dispatch.md` | bw-dfsv.3 and bw-dfsv.4 |
+| 5 | The dispatch contract forces committing every untracked file in the worktree | `kit/hooks/lib/handoff.js:209` | **bw-dfsv.4 (built: [leak check](#leak-check-at-verify))** |
+| 6 | `bd-merge.js` auto-commits `.beads/interactions.jsonl` | `kit/hooks/bd-merge.js:105` | bw-dfsv.4 (the check catches the path; Stealth lands by pull request, not `bd-merge.js`) |
+| 7 | `bw-dispatch.md` requires committed `docs/demos/<id>/` evidence | `plugin/commands/bw-dispatch.md` | **bw-dfsv.4 (built: Stealth contract variant)** |
 | 8 | `refs/dolt/data` via `sync.remote` | bd sync | bw-dfsv.5 |
 | 9 | `bead/<id>` branches pushed to origin | `src/dispatch/branchPush.ts` | bw-dfsv.5 |
 | 10 | Squash subject `<title> (<id>)` and its self-heal lookup | `src/dispatch/mergeQueue.ts:470`, `:517` | bw-dfsv.6, bw-dfsv.7 |
@@ -155,6 +155,21 @@ the team's tree, remote or history, and which child of epic bw-dfsv owns closing
 
 Already safe: `.beads/worktrees/` via `info/exclude` (bw-rggx), isolation and plugin files in extension storage,
 no git config writes.
+
+## Leak check at verify
+
+*(built, bw-dfsv.4)* The dispatch contract makes a session commit every untracked file, so any path we failed to
+ignore gets committed. In a Stealth repo only, verify adds a `stealth-leaks` check (`src/dispatch/stealthLeaks.ts`,
+run by `checkBead` when `VerifyOptions.stealth` is set, which `SessionEndChain` sets per verify from the recorded
+mode). Against the base of the rebased checkout, the branch must not add or change: anything under `.beads/`,
+Beadweaver's files under `.claude/` (`kit/`, the shipped commands), `docs/demos/<bead-id>/`; a decision-log entry
+(`docs/decisions.md`, `docs/decisions/`) citing a bead id; and no commit message may contain a bead id. A failure
+names each path or commit and goes back to the session through the usual verify send-back. Shared repos are never
+checked. The queue's own re-check does not run it: a branch reaches the queue only through verify.
+
+Stealth sessions run `/beadweaver-kit:bw-dispatch-stealth`, the contract derived from `bw-dispatch.md` at plugin
+build (`scripts/kit/stealth-contract.js`): evidence goes on the bead (`bd comments add`), the decision-log and
+`docs/demos/` instructions are replaced, and bead ids in commit messages are forbidden.
 
 ## Landing by pull request (bw-dfsv.6)
 

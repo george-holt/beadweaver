@@ -56,6 +56,8 @@ export interface SessionEndChainDeps {
   /** This window's `verify_claim` (bw-xncg.2), read per verify: stamped before it starts and refreshed while it runs.
    * Absent: no claim is written. */
   verifyClaim?(): VerifyClaim;
+  /** Whether this repo is Stealth (bw-dfsv.4), read per verify: adds the leak check. Absent: Shared. */
+  stealth?(): boolean;
   /** The git that rebases a conflicting bead in its own worktree (bw-xncg.4); defaults to the merge queue's own over `root()`. */
   queueGit?(): IntegrationDeps['git'];
 }
@@ -111,7 +113,7 @@ export class SessionEndChain {
       };
       // A conflict with main alone goes to the session under mergeFixRetries instead (bw-xncg.4), never under verifyRetries.
       const r = await verifyFinishedSession(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events, this.deps.verifyClaim?.(), sendBack, (issue) =>
-        this.conflictToSession(backend, issue),
+        this.conflictToSession(backend, issue), this.deps.stealth?.() === true,
       );
       if (r?.sentBack) {
         this.deps.notify.warning(`${id}: conflicts with main, sent back to its session to resolve — ${r.reason}`);
@@ -150,7 +152,7 @@ export class SessionEndChain {
           return;
         }
         try {
-          const r = await recheckBead(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events, this.deps.verifyClaim?.());
+          const r = await recheckBead(id, backend, this.workspaceFor, this.deps.verifyCommands(), this.deps.events, this.deps.verifyClaim?.(), this.deps.stealth?.() === true);
           if (r) {
             if (!r.passed && r.label === LABEL_WAITING && r.waitingReason !== 'question') {
               await this.deps.events.record(id, { kind: 'state', to: 'failed' });

@@ -792,6 +792,18 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       return lines;
     },
 
+    async branchCommits() {
+      const out = await git(await root(), ['log', '--format=%H%x00%B%x01', `${await base()}..HEAD`]);
+      return out
+        .split('\x01')
+        .map((entry) => entry.replace(/^\s+/, ''))
+        .filter((entry) => entry !== '')
+        .map((entry) => {
+          const [sha, ...rest] = entry.split('\0');
+          return { sha, message: rest.join('\0').trim() };
+        });
+    },
+
     async run(command) {
       const start = Date.now();
       const result = await runCommand(command, await root(), timeoutMs, runEnv);
@@ -844,6 +856,7 @@ export async function verifyFinishedSession(
   claim?: VerifyClaim,
   sendBack?: VerifyOptions['sendBack'],
   onConflict?: VerifyOptions['onConflict'],
+  stealth?: boolean,
 ): Promise<VerifyResult | undefined> {
   const issue = await backend.show(id);
   const labels = issue.labels ?? [];
@@ -853,7 +866,7 @@ export async function verifyFinishedSession(
   if (!sessionEnded && !verifying && !verifyOwed(issue)) {
     return undefined;
   }
-  return runVerify(issue, backend, workspaceFor, commands, events, claim, sendBack, onConflict);
+  return runVerify(issue, backend, workspaceFor, commands, events, claim, sendBack, onConflict, stealth);
 }
 
 /**
@@ -869,13 +882,14 @@ export async function recheckBead(
   commands: readonly string[],
   events?: EventSink,
   claim?: VerifyClaim,
+  stealth?: boolean,
 ): Promise<VerifyResult | undefined> {
   const issue = await backend.show(id);
   const labels = issue.labels ?? [];
   if (issue.status === 'closed' || isHeld(issue) || !(waitingLabelOf(issue) !== undefined || labels.includes(LABEL_NEEDS_MERGE))) {
     return undefined;
   }
-  return runVerify(issue, backend, workspaceFor, commands, events, claim);
+  return runVerify(issue, backend, workspaceFor, commands, events, claim, undefined, undefined, stealth);
 }
 
 /**
@@ -928,6 +942,7 @@ async function runVerify(
   claim?: VerifyClaim,
   sendBack?: VerifyOptions['sendBack'],
   onConflict?: VerifyOptions['onConflict'],
+  stealth?: boolean,
 ): Promise<VerifyResult> {
   const id = issue.id;
   const labels = issue.labels ?? [];
@@ -963,7 +978,7 @@ async function runVerify(
     }
     try {
       // `events` reaches the checks too (bw-ajwn.9): each records a step pair, the Timeline's observed verify entries.
-      result = await verifyBead(id, backend, ws, { commands, events, ...(sendBack ? { sendBack } : {}), ...(onConflict ? { onConflict } : {}) });
+      result = await verifyBead(id, backend, ws, { commands, events, ...(stealth ? { stealth } : {}), ...(sendBack ? { sendBack } : {}), ...(onConflict ? { onConflict } : {}) });
     } catch (err) {
       // The checks never produced a result (the verify workspace failed to open: a checkout git could not add, a
       // dependency install that threw). A result that landed and failed to read back is not this: the bead has left
