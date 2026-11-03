@@ -480,7 +480,8 @@
           "type": "integer",
           "default": 8,
           "minimum": 1,
-          "description": "Superseded: the cap is now sessionCap in ~/.beadweaver/projects/<name>.json (bw-zeev); a value in a repo's .vscode/settings.json is copied there once, when that file is first created, and is not read after that. Most dispatched bead sessions (dispatch-running) allowed at once. Defaults to 8 because claude launches were seen hanging for good, with VS Code's pty host missing heartbeats, once 15-25 sessions ran at once (bw-jbnb.7)."
+          "scope": "application",
+          "description": "Most dispatched bead sessions (dispatch-running) allowed at once. This is the cap in effect: the launcher, the ledger and the Start-epic preview all read it. Set it in your User settings; a repo's .vscode/settings.json cannot change it. Defaults to 8 because claude launches were seen hanging for good, with VS Code's pty host missing heartbeats, once 15-25 sessions ran at once (bw-jbnb.7)."
         },
         "beadweaver.pools": {
           "type": "object",

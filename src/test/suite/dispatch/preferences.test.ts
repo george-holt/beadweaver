@@ -13,6 +13,7 @@ import {
   toggledRankSetting,
   verifyRetries,
   verifyStartMs,
+  withUserScopeCap,
 } from '../../../dispatch/preferences';
 
 const from = (values: Record<string, unknown>) => (key: string) => values[key];
@@ -66,10 +67,22 @@ suite('readPreferences', () => {
     assert.deepStrictEqual(readPreferences(from({ 'dispatch.gateLabels': 'x' })).gateLabels, ['needs-design', 'needs-decision']);
   });
 
-  test("the project settings' sessionCap, when given, is the cap and the sessions pool, whatever lite.maxSessions says (bw-zeev)", () => {
-    const p = readPreferences(from({ 'lite.maxSessions': 3 }), 12);
-    assert.strictEqual(p.cap, 12);
-    assert.deepStrictEqual(p.pools, { sessions: 12 });
+  test('the cap and the sessions pool are the lite.maxSessions setting; no other argument can override it (bw-yava)', () => {
+    const p = (readPreferences as (read: (key: string) => unknown, ...rest: unknown[]) => ReturnType<typeof readPreferences>)(from({ 'lite.maxSessions': 3 }), 12);
+    assert.strictEqual(p.cap, 3);
+    assert.deepStrictEqual(p.pools, { sessions: 3 });
+  });
+
+  test('withUserScopeCap (bw-yava): the cap is the user/global value, so a repo .vscode/settings.json (workspace scope) cannot change it', () => {
+    const fallback = from({ 'lite.maxSessions': 99, 'dispatch.staleAfterDays': 9 });
+    const inspect = (value: { globalValue?: unknown; workspaceValue?: unknown; workspaceFolderValue?: unknown; defaultValue?: unknown } | undefined) => (key: string) => (key === 'lite.maxSessions' ? value : undefined);
+    // The user set 4 in Settings; the repo's committed file says 30: 4 is in effect.
+    assert.strictEqual(readPreferences(withUserScopeCap(from({ 'lite.maxSessions': 30 }), inspect({ globalValue: 4, workspaceValue: 30, defaultValue: 8 }))).cap, 4);
+    // Nothing set by the user: the declared default, 8, even if the repo says otherwise.
+    assert.strictEqual(readPreferences(withUserScopeCap(from({ 'lite.maxSessions': 30 }), inspect({ workspaceFolderValue: 30, defaultValue: 8 }))).cap, 8);
+    assert.strictEqual(readPreferences(withUserScopeCap(from({ 'lite.maxSessions': 30 }), inspect(undefined))).cap, 8);
+    // Every other key still comes from the plain reader.
+    assert.strictEqual(readPreferences(withUserScopeCap(fallback, inspect({ globalValue: 5 }))).staleAfterDays, 9);
   });
 
   test('dispatch.waitAlertMinutes (bw-hjrn.3): default 120, a configured value is used', () => {

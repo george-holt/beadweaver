@@ -1,7 +1,7 @@
 /**
  * Per-project settings kept outside every repo (docs/decisions.md, "Tool and workpiece": a project's
- * gate commands, allowed commands, merge path, id prefix and session cap belong to the tool install, not
- * the workpiece): `~/.beadweaver/projects/<name>.json`. Pure, no `vscode` import, so the extension and the
+ * gate commands, allowed commands, merge path and id prefix belong to the tool install, not
+ * the workpiece; the session cap is VS Code's user-scope `beadweaver.lite.maxSessions`, bw-yava): `~/.beadweaver/projects/<name>.json`. Pure, no `vscode` import, so the extension and the
  * `bw` command-line tool (bw-smgt.2) share this one implementation and read identical values.
  */
 
@@ -30,8 +30,6 @@ export interface ProjectSettings {
   mergePath: MergePath;
   /** The bead-id prefix this project enforces (the kit's `idFormat`), or '' for none. */
   idPrefix: string;
-  /** Most dispatched sessions allowed at once (was `beadweaver.lite.maxSessions`). */
-  sessionCap: number;
   /** Commands interval checks run against main's tip when it has moved (bw-ebra, src/dispatch/intervalChecks.ts);
    * empty, the default, turns them off. Set only in this file: never migrated from a repo's settings. */
   intervalCommands: string[];
@@ -68,12 +66,10 @@ export type PostMergeFailure = 'revert' | 'fixForward';
 
 export type QueueRerun = 'always' | 'whenChanged';
 
-// bw-zeev: was 30; matches DEFAULT_MAX_SESSIONS (bw-jbnb.7: claude launches hung for good at 15-25 sessions).
-export const DEFAULT_SESSION_CAP = 8;
 export const DEFAULT_INTERVAL_MINUTES = 30;
 
 export function defaultProjectSettings(): ProjectSettings {
-  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', sessionCap: DEFAULT_SESSION_CAP, intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert', queueRerun: 'whenChanged', validations: [], quietWindows: [] };
+  return { gateCommands: [], gatePaths: {}, allowedCommands: [], mergePath: 'queue', idPrefix: '', intervalCommands: [], intervalMinutes: DEFAULT_INTERVAL_MINUTES, shadowTiers: [], onPostMergeFailure: 'revert', queueRerun: 'whenChanged', validations: [], quietWindows: [] };
 }
 
 /** `BEADWEAVER_HOME`, else `~/.beadweaver`. A test passes its own fixture directory instead of calling this. */
@@ -152,7 +148,6 @@ export function readProjectSettings(home: string, name: string): ProjectSettings
     allowedCommands: stringArray(r.allowedCommands),
     mergePath: r.mergePath === 'pr' ? 'pr' : 'queue',
     idPrefix: typeof r.idPrefix === 'string' ? r.idPrefix : '',
-    sessionCap: positiveInt(r.sessionCap, DEFAULT_SESSION_CAP),
     intervalCommands: stringArray(r.intervalCommands),
     intervalMinutes: positiveInt(r.intervalMinutes, DEFAULT_INTERVAL_MINUTES),
     shadowTiers: shadowTiers(r.shadowTiers),
@@ -227,7 +222,7 @@ export function writeProjectMode(home: string, name: string, mode: RepoMode, sto
  * `.vscode/settings.json`) into `home`'s settings file for `name`, once: if that file already exists, this
  * reads nothing and returns `migrated: false`. The source file is only ever read here, never written, so a
  * later edit to it -- on this branch or any other -- changes nothing the gate runs. A source with none of
- * the three keys set also leaves no settings file (nothing to migrate).
+ * of the two keys set also leaves no settings file (nothing to migrate).
  */
 export function migrateProjectSettings(home: string, name: string, vscodeSettingsPath: string): { migrated: boolean } {
   const dest = projectSettingsPath(home, name);
@@ -246,17 +241,11 @@ export function migrateProjectSettings(home: string, name: string, vscodeSetting
   const v = vscodeSettings as Record<string, unknown>;
   const gateCommands = stringArray(v['beadweaver.lite.verifyCommands']);
   const allowedCommands = stringArray(v['beadweaver.lite.allowedCommands']);
-  const sessionCapRaw = v['beadweaver.lite.maxSessions'];
-  const hasSessionCap = typeof sessionCapRaw === 'number' && Number.isInteger(sessionCapRaw) && sessionCapRaw >= 1;
-  if (gateCommands.length === 0 && allowedCommands.length === 0 && !hasSessionCap) {
+  // `beadweaver.lite.maxSessions` is not migrated: the cap stays in VS Code Settings (user scope, bw-yava).
+  if (gateCommands.length === 0 && allowedCommands.length === 0) {
     return { migrated: false };
   }
-  const settings: ProjectSettings = {
-    ...defaultProjectSettings(),
-    gateCommands,
-    allowedCommands,
-    sessionCap: hasSessionCap ? (sessionCapRaw as number) : DEFAULT_SESSION_CAP,
-  };
+  const settings: ProjectSettings = { ...defaultProjectSettings(), gateCommands, allowedCommands };
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, JSON.stringify(settings, null, 2) + '\n');
   return { migrated: true };

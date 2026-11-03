@@ -17,14 +17,22 @@ function fixtureVscodeSettings(initial: Record<string, unknown>): string {
 }
 
 suite('project settings (bw-smgt.1)', () => {
-  test('readProjectSettings gives the documented defaults when the file is missing (sessionCap 8: bw-jbnb.7, bw-zeev)', () => {
+  test('a leftover sessionCap in the project file is not a setting: it is not read back (bw-yava)', () => {
+    const home = fixtureHome();
+    fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
+    fs.writeFileSync(projectSettingsPath(home, 'p'), JSON.stringify({ gateCommands: ['npm test'], sessionCap: 30 }));
+    const read = readProjectSettings(home, 'p');
+    assert.strictEqual('sessionCap' in read, false);
+    assert.deepStrictEqual(read.gateCommands, ['npm test']);
+  });
+
+  test('readProjectSettings gives the documented defaults when the file is missing', () => {
     assert.deepStrictEqual(readProjectSettings(fixtureHome(), 'anything'), {
       gateCommands: [],
       gatePaths: {},
       allowedCommands: [],
       mergePath: 'queue',
       idPrefix: '',
-      sessionCap: 8,
       intervalCommands: [],
       intervalMinutes: 30,
       shadowTiers: [], validations: [], quietWindows: [],
@@ -102,7 +110,7 @@ suite('project settings (bw-smgt.1)', () => {
   test('AC1: the extension and a future bw CLI, sharing this one reader, get identical values from a fixture home', () => {
     const home = fixtureHome();
     const name = 'demo-project';
-    const settings = { gateCommands: ['npm test'], gatePaths: { 'npm test': ['src/'] }, allowedCommands: ['node x.js'], mergePath: 'pr', idPrefix: 'bw', sessionCap: 7, intervalCommands: ['npm run test:scripts'], intervalMinutes: 15, shadowTiers: [{ tier: 'kit', command: 'npm run test:kit', paths: ['kit/'] }], onPostMergeFailure: 'fixForward', queueRerun: 'always', validations: [{ name: 'nightly', commands: ['npm run test:kit'], trigger: 'cron', schedule: '0 3 * * *' }], quietWindows: ['22:00-06:00'] };
+    const settings = { gateCommands: ['npm test'], gatePaths: { 'npm test': ['src/'] }, allowedCommands: ['node x.js'], mergePath: 'pr', idPrefix: 'bw',intervalCommands: ['npm run test:scripts'], intervalMinutes: 15, shadowTiers: [{ tier: 'kit', command: 'npm run test:kit', paths: ['kit/'] }], onPostMergeFailure: 'fixForward', queueRerun: 'always', validations: [{ name: 'nightly', commands: ['npm run test:kit'], trigger: 'cron', schedule: '0 3 * * *' }], quietWindows: ['22:00-06:00'] };
     fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
     fs.writeFileSync(projectSettingsPath(home, name), JSON.stringify(settings));
 
@@ -166,7 +174,6 @@ suite('project settings migration (bw-smgt.1 AC3)', () => {
       allowedCommands: ['node scripts/check.js'],
       mergePath: 'queue',
       idPrefix: '',
-      sessionCap: 12,
       intervalCommands: [],
       intervalMinutes: 30,
       shadowTiers: [], validations: [], quietWindows: [],

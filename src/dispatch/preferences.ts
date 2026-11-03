@@ -69,11 +69,29 @@ export function withProjectRankMode(read: SettingReader, rankMode: 'epicFirst' |
   return rankMode === undefined ? read : (key) => (key === 'ranking.epicMode' ? rankMode : read(key));
 }
 
-/** `sessionCap`: the project settings' cap (src/settings/projectSettings.ts), which wins over `lite.maxSessions` when given (bw-zeev). */
-export function readPreferences(read: SettingReader, sessionCap?: number): Preferences {
+/** What `WorkspaceConfiguration.inspect(key)` returns, the scopes this module cares about. */
+export type SettingInspector = (key: string) => { globalValue?: unknown; defaultValue?: unknown } | undefined;
+
+/**
+ * A reader that answers `lite.maxSessions` from the user (global) scope only -- the value in VS Code Settings, else the
+ * declared default -- and every other key from `read` (bw-yava, amending bw-zeev). A repo's committed `.vscode/settings.json`
+ * is workspace scope and never reaches the cap, so the tool/workpiece rule holds: a bead cannot raise the machine's concurrency.
+ */
+export function withUserScopeCap(read: SettingReader, inspect: SettingInspector): SettingReader {
+  return (key) => {
+    if (key !== 'lite.maxSessions') {
+      return read(key);
+    }
+    const found = inspect(key);
+    return found?.globalValue ?? found?.defaultValue;
+  };
+}
+
+/** The cap is `lite.maxSessions` (VS Code Settings, user scope, via `withUserScopeCap`); 8 when unset (bw-yava). */
+export function readPreferences(read: SettingReader): Preferences {
   const labels = read('dispatch.gateLabels');
   const location = read('lite.terminalLocation');
-  const cap = sessionCap ?? positiveInt(read('lite.maxSessions'), DEFAULT_MAX_SESSIONS);
+  const cap = positiveInt(read('lite.maxSessions'), DEFAULT_MAX_SESSIONS);
   return {
     rankMode: read('ranking.epicMode') === 'priorityFirst' ? 'priority' : 'epic',
     cap,

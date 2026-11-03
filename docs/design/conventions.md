@@ -179,7 +179,7 @@ only when it is stuck or a decision is theirs
   and parked are the system's and never appear —
   **except a Queued bead waiting longer than `beadweaver.dispatch.waitAlertMinutes`** (default 120), which joins it as
   "still queued" ([Wait queue](#wait-queue-bw-hjrn3)): the cap (or, later, a pool or budget) is apparently not clearing,
-  which is the human's to fix (raise the project settings' `sessionCap`, or set the bead aside).
+  which is the human's to fix (raise `beadweaver.lite.maxSessions` in VS Code Settings, or set the bead aside).
 - **Runaway sessions: Over spend limit and No commit (bw-jbnb.8).** A Running bead also joins Needs You while
   its session is still live, on two warnings read on the stall timer's own one-minute tick
   ([stall.ts](../../src/dispatch/stall.ts) — no watcher of their own):
@@ -506,7 +506,7 @@ other.
 
 **Resource pools (bw-hjrn.4).** `beadweaver.pools` (package.json; `preferences.ts`'s `readPools`)
 maps a pool name to its max concurrent beads, always including an implicit `sessions` entry sized
-to the session cap (the project settings' `sessionCap`, bw-zeev) unless overridden (whether `lite.maxSessions` is renamed to the `sessions`
+to the session cap (`beadweaver.lite.maxSessions`, user scope, bw-yava) unless overridden (whether `lite.maxSessions` is renamed to the `sessions`
 pool stays the user's open decision; kept both readable until then, same as this file's intro
 says). A bead names the pools it needs with `pool:<name>` labels (`pool:local-model`, per
 [product.md](product.md)'s rollout table). At launch and at every wait-queue pass (`Launcher`'s
@@ -632,7 +632,7 @@ bw-eptd.3 (Waiting on you) owns settling it before building `waiting_reason` on 
 
 **Lifetime.** The handoff no longer ends the session ([Verify](#verify)): it stays alive, hidden, through Verifying
 and Ready to merge, and is closed when the merge queue lands the bead or Set aside… sets it aside. A live session —
-idle after its handoff or waiting on the human — **counts against the session cap** (the project settings' `sessionCap`, bw-zeev) in the launcher, the
+idle after its handoff or waiting on the human — **counts against the session cap** (`beadweaver.lite.maxSessions`, bw-yava) in the launcher, the
 wait queue and the model's ledger (bw-bmtp's rule that a human-started conversation bypassed the cap is reversed).
 The spike measured ~306 MiB working set per idle `claude.exe` (5 sessions, controlled), so the default cap of 30 is
 roughly 9 GB at 30 sessions, which is why the default cap is 8 (bw-jbnb.7, bw-zeev).
@@ -671,7 +671,7 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   (refuse `ineligible`, naming every reason); if the beads holding a session slot — labelled `dispatch-running` or
   `dispatch-retrying`, or with a live `bead <id>` session terminal whatever their label (bw-eptd.2: a session idle
   after its handoff, or waiting on the human, still holds one; matching the model's `usesSlot` and the wait queue) — number
-  the project settings' `sessionCap` (`~/.beadweaver/projects/<name>.json`, default 8; bw-zeev) or more, the sling does not start a session at all: it
+  `beadweaver.lite.maxSessions` (VS Code Settings, user scope only: a repo's `.vscode/settings.json` cannot change it; default 8; bw-yava) or more, the sling does not start a session at all: it
   **queues** the bead instead ([Wait queue](#wait-queue-bw-hjrn3)) and `LaunchResult` comes back
   `{ launched: true, queued: true }`, not a refusal — the sling had an effect, just not the one asked
   for. Otherwise the **dispatcher owns the bead from
@@ -820,7 +820,7 @@ hook as the merge queue). The only thing that starts a `dispatch-queued` bead.
   just waits, and joins Needs You past `waitAlertMinutes` like any queued bead. Start epic
   ([dispatch-views](dispatch-views.md)) is the batch form: this is what lets one sling run a whole stack.
 - **Holds no slot**: only `dispatch-running` and `dispatch-retrying` do, so a queued bead never counts against
-  the project settings' `sessionCap`.
+  the session cap (`beadweaver.lite.maxSessions`).
 - **Needs You, past a wait**: `beadweaver.dispatch.waitAlertMinutes` (default 120) is how long a bead may sit
   `dispatch-queued` before it is the human's problem, not the system's — see the [Needs You bullet above](#lifecycle).
 

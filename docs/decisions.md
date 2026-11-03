@@ -536,6 +536,17 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 *Refined 2026-11-02 (bw-cquk, epic bw-mjzh; [Settings are declared locally, in the repo or globally](#settings-are-declared-locally-in-the-repo-or-globally-and-the-repo-layer-is-read-from-the-landed-tree-2026-11-02-bw-cquk)): "each project's settings" are no longer only per-user files. A value may also come from the repo's `.beadweaver/settings.json` or a global file, read from the landed tree, and never for a setting that constrains a session. Built (bw-mjzh.9) only when that child lands.*
 *Refined 2026-10-14 (bw-nmde): the second condition is met and adopted. The tool install is the installed VSIX, with the kit and the merge gate bundled as a Claude Code plugin that sessions load with `--plugin-dir` (evidence: bw-ymxw, five live tests, no blocker). Promoting means installing a new VSIX built from an `origin/main` commit; rolling back means reinstalling the previous one. On Gas City, the agents' provider args load the same plugin, and the pack-import pin still moves with each promotion. Only sessions Beadweaver starts load the plugin. Manual sessions keep the in-repo kit until they are retired.*
 
+## The session cap is the VS Code setting, read at user scope; it is not a project-file key (2026-11-03, bw-yava)
+
+*Amends bw-zeev, which moved the cap from `beadweaver.lite.maxSessions` to `sessionCap` in `~/.beadweaver/projects/<name>.json`. Applies [Tool and workpiece](#tool-and-workpiece-the-running-beadweaver-is-a-pinned-install-the-repo-is-only-what-it-works-on-2026-10-14-bw-nqdy) to the cap rather than amending it.*
+
+**Rule.** The cap in effect is `beadweaver.lite.maxSessions`, read from the user (global) scope or its default of 8, never from workspace or folder scope (`src/dispatch/preferences.ts` `withUserScopeCap`; the setting is also declared `"scope": "application"`). `sessionCap` is no longer a `ProjectSettings` field: a leftover one in an existing project file is ignored, and migration no longer copies the repo's `maxSessions` into it.
+**Why.** bw-zeev hid the real cap in a file the user never opens while the visible setting went on showing a different number: on 2026-11-02 Settings said 8 and the Start-epic preview said 30, from a stale `sessionCap: 30`. The user's direction is that the cap is set in Settings. Reading only the user scope keeps what "Tool and workpiece" wanted from bw-zeev: a repo's committed `.vscode/settings.json` (the workpiece) cannot raise the machine's concurrency.
+**Rejected.** Writing the setting through to the project file (two places for one number, the cause of the bug); honouring a stale `sessionCap` over the setting; reading the setting at any scope (a bead could raise its own cap).
+**Kind.** contract
+**Applies to.** `src/dispatch/preferences.ts`, `src/extension.ts` (`prefs`), `src/settings/projectSettings.ts`, `package.json` (`beadweaver.lite.maxSessions`). The scope restriction is not visible from the setting's value.
+**Revisit if.** A per-project cap is wanted (for example a small repo on a shared machine): add it as a layered setting under [main-authority.md §4.11](design/main-authority.md#411-settings-local-repo-global), user-scope-wins, not as a hidden file.
+
 ## Beadweaver owns the guardrails where work becomes durable; in-session hooks shrink to what can't be undone (2026-10-14, bw-nqdy)
 
 *Flagged for human review: written by a standalone bead (bw-nqdy), not by `/plan-epic`.*

@@ -301,7 +301,7 @@ Those stay local and global only. Everything else takes all three layers.
 | `idPrefix` | local, repo, global | belongs with the repo's beads; the kit's `idFormat` already lives in the repo |
 | `gateCommands`, `gatePaths` | local, repo, global | the project's own build and test commands belong with its code; read from the landed tree, so a bead cannot weaken its own gate |
 | `intervalMinutes` | local, repo, global | preference |
-| `sessionCap` | local, global | machine capacity, not project policy |
+| `sessionCap` | not a project-file key (bw-yava) | machine capacity, not project policy: it is VS Code's `beadweaver.lite.maxSessions`, user scope only |
 | `allowedCommands` | local, global | widens what a session may run: a constraint |
 | `intervalCommands`, `shadowTiers` | local, global | run on the host unattended; already "set only in this file" today |
 

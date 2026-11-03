@@ -35,7 +35,7 @@ import { BreachesFile, metricsReportCommand, readBreaches, registerMetricsStatus
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { Launcher, LaunchResult, StopBeadResult } from './dispatch/launcher';
 import { SessionEndChain } from './dispatch/sessionEndChain';
-import { currentBackend, mergeBatchSize, mergeFixRetries, mergeLandRetries, readPreferences, sessionCommandOverride, SettingReader, verifyStartMs, withProjectRankMode } from './dispatch/preferences';
+import { currentBackend, mergeBatchSize, mergeFixRetries, mergeLandRetries, readPreferences, sessionCommandOverride, SettingReader, verifyStartMs, withProjectRankMode, withUserScopeCap } from './dispatch/preferences';
 import { sendMergeFix } from './dispatch/retry';
 import { beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
 import * as cp from 'child_process';
@@ -138,11 +138,14 @@ function watchBeads(source: SnapshotSource): vscode.Disposable {
 }
 
 /** The `beadweaver.*` settings the dispatcher reads, validated; read fresh each time so a change applies without a restart.
- * The session cap is the project settings' `sessionCap` (bw-zeev), not `lite.maxSessions`.
+ * The session cap is `lite.maxSessions` read at user scope only (bw-yava): what VS Code Settings shows is what applies,
+ * and a repo's .vscode/settings.json cannot change it.
  * Plus the project's verify commands, which a Verifying row names while its rerun runs (bw-xncg.5). */
 const prefs = () => {
   const project = currentProjectSettings();
-  return { ...readPreferences(withProjectRankMode((key) => vscode.workspace.getConfiguration('beadweaver').get(key), project.rankMode), project.sessionCap), verifyCommands: gateCommandsOf(validationsOf(project)) };
+  const config = vscode.workspace.getConfiguration('beadweaver');
+  const read = withUserScopeCap(withProjectRankMode((key) => config.get(key), project.rankMode), (key) => config.inspect(key));
+  return { ...readPreferences(read), verifyCommands: gateCommandsOf(validationsOf(project)) };
 };
 
 /** `vscode.window` as the session registry's port. */
