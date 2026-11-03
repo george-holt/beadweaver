@@ -99,6 +99,24 @@ suite('session events (bw-sheg)', () => {
     assert.deepStrictEqual(quiet.waits, ['needs-input']);
   });
 
+  test('a session idle at its prompt (stopped, bw-dxyw) records a needs-input wait, once, alongside a label wait (bw-tmyy)', async () => {
+    const { tracker, recorded } = rig();
+    const live = new Set(['bw-a']);
+    const stopped = new Set(['bw-a']);
+    const plain = issue('bw-a');
+    await tracker.observe({ issues: [plain], live, stopped, activity: activity('bw-a', T0), now: T0 });
+    await tracker.observe({ issues: [plain], live, stopped, activity: activity('bw-a', T0), now: T0 + 11 * MIN });
+    const quiet = recorded.find(([, e]) => e.kind === 'session' && e.edge === 'went-quiet')?.[1] as { waits: string[] };
+    assert.deepStrictEqual(quiet.waits, ['needs-input']);
+
+    const both = rig();
+    const labelled = issue('bw-a', { labels: ['dispatch-running', 'dispatch-needs-input'] });
+    await both.tracker.observe({ issues: [labelled], live, stopped, activity: activity('bw-a', T0), now: T0 });
+    await both.tracker.observe({ issues: [labelled], live, stopped, activity: activity('bw-a', T0), now: T0 + 11 * MIN });
+    const quiet2 = both.recorded.find(([, e]) => e.kind === 'session' && e.edge === 'went-quiet')?.[1] as { waits: string[] };
+    assert.deepStrictEqual(quiet2.waits, ['needs-input']);
+  });
+
   test('a session that never wrote anything goes quiet measured from when it was first seen', async () => {
     const { tracker, recorded } = rig();
     const live = new Set(['bw-a']);

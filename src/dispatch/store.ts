@@ -194,7 +194,7 @@ export class DispatchStore {
       const unreachableBackends = reachable === false ? new Set<BackendChoice>(['gasCity']) : undefined;
       this.sessionActivity?.sync(liveTranscriptPaths(issues, liveSessions, claudeConfigDir(), this.claude?.sessions() ?? []));
       // Not awaited: event writes are bd calls and must not hold up the redraw; the tracker serializes its own passes.
-      void this.sessionEvents?.observe({ issues, live: liveSessions, activity: this.sessionActivity?.snapshot() ?? new Map(), now: this.now() }).catch(() => undefined);
+      void this.sessionEvents?.observe({ issues, live: liveSessions, stopped: files.stopped, activity: this.sessionActivity?.snapshot() ?? new Map(), now: this.now() }).catch(() => undefined);
       const eventIds = this.comments
         ? issues.filter((i) => i.status !== 'closed' && (i.labels ?? []).some((l) => EVENT_LABELS.has(l))).map((i) => i.id)
         : [];

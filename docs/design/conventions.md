@@ -2192,7 +2192,9 @@ overwritten per verify and stripped at close (bw-wcph).
     `since?` (`went-quiet`, `active-again`): when the quiet began (the last output) or the output that ended it --
     the event is written when the change is noticed, up to a minute later. `went-quiet` also carries why the
     session might be parked: `blockers` (open `blocks` dependencies), `waits` (`needs-input`, `needs-merge`,
-    `failed` from the bead's labels, `ask` for an ask pending in Needs You) and `throttled` (`{window: five-hour |
+    `failed` from the bead's labels, `ask` for an ask pending in Needs You; `needs-input` also when the live session
+    has sat idle at its prompt for the whole grace, `session-stopped` in Needs You, so a question or "still blocked"
+    report in prose counts as a human wait, bw-tmyy) and `throttled` (`{window: five-hour |
     seven-day, resetsAt}` per used-up plan rate-limit window, from the capacity reading, bw-hjrn.1); all three empty
     reads as deprioritized/idle. `outcome?` (`ended`, manual only): `submitted` or `released`.
   - `decision-pick` (bw-beyk): `option` (the label the human clicked on the decision screen), `recommended`

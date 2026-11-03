@@ -21,6 +21,8 @@ export interface SessionObservation {
   /** Bead ids with a live session right now (terminals plus attributed Claude session files). */
   live: ReadonlySet<string>;
   activity: ReadonlyMap<string, SessionActivity>;
+  /** Bead ids whose session has sat idle at its prompt for the whole grace (`attributeSessions`' `stopped`, bw-dxyw): the human is who it waits on (bw-tmyy). Absent: none. */
+  stopped?: ReadonlySet<string>;
   now: number;
 }
 
@@ -137,6 +139,10 @@ export class SessionEventTracker {
         t.quietAt = lastOutput;
         const issue = byId.get(id) as Issue;
         const waits = humanWaitsOf(issue);
+        // bw-tmyy: idle at its prompt with its turn over is waiting on the human whatever the labels say (a question in prose, a "still blocked" report).
+        if (o.stopped?.has(id) && !waits.includes('needs-input')) {
+          waits.push('needs-input');
+        }
         if (this.deps.pendingAsks?.().has(id)) {
           waits.push('ask');
         }
