@@ -242,6 +242,100 @@ test('the class is inferred from the caller: scope shadow, then the run source, 
   assert.strictEqual(runClass({ BW_TEST_SLOT_CLASS: 'custom', BW_RUN_SOURCE: 'queue' }), 'custom');
 });
 
+// bw-unfy.7: three slot classes and testPriority.
+test('a run belongs to one of three classes: sessions, merging or background', () => {
+  const { classGroup } = require('./test-slot.js');
+  for (const c of ['session', 'verify']) assert.strictEqual(classGroup(c), 'sessions', c);
+  for (const c of ['queue', 'baseline']) assert.strictEqual(classGroup(c), 'merging', c);
+  for (const c of ['shadow', 'interval']) assert.strictEqual(classGroup(c), 'background', c);
+});
+
+// bw-unfy.7 AC1
+for (const [label, bgProject] of [['the same project', 'a'], ['another project', 'z']]) {
+  test(`with a background and a sessions run both waiting, the sessions run gets the freed slot (background from ${label})`, async () => {
+    const dir = tempDir();
+    try {
+      const base = { BW_TEST_SLOT_DIR: dir, BEADWEAVER_HOME: homeWith(1, { a: 1, z: 1 }) };
+      const held = await acquire({ env: { ...base, BW_RUN_SOURCE: 'verify' }, project: 'a', log: () => {} });
+      const got = [];
+      const mk = (env, project) => {
+        const lines = [];
+        const p = acquire({ env: { ...base, ...env }, project, log: (m) => lines.push(m), pollMs: 20, reportMs: 50 }).then((s) => { got.push(env.BW_RUN_SOURCE); return s; });
+        return { p, ready: () => waitFor(() => lines.length >= 1, 5000, 'a waiter') };
+      };
+      const bg = mk({ BW_RUN_SOURCE: 'interval' }, bgProject); // arrives first
+      await bg.ready();
+      const ses = mk({ BW_RUN_SOURCE: 'verify' }, 'a');
+      await ses.ready();
+      held.release();
+      const s = await ses.p;
+      await new Promise((r) => setTimeout(r, 150));
+      assert.deepStrictEqual(got, ['verify'], 'background waits while a sessions run is waiting');
+      s.release();
+      (await bg.p).release();
+      assert.deepStrictEqual(got, ['verify', 'interval']);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+// bw-unfy.7 AC2
+test('under "sessions", a merging waiter older than the bound beats a newer sessions waiter; under "merging", the classes swap', () => {
+  const { nextWaiter, PRIORITY_BOUND_MS } = require('./test-slot.js');
+  const now = 10_000_000;
+  const limitOf = () => 2;
+  const w = (name, cls, ageMs) => ({ name, project: 'p', group: cls, since: now - ageMs });
+  const pick = (priority, waiters) => nextWaiter(waiters, [], limitOf, { priorityOf: () => priority, now })?.name;
+  // sessions priority: merges wait up to the bound
+  const mergeOld = w('m', 'merging', PRIORITY_BOUND_MS.sessions + 1000);
+  const mergeNew = w('m', 'merging', 1000);
+  const sesNew = w('s', 'sessions', 500);
+  assert.strictEqual(pick('sessions', [mergeNew, sesNew]), 's', 'a young merge yields to sessions');
+  assert.strictEqual(pick('sessions', [mergeOld, sesNew]), 'm', 'a merge past the bound goes first');
+  // merging priority: sessions wait up to the bound
+  const sesOld = w('s', 'sessions', PRIORITY_BOUND_MS.merging + 1000);
+  const sesYoung = w('s', 'sessions', 1000);
+  const mergeNew2 = w('m', 'merging', 500);
+  assert.strictEqual(pick('merging', [sesYoung, mergeNew2]), 'm');
+  assert.strictEqual(pick('merging', [sesOld, mergeNew2]), 's');
+  // balanced: first come, first served
+  assert.strictEqual(pick('balanced', [mergeNew, sesNew]), 'm');
+  assert.strictEqual(pick('balanced', [w('s', 'sessions', 2000), mergeNew]), 's');
+  // the bounds are the placeholders: 15 min for merges, 5 min for sessions
+  assert.strictEqual(PRIORITY_BOUND_MS.sessions, 15 * 60_000);
+  assert.strictEqual(PRIORITY_BOUND_MS.merging, 5 * 60_000);
+});
+
+test('a project reads testPriority from its settings file: sessions, balanced (default) or merging', () => {
+  const { projectPriority } = require('./test-slot.js');
+  const homeP = (v) => {
+    const home = homeWith(2);
+    if (v !== undefined) fs.writeFileSync(path.join(home, 'projects', 'p.json'), JSON.stringify({ testPriority: v }));
+    return { BEADWEAVER_HOME: home };
+  };
+  assert.strictEqual(projectPriority(homeP(), 'p'), 'balanced');
+  assert.strictEqual(projectPriority(homeP('sessions'), 'p'), 'sessions');
+  assert.strictEqual(projectPriority(homeP('merging'), 'p'), 'merging');
+  assert.strictEqual(projectPriority(homeP('nope'), 'p'), 'balanced');
+});
+
+test('a started run is never killed: a lock held by a live run stays when a higher-priority waiter arrives', async () => {
+  const dir = tempDir();
+  try {
+    const base = { BW_TEST_SLOT_DIR: dir, BEADWEAVER_HOME: homeWith(1) };
+    const bg = await acquire({ env: { ...base, BW_RUN_SOURCE: 'interval' }, log: () => {} });
+    const lines = [];
+    const w = acquire({ env: base, log: (m) => lines.push(m), pollMs: 20, reportMs: 50 });
+    await waitFor(() => lines.length >= 1, 5000, 'the sessions waiter');
+    assert.ok(fs.existsSync(bg.file));
+    bg.release();
+    (await w).release();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the default report interval is under 30 s', () => {
   assert.ok(require('./test-slot.js').REPORT_MS <= 30_000);
 });

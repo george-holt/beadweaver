@@ -175,7 +175,27 @@ function logRecord(dir, record) {
   }
 }
 
-/** Live wait entries, oldest first, as { name, project }; dead waiters' files are removed on the way. */
+/**
+ * The three slot classes (bw-unfy.7): `sessions` = session runs and verify; `merging` = the merge queue's rerun/batch
+ * (and the main baseline it re-checks); `background` = shadow and interval runs. An unknown class is a session's.
+ */
+function classGroup(cls) {
+  if (cls === 'queue' || cls === 'baseline') return 'merging';
+  if (cls === 'shadow' || cls === 'interval') return 'background';
+  return 'sessions';
+}
+
+/** How long the favoured class may hold a slot back from the other, per `testPriority` (placeholders until bw-unfy.5's data sets them). */
+const PRIORITY_BOUND_MS = { sessions: 15 * 60_000, merging: 5 * 60_000 };
+const PRIORITIES = ['sessions', 'balanced', 'merging'];
+
+/** A project's `testPriority` (projects/<name>.json): sessions, balanced (the default) or merging. */
+function projectPriority(env = process.env, project) {
+  const v = readJson(path.join(beadweaverHome(env), 'projects', `${project}.json`)).testPriority;
+  return PRIORITIES.includes(v) ? v : 'balanced';
+}
+
+/** Live wait entries, oldest first, as { name, project, group, since }; dead waiters' files are removed on the way. */
 function liveWaiters(dir, mine) {
   const out = [];
   for (const name of fs.readdirSync(dir).filter((n) => n.startsWith('wait-')).sort()) {
@@ -184,21 +204,34 @@ function liveWaiters(dir, mine) {
       removeIfStale(file);
       if (!fs.existsSync(file)) continue;
     }
-    out.push({ name, project: readEntry(file)?.project });
+    const e = readEntry(file);
+    const since = Date.parse(e?.at);
+    out.push({ name, project: e?.project, group: classGroup(e?.class), since: Number.isNaN(since) ? 0 : since });
   }
   return out;
 }
 
 /**
- * The waiter that may take the next free slot: among waiters whose project holds fewer than its limit, the one whose
- * project holds the fewest slots, a tie to the longest waiter. `undefined` when every waiter's project is at its limit.
+ * The waiter that may take the next free slot. Background waiters are out while any other waiter is queued anywhere on
+ * the machine. Of the rest, those whose project holds fewer than its limit compete: the project holding the fewest slots
+ * first; within it (and on a tie) by tier -- under "sessions"/"merging" the favoured class first, unless the other class
+ * has waited past PRIORITY_BOUND_MS, which then goes first -- and last by the longest waiter. `undefined` when none may.
  */
-function nextWaiter(waiters, held, limitOf) {
+function nextWaiter(waiters, held, limitOf, { priorityOf = () => 'balanced', now = Date.now() } = {}) {
   const heldBy = (p) => held.filter((e) => e.project === p).length;
+  const othersWaiting = waiters.some((w) => w.group !== 'background');
+  const tier = (w) => {
+    const priority = priorityOf(w.project);
+    if (priority === 'balanced' || w.group === 'background') return 0;
+    if (w.group === priority) return 1;
+    return now - w.since > PRIORITY_BOUND_MS[priority] ? 0 : 2;
+  };
+  const before = (a, b) => heldBy(a.project) - heldBy(b.project) || tier(a) - tier(b) || a.since - b.since;
   let best;
   for (const w of waiters) {
+    if (w.group === 'background' && othersWaiting) continue;
     if (heldBy(w.project) >= limitOf(w.project)) continue;
-    if (!best || heldBy(w.project) < heldBy(best.project)) best = w;
+    if (!best || before(w, best) < 0) best = w;
   }
   return best;
 }
@@ -252,7 +285,7 @@ async function acquire({ env = process.env, cwd = process.cwd(), project: projec
   try {
     for (;;) {
       const k = position(dir, waitName);
-      const turn = nextWaiter(liveWaiters(dir, waitName), holderEntries(dir, slots), (p) => (p === project ? limit : projectSlotLimit(env, p)));
+      const turn = nextWaiter(liveWaiters(dir, waitName), holderEntries(dir, slots), (p) => (p === project ? limit : projectSlotLimit(env, p)), { priorityOf: (p) => projectPriority(env, p) });
       if (turn?.name === waitName) {
         const file = tryTake(dir, slots, body);
         if (file) {
@@ -317,4 +350,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { acquire, slotCount, projectSlotLimit, projectOf, nextWaiter, slotDir, runClass, REPORT_MS, GOT_SLOT_MESSAGE, WAITS_LOG };
+module.exports = { acquire, slotCount, projectSlotLimit, projectOf, nextWaiter, slotDir, runClass, classGroup, projectPriority, PRIORITY_BOUND_MS, REPORT_MS, GOT_SLOT_MESSAGE, WAITS_LOG };
