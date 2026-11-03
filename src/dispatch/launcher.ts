@@ -40,6 +40,7 @@ import {
 import type { ConfigFinding } from './configConflicts';
 import { checkEligibility, fullPool, PoolAvailability, poolOccupancy } from './eligibility';
 import { effectiveBlockers } from './epicSling';
+import { slotsUsed } from './slots';
 import type { EventSink } from './events';
 import { inert, MAX_TYPED, SESSION_ID } from './retry';
 
@@ -712,7 +713,7 @@ export class Launcher {
 
   /** How many of `held` hold a session slot: a running or retrying label, or a live session terminal (bw-eptd.2: one waiting on the human, or idle after its handoff, still counts). */
   private slotsUsed(held: readonly Issue[]): number {
-    return held.filter((b) => usesSlot(b) || this.terminals.isLive(b.id)).length;
+    return slotsUsed(held, (id) => this.terminals.isLive(id));
   }
 
   /**
@@ -736,11 +737,6 @@ export class Launcher {
 
 function isHeld(b: Issue): boolean {
   return b.status !== 'closed' && (b.labels ?? []).some(isDispatchLabel);
-}
-
-/** Counts against `maxSessions` (matching the model's `usesSlot`, src/dispatch/model/dispatch.ts): only a bead with a live or resumed session does — `dispatch-running` or `dispatch-retrying`. */
-function usesSlot(b: Issue): boolean {
-  return (b.labels ?? []).some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING);
 }
 
 function refuse(reason: LaunchRefusal, message: string): LaunchResult {

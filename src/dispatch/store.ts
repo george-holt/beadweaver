@@ -12,6 +12,7 @@ import { PlanningModel, derivePlanning } from '../views/planningModel';
 import { CapacityReading, CapacityUnavailable } from './capacity';
 import { attributeSessions, ClaudeSession } from './claudeSessions';
 import { BridgeUserBackend, META_BW_ORIGIN, returnHandoff, shouldCopyHandoff } from './cityBridge';
+import { liveSessionIds } from './slots';
 import { LABEL_MERGING, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING } from './conventions';
 import { eventsFromComments, StoredEvent } from './events';
 import { DispatchModel, DispatchPrefs, TestProgress, deriveDispatch, startGraceLeftMs } from './model/dispatch';
@@ -194,7 +195,7 @@ export class DispatchStore {
         reachableRead ? reachableRead.then((v) => v, () => false) : Promise.resolve(undefined),
       ]);
       const files = attributeSessions(this.claude?.sessions() ?? [], issues, { now: this.now() });
-      const liveSessions = new Set([...this.sessions.liveSessions(), ...files.live]);
+      const liveSessions = liveSessionIds(this.sessions.liveSessions(), files.live);
       const city = cityIssues ? { issues: cityIssues, readAt: this.now() } : undefined;
       const unreachableBackends = reachable === false ? new Set<BackendChoice>(['gasCity']) : undefined;
       this.sessionActivity?.sync(liveTranscriptPaths(issues, liveSessions, claudeConfigDir(), this.claude?.sessions() ?? []));

@@ -8,6 +8,7 @@
 
 import { BackendChoice, beadBackend } from '../../backend/backendSelection';
 import { Issue } from '../../backend/types';
+import { usesSlot } from '../slots';
 import { CapacityReading, CapacityUnavailable } from '../capacity';
 import { BillingMismatch, billingMismatch as billingMismatchOf } from '../billingMode';
 import type { CapacityReserve } from '../capacityOutlook';
@@ -1256,7 +1257,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       verifyOwed: state !== 'verifying' && verifyOwed(i),
       verifyNowHint: verifyNowHint(verifyNowDecision(i, { state, endedNoHandoff, sessionWaiting })),
       // bw-eptd.2: a registered session terminal still alive (idle after its handoff, or waiting on the human) holds its slot too.
-      usesSlot: i.status !== 'closed' && ((i.labels ?? []).some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING) || (snapshot.terminalSessions?.has(i.id) ?? false)),
+      usesSlot: usesSlot(i, snapshot.terminalSessions),
       stale,
       onHold: isHeld(i),
       manualClaim,

@@ -77,6 +77,7 @@ import { gitBatchGit, gitMergeGit, gitQueueGit, gitRevertGit } from './dispatch/
 import { MergeQueue, type QueueGit } from './dispatch/mergeQueue';
 import { ghPrHost } from './dispatch/prLanding';
 import { WaitQueue } from './dispatch/waitQueue';
+import { liveSessionIds } from './dispatch/slots';
 import { MergeWatch } from './dispatch/mergeWatcher';
 import { branchTipMs, listRunning, readTranscript, transcriptStat, worktreeActivityMs } from './dispatch/stallAdapters';
 import { commitChangedFiles, computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace, runInCleanCheckout } from './dispatch/verifyWorkspace';
@@ -972,7 +973,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       }
       return backend.show(id);
     },
-    live: (issues) => new Set([...terminals.liveSessions(), ...attributeSessions(claudeSessions.sessions(), issues).live]),
+    live: (issues) => liveSessionIds(terminals.liveSessions(), attributeSessions(claudeSessions.sessions(), issues).live),
     // bw-eptd.3: R8 moves a bead to Waiting on you while its live session waits at its prompt, and back on its next turn.
     // bw-cbqz.4: `stopped` (idle for the whole grace) is what lets R8b move a merge-fix session that ended its turn with no handoff.
     sessionStatus: (issues) => attributeSessions(claudeSessions.sessions(), issues, { now: Date.now() }),

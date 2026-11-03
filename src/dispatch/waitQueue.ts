@@ -12,6 +12,7 @@
 import { Issue } from '../backend/types';
 import { checkEligibility } from './eligibility';
 import { effectiveBlockers } from './epicSling';
+import { slotsUsed, usesSlot } from './slots';
 import { decodeSling, isHeld, LABEL_NEEDS_MERGE, LABEL_QUEUED, LABEL_RETRYING, LABEL_RUNNING, META_DISPATCH_WAIT_REASON, META_SLING, OVERLAP_MAX_SKIPS, waitReasonBudget, waitReasonOverlap } from './conventions';
 import { globsOverlap } from './footprint';
 import { ANY_OVERLAP, Hotspots } from './hotspots';
@@ -73,10 +74,6 @@ export type WaitQueueOutcome =
   /** The capacity gate kept it queued (bw-yjdk.4): `reason` is the `window:`/`week:` wait reason it now carries. */
   | { kind: 'held'; id: string; reason: string }
   | { kind: 'asked'; id: string; question: string };
-
-function usesSlot(b: Issue): boolean {
-  return (b.labels ?? []).some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING);
-}
 
 /** The `dispatch_sling` time, if present and decodable; else the empty string, which sorts first (oldest-looking) rather than crashing. */
 function slungAt(i: Issue): string {
@@ -191,7 +188,7 @@ export class WaitQueue {
 
   private async pass(issues: readonly Issue[]): Promise<WaitQueueOutcome[]> {
     const live = this.deps.liveSessions?.() ?? new Set<string>();
-    let running = issues.filter((i) => i.status !== 'closed' && (usesSlot(i) || live.has(i.id))).length;
+    let running = slotsUsed(issues, live);
     const max = this.deps.maxSessions();
     // Hold (bw-eptd.5): a held queued bead is left waiting, not started -- same as a held bead anywhere else in
     // the pipeline; Release re-checks it, same as any other queued bead, once the overlay is gone.
@@ -216,7 +213,7 @@ export class WaitQueue {
     // takes no slot, so an unblocked bead behind it starts instead. Inherited blockers count too (bw-ukrn).
     const remaining = queued.filter((i) => effectiveBlockers(i, issues).length === 0);
     // bw-yjdk.8: dispatched, unmerged work a queued bead is compared against; grows as this pass starts beads.
-    const dispatched = issues.filter((i) => i.status !== 'closed' && !(i.labels ?? []).includes(LABEL_QUEUED) && (usesSlot(i) || live.has(i.id) || (i.labels ?? []).includes(LABEL_NEEDS_MERGE)));
+    const dispatched = issues.filter((i) => i.status !== 'closed' && !(i.labels ?? []).includes(LABEL_QUEUED) && (usesSlot(i, live) || (i.labels ?? []).includes(LABEL_NEEDS_MERGE)));
     while (remaining.length > 0) {
       if (running >= max) {
         break;
