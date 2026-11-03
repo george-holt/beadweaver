@@ -1,0 +1,13 @@
+{"kind":"grant","token":"a","at":"2026-11-01T10:00:00.000Z","pid":1,"class":"shadow","slots":2,"waitMs":0,"depth":0,"behind":[]}
+{"kind":"grant","token":"b","at":"2026-11-01T10:00:00.000Z","pid":2,"class":"interval","slots":2,"waitMs":0,"depth":1,"behind":[]}
+{"kind":"grant","token":"c","at":"2026-11-01T10:10:00.000Z","pid":3,"class":"queue","slots":2,"waitMs":60000,"depth":0,"behind":["shadow","interval"]}
+{"kind":"release","token":"a","at":"2026-11-01T10:10:00.000Z","class":"shadow","heldMs":600000}
+{"kind":"release","token":"b","at":"2026-11-01T10:20:00.000Z","class":"interval","heldMs":1200000}
+{"kind":"grant","token":"d","at":"2026-11-01T10:20:00.000Z","pid":4,"class":"queue","slots":2,"waitMs":30000,"depth":0,"behind":["session","shadow"]}
+{"kind":"grant","token":"e","at":"2026-11-01T10:30:00.000Z","pid":5,"class":"queue","slots":2,"waitMs":0,"depth":0,"behind":[]}
+{"kind":"grant","token":"f","at":"2026-11-01T10:30:00.000Z","pid":6,"class":"queue","slots":2,"waitMs":20000,"depth":0,"behind":["session"]}
+{"kind":"release","token":"c","at":"2026-11-01T10:40:00.000Z","class":"queue","heldMs":1800000}
+{"kind":"release","token":"d","at":"2026-11-01T10:40:00.000Z","class":"queue","heldMs":1200000}
+{"kind":"release","token":"e","at":"2026-11-01T10:40:00.000Z","class":"queue","heldMs":600000}
+{"kind":"release","token":"f","at":"2026-11-01T10:40:00.000Z","class":"queue","heldMs":600000}
+not json, a torn line

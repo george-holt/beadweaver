@@ -31,6 +31,8 @@ const POLL_MS = 1_000;
 const GOT_SLOT_MESSAGE = 'got a test slot';
 // A lock or wait file that cannot be parsed is mid-write; past this age it is a leftover instead.
 const UNREADABLE_GRACE_MS = 60_000;
+/** Contention log beside the locks (bw-unfy.5): a `grant` line per run, a `release` line when it lets go. scripts/metrics/slots.js reads it. */
+const WAITS_LOG = 'waits.jsonl';
 
 function slotCount(env = process.env) {
   const n = Number(env.BW_TEST_SLOTS);
@@ -102,13 +104,37 @@ function tryTake(dir, slots, body) {
   return undefined;
 }
 
-function holders(dir, slots) {
-  const pids = [];
+function holderEntries(dir, slots) {
+  const entries = [];
   for (let i = 0; i < slots; i++) {
     const e = readEntry(path.join(dir, `slot-${i}.lock`));
-    if (e && typeof e.pid === 'number') pids.push(e.pid);
+    if (e && typeof e.pid === 'number') entries.push(e);
   }
-  return pids;
+  return entries;
+}
+
+function holders(dir, slots) {
+  return holderEntries(dir, slots).map((e) => e.pid);
+}
+
+/**
+ * Who a run is, inferred from the caller (bw-unfy.5): the dispatcher and merge queue tag the runs they start with
+ * BW_RUN_SOURCE / BW_RUN_SCOPE (src/dispatch/verifyWorkspace.ts runLogEnv); a run with neither is a session's own.
+ * BW_TEST_SLOT_CLASS overrides.
+ */
+function runClass(env = process.env) {
+  if (env.BW_TEST_SLOT_CLASS) return env.BW_TEST_SLOT_CLASS;
+  if (env.BW_RUN_SCOPE === 'shadow') return 'shadow';
+  return env.BW_RUN_SOURCE || 'session';
+}
+
+/** Appends one JSON line to the contention log; measuring must never stop a run, so a failed write is dropped. */
+function logRecord(dir, record) {
+  try {
+    fs.appendFileSync(path.join(dir, WAITS_LOG), JSON.stringify(record) + '\n');
+  } catch {
+    /* measurement only */
+  }
 }
 
 /** 1-based rank of `mine` among the live wait files, oldest first; dead waiters' files are removed on the way. */
@@ -145,7 +171,10 @@ async function acquire({ env = process.env, cwd = process.cwd(), log = console.l
   const poll = pollMs ?? (Number(env.BW_TEST_SLOT_POLL_MS) || POLL_MS);
   fs.mkdirSync(dir, { recursive: true });
   const token = crypto.randomUUID();
-  const body = JSON.stringify({ pid: process.pid, token, at: new Date().toISOString(), cwd });
+  const cls = runClass(env);
+  const startedAt = Date.now();
+  const body = JSON.stringify({ pid: process.pid, token, at: new Date(startedAt).toISOString(), cwd, class: cls });
+  const behind = [];
   const waitName = `wait-${String(Date.now()).padStart(15, '0')}-${process.pid}-${token.slice(0, 8)}.json`;
   const waitFile = path.join(dir, waitName);
   fs.writeFileSync(waitFile, body);
@@ -161,8 +190,16 @@ async function acquire({ env = process.env, cwd = process.cwd(), log = console.l
           // bw-cbqz.3: a caller reading this run's output (the merge queue's verify) tells "never got a slot" from
           // "got one, then the tests failed" by whether a wait message is followed by this one.
           if (lastReport !== 0) log(GOT_SLOT_MESSAGE);
-          return held(file, token);
+          const grantedAt = Date.now();
+          // Others still queued behind this run at grant: our own wait file is still there, so it is not counted.
+          const depth = fs.readdirSync(dir).filter((n) => n.startsWith('wait-') && n !== waitName).length;
+          logRecord(dir, { kind: 'grant', token, at: new Date(grantedAt).toISOString(), pid: process.pid, class: cls, slots, waitMs: grantedAt - startedAt, depth, behind });
+          return held(file, token, dir, cls, grantedAt);
         }
+      }
+      for (const e of holderEntries(dir, slots)) {
+        const c = e.class || 'session';
+        if (e.token !== token && !behind.includes(c)) behind.push(c);
       }
       if (Date.now() - lastReport >= reportMs) {
         lastReport = Date.now();
@@ -176,12 +213,13 @@ async function acquire({ env = process.env, cwd = process.cwd(), log = console.l
   }
 }
 
-function held(file, token) {
+function held(file, token, dir, cls, grantedAt) {
   let released = false;
   const release = () => {
     if (released) return;
     released = true;
     process.removeListener('exit', release);
+    logRecord(dir, { kind: 'release', token, at: new Date().toISOString(), class: cls, heldMs: Date.now() - grantedAt });
     // Only our own lock: if it was reclaimed from under us (pid reuse aside, it should not be), leave the new one.
     if (readEntry(file)?.token === token) removeQuietly(file);
   };
@@ -210,4 +248,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { acquire, slotCount, slotDir, REPORT_MS, GOT_SLOT_MESSAGE };
+module.exports = { acquire, slotCount, slotDir, runClass, REPORT_MS, GOT_SLOT_MESSAGE, WAITS_LOG };

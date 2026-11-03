@@ -6,7 +6,11 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
-const { acquire, slotCount, slotDir } = require('./test-slot.js');
+const { acquire, slotCount, slotDir, runClass, WAITS_LOG } = require('./test-slot.js');
+
+function readLog(dir) {
+  return fs.readFileSync(path.join(dir, WAITS_LOG), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+}
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const RUN_INTEGRATION = path.join(__dirname, 'run-integration.js');
@@ -65,7 +69,7 @@ test('with every slot held, the next run waits, says so at least every 30 s, and
     assert.strictEqual(lines[lines.length - 1], 'got a test slot');
     b.release();
     s.release();
-    assert.deepStrictEqual(fs.readdirSync(dir), [], 'released slots and the wait entry leave nothing behind');
+    assert.deepStrictEqual(fs.readdirSync(dir).filter((n) => n !== WAITS_LOG), [], 'released slots and the wait entry leave nothing behind');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -89,6 +93,50 @@ test('a second waiter reports position 2', async () => {
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// bw-unfy.5 AC1: contention is measured before slot handout changes.
+test('a wait records its duration, its class and the queue depth at grant; the release records the hold', async () => {
+  const dir = tempDir();
+  try {
+    const base = { BW_TEST_SLOT_DIR: dir, BW_TEST_SLOTS: '1' };
+    const bg = await acquire({ env: { ...base, BW_RUN_SOURCE: 'queue', BW_RUN_SCOPE: 'shadow' }, log: () => {} });
+    const lines = [];
+    const w1 = acquire({ env: { ...base, BW_RUN_SOURCE: 'queue' }, log: (m) => lines.push(m), pollMs: 20, reportMs: 50 });
+    await waitFor(() => lines.length >= 1, 5000, 'the first waiter');
+    const w2 = acquire({ env: { ...base, BW_RUN_SOURCE: 'verify' }, log: () => {}, pollMs: 20, reportMs: 50 });
+    await new Promise((r) => setTimeout(r, 150));
+    bg.release();
+    const s1 = await w1;
+    await new Promise((r) => setTimeout(r, 150)); // long enough for the second waiter to see who holds the slot
+    s1.release();
+    (await w2).release();
+    const recs = readLog(dir);
+    const grants = recs.filter((r) => r.kind === 'grant');
+    assert.deepStrictEqual(grants.map((g) => g.class), ['shadow', 'queue', 'verify']);
+    assert.strictEqual(grants[0].waitMs < 100, true);
+    assert.strictEqual(grants[1].class, 'queue');
+    assert.ok(grants[1].waitMs >= 100, `waited ${grants[1].waitMs}`);
+    assert.strictEqual(grants[1].depth, 1, 'one other run was still queued when the queue run got the slot');
+    assert.strictEqual(grants[2].depth, 0);
+    assert.deepStrictEqual(grants[1].behind, ['shadow'], 'what held the slots while it waited');
+    assert.deepStrictEqual(grants[2].behind, ['shadow', 'queue']);
+    const releases = recs.filter((r) => r.kind === 'release');
+    assert.strictEqual(releases.length, 3);
+    assert.ok(releases.every((r) => typeof r.heldMs === 'number' && grants.some((g) => g.token === r.token)));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the class is inferred from the caller: scope shadow, then the run source, else a session run', () => {
+  assert.strictEqual(runClass({ BW_RUN_SOURCE: 'queue', BW_RUN_SCOPE: 'shadow' }), 'shadow');
+  assert.strictEqual(runClass({ BW_RUN_SOURCE: 'verify' }), 'verify');
+  assert.strictEqual(runClass({ BW_RUN_SOURCE: 'queue' }), 'queue');
+  assert.strictEqual(runClass({ BW_RUN_SOURCE: 'interval' }), 'interval');
+  assert.strictEqual(runClass({ BW_RUN_SOURCE: 'baseline' }), 'baseline');
+  assert.strictEqual(runClass({}), 'session');
+  assert.strictEqual(runClass({ BW_TEST_SLOT_CLASS: 'custom', BW_RUN_SOURCE: 'queue' }), 'custom');
 });
 
 test('the default report interval is under 30 s', () => {
