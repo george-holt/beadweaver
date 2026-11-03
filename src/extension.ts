@@ -12,7 +12,9 @@ import { checkStore, ensureReady, profileFor, setDoltPassword, withEnv, workspac
 import { findCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
 import { DISPATCH_COMMAND } from './dispatch/conventions';
 import { ConfigFinding, detectConfigConflicts, signInFinding } from './dispatch/configConflicts';
-import { EventLog } from './dispatch/events';
+import { EventLog, eventsFromComments, StoredEvent } from './dispatch/events';
+import { footprintOf } from './dispatch/footprintSource';
+import { HOT_WINDOW_DAYS, hotspots } from './dispatch/hotspots';
 import { buildIdentity, recordActivation } from './metrics/deployLog';
 import { fileBeads, frictionAlert, GuardFrictionAlert, GuardFrictionDeps, nodeScriptRunner, readLastRun, runIfDue } from './metrics/guardFriction';
 import { installCommands, planInstall } from './dispatch/installCommands';
@@ -25,7 +27,7 @@ import { capacitySourceFromEnv } from './dispatch/demoCapacity';
 import { CapacityAsk, GateAnswer, GateChoice } from './dispatch/capacityGate';
 import { beadRunsOf, capacityCostOf } from './dispatch/capacityCost';
 import { capacityOutlook, DEFAULT_CAPACITY_RESERVE } from './dispatch/capacityOutlook';
-import { META_DISPATCH_WAIT_REASON } from './dispatch/conventions';
+import { META_DISPATCH_WAIT_REASON, META_SLING } from './dispatch/conventions';
 import { resolveClaudeExecutable } from './dispatch/claudeExecutable';
 import { readToolVersionGap, ToolGapNotifier, ToolVersionGap } from './dispatch/toolVersion';
 import { LocalMainBehind, readLocalMainBehind } from './dispatch/localMainBehind';
@@ -1170,12 +1172,39 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   };
   // The wait queue (waitQueue.ts, bw-hjrn.3): starts the oldest dispatch-queued bead once a session slot frees.
   // Resolved per call like the merge queue's git, since the workspace folder can change after activation.
+  // The bead branch's changed files against main (empty before the branch exists), for the footprint's measured source.
+  const beadBranchFiles = (id: string): Promise<string[]> =>
+    new Promise((resolve) =>
+      cp.execFile('git', ['diff', '--name-only', `main...bead/${id}`], { cwd: beadsFolder()?.uri.fsPath ?? '.', windowsHide: true }, (err, stdout) =>
+        resolve(err ? [] : stdout.split('\n').map((l) => l.trim()).filter(Boolean)),
+      ),
+    );
+  // Conflict events across recently touched beads, cached briefly so one pass does not re-read every bead's comments.
+  let conflictCache: { at: number; events: StoredEvent[] } | undefined;
+  const conflictEvents = async (): Promise<StoredEvent[]> => {
+    if (conflictCache && Date.now() - conflictCache.at < 60_000) {
+      return conflictCache.events;
+    }
+    const since = Date.now() - HOT_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+    const issues = await requireRealBackend().list();
+    const recent = issues.filter((i) => i.metadata?.[META_SLING] !== undefined && Date.parse(i.updatedAt ?? '') >= since);
+    const events = (await Promise.all(recent.map((i) => requireRealBackend().comments(i.id).then(eventsFromComments, () => [] as StoredEvent[])))).flat();
+    conflictCache = { at: Date.now(), events };
+    return events;
+  };
   const waitQueue = new WaitQueue({
     launcher: { startQueued: (id) => requireLauncher().startQueued(id) },
     maxSessions: () => prefs().cap,
     // bw-eptd.2: a session kept alive after its handoff (idle, or waiting on the human) still holds its slot.
     liveSessions: () => new Set(terminals.terminalSessions()),
     report: (m) => output.info(m),
+    // bw-yjdk.8: prefer a queued bead sharing no hot file with running work (advisory; off restores oldest-first).
+    overlap: {
+      enabled: () => vscode.workspace.getConfiguration('beadweaver').get<boolean>('dispatch.preferNonOverlapping', true),
+      footprint: async (issue) => footprintOf(issue, await beadBranchFiles(issue.id)),
+      hot: async () => hotspots(await conflictEvents(), Date.now()),
+      setReason: (id, reason) => requireRealBackend().setMetadata(id, META_DISPATCH_WAIT_REASON, reason),
+    },
     // bw-yjdk.4: ask before a queued start would run a period out; an answer lasts until that period resets.
     gate: {
       input: (issues) => {

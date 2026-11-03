@@ -784,7 +784,14 @@ hook as the merge queue). The only thing that starts a `dispatch-queued` bead.
   to give. No workspace or session exists yet.
 - **Starting it**: on every snapshot change (the same hook that drives the merge queue), the wait queue reads the
   `dispatch-queued` beads, oldest first by their sling record's own time (i.e. when each was queued, not when `bd`
-  last touched it), and starts as many as the free slots allow. Before starting one, it **re-checks eligibility** —
+  last touched it), and starts as many as the free slots allow. **Overlap preference (bw-yjdk.8)**: with
+  `beadweaver.dispatch.preferNonOverlapping` (default true) it starts the oldest queued bead whose footprint
+  (`footprintOf`, with the bead branch's changed files once it exists) shares no hot file (`hotspots`) with any
+  dispatched, unmerged bead (running, retrying, live session, or `dispatch-needs-merge`). Advisory, never a gate: if
+  every queued bead overlaps, the oldest starts anyway; a bead skipped 3 times (in memory, `OVERLAP_MAX_SKIPS`) goes
+  next regardless. A skipped bead's `dispatch_wait_reason` becomes `overlap:<file> with <id>`
+  (`waitReasonOverlap`, conventions.ts beside the pool prefix); starting it clears the reason as for any start. Off
+  restores strictly oldest-first; a direct launch into a free slot and eligibility are unchanged. Before starting one, it **re-checks eligibility** —
   the bead's own `dispatch-queued` label is stripped first, since `checkEligibility` flags any `dispatch-*` label and
   every queued bead carries one by definition; a bead that lost its criteria or picked up a gate label while it
   waited is skipped, left queued, not started. A still-full pool (bw-hjrn.4) is checked separately, inside the

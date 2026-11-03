@@ -12,7 +12,9 @@
 import { Issue } from '../backend/types';
 import { checkEligibility } from './eligibility';
 import { effectiveBlockers } from './epicSling';
-import { decodeSling, isHeld, LABEL_QUEUED, LABEL_RETRYING, LABEL_RUNNING, META_DISPATCH_WAIT_REASON, META_SLING, waitReasonBudget } from './conventions';
+import { decodeSling, isHeld, LABEL_NEEDS_MERGE, LABEL_QUEUED, LABEL_RETRYING, LABEL_RUNNING, META_DISPATCH_WAIT_REASON, META_SLING, OVERLAP_MAX_SKIPS, waitReasonBudget, waitReasonOverlap } from './conventions';
+import { globsOverlap } from './footprint';
+import { ANY_OVERLAP, Hotspots } from './hotspots';
 import { StartQueuedResult } from './launcher';
 import { CapacityAsk, decideGate, GateInput } from './capacityGate';
 
@@ -33,6 +35,20 @@ export interface WaitQueueDeps {
   report?(message: string): void;
   /** The capacity gate (bw-yjdk.4). Absent: no gating. */
   gate?: WaitQueueGate;
+  /** Prefer a queued bead that shares no hot file with dispatched, unmerged work (bw-yjdk.8). Absent: oldest first. */
+  overlap?: WaitQueueOverlap;
+}
+
+/** What the wait queue needs to prefer non-overlapping beads; extension.ts supplies the setting, branch files and events. */
+export interface WaitQueueOverlap {
+  /** `beadweaver.dispatch.preferNonOverlapping`, read fresh each pass. */
+  enabled(): boolean;
+  /** The bead's footprint (`footprintOf` with its branch's changed files, once it has a branch). */
+  footprint(issue: Issue): Promise<readonly string[]>;
+  /** The hot files (`hotspots`) over the conflict events. */
+  hot(): Promise<Hotspots>;
+  /** Record why a bead was skipped (`overlap:<file> with <id>`). */
+  setReason(id: string, reason: string): Promise<void>;
 }
 
 /** What the wait queue needs to gate on capacity; extension.ts supplies the reading, cost and persisted answers. */
@@ -70,9 +86,24 @@ function slungAt(i: Issue): string {
 
 const byOldestSling = (a: Issue, b: Issue): number => (slungAt(a) < slungAt(b) ? -1 : slungAt(a) > slungAt(b) ? 1 : 0);
 
+/** The hot file `a` and `b` both cover, if any; with nothing known (`ANY_OVERLAP`), the first overlapping glob. */
+function sharedHotFile(a: readonly string[], b: readonly string[], hot: Hotspots): string | undefined {
+  if (hot === ANY_OVERLAP) {
+    for (const x of a) {
+      if (b.some((y) => globsOverlap(x, y))) {
+        return x;
+      }
+    }
+    return undefined;
+  }
+  return [...hot].find((h) => a.some((g) => globsOverlap(g, h)) && b.some((g) => globsOverlap(g, h)));
+}
+
 export class WaitQueue {
   private running: Promise<WaitQueueOutcome[]> | undefined;
   private trailing: readonly Issue[] | undefined;
+  /** Times each queued bead was passed over for a non-overlapping one (bw-yjdk.8); in memory, cleared when it starts. */
+  private readonly skips = new Map<string, number>();
 
   constructor(private readonly deps: WaitQueueDeps) {}
 
@@ -108,6 +139,54 @@ export class WaitQueue {
     return this.running !== undefined;
   }
 
+  /**
+   * The next bead to try from `remaining` (oldest first). With the overlap preference on (bw-yjdk.8): a bead already
+   * skipped `OVERLAP_MAX_SKIPS` times, else the oldest sharing no hot file with `dispatched`, else the oldest anyway
+   * (advisory, never a gate). Each overlapping bead older than the pick is skipped once more and told why.
+   */
+  private async pick(remaining: readonly Issue[], dispatched: readonly Issue[]): Promise<Issue> {
+    const o = this.deps.overlap;
+    if (!o || remaining.length < 2 || !o.enabled()) {
+      return remaining[0];
+    }
+    const forced = remaining.find((i) => (this.skips.get(i.id) ?? 0) >= OVERLAP_MAX_SKIPS);
+    if (forced) {
+      return forced;
+    }
+    const hot = await o.hot();
+    const dispatchedFootprints = await Promise.all(dispatched.map(async (d) => ({ id: d.id, files: await o.footprint(d) })));
+    const clash: ({ file: string; id: string } | undefined)[] = [];
+    let chosen = remaining.length;
+    for (let n = 0; n < remaining.length && chosen === remaining.length; n++) {
+      const files = await o.footprint(remaining[n]);
+      let found: { file: string; id: string } | undefined;
+      for (const d of dispatchedFootprints) {
+        const file = sharedHotFile(files, d.files, hot);
+        if (file !== undefined) {
+          found = { file, id: d.id };
+          break;
+        }
+      }
+      clash.push(found);
+      if (!found) {
+        chosen = n;
+      }
+    }
+    if (chosen === remaining.length) {
+      return remaining[0];
+    }
+    for (let n = 0; n < chosen; n++) {
+      const c = clash[n]!;
+      const bead = remaining[n];
+      this.skips.set(bead.id, (this.skips.get(bead.id) ?? 0) + 1);
+      const reason = waitReasonOverlap(c.file, c.id);
+      if (bead.metadata?.[META_DISPATCH_WAIT_REASON] !== reason) {
+        await o.setReason(bead.id, reason);
+      }
+    }
+    return remaining[chosen];
+  }
+
   private async pass(issues: readonly Issue[]): Promise<WaitQueueOutcome[]> {
     const live = this.deps.liveSessions?.() ?? new Set<string>();
     let running = issues.filter((i) => i.status !== 'closed' && (usesSlot(i) || live.has(i.id))).length;
@@ -124,15 +203,17 @@ export class WaitQueue {
     let startedThisPass = 0;
     let holdReason: string | undefined;
     let asked = false;
-    for (const issue of queued) {
+    // bw-fuzw: slung behind open blockers. Not started, not reported (it would repeat on every snapshot), and it
+    // takes no slot, so an unblocked bead behind it starts instead. Inherited blockers count too (bw-ukrn).
+    const remaining = queued.filter((i) => effectiveBlockers(i, issues).length === 0);
+    // bw-yjdk.8: dispatched, unmerged work a queued bead is compared against; grows as this pass starts beads.
+    const dispatched = issues.filter((i) => i.status !== 'closed' && !(i.labels ?? []).includes(LABEL_QUEUED) && (usesSlot(i) || live.has(i.id) || (i.labels ?? []).includes(LABEL_NEEDS_MERGE)));
+    while (remaining.length > 0) {
       if (running >= max) {
         break;
       }
-      // bw-fuzw: slung behind open blockers. Not started, not reported (it would repeat on every snapshot), and it
-      // takes no slot, so an unblocked bead behind it starts instead. Inherited blockers count too (bw-ukrn).
-      if (effectiveBlockers(issue, issues).length > 0) {
-        continue;
-      }
+      const issue = await this.pick(remaining, dispatched);
+      remaining.splice(remaining.indexOf(issue), 1);
       // Strip the bead's own dispatch-queued label before checking: `checkEligibility` flags any dispatch-* label,
       // which every queued bead carries by definition, and that is not what "re-check eligibility" means here.
       const withoutQueueLabel: Issue = { ...issue, labels: (issue.labels ?? []).filter((l) => l !== LABEL_QUEUED) };
@@ -145,8 +226,7 @@ export class WaitQueue {
       // bw-yjdk.4: would starting it push a period past its reserve before it resets? Only a bead not yet started is
       // ever gated; a running bead is never read here (the loop above counts it and moves on).
       let spend: string | undefined;
-      const gateInput = gate?.input(issues);
-      if (gate && gateInput) {
+      const gateInput = gate?.input(issues);      if (gate && gateInput) {
         const decision =
           holdReason !== undefined
             ? ({ kind: 'hold', reason: holdReason } as const)
@@ -180,6 +260,8 @@ export class WaitQueue {
         outcome = { kind: 'error', id: issue.id, message: e instanceof Error ? e.message : String(e) };
       }
       if (outcome.kind === 'started') {
+        this.skips.delete(issue.id);
+        dispatched.push(issue);
         running++;
         startedThisPass++;
         if (spend !== undefined) {

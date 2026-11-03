@@ -1962,6 +1962,10 @@ is work (not an epic or decision) and not already dispatched, from a fresh `bd l
 by wave with no further sling. Each bead still stops at Ready to merge for the human's Merge, which is what closes it
 and frees the next wave. It is Gas Town's convoy stage + launch with the Deacon's feed folded into the wait queue;
 there is no auto-merge. The queued bead's reason reads "Queued: waiting for its blockers to close".
+When a slot frees the wait queue prefers a queued bead that shares no frequently-conflicting file with running work
+(`beadweaver.dispatch.preferNonOverlapping`, bw-yjdk.8); a bead passed over carries `dispatch_wait_reason`
+`overlap:<file> with <id>`, shown as its queued reason, and goes next after being skipped 3 times
+([rules](conventions.md#wait-queue-bw-hjrn3)).
 
 **What a queued bead waits for (bw-yjdk.5).** `waitingFor(item)` (`src/dispatch/model/dispatch.ts`) turns
 `dispatch_wait_reason` into a phrase: "a session slot (3 of 3 in use)" (count when the caller knows it), "bw-x to land",

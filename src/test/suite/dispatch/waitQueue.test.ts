@@ -3,6 +3,7 @@ import { Issue } from '../../../backend/types';
 import { META_SLING } from '../../../dispatch/conventions';
 import { StartQueuedResult } from '../../../dispatch/launcher';
 import { WaitQueue, WaitQueueGate } from '../../../dispatch/waitQueue';
+import type { Hotspots } from '../../../dispatch/hotspots';
 import type { CapacityReading } from '../../../dispatch/capacity';
 import type { CapacityCost, PeriodCost } from '../../../dispatch/capacityCost';
 import { CapacityAsk, GateAnswer, gateKey } from '../../../dispatch/capacityGate';
@@ -328,5 +329,80 @@ suite('WaitQueue capacity gate (bw-yjdk.4)', () => {
     gate.input = () => undefined as never;
     const outcomes = await new WaitQueue({ launcher, maxSessions: () => 5, gate }).process(beads);
     assert.deepStrictEqual(outcomes.map((o) => o.kind), ['started', 'started']);
+  });
+});
+
+suite('wait queue overlap preference (bw-yjdk.8)', () => {
+  const HOT = 'src/hot.ts';
+  /** Footprints by bead id; a bead absent has none. */
+  const overlapDeps = (fp: Record<string, string[]>, opts: { enabled?: boolean; hot?: Hotspots } = {}) => {
+    const reasons: { id: string; reason: string }[] = [];
+    return {
+      reasons,
+      overlap: {
+        enabled: () => opts.enabled ?? true,
+        footprint: async (i: Issue) => fp[i.id] ?? [],
+        hot: async () => opts.hot ?? (new Set([HOT]) as Hotspots),
+        setReason: async (id: string, reason: string) => {
+          reasons.push({ id, reason });
+        },
+      },
+    };
+  };
+  const setup = (fp: Record<string, string[]>, opts: { enabled?: boolean; hot?: Hotspots } = {}) => {
+    const beads = [running('bw-r'), queued('bw-old', '2026-01-01T00:00:00Z'), queued('bw-new', '2026-01-02T00:00:00Z')];
+    const launcher = new FakeLauncher(beads);
+    const o = overlapDeps(fp, opts);
+    const queue = new WaitQueue({ launcher, maxSessions: () => 2, overlap: o.overlap });
+    return { beads, launcher, queue, reasons: o.reasons };
+  };
+
+  test('an overlapping bead is skipped for a non-overlapping one, and its wait reason names the file and the bead (AC1, AC2)', async () => {
+    const { beads, launcher, queue, reasons } = setup({ 'bw-r': [HOT], 'bw-old': [HOT], 'bw-new': ['src/other.ts'] });
+    const outcomes = await queue.process(beads);
+    assert.deepStrictEqual(outcomes, [{ kind: 'started', id: 'bw-new' }]);
+    assert.deepStrictEqual(launcher.started, ['bw-new']);
+    assert.deepStrictEqual(reasons, [{ id: 'bw-old', reason: `overlap:${HOT} with bw-r` }]);
+  });
+
+  test('every queued bead overlapping: the oldest starts anyway', async () => {
+    const { beads, launcher, queue } = setup({ 'bw-r': [HOT], 'bw-old': [HOT], 'bw-new': [HOT] });
+    await queue.process(beads);
+    assert.deepStrictEqual(launcher.started, ['bw-old']);
+  });
+
+  test('an overlap on a file that is not hot does not count', async () => {
+    const { beads, launcher, queue } = setup({ 'bw-r': ['src/a.ts'], 'bw-old': ['src/a.ts'], 'bw-new': ['src/b.ts'] });
+    await queue.process(beads);
+    assert.deepStrictEqual(launcher.started, ['bw-old']);
+  });
+
+  test('a bead skipped 3 times goes next regardless of overlap', async () => {
+    const beads = [running('bw-r'), queued('bw-old', '2026-01-01T00:00:00Z')];
+    const launcher = new FakeLauncher(beads);
+    const o = overlapDeps({ 'bw-r': [HOT], 'bw-old': [HOT] });
+    const queue = new WaitQueue({ launcher, maxSessions: () => 2, overlap: o.overlap });
+    for (let n = 1; n <= 3; n++) {
+      // each round a fresh non-overlapping bead is queued behind it and starts first
+      const fresh = queued(`bw-f${n}`, `2026-01-0${n + 1}T00:00:00Z`);
+      beads.push(fresh);
+      const before = launcher.started.length;
+      await queue.process(beads);
+      assert.deepStrictEqual(launcher.started.slice(before), [`bw-f${n}`], `round ${n}`);
+      // the started bead finishes, freeing its slot
+      beads.find((b) => b.id === `bw-f${n}`)!.status = 'closed';
+    }
+    const fourth = queued('bw-f4', '2026-01-09T00:00:00Z');
+    beads.push(fourth);
+    const before = launcher.started.length;
+    await queue.process(beads);
+    assert.deepStrictEqual(launcher.started.slice(before), ['bw-old'], 'skipped 3 times: goes next');
+  });
+
+  test('preferNonOverlapping off restores oldest-first', async () => {
+    const { beads, launcher, queue, reasons } = setup({ 'bw-r': [HOT], 'bw-old': [HOT], 'bw-new': ['src/other.ts'] }, { enabled: false });
+    await queue.process(beads);
+    assert.deepStrictEqual(launcher.started, ['bw-old']);
+    assert.deepStrictEqual(reasons, []);
   });
 });

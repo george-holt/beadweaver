@@ -551,6 +551,11 @@
           "minimum": 1,
           "description": "Days a held bead whose session is not live (session lost, needs input, failed, ready to merge, yours) may sit untouched before it is marked stale."
         },
+        "beadweaver.dispatch.preferNonOverlapping": {
+          "type": "boolean",
+          "default": true,
+          "description": "When a session slot frees, start the oldest queued bead that shares no frequently-conflicting file with running or unmerged work, instead of strictly the oldest. Advisory: if every queued bead overlaps, the oldest starts anyway, and a bead skipped 3 times goes next. Off: oldest first."
+        },
         "beadweaver.dispatch.waitAlertMinutes": {
           "type": "integer",
           "default": 120,

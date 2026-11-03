@@ -519,6 +519,14 @@ const HELD_BY = ' held by ';
 export function waitReasonPool(name: string, holder?: { id: string; state: string }): string {
   return `${WAIT_REASON_POOL_PREFIX}${name}${holder ? `${HELD_BY}${holder.id} (${holder.state})` : ''}`;
 }
+/** Prefix of the `dispatch_wait_reason` value for a queued bead skipped over because it shares a hot file with running work (bw-yjdk.8). */
+export const WAIT_REASON_OVERLAP_PREFIX = 'overlap:';
+/** `overlap:<file> with <id>`: the hot `file` the queued bead shares with the dispatched, unmerged bead `id`. */
+export function waitReasonOverlap(file: string, id: string): string {
+  return `${WAIT_REASON_OVERLAP_PREFIX}${file} with ${id}`;
+}
+/** A queued bead skipped this many times goes next regardless of overlap (bw-yjdk.8). */
+export const OVERLAP_MAX_SKIPS = 3;
 /** `window:<resetISO>` / `week:<resetISO>` (bw-yjdk.4): a queued bead held by the capacity gate until that period resets. */
 export function waitReasonBudget(period: 'window' | 'week', resetISO: string): string {
   return `${period}:${resetISO}`;
