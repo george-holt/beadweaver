@@ -299,6 +299,14 @@ export const META_RETRY_COUNT = 'dispatch_retry_count';
 export const META_MERGED_COMMIT = 'merged_commit';
 
 /**
+ * metadata keys of a Stealth land (bw-dfsv.6): the pull request Merge opened, and the neutrally named branch it was
+ * pushed as. `pr_branch` is written before the push, so a land interrupted after it finds its PR by branch; `pr_url`
+ * is written once the PR exists.
+ */
+export const META_PR_URL = 'pr_url';
+export const META_PR_BRANCH = 'pr_branch';
+
+/**
  * metadata key holding a stack rank (bw-aggm): on an epic, its order among epics; on a bead, its order within its epic.
  * A lowercase a-z string, not ending in `a`, compared lexicographically (src/dispatch/model/stackRank.ts); absent = unranked.
  */

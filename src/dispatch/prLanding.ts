@@ -1,0 +1,159 @@
+/**
+ * Stealth lands by pull request (bw-dfsv.6; decision "Stealth lands by pull request", docs/decisions.md).
+ *
+ * In Stealth the merge queue squashes onto fresh origin main exactly as before, but pushes one neutrally named
+ * branch and opens a PR with `gh` instead of pushing main. Nothing of ours may show: no bead id in the branch name, the
+ * commit subject or the PR body. This module holds what is not git: the `gh` calls behind the {@link PrHost} seam
+ * (tests shim it, the real one runs the `gh` CLI), the neutral naming, and the id-free PR body.
+ */
+
+import { execFile } from 'child_process';
+
+/** The host side of a landing. Every method resolves; a failure is a value, never a throw, except `find`/`create` on a broken gh. */
+export interface PrHost {
+  /** Whether a PR can be opened against `originUrl`: gh installed and signed in, and a GitHub origin. `reason` names what is missing. */
+  preflight(originUrl: string | undefined): Promise<{ ok: true } | { ok: false; reason: string }>;
+  /** The URL of the PR (any state) whose head branch is `branch`, or undefined when there is none. */
+  find(branch: string): Promise<string | undefined>;
+  /** Opens a PR from `branch` into `base`; resolves with its URL. */
+  create(args: { branch: string; base: string; title: string; body: string }): Promise<string>;
+}
+
+/** Runs a command and resolves with its exit code and output; `code` is -1 when it could not be spawned. */
+export type CommandRun = (command: string, args: string[], cwd?: string) => Promise<{ code: number; stdout: string; stderr: string }>;
+
+export const runCommand: CommandRun = (command, args, cwd) =>
+  new Promise((resolve) => {
+    execFile(command, args, { cwd, maxBuffer: 16 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
+      if (!err) {
+        resolve({ code: 0, stdout: stdout.trim(), stderr: stderr.trim() });
+      } else {
+        resolve({ code: typeof err.code === 'number' ? err.code : -1, stdout: String(stdout ?? '').trim(), stderr: String(stderr || err.message).trim() });
+      }
+    });
+  });
+
+/** Whether `url` is a GitHub remote (github.com over https, ssh or scp-like syntax). */
+export function isGitHubUrl(url: string): boolean {
+  return /^(?:https?:\/\/(?:[^@/]+@)?|ssh:\/\/(?:[^@/]+@)?|git@)github\.com[:/]/i.test(url.trim());
+}
+
+/** The real {@link PrHost}: the `gh` CLI, run in `cwd` (the main checkout). `run` is injectable so tests need no gh. */
+export function ghPrHost(cwd: () => string, run: CommandRun = runCommand): PrHost {
+  const gh = (args: string[]) => run('gh', args, cwd());
+  return {
+    async preflight(originUrl) {
+      if (originUrl === undefined || originUrl === '') {
+        return { ok: false, reason: 'this repository has no origin remote, so a pull request cannot be opened' };
+      }
+      if (!isGitHubUrl(originUrl)) {
+        return { ok: false, reason: `origin (${originUrl}) is not a GitHub remote, and Stealth lands by GitHub pull request` };
+      }
+      const version = await gh(['--version']);
+      if (version.code !== 0) {
+        return { ok: false, reason: 'the gh CLI is not installed (or not on PATH), and Stealth lands by pull request' };
+      }
+      const auth = await gh(['auth', 'status']);
+      if (auth.code !== 0) {
+        return { ok: false, reason: 'the gh CLI is not signed in: run gh auth login, then Merge again' };
+      }
+      return { ok: true };
+    },
+    async find(branch) {
+      const r = await gh(['pr', 'list', '--head', branch, '--state', 'all', '--json', 'url', '--limit', '1']);
+      if (r.code !== 0) {
+        throw new Error(`gh pr list failed: ${r.stderr || `exit ${r.code}`}`);
+      }
+      try {
+        const rows = JSON.parse(r.stdout || '[]') as { url?: string }[];
+        return rows[0]?.url;
+      } catch {
+        throw new Error(`gh pr list printed something that is not JSON: ${r.stdout.slice(0, 200)}`);
+      }
+    },
+    async create({ branch, base, title, body }) {
+      const r = await gh(['pr', 'create', '--head', branch, '--base', base, '--title', title, '--body', body]);
+      const url = r.stdout.split('\n').map((l) => l.trim()).filter((l) => /^https?:\/\//.test(l)).pop();
+      if (r.code !== 0 || url === undefined) {
+        throw new Error(`gh pr create failed: ${r.stderr || r.stdout || `exit ${r.code}`}`);
+      }
+      return url;
+    },
+  };
+}
+
+/** A bead id (`bw-kdnq`, `bw-kdnq.1`, grandfathered `bw-7z1`) or the bead's own id, wherever it stands in `text`. */
+export function stripBeadIds(text: string, ...ids: string[]): string {
+  let out = text.replace(/\(\s*\bbw-[a-z0-9]+(?:\.\d+)*\b\s*\)/gi, ' ').replace(/\bbw-[a-z0-9]+(?:\.\d+)*\b/gi, ' ');
+  for (const id of ids.filter((i) => i !== '')) {
+    out = out.split(id).join(' ');
+  }
+  return out
+    .replace(/\(\s*\)/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ +([,.;:])/g, '$1')
+    .replace(/^ +| +$/gm, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/** The PR title and squash subject: the bead title, id-free. */
+export function prTitle(title: string, id: string): string {
+  return stripBeadIds(title, id).replace(/\s*\n\s*/g, ' ') || 'Update';
+}
+
+/** A branch-safe slug of `title`, never empty. */
+export function slugOf(title: string): string {
+  const slug = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48)
+    .replace(/-+$/g, '');
+  return slug === '' ? 'update' : slug;
+}
+
+/** The first slug of `title` that `taken` does not hold: `slug`, `slug-2`, `slug-3`, ... */
+export function uniqueBranch(title: string, taken: (branch: string) => boolean): string {
+  const slug = slugOf(title);
+  for (let n = 1; ; n++) {
+    const candidate = n === 1 ? slug : `${slug}-${n}`;
+    if (!taken(candidate)) {
+      return candidate;
+    }
+  }
+}
+
+interface EvidenceEntry {
+  criterion?: number;
+  met?: boolean;
+  evidence?: string;
+}
+
+/**
+ * The PR body: the handoff summary and, per acceptance criterion, the evidence that it was met, every bead id stripped.
+ * `criteria` is the bead's acceptance-criteria field; `evidence` the `ac_evidence` metadata (a JSON array or its text).
+ */
+export function prBody(args: { id: string; summary: string; criteria: string | undefined; evidence: unknown }): string {
+  let entries: EvidenceEntry[] = [];
+  try {
+    const parsed = typeof args.evidence === 'string' ? JSON.parse(args.evidence) : args.evidence;
+    entries = Array.isArray(parsed) ? (parsed as EvidenceEntry[]) : [];
+  } catch {
+    entries = [];
+  }
+  const criteria = (args.criteria ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
+  const lines: string[] = [];
+  if (args.summary.trim() !== '') {
+    lines.push(args.summary.trim(), '');
+  }
+  if (entries.length > 0) {
+    lines.push('## Acceptance criteria', '');
+    for (const e of entries) {
+      const n = typeof e.criterion === 'number' ? e.criterion : 0;
+      const text = (n >= 1 && criteria[n - 1] ? criteria[n - 1].replace(/^\d+[.)]\s*/, '') : '').trim();
+      lines.push(`- ${e.met === false ? '[ ]' : '[x]'} ${text}${text === '' ? '' : ': '}${(e.evidence ?? '').trim()}`);
+    }
+  }
+  return stripBeadIds(lines.join('\n'), args.id);
+}

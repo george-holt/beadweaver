@@ -16,7 +16,7 @@ mechanisms are used: [docs/decisions.md](../decisions.md) ("Stealth is the user'
 | Working tree | `.beads/` and the tools are committed | nothing added; `.beads/` hidden by `.git/info/exclude` |
 | Remote | `bead/*` branches, `refs/dolt/data` | nothing *(not built: bw-dfsv.5)* |
 | History | bead ids in commit subjects | none *(not built: bw-dfsv.6)* |
-| Landing | the queue squashes and pushes `main` | the queue opens a pull request *(not built: bw-dfsv.6, .7)* |
+| Landing | the queue squashes and pushes `main` | the queue opens a pull request (built, bw-dfsv.6: [Landing by pull request](#landing-by-pull-request-bw-dfsv6); the bead following its PR to Merged is *not built*: bw-dfsv.7) |
 | Git hooks and config | `bd init` may set `core.hooksPath` | none installed, no git config written |
 | Backup | may sync to a remote | local only |
 
@@ -155,3 +155,28 @@ the team's tree, remote or history, and which child of epic bw-dfsv owns closing
 
 Already safe: `.beads/worktrees/` via `info/exclude` (bw-rggx), isolation and plugin files in extension storage,
 no git config writes.
+
+## Landing by pull request (bw-dfsv.6)
+
+In a Stealth repo the merge queue (`src/dispatch/mergeQueue.ts`, `landByPullRequest`) does not call `QueueGit.land`.
+After the same re-check it:
+
+1. **Refuses** before anything is pushed, back at Ready to merge with a reason, when `gh` is missing, not signed in,
+   or `origin` is not a GitHub remote (`PrHost.preflight`, `src/dispatch/prLanding.ts`).
+2. **Names** one branch: a slug of the bead title, numbered when taken (`pickPrBranch`), and records it as `pr_branch`
+   *before* the push.
+3. **Pushes** only that branch: the bead branch squashed onto freshly fetched origin main in a temporary worktree
+   (`pushPrBranch`, `mergeGit.ts`). Main is never pushed or moved. The commit subject is the bead title with every bead id
+   stripped (`stripBeadIds`); the PR body is the handoff summary plus each acceptance criterion with its evidence, ids stripped.
+4. **Opens** the PR with `gh pr create` and records `pr_url`. The queue's outcome is `pr-opened`; the bead keeps its branch
+   and is not closed (following the PR to Merged is bw-dfsv.7).
+
+**Retry.** The old self-heal looked for a commit on main by subject, which no longer carries the id. Here `pr_branch` is the
+key: a retry asks the host for a PR on that branch (`PrHost.find`) and uses it; if none exists but the branch is on origin it
+opens the missing PR for the branch as pushed (no re-squash); only with neither does it squash and push again. A land
+interrupted at any point therefore opens at most one PR.
+
+**Batches.** A Stealth repo's beads are never batched (`pass`): one PR each.
+
+The `gh` calls sit behind `PrHost`; tests shim it. Table rows 10 and 11 above are done by this bead for the queue's own path;
+`mergeBatch.ts` is not reachable in Stealth because of the one-at-a-time rule.

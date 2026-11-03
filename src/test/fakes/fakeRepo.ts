@@ -251,7 +251,48 @@ export class FakeRepo implements BatchContractWorld {
       }
       return this.origin;
     },
+
+    // bw-dfsv.6: Stealth's land. Mirrors mergeGit.ts: a squash on origin's tip pushed as `prBranch`, main never moved.
+    originUrl: async () => this.originUrlValue,
+
+    pickPrBranch: async (title) => {
+      const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'update';
+      for (let n = 1; ; n++) {
+        const candidate = n === 1 ? slug : `${slug}-${n}`;
+        if (!this.remoteBranches.has(candidate) && !this.branches.has(candidate)) {
+          return candidate;
+        }
+      }
+    },
+
+    pushPrBranch: async (branch, prBranch, message) => {
+      if (this.fetchesBlocked) {
+        return { ok: false, reason: 'fetch of origin failed: could not reach origin' };
+      }
+      if (this.remoteBranches.has(prBranch)) {
+        return { ok: true, reused: true };
+      }
+      const tip = this.branches.get(branch);
+      if (tip === undefined) {
+        return { ok: false, reason: `squash of ${branch} onto main failed: unknown branch` };
+      }
+      const merged = this.threeWay(tip, this.origin);
+      if (merged.conflicts.length > 0) {
+        return { ok: false, reason: `squash of ${branch} onto main failed: merge conflict in ${merged.conflicts.join(', ')}` };
+      }
+      if (sameFiles(merged.files, this.files(this.origin))) {
+        return { ok: false, reason: `${branch} adds nothing to main` };
+      }
+      this.remoteBranches.set(prBranch, this.commit([this.origin], merged.files, message));
+      return { ok: true, reused: false };
+    },
   };
+
+  /** The `origin` URL the fake reports (bw-dfsv.6); a GitHub one by default. */
+  originUrlValue: string | undefined = 'https://github.com/example/repo.git';
+
+  /** Every branch origin holds, main excluded (bw-dfsv.6). */
+  remoteBranchNames = (): string[] => [...this.remoteBranches.keys()];
 
   // --- the batch queue's git side (bw-nnwt): a staging chain is a run of squash commits on top of a base ----------
 

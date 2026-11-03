@@ -23,6 +23,8 @@ import {
   META_FIRST_COMMIT_AT,
   META_MERGED_COMMIT,
   META_PARKED_ON,
+  META_PR_BRANCH,
+  META_PR_URL,
   META_REVIEW_APPROVAL,
   META_VERIFY,
   overriddenChecks,
@@ -30,6 +32,7 @@ import {
   WaitingReason,
 } from './conventions';
 import { boundReason, type EventSink } from './events';
+import { prBody, prTitle, type PrHost } from './prLanding';
 import { MainBaselineGate, parkable } from './mainBaseline';
 import { describeIntegrationFailure, type IntegrationFailure, type MergeFixOutcome } from './retry';
 import type { QueueRerun } from '../settings/projectSettings';
@@ -150,11 +153,35 @@ export interface QueueGit {
    * `parked_on` metadata a parked bead carries.
    */
   mainSha(): Promise<string>;
+  /** The URL of the `origin` remote, or undefined when there is none (bw-dfsv.6: what a Stealth land checks is GitHub). */
+  originUrl?(): Promise<string | undefined>;
+  /**
+   * A branch name for a pull request of `title` that origin does not already have (bw-dfsv.6): a slug of the title,
+   * with a number appended when taken. Never contains a bead id.
+   */
+  pickPrBranch?(title: string): Promise<string>;
+  /**
+   * Stealth's land (bw-dfsv.6): squash `branch` onto freshly fetched origin main with `message` and push the result as
+   * `prBranch` -- and only that; main is never pushed or moved, locally or on origin. When origin already has `prBranch`
+   * (an interrupted earlier land) it is kept as it is: `reused: true`, nothing squashed. On `ok: false` nothing was pushed.
+   */
+  pushPrBranch?(branch: string, prBranch: string, message: string): Promise<{ ok: true; reused: boolean } | { ok: false; reason: string }>;
+}
+
+/** Stealth (bw-dfsv.6): the queue lands by pull request instead of pushing main. */
+export interface PullRequestLanding {
+  /** Read fresh at each pass: whether this repo is Stealth. */
+  stealth(): boolean;
+  host: PrHost;
+  /** The branch PRs target (`main`). */
+  base: string;
 }
 
 export interface MergeQueueDeps {
   backend: QueueBackend;
   git: QueueGit;
+  /** Present: a Stealth repo's beads land by pull request (bw-dfsv.6), one each, never as a batch. Absent: every land pushes main. */
+  pullRequests?: PullRequestLanding;
   /**
    * The checkout the refinery check runs in; undefined when the bead records no worktree. `tag` is what the
    * test runs it starts record about who started them (bw-eawb: `source: 'queue'` and this bead's id;
@@ -274,6 +301,8 @@ export async function sendToSession(deps: IntegrationDeps, issue: Issue, failure
 export type QueueOutcome =
   | { kind: 'merged'; id: string; commit: string; warning?: string }
   | { kind: 'cleanup-pending'; id: string; commit: string; message: string }
+  /** Stealth (bw-dfsv.6): the work was pushed as a neutrally named branch and a pull request opened; main was not touched. */
+  | { kind: 'pr-opened'; id: string; url: string; branch: string }
   | { kind: 'stuck'; id: string; reason: string }
   /** The land failed reaching origin (a fetch, or a push that never got an answer), not on the bead: it is back at Ready to merge, `reason` the git error (bw-hyuf). */
   | { kind: 'returned'; id: string; reason: string }
@@ -491,7 +520,8 @@ export class MergeQueue {
       .filter((i) => !done.has(i.id) && i.status !== 'closed' && (i.labels ?? []).includes(LABEL_MERGING) && !isHeld(i))
       .sort((a, b) => (a.updatedAt ?? '￿').localeCompare(b.updatedAt ?? '￿'));
     const outcomes: QueueOutcome[] = [];
-    const size = this.deps.batch ? Math.floor(this.deps.batchSize?.() ?? 1) : 1;
+    // Stealth (bw-dfsv.6) lands one pull request per bead: a batch is one push of main, which Stealth never makes.
+    const size = this.deps.batch && !this.deps.pullRequests?.stealth() ? Math.floor(this.deps.batchSize?.() ?? 1) : 1;
     if (size >= 2) {
       for (let i = 0; i < queued.length; i += size) {
         const group = queued.slice(i, i + size);
@@ -588,6 +618,21 @@ export class MergeQueue {
       return this.stuck(issue, divergedReason(id, branch, origin));
     }
 
+    // Stealth (bw-dfsv.6): without gh, a signed-in gh and a GitHub origin there is nowhere to open the PR, so Merge is
+    // refused here, before any check runs and with nothing pushed.
+    const pullRequests = this.deps.pullRequests?.stealth() ? this.deps.pullRequests : undefined;
+    if (pullRequests) {
+      let pre: Awaited<ReturnType<PrHost['preflight']>>;
+      try {
+        pre = await pullRequests.host.preflight(await git.originUrl?.());
+      } catch (e) {
+        pre = { ok: false, reason: `could not check that a pull request can be opened: ${e instanceof Error ? e.message : String(e)}` };
+      }
+      if (!pre.ok) {
+        return this.returnToReady(issue, `Merge is refused in Stealth: ${pre.reason}. Nothing was pushed.`);
+      }
+    }
+
     const result = await this.reverify(issue, ws);
     if (!result.passed) {
       // This check already rebases onto main (in a temporary checkout) before anything else runs (bw-vwgq.3), so a
@@ -613,6 +658,10 @@ export class MergeQueue {
       if (!integrated.ok) {
         return integrated.outcome;
       }
+    }
+
+    if (pullRequests) {
+      return this.landByPullRequest(issue, pullRequests, branch, dir, ws);
     }
 
     const landing = await this.landWithRecovery(issue, branch, message, ws, dir);
@@ -750,6 +799,59 @@ export class MergeQueue {
   private async sendBack(issue: Issue, failure: IntegrationFailure, dir: string, record?: string): Promise<QueueOutcome> {
     const sent = await sendToSession(this.deps, issue, failure, dir);
     return sent.sent ? { kind: 'sent-back', id: issue.id, reason: sent.reason } : this.stuck(issue, `merge queue check failed: ${sent.reason}`, record, 'conflict');
+  }
+
+  /**
+   * Stealth's land (bw-dfsv.6): push the squash as one neutrally named branch and open a PR for it; main is never
+   * pushed. `pr_branch` is recorded before the push, so a land interrupted after it (pushed, no `pr_url` yet) finds its
+   * PR -- or opens the missing one for the branch already there -- by that branch, and never opens a second.
+   */
+  private async landByPullRequest(issue: Issue, pr: PullRequestLanding, branch: string, dir: string, ws: VerifyWorkspace): Promise<QueueOutcome> {
+    const { backend, git } = this.deps;
+    const id = issue.id;
+    const meta = issue.metadata ?? {};
+    if (!git.pickPrBranch || !git.pushPrBranch) {
+      return this.stuck(issue, `${id}: this repository's git adapter cannot land by pull request; nothing was pushed`);
+    }
+    const title = prTitle(issue.title, id);
+    const summary = prBody({ id, summary: text(meta.summary), criteria: issue.acceptanceCriteria, evidence: meta.ac_evidence });
+    const first = text(meta.summary) === '' ? title : `${title}\n\n${prBody({ id, summary: text(meta.summary), criteria: undefined, evidence: undefined })}`;
+    let prBranch = text(meta[META_PR_BRANCH]);
+    let url = text(meta[META_PR_URL]);
+    try {
+      if (url === '') {
+        if (prBranch === '') {
+          prBranch = await git.pickPrBranch(title);
+          await backend.setMetadata(id, META_PR_BRANCH, prBranch);
+        }
+        url = (await pr.host.find(prBranch)) ?? '';
+      }
+      if (url === '') {
+        await this.deps.events?.record(id, { kind: 'step', step: 'squash', edge: 'started' });
+        let pushed = await git.pushPrBranch(branch, prBranch, first);
+        if (!pushed.ok && SQUASH_CONFLICT_FAILURE.test(pushed.reason) && dir !== '') {
+          await this.deps.events?.record(id, { kind: 'step', step: 'squash', edge: 'ended', outcome: 'failed', detail: boundReason(pushed.reason) });
+          const integrated = await this.integrate(issue, branch, dir, ws);
+          if (!integrated.ok) {
+            return integrated.outcome;
+          }
+          pushed = await git.pushPrBranch(branch, prBranch, first);
+        }
+        if (!pushed.ok) {
+          await this.deps.events?.record(id, { kind: 'step', step: 'push', edge: 'ended', outcome: 'failed', detail: boundReason(pushed.reason) });
+          return isTransportLandFailure(pushed.reason) || TRANSPORT_ERROR.test(pushed.reason) ? this.returnToReady(issue, pushed.reason) : this.stuck(issue, `merge queue could not land ${id} by pull request: ${pushed.reason}`);
+        }
+        await this.deps.events?.record(id, { kind: 'step', step: 'push', edge: 'ended', outcome: 'passed' });
+        url = await pr.host.create({ branch: prBranch, base: pr.base, title, body: summary });
+      }
+    } catch (e) {
+      const why = e instanceof Error ? e.message : String(e);
+      return this.stuck(issue, `merge queue could not open the pull request for ${id}: ${why}. Any pushed branch (${prBranch || 'none'}) is kept; Retry finds it and opens no second.`);
+    }
+    await backend.setMetadata(id, META_PR_URL, url);
+    await backend.removeLabel(id, LABEL_MERGING);
+    await this.deps.events?.record(id, { kind: 'step', step: 'pull-request', edge: 'ended', outcome: 'passed', detail: url });
+    return { kind: 'pr-opened', id, url, branch: prBranch };
   }
 
   /**
@@ -948,6 +1050,8 @@ function describe(o: QueueOutcome): string {
       return `${o.id}: merged to main in ${o.commit}.${o.warning === undefined ? '' : ` Warning: ${o.warning}`}`;
     case 'cleanup-pending':
       return `${o.id}: merged in ${o.commit}, but cleanup did not finish: ${o.message}`;
+    case 'pr-opened':
+      return `${o.id}: pull request opened (${o.url}); main was not touched.`;
     case 'stuck':
       return `${o.id}: stuck, not merged. ${o.reason}`;
     case 'returned':

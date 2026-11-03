@@ -20,6 +20,7 @@ import { localHolds, originTip, reaches } from './branchPush';
 import { checkedOutInMainMessage, mainCheckoutHolding } from './branchCheckout';
 import { LandResult, OriginBranchState, QueueGit, RebaseResult } from './mergeQueue';
 import { MergeGit } from './mergeWatcher';
+import { uniqueBranch } from './prLanding';
 import { withoutAsar } from './noAsarFs';
 import { dependencyDir, REBASE_IDENTITY, runCommand, unlinkCheckoutLinks, verifyLogDir } from './verifyWorkspace';
 
@@ -329,6 +330,65 @@ export function gitQueueGit(
     async isOnMain(commit) {
       const ref = await freshMainRef();
       return (await run(repo, ['merge-base', '--is-ancestor', commit, ref])).code === 0;
+    },
+
+    async originUrl() {
+      const r = await run(repo, ['remote', 'get-url', 'origin']);
+      return r.code === 0 && r.stdout !== '' ? r.stdout : undefined;
+    },
+
+    // bw-dfsv.6: a slug of the title that origin has no branch of.
+    async pickPrBranch(title) {
+      const heads = await run(repo, ['ls-remote', '--heads', 'origin']);
+      if (heads.code !== 0) {
+        throw new Error(`fetch of origin failed: ${heads.stderr || heads.stdout}`);
+      }
+      const taken = new Set(heads.stdout.split('\n').map((l) => l.split('\t')[1]?.replace(/^refs\/heads\//, '')).filter((b): b is string => b !== undefined));
+      const local = await run(repo, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/']);
+      for (const b of local.stdout.split('\n').filter(Boolean)) {
+        taken.add(b);
+      }
+      return uniqueBranch(title, (b) => taken.has(b));
+    },
+
+    // bw-dfsv.6: squash onto a fresh origin main in a temporary worktree and push the result as `prBranch`, never as main.
+    async pushPrBranch(branch, prBranch, message) {
+      if (!(await hasOrigin())) {
+        return { ok: false, reason: 'this repository has no origin remote, so there is nowhere to push a pull request branch' };
+      }
+      const existing = await run(repo, ['ls-remote', '--heads', 'origin', `refs/heads/${prBranch}`]);
+      if (existing.code !== 0) {
+        return { ok: false, reason: `fetch of origin failed: ${existing.stderr || existing.stdout}` };
+      }
+      if (existing.stdout !== '') {
+        return { ok: true, reused: true }; // an interrupted earlier land already pushed it
+      }
+      const fetch = await run(repo, ['fetch', 'origin', mainRef]);
+      if (fetch.code !== 0) {
+        return { ok: false, reason: `fetch of origin failed: ${fetch.stderr || fetch.stdout}` };
+      }
+      const base = await must(repo, ['rev-parse', 'FETCH_HEAD']);
+      const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bw-land-'));
+      try {
+        await must(repo, ['worktree', 'add', '--detach', dir, base]);
+        const merge = await run(dir, ['merge', '--squash', branch]);
+        if (merge.code !== 0) {
+          return { ok: false, reason: `squash of ${branch} onto ${mainRef} failed: ${merge.stderr || merge.stdout}` };
+        }
+        if ((await run(dir, ['diff', '--cached', '--quiet'])).code === 0) {
+          return { ok: false, reason: `${branch} adds nothing to ${mainRef}` };
+        }
+        await must(dir, ['commit', '-q', '-m', message]);
+        const push = await run(dir, ['push', 'origin', `HEAD:refs/heads/${prBranch}`]);
+        if (push.code !== 0) {
+          return { ok: false, reason: `push of ${prBranch} failed: ${push.stderr}` };
+        }
+        return { ok: true, reused: false };
+      } finally {
+        await run(repo, ['worktree', 'remove', '--force', dir]);
+        await removeTempDir(dir).catch(() => undefined);
+        await run(repo, ['worktree', 'prune']);
+      }
     },
 
     // Cheap, local, no-fetch existence checks (bw-ftbk): the reconciler's pre-filter for whether a closed

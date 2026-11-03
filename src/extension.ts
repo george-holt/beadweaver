@@ -70,7 +70,8 @@ import { attributeSessions } from './dispatch/claudeSessions';
 import { notificationActions, SHOW_SESSION_ACTION } from './views/needsYouModel';
 import { MergeBatch } from './dispatch/mergeBatch';
 import { gitBatchGit, gitMergeGit, gitQueueGit, gitRevertGit } from './dispatch/mergeGit';
-import { MergeQueue } from './dispatch/mergeQueue';
+import { MergeQueue, type QueueGit } from './dispatch/mergeQueue';
+import { ghPrHost } from './dispatch/prLanding';
 import { WaitQueue } from './dispatch/waitQueue';
 import { MergeWatch } from './dispatch/mergeWatcher';
 import { branchTipMs, listRunning, readTranscript, transcriptStat, worktreeActivityMs } from './dispatch/stallAdapters';
@@ -99,7 +100,7 @@ import { DISPATCH_STATE_KEY, DispatchPanelState, PLANNING_STATE_KEY, PlanningPan
 import { VIEWS_VIEW_ID, ViewsTreeProvider } from './views/viewsTree';
 import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchStrip';
 import { selectRepository } from './views/selectRepository';
-import { initializeBeadsStealth, outsideStoreDir, repoMode, beadsTracked, storeEnv } from './backend/stealth';
+import { initializeBeadsStealth, isStealth, outsideStoreDir, repoMode, beadsTracked, storeEnv } from './backend/stealth';
 import { dismissForMe, dismissScopes, promptText, shouldPrompt } from './backend/snapshotPrompt';
 import { MODE_CHOSEN_CONTEXT, SetupPage } from './views/setupPage';
 import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, epicsTree, EPICS_VIEW_ID, registerIssueFilterCommands, retryCleanupHandler, revertBeadHandler } from './views/dispatchTrees';
@@ -1419,6 +1420,18 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       findCommitsByMessage: (subject) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').findCommitsByMessage(subject),
       branchStats: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').branchStats(branch),
       mainSha: () => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').mainSha(),
+      originUrl: () => (gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').originUrl as () => Promise<string | undefined>)(),
+      pickPrBranch: (title) => (gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').pickPrBranch as (t: string) => Promise<string>)(title),
+      pushPrBranch: (branch, prBranch, message) => (gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').pushPrBranch as NonNullable<QueueGit['pushPrBranch']>)(branch, prBranch, message),
+    },
+    // bw-dfsv.6: in Stealth, Merge opens a pull request instead of pushing main.
+    pullRequests: {
+      stealth: () => {
+        const repoRoot = beadsFolder()?.uri.fsPath;
+        return repoRoot !== undefined && isStealth(beadweaverHome(), repoRoot);
+      },
+      host: ghPrHost(() => beadsFolder()?.uri.fsPath ?? '.'),
+      base: 'main',
     },
     // bw-eptd.9: what main's own tests already fail, cached in the extension's global storage (keyed by main's
     // sha); computed on demand -- a clean checkout of that sha, the configured commands rerun in it -- only on
