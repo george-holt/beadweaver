@@ -37,6 +37,7 @@ import { Launcher, LaunchResult, StopBeadResult } from './dispatch/launcher';
 import { SessionEndChain } from './dispatch/sessionEndChain';
 import { currentBackend, mergeBatchSize, mergeFixRetries, mergeLandRetries, readPreferences, sessionCommandOverride, SettingReader, verifyStartMs, withProjectRankMode, withUserScopeCap } from './dispatch/preferences';
 import { sendMergeFix } from './dispatch/retry';
+import { openProjectSettings } from './settings/openProjectSettings';
 import { beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
 import * as cp from 'child_process';
 import { beadBackend, gasCitySlingGate, META_DISPATCH_BACKEND } from './backend/backendSelection';
@@ -1945,6 +1946,17 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     vscode.window.registerWebviewViewProvider(DISPATCH_STRIP_VIEW_ID, strip),
     strip,
     vscode.commands.registerCommand('beadweaver.selectRepository', () => selectRepository(vscode.window, vscode.workspace, { home: beadweaverHome(), onSaved: rebind })),
+    vscode.commands.registerCommand('beadweaver.projectSettings', async () => {
+      const file = await openProjectSettings({
+        home: beadweaverHome(),
+        workspace: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+        open: (f) => vscode.window.showTextDocument(vscode.Uri.file(f)),
+      });
+      if (!file) {
+        void vscode.window.showWarningMessage('Open a project folder first: project settings are kept per project.');
+      }
+      return file;
+    }),
     vscode.commands.registerCommand('beadweaver.enableSnapshotReads', async () => {
       const folder = beadsFolder();
       if (!folder) {

@@ -22,6 +22,16 @@
     "onStartupFinished"
   ],
   "contributes": {
+    "jsonValidation": [
+      {
+        "fileMatch": "**/.beadweaver/projects/*.json",
+        "url": "./schemas/project-settings.schema.json"
+      },
+      {
+        "fileMatch": "**/.beadweaver/machine.json",
+        "url": "./schemas/machine-settings.schema.json"
+      }
+    ],
     "viewsContainers": {
       "activitybar": [
         {
@@ -374,6 +384,10 @@
       {
         "command": "beadweaver.showDispatchGraph",
         "title": "Beadweaver: Show Dispatch Graph (internal)"
+      },
+      {
+        "command": "beadweaver.projectSettings",
+        "title": "Beadweaver: Open Project Settings"
       },
       {
         "command": "beadweaver.selectRepository",

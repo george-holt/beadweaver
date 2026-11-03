@@ -18,6 +18,7 @@ kit/**
 
 # Static assets referenced by package.json (icons, walkthrough media, codicon font).
 !resources/**
+!schemas/**
 !media/**
 
 # Slash commands copied into a workspace by Beadweaver: Install Commands.

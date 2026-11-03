@@ -1,0 +1,111 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://beadweaver/schemas/project-settings.schema.json",
+  "title": "Beadweaver project settings",
+  "description": "~/.beadweaver/projects/<name>.json: this project's gate, merge and session settings, kept outside the repo. A key set to an invalid value reads as its default. A test (projectSettings schema) fails when src/settings/projectSettings.ts reads a key this schema lacks: add new settings here.",
+  "type": "object",
+  "properties": {
+    "gateCommands": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Build and test commands the gate reruns during verify."
+    },
+    "gatePaths": {
+      "type": "object",
+      "additionalProperties": { "type": "array", "items": { "type": "string" } },
+      "description": "Path filters for gate commands: { \"<a gateCommands entry>\": [\"kit/\", \"!kit/test/\"] }. The merge queue's rerun runs such a command only when the bead's diff touches one of its paths; a command not named always runs."
+    },
+    "allowedCommands": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Extra commands a dispatched session may run beyond the defaults."
+    },
+    "mergePath": {
+      "enum": ["queue", "pr"],
+      "default": "queue",
+      "description": "How a bead reaches main: Beadweaver's merge queue, or a plain GitHub PR."
+    },
+    "idPrefix": {
+      "type": "string",
+      "default": "",
+      "description": "The bead-id prefix this project enforces, or empty for none."
+    },
+    "intervalCommands": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Commands interval checks run against main's tip when it has moved. Empty (the default) turns them off."
+    },
+    "intervalMinutes": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 30,
+      "description": "Minutes between interval-check runs."
+    },
+    "shadowTiers": {
+      "type": "array",
+      "description": "Heavy tiers the merge queue runs, non-blocking, after each merge whose changes touch their paths. Empty (the default) turns them off.",
+      "items": {
+        "type": "object",
+        "required": ["tier", "command", "paths"],
+        "properties": {
+          "tier": { "type": "string" },
+          "command": { "type": "string" },
+          "paths": { "type": "array", "items": { "type": "string" }, "description": "Repo-relative path prefixes; one starting with ! excludes what is under it." }
+        }
+      }
+    },
+    "onPostMergeFailure": {
+      "enum": ["revert", "fixForward"],
+      "default": "revert",
+      "description": "What a red post-merge gate does once its culprit bead is known: revert it through the merge queue, or make the red-main bead the fix bead."
+    },
+    "queueRerun": {
+      "enum": ["always", "whenChanged"],
+      "default": "whenChanged",
+      "description": "Whether the merge queue reruns the gate after rebasing: whenChanged skips the rerun when the rebased tree is the tree verify already passed; always reruns every time."
+    },
+    "validations": {
+      "type": "array",
+      "description": "The declared validations table. An entry of the same name replaces the alias the older keys make.",
+      "items": {
+        "type": "object",
+        "required": ["name", "commands", "trigger"],
+        "properties": {
+          "name": { "type": "string" },
+          "commands": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+          "trigger": { "enum": ["cooldown", "cron", "condition", "event", "manual"] },
+          "interval": { "type": "string", "pattern": "^\\s*\\d+\\s*[mhd]\\s*$", "description": "cooldown: how often, e.g. \"30m\", \"2h\", \"1d\"." },
+          "schedule": { "type": "string", "description": "cron: five fields, minute hour day-of-month month day-of-week, local time." },
+          "check": { "type": "string", "description": "condition: a command; the validation fires when it exits 0." },
+          "on": { "type": "string", "description": "event: bead.merge-gate (the merge queue's rerun) or bead.merged (after each landed merge)." },
+          "paths": { "type": "array", "items": { "type": "string" }, "description": "event: path prefixes (a leading ! excludes); runs only when the change touches them." }
+        }
+      }
+    },
+    "quietWindows": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^\\d{1,2}:\\d{2}-\\d{1,2}:\\d{2}$" },
+      "description": "Local-time windows (\"22:00-06:00\") inside which a cron or condition validation never starts."
+    },
+    "mode": {
+      "enum": ["shared", "stealth"],
+      "description": "How Beadweaver lives in this repo: committed and shared with the team, or invisible. Set by Choose Setup."
+    },
+    "storeLocation": {
+      "enum": ["checkout", "home"],
+      "description": "Stealth only: where the bead store lives, in the checkout (excluded via .git/info/exclude) or under ~/.beadweaver/stores/."
+    },
+    "snapshotPromptDismissed": {
+      "type": "boolean",
+      "description": "The snapshot-reads prompt was dismissed (\"Don't ask again, just me\") for this repo."
+    },
+    "repositoryPath": {
+      "type": "string",
+      "description": "Stealth only: the .beads folder Select Bead Repository chose."
+    },
+    "rankMode": {
+      "enum": ["epicFirst", "priorityFirst"],
+      "description": "Stealth only: the ranking mode Toggle Ranking Mode chose."
+    }
+  }
+}

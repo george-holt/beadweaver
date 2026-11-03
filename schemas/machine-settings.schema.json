@@ -1,0 +1,8 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://beadweaver/schemas/machine-settings.schema.json",
+  "title": "Beadweaver machine settings",
+  "description": "~/.beadweaver/machine.json: settings that belong to this machine, shared by every project on it. No setting is read from it yet; a bead that adds one adds it here too.",
+  "type": "object",
+  "properties": {}
+}
