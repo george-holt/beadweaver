@@ -7,6 +7,7 @@
 
 import { BackendChoice } from '../backend/backendSelection';
 import { BeadComment, Issue } from '../backend/types';
+import { traceAsync, traceSync } from '../metrics/trace';
 import { PlanningModel, derivePlanning } from '../views/planningModel';
 import { CapacityReading, CapacityUnavailable } from './capacity';
 import { attributeSessions, ClaudeSession } from './claudeSessions';
@@ -150,10 +151,10 @@ export class DispatchStore {
     /** Live test-run progress by bead id (bw-awcj, `readTestProgress`), read fresh each refresh. Absent means none. */
     private readonly testProgress: () => ReadonlyMap<string, TestProgress> = () => new Map(),
   ) {
-    this.subscription = source.onDidChange(() => void this.refresh());
-    sessions.onDidChange(() => void this.refresh());
-    claude?.onDidChange(() => void this.refresh());
-    sessionActivity?.onDidChange(() => void this.refresh());
+    this.subscription = source.onDidChange(() => void this.refresh('issues changed'));
+    sessions.onDidChange(() => void this.refresh('sessions changed'));
+    claude?.onDidChange(() => void this.refresh('claude sessions changed'));
+    sessionActivity?.onDidChange(() => void this.refresh('session activity changed'));
   }
 
   onDidChange(cb: () => void): Unsubscribe {
@@ -169,7 +170,11 @@ export class DispatchStore {
   }
 
   /** Re-derive from the snapshot as it is now. A slower, older refresh never overwrites a newer one. */
-  async refresh(): Promise<void> {
+  refresh(trigger = 'direct call'): Promise<void> {
+    return traceAsync('refresh', 'refresh', { trigger }, () => this.doRefresh());
+  }
+
+  private async doRefresh(): Promise<void> {
     const seq = ++this.seq;
     let model: DispatchModel | undefined;
     let planning: PlanningModel | undefined;
@@ -224,8 +229,9 @@ export class DispatchStore {
         testProgress,
         now: this.now(),
       };
-      model = deriveDispatch(snapshot, this.prefs());
-      planning = derivePlanning(snapshot, model);
+      const derived = traceSync('deriveDispatch', 'state', { issues: issues.length }, () => deriveDispatch(snapshot, this.prefs()));
+      model = derived;
+      planning = traceSync('derivePlanning', 'state', undefined, () => derivePlanning(snapshot, derived));
       // Also re-derive when an idle session's grace ends, so a stopped one surfaces without another file change (bw-dxyw).
       graceLeft = Math.min(files.idleLeftMs, ...issues.map((i) => startGraceLeftMs(i, liveSessions, snapshot.now)).filter((ms) => ms > 0));
       if (city) {

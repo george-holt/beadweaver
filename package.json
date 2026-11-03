@@ -506,6 +506,12 @@
           "default": {},
           "description": "Resource pool name -> max concurrent beads. A bead declares the pools it needs with pool:<name> labels; one with no free unit waits (dispatch-queued, dispatch_wait_reason pool:<name>) instead of starting. Always includes an implicit \"sessions\" entry sized to beadweaver.lite.maxSessions unless overridden here; no bead needs a pool:sessions label for that entry to show in the ledger's pools chip."
         },
+        "beadweaver.trace.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "Opt-in wall-clock trace of the extension host: a file path to write Chrome Trace Event JSON to (refresh triggers, bd and git subprocess calls, state derivation). Open it in ui.perfetto.dev. Empty means off and nothing is written. The BEADWEAVER_TRACE environment variable overrides this. Read at activation: reload the window after changing it."
+        },
         "beadweaver.lite.verifyRetries": {
           "type": "integer",
           "default": 1,

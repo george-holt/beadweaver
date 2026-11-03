@@ -41,6 +41,7 @@ proves what the design intends, never what the system does.
 | [closeout.md](closeout.md) | *(not built, epic bw-msxj)* evidence per acceptance criterion, shown so it can be judged at a glance: the epic close-out review, and its bead-sized Merge-flow variant (readable evidence cards on the decision screen, no automated analysis; bw-msxj.13) |
 | [main-authority.md](main-authority.md) | *(design, not built, epic bw-mjzh)* where `main` lives: a queue-owned local integration ref with origin as a mirror, append-only bead branches (nothing rebases), the per-project land strategy (squash or merge), and settings in three layers (local, repo, global) |
 | [delivery-metrics.md](delivery-metrics.md) | *(partly built, epic bw-zttx)* the honesty layer every delivery metric prints through — definition, data gaps, speed/quality pairs, frozen weeks — plus deploy log, flow, DORA, experience rating and thresholds as each child bead lands |
+| [runtime-performance.md](runtime-performance.md) | *(built, bw-dkuz)* the opt-in wall-clock trace of the extension host (Perfetto-loadable): what is traced, how to capture and open it, and the measured per-call cost of the Windows `shell:true` `bd` shim |
 
 ## How to maintain this spec
 

@@ -18,6 +18,7 @@ import type { RevertGit } from './autoRevert';
 import { BatchGit, BatchStaging, ChainLandResult, SquashResult } from './mergeBatch';
 import { localHolds, originTip, reaches } from './branchPush';
 import { checkedOutInMainMessage, mainCheckoutHolding } from './branchCheckout';
+import { traceAsync } from '../metrics/trace';
 import { LandResult, OriginBranchState, QueueGit, RebaseResult } from './mergeQueue';
 import { MergeGit } from './mergeWatcher';
 import { uniqueBranch } from './prLanding';
@@ -32,6 +33,10 @@ interface GitResult {
 
 /** Runs git (no shell, so a branch name is never interpreted) and resolves with the exit code. */
 function run(cwd: string, args: string[]): Promise<GitResult> {
+  return traceAsync(`git ${args[0]}`, 'git', { args, cwd }, () => runGit(cwd, args));
+}
+
+function runGit(cwd: string, args: string[]): Promise<GitResult> {
   return new Promise((resolve, reject) => {
     execFile('git', args, { cwd, maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
       if (!err) {

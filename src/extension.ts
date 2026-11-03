@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { BdBackend, execBd } from './backend/bdBackend';
+import { configureTrace } from './metrics/trace';
 import { gatherEvidence, RawBead, sourceFromBeads } from './closeout/evidence';
 import { gitMainFiles, MainFiles } from './dispatch/mainFiles';
 import { resolveBeadsRoot } from './backend/repositoryPath';
@@ -251,6 +252,9 @@ export interface BeadweaverApi {
 }
 
 export function activate(context: vscode.ExtensionContext): BeadweaverApi {
+  // Opt-in wall-clock trace (bw-dkuz): off unless the env var or setting names an output file.
+  configureTrace(process.env.BEADWEAVER_TRACE || vscode.workspace.getConfiguration('beadweaver').get<string>('trace.path') || undefined);
+  context.subscriptions.push({ dispose: () => configureTrace(undefined) });
   // A down shared Dolt server fails every read until `bd dolt start` runs (bw-gmdc); no-op for
   // every other mode. Fired once per root, not awaited: blocking every spawnedBackend() call on
   // it would stall the common embedded/per-repo case, which never spawns anything.

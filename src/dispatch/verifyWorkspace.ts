@@ -13,6 +13,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { Issue } from '../backend/types';
+import { traceAsync } from '../metrics/trace';
 import { beadweaverHome } from '../settings/projectSettings';
 import { boundReason, type EventSink } from './events';
 import { isDispatchLabel, isHeld, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, LABEL_WAITING, markWaiting, META_FAILURE_REASON, META_RETRY_COUNT, META_VERIFY, META_WAITING_REASON, waitingLabelOf } from './conventions';
@@ -200,6 +201,10 @@ interface Exec {
 }
 
 function exec(file: string, args: string[], cwd: string, opts: { shell?: boolean } = {}): Promise<Exec> {
+  return traceAsync(`${file} ${args[0] ?? ''}`.trim(), 'verify', { args, cwd }, () => execProcess(file, args, cwd, opts));
+}
+
+function execProcess(file: string, args: string[], cwd: string, opts: { shell?: boolean }): Promise<Exec> {
   return new Promise((resolve, reject) => {
     execFile(file, args, { cwd, shell: opts.shell, maxBuffer: MAX_BUFFER, windowsHide: true }, (err, stdout, stderr) => {
       if (!err) {
