@@ -174,6 +174,40 @@ export const backendScenarios: ContractScenario[] = [
     },
   },
   {
+    title: 'unsetMetadata removes one key and leaves the others, and a key that was never set is not an error (bw-pspu)',
+    run: async (backend) => {
+      const { id } = await backend.create({ title: 'unset meta', priority: 2, issueType: 'task' });
+      await backend.setMetadata(id, 'keep', 'kept');
+      await backend.setMetadata(id, 'drop', 'dropped');
+      await backend.unsetMetadata(id, 'drop');
+      const issue = await backend.show(id);
+      assert.strictEqual(issue.metadata?.drop, undefined, 'unset key is gone');
+      assert.strictEqual(issue.metadata?.keep, 'kept', 'the other key is untouched');
+      await backend.unsetMetadata(id, 'never_set');
+      assert.strictEqual((await backend.show(id)).metadata?.keep, 'kept', 'unsetting a never-set key changes nothing');
+    },
+  },
+  {
+    title: 'setPriority reads back through show at both ends of the range, 0 and 4 (bw-pspu)',
+    run: async (backend) => {
+      const { id } = await backend.create({ title: 'priority', priority: 2, issueType: 'task' });
+      await backend.setPriority(id, 0);
+      assert.strictEqual((await backend.show(id)).priority, 0, 'priority 0 (most urgent) is stored, not treated as unset');
+      await backend.setPriority(id, 4);
+      assert.strictEqual((await backend.show(id)).priority, 4);
+    },
+  },
+  {
+    title: 'setIssueType reads back through show (bw-pspu)',
+    run: async (backend) => {
+      const { id } = await backend.create({ title: 'retype', priority: 2, issueType: 'task' });
+      await backend.setIssueType(id, 'bug');
+      assert.strictEqual((await backend.show(id)).issueType, 'bug');
+      await backend.setIssueType(id, 'task');
+      assert.strictEqual((await backend.show(id)).issueType, 'task');
+    },
+  },
+  {
     title: "list() is not truncated at bd's documented default of 50 (bw-anju)",
     run: async (backend) => {
       const created: string[] = [];
