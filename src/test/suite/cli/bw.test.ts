@@ -5,6 +5,7 @@ import { checkEligibility } from '../../../dispatch/eligibility';
 import { MergeBatch } from '../../../dispatch/mergeBatch';
 import { MergeQueue } from '../../../dispatch/mergeQueue';
 import { verifyBead, VerifyWorkspace } from '../../../dispatch/verify';
+import { FIELDS, resolveSettings } from '../../../settings/settingsLayers';
 import { FakeRepo } from '../../fakes/fakeRepo';
 import { MemoryBackend, queuedBead } from '../../fakes/memoryBackend';
 
@@ -199,6 +200,27 @@ suite('bw cli', () => {
       const repo = new FakeRepo();
       const result = await runCli(['eligible', '--json'], depsFor(repo, backend));
       assert.strictEqual(result.stdout, '[]\n');
+    });
+  });
+
+  suite('settings show (bw-mjzh.9)', () => {
+    test('prints every field with the layer it came from, and says what was ignored', async () => {
+      const report = resolveSettings({ local: { idPrefix: 'l-' }, repo: { landStrategy: 'merge', allowedCommands: ['x'] }, global: { catchUpMinutes: 2 } });
+      const result = await runCli(['settings', 'show'], { ...depsFor(new FakeRepo(), new MemoryBackend([])), settings: () => report });
+      assert.strictEqual(result.exitCode, 0);
+      for (const f of FIELDS) {
+        assert.ok(new RegExp(`^${f.key}\\s+.+\\s+\\((local|repo|global|default)\\)$`, 'm').test(result.stdout), `${f.key} is printed with its layer:\n${result.stdout}`);
+      }
+      assert.match(result.stdout, /^idPrefix\s+"l-"\s+\(local\)$/m);
+      assert.match(result.stdout, /^landStrategy\s+"merge"\s+\(repo\)$/m);
+      assert.match(result.stdout, /^catchUpMinutes\s+2\s+\(global\)$/m);
+      assert.match(result.stdout, /^warning: repo settings: allowedCommands ignored/m);
+    });
+
+    test('settings without show, or with no settings port, prints usage and exits 2', async () => {
+      const deps = depsFor(new FakeRepo(), new MemoryBackend([]));
+      assert.strictEqual((await runCli(['settings'], { ...deps, settings: () => resolveSettings({}) })).exitCode, 2);
+      assert.strictEqual((await runCli(['settings', 'show'], deps)).exitCode, 2);
     });
   });
 

@@ -146,13 +146,18 @@ function positiveInt(v: unknown, fallback: number): number {
  * never throws, so a bad file never takes the gate down.
  */
 export function readProjectSettings(home: string, name: string): ProjectSettings {
-  const defaults = defaultProjectSettings();
   let raw: unknown;
   try {
     raw = JSON.parse(fs.readFileSync(projectSettingsPath(home, name), 'utf8'));
   } catch {
-    return defaults;
+    return defaultProjectSettings();
   }
+  return parseProjectSettings(raw);
+}
+
+/** One parsed layer's worth of fields (bw-mjzh.9): every invalid or missing field takes its default; a non-object is all defaults. */
+export function parseProjectSettings(raw: unknown): ProjectSettings {
+  const defaults = defaultProjectSettings();
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
     return defaults;
   }

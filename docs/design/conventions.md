@@ -2311,6 +2311,22 @@ repo's kit config sets `dispatchHumanLabel`; **the kit's claim script stamps it,
 
 The Revert… verb (merged bead, human reason) reuses bw-zwmx.3's revert bead (`reverts_commit`, branch from origin/main, system handoff naming the reason, `dispatch-merging`). On the reverted bead it writes `revert_bead` (the revert), `revert_reason` (the human's text, also in `failure_reason` and notes), a `blocks` edge on the revert bead, clears `dispatch-*`, `merged_commit`, `handoff_at`, `verify`, and reopens it. `reverted_by` is written when the revert merges (R12b). A revert that does not apply creates no bead or branch and changes nothing.
 
+## Settings: local, repo, global (bw-mjzh.9)
+
+Design: [main-authority.md §4.11](main-authority.md#411-settings-local-repo-global). Code: `src/settings/settingsLayers.ts` over `projectSettings.ts`; the extension and `bw` read through it.
+
+| layer | file | reaches |
+|---|---|---|
+| **local** | `~/.beadweaver/projects/<name>.json` | this user, this project, this machine |
+| **repo** | `.beadweaver/settings.json`, committed | everyone who clones the repo |
+| **global** | `~/.beadweaver/settings.json` | every project on this machine |
+
+- **Per field, in the order local, repo, global, built-in default.** A field present but invalid in a layer (wrong type, unknown enum value) is logged and falls back to the *next* layer, not the default. A missing or unparseable file is no layer. Keep local files to the keys you mean to override: a key written at its default (the one-time migration from `.vscode/settings.json` writes every key) still wins over the repo and global layers.
+- **The repo layer is the landed tree.** It is `git show refs/beadweaver/<main>:.beadweaver/settings.json` (one local git call, no fetch), never a working tree or a bead branch. A bead that edits the file is verified and landed under its base's settings; the next bead sees the new values once the queue has moved the ref. No ref, or no file at it: no repo layer.
+- **Not repo-settable: `allowedCommands`, `intervalCommands`, `shadowTiers`, `validations`, `queueRerun`, `testSlotLimit`, `testPriority`, and `sessionCap`** (the session cap is VS Code's `beadweaver.lite.maxSessions`, user scope). They constrain what a session may run or what the host runs unattended, so a landed change would widen the next session with only the merge as review. A repo file that sets one has it ignored, with a logged line naming the key (R12); local and global still set them. (`validations`, `queueRerun`, `testSlotLimit` and `testPriority` are not named in the design table; they are classed with the host-unattended and capacity keys.)
+- **Takes all three layers:** `landStrategy` (default `squash`), `catchUpMinutes` (default 5, `0` off; an explicit `beadweaver.git.catchUpMinutes` in VS Code Settings still wins), `mergePath`, `onPostMergeFailure`, `idPrefix`, `gateCommands`, `gatePaths`, `intervalMinutes`, `quietWindows`.
+- `bw settings show` prints every field, its value and the layer it came from (`local`, `repo`, `global` or `default`), then a `warning:` line for each ignored or fallen-back value.
+
 ## Validations: one declared table (bw-djaj)
 
 A project declares what runs, and when, as one table in its project settings file

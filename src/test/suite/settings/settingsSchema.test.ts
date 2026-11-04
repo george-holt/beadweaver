@@ -11,7 +11,7 @@ const ROOT = path.resolve(__dirname, '..', '..', '..', '..');
 suite('project settings schema and Open Project Settings (bw-unfy.4)', () => {
   test('every key readProjectSettings reads appears in the project schema, which package.json registers', () => {
     const source = fs.readFileSync(path.join(ROOT, 'src', 'settings', 'projectSettings.ts'), 'utf8');
-    const start = source.indexOf('export function readProjectSettings');
+    const start = source.indexOf('export function parseProjectSettings');
     const end = source.indexOf('\n}\n', start);
     assert.ok(start > 0 && end > start, 'found readProjectSettings');
     const read = new Set([...source.slice(start, end).matchAll(/\br\.(\w+)/g)].map((m) => m[1]));

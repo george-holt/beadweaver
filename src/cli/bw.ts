@@ -19,7 +19,8 @@ import { gitBatchGit, gitQueueGit } from '../dispatch/mergeGit';
 import { MergeQueue, QueueGit } from '../dispatch/mergeQueue';
 import { verifyBead, VerifyWorkspace } from '../dispatch/verify';
 import { gitVerifyWorkspace, RunTag } from '../dispatch/verifyWorkspace';
-import { beadweaverHome, migrateProjectSettings, projectName, readProjectSettings } from '../settings/projectSettings';
+import { beadweaverHome, migrateProjectSettings, projectName } from '../settings/projectSettings';
+import { formatSettingsShow, readSettings, SettingsReport } from '../settings/settingsLayers';
 
 export interface CliDeps {
   backend: IssueBackend;
@@ -28,6 +29,8 @@ export interface CliDeps {
   git: QueueGit;
   /** `land --batch`'s git side. */
   batchGit: BatchGit;
+  /** `bw settings show`: the three layers resolved, with where each field came from (bw-mjzh.9). */
+  settings?: () => SettingsReport;
 }
 
 export interface CliResult {
@@ -79,8 +82,10 @@ export async function runCli(argv: readonly string[], deps: CliDeps): Promise<Cl
       return cmdLand(rest.includes('--batch'), deps);
     case 'eligible':
       return cmdEligible(deps);
+    case 'settings':
+      return rest[0] === 'show' && deps.settings ? { exitCode: 0, stdout: formatSettingsShow(deps.settings()) } : usage('usage: bw settings show');
     default:
-      return usage('usage: bw verify <id> | bw land [--batch] | bw eligible --json');
+      return usage('usage: bw verify <id> | bw land [--batch] | bw eligible --json | bw settings show');
   }
 }
 
@@ -95,9 +100,10 @@ function realDeps(repo: string): CliDeps {
       const wt = issue.metadata?.git_worktree_path;
       return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, runTag }) : undefined;
     },
-    commands: readProjectSettings(home, name).gateCommands,
+    commands: readSettings({ home, name, repoRoot: repo }).settings.gateCommands,
     git: gitQueueGit(repo),
     batchGit: gitBatchGit(repo),
+    settings: () => readSettings({ home, name, repoRoot: repo }),
   };
 }
 

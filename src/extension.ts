@@ -39,7 +39,8 @@ import { SessionEndChain } from './dispatch/sessionEndChain';
 import { currentBackend, mergeBatchSize, mergeFixRetries, mergeLandRetries, readPreferences, sessionCommandOverride, SettingReader, verifyStartMs, withProjectRankMode, withUserScopeCap } from './dispatch/preferences';
 import { sendMergeFix } from './dispatch/retry';
 import { openProjectSettings } from './settings/openProjectSettings';
-import { beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
+import { beadweaverHome, migrateProjectSettings, projectName, ProjectSettings, validationsOf } from './settings/projectSettings';
+import { LayeredSettings, readSettings, resolveSettings } from './settings/settingsLayers';
 import * as cp from 'child_process';
 import { beadBackend, gasCitySlingGate, META_DISPATCH_BACKEND } from './backend/backendSelection';
 import { isolationSettingsJson } from './dispatch/isolation';
@@ -175,14 +176,31 @@ const vscodeTerminalWindow: TerminalWindow<vscode.Terminal> = {
  * each call so a hand edit of that file applies without a restart. No workspace folder: the defaults.
  */
 function currentProjectSettings(): ProjectSettings {
+  return currentLayeredSettings();
+}
+
+const loggedSettingsWarnings = new Set<string>();
+
+/**
+ * The same, resolved per field over the local, repo and global layers (bw-mjzh.9, docs/design/main-authority.md 4.11);
+ * the repo layer is read from the landed ref, never the checkout. Each ignored or fallen-back value is logged once.
+ */
+function currentLayeredSettings(): LayeredSettings {
   const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
   if (!workspace) {
-    return defaultProjectSettings();
+    return resolveSettings({}).settings;
   }
   const home = beadweaverHome();
   const name = projectName(workspace);
   migrateProjectSettings(home, name, path.join(workspace, '.vscode', 'settings.json'));
-  return readProjectSettings(home, name);
+  const report = readSettings({ home, name, repoRoot: workspace });
+  for (const w of report.warnings) {
+    if (!loggedSettingsWarnings.has(w)) {
+      loggedSettingsWarnings.add(w);
+      console.warn(`[beadweaver] ${w}`);
+    }
+  }
+  return report.settings;
 }
 
 /** `beadweaver.lite.verifyCommands`, migrated once into the per-user project settings file (docs/decisions.md, "Tool and workpiece"). */
@@ -1604,7 +1622,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     return root ? gitQueueGit(root).catchUp?.() : undefined;
   };
   const catchUpTimer = new CatchUpTimer({
-    minutes: () => catchUpMinutes(vscode.workspace.getConfiguration('beadweaver').get('git.catchUpMinutes')),
+    // Declared through the settings layers (bw-mjzh.9); a value set explicitly in VS Code Settings still wins.
+    minutes: () => {
+      const set = vscode.workspace.getConfiguration('beadweaver').inspect('git.catchUpMinutes');
+      const explicit = set?.workspaceFolderValue ?? set?.workspaceValue ?? set?.globalValue;
+      return explicit === undefined ? currentLayeredSettings().catchUpMinutes : catchUpMinutes(explicit);
+    },
     live: () => terminals.terminalSessions().length > 0,
     catchUp: async () => {
       const c = await runCatchUp();
