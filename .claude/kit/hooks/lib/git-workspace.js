@@ -187,42 +187,49 @@ function resolveBaseRef(repoRoot) {
   return git(['-C', repoRoot, 'rev-parse', '--abbrev-ref', 'HEAD']).trim();
 }
 
+/* The merge queue's integration ref (docs/design/main-authority.md 4.1): what has landed, kept outside refs/heads/. */
+function landedRefName(base) {
+  return `refs/beadweaver/${base}`;
+}
+
+/* The commit the integration ref points at, or null when it does not exist. One local git call, never the network. */
+function readLandedRef(repoRoot, base) {
+  try {
+    return git(['-C', repoRoot, 'rev-parse', '--verify', '--quiet', `${landedRefName(base)}^{commit}`]).trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 /*
- * bw-vftd: where a NEW bead branch is cut from. Local main lags origin whenever the merge queue's post-push
- * `merge --ff-only` in the main checkout is refused, and the lag is sticky, so a branch cut from local main starts
- * dozens of commits behind. When the repo has an origin, fetch its base branch and cut from the fetched tip
- * (a sha, so a concurrent fetch cannot move it). Falls back to the local base, with a `note` saying why, when the
- * fetch fails, or when local carries commits origin lacks (cutting from origin would drop them). No origin: local,
- * no note. Mirrors src/dispatch/beadWorkspaces.ts startPoint. Returns { ref, note }.
+ * bw-mjzh.4 (docs/design/main-authority.md 4.5): where a NEW bead branch is cut from -- the integration ref, as a
+ * sha (so a concurrent update cannot move it). Local main lags what the queue has landed whenever its post-push
+ * ff of the main checkout is refused, so a branch cut from local main starts behind. One local read, no fetch: the
+ * catch-up keeps the ref close to origin. Ref absent (never bootstrapped): the local base, with a `note` saying so
+ * when there is an origin local could lag; no origin: local, no note. Mirrors src/dispatch/beadWorkspaces.ts
+ * startPoint. Returns { ref, note }.
  */
 function resolveStartPoint(repoRoot) {
   const base = resolveBaseRef(repoRoot);
   const local = { ref: base, note: null };
+  const landed = landedRefName(base);
+  const tip = readLandedRef(repoRoot, base);
+  if (tip === null) {
+    try {
+      git(['-C', repoRoot, 'remote', 'get-url', 'origin']);
+    } catch {
+      return local; // no origin: nothing local could lag
+    }
+    return { ref: base, note: `${landed} does not exist yet; cut from local ${base}, which may lag origin` };
+  }
+  let localTip;
   try {
-    git(['-C', repoRoot, 'remote', 'get-url', 'origin']);
+    localTip = git(['-C', repoRoot, 'rev-parse', '--verify', '--quiet', `refs/heads/${base}^{commit}`]).trim();
   } catch {
-    return local;
+    localTip = null; // the base is the current branch name, not a branch (an empty repo): the ref still stands
   }
-  const tracking = `refs/remotes/origin/${base}`;
-  try {
-    git(['-C', repoRoot, 'fetch', '--quiet', 'origin', `refs/heads/${base}:${tracking}`], {
-      timeout: 60000,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
-    });
-  } catch (e) {
-    const why = String((e.stderr || e.message || '')).trim().split(/\r?\n/)[0];
-    return { ref: base, note: `could not fetch origin ${base} (${why}); cut from local ${base}, which may lag origin` };
-  }
-  const tip = git(['-C', repoRoot, 'rev-parse', '--verify', `${tracking}^{commit}`]).trim();
-  const localTip = git(['-C', repoRoot, 'rev-parse', '--verify', `refs/heads/${base}^{commit}`]).trim();
   if (tip === localTip) return local;
-  try {
-    git(['-C', repoRoot, 'merge-base', '--is-ancestor', localTip, tip]);
-  } catch {
-    return { ref: base, note: `local ${base} has commits origin/${base} lacks; cut from local ${base}` };
-  }
-  const behind = git(['-C', repoRoot, 'rev-list', '--count', `${localTip}..${tip}`]).trim();
-  return { ref: tip, note: `cut from origin/${base} (${tip.slice(0, 8)}); local ${base} was ${behind} commit(s) behind` };
+  return { ref: tip, note: `cut from ${landed} (${tip.slice(0, 8)}); local ${base} differs` };
 }
 
 function branchExists(repoRoot, branch) {
@@ -896,6 +903,8 @@ module.exports = {
   resolveMainRepoRoot,
   resolveBaseRef,
   resolveStartPoint,
+  landedRefName,
+  readLandedRef,
   resolveIntegrationBranch,
   branchExists,
   listWorktrees,
