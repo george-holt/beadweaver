@@ -17,7 +17,7 @@ import * as path from 'path';
 import type { RevertGit } from './autoRevert';
 import { BatchGit, BatchStaging, ChainLandResult, SquashResult } from './mergeBatch';
 import { localHolds, originTip, reaches } from './branchPush';
-import { bootstrapLandedRef, GitResult, GitRunner, landedRefName, pushLandedRef, readLandedRef, updateLandedRef } from './landedRef';
+import { bootstrapLandedRef, catchUpLandedRef, GitResult, GitRunner, landedRefName, pushLandedRef, readLandedRef, updateLandedRef } from './landedRef';
 import { checkedOutInMainMessage, mainCheckoutHolding } from './branchCheckout';
 import { traceAsync } from '../metrics/trace';
 import { LandResult, OriginBranchState, QueueGit, RebaseResult } from './mergeQueue';
@@ -290,11 +290,16 @@ export function gitQueueGit(
           }
         }
         const tip = kitCommit ?? commit;
-        const landed = kitCommit === undefined ? { commit } : { commit, kitCommit };
         const pushed = await pushLandedRef(runner, repo, mainRef, { base, tip });
+        if (pushed.kind === 'rejected') {
+          return { ok: false, reason: pushed.reason };
+        }
+        // A catch-up replay (design 4.4) re-made the squash on origin's tip: the recorded shas are the replayed ones.
+        let landed: { commit: string; kitCommit?: string } = kitCommit === undefined ? { commit } : { commit, kitCommit };
+        if ((pushed.kind === 'pushed' || pushed.kind === 'pending') && pushed.tip !== undefined) {
+          landed = kitCommit === undefined ? { commit: pushed.tip } : { commit: await must(repo, ['rev-parse', `${pushed.tip}^`]), kitCommit: pushed.tip };
+        }
         switch (pushed.kind) {
-          case 'rejected':
-            return { ok: false, reason: pushed.reason };
           case 'pending':
             return { ok: true, ...landed, pushPending: true, warning: `origin could not be reached; the land stands locally and is pushed by the next land (${pushed.reason})` };
           case 'pushed':
@@ -333,6 +338,9 @@ export function gitQueueGit(
         return head === commit ? { ok: true } : { ok: true, kitCommit: head };
       }
     },
+
+    /** The catch-up (design 4.4, bw-mjzh.3): the one place origin is read after bootstrap. */
+    catchUp: () => catchUpLandedRef(runner, repo, mainRef),
 
     async isOnMain(commit) {
       const ref = await landedRef();

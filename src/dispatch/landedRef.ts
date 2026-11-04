@@ -8,6 +8,9 @@
  * and prove a read never touches the network (R2).
  */
 
+import * as fs from 'fs/promises';
+import * as os from 'os';
+import * as path from 'path';
 import { TRANSPORT_ERROR } from './mergeQueue';
 
 export interface GitResult {
@@ -98,25 +101,29 @@ export async function updateLandedRef(run: GitRunner, repo: string, mainRef: str
 
 export type PushLanded =
   | { kind: 'no-origin' }
-  | { kind: 'pushed' }
+  /** `tip` is set when a catch-up replayed the ref under this push: the ref's tip is no longer the one the land swapped in. */
+  | { kind: 'pushed'; tip?: string }
   /** Origin could not be reached: the land stands on the ref and is pushed by a later push of the ref. */
-  | { kind: 'pending'; reason: string }
-  /** Origin answered and declined (it moved, or a hook refused); the ref is back at `rolledBackTo` when that is set. */
+  | { kind: 'pending'; reason: string; tip?: string }
+  /** Origin answered and declined (it moved, or a hook refused); the ref is back at the land's base. */
   | { kind: 'rejected'; reason: string };
+
+const pushRefspec = (mainRef: string): string => `${landedRefName(mainRef)}:refs/heads/${mainRef}`;
 
 /**
  * Pushes the ref to origin's main, plain and never forced (design 4.3): `git push origin refs/beadweaver/<main>:refs/heads/<main>`.
  * The push carries everything on the ref, so a land that was pending is pushed by whichever push comes next.
  *
- * A rejection means origin's main moved without us. Until the catch-up (bw-mjzh.3) exists, this does its smallest honest
- * form: put the ref back to `base` (what it was before this land, only if nothing else has moved it since), and when
- * `base` is behind origin's fetched main, move the ref forward to it; the caller then lands again on the new base.
+ * A rejection means origin's main moved without us (design 4.4): one catch-up runs (the ref's local lands replayed
+ * onto origin's tip, then pushed), and the land counts as pushed under its new tip. If the catch-up cannot (history
+ * rewritten, a replay conflict, a second race) the ref goes back to `land.base`, only if nothing else has moved it
+ * since, and the land is rejected with the catch-up's reason.
  */
 export async function pushLandedRef(run: GitRunner, repo: string, mainRef: string, land: { base: string; tip: string }): Promise<PushLanded> {
   if ((await run(repo, ['remote', 'get-url', 'origin'])).code !== 0) {
     return { kind: 'no-origin' };
   }
-  const push = await run(repo, ['push', 'origin', `${landedRefName(mainRef)}:refs/heads/${mainRef}`]);
+  const push = await run(repo, ['push', 'origin', pushRefspec(mainRef)]);
   if (push.code === 0) {
     return { kind: 'pushed' };
   }
@@ -124,15 +131,146 @@ export async function pushLandedRef(run: GitRunner, repo: string, mainRef: strin
   if (TRANSPORT_ERROR.test(reason)) {
     return { kind: 'pending', reason };
   }
-  const back = await updateLandedRef(run, repo, mainRef, land.base, land.tip);
-  const fetch = await run(repo, ['fetch', 'origin', mainRef]);
-  if (back.ok && fetch.code === 0) {
-    const fetched = await run(repo, ['rev-parse', '--verify', '--quiet', 'FETCH_HEAD^{commit}']);
-    if (fetched.code === 0 && fetched.stdout !== '' && (await run(repo, ['merge-base', '--is-ancestor', land.base, fetched.stdout])).code === 0) {
-      await updateLandedRef(run, repo, mainRef, fetched.stdout, land.base);
+  const caught = await catchUpLandedRef(run, repo, mainRef);
+  if (caught.kind === 'replayed') {
+    if (caught.pushed === 'pushed') {
+      return { kind: 'pushed', tip: caught.to };
     }
+    // The ref was replayed, so the land now stands on it under a new tip and cannot be taken back; the push did not
+    // get through (origin unreachable, or it moved yet again), so the next push of the ref carries it.
+    return { kind: 'pending', tip: caught.to, reason: `the catch-up replayed the ref but its push did not reach origin: ${caught.pushReason ?? ''}` };
   }
-  return { kind: 'rejected', reason };
+  // Nothing replayed under this land: take it back off the ref, only if nothing else has moved the ref since.
+  if ((await readLandedRef(run, repo, mainRef)) === land.tip) {
+    await updateLandedRef(run, repo, mainRef, land.base, land.tip);
+  }
+  if (caught.kind === 'refused' || caught.kind === 'conflict') {
+    return { kind: 'rejected', reason: `${caught.reason}; this land is taken back off the ref, which is back at ${land.base}` };
+  }
+  return { kind: 'rejected', reason: caught.kind === 'unreachable' ? `${reason} (catch-up: ${caught.reason})` : reason };
+}
+
+export type CatchUp =
+  | { kind: 'no-origin' }
+  /** Origin is level with the ref or behind it: nothing to do (a pending push is the next push's, not this one's). */
+  | { kind: 'nothing' }
+  | { kind: 'fast-forwarded'; from: string; to: string }
+  /** `count` local lands were replayed onto origin's tip, `from` -> `to` on the ref; `pushed` says whether the ref then reached origin. */
+  | { kind: 'replayed'; count: number; from: string; to: string; pushed: 'pushed' | 'pending' | 'rejected'; pushReason?: string }
+  /** Origin's history does not contain the ref's base (it was rewritten): the ref is left as it is. */
+  | { kind: 'refused'; reason: string; refTip: string; originTip: string }
+  /** A replayed land conflicts with what is on origin: the ref is left as it is. `subject` is that land's commit message. */
+  | { kind: 'conflict'; reason: string; commit: string; subject: string; refTip: string; originTip: string }
+  /** Origin could not be fetched. */
+  | { kind: 'unreachable'; reason: string };
+
+const REPLAY_IDENTITY = ['-c', 'user.name=beadweaver', '-c', 'user.email=beadweaver@localhost', '-c', 'commit.gpgsign=false'];
+
+/**
+ * The catch-up (design 4.4): the one place origin is read after bootstrap. Fetches origin's `<mainRef>` once and
+ * compares it with the ref:
+ *
+ * - origin level with or behind the ref: nothing;
+ * - ref behind origin: fast-forward by compare-and-swap;
+ * - diverged: the ref's lands since the common ancestor are replayed onto origin's tip with
+ *   `rebase --onto` in a temporary detached worktree (each land is one commit, so one replayed commit each), the ref
+ *   is swapped to the result and pushed. A conflict aborts the replay and leaves the ref alone, naming the commit;
+ * - a rewrite is refused: no common ancestor, or origin's previously fetched tip is no longer in its history.
+ *
+ * Callers: a rejected push (inside `pushLandedRef`), activation, the timer and the Sync with origin verb. Never a
+ * store change, never per bead.
+ */
+export async function catchUpLandedRef(run: GitRunner, repo: string, mainRef = 'main'): Promise<CatchUp> {
+  if ((await run(repo, ['remote', 'get-url', 'origin'])).code !== 0) {
+    return { kind: 'no-origin' };
+  }
+  const refTip = (await bootstrapLandedRef(run, repo, mainRef)).sha;
+  const previous = await run(repo, ['rev-parse', '--verify', '--quiet', `refs/remotes/origin/${mainRef}^{commit}`]);
+  const fetch = await run(repo, ['fetch', 'origin', mainRef]);
+  if (fetch.code !== 0) {
+    return { kind: 'unreachable', reason: fetch.stderr || fetch.stdout || `fetch exited ${fetch.code}` };
+  }
+  const originTip = await resolve(run, repo, 'FETCH_HEAD^{commit}');
+  const isAncestor = async (a: string, b: string): Promise<boolean> => (await run(repo, ['merge-base', '--is-ancestor', a, b])).code === 0;
+
+  if (originTip === refTip || (await isAncestor(originTip, refTip))) {
+    return { kind: 'nothing' };
+  }
+  const refused = (why: string): CatchUp => ({
+    kind: 'refused',
+    refTip,
+    originTip,
+    reason: `catch-up refused: ${why}; the integration ref ${landedRefName(mainRef)} stays at ${refTip} and origin's ${mainRef} is at ${originTip}`,
+  });
+  if (previous.code === 0 && previous.stdout !== '' && previous.stdout !== originTip && !(await isAncestor(previous.stdout, originTip))) {
+    return refused(`origin's ${mainRef} no longer contains the tip fetched before (${previous.stdout}): its history was rewritten`);
+  }
+  if (await isAncestor(refTip, originTip)) {
+    const swapped = await updateLandedRef(run, repo, mainRef, originTip, refTip);
+    return swapped.ok ? { kind: 'fast-forwarded', from: refTip, to: originTip } : { kind: 'nothing' }; // another updater moved it: its move stands
+  }
+  const mb = await run(repo, ['merge-base', refTip, originTip]);
+  if (mb.code !== 0 || mb.stdout === '') {
+    return refused(`origin's ${mainRef} shares no history with the ref's base`);
+  }
+  const count = Number((await run(repo, ['rev-list', '--count', '--no-merges', `${mb.stdout}..${refTip}`])).stdout);
+
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bw-catchup-'));
+  try {
+    const add = await run(repo, ['worktree', 'add', '--detach', dir, refTip]);
+    if (add.code !== 0) {
+      return { kind: 'unreachable', reason: `could not make the replay worktree: ${add.stderr || add.stdout}` };
+    }
+    const rebase = await run(dir, [...REPLAY_IDENTITY, 'rebase', '--onto', originTip, mb.stdout]);
+    if (rebase.code !== 0) {
+      const stopped = await run(dir, ['rev-parse', '--verify', '--quiet', 'REBASE_HEAD']);
+      const commit = stopped.code === 0 ? stopped.stdout : '';
+      const subject = commit === '' ? '' : (await run(dir, ['log', '-1', '--format=%B', commit])).stdout;
+      await run(dir, ['rebase', '--abort']);
+      return {
+        kind: 'conflict',
+        commit,
+        subject,
+        refTip,
+        originTip,
+        reason: `catch-up replay conflict: ${commit === '' ? 'a land' : `${commit} (${subject.split('\n')[0]})`} does not apply on origin's ${mainRef} at ${originTip}; the integration ref ${landedRefName(mainRef)} stays at ${refTip}`,
+      };
+    }
+    const to = (await run(dir, ['rev-parse', 'HEAD'])).stdout;
+    const swapped = await updateLandedRef(run, repo, mainRef, to, refTip);
+    if (!swapped.ok) {
+      return { kind: 'nothing' }; // another land moved the ref while we replayed; its own push will catch up
+    }
+    const push = await run(repo, ['push', 'origin', pushRefspec(mainRef)]);
+    if (push.code === 0) {
+      return { kind: 'replayed', count, from: refTip, to, pushed: 'pushed' };
+    }
+    const pushReason = push.stderr || push.stdout;
+    return { kind: 'replayed', count, from: refTip, to, pushed: TRANSPORT_ERROR.test(pushReason) ? 'pending' : 'rejected', pushReason };
+  } finally {
+    await run(repo, ['worktree', 'remove', '--force', dir]);
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch(() => undefined);
+    await run(repo, ['worktree', 'prune']);
+  }
+}
+
+/** One line for the Sync with origin verb. */
+export function describeCatchUp(c: CatchUp): string {
+  switch (c.kind) {
+    case 'no-origin':
+      return 'Nothing to do: this repository has no origin.';
+    case 'nothing':
+      return 'Nothing to do: origin has nothing the integration ref lacks.';
+    case 'fast-forwarded':
+      return `Fast-forwarded the integration ref to origin's tip ${c.to.slice(0, 8)}.`;
+    case 'replayed':
+      return `Replayed ${c.count} local land${c.count === 1 ? '' : 's'} onto origin's tip${c.pushed === 'pushed' ? ' and pushed' : c.pushed === 'pending' ? '; origin could not be reached for the push, the next push carries it' : `; the push was rejected (${c.pushReason ?? 'origin moved again'})`}.`;
+    case 'refused':
+    case 'conflict':
+      return c.reason;
+    case 'unreachable':
+      return `Could not reach origin: ${c.reason}`;
+  }
 }
 
 /**

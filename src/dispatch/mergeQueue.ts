@@ -38,6 +38,7 @@ import { prBody, prTitle, type PrHost } from './prLanding';
 import { neverRerunFallback } from './intervalChecks';
 import { MainBaselineGate, parkable } from './mainBaseline';
 import { describeIntegrationFailure, type IntegrationFailure, type MergeFixOutcome } from './retry';
+import type { CatchUp } from './landedRef';
 import type { QueueRerun } from '../settings/projectSettings';
 import { checkBead, CheckResult, CommandPaths, reviewCriteriaOf, verifiedTreeOf, VerifyResult, VerifyWorkspace } from './verify';
 import type { RunTag } from './verifyWorkspace';
@@ -113,6 +114,8 @@ export interface QueueGit {
    * install.
    */
   land(branch: string, message: string): Promise<LandResult>;
+  /** The catch-up against origin (docs/design/main-authority.md 4.4, bw-mjzh.3): at activation, on the timer and from the Sync with origin verb. Absent on a port that has no integration ref. */
+  catchUp?(): Promise<CatchUp>;
   isOnMain(commit: string): Promise<boolean>;
   /** The checkout at `dir` has uncommitted or untracked changes (removeWorktree would discard them); false when `dir` is gone. */
   worktreeDirty(dir: string): Promise<boolean>;

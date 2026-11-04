@@ -213,6 +213,11 @@
         "icon": "$(debug-pause)"
       },
       {
+        "command": "beadweaver.syncWithOrigin",
+        "title": "Beadweaver: Sync with origin",
+        "icon": "$(sync)"
+      },
+      {
         "command": "beadweaver.confirmAlreadyMergedBead",
         "title": "Beadweaver: Confirm Already Merged…",
         "icon": "$(git-merge)"
@@ -517,6 +522,12 @@
           "default": 1,
           "minimum": 0,
           "description": "How many times a bead whose verify failed is sent back to its own session (typed into it, or resumed with the failure details) before it is Stuck and waits in Needs You. 0 turns the retry off. A session that reported itself blocked or asked a question is never retried, and a custom beadweaver.lite.sessionCommand is never resumed. The count is kept on the bead (dispatch_retry_count) and reset when the bead is started again."
+        },
+        "beadweaver.git.catchUpMinutes": {
+          "type": "integer",
+          "default": 5,
+          "minimum": 0,
+          "description": "How often, in minutes, Beadweaver fetches origin's main once to catch the integration ref up with it (fast-forward, or replay your local lands onto it) while at least one session is live. 0 turns the timer off; a land's rejected push, window activation and the Sync with origin command still catch up. Never triggered by a bead-store change."
         },
         "beadweaver.lite.mergeLandRetries": {
           "type": "integer",

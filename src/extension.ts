@@ -73,7 +73,8 @@ import { Reconciler } from './dispatch/reconciler';
 import { attributeSessions } from './dispatch/claudeSessions';
 import { notificationActions, SHOW_SESSION_ACTION } from './views/needsYouModel';
 import { MergeBatch } from './dispatch/mergeBatch';
-import { bootstrapLandedRef } from './dispatch/landedRef';
+import { bootstrapLandedRef, catchUpLandedRef, type CatchUp, describeCatchUp } from './dispatch/landedRef';
+import { CatchUpTimer, catchUpMinutes } from './dispatch/catchUpTimer';
 import { gitBatchGit, gitMergeGit, gitQueueGit, gitRevertGit, runGit } from './dispatch/mergeGit';
 import { MergeQueue, type QueueGit } from './dispatch/mergeQueue';
 import { acquireQueueSlot } from './dispatch/queueSlot';
@@ -779,7 +780,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // main when it is missing. Best effort -- an unreachable origin leaves it for the first read to retry.
   const landedRoot = beadsFolder()?.uri.fsPath;
   if (landedRoot) {
-    void bootstrapLandedRef(runGit, landedRoot).catch((e) => output.appendLine(`[landed-ref] bootstrap failed: ${e instanceof Error ? e.message : String(e)}`));
+    // Then the catch-up (design 4.4), once: an origin that moved while no window was open is caught up here, not on a read.
+    void bootstrapLandedRef(runGit, landedRoot)
+      .then(() => catchUpLandedRef(runGit, landedRoot))
+      .then((c) => output.appendLine(`[landed-ref] catch-up at activation: ${describeCatchUp(c)}`))
+      .catch((e) => output.appendLine(`[landed-ref] bootstrap or catch-up failed: ${e instanceof Error ? e.message : String(e)}`));
   }
   const localMainPoll = setInterval(refreshLocalMain, LOCAL_MAIN_POLL_MS);
   context.subscriptions.push({ dispose: () => clearInterval(localMainPoll) });
@@ -1587,6 +1592,31 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     },
   });
   reconcileQueue = mergeQueue;
+  // The catch-up (bw-mjzh.3, design 4.4): the slow timer while a session is live, and the Sync with origin verb. Both
+  // run the one catch-up; a land's rejected push and activation run it from their own places.
+  const runCatchUp = async (): Promise<CatchUp | undefined> => {
+    const root = beadsFolder()?.uri.fsPath;
+    return root ? gitQueueGit(root).catchUp?.() : undefined;
+  };
+  const catchUpTimer = new CatchUpTimer({
+    minutes: () => catchUpMinutes(vscode.workspace.getConfiguration('beadweaver').get('git.catchUpMinutes')),
+    live: () => terminals.terminalSessions().length > 0,
+    catchUp: async () => {
+      const c = await runCatchUp();
+      if (c && c.kind !== 'nothing' && c.kind !== 'no-origin') {
+        output.appendLine(`[landed-ref] catch-up: ${describeCatchUp(c)}`);
+      }
+    },
+  });
+  catchUpTimer.start();
+  context.subscriptions.push(
+    { dispose: () => catchUpTimer.dispose() },
+    vscode.commands.registerCommand('beadweaver.syncWithOrigin', async () => {
+      const c = await runCatchUp();
+      const text = c ? describeCatchUp(c) : 'Nothing to do: no workspace folder.';
+      void (c && (c.kind === 'refused' || c.kind === 'conflict' || c.kind === 'unreachable') ? vscode.window.showWarningMessage(text) : vscode.window.showInformationMessage(text));
+    }),
+  );
   const retryCleanup = retryCleanupHandler({
     retryCleanup: (id) => mergeQueue.retryCleanup(id),
     info: (m) => void vscode.window.showInformationMessage(m),
