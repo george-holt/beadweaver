@@ -185,6 +185,35 @@ suite('actionLatency (bw-pjwd.1)', () => {
     assert.strictEqual(r.samples[0].marks.actual.responsiveMs, 300);
   });
 
+  test('actionLatency responsive: a sample carries responsiveMs per view and the overall time is the slowest visible view', () => {
+    const r = rig();
+    r.latency.begin({ action: 'open', views: [view('dispatch'), view('bead'), view('tree', { visible: () => false })], awaitResponsive: true });
+    r.tick(10);
+    r.latency.onModelUpdate('tree', 'merged');
+    r.latency.onPaint('dispatch', 'merged');
+    r.latency.onPaint('bead', 'merged');
+    r.tick(300);
+    r.latency.onResponsive('dispatch');
+    assert.strictEqual(r.samples.length, 0, 'bead is not responsive yet');
+    r.tick(250);
+    r.latency.onResponsive('bead');
+    const s = r.samples[0];
+    assert.deepStrictEqual(s.views.map((v) => [v.view, v.responsiveMs]), [['dispatch', 310], ['bead', 560], ['tree', undefined]]);
+    assert.strictEqual(s.marks.actual.responsiveMs, 560);
+  });
+
+  test('actionLatency responsive: a report before the view showed the real content is ignored', () => {
+    const r = rig();
+    r.latency.begin({ action: 'open', views: [view('bead')], awaitResponsive: true });
+    r.tick(100);
+    r.latency.onResponsive('bead');
+    r.latency.onPaint('bead', 'merged');
+    assert.strictEqual(r.samples.length, 0);
+    r.tick(300);
+    r.latency.onResponsive('bead');
+    assert.strictEqual(r.samples[0].marks.actual.responsiveMs, 400);
+  });
+
   test('AC3: samples are JSONL in metrics/latency/YYYY-MM-DD.jsonl with the required fields', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-lat-'));
     try {

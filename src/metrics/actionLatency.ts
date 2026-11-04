@@ -60,6 +60,7 @@ export interface ViewSample {
   arrival?: Arrival;
   perceivedMs?: number;
   actualMs?: number;
+  responsiveMs?: number;
   proxy?: boolean;
 }
 
@@ -104,6 +105,7 @@ interface ViewState {
   arrival?: Arrival;
   perceivedMs?: number;
   actualMs?: number;
+  responsiveMs?: number;
 }
 
 /** One open sample. All methods are no-ops once it has been recorded. */
@@ -112,7 +114,6 @@ export class ActionSample {
   private readonly startMs: number;
   private timer: unknown;
   private done = false;
-  private responsiveMs?: number;
   private completedMs?: number;
 
   /** @internal use `ActionLatency.begin`. */
@@ -148,12 +149,27 @@ export class ActionSample {
     }
   }
 
-  /** The webview has been quiet and has no data request pending (child bw-pjwd.2). */
-  responsive(): void {
-    if (!this.done && this.responsiveMs === undefined) {
-      this.responsiveMs = this.elapsed();
-      this.maybeClose();
+  /**
+   * `view`'s webview has been quiet and has no data request pending (bw-pjwd.2). Counts only once the view has
+   * shown the real result (a report for an earlier skeleton paint is ignored). Without `view`, every webview
+   * that has arrived is marked. The overall time is the slowest visible view.
+   */
+  responsive(view?: string): void {
+    if (this.done) {
+      return;
     }
+    const at = this.elapsed();
+    for (const v of this.views) {
+      if ((view === undefined || v.spec.view === view) && v.actualMs !== undefined && v.arrival !== 'model') {
+        v.responsiveMs ??= at;
+      }
+    }
+    this.maybeClose();
+  }
+
+  private get responsiveMs(): number | undefined {
+    const shown = this.views.filter((v) => v.arrival !== 'model');
+    return shown.length > 0 && shown.every((v) => v.responsiveMs !== undefined) ? Math.max(...shown.map((v) => v.responsiveMs as number)) : undefined;
   }
 
   /** The long-running action reached its final outcome. */
@@ -220,7 +236,8 @@ export class ActionSample {
     if (!this.views.every((v) => v.actualMs !== undefined)) {
       return;
     }
-    if ((this.options.awaitResponsive && this.responsiveMs === undefined) || (this.options.awaitCompleted && this.completedMs === undefined)) {
+    const hasWebview = this.views.some((v) => v.arrival !== 'model');
+    if ((this.options.awaitResponsive && hasWebview && this.responsiveMs === undefined) || (this.options.awaitCompleted && this.completedMs === undefined)) {
       return;
     }
     this.close('ok');
@@ -265,6 +282,7 @@ export class ActionSample {
         arrival: v.arrival,
         perceivedMs: v.perceivedMs,
         actualMs: v.actualMs,
+        responsiveMs: v.responsiveMs,
         proxy: v.spec.proxy || undefined,
       })),
       slowestView: slowest?.spec.view,
@@ -322,6 +340,13 @@ export class ActionLatency {
   onPaint(view: string, content: unknown): void {
     for (const s of [...this.open]) {
       s.painted(view, content);
+    }
+  }
+
+  /** Responsive-report entry point: `view`'s webview is quiet with its data settled (bw-pjwd.2). */
+  onResponsive(view: string): void {
+    for (const s of [...this.open]) {
+      s.responsive(view);
     }
   }
 

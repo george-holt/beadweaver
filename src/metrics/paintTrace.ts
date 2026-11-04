@@ -28,21 +28,44 @@ export interface PaintHost {
 export const PAINT_ACK_TYPE = 'bwPaintAck';
 export const PAINT_ID_FIELD = 'bwPaintId';
 
+/** Message the page sends once it is responsive (bw-pjwd.2): its main thread quiet and its data requests settled. */
+export const RESPONSIVE_TYPE = 'bwResponsive';
+/** No long task for this long after the last paint or long task, with no request pending, means responsive. */
+export const RESPONSIVE_QUIET_MS = 300;
+/** A task longer than this is a long task. */
+export const LONG_TASK_MS = 50;
+
 /**
- * The script injected into a page while tracing. `htmlId` acks the page load itself. Exported as source so a
+ * The script injected into a page while tracing. It is observational only (bw-pjwd.2): it never reads layout and
+ * never writes to the DOM; pages tell it about outstanding host requests with `window.bwPending(+1 | -1)`. `htmlId` acks the page load itself. Exported as source so a
  * test can run it against a fake window. It wraps `acquireVsCodeApi` (callable once per page) so the page's
  * own call and this one share the handle.
  */
 export function paintAckScript(htmlId: string): string {
   return `(function(win,htmlId){
-var api,orig=win.acquireVsCodeApi;
+var api,orig=win.acquireVsCodeApi,pending=0,lastEnd=0,watchId,timer=0;
 if(typeof orig==='function'){win.acquireVsCodeApi=function(){return api||(api=orig());};}
+function now(){return win.performance&&typeof win.performance.now==='function'?win.performance.now():Date.now();}
+function settle(){
+if(timer){win.clearTimeout(timer);timer=0;}
+if(watchId===undefined||pending>0){return;}
+var wait=lastEnd+${RESPONSIVE_QUIET_MS}-now();
+if(wait>0){if(typeof win.setTimeout==='function'){timer=win.setTimeout(settle,wait);}return;}
+var id=watchId;watchId=undefined;
+if(!api&&typeof orig==='function'){api=orig();}
+if(api){api.postMessage({type:'${RESPONSIVE_TYPE}',id:id});}}
+win.bwPending=function(delta){pending=Math.max(0,pending+(delta|0));settle();};
+try{if(typeof win.PerformanceObserver==='function'){
+new win.PerformanceObserver(function(list){var es=list.getEntries();
+for(var i=0;i<es.length;i++){if(es[i].duration>${LONG_TASK_MS}){var end=es[i].startTime+es[i].duration;if(end>lastEnd){lastEnd=end;}}}
+settle();}).observe({entryTypes:['longtask']});}}catch(e){}
 function ack(id){win.requestAnimationFrame(function(){win.requestAnimationFrame(function(){
 if(!api&&typeof orig==='function'){api=orig();}
 if(api){var m={type:'${PAINT_ACK_TYPE}',id:id},d;
 try{if(typeof win.bwPaintDigest==='function'){d=win.bwPaintDigest();}}catch(e){}
 if(typeof d==='string'){m.digest=d;}
-api.postMessage(m);}});});}
+api.postMessage(m);
+var t=now();if(t>lastEnd){lastEnd=t;}watchId=id;settle();}});});}
 win.addEventListener('message',function(e){var id=e&&e.data&&e.data.${PAINT_ID_FIELD};if(typeof id==='string'){ack(id);}});
 if(htmlId){win.addEventListener('load',function(){ack(htmlId);});}
 })(window,${JSON.stringify(htmlId)});`;
@@ -81,7 +104,20 @@ export function setPaintListener(listener: ((e: PaintEvent) => void) | undefined
   paintListener = listener;
 }
 
-const stamping = (): boolean => isTracing() || paintListener !== undefined;
+/** A page reported it is responsive after the paint `id` (bw-pjwd.2). */
+export interface ResponsiveEvent {
+  panel: string;
+  id: string;
+}
+
+let responsiveListener: ((e: ResponsiveEvent) => void) | undefined;
+
+/** Hears each page's responsive report; set alongside `setPaintListener`. Pass `undefined` to turn it off. */
+export function setResponsiveListener(listener: ((e: ResponsiveEvent) => void) | undefined): void {
+  responsiveListener = listener;
+}
+
+const stamping =(): boolean => isTracing() || paintListener !== undefined;
 
 export class PaintChannel {
   private readonly pending = new Map<string, { end?: (extra?: Record<string, unknown>) => void; kind: 'html' | 'post' }>();
@@ -120,6 +156,14 @@ export class PaintChannel {
   /** Handles a page message; true if it was a paint ack (an unknown id is ignored, never closing another span). */
   onMessage(message: unknown): boolean {
     const m = message as { type?: unknown; id?: unknown; digest?: unknown } | null | undefined;
+    if (m && typeof m === 'object' && m.type === RESPONSIVE_TYPE) {
+      try {
+        responsiveListener?.({ panel: this.panel, id: typeof m.id === 'string' ? m.id : '' });
+      } catch {
+        // A latency listener must not break the panel's message handling.
+      }
+      return true;
+    }
     if (!m || typeof m !== 'object' || m.type !== PAINT_ACK_TYPE) {
       return false;
     }
