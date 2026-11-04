@@ -555,7 +555,9 @@ export const VISIBLE_GROUP_LABEL: Record<VisibleGroup, string> = { working: 'Wor
  * blocked, gated, draft, deferred): the views that show the three groups leave it out, as Active Beads always has.
  */
 export function visibleGroupOf(i: Parameters<typeof activeNodeOf>[0]): Exclude<VisibleGroup, 'done'> | undefined {
-  if (i.state === 'parked') {
+  // A parked bead is the system's move (Working), unless it is merged-unverified: that override moves it into Needs you
+  // regardless of state, as attentionGroupOf and activeNodeOf do (bw-zxzt).
+  if (i.state === 'parked' && !i.mergedUnverified) {
     return 'working';
   }
   switch (activeNodeOf(i)) {

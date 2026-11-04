@@ -159,40 +159,24 @@ suite('view-model invariants over every generated dispatch item (bw-jztx.8)', ()
 
   // dispatch.ts:343-349, :462: a merged-unverified bead moves into Needs you "regardless of its state", in both the graph
   // group and the Active Beads node.
-  // Not asserted for a parked one: that case is false today, bw-zxzt, pinned by the test below.
+  // A parked one included (bw-zxzt): visibleGroupOf no longer files it under Working before the override is consulted.
   test('a merged-unverified bead is in the Needs-you group and the Needs-you rows', () => {
     assert.deepStrictEqual(
       violations((r) =>
-        idsOf(r.model, (i) => i.mergedUnverified && i.state !== 'parked' && (i.group !== 'you' || activeNodeOf(i) !== 'needsYou' || !activeBeadsNeedsYouRows(r.model).some((n) => n.id === i.id))),
+        idsOf(r.model, (i) => i.mergedUnverified && (i.group !== 'you' || activeNodeOf(i) !== 'needsYou' || !activeBeadsNeedsYouRows(r.model).some((n) => n.id === i.id))),
       ),
       [],
     );
     assert.ok(runs.some((r) => r.model.items.some((i) => i.mergedUnverified && i.id.endsWith(MU_SUFFIX))), 'the merged-unverified variants are present');
   });
 
-  // Known false (bw-zxzt, filed from this bead): visibleGroupOf (dispatch.ts:557-560) answers 'working' for a parked bead before
-  // activeNodeOf's merged-unverified override (dispatch.ts:462) is consulted, so a parked merged-unverified bead is Needs you in
-  // the graph group, the ledger and model.needsYou but Working in Active Beads, and the need-you count leaves it out. Recorded,
-  // not asserted, by the human's decision; this pins exactly where it is false so bw-zxzt's fix shows up here (then delete it
-  // and drop the `parked` exclusions above and below).
-  test('known false (bw-zxzt): a parked merged-unverified bead is Needs you in the graph and ledger but Working in Active Beads', () => {
-    const split = new Set(
-      runs.flatMap((r) =>
-        r.model.items
-          .filter((i) => i.mergedUnverified && i.group === 'you' && !activeBeadsNeedsYouRows(r.model).some((n) => n.id === i.id))
-          .map((i) => `${i.state} ${activeBeadsGroupOf(i)} ${r.model.needsYou.some((e) => e.id === i.id)}`),
-      ),
-    );
-    assert.deepStrictEqual([...split], ['parked working true']);
-  });
-
   // dispatch.ts:354-360 (attentionGroupOf): the beads with group `you` are the ones that need a human; each is a Needs-you
   // row, except a cleanup the reconciler retries itself, which the pane files under Done (dispatch.ts:598-603).
-  test('a bead in the graph group `you` is a Needs-you row, unless it is a retryable cleanup (or a parked merged-unverified one, bw-zxzt)', () => {
+  test('a bead in the graph group `you` is a Needs-you row, unless it is a retryable cleanup', () => {
     assert.deepStrictEqual(
       violations((r) => {
         const rows = new Set(activeBeadsNeedsYouRows(r.model).map((n) => n.id));
-        return idsOf(r.model, (i) => i.group === 'you' && !rows.has(i.id) && !(i.state === 'cleanup-pending' && i.cleanupRetryable) && !(i.state === 'parked' && i.mergedUnverified));
+        return idsOf(r.model, (i) => i.group === 'you' && !rows.has(i.id) && !(i.state === 'cleanup-pending' && i.cleanupRetryable));
       }),
       [],
     );
