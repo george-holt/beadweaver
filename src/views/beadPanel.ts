@@ -11,6 +11,7 @@ import type { StateOf } from './issuesListHtml';
 import { messageFor } from './backendMessages';
 import { WhyDeps, WhyHost } from './whyHost';
 import type { TestRunRecord } from '../dispatch/model/timeline';
+import { formDigest } from '../metrics/formLatency';
 import { PaintChannel } from '../metrics/paintTrace';
 
 export const BEAD_PANEL_VIEW_TYPE = 'beadweaver.bead';
@@ -208,7 +209,21 @@ export class BeadPanel {
     this.shownContent = this.contentOf(state);
     this.showingForm = state.kind !== 'message';
     this.panel.title = state.kind === 'bead' ? state.issue.id : this.mode.kind === 'edit' ? this.mode.id : 'New Bead';
-    this.paint.setHtml(() => renderBeadPanel(state, crypto.randomBytes(16).toString('hex'), this.stateOf, this.mentions));
+    const beadId = this.mode.kind === 'edit' ? this.mode.id : '';
+    this.paint.setHtml(
+      () => renderBeadPanel(state, crypto.randomBytes(16).toString('hex'), this.stateOf, this.mentions),
+      state.kind === 'message' ? formDigest(beadId, 'message', true, state.text) : formDigest(beadId, state.kind === 'bead' ? 'bead' : 'create'),
+    );
+  }
+
+  /** True when a tab for `id` is already open: showing it again only focuses it, so there is no render to time. */
+  static isOpen(id: string): boolean {
+    return BeadPanel.open.has(id);
+  }
+
+  /** The open tab for `id`, if any. */
+  static of(id: string): BeadPanel | undefined {
+    return BeadPanel.open.get(id);
   }
 
   /** The page `state` draws, minus its per-render nonce: equal content means an identical page, whatever part of the read changed. */

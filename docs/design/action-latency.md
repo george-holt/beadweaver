@@ -38,6 +38,25 @@ next step you can take. Recorder: `src/metrics/actionLatency.ts`; paint acks:
   asynchronously and in order, off the UI path; files older than 14 days are pruned; a write
   failure is reported to a log callback and never thrown into the command.
 
+## Forms (bw-pjwd.4)
+
+Budget class `local form`. Three commands are timed to the form they open: `beadweaver.mergeReviewBead` to
+the decision form (view `decision`), `beadweaver.openBead` to the bead panel (`bead`), `beadweaver.answerAsk`
+to the ask form (`askForm`). `src/metrics/formLatency.ts` holds the contract; the command handlers are
+`dispatchCommands.ts` (`mergeReviewBead`) and `src/views/formCommands.ts`.
+
+- Each panel sets its page with a digest, `PaintChannel.setHtml(build, {beadId, kind, loaded})`, which the
+  injected script exposes as `window.bwPaintDigest()`; the page's paint ack carries it. A sample is satisfied
+  only by `loaded: true` and the form's own `kind` for that bead, so a loading placeholder (`loaded: false`)
+  never closes the shown mark.
+- A page that cannot show the bead (`kind: 'message'`, with the `error` it shows: a missing bead, a bead not
+  awaiting a decision) ends the sample `failed` with that text as `reason`. `answerAsk` for an ask no longer
+  pending shows its message at once and records `failed` the same way.
+- A form already open is only focused: nothing renders, so no sample is started. A palette pick's own wait
+  is the human's and is not counted (the clock starts when the bead is chosen).
+- `activate` wires one `ActionLatency` to the paint and responsive listeners, always on. Samples go to
+  `BEADWEAVER_HOME` in production only; the test host and F5 write nowhere (`api.actionLatency.setSink`).
+
 ## Outcomes
 
 `ok | failed | timeout | reverted | abandoned`.

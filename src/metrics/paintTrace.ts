@@ -41,9 +41,11 @@ export const LONG_TASK_MS = 50;
  * test can run it against a fake window. It wraps `acquireVsCodeApi` (callable once per page) so the page's
  * own call and this one share the handle.
  */
-export function paintAckScript(htmlId: string): string {
+export function paintAckScript(htmlId: string, digest?: string): string {
+  // A page that knows what it shows (a form, bw-pjwd.4) states it as a constant; `<` is escaped so the text can never close the script tag.
+  const stated = digest === undefined ? '' : `win.bwPaintDigest=function(){return ${JSON.stringify(digest).replace(/</g, '\\u003c')};};\n`;
   return `(function(win,htmlId){
-var api,orig=win.acquireVsCodeApi,pending=0,lastEnd=0,watchId,timer=0;
+${stated}var api,orig=win.acquireVsCodeApi,pending=0,lastEnd=0,watchId,timer=0;
 if(typeof orig==='function'){win.acquireVsCodeApi=function(){return api||(api=orig());};}
 function now(){return win.performance&&typeof win.performance.now==='function'?win.performance.now():Date.now();}
 function settle(){
@@ -72,9 +74,9 @@ if(htmlId){win.addEventListener('load',function(){ack(htmlId);});}
 }
 
 /** Puts the ack script first in `<head>` (so it wraps `acquireVsCodeApi` before the page's own script), reusing the page's CSP nonce. */
-export function injectPaintScript(html: string, htmlId: string): string {
+export function injectPaintScript(html: string, htmlId: string, digest?: string): string {
   const nonce = /nonce[="-]+([A-Za-z0-9+/=_-]+)/.exec(html)?.[1];
-  const tag = `<script${nonce ? ` nonce="${nonce}"` : ''}>${paintAckScript(htmlId)}</script>`;
+  const tag = `<script${nonce ? ` nonce="${nonce}"` : ''}>${paintAckScript(htmlId, digest)}</script>`;
   const head = /<head[^>]*>/i.exec(html);
   if (!head) {
     return tag + html;
@@ -131,7 +133,7 @@ export class PaintChannel {
   }
 
   /** Builds and sets the page. With tracing on: a `view` span around `build`, and a `paint` span until the page's load ack. */
-  setHtml(build: () => string): void {
+  setHtml(build: () => string, digest?: unknown): void {
     const html = traceSync(`build ${this.panel}`, 'view', { panel: this.panel }, build);
     if (!stamping()) {
       this.host.webview.html = html;
@@ -140,7 +142,7 @@ export class PaintChannel {
     // A page replaced before it loaded never acks: say so rather than leave the span open.
     this.closeUnfinished('html', 'superseded');
     const id = this.open('html', {});
-    this.host.webview.html = id ? injectPaintScript(html, id) : html;
+    this.host.webview.html = id ? injectPaintScript(html, id, digest === undefined ? undefined : JSON.stringify(digest)) : html;
   }
 
   /** Posts to the page. With tracing on the message carries a paint id and a `paint` span runs until the page acks it. */

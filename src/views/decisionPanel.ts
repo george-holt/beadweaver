@@ -10,6 +10,7 @@
 import * as crypto from 'crypto';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { formDigest } from '../metrics/formLatency';
 import { PaintChannel } from '../metrics/paintTrace';
 import { Issue, IssueBackend } from '../backend/types';
 import { AcceptAndDeferResult, DecisionSendResult, MergeResult, RejectResult, SetAsideResult } from '../dispatch/actions';
@@ -240,7 +241,10 @@ export class DecisionPanel {
       this.pageState = undefined;
     }
     this.panel.title = `${this.id} decision`;
-    this.paint.setHtml(() => renderDecisionPanel(state, customerValue, crypto.randomBytes(16).toString('hex'), this.pageState));
+    this.paint.setHtml(
+      () => renderDecisionPanel(state, customerValue, crypto.randomBytes(16).toString('hex'), this.pageState),
+      state.kind === 'message' ? formDigest(this.id, 'message', true, state.text) : formDigest(this.id, 'decision'),
+    );
   }
 
   /** Public for tests: a webview page cannot be driven from the extension host (same as `AskFormPanel`). */

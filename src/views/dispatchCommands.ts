@@ -26,6 +26,8 @@ import { describeFailure } from './failureToast';
 import { pickBead } from './showBeadPicker';
 import { CandidateKind, commandCandidates, pickItem, showBeadPickItems } from './dispatchTreeModel';
 import { SHOW_SESSION_ACTION } from './needsYouModel';
+import type { FormLatency } from '../metrics/formLatency';
+import { DecisionPanel } from './decisionPanel';
 
 export interface CommandDeps {
   store: DispatchStore;
@@ -43,6 +45,8 @@ export interface CommandDeps {
   showReview(text: string): Promise<void>;
   /** Open or focus the decision screen for `id` (bw-btfj): `mergeReviewBead` (Merge…) and `openDecisionBead` (the Failed/Stuck Needs-you row) both go through this. */
   openDecision(id: string): void;
+  /** Times opening a form from its command (bw-pjwd.4); optional so a fixture exercising none of this need not supply it. */
+  latency?: FormLatency;
   /** Open the read-only output view of a session's transcript (`viewOutputBead`). */
   openOutput(id: string, session: string, cwd: string): Promise<void>;
   /** Put `text` on the clipboard (`copyBeadId`, `copySessionId`). */
@@ -583,6 +587,11 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     reg('mergeReviewBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'review', 'Review and merge which bead?');
       if (id) {
+        // Timed (bw-pjwd.4). A bead given by the click is picked at once, so this is the invocation; a palette pick's own
+        // wait is the human's and is not counted. A tab already open is only focused: nothing renders, nothing to time.
+        if (!DecisionPanel.of(id)) {
+          deps.latency?.begin('beadweaver.mergeReviewBead', 'decision', 'decision', id);
+        }
         deps.openDecision(id);
       }
     }),

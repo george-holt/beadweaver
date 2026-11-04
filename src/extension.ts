@@ -16,7 +16,10 @@ import { ConfigFinding, detectConfigConflicts, signInFinding } from './dispatch/
 import { EventLog, eventsFromComments, StoredEvent } from './dispatch/events';
 import { footprintOf } from './dispatch/footprintSource';
 import { HOT_WINDOW_DAYS, hotspots } from './dispatch/hotspots';
+import { ActionLatency, jsonlSink, LatencySink } from './metrics/actionLatency';
 import { buildIdentity, recordActivation } from './metrics/deployLog';
+import { FormLatency } from './metrics/formLatency';
+import { setPaintListener, setResponsiveListener } from './metrics/paintTrace';
 import { fileBeads, frictionAlert, GuardFrictionAlert, GuardFrictionDeps, nodeScriptRunner, readLastRun, runIfDue } from './metrics/guardFriction';
 import { installCommands, planInstall } from './dispatch/installCommands';
 import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/actions';
@@ -122,6 +125,7 @@ import { diffIfAwaitingMerge, gitBranchDiff } from './views/beadMenuActions';
 import { openBeadWorktree } from './dispatch/openWorktree';
 import { actOnBead, BEAD_VERBS_COMMAND, commandTitles, pickAnyBead } from './views/beadVerbPicker';
 import { BeadTerminalLinkProvider } from './views/terminalBeadLinks';
+import { answerAskCommand, ASK_GONE, openBeadCommand } from './views/formCommands';
 import { idOf, registerDispatchCommands, reportSlingEpic, vscodeActionsUi } from './views/dispatchCommands';
 import { SlingPreviewPanel } from './views/slingPreview';
 import { IssueActions, IssueActionsBackend } from './views/issueActions';
@@ -277,6 +281,8 @@ export interface BeadweaverApi {
   openPlanner(): PlannerPanel;
   /** bw-eekz: every Dispatch webviewError this extension recorded; the test suite and the demos assert none. */
   webviewErrors: typeof webviewErrors;
+  /** bw-pjwd.1/.4: the action latency recorder; a test swaps where samples go (the test host never writes the real home). */
+  actionLatency: { recorder: ActionLatency; forms: FormLatency; setSink(sink: LatencySink): void };
 }
 
 export function activate(context: vscode.ExtensionContext): BeadweaverApi {
@@ -396,6 +402,19 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       (line) => output.info(line),
     );
   }
+  // Action latency samples (bw-pjwd.1, docs/design/action-latency.md): always on. Written under BEADWEAVER_HOME in
+  // production only; the test host and F5 keep samples in memory behind `api.actionLatency.setSink` and never touch the home.
+  let latencySink: LatencySink = context.extensionMode === vscode.ExtensionMode.Production ? jsonlSink(beadweaverHome(), (line) => output.warn(line)) : { append: () => undefined, flush: async () => undefined };
+  const actionLatency = new ActionLatency({ sink: { append: (s) => latencySink.append(s), flush: () => latencySink.flush() } });
+  const formLatency = new FormLatency(actionLatency);
+  setPaintListener((e) => formLatency.onPaint(e.panel, e.digest));
+  setResponsiveListener((e) => formLatency.onResponsive(e.panel));
+  context.subscriptions.push({
+    dispose: () => {
+      setPaintListener(undefined);
+      setResponsiveListener(undefined);
+    },
+  });
   // The cockpit event log (events.ts, bw-vayz.1): `events.record(id, event)` never rejects, so a call site just awaits (or voids) it.
   // Resolved per call against the real backend, since the workspace folder can change after activation. Written in
   // the background (bw-vzhd.14), so a launch or a merge never waits on its own display-only events; deactivate flushes.
@@ -585,7 +604,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     if (ask) {
       await act(ask);
     } else {
-      void vscode.window.showInformationMessage('That session is no longer waiting for an answer.');
+      void vscode.window.showInformationMessage(ASK_GONE);
     }
   };
   context.subscriptions.push(
@@ -608,7 +627,17 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       }
       await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(log)), { preview: true });
     }),
-    vscode.commands.registerCommand('beadweaver.answerAsk', withAsk((ask) => asker.respond(ask))),
+    // Timed (bw-pjwd.4): the form's view is 'askForm'; an ask that is gone shows its message at once and ends the sample failed.
+    vscode.commands.registerCommand(
+      'beadweaver.answerAsk',
+      answerAskCommand({
+        latency: formLatency,
+        pendingAsk,
+        isOpen: (ask) => AskFormPanel.of(ask) !== undefined,
+        respond: (ask) => asker.respond(ask),
+        gone: (message) => void vscode.window.showInformationMessage(message),
+      }),
+    ),
     vscode.commands.registerCommand('beadweaver.denyAsk', withAsk((ask) => asker.deny(ask))),
   );
   const INSTALL_COMMANDS = 'beadweaver.installCommands';
@@ -2039,6 +2068,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       openDecision: (id) => {
         openDecision(id);
       },
+      latency: formLatency,
       openCloseout: (epicId) => {
         openCloseout(epicId);
       },
@@ -2177,12 +2207,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       ),
     ),
     // The id, a webview row's context object (data-vscode-context), or a tree node.
-    vscode.commands.registerCommand('beadweaver.openBead', (arg?: Parameters<typeof idOf>[0]) => {
-      const id = idOf(arg);
-      if (id) {
-        openBead(id);
-      }
-    }),
+    // Timed (bw-pjwd.4): to the bead panel's real content, or to the message that says why it cannot be shown.
+    vscode.commands.registerCommand('beadweaver.openBead', openBeadCommand({ latency: formLatency, isOpen: BeadPanel.isOpen, open: openBead })),
     // Open bead worktree (bw-axzc.3): the bead's recorded worktree in a new window, so looking at its work never needs a checkout of its branch.
     vscode.commands.registerCommand('beadweaver.beadWorktree', async (arg?: Parameters<typeof idOf>[0]) => {
       const warn = (message: string) => void vscode.window.showWarningMessage(message);
@@ -2296,7 +2322,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void vscode.window.showInformationMessage('Beadweaver is active.');
     }),
   );
-  return { snapshot: source, openIssuesList, openBead, openDispatch, openPlanning, openPlanner, stallMonitor, dispatchStore: store, webviewErrors };
+  return { snapshot: source, openIssuesList, openBead, openDispatch, openPlanning, openPlanner, stallMonitor, dispatchStore: store, webviewErrors, actionLatency: { recorder: actionLatency, forms: formLatency, setSink: (sink) => void (latencySink = sink) } };
 }
 
 /** Set by activate: waits for the event log's background writes (bw-vzhd.14), so shutting down does not drop them. */

@@ -6,6 +6,7 @@ import { createFollowUp, FollowUpBackend } from '../dispatch/followUp';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { renderAskForm, renderPermissionForm, renderScopeAsk } from './askFormHtml';
 import { MentionResolver, RESOLVE_NONE } from './beadMentions';
+import { formDigest } from '../metrics/formLatency';
 import { PaintChannel } from '../metrics/paintTrace';
 import { ALLOW_SESSION, AskQuestion, PermissionAnswer, PermissionOffer, QuestionPick, answersFrom, prefixError } from './askPrompt';
 
@@ -159,7 +160,7 @@ export class AskFormPanel {
       AskFormPanel.open.delete(keyOf(this.ask));
       this.resolve(undefined);
     });
-    this.paint.setHtml(() => render(crypto.randomBytes(16).toString('hex')));
+    this.paint.setHtml(() => render(crypto.randomBytes(16).toString('hex')), formDigest(ask.beadId, 'ask'));
   }
 
   /** Public for tests: a webview cannot be driven from the extension host. */
