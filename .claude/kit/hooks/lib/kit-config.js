@@ -18,6 +18,8 @@
  *   forbiddenActions    [rule, ...] from FORBIDDEN_ACTIONS -- what forbidden-actions-guard.js denies outright
  *                       (bw-vuuw): the repo's CLAUDE.md "Forbidden regardless of profile" list, plus merge-into-bead
  *                       (bw-kmsq: no merge of main into a bead branch); absent = [].
+ *   requireAcceptance   true | false | [issue type, ...] -- which beads must carry acceptance_criteria at create and
+ *                       claim (bw-ruga, see acceptanceRequirement); absent = every type under idFormat 'bw', else none.
  * A missing, unreadable or non-object file is {} -- the kit enforces nothing it was not told to.
  */
 
@@ -93,6 +95,25 @@ function storeGuardConfig(config) {
   return { additionalProtectedRoots: roots };
 }
 
+/*
+ * requireAcceptance (bw-ruga): which bead types must carry acceptance_criteria, at `bd create`
+ * (bd-create-guard.js) and at claim (bd-claim.js). `true` = every type, `false`/[] = none, a list
+ * of issue types = those only (e.g. ["task","feature","bug"] exempts epics and decisions).
+ * Absent: `idFormat: 'bw'` repos keep the bw-jqjb behaviour (every type), others enforce nothing.
+ * Returns a predicate over an issue type (null/undefined = bd's default, 'task'). Throws naming the bad key.
+ */
+function acceptanceRequirement(config) {
+  const c = config || {};
+  const v = c.requireAcceptance;
+  if (v === undefined) return () => c.idFormat === 'bw';
+  if (typeof v === 'boolean') return () => v;
+  if (!isStringList(v) && !(Array.isArray(v) && v.length === 0)) {
+    throw new Error('kit config: requireAcceptance must be true, false or a list of issue types');
+  }
+  const types = new Set(v.map((t) => t.toLowerCase()));
+  return (type) => types.has((type || 'task').toLowerCase());
+}
+
 const FORBIDDEN_ACTIONS = ['force-push', 'rewrite-pushed', 'visibility', 'publish', 'merge-into-bead'];
 
 /** forbiddenActions (default []): the rules forbidden-actions-guard.js enforces. Throws naming the bad key. */
@@ -105,4 +126,4 @@ function forbiddenActionsConfig(config) {
   return f;
 }
 
-module.exports = { readKitConfig, decisionsConfig, componentsConfig, endingFor, storeGuardConfig, forbiddenActionsConfig, FORBIDDEN_ACTIONS };
+module.exports = { readKitConfig, decisionsConfig, componentsConfig, endingFor, storeGuardConfig, forbiddenActionsConfig, acceptanceRequirement, FORBIDDEN_ACTIONS };

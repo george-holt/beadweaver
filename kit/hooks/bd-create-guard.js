@@ -24,7 +24,7 @@
 
 const path = require('path');
 const { readStdinJson } = require('./lib/bd-common');
-const { readKitConfig } = require('./lib/kit-config');
+const { readKitConfig, acceptanceRequirement } = require('./lib/kit-config');
 const { isValidId, bdSegments, directoryFlag, createOf, uncontrolledCreatorOf } = require('./lib/bead-id');
 const { parseCommand } = require('./lib/shell');
 const { navTargetDir, nearestExistingDir } = require('./lib/store-guard');
@@ -64,27 +64,30 @@ function bdInvocations(command, toolName, cwd) {
     });
 }
 
-function violation(tokens) {
+/* The first policy violation in one bd invocation, judged by the kit config of the store it targets:
+ * the id rules need idFormat 'bw'; the acceptance rule follows requireAcceptance (bw-ruga). */
+function violation(tokens, config) {
+  const bw = config.idFormat === 'bw';
   const create = createOf(tokens);
   if (create) {
     const { id, parent, type, acceptance } = create;
-    if (id === null && parent === null) return { message: '`bd create` needs --id <bw-xxxx>.', rule: 'missing-id' };
+    if (bw && id === null && parent === null) return { message: '`bd create` needs --id <bw-xxxx>.', rule: 'missing-id' };
     // A shell expansion ($ID, $(bd-id.js), `...`) can't be checked statically;
     // the documented usage is exactly `--id "$(node .../bd-id.js)"`.
-    if (id !== null && !/[$`]/.test(id) && !isValidId(id)) {
+    if (bw && id !== null && !/[$`]/.test(id) && !isValidId(id)) {
       return {
         message: `--id "${id}" is not conformant (bw- + 4 letters from a-z minus o,l,i; child ids end in .<integer>).`,
         rule: 'invalid-id-format',
       };
     }
-    // bw-jqjb: every bead is born with acceptance criteria. A shell expansion ("$AC") can't be
-    // read statically and counts as present, as for --id.
-    if (acceptance === null || (!/[$`]/.test(acceptance) && acceptance.trim() === '')) {
-      return { message: '`bd create` needs a non-empty --acceptance "<criteria>".', rule: 'missing-acceptance' };
+    // bw-jqjb: a bead is born with acceptance criteria, for the types requireAcceptance names
+    // (bw-ruga). A shell expansion ("$AC") can't be read statically and counts as present, as for --id.
+    if (acceptanceRequirement(config)(type) && (acceptance === null || (!/[$`]/.test(acceptance) && acceptance.trim() === ''))) {
+      return { message: '`bd create` needs a non-empty --acceptance "<criteria>" (or --acceptance-file).', rule: 'missing-acceptance' };
     }
     // No outcome type or outcome layer above epics (docs/decisions.md "No outcome layer; epics end
     // in a demo and close on a human yes"): only built-in Beads types are used.
-    if (type && type.toLowerCase() === 'outcome') {
+    if (bw && type && type.toLowerCase() === 'outcome') {
       return {
         message:
           '--type outcome is not used here: there is no outcome layer above epics (see docs/decisions.md, "No outcome layer; epics end in a demo and close on a human yes").',
@@ -92,7 +95,7 @@ function violation(tokens) {
       };
     }
   }
-  const bypass = uncontrolledCreatorOf(tokens);
+  const bypass = bw ? uncontrolledCreatorOf(tokens) : null;
   if (bypass) {
     return { message: `${bypass} cannot take an --id; create beads one at a time with \`bd create --id\`.`, rule: 'uncontrolled-creator' };
   }
@@ -105,9 +108,9 @@ function main() {
   const cwd = path.resolve(input.cwd || process.cwd());
   let v = null;
   for (const { tokens, dir } of bdInvocations(command, input.tool_name, cwd)) {
-    const found = violation(tokens);
-    // only enforce where the targeted repo asks for bw- ids
-    if (found && readKitConfig(dir).idFormat === 'bw') {
+    // each rule enforces only where the targeted repo's kit config asks for it (see violation)
+    const found = violation(tokens, readKitConfig(dir));
+    if (found) {
       v = found;
       break;
     }

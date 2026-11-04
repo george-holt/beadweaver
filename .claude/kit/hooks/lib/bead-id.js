@@ -93,7 +93,8 @@ function createOf(tokens) {
     id: flagValue(t, '--id'),
     parent: flagValue(t, '--parent'),
     type: flagValue(t, '--type') ?? flagValue(t, '-t'),
-    acceptance: flagValue(t, '--acceptance'),
+    // --acceptance-file names a file the guard cannot judge for emptiness; its presence counts as given (bw-ruga).
+    acceptance: flagValue(t, '--acceptance') ?? (flagValue(t, '--acceptance-file') === null ? null : '$file'),
   };
 }
 

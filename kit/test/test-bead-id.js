@@ -150,6 +150,51 @@ test('guard allows both spellings of --acceptance, with --id still required (bw-
   assert.ok(denied(runGuard('bd create --title=x --acceptance=ok')), 'acceptance does not replace --id');
 });
 
+// bw-ruga: which types must carry --acceptance is policy (kit config requireAcceptance), not a fixed rule.
+// The guard reads only the kit config, so these need no bd workspace.
+const configDir = (config) => withConfig(fs.mkdtempSync(path.join(os.tmpdir(), 'beadid-cfg-')), config);
+const TYPED = configDir({ idFormat: 'bw', requireAcceptance: ['task', 'feature', 'bug'] });
+const OFF = configDir({ idFormat: 'bw', requireAcceptance: false });
+const ACCEPT_ONLY = configDir({ requireAcceptance: ['task'] }); // no idFormat: ids not enforced, criteria are
+process.on('exit', () => {
+  for (const d of [TYPED, OFF, ACCEPT_ONLY]) {
+    try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* leave in tmp */ }
+  }
+});
+
+test('requireAcceptance [task,feature,bug]: a task create without --acceptance is denied naming the flag; with one, allowed; empty, denied (bw-ruga)', () => {
+  for (const cmd of ['bd create --type task --title=x --id bw-abcd', 'bd create --type task --title=x --id bw-abcd --acceptance ""', 'bd create --title=x --id bw-abcd']) {
+    const o = runGuard(cmd, TYPED);
+    assert.ok(denied(o), `should deny: ${cmd}`);
+    assert.match(o.hookSpecificOutput.permissionDecisionReason, /--acceptance/);
+  }
+  assert.ok(!denied(runGuard('bd create --type task --title=x --id bw-abcd --acceptance "1. works"', TYPED)));
+  assert.ok(!denied(runGuard('bd create --type task --title=x --id bw-abcd --acceptance-file ac.md', TYPED)), '--acceptance-file counts');
+  for (const t of ['feature', 'bug']) assert.ok(denied(runGuard(`bd create -t ${t} --title=x --id bw-abcd`, TYPED)), t);
+});
+
+test('requireAcceptance [task,feature,bug]: epic and decision are exempt; a --parent child task is not (bw-ruga)', () => {
+  for (const t of ['epic', 'decision']) {
+    assert.ok(!denied(runGuard(`bd create --type ${t} --title=x --id bw-abcd`, TYPED)), `${t} exempt`);
+  }
+  assert.ok(denied(runGuard('bd create --type task --title=x --parent bw-abcd', TYPED)));
+  assert.ok(!denied(runGuard('bd create --type task --title=x --parent bw-abcd --acceptance=ok', TYPED)));
+  assert.ok(denied(runGuard('bd create --type epic --title=x', TYPED)), 'the id rule still applies to an exempt type');
+});
+
+test('requireAcceptance false (or [] ) turns the check off; a repo with no kit config is untouched (bw-ruga)', () => {
+  assert.ok(!denied(runGuard('bd create --type task --title=x --id bw-abcd', OFF)));
+  assert.ok(denied(runGuard('bd create --type task --title=x', OFF)), 'ids are still enforced by idFormat');
+  assert.ok(!denied(runGuard('bd create --type task --title=x', BW_NOCONFIG)));
+  assert.ok(!denied(runGuard('bd create --type task --title=x', NOWS)));
+});
+
+test('requireAcceptance enforces criteria without idFormat, and without demanding an --id (bw-ruga)', () => {
+  assert.ok(denied(runGuard('bd create --type task --title=x', ACCEPT_ONLY)));
+  assert.ok(!denied(runGuard('bd create --type task --title=x --acceptance=ok', ACCEPT_ONLY)));
+  assert.ok(!denied(runGuard('bd create --type epic --title=x', ACCEPT_ONLY)));
+});
+
 test('guard allows bd create --help / -h (mints nothing), but not a create that merely follows a help-like title', () => {
   for (const cmd of ['bd create --help', 'bd create -h', 'bd create --help | head -20']) {
     assert.ok(!denied(runGuard(cmd)), `should allow: ${cmd}`);

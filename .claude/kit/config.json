@@ -1,5 +1,6 @@
 {
   "idFormat": "bw",
+  "requireAcceptance": true,
   "dispatchHumanLabel": true,
   "submit": true,
   "forbiddenActions": ["merge-into-bead"],

@@ -38,6 +38,7 @@
 const { execFileSync } = require('child_process');
 const { resolveWorkspace, runBd, showBead, ownerFromEnv } = require('./lib/bd-common');
 const guardCache = require('./lib/guard-cache');
+const { readKitConfig, acceptanceRequirement } = require('./lib/kit-config');
 const { RUNNING_LABEL, DISPATCH_SESSION, DISPATCH_STARTED_AT, wantsRunningLabel, readRunningLabelConfig } = require('./lib/dispatch-label');
 const { recordSessionEvent } = require('./lib/session-events');
 const {
@@ -128,6 +129,22 @@ function main() {
         'epics") and agents must never claim, edit, or close one. If this id was meant to name an ' +
         'epic or implementation Bead, check it; if you actually want to change this outcome, that ' +
         'goes through /outcome, run by a human.'
+    );
+  }
+
+  // bw-ruga: a bead made by hand skips the create guard; refuse it here, before any work is done on it.
+  // Containers and discussion beads (epic, decision) are never claimed as work, so they are exempt.
+  if (
+    isImplementationType(bead.issue_type) &&
+    acceptanceRequirement(readKitConfig(cwd))(bead.issue_type) &&
+    !String(bead.acceptance_criteria || '').trim()
+  ) {
+    const heading = /^\s{0,3}(?:#{1,6}\s*)?\**acceptance criteria\b/im.test(String(bead.description || ''));
+    fail(
+      `Bead ${beadId} has no acceptance criteria -- this repo requires them before work starts (kit config requireAcceptance). ` +
+        (heading
+          ? `Its description has an "Acceptance criteria" section: copy that text into the field with \`bd update ${beadId} --acceptance "<criteria>"\`, then claim again.`
+          : `Put them in the field with \`bd update ${beadId} --acceptance "<criteria>"\` (not in the description), then claim again.`)
     );
   }
 
