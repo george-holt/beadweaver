@@ -4,6 +4,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { gitBeadWorkspaces } from '../../dispatch/beadWorkspaces';
+import { GitRunner, landedRefName } from '../../dispatch/landedRef';
+import { runGit } from '../../dispatch/mergeGit';
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 
@@ -208,63 +210,58 @@ suite('gitBeadWorkspaces (bw-rdcs.2)', () => {
     await assert.doesNotReject(ws.push(w.branch, w.path));
   });
 
-  /** Pushes main, then lands `n` commits on origin/main through a second clone, so local main lags (bw-vftd). */
-  function originAhead(n: number) {
+  /** A runner that fails the test on any network git: the start point is a local read (bw-mjzh.4, R2). */
+  const noNetwork: GitRunner = async (cwd, args) => {
+    if (args[0] === 'fetch' || args[0] === 'ls-remote') {
+      throw new Error(`network git ran: git ${args.join(' ')}`);
+    }
+    return runGit(cwd, args);
+  };
+
+  /** Pushes main, then puts the integration ref `n` commits ahead of local main (as the queue leaves it when its ff of local main is refused). */
+  function refAhead(n: number) {
     const r = repo();
     git(r.main, 'push', '-q', 'origin', 'main');
-    const other = path.join(r.root, 'other');
-    // -b main: the bare remote's HEAD names the machine's init.defaultBranch, which is not always main.
-    git(r.root, 'clone', '-q', '-b', 'main', r.remote, other);
-    git(other, 'config', 'user.email', 't@example.com');
-    git(other, 'config', 'user.name', 't');
+    git(r.main, 'checkout', '-q', '--detach');
     for (let i = 0; i < n; i++) {
-      fs.writeFileSync(path.join(other, `new${i}.txt`), String(i));
-      git(other, 'add', '.');
-      git(other, 'commit', '-qm', `origin commit ${i}`);
+      fs.writeFileSync(path.join(r.main, `new${i}.txt`), String(i));
+      git(r.main, 'add', '.');
+      git(r.main, 'commit', '-qm', `landed ${i}`);
     }
-    git(other, 'push', '-q', 'origin', 'main');
-    return { ...r, tip: git(other, 'rev-parse', 'HEAD') };
+    const tip = git(r.main, 'rev-parse', 'HEAD');
+    git(r.main, 'update-ref', landedRefName('main'), tip);
+    git(r.main, 'checkout', '-q', 'main');
+    return { ...r, tip };
   }
 
-  test('a new branch is cut from origin main when local main lags it (bw-vftd AC2)', async () => {
-    const { main, tip } = originAhead(3);
-    const w = await gitBeadWorkspaces(main).ensure('bw-a');
+  test('start point: a new branch is cut from the ref when local main lags it, and no fetch runs (bw-mjzh.4 AC1)', async () => {
+    const { main, tip } = refAhead(3);
+    const w = await gitBeadWorkspaces(main, undefined, undefined, noNetwork).ensure('bw-a');
     assert.strictEqual(git(w.path, 'rev-parse', 'HEAD'), tip);
+    assert.strictEqual(git(main, 'merge-base', 'bead/bw-a', landedRefName('main')), tip, "the branch's merge-base with the ref is the ref's tip");
     assert.ok(fs.existsSync(path.join(w.path, 'new2.txt')), 'the commits local main was missing are in the worktree');
-    assert.match(w.startNote ?? '', /3 commit\(s\) behind/);
   });
 
-  test('with no origin a new branch is cut from local main, unchanged (bw-vftd AC3)', async () => {
+  test('start point: ref absent cuts from local main with a note, no fetch (bw-mjzh.4 AC1)', async () => {
+    const { main } = repo();
+    const w = await gitBeadWorkspaces(main, undefined, undefined, noNetwork).ensure('bw-a');
+    assert.strictEqual(git(w.path, 'rev-parse', 'HEAD'), git(main, 'rev-parse', 'main'));
+    assert.match(w.startNote ?? '', /refs\/beadweaver\/main does not exist/);
+  });
+
+  test('start point: with no origin and no ref a new branch is cut from local main, no note (bw-vftd AC3)', async () => {
     const { main } = repo();
     git(main, 'remote', 'remove', 'origin');
-    const w = await gitBeadWorkspaces(main).ensure('bw-a');
+    const w = await gitBeadWorkspaces(main, undefined, undefined, noNetwork).ensure('bw-a');
     assert.strictEqual(git(w.path, 'rev-parse', 'HEAD'), git(main, 'rev-parse', 'main'));
     assert.strictEqual(w.startNote, undefined);
   });
 
-  test('a failed fetch falls back to local main, says so, and does not fail ensure (bw-vftd AC4)', async () => {
-    const { main, remote } = originAhead(2);
-    git(main, 'remote', 'set-url', 'origin', path.join(remote, 'does-not-exist'));
-    const w = await gitBeadWorkspaces(main).ensure('bw-a');
-    assert.strictEqual(git(w.path, 'rev-parse', 'HEAD'), git(main, 'rev-parse', 'main'));
-    assert.match(w.startNote ?? '', /could not fetch origin main/);
-  });
-
-  test('local main ahead of origin is not discarded: cut from local, with a note (bw-vftd)', async () => {
-    const { main } = originAhead(1);
-    fs.writeFileSync(path.join(main, 'local.txt'), 'x');
-    git(main, 'add', '.');
-    git(main, 'commit', '-qm', 'local only');
-    const w = await gitBeadWorkspaces(main).ensure('bw-a');
-    assert.ok(fs.existsSync(path.join(w.path, 'local.txt')));
-    assert.match(w.startNote ?? '', /has commits origin\/main lacks/);
-  });
-
-  test('reattaching an existing branch ignores origin (bw-vftd)', async () => {
-    const { main } = originAhead(2);
+  test('start point: reattaching an existing branch ignores the ref (bw-vftd)', async () => {
+    const { main } = refAhead(2);
     git(main, 'branch', 'bead/bw-a');
     const before = git(main, 'rev-parse', 'bead/bw-a');
-    const w = await gitBeadWorkspaces(main).ensure('bw-a');
+    const w = await gitBeadWorkspaces(main, undefined, undefined, noNetwork).ensure('bw-a');
     assert.strictEqual(git(w.path, 'rev-parse', 'HEAD'), before);
     assert.strictEqual(w.startNote, undefined);
   });

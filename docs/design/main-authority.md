@@ -168,6 +168,11 @@ Never on a store change, never per bead.
 
 ### 4.5 Where bead branches start and where verify merges
 
+*Built (bw-mjzh.4): the start point, verify's base and `autoRevert` read the ref and run no fetch. With the ref
+absent they fall back to local `main` (the start point says so when there is an origin). Verify still rebases;
+bw-mjzh.6 turns that into a merge. Not built: `bd-merge.js` still fetches and bases on origin (dropped from
+bw-mjzh.4 because the merge gate stops a session running its test).*
+
 - `resolveStartPoint` ([kit/hooks/lib/git-workspace.js:198](../../kit/hooks/lib/git-workspace.js#L198)) and
   `ensure()` ([beadWorkspaces.ts:93](../../src/dispatch/beadWorkspaces.ts#L93)) cut a new branch from
   `refs/beadweaver/main`. No fetch. The ref is at most one catch-up interval behind origin, which is the same

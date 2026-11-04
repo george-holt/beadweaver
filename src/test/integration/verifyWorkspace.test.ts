@@ -3,6 +3,7 @@ import { execFileSync, spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { landedRefName } from '../../dispatch/landedRef';
 import { shadowTag } from '../../dispatch/shadowRuns';
 import { commitChangedFiles, computeMainBaseline, ensureWorktreeDependencies, gitVerifyWorkspace, runInCleanCheckout, vscodeTestCacheDir } from '../../dispatch/verifyWorkspace';
 
@@ -530,42 +531,40 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     assert.strictEqual(git('worktree', 'list').split(/\r?\n/).length, 1);
   });
 
-  test('bw-vwgq.1 AC3: local main behind origin is not the rebase base -- the checkout rebases onto origin\'s freshly fetched tip', async () => {
+  test('verify base (bw-mjzh.4 AC3): the checkout is based on the integration ref, not local main and not origin, and prepare runs no fetch', async () => {
     const origin = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-verifyws-origin-'));
-    const side = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-verifyws-side-'));
     try {
       execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
       git('remote', 'add', 'origin', origin);
-      git('push', '-q', '-u', 'origin', 'main'); // origin starts at local main's current tip (root, main-only)
-
-      // origin moves on without local main: a separate clone pushes a further commit directly to origin, as
-      // another path landing work would, so this checkout's own local `main` ref stays behind it (bw-vwgq.1).
-      execFileSync('git', ['clone', '-q', origin, side]);
-      execFileSync('git', ['config', 'user.name', 'T'], { cwd: side });
-      execFileSync('git', ['config', 'user.email', 't@example.com'], { cwd: side });
-      execFileSync('git', ['config', 'commit.gpgsign', 'false'], { cwd: side });
-      fs.writeFileSync(path.join(side, 'ahead.ts'), 'ahead\n');
-      execFileSync('git', ['add', '-A'], { cwd: side });
-      execFileSync('git', ['commit', '-q', '-m', 'origin moves on without local main'], { cwd: side });
-      execFileSync('git', ['push', '-q', 'origin', 'main'], { cwd: side });
-      assert.notStrictEqual(git('rev-parse', 'main'), execFileSync('git', ['rev-parse', 'main'], { cwd: origin, encoding: 'utf8' }).trim(), 'local main is behind origin, as set up');
+      git('push', '-q', '-u', 'origin', 'main');
+      // The ref is ahead of local main (the queue landed work and its ff of local main was refused)...
+      git('checkout', '-q', '--detach', 'main');
+      write('landed.ts', 'landed\n');
+      commit('landed on the ref');
+      const refTip = git('rev-parse', 'HEAD');
+      git('update-ref', landedRefName('main'), refTip);
+      git('checkout', '-q', 'bead/bw-x');
+      // ...and origin has moved on without it: a fetch would pick that up, a read of the ref must not.
+      git('checkout', '-q', '--detach', 'main');
+      write('origin-only.ts', 'origin\n');
+      commit('origin moves on');
+      git('push', '-q', 'origin', 'HEAD:main');
+      git('checkout', '-q', 'bead/bw-x');
 
       const ws = gitVerifyWorkspace(dir);
       const r = await ws.run('node -e "console.log(require(\'fs\').readdirSync(\'.\').join(\',\'))"');
       const files = r.output.trim();
-      assert.ok(files.includes('ahead.ts'), `rebased onto local main, not origin's freshly fetched tip: ${files}`);
+      assert.ok(files.includes('landed.ts'), `not based on the ref: ${files}`);
+      assert.ok(!files.includes('origin-only.ts'), `based on origin, which a fetch would have found: ${files}`);
       assert.ok(files.includes('main-only.ts') && files.includes('feature.ts'), files);
-      assert.deepStrictEqual((await ws.changedFiles()).map((f) => f.path), ['feature.ts'], 'the base is origin\'s tip, so only the bead\'s own commit shows as changed');
+      assert.deepStrictEqual((await ws.changedFiles()).map((f) => f.path), ['feature.ts'], "the base is the ref's tip, so only the bead's own commit shows as changed");
+      assert.ok(!fs.existsSync(path.join(dir, '.git', 'FETCH_HEAD')), 'a fetch ran (FETCH_HEAD exists)');
       await ws.dispose!();
     } finally {
-      // Best effort, like this file's teardowns: the VS Code host's rmSync can refuse git's read-only objects with
-      // EPERM on the repo directory, and retrying does not clear that (bw-patt); the sealed run temp is removed anyway.
-      for (const d of [origin, side]) {
-        try {
-          fs.rmSync(d, { recursive: true, force: true });
-        } catch {
-          // best effort
-        }
+      try {
+        fs.rmSync(origin, { recursive: true, force: true });
+      } catch {
+        // best effort, like this file's teardowns (bw-patt)
       }
     }
   });

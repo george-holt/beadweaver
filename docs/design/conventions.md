@@ -682,11 +682,12 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   for. Otherwise the **dispatcher owns the bead from
   sling** (bw-rdcs.2; the session never claims or releases): create `bead/<id>` and the worktree
   `.beads/worktrees/<id>` (the kit hooks' names; reused if they
-  exist; a **new** branch is cut from `master` else `main` as just fetched from `origin`, not from local `main`,
-  which lags origin whenever the queue's post-push `merge --ff-only` is refused and stays behind (bw-vftd).
-  Both `bd-claim.js` (`resolveStartPoint`, `kit/hooks/lib/git-workspace.js`) and `ensure()` do this. No `origin`:
-  local, silently. Fetch failed, or local carries commits origin lacks: local, with a note (`Base: ...` in the claim
-  output, `startNote` on the workspace); a claim never fails over it. Reattaching an existing branch is unchanged) and pin the worktree to the main store with an absolute `.beads/redirect` (bw-nakg: the worktree's tracked
+  exist; a **new** branch is cut from the integration ref `refs/beadweaver/<master else main>`, not from local `main`,
+  which lags what the queue has landed whenever its post-push `merge --ff-only` is refused and stays behind
+  (bw-vftd, bw-mjzh.4). One local read, **no fetch**. Both `bd-claim.js` (`resolveStartPoint`,
+  `kit/hooks/lib/git-workspace.js`) and `ensure()` do this. Ref absent: local `main`, with a note when there is an
+  `origin` (`Base: ...` in the claim output, `startNote` on the workspace); no `origin`: local, silently. A claim never
+  fails over it. Reattaching an existing branch is unchanged) and pin the worktree to the main store with an absolute `.beads/redirect` (bw-nakg: the worktree's tracked
   `.beads/metadata.json` + `config.yaml` otherwise let a `bd` that cannot ask git for the main checkout auto-start a
   Dolt server of its own with no database, so the session could not write its handoff; the redirect is gitignored,
   rewritten on every reuse, and `node scripts/dispatch/repair-worktree-stores.js` repairs worktrees that already ran one);

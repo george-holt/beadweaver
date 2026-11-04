@@ -7,7 +7,8 @@ import { Issue } from '../../backend/types';
 import { respondToRedMain } from '../../dispatch/autoRevert';
 import { LABEL_WAITING, META_CULPRIT_BEAD, META_CULPRIT_COMMIT, META_MERGED_COMMIT, META_REVERT_BEAD, META_REVERTS_COMMIT } from '../../dispatch/conventions';
 import { META_RED_COMMIT, META_RED_SINCE, META_RED_TEST } from '../../dispatch/intervalChecks';
-import { gitQueueGit, gitRevertGit } from '../../dispatch/mergeGit';
+import { GitRunner, landedRefName } from '../../dispatch/landedRef';
+import { gitQueueGit, gitRevertGit, runGit } from '../../dispatch/mergeGit';
 import { MergeQueue } from '../../dispatch/mergeQueue';
 import { gitVerifyWorkspace } from '../../dispatch/verifyWorkspace';
 import { MemoryBackend } from '../fakes/memoryBackend';
@@ -111,6 +112,33 @@ suite('autoRevert end to end (real git, real merge queue)', function () {
     assert.strictEqual(git(repo, 'ls-tree', '-r', '--name-only', 'origin/main').includes('change.txt'), false, 'the change is gone from origin/main');
     assert.ok(git(repo, 'ls-tree', '-r', '--name-only', 'origin/main').includes('later.txt'), 'later work is kept');
     assert.strictEqual(backend.all.get(revert.id)?.status, 'closed');
+  });
+
+  test('autoRevert base (bw-mjzh.4 AC4): the revert branch is cut from the integration ref, not local main or origin, and no fetch runs', async () => {
+    // The ref is ahead of local main and origin (landed, push pending); origin is made unreachable so a fetch would fail.
+    git(repo, 'checkout', '-q', '--detach');
+    fs.writeFileSync(path.join(repo, 'on-ref.txt'), 'landed on the ref only');
+    git(repo, 'add', 'on-ref.txt');
+    git(repo, 'commit', '-q', '-m', 'Landed on the ref only');
+    const refTip = git(repo, 'rev-parse', 'HEAD');
+    git(repo, 'update-ref', landedRefName('main'), refTip);
+    git(repo, 'checkout', '-q', 'main');
+    git(repo, 'remote', 'set-url', 'origin', path.join(root, 'gone.git'));
+    const noNetwork: GitRunner = async (cwd, args) => {
+      if (args[0] === 'fetch' || args[0] === 'ls-remote') {
+        throw new Error(`network git ran: git ${args.join(' ')}`);
+      }
+      return runGit(cwd, args);
+    };
+    const dir = path.join(repo, '.beads', 'worktrees', 'bw-rev').split(path.sep).join('/');
+
+    const made = await gitRevertGit(repo, 'main', noNetwork).createBranch('bead/bw-rev', dir, culpritSha);
+
+    assert.strictEqual(made.ok, true, JSON.stringify(made));
+    assert.strictEqual(git(repo, 'rev-parse', 'bead/bw-rev~1'), refTip, 'the revert sits directly on the ref');
+    assert.ok(fs.existsSync(path.join(dir, 'on-ref.txt')), "the ref's work is in the revert branch");
+    assert.ok(!fs.existsSync(path.join(dir, 'change.txt')), 'the culprit change is reverted');
+    assert.ok(!fs.existsSync(path.join(repo, '.git', 'FETCH_HEAD')), 'a fetch ran (FETCH_HEAD exists)');
   });
 
   test('a revert that conflicts leaves no branch and no worktree, and the red-main bead waits', async () => {

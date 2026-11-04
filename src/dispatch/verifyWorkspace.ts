@@ -741,7 +741,7 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
   const root = async (): Promise<string> => {
     const p = await prepare();
     if (!p.ok || checkout === undefined) {
-      throw new Error(`the branch does not rebase onto ${mainRef}${rebasedOnto !== undefined && rebasedOnto !== mainRef ? ` (origin's fetched tip ${rebasedOnto})` : ''}${p.ok ? '' : ` (conflicts: ${p.conflicts.join(', ')})`}`);
+      throw new Error(`the branch does not rebase onto ${mainRef}${rebasedOnto !== undefined && rebasedOnto !== mainRef ? ` (the integration ref ${rebasedOnto})` : ''}${p.ok ? '' : ` (conflicts: ${p.conflicts.join(', ')})`}`);
     }
     return checkout;
   };

@@ -585,20 +585,12 @@ export function gitQueueGit(
 
 /**
  * The automatic revert's git side (bw-zwmx.3; autoRevert.ts's `RevertGit`). `repo` is the main checkout. Both calls
- * start from a freshly fetched `origin/mainRef` (just `mainRef` in a repo with no origin), so the revert is cut from
- * what the queue would squash onto. Nothing is pushed: the queue squash-merges the local branch.
+ * start from the integration ref (bw-mjzh.4, docs/design/main-authority.md 4.5; just local `mainRef` before the ref
+ * exists), so the revert is cut from what the queue would squash onto, with no fetch. Nothing is pushed: the queue
+ * squash-merges the local branch.
  */
-export function gitRevertGit(repo: string, mainRef = 'main'): RevertGit {
-  const base = async (): Promise<string> => {
-    if ((await run(repo, ['remote', 'get-url', 'origin'])).code !== 0) {
-      return mainRef;
-    }
-    const fetch = await run(repo, ['fetch', 'origin', mainRef]);
-    if (fetch.code !== 0) {
-      throw new Error(`fetch of origin ${mainRef} failed: ${fetch.stderr || fetch.stdout}`);
-    }
-    return must(repo, ['rev-parse', 'FETCH_HEAD']);
-  };
+export function gitRevertGit(repo: string, mainRef = 'main', runner: GitRunner = run): RevertGit {
+  const base = async (): Promise<string> => (await readLandedRef(runner, repo, mainRef)) ?? mainRef;
 
   /** `git revert <flags> sha` in `dir`; a failure is aborted, so `dir` is left clean on the base it started from. */
   async function revertIn(dir: string, onto: string, sha: string, flags: string[]): Promise<{ ok: true } | { ok: false; reason: string }> {

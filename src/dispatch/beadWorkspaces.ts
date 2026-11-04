@@ -11,6 +11,7 @@ import { promises as fs } from 'fs';
 import * as path from 'path';
 import { BranchCheckedOutError, mainCheckoutHolding } from './branchCheckout';
 import { pushBeadBranch } from './branchPush';
+import { GitRunner, landedRefName, readLandedRef } from './landedRef';
 import type { BeadWorkspace, BeadWorkspaces } from './launcher';
 
 interface Exec {
@@ -95,37 +96,28 @@ export function gitBeadWorkspaces(
   outsideStore: () => string | undefined = () => undefined,
   /** bw-dfsv.5: true in a Stealth repo, where nothing of ours reaches the team's remote (docs/design/stealth.md). Read at each push, so a mode change applies. */
   stealth: () => boolean = () => false,
+  /** bw-mjzh.4: how the start point reads git; a test hands in one that throws on `fetch`. Default: real git. */
+  runner: GitRunner = run,
 ): BeadWorkspaces {
-  const exists = async (ref: string) => (await run(repoRoot, ['rev-parse', '--verify', '--quiet', ref])).code === 0;
+  const exists = async (ref: string) => (await runner(repoRoot, ['rev-parse', '--verify', '--quiet', ref])).code === 0;
   const hasOrigin = async () => (await run(repoRoot, ['remote', 'get-url', 'origin'])).code === 0;
 
   /**
-   * bw-vftd: where a NEW bead branch is cut from. Local main lags origin whenever the merge queue's post-push
-   * `merge --ff-only` is refused (mergeGit.ts, bw-upxw), so with an origin fetch the base branch and cut from the
-   * fetched tip. Falls back to the local base, with a `note` saying why, when the fetch fails or local carries commits
-   * origin lacks. No origin: local, no note. Mirrors kit/hooks/lib/git-workspace.js resolveStartPoint.
+   * bw-mjzh.4 (docs/design/main-authority.md 4.5): where a NEW bead branch is cut from -- the integration ref
+   * `refs/beadweaver/<base>`, one local read, no fetch (the catch-up keeps it close to origin). Absent (never
+   * bootstrapped): local base, with a `note` saying so when there is an origin local could lag; no origin: local, no
+   * note. Mirrors kit/hooks/lib/git-workspace.js resolveStartPoint.
    */
   const startPoint = async (): Promise<{ ref: string; note?: string }> => {
     const base = (await exists('refs/heads/master')) ? 'master' : 'main';
-    if (!(await hasOrigin())) {
-      return { ref: base };
+    const tip = await readLandedRef(runner, repoRoot, base);
+    if (tip === undefined) {
+      return (await hasOrigin())
+        ? { ref: base, note: `${landedRefName(base)} does not exist yet; cut from local ${base}, which may lag origin` }
+        : { ref: base };
     }
-    const tracking = `refs/remotes/origin/${base}`;
-    const fetched = await run(repoRoot, ['fetch', '--quiet', 'origin', `refs/heads/${base}:${tracking}`]);
-    if (fetched.code !== 0) {
-      const why = fetched.stderr.trim().split(/\r?\n/)[0] || `exit ${fetched.code}`;
-      return { ref: base, note: `could not fetch origin ${base} (${why}); cut from local ${base}, which may lag origin` };
-    }
-    const tip = await git(repoRoot, ['rev-parse', '--verify', `${tracking}^{commit}`]);
-    const localTip = await git(repoRoot, ['rev-parse', '--verify', `refs/heads/${base}^{commit}`]);
-    if (tip === localTip) {
-      return { ref: base };
-    }
-    if ((await run(repoRoot, ['merge-base', '--is-ancestor', localTip, tip])).code !== 0) {
-      return { ref: base, note: `local ${base} has commits origin/${base} lacks; cut from local ${base}` };
-    }
-    const behind = await git(repoRoot, ['rev-list', '--count', `${localTip}..${tip}`]);
-    return { ref: tip, note: `cut from origin/${base} (${tip.slice(0, 8)}); local ${base} was ${behind} commit(s) behind` };
+    const localTip = (await runner(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${base}^{commit}`])).stdout;
+    return tip === localTip ? { ref: base } : { ref: tip, note: `cut from ${landedRefName(base)} (${tip.slice(0, 8)}); local ${base} differs` };
   };
 
   return {
