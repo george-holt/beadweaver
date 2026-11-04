@@ -135,6 +135,16 @@ suite('verifyBead onConflict (bw-xncg.4): a branch that only conflicts with main
   });
 });
 
+suite('verifyBead read-back (bw-dnqf): a write bd accepts but does not store is an error', () => {
+  test('a verify record that is accepted but not stored throws, naming the bead and the expected label', async () => {
+    const issue = bead();
+    const backend = { ...fakeBackend(issue), setMetadata: async () => {} };
+    await assert.rejects(verifyBead('bw-x', backend, fakeWorkspace(), CMDS), /verify result for bw-x did not read back: labels \[dispatch-needs-merge\], expected dispatch-needs-merge/);
+    assert.strictEqual(issue.metadata?.verify, undefined);
+  });
+
+});
+
 suite('verifyBead', () => {
   test('all four checks pass: dispatch-needs-merge, label swapped without a gap, result recorded and read back', async () => {
     const issue = bead();

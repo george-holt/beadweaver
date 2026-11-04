@@ -75,9 +75,16 @@ class FakeBackend extends FakeIssueBackend implements ActionsBackend {
     return this.snapshot()[0];
   }
 
+  /** Metadata keys whose `setMetadata` is accepted but not stored (bw-dnqf). */
+  dropSet = new Set<string>();
+  /** Labels whose `addLabel` is accepted but not stored (bw-dnqf). */
+  dropAdd = new Set<string>();
+
   async addLabel(id: string, label: string) {
     this.writes.push(`add ${label}`);
-    await super.addLabel(id, label);
+    if (!this.dropAdd.has(label)) {
+      await super.addLabel(id, label);
+    }
   }
   async defer(id: string, until?: string) {
     this.writes.push(until === undefined ? 'defer' : `defer ${until}`);
@@ -99,7 +106,9 @@ class FakeBackend extends FakeIssueBackend implements ActionsBackend {
   }
   async setMetadata(id: string, key: string, value: string) {
     this.writes.push(`meta ${key}`);
-    await super.setMetadata(id, key, value);
+    if (!this.dropSet.has(key)) {
+      await super.setMetadata(id, key, value);
+    }
   }
   async unsetMetadata(id: string, key: string) {
     this.writes.push(`unset ${key}`);
@@ -809,6 +818,13 @@ suite('DispatchActions', () => {
     await assert.rejects(actions.merge('bw-m'), /read back/);
   });
 
+  test('a Merge whose dx_rating write is accepted but not stored is an error naming the bead and the field, before dispatch-merging (bw-dnqf)', async () => {
+    const { backend, actions } = make(bead('bw-m', READY));
+    backend.dropSet.add('dx_rating');
+    await assert.rejects(actions.merge('bw-m', { rating: 4, note: 'fine' }), /bw-m's dx_rating did not read back/);
+    assert.ok(!backend.writes.includes('add dispatch-merging'));
+  });
+
   test('Reject with an empty reason is refused and writes nothing (bw-jmqz.5)', async () => {
     const { backend, launcher, actions } = make(bead('bw-m', READY));
     const r = await actions.reject('bw-m', '   ');
@@ -913,6 +929,13 @@ suite('DispatchActions', () => {
     backend.setMetadata = async () => void backend.writes.push('meta review_approval');
     await assert.rejects(actions.acceptAndDefer('bw-m', [2], 'x'), /review_approval/);
     assert.ok(!backend.writes.includes('add dispatch-merging'));
+  });
+
+  test('an Accept-and-defer whose relabel is accepted but not stored is an error naming the bead and "not queued for merge" (bw-dnqf)', async () => {
+    const { backend, actions } = make(bead('bw-m', REVIEW_READY));
+    backend.seed(bead('bw-epic', { issueType: 'epic' }));
+    backend.ignore = 'label';
+    await assert.rejects(actions.acceptAndDefer('bw-m', [2], 'x'), /bw-m is not queued for merge when read back after Accept and defer/);
   });
 
   test('the defer date the prompt accepts is empty, an ISO date or +N<d|h|w>, nothing a shell could misread', () => {
@@ -1539,6 +1562,25 @@ suite('DispatchActions.hold / releaseHold (bw-eptd.5)', () => {
     assert.ok(backend.writes.includes('add hold'), backend.writes.join());
     assert.strictEqual(backend.issue.labels?.includes('hold'), true);
     assert.strictEqual(typeof backend.issue.metadata?.hold_at, 'string');
+  });
+
+  test('a Hold whose label write is accepted but not stored is an error naming the bead and hold/hold_at (bw-dnqf)', async () => {
+    const { actions, backend } = rig(bead('bw-e', { status: 'in_progress', labels: ['dispatch-failed'] }));
+    backend.dropAdd.add('hold');
+    await assert.rejects(actions.hold('bw-e'), /bw-e does not carry hold\/hold_at when read back after Hold/);
+  });
+
+  test('a Hold whose hold_at write is accepted but not stored is the same error (bw-dnqf)', async () => {
+    const { actions, backend } = rig(bead('bw-e', { status: 'in_progress', labels: ['dispatch-failed'] }));
+    backend.dropSet.add('hold_at');
+    await assert.rejects(actions.hold('bw-e'), /bw-e does not carry hold\/hold_at when read back after Hold/);
+  });
+
+  test('a Release hold whose label removal is accepted but not stored is an error naming the bead and hold (bw-dnqf)', async () => {
+    const { actions, backend, verified } = rig(bead('bw-e', { status: 'in_progress', labels: ['dispatch-needs-input', 'hold'], metadata: { hold_at: '2026-10-19T10:00:00.000Z' } }));
+    backend.ignore = 'label';
+    await assert.rejects(actions.releaseHold('bw-e'), /bw-e still carries hold when read back after Release hold/);
+    assert.deepStrictEqual(verified, []);
   });
 
   test('Hold refuses an already-held bead, and a closed one; neither writes anything', async () => {
