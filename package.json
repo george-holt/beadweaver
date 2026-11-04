@@ -1392,6 +1392,7 @@
     "test:mutation:full": "node scripts/mutation/derive-lists.js && node scripts/test-slot.js stryker run stryker.full.conf.js",
     "test:mutation:dispatch": "node scripts/mutation/derive-lists.js && node scripts/test-slot.js stryker run stryker.dispatch.conf.js",
     "test:mutation:integration": "node scripts/test-slot.js stryker run stryker.integration.conf.json",
+    "test:mutation:kit": "node scripts/test-slot.js stryker run stryker.kit.conf.json",
     "test:coverage": "npm run pretest && node scripts/coverage-summary.js --report --run node scripts/quiet-launch.js c8 node ./out/test/runTest.js --tier=all",
     "compile:demo": "tsc -p tsconfig.demo.json",
     "demo:lite-v0": "npm run compile && npm run compile:tests && node scripts/demo/run-lite-v0.js",

@@ -1,0 +1,25 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "_comment": "Mutation run over the kit guards (bw-ckzb): scripts/dispatch/merge-gate.js, kit/hooks/bd-close-guard.js and kit/hooks/lib/close-decision.js. The kit's tests are standalone scripts that spawn the guards, so scripts/mutation/kit-spec.js wraps each file in one mocha test; coverage analysis is off (child-process coverage never reaches the runner). BW_KIT_SPECS picks the files to run; narrow --mutate per target. See docs/mutation-sample.md.",
+  "packageManager": "npm",
+  "testRunner": "mocha",
+  "mutate": [
+    "scripts/dispatch/merge-gate.js"
+  ],
+  "ignorePatterns": ["/*", "!/scripts", "!/kit", "!/package.json", "!/docs", "!/.claude", "/scripts/demo", "/scripts/metrics", "/scripts/clean-install"],
+  "dryRunTimeoutMinutes": 30,
+  "mochaOptions": {
+    "spec": ["scripts/mutation/kit-spec.js"],
+    "ui": "tdd"
+  },
+  "coverageAnalysis": "off",
+  "concurrency": 4,
+  "timeoutMS": 600000,
+  "tempDirName": ".stryker-tmp",
+  "cleanTempDir": "always",
+  "plugins": ["@stryker-mutator/*", "./scripts/mutation/mutant-log-reporter.js"],
+  "reporters": ["clear-text", "progress", "json", "mutantLog"],
+  "jsonReporter": { "fileName": "reports/mutation/kit.json" },
+  "clearTextReporter": { "allowColor": false, "logTests": false, "reportMutants": false },
+  "ignoreStatic": false
+}

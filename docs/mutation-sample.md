@@ -544,6 +544,89 @@ The report attributes each kill only to the first test that failed (Stryker stop
 the 1,122 tests with zero kills are mostly tests that some other test beat to it, not tests that assert nothing.
 For that, use the assertion check in [testing.md](testing.md#every-test-asserts-something-bw-jztx2), not this report.
 
+## Sixth run: the kit guards (bw-ckzb, 2026-11-03) — PARTIAL
+
+`stryker.kit.conf.json` mutates the kit guards against the kit's own tests. Those tests are standalone scripts
+(`kit/test/test-*.js`) or `node:test` files that drive the guard as a child process, so Stryker's mocha runner cannot
+load them. `scripts/mutation/kit-spec.js` wraps each file in one mocha test (spawn `node <file>`, fail on a non-zero
+exit) and passes the active mutant to the child through `__STRYKER_ACTIVE_MUTANT__`. Child-process coverage never
+reaches the runner, so `coverageAnalysis` is `off`: every mutant runs every listed file, and Stryker stops at the first
+failing one (list the fast file first). `BW_KIT_SPECS` (comma-separated, relative to the repo root) picks the files; the
+target is `--mutate`. The three commands (`ignoreStatic` is off; the json report always lands in
+`reports/mutation/kit.json`, so copy it before the next run):
+
+```
+npx stryker run stryker.kit.conf.json                      # merge-gate.js, default specs
+BW_KIT_SPECS=kit/test/test-close-guard-invariants.js npx stryker run stryker.kit.conf.json --mutate kit/hooks/lib/close-decision.js
+BW_KIT_SPECS=kit/test/test-close-guard-invariants.js,kit/test/test-close-guard.js npx stryker run stryker.kit.conf.json --mutate kit/hooks/bd-close-guard.js
+```
+
+**Scope, as decided with the human:** `bd-claim-guard.js` (1,482 lines) is not run here. Its invariants test alone takes
+261 s and its other tests spawn the guard too, so a full run is days; the human asked for it to be split into parts that
+each finish in 8 h or less, filed as new beads (listed below, not created). `bd-close-guard.js` was **stopped at 101 of 220
+mutants** after 4 h 03 m when the system ran low on memory; the rest goes in a follow-up bead.
+
+| File | Tests run | Mutants run | Killed | Survived | Score | Wall time |
+|---|---|---|---:|---:|---:|---|
+| `scripts/dispatch/merge-gate.js` | `merge-gate.test.js`, `merge-gate.invariants.test.js` | 402 of 402 | 304 | 98 | **75.6 %** | 28 m 49 s |
+| `kit/hooks/lib/close-decision.js` | `test-close-guard-invariants.js` | 80 of 80 | 79 | 1 | **98.75 %** | 1 m 16 s |
+| `kit/hooks/bd-close-guard.js` | `test-close-guard-invariants.js`, `test-close-guard.js` | **101 of 220** | 87 | 14 | 86.1 % of those run (**not** a file score) | 4 h 03 m, then stopped |
+
+`close-decision.js` is the pure decision `bd-close-guard.js` calls; it is listed because the invariants test is the only
+fast test that kills its mutants. The `bd-close-guard.js` figure is for mutant ids 0-104 in source order (lines 64-129);
+the main `checkCloseCommand` flow from line 113 on is mostly unrun. The merge-gate dry run (2 tests) took 4 s, one pass of
+`test-close-guard.js` takes 307 s, which is why that file's mutants dominate.
+
+**Disk and cleanup.** `.stryker-tmp/` peaked at 296 MB (measured during the close-guard run; `kit/`, `scripts/` and
+`docs/` copied, `node_modules` resolved by walking up). The merge-gate and close-decision runs removed it themselves
+(`cleanTempDir: always`); the stopped close-guard run left it, and it was deleted by hand (`ls` confirms it is gone).
+Reports and the per-mutant logs are in `reports/mutation/kit-*.json` and `kit-*.jsonl` (gitignored).
+
+### Survivors, classified by reading (not proven mutant by mutant)
+
+**`merge-gate.js`, real gaps in deny conditions (98 survivors in all):**
+
+- `pushTouchesMain` `--all` / `--mirror` (`:136`, 4 survivors): the `||` can become `&&` and the check can be removed
+  with no test failing. A `git push --all` or `--mirror` that should be denied is not pinned.
+- `branchHasNoWorkBeyondMain` (`:174`, `:176`, `:179`): the guards for a missing worktree, a missing base ref and a
+  dirty status can each be removed. These decide whether `bd close` of a bead with a branch is allowed, so they are
+  deny conditions with no test.
+- The command-matching regexes lose their `^` anchor (`:71`, `:193`, `:196`, `:200`) and the `bd close` / `bd-merge.js`
+  / `git push` match survives. A command that merely mentions these (`echo bd close bw-x`) may match.
+- `:239` `queueOnlyEnabled(process.env)` replaced by `true`, and `:246-248`, the process-level flow that writes the
+  deny: nothing runs the script end to end, only the pure functions.
+- `targetIds` argument parsing (`:56-66`): `FLAGS_WITH_VALUE` emptied or an `i++` turned into `i--` survives.
+
+**`merge-gate.js`, equivalent or low value:** the version-stamp memo (`:45-47`), the text of the deny reasons (`:94-96`,
+`:115`, `:120`, `:194`, `:198`), `catch {}` blocks that return the same fallback as the thrown path (`:81`, `:111`,
+`:221`, `:235`), and `windowsHide` (`:148`).
+
+**`close-decision.js`:** `:56` `facts.entries || []` becomes `["Stryker was here"]`. Equivalent: the invariants test
+always passes `entries`.
+
+**`bd-close-guard.js`, 14 survivors in the 101 run:**
+
+- Real gaps: `:92-93` (`resolveIntegrationBranch`: `'master'` emptied, `branchExists` forced true), `:105` and
+  `:108-109` (`isAncestor`'s catch: an unreadable git state must not deny, a status-1 answer must), `:117`
+  (`checkWorkspace(cwd) !== 'workspace'` forced false, so the guard would check outside a workspace).
+- Unclear, not read to the end: `:66-67` (`allow()` without `process.exit`: execution continues past the allow, which
+  the follow-up must check).
+- Equivalent or low value: `:101-102` (`stdio` and `windowsHide` options), `:129` (the `catch { continue }` for an unreadable bead).
+
+### Follow-up beads (listed, not created)
+
+1. **Pin `merge-gate.js`'s deny conditions:** `pushTouchesMain` with `--all` / `--mirror`, the three
+   `branchHasNoWorkBeyondMain` guards, the anchored command regexes, and one test that runs the script end to end over
+   stdin with `BW_QUEUE_ONLY=1`.
+2. **Pin `bd-close-guard.js`'s integration-branch and ancestor logic** (`:92-93`, `:105-109`, `:117`).
+3. **Finish `bd-close-guard.js`:** mutant ids 105-219 (about 5 h at 4 workers, memory permitting).
+4. **`bd-claim-guard.js`, split into parts of 8 h or less each**, one bead per part, each mutating a line range
+   (`--mutate kit/hooks/bd-claim-guard.js:<from>-<to>`) against its fast tests. The 261 s invariants test is the limit:
+   at 4 workers about 55 mutants per hour if every mutant reaches it, so a part is at most ~400 mutants (a survivor
+   runs it, a mutant killed by an earlier fast test does not). Get the mutant count first with `--dryRunOnly`, then cut
+   the file at function boundaries. Add a faster claim-guard test for the deny conditions before running.
+5. **`bd-claim.js`, `bd-merge.js`, `bd-session-release.js`** (named in the bead's description) are not run at all.
+
 ## Surviving mutants by file:line
 
 All 277 surviving mutants, from run 2's `reports/mutation/mutation.json`. Lines are in the `.ts`
