@@ -67,7 +67,11 @@ export function parseActivity(text: string): SessionActivity {
   for (const raw of text.split('\n')) {
     let row: Row;
     try {
-      row = JSON.parse(raw) as Row;
+      const parsed: unknown = JSON.parse(raw);
+      if (typeof parsed !== 'object' || parsed === null) {
+        continue; // `null`, a number, a string: valid JSON but not a row (bw-jztx.13)
+      }
+      row = parsed as Row;
     } catch {
       continue;
     }
@@ -82,9 +86,10 @@ export function parseActivity(text: string): SessionActivity {
       continue;
     }
     for (const b of blocksOf(row)) {
-      if (b.type === 'tool_use') {
-        const name = b.name ?? 'tool';
-        actions.push({ at: when, action: { verb: VERB_FOR[name] ?? name, target: describe(b.input) } });
+      if (typeof b === 'object' && b !== null && b.type === 'tool_use') {
+        const name = typeof b.name === 'string' ? b.name : 'tool';
+        const input = typeof b.input === 'object' && b.input !== null ? b.input : undefined;
+        actions.push({ at: when, action: { verb: VERB_FOR[name] ?? name, target: describe(input) } });
       }
     }
   }

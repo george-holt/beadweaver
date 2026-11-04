@@ -71,6 +71,9 @@ export function usageFromTranscript(text: string): DispatchUsage | undefined {
     } catch {
       continue;
     }
+    if (typeof row !== 'object' || row === null) {
+      continue; // `null`, a number, a string: valid JSON but not a row (bw-jztx.13)
+    }
     if (row.type === 'cost-state' && typeof row.totalCostUSD === 'number') {
       last = row;
     }
@@ -83,7 +86,11 @@ export function usageFromTranscript(text: string): DispatchUsage | undefined {
   let outputTokens = 0;
   let cacheReadInputTokens = 0;
   let cacheCreationInputTokens = 0;
-  for (const [model, u] of Object.entries(last.modelUsage ?? {})) {
+  const modelUsage = typeof last.modelUsage === 'object' && last.modelUsage !== null ? last.modelUsage : {};
+  for (const [model, u] of Object.entries(modelUsage)) {
+    if (typeof u !== 'object' || u === null) {
+      continue; // a model entry that is not an object carries no usage (bw-jztx.13)
+    }
     const m: DispatchUsagePerModel = {
       input_tokens: u.inputTokens ?? 0,
       output_tokens: u.outputTokens ?? 0,

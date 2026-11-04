@@ -136,9 +136,9 @@ function toolResultContentText(content: unknown): string {
 
 function toolResultSizeOf(raw: RawRow): number | undefined {
   const m = raw.message as { content?: unknown } | undefined;
-  const blocks = Array.isArray(m?.content) ? (m?.content as Array<{ type?: string; content?: unknown }>) : [];
-  const block = blocks.find((b) => b.type === 'tool_result');
-  return block === undefined ? undefined : toolResultContentText(block.content).length;
+  const blocks = Array.isArray(m?.content) ? (m?.content as Array<{ type?: string; content?: unknown } | null>) : [];
+  const block = blocks.find((b) => b?.type === 'tool_result');
+  return block === undefined || block === null ? undefined : toolResultContentText(block.content).length;
 }
 
 interface OpenGroup {
@@ -188,6 +188,9 @@ export function readCostTimeline(text: string, priceLookup: (model: string) => M
       raw = JSON.parse(line) as RawRow;
     } catch {
       continue;
+    }
+    if (typeof raw !== 'object' || raw === null) {
+      continue; // `null`, a number, a string: valid JSON but not a row (bw-jztx.13)
     }
     if (raw.type === 'assistant') {
       if (!hasKnownAssistantShape(raw)) {
@@ -288,7 +291,8 @@ export function readCostTimeline(text: string, priceLookup: (model: string) => M
       open.usage = raw.message?.usage as RawUsage;
       open.stopReason = raw.message?.stop_reason ?? open.stopReason;
       if (open.toolName === undefined) {
-        open.toolName = (raw.message?.content ?? []).find((b) => b.type === 'tool_use')?.name;
+        const content: unknown = raw.message?.content;
+        open.toolName = (Array.isArray(content) ? (content as Array<RawBlock | null>) : []).find((b) => b?.type === 'tool_use')?.name;
       }
     }
     prevTs = ts;

@@ -653,7 +653,14 @@ export class BdBackend implements IssueBackend {
 
   /** bd exits 0 with `[]` outside a workspace, so the .beads check must come first. */
   private async query(args: string[]): Promise<Issue[]> {
-    return (await this.exec(args) as RawIssue[]).map(toIssue);
+    const rows = await this.exec(args);
+    try {
+      return (rows as RawIssue[]).map(toIssue);
+    } catch {
+      // A row of an unexpected shape (null, a number, a dependency that is not an object): bd's format moved, so say so
+      // as a BackendError rather than leaking a TypeError out of the adapter (bw-jztx.13).
+      throw new BackendError('bad-output', `bd ${args[0]} emitted a row that is not an issue`);
+    }
   }
 
   /** `bareObject`: the command emits one object rather than an array (`bd note --json` does); it is returned as a one-element array. */
@@ -805,6 +812,6 @@ function toIssue(raw: RawIssue): Issue {
     closedAt: raw.closed_at,
     metadata: raw.metadata,
     labels: raw.labels,
-    dependencies: (raw.dependencies ?? []).map((d) => ({ dependsOnId: d.depends_on_id ?? d.id ?? '', type: d.type ?? d.dependency_type ?? '' })),
+    dependencies: (Array.isArray(raw.dependencies) ? raw.dependencies : []).map((d) => ({ dependsOnId: d.depends_on_id ?? d.id ?? '', type: d.type ?? d.dependency_type ?? '' })),
   };
 }
