@@ -1495,6 +1495,7 @@
     "demo:sidebar-parity": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:sidebar-parity --script out/demo/sidebarParityMenus.js --capture --scenario complex --stage --out docs/demos/bw-cmmw",
     "demo:metrics": "npm run compile && npm run compile:demo && node scripts/demo/run-metrics-demo.js",
     "demo:verify-graph": "npm run compile && npm run compile:demo && node scripts/demo/run-verify-graph-demo.js",
+    "demo:verify-leads": "npm run compile && npm run compile:demo && node scripts/demo/run-verify-leads-demo.js",
     "demo:working-card": "npm run compile && npm run compile:demo && node scripts/demo/run-working-card-demo.js",
     "demo:verify-show-bead": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:verify-show-bead --script out/demo/verify-show-bead.js --settings scripts/demo/code-settings.json --scenario complex",
     "demo:verify-graph-head-theme": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:verify-graph-head-theme --script out/demo/verify-graph-head-theme.js --settings scripts/demo/code-settings.json --scenario complex",
