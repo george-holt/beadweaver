@@ -823,6 +823,20 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       return lines;
     },
 
+    async removedLines() {
+      const out = await git(await root(), ['-c', 'core.quotepath=off', 'diff', '-U0', '--no-renames', '--no-color', await base()]);
+      const lines: { path: string; text: string }[] = [];
+      let file: string | undefined;
+      for (const l of out.split(/\r?\n/)) {
+        if (l.startsWith('--- ')) {
+          file = l === '--- /dev/null' ? undefined : l.slice(6); // "--- a/<path>"
+        } else if (l.startsWith('-') && file !== undefined) {
+          lines.push({ path: file, text: l.slice(1) });
+        }
+      }
+      return lines;
+    },
+
     async branchCommits() {
       const out = await git(await root(), ['log', '--format=%H%x00%B%x01', `${await base()}..HEAD`]);
       return out

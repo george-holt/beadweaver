@@ -57,6 +57,7 @@ function fakeBackend(issue: Issue, calls: string[] = []): VerifyBackend {
 interface WsOpts {
   files?: ChangedFile[];
   added?: { path: string; text: string }[];
+  removed?: { path: string; text: string }[];
   /** command -> exit code and output; unlisted commands pass with no output */
   runs?: Record<string, { exitCode: number; output: string }>;
 }
@@ -68,6 +69,9 @@ function fakeWorkspace(o: WsOpts = {}, ran: string[] = []): VerifyWorkspace {
     },
     async addedLines() {
       return o.added ?? [];
+    },
+    async removedLines() {
+      return o.removed ?? [];
     },
     async run(command) {
       ran.push(command);
@@ -432,6 +436,46 @@ suite('verifyBead', () => {
     const fine = [{ path: 'src/test/suite/a.test.ts', text: "  test('skips nothing', () => {});" }];
     const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ added: fine }), CMDS);
     assert.strictEqual(check(r, 'test-integrity').ok, true);
+  });
+
+  // bw-veex: a rebase session deleted main's 'every box at one x' test as superseded, unasked, and the rule it encoded broke.
+  const RULE = "  test('layoutBeads (Dependencies view): every box at one x, each below the last', async () => {";
+  const RULE_FILE = 'src/test/suite/views/dependencyLayout.test.ts';
+
+  test('test integrity: a test removed from a file that stays fails, naming the test, unless tests_touched names it with a reason (bw-veex)', async () => {
+    const removed = [{ path: RULE_FILE, text: RULE }];
+    const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ removed }), CMDS);
+    assert.strictEqual(r.label, 'dispatch-waiting');
+    assert.match(check(r, 'test-integrity').detail, /every box at one x, each below the last.*removed without a tests_touched entry/);
+
+    for (const test of [RULE_FILE, 'every box at one x']) {
+      const declared = JSON.stringify([{ test, reason: 'the rule moved to the band layout' }]);
+      const ok = await verifyBead('bw-x', fakeBackend(bead({ tests_touched: declared })), fakeWorkspace({ removed }), CMDS);
+      assert.strictEqual(check(ok, 'test-integrity').ok, true, test);
+    }
+  });
+
+  test('test integrity: a test removed and re-added under the same name (an edited body) is not a removal (bw-veex)', async () => {
+    const removed = [{ path: RULE_FILE, text: RULE }];
+    const added = [{ path: RULE_FILE, text: RULE }];
+    const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ removed, added }), CMDS);
+    assert.strictEqual(check(r, 'test-integrity').ok, true);
+  });
+
+  test('test integrity: removed lines that are not tests, or are not in a test file, do not fail (bw-veex)', async () => {
+    const removed = [
+      { path: RULE_FILE, text: '    assert.strictEqual(a, b);' },
+      { path: 'src/views/dependencyLayout.ts', text: "  test('not a test file', () => {})" },
+    ];
+    const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ removed }), CMDS);
+    assert.strictEqual(check(r, 'test-integrity').ok, true);
+  });
+
+  test('test integrity: a test removed from a deleted file is one finding, not two (bw-veex)', async () => {
+    const files: ChangedFile[] = [{ path: RULE_FILE, status: 'deleted' }];
+    const removed = [{ path: RULE_FILE, text: RULE }];
+    const r = await verifyBead('bw-x', fakeBackend(bead()), fakeWorkspace({ files, removed }), CMDS);
+    assert.strictEqual(check(r, 'test-integrity').detail.split(';').length, 1, check(r, 'test-integrity').detail);
   });
 
   test('test integrity: a tests_touched entry without a reason fails', async () => {

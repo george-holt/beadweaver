@@ -59,6 +59,8 @@ export interface VerifyWorkspace {
   changedFiles(): Promise<ChangedFile[]>;
   /** Lines added against that base, with the file each is in. */
   addedLines(): Promise<{ path: string; text: string }[]>;
+  /** Lines removed against that base, with the file each was in (bw-veex: a test dropped from a file that stays). Absent: not checked. */
+  removedLines?(): Promise<{ path: string; text: string }[]>;
   /** The full message of each commit on the branch beyond that base (bw-dfsv.4: the Stealth leak check). Absent: not checked. */
   branchCommits?(): Promise<{ sha: string; message: string }[]>;
   /** Run a shell command in the worktree. */
@@ -697,11 +699,22 @@ const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/i;
 const SKIP_MARKER = /\b(?:describe|it|test|suite)\.skip\b|\b(?:xit|xdescribe)\s*\(/;
 const ONLY_MARKER = /\b(?:describe|it|test|suite)\.only\b|\b(?:fit|fdescribe)\s*\(/;
 
+/** A test or suite declaration: `test('name'`, `it("name"`, `suite(\`name\``; the name is group 2. */
+const TEST_DECLARATION = /\b(?:test|it|suite|describe)\s*\(\s*(['"`])((?:\\.|(?!\1).)+)\1/;
+
+/** The name of the test or suite `line` declares (no `.skip`/`.only`: those are the marker checks'), or undefined. */
+export function testNameOf(line: string): string | undefined {
+  return TEST_DECLARATION.exec(line)?.[2];
+}
+
 const norm = (p: string): string => p.replace(/\\/g, '/').toLowerCase();
 
 async function checkIntegrity(ws: VerifyWorkspace, h: Handoff): Promise<CheckResult> {
   const declared = (path: string): boolean =>
     h.touched.some((t) => t.reason !== '' && t.test !== '' && (norm(path) === norm(t.test) || norm(path).endsWith('/' + norm(t.test))));
+  // A removed test is declared by its file path or by (part of) its name.
+  const declaredTest = (path: string, name: string): boolean =>
+    declared(path) || h.touched.some((t) => t.reason !== '' && t.test !== '' && norm(name).includes(norm(t.test)));
   const problems: string[] = [];
   for (const t of h.touched) {
     if (t.reason === '') {
@@ -713,8 +726,21 @@ async function checkIntegrity(ws: VerifyWorkspace, h: Handoff): Promise<CheckRes
       problems.push(`${f.path} deleted without a tests_touched entry`);
     }
   }
+  // bw-veex: a test removed from a file that stays (a rebase that drops main's test as "superseded"). A test whose name
+  // is declared again anywhere in the added lines was edited or moved, not dropped.
+  const added = await ws.addedLines();
+  const deleted = new Set((await ws.changedFiles()).filter((f) => f.status === 'deleted').map((f) => f.path));
+  const readded = new Set(added.map((l) => testNameOf(l.text)).filter((n): n is string => n !== undefined));
+  const dropped = new Set<string>();
+  for (const l of (await ws.removedLines?.()) ?? []) {
+    const name = TEST_FILE.test(l.path) && !deleted.has(l.path) ? testNameOf(l.text) : undefined;
+    if (name !== undefined && !readded.has(name) && !declaredTest(l.path, name) && !dropped.has(`${l.path}\0${name}`)) {
+      dropped.add(`${l.path}\0${name}`);
+      problems.push(`${l.path}: test "${name}" removed without a tests_touched entry (name the test and the rule it encoded)`);
+    }
+  }
   const flagged = new Set<string>();
-  for (const l of await ws.addedLines()) {
+  for (const l of added) {
     if (!TEST_FILE.test(l.path)) {
       continue;
     }

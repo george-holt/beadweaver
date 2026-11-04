@@ -110,6 +110,23 @@ suite('gitVerifyWorkspace (real git)', () => {
     );
   });
 
+  test('removedLines: only the - lines of committed work, with the file they were in (bw-veex)', async () => {
+    write('src/mod.ts', 'two\n');
+    write('src/old.test.ts', '// emptied\n');
+    commit('work');
+
+    const ws = gitVerifyWorkspace(dir);
+    const lines = await ws.removedLines!();
+    await ws.dispose!();
+    assert.deepStrictEqual(
+      lines.sort((a, b) => a.path.localeCompare(b.path)),
+      [
+        { path: 'src/mod.ts', text: 'one' },
+        { path: 'src/old.test.ts', text: 'it("a", () => {});' },
+      ],
+    );
+  });
+
   test('run: exit code and combined output, in the temporary checkout', async () => {
     const ws = gitVerifyWorkspace(dir);
     // stdout and stderr are interleaved in arrival order, so the cwd line is found by its tag, not its position.
