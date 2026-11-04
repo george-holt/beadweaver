@@ -17,6 +17,7 @@ import * as path from 'path';
 import type { RevertGit } from './autoRevert';
 import { BatchGit, BatchStaging, ChainLandResult, SquashResult } from './mergeBatch';
 import { localHolds, originTip, reaches } from './branchPush';
+import { advanceLandedRef, bootstrapLandedRef, GitResult, GitRunner, landedRefName } from './landedRef';
 import { checkedOutInMainMessage, mainCheckoutHolding } from './branchCheckout';
 import { traceAsync } from '../metrics/trace';
 import { LandResult, OriginBranchState, QueueGit, RebaseResult } from './mergeQueue';
@@ -25,18 +26,12 @@ import { uniqueBranch } from './prLanding';
 import { withoutAsar } from './noAsarFs';
 import { dependencyDir, REBASE_IDENTITY, runCommand, unlinkCheckoutLinks, verifyLogDir } from './verifyWorkspace';
 
-interface GitResult {
-  code: number;
-  stdout: string;
-  stderr: string;
-}
-
 /** Runs git (no shell, so a branch name is never interpreted) and resolves with the exit code. */
 function run(cwd: string, args: string[]): Promise<GitResult> {
   return traceAsync(`git ${args[0]}`, 'git', { args, cwd }, () => runGit(cwd, args));
 }
 
-function runGit(cwd: string, args: string[]): Promise<GitResult> {
+export function runGit(cwd: string, args: string[]): Promise<GitResult> {
   return new Promise((resolve, reject) => {
     execFile('git', args, { cwd, maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
       if (!err) {
@@ -166,24 +161,18 @@ export function gitQueueGit(
   repo: string,
   mainRef = 'main',
   removeTempDir: (dir: string) => Promise<void> = (dir) => withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })),
+  runner: GitRunner = run,
 ): QueueGit {
   const hasOrigin = async () => (await run(repo, ['remote', 'get-url', 'origin'])).code === 0;
 
   /**
-   * The ref to treat as `main`: a freshly fetched `origin/mainRef` when the repo has an origin, since local
-   * `main` can lag behind it (a push already landed there but the local fast-forward afterward was refused,
-   * e.g. by a dirty working-tree file -- bw-vwgq.1) -- never the local ref directly, or a bead just pushed
-   * by this same queue reads back as "not on main" and self-heal searches a log that does not have it yet.
+   * What has landed (docs/design/main-authority.md 4.1): the queue's own ref, `refs/beadweaver/<mainRef>`, read
+   * with one local git call. The ref is bootstrapped (the one fetch) only when it does not exist yet; it moves by
+   * lands, never by a read. Local `main` and `origin/main` can lag or lead it and are not consulted.
    */
-  const freshMainRef = async (): Promise<string> => {
-    if (!(await hasOrigin())) {
-      return mainRef;
-    }
-    const fetch = await run(repo, ['fetch', 'origin', mainRef]);
-    if (fetch.code !== 0) {
-      throw new Error(`fetch of origin ${mainRef} failed: ${fetch.stderr || fetch.stdout}`);
-    }
-    return must(repo, ['rev-parse', 'FETCH_HEAD']);
+  const landedRef = async (): Promise<string> => {
+    await bootstrapLandedRef(runner, repo, mainRef);
+    return landedRefName(mainRef);
   };
 
   /** `QueueGit.originBranch` (bw-rkyk): origin's tip read with ls-remote, fetched only when this clone lacks it. */
@@ -287,6 +276,9 @@ export function gitQueueGit(
             return { ok: false, reason: `push of ${mainRef} failed: ${push.stderr}` };
           }
         }
+        // The land is recorded in the integration ref first: every "is it on main" read answers from it (bw-mjzh.1).
+        const advanced = await advanceLandedRef(runner, repo, mainRef, tip);
+        const refWarning = advanced.ok ? undefined : `the integration ref ${landedRefName(mainRef)} moved under this land and was not updated`;
         // Local main follows: through the checkout when main is checked out there, else just the ref. A
         // push that already reached origin is a land; moving local main is best effort from here on, so a
         // refused fast-forward (e.g. a dirty file the commit touches) is a warning, not a failure (bw-upxw).
@@ -294,12 +286,12 @@ export function gitQueueGit(
         if (head.stdout === `refs/heads/${mainRef}`) {
           const ff = await run(repo, ['merge', '--ff-only', tip]);
           if (ff.code !== 0) {
-            return { ok: true, ...landed, warning: `origin is ahead; local main checkout has local changes (${ff.stderr || ff.stdout})` };
+            return { ok: true, ...landed, warning: [`origin is ahead; local main checkout has local changes (${ff.stderr || ff.stdout})`, refWarning].filter(Boolean).join('; ') };
           }
         } else {
           await must(repo, ['update-ref', `refs/heads/${mainRef}`, tip]);
         }
-        return { ok: true, ...landed };
+        return refWarning === undefined ? { ok: true, ...landed } : { ok: true, ...landed, warning: refWarning };
       }
 
       /**
@@ -333,8 +325,8 @@ export function gitQueueGit(
     },
 
     async isOnMain(commit) {
-      const ref = await freshMainRef();
-      return (await run(repo, ['merge-base', '--is-ancestor', commit, ref])).code === 0;
+      const ref = await landedRef();
+      return (await runner(repo, ['merge-base', '--is-ancestor', commit, ref])).code === 0;
     },
 
     async originUrl() {
@@ -414,12 +406,12 @@ export function gitQueueGit(
      * so this never double-counts what `isOnMain(merged_commit)` already proves.
      */
     async branchMergedTip(branch) {
-      const tip = await run(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
+      const tip = await runner(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
       if (tip.code !== 0 || tip.stdout === '') {
         return undefined;
       }
-      const ref = await freshMainRef();
-      return (await run(repo, ['merge-base', '--is-ancestor', tip.stdout, ref])).code === 0 ? tip.stdout : undefined;
+      const ref = await landedRef();
+      return (await runner(repo, ['merge-base', '--is-ancestor', tip.stdout, ref])).code === 0 ? tip.stdout : undefined;
     },
 
     // A folder without its own `.git` link is not a worktree but what a failed removal left behind (git
@@ -463,7 +455,7 @@ export function gitQueueGit(
       }
       const origin = await originBranch(branch);
       if (origin.kind === 'diverged') {
-        const onMain = origin.localTip === '' && (await reaches(repo, await freshMainRef(), origin.originTip, branch));
+        const onMain = origin.localTip === '' && (await reaches(repo, await landedRef(), origin.originTip, branch));
         if (!onMain) {
           const local = origin.localTip === '' ? 'no local branch is left to compare it with, and it is not on main' : `the local branch (${origin.localTip.slice(0, 12)}) never held it`;
           throw new Error(`origin's ${branch} is at ${origin.originTip.slice(0, 12)}, and ${local}; neither copy was deleted`);
@@ -535,8 +527,8 @@ export function gitQueueGit(
     },
 
     async findCommitsByMessage(subject) {
-      const ref = await freshMainRef();
-      const log = await run(repo, ['log', ref, '--format=%H%x1f%s']);
+      const ref = await landedRef();
+      const log = await runner(repo, ['log', ref, '--format=%H%x1f%s']);
       if (log.code !== 0) {
         return [];
       }
@@ -549,13 +541,17 @@ export function gitQueueGit(
     },
 
     async mainSha() {
-      return must(repo, ['rev-parse', await freshMainRef()]);
+      const r = await runner(repo, ['rev-parse', '--verify', await landedRef()]);
+      if (r.code !== 0) {
+        throw new Error(`git rev-parse failed: ${r.stderr || `exit ${r.code}`}`);
+      }
+      return r.stdout;
     },
 
     async branchStats(branch) {
       try {
-        const ref = await freshMainRef();
-        const log = await run(repo, ['log', `${ref}..refs/heads/${branch}`, '--format=%aI', '--reverse']);
+        const ref = await landedRef();
+        const log = await runner(repo, ['log', `${ref}..refs/heads/${branch}`, '--format=%aI', '--reverse']);
         if (log.code !== 0 || log.stdout === '') {
           return undefined;
         }
@@ -726,6 +722,7 @@ export function gitBatchGit(repo: string, mainRef = 'main', tmpDir = os.tmpdir()
           return { ok: false, reason: `push of ${mainRef} failed: ${push.stderr}` };
         }
       }
+      await advanceLandedRef(run, repo, mainRef, tip);
       const head = await run(repo, ['symbolic-ref', '-q', 'HEAD']);
       if (head.stdout === `refs/heads/${mainRef}`) {
         const ff = await run(repo, ['merge', '--ff-only', tip]);

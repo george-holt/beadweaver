@@ -63,6 +63,15 @@ export function realWorld(): BatchContractWorld {
   // the launcher's worktrees are untracked files of the main checkout
   fs.writeFileSync(path.join(repo, '.git', 'info', 'exclude'), '.beads/\n', { flag: 'a' });
 
+  /**
+   * Stands in for the catch-up that moves the integration ref to origin's main (bw-mjzh.3, not built yet; main-authority.md 4.4).
+   * Every world helper that moves main or origin's main calls it, so the contract's scenarios keep meaning "main moved and
+   * the queue knows". A read never fetches (bw-mjzh.1): without this the ref would stay where bootstrap left it.
+   */
+  const catchUp = (): void => {
+    git(repo, 'fetch', '-q', origin, 'main'); // the fixture's own fetch: the commit must exist in this clone before a ref can name it
+    git(repo, 'update-ref', 'refs/beadweaver/main', git(repo, 'rev-parse', 'FETCH_HEAD'));
+  };
   const show = (file: string): string | undefined => {
     try {
       return execFileSync('git', ['show', `main:${file}`], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
@@ -117,6 +126,7 @@ export function realWorld(): BatchContractWorld {
     commitMain(file, content = file) {
       const sha = commitIn(repo, file, content);
       git(repo, 'push', '-q', 'origin', 'main');
+      catchUp();
       return sha;
     },
     advanceOrigin(file, content = file) {
@@ -127,13 +137,18 @@ export function realWorld(): BatchContractWorld {
       git(side, 'config', 'commit.gpgsign', 'false');
       const sha = commitIn(side, file, content);
       git(side, 'push', '-q', 'origin', 'main');
+      catchUp();
       return sha;
     },
     fastForwardMain(branch) {
       git(repo, 'merge', '-q', '--ff-only', branch);
       git(repo, 'push', '-q', 'origin', 'main');
+      catchUp();
     },
-    fastForwardOrigin: (branch) => void git(repo, 'push', '-q', 'origin', `${branch}:main`),
+    fastForwardOrigin(branch) {
+      git(repo, 'push', '-q', 'origin', `${branch}:main`);
+      catchUp();
+    },
     breakOrigin() {
       git(repo, 'remote', 'set-url', 'origin', path.join(root, 'no-such-origin.git'));
     },

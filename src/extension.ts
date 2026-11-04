@@ -73,7 +73,8 @@ import { Reconciler } from './dispatch/reconciler';
 import { attributeSessions } from './dispatch/claudeSessions';
 import { notificationActions, SHOW_SESSION_ACTION } from './views/needsYouModel';
 import { MergeBatch } from './dispatch/mergeBatch';
-import { gitBatchGit, gitMergeGit, gitQueueGit, gitRevertGit } from './dispatch/mergeGit';
+import { bootstrapLandedRef } from './dispatch/landedRef';
+import { gitBatchGit, gitMergeGit, gitQueueGit, gitRevertGit, runGit } from './dispatch/mergeGit';
 import { MergeQueue, type QueueGit } from './dispatch/mergeQueue';
 import { acquireQueueSlot } from './dispatch/queueSlot';
 import { ghPrHost } from './dispatch/prLanding';
@@ -774,6 +775,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
   };
   refreshLocalMain();
+  // The integration ref (bw-mjzh.1, docs/design/main-authority.md 4.2): created at activation, the one fetch of origin
+  // main when it is missing. Best effort -- an unreachable origin leaves it for the first read to retry.
+  const landedRoot = beadsFolder()?.uri.fsPath;
+  if (landedRoot) {
+    void bootstrapLandedRef(runGit, landedRoot).catch((e) => output.appendLine(`[landed-ref] bootstrap failed: ${e instanceof Error ? e.message : String(e)}`));
+  }
   const localMainPoll = setInterval(refreshLocalMain, LOCAL_MAIN_POLL_MS);
   context.subscriptions.push({ dispose: () => clearInterval(localMainPoll) });
   // Metric breaches (bw-mqwq, epic bw-zttx): `<home>/metrics/breaches.json`, written by `npm run metrics`
