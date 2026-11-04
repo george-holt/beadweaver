@@ -1119,7 +1119,11 @@ export function deriveDispatch(snapshot: DispatchSnapshot, prefs: DispatchPrefs,
 }
 
 function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel {
-  const issues = [...snapshot.issues].sort(byId);
+  // bw-ygpf: the JSONL read path puts closed beads in `snapshot.closed`, the bd-spawn fallback in `snapshot.issues`.
+  // A closed cleanup-pending bead must read the same from either, so those join the issues here.
+  const inIssues = new Set(snapshot.issues.map((i) => i.id));
+  const pendingClosed = (snapshot.closed ?? []).filter((i) => !inIssues.has(i.id) && i.status === 'closed' && (i.labels ?? []).includes(LABEL_CLEANUP_PENDING));
+  const issues = [...snapshot.issues, ...pendingClosed].sort(byId);
   const known = new Map(issues.map((i) => [i.id, i]));
   const isWork = (i: Issue): boolean => WORK_TYPES.has(i.issueType);
   // A closed bead whose cleanup is pending stays on screen until its worktree and branch are gone.

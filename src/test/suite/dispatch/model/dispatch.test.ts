@@ -1493,6 +1493,33 @@ suite('deriveDispatch: a closed cleanup-pending bead carries nothing of an open 
   });
 });
 
+suite('deriveDispatch: a cleanup-pending bead reads the same from snapshot.closed and snapshot.issues (bw-ygpf)', () => {
+  const open = bead('bw-op', { parent: 'bw-ep' });
+  const epic = bead('bw-ep', { issueType: 'epic' });
+  const cl = () => bead('bw-cl', { status: 'closed', parent: 'bw-ep', labels: ['dispatch-cleanup-pending'], closedAt: new Date(NOW - 60 * 60 * 1000).toISOString() });
+  const viaFile = deriveDispatch(snap({ issues: [epic, open], closed: [cl()], liveSessions: new Set() }), PREFS);
+  const viaFallback = deriveDispatch(snap({ issues: [epic, open, cl()], closed: [], liveSessions: new Set() }), PREFS);
+
+  test('the same cleanup-pending item and Needs You entry on both read paths', () => {
+    assert.strictEqual(item(viaFile, 'bw-cl').state, 'cleanup-pending');
+    assert.deepStrictEqual(item(viaFile, 'bw-cl'), item(viaFallback, 'bw-cl'));
+    assert.deepStrictEqual(viaFile.needsYou, viaFallback.needsYou);
+    assert.ok(viaFile.needsYou.some((n) => n.id === 'bw-cl' && n.kind === 'cleanup-pending'));
+  });
+
+  test('epic done counts and landed list match across paths, with the bead counted once', () => {
+    assert.deepStrictEqual(viaFile.epics.find((e) => e.id === 'bw-ep'), viaFallback.epics.find((e) => e.id === 'bw-ep'));
+    assert.deepStrictEqual(viaFile.landed, viaFallback.landed);
+    assert.strictEqual(viaFile.landed.filter((l) => l.id === 'bw-cl').length, 1);
+  });
+
+  test('a closed bead without the cleanup label stays out of the items on the file path', () => {
+    const plain = bead('bw-pl', { status: 'closed' });
+    const m = deriveDispatch(snap({ issues: [epic], closed: [plain], liveSessions: new Set() }), PREFS);
+    assert.ok(!m.items.some((i) => i.id === 'bw-pl'));
+  });
+});
+
 suite('deriveDispatch: Gas City held states from gc.* fields and hold labels (bw-hs8.10, bw-jztx.5)', () => {
   const city = (id: string, over: Partial<Issue> & { meta?: Record<string, unknown> } = {}) => {
     const { meta, ...rest } = over;
