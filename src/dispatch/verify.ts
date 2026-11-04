@@ -84,7 +84,12 @@ export interface VerifyWorkspace {
    * prepared -- is `ok: false` with why: the landed commit was not tested as landed. Readable after `dispose`.
    * Absent: the workspace cannot say, and the queue does not check.
    */
-  checkLanded?(commit: string): Promise<{ ok: true } | { ok: false; detail: string }>;
+  checkLanded?(commit: string): Promise<{ ok: true; untested?: string } | { ok: false; detail: string }>;
+  /**
+   * The queue is landing this bead without running its gate commands (`queueRerun: never`, bw-unfy.2): `checkLanded` then
+   * answers `{ ok: true, untested: reason }` instead of vouching for a tree no command ran on. Absent: never untested.
+   */
+  declareUntested?(reason: string): void;
   /**
    * The tree id of the rebased checkout the last `prepare` made (bw-unfy.1): what the rerun would test. Undefined when
    * nothing was prepared or the workspace cannot say, which a caller reads as "not known to be the same", never "same".
@@ -106,6 +111,10 @@ export interface VerifyOptions {
   /** The tree an earlier verify passed (`VerifyResult.verifiedTree`, bw-unfy.1): when the rebased tree is exactly this one
    * the rerun cannot say anything new, so it is skipped and recorded as `skipped` with that reason. Absent: always rerun. */
   reuseVerifiedTree?: string;
+  /** `queueRerun: never` applies (bw-unfy.2): the rerun is skipped with this reason, whatever the tree, and nothing is run. */
+  skipRerunBecause?: string;
+  /** `queueRerun: never` could not apply (bw-unfy.2): why it acts as `whenChanged`, prefixed to the rerun check's detail. */
+  rerunNote?: string;
   /** The cockpit event log (bw-ajwn.3): a `step` started/ended pair per check, so the bead's timeline shows an
    * observed entry for each one. Undefined: checks run exactly as before, nothing recorded. */
   events?: EventSink;
@@ -792,19 +801,23 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
       if (prepared.ok) {
         const tree = opts.skipRerun ? undefined : await ws.rebasedTree?.();
         rebasedTree = tree;
-        if (!opts.skipRerun && tree !== undefined && tree === opts.reuseVerifiedTree) {
-          const reason = `skipped: the rebased tree ${tree.slice(0, 12)} is the tree verify already passed`;
+        const note = opts.rerunNote ? `${opts.rerunNote}: ` : '';
+        if (!opts.skipRerun && opts.skipRerunBecause !== undefined) {
+          const reason = `skipped: ${opts.skipRerunBecause}`;
           checks.push(await runCheck(events, id, 'rerun', () => ({ name: 'rerun', ok: true, detail: reason, skipped: true, skipReason: reason })));
+        } else if (!opts.skipRerun && tree !== undefined && tree === opts.reuseVerifiedTree) {
+          const reason = `skipped: the rebased tree ${tree.slice(0, 12)} is the tree verify already passed`;
+          checks.push(await runCheck(events, id, 'rerun', () => ({ name: 'rerun', ok: true, detail: note + reason, skipped: true, skipReason: note + reason })));
         } else if (!opts.skipRerun) {
           checks.push(
             await runCheck(events, id, 'rerun', async () => {
               const repair = await ws.dependencyRepair?.();
               if (repair && !repair.ok) {
                 // The dependency install failed, not the configured commands: nothing was run to blame on the code.
-                return { name: 'rerun', ok: false, detail: `dependency install failed: ${repair.detail}` };
+                return { name: 'rerun', ok: false, detail: `${note}dependency install failed: ${repair.detail}` };
               }
               const rerun = await checkRerun(ws, opts.commands, now, opts.commandPaths);
-              return repair ? { ...rerun, detail: `dependencies repaired (${repair.detail}); ${rerun.detail}` } : rerun;
+              return { ...rerun, detail: `${note}${repair ? `dependencies repaired (${repair.detail}); ` : ''}${rerun.detail}` };
             }),
           );
         }

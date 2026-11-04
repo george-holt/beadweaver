@@ -654,6 +654,8 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
   let rebasedOnto: string | undefined;
   /** The tree of the rebased checkout the checks ran in (bw-fpmn); kept after `dispose`, for `checkLanded`. */
   let verifiedTree: string | undefined;
+  /** Set when the queue lands this bead without running its commands (`declareUntested`, bw-unfy.2). */
+  let untested: string | undefined;
 
   /** Appends one rerun command's header, output, exit code and timing to this run's log (bw-fgum); opens the
    * file (one per run, under the bead's log dir) on first use. A no-op without `options.beadId`. Best-effort:
@@ -753,7 +755,16 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       return verifiedTree;
     },
 
+    declareUntested(reason) {
+      untested = reason;
+    },
+
     async checkLanded(commit) {
+      // bw-unfy.2: `verifiedTree` is the rebased tree, recorded when the rebase finishes, not when tests ran on it.
+      // Under `queueRerun: never` no command ran, so it must not be reported as a verified tree.
+      if (untested !== undefined) {
+        return { ok: true, untested };
+      }
       if (verifiedTree === undefined) {
         return { ok: false, detail: 'no rebased tree was verified for this bead, so the landed commit cannot be compared with one' };
       }

@@ -2082,6 +2082,20 @@ reason, and `test-results/runs.jsonl` gets a zero-count `source: "queue"` line w
 tree (main moved), no recorded tree (an older bead), or `always` reruns as before. A rerun that was overridden at Merge,
 skipped, or selected no command records no `verifiedTree`.
 
+#### Merge queue: `queueRerun: never` (bw-unfy.2)
+
+`queueRerun` may also be `never`: the queue lands a bead with no gate command run, but only when all three hold
+(`neverRerunFallback`, [intervalChecks.ts](../../src/dispatch/intervalChecks.ts)): (a) every gate command is also one of
+the project's `intervalCommands`; (b) the project file names `onPostMergeFailure` itself (`onPostMergeFailureSet`); (c) main's
+last interval run was green (`intervalGreen`: the interval state's `lastRunSha` is its `lastGreenSha`; a red, still-running
+or missing run reads as not green). Why (c): a permanently red interval run cannot tell a new break from an old one, and with
+`onPostMergeFailure: revert` it would revert the wrong thing. If any fails, `never` acts as `whenChanged` and the `rerun`
+check's detail (so the bead's timeline) is prefixed `queueRerun "never" acts as "whenChanged": <which condition>`.
+`verifiedTree` is the rebased tree, recorded when the rebase finishes, not when tests run; so under `never` the workspace is
+told `declareUntested`, `checkLanded` answers `{ ok: true, untested }` instead of vouching for the tree, and the queue records a
+`verify-landed` step ending `landed untested; covered by interval checks`. Gap: the batch path (`MergeBatch`) still runs the
+gate commands for a group of two or more; `never` only skips them for a bead that lands alone.
+
 #### Merge queue: parking (bw-eptd.9)
 
 A re-check (step 1) that fails on nothing but the `rerun` check, with no rebase conflict alongside it, is not

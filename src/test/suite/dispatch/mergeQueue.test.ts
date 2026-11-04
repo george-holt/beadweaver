@@ -157,6 +157,114 @@ suite('MergeQueue (in-memory repo)', () => {
     });
   });
 
+  suite('queueRerun never (bw-unfy.2)', () => {
+    const gateCalls = (): string[] => {
+      const calls: string[] = [];
+      repo.runner = (command) => {
+        calls.push(command);
+        return 0;
+      };
+      return calls;
+    };
+    /** A queue under `never`; each condition defaults to holding, and `over` breaks one. */
+    const neverQueue = (backend: QueueBackend, over: Partial<MergeQueueDeps> = {}, events?: Array<[string, BeadEvent]>) =>
+      new MergeQueue({
+        backend,
+        git: repo.git,
+        workspaceFor: repo.workspaceFor,
+        commands: PASS,
+        queueRerun: () => 'never',
+        intervalCommands: () => PASS,
+        onPostMergeFailureSet: () => true,
+        mainIntervalGreen: async () => true,
+        ...(events ? { events: { record: async (id, e) => void events.push([id, e]) } } : {}),
+        ...over,
+      });
+    /** The detail the `rerun` check ended with, as the bead's timeline shows it. */
+    const rerunDetail = (events: Array<[string, BeadEvent]>): string => {
+      const ended = events.map(([, e]) => e).find((e) => e.kind === 'step' && e.step === 'rerun' && e.edge === 'ended');
+      return ended && ended.kind === 'step' ? (ended.detail ?? '') : '';
+    };
+
+    test('AC1: interval commands cover the gate, onPostMergeFailure set, main green: lands without running a gate command', async () => {
+      const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
+      const calls = gateCalls();
+      const backend = memoryBackend([bead('bw-a', wt)]);
+      const out = await neverQueue(backend).process([...backend.all.values()]);
+      assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
+      assert.deepStrictEqual(calls, [], 'the gate was not run');
+      assert.strictEqual((backend.all.get('bw-a') as Issue).status, 'closed');
+    });
+
+    test('AC2: a gate command missing from intervalCommands falls back to whenChanged, and the detail names it', async () => {
+      const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
+      const calls = gateCalls();
+      const backend = memoryBackend([bead('bw-a', wt)]);
+      const events: Array<[string, BeadEvent]> = [];
+      const out = await neverQueue(backend, { intervalCommands: () => ['other'] }, events).process([...backend.all.values()]);
+      assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
+      assert.deepStrictEqual(calls, PASS, 'the gate ran, as under whenChanged');
+      assert.match(rerunDetail(events), /queueRerun "never" acts as "whenChanged": the interval checks do not cover the gate command "pass"/);
+    });
+
+    test('AC3: main\'s last interval run red falls back to whenChanged and says main\'s interval checks are not green', async () => {
+      const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
+      const calls = gateCalls();
+      const backend = memoryBackend([bead('bw-a', wt)]);
+      const events: Array<[string, BeadEvent]> = [];
+      await neverQueue(backend, { mainIntervalGreen: async () => false }, events).process([...backend.all.values()]);
+      assert.deepStrictEqual(calls, PASS, 'the gate ran');
+      assert.match(rerunDetail(events), /main's interval checks are not green/);
+    });
+
+    test('AC3: no interval information at all (no mainIntervalGreen dep) falls back to whenChanged and runs the gate', async () => {
+      const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
+      const calls = gateCalls();
+      const backend = memoryBackend([bead('bw-a', wt)]);
+      await neverQueue(backend, { mainIntervalGreen: undefined }).process([...backend.all.values()]);
+      assert.deepStrictEqual(calls, PASS);
+    });
+
+    test('onPostMergeFailure not set falls back to whenChanged', async () => {
+      const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
+      const calls = gateCalls();
+      const backend = memoryBackend([bead('bw-a', wt)]);
+      const events: Array<[string, BeadEvent]> = [];
+      await neverQueue(backend, { onPostMergeFailureSet: () => false }, events).process([...backend.all.values()]);
+      assert.deepStrictEqual(calls, PASS);
+      assert.match(rerunDetail(events), /onPostMergeFailure is not set/);
+    });
+
+    test('AC4: a bead landed under never is told to its workspace as untested and recorded "landed untested; covered by interval checks", not verified', async () => {
+      const { dir: wt } = repo.makeBead('bw-a', 'a.txt');
+      const declared: string[] = [];
+      const events: Array<[string, BeadEvent]> = [];
+      const backend = memoryBackend([bead('bw-a', wt)]);
+      const q = neverQueue(
+        backend,
+        {
+          workspaceFor: (issue) => {
+            const ws = repo.workspaceFor(issue);
+            return (
+              ws && {
+                ...ws,
+                declareUntested: (r: string) => void declared.push(r),
+                checkLanded: async () => ({ ok: true as const, untested: declared[0] }),
+              }
+            );
+          },
+        },
+        events,
+      );
+      const out = await q.process([...backend.all.values()]);
+      assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
+      assert.deepStrictEqual(declared, ['landed untested; covered by interval checks']);
+      const landed = events.map(([, e]) => e).find((e) => e.kind === 'step' && e.step === 'verify-landed');
+      assert.ok(landed && landed.kind === 'step');
+      assert.strictEqual(landed.detail, 'landed untested; covered by interval checks');
+    });
+  });
+
   test('origin\'s bead branch holding a commit the local branch never had stops the bead at Needs you, naming both tips; nothing merged or deleted (bw-rkyk AC3)', async () => {
     const { dir: wt, branch } = repo.makeBead('bw-a', 'a.txt');
     const theirs = repo.pushToOriginBranch(branch, 'theirs.txt');

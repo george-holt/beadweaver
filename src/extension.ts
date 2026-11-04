@@ -85,7 +85,7 @@ import { commitChangedFiles, computeMainBaseline, ensureWorktreeDependencies, gi
 import { ShadowRuns } from './dispatch/shadowRuns';
 import { gitCommits, locateCulprits } from './dispatch/culprit';
 import { respondToRedMain, revertMergedBead } from './dispatch/autoRevert';
-import { fileIntervalStateStore, fileRedMain } from './dispatch/intervalChecks';
+import { fileIntervalStateStore, fileRedMain, intervalGreen } from './dispatch/intervalChecks';
 import { gateCommandsOf, mergedTiersOf, Validations } from './dispatch/validations';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
 import { LABEL_MERGING, LABEL_PARKED, META_FAILURE_REASON, META_WAITING_REASON } from './dispatch/conventions';
@@ -1526,6 +1526,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     events,
     // bw-unfy.1: skip the rerun when the rebased tree is the tree verify passed (project setting queueRerun).
     queueRerun: () => currentProjectSettings().queueRerun,
+    // bw-unfy.2: what `queueRerun: never` needs -- interval commands covering the gate, a chosen onPostMergeFailure, a green main.
+    intervalCommands: () => currentProjectSettings().intervalCommands,
+    onPostMergeFailureSet: () => currentProjectSettings().onPostMergeFailureSet === true,
+    mainIntervalGreen: async () =>
+      intervalGreen(await fileIntervalStateStore(path.join(context.globalStorageUri.fsPath, 'interval-checks', `${projectName(beadsFolder()?.uri.fsPath ?? 'none')}.json`)).get()),
     recordSkippedRun: (entry) => appendSkippedRun(entry, { cwd: beadsFolder()?.uri.fsPath }),
     // bw-vvke: groups of beadweaver.lite.mergeBatchSize ready beads are checked together (1 = one at a time).
     batchSize: () => mergeBatchSize((key) => vscode.workspace.getConfiguration('beadweaver').get(key)),

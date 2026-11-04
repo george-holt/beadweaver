@@ -50,6 +50,42 @@ export function fileIntervalStateStore(file: string): IntervalStateStore {
   };
 }
 
+/** Main's last interval run was green (bw-unfy.2): a run exists and the tip it ran on is the last green one. A run still in
+ * flight (recorded before it finishes) or a red one reads as not green, which is the safe side. */
+export function intervalGreen(state: IntervalState): boolean {
+  return state.lastRunSha !== undefined && state.lastRunSha === state.lastGreenSha;
+}
+
+/** What `queueRerun: never` needs to hold (bw-unfy.2), as the merge queue reads it. */
+export interface NeverRerunInputs {
+  gateCommands: readonly string[];
+  intervalCommands: readonly string[];
+  /** The project file names `onPostMergeFailure` itself. */
+  onPostMergeFailureSet: boolean;
+  /** Main's last interval run was green (`intervalGreen`). */
+  mainIntervalGreen: boolean;
+}
+
+/**
+ * Why `never` must act as `whenChanged` (bw-unfy.2), or undefined when it may skip the rerun: every gate command must also
+ * be an interval command, a response to a red main must be chosen, and main's last interval run must be green -- a
+ * permanently red interval run cannot tell a new break from an old one, and `revert` would then revert the wrong thing.
+ */
+export function neverRerunFallback(i: NeverRerunInputs): string | undefined {
+  const interval = new Set(i.intervalCommands.map((c) => c.trim()));
+  const missing = i.gateCommands.filter((c) => !interval.has(c.trim()));
+  if (missing.length > 0) {
+    return `the interval checks do not cover the gate command${missing.length > 1 ? 's' : ''} ${missing.map((c) => `"${c}"`).join(', ')}`;
+  }
+  if (!i.onPostMergeFailureSet) {
+    return 'onPostMergeFailure is not set in the project settings file';
+  }
+  if (!i.mainIntervalGreen) {
+    return "main's interval checks are not green (the last run was red, still running, or none is recorded)";
+  }
+  return undefined;
+}
+
 /** One run's result: the failing test titles, and the commands that exited non-zero. */
 export interface IntervalRun {
   failingTests: readonly string[];

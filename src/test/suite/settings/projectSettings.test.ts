@@ -64,6 +64,7 @@ suite('project settings (bw-smgt.1)', () => {
       fs.writeFileSync(projectSettingsPath(home, 'p'), JSON.stringify(v === undefined ? {} : { queueRerun: v }));
       return readProjectSettings(home, 'p').queueRerun;
     };
+    assert.strictEqual(read('never'), 'never'); // bw-unfy.2
     assert.strictEqual(read('always'), 'always');
     assert.strictEqual(read('whenChanged'), 'whenChanged');
     for (const bad of [undefined, 'whenchanged', 'sometimes', '', 1, true, null, ['always']]) {
@@ -126,7 +127,7 @@ suite('project settings (bw-smgt.1)', () => {
       const asTheExtensionWouldReadIt = readProjectSettings(beadweaverHome(), projectName(path.join('C:', 'repos', name)));
       const asTheCliWouldReadIt = readProjectSettings(beadweaverHome(), name);
       assert.deepStrictEqual(asTheExtensionWouldReadIt, asTheCliWouldReadIt);
-      assert.deepStrictEqual(asTheExtensionWouldReadIt, settings);
+      assert.deepStrictEqual(asTheExtensionWouldReadIt, { ...settings, onPostMergeFailureSet: true }); // bw-unfy.2: the file names onPostMergeFailure
     } finally {
       if (previous === undefined) {
         delete process.env.BEADWEAVER_HOME;
@@ -180,6 +181,7 @@ suite('project settings migration (bw-smgt.1 AC3)', () => {
       intervalMinutes: 30,
       shadowTiers: [], validations: [], quietWindows: [],
       onPostMergeFailure: 'revert',
+      onPostMergeFailureSet: true, // the migrated file now names it (bw-unfy.2)
       queueRerun: 'whenChanged',
       testSlotLimit: 2,
       testPriority: 'balanced',

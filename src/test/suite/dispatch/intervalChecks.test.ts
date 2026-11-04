@@ -13,6 +13,8 @@ import {
   IntervalChecks,
   IntervalRun,
   IntervalState,
+  intervalGreen,
+  neverRerunFallback,
   META_RED_COMMIT,
   META_RED_SINCE,
   META_RED_TEST,
@@ -138,6 +140,27 @@ suite('IntervalChecks (bw-ebra)', () => {
     const h = harness({ tips: [undefined] });
     assert.deepStrictEqual(await h.checks.tick(), { kind: 'no-main' });
     assert.deepStrictEqual(h.ran, []);
+  });
+});
+
+suite('queueRerun never conditions (bw-unfy.2)', () => {
+  const ok = { gateCommands: ['npm test'], intervalCommands: ['npm test', 'npm run x'], onPostMergeFailureSet: true, mainIntervalGreen: true };
+
+  test('intervalGreen: only when the last run is the last green one', () => {
+    assert.strictEqual(intervalGreen({ lastRunSha: 'a', lastGreenSha: 'a' }), true);
+    assert.strictEqual(intervalGreen({ lastRunSha: 'b', lastGreenSha: 'a' }), false, 'red or running');
+    assert.strictEqual(intervalGreen({}), false, 'no run recorded');
+    assert.strictEqual(intervalGreen({ lastGreenSha: 'a' }), false);
+  });
+
+  test('all conditions holding gives no fallback', () => {
+    assert.strictEqual(neverRerunFallback(ok), undefined);
+  });
+
+  test('each failed condition is named', () => {
+    assert.match(neverRerunFallback({ ...ok, intervalCommands: ['npm run x'] }) ?? '', /do not cover the gate command "npm test"/);
+    assert.match(neverRerunFallback({ ...ok, onPostMergeFailureSet: false }) ?? '', /onPostMergeFailure is not set/);
+    assert.match(neverRerunFallback({ ...ok, mainIntervalGreen: false }) ?? '', /main's interval checks are not green/);
   });
 });
 

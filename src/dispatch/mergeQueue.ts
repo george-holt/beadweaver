@@ -34,11 +34,15 @@ import {
 } from './conventions';
 import { boundReason, type EventSink } from './events';
 import { prBody, prTitle, type PrHost } from './prLanding';
+import { neverRerunFallback } from './intervalChecks';
 import { MainBaselineGate, parkable } from './mainBaseline';
 import { describeIntegrationFailure, type IntegrationFailure, type MergeFixOutcome } from './retry';
 import type { QueueRerun } from '../settings/projectSettings';
 import { checkBead, CheckResult, CommandPaths, reviewCriteriaOf, verifiedTreeOf, VerifyResult, VerifyWorkspace } from './verify';
 import type { RunTag } from './verifyWorkspace';
+
+/** What a bead landed under `queueRerun: never` is recorded as (bw-unfy.2): no command ran on it, the interval checks cover it. */
+export const LANDED_UNTESTED = 'landed untested; covered by interval checks';
 
 /**
  * `result` with the checks overridden at Merge (bw-eptd.4) counted as passed: a failed one is kept, marked ok with a
@@ -238,6 +242,13 @@ export interface MergeQueueDeps {
    * is the tree verify passed, `always` reruns. Absent: `whenChanged`, the setting's default.
    */
   queueRerun?(): QueueRerun;
+  /**
+   * What `queueRerun: never` needs (bw-unfy.2, `neverRerunFallback`): the project's interval commands, whether it names
+   * `onPostMergeFailure`, and whether main's last interval run was green. Any of them absent: `never` acts as `whenChanged`.
+   */
+  intervalCommands?(): readonly string[];
+  onPostMergeFailureSet?(): boolean;
+  mainIntervalGreen?(): Promise<boolean>;
   /**
    * Appends a line to the shared test-run log (`test-results/runs.jsonl`) for a rerun the queue skipped (bw-unfy.1), so
    * the log shows the gate was not run and why. Absent: only the bead's event history records it. Best effort: a throw
@@ -538,6 +549,32 @@ export class MergeQueue {
   }
 
   /**
+   * What the project's `queueRerun` means right now (bw-unfy.2): `never` only while `neverRerunFallback` finds nothing
+   * against it, otherwise `whenChanged` with `note` saying which condition failed (it reaches the rerun check's detail).
+   */
+  private async rerunPlan(): Promise<{ mode: QueueRerun; note?: string }> {
+    const mode = this.deps.queueRerun?.() ?? 'whenChanged';
+    if (mode !== 'never') {
+      return { mode };
+    }
+    const { deps } = this;
+    let why: string | undefined;
+    try {
+      why = deps.mainIntervalGreen
+        ? neverRerunFallback({
+            gateCommands: deps.commands,
+            intervalCommands: deps.intervalCommands?.() ?? [],
+            onPostMergeFailureSet: deps.onPostMergeFailureSet?.() ?? false,
+            mainIntervalGreen: await deps.mainIntervalGreen(),
+          })
+        : "main's interval checks are not known to be green";
+    } catch (err) {
+      why = `main's interval checks could not be read (${err instanceof Error ? err.message : String(err)})`;
+    }
+    return why === undefined ? { mode: 'never' } : { mode: 'whenChanged', note: `queueRerun "never" acts as "whenChanged": ${why}` };
+  }
+
+  /**
    * Whether landing `issue` would run the gate commands (bw-unfy.8): false when its rerun is overridden or `whenChanged`
    * will skip it (its rebased tree is the verified one) or the rebase conflicts (nothing to run), so it needs no slot.
    * Anything unclear is true: a wrong "needs one" costs a wait, a wrong "needs none" runs tests outside a held slot.
@@ -546,7 +583,11 @@ export class MergeQueue {
     if (overriddenChecks(issue).includes('rerun')) {
       return false;
     }
-    const reuse = (this.deps.queueRerun?.() ?? 'whenChanged') === 'whenChanged' ? verifiedTreeOf(issue.metadata?.[META_VERIFY]) : undefined;
+    const plan = await this.rerunPlan();
+    if (plan.mode === 'never') {
+      return false;
+    }
+    const reuse = plan.mode === 'whenChanged' ? verifiedTreeOf(issue.metadata?.[META_VERIFY]) : undefined;
     if (reuse === undefined) {
       return true;
     }
@@ -794,6 +835,10 @@ export class MergeQueue {
     // pushed, so a mismatch cannot be undone here: the bead is parked (merged_commit stays stamped, so nothing is
     // squashed twice) for the human, rather than closed and promoted on an untested commit.
     const checked = await ws.checkLanded?.(landing.commit);
+    if (checked?.ok && checked.untested !== undefined) {
+      // bw-unfy.2: `queueRerun: never` -- no command ran on this tree, so it is recorded as untested, never as verified.
+      await this.deps.events?.record(id, { kind: 'step', step: 'verify-landed', edge: 'ended', outcome: 'passed', detail: boundReason(checked.untested) });
+    }
     if (checked && !checked.ok) {
       await this.deps.events?.record(id, { kind: 'step', step: 'verify-landed', edge: 'ended', outcome: 'failed', detail: boundReason(checked.detail) });
       return this.stuck(issue, `${id}: squash commit ${landing.commit} is on main but was not verified as landed: ${checked.detail}. Nothing was reverted; check main, then Retry to close the bead.`);
@@ -811,10 +856,22 @@ export class MergeQueue {
     await this.deps.events?.record(id, { kind: 'step', step: 're-verify', edge: 'started' });
     // Merge with override (bw-eptd.4): the checks the human overrode are skipped; the rebase and every other check run.
     const overridden = overriddenChecks(issue);
-    const reuse = (this.deps.queueRerun?.() ?? 'whenChanged') === 'whenChanged' ? verifiedTreeOf(issue.metadata?.[META_VERIFY]) : undefined;
+    const plan = await this.rerunPlan();
+    const reuse = plan.mode === 'whenChanged' ? verifiedTreeOf(issue.metadata?.[META_VERIFY]) : undefined;
+    if (plan.mode === 'never') {
+      ws.declareUntested?.(LANDED_UNTESTED);
+    }
     const check = async () =>
       withOverride(
-        await checkBead(issue, ws, { commands: this.deps.commands, commandPaths: this.deps.commandPaths, events: this.deps.events, skipRerun: overridden.includes('rerun'), ...(reuse ? { reuseVerifiedTree: reuse } : {}) }),
+        await checkBead(issue, ws, {
+          commands: this.deps.commands,
+          commandPaths: this.deps.commandPaths,
+          events: this.deps.events,
+          skipRerun: overridden.includes('rerun'),
+          ...(reuse ? { reuseVerifiedTree: reuse } : {}),
+          ...(plan.mode === 'never' ? { skipRerunBecause: LANDED_UNTESTED } : {}),
+          ...(plan.note ? { rerunNote: plan.note } : {}),
+        }),
         overridden,
       );
     let result = await check();

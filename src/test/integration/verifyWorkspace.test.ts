@@ -355,6 +355,18 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     assert.match(later.ok ? '' : later.detail, /is not the verified rebased tree/);
   });
 
+  test('checkLanded (bw-unfy.2): declared untested, the landed squash is reported untested with the reason, never as the verified tree', async () => {
+    const ws = gitVerifyWorkspace(dir);
+    assert.deepStrictEqual(await ws.prepare!(), { ok: true });
+    await ws.dispose!();
+    git('checkout', '-q', 'main');
+    git('merge', '--squash', 'bead/bw-x');
+    git('commit', '-q', '-m', 'squash');
+    const squash = git('rev-parse', 'HEAD');
+    ws.declareUntested!('landed untested; covered by interval checks');
+    assert.deepStrictEqual(await ws.checkLanded!(squash), { ok: true, untested: 'landed untested; covered by interval checks' });
+  });
+
   test('preparing removes temporary checkouts a dead host left behind, but not recent ones or other directories', async () => {
     const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-verifyws-tmp-'));
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-verifyws-outside-'));

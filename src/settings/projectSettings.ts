@@ -42,8 +42,13 @@ export interface ProjectSettings {
    * culprit through the merge queue; `fixForward` makes the red-main bead the fix bead instead. Like
    * intervalCommands, set only in this file: never migrated from a repo's settings. */
   onPostMergeFailure: PostMergeFailure;
+  /** True only when the file names `onPostMergeFailure` itself (bw-unfy.2): `queueRerun: never` needs a chosen response to a
+   * red main, not the default one. Present only when recorded. */
+  onPostMergeFailureSet?: true;
   /** Whether the merge queue reruns the gate after rebasing (bw-unfy.1): `whenChanged` (the default) skips the rerun when
-   * the rebased tree is the tree verify already passed; `always` reruns every time. Set only in this file. */
+   * the rebased tree is the tree verify already passed; `always` reruns every time; `never` (bw-unfy.2) lands without it
+   * when the interval checks cover every gate command, onPostMergeFailure is set and main's last interval run was green
+   * (else it acts as `whenChanged`). Set only in this file. */
   queueRerun: QueueRerun;
   /** How many of the machine's test slots (machine.json `testSlots`) this project's runs may hold at once (bw-unfy.6): a
    * ceiling, not a reservation, and capped at the machine total. scripts/test-slot.js reads the same key. Set only in this file. */
@@ -70,7 +75,8 @@ export interface ProjectSettings {
 
 export type PostMergeFailure = 'revert' | 'fixForward';
 
-export type QueueRerun = 'always' | 'whenChanged';
+/** `never` (bw-unfy.2) lands without the rerun, but only while `neverRerunFallback` (intervalChecks.ts) finds nothing against it. */
+export type QueueRerun = 'always' | 'whenChanged' | 'never';
 
 export type TestPriority = 'sessions' | 'balanced' | 'merging';
 
@@ -161,12 +167,13 @@ export function readProjectSettings(home: string, name: string): ProjectSettings
     intervalMinutes: positiveInt(r.intervalMinutes, DEFAULT_INTERVAL_MINUTES),
     shadowTiers: shadowTiers(r.shadowTiers),
     onPostMergeFailure: r.onPostMergeFailure === 'fixForward' ? 'fixForward' : 'revert',
-    queueRerun: r.queueRerun === 'always' ? 'always' : 'whenChanged',
+    queueRerun: r.queueRerun === 'always' || r.queueRerun === 'never' ? r.queueRerun : 'whenChanged',
     testSlotLimit: positiveInt(r.testSlotLimit, DEFAULT_TEST_SLOT_LIMIT),
     testPriority: r.testPriority === 'sessions' || r.testPriority === 'merging' ? r.testPriority : 'balanced',
     validations: Array.isArray(r.validations) ? r.validations.flatMap((v) => parseValidation(v) ?? []) : [],
     quietWindows: stringArray(r.quietWindows),
     // Present only when recorded, so an unset repo reads exactly as the defaults do.
+    ...(r.onPostMergeFailure === 'revert' || r.onPostMergeFailure === 'fixForward' ? { onPostMergeFailureSet: true as const } : {}),
     ...(r.mode === 'shared' || r.mode === 'stealth' ? { mode: r.mode } : {}),
     ...(r.storeLocation === 'checkout' || r.storeLocation === 'home' ? { storeLocation: r.storeLocation } : {}),
     ...(r.snapshotPromptDismissed === true ? { snapshotPromptDismissed: true } : {}),
