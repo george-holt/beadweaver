@@ -28,6 +28,26 @@
       "preLaunchTask": "npm: compile"
     },
     {
+      // Wall-clock trace (bw-dkuz/bw-tqzp) over the real-sized snapshot (bw-yjxt), bw-txfs. The trace file is
+      // overwritten at each activation; open it at https://ui.perfetto.dev. --disable-extensions keeps
+      // other extensions out of the shared extension host so they do not muddy the trace.
+      "name": "Run Extension on bw-snapshot with tracing",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}",
+        "--disable-extensions",
+        "~\\source\\bw-snapshot"
+      ],
+      "env": {
+        "BEADWEAVER_TRACE": "~\\source\\bw-snapshot-trace.json"
+      },
+      "outFiles": [
+        "${workspaceFolder}/dist/**/*.js"
+      ],
+      "preLaunchTask": "npm: compile"
+    },
+    {
       "name": "Run Extension from a bead worktree",
       "type": "node",
       "request": "launch",

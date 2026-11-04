@@ -49,6 +49,11 @@ To capture one from a scratch workspace without VS Code:
 ([src/test/contracts/trace.real.test.ts](../../src/test/contracts/trace.real.test.ts)) refreshes a store over a
 real throwaway `bd` workspace and keeps the trace. Never point a capture at `bw-demo` or a live store.
 
+To trace on real-sized data, F5 **Run Extension on bw-snapshot with tracing** ([.vscode/launch.json](../../.vscode/launch.json),
+bw-txfs) opens the dev host on the one-time store copy `bw-snapshot` ([testing.md](../testing.md), bw-yjxt) with
+`BEADWEAVER_TRACE` set to `~\source\bw-snapshot-trace.json` and other extensions disabled. The file is
+overwritten at every activation, so copy it elsewhere to keep a run. Do not dispatch from that window.
+
 ## First answer: what the Windows `shell:true` costs per `bd` call
 
 `execBd` runs `bd` with `shell: true` on Windows because `bd` there is an npm `.cmd` shim
