@@ -260,6 +260,11 @@ cleanup's terminal outcomes. The two strategies share one code path with one swi
 one at each row above that says "unnecessary" or "read off main". A project changes the setting between
 beads without migration: the ref's history simply contains both kinds of commit from then on.
 
+Built in bw-mjzh.7: `gitQueueGit`/`gitBatchGit` take a `() => LandStrategy` read once per land (so a flip applies from the
+next one); `commitBranch` in mergeGit.ts is the one switch. One consequence the table does not show: a catch-up (§4.4)
+over a ref that holds a `merge` land cannot rebase (it would rewrite the bead's commits and the tip would leave main), so
+it merges origin's tip into the ref instead, and the land keeps its recorded shas.
+
 The rule that follows: **no code outside the land step may assume which strategy produced a `merged_commit`.**
 Anything that needs to know asks `isOnMain(tip)` or reads the setting; it never infers it from history shape.
 

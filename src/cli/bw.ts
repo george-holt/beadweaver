@@ -97,6 +97,7 @@ function realDeps(repo: string): CliDeps {
   const home = beadweaverHome();
   const name = projectName(repo);
   migrateProjectSettings(home, name, path.join(repo, '.vscode', 'settings.json'));
+  const strategy = () => readSettings({ home, name, repoRoot: repo }).settings.landStrategy;
   return {
     backend: new BdBackend(repo, execBd),
     workspaceFor: (issue, runTag) => {
@@ -104,8 +105,8 @@ function realDeps(repo: string): CliDeps {
       return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, runTag }) : undefined;
     },
     commands: readSettings({ home, name, repoRoot: repo }).settings.gateCommands,
-    git: gitQueueGit(repo),
-    batchGit: gitBatchGit(repo),
+    git: gitQueueGit(repo, 'main', undefined, undefined, strategy),
+    batchGit: gitBatchGit(repo, 'main', undefined, strategy),
     settings: () => readSettings({ home, name, repoRoot: repo }),
     gates: () => effectiveGates({ home, name, repoRoot: repo }),
   };

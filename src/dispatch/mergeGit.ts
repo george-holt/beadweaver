@@ -26,6 +26,7 @@ import { MergeGit } from './mergeWatcher';
 import { uniqueBranch } from './prLanding';
 import { withoutAsar } from './noAsarFs';
 import { dependencyDir, GIT_IDENTITY, runCommand, unlinkCheckoutLinks, verifyLogDir } from './verifyWorkspace';
+import type { LandStrategy } from '../settings/settingsLayers';
 
 /** Runs git (no shell, so a branch name is never interpreted) and resolves with the exit code. */
 function run(cwd: string, args: string[]): Promise<GitResult> {
@@ -99,6 +100,40 @@ export const ALLOWED_DIRTY_PATHS = new Set(['.codex/config.toml']);
 export const DEMO_OUTPUT_DIR = 'docs/demos/';
 const isAllowedDirtyLine =(line: string): boolean => line.slice(0, 2) === ' M' && ALLOWED_DIRTY_PATHS.has(line.slice(3).replace(/\\/g, '/'));
 
+/** How a bead appears on main (docs/design/main-authority.md 4.9): the `landStrategy` setting, read by whoever builds the git port. */
+export type LandStrategyReader = () => LandStrategy;
+const squashStrategy: LandStrategyReader = () => 'squash';
+
+/**
+ * The one place the two strategies differ (design 4.9): the commit step of a land, a batch stage or nothing else. Starts
+ * from `dir` checked out at the base. `squash` stages the branch and commits it with `message`; `merge` makes a
+ * `merge --no-ff` commit with the same message, the branch's own commits underneath. A failed merge is left for the
+ * caller to reset (every caller resets `dir` or discards it). `empty`: the branch adds nothing to the base.
+ */
+async function commitBranch(
+  dir: string,
+  branch: string,
+  message: string,
+  strategy: LandStrategy,
+): Promise<{ ok: true } | { ok: false; kind: 'failed' | 'empty'; output: string }> {
+  if (strategy === 'merge') {
+    if ((await run(dir, ['merge-base', '--is-ancestor', branch, 'HEAD'])).code === 0) {
+      return { ok: false, kind: 'empty', output: '' };
+    }
+    const merged = await run(dir, ['merge', '--no-ff', '--no-edit', '-m', message, branch]);
+    return merged.code === 0 ? { ok: true } : { ok: false, kind: 'failed', output: merged.stderr || merged.stdout };
+  }
+  const merge = await run(dir, ['merge', '--squash', branch]);
+  if (merge.code !== 0) {
+    return { ok: false, kind: 'failed', output: merge.stderr || merge.stdout };
+  }
+  if ((await run(dir, ['diff', '--cached', '--quiet'])).code === 0) {
+    return { ok: false, kind: 'empty', output: '' };
+  }
+  await must(dir, ['commit', '-q', '-m', message]);
+  return { ok: true };
+}
+
 /** Test seam (bw-wjdd): runs between `mergeCommit`'s tip read and its later reads, to land a commit in that window. */
 export interface MergeGitHooks {
   afterTipRead?: () => void | Promise<void>;
@@ -166,6 +201,7 @@ export function gitQueueGit(
   mainRef = 'main',
   removeTempDir: (dir: string) => Promise<void> = (dir) => withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })),
   runner: GitRunner = run,
+  strategy: LandStrategyReader = squashStrategy,
 ): QueueGit {
   const hasOrigin = async () => (await run(repo, ['remote', 'get-url', 'origin'])).code === 0;
 
@@ -227,6 +263,7 @@ export function gitQueueGit(
   return {
     async land(branch, message): Promise<LandResult> {
       const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bw-land-'));
+      const landing = strategy(); // read once per land: a flip applies from the next one
       let result: LandResult;
       let leftover: string | undefined;
       try {
@@ -271,14 +308,13 @@ export function gitQueueGit(
             await must(dir, ['reset', '--hard', base]);
             await must(dir, ['clean', '-fdx']);
           }
-          const merge = await run(dir, ['merge', '--squash', branch]);
-          if (merge.code !== 0) {
-            return { ok: false, reason: `squash of ${branch} onto ${mainRef} failed: ${merge.stderr || merge.stdout}` };
+          // The one switch at the commit step (design 4.9); everything after it is strategy-blind.
+          const committed = await commitBranch(dir, branch, message, landing);
+          if (!committed.ok) {
+            return committed.kind === 'empty'
+              ? { ok: false, reason: `${branch} adds nothing to ${mainRef}` }
+              : { ok: false, reason: `${landing} of ${branch} onto ${mainRef} failed: ${committed.output}` };
           }
-          if ((await run(dir, ['diff', '--cached', '--quiet'])).code === 0) {
-            return { ok: false, reason: `${branch} adds nothing to ${mainRef}` };
-          }
-          await must(dir, ['commit', '-q', '-m', message]);
           commit = await must(dir, ['rev-parse', 'HEAD']);
           const kit = await reinstallKit(commit, message.split('\n')[0]);
           if (!kit.ok) {
@@ -297,7 +333,8 @@ export function gitQueueGit(
         }
         // A catch-up replay (design 4.4) re-made the squash on origin's tip: the recorded shas are the replayed ones.
         let landed: { commit: string; kitCommit?: string } = kitCommit === undefined ? { commit } : { commit, kitCommit };
-        if ((pushed.kind === 'pushed' || pushed.kind === 'pending') && pushed.tip !== undefined) {
+        // A catch-up that merged origin in (the ref held a `merge` land) rewrote nothing: the land's own shas still stand.
+        if ((pushed.kind === 'pushed' || pushed.kind === 'pending') && pushed.tip !== undefined && (await run(repo, ['merge-base', '--is-ancestor', tip, pushed.tip])).code !== 0) {
           landed = kitCommit === undefined ? { commit: pushed.tip } : { commit: await must(repo, ['rev-parse', `${pushed.tip}^`]), kitCommit: pushed.tip };
         }
         switch (pushed.kind) {
@@ -474,7 +511,9 @@ export function gitQueueGit(
       }
       const origin = await originBranch(branch);
       if (origin.kind === 'diverged' && opts?.anyway !== true) {
-        const onMain = origin.localTip === '' && (await reaches(repo, await landedRef(), origin.originTip, branch));
+        // Under `merge` the branch's whole history is on main, so origin's tip being there answers it with a local branch
+        // too (design 4.9: the "contained" check is unnecessary); under `squash` only a branch already gone can be judged so.
+        const onMain = (origin.localTip === '' || strategy() === 'merge') && (await reaches(repo, await landedRef(), origin.originTip, branch));
         if (!onMain) {
           const local = origin.localTip === '' ? 'no local branch is left to compare it with, and it is not on main' : `the local branch (${origin.localTip.slice(0, 12)}) never held it`;
           // bw-mjzh.5 (R9): nothing a retry does changes this, so it is terminal, not a failure to back off from.
@@ -490,6 +529,8 @@ export function gitQueueGit(
     },
 
     originBranch,
+
+    landStrategy: () => strategy(),
 
     async removeVerifyLogs(id) {
       const dir = await verifyLogDir(repo, id);
@@ -559,10 +600,13 @@ export function gitQueueGit(
       return r.stdout;
     },
 
-    async branchStats(branch) {
+    async branchStats(branch, landedCommit) {
       try {
         const ref = await landedRef();
-        const log = await runner(repo, ['log', `${ref}..refs/heads/${branch}`, '--format=%aI', '--reverse']);
+        // `merge` (design 4.9): the branch is on main, so its own commits are the merge's second-parent side, those the
+        // first parent (what main held) does not have. `squash`: the branch's commits not yet on the ref, as before.
+        const range = strategy() === 'merge' && landedCommit !== undefined ? `${landedCommit}^1..${landedCommit}^2` : `${ref}..refs/heads/${branch}`;
+        const log = await runner(repo, ['log', range, '--format=%aI', '--reverse']);
         if (log.code !== 0 || log.stdout === '') {
           return undefined;
         }
@@ -627,7 +671,7 @@ export function gitRevertGit(repo: string, mainRef = 'main', runner: GitRunner =
 }
 
 /** A detached staging worktree at `base` under `tmpDir` (bw-bqxx): squashes chain onto its HEAD, checks run in it. */
-async function gitStaging(repo: string, tmpDir: string, base: string): Promise<BatchStaging> {
+async function gitStaging(repo: string, tmpDir: string, base: string, strategy: LandStrategy): Promise<BatchStaging> {
   const dir = await fs.mkdtemp(path.join(tmpDir, 'bw-batch-'));
   const dispose = async (): Promise<void> => {
     await unlinkCheckoutLinks(dir); // a run() cut short leaves its junction; never let removal follow it (bw-dzgy)
@@ -645,18 +689,14 @@ async function gitStaging(repo: string, tmpDir: string, base: string): Promise<B
     // Leaves `dir` clean (reset+clean) on either failure, so the next squash starts from the same tip.
     async squash(branch, message): Promise<SquashResult> {
       const head = await must(dir, ['rev-parse', 'HEAD']);
-      const merge = await run(dir, ['merge', '--squash', branch]);
-      if (merge.code !== 0) {
+      const committed = await commitBranch(dir, branch, message, strategy);
+      if (!committed.ok) {
         await run(dir, ['reset', '--hard', head]);
         await run(dir, ['clean', '-fdx']);
-        return { ok: false, reason: `squash of ${branch} onto the batch conflicts: ${merge.stderr || merge.stdout}` };
+        return committed.kind === 'failed'
+          ? { ok: false, reason: `${strategy} of ${branch} onto the batch conflicts: ${committed.output}` }
+          : { ok: false, reason: `${branch} adds nothing on top of the current batch` };
       }
-      if ((await run(dir, ['diff', '--cached', '--quiet'])).code === 0) {
-        await run(dir, ['reset', '--hard', head]);
-        await run(dir, ['clean', '-fdx']);
-        return { ok: false, reason: `${branch} adds nothing on top of the current batch` };
-      }
-      await must(dir, ['commit', '-q', '-m', message]);
       return { ok: true, commit: await must(dir, ['rev-parse', 'HEAD']) };
     },
 
@@ -693,8 +733,8 @@ async function gitStaging(repo: string, tmpDir: string, base: string): Promise<B
  * already-landed check and cleanup are `gitQueueGit`'s own; the chain is built in temporary detached worktrees
  * under `tmpDir`, and `main` moves only in `landChain`, after the push.
  */
-export function gitBatchGit(repo: string, mainRef = 'main', tmpDir = os.tmpdir()): BatchGit {
-  const queue = gitQueueGit(repo, mainRef);
+export function gitBatchGit(repo: string, mainRef = 'main', tmpDir = os.tmpdir(), strategy: LandStrategyReader = squashStrategy): BatchGit {
+  const queue = gitQueueGit(repo, mainRef, undefined, undefined, strategy);
   /** The integration ref (design 4.1), bootstrapped on first use: the batch's base and the tree it must land on. */
   const landedRef = async (): Promise<string> => {
     await bootstrapLandedRef(run, repo, mainRef);
@@ -716,7 +756,7 @@ export function gitBatchGit(repo: string, mainRef = 'main', tmpDir = os.tmpdir()
       }
     },
 
-    stage: (base) => gitStaging(repo, tmpDir, base),
+    stage: (base) => gitStaging(repo, tmpDir, base, strategy()),
 
     // The chain was built on the ref, so the ref moves to its tip by compare-and-swap from the value the chain started
     // on (found as the ref's current value, which the tip must descend from), then is pushed. Local main is not touched.

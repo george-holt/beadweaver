@@ -168,7 +168,12 @@ export interface QueueGit {
    * `undefined` on any failure (unknown branch, nothing ahead of `main`, a git error), so a failure here never
    * blocks the merge.
    */
-  branchStats(branch: string): Promise<{ firstCommitAt: string; commitCount: number } | undefined>;
+  branchStats(branch: string, landedCommit?: string): Promise<{ firstCommitAt: string; commitCount: number } | undefined>;
+  /**
+   * The project's `landStrategy` (design 4.9, bw-mjzh.7); absent on a port that only squashes. The one question the queue
+   * may ask about it -- to skip step 0's origin check under `merge` -- and never answered from a `merged_commit`'s shape.
+   */
+  landStrategy?(): 'squash' | 'merge';
   /**
    * Origin's just-fetched main sha when the repo has an origin, else local main's own (bw-eptd.9): the same
    * fresh-main base every other read in this file uses. Keys a park decision's baseline lookup and the
@@ -398,7 +403,7 @@ export function isTransportLandFailure(reason: string): boolean {
   return /^fetch of origin\b.*\bfailed:/.test(reason) || (PUSH_RACE_FAILURE.test(reason) && TRANSPORT_ERROR.test(reason));
 }
 /** Matches `QueueGit.land`'s own `squash of <branch> onto <mainRef> failed: ...<conflict>...` reason: the squash itself conflicted against the freshly fetched base (bw-hvjk, AC2/AC3), as opposed to an unrelated squash failure (an unknown branch, a fetch error surfaced the same way). */
-const SQUASH_CONFLICT_FAILURE = /^squash of .+ failed:.*conflict/i;
+const SQUASH_CONFLICT_FAILURE = /^(squash|merge) of .+ failed:.*conflict/i;
 
 const DEFAULT_LAND_RETRIES = 3; // keep in sync with preferences.ts DEFAULT_MERGE_LAND_RETRIES
 
@@ -802,9 +807,11 @@ export class MergeQueue {
 
     // bw-rkyk: origin's copy of the branch must hold nothing the local branch never had, or the squash (of the local
     // branch) and the cleanup after it would lose someone else's push.
+    // Under `merge` (design 4.9) the whole branch lands on main, so there is nothing to lose: the check is skipped and
+    // `removeBranch` answers it with `merge-base --is-ancestor` after the land.
     let origin: OriginBranchState;
     try {
-      origin = await git.originBranch(branch);
+      origin = git.landStrategy?.() === 'merge' ? { kind: 'absent' } : await git.originBranch(branch);
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
       if (!(isTransportLandFailure(why) || TRANSPORT_ERROR.test(why))) {
@@ -1189,7 +1196,7 @@ export class MergeQueue {
     if (pushPending) {
       await backend.setMetadata(id, META_PUSH_PENDING, commit);
     }
-    await this.recordBranchStats(issue);
+    await this.recordBranchStats(issue, commit);
     await this.deps.events?.record(id, { kind: 'step', step: 'close', edge: 'started' });
     try {
       await backend.close(id, `Merged to main in ${commit} by the merge queue (squash).`);
@@ -1224,12 +1231,12 @@ export class MergeQueue {
    * called from `finish()`, before `cleanup()` deletes it. A failure to compute them (`git.branchStats` returning
    * `undefined`, or throwing) is recorded as absent and never blocks the merge.
    */
-  private async recordBranchStats(issue: Issue): Promise<void> {
+  private async recordBranchStats(issue: Issue, landedCommit: string): Promise<void> {
     const { backend, git } = this.deps;
     const branch = text(issue.metadata?.git_branch) || `bead/${issue.id}`;
     let stats: { firstCommitAt: string; commitCount: number } | undefined;
     try {
-      stats = await git.branchStats(branch);
+      stats = await git.branchStats(branch, landedCommit);
     } catch {
       stats = undefined;
     }

@@ -221,7 +221,24 @@ export async function catchUpLandedRef(run: GitRunner, repo: string, mainRef = '
     if (add.code !== 0) {
       return { kind: 'unreachable', reason: `could not make the replay worktree: ${add.stderr || add.stdout}` };
     }
-    const rebase = await run(dir, [...REPLAY_IDENTITY, 'rebase', '--onto', originTip, mb.stdout]);
+    // A `merge` land (design 4.9, bw-mjzh.7) is a merge commit over the bead's own commits; a rebase would rewrite those
+    // commits, so the branch tip would stop being an ancestor of main. Any merge among the lands is caught up by merging
+    // origin's tip into the ref instead, which rewrites nothing: every recorded `merged_commit` stays on the ref.
+    const hasMergeLand = (await run(repo, ['rev-list', '--merges', '-n', '1', `${mb.stdout}..${refTip}`])).stdout !== '';
+    const rebase = hasMergeLand
+      ? await run(dir, [...REPLAY_IDENTITY, 'merge', '--no-ff', '--no-edit', '-m', `Merge origin's ${mainRef} into ${landedRefName(mainRef)}`, originTip])
+      : await run(dir, [...REPLAY_IDENTITY, 'rebase', '--onto', originTip, mb.stdout]);
+    if (rebase.code !== 0 && hasMergeLand) {
+      await run(dir, ['merge', '--abort']);
+      return {
+        kind: 'conflict',
+        commit: '',
+        subject: '',
+        refTip,
+        originTip,
+        reason: `catch-up merge conflict: origin's ${mainRef} at ${originTip} does not merge with the lands on the integration ref; the integration ref ${landedRefName(mainRef)} stays at ${refTip}`,
+      };
+    }
     if (rebase.code !== 0) {
       const stopped = await run(dir, ['rev-parse', '--verify', '--quiet', 'REBASE_HEAD']);
       const commit = stopped.code === 0 ? stopped.stdout : '';

@@ -203,6 +203,11 @@ function currentLayeredSettings(): LayeredSettings {
   return report.settings;
 }
 
+/** The queue's git port with the project's `landStrategy` read fresh at each land (bw-mjzh.7), so a flip applies from the next one. */
+function queueGitFor(repo: string): QueueGit {
+  return gitQueueGit(repo, 'main', undefined, undefined, () => currentLayeredSettings().landStrategy);
+}
+
 /** `beadweaver.lite.verifyCommands`, migrated once into the per-user project settings file (docs/decisions.md, "Tool and workpiece"). */
 /** Whether the user's or the workspace's Claude Code settings configure `apiKeyHelper` (bw-stxq.1): such a session bills the API. Unreadable files count as no. */
 function claudeSettingsHaveApiKeyHelper(workspace: string | undefined): boolean {
@@ -1057,7 +1062,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     // The offer set moved (a bead ended without a handoff, or stopped being offered): re-derive so Needs You shows it.
     onOffersChanged: () => void store.refresh(),
     // bw-eptd.9: un-parks a dispatch-parked bead once main moves on from the sha it was parked against.
-    mainSha: () => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').mainSha(),
+    mainSha: () => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').mainSha(),
     unpark: async (id) => {
       const backend = getRealBackend();
       if (!backend) {
@@ -1367,7 +1372,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     acknowledgePolicy: () => void context.globalState.update(DISPATCH_POLICY_ACK_KEY, true),
     cityAbandon: gasCityAbandonFor,
     mergeRecoveryGit: {
-      findCommitsByMessage: (subject) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').findCommitsByMessage(subject),
+      findCommitsByMessage: (subject) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').findCommitsByMessage(subject),
     },
     // bw-eptd.2: Set aside… ends the session that stayed alive after its handoff.
     closeSession: (id) => terminals.stop(id),  });
@@ -1514,25 +1519,26 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       close: (id, reason) => requireRealBackend().close(id, reason),
     },
     git: {
-      land: (branch, message) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').land(branch, message),
-      isOnMain: (commit) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').isOnMain(commit),
-      worktreeDirty: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').worktreeDirty(dir),
-      worktreeExists: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').worktreeExists(dir),
-      branchExists: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').branchExists(branch),
-      branchMergedTip: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').branchMergedTip(branch),
-      removeWorktree: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeWorktree(dir),
-      removeBranch: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeBranch(branch),
-      originBranch: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').originBranch(branch),
-      removeVerifyLogs: (id) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeVerifyLogs(id),
-      mergeRefInto: (branch, dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').mergeRefInto(branch, dir),
-      mergeInProgress: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').mergeInProgress(dir),
-      abortMerge: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').abortMerge(dir),
-      findCommitsByMessage: (subject) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').findCommitsByMessage(subject),
-      branchStats: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').branchStats(branch),
-      mainSha: () => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').mainSha(),
-      originUrl: () => (gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').originUrl as () => Promise<string | undefined>)(),
-      pickPrBranch: (title) => (gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').pickPrBranch as (t: string) => Promise<string>)(title),
-      pushPrBranch: (branch, prBranch, message) => (gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').pushPrBranch as NonNullable<QueueGit['pushPrBranch']>)(branch, prBranch, message),
+      land: (branch, message) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').land(branch, message),
+      isOnMain: (commit) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').isOnMain(commit),
+      worktreeDirty: (dir) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').worktreeDirty(dir),
+      worktreeExists: (dir) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').worktreeExists(dir),
+      branchExists: (branch) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').branchExists(branch),
+      branchMergedTip: (branch) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').branchMergedTip(branch),
+      removeWorktree: (dir) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').removeWorktree(dir),
+      removeBranch: (branch) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').removeBranch(branch),
+      originBranch: (branch) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').originBranch(branch),
+      removeVerifyLogs: (id) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').removeVerifyLogs(id),
+      mergeRefInto: (branch, dir) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').mergeRefInto(branch, dir),
+      mergeInProgress: (dir) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').mergeInProgress(dir),
+      abortMerge: (dir) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').abortMerge(dir),
+      findCommitsByMessage: (subject) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').findCommitsByMessage(subject),
+      branchStats: (branch, landedCommit) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').branchStats(branch, landedCommit),
+      landStrategy: () => currentLayeredSettings().landStrategy,
+      mainSha: () => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').mainSha(),
+      originUrl: () => (queueGitFor(beadsFolder()?.uri.fsPath ?? '.').originUrl as () => Promise<string | undefined>)(),
+      pickPrBranch: (title) => (queueGitFor(beadsFolder()?.uri.fsPath ?? '.').pickPrBranch as (t: string) => Promise<string>)(title),
+      pushPrBranch: (branch, prBranch, message) => (queueGitFor(beadsFolder()?.uri.fsPath ?? '.').pushPrBranch as NonNullable<QueueGit['pushPrBranch']>)(branch, prBranch, message),
     },
     // bw-dfsv.6: in Stealth, Merge opens a pull request instead of pushing main.
     pullRequests: {
@@ -1577,7 +1583,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       process: (issues, env) =>
         new MergeBatch({
           backend: requireRealBackend(),
-          git: gitBatchGit(beadsFolder()?.uri.fsPath ?? '.'),
+          git: gitBatchGit(beadsFolder()?.uri.fsPath ?? '.', 'main', undefined, () => currentLayeredSettings().landStrategy),
           workspaceFor: (issue) => {
             const wt = issue.metadata?.git_worktree_path;
             return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id }) : undefined;
