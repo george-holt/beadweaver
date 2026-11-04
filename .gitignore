@@ -63,3 +63,4 @@ video/fixtures/music/*
 # Python bytecode (the tts render worker is imported by its tests, bw-bcrv)
 __pycache__/
 *.pyc
+.stryker-lists.json

@@ -11,6 +11,46 @@ after an attempt at all 131 `vscode`-free modules proved too slow to finish.
 
 Parent epic: bw-jztx (test results you can trust at Merge).
 
+## How the lists are derived, and the fresh-worktree steps (bw-jztx.17)
+
+`stryker.full.conf.js` and `stryker.dispatch.conf.js` (the JSON configs they replace held hand-written
+lists that went stale within days) take their `mutate` and `mochaOptions.spec` lists from
+`.stryker-lists.json` (gitignored), which `scripts/mutation/derive-lists.js` writes. The `test:mutation:full`
+and `test:mutation:dispatch` npm scripts run it first, so adding a file needs no edit anywhere:
+
+- **`mutate`**: every `src/**/*.ts` module outside `src/test/` whose compiled `out/` JS has no top-level
+  `require("vscode")` (a require at column 0, where tsc puts imports; a lazy one inside a function does not
+  count), minus `MUTATE_EXCLUDE` (`views/zoom.ts` and `views/issuesListModel.ts`: stringified into webview page
+  script, where Stryker's helpers do not exist). The dispatch config keeps only `src/dispatch/`.
+- **`spec`**: every `out/test/suite/**/*.test.js` with no top-level `vscode` require, then **run once per
+  file under plain mocha** with `scripts/mutation/mocha-setup.js` (the seal and the process guard), four at a
+  time. A file that exits non-zero for any reason is left out, and the script prints each one as `not in spec`.
+  That catches a test that reaches `vscode` through a helper (`views/actionCatalogue.test.ts` imports
+  `views/dispatchTrees.ts`, which does) as well as one that fails sealed. `SPEC_EXCLUDE` names files that pass
+  but cannot run instrumented (`retiredLabels`, which greps source text instrumentation rewrites;
+  `mochaTimeout`, which asserts the 30 s timeout Stryker's runner turns off).
+- **`grep`**: one pattern for both configs, from `GREP_EXCLUDE` in the same file: the capacity fallback test
+  (spawns the real `claude`), the gallery-fixtures suite and the reconciler's R3b test. The full config had
+  none of the R3b exclusion and no `reconciler.test.js` before this, which is why it scored `reconciler.ts` at 23 %.
+
+To see the lists without running a mutation: `npm run test:mutation:lists`, or
+`node scripts/mutation/derive-lists.js --no-probe` for the candidates without the per-file run.
+`scripts/mutation/derive-lists.test.js` (in `npm run test:scripts`) checks the derivation on a fixture tree,
+including that a file added later appears in the next derivation.
+`stryker.integration.conf.json` (bw-jztx.6) is still a hand-kept list of eight integration tests; it is not
+derived.
+
+**From a fresh (detached) worktree**, with `node_modules` junctioned or installed, these steps alone are enough:
+
+```
+npm run test:mutation:lists                               # builds dist/build-identity.json if absent, tsc -> out/, derives and probes
+npx stryker run stryker.full.conf.js --dryRunOnly         # or: npm run test:mutation:full -- --dryRunOnly
+```
+
+`derive-lists.js` runs `node esbuild.js` itself when `dist/build-identity.json` is missing (the build-identity
+test and the sandbox copy of `dist/` need it; without it the dry run fails with ENOENT) and compiles `out/`
+with `tsc -p tsconfig.json`, so no separate `npm run compile` is needed.
+
 ## Recommendation
 
 **Run it as a scheduled machine-time job. Do not set a per-module floor, and do not drop it.**
@@ -188,7 +228,7 @@ Grouped by kind, for reading the full list below:
 
 ## Second run: all of `src/dispatch` (2026-10-28)
 
-`npm run test:mutation:dispatch` runs `stryker run stryker.dispatch.conf.json`:
+`npm run test:mutation:dispatch` runs `stryker run stryker.dispatch.conf.js` (lists derived, see [above](#how-the-lists-are-derived-and-the-fresh-worktree-steps-bw-jztx17)):
 
 - **Mutates** all 63 modules under `src/dispatch/` (13,739 lines), with `ignoreStatic: true`.
 - **Tests** with every compiled unit test file that loads and passes under plain mocha with the
@@ -202,7 +242,7 @@ Grouped by kind, for reading the full list below:
 - **Result:** exit 0, 1,676 s wall (Stryker's dry run: 2,695 tests in 12 s), 4 workers.
   `.stryker-tmp/` was gone afterwards and the isolated `TEMP` held only `node-compile-cache/`.
 
-`stryker.full.conf.json` (`npm run test:mutation:full`) is the same setup over all 131
+`stryker.full.conf.js` (`npm run test:mutation:full`) is the same setup over all 131
 `vscode`-free modules, minus `src/views/zoom.ts` and `src/views/issuesListModel.ts`: their
 functions are stringified into webview page script, where Stryker's helpers do not exist. It did
 not finish (see [Cost](#cost)).
@@ -287,7 +327,7 @@ not by score.
 
 ### Config changes
 
-- `stryker.dispatch.conf.json` now runs `reconciler.test.js`. Before, that file imported
+- `stryker.dispatch.conf` now ran `reconciler.test.js`. Before, that file imported
   `SnapshotSource` from `snapshot.ts` (which imports `vscode`) at the top level, so it could not load
   under plain mocha. That import now happens inside the one test that needs it (R3b). The config's
   grep now also leaves out that test (`R3b acts the same whichever read path served the list`). This change
@@ -459,7 +499,7 @@ static mutants are skipped. Command, from a detached worktree at local `main` `4
 
 ```
 node esbuild.js   # dist/build-identity.json; without it the dry run fails (see run 3's Config changes)
-npx stryker run stryker.full.conf.json --ignoreStatic --concurrency 4
+npx stryker run stryker.full.conf.js --ignoreStatic --concurrency 4
 ```
 
 Wall time **55 min 32 s**; the dry run took 14 s per suite pass (run 2 measured 4 min 52 s with static mutants
@@ -478,7 +518,7 @@ integration setup. Report (gitignored, main checkout): `reports/mutation/full-20
 
 ### Read this before any per-module number: the config's lists are stale (bw-jztx.17)
 
-`stryker.full.conf.json`'s `spec` and `mutate` lists were written by hand on 2026-10-28. On `origin/main`
+`stryker.full.conf.json`'s `spec` and `mutate` lists (since replaced, see the top of this page) were written by hand on 2026-10-28. On `origin/main`
 `f410bbbf`, 79 of 223 `src/test/suite` test files are not in `spec`; some were left out on purpose (they do not
 pass under plain mocha), but others were added since and import nothing from `vscode`. Ten `vscode`-free source
 files added since are not mutated at all (e.g. `dispatch/autoRevert.ts`, `culprit.ts`, `shadowRuns.ts`,
@@ -486,7 +526,7 @@ files added since are not mutated at all (e.g. `dispatch/autoRevert.ts`, `culpri
 
 - `reconciler.ts` scores 23.2 % here, but the full config has no `reconciler.test.js` (run 3 added it, with the R3b
   exclusion, to the dispatch config only), where it scores 64.8 %.
-- `views/actionCatalogue.ts`: 445 no-coverage mutants; `actionCatalogue.test.ts` exists and is `vscode`-free.
+- `views/actionCatalogue.ts`: 445 no-coverage mutants; `actionCatalogue.test.ts` exists but is not `vscode`-free: it imports `views/dispatchTrees.ts`, which imports `vscode` (found by bw-jztx.17), so it cannot run here.
 - `views/beadContext.ts` (18.4 %), `closeout/evidence.ts` (59.8 %), `conventions.ts` and `dependencyLayout.ts` also
   have `vscode`-free test files missing from `spec`.
 - `mergeGit.ts`'s 1,020 no-coverage mutants are the integration tier's, measured by run 4.
