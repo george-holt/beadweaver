@@ -44,6 +44,7 @@ proves what the design intends, never what the system does.
 | [delivery-metrics.md](delivery-metrics.md) | *(partly built, epic bw-zttx)* the honesty layer every delivery metric prints through — definition, data gaps, speed/quality pairs, frozen weeks — plus deploy log, flow, DORA, experience rating and thresholds as each child bead lands |
 | [gates.md](gates.md) | *(partly built, epic bw-uvke)* where a bead's work is checked between plan and closed: each checkpoint's checks, who decides, when, where enforced and how configured today, a lifecycle diagram, what nothing checks, and the vocabulary (gate, mode, validation type, area, layer) the rest of the epic uses |
 | [runtime-performance.md](runtime-performance.md) | *(built, bw-dkuz)* the opt-in wall-clock trace of the extension host (Perfetto-loadable): what is traced, how to capture and open it, and the measured per-call cost of the Windows `shell:true` `bd` shim |
+| [action-latency.md](action-latency.md) | *(partly built, epic bw-pjwd)* time to your next step: how long from a command being invoked until every visible view shows its real result and is usable — the clocks, marks, outcomes, sample file, and the rule that measuring never causes a render |
 
 ## How to maintain this spec
 

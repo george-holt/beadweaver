@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { PAINT_ACK_TYPE, PAINT_ID_FIELD, PaintChannel, PaintHost, paintAckScript } from '../../../metrics/paintTrace';
+import { PAINT_ACK_TYPE, PAINT_ID_FIELD, PaintChannel, PaintEvent, PaintHost, paintAckScript, setPaintListener } from '../../../metrics/paintTrace';
 import { configureTrace, TraceEvent } from '../../../metrics/trace';
 
 interface FakeHost extends PaintHost {
@@ -131,5 +131,51 @@ suite('paint trace (bw-tqzp)', () => {
     };
     assert.deepStrictEqual(run({ type: 'model' }, ''), [], 'no id, no ack');
     assert.deepStrictEqual(run({ type: 'model', [PAINT_ID_FIELD]: 'dispatch#7' }, ''), [{ type: PAINT_ACK_TYPE, id: 'dispatch#7' }]);
+  });
+});
+
+suite('paintTrace latency mode (bw-pjwd.1)', () => {
+  teardown(() => {
+    setPaintListener(undefined);
+    configureTrace(undefined);
+  });
+
+  test('AC4: with the trace file off, paint ids are stamped, acked to the listener, and nothing is traced', async () => {
+    let traced = 0;
+    configureTrace({ write: () => traced++ });
+    configureTrace(undefined);
+    const heard: PaintEvent[] = [];
+    setPaintListener((e) => heard.push(e));
+    const host = fakeHost();
+    const channel = new PaintChannel('dispatch', host);
+    channel.setHtml(() => PAGE);
+    await channel.post({ type: 'model' });
+    const postId = (host.posted[0] as Record<string, string>)[PAINT_ID_FIELD];
+    assert.ok(postId, 'the post carries a paint id');
+    assert.ok(host.webview.html.includes('bwPaintAck'), 'the page carries the ack script');
+    host.fromPage({ type: PAINT_ACK_TYPE, id: postId, digest: 'rows=3' });
+    assert.deepStrictEqual(heard, [{ panel: 'dispatch', id: postId, kind: 'post', digest: 'rows=3' }]);
+    host.fromPage({ type: PAINT_ACK_TYPE, id: postId });
+    assert.strictEqual(heard.length, 1, 'a repeated ack is not heard twice');
+    assert.strictEqual(traced, 0, 'no trace file is written');
+    channel.dispose();
+  });
+
+  test('AC4: the page script puts the view-supplied digest on the ack', () => {
+    const sent: unknown[] = [];
+    let onMessage!: (e: unknown) => void;
+    const win = {
+      bwPaintDigest: () => 'rows=3',
+      acquireVsCodeApi: () => ({ postMessage: (m: unknown) => sent.push(m) }),
+      requestAnimationFrame: (f: () => void) => f(),
+      addEventListener: (t: string, l: (e: unknown) => void) => {
+        if (t === 'message') {
+          onMessage = l;
+        }
+      },
+    };
+    new Function('window', paintAckScript(''))(win);
+    onMessage({ data: { type: 'model', [PAINT_ID_FIELD]: 'dispatch#9' } });
+    assert.deepStrictEqual(sent, [{ type: PAINT_ACK_TYPE, id: 'dispatch#9', digest: 'rows=3' }]);
   });
 });
