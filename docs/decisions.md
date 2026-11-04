@@ -609,6 +609,15 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 
 ## Outside constraint
 
+## Latency budgets are fixed targets from day one, not set from a baseline (2026-11-03, bw-pjwd)
+
+**Rule.** The action-latency budgets breach immediately: perceived/actual p95 <=100 ms to open a local form, <=1 s for an action that writes to bd, responsive <=300 ms after shown.
+**Why.** The user's choice: these are UI-feel targets, not process norms to discover from data.
+**Rejected.** Baseline first with alerts off until then (bw-zttx's precedent, bw-bfgh/bw-urbg) -- a capable agent following that precedent would plausibly turn these alerts off.
+**Kind.** outside constraint
+**Applies to.** scripts/metrics/thresholds.json latency.* entries, scripts/metrics/latency.js, scripts/bench/latency.js.
+**Revisit if.** Real-use p95 sits well above a budget for reasons the product accepts.
+
 ## Cross-epic edges are labelled stubs at rest; the full path shows on hover or selection (2026-10-19, bw-gkqm)
 
 **Rule.** In the lanes graph and the Dependencies view, an edge between beads in different epics is drawn at rest as a short labelled stub at each end ("-> doc3 · Documentation"); the full path is drawn only while either end is hovered or on the selection path.

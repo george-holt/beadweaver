@@ -57,7 +57,27 @@ happen anyway; with no listener set the pages receive no ids and send no acks. T
 render and mutation counts with measurement on and off enforce this as views are wired (bw-pjwd.2
 onward).
 
+## Report and budgets
+
+`npm run metrics` (and `npm run metrics -- --latency` alone, no bd store needed) prints the latency
+section from `scripts/metrics/latency.js` (bw-pjwd.6): per budget class and per action, p50/p95 (nearest
+rank) of shown perceived, shown actual, responsive and completed (no budget); counts of
+ok/failed/timeout/reverted/abandoned; the view most often slowest; proxy samples flagged `~`. At most 30
+lines, alerts included; the per-action rows are what get trimmed. A mark a sample never reached is left
+out of that mark, never counted as 0.
+
+Budget classes are the sample's `class`, lower-cased with spaces read as hyphens (`local form` is
+`local-form`): `local-form`, `bd-write`, `external` (opens an editor or terminal; no budget until
+measured). A sample with no class prints as `unclassed` and has no budget.
+
+Fixed budgets, `scripts/metrics/thresholds.json` `latency.*`, evaluated through `alerts.js` and merged into
+`breaches.json` by `report.js`'s `mergeAndWriteBreaches` (so the status bar shows them): `local-form`
+perceived p95 and actual p95 at most 100 ms; `bd-write` perceived p95 and actual p95 at most 1000 ms;
+responsive-after-shown (responsive mark minus actual shown, every class but `external`) p95 at most
+300 ms. A run replaces only these five keys, so a clean run clears only the latency breaches. Proxy
+samples count in the numbers and are flagged.
+
 ## Why
 
-Budgets (decision approved at planning, written by bw-pjwd.6) judge slowness; the single timeout
-only bounds open state, so one constant serves every action.
+Budgets judge slowness; the single timeout only bounds open state, so one constant serves every action.
+The budgets are fixed targets, not discovered from a baseline: [decision](../decisions.md#latency-budgets-are-fixed-targets-from-day-one-not-set-from-a-baseline-2026-11-03-bw-pjwd).

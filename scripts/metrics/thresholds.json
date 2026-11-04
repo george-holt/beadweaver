@@ -15,6 +15,26 @@
     "max": 0,
     "reason": "bw-ezas: a closed bead's worktree (bw-ftbk) is only retired by the kit's claim-time sweep (bd-retire-workspaces.js), which runs before a NEW claim, not on a schedule -- 12 of 43 worktrees measured 2026-10-20 belonged to closed beads. Any worktree still on disk more than 24h after its bead closed is a leak, not noise; 0 is the only bound that means anything here."
   },
+  "latency.local_form.perceived_p95_ms": {
+    "max": 100,
+    "reason": "Fixed target from day one (docs/decisions.md \"Latency budgets are fixed targets from day one\", 2026-11-03, bw-pjwd): p95 of the time from the command handler to first real content when opening a local form. A UI-feel target the user set, not a baseline to discover; alerts are on now."
+  },
+  "latency.local_form.actual_p95_ms": {
+    "max": 100,
+    "reason": "Fixed target from day one (docs/decisions.md \"Latency budgets are fixed targets from day one\", 2026-11-03, bw-pjwd): p95 of the time until backend-confirmed content is painted when opening a local form. Same 100 ms as perceived: a local form has no backend wait to hide."
+  },
+  "latency.bd_write.perceived_p95_ms": {
+    "max": 1000,
+    "reason": "Fixed target from day one (docs/decisions.md \"Latency budgets are fixed targets from day one\", 2026-11-03, bw-pjwd): p95 of the time until an action that writes to bd shows its first real content (optimistic counts), 1 s."
+  },
+  "latency.bd_write.actual_p95_ms": {
+    "max": 1000,
+    "reason": "Fixed target from day one (docs/decisions.md \"Latency budgets are fixed targets from day one\", 2026-11-03, bw-pjwd): p95 of the time until an action that writes to bd has its confirmed result painted, 1 s."
+  },
+  "latency.responsive_after_shown_p95_ms": {
+    "max": 300,
+    "reason": "Fixed target from day one (docs/decisions.md \"Latency budgets are fixed targets from day one\", 2026-11-03, bw-pjwd): p95 of the time from the real result shown to the webview being responsive (no long task over 50 ms for 300 ms), 300 ms; every budgeted class, not 'external'."
+  },
   "host.available_memory_min_mb": {
     "min": 2048,
     "reason": "bw-jbnb.11: the lowest available memory over the last 24h of host samples. The first collection run (2026-10-25, 25 claude, ~30 Code and ~25 node processes, two test slots held) never went below about 14 GB available, so ordinary heavy days sit far above this; under 2 GB Windows is trimming working sets and paging, which is the memory-starved state the bw-eptd.1 launch hangs could not rule in or out."

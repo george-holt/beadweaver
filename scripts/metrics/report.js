@@ -646,6 +646,16 @@ function mergeAndWriteBreaches(home, evaluatedKeys, newBreaches) {
   return alerts.writeBreaches(home, new Date().toISOString(), kept.concat(newBreaches));
 }
 
+/** The action-latency section (bw-pjwd.6, scripts/metrics/latency.js): reads `<home>/metrics/latency`, prints the
+ * summary and merges its breaches into breaches.json, replacing only the latency keys so a clean run clears
+ * only those (an alerts-off run, no thresholds at all, writes nothing). Returns the printed text. */
+function runLatency(home, thresholds, weeksCollected) {
+  const latency = require('./latency.js');
+  const { text, breaches } = latency.latencyReport(latency.readSamples(home), thresholds, { weeksCollected });
+  if (breaches !== null) mergeAndWriteBreaches(home, latency.LATENCY_KEYS, breaches);
+  return text;
+}
+
 /** Transcript files of a repo: its own project dir plus its worktrees' (the slug of the path is a prefix). */
 function transcriptFiles(repo) {
   const root = path.join(os.homedir(), '.claude', 'projects');
@@ -775,6 +785,10 @@ if (require.main === module) {
     const data = loadRepo(repoDir);
     const week = opt('--week') || isoWeek(new Date().toISOString());
     console.log(renderVerifyCauses(verifyCauses(data, { week, check: opt('--check') || 'handoff', since: opt('--since') })));
+  } else if (argv.includes('--latency')) {
+    // bw-pjwd.6: action latency alone (no bd store needed).
+    const home = frame.defaultHome();
+    console.log(runLatency(home, alerts.loadThresholds(), new Set(frame.readFrozen(home).map((r) => r.week)).size));
   } else if (argv.includes('--disk')) {
     const disk = require('./disk.js');
     const idx = argv.indexOf('--disk');
@@ -814,6 +828,8 @@ if (require.main === module) {
       console.log(`${path.resolve(repo)} -- flow metrics\n${flow.report(flowData)}`);
       frame.freezeWeek(home, flow.flowFrameRows(flowData), FLOW_FRAME_DEFINITION_VERSION);
     }
+    // not per repo: samples are one stream for this machine (bw-pjwd.6)
+    console.log(runLatency(home, thresholds, weeksCollected));
   }
 }
 
@@ -839,4 +855,5 @@ module.exports = {
   verifyCauses,
   renderVerifyCauses,
   mergeAndWriteBreaches,
+  runLatency,
 };
