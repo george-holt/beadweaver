@@ -652,6 +652,18 @@ labels, `merged_commit`, and which of worktree / local branch / origin branch ex
   `[review]` criteria or a pull-request landing; the grid covers the last two.
 - These env knobs are on `scripts/test-env.js`'s allowlist, since the runner seals the environment.
 
+## Merge path fault injection (bw-jztx.11)
+
+`src/test/integration/mergeFaults.test.ts` injects one fault per case at one step of `gitQueueGit.land` (plus `pushPrBranch` and
+`gitBatchGit.landChain`) in a sealed temp repo with a bare origin: origin vanishing, an unusable `.git/worktrees`, a killed or disk-full
+commit (`pre-commit` hook), a rejected, disk-full or client-killed push (`pre-receive` / `pre-push`), `index.lock` and
+`refs/heads/main.lock` after the push. Every case holds one recovery rule: main (local and origin) unchanged or one complete squash commit,
+no `MERGE_HEAD`/`SQUASH_MSG`, the failure not reported as a land (so nothing is stamped or closed), the error names the step, no `bw-land-*`
+folder or extra worktree left (the case points `TEMP`/`TMP`/`TMPDIR` at its own folder to see that), the bead branch untouched; where origin
+moved but local main did not, a retry is resumable via `findCommitsByMessage`. "Full disk" and "killed git" are simulated by the hook that
+would print that error; a real full disk is never produced. No seam was added to `mergeGit.ts`. Removing the temp-folder cleanup in `land`
+fails 9 of the 12 cases.
+
 ## General-purpose static analysis: measured, not adopted (bw-uvdx, 2026-11-01)
 
 There is no ESLint, knip or hosted analyzer in this repo; `tsc --strict` over `src/` plus the purpose-built lints above
