@@ -98,7 +98,43 @@ function listWebviewFiles(repoRoot) {
   return fs.existsSync(root) ? walk(root).sort() : [];
 }
 
-module.exports = { parseLcov, summarize, formatSummary, listWebviewFiles };
+/**
+ * One canonical spelling per file: `file:///c:/x`, `c:\x` and `C:\x` all name the same file (bw-akht). Drive letter
+ * upper-cased, separators native; anything not drive-lettered (Linux paths) comes back unchanged apart from separators.
+ */
+function normalizeCoveragePath(file) {
+  let p = file.replace(/^file:\/\/\/?(?=[A-Za-z]:)/i, '');
+  if (/^file:\/\//i.test(p)) p = decodeURIComponent(p.replace(/^file:\/\//i, ''));
+  else if (p !== file) p = decodeURIComponent(p);
+  p = p.replace(/^([a-z]):/, (_, d) => `${d.toUpperCase()}:`);
+  return path.normalize(p);
+}
+
+/**
+ * c8's coverage-final.json (istanbul format, keyed by path) -> an istanbul CoverageMap with one entry per file.
+ * c8 --all writes an empty entry per src file alongside the real one; on Windows the two keys differ only by drive
+ * letter case / `file:///` form, so c8's own reporters list each file twice and halve the total (bw-akht). Merging
+ * under a normalised key is what istanbul does for identical keys on Linux.
+ */
+function mergeCoverageJson(json) {
+  const libCoverage = require('istanbul-lib-coverage');
+  const map = libCoverage.createCoverageMap({});
+  for (const data of Object.values(json)) {
+    const file = normalizeCoveragePath(data.path);
+    map.merge({ [file]: { ...data, path: file } });
+  }
+  return map;
+}
+
+/** Writes html + lcov.info (and nothing to the console) for a merged CoverageMap into dir. */
+function writeReports(map, dir) {
+  const libReport = require('istanbul-lib-report');
+  const reports = require('istanbul-reports');
+  const context = libReport.createContext({ dir, coverageMap: map, defaultSummarizer: 'pkg' });
+  for (const name of ['html', 'lcovonly']) reports.create(name).execute(context);
+}
+
+module.exports = { parseLcov, summarize, formatSummary, listWebviewFiles, normalizeCoveragePath, mergeCoverageJson, writeReports };
 
 if (require.main === module) {
   const repoRoot = path.join(__dirname, '..');
@@ -114,6 +150,16 @@ if (require.main === module) {
     const [cmd, ...args] = run;
     const r = spawnSync(cmd === 'node' ? process.execPath : cmd, args, { stdio: 'inherit', shell: cmd !== 'node' && process.platform === 'win32' });
     status = r.status === null ? 1 : r.status;
+  }
+  // --report: c8 wrote only coverage-final.json (.c8rc.json reporter ["json"]); turn it into the merged html and
+  // lcov.info here, so neither lists a Windows file twice. Skipped (with a note) if the suite left no json.
+  if (argv.includes('--report')) {
+    const jsonPath = path.join(path.dirname(lcovPath), 'coverage-final.json');
+    if (fs.existsSync(jsonPath)) {
+      writeReports(mergeCoverageJson(JSON.parse(fs.readFileSync(jsonPath, 'utf8'))), path.dirname(lcovPath));
+    } else {
+      console.error(`coverage-summary: ${jsonPath} not found; no report written`);
+    }
   }
   if (!fs.existsSync(lcovPath)) {
     console.error(`coverage-summary: ${lcovPath} not found; run npm run test:coverage first`);

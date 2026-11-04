@@ -26,14 +26,16 @@ not remove stale compiled files.
 **The coverage total counts every src file; webview is listed apart (bw-jztx.1).** `.c8rc.json` sets `all: true`, so a
 src file no test loads is in `coverage/lcov.info` at 0% instead of dropping out of the denominator. `test:coverage` runs
 the suite through [scripts/coverage-summary.js](../scripts/coverage-summary.js) `--run` (test: `node --test
-scripts/coverage-summary.test.js`), so even a red suite, whose exit code it keeps, gets after c8's own table a summary of the line total, the files at 0% that no test loaded, and a separate
+scripts/coverage-summary.test.js`), so even a red suite, whose exit code it keeps, gets a summary of the line total, the files at 0% that no test loaded, and a separate
 `Not measured (webview, runs in a browser frame): N files` line: `webview/**` runs in a webview's browser frame, never in
 the extension host c8 wraps, so it can never be covered by this run and is kept out of the total rather than counted
-as 0% (the human's choice on bw-jztx.1). CI writes the same summary to the run's summary page. **On Windows, read the
-summary's total, not c8's `All files` row:** c8 `--all` adds an empty record for every src file, loaded or not (its
+as 0% (the human's choice on bw-jztx.1). CI writes the same summary to the run's summary page. **c8 reports nothing itself
+(bw-akht):** `.c8rc.json` has `reporter: ["json"]`, and `coverage-summary.js --report` merges `coverage-final.json`
+under a normalised path and writes `coverage/index.html` and `lcov.info` from it, so the html total, lcov and the
+summary agree and no c8 table is printed. Why: c8 `--all` adds an empty record for every src file, loaded or not (its
 loaded-file index holds `dist/extension.js`, not the sources its sourcemap maps to), and on Windows that copy does not
-merge with the real one (VS Code reports `file:///c:/...`, c8 walks `C:\...`), so c8's table lists each file twice and
-its total halves (48.1% vs 95.26% on 2026-10-27); the summary merges the two copies line by line, as istanbul does on
+merge with the real one (VS Code reports `file:///c:/...`, c8 walks `C:\...`), so c8's own reporters listed each file twice and
+the total halved (48.1% vs 95.26% on 2026-10-27); the summary merges the two copies line by line, as istanbul does on
 Linux. Measured 2026-10-27: 95.27% of lines (34580/36295) before `all: true`, 95.26% (34573/36295) after, 0 src files
 unloaded (all 158 reach the bundle, so the denominator did not move; `all: true` guards a file added later that nothing
 imports), 25 webview files not measured.

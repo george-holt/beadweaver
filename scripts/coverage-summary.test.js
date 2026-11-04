@@ -94,6 +94,46 @@ test('--run prints the summary even when the wrapped test command fails, and exi
   }
 });
 
+function istanbulFile(file, hits) {
+  const statementMap = {};
+  const s = {};
+  hits.forEach((h, i) => {
+    statementMap[i] = { start: { line: i + 1, column: 0 }, end: { line: i + 1, column: 5 } };
+    s[i] = h;
+  });
+  return { path: file, statementMap, s, fnMap: {}, f: {}, branchMap: {}, b: {} };
+}
+
+test('normalizeCoveragePath gives one spelling to file:///c:/, c:\\ and C:\\ forms', () => {
+  const { normalizeCoveragePath } = require('./coverage-summary.js');
+  const want = normalizeCoveragePath('C:\\r\\src\\a.ts');
+  assert.strictEqual(normalizeCoveragePath('c:\\r\\src\\a.ts'), want);
+  assert.strictEqual(normalizeCoveragePath('file:///c:/r/src/a.ts'), want);
+  assert.strictEqual(normalizeCoveragePath('/r/src/a.ts'), path.normalize('/r/src/a.ts'));
+});
+
+test('mergeCoverageJson + writeReports: a file keyed twice by drive-letter case is one lcov record and one html row', () => {
+  const { mergeCoverageJson, writeReports } = require('./coverage-summary.js');
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-covsum-'));
+  try {
+    const map = mergeCoverageJson({
+      'C:\\r\\src\\a.ts': istanbulFile('C:\\r\\src\\a.ts', [0, 0, 0, 0]),
+      'c:\\r\\src\\a.ts': istanbulFile('c:\\r\\src\\a.ts', [3, 0, 1, 0]),
+      'C:\\r\\src\\b.ts': istanbulFile('C:\\r\\src\\b.ts', [0, 0]),
+    });
+    assert.strictEqual(map.files().length, 2);
+    writeReports(map, dir);
+    const lcov = fs.readFileSync(path.join(dir, 'lcov.info'), 'utf8');
+    assert.strictEqual((lcov.match(/^SF:/gm) || []).length, 2);
+    const s = summarize(parseLcov(lcov, path.resolve('C:\\r')), []);
+    assert.deepStrictEqual(s.total, { found: 6, hit: 2, pct: 33.33 });
+    assert.ok(fs.existsSync(path.join(dir, 'index.html')));
+    assert.match(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'), /33\.33%/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('listWebviewFiles lists webview .ts/.tsx sources, repo-relative and sorted, skipping .d.ts', () => {
   const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-covsum-'));
   try {

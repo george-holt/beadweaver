@@ -1,5 +1,5 @@
 {
-  "reporter": ["text", "html", "lcov"],
+  "reporter": ["json"],
   "report-dir": "coverage",
   "src": "src",
   "all": true,
