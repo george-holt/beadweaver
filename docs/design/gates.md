@@ -124,7 +124,80 @@ launch permission rules, kit hook, or prose only); **configured today** (the set
 - **Guard gaps the policy admits.** Another interpreter running git, a git alias, or a command in
   a variable are not caught by the forbidden-actions guard (`kit/POLICY.md:203-241`).
 
-### Points for the reviewer
+## Gate policy: schema and precedence
+
+*(Built by bw-uvke.2 as a pure resolver, `src/gates/policy.ts`. **Nothing reads it yet**: reading
+the layers is bw-uvke.4, and the cockpit, queue and kit consumers are later children. Decisions:
+[D1, precedence](../decisions.md#gate-policy-resolves-bead--local--repo--global--default-with-a-repo-lock-as-a-floor-2026-11-03-bw-uvke-d1)
+and [D2, only a human loosens a gate](../decisions.md#only-a-human-loosens-a-gate-2026-11-03-bw-uvke-d2).)*
+
+### Schema
+
+A settings key `gates` (areas, under `areas`, are G3's). Per gate (`plan`, `launch`, `merge`,
+`afterMerge`) one value:
+
+```jsonc
+{
+  "gates": {
+    "merge": {
+      "entries": [
+        { "type": "human", "mode": "human-before", "when": { "labels": ["kit"] } },
+        { "type": "human", "mode": "sampled", "sample": 5, "when": { "type": "bug" } },
+        { "type": "check", "check": "unit", "mode": "automatic" }
+      ],
+      "lock": { "minimum": "human-before" }   // repo layer only
+    }
+  }
+}
+```
+
+- **type**: `check` (names an entry of the `validations` table in `check`), `human`, `ai-review`,
+  `decision-review`.
+- **mode**, strictest first: `human-before`, `human-after`, `sampled` (needs `sample`, an integer
+  of at least 1: review 1 in N), `automatic`.
+- **when** (all given conditions must hold): `type` (a bead type or a list), `labels` (any),
+  `hasReview` (the bead has `[review]` criteria or not), `areas` (any). No `when` always matches.
+- **lock**: `{minimum: <mode>}`, honoured in the repo layer only; in any other layer it is ignored.
+- **by / at**: on a bead-layer value, the human record that lets it loosen (below).
+
+### Precedence
+
+`resolveGatePolicy(layers {global, repo, local, bead}, beadFacts)` returns, per gate, `mode` (the
+strictest effective mode), `entries`, `lock` and `ignored`. Each entry carries `layer` (where it
+came from), `locked` (the gate has a repo lock) and `loosened` (a local or bead value is looser
+than the value beneath it).
+
+1. **Most specific wins**: bead, then local, then repo, then global, then the built-in default. A
+   layer's entries **replace** the value beneath them as a whole (they are not merged), and only
+   entries whose `when` matches the bead count: a layer with no matching entry is skipped, so a
+   rule for docs leaves every other bead on the layer beneath.
+2. **Default is today's behaviour**: `human-before` at Plan and Merge, an `automatic` check at
+   Launch and After merge. With no layers the result is exactly the table above.
+3. **Strictest among matching**: entries for the same validation (type and `check`) that match
+   together collapse to the strictest mode; entries for different validations all apply.
+4. **Lock is a floor**: if a repo `lock.minimum` exists, any layer whose matching entries include
+   a looser mode is ignored whole, with a reason (`looser than the repo lock`), and resolution
+   continues beneath it. A default looser than the floor is raised to it.
+5. **Only a human loosens at bead level**: a bead value is a loosening when a validation stated
+   beneath it is missing or less strict in it. Without a `by` (non-empty) and an `at` (a parseable
+   date) it is ignored, with a reason (`loosens the gate without a human by/at record`). A
+   tightening needs none. Local and repo values need no record: they are the person's and the
+   team's own files, and the repo layer is trusted only once landed.
+6. **Malformed entries** (unknown type or mode, `sampled` without `sample`) are ignored one by one
+   with a reason; the gate still resolves.
+
+The resolver only checks that a record is *present*; that it was written by a human and not a
+session is the kit guard's job (bw-uvke.8).
+
+### Why
+
+- Loosening is judged against the *accepted* value beneath (after locks and records), not the raw
+  one, so an ignored layer cannot make a later one look like a tightening.
+- Replace rather than merge: a merge could never remove a check, so a person could not say "this
+  part needs only X"; the cost is that dropping a validation is itself a loosening, which is what
+  rule 5 counts.
+
+### Points for the reviewer (of "Today", above)
 
 Places where the sources disagree or where the page makes a judgement call; check these first.
 

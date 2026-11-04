@@ -474,6 +474,17 @@ Each divergence is explained where the divergent thing is defined.
 **Applies to.** `src/settings/projectSettings.ts`, the CLI that shares it (`bw settings show`), the queue, verify and the launcher where they read settings; `.beadweaver/settings.json`.
 **Revisit if.** A second constraint-class setting is wanted at repo level (it would need a review step stronger than a merge), or the landed-tree read proves too slow for the launcher's hot path.
 
+## Gate policy resolves bead > local > repo > global > default, with a repo lock as a floor (2026-11-03, bw-uvke D1)
+
+*Epic bw-uvke; schema and worked precedence in [gates.md](design/gates.md#gate-policy-schema-and-precedence). Builds on the layering above.*
+
+**Rule.** Per gate, the effective entry comes from the most specific layer that declares it: bead, then local, then repo, then global, then the built-in default. A repo-layer lock `{minimum: <mode>}` sets a floor no lower layer can loosen below (a looser value is ignored, with a reason). Strictness order is human-before > human-after > sampled > automatic; among matching rules the strictest mode wins.
+**Why.** The human's choice (2026-11-03) of VS Code-like layering with a team lock: an individual can tune their own checking, and a team can still guarantee that some point is never less than reviewed. Strictness is a total order so "loosen" and "tighten" are decidable, which the lock and D2 both need.
+**Rejected.** Strictest-wins across layers (nobody can opt out of a stricter outer layer, so a person cannot relax a global default for one project); plain most-specific-wins (a team cannot guarantee review, since any local or bead value overrides it).
+**Kind.** contract
+**Applies to.** `src/gates/`, the Gates page, the merge queue, eligibility.
+**Revisit if.** A layer other than repo needs to lock, or the strictness order gains a mode that is not comparable to the four.
+
 ## One-way door
 
 ## Dispatched sessions ask through a permission broker, not refusal alone, across three launch modes (2026-10-07..10, bw-napf, bw-pcvv, bw-qjxw.2, bw-urfw, bw-rdcs.15, bw-dejk, bw-zfkb.1, bw-tcpd, bw-zfkb.2)
@@ -584,6 +595,17 @@ Building Beadweaver with Beadweaver needs the tool to be immune to the work, the
 **Kind.** one-way door
 **Applies to.** scripts/metrics/*, kit/test/corpus/, any bead filed from friction data.
 **Revisit if.** Never for customer repos; for this repo only, if redaction is proven.
+
+## Only a human loosens a gate (2026-11-03, bw-uvke D2)
+
+*Epic bw-uvke; the resolver's side of this is in [gates.md](design/gates.md#gate-policy-schema-and-precedence). The kit guard that enforces the write side is bw-uvke.8.*
+
+**Rule.** Gate overrides and gate approvals are written only through cockpit verbs that record `by` and `at`. A kit guard denies session writes to `gate_override`, `gate_approval` and `review_approval`, and to the global and local settings files. The repo layer takes effect only once it has landed. The resolver ignores, with a reason, any bead-layer value that loosens a gate and carries no human `by`/`at` record; a tightening needs none.
+**Why.** Bead metadata and `~/.beadweaver` are writable by the agent whose work is being checked, so without this an agent could lower the bar on its own work. The resolver cannot tell who wrote a value, only whether it carries the record the cockpit verbs leave, so the record is the trust boundary.
+**Rejected.** Trusting overrides as written (an agent edits its own bead's metadata and merges unreviewed).
+**Kind.** one-way door
+**Applies to.** `src/gates/policy.ts`, kit hooks (bw-uvke.8), bead panel verbs.
+**Revisit if.** Beadweaver can attribute a metadata write to a session versus a person without relying on the record's presence.
 
 ## Outside constraint
 

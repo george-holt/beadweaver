@@ -1,0 +1,230 @@
+/**
+ * Gate policy (bw-uvke.2): the schema of the `gates` setting and a pure resolver that says, per
+ * gate, which entries apply to a bead and which layer each came from.
+ *
+ * Pure: no VS Code, no fs, no clock. Reading the layers (global, repo from the landed tree,
+ * local, bead metadata) is bw-uvke.4's job; this module is handed them.
+ *
+ * Rules (decisions D1 and D2, docs/decisions.md; schema in docs/design/gates.md):
+ * - Per gate the most specific layer with a matching entry wins: bead > local > repo > global >
+ *   built-in default. A layer's entries replace the value beneath it as a whole.
+ * - A repo layer `lock: {minimum}` is a floor: any other layer whose matching entries include a
+ *   mode looser than the floor is ignored, with a reason.
+ * - A bead layer value that loosens (a stricter entry beneath is missing or made looser) counts
+ *   only when it carries a human `by` and `at`; otherwise it is ignored, with a reason. A
+ *   tightening needs none.
+ * - Among matching entries with the same validation (type and check), the strictest mode wins.
+ */
+
+export const GATE_NAMES = ['plan', 'launch', 'merge', 'afterMerge'] as const;
+export type GateName = (typeof GATE_NAMES)[number];
+
+/** Strictest first: the index is the rank. */
+export const MODES = ['human-before', 'human-after', 'sampled', 'automatic'] as const;
+export type GateMode = (typeof MODES)[number];
+
+export const VALIDATION_TYPES = ['check', 'human', 'ai-review', 'decision-review'] as const;
+export type ValidationType = (typeof VALIDATION_TYPES)[number];
+
+/** Layers that can declare gates, least specific first. */
+export const LAYERS = ['global', 'repo', 'local', 'bead'] as const;
+export type GateLayerName = (typeof LAYERS)[number];
+/** Where a resolved value came from: a layer, or the built-in default. */
+export type GateSource = GateLayerName | 'default';
+
+export interface GateWhen {
+  /** Bead type, one or several. */
+  type?: string | string[];
+  /** Matches when the bead has any of these labels. */
+  labels?: string[];
+  /** Matches when the bead does (true) or does not (false) have `[review]` criteria. */
+  hasReview?: boolean;
+  /** Matches when the bead is in any of these areas (areas themselves are resolved by G3). */
+  areas?: string[];
+}
+
+export interface GateEntry {
+  type: ValidationType;
+  mode: GateMode;
+  /** Review 1 in N; required (integer >= 1) when mode is `sampled`. */
+  sample?: number;
+  /** Name of a `validations` table entry; only meaningful for type `check`. */
+  check?: string;
+  when?: GateWhen;
+}
+
+/** One layer's value for one gate. `by`/`at` are the human record the bead layer needs to loosen. */
+export interface GateValue {
+  entries?: GateEntry[];
+  /** Honoured in the repo layer only. */
+  lock?: { minimum: GateMode };
+  by?: string;
+  at?: string;
+}
+
+export type GateSettings = Partial<Record<GateName, GateValue>>;
+export type GateLayers = Partial<Record<GateLayerName, GateSettings>>;
+
+export interface BeadFacts {
+  type?: string;
+  labels?: readonly string[];
+  hasReview?: boolean;
+  areas?: readonly string[];
+}
+
+export interface ResolvedEntry extends GateEntry {
+  /** The layer this entry came from. */
+  layer: GateSource;
+  /** The gate has a repo lock, so no layer can loosen it below the floor. */
+  locked: boolean;
+  /** A layer more specific than repo made this entry looser than the value beneath it. */
+  loosened: boolean;
+}
+
+export interface IgnoredValue {
+  layer: GateLayerName;
+  reason: string;
+}
+
+export interface ResolvedGate {
+  gate: GateName;
+  /** The strictest mode among the effective entries. */
+  mode: GateMode;
+  entries: ResolvedEntry[];
+  lock?: GateMode;
+  ignored: IgnoredValue[];
+}
+
+export type ResolvedGatePolicy = Record<GateName, ResolvedGate>;
+
+/** Lower is stricter. */
+export function strictness(mode: GateMode): number {
+  return MODES.indexOf(mode);
+}
+
+export function stricterMode(a: GateMode, b: GateMode): GateMode {
+  return strictness(a) <= strictness(b) ? a : b;
+}
+
+/** Today's behaviour (docs/design/gates.md "Today"): a human at Plan and Merge, checks elsewhere. */
+export const DEFAULT_GATES: Readonly<Record<GateName, readonly GateEntry[]>> = {
+  plan: [{ type: 'human', mode: 'human-before' }],
+  launch: [{ type: 'check', mode: 'automatic' }],
+  merge: [{ type: 'human', mode: 'human-before' }],
+  afterMerge: [{ type: 'check', mode: 'automatic' }],
+};
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isMode = (v: unknown): v is GateMode => typeof v === 'string' && (MODES as readonly string[]).includes(v);
+const isType = (v: unknown): v is ValidationType => typeof v === 'string' && (VALIDATION_TYPES as readonly string[]).includes(v);
+
+/** Why a raw entry is unusable, or undefined when it is a well-formed GateEntry. */
+export function entryProblem(raw: unknown): string | undefined {
+  if (!isRecord(raw)) { return 'an entry must be an object'; }
+  if (!isType(raw.type)) { return `type must be one of ${VALIDATION_TYPES.join(', ')}`; }
+  if (!isMode(raw.mode)) { return `mode must be one of ${MODES.join(', ')}`; }
+  if (raw.mode === 'sampled' && !(typeof raw.sample === 'number' && Number.isInteger(raw.sample) && raw.sample >= 1)) {
+    return 'sampled needs sample, an integer >= 1';
+  }
+  if (raw.check !== undefined && typeof raw.check !== 'string') { return 'check must be a string'; }
+  if (raw.when !== undefined && !isRecord(raw.when)) { return 'when must be an object'; }
+  return undefined;
+}
+
+function matches(when: GateWhen | undefined, facts: BeadFacts): boolean {
+  if (!when) { return true; }
+  if (when.type !== undefined) {
+    const types = Array.isArray(when.type) ? when.type : [when.type];
+    if (facts.type === undefined || !types.includes(facts.type)) { return false; }
+  }
+  if (when.labels !== undefined && !when.labels.some((l) => facts.labels?.includes(l))) { return false; }
+  if (when.hasReview !== undefined && when.hasReview !== Boolean(facts.hasReview)) { return false; }
+  if (when.areas !== undefined && !when.areas.some((a) => facts.areas?.includes(a))) { return false; }
+  return true;
+}
+
+const keyOf = (e: GateEntry): string => `${e.type}:${e.check ?? ''}`;
+
+/** Keep one entry per validation, the strictest. */
+function dedupe(entries: readonly GateEntry[]): GateEntry[] {
+  const best = new Map<string, GateEntry>();
+  for (const e of entries) {
+    const have = best.get(keyOf(e));
+    if (!have || strictness(e.mode) < strictness(have.mode)) { best.set(keyOf(e), e); }
+  }
+  return [...best.values()];
+}
+
+/** `entries` is looser than `below` when some validation beneath is missing or made less strict. */
+function loosens(entries: readonly GateEntry[], below: readonly GateEntry[]): boolean {
+  return below.some((b) => !entries.some((e) => keyOf(e) === keyOf(b) && strictness(e.mode) <= strictness(b.mode)));
+}
+
+function hasHumanRecord(v: GateValue): boolean {
+  return typeof v.by === 'string' && v.by.trim() !== '' && typeof v.at === 'string' && !Number.isNaN(Date.parse(v.at));
+}
+
+function resolveGate(gate: GateName, layers: GateLayers, facts: BeadFacts): ResolvedGate {
+  const ignored: IgnoredValue[] = [];
+  const rawLock = layers.repo?.[gate]?.lock?.minimum;
+  const lock = isMode(rawLock) ? rawLock : undefined;
+  for (const layer of LAYERS) {
+    if (layer !== 'repo' && layers[layer]?.[gate]?.lock !== undefined) {
+      ignored.push({ layer, reason: `a lock is honoured only in the repo layer, not ${layer}` });
+    }
+  }
+  if (layers.repo?.[gate]?.lock !== undefined && lock === undefined) {
+    ignored.push({ layer: 'repo', reason: `lock.minimum must be one of ${MODES.join(', ')}` });
+  }
+
+  // The default, raised to the floor if a lock is stricter than today's behaviour.
+  let current: { layer: GateSource; entries: GateEntry[] } = {
+    layer: 'default',
+    entries: DEFAULT_GATES[gate].map((e) => ({ ...e, mode: lock ? stricterMode(e.mode, lock) : e.mode })),
+  };
+  let winners: ResolvedEntry[] = current.entries.map((e) => ({ ...e, layer: 'default', locked: lock !== undefined, loosened: false }));
+
+  for (const layer of LAYERS) {
+    const value = layers[layer]?.[gate];
+    if (!value || value.entries === undefined) { continue; }
+    if (!Array.isArray(value.entries)) {
+      ignored.push({ layer, reason: 'entries must be a list' });
+      continue;
+    }
+    const usable: GateEntry[] = [];
+    for (const raw of value.entries as unknown[]) {
+      const problem = entryProblem(raw);
+      if (problem) { ignored.push({ layer, reason: `entry ignored: ${problem}` }); continue; }
+      if (matches((raw as GateEntry).when, facts)) { usable.push(raw as GateEntry); }
+    }
+    if (usable.length === 0) { continue; }
+
+    if (lock !== undefined && usable.some((e) => strictness(e.mode) > strictness(lock))) {
+      ignored.push({ layer, reason: `looser than the repo lock (minimum ${lock})` });
+      continue;
+    }
+    if (layer === 'bead' && loosens(usable, current.entries) && !hasHumanRecord(value)) {
+      ignored.push({ layer, reason: 'loosens the gate without a human by/at record' });
+      continue;
+    }
+    const beneath = current.entries;
+    const beyondRepo = layer === 'local' || layer === 'bead';
+    winners = dedupe(usable).map((e) => ({
+      ...e,
+      layer,
+      locked: lock !== undefined,
+      loosened: beyondRepo && beneath.some((b) => keyOf(b) === keyOf(e) && strictness(b.mode) < strictness(e.mode)),
+    }));
+    current = { layer, entries: winners };
+  }
+
+  const mode = winners.reduce<GateMode>((m, e) => stricterMode(m, e.mode), 'automatic');
+  return { gate, mode, entries: winners, ...(lock !== undefined ? { lock } : {}), ignored };
+}
+
+/** The effective gate policy for one bead; with no layers, today's behaviour. */
+export function resolveGatePolicy(layers: GateLayers, facts: BeadFacts = {}): ResolvedGatePolicy {
+  const out = {} as ResolvedGatePolicy;
+  for (const gate of GATE_NAMES) { out[gate] = resolveGate(gate, layers, facts); }
+  return out;
+}
