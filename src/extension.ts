@@ -31,7 +31,7 @@ import { capacityOutlook, DEFAULT_CAPACITY_RESERVE } from './dispatch/capacityOu
 import { META_DISPATCH_WAIT_REASON, META_SLING } from './dispatch/conventions';
 import { resolveClaudeExecutable } from './dispatch/claudeExecutable';
 import { readToolVersionGap, ToolGapNotifier, ToolVersionGap } from './dispatch/toolVersion';
-import { LocalMainBehind, readLocalMainBehind } from './dispatch/localMainBehind';
+import { describeUpdateMain, LocalMainBehind, readLocalMainBehind, updateMain } from './dispatch/localMainBehind';
 import { BreachesFile, metricsReportCommand, readBreaches, registerMetricsStatus } from './views/metricsStatus';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { Launcher, LaunchResult, StopBeadResult } from './dispatch/launcher';
@@ -781,19 +781,19 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   refreshToolVersion();
   const toolVersionPoll = setInterval(refreshToolVersion, TOOL_VERSION_POLL_MS);
   context.subscriptions.push({ dispose: () => clearInterval(toolVersionPoll) });
-  // Local main behind origin (bw-dkue): the merge queue's fast-forward of the main checkout is best effort, so
-  // a dirty file can leave it stuck; read it on a short poll so the status bar shows it for as long as it holds.
+  // The human's main behind what landed (bw-mjzh.8, design 4.6): the queue never touches the human's main, so it is
+  // read against the integration ref on a short poll -- local refs only, never a fetch -- and shown in the status bar.
   const LOCAL_MAIN_POLL_MS = 30 * 1000;
   let localMainBehind: LocalMainBehind | undefined;
-  const refreshLocalMain = () => {
+  const refreshLocalMain = async (): Promise<void> => {
     const root = beadsFolder()?.uri.fsPath;
-    const next = root ? readLocalMainBehind(root) : undefined;
+    const next = root ? await readLocalMainBehind(runGit, root) : undefined;
     if (JSON.stringify(next) !== JSON.stringify(localMainBehind)) {
       localMainBehind = next;
       source.notify();
     }
   };
-  refreshLocalMain();
+  void refreshLocalMain();
   // The integration ref (bw-mjzh.1, docs/design/main-authority.md 4.2): created at activation, the one fetch of origin
   // main when it is missing. Best effort -- an unreachable origin leaves it for the first read to retry.
   const landedRoot = beadsFolder()?.uri.fsPath;
@@ -802,9 +802,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     void bootstrapLandedRef(runGit, landedRoot)
       .then(() => catchUpLandedRef(runGit, landedRoot))
       .then((c) => output.appendLine(`[landed-ref] catch-up at activation: ${describeCatchUp(c)}`))
+      .then(() => refreshLocalMain())
       .catch((e) => output.appendLine(`[landed-ref] bootstrap or catch-up failed: ${e instanceof Error ? e.message : String(e)}`));
   }
-  const localMainPoll = setInterval(refreshLocalMain, LOCAL_MAIN_POLL_MS);
+  const localMainPoll = setInterval(() => void refreshLocalMain(), LOCAL_MAIN_POLL_MS);
   context.subscriptions.push({ dispose: () => clearInterval(localMainPoll) });
   // Metric breaches (bw-mqwq, epic bw-zttx): `<home>/metrics/breaches.json`, written by `npm run metrics`
   // once a threshold is configured (scripts/metrics/alerts.js). Independent of any bead's session, so it is
@@ -1643,6 +1644,19 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       const c = await runCatchUp();
       const text = c ? describeCatchUp(c) : 'Nothing to do: no workspace folder.';
       void (c && (c.kind === 'refused' || c.kind === 'conflict' || c.kind === 'unreachable') ? vscode.window.showWarningMessage(text) : vscode.window.showInformationMessage(text));
+      await refreshLocalMain();
+    }),
+    // Update main (bw-mjzh.8, design 4.6): fast-forwards the human's main to the integration ref; refused with the dirty paths.
+    vscode.commands.registerCommand('beadweaver.updateMain', async () => {
+      const root = beadsFolder()?.uri.fsPath;
+      if (!root) {
+        void vscode.window.showInformationMessage('Nothing to do: no workspace folder.');
+        return;
+      }
+      const u = await updateMain(runGit, root);
+      const text = describeUpdateMain(u);
+      void (u.kind === 'level' || u.kind === 'updated' ? vscode.window.showInformationMessage(text) : vscode.window.showWarningMessage(text));
+      await refreshLocalMain();
     }),
   );
   const retryCleanup = retryCleanupHandler({

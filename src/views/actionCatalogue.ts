@@ -98,6 +98,8 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'capacityAskHold', command: 'beadweaver.capacityAskHold', withId: false, surfaces: ['sidebar'], states: ['capacity-ask'] },
   // bw-mjzh.3: Sync with origin runs one catch-up of the integration ref (design 4.4); a project-level verb, not a bead's.
   { kind: 'syncWithOrigin', command: 'beadweaver.syncWithOrigin', withId: false, surfaces: [] },
+  // bw-mjzh.8: Update main fast-forwards the human's main to the integration ref (design 4.6); project-level, not a bead's.
+  { kind: 'updateMain', command: 'beadweaver.updateMain', withId: false, surfaces: [] },
 
   // Closed by bw-eazq.3: the panel's own bead-row context menu (webview/context, BEAD_MENU's new `6_manage`
   // group) now offers Close Issue…, Undefer Issue and Delete Bead… on every webview, and New Child Bead… on
@@ -143,6 +145,7 @@ export const PARITY_ALLOW_LIST: readonly ParityAllowance[] = [
   { command: 'beadweaver.capacityAskContinueOne', reason: 'sidebar-only: answers the wait queue\'s capacity ask, a Needs you row that is not a bead and has no panel row; the command palette reaches it regardless' },
   { command: 'beadweaver.capacityAskHold', reason: 'sidebar-only: answers the wait queue\'s capacity ask, a Needs you row that is not a bead and has no panel row; the command palette reaches it regardless' },
   { command: 'beadweaver.syncWithOrigin', reason: 'project-level, not a bead action: it catches the integration ref up with origin, so neither bead surface has a row to offer it on; the command palette reaches it' },
+  { command: 'beadweaver.updateMain', reason: 'project-level, not a bead action: it fast-forwards the human\'s main to the integration ref, so neither bead surface has a row to offer it on; the command palette reaches it' },
   { command: 'beadweaver.dismissRunawayBead', reason: 'sidebar-only: it dismisses a Needs You row (over-spend / no-commit), an alert on top of the in-session state, which the panel menu keys on and has no row for' },
   { command: 'beadweaver.retryCleanup', reason: 'sidebar-only: it only runs early a cleanup the reconciler already retries on its own, from the Done row of a closed bead, so the panel loses no capability without it' },
   { command: 'beadweaver.deleteOriginBranchAnyway', reason: 'sidebar-only: it answers a Needs You cleanup row, a closed bead the Dispatch panel shows no row for; the command palette reaches it regardless' },
