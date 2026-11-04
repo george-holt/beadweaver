@@ -1,0 +1,252 @@
+/**
+ * bw-jztx.12: DOM assertions in a real VS Code window, replacing source-regex tests that only read webview/ as text.
+ *
+ * Run via: npm run demo:webview-checks   (complex scenario, staged; run-extest.js seeds it)
+ *
+ * Opens the Dispatch panel (Graph view) and the Slot Planner on a seeded scenario and asserts what the rendered DOM
+ * is and what the renderer computes for it: elements present, their text, and computed styles. DOM queries, not pixel
+ * comparison (images differ across displays, bw-jkgc). Any failed assertion fails the run (non-zero exit), and the
+ * run also fails if fewer than MIN_PROPERTIES properties were asserted.
+ * Writes a screenshot of each checked view to docs/demos/bw-jztx.12/ (or $BW_DEMO_OUT).
+ */
+import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
+import { VSBrowser, Workbench, WebView, By } from 'vscode-extension-tester';
+import { until } from 'selenium-webdriver';
+
+const OUT = process.env.BW_DEMO_OUT ?? path.resolve(__dirname, '../../docs/demos/bw-jztx.12');
+const SETTLE = 1500;
+const LONG_SETTLE = 4000;
+const MIN_PROPERTIES = 10;
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const driver = () => VSBrowser.instance.driver;
+
+/** Every property asserted, as "view: what", so the run's report says what was looked at. */
+const asserted: string[] = [];
+function check(view: string, what: string, fn: () => void): void {
+  fn(); // throws on a failed assertion, which fails the test
+  asserted.push(`${view}: ${what}`);
+  console.log(`  ok  ${view}: ${what}`);
+}
+
+async function shot(name: string): Promise<void> {
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(OUT, `${name}.png`), Buffer.from(await driver().takeScreenshot(), 'base64'));
+  console.log(`  captured ${name}.png`);
+}
+
+/** Runs `script` in the current frame (the open webview) and returns what it returns. */
+function inFrame<T>(script: string, ...args: unknown[]): Promise<T> {
+  return driver().executeScript<T>(script, ...args);
+}
+
+/** In the frame: what the renderer computes for the first element matching a selector, or null. Colours are resolved by painting a probe. */
+const READ = `
+  const el = document.querySelector(arguments[0]);
+  if (!el) return null;
+  const cs = getComputedStyle(el);
+  const resolve = (prop, value) => { const p = document.createElement('i'); p.style[prop] = value; document.body.appendChild(p); const v = getComputedStyle(p)[prop]; p.remove(); return v; };
+  const r = el.getBoundingClientRect();
+  return {
+    text: (el.textContent || '').trim(),
+    disabled: el.disabled === true,
+    ariaDisabled: el.getAttribute('aria-disabled'),
+    ariaPressed: el.getAttribute('aria-pressed'),
+    color: cs.color, background: cs.backgroundColor, borderTopColor: cs.borderTopColor, fontWeight: cs.fontWeight,
+    position: cs.position, pointerEvents: cs.pointerEvents, animationName: cs.animationName, animationDuration: cs.animationDuration,
+    width: r.width, height: r.height, display: cs.display, visibility: cs.visibility,
+    want: (arguments[1] || []).map((v) => resolve(v[0], v[1])),
+  };`;
+
+interface Read {
+  text: string;
+  disabled: boolean;
+  ariaDisabled: string | null;
+  ariaPressed: string | null;
+  color: string;
+  background: string;
+  borderTopColor: string;
+  fontWeight: string;
+  position: string;
+  pointerEvents: string;
+  animationName: string;
+  animationDuration: string;
+  width: number;
+  height: number;
+  display: string;
+  visibility: string;
+  want: string[];
+}
+
+async function read(selector: string, want: Array<[string, string]> = []): Promise<Read> {
+  const r = await inFrame<Read | null>(READ, selector, want);
+  assert.ok(r, `no element matches ${selector}`);
+  return r;
+}
+
+suite('Webview DOM checks in a real VS Code window (bw-jztx.12)', function () {
+  this.timeout(10 * 60_000);
+  let view: WebView;
+
+  const click = async (xpath: string): Promise<void> => {
+    await (await driver().wait(until.elementLocated(By.xpath(xpath)), 20_000)).click();
+    await sleep(SETTLE);
+  };
+
+  async function openPanel(command: string): Promise<void> {
+    await new Workbench().executeCommand(command);
+    await sleep(LONG_SETTLE);
+    view = new WebView();
+    await view.switchToFrame(20_000);
+  }
+
+  async function closePanel(): Promise<void> {
+    await view.switchBack();
+    await new Workbench().executeCommand('workbench.action.closeActiveEditor');
+    await sleep(500);
+  }
+
+  // A failed check must not strand the next test inside this one's webview.
+  teardown(async function () {
+    try {
+      await closePanel();
+    } catch {
+      /* already closed */
+    }
+  });
+
+  suiteSetup(async function () {
+    this.timeout(90_000);
+    await VSBrowser.instance.waitForWorkbench();
+    await sleep(LONG_SETTLE);
+    await new Workbench().executeCommand('Notifications: Clear All');
+  });
+
+  test('Dispatch panel, Graph view', async function () {
+    await openPanel('Beadweaver: Open Dispatch');
+    await click(".//div[@class='tabs']//button[@role='tab' and normalize-space(text())='Dispatch']");
+    await click(".//div[@class='views']//button[normalize-space(text())='Graph']");
+    await driver().wait(until.elementLocated(By.css('main.graph .card')), 20_000);
+    await sleep(SETTLE);
+    const V = 'Dispatch/Graph';
+
+    // Cards: present, titled, and sized by the variables the page sets from CARD_W and CARD_H (bw-hgdz).
+    const cards = await inFrame<Array<{ title: string; w: number; h: number; cardW: number; cardH: number }>>(`
+      return [...document.querySelectorAll('main.graph .card')].map((c) => {
+        const r = { width: c.offsetWidth, height: c.offsetHeight }; // layout size: a fit-to-window scale transform would distort getBoundingClientRect
+        const s = c.style;
+        return { title: (c.querySelector('.ctitle')?.textContent || '').trim(), w: r.width, h: r.height, cardW: parseFloat(s.getPropertyValue('--card-w')), cardH: parseFloat(s.getPropertyValue('--card-h')) };
+      });`);
+    check(V, 'the graph draws at least one bead card', () => assert.ok(cards.length > 0, 'no .card in main.graph'));
+    check(V, 'every card shows a non-empty title', () => assert.deepStrictEqual(cards.filter((c) => c.title === ''), []));
+    check(V, 'every card is as wide as --card-w (rendered, within 1px)', () => {
+      for (const c of cards) assert.ok(c.cardW > 0 && Math.abs(c.w - c.cardW) <= 1, `card "${c.title}" is ${c.w}px wide, --card-w is ${c.cardW}px`);
+    });
+    check(V, 'every card is as tall as --card-h (rendered, within 1px)', () => {
+      for (const c of cards) assert.ok(c.cardH > 0 && Math.abs(c.h - c.cardH) <= 1, `card "${c.title}" is ${c.h}px tall, --card-h is ${c.cardH}px`);
+    });
+    const needles = await inFrame<number>(`return document.querySelectorAll('[class*="needle" i]').length;`);
+    check(V, 'no needle element is drawn (bw-uvdz)', () => assert.strictEqual(needles, 0));
+
+    // A breathing card carries the motion layer: a non-interactive overlay with the 5s breathe animation (bw-appv).
+    const motion = await inFrame<Read | null>(READ, '.card > .motion');
+    if (motion) {
+      check(V, 'the motion layer overlays its card and ignores the pointer', () => {
+        assert.strictEqual(motion.position, 'absolute');
+        assert.strictEqual(motion.pointerEvents, 'none');
+      });
+      check(V, 'the motion layer runs the 5s breathe animation', () => {
+        assert.strictEqual(motion.animationName, 'breathe');
+        assert.strictEqual(motion.animationDuration, '5s');
+      });
+    }
+
+    // Critical-path toggle (bw-ypkh.5 AC3): looks enabled at rest, in the themed secondary-button colours.
+    const toggle = await read('button.critical-toggle', [['color', 'var(--button-secondary-fg)'], ['backgroundColor', 'var(--button-secondary)'], ['backgroundColor', 'var(--vscode-button-secondaryBackground)']]);
+    check(V, 'the Critical path toggle is visible', () => {
+      assert.notStrictEqual(toggle.display, 'none');
+      assert.strictEqual(toggle.visibility, 'visible');
+      assert.ok(toggle.width > 0 && toggle.height > 0);
+    });
+    check(V, 'the Critical path toggle is not disabled (no disabled attribute, no aria-disabled)', () => {
+      assert.strictEqual(toggle.disabled, false);
+      assert.strictEqual(toggle.ariaDisabled, null);
+    });
+    check(V, 'the Critical path toggle rests unpressed', () => assert.strictEqual(toggle.ariaPressed, 'false'));
+    check(V, 'the Critical path toggle text is the secondary-button foreground', () => assert.strictEqual(toggle.color, toggle.want[0]));
+    check(V, 'the Critical path toggle background is the secondary-button background', () => {
+      assert.strictEqual(toggle.background, toggle.want[1]);
+      assert.strictEqual(toggle.want[1], toggle.want[2], "--button-secondary resolves to the theme's --vscode-button-secondaryBackground");
+    });
+
+    // Pressed carries a non-colour signal too (border + weight), not colour alone.
+    await inFrame(`document.querySelector('button.critical-toggle').click();`);
+    await sleep(500);
+    const pressed = await read('button.critical-toggle');
+    check(V, 'pressing the toggle sets aria-pressed and a heavier weight than at rest', () => {
+      assert.strictEqual(pressed.ariaPressed, 'true');
+      assert.ok(Number(pressed.fontWeight) > Number(toggle.fontWeight), `weight ${pressed.fontWeight} is not heavier than ${toggle.fontWeight}`);
+    });
+    check(V, 'the pressed toggle fills with the border colour (not transparent)', () => {
+      assert.notStrictEqual(pressed.borderTopColor, 'rgba(0, 0, 0, 0)');
+      assert.notStrictEqual(pressed.background, toggle.background);
+    });
+    await inFrame(`document.querySelector('button.critical-toggle').click();`); // back to rest
+    await sleep(300);
+
+    await view.switchBack();
+    await shot('dispatch-graph');
+    await closePanel();
+  });
+
+  test('Slot Planner', async function () {
+    await openPanel('Beadweaver: Open Slot Planner');
+    await driver().wait(until.elementLocated(By.css('section.planner')), 20_000);
+    await sleep(SETTLE);
+    const V = 'Slot Planner';
+
+    const section = await inFrame<{ label: string | null; heading: string; headers: string[]; rows: number; chosen: number; chosenButtons: string[]; free: number } | null>(`
+      const s = document.querySelector('section.planner');
+      if (!s) return null;
+      const rows = [...s.querySelectorAll('table.candidates tbody tr')];
+      const chosen = rows.filter((r) => r.classList.contains('chosen'));
+      return {
+        label: s.getAttribute('aria-label'),
+        heading: (s.querySelector('h2')?.textContent || '').replace(/\\s+/g, ' ').trim(),
+        headers: [...s.querySelectorAll('table.candidates thead th')].map((t) => t.textContent.trim()),
+        rows: rows.length,
+        chosen: chosen.length,
+        chosenButtons: chosen.map((r) => (r.querySelector('td:last-child button')?.textContent || '').trim()),
+        free: s.querySelectorAll('.planner-slots .slot.idle').length,
+      };`);
+    assert.ok(section, 'no section.planner');
+    check(V, 'the planner is a labelled region', () => assert.strictEqual(section.label, 'Slot planner'));
+    check(V, 'the heading says how many slots are free of the cap', () => assert.match(section.heading, /^Slot planner \d+ free of \d+$/));
+    check(V, 'the candidates table has the Bead/Epic/Batch columns', () => assert.deepStrictEqual(section.headers, ['#', 'P', 'Bead', 'Epic', 'Batch']));
+    check(V, 'the table lists at least one candidate', () => assert.ok(section.rows > 0, 'no candidate rows'));
+    check(V, 'every chosen candidate offers Remove, not Add', () => assert.deepStrictEqual(section.chosenButtons.filter((t) => t !== 'Remove'), []));
+
+    const start = await read('section.planner .actions button.primary', [['color', 'var(--vscode-button-foreground)'], ['backgroundColor', 'var(--vscode-button-background)']]);
+    check(V, 'the start button counts the chosen batch', () => assert.strictEqual(start.text, `Start ${section.chosen}`));
+    check(V, 'the start button is painted in the themed primary-button colours', () => {
+      assert.strictEqual(start.color, start.want[0]);
+      assert.strictEqual(start.background, start.want[1]);
+    });
+
+    await view.switchBack();
+    await shot('slot-planner');
+    await closePanel();
+  });
+
+  suiteTeardown(function () {
+    fs.mkdirSync(OUT, { recursive: true });
+    fs.writeFileSync(path.join(OUT, 'checked.txt'), `${asserted.join('\n')}\n`);
+  });
+
+  test(`at least ${MIN_PROPERTIES} DOM properties were asserted`, function () {
+    console.log(`\n  ${asserted.length} DOM properties asserted`);
+    assert.ok(asserted.length >= MIN_PROPERTIES, `only ${asserted.length} properties asserted`);
+  });
+});

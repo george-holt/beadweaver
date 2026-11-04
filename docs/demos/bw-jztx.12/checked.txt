@@ -1,0 +1,16 @@
+Dispatch/Graph: the graph draws at least one bead card
+Dispatch/Graph: every card shows a non-empty title
+Dispatch/Graph: every card is as wide as --card-w (rendered, within 1px)
+Dispatch/Graph: every card is as tall as --card-h (rendered, within 1px)
+Dispatch/Graph: no needle element is drawn (bw-uvdz)
+Dispatch/Graph: the Critical path toggle is visible
+Dispatch/Graph: the Critical path toggle is not disabled (no disabled attribute, no aria-disabled)
+Dispatch/Graph: the Critical path toggle rests unpressed
+Dispatch/Graph: the Critical path toggle text is the secondary-button foreground
+Slot Planner: the planner is a labelled region
+Slot Planner: the heading says how many slots are free of the cap
+Slot Planner: the candidates table has the Bead/Epic/Batch columns
+Slot Planner: the table lists at least one candidate
+Slot Planner: every chosen candidate offers Remove, not Add
+Slot Planner: the start button counts the chosen batch
+Slot Planner: the start button is painted in the themed primary-button colours

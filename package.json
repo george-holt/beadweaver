@@ -1472,6 +1472,7 @@
     "demo:dep-routes": "npm run compile && npm run compile:demo && node scripts/demo/run-dep-routes-demo.js",
     "demo:dependency-views": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:dependency-views --script out/demo/dependency-views-walkthrough.js --capture --stage",
     "demo:dispatch-contrast": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:dispatch-contrast --script out/demo/check-dispatch-contrast.js --settings scripts/demo/code-settings.json --scenario complex",
+    "demo:webview-checks": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:webview-checks --script out/demo/webview-checks.js --settings scripts/demo/code-settings.json --scenario complex --stage",
     "demo:dispatch-layout":"npm run compile && npm run compile:demo && node scripts/demo/run-dispatch-layout-demo.js",
     "demo:terminal-sessions": "npm run compile && npm run compile:tests && node scripts/demo/run-terminal-sessions-demo.js",
     "demo:show-session": "npm run compile && npm run compile:tests && node scripts/demo/run-show-session-demo.js",

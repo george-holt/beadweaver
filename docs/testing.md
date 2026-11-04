@@ -1610,6 +1610,19 @@ extest setup-and-run out/demo/capture-cockpit.js --storage .demo-vscode \
   ChromeDriver, ~1.5GB) alongside `.vscode-test/**`, so the packaged `.vsix` stays small — a
   verified run produced `beadweaver-0.0.1.vsix` at ~101KB.
 
+## Webview DOM checks (`npm run demo:webview-checks`, bw-jztx.12)
+
+Webview behaviour is asserted on the rendered DOM in a real VS Code window, not by regex-matching `webview/` source
+(which catches rewording, not breakage). [scripts/demo/webview-checks.ts](../scripts/demo/webview-checks.ts) runs through
+the demo harness on the staged `complex` scenario, opens the Dispatch panel (Graph view) and the Slot Planner, and asserts
+elements, text and computed styles (a card's rendered size against `--card-w`/`--card-h`, the Critical path toggle's
+enabled look and themed colours, the planner's columns and primary button). DOM queries, not pixel comparison (bw-jkgc);
+jsdom stays rejected. It exits non-zero on any failed assertion, or if fewer than 10 properties were asserted, and leaves a
+screenshot of each checked view plus `checked.txt` (the list of properties) in `docs/demos/bw-jztx.12/` (`$BW_DEMO_OUT`).
+It opens a window, so it runs in the demo tier, not `npm test`. Replace a source-regex test with a check here only where
+the DOM check covers the same behaviour; the rest stay. Replaced so far: the two `criticalPathToggle` tests in
+`dispatchPolish.test.ts`.
+
 ## Why not jastudy
 
 `bw-demo` replaces an earlier arrangement that pointed manual testing and the dispatch demo

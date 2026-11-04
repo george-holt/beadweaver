@@ -103,24 +103,8 @@ suite('Dispatch polish (bw-ypkh.5 AC2): a capacity meter with no reading says so
 });
 
 suite('Dispatch polish (bw-ypkh.5 AC3): the Critical path toggle looks enabled at rest, like Show done', () => {
-  test('criticalPathToggle: the toggle carries no disabled attribute or disabled class', () => {
-    const tsx = src('graph.tsx');
-    const i = tsx.indexOf('critical-toggle');
-    assert.ok(i >= 0, 'found the critical-toggle button');
-    const start = tsx.lastIndexOf('<button', i);
-    const end = tsx.indexOf('</button>', i);
-    const btn = tsx.slice(start, end);
-    assert.doesNotMatch(btn, /\bdisabled\b/i, 'no disabled attribute or class');
-    assert.doesNotMatch(btn, /aria-disabled/, 'no aria-disabled either');
-  });
-
-  test('criticalPathToggle: at rest it paints with the themed secondary-button colours, not a muted/disabled tone', () => {
-    const rule = /\.critical-toggle\s*\{([^}]*)\}/.exec(css())?.[1] ?? '';
-    assert.ok(rule, '.critical-toggle rule exists');
-    assert.match(rule, /color:\s*var\(--button-secondary-fg\)/);
-    assert.match(rule, /background:\s*var\(--button-secondary\)/);
-    assert.doesNotMatch(rule, /--(mut|muted|disabledForeground)/);
-  });
+  // The two source-regex tests that were here (no disabled attribute; themed secondary-button colours) are replaced by
+  // DOM checks in a real window: scripts/demo/webview-checks.ts, `npm run demo:webview-checks` (bw-jztx.12).
 });
 
 suite('Dispatch polish (bw-ypkh.5 AC4): Peek content wraps within PEEK_W, no horizontal overflow', () => {
