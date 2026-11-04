@@ -42,6 +42,14 @@
   stroke-width: 1.8px;
 }
 
+/* An implied line (bw-ubdh), shown only while a selection has one of its ends: round dots, not the dashes the Other
+   box and folded runs use, so the shape (not only the colour) says "another path already implies this". */
+.dep-edge.implied {
+  stroke-dasharray: 0.1px 5px;
+  stroke-linecap: round;
+  stroke-width: 2.2px;
+}
+
 .dep-arrow.lit,
 .dep-junction.lit {
   fill: var(--fg);

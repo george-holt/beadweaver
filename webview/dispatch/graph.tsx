@@ -5,6 +5,7 @@ import type { Camera, GraphDirection, Lane, LaneCard, LanesView, PlacedTile } fr
 import type { BeadColumn, EpicRow, GraphScope } from '../../src/views/dispatchPanelModel';
 import type { Box, GraphViewLayout, LayoutEdge } from '../../src/views/dependencyLayout';
 import { type FoldedChain, foldChains } from '../../src/views/chainFold';
+import { impliedAt } from '../../src/views/transitiveReduction';
 import { type Spotlight, type Target, edgeLit, laneLit, lit } from '../../src/views/dispatchSpotlight';
 import { type PeekEvent, cardKeyAction, isInput, nextPeek, peekOnScreen, peekPlacement } from '../../src/views/dispatchPeek';
 import { type FailureMap, NO_FAILURE, NO_PENDING, type PendingEntry, type PendingMap } from '../../src/views/pendingSling';
@@ -803,6 +804,17 @@ function Canvas({
                     critical={(from, to) => showCritical && criticalEdges.has(`${from}>${to}`)}
                     revealed={(from, to) => hovered === from || hovered === to || direct(from, to)}
                     labelOf={(id) => `${chainAt.has(id) ? `${chainAt.get(id)!.steps} steps` : shortId(id)} · ${laneTitle.get(targets.get(id)?.laneId ?? '') ?? ''}`}
+                  />
+                  {/* Implied lines (bw-ubdh): hidden at rest, drawn dotted while the selected bead is an end of one. */}
+                  <DepBeadEdges
+                    implied
+                    edges={impliedAt(selected, routed.implied)}
+                    groupBoxes={routed.groups}
+                    groupOf={(id) => targets.get(id)?.laneId}
+                    dim={() => false}
+                    lit={direct}
+                    revealed={() => true}
+                    labelOf={shortId}
                   />
                 </svg>
                 {routed.nodes.map((node) => {

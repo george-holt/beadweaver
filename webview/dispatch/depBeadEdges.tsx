@@ -95,6 +95,7 @@ export function DepBeadEdges({
   routes = [],
   lit = () => false,
   critical = () => false,
+  implied = false,
 }: {
   edges: readonly DepBeadEdgeData[];
   groupBoxes: readonly Box[];
@@ -106,6 +107,8 @@ export function DepBeadEdges({
   lit?: (from: string, to: string) => boolean;
   /** On the critical path while the Graph view shows it (bw-pter); a shared piece is when any edge using it is. */
   critical?: (from: string, to: string) => boolean;
+  /** These lines are implied by another path (bw-ubdh): drawn dotted, whole, only while a selection has one of their ends. */
+  implied?: boolean;
 }) {
   // An epic whose beads fall in several dependency groups has a box in each band (bw-tzap.4): the one an end of a
   // line belongs to is the one holding that end.
@@ -142,9 +145,9 @@ export function DepBeadEdges({
     }
     const key = `${e.from}>${e.to}`;
     const cross = groupOf(e.from) !== groupOf(e.to);
-    const cls = ['dep-edge', cross ? 'cross' : '', dim(e.from, e.to) ? 'dim' : '', lit(e.from, e.to) ? 'lit' : '', critical(e.from, e.to) ? 'critical' : ''].filter(Boolean).join(' ');
+    const cls = ['dep-edge', cross ? 'cross' : '', dim(e.from, e.to) ? 'dim' : '', lit(e.from, e.to) ? 'lit' : '', critical(e.from, e.to) ? 'critical' : '', implied ? 'implied' : ''].filter(Boolean).join(' ');
     const [fromBox, toBox] = [boxFor(groupOf(e.from), e.points[0]), boxFor(groupOf(e.to), e.points[e.points.length - 1])];
-    if (!(cross && fromBox && toBox) || showsFullPath(cross, revealed(e.from, e.to))) {
+    if (implied || !(cross && fromBox && toBox) || showsFullPath(cross, revealed(e.from, e.to))) {
       return [{ kind: 'full', key, cls, points: e.points }];
     }
     const { fromStub, toStub } = edgeStubs(e.points, fromBox, toBox);

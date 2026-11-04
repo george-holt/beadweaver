@@ -309,6 +309,25 @@ scroll clamped to the top, and elk ran again. So:
 Measured through `probeView` (`depGraphRefresh.test.ts`): layout counters, the placeholder count after a first
 layout, and the anchor's offset.
 
+## 8.2 Implied lines are hidden until an end is selected (bw-ubdh)
+
+Rule. In the Graph view a line A->C is *implied* when some other path A->...->C exists in the same edge set
+(`splitImplied`, `src/views/transitiveReduction.ts`). With nothing selected it is not drawn. Selecting A or C draws
+each implied line that has that bead as an end, lit like a direct line and dotted (round dots, unlike the dashes of the
+Other box and folded runs, so the shape says "implied", not only the colour); clearing the selection hides it.
+
+Why. On bw-mysd, mysd.2->mysd.7 is implied by mysd.2->mysd.4->mysd.7 and was the only line skipping a column; hiding
+implied lines tidies every epic. The reader loses nothing: C waiting on A is already visible through the path.
+
+- **Nothing moves.** Columns and routes are computed once from the reduced set (`layoutGraphView`); each implied line
+  is routed on its own over the finished cards, so revealing one moves no card and reroutes no other line.
+- **Counts are untouched.** A card's "Blocked by N" and the bead panel's blocker list still count every blocker; only
+  the drawing is reduced.
+- **Never hides a direct line.** An edge with no other path is always kept. Edges are judged in order of their ends,
+  each against the edges still kept, so the result does not depend on input order and a cycle (x<->y) keeps one of its
+  two lines, never cutting a bead off from what it reaches. Cross-epic edges are judged like any other: the set is the
+  whole graph's, and an implied cross-epic line is drawn whole, not as stubs, while revealed.
+
 ## 9. What it would replace, and next steps
 
 Options A and B replace parts of [dispatch-views.md, "The graph canvas"](dispatch-views.md#the-graph-canvas-rev-4-bw-vczt4):

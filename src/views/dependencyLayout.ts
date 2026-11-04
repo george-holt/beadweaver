@@ -11,6 +11,7 @@
  */
 import ELK from 'elkjs/lib/elk.bundled.js';
 import { DepRoutes, RouterGraph, routeDependencies } from './depRouter';
+import { splitImplied } from './transitiveReduction';
 import { CARD_H, CARD_W, EPIC_NODE_H, EPIC_NODE_W, EPIC_TITLE_LINE_H, GRAPH_SCALE, GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y } from './dispatchGraphModel';
 
 export interface Pt {
@@ -374,13 +375,23 @@ export function routeCrossEdges(nodes: readonly Box[], edges: readonly LayoutEdg
 export interface GraphViewLayout<E extends LayoutEdge> extends BeadLayout<E> {
   routes: EpicRoutes[];
   cross: CrossRoutes;
+  /** The lines the layout left out because another path already implies them (bw-ubdh), each routed alone; drawn only while a selection has one of their ends. */
+  implied: (E & { points: Pt[] })[];
 }
 
 export async function layoutGraphView<E extends LayoutEdge>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[]): Promise<GraphViewLayout<E>> {
-  const l = await layoutEpicParts(groups, beads, edges);
+  // Columns, routes and every other line come from the reduced set alone (bw-ubdh), so showing an implied line
+  // later moves nothing: each is routed on its own over the finished cards.
+  const { kept, implied } = splitImplied(edges);
+  const l = await layoutEpicParts(groups, beads, kept);
   const epicOf = new Map(beads.map((b) => [b.id, b.epic]));
   const groupOf = (id: string): string | undefined => epicOf.get(id);
   const cross = routeCrossEdges(l.nodes, l.edges, groupOf);
+  const impliedRoutes = routeCrossEdges(l.nodes, implied, (id) => id);
+  const impliedLines = implied.flatMap((e, i) => {
+    const points = impliedRoutes.points.get(i);
+    return points ? [{ ...e, points }] : [];
+  });
   return {
     ...l,
     edges: l.edges.map((e, i) => {
@@ -389,6 +400,7 @@ export async function layoutGraphView<E extends LayoutEdge>(groups: readonly Lay
     }),
     routes: routeEpicEdges(l.nodes, l.edges, groupOf),
     cross,
+    implied: impliedLines,
   };
 }
 

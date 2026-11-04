@@ -1490,6 +1490,7 @@
     "demo:capture-main-behind": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-main-behind --script out/demo/capture-main-behind.js --capture --out docs/demos/bw-mjzh.8",
     "demo:capture-bw-dkue": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-dkue --script out/demo/capture-bw-dkue.js --capture --out docs/demos/bw-dkue",
     "demo:capture-bw-hnwp": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-hnwp --script out/demo/capture-bw-hnwp.js --capture --scenario complex --stage",
+    "demo:capture-bw-ubdh": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-ubdh --script out/demo/capture-bw-ubdh.js --capture --scenario complex --stage",
     "demo:capture-bw-byxb": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-byxb --script out/demo/capture-bw-byxb.js --capture --scenario complex --stage",
     "demo:sidebar-parity": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:sidebar-parity --script out/demo/sidebarParityMenus.js --capture --scenario complex --stage --out docs/demos/bw-cmmw",
     "demo:metrics": "npm run compile && npm run compile:demo && node scripts/demo/run-metrics-demo.js",

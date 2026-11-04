@@ -2,6 +2,7 @@ import * as assert from 'assert';
 import { GraphFixture, buildGraphFixtures } from '../../fixtures/edges/fixtures';
 import { Box, LayoutEdge, Pt, layoutGraphView } from '../../../views/dependencyLayout';
 import { GraphLayoutInputs } from '../../../views/dispatchGraphModel';
+import { splitImplied } from '../../../views/transitiveReduction';
 
 /**
  * Metamorphic tests for the Graph view's layout (bw-jztx.14, building on bw-trds's steady geometry): there is no one
@@ -146,12 +147,21 @@ suite('layout stability: changes that should not matter do not move cards or rer
     test(`${f.name}: an edge added inside one epic leaves every other epic's cards and in-epic lines as they were`, async () => {
       const before = snapshot(await baseOf(f), f.inputs);
       const epicOf = epicOfBead(f.inputs);
-      // The first epic with two beads that no line joins either way, so the new edge closes no cycle.
+      // The first epic with two beads that no line joins either way, so the new edge closes no cycle and is not
+      // implied by a longer path (bw-ubdh: an implied line is left out of the layout, so it would add nothing).
       let pick: { from: string; to: string; epic: string } | undefined;
       for (const g of f.inputs.groups) {
         const own = f.inputs.beads.filter((b) => b.epic === g.id);
         for (const a of own) {
-          const b = own.find((x) => x.id !== a.id && !reaches(f.inputs.edges, x.id, a.id) && !f.inputs.edges.some((e) => e.from === a.id && e.to === x.id));
+          const impliedNow = splitImplied(f.inputs.edges).implied.length;
+          const b = own.find(
+            (x) =>
+              x.id !== a.id &&
+              !reaches(f.inputs.edges, x.id, a.id) &&
+              !reaches(f.inputs.edges, a.id, x.id) &&
+              // ...and hides no line that was drawn: the new edge must not make an existing one implied either.
+              splitImplied([...f.inputs.edges, { from: a.id, to: x.id }]).implied.length === impliedNow,
+          );
           if (b) {
             pick = { from: a.id, to: b.id, epic: g.id };
             break;
