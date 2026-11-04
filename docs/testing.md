@@ -633,6 +633,25 @@ The technique earned its place in bw-yyqq: 1,984 combinations in 7 ms, where a S
   store, bd 1.3.1 ignores `-C <sandbox>` and reads the live store, so every guard sees "no such bead" and allows; `test-close-guard.js` then reports
   9/21 scenarios passing. Run them from a temp directory (`cd $TEMP && node <repo>/kit/test/...`) when working in a bead worktree.
 
+### Model-based merge histories (bw-jztx.10)
+
+The grid above checks single steps; [mergeSequences.test.ts](../src/test/integration/mergeSequences.test.ts) checks *histories*. A seeded
+generator builds sequences over `commit`, `commitShared`, `dirty`/`clean`, `push`, `mainClean`/`mainConflict`, `queue`/`unqueue`,
+`merge`, `crashClose`/`crashStamp` (a pass whose `bd close` or `merged_commit` write fails once, a fresh `MergeQueue` on the next pass) and
+`cleanup`. Each runs against real git in a sealed temp repo, and after **every** step the repo and bead are compared with the pure reference
+model in [mergeModel.ts](../src/test/integration/mergeModel.ts): main's files and commit count (a bead lands once), origin, status,
+labels, `merged_commit`, and which of worktree / local branch / origin branch exist.
+
+- **Size:** 2 fixed seeds + 4 generated sequences of 8 steps + 4 named regression histories, about 1.5-3 min (it is the long pole of
+  `test:integration`). `BW_MERGE_SEQ_SEEDS='1,2,...'` and `BW_MERGE_SEQ_N=<count>` size a longer, machine-time run.
+- **A failure is shrunk** (chunk removal until no single step can go) and printed with the shortest history: replay it with
+  `BW_MERGE_SEQ_REPLAY='commitShared,mainConflict,queue,merge'`. Keep a fixed one as a named entry in `REGRESSIONS`.
+- **Proving the harness bites:** `BW_MERGE_SEQ_FAULT=conflictMerges|dirtyCleans|closeKeepsQueued` makes the *model* wrong on purpose; the run must fail
+  and shrink. Shrinking runs real git per candidate, so a failing run costs minutes.
+- **The model is a three-way merge of (base, main, branch) file maps.** It does not model a rebase that succeeds, a diverged origin branch,
+  `[review]` criteria or a pull-request landing; the grid covers the last two.
+- These env knobs are on `scripts/test-env.js`'s allowlist, since the runner seals the environment.
+
 ## General-purpose static analysis: measured, not adopted (bw-uvdx, 2026-11-01)
 
 There is no ESLint, knip or hosted analyzer in this repo; `tsc --strict` over `src/` plus the purpose-built lints above

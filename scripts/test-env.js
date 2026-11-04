@@ -40,6 +40,8 @@ const ALLOW = [
   'BW_RUN_LOG_FILE',
   // bw-bdhg: where c8 (`npm run test:coverage`) collects V8 coverage; without it the extension host writes none.
   'NODE_V8_COVERAGE',
+  // bw-jztx.10: size, seeds, replay and a deliberately wrong model rule for src/test/integration/mergeSequences.test.ts.
+  'BW_MERGE_SEQ_SEEDS', 'BW_MERGE_SEQ_N', 'BW_MERGE_SEQ_REPLAY', 'BW_MERGE_SEQ_FAULT',
 ];
 const DENY = /^(CLAUDE_|BD_|BEADS_|ELECTRON_RUN_AS_NODE$)/i;
 const LEAK_HOOK = path.join(__dirname, 'leak-hook.js');
