@@ -255,7 +255,17 @@ export function commonExcludePath(repoRoot: string, env?: NodeJS.ProcessEnv): st
   return path.join(common, 'info', 'exclude');
 }
 
-/** Adds `.beads/` to the common `.git/info/exclude` unless a line already says so. Returns whether it wrote. */
+/**
+ * What Stealth keeps out of the working tree: the bead store, and `test-results/`, the run log the merge queue appends to in
+ * the checkout (`test-results/runs.jsonl`, bw-unfy.1). Without the second, the first Merge leaves an untracked folder of ours
+ * in the developer's `git status` (found by the bw-dfsv.8 demo).
+ */
+export const STEALTH_EXCLUDES: readonly { line: string; alternatives: readonly string[] }[] = [
+  { line: '.beads/', alternatives: ['.beads/', '.beads'] },
+  { line: 'test-results/', alternatives: ['test-results/', 'test-results'] },
+];
+
+/** Adds each of {@link STEALTH_EXCLUDES} to the common `.git/info/exclude` unless a line already says so. Returns whether it wrote. */
 export function excludeBeads(repoRoot: string, env?: NodeJS.ProcessEnv): boolean {
   const file = commonExcludePath(repoRoot, env);
   let current = '';
@@ -264,11 +274,13 @@ export function excludeBeads(repoRoot: string, env?: NodeJS.ProcessEnv): boolean
   } catch {
     // no exclude file yet
   }
-  if (current.split(/\r?\n/).some((l) => l.trim() === '.beads/' || l.trim() === '.beads')) {
+  const present = current.split(/\r?\n/).map((l) => l.trim());
+  const missing = STEALTH_EXCLUDES.filter((e) => !e.alternatives.some((a) => present.includes(a))).map((e) => e.line);
+  if (missing.length === 0) {
     return false;
   }
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${current}${current === '' || current.endsWith('\n') ? '' : '\n'}# Beadweaver (Stealth): keep the bead store out of the project\n.beads/\n`);
+  fs.writeFileSync(file, `${current}${current === '' || current.endsWith('\n') ? '' : '\n'}# Beadweaver (Stealth): keep the bead store and its run log out of the project\n${missing.join('\n')}\n`);
   return true;
 }
 

@@ -55,7 +55,8 @@ function plan(args, env, cwd) {
   if (resume) {
     id = cwd.split(/[\\/]/).filter(Boolean).pop(); // run in the bead's worktree (.beads/worktrees/<id>), so its name is the bead id
   } else {
-    id = /^\/bw-dispatch\s+(\S+)/.exec(prompt)?.[1];
+    // `/bw-dispatch <id>`, or the plugin's own `/beadweaver-kit:bw-dispatch[-stealth] <id>` in a Stealth repo (bw-dfsv.3, .8)
+    id = /^\/(?:[\w-]+:)?bw-dispatch(?:-stealth)?\s+(\S+)/.exec(prompt)?.[1];
     if (!id) throw new Error(`fake claude: cannot tell which bead from: ${prompt}`);
   }
   const session = flag('--session-id') ?? flag('--resume');

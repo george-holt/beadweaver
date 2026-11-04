@@ -83,6 +83,11 @@ suite('stealth init (bw-dfsv.1)', function () {
     }
     const exclude = fs.readFileSync(commonExcludePath(repo, env), 'utf8').split(/\r?\n/).map((l) => l.trim());
     assert.ok(exclude.includes('.beads/'), '.beads/ is listed in .git/info/exclude');
+    assert.ok(exclude.includes('test-results/'), "test-results/, the merge queue's run log, is listed too (bw-dfsv.8)");
+    fs.mkdirSync(path.join(repo, 'test-results'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'test-results', 'runs.jsonl'), '{}\n');
+    assert.strictEqual(git('status', '--porcelain'), '', 'a test-results/ run log leaves git status empty');
+    fs.rmSync(path.join(repo, 'test-results'), { recursive: true, force: true });
     assert.strictEqual(beadsTracked(repo, env), false);
   });
 

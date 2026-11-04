@@ -196,7 +196,7 @@ function main(argv) {
   // Nothing staged: the file already says this (a resume that only finished a paused rebase, keeping this bead's own
   // side, bw-eptd.8). The branch already carries the work, so there is nothing to commit, only the handoff to write.
   if (spawnSync('git', ['diff', '--cached', '--quiet'], { cwd: wt }).status !== 0) {
-    git(wt, '-c', 'user.name=Scripted session', '-c', 'user.email=scripted@example.invalid', 'commit', '-q', '-m', `Scripted session output for ${id}`);
+    git(wt, '-c', 'user.name=Scripted session', '-c', 'user.email=scripted@example.invalid', 'commit', '-q', '-m', process.env.BW_FAKE_COMMIT_MESSAGE || `Scripted session output for ${id}`);
   }
   writeHandoff(id, {
     outcome: 'done',

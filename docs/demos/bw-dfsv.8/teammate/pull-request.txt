@@ -1,0 +1,11 @@
+title: Add a greeting
+branch: add-a-greeting -> main
+url: https://github.com/acme/team-app/pull/1
+state: MERGED
+
+Scripted session committed greeting.py.
+
+## Acceptance criteria
+
+- [x] greet("Ada") returns "Hello, Ada!": scripted demo session (no real evidence)
+

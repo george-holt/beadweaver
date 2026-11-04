@@ -56,7 +56,9 @@ export async function run(): Promise<void> {
   // snapshot-reads prompt, or any other): clear whatever activation already showed, then refuse loudly if one is
   // still up, before the suite below takes its first frame or screenshot.
   const port = Number(process.env.BW_DEMO_DEBUG_PORT ?? '0');
-  if (port) {
+  // BW_DEMO_STARTUP_TOAST_OK (the Stealth demo, bw-dfsv.8): a repo with no recorded choice is Shared until the demo chooses
+  // Stealth, so the missing-/bw-dispatch warning is genuinely up at start; the demo clears notifications before each capture.
+  if (port && process.env.BW_DEMO_STARTUP_TOAST_OK !== '1') {
     await vscode.commands.executeCommand('notifications.clearAll');
     await sleep(500);
     assertNoNotifications(await currentNotifications(port));

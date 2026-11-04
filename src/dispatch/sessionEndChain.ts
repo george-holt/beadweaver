@@ -230,7 +230,8 @@ export class SessionEndChain {
         if (!backend || !root) {
           return;
         }
-        const workspaces = gitBeadWorkspaces(root);
+        // Stealth (bw-dfsv.5, found by the bw-dfsv.8 demo): the session-end push must be told, or bead/<id> reaches the team's origin.
+        const workspaces = gitBeadWorkspaces(root, undefined, () => this.deps.stealth?.() === true);
         const recordExit = async (i: string, exit: SessionExit | undefined) => {
           const code = exit?.code === undefined ? undefined : String(exit.code);
           for (const [key, value] of [[META_EXIT_CODE, code], [META_SESSION_LOG, exit?.log]] as const) {

@@ -241,7 +241,8 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + SessionEn
    * The wiring extension.ts has: a SessionRegistry over a FakeTerminalWindow (nothing a terminal is sent runs), its
    * `message`/`open` as the chain's retry ports (bw-eptd.4), and a Launcher that opens hidden terminals.
    */
-  function terminalRig(settings: Record<string, unknown> = {}, chainBackend: BdBackend = backend) {
+  const chainWarnings: string[] = [];
+function terminalRig(settings: Record<string, unknown> = {}, chainBackend: BdBackend = backend, stealth = false) {
     const window = new FakeTerminalWindow();
     const registry = new SessionRegistry(window, () => undefined);
     const endedIds: string[] = [];
@@ -255,9 +256,10 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + SessionEn
       message: (bid, text) => registry.message(bid, text),
       openTerminal: (bid, command, cwd) => registry.open(bid, command, cwd),
       events,
-      notify: { info: () => undefined, warning: () => undefined, error: (m) => chainErrors.push(m) },
+      notify: { info: () => undefined, warning: (m) => chainWarnings.push(m), error: (m) => chainErrors.push(m) },
       requestRefresh: () => undefined,
       log: () => undefined,
+      ...(stealth ? { stealth: () => true } : {}),
     });
     registry.onSessionEnded((bid, exit, reason) => {
       endedIds.push(bid);
@@ -301,6 +303,23 @@ suite('The session-end chain (bw-auda.3): Launcher + SessionRegistry + SessionEn
     await handOff(rig, id);
     // 60000, not 30000: verify also fetches origin (bw-vwgq.1), adding real git round trips to every check.
     await waitUntilIssue(backend, id, (i) => settled(i, LABEL_NEEDS_MERGE), 60000, 'reach dispatch-needs-merge');
+  });
+
+  test('a session ending pushes bead/<id> to origin in Shared and, in Stealth, pushes nothing (bw-dfsv.5, found by the bw-dfsv.8 demo)', async () => {
+    const remoteRefs = (): string => git(main, 'ls-remote', 'origin');
+    const shared = await makeBead('shared push');
+    const sharedRig = terminalRig();
+    assert.strictEqual((await sharedRig.launcher.launch(shared)).launched, true);
+    runSession(shared, String((await backend.show(shared)).metadata?.git_worktree_path));
+    await handOff(sharedRig, shared);
+    assert.match(remoteRefs(), new RegExp(`refs/heads/bead/${shared}$`, 'm'), `control: Shared pushes the bead branch at session end (warnings: ${chainWarnings.join(' | ')}; refs: ${remoteRefs()})`);
+
+    const stealth = await makeBead('stealth no push');
+    const stealthRig = terminalRig({}, backend, true);
+    assert.strictEqual((await stealthRig.launcher.launch(stealth)).launched, true);
+    runSession(stealth, String((await backend.show(stealth)).metadata?.git_worktree_path));
+    await handOff(stealthRig, stealth);
+    assert.doesNotMatch(remoteRefs(), new RegExp(`refs/heads/bead/${stealth}$`, 'm'), 'Stealth: the bead branch never reaches origin');
   });
 
   test('a session that asks a question waits on you; once the human talks to it, its fresh handoff is verified to dispatch-needs-merge (bw-eptd.7)', async () => {

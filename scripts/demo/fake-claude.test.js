@@ -11,6 +11,11 @@ test('a launch: the bead id from the prompt, the session id it was given, and it
   assert.deepStrictEqual(p.argv, ['demo-a', '--session-id', UUID, '--linger', '40']);
 });
 
+test('a Stealth launch runs the plugin\'s own command: /beadweaver-kit:bw-dispatch-stealth <id> (bw-dfsv.8)', () => {
+  assert.deepStrictEqual(plan(['-p', '--session-id', UUID, '/beadweaver-kit:bw-dispatch-stealth team-app-x7k'], {}, '/x').argv, ['team-app-x7k', '--session-id', UUID]);
+  assert.strictEqual(plan(['-p', '/beadweaver-kit:bw-dispatch demo-a'], {}, '/x').argv[0], 'demo-a');
+});
+
 test('a launch of a bead named in BW_FAKE_NOHANDOFF_LAUNCH or _ALWAYS ends without a handoff', () => {
   assert.ok(plan(['-p', '/bw-dispatch demo-a'], { BW_FAKE_NOHANDOFF_LAUNCH: 'demo-a' }, '/x').argv.includes('--no-handoff'));
   assert.ok(plan(['-p', '/bw-dispatch demo-a'], { BW_FAKE_NOHANDOFF_ALWAYS: 'demo-z,demo-a' }, '/x').argv.includes('--no-handoff'));
