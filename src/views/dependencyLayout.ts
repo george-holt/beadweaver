@@ -432,6 +432,12 @@ interface RowAxisLayout extends ClusterLayout {
   colX: Map<number, number>;
 }
 
+/** The edges in the order of their ends, not of the caller's list: ELK follows model order (considerModelOrder), so
+ * handing it the list as given let a reordered dependency list swap two cards (bw-jztx.14). */
+function byEnds<E extends LayoutEdge>(edges: readonly { edge: E; index: number }[]): { edge: E; index: number }[] {
+  return [...edges].sort((a, b) => (a.edge.from < b.edge.from ? -1 : a.edge.from > b.edge.from ? 1 : a.edge.to < b.edge.to ? -1 : a.edge.to > b.edge.to ? 1 : 0));
+}
+
 /** The beads on one row's dependency axis, laid out by ELK, each pinned to its column. */
 async function layoutRowAxis<E extends LayoutEdge>(
   axis: readonly LayoutBead[],
@@ -456,7 +462,7 @@ async function layoutRowAxis<E extends LayoutEdge>(
         'elk.separateConnectedComponents': 'false',
       },
       children: axis.map((b) => ({ id: b.id, width: BEAD_NODE_W, height: BEAD_NODE_H, layoutOptions: { 'elk.partitioning.partition': String(column.get(b.id) ?? 0) } })),
-      edges: edges.map(({ edge, index }) => ({ id: String(index), sources: [edge.from], targets: [edge.to] })),
+      edges: byEnds(edges).map(({ edge, index }) => ({ id: String(index), sources: [edge.from], targets: [edge.to] })),
     });
     [width, height] = [Math.round(g.width!), Math.round(g.height!)];
     for (const c of g.children ?? []) nodes.push({ id: c.id, x: Math.round(c.x!), y: Math.round(c.y!), w: BEAD_NODE_W, h: BEAD_NODE_H });
@@ -514,7 +520,7 @@ async function layoutLoneGroup<E extends LayoutEdge>(grp: LayoutGroup, list: rea
       ...GROUP_OPTIONS,
     },
     children: beadNodes(list),
-    edges: edges.map(({ edge, index }) => ({ id: String(index), sources: [edge.from], targets: [edge.to] })),
+    edges: byEnds(edges).map(({ edge, index }) => ({ id: String(index), sources: [edge.from], targets: [edge.to] })),
   });
   const p = CLUSTER_PAD;
   // The group is ELK's root graph here, which a minimum node size does not reach: widen the box to its header
