@@ -32,6 +32,8 @@ const { createDemoWorkspace } = require('../demo-workspace.js');
 const { appendRun } = require('../test-log.js');
 const { tempWorkspace, removeTempWorkspace, keepTemp } = require('../temp-workspace.js');
 
+const { takeSlot } = require('../take-slot.js');
+
 const ROOT = path.resolve(__dirname, '..', '..');
 const mainStart = Date.now(); // bw-auda.5: shared run log needs this run's own wall time, success or failure
 const fwd = (p) => p.replace(/\\/g, '/');
@@ -243,6 +245,7 @@ async function main() {
     for (const s of SCENARIOS) console.log(`${s.id}\t${s.task ? 'task' : (s.lanes || ['launcher']).join('+')}\t${s.title}`);
     process.exit(0);
   }
+  await takeSlot({ cwd: ROOT }); // bw-unfy.10: before any compile, workspace or claude run; released at exit
   // no --scenarios: every scenario this lane can run; a scenario asked for by name that it cannot is refused here, before any
   // workspace, compile or claude run (bw-jmbv)
   const runnable = (s) => laneProblems([s], args.permissions);

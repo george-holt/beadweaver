@@ -24,6 +24,7 @@ const { spawnSync } = require('node:child_process');
 const { createDemoRun } = require('../demo-workspace.js');
 const { BD } = require('../seed-bw-demo.js');
 const { ensureTemplate, extest, extensionsDirOf } = require('./run-extest.js');
+const { takeSlot } = require('../take-slot.js');
 const { buildWindowSettings } = require('./window-settings.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -159,6 +160,7 @@ async function main() {
   const which = argv.filter((a) => !a.startsWith('--'))[0];
   const keys = which === 'all' ? Object.keys(SCENARIOS) : [which];
   if (!which || keys.some((k) => !SCENARIOS[k])) throw new Error('usage: run-window-scenarios.js <2|4|6|7|all> [--keep]');
+  await takeSlot({ cwd: ROOT }); // bw-unfy.10: before any workspace or VS Code launch; released at exit
   let failed = false;
   for (const key of keys) {
     const { out, results, beads } = await runScenario(key, keep);

@@ -748,6 +748,28 @@ machine-wide **test slot** before running, from [scripts/test-slot.js](../script
   (`run_in_background`) and let its completion wake you, rather than retrying it in the foreground, where a timeout kills the run
   mid-wait and looks like a hang.
 - **Anything else under a slot:** `node scripts/test-slot.js <command> [args...]` runs a command while holding one.
+- **Which commands take a slot (bw-unfy.10):** everything that launches VS Code, a worker pool or a container, not only the tiers above.
+  Each takes it before launching anything and passes it down (`BW_TEST_SLOT_HELD`), so its children never queue behind it.
+
+  | Command | Slot taken by |
+  |---|---|
+  | `npm test`, `test:all`, `test:coverage`, `test:strict` (the **unit tier** too) | `src/test/runTest.ts` |
+  | `npm run test:integration` | `scripts/run-integration.js` |
+  | every `demo:capture*` / `demo:verify-*` / other `demo:*` through `run-extest.js`, and the e2e shadow tier `npm run demo:capture` | `scripts/demo/run-extest.js` (via `scripts/take-slot.js`) |
+  | `check:window`, `check:window:*` | `scripts/demo/run-window-scenarios.js` |
+  | `check:package-activation` (an interval command) | `scripts/check-package-activation/run.js` |
+  | `check:clean-install` | `scripts/clean-install/run.js` |
+  | `test:linux` | `scripts/linux/run.js` |
+  | `test:kit` (a shadow tier), `test:mutation`, `test:mutation:full`, `test:mutation:dispatch`, `test:mutation:integration` | `node scripts/test-slot.js ...` in the `package.json` script (`kit/test/run-all.js` is installed standalone into other repos, so it cannot require this repo's scripts) |
+
+  **Class:** a runner started by a shadow run (`BW_RUN_SCOPE=shadow`) or an interval check (`BW_RUN_SOURCE=interval`) waits in the
+  `background` class; one started any other way waits as `sessions` (`runClass`, `classGroup` in `scripts/test-slot.js`).
+  Not under a slot: the pure-node `npm run test:scripts`, which starts no VS Code and no pool.
+- **The unit tier is capped (decision, bw-unfy.10).** `npm test` (`--tier=unit`) launches a full VS Code extension host, so exempting
+  it would let up to `beadweaver.lite.maxSessions` unit runs go at once, which is the load the slots exist to bound. The cost of
+  capping it is small on the bw-unfy.5 contention report (`node scripts/metrics/slots.js`, 2026-11-03: 177 runs, 8.5% utilisation, 4
+  slots; session waits p50 0 s, p90 9.1 min, the long tail from integration and e2e runs holding slots, not unit runs). Revisit if
+  that report shows unit-run waits dominating.
 - Tests: `node --test scripts/test-slot.test.js` (`BW_TEST_SLOT_DIR` points them at a private directory and a temp
   `BEADWEAVER_HOME` holds their machine.json, so they never queue behind real runs or touch the real `~/.beadweaver`; [scripts/run-integration.test.js](../scripts/run-integration.test.js) does the same).
 

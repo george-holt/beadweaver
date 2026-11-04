@@ -8,6 +8,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 
+const { takeSlot } = require('../take-slot.js');
+
 const root = path.resolve(__dirname, '..', '..');
 const IMAGE = 'beadweaver-linux';
 
@@ -30,6 +32,7 @@ function tee(cmd, args, log) {
 }
 
 (async () => {
+  await takeSlot({ cwd: root }); // bw-unfy.10: released when this process exits
   if (spawnSync('docker', ['info'], { stdio: 'ignore' }).status !== 0) {
     console.error('Docker is not running. Start Docker Desktop (Linux containers) and re-run.');
     process.exit(2);

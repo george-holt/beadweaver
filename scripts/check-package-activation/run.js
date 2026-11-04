@@ -25,6 +25,8 @@ const { spawnSync } = require('node:child_process');
 const { tempWorkspace, removeTempWorkspace } = require('../temp-workspace.js');
 const { downloadAndUnzipVSCode, resolveCliPathFromVSCodeExecutablePath, runTests } = require('@vscode/test-electron');
 
+const { takeSlot } = require('../take-slot.js');
+
 const ROOT = path.resolve(__dirname, '..', '..');
 const PROBE_DIR = path.join(__dirname, 'probe');
 
@@ -37,6 +39,7 @@ function sh(cmd, args, cwd) {
 }
 
 async function main() {
+  await takeSlot({ cwd: ROOT }); // bw-unfy.10: before the build and the VS Code launch; released at exit
   // A VS Code-hosted terminal sets this, which makes the downloaded binary reject its own flags, printing
   // "bad option: --foo" for every single one (src/test/runTest.ts has the same fix for the same reason).
   delete process.env.ELECTRON_RUN_AS_NODE;

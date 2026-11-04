@@ -23,6 +23,7 @@ const { createDemoRun, parseRunArgs } = require('../demo-workspace.js');
 const { getScreens, resolveScreenEnv, formatScreenList } = require('./screen-helper.js');
 const { appendRun } = require('../test-log.js');
 const { settle } = require('../quarantine.js');
+const { takeSlot } = require('../take-slot.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const TEMPLATE = path.join(os.tmpdir(), 'bw-extest-template');
@@ -160,6 +161,11 @@ function main() {
   if (!label || !script || !settings) throw new Error('usage: run-extest.js --label <name> --script <file> --settings <file> [--scenario S] [--stage] [path] [--keep]');
   const args = parseRunArgs(argv);
 
+  // bw-unfy.10: a slot before the workspace and VS Code are built (every demo:capture*, the e2e shadow tier); released at exit.
+  return takeSlot({ cwd: ROOT }).then(() => start(args, { label, script, settings, scenario, stage, capture }));
+}
+
+function start(args, { label, script, settings, scenario, stage, capture }) {
   const started = Date.now();
   return createDemoRun({ demo: args.demo, keep: args.keep, scenario, label }).then((run) => {
     let outcome;
