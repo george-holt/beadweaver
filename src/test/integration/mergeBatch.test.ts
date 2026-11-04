@@ -86,17 +86,18 @@ suite('MergeBatch (scratch repo + local bare origin, bw-bqxx)', function () {
     }).process([...backend.all.values()]);
 
     assert.deepStrictEqual(out.map((o) => o.kind), ['merged', 'merged']);
-    assert.strictEqual(git(repo, 'rev-list', '--count', 'HEAD'), '3', 'root + one squash commit per bead');
-    assert.strictEqual(git(repo, 'rev-parse', 'main~2'), before);
-    assert.strictEqual(git(origin, 'rev-parse', 'main'), git(repo, 'rev-parse', 'main'), 'pushed');
+    assert.strictEqual(git(repo, 'rev-list', '--count', 'refs/beadweaver/main'), '3', 'root + one squash commit per bead');
+    assert.strictEqual(git(repo, 'rev-parse', 'refs/beadweaver/main~2'), before);
+    assert.strictEqual(git(origin, 'rev-parse', 'main'), git(repo, 'rev-parse', 'refs/beadweaver/main'), 'pushed');
     for (const id of ['bw-a', 'bw-b']) {
       const b = backend.all.get(id) as Issue;
       assert.strictEqual(b.status, 'closed', `${id} closed`);
-      assert.ok(git(repo, 'rev-list', 'main').split('\n').includes(String(b.metadata?.[META_MERGED_COMMIT])), `${id}'s merged_commit is on main`);
+      assert.ok(git(repo, 'rev-list', 'refs/beadweaver/main').split('\n').includes(String(b.metadata?.[META_MERGED_COMMIT])), `${id}'s merged_commit is on the ref`);
       assert.ok(!fs.existsSync(path.join(repo, '.beads', 'worktrees', id)), `${id} worktree removed`);
       assert.strictEqual(git(repo, 'branch', '--list', `bead/${id}`), '', `${id} branch removed`);
       assert.strictEqual(git(origin, 'branch', '--list', `bead/${id}`), '', `${id} branch removed on origin`);
     }
-    assert.ok(fs.existsSync(path.join(repo, 'a.txt')) && fs.existsSync(path.join(repo, 'b.txt')), 'both landed in the main checkout');
+    assert.ok(git(repo, 'ls-tree', '--name-only', 'refs/beadweaver/main').includes('a.txt') && git(repo, 'ls-tree', '--name-only', 'refs/beadweaver/main').includes('b.txt'), 'both landed on the ref');
+    assert.ok(!fs.existsSync(path.join(repo, 'a.txt')), 'and the main checkout was not touched');
   });
 });

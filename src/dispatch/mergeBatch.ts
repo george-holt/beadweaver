@@ -17,7 +17,7 @@
  */
 
 import { Issue } from '../backend/types';
-import { LABEL_CLEANUP_PENDING, LABEL_MERGING, markWaiting, META_FAILURE_REASON, META_MERGED_COMMIT, META_REVIEW_APPROVAL, unapprovedReviewCriteria } from './conventions';
+import { LABEL_CLEANUP_PENDING, LABEL_MERGING, markWaiting, META_FAILURE_REASON, META_MERGED_COMMIT, META_PUSH_PENDING, META_REVIEW_APPROVAL, unapprovedReviewCriteria } from './conventions';
 import { divergedReason, QueueBackend, QueueGit, QueueOutcome } from './mergeQueue';
 import { touchesPaths } from './shadowRuns';
 import { checkBead, CommandPaths, reviewCriteriaOf, VerifyWorkspace } from './verify';
@@ -35,7 +35,7 @@ export interface BatchStaging {
   dispose(): Promise<void>;
 }
 
-export type ChainLandResult = { ok: true; warning?: string } | { ok: false; reason: string };
+export type ChainLandResult = { ok: true; warning?: string; pushPending?: true; pushed?: true } | { ok: false; reason: string };
 
 /**
  * The batch queue's git side (bw-nnwt), a port so its logic can run against an in-memory repository
@@ -265,7 +265,7 @@ export class MergeBatch {
       } else {
         for (const { id, commit } of landed) {
           await backend.setMetadata(id, META_MERGED_COMMIT, commit);
-          outcomes.push(await this.finish(byId.get(id) as Issue, commit, land.warning));
+          outcomes.push(await this.finish(byId.get(id) as Issue, commit, land.warning, land.pushPending === true));
         }
       }
     }
@@ -305,14 +305,20 @@ export class MergeBatch {
     await this.deps.git.removeBranch(text(issue.metadata?.git_branch) || `bead/${issue.id}`);
   }
 
-  private async finish(issue: Issue, commit: string, warning?: string): Promise<QueueOutcome> {
+  private async finish(issue: Issue, commit: string, warning?: string, pushPending = false): Promise<QueueOutcome> {
     const { backend } = this.deps;
     const id = issue.id;
     if (text(issue.metadata?.[META_MERGED_COMMIT]) !== commit) {
       await backend.setMetadata(id, META_MERGED_COMMIT, commit);
     }
+    if (pushPending) {
+      await backend.setMetadata(id, META_PUSH_PENDING, commit);
+    }
     await backend.close(id, `Merged to main in ${commit} by the batch merge queue (squash).`);
     await backend.removeLabel(id, LABEL_MERGING);
+    if (pushPending) {
+      return { kind: 'merged', id, commit, ...(warning === undefined ? {} : { warning }) }; // cleanup waits for the push
+    }
     try {
       await this.cleanup(issue);
     } catch (e) {

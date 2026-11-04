@@ -8,6 +8,8 @@
  * and prove a read never touches the network (R2).
  */
 
+import { TRANSPORT_ERROR } from './mergeQueue';
+
 export interface GitResult {
   code: number;
   stdout: string;
@@ -92,6 +94,45 @@ export async function updateLandedRef(run: GitRunner, repo: string, mainRef: str
     return { ok: true };
   }
   return { ok: false, current: await readLandedRef(run, repo, mainRef) };
+}
+
+export type PushLanded =
+  | { kind: 'no-origin' }
+  | { kind: 'pushed' }
+  /** Origin could not be reached: the land stands on the ref and is pushed by a later push of the ref. */
+  | { kind: 'pending'; reason: string }
+  /** Origin answered and declined (it moved, or a hook refused); the ref is back at `rolledBackTo` when that is set. */
+  | { kind: 'rejected'; reason: string };
+
+/**
+ * Pushes the ref to origin's main, plain and never forced (design 4.3): `git push origin refs/beadweaver/<main>:refs/heads/<main>`.
+ * The push carries everything on the ref, so a land that was pending is pushed by whichever push comes next.
+ *
+ * A rejection means origin's main moved without us. Until the catch-up (bw-mjzh.3) exists, this does its smallest honest
+ * form: put the ref back to `base` (what it was before this land, only if nothing else has moved it since), and when
+ * `base` is behind origin's fetched main, move the ref forward to it; the caller then lands again on the new base.
+ */
+export async function pushLandedRef(run: GitRunner, repo: string, mainRef: string, land: { base: string; tip: string }): Promise<PushLanded> {
+  if ((await run(repo, ['remote', 'get-url', 'origin'])).code !== 0) {
+    return { kind: 'no-origin' };
+  }
+  const push = await run(repo, ['push', 'origin', `${landedRefName(mainRef)}:refs/heads/${mainRef}`]);
+  if (push.code === 0) {
+    return { kind: 'pushed' };
+  }
+  const reason = `push of ${mainRef} failed: ${push.stderr || push.stdout}`;
+  if (TRANSPORT_ERROR.test(reason)) {
+    return { kind: 'pending', reason };
+  }
+  const back = await updateLandedRef(run, repo, mainRef, land.base, land.tip);
+  const fetch = await run(repo, ['fetch', 'origin', mainRef]);
+  if (back.ok && fetch.code === 0) {
+    const fetched = await run(repo, ['rev-parse', '--verify', '--quiet', 'FETCH_HEAD^{commit}']);
+    if (fetched.code === 0 && fetched.stdout !== '' && (await run(repo, ['merge-base', '--is-ancestor', land.base, fetched.stdout])).code === 0) {
+      await updateLandedRef(run, repo, mainRef, fetched.stdout, land.base);
+    }
+  }
+  return { kind: 'rejected', reason };
 }
 
 /**

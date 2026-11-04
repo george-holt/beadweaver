@@ -315,9 +315,10 @@ suite('gitQueueGit.land: push succeeds but local main cannot follow (bw-upxw)', 
     const result = await gitQueueGit(dir).land('bead/bw-a', 'squash it');
 
     assert.ok(result.ok, 'push already reached origin, so this is a land, not a failure');
-    assert.match(String((result as { warning?: string }).warning), /origin is ahead/);
+    assert.strictEqual((result as { warning?: string }).warning, undefined, 'a dirty main checkout is no warning: a land never touches it (bw-mjzh.2)');
     assert.strictEqual(git('rev-parse', 'refs/remotes/origin/main'), (result as { commit: string }).commit, 'pushed to origin');
-    assert.strictEqual(git('rev-parse', 'main'), before, 'local main ref did not move: the ff-only was refused');
+    assert.strictEqual(git('rev-parse', 'refs/beadweaver/main'), (result as { commit: string }).commit, 'the ref is at the land');
+    assert.strictEqual(git('rev-parse', 'main'), before, 'local main ref did not move');
     assert.strictEqual(fs.readFileSync(path.join(dir, 'root'), 'utf8'), 'local edit', 'the uncommitted edit was not clobbered');
   });
 
@@ -434,14 +435,24 @@ suite('gitQueueGit.rebaseOntoMain / rebaseInProgress / abortRebase (bw-hvjk, rea
     assert.match((result as { reason: string }).reason, /not clean/);
   });
 
-  test('bw-fnhj: origin refuses the fetch: ok:false naming the fetch, no conflicts, nothing rebased or left mid-rebase', async () => {
+  test('bw-mjzh.2: the rebase is onto the integration ref and needs no origin: with origin unreachable it still runs', async () => {
+    await gitQueueGit(dir).isOnMain(git('rev-parse', 'HEAD')); // bootstraps the ref while origin is reachable
+    git('remote', 'set-url', 'origin', path.join(origin, 'missing'));
+
+    const result = await gitQueueGit(dir).rebaseOntoMain('bead/bw-a', wt);
+
+    assert.strictEqual(result.ok, true, JSON.stringify(result));
+    assert.strictEqual(await gitQueueGit(dir).rebaseInProgress(wt), false);
+  });
+
+  test('bw-mjzh.2: a first-ever bootstrap that cannot fetch origin is ok:false naming the fetch, nothing rebased', async () => {
     git('remote', 'set-url', 'origin', path.join(origin, 'missing'));
     const before = execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim();
 
     const result = await gitQueueGit(dir).rebaseOntoMain('bead/bw-a', wt);
 
     assert.strictEqual(result.ok, false);
-    assert.match((result as { reason: string }).reason, /^fetch of origin failed: /);
+    assert.match((result as { reason: string }).reason, /^fetch of origin main failed: /);
     assert.deepStrictEqual((result as { conflicts: string[] }).conflicts, []);
     assert.strictEqual(execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim(), before, 'branch untouched');
     assert.strictEqual(await gitQueueGit(dir).rebaseInProgress(wt), false);
@@ -465,7 +476,7 @@ suite('gitQueueGit.rebaseOntoMain / rebaseInProgress / abortRebase (bw-hvjk, rea
     const result = await gitQueueGit(dir).rebaseOntoMain('bead/bw-a', wt);
 
     assert.strictEqual(result.ok, false);
-    assert.match((result as { reason: string }).reason, /^git rebase FETCH_HEAD failed in .*trailing whitespace/s);
+    assert.match((result as { reason: string }).reason, /^git rebase refs\/beadweaver\/main failed in .*trailing whitespace/s);
     assert.deepStrictEqual((result as { conflicts: string[] }).conflicts, []);
     assert.strictEqual(await gitQueueGit(dir).rebaseInProgress(wt), false, 'no rebase-merge / rebase-apply directory left');
     assert.strictEqual(execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim(), before, 'branch tip unchanged');

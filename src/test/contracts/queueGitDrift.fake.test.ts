@@ -27,11 +27,10 @@ const drifts: { drift: string; mutate(git: QueueGit, w: FakeRepo): QueueGit; cau
   { drift: 'branchMergedTip never finds a merged tip', mutate: (g) => ({ ...g, branchMergedTip: async () => undefined }), caught: /^branchMergedTip: the tip once main/ },
   { drift: 'branchMergedTip needs the tip to BE main, not merely on it', mutate: (g, w) => ({ ...g, branchMergedTip: async (b) => (w.branchTip(b) === w.originMainSha() ? w.branchTip(b) : undefined) }), caught: /^branchMergedTip: the tip once main/ },
   { drift: 'branchMergedTip keeps answering for a removed branch', mutate: (g, w) => { const seen = new Map<string, string>(); return { ...g, branchMergedTip: async (b) => { const tip = w.branchTip(b) || seen.get(b); if (tip) seen.set(b, tip); return tip !== undefined && (await g.isOnMain(tip)) ? tip : undefined; } }; }, caught: /^branchMergedTip: undefined for a branch that does not exist/ },
-  { drift: 'branchMergedTip reads local main, not origin\'s', mutate: (g, w) => ({ ...g, branchMergedTip: async (b) => (w.branchTip(b) !== '' && w.mainSha() === w.originMainSha() ? g.branchMergedTip(b) : undefined) }), caught: /^branchMergedTip and isOnMain read origin/ },
   { drift: 'branchStats says nothing', mutate: (g) => ({ ...g, branchStats: async () => undefined }), caught: /^branchStats: undefined for an unknown branch/ },
   { drift: 'branchStats dates the branch by its newest commit', mutate: (g, w) => ({ ...g, branchStats: async (b) => { const s = await g.branchStats(b); return s && { ...s, firstCommitAt: w.commitAuthorTime(w.branchTip(b)) }; } }), caught: /^branchStats: undefined for an unknown branch/ },
   { drift: 'branchStats counts a squash-merged branch as merged', mutate: (g) => ({ ...g, branchStats: async (b) => { const s = await g.branchStats(b); return s && (await g.findCommitsByMessage(`Title (${b.replace(/^bead\//, '')})`)).length > 0 ? undefined : s; } }), caught: /^branchStats: a squash-merged/ },
-  { drift: 'findCommitsByMessage searches local main, not origin\'s', mutate: (g, w) => ({ ...g, findCommitsByMessage: async (s) => (w.mainSha() === w.originMainSha() ? g.findCommitsByMessage(s) : []) }), caught: /^findCommitsByMessage searches origin/ },
+  { drift: 'isOnMain follows origin, not the integration ref (bw-mjzh.2)', mutate: (g, w) => ({ ...g, isOnMain: async (c) => (w.mainSha() === w.originMainSha() ? g.isOnMain(c) : false) }), caught: /^origin unreachable/ },
 ];
 
 suite('QueueGit contract catches a drifting fake (bw-qhru.5)', () => {

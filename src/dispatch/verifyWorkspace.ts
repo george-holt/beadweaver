@@ -17,6 +17,7 @@ import { Issue } from '../backend/types';
 import { traceAsync } from '../metrics/trace';
 import { beadweaverHome } from '../settings/projectSettings';
 import { boundReason, type EventSink } from './events';
+import { bootstrapLandedRef } from './landedRef';
 import { isDispatchLabel, isHeld, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, LABEL_WAITING, markWaiting, META_FAILURE_REASON, META_RETRY_COUNT, META_VERIFY, META_WAITING_REASON, waitingLabelOf } from './conventions';
 import { META_VERIFY_CLAIM, VERIFY_NOT_STARTED, verifyOwed } from './reconcile';
 import { withoutAsar } from './noAsarFs';
@@ -689,12 +690,17 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
     // check against that stale base would miss the queue's own recent merges. A fetch failure here falls back
     // to local `mainRef` rather than failing the check outright -- this is a cheap pre-check, and the caller's
     // own land/batch step is where an unreachable origin must be surfaced as a hard failure, not duplicated here.
+    // bw-mjzh.2: the base is the integration ref (what a land squashes onto), a local read once bootstrapped, so a
+    // land that has not reached origin yet is on it. The bootstrap's one fetch failing falls back to local `mainRef`.
     let onto = mainRef;
-    if ((await exec('git', ['remote', 'get-url', 'origin'], dir)).code === 0) {
-      const fetch = await exec('git', ['fetch', 'origin', mainRef], dir);
-      if (fetch.code === 0) {
-        onto = (await git(dir, ['rev-parse', 'FETCH_HEAD'])).trim();
-      }
+    try {
+      const boot = await bootstrapLandedRef(async (cwd, args) => {
+        const r = await exec('git', args, cwd);
+        return { code: r.code, stdout: r.stdout.trim(), stderr: r.stderr.trim() };
+      }, dir, mainRef);
+      onto = boot.sha;
+    } catch {
+      // keep local mainRef
     }
     rebasedOnto = onto;
     const r = await exec('git', [...REBASE_IDENTITY, 'rebase', onto], dir);

@@ -5,7 +5,7 @@ import * as vscode from 'vscode';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs, SESSION_START_GRACE_MS } from '../../../dispatch/model/dispatch';
 import { DispatchStore } from '../../../dispatch/store';
-import { registerDispatchStatus } from '../../../views/dispatchStatus';
+import { pushPendingText, pushPendingTooltip, registerDispatchStatus } from '../../../views/dispatchStatus';
 import { bead, NOW } from '../dispatch/model/fixture';
 
 // bw-aakp: a sling labels the bead dispatch-running before the session is registered; that gap is not "session lost".
@@ -130,5 +130,14 @@ suite('dispatch status: no capacity meters in the status bar (bw-hjrn.16)', () =
     assert.doesNotMatch(captured!.text, /Window|Week/);
     assert.match(String(captured!.tooltip), /^Window .* and week .* utilization/);
     t.dispose();
+  });
+});
+
+suite('dispatch status: pending pushes (bw-mjzh.2)', () => {
+  test('the status bar names how many merged beads are not on origin yet, singular and plural', () => {
+    assert.strictEqual(pushPendingText(1), '1 push pending');
+    assert.strictEqual(pushPendingText(3), '3 push pending');
+    assert.match(pushPendingTooltip(1), /1 merged bead landed here but is not on origin yet/);
+    assert.match(pushPendingTooltip(2), /2 merged beads landed here but are not on origin yet/);
   });
 });

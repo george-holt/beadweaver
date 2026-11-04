@@ -26,6 +26,7 @@ import {
   META_PARKED_ON,
   META_PR_BRANCH,
   META_PR_URL,
+  META_PUSH_PENDING,
   META_REVIEW_APPROVAL,
   META_VERIFY,
   overriddenChecks,
@@ -67,14 +68,26 @@ export function withOverride(result: VerifyResult, overridden: readonly string[]
     : { ...kept, passed: false, label: LABEL_WAITING, waitingReason: failed.some((c) => c.name === 'rebase') ? 'conflict' : 'checks-failed', reason: failed.map((c) => `${c.name}: ${c.detail}`).join(' | ') };
 }
 
-export type QueueBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'close'>;
+/** `list` is optional: only the push-pending settling (bw-mjzh.2) reads it, and a queue without it simply never settles. */
+export type QueueBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'close'> & Partial<Pick<IssueBackend, 'list'>>;
 
 /**
  * `commit` is the squash itself. `kitCommit` (bw-jbnb.4) is the reinstall commit on top of it, present exactly when
  * the squash touched `kit/`: main's tip is then `kitCommit`. `kitInstall: true` on a failure means the squash went
  * through but reinstalling the kit (or its `--check`) failed, so nothing was pushed; `reason` carries its output.
  */
-export type LandResult = { ok: true; commit: string; kitCommit?: string; warning?: string } | { ok: false; reason: string; kitInstall?: true };
+export type LandResult =
+  | {
+      ok: true;
+      commit: string;
+      kitCommit?: string;
+      warning?: string;
+      /** The land stands on the integration ref but origin could not be reached (bw-mjzh.2): the bead closes with `push_pending`. */
+      pushPending?: true;
+      /** The ref reached origin in this land, so every earlier `push_pending` land is on origin too. */
+      pushed?: true;
+    }
+  | { ok: false; reason: string; kitInstall?: true };
 
 /**
  * `rebaseOntoMain`'s outcome (bw-hvjk). `ok: false` with a non-empty `conflicts` means the rebase is left paused
@@ -375,7 +388,7 @@ function infraReason(failed: CheckResult): string {
 /** Matches `QueueGit.land`'s own `push of <mainRef> failed: ...` reason (mergeGit.ts, and the fake's equivalent): a land whose squash reached a fresh fetch cleanly but whose push was then rejected -- main moved again between this land's own fetch and its push (bw-hvjk, AC1). */
 const PUSH_RACE_FAILURE = /^push of .+ failed:/;
 /** Git's own wording when the remote could not be reached or stopped answering (bw-hyuf): the network, not the bead or a remote's decision. */
-const TRANSPORT_ERROR = /could not resolve host|unable to access|could not read from remote|couldn't connect|failed to connect|connection (?:timed out|refused|reset|closed)|network is unreachable|temporary failure in name resolution|early eof|remote end hung up|operation timed out|rpc failed|ssl_|tls |could not reach origin/i;
+export const TRANSPORT_ERROR = /could not resolve host|unable to access|could not read from remote|couldn't connect|failed to connect|connection (?:timed out|refused|reset|closed)|network is unreachable|temporary failure in name resolution|early eof|remote end hung up|operation timed out|rpc failed|ssl_|tls |could not reach origin/i;
 /** A land failure that says nothing about the bead (bw-hyuf): the fetch of origin failed, or the push died on the transport. A push the remote answered and declined (a hook, branch protection) is not one. */
 export function isTransportLandFailure(reason: string): boolean {
   return /^fetch of origin\b.*\bfailed:/.test(reason) || (PUSH_RACE_FAILURE.test(reason) && TRANSPORT_ERROR.test(reason));
@@ -749,9 +762,13 @@ export class MergeQueue {
       origin = await git.originBranch(branch);
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
-      return isTransportLandFailure(why) || TRANSPORT_ERROR.test(why)
-        ? this.returnToReady(issue, why)
-        : this.stuck(issue, `could not read origin's ${branch}, so nothing was merged: ${why}`);
+      if (!(isTransportLandFailure(why) || TRANSPORT_ERROR.test(why))) {
+        return this.stuck(issue, `could not read origin's ${branch}, so nothing was merged: ${why}`);
+      }
+      // bw-mjzh.2: an unreachable origin no longer stops a land (the base is the local ref). The comparison cannot be
+      // made now, so it is made where it matters: `removeBranch` re-reads origin before deleting anything, and a
+      // pending push keeps the branch until the push has landed.
+      origin = { kind: 'absent' };
     }
     if (origin.kind === 'diverged') {
       return this.stuck(issue, divergedReason(id, branch, origin));
@@ -843,7 +860,38 @@ export class MergeQueue {
       await this.deps.events?.record(id, { kind: 'step', step: 'verify-landed', edge: 'ended', outcome: 'failed', detail: boundReason(checked.detail) });
       return this.stuck(issue, `${id}: squash commit ${landing.commit} is on main but was not verified as landed: ${checked.detail}. Nothing was reverted; check main, then Retry to close the bead.`);
     }
-    return this.finish(issue, landing.commit, landing.warning);
+    const outcome = await this.finish(issue, landing.commit, landing.warning, landing.pushPending === true);
+    if (landing.pushed) {
+      await this.settlePushPending(id);
+    }
+    return outcome;
+  }
+
+  /**
+   * A push of the integration ref carries every earlier land with it (bw-mjzh.2): each closed bead still marked
+   * `push_pending` (other than `except`, this land's own) is now on origin, so the mark is cleared and its branch and
+   * worktree, which waited for the push, are cleaned up. Best effort: a bead that cannot be settled stays marked.
+   */
+  private async settlePushPending(except: string): Promise<void> {
+    const { backend } = this.deps;
+    let issues: Issue[];
+    try {
+      issues = (await backend.list?.()) ?? [];
+    } catch {
+      return;
+    }
+    for (const pending of issues) {
+      if (pending.id === except || pending.status !== 'closed' || text(pending.metadata?.[META_PUSH_PENDING]) === '') {
+        continue;
+      }
+      try {
+        await backend.setMetadata(pending.id, META_PUSH_PENDING, '');
+        await this.cleanup(pending);
+      } catch (e) {
+        await backend.addLabel(pending.id, LABEL_CLEANUP_PENDING);
+        this.deps.report?.(`${pending.id}: its land reached origin, but cleanup failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
   }
 
   /**
@@ -1029,7 +1077,7 @@ export class MergeQueue {
     message: string,
     ws: VerifyWorkspace,
     dir: string,
-  ): Promise<{ landed: true; commit: string; warning?: string } | { landed: false; reason: string } | { outcome: QueueOutcome }> {
+  ): Promise<{ landed: true; commit: string; warning?: string; pushPending?: true; pushed?: true } | { landed: false; reason: string } | { outcome: QueueOutcome }> {
     const { git } = this.deps;
     const id = issue.id;
     const cap = Math.max(1, this.deps.landRetries?.() ?? DEFAULT_LAND_RETRIES);
@@ -1067,7 +1115,7 @@ export class MergeQueue {
       await this.deps.events?.record(id, { kind: 'step', step: 'push', edge: 'started' });
       if (land.ok) {
         await this.deps.events?.record(id, { kind: 'step', step: 'push', edge: 'ended', outcome: 'passed' });
-        return { landed: true, commit: land.commit, warning: land.warning };
+        return { landed: true, commit: land.commit, warning: land.warning, pushPending: land.pushPending, pushed: land.pushed };
       }
       const pushRace = PUSH_RACE_FAILURE.test(land.reason) && !TRANSPORT_ERROR.test(land.reason);
       await this.deps.events?.record(id, { kind: 'step', step: 'push', edge: 'ended', outcome: 'failed', detail: pushRace ? `attempt ${attempt} of ${cap}` : boundReason(land.reason) });
@@ -1087,11 +1135,14 @@ export class MergeQueue {
    * but must not leave the bead silently `dispatch-merging` (bw-tugd): it goes to Needs You instead, same as
    * any other stuck bead, with the close error as the failure reason.
    */
-  private async finish(issue: Issue, commit: string, warning?: string): Promise<QueueOutcome> {
+  private async finish(issue: Issue, commit: string, warning?: string, pushPending = false): Promise<QueueOutcome> {
     const { backend } = this.deps;
     const id = issue.id;
     if (text(issue.metadata?.[META_MERGED_COMMIT]) !== commit) {
       await backend.setMetadata(id, META_MERGED_COMMIT, commit);
+    }
+    if (pushPending) {
+      await backend.setMetadata(id, META_PUSH_PENDING, commit);
     }
     await this.recordBranchStats(issue);
     await this.deps.events?.record(id, { kind: 'step', step: 'close', edge: 'started' });
@@ -1109,6 +1160,10 @@ export class MergeQueue {
       void Promise.resolve(this.deps.afterMerge?.(id, commit)).catch(() => undefined);
     } catch {
       // bw-atnb: a shadow run that cannot even be queued is no reason to stop this merge
+    }
+    if (pushPending) {
+      // The land is not on origin yet: the branch (and its origin copy) wait, so nothing is deleted that origin does not yet hold.
+      return { kind: 'merged', id, commit, ...(warning === undefined ? {} : { warning }) };
     }
     try {
       await this.cleanup(issue);

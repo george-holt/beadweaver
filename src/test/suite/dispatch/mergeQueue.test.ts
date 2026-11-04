@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { META_BRANCH_COMMIT_COUNT, META_FAILURE_REASON, META_FIRST_COMMIT_AT, META_MERGED_COMMIT, META_PARKED_ON, META_VERIFY, META_WAITING_REASON } from '../../../dispatch/conventions';
+import { META_BRANCH_COMMIT_COUNT, META_FAILURE_REASON, META_FIRST_COMMIT_AT, META_MERGED_COMMIT, META_PARKED_ON, META_PUSH_PENDING, META_VERIFY, META_WAITING_REASON } from '../../../dispatch/conventions';
 import { BeadEvent, boundReason } from '../../../dispatch/events';
 import { MainBaselineGate } from '../../../dispatch/mainBaseline';
 import { MergeQueue, MergeQueueDeps, QueueBackend, QueueGit, withOverride } from '../../../dispatch/mergeQueue';
@@ -51,7 +51,8 @@ suite('MergeQueue (in-memory repo)', () => {
     assert.strictEqual(repo.mainCommitCount(), 2, 'one new commit on main, however many the branch had');
     assert.strictEqual(repo.parentCount(squash), 1, 'a squash commit has one parent');
     assert.match(repo.commitMessage(squash), /Title of bw-a[\s\S]*Summary of bw-a/);
-    assert.ok(repo.checkoutFile('a.txt') !== undefined, 'local main updated');
+    assert.strictEqual(repo.checkoutFile('a.txt'), undefined, 'the main checkout is not touched by a land (bw-mjzh.2)');
+    assert.ok(repo.mainFile('a.txt') !== undefined, 'the ref has the work');
     assert.strictEqual(repo.originMainSha(), squash, 'main pushed');
     const done = backend.all.get('bw-a') as Issue;
     assert.strictEqual(done.metadata?.[META_MERGED_COMMIT], squash);
@@ -576,38 +577,29 @@ suite('MergeQueue (in-memory repo)', () => {
     assert.ok(repo.folderExists(wt));
   });
 
-  test('bw-hyuf AC1: a land that fails on the fetch of origin returns the bead to Ready to merge with the git error as a warning, not to failed; nothing merged, branch and worktree kept', async () => {
+  test('bw-mjzh.2: origin unreachable is no longer a failed land: the bead merges on the ref with push_pending, and its branch and worktree wait', async () => {
     const { dir: wt, branch } = repo.makeBead('bw-t', 't.txt');
     repo.breakOrigin();
-    const before = repo.mainSha();
+    const originBefore = repo.originMainSha();
     const backend = memoryBackend([bead('bw-t', wt)]);
-    const reports: string[] = [];
-    const states: BeadEvent[] = [];
-    const queue = new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, report: (l) => void reports.push(l), events: { record: async (_id, e) => void states.push(e) } });
-    const [out] = await queue.process([...backend.all.values()]);
+    const [out] = await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS }).process([...backend.all.values()]);
 
-    assert.strictEqual(out.kind, 'returned', JSON.stringify(out));
-    assert.match((out as { reason: string }).reason, /could not reach origin/);
+    assert.strictEqual(out.kind, 'merged', JSON.stringify(out));
     const after = backend.all.get('bw-t') as Issue;
-    assert.deepStrictEqual(after.labels, ['dispatch-needs-merge']);
-    assert.strictEqual(after.status, 'in_progress');
-    assert.strictEqual(after.metadata?.[META_FAILURE_REASON], undefined, 'not recorded as a failure');
-    assert.strictEqual(after.metadata?.[META_WAITING_REASON], undefined);
-    assert.strictEqual(repo.mainSha(), before);
-    assert.ok(repo.localBranchExists(branch) && repo.folderExists(wt), 'branch and worktree kept');
-    assert.ok(reports.some((l) => /Warning/.test(l) && /could not reach origin/.test(l)), reports.join('\n'));
-    assert.ok(states.some((e) => e.kind === 'state' && e.to === 'needs-merge' && /could not reach origin/.test(e.reason ?? '')), JSON.stringify(states));
-    assert.ok(!states.some((e) => e.kind === 'state' && e.to === 'failed'));
+    assert.strictEqual(after.status, 'closed');
+    assert.strictEqual(after.metadata?.[META_PUSH_PENDING], after.metadata?.[META_MERGED_COMMIT]);
+    assert.strictEqual(repo.mainSha(), after.metadata?.[META_MERGED_COMMIT], 'the ref has the land');
+    assert.strictEqual(repo.originMainSha(), originBefore, 'origin does not');
+    assert.ok(repo.localBranchExists(branch) && repo.folderExists(wt), 'branch and worktree kept until the push lands');
   });
 
-  test('bw-hyuf AC1: a push that fails on the transport (not a rejection) also returns the bead to Ready to merge, without the retry loop', async () => {
+  test('bw-mjzh.2: a push that dies on the transport also stands as push_pending, without the retry loop', async () => {
     const { dir: wt } = repo.makeBead('bw-t', 't.txt');
-    repo.rejectPushesToMain(Infinity, 'fatal: unable to access \'https://github.com/x/y.git/\': Could not resolve host: github.com');
+    repo.rejectPushesToMain(Infinity, "fatal: unable to access 'https://github.com/x/y.git/': Could not resolve host: github.com");
     const backend = memoryBackend([bead('bw-t', wt)]);
     const [out] = await queueFor(backend).process([...backend.all.values()]);
-    assert.strictEqual(out.kind, 'returned', JSON.stringify(out));
-    assert.doesNotMatch((out as { reason: string }).reason, /attempts/);
-    assert.deepStrictEqual((backend.all.get('bw-t') as Issue).labels, ['dispatch-needs-merge']);
+    assert.strictEqual(out.kind, 'merged', JSON.stringify(out));
+    assert.ok((backend.all.get('bw-t') as Issue).metadata?.[META_PUSH_PENDING]);
   });
 
   test('bw-hyuf AC2: the split -- a remote that declines the push, and a rebase conflict, still go to failed; only the transport failure returns', async () => {

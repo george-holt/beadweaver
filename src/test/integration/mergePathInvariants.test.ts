@@ -173,6 +173,11 @@ suite('Merge path invariants (real git, sealed temp repos)', function () {
       const done = backend.all.get('bw-a') as Issue;
       const mainAfter = git(repo, 'rev-parse', 'main');
       const originMainAfter = git(origin, 'rev-parse', 'main');
+      // The queue's own main (bw-mjzh.2): the integration ref. It exists once the queue has read it; before that, origin's main is what it would be seeded with.
+      const refAfter = gitOk(repo, 'rev-parse', '--verify', '--quiet', 'refs/beadweaver/main') ? git(repo, 'rev-parse', 'refs/beadweaver/main') : originMainBefore;
+      // the queue never moves the main checkout's own main, whatever it does (R1)
+      check('local main is exactly where it was: a land never touches the main checkout', mainAfter === mainBefore, `before ${mainBefore} after ${mainAfter}`);
+      check('the ref never goes backwards or sideways: it only fast-forwards from what origin had', gitOk(repo, 'merge-base', '--is-ancestor', originMainBefore, refAfter));
       // no force push, ever: origin's main only moves forward (conventions.md 1686 "never forced")
       check('origin main only fast-forwards (no force push)', gitOk(origin, 'merge-base', '--is-ancestor', originMainBefore, originMainAfter));
       if (row.pushed) {
@@ -182,12 +187,12 @@ suite('Merge path invariants (real git, sealed temp repos)', function () {
 
       if (merged) {
         const squash = String(done.metadata?.[META_MERGED_COMMIT]);
-        check('merged: merged_commit is the new tip of main, local and origin (steps 2-3)', squash === mainAfter && mainAfter === originMainAfter, `merged_commit ${squash} main ${mainAfter} origin ${originMainAfter}`);
-        check('merged: exactly one commit was added on top of the prior main (a squash, step 2)', git(repo, 'rev-list', '--count', `${originMainBefore}..${mainAfter}`) === '1');
+        check('merged: merged_commit is the new tip of the ref and of origin main (steps 2-3)', squash === refAfter && refAfter === originMainAfter, `merged_commit ${squash} ref ${refAfter} origin ${originMainAfter}`);
+        check('merged: exactly one commit was added on top of the prior main (a squash, step 2)', git(repo, 'rev-list', '--count', `${originMainBefore}..${refAfter}`) === '1');
         check('merged: the bead is closed (step 3)', done.status === 'closed');
       if (row.dirty) check('merged with a dirty worktree: the outcome is cleanup-pending and the bead is labeled so', outcome.kind === 'cleanup-pending' && (done.labels ?? []).includes('dispatch-cleanup-pending'));
-        check('merged: the branch work is on main', git(repo, 'show', `${mainAfter}:a.txt`) === 'a');
-        if (row.moved === 'clean') check('merged: work that landed on main meanwhile is kept', git(repo, 'show', `${mainAfter}:other.txt`) === 'main moved');
+        check('merged: the branch work is on main', git(repo, 'show', `${refAfter}:a.txt`) === 'a');
+        if (row.moved === 'clean') check('merged: work that landed on main meanwhile is kept', git(repo, 'show', `${refAfter}:other.txt`) === 'main moved');
         const uncommittedKept = fs.existsSync(path.join(wt, 'scratch.txt'));
         if (row.dirty && !gaps.length) check("a merge never discards uncommitted work in the bead's worktree (conventions.md R3 skip row: 'removeWorktree is --force, so it would discard the files')", uncommittedKept);
         if (!row.dirty) {

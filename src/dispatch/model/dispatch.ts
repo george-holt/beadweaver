@@ -49,6 +49,7 @@ import {
   META_MERGED_COMMIT,
   META_MERGED_UNVERIFIED,
   META_PR_URL,
+  META_PUSH_PENDING,
   META_RETRY_COUNT,
   META_SESSION_LOG,
   META_SESSION_ID,
@@ -1027,6 +1028,8 @@ export interface DispatchModel {
   items: DispatchItem[];
   /** Closed work items, sorted by id: only what the bead graph's Show-done tiles need. */
   closedItems: ClosedItem[];
+  /** Closed beads whose land is on the local integration ref but not yet on origin (`push_pending`, bw-mjzh.2). */
+  pushPending?: number;
   /** Work items closed within the landed window (bw-vkgh.1's `landedBeads`, default 4h), newest first. */
   landed: LandedBead[];
   /** Epics that are not closed, in epic order. */
@@ -1309,6 +1312,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       blocks: i.dependencies.filter((d) => d.type === 'blocks').map((d) => d.dependsOnId),
     }))
     .sort(byId);
+  // Closed beads whose land stands locally but has not reached origin (bw-mjzh.2): the status bar's pending-push count.
+  const pushPending = issues.filter((i) => i.status === 'closed' && String(i.metadata?.[META_PUSH_PENDING] ?? '').trim() !== '').length;
 
   const landed = landedBeads([...issues, ...(snapshot.closed ?? []).filter((i) => !known.has(i.id))].filter(isWork), snapshot.now);
 
@@ -1356,6 +1361,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
   return {
     items,
     closedItems,
+    pushPending,
     landed,
     epics: epics.open,
     order: ids,

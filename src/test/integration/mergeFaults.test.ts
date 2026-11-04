@@ -5,13 +5,13 @@
  * `pushPrBranch` and `gitBatchGit.landChain`) in a sealed temp repo plus bare origin, then asserts the
  * recovery rule on whatever state the fault left behind:
  *
- *   - main (local and origin) is exactly where it was, or exactly one complete squash commit on top of it;
+ *   - the integration ref and origin main are exactly where they were, or exactly one complete squash commit on top (a land never moves the main checkout's own main);
  *     never a half-built squash (no MERGE_HEAD / SQUASH_MSG / unmerged paths in the main checkout);
  *   - the land did not report success when it failed, so the queue stamps no merged_commit and closes nothing;
  *   - the error names the step that failed;
  *   - no temp folder (`bw-land-*`, `bw-batch-*`) and no extra worktree is left behind;
  *   - the bead branch is untouched;
- *   - where origin moved but local main did not, a retry is resumable: it finds the landed commit by message.
+ *   - a land that stands on the ref but could not be pushed reports pushPending, and a later push carries it.
  *
  * A "full disk" or "killed git" is simulated by the hook that would print that error and exit non-zero (a real
  * full disk cannot be produced portably, and must never be produced on the machine running the suite). The
@@ -94,6 +94,7 @@ function setupRepo(): Before {
   git(repo, 'add', 'feature');
   git(repo, 'commit', '-q', '-m', 'feature');
   git(repo, 'checkout', '-q', 'main');
+  git(repo, 'update-ref', 'refs/beadweaver/main', git(repo, 'rev-parse', 'main')); // the integration ref, bootstrapped (bw-mjzh.1)
   return {
     base: git(repo, 'rev-parse', 'main'),
     originMain: git(origin, 'rev-parse', 'refs/heads/main'),
@@ -113,23 +114,27 @@ function teardownRepo(): void {
 }
 
 /** The invariants every fault x step case must hold, whatever the outcome. */
-function assertRecoveryRule(before: Before, outcome: { ok: boolean; commit?: string }): void {
+function assertRecoveryRule(before: Before, outcome: { ok: boolean; commit?: string; pushPending?: boolean }): void {
   const originNow = git(origin, 'rev-parse', 'refs/heads/main');
-  const localNow = git(repo, 'rev-parse', 'refs/heads/main');
-  // main is unchanged, or one complete squash commit on top of base (never anything in between)
-  for (const [where, sha] of [['origin', originNow], ['local', localNow]] as const) {
+  const refNow = git(repo, 'rev-parse', 'refs/beadweaver/main');
+  // a land never moves the main checkout's own main (bw-mjzh.2)
+  assert.strictEqual(git(repo, 'rev-parse', 'refs/heads/main'), before.base, 'local main moved');
+  // origin and the ref are unchanged, or one complete squash commit on top of base (never anything in between)
+  for (const [where, sha] of [['origin', originNow], ['ref', refNow]] as const) {
     if (sha !== before.base) {
       assert.strictEqual(git(repo, 'rev-parse', `${sha}^`), before.base, `${where} main moved to something other than one commit on base`);
       assert.strictEqual(git(repo, 'log', '-1', '--format=%s', sha), MESSAGE.split('\n')[0], `${where} main's new commit is the squash`);
       assert.strictEqual(git(repo, 'show', `${sha}:feature`), 'feature', `${where} main's new commit carries the branch's work`);
     }
   }
-  if (localNow !== before.base) {
-    assert.strictEqual(localNow, originNow, 'local main only ever follows origin');
-  }
-  if (outcome.ok) {
+  if (outcome.ok && outcome.pushPending) {
+    assert.strictEqual(refNow, outcome.commit, 'a pending land is the commit on the ref');
+    assert.strictEqual(originNow, before.originMain, 'and origin does not have it');
+  } else if (outcome.ok) {
     assert.strictEqual(originNow, outcome.commit, 'a reported land is the commit that is on origin');
+    assert.strictEqual(refNow, outcome.commit, 'and on the ref');
   } else {
+    assert.strictEqual(refNow, before.base, 'a failed land leaves the ref where it was');
     assert.strictEqual(git(repo, 'rev-parse', `refs/heads/${BRANCH}`), before.branchTip, 'the bead branch is untouched');
   }
   // no half-built squash in the main checkout
@@ -144,7 +149,7 @@ function assertRecoveryRule(before: Before, outcome: { ok: boolean; commit?: str
   assert.strictEqual(worktrees.length, 1, `extra worktrees registered: ${worktrees.join(', ')}`);
 }
 
-type Outcome = { ok: boolean; commit?: string; reason?: string; warning?: string };
+type Outcome = { ok: boolean; commit?: string; reason?: string; warning?: string; pushPending?: boolean };
 
 /** Runs `step`, folding a throw into an outcome so one table can hold both kinds of failure. */
 async function attempt(step: () => Promise<Outcome>): Promise<Outcome & { threw?: string }> {
@@ -165,19 +170,21 @@ suite('merge path faults (bw-jztx.11): gitQueueGit.land, fault x step', () => {
 
   const land = (): Promise<Outcome & { threw?: string }> => attempt(() => gitQueueGit(repo).land(BRANCH, MESSAGE));
 
-  test('fetch: origin vanishes -> not landed, error names the fetch, main unchanged', async () => {
+  test('push: origin vanishes -> the land stands on the ref with pushPending, origin and local main unchanged (bw-mjzh.2)', async () => {
     const gone = `${origin}-gone`;
     fs.renameSync(origin, gone);
     try {
       const r = await land();
-      assert.strictEqual(r.ok, false);
-      assert.match(String(r.reason), /fetch of origin failed/);
-      assert.strictEqual(git(repo, 'rev-parse', 'main'), before.base);
+      assert.strictEqual(r.ok, true, JSON.stringify(r));
+      assert.strictEqual(r.pushPending, true);
       assert.deepStrictEqual(fs.readdirSync(sealedTmp).filter((n) => n.startsWith('bw-land-')), []);
-    } finally {
       fs.renameSync(gone, origin);
+      assertRecoveryRule(before, r);
+    } finally {
+      if (fs.existsSync(gone)) {
+        fs.renameSync(gone, origin);
+      }
     }
-    assertRecoveryRule(before, { ok: false });
   });
 
   test('worktree add: the worktrees dir cannot be created -> throws naming worktree, nothing changed', async () => {
@@ -223,33 +230,24 @@ suite('merge path faults (bw-jztx.11): gitQueueGit.land, fault x step', () => {
     });
   }
 
-  test('local main follows: index.lock blocks the fast-forward after the push -> still a land, with a warning; main checkout untouched', async () => {
+  test('an index.lock in the main checkout does not matter: a land never touches that checkout (bw-mjzh.2)', async () => {
     const lock = path.join(repo, '.git', 'index.lock');
     fs.writeFileSync(lock, '');
     const r = await land();
     fs.rmSync(lock, { force: true });
     assert.strictEqual(r.ok, true, JSON.stringify(r));
-    assert.match(String(r.warning), /origin is ahead/);
-    assert.strictEqual(git(repo, 'rev-parse', 'main'), before.base, 'local main did not move');
+    assert.strictEqual(r.warning, undefined);
     assertRecoveryRule(before, r);
   });
 
-  test('local main follows: refs/heads/main.lock after the push -> throws naming update-ref; origin ahead; a retry finds the landed commit by message', async () => {
-    git(repo, 'checkout', '-q', BRANCH); // main not checked out: the ref itself is updated
-    const lock = path.join(repo, '.git', 'refs', 'heads', 'main.lock');
+  test('ref lock: refs/beadweaver/main.lock -> not landed, error names the ref update, nothing pushed, temp folder removed', async () => {
+    const lock = path.join(repo, '.git', 'refs', 'beadweaver', 'main.lock');
     fs.writeFileSync(lock, '');
     const r = await land();
     fs.rmSync(lock, { force: true });
-    assert.match(String(r.threw), /git update-ref failed/);
-    const landed = git(origin, 'rev-parse', 'refs/heads/main');
-    assert.notStrictEqual(landed, before.originMain, 'the push had already reached origin');
-    assertRecoveryRule(before, { ok: false });
-
-    // resumable: nothing stamped, so a retry sees "adds nothing" and can self-heal via findCommitsByMessage
-    const retry = await land();
-    assert.strictEqual(retry.ok, false);
-    assert.match(String(retry.reason), /adds nothing to/);
-    assert.deepStrictEqual(await gitQueueGit(repo).findCommitsByMessage(MESSAGE.split('\n')[0]), [landed]);
+    assert.strictEqual(r.ok, false, JSON.stringify(r));
+    assert.match(String(r.reason), /update of refs\/beadweaver\/main failed/);
+    assert.strictEqual(git(origin, 'rev-parse', 'refs/heads/main'), before.originMain, 'nothing was pushed');
     assertRecoveryRule(before, { ok: false });
   });
 
@@ -282,14 +280,14 @@ suite('merge path faults (bw-jztx.11): gitBatchGit.landChain', () => {
     assertRecoveryRule(before, { ok: false });
   });
 
-  test('local main follows: main.lock after the push -> throws naming update-ref; origin holds the whole chain', async () => {
-    git(repo, 'checkout', '-q', BRANCH);
-    const lock = path.join(repo, '.git', 'refs', 'heads', 'main.lock');
+  test('ref lock: refs/beadweaver/main.lock -> not landed, error names the ref update, nothing pushed', async () => {
+    const lock = path.join(repo, '.git', 'refs', 'beadweaver', 'main.lock');
     fs.writeFileSync(lock, '');
     const r = await attempt(() => gitBatchGit(repo, 'main', sealedTmp).landChain(tip) as Promise<Outcome>);
     fs.rmSync(lock, { force: true });
-    assert.match(String(r.threw), /git update-ref failed/);
-    assert.strictEqual(git(origin, 'rev-parse', 'refs/heads/main'), tip, 'origin is at the chain tip, complete');
-    assert.strictEqual(git(repo, 'rev-parse', 'main'), before.base, 'local main did not move');
+    assert.strictEqual(r.ok, false, JSON.stringify(r));
+    assert.match(String(r.reason), /update of refs\/beadweaver\/main failed/);
+    assert.strictEqual(git(origin, 'rev-parse', 'refs/heads/main'), before.originMain, 'nothing was pushed');
+    assert.strictEqual(git(repo, 'rev-parse', 'refs/beadweaver/main'), before.base);
   });
 });

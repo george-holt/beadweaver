@@ -2,7 +2,7 @@ import { createHash } from 'crypto';
 import { Issue } from '../../backend/types';
 import { BatchGit, BatchStaging, SquashResult } from '../../dispatch/mergeBatch';
 import { ALLOWED_DIRTY_PATHS } from '../../dispatch/mergeGit';
-import { LandResult, OriginBranchState, QueueGit, RebaseResult } from '../../dispatch/mergeQueue';
+import { LandResult, OriginBranchState, QueueGit, RebaseResult, TRANSPORT_ERROR } from '../../dispatch/mergeQueue';
 import { ChangedFile, VerifyWorkspace } from '../../dispatch/verify';
 import { vscodeTestCacheDir } from '../../dispatch/verifyWorkspace';
 import { BatchContractWorld } from '../contracts/world';
@@ -56,7 +56,9 @@ export class FakeRepo implements BatchContractWorld {
 
   private readonly commits = new Map<string, Commit>();
   private serial = 0;
-  private main: string;
+  private ref: string;
+  /** The main checkout's local `main`: no longer moved by a land (bw-mjzh.2). */
+  private localMain: string;
   private origin: string;
   private readonly branches = new Map<string, string>();
   /** Every tip each local branch has had (bw-rkyk): its reflog, dropped with the branch as `git branch -D` drops it. */
@@ -79,22 +81,20 @@ export class FakeRepo implements BatchContractWorld {
   private readonly dirtyCheckout = new Map<string, string>();
 
   constructor() {
-    this.main = this.commit([], new Map([['root', 'root']]), 'add root');
-    this.origin = this.main;
+    this.ref = this.commit([], new Map([['root', 'root']]), 'add root');
+    this.origin = this.ref;
+    this.localMain = this.ref;
   }
 
   // --- the adapter under test ---------------------------------------------------------------------------
 
   readonly git: QueueGit = {
     land: async (branch, message): Promise<LandResult> => {
-      if (this.fetchesBlocked) {
-        return { ok: false, reason: 'fetch of origin failed: could not reach origin' };
-      }
       const tip = this.branches.get(branch);
       if (tip === undefined) {
         return { ok: false, reason: `squash of ${branch} onto main failed: unknown branch` };
       }
-      const base = this.origin; // a fetch always runs first, so the squash builds on origin's tip, not a stale local main
+      const base = this.ref; // the squash builds on the integration ref (bw-mjzh.2), a local read: origin being down does not matter
       const merged = this.threeWay(tip, base);
       if (merged.conflicts.length > 0) {
         return { ok: false, reason: `squash of ${branch} onto main failed: merge conflict in ${merged.conflicts.join(', ')}` };
@@ -110,19 +110,24 @@ export class FakeRepo implements BatchContractWorld {
       if (reinstall && installer.startsWith('FAIL:')) {
         return { ok: false, kitInstall: true, reason: `node ${KIT_INSTALL_SCRIPT} exited 1:${installer.slice('FAIL:'.length)}` };
       }
-      if (this.pushesRejectedRemaining > 0) {
+      const transportDown = this.fetchesBlocked || (this.pushesRejectedRemaining > 0 && TRANSPORT_ERROR.test(this.pushFailure));
+      if (!transportDown && this.pushesRejectedRemaining > 0) {
         this.pushesRejectedRemaining -= 1;
         return { ok: false, reason: `push of main failed: ${this.pushFailure}` };
       }
       const commit = this.commit([base], merged.files, message);
       const kitCommit = reinstall ? this.commit([commit], this.installKit(merged.files, commit), `Reinstall the kit after ${message.split('\n')[0]}`) : undefined;
-      this.origin = kitCommit ?? commit;
-      this.main = kitCommit ?? commit;
-      return { ok: true, commit, ...(kitCommit === undefined ? {} : { kitCommit }) };
+      this.ref = kitCommit ?? commit;
+      if (transportDown) {
+        // origin unreachable: the land stands on the ref and is pushed later (bw-mjzh.2)
+        return { ok: true, commit, ...(kitCommit === undefined ? {} : { kitCommit }), pushPending: true, warning: 'origin could not be reached; the land stands locally and is pushed by the next land' };
+      }
+      this.origin = this.ref; // the push carries the whole ref, earlier pending lands included
+      return { ok: true, commit, ...(kitCommit === undefined ? {} : { kitCommit }), pushed: true };
     },
 
     // Origin's main, as the adapter reads it after a fetch (bw-qnwx): local main may lag behind it.
-    isOnMain: async (commit) => this.ancestors(this.origin).has(commit),
+    isOnMain: async (commit) => this.ancestors(this.ref).has(commit),
 
     worktreeDirty: async (dir) => {
       const w = this.worktrees.get(dir);
@@ -145,7 +150,7 @@ export class FakeRepo implements BatchContractWorld {
       if (tip === undefined) {
         return undefined;
       }
-      return this.ancestors(this.origin).has(tip) ? tip : undefined;
+      return this.ancestors(this.ref).has(tip) ? tip : undefined;
     },
 
     removeWorktree: async (dir) => {
@@ -158,7 +163,7 @@ export class FakeRepo implements BatchContractWorld {
         throw new Error(`${branch} is checked out in ${this.mainCheckoutPath}; switch it to another branch, or use Open bead worktree`);
       }
       const origin = await this.git.originBranch(branch);
-      if (origin.kind === 'diverged' && !(origin.localTip === '' && this.ancestors(this.origin).has(origin.originTip))) {
+      if (origin.kind === 'diverged' && !(origin.localTip === '' && this.ancestors(this.ref).has(origin.originTip))) {
         const local = origin.localTip === '' ? 'no local branch is left to compare it with, and it is not on main' : `the local branch (${origin.localTip.slice(0, 12)}) never held it`;
         throw new Error(`origin's ${branch} is at ${origin.originTip.slice(0, 12)}, and ${local}; neither copy was deleted`);
       }
@@ -202,17 +207,17 @@ export class FakeRepo implements BatchContractWorld {
       if (this.rebaseForced.has(branch)) {
         // Models a sequential rebase succeeding where a single whole-diff squash conflicted: the branch's
         // own content for any path it touched wins outright, no conflict check.
-        files = new Map(this.files(this.origin));
+        files = new Map(this.files(this.ref));
         for (const [f, v] of this.files(tip)) files.set(f, v);
         conflicts = [];
       } else {
-        ({ files, conflicts } = this.threeWay(tip, this.origin));
+        ({ files, conflicts } = this.threeWay(tip, this.ref));
       }
       if (conflicts.length > 0) {
         w.rebasing = conflicts;
         return { ok: false, reason: `rebase conflicts in: ${conflicts.join(', ')}`, conflicts };
       }
-      const newTip = this.commit([this.origin], files, `${this.get(tip).message} (rebased)`);
+      const newTip = this.commit([this.ref], files, `${this.get(tip).message} (rebased)`);
       this.setBranch(branch, newTip);
       return { ok: true };
     },
@@ -227,7 +232,7 @@ export class FakeRepo implements BatchContractWorld {
     },
 
     findCommitsByMessage: async (subject) =>
-      [...this.ancestors(this.origin)] // origin's main, as the adapter reads it after a fetch (bw-qnwx)
+      [...this.ancestors(this.ref)] // origin's main, as the adapter reads it after a fetch (bw-qnwx)
         .filter((sha) => this.get(sha).message.split('\n')[0] === subject)
         .sort((a, b) => (a < b ? 1 : a > b ? -1 : 0)), // shas are serial, zero-padded: lexicographic descending is newest first
 
@@ -236,7 +241,7 @@ export class FakeRepo implements BatchContractWorld {
       if (tip === undefined) {
         return undefined;
       }
-      const onOrigin = this.ancestors(this.origin);
+      const onOrigin = this.ancestors(this.ref);
       const ahead = [...this.ancestors(tip)].filter((sha) => !onOrigin.has(sha));
       if (ahead.length === 0) {
         return undefined;
@@ -245,12 +250,7 @@ export class FakeRepo implements BatchContractWorld {
       return { firstCommitAt: this.get(oldest).authorAt, commitCount: ahead.length };
     },
 
-    mainSha: async () => {
-      if (this.fetchesBlocked) {
-        throw new Error('fetch of origin main failed: could not reach origin');
-      }
-      return this.origin;
-    },
+    mainSha: async () => this.ref, // a local read of the integration ref (bw-mjzh.1)
 
     // bw-dfsv.6: Stealth's land. Mirrors mergeGit.ts: a squash on origin's tip pushed as `prBranch`, main never moved.
     originUrl: async () => this.originUrlValue,
@@ -302,7 +302,7 @@ export class FakeRepo implements BatchContractWorld {
     removeBranch: (branch) => this.git.removeBranch(branch),
     originBranch: (branch) => this.git.originBranch(branch),
 
-    mainBase: async () => (this.fetchesBlocked ? { ok: false, reason: 'fetch of origin main failed: could not reach origin' } : { ok: true, sha: this.origin }),
+    mainBase: async () => ({ ok: true, sha: this.ref }),
 
     stage: async (base): Promise<BatchStaging> => {
       this.get(base); // an unknown base throws, as `git worktree add` would fail
@@ -333,25 +333,21 @@ export class FakeRepo implements BatchContractWorld {
     },
 
     landChain: async (tip) => {
-      if (this.fetchesBlocked) {
-        return { ok: false, reason: 'push of main failed: could not reach origin' };
-      }
-      if (this.pushesRejectedRemaining > 0) {
+      if (this.pushesRejectedRemaining > 0 && !this.fetchesBlocked) {
         this.pushesRejectedRemaining -= 1;
         return { ok: false, reason: 'push of main failed: remote rejected (pre-receive hook declined)' };
       }
-      this.origin = tip;
-      const touched = [...this.dirtyCheckout.keys()].filter((f) => this.files(this.main).get(f) !== this.files(tip).get(f));
-      if (touched.length > 0) {
-        return { ok: true, warning: `origin is ahead; local main checkout has local changes (${touched.join(', ')} would be overwritten)` };
+      this.ref = tip;
+      if (this.fetchesBlocked) {
+        return { ok: true, pushPending: true, warning: 'origin could not be reached; the land stands locally and is pushed by the next land' };
       }
-      this.main = tip;
-      return { ok: true };
+      this.origin = tip;
+      return { ok: true, pushed: true };
     },
 
     treeOf: async (commit) => this.treeIdOf(this.files(commit)),
 
-    landedTree: async () => this.landedTreeSkew ?? this.treeIdOf(this.files(this.origin)),
+    landedTree: async () => this.landedTreeSkew ?? this.treeIdOf(this.files(this.ref)),
   };
 
   /** Makes `batchGit.landedTree` report this tree instead of origin's real one: main moved under the batch (bw-unfy.3). */
@@ -364,7 +360,7 @@ export class FakeRepo implements BatchContractWorld {
     const w = this.worktrees.get(String(issue.metadata?.git_worktree_path));
     const tip = w ? this.branches.get(w.branch) : undefined;
     if (!w || tip === undefined) return undefined;
-    const base = this.mergeBase(tip, this.main);
+    const base = this.mergeBase(tip, this.ref);
     const changed = (): { path: string; status: ChangedFile['status'] }[] => {
       const baseFiles = this.files(base);
       const tipFiles = this.files(tip);
@@ -378,8 +374,8 @@ export class FakeRepo implements BatchContractWorld {
         changed()
           .filter((c) => c.status !== 'deleted')
           .flatMap((c) => (this.files(tip).get(c.path) ?? '').split('\n').map((text) => ({ path: c.path, text }))),
-      run: async (command) => ({ exitCode: this.runner(command, this.threeWay(tip, this.main).files), output: '' }),
-      rebasedTree: async () => this.treeIdOf(this.threeWay(tip, this.main).files),
+      run: async (command) => ({ exitCode: this.runner(command, this.threeWay(tip, this.ref).files), output: '' }),
+      rebasedTree: async () => this.treeIdOf(this.threeWay(tip, this.ref).files),
     };
   };
 
@@ -389,7 +385,7 @@ export class FakeRepo implements BatchContractWorld {
     if (tip === undefined) {
       throw new Error(`FakeRepo: unknown branch ${branch}`);
     }
-    return this.treeIdOf(this.threeWay(tip, this.main).files);
+    return this.treeIdOf(this.threeWay(tip, this.ref).files);
   }
 
   private treeIdOf(files: Map<string, string>): string {
@@ -401,8 +397,8 @@ export class FakeRepo implements BatchContractWorld {
   makeBead(id: string, file: string, content = file): { branch: string; dir: string } {
     const branch = `bead/${id}`;
     const dir = `/fake/repo/.beads/worktrees/${id}`;
-    const files = new Map(this.files(this.main)).set(file, content);
-    const tip = this.commit([this.main], files, `add ${file}`);
+    const files = new Map(this.files(this.ref)).set(file, content);
+    const tip = this.commit([this.ref], files, `add ${file}`);
     this.setBranch(branch, tip);
     this.remoteBranches.set(branch, tip);
     this.worktrees.set(dir, { branch, linked: true, untracked: new Set() });
@@ -411,9 +407,10 @@ export class FakeRepo implements BatchContractWorld {
   }
 
   commitMain(file: string, content = file): string {
-    this.main = this.commit([this.main], new Map(this.files(this.main)).set(file, content), `add ${file}`);
-    this.origin = this.main;
-    return this.main;
+    this.ref = this.commit([this.ref], new Map(this.files(this.ref)).set(file, content), `add ${file}`);
+    this.origin = this.ref;
+    this.localMain = this.ref;
+    return this.ref;
   }
 
   /** Adds one more commit to `branch`'s own tip (bw-bnak): lets a test build a branch with more than `makeBead`'s one commit. */
@@ -457,6 +454,7 @@ export class FakeRepo implements BatchContractWorld {
 
   advanceOrigin(file: string, content = file): string {
     this.origin = this.commit([this.origin], new Map(this.files(this.origin)).set(file, content), `add ${file}`);
+    this.ref = this.origin; // the catch-up that moves the ref to origin (bw-mjzh.3); the contract world does the same
     return this.origin;
   }
 
@@ -464,16 +462,16 @@ export class FakeRepo implements BatchContractWorld {
     this.fetchesBlocked = true;
   }
 
-  mainSha = (): string => this.main;
+  mainSha = (): string => this.ref;
   originMainSha = (): string => this.origin;
-  mainCommitCount = (): number => this.ancestors(this.main).size;
+  mainCommitCount = (): number => this.ancestors(this.ref).size;
   parentCount = (commit: string): number => this.get(commit).parents.length;
   parentOf = (commit: string): string => this.get(commit).parents[0];
   commitMessage = (commit: string): string => this.get(commit).message;
   branchTip = (branch: string): string => this.branches.get(branch) ?? '';
-  mainFile = (file: string): string | undefined => this.files(this.main).get(file);
+  mainFile = (file: string): string | undefined => this.files(this.ref).get(file);
   checkoutFile = (file: string): string | undefined =>
-    this.dirtyCheckout.get(file) ?? this.files(this.main).get(file) ?? (this.strays.has(file) ? 'untracked in the main checkout' : undefined);
+    this.dirtyCheckout.get(file) ?? this.files(this.localMain).get(file) ?? (this.strays.has(file) ? 'untracked in the main checkout' : undefined);
   localBranchExists = (branch: string): boolean => this.branches.has(branch);
   remoteBranchExists = (branch: string): boolean => this.remoteBranches.has(branch);
   folderExists = (dir: string): boolean => this.folders.has(dir);
@@ -503,11 +501,13 @@ export class FakeRepo implements BatchContractWorld {
    * commits of its own, or one fast-forward-merged outside the queue, whose branch tip IS main.
    */
   fastForwardMain = (branch: string): void => {
-    this.main = this.tipOf(branch, 'fastForwardMain');
-    this.origin = this.main;
+    this.ref = this.tipOf(branch, 'fastForwardMain');
+    this.origin = this.ref;
+    this.localMain = this.ref;
   };
   fastForwardOrigin = (branch: string): void => {
     this.origin = this.tipOf(branch, 'fastForwardOrigin');
+    this.ref = this.origin; // the catch-up (bw-mjzh.3)
   };
   private tipOf(branch: string, caller: string): string {
     const tip = this.branches.get(branch);
@@ -531,10 +531,11 @@ export class FakeRepo implements BatchContractWorld {
   };
   dirtyMainCheckout = (file: string, content: string): void => void this.dirtyCheckout.set(file, content);
   installKitTooling = (): void => {
-    const source = new Map(this.files(this.main)).set(KIT_INSTALL_SCRIPT, 'installs kit/ into .claude/kit/').set('kit/README.md', 'kit v1');
-    const tooled = this.commit([this.main], source, 'add the kit and its installer');
-    this.main = this.commit([tooled], this.installKit(source, tooled), 'install the kit');
-    this.origin = this.main;
+    const source = new Map(this.files(this.ref)).set(KIT_INSTALL_SCRIPT, 'installs kit/ into .claude/kit/').set('kit/README.md', 'kit v1');
+    const tooled = this.commit([this.ref], source, 'add the kit and its installer');
+    this.ref = this.commit([tooled], this.installKit(source, tooled), 'install the kit');
+    this.origin = this.ref;
+    this.localMain = this.ref;
   };
   /**
    * What `install.js --check` says of origin main's tip, modelled on what it compares: every `kit/<f>` has an
@@ -582,9 +583,9 @@ export class FakeRepo implements BatchContractWorld {
     if (tip === undefined) {
       return;
     }
-    const files = new Map(this.files(this.origin));
+    const files = new Map(this.files(this.ref));
     for (const [f, v] of this.files(tip)) files.set(f, v);
-    const newTip = this.commit([this.origin], files, `${this.get(tip).message} (rebased, conflicts resolved)`);
+    const newTip = this.commit([this.ref], files, `${this.get(tip).message} (rebased, conflicts resolved)`);
     this.setBranch(w.branch, newTip);
     w.rebasing = undefined;
   }

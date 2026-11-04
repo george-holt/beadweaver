@@ -1476,6 +1476,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const reportedQueueErrors = new Set<string>();
   const mergeQueue = new MergeQueue({
     backend: {
+      list: () => requireRealBackend().list(),
       show: (id) => requireRealBackend().show(id),
       addLabel: (id, l) => requireRealBackend().addLabel(id, l),
       removeLabel: (id, l) => requireRealBackend().removeLabel(id, l),

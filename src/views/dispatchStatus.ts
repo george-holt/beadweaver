@@ -30,6 +30,11 @@ export interface StatusDeps {
   localMainBehind?(): LocalMainBehind | undefined;
 }
 
+/** The status bar's pending-push count (bw-mjzh.2): how many merged beads are not on origin yet. */
+export const pushPendingText = (n: number): string => `${n} push pending`;
+export const pushPendingTooltip = (n: number): string =>
+  `${n} merged bead${n === 1 ? '' : 's'} landed here but ${n === 1 ? 'is' : 'are'} not on origin yet (it could not be reached); the next land pushes ${n === 1 ? 'it' : 'them'}.`;
+
 /** The status bar item, the badge and the notifications, all re-derived from the store's model on each change. */
 export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
   const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
@@ -54,10 +59,13 @@ export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
     const stuckText = localMainBehindText(stuck);
     const text = `$(beadweaver-mark) ${s.text}`;
     const withTool = toolText ? `${text} · ${toolText}` : text;
-    item.text = stuckText ? `${withTool} · ${stuckText}` : withTool;
-    item.tooltip = `${s.tooltip} ${toolVersionTooltip(gap)}${stuck ? ` ${localMainBehindTooltip(stuck)}` : ''}`;
+    const withStuck = stuckText ? `${withTool} · ${stuckText}` : withTool;
+    // Lands that stand locally but could not be pushed (bw-mjzh.2): a count, so the human knows origin is behind.
+    const pending = model.pushPending ?? 0;
+    item.text = pending > 0 ? `${withStuck} · ${pushPendingText(pending)}` : withStuck;
+    item.tooltip = `${s.tooltip} ${toolVersionTooltip(gap)}${stuck ? ` ${localMainBehindTooltip(stuck)}` : ''}${pending > 0 ? ` ${pushPendingTooltip(pending)}` : ''}`;
     item.backgroundColor =
-      s.warning || (gap?.guardrailCount ?? 0) > 0 || stuck ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
+      s.warning || (gap?.guardrailCount ?? 0) > 0 || stuck || pending > 0 ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
     item.show();
     // The Active Beads pane's badge (bw-hbeg AC8): the same number.
     deps.setBadge(n > 0 ? { value: n, tooltip: `${n} need${n === 1 ? 's' : ''} you` } : undefined);

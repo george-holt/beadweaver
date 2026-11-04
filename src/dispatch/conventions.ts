@@ -313,6 +313,13 @@ export const META_RETRY_COUNT = 'dispatch_retry_count';
 export const META_MERGED_COMMIT = 'merged_commit';
 
 /**
+ * metadata key on a closed bead whose land stands on the local integration ref but has not reached origin (bw-mjzh.2:
+ * origin was unreachable at the push). Holds the squash commit. The bead's branch and worktree stay until a later push
+ * of the ref lands it, which clears the key; the status bar shows the count of such beads.
+ */
+export const META_PUSH_PENDING = 'push_pending';
+
+/**
  * metadata keys of a Stealth land (bw-dfsv.6): the pull request Merge opened, and the neutrally named branch it was
  * pushed as. `pr_branch` is written before the push, so a land interrupted after it finds its PR by branch; `pr_url`
  * is written once the PR exists.

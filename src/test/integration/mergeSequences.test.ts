@@ -74,6 +74,8 @@ class CrashyBackend extends MemoryBackend {
   }
 }
 
+/** The queue's own main (bw-mjzh.2): what the model's "main" is read from. */
+const REF = 'refs/beadweaver/main';
 const filesOf = (repo: string, ref: string): Record<string, string> => {
   const out: Record<string, string> = {};
   for (const name of git(repo, 'ls-tree', '-r', '--name-only', ref).split('\n').filter(Boolean)) out[name] = execFileSync('git', ['show', `${ref}:${name}`], { cwd: repo, encoding: 'utf8' });
@@ -98,6 +100,7 @@ async function runSequence(ops: readonly Op[], tmpRoot: string, fault?: Fault): 
     git(repo, 'commit', '-q', '-m', 'add root');
     git(repo, 'push', '-q', '-u', 'origin', 'main');
     const initialCommit = git(repo, 'rev-parse', 'main');
+    git(repo, 'update-ref', REF, initialCommit); // the integration ref, bootstrapped (bw-mjzh.1)
     fs.writeFileSync(path.join(repo, '.git', 'info', 'exclude'), '.beads/\n', { flag: 'a' });
     const wt = path.join(repo, '.beads', 'worktrees', 'bw-a');
     git(repo, 'worktree', 'add', '-q', '-b', 'bead/bw-a', wt, 'main');
@@ -138,6 +141,11 @@ async function runSequence(ops: readonly Op[], tmpRoot: string, fault?: Fault): 
           break;
         case 'mainClean':
         case 'mainConflict': {
+          try {
+            run(repo, 'merge', '-q', '--ff-only', REF); // a land does not move the main checkout's main (bw-mjzh.2): bring it to the ref before committing on it
+          } catch {
+            // level already
+          }
           if (op === 'mainClean') {
             const f = fileFor('mainClean', i);
             fs.writeFileSync(path.join(repo, f.name), f.content);
@@ -148,6 +156,7 @@ async function runSequence(ops: readonly Op[], tmpRoot: string, fault?: Fault): 
           }
           run(repo, 'commit', '-q', '-m', `main moves ${i}`);
           run(repo, 'push', '-q', 'origin', 'main');
+          run(repo, 'update-ref', REF, git(repo, 'rev-parse', 'HEAD')); // stands in for the catch-up that moves the ref to origin's main (bw-mjzh.3)
           break;
         }
         case 'queue':
@@ -183,12 +192,12 @@ async function runSequence(ops: readonly Op[], tmpRoot: string, fault?: Fault): 
       if (expected.kind !== undefined && kind !== expected.kind) return fail('a pass ends as the model says', `expected ${expected.kind}, got ${kind}`);
 
       // main: files, commit count, origin agrees and only ever fast-forwards
-      const mainFiles = filesOf(repo, 'main');
+      const mainFiles = filesOf(repo, REF);
       if (sorted(mainFiles) !== sorted(model.main)) return fail('main holds exactly the model\'s files', `real ${sorted(mainFiles)} model ${sorted(model.main)}`);
-      const count = Number(git(repo, 'rev-list', '--count', `${initialCommit}..main`));
+      const count = Number(git(repo, 'rev-list', '--count', `${initialCommit}..${REF}`));
       if (count !== model.mainCommits) return fail('main has exactly the commits the model expects (a bead lands once)', `real ${count} model ${model.mainCommits}`);
       const originMain = git(origin, 'rev-parse', 'main');
-      if (originMain !== git(repo, 'rev-parse', 'main')) return fail('local main and origin main agree', `local ${git(repo, 'rev-parse', 'main')} origin ${originMain}`);
+      if (originMain !== git(repo, 'rev-parse', REF)) return fail('the ref and origin main agree', `ref ${git(repo, 'rev-parse', REF)} origin ${originMain}`);
       if (!gitOk(origin, 'merge-base', '--is-ancestor', prevOriginMain, originMain)) return fail('origin main only fast-forwards', `${prevOriginMain} -> ${originMain}`);
       prevOriginMain = originMain;
 
@@ -204,7 +213,7 @@ async function runSequence(ops: readonly Op[], tmpRoot: string, fault?: Fault): 
       if (model.stamped === 0) {
         if (stamped !== '') return fail('merged_commit is unset until a land', `real ${stamped}`);
       } else {
-        const commits = git(repo, 'rev-list', '--reverse', `${initialCommit}..main`).split('\n').filter(Boolean);
+        const commits = git(repo, 'rev-list', '--reverse', `${initialCommit}..${REF}`).split('\n').filter(Boolean);
         if (stamped !== commits[model.stamped - 1]) return fail('merged_commit names the squash commit on main', `real ${stamped} model commit #${model.stamped} = ${commits[model.stamped - 1]}`);
       }
 

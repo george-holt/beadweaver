@@ -38,21 +38,13 @@ async function baseOf(w: BatchContractWorld): Promise<string> {
 
 export const batchGitScenarios: BatchScenario[] = [
   {
-    title: 'mainBase is origin\'s main tip, even when local main has fallen behind it',
+    title: 'mainBase is the integration ref: origin\'s move is on it once the catch-up has run, and an unreachable origin does not matter (bw-mjzh.2)',
     run: async (w) => {
-      assert.strictEqual(await baseOf(w), w.originMainSha());
+      assert.strictEqual(await baseOf(w), w.mainSha());
       const ahead = w.advanceOrigin('ahead.txt');
-      assert.notStrictEqual(w.mainSha(), ahead);
       assert.strictEqual(await baseOf(w), ahead);
-    },
-  },
-  {
-    title: 'mainBase with origin unreachable is ok:false naming the fetch',
-    run: async (w) => {
       w.breakOrigin();
-      const base = await w.batchGit.mainBase();
-      assert.strictEqual(base.ok, false);
-      assert.match((base as { reason: string }).reason, /fetch/);
+      assert.strictEqual(await baseOf(w), ahead);
     },
   },
   {
@@ -74,12 +66,12 @@ export const batchGitScenarios: BatchScenario[] = [
       assert.strictEqual(w.originMainSha(), base);
 
       const land = await w.batchGit.landChain(r2.commit);
-      assert.deepStrictEqual(land, { ok: true });
+      assert.deepStrictEqual(land, { ok: true, pushed: true });
       assert.strictEqual(w.originMainSha(), r2.commit, 'pushed');
-      assert.strictEqual(w.mainSha(), r2.commit, 'local main followed');
+      assert.strictEqual(w.mainSha(), r2.commit, 'the ref followed');
       assert.strictEqual(w.mainFile('a.txt'), 'alpha');
       assert.strictEqual(w.mainFile('b.txt'), 'beta');
-      assert.strictEqual(w.checkoutFile('b.txt'), 'beta', 'the main checkout followed');
+      assert.strictEqual(w.checkoutFile('b.txt'), undefined, 'the main checkout is not touched');
       assert.strictEqual(await w.batchGit.landedTree(), await w.batchGit.treeOf(r2.commit), 'main\'s tip tree is the chain tip\'s tree (bw-unfy.3)');
       assert.notStrictEqual(await w.batchGit.treeOf(r1.commit), await w.batchGit.treeOf(r2.commit), 'trees differ between chain commits');
     },
@@ -174,7 +166,7 @@ export const batchGitScenarios: BatchScenario[] = [
     },
   },
   {
-    title: 'landChain whose tip touches a file modified in the main checkout still lands on origin, with a warning, and leaves local main and the edit alone (bw-upxw)',
+    title: 'landChain whose tip touches a file modified in the main checkout lands cleanly, with no warning, and leaves the edit alone (bw-mjzh.2)',
     run: async (w) => {
       const a = w.makeBead('bw-a', 'root', 'from bead');
       const base = await baseOf(w);
@@ -184,11 +176,27 @@ export const batchGitScenarios: BatchScenario[] = [
       await staging.dispose();
       assert.ok(r.ok);
       const land = await w.batchGit.landChain(r.commit);
-      assert.strictEqual(land.ok, true);
-      assert.match(String((land as { warning?: string }).warning), /origin is ahead/);
+      assert.deepStrictEqual(land, { ok: true, pushed: true });
       assert.strictEqual(w.originMainSha(), r.commit);
-      assert.strictEqual(w.mainSha(), base, 'local main did not follow');
+      assert.strictEqual(w.mainSha(), r.commit);
       assert.strictEqual(w.checkoutFile('root'), 'local edit', 'the uncommitted edit was not clobbered');
+    },
+  },
+  {
+    title: 'landChain with origin unreachable lands on the ref with pushPending and leaves origin alone (bw-mjzh.2)',
+    run: async (w) => {
+      const a = w.makeBead('bw-a', 'a.txt');
+      const base = await baseOf(w);
+      const staging = await w.batchGit.stage(base);
+      const r = await staging.squash(a.branch, 'a');
+      await staging.dispose();
+      assert.ok(r.ok);
+      w.breakOrigin();
+      const land = await w.batchGit.landChain(r.commit);
+      assert.strictEqual(land.ok, true);
+      assert.strictEqual((land as { pushPending?: boolean }).pushPending, true);
+      assert.strictEqual(w.mainSha(), r.commit);
+      assert.strictEqual(w.originMainSha(), base);
     },
   },
 ];

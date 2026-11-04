@@ -17,7 +17,7 @@ import * as path from 'path';
 import type { RevertGit } from './autoRevert';
 import { BatchGit, BatchStaging, ChainLandResult, SquashResult } from './mergeBatch';
 import { localHolds, originTip, reaches } from './branchPush';
-import { advanceLandedRef, bootstrapLandedRef, GitResult, GitRunner, landedRefName } from './landedRef';
+import { bootstrapLandedRef, GitResult, GitRunner, landedRefName, pushLandedRef, readLandedRef, updateLandedRef } from './landedRef';
 import { checkedOutInMainMessage, mainCheckoutHolding } from './branchCheckout';
 import { traceAsync } from '../metrics/trace';
 import { LandResult, OriginBranchState, QueueGit, RebaseResult } from './mergeQueue';
@@ -54,6 +54,9 @@ async function must(cwd: string, args: string[]): Promise<string> {
 }
 
 const exists = (p: string): Promise<boolean> => fs.stat(p).then(() => true, () => false);
+
+/** How many times one land re-squashes after losing the compare-and-swap on the integration ref before giving up. */
+const MAX_SWAPS = 5;
 
 /** The kit's installer, relative to a checkout (bw-jbnb.4): `land` runs the squashed tree's own copy. */
 const KIT_INSTALL_SCRIPT = 'scripts/kit/install.js';
@@ -246,52 +249,59 @@ export function gitQueueGit(
       return { ...result, warning: result.warning === undefined ? leftover : `${result.warning}; ${leftover}` };
 
       async function squashAndPush(): Promise<LandResult> {
-        let base = mainRef;
-        if (await hasOrigin()) {
-          const fetch = await run(repo, ['fetch', 'origin', mainRef]);
-          if (fetch.code !== 0) {
-            return { ok: false, reason: `fetch of origin failed: ${fetch.stderr || fetch.stdout}` };
+        // Design 4.3: the base is the integration ref (a local read, no fetch once bootstrapped), the squash is built
+        // in this temporary detached worktree, and the ref moves by compare-and-swap. A lost swap (another land moved
+        // the ref first) re-reads it and squashes again on the new base. Local main and its checkout are never touched.
+        await landedRef();
+        let base = '';
+        let commit = '';
+        let kitCommit: string | undefined;
+        for (let attempt = 0; ; attempt++) {
+          if (attempt >= MAX_SWAPS) {
+            return { ok: false, reason: `update of ${landedRefName(mainRef)} failed: it kept moving or stayed locked under this land (${MAX_SWAPS} attempts)` };
           }
-          base = await must(repo, ['rev-parse', 'FETCH_HEAD']);
-        }
-        await must(repo, ['worktree', 'add', '--detach', dir, base]);
-        const merge = await run(dir, ['merge', '--squash', branch]);
-        if (merge.code !== 0) {
-          return { ok: false, reason: `squash of ${branch} onto ${mainRef} failed: ${merge.stderr || merge.stdout}` };
-        }
-        if ((await run(dir, ['diff', '--cached', '--quiet'])).code === 0) {
-          return { ok: false, reason: `${branch} adds nothing to ${mainRef}` };
-        }
-        await must(dir, ['commit', '-q', '-m', message]);
-        const commit = await must(dir, ['rev-parse', 'HEAD']);
-        const kit = await reinstallKit(commit, message.split('\n')[0]);
-        if (!kit.ok) {
-          return { ok: false, kitInstall: true, reason: kit.reason };
-        }
-        const tip = kit.kitCommit ?? commit;
-        const landed = kit.kitCommit === undefined ? { commit } : { commit, kitCommit: kit.kitCommit };
-        if (await hasOrigin()) {
-          const push = await run(dir, ['push', 'origin', `${tip}:refs/heads/${mainRef}`]);
-          if (push.code !== 0) {
-            return { ok: false, reason: `push of ${mainRef} failed: ${push.stderr}` };
+          base = (await readLandedRef(runner, repo, mainRef)) ?? '';
+          if (base === '') {
+            return { ok: false, reason: `the integration ref ${landedRefName(mainRef)} disappeared during the land` };
+          }
+          if (attempt === 0) {
+            await must(repo, ['worktree', 'add', '--detach', dir, base]);
+          } else {
+            await must(dir, ['reset', '--hard', base]);
+            await must(dir, ['clean', '-fdx']);
+          }
+          const merge = await run(dir, ['merge', '--squash', branch]);
+          if (merge.code !== 0) {
+            return { ok: false, reason: `squash of ${branch} onto ${mainRef} failed: ${merge.stderr || merge.stdout}` };
+          }
+          if ((await run(dir, ['diff', '--cached', '--quiet'])).code === 0) {
+            return { ok: false, reason: `${branch} adds nothing to ${mainRef}` };
+          }
+          await must(dir, ['commit', '-q', '-m', message]);
+          commit = await must(dir, ['rev-parse', 'HEAD']);
+          const kit = await reinstallKit(commit, message.split('\n')[0]);
+          if (!kit.ok) {
+            return { ok: false, kitInstall: true, reason: kit.reason };
+          }
+          kitCommit = kit.kitCommit;
+          const swapped = await updateLandedRef(runner, repo, mainRef, kitCommit ?? commit, base);
+          if (swapped.ok) {
+            break;
           }
         }
-        // The land is recorded in the integration ref first: every "is it on main" read answers from it (bw-mjzh.1).
-        const advanced = await advanceLandedRef(runner, repo, mainRef, tip);
-        const refWarning = advanced.ok ? undefined : `the integration ref ${landedRefName(mainRef)} moved under this land and was not updated`;
-        // Local main follows: through the checkout when main is checked out there, else just the ref. A
-        // push that already reached origin is a land; moving local main is best effort from here on, so a
-        // refused fast-forward (e.g. a dirty file the commit touches) is a warning, not a failure (bw-upxw).
-        const head = await run(repo, ['symbolic-ref', '-q', 'HEAD']);
-        if (head.stdout === `refs/heads/${mainRef}`) {
-          const ff = await run(repo, ['merge', '--ff-only', tip]);
-          if (ff.code !== 0) {
-            return { ok: true, ...landed, warning: [`origin is ahead; local main checkout has local changes (${ff.stderr || ff.stdout})`, refWarning].filter(Boolean).join('; ') };
-          }
-        } else {
-          await must(repo, ['update-ref', `refs/heads/${mainRef}`, tip]);
+        const tip = kitCommit ?? commit;
+        const landed = kitCommit === undefined ? { commit } : { commit, kitCommit };
+        const pushed = await pushLandedRef(runner, repo, mainRef, { base, tip });
+        switch (pushed.kind) {
+          case 'rejected':
+            return { ok: false, reason: pushed.reason };
+          case 'pending':
+            return { ok: true, ...landed, pushPending: true, warning: `origin could not be reached; the land stands locally and is pushed by the next land (${pushed.reason})` };
+          case 'pushed':
+            return { ok: true, ...landed, pushed: true };
+          case 'no-origin':
+            return { ok: true, ...landed };
         }
-        return refWarning === undefined ? { ok: true, ...landed } : { ok: true, ...landed, warning: refWarning };
       }
 
       /**
@@ -481,13 +491,12 @@ export function gitQueueGit(
       if (status.code !== 0 || status.stdout !== '') {
         return { ok: false, reason: `${dir} is not clean: cannot rebase it onto ${mainRef} there`, conflicts: [] };
       }
-      let onto = mainRef;
-      if (await hasOrigin()) {
-        const fetch = await run(dir, ['fetch', 'origin', mainRef]);
-        if (fetch.code !== 0) {
-          return { ok: false, reason: `fetch of origin failed: ${fetch.stderr || fetch.stdout}`, conflicts: [] };
-        }
-        onto = 'FETCH_HEAD';
+      // Onto the integration ref, the same base a land squashes on (a local read; a land not yet pushed is on it).
+      let onto: string;
+      try {
+        onto = await landedRef();
+      } catch (e) {
+        return { ok: false, reason: e instanceof Error ? e.message : String(e), conflicts: [] };
       }
       const rebase = await run(dir, [...REBASE_IDENTITY, 'rebase', onto]);
       if (rebase.code === 0) {
@@ -692,7 +701,11 @@ async function gitStaging(repo: string, tmpDir: string, base: string): Promise<B
  */
 export function gitBatchGit(repo: string, mainRef = 'main', tmpDir = os.tmpdir()): BatchGit {
   const queue = gitQueueGit(repo, mainRef);
-  const hasOrigin = async () => (await run(repo, ['remote', 'get-url', 'origin'])).code === 0;
+  /** The integration ref (design 4.1), bootstrapped on first use: the batch's base and the tree it must land on. */
+  const landedRef = async (): Promise<string> => {
+    await bootstrapLandedRef(run, repo, mainRef);
+    return landedRefName(mainRef);
+  };
 
   return {
     isOnMain: queue.isOnMain,
@@ -700,39 +713,40 @@ export function gitBatchGit(repo: string, mainRef = 'main', tmpDir = os.tmpdir()
     removeBranch: queue.removeBranch,
     originBranch: queue.originBranch,
 
+    // The base is the integration ref, a local read; only a first-ever bootstrap fetches (design 4.3).
     async mainBase() {
-      if (!(await hasOrigin())) {
-        return { ok: true, sha: await must(repo, ['rev-parse', mainRef]) };
+      try {
+        return { ok: true, sha: await must(repo, ['rev-parse', '--verify', `${await landedRef()}^{commit}`]) };
+      } catch (e) {
+        return { ok: false, reason: e instanceof Error ? e.message : String(e) };
       }
-      const fetch = await run(repo, ['fetch', 'origin', mainRef]);
-      if (fetch.code !== 0) {
-        return { ok: false, reason: `fetch of origin ${mainRef} failed: ${fetch.stderr || fetch.stdout}` };
-      }
-      return { ok: true, sha: await must(repo, ['rev-parse', 'FETCH_HEAD']) };
     },
 
     stage: (base) => gitStaging(repo, tmpDir, base),
 
-    // A push that reaches origin is already a land: moving local main is best effort from there, so a refused
-    // fast-forward (e.g. a dirty file the commit touches) is a warning, not a failure (bw-upxw).
+    // The chain was built on the ref, so the ref moves to its tip by compare-and-swap from the value the chain started
+    // on (found as the ref's current value, which the tip must descend from), then is pushed. Local main is not touched.
     async landChain(tip): Promise<ChainLandResult> {
-      if (await hasOrigin()) {
-        const push = await run(repo, ['push', 'origin', `${tip}:refs/heads/${mainRef}`]);
-        if (push.code !== 0) {
-          return { ok: false, reason: `push of ${mainRef} failed: ${push.stderr}` };
-        }
+      await landedRef();
+      const base = (await readLandedRef(run, repo, mainRef)) as string;
+      if ((await run(repo, ['merge-base', '--is-ancestor', base, tip])).code !== 0) {
+        return { ok: false, reason: `update of ${landedRefName(mainRef)} failed: it moved or is locked since the batch was built` };
       }
-      await advanceLandedRef(run, repo, mainRef, tip);
-      const head = await run(repo, ['symbolic-ref', '-q', 'HEAD']);
-      if (head.stdout === `refs/heads/${mainRef}`) {
-        const ff = await run(repo, ['merge', '--ff-only', tip]);
-        if (ff.code !== 0) {
-          return { ok: true, warning: `origin is ahead; local main checkout has local changes (${ff.stderr || ff.stdout})` };
-        }
-      } else {
-        await must(repo, ['update-ref', `refs/heads/${mainRef}`, tip]);
+      const swapped = await updateLandedRef(run, repo, mainRef, tip, base);
+      if (!swapped.ok) {
+        return { ok: false, reason: `update of ${landedRefName(mainRef)} failed: it moved or is locked since the batch was built` };
       }
-      return { ok: true };
+      const pushed = await pushLandedRef(run, repo, mainRef, { base, tip });
+      switch (pushed.kind) {
+        case 'rejected':
+          return { ok: false, reason: pushed.reason };
+        case 'pending':
+          return { ok: true, pushPending: true, warning: `origin could not be reached; the land stands locally and is pushed by the next land (${pushed.reason})` };
+        case 'pushed':
+          return { ok: true, pushed: true };
+        case 'no-origin':
+          return { ok: true };
+      }
     },
 
     async treeOf(commit) {
@@ -740,11 +754,7 @@ export function gitBatchGit(repo: string, mainRef = 'main', tmpDir = os.tmpdir()
     },
 
     async landedTree() {
-      if (await hasOrigin()) {
-        await must(repo, ['fetch', 'origin', mainRef]);
-        return must(repo, ['rev-parse', 'FETCH_HEAD^{tree}']);
-      }
-      return must(repo, ['rev-parse', `${mainRef}^{tree}`]);
+      return must(repo, ['rev-parse', `${await landedRef()}^{tree}`]);
     },
   };
 }

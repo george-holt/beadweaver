@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { META_MERGED_COMMIT } from '../../../dispatch/conventions';
+import { META_MERGED_COMMIT, META_PUSH_PENDING } from '../../../dispatch/conventions';
 import { MergeBatch } from '../../../dispatch/mergeBatch';
 import { QueueBackend } from '../../../dispatch/mergeQueue';
 import { vscodeTestCacheDir } from '../../../dispatch/verifyWorkspace';
@@ -191,38 +191,36 @@ suite('MergeBatch (in-memory repo, bw-bqxx)', () => {
     assert.ok(repo.mainFile('a.txt') !== undefined);
   });
 
-  test('bw-dath AC2 (batch path): a fetch failure stucks every queued bead with a clear reason and touches nothing', async () => {
+  test('bw-mjzh.2: origin unreachable lands the batch on the ref with push_pending on every bead, worktrees kept, origin untouched', async () => {
     const wtA = repo.makeBead('bw-a', 'a.txt').dir;
     const wtB = repo.makeBead('bw-b', 'b.txt').dir;
-    const before = repo.mainSha();
     const originBefore = repo.originMainSha();
     repo.breakOrigin();
     const backend = memoryBackend([bead('bw-a', wtA), bead('bw-b', wtB)]);
 
-    const out = await batchFor(backend).process([...backend.all.values()]);
+    const out = await batchFor(backend, ['pass']).process([...backend.all.values()]);
 
-    assert.deepStrictEqual(out.map((o) => o.kind), ['stuck', 'stuck']);
-    for (const o of out) {
-      assert.match(String((o as { reason: string }).reason), /fetch/);
-    }
+    assert.deepStrictEqual(out.map((o) => o.kind), ['merged', 'merged']);
     for (const [id, wt] of [['bw-a', wtA], ['bw-b', wtB]]) {
-      assert.strictEqual((backend.all.get(id) as Issue).status, 'in_progress', `${id} stays open`);
-      assert.ok(repo.folderExists(wt), `${id} worktree untouched`);
+      const b = backend.all.get(id) as Issue;
+      assert.strictEqual(b.status, 'closed');
+      assert.strictEqual(b.metadata?.[META_PUSH_PENDING], b.metadata?.[META_MERGED_COMMIT], `${id} is push_pending`);
+      assert.ok(repo.folderExists(wt), `${id} worktree waits for the push`);
     }
-    assert.strictEqual(repo.mainSha(), before, 'local main untouched');
+    assert.notStrictEqual(repo.mainSha(), originBefore, 'the ref moved');
     assert.strictEqual(repo.originMainSha(), originBefore, 'origin untouched');
   });
 
-  test('bw-upxw: push succeeds but a dirty tracked file the squash touches refuses the local fast-forward: still merged, with a warning', async () => {
-    const backend = memoryBackend([bead('bw-a', repo.makeBead('bw-a', 'root', 'from bead').dir)]); // touches the tracked file 'root', already on main
-    repo.dirtyMainCheckout('root', 'local edit'); // uncommitted, in the main checkout
+  test('bw-mjzh.2: a dirty file in the main checkout that the squash touches is no obstacle and no warning: a land never touches that checkout', async () => {
+    const backend = memoryBackend([bead('bw-a', repo.makeBead('bw-a', 'root', 'from bead').dir)]);
+    repo.dirtyMainCheckout('root', 'local edit');
 
     const out = await batchFor(backend, ['pass']).process([...backend.all.values()]);
 
-    assert.strictEqual(out[0].kind, 'merged', 'landed, not stuck, although local main could not follow');
-    assert.match(String((out[0] as { warning?: string }).warning), /origin is ahead/);
+    assert.strictEqual(out[0].kind, 'merged');
+    assert.strictEqual((out[0] as { warning?: string }).warning, undefined);
     const pushed = repo.originMainSha();
-    assert.notStrictEqual(pushed, repo.mainSha(), 'origin moved; local main did not follow');
+    assert.strictEqual(pushed, repo.mainSha(), 'the ref and origin agree');
     const b = backend.all.get('bw-a') as Issue;
     assert.strictEqual(b.status, 'closed');
     assert.strictEqual(b.metadata?.[META_MERGED_COMMIT], pushed);

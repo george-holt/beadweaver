@@ -543,6 +543,7 @@ function terminalRig(settings: Record<string, unknown> = {}, chainBackend: BdBac
       git(main, 'add', file);
       git(main, 'commit', '-q', '-m', `main edits ${file}`);
       git(main, 'push', '-q', 'origin', 'main');
+      git(main, 'update-ref', 'refs/beadweaver/main', git(main, 'rev-parse', 'HEAD')); // stands in for the catch-up that moves the ref to origin's main (bw-mjzh.3)
       const before = { main: git(main, 'rev-parse', 'main'), origin: git(path.join(root, 'remote.git'), 'rev-parse', 'main') };
       return { id, worktree, file, before, terminal: rig.window.terminals[0], launchSent: rig.window.terminals[0].sent.length };
     }

@@ -78,8 +78,8 @@ suite('MergeQueue end to end (real git, real check command)', function () {
     const out = await queue.process([...backend.all.values()]);
 
     assert.strictEqual(out[0].kind, 'merged');
-    const squash = git(repo, 'rev-parse', 'main');
-    assert.strictEqual(git(repo, 'rev-list', '--count', 'HEAD'), '2');
+    const squash = git(repo, 'rev-parse', 'refs/beadweaver/main');
+    assert.strictEqual(git(repo, 'rev-list', '--count', 'refs/beadweaver/main'), '2');
     assert.strictEqual(git(origin, 'rev-parse', 'main'), squash, 'main pushed');
     assert.match(git(repo, 'log', '-1', '--format=%B', squash), /Title of bw-a[\s\S]*Summary of bw-a/);
     const done = backend.all.get('bw-a') as Issue;
@@ -185,7 +185,7 @@ suite('MergeQueue end to end (real git, real check command)', function () {
     const out = await queue.process([...backend.all.values()]);
 
     assert.strictEqual(out[0].kind, 'merged');
-    assert.strictEqual(git(origin, 'rev-parse', 'main'), git(repo, 'rev-parse', 'main'), 'pushed on the third attempt');
+    assert.strictEqual(git(origin, 'rev-parse', 'main'), git(repo, 'rev-parse', 'refs/beadweaver/main'), 'pushed on the third attempt');
   });
 
   test('bw-vwgq.1 AC1: a refused local fast-forward after a successful push still ends Merged, merged_commit set to the pushed commit, warning reported', async () => {
@@ -222,9 +222,11 @@ suite('MergeQueue end to end (real git, real check command)', function () {
     const out = await queue.process([...backend.all.values()]);
 
     assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
-    assert.match((out[0] as { warning?: string }).warning ?? '', /local main checkout has local changes/);
+    assert.strictEqual((out[0] as { warning?: string }).warning, undefined, 'a land no longer touches the main checkout, so there is nothing to warn about (bw-mjzh.2)');
     const squash = git(origin, 'rev-parse', 'main');
-    assert.notStrictEqual(git(repo, 'rev-parse', 'main'), squash, 'the local fast-forward was refused, as set up');
+    assert.strictEqual(git(repo, 'rev-parse', 'refs/beadweaver/main'), squash, 'the ref is at the pushed commit');
+    assert.notStrictEqual(git(repo, 'rev-parse', 'main'), squash, 'local main did not move');
+    assert.strictEqual(fs.readFileSync(path.join(repo, 'd.txt'), 'utf8'), 'uncommitted, untracked', 'the dirty file was left alone');
     const done = backend.all.get('bw-d') as Issue;
     assert.strictEqual(done.metadata?.[META_MERGED_COMMIT], squash, 'merged_commit set to the pushed commit');
     assert.strictEqual(done.status, 'closed');
@@ -370,7 +372,7 @@ suite('MergeQueue end to end (real git, real check command)', function () {
       assert.strictEqual(out[0].kind, 'merged', JSON.stringify(out[0]));
       assert.strictEqual(runs(), 2, 'killed once, passed on the single retry');
       assert.deepStrictEqual(sent, []);
-      assert.strictEqual(git(origin, 'rev-parse', 'main'), git(repo, 'rev-parse', 'main'));
+      assert.strictEqual(git(origin, 'rev-parse', 'main'), git(repo, 'rev-parse', 'refs/beadweaver/main'));
     });
 
     test('AC2: a second timeout goes Stuck with "infra" in the reason, is not sent to the session, and main is untouched', async () => {
