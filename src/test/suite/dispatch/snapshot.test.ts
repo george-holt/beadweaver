@@ -5,23 +5,29 @@ import * as vscode from 'vscode';
 import { BackendError, Issue, IssueBackend } from '../../../backend/types';
 import { BeadsFolderWatcher, watchBeadsFolder } from '../../../dispatch/beadsWatch';
 import { SnapshotReader, SnapshotSource, snapshotBackend } from '../../../dispatch/snapshot';
+import { FakeClock } from '../fakeClock';
 
 function issue(id: string, over: Partial<Issue> = {}): Issue {
   return { id, title: `Title ${id}`, status: 'open', priority: 2, issueType: 'task', dependencies: [], ...over };
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const TIMING = { debounceMs: 20, quietMs: 150 };
 
-/** Counts every read, so "one read per change" is a number rather than a belief. */
+/**
+ * Counts every read, so "one read per change" is a number rather than a belief. Its read latency and the source's
+ * debounce, quiet window and poll all run on `clock`, a fake one the test advances (bw-jztx.15): no real wait.
+ */
 class FakeReader implements SnapshotReader {
   listCalls = 0;
   readyCalls = 0;
   delayMs = 0;
+  readonly clock = new FakeClock();
   constructor(public issues: Issue[] | Error = [], public ready_: Issue[] = []) {}
   async list(): Promise<Issue[]> {
     this.listCalls++;
-    await sleep(this.delayMs);
+    if (this.delayMs > 0) {
+      await this.clock.sleep(this.delayMs);
+    }
     if (this.issues instanceof Error) {
       throw this.issues;
     }
@@ -39,7 +45,7 @@ suite('SnapshotSource', () => {
 
   test('one change is one read, however many surfaces pull the result', async () => {
     const reader = new FakeReader([issue('a')]);
-    source = new SnapshotSource(() => reader, TIMING);
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
     // Eight surfaces: tree, list, inbox, drafts, queue, graph, a bead tab, the stall monitor.
     const pulled: Issue[][] = [];
     for (let i = 0; i < 8; i++) {
@@ -50,7 +56,7 @@ suite('SnapshotSource', () => {
     pulled.length = 0;
     reader.issues = [issue('a'), issue('b')];
     await source.refresh();
-    await sleep(10);
+    await reader.clock.flush();
     assert.strictEqual(pulled.length, 8, 'every surface saw the change');
     assert.ok(pulled.every((p) => p.length === 2));
     assert.strictEqual(reader.listCalls, 2, 'one change, one read');
@@ -59,8 +65,10 @@ suite('SnapshotSource', () => {
   test('concurrent first pulls share one read', async () => {
     const reader = new FakeReader([issue('a')]);
     reader.delayMs = 30;
-    source = new SnapshotSource(() => reader, TIMING);
-    await Promise.all([source.get(), source.get(), source.get()]);
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
+    const pulls = Promise.all([source.get(), source.get(), source.get()]);
+    await reader.clock.advance(30);
+    await pulls;
     assert.strictEqual(reader.listCalls, 1);
   });
 
@@ -76,29 +84,33 @@ suite('SnapshotSource', () => {
       }
       return list();
     };
-    source = new SnapshotSource(() => reader, TIMING);
-    const got = await Promise.race([source.get(), sleep(1000).then(() => 'timeout' as const)]);
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
+    const box: { got?: Issue[] } = {};
+    void source.get().then((g) => (box.got = g));
+    await reader.clock.advance(1000); // fake seconds: the read loop keeps going the whole time
     looping = false;
-    assert.notStrictEqual(got, 'timeout', 'get() waited for a read loop that never ends instead of for the first snapshot');
-    assert.strictEqual((got as Issue[]).length, 1);
+    assert.ok(box.got, 'get() waited for a read loop that never ends instead of for the first snapshot');
+    assert.strictEqual(box.got.length, 1);
   });
 
   test('refreshes requested during a read collapse into one trailing read', async () => {
     const reader = new FakeReader([issue('a')]);
     reader.delayMs = 40;
-    source = new SnapshotSource(() => reader, TIMING);
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
     const first = source.refresh();
-    await sleep(5);
+    await reader.clock.advance(5);
     reader.issues = [issue('a'), issue('b')];
     const rest = [source.refresh(), source.refresh(), source.refresh()];
-    await Promise.all([first, ...rest]);
+    const all = Promise.all([first, ...rest]);
+    await reader.clock.advance(200);
+    await all;
     assert.strictEqual(reader.listCalls, 2, 'the in-flight read plus one trailing read');
     assert.strictEqual((await source.get()).length, 2, 'the trailing read saw the later state');
   });
 
   test('unchanged output fires nothing; a changed one fires once', async () => {
     const reader = new FakeReader([issue('a')]);
-    source = new SnapshotSource(() => reader, TIMING);
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
     let fired = 0;
     source.onDidChange(() => fired++);
     await source.refresh();
@@ -114,7 +126,7 @@ suite('SnapshotSource', () => {
 
   test('a failed read is served to every pull and fires once per distinct failure', async () => {
     const reader = new FakeReader(new BackendError('bd-missing', 'no bd'));
-    source = new SnapshotSource(() => reader, TIMING);
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
     let fired = 0;
     source.onDidChange(() => fired++);
     await assert.rejects(source.get(), /no bd/);
@@ -135,7 +147,7 @@ suite('SnapshotSource', () => {
 
   test('notify() redraws every surface without reading (derived state changed, not the beads)', async () => {
     const reader = new FakeReader([issue('a')]);
-    source = new SnapshotSource(() => reader, TIMING);
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
     await source.get();
     let fired = 0;
     source.onDidChange(() => fired++);
@@ -146,7 +158,7 @@ suite('SnapshotSource', () => {
 
   test('invalidate() forgets the snapshot so the next read is reported as a change', async () => {
     const reader = new FakeReader([issue('a')]);
-    source = new SnapshotSource(() => reader, TIMING);
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
     let fired = 0;
     source.onDidChange(() => fired++);
     await source.refresh();
@@ -156,7 +168,7 @@ suite('SnapshotSource', () => {
 
   test('ready beads are read lazily, once per snapshot, and again after a change', async () => {
     const reader = new FakeReader([issue('a')], [issue('a')]);
-    source = new SnapshotSource(() => reader, TIMING);
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
     await source.get();
     assert.strictEqual(reader.readyCalls, 0, 'nobody asked for ready');
     await Promise.all([source.getReady(), source.getReady()]);
@@ -174,42 +186,45 @@ suite('SnapshotSource', () => {
 
   test('a burst of file events becomes one refresh after the debounce', async () => {
     const reader = new FakeReader([issue('a')]);
-    source = new SnapshotSource(() => reader, TIMING);
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
     source.requestRefresh();
     source.requestRefresh();
     source.requestRefresh();
     assert.strictEqual(reader.listCalls, 0, 'not synchronous');
-    await sleep(TIMING.debounceMs + 80);
+    await reader.clock.advance(TIMING.debounceMs - 1);
+    assert.strictEqual(reader.listCalls, 0, 'nothing before the debounce has passed');
+    await reader.clock.advance(1);
     assert.strictEqual(reader.listCalls, 1);
+    await reader.clock.advance(1000);
+    assert.strictEqual(reader.listCalls, 1, 'three events, one read');
   });
 
   test('an event just after a read is deferred to one confirming read, not dropped', async () => {
     const reader = new FakeReader([issue('a')]);
-    source = new SnapshotSource(() => reader, TIMING);
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
     await source.refresh();
     reader.issues = [issue('a'), issue('b')]; // a real change, landing right after the read
     source.requestRefresh();
-    await sleep(TIMING.debounceMs + 30);
+    await reader.clock.advance(TIMING.quietMs - 1);
     assert.strictEqual(reader.listCalls, 1, 'not read inside the quiet window');
-    await sleep(TIMING.quietMs + 60);
+    await reader.clock.advance(1);
     assert.strictEqual(reader.listCalls, 2, 'one confirming read once the window passed');
     assert.strictEqual((await source.get()).length, 2, 'and it saw the change');
   });
 
   test('a confirming read that finds nothing new does not chain: bd touching .beads is not a loop', async () => {
     const reader = new FakeReader([issue('a')]);
-    source = new SnapshotSource(() => reader, TIMING);
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
     await source.refresh();
     source.requestRefresh(); // bd's own read touching .beads
-    await sleep(TIMING.quietMs + TIMING.debounceMs + 60);
+    await reader.clock.advance(TIMING.quietMs);
     assert.strictEqual(reader.listCalls, 2, 'the confirming read');
     source.requestRefresh(); // the confirming read's own footprint, inside its quiet window
-    await sleep(TIMING.quietMs + TIMING.debounceMs + 60);
+    await reader.clock.advance(TIMING.quietMs + TIMING.debounceMs + 60);
     assert.strictEqual(reader.listCalls, 2, 'no third read: the confirming read changed nothing');
   });
 
-  test('file events during a read caused only by that read do not schedule another read (bw-qrwj)', async function () {
-    this.timeout(15000);
+  test('file events during a read caused only by that read do not schedule another read (bw-qrwj)', async () => {
     const reader = new FakeReader([issue('a')]);
     reader.delayMs = 20;
     let touching = true;
@@ -220,56 +235,60 @@ suite('SnapshotSource', () => {
       }
       return list();
     };
-    source = new SnapshotSource(() => reader, TIMING);
-    await source.get();
-    await sleep(5000); // idle: nothing changes
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
+    const first = source.get();
+    await reader.clock.advance(reader.delayMs);
+    await first;
+    await reader.clock.advance(5000); // idle: nothing changes
     touching = false;
     assert.ok(reader.listCalls <= 3, `idle window read ${reader.listCalls} times (the loop reads about once per ${TIMING.quietMs / 1000}s)`);
 
-    // A real change after the quiet period still refreshes within 2 s.
-    const seen = new Promise<void>((resolve) => source!.onDidChange(() => resolve()));
+    // A real change after the quiet period still refreshes within 2 s (fake time).
+    let seenAt: number | undefined;
+    source.onDidChange(() => (seenAt = reader.clock.now()));
     reader.issues = [issue('a'), issue('b')];
-    const before = Date.now();
+    const before = reader.clock.now();
     source.requestRefresh();
-    await Promise.race([seen, sleep(2000)]);
-    assert.ok(Date.now() - before < 2000, 'a real change refreshed the views within 2000 ms');
+    await reader.clock.advance(2000);
+    assert.ok(seenAt !== undefined && seenAt - before < 2000, 'a real change refreshed the views within 2000 ms');
     assert.strictEqual((await source.get()).length, 2);
   });
 
   test('an event during a read causes exactly one trailing read', async () => {
     const reader = new FakeReader([issue('a')]);
     reader.delayMs = 40;
-    source = new SnapshotSource(() => reader, TIMING);
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
     const first = source.refresh();
-    await sleep(10);
+    await reader.clock.advance(10);
     reader.issues = [issue('a'), issue('b')];
     source.requestRefresh();
     source.requestRefresh();
+    await reader.clock.advance(TIMING.quietMs + TIMING.debounceMs + 120);
     await first;
-    await sleep(TIMING.quietMs + TIMING.debounceMs + 120);
     assert.strictEqual(reader.listCalls, 2, 'the read in flight plus one trailing read');
     assert.strictEqual((await source.get()).length, 2);
   });
 
   test('dispose cancels a pending debounced refresh', async () => {
     const reader = new FakeReader([issue('a')]);
-    source = new SnapshotSource(() => reader, TIMING);
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
     source.requestRefresh();
     source.dispose();
-    await sleep(TIMING.debounceMs + 60);
+    assert.strictEqual(reader.clock.pending, 0, 'the debounce timer was cleared, not left to fire');
+    await reader.clock.advance(TIMING.debounceMs + 60);
     assert.strictEqual(reader.listCalls, 0);
   });
 
   test('the safety poll re-reads on its own and stops on dispose', async () => {
     const reader = new FakeReader([issue('a')]);
-    source = new SnapshotSource(() => reader, TIMING);
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
     source.startSafetyPoll(30);
-    await sleep(150);
-    assert.ok(reader.listCalls >= 2, `polled (${reader.listCalls})`);
+    await reader.clock.advance(150);
+    assert.strictEqual(reader.listCalls, 5, 'one read per 30 ms tick over 150 ms');
     source.dispose();
-    const after = reader.listCalls;
-    await sleep(100);
-    assert.strictEqual(reader.listCalls, after);
+    assert.strictEqual(reader.clock.pending, 0, 'the poll timer was cleared');
+    await reader.clock.advance(100);
+    assert.strictEqual(reader.listCalls, 5);
   });
 });
 
@@ -319,7 +338,7 @@ suite('snapshotBackend', () => {
 
   test('addComment and comments go straight to the real backend (no snapshot refresh delays an event)', async () => {
     const reader = new FakeReader([issue('a')], []);
-    const source = new SnapshotSource(() => reader, TIMING);
+    const source = new SnapshotSource(() => reader, TIMING, reader.clock);
     try {
       const real = fakeBackend();
       const b = snapshotBackend(source, real)!;
@@ -334,7 +353,7 @@ suite('snapshotBackend', () => {
 
   test('list, ready and show of a snapshot bead come from the snapshot, not the backend', async () => {
     const reader = new FakeReader([issue('a')], [issue('r')]);
-    const source = new SnapshotSource(() => reader, TIMING);
+    const source = new SnapshotSource(() => reader, TIMING, reader.clock);
     try {
       const real = fakeBackend();
       const b = snapshotBackend(source, real)!;
@@ -349,7 +368,7 @@ suite('snapshotBackend', () => {
 
   test('show of a bead absent from the snapshot (closed) falls back to the real backend', async () => {
     const reader = new FakeReader([issue('a')]);
-    const source = new SnapshotSource(() => reader, TIMING);
+    const source = new SnapshotSource(() => reader, TIMING, reader.clock);
     try {
       const real = fakeBackend();
       const shown = await snapshotBackend(source, real)!.show('gone');
@@ -362,7 +381,7 @@ suite('snapshotBackend', () => {
 
   test('a write goes to the backend and then refreshes the snapshot before resolving', async () => {
     const reader = new FakeReader([issue('a')]);
-    const source = new SnapshotSource(() => reader, TIMING);
+    const source = new SnapshotSource(() => reader, TIMING, reader.clock);
     try {
       const real = fakeBackend();
       const b = snapshotBackend(source, real)!;

@@ -24,6 +24,23 @@ export interface SnapshotTiming {
   quietMs: number;
 }
 
+/** The time source `SnapshotSource` schedules with; the real one unless a test injects a fake (bw-jztx.15). */
+export interface SnapshotClock {
+  now(): number;
+  setTimeout(fn: () => void, ms: number): unknown;
+  clearTimeout(handle: unknown): void;
+  setInterval(fn: () => void, ms: number): unknown;
+  clearInterval(handle: unknown): void;
+}
+
+const realClock: SnapshotClock = {
+  now: () => Date.now(),
+  setTimeout: (fn, ms) => setTimeout(fn, ms),
+  clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+  setInterval: (fn, ms) => setInterval(fn, ms),
+  clearInterval: (h) => clearInterval(h as ReturnType<typeof setInterval>),
+};
+
 type State = { ok: true; issues: Issue[]; closed: Issue[] } | { ok: false; error: unknown };
 
 const digest = (value: string): string => crypto.createHash('sha1').update(value).digest('hex');
@@ -47,13 +64,15 @@ export class SnapshotSource implements vscode.Disposable {
   private confirmingNext = false;
   /** The last read was such a confirmation and found nothing new: its own footprint must not schedule another. */
   private confirmedNothing = false;
-  private pending: ReturnType<typeof setTimeout> | undefined;
-  private poll: ReturnType<typeof setInterval> | undefined;
+  private pending: unknown;
+  private poll: unknown;
   private disposed = false;
 
   constructor(
     private readonly getReader: () => SnapshotReader | undefined,
     private readonly timing: SnapshotTiming = { debounceMs: 300, quietMs: 1500 },
+    /** Time source; tests inject a fake one (bw-jztx.15). Defaults to the real clock. */
+    private readonly clock: SnapshotClock = realClock,
   ) {}
 
   /** Whether there is anything to read (a folder is open). */
@@ -190,32 +209,32 @@ export class SnapshotSource implements vscode.Disposable {
       this.trailing = true;
       return;
     }
-    const quiet = Date.now() < this.quietUntil;
+    const quiet = this.clock.now() < this.quietUntil;
     if (quiet && this.confirmedNothing) {
       return;
     }
-    clearTimeout(this.pending);
+    this.clock.clearTimeout(this.pending);
     this.confirmingNext = quiet;
-    this.pending = setTimeout(
+    this.pending = this.clock.setTimeout(
       () => {
         this.pending = undefined;
         void this.refresh();
       },
-      Math.max(this.timing.debounceMs, this.quietUntil - Date.now()),
+      Math.max(this.timing.debounceMs, this.quietUntil - this.clock.now()),
     );
   }
 
   /** A slow re-read for changes the file watcher missed; also keeps the stall monitor's view fresh. */
   startSafetyPoll(ms: number): void {
     if (this.poll === undefined) {
-      this.poll = setInterval(() => void this.refresh(), ms);
+      this.poll = this.clock.setInterval(() => void this.refresh(), ms);
     }
   }
 
   dispose(): void {
     this.disposed = true;
-    clearTimeout(this.pending);
-    clearInterval(this.poll);
+    this.clock.clearTimeout(this.pending);
+    this.clock.clearInterval(this.poll);
     this.poll = undefined;
     this.changed.dispose();
   }
@@ -237,7 +256,7 @@ export class SnapshotSource implements vscode.Disposable {
       next = { ok: false, error: err };
       nextHash = 'error:' + (err instanceof BackendError ? err.kind + ':' : '') + (err instanceof Error ? err.message : String(err));
     } finally {
-      this.quietUntil = Date.now() + this.timing.quietMs;
+      this.quietUntil = this.clock.now() + this.timing.quietMs;
     }
     this.confirmedNothing = confirming && nextHash === this.stateHash;
     if (nextHash === this.stateHash) {
