@@ -50,6 +50,11 @@ export function effectiveBlockers(issue: Issue, all: readonly Issue[]): string[]
   }
 }
 
+/** Whether Sling epic would take `i`: open, work (not an epic or decision), not already dispatched; human-only is decided separately. */
+export function isSlingable(i: Issue): boolean {
+  return i.status === 'open' && !NOT_SLINGABLE_TYPES.has(i.issueType) && !(i.labels ?? []).some(isDispatchLabel) && !(i.labels ?? []).includes(LABEL_HUMAN_ONLY);
+}
+
 /** `epicId`'s open direct children that are work (not an epic or decision) and not already dispatched. */
 function slingableChildren(all: readonly Issue[], epicId: string): Issue[] {
   return all.filter(
@@ -104,9 +109,13 @@ export function slingEpicSummary(epicId: string, results: readonly EpicSlingOutc
   const tried = results.filter((r) => r.reason !== 'human-only');
   const slung = tried.filter((r) => r.launched);
   const queued = slung.filter((r) => r.queued === true).length;
+  // bw-pbhb: Sling epic records every child as queued in one write; the wait queue starts them. Name them, so the count and ids are on screen at once.
+  const allQueued = slung.length > 0 && queued === slung.length;
   const head =
     tried.length === 0
       ? `${epicId}: no child to start`
-      : `${epicId}: started ${slung.length} of ${tried.length} (${slung.length - queued} running now, ${queued} queued behind blockers or the session cap)`;
+      : allQueued
+        ? `${epicId}: queued ${slung.length} of ${tried.length} (${slung.map((r) => r.id).join(', ')}); each starts as its blockers land and a session slot frees`
+        : `${epicId}: started ${slung.length} of ${tried.length} (${slung.length - queued} running now, ${queued} queued behind blockers or the session cap)`;
   return skipped.length === 0 ? head : `${head}; skipped human-only ${skipped.join(', ')} (work them with /bead)`;
 }

@@ -77,6 +77,11 @@ export interface SlingPreviewDeps {
   /** Confirm's single call (docs/design/conventions.md); Cancel never reaches this. */
   slingEpic: (epicId: string) => Promise<BatchSlingResult[]>;
   showError: (message: string) => void;
+  /**
+   * The checks `enqueueMany` leaves out of its one-second budget (the store check, bw-pbhb), run while the human reads
+   * the preview: a message replaces the preview when one fails. Optional so a fixture exercising none of this need not implement it.
+   */
+  preflight?: () => Promise<string | undefined>;
   /** After a confirm actually ran `slingEpic`, so the caller can report what was slung and refresh. */
   onConfirmed?: (epicId: string, results: BatchSlingResult[]) => void;
 }
@@ -114,6 +119,8 @@ export class SlingPreviewPanel {
       return;
     }
     this.confirmed = true;
+    // bw-pbhb: the panel says so at once; the write that follows is the only thing left to wait for.
+    this.panel.webview.html = pendingHtml(`Queuing ${this.preview.children.length} children of ${this.epicId}…`);
     try {
       const results = await this.deps.slingEpic(this.epicId);
       this.deps.onConfirmed?.(this.epicId, results);
@@ -129,12 +136,19 @@ export class SlingPreviewPanel {
       this.preview = buildSlingPreview(await this.deps.listIssues(), this.epicId, this.deps.cap());
       if (!this.preview) {
         text = `${this.epicId} is not a known epic.`;
+      } else {
+        const problem = await this.deps.preflight?.();
+        if (problem !== undefined) {
+          this.preview = undefined;
+          text = problem;
+        }
       }
     } catch (err) {
       text = (err as Error).message;
     }
-    this.panel.webview.html = this.preview
-      ? renderSlingPreview(this.preview, crypto.randomBytes(16).toString('hex'))
-      : `<!DOCTYPE html><html><body style="font-family: var(--vscode-font-family); color: var(--vscode-foreground)"><p>${esc(text)}</p></body></html>`;
+    this.panel.webview.html = this.preview ? renderSlingPreview(this.preview, crypto.randomBytes(16).toString('hex')) : pendingHtml(text);
   }
 }
+
+const pendingHtml = (text: string): string =>
+  `<!DOCTYPE html><html><body style="font-family: var(--vscode-font-family); color: var(--vscode-foreground)"><p>${esc(text)}</p></body></html>`;

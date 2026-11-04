@@ -71,6 +71,7 @@ import { SessionActivityWatcher } from './dispatch/sessionActivity';
 import { SessionEventTracker } from './dispatch/sessionEvents';
 import { applyHumanRevertReturn, applyRevertReturn } from './dispatch/reconcile';
 import { Reconciler } from './dispatch/reconciler';
+import { applyEnqueueRepair } from './dispatch/enqueue';
 import { attributeSessions } from './dispatch/claudeSessions';
 import { notificationActions, SHOW_SESSION_ACTION } from './views/needsYouModel';
 import { MergeBatch } from './dispatch/mergeBatch';
@@ -1071,6 +1072,15 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       await backend.relabel(id, LABEL_MERGING, [LABEL_PARKED]);
       source.requestRefresh();
     },
+    // bw-pbhb (R13): finish an epic enqueue a restart cut short, or clear a wait reason left with no label.
+    repairEnqueue: async (r) => {
+      const backend = getRealBackend();
+      if (!backend) {
+        throw new Error('no bead store is open');
+      }
+      await applyEnqueueRepair(backend, r);
+      source.requestRefresh();
+    },
     // bw-zwmx.4: a merged revert bead returns its culprit to its agent and closes the red-main bead.
     returnReverted: async (r, culprit) => {
       const backend = getRealBackend();
@@ -1368,6 +1378,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     epicBaseline: () => store.epicBaselineMap(),
     // Sling epic (bw-fuzw) reads the epic's children and their blockers fresh, not from the last snapshot.
     listIssues: () => requireRealBackend().list(),
+    // bw-pbhb: ...but enqueues from the snapshot already in memory: the one write is the only bd call it waits on.
+    cachedIssues: () => source.get(),
     policyAcknowledged: () => context.globalState.get<boolean>(DISPATCH_POLICY_ACK_KEY, false),
     acknowledgePolicy: () => void context.globalState.update(DISPATCH_POLICY_ACK_KEY, true),
     cityAbandon: gasCityAbandonFor,
@@ -2038,6 +2050,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       openSlingPreview: async (epicId) => {
         await SlingPreviewPanel.open(epicId, {
           listIssues: () => requireRealBackend().list(),
+          preflight: () => requireLauncher().preflight(),
           cap: () => prefs().cap,
           // Confirm's one sling (bw-xuhh AC8): the whole epic sling runs under a Window progress notification,
           // and each child's phase/outcome is relayed to whichever cockpit surface is open, same as any other sling.

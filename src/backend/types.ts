@@ -109,6 +109,15 @@ export interface IssueBackend {
    * never shows without the metadata stamped with it, bw-aakp).
    */
   update(id: string, changes: IssueChanges): Promise<void>;
+  /**
+   * The same `changes` on every one of `ids` in ONE `bd update` process (bw-pbhb), so enqueuing a whole epic costs one
+   * write, not one per bead. `ifStatus` makes bd skip (and exit nonzero for) a bead no longer in that status, writing
+   * nothing to it. bd applies the ids one at a time, not atomically across them: a failure (or a process that dies
+   * part way) can leave some ids written, which is why a caller makes each id's change self-contained and repairs a
+   * partly applied set (`enqueueRepairs`). Resolves only once every id's echo confirms the change. Optional: a backend
+   * without it is written id by id through `update`.
+   */
+  updateMany?(ids: readonly string[], changes: IssueChanges, opts?: { ifStatus?: string }): Promise<void>;
   /** Removes a metadata key; resolves only once bd's echo no longer carries it. */
   unsetMetadata(id: string, key: string): Promise<void>;
   setStatus(id: string, status: string): Promise<void>;

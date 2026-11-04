@@ -1993,6 +1993,21 @@ computed from `billOf` (bw-jmqz.3). Confirm calls the existing `DispatchActions.
 disposes the tab without ever calling it. *Why the estimate always states its basis:* a median with no stated sample
 size invites reading it as a promise; `estimateOf` reports `basisCount` (0 is "no history yet", not a guessed number)
 precisely so the page can say "based on N merged beads" instead of implying more certainty than N data points support.
+**Built (bw-pbhb): Confirm queues the whole epic durably, in one write.** `slingEpic` no longer launches each child in
+extension-host memory (about 30 s a child, five bd writes each, lost with the host). It enqueues every slingable child
+with ONE `bd update id1…idN` (`IssueBackend.updateMany`, `Launcher.enqueueMany`, `src/dispatch/enqueue.ts`): label
+`dispatch-queued`, `in_progress`, `dispatch_wait_reason`, `dispatch_sling` and `dispatch_enqueue_set` (the whole write's
+ids) land together per child, from the cockpit's in-memory snapshot (`cachedIssues`; a `bd list` first is seconds on a
+busy store) and guarded by `--if-status open`. The panel says "Queuing…" at once, and the summary names the count and
+ids; the wait queue (which also runs after every activation) starts them as blockers close and slots free. The
+store check, the one read it skips, runs while the human reads the preview (`Launcher.preflight`). *Why:* the
+requirement was the whole epic enqueued in 1 s and surviving an extension host restart; sessions, worktrees and
+`npm ci` are minutes of work that must not sit between Confirm and a durable record. *Residual:* bd applies ids one at a
+time, so a death part way leaves some children queued and others untouched; reconciler rule R13 finishes the
+rest from the siblings' `dispatch_enqueue_set` (after the grace, inside 24 h), and clears a `dispatch_wait_reason`
+left on an open bead with no dispatch label (the bw-pjwd.6 shape). A death before the write leaves the epic untouched
+and the preview can simply be confirmed again. Every child gets the wait reason `blocked`; `waitingFor` reads one with no
+open blocker as waiting for a slot.
 The sidebar strip (under the Views tree), the first-run walkthrough and `repository.path` are built (bw-bhmc.11)
 ([architecture.md](architecture.md#sidebar-strip-first-run-walkthrough-and-repositorypath-bw-bhmc11)).
 **Built (bw-1wr.9):** `computeFixPreview` in `graph.ts`, answering what closing a given bead would do to the

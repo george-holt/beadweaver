@@ -11,6 +11,7 @@ import { Issue } from '../backend/types';
 import { CleanupTerminalError, LABEL_CLEANUP_PENDING, LABEL_MERGING, LABEL_PARKED, LABEL_RETRYING, LABEL_RUNNING } from './conventions';
 import type { EventSink } from './events';
 import { QueueOutcome } from './mergeQueue';
+import { EnqueueRepair, enqueueRepairs, repairKey } from './enqueue';
 import { HumanRevertReturn, humanRevertReturns, Proposal, reconcileBead, RevertReturn, revertReturns, verifyOwed } from './reconcile';
 
 /**
@@ -116,6 +117,11 @@ export interface ReconcilerPorts {
   returnReverted?(r: RevertReturn, culprit: Issue | undefined): Promise<void>;
   /** R12b (bw-jktu): records `reverted_by` on a bead the human reverted (Revert…) once its revert bead has merged (`applyHumanRevertReturn`). Absent: never recorded. */
   markRevertLanded?(r: HumanRevertReturn): Promise<void>;
+  /**
+   * R13 (bw-pbhb): applies an `EnqueueRepair` -- finishes an epic enqueue a restart cut short, or clears a wait reason left
+   * with no label. Idempotent; the reconciler re-reads and waits out `graceMs` first. Absent: never repaired.
+   */
+  repairEnqueue?(r: EnqueueRepair): Promise<void>;
 }
 
 export interface ReconcilerTimers {
@@ -164,6 +170,8 @@ interface Backoff {
 const signatureOf = (i: Issue): string => JSON.stringify([i.status, [...(i.labels ?? [])].sort(), i.metadata ?? {}]);
 
 export class Reconciler {
+  /** When each outstanding enqueue repair was first seen this session (R13). */
+  private readonly repairSince = new Map<string, number>();
   private running: Promise<void> | undefined;
   private trailing = false;
   /** The merge-queue run in flight, beside the pass (bw-yjdk.2). */
@@ -315,6 +323,49 @@ export class Reconciler {
     }
     this.setOffers(offers);
     await this.returnReverts(issues);
+    await this.repairEnqueues(issues);
+  }
+
+  /**
+   * R13 (bw-pbhb): what an interrupted epic enqueue, or the old multi-write enqueue, left behind (`enqueueRepairs`). A
+   * repair is applied once it has been seen for the grace, so a write still landing is not raced; it is re-derived from a
+   * fresh read before the write, and a failure is logged and tried again on the next pass (every step is idempotent).
+   */
+  private async repairEnqueues(issues: readonly Issue[]): Promise<void> {
+    if (!this.ports.repairEnqueue) {
+      return;
+    }
+    const now = this.ports.now();
+    const found = enqueueRepairs(issues, now);
+    const keys = new Set(found.map(repairKey));
+    for (const k of [...this.repairSince.keys()]) {
+      if (!keys.has(k)) {
+        this.repairSince.delete(k);
+      }
+    }
+    for (const r of found) {
+      const key = repairKey(r);
+      const since = this.repairSince.get(key) ?? now;
+      this.repairSince.set(key, since);
+      if (now - since < this.ports.graceMs()) {
+        continue;
+      }
+      try {
+        const again = enqueueRepairs(await this.ports.list(), now).find((x) => repairKey(x) === key);
+        if (!again) {
+          continue;
+        }
+        await this.ports.repairEnqueue(again);
+        const ids = again.kind === 'finish-enqueue' ? again.ids : [again.id];
+        this.ports.log(`${ids.join(', ')}: ${again.kind === 'finish-enqueue' ? 'queued, finishing an epic enqueue a restart cut short' : 'leftover dispatch_wait_reason cleared (open, no dispatch label)'}`);
+        for (const id of ids) {
+          await this.ports.events?.record(id, { kind: 'reconcile', rule: again.kind });
+        }
+        this.repairSince.delete(key);
+      } catch (err) {
+        this.ports.log(`enqueue repair ${key}: ${(err as Error).message}`);
+      }
+    }
   }
 
   /**

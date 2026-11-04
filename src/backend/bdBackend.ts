@@ -345,6 +345,62 @@ export class BdBackend implements IssueBackend {
     }
   }
 
+  /** `bd update id1 id2 ... <flags>`: one process, the same labels, status and metadata on each id (bw-pbhb). */
+  async updateMany(ids: readonly string[], changes: IssueChanges, opts: { ifStatus?: string } = {}): Promise<void> {
+    if (ids.length === 0) {
+      return;
+    }
+    const args = ['update', ...ids.map((id) => inert(INERT_ID, 'issue id', id))];
+    const add = changes.addLabels ?? [];
+    const remove = (changes.removeLabels ?? []).filter((l) => !add.includes(l));
+    for (const l of add) {
+      args.push('--add-label', inert(INERT_WORD, 'label', l));
+    }
+    for (const l of remove) {
+      args.push('--remove-label', inert(INERT_WORD, 'label', l));
+    }
+    if (changes.status !== undefined) {
+      args.push('--status', inert(INERT_ID, 'status', changes.status));
+    }
+    if (opts.ifStatus !== undefined) {
+      args.push('--if-status', inert(INERT_ID, 'status', opts.ifStatus));
+    }
+    const metadata = Object.entries(changes.metadata ?? {});
+    for (const [key] of metadata) {
+      inert(INERT_ID, 'metadata key', key);
+    }
+    const confirms = (r: Record<string, unknown>) => {
+      const labels = Array.isArray(r.labels) ? r.labels : [];
+      const stored = r.metadata as Record<string, unknown> | undefined;
+      return (
+        add.every((l) => labels.includes(l)) &&
+        remove.every((l) => !labels.includes(l)) &&
+        (changes.status === undefined || r.status === changes.status) &&
+        metadata.every(([key, value]) => storedAs(stored?.[key], value))
+      );
+    };
+    const run = async (extra: string[]): Promise<unknown[]> => this.exec([...args, ...extra, '--json']);
+    let rows: unknown[];
+    if (metadata.length === 0) {
+      rows = await run([]);
+    } else {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-meta-'));
+      try {
+        const file = path.join(dir, 'metadata.json');
+        inert(INERT_FILE_ARG, 'metadata file path', `@${file}`);
+        fs.writeFileSync(file, JSON.stringify(Object.fromEntries(metadata)));
+        rows = await run(['--metadata', `@${file}`]);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+    const echoed = new Map(rows.map((r): [unknown, Record<string, unknown>] => [(r as { id?: unknown } | null)?.id, r as Record<string, unknown>]));
+    const unconfirmed = ids.filter((id) => !echoed.has(id) || !confirms(echoed.get(id)!));
+    if (unconfirmed.length > 0) {
+      throw new BackendError('bad-output', `bd update did not confirm the change on ${unconfirmed.join(', ')}`);
+    }
+  }
+
   async unsetMetadata(id: string, key: string): Promise<void> {
     inert(INERT_ID, 'issue id', id);
     inert(INERT_ID, 'metadata key', key);

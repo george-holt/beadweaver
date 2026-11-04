@@ -372,6 +372,28 @@ suite('BdBackend', () => {
       return { calls, run };
     }
 
+    test('updateMany (bw-pbhb) is one bd update over every id, with --if-status, and confirms each id\'s echo', async () => {
+      const echo = JSON.stringify(['bw-1', 'bw-2', 'bw-3'].map((id) => ({ ...rawIssue, id, status: 'in_progress', labels: ['dispatch-queued'], metadata: { dispatch_wait_reason: 'blocked' } })));
+      const r = recorder(echo);
+      await new BdBackend(workspace(), r.run).updateMany(['bw-1', 'bw-2', 'bw-3'], { addLabels: ['dispatch-queued'], status: 'in_progress', metadata: { dispatch_wait_reason: 'blocked' } }, { ifStatus: 'open' });
+      assert.strictEqual(r.calls.length, 1, 'one bd process');
+      const args = r.calls[0].args;
+      assert.deepStrictEqual(args.slice(0, 4), ['update', 'bw-1', 'bw-2', 'bw-3']);
+      assert.deepStrictEqual(args.slice(4, 10), ['--add-label', 'dispatch-queued', '--status', 'in_progress', '--if-status', 'open']);
+      assert.strictEqual(args[10], '--metadata');
+      assert.strictEqual(args[args.length - 1], '--json');
+    });
+
+    test('updateMany (bw-pbhb) rejects when an id is missing from bd\'s echo or its echo disagrees', async () => {
+      const one = JSON.stringify([{ ...rawIssue, id: 'bw-1', status: 'in_progress', labels: ['dispatch-queued'] }]);
+      await assert.rejects(
+        new BdBackend(workspace(), recorder(one).run).updateMany(['bw-1', 'bw-2'], { addLabels: ['dispatch-queued'], status: 'in_progress' }),
+        /did not confirm the change on bw-2/,
+      );
+      const wrong = JSON.stringify([{ ...rawIssue, id: 'bw-1', status: 'open', labels: [] }]);
+      await assert.rejects(new BdBackend(workspace(), recorder(wrong).run).updateMany(['bw-1'], { addLabels: ['dispatch-queued'] }), /did not confirm the change on bw-1/);
+    });
+
     test('addLabel runs bd label add and accepts status "added"', async () => {
       const r = recorder(labelResult('added'));
       await new BdBackend(workspace(), r.run).addLabel('bw-1', 'draft');

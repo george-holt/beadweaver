@@ -40,11 +40,12 @@ import {
 import type { ConfigFinding } from './configConflicts';
 import { checkEligibility, fullPool, PoolAvailability, poolOccupancy } from './eligibility';
 import { effectiveBlockers } from './epicSling';
+import { enqueueChanges, notEnqueueable } from './enqueue';
 import { slotsUsed } from './slots';
 import type { EventSink } from './events';
 import { inert, MAX_TYPED, SESSION_ID } from './retry';
 
-export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'update' | 'unsetMetadata' | 'setStatus'>;
+export type LauncherBackend = Pick<IssueBackend, 'ready' | 'list' | 'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'update' | 'updateMany' | 'unsetMetadata' | 'setStatus'>;
 
 /** The terminal side. `open` may throw (`cwd` overrides the default directory); `focus` returns false when no live session terminal exists for the bead. */
 export interface SessionTerminals {
@@ -103,6 +104,11 @@ export type SlingContext = Pick<SlingRecord, 'rank' | 'score'>;
 export type LaunchResult = { launched: true; recordError?: string; queued?: boolean } | { launched: false; reason: LaunchRefusal; message: string };
 /** The wait queue's own result for starting a bead that was already `dispatch-queued` (bw-hjrn.3; `pool` added bw-hjrn.4). */
 export type StartQueuedResult = { started: true } | { started: false; reason: 'not-queued' | 'cap' | 'blocked' | 'pool' | 'checked-out'; message: string; /** The bead's own wait reason (bw-ayyu): the key the wait queue reports a still-queued line once per change of. */ waitReason?: string };
+/** Sling epic's enqueue (bw-pbhb): what was recorded `dispatch-queued` in the one write, and what was refused, by id. */
+export interface EnqueueManyResult {
+  enqueued: string[];
+  refused: { id: string; reason: LaunchRefusal; message: string }[];
+}
 /** A relaunch writes no sling record: the bead keeps the one from its first launch. */
 export type RelaunchResult = { launched: true } | { launched: false; reason: RelaunchRefusal; message: string };
 export type ExplainCostResult = { launched: true } | { launched: false; reason: 'session-live' | 'session-shown'; message: string };
@@ -351,6 +357,92 @@ export class Launcher {
   async hideSession(id: string): Promise<HideSessionResult> {
     safeId(id);
     return this.terminals.hide(id) ? { hidden: true } : { hidden: false, reason: 'no-session', message: `${id} has no live session to hide` };
+  }
+
+  /**
+   * Sling epic's enqueue (bw-pbhb): record every one of `ids` as `dispatch-queued` in ONE bd write (`enqueue.ts`), from
+   * `all`, the snapshot the caller already holds -- no read, no worktree, no session. The wait queue starts them as
+   * their blockers close and slots free; a restart before or after this returns loses nothing, since the queued state
+   * is the record (`enqueueRepairs` finishes a write that died part way). Not serialized behind a launch in progress:
+   * it only touches beads that are open and undispatched, which a launch of another bead never is. The store check is
+   * `preflight`, run while the human reads the preview, so it is not paid for here.
+   */
+  async enqueueMany(ids: readonly string[], all: readonly Issue[]): Promise<EnqueueManyResult> {
+    ids.forEach(safeId);
+    const refuseAll = (reason: LaunchRefusal, message: string): EnqueueManyResult => ({ enqueued: [], refused: ids.map((id) => ({ id, reason, message })) });
+    const shadowed = this.sessionCommand() === undefined ? this.commandProblems() : [];
+    if (shadowed.length > 0) {
+      return refuseAll('command-shadowed', shadowed.join('; '));
+    }
+    const blocking = (await this.configCheck()).filter((f) => f.severity === 'blocks');
+    if (blocking.length > 0) {
+      return refuseAll('config-blocked', blocking.map((f) => f.message).join('; '));
+    }
+    const byId = new Map(all.map((i): [string, Issue] => [i.id, i]));
+    const refused: EnqueueManyResult['refused'] = [];
+    const ok: string[] = [];
+    for (const id of ids) {
+      const issue = byId.get(id);
+      const why = notEnqueueable(issue, id);
+      if (why !== undefined) {
+        refused.push({ id, reason: 'not-ready', message: why });
+        continue;
+      }
+      const { ineligible } = checkEligibility([issue!]);
+      if (ineligible.length > 0) {
+        refused.push({ id, reason: 'ineligible', message: `${id} is not eligible: ${ineligible[0].reasons.map((r) => r.message).join('; ')}` });
+        continue;
+      }
+      ok.push(id);
+    }
+    if (ok.length === 0) {
+      return { enqueued: [], refused };
+    }
+    const changes = enqueueChanges(ok, new Date().toISOString());
+    let enqueued = ok;
+    try {
+      if (this.backend.updateMany) {
+        await this.backend.updateMany(ok, changes, { ifStatus: 'open' });
+      } else {
+        for (const id of ok) {
+          await this.backend.update(id, changes);
+        }
+      }
+    } catch (err) {
+      // bd applies ids one at a time and may have written some before failing: read back what landed, report the rest.
+      let fresh: Issue[];
+      try {
+        fresh = await this.backend.list();
+      } catch {
+        throw err;
+      }
+      const now = new Map(fresh.map((i): [string, Issue] => [i.id, i]));
+      enqueued = ok.filter((id) => (now.get(id)?.labels ?? []).includes(LABEL_QUEUED));
+      for (const id of ok.filter((i) => !enqueued.includes(i))) {
+        refused.push({ id, reason: 'not-ready', message: `${id} was not queued: ${err instanceof Error ? err.message : String(err)}` });
+      }
+    }
+    // Display-only history: written after the enqueue has returned, never in front of it (each is a bd write).
+    for (const id of enqueued) {
+      void (async () => {
+        await this.events?.record(id, { kind: 'sling' });
+        await this.events?.record(id, { kind: 'state', to: 'queued', source: 'observed', cause: 'sling' });
+      })().catch(() => undefined);
+    }
+    return { enqueued, refused };
+  }
+
+  /** The store check and the config check, now: what `enqueueMany` leaves out of its one-second budget, asked while the human reads the preview. Undefined when fine. */
+  async preflight(): Promise<string | undefined> {
+    try {
+      await this.storeCheck();
+    } catch (e) {
+      if (e instanceof BackendError) {
+        return e.message;
+      }
+      throw e;
+    }
+    return undefined;
   }
 
   /** The wait queue (waitQueue.ts): start a bead this launcher already left `dispatch-queued`, now that a slot is free. */

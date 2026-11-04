@@ -124,6 +124,25 @@ export class FakeIssueBackend implements IssueBackend {
     }
   }
 
+  /** bd's one-process multi-id update (bw-pbhb): each id in turn through `update`, so a subclass's call log or injected failure part way leaves the earlier ids written, as bd's non-atomic run does. */
+  async updateMany(ids: readonly string[], changes: IssueChanges, opts: { ifStatus?: string } = {}): Promise<void> {
+    this.updateManyCalls.push([...ids]);
+    const stale: string[] = [];
+    for (const id of ids) {
+      if (opts.ifStatus !== undefined && this.get(id).status !== opts.ifStatus) {
+        stale.push(id);
+        continue;
+      }
+      await this.update(id, changes);
+    }
+    if (stale.length > 0) {
+      throw new BackendError('command-failed', `bd update: status is not ${opts.ifStatus} on ${stale.join(', ')}`);
+    }
+  }
+
+  /** Each `updateMany`'s ids, in call order: what "one write for the whole epic" is asserted against. */
+  readonly updateManyCalls: string[][] = [];
+
   async unsetMetadata(id: string, key: string): Promise<void> {
     const issue = this.get(id);
     if (issue.metadata) {

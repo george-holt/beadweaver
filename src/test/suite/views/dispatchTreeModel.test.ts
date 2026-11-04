@@ -279,7 +279,7 @@ suite('dispatchTreeModel: the Queue tree\'s "queue step" (bw-ajwn.7, docs/design
     const issues = [
       ...syntheticIssues(),
       queued('bw-w1', 'sessions'),
-      queued('bw-w2', 'blocked'),
+      { ...queued('bw-w2', 'blocked'), dependencies: [{ dependsOnId: 'bw-w1', type: 'blocks' }] },
       queued('bw-w3', 'pool:plan-jbnb-1 held by bw-y (needs-input)'),
     ];
     const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
@@ -290,7 +290,10 @@ suite('dispatchTreeModel: the Queue tree\'s "queue step" (bw-ajwn.7, docs/design
     for (const [id, phrase] of Object.entries(expected)) {
       assert.ok(queueRow(m, 'queued', id).description.startsWith(phrase), `${id}: ${queueRow(m, 'queued', id).description}`);
     }
-    assert.ok(queueRow(m, 'queued', 'bw-w2').description.startsWith('its blockers to land'));
+    assert.ok(queueRow(m, 'queued', 'bw-w2').description.startsWith('bw-w1 to land'), queueRow(m, 'queued', 'bw-w2').description);
+    // bw-pbhb: a `blocked` reason with nothing left open is a wait for a slot (Sling epic's one write gives every child `blocked`).
+    const unblocked = deriveDispatch({ issues: [...syntheticIssues(), queued('bw-w4', 'blocked')], liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
+    assert.ok(queueRow(unblocked, 'queued', 'bw-w4').description.startsWith('a session slot'));
   });
 
   test('a merging bead with a plain observed step shows it and the elapsed time: "Merging: re-verify · 1m"', () => {

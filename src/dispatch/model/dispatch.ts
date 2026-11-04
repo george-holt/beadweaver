@@ -1505,8 +1505,9 @@ export function waitingFor(
     return undefined;
   }
   const reason = i.waitReason;
-  if (reason === 'blocked') {
-    return i.unmet.length > 0 ? `${i.unmet[0]} to land` : 'its blockers to land';
+  // bw-pbhb: Sling epic's one write gives every child `blocked`; one with no open blocker is waiting for a slot, whatever it says.
+  if (reason === 'blocked' && i.unmet.length > 0) {
+    return `${i.unmet[0]} to land`;
   }
   const pool = poolFromWaitReason(reason);
   if (pool !== undefined) {
@@ -1520,7 +1521,7 @@ export function waitingFor(
       ? label
       : `${label}, resets ${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
   }
-  if (reason === undefined || reason === 'sessions') {
+  if (reason === undefined || reason === 'sessions' || reason === 'blocked') {
     return `a session slot${slots ? ` (${slots.inUse} of ${slots.max} in use)` : ''}`;
   }
   return reason;

@@ -45,7 +45,7 @@ import {
   waitingLabelOf,
   waitingReasonOf,
 } from './conventions';
-import { ExplainCostResult, LaunchOptions, LaunchResult, OutputTarget, RelaunchResult, ShowSessionResult, SlingContext, StopBeadResult } from './launcher';
+import { EnqueueManyResult, ExplainCostResult, LaunchOptions, LaunchResult, OutputTarget, RelaunchResult, ShowSessionResult, SlingContext, StopBeadResult } from './launcher';
 import type { QueueGit } from './mergeQueue';
 import { createFollowUp } from './followUp';
 import { releaseHold as rederiveReleaseHold } from './reconcile';
@@ -72,6 +72,11 @@ export interface ActionsLauncher {
   stop(id: string): Promise<StopBeadResult>;
   /** Explain the cost (bw-uzkw.4). Optional so a fixture exercising none of this need not implement it. */
   explainCost?(id: string): Promise<ExplainCostResult>;
+  /**
+   * Sling epic's durable enqueue (bw-pbhb): every id recorded `dispatch-queued` in one write, from the snapshot given.
+   * Optional: without it Sling epic launches each child in turn (`slingBatch`).
+   */
+  enqueueMany?(ids: readonly string[], all: readonly Issue[]): Promise<EnqueueManyResult>;
 }
 
 /** Fresh reads: the read-back after a write must not come from a cached snapshot. */
@@ -157,6 +162,11 @@ export interface ActionsDeps {
   epicBaseline: () => ReadonlyMap<string, number>;
   /** A fresh `bd list` for Sling epic (bw-fuzw); absent, Sling epic slings nothing. */
   listIssues?: () => Promise<Issue[]>;
+  /**
+   * The cockpit's snapshot of every bead, already in memory (bw-pbhb): Sling epic enqueues from it rather than paying a
+   * `bd list` before its one write, since each bd call costs seconds on a busy store. Preferred over `listIssues`.
+   */
+  cachedIssues?: () => Promise<Issue[]>;
   /**
    * Whether this installation has already seen and agreed to the dispatch permission policy
    * (bw-cgns), persisted across sessions and windows. Absent means never gate: a fixture
@@ -293,6 +303,16 @@ export class DispatchActions {
    * the launcher itself reports; the cockpit's pending-sling UI relays it as-is.
    */
   async sling(id: string, onProgress?: (phase: string) => void, opts: LaunchOptions = {}): Promise<SlingLaunchResult> {
+    const declined = await this.policyGate(onProgress);
+    if (declined) {
+      return declined;
+    }
+    const at = this.deps.model()?.queue.indexOf(id) ?? -1;
+    return this.deps.launcher.launch(id, at >= 0 ? { rank: at + 1 } : {}, onProgress, opts);
+  }
+
+  /** The one-time permission disclosure (bw-cgns): a decline result when the human said no, undefined when it is agreed already or now. */
+  private async policyGate(onProgress?: (phase: string) => void): Promise<PolicyDeclinedResult | undefined> {
     if (this.deps.policyAcknowledged && !this.deps.policyAcknowledged()) {
       onProgress?.('Waiting for your confirmation');
       const agreed = (await this.deps.ui.confirmDispatchPolicy?.(policyDisclosure())) ?? true;
@@ -301,8 +321,7 @@ export class DispatchActions {
       }
       this.deps.acknowledgePolicy?.();
     }
-    const at = this.deps.model()?.queue.indexOf(id) ?? -1;
-    return this.deps.launcher.launch(id, at >= 0 ? { rank: at + 1 } : {}, onProgress, opts);
+    return undefined;
   }
 
   /**
@@ -347,13 +366,50 @@ export class DispatchActions {
    * slung ones as a `human-only` result, for the summary to name. Without `listIssues` there is nothing to read, so nothing is slung.
    */
   async slingEpic(epicId: string, onProgress?: (id: string, phase: string) => void, onItem?: (result: BatchSlingResult) => void): Promise<BatchSlingResult[]> {
-    if (!this.deps.listIssues) {
+    const read = this.deps.cachedIssues ?? this.deps.listIssues;
+    if (!read) {
       return [];
     }
-    const all = await this.deps.listIssues();
-    const slung = await this.slingBatch(epicSlingIds(all, epicId), onProgress, onItem);
+    const all = await read();
+    const ids = epicSlingIds(all, epicId);
+    const slung = this.deps.launcher.enqueueMany ? await this.enqueueEpic(ids, all, onItem) : await this.slingBatch(ids, onProgress, onItem);
     const skipped = epicHumanOnlyIds(all, epicId).map((id): BatchSlingResult => ({ id, launched: false, reason: 'human-only', message: HUMAN_ONLY_REASON }));
     return [...slung, ...skipped];
+  }
+
+  /**
+   * Sling epic's durable path (bw-pbhb): every child recorded `dispatch-queued` by one write (`Launcher.enqueueMany`), each
+   * reported as queued the moment it returns; the wait queue then starts them, after blockers and slots, and after a
+   * restart. A declined permission policy enqueues nothing.
+   */
+  private async enqueueEpic(ids: readonly string[], all: readonly Issue[], onItem?: (result: BatchSlingResult) => void): Promise<BatchSlingResult[]> {
+    const results: BatchSlingResult[] = [];
+    const push = (r: BatchSlingResult) => {
+      results.push(r);
+      onItem?.(r);
+    };
+    const declined = ids.length === 0 ? undefined : await this.policyGate();
+    if (declined) {
+      ids.forEach((id) => push({ id, ...declined }));
+      return results;
+    }
+    if (ids.length === 0) {
+      return results;
+    }
+    let outcome: EnqueueManyResult;
+    try {
+      outcome = await this.deps.launcher.enqueueMany!(ids, all);
+    } catch (err) {
+      ids.forEach((id) => push({ id, launched: false, reason: 'error', message: err instanceof Error ? err.message : String(err) }));
+      return results;
+    }
+    const refused = new Map(outcome.refused.map((r) => [r.id, r]));
+    for (const id of ids) {
+      const r = refused.get(id);
+      push(r ? { id, launched: false, reason: r.reason, message: r.message } : { id, launched: true, queued: true });
+    }
+    this.deps.refresh();
+    return results;
   }
 
   /** Launch the #1 bead of the queue. `onProgress` (bw-xuhh) is handed the id it resolved, so the caller never has to guess which bead it was for. */

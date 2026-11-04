@@ -58,6 +58,8 @@ export type ReconcileKind =
   | 'session-busy'
   | 'merge-fix-idle'
   | 'return-reverted'
+  | 'finish-enqueue'
+  | 'clear-wait-reason'
   | 'none';
 
 export interface Proposal {
