@@ -1,0 +1,1 @@
+bw-a has a live session: Show Session would start a second process on its transcript. Use View output to watch it

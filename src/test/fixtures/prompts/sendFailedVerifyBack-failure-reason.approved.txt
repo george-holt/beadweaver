@@ -1,0 +1,1 @@
+claude --PERMS --resume 11111111-2222-4333-8444-555555555555 "Verification of this bead failed. Fix the failure below in this worktree, commit, and write the handoff again. Failure: rebase onto main conflicts in: src/a.ts"
