@@ -22,6 +22,7 @@ import {
   META_BRANCH_COMMIT_COUNT,
   META_FAILURE_REASON,
   META_FIRST_COMMIT_AT,
+  META_CLEANUP_TERMINAL,
   META_MERGED_COMMIT,
   META_PARKED_ON,
   META_PR_BRANCH,
@@ -70,7 +71,7 @@ export function withOverride(result: VerifyResult, overridden: readonly string[]
 }
 
 /** `list` is optional: only the push-pending settling (bw-mjzh.2) reads it, and a queue without it simply never settles. */
-export type QueueBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'close'> & Partial<Pick<IssueBackend, 'list'>>;
+export type QueueBackend = Pick<IssueBackend, 'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'close'> & Partial<Pick<IssueBackend, 'list' | 'unsetMetadata'>>;
 
 /**
  * `commit` is the squash itself. `kitCommit` (bw-jbnb.4) is the reinstall commit on top of it, present exactly when
@@ -131,7 +132,8 @@ export interface QueueGit {
    * `originBranch` calls it `contained`, or, with no local branch left, when its tip is on main (bw-rkyk); otherwise
    * this throws and deletes neither.
    */
-  removeBranch(branch: string): Promise<void>;
+  removeBranch(branch: string, opts?: { anyway?: boolean }): Promise<void>;
+  // `anyway` (bw-mjzh.5, Delete origin branch anyway): skips the containment check; the delete is still leased on the tip just read.
   /**
    * origin's copy of the bead branch against the local branch (bw-rkyk): `contained` when origin's tip is the local
    * tip, an ancestor of it, or a tip the local branch once had (its reflog), so origin holds nothing this branch never
@@ -486,6 +488,47 @@ export class MergeQueue {
   }
 
   /**
+   * Ends a cleanup job nothing can finish (bw-mjzh.5, R9): records `reason` as `cleanup_terminal`. The bead keeps
+   * `dispatch-cleanup-pending`; the reconciler's R3 reads the key and stops proposing a retry, and Needs You lists it.
+   */
+  async markCleanupTerminal(id: string, reason: string): Promise<void> {
+    await this.deps.backend.setMetadata(id, META_CLEANUP_TERMINAL, reason);
+  }
+
+  /**
+   * Delete origin branch anyway (bw-mjzh.5): the human's answer to a terminal cleanup. Removes the worktree, the local
+   * branch and origin's copy whatever its tip holds (the delete is still leased on the tip just read), then drops the
+   * label and the terminal reason. A dirty worktree still refuses, as everywhere else.
+   */
+  async deleteOriginBranchAnyway(id: string): Promise<void> {
+    const { backend } = this.deps;
+    const issue = await backend.show(id);
+    if (issue.status !== 'closed' || !(issue.labels ?? []).includes(LABEL_CLEANUP_PENDING)) {
+      return;
+    }
+    await this.cleanup(issue, { anyway: true });
+    await backend.removeLabel(id, LABEL_CLEANUP_PENDING);
+    await this.clearTerminal(id);
+  }
+
+  /** Drops `cleanup_terminal`; a backend that cannot unset a key blanks it, which R3 reads as absent. */
+  private async clearTerminal(id: string): Promise<void> {
+    const { backend } = this.deps;
+    await (backend.unsetMetadata ? backend.unsetMetadata(id, META_CLEANUP_TERMINAL) : backend.setMetadata(id, META_CLEANUP_TERMINAL, ''));
+  }
+
+  /** Forget it (bw-mjzh.5): the human gives the cleanup up; nothing is removed, the label and the terminal reason go. */
+  async forgetCleanup(id: string): Promise<void> {
+    const { backend } = this.deps;
+    const issue = await backend.show(id);
+    if (!(issue.labels ?? []).includes(LABEL_CLEANUP_PENDING)) {
+      return;
+    }
+    await backend.removeLabel(id, LABEL_CLEANUP_PENDING);
+    await this.clearTerminal(id);
+  }
+
+  /**
    * What the reconciler needs to decide whether a CLOSED bead that is NOT already
    * `dispatch-cleanup-pending` still has a leftover workspace worth marking for cleanup (bw-ftbk):
    * every close path other than this file's own `finish()` (a raw `bd close`, or a close action
@@ -541,7 +584,7 @@ export class MergeQueue {
   }
 
   /** Remove the bead's worktree, branch and verify-run logs. The one implementation, shared by `finish` and `retryCleanup`. */
-  private async cleanup(issue: Issue): Promise<void> {
+  private async cleanup(issue: Issue, opts?: { anyway?: boolean }): Promise<void> {
     const { git } = this.deps;
     const dir = text(issue.metadata?.git_worktree_path);
     const branch = text(issue.metadata?.git_branch) || `bead/${issue.id}`;
@@ -553,7 +596,7 @@ export class MergeQueue {
       }
       await git.removeWorktree(dir);
     }
-    await git.removeBranch(branch);
+    await git.removeBranch(branch, opts);
     await git.removeVerifyLogs(issue.id);
   }
 

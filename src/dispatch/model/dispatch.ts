@@ -46,6 +46,7 @@ import {
   poolHolderFromWaitReason,
   META_HANDOFF_AT,
   META_MERGE_FIX_COUNT,
+  META_CLEANUP_TERMINAL,
   META_MERGED_COMMIT,
   META_MERGED_UNVERIFIED,
   META_PR_URL,
@@ -1256,7 +1257,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       ...(verifyLog !== undefined ? { verifyLog } : {}),
       ...(labelConflictOf(i) ? { labelConflict: labelConflictOf(i) } : {}),
       ...(state === 'cleanup-pending'
-        ? { cleanupRetryable: asText(i.metadata?.[META_MERGED_COMMIT]) !== undefined && !(snapshot.reconcileOffers?.has(i.id) ?? false) }
+        ? // bw-mjzh.5: a cleanup that ended terminal is never retried, so it is the human's from the moment it is recorded (before the next pass offers it)
+          { cleanupRetryable: asText(i.metadata?.[META_MERGED_COMMIT]) !== undefined && asText(i.metadata?.[META_CLEANUP_TERMINAL]) === undefined && !(snapshot.reconcileOffers?.has(i.id) ?? false) }
         : {}),
       endedNoHandoff,
       verifyOwed: state !== 'verifying' && verifyOwed(i),

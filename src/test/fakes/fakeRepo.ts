@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { Issue } from '../../backend/types';
+import { CleanupTerminalError } from '../../dispatch/conventions';
 import { BatchGit, BatchStaging, SquashResult } from '../../dispatch/mergeBatch';
 import { ALLOWED_DIRTY_PATHS } from '../../dispatch/mergeGit';
 import { LandResult, OriginBranchState, QueueGit, RebaseResult, TRANSPORT_ERROR } from '../../dispatch/mergeQueue';
@@ -158,14 +159,14 @@ export class FakeRepo implements BatchContractWorld {
       this.worktrees.delete(dir);
     },
 
-    removeBranch: async (branch) => {
+    removeBranch: async (branch, opts) => {
       if (this.mainCheckoutBranch === branch) {
         throw new Error(`${branch} is checked out in ${this.mainCheckoutPath}; switch it to another branch, or use Open bead worktree`);
       }
       const origin = await this.git.originBranch(branch);
-      if (origin.kind === 'diverged' && !(origin.localTip === '' && this.ancestors(this.ref).has(origin.originTip))) {
+      if (origin.kind === 'diverged' && opts?.anyway !== true && !(origin.localTip === '' && this.ancestors(this.ref).has(origin.originTip))) {
         const local = origin.localTip === '' ? 'no local branch is left to compare it with, and it is not on main' : `the local branch (${origin.localTip.slice(0, 12)}) never held it`;
-        throw new Error(`origin's ${branch} is at ${origin.originTip.slice(0, 12)}, and ${local}; neither copy was deleted`);
+        throw new CleanupTerminalError(`origin's ${branch} is at ${origin.originTip.slice(0, 12)}, and ${local}; neither copy was deleted`);
       }
       this.remoteBranches.delete(branch);
       this.branches.delete(branch);

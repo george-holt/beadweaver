@@ -21,6 +21,7 @@ import { bootstrapLandedRef, catchUpLandedRef, GitResult, GitRunner, landedRefNa
 import { checkedOutInMainMessage, mainCheckoutHolding } from './branchCheckout';
 import { traceAsync } from '../metrics/trace';
 import { LandResult, OriginBranchState, QueueGit, RebaseResult } from './mergeQueue';
+import { CleanupTerminalError } from './conventions';
 import { MergeGit } from './mergeWatcher';
 import { uniqueBranch } from './prLanding';
 import { withoutAsar } from './noAsarFs';
@@ -464,7 +465,7 @@ export function gitQueueGit(
 
     // bw-rkyk: origin first, and only a copy that holds nothing the local branch never had (or, with no local branch
     // left, one already on main); the delete is leased on the tip just judged, so a push landing in between survives.
-    async removeBranch(branch) {
+    async removeBranch(branch, opts) {
       // bw-axzc.3: checked out in the main checkout, git would refuse the local delete with its own text, after origin's was
       // already gone. Say so first, plainly; the cleanup retry succeeds once the human has switched the checkout.
       const inMain = mainCheckoutHolding(await must(repo, ['worktree', 'list', '--porcelain']), branch, repo);
@@ -472,11 +473,12 @@ export function gitQueueGit(
         throw new Error(checkedOutInMainMessage(branch, inMain));
       }
       const origin = await originBranch(branch);
-      if (origin.kind === 'diverged') {
+      if (origin.kind === 'diverged' && opts?.anyway !== true) {
         const onMain = origin.localTip === '' && (await reaches(repo, await landedRef(), origin.originTip, branch));
         if (!onMain) {
           const local = origin.localTip === '' ? 'no local branch is left to compare it with, and it is not on main' : `the local branch (${origin.localTip.slice(0, 12)}) never held it`;
-          throw new Error(`origin's ${branch} is at ${origin.originTip.slice(0, 12)}, and ${local}; neither copy was deleted`);
+          // bw-mjzh.5 (R9): nothing a retry does changes this, so it is terminal, not a failure to back off from.
+          throw new CleanupTerminalError(`origin's ${branch} is at ${origin.originTip.slice(0, 12)}, and ${local}; neither copy was deleted`);
         }
       }
       if (origin.kind !== 'absent') {

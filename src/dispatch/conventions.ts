@@ -373,6 +373,25 @@ export const META_REVERT_REASON = 'revert_reason';
 export const META_PUSHED_COMMIT = 'git_pushed_commit';
 
 /**
+ * metadata key holding why a `dispatch-cleanup-pending` bead's cleanup can never succeed on its own (bw-mjzh.5, R9,
+ * docs/design/main-authority.md 4.7): origin's `bead/<id>` holds work nothing local has and none that is on main. The
+ * reconciler stops retrying a bead that carries it; Needs You offers Delete origin branch anyway and Forget it.
+ */
+export const META_CLEANUP_TERMINAL = 'cleanup_terminal';
+
+/**
+ * A cleanup failure no retry can fix (bw-mjzh.5): thrown by `QueueGit.removeBranch` when origin's copy of the bead branch
+ * is not contained in the local branch and, with no local branch left, is not on main. `retryCleanup` lets it through;
+ * the reconciler records `reason` as `cleanup_terminal` instead of backing off.
+ */
+export class CleanupTerminalError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'CleanupTerminalError';
+  }
+}
+
+/**
  * Marks a bead that a close path OTHER than the merge queue's own `finish()` just closed as still
  * needing its worktree and branch removed (bw-ftbk): stamps `merged_commit` when `commit` isn't
  * already recorded under that value, then adds `dispatch-cleanup-pending` so the reconciler's R3

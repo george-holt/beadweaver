@@ -977,6 +977,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         await queuePort().retryCleanup(id);
         source.requestRefresh();
       },
+      markCleanupTerminal: async (id, reason) => {
+        await queuePort().markCleanupTerminal(id, reason);
+        source.requestRefresh();
+      },
       unlabeledCleanupFacts: (issue) => queuePort().unlabeledCleanupFacts(issue),
       markUnlabeledCleanupPending: async (id) => {
         await queuePort().markUnlabeledCleanupPending(id);
@@ -1063,7 +1067,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     },
   });
   reconcilerOffers = () => new Set(reconciler.offers().keys());
-  context.subscriptions.push(store.onDidChange(() => void reconciler.check()), { dispose: () => reconciler.stop() });
+  // bw-mjzh.5: a store change schedules the next 60 s poll's pass; it never runs one.
+  context.subscriptions.push(store.onDidChange(() => reconciler.schedule()), { dispose: () => reconciler.stop() });
   reconciler.start(CHECK_EVERY_MS);
   void reconciler.check();
   const requireLauncher = (): Launcher => {
@@ -1624,6 +1629,30 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     refresh: () => source.requestRefresh(),
   });
   context.subscriptions.push(vscode.commands.registerCommand('beadweaver.retryCleanup', (arg?: Parameters<typeof idOf>[0]) => retryCleanup(idOf(arg))));
+  // bw-mjzh.5 (R9): the two verbs on a Needs You row whose cleanup ended terminal.
+  const deleteOriginAnyway = retryCleanupHandler({
+    retryCleanup: async (id) => {
+      // Deletes commits origin holds that nothing local has: ask first.
+      const ok = await vscode.window.showWarningMessage(`Delete origin's bead branch for ${id}? It holds commits nothing local has and none that reached main.`, { modal: true }, 'Delete origin branch');
+      if (ok === undefined) {
+        throw new Error('cancelled; nothing deleted');
+      }
+      await mergeQueue.deleteOriginBranchAnyway(id);
+    },
+    info: (m) => void vscode.window.showInformationMessage(m),
+    warn: (m) => void vscode.window.showWarningMessage(m),
+    refresh: () => source.requestRefresh(),
+  });
+  const forgetCleanup = retryCleanupHandler({
+    retryCleanup: (id) => mergeQueue.forgetCleanup(id),
+    info: (m) => void vscode.window.showInformationMessage(m),
+    warn: (m) => void vscode.window.showWarningMessage(m),
+    refresh: () => source.requestRefresh(),
+  });
+  context.subscriptions.push(
+    vscode.commands.registerCommand('beadweaver.deleteOriginBranchAnyway', (arg?: Parameters<typeof idOf>[0]) => deleteOriginAnyway(idOf(arg))),
+    vscode.commands.registerCommand('beadweaver.forgetCleanup', (arg?: Parameters<typeof idOf>[0]) => forgetCleanup(idOf(arg))),
+  );
   // Revert… (bw-jktu): a human reverts a merged bead and sends it back to its agent, in one action.
   const revertBead = revertBeadHandler({
     show: async (id) => {

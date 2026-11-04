@@ -150,6 +150,14 @@
         "icon": "$(refresh)"
       },
       {
+        "command": "beadweaver.deleteOriginBranchAnyway",
+        "title": "Beadweaver: Delete origin branch anyway"
+      },
+      {
+        "command": "beadweaver.forgetCleanup",
+        "title": "Beadweaver: Forget it"
+      },
+      {
         "command": "beadweaver.revertBead",
         "title": "Beadweaver: Revert…"
       },
@@ -1276,6 +1284,16 @@
           "command": "beadweaver.retryCleanup",
           "when": "view == beadweaver.activeBeads && viewItem =~ /^bead\\.cleanup-retryable;/",
           "group": "2_act@1"
+        },
+        {
+          "command": "beadweaver.deleteOriginBranchAnyway",
+          "when": "view == beadweaver.activeBeads && viewItem =~ /^needsyou\\.cleanup-pending;/",
+          "group": "2_act@1"
+        },
+        {
+          "command": "beadweaver.forgetCleanup",
+          "when": "view == beadweaver.activeBeads && viewItem =~ /^needsyou\\.cleanup-pending;/",
+          "group": "2_act@2"
         },
         {
           "command": "beadweaver.revertBead",

@@ -8,7 +8,7 @@
  */
 
 import { Issue } from '../backend/types';
-import { LABEL_CLEANUP_PENDING, LABEL_MERGING, LABEL_PARKED, LABEL_RETRYING, LABEL_RUNNING } from './conventions';
+import { CleanupTerminalError, LABEL_CLEANUP_PENDING, LABEL_MERGING, LABEL_PARKED, LABEL_RETRYING, LABEL_RUNNING } from './conventions';
 import type { EventSink } from './events';
 import { QueueOutcome } from './mergeQueue';
 import { HumanRevertReturn, humanRevertReturns, Proposal, reconcileBead, RevertReturn, revertReturns, verifyOwed } from './reconcile';
@@ -55,6 +55,8 @@ export interface ReconcileQueue {
   process(issues: readonly Issue[]): Promise<QueueOutcome[]>;
   cleanupFacts(issue: Issue): Promise<{ mergedOnMain: boolean; worktreeDirty: boolean }>;
   retryCleanup(id: string): Promise<void>;
+  /** bw-mjzh.5 (R9): records the reason a cleanup job ended terminal (`cleanup_terminal`); the label stays. */
+  markCleanupTerminal?(id: string, reason: string): Promise<void>;
   /** bw-ftbk: facts for R3b (`markCleanupPendingRule`), a closed bead not yet `dispatch-cleanup-pending`. */
   unlabeledCleanupFacts(issue: Issue): Promise<{ hasLeftover: boolean; commit?: string; worktreeDirty: boolean }>;
   /** bw-ftbk: applies R3b's `mark-cleanup-pending` proposal. */
@@ -168,6 +170,7 @@ export class Reconciler {
   private queueRun: Promise<void> | undefined;
   private afterQueue = false;
   private passed = false;
+  private scheduled = false;
   private pollHandle: unknown;
   private readonly notLiveSince = new Map<string, number>();
   private readonly lastProposal = new Map<string, string>();
@@ -182,8 +185,27 @@ export class Reconciler {
 
   start(ms: number): void {
     if (this.pollHandle === undefined) {
-      this.pollHandle = this.timers.setInterval(() => void this.check(), ms);
+      this.pollHandle = this.timers.setInterval(() => {
+        this.scheduled = false; // this pass reads whatever changed since the last one
+        void this.check();
+      }, ms);
     }
+  }
+
+  /**
+   * A store change calls this instead of `check()` (bw-mjzh.5, docs/design/main-authority.md 4.7): the change is read
+   * by the next poll's pass, which the 60 s poll starts, never by a pass of its own. Any number of calls between two
+   * polls coalesce into that one pass. Returns whether a pass was already scheduled.
+   */
+  schedule(): boolean {
+    const was = this.scheduled;
+    this.scheduled = true;
+    return was;
+  }
+
+  /** Whether a store change is waiting for the next poll's pass. */
+  isScheduled(): boolean {
+    return this.scheduled;
   }
 
   stop(): void {
@@ -591,6 +613,11 @@ export class Reconciler {
         await this.ports.setStatus(id, 'in_progress');
       }
     } catch (err) {
+      if (err instanceof CleanupTerminalError) {
+        // bw-mjzh.5 (R9): no retry can change this, so it is recorded and left, not backed off and tried again.
+        await this.endTerminal(fresh, err.message);
+        return;
+      }
       this.fail(fresh, (err as Error).message);
       return;
     }
@@ -602,6 +629,22 @@ export class Reconciler {
     } catch (err) {
       this.ports.log(`${id}: applied, but the note was not written: ${(err as Error).message}`);
     }
+  }
+
+  private async endTerminal(issue: Issue, reason: string): Promise<void> {
+    this.backoff.delete(issue.id);
+    try {
+      const mark = this.ports.queue?.markCleanupTerminal;
+      if (!mark) {
+        throw new Error('no markCleanupTerminal port');
+      }
+      await mark.call(this.ports.queue, issue.id, reason);
+    } catch (err) {
+      this.fail(issue, `cleanup is terminal (${reason}) but the reason was not written: ${(err as Error).message}`);
+      return;
+    }
+    this.ports.log(`${issue.id}: cleanup ended, not retried: ${reason}`);
+    await this.ports.events?.record(issue.id, { kind: 'reconcile', rule: 'retry-cleanup' });
   }
 
   private fail(issue: Issue, why: string): void {

@@ -28,6 +28,7 @@ import {
   META_DISPATCH_STARTED_AT,
   META_HANDOFF_AT,
   META_MERGE_FIX_COUNT,
+  META_CLEANUP_TERMINAL,
   META_MERGED_COMMIT,
   META_PARKED_ON,
   META_RED_COMMIT,
@@ -250,6 +251,11 @@ const skip = (kind: ReconcileKind, reason: string): Proposal => ({ kind, mode: '
 function retryCleanup(issue: Issue, facts: ReconcileFacts): Proposal {
   const kind = 'retry-cleanup';
   const offer = (reason: string): Proposal => ({ kind, mode: 'offer', reason });
+  // bw-mjzh.5 (R9): a job that ended terminal is never retried; only the human's two verbs move it.
+  const terminal = text(issue.metadata?.[META_CLEANUP_TERMINAL]);
+  if (terminal !== '') {
+    return offer(`cleanup ended and will not be retried: ${terminal}`);
+  }
   if (text(issue.metadata?.[META_MERGED_COMMIT]) === '') {
     return offer('no merged_commit recorded: nothing proves the work is on main');
   }
