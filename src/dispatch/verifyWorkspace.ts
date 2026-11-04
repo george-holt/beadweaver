@@ -3,7 +3,7 @@
  * when a dispatched session ends (docs/design/conventions.md#verify). No `vscode` import.
  *
  * "Against the base" is the merge-base of the checkout's HEAD and `main`. The checkout is a
- * temporary one holding the branch's committed work rebased on current `main`, so only committed
+ * temporary one holding the branch's committed work merged onto the integration ref, so only committed
  * work counts (uncommitted edits and untracked files in the session's worktree are not seen) and
  * `main` moving on does not show up as the session's change.
  */
@@ -626,16 +626,15 @@ export async function commitChangedFiles(repo: string, commit: string): Promise<
   return (await git(repo, ['diff-tree', '--no-commit-id', '--name-only', '-r', '-z', '--root', commit])).split('\0').filter(Boolean);
 }
 
-/** Identity for a rebase's replayed commits: a temporary checkout need not have one, and the bead's own worktree (mergeGit.ts's
- * `rebaseOntoMain`, bw-hvjk) may be running somewhere (CI, a scratch repo) with no global git identity configured either. */
-export const REBASE_IDENTITY = ['-c', 'user.name=beadweaver', '-c', 'user.email=beadweaver@localhost', '-c', 'commit.gpgsign=false'];
+/** Identity for the commits git makes itself (a merge, a revert): a temporary checkout need not have one, and the bead's own worktree (mergeGit.ts's
+ * `mergeRefInto`) may be running somewhere (CI, a scratch repo) with no global git identity configured either. */
+export const GIT_IDENTITY = ['-c', 'user.name=beadweaver', '-c', 'user.email=beadweaver@localhost', '-c', 'commit.gpgsign=false'];
 
 type Prepared = { ok: true } | { ok: false; conflicts: string[] };
 
 /**
- * The checks run in a temporary checkout of the branch's committed HEAD rebased onto `mainRef` -- origin's
- * freshly fetched tip when the repo has one, since local main can lag behind it (bw-vwgq.1), else local
- * `mainRef` directly -- (docs/design/conventions.md#verify), never in `worktree` itself, so what is tested is
+ * The checks run in a temporary checkout of the integration ref (`refs/beadweaver/<mainRef>`, else local
+ * `mainRef`) with the branch's committed HEAD merged in (`merge --no-ff`, bw-mjzh.6) -- (docs/design/conventions.md#verify), never in `worktree` itself, so what is tested is
  * what would land and nothing uncommitted or untracked in the session's worktree can affect it. `prepare`
  * makes it and `dispose` removes it; the other methods make it on first use.
  *
@@ -650,10 +649,10 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
   let prepared: Promise<Prepared> | undefined;
   let depsRepair: { ok: boolean; detail: string } | undefined;
   let logFile: string | undefined;
-  /** The base `make` actually rebased onto: origin's freshly fetched tip when the repo has one, else local
-   * `mainRef` (bw-vwgq.1) -- read by `root`'s error message and `base` so they agree with what the checkout holds. */
-  let rebasedOnto: string | undefined;
-  /** The tree of the rebased checkout the checks ran in (bw-fpmn); kept after `dispose`, for `checkLanded`. */
+  /** The base `make` actually merged the branch onto: the integration ref's tip, else local `mainRef` when the ref could not
+   * be bootstrapped (bw-vwgq.1, bw-mjzh.2) -- read by `root`'s error message and `base` so they agree with what the checkout holds. */
+  let mergedOnto: string | undefined;
+  /** The tree of the merged checkout the checks ran in (bw-fpmn); kept after `dispose`, for `checkLanded`. */
   let verifiedTree: string | undefined;
   /** Set when the queue lands this bead without running its commands (`declareUntested`, bw-unfy.2). */
   let untested: string | undefined;
@@ -685,11 +684,6 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
     liveCheckouts.add(dir);
     await fs.writeFile(ownerFileOf(dir), JSON.stringify({ pid: process.pid, at: new Date().toISOString() })).catch(() => undefined);
     await git(worktree, ['worktree', 'add', '--detach', dir, head]);
-    // Rebase onto origin's freshly fetched tip, not local `mainRef` directly: local main can lag behind origin
-    // (a push already landed there but the local fast-forward afterward was refused, bw-vwgq.1), and a refinery
-    // check against that stale base would miss the queue's own recent merges. A fetch failure here falls back
-    // to local `mainRef` rather than failing the check outright -- this is a cheap pre-check, and the caller's
-    // own land/batch step is where an unreachable origin must be surfaced as a hard failure, not duplicated here.
     // bw-mjzh.2: the base is the integration ref (what a land squashes onto), a local read once bootstrapped, so a
     // land that has not reached origin yet is on it. The bootstrap's one fetch failing falls back to local `mainRef`.
     let onto = mainRef;
@@ -702,19 +696,27 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
     } catch {
       // keep local mainRef
     }
-    rebasedOnto = onto;
-    const r = await exec('git', [...REBASE_IDENTITY, 'rebase', onto], dir);
+    mergedOnto = onto;
+    // bw-mjzh.6 (design 4.8): the branch is merged onto the ref, never rebased -- `merge --no-ff <head>` on a checkout of
+    // the ref is the identical tree a squash land of the branch onto it produces (same two parents, same three-way
+    // merge). `--no-commit` first, so a conflict is found and aborted without ever making a commit (as Gas Town does).
+    await git(dir, ['checkout', '-q', '--detach', onto]);
+    const r = await exec('git', [...GIT_IDENTITY, 'merge', '--no-ff', '--no-commit', head], dir);
     if (r.code !== 0) {
       const conflicts = (await git(dir, ['diff', '--name-only', '--diff-filter=U', '-z'])).split('\0').filter(Boolean);
-      await exec('git', ['rebase', '--abort'], dir);
+      await exec('git', ['merge', '--abort'], dir);
       if (conflicts.length === 0) {
-        throw new Error(`git rebase ${onto} failed in the temporary checkout: ${r.stderr.trim() || `exit ${r.code}`}`);
+        throw new Error(`git merge ${head} failed in the temporary checkout: ${r.stderr.trim() || r.stdout.trim() || `exit ${r.code}`}`);
       }
       return { ok: false, conflicts };
     }
+    // Already up to date (the branch is on the ref) leaves no merge to commit; otherwise commit it, so HEAD's tree is the merge's.
+    if ((await exec('git', ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], dir)).code === 0) {
+      await git(dir, [...GIT_IDENTITY, 'commit', '-q', '--no-edit', '-m', `Merge ${head.slice(0, 12)} onto ${onto.slice(0, 12)} (verify)`]);
+    }
     verifiedTree = (await git(dir, ['rev-parse', 'HEAD^{tree}'])).trim();
     // The fresh checkout has no dependencies (bw-udye). In order: link the bead worktree's node_modules if it
-    // matches the checkout's own lockfile (now rebased onto main), else the main checkout's, else `npm ci` into
+    // matches the checkout's own lockfile (now merged onto the ref), else the main checkout's, else `npm ci` into
     // the checkout itself when the repo has a lockfile (bw-ayun: a candidate that does not match the lockfile is
     // not a source to link — it would make the rerun fail on a stale dependency, not the code under test). All
     // three leave the session worktree untouched.
@@ -737,15 +739,15 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
   }
 
   const prepare = (): Promise<Prepared> => (prepared ??= make());
-  /** The directory checks run in; a branch whose rebase conflicts has none. */
+  /** The directory checks run in; a branch whose merge onto the ref conflicts has none. */
   const root = async (): Promise<string> => {
     const p = await prepare();
     if (!p.ok || checkout === undefined) {
-      throw new Error(`the branch does not rebase onto ${mainRef}${rebasedOnto !== undefined && rebasedOnto !== mainRef ? ` (the integration ref ${rebasedOnto})` : ''}${p.ok ? '' : ` (conflicts: ${p.conflicts.join(', ')})`}`);
+      throw new Error(`the branch does not merge onto ${mainRef}${mergedOnto !== undefined && mergedOnto !== mainRef ? ` (the integration ref ${mergedOnto})` : ''}${p.ok ? '' : ` (conflicts: ${p.conflicts.join(', ')})`}`);
     }
     return checkout;
   };
-  const base = async () => (await git(await root(), ['merge-base', 'HEAD', rebasedOnto ?? mainRef])).trim();
+  const base = async () => (await git(await root(), ['merge-base', 'HEAD', mergedOnto ?? mainRef])).trim();
 
   return {
     prepare,
@@ -756,7 +758,7 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
       return depsRepair;
     },
 
-    async rebasedTree() {
+    async mergedTree() {
       await prepare();
       return verifiedTree;
     },
@@ -766,18 +768,18 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
     },
 
     async checkLanded(commit) {
-      // bw-unfy.2: `verifiedTree` is the rebased tree, recorded when the rebase finishes, not when tests ran on it.
+      // bw-unfy.2: `verifiedTree` is the merged tree, recorded when the merge finishes, not when tests ran on it.
       // Under `queueRerun: never` no command ran, so it must not be reported as a verified tree.
       if (untested !== undefined) {
         return { ok: true, untested };
       }
       if (verifiedTree === undefined) {
-        return { ok: false, detail: 'no rebased tree was verified for this bead, so the landed commit cannot be compared with one' };
+        return { ok: false, detail: 'no merged tree was verified for this bead, so the landed commit cannot be compared with one' };
       }
       const landed = (await git(worktree, ['rev-parse', `${commit}^{tree}`])).trim();
       return landed === verifiedTree
         ? { ok: true }
-        : { ok: false, detail: `its tree ${landed} is not the verified rebased tree ${verifiedTree} (main moved after the check, or the squash merged differently from the rebase)` };
+        : { ok: false, detail: `its tree ${landed} is not the verified merged tree ${verifiedTree} (the ref moved after the check)` };
     },
 
     async dispose() {
@@ -844,7 +846,7 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
     },
 
     async branchCommits() {
-      const out = await git(await root(), ['log', '--format=%H%x00%B%x01', `${await base()}..HEAD`]);
+      const out = await git(await root(), ['log', '--no-merges', '--format=%H%x00%B%x01', `${await base()}..HEAD`]);
       return out
         .split('\x01')
         .map((entry) => entry.replace(/^\s+/, ''))
@@ -896,7 +898,7 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
  * `sendBack` (bw-xncg.3) is verify's own: asked about a failure before its label is written, so a failure going back
  * to the session goes `dispatch-verifying` -> `dispatch-running` without showing Waiting on you on the way.
  * `onConflict` (bw-xncg.4, `VerifyOptions.onConflict`): a branch that only conflicts with main goes back to its session,
- * the rebase paused in its worktree, instead of waiting on the human; `recheckBead` takes none (it starts no session).
+ * the merge of the ref paused in its worktree, instead of waiting on the human; `recheckBead` takes none (it starts no session).
  */
 export async function verifyFinishedSession(
   id: string,

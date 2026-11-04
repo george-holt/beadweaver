@@ -8,7 +8,7 @@ import { CheckResult, VerifyBackend, VerifyWorkspace, checkSummary, decisionOf, 
  * enumerate the inputs that decide each check and assert the verdict, its label, its reason and its summary agree.
  */
 
-const NAMES: CheckResult['name'][] = ['handoff', 'acceptance', 'rebase', 'rerun', 'test-integrity'];
+const NAMES: CheckResult['name'][] = ['handoff', 'acceptance', 'merge', 'rerun', 'test-integrity'];
 
 suite('checkSummary (bw-jztx.9)', () => {
   test('for every pass/fail combination of up to 5 checks, "N of M" counts exactly the passed checks, N = M iff all passed', () => {
@@ -101,8 +101,8 @@ suite('verifyBead verdict (bw-jztx.9)', () => {
               for (const c of r.checks.filter((x) => !x.ok)) {
                 assert.ok(r.reason!.includes(`${c.name}:`), `every failed check is in the reason: ${ctx}`);
               }
-              assert.strictEqual(r.waitingReason, r.checks.some((c) => !c.ok && c.name === 'rebase') ? 'conflict' : 'checks-failed', ctx);
-              assert.strictEqual(onlyConflicts(r), r.checks.filter((c) => !c.ok).every((c) => c.name === 'rebase'), ctx);
+              assert.strictEqual(r.waitingReason, r.checks.some((c) => !c.ok && c.name === 'merge') ? 'conflict' : 'checks-failed', ctx);
+              assert.strictEqual(onlyConflicts(r), r.checks.filter((c) => !c.ok).every((c) => c.name === 'merge'), ctx);
             } else {
               assert.strictEqual(onlyConflicts(r), false, ctx);
             }

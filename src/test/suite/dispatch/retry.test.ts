@@ -116,7 +116,7 @@ suite('a retry never types more than MAX_TYPED characters into a live session; i
     { name: 'sendFailedVerifyBack', run: (d) => sendFailedVerifyBack('bw-a', d), issue: () => verifying() },
     { name: 'sendMergeFix, a conflict at Merge', run: (d) => sendMergeFix('bw-a', { kind: 'conflict', files: ['src/a.ts'] }, d), issue: merging },
     { name: 'sendMergeFix, a conflict at verify', run: (d) => sendMergeFix('bw-a', { kind: 'conflict', files: ['src/a.ts'], at: 'verify' }, d), issue: verifying },
-    { name: 'sendMergeFix, tests failing after the rebase', run: (d) => sendMergeFix('bw-a', { kind: 'tests', tests: ['suite > t'], detail: '' }, d), issue: merging },
+    { name: 'sendMergeFix, tests failing after the merge', run: (d) => sendMergeFix('bw-a', { kind: 'tests', tests: ['suite > t'], detail: '' }, d), issue: merging },
   ];
 
   test('MAX_TYPED is 80', () => {
@@ -437,7 +437,7 @@ suite('sendMergeFix: a merge-queue integration failure goes to the bead\'s sessi
     assert.strictEqual(opened.length, 1);
     assert.match(opened[0].command, new RegExp(`^claude --PERMS --resume ${SESSION} "`));
     assert.match(opened[0].command, /conflicts in: src\/a\.ts, src\/b\.ts/);
-    assert.match(opened[0].command, /git -c core\.editor=true rebase --continue/);
+    assert.match(opened[0].command, /git -c core\.editor=true merge --continue/);
     assert.deepStrictEqual(issue.labels, ['dispatch-running']);
     assert.strictEqual(issue.metadata?.[META_MERGE_FIX_COUNT], '1');
     assert.strictEqual(issue.metadata?.[META_RETRY_COUNT], undefined, 'its own budget, not verifyRetries');
@@ -483,7 +483,7 @@ suite('sendMergeFix: a merge-queue integration failure goes to the bead\'s sessi
   test('bw-xncg.4: a conflict found at verify says so, and a terminal that cannot open puts the bead back to dispatch-verifying, not dispatch-merging', async () => {
     const { deps, issue, opened } = setup(failedBead({ labels: ['dispatch-verifying'], meta: { waiting_reason: undefined } }), 2, true);
     await sendMergeFix('bw-a', { ...conflict, at: 'verify' }, deps);
-    assert.match(opened[0].command, /--resume \S+ "Verification found that this bead does not rebase onto current main: rebasing it onto main conflicts in: src\/a\.ts, src\/b\.ts\. The rebase is paused/);
+    assert.match(opened[0].command, /--resume \S+ "Verification found that the current integration ref does not merge into this bead cleanly: merging the ref into it conflicts in: src\/a\.ts, src\/b\.ts\. That merge is paused/);
     assert.deepStrictEqual(issue.labels, ['dispatch-running']);
 
     const failing = setup(failedBead({ labels: ['dispatch-verifying'], meta: { waiting_reason: undefined } }), 2, false);

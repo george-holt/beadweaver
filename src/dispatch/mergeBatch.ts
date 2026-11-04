@@ -1,7 +1,7 @@
 /**
  * Batch merge queue (bw-bqxx, Bors-style): several `dispatch-merging` beads checked together on
  * one temporary staging branch instead of one rerun per bead. Each candidate first passes the
- * cheap per-bead checks (handoff, acceptance, rebase onto main, test-integrity — `checkBead` with
+ * cheap per-bead checks (handoff, acceptance, merge onto the ref, test-integrity — `checkBead` with
  * `skipRerun`); the survivors are squashed onto one chain and the configured build/test commands
  * run ONCE against its tip. On pass the whole chain lands as separate squash commits and `main`
  * advances only then. On failure, bisection narrows to the bead(s) whose inclusion makes the batch
@@ -58,7 +58,7 @@ export interface BatchGit extends Pick<QueueGit, 'isOnMain' | 'removeWorktree' |
 export interface BatchDeps {
   backend: QueueBackend;
   git: BatchGit;
-  /** The per-bead cheap-check workspace (handoff/acceptance/rebase/integrity); same shape the live queue uses. */
+  /** The per-bead cheap-check workspace (handoff/acceptance/merge/integrity); same shape the live queue uses. */
   workspaceFor(issue: Issue): VerifyWorkspace | undefined;
   commands: readonly string[];
   /** Per-command path filters (bw-zgdn): a command named here runs in an attempt only when a bead in it changed one of its paths. */

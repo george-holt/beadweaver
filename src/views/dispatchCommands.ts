@@ -556,7 +556,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       if (failed.length > 0) {
         const chosen = await vscode.window.showQuickPick(
           failed.map((name) => ({ label: name, picked: false })),
-          { canPickMany: true, title: `Merge ${id} with override`, placeHolder: 'Which failed checks to override? The rebase and every other check still run.' },
+          { canPickMany: true, title: `Merge ${id} with override`, placeHolder: 'Which failed checks to override? The merge and every other check still run.' },
         );
         if (!chosen || chosen.length === 0) {
           return;

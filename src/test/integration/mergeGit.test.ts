@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { gitMergeGit, gitQueueGit } from '../../dispatch/mergeGit';
-import { REBASE_IDENTITY, verifyLogDir } from '../../dispatch/verifyWorkspace';
+import { GIT_IDENTITY, verifyLogDir } from '../../dispatch/verifyWorkspace';
 
 /** A throwaway real repo on `main` with one root commit; deleted after each test. */
 let dir: string;
@@ -345,7 +345,7 @@ suite('gitQueueGit.land: push succeeds but local main cannot follow (bw-upxw)', 
   // scenario run against real git in src/test/contracts/queueGit.real.test.ts.
 });
 
-suite('gitQueueGit.rebaseOntoMain / rebaseInProgress / abortRebase (bw-hvjk, real git)', () => {
+suite('gitQueueGit.mergeRefInto / mergeInProgress / abortMerge (bw-hvjk, real git)', () => {
   let origin: string;
   let wt: string;
   setup(() => {
@@ -367,7 +367,7 @@ suite('gitQueueGit.rebaseOntoMain / rebaseInProgress / abortRebase (bw-hvjk, rea
     removeRepo(origin);
   });
 
-  test('behind main, no overlap: rebases cleanly in place, advancing the branch, worktree left clean', async () => {
+  test('append-only: behind main, no overlap: the ref is merged in as a new commit, no commit rewritten, worktree left clean (bw-mjzh.6)', async () => {
     fs.writeFileSync(path.join(wt, 'a.txt'), 'a');
     execFileSync('git', ['add', 'a.txt'], { cwd: wt });
     execFileSync('git', ['commit', '-q', '-m', 'add a.txt'], { cwd: wt });
@@ -377,19 +377,22 @@ suite('gitQueueGit.rebaseOntoMain / rebaseInProgress / abortRebase (bw-hvjk, rea
     git('push', '-q', 'origin', 'main'); // ... and reaches origin
 
     const before = execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim();
-    const result = await gitQueueGit(dir).rebaseOntoMain('bead/bw-a', wt);
+    const result = await gitQueueGit(dir).mergeRefInto('bead/bw-a', wt);
 
     assert.deepStrictEqual(result, { ok: true });
     const after = execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim();
     assert.notStrictEqual(after, before, 'the branch tip moved');
+    assert.doesNotThrow(() => execFileSync('git', ['merge-base', '--is-ancestor', before, after], { cwd: wt }), 'the old tip is still in its history: it only grew');
+    assert.strictEqual(execFileSync('git', ['rev-list', '--parents', '-n', '1', after], { cwd: wt, encoding: 'utf8' }).trim().split(' ').length, 3, 'the new tip is a two-parent merge commit');
+    assert.doesNotMatch(execFileSync('git', ['reflog', 'show', '--format=%gs', 'refs/heads/bead/bw-a'], { cwd: wt, encoding: 'utf8' }), /rebase|reset/, 'no rewrite in the reflog');
     const mergeBase = execFileSync('git', ['merge-base', 'bead/bw-a', 'origin/main'], { cwd: wt, encoding: 'utf8' }).trim();
-    assert.strictEqual(mergeBase, execFileSync('git', ['rev-parse', 'origin/main'], { cwd: wt, encoding: 'utf8' }).trim(), 'rebased on top of origin main');
+    assert.strictEqual(mergeBase, execFileSync('git', ['rev-parse', 'origin/main'], { cwd: wt, encoding: 'utf8' }).trim(), 'holds origin main');
     assert.strictEqual(fs.readFileSync(path.join(wt, 'a.txt'), 'utf8'), 'a');
     assert.strictEqual(fs.readFileSync(path.join(wt, 'unrelated.txt'), 'utf8'), 'unrelated');
-    assert.strictEqual(await gitQueueGit(dir).rebaseInProgress(wt), false);
+    assert.strictEqual(await gitQueueGit(dir).mergeInProgress(wt), false);
   });
 
-  test('a real content conflict is left paused (not aborted), named; abortRebase then restores the branch and leaves the worktree clean', async () => {
+  test('a real content conflict is left paused (not aborted), named; abortMerge then restores the branch and leaves the worktree clean', async () => {
     fs.writeFileSync(path.join(wt, 'root'), 'branch edit');
     execFileSync('git', ['commit', '-q', '-am', 'branch edit'], { cwd: wt });
     fs.writeFileSync(path.join(dir, 'root'), 'main edit');
@@ -397,88 +400,86 @@ suite('gitQueueGit.rebaseOntoMain / rebaseInProgress / abortRebase (bw-hvjk, rea
     git('push', '-q', 'origin', 'main');
     const before = execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim();
 
-    const result = await gitQueueGit(dir).rebaseOntoMain('bead/bw-a', wt);
+    const result = await gitQueueGit(dir).mergeRefInto('bead/bw-a', wt);
     assert.strictEqual(result.ok, false);
     assert.deepStrictEqual((result as { conflicts: string[] }).conflicts, ['root']);
     assert.match((result as { reason: string }).reason, /conflicts in: root/);
-    assert.strictEqual(await gitQueueGit(dir).rebaseInProgress(wt), true, 'left paused, not aborted');
+    assert.strictEqual(await gitQueueGit(dir).mergeInProgress(wt), true, 'left paused, not aborted');
 
-    await gitQueueGit(dir).abortRebase(wt);
-    assert.strictEqual(await gitQueueGit(dir).rebaseInProgress(wt), false);
-    assert.strictEqual(execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim(), before, 'branch restored to its pre-rebase tip');
+    await gitQueueGit(dir).abortMerge(wt);
+    assert.strictEqual(await gitQueueGit(dir).mergeInProgress(wt), false);
+    assert.strictEqual(execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim(), before, 'branch restored to its pre-merge tip');
     assert.strictEqual(execFileSync('git', ['status', '--porcelain'], { cwd: wt, encoding: 'utf8' }).trim(), '', 'worktree clean');
   });
 
-  test('bw-vwgq.3: a resolved and continued rebase reads as no longer in progress (git leaves REBASE_HEAD behind after `rebase --continue`)', async () => {
+  test('bw-vwgq.3: a resolved and continued merge reads as no longer in progress', async () => {
     fs.writeFileSync(path.join(wt, 'root'), 'branch edit');
     execFileSync('git', ['commit', '-q', '-am', 'branch edit'], { cwd: wt });
     fs.writeFileSync(path.join(dir, 'root'), 'main edit');
     git('commit', '-q', '-am', 'main edit');
     git('push', '-q', 'origin', 'main');
 
-    const result = await gitQueueGit(dir).rebaseOntoMain('bead/bw-a', wt);
+    const result = await gitQueueGit(dir).mergeRefInto('bead/bw-a', wt);
     assert.strictEqual(result.ok, false, 'paused on the conflict');
-    assert.strictEqual(await gitQueueGit(dir).rebaseInProgress(wt), true);
+    assert.strictEqual(await gitQueueGit(dir).mergeInProgress(wt), true);
 
     fs.writeFileSync(path.join(wt, 'root'), 'resolved');
     execFileSync('git', ['add', 'root'], { cwd: wt });
-    execFileSync('git', [...REBASE_IDENTITY, 'rebase', '--continue'], { cwd: wt, env: { ...process.env, GIT_EDITOR: 'true' } });
+    execFileSync('git', [...GIT_IDENTITY, 'merge', '--continue'], { cwd: wt, env: { ...process.env, GIT_EDITOR: 'true' } });
 
-    assert.strictEqual(await gitQueueGit(dir).rebaseInProgress(wt), false, 'the rebase finished: it is no longer in progress');
+    assert.strictEqual(await gitQueueGit(dir).mergeInProgress(wt), false, 'the merge finished: it is no longer in progress');
   });
 
-  test('a dirty worktree refuses rather than rebasing over uncommitted changes', async () => {
+  test('a dirty worktree refuses rather than merging over uncommitted changes', async () => {
     fs.writeFileSync(path.join(wt, 'scratch.txt'), 'uncommitted');
-    const result = await gitQueueGit(dir).rebaseOntoMain('bead/bw-a', wt);
+    const result = await gitQueueGit(dir).mergeRefInto('bead/bw-a', wt);
     assert.strictEqual(result.ok, false);
     assert.deepStrictEqual((result as { conflicts: string[] }).conflicts, []);
     assert.match((result as { reason: string }).reason, /not clean/);
   });
 
-  test('bw-mjzh.2: the rebase is onto the integration ref and needs no origin: with origin unreachable it still runs', async () => {
+  test('bw-mjzh.2: the merge is of the integration ref and needs no origin: with origin unreachable it still runs', async () => {
     await gitQueueGit(dir).isOnMain(git('rev-parse', 'HEAD')); // bootstraps the ref while origin is reachable
     git('remote', 'set-url', 'origin', path.join(origin, 'missing'));
 
-    const result = await gitQueueGit(dir).rebaseOntoMain('bead/bw-a', wt);
+    const result = await gitQueueGit(dir).mergeRefInto('bead/bw-a', wt);
 
     assert.strictEqual(result.ok, true, JSON.stringify(result));
-    assert.strictEqual(await gitQueueGit(dir).rebaseInProgress(wt), false);
+    assert.strictEqual(await gitQueueGit(dir).mergeInProgress(wt), false);
   });
 
-  test('bw-mjzh.2: a first-ever bootstrap that cannot fetch origin is ok:false naming the fetch, nothing rebased', async () => {
+  test('bw-mjzh.2: a first-ever bootstrap that cannot fetch origin is ok:false naming the fetch, nothing merged', async () => {
     git('remote', 'set-url', 'origin', path.join(origin, 'missing'));
     const before = execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim();
 
-    const result = await gitQueueGit(dir).rebaseOntoMain('bead/bw-a', wt);
+    const result = await gitQueueGit(dir).mergeRefInto('bead/bw-a', wt);
 
     assert.strictEqual(result.ok, false);
     assert.match((result as { reason: string }).reason, /^fetch of origin main failed: /);
     assert.deepStrictEqual((result as { conflicts: string[] }).conflicts, []);
     assert.strictEqual(execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim(), before, 'branch untouched');
-    assert.strictEqual(await gitQueueGit(dir).rebaseInProgress(wt), false);
+    assert.strictEqual(await gitQueueGit(dir).mergeInProgress(wt), false);
   });
 
-  test('bw-fnhj: a rebase that fails without a content conflict is aborted and reported: reason names git rebase, worktree not mid-rebase', async () => {
-    // A paused rebase with no unmerged path: the apply backend (git am) refuses a commit that adds trailing
-    // whitespace under apply.whitespace=error, leaving .git/.../rebase-apply behind unless it is aborted.
-    fs.writeFileSync(path.join(wt, 'a.txt'), 'a   \n');
+  test('bw-fnhj: a merge that fails without a content conflict is aborted and reported: reason names git merge, worktree not mid-merge', async () => {
+    // A merge with no unmerged path that still stops: a pre-merge-commit hook refusing it leaves MERGE_HEAD behind unless it is aborted.
+    fs.writeFileSync(path.join(wt, 'a.txt'), 'a\n');
     execFileSync('git', ['add', 'a.txt'], { cwd: wt });
-    execFileSync('git', ['-c', 'core.whitespace=-trailing-space', 'commit', '-q', '-m', 'add a.txt'], { cwd: wt });
+    execFileSync('git', ['commit', '-q', '-m', 'add a.txt'], { cwd: wt });
     fs.writeFileSync(path.join(dir, 'unrelated.txt'), 'unrelated');
     git('add', 'unrelated.txt');
     git('commit', '-q', '-m', 'add unrelated.txt');
-    git('push', '-q', 'origin', 'main'); // main moves on, so the rebase has real work
-    git('config', 'rebase.backend', 'apply');
-    git('config', 'apply.whitespace', 'error');
-    git('config', 'core.whitespace', 'trailing-space');
+    git('push', '-q', 'origin', 'main'); // main moves on, so the merge has real work
+    const hook = path.join(dir, '.git', 'hooks', 'pre-merge-commit');
+    fs.writeFileSync(hook, '#!/bin/sh\necho "hook says no" >&2\nexit 1\n', { mode: 0o755 });
     const before = execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim();
 
-    const result = await gitQueueGit(dir).rebaseOntoMain('bead/bw-a', wt);
+    const result = await gitQueueGit(dir).mergeRefInto('bead/bw-a', wt);
 
     assert.strictEqual(result.ok, false);
-    assert.match((result as { reason: string }).reason, /^git rebase refs\/beadweaver\/main failed in .*trailing whitespace/s);
+    assert.match((result as { reason: string }).reason, /^git merge refs\/beadweaver\/main failed in .*hook says no/s);
     assert.deepStrictEqual((result as { conflicts: string[] }).conflicts, []);
-    assert.strictEqual(await gitQueueGit(dir).rebaseInProgress(wt), false, 'no rebase-merge / rebase-apply directory left');
+    assert.strictEqual(await gitQueueGit(dir).mergeInProgress(wt), false, 'no MERGE_HEAD left');
     assert.strictEqual(execFileSync('git', ['rev-parse', 'bead/bw-a'], { cwd: wt, encoding: 'utf8' }).trim(), before, 'branch tip unchanged');
     assert.strictEqual(execFileSync('git', ['status', '--porcelain'], { cwd: wt, encoding: 'utf8' }).trim(), '', 'worktree clean');
   });

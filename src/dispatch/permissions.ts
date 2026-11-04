@@ -14,10 +14,10 @@ export interface ParsedFlags {
 const DENIED = ['Bash(git push:*)', 'Bash(git merge:*)', 'Bash(bd close:*)'];
 
 /**
- * Finishes a rebase the merge queue left paused in the bead's worktree on a conflict (bw-eptd.8, retry.ts
- * `mergeFixPrompt`): exact, no other `git rebase` form, and `-c core.editor=true` so it never waits on an editor.
+ * Finishes the merge of the ref the merge queue left paused in the bead's worktree on a conflict (bw-eptd.8, retry.ts
+ * `mergeFixPrompt`): exact, no other `git merge` form, and `-c core.editor=true` so it never waits on an editor.
  */
-export const REBASE_CONTINUE = 'git -c core.editor=true rebase --continue';
+export const MERGE_CONTINUE = 'git -c core.editor=true merge --continue';
 
 /** Allowed beyond the build commands. Edits are relative to the launch directory, which is the bead's worktree. */
 const ALLOWED = [
@@ -33,7 +33,7 @@ const ALLOWED = [
   'Bash(git rev-parse:*)',
   'Bash(git add:*)',
   'Bash(git commit:*)',
-  `Bash(${REBASE_CONTINUE})`,
+  `Bash(${MERGE_CONTINUE})`,
   'Bash(bd show:*)',
   'Bash(bd list:*)',
   'Bash(bd ready:*)',

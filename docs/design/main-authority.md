@@ -169,8 +169,8 @@ Never on a store change, never per bead.
 ### 4.5 Where bead branches start and where verify merges
 
 *Built (bw-mjzh.4): the start point, verify's base and `autoRevert` read the ref and run no fetch. With the ref
-absent they fall back to local `main` (the start point says so when there is an origin). Verify still rebases;
-bw-mjzh.6 turns that into a merge. Not built: `bd-merge.js` still fetches and bases on origin (dropped from
+absent they fall back to local `main` (the start point says so when there is an origin). Verify merges
+(built, bw-mjzh.6, section 4.8). Not built: `bd-merge.js` still fetches and bases on origin (dropped from
 bw-mjzh.4 because the merge gate stops a session running its test).*
 
 - `resolveStartPoint` ([kit/hooks/lib/git-workspace.js:198](../../kit/hooks/lib/git-workspace.js#L198)) and

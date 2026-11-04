@@ -155,49 +155,32 @@ suite('gitBeadWorkspaces (bw-rdcs.2)', () => {
     assert.strictEqual(await ws.push(w.branch, w.path), tip);
   });
 
-  test('after a local rebase, a push leased on the last pushed tip replaces origin\'s copy, no plain force (bw-rkyk AC1)', async () => {
+  test('append-only: after the ref is merged into a pushed branch the next push is a plain fast-forward, and the reflog shows no rewrite (bw-mjzh.6 AC1)', async () => {
     const { main, remote } = repo();
     const ws = gitBeadWorkspaces(main);
     const w = await ws.ensure('bw-a');
     const first = commitIn(w.path, 'b.txt');
     await ws.push(w.branch, w.path);
-    const rebased = rewrite(w.path, 'c.txt');
-    const second = await ws.push(w.branch, w.path, first);
-    assert.strictEqual(second, rebased);
-    assert.strictEqual(git(remote, 'rev-parse', 'refs/heads/bead/bw-a'), rebased, 'origin holds the rebased work');
+    // main moves; the branch takes it by a merge commit, never a rebase
+    git(main, 'checkout', '-q', '--detach');
+    commitIn(main, 'moved.txt');
+    git(w.path, '-c', 'user.email=t@example.com', '-c', 'user.name=t', 'merge', '--no-ff', '-qm', 'take main', git(main, 'rev-parse', 'HEAD'));
+    const second = String(await ws.push(w.branch, w.path));
+    assert.strictEqual(git(remote, 'rev-parse', 'refs/heads/bead/bw-a'), second, 'origin follows by fast-forward');
+    assert.doesNotThrow(() => git(remote, 'merge-base', '--is-ancestor', first, second), 'origin\'s earlier tip is an ancestor of the new one');
+    const reflog = git(w.path, 'reflog', 'show', '--format=%gs', `refs/heads/${w.branch}`);
+    assert.doesNotMatch(reflog, /rebase|reset|forced/, 'no entry of the branch reflog rewrites it');
   });
 
-  test('a leased push is refused, never overwriting, when someone else pushed to origin\'s branch (bw-rkyk AC1)', async () => {
-    const { root, main, remote } = repo();
+  test('append-only: a branch rewritten locally is refused by origin and origin\'s copy is never overwritten (bw-mjzh.6 AC1)', async () => {
+    const { main, remote } = repo();
     const ws = gitBeadWorkspaces(main);
     const w = await ws.ensure('bw-a');
     const first = commitIn(w.path, 'b.txt');
     await ws.push(w.branch, w.path);
-    const other = path.join(root, 'other');
-    git(root, 'clone', '-q', '-b', 'bead/bw-a', remote, other);
-    const theirs = commitIn(other, 'theirs.txt');
-    git(other, 'push', '-q', 'origin', 'bead/bw-a');
     rewrite(w.path, 'c.txt');
-    await assert.rejects(ws.push(w.branch, w.path, first), /someone else pushed to it, so it was not overwritten/);
-    assert.strictEqual(git(remote, 'rev-parse', 'refs/heads/bead/bw-a'), theirs, 'their commit is still on origin');
-  });
-
-  test('with no recorded tip, origin\'s tip stands in as the lease only when the local branch once pointed there (bw-rkyk)', async () => {
-    const { root, main, remote } = repo();
-    const ws = gitBeadWorkspaces(main);
-    const w = await ws.ensure('bw-a');
-    commitIn(w.path, 'b.txt');
-    await ws.push(w.branch, w.path);
-    const rebased = rewrite(w.path, 'c.txt');
-    assert.strictEqual(await ws.push(w.branch, w.path), rebased, 'pushed by a bead that predates the recorded tip');
-    assert.strictEqual(git(remote, 'rev-parse', 'refs/heads/bead/bw-a'), rebased);
-    const other = path.join(root, 'other');
-    git(root, 'clone', '-q', '-b', 'bead/bw-a', remote, other);
-    const theirs = commitIn(other, 'theirs.txt');
-    git(other, 'push', '-q', 'origin', 'bead/bw-a');
-    rewrite(w.path, 'd.txt');
-    await assert.rejects(ws.push(w.branch, w.path), /rejected/);
-    assert.strictEqual(git(remote, 'rev-parse', 'refs/heads/bead/bw-a'), theirs, 'a tip the local branch never had is not overwritten');
+    await assert.rejects(ws.push(w.branch, w.path), /not an ancestor of the local branch/);
+    assert.strictEqual(git(remote, 'rev-parse', 'refs/heads/bead/bw-a'), first, 'origin keeps what it had');
   });
 
   test('push is a no-op when there is no origin (bw-hfhc): nothing to push to, so no warning', async () => {

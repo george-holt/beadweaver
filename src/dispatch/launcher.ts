@@ -82,9 +82,9 @@ export interface BeadWorkspaces {
   discard(workspace: BeadWorkspace): Promise<void>;
   /**
    * Push the bead branch to origin from its worktree; resolves with the tip pushed, nothing when there is no origin.
-   * `lease`: the tip last pushed (`META_PUSHED_COMMIT`), making it a leased force-push (branchPush.ts, bw-rkyk).
+   * A plain push (branchPush.ts): a bead branch is append-only, so it is always a fast-forward (bw-mjzh.6).
    */
-  push(branch: string, cwd: string, lease?: string): Promise<string | void>;
+  push(branch: string, cwd: string): Promise<string | void>;
 }
 
 export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed' | 'store-unsafe' | 'config-blocked' | 'branch-checked-out';

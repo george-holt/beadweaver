@@ -12,10 +12,10 @@ import * as fs from 'fs';
 import { Issue, IssueBackend, MessageResult } from '../backend/types';
 import { gitBeadWorkspaces } from './beadWorkspaces';
 import { usageFromTranscript } from './capacity';
-import { isHeld, LABEL_WAITING, META_DISPATCH_USAGE, META_EXIT_CODE, META_PUSHED_COMMIT, META_SESSION_LOG } from './conventions';
+import { isHeld, LABEL_WAITING, META_DISPATCH_USAGE, META_EXIT_CODE, META_SESSION_LOG } from './conventions';
 import type { EventSink } from './events';
 import { gitQueueGit } from './mergeGit';
-import { type IntegrationDeps, rebaseInWorktree, sendToSession } from './mergeQueue';
+import { type IntegrationDeps, mergeRefInWorktree, sendToSession } from './mergeQueue';
 import { mergeFixRetries, sessionCommandOverride, SettingReader, verifyRetries } from './preferences';
 import { InFlightGuard } from './reconciler';
 import { RetryOutcome, sendFailedVerifyBack, sendMergeFix } from './retry';
@@ -58,7 +58,7 @@ export interface SessionEndChainDeps {
   verifyClaim?(): VerifyClaim;
   /** Whether this repo is Stealth (bw-dfsv.4), read per verify: adds the leak check. Absent: Shared. */
   stealth?(): boolean;
-  /** The git that rebases a conflicting bead in its own worktree (bw-xncg.4); defaults to the merge queue's own over `root()`. */
+  /** The git that merges the ref into a conflicting bead in its own worktree (bw-xncg.4); defaults to the merge queue's own over `root()`. */
   queueGit?(): IntegrationDeps['git'];
 }
 
@@ -176,8 +176,8 @@ export class SessionEndChain {
 
   /**
    * A branch that only conflicts with main at verify (bw-xncg.4): handled as the merge queue handles one at Merge (bw-eptd.8),
-   * through the same pieces -- rebased in its own worktree, the rebase left paused there, and `sendMergeFix`'s instructions
-   * typed into its session under `mergeFixRetries`. Not sent (a spent budget, no session): the paused rebase is aborted and
+   * through the same pieces -- the ref merged in its own worktree, the merge left paused there, and `sendMergeFix`'s instructions
+   * typed into its session under `mergeFixRetries`. Not sent (a spent budget, no session): the paused merge is aborted and
    * `reason` names the files, for verify to write as `failure_reason` beside Waiting on you (`conflict`).
    */
   private async conflictToSession(backend: IssueBackend, issue: Issue): Promise<{ sent: boolean; reason: string }> {
@@ -186,7 +186,7 @@ export class SessionEndChain {
     const branch = (typeof meta.git_branch === 'string' && meta.git_branch.trim()) || `bead/${issue.id}`;
     const root = this.deps.root();
     if (dir === '' || (!this.deps.queueGit && !root)) {
-      return { sent: false, reason: 'rebase onto main conflicts; no worktree to rebase it in' };
+      return { sent: false, reason: 'merging the ref conflicts; no worktree to merge it in' };
     }
     const deps: IntegrationDeps = {
       git: this.deps.queueGit?.() ?? gitQueueGit(root as string),
@@ -201,15 +201,15 @@ export class SessionEndChain {
           permissionFlags: (beadId) => this.deps.permissionFlags(beadId),
         }),
     };
-    const rebase = await rebaseInWorktree(deps, issue.id, branch, dir);
-    if (rebase.ok) {
-      // main moved between verify's own rebase and this one, and the worktree's rebased cleanly: nothing is paused.
-      return { sent: false, reason: 'rebase onto main conflicted at verify, but its worktree has since rebased cleanly onto main: verify it again' };
+    const merge = await mergeRefInWorktree(deps, issue.id, branch, dir);
+    if (merge.ok) {
+      // the ref moved between verify's own merge and this one, and the worktree's merged cleanly: nothing is paused.
+      return { sent: false, reason: 'merging the ref conflicted at verify, but its worktree has since merged it cleanly: verify it again' };
     }
-    if (rebase.conflicts.length === 0) {
-      return { sent: false, reason: `rebase onto main conflicts; rebasing its worktree failed: ${rebase.reason}` };
+    if (merge.conflicts.length === 0) {
+      return { sent: false, reason: `merging the ref conflicts; merging it into its worktree failed: ${merge.reason}` };
     }
-    return sendToSession(deps, issue, { kind: 'conflict', files: [...rebase.conflicts], at: 'verify' }, dir);
+    return sendToSession(deps, issue, { kind: 'conflict', files: [...merge.conflicts], at: 'verify' }, dir);
   }
 
   /**
@@ -262,8 +262,7 @@ export class SessionEndChain {
           id,
           {
             show: (i) => backend.show(i),
-            push: (b, cwd, lease) => workspaces.push(b, cwd, lease),
-            recordPushed: (i, sha) => backend.setMetadata(i, META_PUSHED_COMMIT, sha),
+            push: (b, cwd) => workspaces.push(b, cwd),
             verify: this.verifySession,
             ...(ended ? { recordExit, recordUsage } : {}),
           },

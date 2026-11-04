@@ -43,8 +43,8 @@ export interface ChangedFile {
 /** The bead's worktree, as the checks see it. Paths are repo-relative with `/`. */
 export interface VerifyWorkspace {
   /**
-   * Make the checkout the checks run in (a temporary one, rebased on current main). `ok: false`
-   * is a rebase conflict naming the files. Absent: the checks run in place.
+   * Make the checkout the checks run in (a temporary one: the integration ref with the branch merged in). `ok: false`
+   * is a merge conflict naming the files. Absent: the checks run in place.
    */
   prepare?(): Promise<{ ok: true } | { ok: false; conflicts: string[] }>;
   /** Remove whatever `prepare` made. Always called once verify is done, pass, fail or throw. */
@@ -81,8 +81,8 @@ export interface VerifyWorkspace {
   failingTests?(): Promise<string[] | undefined>;
   /**
    * Post-land check (bw-fpmn): is the landed squash `commit` exactly what was verified? `ok: true` only when its tree
-   * equals the tree of the rebased checkout the last `prepare` made (the one the rerun ran in). Anything else --
-   * main moved between that verify and the land, the squash merged differently from the rebase, or nothing was ever
+   * equals the tree of the merged checkout the last `prepare` made (the one the rerun ran in). Anything else --
+   * the ref moved between that verify and the land, or nothing was ever
    * prepared -- is `ok: false` with why: the landed commit was not tested as landed. Readable after `dispose`.
    * Absent: the workspace cannot say, and the queue does not check.
    */
@@ -93,11 +93,11 @@ export interface VerifyWorkspace {
    */
   declareUntested?(reason: string): void;
   /**
-   * The tree id of the rebased checkout the last `prepare` made (bw-unfy.1): what the rerun would test. Undefined when
+   * The tree id of the merged checkout the last `prepare` made (bw-unfy.1): what the rerun would test. Undefined when
    * nothing was prepared or the workspace cannot say, which a caller reads as "not known to be the same", never "same".
    * Readable after `dispose`.
    */
-  rebasedTree?(): Promise<string | undefined>;
+  mergedTree?(): Promise<string | undefined>;
 }
 
 export interface VerifyOptions {
@@ -130,7 +130,7 @@ export interface VerifyOptions {
    */
   sendBack?: (result: VerifyResult) => Promise<boolean>;
   /**
-   * `verifyBead` only (bw-xncg.4): called when the rebase onto main is the only failed check, before any label is
+   * `verifyBead` only (bw-xncg.4): called when the merge of the ref is the only failed check, before any label is
    * written, instead of `sendBack` (a conflict is offered under `mergeFixRetries`, never `verifyRetries`). `sent: true`
    * means it took the bead back to its session (now `dispatch-running`), so verify writes no label; otherwise `reason`
    * becomes `failure_reason` and the bead waits on the human (`conflict`) as before.
@@ -149,7 +149,7 @@ export interface CommandRun {
 
 export interface CheckResult {
   /** `start` only on a verify that could not start (bw-xncg.2, `VerifyResult.notStarted`). */
-  name: 'handoff' | 'acceptance' | 'rebase' | 'rerun' | 'test-integrity' | 'stealth-leaks' | 'start';
+  name: 'handoff' | 'acceptance' | 'merge' | 'rerun' | 'test-integrity' | 'stealth-leaks' | 'start';
   ok: boolean;
   detail: string;
   /** ok, but worth surfacing. */
@@ -192,7 +192,7 @@ export function killedByTimeout(output: string): boolean {
 const CHECK_LABEL: Record<CheckResult['name'], string> = {
   handoff: 'handoff',
   acceptance: 'evidence',
-  rebase: 'rebase',
+  merge: 'merge',
   rerun: 'rerun',
   'test-integrity': 'integrity',
   'stealth-leaks': 'stealth',
@@ -238,7 +238,7 @@ export interface VerifyResult {
   awaiting_review?: number[];
   /** Path of the rerun's full-output log (bw-fgum), from `ws.logPath()`; absent when nothing was logged. */
   logPath?: string;
-  /** The tree the rerun passed on (bw-unfy.1, `VerifyWorkspace.rebasedTree`); absent when the rerun did not run and pass
+  /** The tree the rerun passed on (bw-unfy.1, `VerifyWorkspace.mergedTree`); absent when the rerun did not run and pass
    * (skipped, overridden, failed) or the workspace cannot name a tree. The merge queue reads it back from `verify`. */
   verifiedTree?: string;
   /** The verify could not start (bw-xncg.2: no worktree, or its workspace failing to open): nothing was checked, so
@@ -811,28 +811,28 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
     const checks: CheckResult[] = [await runCheck(events, id, 'handoff', () => ({ name: 'handoff', ok: true, detail: `outcome done: ${h.summary}` }))];
     checks.push(await runCheck(events, id, 'acceptance', () => checkAcceptance(issue, h)));
     let prepared: { ok: true } | { ok: false; conflicts: string[] } = { ok: true };
-    let rebasedTree: string | undefined;
+    let mergedTree: string | undefined;
     try {
       if (ws.prepare) {
         checks.push(
-          await runCheck(events, id, 'rebase', async () => {
+          await runCheck(events, id, 'merge', async () => {
             prepared = await ws.prepare!();
             return prepared.ok
-              ? { name: 'rebase', ok: true, detail: 'rebased onto current main without conflicts' }
-              : { name: 'rebase', ok: false, detail: `rebase onto main conflicts in: ${prepared.conflicts.join(', ')}` };
+              ? { name: 'merge', ok: true, detail: 'merged onto the integration ref without conflicts' }
+              : { name: 'merge', ok: false, detail: `merging the ref conflicts in: ${prepared.conflicts.join(', ')}` };
           }),
         );
       }
-      // A branch that does not rebase has no combined result to check.
+      // A branch that does not merge has no combined result to check.
       if (prepared.ok) {
-        const tree = opts.skipRerun ? undefined : await ws.rebasedTree?.();
-        rebasedTree = tree;
+        const tree = opts.skipRerun ? undefined : await ws.mergedTree?.();
+        mergedTree = tree;
         const note = opts.rerunNote ? `${opts.rerunNote}: ` : '';
         if (!opts.skipRerun && opts.skipRerunBecause !== undefined) {
           const reason = `skipped: ${opts.skipRerunBecause}`;
           checks.push(await runCheck(events, id, 'rerun', () => ({ name: 'rerun', ok: true, detail: reason, skipped: true, skipReason: reason })));
         } else if (!opts.skipRerun && tree !== undefined && tree === opts.reuseVerifiedTree) {
-          const reason = `skipped: the rebased tree ${tree.slice(0, 12)} is the tree verify already passed`;
+          const reason = `skipped: the merged tree ${tree.slice(0, 12)} is the tree verify already passed`;
           checks.push(await runCheck(events, id, 'rerun', () => ({ name: 'rerun', ok: true, detail: note + reason, skipped: true, skipReason: note + reason })));
         } else if (!opts.skipRerun) {
           checks.push(
@@ -861,15 +861,15 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
     const failed = checks.filter((c) => !c.ok);
     // The tree the commands actually ran and passed on (bw-unfy.1): never one the rerun skipped, overrode or only trivially passed.
     const rerun = checks.find((c) => c.name === 'rerun');
-    const verifiedTree = rebasedTree !== undefined && rerun?.ok && !rerun.skipped && !rerun.warning && (rerun.runs?.length ?? 0) > 0 ? rebasedTree : undefined;
+    const verifiedTree = mergedTree !== undefined && rerun?.ok && !rerun.skipped && !rerun.warning && (rerun.runs?.length ?? 0) > 0 ? mergedTree : undefined;
     result =
       failed.length === 0
         ? { passed: true, label: LABEL_NEEDS_MERGE, checks, ...(awaiting.length > 0 ? { awaiting_review: awaiting } : {}), ...(logPath ? { logPath } : {}), ...(verifiedTree ? { verifiedTree } : {}) }
         : {
             passed: false,
             label: LABEL_WAITING,
-            // A branch that does not rebase onto main is a conflict, not a failed test (bw-eptd.3).
-            waitingReason: failed.some((c) => c.name === 'rebase') ? 'conflict' : 'checks-failed',
+            // A branch that does not merge onto the ref is a conflict, not a failed test (bw-eptd.3).
+            waitingReason: failed.some((c) => c.name === 'merge') ? 'conflict' : 'checks-failed',
             reason: failed.map((c) => `${c.name}: ${c.detail}`).join(' | '),
             checks,
             ...(logPath ? { logPath } : {}),
@@ -878,9 +878,9 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
   return result;
 }
 
-/** A failed result whose only failed check is the rebase onto main (bw-xncg.4): a conflict for the session, not a failure. */
+/** A failed result whose only failed check is the merge of the ref (bw-xncg.4): a conflict for the session, not a failure. */
 export function onlyConflicts(r: Pick<VerifyResult, 'passed' | 'waitingReason' | 'checks'>): boolean {
-  return !r.passed && r.waitingReason === 'conflict' && r.checks.every((c) => c.ok || c.name === 'rebase');
+  return !r.passed && r.waitingReason === 'conflict' && r.checks.every((c) => c.ok || c.name === 'merge');
 }
 
 /**
@@ -896,7 +896,7 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
 
   const record = JSON.stringify({ ...result, at: new Date().toISOString() });
   await backend.setMetadata(id, META_VERIFY, record);
-  // A branch whose only problem is a conflict with main goes to its own session with the rebase paused, as at Merge
+  // A branch whose only problem is a conflict with main goes to its own session with the merge paused, as at Merge
   // (bw-xncg.4), under mergeFixRetries: it is never offered to `sendBack` as well.
   const conflict = opts.onConflict !== undefined && onlyConflicts(result);
   if (opts.onConflict && conflict) {

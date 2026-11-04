@@ -425,7 +425,7 @@ suite('MergeQueue (in-memory repo)', () => {
     assert.deepStrictEqual(b.labels, ['dispatch-waiting']);
     assert.strictEqual(b.status, 'in_progress');
     // bw-eptd.8: a sole rerun failure at the queue is a post-rebase test failure, named as such.
-    assert.match(String(b.metadata?.failure_reason), /tests fail after rebasing onto main: `fail` exit 1/);
+    assert.match(String(b.metadata?.failure_reason), /tests fail after merging the ref: `fail` exit 1/);
     assert.strictEqual(b.metadata?.[META_MERGED_COMMIT], undefined);
     assert.ok(repo.folderExists(wt), 'worktree kept');
     assert.ok(repo.remoteBranchExists('bead/bw-f'), 'remote branch kept');
@@ -545,7 +545,7 @@ suite('MergeQueue (in-memory repo)', () => {
       const backend = memoryBackend([bead('bw-s', wt, { metadata: meta })]);
       const out = await queueFor(backend, failing).process([...backend.all.values()]);
       assert.strictEqual(out[0].kind, 'stuck');
-      assert.match((out[0] as { reason: string }).reason, /tests fail after rebasing onto main/);
+      assert.match((out[0] as { reason: string }).reason, /tests fail after merging the ref/);
     });
   });
 
@@ -997,7 +997,7 @@ suite('MergeQueue (in-memory repo)', () => {
     test('AC2: a squash conflict that a real rebase resolves cleanly lands via the queue, never Stuck, with the rebased tip verified', async () => {
       const { dir: wt, branch } = repo.makeBead('bw-r3', 'root', 'branch edit');
       repo.commitMain('root', 'main edit'); // the squash would conflict
-      repo.forceRebaseResolves(branch); // a real rebase would not (bw-hvjk test seam)
+      repo.forceRebaseResolves(branch); // a real merge would not (bw-hvjk test seam)
       const backend = memoryBackend([bead('bw-r3', wt)]);
       const out = await queueWith(backend).process([...backend.all.values()]);
 
@@ -1084,9 +1084,9 @@ suite('MergeQueue (in-memory repo)', () => {
       const backend = memoryBackend([bead('bw-r4', wt)]);
       const out = await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, events, fixInSession }).process([...backend.all.values()]);
 
-      assert.deepStrictEqual(out[0], { kind: 'sent-back', id: 'bw-r4', reason: 'rebase onto main conflicts in: root' });
+      assert.deepStrictEqual(out[0], { kind: 'sent-back', id: 'bw-r4', reason: 'merging the ref conflicts in: root' });
       assert.deepStrictEqual(calls, [{ id: 'bw-r4', failure: { kind: 'conflict', files: ['root'] } }]);
-      assert.strictEqual(await repo.git.rebaseInProgress(wt), true, 'left paused for the session to finish');
+      assert.strictEqual(await repo.git.mergeInProgress(wt), true, 'left paused for the session to finish');
       assert.strictEqual(repo.mainSha(), before);
       assert.strictEqual(repo.originMainSha(), before);
       assert.deepStrictEqual(recorded.filter(([, e]) => e.kind !== 'step'), [['bw-r4', { kind: 'conflict', files: ['root'] }]], 'no failed state: it did not wait on the human');
@@ -1110,7 +1110,7 @@ suite('MergeQueue (in-memory repo)', () => {
       assert.deepStrictEqual(b.labels, ['dispatch-waiting']);
       assert.strictEqual(b.metadata?.[META_WAITING_REASON], 'conflict');
       assert.match(String(b.metadata?.[META_FAILURE_REASON]), /conflicts in: root; not sent to its session: bw-r5 has used 2 of 2 merge fixes/);
-      assert.strictEqual(await repo.git.rebaseInProgress(wt), false, 'aborted, worktree clean');
+      assert.strictEqual(await repo.git.mergeInProgress(wt), false, 'aborted, worktree clean');
       assert.strictEqual(repo.mainSha(), before);
     });
 
@@ -1125,13 +1125,13 @@ suite('MergeQueue (in-memory repo)', () => {
 
       assert.strictEqual(out[0].kind, 'stuck');
       assert.strictEqual(repo.mainSha(), before);
-      assert.strictEqual(await repo.git.rebaseInProgress(wt), false);
+      assert.strictEqual(await repo.git.mergeInProgress(wt), false);
       assert.strictEqual((backend.all.get('bw-r6') as Issue).metadata?.[META_WAITING_REASON], 'conflict');
       assert.deepStrictEqual(
         recorded.filter(([, e]) => e.kind !== 'step'),
         [
           ['bw-r6', { kind: 'conflict', files: ['root'] }],
-          ['bw-r6', { kind: 'state', to: 'failed', reason: 'merge queue check failed: rebase onto main conflicts in: root' }],
+          ['bw-r6', { kind: 'state', to: 'failed', reason: 'merge queue check failed: merging the ref conflicts in: root' }],
         ],
       );
     });
@@ -1234,9 +1234,9 @@ suite('MergeQueue (in-memory repo)', () => {
       let rebaseCalls = 0;
       const git: QueueGit = {
         ...repo.git,
-        rebaseOntoMain: async (branch, dir) => {
+        mergeRefInto: async (branch, dir) => {
           rebaseCalls += 1;
-          return repo.git.rebaseOntoMain(branch, dir);
+          return repo.git.mergeRefInto(branch, dir);
         },
       };
       const seed = bead('bw-ac', wt);
@@ -1314,7 +1314,7 @@ suite('MergeQueue (in-memory repo)', () => {
     test('a conflict path (squash conflict, rebase recovers) adds a rebase step between the failed squash and the retried landing', async () => {
       const { dir: wt, branch } = repo.makeBead('bw-sqc', 'root', 'branch edit');
       repo.commitMain('root', 'main edit'); // the squash would conflict
-      repo.forceRebaseResolves(branch); // a real rebase would not (bw-hvjk test seam)
+      repo.forceRebaseResolves(branch); // a real merge would not (bw-hvjk test seam)
       const recorded: Array<[string, BeadEvent]> = [];
       const events = { record: async (id: string, event: BeadEvent) => void recorded.push([id, event]) };
       const backend = memoryBackend([bead('bw-sqc', wt)]);
@@ -1326,8 +1326,8 @@ suite('MergeQueue (in-memory repo)', () => {
         're-verify ended',
         'squash started', // attempt 1: conflicts
         'squash ended',
-        'rebase started', // land recovery
-        'rebase ended',
+        'merge started', // land recovery
+        'merge ended',
         're-verify started', // rebaseAndResolve's own reverify
         're-verify ended',
         'squash started', // attempt 2: on the rebased tip
@@ -1451,8 +1451,8 @@ suite('MergeQueue (in-memory repo)', () => {
         removeWorktree: async (d) => (nonEmpty('removeWorktree', d), g.removeWorktree(d)),
         removeBranch: async (b) => (nonEmpty('removeBranch', b), g.removeBranch(b)),
         originBranch: async (b) => (nonEmpty('originBranch', b), g.originBranch(b)),
-        rebaseOntoMain: async (b, d) => (nonEmpty('rebaseOntoMain', b), nonEmpty('rebaseOntoMain', d), g.rebaseOntoMain(b, d)),
-        abortRebase: async (d) => (nonEmpty('abortRebase', d), g.abortRebase(d)),
+        mergeRefInto: async (b, d) => (nonEmpty('mergeRefInto', b), nonEmpty('mergeRefInto', d), g.mergeRefInto(b, d)),
+        abortMerge: async (d) => (nonEmpty('abortMerge', d), g.abortMerge(d)),
         branchStats: async (b) => (nonEmpty('branchStats', b), g.branchStats(b)),
         ...over,
       };
@@ -1499,9 +1499,9 @@ suite('MergeQueue (in-memory repo)', () => {
       });
 
       test('an overridden failed check passes with a warning and its detail prefixed; nothing is added beside it; logPath is kept', () => {
-        const checks = [ok('handoff'), ok('acceptance'), ok('rebase'), bad('rerun', 'x exit 1'), ok('test-integrity')];
+        const checks = [ok('handoff'), ok('acceptance'), ok('merge'), bad('rerun', 'x exit 1'), ok('test-integrity')];
         assert.deepStrictEqual(withOverride(failedResult(checks, { logPath: '/logs/run.log' }), ['rerun']), {
-          checks: [ok('handoff'), ok('acceptance'), ok('rebase'), { name: 'rerun', ok: true, warning: true, detail: 'overridden at Merge: x exit 1' }, ok('test-integrity')],
+          checks: [ok('handoff'), ok('acceptance'), ok('merge'), { name: 'rerun', ok: true, warning: true, detail: 'overridden at Merge: x exit 1' }, ok('test-integrity')],
           logPath: '/logs/run.log',
           passed: true,
           label: 'dispatch-needs-merge',
@@ -1518,26 +1518,26 @@ suite('MergeQueue (in-memory repo)', () => {
 
       test('an overridden rerun that never ran (skipRerun) is recorded once as skipped -- unless the rebase failed', () => {
         const skipped = { name: 'rerun', ok: true, warning: true, detail: 'skipped: overridden at Merge' };
-        assert.deepStrictEqual(withOverride({ passed: true, label: 'dispatch-needs-merge', checks: [ok('handoff'), ok('acceptance'), ok('rebase'), ok('test-integrity')] }, ['rerun']), {
-          checks: [ok('handoff'), ok('acceptance'), ok('rebase'), ok('test-integrity'), skipped],
+        assert.deepStrictEqual(withOverride({ passed: true, label: 'dispatch-needs-merge', checks: [ok('handoff'), ok('acceptance'), ok('merge'), ok('test-integrity')] }, ['rerun']), {
+          checks: [ok('handoff'), ok('acceptance'), ok('merge'), ok('test-integrity'), skipped],
           passed: true,
           label: 'dispatch-needs-merge',
         });
         // another check still failing: the skip is still recorded, and the bead fails on that check alone
-        assert.deepStrictEqual(withOverride(failedResult([ok('handoff'), bad('acceptance', 'criterion 2 has no ac_evidence'), ok('rebase'), ok('test-integrity')]), ['rerun']), {
-          checks: [ok('handoff'), bad('acceptance', 'criterion 2 has no ac_evidence'), ok('rebase'), ok('test-integrity'), skipped],
+        assert.deepStrictEqual(withOverride(failedResult([ok('handoff'), bad('acceptance', 'criterion 2 has no ac_evidence'), ok('merge'), ok('test-integrity')]), ['rerun']), {
+          checks: [ok('handoff'), bad('acceptance', 'criterion 2 has no ac_evidence'), ok('merge'), ok('test-integrity'), skipped],
           passed: false,
           label: 'dispatch-waiting',
           waitingReason: 'checks-failed',
           reason: 'acceptance: criterion 2 has no ac_evidence',
         });
         // a failed rebase: nothing was rerun or skipped, and the bead waits on a conflict
-        assert.deepStrictEqual(withOverride(failedResult([ok('handoff'), bad('acceptance', 'a'), bad('rebase', 'conflicts in: root')]), ['rerun']), {
-          checks: [ok('handoff'), bad('acceptance', 'a'), bad('rebase', 'conflicts in: root')],
+        assert.deepStrictEqual(withOverride(failedResult([ok('handoff'), bad('acceptance', 'a'), bad('merge', 'conflicts in: root')]), ['rerun']), {
+          checks: [ok('handoff'), bad('acceptance', 'a'), bad('merge', 'conflicts in: root')],
           passed: false,
           label: 'dispatch-waiting',
           waitingReason: 'conflict',
-          reason: 'acceptance: a | rebase: conflicts in: root',
+          reason: 'acceptance: a | merge: conflicts in: root',
         });
       });
 
@@ -1687,12 +1687,12 @@ suite('MergeQueue (in-memory repo)', () => {
         const { dir: wt, branch } = repo.makeBead('bw-h', 'h.txt');
         const tip = repo.branchTip(branch);
         let rebases = 0;
-        const git = strictGit({ rebaseOntoMain: async (b, d) => ((rebases += 1), repo.git.rebaseOntoMain(b, d)) });
+        const git = strictGit({ mergeRefInto: async (b, d) => ((rebases += 1), repo.git.mergeRefInto(b, d)) });
         const { recorded, events } = recorder();
         const backend = memoryBackend([bead('bw-h', wt)]);
         const out = await new MergeQueue({ backend, git, workspaceFor: scripted({ failingTests: async () => ['suite > t1'] }), commands: failing, events }).process([...backend.all.values()]);
 
-        const reason = 'merge queue check failed: tests fail after rebasing onto main: suite > t1';
+        const reason = 'merge queue check failed: tests fail after merging the ref: suite > t1';
         assert.deepStrictEqual(out, [{ kind: 'stuck', id: 'bw-h', reason }]);
         assert.strictEqual(rebases, 0, 'never rebased');
         assert.strictEqual(repo.branchTip(branch), tip);
@@ -1735,7 +1735,7 @@ suite('MergeQueue (in-memory repo)', () => {
         let runs = 0;
         repo.runner = () => (runs++ === 0 ? 1 : 0);
         const rebased: string[] = [];
-        const git = strictGit({ rebaseOntoMain: async (b, d) => (rebased.push(`${b} ${d}`), repo.git.rebaseOntoMain(b, d)) });
+        const git = strictGit({ mergeRefInto: async (b, d) => (rebased.push(`${b} ${d}`), repo.git.mergeRefInto(b, d)) });
         const { calls, fixInSession } = sentTo();
         const { recorded, events } = recorder();
         const backend = memoryBackend([bead('bw-i', wt)]);
@@ -1745,9 +1745,9 @@ suite('MergeQueue (in-memory repo)', () => {
         assert.deepStrictEqual(rebased, [`${branch} ${wt}`]);
         assert.strictEqual(runs, 1);
         assert.strictEqual(calls.length, 1);
-        assert.deepStrictEqual(stepEvents(recorded, 'rebase'), [
-          { kind: 'step', step: 'rebase', edge: 'started' },
-          { kind: 'step', step: 'rebase', edge: 'ended', outcome: 'passed' },
+        assert.deepStrictEqual(stepEvents(recorded, 'merge'), [
+          { kind: 'step', step: 'merge', edge: 'started' },
+          { kind: 'step', step: 'merge', edge: 'ended', outcome: 'passed' },
         ]);
         assert.deepStrictEqual(stepEvents(recorded, 'send-to-session'), [
           { kind: 'step', step: 'send-to-session', edge: 'started' },
@@ -1765,18 +1765,18 @@ suite('MergeQueue (in-memory repo)', () => {
           ...backend.all.values(),
         ]);
 
-        assert.deepStrictEqual(out, [{ kind: 'stuck', id: 'bw-j1', reason: 'merge queue check failed: rebase onto main conflicts in: root' }]);
+        assert.deepStrictEqual(out, [{ kind: 'stuck', id: 'bw-j1', reason: 'merge queue check failed: merging the ref conflicts in: root' }]);
         const b = backend.all.get('bw-j1') as Issue;
         assert.strictEqual(b.metadata?.[META_WAITING_REASON], 'conflict');
-        assert.deepStrictEqual(verifyRecord(b).checks.find((c) => c.name === 'rebase'), { name: 'rebase', ok: false, detail: 'rebase onto main conflicts in: root' });
-        assert.strictEqual(await repo.git.rebaseInProgress(wt), false, 'aborted');
+        assert.deepStrictEqual(verifyRecord(b).checks.find((c) => c.name === 'merge'), { name: 'merge', ok: false, detail: 'merging the ref conflicts in: root' });
+        assert.strictEqual(await repo.git.mergeInProgress(wt), false, 'aborted');
         assert.strictEqual(repo.mainSha(), before);
-        assert.deepStrictEqual(stepEvents(recorded, 'rebase'), [
+        assert.deepStrictEqual(stepEvents(recorded, 'merge'), [
           // the check's own inner rebase (bw-qxcq), then the queue's real rebase attempt
-          { kind: 'step', step: 'rebase', edge: 'started' },
-          { kind: 'step', step: 'rebase', edge: 'ended', outcome: 'failed', detail: 'rebase onto main conflicts in: root' },
-          { kind: 'step', step: 'rebase', edge: 'started' },
-          { kind: 'step', step: 'rebase', edge: 'ended', outcome: 'failed', detail: 'rebase conflicts in: root' },
+          { kind: 'step', step: 'merge', edge: 'started' },
+          { kind: 'step', step: 'merge', edge: 'ended', outcome: 'failed', detail: 'merging the ref conflicts in: root' },
+          { kind: 'step', step: 'merge', edge: 'started' },
+          { kind: 'step', step: 'merge', edge: 'ended', outcome: 'failed', detail: 'merge conflicts in: root' },
         ]);
       });
 
@@ -1801,10 +1801,10 @@ suite('MergeQueue (in-memory repo)', () => {
         const out = await new MergeQueue({ backend, git: repo.git, workspaceFor: scripted({ prepare: prepares({ ok: false, conflicts: ['root'] }) }), commands: PASS, fixInSession: sentTo().fixInSession }).process([
           ...backend.all.values(),
         ]);
-        assert.deepStrictEqual(out, [{ kind: 'stuck', id: 'bw-j3', reason: 'rebased onto main but the check failed: rebase: rebase onto main conflicts in: root' }]);
+        assert.deepStrictEqual(out, [{ kind: 'stuck', id: 'bw-j3', reason: 'merged the ref but the check failed: merge: merging the ref conflicts in: root' }]);
         const b = backend.all.get('bw-j3') as Issue;
         assert.strictEqual(b.metadata?.[META_WAITING_REASON], 'conflict');
-        assert.strictEqual(verifyRecord(b).reason, 'rebase: rebase onto main conflicts in: root');
+        assert.strictEqual(verifyRecord(b).reason, 'merge: merging the ref conflicts in: root');
         assert.strictEqual(repo.mainSha(), before);
       });
 
@@ -1818,7 +1818,7 @@ suite('MergeQueue (in-memory repo)', () => {
           ...backend.all.values(),
         ]);
         assert.strictEqual(out[0].kind, 'stuck', JSON.stringify(out[0]));
-        assert.match((out[0] as { reason: string }).reason, /^merge queue check failed: tests fail after rebasing onto main: `fail` exit 1/);
+        assert.match((out[0] as { reason: string }).reason, /^merge queue check failed: tests fail after merging the ref: `fail` exit 1/);
         const b = backend.all.get('bw-j4') as Issue;
         assert.strictEqual(b.metadata?.[META_WAITING_REASON], 'conflict');
         assert.strictEqual(verifyRecord(b).checks.find((c) => c.name === 'rerun')?.ok, false, "the re-check's record, not the pre-land one");
@@ -1839,7 +1839,7 @@ suite('MergeQueue (in-memory repo)', () => {
           fixInSession,
         }).process([...backend.all.values()]);
         assert.strictEqual(out[0].kind, 'stuck', JSON.stringify(out[0]));
-        assert.match((out[0] as { reason: string }).reason, /^rebased onto main but the check failed: rerun: .* \| test-integrity: /s);
+        assert.match((out[0] as { reason: string }).reason, /^merged the ref but the check failed: rerun: .* \| test-integrity: /s);
         assert.deepStrictEqual(calls, []);
       });
 
@@ -1850,7 +1850,7 @@ suite('MergeQueue (in-memory repo)', () => {
         const { calls, fixInSession } = sentTo();
         const backend = memoryBackend([bead('bw-k1', wt)]);
         const out = await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, fixInSession }).process([...backend.all.values()]);
-        assert.deepStrictEqual(out, [{ kind: 'stuck', id: 'bw-k1', reason: `merge queue could not rebase bw-k1 onto main: ${wt} is not clean: cannot rebase it there` }]);
+        assert.deepStrictEqual(out, [{ kind: 'stuck', id: 'bw-k1', reason: `merge queue could not merge the ref into bw-k1: ${wt} is not clean: cannot merge the ref into it there` }]);
         assert.deepStrictEqual(calls, []);
         assert.strictEqual((backend.all.get('bw-k1') as Issue).metadata?.[META_WAITING_REASON], 'conflict');
       });
@@ -1863,8 +1863,8 @@ suite('MergeQueue (in-memory repo)', () => {
         const out = await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, events, fixInSession: async () => Promise.reject(new Error('no terminal')) }).process([
           ...backend.all.values(),
         ]);
-        assert.deepStrictEqual(out, [{ kind: 'stuck', id: 'bw-r7', reason: 'merge queue check failed: rebase onto main conflicts in: root; not sent to its session: no terminal' }]);
-        assert.strictEqual(await repo.git.rebaseInProgress(wt), false, 'aborted');
+        assert.deepStrictEqual(out, [{ kind: 'stuck', id: 'bw-r7', reason: 'merge queue check failed: merging the ref conflicts in: root; not sent to its session: no terminal' }]);
+        assert.strictEqual(await repo.git.mergeInProgress(wt), false, 'aborted');
         assert.deepStrictEqual(stepEvents(recorded, 'send-to-session'), [
           { kind: 'step', step: 'send-to-session', edge: 'started' },
           { kind: 'step', step: 'send-to-session', edge: 'ended', outcome: 'failed', detail: 'no terminal' },
@@ -1877,7 +1877,7 @@ suite('MergeQueue (in-memory repo)', () => {
         const { lines, report } = reporter();
         const backend = memoryBackend([bead('bw-r8', wt)]);
         await new MergeQueue({ backend, git: repo.git, workspaceFor: repo.workspaceFor, commands: PASS, fixInSession: sentTo().fixInSession, report }).process([...backend.all.values()]);
-        assert.deepStrictEqual(lines, ['bw-r8: not merged; sent back to its session to fix (rebase onto main conflicts in: root). Its fixed diff comes back to Ready to merge.']);
+        assert.deepStrictEqual(lines, ['bw-r8: not merged; sent back to its session to fix (merging the ref conflicts in: root). Its fixed diff comes back to Ready to merge.']);
       });
     });
 
@@ -1916,7 +1916,7 @@ suite('MergeQueue (in-memory repo)', () => {
         let rebases = 0;
         const git = strictGit({
           land: async (b) => ({ ok: false, reason: `squash of ${b} onto main failed: merge conflict in root` }),
-          rebaseOntoMain: async (b, d) => ((rebases += 1), repo.git.rebaseOntoMain(b, d)),
+          mergeRefInto: async (b, d) => ((rebases += 1), repo.git.mergeRefInto(b, d)),
         });
         const backend = memoryBackend([bead('bw-l', wt)]);
         const out = await queueFor(backend, PASS, git).process([...backend.all.values()]);

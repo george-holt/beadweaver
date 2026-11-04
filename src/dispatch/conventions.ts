@@ -367,12 +367,6 @@ export const META_REVERTED_BY = 'reverted_by';
 export const META_REVERT_REASON = 'revert_reason';
 
 /**
- * metadata key holding the bead branch tip the dispatcher last pushed to origin (bw-rkyk): the next push of that branch
- * is a leased force-push pinned to it, so a local rebase reaches origin and anyone else's push to it is never overwritten.
- */
-export const META_PUSHED_COMMIT = 'git_pushed_commit';
-
-/**
  * metadata key holding why a `dispatch-cleanup-pending` bead's cleanup can never succeed on its own (bw-mjzh.5, R9,
  * docs/design/main-authority.md 4.7): origin's `bead/<id>` holds work nothing local has and none that is on main. The
  * reconciler stops retrying a bead that carries it; Needs You offers Delete origin branch anyway and Forget it.
@@ -431,7 +425,7 @@ export const META_BRANCH_COMMIT_COUNT = 'branch_commit_count';
 export const META_MERGED_UNVERIFIED = 'merged_unverified';
 
 /**
- * metadata key counting how many times the merge queue sent a rebase conflict or a post-rebase test failure back to
+ * metadata key counting how many times the merge queue sent a merge conflict or a post-merge test failure back to
  * the bead's own session (bw-eptd.8); `beadweaver.lite.mergeFixRetries` is the budget. Kept until the bead closes.
  */
 export const META_MERGE_FIX_COUNT = 'merge_fix_count';
@@ -466,12 +460,12 @@ export function unapprovedReviewCriteria(required: readonly number[], raw: unkno
 /**
  * metadata key holding the human's override of failed checks, recorded by Merge on a bead waiting with
  * `checks-failed` (bw-eptd.4): a JSON string `{"checks":[name...],"reason":"...","by":"...","at":"<iso>"}`. The merge
- * queue's re-check skips exactly the named checks (the rebase and every other check still run), and only while the
+ * queue's re-check skips exactly the named checks (the merge and every other check still run), and only while the
  * override is the current handoff's: one recorded before `handoff_at` is stale and skips nothing.
  */
 export const META_VERIFY_OVERRIDE = 'verify_override';
 
-/** The checks Merge may override: never `handoff` (nothing finished to merge) or `rebase` (a conflict is its own reason). */
+/** The checks Merge may override: never `handoff` (nothing finished to merge) or `merge` (a conflict is its own reason). */
 export const OVERRIDABLE_CHECKS = ['acceptance', 'rerun', 'test-integrity'] as const;
 
 export interface VerifyOverride {

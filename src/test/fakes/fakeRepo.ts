@@ -3,7 +3,7 @@ import { Issue } from '../../backend/types';
 import { CleanupTerminalError } from '../../dispatch/conventions';
 import { BatchGit, BatchStaging, SquashResult } from '../../dispatch/mergeBatch';
 import { ALLOWED_DIRTY_PATHS } from '../../dispatch/mergeGit';
-import { LandResult, OriginBranchState, QueueGit, RebaseResult, TRANSPORT_ERROR } from '../../dispatch/mergeQueue';
+import { LandResult, OriginBranchState, QueueGit, MergeRefResult, TRANSPORT_ERROR } from '../../dispatch/mergeQueue';
 import { ChangedFile, VerifyWorkspace } from '../../dispatch/verify';
 import { vscodeTestCacheDir } from '../../dispatch/verifyWorkspace';
 import { BatchContractWorld } from '../contracts/world';
@@ -31,7 +31,7 @@ interface Worktree {
   /** False for an orphan: git forgot the worktree (no `.git` link), the folder and its files remain. */
   linked: boolean;
   untracked: Set<string>;
-  /** Non-undefined while a `rebaseOntoMain` conflict sits unresolved (bw-hvjk): the files it conflicted in. */
+  /** Non-undefined while a `mergeRefInto` conflict sits unresolved (bw-hvjk): the files it conflicted in. */
   rebasing?: string[];
 }
 
@@ -76,7 +76,7 @@ export class FakeRepo implements BatchContractWorld {
   private pushFailure = 'remote rejected (pre-receive hook declined)';
   private fetchesBlocked = false;
   private readonly verifyLogs = new Set<string>();
-  /** Branches `rebaseOntoMain` resolves cleanly regardless of the threeWay model (bw-hvjk test seam, see `forceRebaseResolves`). */
+  /** Branches `mergeRefInto` resolves cleanly regardless of the threeWay model (bw-hvjk test seam, see `forceRebaseResolves`). */
   private readonly rebaseForced = new Set<string>();
   /** Tracked files modified, uncommitted, in the main checkout (bw-nnwt): a local fast-forward touching one is refused. */
   private readonly dirtyCheckout = new Map<string, string>();
@@ -190,23 +190,23 @@ export class FakeRepo implements BatchContractWorld {
     },
 
     // bw-hvjk: land recovery. Simplified relative to real git -- see `forceRebaseResolves`'s own comment for why
-    // this does not try to model the real rebase/squash conflict asymmetry, only the orchestration around it.
-    rebaseOntoMain: async (branch, dir): Promise<RebaseResult> => {
+    // this does not try to model the real merge/squash conflict asymmetry, only the orchestration around it.
+    mergeRefInto: async (branch, dir): Promise<MergeRefResult> => {
       const w = this.worktrees.get(dir);
       if (!w || w.branch !== branch) {
-        return { ok: false, reason: `rebaseOntoMain: no worktree for ${branch} at ${dir}`, conflicts: [] };
+        return { ok: false, reason: `mergeRefInto: no worktree for ${branch} at ${dir}`, conflicts: [] };
       }
       if (w.untracked.size > 0) {
-        return { ok: false, reason: `${dir} is not clean: cannot rebase it there`, conflicts: [] };
+        return { ok: false, reason: `${dir} is not clean: cannot merge the ref into it there`, conflicts: [] };
       }
       const tip = this.branches.get(branch);
       if (tip === undefined) {
-        return { ok: false, reason: `rebaseOntoMain: unknown branch ${branch}`, conflicts: [] };
+        return { ok: false, reason: `mergeRefInto: unknown branch ${branch}`, conflicts: [] };
       }
       let files: Map<string, string>;
       let conflicts: string[];
       if (this.rebaseForced.has(branch)) {
-        // Models a sequential rebase succeeding where a single whole-diff squash conflicted: the branch's
+        // Models a merge succeeding where a single whole-diff squash conflicted: the branch's
         // own content for any path it touched wins outright, no conflict check.
         files = new Map(this.files(this.ref));
         for (const [f, v] of this.files(tip)) files.set(f, v);
@@ -216,16 +216,16 @@ export class FakeRepo implements BatchContractWorld {
       }
       if (conflicts.length > 0) {
         w.rebasing = conflicts;
-        return { ok: false, reason: `rebase conflicts in: ${conflicts.join(', ')}`, conflicts };
+        return { ok: false, reason: `merge conflicts in: ${conflicts.join(', ')}`, conflicts };
       }
-      const newTip = this.commit([this.ref], files, `${this.get(tip).message} (rebased)`);
+      const newTip = this.commit([tip, this.ref], files, `Merge ${this.ref} into ${branch}`);
       this.setBranch(branch, newTip);
       return { ok: true };
     },
 
-    rebaseInProgress: async (dir) => this.worktrees.get(dir)?.rebasing !== undefined,
+    mergeInProgress: async (dir) => this.worktrees.get(dir)?.rebasing !== undefined,
 
-    abortRebase: async (dir) => {
+    abortMerge: async (dir) => {
       const w = this.worktrees.get(dir);
       if (w) {
         w.rebasing = undefined;
@@ -376,7 +376,7 @@ export class FakeRepo implements BatchContractWorld {
           .filter((c) => c.status !== 'deleted')
           .flatMap((c) => (this.files(tip).get(c.path) ?? '').split('\n').map((text) => ({ path: c.path, text }))),
       run: async (command) => ({ exitCode: this.runner(command, this.threeWay(tip, this.ref).files), output: '' }),
-      rebasedTree: async () => this.treeIdOf(this.threeWay(tip, this.ref).files),
+      mergedTree: async () => this.treeIdOf(this.threeWay(tip, this.ref).files),
     };
   };
 
@@ -559,21 +559,20 @@ export class FakeRepo implements BatchContractWorld {
   };
 
   /**
-   * Test seam (bw-hvjk): marks `branch` so `git.rebaseOntoMain` succeeds cleanly even where `git.land`'s squash
-   * would conflict for it. Real git's sequential rebase (each of the branch's own commits replayed in turn
-   * against the advancing base) and a single whole-diff `git merge --squash` can genuinely disagree about a
-   * conflict for the same branch and base; the simplified `threeWay` model here applies one algorithm to both,
-   * so it cannot reproduce that difference on its own. This lets a test construct the case the real asymmetry
-   * produces (squash conflicts, rebase does not) without trying to model the asymmetry itself.
+   * Test seam (bw-hvjk): marks `branch` so `git.mergeRefInto` succeeds cleanly even where `git.land`'s squash
+   * would conflict for it. Real git's merge of the ref into the branch and a single whole-diff `git merge --squash` onto a moved base can
+   * genuinely disagree about a conflict for the same branch; the simplified `threeWay` model here applies one
+   * algorithm to both, so it cannot reproduce that difference on its own. This lets a test construct the case the
+   * real asymmetry produces (squash conflicts, merge does not) without trying to model the asymmetry itself.
    */
   forceRebaseResolves(branch: string): void {
     this.rebaseForced.add(branch);
   }
 
   /**
-   * Test seam (bw-hvjk): simulates a resolution session finishing the rebase `git.rebaseOntoMain` left paused in
+   * Test seam (bw-hvjk): simulates a resolution session finishing the merge `git.mergeRefInto` left paused in
    * `dir` -- resolving in favour of the branch's own content for each conflicting path, `git add`ing it and
-   * running `git rebase --continue` to a clean finish. A no-op if nothing is paused there.
+   * running `git merge --continue` to a clean finish. A no-op if nothing is paused there.
    */
   finishPausedRebase(dir: string): void {
     const w = this.worktrees.get(dir);
@@ -586,7 +585,7 @@ export class FakeRepo implements BatchContractWorld {
     }
     const files = new Map(this.files(this.ref));
     for (const [f, v] of this.files(tip)) files.set(f, v);
-    const newTip = this.commit([this.ref], files, `${this.get(tip).message} (rebased, conflicts resolved)`);
+    const newTip = this.commit([tip, this.ref], files, `Merge ${this.ref} into ${w.branch} (conflicts resolved)`);
     this.setBranch(w.branch, newTip);
     w.rebasing = undefined;
   }
@@ -653,11 +652,18 @@ export class FakeRepo implements BatchContractWorld {
     return seen;
   }
 
+  /** The nearest commit reachable from both: a breadth-first walk from `a` over every parent, so a merge commit's second parent counts. */
   private mergeBase(a: string, b: string): string {
     const reachable = this.ancestors(b);
-    for (let sha = a; ; sha = this.get(sha).parents[0]) {
+    const seen = new Set<string>();
+    for (let queue = [a]; queue.length > 0; ) {
+      const sha = queue.shift() as string;
+      if (seen.has(sha)) continue;
+      seen.add(sha);
       if (reachable.has(sha)) return sha;
+      queue.push(...this.get(sha).parents);
     }
+    throw new Error(`FakeRepo: ${a} and ${b} share no history`);
   }
 
   /** What squashing `tip` onto `onto` yields, per file against their merge base; a file both sides changed differently conflicts. */

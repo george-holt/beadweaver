@@ -1412,6 +1412,7 @@ const VERIFY_STEP_PHRASE: Readonly<Record<string, string>> = {
   handoff: 'reading the handoff',
   acceptance: 'checking the criteria',
   rebase: 'rebasing onto main',
+  merge: 'merging the ref into the branch',
   'test-integrity': 'checking test integrity',
 };
 

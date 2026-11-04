@@ -16,8 +16,8 @@
  *                       (bw-wxbb). For a site-specific target like a manual test workspace (e.g. bw-demo),
  *                       which has no fixed path the kit could assume; absent = [] (declared, never guessed).
  *   forbiddenActions    [rule, ...] from FORBIDDEN_ACTIONS -- what forbidden-actions-guard.js denies outright
- *                       (bw-vuuw): the repo's CLAUDE.md "Forbidden regardless of profile" list, plus merge-into-bead
- *                       (bw-kmsq: no merge of main into a bead branch); absent = [].
+ *                       (bw-vuuw): the repo's CLAUDE.md "Forbidden regardless of profile" list, plus rebase-on-bead
+ *                       (bw-mjzh.6: a bead branch is append-only, no rebase); absent = [].
  *   requireAcceptance   true | false | [issue type, ...] -- which beads must carry acceptance_criteria at create and
  *                       claim (bw-ruga, see acceptanceRequirement); absent = every type under idFormat 'bw', else none.
  * A missing, unreadable or non-object file is {} -- the kit enforces nothing it was not told to.
@@ -114,16 +114,21 @@ function acceptanceRequirement(config) {
   return (type) => types.has((type || 'task').toLowerCase());
 }
 
-const FORBIDDEN_ACTIONS = ['force-push', 'rewrite-pushed', 'visibility', 'publish', 'merge-into-bead'];
+const FORBIDDEN_ACTIONS = ['force-push', 'rewrite-pushed', 'visibility', 'publish', 'rebase-on-bead'];
+
+/** bw-kmsq's rule, removed by bw-mjzh.6: a config that still names it opts into its replacement, so an already-installed
+ * config.json keeps working until the installer renames it. */
+const LEGACY_RULES = { 'merge-into-bead': 'rebase-on-bead' };
 
 /** forbiddenActions (default []): the rules forbidden-actions-guard.js enforces. Throws naming the bad key. */
 function forbiddenActionsConfig(config) {
   const f = (config || {}).forbiddenActions;
   if (f === undefined) return [];
   if (!isStringList(f)) throw new Error('kit config: forbiddenActions must be a list of rule names');
-  const unknown = f.filter((r) => !FORBIDDEN_ACTIONS.includes(r));
+  const rules = f.map((r) => LEGACY_RULES[r] || r);
+  const unknown = rules.filter((r) => !FORBIDDEN_ACTIONS.includes(r));
   if (unknown.length) throw new Error(`kit config: forbiddenActions has unknown rule ${unknown.join(', ')} (known: ${FORBIDDEN_ACTIONS.join(', ')})`);
-  return f;
+  return rules;
 }
 
 module.exports = { readKitConfig, decisionsConfig, componentsConfig, endingFor, storeGuardConfig, forbiddenActionsConfig, acceptanceRequirement, FORBIDDEN_ACTIONS };

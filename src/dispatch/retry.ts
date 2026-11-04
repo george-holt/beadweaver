@@ -203,8 +203,8 @@ export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<Re
 }
 
 /**
- * What the merge queue sends back to the bead's session (bw-eptd.8): a rebase onto main that conflicts in `files` (the
- * rebase is left paused in the bead's worktree), or tests that fail once the branch is rebased onto main (`tests` names
+ * What the merge queue sends back to the bead's session (bw-eptd.8): merging the ref into the branch conflicts in `files` (the
+ * merge is left paused in the bead's worktree), or tests that fail once the branch holds the ref (`tests` names
  * them when the run log did; `detail` is the check's own words). `at: 'verify'` (bw-xncg.4): the conflict was found by the
  * session-end verify, not at Merge; only the prompt's first sentence differs.
  */
@@ -212,15 +212,15 @@ export type IntegrationFailure = { kind: 'conflict'; files: string[]; at?: 'veri
 
 /** The failure in one line, as `failure_reason` and the queue's report name it. */
 export function describeIntegrationFailure(f: IntegrationFailure): string {
-  return f.kind === 'conflict' ? `rebase onto main conflicts in: ${f.files.join(', ')}` : `tests fail after rebasing onto main: ${f.tests.length > 0 ? f.tests.join(', ') : f.detail}`;
+  return f.kind === 'conflict' ? `merging the ref conflicts in: ${f.files.join(', ')}` : `tests fail after merging the ref: ${f.tests.length > 0 ? f.tests.join(', ') : f.detail}`;
 }
 
-/** The text sent to the session (as a resume's argument: it is longer than `MAX_TYPED`). `git -c core.editor=true rebase --continue` is exactly the rule permissions.ts allows. */
+/** The text sent to the session (as a resume's argument: it is longer than `MAX_TYPED`). `git -c core.editor=true merge --continue` is exactly the rule permissions.ts allows. */
 export function mergeFixPrompt(f: IntegrationFailure): string {
   const after = 'Then rerun the tests, commit any fix, and write the handoff again, even if you changed nothing (a failure that was not your code, such as a busy test slot, still ends with a handoff; ending your turn without one leaves the bead waiting on the human): the diff goes back to the human for approval before it lands.';
   return f.kind === 'conflict'
-    ? `${f.at === 'verify' ? 'Verification found that this bead does not rebase onto current main' : 'The merge queue could not land this bead'}: rebasing it onto main conflicts in: ${f.files.join(', ')}. The rebase is paused in this worktree. Resolve each conflict keeping both what main changed and what this bead is for, git add the files, and run git -c core.editor=true rebase --continue exactly as written (repeat if it stops on a later commit). ${after}`
-    : `The merge queue rebased this branch onto current main, and the tests now fail: ${f.tests.length > 0 ? f.tests.join(', ') : f.detail}. Fix them in this worktree. ${after}`;
+    ? `${f.at === 'verify' ? 'Verification found that the current integration ref does not merge into this bead cleanly' : 'The merge queue could not land this bead'}: merging the ref into it conflicts in: ${f.files.join(', ')}. That merge is paused in this worktree. Resolve each conflict keeping both what main changed and what this bead is for, git add the files, and run git -c core.editor=true merge --continue exactly as written. Do not rebase: the branch is append-only, and a conflict resolved in this merge commit stays resolved. ${after}`
+    : `The merge queue merged the ref into this branch, and the tests now fail: ${f.tests.length > 0 ? f.tests.join(', ') : f.detail}. Fix them in this worktree. ${after}`;
 }
 
 export interface MergeFixDeps extends Omit<RetryDeps, 'retries'> {

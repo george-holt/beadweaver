@@ -165,8 +165,8 @@ export function mergeBatchSize(read: SettingReader): number {
 export const DEFAULT_MERGE_FIX_RETRIES = 2;
 
 /**
- * `beadweaver.lite.mergeFixRetries`: how many times the merge queue sends a rebase conflict or a test failing after
- * the rebase back to the bead's own session (bw-eptd.8) before the bead waits on the human. 0 turns it off.
+ * `beadweaver.lite.mergeFixRetries`: how many times the merge queue sends a merge conflict or a test failing after
+ * the merge back to the bead's own session (bw-eptd.8) before the bead waits on the human. 0 turns it off.
  */
 export function mergeFixRetries(read: SettingReader): number {
   const v = read('lite.mergeFixRetries');

@@ -20,14 +20,15 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   around it: stop and ask the human at your prompt (see "Ask at your prompt" below) with a question
   that names the refused action (the exact command or file) and why you needed it, then wait. For a
   refused command, say that adding it to the `beadweaver.lite.allowedCommands` setting would allow it.
-- **Main moved under this bead: rebase, never merge.** Rebase the bead branch onto `origin/main`
-  (`git rebase` asks the human here; that ask is the right one), even when the branch is already
-  pushed: a bead branch is never judged by the rewrite-pushed guard (`.claude/kit/POLICY.md`), the
-  queue squash-merges the *local* branch (`src/dispatch/mergeGit.ts`), and the handoff's push then
-  failing non-fast-forward is a warning, not a failure, so no force-push is ever needed. Never
-  `git merge main` into the bead branch, and never ask the human to run it for you: verify and the
-  queue replay each commit onto main, so a merge commit only hides the conflict they will hit
-  again (bw-vzhd.13, bw-eptd.11).
+- **Main moved under this bead: never rebase.** A bead branch is append-only (bw-mjzh.6,
+  `docs/design/main-authority.md` 4.8): it takes the integration ref by a merge commit, and every
+  push of it is a plain fast-forward. You do not need to do anything when main moves: verify and the
+  merge queue merge `refs/beadweaver/main` into your branch themselves (testing exactly that merge),
+  and on a conflict they leave the merge paused in this worktree and send you the exact steps (resolve,
+  `git add`, `git -c core.editor=true merge --continue`). `git rebase` on a `bead/*` branch is
+  refused by the forbidden-actions guard (`rebase-on-bead`, `.claude/kit/POLICY.md`), and a
+  force-push is forbidden: a rewritten branch is refused by origin, never overwritten. Resolved once,
+  a conflict stays resolved.
 - **Runs without asking:** the tools Read, Glob, Grep, `Edit` and `Write` (inside this worktree);
   `git status|diff|log|show|branch|rev-parse|add|commit`; `bd show|list|ready`; `npm ...`;
   `node --test <file>`; `node scripts/dispatch/handoff.js`.

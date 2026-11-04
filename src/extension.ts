@@ -1524,9 +1524,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       removeBranch: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeBranch(branch),
       originBranch: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').originBranch(branch),
       removeVerifyLogs: (id) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').removeVerifyLogs(id),
-      rebaseOntoMain: (branch, dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').rebaseOntoMain(branch, dir),
-      rebaseInProgress: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').rebaseInProgress(dir),
-      abortRebase: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').abortRebase(dir),
+      mergeRefInto: (branch, dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').mergeRefInto(branch, dir),
+      mergeInProgress: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').mergeInProgress(dir),
+      abortMerge: (dir) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').abortMerge(dir),
       findCommitsByMessage: (subject) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').findCommitsByMessage(subject),
       branchStats: (branch) => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').branchStats(branch),
       mainSha: () => gitQueueGit(beadsFolder()?.uri.fsPath ?? '.').mainSha(),
@@ -1561,7 +1561,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return currentProjectSettings().gatePaths;
     },
     events,
-    // bw-unfy.1: skip the rerun when the rebased tree is the tree verify passed (project setting queueRerun).
+    // bw-unfy.1: skip the rerun when the merged tree is the tree verify passed (project setting queueRerun).
     queueRerun: () => currentProjectSettings().queueRerun,
     // bw-unfy.2: what `queueRerun: never` needs -- interval commands covering the gate, a chosen onPostMergeFailure, a green main.
     intervalCommands: () => currentProjectSettings().intervalCommands,
@@ -1591,7 +1591,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     afterMerge: (id, commit) => shadowRuns.enqueue(id, commit),
     // bw-hvjk AC1: how many times a land rejected because main moved is retried before the bead is Stuck.
     landRetries: () => mergeLandRetries((key) => vscode.workspace.getConfiguration('beadweaver').get(key)),
-    // bw-eptd.8: a rebase conflict or a post-rebase test failure goes back to the bead's own session, under its own
+    // bw-eptd.8: a merge conflict or a post-merge test failure goes back to the bead's own session, under its own
     // budget; a custom session command cannot be resumed, so it gets none (same rule as a verify retry).
     fixInSession: (issue, failure) =>
       sendMergeFix(issue.id, failure, {

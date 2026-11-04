@@ -45,8 +45,8 @@ export interface ProjectSettings {
   /** True only when the file names `onPostMergeFailure` itself (bw-unfy.2): `queueRerun: never` needs a chosen response to a
    * red main, not the default one. Present only when recorded. */
   onPostMergeFailureSet?: true;
-  /** Whether the merge queue reruns the gate after rebasing (bw-unfy.1): `whenChanged` (the default) skips the rerun when
-   * the rebased tree is the tree verify already passed; `always` reruns every time; `never` (bw-unfy.2) lands without it
+  /** Whether the merge queue reruns the gate after merging (bw-unfy.1): `whenChanged` (the default) skips the rerun when
+   * the merged tree is the tree verify already passed; `always` reruns every time; `never` (bw-unfy.2) lands without it
    * when the interval checks cover every gate command, onPostMergeFailure is set and main's last interval run was green
    * (else it acts as `whenChanged`). Set only in this file. */
   queueRerun: QueueRerun;

@@ -13,12 +13,13 @@
  *                   visibility=<not private> on repos/<owner>/<repo>;
  *   publish         vsce publish, ovsx publish (direct, npx, node_modules/.bin), gh release create,
  *                   npm/pnpm/yarn publish;
- *   merge-into-bead with HEAD on a bead/* branch: git merge naming main/master/origin/main/origin/master,
- *                   or git pull that would merge (no --rebase, -r, pull.rebase or branch.<b>.rebase).
+ *   rebase-on-bead  with HEAD on a bead/* branch: git rebase (not --continue/--abort/--skip/--quit), or a git
+ *                   pull that rebases (--rebase, -r, pull.rebase or branch.<b>.rebase).
  *
- * merge-into-bead (bw-kmsq) is not on CLAUDE.md's list: it is here because a merge of main into a bead
- * branch never helps. Verify and the merge queue replay each bead commit onto origin/main, so the conflict
- * a merge commit resolved comes back (bw-vzhd.13, bw-eptd.11); a local rebase is the fix.
+ * rebase-on-bead (bw-mjzh.6, design 4.8; replaces bw-kmsq's merge-into-bead) is not on CLAUDE.md's list: a
+ * bead branch is append-only. Verify tests the merge of the branch onto the integration ref, so the branch
+ * takes the ref by `git merge refs/beadweaver/main` and a conflict, resolved once, stays resolved; a rebase
+ * rewrites commits that may already be on origin.
  *
  * Why (bw-vuuw): the list was prose only, so every session had to remember and self-apply it. Same
  * shape as bd-store-guard.js / process-kill-guard.js: deterministic state only, and anything it cannot
@@ -262,9 +263,6 @@ function judgeRewrite(g) {
   return null;
 }
 
-const MERGE_CONTROL = new Set(['--abort', '--continue', '--quit']);
-const MERGE_WITH_VALUE = new Set(['-m', '-F', '--file', '-s', '--strategy', '-X', '--strategy-option', '--cleanup', '--into-name']);
-const SHARED_MERGE_REFS = /^(?:refs\/heads\/|(?:refs\/)?remotes\/origin\/|origin\/)?(main|master)$/;
 
 /** Whether `git pull` with these args rebases, the later of --rebase/--no-rebase winning, then config. */
 function pullRebases(args, cwd, branch) {
@@ -278,20 +276,14 @@ function pullRebases(args, cwd, branch) {
   return configured !== null && configured.toLowerCase() !== 'false';
 }
 
-/** On a bead/* branch: a merge of a shared branch into it, or a pull that merges; { branch, what } or null. */
-function judgeMergeIntoBead(g) {
-  if (g.sub !== 'merge' && g.sub !== 'pull') return null;
-  if (g.args.includes('--ff-only')) return null; // cannot make a merge commit
-  if (g.sub === 'merge' && g.args.some((a) => MERGE_CONTROL.has(a))) return null;
+/** On a bead/* branch: a rebase, or a pull that rebases (it rewrites the branch); { branch, what } or null. */
+function judgeRebaseOnBead(g) {
+  if (g.sub !== 'rebase' && g.sub !== 'pull') return null;
+  if (g.sub === 'rebase' && g.args.some((a) => REBASE_CONTROL.has(a))) return null; // finishing or leaving one is not starting one
   const branch = currentBranch(g.cwd);
   if (!branch || !branch.startsWith('bead/')) return null;
-  if (g.sub === 'pull') return pullRebases(g.args, g.cwd, branch) ? null : { branch, what: 'git pull' };
-  for (let i = 0; i < g.args.length; i++) {
-    const a = g.args[i];
-    if (MERGE_WITH_VALUE.has(a)) i++;
-    else if (!a.startsWith('-') && SHARED_MERGE_REFS.test(a)) return { branch, what: a };
-  }
-  return null;
+  if (g.sub === 'pull') return pullRebases(g.args, g.cwd, branch) ? { branch, what: 'git pull' } : null;
+  return { branch, what: 'git rebase' };
 }
 
 /** For gh argv after the command word: what changes visibility away from private, or null. */
@@ -389,9 +381,9 @@ function judgeCommand(command, rules, cwd) {
         const hit = judgeRewrite(g);
         if (hit) return { rule: 'rewrite-pushed', text: segment, detail: hit };
       }
-      if (rules.includes('merge-into-bead')) {
-        const hit = judgeMergeIntoBead(g);
-        if (hit) return { rule: 'merge-into-bead', text: segment, detail: hit };
+      if (rules.includes('rebase-on-bead')) {
+        const hit = judgeRebaseOnBead(g);
+        if (hit) return { rule: 'rebase-on-bead', text: segment, detail: hit };
       }
       continue;
     }
@@ -414,12 +406,12 @@ function denyReason(hit) {
       return `Rewriting history already pushed to ${hit.detail.branch} is forbidden (${hit.text}): ${RULE_SOURCE}. ` +
         `This would replace or drop commits that are already on origin/${hit.detail.branch} ` +
         `(at ${hit.detail.tip.slice(0, 7)}). Make a new commit instead -- git revert <sha> undoes one. ${tag}`;
-    case 'merge-into-bead':
-      return `Merging main into bead branch ${hit.detail.branch} is denied (${hit.text}; kit/POLICY.md, ` +
-        '"Forbidden-actions guard", merge-into-bead). Verify and the merge queue replay each bead commit onto ' +
-        'origin/main, so the conflict a merge commit resolves comes back there. Rebase the bead branch locally ' +
-        'instead: git fetch origin, then git rebase origin/main (or git pull --rebase). Rebasing a bead branch is ' +
-        'allowed and needs no force-push: the queue squash-merges the local branch. ' +
+    case 'rebase-on-bead':
+      return `Rebasing bead branch ${hit.detail.branch} is denied (${hit.text}; kit/POLICY.md, ` +
+        '"Forbidden-actions guard", rebase-on-bead). A bead branch is append-only: a rebase rewrites commits already ' +
+        'pushed (or about to be), and verify and the merge queue test the merge of the branch onto the integration ' +
+        'ref, so a conflict resolved once in a merge commit stays resolved. Merge the ref into the branch instead: ' +
+        'git merge refs/beadweaver/main (git merge main when the ref is absent), resolve any conflicts, and commit. ' +
         `${tag}`;
     case 'visibility':
       return `Changing the repo's visibility away from private is forbidden (${hit.text}): ${RULE_SOURCE} -- ` +

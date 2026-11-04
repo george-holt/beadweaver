@@ -192,15 +192,17 @@ behavior 2. `rebase` and `handoff` can recur.
 
 - The completion test in CLAUDE.md: could a fresh agent reconstruct everything
   important from git, beads, tests and docs alone?
-- If the integration branch moved underneath this bead and you rebase onto it, report
+- If the integration branch moved underneath this bead and you bring it in, report
   `node .claude/kit/scripts/bw-phase.js <id> rebase` (see "Report your phase" above); then
   report `node .claude/kit/scripts/bw-phase.js <id> handoff` as you write the close reason or
   handoff JSON below.
-- **Rebase, never merge, when the integration branch moved** — even when the bead branch is
-  already pushed. Rewriting a bead branch locally is the normal workflow (the forbidden-actions
-  guard judges only the shared branch); a pushed copy that no longer fast-forwards is not a reason
-  to merge instead, and never a reason to force-push. A merge commit of `main` into the bead branch
-  only hides a conflict: a queue that rebases replays each commit and hits it again.
+- **Merge, never rebase, when the integration branch moved** (bw-mjzh.6) — even when the bead
+  branch is already pushed. A bead branch is append-only: take the integration ref with
+  `git merge refs/beadweaver/main` (`git merge main` while that ref does not exist yet), resolve
+  any conflict once and commit. Verify and the queue test exactly that merge, so a conflict resolved
+  here stays resolved; a rebase would rewrite commits that may already be pushed, which origin
+  refuses (never force-push). In a repo whose kit config opts into `rebase-on-bead` the guard denies
+  `git rebase` on a `bead/*` branch outright.
 - **End the bead the way the "Ending for this repo" line printed above says.**
   - *Merge* (the default): merge the bead's branch into the integration
     branch (`master`, else `main`) first with

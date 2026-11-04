@@ -236,7 +236,7 @@ suite('gitVerifyWorkspace (real git)', () => {
     assert.ok(!path.resolve(cache1).startsWith(checkoutDir + path.sep), `cache dir ${cache1} is inside the temporary checkout ${checkoutDir}`);
   });
 
-  test('run: GIT_EDITOR defaults to true, so a command that triggers a commit (e.g. the merge queue\'s conflict-resolution session running `git rebase --continue`) never blocks on an editor (bw-eych)', async () => {
+  test('run: GIT_EDITOR defaults to true, so a command that triggers a commit (e.g. the merge queue\'s conflict-resolution session running `git merge --continue`) never blocks on an editor (bw-eych)', async () => {
     // The sealed test environment also sets GIT_EDITOR (bw-eych), which would make this pass even
     // without runCommand's own default; unset it here so this proves runCommand's fallback itself.
     const prior = process.env.GIT_EDITOR;
@@ -335,7 +335,7 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     }
   });
 
-  test('checks run in a temporary checkout of the branch rebased on current main, not in the worktree; dispose removes it', async () => {
+  test('checks run in a temporary checkout of the branch merged onto current main, not in the worktree; dispose removes it', async () => {
     write('dirty.ts', 'uncommitted\n'); // must not leak into what is verified
     const ws = gitVerifyWorkspace(dir);
     const prepared = await ws.prepare!();
@@ -345,7 +345,7 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     );
     const [cwd, files] = r.output.split(/\r?\n/);
     assert.notStrictEqual(fs.realpathSync(cwd), fs.realpathSync(dir), 'ran in the session worktree');
-    assert.ok(files.includes('main-only.ts') && files.includes('feature.ts'), `not rebased: ${files}`);
+    assert.ok(files.includes('main-only.ts') && files.includes('feature.ts'), `not merged: ${files}`);
     assert.ok(!files.includes('dirty.ts'), `uncommitted file leaked: ${files}`);
     assert.deepStrictEqual((await ws.changedFiles()).map((f) => f.path), ['feature.ts']);
     await ws.dispose!();
@@ -370,7 +370,7 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     commit('main moves after the check');
     const later = await ws.checkLanded!(git('rev-parse', 'HEAD'));
     assert.strictEqual(later.ok, false);
-    assert.match(later.ok ? '' : later.detail, /is not the verified rebased tree/);
+    assert.match(later.ok ? '' : later.detail, /is not the verified merged tree/);
   });
 
   test('checkLanded (bw-unfy.2): declared untested, the landed squash is reported untested with the reason, never as the verified tree', async () => {
@@ -517,7 +517,7 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     }
   });
 
-  test('a rebase conflict is reported with the conflicting files, and the checkout is left disposable', async () => {
+  test('a merge conflict is reported with the conflicting files, and the checkout is left disposable', async () => {
     git('checkout', '-q', 'main');
     write('shared.ts', 'main change\n');
     commit('main edits shared');
@@ -529,6 +529,45 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     assert.deepStrictEqual(prepared, { ok: false, conflicts: ['shared.ts'] });
     await ws.dispose!();
     assert.strictEqual(git('worktree', 'list').split(/\r?\n/).length, 1);
+  });
+
+  test('append-only: a branch that merged the ref in after a conflict verifies, lands as the verified tree, and its reflog shows no rewrite (bw-mjzh.6 AC1)', async () => {
+    git('checkout', '-q', 'main');
+    write('shared.ts', 'main change\n');
+    commit('main edits shared');
+    git('checkout', '-q', 'bead/bw-x');
+    write('shared.ts', 'bead change\n');
+    commit('bead edits shared');
+    const conflicted = gitVerifyWorkspace(dir);
+    assert.deepStrictEqual(await conflicted.prepare!(), { ok: false, conflicts: ['shared.ts'] }, 'the first verify finds the conflict');
+    await conflicted.dispose!();
+    assert.strictEqual(git('rev-parse', 'HEAD'), git('rev-parse', 'bead/bw-x'), 'finding it rewrote nothing');
+    // the session resolves it once, by merging the ref into its branch
+    const before = git('rev-parse', 'HEAD');
+    assert.throws(() => git('merge', '--no-ff', '--no-edit', 'main'), 'the merge stops on the conflict');
+    write('shared.ts', 'both\n');
+    git('add', '-A');
+    git('-c', 'core.editor=true', 'merge', '--continue');
+    assert.doesNotThrow(() => git('merge-base', '--is-ancestor', before, 'HEAD'), 'the branch only grew');
+    const ws = gitVerifyWorkspace(dir);
+    assert.deepStrictEqual(await ws.prepare!(), { ok: true }, 'the resolved branch verifies');
+    await ws.dispose!();
+    git('checkout', '-q', 'main');
+    git('merge', '--squash', 'bead/bw-x');
+    git('commit', '-q', '-m', 'squash');
+    assert.deepStrictEqual(await ws.checkLanded!(git('rev-parse', 'HEAD')), { ok: true }, 'the landed tree is the tested tree');
+    const reflog = git('reflog', 'show', '--format=%gs', 'refs/heads/bead/bw-x');
+    assert.doesNotMatch(reflog, /rebase|reset|forced/, `the reflog of the bead branch shows a rewrite:\n${reflog}`);
+  });
+
+  test('append-only: the checkout is the ref plus a merge of the branch, never a replay of its commits (bw-mjzh.6)', async () => {
+    const ws = gitVerifyWorkspace(dir);
+    assert.deepStrictEqual(await ws.prepare!(), { ok: true });
+    const r = await ws.run('git log --format=%P -n 1 HEAD');
+    const parents = r.output.trim().split(/\r?\n/)[0].split(' ');
+    assert.strictEqual(parents.length, 2, `HEAD is a two-parent merge: ${r.output}`);
+    assert.ok(parents.includes(git('rev-parse', 'bead/bw-x')), 'the branch head itself is a parent: no commit was replayed');
+    await ws.dispose!();
   });
 
   test('verify base (bw-mjzh.4 AC3): the checkout is based on the integration ref, not local main and not origin, and prepare runs no fetch', async () => {
@@ -633,7 +672,7 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
     await ws.dispose!();
   });
 
-  test('AC1 (bw-ayun): a bead worktree whose node_modules does not match the rebased lockfile falls back to a main checkout whose node_modules does', async () => {
+  test('AC1 (bw-ayun): a bead worktree whose node_modules does not match the merged lockfile falls back to a main checkout whose node_modules does', async () => {
     git('checkout', '-q', 'main');
     write('package.json', JSON.stringify({ name: 'x', version: '1.0.0' }) + '\n');
     write('package-lock.json', lockfileFor(['dep']));
@@ -706,7 +745,7 @@ suite('gitVerifyWorkspace refinery checkout (real git)', () => {
 
     const ws = gitVerifyWorkspace(dir);
     const prepared = await ws.prepare!();
-    assert.deepStrictEqual(prepared, { ok: true }, 'the rebase itself is unaffected by a dependency failure');
+    assert.deepStrictEqual(prepared, { ok: true }, 'the merge itself is unaffected by a dependency failure');
     const repair = await ws.dependencyRepair!();
     assert.strictEqual(repair?.ok, false, JSON.stringify(repair));
     assert.match(repair?.detail ?? '', /npm ci failed/);

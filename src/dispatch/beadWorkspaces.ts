@@ -165,17 +165,17 @@ export function gitBeadWorkspaces(
     },
 
     /**
-     * Leased on the tip last pushed, so a rebased branch reaches origin and someone else's push is never overwritten
-     * (branchPush.ts, bw-rkyk). A repo with no `origin` skips it, as the merge queue's own push does.
+     * A plain push: the branch is append-only (bw-mjzh.6), so origin's copy is always an ancestor of it (branchPush.ts).
+     * A repo with no `origin` skips it, as the merge queue's own push does.
      */
-    async push(branch, cwd, lease) {
+    async push(branch, cwd) {
       if (stealth()) {
         return undefined; // Stealth: the bead branch stays local; the PR branch is the only thing pushed (mergeGit.ts)
       }
       if (!(await hasOrigin())) {
         return undefined;
       }
-      return pushBeadBranch(cwd, branch, lease);
+      return pushBeadBranch(cwd, branch);
     },
   };
 }

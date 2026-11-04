@@ -1,9 +1,9 @@
 /**
- * Pushing a bead branch to origin (bw-rkyk; docs/design/conventions.md "Bead branch pushes"). A bead branch is rebased
- * locally (never merged), so a plain push of an already-pushed branch is rejected non-fast-forward. Its push is instead a
- * leased force-push pinned to the tip this dispatcher last pushed (`META_PUSHED_COMMIT`): origin follows the rebase, and a
- * branch someone else pushed to is refused, never overwritten. Runs in the extension host only; no Claude session may
- * force-push (docs/decisions.md "Git profile"). No `vscode` import.
+ * Pushing a bead branch to origin (docs/design/conventions.md "Bead branch pushes"). A bead branch is append-only
+ * (bw-mjzh.6, docs/design/main-authority.md 4.8): it takes the integration ref by merge, never by rebase, so origin's copy is
+ * always an ancestor of it and every push is a plain fast-forward. No force flag, no lease, no recorded tip (bw-rkyk's
+ * leased force-push and `git_pushed_commit` are retired); a branch someone else pushed to is refused by origin as non-fast-forward,
+ * never overwritten. No `vscode` import.
  */
 
 import { execFile } from 'child_process';
@@ -67,36 +67,21 @@ export async function localHolds(cwd: string, branch: string, local: string, rem
 }
 
 /**
- * A bead pushed before `META_PUSHED_COMMIT` existed has no recorded tip to lease against. Origin's tip stands in for it
- * when the local branch itself once pointed there (its reflog): that proves origin holds nothing this branch never had.
- */
-async function reflogLease(cwd: string, branch: string, tip: string): Promise<string | undefined> {
-  const remote = await originTip(cwd, branch);
-  if (remote === undefined || remote === tip) {
-    return undefined;
-  }
-  return (await onceHeld(cwd, branch, remote)) ? remote : undefined;
-}
-
-/**
  * Push `branch` from `cwd` to origin's branch of the same name and return the tip pushed; undefined (nothing pushed) for a
- * repo with no `origin`. `lease`: the tip this dispatcher last pushed. With one (or a reflog stand-in, above) the push is
- * `--force-with-lease=refs/heads/<branch>:<lease>`; without one it is a plain push. Throws when origin refuses it.
+ * repo with no `origin`. Always a plain push. Throws when origin refuses it (non-fast-forward: someone else pushed, or the
+ * branch was rewritten locally against the append-only rule).
  */
-export async function pushBeadBranch(cwd: string, branch: string, lease?: string): Promise<string | undefined> {
+export async function pushBeadBranch(cwd: string, branch: string): Promise<string | undefined> {
   if ((await run(cwd, ['remote', 'get-url', 'origin'])).code !== 0) {
     return undefined;
   }
   const tip = await must(cwd, ['rev-parse', `refs/heads/${branch}`]);
-  const expected = lease ?? (await reflogLease(cwd, branch, tip));
   const ref = `refs/heads/${branch}`;
-  const args = ['push', '-u', ...(expected === undefined ? [] : [`--force-with-lease=${ref}:${expected}`]), 'origin', `${ref}:${ref}`];
+  const args = ['push', '-u', 'origin', `${ref}:${ref}`];
   const r = await run(cwd, args);
   if (r.code !== 0) {
-    if (expected !== undefined && /stale info|rejected/.test(r.stderr)) {
-      throw new Error(
-        `origin's ${branch} is no longer at ${expected.slice(0, 12)}, the tip this bead last pushed: someone else pushed to it, so it was not overwritten (${r.stderr.trim()})`,
-      );
+    if (/non-fast-forward|rejected/.test(r.stderr)) {
+      throw new Error(`origin's ${branch} is not an ancestor of the local branch (someone else pushed to it, or it was rewritten), so it was not overwritten (${r.stderr.trim()})`);
     }
     throw new Error(`git ${args.join(' ')} failed in ${cwd}: ${r.stderr.trim() || `exit ${r.code}`}`);
   }

@@ -83,7 +83,7 @@ suite('prompt approval: every prompt builder renders the approved text (bw-jztx.
   });
 
   test('sendFailedVerifyBack falling back to failure_reason', async () => {
-    approve('sendFailedVerifyBack-failure-reason', await verifyBackCommand({ failure_reason: 'rebase onto main conflicts in: src/a.ts' }));
+    approve('sendFailedVerifyBack-failure-reason', await verifyBackCommand({ failure_reason: 'merging the ref conflicts in: src/a.ts' }));
   });
 
   test('resumeReminder default and explicit handoff script', () => {

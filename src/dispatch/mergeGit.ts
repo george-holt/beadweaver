@@ -20,12 +20,12 @@ import { localHolds, originTip, reaches } from './branchPush';
 import { bootstrapLandedRef, catchUpLandedRef, GitResult, GitRunner, landedRefName, pushLandedRef, readLandedRef, updateLandedRef } from './landedRef';
 import { checkedOutInMainMessage, mainCheckoutHolding } from './branchCheckout';
 import { traceAsync } from '../metrics/trace';
-import { LandResult, OriginBranchState, QueueGit, RebaseResult } from './mergeQueue';
+import { LandResult, OriginBranchState, QueueGit, MergeRefResult } from './mergeQueue';
 import { CleanupTerminalError } from './conventions';
 import { MergeGit } from './mergeWatcher';
 import { uniqueBranch } from './prLanding';
 import { withoutAsar } from './noAsarFs';
-import { dependencyDir, REBASE_IDENTITY, runCommand, unlinkCheckoutLinks, verifyLogDir } from './verifyWorkspace';
+import { dependencyDir, GIT_IDENTITY, runCommand, unlinkCheckoutLinks, verifyLogDir } from './verifyWorkspace';
 
 /** Runs git (no shell, so a branch name is never interpreted) and resolves with the exit code. */
 function run(cwd: string, args: string[]): Promise<GitResult> {
@@ -496,53 +496,45 @@ export function gitQueueGit(
       await withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
     },
 
-    async rebaseOntoMain(branch, dir): Promise<RebaseResult> {
+    async mergeRefInto(branch, dir): Promise<MergeRefResult> {
       const status = await run(dir, ['status', '--porcelain', '--untracked-files=all']);
       if (status.code !== 0 || status.stdout !== '') {
-        return { ok: false, reason: `${dir} is not clean: cannot rebase it onto ${mainRef} there`, conflicts: [] };
+        return { ok: false, reason: `${dir} is not clean: cannot merge ${mainRef} into it there`, conflicts: [] };
       }
-      // Onto the integration ref, the same base a land squashes on (a local read; a land not yet pushed is on it).
-      let onto: string;
+      // The integration ref, the same base a land squashes on (a local read; a land not yet pushed is on it).
+      let ref: string;
       try {
-        onto = await landedRef();
+        ref = await landedRef();
       } catch (e) {
         return { ok: false, reason: e instanceof Error ? e.message : String(e), conflicts: [] };
       }
-      const rebase = await run(dir, [...REBASE_IDENTITY, 'rebase', onto]);
-      if (rebase.code === 0) {
+      // bw-mjzh.6 (design 4.8): the branch is append-only, so it takes the ref by a merge commit, never a rebase. The ref
+      // already in the branch's history is nothing to do; otherwise `--no-ff` gives a visible merge commit even when the
+      // branch could fast-forward (a branch with no commits of its own).
+      if ((await run(dir, ['merge-base', '--is-ancestor', ref, 'HEAD'])).code === 0) {
         return { ok: true };
       }
-      // Left exactly as the failed rebase leaves it (paused, conflict markers in place) when it is a real
-      // content conflict, so a resolution session can finish it; aborted and reported for anything else.
+      const merge = await run(dir, [...GIT_IDENTITY, 'merge', '--no-ff', '--no-edit', '-m', `Merge ${ref} into ${branch}`, ref]);
+      if (merge.code === 0) {
+        return { ok: true };
+      }
+      // Left exactly as the failed merge leaves it (paused, conflict markers in place) when it is a real content
+      // conflict, so a resolution session can finish it with `git merge --continue`; aborted and reported for anything else.
       const conflicts = (await run(dir, ['diff', '--name-only', '--diff-filter=U', '-z'])).stdout.split('\0').filter(Boolean);
       if (conflicts.length === 0) {
-        await run(dir, ['rebase', '--abort']);
-        return { ok: false, reason: `git rebase ${onto} failed in ${dir}: ${rebase.stderr.trim() || rebase.stdout.trim() || `exit ${rebase.code}`}`, conflicts: [] };
+        await run(dir, ['merge', '--abort']);
+        return { ok: false, reason: `git merge ${ref} failed in ${dir}: ${merge.stderr.trim() || merge.stdout.trim() || `exit ${merge.code}`}`, conflicts: [] };
       }
-      return { ok: false, reason: `rebase conflicts in: ${conflicts.join(', ')}`, conflicts };
+      return { ok: false, reason: `merge conflicts in: ${conflicts.join(', ')}`, conflicts };
     },
 
-    async rebaseInProgress(dir) {
-      // Not `rev-parse --verify REBASE_HEAD`: git leaves that ref behind after `rebase --continue`
-      // finishes (reproduced with git 2.51.0.windows.1), so it reports a completed rebase as still
-      // in progress. rebase-merge/rebase-apply is the directory git itself creates and removes.
-      const exists = async (gitPath: string): Promise<boolean> => {
-        const rel = (await run(dir, ['rev-parse', '--git-path', gitPath])).stdout;
-        try {
-          // path.resolve, not path.join: `git rev-parse --git-path` returns an absolute path for a
-          // worktree (its git dir lives under the main repo's .git/worktrees/<name>/), and join would
-          // mangle that by prefixing `dir` onto an already-absolute second segment.
-          await fs.access(path.resolve(dir, rel));
-          return true;
-        } catch {
-          return false;
-        }
-      };
-      return (await exists('rebase-merge')) || (await exists('rebase-apply'));
+    async mergeInProgress(dir) {
+      // MERGE_HEAD exists exactly while a merge is paused (git removes it on commit, `--continue` and `--abort`).
+      return (await run(dir, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'])).code === 0;
     },
 
-    async abortRebase(dir) {
-      await run(dir, ['rebase', '--abort']);
+    async abortMerge(dir) {
+      await run(dir, ['merge', '--abort']);
     },
 
     async findCommitsByMessage(subject) {
@@ -598,7 +590,7 @@ export function gitRevertGit(repo: string, mainRef = 'main', runner: GitRunner =
       return { ok: false, reason: `${sha} is not on ${mainRef}` };
     }
     const parents = (await must(repo, ['rev-list', '--parents', '-n', '1', sha])).split(' ').length - 1;
-    const revert = await run(dir, [...REBASE_IDENTITY, 'revert', ...flags, ...(parents > 1 ? ['-m', '1'] : []), sha]);
+    const revert = await run(dir, [...GIT_IDENTITY, 'revert', ...flags, ...(parents > 1 ? ['-m', '1'] : []), sha]);
     if (revert.code === 0) {
       return { ok: true };
     }

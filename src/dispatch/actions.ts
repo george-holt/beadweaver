@@ -240,7 +240,7 @@ export type SetEpicPriorityResult = { ok: true } | { ok: false; message: string 
 
 /**
  * The failed checks of `issue`'s verify record that Merge with override may name (bw-eptd.4): `[]` unless the bead waits
- * with `checks-failed`, and never `handoff` or `rebase` (`OVERRIDABLE_CHECKS`).
+ * with `checks-failed`, and never `handoff` or `merge` (`OVERRIDABLE_CHECKS`).
  */
 export function overridableFailedChecks(issue: Issue): string[] {
   if (waitingReasonOf(issue) !== 'checks-failed') {
@@ -490,7 +490,7 @@ export class DispatchActions {
    * the checks to override (each a failed, overridable check of its verify record) and a reason are required; a
    * refusal writes nothing. Records `verify_override {checks, reason, by, at}` and reads it back, then queues the bead
    * exactly as Merge does (review approval, `dispatch-merging` added before the waiting label is removed, read back).
-   * The merge queue's re-check skips only these checks; the rebase and every other check still run.
+   * The merge queue's re-check skips only these checks; the merge and every other check still run.
    */
   async mergeOverride(id: string, opts: { checks: readonly string[]; reason: string; review?: boolean; rating?: number; note?: string }): Promise<MergeOverrideResult> {
     const { backend } = this.deps;

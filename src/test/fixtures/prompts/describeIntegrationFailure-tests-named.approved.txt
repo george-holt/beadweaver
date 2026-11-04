@@ -1,1 +1,1 @@
-tests fail after rebasing onto main: suite one test a, suite two test b
+tests fail after merging the ref: suite one test a, suite two test b

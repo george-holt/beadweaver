@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { askConfigJson, askPipe, DISPATCH_MODEL, dispatchPermissionFlags, liteSessionFlags, parseFlags, policyDisclosure, REBASE_CONTINUE } from '../../../dispatch/permissions';
+import { askConfigJson, askPipe, DISPATCH_MODEL, dispatchPermissionFlags, liteSessionFlags, parseFlags, policyDisclosure, MERGE_CONTINUE } from '../../../dispatch/permissions';
 import { inert, mergeFixPrompt } from '../../../dispatch/retry';
 
 /** The rule lists the flags carry, for asserting on rules rather than on string layout. */
@@ -208,13 +208,13 @@ suite('policyDisclosure (bw-cgns)', () => {
 });
 
 suite('a merge-queue conflict sent back to the session (bw-eptd.8)', () => {
-  test('exactly git -c core.editor=true rebase --continue is allowed, with its PowerShell twin, and the prompt names that exact command', () => {
+  test('exactly git -c core.editor=true merge --continue is allowed, with its PowerShell twin, and the prompt names that exact command', () => {
     const r = rules(dispatchPermissionFlags([]));
     assert.deepStrictEqual(
-      r.allowed.filter((a) => a.includes('rebase')),
-      [`Bash(${REBASE_CONTINUE})`, `PowerShell(${REBASE_CONTINUE})`],
-      'that exact command and its twin, no other git rebase form and no wildcard',
+      r.allowed.filter((a) => a.includes('merge') || a.includes('rebase')),
+      [`Bash(${MERGE_CONTINUE})`, `PowerShell(${MERGE_CONTINUE})`],
+      'that exact command and its twin, no other git merge or rebase form and no wildcard',
     );
-    assert.ok(inert(mergeFixPrompt({ kind: 'conflict', files: ['a.ts'] })).includes(REBASE_CONTINUE), 'the prompt survives inert() with the command intact');
+    assert.ok(inert(mergeFixPrompt({ kind: 'conflict', files: ['a.ts'] })).includes(MERGE_CONTINUE), 'the prompt survives inert() with the command intact');
   });
 });

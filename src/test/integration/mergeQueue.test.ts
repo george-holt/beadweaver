@@ -390,7 +390,7 @@ suite('MergeQueue end to end (real git, real check command)', function () {
     });
   });
 
-  /** A bead branch, and a later main commit, that conflict on the same file -- the pre-land check's own rebase
+  /** A bead branch, and a later main commit, that conflict on the same file -- the pre-land check's own merge
    * (`gitVerifyWorkspace.prepare`, in a temporary checkout) fails on it before the squash ever runs. */
   function setUpPreLandConflict(root: string): { origin: string; repo: string; wt: string } {
     const origin = path.join(root, 'origin.git');
@@ -412,7 +412,7 @@ suite('MergeQueue end to end (real git, real check command)', function () {
     git(wt, 'add', 'shared.txt');
     git(wt, 'commit', '-q', '-m', 'branch edit');
     git(wt, 'push', '-q', '-u', 'origin', 'bead/bw-c');
-    // main moves on the same line after the branch was cut: the pre-land check's own rebase conflicts on it.
+    // main moves on the same line after the branch was cut: the pre-land check's own merge conflicts on it.
     fs.writeFileSync(path.join(repo, 'shared.txt'), 'main edit');
     git(repo, 'add', 'shared.txt');
     git(repo, 'commit', '-q', '-m', 'main edit');
@@ -456,19 +456,19 @@ suite('MergeQueue end to end (real git, real check command)', function () {
   };
   const dispatchLabels = (i: Issue) => (i.labels ?? []).filter((l) => l.startsWith('dispatch-'));
 
-  suite('merge queue: a rebase conflict or a post-rebase test failure goes to the bead\'s own session (bw-eptd.8)', () => {
-    test('AC1: a pre-land rebase conflict sends one message naming the conflicting files, relabels dispatch-merging -> dispatch-running, records a conflict event, main untouched', async () => {
+  suite('merge queue: a merge conflict or a post-merge test failure goes to the bead\'s own session (bw-eptd.8)', () => {
+    test('AC1: a pre-land merge conflict sends one message naming the conflicting files, relabels dispatch-merging -> dispatch-running, records a conflict event, main untouched', async () => {
       const { origin, repo, wt } = setUpPreLandConflict(root);
       const before = { main: git(repo, 'rev-parse', 'main'), origin: git(origin, 'rev-parse', 'main') };
       const backend = memoryBackend([withSession('bw-c', wt)]);
       const { queue, messages, recorded } = sessionRig(backend, repo, ['node -e "process.exit(0)"']);
       const out = await queue.process([...backend.all.values()]);
 
-      assert.deepStrictEqual(out[0], { kind: 'sent-back', id: 'bw-c', reason: 'rebase onto main conflicts in: shared.txt' });
+      assert.deepStrictEqual(out[0], { kind: 'sent-back', id: 'bw-c', reason: 'merging the ref conflicts in: shared.txt' });
       assert.strictEqual(messages.length, 1, JSON.stringify(messages));
       assert.strictEqual(messages[0].id, 'bw-c');
       assert.match(messages[0].text, /conflicts in: shared\.txt/);
-      assert.match(messages[0].text, /git -c core\.editor=true rebase --continue/);
+      assert.match(messages[0].text, /git -c core\.editor=true merge --continue/);
       const b = backend.all.get('bw-c') as Issue;
       assert.deepStrictEqual(dispatchLabels(b), ['dispatch-running']);
       assert.strictEqual(b.metadata?.[META_MERGE_FIX_COUNT], '1');
@@ -478,7 +478,7 @@ suite('MergeQueue end to end (real git, real check command)', function () {
       );
       assert.strictEqual(git(repo, 'rev-parse', 'main'), before.main, 'main untouched');
       assert.strictEqual(git(origin, 'rev-parse', 'main'), before.origin, 'origin untouched');
-      assert.strictEqual(await gitQueueGit(repo).rebaseInProgress(wt), true, 'the rebase is left paused in the bead\'s worktree for its session');
+      assert.strictEqual(await gitQueueGit(repo).mergeInProgress(wt), true, 'the merge of the ref is left paused in the bead\'s worktree for its session');
       assert.strictEqual(b.status, 'in_progress');
     });
 
@@ -489,10 +489,10 @@ suite('MergeQueue end to end (real git, real check command)', function () {
       await queue.process([...backend.all.values()]);
       const before = { main: git(repo, 'rev-parse', 'main'), origin: git(origin, 'rev-parse', 'main') };
 
-      // The session does what the message asked: resolves, git add, the exact allowed rebase --continue, then hands off.
+      // The session does what the message asked: resolves, git add, the exact allowed merge --continue, then hands off.
       fs.writeFileSync(path.join(wt, 'shared.txt'), 'main edit + branch edit');
       git(wt, 'add', 'shared.txt');
-      git(wt, '-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.editor=true', 'rebase', '--continue');
+      git(wt, '-c', 'user.name=T', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.editor=true', 'merge', '--continue');
       await backend.setMetadata('bw-c', 'handoff_at', new Date(Date.now() + 1000).toISOString());
 
       // Nothing lands while the bead is dispatch-running: the queue only takes dispatch-merging.
@@ -508,7 +508,7 @@ suite('MergeQueue end to end (real git, real check command)', function () {
       assert.strictEqual(b.status, 'in_progress');
     });
 
-    test('AC3: a post-rebase test failure takes the same path; spending mergeFixRetries leaves dispatch-waiting, waiting_reason conflict, failure_reason naming the test', async () => {
+    test('AC3: a post-merge test failure takes the same path; spending mergeFixRetries leaves dispatch-waiting, waiting_reason conflict, failure_reason naming the test', async () => {
       const origin = path.join(root, 'origin.git');
       const repo = path.join(root, 'repo');
       git(root, 'init', '-q', '--bare', '-b', 'main', origin);
@@ -563,7 +563,7 @@ suite('MergeQueue end to end (real git, real check command)', function () {
         assert.strictEqual(messages.length, 1);
         assert.match(messages[0].text, /tests now fail: t breaks once poison is on main/);
         assert.deepStrictEqual(dispatchLabels(backend.all.get('bw-t') as Issue), ['dispatch-running']);
-        assert.ok(fs.existsSync(path.join(wt, 'poison.txt')), 'the bead\'s own branch was rebased onto main, so its session sees the failure');
+        assert.ok(fs.existsSync(path.join(wt, 'poison.txt')), 'the ref was merged into the bead\'s own branch, so its session sees the failure');
         assert.strictEqual(git(origin, 'rev-parse', 'main'), before, 'main untouched');
 
         // The session hands off again without fixing it (a handoff newer than the send-back's fresh start stamp), and
@@ -577,7 +577,7 @@ suite('MergeQueue end to end (real git, real check command)', function () {
         const b = backend.all.get('bw-t') as Issue;
         assert.deepStrictEqual(dispatchLabels(b), ['dispatch-waiting']);
         assert.strictEqual(b.metadata?.[META_WAITING_REASON], 'conflict', String(b.metadata?.[META_FAILURE_REASON]));
-        assert.match(String(b.metadata?.[META_FAILURE_REASON]), /tests fail after rebasing onto main: t > breaks once poison is on main/);
+        assert.match(String(b.metadata?.[META_FAILURE_REASON]), /tests fail after merging the ref: t > breaks once poison is on main/);
         assert.match(String(b.metadata?.[META_FAILURE_REASON]), /1 of 1 merge fixes \(beadweaver\.lite\.mergeFixRetries\)/);
         assert.strictEqual(git(origin, 'rev-parse', 'main'), before, 'main untouched');
       } finally {

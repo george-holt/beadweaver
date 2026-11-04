@@ -539,16 +539,16 @@ suite('verifyBead', () => {
     assert.strictEqual(r.label, 'dispatch-waiting');
     assert.strictEqual(r.waitingReason, 'conflict');
     assert.strictEqual(issue.metadata?.waiting_reason, 'conflict');
-    const c = check(r, 'rebase');
+    const c = check(r, 'merge');
     assert.strictEqual(c.ok, false);
     assert.match(c.detail, /src\/a\.ts/);
     assert.match(c.detail, /docs\/b\.md/);
-    assert.match(r.reason ?? '', /rebase: .*src\/a\.ts/);
+    assert.match(r.reason ?? '', /merge: .*src\/a\.ts/);
     assert.deepStrictEqual(ran, []);
     assert.deepStrictEqual(log, ['prepare', 'dispose']);
   });
 
-  test('prepared workspace: a rebase check passes, checks run, and dispose runs after a pass, a failure and a throw', async () => {
+  test('prepared workspace: a merge check passes, checks run, and dispose runs after a pass, a failure and a throw', async () => {
     for (const mode of ['pass', 'fail', 'throw']) {
       const log: string[] = [];
       const base = fakeWorkspace({ runs: mode === 'fail' ? { 'npm test': { exitCode: 1, output: '' } } : {} });
@@ -569,7 +569,7 @@ suite('verifyBead', () => {
         },
       };
       const r = await verifyBead('bw-x', fakeBackend(bead()), ws, CMDS);
-      assert.strictEqual(check(r, 'rebase').ok, true, mode);
+      assert.strictEqual(check(r, 'merge').ok, true, mode);
       assert.strictEqual(r.passed, mode === 'pass', mode);
       assert.deepStrictEqual(log, ['prepare', 'dispose'], mode);
     }
@@ -743,7 +743,7 @@ suite('bw-ajwn.3: verify check step events and CommandRun.durationMs', () => {
   const steps = (recorded: Array<[string, BeadEvent]>) =>
     recorded.filter(([, e]) => e.kind === 'step').map(([, e]) => `${(e as { step: string }).step} ${(e as { edge: string }).edge}`);
 
-  test('each check (handoff, acceptance, rebase, rerun, test-integrity) emits a started/ended step pair, in order', async () => {
+  test('each check (handoff, acceptance, merge, rerun, test-integrity) emits a started/ended step pair, in order', async () => {
     const ws: VerifyWorkspace = {
       ...fakeWorkspace(),
       async prepare() {
@@ -760,8 +760,8 @@ suite('bw-ajwn.3: verify check step events and CommandRun.durationMs', () => {
       'handoff ended',
       'acceptance started',
       'acceptance ended',
-      'rebase started',
-      'rebase ended',
+      'merge started',
+      'merge ended',
       'rerun started',
       'rerun ended',
       'test-integrity started',
