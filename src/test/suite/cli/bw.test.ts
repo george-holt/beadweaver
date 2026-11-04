@@ -5,6 +5,8 @@ import { checkEligibility } from '../../../dispatch/eligibility';
 import { MergeBatch } from '../../../dispatch/mergeBatch';
 import { MergeQueue } from '../../../dispatch/mergeQueue';
 import { verifyBead, VerifyWorkspace } from '../../../dispatch/verify';
+import { resolveGatePolicy } from '../../../gates/policy';
+import type { EffectiveGates } from '../../../gates/readPolicy';
 import { FIELDS, resolveSettings } from '../../../settings/settingsLayers';
 import { FakeRepo } from '../../fakes/fakeRepo';
 import { MemoryBackend, queuedBead } from '../../fakes/memoryBackend';
@@ -215,6 +217,19 @@ suite('bw cli', () => {
       assert.match(result.stdout, /^landStrategy\s+"merge"\s+\(repo\)$/m);
       assert.match(result.stdout, /^catchUpMinutes\s+2\s+\(global\)$/m);
       assert.match(result.stdout, /^warning: repo settings: allowedCommands ignored/m);
+    });
+
+    test('also prints the gates and areas with the layer each came from (bw-uvke.4)', async () => {
+      const gates = (): EffectiveGates => ({
+        policy: resolveGatePolicy({ repo: { merge: { entries: [{ type: 'human', mode: 'sampled', sample: 3 }] } } }),
+        areas: { kit: { paths: ['kit/'], layer: 'global' } },
+        beadAreas: [],
+        warnings: [],
+      });
+      const result = await runCli(['settings', 'show'], { ...depsFor(new FakeRepo(), new MemoryBackend([])), settings: () => resolveSettings({}), gates });
+      assert.match(result.stdout, /^gates\.merge\s+human sampled 1 in 3\s+\(repo\)$/m);
+      assert.match(result.stdout, /^gates\.launch\s+check automatic\s+\(default\)$/m);
+      assert.match(result.stdout, /^areas\.kit\s+\["kit\/"\]\s+\(global\)$/m);
     });
 
     test('settings without show, or with no settings port, prints usage and exits 2', async () => {

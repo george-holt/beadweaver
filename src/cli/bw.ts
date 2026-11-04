@@ -19,7 +19,8 @@ import { gitBatchGit, gitQueueGit } from '../dispatch/mergeGit';
 import { MergeQueue, QueueGit } from '../dispatch/mergeQueue';
 import { verifyBead, VerifyWorkspace } from '../dispatch/verify';
 import { gitVerifyWorkspace, RunTag } from '../dispatch/verifyWorkspace';
-import { beadweaverHome, migrateProjectSettings, projectName } from '../settings/projectSettings';
+import { effectiveGates, EffectiveGates, formatGatesShow } from '../gates/readPolicy';
+import { beadweaverHome,migrateProjectSettings, projectName } from '../settings/projectSettings';
 import { formatSettingsShow, readSettings, SettingsReport } from '../settings/settingsLayers';
 
 export interface CliDeps {
@@ -31,6 +32,8 @@ export interface CliDeps {
   batchGit: BatchGit;
   /** `bw settings show`: the three layers resolved, with where each field came from (bw-mjzh.9). */
   settings?: () => SettingsReport;
+  /** `bw settings show`'s gates and areas, each with the layer it came from (bw-uvke.4). */
+  gates?: () => EffectiveGates;
 }
 
 export interface CliResult {
@@ -83,7 +86,7 @@ export async function runCli(argv: readonly string[], deps: CliDeps): Promise<Cl
     case 'eligible':
       return cmdEligible(deps);
     case 'settings':
-      return rest[0] === 'show' && deps.settings ? { exitCode: 0, stdout: formatSettingsShow(deps.settings()) } : usage('usage: bw settings show');
+      return rest[0] === 'show' && deps.settings ? { exitCode: 0, stdout: formatSettingsShow(deps.settings()) + (deps.gates ? formatGatesShow(deps.gates()) : '') } : usage('usage: bw settings show');
     default:
       return usage('usage: bw verify <id> | bw land [--batch] | bw eligible --json | bw settings show');
   }
@@ -104,6 +107,7 @@ function realDeps(repo: string): CliDeps {
     git: gitQueueGit(repo),
     batchGit: gitBatchGit(repo),
     settings: () => readSettings({ home, name, repoRoot: repo }),
+    gates: () => effectiveGates({ home, name, repoRoot: repo }),
   };
 }
 

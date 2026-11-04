@@ -306,12 +306,14 @@ Those stay local and global only. Everything else takes all three layers.
 | `idPrefix` | local, repo, global | belongs with the repo's beads; the kit's `idFormat` already lives in the repo |
 | `gateCommands`, `gatePaths` | local, repo, global | the project's own build and test commands belong with its code; read from the landed tree, so a bead cannot weaken its own gate |
 | `intervalMinutes` | local, repo, global | preference |
+| `gates`, `areas` ([gates.md](gates.md)) | local, repo, global | how strictly each point is checked; resolved per gate, not per field, by `src/gates/readPolicy.ts` (the one reader), and a repo `lock` is a floor the other layers cannot loosen. They loosen no session permission, so the repo may set them |
 | `sessionCap` | not a project-file key (bw-yava) | machine capacity, not project policy: it is VS Code's `beadweaver.lite.maxSessions`, user scope only |
 | `allowedCommands` | local, global | widens what a session may run: a constraint |
 | `intervalCommands`, `shadowTiers` | local, global | run on the host unattended; already "set only in this file" today |
 
 `bw settings show` (the CLI shares `projectSettings.ts`) prints each field with the layer it came from, so a
-surprising value is traceable in one command.
+surprising value is traceable in one command. It also prints each gate entry and each area with its layer
+(bw-uvke.4).
 
 This generalises beyond this design. It is its own child in §10 and its own decision entry in §8, refining
 the tool-and-workpiece rule rather than reversing it: the tool still loads from the pinned install; what

@@ -126,8 +126,9 @@ launch permission rules, kit hook, or prose only); **configured today** (the set
 
 ## Gate policy: schema and precedence
 
-*(Built by bw-uvke.2 as a pure resolver, `src/gates/policy.ts`. **Nothing reads it yet**: reading
-the layers is bw-uvke.4, and the cockpit, queue and kit consumers are later children. Decisions:
+*(Built by bw-uvke.2 as a pure resolver, `src/gates/policy.ts`, and read by bw-uvke.4 through
+`effectiveGates` in `src/gates/readPolicy.ts` (below). The cockpit, queue and kit consumers are later
+children. Decisions:
 [D1, precedence](../decisions.md#gate-policy-resolves-bead--local--repo--global--default-with-a-repo-lock-as-a-floor-2026-11-03-bw-uvke-d1)
 and [D2, only a human loosens a gate](../decisions.md#only-a-human-loosens-a-gate-2026-11-03-bw-uvke-d2).)*
 
@@ -188,6 +189,26 @@ than the value beneath it).
 
 The resolver only checks that a record is *present*; that it was written by a human and not a
 session is the kit guard's job (bw-uvke.8).
+
+### Reading it: `effectiveGates`
+
+`effectiveGates(source, bead?, files?)` in `src/gates/readPolicy.ts` is the one function every consumer
+(the Gates page, queue routing, eligibility, the plan-epic script) calls; no other module reads the `gates`
+settings key. It reads the layers through `readRawLayers` in `src/settings/settingsLayers.ts`: global
+`~/.beadweaver/settings.json`, repo `.beadweaver/settings.json` **from the landed tree**
+(`refs/beadweaver/<main>`, never a working tree or a bead branch, so a bead cannot change the policy it
+lands under), local `~/.beadweaver/projects/<name>.json`, and the bead's `gate_override` metadata (an object
+or JSON text of one, shaped like `gates`, with `by`/`at` where it loosens). It returns the resolver's policy,
+the configured `areas` with the layer of each, the areas this bead is in, and `warnings` for anything it
+could not read. It never throws: an unreadable layer is a warning and no layer.
+
+`areas` is a map from a name to path prefixes (`"src/dispatch/"`) or exact paths. The same name in several
+layers is taken from the most specific (local, repo, global); a bead is in an area when any of `files` (its
+changed paths) falls under one of the area's paths, and `when.areas` matches on that. *(G3 has not landed an
+area resolver; this is the minimal shape the reader needs, to be replaced or confirmed by G3.)*
+
+`bw settings show` prints each gate entry (`gates.merge  human sampled 1 in 5  (repo)`), each repo lock and
+each area with the layer it came from, and a line for anything ignored.
 
 ### Why
 

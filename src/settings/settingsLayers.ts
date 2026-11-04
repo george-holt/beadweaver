@@ -180,16 +180,27 @@ export interface ReadSettingsInput {
   /** The repo whose landed tree supplies the repo layer; omitted, there is none. */
   repoRoot?: string;
   mainRef?: string;
+  /** Reads the landed `.beadweaver/settings.json`; defaults to `git show` of the ref (a unit test, which may not start a process, injects it). */
+  showRepo?: (repoRoot: string, mainRef?: string) => string | undefined;
+}
+
+/**
+ * The three layers as files hold them, unresolved (the repo one from the landed tree), for a reader whose setting does not
+ * resolve per field -- the gate policy (src/gates/readPolicy.ts) resolves per gate. Never throws.
+ */
+export function readRawLayers(i: ReadSettingsInput): RawLayers & { warnings: string[] } {
+  const warnings: string[] = [];
+  const local = readJsonObject(projectSettingsPath(i.home, i.name), 'local', warnings);
+  const global = readJsonObject(path.join(i.home, 'settings.json'), 'global', warnings);
+  const repoText = i.repoRoot ? (i.showRepo ?? showRepoSettings)(i.repoRoot, i.mainRef) : undefined;
+  const repo = repoText === undefined ? undefined : parseLayer(repoText, 'repo', warnings);
+  return { local, repo, global, warnings };
 }
 
 /** Reads all three layers and resolves them. Never throws: a missing or broken layer is a warning and a fall-back. */
 export function readSettings(i: ReadSettingsInput): SettingsReport {
-  const warnings: string[] = [];
-  const local = readJsonObject(projectSettingsPath(i.home, i.name), 'local', warnings);
-  const global = readJsonObject(path.join(i.home, 'settings.json'), 'global', warnings);
-  const repoText = i.repoRoot ? showRepoSettings(i.repoRoot, i.mainRef) : undefined;
-  const repo = repoText === undefined ? undefined : parseLayer(repoText, 'repo', warnings);
-  const report = resolveSettings({ local, repo, global });
+  const { warnings, ...layers } = readRawLayers(i);
+  const report = resolveSettings(layers);
   return { ...report, warnings: [...warnings, ...report.warnings] };
 }
 
