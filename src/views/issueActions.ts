@@ -5,7 +5,7 @@
  */
 
 import { CreateIssueInput, Issue, IssueBackend, TextField } from '../backend/types';
-import { isSystemLabel, userLabels } from '../dispatch/conventions';
+import { isSystemLabel, JUDGMENT_META_KEYS, JudgmentKey, judgmentNumber, META_JUDGED_AT, META_JUDGED_CHILDREN, userLabels } from '../dispatch/conventions';
 import { messageFor } from './backendMessages';
 import { claudeSessionOf } from './issuesListModel';
 
@@ -28,6 +28,8 @@ export type IssueActionsBackend = Pick<
   | 'dependents'
   | 'delete'
   | 'updateText'
+  | 'setMetadata'
+  | 'unsetMetadata'
 >;
 
 /** A free-text label bd will accept; whitespace and commas would corrupt bd's comma-joined label list. */
@@ -162,6 +164,36 @@ export class IssueActions {
    */
   updateText(issue: Issue, field: TextField, value: string, label: string = field): Promise<WriteResult> {
     return this.write(issue, `Save ${issue.id}'s ${label}`, () => this.deps.backend.updateText(issue.id, field, value));
+  }
+
+  /**
+   * Sets (or, with undefined, clears) one of the bead's own judgments (bw-1wr.16), through the same
+   * live-session guard as every other write. A value outside 1-5 is refused before bd sees it.
+   */
+  setJudgment(issue: Issue, key: JudgmentKey, value: number | undefined): Promise<WriteResult> {
+    if (value !== undefined && judgmentNumber(value) === undefined) {
+      return Promise.resolve({ ok: false, reason: 'error', message: `${key} must be a whole number from 1 to 5` });
+    }
+    const metaKey = JUDGMENT_META_KEYS[key];
+    return this.write(issue, `Change ${issue.id}'s ${key}`, () =>
+      value === undefined ? this.deps.backend.unsetMetadata(issue.id, metaKey) : this.deps.backend.setMetadata(issue.id, metaKey, String(value)),
+    );
+  }
+
+  /**
+   * Stamps a re-judgment (conventions "Judgment keys"): `judged_at` now, and `judged_children`, the
+   * bead's direct child ids sorted and comma-joined (left unset for a leaf, which never goes stale).
+   */
+  async stampJudged(issue: Issue, childIds: readonly string[], now: Date = new Date()): Promise<WriteResult> {
+    const sorted = [...childIds].sort().join(',');
+    return this.write(issue, `Stamp ${issue.id}'s judgment`, async () => {
+      await this.deps.backend.setMetadata(issue.id, META_JUDGED_AT, now.toISOString());
+      if (sorted === '') {
+        await this.deps.backend.unsetMetadata(issue.id, META_JUDGED_CHILDREN);
+      } else {
+        await this.deps.backend.setMetadata(issue.id, META_JUDGED_CHILDREN, sorted);
+      }
+    });
   }
 
   /** Undefer: only a `deferred` bead qualifies — it is the icebox exit the Set aside… prompt promises. */

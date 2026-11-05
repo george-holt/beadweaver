@@ -5,6 +5,7 @@ import { BeadPanelState, renderBeadPanel } from './beadPanelHtml';
 import { MentionResolver } from './beadMentions';
 import { BeadFormMode } from './beadForm';
 import { knownLabelNames } from './labelsModel';
+import { JUDGMENT_KEYS, JudgmentKey } from '../dispatch/conventions';
 import { BeadFormFields, fieldsOf, planBeadSave, PlannedWrite } from './beadFormModel';
 import { IssueActions, IssueActionsBackend, IssueActionsUi, WriteResult } from './issueActions';
 import type { StateOf } from './issuesListHtml';
@@ -168,7 +169,9 @@ export class BeadPanel {
           throw new Error('No folder is open');
         }
         const [issue, comments, dependents, known] = await Promise.all([backend.show(id), backend.comments(id).catch(() => []), backend.dependents(id).catch(() => []), knownLabels()]);
-        state = { kind: 'bead', issue, comments, dependents, testRuns: this.testRunsOf(id), knownLabels: known, ...this.why.state(issue) };
+        // The parent's judgments, shown as inherited when this bead has none (bw-1wr.16); a failed read shows none.
+        const epic = issue.parent ? await backend.show(issue.parent).catch(() => undefined) : undefined;
+        state = { kind: 'bead', issue, comments, dependents, testRuns: this.testRunsOf(id), knownLabels: known, epic, ...this.why.state(issue) };
         fields = fieldsOf(issue);
       } catch (err) {
         // `show` only ever asks bd for this one id, so a command-failed here means bd could not find
@@ -390,8 +393,9 @@ export class BeadPanel {
       this.post({ type: 'error', message: messageFor(err) });
       return;
     }
-    const plan = planBeadSave(this.lastRenderedFields, fieldsOf(fresh), fields);
+    const plan = planBeadSave(this.lastRenderedFields, fieldsOf(fresh), { ...judgmentOf(this.lastRenderedFields), ...fields });
     const failures: { field: string; message: string }[] = [];
+    let judged = false;
     for (const write of plan.writes) {
       const result = await this.applyWrite(fresh, write);
       if (!result.ok) {
@@ -399,11 +403,21 @@ export class BeadPanel {
           break;
         }
         failures.push({ field: write.field, message: result.message });
+      } else if (isJudgmentKey(write.field)) {
+        judged = true;
+      }
+    }
+    if (judged) {
+      // A re-judgment is stamped once per save, with the children it was made against (conventions "Judgment keys").
+      const children = (await backend.dependents(id).catch(() => [])).filter((d) => d.type === 'parent-child').map((d) => d.id);
+      const stamped = await this.actions.stampJudged(fresh, children);
+      if (!stamped.ok && stamped.reason === 'error') {
+        failures.push({ field: 'judged_at', message: stamped.message });
       }
     }
     this.editing = false;
     await this.render();
-    this.post({ type: 'saveResult', conflicts: plan.conflicts, failures });
+    this.post({ type: 'saveResult', conflicts: [...plan.conflicts, ...plan.refused], failures });
   }
 
   private async handleCreate(fields: BeadFormFields): Promise<void> {
@@ -453,6 +467,10 @@ export class BeadPanel {
       case 'design':
       case 'notes':
         return this.actions.updateText(issue, write.field, write.value);
+      case 'value':
+      case 'flywheel':
+      case 'size':
+        return this.actions.setJudgment(issue, write.field, write.value);
       case 'labels':
         return this.actions.setLabels(issue, write.value);
       case 'dependencies':
@@ -505,11 +523,20 @@ export class BeadPanel {
   }
 }
 
+const isJudgmentKey = (field: string): field is JudgmentKey => (JUDGMENT_KEYS as readonly string[]).includes(field);
+
+/** The judgment part of `fields`: what a submission that omits those keys is taken to say (no change). */
+const judgmentOf = (f: BeadFormFields): Pick<BeadFormFields, JudgmentKey> => ({ value: f.value, flywheel: f.flywheel, size: f.size });
+
+/** The judgment fields are optional on the wire (a submission without them leaves them as rendered); the rest are required. */
 function isFields(v: unknown): v is BeadFormFields {
   const f = v as Partial<BeadFormFields> | null;
   return (
     !!f &&
     typeof f === 'object' &&
+    (f.value === undefined || typeof f.value === 'string') &&
+    (f.flywheel === undefined || typeof f.flywheel === 'string') &&
+    (f.size === undefined || typeof f.size === 'string') &&
     typeof f.title === 'string' &&
     typeof f.issueType === 'string' &&
     typeof f.priority === 'number' &&

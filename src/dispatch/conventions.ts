@@ -245,7 +245,7 @@ export const META_JUDGED_CHILDREN = 'judged_children';
 export const JUDGMENT_KEYS = ['value', 'flywheel', 'size'] as const;
 export type JudgmentKey = (typeof JUDGMENT_KEYS)[number];
 
-const JUDGMENT_META: Record<JudgmentKey, string> = {
+export const JUDGMENT_META_KEYS: Readonly<Record<JudgmentKey, string>> = {
   value: META_RANK_VALUE,
   flywheel: META_RANK_FLYWHEEL,
   size: META_RANK_SIZE,
@@ -291,7 +291,7 @@ function judgedAtOf(meta: Record<string, unknown> | undefined): string | undefin
  * score's business, not this reader's.
  */
 export function readJudgment(issue: { metadata?: Record<string, unknown> }, epic?: { metadata?: Record<string, unknown> }): Judgment {
-  const read = (k: JudgmentKey): JudgmentReading => readJudgmentKey(issue.metadata, epic?.metadata, JUDGMENT_META[k]);
+  const read = (k: JudgmentKey): JudgmentReading => readJudgmentKey(issue.metadata, epic?.metadata, JUDGMENT_META_KEYS[k]);
   const value = read('value');
   const flywheel = read('flywheel');
   const size = read('size');

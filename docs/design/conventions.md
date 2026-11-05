@@ -868,7 +868,7 @@ may be absent for the top, the bottom or an empty list), so a move rewrites only
 after ranked ones by the older order (priority, unblocks, age, id). Priority and the score never write it except to
 seed an unranked item or on an explicit re-sort; a reorder writes `stack_rank` only, never bd priority.
 
-## Judgment keys (bw-1wr.13) *(reader built bw-kkqa.5; not built: score bw-1wr.14, form bw-1wr.16)*
+## Judgment keys (bw-1wr.13) *(reader built bw-kkqa.5; form built bw-1wr.16: Edit Bead form's Value/Flywheel/Size selects, inherited marked, writes stamp `judged_at`/`judged_children`; not built: score bw-1wr.14)*
 
 The human's judgments behind the WSJF score (docs/design/dispatch-views.md §4.8; decision "The WSJF score",
 docs/decisions.md). Set on an **epic**, so its children inherit them, or on a **bead** to override its epic.

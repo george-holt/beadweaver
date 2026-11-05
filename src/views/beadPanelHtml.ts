@@ -7,7 +7,7 @@ import { CheckResult, checkSummary, reviewCriteriaOf } from '../dispatch/verify'
 import { TestRunRecord, TimelineEntry, TimelineEntryKind } from '../dispatch/model/timeline';
 import { dispatchLabelOf, formatTimelineDuration, readHandoff, timelineEntriesOf } from './beadPanelModel';
 import { BEAD_FORM_STYLE, BeadFormMode, FORM_SCRIPT, renderBeadForm } from './beadForm';
-import { fieldsOf } from './beadFormModel';
+import { fieldsOf, inheritedOf } from './beadFormModel';
 import { contextAttr } from './beadContext';
 import { linkifyBeadIds, MentionResolver, RESOLVE_NONE } from './beadMentions';
 import { EXPLAIN_SCRIPT, explanationBlock, ExplanationView } from './costExplanationHtml';
@@ -32,6 +32,8 @@ export type BeadPanelState =
       explanation?: ExplanationView;
       /** Every user label in the store, offered under the Labels field (bw-mxvu). */
       knownLabels?: string[];
+      /** The bead's parent, read for the judgments the form shows as inherited (bw-1wr.16); undefined when it has none or the read failed. */
+      epic?: Issue;
     }
   | { kind: 'create'; mode: BeadFormMode & { kind: 'create' }; knownLabels?: string[] }
   | { kind: 'message'; text: string };
@@ -290,6 +292,7 @@ function bead(
   resolve: MentionResolver,
   explanation: ExplanationView | undefined,
   knownLabels: readonly string[],
+  epic: Issue | undefined,
 ): string {
   const dispatch = dispatchLabelOf(issue);
   const labels = userLabels(issue.labels);
@@ -297,7 +300,7 @@ function bead(
 <p class="meta">${issue.createdAt ? `<span>Created ${esc(issue.createdAt)}</span>` : ''}${issue.updatedAt ? `<span>Updated ${esc(issue.updatedAt)}</span>` : ''}</p>
 ${dispatch ? `<p><span class="badge" title="Dispatch state (managed by Beadweaver; not editable as a label)">${esc(dispatch)}</span></p>` : ''}
 ${labels.length ? `<p class="bead-labels">${labels.map((l) => `<span class="chip" title="A label on this bead; edit it in Labels below">${esc(l)}</span>`).join(' ')}</p>` : ''}</header>
-${renderBeadForm(fieldsOf(issue), { kind: 'edit', id: issue.id }, knownLabels)}
+${renderBeadForm(fieldsOf(issue), { kind: 'edit', id: issue.id }, knownLabels, inheritedOf(issue, epic))}
 ${childrenSection(dependents)}
 ${dependentsSection(dependents)}
 ${timelineSection(comments, testRuns)}
@@ -324,9 +327,9 @@ export function renderBeadPanel(state: BeadPanelState, nonce?: string, stateOf: 
   const title = state.kind === 'bead' ? `${state.issue.id} ${state.issue.title}` : state.kind === 'create' ? 'New Bead' : 'Beadweaver Bead';
   const body =
     state.kind === 'bead'
-      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt, resolve, state.explanation, state.knownLabels ?? [])
+      ? bead(state.issue, state.comments ?? [], state.dependents ?? [], state.testRuns ?? [], stateOf, state.costTimelines, state.firstCommitAt, resolve, state.explanation, state.knownLabels ?? [], state.epic)
       : state.kind === 'create'
-        ? renderBeadForm({ title: '', issueType: 'task', priority: 2, status: 'open', assignee: '', description: '', acceptanceCriteria: '', design: '', notes: '', labels: [], parent: '', dependencies: [] }, state.mode, state.knownLabels ?? [])
+        ? renderBeadForm({ value: '', flywheel: '', size: '', title: '', issueType: 'task', priority: 2, status: 'open', assignee: '', description: '', acceptanceCriteria: '', design: '', notes: '', labels: [], parent: '', dependencies: [] }, state.mode, state.knownLabels ?? [])
         : `<p class="muted">${esc(state.text)}</p>`;
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">

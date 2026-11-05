@@ -29,6 +29,28 @@ suite('renderBeadForm labels (bw-mxvu)', () => {
   });
 });
 
+suite('renderBeadForm judgments (bw-1wr.16)', () => {
+  test('edit mode has value, flywheel and size selects offering 1-5 with the own value selected', () => {
+    const html = renderBeadForm(fieldsOf(issue({ metadata: { rank_value: '4' } })), { kind: 'edit', id: 'bw-1' });
+    for (const id of ['bf-value', 'bf-flywheel', 'bf-size']) {
+      assert.ok(html.includes(`id="${id}"`), id);
+    }
+    assert.match(html, /id="bf-value"[^>]*><option value=""[^>]*>not set<\/option>.*<option value="4" selected>4<\/option>/);
+    assert.ok(!html.includes('data-inherited'));
+  });
+
+  test('a key with no own value but an epic value is marked inherited, with the epic\'s number in the blank option', () => {
+    const html = renderBeadForm(fieldsOf(issue({ metadata: { rank_flywheel: '2' } })), { kind: 'edit', id: 'bw-1' }, [], { value: 4, flywheel: 5 });
+    assert.match(html, /id="bf-value"[^>]*data-inherited="true"[^>]*><option value="" selected>inherited 4<\/option>/);
+    assert.ok(!/id="bf-flywheel"[^>]*data-inherited/.test(html), 'an own value is not marked inherited');
+    assert.ok(!/id="bf-size"[^>]*data-inherited/.test(html), 'nothing to inherit for size');
+  });
+
+  test('create mode has no judgment fields', () => {
+    assert.ok(!renderBeadForm(fieldsOf(issue()), { kind: 'create' }).includes('bf-value'));
+  });
+});
+
 suite('renderBeadForm', () => {
   test('every editable field is present as an input, select or textarea (bw-yzwf.11 AC1)', () => {
     const html = renderBeadForm(

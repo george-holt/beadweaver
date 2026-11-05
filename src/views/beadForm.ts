@@ -7,6 +7,7 @@
  * docs/decisions.md "The bead panel is a single editable form and posts messages".
  */
 
+import { JudgmentKey } from '../dispatch/conventions';
 import { BeadFormFields } from './beadFormModel';
 import { esc } from './html';
 
@@ -81,7 +82,27 @@ function optionsWith(known: readonly string[], current: string): readonly string
   return known.includes(current) ? known : [current, ...known];
 }
 
-export function renderBeadForm(fields: BeadFormFields, mode: BeadFormMode, knownLabels: readonly string[] = []): string {
+const JUDGMENT_FIELDS: readonly { key: JudgmentKey; label: string; hint: string }[] = [
+  { key: 'value', label: 'Value', hint: 'End-user value, 1 (low) to 5 (high)' },
+  { key: 'flywheel', label: 'Flywheel', hint: 'How much it speeds up future work, 1 to 5' },
+  { key: 'size', label: 'Size', hint: 'Job size, 1 (small) to 5 (biggest); a bigger job ranks lower' },
+];
+
+/**
+ * One judgment select (bw-1wr.16): blank means the bead has none of its own. When its epic has one the
+ * blank option says so ("inherited 4") and the field is marked `data-inherited`; choosing a number
+ * overrides it, and leaving it blank writes nothing.
+ */
+function judgmentField(f: { key: JudgmentKey; label: string; hint: string }, own: string, inherited: number | undefined): string {
+  const blank = inherited !== undefined ? `inherited ${inherited}` : 'not set';
+  const options = ['', '1', '2', '3', '4', '5'];
+  const shown = optionsWith(options, own);
+  const opts = shown.map((v) => option(v, v === '' ? blank : v, own)).join('');
+  const mark = own === '' && inherited !== undefined ? ' data-inherited="true"' : '';
+  return `<div><label for="bf-${f.key}">${f.label}</label><select id="bf-${f.key}" title="${esc(f.hint)}"${mark}>${opts}</select></div>`;
+}
+
+export function renderBeadForm(fields: BeadFormFields, mode: BeadFormMode, knownLabels: readonly string[] = [], inherited: Partial<Record<JudgmentKey, number>> = {}): string {
   const offered = knownLabels.filter((l) => !fields.labels.includes(l));
   const suggestions = offered.length
     ? `<div class="label-suggest muted" aria-label="Existing labels">${offered.map((l) => `<button type="button" class="chip" data-add-label="${esc(l)}">${esc(l)}</button>`).join(' ')}</div>`
@@ -101,7 +122,10 @@ export function renderBeadForm(fields: BeadFormFields, mode: BeadFormMode, known
   <div><label for="bf-status">Status</label><select id="bf-status">${optionsWith(STATUSES, fields.status).map((s) => option(s, s, fields.status)).join('')}</select></div>
   <div><label for="bf-assignee">Assignee</label><input type="text" id="bf-assignee" value="${esc(fields.assignee)}" placeholder="Unassigned"></div>
 </div>
-<label for="bf-description">Description</label>
+${mode.kind === 'edit' ? `<div class="row" id="bf-judgment">
+  ${JUDGMENT_FIELDS.map((f) => judgmentField(f, fields[f.key], inherited[f.key])).join('\n  ')}
+</div>
+` : ''}<label for="bf-description">Description</label>
 <textarea id="bf-description">${esc(fields.description)}</textarea>
 <label for="bf-acceptanceCriteria">Acceptance criteria</label>
 <textarea id="bf-acceptanceCriteria">${esc(fields.acceptanceCriteria)}</textarea>
@@ -162,8 +186,17 @@ export const FORM_SCRIPT = `
     })).filter((d) => d.dependsOnId !== '');
   }
 
+  // The judgment row exists in edit mode only (a new bead is judged after it exists).
+  function judgment(elId) {
+    const el = document.getElementById(elId);
+    return el ? el.value : '';
+  }
+
   function gather() {
     return {
+      value: judgment('bf-value'),
+      flywheel: judgment('bf-flywheel'),
+      size: judgment('bf-size'),
       title: document.getElementById('bf-title').value.trim(),
       issueType: document.getElementById('bf-type').value,
       priority: Number(document.getElementById('bf-priority').value),

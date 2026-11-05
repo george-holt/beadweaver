@@ -120,6 +120,12 @@ class FakeBackend implements IssueActionsBackend {
       throw this.fail.error;
     }
   }
+  async setMetadata(id: string, key: string, value: string): Promise<void> {
+    this.calls.push(`setMetadata ${id} ${key} ${value}`);
+  }
+  async unsetMetadata(id: string, key: string): Promise<void> {
+    this.calls.push(`unsetMetadata ${id} ${key}`);
+  }
 }
 
 function make() {

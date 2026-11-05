@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { BeadFormFields, fieldsOf, planBeadSave } from '../../../views/beadFormModel';
+import { BeadFormFields, fieldsOf, inheritedOf, planBeadSave } from '../../../views/beadFormModel';
 
 function issue(overrides: Partial<Issue> = {}): Issue {
   return {
@@ -19,6 +19,9 @@ suite('beadFormModel', () => {
     test('reads every editable field, defaulting unset optionals to empty', () => {
       const fields = fieldsOf(issue());
       assert.deepStrictEqual(fields, {
+        value: '',
+        flywheel: '',
+        size: '',
         title: 'Title',
         issueType: 'task',
         priority: 1,
@@ -152,6 +155,60 @@ suite('beadFormModel', () => {
       const submitted: BeadFormFields = { ...withParent, parent: '' };
       const plan = planBeadSave(withParent, withParent, submitted);
       assert.deepStrictEqual(plan.writes, [{ field: 'parent', value: undefined }]);
+    });
+  });
+
+  suite('judgment fields: value, flywheel, size (bw-1wr.16)', () => {
+    const judged = issue({ metadata: { rank_value: '4', rank_flywheel: 2, rank_size: 'x' } });
+    const baseline = fieldsOf(judged);
+
+    test('fieldsOf reads the own values; an invalid stored value reads as none', () => {
+      assert.deepStrictEqual([baseline.value, baseline.flywheel, baseline.size], ['4', '2', '']);
+    });
+
+    test('a changed judgment is one write with the number; clearing it writes undefined', () => {
+      const plan = planBeadSave(baseline, baseline, { ...baseline, value: '5', flywheel: '' });
+      assert.deepStrictEqual(plan.writes, [
+        { field: 'value', value: 5 },
+        { field: 'flywheel', value: undefined },
+      ]);
+      assert.deepStrictEqual(plan.conflicts, []);
+    });
+
+    test('a judgment the store moved on since the form opened is a conflict, not a write; others still save', () => {
+      const fresh: BeadFormFields = { ...baseline, value: '1' };
+      const plan = planBeadSave(baseline, fresh, { ...baseline, value: '5', size: '3' });
+      assert.deepStrictEqual(plan.conflicts.map((c) => c.field), ['value']);
+      assert.deepStrictEqual(plan.writes, [{ field: 'size', value: 3 }]);
+    });
+
+    test('an untouched judgment is never written, even if the store moved on', () => {
+      const plan = planBeadSave(baseline, { ...baseline, size: '5' }, baseline);
+      assert.deepStrictEqual(plan.writes, []);
+      assert.deepStrictEqual(plan.conflicts, []);
+    });
+
+    test('values outside 1-5 are refused and not written', () => {
+      for (const bad of ['0', '6', '2.5', '-1', 'abc', '10']) {
+        const plan = planBeadSave(baseline, baseline, { ...baseline, value: bad });
+        assert.deepStrictEqual(plan.writes, [], bad);
+        assert.deepStrictEqual(plan.refused.map((r) => r.field), ['value'], bad);
+      }
+    });
+
+    test('a bead with no own judgment shows its epic\'s as inherited, and the form fields stay empty', () => {
+      const bead = issue({ parent: 'bw-epic', metadata: { rank_flywheel: '5' } });
+      const epic = issue({ id: 'bw-epic', issueType: 'epic', metadata: { rank_value: '4', rank_flywheel: '1', rank_size: '2' } });
+      assert.deepStrictEqual(inheritedOf(bead, epic), { value: 4, size: 2 });
+      assert.deepStrictEqual([fieldsOf(bead).value, fieldsOf(bead).flywheel, fieldsOf(bead).size], ['', '5', '']);
+      assert.deepStrictEqual(inheritedOf(bead, undefined), {});
+    });
+
+    test('saving without touching inherited judgments writes nothing', () => {
+      const bead = fieldsOf(issue({ parent: 'bw-epic' }));
+      const plan = planBeadSave(bead, bead, bead);
+      assert.deepStrictEqual(plan.writes, []);
+      assert.deepStrictEqual(plan.refused, []);
     });
   });
 });

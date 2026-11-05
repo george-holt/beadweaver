@@ -41,6 +41,8 @@ function recordingActionsBackend(overrides: Partial<IssueActionsBackend> = {}): 
     dependents: (overrides.dependents as IssueActionsBackend['dependents']) ?? (async () => []),
     delete: rec('delete') as IssueActionsBackend['delete'],
     updateText: rec('updateText') as IssueActionsBackend['updateText'],
+    setMetadata: rec('setMetadata') as IssueActionsBackend['setMetadata'],
+    unsetMetadata: rec('unsetMetadata') as IssueActionsBackend['unsetMetadata'],
   };
   return { backend, calls };
 }
@@ -259,6 +261,29 @@ suite('BeadPanel save/delete/create messages (bw-yzwf.11)', () => {
     const p = show('bw-s', b, new vscode.EventEmitter<void>().event, { backend: actionsBackend, refresh: () => {} });
     await sleep(60);
     await p.handleMessage({ type: 'save', id: 'bw-s', fields: { ...FIELDS, priority: 4 } });
+    assert.deepStrictEqual(calls, []);
+  });
+
+  test('save: a judgment is written as bead metadata, and the re-judgment is stamped (bw-1wr.16)', async () => {
+    const { backend: actionsBackend, calls } = recordingActionsBackend();
+    const b = backendOf(async (id) => issue(id, { title: 'Title bw-s' }));
+    const p = show('bw-s', b, new vscode.EventEmitter<void>().event, { backend: actionsBackend, refresh: () => {} });
+    await sleep(60);
+    await p.handleMessage({ type: 'save', id: 'bw-s', fields: { ...FIELDS, value: '4', size: '2' } });
+    assert.deepStrictEqual(calls.filter((c) => c[0] === 'setMetadata' && c[2] !== 'judged_at').map((c) => c.slice(1)), [['bw-s', 'rank_value', '4'], ['bw-s', 'rank_size', '2']]);
+    assert.ok(calls.some((c) => c[0] === 'setMetadata' && c[2] === 'judged_at'), 'judged_at stamped');
+  });
+
+  test('save: untouched inherited judgments write nothing, and an out-of-range one is refused (bw-1wr.16)', async () => {
+    const { backend: actionsBackend, calls } = recordingActionsBackend();
+    const epic = issue('bw-ep', { issueType: 'epic', metadata: { rank_value: '5' } });
+    const b = backendOf(async (id) => (id === 'bw-ep' ? epic : issue(id, { title: 'Title bw-s', parent: 'bw-ep' })));
+    const p = show('bw-s', b, new vscode.EventEmitter<void>().event, { backend: actionsBackend, refresh: () => {} });
+    await sleep(60);
+    assert.ok(p.panel.webview.html.includes('inherited 5'), 'the epic\'s value is shown as inherited');
+    await p.handleMessage({ type: 'save', id: 'bw-s', fields: { ...FIELDS, parent: 'bw-ep', value: '' } });
+    assert.deepStrictEqual(calls, []);
+    await p.handleMessage({ type: 'save', id: 'bw-s', fields: { ...FIELDS, parent: 'bw-ep', value: '9' } });
     assert.deepStrictEqual(calls, []);
   });
 

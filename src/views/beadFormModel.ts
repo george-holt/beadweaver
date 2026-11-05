@@ -9,9 +9,13 @@
  */
 
 import { Dependency, Issue } from '../backend/types';
-import { userLabels } from '../dispatch/conventions';
+import { JUDGMENT_KEYS, JudgmentKey, judgmentNumber, readJudgment, userLabels } from '../dispatch/conventions';
 
 export interface BeadFormFields {
+  /** The bead's OWN judgment (bw-1wr.16): '1'-'5', or '' for none. An epic's value shown as inherited is never in here. */
+  value: string;
+  flywheel: string;
+  size: string;
   title: string;
   issueType: string;
   priority: number;
@@ -30,7 +34,11 @@ export interface BeadFormFields {
 
 /** The form's baseline, read straight off an `Issue` (bw-yzwf.11 AC1/AC2). */
 export function fieldsOf(issue: Issue): BeadFormFields {
+  const own = readJudgment(issue);
   return {
+    value: own.value.source === 'own' ? String(own.value.value) : '',
+    flywheel: own.flywheel.source === 'own' ? String(own.flywheel.value) : '',
+    size: own.size.source === 'own' ? String(own.size.value) : '',
     title: issue.title,
     issueType: issue.issueType,
     priority: issue.priority,
@@ -46,9 +54,29 @@ export function fieldsOf(issue: Issue): BeadFormFields {
   };
 }
 
-type SingleValueField = 'title' | 'issueType' | 'priority' | 'status' | 'assignee' | 'description' | 'acceptanceCriteria' | 'design' | 'notes' | 'parent';
+/**
+ * What the form shows as inherited (bw-1wr.16): per judgment key, the epic's value when the bead has
+ * none of its own. Display only: never part of `BeadFormFields`, so saving without touching a field
+ * can never write the epic's value onto the bead.
+ */
+export function inheritedOf(issue: Issue, epic: Issue | undefined): Partial<Record<JudgmentKey, number>> {
+  const read = readJudgment(issue, epic);
+  const out: Partial<Record<JudgmentKey, number>> = {};
+  for (const k of JUDGMENT_KEYS) {
+    const r = read[k];
+    if (r.source === 'inherited') {
+      out[k] = r.value;
+    }
+  }
+  return out;
+}
+
+type SingleValueField = 'value' | 'flywheel' | 'size' | 'title' | 'issueType' | 'priority' | 'status' | 'assignee' | 'description' | 'acceptanceCriteria' | 'design' | 'notes' | 'parent';
 
 const SINGLE_VALUE_FIELDS: readonly SingleValueField[] = [
+  'value',
+  'flywheel',
+  'size',
   'title',
   'issueType',
   'priority',
@@ -64,6 +92,8 @@ const SINGLE_VALUE_FIELDS: readonly SingleValueField[] = [
 export type PlannedWrite =
   | { field: 'title' | 'issueType' | 'status' | 'description' | 'acceptanceCriteria' | 'design' | 'notes'; value: string }
   | { field: 'priority'; value: number }
+  /** undefined clears the bead's own judgment, so it reads as its epic's again. */
+  | { field: JudgmentKey; value: number | undefined }
   | { field: 'assignee' | 'parent'; value: string | undefined }
   | { field: 'labels'; value: string[] }
   | { field: 'dependencies'; add: Dependency[]; remove: { dependsOnId: string }[] };
@@ -77,7 +107,11 @@ export interface SaveConflict {
 export interface BeadSavePlan {
   writes: PlannedWrite[];
   conflicts: SaveConflict[];
+  /** Touched fields whose submitted value is not allowed (a judgment outside 1-5); never written (bw-1wr.16). */
+  refused: SaveConflict[];
 }
+
+const isJudgmentField = (field: SingleValueField): field is JudgmentKey => (JUDGMENT_KEYS as readonly string[]).includes(field);
 
 const isUndefinable = (field: SingleValueField): field is 'assignee' | 'parent' => field === 'assignee' || field === 'parent';
 
@@ -99,11 +133,26 @@ function dependencyKey(d: { dependsOnId: string; type: string }): string {
 export function planBeadSave(baseline: BeadFormFields, fresh: BeadFormFields, submitted: BeadFormFields): BeadSavePlan {
   const writes: PlannedWrite[] = [];
   const conflicts: SaveConflict[] = [];
+  const refused: SaveConflict[] = [];
 
   for (const field of SINGLE_VALUE_FIELDS) {
     const baseValue = baseline[field];
     const submittedValue = submitted[field];
     if (submittedValue === baseValue) {
+      continue;
+    }
+    if (isJudgmentField(field)) {
+      const raw = String(submittedValue ?? '').trim();
+      const n = judgmentNumber(raw);
+      if (raw !== '' && n === undefined) {
+        refused.push({ field, message: `${field} must be a whole number from 1 to 5; not saved` });
+        continue;
+      }
+      if (fresh[field] !== baseValue) {
+        conflicts.push({ field, message: `${field} changed since the form was opened; not saved` });
+        continue;
+      }
+      writes.push({ field, value: n });
       continue;
     }
     if (fresh[field] !== baseValue) {
@@ -135,5 +184,5 @@ export function planBeadSave(baseline: BeadFormFields, fresh: BeadFormFields, su
     writes.push({ field: 'dependencies', add, remove });
   }
 
-  return { writes, conflicts };
+  return { writes, conflicts, refused };
 }
