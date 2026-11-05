@@ -19,6 +19,8 @@ import { HOT_WINDOW_DAYS, hotspots } from './dispatch/hotspots';
 import { ActionLatency, jsonlSink, LatencySink } from './metrics/actionLatency';
 import { buildIdentity, recordActivation } from './metrics/deployLog';
 import { FormLatency } from './metrics/formLatency';
+import { CatalogueLatency, setCatalogueLatency, timedCommand } from './metrics/catalogueLatency';
+import { ACTION_CATALOGUE } from './views/actionCatalogue';
 import { modelReader, setStateLatency, StateLatency, StateViewRegistration, stateDigestFor } from './metrics/stateLatency';
 import { LatencyTreeProvider, TreeExpansion } from './metrics/treeLatency';
 import { activeBeadsStateView, epicsStateView, panelStateViews, treeModelReader, treeRowDigest } from './views/stateViews';
@@ -288,6 +290,9 @@ export interface BeadweaverApi {
   actionLatency: { recorder: ActionLatency; forms: FormLatency; setSink(sink: LatencySink): void };
 }
 
+/** `vscode.commands.registerCommand`, timed when the command has a latency definition (bw-pjwd.8, metrics/catalogueLatency.ts). */
+const registerTimed = (command: string, fn: (...args: any[]) => unknown): vscode.Disposable => vscode.commands.registerCommand(command, timedCommand(command, fn));
+
 export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // Opt-in wall-clock trace (bw-dkuz): off unless the env var or setting names an output file.
   configureTrace(process.env.BEADWEAVER_TRACE || vscode.workspace.getConfiguration('beadweaver').get<string>('trace.path') || undefined);
@@ -415,6 +420,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   let stateViewRegs: () => readonly StateViewRegistration[] = () => [];
   const stateLatency = new StateLatency(actionLatency, () => stateViewRegs());
   setStateLatency(stateLatency);
+  // Every other catalogue verb (bw-pjwd.8): timed generically by the command registrations; the pending-action registry is wired below.
+  let catalogueLatency: CatalogueLatency | undefined;
   setPaintListener((e) => {
     formLatency.onPaint(e.panel, e.digest);
     stateLatency.onPaint(e.panel, e.digest);
@@ -423,6 +430,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   context.subscriptions.push({
     dispose: () => {
       setStateLatency(undefined);
+      setCatalogueLatency(undefined);
       setPaintListener(undefined);
       setResponsiveListener(undefined);
     },
@@ -621,7 +629,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   };
   context.subscriptions.push(
     // bw-rdcs.18: a failed session's saved output, from its Needs You row (the row carries the path); nothing is guessed from the id.
-    vscode.commands.registerCommand('beadweaver.viewSessionLog', async (node?: { id?: string; sessionLog?: string }) => {
+    registerTimed('beadweaver.viewSessionLog', async (node?: { id?: string; sessionLog?: string }) => {
       // bw-cmmw: a graph bead or an All Issues row carries only the id; the model item records the same path.
       const log = node?.sessionLog ?? store.model?.items.find((i) => i.id === node?.id)?.sessionLog;
       if (!log || !fs.existsSync(log)) {
@@ -631,7 +639,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(log)), { preview: true });
     }),
     // bw-fgum: a failed verify's full-output log, from its Needs You row (the row carries the path).
-    vscode.commands.registerCommand('beadweaver.viewVerifyLog', async (node?: { id?: string; verifyLog?: string }) => {
+    registerTimed('beadweaver.viewVerifyLog', async (node?: { id?: string; verifyLog?: string }) => {
       const log = node?.verifyLog ?? store.model?.items.find((i) => i.id === node?.id)?.verifyLog;
       if (!log || !fs.existsSync(log)) {
         void vscode.window.showInformationMessage(`No saved verify output${node?.id ? ` for ${node.id}` : ''}${log ? ` (${log} is gone)` : ''}.`);
@@ -650,7 +658,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         gone: (message) => void vscode.window.showInformationMessage(message),
       }),
     ),
-    vscode.commands.registerCommand('beadweaver.denyAsk', withAsk((ask) => asker.deny(ask))),
+    registerTimed('beadweaver.denyAsk', withAsk((ask) => asker.deny(ask))),
   );
   const INSTALL_COMMANDS = 'beadweaver.installCommands';
   const INSTALL_LABEL = 'Install Commands';
@@ -915,7 +923,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   });
   stallMonitor.start();
   context.subscriptions.push(
-    vscode.commands.registerCommand('beadweaver.dismissRunawayBead', (arg?: Parameters<typeof idOf>[0]) => {
+    registerTimed('beadweaver.dismissRunawayBead', (arg?: Parameters<typeof idOf>[0]) => {
       const id = idOf(arg);
       if (id) {
         stallMonitor.dismiss(id);
@@ -1010,7 +1018,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // Pending actions (bw-tjvp): the shared host-side registry behind "Slinging…"/"Merging…"/"Verifying…" on
   // every tree and webview; resolved against the model's own state on every refresh (AC4) -- never a timer.
   const pendingActions = new PendingActions();
+  catalogueLatency = new CatalogueLatency(actionLatency, (id) => pendingActions.get(id)?.action, undefined, new Set(ACTION_CATALOGUE.filter((e) => !e.withId).map((e) => e.command)));
+  setCatalogueLatency(catalogueLatency);
   context.subscriptions.push(store.onDidChange(() => pendingActions.resolveAgainst((id) => store.model?.items.find((i) => i.id === id)?.state)));
+  // Merge and Verify now have a completed mark: the model refresh that resolves their pending mark (bw-pjwd.8).
+  context.subscriptions.push(store.onDidChange(() => catalogueLatency?.snapshot()));
   // The next snapshot is what confirms or contradicts what a view showed of a state action (bw-pjwd.5); an unreadable one says nothing.
   context.subscriptions.push(store.onDidChange(() => (store.model ? stateLatency.snapshot(modelReader(store.model.items)) : undefined)));
   // Connect's enablement (webview menus, bw-mzcx): the ids whose session is already shown, as a global context key.
@@ -1702,14 +1714,14 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   catchUpTimer.start();
   context.subscriptions.push(
     { dispose: () => catchUpTimer.dispose() },
-    vscode.commands.registerCommand('beadweaver.syncWithOrigin', async () => {
+    registerTimed('beadweaver.syncWithOrigin', async () => {
       const c = await runCatchUp();
       const text = c ? describeCatchUp(c) : 'Nothing to do: no workspace folder.';
       void (c && (c.kind === 'refused' || c.kind === 'conflict' || c.kind === 'unreachable') ? vscode.window.showWarningMessage(text) : vscode.window.showInformationMessage(text));
       await refreshLocalMain();
     }),
     // Update main (bw-mjzh.8, design 4.6): fast-forwards the human's main to the integration ref; refused with the dirty paths.
-    vscode.commands.registerCommand('beadweaver.updateMain', async () => {
+    registerTimed('beadweaver.updateMain', async () => {
       const root = beadsFolder()?.uri.fsPath;
       if (!root) {
         void vscode.window.showInformationMessage('Nothing to do: no workspace folder.');
@@ -1727,7 +1739,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     warn: (m) => void vscode.window.showWarningMessage(m),
     refresh: () => source.requestRefresh(),
   });
-  context.subscriptions.push(vscode.commands.registerCommand('beadweaver.retryCleanup', (arg?: Parameters<typeof idOf>[0]) => retryCleanup(idOf(arg))));
+  context.subscriptions.push(registerTimed('beadweaver.retryCleanup', (arg?: Parameters<typeof idOf>[0]) => retryCleanup(idOf(arg))));
   // bw-mjzh.5 (R9): the two verbs on a Needs You row whose cleanup ended terminal.
   const deleteOriginAnyway = retryCleanupHandler({
     retryCleanup: async (id) => {
@@ -1749,8 +1761,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     refresh: () => source.requestRefresh(),
   });
   context.subscriptions.push(
-    vscode.commands.registerCommand('beadweaver.deleteOriginBranchAnyway', (arg?: Parameters<typeof idOf>[0]) => deleteOriginAnyway(idOf(arg))),
-    vscode.commands.registerCommand('beadweaver.forgetCleanup', (arg?: Parameters<typeof idOf>[0]) => forgetCleanup(idOf(arg))),
+    registerTimed('beadweaver.deleteOriginBranchAnyway', (arg?: Parameters<typeof idOf>[0]) => deleteOriginAnyway(idOf(arg))),
+    registerTimed('beadweaver.forgetCleanup', (arg?: Parameters<typeof idOf>[0]) => forgetCleanup(idOf(arg))),
   );
   // Revert… (bw-jktu): a human reverts a merged bead and sends it back to its agent, in one action.
   const revertBead = revertBeadHandler({
@@ -1774,7 +1786,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     warn: (m) => void vscode.window.showWarningMessage(m),
     refresh: () => source.requestRefresh(),
   });
-  context.subscriptions.push(vscode.commands.registerCommand('beadweaver.revertBead', (arg?: Parameters<typeof idOf>[0]) => revertBead(idOf(arg))));
+  context.subscriptions.push(registerTimed('beadweaver.revertBead', (arg?: Parameters<typeof idOf>[0]) => revertBead(idOf(arg))));
   // Validations (bw-djaj): the project file's declared table (the older gateCommands / intervalCommands / shadowTiers
   // keys read as aliases into it). The cooldown, cron and condition triggers tick here once a minute against main's tip
   // in a clean checkout; each failing test files or updates a red-main bead (bw-ebra's filing, bisect and revert
@@ -2178,11 +2190,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }),
     vscode.commands.registerCommand('beadweaver.refreshIssues', () => void source.refresh()),
     // The wait queue's capacity ask (bw-yjdk.4): answered from the Needs You row.
-    vscode.commands.registerCommand('beadweaver.capacityAskContinue', () => answerCapacityAsk('continue')),
-    vscode.commands.registerCommand('beadweaver.capacityAskContinueOne', () => answerCapacityAsk('continue-one')),
-    vscode.commands.registerCommand('beadweaver.capacityAskHold', () => answerCapacityAsk('hold')),
+    registerTimed('beadweaver.capacityAskContinue', () => answerCapacityAsk('continue')),
+    registerTimed('beadweaver.capacityAskContinueOne', () => answerCapacityAsk('continue-one')),
+    registerTimed('beadweaver.capacityAskHold', () => answerCapacityAsk('hold')),
     // The guard-friction row's verbs (bw-vzgs.8).
-    vscode.commands.registerCommand('beadweaver.showGuardFrictionReport', async () => {
+    registerTimed('beadweaver.showGuardFrictionReport', async () => {
       const run = readLastRun(beadweaverHome());
       if (!run) {
         void vscode.window.showInformationMessage('No guard-friction check has run yet.');
@@ -2190,7 +2202,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       }
       await vscode.window.showTextDocument(vscode.Uri.file(run.report), { preview: false });
     }),
-    vscode.commands.registerCommand('beadweaver.fileGuardFrictionBeads', async () => {
+    registerTimed('beadweaver.fileGuardFrictionBeads', async () => {
       const deps = guardFrictionDeps();
       if (!deps) {
         return;

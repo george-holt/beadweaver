@@ -27,6 +27,7 @@ import { pickBead } from './showBeadPicker';
 import { CandidateKind, commandCandidates, pickItem, showBeadPickItems } from './dispatchTreeModel';
 import { SHOW_SESSION_ACTION } from './needsYouModel';
 import type { FormLatency } from '../metrics/formLatency';
+import { reportCommandFailure, timedCommand } from '../metrics/catalogueLatency';
 import type { StateAction, StateLatency, StateSample } from '../metrics/stateLatency';
 import { DecisionPanel } from './decisionPanel';
 
@@ -293,12 +294,14 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     try {
       result = await act();
       if (!result.ok) {
+        reportCommandFailure(id, result.message ?? 'failed');
         void vscode.window.showWarningMessage(`${what} ${id}: ${result.message}`);
       }
     } catch (err) {
       // VS Code cuts a long toast off with no way to read the rest (bw-rdcs.14): keep it short, open the whole message on request.
       const failure = describeFailure(what, id, (err as Error).message);
       errorMessage = failure.toast;
+      reportCommandFailure(id, failure.toast);
       const items = failure.hasMore ? ['Show full message'] : [];
       void vscode.window.showErrorMessage(failure.toast, ...items).then((picked) => (picked ? deps.showReview(failure.full) : undefined));
     } finally {
@@ -340,7 +343,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     return { ok: true, queued: 'queued' in r && r.queued === true };
   };
 
-  const reg = (id: string, fn: (...args: any[]) => unknown) => vscode.commands.registerCommand(`beadweaver.${id}`, fn);
+  const reg = (id: string, fn: (...args: any[]) => unknown) => vscode.commands.registerCommand(`beadweaver.${id}`, timedCommand(`beadweaver.${id}`, fn));
   return [
     reg('startNext', async () => {
       // The same read `actions.slingNext` itself makes, just so this layer knows which id to guard and report against.
@@ -614,6 +617,10 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     reg('viewDecisionBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'viewDecision', 'View the decision for which bead?');
       if (id) {
+        // Timed like Merge… (bw-pjwd.8): the same decision form, opened from a failed bead's row.
+        if (!DecisionPanel.of(id)) {
+          deps.latency?.begin('beadweaver.viewDecisionBead', 'decision', 'decision', id);
+        }
         deps.openDecision(id);
       }
     }),

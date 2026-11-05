@@ -102,8 +102,29 @@ visibility: `src/views/stateViews.ts`; wiring: `activate` in `extension.ts`.
 - **failed**: the write's error was shown (`run` shows it, then ends the sample). **reverted**: the write came back ok,
   a view had shown the new or pending state, and the next snapshot does not hold the result. A slow read that began
   before the write could land as that snapshot and revert wrongly; none has been seen, and the cost is one sample.
-- Not covered here: the other actions (bw-pjwd.8); a webview with no `bwResponsive` report, so these samples carry no
-  responsive mark.
+- Not covered here: a webview with no `bwResponsive` report, so these samples carry no responsive mark.
+
+## Every verb (bw-pjwd.8)
+
+Every `ACTION_CATALOGUE` command (src/views/actionCatalogue.ts) is in `LATENCY_DEFINITIONS` or on `LATENCY_EXEMPT`
+with a reason (src/metrics/catalogueLatency.ts); the `catalogue latency parity` test fails on a catalogue entry with
+neither, so a new verb cannot go unmeasured. A definition carries the budget class (`local form`, `bd write`, or
+`external`: opens an editor or terminal, arrival = the editor or terminal opened, no budget until measured), the views
+expected to show the result, and whether it has a completed mark. The verbs of bw-pjwd.4 and .5 (`timedBy`) keep their
+own recorders and are not sampled twice.
+
+- **Generic timing** for the rest, applied where each command is registered (`timedCommand`): the clock starts when the
+  command is invoked with its bead (a palette pick's wait is the human's, so a verb that needs an id and got none is not
+  timed), and the `command` view arrives when the handler returns. For `bd write` and `local form` that arrival is a
+  `proxy` (the write came back; no view's paint is observed); for `external` it is the real arrival. A failure the handler
+  showed (`run`) or a throw ends the sample `failed`.
+- **Completed marks**: Merge (Merged) and Verify now (its result) are held open until the bead's pending mark resolves,
+  which the model refresh does once it shows the result (`PENDING_FROM_STATES`); a Verify now that refused leaves no pending
+  mark and completes at once.
+- **Exempt**: Copy bead/session id and Toggle ranking mode (no view changes, no wait), Sync with origin and Update main
+  (their duration is git's and the network's, with their own output).
+- Not yet: per-view arrival for the generic `bd write` verbs (they would need the state digests of bw-pjwd.5 per verb);
+  until then their views are listed in the definition, not waited on.
 
 ## Outcomes
 
