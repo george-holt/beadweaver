@@ -18,6 +18,35 @@ export const CENTRE_VIEWS: ReadonlyArray<{ id: Centre; label: string }> = [
 
 const CENTRE_IDS: ReadonlySet<string> = new Set(CENTRE_VIEWS.map((v) => v.id));
 
+/** The Dispatch panel's one tab bar (bw-rdad): Now, then the five former centre views. The old `dispatch` tab is gone. */
+export type DispatchTab = 'now' | Centre;
+
+export const DISPATCH_TAB_LIST: ReadonlyArray<{ id: DispatchTab; label: string }> = [{ id: 'now', label: 'Now' }, ...CENTRE_VIEWS];
+
+/**
+ * A saved tab read back. The pre-bw-rdad `dispatch` tab (with the centre it showed, `savedCentre`) restores to that
+ * centre's own tab; `now` and the new tabs restore as they are; anything else is `fallback`.
+ */
+export function restoreTab(saved: unknown, savedCentre: unknown, fallback: DispatchTab = 'now'): DispatchTab {
+  if (saved === 'dispatch') {
+    return restoreCentre(savedCentre);
+  }
+  return saved === 'now' || (typeof saved === 'string' && CENTRE_IDS.has(saved)) ? (saved as DispatchTab) : fallback;
+}
+
+/** The tab one arrow key from `current` in the tablist (WAI-ARIA tabs pattern): Left/Right wrap, Home/End jump; undefined for any other key. */
+export function tabAfterKey(current: DispatchTab, key: string): DispatchTab | undefined {
+  const ids = DISPATCH_TAB_LIST.map((t) => t.id);
+  const at = ids.indexOf(current);
+  if (key === 'ArrowRight') {
+    return ids[(at + 1) % ids.length];
+  }
+  if (key === 'ArrowLeft') {
+    return ids[(at - 1 + ids.length) % ids.length];
+  }
+  return key === 'Home' ? ids[0] : key === 'End' ? ids[ids.length - 1] : undefined;
+}
+
 /** The centre to render with: a saved, still-valid choice; otherwise Graph (an unknown or missing value falls back to it). */
 export function restoreCentre(saved: unknown): Centre {
   return typeof saved === 'string' && CENTRE_IDS.has(saved) ? (saved as Centre) : 'graph';

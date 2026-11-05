@@ -729,8 +729,19 @@ by the minute and the hour: what is running, what just finished, and what that u
 the Dispatch panel on the bead graph shows the whole universe instead, so finding that meant hunting
 through it, and neither the panel nor the sidebar showed what landed in the last few hours at all.
 The Now tab (`webview/dispatch/now.tsx`) is the panel's default tab (`index.tsx`'s own `tab` state
-starts `'now'`); the Dispatch tab (the bead graph and the other four centre views, §9) is one
-click away, unchanged otherwise. There is no Epic map tab (removed, bw-fxgb).
+starts `'now'`); the five centre views (the bead graph and the other four, §9) are one click away,
+each its own tab in the same bar. There is no Epic map tab (removed, bw-fxgb).
+
+**One tab bar (bw-rdad).** The panel has one `role="tablist"`: **Now | Graph | Dependencies | Focus |
+Matrix | Beads** (`DISPATCH_TAB_LIST` in `src/views/centreView.ts`, which the page renders from). The former
+Dispatch tab and the second Graph/Dependencies/… toggle (including the one in the Graph's frozen header) are
+gone; `DispatchTab` is `'now' | Centre`, and the page keeps one `tab` state. The epic column shows on the five
+centre tabs and not on Now. Arrow keys follow the WAI-ARIA tabs pattern (`tabAfterKey`: Left/Right wrap,
+Home/End jump, automatic activation, roving tabindex). Every path that used to switch to Dispatch and then pick
+a centre now sets that centre's tab directly: Peek and Show in graph (Graph), the `showGraph`/`peek`/
+`spotlight`/`reveal` nudges (Graph), `showCentre` (its centre), Enter on a selection (Focus). A state saved
+before this change (`tab: 'dispatch'` plus the centre it showed) restores to that centre's tab, `'now'` to Now,
+anything else to the default (`restoreTab`, via `restoreDispatchState`).
 
 **Three columns, built from the model, not re-derived in the page** (`src/views/nowModel.ts`'s
 `buildNowView`, host-only -- see below):

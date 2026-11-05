@@ -32,5 +32,11 @@ export function probeView(doc: Document, nonce: number, stale: boolean): ViewPro
     focus: focused ? { id: focused.id, dataId: dataId ?? '' } : null,
     centre,
     stale,
+    tabs: {
+      labels: Array.from(doc.querySelectorAll('[role="tab"]')).map((t) => t.textContent?.trim() ?? ''),
+      selected: doc.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim() ?? null,
+      tablists: doc.querySelectorAll('[role="tablist"]').length,
+      toggles: doc.querySelectorAll('.views, [aria-label="Centre view"]').length,
+    },
   };
 }

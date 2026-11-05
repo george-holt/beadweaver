@@ -502,6 +502,8 @@ export interface ViewProbe {
   /** The centre of the visible area of the scrolling viewport, in its content's coordinates. */
   centre: { x: number; y: number } | null;
   stale: boolean;
+  /** The page's one tab bar (bw-rdad): every `[role=tab]` label in order, the selected one, and how many tablists and `.views` toggles the page draws. */
+  tabs: { labels: string[]; selected: string | null; tablists: number; toggles: number };
 }
 
 /**

@@ -5,16 +5,17 @@
  * which a reload closes); a saved copy is untrusted, so it is checked part by part, and a bead or epic that
  * no longer exists is dropped silently rather than shown as a stale selection.
  */
+import { DISPATCH_TAB_LIST, type DispatchTab, restoreTab } from './centreView';
 import type { SortKey } from './planningPanelModel';
 
 /** The workspaceState keys the two panels' state is stored under. */
 export const DISPATCH_STATE_KEY = 'beadweaver.dispatch.viewState';
 export const PLANNING_STATE_KEY = 'beadweaver.planning.viewState';
 
-export type DispatchTab = 'now' | 'dispatch';
+export type { DispatchTab };
 export type PlanningTab = 'progress' | 'goalback' | 'board' | 'lanes';
 
-const DISPATCH_TABS: readonly string[] = ['now', 'dispatch'];
+const DISPATCH_TABS: readonly string[] = DISPATCH_TAB_LIST.map((t) => t.id);
 const PLANNING_TABS: readonly string[] = ['progress', 'goalback', 'board', 'lanes'];
 const SORT_KEYS: readonly string[] = ['priority', 'percentDone', 'lastActivity'];
 
@@ -48,7 +49,8 @@ export const isPlanningTab = (v: unknown): v is PlanningTab => typeof v === 'str
 export function restoreDispatchState(raw: unknown, known: { beadIds: readonly string[]; epicIds: readonly string[] }): DispatchPanelState {
   const o = record(raw);
   const state: DispatchPanelState = {
-    tab: oneOf(o.tab, DISPATCH_TABS, DEFAULT_DISPATCH_STATE.tab),
+    // A pre-bw-rdad save is tab 'dispatch' plus the centre it showed.
+    tab: restoreTab(o.tab, o.centre, DEFAULT_DISPATCH_STATE.tab),
   };
   const selectedBeadId = knownId(o.selectedBeadId, known.beadIds);
   const focusEpicId = knownId(o.focusEpicId, known.epicIds);

@@ -5,13 +5,25 @@ suite('panel state restore across a reload (bw-1wr.12)', () => {
   const known = { beadIds: ['bw-a', 'bw-b', 'bw-e'], epicIds: ['bw-e'] };
 
   test('a saved Dispatch state whose bead and epic still exist comes back whole', () => {
-    const saved = { selectedBeadId: 'bw-a', focusEpicId: 'bw-e', tab: 'dispatch' };
+    const saved = { selectedBeadId: 'bw-a', focusEpicId: 'bw-e', tab: 'dependencies' };
     assert.deepStrictEqual(restoreDispatchState(saved, known), saved);
   });
 
+  test('bw-rdad AC3: saved tab \'dispatch\' + a centre restores to that centre\'s tab; \'now\' to Now; anything else to the default', () => {
+    for (const centre of ['graph', 'dependencies', 'focus', 'matrix', 'list']) {
+      assert.strictEqual(restoreDispatchState({ tab: 'dispatch', centre }, known).tab, centre);
+    }
+    assert.strictEqual(restoreDispatchState({ tab: 'dispatch' }, known).tab, 'graph', 'no saved centre: Graph');
+    assert.strictEqual(restoreDispatchState({ tab: 'dispatch', centre: 'bogus' }, known).tab, 'graph');
+    assert.strictEqual(restoreDispatchState({ tab: 'now' }, known).tab, 'now');
+    for (const tab of ['map', 'bogus', 7, undefined, null]) {
+      assert.strictEqual(restoreDispatchState({ tab }, known).tab, 'now', String(tab));
+    }
+  });
+
   test('a selected bead or focused epic that no longer exists is dropped silently; the rest survives', () => {
-    const restored = restoreDispatchState({ selectedBeadId: 'bw-gone', focusEpicId: 'bw-gone-epic', tab: 'dispatch' }, known);
-    assert.deepStrictEqual(restored, { tab: 'dispatch' });
+    const restored = restoreDispatchState({ selectedBeadId: 'bw-gone', focusEpicId: 'bw-gone-epic', tab: 'matrix' }, known);
+    assert.deepStrictEqual(restored, { tab: 'matrix' });
   });
 
   test('a focused id that is a bead but not an epic is dropped', () => {

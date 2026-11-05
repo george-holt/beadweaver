@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
-import { CENTRE_VIEWS, Centre, opensFocusOnEnter, restoreCentre } from '../../../views/centreView';
+import { CENTRE_VIEWS, Centre, DISPATCH_TAB_LIST, opensFocusOnEnter, restoreCentre, restoreTab, tabAfterKey } from '../../../views/centreView';
 
 suite('centre views: the toggle, its saved choice, and the shared-selection Enter (bw-uczr.3)', () => {
   test('the toggle lists all five, in order: Graph, Dependencies, Focus, Matrix, Beads', () => {
@@ -15,9 +15,44 @@ suite('centre views: the toggle, its saved choice, and the shared-selection Ente
     );
   });
 
-  test('the page renders the toggle from CENTRE_VIEWS, so the rendered list and the model can never disagree', () => {
+  test('bw-rdad AC1: the one tab bar lists Now then the five, built from DISPATCH_TAB_LIST; no second toggle remains', () => {
+    assert.deepStrictEqual(
+      DISPATCH_TAB_LIST.map((t) => t.label),
+      ['Now', 'Graph', 'Dependencies', 'Focus', 'Matrix', 'Beads'],
+    );
+    const dir = path.resolve(__dirname, '..', '..', '..', '..', 'webview', 'dispatch');
+    const tsx = fs.readFileSync(path.join(dir, 'index.tsx'), 'utf8');
+    assert.match(tsx, /DISPATCH_TAB_LIST\.map\(/, 'the tabs are built from the list, not hand-rolled');
+    assert.match(tsx, /role="tab"[^>]*aria-selected/, 'each tab carries role=tab and aria-selected');
+    assert.doesNotMatch(tsx, /aria-label="Centre view"|class="views"|\{views\}/, 'no second view toggle in the page');
+    assert.doesNotMatch(fs.readFileSync(path.join(dir, 'graph.tsx'), 'utf8'), /\{lead\}/, 'nor in the Graph\'s frozen header');
+  });
+
+  test('bw-rdad AC4: every path that used setTab(\'dispatch\') + choose(X) lands on tab X directly', () => {
     const tsx = fs.readFileSync(path.resolve(__dirname, '..', '..', '..', '..', 'webview', 'dispatch', 'index.tsx'), 'utf8');
-    assert.match(tsx, /CENTRE_VIEWS\.map\(/, 'the toggle is built from CENTRE_VIEWS, not a hand-rolled list of buttons');
+    assert.doesNotMatch(tsx, /setTab\('dispatch'\)/, 'the Dispatch tab is gone');
+    assert.match(tsx, /m\.type === 'showCentre'\) \{\s*setTab\(m\.centre\)/, 'showCentre goes to that centre\'s tab');
+    assert.match(tsx, /m\.type === 'reveal'\) \{\s*setTab\('graph'\)|setTab\('graph'\);\s*if \(m\.type === 'reveal'\)/, 'showGraph, peek, spotlight and reveal go to Graph');
+    assert.match(tsx, /setTab\('graph'\);\s*setPeekRequest/, 'Peek from Now goes to Graph');
+    assert.match(tsx, /opensFocusOnEnter\([^)]*\)\) \{\s*e\.preventDefault\(\);\s*choose\('focus'\)/, 'Enter opens the Focus tab');
+  });
+
+  test('bw-rdad AC5: arrow keys move between tabs (WAI-ARIA tabs): Left/Right wrap, Home/End jump, other keys ignored', () => {
+    assert.strictEqual(tabAfterKey('now', 'ArrowRight'), 'graph');
+    assert.strictEqual(tabAfterKey('list', 'ArrowRight'), 'now');
+    assert.strictEqual(tabAfterKey('now', 'ArrowLeft'), 'list');
+    assert.strictEqual(tabAfterKey('matrix', 'ArrowLeft'), 'focus');
+    assert.strictEqual(tabAfterKey('focus', 'Home'), 'now');
+    assert.strictEqual(tabAfterKey('focus', 'End'), 'list');
+    assert.strictEqual(tabAfterKey('focus', 'Enter'), undefined);
+  });
+
+  test('bw-rdad: restoreTab maps the old \'dispatch\' tab to its centre', () => {
+    assert.strictEqual(restoreTab('dispatch', 'matrix'), 'matrix');
+    assert.strictEqual(restoreTab('dispatch', undefined), 'graph');
+    assert.strictEqual(restoreTab('now', 'matrix'), 'now');
+    assert.strictEqual(restoreTab('focus', undefined), 'focus');
+    assert.strictEqual(restoreTab('map', undefined), 'now');
   });
 
   test('a saved choice is restored', () => {

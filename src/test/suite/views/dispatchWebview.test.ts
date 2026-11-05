@@ -389,8 +389,9 @@ suite('the Dispatch page: layout pass (bw-reme.1)', () => {
 
   test('bw-reme.1: Graph comes before Beads in the centre toggle, and the centre defaults to graph (grown to five views, bw-uczr.3)', () => {
     const idx = src('index.tsx');
-    assert.match(idx, /CENTRE_VIEWS\.map\(/, 'the toggle is built from CENTRE_VIEWS');
-    assert.match(idx, /restoreCentre\(/, 'the initial choice is restored through the pure, unit-tested rule (src/views/centreView.ts)');
+    // bw-rdad: the toggle is now the top tab bar, built from DISPATCH_TAB_LIST (Now + CENTRE_VIEWS); the saved choice is restored on the host through restoreTab.
+    assert.match(idx, /DISPATCH_TAB_LIST\.map\(/, 'the tabs are built from DISPATCH_TAB_LIST');
+    assert.match(idx, /useState<DispatchTab>\('now'\)/);
   });
 
   test('bw-reme.1: Go to bead is an icon button with the search codicon and "Go to bead" as its name and title (no shortcut, bw-hkwm)', () => {

@@ -1,4 +1,3 @@
-import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { contextProps } from '../../src/views/beadContext';
 import type { Camera, GraphDirection, Lane, LaneCard, LanesView, PlacedTile } from '../../src/views/dispatchGraphModel';
@@ -911,7 +910,6 @@ function firstCard(cards: ReadonlyMap<string, { x: number; y: number }>): string
 }
 
 export function BeadGraph({
-  lead,
   lanes,
   scope,
   onClearScope,
@@ -932,8 +930,6 @@ export function BeadGraph({
   /** The lanes collapsed to one box (bw-tujc), by lane id, and the toggle that writes the page state. */
   collapsed?: readonly string[];
   onToggleCollapse?: (laneId: string) => void;
-  /** The Beads / Graph toggle, drawn first in the frozen header. */
-  lead?: ComponentChildren;
   lanes: LanesView;
   /** Set while the Graph shows one bead and its one hop (the Now tab's Show in graph, bw-vkgh.3): `lanes` is already narrowed to it. */
   scope?: GraphScope;
@@ -964,7 +960,6 @@ export function BeadGraph({
     <main class="graph" aria-label="Bead graph">
       {/* Frozen at the top of the scrolling pane while the graph scrolls under it (bw-gptn). */}
       <div class="graph-sticky">
-        {lead}
         <div class="graph-head">
           {scope && (
             <span class="graph-scope" role="status">

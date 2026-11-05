@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Group } from '../../src/dispatch/model/dispatch';
 import type { HostMessage } from '../../src/views/dispatchPanelModel';
 import { shownGroup, togglePin } from '../../src/views/dispatchSpotlight';
-import { CENTRE_VIEWS, Centre, opensFocusOnEnter, restoreCentre } from '../../src/views/centreView';
+import { Centre, DISPATCH_TAB_LIST, type DispatchTab, opensFocusOnEnter, tabAfterKey } from '../../src/views/centreView';
 import { MinimapMode, restoreMinimapMode } from '../../src/views/minimapModel';import { clampEpicColumnWidth, EPIC_COLUMN_STEP, restoreEpicCollapsed, restoreEpicColumnWidth } from '../../src/views/epicColumn';
 import { BeadList, EpicCols, LedgerRow } from './components';
 import { restoreCollapsedEpics, toggleCollapsed } from '../../src/views/epicCollapse';
@@ -68,17 +68,18 @@ function App() {
     setAnnouncement(announceSlingStart(id));
     vscode.postMessage({ type: 'sling', id });
   };
-  const [centre, setCentre] = useState<Centre>(() => restoreCentre((vscode.getState() as { centre?: unknown } | undefined)?.centre));
-  const choose = (next: Centre) => {
-    // The other view starts at its top, not wherever the pane was scrolled in this one (bw-gptn).
-    if (next !== centre) {
+  // One tab bar (bw-rdad): Now, then the five former centre views. Now is the panel's default (bw-vkgh.2).
+  const [tab, setTabState] = useState<DispatchTab>('now');
+  // The other tab starts at its top, not wherever the pane was scrolled in this one (bw-gptn).
+  const setTab = (next: DispatchTab) => {
+    if (next !== tab) {
       document.querySelector('.page-scroll')?.scrollTo(0, 0);
     }
-    setCentre(next);
-    vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), centre: next }));
+    setTabState(next);
   };
-  // The Now tab (bw-vkgh.2) is the panel's default; Dispatch is one click away.
-  const [tab, setTab] = useState<'now' | 'dispatch'>('now');
+  // The centre view on screen; Now has none, so Graph stands in for the handlers that need one.
+  const centre: Centre = tab === 'now' ? 'graph' : tab;
+  const choose = setTab;
   where.view = tab;
   where.centre = centre;
   // The Focus mini-map's own Map/List toggle (bw-uczr.9), saved beside the centre choice.
@@ -183,19 +184,17 @@ function App() {
         return;
       }
       if (m.type === 'restoreView') {
-        setTab(m.tab);
+        setTabState(m.tab);
         return;
       }
       // One-shot nudges, not part of the model: the Planning panel's "open Dispatch on the graph", and the
       // context menu's Peek and Spotlight (bw-vczt.7), and Show Bead… (bw-twjg), which all act on the graph.
       if (m.type === 'showCentre') {
-        choose(m.centre);
-        setTab('dispatch');
+        setTab(m.centre);
         return;
       }
       if (m.type === 'showGraph' || m.type === 'peek' || m.type === 'spotlight' || m.type === 'reveal') {
-        choose('graph');
-        setTab('dispatch');
+        setTab('graph');
         if (m.type === 'reveal') {
           setRevealRequest((r) => ({ id: m.id, n: (r?.n ?? 0) + 1 }));
         } else if (m.type === 'peek') {
@@ -277,16 +276,15 @@ function App() {
     setHover(undefined);
     setEpicSpot(undefined);
   };
-  // The graph puts this in its frozen header (bw-gptn); the other views put it above themselves.
-  const views = (
-    <div class="views" role="group" aria-label="Centre view">
-      {CENTRE_VIEWS.map((v) => (
-        <button key={v.id} aria-pressed={centre === v.id} onClick={() => choose(v.id)}>
-          {v.label}
-        </button>
-      ))}
-    </div>
-  );
+  // Arrow keys move between tabs (WAI-ARIA tabs, automatic activation): focus follows the selected tab.
+  const onTabKeyDown = (e: KeyboardEvent) => {
+    const next = tabAfterKey(tab, e.key);
+    if (next !== undefined) {
+      e.preventDefault();
+      setTab(next);
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`.tabs [data-tab="${next}"]`)?.focus());
+    }
+  };
   return (
     <div class="dispatch">
       {message.stale !== undefined && (
@@ -316,13 +314,12 @@ function App() {
           onCreateIssue={() => vscode.postMessage({ type: 'createIssue' })}
         />
       </header>
-      <div class="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'now'} onClick={() => setTab('now')}>
-          Now
-        </button>
-        <button role="tab" aria-selected={tab === 'dispatch'} onClick={() => setTab('dispatch')}>
-          Dispatch
-        </button>
+      <div class="tabs" role="tablist" aria-label="Dispatch views" onKeyDown={onTabKeyDown}>
+        {DISPATCH_TAB_LIST.map((t) => (
+          <button key={t.id} role="tab" data-tab={t.id} aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1} onClick={() => setTab(t.id)}>
+            {t.label}
+          </button>
+        ))}
       </div>
       {/* bw-gptn: the ledger and tabs stay at the top of the pane; everything below them scrolls here. */}
       <div class="page-scroll">
@@ -334,8 +331,7 @@ function App() {
           onPeek={(id) => {
             // Peek lives on the Graph: select the bead, show the graph and open it there (the context menu's Peek does the same).
             select(id);
-            choose('graph');
-            setTab('dispatch');
+            setTab('graph');
             setPeekRequest((r) => ({ id, n: (r?.n ?? 0) + 1 }));
           }}
           onShowInGraph={(id) => vscode.postMessage({ type: 'showInGraph', id })}
@@ -370,7 +366,6 @@ function App() {
         <div class="centre">
           {centre === 'graph' ? (
             <BeadGraph
-              lead={views}
               lanes={view.lanes}
               scope={view.graphScope}
               onClearScope={() => vscode.postMessage({ type: 'clearGraphScope' })}
@@ -390,7 +385,6 @@ function App() {
             />
           ) : centre === 'list' ? (
             <>
-            {views}
             <BeadList
               beads={view.beads}
               epics={view.epics}
@@ -406,17 +400,14 @@ function App() {
             </>
           ) : centre === 'dependencies' ? (
             <>
-            {views}
             <DepGraph epics={view.epics} dependencies={view.dependencies} collapsed={collapsedEpics} onToggleCollapse={toggleEpicCollapsed} />
             </>
           ) : centre === 'matrix' ? (
             <>
-            {views}
             <Matrix matrix={view.matrix} epics={view.epics} selected={view.selected} onSelect={select} />
             </>
           ) : centre === 'focus' ? (
             <>
-            {views}
             <FocusPane
               view={view.focus}
               dependencies={view.dependencies}
@@ -430,10 +421,7 @@ function App() {
             </>
           ) : (
             // All five centre views are built; nothing reaches this fallback.
-            <>
-            {views}
-            <p class="note">{CENTRE_VIEWS.find((v) => v.id === centre)?.label} view: not built yet.</p>
-            </>
+            <p class="note">{DISPATCH_TAB_LIST.find((v) => v.id === centre)?.label} view: not built yet.</p>
           )}
         </div>
       </EpicCols>

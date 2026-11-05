@@ -227,9 +227,7 @@ export function DepGraph({
     }
     const c = canvas.getBoundingClientRect();
     const s = scroller.getBoundingClientRect();
-    // The frozen Beads / Graph toggle covers the top of the scroller, so the group lands below it.
-    const frozen = (scroller.querySelector('.centre > .views') as HTMLElement | null)?.offsetHeight ?? 0;
-    const canvasAt = { x: c.left - s.left + scroller.scrollLeft, y: c.top - s.top + scroller.scrollTop - frozen };
+    const canvasAt = { x: c.left - s.left + scroller.scrollLeft, y: c.top - s.top + scroller.scrollTop };
     const { left, top } = seekTarget(box, canvasAt, { width: scroller.scrollWidth, height: scroller.scrollHeight }, { width: scroller.clientWidth, height: scroller.clientHeight });
     scroller.scrollTo({ left, top });
   }, [beadsLayout, state.seek]);

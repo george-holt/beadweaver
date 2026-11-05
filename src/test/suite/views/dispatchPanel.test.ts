@@ -540,13 +540,13 @@ suite('DispatchPanel: selection, focus, tab and filter across a reload (bw-1wr.1
     const { panel } = await opened(h);
     await panel.handleMessage({ type: 'select', id: 'bw-r1' });
     await panel.handleMessage({ type: 'focusEpic', id: 'bw-e1' });
-    await panel.handleMessage({ type: 'viewState', tab: 'dispatch' });
+    await panel.handleMessage({ type: 'viewState', tab: 'matrix' });
     await settle();
 
     const after = await reopened(viewState);
     assert.strictEqual(after.store.selectedBeadId, 'bw-r1');
     assert.strictEqual(after.store.focusEpicId, 'bw-e1');
-    assert.deepStrictEqual(after.sent[0], { type: 'restoreView', tab: 'dispatch' });
+    assert.deepStrictEqual(after.sent[0], { type: 'restoreView', tab: 'matrix' });
     assert.ok(after.panel.posted?.type === 'model');
     assert.strictEqual(after.panel.posted.view.selected?.id, 'bw-r1');
     assert.strictEqual(after.panel.posted.view.focusEpicId, 'bw-e1');
@@ -557,9 +557,10 @@ suite('DispatchPanel: selection, focus, tab and filter across a reload (bw-1wr.1
     const after = await reopened(viewState);
     assert.strictEqual(after.store.selectedBeadId, undefined);
     assert.strictEqual(after.store.focusEpicId, undefined);
-    assert.deepStrictEqual(after.sent[0], { type: 'restoreView', tab: 'dispatch' });
+    // The pre-bw-rdad 'dispatch' tab restores to the Graph tab (no centre was saved beside it).
+    assert.deepStrictEqual(after.sent[0], { type: 'restoreView', tab: 'graph' });
     assert.strictEqual(after.panel.posted?.type, 'model');
-    assert.deepStrictEqual(viewState.get(), { tab: 'dispatch' });
+    assert.deepStrictEqual(viewState.get(), { tab: 'graph' });
   });
 
   test('a selection the trees already made this session is not overridden by the saved one', async () => {

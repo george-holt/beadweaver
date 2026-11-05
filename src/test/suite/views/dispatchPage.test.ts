@@ -155,6 +155,26 @@ suite('Dispatch page: probeView (bw-mysd.2)', function () {
     assert.strictEqual(probe.stale, false);
   });
 
+  test('bw-rdad AC6: the real page draws one tablist in order Now..Beads, and a cross-tab nudge lands on the right tab', async () => {
+    const { panel } = await openPage();
+    let probe = await panel.probeView();
+    assert.deepStrictEqual(probe.tabs.labels, ['Now', 'Graph', 'Dependencies', 'Focus', 'Matrix', 'Beads']);
+    assert.strictEqual(probe.tabs.selected, 'Now');
+    assert.strictEqual(probe.tabs.tablists, 1);
+    // A cross-tab nudge (the host's showCentre, as the Planning panel's "open Dispatch" sends it) goes straight to that tab.
+    panel.showCentre('matrix');
+    for (let n = 0; n < 100 && probe.tabs.selected !== 'Matrix'; n++) {
+      await sleep(50);
+      probe = await panel.probeView();
+    }
+    assert.strictEqual(probe.tabs.selected, 'Matrix');
+    assert.strictEqual(probe.tabs.toggles, 0, 'no second view toggle on any tab');
+    // A click on a tab selects it.
+    probe = await panel.probeView({ click: '[role="tab"][data-tab="graph"]' });
+    assert.strictEqual(probe.tabs.selected, 'Graph');
+    assert.strictEqual(probe.tabs.toggles, 0, 'nor in the Graph\'s frozen header');
+  });
+
   test('a stale post leaves the probed centre and scroll unchanged', async () => {    const h = harness();
     const { panel, store, failReads } = await openPage(h);
     await sleep(300);
