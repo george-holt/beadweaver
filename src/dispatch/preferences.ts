@@ -7,7 +7,7 @@
 import { BackendChoice, readBackendSetting } from '../backend/backendSelection';
 import { CapacityReserve, DEFAULT_WEEK_RESERVE_PERCENT, DEFAULT_WINDOW_RESERVE_PERCENT } from './capacityOutlook';
 import { isPlanPool } from './conventions';
-import { DEFAULT_WAIT_ALERT_MINUTES, DispatchPrefs } from './model/dispatch';
+import { DEFAULT_RANK_WEIGHTS, DEFAULT_WAIT_ALERT_MINUTES, DispatchPrefs, RANK_WEIGHT_PRESETS, RankPresetName, RankWeights } from './model/dispatch';
 
 export type TerminalLocation = 'panel' | 'editor';
 
@@ -103,7 +103,26 @@ export function readPreferences(read: SettingReader): Preferences {
     terminalLocation: location === 'editor' ? 'editor' : 'panel',
     pools: readPools(read, cap),
     capacityReserve: capacityReserve(read),
+    rankWeights: readRankWeights(read),
   };
+}
+
+/**
+ * `beadweaver.ranking.weights` (bw-1wr.14): a preset name (`value-first`, `equal`, `unblock-first`) or an object
+ * `{ value, flywheel, unblocks, inflight, age }` of non-negative numbers. An object may name only some keys (the rest
+ * keep the default's); a bad name, a non-object or a bad number falls back to the default (Value-first).
+ */
+export function readRankWeights(read: SettingReader): RankWeights {
+  const raw = read('ranking.weights');
+  if (typeof raw === 'string') {
+    return RANK_WEIGHT_PRESETS[raw as RankPresetName] ?? DEFAULT_RANK_WEIGHTS;
+  }
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    return DEFAULT_RANK_WEIGHTS;
+  }
+  const o = raw as Record<string, unknown>;
+  const w = (k: keyof RankWeights): number => (typeof o[k] === 'number' && Number.isFinite(o[k]) && (o[k] as number) >= 0 ? (o[k] as number) : DEFAULT_RANK_WEIGHTS[k]);
+  return { value: w('value'), flywheel: w('flywheel'), unblocks: w('unblocks'), inflight: w('inflight'), age: w('age') };
 }
 
 /** The `ranking.epicMode` value Toggle Ranking Mode writes: the opposite of what the setting reads as now. */

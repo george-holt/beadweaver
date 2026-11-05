@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { estimateBasisText, estimateOf } from '../../../dispatch/estimate';
+import { estimateBasisText, estimateOf, measuredSizeOf, sizeOfCost } from '../../../dispatch/estimate';
 
 function issue(over: Partial<Issue> = {}): Issue {
   return { id: 'bw-1', title: 'Title', status: 'closed', priority: 2, issueType: 'task', dependencies: [], ...over };
@@ -56,6 +56,33 @@ suite('estimateOf', () => {
     assert.strictEqual(e.medianWallClockMs, 10 * 60 * 1000);
     assert.strictEqual(e.medianDollars, undefined);
     assert.strictEqual(e.medianTokens, undefined);
+  });
+});
+
+suite('estimate: measured size default (bw-1wr.14)', () => {
+  const inEpic = (epicId: string, i: Issue): Issue => ({ ...i, parent: epicId });
+  const epicOf = (i: Issue): string | undefined => i.parent;
+
+  test('estimate: cost bands are fixed doubling bands, 1 under $1.50 to 5 from $12', () => {
+    const sizes = [0, 1.49, 1.5, 2.99, 3, 5.99, 6, 11.99, 12, 40].map(sizeOfCost);
+    assert.deepStrictEqual(sizes, [1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+  });
+
+  test('estimate: the size is the band of the median cost of the epic\'s merged children', () => {
+    const issues = [
+      inEpic('bw-e', merged('bw-a', 10, 0, 1.0, 100)),
+      inEpic('bw-e', merged('bw-b', 10, 0, 7.0, 100)),
+      inEpic('bw-e', merged('bw-c', 10, 0, 8.0, 100)),
+      inEpic('bw-other', merged('bw-d', 10, 0, 0.5, 100)),
+    ];
+    assert.strictEqual(measuredSizeOf(issues, 'bw-e', epicOf), 4);
+  });
+
+  test('estimate: an epic with no merged children takes the project median; no history at all is 3', () => {
+    const issues = [inEpic('bw-other', merged('bw-a', 10, 0, 2.0, 100)), inEpic('bw-other', merged('bw-b', 10, 0, 2.5, 100)), issue({ id: 'bw-open', status: 'open', parent: 'bw-e' })];
+    assert.strictEqual(measuredSizeOf(issues, 'bw-e', epicOf), 2);
+    assert.strictEqual(measuredSizeOf(issues, undefined, epicOf), 2);
+    assert.strictEqual(measuredSizeOf([issue({ status: 'open' })], 'bw-e', epicOf), 3);
   });
 });
 

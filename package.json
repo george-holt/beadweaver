@@ -621,6 +621,27 @@
           "default": "epicFirst",
           "description": "How the queue is ranked: by epic order first (epics ordered by their bd priority), or by each bead's effective priority first."
         },
+        "beadweaver.ranking.weights": {
+          "type": [
+            "string",
+            "object"
+          ],
+          "enum": [
+            "value-first",
+            "equal",
+            "unblock-first"
+          ],
+          "default": "value-first",
+          "properties": {
+            "value": { "type": "number", "minimum": 0 },
+            "flywheel": { "type": "number", "minimum": 0 },
+            "unblocks": { "type": "number", "minimum": 0 },
+            "inflight": { "type": "number", "minimum": 0 },
+            "age": { "type": "number", "minimum": 0 }
+          },
+          "additionalProperties": false,
+          "markdownDescription": "The weights of each bead's value score (cost of delay over job size): a preset, `value-first` (2/1/1/1/0.5), `equal` (1/1/1/1/0.5) or `unblock-first` (1/1/2/1/0.5), or an object with `value`, `flywheel`, `unblocks`, `inflight` and `age` weights. The score only seeds the stack rank; it does not order the queue."
+        },
         "beadweaver.lite.terminalLocation": {
           "type": "string",
           "enum": [

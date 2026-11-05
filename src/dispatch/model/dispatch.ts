@@ -2,8 +2,8 @@
  * The dispatch display model (docs/design/dispatch-views.md §4, §9, §10): one pure function from a
  * snapshot of the bead store and live sessions to everything the cockpit surfaces render. No I/O
  * and no clock (`now` is in the snapshot), and the output order depends only on the input's
- * content, so it is unit-tested without VS Code. Score is off until human value judgments exist (bw-1wr.13; docs/decisions.md "v2's advisors are dropped", §4.8): ranking uses
- * effective priority, unblock count, age and id.
+ * content, so it is unit-tested without VS Code. Each item carries a WSJF `score` (bw-1wr.14, §4.8) for seeding the stack rank; it orders no view: ranking uses
+ * stack rank, effective priority, unblock count, age and id.
  */
 
 import { BackendChoice, beadBackend } from '../../backend/backendSelection';
@@ -44,6 +44,7 @@ import {
   META_DISPATCH_WAIT_REASON,
   poolFromWaitReason,
   poolHolderFromWaitReason,
+  readJudgment,
   META_HANDOFF_AT,
   META_MERGE_FIX_COUNT,
   META_CLEANUP_TERMINAL,
@@ -61,6 +62,7 @@ import {
   waitingReasonOf,
 } from '../conventions';
 import { verifyLogPathOf } from '../verify';
+import { measuredSizeOf } from '../estimate';
 import { compareStackRank, stackRankOf } from './stackRank';
 import { computeFixPreview, computeGraph } from './graph';
 
@@ -101,6 +103,62 @@ export interface DispatchPrefs {
    * Optional so every existing `DispatchPrefs` literal still compiles; `DEFAULT_CAPACITY_RESERVE` applies when unset.
    */
   capacityReserve?: CapacityReserve;
+  /** `beadweaver.ranking.weights` (bw-1wr.14): the WSJF score's weights. Optional so every existing `DispatchPrefs` literal still compiles; `DEFAULT_RANK_WEIGHTS` applies when unset. */
+  rankWeights?: RankWeights;
+}
+
+/** The five weights of the WSJF score (bw-1wr.13, docs/design/dispatch-views.md §4.8), one per cost-of-delay term. */
+export interface RankWeights {
+  value: number;
+  flywheel: number;
+  unblocks: number;
+  inflight: number;
+  age: number;
+}
+
+export type RankPresetName = 'value-first' | 'equal' | 'unblock-first';
+
+/** `beadweaver.ranking.weights` presets; `inflight` (up to 5) always outweighs `age` (up to 2.5). */
+export const RANK_WEIGHT_PRESETS: Readonly<Record<RankPresetName, RankWeights>> = {
+  'value-first': { value: 2, flywheel: 1, unblocks: 1, inflight: 1, age: 0.5 },
+  equal: { value: 1, flywheel: 1, unblocks: 1, inflight: 1, age: 0.5 },
+  'unblock-first': { value: 1, flywheel: 1, unblocks: 2, inflight: 1, age: 0.5 },
+};
+
+export const DEFAULT_RANK_WEIGHTS: RankWeights = RANK_WEIGHT_PRESETS['value-first'];
+
+/** What the score is computed from: the judged terms (undefined = unjudged, counts as 3) and the measured ones. */
+export interface ScoreInputs {
+  value: number | undefined;
+  flywheel: number | undefined;
+  /** 1-5, already resolved: the human's, else the measured default. */
+  size: number;
+  unblocks: number;
+  /** The bead's epic has a child running or ready to merge. */
+  inflight: boolean;
+  ageDays: number | undefined;
+}
+
+/** A bead's WSJF score and what it was made of, exposed on every item for seeding the stack rank. */
+export interface Score {
+  score: number;
+  /** `rank_value` or `rank_flywheel` was unset (neither own nor inherited), so a 3 stood in. */
+  unjudged: boolean;
+  size: number;
+}
+
+export const UNJUDGED_VALUE = 3;
+const INFLIGHT_TERM = 5;
+const AGE_DAYS_PER_POINT = 7;
+const AGE_TERM_CAP = 5;
+
+/** score = (w_v*value + w_f*flywheel + w_u*log2(1+unblocks) + w_e*inflight + w_a*age) / size (decision "The WSJF score", bw-1wr.13). */
+export function wsjfScore(i: ScoreInputs, w: RankWeights = DEFAULT_RANK_WEIGHTS): Score {
+  const value = i.value ?? UNJUDGED_VALUE;
+  const flywheel = i.flywheel ?? UNJUDGED_VALUE;
+  const age = Math.min(AGE_TERM_CAP, (i.ageDays ?? 0) / AGE_DAYS_PER_POINT);
+  const delay = w.value * value + w.flywheel * flywheel + w.unblocks * Math.log2(1 + i.unblocks) + w.inflight * (i.inflight ? INFLIGHT_TERM : 0) + w.age * age;
+  return { score: delay / i.size, unjudged: i.value === undefined || i.flywheel === undefined, size: i.size };
 }
 
 /** The ledger's pools chip (bw-hjrn.4): one entry per `beadweaver.pools` name other than the implicit `sessions` one (already shown via `Ledger.cap`/`slotsUsed`). */
@@ -967,6 +1025,8 @@ export interface DispatchItem {
   advances: string[];
   /** Whole days since creation; unset when bd gave no creation time. */
   ageDays?: number;
+  /** The WSJF score (bw-1wr.14). Seeds the stack rank; it does not itself order any view. */
+  score?: Score;
   /** 1-based position among the ready beads in each mode; set only for a ready bead. */
   rank?: Record<RankMode, number>;
   /**
@@ -1156,6 +1216,34 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
 
   const epicOf = (i: Issue): string | undefined => resolveEpic(i, known);
   const poolHolders = poolOccupancy(issues).holders; // bw-ayyu: who holds each plan pool, from the snapshot
+  // bw-1wr.14 (WSJF): epics with a child running or ready to merge, and the merged beads the measured size default reads.
+  const inflightEpics = new Set<string>();
+  for (const i of open) {
+    const labels = i.labels ?? [];
+    const epic = epicOf(i);
+    if (epic !== undefined && (labels.includes(LABEL_RUNNING) || labels.includes(LABEL_NEEDS_MERGE))) {
+      inflightEpics.add(epic);
+    }
+  }
+  const sizePool = [...issues, ...(snapshot.closed ?? []).filter((c) => !known.has(c.id))];
+  const measuredSizes = new Map<string, number>();
+  const measuredSize = (epic: string | undefined): number => {
+    const key = epic ?? '';
+    let n = measuredSizes.get(key);
+    if (n === undefined) {
+      n = measuredSizeOf(sizePool, epic, epicOf);
+      measuredSizes.set(key, n);
+    }
+    return n;
+  };
+  const rankWeights = prefs.rankWeights ?? DEFAULT_RANK_WEIGHTS;
+  const scoreOf = (i: Issue, epic: string | undefined, unblocks: number, ageDays: number | undefined): Score => {
+    const j = readJudgment(i, epic === undefined ? undefined : known.get(epic));
+    return wsjfScore(
+      { value: j.value.value, flywheel: j.flywheel.value, size: j.size.value ?? measuredSize(epic), unblocks, inflight: epic !== undefined && inflightEpics.has(epic), ageDays },
+      rankWeights,
+    );
+  };
   const items: DispatchItem[] = open.map((i) => {
     // The graph covers open beads only: a closed bead (cleanup pending) has no dependents to free.
     const closed = i.status === 'closed';
@@ -1165,6 +1253,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const failed = gates.find((x) => !x.ok);
     const state = heldState.get(i.id) ?? (i.status === 'closed' ? 'cleanup-pending' : openStateOf(i, gates, g.unmet.length > 0));
     const created = i.createdAt ? Date.parse(i.createdAt) : NaN;
+    const ageDays = Number.isNaN(created) ? undefined : Math.max(0, Math.floor((snapshot.now - created) / DAY_MS));
     const touched = Date.parse(i.updatedAt ?? i.createdAt ?? '');
     const stale = HATCHED.has(state) && !Number.isNaN(touched) && snapshot.now - touched > prefs.staleAfterDays * DAY_MS;
     const stalled = state === 'in-session' && (snapshot.stalledIds?.has(i.id) ?? false);
@@ -1303,7 +1392,8 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       unblockCount: g.unblockCount,
       opens: preview.opens,
       advances: preview.advances,
-      ageDays: Number.isNaN(created) ? undefined : Math.max(0, Math.floor((snapshot.now - created) / DAY_MS)),
+      ageDays,
+      score: scoreOf(i, epicOf(i), g.unblockCount, ageDays),
       ...(cityFacts?.get(i.id) !== undefined ? { city: cityFacts.get(i.id) } : {}),
     };
   });

@@ -31,7 +31,27 @@ suite('readPreferences', () => {
       terminalLocation: 'panel',
       pools: { sessions: 8 },
       capacityReserve: { windowPercent: 15, weekPercent: 10 },
+      rankWeights: { value: 2, flywheel: 1, unblocks: 1, inflight: 1, age: 0.5 },
     });
+  });
+
+  test('ranking.weights: a preset name or an object is read, and a bad value falls back to Value-first (bw-1wr.14)', () => {
+    const w = (v: unknown) => readPreferences(from({ 'ranking.weights': v })).rankWeights;
+    assert.deepStrictEqual(w('equal'), { value: 1, flywheel: 1, unblocks: 1, inflight: 1, age: 0.5 });
+    assert.deepStrictEqual(w('unblock-first'), { value: 1, flywheel: 1, unblocks: 2, inflight: 1, age: 0.5 });
+    assert.deepStrictEqual(w('value-first'), { value: 2, flywheel: 1, unblocks: 1, inflight: 1, age: 0.5 });
+    assert.deepStrictEqual(w({ value: 3, age: 0 }), { value: 3, flywheel: 1, unblocks: 1, inflight: 1, age: 0 });
+    assert.deepStrictEqual(w({ value: -1, flywheel: 'x' }), { value: 2, flywheel: 1, unblocks: 1, inflight: 1, age: 0.5 });
+    for (const bad of ['nonsense', 7, null, ['equal']]) {
+      assert.deepStrictEqual(w(bad), { value: 2, flywheel: 1, unblocks: 1, inflight: 1, age: 0.5 }, String(bad));
+    }
+  });
+
+  test('ranking.weights and its three presets are declared in package.json (bw-1wr.14)', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'package.json'), 'utf8'));
+    const decl = pkg.contributes.configuration.properties['beadweaver.ranking.weights'];
+    assert.deepStrictEqual(decl.enum, ['value-first', 'equal', 'unblock-first']);
+    assert.strictEqual(decl.default, 'value-first');
   });
 
   test('valid settings are used; ranking.epicMode priorityFirst is the priority rank mode', () => {
@@ -47,7 +67,7 @@ suite('readPreferences', () => {
         'lite.mergeFixRetries': 1,
       }),
     );
-    assert.deepStrictEqual(p, { rankMode: 'priority', cap: 4, gateLabels: ['hold'], staleAfterDays: 9, waitAlertMinutes: 30, retryBudget: 3, mergeFixBudget: 1, terminalLocation: 'editor', pools: { sessions: 4 }, capacityReserve: { windowPercent: 15, weekPercent: 10 } });
+    assert.deepStrictEqual(p, { rankMode: 'priority', cap: 4, gateLabels: ['hold'], staleAfterDays: 9, waitAlertMinutes: 30, retryBudget: 3, mergeFixBudget: 1, terminalLocation: 'editor', pools: { sessions: 4 }, capacityReserve: { windowPercent: 15, weekPercent: 10 }, rankWeights: { value: 2, flywheel: 1, unblocks: 1, inflight: 1, age: 0.5 } });
   });
 
   test('invalid values fall back to the defaults; non-string and blank gate labels are dropped', () => {
@@ -61,7 +81,7 @@ suite('readPreferences', () => {
         'lite.terminalLocation': 'moon',
       }),
     );
-    assert.deepStrictEqual(p, { rankMode: 'epic', cap: 8, gateLabels: ['ok'], staleAfterDays: 5, waitAlertMinutes: 120, retryBudget: 1, mergeFixBudget: 2, terminalLocation: 'panel', pools: { sessions: 8 }, capacityReserve: { windowPercent: 15, weekPercent: 10 } });
+    assert.deepStrictEqual(p, { rankMode: 'epic', cap: 8, gateLabels: ['ok'], staleAfterDays: 5, waitAlertMinutes: 120, retryBudget: 1, mergeFixBudget: 2, terminalLocation: 'panel', pools: { sessions: 8 }, capacityReserve: { windowPercent: 15, weekPercent: 10 }, rankWeights: { value: 2, flywheel: 1, unblocks: 1, inflight: 1, age: 0.5 } });
     assert.strictEqual(readPreferences(from({ 'lite.maxSessions': 2.5 })).cap, 8);
     assert.strictEqual(readPreferences(from({ 'lite.maxSessions': 50 })).cap, 50);
     assert.deepStrictEqual(readPreferences(from({ 'dispatch.gateLabels': 'x' })).gateLabels, ['needs-design', 'needs-decision']);
