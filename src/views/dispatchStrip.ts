@@ -1,6 +1,7 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { PaintChannel } from '../metrics/paintTrace';
+import { modelReader, stateDigestFor, stateModelUpdate, stateUnchanged } from '../metrics/stateLatency';
 import { DispatchStore } from '../dispatch/store';
 import { StripHostMessage, buildStripView } from './dispatchStripModel';
 import { esc } from './html';
@@ -82,10 +83,30 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
       (text) => ({ type: 'message', text }),
       (good, text) => (good.type === 'strip' ? { ...good, stale: text } : good),
     );
+    if (!message && model) {
+      // Nothing changed on the strip: it already shows a model that holds any state action's result (bw-pjwd.5).
+      const read = modelReader(model.items);
+      this.paint?.whenSettled(() => stateUnchanged('dispatchStrip', read));
+    }
     if (message) {
       this.posted = message;
-      void (this.paint ? this.paint.post(message) : this.view.webview.postMessage(message));
+      // The strip shows counts, so it "shows" a bead's new state when the message was built from a model that holds it (bw-pjwd.5).
+      const read = modelReader(model?.items);
+      if (message.type === 'strip') {
+        stateModelUpdate('dispatchStrip', read);
+      }
+      void (this.paint ? this.paint.post(message, message.type === 'strip' ? stateDigestFor(read) : undefined) : this.view.webview.postMessage(message));
     }
+  }
+
+  /** True once the sidebar has resolved the strip's view: the strip is a view of a state action then (bw-pjwd.5). */
+  get resolved(): boolean {
+    return this.view !== undefined;
+  }
+
+  /** Whether the strip's view is showing (the sidebar container is open and not collapsed). */
+  get visible(): boolean {
+    return this.view?.visible ?? false;
   }
 
   /** Public for tests: a webview cannot be driven from the extension host. The strip starts and opens nothing (bw-zqwg, bw-qenv): the page only says `ready`. */

@@ -22,11 +22,14 @@ export interface FormDigest {
   loaded: boolean;
   /** For `kind: 'message'`: the text the page shows. */
   error?: string;
+  /** What the page shows of the beads a state action is waiting on (bw-pjwd.5). */
+  states?: unknown;
 }
 
 export const FORM_CLASS = 'local form';
 
-export const formDigest = (beadId: string, kind: string, loaded = true, error?: string): FormDigest => ({ beadId, kind, loaded, ...(error === undefined ? {} : { error }) });
+/** `states`: what the page shows of the beads with an open state action (bw-pjwd.5, stateLatency.ts); a form sample ignores it. */
+export const formDigest = (beadId: string, kind: string, loaded = true, error?: string, states?: unknown): FormDigest => ({ beadId, kind, loaded, ...(error === undefined ? {} : { error }), ...(states === undefined ? {} : { states }) });
 
 /** The digest string a page's ack carried, or undefined when it is not one of ours. */
 export function parseFormDigest(raw: unknown): FormDigest | undefined {

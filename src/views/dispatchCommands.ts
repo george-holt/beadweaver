@@ -27,6 +27,7 @@ import { pickBead } from './showBeadPicker';
 import { CandidateKind, commandCandidates, pickItem, showBeadPickItems } from './dispatchTreeModel';
 import { SHOW_SESSION_ACTION } from './needsYouModel';
 import type { FormLatency } from '../metrics/formLatency';
+import type { StateAction, StateLatency, StateSample } from '../metrics/stateLatency';
 import { DecisionPanel } from './decisionPanel';
 
 export interface CommandDeps {
@@ -47,6 +48,8 @@ export interface CommandDeps {
   openDecision(id: string): void;
   /** Times opening a form from its command (bw-pjwd.4); optional so a fixture exercising none of this need not supply it. */
   latency?: FormLatency;
+  /** Sling, Hold and Release hold are timed to every view showing the new state (bw-pjwd.5). */
+  stateLatency?: StateLatency;
   /** Open the read-only output view of a session's transcript (`viewOutputBead`). */
   openOutput(id: string, session: string, cwd: string): Promise<void>;
   /** Put `text` on the clipboard (`copyBeadId`, `copySessionId`). */
@@ -321,6 +324,12 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     });
   };
 
+  /** `run`, timed (bw-pjwd.5): the clock starts here, and ends `failed` once the failure has been shown. */
+  const timedState = async (action: Exclude<StateAction, 'sling'>, what: string, id: string, act: () => Promise<{ ok: boolean; message?: string }>): Promise<void> => {
+    const timed: StateSample | undefined = deps.stateLatency?.begin(action, id);
+    await run(what, id, act, (result, error) => timed?.finish(result?.ok === true, result?.ok === false ? result.message ?? 'failed' : error));
+  };
+
   const slingResult = (r: Awaited<ReturnType<DispatchActions['slingNext']>>) => {
     if (!r.launched) {
       return { ok: false, message: r.message };
@@ -423,7 +432,13 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     }),
     reg('launchBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'sling', 'Start which bead? (ranked)');
-      if (!id || !pendingActions.start(id, 'sling')) {
+      if (!id) {
+        return;
+      }
+      // The clock starts before the pending mark: the trees' "Starting…" row is this sample's optimistic content.
+      const timed = deps.stateLatency?.begin('sling', id);
+      if (!pendingActions.start(id, 'sling')) {
+        timed?.sample.abandon('already starting');
         return;
       }
       await run(
@@ -441,6 +456,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
           if (!ok) {
             pendingActions.fail(id, result?.ok === false ? result.message ?? '' : error ?? '');
           }
+          timed?.finish(ok, result?.ok === false ? result.message ?? 'not started' : error);
           deps.reportSlingDone?.(id, ok, { queued: result?.queued, message: result?.ok === false ? result.message : error });
         },
       );
@@ -535,7 +551,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     reg('holdBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'hold', 'Hold which bead?');
       if (id) {
-        await run('Not held:', id, async () => {
+        await timedState('hold', 'Not held:', id, async () => {
           const r = await actions.hold(id);
           return r.held ? { ok: true } : { ok: false, message: r.message };
         });
@@ -544,7 +560,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     reg('releaseHoldBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'releaseHold', 'Release hold on which bead?');
       if (id) {
-        await run('Not released:', id, async () => {
+        await timedState('releaseHold', 'Not released:', id, async () => {
           const r = await actions.releaseHold(id);
           return r.released ? { ok: true } : { ok: false, message: r.message };
         });

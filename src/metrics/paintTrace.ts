@@ -122,8 +122,9 @@ export function setResponsiveListener(listener: ((e: ResponsiveEvent) => void) |
 const stamping =(): boolean => isTracing() || paintListener !== undefined;
 
 export class PaintChannel {
-  private readonly pending = new Map<string, { end?: (extra?: Record<string, unknown>) => void; kind: 'html' | 'post' }>();
+  private readonly pending = new Map<string, { end?: (extra?: Record<string, unknown>) => void; kind: 'html' | 'post'; digest?: string }>();
   private readonly subscriptions: { dispose(): void }[];
+  private afterSettled: Array<() => void> = [];
 
   constructor(
     private readonly panel: string,
@@ -145,14 +146,31 @@ export class PaintChannel {
     this.host.webview.html = id ? injectPaintScript(html, id, digest === undefined ? undefined : JSON.stringify(digest)) : html;
   }
 
-  /** Posts to the page. With tracing on the message carries a paint id and a `paint` span runs until the page acks it. */
-  post(message: unknown): PromiseLike<boolean> {
+  /**
+   * Posts to the page. With tracing on the message carries a paint id and a `paint` span runs until the page acks it.
+   * `digest` is what the host knows the message shows (bw-pjwd.5); the ack hands it to the listener when the page states none of its own.
+   */
+  post(message: unknown, digest?: unknown): PromiseLike<boolean> {
     if (!stamping() || typeof message !== 'object' || message === null || Array.isArray(message)) {
       return this.host.webview.postMessage(message);
     }
     const type = (message as { type?: unknown }).type;
-    const id = this.open('post', { messageType: typeof type === 'string' ? type : undefined });
+    const id = this.open('post', { messageType: typeof type === 'string' ? type : undefined }, digest === undefined ? undefined : JSON.stringify(digest));
     return this.host.webview.postMessage(id ? { ...message, [PAINT_ID_FIELD]: id } : message);
+  }
+
+  /** Runs `fn` once nothing sent to the page is waiting for its paint ack: at once when that is already so. */
+  whenSettled(fn: () => void): void {
+    if (this.settled) {
+      fn();
+    } else {
+      this.afterSettled.push(fn);
+    }
+  }
+
+  /** True when nothing sent to the page (a post, or its html) is still waiting for its paint ack: what the page shows is what it was last sent. */
+  get settled(): boolean {
+    return this.pending.size === 0;
   }
 
   /** Handles a page message; true if it was a paint ack (an unknown id is ignored, never closing another span). */
@@ -173,11 +191,20 @@ export class PaintChannel {
     if (entry && typeof m.id === 'string') {
       this.pending.delete(m.id);
       entry.end?.({ painted: true });
-      const digest = typeof m.digest === 'string' ? m.digest : undefined;
+      const digest = typeof m.digest === 'string' ? m.digest : entry.digest;
       try {
         paintListener?.({ panel: this.panel, id: m.id, kind: entry.kind, digest });
       } catch {
         // A latency listener must not break the panel's message handling.
+      }
+      if (this.pending.size === 0) {
+        for (const fn of this.afterSettled.splice(0)) {
+          try {
+            fn();
+          } catch {
+            // Nor may a callback waiting on it.
+          }
+        }
       }
     }
     return true;
@@ -185,19 +212,20 @@ export class PaintChannel {
 
   /** Ends every span still waiting for an ack, marked unfinished. */
   dispose(): void {
+    this.afterSettled = [];
     this.closeUnfinished(undefined, 'disposed');
     for (const s of this.subscriptions.splice(0)) {
       s.dispose();
     }
   }
 
-  private open(kind: 'html' | 'post', extra: Record<string, unknown>): string | undefined {
+  private open(kind: 'html' | 'post', extra: Record<string, unknown>, digest?: string): string | undefined {
     const id = `${this.panel}#${++globalSeq}`;
     const end = beginAsync(`paint ${this.panel}`, 'paint', { panel: this.panel, kind, paintId: id, ...extra });
     if (!end && paintListener === undefined) {
       return undefined;
     }
-    this.pending.set(id, { end, kind });
+    this.pending.set(id, { end, kind, digest });
     return id;
   }
 

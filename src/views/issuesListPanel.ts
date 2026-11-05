@@ -1,6 +1,7 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { PaintChannel } from '../metrics/paintTrace';
+import { stateDigestFor, stateModelUpdate, stateUnchanged } from '../metrics/stateLatency';
 import { Issue } from '../backend/types';
 import { FlagsOf, StateOf, renderIssuesList } from './issuesListHtml';
 import { messageFor } from './backendMessages';
@@ -18,6 +19,8 @@ export class IssuesListPanel {
   }
   private readonly listener: vscode.Disposable;
   private renderSeq = 0;
+  /** The ids of the issues in the table last drawn: a bead not among them has no row in this list (bw-pjwd.5). */
+  private renderedIds = new Set<string>();
   /** The page last assigned, minus its per-render nonce and clock: an identical read must not reload the page (bw-mysd.5). */
   private shownContent: string | undefined;
 
@@ -56,6 +59,11 @@ export class IssuesListPanel {
     void this.render();
   }
 
+  /** Whether the table last drawn has a row for `id`. */
+  hasRow(id: string): boolean {
+    return this.renderedIds.has(id);
+  }
+
   private async render(): Promise<void> {
     const seq = ++this.renderSeq;
     let state: Parameters<typeof renderIssuesList>[0];
@@ -72,10 +80,16 @@ export class IssuesListPanel {
       const labels = this.pendingLabels;
       this.pendingLabels = undefined;
       if (content === this.shownContent && labels === undefined) {
+        // The page already draws this: it shows any state action's result if the cockpit's state holds it (bw-pjwd.5).
+        this.paint.whenSettled(() => stateUnchanged('issuesList', (id) => ({ state: this.stateOf?.(id), held: this.flagsOf?.(id)?.held })));
         return;
       }
       this.shownContent = content;
-      this.paint.setHtml(() => renderIssuesList(state, crypto.randomBytes(16).toString('hex'), Date.now(), this.stateOf, labels, this.flagsOf));
+      this.renderedIds = new Set(state.kind === 'issues' ? state.issues.map((i) => i.id) : []);
+      // What this page shows of the beads a state action is timing (bw-pjwd.5): the cockpit's state, which the rows' menus are drawn from.
+      const read = (id: string) => ({ state: this.stateOf?.(id), held: this.flagsOf?.(id)?.held });
+      stateModelUpdate('issuesList', read);
+      this.paint.setHtml(() => renderIssuesList(state, crypto.randomBytes(16).toString('hex'), Date.now(), this.stateOf, labels, this.flagsOf), stateDigestFor(read));
     }
   }
 }

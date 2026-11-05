@@ -1,6 +1,7 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import { PaintChannel } from '../metrics/paintTrace';
+import { stateDigestFor, stateModelUpdate, stateUnchanged } from '../metrics/stateLatency';
 import { DispatchStore } from '../dispatch/store';
 import type { SlingProgressBroadcaster } from '../dispatch/slingProgress';
 import type { AskSource } from './dispatchTrees';
@@ -201,6 +202,15 @@ export class DispatchPanel {
     );
     if (message) {
       this.send(message);
+    } else if (this.deps.store.model) {
+      // Nothing changed on the page: it already shows a model that holds any state action's result (bw-pjwd.5).
+      const beads = this.postedView?.beads;
+      this.paint.whenSettled(() =>
+        stateUnchanged('dispatch', (id) => {
+          const b = beads?.find((x) => x.id === id);
+          return b && { state: b.state, held: b.held };
+        }),
+      );
     }
     if (model) {
       this.save();
@@ -263,7 +273,20 @@ export class DispatchPanel {
     } else if (message.type === 'message') {
       this.postedView = undefined;
     }
-    void this.paint.post(message);
+    // What this message shows of the beads a state action is timing (bw-pjwd.5): nothing is computed with none open.
+    let digest: unknown;
+    if (message.type === 'model') {
+      const beads = message.view.beads;
+      const read = (id: string) => {
+        const b = beads.find((x) => x.id === id);
+        return b && { state: b.state, held: b.held };
+      };
+      stateModelUpdate('dispatch', read);
+      digest = stateDigestFor(read);
+    } else if (message.type === 'slingProgress') {
+      digest = stateDigestFor((id) => (id === message.id ? { pending: 'sling' } : undefined));
+    }
+    void this.paint.post(message, digest);
   }
 
   /** Public for tests: a webview cannot be driven from the extension host. */

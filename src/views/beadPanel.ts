@@ -13,6 +13,8 @@ import { WhyDeps, WhyHost } from './whyHost';
 import type { TestRunRecord } from '../dispatch/model/timeline';
 import { formDigest } from '../metrics/formLatency';
 import { PaintChannel } from '../metrics/paintTrace';
+import { isHeld } from '../dispatch/conventions';
+import { stateDigestFor, stateModelUpdate, stateUnchanged } from '../metrics/stateLatency';
 
 export const BEAD_PANEL_VIEW_TYPE = 'beadweaver.bead';
 
@@ -181,6 +183,10 @@ export class BeadPanel {
     // Most change events are not about this bead (pollers notify unconditionally, bw-zuwr): a read that
     // would draw exactly the page already shown neither reloads it nor claims it "changed elsewhere".
     if (opts.background && this.hasRenderedOnce && this.contentOf(state) === this.shownContent) {
+      // The page already draws this: it shows any state action's result if the cockpit's state holds it (bw-pjwd.5).
+      if (state.kind === 'bead') {
+        this.paint.whenSettled(() => stateUnchanged('bead', (id) => (id === state.issue.id ? { state: this.stateOf?.(id), held: isHeld(state.issue) } : undefined)));
+      }
       return;
     }
     if (this.editing && this.hasRenderedOnce) {
@@ -210,9 +216,14 @@ export class BeadPanel {
     this.showingForm = state.kind !== 'message';
     this.panel.title = state.kind === 'bead' ? state.issue.id : this.mode.kind === 'edit' ? this.mode.id : 'New Bead';
     const beadId = this.mode.kind === 'edit' ? this.mode.id : '';
+    // What the page shows of this bead's state (bw-pjwd.5): the cockpit's state and the hold overlay on the bead it read.
+    const read = (id: string) => (state.kind === 'bead' && id === beadId ? { state: this.stateOf?.(id), held: isHeld(state.issue) } : undefined);
+    if (state.kind === 'bead') {
+      stateModelUpdate('bead', read);
+    }
     this.paint.setHtml(
       () => renderBeadPanel(state, crypto.randomBytes(16).toString('hex'), this.stateOf, this.mentions),
-      state.kind === 'message' ? formDigest(beadId, 'message', true, state.text) : formDigest(beadId, state.kind === 'bead' ? 'bead' : 'create'),
+      state.kind === 'message' ? formDigest(beadId, 'message', true, state.text) : formDigest(beadId, state.kind === 'bead' ? 'bead' : 'create', true, undefined, stateDigestFor(read)?.states),
     );
   }
 

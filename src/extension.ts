@@ -19,6 +19,9 @@ import { HOT_WINDOW_DAYS, hotspots } from './dispatch/hotspots';
 import { ActionLatency, jsonlSink, LatencySink } from './metrics/actionLatency';
 import { buildIdentity, recordActivation } from './metrics/deployLog';
 import { FormLatency } from './metrics/formLatency';
+import { modelReader, setStateLatency, StateLatency, StateViewRegistration, stateDigestFor } from './metrics/stateLatency';
+import { LatencyTreeProvider, TreeExpansion } from './metrics/treeLatency';
+import { activeBeadsStateView, epicsStateView, panelStateViews, treeModelReader, treeRowDigest } from './views/stateViews';
 import { setPaintListener, setResponsiveListener } from './metrics/paintTrace';
 import { fileBeads, frictionAlert, GuardFrictionAlert, GuardFrictionDeps, nodeScriptRunner, readLastRun, runIfDue } from './metrics/guardFriction';
 import { installCommands, planInstall } from './dispatch/installCommands';
@@ -407,10 +410,19 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   let latencySink: LatencySink = context.extensionMode === vscode.ExtensionMode.Production ? jsonlSink(beadweaverHome(), (line) => output.warn(line)) : { append: () => undefined, flush: async () => undefined };
   const actionLatency = new ActionLatency({ sink: { append: (s) => latencySink.append(s), flush: () => latencySink.flush() } });
   const formLatency = new FormLatency(actionLatency);
-  setPaintListener((e) => formLatency.onPaint(e.panel, e.digest));
+  // Sling, Hold and Release hold (bw-pjwd.5): timed to every view that shows the bead's new state. The views are listed
+  // once the sidebar's trees and the strip exist (`stateViewRegs`, set below).
+  let stateViewRegs: () => readonly StateViewRegistration[] = () => [];
+  const stateLatency = new StateLatency(actionLatency, () => stateViewRegs());
+  setStateLatency(stateLatency);
+  setPaintListener((e) => {
+    formLatency.onPaint(e.panel, e.digest);
+    stateLatency.onPaint(e.panel, e.digest);
+  });
   setResponsiveListener((e) => formLatency.onResponsive(e.panel));
   context.subscriptions.push({
     dispose: () => {
+      setStateLatency(undefined);
       setPaintListener(undefined);
       setResponsiveListener(undefined);
     },
@@ -999,6 +1011,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // every tree and webview; resolved against the model's own state on every refresh (AC4) -- never a timer.
   const pendingActions = new PendingActions();
   context.subscriptions.push(store.onDidChange(() => pendingActions.resolveAgainst((id) => store.model?.items.find((i) => i.id === id)?.state)));
+  // The next snapshot is what confirms or contradicts what a view showed of a state action (bw-pjwd.5); an unreadable one says nothing.
+  context.subscriptions.push(store.onDidChange(() => (store.model ? stateLatency.snapshot(modelReader(store.model.items)) : undefined)));
   // Connect's enablement (webview menus, bw-mzcx): the ids whose session is already shown, as a global context key.
   bindSessionShown(store, (key, value) => void vscode.commands.executeCommand('setContext', key, value));
   // Resolve Label Conflict…/Confirm Merged…/Answer-Deny Session's Ask (webview menus, bw-eazq.2): the same
@@ -1863,10 +1877,18 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   };
   checkCollisions();
   const activeBeadsProvider = activeBeadsTree(store, cityAsks, pendingActions, () => guardFrictionAlert, undefined, () => capacityAsk);
-  const activeBeadsView = vscode.window.createTreeView(ACTIVE_BEADS_VIEW_ID, { treeDataProvider: activeBeadsProvider });
+  // The native trees report a row's arrival to the state samples (bw-pjwd.3, bw-pjwd.5): a proxy, never forced.
+  const treeModelContent = () => stateDigestFor(treeModelReader(() => store.model, pendingActions));
+  const activeBeadsObserved = new LatencyTreeProvider<Parameters<typeof activeBeadsProvider.getTreeItem>[0], vscode.TreeItem>(activeBeadsProvider, actionLatency, 'activeBeads', treeRowDigest(() => store.model, pendingActions), treeModelContent);
+  const activeBeadsView = vscode.window.createTreeView<Parameters<typeof activeBeadsProvider.getTreeItem>[0]>(ACTIVE_BEADS_VIEW_ID, { treeDataProvider: activeBeadsObserved });
   const viewsView = vscode.window.createTreeView(VIEWS_VIEW_ID, { treeDataProvider: new ViewsTreeProvider() });
   const epicsProvider = epicsTree(store, pendingActions, context.workspaceState, cityAsks);
-  const epicsView = vscode.window.createTreeView(EPICS_VIEW_ID, { treeDataProvider: epicsProvider });
+  const epicsObserved = new LatencyTreeProvider<Parameters<typeof epicsProvider.getTreeItem>[0], vscode.TreeItem>(epicsProvider, actionLatency, 'epics', treeRowDigest(() => store.model, pendingActions), treeModelContent);
+  const epicsView = vscode.window.createTreeView<Parameters<typeof epicsProvider.getTreeItem>[0]>(EPICS_VIEW_ID, { treeDataProvider: epicsObserved });
+  // Expansion is read from the views' own events, never by expanding: Done and every epic start collapsed.
+  const activeBeadsExpansion = new TreeExpansion<{ id?: string }>(activeBeadsView as never, (n) => n.id ?? '', (id) => id !== 'active.done');
+  const epicsExpansion = new TreeExpansion<{ id?: string; label?: string }>(epicsView as never, (n) => n.id ?? `band.${n.label ?? ''}`, (id) => id.startsWith('band.'));
+  context.subscriptions.push(activeBeadsObserved, epicsObserved, activeBeadsExpansion, epicsExpansion);
   context.subscriptions.push(...registerIssueFilterCommands(epicsProvider, epicsView));
   const revealEpic = async (id: string): Promise<boolean> => {
     const node = epicsProvider.findEpic(id);
@@ -1970,6 +1992,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       reveal,
     });
   const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri, asks: cityAsks, friction: () => guardFrictionAlert, capacityAsk: () => capacityAsk });
+  stateViewRegs = () => [
+    ...panelStateViews(() => strip),
+    activeBeadsStateView((id) => activeBeadsProvider.find(id), (id) => { const n = activeBeadsProvider.find(id); const parent = n ? activeBeadsProvider.getParent(n) : undefined; return parent && 'id' in parent ? parent.id : undefined; }, activeBeadsExpansion),
+    epicsStateView(() => store.model, epicsExpansion),
+  ];
   void store.refresh();
   let watching = watchBeads(source);
   // The workspace folders or `beadweaver.repository.path` changed: every surface now reads another `.beads`.
@@ -2070,6 +2097,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         openDecision(id);
       },
       latency: formLatency,
+      stateLatency,
       openCloseout: (epicId) => {
         openCloseout(epicId);
       },

@@ -51,7 +51,8 @@ export class LatencyTreeProvider<T, I extends TreeRowDigest> implements Observab
   /** True from a change event until the next one is consumed: only fetches after a change are arrivals. */
   private armed = false;
   private readonly subscription: Disposable | undefined;
-  readonly onDidChangeTreeData: Event<unknown>;
+  /** Re-fires the inner provider's event; typed `void` (what both sidebar trees fire) so a `TreeDataProvider` accepts this wrapper. */
+  readonly onDidChangeTreeData: Event<void>;
   readonly getParent?: (element: T) => T | null | undefined | Thenable<T | null | undefined>;
 
   constructor(
@@ -59,10 +60,12 @@ export class LatencyTreeProvider<T, I extends TreeRowDigest> implements Observab
     private readonly latency: ActionLatency,
     private readonly view: string,
     private readonly digest: (item: I) => unknown = treeRowDigest,
+    /** What the provider's model now holds, handed to a hidden view's model arrival so an update that lacks the action's result is not one (bw-pjwd.5). */
+    private readonly modelContent?: () => unknown,
   ) {
     // Our subscription is registered first, so by the time VS Code's own listener asks for the rows we are armed.
     this.subscription = inner.onDidChangeTreeData?.(() => this.changed());
-    this.onDidChangeTreeData = (listener) => inner.onDidChangeTreeData?.(listener) ?? { dispose: () => undefined };
+    this.onDidChangeTreeData = (listener) => inner.onDidChangeTreeData?.(() => listener()) ?? { dispose: () => undefined };
     if (inner.getParent) {
       this.getParent = (element) => inner.getParent!(element);
     }
@@ -71,7 +74,7 @@ export class LatencyTreeProvider<T, I extends TreeRowDigest> implements Observab
   private changed(): void {
     this.armed = true;
     // A hidden view or collapsed parent: the sample's `visible()` decides; a visible one ignores this call.
-    this.latency.onModelUpdate(this.view);
+    this.latency.onModelUpdate(this.view, this.modelContent?.());
   }
 
   getTreeItem(element: T): I | Thenable<I> {

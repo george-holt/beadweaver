@@ -33,6 +33,26 @@ next step you can take. Recorder: `src/metrics/actionLatency.ts`; paint acks:
   (`arrival: 'model'`, `ActionLatency.onModelUpdate`); nothing is forced to paint.
 - **Native trees** (Active Beads, Epics): arrival is VS Code fetching the changed row after our
   refresh, labelled `proxy: true` (bw-pjwd.3).
+- **Arrival per view for Sling, Hold and Release hold** (bw-pjwd.5; "State actions" below has the contract). Each view
+  reports the state it shows of the bead; the view arrives when that state is the action's result:
+  - **Dispatch panel** (`dispatch`): the paint ack of the `model` message built from a model whose bead row has the
+    result (`state` no longer ready/waiting for Sling, `held` for Hold, not `held` for Release hold). A
+    `slingProgress` message for the bead is the optimistic content ("Starting…"). In a background tab it arrives when
+    that model is posted (`arrival: 'model'`).
+  - **Dispatch strip** (`dispatchStrip`): the paint ack of the strip message built from such a model. The strip shows
+    counts, not rows, so a model update that leaves its message unchanged (nothing is posted) arrives at that update,
+    once the strip's last post is painted. Sidebar closed: at the model.
+  - **Issues list** (`issuesList`): the paint ack of the table page drawn with the cockpit's state of the bead (the
+    row's menu state and Hold overlay). A bead with no row in the table (not among the issues it drew) or a hidden tab
+    arrives at the model update; an unchanged page arrives like the strip.
+  - **bead panel** (`bead`): only if open on that bead. The paint ack of the page drawn from the bead's issue and the
+    cockpit's state; a hidden tab arrives at the model.
+  - **Active Beads** (`activeBeads`): the first `getTreeItem` for the bead's row after the change event; a row
+    showing the pending mark ("Starting…") is the optimistic content. The tree is a view of Sling always (the row is
+    about to appear under Working) and of Hold or Release hold only when it already lists the bead. Sidebar hidden or
+    the group collapsed: the tree's model update. `proxy: true`.
+  - **Epics** (`epics`): the same for the bead's row under its epic (or No epic); an epic starts collapsed, so a
+    collapsed parent arrives at the model update. `proxy: true`.
 - **Samples file.** `~/.beadweaver/metrics/latency/YYYY-MM-DD.jsonl`, one JSON line per sample:
   `action`, `beadId`, `marks` per clock, `views[]`, `outcome`, `proxy`, build `commit`. Appended
   asynchronously and in order, off the UI path; files older than 14 days are pruned; a write
@@ -56,6 +76,34 @@ to the ask form (`askForm`). `src/metrics/formLatency.ts` holds the contract; th
   is the human's and is not counted (the clock starts when the bead is chosen).
 - `activate` wires one `ActionLatency` to the paint and responsive listeners, always on. Samples go to
   `BEADWEAVER_HOME` in production only; the test host and F5 write nowhere (`api.actionLatency.setSink`).
+
+## State actions (bw-pjwd.5)
+
+Budget class `bd write`. `beadweaver.launchBead` (Sling), `beadweaver.holdBead` and `beadweaver.releaseHoldBead` are
+timed until every visible view shows the bead's new state. Contract: `src/metrics/stateLatency.ts`; the views and their
+visibility: `src/views/stateViews.ts`; wiring: `activate` in `extension.ts`.
+
+- The clock starts when the handler has its bead (a palette pick's own wait is not counted), before the pending mark is
+  set, so a tree's "Starting…" row is this sample's optimistic content.
+- Every view reports a digest `{states: {<bead>: {state, held, pending?}}}` of the beads with an open sample (none when no
+  action is open, so nothing is computed). Webviews: the host stamps it on the message it posts (`PaintChannel.post(message,
+  digest)`) or the page it sets, and the paint ack hands it back. Trees: the digest of the fetched row. Expectations:
+  Sling is confirmed once the bead is not ready/waiting, Hold once `held`, Release hold once not `held`; Sling has an
+  optimistic one, `pending: 'sling'` (perceived clock only).
+- Views are named in the sample (`views[]`, each with its own perceived and actual time); the overall time is the slowest.
+  Only views open for the bead are named: a panel that is not open, the bead panel on another bead, Active Beads for a
+  Hold of a bead it does not list.
+- A view not showing the bead (background tab, row outside the rendered table, collapsed parent, sidebar hidden)
+  arrives at its model update only when that model holds the result (`ActionLatency.onModelUpdate(view, content)` is
+  content-checked), and costs no render: the panels compute the digest only while a sample is open and never post
+  more or less because of it. A view whose content a model update leaves unchanged (`ActionLatency.onUnchanged`)
+  arrives once its last send is painted (`PaintChannel.whenSettled`).
+- **Sling** is held open for `completed` (a session running), recorded from the snapshot that shows it.
+- **failed**: the write's error was shown (`run` shows it, then ends the sample). **reverted**: the write came back ok,
+  a view had shown the new or pending state, and the next snapshot does not hold the result. A slow read that began
+  before the write could land as that snapshot and revert wrongly; none has been seen, and the cost is one sample.
+- Not covered here: the other actions (bw-pjwd.8); a webview with no `bwResponsive` report, so these samples carry no
+  responsive mark.
 
 ## Outcomes
 

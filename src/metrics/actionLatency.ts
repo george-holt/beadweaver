@@ -141,12 +141,40 @@ export class ActionSample {
     this.arrive(view, content, 'paint');
   }
 
-  /** The update reached `view`'s model. Counts only for a view that is not visible; nothing is forced to paint. */
+  /**
+   * The update reached `view`'s model. Counts only for a view that is not visible; nothing is forced to paint. When the
+   * model's `content` is given it must satisfy a confirmed expectation (an update that does not yet hold the action's
+   * result is not an arrival); without it any update counts (the native trees, bw-pjwd.3).
+   */
   modelUpdated(view: string, content?: unknown): void {
     const state = this.views.find((v) => v.spec.view === view);
     if (!this.done && state && state.spec.visible?.() === false) {
+      if (content === undefined || state.spec.expect.some((e) => e.tag === 'confirmed' && safe(() => e.matches(content)))) {
+        this.arrive(view, content, 'model');
+      }
+    }
+  }
+
+  /**
+   * The update reached `view`'s model and the view's content did not change, so what it already shows is the result
+   * (a strip whose counts are the same, a page whose HTML is identical). Arrives at the model whether or not the view is
+   * visible, but only when the model's `content` satisfies a confirmed expectation. Nothing is painted or asked to paint.
+   */
+  unchanged(view: string, content: unknown): void {
+    const state = this.views.find((v) => v.spec.view === view);
+    if (!this.done && state && state.spec.expect.some((e) => e.tag === 'confirmed' && safe(() => e.matches(content)))) {
       this.arrive(view, content, 'model');
     }
+  }
+
+  /** The views that have not yet shown the real result: what an open sample is waiting on. */
+  get waitingOn(): string[] {
+    return this.views.filter((v) => v.actualMs === undefined).map((v) => v.spec.view);
+  }
+
+  /** Some view has shown the action's content (optimistic or not) and the sample is not yet complete: what a contradicting snapshot reverts. */
+  get shownSomewhere(): boolean {
+    return !this.done && this.views.some((v) => v.perceivedMs !== undefined);
   }
 
   /**
@@ -165,6 +193,11 @@ export class ActionSample {
       }
     }
     this.maybeClose();
+  }
+
+  /** @internal Still holding the sample open for a `completed()` that has not come. */
+  get awaitingCompleted(): boolean {
+    return this.options.awaitCompleted === true && this.completedMs === undefined;
   }
 
   private get responsiveMs(): number | undefined {
@@ -356,10 +389,22 @@ export class ActionLatency {
     }
   }
 
+  /** `view` took a model update that left what it shows unchanged (see `ActionSample.unchanged`). */
+  onUnchanged(view: string, content: unknown): void {
+    for (const s of [...this.open]) {
+      s.unchanged(view, content);
+    }
+  }
+
   onViewDisposed(view: string): void {
     for (const s of [...this.open]) {
       s.viewDisposed(view);
     }
+  }
+
+  /** What each open sample is still waiting on (diagnostics: why a sample has not closed). */
+  waiting(): Array<{ action: string; beadId?: string; views: string[]; completed: boolean }> {
+    return [...this.open].map((s) => ({ action: s.options.action, beadId: s.beadId, views: s.waitingOn, completed: s.awaitingCompleted }));
   }
 
   get openCount(): number {
