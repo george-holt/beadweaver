@@ -1437,6 +1437,7 @@
     "demo:stealth": "npm run compile && npm run compile:tests && node scripts/demo/run-stealth-demo.js",
     "demo:review": "npm run compile && npm run compile:tests && node scripts/demo/run-review-demo.js",
     "demo:walk-away": "npm run compile && npm run compile:demo && node scripts/demo/run-walk-away-demo.js",
+    "demo:latency": "npm run compile && npm run compile:tests && node scripts/demo/run-latency-demo.js",
     "demo:keep-place": "npm run compile && npm run compile:tests && node scripts/demo/run-keep-place-demo.js",
     "demo:expensive-failures": "npm run compile && npm run compile:tests && node scripts/demo/run-expensive-failures-demo.js",
     "demo:revert": "npm run compile && npm run compile:tests && node scripts/demo/run-revert-demo.js",

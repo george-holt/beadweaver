@@ -1,0 +1,359 @@
+[
+  {
+    "v": 1,
+    "at": "2026-11-05T01:54:02.638Z",
+    "action": "beadweaver.mergeReviewBead",
+    "beadId": "bw-d1",
+    "class": "local form",
+    "outcome": "ok",
+    "elapsedMs": 558.2682999999997,
+    "marks": {
+      "perceived": {
+        "shownMs": 245.51410000000033
+      },
+      "actual": {
+        "shownMs": 245.51410000000033,
+        "responsiveMs": 558.1576999999997
+      }
+    },
+    "views": [
+      {
+        "view": "decision",
+        "arrival": "paint",
+        "perceivedMs": 245.51410000000033,
+        "actualMs": 245.51410000000033,
+        "responsiveMs": 558.1576999999997
+      }
+    ],
+    "slowestView": "decision",
+    "proxy": false
+  },
+  {
+    "v": 1,
+    "at": "2026-11-05T01:54:03.755Z",
+    "action": "beadweaver.mergeReviewBead",
+    "beadId": "bw-d1",
+    "class": "local form",
+    "outcome": "ok",
+    "elapsedMs": 363.15070000000014,
+    "marks": {
+      "perceived": {
+        "shownMs": 52.20470000000023
+      },
+      "actual": {
+        "shownMs": 52.20470000000023,
+        "responsiveMs": 363.1423999999988
+      }
+    },
+    "views": [
+      {
+        "view": "decision",
+        "arrival": "paint",
+        "perceivedMs": 52.20470000000023,
+        "actualMs": 52.20470000000023,
+        "responsiveMs": 363.1423999999988
+      }
+    ],
+    "slowestView": "decision",
+    "proxy": false
+  },
+  {
+    "v": 1,
+    "at": "2026-11-05T01:54:05.275Z",
+    "action": "beadweaver.mergeReviewBead",
+    "beadId": "bw-d1",
+    "class": "local form",
+    "outcome": "ok",
+    "elapsedMs": 881.3248999999996,
+    "marks": {
+      "perceived": {
+        "shownMs": 47.6887999999999
+      },
+      "actual": {
+        "shownMs": 47.6887999999999,
+        "responsiveMs": 881.3169999999991
+      }
+    },
+    "views": [
+      {
+        "view": "decision",
+        "arrival": "paint",
+        "perceivedMs": 47.6887999999999,
+        "actualMs": 47.6887999999999,
+        "responsiveMs": 881.3169999999991
+      }
+    ],
+    "slowestView": "decision",
+    "proxy": false
+  },
+  {
+    "v": 1,
+    "at": "2026-11-05T01:54:12.125Z",
+    "action": "beadweaver.launchBead",
+    "beadId": "bw-a",
+    "class": "bd write",
+    "outcome": "ok",
+    "elapsedMs": 1697.8215000000018,
+    "marks": {
+      "perceived": {
+        "shownMs": 1697.8066
+      },
+      "actual": {
+        "shownMs": 1697.8066,
+        "completedMs": 58.55290000000059
+      }
+    },
+    "views": [
+      {
+        "view": "dispatch",
+        "arrival": "paint",
+        "perceivedMs": 64.60070000000087,
+        "actualMs": 64.60070000000087
+      },
+      {
+        "view": "dispatchStrip",
+        "arrival": "paint",
+        "perceivedMs": 73.25790000000052,
+        "actualMs": 73.25790000000052
+      },
+      {
+        "view": "issuesList",
+        "arrival": "paint",
+        "perceivedMs": 1697.8066,
+        "actualMs": 1697.8066
+      },
+      {
+        "view": "activeBeads",
+        "arrival": "paint",
+        "perceivedMs": 73.15309999999954,
+        "actualMs": 73.15309999999954,
+        "proxy": true
+      },
+      {
+        "view": "epics",
+        "arrival": "paint",
+        "perceivedMs": 13.723299999999654,
+        "actualMs": 73.2398000000012,
+        "proxy": true
+      }
+    ],
+    "slowestView": "issuesList",
+    "proxy": true
+  },
+  {
+    "v": 1,
+    "at": "2026-11-05T01:54:18.643Z",
+    "action": "beadweaver.launchBead",
+    "beadId": "bw-a",
+    "class": "bd write",
+    "outcome": "ok",
+    "elapsedMs": 1717.7891999999993,
+    "marks": {
+      "perceived": {
+        "shownMs": 1717.7703999999976
+      },
+      "actual": {
+        "shownMs": 1717.7703999999976,
+        "completedMs": 60.96369999999661
+      }
+    },
+    "views": [
+      {
+        "view": "dispatch",
+        "arrival": "paint",
+        "perceivedMs": 67.47899999999936,
+        "actualMs": 67.47899999999936
+      },
+      {
+        "view": "dispatchStrip",
+        "arrival": "paint",
+        "perceivedMs": 75.65389999999752,
+        "actualMs": 75.65389999999752
+      },
+      {
+        "view": "issuesList",
+        "arrival": "paint",
+        "perceivedMs": 1717.7703999999976,
+        "actualMs": 1717.7703999999976
+      },
+      {
+        "view": "activeBeads",
+        "arrival": "paint",
+        "perceivedMs": 75.56849999999758,
+        "actualMs": 75.56849999999758,
+        "proxy": true
+      },
+      {
+        "view": "epics",
+        "arrival": "paint",
+        "perceivedMs": 15.479999999999563,
+        "actualMs": 75.63799999999901,
+        "proxy": true
+      }
+    ],
+    "slowestView": "issuesList",
+    "proxy": true
+  },
+  {
+    "v": 1,
+    "at": "2026-11-05T01:54:24.526Z",
+    "action": "beadweaver.launchBead",
+    "beadId": "bw-a",
+    "class": "bd write",
+    "outcome": "ok",
+    "elapsedMs": 1696.1926999999996,
+    "marks": {
+      "perceived": {
+        "shownMs": 1696.1682
+      },
+      "actual": {
+        "shownMs": 1696.1682,
+        "completedMs": 60.14500000000044
+      }
+    },
+    "views": [
+      {
+        "view": "dispatch",
+        "arrival": "paint",
+        "perceivedMs": 80.04320000000007,
+        "actualMs": 80.04320000000007
+      },
+      {
+        "view": "dispatchStrip",
+        "arrival": "paint",
+        "perceivedMs": 74.80249999999796,
+        "actualMs": 74.80249999999796
+      },
+      {
+        "view": "issuesList",
+        "arrival": "paint",
+        "perceivedMs": 1696.1682,
+        "actualMs": 1696.1682
+      },
+      {
+        "view": "activeBeads",
+        "arrival": "paint",
+        "perceivedMs": 74.65610000000015,
+        "actualMs": 74.65610000000015,
+        "proxy": true
+      },
+      {
+        "view": "epics",
+        "arrival": "paint",
+        "perceivedMs": 14.722499999999854,
+        "actualMs": 74.78269999999975,
+        "proxy": true
+      }
+    ],
+    "slowestView": "issuesList",
+    "proxy": true
+  },
+  {
+    "v": 1,
+    "at": "2026-11-05T01:54:30.426Z",
+    "action": "beadweaver.launchBead",
+    "beadId": "bw-a",
+    "class": "bd write",
+    "outcome": "ok",
+    "elapsedMs": 1706.2790999999997,
+    "marks": {
+      "perceived": {
+        "shownMs": 1706.2540000000008
+      },
+      "actual": {
+        "shownMs": 1706.2540000000008,
+        "completedMs": 60.75379999999859
+      }
+    },
+    "views": [
+      {
+        "view": "dispatch",
+        "arrival": "paint",
+        "perceivedMs": 72.53979999999865,
+        "actualMs": 72.53979999999865
+      },
+      {
+        "view": "dispatchStrip",
+        "arrival": "paint",
+        "perceivedMs": 76.15220000000409,
+        "actualMs": 76.15220000000409
+      },
+      {
+        "view": "issuesList",
+        "arrival": "paint",
+        "perceivedMs": 1706.2540000000008,
+        "actualMs": 1706.2540000000008
+      },
+      {
+        "view": "activeBeads",
+        "arrival": "paint",
+        "perceivedMs": 76.08269999999902,
+        "actualMs": 76.08269999999902,
+        "proxy": true
+      },
+      {
+        "view": "epics",
+        "arrival": "paint",
+        "perceivedMs": 15.135699999998906,
+        "actualMs": 76.13820000000123,
+        "proxy": true
+      }
+    ],
+    "slowestView": "issuesList",
+    "proxy": true
+  },
+  {
+    "v": 1,
+    "at": "2026-11-05T01:54:36.310Z",
+    "action": "beadweaver.launchBead",
+    "beadId": "bw-a",
+    "class": "bd write",
+    "outcome": "ok",
+    "elapsedMs": 1702.7374999999956,
+    "marks": {
+      "perceived": {
+        "shownMs": 1702.7197000000015
+      },
+      "actual": {
+        "shownMs": 1702.7197000000015,
+        "completedMs": 61.490200000000186
+      }
+    },
+    "views": [
+      {
+        "view": "dispatch",
+        "arrival": "paint",
+        "perceivedMs": 68.95259999999689,
+        "actualMs": 68.95259999999689
+      },
+      {
+        "view": "dispatchStrip",
+        "arrival": "paint",
+        "perceivedMs": 76.40679999999702,
+        "actualMs": 76.40679999999702
+      },
+      {
+        "view": "issuesList",
+        "arrival": "paint",
+        "perceivedMs": 1702.7197000000015,
+        "actualMs": 1702.7197000000015
+      },
+      {
+        "view": "activeBeads",
+        "arrival": "paint",
+        "perceivedMs": 76.36179999999877,
+        "actualMs": 76.36179999999877,
+        "proxy": true
+      },
+      {
+        "view": "epics",
+        "arrival": "paint",
+        "perceivedMs": 15.651899999997113,
+        "actualMs": 76.39229999999952,
+        "proxy": true
+      }
+    ],
+    "slowestView": "issuesList",
+    "proxy": true
+  }
+]

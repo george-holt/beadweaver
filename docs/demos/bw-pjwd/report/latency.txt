@@ -1,0 +1,20 @@
+# printed by: npm run metrics -- --latency  (BEADWEAVER_HOME = the demo's scratch home)
+
+action latency: 8 sample(s), ms p50/p95, 5 proxy (~)
+  definition: ms from the command handler being invoked; shown = first frame with the real result (perceived counts optimistic content, actual only confirmed), responsive = webview quiet 300 ms, completed = final outcome of a long-running action
+  gap: ~ marks a proxy (a native tree row fetch, not a painted frame); a mark a sample never reached is left out, not counted as 0
+  paired: perceived beside actual (a gap between them is optimism); completed has no budget
+by class
+  local-form n=3: perceived 52/246 actual 52/246 responsive 558/881 completed -/-
+  bd-write~ n=5: perceived 1703/1718 actual 1703/1718 responsive -/- completed 61/61
+by action
+  beadweaver.launchBead~ [bd-write] n=5 (5 proxy): perceived 1703/1718 actual 1703/1718 responsive -/- completed 61/61; 5 ok, 0 failed, 0 timeout, 0 reverted, 0 abandoned; slowest issuesList
+  beadweaver.mergeReviewBead [local-form] n=3: perceived 52/246 actual 52/246 responsive 558/881 completed -/-; 3 ok, 0 failed, 0 timeout, 0 reverted, 0 abandoned; slowest decision
+outcomes: 8 ok, 0 failed, 0 timeout, 0 reverted, 0 abandoned
+slowest view (most often): issuesList (5 of 8)
+local form perceived p95 (ms) (latency samples): BREACH 245.51410000000033 (threshold <= 100)
+local form actual p95 (ms) (latency samples): BREACH 245.51410000000033 (threshold <= 100)
+bd write perceived p95 (ms) (latency samples): BREACH 1717.7703999999976 (threshold <= 1000)
+bd write actual p95 (ms) (latency samples): BREACH 1717.7703999999976 (threshold <= 1000)
+responsive after shown p95 (ms) (latency samples): BREACH 833.6281999999992 (threshold <= 300)
+

@@ -65,6 +65,8 @@ export interface RigOptions {
   dispatch?: boolean;
   strip?: boolean;
   issues?: boolean | { exclude: string };
+  /** A fixture delay on the Issues list's read of the store, so that one view is the slow one (the latency demo, bw-pjwd.9). */
+  issuesDelayMs?: number;
   /** Put a text editor over the Dispatch panel's tab so it is a background tab. */
   hideDispatch?: boolean;
 }
@@ -130,7 +132,20 @@ export async function rig(opts: RigOptions = {}) {
   }
   if (opts.issues !== false && !opts.hideDispatch) {
     const exclude = typeof opts.issues === 'object' ? opts.issues.exclude : undefined;
-    const panel = IssuesListPanel.show(async () => (await backend.list()).filter((i) => i.id !== exclude), stateChanged.event, stateOf, undefined, flagsOf);
+    const delay = opts.issuesDelayMs ?? 0;
+    const panel = IssuesListPanel.show(
+      async () => {
+        const rows = (await backend.list()).filter((i) => i.id !== exclude);
+        if (delay > 0) {
+          await sleep(delay);
+        }
+        return rows;
+      },
+      stateChanged.event,
+      stateOf,
+      undefined,
+      flagsOf,
+    );
     await until('the Issues list page', () => panel.panel.webview.html.includes('bwPaintAck'));
   }
   void group;
