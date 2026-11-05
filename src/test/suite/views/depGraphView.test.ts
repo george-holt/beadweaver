@@ -51,12 +51,19 @@ function loadDepGraph(): any {
 
 const EMPTY: DependencyView = { groups: [], groupLines: [], beads: [], lines: [] } as unknown as DependencyView;
 
-suite('DepGraph: the beads level has no layout toggle (bw-tzap.4)', () => {
-  test('the beads level draws the Epics|Beads switch and no .dep-layout-toggle', () => {
+suite('DepGraph: the beads level is the only level (bw-zcgp)', () => {
+  test('first paint is the beads level: no level switch and no layout toggle', () => {
     const { DepGraph } = loadDepGraph();
-    const beads = render(h(DepGraph, { epics: [], dependencies: EMPTY, initialLevel: 'beads' }));
-    assert.ok(beads.includes('dep-level-toggle'), `premise: the beads level was rendered: ${beads}`);
-    assert.ok(beads.includes('Laying out the beads'), 'premise: it is the beads level');
+    const beads = render(h(DepGraph, { epics: [], dependencies: EMPTY }));
+    assert.ok(beads.includes('Laying out the beads'), `premise: it is the beads level: ${beads}`);
+    assert.ok(!beads.includes('dep-level-toggle'), `a level switch is still drawn: ${beads}`);
     assert.ok(!beads.includes('dep-layout-toggle'), `a layout toggle is still drawn: ${beads}`);
+  });
+
+  test('a saved state from the epics level still opens at the beads level', () => {
+    const { DepGraph } = loadDepGraph();
+    const beads = render(h(DepGraph, { epics: [], dependencies: EMPTY, saved: { level: 'epics', scale: 1 } }));
+    assert.ok(beads.includes('Laying out the beads'), `not the beads level: ${beads}`);
+    assert.ok(!beads.includes('Laying out the epics'), `the epics level was drawn: ${beads}`);
   });
 });

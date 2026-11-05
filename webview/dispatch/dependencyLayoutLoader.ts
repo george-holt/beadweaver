@@ -1,9 +1,8 @@
-import type { BeadLayout, Box, EpicLayout, GraphViewLayout, EpicRoutes, LayoutBead, LayoutEdge, LayoutGroup } from '../../src/views/dependencyLayout';
+import type { BeadLayout, Box, GraphViewLayout, EpicRoutes, LayoutBead, LayoutEdge, LayoutGroup } from '../../src/views/dependencyLayout';
 
 /**
  * Lazily loads the elkjs-backed layout adapter (`src/views/dependencyLayout.ts`, bw-uczr.2) as its own
- * `<script>`, the first time a dependency view actually renders -- shared by `depGraph.tsx` (the
- * epics level) and `minimap.tsx` (the Focus mini-map's Map mode, bw-uczr.9), so the chunk is fetched
+ * `<script>`, the first time a dependency view actually renders -- shared by `depGraph.tsx` and `minimap.tsx` (the Focus mini-map's Map mode, bw-uczr.9), so the chunk is fetched
  * and cached once no matter which of them opens first. A static `import` of that module here would
  * pull elkjs into this page's own bundle (`dist/webview/dispatch.js`) -- exactly what building it as a
  * separate chunk (`dist/webview/dependencyLayout.js`) exists to avoid. The chunk sits beside this
@@ -19,7 +18,6 @@ import type { BeadLayout, Box, EpicLayout, GraphViewLayout, EpicRoutes, LayoutBe
 const SELF_SCRIPT = (typeof document !== 'undefined' ? document.currentScript : null) as HTMLScriptElement | null;
 
 export interface DependencyLayoutModule {
-  layoutEpics: <E extends { from: string; to: string }>(groups: readonly LayoutGroup[], edges: readonly E[]) => Promise<EpicLayout<E>>;
   layoutBeads: <E extends { from: string; to: string }>(groups: readonly LayoutGroup[], beads: readonly LayoutBead[], edges: readonly E[], viewportWidth?: number) => Promise<BeadLayout<E>>;
   /** Each group's in-group lines through the dependency router (bw-trds.3). */
   routeEpicEdges: (nodes: readonly Box[], edges: readonly LayoutEdge[], groupOf: (id: string) => string | undefined) => EpicRoutes[];

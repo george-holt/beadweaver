@@ -6,7 +6,7 @@
  * output shape are the contract those beads' own `[review]` criteria point at, so it does not change
  * once they add real content.
  *
- * Run via: npm run demo:dep-views -- --view <graph|dependencies|focus|matrix|beads> [--level epics|beads] [--bead <id>] [--minimap map|list]
+ * Run via: npm run demo:dep-views -- --view <graph|dependencies|focus|matrix|beads> [--bead <id>] [--minimap map|list]
  * (scripts/demo/run-dep-views-demo.js parses the CLI and seeds the complex bw-demo scenario.)
  * Writes docs/demos/dep-views/screenshots/<view>-<light|dark>.png, or <view>-<minimap>-<light|dark>.png
  * when `--minimap` is given (bw-uczr.9), so a map run and a list run never overwrite each other.
@@ -26,14 +26,11 @@ import { VSBrowser, Workbench, WebView, By, InputBox, until } from 'vscode-exten
 /** bw-trds.10: the dependency-routes walkthrough instead of the per-view theme captures. */
 const ROUTES = process.env.BW_DEP_ROUTES === '1';
 /** bw-uczr.16: the open-an-epic-and-seek-its-group check instead of the per-view theme captures. */
-const SEEK = process.env.BW_DEP_SEEK === '1';
 const OUT_ROOT = process.env.BW_DEMO_OUT ? path.resolve(process.env.BW_DEMO_OUT) : path.resolve(__dirname, '../../docs/demos', ROUTES ? 'dep-routes' : 'dep-views');
 const OUT = path.join(OUT_ROOT, 'screenshots');
 const VIEW = process.env.BW_DEP_VIEW ?? 'dependencies';
 // Accepted now, for the views that add them (bw-uczr.7's bead, bw-uczr.9's minimap); unused by a placeholder.
 const BEAD = process.env.BW_DEP_BEAD;
-/** The Dependencies view's own level (bw-uczr.5): 'epics' (the default) or 'beads'. */
-const LEVEL = process.env.BW_DEP_LEVEL;
 // Focus only (bw-uczr.9): clicks the mini-map's own Map/List toggle before the screenshot.
 const MINIMAP = process.env.BW_DEP_MINIMAP;
 const SETTLE = 1000;
@@ -132,12 +129,6 @@ suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
     await tab.click();
   }
 
-  /** The Dependencies view's own Epics|Beads toggle (bw-uczr.5), beside its level head. */
-  async function clickLevel(label: 'Epics' | 'Beads'): Promise<void> {
-    const level = await driver().wait(until.elementLocated(By.xpath(`.//div[contains(@class,'dep-level-toggle')]//button[normalize-space(text())='${label}']`)), 20_000);
-    await level.click();
-  }
-
   async function openView(): Promise<void> {
     view = new WebView();
     await view.switchToFrame(20_000);
@@ -146,7 +137,6 @@ suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
       // The beads level as a user opening it sees it.
       await clickToggle('Dependencies');
       await sleep(SETTLE);
-      await clickLevel('Beads');
       await driver().wait(until.elementLocated(By.css('.dep-canvas .dep-edge-group.routed')), 20_000);
       await sleep(LONG_SETTLE);
       return;
@@ -169,8 +159,7 @@ suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
     }
     await clickToggle(VIEW_LABEL[VIEW] ?? 'Graph');
     await sleep(SETTLE);
-    if (VIEW === 'dependencies' && LEVEL === 'beads') {
-      await clickLevel('Beads');
+    if (VIEW === 'dependencies') {
       await sleep(LONG_SETTLE);
       await scrollCanvasToEnd();
       await sleep(SETTLE);
@@ -512,40 +501,6 @@ suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
     });
   }
 
-  if (SEEK) {
-    // bw-uczr.16: opening the last epic box lands on that epic's group, scrolled into view, not at the canvas origin.
-    test('opening an epic from the Epics level scrolls its group into view (bw-uczr.16)', async function () {
-      await setTheme('Light Modern');
-      await clickToggle('Dependencies');
-      await sleep(SETTLE);
-      await clickLevel('Epics');
-      await driver().wait(until.elementLocated(By.css('.dep-canvas .dep-box-title')), 20_000);
-      await sleep(LONG_SETTLE);
-      const titles = await driver().executeScript<string[]>(`return [...document.querySelectorAll('.dep-box:not(.other) .dep-box-title .title')].map((e) => e.textContent);`);
-      assert.ok(titles.length > 1, `need more than one epic box, found ${titles.length}`);
-      const target = titles[titles.length - 1];
-      await shotNamed('seek-1-epics-level');
-      await driver().executeScript(
-        `[...document.querySelectorAll('.dep-box:not(.other) .dep-box-title')].find((b) => b.querySelector('.title').textContent === arguments[0]).click();`,
-        target,
-      );
-      await driver().wait(until.elementLocated(By.css('.dep-canvas .dep-bead-group')), 20_000);
-      await sleep(LONG_SETTLE);
-      const where = await driver().executeScript<{ found: boolean; left: number; top: number; right: number; bottom: number; w: number; h: number; sx: number; sy: number }>(
-        `const s = document.querySelector('.page-scroll').getBoundingClientRect();
-         const g = [...document.querySelectorAll('.dep-bead-group')].find((e) => e.textContent.includes(arguments[0]));
-         if (!g) return { found: false };
-         const r = g.getBoundingClientRect();
-         return { found: true, left: r.left - s.left, top: r.top - s.top, right: r.right - s.left, bottom: r.bottom - s.top, w: s.width, h: s.height, sx: document.querySelector('.page-scroll').scrollLeft, sy: document.querySelector('.page-scroll').scrollTop };`,
-        target,
-      );
-      await shotNamed('seek-2-beads-level-group-in-view');
-      assert.ok(where.found, `no beads-level group for "${target}"`);
-      assert.ok(where.left >= -1 && where.left < where.w && where.top >= -1 && where.top < where.h, `group "${target}" is not in view: ${JSON.stringify(where)}`);
-      console.log(`  Seek: "${target}" at (${where.left.toFixed(0)}, ${where.top.toFixed(0)}) of a ${where.w.toFixed(0)}x${where.h.toFixed(0)} viewport; scrolled to (${where.sx.toFixed(0)}, ${where.sy.toFixed(0)})`);
-    });
-  }
-
   async function shotNamed(name: string): Promise<void> {
     await sleep(500);
     fs.writeFileSync(path.join(OUT, `${name}.png`), Buffer.from(await driver().takeScreenshot(), 'base64'));
@@ -575,7 +530,7 @@ suite(`Dependency views screenshot capture: ${VIEW} (bw-uczr.3)`, function () {
     fs.writeFileSync(path.join(OUT_ROOT, 'walkthrough.md'), lines.join('\n'));
   });
 
-  for (const theme of ROUTES || SEEK ? [] : THEMES) {
+  for (const theme of ROUTES ? [] : THEMES) {
     test(`${VIEW} view: ${theme.name}`, async function () {
       await setTheme(theme.name);
       await shot(theme.key);

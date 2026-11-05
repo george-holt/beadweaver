@@ -1398,14 +1398,13 @@ word already say what state a bead is in. Instead:
 
 ### Dependency views: the elkjs layout adapter (bw-uczr.2)
 
-The new dependency views (epics level, beads level, Focus, Matrix -- `docs/design/dependency-graph.md`'s A.1,
+The new dependency views (beads level, Focus, Matrix -- `docs/design/dependency-graph.md`'s A.1,
 beside today's lanes graph) are laid out with elkjs (`layered`, direction RIGHT, `ORTHOGONAL` routing,
 `NETWORK_SIMPLEX` node placement), not the hand-rolled `layoutLanes`/`routeEdge` pair the lanes graph uses.
-`src/views/dependencyLayout.ts` wraps it in two pure functions, `layoutEpics(groups, edges)` and
-`layoutBeads(groups, beads, edges)`, returning absolute positions for every box and line; callers decide what
+`src/views/dependencyLayout.ts` wraps it in pure functions, among them
+`layoutBeads(groups, beads, edges)` (`layoutEpics` was removed with the epics level, bw-zcgp), returning absolute positions for every box and line; callers decide what
 counts as one edge (e.g. aggregating bead-level dependencies into one line per group pair with a count) before
-calling in. Checked on the complex bw-demo scenario (`scripts/seed-bw-demo-complex.js`, `BW_TEST_GREP="dependencyLayout" npm test`): every line's two ends land on its two boxes at both levels (9/9 group-level, 60/60
-bead-level) and no two boxes overlap.
+calling in. Checked on the complex bw-demo scenario (`scripts/seed-bw-demo-complex.js`, `BW_TEST_GREP="dependencyLayout" npm test`): every line's two ends land on its two boxes (60/60 bead-level; the 9/9 group-level check went with `layoutEpics`) and no two boxes overlap.
 
 **Why elkjs is a runtime dependency, loaded only in the webview, as its own chunk (bw-uczr.2).** elkjs ships
 code that runs in the user's VS Code at runtime (the layout itself), so it belongs in `package.json`'s
@@ -2237,7 +2236,7 @@ measured in the rendered webview: `npm run demo:dep-views -- --view matrix` asse
 bead columns, a 300px label column on every row, no label overflowing into a cell, and that a title longer
 than the column wraps (`scripts/demo/capture-dep-views.ts`, `MATRIX_LAYOUT`).
 
-**Built (bw-uczr.4): the Dependencies view's epics level.** `webview/dispatch/depGraph.tsx` (new) replaces
+**Removed (bw-zcgp; was built by bw-uczr.4): the Dependencies view's epics level.** See "Built (bw-zcgp)" below for what replaced it. As it was: `webview/dispatch/depGraph.tsx` (new) replaces
 the Dependencies placeholder: one box per `dependencies.groups` entry (`DepGraph`, laid out by
 `dependencyLayout.ts`'s `layoutEpics`), each with its mini state bar (`EpicRow.stateBar`, shared `StateBar`
 component), `N open · M done`, its longest open-blocker chain (`Math.max` of `DependencyBead.steps` over
@@ -2245,7 +2244,7 @@ that group's own beads) and, only while its `you` state-bar segment is non-zero,
 `bell-dot` flag badge naming the count (icon and number, never colour alone). Other is dashed, never a
 state-bar colour. Clicking a box sets a local `level` state to `'beads'`.
 
-**Built (bw-uczr.5): the beads level, and switching between the two.** The epics-level click, a visible
+**Built (bw-uczr.5): the beads level; its switching to and from the epics level was removed by bw-zcgp.** As it was: The epics-level click, a visible
 `Epics | Beads` button pair (always drawn, either level) and a Ctrl+wheel semantic zoom now all drive one
 `depViewReducer` (`src/views/dependencyViewState.ts`, pure, no DOM): `{level, scale, selected, focusedGroup}`.
 A wheel tick with Ctrl/Cmd held adjusts `scale`; crossing `ZOOM_IN_THRESHOLD` (1.6) from epics or
@@ -2253,6 +2252,18 @@ A wheel tick with Ctrl/Cmd held adjusts `scale`; crossing `ZOOM_IN_THRESHOLD` (1
 rather than already pinned at a threshold. None of the level-changing actions (`switchLevel`, `wheel`,
 `openGroup`) touch `selected`, which is the whole point -- a bead selected before a switch is still selected
 after it, by construction rather than by a test asserting the component happened not to drop it.
+
+**Built (bw-zcgp): the Dependencies view has one level, the beads level.** `DepGraph` opens at the beads level and has no other:
+the `Epics | Beads` button pair, the epics-level canvas, `layoutEpics` (and its `EpicLayout` type and loader entry), the
+box's `onOpen` title button and the `ZOOM_IN_THRESHOLD` / `ZOOM_OUT_THRESHOLD` semantic zoom are deleted. `DepViewState` is
+`{scale, selected, focusedGroup, seek}`; Ctrl/Cmd+wheel only moves `scale`, clamped to `[ZOOM_MIN, ZOOM_MAX]`, and never switches
+anything. A state saved before this change (it carries `level: 'epics'`) goes through `restoreDepViewState`, which drops
+`level` and keeps what still applies, so it restores to the beads level. An epic opened from the epic column while
+Dependencies shows (`centreForOpenedEpic`, bw-uczr.16) still files the `openGroup` seek request: the group is scrolled into
+view at the beads level. `epicBox.tsx` stays (collapsed epics, group headers); the Focus mini-map's Map mode never used
+`layoutEpics` (it lays out with `layoutBeads`). **Why:** collapsible epics (bw-tujc) give the overview the epics level gave
+-- fold every epic and the page is one box per epic with its summed lines -- inside the same view, with the same selection and
+scroll, so a second level that re-laid out the page and lost the scroll position no longer earns its controls.
 
 At the beads level, `dependencyViewModel.ts`'s new `beadLayoutInputs(view)` turns a `DependencyView` into
 `layoutBeads`'s own input shape: one `{id, epic}` per open bead (already joined to its group) and every
@@ -2349,8 +2360,7 @@ with shared stems it no longer said which lines were the bead's own.
 `edgeJumps.ts`, bw-gkqm.3). At every point where a horizontal run of one edge crosses a vertical run of another,
 the horizontal run bumps up with a semicircle of radius `JUMP_R` (5px) and the vertical run is drawn unchanged.
 Crossings on one run closer than `2*JUMP_R` merge into one wider arc. A crossing within `JUMP_R` of the
-horizontal run's own bend or endpoint, or of a stub's tip dot or far-end label (at the epics level, an edge's
-end dot or count label), is left plain. Unlike the lanes graph, which hands a crowded crossing to the vertical
+horizontal run's own bend or endpoint, or of a stub's tip dot or far-end label (a collapsed epic's count label), is left plain. Unlike the lanes graph, which hands a crowded crossing to the vertical
 run (bw-gkqm.9), this view never jumps a vertical run. Jumps are computed only against what is drawn: a
 same-group edge's full path, a cross-group edge's two stubs at rest, and its full path once revealed. So
 hovering an end adds that edge's jumps and leaving removes them, and nothing jumps over a hidden line. The zoom
@@ -2478,7 +2488,7 @@ CSS-border triangles, square). `buildMinimapView` groups the classified beads by
 order as `dependencies.groups`) for the List mode; `DispatchView` gains `minimap: MinimapView`
 (`buildMinimapView(dependencies, selectedId)`, `dispatchPanelModel.ts`) — classification is host-derived
 like Focus/Matrix, so the page never disagrees with them about which bead is which. The Map mode's own
-geometry stays a webview concern, the same as `depGraph.tsx`'s own epics-level canvas: `layoutBeads`
+geometry stays a webview concern, the same as `depGraph.tsx`'s own canvas: `layoutBeads`
 (`dependencyLayout.ts`, already built by bw-uczr.2 for the Dependencies view's still-unbuilt beads level,
 bw-uczr.5) lays out one small node per bead inside its epic's box, with the real cross-group edges,
 loaded lazily through the same elkjs chunk both views now share

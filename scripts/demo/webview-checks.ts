@@ -303,7 +303,6 @@ suite('Webview DOM checks in a real VS Code window (bw-jztx.12)', function () {
     await openPanel('Beadweaver: Open Dispatch');
     await click(".//div[@class='tabs']//button[@role='tab' and normalize-space(text())='Dispatch']");
     await click(".//div[@class='views']//button[normalize-space(text())='Dependencies']");
-    await click(".//div[contains(@class,'dep-level-toggle')]//button[normalize-space(text())='Beads']");
     await driver().wait(until.elementLocated(By.css('.dep-graph .card')), 20_000);
     await sleep(SETTLE);
     await collapseAndExpand('Dispatch/Dependencies', '.dep-graph .card', 'bw-tujc-deps-collapsed');

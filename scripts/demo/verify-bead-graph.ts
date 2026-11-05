@@ -373,7 +373,6 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     const graph = await crop('main.graph');
     await (await view.findWebElement(By.xpath(".//div[@class='views']//button[normalize-space(text())='Dependencies']"))).click();
     await sleep(SETTLE);
-    await (await driver().wait(until.elementLocated(By.xpath(".//div[contains(@class,'dep-level-toggle')]//button[normalize-space(text())='Beads']")), 20_000)).click();
     await driver().wait(until.elementLocated(By.css('.dep-canvas .dep-edge-group.routed')), 20_000);
     await sleep(LONG_SETTLE);
     const deps = await crop('.dep-canvas');

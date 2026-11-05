@@ -21,7 +21,6 @@ import {
   Pt,
   layoutBeads,
   layoutEpicParts,
-  layoutEpics,
 } from '../../../views/dependencyLayout';
 import { CARD_H, CARD_W, GRAPH_SCALE } from '../../../views/dispatchGraphModel';
 
@@ -112,40 +111,6 @@ function onBox(p: Pt, box: Box): boolean {
 const holds = (box: Box, node: Box): boolean => node.x >= box.x && node.x + node.w <= box.x + box.w && node.y >= box.y && node.y + node.h <= box.y + box.h;
 
 suite('dependencyLayout: ELK adapter for the dependency views (bw-uczr.2)', () => {
-  test('layoutEpics: every line lands on its two group boxes, on the complex-scenario fixture', async () => {
-    const { groups, epicEdges } = scenario();
-    assert.strictEqual(groups.length, 10, 'premise: the fixture has 10 groups (9 epics + Other)');
-    assert.strictEqual(epicEdges.length, 9, 'premise: 9 distinct cross-epic group pairs');
-
-    const layout = await layoutEpics(groups, epicEdges);
-    const boxAt = new Map(layout.groups.map((b) => [b.id, b]));
-
-    let ok = 0;
-    for (const e of layout.edges) {
-      const [from, to] = [boxAt.get(e.from)!, boxAt.get(e.to)!];
-      if (onBox(e.points[0], from) && onBox(e.points[e.points.length - 1], to)) ok++;
-    }
-    assert.strictEqual(ok, 9, `expected 9/9 lines to land on their boxes, got ${ok}/${layout.edges.length}`);
-    assertNoOverlaps(layout.groups);
-  });
-
-  test('layoutEpics: epic box size is twice as wide and one title line shorter than the old 230 x 96 (bw-tzap.5)', async () => {
-    const { groups, epicEdges } = scenario();
-    const layout = await layoutEpics(groups, epicEdges);
-    assert.strictEqual(layout.groups.length, groups.length);
-    for (const b of layout.groups) {
-      assert.strictEqual(b.w, 460, `${b.id} width`);
-      assert.strictEqual(b.h, 96 - EPIC_TITLE_LINE_H, `${b.id} height`);
-    }
-  });
-
-  test('layoutEpics: an aggregated line keeps the count the caller attached (eng to i18n = 2)', async () => {
-    const { groups, epicEdges } = scenario();
-    const layout = await layoutEpics(groups, epicEdges);
-    const engToI18n = layout.edges.find((e) => e.from === 'demo-eng' && e.to === 'demo-i18n');
-    assert.strictEqual(engToI18n?.count, 2);
-  });
-
   test('layoutBeads: every line lands on its two bead boxes, on the complex-scenario fixture', async () => {
     const { groups, beads, edges } = scenario();
     assert.strictEqual(beads.length, 77, 'premise: 77 open beads in the fixture');

@@ -263,7 +263,6 @@ suite('your place survives a refresh demo (bw-mysd.7)', function () {
   test('3. the Dependencies view keeps its scroll through a refresh', async () => {
     await until('the Dependencies view', () => clickText('.views button', 'Dependencies'));
     await sleep(800);
-    await until('the beads level', () => clickText('.dep-level-toggle button', 'Beads'));
     await until('the beads laid out', async () => Object.keys((await placeOf('.dep-canvas')).positions).length > 20, 90_000);
     await sleep(1500);
 

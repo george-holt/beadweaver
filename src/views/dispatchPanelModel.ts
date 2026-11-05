@@ -530,8 +530,6 @@ export interface ViewProbe {
   nonce: number;
   /** The Dependencies view's layout bookkeeping (bw-mysd.3); `null` when that view is not drawn. */
   dep: {
-    /** Epics-level and beads-level layouts that have resolved since the page loaded. */
-    epicLayouts: number;
     beadLayouts: number;
     /** Times a "Laying out…" placeholder was drawn after that level's first layout. */
     placeholders: number;

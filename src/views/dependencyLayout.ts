@@ -1,7 +1,7 @@
 /**
  * A pure ELK layout adapter for the dependency views (bw-pwtv's option A.1, docs/design/dependency-graph.md).
  * elkjs (1.6 MB minified) runs in the webview only, bundled as its own lazy chunk by esbuild.js -- never in
- * dist/extension.js (bw-uczr.2). layoutEpics lays out one box per group and the lines between them; layoutBeads
+ * dist/extension.js (bw-uczr.2). layoutBeads
  * lays out one container box per group, the beads inside it, and the lines between beads, including across
  * groups; layoutBeads stacks one band per dependency group, then wraps the beads in no group (bw-tzap.4); layoutGraphView lays out and
  * routes the Graph view's stacked epic boxes (bw-pter, bw-zmze). With `elk.hierarchyHandling: INCLUDE_CHILDREN`, ELK reports an edge's points relative to the lowest
@@ -67,45 +67,6 @@ const LAYERED = {
 function sectionPoints(edge: any, dx = 0, dy = 0): Pt[] {
   const s = edge.sections[0];
   return [s.startPoint, ...(s.bendPoints ?? []), s.endPoint].map((p: Pt) => ({ x: Math.round(p.x + dx), y: Math.round(p.y + dy) }));
-}
-
-export interface EpicLayout<E extends LayoutEdge> {
-  width: number;
-  height: number;
-  groups: Box[];
-  edges: (E & { points: Pt[] })[];
-}
-
-/**
- * One box per group (fixed EPIC_NODE_W x EPIC_NODE_H), with `edges` routed between them. `edges` carries
- * whatever payload the caller attached (e.g. a cross-group dependency count); it comes back unchanged, plus
- * `points`. The caller decides what counts as one edge here -- aggregating bead-level dependencies into one
- * line per group pair, or not -- this function only lays out what it is given.
- */
-export async function layoutEpics<E extends LayoutEdge>(groups: readonly LayoutGroup[], edges: readonly E[]): Promise<EpicLayout<E>> {
-  const elk = new ELK();
-  const g = await elk.layout({
-    id: 'root',
-    layoutOptions: {
-      ...LAYERED,
-      'elk.spacing.nodeNode': '28',
-      'elk.layered.spacing.nodeNodeBetweenLayers': '70',
-      'elk.padding': '[top=20,left=20,bottom=20,right=20]',
-    },
-    children: groups.map((grp) => ({ id: grp.id, width: EPIC_NODE_W, height: EPIC_NODE_H })),
-    edges: edges.map((e, i) => ({ id: String(i), sources: [e.from], targets: [e.to] })),
-  });
-  const at = new Map(g.children!.map((c) => [c.id, c]));
-  const edgeAt = new Map((g.edges ?? []).map((e) => [e.id, e]));
-  return {
-    width: Math.round(g.width!),
-    height: Math.round(g.height!),
-    groups: groups.map((grp) => {
-      const c = at.get(grp.id)!;
-      return { id: grp.id, x: Math.round(c.x!), y: Math.round(c.y!), w: EPIC_NODE_W, h: EPIC_NODE_H };
-    }),
-    edges: edges.map((e, i) => ({ ...e, points: sectionPoints(edgeAt.get(String(i))!) })),
-  };
 }
 
 export interface BeadLayout<E extends LayoutEdge> {

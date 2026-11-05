@@ -83,7 +83,7 @@ suite('dependency graph keeps your place (bw-mysd.3)', function () {
     await sleep(50);
   });
 
-  /** The page on the Dependencies view at the beads level, past its first layout. */
+  /** The page on the Dependencies view (the beads level, its only one), past its first layout. */
   async function openBeadsLevel() {
     const h = harness();
     await h.store.refresh();
@@ -99,7 +99,6 @@ suite('dependency graph keeps your place (bw-mysd.3)', function () {
     panel.showCentre('dependencies');
     await until('the dependencies view', async () => (await panel.probeView()).dep !== null);
     const probe = (act?: ProbeAct): Promise<ViewProbe> => panel.probeView(act);
-    await probe({ click: '.dep-level-toggle button:last-child' });
     await until('the first beads layout', async () => ((await probe()).dep?.beadLayouts ?? 0) > 0 && (await probe()).dep?.anchor != null);
     return { ...h, panel, probe };
   }
@@ -114,7 +113,6 @@ suite('dependency graph keeps your place (bw-mysd.3)', function () {
     await sleep(800);
     const after = (await probe()).dep!;
     assert.strictEqual(after.beadLayouts, before.beadLayouts, 'no second layout for unchanged layout inputs');
-    assert.strictEqual(after.epicLayouts, before.epicLayouts);
   });
 
   test('AC2 and AC3: changed data keeps the graph drawn and the selected bead where it was', async () => {

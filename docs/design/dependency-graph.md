@@ -106,6 +106,9 @@ Keep today's layout and fix what breaks: one column per step instead of stopping
 
 ### B. Dependency canvas with semantic zoom
 
+*(Status, bw-zcgp: the built Dependencies view has no plan / epics level and no semantic zoom; Ctrl+wheel only scales. The
+overview is collapsible epics (§8.3). This section is the option as scored, not a description of what is built.)*
+
 Position means *steps until it can start* (column = `depth`; done fades at the left). The card alone carries state.
 One canvas, three levels: **plan** (epics as nodes, with counted lines between them), **epic** (beads; epics open in
 place), **trace** (select a bead and its upstream lights up, with the panel and its buttons).
@@ -333,7 +336,7 @@ implied lines tidies every epic. The reader loses nothing: C waiting on A is alr
 Rule. Every epic group in the Dependencies view's beads level (and in the Graph view, dispatch-views.md "Collapsing an
 epic") has a fold button in its header, a native `<button class="epic-fold">` with `aria-expanded` (Tab reaches it,
 Enter / Space press it). An epic whose beads are all unlinked has no header box; the first of its cards' epic-name strips
-carries the button instead. Collapsed, the epic is one box -- the epics-level box's look, drawn at card size -- showing its
+carries the button instead. Collapsed, the epic is one box -- the epic header box's look, drawn at card size -- showing its
 title and open / done counts; none of its beads render.
 
 - **Lines.** `collapseEpics` (`src/views/epicCollapse.ts`, pure) re-points every line with an end in a collapsed epic

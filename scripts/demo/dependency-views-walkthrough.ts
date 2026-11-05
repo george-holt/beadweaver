@@ -5,7 +5,7 @@
  * Extension Development Host window on the complex bw-demo seed, via `npm run demo:dependency-views`
  * (scripts/demo/run-extest.js --capture --stage, the same generic runner demo:pending-sling uses).
  *
- * Walks: the plan at the epics level (Dependencies view, Epics); opening into the beads level with
+ * Walks: the Dependencies view (the beads level, its only level since bw-zcgp) with
  * the 24-step Release ladder folded into one node (bw-uczr.6); focusing `demo-rel14` and reading
  * every root cause the trace panel lists, grouped by whose move it is (bw-uczr.8); acting on one of
  * them -- deliberately the first cause under "Nobody's started it", whose `ready` state always maps
@@ -60,13 +60,6 @@ suite("Dependency views: why is it blocked and what frees it, from the user's po
     await sleep(SETTLE);
   }
 
-  /** The Dependencies view's own Epics|Beads toggle (bw-uczr.5), beside its level head. */
-  async function clickLevel(label: 'Epics' | 'Beads'): Promise<void> {
-    const level = await driver().wait(until.elementLocated(By.xpath(`.//div[contains(@class,'dep-level-toggle')]//button[normalize-space(text())='${label}']`)), 20_000);
-    await level.click();
-    await sleep(SETTLE);
-  }
-
   async function clickBeadRow(bead: string): Promise<void> {
     const row = await driver().wait(until.elementLocated(By.xpath(`.//button[contains(@class,'row')][.//span[@class='meta'][contains(., '${bead}')]]`)), 20_000);
     await row.click();
@@ -107,31 +100,20 @@ suite("Dependency views: why is it blocked and what frees it, from the user's po
     }
   });
 
-  test('walkthrough: plan, folded ladder, focus + root causes, act in one click, matrix', async function () {
-    // ---- 1. The plan, at the epics level ----
+  test('walkthrough: folded ladder, focus + root causes, act in one click, matrix', async function () {
+    // ---- 1. The beads level, with the Release ladder folded ----
     await clickToggle('Dependencies');
-    const epicRows = await view.findWebElements(By.css('.dep-box'));
-    assert.ok(epicRows.length > 0, 'the Dependencies view lists at least one epic box at the Epics level');
-    const s1 = await shot('01-plan-epics-level');
-    beats.push({
-      title: 'The plan, at the epics level',
-      body: `The Dependencies view opens on the epics level: \`bw-demo\`'s whole plan -- Greeting engine, Localisation, CLI polish, Documentation, the Release ladder, Observability -- as one page, each epic's own dependency edges drawn between them. ${epicRows.length} epics, no click-hunt needed to see the shape of the work.`,
-      images: [s1],
-    });
-
-    // ---- 2. The beads level, with the Release ladder folded ----
-    await clickLevel('Beads');
     await sleep(LONG_SETTLE);
     await scrollCanvasToEnd();
     const foldedLadder = await view.findWebElements(By.css('.dep-chain'));
     const s2 = await shot('02-beads-level-release-ladder-folded');
     beats.push({
-      title: 'Opening into the beads level: the Release ladder folded',
-      body: `Switching to the beads level draws every open bead, left to right in dependency order. The Release ladder's 24-step chain -- \`rel01\` through \`rel24\` -- is a same-epic run of 4 or more, so it folds into one node instead of a 24-long ribbon (bw-uczr.6); ${foldedLadder.length > 0 ? 'the folded node is right where the ladder would otherwise run off the canvas' : 'this is the canvas scrolled to its right edge, where the ladder sits'}.`,
+      title: 'The Release ladder folded',
+      body: `The Dependencies view draws every open bead, left to right in dependency order. The Release ladder's 24-step chain -- \`rel01\` through \`rel24\` -- is a same-epic run of 4 or more, so it folds into one node instead of a 24-long ribbon (bw-uczr.6); ${foldedLadder.length > 0 ? 'the folded node is right where the ladder would otherwise run off the canvas' : 'this is the canvas scrolled to its right edge, where the ladder sits'}.`,
       images: [s2],
     });
 
-    // ---- 3. Focus rel14, every root cause ----
+    // ---- 2. Focus rel14, every root cause ----
     await clickToggle('Beads');
     await clickBeadRow(FOCUS_BEAD);
     await clickToggle('Focus');
@@ -223,7 +205,7 @@ suite("Dependency views: why is it blocked and what frees it, from the user's po
       '',
       '## What a user can now do',
       '',
-      'Dispatch used to mean a scroll through the sidebar to work out why a bead was stuck and which upstream bead actually needed attention. These four views answer it directly: the whole plan at the epics level, the beads level with long chains folded down to something that fits on screen, a focused trace that lists every upstream root cause in one place grouped by whose move it is, a button on each one that runs the same action the bead\'s own context menu would, and a matrix for reading the same dependencies as a grid.',
+      'Dispatch used to mean a scroll through the sidebar to work out why a bead was stuck and which upstream bead actually needed attention. These four views answer it directly: the beads level with long chains folded down to something that fits on screen, a focused trace that lists every upstream root cause in one place grouped by whose move it is, a button on each one that runs the same action the bead\'s own context menu would, and a matrix for reading the same dependencies as a grid.',
       '',
     ];
     for (const b of beats) {

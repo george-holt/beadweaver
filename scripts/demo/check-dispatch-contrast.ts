@@ -81,7 +81,6 @@ suite('Dispatch connection lines and group borders reach 3:1 (bw-tzap.3)', funct
     await sleep(SETTLE);
   };
   const centreView = (name: string) => click(`.//div[@class='views']//button[normalize-space(text())='${name}']`);
-  const level = (name: string) => click(`.//div[contains(@class,'dep-level-toggle')]//button[normalize-space(text())='${name}']`);
 
   /** Screenshot of the frame's body, decoded to raw RGB, with the body's rect to map CSS pixels onto it. */
   async function grab(file: string): Promise<{ at: (x: number, y: number) => number[]; scale: number; width: number; height: number; origin: { x: number; y: number } }> {
@@ -168,13 +167,6 @@ suite('Dispatch connection lines and group borders reach 3:1 (bw-tzap.3)', funct
       await check('graph', 'Graph', 'border', 'main.graph section.lane');
 
       await centreView('Dependencies');
-      await level('Epics');
-      await driver().wait(until.elementLocated(By.css('.dep-canvas .dep-box')), 20_000);
-      await sleep(SETTLE);
-      await check('dependencies-epics', 'Dependencies / Epics', 'edge', '.dep-canvas path.dep-edge');
-      await check('dependencies-epics', 'Dependencies / Epics', 'border', '.dep-canvas .dep-box:not(.act)');
-
-      await level('Beads');
       await driver().wait(until.elementLocated(By.css('.dep-canvas .dep-edge-group.routed')), 20_000);
       await sleep(LONG_SETTLE);
       await check('dependencies-beads', 'Dependencies / Beads', 'edge', '.dep-canvas path.dep-edge');

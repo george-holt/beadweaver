@@ -1,22 +1,17 @@
 /**
- * The Dependencies view's level/zoom/selection state (bw-uczr.5), as a pure reducer: no DOM, no `vscode`.
- * `depGraph.tsx` is the only caller, via `useReducer`; keeping the transition logic here (not inline in the
- * component) is what makes "the button and the zoom threshold both switch levels, and the selection
- * survives" (the bead's own acceptance criterion) testable without rendering anything.
+ * The Dependencies view's zoom/selection state (bw-uczr.5, reduced to the beads level by bw-zcgp), as a pure
+ * reducer: no DOM, no `vscode`. `depGraph.tsx` is the only caller, via `useReducer`; keeping the transition logic
+ * here (not inline in the component) is what makes "Ctrl+wheel only scales" and "a saved epics state restores to
+ * beads" testable without rendering anything. There is one level, the beads level; the epics overview it once
+ * switched to was replaced by collapsible epics (bw-tujc).
  */
 
-export type DepLevel = 'epics' | 'beads';
-
 export interface DepViewState {
-  level: DepLevel;
-  /** A semantic-zoom accumulator, not a visual scale: reset to 1 on every level change (button or threshold),
-   * so one Ctrl+wheel gesture crossing a threshold cannot also cross the other one on its way past. */
+  /** The Ctrl+wheel zoom accumulator, clamped to [ZOOM_MIN, ZOOM_MAX]. It never switches anything. */
   scale: number;
-  /** The epic box last clicked into, at the beads level; unset when the level was reached by zooming or the
-   * button instead. Purely a header label -- the beads level itself always draws every group. */
+  /** The epic whose group was last opened from the epic column; purely a header label, the view always draws every group. */
   focusedGroup?: string;
-  /** The bead last selected, at either level. Untouched by every transition below, which is the whole point:
-   * switching levels must not lose it. */
+  /** The bead last selected. */
   selected?: string;
   /** A pending "scroll this group into view" request (bw-uczr.16): `n` rises with every open, so opening the
    * group already focused still seeks again. The view scrolls once its beads layout exists, then notes `n`
@@ -24,13 +19,24 @@ export interface DepViewState {
   seek?: { group: string; n: number };
 }
 
-export const INITIAL_DEP_VIEW_STATE: DepViewState = { level: 'epics', scale: 1 };
+export const INITIAL_DEP_VIEW_STATE: DepViewState = { scale: 1 };
 
-/** Below this, a beads-level Ctrl+wheel zoom-out drops back to epics. Above it, an epics-level zoom-in opens
- * beads. The gap between the two (rather than one shared value) keeps a gesture that stops right at the
- * boundary from flipping straight back on its next tick. */
-export const ZOOM_OUT_THRESHOLD = 0.7;
-export const ZOOM_IN_THRESHOLD = 1.6;
+/**
+ * A previously saved state, back into a valid one. Saved states from before the epics level was removed carry
+ * `level: 'epics'` (and its 'beads' twin): the field is dropped, so they restore to the beads level, the only one.
+ */
+export function restoreDepViewState(saved: unknown): DepViewState {
+  if (typeof saved !== 'object' || saved === null) {
+    return INITIAL_DEP_VIEW_STATE;
+  }
+  const s = saved as Record<string, unknown>;
+  return {
+    scale: typeof s.scale === 'number' && Number.isFinite(s.scale) ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, s.scale)) : 1,
+    focusedGroup: typeof s.focusedGroup === 'string' ? s.focusedGroup : undefined,
+    selected: typeof s.selected === 'string' ? s.selected : undefined,
+  };
+}
+
 export const ZOOM_MIN = 0.4;
 export const ZOOM_MAX = 2.4;
 /** Matches the all-epics graph's own Ctrl+wheel feel (`graph.tsx`'s `ZOOM_STEP`). */
@@ -38,7 +44,6 @@ export const ZOOM_STEP = 0.0015;
 
 export type DepViewAction =
   | { type: 'wheel'; deltaY: number }
-  | { type: 'switchLevel'; level: DepLevel }
   | { type: 'openGroup'; groupId: string }
   | { type: 'select'; id: string };
 
@@ -70,20 +75,10 @@ export function seekTarget(
 
 export function depViewReducer(state: DepViewState, action: DepViewAction): DepViewState {
   switch (action.type) {
-    case 'wheel': {
-      const scale = zoomedScale(state.scale, action.deltaY);
-      if (state.level === 'epics' && scale >= ZOOM_IN_THRESHOLD) {
-        return { ...state, level: 'beads', scale: 1, focusedGroup: undefined };
-      }
-      if (state.level === 'beads' && scale <= ZOOM_OUT_THRESHOLD) {
-        return { ...state, level: 'epics', scale: 1 };
-      }
-      return { ...state, scale };
-    }
-    case 'switchLevel':
-      return state.level === action.level ? state : { ...state, level: action.level, scale: 1, focusedGroup: action.level === 'epics' ? undefined : state.focusedGroup };
+    case 'wheel':
+      return { ...state, scale: zoomedScale(state.scale, action.deltaY) };
     case 'openGroup':
-      return { ...state, level: 'beads', scale: 1, focusedGroup: action.groupId, seek: { group: action.groupId, n: (state.seek?.n ?? 0) + 1 } };
+      return { ...state, focusedGroup: action.groupId, seek: { group: action.groupId, n: (state.seek?.n ?? 0) + 1 } };
     case 'select':
       return { ...state, selected: state.selected === action.id ? undefined : action.id };
     default:

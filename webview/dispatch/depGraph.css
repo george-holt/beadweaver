@@ -122,15 +122,6 @@
   text-align: left;
 }
 
-button.dep-box-title:hover {
-  text-decoration: underline;
-}
-
-button.dep-box-title:focus-visible {
-  outline: 1px solid var(--vscode-focusBorder);
-  outline-offset: 1px;
-}
-
 .dep-box-title .title {
   overflow: hidden;
   font-weight: var(--fw-semibold);
@@ -182,36 +173,6 @@ button.dep-box-title:focus-visible {
 
 .dep-level-head h3 {
   margin: 0;
-}
-
-/* Level switch (bw-uczr.5): a button pair, always visible at either level; the active one is marked by
-   aria-pressed and a filled background, never by colour alone. */
-
-.dep-level-toggle {
-  display: flex;
-  flex: none;
-  border: 1px solid var(--bd2);
-  border-radius: var(--r-card);
-  overflow: hidden;
-}
-
-.dep-level-toggle button {
-  padding: 3px 10px;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-
-.dep-level-toggle button + button {
-  border-left: 1px solid var(--bd2);
-}
-
-.dep-level-toggle button.active {
-  background: var(--button);
-  color: var(--vscode-button-foreground);
-  font-weight: var(--fw-semibold);
 }
 
 /* The epic named above a bead that is in no dependency group, so has no epic box (bw-tzap.4). */
