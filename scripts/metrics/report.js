@@ -656,6 +656,15 @@ function runLatency(home, thresholds, weeksCollected) {
   return text;
 }
 
+/** The network-git budget (bw-mjzh.10, scripts/metrics/gitNetwork.js): reads `<home>/metrics/git-network`, prints the
+ * summary and merges its breach into breaches.json, replacing only its own key. Returns the printed text. */
+function runGitNetwork(home, thresholds, weeksCollected) {
+  const gitNetwork = require('./gitNetwork.js');
+  const { text, breaches } = gitNetwork.gitNetworkReport(gitNetwork.readSamples(home), thresholds, { weeksCollected });
+  if (breaches !== null) mergeAndWriteBreaches(home, gitNetwork.GIT_NETWORK_KEYS, breaches);
+  return text;
+}
+
 /** Transcript files of a repo: its own project dir plus its worktrees' (the slug of the path is a prefix). */
 function transcriptFiles(repo) {
   const root = path.join(os.homedir(), '.claude', 'projects');
@@ -789,6 +798,10 @@ if (require.main === module) {
     // bw-pjwd.6: action latency alone (no bd store needed).
     const home = frame.defaultHome();
     console.log(runLatency(home, alerts.loadThresholds(), new Set(frame.readFrozen(home).map((r) => r.week)).size));
+  } else if (argv.includes('--git-network')) {
+    // bw-mjzh.10: the network-git budget alone (no bd store needed).
+    const home = frame.defaultHome();
+    console.log(runGitNetwork(home, alerts.loadThresholds(), new Set(frame.readFrozen(home).map((r) => r.week)).size));
   } else if (argv.includes('--disk')) {
     const disk = require('./disk.js');
     const idx = argv.indexOf('--disk');
@@ -808,7 +821,7 @@ if (require.main === module) {
   } else {
     const repos = argv;
     if (!repos.length) {
-      console.error('usage: npm run metrics -- <repo>...  (or: npm run metrics -- --guards <dir>...  or: npm run metrics -- --checkpoint  or: npm run metrics -- --dora <repo> [deploy-log.jsonl]  or: npm run metrics -- --baseline <repo>  or: npm run metrics -- --disk [repo]  or: npm run metrics -- --failures|--efficiency [repo] [--all]  or: npm run metrics -- --tests [repo] [--runs <file>] [--transcripts <dir>...])');
+      console.error('usage: npm run metrics -- <repo>...  (or: npm run metrics -- --guards <dir>...  or: npm run metrics -- --checkpoint  or: npm run metrics -- --dora <repo> [deploy-log.jsonl]  or: npm run metrics -- --baseline <repo>  or: npm run metrics -- --disk [repo]  or: npm run metrics -- --git-network  or: npm run metrics -- --failures|--efficiency [repo] [--all]  or: npm run metrics -- --tests [repo] [--runs <file>] [--transcripts <dir>...])');
       process.exit(2);
     }
     const home = frame.defaultHome();
@@ -830,6 +843,7 @@ if (require.main === module) {
     }
     // not per repo: samples are one stream for this machine (bw-pjwd.6)
     console.log(runLatency(home, thresholds, weeksCollected));
+    console.log(runGitNetwork(home, thresholds, weeksCollected));
   }
 }
 

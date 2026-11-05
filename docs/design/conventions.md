@@ -1536,7 +1536,7 @@ stuck bead. It is `reconcileBead` (pure, `src/dispatch/reconcile.ts`) plus a run
   existence check (`worktreeExists`/`branchExists`, no fetch) per closed bead that still carries workspace
   metadata -- which every dispatched bead does forever, since cleanup never unsets `git_worktree_path`/
   `git_branch` -- so the common case (cleaned up ages ago) is nearly free, and only a bead that still has
-  something on disk pays for the (fetching) merge-check. It never removes anything itself, only labels, so
+  something on disk pays for the merge-check (a local read of the integration ref). It never removes anything itself, only labels, so
   a mistaken "merged" guess is never possible to make destructive on its own: R3's own, already-conservative
   checks (merged_commit on main, clean worktree) still gate the actual removal on the following pass. A
   branch whose own commits reached `main` individually (not squashed, not fast-forwarded as a whole) is
@@ -1785,18 +1785,30 @@ the extension would show that right after the toast saying it merged ([decision]
    [parking](#merge-queue-parking-bw-eptd9) does not claim), it is an integration failure and goes back to the
    bead's own session ([Integration failures go to the bead's session](#integration-failures-go-to-the-beads-session-bw-eptd8)).
    Any other failing check stops here, straight to Stuck.
-2. **Fetch, then squash.** A repo with an `origin` fetches it first and builds on `origin/main`'s just-fetched tip,
-   never the local `main` ref directly: local `main` falls behind whenever a fast-forward after a push failed
-   (bw-upxw) or another path landed work, and squashing onto a stale local `main` makes the push below
-   non-fast-forward every time after (bw-dath). A fetch failure (origin unreachable) fails the
-   land with that reason and leaves `main` untouched, local and remote; a repo with no `origin` squashes onto
-   local `main` as before. In a temporary detached worktree of that base: `git merge --squash bead/<id>`, one
-   commit whose message is `<title> (<id>)` plus the handoff `summary` as the body. **Push** it to `origin/main`
-   (`<sha>:refs/heads/main`, never forced), and only then move local `main` (fast-forward through the checkout
-   when `main` is checked out there, else the ref). A conflict, an empty squash or a rejected push leaves `main`,
-   local and remote, exactly as it was. Deleting the temporary worktree afterward is best effort: a folder that
+2. **Land on the integration ref.** What has landed is the local ref `refs/beadweaver/<main>`
+   ([main-authority.md 4.1-4.3](main-authority.md#41-the-integration-ref)), which nothing checks out and the human's `main` never pins. In a
+   temporary detached worktree of the ref's current tip the bead is committed by the project's `landStrategy`
+   ([Settings](#settings-local-repo-global-bw-mjzh9)): `squash` (the default) is `git merge --squash bead/<id>`, one commit whose
+   message is `<title> (<id>)` plus the handoff `summary` as the body; `merge` is a merge commit over the bead's own
+   commits. This is the only step that knows which; everything after it is strategy-blind. The ref then moves by
+   **compare-and-swap** (`git update-ref <ref> <new> <old>`); a lost swap means another land moved it first, so the
+   worktree is reset to the new tip and the commit made again (a bounded number of times). The ref is then **pushed**
+   to origin (`refs/beadweaver/<main>:refs/heads/<main>`, plain, never forced). A conflict, an empty squash or a rejected
+   push that catch-up cannot repair takes the land back off the ref and leaves `main` and origin as they were. Local
+   `main` and its checkout are never moved by a land, so a dirty checkout cannot refuse one. A repo with no `origin` lands on the
+   ref and pushes nothing. **Origin unreachable** (a transport error on the push, not a decline) does not fail the
+   land: the land stands on the ref, the bead closes with a visible *pending push*, and the next push of the ref
+   carries it. A push origin **rejects** because `main` moved without the queue (a human pushing by hand is an
+   ordinary situation) runs the **catch-up** once ([main-authority.md 4.4](main-authority.md#44-catch-up-the-only-place-origin-is-read-after-bootstrap)):
+   fetch origin's `<main>`, fast-forward the ref when it is behind, replay the ref's own lands onto origin's tip
+   (or merge origin in, when a `merge` land is among them), and push; a rewritten origin history or a replay conflict is
+   refused and the land is taken back. Catch-up also runs at activation, on a slow timer while sessions are live
+   (`beadweaver.git.catchUpMinutes`) and from the *Sync with origin* verb: nothing else reads origin, and no store
+   change, poll tick or view refresh may start a `git fetch` or `git ls-remote`
+   (`git.network_calls_per_minute_idle`, [Delivery metrics](delivery-metrics.md), enforces it).
+   Deleting the temporary worktree afterward is best effort: a folder that
    cannot be deleted (Windows EBUSY, a process still holding it) is a warning on the land, never a failure, since
-   a throw there would discard a push that already reached `origin` and leave the bead to fail against its own
+   a throw there would discard a land that already reached the ref and leave the bead to fail against its own
    landed changes on the next pass (bw-vwgq.6).
 
    **Reinstall the kit when the squash touches `kit/` (bw-jbnb.4).** Between the squash commit and the push, in
@@ -1815,13 +1827,11 @@ the extension would show that right after the toast saying it merged ([decision]
    last commit that touched `kit/` (bw-tktz): amending would change the squash's sha after `VERSION` named it. The
    batch queue ([Batch merge queue](#batch-merge-queue-staging-branch-with-bisection-bw-bqxx-built-not-wired-in),
    CLI only) does not reinstall.
-3. **Confirm, record, close.** `merged_commit` is set on the bead as soon as the push above succeeds (the push
-   reaching `origin` is already a land, so this is the source of truth a retried pass can self-heal from even if
-   the check right after it throws); the commit must then be reachable from a freshly fetched `origin/main`, not
-   local `main` directly, which can lag behind it the same way step 2 above does (bw-vwgq.1) -- a stale local
-   check would read a bead's own just-pushed commit as "not on main" and lose the warning from step 2's refused
-   fast-forward. The bead is then closed ("Merged to main in <sha> by the merge queue (squash)") and
-   `dispatch-merging` removed.
+3. **Confirm, record, close.** `merged_commit` is set on the bead as soon as the ref has moved (the swap is the land, so
+   this is the source of truth a retried pass can self-heal from even if the check right after it throws); the commit
+   must then be an ancestor of the integration ref (`QueueGit.isOnMain`, one local `merge-base --is-ancestor`, never a
+   fetch). The bead is then closed ("Merged to main in <sha> by the merge queue (<strategy>)") and
+   `dispatch-merging` removed. Nothing after the commit step depends on which strategy produced `merged_commit`.
 
    **Verify the landed commit (bw-fpmn).** Between the reachability check and the close, the queue asks the
    workspace `checkLanded(squash)`: is the squash's tree exactly the tree of the merged checkout the re-verify ran
@@ -1888,12 +1898,12 @@ the `verify` record; nothing else changes, **except for the land recovery and th
 a rebase conflict or a post-rebase test failure goes to the bead's own session first, under
 `beadweaver.lite.mergeFixRetries`, and only a spent budget (or no session) makes it wait on the human
 (`conflict`). Every other failure waits on the human at once (`checks-failed`). A queue pass that died after pushing but
-before closing is recovered: a bead whose `merged_commit` is already reachable from a freshly fetched
-`origin/main` (`QueueGit.isOnMain`, never local `main` directly, bw-vwgq.1) is closed and cleaned up, never
+before closing is recovered: a bead whose `merged_commit` is already an ancestor of the integration ref
+(`QueueGit.isOnMain`, a local read, bw-mjzh.1) is closed and cleaned up, never
 squashed twice. A pass that died *earlier* — `land()` pushed the squash but the process never reached the
 `merged_commit` write at all — is also recovered (bw-buqh): a retried `land()` of the same branch then
 correctly reports "adds nothing to `main`" (the content is already there), and with no `merged_commit`
-recorded yet, `one()` searches a freshly fetched `origin/main` (not local `main`, same reason) for a commit
+recorded yet, `one()` searches the integration ref (`refs/beadweaver/<main>`, local, not the human's `main`) for a commit
 whose message's first line exactly matches this land's own subject (`QueueGit.findCommitsByMessage`). Exactly
 one match self-heals the same way; zero or several matches (a genuine coincidence, or a rewritten history)
 falls through to Stuck unchanged — this is confidence for the system to act alone on, not a guess. For that
@@ -1909,10 +1919,10 @@ Before step 2's failure reaches Stuck, `MergeQueue.landWithRecovery` ([mergeQueu
 tries, in order, within the one `one()` call that is landing this bead:
 
 1. **A push rejected because `main` moved again (`push of <mainRef> failed: ...`).** Retried: a fresh `git.land`
-   call re-fetches, re-squashes and re-pushes from scratch, since the race is between *this* land's own fetch and
+   call re-reads the ref, re-commits and re-pushes from scratch, since the race is between *this* land's read of the ref and
    its push, not anything stale in the bead's own worktree. Up to `beadweaver.lite.mergeLandRetries` (default 3)
    attempts total; still rejected after that, Stuck with the final reason naming the attempt count.
-2. **The squash itself conflicted against the freshly fetched base (`squash of <branch> onto <mainRef> failed:
+2. **The commit step conflicted against the ref (`squash of <branch> onto <mainRef> failed:
    ...conflict...`).** The branch takes the ref by a merge commit in its own worktree (`dir`,
    `git_worktree_path`): `git.mergeRefInto(branch, dir)` runs `git merge --no-ff` of the integration ref, which
    only appends to the branch. On success the refinery check (step 1) reruns against the merged tip before `land` is
@@ -1924,10 +1934,10 @@ Anything else at step 2 (an empty squash, a merge failure that leaves no conflic
 answered and declined) goes straight to Stuck as before, `main` untouched.
 
 **Landing failures that return to Ready to merge (bw-hyuf).** A land that fails *reaching* origin says nothing about
-the bead, whose checks already passed: the fetch of origin failed (`fetch of origin ... failed:`, including the
-queue's read of origin's bead branch), or the push got no answer (`push of <mainRef> failed:` with git's transport
-wording: could not resolve host, unable to access, connection refused/reset/timed out, remote end hung up). Such a
-push is not retried as a race. `MergeQueue.returnToReady` puts `dispatch-needs-merge` back in place of
+the bead, whose checks already passed: the queue's read of origin's bead branch failed (`fetch of origin ... failed:`),
+or the push of the ref got no answer *and* the land could not stand locally. (A push with git's transport
+wording -- could not resolve host, unable to access, connection refused/reset/timed out, remote end hung up -- after the ref
+has moved is not a failed land: it is a **pending push**, step 2.) Such a failure is not retried as a race. `MergeQueue.returnToReady` puts `dispatch-needs-merge` back in place of
 `dispatch-merging` and records a `needs-merge` state event whose reason is the git error; the report line carries it
 as a warning. It sets no `failure_reason` and no `waiting_reason`, so the bead is not Failed: Merge, once the network
 is back, queues it again. A merge conflict, a failing check, a squash conflict, a remote that declines the push
@@ -2011,12 +2021,11 @@ direction, since a false "merged" would close a bead wrongly.
 
 `MergeBatch` ([src/dispatch/mergeBatch.ts](../../src/dispatch/mergeBatch.ts)) checks several `dispatch-merging`
 beads together instead of one rerun per bead: each candidate first passes the cheap per-bead checks (handoff,
-acceptance, merge onto the ref, test-integrity — `checkBead` with `skipRerun`). A repo with an `origin` is fetched
-before the chain's base is taken (same reason as the plain queue's step 2 above: a stale local `main` makes the
-eventual push non-fast-forward); a fetch failure stucks every candidate with that reason, touching nothing. The
-survivors are then squash-merged onto one staging chain in a temporary worktree and the configured build/test
+acceptance, merge onto the ref, test-integrity — `checkBead` with `skipRerun`). The chain's base is the integration
+ref, a local read (same as the plain queue's step 2 above; no fetch). The
+survivors are then committed onto one staging chain in a temporary worktree, by the project's `landStrategy` and the configured build/test
 commands run **once** against its tip.
-On pass the whole chain lands as one push, each bead keeping its own squash commit as `merged_commit`. On failure it
+On pass the ref moves to the chain's tip by one compare-and-swap and is pushed once, each bead keeping its own squash commit as `merged_commit`. On failure it
 bisects: a shrinking sub-chain is retested, a passing sub-chain becomes the base for the next, and a subset with no
 bad bead in it always passes its first check — so one bad bead among `n` costs about `2*log2(n)+1` checks and ends
 up `dispatch-waiting` while everyone else merges. A squash conflicting with the chain (not a test failure) excludes
@@ -2047,7 +2056,7 @@ lock carries that token, so `runTest.ts` and `run-integration.js` take no second
 slot inside `checkBead`: the batch must be chosen after the grant, which a slot taken mid-check cannot do.
 
 **Landed-tree guard for batches (bw-unfy.3).** After `landChain`, `MergeBatch` compares main's tip tree
-(`BatchGit.landedTree`, origin's, freshly fetched) with the tree of the chain tip it tested (`BatchGit.treeOf`),
+(`BatchGit.landedTree`, the integration ref's tree, a local read) with the tree of the chain tip it tested (`BatchGit.treeOf`),
 bw-fpmn's single-bead guarantee extended to a batch. A mismatch (or a failure to compare) parks every bead of the
 batch at `dispatch-waiting` with `failure_reason` "the batch was not verified as landed: ..." and closes none. The
 checkSummary wording for a skipped rerun stays "rerun skipped (batch merge)": the per-bead cheap checks run with
@@ -2110,7 +2119,7 @@ Stuck:
 2. That `rerun` check must name actual failing test names (`CheckResult.failingTests`, read back from the
    shared test-run log each configured command's own reporter appends to, `scripts/test-log.js`, bw-auda.5) —
    absent or empty is "no signal", never "nothing failing", so it goes to Stuck too.
-3. `git.mainSha()` (origin's just-fetched tip, same base every other read in this file uses) and
+3. `git.mainSha()` (the integration ref's tip, a local read, same base every other read in this file uses) and
    `mainBaseline.failingTestsOnMain(sha)` — `main`'s own baseline at that sha, computed on demand (a clean
    checkout of `sha`, the same configured commands rerun in it, `computeMainBaseline` in
    [verifyWorkspace.ts](../../src/dispatch/verifyWorkspace.ts)) and cached in Beadweaver's extension global
@@ -2127,13 +2136,12 @@ undefined and every re-check failure reaches Stuck exactly as it did before this
 
 **Coming back.** A `dispatch-parked` bead holds no session slot and is never offered to a human (Needs You
 excludes it, same as Queued/Running/Verifying/Merging). The reconciler's own rule
-([Reconcile](#reconcile-lite-bw-rzuv1)) fetches origin's current main sha once per pass, but only when at least
+([Reconcile](#reconcile-lite-bw-rzuv1)) reads the integration ref's current sha once per pass (local, no network), but only when at least
 one `dispatch-parked` bead is present (never on an empty tick), and compares it against each one's own
 `parked_on`: unchanged skips; moved on swaps `dispatch-parked` back for `dispatch-merging` (add before remove,
 so the bead is never outside a held state) so the queue's own `one()` decides afresh next pass, rather than this
-rule guessing whether the parked tests now pass. The sha is not re-validated against a fresher fetch than the
-one the pass already read, the same trade-off every other reconcile rule makes for a cheap read over a perfectly
-fresh one.
+rule guessing whether the parked tests now pass. The ref is the queue's own record of what has landed, so there is no fresher
+source to re-validate against.
 
 #### Interval checks: the suites no merge runs (bw-ebra)
 
@@ -2144,7 +2152,7 @@ for days. bw-ebra found 15 such failures. Interval checks run those suites on th
 decoupled from the merge lifecycle ([intervalChecks.ts](../../src/dispatch/intervalChecks.ts), wired in
 `extension.ts`):
 
-- **When.** A one-minute tick; `main` is looked at (`git.mainSha()`, which fetches origin) at most once per
+- **When.** A one-minute tick; `main` is looked at (`git.mainSha()`, the integration ref, a local read) at most once per
   `intervalMinutes` (default 30). If `main` has not moved since the last run, nothing runs. If it has, the
   commands run once against its tip, so every merge since the last run is checked as one batch. A run in
   flight is never doubled, and a run's tip is recorded before it starts, so a crash mid-run is not retried

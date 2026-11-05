@@ -20,6 +20,7 @@ import { localHolds, originTip, reaches } from './branchPush';
 import { bootstrapLandedRef, catchUpLandedRef, GitResult, GitRunner, landedRefName, pushLandedRef, readLandedRef, updateLandedRef } from './landedRef';
 import { checkedOutInMainMessage, mainCheckoutHolding } from './branchCheckout';
 import { traceAsync } from '../metrics/trace';
+import { recordGitNetworkCall } from '../metrics/gitNetwork';
 import { LandResult, OriginBranchState, QueueGit, MergeRefResult } from './mergeQueue';
 import { CleanupTerminalError } from './conventions';
 import { MergeGit } from './mergeWatcher';
@@ -34,6 +35,7 @@ function run(cwd: string, args: string[]): Promise<GitResult> {
 }
 
 export function runGit(cwd: string, args: string[]): Promise<GitResult> {
+  recordGitNetworkCall(args, cwd);
   return new Promise((resolve, reject) => {
     execFile('git', args, { cwd, maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
       if (!err) {

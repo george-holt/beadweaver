@@ -1,9 +1,10 @@
-# Where `main` lives: a local integration ref the queue owns *(not built, epic bw-mjzh)*
+# Where `main` lives: a local integration ref the queue owns *(built, epic bw-mjzh)*
 
-Status: the design for epic bw-mjzh; nothing here is built. It reverses step 2 of the merge queue
+Status: built by epic bw-mjzh (children .1 to .10). It reverses step 2 of the merge queue
 ([conventions.md, Merge queue](conventions.md#merge-queue-bw-rdcs6)) and the decisions behind it. The three
-decision entries it needed are written (§8, bw-cquk); no child bead of the epic starts before they are merged.
-Each section that a child builds is marked by the child in §10 as it lands.
+decision entries it needed are written (§8, bw-cquk) and reconciled with what was built (bw-mjzh.10). The budget metric
+`git.network_calls_per_minute_idle` (§9) is the standing control: scripts/metrics/gitNetwork.js reads the network git
+calls the extension host records (src/metrics/gitNetwork.ts).
 
 ## 1. Principle
 
@@ -170,8 +171,9 @@ Never on a store change, never per bead.
 
 *Built (bw-mjzh.4): the start point, verify's base and `autoRevert` read the ref and run no fetch. With the ref
 absent they fall back to local `main` (the start point says so when there is an origin). Verify merges
-(built, bw-mjzh.6, section 4.8). Not built: `bd-merge.js` still fetches and bases on origin (dropped from
-bw-mjzh.4 because the merge gate stops a session running its test).*
+(built, bw-mjzh.6, section 4.8). `kit/hooks/bd-merge.js`, the pre-queue merge wrapper, still fetches and rebases, but it is not part of this
+design's pipeline: the merge gate denies it to Claude sessions by default, no session has run it since 2026-10-12, and
+bw-bzhd retires it.*
 
 - `resolveStartPoint` ([kit/hooks/lib/git-workspace.js:198](../../kit/hooks/lib/git-workspace.js#L198)) and
   `ensure()` ([beadWorkspaces.ts:93](../../src/dispatch/beadWorkspaces.ts#L93)) cut a new branch from
@@ -430,6 +432,16 @@ Requirement checks, each one a test or a measurement that must exist before the 
 | R10 | kit test: `git rebase` on a `bead/*` branch is refused by the guard; `git merge refs/beadweaver/main` is allowed |
 | R11 | the whole §9 matrix runs twice, once per `landStrategy`, from one parameterised suite; plus one test that lands bead A as `squash`, flips the setting, lands bead B as `merge`, and then cleanup, `isOnMain`, self-heal by subject and lead time all answer correctly for both |
 | R12 | unit test: three files setting overlapping fields resolve per field in the stated order; a repo file setting `allowedCommands` is ignored and logged; integration test: a bead branch that edits `.beadweaver/settings.json` is verified and landed under the base's settings, and the next bead sees the new value |
+
+**Measured after bw-mjzh.1 to .9 landed (bw-mjzh.10, 2026-11-05, 05:19:38Z, 595 one-second samples, sessions live):** `stat` of
+`Z:/beadweaver/.git/FETCH_HEAD` changed **10 times** in ten minutes (05:21:10, :21:12, :21:54, :21:56, 05:24:12, :24:14,
+05:26:54, :26:55, 05:27:14, :27:15), five pairs about two seconds apart. Before the epic it was 48 in 85 s, so the loop is gone, but R3's
+"at most twice" is **not met as written**. What this does and does not show: the installed extension (0.1.1206) contains the ref code and this
+epic's catch-up fetches only `origin main`; the file's contents are a fetch of every ref (a `bead/*` branch and the Dolt remote-info branch),
+which is the shape of a plain `git fetch`, and the user's VS Code has `git.autofetch` on. The installed build predates the recorder
+(`src/metrics/gitNetwork.ts`), so no per-call log attributes these ten to a process, and the pairs are not on the 5-minute catch-up cadence.
+Attribution is therefore **unproven**; repeating the sample with `git.autofetch` off, or reading `<home>/metrics/git-network` once a build with the
+recorder is installed, would settle it.
 
 Plus a budget metric fed to the existing metrics breaches: `git.network_calls_per_minute_idle`, threshold 1,
 so the next loop of this kind breaches the way a leaked worktree does.

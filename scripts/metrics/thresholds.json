@@ -35,6 +35,10 @@
     "max": 300,
     "reason": "Fixed target from day one (docs/decisions.md \"Latency budgets are fixed targets from day one\", 2026-11-03, bw-pjwd): p95 of the time from the real result shown to the webview being responsive (no long task over 50 ms for 300 ms), 300 ms; every budgeted class, not 'external'."
   },
+  "git.network_calls_per_minute_idle": {
+    "max": 1,
+    "reason": "bw-mjzh.10 (docs/design/main-authority.md section 9): the busiest ten minutes of the last 24 h, network READS only (fetch, ls-remote, pull, clone) per minute. bw-ewsm measured about 34 a minute (48 FETCH_HEAD rewrites in 85 s) when every reader of main fetched; the designed traffic (a catch-up every five minutes by default, a due cleanup job, a land's own fetch) is far under 1. A fixed bound from day one, not a baseline: the next reader of main that reaches the network breaches the way a leaked worktree does."
+  },
   "host.available_memory_min_mb": {
     "min": 2048,
     "reason": "bw-jbnb.11: the lowest available memory over the last 24h of host samples. The first collection run (2026-10-25, 25 claude, ~30 Code and ~25 node processes, two test slots held) never went below about 14 GB available, so ordinary heavy days sit far above this; under 2 GB Windows is trimming working sets and paging, which is the memory-starved state the bw-eptd.1 launch hangs could not rule in or out."

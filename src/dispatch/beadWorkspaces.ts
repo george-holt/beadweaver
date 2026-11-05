@@ -7,6 +7,7 @@
  */
 
 import { execFile } from 'child_process';
+import { recordGitNetworkCall } from '../metrics/gitNetwork';
 import { promises as fs } from 'fs';
 import * as path from 'path';
 import { BranchCheckedOutError, mainCheckoutHolding } from './branchCheckout';
@@ -22,6 +23,7 @@ interface Exec {
 
 /** Runs git without a shell; resolves with the exit code, rejects only when git cannot be spawned. */
 function run(cwd: string, args: string[]): Promise<Exec> {
+  recordGitNetworkCall(args, cwd);
   return new Promise((resolve, reject) => {
     execFile('git', args, { cwd, maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
       if (!err) {
