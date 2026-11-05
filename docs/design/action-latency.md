@@ -165,6 +165,26 @@ responsive-after-shown (responsive mark minus actual shown, every class but `ext
 300 ms. A run replaces only these five keys, so a clean run clears only the latency breaches. Proxy
 samples count in the numbers and are flagged.
 
+## Bench (bw-pjwd.7)
+
+`npm run bench:latency` (runner `scripts/bench/latency.js`; host `src/test/bench/`, started by `runBench.js`) runs each
+starter action (Merge..., Open details, Answer, Sling, Hold, Release hold) 7 times (`--runs N`) on a fixture store in a
+real extension host, takes the **median** of each mark per clock and judges it against the same fixed budgets
+(`thresholds.json`, read by `budgetsFrom`): shown perceived and actual per class, responsive-after-shown 300 ms. A
+miss prints `MISS <action> <mark> <clock>: median X ms > budget Y ms` and exits 1; a run that did not end `ok` is a miss
+too. `--report-only` writes the same report and exits 0. It holds a test slot for the whole run and writes
+`out/bench/latency.json` (medians, misses, confirmations).
+
+- The fixture is the Sling/Hold suite's rig (`stateRig.ts`: real panels, strip and trees on a `FakeIssueBackend`) and
+  the forms' (`formRig.ts`). A webview page cannot run in an extension host, so form pages are the paint script on a
+  fake window: form numbers are the host's work up to the paint ack, not browser rendering, and responsive-after-shown
+  is about 0 there. Sling, Hold and Release hold carry no responsive mark (see above).
+- **Native trees.** The recorder times the row fetch (a proxy). For Sling the bench also asks the Active Beads provider
+  for the rendered row (`getTreeItem` on `find(bead)`, test API, no screenshot) and checks it sits under Working with no
+  "Starting..." mark; the result is `confirmations[]` in `latency.json` and an unconfirmed row is a miss.
+- **CI** runs it with `--report-only` and uploads the JSON; it never fails on time (noisy hosted runners, a busy machine),
+  only if the bench cannot run. Budgets bind on a developer machine.
+
 ## Why
 
 Budgets judge slowness; the single timeout only bounds open state, so one constant serves every action.

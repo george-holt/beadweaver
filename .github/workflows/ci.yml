@@ -31,6 +31,17 @@ jobs:
       - run: bd version
       - run: npm run test:scripts
       - run: npm run test:kit
+      # Action latency bench (bw-pjwd.7). --report-only: CI NEVER fails on time. Hosted runners are noisy and share a
+      # busy machine, so a median over a budget there says more about the runner than about the code; the budgets are
+      # judged by `npm run bench:latency` on a developer machine. CI only records the numbers and uploads the JSON.
+      # It still fails if the bench cannot run at all (the host does not start): that is a broken bench, not a slow one.
+      - name: Latency bench (report only)
+        run: xvfb-run -a npm run bench:latency -- --report-only
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: latency-bench
+          path: out/bench/latency.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
