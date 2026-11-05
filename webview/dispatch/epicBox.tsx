@@ -19,17 +19,23 @@ export interface EpicBox {
   kinds?: CardKind[];
 }
 
+/** The collapse control of an epic group (bw-tujc): `collapsed` is the group's state, `onToggle` flips it in the page state. */
+export interface Fold {
+  collapsed: boolean;
+  onToggle: () => void;
+}
+
 /**
  * The one epic header control (bw-tzap.6): rank, title, the "need you" flag, the mini state bar, the open / done counts
  * and the step count. The Dependencies view's epics level draws it as the epic's box (`onOpen` set: the title opens the
  * epic at the beads level); the beads level and the Graph view's lanes draw it as the header of each epic's group
  * (no `onOpen`: the title is plain). Right-click opens the epic's context menu; Other / No epic get none.
  */
-export function EpicBoxView({ box, data, onOpen }: { box: Box; data: EpicBox; onOpen?: () => void }) {
+export function EpicBoxView({ box, data, onOpen, fold }: { box: Box; data: EpicBox; onOpen?: () => void; fold?: Fold }) {
   const e = data.epic;
   const needsYou = e?.stateBar.find((s) => s.group === 'you');
   const act = (needsYou?.count ?? 0) > 0;
-  const cls = ['dep-box', data.other ? 'other' : e ? `stripe-${e.stripe}` : '', act ? 'act' : ''].filter(Boolean).join(' ');
+  const cls = ['dep-box', data.other ? 'other' : e ? `stripe-${e.stripe}` : '', act ? 'act' : '', fold?.collapsed ? 'collapsed' : ''].filter(Boolean).join(' ');
   const content = (
     <>
       {!data.other && e && (data.kinds ? <b class="rank id-chip">{data.id}</b> : <b class="rank">#{e.rank}</b>)}
@@ -45,7 +51,26 @@ export function EpicBoxView({ box, data, onOpen }: { box: Box; data: EpicBox; on
     </>
   );
   return (
-    <div class={cls} style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }} {...(data.other ? {} : contextProps(data.id, undefined, undefined, false, false, true))}>
+    <div
+      class={cls}
+      style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }}
+      data-epic={data.id}
+      data-collapsed={fold ? String(fold.collapsed) : undefined}
+      {...(data.other ? {} : contextProps(data.id, undefined, undefined, false, false, true))}
+    >
+      {/* A sibling of the title, never inside it (no nested interactive elements): a native button, so Enter / Space work. */}
+      {fold && (
+        <button
+          type="button"
+          class="epic-fold"
+          aria-expanded={!fold.collapsed}
+          aria-label={`${fold.collapsed ? 'Expand' : 'Collapse'} ${data.title}`}
+          title={`${fold.collapsed ? 'Expand' : 'Collapse'} ${data.title}`}
+          onClick={fold.onToggle}
+        >
+          <span class={`codicon codicon-chevron-${fold.collapsed ? 'right' : 'down'}`} aria-hidden="true" />
+        </button>
+      )}
       {onOpen ? (
         <button type="button" class="dep-box-title" title={data.other ? 'Open the beads with no epic' : `Open ${data.title} at the beads level`} onClick={onOpen}>
           {content}

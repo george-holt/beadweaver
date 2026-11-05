@@ -1421,6 +1421,16 @@ code must load `dependencyLayout.js` with its own `<script nonce="...">` tag onl
 actually opens, the same way `dispatch.js` is loaded today (`dispatchPanel.ts`), rather than importing it from
 `webview/dispatch/index.tsx`.
 
+### Collapsing an epic (bw-tujc) *(built)*
+
+Each epic lane on the Graph canvas has the fold button the Dependencies view's beads level has
+(`webview/dispatch/epicBox.tsx`'s `fold`, `aria-expanded`; rules and layout in `dependency-graph.md` 8.3). Collapsed, the
+lane is one card-sized epic box with its title and open / done counts; the lines between it and other beads or collapsed
+lanes are one counted line per pair (`src/views/epicCollapse.ts`); lines inside it are not drawn. The collapsed ids are the
+page's `collapsedEpics`, shared with the Dependencies view and kept across a reload. Show Bead… on a bead in a collapsed
+lane waits until the lane is expanded. The webview DOM check (`scripts/demo/webview-checks.ts`, `npm run
+demo:webview-checks`) collapses and expands every epic in both views and asserts the controls, the boxes and the counts.
+
 ### Context menus on beads
 
 Right-clicking a bead in the Issues list, Inbox, the Dispatch panel (list, graph cards, Peek, planner)

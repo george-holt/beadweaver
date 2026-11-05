@@ -377,3 +377,59 @@ button.dep-box-title:focus-visible {
 .dep-box.stripe-neutral {
   border-left-color: var(--edge);
 }
+
+/* Collapsing an epic group (bw-tujc). The fold button sits at the top-right of the epic header control; a collapsed
+   epic is that same control drawn at card size in place of its beads, and its group frame is not drawn. */
+.dep-box .epic-fold {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--vscode-foreground);
+  cursor: pointer;
+}
+
+.dep-box .epic-fold:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.dep-box .epic-fold:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+.dep-box.collapsed {
+  border-style: solid;
+}
+
+.dep-bead-group.collapsed,
+.lane.collapsed {
+  border-color: transparent;
+}
+
+.dep-edge-count {
+  fill: var(--vscode-foreground);
+  font-size: var(--fs-meta);
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: var(--vscode-editor-background);
+  stroke-width: 3px;
+}
+
+.dep-bead-epic .epic-fold {
+  margin-right: 4px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  vertical-align: middle;
+}

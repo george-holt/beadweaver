@@ -6,6 +6,7 @@ import { shownGroup, togglePin } from '../../src/views/dispatchSpotlight';
 import { CENTRE_VIEWS, Centre, centreForOpenedEpic, opensFocusOnEnter, restoreCentre } from '../../src/views/centreView';
 import { MinimapMode, restoreMinimapMode } from '../../src/views/minimapModel';import { clampEpicColumnWidth, EPIC_COLUMN_STEP, restoreEpicCollapsed, restoreEpicColumnWidth } from '../../src/views/epicColumn';
 import { BeadList, EpicCols, EpicMap, LedgerRow } from './components';
+import { restoreCollapsedEpics, toggleCollapsed } from '../../src/views/epicCollapse';
 import { DepGraph } from './depGraph';
 import { BeadGraph, type PeekRequest } from './graph';
 import { Matrix } from './matrix';
@@ -114,6 +115,15 @@ function App() {
   const collapseEpicColumn = (next: boolean) => {
     setEpicColCollapsed(next);
     vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), epicColCollapsed: next }));
+  };
+  // Epic groups collapsed to one box (bw-tujc): one list in the page state, shared by the Graph and the Dependencies view.
+  const [collapsedEpics, setCollapsedEpics] = useState<string[]>(() =>
+    restoreCollapsedEpics((vscode.getState() as { collapsedEpics?: unknown } | undefined)?.collapsedEpics),
+  );
+  const toggleEpicCollapsed = (id: string) => {
+    const next = toggleCollapsed(collapsedEpics, id);
+    setCollapsedEpics(next);
+    vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), collapsedEpics: next }));
   };
   const onSplitterPointerDown =(e: PointerEvent) => {
     const startX = e.clientX;
@@ -396,6 +406,8 @@ function App() {
               pending={pending}
               failures={failures}
               onAction={(id, kind) => vscode.postMessage({ type: 'cardAction', id, kind })}
+              collapsed={collapsedEpics}
+              onToggleCollapse={toggleEpicCollapsed}
             />
           ) : centre === 'list' ? (
             <>
@@ -416,7 +428,7 @@ function App() {
           ) : centre === 'dependencies' ? (
             <>
             {views}
-            <DepGraph epics={view.epics} dependencies={view.dependencies} open={{ request: epicOpenRequest, handled: epicOpenHandled, done: setEpicOpenHandled }} />
+            <DepGraph epics={view.epics} dependencies={view.dependencies} collapsed={collapsedEpics} onToggleCollapse={toggleEpicCollapsed} open={{ request: epicOpenRequest, handled: epicOpenHandled, done: setEpicOpenHandled }} />
             </>
           ) : centre === 'matrix' ? (
             <>

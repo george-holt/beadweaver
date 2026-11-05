@@ -13,6 +13,7 @@ import { anchorOf, keepAnchor } from './depAnchor';
 import type { DepAnchor } from './depAnchor';
 import { loadDependencyLayout } from './dependencyLayoutLoader';
 import { type EpicBox, EpicBoxView } from './epicBox';
+import { collapseEpics, collapsedEpicOf } from '../../src/views/epicCollapse';
 import { Card, ChainNodeView } from './graph';
 import './depGraph.css';
 
@@ -52,6 +53,7 @@ function midpoint(points: readonly Pt[]): Pt {
 export { EpicBoxView };
 
 const noop = (): void => {};
+const NO_COLLAPSED: readonly string[] = [];
 
 /** bw-mysd.3: layouts resolved per level, and placeholders drawn after a level's first layout. Read only by `probeView`. */
 export const depLayoutStats = { epicLayouts: 0, beadLayouts: 0, placeholders: 0 };
@@ -116,12 +118,17 @@ export function DepGraph({
   dependencies,
   initialLevel = INITIAL_DEP_VIEW_STATE.level,
   open,
+  collapsed = NO_COLLAPSED,
+  onToggleCollapse,
 }: {
   epics: EpicRow[];
   dependencies: DependencyView;
   initialLevel?: 'epics' | 'beads';
   /** A sidebar "open this epic" request and the last one acted on (the Show Bead… pattern, `reveal` in graph.tsx). */
   open?: { request?: { id: string; n: number }; handled: number; done: (n: number) => void };
+  /** The epic groups collapsed to one box (bw-tujc), shared with the Graph view through the page state. */
+  collapsed?: readonly string[];
+  onToggleCollapse?: (epicId: string) => void;
 }) {
   const boxes = epicBoxesOf(epics, dependencies);
   const groups: LayoutGroup[] = boxes.map((b) => ({ id: b.id, title: b.title }));
@@ -136,7 +143,7 @@ export function DepGraph({
   // What each layout reads, as content: a model post deserializes a new `dependencies` every time, but a layout is only
   // redone when this changes (bw-mysd.3). Card state (the beads' own fields) does not move a card, so it is not in it.
   const epicsKey = JSON.stringify([groups, dependencies.groupLines]);
-  const beadsKey = JSON.stringify(beadLayoutInputs(dependencies));
+  const beadsKey = JSON.stringify([beadLayoutInputs(dependencies), collapsed]);
   // The bead held still across the next layout, read from the old one just before it is replaced.
   const anchorRef = useRef<DepAnchor | null>(null);
   // Chain ids (chainFold.ts) the human has clicked open, back to their own member beads.
@@ -181,10 +188,14 @@ export function DepGraph({
     }
     let cancelled = false;
     setBeadsLayout((prev) => prev ?? 'loading');
-    const { groups: g, beads: b, edges: e } = beadLayoutInputs(dependencies);
+    const { groups: g, beads: b, edges: allEdges } = beadLayoutInputs(dependencies);
+    // A collapsed epic is one box in place of its beads, its lines summed per box pair (bw-tujc); a bead next to
+    // such a box stays a bead, so no folded chain swallows an end of a counted line.
+    const shut = collapseEpics(b, allEdges, new Set(collapsed));
+    const nextToBox = new Set(shut.edges.flatMap((x) => (collapsedEpicOf(x.from) !== undefined || collapsedEpicOf(x.to) !== undefined ? [x.from, x.to] : [])));
     // Fold long one-blocker-one-dependent runs before layout (bw-uczr.6): a selected bead or one that
     // needs you never folds away, since either is exactly the bead a person is there to look at.
-    const folded = foldChains(b, e, { neverFold: (id) => id === state.selected || beadAt.get(id)?.group === 'you', expanded });
+    const folded = foldChains(shut.beads, shut.edges, { neverFold: (id) => nextToBox.has(id) || id === state.selected || beadAt.get(id)?.group === 'you', expanded });
     const epicOf = new Map(folded.beads.map((x): [string, string] => [x.id, x.epic]));
     loadDependencyLayout()
       .then(async (mod) => {
@@ -293,7 +304,17 @@ export function DepGraph({
   if (state.level === 'beads') {
     const focused = state.focusedGroup ? boxAt.get(state.focusedGroup) : undefined;
     const chainAt = new Map((typeof beadsLayout === 'object' ? beadsLayout.chains : []).map((c): [string, FoldedChain] => [c.id, c]));
-    const groupIdOf = (id: string): string | undefined => beadAt.get(id)?.groupId ?? chainAt.get(id)?.epic;
+    const groupIdOf = (id: string): string | undefined => beadAt.get(id)?.groupId ?? chainAt.get(id)?.epic ?? collapsedEpicOf(id);
+    // The lines with an end in a collapsed epic, each with the count of bead-level lines it stands for (bw-tujc).
+    const inputs = beadLayoutInputs(dependencies);
+    const counted = new Map(
+      collapseEpics(inputs.beads, inputs.edges, new Set(collapsed))
+        .edges.filter((x) => collapsedEpicOf(x.from) !== undefined || collapsedEpicOf(x.to) !== undefined)
+        .map((x): [string, number] => [`${x.from}>${x.to}`, x.count]),
+    );
+    const isShut = (epicId: string): boolean => collapsed.includes(epicId);
+    const foldOf = (epicId: string) => (onToggleCollapse && boxAt.has(epicId) ? { collapsed: isShut(epicId), onToggle: () => onToggleCollapse(epicId) } : undefined);
+    const firstTag = new Set<string>();
     // The cards' age stamp reads this clock; it advances with every re-render (a model refresh), not on a timer.
     const now = Date.now();
     return (
@@ -314,6 +335,7 @@ export function DepGraph({
                 groupBoxes={beadsLayout.groups}
                 groupOf={groupIdOf}
                 routes={beadsLayout.routes}
+                countOf={(from, to) => counted.get(`${from}>${to}`)}
                 dim={(from, to) => state.selected !== undefined && !direct(from, to)}
                 lit={direct}
                 revealed={(from, to) => hoveredNode === from || hoveredNode === to || direct(from, to)}
@@ -326,27 +348,43 @@ export function DepGraph({
             {beadsLayout.groups.map((box) => {
               const head = boxAt.get(box.id);
               const other = box.id === OTHER_GROUP_ID;
-              const cls = ['dep-bead-group', other ? 'other' : ''].filter(Boolean).join(' ');
+              const shut = isShut(box.id);
+              const cls = ['dep-bead-group', other ? 'other' : '', shut ? 'collapsed' : ''].filter(Boolean).join(' ');
               return (
                 <div key={`${box.id}@${box.y}`} class={cls} style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }}>
-                  {head && <EpicBoxView box={{ id: box.id, x: GROUP_HEAD_X, y: GROUP_HEAD_Y, w: EPIC_NODE_W, h: EPIC_NODE_H }} data={head} />}
+                  {/* A collapsed epic's frame is empty: its one box is the node the layout placed (below). */}
+                  {head && !shut && <EpicBoxView box={{ id: box.id, x: GROUP_HEAD_X, y: GROUP_HEAD_Y, w: EPIC_NODE_W, h: EPIC_NODE_H }} data={head} fold={foldOf(box.id)} />}
                 </div>
               );
             })}
             {/* A bead in no dependency group has no epic box, so its epic is named in the strip above its card (bw-tzap.4). */}
             {beadsLayout.nodes
-              .filter((node) => beadsLayout.band[node.id] === -1)
+              .filter((node) => beadsLayout.band[node.id] === -1 && collapsedEpicOf(node.id) === undefined)
               .map((node) => {
-                const title = groupAt.get(groupIdOf(node.id) ?? '')?.title;
+                const epicId = groupIdOf(node.id) ?? '';
+                const title = groupAt.get(epicId)?.title;
+                // The first of an epic's loose beads carries its collapse control: such an epic has no header box.
+                const fold = !firstTag.has(epicId) ? foldOf(epicId) : undefined;
+                firstTag.add(epicId);
                 return (
                   title && (
-                    <span key={`epic:${node.id}`} class="dep-bead-epic" title={title} style={{ left: `${node.x}px`, top: `${node.y - LOOSE_TAG_H}px`, width: `${node.w}px`, height: `${LOOSE_TAG_H}px` }}>
+                    <span key={`epic:${node.id}`} class="dep-bead-epic" title={title} data-epic={epicId} style={{ left: `${node.x}px`, top: `${node.y - LOOSE_TAG_H}px`, width: `${node.w}px`, height: `${LOOSE_TAG_H}px` }}>
+                      {fold && (
+                        <button type="button" class="epic-fold" aria-expanded={!fold.collapsed} aria-label={`Collapse ${title}`} title={`Collapse ${title}`} onClick={fold.onToggle}>
+                          <span class="codicon codicon-chevron-down" aria-hidden="true" />
+                        </button>
+                      )}
                       {title}
                     </span>
                   )
                 );
               })}
             {beadsLayout.nodes.map((node) => {
+              const shutEpic = collapsedEpicOf(node.id);
+              const shutHead = shutEpic !== undefined ? boxAt.get(shutEpic) : undefined;
+              if (shutEpic !== undefined) {
+                return shutHead && <EpicBoxView key={node.id} box={node} data={shutHead} fold={foldOf(shutEpic)} />;
+              }
               const chain = chainAt.get(node.id);
               if (chain) {
                 return <ChainNodeView key={node.id} node={node} data={chain} onExpand={() => setExpanded(new Set([...expanded, chain.id]))} onHover={setHoveredNode} />;

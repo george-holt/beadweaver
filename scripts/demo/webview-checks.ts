@@ -245,6 +245,70 @@ suite('Webview DOM checks in a real VS Code window (bw-jztx.12)', function () {
     fs.writeFileSync(path.join(OUT, 'checked.txt'), `${asserted.join('\n')}\n`);
   });
 
+  /** bw-tujc: collapse every epic group in the open view, read the DOM, then expand them all again. */
+  async function collapseAndExpand(V: string, cardSel: string, screenshot: string): Promise<void> {
+    const state = () =>
+      inFrame<{ folds: number; open: number; shut: number; cards: number; boxes: number; counts: Array<{ shown: string; attr: string }> }>(`
+        const folds = [...document.querySelectorAll('.epic-fold')];
+        return {
+          folds: folds.length,
+          open: folds.filter((b) => b.getAttribute('aria-expanded') === 'true').length,
+          shut: folds.filter((b) => b.getAttribute('aria-expanded') === 'false').length,
+          cards: document.querySelectorAll(arguments[0]).length,
+          boxes: document.querySelectorAll('.dep-box[data-collapsed="true"]').length,
+          counts: [...document.querySelectorAll('g.dep-edge-group[data-count]')].map((g) => ({ shown: (g.querySelector('.dep-edge-count')?.textContent || '').trim(), attr: g.getAttribute('data-count') || '' })),
+        };`.replace('arguments[0]', JSON.stringify(cardSel)));
+    const before = await state();
+    check(V, 'every epic group has a collapse control with aria-expanded', () => {
+      assert.ok(before.folds > 0, 'no .epic-fold buttons');
+      assert.strictEqual(before.open, before.folds, 'all start expanded');
+    });
+    // Collapse them one by one: each click re-lays the canvas out, so the first open control is looked up again each time.
+    for (let n = 0; n < before.folds; n++) {
+      await inFrame(`document.querySelector('.epic-fold[aria-expanded="true"]')?.click();`);
+      await sleep(SETTLE);
+    }
+    const shut = await state();
+    check(V, 'collapsing every epic leaves one box per epic and none of its beads', () => {
+      assert.strictEqual(shut.cards, 0, 'no bead card remains');
+      assert.ok(shut.boxes > 0 && shut.shut === shut.folds, `${shut.boxes} boxes, ${shut.shut}/${shut.folds} collapsed`);
+    });
+    check(V, 'the lines between collapsed epics carry a count', () => {
+      assert.ok(shut.counts.length > 0, 'no counted line');
+      assert.ok(shut.counts.every((c) => /^[1-9]d*$/.test(c.shown) && c.shown === c.attr), JSON.stringify(shut.counts));
+    });
+    await shot(screenshot);
+    for (let n = 0; n < before.folds; n++) {
+      await inFrame(`document.querySelector('.epic-fold[aria-expanded="false"]')?.click();`);
+      await sleep(SETTLE);
+    }
+    const after = await state();
+    check(V, 'expanding every epic restores the beads and the controls', () => {
+      assert.strictEqual(after.cards, before.cards, 'same bead cards as before');
+      assert.ok(after.folds > 0 && after.open === after.folds, "every control is expanded again");
+      assert.strictEqual(after.boxes, 0);
+    });
+  }
+
+  test('Dispatch panel, Graph view: collapse and expand epics (bw-tujc)', async function () {
+    await openPanel('Beadweaver: Open Dispatch');
+    await click(".//div[@class='tabs']//button[@role='tab' and normalize-space(text())='Dispatch']");
+    await click(".//div[@class='views']//button[normalize-space(text())='Graph']");
+    await driver().wait(until.elementLocated(By.css('main.graph .card')), 20_000);
+    await sleep(SETTLE);
+    await collapseAndExpand('Dispatch/Graph', 'main.graph .card', 'bw-tujc-graph-collapsed');
+  });
+
+  test('Dispatch panel, Dependencies beads level: collapse and expand epics (bw-tujc)', async function () {
+    await openPanel('Beadweaver: Open Dispatch');
+    await click(".//div[@class='tabs']//button[@role='tab' and normalize-space(text())='Dispatch']");
+    await click(".//div[@class='views']//button[normalize-space(text())='Dependencies']");
+    await click(".//div[contains(@class,'dep-level-toggle')]//button[normalize-space(text())='Beads']");
+    await driver().wait(until.elementLocated(By.css('.dep-graph .card')), 20_000);
+    await sleep(SETTLE);
+    await collapseAndExpand('Dispatch/Dependencies', '.dep-graph .card', 'bw-tujc-deps-collapsed');
+  });
+
   test(`at least ${MIN_PROPERTIES} DOM properties were asserted`, function () {
     console.log(`\n  ${asserted.length} DOM properties asserted`);
     assert.ok(asserted.length >= MIN_PROPERTIES, `only ${asserted.length} properties asserted`);

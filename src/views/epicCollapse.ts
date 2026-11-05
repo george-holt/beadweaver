@@ -1,0 +1,77 @@
+/**
+ * Collapsing an epic group in the Graph view and in the Dependencies view's beads level (bw-tujc,
+ * docs/design/dispatch-views.md "Collapsing an epic"). A collapsed epic is laid out as ONE pseudo-bead
+ * (`collapsedId(epic)`, card-sized, inside the epic's own group) in place of its beads, and every line with an end in
+ * it is re-pointed at that pseudo-bead and summed per (from box, to box) pair. Pure and free of preact / elkjs, so the
+ * aggregation is unit-tested directly: no returned line ends at a hidden bead.
+ */
+
+export const COLLAPSED_PREFIX = 'collapsed:';
+
+/** The id of the pseudo-bead standing for the whole of collapsed epic `epic`. */
+export const collapsedId = (epic: string): string => `${COLLAPSED_PREFIX}${epic}`;
+
+/** The epic id behind a {@link collapsedId}, or undefined for an ordinary bead id. */
+export const collapsedEpicOf = (id: string): string | undefined => (id.startsWith(COLLAPSED_PREFIX) ? id.slice(COLLAPSED_PREFIX.length) : undefined);
+
+/** The saved list of collapsed epic ids: only strings count, so a missing or corrupt value collapses nothing. */
+export function restoreCollapsedEpics(saved: unknown): string[] {
+  return Array.isArray(saved) ? [...new Set(saved.filter((x): x is string => typeof x === 'string'))] : [];
+}
+
+/** The list with `id` collapsed if it was open, opened if it was collapsed. */
+export function toggleCollapsed(list: readonly string[], id: string): string[] {
+  return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+}
+
+/** A line between two boxes (a bead, or a collapsed epic) and how many bead-level lines it stands for. */
+export interface BoxLine {
+  from: string;
+  to: string;
+  count: number;
+}
+
+export interface Collapsed<B extends { id: string; epic: string }> {
+  /** Beads of open epics, then one pseudo-bead per collapsed epic that has any bead. */
+  beads: (B | { id: string; epic: string })[];
+  /** One line per box pair; lines wholly inside a collapsed epic are gone. */
+  edges: BoxLine[];
+  /** The collapsed epics that have a pseudo-bead, with their member beads. */
+  boxes: { epic: string; id: string; members: string[] }[];
+}
+
+export function collapseEpics<B extends { id: string; epic: string }>(beads: readonly B[], edges: readonly { from: string; to: string }[], collapsed: ReadonlySet<string>): Collapsed<B> {
+  const epicOf = new Map(beads.map((b): [string, string] => [b.id, b.epic]));
+  const boxOf = (id: string): string => {
+    const epic = epicOf.get(id)!;
+    return collapsed.has(epic) ? collapsedId(epic) : id;
+  };
+  const boxes = [...new Set(beads.filter((b) => collapsed.has(b.epic)).map((b) => b.epic))].map((epic) => ({
+    epic,
+    id: collapsedId(epic),
+    members: beads.filter((b) => b.epic === epic).map((b) => b.id),
+  }));
+  const counts = new Map<string, BoxLine>();
+  for (const e of edges) {
+    if (!epicOf.has(e.from) || !epicOf.has(e.to)) {
+      continue;
+    }
+    const [from, to] = [boxOf(e.from), boxOf(e.to)];
+    if (from === to) {
+      // Inside one collapsed epic (or a self-loop): not drawn.
+      continue;
+    }
+    const key = `${from}>${to}`;
+    const line = counts.get(key);
+    if (line) {
+      line.count++;
+    } else {
+      counts.set(key, { from, to, count: 1 });
+    }
+  }
+  return {
+    beads: [...beads.filter((b) => !collapsed.has(b.epic)), ...boxes.map((x) => ({ id: x.id, epic: x.epic }))],
+    edges: [...counts.values()],
+    boxes,
+  };
+}

@@ -15,7 +15,8 @@ import { loadDependencyLayout } from './dependencyLayoutLoader';
 import { BeadweaverMark } from '../shared/BeadweaverMark';
 import { MoreActions, openNativeMenu } from '../shared/MoreActions';
 import { type CardKind, type CardProgress, ELAPSED_KINDS, KIND_SHAPE, metaLineOf, phaseName, progressOf, progressText } from '../../src/views/cardAnatomy';
-import { type EpicBox, EpicBoxView } from './epicBox';
+import { type EpicBox, EpicBoxView, type Fold } from './epicBox';
+import { collapseEpics, collapsedEpicOf } from '../../src/views/epicCollapse';
 import {
   ACTIVITY_GLYPH_ICON,
   CARD_H,
@@ -76,10 +77,16 @@ function cardTitle(c: LaneCard): string {
 /** An epic lane's head (bw-tzap.6): the shared epic header control (epicBox.tsx), placed inside the lane's border at
  * GROUP_HEAD_X/Y. `epic` is the lane's row in the epic list (rank, stripe, state bar); the context menu is the epic's
  * when `lane.epicId` is set (No epic gets none). */
-export function LaneHead({ lane, epic }: { lane: Lane; epic?: EpicRow }) {
+export function LaneHead({ lane, epic, fold }: { lane: Lane; epic?: EpicRow; fold?: Fold }) {
   const kinds = [...lane.columns.flat(), ...lane.plan].map((c) => c.kind).concat(Array.from({ length: lane.done }, (): CardKind => 'done'));
   const data: EpicBox = { id: lane.id, title: lane.title, other: lane.epicId === undefined, epic, open: lane.open, done: lane.done, steps: lane.steps, kinds };
-  return <EpicBoxView box={{ id: lane.id, x: GROUP_HEAD_X, y: GROUP_HEAD_Y, w: EPIC_NODE_W, h: EPIC_NODE_H }} data={data} />;
+  return <EpicBoxView box={{ id: lane.id, x: GROUP_HEAD_X, y: GROUP_HEAD_Y, w: EPIC_NODE_W, h: EPIC_NODE_H }} data={data} fold={fold} />;
+}
+
+/** A collapsed lane (bw-tujc): the same header control, without the per-bead bar (so it shows the open / done counts), at the node the layout placed. */
+function CollapsedLane({ lane, epic, at, fold }: { lane: Lane; epic?: EpicRow; at: Box; fold: Fold }) {
+  const data: EpicBox = { id: lane.id, title: lane.title, other: lane.epicId === undefined, epic, open: lane.open, done: lane.done, steps: lane.steps };
+  return <EpicBoxView box={at} data={data} fold={fold} />;
 }
 
 /** A folded run of 4+ beads (bw-uczr.6): "N steps · a -> b", opening the chain back into its own member
@@ -302,8 +309,13 @@ function Canvas({
   pending,
   failures,
   onAction,
+  collapsed,
+  onToggleCollapse,
 }: {
   lanes: LanesView;
+  /** The lanes collapsed to one box (bw-tujc) and the toggle that writes the page state. */
+  collapsed: readonly string[];
+  onToggleCollapse: (laneId: string) => void;
   /** Peek's actions (bw-zwhb); the card face has no buttons (bw-cfwm), its verbs are in the context menu and ⋯. */
   onAction: CardAction;
   /** The bead a Show in graph scope centres on (bw-vkgh.3): a new scope refits and starts at the top-left, like a new epic focus. */
@@ -380,7 +392,13 @@ function Canvas({
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const unfolded = graphLayoutInputs(lanes, showDone);
   const keep = new Set(lanes.lanes.flatMap((l) => [...l.columns.flat(), ...l.plan, ...l.doneCards]).filter((c) => c.selected || c.group === 'you' || c.done).map((c) => c.id));
-  const folded = foldChains(unfolded.beads, unfolded.edges, { neverFold: (id) => keep.has(id), expanded });
+  // A collapsed lane is one box in place of its beads, its lines summed per box pair (bw-tujc); a bead next to such a box
+  // stays a bead, so no folded chain swallows an end of a counted line.
+  const shut = collapseEpics(unfolded.beads, unfolded.edges, new Set(collapsed));
+  const boxLines = shut.edges.filter((x) => collapsedEpicOf(x.from) !== undefined || collapsedEpicOf(x.to) !== undefined);
+  const nextToBox = new Set(boxLines.flatMap((x) => [x.from, x.to]));
+  const counted = new Map(boxLines.map((x): [string, number] => [`${x.from}>${x.to}`, x.count]));
+  const folded = foldChains(shut.beads, shut.edges, { neverFold: (id) => keep.has(id) || nextToBox.has(id) || collapsedEpicOf(id) !== undefined, expanded });
   const inputs = { groups: unfolded.groups, beads: folded.beads, edges: folded.edges };
   const chainAt = new Map(folded.chains.map((c): [string, FoldedChain] => [c.id, c]));
   const structure = JSON.stringify(inputs);
@@ -402,7 +420,7 @@ function Canvas({
   // What the camera, the arrow keys and Peek place against: the canvas size and each card's top-left.
   const layout = useMemo(
     // A folded chain is no card: the arrow keys and Peek skip it.
-    () => ({ width: routed?.width ?? 0, height: routed?.height ?? 0, cards: new Map<string, PlacedTile>((routed?.nodes ?? []).filter((n) => !chainAt.has(n.id)).map((n) => [n.id, { x: n.x, y: n.y }])) }),
+    () => ({ width: routed?.width ?? 0, height: routed?.height ?? 0, cards: new Map<string, PlacedTile>((routed?.nodes ?? []).filter((n) => !chainAt.has(n.id) && collapsedEpicOf(n.id) === undefined).map((n) => [n.id, { x: n.x, y: n.y }])) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [routed],
   );
@@ -413,6 +431,13 @@ function Canvas({
       cards.set(c.id, c);
       targets.set(c.id, { laneId: l.id, group: c.group });
     });
+  }
+  // A collapsed lane's box lights and dims with the lane's first card.
+  for (const x of shut.boxes) {
+    const first = targets.get(x.members.find((m) => targets.has(m)) ?? '');
+    if (first) {
+      targets.set(x.id, first);
+    }
   }
   // A folded chain lights and dims with its first bead, in its own epic.
   for (const c of folded.chains) {
@@ -783,10 +808,12 @@ function Canvas({
               <div class="canvas-surface" style={{ width: `${layout.width}px`, height: `${layout.height}px`, transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.scale})` }}>
                 {routed.groups.map((box) => {
                   const lane = lanes.lanes.find((l) => l.id === box.id);
+                  const isShut = collapsed.includes(box.id);
+                  const fold: Fold = { collapsed: isShut, onToggle: () => onToggleCollapse(box.id) };
                   return (
                     lane && (
-                      <section key={box.id} class={`lane${laneLit(spotlight, box.id) ? '' : ' dim'}`} style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }} aria-label={lane.title}>
-                        <LaneHead lane={lane} epic={epics.find((e) => e.id === lane.epicId)} />
+                      <section key={box.id} class={`lane${isShut ? ' collapsed' : ''}${laneLit(spotlight, box.id) ? '' : ' dim'}`} style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }} aria-label={lane.title}>
+                        {!isShut && <LaneHead lane={lane} epic={epics.find((e) => e.id === lane.epicId)} fold={fold} />}
                       </section>
                     )
                   );
@@ -803,6 +830,7 @@ function Canvas({
                     lit={direct}
                     critical={(from, to) => showCritical && criticalEdges.has(`${from}>${to}`)}
                     revealed={(from, to) => hovered === from || hovered === to || direct(from, to)}
+                    countOf={(from, to) => counted.get(`${from}>${to}`)}
                     labelOf={(id) => `${chainAt.has(id) ? `${chainAt.get(id)!.steps} steps` : shortId(id)} · ${laneTitle.get(targets.get(id)?.laneId ?? '') ?? ''}`}
                   />
                   {/* Implied lines (bw-ubdh): hidden at rest, drawn dotted while the selected bead is an end of one. */}
@@ -818,6 +846,11 @@ function Canvas({
                   />
                 </svg>
                 {routed.nodes.map((node) => {
+                  const shutLane = collapsedEpicOf(node.id);
+                  const lane = shutLane !== undefined ? lanes.lanes.find((l) => l.id === shutLane) : undefined;
+                  if (lane) {
+                    return <CollapsedLane key={node.id} lane={lane} epic={epics.find((e) => e.id === lane.epicId)} at={node} fold={{ collapsed: true, onToggle: () => onToggleCollapse(lane.id) }} />;
+                  }
                   const chain = chainAt.get(node.id);
                   return chain && <ChainNodeView key={node.id} node={node} data={chain} onExpand={() => setExpanded(new Set([...expanded, chain.id]))} onHover={setHovered} />;
                 })}
@@ -893,7 +926,12 @@ export function BeadGraph({
   pending = NO_PENDING,
   failures = NO_FAILURE,
   onAction,
+  collapsed = [],
+  onToggleCollapse = () => {},
 }: {
+  /** The lanes collapsed to one box (bw-tujc), by lane id, and the toggle that writes the page state. */
+  collapsed?: readonly string[];
+  onToggleCollapse?: (laneId: string) => void;
   /** The Beads / Graph toggle, drawn first in the frozen header. */
   lead?: ComponentChildren;
   lanes: LanesView;
@@ -954,7 +992,7 @@ export function BeadGraph({
           )}
         </div>
       </div>
-      {empty ? <p class="note">No open beads.</p> : <Canvas lanes={lanes} scopeId={scope?.id} selected={selected} epics={epics} onSelect={onSelect} onSling={onSling} onOpen={onOpen} peekRequest={peekRequest} reveal={reveal} spotlight={spotlight} showDone={showDone} showCritical={showCritical} fits={fits} pending={pending} failures={failures} onAction={onAction} />}
+      {empty ? <p class="note">No open beads.</p> : <Canvas lanes={lanes} scopeId={scope?.id} selected={selected} epics={epics} onSelect={onSelect} onSling={onSling} onOpen={onOpen} peekRequest={peekRequest} reveal={reveal} spotlight={spotlight} showDone={showDone} showCritical={showCritical} fits={fits} pending={pending} failures={failures} onAction={onAction} collapsed={collapsed} onToggleCollapse={onToggleCollapse} />}
     </main>
   );
 }

@@ -328,6 +328,25 @@ implied lines tidies every epic. The reader loses nothing: C waiting on A is alr
   two lines, never cutting a bead off from what it reaches. Cross-epic edges are judged like any other: the set is the
   whole graph's, and an implied cross-epic line is drawn whole, not as stubs, while revealed.
 
+## 8.3 Collapsing an epic at the beads level (bw-tujc) *(built)*
+
+Rule. Every epic group in the Dependencies view's beads level (and in the Graph view, dispatch-views.md "Collapsing an
+epic") has a fold button in its header, a native `<button class="epic-fold">` with `aria-expanded` (Tab reaches it,
+Enter / Space press it). An epic whose beads are all unlinked has no header box; the first of its cards' epic-name strips
+carries the button instead. Collapsed, the epic is one box -- the epics-level box's look, drawn at card size -- showing its
+title and open / done counts; none of its beads render.
+
+- **Lines.** `collapseEpics` (`src/views/epicCollapse.ts`, pure) re-points every line with an end in a collapsed epic
+  at that box and sums them per (from box, to box) pair: A->x for three beads of A is one line labelled 3. Lines wholly
+  inside a collapsed epic are dropped, so no line ends at a hidden bead. A line with a collapsed end is always drawn
+  whole (never as stubs), with its count at the middle (`DepBeadEdges`' `countOf`).
+- **Layout.** The box is a pseudo-bead (`collapsed:<epic>`) in the epic's own group, so `layoutBeads` / `layoutGraphView`
+  are unchanged; the group's frame is drawn empty. A bead next to a collapsed box never folds into a chain, so a chain
+  cannot swallow an end of a counted line.
+- **State.** `collapsedEpics` (epic ids) lives in the page state beside `epicColCollapsed` and is shared by both views;
+  it survives a panel reload. Expanding removes the id and the layout is the one a never-collapsed epic gets.
+- **Not shared:** the Graph's no-epic lane (`none`) and the Dependencies view's Other group (`other`) have different ids.
+
 ## 9. What it would replace, and next steps
 
 Options A and B replace parts of [dispatch-views.md, "The graph canvas"](dispatch-views.md#the-graph-canvas-rev-4-bw-vczt4):

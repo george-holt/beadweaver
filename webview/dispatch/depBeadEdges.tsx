@@ -96,6 +96,7 @@ export function DepBeadEdges({
   lit = () => false,
   critical = () => false,
   implied = false,
+  countOf,
 }: {
   edges: readonly DepBeadEdgeData[];
   groupBoxes: readonly Box[];
@@ -109,6 +110,8 @@ export function DepBeadEdges({
   critical?: (from: string, to: string) => boolean;
   /** These lines are implied by another path (bw-ubdh): drawn dotted, whole, only while a selection has one of their ends. */
   implied?: boolean;
+  /** A line with an end in a collapsed epic (bw-tujc) stands for this many bead-level lines: it is always drawn whole, with the count at its middle. Unset for an ordinary line. */
+  countOf?: (from: string, to: string) => number | undefined;
 }) {
   // An epic whose beads fall in several dependency groups has a box in each band (bw-tzap.4): the one an end of a
   // line belongs to is the one holding that end.
@@ -147,7 +150,7 @@ export function DepBeadEdges({
     const cross = groupOf(e.from) !== groupOf(e.to);
     const cls = ['dep-edge', cross ? 'cross' : '', dim(e.from, e.to) ? 'dim' : '', lit(e.from, e.to) ? 'lit' : '', critical(e.from, e.to) ? 'critical' : '', implied ? 'implied' : ''].filter(Boolean).join(' ');
     const [fromBox, toBox] = [boxFor(groupOf(e.from), e.points[0]), boxFor(groupOf(e.to), e.points[e.points.length - 1])];
-    if (implied || !(cross && fromBox && toBox) || showsFullPath(cross, revealed(e.from, e.to))) {
+    if (implied || countOf?.(e.from, e.to) !== undefined || !(cross && fromBox && toBox) || showsFullPath(cross, revealed(e.from, e.to))) {
       return [{ kind: 'full', key, cls, points: e.points }];
     }
     const { fromStub, toStub } = edgeStubs(e.points, fromBox, toBox);
@@ -207,10 +210,18 @@ export function DepBeadEdges({
       {plans.map((p) => {
         if (p.kind === 'full') {
           const arrow = arrowAtEnd(p.points);
+          const [from, to] = [p.key.slice(0, p.key.indexOf('>')), p.key.slice(p.key.indexOf('>') + 1)];
+          const count = countOf?.(from, to);
+          const mid = p.points[Math.floor((p.points.length - 1) / 2)];
           return (
-            <g key={p.key} class="dep-edge-group full">
+            <g key={p.key} class="dep-edge-group full" data-count={count}>
               <path class={p.cls} d={d.get(p.key)} />
               {arrow && <polygon class={arrowCls(p.cls)} points={arrow} data-to={p.key.slice(p.key.indexOf('>') + 1)} />}
+              {count !== undefined && mid && (
+                <text class="dep-edge-count" x={mid.x} y={mid.y - 4}>
+                  {count}
+                </text>
+              )}
             </g>
           );
         }
