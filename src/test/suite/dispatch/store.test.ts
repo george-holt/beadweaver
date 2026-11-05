@@ -624,6 +624,60 @@ suite('DispatchStore: phase/step events (bw-ajwn.6)', () => {
     assert.strictEqual(pending().length, 0);
   });
 
+  /** A store on a movable clock, so reads of a stale label can be counted over minutes of timer ticks. */
+  const withClock = (source: FakeSource, comments: (id: string) => Promise<BeadComment[]>, sessions = new FakeSessions()) => {
+    const clock = { t: NOW };
+    const store = new DispatchStore(source, sessions, () => PREFS, () => clock.t, undefined, undefined, () => ({ dispose: () => undefined }), undefined, undefined, undefined, undefined, undefined, undefined, undefined, comments);
+    return { store, clock };
+  };
+
+  test('bw-rxfv: a stale live-event label whose comments never change is not re-read every 5 s forever', async () => {
+    const source = new FakeSource();
+    source.issues = [bead('bw-stale', { status: 'in_progress', labels: ['dispatch-running'] })];
+    let reads = 0;
+    const comments = async (): Promise<BeadComment[]> => {
+      reads++;
+      return [{ text: formatEvent({ kind: 'phase', phase: 'scope' }, new Date(NOW).toISOString()) }];
+    };
+    const { store, clock } = withClock(source, comments);
+    for (let s = 0; s < 120; s += 5) {
+      clock.t = NOW + s * 1000;
+      await store.refresh();
+    }
+    assert.ok(reads <= 6, `24 ticks over 120 s read bd comments ${reads} times`);
+    assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-stale')!.currentPhase?.label, 'scope', 'the cached phase still shows');
+  });
+
+  test('bw-rxfv: a new phase comment on a backed-off bead reaches the card within the backoff cap, and resets the cadence', async () => {
+    const source = new FakeSource();
+    source.issues = [bead('bw-stale', { status: 'in_progress', labels: ['dispatch-running'] })];
+    let phase = 'scope';
+    const comments = async (): Promise<BeadComment[]> => [{ text: formatEvent({ kind: 'phase', phase: phase as 'scope' }, new Date(NOW).toISOString()) }];
+    const { store, clock } = withClock(source, comments);
+    for (let s = 0; s < 300; s += 5) {
+      clock.t = NOW + s * 1000;
+      await store.refresh();
+    }
+    phase = 'red';
+    clock.t += 60000;
+    await store.refresh();
+    assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-stale')!.currentPhase?.label, 'red');
+  });
+
+  test('bw-rxfv: a bead with a live session keeps its comments read on every tick', async () => {
+    const source = new FakeSource();
+    source.issues = [bead('bw-run', { status: 'in_progress', labels: ['dispatch-running'] })];
+    const sessions = new FakeSessions();
+    sessions.live = ['bw-run'];
+    let reads = 0;
+    const { store, clock } = withClock(source, async () => (reads++, []), sessions);
+    for (let s = 0; s < 60; s += 5) {
+      clock.t = NOW + s * 1000;
+      await store.refresh();
+    }
+    assert.strictEqual(reads, 12);
+  });
+
   test('no comments reader at all: no item ever carries a currentPhase, same as before this bead', async () => {
     const { store } = make();
     await store.refresh();

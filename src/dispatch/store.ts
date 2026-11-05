@@ -32,6 +32,9 @@ const EVENT_LABELS: ReadonlySet<string> = new Set([LABEL_RUNNING, LABEL_RETRYING
  */
 export const EVENT_REFRESH_MS = 5000;
 
+/** Longest gap between `bd comments` reads of a bead with a live-event label but no live session and unchanged comments (bw-rxfv). */
+export const EVENT_BACKOFF_MAX_MS = 60000;
+
 export interface Unsubscribe {
   dispose(): void;
 }
@@ -207,7 +210,7 @@ export class DispatchStore {
       const testProgress = this.testProgress();
       // A running suite is polled on the same short timer as events: the file changes without any bd or session signal.
       liveEvents = eventIds.length > 0 || testProgress.size > 0;
-      const events = eventIds.length > 0 ? await this.loadEvents(eventIds) : undefined;
+      const events = eventIds.length > 0 ? await this.loadEvents(eventIds, liveSessions) : undefined;
       const snapshot = {
         issues,
         closed,
@@ -266,13 +269,33 @@ export class DispatchStore {
    * One `comments` read per id, in parallel (bw-ajwn.6): a failed read leaves that id out of the map rather
    * than failing the whole refresh, so one unreadable bead's events never cost every other bead its own.
    */
-  private async loadEvents(ids: readonly string[]): Promise<ReadonlyMap<string, StoredEvent[]>> {
+  private async loadEvents(ids: readonly string[], live: ReadonlySet<string>): Promise<ReadonlyMap<string, StoredEvent[]>> {
     const map = new Map<string, StoredEvent[]>();
+    const keep = new Set(ids);
+    for (const id of [...this.eventReads.keys()]) {
+      if (!keep.has(id)) {
+        this.eventReads.delete(id);
+      }
+    }
     await Promise.all(
       ids.map(async (id) => {
         try {
+          const prior = this.eventReads.get(id);
+          // A label with no live session behind it (stale, bw-rxfv) is re-read on a growing delay while its comments
+          // stay the same; the 5 s timer still re-derives, so age ticks, but without spawning `bd comments`.
+          if (prior && this.now() < prior.nextAt) {
+            map.set(id, prior.events);
+            return;
+          }
           const comments = await this.commentsOnce(id);
-          map.set(id, eventsFromComments(comments));
+          const sig = JSON.stringify(comments.map((c) => c.text));
+          const unchanged = prior !== undefined && prior.sig === sig;
+          const streak = unchanged ? prior.streak + 1 : 0;
+          // Streaks of 1, 2, 3... wait ~10 s, 20 s, 40 s, then the cap; a change or a live session resets to every tick.
+          const delay = live.has(id) || streak === 0 ? 0 : Math.min(EVENT_REFRESH_MS * 2 ** streak, EVENT_BACKOFF_MAX_MS) - 1000;
+          const events = unchanged ? prior.events : eventsFromComments(comments);
+          this.eventReads.set(id, { sig, streak, nextAt: this.now() + delay, events });
+          map.set(id, events);
         } catch {
           // No events for this id this pass; the rest of the refresh (and every other id) carries on.
         }
@@ -280,6 +303,9 @@ export class DispatchStore {
     );
     return map;
   }
+
+  /** Per open live-label bead: its last comments, how many reads in a row found them unchanged, and when to read next. */
+  private readonly eventReads = new Map<string, { sig: string; streak: number; nextAt: number; events: StoredEvent[] }>();
 
   /** Overlapping refreshes share one `bd comments` read per id instead of each spawning its own (bw-nave). */
   private readonly commentReads = new Map<string, Promise<BeadComment[]>>();
