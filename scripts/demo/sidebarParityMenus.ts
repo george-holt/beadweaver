@@ -102,7 +102,7 @@ suite('Sidebar trees offer the graph view\'s context-menu verbs (bw-cmmw)', func
     await sleep(LONG_SETTLE);
     const webview = new WebView();
     await webview.switchToFrame(20_000);
-    // The graph is the Dispatch tab's canvas (beside Now and Epic map).
+    // The graph is the Dispatch tab's canvas (beside Now).
     await (await driver().wait(until.elementLocated(By.xpath(".//div[@role='tablist']/button[normalize-space(text())='Dispatch']")), 20_000)).click();
     await driver().wait(until.elementLocated(By.css('.card')), 20_000);
     await sleep(SETTLE);

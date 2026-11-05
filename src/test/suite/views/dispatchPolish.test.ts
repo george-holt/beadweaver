@@ -40,35 +40,7 @@ function loadComponents(): any {
   return mod.exports;
 }
 
-const { EpicMap, LedgerRow } = loadComponents();
-
-suite('Dispatch polish (bw-ypkh.5 AC1): an empty epic row says why instead of showing an empty bar', () => {
-  const emptyCard = {
-    id: 'bw-aaaa',
-    title: 'Empty epic',
-    capstone: '',
-    rank: 1,
-    stripe: 'a',
-    open: 0,
-    bar: { done: 0, inSession: 0, held: 0, eligible: 0, gated: 0, blocked: 0 },
-    live: 'none',
-    needs: [],
-    unblocks: [],
-  };
-
-  test('epicRowEmpty: a card with no open beads renders "No open beads" text instead of an empty bar', () => {
-    const html = render(h(EpicMap, { cards: [emptyCard], filter: 'all', onFilter: () => {}, onOpen: () => {} })) as string;
-    assert.match(html, /No open beads/, 'states why there is nothing to show');
-    assert.doesNotMatch(html, /class="bar"/, 'no empty bar element renders in its place');
-  });
-
-  test('epicRowEmpty: a card with open beads still renders the bar, not the empty-state text', () => {
-    const card = { ...emptyCard, open: 3, bar: { ...emptyCard.bar, eligible: 3 } };
-    const html = render(h(EpicMap, { cards: [card], filter: 'all', onFilter: () => {}, onOpen: () => {} })) as string;
-    assert.match(html, /class="bar"/);
-    assert.doesNotMatch(html, /No open beads/);
-  });
-});
+const { LedgerRow } = loadComponents();
 
 suite('Dispatch polish (bw-ypkh.5 AC2): a capacity meter with no reading says so in its row text', () => {
   const noReadingMeter = {

@@ -6,9 +6,6 @@ import type {
   BeadColumn,
   BeadRow,
   DispatchView,
-  EpicCard,
-  EpicFilter,
-  EpicLink,
   EpicRow,
   PeekRef,
   TextSegment,
@@ -16,7 +13,7 @@ import type {
 import type { Attention, Group } from '../../src/dispatch/model/dispatch';
 import type { Neighbours, RowRect } from '../../src/dispatch/model/epicReorder';
 import { contextProps } from '../../src/views/beadContext';
-import { EPIC_FILTER_LABEL, STATE_LABEL, STATE_MEANING, UNBLOCK_GROUP_LABEL, filterEpicCards } from '../../src/views/dispatchPanelModel';
+import { STATE_LABEL, STATE_MEANING, UNBLOCK_GROUP_LABEL } from '../../src/views/dispatchPanelModel';
 import { dropNeighbours, keyNeighbours } from '../../src/dispatch/model/epicReorder';
 import { compareStackRank } from '../../src/dispatch/model/stackRank';
 import { type FailureMap, NO_FAILURE, NO_PENDING, type PendingMap } from '../../src/views/pendingSling';
@@ -729,71 +726,5 @@ export function Peek({
       </div>
       <p class="meta peek-hint">↑ ↓ ← → peek the next bead · Esc close</p>
     </>
-  );
-}
-
-const CARD_SEGMENTS: Array<{ cls: string; label: string; of: (c: EpicCard) => number }> = [
-  { cls: 'b-done', label: 'done', of: (c) => c.bar.done },
-  { cls: 'b-in-session', label: 'in session', of: (c) => c.bar.inSession },
-  { cls: 'b-held', label: 'held', of: (c) => c.bar.held },
-  { cls: 'b-eligible', label: 'eligible', of: (c) => c.bar.eligible },
-  { cls: 'b-gated', label: 'gated', of: (c) => c.bar.gated },
-  { cls: 'b-blocked-1', label: 'blocked', of: (c) => c.bar.blocked },
-];
-
-const linkText = (links: EpicLink[]) => links.map((l) => `${l.rank} ${l.title}`).join(', ');
-
-/** The epic map: one card per epic in epic order; a click opens that epic. */
-export function EpicMap({ cards, filter, onFilter, onOpen }: { cards: EpicCard[]; filter: EpicFilter; onFilter: (f: EpicFilter) => void; onOpen: (id: string) => void }) {
-  const shown = filterEpicCards(cards, filter);
-  return (
-    <main class="epic-map" aria-label="Epic map">
-      <div class="filters" role="group" aria-label="Filter epics">
-        {(Object.keys(EPIC_FILTER_LABEL) as EpicFilter[]).map((f) => (
-          <button key={f} class="filter" aria-pressed={f === filter} onClick={() => onFilter(f)}>
-            {EPIC_FILTER_LABEL[f]} <span class="count">{filterEpicCards(cards, f).length}</span>
-          </button>
-        ))}
-      </div>
-      <ul class="cards">
-        {shown.map((c) => {
-          const segments = CARD_SEGMENTS.map((s) => ({ ...s, n: s.of(c) }));
-          return (
-            <li key={c.id}>
-              <button class={`epic-card stripe-${c.stripe} live-${c.live}`} {...contextProps(c.id, undefined, undefined, false, false, true)} onClick={() => onOpen(c.id)}>
-                <span class="card-head">
-                  <span class="rank">{c.rank}</span>
-                  <span class="title">
-                    <span class="id">{c.id}</span> {c.title}
-                  </span>
-                </span>
-                {c.capstone && (
-                  <span class="capstone">
-                    <Mentions segments={c.capstoneText} />
-                  </span>
-                )}
-                {segments.every((s) => s.n === 0) ? (
-                  <p class="bar-empty">No open beads</p>
-                ) : (
-                  <span class="bar" role="img" aria-label={segments.map((s) => `${s.n} ${s.label}`).join(', ')}>
-                    {segments.filter((s) => s.n > 0).map((s) => (
-                      <span key={s.cls} class={`seg ${s.cls}`} style={{ flexGrow: s.n }} title={`${s.n} ${s.label}`} />
-                    ))}
-                  </span>
-                )}
-                <span class="counts">
-                  {c.bar.inSession > 0 ? `● ${c.bar.inSession} in session · ` : ''}
-                  {c.bar.held > 0 ? `◌ ${c.bar.held} held · ` : ''}
-                  {c.bar.eligible} eligible · {c.bar.gated} gated · {c.bar.blocked} blocked · {c.open} open · {c.bar.done} done
-                </span>
-                {c.needs.length > 0 && <span class="cross">needs {linkText(c.needs)}</span>}
-                {c.unblocks.length > 0 && <span class="cross">unblocks {linkText(c.unblocks)}</span>}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {shown.length === 0 && <p class="note">No epics match this filter.</p>}
-    </main>
   );
 }

@@ -8,7 +8,6 @@ import {
   buildCapacityMeters,
   buildDispatchView,
   editBatch,
-  filterEpicCards,
   formatPaceDuration,
   needsAttention,
   stateBarLabelsFit,
@@ -445,71 +444,6 @@ suite('buildDispatchView: lanes', () => {
   });
 });
 
-suite('buildDispatchView: epic map', () => {
-  const cards = () => buildDispatchView(model(), undefined).epicMap;
-  const card = (id: string) => cards().find((c) => c.id === id)!;
-
-  test('cards come in epic order, with the rank and stripe of the epic rows', () => {
-    const view = buildDispatchView(model(), undefined);
-    assert.deepStrictEqual(view.epicMap.map((c) => [c.id, c.rank, c.stripe]), view.epics.map((e) => [e.id, e.rank, e.stripe]));
-    assert.deepStrictEqual(view.epicMap.map((c) => c.id), ['bw-e2', 'bw-e1']);
-  });
-
-  test('the mini bar counts equal the model: done, in session, held, eligible, gated, blocked', () => {
-    const m = model();
-    for (const c of cards()) {
-      const e = m.epics.find((x) => x.id === c.id)!;
-      const mine = m.items.filter((i) => i.epicId === c.id);
-      const n = (s: DispatchState) => mine.filter((i) => i.state === s).length;
-      assert.deepStrictEqual(c.bar, {
-        done: e.done,
-        inSession: n('in-session'),
-        held: HATCHED.reduce((t, s) => t + n(s), 0),
-        eligible: e.eligible,
-        gated: n('gated'),
-        blocked: n('waiting'),
-      });
-      assert.strictEqual(c.open, e.open);
-      assert.strictEqual(c.capstone, e.capstone);
-    }
-    assert.deepStrictEqual(card('bw-e1').bar, { done: 1, inSession: 1, held: 5, eligible: 2, gated: 3, blocked: 0 });
-  });
-
-  test('cross-epic needs and unblocks follow the unmet blocks edges between epics', () => {
-    // bw-xblk (Beta) waits on bw-r2 (Alpha).
-    assert.deepStrictEqual(card('bw-e2').needs.map((n) => n.id), ['bw-e1']);
-    assert.deepStrictEqual(card('bw-e2').unblocks, []);
-    assert.deepStrictEqual(card('bw-e1').unblocks.map((n) => n.id), ['bw-e2']);
-    assert.deepStrictEqual(card('bw-e1').needs, []);
-    assert.deepStrictEqual(card('bw-e1').unblocks[0], { id: 'bw-e2', rank: 1, title: 'Beta' });
-  });
-
-  test('a blocker in the same epic, or outside any epic, is not a cross-epic edge', () => {
-    const issues = syntheticIssues();
-    issues.push(bead('bw-same', { parent: 'bw-e2', dependencies: [{ dependsOnId: 'bw-x1', type: 'blocks' }] }));
-    issues.push(bead('bw-none', { parent: 'bw-e2', dependencies: [{ dependsOnId: 'bw-n1', type: 'blocks' }] }));
-    const c = buildDispatchView(deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS), undefined).epicMap;
-    assert.deepStrictEqual(c.find((x) => x.id === 'bw-e2')!.needs.map((n) => n.id), ['bw-e1']);
-    assert.deepStrictEqual(c.find((x) => x.id === 'bw-e1')!.unblocks.map((n) => n.id), ['bw-e2']);
-  });
-
-  test('a card is live with a session, parked with only held beads, else idle', () => {
-    assert.strictEqual(card('bw-e1').live, 'session');
-    assert.strictEqual(card('bw-e2').live, 'none');
-    const parked = deriveDispatch({ issues: syntheticIssues(), liveSessions: new Set(), now: NOW }, PREFS);
-    assert.strictEqual(buildDispatchView(parked, undefined).epicMap.find((c) => c.id === 'bw-e1')!.live, 'parked');
-  });
-
-  test('each filter shows exactly the epics it names', () => {
-    const all = cards();
-    assert.deepStrictEqual(filterEpicCards(all, 'all').map((c) => c.id), ['bw-e2', 'bw-e1']);
-    assert.deepStrictEqual(filterEpicCards(all, 'in-flight').map((c) => c.id), ['bw-e1']);
-    assert.deepStrictEqual(filterEpicCards(all, 'has-eligible').map((c) => c.id), ['bw-e2', 'bw-e1']);
-    const quiet = all.map((c) => (c.id === 'bw-e2' ? { ...c, bar: { ...c.bar, eligible: 0 } } : c));
-    assert.deepStrictEqual(filterEpicCards(quiet, 'has-eligible').map((c) => c.id), ['bw-e1']);
-  });
-});
-
 suite('buildDispatchView: slot planner', () => {
   const many = (n: number) => Array.from({ length: n }, (_, i) => bead(`bw-p${String(i).padStart(2, '0')}`, { priority: 2 }));
   const big = (n: number, cap: number) =>
@@ -690,19 +624,6 @@ suite('dispatchPanelModel buildDispatchView: bead mentions in the reason and the
     assert.deepStrictEqual(r1, { title: 'T bw-r1', state: 'ready', session: false, terminal: false, manual: false, epic: false, held: false });
   });
 
-  test('an epic capstone naming a child yields a segment for it; the epic itself stays plain', () => {
-    const issues = [...syntheticIssues(), bead('bw-e3', { issueType: 'epic', title: 'Gamma', description: 'bw-e3 ships when bw-g1 lands.\nMore.' }), bead('bw-g1', { parent: 'bw-e3' })];
-    const card = buildDispatchView(deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS), undefined).epicMap.find((x) => x.id === 'bw-e3')!;
-    assert.strictEqual(card.capstone, 'bw-e3 ships when bw-g1 lands.');
-    assert.deepStrictEqual(mentions(card.capstoneText), ['bw-g1']);
-    assert.strictEqual(card.capstoneText.map((s) => s.text).join(''), card.capstone);
-  });
-
-  test('a mention of an epic carries the epic flag and no state', () => {
-    const issues = [...syntheticIssues(), bead('bw-e3', { issueType: 'epic', title: 'Gamma', description: 'Follows bw-e2.' })];
-    const card = buildDispatchView(deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS), undefined).epicMap.find((x) => x.id === 'bw-e3')!;
-    assert.deepStrictEqual(card.capstoneText.find((s) => s.text === 'bw-e2')!.mention, { title: 'Beta', session: false, terminal: false, manual: false, epic: true, held: false });
-  });
 });
 
 suite('a legacy dispatch-submitted bead reads as Verifying until migrated (bw-eptd.6)', () => {

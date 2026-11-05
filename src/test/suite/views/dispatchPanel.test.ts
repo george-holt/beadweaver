@@ -533,20 +533,20 @@ suite('DispatchPanel: selection, focus, tab and filter across a reload (bw-1wr.1
     return { ...h, panel, sent };
   }
 
-  test('what was chosen before the reload comes back: the store gets the selection and focus, the page its tab and filter first', async () => {
+  test('what was chosen before the reload comes back: the store gets the selection and focus, the page its tab first', async () => {
     const viewState = memento();
     const h = harness();
     h.deps.viewState = viewState;
     const { panel } = await opened(h);
     await panel.handleMessage({ type: 'select', id: 'bw-r1' });
     await panel.handleMessage({ type: 'focusEpic', id: 'bw-e1' });
-    await panel.handleMessage({ type: 'viewState', tab: 'map', epicFilter: 'in-flight' });
+    await panel.handleMessage({ type: 'viewState', tab: 'dispatch' });
     await settle();
 
     const after = await reopened(viewState);
     assert.strictEqual(after.store.selectedBeadId, 'bw-r1');
     assert.strictEqual(after.store.focusEpicId, 'bw-e1');
-    assert.deepStrictEqual(after.sent[0], { type: 'restoreView', tab: 'map', epicFilter: 'in-flight' });
+    assert.deepStrictEqual(after.sent[0], { type: 'restoreView', tab: 'dispatch' });
     assert.ok(after.panel.posted?.type === 'model');
     assert.strictEqual(after.panel.posted.view.selected?.id, 'bw-r1');
     assert.strictEqual(after.panel.posted.view.focusEpicId, 'bw-e1');
@@ -557,13 +557,13 @@ suite('DispatchPanel: selection, focus, tab and filter across a reload (bw-1wr.1
     const after = await reopened(viewState);
     assert.strictEqual(after.store.selectedBeadId, undefined);
     assert.strictEqual(after.store.focusEpicId, undefined);
-    assert.deepStrictEqual(after.sent[0], { type: 'restoreView', tab: 'dispatch', epicFilter: 'has-eligible' });
+    assert.deepStrictEqual(after.sent[0], { type: 'restoreView', tab: 'dispatch' });
     assert.strictEqual(after.panel.posted?.type, 'model');
-    assert.deepStrictEqual(viewState.get(), { tab: 'dispatch', epicFilter: 'has-eligible' });
+    assert.deepStrictEqual(viewState.get(), { tab: 'dispatch' });
   });
 
   test('a selection the trees already made this session is not overridden by the saved one', async () => {
-    const viewState = memento({ selectedBeadId: 'bw-r1', tab: 'now', epicFilter: 'all' });
+    const viewState = memento({ selectedBeadId: 'bw-r1', tab: 'now' });
     const h = harness();
     h.deps.viewState = viewState;
     await h.store.refresh();
@@ -572,12 +572,12 @@ suite('DispatchPanel: selection, focus, tab and filter across a reload (bw-1wr.1
     assert.strictEqual(h.store.selectedBeadId, 'bw-r2');
   });
 
-  test("a page's tab or filter it does not offer is ignored, part by part", async () => {
+  test("a page's tab it does not offer is ignored, part by part", async () => {
     const viewState = memento();
     const h = harness();
     h.deps.viewState = viewState;
     const { panel } = await opened(h);
-    await panel.handleMessage({ type: 'viewState', tab: 'board', epicFilter: 'in-flight' });
-    assert.deepStrictEqual(viewState.get(), { tab: 'now', epicFilter: 'in-flight' });
+    await panel.handleMessage({ type: 'viewState', tab: 'board' });
+    assert.deepStrictEqual(viewState.get(), { tab: 'now' });
   });
 });

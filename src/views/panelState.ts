@@ -5,18 +5,16 @@
  * which a reload closes); a saved copy is untrusted, so it is checked part by part, and a bead or epic that
  * no longer exists is dropped silently rather than shown as a stale selection.
  */
-import type { EpicFilter } from './dispatchPanelModel';
 import type { SortKey } from './planningPanelModel';
 
 /** The workspaceState keys the two panels' state is stored under. */
 export const DISPATCH_STATE_KEY = 'beadweaver.dispatch.viewState';
 export const PLANNING_STATE_KEY = 'beadweaver.planning.viewState';
 
-export type DispatchTab = 'now' | 'dispatch' | 'map';
+export type DispatchTab = 'now' | 'dispatch';
 export type PlanningTab = 'progress' | 'goalback' | 'board' | 'lanes';
 
-const DISPATCH_TABS: readonly string[] = ['now', 'dispatch', 'map'];
-const EPIC_FILTERS: readonly string[] = ['all', 'in-flight', 'has-eligible'];
+const DISPATCH_TABS: readonly string[] = ['now', 'dispatch'];
 const PLANNING_TABS: readonly string[] = ['progress', 'goalback', 'board', 'lanes'];
 const SORT_KEYS: readonly string[] = ['priority', 'percentDone', 'lastActivity'];
 
@@ -24,7 +22,6 @@ export interface DispatchPanelState {
   selectedBeadId?: string;
   focusEpicId?: string;
   tab: DispatchTab;
-  epicFilter: EpicFilter;
 }
 
 export interface PlanningPanelState {
@@ -37,7 +34,7 @@ export interface PlanningPanelState {
   boardType?: string;
 }
 
-export const DEFAULT_DISPATCH_STATE: DispatchPanelState = { tab: 'now', epicFilter: 'all' };
+export const DEFAULT_DISPATCH_STATE: DispatchPanelState = { tab: 'now' };
 export const DEFAULT_PLANNING_STATE: PlanningPanelState = { tab: 'progress', includeClosed: false, sort: 'priority' };
 
 const record = (raw: unknown): Record<string, unknown> => (raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {});
@@ -45,7 +42,6 @@ const oneOf = <T extends string>(v: unknown, allowed: readonly string[], fallbac
 const knownId = (v: unknown, ids: readonly string[]): string | undefined => (typeof v === 'string' && ids.includes(v) ? v : undefined);
 
 export const isDispatchTab = (v: unknown): v is DispatchTab => typeof v === 'string' && DISPATCH_TABS.includes(v);
-export const isEpicFilter = (v: unknown): v is EpicFilter => typeof v === 'string' && EPIC_FILTERS.includes(v);
 export const isPlanningTab = (v: unknown): v is PlanningTab => typeof v === 'string' && PLANNING_TABS.includes(v);
 
 /** A saved Dispatch state read back against the current model: `beadIds` are the beads it shows, `epicIds` its epics. */
@@ -53,7 +49,6 @@ export function restoreDispatchState(raw: unknown, known: { beadIds: readonly st
   const o = record(raw);
   const state: DispatchPanelState = {
     tab: oneOf(o.tab, DISPATCH_TABS, DEFAULT_DISPATCH_STATE.tab),
-    epicFilter: oneOf(o.epicFilter, EPIC_FILTERS, DEFAULT_DISPATCH_STATE.epicFilter),
   };
   const selectedBeadId = knownId(o.selectedBeadId, known.beadIds);
   const focusEpicId = knownId(o.focusEpicId, known.epicIds);

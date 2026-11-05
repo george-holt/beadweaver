@@ -1,5 +1,5 @@
 /**
- * bw-vfhe: every button in the Dispatch panel (Now, Dispatch and Epic map tabs, header, Up next strip), screenshotted
+ * bw-vfhe: every button in the Dispatch panel (Now and Dispatch tabs, header, Up next strip), screenshotted
  * and audited from the rendered DOM. A button counts as unstyled when its computed background and border are still
  * the browser's own button look: the same as a probe button with `all: revert` (the user-agent styles) in that page.
  *
@@ -12,7 +12,7 @@ import * as path from 'path';
 import { By, VSBrowser, WebView, Workbench, until } from 'vscode-extension-tester';
 
 const DEMO_DIR = path.resolve(__dirname, '../../docs/demos/bw-vfhe');
-const TABS = ['Now', 'Dispatch', 'Epic map'] as const;
+const TABS = ['Now', 'Dispatch'] as const;
 
 interface ButtonAudit {
   tab: string;

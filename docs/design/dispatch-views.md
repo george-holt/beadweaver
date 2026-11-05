@@ -729,8 +729,8 @@ by the minute and the hour: what is running, what just finished, and what that u
 the Dispatch panel on the bead graph shows the whole universe instead, so finding that meant hunting
 through it, and neither the panel nor the sidebar showed what landed in the last few hours at all.
 The Now tab (`webview/dispatch/now.tsx`) is the panel's default tab (`index.tsx`'s own `tab` state
-starts `'now'`); the Dispatch tab (the bead graph and the other four centre views, §9) and Epic map
-are each one click away, unchanged otherwise.
+starts `'now'`); the Dispatch tab (the bead graph and the other four centre views, §9) is one
+click away, unchanged otherwise. There is no Epic map tab (removed, bw-fxgb).
 
 **Three columns, built from the model, not re-derived in the page** (`src/views/nowModel.ts`'s
 `buildNowView`, host-only -- see below):
@@ -1512,8 +1512,8 @@ View Session/Verify Log resolve the bead's own ask or log by id when the clicked
 carries only the id.
 
 Epics are beads too: every epic row shows its id (`bw-xxxx Title` in the Epics tree; the id beside the title in the
-Dispatch panel's epic list, epic map cards and graph capstone), and those rows carry the same menu, now including
-**Start Epic** on the epic list, epic map and graph lane header rows and the bead panel header for an epic (bw-acng;
+Dispatch panel's epic list and graph capstone), and those rows carry the same menu, now including
+**Start Epic** on the epic list and graph lane header rows and the bead panel header for an epic (bw-acng;
 not on graph cards, ledger rows or a task/bug bead panel, which never carry `beadEpic`). An All Issues epic row is a
 graph epic to its menu (`state=` empty, `epic=1`): Start Epic, New Child Bead, Open, Copy, Edit, Close, Delete. Epic
 bands, the "No epic" node, status groups and dependency groups are not beads and carry no facts, so they get no bead
@@ -1953,17 +1953,18 @@ its own esbuild entry ([architecture.md](architecture.md#dispatch-panel-bw-bhmc7
 path, the No-epic group by type and paged; the standalone Graph tab and `beadweaver.openGraph` are retired
 ([architecture.md](architecture.md#bead-graph-bw-bhmc8),
 [decision](../decisions/archive/product.md#bead-graph-tiers-from-the-model-no-epic-paged-the-graph-tab-retired-2026-10-06-bw-bhmc8)).
-**Built (bw-bhmc.10):** the *epic map*, an "Epic map" tab beside "Dispatch": a card per open epic in epic order, each
-with a mini dispatch bar (done, in session, held, eligible, gated, blocked), counts, the epic's first description
-line, cross-epic "needs" / "unblocks" and an All / In flight / Has eligible filter. Clicking a card focuses that epic
-and shows it in the bead graph
-([decision](../decisions/archive/product.md#epic-map-cards-from-the-posted-model-click-focuses-the-epic-2026-10-06-bw-bhmc10)).
+**Removed (bw-fxgb):** the *epic map* (bw-bhmc.10), an "Epic map" tab of epic cards with an All / In flight / Has
+eligible filter. The panel's tab bar is now Now | Dispatch; the epic column (and collapsible epics, bw-tujc) is the
+epic overview. The host no longer builds `view.epicMap` or keeps an epic filter; a tab of `'map'` saved before the
+change restores as the default tab (`restoreDispatchState`). The Focus mini-map's own Map / List toggle is a
+different thing and unchanged
+([decision](../decisions/archive/product.md#epic-map-cards-from-the-posted-model-click-focuses-the-epic-2026-10-06-bw-bhmc10), superseded).
 The slot planner (bw-bhmc.9) is built, in its own editor-tab view since bw-ywxu (**Beadweaver: Open Slot Planner**, `beadweaver.openPlanner`; the Dispatch ledger's Start… opens it): slot, batch and held cards, the top-18 candidate table with
 Add/Remove, When this batch lands and Your queue is the release valve under it (bw-1wr.10), and Start N through `DispatchActions.slingBatch` with per-bead reporting
 ([architecture.md](architecture.md#dispatch-panel-bw-bhmc7),
 [decision](../decisions/archive/product.md#slot-planner-in-its-own-webview-panel-reusing-the-dispatch-store-and-view-model-2026-10-09-bw-ywxu)).
 **Built (bw-fuzw): Start Epic…** (`beadweaver.startEpic`, an inline action on an epic in the Epics view and in the
-command palette, and (bw-acng) on the right-click menu of every epic row in the Dispatch panel -- epic list, epic map,
+command palette, and (bw-acng) on the right-click menu of every epic row in the Dispatch panel -- epic list,
 graph lane header -- and of the bead panel header when the bead is an epic) slings every open child of the epic that
 is work (not an epic or decision) and not already dispatched, from a fresh `bd list`, blockers first (`epicSlingIds`,
 `src/dispatch/epicSling.ts`); a child whose blockers are open is queued behind them ([wait reason
@@ -2697,7 +2698,7 @@ accessibility of the graph; notification policy; Gas City session source; metric
 performance budget at 1000+ beads. (Epic picker drag-reorder is built: bw-1wr.8, §9.)
 
 **Built (bw-1wr.12): panel state across a window reload.** The Dispatch panel keeps the shared
-selection, the epic focus, its tab (Now / Dispatch / Epic map) and the epic-map filter; the
+selection, the epic focus, its tab (Now / Dispatch); the
 Planning panel keeps its tab, Include closed, the sort and the Goal-back target. The host keeps
 them in `workspaceState` (`beadweaver.dispatch.viewState`, `beadweaver.planning.viewState`),
 not the page's own `vscode.setState`: there is no `WebviewPanelSerializer`, so a reload closes

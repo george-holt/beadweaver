@@ -12,7 +12,7 @@ execFileSync(process.execPath, [path.join(__dirname, '../bw-reme-11/render.js'),
 const html = fs
   .readFileSync(outFile, 'utf8')
   .replace("getState() { return undefined; }", "getState() { return { centre: 'graph' }; }")
-  .replace("window.postMessage({ type: 'model',", "window.postMessage({ type: 'restoreView', tab: 'dispatch', epicFilter: 'all' }, '*'), window.postMessage({ type: 'model',");
+  .replace("window.postMessage({ type: 'model',", "window.postMessage({ type: 'restoreView', tab: 'dispatch' }, '*'), window.postMessage({ type: 'model',");
 if (!html.includes("centre: 'graph'") || !html.includes("type: 'restoreView'")) {
   throw new Error('the bw-reme-11 harness changed shape; the Graph stubs were not applied');
 }

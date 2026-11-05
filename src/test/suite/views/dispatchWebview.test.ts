@@ -906,8 +906,8 @@ suite('the epic header control: one component heads every group of beads (bw-tza
   });
 });
 
-suite('dispatchWebview, the Dispatch page: bead mentions as pills in the reason, Peek and the epic capstone (bw-suxd.6)', () => {
-  const { BeadWhy, Peek, EpicMap } = loadComponents();
+suite('dispatchWebview, the Dispatch page: bead mentions as pills in the reason and Peek (bw-suxd.6)', () => {
+  const { BeadWhy, Peek } = loadComponents();
   const why = 'Should bw-r1 land before bw-ask?';
   const issues = [
     ...syntheticIssues(),
@@ -939,12 +939,6 @@ suite('dispatchWebview, the Dispatch page: bead mentions as pills in the reason,
       assert.deepStrictEqual(pills(html), [{ text: 'bw-r1', context: explicit('bw-r1', 'ready', false) }]);
       assert.match(html, /<p class="reason">Should <span class="bead-pill"[^>]*>bw-r1<\/span> land before bw-ask\?<\/p>/);
     }
-  });
-
-  test("an epic card's capstone pills the child it names", () => {
-    const html = render(h(EpicMap, { cards: view.epicMap, filter: 'all', onFilter: noop, onOpen: noop }));
-    assert.match(html, /<span class="capstone">Ships when <span class="bead-pill"[^>]*>bw-g1<\/span> lands\.<\/span>/);
-    assert.ok(pills(html).some((p) => p.text === 'bw-g1' && JSON.stringify(p.context) === JSON.stringify(explicit('bw-g1', 'ready', false))));
   });
 
   test("dispatch.css gives .bead-pill the shared pill look: a border, a rounded shape and a focus ring (never colour alone)", () => {

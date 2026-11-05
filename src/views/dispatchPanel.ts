@@ -14,7 +14,7 @@ import { flattenCauses } from './rootCause';
 import { ACTION_CATALOGUE, panelCommandFor } from './actionCatalogue';
 import type { Centre } from './centreView';
 import { formatWebviewError, parseWebviewError, webviewErrors } from './webviewErrors';
-import { DEFAULT_DISPATCH_STATE, DispatchPanelState, isDispatchTab, isEpicFilter, restoreDispatchState } from './panelState';
+import { DEFAULT_DISPATCH_STATE, DispatchPanelState, isDispatchTab, restoreDispatchState } from './panelState';
 
 export const DISPATCH_VIEW_TYPE = 'beadweaver.dispatch';
 
@@ -45,7 +45,7 @@ export interface DispatchPanelDeps {
   output?: { error(line: string): void; show(): void };
   /** The once-per-panel-session warning that points to Output; `vscode.window.showWarningMessage` unless a test replaces it. */
   warn?: (message: string, ...items: string[]) => Thenable<string | undefined>;
-  /** Where the selection, epic focus, tab and epic-map filter are kept across a reload (bw-1wr.12): the extension passes workspaceState. */
+  /** Where the selection, epic focus and tab are kept across a reload (bw-1wr.12): the extension passes workspaceState. */
   viewState?: { get(): unknown; set(state: DispatchPanelState): void };
   /** The live pending asks (bw-wcyn): the same `combinedAsks` the sidebar's Active Beads pane reads, folded into the Now tab's Needs you; a change re-posts. */
   asks?: AskSource;
@@ -81,8 +81,8 @@ export class DispatchPanel {
   /** How many `webviewError`s this panel's page reported (bw-eekz). */
   webviewErrorCount = 0;
   private readonly root: vscode.Uri;
-  /** The page's tab and epic-map filter: the page owns them, the host keeps them so a reload can hand them back (bw-1wr.12). */
-  private pageView: Pick<DispatchPanelState, 'tab' | 'epicFilter'> = { ...DEFAULT_DISPATCH_STATE };
+  /** The page's tab: the page owns them, the host keeps them so a reload can hand it back (bw-1wr.12). */
+  private pageView: Pick<DispatchPanelState, 'tab'> = { ...DEFAULT_DISPATCH_STATE };
   /** Whether the saved state has been read back: once, against the first model there is. Nothing is saved before. */
   private restored = false;
 
@@ -240,7 +240,7 @@ export class DispatchPanel {
     }
     const known = buildDispatchView(model, undefined, undefined);
     const saved = restoreDispatchState(this.deps.viewState.get(), { beadIds: known.ids, epicIds: known.epics.map((e) => e.id) });
-    this.pageView = { tab: saved.tab, epicFilter: saved.epicFilter };
+    this.pageView = { tab: saved.tab };
     void this.paint.post({ type: 'restoreView', ...this.pageView } satisfies HostMessage);
     // Each fires the store, which re-posts: `restored` is already set, so that post sends the model.
     if (this.deps.store.focusEpicId === undefined && saved.focusEpicId !== undefined) {
@@ -322,9 +322,9 @@ export class DispatchPanel {
       return;
     }
     if (m.type === 'viewState') {
-      // The page's tab or epic-map filter changed (bw-1wr.12): kept, part by part, only if it is one the page offers.
-      const { tab, epicFilter } = m as { tab?: unknown; epicFilter?: unknown };
-      this.pageView = { tab: isDispatchTab(tab) ? tab : this.pageView.tab, epicFilter: isEpicFilter(epicFilter) ? epicFilter : this.pageView.epicFilter };
+      // The page's tab changed (bw-1wr.12): kept, part by part, only if it is one the page offers.
+      const { tab } = m as { tab?: unknown };
+      this.pageView = { tab: isDispatchTab(tab) ? tab : this.pageView.tab };
       this.save();
       return;
     }

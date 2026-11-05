@@ -1,11 +1,11 @@
 import { render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Group } from '../../src/dispatch/model/dispatch';
-import type { EpicFilter, HostMessage } from '../../src/views/dispatchPanelModel';
+import type { HostMessage } from '../../src/views/dispatchPanelModel';
 import { shownGroup, togglePin } from '../../src/views/dispatchSpotlight';
-import { CENTRE_VIEWS, Centre, centreForOpenedEpic, opensFocusOnEnter, restoreCentre } from '../../src/views/centreView';
+import { CENTRE_VIEWS, Centre, opensFocusOnEnter, restoreCentre } from '../../src/views/centreView';
 import { MinimapMode, restoreMinimapMode } from '../../src/views/minimapModel';import { clampEpicColumnWidth, EPIC_COLUMN_STEP, restoreEpicCollapsed, restoreEpicColumnWidth } from '../../src/views/epicColumn';
-import { BeadList, EpicCols, EpicMap, LedgerRow } from './components';
+import { BeadList, EpicCols, LedgerRow } from './components';
 import { restoreCollapsedEpics, toggleCollapsed } from '../../src/views/epicCollapse';
 import { DepGraph } from './depGraph';
 import { BeadGraph, type PeekRequest } from './graph';
@@ -77,8 +77,8 @@ function App() {
     setCentre(next);
     vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), centre: next }));
   };
-  // The Now tab (bw-vkgh.2) is the panel's default; Dispatch and Epic map are each one click away.
-  const [tab, setTab] = useState<'now' | 'dispatch' | 'map'>('now');
+  // The Now tab (bw-vkgh.2) is the panel's default; Dispatch is one click away.
+  const [tab, setTab] = useState<'now' | 'dispatch'>('now');
   where.view = tab;
   where.centre = centre;
   // The Focus mini-map's own Map/List toggle (bw-uczr.9), saved beside the centre choice.
@@ -87,16 +87,15 @@ function App() {
     setMinimapMode(next);
     vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), minimapMode: next }));
   };
-  const [filter, setFilter] = useState<EpicFilter>('all');
-  // The host keeps the tab and the epic-map filter across a reload (bw-1wr.12): told of each change, it hands
+  // The host keeps the tab across a reload (bw-1wr.12): told of each change, it hands
   // them back as `restoreView`. The first run is the initial default, not a choice, so it is not reported.
   const reported = useRef(false);
   useEffect(() => {
     if (reported.current) {
-      vscode.postMessage({ type: 'viewState', tab, epicFilter: filter });
+      vscode.postMessage({ type: 'viewState', tab });
     }
     reported.current = true;
-  }, [tab, filter]);
+  }, [tab]);
   // The epic column's splitter width (bw-reme.2): default 400px, clamped so the epic rows stay usable and the
   // centre keeps its minimum. Saved beside the centre choice, in the page's own state (which lasts as long as the panel).
   const colsRef = useRef<HTMLDivElement>(null);
@@ -154,9 +153,6 @@ function App() {
   // Show Bead… (bw-twjg): the request and the last one the graph acted on, kept here so re-opening the graph does not replay it.
   const [revealRequest, setRevealRequest] = useState<PeekRequest | undefined>();
   const [revealHandled, setRevealHandled] = useState(0);
-  // An epic opened from the epic map while Dependencies shows (bw-uczr.16), and the last request that view acted on.
-  const [epicOpenRequest, setEpicOpenRequest] = useState<{ id: string; n: number } | undefined>();
-  const [epicOpenHandled, setEpicOpenHandled] = useState(0);
 
   useEffect(() => {
     const onMessage = (e: MessageEvent<HostMessage>) => {
@@ -188,7 +184,6 @@ function App() {
       }
       if (m.type === 'restoreView') {
         setTab(m.tab);
-        setFilter(m.epicFilter);
         return;
       }
       // One-shot nudges, not part of the model: the Planning panel's "open Dispatch on the graph", and the
@@ -265,17 +260,6 @@ function App() {
   // Selection and the epic focus are shared with the trees, so the host owns both; the page only asks.
   const focus = (id: string | undefined) => vscode.postMessage({ type: 'focusEpic', id });
   const select = (id: string) => vscode.postMessage({ type: 'select', id });
-  // An epic card opens that epic in the bead graph, or seeks its group when Dependencies is the centre view (bw-uczr.16).
-  const openEpic = (id: string) => {
-    focus(id);
-    const next = centreForOpenedEpic(centre);
-    choose(next);
-    setTab('dispatch');
-    if (next === 'dependencies') {
-      setEpicOpenRequest((r) => ({ id, n: (r?.n ?? 0) + 1 }));
-    }
-  };
-
   if (!message) {
     return <p class="note">Reading beads…</p>;
   }
@@ -339,9 +323,6 @@ function App() {
         <button role="tab" aria-selected={tab === 'dispatch'} onClick={() => setTab('dispatch')}>
           Dispatch
         </button>
-        <button role="tab" aria-selected={tab === 'map'} onClick={() => setTab('map')}>
-          Epic map
-        </button>
       </div>
       {/* bw-gptn: the ledger and tabs stay at the top of the pane; everything below them scrolls here. */}
       <div class="page-scroll">
@@ -363,8 +344,6 @@ function App() {
           pending={pending}
           failures={failures}
         />
-      ) : tab === 'map' ? (
-        <EpicMap cards={view.epicMap} filter={filter} onFilter={setFilter} onOpen={openEpic} />
       ) : (
       <>
       <EpicCols
@@ -428,7 +407,7 @@ function App() {
           ) : centre === 'dependencies' ? (
             <>
             {views}
-            <DepGraph epics={view.epics} dependencies={view.dependencies} collapsed={collapsedEpics} onToggleCollapse={toggleEpicCollapsed} open={{ request: epicOpenRequest, handled: epicOpenHandled, done: setEpicOpenHandled }} />
+            <DepGraph epics={view.epics} dependencies={view.dependencies} collapsed={collapsedEpics} onToggleCollapse={toggleEpicCollapsed} />
             </>
           ) : centre === 'matrix' ? (
             <>

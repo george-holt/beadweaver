@@ -546,7 +546,7 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
   the selected bead's column offered it. Selection is `DispatchStore.selectedBeadId`, so the trees and the
   panel select each other's beads. See the
   [decision](../decisions/archive/product.md#dispatch-panel-preact-one-posted-model-ids-checked-against-it-2026-10-05-bw-bhmc7).
-- **Epic map (bw-bhmc.10).** A **Dispatch | Epic map** tab above the centre. `view.epicMap` (`EpicCard[]`) is built in
+- **Epic map (bw-bhmc.10; removed, bw-fxgb: the tab, `view.epicMap` and the epic filter no longer exist).** A **Dispatch | Epic map** tab above the centre. `view.epicMap` (`EpicCard[]`) is built in
   `dispatchPanelModel.ts` from the model; the page only draws it and filters with `filterEpicCards`. Cross-epic
   edges are the model's unmet `blocks` edges between open beads of two different open epics. A card click
   focuses the epic and shows it in the Graph.
