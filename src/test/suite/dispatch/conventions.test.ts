@@ -14,7 +14,51 @@ import {
   customerValueOf,
   noSessionMessage,
 } from '../../../dispatch/conventions';
+import { JUDGMENT_KEYS, readJudgment } from '../../../dispatch/conventions';
 import { SlingRecord, decodeSling, encodeSling, isDispatchLabel, isSystemLabel, userLabels, isPlanPool, poolFromWaitReason, poolHolderFromWaitReason, poolLabelName, waitReasonPool } from '../../../dispatch/conventions';
+
+suite('judgment keys reader (bw-kkqa.5)', () => {
+  const meta = (m: Record<string, unknown>) => ({ metadata: m });
+
+  test('judgment: own value wins and is marked own, for every key', () => {
+    const r = readJudgment(meta({ rank_value: 4, rank_flywheel: '2', rank_size: 5 }), meta({ rank_value: 1, rank_flywheel: 1, rank_size: 1 }));
+    for (const [k, v] of [['value', 4], ['flywheel', 2], ['size', 5]] as const) {
+      assert.deepStrictEqual(r[k], { source: 'own', value: v }, k);
+    }
+  });
+
+  test('judgment: an unset key inherits the epic value, marked inherited', () => {
+    const r = readJudgment(meta({ rank_value: 2 }), meta({ rank_value: 5, rank_flywheel: 4, rank_size: '3' }));
+    assert.deepStrictEqual(r.value, { source: 'own', value: 2 });
+    assert.deepStrictEqual(r.flywheel, { source: 'inherited', value: 4 });
+    assert.deepStrictEqual(r.size, { source: 'inherited', value: 3 });
+  });
+
+  test('judgment: no own value, no epic value (or no epic, no metadata) is unset', () => {
+    for (const r of [readJudgment(meta({}), meta({})), readJudgment({}), readJudgment(meta({}), undefined)]) {
+      for (const k of JUDGMENT_KEYS) assert.deepStrictEqual(r[k], { source: 'unset', value: undefined }, k);
+    }
+  });
+
+  test('judgment: out-of-range, fractional and non-numeric values read as unset', () => {
+    for (const bad of [0, 6, -1, 2.5, 'x', '', '3.5', '7', null, true, [], {}, NaN, Infinity]) {
+      const r = readJudgment(meta({ rank_value: bad, rank_flywheel: bad, rank_size: bad }));
+      for (const k of JUDGMENT_KEYS) assert.deepStrictEqual(r[k], { source: 'unset', value: undefined }, `${String(bad)} ${k}`);
+    }
+  });
+
+  test('judgment: an invalid own value falls through to the epic; an invalid epic value is unset', () => {
+    const r = readJudgment(meta({ rank_value: 9 }), meta({ rank_value: 3, rank_flywheel: 'junk' }));
+    assert.deepStrictEqual(r.value, { source: 'inherited', value: 3 });
+    assert.deepStrictEqual(r.flywheel, { source: 'unset', value: undefined });
+  });
+
+  test('judgment: judgedAt is the own stamp, else the epic stamp when nothing is own', () => {
+    assert.strictEqual(readJudgment(meta({ judged_at: 'A' }), meta({ judged_at: 'B' })).judgedAt, 'A');
+    assert.strictEqual(readJudgment(meta({}), meta({ judged_at: 'B' })).judgedAt, 'B');
+    assert.strictEqual(readJudgment(meta({ rank_size: 2 }), meta({ judged_at: 'B' })).judgedAt, undefined);
+  });
+});
 
 suite('system and user labels (bw-mxvu)', () => {
   test('dispatch-*, pool:*, hold and human-only are system labels', () => {

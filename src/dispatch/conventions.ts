@@ -235,6 +235,72 @@ export function customerValueFor(issue: { description?: string }, epic?: { descr
   return customerValueOf(issue.description) ?? (epic ? customerValueOf(epic.description) : undefined);
 }
 
+/** The human's judgment keys behind the WSJF score (bw-1wr.13, docs/design/conventions.md "Judgment keys"). */
+export const META_RANK_VALUE = 'rank_value';
+export const META_RANK_FLYWHEEL = 'rank_flywheel';
+export const META_RANK_SIZE = 'rank_size';
+export const META_JUDGED_AT = 'judged_at';
+export const META_JUDGED_CHILDREN = 'judged_children';
+
+export const JUDGMENT_KEYS = ['value', 'flywheel', 'size'] as const;
+export type JudgmentKey = (typeof JUDGMENT_KEYS)[number];
+
+const JUDGMENT_META: Record<JudgmentKey, string> = {
+  value: META_RANK_VALUE,
+  flywheel: META_RANK_FLYWHEEL,
+  size: META_RANK_SIZE,
+};
+
+/** A judged key read from a bead: the number and where it came from, or `unset` (reads as unjudged). */
+export type JudgmentReading =
+  | { source: 'own'; value: number }
+  | { source: 'inherited'; value: number }
+  | { source: 'unset'; value: undefined };
+
+export interface Judgment {
+  value: JudgmentReading;
+  flywheel: JudgmentReading;
+  size: JudgmentReading;
+  /** `judged_at` of the bead itself, else of the epic it inherited from (bw-1wr.13). */
+  judgedAt: string | undefined;
+}
+
+/** An integer 1-5 as a number or a numeric string; anything else (0, 6, 2.5, "x", "", null) is undefined. */
+export function judgmentNumber(raw: unknown): number | undefined {
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\s*\d+\s*$/.test(raw) ? Number(raw) : NaN;
+  return Number.isInteger(n) && n >= 1 && n <= 5 ? n : undefined;
+}
+
+function readJudgmentKey(meta: Record<string, unknown> | undefined, epicMeta: Record<string, unknown> | undefined, key: string): JudgmentReading {
+  const own = judgmentNumber(meta?.[key]);
+  if (own !== undefined) return { source: 'own', value: own };
+  const inherited = judgmentNumber(epicMeta?.[key]);
+  if (inherited !== undefined) return { source: 'inherited', value: inherited };
+  return { source: 'unset', value: undefined };
+}
+
+function judgedAtOf(meta: Record<string, unknown> | undefined): string | undefined {
+  const raw = meta?.[META_JUDGED_AT];
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : undefined;
+}
+
+/**
+ * The shared reader for the judgment keys (bw-kkqa.5): per key, the bead's own value, else its
+ * epic's (marked `inherited`), else `unset`. A value that is not an integer 1-5 counts as unset,
+ * so an invalid own value falls through to the epic's. Defaults (3, the measured size) are the
+ * score's business, not this reader's.
+ */
+export function readJudgment(issue: { metadata?: Record<string, unknown> }, epic?: { metadata?: Record<string, unknown> }): Judgment {
+  const read = (k: JudgmentKey): JudgmentReading => readJudgmentKey(issue.metadata, epic?.metadata, JUDGMENT_META[k]);
+  const value = read('value');
+  const flywheel = read('flywheel');
+  const size = read('size');
+  const ownJudged = judgedAtOf(issue.metadata);
+  const anyOwn = [value, flywheel, size].some(r => r.source === 'own');
+  const judgedAt = ownJudged ?? (anyOwn ? undefined : judgedAtOf(epic?.metadata));
+  return { value, flywheel, size, judgedAt };
+}
+
 /**
  * The Scope ask (bw-jmqz.6, `.claude/commands/bw-dispatch.md`): a dispatched session that discovers
  * mid-work scope asks one AskUserQuestion question with this header and exactly these three options

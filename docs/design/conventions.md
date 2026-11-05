@@ -868,7 +868,7 @@ may be absent for the top, the bottom or an empty list), so a move rewrites only
 after ranked ones by the older order (priority, unblocks, age, id). Priority and the score never write it except to
 seed an unranked item or on an explicit re-sort; a reorder writes `stack_rank` only, never bd priority.
 
-## Judgment keys (bw-1wr.13) *(not built: reader bw-kkqa.5, score bw-1wr.14, form bw-1wr.16)*
+## Judgment keys (bw-1wr.13) *(reader built bw-kkqa.5; not built: score bw-1wr.14, form bw-1wr.16)*
 
 The human's judgments behind the WSJF score (docs/design/dispatch-views.md §4.8; decision "The WSJF score",
 docs/decisions.md). Set on an **epic**, so its children inherit them, or on a **bead** to override its epic.
@@ -883,7 +883,10 @@ Entered through /plan-epic and the Edit Bead form; no agent judges value (bw-cce
 | `judged_children` | string | The judged bead's direct child ids, sorted and comma-joined, at `judged_at` |
 
 **Reading.** For each of the three judged keys, a bead's own value wins; else its epic's, marked *inherited*; else
-unset. A value that is not an integer from 1 to 5 (number or numeric string) counts as unset. An unset
+unset. A value that is not an integer from 1 to 5 (number or numeric string) counts as unset (an invalid own value
+falls through to the epic's). `readJudgment(issue, epic?)` in `src/dispatch/conventions.ts` is the one reader: per key
+it returns `{ source: 'own' | 'inherited' | 'unset', value }`, plus `judgedAt`; the defaults below are the score's, not
+the reader's. An unset
 `rank_value` or `rank_flywheel` counts as 3 in the score and is flagged *unjudged*. An unset `rank_size` takes the
 **measured default** instead: the median API-rate cost (the Bill's list-price total, `dispatch_usage.total_cost_usd`)
 of the epic's merged children, or of every merged bead in the project when the epic has none, banded as:
