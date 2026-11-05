@@ -554,6 +554,28 @@ suite('DispatchStore: phase/step events (bw-ajwn.6)', () => {
     assert.strictEqual(store.model!.items.find((i) => i.id === 'bw-merge')!.currentPhase, undefined);
   });
 
+  test('overlapping refreshes share one comments read per bead (bw-nave)', async () => {
+    const source = new FakeSource();
+    source.issues = [bead('bw-run', { status: 'in_progress', labels: ['dispatch-running'] })];
+    const reads: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const comments = async (id: string): Promise<BeadComment[]> => {
+      reads.push(id);
+      await gate;
+      return [];
+    };
+    const store = withComments(source, comments);
+    const a = store.refresh();
+    const b = store.refresh();
+    await new Promise((r) => setTimeout(r, 10));
+    release();
+    await Promise.all([a, b]);
+    assert.deepStrictEqual(reads, ['bw-run'], 'two refreshes, one bd comments');
+    await store.refresh();
+    assert.strictEqual(reads.length, 2, 'a later refresh reads again');
+  });
+
   test('a failed comments read for one bead leaves its own events out, without breaking the refresh for the rest', async () => {
     const source = new FakeSource();
     source.issues = [bead('bw-run', { status: 'in_progress', labels: ['dispatch-running'] })];

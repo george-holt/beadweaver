@@ -279,6 +279,15 @@ answered from the snapshot, so the views still depend only on the backend interf
   confirming read that finds nothing new does not schedule another, which is what stops a spawned read
   from re-triggering itself. A trailing read caused only by file events is such a confirming read too, so
   events during a confirming read that found nothing new (its own footprint) end the loop (bw-qrwj).
+  The store's own `bd comments`/`count`/`config` reads touch `.beads/embeddeddolt/**` too, outside any
+  of the source's windows; those events are deferred the same way (never filtered by path: `bd comments
+  add` and `bd label add` touch only Dolt's files, measured on bd 1.3.1), and their confirming read
+  finds nothing new, so the store starts no refresh (bw-nave).
+- **The hash is over open and closed beads together, by id** (bw-nave): the file path splits them and
+  the spawned `bd list --all` does not, so the same store read through either path is not a change.
+  Hashing the two lists separately made every switch between paths (a stale export, the first read)
+  fire `onDidChange` and a store refresh. Overlapping store refreshes share one `bd comments` read per
+  id ([store.ts](../../src/dispatch/store.ts) `commentsOnce`).
 - **Not on the snapshot:** launch, takeover and verify read and write through a fresh `BdBackend`,
   because they act on the result. `bd list` hides closed beads, so `show` of a bead the snapshot
   lacks falls back to `bd show`.

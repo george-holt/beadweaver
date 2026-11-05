@@ -254,6 +254,48 @@ suite('SnapshotSource', () => {
     assert.strictEqual((await source.get()).length, 2);
   });
 
+  test('a Dolt file event from our own bd read outside any read window is deferred to one read that fires no change; a real write still does (bw-nave)', async () => {
+    const reader = new FakeReader([issue('a')]);
+    source = new SnapshotSource(() => reader, TIMING, reader.clock);
+    let changes = 0;
+    source.onDidChange(() => changes++);
+    await source.refresh();
+    assert.strictEqual(changes, 1, 'the first read');
+    // The store's own `bd comments` reads touch .dolt/noms long after the snapshot read and its quiet window.
+    await reader.clock.advance(TIMING.quietMs + 5000);
+    source.requestRefresh();
+    await reader.clock.advance(TIMING.debounceMs);
+    assert.strictEqual(reader.listCalls, 2, 'deferred to one read, not dropped');
+    assert.strictEqual(changes, 1, 'nothing new: no change, so the store starts no refresh');
+    // A real write lands the same way, and is seen.
+    await reader.clock.advance(TIMING.quietMs + 5000);
+    reader.issues = [issue('a'), issue('b')];
+    source.requestRefresh();
+    await reader.clock.advance(TIMING.debounceMs);
+    assert.strictEqual(changes, 2, 'a real write still refreshes');
+    assert.strictEqual((await source.get()).length, 2);
+  });
+
+  test('the same beads read as open+closed (file path) or all-in-issues (bd list --all) are not a change (bw-nave)', async () => {
+    const open = issue('a');
+    const done = { ...issue('b'), status: 'closed' as const };
+    let split = true;
+    const reader: SnapshotReader = {
+      list: async () => [open, done],
+      ready: async () => [],
+      listAndClosed: async () => (split ? { issues: [open], closed: [done] } : { issues: [open, done], closed: [] }),
+    };
+    const fake = new FakeClock();
+    source = new SnapshotSource(() => reader, TIMING, fake);
+    let changes = 0;
+    source.onDidChange(() => changes++);
+    await source.refresh();
+    assert.strictEqual(changes, 1);
+    split = false; // the snapshot file went stale, so the next read fell back to bd list --all
+    await source.refresh();
+    assert.strictEqual(changes, 1, 'same beads from the other source: no change fired');
+  });
+
   test('an event during a read causes exactly one trailing read', async () => {
     const reader = new FakeReader([issue('a')]);
     reader.delayMs = 40;

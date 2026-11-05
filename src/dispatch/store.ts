@@ -271,7 +271,7 @@ export class DispatchStore {
     await Promise.all(
       ids.map(async (id) => {
         try {
-          const comments = await this.comments!(id);
+          const comments = await this.commentsOnce(id);
           map.set(id, eventsFromComments(comments));
         } catch {
           // No events for this id this pass; the rest of the refresh (and every other id) carries on.
@@ -279,6 +279,19 @@ export class DispatchStore {
       }),
     );
     return map;
+  }
+
+  /** Overlapping refreshes share one `bd comments` read per id instead of each spawning its own (bw-nave). */
+  private readonly commentReads = new Map<string, Promise<BeadComment[]>>();
+  private commentsOnce(id: string): Promise<BeadComment[]> {
+    let read = this.commentReads.get(id);
+    if (!read) {
+      read = this.comments!(id);
+      this.commentReads.set(id, read);
+      const forget = () => void this.commentReads.delete(id);
+      read.then(forget, forget);
+    }
+    return read;
   }
 
   /**

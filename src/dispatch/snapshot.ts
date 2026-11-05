@@ -251,7 +251,9 @@ export class SnapshotSource implements vscode.Disposable {
       }
       const { issues, closed } = reader.listAndClosed ? await reader.listAndClosed() : { issues: await reader.list(), closed: [] };
       next = { ok: true, issues, closed };
-      nextHash = 'ok:' + digest(JSON.stringify(issues)) + digest(JSON.stringify(closed));
+      // Over open and closed together, by id: the file path splits them and `bd list --all` does not, and the same
+      // beads read through either must not look like a change (a flip between the two re-ran every refresh).
+      nextHash = 'ok:' + digest(JSON.stringify([...issues, ...closed].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))));
     } catch (err) {
       next = { ok: false, error: err };
       nextHash = 'error:' + (err instanceof BackendError ? err.kind + ':' : '') + (err instanceof Error ? err.message : String(err));
