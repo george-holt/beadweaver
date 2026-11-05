@@ -4,7 +4,8 @@ import type { Group } from '../../src/dispatch/model/dispatch';
 import type { HostMessage } from '../../src/views/dispatchPanelModel';
 import { shownGroup, togglePin } from '../../src/views/dispatchSpotlight';
 import { Centre, DISPATCH_TAB_LIST, type DispatchTab, opensFocusOnEnter, tabAfterKey } from '../../src/views/centreView';
-import { MinimapMode, restoreMinimapMode } from '../../src/views/minimapModel';import { clampEpicColumnWidth, EPIC_COLUMN_STEP, restoreEpicCollapsed, restoreEpicColumnWidth } from '../../src/views/epicColumn';
+import { MinimapMode, restoreMinimapMode } from '../../src/views/minimapModel';
+import { dragEpicColumn, EpicColumnState, keyEpicColumn, restoreEpicCollapsed, restoreEpicColumnWidth } from '../../src/views/epicColumn';
 import { BeadList, EpicCols, LedgerRow } from './components';
 import { restoreCollapsedEpics, toggleCollapsed } from '../../src/views/epicCollapse';
 import { DepGraph } from './depGraph';
@@ -103,19 +104,16 @@ function App() {
   const [epicColWidth, setEpicColWidth] = useState<number>(() =>
     restoreEpicColumnWidth((vscode.getState() as { epicColWidth?: number } | undefined)?.epicColWidth, window.innerWidth),
   );
-  const resizeEpicColumn = (width: number) => {
-    const next = clampEpicColumnWidth(width, colsRef.current?.clientWidth ?? window.innerWidth);
-    setEpicColWidth(next);
-    vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), epicColWidth: next }));
-  };
-  // Folded to a rail (bw-tzap.2): kept apart from the width, so expanding gives back the width it had.
+  // Folded away (bw-tzap.2, bw-peny): kept apart from the width, so reopening gives back the width it had.
   const [epicColCollapsed, setEpicColCollapsed] = useState<boolean>(() =>
     restoreEpicCollapsed((vscode.getState() as { epicColCollapsed?: unknown } | undefined)?.epicColCollapsed),
   );
-  const collapseEpicColumn = (next: boolean) => {
-    setEpicColCollapsed(next);
-    vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), epicColCollapsed: next }));
+  const applyEpicColumn = (next: EpicColumnState) => {
+    setEpicColWidth(next.width);
+    setEpicColCollapsed(next.collapsed);
+    vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), epicColWidth: next.width, epicColCollapsed: next.collapsed }));
   };
+  const paneWidth = () => colsRef.current?.clientWidth ?? window.innerWidth;
   // Epic groups collapsed to one box (bw-tujc): one list in the page state, shared by the Graph and the Dependencies view.
   const [collapsedEpics, setCollapsedEpics] = useState<string[]>(() =>
     restoreCollapsedEpics((vscode.getState() as { collapsedEpics?: unknown } | undefined)?.collapsedEpics),
@@ -125,11 +123,15 @@ function App() {
     setCollapsedEpics(next);
     vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), collapsedEpics: next }));
   };
-  const onSplitterPointerDown =(e: PointerEvent) => {
+  const onSplitterPointerDown = (e: PointerEvent) => {
     const startX = e.clientX;
-    const startWidth = epicColWidth;
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    const onMove = (ev: PointerEvent) => resizeEpicColumn(startWidth + (ev.clientX - startX));
+    const start = { collapsed: epicColCollapsed, width: epicColWidth };
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      // A synthetic pointer (the test seam's drag) has no real pointer to capture; the window listeners below still see it.
+    }
+    const onMove = (ev: PointerEvent) => applyEpicColumn(dragEpicColumn(start, ev.clientX - startX, paneWidth()));
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
@@ -138,12 +140,10 @@ function App() {
     window.addEventListener('pointerup', onUp);
   };
   const onSplitterKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'ArrowLeft') {
+    const next = keyEpicColumn(e.key, { collapsed: epicColCollapsed, width: epicColWidth }, paneWidth());
+    if (next) {
       e.preventDefault();
-      resizeEpicColumn(epicColWidth - EPIC_COLUMN_STEP);
-    } else if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      resizeEpicColumn(epicColWidth + EPIC_COLUMN_STEP);
+      applyEpicColumn(next);
     }
   };
   // The spotlight (rev-4 §2) is page state: a pinned chip, the chip under the pointer, a pinned epic row.
@@ -171,6 +171,15 @@ function App() {
           const box = document.querySelector('.tree-viewport');
           const r = box?.getBoundingClientRect();
           box?.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: m.act.zoomDeltaY, clientX: r?.left, clientY: r?.top, bubbles: true, cancelable: true }));
+        }
+        if (m.act?.dragSplitter !== undefined) {
+          const sash = document.querySelector<HTMLElement>('.col-splitter');
+          const x0 = (sash?.getBoundingClientRect().left ?? 0) + 1;
+          const fire = (target: EventTarget | null | undefined, type: string, x: number) =>
+            target?.dispatchEvent(new PointerEvent(type, { clientX: x, pointerId: 1, bubbles: true, cancelable: true }));
+          fire(sash, 'pointerdown', x0);
+          fire(window, 'pointermove', x0 + m.act.dragSplitter);
+          fire(window, 'pointerup', x0 + m.act.dragSplitter);
         }
         if (m.act?.scrollTop !== undefined) {
           document.querySelector('.page-scroll')?.scrollTo({ top: m.act.scrollTop });
@@ -360,8 +369,6 @@ function App() {
           onHover: setHover,
         }}
         splitter={{ onPointerDown: onSplitterPointerDown, onKeyDown: onSplitterKeyDown }}
-        onCollapse={() => collapseEpicColumn(true)}
-        onExpand={() => collapseEpicColumn(false)}
       >
         <div class="centre">
           {centre === 'graph' ? (

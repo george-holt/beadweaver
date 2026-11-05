@@ -1,5 +1,57 @@
 import * as assert from 'assert';
-import { CENTRE_MIN, EPIC_COLUMN_DEFAULT, EPIC_COLUMN_MIN, clampEpicColumnWidth, restoreEpicColumnWidth } from '../../../views/epicColumn';
+import {
+  CENTRE_MIN,
+  EPIC_COLLAPSE_SNAP,
+  EPIC_COLUMN_DEFAULT,
+  EPIC_COLUMN_MIN,
+  EPIC_COLUMN_STEP,
+  clampEpicColumnWidth,
+  dragEpicColumn,
+  epicColumnTracks,
+  keyEpicColumn,
+  restoreEpicColumnWidth,
+} from '../../../views/epicColumn';
+
+suite('epicColumn: drag to collapse, drag to reopen (bw-peny)', () => {
+  const open = { collapsed: false, width: 400 };
+  const shut = { collapsed: true, width: 400 };
+
+  test('dragging left past the minimum by the snap threshold collapses, keeping the width', () => {
+    const dx = EPIC_COLUMN_MIN - EPIC_COLLAPSE_SNAP - 400 - 1;
+    assert.deepStrictEqual(dragEpicColumn(open, dx, 1600), { collapsed: true, width: 400 });
+  });
+
+  test('releasing short of the threshold clamps to the minimum width', () => {
+    const exactly = EPIC_COLUMN_MIN - EPIC_COLLAPSE_SNAP - 400;
+    assert.deepStrictEqual(dragEpicColumn(open, exactly, 1600), { collapsed: false, width: EPIC_COLUMN_MIN });
+    assert.deepStrictEqual(dragEpicColumn(open, -200, 1600), { collapsed: false, width: EPIC_COLUMN_MIN });
+  });
+
+  test('an ordinary drag resizes, clamped to the pane', () => {
+    assert.deepStrictEqual(dragEpicColumn(open, 50, 1600), { collapsed: false, width: 450 });
+    assert.deepStrictEqual(dragEpicColumn(open, 5000, 1600), { collapsed: false, width: 1600 - CENTRE_MIN });
+  });
+
+  test('from collapsed, dragging right reopens at the minimum or wider; a short drag stays closed', () => {
+    assert.deepStrictEqual(dragEpicColumn(shut, 10, 1600), shut);
+    assert.deepStrictEqual(dragEpicColumn(shut, EPIC_COLUMN_MIN - EPIC_COLLAPSE_SNAP, 1600), { collapsed: false, width: EPIC_COLUMN_MIN });
+    assert.deepStrictEqual(dragEpicColumn(shut, 500, 1600), { collapsed: false, width: 500 });
+  });
+
+  test('keyboard: Left at the minimum collapses, Right from collapsed expands to the kept width', () => {
+    assert.deepStrictEqual(keyEpicColumn('ArrowLeft', { collapsed: false, width: EPIC_COLUMN_MIN }, 1600), { collapsed: true, width: EPIC_COLUMN_MIN });
+    assert.deepStrictEqual(keyEpicColumn('ArrowLeft', open, 1600), { collapsed: false, width: 400 - EPIC_COLUMN_STEP });
+    assert.deepStrictEqual(keyEpicColumn('ArrowRight', shut, 1600), { collapsed: false, width: 400 });
+    assert.deepStrictEqual(keyEpicColumn('ArrowRight', open, 1600), { collapsed: false, width: 400 + EPIC_COLUMN_STEP });
+    assert.deepStrictEqual(keyEpicColumn('ArrowLeft', shut, 1600), shut);
+    assert.strictEqual(keyEpicColumn('Enter', open, 1600), undefined);
+  });
+
+  test('collapsed tracks keep the 1px splitter at the left edge', () => {
+    assert.strictEqual(epicColumnTracks(true, 400), '1px minmax(0, 1fr)');
+    assert.strictEqual(epicColumnTracks(false, 400), '400px 1px minmax(0, 1fr)');
+  });
+});
 
 suite('epicColumn: the splitter width rules (bw-reme.2)', () => {
   test('the default is 400px', () => {

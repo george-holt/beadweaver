@@ -130,9 +130,10 @@ export function LedgerRow({
 }
 
 /**
- * The Dispatch grid's left side (bw-tzap.2): the epic column with a chevron at its top that folds it, or, folded, a
- * narrow rail holding one expand button and no splitter. Controlled: the page owns `collapsed` and the dragged `width`
- * (kept apart, so expanding restores the width), and persists both.
+ * The Dispatch grid's left side (bw-tzap.2, bw-peny): the epic column and its splitter, which also folds it (dragged
+ * past the minimum width, or Left at the minimum) and, folded, stays as a thin divider at the left edge that reopens
+ * it. Controlled: the page owns `collapsed` and the dragged `width` (kept apart, so expanding restores the width),
+ * and persists both.
  */
 export function EpicCols({
   collapsed,
@@ -140,8 +141,6 @@ export function EpicCols({
   colsRef,
   picker,
   splitter,
-  onCollapse,
-  onExpand,
   children,
 }: {
   collapsed: boolean;
@@ -149,41 +148,27 @@ export function EpicCols({
   colsRef?: Ref<HTMLDivElement>;
   picker: ComponentProps<typeof EpicPicker>;
   splitter: { onPointerDown: (e: PointerEvent) => void; onKeyDown: (e: KeyboardEvent) => void };
-  onCollapse: () => void;
-  onExpand: () => void;
   /** The centre column. */
   children?: ComponentChildren;
 }) {
   return (
     <div class="cols" ref={colsRef} style={{ gridTemplateColumns: epicColumnTracks(collapsed, width) }}>
-      {collapsed ? (
-        <div class="epic-rail">
-          <button type="button" class="epic-rail-expand" aria-expanded={false} aria-label="Show epics" title="Show epics" onClick={onExpand}>
-            <span class="codicon codicon-chevron-right" aria-hidden="true" />
-          </button>
-        </div>
-      ) : (
+      {!collapsed && (
         <div class="epic-col">
-          <div class="epic-col-bar">
-            <button type="button" class="epic-collapse" aria-expanded={true} aria-label="Hide epics" title="Hide epics" onClick={onCollapse}>
-              <span class="codicon codicon-chevron-left" aria-hidden="true" />
-            </button>
-          </div>
           <EpicPicker {...picker} />
         </div>
       )}
-      {!collapsed && (
-        <div
-          class="col-splitter"
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize the epic column"
-          aria-valuenow={width}
-          tabIndex={0}
-          onPointerDown={splitter.onPointerDown}
-          onKeyDown={splitter.onKeyDown}
-        />
-      )}
+      <div
+        class={collapsed ? 'col-splitter collapsed' : 'col-splitter'}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the epic column"
+        aria-valuenow={collapsed ? 0 : width}
+        aria-valuemin={0}
+        tabIndex={0}
+        onPointerDown={splitter.onPointerDown}
+        onKeyDown={splitter.onKeyDown}
+      />
       {children}
     </div>
   );

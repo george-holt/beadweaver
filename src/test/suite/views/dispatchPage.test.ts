@@ -239,6 +239,42 @@ suite('Dispatch page: graph keeps your place (bw-mysd.4)', function () {
   });
 });
 
+suite('Dispatch page: the epic column folds by its divider (bw-peny)', function () {
+  this.timeout(90000);
+  teardown(async () => {
+    DispatchPanel.current?.panel.dispose();
+    webviewErrors.clear();
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await sleep(50);
+  });
+
+  test('AC6: dragging the divider far left collapses the column, the divider stays at the left edge, dragging right reopens it', async () => {
+    const { panel } = await openPage();
+    panel.showCentre('graph');
+    let open = await panel.probeView();
+    for (let n = 0; n < 50 && !open.splitter?.visible; n++) {
+      await sleep(100);
+      open = await panel.probeView();
+    }
+    assert.ok(open.splitter?.visible, `premise: a visible splitter (window wide enough): ${JSON.stringify(open.splitter)}`);
+    assert.strictEqual(open.splitter.role, 'separator');
+    assert.strictEqual(open.splitter.collapsed, false);
+    assert.ok(open.splitter.epicListDrawn, 'the epic list is drawn while open');
+    const openWidth = open.splitter.valueNow;
+
+    const shut = await panel.probeView({ dragSplitter: -(openWidth + 100) });
+    assert.strictEqual(shut.splitter?.collapsed, true, 'dragged past the minimum by the snap threshold: collapsed');
+    assert.strictEqual(shut.splitter?.epicListDrawn, false, 'no epic list while collapsed');
+    assert.ok(shut.splitter?.visible, 'the divider stays drawn');
+    assert.ok(shut.splitter.left < open.splitter.left, `the divider moved to the left edge: ${shut.splitter.left} < ${open.splitter.left}`);
+
+    const reopened = await panel.probeView({ dragSplitter: openWidth });
+    assert.strictEqual(reopened.splitter?.collapsed, false, 'dragged right: reopened');
+    assert.ok(reopened.splitter.epicListDrawn, 'the epic list is back');
+    assert.strictEqual(reopened.splitter.valueNow, openWidth, 'at the width requested');
+  });
+});
+
 suite('Dispatch page: Focus keeps your place (bw-mysd.6)', function () {
   this.timeout(90000);
   teardown(async () => {

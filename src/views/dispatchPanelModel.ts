@@ -473,6 +473,8 @@ export interface ProbeAct {
   focus?: string;
   zoomDeltaY?: number;
   scrollTop?: number;
+  /** (bw-peny) Press the epic-column splitter, move the pointer by this many px and release. */
+  dragSplitter?: number;
 }
 
 /**
@@ -502,6 +504,8 @@ export interface ViewProbe {
   /** The centre of the visible area of the scrolling viewport, in its content's coordinates. */
   centre: { x: number; y: number } | null;
   stale: boolean;
+  /** (bw-peny) The epic-column splitter and column as drawn; `null` when there is no splitter (narrow layout aside, always present). */
+  splitter: { collapsed: boolean; valueNow: number; role: string | null; left: number; width: number; visible: boolean; epicListDrawn: boolean } | null;
   /** The page's one tab bar (bw-rdad): every `[role=tab]` label in order, the selected one, and how many tablists and `.views` toggles the page draws. */
   tabs: { labels: string[]; selected: string | null; tablists: number; toggles: number };
 }

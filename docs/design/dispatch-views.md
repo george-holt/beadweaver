@@ -650,7 +650,17 @@ is the Needs You row count (`activeBeadsNeedsYouCount`, asks and the friction ro
   default in bw-reme.2), clamped between about 240 px (keeps the epic rows usable) and whatever leaves the centre
   about 480 px. The splitter is `role="separator"`, focusable, and Left/Right adjust it in 16 px steps. At rest it is a 1 px line drawn from `--vscode-foreground` (45%, via `--splitter`, so it keeps contrast in light, dark and high contrast) with a bordered grip pill of three dots centred on it, so the cue is a shape and not only a colour (bw-reme.9; bw-reme.2's version painted nothing at rest because 8 px of padding on a 1 px, border-box element left a 0 px content box). It extends an invisible 8 px hit area either side; hover, keyboard focus and an active drag thicken it to 3 px in the focus colour. The width
   is saved with `vscode.setState` beside the centre choice (`src/views/epicColumn.ts` holds the pure clamp and
-  default; restoring it across a window reload is bw-1wr.12's job). There is no inspector column (rev 4 had one, on the right, up to 1400 px):
+  default; restoring it across a window reload is bw-1wr.12's job).
+  **Collapsing (bw-peny)** is the splitter's own job, as with the workbench sidebar's sash: there is no
+  Hide/Show epics button (bw-tzap.2's chevron and 28 px rail are gone, since a button at the top of the column
+  scrolled out of sight). Dragging the divider left past the 240 px minimum by `EPIC_COLLAPSE_SNAP` (80 px) snaps
+  the column closed; releasing short of that clamps to the minimum. Collapsed, the 1 px divider alone remains as the
+  first grid track, full row height (so it is in view at every scroll position), with the same resize cursor and
+  hover highlight; dragging it right by the same distance reopens the column, at the width dragged to, clamped.
+  From the keyboard (`role="separator"`, `aria-valuenow` = the width, 0 when collapsed): Left at the minimum
+  collapses, Right from collapsed expands. The rules are the pure `dragEpicColumn` / `keyEpicColumn`; the width is
+  kept while collapsed, and both the flag and the width are saved in the page state, so a reload comes back as it
+  was (Right from collapsed gives back the width the column had). There is no inspector column (rev 4 had one, on the right, up to 1400 px):
   in the Beads list the selected row expands in place with why it is or is not ready and its verbs; on the graph
   the selected card gets Peek, with no buttons, its verbs being on the card's context menu
   ([decision](../decisions/archive/product.md#the-inspector-column-is-gone-the-list-expands-the-selected-row-the-graph-shows-a-popover-without-buttons-2026-10-09-bw-pqcq);

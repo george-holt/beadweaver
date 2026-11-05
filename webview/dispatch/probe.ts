@@ -22,7 +22,21 @@ export function probeView(doc: Document, nonce: number, stale: boolean): ViewPro
     ? { x: ((graph?.scrollLeft ?? 0) + (graph?.clientWidth ?? pane.clientWidth) / 2) / zoom, y: (pane.scrollTop + pane.clientHeight / 2) / zoom }
     : null;
   const depRoot = doc.querySelector('.dep-graph');
+  const sash = doc.querySelector<HTMLElement>('.col-splitter');
+  const sashBox = sash?.getBoundingClientRect();
+  const splitter = sash && sashBox
+    ? {
+        collapsed: sash.classList.contains('collapsed'),
+        valueNow: Number(sash.getAttribute('aria-valuenow')),
+        role: sash.getAttribute('role'),
+        left: sashBox.left,
+        width: sashBox.width,
+        visible: sashBox.width > 0 && sashBox.height > 0 && getComputedStyle(sash).display !== 'none',
+        epicListDrawn: doc.querySelector('.epic-list') !== null,
+      }
+    : null;
   return {
+    splitter,
     type: 'viewProbe',
     nonce,
     dep: depRoot ? { ...depLayoutStats, anchor: anchorOf(depRoot) } : null,

@@ -7,7 +7,7 @@ import { h } from 'preact';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const render = require('preact-render-to-string') as (vnode: unknown) => string;
 import { PEEK_W, cardKeyAction, isInput, nextPeek, peekOnScreen, peekPlacement } from '../../../views/dispatchPeek';
-import { EPIC_RAIL_WIDTH, restoreEpicCollapsed, restoreEpicColumnWidth } from '../../../views/epicColumn';
+import { restoreEpicCollapsed, restoreEpicColumnWidth } from '../../../views/epicColumn';
 import { CARD_W } from '../../../views/dispatchGraphModel';
 import { buildDispatchView } from '../../../views/dispatchPanelModel';
 import { deriveDispatch } from '../../../dispatch/model/dispatch';
@@ -124,15 +124,15 @@ suite('the Dispatch page: layout breakpoints', () => {
     // bw-tzap.2: the element is in EpicCols (components.tsx), handed the page's handlers from index.tsx.
     const comps = fs.readFileSync(path.join(PAGE, 'components.tsx'), 'utf8');
     const tsx = fs.readFileSync(path.join(PAGE, 'index.tsx'), 'utf8');
-    const i = comps.indexOf('class="col-splitter"');
+    const i = comps.indexOf("'col-splitter collapsed'");
     assert.ok(i > 0, 'a .col-splitter element exists');
     const el = comps.slice(comps.lastIndexOf('<div', i), comps.indexOf('/>', i));
     assert.match(el, /role="separator"/);
-    assert.match(el, /aria-valuenow=\{width\}/);
+    assert.match(el, /aria-valuenow=\{collapsed \? 0 : width\}/);
     assert.match(el, /tabIndex=\{0\}/);
     assert.match(el, /onKeyDown=\{splitter\.onKeyDown\}/);
     assert.match(tsx, /splitter=\{\{ onPointerDown: onSplitterPointerDown, onKeyDown: onSplitterKeyDown \}\}/);
-    assert.match(tsx, /onSplitterKeyDown[\s\S]*?ArrowLeft[\s\S]*?ArrowRight/, 'the key handler covers both arrows');
+    assert.match(tsx, /onSplitterKeyDown[\s\S]*?keyEpicColumn/, 'the key handler delegates to the pure key rule (Left/Right)');
   });
 });
 
@@ -740,14 +740,12 @@ suite('epic column collapse (bw-tzap.2)', () => {
   const picker = { epics: view.epics, spotlighting: false, onFocus: noop, onSpotlight: noop, onReorder: noop, onPin: noop, onHover: noop };
 
   /** The page's own state for this column, driven the way index.tsx drives it: a persisted blob in, controlled props out. */
-  const draw = (saved: { epicColWidth?: number; epicColCollapsed?: boolean }, handlers: { onCollapse?: () => void; onExpand?: () => void } = {}) => {
+  const draw = (saved: { epicColWidth?: number; epicColCollapsed?: boolean }) => {
     const props = {
       collapsed: restoreEpicCollapsed(saved.epicColCollapsed),
       width: restoreEpicColumnWidth(saved.epicColWidth, 1600),
       picker,
       splitter: { onPointerDown: noop, onKeyDown: noop },
-      onCollapse: handlers.onCollapse ?? noop,
-      onExpand: handlers.onExpand ?? noop,
     };
     return { props, html: render(h(EpicCols, props, h('div', { class: 'centre' }))) as string };
   };
@@ -766,28 +764,32 @@ suite('epic column collapse (bw-tzap.2)', () => {
   const buttons = (props: any) => walk(EpicCols({ ...props, children: undefined })).filter((n) => n.type === 'button');
   const tracks = (html: string) => /<div class="cols"[^>]*style="grid-template-columns:\s*([^";]*)/.exec(html)?.[1].trim();
 
-  test('collapsing: no epic list, a rail button with aria-expanded=false, no splitter, and the first grid track is the rail width', () => {
-    let collapsed = false;
-    const open = draw({}, { onCollapse: () => (collapsed = true) });
+  test('collapsed: no epic list, but the focusable separator stays as the first grid track; open, it has the column width as aria-valuenow', () => {
+    const open = draw({});
     assert.match(open.html, /class="epic-list"/);
-    assert.match(open.html, /class="col-splitter"/);
-    buttons(open.props).find((b) => b.props.class === 'epic-collapse').props.onClick();
-    assert.ok(collapsed, 'the chevron button at the top of the column asks to collapse');
+    assert.match(open.html, /class="col-splitter"[^>]*role="separator"|role="separator"[^>]*class="col-splitter"/);
+    assert.match(open.html, /aria-valuenow="400"/);
     const shut = draw({ epicColCollapsed: true });
     assert.doesNotMatch(shut.html, /epic-list/);
-    assert.doesNotMatch(shut.html, /col-splitter/);
-    assert.match(shut.html, /<button[^>]*aria-expanded="false"[^>]*title="Show epics"|<button[^>]*title="Show epics"[^>]*aria-expanded="false"/);
-    assert.match(shut.html, /codicon-chevron-right/);
-    assert.strictEqual(tracks(shut.html)?.split(/\s+/)[0], `${EPIC_RAIL_WIDTH}px`);
-    assert.strictEqual(EPIC_RAIL_WIDTH, 28);
+    assert.match(shut.html, /class="col-splitter collapsed"/);
+    assert.match(shut.html, /role="separator"/);
+    assert.match(shut.html, /aria-valuenow="0"/);
+    assert.match(shut.html, /tabindex="0"/i);
+    assert.strictEqual(tracks(shut.html)?.split(/\s+/)[0], '1px');
+  });
+
+  test('no Hide epics / Show epics button exists: the divider is the only collapse affordance (bw-peny)', () => {
+    for (const saved of [{}, { epicColCollapsed: true }]) {
+      const { props, html } = draw(saved);
+      assert.strictEqual(buttons(props).length, 0);
+      assert.doesNotMatch(html, /Hide epics|Show epics|epic-collapse|epic-rail/);
+    }
+    assert.doesNotMatch(css(), /\.epic-collapse|\.epic-rail|\.epic-col-bar/);
   });
 
   test('expanding restores the width the column had: the width is kept apart from the collapsed flag', () => {
     const saved = { epicColWidth: 520, epicColCollapsed: true };
-    assert.strictEqual(tracks(draw(saved).html)?.split(/\s+/)[0], '28px');
-    let expanded = false;
-    buttons(draw(saved, { onExpand: () => (expanded = true) }).props).find((b) => b.props.class === 'epic-rail-expand').props.onClick();
-    assert.ok(expanded);
+    assert.strictEqual(tracks(draw(saved).html)?.split(/\s+/)[0], '1px');
     const back = draw({ ...saved, epicColCollapsed: false });
     assert.strictEqual(tracks(back.html), '520px 1px minmax(0, 1fr)');
     assert.match(back.html, /class="epic-list"/);
@@ -801,27 +803,13 @@ suite('epic column collapse (bw-tzap.2)', () => {
     assert.doesNotMatch(draw({ epicColCollapsed: restoreEpicCollapsed(JSON.parse(JSON.stringify({ epicColCollapsed: true })).epicColCollapsed) }).html, /epic-list/);
     const tsx = fs.readFileSync(path.join(PAGE, 'index.tsx'), 'utf8');
     assert.match(tsx, /restoreEpicCollapsed\(\s*\(vscode\.getState\(\)[^)]*epicColCollapsed/, 'the initial state is read from the page state');
-    assert.match(tsx, /epicColCollapsed: next/, 'a change is written back beside epicColWidth');
+    assert.match(tsx, /epicColWidth: next\.width, epicColCollapsed: next\.collapsed/, 'a change is written back, width and flag together');
   });
 
-  test('both buttons are real <button type="button"> elements, in the tab order, with no key handler to swallow Enter or Space', () => {
-    for (const saved of [{}, { epicColCollapsed: true }]) {
-      const { props } = draw(saved);
-      const own = buttons(props);
-      assert.ok(own.length >= 1);
-      for (const b of own) {
-        assert.strictEqual(b.props.type, 'button');
-        assert.ok(b.props.tabIndex === undefined || b.props.tabIndex >= 0, 'not removed from the tab order');
-        assert.strictEqual(b.props.onKeyDown, undefined, 'activation is the browser default for a button: Enter and Space fire click');
-        assert.strictEqual(b.props.disabled, undefined);
-        assert.ok(b.props['aria-label'] || b.props.title);
-      }
-    }
-    assert.match(draw({}).html, /<button[^>]*aria-expanded="true"/, 'the collapse button reports the column open');
-  });
-
-  test('the narrow layout hides the rail with the rest of the column', () => {
-    assert.match(css(), /@media\s*\(max-width:\s*1100px\)[\s\S]*?\.epic-rail[^{}]*\{\s*display:\s*none/);
+  test('the page drives the splitter through the pure drag and key rules', () => {
+    const tsx = fs.readFileSync(path.join(PAGE, 'index.tsx'), 'utf8');
+    assert.match(tsx, /dragEpicColumn\(start, ev\.clientX - startX/);
+    assert.match(tsx, /keyEpicColumn\(e\.key/);
   });
 });
 
