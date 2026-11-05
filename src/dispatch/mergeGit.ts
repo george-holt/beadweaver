@@ -146,9 +146,23 @@ export function gitMergeGit(cwd: string, mainRef = 'main', hooks: MergeGitHooks 
   return {
     isOnMain: (commit) => isAncestor(commit, mainRef),
 
-    async mergeCommit(branch) {
+    // bw-hkwc: one for-each-ref gives every bead branch's tip (was one rev-parse per held bead per pass).
+    async branchTips() {
+      const r = await run(cwd, ['for-each-ref', '--format=%(objectname) %(refname:short)', 'refs/heads/bead/']);
+      if (r.code !== 0) {
+        throw new Error(`for-each-ref refs/heads/bead/ failed: ${r.stderr || r.stdout}`);
+      }
+      const tips = new Map<string, string>();
+      for (const line of r.stdout.split('\n').map((l) => l.trim()).filter(Boolean)) {
+        const space = line.indexOf(' ');
+        tips.set(line.slice(space + 1), line.slice(0, space));
+      }
+      return tips;
+    },
+
+    async mergeCommit(branch, knownTip) {
       const ref = `refs/heads/${branch}`;
-      const tip = await run(cwd, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+      const tip = knownTip !== undefined ? { code: 0, stdout: knownTip } : await run(cwd, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
       if (tip.code !== 0 || tip.stdout === '') {
         return undefined;
       }

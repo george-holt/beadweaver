@@ -15,7 +15,12 @@ export interface MergeGit {
    * The commit on `main` that carries the branch's own work, or undefined when the branch is
    * missing or has not reached `main`. A branch with no commits of its own has not "merged".
    */
-  mergeCommit(branch: string): Promise<string | undefined>;
+  mergeCommit(branch: string, knownTip?: string): Promise<string | undefined>;
+  /**
+   * Every local `bead/*` branch with its tip, in one spawn (bw-hkwc): a pass over many beads reads tips from this snapshot
+   * and hands each to `mergeCommit` instead of one `rev-parse` per bead. Absent or throwing: per-branch reads.
+   */
+  branchTips?(): Promise<ReadonlyMap<string, string>>;
   /**
    * Whether `commit` is reachable from `main`. The merge queue squashes, so its work is on main
    * under a commit the branch never reaches; the bead's `merged_commit` is what ties them.
@@ -78,6 +83,7 @@ async function followPullRequest(issue: Issue, backend: MergeBackend, prs: PrFol
 /** @param held beads in a held state; those without a `dispatch-*` label are ignored */
 export async function watchMerges(held: readonly Issue[], backend: MergeBackend, git: MergeGit, events?: EventSink, queue?: MergeQueueOwner, prs?: PrFollower): Promise<MergeOutcome[]> {
   const outcomes: MergeOutcome[] = [];
+  let tips: ReadonlyMap<string, string> | null | undefined; // loaded lazily, once per pass; null = the snapshot failed
   for (const issue of held) {
     const labels = issue.labels ?? [];
     if (!labels.some(isDispatchLabel)) {
@@ -123,7 +129,18 @@ export async function watchMerges(held: readonly Issue[], backend: MergeBackend,
         outcomes.push({ kind: 'closed', id: issue.id, commit: queued });
         continue;
       }
-      const commit = await git.mergeCommit(branchOf(issue));
+      const branch = branchOf(issue);
+      let tip: string | undefined;
+      if (branch.startsWith('bead/') && git.branchTips) {
+        tips ??= await git.branchTips().catch(() => null);
+        if (tips) {
+          tip = tips.get(branch);
+          if (tip === undefined) {
+            continue; // not a local branch: nothing to have merged
+          }
+        }
+      }
+      const commit = await git.mergeCommit(branch, tip);
       if (commit === undefined) {
         continue;
       }

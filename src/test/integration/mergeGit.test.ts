@@ -79,6 +79,21 @@ suite('gitMergeGit (real git)', () => {
     assert.strictEqual(await gitMergeGit(dir).mergeCommit('bead/bw-open'), undefined);
   });
 
+  test('bw-hkwc: branchTips lists every bead branch with its tip (and only those); a snapshot tip gives mergeCommit the same answer', async () => {
+    git('checkout', '-q', '-b', 'bead/bw-ff');
+    const tip = commit('own');
+    git('checkout', '-q', 'main');
+    git('branch', 'other/not-a-bead');
+    git('merge', '-q', '--ff-only', 'bead/bw-ff');
+    commit('later');
+    git('branch', 'bead/bw-fresh');
+    const tips = await gitMergeGit(dir).branchTips!();
+    assert.deepStrictEqual([...tips.keys()].sort(), ['bead/bw-ff', 'bead/bw-fresh']);
+    assert.strictEqual(tips.get('bead/bw-ff'), tip);
+    assert.strictEqual(await gitMergeGit(dir).mergeCommit('bead/bw-ff', tips.get('bead/bw-ff')), tip);
+    assert.strictEqual(await gitMergeGit(dir).mergeCommit('bead/bw-fresh', tips.get('bead/bw-fresh')), undefined);
+  });
+
   test('fast-forward merged: the branch tip', async () => {
     git('checkout', '-q', '-b', 'bead/bw-ff');
     const tip = commit('own');

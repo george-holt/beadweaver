@@ -1553,7 +1553,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     getBackend,
     // Resolved per call: the workspace folder can change after activation.
     {
-      mergeCommit: (branch) => gitMergeGit(beadsFolder()?.uri.fsPath ?? '.').mergeCommit(branch),
+      mergeCommit: (branch, tip) => gitMergeGit(beadsFolder()?.uri.fsPath ?? '.').mergeCommit(branch, tip),
+      branchTips: () => gitMergeGit(beadsFolder()?.uri.fsPath ?? '.').branchTips!(),
       isOnMain: (commit) => gitMergeGit(beadsFolder()?.uri.fsPath ?? '.').isOnMain!(commit),
     },
     (m) => void vscode.window.showWarningMessage(m),

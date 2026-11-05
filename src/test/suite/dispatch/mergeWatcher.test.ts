@@ -100,6 +100,70 @@ suite('watchMerges', () => {
   });
 });
 
+suite('watchMerges: tips resolved once per pass (bw-hkwc)', () => {
+  const beads = ['bw-a', 'bw-b', 'bw-c', 'bw-d'].map((id) => held(id, 'dispatch-running'));
+  /** A git whose per-branch tip read costs a spawn and whose snapshot costs one. */
+  function countingGit(tips: Record<string, string>, merged: Record<string, string>) {
+    const spawns = { snapshot: 0, perBranch: 0 };
+    const git: MergeGit = {
+      async branchTips() {
+        spawns.snapshot++;
+        return new Map(Object.entries(tips));
+      },
+      async mergeCommit(branch, tip) {
+        if (tip === undefined) {
+          spawns.perBranch++;
+        }
+        return merged[branch];
+      },
+    };
+    return { git, spawns };
+  }
+
+  test('N beads with branches cost one snapshot and no per-branch tip read; branchless beads cost nothing', async () => {
+    const { git, spawns } = countingGit({ 'bead/bw-a': 'a1', 'bead/bw-b': 'b1' }, {});
+    await watchMerges(beads, fakeBackend(), git);
+    assert.deepStrictEqual(spawns, { snapshot: 1, perBranch: 0 });
+  });
+
+  test('results are unchanged: the tip is handed on and a merged branch is still flagged', async () => {
+    const seen: Array<string | undefined> = [];
+    const git: MergeGit = {
+      async branchTips() {
+        return new Map([['bead/bw-a', 'a1']]);
+      },
+      async mergeCommit(branch, tip) {
+        seen.push(tip);
+        return branch === 'bead/bw-a' ? 'm1' : undefined;
+      },
+    };
+    const out = await watchMerges(beads, fakeBackend(), git);
+    assert.deepStrictEqual(seen, ['a1']);
+    assert.deepStrictEqual(out.map((o) => [o.kind, o.id]), [['flagged', 'bw-a']]);
+  });
+
+  test('a stamped non-bead branch falls back to the per-branch read; a failed snapshot falls back for all', async () => {
+    const asked: Array<[string, string | undefined]> = [];
+    const mk = (fail: boolean): MergeGit => ({
+      async branchTips() {
+        if (fail) {
+          throw new Error('for-each-ref failed');
+        }
+        return new Map([['bead/bw-a', 'a1']]);
+      },
+      async mergeCommit(branch, tip) {
+        asked.push([branch, tip]);
+        return undefined;
+      },
+    });
+    const custom = held('bw-z', 'dispatch-running', { metadata: { git_branch: 'custom/z' } });
+    await watchMerges([held('bw-a', 'dispatch-running'), custom], fakeBackend(), mk(false));
+    assert.deepStrictEqual(asked, [['bead/bw-a', 'a1'], ['custom/z', undefined]]);
+    asked.length = 0;
+    await watchMerges([held('bw-a', 'dispatch-running')], fakeBackend(), mk(true));
+    assert.deepStrictEqual(asked, [['bead/bw-a', undefined]]);
+  });
+});
 
 suite('watchMerges: merge queue merges (bw-rdcs.6)', () => {
   /** `onMain` lists the commits git reports as reachable from main. */
