@@ -200,7 +200,7 @@ guard until `kit/hooks/lib/rule-id.js` lands; fold this row into that bead's tab
 | forbidden-actions-guard | rewrite-pushed | a git command would drop or replace commits already on `origin/main` (or `origin/master`) |
 | forbidden-actions-guard | visibility | `gh repo edit --visibility` or `gh api` on `repos/<o>/<r>` sets anything but private |
 | forbidden-actions-guard | publish | `vsce publish`, `ovsx publish`, `gh release create`, `npm`/`pnpm`/`yarn publish` |
-| forbidden-actions-guard | merge-into-bead | on a `bead/*` branch, `git merge` of `main`/`master`/`origin/main`/`origin/master`, or a `git pull` that merges |
+| forbidden-actions-guard | rebase-on-bead | on a `bead/*` branch, `git rebase` (not `--continue`/`--abort`/`--skip`/`--quit`), or a `git pull` that rebases |
 
 #### Forbidden-actions guard (bw-vuuw)
 
@@ -219,19 +219,19 @@ worktree's copy, and a checked-out branch cannot change it.
   `origin/<branch>`: `commit --amend` when HEAD is already on origin; `reset <commit>`, `branch -f <shared> <commit>` and
   `update-ref refs/heads/<shared> <commit>` when origin's tip would no longer be reachable; `rebase` when the replayed
   range reaches a pushed commit (or `--root`); `filter-branch` naming the shared branch, `--all`, or run on it; any
-  `filter-repo`. A bead branch is never judged: rebasing and amending it is the normal workflow.
+  `filter-repo`. A bead branch is never judged by this rule (amending it is allowed; rebasing it is `rebase-on-bead`'s).
 - **visibility**: `gh repo edit --visibility <v>` with `v` not `private`; `gh api repos/<o>/<r>` with a field
   `private=false` or `visibility=<not private>`.
 - **publish**: `vsce publish` / `ovsx publish` (direct, `node_modules/.bin`, `npx`, `pnpm dlx`, `npm exec`), `gh release
   create`, `npm`/`pnpm`/`yarn publish`. `vsce package` is unaffected.
-- **merge-into-bead** (bw-kmsq; not on CLAUDE.md's list, opted into the same way): with HEAD on a `bead/*` branch,
-  `git merge` naming `main`, `master`, `origin/main` or `origin/master` (also as `refs/heads/...` or
-  `refs/remotes/origin/...`), and `git pull` unless it rebases (`--rebase[=<not false>]`, `-r`, or `branch.<b>.rebase` /
-  `pull.rebase` set and not overridden by `--no-rebase`). A merge of main into a bead branch never helps: verify and
-  the merge queue replay each bead commit onto `origin/main`, so the conflict the merge commit resolved comes back
-  (bw-vzhd.13, bw-eptd.11). The message names the fix, a local `git rebase origin/main`, which needs no force-push (the
-  queue squash-merges the local branch). Unaffected: any other branch (`main`, a feature branch), merging a non-shared
-  branch, `--ff-only` (no merge commit), `git merge --abort`/`--continue`/`--quit`, `git pull --rebase`.
+- **rebase-on-bead** (bw-mjzh.6, design 4.8 of `docs/design/main-authority.md`; replaces bw-kmsq's `merge-into-bead`,
+  which a config may still name and which now means this rule; not on CLAUDE.md's list, opted into the same way): with
+  HEAD on a `bead/*` branch, `git rebase` (anything but `--continue`/`--abort`/`--skip`/`--quit`/`--edit-todo`/
+  `--show-current-patch`), and `git pull` when it rebases (`--rebase[=<not false>]`, `-r`, or `branch.<b>.rebase` /
+  `pull.rebase` set and not overridden by `--no-rebase`). A bead branch is append-only: verify and the merge queue test
+  the merge of the branch onto the integration ref, so the branch takes the ref by `git merge refs/beadweaver/main`, a
+  conflict resolved once stays resolved, and every push of the branch is a plain fast-forward. The message names that
+  merge. Unaffected: any other branch (`main`, a feature branch), every `git merge`, `git pull` that merges.
 
 There is no confirm phrase. Force-push and rewriting pushed history have no exception; for visibility and publishing,
 which CLAUDE.md allows when the user explicitly asks in the current conversation, the message tells the user to run

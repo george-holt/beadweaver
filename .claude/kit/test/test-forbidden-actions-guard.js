@@ -19,7 +19,7 @@ const path = require('path');
 const assert = require('assert');
 
 const GUARD = path.resolve(__dirname, '..', 'hooks', 'forbidden-actions-guard.js');
-const ALL_RULES = ['force-push', 'rewrite-pushed', 'visibility', 'publish', 'merge-into-bead'];
+const ALL_RULES = ['force-push', 'rewrite-pushed', 'visibility', 'publish', 'rebase-on-bead'];
 const ruleTag = (rule) => new RegExp(`\\[rule:forbidden-actions-guard/${rule} kit:(?:src|[0-9a-f]{7})\\]$`);
 
 const GIT_ENV = {
@@ -225,12 +225,10 @@ allows('rewrite-pushed', [
 
 denies('rewrite-pushed', ['git reset --hard HEAD~2', 'git rebase -i HEAD~2'], AHEAD);
 
-// A bead branch is not the shared branch: rebasing and amending it are the normal workflow.
+// A bead branch is not the shared branch: this rule leaves it alone (rebase-on-bead judges rebases of it).
 allows('rewrite-pushed', [
   'git commit --amend --no-edit',
   'git reset --hard HEAD~1',
-  'git rebase main',
-  'git rebase -i HEAD~2',
   'git filter-branch --msg-filter cat -- bead/bw-test',
 ], BEAD);
 
@@ -281,69 +279,76 @@ allows('publish', [
   'git commit -m "vsce publish later"',
 ], PUSHED);
 
-// --- merge-into-bead (bw-kmsq): a bead branch takes main by rebase, never by merge ---------
+// --- rebase-on-bead (bw-mjzh.6, design 4.8): a bead branch is append-only, so it takes the ref by merge ---------
 // Not on CLAUDE.md's "Forbidden regardless of profile" list, so its message points at kit/POLICY.md instead.
-function deniesMerge(commands, cwd) {
+function deniesRebase(commands, cwd) {
   for (const tool of TOOLS) {
     for (const command of commands) {
-      record(`[merge-into-bead] ${tool}: denies ${command} (in ${path.basename(cwd)})`, () => {
+      record(`[rebase-on-bead] ${tool}: denies ${command} (in ${path.basename(cwd)})`, () => {
         const reason = denial(run(tool, command, cwd));
         assert.match(reason, /bead\/bw-/, `reason must name the bead branch: ${reason}`);
-        assert.match(reason, /git rebase origin\/main/, `reason must name the rebase: ${reason}`);
-        assert.match(reason, /replay/, `reason must say why (the queue replays commits): ${reason}`);
-        assert.match(reason, ruleTag('merge-into-bead'), `reason must end with the merge-into-bead rule id: ${reason}`);
+        assert.match(reason, /git merge refs\/beadweaver\/main/, `reason must name the merge: ${reason}`);
+        assert.match(reason, /append-only/, `reason must say why (the branch is append-only): ${reason}`);
+        assert.match(reason, ruleTag('rebase-on-bead'), `reason must end with the rebase-on-bead rule id: ${reason}`);
       });
     }
   }
 }
 
-deniesMerge([
-  'git merge main',
-  'git merge origin/main',
-  'git merge master',
-  'git merge origin/master',
-  'git merge refs/heads/main',
-  'git merge refs/remotes/origin/main',
-  'git merge --no-ff -m "take main" main',
-  'git merge --no-edit origin/main',
-  'git fetch origin && git merge origin/main',
-  'git -C . merge main',
-  'pwsh -c "git merge origin/main"',
-  'git pull',
-  'git pull origin main',
-  'git pull --no-rebase origin main',
-  'git pull --rebase --no-rebase',
-  'git pull --rebase=false',
-  'git pull --ff origin main',
-], BEAD);
-
-allows('merge-into-bead', [
-  'git merge --abort',
-  'git merge --continue',
-  'git merge feature/x',
-  'git merge bead/bw-other',
-  'git merge --ff-only main',
-  'git merge-base main HEAD',
+deniesRebase([
+  'git rebase',
+  'git rebase main',
+  'git rebase origin/main',
+  'git rebase refs/beadweaver/main',
+  'git rebase -i HEAD~2',
+  'git rebase --root',
+  'git rebase --onto main HEAD~1',
+  'git -C . rebase main',
+  'git fetch origin && git rebase origin/main',
+  'pwsh -c "git rebase main"',
   'git pull --rebase',
   'git pull --rebase origin main',
   'git pull -r origin main',
   'git pull --rebase=merges origin main',
+], BEAD);
+
+allows('rebase-on-bead', [
+  'git merge refs/beadweaver/main',
+  'git merge main',
+  'git merge origin/main',
+  'git merge --no-ff -m "take the ref" refs/beadweaver/main',
+  'git merge --abort',
+  'git merge --continue',
+  'git rebase --abort',
+  'git rebase --continue',
+  'git rebase --skip',
+  'git pull',
+  'git pull origin main',
+  'git pull --no-rebase origin main',
   'git pull --ff-only origin main',
-  'git rebase origin/main',
-  'git commit -m "do not git merge main"',
+  'git merge-base main HEAD',
+  'git commit -m "do not git rebase main"',
 ], BEAD);
 
 // Not a bead branch: main itself, and an ordinary feature branch.
-allows('merge-into-bead', ['git merge origin/main', 'git pull', 'git pull origin main'], PUSHED);
-allows('merge-into-bead', ['git merge main', 'git merge origin/main', 'git pull origin main'], FEATURE);
+allows('rebase-on-bead', ['git rebase origin/main', 'git pull --rebase'], FEATURE);
+allows('rebase-on-bead', ['git rebase origin/main', 'git pull --rebase'], PUSHED);
 // pull.rebase=true makes a bare git pull a rebase; --no-rebase still overrides it.
-allows('merge-into-bead', ['git pull', 'git pull origin main'], BEAD_REBASE);
-deniesMerge(['git pull --no-rebase origin main', 'git merge main'], BEAD_REBASE);
-// Opt-in: a repo whose config names other rules leaves merging alone.
+deniesRebase(['git pull', 'git pull origin main'], BEAD_REBASE);
+allows('rebase-on-bead', ['git pull --no-rebase origin main', 'git merge refs/beadweaver/main'], BEAD_REBASE);
+// Opt-in: a repo whose config names other rules leaves rebasing alone.
 const PARTIAL_BEAD = path.join(PARTIAL_ROOT, 'bead');
 execFileSync('git', ['clone', '-q', ORIGIN, PARTIAL_BEAD], { env: GIT_ENV, stdio: 'ignore' });
 git(PARTIAL_BEAD, 'checkout', '-q', '-b', 'bead/bw-partial');
-allows('merge-into-bead-not-opted-in', ['git merge main', 'git pull origin main'], PARTIAL_BEAD);
+allows('rebase-on-bead-not-opted-in', ['git rebase main', 'git pull --rebase origin main'], PARTIAL_BEAD);
+// A config installed before the rename still names bw-kmsq's rule: it opts into the replacement.
+const LEGACY_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-forbidden-legacy-'));
+writeConfig(LEGACY_ROOT, ['merge-into-bead']);
+const LEGACY_BEAD = path.join(LEGACY_ROOT, 'bead');
+execFileSync('git', ['clone', '-q', ORIGIN, LEGACY_BEAD], { env: GIT_ENV, stdio: 'ignore' });
+git(LEGACY_BEAD, 'checkout', '-q', '-b', 'bead/bw-legacy');
+deniesRebase(['git rebase main'], LEGACY_BEAD);
+allows('rebase-on-bead-legacy-name', ['git merge main', 'git pull origin main'], LEGACY_BEAD);
 
 // --- opt-in per repo, ambiguity allows -----------------------------------------
 allows('no-config', ['git push --force', 'vsce publish', 'gh repo edit --visibility public', 'git reset --hard HEAD~1'], NO_CONFIG);

@@ -1,7 +1,7 @@
 ---
 description: Plan one epic — its footprint and conflict set, its children and their ordering — checking duplicates and cross-epic shape before anything is created
 argument-hint: [short description of the epic]
-allowed-tools: Bash(bd create:*), Bash(bd show:*), Bash(bd list:*), Bash(bd dep add:*), Bash(bd dep list:*), Bash(bd children:*), Bash(bd find-duplicates:*), Bash(bd search:*), Bash(bd types:*), Read, Grep, Glob
+allowed-tools: Bash(bd create:*), Bash(bd update:*), Bash(bd show:*), Bash(bd list:*), Bash(bd dep add:*), Bash(bd dep list:*), Bash(bd children:*), Bash(bd find-duplicates:*), Bash(bd search:*), Bash(bd types:*), Read, Grep, Glob
 ---
 
 Plan one epic. **Nothing is created until the whole plan has been shown and
@@ -46,6 +46,22 @@ not a bare assertion:
 ```
 Customer value: none -- <why there is no customer-facing problem here>.
 ```
+
+Then ask for the epic's three **judgments** (bw-1wr.13; keys and scale in
+`docs/design/conventions.md` "Judgment keys"). Only the human judges; never
+fill one in yourself:
+
+- **Value** (`rank_value`, 1-5): how much it is worth to its end user.
+- **Flywheel** (`rank_flywheel`, 1-5): how much it speeds up future work.
+- **Size** (`rank_size`, 1-5; 5 is the biggest): how big the job is. If the
+  human has no view, leave it unset: the measured default (the median cost of
+  the epic's merged children) applies.
+
+"Don't know" on any of the three **leaves that key unset**: do not write a
+guess or a 3, so it reads as unjudged. Children inherit the epic's judgments
+unless a child carries its own. If the epic already exists and is being
+re-planned, and its stored `judged_children` no longer matches its children,
+say its judgment is stale and offer a re-judge.
 
 Then ask which files and directories the epic will touch. Be concrete —
 module paths, not areas.
@@ -227,7 +243,8 @@ false-positives, and a guard that cries wolf gets worked around.
 
 ## Step 7 — Show the plan, confirm, create
 
-Show in one block: the footprint, conflict set and untracked paths; every
+Show in one block: the epic's value, flywheel and size (each a number 1-5 or
+"unjudged"); the footprint, conflict set and untracked paths; every
 child with footprint, acceptance criteria and time estimate (with its basis); every proposed `blocks` edge
 with its correctness justification; the demo bead or the recorded exemption;
 duplicate-check results. Ask once.
@@ -235,10 +252,15 @@ duplicate-check results. Ask once.
 Only then create — epic, then children, then edges:
 
 ```bash
-bd create --type epic --title "<name>" --description "<...>"
+bd create --type epic --title "<name>" --description "<...>" --metadata '{"rank_value":<1-5>,"rank_flywheel":<1-5>,"rank_size":<1-5>,"judged_at":"<ISO-8601 UTC now>"}'
+#   --metadata writes rank_value, rank_flywheel, rank_size and judged_at (judged_at only if at least one
+#   was judged). Leave out any key the human did not know: unset reads as unjudged.
 bd create --type task --parent <epic-id> --title "..." --description "..." --acceptance "..." --estimate <minutes> --metadata '{"footprint":["<path-or-glob>","..."]}'
 #   ... one per child, demo bead last. --metadata sets metadata.footprint; the description also carries "Footprint: <paths>" ...
 bd dep add <later> <earlier> --type blocks
+# once the children exist, record which children the judgment saw (sorted, comma-joined ids),
+# so a later change to them flags the judgment stale:
+bd update <epic-id> --set-metadata judged_children=<child-id>,<child-id>,...
 ```
 
 Read back (`bd children <epic-id>`, `bd dep list <id>` for each edge) and
