@@ -188,6 +188,72 @@ suite('cleanup: terminal', () => {
   });
 });
 
+suite('cleanup: branch-existence pre-filter is O(1) git spawns per pass (bw-zfmf)', () => {
+  const N = 40;
+  /** N long-closed beads (workspace recorded, no label); `kept` of them still have their branch. */
+  const closedBeads = (): Issue[] =>
+    Array.from({ length: N }, (_, k) => bead(`bw-z${k}`, { status: 'closed', labels: [], metadata: { git_branch: `bead/bw-z${k}` } }));
+
+  function stubbed(kept: Set<string>, withSnapshot: boolean) {
+    const spawns = { branchExists: 0, listings: 0 };
+    const git = {
+      worktreeExists: async () => false,
+      branchExists: async (b: string) => {
+        spawns.branchExists++;
+        return kept.has(b);
+      },
+      ...(withSnapshot
+        ? {
+            localBeadBranches: async () => {
+              spawns.listings++;
+              return new Set(kept);
+            },
+          }
+        : {}),
+      isOnMain: async () => false,
+      branchMergedTip: async () => 'tip',
+      worktreeDirty: async () => false,
+    };
+    const queue = new MergeQueue({ backend: {}, git } as unknown as MergeQueueDeps);
+    return { spawns, queue };
+  }
+
+  async function factsOf(queue: MergeQueue, beads: Issue[]) {
+    const seen = new Map<string, boolean>();
+    const wrapped = stubQueue({
+      unlabeledCleanupFacts: async (i, branches) => {
+        const f = await queue.unlabeledCleanupFacts(i, branches);
+        seen.set(i.id, f.hasLeftover);
+        return f;
+      },
+      localBeadBranches: () => queue.localBeadBranches(),
+    });
+    const { rec } = rig(beads, wrapped);
+    await rec.check();
+    return seen;
+  }
+
+  test('one pass over N closed beads lists the branches once and runs no per-bead branchExists', async () => {
+    const kept = new Set(['bead/bw-z3', 'bead/bw-z17']);
+    const { spawns, queue } = stubbed(kept, true);
+    const seen = await factsOf(queue, closedBeads());
+    assert.strictEqual(seen.size, N);
+    // One listing for the pass; the only per-bead calls are the act-time freshness re-checks of the beads that really
+    // have a leftover (2 here), so the count tracks leftovers, never the N closed beads.
+    assert.deepStrictEqual(spawns, { branchExists: kept.size, listings: 1 });
+    assert.deepStrictEqual([...seen].filter(([, v]) => v).map(([id]) => id).sort(), ['bw-z17', 'bw-z3']);
+  });
+
+  test('the per-bead answers match the old one-branchExists-per-bead path', async () => {
+    const kept = new Set(['bead/bw-z3', 'bead/bw-z17']);
+    const snap = await factsOf(stubbed(kept, true).queue, closedBeads());
+    const old = stubbed(kept, false);
+    const legacy = await factsOf(old.queue, closedBeads());
+    assert.deepStrictEqual([...snap], [...legacy]);
+    assert.strictEqual(old.spawns.branchExists, N + kept.size, 'without a snapshot it asks per bead (the pass, then each actionable bead\'s freshness re-check)');
+  });
+});
+
 suite('cleanup: ls-remote when due', () => {
   /** A real MergeQueue over a git stub that counts the origin reads (`originBranch` is the ls-remote). */
   function queueOverStub(beads: Issue[]) {

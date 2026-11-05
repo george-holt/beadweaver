@@ -146,6 +146,8 @@ export class FakeRepo implements BatchContractWorld {
 
     branchExists: async (branch) => this.branches.has(branch),
 
+    localBeadBranches: async () => new Set([...this.branches.keys()].filter((b) => b.startsWith('bead/'))),
+
     branchMergedTip: async (branch) => {
       const tip = this.branches.get(branch);
       if (tip === undefined) {

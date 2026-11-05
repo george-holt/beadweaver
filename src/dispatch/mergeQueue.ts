@@ -124,6 +124,8 @@ export interface QueueGit {
   worktreeExists(dir: string): Promise<boolean>;
   /** `branch` exists locally (bw-ftbk): cheap, local, no fetch. */
   branchExists(branch: string): Promise<boolean>;
+  /** Every local `bead/*` branch name in one spawn (bw-zfmf): lets a pass over many closed beads answer `branchExists` from a snapshot. Absent: callers fall back to `branchExists` per bead. */
+  localBeadBranches?(): Promise<ReadonlySet<string>>;
   /** `branch`'s own tip when it is reachable from `main`, else undefined (bw-ftbk): see mergeGit.ts's own doc comment. */
   branchMergedTip(branch: string): Promise<string | undefined>;
   removeWorktree(dir: string): Promise<void>;
@@ -545,11 +547,13 @@ export class MergeQueue {
    * caller must treat as "leave it alone", not "not merged yet" (a `merged_commit` that is NOT on
    * main is a sign something is wrong -- see bw-dcyz -- not a safe-to-ignore absence).
    */
-  async unlabeledCleanupFacts(issue: Issue): Promise<{ hasLeftover: boolean; commit?: string; worktreeDirty: boolean }> {
+  async unlabeledCleanupFacts(issue: Issue, branches?: ReadonlySet<string>): Promise<{ hasLeftover: boolean; commit?: string; worktreeDirty: boolean }> {
     const { git } = this.deps;
     const dir = text(issue.metadata?.git_worktree_path);
     const branch = text(issue.metadata?.git_branch) || `bead/${issue.id}`;
-    const hasLeftover = (dir !== '' && (await git.worktreeExists(dir))) || (await git.branchExists(branch));
+    // bw-zfmf: a snapshot of the local bead branches (one spawn per pass) answers a `bead/*` name; any other name asks git.
+    const branchHere = async (): Promise<boolean> => (branches !== undefined && branch.startsWith('bead/') ? branches.has(branch) : git.branchExists(branch));
+    const hasLeftover = (dir !== '' && (await git.worktreeExists(dir))) || (await branchHere());
     if (!hasLeftover) {
       return { hasLeftover: false, worktreeDirty: false };
     }
@@ -557,6 +561,11 @@ export class MergeQueue {
     const commit = recorded !== '' && (await git.isOnMain(recorded)) ? recorded : await git.branchMergedTip(branch);
     const worktreeDirty = dir !== '' && (await git.worktreeDirty(dir));
     return { hasLeftover, commit, worktreeDirty };
+  }
+
+  /** The pass-wide branch snapshot for `unlabeledCleanupFacts` (bw-zfmf); undefined when the git port cannot list them. */
+  async localBeadBranches(): Promise<ReadonlySet<string> | undefined> {
+    return this.deps.git.localBeadBranches?.();
   }
 
   /**

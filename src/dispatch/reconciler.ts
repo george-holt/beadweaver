@@ -59,7 +59,9 @@ export interface ReconcileQueue {
   /** bw-mjzh.5 (R9): records the reason a cleanup job ended terminal (`cleanup_terminal`); the label stays. */
   markCleanupTerminal?(id: string, reason: string): Promise<void>;
   /** bw-ftbk: facts for R3b (`markCleanupPendingRule`), a closed bead not yet `dispatch-cleanup-pending`. */
-  unlabeledCleanupFacts(issue: Issue): Promise<{ hasLeftover: boolean; commit?: string; worktreeDirty: boolean }>;
+  unlabeledCleanupFacts(issue: Issue, branches?: ReadonlySet<string>): Promise<{ hasLeftover: boolean; commit?: string; worktreeDirty: boolean }>;
+  /** bw-zfmf: every local bead branch in one git spawn, read once per pass and handed to each `unlabeledCleanupFacts`. */
+  localBeadBranches?(): Promise<ReadonlySet<string> | undefined>;
   /** bw-ftbk: applies R3b's `mark-cleanup-pending` proposal. */
   markUnlabeledCleanupPending(id: string): Promise<void>;
 }
@@ -523,17 +525,27 @@ export class Reconciler {
     if (!queue) {
       return out;
     }
-    for (const i of issues) {
+    const candidates = issues.filter((i) => {
       if (i.status !== 'closed' || (i.labels ?? []).includes(LABEL_CLEANUP_PENDING)) {
-        continue;
+        return false;
       }
       const meta = i.metadata ?? {};
-      const hasWorkspaceRecord = (typeof meta.git_worktree_path === 'string' && meta.git_worktree_path !== '') || (typeof meta.git_branch === 'string' && meta.git_branch !== '');
-      if (!hasWorkspaceRecord) {
-        continue;
-      }
+      return (typeof meta.git_worktree_path === 'string' && meta.git_worktree_path !== '') || (typeof meta.git_branch === 'string' && meta.git_branch !== '');
+    });
+    if (candidates.length === 0) {
+      return out;
+    }
+    // bw-zfmf: one spawn for the whole pass, not one `rev-parse` per closed bead; unreadable falls back to per-bead.
+    let branches: ReadonlySet<string> | undefined;
+    try {
+      // A single candidate (the act-time freshness re-check) is one `rev-parse`; listing would not save anything.
+      branches = candidates.length > 1 ? await queue.localBeadBranches?.() : undefined;
+    } catch (err) {
+      this.ports.log(`could not list local bead branches: ${(err as Error).message}`);
+    }
+    for (const i of candidates) {
       try {
-        out.set(i.id, await queue.unlabeledCleanupFacts(i));
+        out.set(i.id, await queue.unlabeledCleanupFacts(i, branches));
       } catch (err) {
         this.ports.log(`${i.id}: could not read unlabeled cleanup facts: ${(err as Error).message}`);
       }

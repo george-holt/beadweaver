@@ -1035,7 +1035,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         await queuePort().markCleanupTerminal(id, reason);
         source.requestRefresh();
       },
-      unlabeledCleanupFacts: (issue) => queuePort().unlabeledCleanupFacts(issue),
+      unlabeledCleanupFacts: (issue, branches) => queuePort().unlabeledCleanupFacts(issue, branches),
+      localBeadBranches: () => queuePort().localBeadBranches(),
       markUnlabeledCleanupPending: async (id) => {
         await queuePort().markUnlabeledCleanupPending(id);
         source.requestRefresh();

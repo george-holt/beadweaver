@@ -391,6 +391,23 @@ export const queueGitScenarios: ContractScenario[] = [
     },
   },
   {
+    title: 'localBeadBranches: exactly the existing bead branches, one read, agreeing with branchExists (bw-zfmf)',
+    run: async (w) => {
+      const a = w.makeBead('bw-sa', 'sa.txt');
+      const b = w.makeBead('bw-sb', 'sb.txt');
+      const all = await (w.git.localBeadBranches as () => Promise<ReadonlySet<string>>)();
+      assert.strictEqual(all.has(a.branch), true);
+      assert.strictEqual(all.has(b.branch), true);
+      assert.strictEqual(all.has('bead/never-existed'), false);
+      assert.strictEqual(all.has('main'), false);
+      await w.git.removeWorktree(b.dir);
+      await w.git.removeBranch(b.branch);
+      const after = await (w.git.localBeadBranches as () => Promise<ReadonlySet<string>>)();
+      assert.strictEqual(after.has(b.branch), false);
+      assert.strictEqual(after.has(a.branch), await w.git.branchExists(a.branch));
+    },
+  },
+  {
     title: 'branchMergedTip: undefined for a branch that does not exist, never made or removed (bw-qnwx)',
     run: async (w) => {
       assert.strictEqual(await w.git.branchMergedTip('bead/never-existed'), undefined);

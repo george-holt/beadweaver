@@ -453,6 +453,15 @@ export function gitQueueGit(
       return (await run(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`])).code === 0;
     },
 
+    // bw-zfmf: one for-each-ref answers branchExists for every bead at once (was one rev-parse per closed bead per pass).
+    async localBeadBranches() {
+      const r = await run(repo, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/bead/']);
+      if (r.code !== 0) {
+        throw new Error(`for-each-ref refs/heads/bead/ failed: ${r.stderr || r.stdout}`);
+      }
+      return new Set(r.stdout.split('\n').map((l) => l.trim()).filter(Boolean));
+    },
+
     /**
      * `branch`'s own tip when it is reachable from `main` (bw-ftbk), else undefined: `isOnMain`'s
      * counterpart for a bead that was closed WITHOUT the queue's own squash ever recording
