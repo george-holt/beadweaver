@@ -297,10 +297,17 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   every ranked one, in the order above (priority, then unblocks, age, id) until the seeding child
   (bw-kkqa.2) places it. The `priority` rank mode is unchanged. This reverses Q11's "no `epic_rank`
   metadata" (decision "Stack rank is the order", docs/decisions.md). The reorder UI for the stack rank is a separate bead (bw-kkqa.1).
-- The prototype's score is a hard-coded stand-in (`6 + 1.5·log2(1+unblocks) + min(age/7, 2)`)
-  without the in-flight-epic term. **Proposal:** implement v2's formula with
-  `ranking.weights`. In-flight epic means the epic has a child labelled `dispatch-running` or
-  `dispatch-needs-merge`. Age stays "days since created" (decision bw-1vx.4), shown as such.
+- **The score is WSJF (bw-1wr.13; decision "The WSJF score", docs/decisions.md)** *(not built: bw-1wr.14)*: v2's
+  cost-of-delay terms divided by job size,
+  `score = (w_v·value + w_f·flywheel + w_u·log2(1+unblocks) + w_e·inflight + w_a·age) / size`.
+  `value`, `flywheel` and `size` are the human's 1–5 judgments, own or inherited from the epic (conventions.md
+  "Judgment keys"); an unset value or flywheel is 3, flagged unjudged; an unset size is the measured default from the
+  epic's merged children. `inflight` is 5 when the bead's epic has a child labelled `dispatch-running` or
+  `dispatch-needs-merge`, else 0. `age` is days since created (decision bw-1vx.4) divided by 7, capped at 5. Weights
+  come from `beadweaver.ranking.weights`: a preset name or an object `{ value, flywheel, unblocks, inflight, age }`.
+  The presets are `value-first` 2/1/1/1/0.5 (default), `equal` 1/1/1/1/0.5 and `unblock-first` 1/1/2/1/0.5, so
+  in-flight (up to 5) always outweighs age (up to 2.5). The score only places unranked items and re-sorts on
+  request; the stack rank above is the order.
 - The built queue sorts by eff, then unblocks, then age, then id. Once the dispatch model exists,
   the queue should *be* the model's rank, so the two can never disagree.
 

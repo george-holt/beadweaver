@@ -868,6 +868,41 @@ may be absent for the top, the bottom or an empty list), so a move rewrites only
 after ranked ones by the older order (priority, unblocks, age, id). Priority and the score never write it except to
 seed an unranked item or on an explicit re-sort; a reorder writes `stack_rank` only, never bd priority.
 
+## Judgment keys (bw-1wr.13) *(not built: reader bw-kkqa.5, score bw-1wr.14, form bw-1wr.16)*
+
+The human's judgments behind the WSJF score (docs/design/dispatch-views.md §4.8; decision "The WSJF score",
+docs/decisions.md). Set on an **epic**, so its children inherit them, or on a **bead** to override its epic.
+Entered through /plan-epic and the Edit Bead form; no agent judges value (bw-ccep).
+
+| Key | Value | Meaning |
+| --- | --- | --- |
+| `rank_value` | integer 1–5 | End-user value |
+| `rank_flywheel` | integer 1–5 | How much it speeds up future work |
+| `rank_size` | integer 1–5 | Job size; 5 is the biggest (it divides the score) |
+| `judged_at` | ISO-8601 UTC | When the human last set any of the three |
+| `judged_children` | string | The judged bead's direct child ids, sorted and comma-joined, at `judged_at` |
+
+**Reading.** For each of the three judged keys, a bead's own value wins; else its epic's, marked *inherited*; else
+unset. A value that is not an integer from 1 to 5 (number or numeric string) counts as unset. An unset
+`rank_value` or `rank_flywheel` counts as 3 in the score and is flagged *unjudged*. An unset `rank_size` takes the
+**measured default** instead: the median API-rate cost (the Bill's list-price total, `dispatch_usage.total_cost_usd`)
+of the epic's merged children, or of every merged bead in the project when the epic has none, banded as:
+
+| Size | API-rate cost |
+| --- | --- |
+| 1 | under $1.50 |
+| 2 | $1.50 to under $3 |
+| 3 | $3 to under $6 |
+| 4 | $6 to under $12 |
+| 5 | $12 or more |
+
+With no cost history at all, size is 3. The cost is an input to the size only and is never shown as money (decision
+"Costs are shown in the unit the user is billed in").
+
+**Stale.** A judgment is stale when the judged bead's current direct children, sorted and comma-joined, differ from
+`judged_children`. A stale judgment keeps counting, flagged "stale since" the first change seen; re-judging rewrites
+`judged_at` and `judged_children`. A leaf bead's judgment has no children to change, so it never goes stale.
+
 ## Handoff metadata
 
 Written to the bead by the session's last step, for every outcome:
