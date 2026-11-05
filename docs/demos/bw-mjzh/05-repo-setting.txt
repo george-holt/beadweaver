@@ -1,0 +1,20 @@
+# A repo setting takes effect only after it lands
+# answers: A project cannot share its settings through the repo
+
+Bead 7 edits .beadweaver/settings.json to say landStrategy: merge. Bead 8 is waiting behind it.
+before bead 7 lands: landStrategy = squash (from default)
+bead 7 landed 5669c5a as a squash (the settings of its base applied)
+after bead 7 lands: landStrategy = merge (from repo)
+
+bead 8 landed 440fef7 as a merge commit (the repo setting now applies)
+
+$ (your clone) git log --oneline --graph -5 refs/beadweaver/main
+*   440fef7 Title of bw-demo8 (bw-demo8)
+|\  
+| * 21f234e work on eight.txt
+* | 5669c5a Title of bw-demo7 (bw-demo7)
+|/  
+*   cb46cb3 Title of bw-demo6 (bw-demo6)
+|\  
+| * 9b6ee3b work on six.txt
+Your checkout never held the file: the setting is read from what landed, not from any working tree.

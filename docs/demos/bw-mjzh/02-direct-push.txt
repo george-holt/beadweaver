@@ -1,0 +1,23 @@
+# A direct push to origin main, absorbed by the next land
+# answers: A small repo that pushes straight to main cannot use the tool
+
+A teammate pushes to origin main by hand, with no bead and no queue:
+$ (origin) git log --oneline -4 main
+2b836cb hotfix pushed straight to main
+303af0e Title of bw-demo1 (bw-demo1)
+191221f seed the files the scenes touch
+f0d37cf enable snapshot reads
+
+The queue reads origin on its slow clock (or when you press Sync with origin), absorbs the hotfix, and the next bead is verified on top of it:
+Catch-up (Sync with origin): fast-forwarded. What landed now includes the hotfix.
+queue: merged cf26e4b
+
+$ (origin) git log --oneline -5 main
+cf26e4b Title of bw-demo2 (bw-demo2)
+2b836cb hotfix pushed straight to main
+303af0e Title of bw-demo1 (bw-demo1)
+191221f seed the files the scenes touch
+f0d37cf enable snapshot reads
+
+origin main == what landed: yes
+the hotfix is in it: yes; so is the bead: yes

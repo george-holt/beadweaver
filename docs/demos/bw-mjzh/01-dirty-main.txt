@@ -1,0 +1,26 @@
+# Your main is dirty and a bead lands anyway
+# answers: A dirty main checkout can fail or stall a land
+
+You are working on main in your own clone, with an edit you have not committed:
+$ (your clone) git status --short
+ M shared.txt
+
+The bead below changes the same file. The merge queue lands it:
+queue: merged 303af0e (no warning)
+
+What landed lives in a ref nothing checks out; your checkout did not move and your edit is intact:
+$ (your clone) git log --oneline -3 refs/beadweaver/main
+303af0e Title of bw-demo1 (bw-demo1)
+191221f seed the files the scenes touch
+f0d37cf enable snapshot reads
+$ (your clone) git status --short
+ M shared.txt
+$ cat shared.txt   (your working tree)
+base
+my own uncommitted edit
+
+Origin carries the land too, so a teammate who pulls has it:
+$ (origin) git log --oneline -3 main
+303af0e Title of bw-demo1 (bw-demo1)
+191221f seed the files the scenes touch
+f0d37cf enable snapshot reads

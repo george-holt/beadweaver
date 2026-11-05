@@ -24,6 +24,7 @@ const { getScreens, resolveScreenEnv, formatScreenList } = require('./screen-hel
 const { appendRun } = require('../test-log.js');
 const { settle } = require('../quarantine.js');
 const { takeSlot } = require('../take-slot.js');
+const { takeScenario } = require('./capture-scenarios.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const TEMPLATE = path.join(os.tmpdir(), 'bw-extest-template');
@@ -148,7 +149,17 @@ function main() {
     return i < 0 ? undefined : argv.splice(i, 2)[1];
   };
   const label = take('--label');
-  const script = take('--script');
+  let script = take('--script');
+  // bw-mjzh.11: `npm run demo:capture -- main-authority` swaps in another capture script, its output folder and its builds.
+  const picked = takeScenario(argv);
+  if (picked.scenario) {
+    argv.splice(0, argv.length, ...picked.scenario.out && !argv.includes('--out') ? [...picked.argv, '--out', picked.scenario.out] : picked.argv);
+    script = picked.scenario.script;
+    for (const step of picked.scenario.prepare) {
+      const r = spawnSync(`npm run ${step}`, { stdio: 'inherit', shell: true, cwd: ROOT });
+      if (r.status !== 0) throw new Error(`npm run ${step} failed (${r.status}) preparing the ${picked.scenario.name} scenario`);
+    }
+  }
   let settings = take('--settings');
   const capture = argv.includes('--capture'); // the demo:capture settings (capture-settings.js), logging into this run's own directory
   if (capture) {

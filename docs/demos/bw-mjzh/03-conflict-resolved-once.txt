@@ -1,0 +1,25 @@
+# A conflict, resolved once by merging the ref in
+# answers: A bead branch must be rebased to catch up, so a resolved conflict can reopen
+
+Two beads changed the same line. Bead 4 landed first; bead 3 now conflicts with main:
+$ (your clone) git log --oneline -3 refs/beadweaver/main
+cde5bd5 Title of bw-demo4 (bw-demo4)
+cf26e4b Title of bw-demo2 (bw-demo2)
+2b836cb hotfix pushed straight to main
+
+queue: sent-back -- merging the ref conflicts in: conflict.txt
+the session is told to merge the ref into its branch, resolve once and continue (conflict.txt):
+$ (bead 3 worktree) git log --oneline --graph -4
+*   d78fe22 Merge refs/beadweaver/main into bead/bw-demo3
+|\  
+| * cde5bd5 Title of bw-demo4 (bw-demo4)
+* | 06ba0e3 work on conflict.txt
+|/  
+* cf26e4b Title of bw-demo2 (bw-demo2)
+
+The bead goes back to Ready to merge and the queue lands it: merged 723c08a
+
+Nothing rewrote the branch: its first commit is still the one it started with, and the reflog has no rebase.
+$ git merge-base --is-ancestor 06ba0e3 bead/bw-demo3   -> yes, still there
+$ git reflog bead/bw-demo3   -> 3 entries, any rebase: none
+landed conflict.txt: greeting: hello, from bead 3 and bead 4

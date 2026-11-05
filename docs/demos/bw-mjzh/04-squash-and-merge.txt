@@ -1,0 +1,19 @@
+# One bead lands as a squash, the next as a merge commit
+# answers: A project cannot choose merge commits over squashes
+
+landStrategy = squash (from local). Bead 5 lands:
+landStrategy = merge (from local). Bead 6 lands:
+
+$ (your clone) git log --oneline --graph -6 refs/beadweaver/main
+*   cb46cb3 Title of bw-demo6 (bw-demo6)
+|\  
+| * 9b6ee3b work on six.txt
+* | fb68557 Title of bw-demo5 (bw-demo5)
+|/  
+* 723c08a Title of bw-demo3 (bw-demo3)
+* cde5bd5 Title of bw-demo4 (bw-demo4)
+* cf26e4b Title of bw-demo2 (bw-demo2)
+
+bead 5 (squash): 1 parent -- one commit; its branch tip is on main: no
+bead 6 (merge):  2 parents -- a merge commit; its branch tip is on main: yes
+The setting flipped between two lands; no migration, and both are on the same ref.

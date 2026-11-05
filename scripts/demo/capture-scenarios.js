@@ -1,0 +1,29 @@
+'use strict';
+
+/*
+ * Named scenarios for `npm run demo:capture -- <name>` (bw-mjzh.11). Without a name, demo:capture runs the dispatch-cockpit
+ * capture (capture-cockpit.ts). A name picks another capture script and its output folder, and says what must be built first.
+ *
+ * `prepare` lists the npm scripts to run before the extest run: the main-authority scenes run the product's compiled code (out/,
+ * from compile:tests, which wipes out/ first), so compile:demo must follow it.
+ */
+
+const SCENARIOS = {
+  'main-authority': {
+    script: 'out/demo/capture-main-authority.js',
+    out: 'docs/demos/bw-mjzh',
+    prepare: ['compile:tests', 'compile:demo'],
+  },
+};
+
+/**
+ * Takes a scenario name out of `argv` (the arguments after the npm script's own flags) and returns it with the argv left over.
+ * `{ scenario: undefined, argv }` when none of the arguments names one; a name is the first argument that does.
+ */
+function takeScenario(argv) {
+  const i = argv.findIndex((a) => Object.prototype.hasOwnProperty.call(SCENARIOS, a));
+  if (i < 0) return { scenario: undefined, argv };
+  return { scenario: { name: argv[i], ...SCENARIOS[argv[i]] }, argv: [...argv.slice(0, i), ...argv.slice(i + 1)] };
+}
+
+module.exports = { SCENARIOS, takeScenario };
