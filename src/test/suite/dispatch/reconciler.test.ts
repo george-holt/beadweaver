@@ -775,6 +775,23 @@ suite('Reconciler', () => {
       assert.deepStrictEqual(qcalls.filter((c) => c.startsWith('mark')).sort(), ['mark-cleanup-pending bw-b', 'mark-cleanup-pending bw-w']);
     });
 
+    test('one pass hands every bead, and every apply() re-read, the same landed-ref memo (bw-ygrr)', async () => {
+      const passes: unknown[] = [];
+      const closed = (id: string): Issue => running({ id, status: 'closed', labels: [], metadata: { git_branch: `bead/${id}` } });
+      const { rec } = withQueue([closed('bw-a'), closed('bw-b'), closed('bw-c')], {
+        unlabeledCleanupFacts: async (_i, _branches, pass) => {
+          passes.push(pass);
+          return { hasLeftover: true, commit: 'sq2', worktreeDirty: false };
+        },
+        markUnlabeledCleanupPending: async (_id, pass) => {
+          passes.push(pass); // the queue re-derives the facts itself when it marks
+        },
+      });
+      await rec.check();
+      // each bead is read in the pass, again in apply(), and once more by the mark: 3 beads, 9 uses, one memo
+      assert.strictEqual(passes.length, 9);
+      assert.ok(passes[0] !== undefined && passes.every((p) => p === passes[0]), 'one memo across the pass, apply() re-reads included');    });
+
     test('a bead whose git facts cannot be read is logged and left alone; the pass goes on (bw-jztx.5)', async () => {
       const unlabeled = running({ id: 'bw-u', status: 'closed', labels: [], metadata: { git_worktree_path: 'C:/wt/bw-u' } });
       const { rec, qcalls, logs, calls } = withQueue([pending(), unlabeled, running({ id: 'bw-s', status: 'open', labels: ['dispatch-needs-merge'] })], {

@@ -39,7 +39,7 @@ import { prBody, prTitle, type PrHost } from './prLanding';
 import { neverRerunFallback } from './intervalChecks';
 import { MainBaselineGate, parkable } from './mainBaseline';
 import { describeIntegrationFailure, type IntegrationFailure, type MergeFixOutcome } from './retry';
-import type { CatchUp } from './landedRef';
+import type { CatchUp, LandedPass } from './landedRef';
 import type { QueueRerun } from '../settings/projectSettings';
 import { checkBead, CheckResult, CommandPaths, reviewCriteriaOf, verifiedTreeOf, VerifyResult, VerifyWorkspace } from './verify';
 import type { RunTag } from './verifyWorkspace';
@@ -117,7 +117,8 @@ export interface QueueGit {
   land(branch: string, message: string): Promise<LandResult>;
   /** The catch-up against origin (docs/design/main-authority.md 4.4, bw-mjzh.3): at activation, on the timer and from the Sync with origin verb. Absent on a port that has no integration ref. */
   catchUp?(): Promise<CatchUp>;
-  isOnMain(commit: string): Promise<boolean>;
+  /** `pass`: a reconcile pass's landed-ref memo (bw-ygrr), so N checks in one pass resolve the ref once. */
+  isOnMain(commit: string, pass?: LandedPass): Promise<boolean>;
   /** The checkout at `dir` has uncommitted or untracked changes (removeWorktree would discard them); false when `dir` is gone. */
   worktreeDirty(dir: string): Promise<boolean>;
   /** `dir` is a worktree git still knows about (bw-ftbk): cheap, local, no git-status read. */
@@ -127,7 +128,7 @@ export interface QueueGit {
   /** Every local `bead/*` branch name in one spawn (bw-zfmf): lets a pass over many closed beads answer `branchExists` from a snapshot. Absent: callers fall back to `branchExists` per bead. */
   localBeadBranches?(): Promise<ReadonlySet<string>>;
   /** `branch`'s own tip when it is reachable from `main`, else undefined (bw-ftbk): see mergeGit.ts's own doc comment. */
-  branchMergedTip(branch: string): Promise<string | undefined>;
+  branchMergedTip(branch: string, pass?: LandedPass): Promise<string | undefined>;
   removeWorktree(dir: string): Promise<void>;
   /**
    * Delete the branch on origin, then locally; absent branches are fine. Origin's copy is deleted only when
@@ -458,12 +459,12 @@ export class MergeQueue {
   }
 
   /** What the reconciler needs to decide a cleanup retry for a closed `dispatch-cleanup-pending` bead (bw-rzuv.4). */
-  async cleanupFacts(issue: Issue): Promise<{ mergedOnMain: boolean; worktreeDirty: boolean }> {
+  async cleanupFacts(issue: Issue, pass?: LandedPass): Promise<{ mergedOnMain: boolean; worktreeDirty: boolean }> {
     const { git } = this.deps;
     const commit = text(issue.metadata?.[META_MERGED_COMMIT]);
     const dir = text(issue.metadata?.git_worktree_path);
     return {
-      mergedOnMain: commit !== '' && (await git.isOnMain(commit)),
+      mergedOnMain: commit !== '' && (await git.isOnMain(commit, pass)),
       worktreeDirty: dir !== '' && (await git.worktreeDirty(dir)),
     };
   }
@@ -547,7 +548,7 @@ export class MergeQueue {
    * caller must treat as "leave it alone", not "not merged yet" (a `merged_commit` that is NOT on
    * main is a sign something is wrong -- see bw-dcyz -- not a safe-to-ignore absence).
    */
-  async unlabeledCleanupFacts(issue: Issue, branches?: ReadonlySet<string>): Promise<{ hasLeftover: boolean; commit?: string; worktreeDirty: boolean }> {
+  async unlabeledCleanupFacts(issue: Issue, branches?: ReadonlySet<string>, pass?: LandedPass): Promise<{ hasLeftover: boolean; commit?: string; worktreeDirty: boolean }> {
     const { git } = this.deps;
     const dir = text(issue.metadata?.git_worktree_path);
     const branch = text(issue.metadata?.git_branch) || `bead/${issue.id}`;
@@ -558,7 +559,7 @@ export class MergeQueue {
       return { hasLeftover: false, worktreeDirty: false };
     }
     const recorded = text(issue.metadata?.[META_MERGED_COMMIT]);
-    const commit = recorded !== '' && (await git.isOnMain(recorded)) ? recorded : await git.branchMergedTip(branch);
+    const commit = recorded !== '' && (await git.isOnMain(recorded, pass)) ? recorded : await git.branchMergedTip(branch, pass);
     const worktreeDirty = dir !== '' && (await git.worktreeDirty(dir));
     return { hasLeftover, commit, worktreeDirty };
   }
@@ -576,13 +577,13 @@ export class MergeQueue {
    * leftover to clean up; throws -- so the reconciler backs off and retries -- when it still has
    * one but is not (or no longer) safely markable.
    */
-  async markUnlabeledCleanupPending(id: string): Promise<void> {
+  async markUnlabeledCleanupPending(id: string, pass?: LandedPass): Promise<void> {
     const { backend } = this.deps;
     const issue = await backend.show(id);
     if (issue.status !== 'closed' || (issue.labels ?? []).includes(LABEL_CLEANUP_PENDING)) {
       return;
     }
-    const facts = await this.unlabeledCleanupFacts(issue);
+    const facts = await this.unlabeledCleanupFacts(issue, undefined, pass);
     if (!facts.hasLeftover) {
       return;
     }

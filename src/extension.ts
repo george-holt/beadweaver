@@ -1040,7 +1040,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         }
         return outcomes;
       },
-      cleanupFacts: (issue) => queuePort().cleanupFacts(issue),
+      cleanupFacts: (issue, pass) => queuePort().cleanupFacts(issue, pass),
       retryCleanup: async (id) => {
         await queuePort().retryCleanup(id);
         source.requestRefresh();
@@ -1049,10 +1049,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         await queuePort().markCleanupTerminal(id, reason);
         source.requestRefresh();
       },
-      unlabeledCleanupFacts: (issue, branches) => queuePort().unlabeledCleanupFacts(issue, branches),
+      unlabeledCleanupFacts: (issue, branches, pass) => queuePort().unlabeledCleanupFacts(issue, branches, pass),
       localBeadBranches: () => queuePort().localBeadBranches(),
-      markUnlabeledCleanupPending: async (id) => {
-        await queuePort().markUnlabeledCleanupPending(id);
+      markUnlabeledCleanupPending: async (id, pass) => {
+        await queuePort().markUnlabeledCleanupPending(id, pass);
         source.requestRefresh();
       },
     },
@@ -1576,11 +1576,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     },
     git: {
       land: (branch, message) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').land(branch, message),
-      isOnMain: (commit) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').isOnMain(commit),
+      isOnMain: (commit, pass) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').isOnMain(commit, pass),
       worktreeDirty: (dir) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').worktreeDirty(dir),
       worktreeExists: (dir) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').worktreeExists(dir),
       branchExists: (branch) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').branchExists(branch),
-      branchMergedTip: (branch) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').branchMergedTip(branch),
+      branchMergedTip: (branch, pass) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').branchMergedTip(branch, pass),
       removeWorktree: (dir) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').removeWorktree(dir),
       removeBranch: (branch) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').removeBranch(branch),
       originBranch: (branch) => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').originBranch(branch),

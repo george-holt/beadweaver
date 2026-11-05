@@ -380,8 +380,8 @@ export function gitQueueGit(
     /** The catch-up (design 4.4, bw-mjzh.3): the one place origin is read after bootstrap. */
     catchUp: () => catchUpLandedRef(runner, repo, mainRef),
 
-    async isOnMain(commit) {
-      const ref = await landedRef();
+    async isOnMain(commit, pass) {
+      const ref = pass ? await (pass.landed ??= landedRef()) : await landedRef();
       return (await runner(repo, ['merge-base', '--is-ancestor', commit, ref])).code === 0;
     },
 
@@ -470,12 +470,14 @@ export function gitQueueGit(
      * A squash-merged branch's tip is never an ancestor of main (see this file's own header comment),
      * so this never double-counts what `isOnMain(merged_commit)` already proves.
      */
-    async branchMergedTip(branch) {
+    async branchMergedTip(branch, pass) {
       const tip = await runner(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
       if (tip.code !== 0 || tip.stdout === '') {
         return undefined;
       }
-      const ref = await landedRef();
+      // bw-ygrr: within a pass the landed ref is resolved once (a land moves it only through this queue, not
+      // during a read-only reconcile pass; a stale answer is re-derived on the next pass).
+      const ref = pass ? await (pass.landed ??= landedRef()) : await landedRef();
       return (await runner(repo, ['merge-base', '--is-ancestor', tip.stdout, ref])).code === 0 ? tip.stdout : undefined;
     },
 

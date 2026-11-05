@@ -133,4 +133,55 @@ suite('QueueGit reads (bw-mjzh.1 R2: no fetch, no ls-remote)', function () {
     const stats = await q.branchStats('bead/bw-own');
     assert.strictEqual(stats?.commitCount, 1);
   });
+
+  test('bw-ygrr AC1: a pass checking N beads resolves the landed ref once, not N times, with unchanged results', async function () {
+    this.timeout(180000);
+    const repo = path.join(root, 'repo');
+    initRepo(repo);
+    commit(repo, 'root');
+    git(repo, 'branch', 'bead/bw-a');
+    git(repo, 'checkout', '-q', '-b', 'bead/bw-own');
+    const own = commit(repo, 'own');
+    git(repo, 'checkout', '-q', 'main');
+    const landed = git(repo, 'rev-parse', 'HEAD');
+    const branches = ['bead/bw-a', 'bead/bw-own', 'bead/bw-a', 'bead/bw-own'];
+    await bootstrapLandedRef(runGit, repo);
+
+    let resolutions = 0;
+    const counting: GitRunner = async (cwd, args) => {
+      if (args[0] === 'rev-parse' && args.some((a) => a.startsWith(landedRefName()))) {
+        resolutions++;
+      }
+      return runGit(cwd, args);
+    };
+    const q = gitQueueGit(repo, 'main', undefined, counting);
+
+    const unshared = [];
+    for (const b of branches) {
+      unshared.push(await q.branchMergedTip(b));
+    }
+    assert.strictEqual(resolutions, branches.length, 'without a pass, every check resolves the ref (the baseline)');
+
+    resolutions = 0;
+    const pass = {};
+    const shared = [];
+    for (const b of branches) {
+      shared.push(await q.branchMergedTip(b, pass));
+    }
+
+    assert.strictEqual(resolutions, 1, 'one resolution for the whole pass');
+    assert.deepStrictEqual(shared, unshared);
+    assert.deepStrictEqual(shared.slice(0, 2), [landed, undefined]);
+    assert.notStrictEqual(own, landed);
+
+    // isOnMain (a bead with a recorded merged_commit, and cleanupFacts) shares the same memo
+    resolutions = 0;
+    const onMainPass = {};
+    const onMain = [];
+    for (const c of [landed, own, landed, own]) {
+      onMain.push(await q.isOnMain(c, onMainPass));
+    }
+    assert.strictEqual(resolutions, 1, 'isOnMain: one resolution for the whole pass');
+    assert.deepStrictEqual(onMain, [true, false, true, false]);
+  });
 });

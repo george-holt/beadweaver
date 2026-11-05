@@ -10,6 +10,7 @@
 import { Issue } from '../backend/types';
 import { CleanupTerminalError, LABEL_CLEANUP_PENDING, LABEL_MERGING, LABEL_PARKED, LABEL_RETRYING, LABEL_RUNNING } from './conventions';
 import type { EventSink } from './events';
+import type { LandedPass } from './landedRef';
 import { QueueOutcome } from './mergeQueue';
 import { EnqueueRepair, enqueueRepairs, repairKey } from './enqueue';
 import { HumanRevertReturn, humanRevertReturns, Proposal, reconcileBead, RevertReturn, revertReturns, verifyOwed } from './reconcile';
@@ -54,16 +55,16 @@ export class InFlightGuard {
 export interface ReconcileQueue {
   busy(): boolean;
   process(issues: readonly Issue[]): Promise<QueueOutcome[]>;
-  cleanupFacts(issue: Issue): Promise<{ mergedOnMain: boolean; worktreeDirty: boolean }>;
+  cleanupFacts(issue: Issue, pass?: LandedPass): Promise<{ mergedOnMain: boolean; worktreeDirty: boolean }>;
   retryCleanup(id: string): Promise<void>;
   /** bw-mjzh.5 (R9): records the reason a cleanup job ended terminal (`cleanup_terminal`); the label stays. */
   markCleanupTerminal?(id: string, reason: string): Promise<void>;
   /** bw-ftbk: facts for R3b (`markCleanupPendingRule`), a closed bead not yet `dispatch-cleanup-pending`. */
-  unlabeledCleanupFacts(issue: Issue, branches?: ReadonlySet<string>): Promise<{ hasLeftover: boolean; commit?: string; worktreeDirty: boolean }>;
+  unlabeledCleanupFacts(issue: Issue, branches?: ReadonlySet<string>, pass?: LandedPass): Promise<{ hasLeftover: boolean; commit?: string; worktreeDirty: boolean }>;
   /** bw-zfmf: every local bead branch in one git spawn, read once per pass and handed to each `unlabeledCleanupFacts`. */
   localBeadBranches?(): Promise<ReadonlySet<string> | undefined>;
   /** bw-ftbk: applies R3b's `mark-cleanup-pending` proposal. */
-  markUnlabeledCleanupPending(id: string): Promise<void>;
+  markUnlabeledCleanupPending(id: string, pass?: LandedPass): Promise<void>;
 }
 
 export interface ReconcilerPorts {
@@ -179,6 +180,8 @@ export class Reconciler {
   /** The merge-queue run in flight, beside the pass (bw-yjdk.2). */
   private queueRun: Promise<void> | undefined;
   private afterQueue = false;
+  /** The landed-ref memo of the pass in progress (bw-ygrr); replaced at the start of every `check()`. */
+  private landedPass: LandedPass = {};
   private passed = false;
   private scheduled = false;
   private pollHandle: unknown;
@@ -281,6 +284,7 @@ export class Reconciler {
     const now = this.ports.now();
     const live = this.ports.live(issues);
     const status = this.ports.sessionStatus?.(issues);
+    this.landedPass = {}; // bw-ygrr: one landed-ref resolution for this pass, its per-bead re-reads in apply() included
     const cleanup = await this.cleanupFactsFor(issues);
     const unlabeledCleanup = await this.unlabeledCleanupFactsFor(issues);
     const mainSha = await this.mainShaIfNeeded(issues);
@@ -500,7 +504,7 @@ export class Reconciler {
     for (const i of issues) {
       if (i.status === 'closed' && (i.labels ?? []).includes(LABEL_CLEANUP_PENDING)) {
         try {
-          out.set(i.id, await queue.cleanupFacts(i));
+          out.set(i.id, await queue.cleanupFacts(i, this.landedPass));
         } catch (err) {
           this.ports.log(`${i.id}: could not read cleanup facts: ${(err as Error).message}`);
         }
@@ -525,6 +529,7 @@ export class Reconciler {
     if (!queue) {
       return out;
     }
+    const landedPass = this.landedPass;
     const candidates = issues.filter((i) => {
       if (i.status !== 'closed' || (i.labels ?? []).includes(LABEL_CLEANUP_PENDING)) {
         return false;
@@ -545,7 +550,7 @@ export class Reconciler {
     }
     for (const i of candidates) {
       try {
-        out.set(i.id, await queue.unlabeledCleanupFacts(i, branches));
+        out.set(i.id, await queue.unlabeledCleanupFacts(i, branches, landedPass));
       } catch (err) {
         this.ports.log(`${i.id}: could not read unlabeled cleanup facts: ${(err as Error).message}`);
       }
@@ -664,7 +669,7 @@ export class Reconciler {
           await withTimeout(queue.retryCleanup(id), timeoutMs, `${id}: retry-cleanup did not finish within ${Math.round(timeoutMs / 1000)}s`);
         }
       } else if (proposal.kind === 'mark-cleanup-pending') {
-        await this.ports.queue?.markUnlabeledCleanupPending(id);
+        await this.ports.queue?.markUnlabeledCleanupPending(id, this.landedPass);
       } else if (proposal.kind === 'un-park') {
         await this.ports.unpark?.(id);
       } else if (again.relabel) {

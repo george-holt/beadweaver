@@ -22,6 +22,14 @@ export interface GitResult {
 /** Runs git in `cwd` with no shell and resolves with the exit code; rejects only when git cannot be spawned. */
 export type GitRunner = (cwd: string, args: string[]) => Promise<GitResult>;
 
+/**
+ * One reconcile pass's memo of the landed ref (bw-ygrr): the first read stores its promise here and every later
+ * read in the same pass awaits it, so checking N beads resolves `refs/beadweaver/main` once, not N times.
+ */
+export interface LandedPass {
+  landed?: Promise<string>;
+}
+
 /** `refs/beadweaver/main` for `mainRef` `main` (`master` where the repo uses it). */
 export function landedRefName(mainRef = 'main'): string {
   return `refs/beadweaver/${mainRef}`;
