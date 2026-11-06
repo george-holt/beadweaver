@@ -1,0 +1,39 @@
+/**
+ * The Merge gate's decision shape (bw-uvke.7), with no I/O and no settings reading, so `verify.ts` (which a webview
+ * bundle also reaches) can write a decision without pulling the node-only settings readers in. `mergeGate.ts` decides.
+ */
+
+import type { GateSource, ResolvedEntry } from './policy';
+
+/** The bead metadata key a gate outcome is written to. */
+export const META_GATE_DECISION = 'gate_decision';
+
+export interface MergeGateDecision {
+  /** True: queue for merge with no human. False: hold at Ready to merge. */
+  queue: boolean;
+  /** What the gate is set to for this bead (`human-after` reads as `human-before` until G9). */
+  mode: 'human-before' | 'automatic' | 'sampled';
+  /** The settings layer the deciding rule came from. */
+  layer: GateSource;
+  /** The deciding rule in words, e.g. `human automatic when {"type":["bug"]}`. */
+  rule: string;
+}
+
+/** What is written to `gate_decision`. */
+export interface GateDecisionRecord {
+  gate: 'merge';
+  mode: MergeGateDecision['mode'];
+  layer: GateSource;
+  rule: string;
+}
+
+export function ruleOf(e: ResolvedEntry): string {
+  const what = e.check ? `${e.type}:${e.check}` : e.type;
+  const mode = e.mode === 'sampled' ? `sampled 1 in ${e.sample}` : e.mode;
+  return `${what} ${mode}${e.when ? ` when ${JSON.stringify(e.when)}` : ''}`;
+}
+
+/** The record `gate_decision` carries for `d`. */
+export function decisionRecord(d: MergeGateDecision): GateDecisionRecord {
+  return { gate: 'merge', mode: d.mode, layer: d.layer, rule: d.rule };
+}

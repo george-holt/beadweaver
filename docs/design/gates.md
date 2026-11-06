@@ -324,6 +324,26 @@ for each bead. Beads are matched by the **declared** footprint, since no measure
 
 A held bead is refused by Start with the reason, and shows in Needs You as *Waiting on you · Launch approval*.
 
+## The Merge gate
+
+*(Built by bw-uvke.7.)* Where verify passes, `verifyBead` (`src/dispatch/verify.ts`) asks the gate reader it is given
+(`mergeGateReader`, `src/gates/mergeGate.ts`; the extension passes it through `SessionEndChain`'s `mergeGate` dep) for
+`effectiveGates(source, bead, measured diff).policy.merge`, matching areas by the **measured** diff (`ws.changedFiles()`).
+The decision reads the gate's `human` entries; `check` entries are the validations table's `bead.merge-gate` runs and
+stay verify's own.
+
+- **human-before** (the default): the bead lands at Ready to merge (`dispatch-needs-merge`), exactly as before.
+- **automatic**: the bead lands `dispatch-merging`, queued for the merge queue with no human verb. The `verify`
+  record still says it passed (`label: dispatch-needs-merge`). A bead with `[review]` criteria is never queued this way,
+  since Merge is what approves them: it is held, and the rule says why.
+- **sampled** (1 in N): `stablePick(id, N)` (the same FNV-1a pick as the Launch gate) holds the picked beads at Ready to
+  merge and queues the rest.
+- **human-after** is G9 (bw-uvke.9): until built it holds like human-before.
+
+Each outcome writes `gate_decision {gate: "merge", mode, layer, rule}` on the bead, and a `Merge gate` step event
+(outcome `queued` or `held`), so why a bead merged without a human is traceable. Only a verify that runs through the
+extension's session end or Verify now consults the gate; the `bw` CLI's verify passes no reader and holds everything.
+
 ### Points for the reviewer (of "Today", above)
 
 Places where the sources disagree or where the page makes a judgement call; check these first.

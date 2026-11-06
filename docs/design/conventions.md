@@ -1764,27 +1764,15 @@ the directory was likewise in `permission_denials`, and the in-directory write s
 
 ## Merge mode
 
-*Refinement of v2* ([decision](../decisions/archive/product.md#beadweaver-v2-technical-design-is-the-governing-spec-2026-10-03-bw-wurv)).
-Designed as a setting, per project with a per-bead override; **the setting is not built**:
-nothing in `package.json` or `src/` declares or reads a merge mode (searched `mergeMode|merge_mode|merge.mode`
-over `package.json`, `src`, `scripts`, `.claude`, `pack`: no match). Today every dispatched session behaves as `human`, because
-the launch denies `git push`, `git merge` and `bd close` unconditionally
-([permissions.ts](../../src/dispatch/permissions.ts) `DENIED`). When built, it is declared in the repo
-(placement rule 1), not in global settings. Values:
+Replaced by the Merge gate (bw-uvke.7): whether a verified bead waits at Ready to merge, is queued with no human, or is
+held 1 in N is now the `merge` gate's policy, not a merge-mode setting. See [The Merge gate](gates.md#the-merge-gate).
+What stays here: a dispatched session itself never merges, closes or pushes, whatever the gate says. The launch denies
+`git push`, `git merge` and `bd close` unconditionally ([permissions.ts](../../src/dispatch/permissions.ts) `DENIED`), and
+the dispatcher detects the merge on `main` and closes the bead only if it was `dispatch-needs-merge` (verify passed), see
+[Lifecycle](#lifecycle) (user, 2026-10-03: auto-closing is acceptable behind that condition). The queue-only profile
+(`BW_QUEUE_ONLY`, default on; `merge-gate.js` denies a `main` push, `bd-merge.js` and a `bd close` of a bead with branch
+work, [CLAUDE.md](../../CLAUDE.md) "Enforcement") sends every bead through Submit and the merge queue.
 
-- **`human`** (default). The session stops at `dispatch-needs-merge`: no merge, close, push, or
-  edits to other beads. Enforced by [launch-scoped permission
-  rules](#permissions-bw-napf) on the dispatched session, not only by the prompt in `bw-dispatch.md`. The human merges; the dispatcher detects the merge on `main` and closes
-  the bead only if it was `dispatch-needs-merge` (verify passed) — see
-  [Lifecycle](#lifecycle). This answers v2's open question "is auto-closing acceptable?":
-  yes, behind that condition (user, 2026-10-03).
-- **`auto`** (designed, not built). The bead would be merged and closed without the human, but only after the same
-  [verify](#verify) passes — enforced by a project-local hook, since the kit's close guard only
-  checks that the branch is merged. No session merges or closes today, `/bead` included: the
-  queue-only profile (`BW_QUEUE_ONLY`, default on; `merge-gate.js` denies a `main` push, `bd-merge.js` and
-  a `bd close` of a bead with branch work, [CLAUDE.md](../../CLAUDE.md) "Enforcement") sends every
-  bead through Submit and the merge queue. Later, v2's narrow automated refinery (green, no
-  test changes) decides per bead.
 The former `ask` mode and its `/merge-bead` command are removed (bw-rdcs.10): the human's half of the handoff is
 now two verbs in the cockpit ([Merge verbs](#merge-verbs-bw-rdcs10)), which put the bead on the merge queue instead of
 having an attended agent type `bd-merge.js`/`bd close`/`git push`. The dispatched session's contract is unchanged.

@@ -9,6 +9,7 @@ import { Issue, IssueBackend } from '../backend/types';
 import {
   isAnswerReason,
   isDispatchLabel,
+  LABEL_MERGING,
   LABEL_NEEDS_MERGE,
   LABEL_RUNNING,
   LABEL_WAITING,
@@ -23,6 +24,8 @@ import {
   waitingReasonOf,
   WaitingReason,
 } from './conventions';
+import { decisionRecord, META_GATE_DECISION, type MergeGateDecision } from '../gates/mergeDecision';
+import type { MergeGateReader } from '../gates/mergeGate';
 import { boundReason, type EventSink } from './events';
 import { touchesPaths } from './shadowRuns';
 import { checkStealthLeaks } from './stealthLeaks';
@@ -136,6 +139,12 @@ export interface VerifyOptions {
    * becomes `failure_reason` and the bead waits on the human (`conflict`) as before.
    */
   onConflict?(issue: Issue): Promise<{ sent: boolean; reason: string }>;
+  /**
+   * `verifyBead` only (bw-uvke.7): the Merge gate's decision for a bead whose verify passed. `queue: true` lands it
+   * `dispatch-merging` (queued, no human verb) instead of `dispatch-needs-merge`; a bead with [review] criteria is never
+   * queued. Either way `gate_decision` is written. Absent: every verified bead waits at Ready to merge, as before.
+   */
+  mergeGate?: MergeGateReader;
 }
 
 export interface CommandRun {
@@ -247,6 +256,9 @@ export interface VerifyResult {
   /** The conflict went back to the bead's session (`VerifyOptions.onConflict`, bw-xncg.4): the bead is `dispatch-running`,
    * not `label`, which only says what verify would have written. */
   sentBack?: true;
+  /** The Merge gate queued the bead for merge with no human (bw-uvke.7): it is `dispatch-merging`, not `label`, which
+   * only says what verify recorded. Absent when the bead waits at Ready to merge. */
+  queued?: true;
 }
 
 /** The `logPath` a verify run recorded, if any (bw-fgum): parses the `verify` metadata JSON value (raw string or
@@ -921,7 +933,20 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
       sendBackError = err;
     }
   }
-  const label = sentBack ? LABEL_RUNNING : result.label;
+  // The Merge gate (bw-uvke.7): a passed verify lands at Ready to merge or, when the policy says so, queued with no human.
+  let gate: MergeGateDecision | undefined;
+  let queued = false;
+  if (result.passed && result.label === LABEL_NEEDS_MERGE && opts.mergeGate) {
+    const files = await ws.changedFiles().then((fs) => fs.map((f) => f.path), () => [] as string[]);
+    gate = opts.mergeGate(issue, files);
+    // Merge is what approves [review] criteria, so a bead that has any is never queued without a human.
+    queued = gate.queue && (result.awaiting_review ?? []).length === 0;
+    const rule = queued || !gate.queue ? gate.rule : `${gate.rule}; held: [review] criteria need a human`;
+    await opts.events?.record(id, { kind: 'step', step: 'Merge gate', edge: 'started' });
+    await backend.setMetadata(id, META_GATE_DECISION, JSON.stringify({ ...decisionRecord(gate), rule }));
+    await opts.events?.record(id, { kind: 'step', step: 'Merge gate', edge: 'ended', outcome: queued ? 'queued' : 'held', detail: `${gate.layer}: ${rule}` });
+  }
+  const label = sentBack ? LABEL_RUNNING : queued ? LABEL_MERGING : result.label;
   const waitingReason = label === LABEL_WAITING ? result.waitingReason : undefined;
   // One write that adds the result and removes every other dispatch-* label: never outside a held state, and
   // never two labels on a read in between (bw-yyag). The labels are read again here, not taken from the
@@ -951,5 +976,5 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
   if (sendBackError !== undefined) {
     throw sendBackError;
   }
-  return result;
+  return queued ? { ...result, queued: true } : result;
 }
