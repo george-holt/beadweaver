@@ -243,6 +243,13 @@ layers is taken from the most specific (local, repo, global); a bead is in an ar
 changed paths) falls under one of the area's paths, and `when.areas` matches on that. *(G3 has not landed an
 area resolver; this is the minimal shape the reader needs, to be replaced or confirmed by G3.)*
 
+`bw gates show <gate> [--bead <id>]` prints one gate's effective mode alone on a line, and
+`node scripts/gates/show.js <gate> [--bead <id>]` (bw-uvke.13) wraps it for the kit (path to the bundle: `BW_BIN`,
+default `dist/bw.js`). **`/plan-epic` runs `show.js plan`**: `human-before` shows the plan and asks once (today);
+`human-after` creates without asking and labels the epic `plan-review` for a human to read afterwards (the Review
+surface that lists it is *not built*); `automatic` creates without asking; `sampled` or an unreadable gate is
+treated as `human-before`.
+
 `bw settings show` prints each gate entry (`gates.merge  human sampled 1 in 5  (repo)`), each repo lock and
 each area with the layer it came from, and a line for anything ignored.
 

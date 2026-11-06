@@ -232,6 +232,19 @@ suite('bw cli', () => {
       assert.match(result.stdout, /^areas\.kit\s+\["kit\/"\]\s+\(global\)$/m);
     });
 
+    test('gates show prints one gate\'s effective mode, and rejects an unknown gate (bw-uvke.13)', async () => {
+      const gates = (): EffectiveGates => ({
+        policy: resolveGatePolicy({ repo: { plan: { entries: [{ type: 'human', mode: 'human-after' }] } } }),
+        areas: {},
+        beadAreas: [],
+        warnings: [],
+      });
+      const deps = { ...depsFor(new FakeRepo(), new MemoryBackend([])), gates };
+      assert.deepStrictEqual(await runCli(['gates', 'show', 'plan'], deps), { exitCode: 0, stdout: 'human-after\n' });
+      assert.strictEqual((await runCli(['gates', 'show', 'merge'], deps)).stdout, 'human-before\n');
+      assert.strictEqual((await runCli(['gates', 'show', 'nope'], deps)).exitCode, 2);
+    });
+
     test('settings without show, or with no settings port, prints usage and exits 2', async () => {
       const deps = depsFor(new FakeRepo(), new MemoryBackend([]));
       assert.strictEqual((await runCli(['settings'], { ...deps, settings: () => resolveSettings({}) })).exitCode, 2);

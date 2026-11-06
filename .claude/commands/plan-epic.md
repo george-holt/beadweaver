@@ -1,11 +1,35 @@
 ---
 description: Plan one epic — its footprint and conflict set, its children and their ordering — checking duplicates and cross-epic shape before anything is created
 argument-hint: [short description of the epic]
-allowed-tools: Bash(bd create:*), Bash(bd update:*), Bash(bd show:*), Bash(bd list:*), Bash(bd dep add:*), Bash(bd dep list:*), Bash(bd children:*), Bash(bd find-duplicates:*), Bash(bd search:*), Bash(bd types:*), Read, Grep, Glob
+allowed-tools: Bash(node scripts/gates/show.js:*), Bash(bd create:*), Bash(bd update:*), Bash(bd show:*), Bash(bd list:*), Bash(bd dep add:*), Bash(bd dep list:*), Bash(bd children:*), Bash(bd find-duplicates:*), Bash(bd search:*), Bash(bd types:*), Read, Grep, Glob
 ---
 
-Plan one epic. **Nothing is created until the whole plan has been shown and
-confirmed** — this command gathers, checks and proposes, then asks once.
+Plan one epic. What happens between proposing and creating depends on the
+**Plan gate**, read first (below): by default **nothing is created until the whole
+plan has been shown and confirmed** — this command gathers, checks and proposes,
+then asks once.
+
+## The Plan gate
+
+Run, and read the one word it prints:
+
+```bash
+node scripts/gates/show.js plan
+```
+
+It asks the built `bw` for the effective Plan gate (`docs/design/gates.md`; needs
+`npm run compile`). Each mode changes only Step 7:
+
+- **human-before** (the default, today's behaviour): show the plan, **ask once**, create only on a yes.
+- **human-after**: show the plan, then **create without asking**, and file the plan for a human to read
+  afterwards: label the epic `plan-review` (`bd update <epic-id> --add-label plan-review`) and say in the
+  report that it awaits review. A Review surface that lists these is *not built*; until it is, the label
+  is the entry.
+- **automatic**: show the plan and **create without asking**; no review entry.
+- **sampled**, any other output, or a non-zero exit: treat as **human-before** and say so — an unreadable
+  gate never loosens itself.
+
+Everything else in this command (duplicate check, judgments, footprints, the demo bead) applies in every mode.
 
 Execution is **trunk-based**: bead worktrees branch from the integration
 branch (`master`, else `main`) and merge back to it one at a time. There are
@@ -247,9 +271,9 @@ Show in one block: the epic's value, flywheel and size (each a number 1-5 or
 "unjudged"); the footprint, conflict set and untracked paths; every
 child with footprint, acceptance criteria and time estimate (with its basis); every proposed `blocks` edge
 with its correctness justification; the demo bead or the recorded exemption;
-duplicate-check results. Ask once.
+duplicate-check results. In **human-before**, ask once; in **human-after** and **automatic**, go on to create.
 
-Only then create — epic, then children, then edges:
+Only then (after the yes in human-before; straight away otherwise) create — epic, then children, then edges:
 
 ```bash
 bd create --type epic --title "<name>" --description "<...>" --metadata '{"rank_value":<1-5>,"rank_flywheel":<1-5>,"rank_size":<1-5>,"judged_at":"<ISO-8601 UTC now>"}'

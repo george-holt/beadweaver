@@ -19,6 +19,7 @@ import { gitBatchGit, gitQueueGit } from '../dispatch/mergeGit';
 import { MergeQueue, QueueGit } from '../dispatch/mergeQueue';
 import { verifyBead, VerifyWorkspace } from '../dispatch/verify';
 import { gitVerifyWorkspace, RunTag } from '../dispatch/verifyWorkspace';
+import { GATE_NAMES, type GateName } from '../gates/policy';
 import { effectiveGates, EffectiveGates, formatGatesShow } from '../gates/readPolicy';
 import { beadweaverHome,migrateProjectSettings, projectName } from '../settings/projectSettings';
 import { formatSettingsShow, readSettings, SettingsReport } from '../settings/settingsLayers';
@@ -33,7 +34,7 @@ export interface CliDeps {
   /** `bw settings show`: the three layers resolved, with where each field came from (bw-mjzh.9). */
   settings?: () => SettingsReport;
   /** `bw settings show`'s gates and areas, each with the layer it came from (bw-uvke.4). */
-  gates?: () => EffectiveGates;
+  gates?: (bead?: Issue) => EffectiveGates;
 }
 
 export interface CliResult {
@@ -75,6 +76,19 @@ async function cmdEligible(deps: CliDeps): Promise<CliResult> {
   return printed(checkEligibility(ready).eligible);
 }
 
+/** `bw gates show <gate> [--bead <id>]`: the effective mode of one gate, alone on a line (bw-uvke.13; scripts/gates/show.js reads it). */
+async function cmdGatesShow(args: readonly string[], deps: CliDeps): Promise<CliResult> {
+  const text = 'usage: bw gates show <plan|launch|merge|afterMerge> [--bead <id>]';
+  const [sub, gate, ...flags] = args;
+  if (sub !== 'show' || !deps.gates || !(GATE_NAMES as readonly string[]).includes(gate)) { return usage(text); }
+  const at = flags.indexOf('--bead');
+  if (at !== -1 && !flags[at + 1]) { return usage(text); }
+  const bead = at === -1 ? undefined : await deps.backend.show(flags[at + 1]);
+  const eff = deps.gates(bead);
+  const lines = [eff.policy[gate as GateName].mode, ...eff.warnings.map((w) => `warning: ${w}`)];
+  return { exitCode: 0, stdout: `${lines.join('\n')}\n` };
+}
+
 /** The argv-parsing and dispatch shared by `main` and the unit suite (bw-smgt.2 AC1): same verbs, same output shape. */
 export async function runCli(argv: readonly string[], deps: CliDeps): Promise<CliResult> {
   const [verb, ...rest] = argv;
@@ -87,8 +101,10 @@ export async function runCli(argv: readonly string[], deps: CliDeps): Promise<Cl
       return cmdEligible(deps);
     case 'settings':
       return rest[0] === 'show' && deps.settings ? { exitCode: 0, stdout: formatSettingsShow(deps.settings()) + (deps.gates ? formatGatesShow(deps.gates()) : '') } : usage('usage: bw settings show');
+    case 'gates':
+      return cmdGatesShow(rest, deps);
     default:
-      return usage('usage: bw verify <id> | bw land [--batch] | bw eligible --json | bw settings show');
+      return usage('usage: bw verify <id> | bw land [--batch] | bw eligible --json | bw settings show | bw gates show <gate> [--bead <id>]');
   }
 }
 
@@ -108,7 +124,7 @@ function realDeps(repo: string): CliDeps {
     git: gitQueueGit(repo, 'main', undefined, undefined, strategy),
     batchGit: gitBatchGit(repo, 'main', undefined, strategy),
     settings: () => readSettings({ home, name, repoRoot: repo }),
-    gates: () => effectiveGates({ home, name, repoRoot: repo }),
+    gates: (bead) => effectiveGates({ home, name, repoRoot: repo }, bead),
   };
 }
 
