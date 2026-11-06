@@ -1,5 +1,6 @@
 import type { GateEntryView, GateView, Lifecycle, LifecycleStage } from '../gates/lifecycleModel';
-import type { GateMode, ValidationType } from '../gates/policy';
+import type { GateMode, GateSource, ResolvedEntry, ResolvedGate, ValidationType } from '../gates/policy';
+import type { ScopeChoice } from '../gates/scope';
 import { esc, TOKEN_STYLE } from './html';
 
 /**
@@ -22,7 +23,9 @@ const svg = (inner: string): string => `<svg viewBox="0 0 16 16" width="14" heig
 const PERSON = '<circle cx="8" cy="5" r="3"/><path d="M2 14.5c0-3.2 2.7-5.2 6-5.2s6 2 6 5.2z"/>';
 const PERSON_OUTLINE = (dash: string): string => `<g fill="none" stroke="currentColor" stroke-width="1.5"${dash}><circle cx="8" cy="5" r="2.6"/><path d="M2.75 14.5c0-2.8 2.4-4.5 5.25-4.5s5.25 1.7 5.25 4.5z"/></g>`;
 const RING = '<circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2"/><circle cx="8" cy="8" r="2"/>';
-const SPARKLE = '<path d="M8 1l1.6 4.4L14 7l-4.4 1.6L8 13l-1.6-4.4L2 7l4.4-1.6z"/><path d="M13 11l.6 1.4L15 13l-1.4.6L13 15l-.6-1.4L11 13l1.4-.6z"/>';
+const LOCK = '<path d="M4 7V5a4 4 0 018 0v2h1v8H3V7zm2 0h4V5a2 2 0 00-4 0z"/>';
+const DOWN = '<path d="M8 13L2 6h4V1h4v5h4z"/>';
+const SPARKLE ='<path d="M8 1l1.6 4.4L14 7l-4.4 1.6L8 13l-1.6-4.4L2 7l4.4-1.6z"/><path d="M13 11l.6 1.4L15 13l-1.4.6L13 15l-.6-1.4L11 13l1.4-.6z"/>';
 
 interface Badge {
   icon: string;
@@ -73,6 +76,16 @@ const STYLE = `
   .mode.check { border-style: dashed; }
   .mode.ai { border-style: dotted; border-width: 2px; }
   .mode .icon { margin-right: 5px; display: inline-block; vertical-align: -2px; }
+  h4 { font-size: 0.95em; font-weight: var(--fw-semibold); margin: 10px 0 2px; }
+  .policy { border-top: 1px solid var(--vscode-panel-border); margin-top: 8px; }
+  .chip { display: inline-block; padding: 0 7px; margin-left: 4px; border-radius: var(--r-chip); border: 1px solid var(--vscode-descriptionForeground); white-space: nowrap; }
+  .chip.layer { border-style: dotted; }
+  .chip.lock { border-width: 2px; font-weight: var(--fw-semibold); color: var(--vscode-foreground); }
+  .chip.loosened { border-style: dashed; border-width: 2px; color: var(--vscode-foreground); }
+  .chip .icon, .lock-note .icon { margin-right: 4px; display: inline-block; vertical-align: -2px; }
+  .lock-note .word { font-weight: var(--fw-semibold); }
+  .scope { margin: 14px 0 0; }
+  .scope select { font: inherit; color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background); border: 1px solid var(--vscode-dropdown-border); padding: 2px 6px; }
   body.vscode-high-contrast .flow, body.vscode-high-contrast .gate, body.vscode-high-contrast .mode, body.vscode-high-contrast .entry, body.vscode-high-contrast .stage::before,
   body.vscode-high-contrast-light .flow, body.vscode-high-contrast-light .gate, body.vscode-high-contrast-light .mode, body.vscode-high-contrast-light .entry, body.vscode-high-contrast-light .stage::before { border-color: var(--vscode-contrastBorder, var(--vscode-panel-border)); }
 `;
@@ -94,15 +107,52 @@ function entryRow(e: GateEntryView): string {
   return `<li class="entry">${entryBadgeHtml(e.type, e.mode)}<span class="step">${e.validation ? `<code>${esc(e.label)}</code>` : esc(e.label)}</span><span class="what muted">${esc(e.detail)}</span>${cmds}</li>`;
 }
 
+/** The layer names a reader knows: the repo layer is the team's. */
+export function layerLabel(layer: GateSource): string {
+  return layer === 'repo' ? 'team' : layer === 'default' ? 'built-in default' : layer;
+}
+
+/** A mode as a short phrase, never the raw setting name. */
+export function modePhrase(mode: GateMode, sample?: number): string {
+  switch (mode) {
+    case 'human-before': return 'approval before';
+    case 'human-after': return 'review after';
+    case 'sampled': return `sampled review, 1 in ${sample ?? '?'}`;
+    default: return 'automatic';
+  }
+}
+
+const TYPE_NAMES: Readonly<Record<ValidationType, string>> = { check: 'Check', human: 'Person', 'ai-review': 'AI review', 'decision-review': 'Decision review' };
+
+function policyRow(e: ResolvedEntry): string {
+  const name = e.check ? `<code>${esc(e.check)}</code>` : esc(TYPE_NAMES[e.type]);
+  const chips = [
+    `<span class="chip layer" data-layer="${esc(e.layer)}">from ${esc(layerLabel(e.layer))}</span>`,
+    e.locked ? `<span class="chip lock"><span class="icon" aria-hidden="true">${svg(LOCK)}</span><span class="word">Locked</span></span>` : '',
+    e.loosened && e.loosenedFrom
+      ? `<span class="chip loosened"><span class="icon" aria-hidden="true">${svg(DOWN)}</span><span class="word">Loosened</span> from ${esc(layerLabel(e.loosenedFrom.layer))}’s ${esc(modePhrase(e.loosenedFrom.mode))}</span>`
+      : '',
+  ].filter((c) => c !== '');
+  return `<li class="entry policy-entry">${entryBadgeHtml(e.type, e.mode)}<span class="step">${name}</span><span class="what muted">${esc(modePhrase(e.mode, e.sample))} ${chips.join(' ')}</span></li>`;
+}
+
+/** The effective policy of one gate for the chosen scope: each entry with where it came from, and any lock or ignored layer. */
+function policyBlock(p: ResolvedGate): string {
+  const lock = p.lock ? `<p class="gate-note lock-note"><span class="icon" aria-hidden="true">${svg(LOCK)}</span><span class="word">Locked</span> by the team: no layer can go below ${esc(modePhrase(p.lock))}.</p>` : '';
+  const ignored = p.ignored.map((i) => `<p class="gate-note muted ignored">The ${esc(layerLabel(i.layer))} value is ignored: ${esc(i.reason)}.</p>`).join('');
+  return `<div class="policy" data-policy="${esc(p.gate)}"><h4>Effective policy</h4>${lock}<ul class="entries">${p.entries.map(policyRow).join('')}</ul>${ignored}</div>`;
+}
+
 function gateCard(g: GateView, stage: string): string {
   const entries = g.entries.filter((e) => e.stage === stage);
+  const policy = g.policy && g.stage === stage ? policyBlock(g.policy) : '';
   const note = !entries.some((e) => e.validation) ? EMPTY_NOTES[`${g.id}:${stage}`] : undefined;
-  if (entries.length === 0 && !note) {
+  if (entries.length === 0 && !note && !policy) {
     return '';
   }
   return `<section class="gate" data-gate="${esc(g.id)}" aria-label="${esc(g.label)} gate">
 <h3>${esc(g.label)} gate</h3>
-${entries.length > 0 ? `<ul class="entries">${entries.map(entryRow).join('')}</ul>` : ''}${note ? `<p class="gate-note muted">${esc(note)}</p>` : ''}
+${entries.length > 0 ? `<ul class="entries">${entries.map(entryRow).join('')}</ul>` : ''}${note ? `<p class="gate-note muted">${esc(note)}</p>` : ''}${policy}
 </section>`;
 }
 
@@ -127,18 +177,47 @@ ${cards.join('\n')}
 </li>`;
 }
 
+export interface GatesPageOptions {
+  cspSource?: string;
+  /** The scope picker's choices; omitted, the page has no picker (and no script). */
+  scopes?: readonly ScopeChoice[];
+  /** The chosen scope's value. */
+  scope?: string;
+  /** Allows the picker's one script (it only reports the choice back to the extension). */
+  nonce?: string;
+}
+
+const GROUP_LABEL = { project: '', area: 'Areas', bead: 'Beads' } as const;
+
+function picker(scopes: readonly ScopeChoice[], scope: string | undefined): string {
+  const option = (c: ScopeChoice): string => `<option value="${esc(c.value)}"${c.value === scope ? ' selected' : ''}>${esc(c.label)}</option>`;
+  const body = (['project', 'area', 'bead'] as const)
+    .map((g) => {
+      const own = scopes.filter((c) => c.group === g);
+      return own.length === 0 ? '' : g === 'project' ? own.map(option).join('') : `<optgroup label="${GROUP_LABEL[g]}">${own.map(option).join('')}</optgroup>`;
+    })
+    .join('');
+  return `<p class="scope"><label for="scope">Show the policy for </label><select id="scope">${body}</select></p>`;
+}
+
 /** The Gates page for `lifecycle`. */
-export function renderGatesPage(lifecycle: Lifecycle, opts: { cspSource?: string } = {}): string {
+export function renderGatesPage(lifecycle: Lifecycle, opts: GatesPageOptions = {}): string {
+  const withPicker = opts.scopes !== undefined && opts.scopes.length > 0 && opts.nonce !== undefined;
   const content = `<header><h1>Gates</h1>
-<p class="muted">Where a bead's work is checked on its way to <code>main</code>, as Beadweaver works today. This is the path of a bead that ships code. You can look here but not change anything yet.</p></header>
+<p class="muted">Where a bead's work is checked on its way to <code>main</code>, as Beadweaver works today. This is the path of a bead that ships code. You can look here but not change anything yet.</p>
+${withPicker ? picker(opts.scopes!, opts.scope) : ''}</header>
 <ol class="flow">${lifecycle.stages.map((s) => stageSection(s, lifecycle)).join('\n')}</ol>`;
+  const script = withPicker
+    ? `<script nonce="${esc(opts.nonce!)}">const vscode = acquireVsCodeApi(); document.getElementById('scope').addEventListener('change', (e) => vscode.postMessage({ scope: e.target.value }));</script>`
+    : '';
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';${opts.cspSource ? ` img-src ${opts.cspSource};` : ''}">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';${withPicker ? ` script-src 'nonce-${esc(opts.nonce!)}';` : ''}${opts.cspSource ? ` img-src ${opts.cspSource};` : ''}">
 <title>Beadweaver Gates</title>
 <style>${STYLE}</style></head>
 <body>
 ${content}
+${script}
 </body></html>`;
 }
 

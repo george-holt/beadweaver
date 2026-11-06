@@ -89,9 +89,10 @@ const hasReviewCriteria = (bead?: Issue): boolean =>
 
 /**
  * The effective gate policy for `bead` (omitted: the policy with no bead facts) whose changes touch `files` (omitted: no areas).
+ * `asAreas` (omitted: derived from `files`) states the areas outright, for the Gates page's "this area" view.
  * Never throws: a layer that cannot be read is a warning and no layer.
  */
-export function effectiveGates(source: ReadSettingsInput, bead?: Issue, files: readonly string[] = []): EffectiveGates {
+export function effectiveGates(source: ReadSettingsInput, bead?: Issue, files: readonly string[] = [], asAreas?: readonly string[]): EffectiveGates {
   const raw = readRawLayers(source);
   const warnings = [...raw.warnings];
   const layers: GateLayers = {};
@@ -105,7 +106,7 @@ export function effectiveGates(source: ReadSettingsInput, bead?: Issue, files: r
   const override = beadGateOverride(bead, warnings);
   if (override) { layers.bead = override; }
 
-  const beadAreas = Object.entries(areas).filter(([, a]) => files.some((f) => inArea(f, a.paths))).map(([n]) => n);
+  const beadAreas = asAreas ? [...asAreas] : Object.entries(areas).filter(([, a]) => files.some((f) => inArea(f, a.paths))).map(([n]) => n);
   const facts: BeadFacts = {
     ...(bead ? { type: bead.issueType, labels: bead.labels ?? [], hasReview: hasReviewCriteria(bead) } : {}),
     areas: beadAreas,

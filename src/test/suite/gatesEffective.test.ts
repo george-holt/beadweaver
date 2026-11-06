@@ -1,0 +1,119 @@
+import * as assert from 'assert';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import type { Issue } from '../../backend/types';
+import { buildLifecycle } from '../../gates/lifecycleModel';
+import { effectiveForScope, scopeChoices } from '../../gates/scope';
+import { projectSettingsPath } from '../../settings/projectSettings';
+import { renderGatesPage } from '../../views/gatesHtml';
+
+/** bw-uvke.5: the Gates page shows the effective policy: layer per value, team locks, loosened values, and a scope picker. */
+const bead = (over: Partial<Issue> = {}): Issue => ({ id: 'bw-t', title: 't', status: 'open', priority: 2, issueType: 'task', dependencies: [], ...over });
+
+suite('gates: effective', () => {
+  let root: string;
+  let home: string;
+  let repo: string;
+  let landed: string | undefined;
+  const write = (file: string, value: unknown): void => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(value));
+  };
+  const source = () => ({ home, name: 'proj', repoRoot: repo, showRepo: () => landed });
+  const page = (scope = 'project', beads: Issue[] = []): string => {
+    const eff = effectiveForScope(source(), scope, beads);
+    return renderGatesPage(buildLifecycle(undefined, eff), {});
+  };
+  /** The `policy` block of one gate, as HTML. */
+  const policyOf = (html: string, gate: string): string => {
+    const from = html.indexOf(`data-policy="${gate}"`);
+    assert.ok(from >= 0, `${gate} shows its effective policy`);
+    return html.slice(from, html.indexOf('</section>', from));
+  };
+
+  setup(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-gates-eff-'));
+    home = path.join(root, 'home');
+    repo = path.join(root, 'repo');
+    fs.mkdirSync(home);
+    fs.mkdirSync(repo);
+    // Three layers: global stricter launch, the team's plan and locked merge (with an extra rule for kit-hooks), a local plan that goes below the team's.
+    write(path.join(home, 'settings.json'), { gates: { launch: { entries: [{ type: 'check', mode: 'human-before' }] } } });
+    landed = JSON.stringify({
+      areas: { 'kit-hooks': ['kit/hooks/'] },
+      gates: {
+        plan: { entries: [{ type: 'human', mode: 'human-before' }] },
+        merge: {
+          lock: { minimum: 'human-before' },
+          entries: [
+            { type: 'human', mode: 'human-before' },
+            { type: 'ai-review', mode: 'human-before', when: { areas: ['kit-hooks'] } },
+          ],
+        },
+      },
+    });
+    write(projectSettingsPath(home, 'proj'), { gates: { plan: { entries: [{ type: 'human', mode: 'human-after' }] } } });
+  });
+  teardown(() => {
+    fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+
+  test('with three layers each value shows the layer it came from', () => {
+    const html = page();
+    assert.ok(policyOf(html, 'launch').includes('data-layer="global"') && policyOf(html, 'launch').includes('from global'));
+    assert.ok(policyOf(html, 'merge').includes('data-layer="repo"') && policyOf(html, 'merge').includes('from team'));
+    assert.ok(policyOf(html, 'plan').includes('data-layer="local"') && policyOf(html, 'plan').includes('from local'));
+    assert.ok(policyOf(html, 'afterMerge').includes('from built-in default'));
+  });
+
+  test('a team-locked value shows a lock word and icon', () => {
+    const merge = policyOf(page(), 'merge');
+    assert.ok(/<span class="chip lock"><span class="icon" aria-hidden="true"><svg [^>]*>.*?<\/svg><\/span><span class="word">Locked<\/span>/.test(merge), 'the entry carries the lock icon and word');
+    assert.ok(merge.includes('Locked</span> by the team'), 'the gate says it is locked by the team');
+    assert.ok(!policyOf(page(), 'launch').includes('class="chip lock"'), 'an unlocked gate shows no lock');
+  });
+
+  test('a loosened local value shows "loosened" naming the team value', () => {
+    const plan = policyOf(page(), 'plan');
+    assert.ok(/<span class="word">Loosened<\/span> from team’s approval before/.test(plan), plan);
+    assert.ok(!policyOf(page(), 'launch').includes('Loosened'));
+  });
+
+  test('choosing area kit-hooks shows that area\'s rules, and the project view does not', () => {
+    assert.ok(!policyOf(page('project'), 'merge').includes('AI review'));
+    const merge = policyOf(page('area:kit-hooks'), 'merge');
+    assert.ok(merge.includes('AI review'), merge);
+  });
+
+  test('choosing a bead applies its labels and the areas its footprint falls in', () => {
+    write(projectSettingsPath(home, 'proj'), {
+      gates: { launch: { entries: [{ type: 'check', mode: 'automatic', when: { labels: ['trivial'] } }] } },
+    });
+    const b = bead({ labels: ['trivial'], description: 'Footprint: kit/hooks/x.js\n' });
+    assert.ok(policyOf(page('bead:bw-t', [b]), 'launch').includes('from local'));
+    assert.ok(policyOf(page('project', [b]), 'launch').includes('from global'));
+    assert.ok(policyOf(page('bead:bw-t', [b]), 'merge').includes('AI review'), 'the footprint is in kit-hooks');
+  });
+
+  test('the picker lists the project, the areas and the open beads; an unknown scope falls back to the project', () => {
+    const open = bead({ id: 'bw-a', title: 'open one' });
+    const closed = bead({ id: 'bw-b', title: 'done', status: 'closed' });
+    const choices = scopeChoices(source(), [open, closed]);
+    assert.deepStrictEqual(choices.map((c) => c.value), ['project', 'area:kit-hooks', 'bead:bw-a']);
+    const html = renderGatesPage(buildLifecycle(), { scopes: choices, scope: 'area:kit-hooks', nonce: 'n0nce' });
+    assert.ok(/<select id="scope">/.test(html) && /<option value="area:kit-hooks" selected>/.test(html));
+    assert.ok(html.includes("script-src 'nonce-n0nce'") && html.includes('<script nonce="n0nce">'));
+    assert.deepStrictEqual(effectiveForScope(source(), 'area:nope', []).policy.merge.entries.map((e) => e.type), ['human']);
+  });
+
+  test('values are escaped and the page has no edit control besides the picker', () => {
+    const html = renderGatesPage(buildLifecycle(undefined, effectiveForScope(source(), 'project', [])), {
+      scopes: [{ value: 'project', label: '<i>x</i>', group: 'project' }],
+      nonce: 'n',
+    });
+    assert.ok(!html.includes('<i>x</i>') && html.includes('&lt;i&gt;x&lt;/i&gt;'));
+    assert.ok(!/<(input|button|textarea|form)\b/i.test(html));
+    assert.strictEqual((html.match(/<select\b/g) ?? []).length, 1);
+  });
+});

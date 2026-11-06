@@ -14,6 +14,13 @@ const SCENARIOS = {
     out: 'docs/demos/bw-mjzh',
     prepare: ['compile:tests', 'compile:demo'],
   },
+  // bw-uvke.5: the Gates page's effective policy, from three seeded layers in a scratch BEADWEAVER_HOME.
+  gates: {
+    script: 'out/demo/capture-bw-uvke-5.js',
+    out: 'docs/demos/bw-uvke.5',
+    prepare: ['compile:demo'],
+    scratchHome: true,
+  },
 };
 
 /**

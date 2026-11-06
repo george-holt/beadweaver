@@ -155,8 +155,24 @@ other if the built-in check counts differ from the table's numbered items.
 - **One path.** Epics (no branch; closing needs your confirm), beads with no branch work (close directly), manual
   `/bead` sessions (no Launch; Submit instead of the handoff) and Stealth / `mergePath: pr` differ; only the
   settings-driven parts of the Merge gate vary on this page.
+- **Effective policy and its provenance** *(bw-uvke.5)*. The Plan, Launch, Merge and Landed gate cards each end with an
+  *Effective policy* block drawn from `effectiveGates`, not from fixed modes: every entry says who checks, the mode in
+  words (approval before, review after, sampled 1 in N, automatic) and a chip for the layer it came from (*global*,
+  *team* for the repo layer, *local*, *bead*, or *built-in default*). A value the team has locked carries a **Locked**
+  chip with a padlock, and the gate says no layer can go below the floor. A local or bead value looser than the value
+  beneath it carries a **Loosened** chip with a down arrow, naming that value ("Loosened from team’s approval
+  before"). A layer ignored for breaking a lock or a missing human record is listed with its reason. Words and icons
+  carry all of it, never colour alone.
+- **Scope picker.** A select at the top chooses what the policy is for: *the whole project* (no bead facts), one *area*
+  (that area alone, so its `when.areas` rules apply) or one *bead* (its type, labels, `[review]` criteria,
+  `gate_override`, and the areas its footprint falls in). `src/gates/scope.ts` (`scopeChoices`, `effectiveForScope`) is
+  the pure part; an unknown area or bead falls back to the whole project. The page is still read-only: its only
+  script posts the chosen scope back to the extension, which draws the page again (nonce-only `script-src`). The page
+  has a script only when the picker is drawn (`renderGatesPage` with `scopes`).
+- Capture for it: `npm run demo:capture -- gates` (scenario in `scripts/demo/capture-scenarios.js`) seeds three layers in
+  a scratch `BEADWEAVER_HOME` and writes `docs/demos/bw-uvke.5/01-project-view.png` and `02-area-view.png`.
 - Code: `src/gates/lifecycleModel.ts` (pure), `src/views/gatesHtml.ts`, `src/views/gatesPanel.ts`. Settings
-  come from the project file through `validationsOf`, `mergePath` and `onPostMergeFailure`. No control, no script.
+  come from the project file through `validationsOf`, `mergePath` and `onPostMergeFailure`; the policy block's from the gate layers (`effectiveGates`). No edit control (bw-uvke.6 adds editing).
 - Capture: `npm run demo:capture-gates` writes `docs/demos/bw-uvke.1/01-gates-page.png` (zoomed out so the whole
   page is in one image).
 

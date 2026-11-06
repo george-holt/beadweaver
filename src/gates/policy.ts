@@ -79,6 +79,8 @@ export interface ResolvedEntry extends GateEntry {
   locked: boolean;
   /** A layer more specific than repo made this entry looser than the value beneath it. */
   loosened: boolean;
+  /** When `loosened`: the stricter value beneath this one (its mode and the layer it came from). */
+  loosenedFrom?: { mode: GateMode; layer: GateSource };
 }
 
 export interface IgnoredValue {
@@ -207,14 +209,18 @@ function resolveGate(gate: GateName, layers: GateLayers, facts: BeadFacts): Reso
       ignored.push({ layer, reason: 'loosens the gate without a human by/at record' });
       continue;
     }
-    const beneath = current.entries;
+    const beneath = winners;
     const beyondRepo = layer === 'local' || layer === 'bead';
-    winners = dedupe(usable).map((e) => ({
-      ...e,
-      layer,
-      locked: lock !== undefined,
-      loosened: beyondRepo && beneath.some((b) => keyOf(b) === keyOf(e) && strictness(b.mode) < strictness(e.mode)),
-    }));
+    winners = dedupe(usable).map((e) => {
+      const below = beyondRepo ? beneath.find((b) => keyOf(b) === keyOf(e) && strictness(b.mode) < strictness(e.mode)) : undefined;
+      return {
+        ...e,
+        layer,
+        locked: lock !== undefined,
+        loosened: below !== undefined,
+        ...(below ? { loosenedFrom: { mode: below.mode, layer: below.layer } } : {}),
+      };
+    });
     current = { layer, entries: winners };
   }
 

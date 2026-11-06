@@ -25,6 +25,7 @@ const { appendRun } = require('../test-log.js');
 const { settle } = require('../quarantine.js');
 const { takeSlot } = require('../take-slot.js');
 const { takeScenario } = require('./capture-scenarios.js');
+const { tempWorkspace } = require('../temp-workspace.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const TEMPLATE = path.join(os.tmpdir(), 'bw-extest-template');
@@ -155,6 +156,8 @@ function main() {
   if (picked.scenario) {
     argv.splice(0, argv.length, ...picked.scenario.out && !argv.includes('--out') ? [...picked.argv, '--out', picked.scenario.out] : picked.argv);
     script = picked.scenario.script;
+    // bw-uvke.5: a scenario that seeds settings gets a scratch BEADWEAVER_HOME, never the real ~/.beadweaver (removed at exit).
+    if (picked.scenario.scratchHome) process.env.BEADWEAVER_HOME = tempWorkspace('bw-gates-demo-');
     for (const step of picked.scenario.prepare) {
       const r = spawnSync(`npm run ${step}`, { stdio: 'inherit', shell: true, cwd: ROOT });
       if (r.status !== 0) throw new Error(`npm run ${step} failed (${r.status}) preparing the ${picked.scenario.name} scenario`);

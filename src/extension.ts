@@ -2183,6 +2183,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           const s = folder ? readProjectSettings(beadweaverHome(), projectName(folder)) : defaultProjectSettings();
           return { validations: validationsOf(s), mergePath: s.mergePath, onPostMergeFailure: s.onPostMergeFailure };
         },
+        policySource: () => ({ home: beadweaverHome(), name: folder ? projectName(folder) : '', ...(folder ? { repoRoot: folder } : {}) }),
+        beads: () => requireRealBackend().list(),
       });
     }),
     vscode.commands.registerCommand('beadweaver.enableSnapshotReads', async () => {

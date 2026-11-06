@@ -11,7 +11,8 @@
 
 import { EVENT_MERGED, EVENT_MERGE_GATE, type Validation } from '../dispatch/validations';
 import type { MergePath, PostMergeFailure } from '../settings/projectSettings';
-import type { GateMode, ValidationType } from './policy';
+import type { GateMode, GateName, ResolvedGate, ValidationType } from './policy';
+import type { EffectiveGates } from './readPolicy';
 
 /** The slice of the project's settings the page draws from. */
 export interface LifecycleSettings {
@@ -72,6 +73,8 @@ export interface GateView {
   /** The stage this gate is drawn on. */
   stage: string;
   entries: GateEntryView[];
+  /** The effective policy for the chosen scope (bw-uvke.5): each entry with its layer, lock and loosened state. Absent for `close`, which has no policy. */
+  policy?: ResolvedGate;
 }
 
 /** A fixed check from gates.md "Today" that no setting changes: drawn on its stage, not part of a configurable gate. */
@@ -144,8 +147,11 @@ const isEvent = (v: Validation, on: string): boolean => v.trigger === 'event' &&
 
 const checkEntry = (stage: string, v: Validation, detail: string): GateEntryView => ({ stage, type: 'check', mode: 'automatic', label: v.name, detail, validation: true, commands: [...v.commands] });
 
-/** The page's model for `settings`: no settings gives today's defaults (empty validations table, queue merge path). */
-export function buildLifecycle(settings: LifecycleSettings = DEFAULT_LIFECYCLE_SETTINGS): Lifecycle {
+/**
+ * The page's model for `settings`: no settings gives today's defaults (empty validations table, queue merge path).
+ * `effective` (the policy for the chosen scope, `effectiveGates`) puts each gate's resolved entries on it.
+ */
+export function buildLifecycle(settings: LifecycleSettings = DEFAULT_LIFECYCLE_SETTINGS, effective?: EffectiveGates): Lifecycle {
   const mergeChecks = settings.validations.filter((v) => isEvent(v, EVENT_MERGE_GATE));
   const afterChecks = settings.validations.filter((v) => isEvent(v, EVENT_MERGED));
 
@@ -202,7 +208,7 @@ export function buildLifecycle(settings: LifecycleSettings = DEFAULT_LIFECYCLE_S
       return { ...s, summary: own.map((c) => c.summary).join(' '), checkpoints: own.map((c) => c.id), builtIn: BUILT_IN_CHECKS.filter((c) => c.stage === s.id).map((c) => ({ ...c })) };
     }),
     checkpoints,
-    gates,
+    gates: effective ? gates.map((g) => (g.id in effective.policy ? { ...g, policy: effective.policy[g.id as GateName] } : g)) : gates,
   };
 }
 
