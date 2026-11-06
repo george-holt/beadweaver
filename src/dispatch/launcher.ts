@@ -38,6 +38,7 @@ import {
   waitReasonPool,
 } from './conventions';
 import type { ConfigFinding } from './configConflicts';
+import type { LaunchHold } from '../gates/launchGate';
 import { checkEligibility, fullPool, PoolAvailability, poolOccupancy } from './eligibility';
 import { effectiveBlockers } from './epicSling';
 import { enqueueChanges, notEnqueueable } from './enqueue';
@@ -180,6 +181,8 @@ export class Launcher {
     private readonly configCheck: () => Promise<ConfigFinding[]> = async () => [],
     /** The slash command a session runs (bw-dfsv.3): `bw-dispatch`, or the plugin's own in Stealth, where nothing is installed into the repo. */
     private readonly dispatchCommand: () => string = () => DISPATCH_COMMAND,
+    /** The Launch gate (bw-uvke.12): why a bead is held until a human approves its launch; undefined when no gate is read (nothing is held). */
+    private readonly launchHold: () => ((issue: Issue) => LaunchHold | undefined) | undefined = () => undefined,
   ) {}
 
   /** The claim's `billing_mode` entry, or nothing when the mode is not known. */
@@ -388,7 +391,7 @@ export class Launcher {
         refused.push({ id, reason: 'not-ready', message: why });
         continue;
       }
-      const { ineligible } = checkEligibility([issue!]);
+      const { ineligible } = checkEligibility([issue!], undefined, this.launchHold());
       if (ineligible.length > 0) {
         refused.push({ id, reason: 'ineligible', message: `${id} is not eligible: ${ineligible[0].reasons.map((r) => r.message).join('; ')}` });
         continue;
@@ -496,7 +499,7 @@ export class Launcher {
       // Its own or inherited from its parent chain (bw-ukrn), as bd ready judges it.
       const waiting = all.find((b) => b.id === id);
       if (waiting && waiting.status === 'open' && !(waiting.labels ?? []).some(isDispatchLabel) && effectiveBlockers(waiting, all).length > 0) {
-        const { ineligible } = checkEligibility([waiting]);
+        const { ineligible } = checkEligibility([waiting], undefined, this.launchHold());
         if (ineligible.length > 0) {
           return refuse('ineligible', `${id} is not eligible: ${ineligible[0].reasons.map((r) => r.message).join('; ')}`);
         }
@@ -504,7 +507,7 @@ export class Launcher {
       }
       return refuse('not-ready', `${id} is not ready (not open, blocked, or unknown)`);
     }
-    const { ineligible } = checkEligibility([target], this.poolAvailability(held));
+    const { ineligible } = checkEligibility([target], this.poolAvailability(held), this.launchHold());
     if (ineligible.length > 0) {
       const reasons = ineligible[0].reasons;
       const hard = reasons.filter((r) => r.rule !== 'pool');

@@ -569,6 +569,16 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         });
       }
     }),
+    // Approve launch (bw-uvke.12): on a Needs You row for a bead held at the Launch gate; writes gate_approval and reads it back.
+    reg('approveLaunchBead', async (arg?: BeadArg) => {
+      const id = idOf(arg);
+      if (id) {
+        await run('Launch not approved:', id, async () => {
+          const r = await actions.approveLaunch(id);
+          return r.approved ? { ok: true } : { ok: false, message: r.message };
+        });
+      }
+    }),
     reg('mergeBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'merge', 'Merge which bead?');
       if (!id) {

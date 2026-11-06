@@ -58,6 +58,7 @@ import { planMove, Slot } from './model/epicReorder';
 import { stackRankOf } from './model/stackRank';
 import { SeedItem, ageTie, seedWrites, seededOrder, sortWrites } from './model/stackRankSeed';
 import { policyDisclosure } from './permissions';
+import { gateApprovalOf, META_GATE_APPROVAL } from '../gates/launchGate';
 
 export interface ActionsLauncher {
   /** `onProgress` (bw-xuhh): the launcher's own phase text, relayed as-is to the cockpit's pending-sling UI. */
@@ -126,6 +127,11 @@ export interface ActionsUi {
    */
   confirmDispatchPolicy?(message: string): Promise<boolean>;
 }
+
+/** Approve launch's outcome (bw-uvke.12). */
+export type ApproveLaunchResult =
+  | { approved: true; by: string; at: string }
+  | { approved: false; reason: 'closed' | 'already-approved'; message: string };
 
 /** Resolve Label Conflict…'s outcome: `already-resolved` means the re-read found at most one `dispatch-*` label, so nothing was written or asked. */
 export type ResolveLabelConflictResult = { resolved: true } | { resolved: false; reason: 'already-resolved' | 'cancelled'; message: string };
@@ -539,6 +545,30 @@ export class DispatchActions {
     await this.enqueue(id, before, from, opts);
     await this.stamp(id, opts.review ? 'merge-review' : 'merge', prompted);
     return { queued: true };
+  }
+
+  /**
+   * Approve launch (bw-uvke.12): a human lets a bead held at the Launch gate start. Writes `gate_approval {gate: "launch",
+   * by, at}` and reads it back; throws on a mismatch. It does not start the bead: eligibility now passes, so Start (or the
+   * wait queue) does. Refused for a closed bead or one already approved.
+   */
+  async approveLaunch(id: string): Promise<ApproveLaunchResult> {
+    const { backend } = this.deps;
+    const before = await backend.show(id);
+    if (before.status === 'closed') {
+      return { approved: false, reason: 'closed', message: `${id} is closed, so there is no launch to approve` };
+    }
+    if (gateApprovalOf(before, 'launch')) {
+      return { approved: false, reason: 'already-approved', message: `${id}'s launch is already approved` };
+    }
+    const by = this.deps.reviewer?.() ?? os.userInfo().username;
+    await backend.setMetadata(id, META_GATE_APPROVAL, JSON.stringify({ gate: 'launch', by, at: new Date().toISOString() }));
+    const stored = gateApprovalOf(await backend.show(id), 'launch');
+    if (!stored || stored.by !== by) {
+      throw new BackendError('bad-output', `${id} has no ${META_GATE_APPROVAL} for launch when read back after Approve launch`);
+    }
+    this.deps.refresh();
+    return { approved: true, by: stored.by, at: stored.at };
   }
 
   /** The failed checks of `id`'s verify record that Merge with override may name (bw-eptd.4); [] unless it waits on `checks-failed`. */

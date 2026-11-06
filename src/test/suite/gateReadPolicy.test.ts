@@ -47,14 +47,14 @@ suite('gate policy: read', () => {
       gates: { plan: { entries: [{ type: 'human', mode: 'human-after' }] }, launch: { entries: [{ type: 'check', mode: 'human-before' }] } },
     });
     land({
-      gates: { launch: { entries: [{ type: 'check', mode: 'human-after' }] }, merge: { entries: [{ type: 'human', mode: 'sampled', sample: 5 }] } },
+      gates: { launch: { entries: [{ type: 'check', mode: 'automatic' }] }, merge: { entries: [{ type: 'human', mode: 'sampled', sample: 5 }] } },
     });
     write(projectSettingsPath(home, 'repo'), { gates: { merge: { entries: [{ type: 'human', mode: 'human-after' }] } } });
     const override = JSON.stringify({ afterMerge: { entries: [{ type: 'check', mode: 'human-before' }] } });
 
     const e = read(bead({ metadata: { gate_override: override } }));
     assert.deepStrictEqual([e.policy.plan.mode, e.policy.plan.entries[0].layer], ['human-after', 'global']);
-    assert.deepStrictEqual([e.policy.launch.mode, e.policy.launch.entries[0].layer], ['human-after', 'repo'], 'repo over global');
+    assert.deepStrictEqual([e.policy.launch.mode, e.policy.launch.entries[0].layer], ['automatic', 'repo'], 'repo over global');
     assert.deepStrictEqual([e.policy.merge.mode, e.policy.merge.entries[0].layer], ['human-after', 'local'], 'local over repo');
     assert.deepStrictEqual([e.policy.afterMerge.mode, e.policy.afterMerge.entries[0].layer], ['human-before', 'bead']);
     assert.deepStrictEqual(read().policy.afterMerge.entries.map((x) => x.layer), ['default'], 'without the bead the override is absent');

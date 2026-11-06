@@ -319,6 +319,8 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     private readonly showDependencies: () => boolean = readDependencyExpansion,
     /** The wait queue's capacity ask, when one is pending (bw-yjdk.4); its caller fires the store's change when it moves. */
     private readonly capacityAsk?: () => CapacityAsk | undefined,
+    /** Beads held at the Launch gate (bw-uvke.12) as Needs You rows; its caller fires the store's change when they move. */
+    private readonly launchRows?: () => readonly NeedsYouChild[],
   ) {
     const unsubscribe = asks?.onDidChange(() => this.changed.fire());
     const sub = store.onDidChange(() => this.changed.fire());
@@ -383,7 +385,7 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     }
     // bw-kbyk: each group always shows, an empty one as '<Label> (0)', so the rows below it don't jump as beads move.
     // A pending ask can make Needs You non-empty even when no bead is in it, so its count is the rows under it.
-    const rows = activeBeadsNeedsYouRows(model, this.asks?.pending(), this.pending, this.friction?.(), this.capacityAsk?.());
+    const rows = activeBeadsNeedsYouRows(model, this.asks?.pending(), this.pending, this.friction?.(), this.capacityAsk?.(), this.launchRows?.());
     const needsYou: NeedsYouGroupNode = { kind: 'needsYouGroup', id: 'active.needsYou', label: `${ACTIVE_BEADS_GROUP_LABEL.needsYou} (${rows.length})`, children: rows };
     const working = workingNode(model, this.pending, true);
     const groups: ActiveBeadsGroup[] = [{ ...working, label: `${ACTIVE_BEADS_GROUP_LABEL.working} (${working.children.length})` }, needsYou, doneNode(model, this.pending)];
@@ -478,5 +480,5 @@ export function revertBeadHandler(deps: {
   };
 }
 
-export const activeBeadsTree = (store: DispatchStore, asks?: AskSource, pending?: PendingSource, friction?: () => GuardFrictionAlert | undefined, showDependencies?: () => boolean, capacityAsk?: () => CapacityAsk | undefined) =>
-  new ActiveBeadsTreeProvider(store, asks, pending, friction, showDependencies, capacityAsk);
+export const activeBeadsTree = (store: DispatchStore, asks?: AskSource, pending?: PendingSource, friction?: () => GuardFrictionAlert | undefined, showDependencies?: () => boolean, capacityAsk?: () => CapacityAsk | undefined, launchRows?: () => readonly NeedsYouChild[]) =>
+  new ActiveBeadsTreeProvider(store, asks, pending, friction, showDependencies, capacityAsk, launchRows);

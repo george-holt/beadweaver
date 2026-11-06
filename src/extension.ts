@@ -11,7 +11,7 @@ import { findCollisions, readStorageProfile, StorageIdentity } from './backend/s
 import { enableExport, notingWrites, readExportConfig, SnapshotFileReader } from './backend/snapshotFile';
 import { checkStore, ensureReady, profileFor, setDoltPassword, withEnv, workspaceEnv } from './backend/storageProfile';
 import { findCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
-import { DISPATCH_COMMAND } from './dispatch/conventions';
+import { DISPATCH_COMMAND, isDispatchLabel } from './dispatch/conventions';
 import { ConfigFinding, detectConfigConflicts, signInFinding } from './dispatch/configConflicts';
 import { EventLog, eventsFromComments, StoredEvent } from './dispatch/events';
 import { footprintOf } from './dispatch/footprintSource';
@@ -28,6 +28,9 @@ import { setPaintListener, setResponsiveListener } from './metrics/paintTrace';
 import { fileBeads, frictionAlert, GuardFrictionAlert, GuardFrictionDeps, nodeScriptRunner, readLastRun, runIfDue } from './metrics/guardFriction';
 import { installCommands, planInstall } from './dispatch/installCommands';
 import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/actions';
+import { launchHoldReader } from './gates/launchGate';
+import { checkEligibility } from './dispatch/eligibility';
+import { launchApprovalRows, type NeedsYouChild } from './views/needsYouModel';
 import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
 import { CapacityStore, liveCapacitySource, makeCapacityQueryOpener } from './dispatch/capacity';
 import { classifyBilling, hasApiKeyHelper } from './dispatch/billingMode';
@@ -772,7 +775,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       }
     }, events, ensureWorktreeDependencies, () => prefs().pools ?? {}, () =>
       classifyBilling({ env: process.env, apiKeyHelper: claudeSettingsHaveApiKeyHelper(beadsFolder()?.uri.fsPath), reading: capacityStore.latest() }),
-    globalConfigFindings, () => dispatchCommandName(beadweaverHome(), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? '')) : undefined);
+    globalConfigFindings, () => dispatchCommandName(beadweaverHome(), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? ''), () => {
+      const folder = beadsFolder()?.uri.fsPath;
+      return folder ? launchHoldReader({ home: beadweaverHome(), name: projectName(folder), repoRoot: folder }) : undefined;
+    }) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.
@@ -1892,7 +1898,28 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
   };
   checkCollisions();
-  const activeBeadsProvider = activeBeadsTree(store, cityAsks, pendingActions, () => guardFrictionAlert, undefined, () => capacityAsk);
+  // Beads the Launch gate holds (bw-uvke.12): ready, not yet started, waiting on Approve launch. Recomputed on each store
+  // change from the raw issues (the model keeps no metadata); the views are told only when the set moves.
+  let launchRows: NeedsYouChild[] = [];
+  let launchRowsKey = '';
+  const refreshLaunchRows = async (): Promise<void> => {
+    const folder = beadsFolder()?.uri.fsPath;
+    const ready = new Set(store.model?.queue ?? []);
+    let rows: NeedsYouChild[] = [];
+    if (folder && ready.size > 0) {
+      const hold = launchHoldReader({ home: beadweaverHome(), name: projectName(folder), repoRoot: folder });
+      const issues = (await source.get()).filter((i) => ready.has(i.id) && i.status === 'open' && !(i.labels ?? []).some(isDispatchLabel));
+      rows = launchApprovalRows(checkEligibility(issues, undefined, hold).ineligible);
+    }
+    const key = rows.map((r) => r.id).join(',');
+    if (key !== launchRowsKey) {
+      launchRows = rows;
+      launchRowsKey = key;
+      source.notify();
+    }
+  };
+  context.subscriptions.push(store.onDidChange(() => void refreshLaunchRows().catch(() => undefined)));
+  const activeBeadsProvider = activeBeadsTree(store, cityAsks, pendingActions, () => guardFrictionAlert, undefined, () => capacityAsk, () => launchRows);
   // The native trees report a row's arrival to the state samples (bw-pjwd.3, bw-pjwd.5): a proxy, never forced.
   const treeModelContent = () => stateDigestFor(treeModelReader(() => store.model, pendingActions));
   const activeBeadsObserved = new LatencyTreeProvider<Parameters<typeof activeBeadsProvider.getTreeItem>[0], vscode.TreeItem>(activeBeadsProvider, actionLatency, 'activeBeads', treeRowDigest(() => store.model, pendingActions), treeModelContent);
@@ -2007,7 +2034,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       viewState: memento<PlanningPanelState>(PLANNING_STATE_KEY),
       reveal,
     });
-  const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri, asks: cityAsks, friction: () => guardFrictionAlert, capacityAsk: () => capacityAsk });
+  const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri, asks: cityAsks, friction: () => guardFrictionAlert, capacityAsk: () => capacityAsk, launchRows: () => launchRows });
   stateViewRegs = () => [
     ...panelStateViews(() => strip),
     activeBeadsStateView((id) => activeBeadsProvider.find(id), (id) => { const n = activeBeadsProvider.find(id); const parent = n ? activeBeadsProvider.getParent(n) : undefined; return parent && 'id' in parent ? parent.id : undefined; }, activeBeadsExpansion),
@@ -2036,6 +2063,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       asks: cityAsks,
       friction: () => guardFrictionAlert,
       capacityAsk: () => capacityAsk,
+      launchRows: () => launchRows,
       setBadge: (badge) => (activeBeadsView.badge = badge),
       notifyOn: () => vscode.workspace.getConfiguration('beadweaver').get('notifications.notifyOn'),
       // A session waiting on the human (bw-eptd.2) offers Show session on its notification.

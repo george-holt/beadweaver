@@ -6,7 +6,7 @@ import { ToolVersionGap, toolVersionText, toolVersionTooltip } from '../dispatch
 import { AskSource } from './dispatchTrees';
 import type { GuardFrictionAlert } from '../metrics/guardFriction';
 import type { CapacityAsk } from '../dispatch/capacityGate';
-import { activeBeadsNeedsYouCount, newNeedsYou, notificationText, parseNotifyOn, statusBarState } from './needsYouModel';
+import { activeBeadsNeedsYouCount, type NeedsYouChild, newNeedsYou, notificationText, parseNotifyOn, statusBarState } from './needsYouModel';
 
 /** Until the Dispatch panel exists (bw-bhmc.7), a click on the status bar item opens the Active Beads pane. */
 export const STATUS_CLICK_COMMAND = 'beadweaver.activeBeads.focus';
@@ -24,6 +24,8 @@ export interface StatusDeps {
   friction?: () => GuardFrictionAlert | undefined;
   /** The wait queue's capacity ask (bw-yjdk.4): counted in the badge and the bar like any Needs You row. */
   capacityAsk?: () => CapacityAsk | undefined;
+  /** Beads held at the Launch gate (bw-uvke.12), counted as Needs You rows. */
+  launchRows?: () => readonly NeedsYouChild[];
   /** The tool's gap to `origin/main` (bw-jhhv.4), read fresh at each render; absent or `undefined` means never promoted. */
   toolVersion?(): ToolVersionGap | undefined;
   /** Local main's lag behind origin/main and what blocks the fast-forward (bw-dkue); `undefined` while level. */
@@ -51,7 +53,7 @@ export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
     }
     const asking = deps.asks?.pending().length ?? 0;
     // One count for the bar, the badge and the sidebar group (bw-hfze.3): the Needs You rows.
-    const n = activeBeadsNeedsYouCount(model, deps.asks?.pending() ?? [], deps.friction?.(), deps.capacityAsk?.());
+    const n = activeBeadsNeedsYouCount(model, deps.asks?.pending() ?? [], deps.friction?.(), deps.capacityAsk?.(), deps.launchRows?.());
     const s = statusBarState(model, asking, Date.now(), n);
     const gap = deps.toolVersion?.();
     const toolText = toolVersionText(gap);

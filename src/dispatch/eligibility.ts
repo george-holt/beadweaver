@@ -6,13 +6,16 @@
  */
 
 import { Issue } from '../backend/types';
+import type { LaunchHold } from '../gates/launchGate';
 import { HUMAN_ONLY_REASON, isDispatchLabel, isPlanPool, LABEL_CLEANUP_PENDING, LABEL_HUMAN_ONLY, RETIRED_HOLD_LABELS, LABEL_QUEUED, LABEL_RETRYING, LABEL_RUNNING, poolLabelName } from './conventions';
 
-export type EligibilityRule = 'labelled' | 'acceptance' | 'pool';
+export type EligibilityRule = 'labelled' | 'acceptance' | 'pool' | 'launch-gate';
 
 export interface IneligibleReason {
   rule: EligibilityRule;
   message: string;
+  /** Set for rule 'launch-gate' (bw-uvke.12): the Waiting-on-you reason the bead shows, `launch-approval`. */
+  waitingReason?: LaunchHold['reason'];
   /** The pool name that has no free unit; set only for rule 'pool'. */
   pool?: string;
   /** The first bead holding that pool, when the caller passed `holders` (bw-sstr.2). */
@@ -127,7 +130,7 @@ function dispatchState(labels: readonly string[]): string {
  * @param ready beads returned by `bd ready` (rule 1 is the caller's query)
  * @param pools when given, enforces rule 4 (resource pools); omitted, rule 4 is skipped entirely.
  */
-export function checkEligibility(ready: readonly Issue[], pools?: PoolAvailability): EligibilityResult {
+export function checkEligibility(ready: readonly Issue[], pools?: PoolAvailability, launchHold?: (issue: Issue) => LaunchHold | undefined): EligibilityResult {
   const result: EligibilityResult = { eligible: [], ineligible: [] };
   for (const issue of ready) {
     const reasons: IneligibleReason[] = [];
@@ -145,6 +148,11 @@ export function checkEligibility(ready: readonly Issue[], pools?: PoolAvailabili
       if (full) {
         reasons.push(full);
       }
+    }
+
+    const hold = launchHold?.(issue);
+    if (hold) {
+      reasons.push({ rule: 'launch-gate', message: hold.message, waitingReason: hold.reason });
     }
 
     const noCriteria = (issue.acceptanceCriteria ?? '').trim() === '';

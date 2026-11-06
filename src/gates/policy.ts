@@ -120,6 +120,13 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const isMode = (v: unknown): v is GateMode => typeof v === 'string' && (MODES as readonly string[]).includes(v);
 const isType = (v: unknown): v is ValidationType => typeof v === 'string' && (VALIDATION_TYPES as readonly string[]).includes(v);
 
+/** Why `mode` cannot be used at `gate` (a launch cannot be reviewed after it ran), or undefined. */
+export function modeProblem(gate: GateName, mode: GateMode): string | undefined {
+  return gate === 'launch' && mode === 'human-after'
+    ? 'human-after is not allowed at launch: a launch cannot be reviewed after it ran without the after-merge gate'
+    : undefined;
+}
+
 /** Why a raw entry is unusable, or undefined when it is a well-formed GateEntry. */
 export function entryProblem(raw: unknown): string | undefined {
   if (!isRecord(raw)) { return 'an entry must be an object'; }
@@ -197,6 +204,8 @@ function resolveGate(gate: GateName, layers: GateLayers, facts: BeadFacts): Reso
     for (const raw of value.entries as unknown[]) {
       const problem = entryProblem(raw);
       if (problem) { ignored.push({ layer, reason: `entry ignored: ${problem}` }); continue; }
+      const modeIssue = modeProblem(gate, (raw as GateEntry).mode);
+      if (modeIssue) { ignored.push({ layer, reason: `entry ignored: ${modeIssue}` }); continue; }
       if (matches((raw as GateEntry).when, facts)) { usable.push(raw as GateEntry); }
     }
     if (usable.length === 0) { continue; }

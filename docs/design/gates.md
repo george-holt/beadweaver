@@ -304,6 +304,26 @@ Matching reuses `globsOverlap` (`src/dispatch/footprint.ts`) rather than a secon
 is the question for each. Same syntax as footprints: `*`, `?`, `**`, case-insensitive, a plain last segment
 covers everything beneath it.
 
+## The Launch gate
+
+*(Built by bw-uvke.12. The Needs You row is built (`launchApprovalRows`) but not yet fed into the live Active Beads tree; see the handoff.)*
+
+`checkEligibility(ready, pools?, launchHold?)` takes an optional hold function; the extension's launcher passes
+`launchHoldReader` (`src/gates/launchGate.ts`), which resolves `effectiveGates(source, bead, footprintOf(bead)).policy.launch`
+for each bead. Beads are matched by the **declared** footprint, since no measured diff exists before launch.
+
+- **automatic** (the default): nothing is held, so eligibility is exactly what it was.
+- **human-before**: the bead is not eligible (rule `launch-gate`, waiting reason `launch-approval`) until
+  `gate_approval {gate: "launch", by, at}` is on it. An approval with an empty `by` or an unparseable `at` does not count.
+  **Approve launch** (`beadweaver.approveLaunchBead`, `DispatchActions.approveLaunch`) writes it and reads it back; it does
+  not start the bead, Start does.
+- **sampled** (1 in N): `stablePick(id, N)` (FNV-1a of the bead id, modulo N) picks the beads held, the same ones every
+  time; the rest start without asking. G7 (the Merge gate) is to use the same pick.
+- **human-after** at launch is refused by the schema (`modeProblem` in `policy.ts`): the entry is ignored with the reason
+  "a launch cannot be reviewed after it ran without the after-merge gate".
+
+A held bead is refused by Start with the reason, and shows in Needs You as *Waiting on you · Launch approval*.
+
 ### Points for the reviewer (of "Today", above)
 
 Places where the sources disagree or where the page makes a judgement call; check these first.

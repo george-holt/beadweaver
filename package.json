@@ -145,6 +145,11 @@
         "icon": "$(close)"
       },
       {
+        "command": "beadweaver.approveLaunchBead",
+        "title": "Beadweaver: Approve launch",
+        "icon": "$(check)"
+      },
+      {
         "command": "beadweaver.retryCleanup",
         "title": "Beadweaver: Retry cleanup",
         "icon": "$(refresh)"
@@ -1144,6 +1149,11 @@
           "command": "beadweaver.dismissRunawayBead",
           "when": "view == beadweaver.activeBeads && viewItem =~ /^needsyou.(over-spend|no-commit);/",
           "group": "2_act@3"
+        },
+        {
+          "command": "beadweaver.approveLaunchBead",
+          "when": "view == beadweaver.activeBeads && viewItem =~ /^needsyou.launch-approval/",
+          "group": "1_state@1"
         },
         {
           "command": "beadweaver.stopBead",

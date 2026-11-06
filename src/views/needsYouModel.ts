@@ -15,6 +15,9 @@ import { BeadNode, Icon, PendingView } from './dispatchTreeModel';
 import { DEFAULT_CAPACITY_RESERVE, WINDOW_DURATION_MS, capacityOutlook, projectedUtilization } from '../dispatch/capacityOutlook';
 import { capacityWarning } from './capacityWarning';
 import type { CapacityAsk } from '../dispatch/capacityGate';
+import type { Issue } from '../backend/types';
+import type { Ineligible } from '../dispatch/eligibility';
+import { LAUNCH_APPROVAL } from '../gates/launchGate';
 
 // The low-fuel row (bw-hjrn.9) the status bar, the panel and the strip all show; its own module so the webview can bundle it.
 export type { CapacityWarning } from './capacityWarning';
@@ -356,6 +359,34 @@ export function capacityAskNode(ask: CapacityAsk): NeedsYouChild {
   };
 }
 
+/**
+ * A bead the Launch gate holds (bw-uvke.12) as a Waiting-on-you row with reason `launch-approval`. It is not a dispatched
+ * bead (no `dispatch-*` label yet), so it is built from the eligibility verdict rather than a `DispatchItem`;
+ * Approve launch (`needsyou.launch-approval`) writes the approval, after which eligibility passes.
+ */
+export function launchApprovalNode(issue: Pick<Issue, 'id' | 'title' | 'priority'>, message: string): NeedsYouChild {
+  return {
+    id: issue.id,
+    label: `${issue.id} ${issue.title}`,
+    description: `${LAUNCH_APPROVAL_WORD} · P${issue.priority}`,
+    tooltip: `${issue.id}: ${issue.title}\nWaiting on you · ${LAUNCH_APPROVAL_WORD}: ${message}. Approve launch lets it start; nothing runs until then.`,
+    contextValue: `needsyou.${LAUNCH_APPROVAL}`,
+    icon: 'rocket',
+    color: 'charts.yellow',
+  };
+}
+
+/** The word a held-for-launch row shows after "Waiting on you · ". */
+export const LAUNCH_APPROVAL_WORD = 'Launch approval';
+
+/** The rows for the beads `checkEligibility` held at the Launch gate (and for nothing else), in the order given. */
+export function launchApprovalRows(ineligible: readonly Ineligible[]): NeedsYouChild[] {
+  return ineligible.flatMap((x) => {
+    const hold = x.reasons.find((r) => r.waitingReason === LAUNCH_APPROVAL);
+    return hold ? [launchApprovalNode(x.issue, hold.message)] : [];
+  });
+}
+
 /** The Needs You kinds that are heuristics (bw-hbeg): their beads stay in Working, flagged on the row, so they never name a Needs You row. */
 export const WORKING_HEURISTIC_KINDS: readonly NeedsYouKind[] = ['stalled', 'no-commit', 'queue-stale', 'stale'];
 
@@ -380,6 +411,8 @@ export function activeBeadsNeedsYouRows(
   pending?: PendingView,
   friction?: GuardFrictionAlert,
   capacityAsk?: CapacityAsk,
+  /** Beads held at the Launch gate (bw-uvke.12), from `launchApprovalRows`: not dispatched yet, so not in `model.needsYou`. */
+  launchRows: readonly NeedsYouChild[] = [],
 ): (NeedsYouChild | AskNode)[] {
   const kinds = new Map<string, NeedsYouKind[]>();
   for (const e of model.needsYou) {
@@ -393,15 +426,15 @@ export function activeBeadsNeedsYouRows(
       const kind = rowKindOf(kinds.get(i.id) ?? []);
       return kind === undefined ? [] : [childNode({ id: i.id, kind }, i, pending, true)];
     });
-  return [...asks.map(askNode), ...(capacityAsk ? [capacityAskNode(capacityAsk)] : []), ...beads, ...(friction ? [guardFrictionNode(friction)] : [])];
+  return [...asks.map(askNode), ...(capacityAsk ? [capacityAskNode(capacityAsk)] : []), ...launchRows, ...beads, ...(friction ? [guardFrictionNode(friction)] : [])];
 }
 
 /**
  * THE "need you" count (bw-hfze.3): exactly the rows under the sidebar's Needs You group. The status bar, the activity-bar
  * badge, the strip's text and the group's label all show this one number, so they cannot disagree.
  */
-export const activeBeadsNeedsYouCount = (model: DispatchModel, asks: readonly PendingAsk[] = [], friction?: GuardFrictionAlert, capacityAsk?: CapacityAsk): number =>
-  activeBeadsNeedsYouRows(model, asks, undefined, friction, capacityAsk).length;
+export const activeBeadsNeedsYouCount = (model: DispatchModel, asks: readonly PendingAsk[] = [], friction?: GuardFrictionAlert, capacityAsk?: CapacityAsk, launchRows: readonly NeedsYouChild[] = []): number =>
+  activeBeadsNeedsYouRows(model, asks, undefined, friction, capacityAsk, launchRows).length;
 
 export interface StatusBarState {
   text: string;
