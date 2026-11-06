@@ -51,9 +51,20 @@ function isConfirmed(sessionId, label) {
   return !!entry && entry.labels.includes(label);
 }
 
+/* Spends one confirmation: true if sessionId had label confirmed, and it no longer is (a pending create, bw-jjmt). */
+function consumeLabel(sessionId, label) {
+  if (!sessionId) return false;
+  const state = readState();
+  const entry = state[sessionId];
+  if (!entry || !entry.labels.includes(label)) return false;
+  entry.labels = entry.labels.filter((l) => l !== label);
+  writeState(state);
+  return true;
+}
+
 function hasMigrated(sessionId) {
   const entry = sessionId ? readState()[sessionId] : null;
   return !!entry && entry.migrated === true;
 }
 
-module.exports = { confirmLabel, isConfirmed, hasMigrated };
+module.exports = { confirmLabel, isConfirmed, consumeLabel, hasMigrated };

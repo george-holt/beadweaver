@@ -98,6 +98,16 @@ function createOf(tokens) {
   };
 }
 
+/* {verb, target, acceptance, acceptanceFile} for one bd invocation's tokens when it is a `bd create` or `bd update`, else null (bw-jjmt).
+ * target is the bead id an update names (first token that looks like one), null for a create or when none is visible; acceptance is the
+ * --acceptance value, acceptanceFile the --acceptance-file path, each null when absent. */
+function acceptanceOf(tokens) {
+  const t = verbTokens(tokens);
+  if ((t[0] !== 'create' && t[0] !== 'update') || t.some((x) => x === '--help' || x === '-h')) return null;
+  const target = t[0] === 'update' ? (t.slice(1).map(stripQuotes).find((x) => /^[a-z][a-z0-9]*-[a-z0-9]+(?:.d+)?$/i.test(x)) ?? null) : null;
+  return { verb: t[0], target, acceptance: flagValue(t, '--acceptance'), acceptanceFile: flagValue(t, '--acceptance-file') };
+}
+
 /* One {id, parent} per plain `bd create` in command; id/parent null when absent. */
 function parseCreate(command) {
   return bdSegments(command).flatMap((t) => { const c = createOf(t); return c ? [{ id: c.id, parent: c.parent }] : []; });
@@ -146,6 +156,6 @@ function parseUncontrolledCreators(command) {
 }
 
 module.exports = {
-  PREFIX, ALPHABET, isValidId, generateId, bdSegments, directoryFlag, createOf, uncontrolledCreatorOf,
+  PREFIX, ALPHABET, isValidId, generateId, bdSegments, directoryFlag, createOf, acceptanceOf, uncontrolledCreatorOf,
   parseCreate, parseCreateTypes, parseUncontrolledCreators,
 };

@@ -12,7 +12,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const CONTRACT = 6;
+const CONTRACT = 7;
 const OUTCOMES = ['done', 'blocked', 'needs-input'];
 const HANDOFF_AT = 'handoff_at';
 const KEYS = ['outcome', 'summary', 'question', 'tests_touched', 'handoff', 'ac_evidence', 'decision'];
@@ -30,6 +30,13 @@ const REVIEW_MARKER = /^\[review\]/i;
 /** 1-based numbers of the criteria whose text, after the number or list marker, starts with [review]. */
 function reviewCriteriaOf(text) {
   return criteriaOf(text).flatMap((c, i) => (REVIEW_MARKER.test(c) ? [i + 1] : []));
+}
+
+const AFTER_MERGE_MARKER = /^\[after-merge\]/i;
+
+/** 1-based numbers of the criteria whose text starts with [after-merge]: a human step only possible once the queue has merged (contract 7, bw-jjmt). */
+function afterMergeCriteriaOf(text) {
+  return criteriaOf(text).flatMap((c, i) => (AFTER_MERGE_MARKER.test(c) ? [i + 1] : []));
 }
 
 const isText = (v) => typeof v === 'string' && v.trim().length > 0;
@@ -164,6 +171,7 @@ function validateHandoff(h, acceptanceCriteria) {
 
   const criteria = criteriaOf(acceptanceCriteria);
   const reviewNumbers = reviewCriteriaOf(acceptanceCriteria);
+  const afterMergeNumbers = afterMergeCriteriaOf(acceptanceCriteria);
   if (criteria.length === 0) {
     errs.push('the bead has no acceptance criteria to give evidence for');
   }
@@ -191,6 +199,14 @@ function validateHandoff(h, acceptanceCriteria) {
       errs.push(`${at}: criterion ${e.criterion} is not a [review] criterion, so the entry may not carry review`);
     } else if (e.review !== undefined && !isText(e.review)) {
       errs.push(`${at}: review must be a non-empty string when present`);
+    }
+    const isAfterMerge = afterMergeNumbers.includes(e.criterion);
+    if (isAfterMerge && e.met !== false && !isText(e.after_merge)) {
+      errs.push(`${at}: criterion ${e.criterion} is an [after-merge] criterion, so the entry needs after_merge: the step a human does once it has merged and what they should see`);
+    } else if (!isAfterMerge && e.after_merge !== undefined) {
+      errs.push(`${at}: criterion ${e.criterion} is not an [after-merge] criterion, so the entry may not carry after_merge`);
+    } else if (e.after_merge !== undefined && !isText(e.after_merge)) {
+      errs.push(`${at}: after_merge must be a non-empty string when present`);
     }
     errs.push(...presentationErrors(e, at));
     if (e.met === false) errs.push(...attemptErrors(e.attempt, at));
@@ -289,4 +305,4 @@ function labelErrors(change, after) {
   ];
 }
 
-module.exports = { CONTRACT, OUTCOMES, HANDOFF_AT, KEYS, branchErrors, inspectBranch, criteriaOf, reviewCriteriaOf, validateHandoff, metadataArgs, labelChange, labelArgs, labelErrors };
+module.exports = { CONTRACT, OUTCOMES, HANDOFF_AT, KEYS, branchErrors, inspectBranch, criteriaOf, reviewCriteriaOf, afterMergeCriteriaOf, validateHandoff, metadataArgs, labelChange, labelArgs, labelErrors };

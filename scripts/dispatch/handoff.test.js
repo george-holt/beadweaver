@@ -428,10 +428,47 @@ test('a [review] criterion naming a command still needs check on its met entry',
   assert.deepStrictEqual(validateHandoff(rgood({ check: { command: 'npm run demo', exit: 0 } }), ac), []);
 });
 
+// [after-merge] criteria (contract 7, bw-jjmt): a human step only possible once the queue has merged.
+const { afterMergeCriteriaOf, CONTRACT: CONTRACT_NOW } = require('./handoff.js');
+const AMAC = '1. rejects malformed handoff\n2. [after-merge] open the live window and see the worktree gone';
+const amgood = (extra = {}, outcome = 'done') => good({
+  outcome,
+  ac_evidence: [good().ac_evidence[0], { criterion: 2, met: true, evidence: 'merge-path test passes', after_merge: 'open VS Code after the merge; the bead worktree folder is gone', ...extra }],
+});
+
+test('contract is 7 and after-merge criteria are numbered like review ones (bw-jjmt AC3)', () => {
+  assert.strictEqual(CONTRACT_NOW, 7);
+  assert.deepStrictEqual(afterMergeCriteriaOf(AMAC), [2]);
+  assert.deepStrictEqual(afterMergeCriteriaOf('- [after-merge] a\n* b\n3) [After-Merge]c'), [1, 3]);
+  assert.deepStrictEqual(afterMergeCriteriaOf('a [after-merge] b'), [], 'only at the start');
+  assert.deepStrictEqual(afterMergeCriteriaOf(undefined), []);
+});
+
+test('done is accepted when the [after-merge] entry is met with after_merge (bw-jjmt AC3)', () => {
+  assert.deepStrictEqual(validateHandoff(amgood(), AMAC), []);
+});
+
+test('an [after-merge] entry without a non-empty after_merge is rejected', () => {
+  assert.ok(validateHandoff(amgood({ after_merge: undefined }), AMAC).some((e) => /after_merge/.test(e) && /ac_evidence\[1\]/.test(e)));
+  assert.ok(validateHandoff(amgood({ after_merge: '  ' }), AMAC).some((e) => /after_merge/.test(e)));
+});
+
+test('after_merge on any other criterion is rejected', () => {
+  const h = good({ ac_evidence: [{ ...good().ac_evidence[0], after_merge: 'look' }, good().ac_evidence[1]] });
+  assert.ok(validateHandoff(h, AC).some((e) => /ac_evidence\[0\]/.test(e) && /not an \[after-merge\] criterion/.test(e)));
+  const r = good({ ac_evidence: [good().ac_evidence[0], { criterion: 2, met: true, evidence: 'x', review: 'judge', after_merge: 'look' }] });
+  assert.ok(validateHandoff(r, '1. a\n2. [review] b').some((e) => /not an \[after-merge\] criterion/.test(e)));
+});
+
+test('met:false still rules out done for an [after-merge] criterion', () => {
+  const h = amgood({ met: false, attempt: ATTEMPT, after_merge: undefined });
+  assert.ok(validateHandoff(h, AMAC).some((e) => /not met, so outcome cannot be done/.test(e)));
+});
+
 test('handoff.js and the kit share one validator, so Submit and a dispatched session cannot disagree (bw-rdcs.20)', () => {
   const shared = require('../../kit/hooks/lib/handoff.js');
   const script = require('./handoff.js');
-  for (const name of ['validateHandoff', 'branchErrors', 'inspectBranch', 'metadataArgs', 'criteriaOf', 'reviewCriteriaOf']) {
+  for (const name of ['validateHandoff', 'branchErrors', 'inspectBranch', 'metadataArgs', 'criteriaOf', 'reviewCriteriaOf', 'afterMergeCriteriaOf']) {
     assert.strictEqual(script[name], shared[name], name);
   }
   assert.strictEqual(script.CONTRACT, shared.CONTRACT);

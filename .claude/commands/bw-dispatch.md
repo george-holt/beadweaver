@@ -3,7 +3,7 @@ description: Work one dispatched bead to a handoff, in human merge mode (never m
 argument-hint: <bead-id> [handoff-script-path]
 ---
 
-<!-- bw-handoff-contract: 6 -->
+<!-- bw-handoff-contract: 7 -->
 You were launched by the Beadweaver dispatcher to work bead **$0** and only that bead. Your arguments are `<bead-id> <handoff-script>`: `$0` is the
 bead id and `$1`, when present, is the absolute path of the handoff script shipped with the extension.
 Contract: `docs/design/conventions.md` (handoff metadata, verify, merge mode `human`). The

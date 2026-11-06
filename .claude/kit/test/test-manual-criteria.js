@@ -1,0 +1,157 @@
+#!/usr/bin/env node
+'use strict';
+
+/*
+ * bw-jjmt: bd-create-guard.js and the human-criterion confirmation. A [review] or [after-merge] criterion in a
+ * `bd create` / `bd update --acceptance` is denied until the human confirms it (per bead id or pending create, per
+ * session); an untagged criterion that reads as manual is denied with a pointer to automate it.
+ * Run: node kit/test/test-manual-criteria.js
+ */
+
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const HOOKS_DIR = path.resolve(__dirname, '..', 'hooks');
+const { manualCriteria, confirmLabelFor } = require(path.join(HOOKS_DIR, 'lib', 'manual-criteria'));
+
+let failed = 0;
+function test(name, fn) {
+  try { fn(); console.log(`ok   ${name}`); }
+  catch (e) { failed++; console.log(`FAIL ${name}
+     ${e.message}`); }
+}
+
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'manualcrit-'));
+const BW = path.join(TMP, 'bw');
+fs.mkdirSync(path.join(BW, '.claude', 'kit'), { recursive: true });
+fs.writeFileSync(path.join(BW, '.claude', 'kit', 'config.json'), JSON.stringify({ idFormat: 'bw' }));
+const PLAIN = path.join(TMP, 'plain'); // no kit config: not enforced
+fs.mkdirSync(PLAIN, { recursive: true });
+const STATE = path.join(TMP, 'state.json');
+process.on('exit', () => { try { fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 3 }); } catch { /* leave in tmp */ } });
+
+const env = (session) => {
+  const e = { ...process.env, BD_STORE_GUARD_STATE: STATE };
+  delete e.CLAUDE_CODE_SESSION_ID; // never the real session's
+  if (session) e.CLAUDE_CODE_SESSION_ID = session;
+  return e;
+};
+
+function runGuard(command, { session = 'sess-a', cwd = BW } = {}) {
+  const r = spawnSync('node', [path.join(HOOKS_DIR, 'bd-create-guard.js')], {
+    input: JSON.stringify({ tool_name: 'Bash', cwd, session_id: session, tool_input: { command } }), encoding: 'utf8', env: env(),
+  });
+  const out = r.stdout.trim();
+  return out ? JSON.parse(out) : null;
+}
+const denied = (o) => !!o && o.hookSpecificOutput.permissionDecision === 'deny';
+const reason = (o) => o.hookSpecificOutput.permissionDecisionReason;
+const confirm = (key, session) => spawnSync('node', [path.join(HOOKS_DIR, 'bd-manual-criteria-confirm.js'), key], { encoding: 'utf8', env: env(session) });
+const ID = '--id bw-abcd';
+
+test('manualCriteria reads the tag at the start of a criterion, after a list marker, case-insensitively', () => {
+  const m = manualCriteria('1. fine `npm test` exits 0\n2. [Review] screenshot is clear\n- [after-merge] open the window\n');
+  assert.deepStrictEqual(m.tagged.map((t) => t.tag), ['review', 'after-merge']);
+  assert.deepStrictEqual(m.untagged, []);
+  assert.deepStrictEqual(manualCriteria('x [review] y').tagged, [], 'only at the start');
+});
+
+// AC1: [review] / [after-merge] need the human's confirmation.
+for (const tag of ['[review]', '[after-merge]']) {
+  test(`create with a ${tag} criterion is denied naming the confirm command and automate-first (AC1)`, () => {
+    const o = runGuard(`bd create --title=x ${ID} --acceptance "1. a\n2. ${tag} look at it"`);
+    assert.ok(denied(o));
+    assert.match(reason(o), /bd-manual-criteria-confirm\.js create/);
+    assert.match(reason(o), /confirm manual criteria create/);
+    assert.match(reason(o), /Ask the user/);
+    assert.match(reason(o), /automated check/);
+  });
+}
+
+test('bd update --acceptance with a tag is denied, names the bead, allowed after the human confirms it, still for the same session only (AC1)', () => {
+  const cmd = 'bd update bw-abcd --acceptance "1. [after-merge] open it and see x"';
+  const o = runGuard(cmd);
+  assert.ok(denied(o));
+  assert.match(reason(o), /bd-manual-criteria-confirm\.js bw-abcd/);
+  assert.ok(denied(runGuard(cmd, { session: 'sess-b' })));
+  assert.strictEqual(confirm('bw-abcd', 'sess-a').status, 0);
+  assert.ok(!denied(runGuard(cmd)), 'allowed after confirmation');
+  assert.ok(!denied(runGuard(cmd)), 'an update stays confirmed for the session');
+  assert.ok(denied(runGuard(cmd, { session: 'sess-b' })), 'another session cannot reuse it');
+  assert.ok(denied(runGuard('bd update bw-zzzz --acceptance "1. [review] x"')), 'another bead is not covered');
+});
+
+test('a confirmation for a create is spent by the one create it allows, and is per session (AC1)', () => {
+  const cmd = `bd create --title=x ${ID} --acceptance "1. [review] judge the screenshot"`;
+  assert.ok(denied(runGuard(cmd)));
+  assert.strictEqual(confirm('create', 'sess-c').status, 0);
+  assert.ok(denied(runGuard(cmd, { session: 'sess-d' })), 'another session cannot use it');
+  assert.ok(!denied(runGuard(cmd, { session: 'sess-c' })), 'the confirming session may create');
+  assert.ok(denied(runGuard(cmd, { session: 'sess-c' })), 'spent: a second create asks again');
+});
+
+test('the typed "confirm manual criteria <id>" is recorded by bd-confirm-prompt and satisfies the guard (AC1)', () => {
+  const cmd = 'bd update bw-typd --acceptance "1. [review] x"';
+  assert.ok(denied(runGuard(cmd, { session: 'sess-t' })));
+  const r = spawnSync('node', [path.join(HOOKS_DIR, 'bd-confirm-prompt.js')], {
+    input: JSON.stringify({ session_id: 'sess-t', prompt: `confirm ${confirmLabelFor('bw-typd')}`.replace(/^confirm manual criteria/, 'confirm manual criteria') }),
+    encoding: 'utf8', env: env(),
+  });
+  assert.strictEqual(r.status, 0);
+  assert.ok(!denied(runGuard(cmd, { session: 'sess-t' })));
+});
+
+test('the confirm script refuses without a session id or a key', () => {
+  assert.notStrictEqual(confirm('bw-abcd', '').status, 0);
+  assert.notStrictEqual(spawnSync('node', [path.join(HOOKS_DIR, 'bd-manual-criteria-confirm.js')], { encoding: 'utf8', env: env('s') }).status, 0);
+});
+
+// AC2: untagged manual wording.
+const PHRASES = {
+  'Manual:': 'Manual: after it merges, confirm the folder is gone',
+  'a human': 'a human confirms the badge looks right',
+  'in a real window': 'works in a real window',
+  'visually confirm': 'visually confirm the layout',
+  'observe': 'observe the row turn green',
+  'click': 'click Merge and see the dialog',
+};
+for (const [name, text] of Object.entries(PHRASES)) {
+  test(`an untagged criterion with "${name}" is denied: automate, or tag and confirm (AC2)`, () => {
+    const o = runGuard(`bd create --title=x ${ID} --acceptance "1. \`npm test\` exits 0\n2. ${text}"`);
+    assert.ok(denied(o));
+    assert.match(reason(o), /UI scenario/);
+    assert.match(reason(o), /\[review\]/);
+    assert.match(reason(o), /\[after-merge\]/);
+    assert.ok(denied(runGuard(`bd update bw-abcd --acceptance "${text}"`)), 'update too');
+  });
+}
+
+test('a normal criterion that names a command is allowed (AC2)', () => {
+  assert.ok(!denied(runGuard(`bd create --title=x ${ID} --acceptance "1. \`npm test\` exits 0 with no new failures\n2. integration test merge.test.ts covers the path"`)));
+  assert.ok(!denied(runGuard('bd update bw-abcd --acceptance "1. `node --test x.js` passes"')));
+  assert.ok(!denied(runGuard('bd update bw-abcd --title "a human readable title"')), 'only --acceptance is read');
+});
+
+test('a tagged criterion is not re-judged by the wording heuristic, only by the confirmation', () => {
+  const cmd = 'bd update bw-tagd --acceptance "1. [review] a human judges the screenshot"';
+  assert.match(reason(runGuard(cmd)), /confirm manual criteria bw-tagd/);
+});
+
+test('--acceptance-file is read when it exists; a shell expansion and a non-bw repo are not judged', () => {
+  fs.writeFileSync(path.join(BW, 'ac.md'), '1. Manual: look at it\n');
+  assert.ok(denied(runGuard(`bd create --title=x ${ID} --acceptance-file ac.md`)));
+  assert.ok(!denied(runGuard(`bd create --title=x ${ID} --acceptance-file missing.md`)));
+  assert.ok(!denied(runGuard(`bd create --title=x ${ID} --acceptance "$AC"`)));
+  assert.ok(!denied(runGuard(`bd create --title=x ${ID} --acceptance "1. Manual: look"`, { cwd: PLAIN })));
+});
+
+test('every deny carries a rule id', () => {
+  assert.match(reason(runGuard('bd update bw-abcd --acceptance "1. Manual: x"')), /create-guard\/untagged-manual-criterion/);
+  assert.match(reason(runGuard('bd update bw-abcd --acceptance "1. [review] x"', { session: 'sess-z' })), /create-guard\/human-criterion-unconfirmed/);
+});
+
+if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
+console.log('\nall passed');

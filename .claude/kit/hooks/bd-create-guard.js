@@ -22,13 +22,16 @@
  * (`bash <<EOF`), whose body is a script.
  */
 
+const fs = require('fs');
 const path = require('path');
-const { readStdinJson } = require('./lib/bd-common');
+const { readStdinJson, getSessionId } = require('./lib/bd-common');
 const { readKitConfig, acceptanceRequirement } = require('./lib/kit-config');
-const { isValidId, bdSegments, directoryFlag, createOf, uncontrolledCreatorOf } = require('./lib/bead-id');
+const { isValidId, bdSegments, directoryFlag, createOf, acceptanceOf, uncontrolledCreatorOf } = require('./lib/bead-id');
 const { parseCommand } = require('./lib/shell');
 const { navTargetDir, nearestExistingDir } = require('./lib/store-guard');
 const { withRule } = require('./lib/rule-id');
+const { manualCriteria, confirmLabelFor } = require('./lib/manual-criteria');
+const { isConfirmed, consumeLabel } = require('./lib/store-guard-state');
 
 const GUARD = 'create-guard';
 const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh']);
@@ -102,12 +105,66 @@ function violation(tokens, config) {
   return null;
 }
 
+/* bw-jjmt: the acceptance text a create/update gives, from --acceptance or (when readable) --acceptance-file; null when absent
+ * or not statically known (a shell expansion is allowed, as for --id). */
+function acceptanceText(a, dir) {
+  // a backtick pair around a command is usually literal text (single quotes, escapes); only an expansion is unknowable
+  const dynamic = (x) => /\$[({A-Za-z_]/.test(x);
+  if (a.acceptance !== null) return dynamic(a.acceptance) ? null : a.acceptance;
+  if (a.acceptanceFile === null || dynamic(a.acceptanceFile)) return null;
+  try {
+    return fs.readFileSync(path.resolve(dir, a.acceptanceFile), 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+/* The first manual-criteria violation among the invocations, or null. Applies where the store's kit config says idFormat 'bw' (this
+ * repo's bead policy). A confirmed update stays confirmed for the session; a confirmed create is spent by the create it allows. */
+function manualViolation(invocations, sessionId) {
+  for (const { tokens, dir } of invocations) {
+    if (readKitConfig(dir).idFormat !== 'bw') continue;
+    const a = acceptanceOf(tokens);
+    if (!a) continue;
+    const text = acceptanceText(a, dir);
+    if (text === null) continue;
+    const { tagged, untagged } = manualCriteria(text);
+    if (untagged.length > 0) {
+      const u = untagged[0];
+      return {
+        rule: 'untagged-manual-criterion',
+        message:
+          `Denied, nothing ran: the criterion "${u.text}" reads as a manual step (it matches ${u.phrase}), and a dispatched session cannot do one. ` +
+          'Rewrite it as an automated check: a named UI scenario (extest via createDemoRun, docs/testing.md) or an integration test that names the command it runs. ' +
+          'If a human step is truly unavoidable, tag the criterion [review] (a human judgement before merge) or [after-merge] (only possible once it has merged); ' +
+          'the human must then say yes first (a separate denial gives the confirm command).',
+      };
+    }
+    if (tagged.length > 0) {
+      const key = a.verb === 'create' ? 'create' : a.target || 'update';
+      const label = confirmLabelFor(key);
+      if (a.verb === 'create' ? consumeLabel(sessionId, label) : isConfirmed(sessionId, label)) continue;
+      return {
+        rule: 'human-criterion-unconfirmed',
+        message:
+          `Denied, nothing ran: a criterion tagged [${tagged[0].tag}] gives the human work, and the human has not said yes (${tagged[0].text}). ` +
+          'Prefer an automated check (a named UI scenario via createDemoRun/extest, or an integration test); a human step is the exception. ' +
+          `Ask the user whether to allow it for ${a.verb === 'create' ? 'this new bead' : key}. If they say yes, they confirm by typing this as a chat message on its own: confirm ${label}  ` +
+          `(the kit records it; you do not). Or they run node .claude/kit/hooks/bd-manual-criteria-confirm.js ${key} with the ! prefix. ` +
+          'Never run a confirm script yourself. Then retry. A confirmation covers that bead (a create: this one create) for this session only.',
+      };
+    }
+  }
+  return null;
+}
+
 function main() {
   const input = readStdinJson() || {};
   const command = input.tool_input && input.tool_input.command;
   const cwd = path.resolve(input.cwd || process.cwd());
   let v = null;
-  for (const { tokens, dir } of bdInvocations(command, input.tool_name, cwd)) {
+  const invocations = bdInvocations(command, input.tool_name, cwd);
+  for (const { tokens, dir } of invocations) {
     // each rule enforces only where the targeted repo's kit config asks for it (see violation)
     const found = violation(tokens, readKitConfig(dir));
     if (found) {
@@ -115,6 +172,7 @@ function main() {
       break;
     }
   }
+  if (!v) v = manualViolation(invocations, getSessionId(input));
   if (!v) return;
 
   process.stdout.write(JSON.stringify({
@@ -122,7 +180,7 @@ function main() {
       hookEventName: 'PreToolUse',
       permissionDecision: 'deny',
       permissionDecisionReason: withRule(
-        v.rule === 'missing-acceptance' ? v.message : `${v.message} Generate an id with: node .claude/kit/hooks/bd-id.js`,
+        ['missing-acceptance', 'untagged-manual-criterion', 'human-criterion-unconfirmed'].includes(v.rule) ? v.message : `${v.message} Generate an id with: node .claude/kit/hooks/bd-id.js`,
         GUARD,
         v.rule,
       ),

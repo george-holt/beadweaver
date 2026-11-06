@@ -30,6 +30,9 @@
  * (2-4 of {label (<=6 words), consequence (<=25 words)}), recommendation ({option naming one of the options' labels, why
  * (<=25 words)}), if_unanswered (optional)} -- instead of (or alongside) the free-text question field, so the human reads
  * a decision with options, never an engineering log; decision is refused on a done handoff.
+ * CONTRACT 7 (bw-jjmt): a criterion whose text starts with [after-merge] is a human step only possible once the queue has merged; its
+ * met entry carries after_merge (the step a human does and what they should see) and done is accepted with it; after_merge on any
+ * other criterion is refused.
  * bw-msxj.14 (no CONTRACT change: both optional, nothing a session must send moved): an ac_evidence entry may carry
  * points (array of non-empty strings, the Merge screen's bullets) and media (array of branch-relative .png/.gif/.mp4/.svg
  * paths shown inline under the criterion); a wrong type is refused.
@@ -43,7 +46,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const { CONTRACT, HANDOFF_AT, KEYS, branchErrors, inspectBranch, criteriaOf, reviewCriteriaOf, validateHandoff, metadataArgs, labelChange, labelArgs, labelErrors } = require('../../kit/hooks/lib/handoff.js');
+const { CONTRACT, HANDOFF_AT, KEYS, branchErrors, inspectBranch, criteriaOf, reviewCriteriaOf, afterMergeCriteriaOf, validateHandoff, metadataArgs, labelChange, labelArgs, labelErrors } = require('../../kit/hooks/lib/handoff.js');
 
 /**
  * On Windows bd is an npm .cmd shim, which spawn cannot run without a shell, and a shell would
@@ -130,4 +133,4 @@ function main(argv, io = {}) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { CONTRACT, branchErrors, inspectBranch, criteriaOf, reviewCriteriaOf, validateHandoff, metadataArgs, bd, main };
+module.exports = { CONTRACT, branchErrors, inspectBranch, criteriaOf, reviewCriteriaOf, afterMergeCriteriaOf, validateHandoff, metadataArgs, bd, main };
