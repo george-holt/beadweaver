@@ -357,7 +357,7 @@ function describe(o: WaitQueueOutcome): string {
     case 'error':
       return `Wait queue: ${o.id} failed: ${o.message}`;
     case 'held':
-      return `${o.id}: held by the capacity gate (${o.reason}); starts by itself after the reset.`;
+      return `${o.id}: held for capacity (${o.reason}); starts by itself after the reset.`;
     case 'asked':
       return `Wait queue asks: ${o.question}`;
   }

@@ -86,7 +86,7 @@ export async function revertCulprits(deps: AutoRevertDeps, titles: readonly stri
       title: `Revert ${culprit?.title ?? culpritId} (${culpritId})`.slice(0, 200),
       issueType: 'task',
       priority: 1,
-      description: `Reverts commit ${short(sha)}, landed by ${culpritId}, which turned "${title}" red on main. Made automatically by Beadweaver's onPostMergeFailure: revert; the merge queue's gate decides whether it lands.`,
+      description: `Reverts commit ${short(sha)}, landed by ${culpritId}, which turned "${title}" red on main. Made automatically by Beadweaver's onPostMergeFailure: revert; the merge queue's merge checks decide whether it lands.`,
       acceptanceCriteria: `The change ${short(sha)} made is reverted on main, and nothing else.`,
     });
     // Stamped before the label: the merge queue reads the branch, worktree and handoff the moment it sees dispatch-merging.
@@ -109,7 +109,7 @@ export async function revertCulprits(deps: AutoRevertDeps, titles: readonly stri
         git_worktree_path: dir,
         outcome: 'done',
         summary: `Reverts ${short(sha)} (${culpritId}), which broke "${title}" on main.`,
-        handoff: `Written by Beadweaver, not a session. ${finding} The revert is \`git revert --no-edit ${sha}\` on origin/main (${short(made.commit)}); the merge queue runs the usual gate on it before it lands.`,
+        handoff: `Written by Beadweaver, not a session. ${finding} The revert is \`git revert --no-edit ${sha}\` on origin/main (${short(made.commit)}); the merge queue runs the usual merge checks on it before it lands.`,
         tests_touched: '[]',
         ac_evidence: JSON.stringify([{ criterion: 1, met: true, evidence: `git revert --no-edit ${sha} applied cleanly to origin/main as ${made.commit}. ${finding}` }]),
         [META_HANDOFF_AT]: deps.now().toISOString(),
@@ -201,7 +201,7 @@ export async function revertMergedBead(deps: AutoRevertDeps & { backend: HumanRe
       git_worktree_path: dir,
       outcome: 'done',
       summary: `Reverts ${short(sha)} (${id}) at the human's request.`,
-      handoff: `Written by Beadweaver, not a session. ${finding} The revert is \`git revert --no-edit ${sha}\` on origin/main (${short(made.commit)}); the merge queue runs the usual gate on it before it lands.`,
+      handoff: `Written by Beadweaver, not a session. ${finding} The revert is \`git revert --no-edit ${sha}\` on origin/main (${short(made.commit)}); the merge queue runs the usual merge checks on it before it lands.`,
       tests_touched: '[]',
       ac_evidence: JSON.stringify([{ criterion: 1, met: true, evidence: `git revert --no-edit ${sha} applied cleanly to origin/main as ${made.commit}. ${finding}` }]),
       [META_HANDOFF_AT]: deps.now().toISOString(),

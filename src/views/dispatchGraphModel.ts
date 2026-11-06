@@ -511,7 +511,7 @@ export function cardLook(
   }
   switch (i.state) {
     case 'gated':
-      return { icon: 'lock', word: i.firstFailedGate === 'label' ? (i.gateLabels[0] ?? 'gate label').replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase()) : 'No criteria' };
+      return { icon: 'lock', word: i.firstFailedGate === 'label' ? (i.gateLabels[0] ?? 'blocking label').replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase()) : 'No criteria' };
     case 'ready':
       return { icon: 'circle-large-outline', word: 'Ready' };
     case 'waiting':

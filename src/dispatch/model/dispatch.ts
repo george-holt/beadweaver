@@ -722,7 +722,7 @@ export const STATE_PRESENTATION: Record<DispatchState, { word: string; icon: str
   parked: { word: 'Parked - main is red', icon: 'circle-slash' },
   deferred: { word: 'Deferred', icon: 'circle-slash' },
   waiting: { word: 'Blocked', icon: 'circle-slash' },
-  gated: { word: 'Gated', icon: 'lock' },
+  gated: { word: 'Needs setup', icon: 'lock' },
   ready: { word: 'Eligible', icon: 'circle-large-outline' },
 };
 

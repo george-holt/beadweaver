@@ -131,7 +131,7 @@ export function derivePlanning(snapshot: DispatchSnapshot, dispatch: DispatchMod
 export const BOARD_COLUMNS: readonly { bucket: ReadinessBucket; label: string }[] = [
   { bucket: 'in-flight', label: 'In flight' },
   { bucket: 'ready-now', label: 'Ready now' },
-  { bucket: 'ready-gated', label: 'Ready-gated' },
+  { bucket: 'ready-gated', label: 'Ready, needs setup' },
   { bucket: 'one-step', label: 'One step' },
   { bucket: 'further-out', label: 'Further out' },
 ];

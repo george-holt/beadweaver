@@ -130,7 +130,7 @@ suite('buildBoard: the Board tab (bw-1wr.3)', () => {
   test('the five columns, in order', () => {
     assert.deepStrictEqual(
       board().view.columns.map((c) => c.label),
-      ['In flight', 'Ready now', 'Ready-gated', 'One step', 'Further out'],
+      ['In flight', 'Ready now', 'Ready, needs setup', 'One step', 'Further out'],
     );
   });
 

@@ -647,6 +647,21 @@ comma-separated argument (`--setting-sources project,local`) into a space-separa
 through `sendText` whose value contains a comma must be quoted (`isolation.ts` already quotes
 `--setting-sources "project,local"`).
 
+## Gate vocabulary on screen (bw-uvke.15)
+
+On screen, "gate" means only a lifecycle gate: a point where work is checked with a chosen mode
+([gates.md](gates.md)). Every other use gets its own word; the internal names stay.
+
+| On screen | Internal name |
+|---|---|
+| merge guard | `scripts/dispatch/merge-gate.js` (the project `PreToolUse` hook) |
+| merge checks | `gateCommands`, the `bead.merge-gate` validation event |
+| held for capacity | `capacityGate.ts`, the `window:`/`week:` wait reasons |
+| Needs setup (a bead with a blocking label or no criteria; board lane "Ready, needs setup") | the `gated` state, `gate-label`, `dispatch.gateLabels` |
+| criteria check | the `criteria` eligibility gate |
+
+`src/test/suite/vocabulary.test.ts` fails on any other "gate" in a view model or dispatch string that reaches a screen.
+
 ## UI verb Start, code term sling (bw-syyh)
 
 **The user-facing verb is Start; code and metadata say "sling".** Everything a user reads says Start, Starting…,

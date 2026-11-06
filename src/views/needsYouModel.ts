@@ -66,7 +66,7 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
   'session-dead': { label: 'Session ended', hint: 'Claimed in a chat session that is no longer running: set it aside to release the claim', icon: 'debug-disconnect', color: 'charts.orange' },
   stale: { label: 'Stale', hint: 'Held by a human and untouched past dispatch.staleAfterDays', icon: 'history', color: 'charts.yellow' },
   'queue-stale': { label: 'Still queued', hint: 'Waiting for a session slot past dispatch.waitAlertMinutes: raise beadweaver.lite.maxSessions, or set it aside', icon: 'clock', color: 'charts.yellow' },
-  'gate-label': { label: 'Gated', hint: 'Carries a gate label (dispatch.gateLabels): a human must clear it', icon: 'lock' },
+  'gate-label': { label: 'Needs setup', hint: 'Carries a blocking label (dispatch.gateLabels): a human must clear it', icon: 'lock' },
   'billing-mismatch': { label: 'Billed differently', hint: "Its recorded billing mode differs from what your plan reports now (billing_mode vs the capacity probe). Nothing was stopped: check how it is being charged, then Stop it or carry on", icon: 'credit-card', color: 'charts.orange' },
   'label-conflict': { label: 'Label conflict', hint: 'Carries more than one dispatch-* label, which the lifecycle never does: Resolve Label Conflict… keeps the one you choose and removes the rest', icon: 'warning', color: 'charts.orange' },
 };
@@ -200,7 +200,7 @@ export function needsYouNodes(model: DispatchModel, asks: readonly PendingAsk[] 
       kind: 'summary',
       id: 'needsyou.no-criteria',
       label: `${n} bead${n === 1 ? '' : 's'} without acceptance criteria`,
-      tooltip: 'These open beads fail the criteria gate, so they are never eligible until criteria are written.',
+      tooltip: 'These open beads fail the criteria check, so they are never eligible until criteria are written.',
     });
   }
   return nodes;

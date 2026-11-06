@@ -1279,7 +1279,7 @@ suite('exported state tables other modules key menus, groups and words on (bw-jz
       'in-session': 'In session', 'session-lost': 'Session lost', 'runner-offline': 'Runner offline', 'needs-input': 'Waiting on you', failed: 'Waiting on you',
       'awaiting-merge': 'Ready to merge', yours: 'Yours', outside: 'In progress outside the dispatcher', queued: 'Queued', retrying: 'Retrying',
       verifying: 'Verifying', merging: 'Merging', 'pr-open': 'PR open', 'cleanup-pending': 'Cleanup pending', parked: 'Parked - main is red',
-      deferred: 'Deferred', waiting: 'Blocked', gated: 'Gated', ready: 'Eligible',
+      deferred: 'Deferred', waiting: 'Blocked', gated: 'Needs setup', ready: 'Eligible',
     });
     assert.deepStrictEqual(Object.fromEntries(Object.entries(WAITING_REASON_PRESENTATION).map(([r, p]) => [r, p.word])), {
       question: 'Question', blocked: 'Blocked on a decision', 'checks-failed': 'Checks failed', conflict: 'Merge conflict', permission: 'Permission', 'ready-to-merge': 'Ready to merge',

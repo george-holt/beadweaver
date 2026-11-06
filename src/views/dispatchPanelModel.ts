@@ -254,7 +254,7 @@ export type UnblockGroup = 'start' | 'in-flight' | 'gated' | 'blocked';
 export const UNBLOCK_GROUP_LABEL: Record<UnblockGroup, string> = {
   start: 'Start now',
   'in-flight': 'In flight',
-  gated: 'Gated',
+  gated: 'Needs setup',
   blocked: 'Also blocked',
 };
 
@@ -890,7 +890,7 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
       }
       const budget = budgetFromWaitReason(i.waitReason);
       if (budget !== undefined) {
-        return `Held by the capacity gate: starts by itself when the ${budget.period} resets (${budget.resetISO})`;
+        return `Held for capacity: starts by itself when the ${budget.period} resets (${budget.resetISO})`;
       }
       return i.waitReason === undefined || i.waitReason === 'sessions' ? 'Queued: waiting for a session slot' : `Waiting for ${i.waitReason}`;
     }
