@@ -21,6 +21,7 @@ import { RunawayAlert } from '../stall';
 import { StoredEvent } from '../events';
 import { timelineOf, TimelineEntryKind } from './timeline';
 import { landedBeads, LandedBead } from './landed';
+import { judgmentStale, whyBarOf, WhyBar, WhyTerm } from './whyBar';
 import {
   decodeSling,
   isDispatchLabel,
@@ -45,6 +46,7 @@ import {
   poolFromWaitReason,
   poolHolderFromWaitReason,
   readJudgment,
+  META_JUDGED_CHILDREN,
   META_HANDOFF_AT,
   META_MERGE_FIX_COUNT,
   META_CLEANUP_TERMINAL,
@@ -142,6 +144,8 @@ export interface ScoreInputs {
 /** A bead's WSJF score and what it was made of, exposed on every item for seeding the stack rank. */
 export interface Score {
   score: number;
+  /** Each term's weighted contribution before the division by size (bw-1wr.15): the why-bar's segments. */
+  terms: Record<WhyTerm, number>;
   /** `rank_value` or `rank_flywheel` was unset (neither own nor inherited), so a 3 stood in. */
   unjudged: boolean;
   size: number;
@@ -157,8 +161,15 @@ export function wsjfScore(i: ScoreInputs, w: RankWeights = DEFAULT_RANK_WEIGHTS)
   const value = i.value ?? UNJUDGED_VALUE;
   const flywheel = i.flywheel ?? UNJUDGED_VALUE;
   const age = Math.min(AGE_TERM_CAP, (i.ageDays ?? 0) / AGE_DAYS_PER_POINT);
-  const delay = w.value * value + w.flywheel * flywheel + w.unblocks * Math.log2(1 + i.unblocks) + w.inflight * (i.inflight ? INFLIGHT_TERM : 0) + w.age * age;
-  return { score: delay / i.size, unjudged: i.value === undefined || i.flywheel === undefined, size: i.size };
+  const terms: Record<WhyTerm, number> = {
+    value: w.value * value,
+    flywheel: w.flywheel * flywheel,
+    unblocks: w.unblocks * Math.log2(1 + i.unblocks),
+    inflight: w.inflight * (i.inflight ? INFLIGHT_TERM : 0),
+    age: w.age * age,
+  };
+  const delay = terms.value + terms.flywheel + terms.unblocks + terms.inflight + terms.age;
+  return { score: delay / i.size, terms, unjudged: i.value === undefined || i.flywheel === undefined, size: i.size };
 }
 
 /** The ledger's pools chip (bw-hjrn.4): one entry per `beadweaver.pools` name other than the implicit `sessions` one (already shown via `Ledger.cap`/`slotsUsed`). */
@@ -237,6 +248,8 @@ export interface DispatchSnapshot {
   };
   /** Epoch ms when `issues` (the `U` store) was read, for the same comparison; defaults to `now` when `city` is set but this is omitted. Ignored when `city` is unset. */
   userReadAt?: number;
+  /** Each ready bead's epic-mode queue position when the human last looked (bw-1wr.15); a different position now sets the why-bar's `moved` mark. Absent: nothing has moved. */
+  rankSeen?: ReadonlyMap<string, number>;
   /**
    * Ids whose session-end verify is running right now (bw-nagq), straight from `sessionEndChain`'s
    * `InFlightGuard` (`SessionEndChain.inFlightIds`, the same signal the Reconciler already reads via
@@ -1027,6 +1040,8 @@ export interface DispatchItem {
   ageDays?: number;
   /** The WSJF score (bw-1wr.14). Seeds the stack rank; it does not itself order any view. */
   score?: Score;
+  /** The score as stacked contributions with its trust marks (bw-1wr.15); the Queue tooltip and the panel both render this. */
+  whyBar?: WhyBar;
   /** 1-based position among the ready beads in each mode; set only for a ready bead. */
   rank?: Record<RankMode, number>;
   /**
@@ -1237,12 +1252,26 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     return n;
   };
   const rankWeights = prefs.rankWeights ?? DEFAULT_RANK_WEIGHTS;
-  const scoreOf = (i: Issue, epic: string | undefined, unblocks: number, ageDays: number | undefined): Score => {
-    const j = readJudgment(i, epic === undefined ? undefined : known.get(epic));
-    return wsjfScore(
+  const childIds = new Map<string, string[]>();
+  for (const c of sizePool) {
+    const parentId = c.parent ?? c.dependencies.find((d) => d.type === 'parent-child')?.dependsOnId;
+    if (parentId !== undefined) {
+      childIds.set(parentId, [...(childIds.get(parentId) ?? []), c.id]);
+    }
+  }
+  const scoreOf = (i: Issue, epic: string | undefined, unblocks: number, ageDays: number | undefined): { score: Score; whyBar: WhyBar } => {
+    const epicIssue = epic === undefined ? undefined : known.get(epic);
+    const j = readJudgment(i, epicIssue);
+    const score = wsjfScore(
       { value: j.value.value, flywheel: j.flywheel.value, size: j.size.value ?? measuredSize(epic), unblocks, inflight: epic !== undefined && inflightEpics.has(epic), ageDays },
       rankWeights,
     );
+    const own = [j.value, j.flywheel, j.size].some((r) => r.source === 'own');
+    // The judged bead whose judgment counts: this bead when it holds one, else the epic it inherits from.
+    const judged = own ? i : epicIssue;
+    const unjudgedTerms: WhyTerm[] = [...(j.value.source === 'unset' ? (['value'] as const) : []), ...(j.flywheel.source === 'unset' ? (['flywheel'] as const) : [])];
+    const stale = judged !== undefined && judgmentStale(judged.metadata?.[META_JUDGED_CHILDREN], childIds.get(judged.id) ?? []);
+    return { score, whyBar: whyBarOf(score.terms, score.size, { unjudgedTerms, stale, humanSet: own, moved: false }) };
   };
   const items: DispatchItem[] = open.map((i) => {
     // The graph covers open beads only: a closed bead (cleanup pending) has no dependents to free.
@@ -1316,6 +1345,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
     const sessionStopped = state === 'in-session' && !sessionWaiting && (snapshot.stoppedSessions?.has(i.id) ?? false) && !handedOffSinceStart(i.metadata);
     const verifyStep = state === 'verifying' && snapshot.events ? verifyStepOf(i.metadata, events ?? [], prefs.verifyCommands) : undefined;
     const fixing = state === 'in-session' ? fixingOf(i.metadata, events ?? [], prefs) : undefined;
+    const scored = scoreOf(i, epicOf(i), g.unblockCount, ageDays);
     return {
       id: i.id,
       title: i.title,
@@ -1393,7 +1423,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
       opens: preview.opens,
       advances: preview.advances,
       ageDays,
-      score: scoreOf(i, epicOf(i), g.unblockCount, ageDays),
+      ...scored,
       ...(cityFacts?.get(i.id) !== undefined ? { city: cityFacts.get(i.id) } : {}),
     };
   });
@@ -1432,6 +1462,10 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
   const priorityPositions = position('priority');
   for (const i of ready) {
     i.rank = { epic: epicPositions.get(i.id)!, priority: priorityPositions.get(i.id)! };
+    const seen = snapshot.rankSeen?.get(i.id);
+    if (i.whyBar !== undefined && seen !== undefined && seen !== i.rank.epic) {
+      i.whyBar = { ...i.whyBar, moved: true };
+    }
   }
   const ids: Record<RankMode, string[]> = { epic: order.epic.map((i) => i.id), priority: order.priority.map((i) => i.id) };
 

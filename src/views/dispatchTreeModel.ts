@@ -5,6 +5,7 @@
  * onto a `TreeItem`.
  */
 
+import { WhyBar, whyBarLines } from '../dispatch/model/whyBar';
 import {
   activeBeadsGroupOf,
   ActiveBeadsNode,
@@ -81,6 +82,8 @@ export interface BeadNode extends Partial<Icon> {
    */
   waitingOnCount?: number;
   unblocksCount?: number;
+  /** A Queue node's why-bar (bw-1wr.15): the model's own value, the same the panel's Bead column carries. */
+  whyBar?: WhyBar;
 }
 
 /** A session id short enough to fit a tree row's description, without hover (bw-vsnu). */
@@ -116,7 +119,8 @@ export function queueNodes(model: DispatchModel): BeadNode[] {
       id,
       label: `#${n + 1} P${item.effectivePriority} ${item.title}`,
       description: `${id}${via}`,
-      tooltip: tooltip(item),
+      tooltip: item.whyBar ? `${tooltip(item)}\n${whyBarLines(item.whyBar).join('\n')}` : tooltip(item),
+      ...(item.whyBar ? { whyBar: item.whyBar } : {}),
       contextValue: 'queue.bead',
       icon: 'circle-large-outline',
     };

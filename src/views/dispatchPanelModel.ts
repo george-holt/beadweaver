@@ -8,6 +8,7 @@
 
 import { Attention, DispatchItem, DispatchModel, DispatchState, GateName, Group, PoolCount, poolHolderText, STATE_PRESENTATION, STATES, waitingWordOf } from '../dispatch/model/dispatch';
 import type { WaitingReason } from '../dispatch/conventions';
+import type { WhyBar } from '../dispatch/model/whyBar';
 import { CapacityReading, CapacityUnavailable, CapacityWindow } from '../dispatch/capacity';
 import {
   CapacityReserve,
@@ -270,6 +271,8 @@ export interface BeadColumn {
   effectivePriority: number;
   priorityFrom?: string;
   rank?: number;
+  /** The score's why-bar (bw-1wr.15): the model's value, the same one the Queue tooltip renders. */
+  whyBar?: WhyBar;
   /** REACH: transitive open dependents. */
   unblockCount: number;
   /** OPENS: direct waiters that become eligible once this bead closes. */
@@ -819,6 +822,7 @@ function column(item: DispatchItem | undefined, items: ReadonlyMap<string, Dispa
     effectivePriority: item.effectivePriority,
     priorityFrom: item.priorityFrom,
     rank: rankOf.get(item.id),
+    ...(item.whyBar !== undefined ? { whyBar: item.whyBar } : {}),
     unblockCount: item.unblockCount,
     opens: item.opens,
     advances: item.advances,

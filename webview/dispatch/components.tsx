@@ -552,6 +552,7 @@ export function BeadWhy({ column, epics, onSelect }: { column: BeadColumn; epics
         {epic ? ` · epic ${epic.rank} ${epic.title}` : ''}
         {column.effectivePriority < column.priority ? ` · P${column.effectivePriority} ↑ via ${column.priorityFrom} (own P${column.priority})` : ''}
       </p>
+      {column.whyBar && <WhyBarView bar={column.whyBar} />}
       {column.gates.length > 0 && (
         <div class="gates" aria-label="Gates">
           {column.gates.map((g) => (
@@ -584,6 +585,30 @@ export function BeadWhy({ column, epics, onSelect }: { column: BeadColumn; epics
         Opens {column.opens.length} · Advances {column.advances.length} · Reach {column.unblockCount}
       </p>
     </>
+  );
+}
+
+const WHY_LABEL: Record<string, string> = { value: 'Value', flywheel: 'Flywheel', unblocks: 'Unblocks', inflight: 'In flight', age: 'Age' };
+
+/** The score as stacked contributions (bw-1wr.15); hatched where unjudged, with the trust marks beneath. Draws the model's `WhyBar` as is. */
+function WhyBarView({ bar }: { bar: NonNullable<BeadColumn['whyBar']> }) {
+  const marks = [bar.unjudged && 'Unjudged', bar.stale && 'Judgment stale', bar.humanSet && 'Human-set', bar.moved && 'Planner moved this'].filter(Boolean);
+  return (
+    <div class="why-bar" aria-label={`Score ${bar.score.toFixed(1)}`}>
+      <div class="why-bar-track">
+        {bar.segments.map((s) => (
+          <span
+            class={`why-seg why-${s.term}${s.hatched ? ' hatched' : ''}`}
+            style={{ flexGrow: s.width }}
+            title={`${WHY_LABEL[s.term]} ${s.width.toFixed(1)}${s.hatched ? ' (unjudged)' : ''}`}
+          />
+        ))}
+      </div>
+      <p class="meta">
+        Score {bar.score.toFixed(1)}
+        {marks.length > 0 ? ` · ${marks.join(' · ')}` : ''}
+      </p>
+    </div>
   );
 }
 

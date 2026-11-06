@@ -2243,3 +2243,26 @@ main.graph {
 .peek-actions button {
   white-space: nowrap;
 }
+
+/* The why-bar (bw-1wr.15): the score as stacked term contributions, hatched where unjudged. */
+.why-bar-track {
+  display: flex;
+  height: 8px;
+  gap: 1px;
+  border: 1px solid var(--line);
+}
+
+.why-seg {
+  flex-basis: 0;
+  min-width: 0;
+  background: var(--vscode-charts-blue);
+}
+
+.why-seg.why-flywheel { background: var(--vscode-charts-purple); }
+.why-seg.why-unblocks { background: var(--vscode-charts-green); }
+.why-seg.why-inflight { background: var(--vscode-charts-orange); }
+.why-seg.why-age { background: var(--muted); }
+
+.why-seg.hatched {
+  background-image: repeating-linear-gradient(45deg, var(--vscode-editor-background) 0 3px, transparent 3px 6px);
+}

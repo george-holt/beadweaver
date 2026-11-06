@@ -312,6 +312,16 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   The presets are `value-first` 2/1/1/1/0.5 (default), `equal` 1/1/1/1/0.5 and `unblock-first` 1/1/2/1/0.5, so
   in-flight (up to 5) always outweighs age (up to 2.5). The score only places unranked items and re-sorts on
   request; the stack rank above is the order.
+- **The why-bar** *(built: bw-1wr.15; `whyBarOf` in `src/dispatch/model/whyBar.ts`, exposed as `DispatchItem.whyBar`)*:
+  the score drawn as stacked contributions, one segment per term (value, flywheel, unblocks, in flight, age), each
+  `weight × term / size`, so the segment widths sum to the score. A value or flywheel segment is **hatched** where
+  that judgment is unset (a 3 stood in). Marks beside it: *unjudged*, *judgment stale* (the judged bead's direct
+  children differ from `judged_children`, conventions.md "Judgment keys"), *human-set* (the judgment is on the bead
+  itself, not only inherited) and *Planner moved this* (the bead's epic-mode queue position differs from
+  `DispatchSnapshot.rankSeen`, the position the human last saw; absent = nothing moved). The Bead panel's column
+  (`BeadColumn.whyBar`, drawn by `WhyBarView`) and the Queue node (`BeadNode.whyBar`, tooltip lines from
+  `whyBarLines`) both read the item's one `whyBar`, so they cannot disagree. *(not built: the host does not yet
+  persist `rankSeen`, so "Planner moved this" has no producer outside the model.)*
 - The built queue sorts by eff, then unblocks, then age, then id. Once the dispatch model exists,
   the queue should *be* the model's rank, so the two can never disagree.
 
