@@ -388,6 +388,54 @@ export function buildLedger(model: PlanningModel, items: readonly DispatchItem[]
   };
 }
 
+/** How many option cards the tab shows. */
+export const OPTION_COUNT = 5;
+
+export interface OptionCard {
+  id: string;
+  title: string;
+  /** The score's value term: `rank_value`, else the default 3 when unjudged. */
+  value: number;
+  /** Direct waiters this bead frees once it closes (OPENS). */
+  opens: number;
+  /** The best other shown card's value minus this one's, never below 0: what choosing another card instead gives up. */
+  forgone: number;
+  /** `rank_value` or `rank_flywheel` is unset: the tab marks the value as a default. */
+  unjudged: boolean;
+}
+
+export interface OptionsView {
+  /** The top eligible beads in stack-rank order. */
+  cards: OptionCard[];
+  /** Every card's id, for the host to check a click against. */
+  ids: string[];
+}
+
+/**
+ * The Options tab (bw-1wr.18): the top `n` eligible (Ready-now) beads in stack-rank order (`DispatchItem.rank.epic`, the
+ * queue's own stack-rank position, so the cards never disagree with the Dispatch queue), each with its value, its OPENS
+ * count and the value forgone by not choosing the best alternative among the cards shown.
+ */
+export function buildOptions(model: PlanningModel, items: readonly DispatchItem[], n: number = OPTION_COUNT): OptionsView {
+  const valueOf = (i: DispatchItem): number => i.score?.value ?? UNJUDGED_VALUE;
+  const top = items
+    .filter((i) => i.state === 'ready' && model.buckets.get(i.id) === 'ready-now' && i.rank !== undefined)
+    .sort((a, b) => a.rank!.epic - b.rank!.epic)
+    .slice(0, Math.max(0, n));
+  const cards = top.map((i): OptionCard => {
+    const best = top.filter((o) => o !== i).reduce((m, o) => Math.max(m, valueOf(o)), -Infinity);
+    return {
+      id: i.id,
+      title: i.title,
+      value: valueOf(i),
+      opens: i.opens.length,
+      forgone: Math.max(0, best - valueOf(i)),
+      unjudged: i.score?.unjudged ?? true,
+    };
+  });
+  return { cards, ids: cards.map((c) => c.id) };
+}
+
 /**
  * An epic's burn-up (bw-1wr.5): one point per UTC day from its first work item's creation to `now`'s day, each the
  * cumulative count created and closed by the end of that day. Drawn from each bead's current state, not a history:

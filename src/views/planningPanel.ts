@@ -5,7 +5,7 @@ import { DispatchStore } from '../dispatch/store';
 import { esc } from './html';
 import { HostMessage, SortKey, buildGoalBackView, buildPlanningView } from './planningPanelModel';
 import { PlanningPanelState, PlanningTab, isPlanningTab, restorePlanningState } from './panelState';
-import { ALL_BOARD, BoardFilter, buildBoard, buildLedger, buildSwimlanes } from './planningModel';
+import { ALL_BOARD, BoardFilter, buildBoard, buildLedger, buildOptions, buildSwimlanes } from './planningModel';
 import { PostGate } from './postGate';
 
 export const PLANNING_VIEW_TYPE = 'beadweaver.planning';
@@ -98,7 +98,7 @@ export class PlanningPanel {
     const lanes = buildSwimlanes(model?.epics ?? [], model?.items ?? [], this.deps.store.selectedBeadId);
     // Only a change is posted, and a failed read keeps the last good view on the page, marked stale (bw-mysd.2).
     const message = this.gate.next(
-      planning ? { type: 'model', view: buildPlanningView(planning, this.includeClosed, this.sort, goalBack, buildBoard(planning, model?.items ?? [], this.boardFilter), lanes, buildLedger(planning, model?.items ?? [], model?.ledger.cap ?? 0)) } : undefined,
+      planning ? { type: 'model', view: buildPlanningView(planning, this.includeClosed, this.sort, goalBack, buildBoard(planning, model?.items ?? [], this.boardFilter), lanes, buildLedger(planning, model?.items ?? [], model?.ledger.cap ?? 0), buildOptions(planning, model?.items ?? [])) } : undefined,
       error,
       String,
       (text) => ({ type: 'message', text }),
@@ -200,8 +200,18 @@ export class PlanningPanel {
     if (m.type === 'openBead') {
       const id = (m as { id?: unknown }).id;
       const view = this.posted?.type === 'model' ? this.posted.view : undefined;
-      if (view && typeof id === 'string' && (view.board.ids.includes(id) || view.ledger.ids.includes(id))) {
+      if (view && typeof id === 'string' && (view.board.ids.includes(id) || view.ledger.ids.includes(id) || view.options.ids.includes(id))) {
         await this.deps.execute('beadweaver.openBead', id);
+      }
+      return;
+    }
+    if (m.type === 'sling') {
+      // Sling from an option card (bw-1wr.18): the Dispatch panel's own message and command, no new sling path. Only a
+      // card the page was shown is slung, and it is always an eligible (ready) bead.
+      const id = (m as { id?: unknown }).id;
+      const options = this.posted?.type === 'model' ? this.posted.view.options : undefined;
+      if (options && typeof id === 'string' && options.ids.includes(id)) {
+        await this.deps.execute('beadweaver.launchBead', { id, beadState: 'ready' });
       }
       return;
     }

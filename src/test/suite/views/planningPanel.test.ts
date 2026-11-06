@@ -185,6 +185,40 @@ suite('PlanningPanel', () => {
     });
   });
 
+  suite('the Options tab (bw-1wr.18)', () => {
+    const options = (panel: PlanningPanel) => {
+      assert.ok(panel.posted?.type === 'model');
+      return panel.posted.view.options;
+    };
+
+    test('planning panel: Sling from a card posts the existing launchBead command; an id not on a card is ignored', async () => {
+      const { panel, executed } = await opened();
+      const id = options(panel).ids[0];
+      assert.ok(id, 'premise: the fixture has an eligible bead');
+      await panel.handleMessage({ type: 'sling', id });
+      await panel.handleMessage({ type: 'sling', id: 'bw-not-a-card' });
+      assert.deepStrictEqual(executed, [{ command: 'beadweaver.launchBead', args: [{ id, beadState: 'ready' }] }]);
+    });
+
+    test('planning panel: the cards are the model\'s eligible beads in queue order', async () => {
+      const { panel, store } = await opened();
+      const ready = store.model!.items.filter((i) => i.state === 'ready').sort((a, b) => a.rank!.epic - b.rank!.epic);
+      assert.deepStrictEqual(options(panel).ids, ready.slice(0, options(panel).ids.length).map((i) => i.id));
+    });
+
+    test('planning panel: clicking a card opens the bead; the Options tab is kept across a reload', async () => {
+      let saved: unknown;
+      const h = harness();
+      h.deps.viewState = { get: () => saved, set: (s: unknown) => void (saved = s) };
+      const { panel, executed } = await opened(h);
+      const id = options(panel).ids[0];
+      await panel.handleMessage({ type: 'openBead', id });
+      assert.deepStrictEqual(executed, [{ command: 'beadweaver.openBead', args: [id] }]);
+      await panel.handleMessage({ type: 'setTab', tab: 'options' });
+      assert.strictEqual((saved as { tab: string }).tab, 'options');
+    });
+  });
+
   suite('the Lanes tab (bw-1wr.4)', () => {
     const lanes = (panel: PlanningPanel) => {
       assert.ok(panel.posted?.type === 'model');

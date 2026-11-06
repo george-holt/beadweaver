@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs, DispatchSnapshot, deriveDispatch } from '../../../dispatch/model/dispatch';
-import { ALL_BOARD, BoardFilter, BoardView, BurnupPoint, LedgerView, NO_EPIC, ReadinessBucket, SwimlanesView, buildBoard, buildBurnup, buildLedger, buildSwimlanes, derivePlanning } from '../../../views/planningModel';
+import { ALL_BOARD, BoardFilter, BoardView, BurnupPoint, LedgerView, NO_EPIC, ReadinessBucket, SwimlanesView, buildBoard, buildBurnup, buildLedger, buildOptions, buildSwimlanes, derivePlanning } from '../../../views/planningModel';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
 const NOW = Date.parse('2026-10-05T00:00:00Z');
@@ -303,6 +303,52 @@ suite('buildLedger: the value ledger and idle-value gauge (bw-1wr.17)', () => {
     const view = ledger([], 3);
     assert.deepStrictEqual(view.blocks, []);
     assert.strictEqual(view.line, '3 slots idle, 0 value waiting');
+  });
+});
+
+suite('buildOptions: option cards with forgone value (bw-1wr.18)', () => {
+  const rank = (value: number, stack?: string) => ({ metadata: { rank_value: value, rank_flywheel: value, ...(stack !== undefined && { stack_rank: stack }) } });
+  // Ready: c1 value 2 (rank b), c2 value 5 (rank c), c3 value 4 (rank d), c4 value 1 (rank e). h1 waits on c2.
+  const issues = (): Issue[] => [
+    bead('c4', rank(1, 'e')),
+    bead('c2', rank(5, 'c')),
+    bead('c1', rank(2, 'b')),
+    bead('c3', rank(4, 'd')),
+    bead('h1', { ...rank(5, 'f'), dependencies: blocks('c2') }),
+  ];
+  const options = (n?: number, list = issues()) => {
+    const { dispatch, planning } = derive(list);
+    return buildOptions(planning, dispatch.items, n);
+  };
+
+  test('option cards follow stack-rank order, the top N only', () => {
+    assert.deepStrictEqual(options().cards.map((c) => c.id), ['c1', 'c2', 'c3', 'c4']);
+    assert.deepStrictEqual(options(2).cards.map((c) => c.id), ['c1', 'c2']);
+    assert.ok(!options().cards.some((c) => c.id === 'h1'), 'a waiting bead is not eligible');
+  });
+
+  test('option cards: forgone value is the best alternative minus its own, floored at 0', () => {
+    const by = Object.fromEntries(options().cards.map((c) => [c.id, c.forgone]));
+    assert.deepStrictEqual(by, { c1: 3, c2: 0, c3: 1, c4: 4 });
+  });
+
+  test('option cards: forgone value counts only the alternatives shown', () => {
+    assert.deepStrictEqual(options(1).cards.map((c) => c.forgone), [0], 'a lone card has no alternative');
+    assert.deepStrictEqual(options(2).cards.map((c) => c.forgone), [3, 0], 'c3 and c4 are not shown, so they are not alternatives');
+  });
+
+  test('option cards carry value, OPENS count and the unjudged flag', () => {
+    const c2 = options().cards.find((c) => c.id === 'c2')!;
+    assert.strictEqual(c2.value, 5);
+    assert.strictEqual(c2.opens, 1);
+    assert.strictEqual(c2.unjudged, false);
+    const bare = options(5, [bead('u1')]).cards[0];
+    assert.strictEqual(bare.value, 3);
+    assert.strictEqual(bare.unjudged, true);
+  });
+
+  test('option cards: nothing eligible gives no cards', () => {
+    assert.deepStrictEqual(options(5, []).cards, []);
   });
 });
 

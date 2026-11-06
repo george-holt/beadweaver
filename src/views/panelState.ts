@@ -13,10 +13,10 @@ export const DISPATCH_STATE_KEY = 'beadweaver.dispatch.viewState';
 export const PLANNING_STATE_KEY = 'beadweaver.planning.viewState';
 
 export type { DispatchTab };
-export type PlanningTab = 'progress' | 'goalback' | 'board' | 'lanes' | 'ledger';
+export type PlanningTab = 'progress' | 'goalback' | 'board' | 'lanes' | 'ledger' | 'options';
 
 const DISPATCH_TABS: readonly string[] = DISPATCH_TAB_LIST.map((t) => t.id);
-const PLANNING_TABS: readonly string[] = ['progress', 'goalback', 'board', 'lanes', 'ledger'];
+const PLANNING_TABS: readonly string[] = ['progress', 'goalback', 'board', 'lanes', 'ledger', 'options'];
 const SORT_KEYS: readonly string[] = ['priority', 'percentDone', 'lastActivity'];
 
 export interface DispatchPanelState {

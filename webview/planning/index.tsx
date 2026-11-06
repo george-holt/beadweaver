@@ -5,6 +5,7 @@ import { Board } from './board';
 import { GoalBack } from './goalback';
 import { Lanes } from './lanes';
 import { Ledger } from './ledger';
+import { Options } from './options';
 import { Progress } from './progress';
 import type { PlanningTab } from '../../src/views/panelState';
 import { installZoom } from '../../src/views/zoom';
@@ -58,6 +59,9 @@ function App() {
         <button role="tab" aria-selected={tab === 'ledger'} onClick={() => chooseTab('ledger')}>
           Ledger
         </button>
+        <button role="tab" aria-selected={tab === 'options'} onClick={() => chooseTab('options')}>
+          Options
+        </button>
       </div>
       {tab === 'progress' ? (
         <Progress
@@ -73,6 +77,12 @@ function App() {
         <Lanes lanes={view.lanes} onSelect={(id) => vscode.postMessage({ type: 'select', id })} />
       ) : tab === 'ledger' ? (
         <Ledger ledger={view.ledger} onOpen={(id) => vscode.postMessage({ type: 'openBead', id })} />
+      ) : tab === 'options' ? (
+        <Options
+          options={view.options}
+          onOpen={(id) => vscode.postMessage({ type: 'openBead', id })}
+          onSling={(id) => vscode.postMessage({ type: 'sling', id })}
+        />
       ) : (
         <Board
           board={view.board}

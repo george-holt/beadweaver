@@ -61,6 +61,12 @@ suite('panel state restore across a reload (bw-1wr.12)', () => {
     assert.deepStrictEqual(restorePlanningState(saved, { itemIds: [] }), saved);
   });
 
+  test("panelState: 'options' is a Planning tab and is restored across reloads (bw-1wr.18)", () => {
+    assert.strictEqual(isPlanningTab('options'), true);
+    const saved = { tab: 'options', includeClosed: false, sort: 'priority' };
+    assert.deepStrictEqual(restorePlanningState(saved, { itemIds: [] }), saved);
+  });
+
   test('malformed Planning state falls back to the defaults part by part', () => {
     for (const raw of [undefined, null, 'x', []]) {
       assert.deepStrictEqual(restorePlanningState(raw, { itemIds: [] }), DEFAULT_PLANNING_STATE);
