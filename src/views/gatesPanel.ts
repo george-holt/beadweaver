@@ -7,7 +7,7 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
 import type { Issue } from '../backend/types';
-import { buildLifecycle, type LifecycleSettings } from '../gates/lifecycleModel';
+import { buildLifecycle, reviewCriteriaHistory, type LifecycleSettings } from '../gates/lifecycleModel';
 import { effectiveForScope, PROJECT_SCOPE, scopeChoices } from '../gates/scope';
 import type { ReadSettingsInput } from '../settings/settingsLayers';
 import { renderGatesMessage, renderGatesPage } from './gatesHtml';
@@ -62,7 +62,7 @@ export class GatesPanel {
       const source = this.deps.policySource();
       const choices = scopeChoices(source, beads);
       if (!choices.some((c) => c.value === this.scope)) { this.scope = PROJECT_SCOPE; }
-      const lifecycle = buildLifecycle(this.deps.settings(), effectiveForScope(source, this.scope, beads));
+      const lifecycle = buildLifecycle(this.deps.settings(), effectiveForScope(source, this.scope, beads), reviewCriteriaHistory(beads));
       this.panel.webview.html = renderGatesPage(lifecycle, {
         cspSource: this.panel.webview.cspSource,
         scopes: choices,

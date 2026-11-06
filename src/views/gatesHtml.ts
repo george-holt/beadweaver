@@ -1,4 +1,4 @@
-import type { GateEntryView, GateView, Lifecycle, LifecycleStage } from '../gates/lifecycleModel';
+import { MIN_JUDGMENTS, type GateEntryView, type GateView, type JudgmentHistory, type Lifecycle, type LifecycleStage } from '../gates/lifecycleModel';
 import type { GateMode, GateSource, ResolvedEntry, ResolvedGate, ValidationType } from '../gates/policy';
 import type { ScopeChoice } from '../gates/scope';
 import { esc, TOKEN_STYLE } from './html';
@@ -71,7 +71,8 @@ const STYLE = `
   .entry { display: grid; grid-template-columns: 9em 1fr; gap: 1px 12px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--vscode-panel-border); }
   .entry:first-child { border-top: 0; }
   .entry .step { font-weight: var(--fw-semibold); }
-  .entry .what, .entry .cmds { grid-column: 2; }
+  .entry .what, .entry .cmds, .entry .history { grid-column: 2; }
+  .chip.candidate { border-style: dashed; border-width: 2px; color: var(--vscode-foreground); font-weight: var(--fw-semibold); }
   .mode { display: inline-block; padding: 1px 8px; border-radius: var(--r-chip); border: 1px solid var(--vscode-descriptionForeground); white-space: nowrap; width: fit-content; }
   .mode.check { border-style: dashed; }
   .mode.ai { border-style: dotted; border-width: 2px; }
@@ -102,9 +103,24 @@ const EMPTY_NOTES: Readonly<Record<string, string>> = {
   'afterMerge:landed': 'No checks are declared to run after a merge in this project’s validations table.',
 };
 
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** How often a human judged an entry, and, when the judgment never varied, that it could be sampled or automatic (evidence, not a change). */
+function historyLine(h: JudgmentHistory): string {
+  const counts = `Judged ${plural(h.judged, 'time')}: ${h.approvals} approved, ${h.rejections} rejected.`;
+  const flag =
+    h.verdict === 'candidate'
+      ? ` <span class="chip candidate" data-verdict="candidate">Never varied in ${h.judged} judgments</span> A candidate for sampled review or an automatic check. This is evidence, not a change; you will change it in the gate editor, which is not built yet.`
+      : h.verdict === 'too-few'
+        ? ` <span class="chip" data-verdict="too-few">Too few judgments</span> At least ${MIN_JUDGMENTS} are needed before a pattern means anything.`
+        : '';
+  return `<span class="history muted">${esc(counts)}${flag}</span>`;
+}
+
 function entryRow(e: GateEntryView): string {
   const cmds = e.commands && e.commands.length > 0 ? `<span class="cmds">${e.commands.map((c) => `<code>${esc(c)}</code>`).join(' ')}</span>` : '';
-  return `<li class="entry">${entryBadgeHtml(e.type, e.mode)}<span class="step">${e.validation ? `<code>${esc(e.label)}</code>` : esc(e.label)}</span><span class="what muted">${esc(e.detail)}</span>${cmds}</li>`;
+  const history = e.history && e.mode !== 'automatic' ? historyLine(e.history) : '';
+  return `<li class="entry">${entryBadgeHtml(e.type, e.mode)}<span class="step">${e.validation ? `<code>${esc(e.label)}</code>` : esc(e.label)}</span><span class="what muted">${esc(e.detail)}</span>${cmds}${history}</li>`;
 }
 
 /** The layer names a reader knows: the repo layer is the team's. */

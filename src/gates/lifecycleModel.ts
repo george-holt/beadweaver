@@ -65,6 +65,66 @@ export interface GateEntryView {
   validation?: true;
   /** What a validation runs, from the table. */
   commands?: string[];
+  /** How often a human judged this entry (human entries that have a record). */
+  history?: JudgmentHistory;
+}
+
+/** Fewest judgments before "never varied" means anything (bw-dqpn's rule, scripts/metrics/review-history.js). */
+export const MIN_JUDGMENTS = 3;
+
+/** How often a human judged an entry, and what they decided. */
+export interface JudgmentHistory {
+  judged: number;
+  approvals: number;
+  rejections: number;
+  /** `candidate`: judged at least MIN_JUDGMENTS times and never differently; `varied`: both outcomes; `too-few` otherwise. */
+  verdict: 'candidate' | 'varied' | 'too-few';
+}
+
+export function historyOf(approvals: number, rejections: number): JudgmentHistory {
+  const judged = approvals + rejections;
+  const verdict = approvals > 0 && rejections > 0 ? 'varied' : judged >= MIN_JUDGMENTS ? 'candidate' : 'too-few';
+  return { judged, approvals, rejections, verdict };
+}
+
+function parseJudgment(raw: unknown): { criteria: unknown[]; deferred: Record<string, unknown> } | undefined {
+  try {
+    const v = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (v && typeof v === 'object' && Array.isArray((v as { criteria?: unknown }).criteria)) {
+      const d = (v as { deferred?: unknown }).deferred;
+      return { criteria: (v as { criteria: unknown[] }).criteria, deferred: d && typeof d === 'object' ? (d as Record<string, unknown>) : {} };
+    }
+  } catch {
+    // an unreadable value is not counted
+  }
+  return undefined;
+}
+
+/**
+ * The history of the human's [review]-criterion judgments at Merge, from the beads' `review_approval` and
+ * `review_rejection` metadata (as bw-dqpn counts them: one judgment per criterion listed; a criterion the human
+ * deferred is a rejection).
+ */
+export function reviewCriteriaHistory(beads: readonly { metadata?: Record<string, unknown> }[]): JudgmentHistory {
+  let approvals = 0;
+  let rejections = 0;
+  for (const b of beads) {
+    const approval = parseJudgment(b.metadata?.review_approval);
+    const rejection = parseJudgment(b.metadata?.review_rejection);
+    if (rejection) {
+      rejections += rejection.criteria.length;
+    }
+    if (approval) {
+      for (const n of approval.criteria) {
+        if (Object.prototype.hasOwnProperty.call(approval.deferred, String(n))) {
+          rejections++;
+        } else {
+          approvals++;
+        }
+      }
+    }
+  }
+  return historyOf(approvals, rejections);
 }
 
 export interface GateView {
@@ -151,13 +211,13 @@ const checkEntry = (stage: string, v: Validation, detail: string): GateEntryView
  * The page's model for `settings`: no settings gives today's defaults (empty validations table, queue merge path).
  * `effective` (the policy for the chosen scope, `effectiveGates`) puts each gate's resolved entries on it.
  */
-export function buildLifecycle(settings: LifecycleSettings = DEFAULT_LIFECYCLE_SETTINGS, effective?: EffectiveGates): Lifecycle {
+export function buildLifecycle(settings: LifecycleSettings = DEFAULT_LIFECYCLE_SETTINGS, effective?: EffectiveGates, reviewHistory?: JudgmentHistory): Lifecycle {
   const mergeChecks = settings.validations.filter((v) => isEvent(v, EVENT_MERGE_GATE));
   const afterChecks = settings.validations.filter((v) => isEvent(v, EVENT_MERGED));
 
   const merge: GateEntryView[] = [
     { stage: 'ready', type: 'human', mode: 'human-before', label: 'Merge approval', detail: 'You choose Merge on a bead in Ready to merge' },
-    { stage: 'ready', type: 'human', mode: 'human-before', label: 'Review criteria', detail: 'You judge each [review] criterion before it merges' },
+    { stage: 'ready', type: 'human', mode: 'human-before', label: 'Review criteria', detail: 'You judge each [review] criterion before it merges', ...(reviewHistory ? { history: reviewHistory } : {}) },
     ...mergeChecks.map((v) => checkEntry('merge', v, 'Runs before merge: in verify, then again in the merge queue')),
   ];
   if (settings.mergePath === 'pr') {

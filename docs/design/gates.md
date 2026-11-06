@@ -169,6 +169,14 @@ other if the built-in check counts differ from the table's numbered items.
   the pure part; an unknown area or bead falls back to the whole project. The page is still read-only: its only
   script posts the chosen scope back to the extension, which draws the page again (nonce-only `script-src`). The page
   has a script only when the picker is drawn (`renderGatesPage` with `scopes`).
+- **Judgment history** *(bw-uvke.14)*. The Merge gate's *Review criteria* row (the one human entry with a record
+  today) says how often you judged it, with approvals and rejections, counted from `review_approval` and
+  `review_rejection` the way bw-dqpn's `scripts/metrics/review-history.js` does (one judgment per criterion listed; a
+  deferred criterion is a rejection). With 3 or more judgments and no variation it carries a **Never varied** chip
+  (dashed, with words) naming it a candidate for sampled review or an automatic check; with both outcomes it says only
+  the counts; with fewer than 3 it says *Too few judgments*. The flag is evidence, not a change. The link to the gate
+  editor (G6) is wording only until that editor exists. `gate_approval` has no writer yet, so no other entry has a
+  history. Code: `reviewCriteriaHistory`, `historyOf` in `lifecycleModel.ts`; test `gates: history`.
 - Capture for it: `npm run demo:capture -- gates` (scenario in `scripts/demo/capture-scenarios.js`) seeds three layers in
   a scratch `BEADWEAVER_HOME` and writes `docs/demos/bw-uvke.5/01-project-view.png` and `02-area-view.png`.
 - Code: `src/gates/lifecycleModel.ts` (pure), `src/views/gatesHtml.ts`, `src/views/gatesPanel.ts`. Settings
