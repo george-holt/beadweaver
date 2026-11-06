@@ -140,7 +140,7 @@ human-judged, stage-3 work, and the order in which execution-order work proceeds
 | 2 | **A working Gas City setup** in WSL: a reproducible scratch city, live supervisor responses from Windows; development stays on Windows ([decision](../decisions/archive/product.md#development-stays-on-windows-the-gas-city-city-lives-in-wsl-with-its-own-stores-2026-10-10-bw-gesb3)) | one bead landed through stock Gas City |
 | 3 | Stock Gas City by hand | five beads landed; attach, peek, reset are comfortable |
 | 4 | Pack v1 and the Gas City backend | a week of parallel work, no collisions, no change to bead data |
-| 5 | **The gate records its judgments**: every human decision at Merge, approvals and rejections with a reason, is durable bead data | a month of decisions on record; the first criterion whose judgment never varied is visible |
+| 5 | **The gate records its judgments**: every human decision at Merge, approvals and rejections with a reason, is durable bead data | a month of decisions on record; the first criterion whose judgment never varied is visible; evidence: [review-history-2026-10.md](../metrics/review-history-2026-10.md) |
 | 6 | **The first check graduates**: one `[review]` criterion becomes a deterministic check or sampled review at a stated rate, on that record | no later merge invalidated by the graduated check; the human's attention per landed bead falls |
 | 7 | **A stranger runs one loop**: plan, dispatch, answer, decide, on their own repo, without the author present | one external user completes the loop and the feedback is recorded |
 
