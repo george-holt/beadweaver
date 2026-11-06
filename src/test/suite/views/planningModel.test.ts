@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
 import { DispatchPrefs, DispatchSnapshot, deriveDispatch } from '../../../dispatch/model/dispatch';
-import { ALL_BOARD, BoardFilter, BoardView, BurnupPoint, NO_EPIC, ReadinessBucket, SwimlanesView, buildBoard, buildBurnup, buildSwimlanes, derivePlanning } from '../../../views/planningModel';
+import { ALL_BOARD, BoardFilter, BoardView, BurnupPoint, LedgerView, NO_EPIC, ReadinessBucket, SwimlanesView, buildBoard, buildBurnup, buildLedger, buildSwimlanes, derivePlanning } from '../../../views/planningModel';
 
 const PREFS: DispatchPrefs = { rankMode: 'epic', cap: 3, gateLabels: ['needs-design'], staleAfterDays: 5 };
 const NOW = Date.parse('2026-10-05T00:00:00Z');
@@ -249,6 +249,60 @@ suite('buildSwimlanes: epic lanes by steps-to-ready (bw-1wr.4)', () => {
     assert.strictEqual(view.selected, 'y1');
     assert.deepStrictEqual(view.lanes.flatMap((l) => l.columns.flat()).filter((c) => c.selected).map((c) => c.id), ['y1']);
     assert.strictEqual(lanes(issues(), 'z1').view.selected, undefined);
+  });
+});
+
+suite('buildLedger: the value ledger and idle-value gauge (bw-1wr.17)', () => {
+  const rank = (value?: number, flywheel: number | undefined = value) => ({
+    metadata: { ...(value !== undefined && { rank_value: value }), ...(flywheel !== undefined && { rank_flywheel: flywheel }) },
+  });
+  // r1 value 5, r2 value 2, r3 unjudged: all ready. w1 value 4 and w2 value 1 hold slots (dispatch-running). h1 waits on r1.
+  const issues = (): Issue[] => [
+    bead('r1', rank(5)),
+    bead('r2', rank(2)),
+    bead('r3'),
+    bead('w1', { ...rank(4), status: 'in_progress', labels: ['dispatch-running'] }),
+    bead('w2', { ...rank(1), status: 'in_progress', labels: ['dispatch-running'] }),
+    bead('h1', { ...rank(5), dependencies: blocks('r1') }),
+  ];
+  const ledger = (list = issues(), cap = PREFS.cap) => {
+    const { dispatch, planning } = derive(list);
+    return buildLedger(planning, dispatch.items, cap);
+  };
+  const block = (view: LedgerView, id: string) => view.blocks.find((b) => b.id === id)!;
+
+  test('ledger: block areas are proportional to value', () => {
+    const view = ledger();
+    assert.deepStrictEqual(view.blocks.map((b) => b.id).sort(), ['r1', 'r2', 'r3', 'w1', 'w2']);
+    assert.strictEqual(block(view, 'r1').area / block(view, 'r2').area, 5 / 2);
+    assert.strictEqual(block(view, 'w1').area / block(view, 'w2').area, 4);
+    assert.strictEqual(block(view, 'r3').value, 3, 'an unjudged bead is sized at the score default');
+    assert.ok(Math.abs(view.blocks.reduce((n, b) => n + b.area, 0) - 1) < 1e-9, 'areas are shares of the whole');
+  });
+
+  test('ledger: idle count is cap minus in-session; value waiting sums eligible beads not started', () => {
+    const view = ledger();
+    assert.strictEqual(view.inSession, 2);
+    assert.strictEqual(view.idle, 1);
+    assert.strictEqual(view.valueWaiting, 5 + 2 + 3, 'ready beads only: not the in-session ones, not the waiting h1');
+    assert.strictEqual(view.line, '1 slot idle, 10 value waiting');
+    assert.strictEqual(ledger(issues(), 5).idle, 3);
+    assert.strictEqual(ledger(issues(), 5).line, '3 slots idle, 10 value waiting');
+    assert.strictEqual(ledger(issues(), 1).idle, 0, 'never negative when over the cap');
+  });
+
+  test('ledger: unjudged beads are flagged so the tab hatches them', () => {
+    const view = ledger();
+    assert.deepStrictEqual(view.blocks.filter((b) => b.unjudged).map((b) => b.id), ['r3']);
+    assert.strictEqual(view.unjudged, 1);
+    assert.strictEqual(block(view, 'w1').inSession, true);
+    assert.strictEqual(block(view, 'r1').inSession, false);
+  });
+
+  test('ledger: nothing eligible or running gives an empty strip', () => {
+    const view = ledger([], 3);
+    assert.deepStrictEqual(view.blocks, []);
+    assert.strictEqual(view.line, '3 slots idle, 0 value waiting');
   });
 });
 

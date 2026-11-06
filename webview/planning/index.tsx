@@ -4,6 +4,7 @@ import type { HostMessage } from '../../src/views/planningPanelModel';
 import { Board } from './board';
 import { GoalBack } from './goalback';
 import { Lanes } from './lanes';
+import { Ledger } from './ledger';
 import { Progress } from './progress';
 import type { PlanningTab } from '../../src/views/panelState';
 import { installZoom } from '../../src/views/zoom';
@@ -54,6 +55,9 @@ function App() {
         <button role="tab" aria-selected={tab === 'lanes'} onClick={() => chooseTab('lanes')}>
           Lanes
         </button>
+        <button role="tab" aria-selected={tab === 'ledger'} onClick={() => chooseTab('ledger')}>
+          Ledger
+        </button>
       </div>
       {tab === 'progress' ? (
         <Progress
@@ -67,6 +71,8 @@ function App() {
       ) : tab === 'lanes' ? (
         // Selection is shared with the trees and the Dispatch panel, so the host owns it; the page only asks.
         <Lanes lanes={view.lanes} onSelect={(id) => vscode.postMessage({ type: 'select', id })} />
+      ) : tab === 'ledger' ? (
+        <Ledger ledger={view.ledger} onOpen={(id) => vscode.postMessage({ type: 'openBead', id })} />
       ) : (
         <Board
           board={view.board}

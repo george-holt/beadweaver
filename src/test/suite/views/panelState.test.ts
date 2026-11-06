@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { DEFAULT_DISPATCH_STATE, isDispatchTab, DEFAULT_PLANNING_STATE, restoreDispatchState, restorePlanningState } from '../../../views/panelState';
+import { DEFAULT_DISPATCH_STATE, isDispatchTab, isPlanningTab, DEFAULT_PLANNING_STATE, restoreDispatchState, restorePlanningState } from '../../../views/panelState';
 
 suite('panel state restore across a reload (bw-1wr.12)', () => {
   const known = { beadIds: ['bw-a', 'bw-b', 'bw-e'], epicIds: ['bw-e'] };
@@ -53,6 +53,12 @@ suite('panel state restore across a reload (bw-1wr.12)', () => {
       includeClosed: true,
       sort: 'percentDone',
     });
+  });
+
+  test("'ledger' is a Planning tab and is restored across reloads (bw-1wr.17)", () => {
+    assert.strictEqual(isPlanningTab('ledger'), true);
+    const saved = { tab: 'ledger', includeClosed: false, sort: 'priority' };
+    assert.deepStrictEqual(restorePlanningState(saved, { itemIds: [] }), saved);
   });
 
   test('malformed Planning state falls back to the defaults part by part', () => {

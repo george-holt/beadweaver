@@ -149,6 +149,8 @@ export interface Score {
   /** `rank_value` or `rank_flywheel` was unset (neither own nor inherited), so a 3 stood in. */
   unjudged: boolean;
   size: number;
+  /** The value term as scored: `rank_value`, or 3 when unset (bw-1wr.17: the ledger sizes its blocks by it). */
+  value: number;
 }
 
 export const UNJUDGED_VALUE = 3;
@@ -169,7 +171,7 @@ export function wsjfScore(i: ScoreInputs, w: RankWeights = DEFAULT_RANK_WEIGHTS)
     age: w.age * age,
   };
   const delay = terms.value + terms.flywheel + terms.unblocks + terms.inflight + terms.age;
-  return { score: delay / i.size, terms, unjudged: i.value === undefined || i.flywheel === undefined, size: i.size };
+  return { score: delay / i.size, terms, unjudged: i.value === undefined || i.flywheel === undefined, size: i.size, value };
 }
 
 /** The ledger's pools chip (bw-hjrn.4): one entry per `beadweaver.pools` name other than the implicit `sessions` one (already shown via `Ledger.cap`/`slotsUsed`). */

@@ -5,7 +5,7 @@ import { DispatchStore } from '../dispatch/store';
 import { esc } from './html';
 import { HostMessage, SortKey, buildGoalBackView, buildPlanningView } from './planningPanelModel';
 import { PlanningPanelState, PlanningTab, isPlanningTab, restorePlanningState } from './panelState';
-import { ALL_BOARD, BoardFilter, buildBoard, buildSwimlanes } from './planningModel';
+import { ALL_BOARD, BoardFilter, buildBoard, buildLedger, buildSwimlanes } from './planningModel';
 import { PostGate } from './postGate';
 
 export const PLANNING_VIEW_TYPE = 'beadweaver.planning';
@@ -98,7 +98,7 @@ export class PlanningPanel {
     const lanes = buildSwimlanes(model?.epics ?? [], model?.items ?? [], this.deps.store.selectedBeadId);
     // Only a change is posted, and a failed read keeps the last good view on the page, marked stale (bw-mysd.2).
     const message = this.gate.next(
-      planning ? { type: 'model', view: buildPlanningView(planning, this.includeClosed, this.sort, goalBack, buildBoard(planning, model?.items ?? [], this.boardFilter), lanes) } : undefined,
+      planning ? { type: 'model', view: buildPlanningView(planning, this.includeClosed, this.sort, goalBack, buildBoard(planning, model?.items ?? [], this.boardFilter), lanes, buildLedger(planning, model?.items ?? [], model?.ledger.cap ?? 0)) } : undefined,
       error,
       String,
       (text) => ({ type: 'message', text }),
@@ -199,8 +199,8 @@ export class PlanningPanel {
     }
     if (m.type === 'openBead') {
       const id = (m as { id?: unknown }).id;
-      const board = this.posted?.type === 'model' ? this.posted.view.board : undefined;
-      if (board && typeof id === 'string' && board.ids.includes(id)) {
+      const view = this.posted?.type === 'model' ? this.posted.view : undefined;
+      if (view && typeof id === 'string' && (view.board.ids.includes(id) || view.ledger.ids.includes(id))) {
         await this.deps.execute('beadweaver.openBead', id);
       }
       return;

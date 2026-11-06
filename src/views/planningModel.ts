@@ -5,7 +5,7 @@
  */
 
 import { Issue } from '../backend/types';
-import { DispatchItem, DispatchModel, DispatchSnapshot, EpicSummary, resolveEpic } from '../dispatch/model/dispatch';
+import { DispatchItem, DispatchModel, DispatchSnapshot, EpicSummary, UNJUDGED_VALUE, resolveEpic } from '../dispatch/model/dispatch';
 
 /** Bead Cards 2b's lanes: held, ready, gated, waiting at tier 2, waiting deeper. */
 export type ReadinessBucket = 'in-flight' | 'ready-now' | 'ready-gated' | 'one-step' | 'further-out';
@@ -318,6 +318,73 @@ export function buildSwimlanes(epics: readonly EpicSummary[], items: readonly Di
     edges,
     ...(selected !== undefined && { selected }),
     ids: lanes.flatMap((l) => l.columns.flatMap((c) => c.map((x) => x.id))),
+  };
+}
+
+export interface LedgerBlock {
+  id: string;
+  title: string;
+  /** The score's value term: `rank_value`, else the default 3 when unjudged. */
+  value: number;
+  /** This block's share of all blocks' value (0-1): the page sizes its block by it, so area is proportional to value. */
+  area: number;
+  /** Holds a slot now (in flight); false = eligible, not started. */
+  inSession: boolean;
+  /** `rank_value` or `rank_flywheel` is unset: the tab hatches the block. */
+  unjudged: boolean;
+}
+
+export interface LedgerView {
+  /** In-session beads first, then eligible ones, each most valuable first. */
+  blocks: LedgerBlock[];
+  cap: number;
+  inSession: number;
+  /** cap minus in-session, never below 0. */
+  idle: number;
+  /** Sum of value over eligible beads not started (the Ready-now bucket). */
+  valueWaiting: number;
+  /** Blocks flagged unjudged. */
+  unjudged: number;
+  /** 'N slots idle, X value waiting'. */
+  line: string;
+  /** Every block's id, for the host to check a click against. */
+  ids: string[];
+}
+
+const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
+
+/**
+ * The Ledger tab (bw-1wr.17): in-session and eligible beads as blocks sized by their WSJF value term, with the idle-slot
+ * count and the value left waiting. Eligible is the Ready-now bucket (`derivePlanning`), in-session is `usesSlot` (the
+ * cap's own count, §4.2), so the gauge can never disagree with the Dispatch ledger's slots.
+ */
+export function buildLedger(model: PlanningModel, items: readonly DispatchItem[], cap: number): LedgerView {
+  const valueOf = (i: DispatchItem): number => i.score?.value ?? UNJUDGED_VALUE;
+  const unjudgedOf = (i: DispatchItem): boolean => i.score?.unjudged ?? true;
+  const running = items.filter((i) => i.usesSlot);
+  const waiting = items.filter((i) => !i.usesSlot && model.buckets.get(i.id) === 'ready-now');
+  const total = [...running, ...waiting].reduce((n, i) => n + valueOf(i), 0);
+  const byValue = (a: DispatchItem, b: DispatchItem): number => valueOf(b) - valueOf(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const block = (i: DispatchItem, inSession: boolean): LedgerBlock => ({
+    id: i.id,
+    title: i.title,
+    value: valueOf(i),
+    area: total === 0 ? 0 : valueOf(i) / total,
+    inSession,
+    unjudged: unjudgedOf(i),
+  });
+  const blocks = [...[...running].sort(byValue).map((i) => block(i, true)), ...[...waiting].sort(byValue).map((i) => block(i, false))];
+  const idle = Math.max(0, cap - running.length);
+  const valueWaiting = waiting.reduce((n, i) => n + valueOf(i), 0);
+  return {
+    blocks,
+    cap,
+    inSession: running.length,
+    idle,
+    valueWaiting,
+    unjudged: blocks.filter((b) => b.unjudged).length,
+    line: `${idle} ${plural(idle, 'slot', 'slots')} idle, ${valueWaiting} value waiting`,
+    ids: blocks.map((b) => b.id),
   };
 }
 

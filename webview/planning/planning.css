@@ -479,3 +479,25 @@ li.card-item:focus-within > .more-actions,
   outline: 1px solid var(--vscode-focusBorder);
   outline-offset: 1px;
 }
+
+/* The Ledger tab (bw-1wr.17): blocks sized by value, an idle-slot strip, unjudged blocks hatched. */
+.ledger-tab { display: flex; flex-direction: column; gap: 10px; }
+.ledger-line { margin: 0; font-weight: 600; }
+.ledger-slots { display: flex; gap: 4px; }
+.ledger-slot { width: 28px; height: 10px; border-radius: 2px; border: 1px solid var(--line); }
+.ledger-slot.used { background: var(--fill); border-color: var(--fill); }
+.ledger-slot.idle { background: transparent; border-style: dashed; }
+.ledger-blocks { display: flex; flex-wrap: nowrap; gap: 4px; margin: 0; padding: 0; list-style: none; min-height: 90px; }
+.ledger-item { display: flex; min-width: 24px; }
+.ledger-block {
+  display: flex; flex: 1; flex-direction: column; justify-content: space-between; padding: 6px; overflow: hidden;
+  color: var(--vscode-foreground); background: var(--vscode-editorWidget-background);
+  border: 1px solid var(--line); border-radius: 4px; cursor: pointer; text-align: left;
+}
+.ledger-block.in-session { border-color: var(--fill); border-width: 2px; }
+.ledger-block.unjudged {
+  background-image: repeating-linear-gradient(45deg, transparent 0 6px, var(--line) 6px 8px);
+  border-style: dashed;
+}
+.ledger-block:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
+.ledger-value { font-size: 1.4em; font-weight: 600; }

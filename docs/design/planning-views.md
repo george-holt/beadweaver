@@ -5,8 +5,8 @@
 
 **Status: partly built.** The Planning panel shell, its Progress tab (bw-1wr.2), its Goal-back
 tab (bw-1wr.11), its readiness Board tab (bw-1wr.3), its epic Lanes tab (bw-1wr.4) and the
-per-epic burn-up on the Progress tab (bw-1wr.5) exist. The opportunity-cost view bw-1wr's
-description scopes in does not.
+per-epic burn-up on the Progress tab (bw-1wr.5) and its value Ledger tab (bw-1wr.17) exist. The
+opportunity-cost view bw-1wr's description scopes in does not.
 
 ## The panel
 
@@ -135,8 +135,22 @@ and the Dispatch panel's views read) and reveals it in the Active beads tree, th
 selection in the Dispatch panel; a selection made elsewhere is marked on the lanes, since the panel
 reposts on every store change. Right-click gives the shared bead menu (`contextProps`).
 
+## The Ledger tab
+
+Bead Cards 3d's value ledger and idle-value gauge (bw-1wr.17): every bead holding a slot
+(`usesSlot`, the cap's own count) and every eligible bead not started (the Ready-now bucket) as a
+block. A block's **area is its share of the total value**, where value is the WSJF score's value
+term (`Score.value`, bw-1wr.14): `rank_value`, else 3 when unjudged. A bead with no value or
+flywheel judgment is flagged `unjudged` in the model and the tab **hatches** it, so a default never
+reads as a judgment. Above the blocks an **idle-slot strip** draws one cell per slot, filled for
+in-session beads and dashed for idle ones, and a line reads `N slots idle, X value waiting`:
+idle is the cap minus in-session (never below 0), and value waiting is the sum of value over
+eligible beads not started. [`buildLedger`](../../src/views/planningModel.ts) builds all of it, so
+the page derives nothing. `ledger` is a `PlanningTab`, kept across a reload with the other tabs
+(bw-1wr.12). Clicking a block opens the bead.
+
 ## Not built yet
 
-- Value ledger, option cards and the opportunity-cost view — bw-1wr's other children. (The
+- Option cards and the opportunity-cost view — bw-1wr's other children. (The
   burn-up, bw-1wr.5, and persisting the tab, Include-closed, sort, Goal-back target and board
   filters across a reload, bw-1wr.12, are built; see above.)
