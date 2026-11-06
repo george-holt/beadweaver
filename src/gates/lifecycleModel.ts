@@ -1,0 +1,212 @@
+/**
+ * The Gates page's model (bw-uvke.1): today's lifecycle and its fixed gates, drawn from the project's real
+ * settings. Read-only and pure: no VS Code, no fs. It states what docs/design/gates.md "Today" documents (bw-uvke.17):
+ * ten checkpoints C1-C10, one per row of that table, grouped into the lifecycle's stages, and five gates whose
+ * entries and modes are today's. Nothing here is configurable; the only project input is the settings the code
+ * already reads (the `validations` table, `mergePath`, `onPostMergeFailure`).
+ *
+ * Vocabulary is the spec's: a *mode* is who must say yes and when (`GateMode`, policy.ts; today only `human-before`
+ * and `automatic` occur), a *validation type* is what kind of check an entry runs (`check`, `human`).
+ */
+
+import { EVENT_MERGED, EVENT_MERGE_GATE, type Validation } from '../dispatch/validations';
+import type { MergePath, PostMergeFailure } from '../settings/projectSettings';
+import type { GateMode, ValidationType } from './policy';
+
+/** The slice of the project's settings the page draws from. */
+export interface LifecycleSettings {
+  /** The effective validations table (`validationsOf`). */
+  validations: readonly Validation[];
+  mergePath: MergePath;
+  onPostMergeFailure: PostMergeFailure;
+}
+
+export const DEFAULT_LIFECYCLE_SETTINGS: LifecycleSettings = { validations: [], mergePath: 'queue', onPostMergeFailure: 'revert' };
+
+export type LifecycleGateId = 'plan' | 'launch' | 'merge' | 'afterMerge' | 'close';
+
+export const LIFECYCLE_GATE_IDS: readonly LifecycleGateId[] = ['plan', 'launch', 'merge', 'afterMerge', 'close'];
+
+export interface LifecycleStage {
+  id: string;
+  label: string;
+  /** What is checked in this stage, in plain words (its checkpoints' summaries). */
+  summary: string;
+  /** The checkpoints (`C1`...) this stage holds. */
+  checkpoints: string[];
+  /** The gate drawn at this stage, if any. */
+  gate?: LifecycleGateId;
+  /** The fixed checks that run in this stage (gates.md "Today"). */
+  builtIn: BuiltInCheck[];
+}
+
+/** One row of gates.md "Today" (`### The checkpoints`). */
+export interface Checkpoint {
+  id: string;
+  /** The name in the table's first column, e.g. `Ready to merge`. */
+  name: string;
+  stage: string;
+  /** One plain sentence: what is checked here. */
+  summary: string;
+}
+
+export interface GateEntryView {
+  /** The stage card this entry is drawn on (a gate's entries can sit on more than one stage). */
+  stage: string;
+  /** Who checks: a command, a person, an AI agent or a decision review. */
+  type: ValidationType;
+  mode: GateMode;
+  /** What the entry is: a validation's name, or a short phrase for a human or fixed step. */
+  label: string;
+  /** One plain sentence on what happens and who acts. */
+  detail: string;
+  /** The label is a name from the project's validations table (shown as code). */
+  validation?: true;
+  /** What a validation runs, from the table. */
+  commands?: string[];
+}
+
+export interface GateView {
+  id: LifecycleGateId;
+  label: string;
+  /** The stage this gate is drawn on. */
+  stage: string;
+  entries: GateEntryView[];
+}
+
+/** A fixed check from gates.md "Today" that no setting changes: drawn on its stage, not part of a configurable gate. */
+export interface BuiltInCheck extends GateEntryView {
+  /** The checkpoint (`C3`...) whose row in "Today" lists it. A test matches the counts to the table's numbered items. */
+  checkpoint: string;
+}
+
+export interface Lifecycle {
+  stages: LifecycleStage[];
+  checkpoints: Checkpoint[];
+  gates: GateView[];
+}
+
+/** Today's checkpoints, in the table's order and the table's names. A test compares this list with the spec. */
+export const CHECKPOINTS: readonly Checkpoint[] = [
+  { id: 'C1', name: 'Plan', stage: 'plan', summary: 'You approve the plan in chat. Beads need an id and acceptance criteria.' },
+  { id: 'C2', name: 'Launch', stage: 'launch', summary: 'A bead starts only if it is eligible and there is room to run it.' },
+  { id: 'C3', name: 'Session', stage: 'session', summary: 'The agent works under permission rules and guards; anything unusual asks you.' },
+  { id: 'C4', name: 'Handoff', stage: 'session', summary: 'The agent hands in evidence for every criterion, and the handoff is checked for shape.' },
+  { id: 'C5', name: 'Verify', stage: 'verify', summary: 'Beadweaver merges the branch in a scratch copy and reruns the project’s build and tests.' },
+  { id: 'C6', name: 'Ready to merge', stage: 'ready', summary: 'You read the evidence and choose Merge or Reject.' },
+  { id: 'C7', name: 'Merge', stage: 'merge', summary: 'The merge queue re-verifies against fresh main, then squashes and pushes.' },
+  { id: 'C8', name: 'Landed', stage: 'landed', summary: 'Post-merge validations run on main; a red main is reverted or fixed forward.' },
+  { id: 'C9', name: 'Closed', stage: 'closed', summary: 'Close guards confirm the work is merged and the worktree is clean.' },
+  { id: 'C10', name: 'Epic close', stage: 'closed', summary: 'An epic closes only when you type confirm.' },
+];
+
+const auto = (stage: string, checkpoint: string, label: string, detail: string): BuiltInCheck => ({ stage, checkpoint, type: 'check', mode: 'automatic', label, detail });
+
+/**
+ * The fixed checks, one per numbered item in the "what is checked" cell of C3, C5 and C7 (and the single check of C4)
+ * in gates.md "Today", in the table's order; a test compares the counts. Worded for a reader, not copied.
+ */
+export const BUILT_IN_CHECKS: readonly BuiltInCheck[] = [
+  auto('session', 'C3', 'Permission rules', 'git push, git merge and bd close are denied; edits stay in the bead’s worktree; anything else asks you'),
+  auto('session', 'C3', 'Guards on every session', 'Hooks block force-pushes, history rewrites, process kills and unsafe closes'),
+  auto('session', 'C3', 'Stop guard', 'The session can’t end while it still owns an open bead'),
+  auto('session', 'C3', 'Decision-log format', 'A new decision entry must carry Rule, Why, Rejected, Kind, Applies to and Revisit if'),
+  { stage: 'session', checkpoint: 'C3', type: 'human', mode: 'human-before', label: 'Questions for you', detail: 'The agent must ask you about a candidate decision, a contradicted premise or extra scope. Not enforced by code' },
+  auto('session', 'C4', 'Handoff check', 'Refused unless it has evidence for every criterion, a clean worktree and a commit beyond main'),
+  auto('verify', 'C5', 'Handoff present', 'The handoff exists and says done'),
+  auto('verify', 'C5', 'Acceptance evidence', 'Every criterion has evidence and none is marked not met; [review] criteria are only counted'),
+  auto('verify', 'C5', 'Merge check', 'The branch merges onto main without a conflict'),
+  auto('verify', 'C5', 'Build and tests', 'The project’s build and test commands rerun; with none configured, verify fails'),
+  auto('verify', 'C5', 'Test integrity', 'No deleted tests, no new skip or only markers, no changed tests without a reason'),
+  auto('verify', 'C5', 'Stealth leaks', 'Runs only in Stealth repos'),
+  auto('merge', 'C7', 'Review approvals', 'Every [review] criterion must be approved, else the bead is Stuck'),
+  auto('merge', 'C7', 'Remote branch check', 'The remote copy of the branch holds nothing your local branch lacks'),
+  auto('merge', 'C7', 'Pull request opens', 'Stealth repos only: a pull request can be opened'),
+  auto('merge', 'C7', 'Verify again', 'The verify checks rerun against a freshly fetched origin/main'),
+  auto('merge', 'C7', 'Parked on a red main', 'If the only failures already fail on main, the bead waits until main moves'),
+  auto('merge', 'C7', 'Sent back to the agent', 'A merge conflict or post-merge test failure returns to the bead’s own session; a changed diff returns for your approval'),
+  auto('merge', 'C7', 'Squash and push', 'Squashed and pushed, never forced; the kit reinstalls when kit/ changed'),
+  auto('merge', 'C7', 'Landed tree check', 'The squashed tree must equal the tree that was tested, else the bead is Stuck'),
+];
+
+const STAGES: readonly Omit<LifecycleStage, 'checkpoints' | 'summary' | 'builtIn'>[] = [
+  { id: 'plan', label: 'Plan', gate: 'plan' },
+  { id: 'launch', label: 'Launch', gate: 'launch' },
+  { id: 'session', label: 'Session' },
+  { id: 'verify', label: 'Verify' },
+  { id: 'ready', label: 'Ready to merge', gate: 'merge' },
+  { id: 'merge', label: 'Merge', gate: 'merge' },
+  { id: 'landed', label: 'Landed', gate: 'afterMerge' },
+  { id: 'closed', label: 'Closed', gate: 'close' },
+];
+
+const isEvent = (v: Validation, on: string): boolean => v.trigger === 'event' && v.on === on;
+
+const checkEntry = (stage: string, v: Validation, detail: string): GateEntryView => ({ stage, type: 'check', mode: 'automatic', label: v.name, detail, validation: true, commands: [...v.commands] });
+
+/** The page's model for `settings`: no settings gives today's defaults (empty validations table, queue merge path). */
+export function buildLifecycle(settings: LifecycleSettings = DEFAULT_LIFECYCLE_SETTINGS): Lifecycle {
+  const mergeChecks = settings.validations.filter((v) => isEvent(v, EVENT_MERGE_GATE));
+  const afterChecks = settings.validations.filter((v) => isEvent(v, EVENT_MERGED));
+
+  const merge: GateEntryView[] = [
+    { stage: 'ready', type: 'human', mode: 'human-before', label: 'Merge approval', detail: 'You choose Merge on a bead in Ready to merge' },
+    { stage: 'ready', type: 'human', mode: 'human-before', label: 'Review criteria', detail: 'You judge each [review] criterion before it merges' },
+    ...mergeChecks.map((v) => checkEntry('merge', v, 'Runs before merge: in verify, then again in the merge queue')),
+  ];
+  if (settings.mergePath === 'pr') {
+    merge.push({ stage: 'merge', type: 'human', mode: 'human-before', label: 'PR review', detail: 'This project merges through a pull request, so the PR is reviewed' });
+  }
+
+  const afterMerge: GateEntryView[] = [
+    ...afterChecks.map((v) => checkEntry('landed', v, 'Runs after each merge lands on main')),
+    {
+      stage: 'landed',
+      type: 'check',
+      mode: 'automatic',
+      label: settings.onPostMergeFailure === 'fixForward' ? 'On red main: fix forward' : 'On red main: revert',
+      detail: settings.onPostMergeFailure === 'fixForward' ? 'If main goes red, a new bead fixes it forward' : 'If main goes red, the culprit change is reverted',
+    },
+  ];
+
+  const gates: GateView[] = [
+    {
+      id: 'plan',
+      label: 'Plan',
+      stage: 'plan',
+      entries: [{ stage: 'plan', type: 'human', mode: 'human-before', label: 'Plan approval', detail: 'You say yes in the planning conversation' }],
+    },
+    {
+      id: 'launch',
+      label: 'Launch',
+      stage: 'launch',
+      entries: [{ stage: 'launch', type: 'check', mode: 'automatic', label: 'Launch checks', detail: 'The bead is ready, a pool unit is free and there is session capacity' }],
+    },
+    { id: 'merge', label: 'Merge', stage: 'merge', entries: merge },
+    { id: 'afterMerge', label: 'After merge', stage: 'landed', entries: afterMerge },
+    {
+      id: 'close',
+      label: 'Close',
+      stage: 'closed',
+      entries: [
+        { stage: 'closed', type: 'check', mode: 'automatic', label: 'Bead close', detail: 'Closes by itself once the merge queue lands it' },
+        { stage: 'closed', type: 'human', mode: 'human-before', label: 'Epic close', detail: 'Closes only when you say yes' },
+      ],
+    },
+  ];
+
+  const checkpoints = CHECKPOINTS.map((c) => ({ ...c }));
+  return {
+    stages: STAGES.map((s) => {
+      const own = checkpoints.filter((c) => c.stage === s.id);
+      return { ...s, summary: own.map((c) => c.summary).join(' '), checkpoints: own.map((c) => c.id), builtIn: BUILT_IN_CHECKS.filter((c) => c.stage === s.id).map((c) => ({ ...c })) };
+    }),
+    checkpoints,
+    gates,
+  };
+}
+
+/** A gate's strictest mode: `human-before` when any entry waits for a human first, else `automatic`. */
+export function gateMode(gate: GateView): GateMode {
+  return gate.entries.some((e) => e.mode === 'human-before') ? 'human-before' : 'automatic';
+}

@@ -124,6 +124,42 @@ launch permission rules, kit hook, or prose only); **configured today** (the set
 - **Guard gaps the policy admits.** Another interpreter running git, a git alias, or a command in
   a variable are not caught by the forbidden-actions guard (`kit/POLICY.md:203-241`).
 
+## The Gates page (read-only)
+
+*(Built by bw-uvke.1.)* `Beadweaver: Show Gates` (`beadweaver.showGates`) opens a webview of the path of a bead that
+ships code, today: a vertical timeline of eight stages (Plan, Launch, Session, Verify, Ready to merge, Merge,
+Landed, Closed). Each stage carries its checkpoints (C1-C10 from "Today", every one on exactly one stage, in the
+model and its test; the numbers are not shown on screen) and a plain sentence on what is checked, then the gate
+entries that check it, grouped as gate sub-cards: Plan (approval: the planning conversation), Launch (automatic:
+ready, pools, capacity), Ready to merge (approval: the Merge verb, `[review]` criteria), Merge (the
+`bead.merge-gate` entries of the validations table, each with the commands it runs, automatic; the PR review when
+`mergePath` is `pr`), Landed (the `bead.merged` entries, automatic, and the `onPostMergeFailure` response) and
+Closed (bead: automatic on merge; epic: approval). Session, Verify and Merge also list their **built-in checks**:
+the fixed automatic checks no setting changes (Session: permission rules, guards, stop guard, decision-log format,
+and the questions the agent must ask you; Handoff: the handoff check; Verify: the six checks; Merge: the queue's
+eight steps), one per numbered item in the checkpoint's "what is checked" cell above, in plain words. Two tests
+(`gates: lifecycle model`) read the table above: one fails if the model's checkpoints differ from its rows, the
+other if the built-in check counts differ from the table's numbered items.
+
+- **Every stage has the same weight.** An automatic stage matters as much as an approval, so nothing is
+  emphasised by who checks.
+- **Who checks is the signal on every row**, an icon plus a word that differ in shape and border style, never
+  colour alone, so the page has no key: a person (*Approval*), a command (*Automatic*, a dashed ring) and an AI
+  agent (*AI review*, a sparkle). Only the first two occur today; the third is drawn for the agentic gates the
+  validation types (`ai-review`, `decision-review`) already name.
+- **Forward only, by choice for now.** The spec's send-backs (verify failure, Reject, a merge conflict or
+  post-merge test failure all return the bead to its own session, with retry budgets; Landed can start a revert or
+  fix-forward bead) are not drawn; they are failure handling, not gates. The page also does not show bead states
+  (Running, Waiting on you, ...), which say what a bead is doing now, not where it is checked, and Waiting on you
+  can occur at any stage.
+- **One path.** Epics (no branch; closing needs your confirm), beads with no branch work (close directly), manual
+  `/bead` sessions (no Launch; Submit instead of the handoff) and Stealth / `mergePath: pr` differ; only the
+  settings-driven parts of the Merge gate vary on this page.
+- Code: `src/gates/lifecycleModel.ts` (pure), `src/views/gatesHtml.ts`, `src/views/gatesPanel.ts`. Settings
+  come from the project file through `validationsOf`, `mergePath` and `onPostMergeFailure`. No control, no script.
+- Capture: `npm run demo:capture-gates` writes `docs/demos/bw-uvke.1/01-gates-page.png` (zoomed out so the whole
+  page is in one image).
+
 ## Gate policy: schema and precedence
 
 *(Built by bw-uvke.2 as a pure resolver, `src/gates/policy.ts`, and read by bw-uvke.4 through

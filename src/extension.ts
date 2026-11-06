@@ -47,7 +47,8 @@ import { SessionEndChain } from './dispatch/sessionEndChain';
 import { currentBackend, mergeBatchSize, mergeFixRetries, mergeLandRetries, readPreferences, sessionCommandOverride, SettingReader, verifyStartMs, withProjectRankMode, withUserScopeCap } from './dispatch/preferences';
 import { sendMergeFix } from './dispatch/retry';
 import { openProjectSettings } from './settings/openProjectSettings';
-import { beadweaverHome, migrateProjectSettings, projectName, ProjectSettings, validationsOf } from './settings/projectSettings';
+import { beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
+import { GatesPanel } from './views/gatesPanel';
 import { LayeredSettings, readSettings, resolveSettings } from './settings/settingsLayers';
 import * as cp from 'child_process';
 import { beadBackend, gasCitySlingGate, META_DISPATCH_BACKEND } from './backend/backendSelection';
@@ -2173,6 +2174,16 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         void vscode.window.showWarningMessage('Open a project folder first: project settings are kept per project.');
       }
       return file;
+    }),
+    // The Gates page (bw-uvke.1): today's lifecycle and fixed gates, read-only, from the project's real settings.
+    vscode.commands.registerCommand('beadweaver.showGates', () => {
+      const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      return GatesPanel.show({
+        settings: () => {
+          const s = folder ? readProjectSettings(beadweaverHome(), projectName(folder)) : defaultProjectSettings();
+          return { validations: validationsOf(s), mergePath: s.mergePath, onPostMergeFailure: s.onPostMergeFailure };
+        },
+      });
     }),
     vscode.commands.registerCommand('beadweaver.enableSnapshotReads', async () => {
       const folder = beadsFolder();

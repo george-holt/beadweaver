@@ -413,6 +413,10 @@
         "title": "Beadweaver: Open Project Settings"
       },
       {
+        "command": "beadweaver.showGates",
+        "title": "Beadweaver: Show Gates"
+      },
+      {
         "command": "beadweaver.selectRepository",
         "title": "Beadweaver: Select Bead Repository…",
         "icon": "$(folder-opened)"
@@ -1521,6 +1525,7 @@
     "demo:capture-bw-ruag": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-ruag --script out/demo/capture-bw-ruag.js --capture --scenario complex --stage --out docs/demos/bw-ruag",
     "demo:capture-bw-vfhe": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-vfhe --script out/demo/capture-bw-vfhe.js --capture --stage",
     "demo:capture-main-behind": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-main-behind --script out/demo/capture-main-behind.js --capture --out docs/demos/bw-mjzh.8",
+    "demo:capture-gates": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-gates --script out/demo/capture-bw-uvke-1.js --capture --out docs/demos/bw-uvke.1",
     "demo:capture-bw-dkue": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-dkue --script out/demo/capture-bw-dkue.js --capture --out docs/demos/bw-dkue",
     "demo:capture-bw-hnwp": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-hnwp --script out/demo/capture-bw-hnwp.js --capture --scenario complex --stage",
     "demo:capture-bw-ubdh": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-ubdh --script out/demo/capture-bw-ubdh.js --capture --scenario complex --stage",
