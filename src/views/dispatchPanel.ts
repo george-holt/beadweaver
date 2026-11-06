@@ -357,6 +357,11 @@ export class DispatchPanel {
       await this.deps.execute('beadweaver.createIssue');
       return;
     }
+    // Sort by score… (bw-kkqa.2): the same command as the sidebar's view/title button; no argument, so it asks which list.
+    if (m.type === 'sortByScore') {
+      await this.deps.execute('beadweaver.sortByScore');
+      return;
+    }
     if (m.type === 'reorder') {
       return this.reorder(view, (m as { id?: unknown }).id, (m as { before?: unknown }).before, (m as { after?: unknown }).after);
     }

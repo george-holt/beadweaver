@@ -293,9 +293,11 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 - **Stack rank (bw-aggm, bw-kkqa) supersedes the derived epic order above whenever it is set.** The
   stored `stack_rank` metadata is the order: epics are ordered by their rank among epics, and an
   epic's ready beads by their rank within it; the queue and the dispatcher's launch order (`slingNext`
-  takes `queue[0]`) are epic rank, then child rank. An item with no (or a malformed) rank sorts after
-  every ranked one, in the order above (priority, then unblocks, age, id) until the seeding child
-  (bw-kkqa.2) places it. The `priority` rank mode is unchanged. This reverses Q11's "no `epic_rank`
+  takes `queue[0]`) are epic rank, then child rank. An item with no (or a malformed) rank is shown at
+  its priority-then-score place among the ranked ones (*built: bw-kkqa.2*, `seededOrder` in
+  `src/dispatch/model/stackRankSeed.ts`): before the first ranked item it precedes, else last; ranked items never
+  move. It stores a rank only when the human moves it (the move first stores the places its unranked siblings were
+  shown at, so the stored ranks reproduce the list) or asks for Sort by score (below). The `priority` rank mode is unchanged. This reverses Q11's "no `epic_rank`
   metadata" (decision "Stack rank is the order", docs/decisions.md). The reorder UI for the stack rank is a separate bead (bw-kkqa.1).
 - **The score is WSJF (bw-1wr.13; decision "The WSJF score", docs/decisions.md)** *(built: bw-1wr.14, `wsjfScore` in
   `src/dispatch/model/dispatch.ts`, exposed as `DispatchItem.score`; the measured size is `measuredSizeOf` in
@@ -311,7 +313,14 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   Value-first's; a bad name or number falls back to Value-first).
   The presets are `value-first` 2/1/1/1/0.5 (default), `equal` 1/1/1/1/0.5 and `unblock-first` 1/1/2/1/0.5, so
   in-flight (up to 5) always outweighs age (up to 2.5). The score only places unranked items and re-sorts on
-  request; the stack rank above is the order.
+  request; the stack rank above is the order. An epic's own score (`EpicSummary.score`) is the same formula over
+  the epic's own judgment, with its measured size.
+- **Sort by score** *(built: bw-kkqa.2)*: `beadweaver.sortByScore`, a button in the panel's header and in the
+  sidebar Epics tree's title bar, and in the palette. With the `epics` scope it rewrites the stack rank of the open
+  epics; given an epic's id (or chosen from its list), of that epic's open beads: fresh ranks in priority-then-score
+  order (priority ascending, score descending, id), every item of that one scope and nothing outside it
+  (`DispatchActions.sortByScore`, each rank read back). It runs only when the human asks; nothing re-sorts a ranked
+  item on its own.
 - **The why-bar** *(built: bw-1wr.15; `whyBarOf` in `src/dispatch/model/whyBar.ts`, exposed as `DispatchItem.whyBar`)*:
   the score drawn as stacked contributions, one segment per term (value, flywheel, unblocks, in flight, age), each
   `weight × term / size`, so the segment widths sum to the score. A value or flywheel segment is **hatched** where

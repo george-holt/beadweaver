@@ -71,14 +71,14 @@ suite('stack rank: deriveDispatch order (bw-aggm)', () => {
       bead('bw-e2', { issueType: 'epic', priority: 3, createdAt: '2026-10-02T00:00:00Z', metadata: rank('n') }),
       bead('bw-e3', { issueType: 'epic', priority: 1, createdAt: '2026-10-03T00:00:00Z' }),
     ];
-    assert.deepStrictEqual(derive(issues).epics.map((e) => e.id), ['bw-e2', 'bw-e1', 'bw-e3']);
+    assert.deepStrictEqual(derive(issues).epics.map((e) => e.id), ['bw-e1', 'bw-e3', 'bw-e2']);
   });
 
   test('stack rank: with no ranks anywhere the order is today\'s', () => {
     assert.deepStrictEqual(derive(epics({}, {})).epics.map((e) => e.id), ['bw-e1', 'bw-e2']);
   });
 
-  test('stack rank: ready beads queue by epic rank, then child rank, overriding priority', () => {
+  test('stack rank: ready beads queue by epic rank, then child rank, overriding priority, except an unranked bead at its priority place', () => {
     const issues = [
       ...epics({ metadata: rank('n') }, { metadata: rank('d') }),
       bead('bw-a1', { parent: 'bw-e1', priority: 0 }),
@@ -87,17 +87,17 @@ suite('stack rank: deriveDispatch order (bw-aggm)', () => {
       bead('bw-b2', { parent: 'bw-e2', priority: 4, metadata: rank('c') }),
     ];
     const m = derive(issues);
-    assert.deepStrictEqual(m.queue, ['bw-b2', 'bw-b1', 'bw-a2', 'bw-a1']);
+    assert.deepStrictEqual(m.queue, ['bw-b2', 'bw-b1', 'bw-a1', 'bw-a2']);
   });
 
-  test('stack rank: within an epic, unranked beads follow ranked ones by priority then id', () => {
+  test('stack rank: within an epic, unranked beads sit at their priority-then-score place among ranked ones (bw-kkqa.2)', () => {
     const issues = [
       bead('bw-e1', { issueType: 'epic' }),
       bead('bw-u1', { parent: 'bw-e1', priority: 0 }),
       bead('bw-u2', { parent: 'bw-e1', priority: 1 }),
       bead('bw-r1', { parent: 'bw-e1', priority: 4, metadata: rank('m') }),
     ];
-    assert.deepStrictEqual(derive(issues).queue, ['bw-r1', 'bw-u1', 'bw-u2']);
+    assert.deepStrictEqual(derive(issues).queue, ['bw-u1', 'bw-u2', 'bw-r1']);
   });
 
   test('stack rank: a malformed rank counts as unranked', () => {

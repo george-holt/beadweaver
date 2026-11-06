@@ -1019,6 +1019,52 @@ suite('DispatchActions', () => {
     assert.strictEqual(refreshes(), 0);
   });
 
+  test('seed: moving a bead stores the places its unranked siblings were shown at, then the moved bead\'s own rank (bw-kkqa.2)', async () => {
+    const { backend, actions } = makeMulti([
+      bead('bw-ea', { issueType: 'epic', priority: 1 }),
+      bead('bw-a1', { parent: 'bw-ea', priority: 1, metadata: { stack_rank: 'n' } }),
+      bead('bw-a2', { parent: 'bw-ea', priority: 0 }), // unranked, P0: shown above the ranked a1
+      bead('bw-a3', { parent: 'bw-ea', priority: 3 }), // unranked, P3: shown below it
+    ]);
+    // Shown order a2, a1, a3. Move a3 to the top: above a2.
+    assert.deepStrictEqual(await actions.reorder('bw-a3', undefined, 'bw-a2'), { ok: true });
+    const rank = (id: string) => backend.issues.find((i) => i.id === id)?.metadata?.stack_rank as string;
+    assert.strictEqual(rank('bw-a1'), 'n', 'a ranked sibling is never rewritten');
+    assert.ok(rank('bw-a3') < rank('bw-a2') && rank('bw-a2') < rank('bw-a1'), `${rank('bw-a3')} < ${rank('bw-a2')} < ${rank('bw-a1')}`);
+  });
+
+  test('seed: Sort by score on the epics rewrites exactly the epics, in priority-then-score order, and reads them back (bw-kkqa.2)', async () => {
+    const { backend, actions, refreshes } = makeMulti([
+      bead('bw-ea', { issueType: 'epic', priority: 1, metadata: { stack_rank: 'b', rank_value: 1 } }),
+      bead('bw-eb', { issueType: 'epic', priority: 1, metadata: { stack_rank: 'c', rank_value: 5 } }),
+      bead('bw-ec', { issueType: 'epic', priority: 0, metadata: { stack_rank: 'd' } }),
+      bead('bw-a1', { parent: 'bw-ea', priority: 2, metadata: { stack_rank: 'x' } }),
+    ]);
+    assert.deepStrictEqual(await actions.sortByScore(), { ok: true, sorted: ['bw-ec', 'bw-eb', 'bw-ea'] });
+    assert.deepStrictEqual([...backend.writes].sort(), ['meta bw-ea', 'meta bw-eb', 'meta bw-ec']);
+    const rank = (id: string) => backend.issues.find((i) => i.id === id)?.metadata?.stack_rank as string;
+    assert.ok(rank('bw-ec') < rank('bw-eb') && rank('bw-eb') < rank('bw-ea'));
+    assert.strictEqual(rank('bw-a1'), 'x', 'a bead of an epic is outside the epics scope');
+    assert.strictEqual(refreshes(), 1);
+  });
+
+  test('seed: Sort by score on one epic rewrites only that epic\'s beads, never another epic\'s or the epics\' (bw-kkqa.2)', async () => {
+    const { backend, actions } = makeMulti([
+      bead('bw-ea', { issueType: 'epic', priority: 1, metadata: { stack_rank: 'b' } }),
+      bead('bw-eb', { issueType: 'epic', priority: 1, metadata: { stack_rank: 'c' } }),
+      bead('bw-a1', { parent: 'bw-ea', priority: 3, metadata: { stack_rank: 'b' } }),
+      bead('bw-a2', { parent: 'bw-ea', priority: 1 }),
+      bead('bw-b1', { parent: 'bw-eb', priority: 1, metadata: { stack_rank: 'q' } }),
+    ]);
+    assert.deepStrictEqual(await actions.sortByScore('bw-ea'), { ok: true, sorted: ['bw-a2', 'bw-a1'] });
+    assert.deepStrictEqual([...backend.writes].sort(), ['meta bw-a1', 'meta bw-a2']);
+    const rank = (id: string) => backend.issues.find((i) => i.id === id)?.metadata?.stack_rank as string;
+    assert.ok(rank('bw-a2') < rank('bw-a1'));
+    assert.strictEqual(rank('bw-b1'), 'q');
+    assert.strictEqual(rank('bw-ea'), 'b');
+    assert.strictEqual((await actions.sortByScore('bw-a1')).ok, false, 'a bead is not a scope');
+  });
+
   test('resetEpicOrder writes back only the epics whose priority differs from this session\'s baseline', async () => {
     const { backend, actions } = makeMulti();
     await actions.setEpicPriority('bw-e1', 0); // bw-e1 -> P0

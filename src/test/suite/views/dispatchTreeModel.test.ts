@@ -515,13 +515,13 @@ suite('epicBands', () => {
     assert.deepStrictEqual(bands.map((b) => [b.label, b.epics.map((e) => e.id)]), [['P0', ['bw-e2']], ['P1', ['bw-e1']]]);
   });
 
-  test('within a band the epics follow (created_at, id): the model epic order', () => {
+  test('within a band the epics follow score, then (created_at, id): the model epic order', () => {
     const issues = syntheticIssues().concat([
       bead('bw-e3', { issueType: 'epic', priority: 1, createdAt: '2026-09-01T00:00:00Z', title: 'Older' }),
       bead('bw-e0', { issueType: 'epic', priority: 1, createdAt: '2026-10-01T00:00:00Z', title: 'Same age, lower id' }),
     ]);
     const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
-    assert.deepStrictEqual(epicBands(m)[1].epics.map((e) => e.id), ['bw-e3', 'bw-e0', 'bw-e1']);
+    assert.deepStrictEqual(epicBands(m)[1].epics.map((e) => e.id), ['bw-e1', 'bw-e3', 'bw-e0']); // bw-e1 has work in flight, which raises its score; then the older of the two
   });
 
   test('an epic reads "●<in flight> ◌<open, not held> · <eligible> eligible", titled by the epic', () => {

@@ -122,7 +122,7 @@ async function harness(issues: Issue[]) {
   } finally {
     capture.restore();
   }
-  return { store, launcher, actions, progress, done, refreshes: () => refreshes, commands, run: capture.handler };
+  return { store, launcher, actions, backend, progress, done, refreshes: () => refreshes, commands, run: capture.handler };
 }
 
 const sleep = (ms = 0) => new Promise((r) => setTimeout(r, ms));
@@ -294,5 +294,47 @@ suite('decision screen reachable (bw-btfj): Merge… and the Failed/Stuck row ac
     const h = await harness([bead('bw-f', { labels: ['dispatch-failed'] })]);
     await h.run('beadweaver.viewDecisionBead')('bw-f');
     assert.ok(DecisionPanel.of('bw-f'), 'bw-f has an open DecisionPanel');
+  });
+});
+
+suite('registerDispatchCommands: Sort by score (bw-kkqa.2)', () => {
+  const issues = () => [
+    bead('bw-ea', { issueType: 'epic', priority: 1, metadata: { stack_rank: 'b' } }),
+    bead('bw-eb', { issueType: 'epic', priority: 0, metadata: { stack_rank: 'c' } }),
+    bead('bw-a1', { parent: 'bw-ea', priority: 3, metadata: { stack_rank: 'b' } }),
+    bead('bw-a2', { parent: 'bw-ea', priority: 1, metadata: { stack_rank: 'c' } }),
+    bead('bw-b1', { parent: 'bw-eb', priority: 2, metadata: { stack_rank: 'q' } }),
+  ];
+  const rank = async (h: Awaited<ReturnType<typeof harness>>, id: string) => (await h.backend.show(id)).metadata?.stack_rank;
+
+  test('seed: the epics scope rewrites the epics\' ranks through the backend and leaves every bead alone', async () => {
+    const h = await harness(issues());
+    await h.run('beadweaver.sortByScore')('epics');
+    assert.ok(((await rank(h, 'bw-eb')) as string) < ((await rank(h, 'bw-ea')) as string), 'P0 epic is first');
+    assert.deepStrictEqual([await rank(h, 'bw-a1'), await rank(h, 'bw-a2'), await rank(h, 'bw-b1')], ['b', 'c', 'q']);
+    assert.strictEqual(h.refreshes(), 1);
+  });
+
+  test('seed: an epic id rewrites that epic\'s beads only', async () => {
+    const h = await harness(issues());
+    await h.run('beadweaver.sortByScore')('bw-ea');
+    assert.ok(((await rank(h, 'bw-a2')) as string) < ((await rank(h, 'bw-a1')) as string), 'P1 bead is first');
+    assert.deepStrictEqual([await rank(h, 'bw-ea'), await rank(h, 'bw-eb'), await rank(h, 'bw-b1')], ['b', 'c', 'q']);
+  });
+
+  test('seed: with no argument it asks which list, and choosing nothing writes nothing', async () => {
+    const h = await harness(issues());
+    let asked: unknown;
+    const restore = stub('showQuickPick', (async (items: unknown) => {
+      asked = items;
+      return undefined;
+    }) as any);
+    try {
+      await h.run('beadweaver.sortByScore')();
+    } finally {
+      restore();
+    }
+    assert.deepStrictEqual((asked as { id?: string }[]).map((p) => p.id), [undefined, 'bw-ea', 'bw-eb']);
+    assert.deepStrictEqual([await rank(h, 'bw-ea'), await rank(h, 'bw-eb'), await rank(h, 'bw-a1')], ['b', 'c', 'b']);
   });
 });

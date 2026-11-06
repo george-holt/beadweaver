@@ -117,6 +117,8 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   // Toggle Ranking Mode is that toolbar's alone (allow-listed below).
   { kind: 'createIssue', command: 'beadweaver.createIssue', withId: false, surfaces: ['sidebar', 'panel'] },
   { kind: 'toggleRankingMode', command: 'beadweaver.toggleRankingMode', withId: false, surfaces: ['sidebar'] },
+  // bw-kkqa.2: Sort by score, a header control on the panel and a view/title button on the sidebar's Epics tree (its argument is a scope, not a bead).
+  { kind: 'sortByScore', command: 'beadweaver.sortByScore', withId: false, surfaces: ['sidebar', 'panel'] },
 ];
 
 /** An allow-list entry: a catalogue action missing a surface, and why the parity test lets that stand. */

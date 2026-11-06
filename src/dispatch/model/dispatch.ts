@@ -66,6 +66,7 @@ import {
 import { verifyLogPathOf } from '../verify';
 import { measuredSizeOf } from '../estimate';
 import { compareStackRank, stackRankOf } from './stackRank';
+import { ageTie, seededOrder } from './stackRankSeed';
 import { computeFixPreview, computeGraph } from './graph';
 
 export type RankMode = 'epic' | 'priority';
@@ -1073,6 +1074,8 @@ export interface EpicSummary {
   order: number;
   /** The epic's stack rank among epics (bw-aggm); absent = unranked. */
   stackRank?: string;
+  /** The epic's own WSJF score (bw-kkqa.2): places an unranked epic and orders Sort by score. */
+  score?: number;
   /** Closed work items. */
   done: number;
   /** Open work items. */
@@ -1445,7 +1448,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
 
   const landed = landedBeads([...issues, ...(snapshot.closed ?? []).filter((i) => !known.has(i.id))].filter(isWork), snapshot.now);
 
-  const epics = epicSummaries(issues, items, epicOf, isWork);
+  const epics = epicSummaries(issues, items, epicOf, isWork, (e) => scoreOf(e, e.id, 0, undefined).score.score);
   const epicRank = new Map(epics.all.map((e) => [e.id, e.order]));
 
   const ready = items.filter((i) => i.state === 'ready');
@@ -1453,7 +1456,16 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
   const epicPos = (i: DispatchItem): number => (i.epicId !== undefined ? epicRank.get(i.epicId) ?? Infinity : Infinity);
   const tail = (a: DispatchItem, b: DispatchItem): number => b.unblockCount - a.unblockCount || age(b) - age(a) || byId(a, b);
   const beadRank = new Map(issues.map((i) => [i.id, stackRankOf(i.metadata?.[META_STACK_RANK])]));
-  const rankCmp = (a: DispatchItem, b: DispatchItem): number => compareStackRank(beadRank.get(a.id), beadRank.get(b.id));
+  // A bead's place among its epic's beads (bw-kkqa.2): ranked ones by rank, an unranked one at its priority-then-score spot among them.
+  const beadPos = new Map<string, number>();
+  const byEpic = new Map<string, DispatchItem[]>();
+  for (const i of items) {
+    byEpic.set(i.epicId ?? '', [...(byEpic.get(i.epicId ?? '') ?? []), i]);
+  }
+  for (const group of byEpic.values()) {
+    seededOrder(group.map((i) => ({ id: i.id, rank: beadRank.get(i.id), priority: i.effectivePriority, score: i.score?.score ?? 0, tie: ageTie(i.ageDays) }))).forEach((s, n) => beadPos.set(s.id, n));
+  }
+  const rankCmp = (a: DispatchItem, b: DispatchItem): number => (beadPos.get(a.id) ?? 0) - (beadPos.get(b.id) ?? 0);
   const order: Record<RankMode, DispatchItem[]> = {
     // Stack rank is the order (bw-aggm): epic rank, then child rank; unranked sort after ranked by today's order.
     epic: [...ready].sort((a, b) => cmp(epicPos(a), epicPos(b)) || rankCmp(a, b) || a.effectivePriority - b.effectivePriority || tail(a, b)),
@@ -1797,6 +1809,7 @@ function epicSummaries(
   items: readonly DispatchItem[],
   epicOf: (i: Issue) => string | undefined,
   isWork: (i: Issue) => boolean,
+  scoreOf: (epic: Issue) => number,
 ): { all: EpicSummary[]; open: EpicSummary[] } {
   const done = new Map<string, number>();
   for (const i of issues) {
@@ -1805,15 +1818,14 @@ function epicSummaries(
       done.set(epic, (done.get(epic) ?? 0) + 1);
     }
   }
-  const all = issues
-    .filter((i) => i.issueType === 'epic')
-    .sort(
-      (a, b) =>
-        compareStackRank(stackRankOf(a.metadata?.[META_STACK_RANK]), stackRankOf(b.metadata?.[META_STACK_RANK])) ||
-        a.priority - b.priority ||
-        (a.createdAt ?? '').localeCompare(b.createdAt ?? '') ||
-        byId(a, b),
-    )
+  const epicIssues = issues.filter((i) => i.issueType === 'epic');
+  const byEpicId = new Map(epicIssues.map((e) => [e.id, e]));
+  const scores = new Map(epicIssues.map((e) => [e.id, scoreOf(e)]));
+  // Ranked epics keep their order; an unranked one sits at its priority-then-score place among them (bw-kkqa.2).
+  const all = seededOrder(
+    epicIssues.map((e) => ({ id: e.id, rank: stackRankOf(e.metadata?.[META_STACK_RANK]), priority: e.priority, score: scores.get(e.id)!, tie: e.createdAt })),
+  )
+    .map((s) => byEpicId.get(s.id)!)
     .map((e, n): EpicSummary => {
       const stackRank = stackRankOf(e.metadata?.[META_STACK_RANK]);
       const mine = items.filter((i) => i.epicId === e.id && i.state !== 'cleanup-pending');
@@ -1824,6 +1836,7 @@ function epicSummaries(
         priority: e.priority,
         order: n + 1,
         ...(stackRank !== undefined ? { stackRank } : {}),
+        score: scores.get(e.id)!,
         done: done.get(e.id) ?? 0,
         open: mine.length,
         inFlight: mine.filter((i) => HELD.has(i.state)).length,

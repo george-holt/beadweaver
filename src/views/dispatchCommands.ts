@@ -727,6 +727,33 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         });
       }
     }),
+    // Sort by score (bw-kkqa.2): the human's ask to rewrite the stack rank of one scope by priority then score. An epic
+    // id (a row, a bare id) sorts that epic's beads; the toolbar and header button pass the `epics` scope; the palette asks.
+    reg('sortByScore', async (arg?: BeadArg | 'epics') => {
+      let scope: string | undefined = arg === 'epics' ? undefined : idOf(arg as BeadArg);
+      if (arg === undefined) {
+        const model = store.model;
+        if (!model) {
+          void vscode.window.showWarningMessage('Beadweaver is still reading the beads; try again in a moment.');
+          return;
+        }
+        const chosen = await vscode.window.showQuickPick(
+          [{ label: 'The epics', description: 'order the epics themselves', id: undefined as string | undefined }, ...model.epics.map((e) => ({ label: e.title, description: `beads of ${e.id}`, id: e.id as string | undefined }))],
+          { placeHolder: 'Sort by priority then score: which list?' },
+        );
+        if (!chosen) {
+          return;
+        }
+        scope = chosen.id;
+      }
+      await run('Not sorted:', scope ?? 'epics', async () => {
+        const r = await actions.sortByScore(scope);
+        if (r.ok) {
+          void vscode.window.setStatusBarMessage(`Sorted ${r.sorted.length} by priority then score`, 3000);
+        }
+        return r.ok ? { ok: true } : { ok: false, message: r.message };
+      });
+    }),
     reg('focusEpic', async (arg?: BeadArg) => {
       const id = await pickEpic(arg, 'Focus which epic?');
       if (id) {

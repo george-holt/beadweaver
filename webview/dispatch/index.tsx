@@ -321,6 +321,7 @@ function App() {
           onSling={() => vscode.postMessage({ type: 'openPlanner' })}
           onGoTo={() => vscode.postMessage({ type: 'showBead' })}
           onCreateIssue={() => vscode.postMessage({ type: 'createIssue' })}
+          onSortByScore={() => vscode.postMessage({ type: 'sortByScore' })}
         />
       </header>
       <div class="tabs" role="tablist" aria-label="Dispatch views" onKeyDown={onTabKeyDown}>

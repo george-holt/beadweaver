@@ -72,6 +72,7 @@ export function LedgerRow({
   onSling,
   onGoTo,
   onCreateIssue,
+  onSortByScore,
 }: {
   stateBar: DispatchView['stateBar'];
   capacityMeters: DispatchView['capacityMeters'];
@@ -92,6 +93,8 @@ export function LedgerRow({
   onGoTo: () => void;
   /** Create Issue… (bw-eazq.3): the sidebar's own `view/title` header control, now also in the panel. */
   onCreateIssue: () => void;
+  /** Sort by score… (bw-kkqa.2): asks which list (the epics, or one epic's beads) before rewriting its stack rank. */
+  onSortByScore: () => void;
 }) {
   return (
     <div class="ledger" role="group" aria-label="Dispatch ledger">
@@ -117,6 +120,9 @@ export function LedgerRow({
       )}
       <button class="create-issue secondary" onClick={onCreateIssue} aria-label="Create Issue…" title="Create Issue…">
         <span class="codicon codicon-add" aria-hidden="true" /> Create Issue…
+      </button>
+      <button class="sort-by-score secondary" onClick={onSortByScore} aria-label="Sort by score…" title="Sort by score…: rewrite the stack rank of the epics, or of one epic's beads, by priority then score">
+        <span class="codicon codicon-sort-precedence" aria-hidden="true" />
       </button>
       <button class="go-to-bead secondary" onClick={onGoTo} aria-label="Go to bead" title="Go to bead">
         <span class="codicon codicon-search" aria-hidden="true" />

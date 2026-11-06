@@ -55,6 +55,8 @@ const EXTRA_SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   // sidebar's `view/title` toolbar runs. Toggle Ranking Mode is the sidebar toolbar's alone again (bw-tzap.1).
   'beadweaver.createIssue': ['sidebar', 'panel'],
   'beadweaver.toggleRankingMode': ['sidebar'],
+  // bw-kkqa.2: Sort by score, a view/title button on the Epics tree and a panel header control.
+  'beadweaver.sortByScore': ['sidebar', 'panel'],
 };
 
 /** Ground truth: which surfaces reach `command` today, read from package.json's two menus plus the two

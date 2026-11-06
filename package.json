@@ -296,6 +296,11 @@
         "icon": "$(list-ordered)"
       },
       {
+        "command": "beadweaver.sortByScore",
+        "title": "Beadweaver: Sort by Score…",
+        "icon": "$(sort-precedence)"
+      },
+      {
         "command": "beadweaver.filterIssuesByStatus",
         "title": "Beadweaver: Filter Issues by Status…",
         "icon": "$(filter)"
@@ -856,6 +861,11 @@
           "command": "beadweaver.refreshDispatch",
           "when": "view == beadweaver.epics",
           "group": "navigation@2"
+        },
+        {
+          "command": "beadweaver.sortByScore",
+          "when": "view == beadweaver.epics",
+          "group": "navigation@6"
         },
         {
           "command": "beadweaver.createIssue",

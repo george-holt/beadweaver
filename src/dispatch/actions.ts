@@ -52,10 +52,11 @@ import { releaseHold as rederiveReleaseHold } from './reconcile';
 import { recheckOutcome, verifyNowDecision } from './verifyNow';
 import { criteriaOf, Decision, decisionOf, reviewCriteriaOf } from './verify';
 import { BeadEvent } from './events';
-import { DispatchModel, sessionPresenceOf } from './model/dispatch';
+import { DispatchItem, DispatchModel, EpicSummary, sessionPresenceOf } from './model/dispatch';
 import { epicHumanOnlyIds, epicSlingIds } from './epicSling';
 import { planMove, Slot } from './model/epicReorder';
-import { compareStackRank, stackRankOf } from './model/stackRank';
+import { stackRankOf } from './model/stackRank';
+import { SeedItem, ageTie, seedWrites, seededOrder, sortWrites } from './model/stackRankSeed';
 import { policyDisclosure } from './permissions';
 
 export interface ActionsLauncher {
@@ -247,6 +248,10 @@ export const DEFER_UNTIL = /^(\d{4}-\d{2}-\d{2}|\+\d+[dhw])?$/;
 const SYSTEM_OWNED: readonly string[] = [LABEL_QUEUED, LABEL_RETRYING, LABEL_VERIFYING, LABEL_MERGING, LABEL_CLEANUP_PENDING];
 
 export type SetEpicPriorityResult = { ok: true } | { ok: false; message: string };
+export type SortByScoreResult = { ok: true; sorted: string[] } | { ok: false; message: string };
+
+const epicSeedItem = (e: EpicSummary): SeedItem => ({ id: e.id, rank: e.stackRank, priority: e.priority, score: e.score ?? 0 });
+const beadSeedItem = (i: DispatchItem): SeedItem => ({ id: i.id, rank: i.stackRank, priority: i.effectivePriority, score: i.score?.score ?? 0, tie: ageTie(i.ageDays) });
 
 /**
  * The failed checks of `issue`'s verify record that Merge with override may name (bw-eptd.4): `[]` unless the bead waits
@@ -1077,37 +1082,78 @@ export class DispatchActions {
       return { ok: false, message: 'Nothing loaded yet' };
     }
     const epic = model.epics.find((e) => e.id === id);
-    let siblings: Slot[];
+    let siblings: SeedItem[];
     if (epic) {
-      siblings = model.epics.map((e) => ({ id: e.id, rank: e.stackRank }));
+      siblings = model.epics.map(epicSeedItem);
     } else {
       const item = model.items.find((i) => i.id === id);
       if (!item || item.epicId === undefined) {
         return { ok: false, message: `${id} is not an epic or a bead of an epic` };
       }
-      siblings = model.items
-        .filter((i) => i.epicId === item.epicId && i.issueType !== 'epic')
-        .sort((a, b) => compareStackRank(a.stackRank, b.stackRank) || a.effectivePriority - b.effectivePriority || (a.id < b.id ? -1 : 1))
-        .map((i) => ({ id: i.id, rank: i.stackRank }));
+      siblings = seededOrder(model.items.filter((i) => i.epicId === item.epicId && i.issueType !== 'epic').map(beadSeedItem));
     }
-    const plan = planMove(siblings, id, before, after);
+    // The list as displayed: an unranked sibling sits at its priority-then-score spot, so a move first stores those
+    // places (`seedWrites`) and then moves the one item among the now-ranked siblings (bw-kkqa.2).
+    const seeds = seedWrites(siblings);
+    const seeded = new Map(seeds.map((w) => [w.id, w.rank]));
+    const plan = planMove(
+      siblings.map((s): Slot => ({ id: s.id, rank: s.rank ?? seeded.get(s.id) })),
+      id,
+      before,
+      after,
+    );
     if (!plan.ok) {
       return { ok: false, message: plan.message };
     }
+    const writes = plan.writes.length === 0 ? [] : [...seeds.filter((w) => w.id !== id && !plan.writes.some((p) => p.id === w.id)), ...plan.writes];
     const { backend } = this.deps;
-    for (const w of plan.writes) {
+    for (const w of writes) {
       await backend.setMetadata(w.id, META_STACK_RANK, w.rank);
     }
-    if (plan.writes.length > 0) {
+    if (writes.length > 0) {
       this.deps.refresh();
     }
-    for (const w of plan.writes) {
+    for (const w of writes) {
       const read = stackRankOf((await backend.show(w.id)).metadata?.[META_STACK_RANK]);
       if (read !== w.rank) {
         throw new BackendError('bad-output', `${w.id} has stack rank ${read ?? '(none)'} when read back, not the ${w.rank} asked for`);
       }
     }
     return { ok: true };
+  }
+
+  /**
+   * Sort by score (bw-kkqa.2): rewrite the stack rank of exactly one scope -- the open epics (`epicId` absent), or the
+   * open beads of one epic -- into priority-then-score order, on the human's ask only. Reads each rank back.
+   */
+  async sortByScore(epicId?: string): Promise<SortByScoreResult> {
+    const model = this.deps.model();
+    if (!model) {
+      return { ok: false, message: 'Nothing loaded yet' };
+    }
+    let scope: SeedItem[];
+    if (epicId === undefined) {
+      scope = model.epics.map(epicSeedItem);
+    } else if (model.epics.some((e) => e.id === epicId)) {
+      scope = model.items.filter((i) => i.epicId === epicId && i.issueType !== 'epic').map(beadSeedItem);
+    } else {
+      return { ok: false, message: `${epicId} is not an open epic` };
+    }
+    const writes = sortWrites(scope);
+    const { backend } = this.deps;
+    for (const w of writes) {
+      await backend.setMetadata(w.id, META_STACK_RANK, w.rank);
+    }
+    if (writes.length > 0) {
+      this.deps.refresh();
+    }
+    for (const w of writes) {
+      const read = stackRankOf((await backend.show(w.id)).metadata?.[META_STACK_RANK]);
+      if (read !== w.rank) {
+        throw new BackendError('bad-output', `${w.id} has stack rank ${read ?? '(none)'} when read back, not the ${w.rank} asked for`);
+      }
+    }
+    return { ok: true, sorted: writes.map((w) => w.id) };
   }
 
   /** Undo this session's picker moves: write every epic whose priority no longer matches its baseline back to it. */

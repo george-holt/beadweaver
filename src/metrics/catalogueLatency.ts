@@ -65,6 +65,7 @@ export const LATENCY_DEFINITIONS: Readonly<Record<string, LatencyDefinition>> = 
   'beadweaver.forgetCleanup': write(),
   'beadweaver.revertBead': write(),
   'beadweaver.setEpicPriority': write(),
+  'beadweaver.sortByScore': write(),
   'beadweaver.fileGuardFrictionBeads': write({ views: ['activeBeads'] }),
   'beadweaver.capacityAskContinue': write({ views: ['activeBeads', 'strip'] }),
   'beadweaver.capacityAskContinueOne': write({ views: ['activeBeads', 'strip'] }),
