@@ -218,6 +218,25 @@ each area with the layer it came from, and a line for anything ignored.
   part needs only X"; the cost is that dropping a validation is itself a loosening, which is what
   rule 5 counts.
 
+## Areas
+
+*(Built by bw-uvke.3 as a pure function, `areasOf` in `src/gates/areas.ts`; `effectiveGates` above still
+uses its own prefix matcher until it is switched over.)*
+
+`areas` is a settings key: `{name: {paths?: globs, labels?: string[]}}`. `areasOf(bead, files, areas)`
+returns the names of the areas a bead is in, in declaration order. A bead is in an area when it carries
+one of the area's labels **or** any of `files` matches one of its globs; a bead in two areas reports both.
+
+`files` is whatever `footprintOf` (`src/dispatch/footprintSource.ts`) returns: before work exists, the
+declared footprint; at Merge, the **measured diff**, which `footprintOf` prefers over the declared one. So
+a bead cannot escape an area's gate by declaring a narrow footprint: a declared `docs/**` with a measured
+change to `kit/hooks/x.js` is in the `kit-hooks` area.
+
+Matching reuses `globsOverlap` (`src/dispatch/footprint.ts`) rather than a second matcher. It fits because
+`files` may be globs (a declared footprint) as well as plain paths, and "could some path be matched by both"
+is the question for each. Same syntax as footprints: `*`, `?`, `**`, case-insensitive, a plain last segment
+covers everything beneath it.
+
 ### Points for the reviewer (of "Today", above)
 
 Places where the sources disagree or where the page makes a judgement call; check these first.
