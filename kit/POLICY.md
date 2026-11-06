@@ -201,6 +201,8 @@ guard until `kit/hooks/lib/rule-id.js` lands; fold this row into that bead's tab
 | forbidden-actions-guard | visibility | `gh repo edit --visibility` or `gh api` on `repos/<o>/<r>` sets anything but private |
 | forbidden-actions-guard | publish | `vsce publish`, `ovsx publish`, `gh release create`, `npm`/`pnpm`/`yarn publish` |
 | forbidden-actions-guard | rebase-on-bead | on a `bead/*` branch, `git rebase` (not `--continue`/`--abort`/`--skip`/`--quit`), or a `git pull` that rebases |
+| gate-approval-guard | gate-metadata | `bd update`/`bd create` names the metadata `gate_override`, `gate_approval` or `review_approval` |
+| gate-approval-guard | gate-settings | a write tool or shell command writes `~/.beadweaver/settings.json` or `~/.beadweaver/projects/*.json` |
 
 #### Forbidden-actions guard (bw-vuuw)
 
@@ -240,6 +242,30 @@ it themselves with `! <command>` in the prompt. Commands are split at `;` `&&` `
 `bash -c`, `powershell -Command`, `pwsh -c`, `cmd /c` are unwrapped. Anything it cannot judge (no config, not a repo,
 an unresolvable ref, a malformed config) is allowed. Not caught: another interpreter running git, a git alias, a
 command in a variable, a change in the GitHub web UI. Tests: `node kit/test/test-forbidden-actions-guard.js`.
+
+#### Gate-approval guard (bw-uvke.8)
+
+A gate is a point where work is checked on its way to `main`, and a user chooses how strictly each one checks
+(`docs/design/gates.md`). If a session could loosen a gate it could approve its own work past it, so only a human does,
+from the Gates page or the bead panel. A global `PreToolUse` hook (`.claude/kit/hooks/gate-approval-guard.js`,
+`Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit`, runs with or without a claimed Bead, dispatched or `/bead`)
+denies, with a reason saying only a human loosens a gate:
+
+- **gate-metadata**: `bd update` or `bd create` that names the metadata `gate_override`, `gate_approval` or
+  `review_approval` in any form `bd` accepts (`--set-metadata k=v`, `--metadata '{"k":..}'`, `--metadata @file.json` when
+  the file is readable). `merge-gate.js` reads `review_approval`; nothing stopped a session writing it before this guard.
+  `bd show`, `bd list` and any other metadata key are unaffected.
+- **gate-settings**: any write to `<BEADWEAVER_HOME, else ~/.beadweaver>/settings.json` or `.../projects/*.json`: the
+  Edit/Write/MultiEdit/NotebookEdit tools, and a shell `>`/`>>` redirect, `tee`, `cp`/`mv`/`rm`, `sed -i`,
+  `Set-Content`/`Add-Content`/`Out-File`/`Remove-Item`/`Copy-Item` and their kin whose target it is (a copy that only
+  reads it is allowed; so is `cat`, and a write to any other path, a temp directory included).
+
+The cockpit writes both from the extension host, which no Claude hook sees, so it is never blocked. The repo layer
+(`.beadweaver/` in the repo) needs no guard: it takes effect only once it lands on `main`, which the merge queue and
+review control (bw-mjzh.9). There is no confirm phrase. Commands are split at `;` `&&` `||` and newlines outside quotes
+and `bash -c`/`powershell -Command`/`pwsh -c`/`cmd /c` are unwrapped. Not caught: another interpreter writing the file
+(`node -e`, python), a path built in a variable, `--metadata @file` for a file that does not exist yet. Tests:
+`node kit/test/test-gate-approval-guard.js`.
 
 #### Shared shell parser (bw-vzgs.4)
 
