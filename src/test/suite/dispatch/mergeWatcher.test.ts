@@ -2,18 +2,31 @@ import * as assert from 'assert';
 import { watchMerges, MergeWatch, MergeGit, MergeBackend } from '../../../dispatch/mergeWatcher';
 import { META_MERGED_UNVERIFIED } from '../../../dispatch/conventions';
 import { Issue } from '../../../backend/types';
+import { FakeRepo } from '../../fakes/fakeRepo';
 
 function held(id: string, label: string, over: Partial<Issue> = {}): Issue {
   return { id, title: id, status: 'in_progress', priority: 1, issueType: 'task', labels: [label], dependencies: [], ...over };
 }
 
-/** `merged` maps branch -> the commit on main that carries it; absent = not on main. */
-function fakeGit(merged: Record<string, string>, asked: string[] = []): MergeGit {
+/**
+ * A FakeRepo (held to real git by contracts/mergeRevertGit.contract.ts) in which each branch named by `merged` has been
+ * merged by a merge commit; the commit is `commitOf(branch)`. Branches not named do not exist. `asked` records every
+ * branch `mergeCommit` was asked about.
+ */
+function fakeGit(merged: Record<string, unknown>, asked: string[] = []): MergeGit & { commitOf(branch: string): string } {
+  const repo = new FakeRepo();
+  const commits = new Map<string, string>();
+  for (const branch of Object.keys(merged)) {
+    repo.makeBead(branch.replace(/^bead\//, ''), `${branch.replace(/\W/g, '-')}.txt`);
+    commits.set(branch, repo.mergeNoFf(branch));
+  }
   return {
-    async mergeCommit(branch) {
+    ...repo.mergeGit,
+    async mergeCommit(branch, knownTip) {
       asked.push(branch);
-      return merged[branch];
+      return repo.mergeGit.mergeCommit(branch, knownTip);
     },
+    commitOf: (branch) => commits.get(branch) as string,
   };
 }
 
@@ -43,23 +56,27 @@ function fakeBackend(calls: string[] = [], failClose?: string): MergeBackend {
 suite('watchMerges', () => {
   test('merged needs-merge bead: closed, reason names the commit, label removed after the close, dispatch-cleanup-pending marks it for the reconciler (bw-ftbk)', async () => {
     const calls: string[] = [];
-    const out = await watchMerges([held('bw-a', 'dispatch-needs-merge')], fakeBackend(calls), fakeGit({ 'bead/bw-a': 'abc1234' }));
-    assert.deepStrictEqual(out, [{ kind: 'closed', id: 'bw-a', commit: 'abc1234' }]);
+    const git = fakeGit({ 'bead/bw-a': 1 });
+    const abc = git.commitOf('bead/bw-a');
+    const out = await watchMerges([held('bw-a', 'dispatch-needs-merge')], fakeBackend(calls), git);
+    assert.deepStrictEqual(out, [{ kind: 'closed', id: 'bw-a', commit: abc }]);
     assert.strictEqual(calls.length, 4);
-    assert.match(calls[0], /^close bw-a: .*abc1234/);
+    assert.match(calls[0], new RegExp(`^close bw-a: .*${abc}`));
     assert.strictEqual(calls[1], 'unlabel bw-a dispatch-needs-merge');
-    assert.strictEqual(calls[2], 'meta bw-a merged_commit=abc1234');
+    assert.strictEqual(calls[2], `meta bw-a merged_commit=${abc}`);
     assert.strictEqual(calls[3], '+dispatch-cleanup-pending bw-a');
   });
 
   test('merged bead in any other dispatch state: flagged, never closed', async () => {
     for (const label of ['dispatch-running', 'dispatch-needs-input', 'dispatch-failed', 'dispatch-human']) {
       const calls: string[] = [];
-      const out = await watchMerges([held('bw-b', label)], fakeBackend(calls), fakeGit({ 'bead/bw-b': 'def5678' }));
+      const git = fakeGit({ 'bead/bw-b': 1 });
+      const def = git.commitOf('bead/bw-b');
+      const out = await watchMerges([held('bw-b', label)], fakeBackend(calls), git);
       assert.strictEqual(out.length, 1);
       assert.deepStrictEqual({ kind: out[0].kind, id: out[0].id }, { kind: 'flagged', id: 'bw-b' });
-      assert.match((out[0] as { message: string }).message, /merged, acceptance criteria not confirmed.*def5678/);
-      assert.deepStrictEqual(calls, ['meta bw-b merged_unverified=def5678'], label); // the stamp is the only write
+      assert.match((out[0] as { message: string }).message, new RegExp(`merged, acceptance criteria not confirmed.*${def}`));
+      assert.deepStrictEqual(calls, [`meta bw-b merged_unverified=${def}`], label); // the stamp is the only write
     }
   });
 
@@ -75,7 +92,7 @@ suite('watchMerges', () => {
     await watchMerges(
       [held('bw-d', 'dispatch-running', { metadata: { git_branch: 'custom/d' } }), held('bw-e', 'dispatch-running')],
       fakeBackend(),
-      fakeGit({}, asked),
+      { ...fakeGit({}, asked), branchTips: undefined }, // no snapshot: the documented per-branch fallback, which asks for every branch
     );
     assert.deepStrictEqual(asked, ['custom/d', 'bead/bw-e']);
   });
@@ -167,8 +184,9 @@ suite('watchMerges: tips resolved once per pass (bw-hkwc)', () => {
 
 suite('watchMerges: merge queue merges (bw-rdcs.6)', () => {
   /** `onMain` lists the commits git reports as reachable from main. */
-  function gitWith(merged: Record<string, string>, onMain: string[]): MergeGit {
-    return { ...fakeGit(merged), async isOnMain(commit) { return onMain.includes(commit); } };
+  function gitWith(merged: Record<string, unknown>, onMain: string[]): MergeGit & { commitOf(branch: string): string } {
+    const git = fakeGit(merged);
+    return { ...git, async isOnMain(commit) { return onMain.includes(commit) || (await git.isOnMain!(commit)); } };
   }
 
   test('a bead the queue landed (merged_commit on main) but did not get to close is closed citing that commit, not flagged, and dispatch-cleanup-pending marks it for the reconciler (bw-ftbk)', async () => {
@@ -206,15 +224,16 @@ suite('watchMerges: merge queue merges (bw-rdcs.6)', () => {
 
   test('a merge made outside the queue (no merged_commit) is still flagged merged-unverified', async () => {
     const calls: string[] = [];
-    const out = await watchMerges([held('bw-o', 'dispatch-merging')], fakeBackend(calls), gitWith({ 'bead/bw-o': 'ff9' }, ['ff9']));
+    const git = gitWith({ 'bead/bw-o': 1 }, []);
+    const out = await watchMerges([held('bw-o', 'dispatch-merging')], fakeBackend(calls), git);
     assert.deepStrictEqual(out.map((o) => o.kind), ['flagged']);
-    assert.deepStrictEqual(calls, ['meta bw-o merged_unverified=ff9']);
+    assert.deepStrictEqual(calls, [`meta bw-o merged_unverified=${git.commitOf('bead/bw-o')}`]);
   });
 
   test('bw-avaq: a dispatch-merging bead whose work is on main but whose merged_commit is not recorded yet, while the queue runs a pass, is neither flagged nor stamped merged_unverified', async () => {
     const calls: string[] = [];
     const bead = held('bw-w', 'dispatch-merging');
-    const out = await watchMerges([bead], fakeBackend(calls), gitWith({ 'bead/bw-w': 'sq9' }, ['sq9']), undefined, { busy: () => true });
+    const out = await watchMerges([bead], fakeBackend(calls), gitWith({ 'bead/bw-w': 1 }, []), undefined, { busy: () => true });
     assert.deepStrictEqual(out, []);
     assert.deepStrictEqual(calls, []);
   });
@@ -222,9 +241,10 @@ suite('watchMerges: merge queue merges (bw-rdcs.6)', () => {
 suite('watchMerges: flagging', () => {
   test('a flagged bead gets merged_unverified stamped with the commit; an already-stamped one is left alone', async () => {
     const calls: string[] = [];
-    const stamped = held('bw-s', 'dispatch-running', { metadata: { merged_unverified: 'abc1234' } });
-    const out = await watchMerges([held('bw-r', 'dispatch-running'), stamped], fakeBackend(calls), fakeGit({ 'bead/bw-r': 'abc1234', 'bead/bw-s': 'abc1234' }));
-    assert.deepStrictEqual(calls, ['meta bw-r merged_unverified=abc1234']);
+    const git = fakeGit({ 'bead/bw-r': 1, 'bead/bw-s': 1 });
+    const stamped = held('bw-s', 'dispatch-running', { metadata: { merged_unverified: git.commitOf('bead/bw-s') } });
+    const out = await watchMerges([held('bw-r', 'dispatch-running'), stamped], fakeBackend(calls), git);
+    assert.deepStrictEqual(calls, [`meta bw-r merged_unverified=${git.commitOf('bead/bw-r')}`]);
     assert.deepStrictEqual(out.map((o) => [o.kind, o.id]), [['flagged', 'bw-r']]);
   });
 });

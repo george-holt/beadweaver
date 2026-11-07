@@ -3,10 +3,13 @@ import { Issue } from '../../backend/types';
 import { CleanupTerminalError } from '../../dispatch/conventions';
 import { BatchGit, BatchStaging, SquashResult } from '../../dispatch/mergeBatch';
 import { ALLOWED_DIRTY_PATHS } from '../../dispatch/mergeGit';
+import type { RevertGit } from '../../dispatch/autoRevert';
+import { LocalMainGit } from '../../dispatch/localMainBehind';
+import type { MergeGit } from '../../dispatch/mergeWatcher';
 import { LandResult, OriginBranchState, QueueGit, MergeRefResult, TRANSPORT_ERROR } from '../../dispatch/mergeQueue';
 import { ChangedFile, VerifyWorkspace } from '../../dispatch/verify';
 import { vscodeTestCacheDir } from '../../dispatch/verifyWorkspace';
-import { BatchContractWorld } from '../contracts/world';
+import { LocalMainContractWorld } from '../contracts/world';
 
 /**
  * An in-memory repository for the merge queue's unit tests (bw-qhru.5): `main`, an `origin`, bead branches in
@@ -51,7 +54,7 @@ const defaultRunner: CommandRunner = (command, files) => {
   throw new Error(`FakeRepo: no meaning for check command "${command}"`);
 };
 
-export class FakeRepo implements BatchContractWorld {
+export class FakeRepo implements LocalMainContractWorld {
   /** How the fake workspace runs a check command; tests may replace it. */
   runner: CommandRunner = defaultRunner;
 
@@ -88,6 +91,120 @@ export class FakeRepo implements BatchContractWorld {
   }
 
   // --- the adapter under test ---------------------------------------------------------------------------
+
+  /** The human's-`main` port (bw-ktag), held to the real adapter by contracts/localMainGit.contract.ts. */
+  readonly mainGit: LocalMainGit = {
+    landedTip: async () => this.ref,
+    mainTip: async () => this.localMain,
+    commitsBehind: async () => {
+      const have = this.ancestors(this.localMain);
+      return [...this.ancestors(this.ref)].filter((c) => !have.has(c)).length;
+    },
+    isAncestor: async (ancestor, of) => this.ancestors(of).has(ancestor),
+    checkout: async () =>
+      this.mainCheckoutBranch === 'main' ? { path: this.mainCheckoutPath, dirtyPaths: [...this.dirtyCheckout.keys(), ...this.strays].sort() } : undefined,
+    fastForwardCheckout: async (_path, to) => {
+      if (this.mainCheckoutBranch !== 'main') {
+        return { ok: false, reason: 'fast-forward of main failed: main is not checked out' };
+      }
+      // git refuses to overwrite a changed tracked file, or an untracked file the new commit carries
+      const from = this.files(this.localMain);
+      const next = this.files(to);
+      const clash = [...this.dirtyCheckout.keys()].filter((f) => from.get(f) !== next.get(f)).concat([...this.strays].filter((f) => next.has(f)));
+      if (clash.length > 0) {
+        return { ok: false, reason: `fast-forward of main failed: your local changes to ${clash.join(', ')} would be overwritten` };
+      }
+      this.localMain = to;
+      return { ok: true };
+    },
+    moveMain: async (to, expectedOld) => {
+      if (this.localMain !== expectedOld) {
+        return { ok: false, reason: `update-ref of main failed: it is at ${this.localMain}, not ${expectedOld}` };
+      }
+      this.localMain = to;
+      return { ok: true };
+    },
+  };
+
+  /** The merge watcher's read side (bw-ktag), over local `main` as gitMergeGit reads it; held to the real adapter by the same contract. */
+  readonly mergeGit: MergeGit = {
+    isOnMain: async (commit) => this.ancestors(this.localMain).has(commit),
+    branchTips: async () => new Map([...this.branches].filter(([b]) => b.startsWith('bead/'))),
+    mergeCommit: async (branch, knownTip) => {
+      const tip = knownTip ?? this.branches.get(branch);
+      if (tip === undefined || !this.ancestors(this.localMain).has(tip)) {
+        return undefined; // missing, or not on main: a squash never makes the tip reachable
+      }
+      // a merge commit: the earliest first-parent merge on main that pulls the tip in through a non-first parent
+      let found: string | undefined;
+      for (let c = this.localMain; this.get(c).parents.length > 0; c = this.get(c).parents[0]) {
+        const [first, ...others] = this.get(c).parents;
+        if (others.length > 0 && !this.ancestors(first).has(tip) && others.some((p) => this.ancestors(p).has(tip))) {
+          found = c;
+        }
+      }
+      // a fast-forward: the tip sits on main itself, and the branch carried commits of its own
+      return found ?? (this.branches.get(branch) === tip ? tip : undefined);
+    },
+  };
+
+  /** The revert verb's git side (bw-ktag): a revert of `sha` applies to the integration ref unless a later change touched the same file. */
+  readonly revertGit: RevertGit = {
+    check: async (sha) => {
+      const plan = this.revertPlan(sha);
+      return plan.ok ? { ok: true } : plan;
+    },
+    createBranch: async (branch, dir, sha) => {
+      const plan = this.revertPlan(sha);
+      if (!plan.ok) {
+        return plan;
+      }
+      const commit = this.commit([this.ref], plan.files, `Revert "${this.get(sha).message.split('\n')[0]}"`);
+      this.setBranch(branch, commit);
+      this.worktrees.set(dir, { branch, linked: true, untracked: new Set() });
+      this.folders.add(dir);
+      return { ok: true, commit };
+    },
+  };
+
+  private revertPlan(sha: string): { ok: true; files: Map<string, string> } | { ok: false; reason: string } {
+    if (!this.ancestors(this.ref).has(sha)) {
+      return { ok: false, reason: `${sha} is not on main` };
+    }
+    const before = this.files(this.get(sha).parents[0]);
+    const after = this.files(sha);
+    const now = this.files(this.ref);
+    const files = new Map(now);
+    const conflicts: string[] = [];
+    for (const f of new Set([...before.keys(), ...after.keys()])) {
+      if (before.get(f) === after.get(f)) continue;
+      if (now.get(f) !== after.get(f)) {
+        conflicts.push(f);
+      } else if (before.has(f)) {
+        files.set(f, before.get(f) as string);
+      } else {
+        files.delete(f);
+      }
+    }
+    return conflicts.length > 0 ? { ok: false, reason: `git revert ${sha} failed: CONFLICT (content): Merge conflict in ${conflicts.join(', ')}` } : { ok: true, files };
+  }
+
+  /** Every local `bead/*` branch name (a test seam, not part of a contract). */
+  beadBranches = (): string[] => [...this.branches.keys()].filter((b) => b.startsWith('bead/'));
+  newWorktreeDir = (id: string): string => `/fake/repo/.beads/worktrees/${id}`;
+  mergeNoFf = (branch: string): string => {
+    const tip = this.tipOf(branch, 'mergeNoFf');
+    this.ref = this.commit([this.ref, tip], this.threeWay(tip, this.ref).files, `Merge ${branch}`);
+    this.origin = this.ref;
+    this.localMain = this.ref;
+    return this.ref;
+  };
+
+  localMainSha = (): string => this.localMain;
+  commitLocalMainOnly = (file: string): string => {
+    this.localMain = this.commit([this.localMain], new Map(this.files(this.localMain)).set(file, file), `add ${file}`);
+    return this.localMain;
+  };
 
   readonly git: QueueGit = {
     land: async (branch, message): Promise<LandResult> => {

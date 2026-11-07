@@ -30,13 +30,13 @@ export interface LandedPass {
   landed?: Promise<string>;
 }
 
-/** `refs/beadweaver/main` for `mainRef` `main` (`master` where the repo uses it). */
-export function landedRefName(mainRef = 'main'): string {
+/** `refs/beadweaver/<mainRef>`: `refs/beadweaver/main`, or `refs/beadweaver/master` where the repo's main branch is master. */
+export function landedRefName(mainRef: string): string {
   return `refs/beadweaver/${mainRef}`;
 }
 
 /** The commit the ref points at, or undefined when it does not exist. One local git call. */
-export async function readLandedRef(run: GitRunner, repo: string, mainRef = 'main'): Promise<string | undefined> {
+export async function readLandedRef(run: GitRunner, repo: string, mainRef: string): Promise<string | undefined> {
   const r = await run(repo, ['rev-parse', '--verify', '--quiet', `${landedRefName(mainRef)}^{commit}`]);
   return r.code === 0 && r.stdout !== '' ? r.stdout : undefined;
 }
@@ -55,7 +55,7 @@ export interface Bootstrapped {
  * it, and an existing ref costs no network. Creation is itself a compare-and-swap against "absent" (the all-zero
  * old value), so two windows bootstrapping at once end with one ref and no overwrite.
  */
-export async function bootstrapLandedRef(run: GitRunner, repo: string, mainRef = 'main'): Promise<Bootstrapped> {
+export async function bootstrapLandedRef(run: GitRunner, repo: string, mainRef: string): Promise<Bootstrapped> {
   const existing = await readLandedRef(run, repo, mainRef);
   if (existing !== undefined) {
     return { sha: existing, created: false };
@@ -188,7 +188,7 @@ const REPLAY_IDENTITY = ['-c', 'user.name=beadweaver', '-c', 'user.email=beadwea
  * Callers: a rejected push (inside `pushLandedRef`), activation, the timer and the Sync with origin verb. Never a
  * store change, never per bead.
  */
-export async function catchUpLandedRef(run: GitRunner, repo: string, mainRef = 'main'): Promise<CatchUp> {
+export async function catchUpLandedRef(run: GitRunner, repo: string, mainRef: string): Promise<CatchUp> {
   if ((await run(repo, ['remote', 'get-url', 'origin'])).code !== 0) {
     return { kind: 'no-origin' };
   }

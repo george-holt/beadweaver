@@ -2,16 +2,17 @@ import { execFile } from 'child_process';
 import { IssueBackend } from '../backend/types';
 import { LABEL_NEEDS_MERGE } from '../dispatch/conventions';
 import type { Group } from '../dispatch/model/dispatch';
+import { resolveMainRef } from '../dispatch/mainBranch';
 import type { SpotlightRequest } from './dispatchPanelModel';
 
-/** `git diff main...<branch>` as text. A branch name that could be read as an option is refused. */
+/** `git diff <the repo's main branch>...<branch>` as text. A branch name that could be read as an option is refused. */
 export function gitBranchDiff(cwd: string): (branch: string) => Promise<string | undefined> {
   return (branch) =>
     new Promise((resolve) => {
       if (!/^[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(branch)) {
         return resolve(undefined);
       }
-      execFile('git', ['diff', `main...${branch}`, '--'], { cwd, maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err, stdout) => resolve(err ? undefined : stdout));
+      execFile('git', ['diff', `${resolveMainRef(cwd)}...${branch}`, '--'], { cwd, maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err, stdout) => resolve(err ? undefined : stdout));
     });
 }
 

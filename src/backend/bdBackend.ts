@@ -4,6 +4,7 @@ import { randomInt } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { findMainRef } from '../dispatch/mainBranch';
 import { classifyBdFailure } from './storageProfile';
 import { BackendError, BeadComment, CreateIssueInput, Dependent, Issue, IssueBackend, IssueChanges, TextField, estimateOf } from './types';
 
@@ -27,7 +28,8 @@ export type MainKitConfigReader = (root: string) => string | null | undefined;
 
 export const readMainKitConfig: MainKitConfigReader = (root) => {
   try {
-    for (const branch of ['master', 'main']) {
+    const branch = findMainRef(root); // the repo's main branch (mainBranch.ts), not a master-then-main guess
+    if (branch !== undefined) {
       const shown = spawnSync('git', ['-C', root, 'show', `refs/heads/${branch}:.claude/kit/config.json`], { encoding: 'utf8', windowsHide: true });
       if (shown.status === 0) {
         return shown.stdout;

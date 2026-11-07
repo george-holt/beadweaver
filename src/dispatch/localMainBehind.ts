@@ -3,11 +3,13 @@
  * touches the human's `main`, so it falls behind the integration ref (`refs/beadweaver/main`). This reads how far, from
  * local refs only -- no fetch, no ls-remote -- and moves `main` up to the ref when the human presses Update main.
  *
- * Every git call goes through a `GitRunner`, so a test can hand in one that throws on `fetch` and `ls-remote` and
- * prove a read never touches the network. No `vscode` import.
+ * Everything git is asked here goes through `LocalMainGit`, a port named for what Beadweaver wants to know (is this an
+ * ancestor, what is dirty, fast-forward that ref) and not for the git command that answers it. It has no method that
+ * could touch the network. `FakeRepo` implements it in memory, and `localMainGit.contract.ts` holds the fake and the
+ * real adapter to the same assertions. No `vscode` import.
  */
 
-import { GitRunner, landedRefName, readLandedRef } from './landedRef';
+import { GitRunner, landedRefName } from './landedRef';
 
 export interface LocalMainBehind {
   /** Commits on the integration ref that local `main` does not have; always > 0 (otherwise the state is `undefined`). */
@@ -20,38 +22,95 @@ export interface LocalMainBehind {
 
 const lines = (s: string): string[] => s.split('\n').filter((l) => l !== '');
 
-/** The working tree `main` is checked out in (any worktree of the repo), or undefined when it is not checked out. */
-async function checkoutOf(run: GitRunner, repo: string, mainRef: string): Promise<string | undefined> {
-  const r = await run(repo, ['for-each-ref', '--format=%(worktreepath)', `refs/heads/${mainRef}`]);
-  return r.code === 0 && r.stdout !== '' ? r.stdout : undefined;
+/** A step that either happened or says why not. */
+export type Step = { ok: true } | { ok: false; reason: string };
+
+/** Where the human's `main` is checked out, and what is changed there. */
+export interface MainCheckout {
+  path: string;
+  /** Changed paths, untracked files included. */
+  dirtyPaths: string[];
 }
 
-/** Dirty paths of the working tree at `dir`, untracked files included. */
-async function dirtyPathsIn(run: GitRunner, dir: string): Promise<string[]> {
-  // `--porcelain` lines are `XY path`; the runner trims stdout, so the first line may have lost its leading space.
-  const r = await run(dir, ['status', '--porcelain', '--untracked-files=all']);
-  if (r.code !== 0) {
-    throw new Error(`git status failed in ${dir}: ${r.stderr || `exit ${r.code}`}`);
-  }
-  return lines(r.stdout).map((l) => l.replace(/^[ MADRCU?!]{1,2} /, '').replace(/^"|"$/g, ''));
+/** What Update main and the status bar ask of the repository. Local refs only: nothing here can fetch or push. */
+export interface LocalMainGit {
+  /** The integration ref's commit, undefined when it does not exist yet. */
+  landedTip(): Promise<string | undefined>;
+  /** Local `main`'s commit, undefined when there is no local main. */
+  mainTip(): Promise<string | undefined>;
+  /** Commits on the integration ref that local `main` does not have. */
+  commitsBehind(): Promise<number>;
+  isAncestor(ancestor: string, of: string): Promise<boolean>;
+  /** The working tree `main` is checked out in and its changes, undefined when no worktree has it checked out. */
+  checkout(): Promise<MainCheckout | undefined>;
+  /** Fast-forwards the checked-out `main` to `to` through its working tree; refused, changing nothing, when that would overwrite changes. */
+  fastForwardCheckout(checkoutPath: string, to: string): Promise<Step>;
+  /** Moves local `main` to `to` only if it is still at `expectedOld` (compare-and-swap); for a `main` nothing has checked out. */
+  moveMain(to: string, expectedOld: string): Promise<Step>;
+}
+
+/** The working tree path `for-each-ref --format=%(worktreepath)` printed, or undefined when it printed none. */
+export function parseCheckoutPath(forEachRefOutput: string): string | undefined {
+  return lines(forEachRefOutput.trim())[0];
+}
+
+/** Paths from `git status --porcelain` output; the runner trims stdout, so the first line may have lost its leading space. */
+export function parseDirtyPaths(porcelain: string): string[] {
+  return lines(porcelain).map((l) => l.replace(/^[ MADRCU?!]{1,2} /, '').replace(/^"|"$/g, ''));
+}
+
+/** The real `LocalMainGit`: one git call per method, no logic of its own (`parseCheckoutPath` and `parseDirtyPaths` hold the parsing). */
+export function gitLocalMainGit(run: GitRunner, repo: string, mainRef: string): LocalMainGit {
+  const tipOf = async (ref: string): Promise<string | undefined> => {
+    const r = await run(repo, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+    return r.code === 0 && r.stdout !== '' ? r.stdout : undefined;
+  };
+  return {
+    landedTip: () => tipOf(landedRefName(mainRef)),
+    mainTip: () => tipOf(`refs/heads/${mainRef}`),
+    async commitsBehind() {
+      const r = await run(repo, ['rev-list', '--count', `refs/heads/${mainRef}..${landedRefName(mainRef)}`]);
+      return r.code === 0 ? parseInt(r.stdout, 10) || 0 : 0;
+    },
+    isAncestor: async (ancestor, of) => (await run(repo, ['merge-base', '--is-ancestor', ancestor, of])).code === 0,
+    async checkout() {
+      const r = await run(repo, ['for-each-ref', '--format=%(worktreepath)', `refs/heads/${mainRef}`]);
+      const checkoutPath = r.code === 0 ? parseCheckoutPath(r.stdout) : undefined;
+      if (checkoutPath === undefined) {
+        return undefined;
+      }
+      const status = await run(checkoutPath, ['status', '--porcelain', '--untracked-files=all']);
+      if (status.code !== 0) {
+        throw new Error(`git status failed in ${checkoutPath}: ${status.stderr || `exit ${status.code}`}`);
+      }
+      return { path: checkoutPath, dirtyPaths: parseDirtyPaths(status.stdout) };
+    },
+    async fastForwardCheckout(checkoutPath, to) {
+      const r = await run(checkoutPath, ['merge', '--ff-only', to]);
+      return r.code === 0 ? { ok: true } : { ok: false, reason: `fast-forward of ${mainRef} failed: ${r.stderr || r.stdout || `exit ${r.code}`}` };
+    },
+    async moveMain(to, expectedOld) {
+      const r = await run(repo, ['update-ref', `refs/heads/${mainRef}`, to, expectedOld]);
+      return r.code === 0 ? { ok: true } : { ok: false, reason: `update-ref of ${mainRef} failed: ${r.stderr || `exit ${r.code}`}` };
+    },
+  };
 }
 
 /**
  * How far local `main` is behind the integration ref, with the checkout and dirty paths that bear on Update main.
  * Undefined when level or ahead, or on any git failure (no ref, no main, not a repo) -- never throws.
  */
-export async function readLocalMainBehind(run: GitRunner, repo: string, mainRef = 'main'): Promise<LocalMainBehind | undefined> {
+export async function readLocalMainBehind(git: LocalMainGit): Promise<LocalMainBehind | undefined> {
   try {
-    if ((await readLandedRef(run, repo, mainRef)) === undefined) {
+    if ((await git.landedTip()) === undefined) {
       return undefined;
     }
-    const count = await run(repo, ['rev-list', '--count', `refs/heads/${mainRef}..${landedRefName(mainRef)}`]);
-    const behind = count.code === 0 ? parseInt(count.stdout, 10) : 0;
+    const behind = await git.commitsBehind();
     if (!(behind > 0)) {
       return undefined;
     }
-    const checkout = await checkoutOf(run, repo, mainRef);
-    return { behind, ...(checkout ? { checkout } : {}), dirtyPaths: checkout ? await dirtyPathsIn(run, checkout) : [] };
+    const checkout = await git.checkout();
+    return { behind, ...(checkout ? { checkout: checkout.path } : {}), dirtyPaths: checkout?.dirtyPaths ?? [] };
   } catch {
     return undefined;
   }
@@ -71,34 +130,33 @@ export type UpdateMain =
  * Update main (design 4.6): fast-forwards `main` to the integration ref. Through the checkout (`merge --ff-only`) when
  * `main` is checked out in a clean working tree; by compare-and-swap of `refs/heads/main` when nothing has it checked
  * out; refused, naming the dirty paths, when it is checked out with changes. Local only: it never fetches.
+ * `mainRef` only names the branch in messages.
  */
-export async function updateMain(run: GitRunner, repo: string, mainRef = 'main'): Promise<UpdateMain> {
-  const landed = await readLandedRef(run, repo, mainRef);
+export async function updateMain(git: LocalMainGit, mainRef: string): Promise<UpdateMain> {
+  const landed = await git.landedTip();
   if (landed === undefined) {
     return { kind: 'failed', reason: `${landedRefName(mainRef)} does not exist yet; Sync with origin creates it` };
   }
-  const head = await run(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${mainRef}^{commit}`]);
-  if (head.code !== 0 || head.stdout === '') {
+  const main = await git.mainTip();
+  if (main === undefined) {
     return { kind: 'failed', reason: `local ${mainRef} does not exist` };
   }
-  const main = head.stdout;
-  if (main === landed || (await run(repo, ['merge-base', '--is-ancestor', landed, main])).code === 0) {
+  if (main === landed || (await git.isAncestor(landed, main))) {
     return { kind: 'level' };
   }
-  if ((await run(repo, ['merge-base', '--is-ancestor', main, landed])).code !== 0) {
+  if (!(await git.isAncestor(main, landed))) {
     return { kind: 'diverged', main, landed };
   }
-  const checkout = await checkoutOf(run, repo, mainRef);
+  const checkout = await git.checkout();
   if (checkout === undefined) {
-    const r = await run(repo, ['update-ref', `refs/heads/${mainRef}`, landed, main]);
-    return r.code === 0 ? { kind: 'updated', from: main, to: landed, via: 'update-ref' } : { kind: 'failed', reason: `update-ref of ${mainRef} failed: ${r.stderr || `exit ${r.code}`}` };
+    const moved = await git.moveMain(landed, main);
+    return moved.ok ? { kind: 'updated', from: main, to: landed, via: 'update-ref' } : { kind: 'failed', reason: moved.reason };
   }
-  const dirty = await dirtyPathsIn(run, checkout);
-  if (dirty.length > 0) {
-    return { kind: 'refused-dirty', paths: dirty, checkout };
+  if (checkout.dirtyPaths.length > 0) {
+    return { kind: 'refused-dirty', paths: checkout.dirtyPaths, checkout: checkout.path };
   }
-  const r = await run(checkout, ['merge', '--ff-only', landed]);
-  return r.code === 0 ? { kind: 'updated', from: main, to: landed, via: 'merge' } : { kind: 'failed', reason: `fast-forward of ${mainRef} failed: ${r.stderr || r.stdout || `exit ${r.code}`}` };
+  const moved = await git.fastForwardCheckout(checkout.path, landed);
+  return moved.ok ? { kind: 'updated', from: main, to: landed, via: 'merge' } : { kind: 'failed', reason: moved.reason };
 }
 
 /** The status bar's words: empty when there is nothing to say. */

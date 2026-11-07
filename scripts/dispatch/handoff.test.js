@@ -481,3 +481,39 @@ test('the vsix keeps the shared validator handoff.js requires: kit/** is ignored
   assert.ok(ignored >= 0 && kept > ignored, `kit/** at ${ignored}, un-ignore at ${kept}`);
   assert.match(require('node:fs').readFileSync(require('node:path').join(__dirname, 'handoff.js'), 'utf8'), /require\('\.\.\/\.\.\/kit\/hooks\/lib\/handoff\.js'\)/);
 });
+
+test('bw-ktag AC5: a done handoff from a repo whose default branch is master measures the branch against master', () => {
+  const { execFileSync, spawnSync } = require('node:child_process');
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-ho-master-'));
+  try {
+    const repo = path.join(dir, 'repo');
+    fs.mkdirSync(repo);
+    const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+    git('init', '-q', '-b', 'master');
+    fs.writeFileSync(path.join(repo, 'a'), '1');
+    git('add', '.');
+    git('commit', '-q', '-m', 'base');
+    git('checkout', '-q', '-b', 'bead/x');
+    fs.writeFileSync(path.join(repo, 'b'), '2');
+    git('add', '.');
+    git('commit', '-q', '-m', 'work');
+    const store = path.join(dir, 'store.json');
+    const fakeBd = path.join(dir, 'fakebd.js');
+    fs.writeFileSync(fakeBd, `
+const fs = require('fs'); const f = ${JSON.stringify(store)}; const a = process.argv.slice(2);
+const st = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : { metadata: {} };
+if (a[0] === 'show') { console.log(JSON.stringify([{ acceptance_criteria: 'one', labels: [], metadata: st.metadata }])); }
+else { for (let i = 0; i < a.length; i++) if (a[i] === '--set-metadata') { const [k, ...v] = a[i + 1].split('='); st.metadata[k] = v.join('='); } fs.writeFileSync(f, JSON.stringify(st)); }
+`);
+    const hf = path.join(dir, 'h.json');
+    fs.writeFileSync(hf, JSON.stringify({ outcome: 'done', summary: 's', handoff: 'h', tests_touched: [], ac_evidence: [{ criterion: 1, met: true, evidence: 'e' }] }));
+    const r = spawnSync(process.execPath, [path.join(__dirname, 'handoff.js'), 'bw-x', hf], { cwd: repo, encoding: 'utf8', env: { ...process.env, BW_HANDOFF_BD: fakeBd } });
+    assert.doesNotMatch(r.stderr, /cannot inspect the branch/);
+    assert.strictEqual(r.status, 0, r.stderr);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

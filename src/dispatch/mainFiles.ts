@@ -10,6 +10,7 @@ import { spawnSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { resolveMainRef } from './mainBranch';
 
 export type MainKind = 'file' | 'folder';
 
@@ -38,7 +39,7 @@ export function safeRel(rel: string): string | undefined {
 }
 
 export interface GitMainFilesOptions {
-  /** The ref to read; default `main`, else `master` when only that exists. */
+  /** The ref to read; default the repo's main branch (mainBranch.ts). */
   ref?: string;
   /** Overrides the temp folder (tests). */
   tempRoot?: string;
@@ -53,7 +54,7 @@ export function gitMainFiles(repo: string, options: GitMainFilesOptions = {}): M
   };
   let ref = options.ref;
   const refName = (): string => {
-    ref ??= git(['rev-parse', '--verify', '--quiet', 'refs/heads/main']) ? 'main' : git(['rev-parse', '--verify', '--quiet', 'refs/heads/master']) ? 'master' : 'main';
+    ref ??= resolveMainRef(repo);
     return ref;
   };
   const kind = (rel: string): MainKind | undefined => {

@@ -15,10 +15,11 @@ import { applyHumanRevertReturn, humanRevertReturns } from '../../../dispatch/re
 import { checkBead, VerifyWorkspace } from '../../../dispatch/verify';
 import { revertBeadHandler } from '../../../views/dispatchTrees';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
+import { culpritRepo, revertBranches } from '../../fakes/culpritRepo';
+import { FakeRepo } from '../../fakes/fakeRepo';
 
 // bw-jktu: the Revert… verb. A human reverts a merged bead; it is the bw-zwmx.3 machinery with a human trigger.
 
-const SHA = 'abcdef0123456789abcdef0123456789abcdef01';
 const REASON = 'it broke the export on Windows';
 
 function bead(id: string, over: Partial<Issue> = {}): Issue {
@@ -40,21 +41,25 @@ function seeded(original: Issue = merged()): FakeIssueBackend {
   return b;
 }
 
-function fakeGit(clean: boolean): { git: RevertGit; branches: string[] } {
-  const branches: string[] = [];
-  const git: RevertGit = {
-    check: async () => (clean ? { ok: true } : { ok: false, reason: 'CONFLICT (content): Merge conflict in a.txt' }),
-    createBranch: async (branch) => {
-      branches.push(branch);
-      return { ok: true, commit: 'feedface00000000000000000000000000000000' };
-    },
-  };
-  return { git, branches };
+// A FakeRepo per case: the culprit landed cleanly, or with a later land on the same file so the revert conflicts.
+let SHA = '';
+let cleanRepo: FakeRepo;
+let conflictingRepo: FakeRepo;
+function fakeGit(clean: boolean): { git: RevertGit; branches: () => string[] } {
+  const repo = clean ? cleanRepo : conflictingRepo;
+  return { git: repo.revertGit, branches: () => revertBranches(repo) };
 }
 
 const deps = (backend: FakeIssueBackend, git: RevertGit) => ({ backend, git, worktreeDir: (id: string) => `/wt/${id}`, now: () => new Date('2026-10-31T00:00:00Z') });
 
 suite('revert verb (bw-jktu)', () => {
+  setup(async () => {
+    const clean = await culpritRepo(false);
+    SHA = clean.sha;
+    cleanRepo = clean.repo;
+    conflictingRepo = (await culpritRepo(true)).repo;
+  });
+
   test('revert verb: a merged bead gets exactly one revert bead (dispatch-merging, branch, handoff naming the reason) and reopens blocked on it; a second invocation is a no-op', async () => {
     const backend = seeded();
     const { git, branches } = fakeGit(true);
@@ -71,7 +76,7 @@ suite('revert verb (bw-jktu)', () => {
     assert.strictEqual(revert.metadata?.git_worktree_path, `/wt/${revert.id}`);
     assert.strictEqual(revert.metadata?.outcome, 'done');
     assert.ok(String(revert.metadata?.handoff).includes(REASON), 'the handoff names the human\'s reason');
-    assert.deepStrictEqual(branches, [`bead/${revert.id}`], 'one branch');
+    assert.deepStrictEqual(branches(), [`bead/${revert.id}`], 'one branch');
     assert.strictEqual(first.ok && first.revertId, revert.id);
 
     const original = await backend.show('bw-done');
@@ -111,7 +116,7 @@ suite('revert verb (bw-jktu)', () => {
 
     assert.deepStrictEqual(notMerged.ok, false);
     assert.deepStrictEqual(empty.ok, false);
-    assert.deepStrictEqual(branches, []);
+    assert.deepStrictEqual(branches(), []);
     assert.strictEqual((await backend.list()).length, 1, 'no bead created');
     assert.strictEqual((await backend.show('bw-done')).status, 'closed');
   });
@@ -123,8 +128,8 @@ suite('revert verb (bw-jktu)', () => {
     const out = await revertMergedBead(deps(backend, git), 'bw-done', REASON);
 
     assert.ok(!out.ok);
-    assert.match(out.ok ? '' : out.message, /does not apply cleanly.*a\.txt/);
-    assert.deepStrictEqual(branches, []);
+    assert.match(out.ok ? '' : out.message, /does not apply cleanly.*c\.txt/);
+    assert.deepStrictEqual(branches(), []);
     assert.strictEqual((await backend.list()).length, 1, 'no revert bead');
     const original = await backend.show('bw-done');
     assert.strictEqual(original.status, 'closed');
@@ -133,7 +138,7 @@ suite('revert verb (bw-jktu)', () => {
 
   test('revert verb: a branch that fails after the check closes the revert bead and leaves the original closed', async () => {
     const backend = seeded();
-    const git: RevertGit = { check: async () => ({ ok: true }), createBranch: async () => ({ ok: false, reason: 'race' }) };
+    const git: RevertGit = { ...cleanRepo.revertGit, createBranch: async () => ({ ok: false, reason: 'race' }) };
 
     const out = await revertMergedBead(deps(backend, git), 'bw-done', REASON);
 

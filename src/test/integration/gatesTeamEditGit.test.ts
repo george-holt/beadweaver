@@ -33,7 +33,7 @@ suite('gates: team edit (real git)', function () {
     const before = { head: git('rev-parse', 'HEAD'), landed: git('rev-parse', 'refs/beadweaver/main'), status: git('status', '--porcelain') };
     const port = realGitPort(repo);
     const backend = new FakeIssueBackend();
-    const r = await teamGateEdit({ git: port, backend, gate: 'merge', value: { lock: { minimum: 'human-before' }, entries: [{ type: 'human', mode: 'human-before' }] }, by: 'george' });
+    const r = await teamGateEdit({ git: port, backend, gate: 'merge', value: { lock: { minimum: 'human-before' }, entries: [{ type: 'human', mode: 'human-before' }] }, by: 'george', baseRef: 'refs/beadweaver/main' });
     assert.strictEqual(r.ok, true);
     if (!r.ok) { return; }
     assert.deepStrictEqual(git('diff', '--name-only', 'refs/beadweaver/main', r.branch).split('\n'), [TEAM_SETTINGS_FILE]);

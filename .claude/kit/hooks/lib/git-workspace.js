@@ -14,6 +14,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { issuesWithMetadataKey, showBead, runBd } = require('./bd-common');
+const { resolveMainBranch } = require('./main-branch');
 
 class WorkspaceConflictError extends Error {}
 
@@ -174,16 +175,11 @@ function resolveMainRepoRoot(cwd) {
   return path.dirname(commonDir).replace(/\\/g, '/');
 }
 
-/* 'master' if it exists, else 'main', else whatever the repo's current branch is. */
+/* The repo's main branch (lib/main-branch.js: origin/HEAD's target, then local main, then master), else whatever the
+ * repo's current branch is. */
 function resolveBaseRef(repoRoot) {
-  for (const candidate of ['master', 'main']) {
-    try {
-      git(['-C', repoRoot, 'rev-parse', '--verify', '--quiet', `refs/heads/${candidate}`]);
-      return candidate;
-    } catch {
-      // try next candidate
-    }
-  }
+  const main = resolveMainBranch(repoRoot);
+  if (main !== null) return main;
   return git(['-C', repoRoot, 'rev-parse', '--abbrev-ref', 'HEAD']).trim();
 }
 
@@ -430,17 +426,13 @@ function reconcileWorkspace(beadId, cwd, bdCwd = cwd) {
   return createWorkspace(locateWorkspace(beadId, cwd, bdCwd));
 }
 
-/* 'master' if it exists, else 'main', else null. Unlike resolveBaseRef this
+/* The repo's main branch (lib/main-branch.js), else null. Unlike resolveBaseRef this
  * never falls back to the current branch: retirement is destructive, and
- * with neither master nor main there is no integration branch to check
+ * with no identifiable main branch there is no integration branch to check
  * ancestry against -- guessing one would be acting on ambiguity, not
- * resolving it. Mirrors bd-close-guard.js's resolveIntegrationBranch, which
- * gates the same class of decision (is this branch safely merged). */
+ * resolving it. The one resolver every kit hook and the merge gate share. */
 function resolveIntegrationBranch(repoRoot) {
-  for (const candidate of ['master', 'main']) {
-    if (branchExists(repoRoot, candidate)) return candidate;
-  }
-  return null;
+  return resolveMainBranch(repoRoot);
 }
 
 /* True/false is a real answer. Anything else (bad ref, git missing, corrupt

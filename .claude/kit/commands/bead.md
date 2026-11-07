@@ -211,7 +211,7 @@ behavior 2. `rebase` and `handoff` can recur.
   `git rebase` on a `bead/*` branch outright.
 - **End the bead the way the "Ending for this repo" line printed above says.**
   - *Merge* (the default): commit everything on the bead's branch and ask the
-    human to merge it into the integration branch (`master`, else `main`);
+    human to merge it into the integration branch (the repo's main branch: `origin/HEAD`'s target, else `main`, else `master`);
     `bd-close-guard.js` denies a close whose branch has not reached it — then
     close.
   - *Submit* (a repo whose `.claude/kit/config.json` sets `"submit": true`):

@@ -2,8 +2,9 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { gitBatchGit, gitQueueGit } from '../../dispatch/mergeGit';
-import { BatchContractWorld } from './world';
+import { gitLocalMainGit } from '../../dispatch/localMainBehind';
+import { gitBatchGit, gitMergeGit, gitQueueGit, gitRevertGit, runGit } from '../../dispatch/mergeGit';
+import { LocalMainContractWorld } from './world';
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
@@ -48,7 +49,7 @@ function node(cwd: string, ...args: string[]): { ok: boolean; output: string } {
 }
 
 /** The scratch repo: `main` with a local bare `origin`; bead worktrees live in .beads/worktrees like the launcher's. */
-export function realWorld(): BatchContractWorld {
+export function realWorld(): LocalMainContractWorld {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-contract-'));
   const origin = path.join(root, 'origin.git');
   const repo = path.join(root, 'repo');
@@ -96,6 +97,19 @@ export function realWorld(): BatchContractWorld {
   return {
     git: gitQueueGit(repo),
     batchGit: gitBatchGit(repo),
+    mainGit: gitLocalMainGit(runGit, repo, 'main'),
+    mergeGit: gitMergeGit(repo),
+    revertGit: gitRevertGit(repo),
+    newWorktreeDir: (id) => path.join(repo, '.beads', 'worktrees', id),
+    mergeNoFf(branch) {
+      syncMain();
+      git(repo, 'merge', '--no-ff', '-q', '-m', `Merge ${branch}`, branch);
+      git(repo, 'push', '-q', 'origin', 'main');
+      catchUp();
+      return git(repo, 'rev-parse', 'HEAD');
+    },
+    localMainSha: () => git(repo, 'rev-parse', 'refs/heads/main'),
+    commitLocalMainOnly: (file) => commitIn(repo, file, file),
     failsIfPresent: (file) => `node -e "process.exit(require('fs').existsSync('${file}')?1:0)"`,
     envProbe(name) {
       const out = path.join(root, `probe-${++probes}.txt`);
@@ -154,6 +168,7 @@ export function realWorld(): BatchContractWorld {
       // Origin's main (and so the ref) move to the branch tip; the main checkout's own `main` is nobody's business here.
       git(repo, 'push', '-q', 'origin', `${branch}:main`);
       catchUp();
+      syncMain(); // the world's contract: local main follows too (the fake does), which the MergeGit contract reads
     },
     fastForwardOrigin(branch) {
       git(repo, 'push', '-q', 'origin', `${branch}:main`);

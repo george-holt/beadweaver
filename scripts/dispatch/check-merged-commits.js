@@ -6,7 +6,7 @@
  * integration ref `refs/beadweaver/<main>`, so adopting the ref invalidates no recorded land. Read-only against the
  * bead store and the repo.
  *
- * Usage: node scripts/dispatch/check-merged-commits.js [--repo <path>] [--main <branch>] [--bootstrap]
+ * Usage: node scripts/dispatch/check-merged-commits.js [--repo <path>] [--main <branch>, default: the repo's main branch] [--bootstrap]
  *
  * --bootstrap creates the ref when it is missing (one fetch of origin/<main>, local <main> without an origin),
  * the same seeding src/dispatch/landedRef.ts does at activation; without it a missing ref is an error.
@@ -18,9 +18,10 @@
 
 const { execFileSync } = require('child_process');
 const { runBd } = require('../../kit/hooks/lib/bd-common');
+const { resolveMainBranch } = require('../../kit/hooks/lib/main-branch');
 
 function parseArgs(argv) {
-  const out = { repo: process.cwd(), main: 'main', bootstrap: false };
+  const out = { repo: process.cwd(), main: /** @type {string | undefined} */ (undefined), bootstrap: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--repo') out.repo = argv[++i];
@@ -94,6 +95,7 @@ function classify(repo, ref, beads) {
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
+  args.main ??= resolveMainBranch(args.repo) ?? 'main'; // the repo's own default branch (bw-ktag), not a literal main
   const ref = `refs/beadweaver/${args.main}`;
   let tip = readRef(args.repo, ref);
   if (tip === undefined) {

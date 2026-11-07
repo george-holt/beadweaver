@@ -44,7 +44,7 @@ import { capacityOutlook, DEFAULT_CAPACITY_RESERVE } from './dispatch/capacityOu
 import { META_DISPATCH_WAIT_REASON, META_SLING } from './dispatch/conventions';
 import { resolveClaudeExecutable } from './dispatch/claudeExecutable';
 import { readToolVersionGap, ToolGapNotifier, ToolVersionGap } from './dispatch/toolVersion';
-import { describeUpdateMain, LocalMainBehind, readLocalMainBehind, updateMain } from './dispatch/localMainBehind';
+import { describeUpdateMain, gitLocalMainGit, LocalMainBehind, readLocalMainBehind, updateMain } from './dispatch/localMainBehind';
 import { BreachesFile, metricsReportCommand, readBreaches, registerMetricsStatus } from './views/metricsStatus';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { Launcher, LaunchResult, StopBeadResult } from './dispatch/launcher';
@@ -92,6 +92,7 @@ import { notificationActions, SHOW_SESSION_ACTION } from './views/needsYouModel'
 import { MergeBatch } from './dispatch/mergeBatch';
 import { bootstrapLandedRef, catchUpLandedRef, type CatchUp, describeCatchUp } from './dispatch/landedRef';
 import { CatchUpTimer, catchUpMinutes } from './dispatch/catchUpTimer';
+import { resolveMainRef } from './dispatch/mainBranch';
 import { gitBatchGit, gitMergeGit, gitQueueGit, gitRevertGit, runGit } from './dispatch/mergeGit';
 import { MergeQueue, type QueueGit } from './dispatch/mergeQueue';
 import { acquireQueueSlot } from './dispatch/queueSlot';
@@ -223,7 +224,7 @@ function currentLayeredSettings(): LayeredSettings {
 
 /** The queue's git port with the project's `landStrategy` read fresh at each land (bw-mjzh.7), so a flip applies from the next one. */
 function queueGitFor(repo: string): QueueGit {
-  return gitQueueGit(repo, 'main', undefined, undefined, () => currentLayeredSettings().landStrategy);
+  return gitQueueGit(repo, undefined, undefined, undefined, () => currentLayeredSettings().landStrategy);
 }
 
 /** `beadweaver.lite.verifyCommands`, migrated once into the per-user project settings file (docs/decisions.md, "Tool and workpiece"). */
@@ -866,7 +867,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   let localMainBehind: LocalMainBehind | undefined;
   const refreshLocalMain = async (): Promise<void> => {
     const root = beadsFolder()?.uri.fsPath;
-    const next = root ? await readLocalMainBehind(runGit, root) : undefined;
+    const next = root ? await readLocalMainBehind(gitLocalMainGit(runGit, root, resolveMainRef(root))) : undefined;
     if (JSON.stringify(next) !== JSON.stringify(localMainBehind)) {
       localMainBehind = next;
       source.notify();
@@ -878,8 +879,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const landedRoot = beadsFolder()?.uri.fsPath;
   if (landedRoot) {
     // Then the catch-up (design 4.4), once: an origin that moved while no window was open is caught up here, not on a read.
-    void bootstrapLandedRef(runGit, landedRoot)
-      .then(() => catchUpLandedRef(runGit, landedRoot))
+    void bootstrapLandedRef(runGit, landedRoot, resolveMainRef(landedRoot))
+      .then(() => catchUpLandedRef(runGit, landedRoot, resolveMainRef(landedRoot)))
       .then((c) => output.appendLine(`[landed-ref] catch-up at activation: ${describeCatchUp(c)}`))
       .then(() => refreshLocalMain())
       .catch((e) => output.appendLine(`[landed-ref] bootstrap or catch-up failed: ${e instanceof Error ? e.message : String(e)}`));
@@ -1346,7 +1347,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // The bead branch's changed files against main (empty before the branch exists), for the footprint's measured source.
   const beadBranchFiles = (id: string): Promise<string[]> =>
     new Promise((resolve) =>
-      cp.execFile('git', ['diff', '--name-only', `main...bead/${id}`], { cwd: beadsFolder()?.uri.fsPath ?? '.', windowsHide: true }, (err, stdout) =>
+      cp.execFile('git', ['diff', '--name-only', `${resolveMainRef(beadsFolder()?.uri.fsPath ?? '.')}...bead/${id}`], { cwd: beadsFolder()?.uri.fsPath ?? '.', windowsHide: true }, (err, stdout) =>
         resolve(err ? [] : stdout.split('\n').map((l) => l.trim()).filter(Boolean)),
       ),
     );
@@ -1643,7 +1644,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         return repoRoot !== undefined && isStealth(beadweaverHome(), repoRoot);
       },
       host: ghPrHost(() => beadsFolder()?.uri.fsPath ?? '.'),
-      base: 'main',
+      // The repo's own main branch (bw-ktag), read when a pull request is opened -- a getter so the workspace folder can change.
+      get base(): string {
+        return resolveMainRef(beadsFolder()?.uri.fsPath ?? '.');
+      },
     },
     // bw-eptd.9: what main's own tests already fail, cached in the extension's global storage (keyed by main's
     // sha); computed on demand -- a clean checkout of that sha, the configured commands rerun in it -- only on
@@ -1679,7 +1683,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       process: (issues, env) =>
         new MergeBatch({
           backend: requireRealBackend(),
-          git: gitBatchGit(beadsFolder()?.uri.fsPath ?? '.', 'main', undefined, () => currentLayeredSettings().landStrategy),
+          git: gitBatchGit(beadsFolder()?.uri.fsPath ?? '.', undefined, undefined, () => currentLayeredSettings().landStrategy),
           workspaceFor: (issue) => {
             const wt = issue.metadata?.git_worktree_path;
             return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id }) : undefined;
@@ -1755,7 +1759,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         void vscode.window.showInformationMessage('Nothing to do: no workspace folder.');
         return;
       }
-      const u = await updateMain(runGit, root);
+      const u = await updateMain(gitLocalMainGit(runGit, root, resolveMainRef(root)), resolveMainRef(root));
       const text = describeUpdateMain(u);
       void (u.kind === 'level' || u.kind === 'updated' ? vscode.window.showInformationMessage(text) : vscode.window.showWarningMessage(text));
       await refreshLocalMain();

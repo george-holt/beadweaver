@@ -15,6 +15,7 @@
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
+import { resolveMainRef } from '../dispatch/mainBranch';
 import { parseProjectSettings, projectSettingsPath, type ProjectSettings } from './projectSettings';
 
 export type Layer = 'local' | 'repo' | 'global' | 'default';
@@ -166,7 +167,7 @@ function parseLayer(text: string, label: string, warnings: string[]): unknown {
 }
 
 /** `.beadweaver/settings.json` as the landed ref holds it; undefined when the ref or the file is absent. One local git call, no network. */
-export function showRepoSettings(repoRoot: string, mainRef = 'main'): string | undefined {
+export function showRepoSettings(repoRoot: string, mainRef: string = resolveMainRef(repoRoot)): string | undefined {
   try {
     return execFileSync('git', ['show', `refs/beadweaver/${mainRef}:${REPO_SETTINGS_FILE}`], { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000 });
   } catch {

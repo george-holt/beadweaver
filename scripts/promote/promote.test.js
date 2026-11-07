@@ -725,3 +725,43 @@ test('bw-pqyd AC3: a guard run from the installed kit carries the promoted commi
     assert.strictEqual(out, `[rule:g/r kit:${sha.slice(0, 7)}]`);
   });
 });
+
+/** A repo with one commit on `master`, `origin/master` pointing at it and no `main` anywhere (bw-ktag). */
+function setupMasterRepo() {
+  const repoDir = tmpDir('bw-promote-master-');
+  git(['init', '-q', '-b', 'master'], repoDir);
+  fs.writeFileSync(path.join(repoDir, 'a.txt'), 'a');
+  git(['add', '.'], repoDir);
+  git(['commit', '-q', '-m', 'init'], repoDir);
+  const sha = git(['rev-parse', 'HEAD'], repoDir);
+  git(['update-ref', 'refs/remotes/origin/master', sha], repoDir);
+  return { repoDir, sha };
+}
+
+test('bw-ktag AC5: on a master-default repo a commit on origin/master is accepted and one off it names origin/master', () => {
+  const { requireOnOriginMain } = require('./lib');
+  const { repoDir, sha } = setupMasterRepo();
+  try {
+    assert.strictEqual(requireOnOriginMain(repoDir, sha), sha);
+    git(['checkout', '-q', '-b', 'other'], repoDir);
+    fs.writeFileSync(path.join(repoDir, 'off.txt'), 'x');
+    git(['add', '.'], repoDir);
+    git(['commit', '-q', '-m', 'off'], repoDir);
+    assert.throws(() => requireOnOriginMain(repoDir, 'HEAD'), /not on origin\/master/);
+  } finally {
+    rm(repoDir);
+  }
+});
+
+test('bw-ktag AC5: the commit promote.js promotes by default is origin/<the repo\'s main branch>', () => {
+  const { defaultCommit } = require('./lib');
+  const master = setupMasterRepo();
+  const main = setupRepo({ lockfile: false });
+  try {
+    assert.strictEqual(defaultCommit(master.repoDir), 'origin/master');
+    assert.strictEqual(defaultCommit(main.repoDir), 'origin/main');
+  } finally {
+    rm(master.repoDir);
+    rm(main.repoDir);
+  }
+});

@@ -47,13 +47,26 @@ function commonDir(dir) {
   }
 }
 
-// main's .claude/kit tree id: 'master' if it exists, else 'main' (lib/git-workspace.js resolveBaseRef).
-function kitTreeId(gitDir) {
-  for (const branch of ['master', 'main']) {
-    const r = git(gitDir, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}:.claude/kit`]);
-    if (r.status === 0 && r.stdout.trim()) return r.stdout.trim();
-  }
+// The repo's main branch, in lib/main-branch.js's order (bw-ktag): origin/HEAD's target when that branch exists, else
+// main, else master. An inlined copy, deliberately: this file is installed ALONE as <git-common-dir>/beadweaver/run.js
+// (scripts/kit/install.js), outside every working tree and before any kit is extracted, so it cannot require
+// lib/main-branch.js. kit/test/test-kit-run-resolver.js holds the two to the same answer.
+function mainBranch(gitDir) {
+  const has = (ref) => git(gitDir, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]).status === 0;
+  const head = git(gitDir, ['symbolic-ref', '--quiet', 'refs/remotes/origin/HEAD']);
+  const target = head.status === 0 ? head.stdout.trim() : '';
+  const name = target.startsWith('refs/remotes/origin/') ? target.slice('refs/remotes/origin/'.length) : '';
+  if (name && (has(`refs/heads/${name}`) || has(`refs/remotes/origin/${name}`))) return name;
+  for (const branch of ['main', 'master']) if (has(`refs/heads/${branch}`)) return branch;
   return null;
+}
+
+// main's .claude/kit tree id.
+function kitTreeId(gitDir) {
+  const branch = mainBranch(gitDir);
+  if (branch === null) return null;
+  const r = git(gitDir, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}:.claude/kit`]);
+  return r.status === 0 && r.stdout.trim() ? r.stdout.trim() : null;
 }
 
 // Extracts the tree into kit/<id>, once: into a scratch directory first, then renamed into place, so a hook

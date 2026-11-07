@@ -18,6 +18,7 @@ import type { RevertGit } from './autoRevert';
 import { BatchGit, BatchStaging, ChainLandResult, SquashResult } from './mergeBatch';
 import { localHolds, originTip, reaches } from './branchPush';
 import { bootstrapLandedRef, catchUpLandedRef, GitResult, GitRunner, landedRefName, pushLandedRef, readLandedRef, updateLandedRef } from './landedRef';
+import { resolveMainRef } from './mainBranch';
 import { checkedOutInMainMessage, mainCheckoutHolding } from './branchCheckout';
 import { traceAsync } from '../metrics/trace';
 import { recordGitNetworkCall } from '../metrics/gitNetwork';
@@ -142,7 +143,7 @@ export interface MergeGitHooks {
 }
 
 /** @param cwd any directory in the repository (the main checkout or a bead worktree) */
-export function gitMergeGit(cwd: string, mainRef = 'main', hooks: MergeGitHooks = {}): MergeGit {
+export function gitMergeGit(cwd: string, mainRef: string = resolveMainRef(cwd), hooks: MergeGitHooks = {}): MergeGit {
   const isAncestor = async (a: string, b: string) => (await run(cwd, ['merge-base', '--is-ancestor', a, b])).code === 0;
 
   return {
@@ -214,7 +215,7 @@ export function gitMergeGit(cwd: string, mainRef = 'main', hooks: MergeGitHooks 
  */
 export function gitQueueGit(
   repo: string,
-  mainRef = 'main',
+  mainRef: string = resolveMainRef(repo),
   removeTempDir: (dir: string) => Promise<void> = (dir) => withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })),
   runner: GitRunner = run,
   strategy: LandStrategyReader = squashStrategy,
@@ -652,7 +653,7 @@ export function gitQueueGit(
  * exists), so the revert is cut from what the queue would squash onto, with no fetch. Nothing is pushed: the queue
  * squash-merges the local branch.
  */
-export function gitRevertGit(repo: string, mainRef = 'main', runner: GitRunner = run): RevertGit {
+export function gitRevertGit(repo: string, mainRef: string = resolveMainRef(repo), runner: GitRunner = run): RevertGit {
   const base = async (): Promise<string> => (await readLandedRef(runner, repo, mainRef)) ?? mainRef;
 
   /** `git revert <flags> sha` in `dir`; a failure is aborted, so `dir` is left clean on the base it started from. */
@@ -760,7 +761,7 @@ async function gitStaging(repo: string, tmpDir: string, base: string, strategy: 
  * already-landed check and cleanup are `gitQueueGit`'s own; the chain is built in temporary detached worktrees
  * under `tmpDir`, and `main` moves only in `landChain`, after the push.
  */
-export function gitBatchGit(repo: string, mainRef = 'main', tmpDir = os.tmpdir(), strategy: LandStrategyReader = squashStrategy): BatchGit {
+export function gitBatchGit(repo: string, mainRef: string = resolveMainRef(repo), tmpDir = os.tmpdir(), strategy: LandStrategyReader = squashStrategy): BatchGit {
   const queue = gitQueueGit(repo, mainRef, undefined, undefined, strategy);
   /** The integration ref (design 4.1), bootstrapped on first use: the batch's base and the tree it must land on. */
   const landedRef = async (): Promise<string> => {

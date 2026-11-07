@@ -128,8 +128,8 @@ export interface TeamEditInput {
   /** Or areas, edited on the same page. Exactly one of `gate` (with `value`) and `areas`. */
   areas?: Record<string, string[]>;
   by: string;
-  /** The landed ref the team layer is read from. */
-  baseRef?: string;
+  /** The landed ref the team layer is read from: `refs/beadweaver/<the repo's main branch>`. */
+  baseRef: string;
 }
 
 /**
@@ -145,7 +145,7 @@ export async function teamGateEdit(i: TeamEditInput): Promise<TeamEditResult> {
     const problem = i.value ? valueProblem(i.gate, i.value) : 'no value to write';
     if (problem) { return { ok: false, reason: problem }; }
   }
-  const ref = i.baseRef ?? 'refs/beadweaver/main';
+  const ref = i.baseRef;
   const base = await git.resolve(ref);
   if (base === undefined) { return { ok: false, reason: `${ref} does not exist yet, so there is no landed team layer to change; land something first` }; }
   const landedText = await git.show(ref, TEAM_SETTINGS_FILE);

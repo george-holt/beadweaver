@@ -121,8 +121,8 @@ function realDeps(repo: string): CliDeps {
       return typeof wt === 'string' && wt.trim() !== '' ? gitVerifyWorkspace(wt, { beadId: issue.id, runTag }) : undefined;
     },
     commands: readSettings({ home, name, repoRoot: repo }).settings.gateCommands,
-    git: gitQueueGit(repo, 'main', undefined, undefined, strategy),
-    batchGit: gitBatchGit(repo, 'main', undefined, strategy),
+    git: gitQueueGit(repo, undefined, undefined, undefined, strategy),
+    batchGit: gitBatchGit(repo, undefined, undefined, strategy),
     settings: () => readSettings({ home, name, repoRoot: repo }),
     gates: (bead) => effectiveGates({ home, name, repoRoot: repo }, bead),
   };

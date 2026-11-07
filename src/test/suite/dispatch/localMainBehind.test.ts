@@ -1,120 +1,120 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
 import { Issue } from '../../../backend/types';
-import { GitResult, GitRunner } from '../../../dispatch/landedRef';
-import { describeUpdateMain, LocalMainBehind, localMainBehindText, localMainBehindTooltip, readLocalMainBehind, updateMain } from '../../../dispatch/localMainBehind';
+import { describeUpdateMain, LocalMainBehind, localMainBehindText, localMainBehindTooltip, parseCheckoutPath, parseDirtyPaths, readLocalMainBehind, updateMain } from '../../../dispatch/localMainBehind';
 import { DispatchPrefs } from '../../../dispatch/model/dispatch';
 import { DispatchStore } from '../../../dispatch/store';
 import { registerDispatchStatus } from '../../../views/dispatchStatus';
+import { FakeRepo } from '../../fakes/fakeRepo';
 import { bead, NOW } from './model/fixture';
 
 // bw-mjzh.8: the human's main against what has landed (design 4.6), from local refs only. Earlier bw-dkue measured it
 // against origin/main; the words and status bar tests below are that feature moved onto the integration ref.
 
-const MAIN = 'a'.repeat(40);
-const LANDED = 'b'.repeat(40);
-const ok = (stdout = ''): GitResult => ({ code: 0, stdout, stderr: '' });
-const no = (stderr = ''): GitResult => ({ code: 1, stdout: '', stderr });
+// The orchestration runs over FakeRepo, the in-memory repository the contract suite holds to real git
+// (contracts/localMainGit.contract.ts); only the parsing of git's text output is tested on strings here.
 
-/** A scripted git: answers the local reads a main-behind check makes, and THROWS on anything that touches the network. */
-function fakeGit(s: { main?: string; landed?: string | undefined; checkout?: string; dirty?: string; behind?: number; mainIsAncestor?: boolean; landedIsAncestor?: boolean; mergeFails?: string }) {
-  const calls: string[][] = [];
-  const run: GitRunner = async (cwd, args) => {
-    calls.push([cwd, ...args]);
-    const [cmd] = args;
-    if (cmd === 'fetch' || cmd === 'ls-remote' || cmd === 'pull' || cmd === 'push') {
-      throw new Error(`main behind must not touch the network: git ${args.join(' ')}`);
-    }
-    if (cmd === 'rev-parse') {
-      const rev = args[args.length - 1];
-      if (rev.startsWith('refs/beadweaver/')) {
-        return s.landed === undefined ? no() : ok(s.landed);
-      }
-      return s.main === undefined ? no() : ok(s.main);
-    }
-    if (cmd === 'rev-list') {
-      return ok(String(s.behind ?? 0));
-    }
-    if (cmd === 'for-each-ref') {
-      return ok(s.checkout ?? '');
-    }
-    if (cmd === 'status') {
-      return ok(s.dirty ?? '');
-    }
-    if (cmd === 'merge-base') {
-      // `--is-ancestor <a> <b>`: the first call asks "is the ref already in main", the second "is main in the ref".
-      const [, , a] = args;
-      return (a === LANDED ? s.landedIsAncestor === true : s.mainIsAncestor !== false) ? ok() : no();
-    }
-    if (cmd === 'merge') {
-      return s.mergeFails ? no(s.mergeFails) : ok();
-    }
-    if (cmd === 'update-ref') {
-      return ok();
-    }
-    throw new Error(`unscripted git ${args.join(' ')}`);
-  };
-  return { run, calls };
-}
+suite('main behind: parsing git output (pure, bw-ktag)', () => {
+  test('parseDirtyPaths: status lines to paths, the trimmed first line, quoted names, renames of untracked and modified alike', () => {
+    assert.deepStrictEqual(parseDirtyPaths('M src/a.ts\n?? notes.md'), ['src/a.ts', 'notes.md'], 'the runner trimmed the first line\'s leading space');
+    assert.deepStrictEqual(parseDirtyPaths(' M src/a.ts\n?? notes.md\nMM b.ts\n D gone.ts'), ['src/a.ts', 'notes.md', 'b.ts', 'gone.ts']);
+    assert.deepStrictEqual(parseDirtyPaths('?? "with space.md"'), ['with space.md']);
+    assert.deepStrictEqual(parseDirtyPaths(''), []);
+  });
+
+  test('parseCheckoutPath: the first worktree path for-each-ref printed, none when it printed none', () => {
+    assert.strictEqual(parseCheckoutPath('/repo\n'), '/repo');
+    assert.strictEqual(parseCheckoutPath(''), undefined);
+    assert.strictEqual(parseCheckoutPath('\n'), undefined);
+  });
+});
 
 suite('main behind: the count is read from local refs only (bw-mjzh.8 AC1)', () => {
   test('main behind the landed ref: the count, and no network git was called', async () => {
-    const g = fakeGit({ landed: LANDED, main: MAIN, behind: 3 });
-    assert.deepStrictEqual(await readLocalMainBehind(g.run, '/repo'), { behind: 3, dirtyPaths: [] });
-    assert.ok(g.calls.every((c) => !['fetch', 'ls-remote', 'pull'].includes(c[1])));
+    const w = new FakeRepo();
+    await w.git.land(w.makeBead('bw-a', 'a.txt').branch, 'Title');
+    await w.git.land(w.makeBead('bw-b', 'b.txt').branch, 'Title');
+    const read = await readLocalMainBehind(w.mainGit);
+    assert.deepStrictEqual(read, { behind: 2, checkout: '/fake/main-checkout', dirtyPaths: [] });
+    assert.deepStrictEqual(Object.keys(w.mainGit).sort(), ['checkout', 'commitsBehind', 'fastForwardCheckout', 'isAncestor', 'landedTip', 'mainTip', 'moveMain'], 'no fetch, pull or push among them');
   });
 
   test('level with the ref, or no ref yet: nothing to say', async () => {
-    assert.strictEqual(await readLocalMainBehind(fakeGit({ landed: LANDED, behind: 0 }).run, '/repo'), undefined);
-    assert.strictEqual(await readLocalMainBehind(fakeGit({ landed: undefined, behind: 5 }).run, '/repo'), undefined);
+    const w = new FakeRepo();
+    assert.strictEqual(await readLocalMainBehind(w.mainGit), undefined);
+    assert.strictEqual(await readLocalMainBehind({ ...w.mainGit, landedTip: async () => undefined }), undefined);
   });
 
   test('main checked out with changes: the checkout and every dirty path are carried', async () => {
-    const g = fakeGit({ landed: LANDED, behind: 1, checkout: '/repo', dirty: ' M src/a.ts\n?? notes.md' });
-    assert.deepStrictEqual(await readLocalMainBehind(g.run, '/repo'), { behind: 1, checkout: '/repo', dirtyPaths: ['src/a.ts', 'notes.md'] });
+    const w = new FakeRepo();
+    await w.git.land(w.makeBead('bw-a', 'a.txt').branch, 'Title');
+    w.dirtyMainCheckout('root', 'mine');
+    w.makeStray('notes.md');
+    assert.deepStrictEqual(await readLocalMainBehind(w.mainGit), { behind: 1, checkout: '/fake/main-checkout', dirtyPaths: ['notes.md', 'root'] });
   });
 
   test('a git failure never throws', async () => {
-    const run: GitRunner = async () => {
-      throw new Error('spawn git ENOENT');
-    };
-    assert.strictEqual(await readLocalMainBehind(run, '/nowhere'), undefined);
+    const failing = { ...new FakeRepo().mainGit, landedTip: async () => Promise.reject(new Error('spawn git ENOENT')) };
+    assert.strictEqual(await readLocalMainBehind(failing), undefined);
   });
 });
 
 suite('main behind: Update main (bw-mjzh.8 AC1)', () => {
   test('checked out with changes: refused, the dirty paths named, nothing moved', async () => {
-    const g = fakeGit({ landed: LANDED, main: MAIN, checkout: '/repo', dirty: ' M src/a.ts\n?? notes.md' });
-    const r = await updateMain(g.run, '/repo');
-    assert.deepStrictEqual(r, { kind: 'refused-dirty', paths: ['src/a.ts', 'notes.md'], checkout: '/repo' });
-    assert.match(describeUpdateMain(r), /src\/a\.ts, notes\.md/);
-    assert.ok(!g.calls.some((c) => c[1] === 'merge' || c[1] === 'update-ref'), 'no merge, no ref update');
+    const w = new FakeRepo();
+    const before = w.localMainSha();
+    await w.git.land(w.makeBead('bw-a', 'a.txt').branch, 'Title');
+    w.dirtyMainCheckout('root', 'mine');
+    w.makeStray('notes.md');
+    const r = await updateMain(w.mainGit, 'main');
+    assert.deepStrictEqual(r, { kind: 'refused-dirty', paths: ['notes.md', 'root'], checkout: '/fake/main-checkout' });
+    assert.match(describeUpdateMain(r), /notes\.md, root/);
+    assert.strictEqual(w.localMainSha(), before, 'nothing moved');
   });
 
   test('checked out and clean: fast-forwards through the checkout', async () => {
-    const g = fakeGit({ landed: LANDED, main: MAIN, checkout: '/repo', dirty: '' });
-    assert.deepStrictEqual(await updateMain(g.run, '/repo'), { kind: 'updated', from: MAIN, to: LANDED, via: 'merge' });
-    assert.deepStrictEqual(g.calls.find((c) => c[1] === 'merge'), ['/repo', 'merge', '--ff-only', LANDED]);
+    const w = new FakeRepo();
+    const before = w.localMainSha();
+    const landed = (await w.git.land(w.makeBead('bw-a', 'a.txt').branch, 'Title')) as { commit: string };
+    assert.deepStrictEqual(await updateMain(w.mainGit, 'main'), { kind: 'updated', from: before, to: landed.commit, via: 'merge' });
+    assert.strictEqual(w.localMainSha(), landed.commit);
   });
 
   test('not checked out: fast-forwards by compare-and-swap of the branch', async () => {
-    const g = fakeGit({ landed: LANDED, main: MAIN });
-    assert.deepStrictEqual(await updateMain(g.run, '/repo'), { kind: 'updated', from: MAIN, to: LANDED, via: 'update-ref' });
-    assert.deepStrictEqual(g.calls.find((c) => c[1] === 'update-ref'), ['/repo', 'update-ref', 'refs/heads/main', LANDED, MAIN]);
+    const w = new FakeRepo();
+    const { branch, dir } = w.makeBead('bw-co', 'co.txt');
+    await w.git.removeWorktree(dir);
+    w.checkOutInMain(branch);
+    const before = w.localMainSha();
+    const landed = (await w.git.land(w.makeBead('bw-a', 'a.txt').branch, 'Title')) as { commit: string };
+    assert.deepStrictEqual(await updateMain(w.mainGit, 'main'), { kind: 'updated', from: before, to: landed.commit, via: 'update-ref' });
+  });
+
+  test('no integration ref yet, or no local main: failed, saying which', async () => {
+    const w = new FakeRepo();
+    const noRef = await updateMain({ ...w.mainGit, landedTip: async () => undefined }, 'master');
+    assert.deepStrictEqual(noRef, { kind: 'failed', reason: 'refs/beadweaver/master does not exist yet; Sync with origin creates it' });
+    const noMain = await updateMain({ ...w.mainGit, mainTip: async () => undefined }, 'master');
+    assert.deepStrictEqual(noMain, { kind: 'failed', reason: 'local master does not exist' });
   });
 
   test('main already contains the ref: level; main with its own commits: diverged and untouched', async () => {
-    assert.deepStrictEqual(await updateMain(fakeGit({ landed: LANDED, main: MAIN, landedIsAncestor: true }).run, '/repo'), { kind: 'level' });
-    const g = fakeGit({ landed: LANDED, main: MAIN, mainIsAncestor: false });
-    assert.strictEqual((await updateMain(g.run, '/repo')).kind, 'diverged');
-    assert.ok(!g.calls.some((c) => c[1] === 'merge' || c[1] === 'update-ref'));
+    const w = new FakeRepo();
+    assert.deepStrictEqual(await updateMain(w.mainGit, 'main'), { kind: 'level' });
+    const landed = (await w.git.land(w.makeBead('bw-a', 'a.txt').branch, 'Title')) as { commit: string };
+    const own = w.commitLocalMainOnly('mine.txt');
+    assert.deepStrictEqual(await updateMain(w.mainGit, 'main'), { kind: 'diverged', main: own, landed: landed.commit });
+    assert.strictEqual(w.localMainSha(), own);
   });
 
   test('a merge that fails is reported, not thrown', async () => {
-    const r = await updateMain(fakeGit({ landed: LANDED, main: MAIN, checkout: '/repo', mergeFails: 'overwritten' }).run, '/repo');
-    assert.strictEqual(r.kind, 'failed');
+    const w = new FakeRepo();
+    await w.git.land(w.makeBead('bw-a', 'a.txt').branch, 'Title');
+    const r = await updateMain({ ...w.mainGit, fastForwardCheckout: async () => ({ ok: false, reason: 'fast-forward of main failed: overwritten' }) }, 'main');
+    assert.deepStrictEqual(r, { kind: 'failed', reason: 'fast-forward of main failed: overwritten' });
   });
 });
+
 
 suite('main behind: words (bw-mjzh.8)', () => {
   const blocked: LocalMainBehind = { behind: 41, checkout: '/repo', dirtyPaths: ['docs/demos/explainer/script.md'] };

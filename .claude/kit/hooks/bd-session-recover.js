@@ -29,7 +29,8 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { checkWorkspace, ownedIssues, readStdinJson, getSessionId, runBd } = require('./lib/bd-common');
-const { getRepoRoot, branchExists } = require('./lib/git-workspace');
+const { getRepoRoot } = require('./lib/git-workspace');
+const { resolveMainBranch } = require('./lib/main-branch');
 const { stateDir } = require('./lib/kit-location');
 
 const STATE_DIR = stateDir(path.join(__dirname, 'state'));
@@ -180,14 +181,10 @@ function keepWorkspaceServerLog(cwd) {
   }
 }
 
-/* 'master' if it exists, else 'main', else null -- same candidates and order as
- * bd-close-guard.js's resolveIntegrationBranch, since that is the ref new bead
- * worktrees are cut from. */
+/* The repo's main branch, else null -- lib/main-branch.js, the one resolver every hook shares, since that is the
+ * ref new bead worktrees are cut from. */
 function resolveIntegrationBranch(repoRoot) {
-  for (const candidate of ['master', 'main']) {
-    if (branchExists(repoRoot, candidate)) return candidate;
-  }
-  return null;
+  return resolveMainBranch(repoRoot);
 }
 
 /*

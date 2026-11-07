@@ -8,6 +8,8 @@ scripts/**
 # The shared validator scripts/dispatch/handoff.js requires at runtime (bw-rdcs.20).
 kit/**
 !kit/hooks/lib/handoff.js
+# The one main-branch resolver (bw-ktag): handoff.js, merge-gate.js, check-merged-commits.js and the promote script require it.
+!kit/hooks/lib/main-branch.js
 
 # Build output: the esbuild bundle, the vendored SDK (scripts/vendor-sdk/run.js) and the
 # extension-bundled Claude Code plugin built from kit/ at compile time

@@ -1,4 +1,7 @@
 import { BatchGit } from '../../dispatch/mergeBatch';
+import type { RevertGit } from '../../dispatch/autoRevert';
+import { LocalMainGit } from '../../dispatch/localMainBehind';
+import type { MergeGit } from '../../dispatch/mergeWatcher';
 import { QueueGit } from '../../dispatch/mergeQueue';
 
 /**
@@ -94,4 +97,24 @@ export interface BatchContractWorld extends ContractWorld {
   envProbe(name: string): { command: string; seen(): string | undefined };
   /** A tracked `file` modified, uncommitted, in the main checkout. */
   dirtyMainCheckout(file: string, content: string): void;
+}
+
+/**
+ * A BatchContractWorld that also carries the human's-`main` side (bw-ktag): the semantic port Update main and the
+ * status bar read through (localMainGit.contract.ts). Local refs only, so every method is fast in both worlds.
+ */
+export interface LocalMainContractWorld extends BatchContractWorld {
+  readonly mainGit: LocalMainGit;
+  /** The merge watcher's read side (mergeWatcher.ts), over local `main`. */
+  readonly mergeGit: MergeGit;
+  /** The revert verb's git side (autoRevert.ts), over the integration ref. */
+  readonly revertGit: RevertGit;
+  /** Where a new bead worktree for `id` goes, in this world's own convention. */
+  newWorktreeDir(id: string): string;
+  /** `branch` merged into main (local, origin and the integration ref) with a merge commit, not a squash; returns that commit. */
+  mergeNoFf(branch: string): string;
+  /** Where the human's local `main` is now (a land does not move it). */
+  localMainSha(): string;
+  /** A commit on local `main` alone, which neither origin nor the integration ref has: `main` diverges from what landed. */
+  commitLocalMainOnly(file: string): string;
 }

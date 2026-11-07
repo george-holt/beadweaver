@@ -45,13 +45,13 @@ async function fixture(root: string): Promise<Fixture> {
   git(repo, 'push', '-q', 'origin', 'main');
   git(root, 'clone', '-q', origin, other);
   configure(other);
-  await bootstrapLandedRef(runGit, repo);
+  await bootstrapLandedRef(runGit, repo, 'main');
   return { origin, repo, other };
 }
 
 /** A bead branch off the ref with one commit adding `file`. */
 function beadBranch(repo: string, name: string, file: string): void {
-  git(repo, 'branch', name, landedRefName());
+  git(repo, 'branch', name, landedRefName('main'));
   const wt = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-cu-wt-'));
   try {
     git(repo, 'worktree', 'add', '-q', wt, name);
@@ -89,7 +89,7 @@ suite('catch-up (real git)', function () {
     assert.strictEqual(second.ok, true, JSON.stringify(second));
     const originLog = git(origin, 'log', '--format=%s', 'main').split('\n');
     assert.deepStrictEqual(originLog.slice(0, 3), ['Land b (bw-b)', 'add direct', 'Land a (bw-a)'], 'both squashes sit on origin after the direct push');
-    assert.strictEqual(git(origin, 'rev-parse', 'main'), await readLandedRef(runGit, repo), 'the ref and origin agree');
+    assert.strictEqual(git(origin, 'rev-parse', 'main'), await readLandedRef(runGit, repo, 'main'), 'the ref and origin agree');
     assert.strictEqual(second.ok && second.pushed, true);
     assert.strictEqual(second.ok && second.commit, git(origin, 'rev-parse', 'main'), 'merged_commit is the replayed squash, not the pre-replay sha');
   });
@@ -98,7 +98,7 @@ suite('catch-up (real git)', function () {
     const { origin, repo, other } = await fixture(root);
     beadBranch(repo, 'bead/bw-a', 'a');
     const q = gitQueueGit(repo);
-    const before = (await readLandedRef(runGit, repo))!;
+    const before = (await readLandedRef(runGit, repo, 'main'))!;
 
     // Origin's history is rewritten: a new root, force-pushed.
     git(other, 'checkout', '-q', '--orphan', 'fresh');
@@ -112,21 +112,21 @@ suite('catch-up (real git)', function () {
     const reason = result.ok ? '' : result.reason;
     assert.ok(reason.includes(before) && reason.includes(rewritten), `reason names both tips: ${reason}`);
     assert.ok(!/^push of .+ failed:/.test(reason), 'not a retried push race');
-    assert.strictEqual(await readLandedRef(runGit, repo), before, 'the ref is unchanged');
+    assert.strictEqual(await readLandedRef(runGit, repo, 'main'), before, 'the ref is unchanged');
     assert.strictEqual(git(origin, 'rev-parse', 'main'), rewritten, 'origin is untouched');
   });
 
   test('catch-up: fast-forward: a ref behind origin follows it by compare-and-swap, and level or ahead does nothing', async () => {
     const { repo, other } = await fixture(root);
-    assert.deepStrictEqual((await catchUpLandedRef(runGit, repo)).kind, 'nothing', 'level');
+    assert.deepStrictEqual((await catchUpLandedRef(runGit, repo, 'main')).kind, 'nothing', 'level');
     const pushed = commit(other, 'direct');
     git(other, 'push', '-q', 'origin', 'main');
 
-    const out = await catchUpLandedRef(runGit, repo);
+    const out = await catchUpLandedRef(runGit, repo, 'main');
 
     assert.strictEqual(out.kind, 'fast-forwarded');
-    assert.strictEqual(await readLandedRef(runGit, repo), pushed);
-    assert.strictEqual((await catchUpLandedRef(runGit, repo)).kind, 'nothing');
+    assert.strictEqual(await readLandedRef(runGit, repo, 'main'), pushed);
+    assert.strictEqual((await catchUpLandedRef(runGit, repo, 'main')).kind, 'nothing');
   });
 
   test('catch-up: replay: a ref with a pending local land is replayed onto origin\'s tip and pushed, reporting how many', async () => {
@@ -139,7 +139,7 @@ suite('catch-up (real git)', function () {
     commit(other, 'direct');
     git(other, 'push', '-q', 'origin', 'main');
 
-    const out = await catchUpLandedRef(runGit, repo);
+    const out = await catchUpLandedRef(runGit, repo, 'main');
 
     assert.strictEqual(out.kind, 'replayed');
     assert.strictEqual(out.kind === 'replayed' && out.count, 1);
@@ -154,13 +154,13 @@ suite('catch-up (real git)', function () {
     git(repo, 'remote', 'set-url', 'origin', path.join(root, 'origin.git'));
     commit(other, 'a', 'a different a');
     git(other, 'push', '-q', 'origin', 'main');
-    const before = await readLandedRef(runGit, repo);
+    const before = await readLandedRef(runGit, repo, 'main');
 
-    const out = await catchUpLandedRef(runGit, repo);
+    const out = await catchUpLandedRef(runGit, repo, 'main');
 
     assert.strictEqual(out.kind, 'conflict');
     assert.ok(out.kind === 'conflict' && out.subject.includes('bw-a'), JSON.stringify(out));
-    assert.strictEqual(await readLandedRef(runGit, repo), before);
+    assert.strictEqual(await readLandedRef(runGit, repo, 'main'), before);
   });
 });
 

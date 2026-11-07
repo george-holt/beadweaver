@@ -12,6 +12,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync, spawnSync } = require('child_process');
+const { resolveMainBranch } = require('../../kit/hooks/lib/main-branch.js');
 const { tempWorkspace, removeTempWorkspace, keepTemp } = require('../temp-workspace.js');
 
 const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -66,12 +67,18 @@ function run(command, cwd, timeoutMs, extraEnv) {
   return { exitCode: r.status ?? -1, output: (r.stdout || '') + (r.stderr || '') };
 }
 
-/** Throws unless `commit` resolves to a commit reachable from `origin/main`; returns its full sha. */
+/** `origin/<the repo's main branch>` (kit/hooks/lib/main-branch.js; `main` when the repo has none): what a commit must be on to be promoted. */
+function defaultCommit(repoDir) {
+  return `origin/${resolveMainBranch(repoDir) ?? 'main'}`;
+}
+
+/** Throws unless `commit` resolves to a commit reachable from `origin/<main branch>`; returns its full sha. */
 function requireOnOriginMain(repoDir, commit) {
   const sha = git(repoDir, ['rev-parse', commit]);
-  const check = spawnSync('git', ['-C', repoDir, 'merge-base', '--is-ancestor', sha, 'origin/main'], { encoding: 'utf8' });
+  const originMain = defaultCommit(repoDir);
+  const check = spawnSync('git', ['-C', repoDir, 'merge-base', '--is-ancestor', sha, originMain], { encoding: 'utf8' });
   if (check.status !== 0) {
-    throw new Error(`${commit} (${sha}) is not on origin/main`);
+    throw new Error(`${commit} (${sha}) is not on ${originMain}`);
   }
   return sha;
 }
@@ -381,6 +388,7 @@ module.exports = {
   writeToolJson,
   deployLogPath,
   requireOnOriginMain,
+  defaultCommit,
   computeBuildVersion,
   extensionId,
   promoteTo,

@@ -56,6 +56,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const { readStdinJson, checkWorkspace, showBead, getSessionId } = require('./lib/bd-common');
 const { getRepoRoot, branchExists, parseWorkspaceEntries, isRecordedMergeCommitOn } = require('./lib/git-workspace');
+const { resolveMainBranch } = require('./lib/main-branch');
 const { parseCloseIds } = require('./lib/bd-close-ids');
 const { isEpicCloseConfirmed } = require('./lib/epic-close-state');
 const { withRule } = require('./lib/rule-id');
@@ -81,18 +82,15 @@ function deny(reason, rule) {
 }
 
 /*
- * The branch a closed Bead's work must have reached. Deliberately the same
- * candidates, in the same order, that git-workspace.js cuts new worktrees
- * from -- the guard is only meaningful against the ref those worktrees
- * start at. Unlike resolveBaseRef it does NOT fall back to the current
- * branch: with neither master nor main there is no identifiable integration
- * branch, and guessing would deny legitimate closes.
+ * The branch a closed Bead's work must have reached: lib/main-branch.js, the
+ * one resolver git-workspace.js cuts new worktrees from too -- the guard is
+ * only meaningful against the ref those worktrees start at. Unlike
+ * resolveBaseRef it does NOT fall back to the current branch: with no
+ * identifiable main branch there is no integration branch, and guessing would
+ * deny legitimate closes.
  */
 function resolveIntegrationBranch(repoRoot) {
-  for (const candidate of ['master', 'main']) {
-    if (branchExists(repoRoot, candidate)) return candidate;
-  }
-  return null;
+  return resolveMainBranch(repoRoot);
 }
 
 function isAncestor(repoRoot, branch, baseRef) {

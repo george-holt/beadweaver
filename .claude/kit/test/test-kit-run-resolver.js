@@ -109,6 +109,45 @@ try {
     assert.strictEqual(run('guard-g', { cwd: wt }).out, 'v1');
   });
 
+  // bw-ktag: the resolver inlines lib/main-branch.js's order (it is installed alone); both must name the same branch.
+  record('1: run.js and lib/main-branch.js pick the same branch: a master-only repo, a repo with both, and an origin/HEAD that names master', () => {
+    const { resolveMainBranch } = require(path.join(KIT, 'hooks', 'lib', 'main-branch.js'));
+    const runIn = (dir) => {
+      const r = spawnSync('node', [path.join(dir, '.git', 'beadweaver', 'run.js'), 'guard-g'], { encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: dir } });
+      return r.stdout;
+    };
+    const fixture = (name, branches, originHead) => {
+      const dir = path.join(tmp, name).replace(/\\/g, '/');
+      fs.mkdirSync(dir);
+      git(dir, ['init', '-q', '-b', branches[0]]);
+      git(dir, ['config', 'user.email', 't@example.com']);
+      git(dir, ['config', 'user.name', 't']);
+      branches.forEach((b, i) => {
+        if (i > 0) git(dir, ['checkout', '-q', '-b', b, branches[0]]);
+        fs.mkdirSync(path.join(dir, '.claude', 'kit', 'hooks'), { recursive: true });
+        fs.writeFileSync(path.join(dir, '.claude', 'kit', 'hooks', 'guard-g.js'), `process.stdout.write(${JSON.stringify(b)});`);
+        git(dir, ['add', '-A']);
+        git(dir, ['commit', '-q', '-m', b]);
+      });
+      if (originHead) {
+        git(dir, ['update-ref', `refs/remotes/origin/${originHead}`, originHead]);
+        git(dir, ['symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${originHead}`]);
+      }
+      fs.mkdirSync(path.join(dir, '.git', 'beadweaver'), { recursive: true });
+      fs.copyFileSync(path.join(KIT, 'hooks', 'run.js'), path.join(dir, '.git', 'beadweaver', 'run.js'));
+      return dir;
+    };
+    for (const [name, branches, originHead, want] of [
+      ['rr-master', ['master'], undefined, 'master'],
+      ['rr-both', ['master', 'main'], undefined, 'main'],
+      ['rr-both-originhead', ['main', 'master'], 'master', 'master'],
+    ]) {
+      const dir = fixture(name, branches, originHead);
+      assert.strictEqual(resolveMainBranch(dir), want, `lib resolver in ${name}`);
+      assert.strictEqual(runIn(dir), want, `run.js in ${name}`);
+    }
+  });
+
   record("1: the config a guard reads is main's committed one, not the checked-out branch's or an uncommitted edit's", () => {
     git(main, ['checkout', '-q', 'branch-v2']);
     fs.writeFileSync(path.join(main, '.claude', 'kit', 'config.json'), '{"idFormat":"checked-out"}');

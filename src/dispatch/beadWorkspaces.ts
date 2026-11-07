@@ -13,6 +13,7 @@ import * as path from 'path';
 import { BranchCheckedOutError, mainCheckoutHolding } from './branchCheckout';
 import { pushBeadBranch } from './branchPush';
 import { GitRunner, landedRefName, readLandedRef } from './landedRef';
+import { resolveMainRef } from './mainBranch';
 import type { BeadWorkspace, BeadWorkspaces } from './launcher';
 
 interface Exec {
@@ -111,7 +112,7 @@ export function gitBeadWorkspaces(
    * note. Mirrors kit/hooks/lib/git-workspace.js resolveStartPoint.
    */
   const startPoint = async (): Promise<{ ref: string; note?: string }> => {
-    const base = (await exists('refs/heads/master')) ? 'master' : 'main';
+    const base = resolveMainRef(repoRoot);
     const tip = await readLandedRef(runner, repoRoot, base);
     if (tip === undefined) {
       return (await hasOrigin())

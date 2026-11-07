@@ -100,7 +100,7 @@ suite('gates: team edit', () => {
   test('a team-layer edit creates a bead whose branch diff is exactly .beadweaver/settings.json', async () => {
     const git = new FakeGit(baseFiles());
     const backend = new FakeIssueBackend();
-    const r = await teamGateEdit({ git, backend, gate: 'merge', value: { lock: { minimum: 'human-before' }, entries: human('human-before') }, by: 'george' });
+    const r = await teamGateEdit({ git, backend, gate: 'merge', value: { lock: { minimum: 'human-before' }, entries: human('human-before') }, by: 'george', baseRef: 'refs/beadweaver/main' });
     assert.strictEqual(r.ok, true);
     if (!r.ok) { return; }
     const bead = await backend.show(r.beadId);
@@ -119,7 +119,7 @@ suite('gates: team edit', () => {
       const src = { home, name: 'proj', repoRoot: 'unused', showRepo: () => landedText };
       const before = JSON.stringify(effectiveGates(src).policy);
       const git = new FakeGit(new Map([[TEAM_SETTINGS_FILE, landedText]]));
-      const r = await teamGateEdit({ git, backend: new FakeIssueBackend(), gate: 'plan', value: { entries: human('automatic') }, by: 'george' });
+      const r = await teamGateEdit({ git, backend: new FakeIssueBackend(), gate: 'plan', value: { entries: human('automatic') }, by: 'george', baseRef: 'refs/beadweaver/main' });
       assert.strictEqual(r.ok, true);
       assert.strictEqual(JSON.stringify(effectiveGates(src).policy), before, 'the repo layer is read from the landed ref only');
     } finally {
@@ -131,7 +131,7 @@ suite('gates: team edit', () => {
     const git = new FakeGit(baseFiles());
     git.resolve = async () => undefined;
     const backend = new FakeIssueBackend();
-    const r = await teamGateEdit({ git, backend, gate: 'plan', value: { entries: human('automatic') }, by: 'george' });
+    const r = await teamGateEdit({ git, backend, gate: 'plan', value: { entries: human('automatic') }, by: 'george', baseRef: 'refs/beadweaver/main' });
     assert.strictEqual(r.ok, false);
     assert.strictEqual((await backend.list()).length, 0);
   });

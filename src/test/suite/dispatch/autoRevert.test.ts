@@ -13,10 +13,11 @@ import {
 import { checkBead, VerifyWorkspace } from '../../../dispatch/verify';
 import { META_RED_COMMIT, META_RED_SINCE, META_RED_TEST } from '../../../dispatch/intervalChecks';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
+import { culpritRepo, revertBranches } from '../../fakes/culpritRepo';
+import { FakeRepo } from '../../fakes/fakeRepo';
 
 // bw-zwmx.3: a red-main bead with a culprit_bead gets one revert bead the merge queue takes like any bead.
 
-const SHA = 'abcdef0123456789abcdef0123456789abcdef01';
 const TITLE = 'suite > it fails';
 
 function bead(id: string, over: Partial<Issue> = {}): Issue {
@@ -34,21 +35,25 @@ function seeded(): FakeIssueBackend {
   return b;
 }
 
-function fakeGit(clean: boolean): { git: RevertGit; branches: string[] } {
-  const branches: string[] = [];
-  const git: RevertGit = {
-    check: async () => (clean ? { ok: true } : { ok: false, reason: 'CONFLICT (content): Merge conflict in a.txt' }),
-    createBranch: async (branch) => {
-      branches.push(branch);
-      return { ok: true, commit: 'feedface00000000000000000000000000000000' };
-    },
-  };
-  return { git, branches };
+// A FakeRepo per case: the culprit landed cleanly, or with a later land on the same file so the revert conflicts.
+let SHA = '';
+let cleanRepo: FakeRepo;
+let conflictingRepo: FakeRepo;
+function fakeGit(clean: boolean): { git: RevertGit; branches: () => string[] } {
+  const repo = clean ? cleanRepo : conflictingRepo;
+  return { git: repo.revertGit, branches: () => revertBranches(repo) };
 }
 
 const deps = (backend: FakeIssueBackend, git: RevertGit) => ({ backend, git, worktreeDir: (id: string) => `/wt/${id}`, now: () => new Date('2026-10-31T00:00:00Z') });
 
 suite('autoRevert (bw-zwmx.3)', () => {
+  setup(async () => {
+    const clean = await culpritRepo(false);
+    SHA = clean.sha;
+    cleanRepo = clean.repo;
+    conflictingRepo = (await culpritRepo(true)).repo;
+  });
+
   test('autoRevert: a culprit yields exactly one revert bead labelled dispatch-merging with a handoff and its branch; a second call is a no-op', async () => {
     const backend = seeded();
     const { git, branches } = fakeGit(true);
@@ -63,9 +68,9 @@ suite('autoRevert (bw-zwmx.3)', () => {
     assert.strictEqual(revert.metadata?.git_branch, `bead/${revert.id}`);
     assert.strictEqual(revert.metadata?.git_worktree_path, `/wt/${revert.id}`);
     assert.strictEqual(revert.metadata?.outcome, 'done');
-    assert.match(String(revert.metadata?.handoff), /green1\.\.red1 found commit abcdef/);
+    assert.match(String(revert.metadata?.handoff), new RegExp(`green1\\.\\.red1 found commit ${SHA.slice(0, 10)}`));
     assert.match(String(revert.metadata?.handoff), /suite > it fails/);
-    assert.deepStrictEqual(branches, [`bead/${revert.id}`], 'one branch');
+    assert.deepStrictEqual(branches(), [`bead/${revert.id}`], 'one branch');
     assert.deepStrictEqual(revert.dependencies.map((d) => [d.dependsOnId, d.type]).sort(), [['bw-culprit', 'related'], ['bw-red', 'related']]);
     assert.strictEqual((await backend.show('bw-red')).metadata?.[META_REVERT_BEAD], revert.id);
   });
@@ -88,7 +93,7 @@ suite('autoRevert (bw-zwmx.3)', () => {
     await respondToRedMain('revert', deps(backend, git), [TITLE]);
     await respondToRedMain('revert', deps(backend, git), [TITLE]);
 
-    assert.deepStrictEqual(branches, []);
+    assert.deepStrictEqual(branches(), []);
     assert.strictEqual((await backend.list()).filter((i) => i.metadata?.[META_REVERTS_COMMIT]).length, 0, 'no revert bead');
     const red = await backend.show('bw-red');
     assert.ok((red.labels ?? []).includes(LABEL_WAITING));
@@ -98,7 +103,7 @@ suite('autoRevert (bw-zwmx.3)', () => {
 
   test('autoRevert: a branch that fails after the check closes the revert bead and sends the red-main bead to Needs-you', async () => {
     const backend = seeded();
-    const git: RevertGit = { check: async () => ({ ok: true }), createBranch: async () => ({ ok: false, reason: 'race' }) };
+    const git: RevertGit = { ...cleanRepo.revertGit, createBranch: async () => ({ ok: false, reason: 'race' }) };
 
     await respondToRedMain('revert', deps(backend, git), [TITLE]);
 
@@ -117,7 +122,7 @@ suite('autoRevert (bw-zwmx.3)', () => {
     await respondToRedMain('fixForward', deps(backend, git), [TITLE]);
 
     assert.strictEqual((await backend.list()).length, 2, 'no bead created');
-    assert.deepStrictEqual(branches, []);
+    assert.deepStrictEqual(branches(), []);
     assert.deepStrictEqual((await backend.show('bw-red')).dependencies, [{ dependsOnId: 'bw-culprit', type: 'caused-by' }]);
   });
 
@@ -129,6 +134,6 @@ suite('autoRevert (bw-zwmx.3)', () => {
     await respondToRedMain('revert', deps(backend, git), [TITLE]);
 
     assert.strictEqual((await backend.list()).length, 1);
-    assert.deepStrictEqual(branches, []);
+    assert.deepStrictEqual(branches(), []);
   });
 });

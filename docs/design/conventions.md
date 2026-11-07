@@ -456,7 +456,7 @@ when the label is kept).
   `dispatch-*` label (a claim made with `dispatchHumanLabel` off has none, and nothing would verify it), the
   handoff passes the same validator `scripts/dispatch/handoff.js` uses (one implementation,
   `kit/hooks/lib/handoff.js`, so the two cannot disagree), the cwd is the bead's worktree, the worktree is clean
-  and the branch has commits beyond `master`/`main`. A bead with no branch commits closes directly.
+  and the branch has commits beyond the repo's default branch. A bead with no branch commits closes directly.
 - **Writes** the handoff keys and `handoff_at`, clears `claude_session_id` and replaces the `dispatch-*` label
   with `dispatch-verifying` (unless held or the queues own the bead), in one write; reads all of it back. `dispatch_session` stays (it attributes the session, above). The bead stays
   `in_progress`; the worktree and branch are kept.
@@ -700,10 +700,10 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   for. Otherwise the **dispatcher owns the bead from
   sling** (bw-rdcs.2; the session never claims or releases): create `bead/<id>` and the worktree
   `.beads/worktrees/<id>` (the kit hooks' names; reused if they
-  exist; a **new** branch is cut from the integration ref `refs/beadweaver/<master else main>`, not from local `main`,
+  exist; a **new** branch is cut from the integration ref `refs/beadweaver/<the repo's default branch>` (§ "The repo's default branch" in [main-authority.md](main-authority.md#412-which-branch-is-main-bw-ktag)), not from the local default branch,
   which lags what the queue has landed whenever its post-push `merge --ff-only` is refused and stays behind
   (bw-vftd, bw-mjzh.4). One local read, **no fetch**. Both `bd-claim.js` (`resolveStartPoint`,
-  `kit/hooks/lib/git-workspace.js`) and `ensure()` do this. Ref absent: local `main`, with a note when there is an
+  `kit/hooks/lib/git-workspace.js`) and `ensure()` do this. Ref absent: the local default branch, with a note when there is an
   `origin` (`Base: ...` in the claim output, `startNote` on the workspace); no `origin`: local, silently. A claim never
   fails over it. Reattaching an existing branch is unchanged) and pin the worktree to the main store with an absolute `.beads/redirect` (bw-nakg: the worktree's tracked
   `.beads/metadata.json` + `config.yaml` otherwise let a `bd` that cannot ask git for the main checkout auto-start a

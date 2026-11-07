@@ -20,7 +20,7 @@
  * skipped; Lite-only installs have no city to pin.
  */
 
-const { defaultHome, promoteTo, rollback } = require('./lib');
+const { defaultHome, defaultCommit, promoteTo, rollback } = require('./lib');
 
 function cityOptions() {
   const cityDir = process.env.BEADWEAVER_CITY;
@@ -34,7 +34,7 @@ function main() {
   const options = cityOptions();
   const record = argv.includes('--rollback')
     ? rollback(repoDir, home, options)
-    : promoteTo(repoDir, home, argv.find((a) => !a.startsWith('-')) ?? 'origin/main', options);
+    : promoteTo(repoDir, home, argv.find((a) => !a.startsWith('-')) ?? defaultCommit(repoDir), options);
   console.log(`tool install now at ${record.version} (${record.commit})${record.previousCommit ? `, previous: ${record.previousCommit}` : ''}`);
 }
 

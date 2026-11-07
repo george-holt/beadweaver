@@ -10,6 +10,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { beadweaverHome } from '../settings/projectSettings';
+import { resolveMainRef } from './mainBranch';
 
 export interface ToolVersionGap {
   /** The commit `tool.json` records as currently installed. */
@@ -105,12 +106,13 @@ export function readToolVersionGap(repoRoot: string, home: string = beadweaverHo
     return undefined;
   }
   try {
-    const range = `${tool.commit}..origin/main`;
+    const originMain = `origin/${resolveMainRef(repoRoot)}`; // the repo's own main branch (bw-ktag)
+    const range = `${tool.commit}..${originMain}`;
     const aheadCount = parseInt(git(repoRoot, ['rev-list', '--count', range]), 10);
     const guardrailCount = parseInt(git(repoRoot, ['rev-list', '--count', range, '--', 'kit/', 'pack/']), 10);
     const dispatchCount = parseInt(git(repoRoot, ['rev-list', '--count', range, '--', ...DISPATCH_PATHS]), 10);
     const subjects = git(repoRoot, ['log', '--format=%s', range, '--', ...DISPATCH_PATHS]).split('\n').filter(Boolean);
-    const head = git(repoRoot, ['rev-parse', 'origin/main']);
+    const head = git(repoRoot, ['rev-parse', originMain]);
     return { commit: tool.commit, version: tool.version, aheadCount, guardrailCount, dispatchCount, subjects, head };
   } catch {
     return undefined;

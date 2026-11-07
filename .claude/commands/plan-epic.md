@@ -32,7 +32,7 @@ It asks the built `bw` for the effective Plan gate (`docs/design/gates.md`; need
 Everything else in this command (duplicate check, judgments, footprints, the demo bead) applies in every mode.
 
 Execution is **trunk-based**: bead worktrees branch from the integration
-branch (`master`, else `main`) and merge back to it one at a time. There are
+branch (the repo's main branch: `origin/HEAD`'s target, else `main`, else `master`) and merge back to it one at a time. There are
 no epic feature branches, so an epic is a reporting and scheduling grouping —
 nothing here creates a branch.
 

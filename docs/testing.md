@@ -536,6 +536,16 @@ that runs the same assertions against the fake and against the real adapter. Fak
 - The merge queue's logic suite is `src/test/suite/dispatch/mergeQueue.test.ts` (FakeRepo + `fakes/memoryBackend.ts`); one end-to-end run over real
   git stays in `src/test/integration/mergeQueue.test.ts`.
 
+**Semantic ports, not scripted git (bw-ktag).** A module that reads a repository asks a port named for what Beadweaver wants to know
+(`isAncestor`, `checkout`, `fastForwardCheckout`, `mergeCommit`, `check`), never for the git command that answers it. `FakeRepo`
+implements the ports in memory, the real adapter is one git call per method, and a contract suite holds them to the same assertions:
+`localMainGit.contract.ts` (`LocalMainGit`: Update main and the status bar) and `mergeRevertGit.contract.ts` (`MergeGit` and
+`RevertGit`: the merge watcher and the revert verb), each with a `.fake.test.ts` (unit) and `.real.test.ts` (integration). A unit test
+that needs a repository builds a `FakeRepo` (`fakes/culpritRepo.ts` for the revert tests); it does not script `git` argv, because a fake
+that has to *be* git is the fake that drifts. Parsing of git's text output (`parseDirtyPaths`, `parseCheckoutPath`) is a pure function
+tested on fixture strings. `kit/hooks/lib/main-branch.js` follows the same split: `pickMainBranch` is the decision table
+(`kit/test/test-pick-main-branch.js`, no git), `resolveMainBranch` reads the facts from git (`kit/test/test-main-branch.js`, integration).
+
 To add a behaviour the queue relies on: add a scenario to the contract, watch it fail on the fake (or pass on real git first), make the fake match.
 Selection by file name: `*.fake.test.js` in the contracts folder is unit, `*.real.test.js` is never unit (see `src/test/suite/index.ts`).
 

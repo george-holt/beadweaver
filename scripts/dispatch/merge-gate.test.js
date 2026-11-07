@@ -303,3 +303,26 @@ test('the hook process allows bd close when bd show fails or returns no bead (fa
     assert.strictEqual(r.stdout, '', name);
   }
 });
+
+test('bw-ktag AC6: the merge gate picks the same main branch as the kit hooks in a repo with both main and master', () => {
+  const { execFileSync } = require('node:child_process');
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-mg-both-'));
+  try {
+    const git = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+    git('init', '-q', '-b', 'master');
+    git('commit', '-q', '--allow-empty', '-m', 'a');
+    git('branch', 'main');
+    git('checkout', '-q', 'main');
+    git('commit', '-q', '--allow-empty', '-m', 'b'); // main is one ahead of master
+    git('branch', 'bead/x'); // the bead's tip is on main, but beyond master
+    const { branchHasNoWorkBeyondMain } = require('./merge-gate.js');
+    const { resolveIntegrationBranch } = require('../../kit/hooks/lib/git-workspace.js');
+    assert.strictEqual(resolveIntegrationBranch(dir), 'main');
+    assert.strictEqual(branchHasNoWorkBeyondMain({ metadata: { git_worktree_path: dir, git_branch: 'bead/x' } }), true, 'measured against main, as the hooks do');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

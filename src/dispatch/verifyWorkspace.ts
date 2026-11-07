@@ -19,6 +19,7 @@ import { traceAsync } from '../metrics/trace';
 import { beadweaverHome } from '../settings/projectSettings';
 import { boundReason, type EventSink } from './events';
 import { bootstrapLandedRef } from './landedRef';
+import { resolveMainRef } from './mainBranch';
 import { isDispatchLabel, isHeld, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, LABEL_WAITING, markWaiting, META_FAILURE_REASON, META_RETRY_COUNT, META_VERIFY, META_WAITING_REASON, waitingLabelOf } from './conventions';
 import { META_VERIFY_CLAIM, VERIFY_NOT_STARTED, verifyOwed } from './reconcile';
 import { withoutAsar } from './noAsarFs';
@@ -36,7 +37,7 @@ const DEFAULT_TIMEOUT_MS = 10 * 60 * 1000;
 const MAX_BUFFER = 64 * 1024 * 1024;
 
 export interface GitVerifyOptions {
-  /** The branch the bead branch was cut from. Default `main`. */
+  /** The branch the bead branch was cut from. Default: the repo's main branch (mainBranch.ts). */
   mainRef?: string;
   /** Per-command limit for `run`; a command over it is killed and fails. Default 10 minutes. */
   timeoutMs?: number;
@@ -642,7 +643,7 @@ type Prepared = { ok: true } | { ok: false; conflicts: string[] };
  * @param worktree the bead's worktree (any directory of the repo works for the git side)
  */
 export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions = {}): VerifyWorkspace {
-  const mainRef = options.mainRef ?? 'main';
+  const mainRef = options.mainRef ?? resolveMainRef(worktree);
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const tmpDir = options.tmpDir ?? os.tmpdir();
   const runEnv = runLogEnv(options.runTag ?? (options.beadId ? { source: 'verify', beads: [options.beadId] } : undefined));

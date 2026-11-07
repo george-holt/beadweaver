@@ -5,7 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { runGit } from '../../dispatch/mergeGit';
 import { landedRefName } from '../../dispatch/landedRef';
-import { readLocalMainBehind, updateMain } from '../../dispatch/localMainBehind';
+import { gitLocalMainGit, readLocalMainBehind, updateMain } from '../../dispatch/localMainBehind';
 
 // bw-mjzh.8: the human's main against the integration ref, from real git (the words and the status bar are unit tests).
 
@@ -57,11 +57,11 @@ suite('main behind: real git (bw-mjzh.8)', () => {
     try {
       land(r.repo, 'script.md', 'two\n');
       fs.writeFileSync(path.join(r.repo, 'script.md'), 'local edit\n');
-      const behind = await readLocalMainBehind(runGit, r.repo);
+      const behind = await readLocalMainBehind(gitLocalMainGit(runGit, r.repo, 'main'));
       assert.strictEqual(behind?.behind, 1);
       assert.deepStrictEqual(behind?.dirtyPaths, ['script.md']);
       const before = git(r.repo, 'rev-parse', 'main');
-      const refused = await updateMain(runGit, r.repo);
+      const refused = await updateMain(gitLocalMainGit(runGit, r.repo, 'main'), 'main');
       assert.deepStrictEqual(refused.kind === 'refused-dirty' && refused.paths, ['script.md']);
       assert.strictEqual(git(r.repo, 'rev-parse', 'main'), before);
     } finally {
@@ -73,11 +73,11 @@ suite('main behind: real git (bw-mjzh.8)', () => {
     const r = makeRepo();
     try {
       land(r.repo, 'other.md', 'x\n');
-      assert.strictEqual((await readLocalMainBehind(runGit, r.repo))?.behind, 1);
-      assert.strictEqual((await updateMain(runGit, r.repo)).kind, 'updated');
+      assert.strictEqual((await readLocalMainBehind(gitLocalMainGit(runGit, r.repo, 'main')))?.behind, 1);
+      assert.strictEqual((await updateMain(gitLocalMainGit(runGit, r.repo, 'main'), 'main')).kind, 'updated');
       assert.strictEqual(git(r.repo, 'rev-parse', 'main'), git(r.repo, 'rev-parse', landedRefName('main')));
       assert.ok(fs.existsSync(path.join(r.repo, 'other.md')), 'the working tree moved too');
-      assert.strictEqual(await readLocalMainBehind(runGit, r.repo), undefined);
+      assert.strictEqual(await readLocalMainBehind(gitLocalMainGit(runGit, r.repo, 'main')), undefined);
     } finally {
       removeTree(r.root);
     }
@@ -89,7 +89,7 @@ suite('main behind: real git (bw-mjzh.8)', () => {
       land(r.repo, 'other.md', 'x\n');
       git(r.repo, 'checkout', '-q', '--detach');
       fs.writeFileSync(path.join(r.repo, 'script.md'), 'local edit\n');
-      const u = await updateMain(runGit, r.repo);
+      const u = await updateMain(gitLocalMainGit(runGit, r.repo, 'main'), 'main');
       assert.strictEqual(u.kind === 'updated' && u.via, 'update-ref');
       assert.strictEqual(git(r.repo, 'rev-parse', 'main'), git(r.repo, 'rev-parse', landedRefName('main')));
     } finally {
@@ -98,6 +98,6 @@ suite('main behind: real git (bw-mjzh.8)', () => {
   });
 
   test('not a git repo: undefined, never throws', async () => {
-    assert.strictEqual(await readLocalMainBehind(runGit, os.tmpdir()), undefined);
+    assert.strictEqual(await readLocalMainBehind(gitLocalMainGit(runGit, os.tmpdir(), 'main')), undefined);
   });
 });

@@ -28,6 +28,7 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..');
 const BW_JS = path.join(REPO_ROOT, 'dist', 'bw.js');
 const HANDOFF_JS = path.join(REPO_ROOT, 'scripts', 'dispatch', 'handoff.js');
 const HANDOFF_LIB = path.join(REPO_ROOT, 'kit', 'hooks', 'lib', 'handoff.js');
+const MAIN_BRANCH_LIB = path.join(REPO_ROOT, 'kit', 'hooks', 'lib', 'main-branch.js');
 const PACK_DIR = path.join(REPO_ROOT, 'pack');
 const SETUP_CITY = path.join(REPO_ROOT, 'scripts', 'gas', 'setup-city.sh');
 const TEARDOWN_CITY = path.join(REPO_ROOT, 'scripts', 'gas', 'teardown-city.sh');
@@ -123,7 +124,7 @@ function main() {
   if (!fs.existsSync(BW_JS)) {
     throw new Error(`${BW_JS} is missing; run \`npm run compile\` first (pack:smoke does this for you)`);
   }
-  for (const p of [HANDOFF_JS, HANDOFF_LIB, SETUP_CITY, TEARDOWN_CITY, PACK_DIR]) {
+  for (const p of [HANDOFF_JS, HANDOFF_LIB, MAIN_BRANCH_LIB, SETUP_CITY, TEARDOWN_CITY, PACK_DIR]) {
     if (!fs.existsSync(p)) {
       throw new Error(`required file/dir missing: ${p}`);
     }
@@ -160,6 +161,7 @@ function main() {
         `cp ${repoWsl}/dist/bw.js dist/bw.js`,
         `cp ${repoWsl}/scripts/dispatch/handoff.js scripts/dispatch/handoff.js`,
         `cp ${repoWsl}/kit/hooks/lib/handoff.js kit/hooks/lib/handoff.js`,
+        `cp ${repoWsl}/kit/hooks/lib/main-branch.js kit/hooks/lib/main-branch.js`,
         'echo "fixture rig for bw-hs8.8 pack smoke test (disposable)" > README.md',
         'git add -A',
         'git commit -q -m initial',

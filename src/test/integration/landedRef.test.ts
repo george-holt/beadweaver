@@ -52,10 +52,10 @@ suite('landedRef (real git)', function () {
     git(repo, 'push', '-q', 'origin', 'main');
     git(repo, 'reset', '-q', '--hard', 'HEAD~1'); // local main lags origin
 
-    const out = await bootstrapLandedRef(runGit, repo);
+    const out = await bootstrapLandedRef(runGit, repo, 'main');
 
     assert.deepStrictEqual({ created: out.created, source: out.source, sha: out.sha }, { created: true, source: 'origin', sha: two });
-    assert.strictEqual(git(repo, 'rev-parse', landedRefName()), two);
+    assert.strictEqual(git(repo, 'rev-parse', landedRefName('main')), two);
     assert.strictEqual(git(repo, 'branch', '--list', 'beadweaver*'), '', 'not a branch');
   });
 
@@ -64,11 +64,11 @@ suite('landedRef (real git)', function () {
     initRepo(repo);
     const one = commit(repo, 'one');
 
-    const first = await bootstrapLandedRef(noNetwork, repo);
+    const first = await bootstrapLandedRef(noNetwork, repo, 'main');
     assert.deepStrictEqual({ created: first.created, source: first.source, sha: first.sha }, { created: true, source: 'local', sha: one });
 
     commit(repo, 'two'); // local main moves on; the ref does not follow a read
-    const again = await bootstrapLandedRef(noNetwork, repo);
+    const again = await bootstrapLandedRef(noNetwork, repo, 'main');
     assert.deepStrictEqual({ created: again.created, sha: again.sha }, { created: false, sha: one });
   });
 
@@ -78,15 +78,15 @@ suite('landedRef (real git)', function () {
     const one = commit(repo, 'one');
     const two = commit(repo, 'two');
     const three = commit(repo, 'three');
-    await bootstrapLandedRef(runGit, repo);
-    assert.strictEqual(await readLandedRef(runGit, repo), three);
+    await bootstrapLandedRef(runGit, repo, 'main');
+    assert.strictEqual(await readLandedRef(runGit, repo, 'main'), three);
 
     const stale = await updateLandedRef(runGit, repo, 'main', two, one);
     assert.deepStrictEqual(stale, { ok: false, current: three });
-    assert.strictEqual(await readLandedRef(runGit, repo), three, 'unchanged');
+    assert.strictEqual(await readLandedRef(runGit, repo, 'main'), three, 'unchanged');
 
     assert.deepStrictEqual(await updateLandedRef(runGit, repo, 'main', two, three), { ok: true });
-    assert.strictEqual(await readLandedRef(runGit, repo), two);
+    assert.strictEqual(await readLandedRef(runGit, repo, 'main'), two);
   });
 });
 
@@ -112,7 +112,7 @@ suite('QueueGit reads (bw-mjzh.1 R2: no fetch, no ls-remote)', function () {
     git(repo, 'checkout', '-q', '-b', 'bead/bw-own');
     commit(repo, 'own');
     git(repo, 'checkout', '-q', 'main');
-    await bootstrapLandedRef(runGit, repo); // the one fetch, before the reads
+    await bootstrapLandedRef(runGit, repo, 'main'); // the one fetch, before the reads
     // Origin moves on after bootstrap: a read that fetched would see it, a read of the ref must not.
     const other = path.join(root, 'other');
     git(root, 'clone', '-q', origin, other);
@@ -145,11 +145,11 @@ suite('QueueGit reads (bw-mjzh.1 R2: no fetch, no ls-remote)', function () {
     git(repo, 'checkout', '-q', 'main');
     const landed = git(repo, 'rev-parse', 'HEAD');
     const branches = ['bead/bw-a', 'bead/bw-own', 'bead/bw-a', 'bead/bw-own'];
-    await bootstrapLandedRef(runGit, repo);
+    await bootstrapLandedRef(runGit, repo, 'main');
 
     let resolutions = 0;
     const counting: GitRunner = async (cwd, args) => {
-      if (args[0] === 'rev-parse' && args.some((a) => a.startsWith(landedRefName()))) {
+      if (args[0] === 'rev-parse' && args.some((a) => a.startsWith(landedRefName('main')))) {
         resolutions++;
       }
       return runGit(cwd, args);

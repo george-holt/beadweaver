@@ -28,6 +28,7 @@
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const { bd, reviewCriteriaOf } = require('./handoff.js');
+const { resolveMainBranch } = require('../../kit/hooks/lib/main-branch.js');
 
 const GUARD = 'merge-gate';
 
@@ -149,14 +150,11 @@ function gitOrNull(cwd, args) {
   return r.status === 0 ? r.stdout : null;
 }
 
-/** 'master' if it exists, else 'main', else null. Mirrors bd-close-guard.js's resolveIntegrationBranch
- * (kept independent rather than imported: the plugin build ships this file with only handoff.js
- * alongside it, bw-jhhv.2, so merge-gate.js stays dependency-free of the rest of kit/hooks/lib). */
+/** The repo's main branch, else null: kit/hooks/lib/main-branch.js, the one resolver the kit's hooks share (bw-ktag), so a
+ * repo with both main and master picks the same branch here as in bd-close-guard.js. It sits beside handoff.js's own
+ * kit/hooks/lib/handoff.js, so the plugin build and the VSIX carry it the same way (.vscodeignore). */
 function resolveIntegrationBranch(cwd) {
-  for (const candidate of ['master', 'main']) {
-    if (gitOrNull(cwd, ['rev-parse', '--verify', '--quiet', `refs/heads/${candidate}`]) !== null) return candidate;
-  }
-  return null;
+  return resolveMainBranch(cwd);
 }
 
 /**

@@ -6,6 +6,9 @@ decision entries it needed are written (§8, bw-cquk) and reconciled with what w
 `git.network_calls_per_minute_idle` (§9) is the standing control: scripts/metrics/gitNetwork.js reads the network git
 calls the extension host records (src/metrics/gitNetwork.ts).
 
+**`main` in this page means the repo's default branch**, whatever it is called (`main`, `master`, or another name); it is never a literal requirement
+on the user's repo. §4.12 says how it is found.
+
 ## 1. Principle
 
 **What has landed is a local fact, owned by the merge queue, in a ref nothing ever checks out.** Origin's
@@ -98,7 +101,7 @@ The design must hold all of these at once. Each is checked in §9.
 
 ### 4.1 The integration ref
 
-The queue owns `refs/beadweaver/<mainRef>` in the clone it runs in (`refs/beadweaver/main`; `master` where
+The queue owns `refs/beadweaver/<mainRef>` in the clone it runs in (`<mainRef>` is the repo's default branch, §4.12: `refs/beadweaver/main`, or `refs/beadweaver/master` where
 the repo uses it). It is deliberately outside `refs/heads/`:
 
 - it cannot be checked out, so no working tree can ever pin it or refuse its update;
@@ -325,6 +328,24 @@ surprising value is traceable in one command. It also prints each gate entry and
 This generalises beyond this design. It is its own child in §10 and its own decision entry in §8, refining
 the tool-and-workpiece rule rather than reversing it: the tool still loads from the pinned install; what
 changes is where a *value* may be declared and the rule that repo values are read from the landed tree.
+
+### 4.12 Which branch is main (bw-ktag)
+
+The design says `main` throughout; the code never assumes that name. One resolver, `kit/hooks/lib/main-branch.js`
+(`resolveMainBranch`; the extension's `src/dispatch/mainBranch.ts` wraps it and falls back to `main` for a repo with no
+branch yet), answers "which branch is this repo's main" for **every** caller: the extension's `mainRef` defaults, the
+CLI, the kit's hooks and the merge gate, `scripts/dispatch/handoff.js` and `check-merged-commits.js`, and `npm run promote`.
+The order is the same everywhere:
+
+1. the branch `origin/HEAD` points at (what `git clone` records), when that branch exists locally or as `origin/<it>`;
+2. else local `main`, then local `master`;
+3. else none (a destructive caller refuses to guess; a defaulting one uses `main`).
+
+Local git only, never the network, and the user's branch is never renamed. Before this, `mainRef` defaulted to the literal
+`main` in the landed-ref bootstrap and catch-up, the cleanup facts, the merge queue's git adapters, `verify`, the status-bar
+read and the CLI, while the kit probed `master` then `main`: a `master` repo failed with `couldn't find remote ref main`
+on every activation and for every bead, and a repo with both picked different branches in the hooks and the extension.
+What deliberately still names both: `forbidden-actions-guard.js` protects `main` **and** `master` whichever is the default.
 
 ## 5. Touchpoints, before and after
 

@@ -45,6 +45,7 @@
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { resolveMainBranch } = require('../../kit/hooks/lib/main-branch.js');
 
 const { CONTRACT, HANDOFF_AT, KEYS, branchErrors, inspectBranch, criteriaOf, reviewCriteriaOf, afterMergeCriteriaOf, validateHandoff, metadataArgs, labelChange, labelArgs, labelErrors } = require('../../kit/hooks/lib/handoff.js');
 
@@ -78,7 +79,8 @@ function bd(args) {
  */
 function main(argv, io = {}) {
   const run = io.bd || bd;
-  const inspect = io.inspectBranch || inspectBranch;
+  // The default reader measures against the repo's own main branch (bw-ktag); resolved only here, so an injected reader spawns nothing.
+  const inspect = io.inspectBranch || ((cwd, base, ignoreFile) => inspectBranch(cwd, base || resolveMainBranch(cwd) || 'main', ignoreFile));
   const stdout = io.stdout || process.stdout;
   const stderr = io.stderr || process.stderr;
   const [id, src] = argv;
@@ -102,7 +104,7 @@ function main(argv, io = {}) {
   if (handoff.outcome === 'done') {
     let berrs;
     try {
-      berrs = branchErrors('done', inspect(process.cwd(), 'main', src === '-' ? undefined : src));
+      berrs = branchErrors('done', inspect(process.cwd(), undefined, src === '-' ? undefined : src));
     } catch (e) {
       berrs = [`cannot inspect the branch: ${e.message}`];
     }
