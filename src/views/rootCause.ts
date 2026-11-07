@@ -21,6 +21,7 @@ const WHOSE_MOVE: Record<DispatchState, WhoseMove> = {
   'needs-input': 'you',
   failed: 'you',
   'awaiting-merge': 'you',
+  review: 'you',
   'cleanup-pending': 'you',
   yours: 'you',
   ready: 'nobody',

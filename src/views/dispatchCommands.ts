@@ -579,6 +579,38 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         });
       }
     }),
+    // Done / Didn't work… (bw-uvke.20): the two answers to a Needs You Review row. Neither returns the bead to the dispatch queue.
+    reg('reviewDoneBead', async (arg?: BeadArg) => {
+      const id = idOf(arg);
+      if (id) {
+        await run('Not marked done:', id, async () => {
+          const r = await actions.reviewDone(id);
+          return r.done ? { ok: true } : { ok: false, message: r.message };
+        });
+      }
+    }),
+    reg('reviewDidntWorkBead', async (arg?: BeadArg) => {
+      const id = idOf(arg);
+      if (!id) {
+        return;
+      }
+      const note = await vscode.window.showInputBox({
+        title: `${id}: what didn’t work?`,
+        prompt: 'Your note goes on the bug bead filed for it. The bead itself closes: its commit is already on main.',
+        validateInput: (v) => (v.trim() === '' ? 'A note is required' : undefined),
+      });
+      if (note === undefined) {
+        return;
+      }
+      await run('Not filed:', id, async () => {
+        const r = await actions.reviewDidntWork(id, note);
+        if (r.filed) {
+          void vscode.window.showInformationMessage(`${id}: filed ${r.bugId} for what didn’t work, and closed ${id}.`);
+          return { ok: true };
+        }
+        return { ok: false, message: r.message };
+      });
+    }),
     reg('mergeBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'merge', 'Merge which bead?');
       if (!id) {

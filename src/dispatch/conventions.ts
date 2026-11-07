@@ -111,6 +111,10 @@ export const LABEL_PR_OPEN = 'dispatch-pr-open';
  * say whether it worked. Holds no session slot; the queue neither closes the bead nor removes its worktree or branch.
  */
 export const LABEL_REVIEW = 'dispatch-review';
+/** Done in the Review state (bw-uvke.20): `{by, at}` of the person who did the after-merge steps and found they worked; written before the bead closes. */
+export const META_REVIEW_DONE = 'review_done';
+/** Didn't work… in the Review state (bw-uvke.20): `{by, at, note, bug}` of the person who found the after-merge steps failed, and the bug bead filed. */
+export const META_REVIEW_FAILED = 'review_failed';
 
 export const DISPATCH_LABELS = [
   LABEL_RUNNING,

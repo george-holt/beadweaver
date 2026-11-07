@@ -150,6 +150,16 @@
         "icon": "$(check)"
       },
       {
+        "command": "beadweaver.reviewDoneBead",
+        "title": "Beadweaver: Done",
+        "icon": "$(check-all)"
+      },
+      {
+        "command": "beadweaver.reviewDidntWorkBead",
+        "title": "Beadweaver: Didn’t work…",
+        "icon": "$(bug)"
+      },
+      {
         "command": "beadweaver.retryCleanup",
         "title": "Beadweaver: Retry cleanup",
         "icon": "$(refresh)"
@@ -965,7 +975,7 @@
         },
         {
           "command": "beadweaver.verifyNowBead",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|pr-open|parked|deferred|waiting|gated|ready)$/",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|review|yours|outside|queued|retrying|verifying|merging|pr-open|parked|deferred|waiting|gated|ready)$/",
           "group": "1_state@7"
         },
         {
@@ -980,12 +990,12 @@
         },
         {
           "command": "beadweaver.holdBead",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|pr-open|parked|deferred|waiting|gated|ready)$/ && !beadHeld",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|review|yours|outside|queued|retrying|verifying|merging|pr-open|parked|deferred|waiting|gated|ready)$/ && !beadHeld",
           "group": "1_state@10"
         },
         {
           "command": "beadweaver.releaseHoldBead",
-          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|pr-open|parked|deferred|waiting|gated|ready)$/ && beadHeld",
+          "when": "webviewId =~ /^beadweaver\\./ && webviewSection == 'bead' && beadState =~ /^(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|review|yours|outside|queued|retrying|verifying|merging|pr-open|parked|deferred|waiting|gated|ready)$/ && beadHeld",
           "group": "1_state@11"
         },
         {
@@ -1156,6 +1166,16 @@
           "group": "1_state@1"
         },
         {
+          "command": "beadweaver.reviewDoneBead",
+          "when": "view == beadweaver.activeBeads && viewItem =~ /^needsyou.review/",
+          "group": "1_state@1"
+        },
+        {
+          "command": "beadweaver.reviewDidntWorkBead",
+          "when": "view == beadweaver.activeBeads && viewItem =~ /^needsyou.review/",
+          "group": "1_state@2"
+        },
+        {
           "command": "beadweaver.stopBead",
           "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(in-session);/",
           "group": "1_state@3"
@@ -1177,7 +1197,7 @@
         },
         {
           "command": "beadweaver.verifyNowBead",
-          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|pr-open|parked|deferred|waiting|gated|ready);/",
+          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|review|yours|outside|queued|retrying|verifying|merging|pr-open|parked|deferred|waiting|gated|ready);/",
           "group": "1_state@7"
         },
         {
@@ -1192,12 +1212,12 @@
         },
         {
           "command": "beadweaver.holdBead",
-          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|pr-open|parked|deferred|waiting|gated|ready);/ && viewItem =~ /;held=0;/",
+          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|review|yours|outside|queued|retrying|verifying|merging|pr-open|parked|deferred|waiting|gated|ready);/ && viewItem =~ /;held=0;/",
           "group": "1_state@10"
         },
         {
           "command": "beadweaver.releaseHoldBead",
-          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|yours|outside|queued|retrying|verifying|merging|pr-open|parked|deferred|waiting|gated|ready);/ && viewItem =~ /;held=1;/",
+          "when": "(view == beadweaver.activeBeads || view == beadweaver.epics) && viewItem =~ /;state=(in-session|session-lost|runner-offline|needs-input|failed|awaiting-merge|review|yours|outside|queued|retrying|verifying|merging|pr-open|parked|deferred|waiting|gated|ready);/ && viewItem =~ /;held=1;/",
           "group": "1_state@11"
         },
         {

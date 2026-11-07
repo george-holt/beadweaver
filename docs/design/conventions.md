@@ -94,7 +94,7 @@ Every Waiting-on-you reason: **Show Session · Verify now · Merge · Set aside 
 | Ready to merge | in_progress | `dispatch-needs-merge` | while its session is live | no | the human merges (→ Merging); or rejects at *Merge…* or uses *Show Session* to give new instructions in the bead's own session, whose fresh handoff is verified again (→ Verifying); or *Verify now* re-checks it as it stands. Shown as Waiting on you, reason `ready-to-merge` (bw-eptd.7) |
 | Merging | in_progress | `dispatch-merging` | while its session is live | no | the merge queue squash-merges it (→ Closed, or Cleanup pending), parks it (→ Parked), sends a merge conflict or post-merge test failure to the bead's own session (→ Running, [bw-eptd.8](#integration-failures-go-to-the-beads-session-bw-eptd8)), or stops (→ Waiting on you, `checks-failed`, or `conflict` once `mergeFixRetries` is spent) |
 | PR open | in_progress | `dispatch-pr-open` | no | no | Stealth only (bw-dfsv.7, [stealth.md](stealth.md#following-the-pull-request-bw-dfsv7)): the merge queue opened a pull request (`pr_url`) instead of pushing `main`. The merge watcher (`src/dispatch/mergeWatcher.ts`) polls `gh pr view --json state,mergeCommit` through `prLanding.ts`: `MERGED` → Closed with `merged_commit` = the PR's merge commit, and Cleanup pending as after a queue merge; `CLOSED` unmerged → Waiting on you (`checks-failed`) with a reason naming the PR; `OPEN` or a `gh` failure → stays. The sidebar and Dispatch panel show the word *PR open* and the PR URL |
-| Review | in_progress | `dispatch-review` | no | no | bw-uvke.19: the merge queue landed a bead carrying `[after-merge]` criteria. It pushed and recorded `merged_commit` but did **not** close the bead or remove its worktree or branch: a human does the after-merge step and says whether it worked (→ Closed, or back for rework) *(the verbs are not built yet)*. A bead with no `[after-merge]` criterion never passes through here |
+| Review | in_progress | `dispatch-review` | no | no | bw-uvke.19: the merge queue landed a bead carrying `[after-merge]` criteria. It pushed and recorded `merged_commit` but did **not** close the bead or remove its worktree or branch: a human does the after-merge step and says whether it worked, with **Done** or **Didn’t work…** (bw-uvke.20, [Review verbs](#review-verbs-bw-uvke20)); either closes the bead, and neither returns it to the dispatch queue. A bead with no `[after-merge]` criterion never passes through here |
 | Parked | in_progress | `dispatch-parked` | no | no | the reconciler returns it to Merging once `main` moves on from `parked_on` ([Merge queue: parking](#merge-queue-parking-bw-eptd9)) |
 | Cleanup pending | closed | `dispatch-cleanup-pending` | no | no | the reconciler's R3 retries the queue's cleanup (worktree, then branch) once `merged_commit` is on `main`, the queue is idle and the worktree is clean, then drops the label ([Reconcile](#reconcile-lite-bw-rzuv1)) |
 | Closed | closed | — | no | no | terminal: merged, or *Set aside…* "never really wanted this" (won't do, reason in the close reason) |
@@ -1248,6 +1248,25 @@ The key is the human's alone: the merge queue and the merge gate require it ([Me
 
 The queue picks up `dispatch-merging` (not `dispatch-queued`, which is "waiting for a session slot"). Both verbs refuse a bead
 that is no longer Ready to merge when clicked, so a stale menu cannot queue a bead that was rejected or already queued.
+
+### Review verbs (bw-uvke.20)
+
+The **Review** state (`dispatch-review`, DispatchState `review`) is a bead the merge queue landed with `[after-merge]` criteria.
+Needs You lists it (kind `review`, row `needsyou.review`) with the word **Review**, the `eye` icon (colour is never the only
+signal) and the step text of each `[after-merge]` criterion, tag stripped, in the row's description and tooltip
+(`DispatchItem.afterMergeSteps`). **Review is this state; it is not the `[review]` criterion tag** (a human judgement at Merge):
+the UI and this spec keep the two words apart. bw-uvke.9 reuses this state and these verbs.
+
+| Verb | What it does |
+|---|---|
+| *Done* (`reviewDoneBead`) | `DispatchActions.reviewDone` re-reads the bead (refused unless it carries `dispatch-review`), writes metadata `review_done` (`{"by":"<user>","at":"<iso>"}`), reads it back (throws on a mismatch), then closes the bead and clears `dispatch-review`. |
+| *Didn’t work…* (`reviewDidntWorkBead`) | Asks for a note (required; an empty one writes nothing). `DispatchActions.reviewDidntWork` files a **bug** bead (priority of the original, the note and the after-merge steps in its description, one acceptance criterion per step) with a `discovered-from` edge to the original, appends the note to the original's notes, writes `review_failed` (`{"by","at","note","bug"}`), then **closes the original**. |
+
+**Why the original closes on Didn’t work…** Its commit is already on `main` and nothing here undoes it, so keeping it open would
+leave a finished bead in Needs You with no move left but to close it; the open work is the bug bead, linked by `discovered-from`
+and carrying the note. **Neither verb returns the bead to the dispatch queue**: both end with the bead closed and add no
+`dispatch-*` label but the reconciler's `dispatch-cleanup-pending`, which removes the leftover worktree and branch as for any
+close that bypasses the queue's `finish()` (bw-ftbk). Both are sidebar verbs (allow-listed in `PARITY_ALLOW_LIST`).
 
 ### Decision screen (bw-jmqz.5)
 

@@ -73,6 +73,7 @@ export const STATE_MEANING: Record<DispatchState, string> = {
   'needs-input': 'waiting on you: the session asked a question',
   failed: 'waiting on you: a check failed, the session is blocked on a decision, or a conflict',
   'awaiting-merge': 'finished and verified, waiting on a human to merge — needs you',
+  review: 'merged to main; do its after-merge steps, then Done or Didn’t work… — needs you',
   yours: 'claimed by you outside the dispatcher; Show Session or Set aside',
   outside: 'in progress, but not started by the dispatcher',
   queued: 'queued, waiting for a session slot',
@@ -101,6 +102,7 @@ export function needsAttention(state: DispatchState, stale: boolean, sessionDead
     case 'needs-input':
     case 'failed':
     case 'awaiting-merge':
+    case 'review':
     case 'cleanup-pending':
       return true;
     case 'yours':
@@ -870,6 +872,8 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
       return i.why ?? 'The session ended without finishing; see its handoff';
     case 'awaiting-merge':
       return 'Finished and verified; its branch is waiting for a merge';
+    case 'review':
+      return `Merged to main; waiting for its after-merge steps${(i.afterMergeSteps ?? []).length > 0 ? `: ${i.afterMergeSteps!.join('; ')}` : ''}`;
     case 'yours':
       if (i.manualClaim) {
         return i.sessionDead ? `Claimed in a chat session (${i.session ?? 'unknown'}) that is no longer running` : `Claimed in a chat session (${i.session ?? 'unknown'})`;
@@ -1027,6 +1031,7 @@ export function actionsOf(i: DispatchItem): PanelAction[] {
       // has, VERB_TABLE's own doc comment); a dead one that wrote no handoff is offered its verbs (bw-rzuv.3), as is one
       // owed a verify (bw-bzdf).
       return i.endedNoHandoff || i.verifyOwed ? verbsOf(i) : [VERIFY_NOW];
+    case 'review':
     case 'verifying':
     case 'merging':
     case 'pr-open':

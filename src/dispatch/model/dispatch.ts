@@ -34,6 +34,7 @@ import {
   LABEL_PR_OPEN,
   LABEL_QUEUED,
   LABEL_RETRYING,
+  LABEL_REVIEW,
   LABEL_RUNNING,
   LABEL_VERIFYING,
   LABEL_WAITING,
@@ -63,7 +64,7 @@ import {
   WaitingReason,
   waitingReasonOf,
 } from '../conventions';
-import { verifyLogPathOf } from '../verify';
+import { afterMergeCriteriaOf, criteriaOf, verifyLogPathOf } from '../verify';
 import { measuredSizeOf } from '../estimate';
 import { compareStackRank, stackRankOf } from './stackRank';
 import { ageTie, seededOrder } from './stackRankSeed';
@@ -301,6 +302,7 @@ export const STATES = [
   'needs-input',
   'failed',
   'awaiting-merge',
+  'review',
   'yours',
   'outside',
   'queued',
@@ -333,7 +335,7 @@ export const SESSION_STATES: readonly DispatchState[] = ['in-session', 'session-
 
 /** Held: someone or something owns the bead's work. */
 const HELD: ReadonlySet<DispatchState> = new Set([
-  'in-session', 'session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'yours', 'outside', 'queued', 'retrying', 'verifying', 'merging', 'pr-open', 'parked',
+  'in-session', 'session-lost', 'runner-offline', 'needs-input', 'failed', 'awaiting-merge', 'review', 'yours', 'outside', 'queued', 'retrying', 'verifying', 'merging', 'pr-open', 'parked',
 ]);
 
 /**
@@ -377,6 +379,8 @@ const LABEL_STATE: Record<string, DispatchState> = {
   [LABEL_PR_OPEN]: 'pr-open',
   [LEGACY_LABEL_SUBMITTED]: 'verifying',
   [LABEL_PARKED]: 'parked',
+  // bw-uvke.20: merged to main, bead kept open for its [after-merge] steps (the "Review" state; not the [review] criterion tag).
+  [LABEL_REVIEW]: 'review',
 };
 
 /** rev-4 §1: how much attention a card needs. */
@@ -400,6 +404,7 @@ const ATTENTION_GROUP: Record<DispatchState, { attention: Attention; group: Grou
   'needs-input': { attention: 'act', group: 'you' },
   failed: { attention: 'act', group: 'you' },
   'awaiting-merge': { attention: 'act', group: 'you' },
+  review: { attention: 'act', group: 'you' },
   yours: { attention: 'glance', group: 'yours' },
   outside: { attention: 'glance', group: 'yours' },
   queued: { attention: 'glance', group: 'queue' },
@@ -567,6 +572,7 @@ export function activeNodeOf(
     case 'needs-input':
     case 'failed':
     case 'cleanup-pending':
+    case 'review':
       return 'needsYou';
     default:
       // waiting, deferred, ready, gated, draft
@@ -711,6 +717,8 @@ export const STATE_PRESENTATION: Record<DispatchState, { word: string; icon: str
   'needs-input': { word: 'Waiting on you', icon: 'bell', color: 'charts.yellow' },
   failed: { word: 'Waiting on you', icon: 'bell', color: 'charts.yellow' },
   'awaiting-merge': { word: 'Ready to merge', icon: 'git-merge', color: 'charts.purple' },
+  // bw-uvke.20: the bead landed; a person still does its [after-merge] steps. The word and the icon both say so, never colour alone.
+  review: { word: 'Review', icon: 'eye', color: 'charts.blue' },
   yours: { word: 'Yours', icon: 'account' },
   outside: { word: 'In progress outside the dispatcher', icon: 'circle-outline', color: 'disabledForeground' },
   queued: { word: 'Queued', icon: 'clock' },
@@ -963,6 +971,11 @@ export interface DispatchItem {
    * `merged_commit`, or it is not on main) and a `merged_commit` is recorded. Unset for every other state.
    */
   cleanupRetryable?: boolean;
+  /**
+   * `review` only (bw-uvke.20): the step text of each `[after-merge]` criterion, tag stripped, in criteria order -- what the
+   * person does now that the work is on main. Unset for every other state.
+   */
+  afterMergeSteps?: string[];
   /** In session, per the StallMonitor, with no worktree change or bead update within the stall window. */
   stalled: boolean;
   /** In session with a runaway alert from the StallMonitor (bw-jbnb.8). Unset otherwise. */
@@ -1086,7 +1099,7 @@ export interface EpicSummary {
   eligible: number;
 }
 
-export type NeedsYouKind = 'session-lost' | 'runner-offline' | 'stalled' | 'over-spend' | 'no-commit' | 'failed' | 'blocked' | 'needs-input' | 'awaiting-merge' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict' | 'session-waiting' | 'session-stopped' | 'billing-mismatch';
+export type NeedsYouKind = 'session-lost' | 'runner-offline' | 'stalled' | 'over-spend' | 'no-commit' | 'failed' | 'blocked' | 'needs-input' | 'awaiting-merge' | 'review' | 'merged-unverified' | 'cleanup-pending' | 'session-dead' | 'stale' | 'queue-stale' | 'gate-label' | 'ended-no-handoff' | 'label-conflict' | 'session-waiting' | 'session-stopped' | 'billing-mismatch';
 
 export interface NeedsYouEntry {
   id: string;
@@ -1155,6 +1168,7 @@ const NEEDS_YOU_ORDER: readonly NeedsYouKind[] = [
   'blocked',
   'needs-input',
   'awaiting-merge',
+  'review',
   'merged-unverified',
   'cleanup-pending',
   'session-dead',
@@ -1389,6 +1403,7 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
         ? // bw-mjzh.5: a cleanup that ended terminal is never retried, so it is the human's from the moment it is recorded (before the next pass offers it)
           { cleanupRetryable: asText(i.metadata?.[META_MERGED_COMMIT]) !== undefined && asText(i.metadata?.[META_CLEANUP_TERMINAL]) === undefined && !(snapshot.reconcileOffers?.has(i.id) ?? false) }
         : {}),
+      ...(state === 'review' ? { afterMergeSteps: afterMergeStepsOf(i.acceptanceCriteria) } : {}),
       endedNoHandoff,
       verifyOwed: state !== 'verifying' && verifyOwed(i),
       verifyNowHint: verifyNowHint(verifyNowDecision(i, { state, endedNoHandoff, sessionWaiting })),
@@ -1848,6 +1863,12 @@ function epicSummaries(
   return { all, open: all.filter((e) => !closed.has(e.id)) };
 }
 
+/** The step text of each `[after-merge]` criterion, `[after-merge]` stripped (bw-uvke.20): what the Review row lists. */
+export function afterMergeStepsOf(criteria: string | undefined): string[] {
+  const all = criteriaOf(criteria);
+  return afterMergeCriteriaOf(criteria).map((n) => all[n - 1].replace(/^\[after-merge\]\s*/i, '').trim());
+}
+
 function needsYouOf(items: readonly DispatchItem[]): NeedsYouEntry[] {
   const out: NeedsYouEntry[] = [];
   for (const i of items) {
@@ -1859,7 +1880,7 @@ function needsYouOf(items: readonly DispatchItem[]): NeedsYouEntry[] {
     } else if (i.state === 'failed') {
       // Well-formed `outcome: blocked` is a human decision point, not a crash: its own kind (bw-fdpq), same `dispatch-failed` label.
       out.push({ id: i.id, kind: i.blocked ? 'blocked' : 'failed' });
-    } else if (i.state === 'session-lost' || i.state === 'runner-offline' || i.state === 'needs-input' || i.state === 'awaiting-merge' || i.state === 'cleanup-pending') {
+    } else if (i.state === 'session-lost' || i.state === 'runner-offline' || i.state === 'needs-input' || i.state === 'awaiting-merge' || i.state === 'review' || i.state === 'cleanup-pending') {
       out.push({ id: i.id, kind: i.state });
     } else if (i.state === 'in-session' && i.sessionWaiting) {
       // bw-eptd.2: the live (hidden) session is waiting on the human; ahead of stalled, since that is why it went quiet.

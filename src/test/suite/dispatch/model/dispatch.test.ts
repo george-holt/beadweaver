@@ -200,7 +200,7 @@ suite('deriveDispatch', () => {
   test('ledger: counts per state, slots, free slots, needs-you and missing criteria', () => {
     assert.deepStrictEqual(model.ledger.byState, {
       'in-session': 1, 'session-lost': 1, 'runner-offline': 0, 'needs-input': 1, failed: 1, 'awaiting-merge': 1, yours: 1, outside: 1,
-      queued: 0, retrying: 0, verifying: 0, merging: 0, 'pr-open': 0, 'cleanup-pending': 0, parked: 0,
+      queued: 0, retrying: 0, review: 0, verifying: 0, merging: 0, 'pr-open': 0, 'cleanup-pending': 0, parked: 0,
       deferred: 1, waiting: 3, gated: 3, ready: 7,
     });
     assert.deepStrictEqual(
@@ -1277,7 +1277,7 @@ suite('exported state tables other modules key menus, groups and words on (bw-jz
   test('the word each state shows, and each waiting reason', () => {
     assert.deepStrictEqual(Object.fromEntries(STATES.map((s) => [s, STATE_PRESENTATION[s].word])), {
       'in-session': 'In session', 'session-lost': 'Session lost', 'runner-offline': 'Runner offline', 'needs-input': 'Waiting on you', failed: 'Waiting on you',
-      'awaiting-merge': 'Ready to merge', yours: 'Yours', outside: 'In progress outside the dispatcher', queued: 'Queued', retrying: 'Retrying',
+      'awaiting-merge': 'Ready to merge', review: 'Review', yours: 'Yours', outside: 'In progress outside the dispatcher', queued: 'Queued', retrying: 'Retrying',
       verifying: 'Verifying', merging: 'Merging', 'pr-open': 'PR open', 'cleanup-pending': 'Cleanup pending', parked: 'Parked - main is red',
       deferred: 'Deferred', waiting: 'Blocked', gated: 'Needs setup', ready: 'Eligible',
     });

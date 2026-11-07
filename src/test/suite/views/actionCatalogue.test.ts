@@ -247,7 +247,7 @@ suite('actionCatalogue: menu content pinned for regression (bw-eazq.1 AC5, exten
     const shared = BEAD_MENU.map((m) => m.command).filter((c) => !GRAPH_ONLY_COMMANDS.includes(c));
     assert.deepStrictEqual(
       [...(byView.get('beadweaver.activeBeads') ?? [])].sort(),
-      [...new Set([...shared, 'beadweaver.approveLaunchBead', 'beadweaver.capacityAskContinue', 'beadweaver.capacityAskContinueOne', 'beadweaver.capacityAskHold', 'beadweaver.deleteOriginBranchAnyway', 'beadweaver.dismissRunawayBead', 'beadweaver.fileGuardFrictionBeads', 'beadweaver.forgetCleanup', 'beadweaver.retryCleanup', 'beadweaver.revertBead', 'beadweaver.showGuardFrictionReport', 'beadweaver.verifyNowBead'])].sort(),
+      [...new Set([...shared, 'beadweaver.approveLaunchBead', 'beadweaver.capacityAskContinue', 'beadweaver.capacityAskContinueOne', 'beadweaver.capacityAskHold', 'beadweaver.deleteOriginBranchAnyway', 'beadweaver.dismissRunawayBead', 'beadweaver.fileGuardFrictionBeads', 'beadweaver.forgetCleanup', 'beadweaver.retryCleanup', 'beadweaver.revertBead', 'beadweaver.reviewDidntWorkBead', 'beadweaver.reviewDoneBead', 'beadweaver.showGuardFrictionReport', 'beadweaver.verifyNowBead'])].sort(),
     );
     assert.deepStrictEqual([...(byView.get('beadweaver.epics') ?? [])].sort(), [...new Set([...shared, 'beadweaver.focusEpic', 'beadweaver.reopenIssue', 'beadweaver.setEpicPriority'])].sort());
   });

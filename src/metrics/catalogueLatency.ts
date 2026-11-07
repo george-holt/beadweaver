@@ -61,6 +61,8 @@ export const LATENCY_DEFINITIONS: Readonly<Record<string, LatencyDefinition>> = 
   'beadweaver.confirmAlreadyMergedBead': write(),
   'beadweaver.dismissRunawayBead': write(),
   'beadweaver.approveLaunchBead': write(),
+  'beadweaver.reviewDoneBead': write(),
+  'beadweaver.reviewDidntWorkBead': write(),
   'beadweaver.retryCleanup': write(),
   'beadweaver.deleteOriginBranchAnyway': write(),
   'beadweaver.forgetCleanup': write(),

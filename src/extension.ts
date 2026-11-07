@@ -1427,6 +1427,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     appendNotes: (id, text) => requireRealBackend().appendNotes(id, text),
     setStatus: (id, status) => requireRealBackend().setStatus(id, status),
     create: (input) => requireRealBackend().create(input),
+    addDependency: (id, dependsOnId, type) => requireRealBackend().addDependency(id, dependsOnId, type),
   });
   const refresh = () => void source.refresh();
   // Pending sling (bw-xuhh): the command layer's own phase/outcome events, broadcast to whichever cockpit

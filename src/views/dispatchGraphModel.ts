@@ -555,6 +555,9 @@ export function cardLook(
     }
     case 'awaiting-merge':
       return { icon: 'git-pull-request', word: 'Ready to merge' };
+    case 'review':
+      // bw-uvke.20: merged, kept open for its [after-merge] steps. The word is the state's; it is not the [review] criterion tag.
+      return { icon: 'eye', word: 'Review' };
     case 'cleanup-pending':
       return { icon: 'trash', word: 'Cleanup' };
     case 'parked':

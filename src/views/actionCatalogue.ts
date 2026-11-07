@@ -82,6 +82,9 @@ export const ACTION_CATALOGUE: readonly ActionCatalogueEntry[] = [
   { kind: 'dismissRunaway', command: 'beadweaver.dismissRunawayBead', withId: true, surfaces: ['sidebar'], states: ['over-spend', 'no-commit'] },
   // bw-uvke.12: Approve launch on a Needs You row for a bead the Launch gate holds until a human approves it.
   { kind: 'approveLaunch', command: 'beadweaver.approveLaunchBead', withId: true, surfaces: ['sidebar'], states: ['launch-approval'] },
+  // bw-uvke.20: the two verbs of a Needs You Review row (merged, kept open for its [after-merge] steps).
+  { kind: 'reviewDone', command: 'beadweaver.reviewDoneBead', withId: true, surfaces: ['sidebar'], states: ['review'] },
+  { kind: 'reviewDidntWork', command: 'beadweaver.reviewDidntWorkBead', withId: true, surfaces: ['sidebar'], states: ['review'] },
   // bw-hbeg: Retry cleanup on an Active Beads Done row whose leftover worktree/branch the reconciler will retry itself.
   { kind: 'retryCleanup', command: 'beadweaver.retryCleanup', withId: true, surfaces: ['sidebar'], states: ['cleanup-pending'] },
   // bw-mjzh.5: the two verbs of a Needs You cleanup-pending row whose cleanup ended terminal (cleanup_terminal).
@@ -152,6 +155,8 @@ export const PARITY_ALLOW_LIST: readonly ParityAllowance[] = [
   { command: 'beadweaver.updateMain', reason: 'project-level, not a bead action: it fast-forwards the human\'s main to the integration ref, so neither bead surface has a row to offer it on; the command palette reaches it' },
   { command: 'beadweaver.dismissRunawayBead', reason: 'sidebar-only: it dismisses a Needs You row (over-spend / no-commit), an alert on top of the in-session state, which the panel menu keys on and has no row for' },
   { command: 'beadweaver.approveLaunchBead', reason: 'sidebar-only: it answers a Needs You row for a bead held for launch approval before any session exists; the Dispatch panel has no row for a bead that has not started, and the command palette reaches it regardless' },
+  { command: 'beadweaver.reviewDoneBead', reason: 'sidebar-only: it answers a Needs You Review row, which the Dispatch panel shows as a plain Review card without these two verbs yet; the command palette reaches it regardless' },
+  { command: 'beadweaver.reviewDidntWorkBead', reason: 'sidebar-only: it answers a Needs You Review row, which the Dispatch panel shows as a plain Review card without these two verbs yet; the command palette reaches it regardless' },
   { command: 'beadweaver.retryCleanup', reason: 'sidebar-only: it only runs early a cleanup the reconciler already retries on its own, from the Done row of a closed bead, so the panel loses no capability without it' },
   { command: 'beadweaver.deleteOriginBranchAnyway', reason: 'sidebar-only: it answers a Needs You cleanup row, a closed bead the Dispatch panel shows no row for; the command palette reaches it regardless' },
   { command: 'beadweaver.forgetCleanup', reason: 'sidebar-only: it answers a Needs You cleanup row, a closed bead the Dispatch panel shows no row for; the command palette reaches it regardless' },

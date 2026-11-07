@@ -36,6 +36,7 @@ export const NEEDS_YOU_KINDS: readonly NeedsYouKind[] = [
   'blocked',
   'needs-input',
   'awaiting-merge',
+  'review',
   'merged-unverified',
   'cleanup-pending',
   'session-dead',
@@ -64,6 +65,8 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
   blocked: { label: 'Waiting on you · Blocked on a decision', hint: "The session reported it's blocked on a decision, not a crash: Show Session and give it your choice there", icon: 'debug-pause', color: 'charts.yellow' },
   'needs-input': { label: 'Waiting on you · Question', hint: 'The session asked a question: Show Session brings its session forward to answer it there', icon: 'question', color: 'charts.yellow' },
   'awaiting-merge': { label: 'Waiting on you · Ready to merge', hint: 'Verified, waiting for you to merge it; Show Session to change something first', icon: 'git-merge', color: 'charts.purple' },
+  // bw-uvke.20: landed on main, kept open for its [after-merge] steps. "Review" here is this state; it is not the [review] criterion tag.
+  review: { label: 'Review', hint: 'Merged to main. Do the after-merge steps below, then Done if it worked, or Didn’t work… to note what failed and file a bug', icon: 'eye', color: 'charts.blue' },
   'merged-unverified': { label: 'Merged, unverified', hint: 'Merged to main, but it was not dispatch-needs-merge, so acceptance criteria were not confirmed: Confirm Merged… accepts it and closes the bead', icon: 'git-merge', color: 'charts.orange' },
   'cleanup-pending': { label: 'Cleanup pending', hint: 'Merged, but its worktree or branch is still there and the reconciler will not remove it on its own (a dirty worktree, or no merged_commit on main): look at it, then remove it', icon: 'trash', color: 'charts.yellow' },
   'session-dead': { label: 'Session ended', hint: 'Claimed in a chat session that is no longer running: set it aside to release the claim', icon: 'debug-disconnect', color: 'charts.orange' },
@@ -105,6 +108,7 @@ export const NEEDS_YOU_FIRST_MOVE: Record<NeedsYouKind, NeedsYouFirstMove | unde
   stale: 'tidyUp',
   'gate-label': 'tidyUp',
   'awaiting-merge': 'merge',
+  review: 'checkOnIt',
 };
 
 export const FIRST_MOVE_LABEL: Record<NeedsYouFirstMove, string> = {
@@ -270,7 +274,9 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingVi
   const hint = failedLike && !item.hasDispatchSession ? NO_SESSION_FAILED_HINT : entry.kind === 'session-dead' && item.neverClaimed ? NEVER_CLAIMED_HINT : p.hint;
   const runaway = item.runaway?.kind === entry.kind ? item.runaway : undefined;
   const note =
-    entry.kind === 'gate-label'
+    entry.kind === 'review' && (item.afterMergeSteps ?? []).length > 0
+      ? ` · ${item.afterMergeSteps!.join('; ')}`
+      : entry.kind === 'gate-label'
       ? ` · ${item.gateLabels.join(', ')}`
       : entry.kind === 'label-conflict'
         ? ` · ${(item.labelConflict ?? []).join(', ')}`
@@ -289,6 +295,8 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingVi
         : // A stopped session is offered the verbs of a waiting one (Show Session first): package.json's menus key on `session-waiting`.
           `needsyou.${entry.kind === 'session-stopped' ? 'session-waiting' : entry.kind}`;
   const word = reason ? ` · ${waitingWordOf(item) ?? `Waiting on you · ${reason.word}`}` : '';
+  const steps = entry.kind === 'review' ? (item.afterMergeSteps ?? []) : [];
+  const stepsText = steps.length > 0 ? `\nAfter merge, you will need to:\n${steps.map((s, n) => `${n + 1}. ${s}`).join('\n')}` : '';
   const base = flat ? `${reason ? reason.word : flatWord(entry.kind)} · P${item.priority}${note}` : `P${item.priority}${note}${word}`;
   const { description, icon, color } = pendingDescription(base, p, pending, item.id);
   return {
@@ -297,7 +305,7 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingVi
     description,
     // A failed or blocked bead says what is known: why (the verify reason, or the handoff's own summary when
     // blocked, which names the exit status when there was no handoff) and where the output is.
-    tooltip: `${item.id}: ${item.title}\n${hint}${entry.kind === 'label-conflict' ? `
+    tooltip: `${item.id}: ${item.title}\n${hint}${stepsText}${entry.kind === 'label-conflict' ? `
 Labels: ${(item.labelConflict ?? []).join(', ')}` : ''}${entry.kind === 'billing-mismatch' && item.billingMismatch ? `\n${item.billingMismatch.cause}.` : ''}${runaway ? `\n${runawayDetail(runaway)}` : ''}${failedLike && item.why !== undefined ? `\n${item.why}` : ''}${
       failedLike && item.sessionLog !== undefined ? `\nSession output: ${item.sessionLog}` : ''
     }${failedLike && item.verifyLog !== undefined ? `\nVerify output: ${item.verifyLog}` : ''}`,

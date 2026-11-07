@@ -20,9 +20,12 @@ import {
   HUMAN_ONLY_REASON,
   LABEL_QUEUED,
   LABEL_RETRYING,
+  LABEL_REVIEW,
   LABEL_RUNNING,
   LABEL_VERIFYING,
   markCleanupPending,
+  META_REVIEW_DONE,
+  META_REVIEW_FAILED,
   META_DISPATCH_SESSION,
   META_DX_NOTE,
   META_DX_RATING,
@@ -52,7 +55,7 @@ import { releaseHold as rederiveReleaseHold } from './reconcile';
 import { recheckOutcome, verifyNowDecision } from './verifyNow';
 import { criteriaOf, Decision, decisionOf, reviewCriteriaOf } from './verify';
 import { BeadEvent } from './events';
-import { DispatchItem, DispatchModel, EpicSummary, sessionPresenceOf } from './model/dispatch';
+import { afterMergeStepsOf, DispatchItem, DispatchModel, EpicSummary, sessionPresenceOf } from './model/dispatch';
 import { epicHumanOnlyIds, epicSlingIds } from './epicSling';
 import { planMove, Slot } from './model/epicReorder';
 import { stackRankOf } from './model/stackRank';
@@ -84,7 +87,7 @@ export interface ActionsLauncher {
 /** Fresh reads: the read-back after a write must not come from a cached snapshot. */
 export type ActionsBackend = Pick<
   IssueBackend,
-  'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'unsetMetadata' | 'appendNotes' | 'setPriority' | 'setStatus' | 'defer' | 'close' | 'create'
+  'show' | 'addLabel' | 'removeLabel' | 'relabel' | 'setMetadata' | 'unsetMetadata' | 'appendNotes' | 'setPriority' | 'setStatus' | 'defer' | 'close' | 'create' | 'addDependency'
 >;
 
 /** What the human decided in Set aside…: `later` (optionally until a date: ISO `YYYY-MM-DD` or `+Nd`) or `never` wanted, with a reason. */
@@ -132,6 +135,16 @@ export interface ActionsUi {
 export type ApproveLaunchResult =
   | { approved: true; by: string; at: string }
   | { approved: false; reason: 'closed' | 'already-approved'; message: string };
+
+/** Done's outcome in the Review state (bw-uvke.20). `not-in-review` means the bead does not carry `dispatch-review`. */
+export type ReviewDoneResult =
+  | { done: true; by: string; at: string }
+  | { done: false; reason: 'not-in-review'; message: string };
+
+/** Didn't work…'s outcome in the Review state (bw-uvke.20): the bug bead filed from the note. `empty-note` writes nothing. */
+export type ReviewDidntWorkResult =
+  | { filed: true; bugId: string }
+  | { filed: false; reason: 'not-in-review' | 'empty-note'; message: string };
 
 /** Resolve Label Conflict…'s outcome: `already-resolved` means the re-read found at most one `dispatch-*` label, so nothing was written or asked. */
 export type ResolveLabelConflictResult = { resolved: true } | { resolved: false; reason: 'already-resolved' | 'cancelled'; message: string };
@@ -569,6 +582,82 @@ export class DispatchActions {
     }
     this.deps.refresh();
     return { approved: true, by: stored.by, at: stored.at };
+  }
+
+  /**
+   * Done (bw-uvke.20): in the Review state the person did the `[after-merge]` steps and they worked. Records
+   * `review_done {by, at}`, reads it back (throws on a mismatch), then closes the bead and clears `dispatch-review`. It never
+   * puts the bead back in the dispatch queue: the bead is closed, and no `dispatch-*` label but the one it had is touched.
+   */
+  async reviewDone(id: string): Promise<ReviewDoneResult> {
+    const { backend } = this.deps;
+    const prompted = this.promptedNow(id);
+    const before = await backend.show(id);
+    if (before.status === 'closed' || !(before.labels ?? []).includes(LABEL_REVIEW)) {
+      return { done: false, reason: 'not-in-review', message: `${id} is not in Review` };
+    }
+    const by = this.deps.reviewer?.() ?? os.userInfo().username;
+    const at = new Date().toISOString();
+    await backend.setMetadata(id, META_REVIEW_DONE, JSON.stringify({ by, at }));
+    const stored = (await backend.show(id)).metadata?.[META_REVIEW_DONE];
+    const parsed = typeof stored === 'string' ? (JSON.parse(stored) as { by?: unknown; at?: unknown }) : (stored as { by?: unknown; at?: unknown } | undefined);
+    if (parsed?.by !== by || parsed?.at !== at) {
+      throw new BackendError('bad-output', `${id} has no ${META_REVIEW_DONE} {by, at} when read back after Done`);
+    }
+    await this.closeFromReview(id, before, `After-merge steps done by ${by}.`);
+    this.deps.refresh();
+    await this.stamp(id, 'review-done', prompted);
+    return { done: true, by, at };
+  }
+
+  /**
+   * Didn't work… (bw-uvke.20): the `[after-merge]` steps did not work. Takes the person's `note`, appends it to the bead's notes,
+   * files a linked bug bead (`discovered-from` the original) carrying the note and the steps, records `review_failed`
+   * `{by, at, note, bug}`, and then **closes the original**: its commit is on main and is not undone, so the open work is
+   * the bug, not the bead (docs/design/conventions.md "Review"). It never returns the bead to the dispatch queue.
+   */
+  async reviewDidntWork(id: string, note: string): Promise<ReviewDidntWorkResult> {
+    const { backend } = this.deps;
+    const prompted = this.promptedNow(id);
+    const text = note.trim();
+    if (text === '') {
+      return { filed: false, reason: 'empty-note', message: 'Say what did not work: the note goes on the bug bead' };
+    }
+    const before = await backend.show(id);
+    if (before.status === 'closed' || !(before.labels ?? []).includes(LABEL_REVIEW)) {
+      return { filed: false, reason: 'not-in-review', message: `${id} is not in Review` };
+    }
+    const by = this.deps.reviewer?.() ?? os.userInfo().username;
+    const steps = afterMergeStepsOf(before.acceptanceCriteria);
+    const bug = await backend.create({
+      title: `After-merge steps of ${id} did not work: ${before.title}`.slice(0, 200),
+      issueType: 'bug',
+      priority: before.priority,
+      description: `Found in Review of ${id} (${before.title}), after it merged.\n\nWhat did not work (${by}): ${text}${steps.length > 0 ? `\n\nAfter-merge steps:\n${steps.map((s, n) => `${n + 1}. ${s}`).join('\n')}` : ''}`,
+      acceptanceCriteria: steps.length > 0 ? steps.map((s) => `The after-merge step works: ${s}`).join('\n') : `The problem noted in Review of ${id} is fixed.`,
+    });
+    await backend.addDependency(bug.id, id, 'discovered-from');
+    await backend.appendNotes(id, `Review: after-merge steps did not work (${by}): ${text}\nBug filed: ${bug.id}`);
+    await backend.setMetadata(id, META_REVIEW_FAILED, JSON.stringify({ by, at: new Date().toISOString(), note: text, bug: bug.id }));
+    if (!(await backend.show(id)).metadata?.[META_REVIEW_FAILED]) {
+      throw new BackendError('bad-output', `${id} has no ${META_REVIEW_FAILED} when read back after Didn't work`);
+    }
+    await this.closeFromReview(id, before, `After-merge steps did not work (${by}); filed ${bug.id}.`);
+    this.deps.refresh();
+    await this.stamp(id, 'review-didnt-work', prompted);
+    return { filed: true, bugId: bug.id };
+  }
+
+  /** Close a Review bead and clear its `dispatch-review` label; its worktree and branch go to the reconciler, as for any close that bypasses the queue's `finish()` (bw-ftbk). */
+  private async closeFromReview(id: string, before: Issue, why: string): Promise<void> {
+    const { backend } = this.deps;
+    const commit = typeof before.metadata?.[META_MERGED_COMMIT] === 'string' ? before.metadata[META_MERGED_COMMIT] : undefined;
+    await backend.close(id, `${commit ? `Merged to main in ${commit}; ` : ''}${why}`);
+    await backend.removeLabel(id, LABEL_REVIEW);
+    if (commit !== undefined) {
+      await markCleanupPending(backend, id, commit, commit);
+    }
+    await this.deps.events?.record(id, { kind: 'state', to: 'merged' });
   }
 
   /** The failed checks of `id`'s verify record that Merge with override may name (bw-eptd.4); [] unless it waits on `checks-failed`. */
