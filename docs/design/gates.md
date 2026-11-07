@@ -174,13 +174,13 @@ other if the built-in check counts differ from the table's numbered items.
   `review_rejection` the way bw-dqpn's `scripts/metrics/review-history.js` does (one judgment per criterion listed; a
   deferred criterion is a rejection). With 3 or more judgments and no variation it carries a **Never varied** chip
   (dashed, with words) naming it a candidate for sampled review or an automatic check; with both outcomes it says only
-  the counts; with fewer than 3 it says *Too few judgments*. The flag is evidence, not a change. The link to the gate
-  editor (G6) is wording only until that editor exists. `gate_approval` has no writer yet, so no other entry has a
+  the counts; with fewer than 3 it says *Too few judgments*. The flag is evidence, not a change. The flag points
+  at the gate editor ("Edit this gate…", below). `gate_approval` has no writer yet, so no other entry has a
   history. Code: `reviewCriteriaHistory`, `historyOf` in `lifecycleModel.ts`; test `gates: history`.
 - Capture for it: `npm run demo:capture -- gates` (scenario in `scripts/demo/capture-scenarios.js`) seeds three layers in
   a scratch `BEADWEAVER_HOME` and writes `docs/demos/bw-uvke.5/01-project-view.png` and `02-area-view.png`.
 - Code: `src/gates/lifecycleModel.ts` (pure), `src/views/gatesHtml.ts`, `src/views/gatesPanel.ts`. Settings
-  come from the project file through `validationsOf`, `mergePath` and `onPostMergeFailure`; the policy block's from the gate layers (`effectiveGates`). No edit control (bw-uvke.6 adds editing).
+  come from the project file through `validationsOf`, `mergePath` and `onPostMergeFailure`; the policy block's from the gate layers (`effectiveGates`). Editing is below (bw-uvke.6).
 - Capture: `npm run demo:capture-gates` writes `docs/demos/bw-uvke.1/01-gates-page.png` (zoomed out so the whole
   page is in one image).
 
@@ -354,6 +354,38 @@ The `mode` of an `ai-review` entry is required by the schema but does not change
 Each outcome writes `gate_decision {gate: "merge", mode, layer, rule}` on the bead, and a `Merge gate` step event
 (outcome `queued` or `held`), so why a bead merged without a human is traceable. Only a verify that runs through the
 extension's session end or Verify now consults the gate; the `bw` CLI's verify passes no reader and holds everything.
+
+## Editing gates
+
+*(Built by bw-uvke.6. Code: `src/gates/writePolicy.ts` (pure of `vscode`), `src/gates/gitPort.ts`, `src/views/gatesEditHost.ts`,
+the editor in `src/views/gatesHtml.ts`. Tests: `gates: write`, `gates: team edit`, `gates: bead override`, and the real-git half
+`gates: team edit (real git)` in the integration tier.)*
+
+Each effective-policy block on the Gates page has **Edit this gate…**, and the page has **Edit areas…**. The editor lists the
+gate's entries (who checks, mode, `sample`, a `check` picked **by name from the validations table**, and rules: type, label,
+`[review]` criteria, area) and asks **who the change is for**, one choice with its consequence written beside it:
+
+- **Just me, on this project** (`local`) and **Just me, on every project** (`global`): written at once to
+  `~/.beadweaver/projects/<name>.json` or `~/.beadweaver/settings.json`, keeping every other key, then **read back**; a mismatch
+  throws (`writeGateLayer`, `writeAreasLayer`).
+- **The whole team** (`team`): the repo layer is read only from the landed tree, so it is never written in place.
+  `teamGateEdit` creates a bead (labelled `gates-team-edit`, with acceptance criteria) and the branch `bead/<id>` whose one
+  commit changes only `.beadweaver/settings.json` (the landed file with this gate or the areas replaced, every other key
+  kept). Git plumbing through a temporary index (`realGitPort`): no checkout, working tree or `refs/beadweaver/main` is
+  touched, and an existing branch of that name is never moved. It reaches `main` through the merge queue like any change, and
+  the live policy is unchanged until it lands (the reader looks at the landed ref, not the branch). With no landed ref the
+  edit is refused and no bead is made.
+- **A team lock is a floor**: an edit from `local`, `global` or a bead that goes below the repo `lock.minimum` is **refused with
+  the reason** ("The merge gate is locked by the team … use the team layer instead"), naming the layer to offer (`offer:
+  'team'`), instead of being left for the resolver to ignore silently. A gate that is locked opens its editor with *Locked by the
+  team* and the team layer preselected.
+
+**Gates for this bead…** is a button in the bead panel's *Gates* section (the same section lists the bead's `gate_override` with
+who set it and when). It asks which gate and how strictly, then `setBeadOverride` writes `gate_override` (JSON of
+`{<gate>: {entries, by, at}}`, other gates kept) and reads it back; `by` and `at` are what lets the resolver accept a loosening
+(D2). A blank person is refused. That the writer is a human and not a session is still bw-uvke.8's guard.
+
+Capture: `npm run demo:capture -- gates-edit` writes `docs/demos/bw-uvke.6/` (the editor, the lock, the bead-panel verb).
 
 ### Points for the reviewer (of "Today", above)
 

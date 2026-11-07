@@ -27,6 +27,8 @@ export interface BeadPanelActionsDeps {
   why?: WhyDeps;
   /** The bead's own runs from the shared test-run log (bw-ajwn.4's `testRunsFor`), for the Timeline; absent, it shows phases and steps only. */
   testRuns?(id: string): TestRunRecord[];
+  /** "Gates for this bead..." (bw-uvke.6): asks what to change and writes `gate_override`; resolves with a refusal to show, or undefined. */
+  editBeadGates?(id: string): Promise<string | undefined>;
 }
 
 type Mode = { kind: 'edit'; id: string } | (BeadFormMode & { kind: 'create' });
@@ -58,6 +60,7 @@ export class BeadPanel {
   private readonly actions: IssueActions;
   private readonly why: WhyHost;
   private readonly testRunsOf: (id: string) => TestRunRecord[];
+  private readonly beadGates: ((id: string) => Promise<string | undefined>) | undefined;
   private renderSeq = 0;
   private hasRenderedOnce = false;
   private editing = false;
@@ -126,6 +129,7 @@ export class BeadPanel {
     this.actions = new IssueActions({ backend: actionsDeps.backend, ui, refresh: actionsDeps.refresh });
     this.why = new WhyHost(actionsDeps.why);
     this.testRunsOf = actionsDeps.testRuns ?? (() => []);
+    this.beadGates = actionsDeps.editBeadGates;
     if (mode.kind === 'edit') {
       BeadPanel.open.set(mode.id, this);
     }
@@ -305,6 +309,12 @@ export class BeadPanel {
       if (backend && (await this.why.handle(id, m as { type?: unknown; index?: unknown }, () => backend.show(id))) && m.type === 'explainCost') {
         await this.render();
       }
+      return;
+    }
+    if (this.mode.kind === 'edit' && m.type === 'editBeadGates') {
+      const refusal = await this.beadGates?.(this.mode.id).catch((err: unknown) => (err instanceof Error ? err.message : String(err)));
+      if (refusal) { this.post({ type: 'error', message: refusal }); }
+      await this.render();
       return;
     }
     if (m.type === 'reload') {

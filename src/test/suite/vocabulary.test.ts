@@ -13,8 +13,12 @@ import { BOARD_COLUMNS } from '../../views/planningModel';
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 const SRC = path.join(ROOT, 'src');
 
-/** The Gates page and panel are the lifecycle gates themselves: "gate" is the right word there. */
-const LIFECYCLE_FILES = new Set(['gatesHtml.ts', 'gatesPanel.ts']);
+/**
+ * The Gates page and panel are the lifecycle gates themselves: "gate" is the right word there. So are the editor's host flow
+ * (gatesEditHost.ts) and the bead panel (beadPanelHtml.ts), whose "Gates for this bead…" section is the same lifecycle gate
+ * edited per bead (bw-uvke.6); beadPanelHtml.ts has no other "gate" string.
+ */
+const LIFECYCLE_FILES = new Set(['gatesHtml.ts', 'gatesPanel.ts', 'gatesEditHost.ts', 'beadPanelHtml.ts']);
 
 /** Literals that are identifiers, not words a person reads: model keys, ids, import paths. */
 const INTERNAL = new Set(['gated', 'ready-gated', 'gate-label', 'beadweaver.gates', 'bead.merge-gate']);

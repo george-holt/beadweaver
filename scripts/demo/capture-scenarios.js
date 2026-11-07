@@ -21,6 +21,13 @@ const SCENARIOS = {
     prepare: ['compile:demo'],
     scratchHome: true,
   },
+  // bw-uvke.6: editing a gate and choosing the layer (Gates page editor), and the bead panel's "Gates for this bead...".
+  'gates-edit': {
+    script: 'out/demo/capture-bw-uvke-6.js',
+    out: 'docs/demos/bw-uvke.6',
+    prepare: ['compile:demo'],
+    scratchHome: true,
+  },
 };
 
 /**

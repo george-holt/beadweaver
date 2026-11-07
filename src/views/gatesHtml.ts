@@ -110,7 +110,7 @@ function historyLine(h: JudgmentHistory): string {
   const counts = `Judged ${plural(h.judged, 'time')}: ${h.approvals} approved, ${h.rejections} rejected.`;
   const flag =
     h.verdict === 'candidate'
-      ? ` <span class="chip candidate" data-verdict="candidate">Never varied in ${h.judged} judgments</span> A candidate for sampled review or an automatic check. This is evidence, not a change; you will change it in the gate editor, which is not built yet.`
+      ? ` <span class="chip candidate" data-verdict="candidate">Never varied in ${h.judged} judgments</span> A candidate for sampled review or an automatic check. This is evidence, not a change; change it with “Edit this gate…” on the Merge gate.`
       : h.verdict === 'too-few'
         ? ` <span class="chip" data-verdict="too-few">Too few judgments</span> At least ${MIN_JUDGMENTS} are needed before a pattern means anything.`
         : '';
@@ -153,15 +153,16 @@ function policyRow(e: ResolvedEntry): string {
 }
 
 /** The effective policy of one gate for the chosen scope: each entry with where it came from, and any lock or ignored layer. */
-function policyBlock(p: ResolvedGate): string {
+function policyBlock(p: ResolvedGate, editable: boolean): string {
   const lock = p.lock ? `<p class="gate-note lock-note"><span class="icon" aria-hidden="true">${svg(LOCK)}</span><span class="word">Locked</span> by the team: no layer can go below ${esc(modePhrase(p.lock))}.</p>` : '';
   const ignored = p.ignored.map((i) => `<p class="gate-note muted ignored">The ${esc(layerLabel(i.layer))} value is ignored: ${esc(i.reason)}.</p>`).join('');
-  return `<div class="policy" data-policy="${esc(p.gate)}"><h4>Effective policy</h4>${lock}<ul class="entries">${p.entries.map(policyRow).join('')}</ul>${ignored}</div>`;
+  const edit = editable ? `<p><button type="button" data-edit-gate="${esc(p.gate)}">Edit this gate…</button></p>` : '';
+  return `<div class="policy" data-policy="${esc(p.gate)}"><h4>Effective policy</h4>${lock}<ul class="entries">${p.entries.map(policyRow).join('')}</ul>${ignored}${edit}</div>`;
 }
 
-function gateCard(g: GateView, stage: string): string {
+function gateCard(g: GateView, stage: string, editable: boolean): string {
   const entries = g.entries.filter((e) => e.stage === stage);
-  const policy = g.policy && g.stage === stage ? policyBlock(g.policy) : '';
+  const policy = g.policy && g.stage === stage ? policyBlock(g.policy, editable) : '';
   const note = !entries.some((e) => e.validation) ? EMPTY_NOTES[`${g.id}:${stage}`] : undefined;
   if (entries.length === 0 && !note && !policy) {
     return '';
@@ -184,8 +185,8 @@ function builtInCard(s: LifecycleStage): string {
 </section>`;
 }
 
-function stageSection(s: LifecycleStage, lifecycle: Lifecycle): string {
-  const cards = [...lifecycle.gates.map((g) => gateCard(g, s.id)), builtInCard(s)].filter((c) => c !== '');
+function stageSection(s: LifecycleStage, lifecycle: Lifecycle, editable: boolean): string {
+  const cards = [...lifecycle.gates.map((g) => gateCard(g, s.id, editable)), builtInCard(s)].filter((c) => c !== '');
   return `<li class="stage" data-stage="${esc(s.id)}" data-checkpoints="${esc(s.checkpoints.join(' '))}">
 <h2>${esc(s.label)}</h2>
 <p class="stage-summary muted">${esc(s.summary)}</p>
@@ -199,8 +200,10 @@ export interface GatesPageOptions {
   scopes?: readonly ScopeChoice[];
   /** The chosen scope's value. */
   scope?: string;
-  /** Allows the picker's one script (it only reports the choice back to the extension). */
+  /** Allows the page's script (it only reports the choice, or an edit request, back to the extension). */
   nonce?: string;
+  /** Draws "Edit this gate…" on each effective-policy block and "Edit areas…" at the top (bw-uvke.6); needs a nonce. */
+  editable?: boolean;
 }
 
 const GROUP_LABEL = { project: '', area: 'Areas', bead: 'Beads' } as const;
@@ -219,16 +222,18 @@ function picker(scopes: readonly ScopeChoice[], scope: string | undefined): stri
 /** The Gates page for `lifecycle`. */
 export function renderGatesPage(lifecycle: Lifecycle, opts: GatesPageOptions = {}): string {
   const withPicker = opts.scopes !== undefined && opts.scopes.length > 0 && opts.nonce !== undefined;
+  const editable = opts.editable === true && opts.nonce !== undefined;
+  const withScript = withPicker || editable;
   const content = `<header><h1>Gates</h1>
-<p class="muted">Where a bead's work is checked on its way to <code>main</code>, as Beadweaver works today. This is the path of a bead that ships code. You can look here but not change anything yet.</p>
-${withPicker ? picker(opts.scopes!, opts.scope) : ''}</header>
-<ol class="flow">${lifecycle.stages.map((s) => stageSection(s, lifecycle)).join('\n')}</ol>`;
-  const script = withPicker
-    ? `<script nonce="${esc(opts.nonce!)}">const vscode = acquireVsCodeApi(); document.getElementById('scope').addEventListener('change', (e) => vscode.postMessage({ scope: e.target.value }));</script>`
+<p class="muted">Where a bead's work is checked on its way to <code>main</code>, as Beadweaver works today. This is the path of a bead that ships code. ${editable ? 'Choose “Edit this gate…” to change how strictly a gate checks.' : 'You can look here but not change anything yet.'}</p>
+${withPicker ? picker(opts.scopes!, opts.scope) : ''}${editable ? '<p><button type="button" data-edit-areas>Edit areas…</button></p>' : ''}</header>
+<ol class="flow">${lifecycle.stages.map((s) => stageSection(s, lifecycle, editable)).join('\n')}</ol>`;
+  const script = withScript
+    ? `<script nonce="${esc(opts.nonce!)}">const vscode = acquireVsCodeApi(); const pick = document.getElementById('scope'); if (pick) { pick.addEventListener('change', (e) => vscode.postMessage({ scope: e.target.value })); } document.querySelectorAll('[data-edit-gate]').forEach((b) => b.addEventListener('click', () => vscode.postMessage({ edit: b.getAttribute('data-edit-gate') }))); document.querySelectorAll('[data-edit-areas]').forEach((b) => b.addEventListener('click', () => vscode.postMessage({ editAreas: true })));</script>`
     : '';
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';${withPicker ? ` script-src 'nonce-${esc(opts.nonce!)}';` : ''}${opts.cspSource ? ` img-src ${opts.cspSource};` : ''}">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';${withScript ? ` script-src 'nonce-${esc(opts.nonce!)}';` : ''}${opts.cspSource ? ` img-src ${opts.cspSource};` : ''}">
 <title>Beadweaver Gates</title>
 <style>${STYLE}</style></head>
 <body>
@@ -243,4 +248,168 @@ export function renderGatesMessage(text: string): string {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';">
 <title>Beadweaver Gates</title><style>${STYLE}</style></head>
 <body><p class="muted">${esc(text)}</p></body></html>`;
+}
+
+// ---- The editor (bw-uvke.6) ----
+
+export interface GateEditorOptions {
+  nonce: string;
+  cspSource?: string;
+  /** Names of the validations table's entries, for a `check` entry to pick from by name (never a second list). */
+  checkNames?: readonly string[];
+  /** The result of the last save: shown at the top. */
+  notice?: { ok: boolean; text: string };
+}
+
+const EDITOR_STYLE = `
+  .editor fieldset { border: 1px solid var(--vscode-panel-border); border-radius: var(--r-chip); margin: 14px 0; padding: 8px 12px; }
+  .editor legend { font-weight: var(--fw-semibold); padding: 0 6px; }
+  .editor label { display: block; margin: 4px 0; }
+  .editor .row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 6px 0; border-top: 1px solid var(--vscode-panel-border); }
+  .editor .row:first-of-type { border-top: 0; }
+  .editor input[type=text], .editor input[type=number], .editor select, .editor textarea { font: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); padding: 2px 6px; }
+  .editor textarea { width: 100%; min-height: 8em; font-family: var(--vscode-editor-font-family); }
+  .editor .layer-opt { display: grid; grid-template-columns: 1.5em 1fr; gap: 0 4px; padding: 4px 0; }
+  .editor .layer-opt .why { grid-column: 2; }
+  .editor button { font: inherit; color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 1px solid var(--vscode-button-border, transparent); padding: 4px 12px; margin-right: 8px; cursor: pointer; }
+  .editor button.secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
+  .notice { border: 2px solid var(--vscode-descriptionForeground); border-radius: var(--r-chip); padding: 6px 12px; margin: 12px 0; }
+  .notice.bad { border-style: dashed; }
+  .notice .word { font-weight: var(--fw-semibold); }
+`;
+
+const MODE_OPTIONS: readonly { value: GateMode; label: string }[] = [
+  { value: 'human-before', label: 'A person approves first (approval before)' },
+  { value: 'human-after', label: 'A person reviews afterwards (review after)' },
+  { value: 'sampled', label: 'A person reviews 1 in N (sampled)' },
+  { value: 'automatic', label: 'Decided automatically (no person)' },
+];
+const TYPE_OPTIONS: readonly { value: ValidationType; label: string }[] = [
+  { value: 'human', label: 'Person' },
+  { value: 'check', label: 'Check (from the validations table)' },
+  { value: 'ai-review', label: 'AI review' },
+  { value: 'decision-review', label: 'Decision review' },
+];
+
+const LAYER_CHOICES = [
+  { value: 'local', label: 'Just me, on this project', why: 'Written now to your project file. Only you see it; it takes effect at once.' },
+  { value: 'global', label: 'Just me, on every project', why: 'Written now to your global file. Only you see it; it takes effect at once.' },
+  { value: 'team', label: 'The whole team', why: 'Creates a bead that changes only .beadweaver/settings.json. It takes effect for everyone once it merges through the merge queue.' },
+] as const;
+
+const selectHtml = (name: string, options: readonly { value: string; label: string }[], chosen: string): string =>
+  `<select name="${name}">${options.map((o) => `<option value="${esc(o.value)}"${o.value === chosen ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
+
+function entryEditRow(e: ResolvedEntry | undefined, checkNames: readonly string[]): string {
+  const when = e?.when ?? {};
+  const types = Array.isArray(when.type) ? when.type.join(', ') : (when.type ?? '');
+  const hasReview = when.hasReview === undefined ? '' : String(when.hasReview);
+  const checks = [...new Set([...(e?.check ? [e.check] : []), ...checkNames])];
+  return `<div class="row" data-entry>
+<label>Who checks ${selectHtml('type', TYPE_OPTIONS, e?.type ?? 'human')}</label>
+<label>Mode ${selectHtml('mode', MODE_OPTIONS, e?.mode ?? 'human-before')}</label>
+<label>1 in <input type="number" name="sample" min="1" value="${esc(e?.sample ?? '')}" aria-label="Sample: review 1 in N"></label>
+<label>Check ${selectHtml('check', [{ value: '', label: '(none)' }, ...checks.map((c) => ({ value: c, label: c }))], e?.check ?? '')}</label>
+<label>Only for type <input type="text" name="whenType" value="${esc(types)}" placeholder="any"></label>
+<label>with a label <input type="text" name="whenLabels" value="${esc((when.labels ?? []).join(', '))}" placeholder="any"></label>
+<label>[review] criteria ${selectHtml('whenHasReview', [{ value: '', label: 'either' }, { value: 'true', label: 'has' }, { value: 'false', label: 'has none' }], hasReview)}</label>
+<label>in area <input type="text" name="whenAreas" value="${esc((when.areas ?? []).join(', '))}" placeholder="any"></label>
+<button type="button" class="secondary" data-remove>Remove</button>
+</div>`;
+}
+
+function layerFieldset(locked: GateMode | undefined, what: string): string {
+  const lockNote = locked
+    ? `<p class="lock-note"><span class="icon" aria-hidden="true">${svg(LOCK)}</span><span class="word">Locked</span> This gate is locked by the team: nothing may go below ${esc(modePhrase(locked))}. Your own layers cannot loosen this; to change it, choose <strong>The whole team</strong>, which is reviewed and merged like any change.</p>`
+    : '';
+  return `<fieldset data-layers><legend>Who is this change for?</legend>${lockNote}
+${LAYER_CHOICES.map((c, i) => `<div class="layer-opt"><input type="radio" name="layer" id="layer-${c.value}" value="${c.value}" data-layer-choice="${c.value}"${(locked ? c.value === 'team' : i === 0) ? ' checked' : ''}><label for="layer-${c.value}">${esc(c.label)}</label><span class="why muted">${esc(c.why)}</span></div>`).join('\n')}
+</fieldset>
+<p class="muted">This changes ${esc(what)}.</p>`;
+}
+
+function editorPage(body: string, script: string, o: { nonce: string; cspSource?: string }): string {
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${esc(o.nonce)}';">
+<title>Beadweaver Gates</title>
+<style>${STYLE}${EDITOR_STYLE}</style></head>
+<body><div class="editor">${body}</div>
+<script nonce="${esc(o.nonce)}">const vscode = acquireVsCodeApi();${script}</script>
+</body></html>`;
+}
+
+const noticeHtml = (n: GateEditorOptions['notice']): string =>
+  n ? `<p class="notice ${n.ok ? 'ok' : 'bad'}" role="status"><span class="word">${n.ok ? 'Saved' : 'Not saved'}.</span> ${esc(n.text)}</p>` : '';
+
+const GATE_TITLES: Readonly<Record<string, string>> = { plan: 'Plan', launch: 'Launch', merge: 'Merge', afterMerge: 'After merge' };
+
+/** The editor for one gate: its entries (who checks, mode, rules), and the layer to write. Posts `{save: {gate, layer, entries}}`. */
+export function renderGateEditor(gate: string, current: ResolvedGate, o: GateEditorOptions): string {
+  const checkNames = o.checkNames ?? [];
+  const rows = (current.entries.length > 0 ? current.entries : [undefined]).map((e) => entryEditRow(e, checkNames)).join('\n');
+  const body = `<h1>Edit the ${esc(GATE_TITLES[gate] ?? gate)} gate</h1>
+<p class="muted">Each entry says who checks, how strictly, and for which beads. A bead matching an entry is checked as it says; entries for the same check collapse to the strictest.</p>
+${noticeHtml(o.notice)}
+<form id="gate-form" data-gate="${esc(gate)}">
+<fieldset><legend>Entries</legend><div id="entries">${rows}</div><template id="blank">${entryEditRow(undefined, checkNames)}</template><p><button type="button" class="secondary" id="add">Add an entry</button></p></fieldset>
+${layerFieldset(current.lock, `the ${GATE_TITLES[gate] ?? gate} gate`)}
+<p><button type="submit">Save</button><button type="button" class="secondary" id="cancel">Back to the gates</button></p>
+</form>`;
+  const script = `
+const form = document.getElementById('gate-form');
+const list = (v) => v.split(',').map((s) => s.trim()).filter((s) => s !== '');
+function readRow(r) {
+  const f = (n) => r.querySelector('[name=' + n + ']').value;
+  const e = { type: f('type'), mode: f('mode') };
+  if (e.mode === 'sampled') { e.sample = Number(f('sample')); }
+  if (e.type === 'check' && f('check') !== '') { e.check = f('check'); }
+  const when = {};
+  const t = list(f('whenType')); if (t.length === 1) { when.type = t[0]; } else if (t.length > 1) { when.type = t; }
+  const l = list(f('whenLabels')); if (l.length) { when.labels = l; }
+  const a = list(f('whenAreas')); if (a.length) { when.areas = a; }
+  if (f('whenHasReview') !== '') { when.hasReview = f('whenHasReview') === 'true'; }
+  if (Object.keys(when).length) { e.when = when; }
+  return e;
+}
+document.getElementById('add').addEventListener('click', () => { document.getElementById('entries').appendChild(document.getElementById('blank').content.cloneNode(true)); });
+form.addEventListener('click', (ev) => { if (ev.target.hasAttribute('data-remove')) { ev.target.closest('[data-entry]').remove(); } });
+document.getElementById('cancel').addEventListener('click', () => vscode.postMessage({ cancel: true }));
+form.addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const layer = form.querySelector('[name=layer]:checked').value;
+  vscode.postMessage({ save: { gate: form.getAttribute('data-gate'), layer, entries: [...document.querySelectorAll('#entries [data-entry]')].map(readRow) } });
+});`;
+  return editorPage(body, script, o);
+}
+
+/** The areas editor: one area per line, `name: path, path`. Posts `{saveAreas: {layer, text}}`. */
+export function renderAreasEditor(areas: Readonly<Record<string, { paths: readonly string[] }>>, o: GateEditorOptions): string {
+  const text = Object.entries(areas).map(([n, a]) => `${n}: ${a.paths.join(', ')}`).join('\n');
+  const body = `<h1>Edit areas</h1>
+<p class="muted">An area is a named part of the product, as path prefixes (<code>src/dispatch/</code>) or exact paths. A gate rule can then say “in area …”. One area per line: <code>name: path, path</code>.</p>
+${noticeHtml(o.notice)}
+<form id="areas-form">
+<fieldset><legend>Areas</legend><textarea name="text" aria-label="Areas, one per line">${esc(text)}</textarea></fieldset>
+${layerFieldset(undefined, 'the areas')}
+<p><button type="submit">Save</button><button type="button" class="secondary" id="cancel">Back to the gates</button></p>
+</form>`;
+  const script = `
+const form = document.getElementById('areas-form');
+document.getElementById('cancel').addEventListener('click', () => vscode.postMessage({ cancel: true }));
+form.addEventListener('submit', (ev) => { ev.preventDefault(); vscode.postMessage({ saveAreas: { layer: form.querySelector('[name=layer]:checked').value, text: form.querySelector('[name=text]').value } }); });`;
+  return editorPage(body, script, o);
+}
+
+/** `name: path, path` lines as an areas map; a malformed line is returned as the problem. */
+export function parseAreasText(text: string): { areas: Record<string, string[]> } | { problem: string } {
+  const areas: Record<string, string[]> = {};
+  for (const line of text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l !== '')) {
+    const at = line.indexOf(':');
+    const name = at < 0 ? '' : line.slice(0, at).trim();
+    const paths = at < 0 ? [] : line.slice(at + 1).split(',').map((p) => p.trim()).filter((p) => p !== '');
+    if (name === '' || paths.length === 0) { return { problem: `“${line}” is not “name: path, path”` }; }
+    areas[name] = paths;
+  }
+  return { areas };
 }

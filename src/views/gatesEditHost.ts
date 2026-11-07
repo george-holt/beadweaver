@@ -1,0 +1,92 @@
+/**
+ * The extension-host side of editing gates (bw-uvke.6): the Gates page editor's writers, and the bead panel's "Gates for this
+ * bead..." flow. Thin: every rule (locks, read-back, the team edit as a bead, the human by/at record) is in
+ * src/gates/writePolicy.ts, tested without VS Code. This file only chooses the person, the files and the questions.
+ */
+
+import * as os from 'os';
+import * as vscode from 'vscode';
+import type { IssueBackend } from '../backend/types';
+import { realGitPort } from '../gates/gitPort';
+import { effectiveGates } from '../gates/readPolicy';
+import { GATE_NAMES, MODES, type GateEntry, type GateName } from '../gates/policy';
+import { setBeadOverride, teamGateEdit, writeAreasLayer, writeGateLayer, type EditLayer, type GitPort } from '../gates/writePolicy';
+import { validationsOf, readProjectSettings } from '../settings/projectSettings';
+import type { ReadSettingsInput } from '../settings/settingsLayers';
+import type { GatesEditDeps } from './gatesPanel';
+
+export interface GatesEditEnv {
+  /** Where the layers are read from and the local/global files live. */
+  source(): ReadSettingsInput;
+  backend(): IssueBackend;
+  /** The person recorded on a team edit's bead and a bead override; defaults to the OS user. */
+  who?(): string;
+  git?(repoRoot: string): GitPort;
+  now?(): Date;
+}
+
+const whoOf = (env: GatesEditEnv): string => env.who?.() ?? os.userInfo().username;
+
+/** The Gates page editor's writers. */
+export function gatesEditDeps(env: GatesEditEnv): GatesEditDeps {
+  const teamSource = (): { git: GitPort } | undefined => {
+    const root = env.source().repoRoot;
+    return root ? { git: (env.git ?? realGitPort)(root) } : undefined;
+  };
+  return {
+    checkNames: () => {
+      const s = env.source();
+      try { return validationsOf(readProjectSettings(s.home, s.name)).map((v) => v.name); } catch { return []; }
+    },
+    async saveGate(layer: EditLayer, gate: GateName, entries: GateEntry[]) {
+      const value = { entries };
+      if (layer === 'team') {
+        const team = teamSource();
+        if (!team) { return { ok: false, text: 'Open a project folder first: the team layer is the project’s own settings file.' }; }
+        const r = await teamGateEdit({ git: team.git, backend: env.backend(), gate, value, by: whoOf(env) });
+        return r.ok
+          ? { ok: true, text: `Created ${r.beadId} on branch ${r.branch}. It changes only .beadweaver/settings.json and takes effect once it merges through the merge queue.` }
+          : { ok: false, text: r.reason };
+      }
+      const r = writeGateLayer(env.source(), layer, gate, value);
+      return r.ok ? { ok: true, text: `Written to your ${layer === 'local' ? 'project' : 'global'} settings and read back. It takes effect now.` } : { ok: false, text: r.reason };
+    },
+    async saveAreas(layer: EditLayer, areas: Record<string, string[]>) {
+      if (layer === 'team') {
+        const team = teamSource();
+        if (!team) { return { ok: false, text: 'Open a project folder first: the team layer is the project’s own settings file.' }; }
+        const r = await teamGateEdit({ git: team.git, backend: env.backend(), areas, by: whoOf(env) });
+        return r.ok ? { ok: true, text: `Created ${r.beadId} on branch ${r.branch}. It takes effect once it merges.` } : { ok: false, text: r.reason };
+      }
+      const r = writeAreasLayer(env.source(), layer, areas);
+      return r.ok ? { ok: true, text: 'Written and read back. It takes effect now.' } : { ok: false, text: r.reason };
+    },
+  };
+}
+
+/**
+ * "Gates for this bead...": pick a gate, then how strictly it checks this bead; the bead's other entries for that gate keep
+ * their kind and `when`, with the new mode. Resolves with a refusal to show, or undefined (written, or cancelled).
+ */
+export async function editBeadGatesFlow(env: GatesEditEnv, id: string): Promise<string | undefined> {
+  const backend = env.backend();
+  const bead = await backend.show(id);
+  const eff = effectiveGates(env.source(), bead).policy;
+  const gate = await vscode.window.showQuickPick(GATE_NAMES.map((g) => ({ label: g, description: `now ${eff[g].mode}` })), { title: `Gates for ${id}`, placeHolder: 'Which gate?' });
+  if (!gate) { return undefined; }
+  const mode = await vscode.window.showQuickPick(MODES.map((m) => ({ label: m })), { title: `${gate.label} gate for ${id} only`, placeHolder: 'How strictly should it check this bead?' });
+  if (!mode) { return undefined; }
+  let sample: number | undefined;
+  if (mode.label === 'sampled') {
+    const n = await vscode.window.showInputBox({ prompt: 'Review 1 in how many?', value: '5', validateInput: (v) => (/^[1-9]\d*$/.test(v.trim()) ? undefined : 'A whole number, 1 or more') });
+    if (n === undefined) { return undefined; }
+    sample = Number(n);
+  }
+  const current = eff[gate.label as GateName].entries;
+  const entries: GateEntry[] = (current.length > 0 ? current : [{ type: 'human', mode: 'human-before' } as GateEntry]).map((e) => {
+    const { layer: _layer, locked: _locked, loosened: _loosened, loosenedFrom: _from, sample: _sample, ...rest } = e as GateEntry & { layer?: unknown; locked?: unknown; loosened?: unknown; loosenedFrom?: unknown };
+    return { ...rest, mode: mode.label as GateEntry['mode'], ...(sample !== undefined ? { sample } : {}) };
+  });
+  const r = await setBeadOverride({ backend, id, gate: gate.label as GateName, value: { entries }, by: whoOf(env), now: env.now ?? (() => new Date()), source: env.source() });
+  return r.ok ? undefined : r.reason;
+}

@@ -53,6 +53,7 @@ import { currentBackend, mergeBatchSize, mergeFixRetries, mergeLandRetries, read
 import { sendMergeFix } from './dispatch/retry';
 import { openProjectSettings } from './settings/openProjectSettings';
 import { beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
+import { editBeadGatesFlow, gatesEditDeps, type GatesEditEnv } from './views/gatesEditHost';
 import { GatesPanel } from './views/gatesPanel';
 import { LayeredSettings, readSettings, resolveSettings } from './settings/settingsLayers';
 import * as cp from 'child_process';
@@ -397,8 +398,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     const folder = beadsFolder();
     return folder ? testRunsFor(id, { cwd: folder.uri.fsPath }) : [];
   };
+  // Editing gates (bw-uvke.6): the Gates page's writers and the bead panel's "Gates for this bead..." share one environment.
+  const gatesEnv = (): GatesEditEnv => {
+    const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+    return { source: () => ({ home: beadweaverHome(), name: folder ? projectName(folder) : '', ...(folder ? { repoRoot: folder } : {}) }), backend: () => requireRealBackend() };
+  };
   const openBead = (id: string) =>
-    BeadPanel.show(id, getBackend, stateChanged.event, { backend: issueActionsBackend, refresh, why: whyDeps, testRuns: beadTestRuns }, stateOf, (mentioned) => resolveBead(store, mentioned));
+    BeadPanel.show(id, getBackend, stateChanged.event, { backend: issueActionsBackend, refresh, why: whyDeps, testRuns: beadTestRuns, editBeadGates: (beadId) => editBeadGatesFlow(gatesEnv(), beadId) }, stateOf, (mentioned) => resolveBead(store, mentioned));
   const openCreateForm = (options: { parent?: string; parentLocked?: boolean }) =>
     BeadPanel.showCreate(getBackend, stateChanged.event, { backend: issueActionsBackend, refresh }, options, stateOf);
   // What the reconciler and the session-end paths did, one line each (bw-rzuv.1).
@@ -2221,6 +2227,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         },
         policySource: () => ({ home: beadweaverHome(), name: folder ? projectName(folder) : '', ...(folder ? { repoRoot: folder } : {}) }),
         beads: () => requireRealBackend().list(),
+        edit: gatesEditDeps(gatesEnv()),
       });
     }),
     vscode.commands.registerCommand('beadweaver.enableSnapshotReads', async () => {

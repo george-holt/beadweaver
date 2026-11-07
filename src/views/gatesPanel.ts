@@ -1,5 +1,5 @@
 /**
- * The Gates panel (bw-uvke.1, docs/design/gates.md): opened by `beadweaver.showGates`. Read-only: a snapshot of today's
+ * The Gates panel (bw-uvke.1, docs/design/gates.md): opened by `beadweaver.showGates`. A snapshot of today's
  * lifecycle and the effective gate policy (bw-uvke.5) drawn from the project's settings when it opens, drawn again each
  * time it is re-shown or the scope picker changes. One tab. The picker's script only reports the chosen scope back.
  */
@@ -10,11 +10,29 @@ import type { Issue } from '../backend/types';
 import { buildLifecycle, reviewCriteriaHistory, type LifecycleSettings } from '../gates/lifecycleModel';
 import { effectiveForScope, PROJECT_SCOPE, scopeChoices } from '../gates/scope';
 import type { ReadSettingsInput } from '../settings/settingsLayers';
-import { renderGatesMessage, renderGatesPage } from './gatesHtml';
+import { effectiveGates } from '../gates/readPolicy';
+import { GATE_NAMES, type GateEntry, type GateName } from '../gates/policy';
+import type { EditLayer } from '../gates/writePolicy';
+import { parseAreasText, renderAreasEditor, renderGateEditor, renderGatesMessage, renderGatesPage } from './gatesHtml';
 
 export const GATES_PANEL_VIEW_TYPE = 'beadweaver.gates';
 
+/** What saving an edit did, in words for the editor's notice. */
+export interface EditOutcome {
+  ok: boolean;
+  text: string;
+}
+
+/** The writers behind the editor (bw-uvke.6); absent, the page is read-only. */
+export interface GatesEditDeps {
+  saveGate(layer: EditLayer, gate: GateName, entries: GateEntry[]): Promise<EditOutcome>;
+  saveAreas(layer: EditLayer, areas: Record<string, string[]>): Promise<EditOutcome>;
+  /** The validations table's entry names, for a check entry to pick from. */
+  checkNames(): string[];
+}
+
 export interface GatesPanelDeps {
+  edit?: GatesEditDeps;
   /** The project's settings the page draws from; may throw, in which case the page says why. */
   settings(): LifecycleSettings;
   /** Where the gate policy layers are read from. */
@@ -28,6 +46,9 @@ export class GatesPanel {
   readonly panel: vscode.WebviewPanel;
   private scope = PROJECT_SCOPE;
   private deps: GatesPanelDeps;
+  /** What the panel shows instead of the page: a gate's editor, or the areas editor. */
+  private editing: { kind: 'gate'; gate: GateName } | { kind: 'areas' } | undefined;
+  private notice: EditOutcome | undefined;
 
   static show(deps: GatesPanelDeps): GatesPanel {
     if (GatesPanel.current) {
@@ -47,13 +68,37 @@ export class GatesPanel {
       GatesPanel.current = undefined;
     });
     this.panel.webview.onDidReceiveMessage((m: unknown) => {
-      const scope = (m as { scope?: unknown } | undefined)?.scope;
-      if (typeof scope === 'string') {
-        this.scope = scope;
-        void this.render();
-      }
+      void this.onMessage(m);
     });
     void this.render();
+  }
+
+  private async onMessage(m: unknown): Promise<void> {
+    const msg = (m ?? {}) as { scope?: unknown; edit?: unknown; editAreas?: unknown; cancel?: unknown; save?: unknown; saveAreas?: unknown };
+    const edit = this.deps.edit;
+    if (typeof msg.scope === 'string') {
+      this.scope = msg.scope;
+    } else if (edit && typeof msg.edit === 'string' && (GATE_NAMES as readonly string[]).includes(msg.edit)) {
+      this.editing = { kind: 'gate', gate: msg.edit as GateName };
+      this.notice = undefined;
+    } else if (edit && msg.editAreas === true) {
+      this.editing = { kind: 'areas' };
+      this.notice = undefined;
+    } else if (msg.cancel === true) {
+      this.editing = undefined;
+      this.notice = undefined;
+    } else if (edit && this.editing?.kind === 'gate' && isRecord(msg.save) && msg.save.gate === this.editing.gate && typeof msg.save.layer === 'string' && Array.isArray(msg.save.entries) && isLayer(msg.save.layer)) {
+      const { layer, entries } = msg.save as { layer: EditLayer; entries: GateEntry[] };
+      const gate = this.editing.gate;
+      this.notice = await attempt(() => edit.saveGate(layer, gate, entries));
+    } else if (edit && this.editing?.kind === 'areas' && isRecord(msg.saveAreas) && typeof msg.saveAreas.text === 'string' && isLayer(msg.saveAreas.layer)) {
+      const parsed = parseAreasText(msg.saveAreas.text);
+      const layer = msg.saveAreas.layer;
+      this.notice = 'problem' in parsed ? { ok: false, text: parsed.problem } : await attempt(() => edit.saveAreas(layer, parsed.areas));
+    } else {
+      return;
+    }
+    await this.render();
   }
 
   private async render(): Promise<void> {
@@ -62,15 +107,31 @@ export class GatesPanel {
       const source = this.deps.policySource();
       const choices = scopeChoices(source, beads);
       if (!choices.some((c) => c.value === this.scope)) { this.scope = PROJECT_SCOPE; }
+      if (this.editing && this.deps.edit) {
+        const nonce = crypto.randomBytes(16).toString('hex');
+        const eff = effectiveGates(source);
+        const options = { nonce, cspSource: this.panel.webview.cspSource, checkNames: this.deps.edit.checkNames(), ...(this.notice ? { notice: this.notice } : {}) };
+        this.panel.webview.html = this.editing.kind === 'gate' ? renderGateEditor(this.editing.gate, eff.policy[this.editing.gate], options) : renderAreasEditor(eff.areas, options);
+        return;
+      }
       const lifecycle = buildLifecycle(this.deps.settings(), effectiveForScope(source, this.scope, beads), reviewCriteriaHistory(beads));
       this.panel.webview.html = renderGatesPage(lifecycle, {
         cspSource: this.panel.webview.cspSource,
         scopes: choices,
         scope: this.scope,
         nonce: crypto.randomBytes(16).toString('hex'),
+        editable: this.deps.edit !== undefined,
       });
     } catch (err) {
       this.panel.webview.html = renderGatesMessage(err instanceof Error ? err.message : String(err));
     }
   }
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isLayer = (v: unknown): v is EditLayer => v === 'global' || v === 'local' || v === 'team';
+
+/** A writer that throws (a failed read-back, git or bd) becomes a refusal the editor shows, never an unhandled rejection. */
+async function attempt(run: () => Promise<EditOutcome>): Promise<EditOutcome> {
+  try { return await run(); } catch (err) { return { ok: false, text: err instanceof Error ? err.message : String(err) }; }
 }

@@ -2,6 +2,7 @@ import { BeadComment, Dependent, Issue } from '../backend/types';
 import { billOf, whyOf } from '../dispatch/bill';
 import { HANDOFF_KEYS, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_HANDOFF_AT, META_RETRY_COUNT, META_VERIFY, userLabels } from '../dispatch/conventions';
 import { META_COST_EXPLANATION } from '../dispatch/costExplanation';
+import { gateOverrideOf, META_GATE_OVERRIDE } from '../gates/writePolicy';
 import { CostTimelineResult } from '../dispatch/costTimeline';
 import { META_AI_REVIEW, readAiReview } from '../dispatch/aiReview';
 import { CheckResult, afterMergeCriteriaOf, checkSummary, reviewCriteriaOf } from '../dispatch/verify';
@@ -298,8 +299,22 @@ function whyNumbers(timelines: CostTimelineResult[] | undefined, firstCommitAt: 
   return rows.join('\n');
 }
 
+/**
+ * Gates for this bead (bw-uvke.6, docs/design/gates.md): the bead's own `gate_override`, if any, with who set it and when, and
+ * the verb that sets one. The override is read through `gateOverrideOf` (the resolver's reader), never parsed here.
+ */
+function gatesSection(issue: Issue): string {
+  const set = gateOverrideOf(issue);
+  const rows = set
+    ? Object.entries(set).map(([gate, v]) => `<tr><th>${esc(gate)}</th><td>${esc((v?.entries ?? []).map((e) => `${e.type} ${e.mode}`).join(', '))}</td><td class="muted">by ${esc(v?.by ?? '?')} at ${esc(v?.at ?? '?')}</td></tr>`).join('')
+    : '';
+  const body = `${rows ? `<table>${rows}</table>` : empty('No gate is changed for this bead alone.')}
+<p><button type="button" id="btn-bead-gates" class="btn btn-secondary" title="Change how strictly a gate checks this bead only">Gates for this bead…</button></p>`;
+  return section('Gates', body);
+}
+
 function otherMetadata(issue: Issue): string {
-  const hidden = new Set<string>([...HANDOFF_KEYS, META_VERIFY, META_AI_REVIEW, META_DISPATCH_STARTED_AT, META_HANDOFF_AT, META_RETRY_COUNT, META_DISPATCH_USAGE, META_COST_EXPLANATION]);
+  const hidden = new Set<string>([META_GATE_OVERRIDE, ...HANDOFF_KEYS, META_VERIFY, META_AI_REVIEW, META_DISPATCH_STARTED_AT, META_HANDOFF_AT, META_RETRY_COUNT, META_DISPATCH_USAGE, META_COST_EXPLANATION]);
   const rows = Object.entries(issue.metadata ?? {}).filter(([k]) => !hidden.has(k));
   if (!rows.length) {
     return '';
@@ -337,8 +352,14 @@ ${verifySection(issue)}
 ${aiReviewSection(issue)}
 ${billSection(issue)}
 ${whySection(issue, costTimelines, firstCommitAt, explanation)}
+${gatesSection(issue)}
 ${otherMetadata(issue)}`;
 }
+
+/** The Gates section's verb posts one message; the host asks the questions (quick picks) and writes. */
+const BEAD_GATES_SCRIPT = `
+document.getElementById('btn-bead-gates')?.addEventListener('click', () => vscode.postMessage({ type: 'editBeadGates' }));
+`;
 
 /** Place only (scroll, open sections, focus): the form's fields are the store's data, so restoring old values would undo a real change. */
 const BEAD_PAGE_STATE_SCRIPT = pageStateScript({ inputs: false });
@@ -366,6 +387,6 @@ export function renderBeadPanel(state: BeadPanelState, nonce?: string, stateOf: 
 <style>${STYLE}</style></head>
 <body>
 ${body}
-${nonce ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FORM_SCRIPT}${state.kind === 'bead' ? EXPLAIN_SCRIPT : ''}${BEAD_PAGE_STATE_SCRIPT}</script>` : ''}
+${nonce ? `<script nonce="${esc(nonce)}">const vscode = acquireVsCodeApi();${ZOOM_SOURCE}${FORM_SCRIPT}${state.kind === 'bead' ? EXPLAIN_SCRIPT + BEAD_GATES_SCRIPT : ''}${BEAD_PAGE_STATE_SCRIPT}</script>` : ''}
 </body></html>`;
 }
