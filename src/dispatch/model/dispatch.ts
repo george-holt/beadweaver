@@ -757,6 +757,7 @@ export const WAITING_REASON_PRESENTATION: Record<WaitingOnYouReason, { word: str
   'checks-failed': { word: 'Checks failed', icon: 'error' },
   conflict: { word: 'Merge conflict', icon: 'git-compare' },
   permission: { word: 'Permission', icon: 'shield' },
+  'ai-review': { word: 'AI review found a problem', icon: 'comment-discussion' },
   'ready-to-merge': { word: 'Ready to merge', icon: 'git-merge' },
 };
 

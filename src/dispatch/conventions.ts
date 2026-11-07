@@ -58,7 +58,7 @@ export const LABEL_VERIFYING = 'dispatch-verifying';
 export const LABEL_WAITING = 'dispatch-waiting';
 /** metadata key holding why a `dispatch-waiting` bead waits (bw-eptd.3): one of `WAITING_REASONS`. Written before the label. */
 export const META_WAITING_REASON = 'waiting_reason';
-export const WAITING_REASONS = ['question', 'blocked', 'checks-failed', 'conflict', 'permission'] as const;
+export const WAITING_REASONS = ['question', 'blocked', 'checks-failed', 'conflict', 'permission', 'ai-review'] as const;
 export type WaitingReason = (typeof WAITING_REASONS)[number];
 /** Read only, for beads labelled before bw-eptd.3: the model shows them as `dispatch-waiting` and the reconciler migrates them. Never written. */
 export const LEGACY_LABEL_NEEDS_INPUT = 'dispatch-needs-input';

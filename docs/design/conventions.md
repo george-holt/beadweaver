@@ -480,7 +480,9 @@ written by the dispatcher, never by the session: `failure_reason` — why the be
 (written by verify on every failure but a question, whether the failure then waits on the human or went back to its
 session, and removed by a passing verify, bw-xncg.3); `waiting_reason` — why it waits on the human at all (bw-eptd.3,
 [Lifecycle](#lifecycle)), present only while the bead is `dispatch-waiting`: verify and a retry remove it, after the
-label, whenever they move the bead to any other label (bw-xncg.3); `merged_unverified` — the merge commit, set by the merge watcher when a bead's
+label, whenever they move the bead to any other label (bw-xncg.3); the reasons are `question`, `blocked`, `checks-failed`,
+`conflict`, `permission` and `ai-review` (the Merge gate's AI review found a finding at its `holdAt`, bw-uvke.10, with the
+review itself in `ai_review {findings, cost, at}`, [gates](gates.md)); `merged_unverified` — the merge commit, set by the merge watcher when a bead's
 branch reached `main` without having been `dispatch-needs-merge` (ignored for display while the bead is
 `dispatch-submitted`, `-verifying`, `-needs-merge` or `-merging`: the queue's own step shows instead, bw-wjdd). `question` is the handoff key
 above. The human's answer to a `question` is appended to the bead's notes (and resumes the session, [Resume and connect](#resume-and-connect-bw-rdcs8)).

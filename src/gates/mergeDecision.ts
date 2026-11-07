@@ -3,6 +3,7 @@
  * bundle also reaches) can write a decision without pulling the node-only settings readers in. `mergeGate.ts` decides.
  */
 
+import type { AiReviewPlan } from '../dispatch/aiReview';
 import type { GateSource, ResolvedEntry } from './policy';
 
 /** The bead metadata key a gate outcome is written to. */
@@ -17,6 +18,8 @@ export interface MergeGateDecision {
   layer: GateSource;
   /** The deciding rule in words, e.g. `human automatic when {"type":["bug"]}`. */
   rule: string;
+  /** The gate has an `ai-review` entry for this bead (bw-uvke.10): verify runs the review and may hold the bead for it. */
+  aiReview?: AiReviewPlan;
 }
 
 /** What is written to `gate_decision`. */

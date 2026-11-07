@@ -27,6 +27,7 @@ import {
 import { decisionRecord, META_GATE_DECISION, type MergeGateDecision } from '../gates/mergeDecision';
 import type { MergeGateReader } from '../gates/mergeGate';
 import { boundReason, type EventSink } from './events';
+import { holdingFindings, META_AI_REVIEW } from './aiReview';
 import { touchesPaths } from './shadowRuns';
 import { checkStealthLeaks } from './stealthLeaks';
 
@@ -949,18 +950,38 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
   // The Merge gate (bw-uvke.7): a passed verify lands at Ready to merge or, when the policy says so, queued with no human.
   let gate: MergeGateDecision | undefined;
   let queued = false;
+  let aiHeld = false;
   if (result.passed && result.label === LABEL_NEEDS_MERGE && opts.mergeGate) {
     const files = await ws.changedFiles().then((fs) => fs.map((f) => f.path), () => [] as string[]);
     gate = opts.mergeGate(issue, files);
     // Merge is what approves [review] criteria, so a bead that has any is never queued without a human.
     queued = gate.queue && (result.awaiting_review ?? []).length === 0;
-    const rule = queued || !gate.queue ? gate.rule : `${gate.rule}; held: [review] criteria need a human`;
+    let rule = queued || !gate.queue ? gate.rule : `${gate.rule}; held: [review] criteria need a human`;
+    // AI review (bw-uvke.10): the findings are recorded whatever the mode; only a bead that would queue is held for them.
+    if (gate.aiReview?.run) {
+      await opts.events?.record(id, { kind: 'step', step: 'AI review', edge: 'started' });
+      const review = await gate.aiReview.run();
+      await backend.setMetadata(id, META_AI_REVIEW, JSON.stringify(review));
+      const holding = holdingFindings(review.findings, gate.aiReview.holdAt);
+      if (queued && holding.length > 0) {
+        queued = false;
+        aiHeld = true;
+        rule = `${gate.rule}; held: AI review found ${holding.length} at or above ${gate.aiReview.holdAt}`;
+      }
+      await opts.events?.record(id, {
+        kind: 'step',
+        step: 'AI review',
+        edge: 'ended',
+        outcome: review.error ? 'failed' : holding.length > 0 ? 'held' : 'passed',
+        detail: review.error ?? `${review.findings.length} finding(s)`,
+      });
+    }
     await opts.events?.record(id, { kind: 'step', step: 'Merge gate', edge: 'started' });
     await backend.setMetadata(id, META_GATE_DECISION, JSON.stringify({ ...decisionRecord(gate), rule }));
     await opts.events?.record(id, { kind: 'step', step: 'Merge gate', edge: 'ended', outcome: queued ? 'queued' : 'held', detail: `${gate.layer}: ${rule}` });
   }
-  const label = sentBack ? LABEL_RUNNING : queued ? LABEL_MERGING : result.label;
-  const waitingReason = label === LABEL_WAITING ? result.waitingReason : undefined;
+  const label = sentBack ? LABEL_RUNNING : queued ? LABEL_MERGING : aiHeld ? LABEL_WAITING : result.label;
+  const waitingReason: WaitingReason | undefined = label !== LABEL_WAITING ? undefined : aiHeld ? 'ai-review' : result.waitingReason;
   // One write that adds the result and removes every other dispatch-* label: never outside a held state, and
   // never two labels on a read in between (bw-yyag). The labels are read again here, not taken from the
   // snapshot above: the checks take minutes, and an overlapping verify or retry may have relabelled the bead
@@ -989,5 +1010,5 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
   if (sendBackError !== undefined) {
     throw sendBackError;
   }
-  return queued ? { ...result, queued: true } : result;
+  return queued ? { ...result, queued: true } : aiHeld ? { ...result, label: LABEL_WAITING, waitingReason: 'ai-review' } : result;
 }

@@ -340,6 +340,17 @@ stay verify's own.
   merge and queues the rest.
 - **human-after** is G9 (bw-uvke.9): until built it holds like human-before.
 
+**AI review** (bw-uvke.10): a merge-gate entry `{type: "ai-review", mode, effort, holdAt}` (`effort` default `medium`,
+`holdAt` one of `low`/`medium`/`high`, default `high`) makes verify run an independent `claude -p` review of the bead's
+diff against main, in the bead's worktree with read-only tools (`src/dispatch/aiReviewRun.ts`; the prompt asks for a JSON
+list of findings, each with a severity). The record `ai_review {findings, cost, at, effort, holdAt[, error]}` is written
+whatever the human mode, and the bead panel's "AI review" section lists the findings and the cost, so a person merging
+under `human-before` sees them first. Under `automatic` or a sampled bead that would be queued, a finding at or above
+`holdAt` holds the bead instead: `dispatch-waiting` with `waiting_reason: ai-review` (shown "AI review found a problem"),
+the `Merge gate` rule saying why. A review that cannot run (no `claude`, a timeout, unreadable output) is recorded with
+`error`, has no findings and never holds the bead: a missing reviewer is not a finding. The step event is `AI review`.
+The `mode` of an `ai-review` entry is required by the schema but does not change what it does.
+
 Each outcome writes `gate_decision {gate: "merge", mode, layer, rule}` on the bead, and a `Merge gate` step event
 (outcome `queued` or `held`), so why a bead merged without a human is traceable. Only a verify that runs through the
 extension's session end or Verify now consults the gate; the `bw` CLI's verify passes no reader and holds everything.

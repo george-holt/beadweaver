@@ -51,6 +51,10 @@ export interface GateEntry {
   /** Name of a `validations` table entry; only meaningful for type `check`. */
   check?: string;
   when?: GateWhen;
+  /** `ai-review` only (bw-uvke.10): how hard the independent review looks (the code-review effort level). */
+  effort?: string;
+  /** `ai-review` only: a finding at or above this severity holds an automatic bead at Waiting on you. Default `high`. */
+  holdAt?: 'low' | 'medium' | 'high';
 }
 
 /** One layer's value for one gate. `by`/`at` are the human record the bead layer needs to loosen. */
@@ -137,6 +141,8 @@ export function entryProblem(raw: unknown): string | undefined {
   }
   if (raw.check !== undefined && typeof raw.check !== 'string') { return 'check must be a string'; }
   if (raw.when !== undefined && !isRecord(raw.when)) { return 'when must be an object'; }
+  if (raw.effort !== undefined && typeof raw.effort !== 'string') { return 'effort must be a string'; }
+  if (raw.holdAt !== undefined && !(typeof raw.holdAt === 'string' && ['low', 'medium', 'high'].includes(raw.holdAt))) { return 'holdAt must be one of low, medium, high'; }
   return undefined;
 }
 

@@ -125,9 +125,25 @@ async function run(args, p) {
   }
 }
 
+/**
+ * An AI review (bw-uvke.10, src/dispatch/aiReview.ts): `claude -p --output-format json --allowedTools ...` with the
+ * review prompt, headed `bw-ai-review`, on stdin. Prints what `--output-format json` prints: the answer in `result`, the
+ * cost in `total_cost_usd`. BW_FAKE_AI_REVIEW is the findings (a JSON list; default none), BW_FAKE_AI_REVIEW_COST the cost.
+ */
+function aiReview(args, env, stdin) {
+  if (!args.includes('--output-format') || !args.includes('--allowedTools') || !stdin.startsWith('bw-ai-review')) return undefined;
+  const findings = JSON.parse(env.BW_FAKE_AI_REVIEW || '[]');
+  return JSON.stringify({ result: `Review done.\n${JSON.stringify({ findings })}`, total_cost_usd: Number(env.BW_FAKE_AI_REVIEW_COST ?? 0.05) });
+}
+
 if (require.main === module) {
   try {
     const args = process.argv.slice(2);
+    const review = args.includes('--allowedTools') ? aiReview(args, process.env, require('node:fs').readFileSync(0, 'utf8')) : undefined;
+    if (review !== undefined) {
+      console.log(review);
+      process.exit(0);
+    }
     const p = plan(args, process.env, process.cwd());
     if (p.revision !== undefined) {
       process.env.BW_FAKE_REVISION = p.revision;
@@ -145,4 +161,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { plan };
+module.exports = { plan, aiReview };

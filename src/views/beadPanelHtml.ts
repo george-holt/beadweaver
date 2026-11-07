@@ -3,6 +3,7 @@ import { billOf, whyOf } from '../dispatch/bill';
 import { HANDOFF_KEYS, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_HANDOFF_AT, META_RETRY_COUNT, META_VERIFY, userLabels } from '../dispatch/conventions';
 import { META_COST_EXPLANATION } from '../dispatch/costExplanation';
 import { CostTimelineResult } from '../dispatch/costTimeline';
+import { META_AI_REVIEW, readAiReview } from '../dispatch/aiReview';
 import { CheckResult, afterMergeCriteriaOf, checkSummary, reviewCriteriaOf } from '../dispatch/verify';
 import { TestRunRecord, TimelineEntry, TimelineEntryKind } from '../dispatch/model/timeline';
 import { dispatchLabelOf, formatTimelineDuration, readHandoff, timelineEntriesOf } from './beadPanelModel';
@@ -200,6 +201,23 @@ function verifySection(issue: Issue): string {
   return section('Verify', textBlock(shown, ''));
 }
 
+/** The AI review (bw-uvke.10): each finding with its severity and place, and what the review cost; nothing when none ran. */
+function aiReviewSection(issue: Issue): string {
+  const review = readAiReview(issue.metadata?.[META_AI_REVIEW]);
+  if (!review) {
+    return '';
+  }
+  const head = `<p>Effort ${esc(review.effort)}, holds at ${esc(review.holdAt)}. Cost: ${esc(usd(review.cost))}${review.at ? ` (${esc(review.at)})` : ''}</p>`;
+  const body = review.error
+    ? `<p class="problem">The review did not run: ${esc(review.error)}</p>`
+    : review.findings.length === 0
+      ? empty('The review found nothing.')
+      : `<ul class="ai-findings">${review.findings
+          .map((f) => `<li class="${f.severity === 'high' ? 'unmet' : ''}"><strong>${esc(f.severity)}</strong>${f.file ? ` <code>${esc(f.file)}${f.line !== undefined ? `:${f.line}` : ''}</code>` : ''}: ${esc(f.summary)}</li>`)
+          .join('')}</ul>`;
+  return section('AI review', head + body);
+}
+
 /**
  * What a dispatched bead cost (bw-jmqz.3): wall-clock, retries, human interactions, tokens and dollars, each
  * shown only when `billOf` recorded it (human interactions is the exception: always shown, 0 when there were none).
@@ -281,7 +299,7 @@ function whyNumbers(timelines: CostTimelineResult[] | undefined, firstCommitAt: 
 }
 
 function otherMetadata(issue: Issue): string {
-  const hidden = new Set<string>([...HANDOFF_KEYS, META_VERIFY, META_DISPATCH_STARTED_AT, META_HANDOFF_AT, META_RETRY_COUNT, META_DISPATCH_USAGE, META_COST_EXPLANATION]);
+  const hidden = new Set<string>([...HANDOFF_KEYS, META_VERIFY, META_AI_REVIEW, META_DISPATCH_STARTED_AT, META_HANDOFF_AT, META_RETRY_COUNT, META_DISPATCH_USAGE, META_COST_EXPLANATION]);
   const rows = Object.entries(issue.metadata ?? {}).filter(([k]) => !hidden.has(k));
   if (!rows.length) {
     return '';
@@ -316,6 +334,7 @@ ${timelineSection(comments, testRuns)}
 ${commentsSection(comments)}
 ${handoffSection(issue, resolve)}
 ${verifySection(issue)}
+${aiReviewSection(issue)}
 ${billSection(issue)}
 ${whySection(issue, costTimelines, firstCommitAt, explanation)}
 ${otherMetadata(issue)}`;

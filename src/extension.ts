@@ -30,6 +30,7 @@ import { installCommands, planInstall } from './dispatch/installCommands';
 import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/actions';
 import { launchHoldReader } from './gates/launchGate';
 import { mergeGateReader } from './gates/mergeGate';
+import { worktreeReviewer } from './dispatch/aiReviewRun';
 import { checkEligibility } from './dispatch/eligibility';
 import { launchApprovalRows, type NeedsYouChild } from './views/needsYouModel';
 import { gitBeadWorkspaces } from './dispatch/beadWorkspaces';
@@ -474,7 +475,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     // bw-uvke.7: the Merge gate decides whether a verified bead waits at Ready to merge or is queued with no human.
     mergeGate: () => {
       const folder = beadsFolder()?.uri.fsPath;
-      return folder ? mergeGateReader({ home: beadweaverHome(), name: projectName(folder), repoRoot: folder }) : undefined;
+      return folder ? mergeGateReader({ home: beadweaverHome(), name: projectName(folder), repoRoot: folder }, worktreeReviewer()) : undefined;
     },
     // bw-dfsv.4: in Stealth, verify also checks the branch for anything that shows Beads or Beadweaver.
     stealth: () => {
