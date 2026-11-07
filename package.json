@@ -636,6 +636,11 @@
           "default": false,
           "description": "Let a bead row in Active Beads and All Issues expand to its Waiting on / Unblocks beads. Off keeps every row a plain leaf, flush left with no expand arrow."
         },
+        "beadweaver.log.verbs": {
+          "type": "boolean",
+          "default": false,
+          "description": "Log every verb run on a bead (Start, Merge, Stop, Act on Bead…, and the Dispatch page's buttons and menus) to Output › Beadweaver: the command, the shape of the argument it received (its type, key names and id fields, never a bead's text), whether it acted on the given bead, was refused as stale, or fell through to the \"which bead?\" picker, and the bead it finally acted on. For finding out why a picker appears. Takes effect at once, no reload."
+        },
         "beadweaver.ranking.epicMode": {
           "type": "string",
           "enum": [

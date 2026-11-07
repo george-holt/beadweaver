@@ -6,6 +6,7 @@ import { resolveBead } from './beadMentions';
 import { idOf } from './dispatchCommands';
 import { commandCandidates, pickItem } from './dispatchTreeModel';
 import { pickBead } from './showBeadPicker';
+import { describeArg, logVerb, VerbLog } from './verbLog';
 
 /** The command id of Act on Bead… (bw-suxd.2): the verb menu of any bead, from wherever its id was seen. */
 export const BEAD_VERBS_COMMAND = 'beadweaver.beadVerbs';
@@ -39,6 +40,8 @@ export interface VerbPickItem extends vscode.QuickPickItem {
 /** What `actOnBead` needs; injected so the flow is tested without a real QuickPick or real commands. */
 export interface BeadVerbsDeps {
   store: ResolveStore;
+  /** Opt-in verb log (bw-estf). Optional; absent is off. */
+  verbLog?: VerbLog;
   /** Whether the bead has a live pending ask (`combinedAsks` in extension.ts). */
   asking(id: string): boolean;
   /** No id given (the palette): which bead. */
@@ -57,7 +60,12 @@ export interface BeadVerbsDeps {
  * nothing.
  */
 export async function actOnBead(deps: BeadVerbsDeps, arg?: Parameters<typeof idOf>[0]): Promise<void> {
-  const id = idOf(arg) ?? (await deps.pickBead());
+  const given = idOf(arg);
+  logVerb(deps.verbLog, () => `${BEAD_VERBS_COMMAND} arg=${describeArg(arg)} exit=${given ? 'given' : 'picker-shown'} resolved=${given ?? '-'}`);
+  const id = given ?? (await deps.pickBead());
+  if (!given) {
+    logVerb(deps.verbLog, () => `${BEAD_VERBS_COMMAND} exit=${id ? 'picker-chosen' : 'picker-cancelled'} resolved=${id ?? '-'}`);
+  }
   if (!id) {
     return;
   }

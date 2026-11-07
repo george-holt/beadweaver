@@ -1776,6 +1776,27 @@ real built page in a real webview, switching every centre view while the store c
 error behind it reached only a devtools console nobody had open, so the repro was lost without a stack. The root
 cause is still unknown; this makes the next occurrence leave a stack in Output and fail a test.
 
+### Why a verb showed the "which bead?" picker: `beadweaver.log.verbs` (bw-estf) *(built)*
+
+A boolean setting, **off by default**, shown in Settings under Beadweaver. When on, each verb on a bead writes one
+line to the Beadweaver output channel (`src/views/verbLog.ts`); the setting is read live (`onDidChangeConfiguration`),
+so no reload. Off, nothing is formatted or written.
+
+- **Which paths**: `pick` (every Start / Stop / Merge / ... verb), Show Bead…'s and Focus Epic…'s pickers
+  (`dispatchCommands.ts`), Act on Bead… (`beadVerbPicker.ts`), and at the webview boundary every verb message the
+  Dispatch page posts (`DispatchPanel.handleMessage`), as received and before any check can drop it.
+- **A `pick` line**: `[verb] <command> pick=<kind> arg=<shape> exit=<exit> resolved=<id|->`. `exit` is `given` (the arg
+  carried an id), `stale` (the menu was drawn in another state, with the reason), `model-not-loaded`, `no-candidates`,
+  `picker-shown` (the fall-through: the arg had no id), then `picker-chosen` or `picker-cancelled`.
+- **A webview line**: `[verb] webview message <shape> id=<in-posted-model|NOT-in-posted-model|no-id-or-no-model>`:
+  a payload that lost its id on the way reads `no-id-or-no-model`.
+- **The shape is never text**: `typeof`, top-level key names, and only the values of `id`, `issue.id`, `beadState`,
+  `type` and `kind`, and only when they look like an id or an enum word; any other string is logged as its length.
+  A bead's title or description cannot reach the log.
+
+**Why:** on 2026-11-07 verbs increasingly showed the picker instead of acting on the bead they were run on. Which
+surface sends an arg with no id is not knowable from the code; this records it instead of guessing at a fix.
+
 ### Cockpit pages keep your place through a refresh (bw-mysd.2) *(built)*
 
 - **Only a change is posted.** Each panel (Dispatch, Planner, Planning) and the sidebar strip pass what they would

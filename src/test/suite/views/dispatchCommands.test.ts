@@ -71,13 +71,15 @@ class FakeLauncher {
   }
 }
 
-async function harness(issues: Issue[]) {
+async function harness(issues: Issue[], opts: { verbLog?: CommandDeps['verbLog']; load?: boolean } = {}) {
   const store = new DispatchStore(
     { get: async () => issues, onDidChange: () => ({ dispose: () => undefined }) },
     { liveSessions: () => [], onDidChange: () => undefined },
     () => PREFS,
   );
-  await store.refresh();
+  if (opts.load !== false) {
+    await store.refresh();
+  }
   const backend = new FakeIssueBackend();
   for (const i of issues) {
     backend.seed(i);
@@ -114,6 +116,7 @@ async function harness(issues: Issue[]) {
     openSlingPreview: async () => undefined,
     reportSlingProgress: (id, phase) => progress.push([id, phase]),
     reportSlingDone: (id, ok, info) => done.push([id, ok, info]),
+    verbLog: opts.verbLog,
   };
   const capture = captureCommands();
   let commands: vscode.Disposable[];
@@ -336,5 +339,109 @@ suite('registerDispatchCommands: Sort by score (bw-kkqa.2)', () => {
     }
     assert.deepStrictEqual((asked as { id?: string }[]).map((p) => p.id), [undefined, 'bw-ea', 'bw-eb']);
     assert.deepStrictEqual([await rank(h, 'bw-ea'), await rank(h, 'bw-eb'), await rank(h, 'bw-a1')], ['b', 'c', 'b']);
+  });
+});
+
+suite('registerDispatchCommands: opt-in verb logging (bw-estf)', () => {
+  const sink = (on = true) => {
+    const lines: string[] = [];
+    return { lines, log: { enabled: () => on, write: (l: string) => void lines.push(l) } };
+  };
+  const quiet = () => stub('showWarningMessage', (async () => undefined) as any);
+  const quietInfo = () => stub('showInformationMessage', (async () => undefined) as any);
+
+  test('AC2: with logging off a verb writes nothing', async () => {
+    const s = sink(false);
+    const h = await harness([bead('bw-a')], { verbLog: s.log });
+    await h.run('beadweaver.copyBeadId')('bw-a');
+    assert.deepStrictEqual(s.lines, []);
+  });
+
+  test('AC3: a given id logs the command, the arg shape, the exit and the resolved id', async () => {
+    const s = sink();
+    const h = await harness([bead('bw-a')], { verbLog: s.log });
+    await h.run('beadweaver.copyBeadId')({ id: 'bw-a', title: 'SECRET free text', description: 'SECRET body' });
+    assert.strictEqual(s.lines.length, 1, s.lines.join('\n'));
+    const [line] = s.lines;
+    assert.ok(line.includes('beadweaver.copyBeadId') && line.includes('exit=given') && line.includes('resolved=bw-a'), line);
+    assert.ok(line.includes('object') && line.includes('keys=[id,title,description]') && line.includes('id=bw-a'), line);
+    assert.ok(!line.includes('SECRET'), `AC5: no free text in ${line}`);
+  });
+
+  test('AC3: an issue node logs issue.id; a bare string logs typeof', async () => {
+    const s = sink();
+    const h = await harness([bead('bw-a')], { verbLog: s.log });
+    await h.run('beadweaver.copyBeadId')({ issue: { id: 'bw-a', description: 'SECRET' } });
+    await h.run('beadweaver.copyBeadId')('bw-a');
+    assert.ok(s.lines[0].includes('issue.id=bw-a') && !s.lines[0].includes('SECRET'), s.lines[0]);
+    assert.ok(s.lines[1].includes('string bw-a'), s.lines[1]);
+  });
+
+  test('AC3: stale logs its reason', async () => {
+    const s = sink();
+    const h = await harness([bead('bw-a')], { verbLog: s.log });
+    const restore = quiet();
+    try {
+      await h.run('beadweaver.copyBeadId')({ id: 'bw-a', beadState: 'running' });
+    } finally {
+      restore();
+    }
+    assert.ok(s.lines[0].includes('exit=stale') && s.lines[0].includes('not running'), s.lines[0]);
+    assert.ok(s.lines[0].includes('resolved=-'), s.lines[0]);
+  });
+
+  test('AC3: model not loaded', async () => {
+    const s = sink();
+    const h = await harness([bead('bw-a')], { verbLog: s.log, load: false });
+    const restore = quiet();
+    try {
+      await h.run('beadweaver.copyBeadId')(undefined);
+    } finally {
+      restore();
+    }
+    assert.ok(s.lines[0].includes('exit=model-not-loaded') && s.lines[0].includes('arg=undefined'), s.lines[0]);
+  });
+
+  test('AC3: no candidates', async () => {
+    const s = sink();
+    const h = await harness([bead('bw-a')], { verbLog: s.log });
+    const restore = quietInfo();
+    try {
+      await h.run('beadweaver.stopBead')(undefined);
+    } finally {
+      restore();
+    }
+    assert.ok(s.lines[0].includes('exit=no-candidates') && s.lines[0].includes('beadweaver.stopBead'), s.lines[0]);
+  });
+
+  test('AC3: picker shown, then chosen with the resolved id; or cancelled', async () => {
+    const s = sink();
+    const h = await harness([bead('bw-a')], { verbLog: s.log });
+    let restore = stub('showQuickPick', (async (items: any[]) => items[0]) as any);
+    try {
+      await h.run('beadweaver.copyBeadId')(undefined);
+    } finally {
+      restore();
+    }
+    assert.ok(s.lines[0].includes('exit=picker-shown'), s.lines[0]);
+    assert.ok(s.lines[1].includes('exit=picker-chosen') && s.lines[1].includes('resolved=bw-a'), s.lines[1]);
+    restore = stub('showQuickPick', (async () => undefined) as any);
+    try {
+      await h.run('beadweaver.copyBeadId')({ foo: 1 });
+    } finally {
+      restore();
+    }
+    assert.ok(s.lines[2].includes('exit=picker-shown') && s.lines[2].includes('keys=[foo]'), s.lines[2]);
+    assert.ok(s.lines[3].includes('exit=picker-cancelled') && s.lines[3].includes('resolved=-'), s.lines[3]);
+  });
+
+  test('a setting flipped on between calls takes effect with no re-registration', async () => {
+    let on = false;
+    const lines: string[] = [];
+    const h = await harness([bead('bw-a')], { verbLog: { enabled: () => on, write: (l) => void lines.push(l) } });
+    await h.run('beadweaver.copyBeadId')('bw-a');
+    on = true;
+    await h.run('beadweaver.copyBeadId')('bw-a');
+    assert.strictEqual(lines.length, 1);
   });
 });

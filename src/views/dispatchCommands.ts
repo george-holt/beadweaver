@@ -20,6 +20,7 @@ import { beadweaverHome, projectName, readProjectSettings, writeProjectValue } f
 import { DispatchStore } from '../dispatch/store';
 import type { HideSessionResult, ShowSessionResult } from '../dispatch/launcher';
 import { graphFocusFor, sessionFor, spotlightFor, staleReason } from './beadMenuActions';
+import { describeArg, logVerb, VerbLog } from './verbLog';
 import { resolveBead } from './beadMentions';
 import type { SpotlightRequest } from './dispatchPanelModel';
 import { describeFailure } from './failureToast';
@@ -33,6 +34,8 @@ import { DecisionPanel } from './decisionPanel';
 
 export interface CommandDeps {
   store: DispatchStore;
+  /** Opt-in verb log (bw-estf, `beadweaver.log.verbs`): why a verb did or did not fall through to a picker. Optional; absent is off. */
+  verbLog?: VerbLog;
   actions: DispatchActions;
   /** Open the Dispatch graph scrolled to `id`'s card, which is already selected (`showBead`); Peek stays closed. */
   showOnGraph(id: string): void;
@@ -208,71 +211,98 @@ const LABEL_CONFLICT_MEANING: Record<string, string> = {
 export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[] {
   const { store, actions } = deps;
 
+  // Opt-in verb log (bw-estf): the command being run, set synchronously by `reg` so a picker reads it before any await.
+  let currentCommand = '?';
+  const verbLine = (command: string, picker: string, arg: unknown, exit: string, resolved?: string, detail?: string): void =>
+    logVerb(deps.verbLog, () => `${command} ${picker} arg=${describeArg(arg)} exit=${exit}${detail ? ` (${detail})` : ''} resolved=${resolved ?? '-'}`);
+
   const pick = async (arg: BeadArg, kind: CandidateKind, placeHolder: string): Promise<string | undefined> => {
+    const command = currentCommand;
+    const log = (exit: string, resolved?: string, detail?: string) => verbLine(command, `pick=${kind}`, arg, exit, resolved, detail);
     const given = idOf(arg);
     if (given) {
       // From a webview menu: the bead may have moved on since the page was drawn.
       const drawn = typeof arg === 'object' && 'beadState' in arg ? arg.beadState : undefined;
       const why = drawn ? staleReason(given, drawn, store.model?.items.find((i) => i.id === given)?.state) : undefined;
       if (why) {
+        log('stale', undefined, why);
         void vscode.window.showWarningMessage(why);
         return undefined;
       }
+      log('given', given);
       return given;
     }
     const model = store.model;
     if (!model) {
+      log('model-not-loaded');
       void vscode.window.showWarningMessage('Beadweaver is still reading the beads; try again in a moment.');
       return undefined;
     }
     const candidates = commandCandidates(model, kind);
     if (candidates.length === 0) {
+      log('no-candidates');
       void vscode.window.showInformationMessage(NOTHING[kind]);
       return undefined;
     }
+    log('picker-shown');
     const chosen = await vscode.window.showQuickPick(candidates.map(pickItem), { placeHolder, matchOnDescription: true });
+    log(chosen ? 'picker-chosen' : 'picker-cancelled', chosen?.id);
     return chosen?.id;
   };
 
   /** Show Bead…'s picker with no id given: `pick`'s candidates and the open epics (bw-etzv), plus a bead id on the clipboard (bw-reme.10). */
-  const pickShowBead = async (): Promise<string | undefined> => {
+  const pickShowBead = async (arg?: BeadArg): Promise<string | undefined> => {
+    const command = currentCommand;
+    const log = (exit: string, resolved?: string) => verbLine(command, 'pickShowBead', arg, exit, resolved);
     const model = store.model;
     if (!model) {
+      log('model-not-loaded');
       void vscode.window.showWarningMessage('Beadweaver is still reading the beads; try again in a moment.');
       return undefined;
     }
     const items = showBeadPickItems(model);
     if (items.length === 0) {
+      log('no-candidates');
       void vscode.window.showInformationMessage(NOTHING.show);
       return undefined;
     }
-    return pickBead(
+    log('picker-shown');
+    const id = await pickBead(
       items,
       [...model.items, ...model.epics].map((i) => ({ id: i.id, title: i.title })),
       () => deps.readClipboard(),
       'Show which bead?',
     );
+    log(id ? 'picker-chosen' : 'picker-cancelled', id);
+    return id;
   };
 
   /** A QuickPick over the open epics in epic order, each showing its priority; the epic tree's node or a bare id skips it. */
   const pickEpic = async (arg: BeadArg, placeHolder: string): Promise<string | undefined> => {
+    const command = currentCommand;
+    const log = (exit: string, resolved?: string) => verbLine(command, 'pickEpic', arg, exit, resolved);
     const given = idOf(arg);
     if (given) {
+      log('given', given);
       return given;
     }
     const model = store.model;
     if (!model) {
+      log('model-not-loaded');
       void vscode.window.showWarningMessage('Beadweaver is still reading the beads; try again in a moment.');
       return undefined;
     }
     if (model.epics.length === 0) {
+      log('no-candidates');
       void vscode.window.showInformationMessage('No open epics.');
       return undefined;
     }
+    log('picker-shown');
     const chosen = await vscode.window.showQuickPick(
       model.epics.map((e) => ({ label: e.title, description: `P${e.priority} · ${e.id}`, detail: e.capstone || undefined, id: e.id })),
       { placeHolder, matchOnDescription: true },
     );
+    log(chosen ? 'picker-chosen' : 'picker-cancelled', chosen?.id);
     return chosen?.id;
   };
 
@@ -343,7 +373,14 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     return { ok: true, queued: 'queued' in r && r.queued === true };
   };
 
-  const reg = (id: string, fn: (...args: any[]) => unknown) => vscode.commands.registerCommand(`beadweaver.${id}`, timedCommand(`beadweaver.${id}`, fn));
+  const reg = (id: string, fn: (...args: any[]) => unknown) =>
+    vscode.commands.registerCommand(
+      `beadweaver.${id}`,
+      timedCommand(`beadweaver.${id}`, (...args: any[]) => {
+        currentCommand = `beadweaver.${id}`;
+        return fn(...args);
+      }),
+    );
   return [
     reg('startNext', async () => {
       // The same read `actions.slingNext` itself makes, just so this layer knows which id to guard and report against.
@@ -681,7 +718,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     }),
     // Explain the cost (bw-uzkw.4): any bead, dispatched, manual or merged; the bead panel and decision screen offer it too.
     reg('explainCostBead', async (arg?: BeadArg) => {
-      const id = idOf(arg) ?? (await pickShowBead());
+      const id = idOf(arg) ?? (await pickShowBead(arg));
       if (id) {
         await run('Not launched:', id, async () => {
           const r = await actions.explainCost(id);
@@ -698,14 +735,14 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     }),
     // Peek, Spotlight and Copy session ID change nothing, so a menu drawn in an older state still applies: no stale check.
     reg('peekBead', async (arg?: BeadArg) => {
-      const id = idOf(arg) ?? (await pick(undefined, 'show', 'Peek at which bead?'));
+      const id = idOf(arg) ?? (await pick(arg, 'show', 'Peek at which bead?'));
       if (id) {
         store.select(id);
         deps.peek(id);
       }
     }),
     reg('spotlightEpic', async (arg?: BeadArg) => {
-      const id = idOf(arg) ?? (await pickEpic(undefined, 'Spotlight which epic?'));
+      const id = idOf(arg) ?? (await pickEpic(arg, 'Spotlight which epic?'));
       if (id) {
         const r = spotlightFor(store.model, id, 'epic');
         if (r.ok) {
@@ -716,7 +753,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       }
     }),
     reg('spotlightState', async (arg?: BeadArg) => {
-      const id = idOf(arg) ?? (await pick(undefined, 'show', "Spotlight which bead's state?"));
+      const id = idOf(arg) ?? (await pick(arg, 'show', "Spotlight which bead's state?"));
       if (id) {
         const r = spotlightFor(store.model, id, 'state');
         if (r.ok) {
@@ -727,7 +764,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       }
     }),
     reg('copySessionId', async (arg?: BeadArg) => {
-      const id = idOf(arg) ?? (await pick(undefined, 'show', 'Copy the session id of which bead?'));
+      const id = idOf(arg) ?? (await pick(arg, 'show', 'Copy the session id of which bead?'));
       if (!id) {
         return;
       }
@@ -747,7 +784,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     }),
     reg('showBead', async (arg?: BeadArg) => {
       // From the palette, the toolbar or the panel's magnifying glass (no id): the picker offers a bead id found on the clipboard first.
-      const id = idOf(arg) ? await pick(arg, 'show', 'Show which bead?') : await pickShowBead();
+      const id = idOf(arg) ? await pick(arg, 'show', 'Show which bead?') : await pickShowBead(arg);
       if (id) {
         await showBeadOrEpic(deps, id);
       }

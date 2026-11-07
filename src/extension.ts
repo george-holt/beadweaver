@@ -139,6 +139,7 @@ import { actOnBead, BEAD_VERBS_COMMAND, commandTitles, pickAnyBead } from './vie
 import { BeadTerminalLinkProvider } from './views/terminalBeadLinks';
 import { answerAskCommand, ASK_GONE, openBeadCommand } from './views/formCommands';
 import { idOf, registerDispatchCommands, reportSlingEpic, vscodeActionsUi } from './views/dispatchCommands';
+import { vscodeVerbLog } from './views/verbLog';
 import { SlingPreviewPanel } from './views/slingPreview';
 import { IssueActions, IssueActionsBackend } from './views/issueActions';
 import { registerIssueCommands, vscodeIssueActionsUi } from './views/issueCommands';
@@ -410,6 +411,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // What the reconciler and the session-end paths did, one line each (bw-rzuv.1).
   const output = vscode.window.createOutputChannel('Beadweaver', { log: true });
   context.subscriptions.push(output);
+  // Opt-in verb log (bw-estf): beadweaver.log.verbs, read live; off writes nothing.
+  const verbLog = vscodeVerbLog((line) => output.info(line));
+  context.subscriptions.push(verbLog);
   // The deploy log (bw-rnja, docs/design/delivery-metrics.md#deploy): one line per installed build that
   // starts running, in production mode only -- development (F5) and the test host never log a deploy.
   const identity = buildIdentity();
@@ -2031,6 +2035,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       output,
       viewState: dispatchViewState,
       asks: cityAsks,
+      verbLog,
     });
   const openPlanner = () =>
     PlannerPanel.show({
@@ -2122,6 +2127,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       }
     }),
     ...registerDispatchCommands({
+      verbLog,
       store,
       actions,
       showOnGraph: (id) => openDispatch().reveal(id),
@@ -2302,6 +2308,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           output,
           viewState: dispatchViewState,
           asks: cityAsks,
+          verbLog,
         },
         { graph: true },
       ),
@@ -2334,6 +2341,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return actOnBead(
         {
           store,
+          verbLog,
           asking: (id) => cityAsks.pending().some((a) => a.beadId === id),
           pickBead: () => pickAnyBead(store.model, () => vscode.env.clipboard.readText(), warn),
           pickVerb: (items, placeHolder) => vscode.window.showQuickPick(items, { placeHolder }),

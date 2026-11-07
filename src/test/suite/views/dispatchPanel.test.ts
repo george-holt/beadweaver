@@ -100,6 +100,26 @@ suite('DispatchPanel', () => {
     assert.deepStrictEqual(revealed, []);
   });
 
+  test('AC4 (bw-estf): with verb logging on, verb messages are logged as received, with their shape and whether the id was posted; off logs nothing', async () => {
+    const h = harness();
+    const lines: string[] = [];
+    let on = true;
+    h.deps.verbLog = { enabled: () => on, write: (l) => void lines.push(l) };
+    const { panel } = await opened(h);
+    await panel.handleMessage({ type: 'sling', id: 'bw-r1', title: 'SECRET' });
+    await panel.handleMessage({ type: 'action', kind: 'sling', id: 'bw-not-in-the-model' });
+    await panel.handleMessage({ type: 'cardAction', kind: 'stop' }); // the id was lost on the way
+    await panel.handleMessage({ type: 'ready' }); // not a verb
+    assert.strictEqual(lines.length, 3, lines.join('\n'));
+    assert.ok(lines[0].includes('type=sling') && lines[0].includes('id=bw-r1') && lines[0].includes('id=in-posted-model'), lines[0]);
+    assert.ok(!lines.join('\n').includes('SECRET'), 'AC5');
+    assert.ok(lines[1].includes('kind=sling') && lines[1].includes('NOT-in-posted-model'), lines[1]);
+    assert.ok(lines[2].includes('keys=[type,kind]') && lines[2].includes('no-id-or-no-model'), lines[2]);
+    on = false;
+    await panel.handleMessage({ type: 'sling', id: 'bw-r1' });
+    assert.strictEqual(lines.length, 3, 'off: nothing new');
+  });
+
   test('malformed messages are ignored', async () => {
     const { panel, store, executed } = await opened();
     for (const m of [undefined, null, 'select', 5, {}, { type: 'select' }, { type: 'select', id: 7 }, { type: 'action', id: 'bw-r1' }, { type: 'action', kind: 'rm -rf', id: 'bw-r1' }]) {

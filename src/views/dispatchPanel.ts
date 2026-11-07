@@ -14,6 +14,7 @@ import { flattenCauses } from './rootCause';
 import { ACTION_CATALOGUE, panelCommandFor } from './actionCatalogue';
 import type { Centre } from './centreView';
 import { formatWebviewError, parseWebviewError, webviewErrors } from './webviewErrors';
+import { describeArg, logVerb, VerbLog } from './verbLog';
 import { DEFAULT_DISPATCH_STATE, DispatchPanelState, isDispatchTab, restoreDispatchState } from './panelState';
 
 export const DISPATCH_VIEW_TYPE = 'beadweaver.dispatch';
@@ -21,8 +22,16 @@ export const DISPATCH_VIEW_TYPE = 'beadweaver.dispatch';
 /** The verbs a card or Peek button may ask for (bw-zwhb); 'viewVerifyLog' is the one that is no catalogue entry. */
 const CARD_ACTIONS: readonly string[] = ['showSession', 'mergeReview', 'viewDecision', 'viewVerifyLog'];
 
+/** The page's messages that name a verb or a bead (bw-estf): logged as received when `beadweaver.log.verbs` is on. */
+const VERB_MESSAGE_TYPES: ReadonlySet<string> = new Set([
+  'select', 'showInGraph', 'sling', 'cardAction', 'openDetails', 'action', 'traceVerb', 'reorder',
+  'focusEpic', 'openPlanner', 'showBead', 'createIssue', 'sortByScore',
+]);
+
 export interface DispatchPanelDeps {
   store: DispatchStore;
+  /** Opt-in verb log (bw-estf). Optional; absent is off. */
+  verbLog?: VerbLog;
   /** The extension's root: the page's script and stylesheet are `dist/webview/dispatch.*` under it. */
   extensionUri: vscode.Uri;
   /** Runs a `beadweaver.*` command; the panel reuses the commands' own confirmations and reporting. */
@@ -294,6 +303,13 @@ export class DispatchPanel {
     const m = message as { type?: unknown; id?: unknown; kind?: unknown } | null | undefined;
     if (!m || typeof m !== 'object') {
       return;
+    }
+    // Opt-in verb log (bw-estf): a verb message as received, before any check that could drop it or lose its id.
+    if (typeof m.type === 'string' && VERB_MESSAGE_TYPES.has(m.type)) {
+      logVerb(this.deps.verbLog, () => {
+        const known = this.postedView && typeof m.id === 'string' ? (this.postedView.ids.includes(m.id) ? 'in-posted-model' : 'NOT-in-posted-model') : 'no-id-or-no-model';
+        return `webview message ${describeArg(message)} id=${known}`;
+      });
     }
     if (m.type === 'viewProbe') {
       const probe = message as ViewProbe;
