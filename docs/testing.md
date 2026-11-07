@@ -61,6 +61,15 @@ minutes to tens of minutes (kit ~11 min) and tokens for little catch rate; the d
 an unfiltered run and `"narrowed"` otherwise, so full heavy-tier lines with a session `scope` should fall
 by >=70% against the baseline over the week after this lands (not checkable at hand-off).
 
+### Automate first, then `[review]`, then `[after-merge]` (bw-uvke.22)
+
+A check that seems to need a person is **automated first**: a named UI scenario (`createDemoRun` driven by extest, or an
+`npm run demo:*` script) or an integration test, counted met with that test as evidence. Only what cannot be automated is
+tagged `[review]` (a human judges it at Merge), and only what needs the merged result is tagged `[after-merge]` (a human
+judges it in the Review state after merge). Any human step needs the human's yes. The same order is in
+`kit/commands/plan-epic.md` and `kit/commands/bead.md`; the dispatcher's rule for an untagged manual criterion is in
+`.claude/commands/bw-dispatch.md` (bw-uvke.21).
+
 ### Which tier verifies a change (bw-zqnc)
 
 Verification **never** runs against `~/source/bw-demo` (manual use only), another real repo, your live `~/.claude` or the live

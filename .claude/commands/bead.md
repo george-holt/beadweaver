@@ -146,6 +146,12 @@ behavior 2. `rebase` and `handoff` can recur.
    fixture (the number improves without changing what a real repo's graph looks like).
    Recommended: lower AC2 to <2,500px — ships a working improvement without a readability
    regression elsewhere."
+   **Criteria that need a person: automate first, then `[review]`, then `[after-merge]`.**
+   A criterion that needs someone to do or look at something: first try to automate it (a UI
+   scenario via `createDemoRun`/extest, an `npm run demo:*` script, or an integration test) and
+   count it met with that test as evidence. If it cannot be automated, it is `[review]` (judged
+   at Merge) or, if it needs the merged result, `[after-merge]` (judged in Review, after
+   merge). Any human step needs the human's yes: ask before tagging or rewriting a criterion.
 5. If the bead has no acceptance criteria, write them down and confirm them
    with the user before implementing. Write a suite-level criterion as "no new
    failures compared with main" (e.g. "`npm test` shows no new failures

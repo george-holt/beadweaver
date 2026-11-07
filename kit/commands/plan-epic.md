@@ -150,11 +150,22 @@ is the approval. Producing the run, the screenshots and the recording is
 scripted work the bead's session does itself, by a **named command** (an npm
 script in the style of `npm run demo:ask` / `npm run demo:capture`, which
 drive a real VS Code instance and screenshot it). Write the criterion as
-"N. [review] `<command>` produces <artifact>; a human judges <what>". A check
-that is possible only after release goes on the epic (Step 4), not a child
-bead. Never word it so the session must sit at a window ("a human has viewed
+"N. [review] `<command>` produces <artifact>; a human judges <what>". Never
+word it so the session must sit at a window ("a human has viewed
 it in a real window") -- that reads as "the session cannot do this" and gets
 the bead released.
+
+**Order of checks: automate first, then `[review]`, then `[after-merge]`.**
+Try to automate a check first (a named UI scenario via `createDemoRun`/extest, an
+`npm run demo:*` script, or an integration test). Only a check a person must
+judge before merge becomes `[review]`; only a check that cannot run before the
+merge (it needs the merged result) becomes `[after-merge]`. Any step a human has
+to do needs the human's yes: never add a `[review]` or `[after-merge]` criterion
+the human has not agreed to. **A check possible only after merge is an
+`[after-merge]` criterion on the child bead** (the merge queue keeps the bead
+open in Review until the human says Done or Didn't work); it no longer goes on
+the epic. A check possible only after *release* (publishing, which this repo
+does not do without an explicit ask) still goes on the epic (Step 4).
 
 **Every child gets a time estimate, in minutes** (`bd create --estimate <minutes>`,
 stored as `estimated_minutes`), so anything sizing work against the time left can

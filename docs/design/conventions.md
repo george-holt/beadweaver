@@ -949,7 +949,11 @@ handoff is valid, then writes the keys and moves the bead to `dispatch-verifying
 `ac_evidence` = `[{"criterion": N, "met": true|false, "evidence": "...", "attempt": {...}}]`, where
 `attempt` = `{"command": "...", "exit": N, "output_tail": "..."}` is **required when `met` is `false`**
 (the run that was tried; `handoff.js` rejects "cannot verify" with nothing run, bw-cemq) and optional
-otherwise. `check` = `{"command": "...", "exit": N}` is **required on a `met: true` entry whose criterion
+otherwise. **Contract 7 (bw-jjmt, bw-uvke.22):** a criterion whose text starts with `[after-merge]` is a human step possible only
+once the queue has merged. Its `met: true` entry carries `after_merge` (the step the human does and what they should see), `done`
+is accepted with it, and `after_merge` on any other criterion is rejected. The order is **automate first, then `[review]`, then
+`[after-merge]`**: a session tries to automate an untagged manual criterion and hands off `needs-input` asking the author to retag
+it only if it cannot (bw-uvke.21); an `[after-merge]` bead lands in the Review state, not Closed. `check` = `{"command": "...", "exit": N}` is **required on a `met: true` entry whose criterion
 text names a command in backticks** (contract 4, bw-phxb.9): the exit code lives in a field a check can read,
 not in free prose. A criterion whose text, after its number or list marker, starts with `[review]` is judged by a human at Merge
 (contract 5, bw-svkc): the **bead's author** declares it, never the session. Its entry carries `"review": "..."` (what to judge and where
@@ -1019,7 +1023,8 @@ branch has no commits beyond its merge base with `main`. `blocked` and `needs-in
 
 1. **Handoff** present and well-formed; `outcome` is `done`.
 2. **Acceptance criteria:** `ac_evidence` has an entry for every criterion, none `not met`. A `[review]` criterion's entry must carry `review`; verify passes, names those criteria in the
-   acceptance detail (`awaiting review: N`) and records `awaiting_review: [N...]` in the `verify` JSON. Merge doubles as the
+   acceptance detail (`awaiting review: N`) and records `awaiting_review: [N...]` in the `verify` JSON. An `[after-merge]` criterion's entry must carry `after_merge` (contract 7); verify lists those criteria on the Merge review panel
+   (bw-uvke.18) and the queue then lands the bead in Review rather than closing it (bw-uvke.19). Merge doubles as the
    approval ([decision](../decisions/archive/process.md#handoff-contract-5-a-review-criterion-is-judged-by-a-human-at-merge-2026-10-09-bw-svkc-epic-bw-puwb)).
 3. **Rerun:** the project's configured build and test commands, run by the dispatcher (not the
    session) in a temporary checkout of the integration ref with the branch merged in (see

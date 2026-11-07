@@ -47,6 +47,15 @@ rationale before reversing anything.
 **Applies to.** `scripts/dispatch/handoff.js`, `kit/hooks/lib/handoff.js`, `kit/hooks/bd-submit.js`, `.claude/commands/bw-dispatch.md`, `kit/commands/bead.md`, `pack/agents/bw-worker/prompt.template.md`, `src/dispatch/verifyWorkspace.ts`, `SessionRegistry` logging.
 **Revisit if.** A log is ever seen to grow large; a further human-only-judgable criterion class needs a kind other than `[review]`; verify or the "Your call" card (bw-bmtp.2+) find the `ask`/`options`/`recommendation` shape too rigid for some asks.
 
+## A check needing a person is automated first, then `[review]`, then `[after-merge]`; an after-merge check lives on the child (2026-11-07, bw-uvke.22, bw-jjmt)
+
+**Rule.** A criterion that seems to need a person is automated first (a named UI scenario, an `npm run demo:*` script or an integration test); only what cannot be automated is `[review]` (judged at Merge), and only what needs the merged result is `[after-merge]` (judged in the Review state, contract 7). Any human step needs the human's yes. A check possible only after merge goes on the child bead as `[after-merge]`, not on the epic; `/plan-epic`'s "possible only after release goes on the epic" now covers release only.
+**Why.** Putting a post-merge check on the epic left the child closing with nothing recording that its result still had to be looked at, and the epic's check ran long after the change was fresh. A planner reading the old rule would put it back on the epic.
+**Rejected.** Keeping post-merge checks on the epic (the child closes unverified); letting a session stop and ask about any manual criterion (blocks unattended runs when a test would do).
+**Kind.** contract
+**Applies to.** `kit/commands/plan-epic.md`, `kit/commands/bead.md`, `docs/testing.md`, `scripts/dispatch/handoff.js`, `src/dispatch/verify.ts`, `src/dispatch/mergeQueue.ts`.
+**Revisit if.** Epics need a release-time check that no child can own, or `[after-merge]` beads pile up unreviewed in Needs You.
+
 ## Session terminal liveness and close hygiene are derived from pid and git facts, not assumed (2026-10-08..09, bw-avdy, bw-wcph, bw-eekp)
 
 **Rule.** A terminal is "live" iff its recorded shell pid still matches (survives a reload, not a quit); Connect/View-output on a live background session is read-only — a second `claude --resume` on a live transcript corrupts it, so a live session gets *View output* (a polled, re-rendered transcript file) instead. Closing a bead strips every `dispatch-*` label except `dispatch-cleanup-pending`, clears `git_*` metadata once its workspace retires, and a litter sweep (ignoring `claude_session_id`) clears unregistered worktree directories, merged orphan branches and stale metadata of already-closed beads, reporting what it could not remove rather than failing silently.
