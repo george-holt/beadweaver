@@ -99,7 +99,7 @@
  *
  * 3. Subagent ownership tagging (bw-tbxz, porting ~/.claude's bw-pmty/bw-tewe): a subagent inherits
  *    its parent's CLAUDE_CODE_SESSION_ID, so a bead wrapper (bd-claim.js, bd-session-release.js,
- *    bd-abandon.js, bd-merge.js, bd-start.js, bd-submit.js) run by a subagent would stamp or check
+ *    bd-abandon.js, bd-start.js, bd-submit.js) run by a subagent would stamp or check
  *    ownership under the PARENT's id, not its own. The hook input carries `agent_id` for a
  *    subagent's tool calls (readable here); the wrapper scripts, which see only the environment,
  *    read BD_AGENT_ID instead (lib/bd-common.js's ownerFromEnv). ownerInjection() below rewrites a
@@ -341,34 +341,6 @@ function isBdQueryOnly(command, segments) {
   if (!command || !command.trim()) return false;
   if (HAS_SHELL_ESCAPE.test(command)) return false;
   return segments.length > 0 && segments.every((seg) => BD_COMMAND_START.test(seg.text));
-}
-
-// Matches exactly `node <anything>bd-merge.js <bead-id>` as the WHOLE
-// command (no chaining) -- deliberately narrow, unlike BD_COMMAND_START's
-// bare-word match, since a false positive here means exempting a command
-// from confinement outright. Anchored so a prefix or suffix around the
-// script name can't sneak another command in ahead of or behind it; a
-// shell-escape anywhere disqualifies it for the same reason isNavigationOnly
-// and isBdQueryOnly refuse one.
-const MERGE_WRAPPER = /^node\s+\S*[/\\]?bd-merge\.js\s+(\S+)\s*$/i;
-
-/*
- * The Bead id `command` invokes bd-merge.js for, or null if `command` isn't
- * exactly that (see MERGE_WRAPPER). bd-merge.js is the sanctioned route for
- * CLAUDE.md's "Merging a bead branch" (machineTranslate-0pdg.23): every git
- * operation it runs is path-explicit (`git -C <repo>`), so unlike the raw
- * `git checkout master && git merge --ff-only bead/<id>` it replaces, its
- * own cwd never matters -- there is nothing for confinement to usefully
- * check here. checkBashCwd below still requires the returned id to be the
- * SPECIFIC Bead this session owns before exempting it; bd-merge.js re-checks
- * ownership against claude_session_id independently on top of that, so this
- * is defense in depth, not the only check.
- */
-function mergeWrapperBeadId(command) {
-  if (!command || !command.trim()) return null;
-  if (HAS_SHELL_ESCAPE.test(command)) return null;
-  const match = MERGE_WRAPPER.exec(command.trim());
-  return match ? match[1] : null;
 }
 
 // The bare claim wrapper (bw-kyqc): `node <path>bd-claim.js <id> [--flag ...]` as the WHOLE command. Exempt
@@ -1309,8 +1281,8 @@ function enforceWorkspaceConfinement(input, { targetPath, resolveDir, describeTa
   const mergeHint =
     describeAction === 'this command'
       ? ` If you're trying to merge ${bead.id}'s branch into ${targetRepoRoot}'s integration branch, ` +
-        `that is exactly what this denies when run as a raw git command here -- use ` +
-        `\`node .claude/kit/hooks/bd-merge.js ${bead.id}\` instead (see CLAUDE.md, "Merging a bead branch").`
+        `that is exactly what this denies when run as a raw git command here -- finish at Ready to merge ` +
+        `and let the merge queue merge it (see CLAUDE.md, "Getting a bead onto main").`
       : '';
 
   deny(
@@ -1350,25 +1322,6 @@ function checkBashCwd(input) {
 
   const cwd = input.cwd || process.cwd();
 
-  // Sanctioned merge wrapper (machineTranslate-0pdg.23): exempt invoking
-  // bd-merge.js for the Bead this session actually owns, regardless of cwd
-  // -- it performs every git operation with an explicit -C, so its own cwd
-  // is never load-bearing, unlike the raw checkout+merge this replaces.
-  // Restricted to the session's OWN Bead; anything else falls through to the
-  // ordinary confinement check below (and bd-merge.js itself would refuse a
-  // foreign id anyway).
-  const mergeBeadId = mergeWrapperBeadId(command);
-  if (mergeBeadId) {
-    const sessionId = getSessionId(input);
-    let owned = [];
-    try {
-      owned = sessionId ? ownedIssues(sessionId, cwd) : [];
-    } catch {
-      owned = [];
-    }
-    if (owned.some((b) => b.id === mergeBeadId)) return;
-  }
-
   // A leading `cd <path> && ...` / `Set-Location <path>; ...` makes <path>
   // the command's real cwd -- confine against that, not input.cwd
   // (machineTranslate-0pdg.25, see leadingNavigationTarget).
@@ -1395,10 +1348,10 @@ function checkBashCwd(input) {
   });
 }
 
-// The six kit wrapper scripts BD_AGENT_ID injection applies to (bw-tbxz): claim, release, abandon,
-// merge, start, submit. `.` between `hooks` and `bd-` matches either path separator, same idiom as
-// MERGE_WRAPPER/CLAIM_WRAPPER above.
-const BEAD_WRAPPER = /hooks.bd-(claim|session-release|abandon|merge|start|submit)[.]js([^A-Za-z0-9_-]|$)/i;
+// The five kit wrapper scripts BD_AGENT_ID injection applies to (bw-tbxz): claim, release, abandon,
+// start, submit. `.` between `hooks` and `bd-` matches either path separator, same idiom as
+// CLAIM_WRAPPER above.
+const BEAD_WRAPPER = /hooks.bd-(claim|session-release|abandon|start|submit)[.]js([^A-Za-z0-9_-]|$)/i;
 const SAFE_AGENT_ID = /^[A-Za-z0-9_-]+$/;
 
 // A nested shell/eval could re-interpret a quoted string as code, so quoted text is kept (not

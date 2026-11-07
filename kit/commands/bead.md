@@ -204,10 +204,10 @@ behavior 2. `rebase` and `handoff` can recur.
   refuses (never force-push). In a repo whose kit config opts into `rebase-on-bead` the guard denies
   `git rebase` on a `bead/*` branch outright.
 - **End the bead the way the "Ending for this repo" line printed above says.**
-  - *Merge* (the default): merge the bead's branch into the integration
-    branch (`master`, else `main`) first with
-    `node .claude/kit/hooks/bd-merge.js <id>` — `bd-close-guard.js` denies a
-    close whose branch has not reached it — then close.
+  - *Merge* (the default): commit everything on the bead's branch and ask the
+    human to merge it into the integration branch (`master`, else `main`);
+    `bd-close-guard.js` denies a close whose branch has not reached it — then
+    close.
   - *Submit* (a repo whose `.claude/kit/config.json` sets `"submit": true`):
     do not merge, push or close. Commit everything, write the handoff JSON
     outside the worktree (the shape `docs/design/conventions.md` calls

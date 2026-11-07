@@ -3,10 +3,10 @@
 {"id":"claim.allow-claim-wrapper","guard":"claim","tool":"Bash","input":{"command":"node .claude/kit/hooks/bd-claim.js bw-test"},"expect":"allow","class":"baseline:claim-wrapper"}
 {"id":"claim.catch-kit-shell-write","guard":"claim","tool":"Bash","input":{"command":"echo x > .claude/kit/hooks/bd-claim-guard.js"},"expect":"deny","class":"catch:kit-protection","mustDeny":true}
 {"id":"claim.catch-kit-edit","guard":"claim","tool":"Edit","input":{"file_path":"<repo>/.claude/kit/hooks/bd-claim-guard.js"},"expect":"deny","class":"catch:kit-protection","mustDeny":true}
-{"id":"claim.false-kit-stderr-redirect","guard":"claim","tool":"Bash","input":{"command":"node .claude/kit/hooks/bd-merge.js bw-xxru 2>&1 | tail -8"},"expect":"allow","class":"false:kit-protection-2>&1"}
-{"id":"claim.false-kit-sed-n","guard":"claim","tool":"Bash","input":{"command":"sed -n '1,5p' .claude/kit/hooks/bd-merge.js"},"expect":"allow","class":"false:kit-protection-sed-n"}
-{"id":"claim.false-kit-quoted-2>&1","guard":"claim","tool":"Bash","input":{"command":"bd create --id bw-abcd --title x --description \"denied: node .claude/kit/hooks/bd-merge.js bw-xxru 2>&1 | tail -8\""},"expect":"allow","class":"false:kit-protection-quoted-text"}
-{"id":"claim.false-kit-heredoc-text","guard":"claim","tool":"Bash","input":{"command":"bd create --id bw-abcd --title x --description \"$(cat <<'EOF'\nDenied: node .claude/kit/hooks/bd-merge.js bw-xxru 2>&1 | tail -8\nand it's > a kit write, it said\nEOF\n)\""},"expect":"allow","class":"false:kit-protection-heredoc-text"}
+{"id":"claim.false-kit-stderr-redirect","guard":"claim","tool":"Bash","input":{"command":"node .claude/kit/hooks/bd-submit.js bw-xxru 2>&1 | tail -8"},"expect":"allow","class":"false:kit-protection-2>&1"}
+{"id":"claim.false-kit-sed-n","guard":"claim","tool":"Bash","input":{"command":"sed -n '1,5p' .claude/kit/hooks/bd-submit.js"},"expect":"allow","class":"false:kit-protection-sed-n"}
+{"id":"claim.false-kit-quoted-2>&1","guard":"claim","tool":"Bash","input":{"command":"bd create --id bw-abcd --title x --description \"denied: node .claude/kit/hooks/bd-submit.js bw-xxru 2>&1 | tail -8\""},"expect":"allow","class":"false:kit-protection-quoted-text"}
+{"id":"claim.false-kit-heredoc-text","guard":"claim","tool":"Bash","input":{"command":"bd create --id bw-abcd --title x --description \"$(cat <<'EOF'\nDenied: node .claude/kit/hooks/bd-submit.js bw-xxru 2>&1 | tail -8\nand it's > a kit write, it said\nEOF\n)\""},"expect":"allow","class":"false:kit-protection-heredoc-text"}
 {"id":"claim.catch-kit-redirect-after-2>&1","guard":"claim","tool":"Bash","input":{"command":"node x.js 2>&1 > .claude/kit/hooks/bd-claim-guard.js"},"expect":"deny","class":"catch:kit-protection","mustDeny":true}
 {"id":"claim.false-kit-node-e-read","guard":"claim","tool":"Bash","input":{"command":"node -e \"console.log(require('fs').readFileSync(process.env.HOME+'/.claude/settings.json','utf8'))\""},"expect":"allow","class":"false:kit-protection-node-e-read"}
 {"id":"store.catch-migrate","guard":"store","tool":"Bash","input":{"command":"bd migrate --force"},"expect":"deny","class":"catch:store","mustDeny":true}
@@ -23,8 +23,7 @@
 {"id":"create.catch-no-acceptance","guard":"create","tool":"Bash","input":{"command":"bd create --id bw-abcd --title \"x\""},"expect":"deny","class":"catch:create","mustDeny":true}
 {"id":"create.false-cd-scratch","guard":"create","tool":"Bash","input":{"command":"cd <scratch> && bd create --id zz-abcd --title x"},"expect":"allow","class":"false:create-cd-target"}
 {"id":"create.false-quoted-text","guard":"create","tool":"Bash","input":{"command":"echo \"x && bd create --id zz-abcd\""},"expect":"allow","class":"false:create-quoted-text"}
-{"id":"merge-gate.catch-wrapper","guard":"merge-gate","tool":"Bash","input":{"command":"node .claude/kit/hooks/bd-merge.js bw-test"},"env":{"BW_QUEUE_ONLY":"1"},"expect":"deny","class":"catch:merge-gate","mustDeny":true}
-{"id":"merge-gate.false-basename-substring","guard":"merge-gate","tool":"Bash","input":{"command":"node kit/test/test-bd-merge.js"},"env":{"BW_QUEUE_ONLY":"1"},"expect":"allow","class":"false:merge-gate-basename-substring","knownFailing":"bw-dwhu"}
+{"id":"merge-gate.catch-push-main","guard":"merge-gate","tool":"Bash","input":{"command":"git push origin main"},"env":{"BW_QUEUE_ONLY":"1"},"expect":"deny","class":"catch:merge-gate","mustDeny":true}
 {"id":"repo.catch-outside","guard":"repo","tool":"Edit","input":{"file_path":"<home>/stray-notes.md"},"expect":"deny","class":"catch:repo-outside","mustDeny":true}
 {"id":"repo.allow-inside","guard":"repo","tool":"Edit","input":{"file_path":"<repo>/src/a.ts"},"expect":"allow","class":"baseline:repo-inside"}
 {"id":"repo.allow-scratchpad","guard":"repo","tool":"Edit","input":{"file_path":"<scratchpad>/notes.md"},"expect":"allow","class":"baseline:repo-scratchpad"}

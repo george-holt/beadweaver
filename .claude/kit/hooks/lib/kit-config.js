@@ -9,7 +9,7 @@
  *   decisions           {log, archive[], maxEntries} -- decision-record settings (bw-tvqe.2); see decisionsConfig.
  *   components          [{name, spec, paths[]}] -- design page per source area; see componentsConfig.
  *   submit             true makes /bead end a bead with bd-submit.js, handing it to the system (bw-rdcs.20); absent or
- *                       anything else keeps the bd-merge.js ending. Opt-in because a repo without Beadweaver has
+ *                       anything else keeps the plain Merge ending (the human merges). Opt-in because a repo without Beadweaver has
  *                       nothing that verifies a submitted bead.
  *   storeGuard.additionalProtectedRoots  [path, ...] -- directories bd-store-guard.js treats as the live
  *                       store too, alongside this repo (main checkout + worktrees) and ~/.claude/~/.beads

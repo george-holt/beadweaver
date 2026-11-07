@@ -1866,8 +1866,8 @@ City already has a concept, use theirs. Where neither has one, don't add one unl
 (Human-owned: `in_progress`, "human finishes or hands back", uses no slot), so no new label is
 needed. Three consequences need handling in the bead that does this:
 
-1. **The merge gate would block `/bead`.** `scripts/dispatch/merge-gate.js` denies `bd close` and
-   `bd-merge.js` for any bead with a `dispatch-*` label unless verify passed ([conventions.md,
+1. **The merge gate would block `/bead`.** `scripts/dispatch/merge-gate.js` denies `bd close` (and, until
+   bw-bzhd retired it, `bd-merge.js`) for any bead with a `dispatch-*` label unless verify passed ([conventions.md,
    merge mode](conventions.md#merge-mode)). A `/bead` session could then no longer close its own
    bead. Proposed fix: gate on **"was slung"** (the sling record from Q10 is present), not on
    "has a `dispatch-*` label". A bead taken over after a sling is still gated, as v2 intends. A

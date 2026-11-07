@@ -173,7 +173,7 @@ function main() {
       assert.doesNotMatch(r.out, /bd-merge\.js/, r.out);
     });
 
-    record('5c. with the key absent (or not true) the printed ending is bd-merge.js', () => {
+    record('5c. with the key absent (or not true) the printed ending is Merge, with no bd-merge.js', () => {
       for (const config of [null, { submit: false }, { submit: 'true' }]) {
         if (config === null) fs.rmSync(kitConfig, { force: true });
         else fs.writeFileSync(kitConfig, JSON.stringify(config));
@@ -181,7 +181,7 @@ function main() {
         const r = start(`s7-${id}`, id);
         assert.strictEqual(r.code, 0, r.out);
         assert.match(r.out, /Ending for this repo: Merge/, r.out);
-        assert.match(r.out, /bd-merge\.js/, r.out);
+        assert.doesNotMatch(r.out, /bd-merge\.js/, r.out);
         assert.doesNotMatch(r.out, /bd-submit\.js/, r.out);
       }
     });

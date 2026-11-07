@@ -179,37 +179,7 @@ function main() {
       assert.strictEqual(owner(sandbox, id), 'S7:A1', 'ownership must be untouched');
     });
 
-    record('8. bd-merge.js: merges when invoked under the matching composite owner', () => {
-      const id = createBead(sandbox, 'merge composite', 'task');
-      runWrapper('bd-claim.js', [id, '--with-workspace'], sandbox, {
-        CLAUDE_CODE_SESSION_ID: 'S8',
-        BD_AGENT_ID: 'A1',
-      });
-      const wt = showBead(sandbox, id).metadata.git_worktree_path;
-      execFileSync('git', ['-C', wt, 'config', 'user.email', 'test@example.com']);
-      execFileSync('git', ['-C', wt, 'config', 'user.name', 'Test']);
-      // A filename unique to this bead -- NOT 'work.txt': once this scenario merges, master (and
-      // every later scenario's worktree, branched from it) carries whatever this commits, so a
-      // name reused across scenarios would make a later "no diff" look like nothing changed.
-      fs.writeFileSync(path.join(wt, `${id}.txt`), 'work\n');
-      execFileSync('git', ['-C', wt, 'add', `${id}.txt`]);
-      execFileSync('git', ['-C', wt, 'commit', '-q', '-m', `work ${id}`]);
-      const r = runWrapper('bd-merge.js', [id], sandbox, { CLAUDE_CODE_SESSION_ID: 'S8', BD_AGENT_ID: 'A1' });
-      assert.strictEqual(r.code, 0, r.out);
-      assert.ok(/Merged/.test(r.out), r.out);
-    });
-
-    record('9. bd-merge.js: refuses under the bare session id when the owner is a composite id', () => {
-      const id = createBead(sandbox, 'merge composite mismatch', 'task');
-      runWrapper('bd-claim.js', [id, '--with-workspace'], sandbox, {
-        CLAUDE_CODE_SESSION_ID: 'S9',
-        BD_AGENT_ID: 'A1',
-      });
-      const r = runWrapper('bd-merge.js', [id], sandbox, { CLAUDE_CODE_SESSION_ID: 'S9' });
-      assert.notStrictEqual(r.code, 0, r.out);
-      assert.ok(/does not own/i.test(r.out), r.out);
-    });
-
+    // Scenarios 8 and 9 covered the merge wrapper, retired in bw-bzhd; the numbers are not reused.
     record('10. bd-start.js: with BD_AGENT_ID set, claims under the composite owner id', () => {
       const id = createBead(sandbox, 'start composite', 'task');
       const r = runWrapper('bd-start.js', [id], sandbox, { CLAUDE_CODE_SESSION_ID: 'S10', BD_AGENT_ID: 'A1' });

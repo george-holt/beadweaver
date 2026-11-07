@@ -19,7 +19,7 @@
  * `verify` is JSON with `passed: true` (written by verifyBead, src/dispatch/verify.ts). A dispatched bead
  * with no branch work (no `git_branch` recorded, or a branch with nothing beyond main and a clean
  * worktree: `noBranchWork`) has nothing to verify or merge, so it closes directly. Beads never
- * dispatched are not gated. Commands gated: `bd close <id>...` and `bd-merge.js <id>`.
+ * dispatched are not gated. Command gated: `bd close <id>...`.
  *
  * Deterministic state only. Every ambiguity allows (unreadable bead, no ids, bad stdin): a false
  * denial blocks legitimate work with no way round it, and a false allow is today's behaviour.
@@ -56,7 +56,7 @@ const BEAD_ID = /^[A-Za-z][A-Za-z0-9_]*-[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const FLAGS_WITH_VALUE = new Set(['-C', '-p', '--reason', '--db', '--project']);
 const strip = (t) => t.replace(/^["']|["']$/g, '');
 
-/** Bead ids a command closes (`bd close ...`) or merges (`bd-merge.js <id>`); none for prose that merely mentions them. */
+/** Bead ids a command closes (`bd close ...`); none for prose that merely mentions them. */
 function targetIds(command) {
   const ids = [];
   const take = (tokens) => {
@@ -68,7 +68,7 @@ function targetIds(command) {
   };
   // Only a segment that *starts* with the command counts, so a commit message quoting it does not.
   for (const seg of (command || '').split(/[;&|\r\n]+/)) {
-    const m = /^\s*(?:(?:\S*[\\/])?bd(?:\.exe|\.cmd)?\s+close|node\s+\S*bd-merge\.js)\b(.*)$/i.exec(seg);
+    const m = /^\s*(?:\S*[\\/])?bd(?:\.exe|\.cmd)?\s+close\b(.*)$/i.exec(seg);
     if (m) take(m[1].trim().split(/\s+/).filter(Boolean));
   }
   return [...new Set(ids)];
@@ -125,7 +125,7 @@ function decide(bead, { branchHasNoWork = false } = {}) {
  * Queue-only mode (bw-rdcs.11: BW_QUEUE_ONLY=1, default ON via .claude/settings.json). Gas Town's rule: only
  * the merge queue advances main. The queue runs git itself in the extension host, never through a Claude
  * hook, so denying Claude sessions cannot lock it out. Was default OFF while the coordinator's only
- * sanctioned merge path was bd-merge.js + git push (itself a Claude session, which would have deadlocked);
+ * sanctioned merge path was a Claude-run merge wrapper + git push (which would have deadlocked);
  * flipped on once manual beads got their own path to Ready to merge (Submit, bw-rdcs.19/.20).
  */
 const QUEUE = 'Only the merge queue advances main (docs/decisions.md, bw-rdcs.11). ';
@@ -190,9 +190,6 @@ function noBranchWork(bead) {
 /** `{reason, rule}` for a command under queue-only mode, else null. `bead` is the `bd show` of a `bd close` target, if known. */
 function queueOnlyReason(command, bead) {
   for (const seg of (command || '').split(/[;&|\r\n]+/)) {
-    if (/^\s*node\s+\S*bd-merge\.js\b/i.test(seg)) {
-      return { rule: 'queue-only-bd-merge', reason: `${QUEUE}bd-merge.js is not available to Claude sessions; finish at Ready to merge and let the queue merge.` };
-    }
     const g = /^\s*git\s+(?:-C\s+\S+\s+)?push\b(.*)$/i.exec(seg);
     if (g && pushTouchesMain(g[1].trim().split(/\s+/).filter(Boolean))) {
       return { rule: 'queue-only-push-main', reason: `${QUEUE}git push of main is not available to Claude sessions.` };

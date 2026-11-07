@@ -65,7 +65,7 @@ withheld actions stay prose only.
 
 `scripts/dispatch/merge-gate.js` (project `PreToolUse` hook) denies, to any Claude session in
 this repo, `git push` that could update `main` (bare, `HEAD`, `main`/`master`, `--all`),
-`bd-merge.js`, and `bd close` of a bead whose bead branch has commits beyond main or an unclean
+and `bd close` of a bead whose bead branch has commits beyond main or an unclean
 worktree (a branch with neither closes directly — nothing for the queue to merge) — on by default now that
 [bw-rdcs.19/.20](docs/decisions.md#git-profile-autonomous-local-2026-10-01-bw-c5g) give
 manual `/bead` beads their own path to Ready to merge (Submit, `bd-submit.js`) alongside the
@@ -76,9 +76,9 @@ Claude hooks, so it is never blocked by this.
 ### Getting a bead onto `main`
 
 The cockpit's Merge verb (dispatched and manual beads alike, via Submit) is the path for every
-bead with a branch. Commits that belong to no bead: see the decision entry (proposal, awaiting
-the human's confirmation) — until it's confirmed, `node .claude/kit/hooks/bd-merge.js <bead-id>`
-followed by `git push` remains the fallback for that narrow case only.
+bead with a branch. There is no separate path for commits that belong to no bead: create a bead
+for them (`bd create`, with acceptance criteria) and send it through the queue like any other
+(bw-bzhd retired the old merge-wrapper fallback).
 
 ## Session Completion
 

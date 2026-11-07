@@ -55,7 +55,7 @@ function endingLine(cwd) {
       'do not merge or push. A bead with no branch commits closes directly; a blocked one is released.'
     );
   }
-  return 'Ending for this repo: Merge. When the bead is finished, merge it with `node .claude/kit/hooks/bd-merge.js <bead-id>`, then close it.';
+  return 'Ending for this repo: Merge. When the bead is finished, commit everything on its branch and ask the human to merge that branch into the integration branch; close the bead only once it has reached it (bd-close-guard denies a close before).';
 }
 
 function main() {

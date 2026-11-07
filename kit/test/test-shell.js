@@ -45,8 +45,8 @@ function segmentsOf(command) {
 // === 1. The twelve audit shapes =============================================================
 
 record('shape 1a: 2>&1 is a descriptor dup, not a redirect into the following word', () => {
-  const [seg] = segmentsOf('echo hello 2>&1 kit/hooks/bd-merge.js');
-  assert.deepStrictEqual(seg.argv, ['echo', 'hello', 'kit/hooks/bd-merge.js']);
+  const [seg] = segmentsOf('echo hello 2>&1 kit/hooks/bd-submit.js');
+  assert.deepStrictEqual(seg.argv, ['echo', 'hello', 'kit/hooks/bd-submit.js']);
   assert.deepStrictEqual(seg.redirects, [{ fd: 2, op: '>&', target: '1', raw: '1' }]);
 });
 
@@ -95,14 +95,14 @@ record('shape 7: a --reason naming another id stays one quoted argv word', () =>
   assert.deepStrictEqual(seg.argv, ['bd', 'close', 'bw-vzgs.4', '--reason', 'fixes bw-skdg too']);
 });
 
-record('shape 8: the merge test file is a distinct argv path from the wrapper, not a substring match', () => {
-  const wrapper = segmentsOf('node kit/hooks/bd-merge.js')[0];
-  const testFile = segmentsOf('node kit/test/test-bd-merge.js')[0];
-  assert.deepStrictEqual(wrapper.argv, ['node', 'kit/hooks/bd-merge.js']);
-  assert.deepStrictEqual(testFile.argv, ['node', 'kit/test/test-bd-merge.js']);
-  // The historical bug (bw-dwhu): "test-bd-merge.js".includes("bd-merge.js") is true, so a
+record("shape 8: a wrapper's test file is a distinct argv path from the wrapper, not a substring match", () => {
+  const wrapper = segmentsOf('node kit/hooks/bd-submit.js')[0];
+  const testFile = segmentsOf('node kit/test/test-bd-submit.js')[0];
+  assert.deepStrictEqual(wrapper.argv, ['node', 'kit/hooks/bd-submit.js']);
+  assert.deepStrictEqual(testFile.argv, ['node', 'kit/test/test-bd-submit.js']);
+  // The historical bug (bw-dwhu): "test-bd-submit.js".includes("bd-submit.js") is true, so a
   // substring match on the raw command text cannot tell these apart. Exact argv comparison can.
-  assert.ok(testFile.argv[1].includes('bd-merge.js'));
+  assert.ok(testFile.argv[1].includes('bd-submit.js'));
   assert.notStrictEqual(wrapper.argv[1], testFile.argv[1]);
 });
 
@@ -129,7 +129,7 @@ record('shape 11: node -e and eval are marked opaque, never parsed as shell synt
   assert.strictEqual(nodeE.opaque, true);
   const [evalled] = segmentsOf('eval "bd dolt stop"');
   assert.strictEqual(evalled.opaque, true);
-  const [plain] = segmentsOf('node kit/hooks/bd-merge.js');
+  const [plain] = segmentsOf('node kit/hooks/bd-submit.js');
   assert.strictEqual(plain.opaque, false);
 });
 

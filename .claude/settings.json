@@ -6,10 +6,8 @@
     "allow": [
       "Bash(git commit:*)",
       "Bash(git push:*)",
-      "Bash(node .claude/kit/hooks/bd-merge.js:*)",
       "PowerShell(git commit:*)",
-      "PowerShell(git push:*)",
-      "PowerShell(node .claude/kit/hooks/bd-merge.js:*)"
+      "PowerShell(git push:*)"
     ],
     "deny": [
       "Bash(git push --force*)",

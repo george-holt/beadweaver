@@ -146,7 +146,7 @@ the team's tree, remote or history, and which child of epic bw-dfsv owns closing
 | 3b | `.beads/config.yaml` export toggle write | `src/backend/snapshotFile.ts:222` | bw-dfsv.2 (built for the outside store: the config is under `~/.beadweaver/stores/`; the checkout-store choice still writes it, excluded) |
 | 4 | `bd init` commits, edits `.gitignore`, sets `core.hooksPath` | `bd init` | **bw-dfsv.1 (built: Stealth init above)** |
 | 5 | The dispatch contract forces committing every untracked file in the worktree | `kit/hooks/lib/handoff.js:209` | **bw-dfsv.4 (built: [leak check](#leak-check-at-verify))** |
-| 6 | `bd-merge.js` auto-commits `.beads/interactions.jsonl` | `kit/hooks/bd-merge.js:105` | bw-dfsv.4 (the check catches the path; Stealth lands by pull request, not `bd-merge.js`) |
+| 6 | `bd-merge.js` (retired, bw-bzhd) auto-committed `.beads/interactions.jsonl` | `kit/hooks/bd-merge.js:105` (removed) | bw-dfsv.4 (the check catches the path; Stealth lands by pull request, not `bd-merge.js`) |
 | 7 | `bw-dispatch.md` requires committed `docs/demos/<id>/` evidence | `plugin/commands/bw-dispatch.md` | **bw-dfsv.4 (built: Stealth contract variant)** |
 | 8 | `refs/dolt/data` via `sync.remote` | bd sync | **bw-dfsv.5 (built: [Nothing reaches the remote](#nothing-reaches-the-remote))** |
 | 9 | `bead/<id>` branches pushed to origin | `src/dispatch/branchPush.ts` | **bw-dfsv.5 (built: same section)** |

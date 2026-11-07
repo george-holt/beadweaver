@@ -10,7 +10,7 @@ const { loadEntries, partition, closedEntries, settle, DEFAULT_FILE } = require(
 const ENTRIES = [
   { test: 'pickBead drives the real quick pick', tier: 'unit', bead: 'bw-kqwm' },
   { test: 'verifyFinishedSession chain', tier: 'integration', bead: 'bw-ggse' },
-  { test: 'test-bd-merge.js', tier: 'kit', bead: 'bw-majd' },
+  { test: 'test-bd-submit.js', tier: 'kit', bead: 'bw-majd' },
 ];
 
 function writeList(entries) {
@@ -32,14 +32,14 @@ test('partition: a failing title containing an entry of the same tier is quarant
 });
 
 test('partition: an entry of another tier does not quarantine the title', () => {
-  const r = partition('script', ['test-bd-merge.js'], ENTRIES);
-  assert.deepStrictEqual(r.failing, ['test-bd-merge.js']);
+  const r = partition('script', ['test-bd-submit.js'], ENTRIES);
+  assert.deepStrictEqual(r.failing, ['test-bd-submit.js']);
   assert.deepStrictEqual(r.quarantined, []);
 });
 
 test('partition: tier "all" (npm run test:all) honours unit and integration entries', () => {
-  const r = partition('all', ['pickBead drives the real quick pick x', 'verifyFinishedSession chain: y', 'test-bd-merge.js'], ENTRIES);
-  assert.deepStrictEqual(r.failing, ['test-bd-merge.js']);
+  const r = partition('all', ['pickBead drives the real quick pick x', 'verifyFinishedSession chain: y', 'test-bd-submit.js'], ENTRIES);
+  assert.deepStrictEqual(r.failing, ['test-bd-submit.js']);
   assert.deepStrictEqual(r.quarantined.map((q) => q.bead), ['bw-kqwm', 'bw-ggse']);
 });
 
@@ -88,7 +88,7 @@ test('settle: an entry of this tier whose bead is closed fails an otherwise gree
   const { lines, log } = capture();
   const status = settle({ tier: 'kit', status: 0, line: { failed: 0, quarantined: [] }, entries: ENTRIES, statuses: new Map([['bw-majd', 'closed']]), log });
   assert.strictEqual(status, 1);
-  assert.match(lines.join('\n'), /test-bd-merge\.js.*bw-majd.*closed/);
+  assert.match(lines.join('\n'), /test-bd-submit\.js.*bw-majd.*closed/);
 });
 
 test('settle: the closed-bead override reads BW_QUARANTINE_BEAD_STATUS when no statuses are given', () => {
@@ -106,7 +106,7 @@ test('settle: the closed-bead override reads BW_QUARANTINE_BEAD_STATUS when no s
 
 // AC4: the checked-in list is well formed. It no longer pins a minimum size or one entry per tier: entries leave
 // as their beads close (settle() fails a run that still lists one), so a shrinking list is the point (bw-gdjt
-// removed the kit tier's last entry, test-bd-merge.js, once bw-majd closed).
+// removed the kit tier's last entry, test-bd-submit.js, once bw-majd closed).
 test('the checked-in test/quarantine.json loads and every entry names a test, a tier and a bead', () => {
   const entries = loadEntries(DEFAULT_FILE);
   for (const e of entries) {

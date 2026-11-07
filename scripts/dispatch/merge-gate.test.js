@@ -9,10 +9,9 @@ const { targetIds, decide, hookOutput, noBranchWork } = require('./merge-gate.js
 const passed = JSON.stringify({ passed: true, label: 'dispatch-needs-merge', checks: [], at: 'x' });
 const failed = JSON.stringify({ passed: false, label: 'dispatch-failed', reason: 'r', checks: [], at: 'x' });
 
-test('targetIds finds beads in bd close and bd-merge.js commands', () => {
+test('targetIds finds beads in bd close commands', () => {
   assert.deepStrictEqual(targetIds('bd close bw-abcd --reason="ok"'), ['bw-abcd']);
   assert.deepStrictEqual(targetIds('bd close bw-abcd bw-efgh'), ['bw-abcd', 'bw-efgh']);
-  assert.deepStrictEqual(targetIds('node .claude/kit/hooks/bd-merge.js bw-abcd'), ['bw-abcd']);
   assert.deepStrictEqual(targetIds('bd show bw-abcd'), []);
   assert.deepStrictEqual(targetIds('git commit -m "bd close bw-abcd"'), []);
 });
@@ -161,10 +160,6 @@ test('queue-only allows pushes of other branches and non-push commands', () => {
     'git log --oneline main']) {
     assert.strictEqual(queueOnlyReason(c, null), null, c);
   }
-});
-
-test('queue-only denies bd-merge.js', () => {
-  assert.match(qReason('node .claude/kit/hooks/bd-merge.js bw-abcd', null), /merge queue/);
 });
 
 test('queue-only denies bd close of a bead that has a bead branch, allows one without', () => {

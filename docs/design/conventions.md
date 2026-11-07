@@ -445,7 +445,7 @@ the claim. From there the bead follows the one lifecycle: no ownership state, no
 
 **Submit** (the kit's `bd-submit.js`, bw-rdcs.20) is how a manual `/bead` session hands off: always an explicit
 last step, run from the bead's worktree as `node <kit>/hooks/bd-submit.js <bead-id> <handoff.json|->`, in a repo
-whose kit config sets `"submit": true` (instead of `bd-merge.js`). It writes the handoff and, in the same write,
+whose kit config sets `"submit": true` (instead of the plain Merge ending). It writes the handoff and, in the same write,
 moves the bead to `dispatch-verifying` (bw-xncg.1): a handoff newer than the bead's last verify record is
 verified whatever its label and whoever wrote it ([Verify](#verify), "The fresh-handoff rule", which also says
 when the label is kept).
@@ -467,7 +467,7 @@ when the label is kept).
   worktree (above), so retry's `claude --resume` cannot reach it; a failed check waits on the human, who fixes it
   in that same session and Submits again (its next handoff is fresh, so it is verified again).
 - **Opt-in per repo** because a repo without Beadweaver has nothing that verifies a submitted bead; absent
-  means the `bd-merge.js` ending. `bd-start.js` prints the ending the key selects as the "Ending for this repo"
+  means the plain Merge ending (the human merges the branch; no kit script does it). `bd-start.js` prints the ending the key selects as the "Ending for this repo"
   line, which `/bead`'s "Before closing" points at.
 - **Not subagent-aware yet:** the kit keys ownership on the bare session id, like every other kit wrapper
   (the `<session>:<agent_id>` owner id exists only in the global `~/.claude` hooks).
@@ -1770,15 +1770,15 @@ What stays here: a dispatched session itself never merges, closes or pushes, wha
 `git push`, `git merge` and `bd close` unconditionally ([permissions.ts](../../src/dispatch/permissions.ts) `DENIED`), and
 the dispatcher detects the merge on `main` and closes the bead only if it was `dispatch-needs-merge` (verify passed), see
 [Lifecycle](#lifecycle) (user, 2026-10-03: auto-closing is acceptable behind that condition). The queue-only profile
-(`BW_QUEUE_ONLY`, default on; `merge-gate.js` denies a `main` push, `bd-merge.js` and a `bd close` of a bead with branch
+(`BW_QUEUE_ONLY`, default on; `merge-gate.js` denies a `main` push and a `bd close` of a bead with branch
 work, [CLAUDE.md](../../CLAUDE.md) "Enforcement") sends every bead through Submit and the merge queue.
 
 The former `ask` mode and its `/merge-bead` command are removed (bw-rdcs.10): the human's half of the handoff is
 now two verbs in the cockpit ([Merge verbs](#merge-verbs-bw-rdcs10)), which put the bead on the merge queue instead of
-having an attended agent type `bd-merge.js`/`bd close`/`git push`. The dispatched session's contract is unchanged.
+having an attended agent type `bd close`/`git push`. The dispatched session's contract is unchanged.
 
 Built: `scripts/dispatch/merge-gate.js`, a project-local `PreToolUse` hook (`.claude/settings.json`)
-that denies `bd close <id>` and `bd-merge.js <id>` for a *dispatched* bead unless its `verify`
+that denies `bd close <id>` for a *dispatched* bead unless its `verify`
 metadata has `passed: true`. A bead is dispatched when it has a `dispatch_sling` record
 ([sling record](#launch-and-takeover)) or any `dispatch-*` label (bw-eptd.6 dropped the `dispatch-human` exception:
 a manual `/bead` claim is `dispatch-running` like a slung bead, so it is gated the same way). A dispatched bead with
@@ -1786,13 +1786,13 @@ no branch work -- no `git_branch` recorded, or a branch with nothing beyond main
 (`noBranchWork`) -- has nothing to verify or merge, so it closes directly. It gates the mechanism, not the `auto` setting: a human merging by hand is
 unaffected, and a bead never dispatched is not gated. It fails open when the bead cannot be read.
 
-The gate also denies both commands for a dispatched bead whose `[review]` criteria are not all in its `review_approval`
+The gate also denies `bd close` for a dispatched bead whose `[review]` criteria are not all in its `review_approval`
 metadata ([Merge verbs](#merge-verbs-bw-rdcs10), bw-puwb.1), even after verify passed, so an agent cannot land around the human's approval.
 
 All three modes use the same labels; switching changes behaviour, not data.
 
 Queue-only enforcement (bw-rdcs.11): with `BW_QUEUE_ONLY=1` the same hook also denies, to any Claude session, `git push`
-that could update `main`, `bd-merge.js`, and `bd close` of a bead that has a bead branch with commits beyond main or
+that could update `main`, and `bd close` of a bead that has a bead branch with commits beyond main or
 an unclean worktree, so a manual `/bead` session cannot advance `main` either; default ON now that manual beads have
 a path to Ready to merge (Submit, bw-rdcs.19/.20) ([decision](../decisions.md#git-profile-autonomous-local-2026-10-01-bw-c5g)).
 A bead whose branch has zero commits beyond main and a clean worktree closes directly instead: there is nothing for

@@ -105,7 +105,7 @@ verify passes, the human merges, the merge queue squashes and stamps `merged_com
 controller-side". **That entry is still PROPOSED** (its heading and "Status: proposed, for the human to decide"), so this
 section stands or falls with it; the bead's description cites it as if decided.
 
-Where the gate sits. `scripts/dispatch/merge-gate.js` is a Claude `PreToolUse` hook on `bd close <id>` / `bd-merge.js <id>`
+Where the gate sits. `scripts/dispatch/merge-gate.js` is a Claude `PreToolUse` hook on `bd close <id>`
 that treats a bead as dispatched if it has a `dispatch_sling` record or a `dispatch-*` label other than `dispatch-human`
 (merge-gate.js:5-12). Consequences:
 - On `U` it keeps working unchanged (the bridge sets the labels and a `dispatch_sling` record when it slings).

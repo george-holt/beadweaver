@@ -171,9 +171,9 @@ Never on a store change, never per bead.
 
 *Built (bw-mjzh.4): the start point, verify's base and `autoRevert` read the ref and run no fetch. With the ref
 absent they fall back to local `main` (the start point says so when there is an origin). Verify merges
-(built, bw-mjzh.6, section 4.8). `kit/hooks/bd-merge.js`, the pre-queue merge wrapper, still fetches and rebases, but it is not part of this
-design's pipeline: the merge gate denies it to Claude sessions by default, no session has run it since 2026-10-12, and
-bw-bzhd retires it.*
+(built, bw-mjzh.6, section 4.8). `kit/hooks/bd-merge.js`, the pre-queue merge wrapper, fetched and rebased, which this
+design forbids; the merge gate denied it to Claude sessions by default and no session had run it since 2026-10-12, so
+bw-bzhd retired it. Commits that belong to no bead take a bead and the queue like any other.*
 
 - `resolveStartPoint` ([kit/hooks/lib/git-workspace.js:198](../../kit/hooks/lib/git-workspace.js#L198)) and
   `ensure()` ([beadWorkspaces.ts:93](../../src/dispatch/beadWorkspaces.ts#L93)) cut a new branch from
@@ -181,7 +181,7 @@ bw-bzhd retires it.*
   bound today's design has in practice (a fetch at cut time, then the branch drifts anyway).
 - Verify and the queue's re-check rebase onto the ref, not onto a fetch
   ([verifyWorkspace.ts:609](../../src/dispatch/verifyWorkspace.ts#L609)).
-- `bd-merge.js` (the no-bead-commits fallback) and `autoRevert` base on the ref the same way.
+- `autoRevert` bases on the ref the same way. (`bd-merge.js`, the former no-bead-commits fallback, is retired.)
 - `toolVersion.ts`'s "how far origin/main has moved past the promoted tool" keeps reading `refs/remotes/origin/main`
   as the fetch cache leaves it; it never fetched itself and needs no change.
 
@@ -347,7 +347,6 @@ changes is where a *value* may be declared and the rule that repo values are rea
 | `autoRevert` | branch from fresh `origin/main` | branch from the ref |
 | `toolVersion` | reads `refs/remotes/origin/main` | unchanged |
 | kit `forbidden-actions-guard` | judges `refs/remotes/origin/main` | unchanged |
-| `bd-merge.js` fallback | fetch, base on origin | base on the ref, push the ref |
 
 ## 6. What this does not change
 
