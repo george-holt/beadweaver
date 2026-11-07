@@ -25,7 +25,7 @@ The words the rest of the epic uses. Each is a definition, not yet a feature.
   *human-before* (a human approves and the work waits), *human-after* (the work proceeds, then a
   human reviews it later), *sampled* (a human reviews 1 in N), *automatic* (a deterministic or AI
   check decides alone). Today's modes: Ready to merge is human-before; every deterministic check
-  is automatic; there is no human-after and no sampled.
+  is automatic; the Merge gate also supports human-after (bw-uvke.9) and sampled (bw-uvke.7).
 - **validation type**: what kind of check an entry runs. Four values: *deterministic check* (a
   command from the existing [validations table](conventions.md#validations-one-declared-table-bw-djaj),
   never a second list), *human judgment* (`[review]` criteria, screenshots, demos), *AI review* (an
@@ -271,7 +271,7 @@ area resolver; this is the minimal shape the reader needs, to be replaced or con
 `node scripts/gates/show.js <gate> [--bead <id>]` (bw-uvke.13) wraps it for the kit (path to the bundle: `BW_BIN`,
 default `dist/bw.js`). **`/plan-epic` runs `show.js plan`**: `human-before` shows the plan and asks once (today);
 `human-after` creates without asking and labels the epic `plan-review` for a human to read afterwards (the Review
-surface that lists it is *not built*); `automatic` creates without asking; `sampled` or an unreadable gate is
+surface that lists it is *not built*; the Merge gate's own human-after, below, is built); `automatic` creates without asking; `sampled` or an unreadable gate is
 treated as `human-before`.
 
 `bw settings show` prints each gate entry (`gates.merge  human sampled 1 in 5  (repo)`), each repo lock and
@@ -338,7 +338,13 @@ stay verify's own.
   since Merge is what approves them: it is held, and the rule says why.
 - **sampled** (1 in N): `stablePick(id, N)` (the same FNV-1a pick as the Launch gate) holds the picked beads at Ready to
   merge and queues the rest.
-- **human-after** is G9 (bw-uvke.9): until built it holds like human-before.
+- **human-after** (bw-uvke.9): queued with no human, like automatic (`MergeGateDecision.queue` true, `mode` `human-after`).
+  `verify.ts` writes it to `gate_decision`, except that a bead the gate then held (a `[review]` criterion, an AI finding) is
+  recorded as `human-before`, since a person merges it. When the merge queue lands a bead whose `gate_decision.mode` is
+  `human-after` (`humanAfterDecisionOf`, `mergeQueue.ts finish()`), it does what bw-uvke.19 does for an `[after-merge]`
+  bead: records `merged_commit`, swaps `dispatch-merging` for `dispatch-review`, does not close, keeps the worktree. The
+  bead shows in Needs You as Review; its row says to review the diff, the handoff summary and the evidence, and its tooltip
+  names the rule and carries the summary (`DispatchItem.gateReview`). Done and Didn't work… are bw-uvke.20's verbs.
 
 **AI review** (bw-uvke.10): a merge-gate entry `{type: "ai-review", mode, effort, holdAt}` (`effort` default `medium`,
 `holdAt` one of `low`/`medium`/`high`, default `high`) makes verify run an independent `claude -p` review of the bead's

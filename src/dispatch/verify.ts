@@ -977,7 +977,9 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
       });
     }
     await opts.events?.record(id, { kind: 'step', step: 'Merge gate', edge: 'started' });
-    await backend.setMetadata(id, META_GATE_DECISION, JSON.stringify({ ...decisionRecord(gate), rule }));
+    // A human-after bead that was held (a [review] criterion, an AI finding) is merged by a person, so it lands closed, not into Review.
+    const mode = gate.mode === 'human-after' && !queued ? 'human-before' : gate.mode;
+    await backend.setMetadata(id, META_GATE_DECISION, JSON.stringify({ ...decisionRecord(gate), mode, rule }));
     await opts.events?.record(id, { kind: 'step', step: 'Merge gate', edge: 'ended', outcome: queued ? 'queued' : 'held', detail: `${gate.layer}: ${rule}` });
   }
   const label = sentBack ? LABEL_RUNNING : queued ? LABEL_MERGING : aiHeld ? LABEL_WAITING : result.label;

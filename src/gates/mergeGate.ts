@@ -5,7 +5,8 @@
  * - `human-before` (the default) holds the bead at Ready to merge (`dispatch-needs-merge`) for a person to merge.
  * - `automatic` queues it for merge (`dispatch-merging`) with no human verb.
  * - `sampled` (1 in N) holds the beads a stable pick of their id selects and queues the rest.
- * - `human-after` is G9 (bw-uvke.9): until it is built it holds like `human-before`, never queues.
+ * - `human-after` (bw-uvke.9) queues it with no human, as `automatic` does; the queue then lands it into Review
+ *   (`dispatch-review`, open) for a person to say Done or Didn't work, instead of closing it.
  * `check` entries are the validations table's `bead.merge-gate` runs; they are verify's own and stay as they are. A bead
  * with [review] criteria is never queued without a human (verify.ts), since Merge is what approves them.
  */
@@ -29,9 +30,14 @@ export function mergeGateDecision(bead: Pick<Issue, 'id'>, gate: ResolvedGate): 
 
 function humanDecision(bead: Pick<Issue, 'id'>, gate: ResolvedGate): MergeGateDecision {
   const human = gate.entries.filter((e) => e.type === 'human');
-  const holding = human.find((e) => e.mode === 'human-before' || e.mode === 'human-after' || (e.mode === 'sampled' && stablePick(bead.id, e.sample ?? 1)));
+  const holding = human.find((e) => e.mode === 'human-before' || (e.mode === 'sampled' && stablePick(bead.id, e.sample ?? 1)));
   if (holding) {
     return { queue: false, mode: holding.mode === 'sampled' ? 'sampled' : 'human-before', layer: holding.layer, rule: ruleOf(holding) };
+  }
+  // human-after (bw-uvke.9): queued with no human, like automatic; the queue lands it into Review instead of closing it.
+  const after = human.find((e) => e.mode === 'human-after');
+  if (after) {
+    return { queue: true, mode: 'human-after', layer: after.layer, rule: ruleOf(after) };
   }
   const releasing = human[0];
   if (releasing) {

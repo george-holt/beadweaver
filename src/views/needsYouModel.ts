@@ -258,6 +258,9 @@ function runawayDetail(a: RunawayAlert): string {
     : `No new commit on its branch for ${a.minutes} minutes while the session keeps working (limit ${a.limitMinutes}).`;
 }
 
+/** What a person reviews for a bead the Merge gate let land under a human-after rule (bw-uvke.9). */
+const REVIEW_AFTER_NOTE = 'review the diff, the handoff summary and the evidence';
+
 /** A kind's own word without the "Waiting on you · " lead-in, for a row already under the Needs You header (bw-hbeg). */
 const flatWord = (kind: NeedsYouKind): string => PRESENTATION[kind].label.replace(/^Waiting on you · /, '');
 
@@ -276,7 +279,9 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingVi
   const note =
     entry.kind === 'review' && (item.afterMergeSteps ?? []).length > 0
       ? ` · ${item.afterMergeSteps!.join('; ')}`
-      : entry.kind === 'gate-label'
+      : entry.kind === 'review' && item.gateReview
+        ? ` · ${REVIEW_AFTER_NOTE}`
+        : entry.kind === 'gate-label'
       ? ` · ${item.gateLabels.join(', ')}`
       : entry.kind === 'label-conflict'
         ? ` · ${(item.labelConflict ?? []).join(', ')}`
@@ -297,6 +302,9 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingVi
   const word = reason ? ` · ${waitingWordOf(item) ?? `Waiting on you · ${reason.word}`}` : '';
   const steps = entry.kind === 'review' ? (item.afterMergeSteps ?? []) : [];
   const stepsText = steps.length > 0 ? `\nAfter merge, you will need to:\n${steps.map((s, n) => `${n + 1}. ${s}`).join('\n')}` : '';
+  const gateText = entry.kind === 'review' && item.gateReview
+    ? `\nMerged under "${item.gateReview.rule}". ${REVIEW_AFTER_NOTE}.${item.gateReview.summary ? `\nSummary: ${item.gateReview.summary}` : ''}`
+    : '';
   const base = flat ? `${reason ? reason.word : flatWord(entry.kind)} · P${item.priority}${note}` : `P${item.priority}${note}${word}`;
   const { description, icon, color } = pendingDescription(base, p, pending, item.id);
   return {
@@ -305,7 +313,7 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingVi
     description,
     // A failed or blocked bead says what is known: why (the verify reason, or the handoff's own summary when
     // blocked, which names the exit status when there was no handoff) and where the output is.
-    tooltip: `${item.id}: ${item.title}\n${hint}${stepsText}${entry.kind === 'label-conflict' ? `
+    tooltip: `${item.id}: ${item.title}\n${hint}${stepsText}${gateText}${entry.kind === 'label-conflict' ? `
 Labels: ${(item.labelConflict ?? []).join(', ')}` : ''}${entry.kind === 'billing-mismatch' && item.billingMismatch ? `\n${item.billingMismatch.cause}.` : ''}${runaway ? `\n${runawayDetail(runaway)}` : ''}${failedLike && item.why !== undefined ? `\n${item.why}` : ''}${
       failedLike && item.sessionLog !== undefined ? `\nSession output: ${item.sessionLog}` : ''
     }${failedLike && item.verifyLog !== undefined ? `\nVerify output: ${item.verifyLog}` : ''}`,

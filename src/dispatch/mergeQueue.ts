@@ -42,6 +42,7 @@ import { MainBaselineGate, parkable } from './mainBaseline';
 import { describeIntegrationFailure, type IntegrationFailure, type MergeFixOutcome } from './retry';
 import type { CatchUp, LandedPass } from './landedRef';
 import type { QueueRerun } from '../settings/projectSettings';
+import { humanAfterDecisionOf } from '../gates/mergeDecision';
 import { afterMergeCriteriaOf, checkBead, CheckResult, CommandPaths, reviewCriteriaOf, verifiedTreeOf, VerifyResult, VerifyWorkspace } from './verify';
 import type { RunTag } from './verifyWorkspace';
 
@@ -379,6 +380,7 @@ export function divergedReason(id: string, branch: string, state: { originTip: s
 }
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+const isHumanAfter = (issue: Issue): boolean => humanAfterDecisionOf(issue) !== undefined;
 
 /** Shown as the Ready to merge reason when the re-check could not get a test slot (bw-cbqz.3). */
 const SLOT_CONTENTION_REASON = 'test slots busy: the re-check waited for a machine-wide test slot and never got one, so nothing was tested. Nothing is wrong with the bead; Merge again once other test runs finish.';
@@ -1208,10 +1210,11 @@ export class MergeQueue {
       await backend.setMetadata(id, META_PUSH_PENDING, commit);
     }
     await this.recordBranchStats(issue, commit);
-    if (afterMergeCriteriaOf(issue.acceptanceCriteria).length > 0) {
+    if (afterMergeCriteriaOf(issue.acceptanceCriteria).length > 0 || isHumanAfter(issue)) {
       // bw-uvke.19: an [after-merge] criterion is a human step only possible now that the commit is on main, so the
       // bead stays open for it: add dispatch-review before removing dispatch-merging (never unlabelled), no close, and
       // no cleanup (the worktree and branch stay until the bead is closed).
+      // bw-uvke.9: a bead the Merge gate queued under a human-after rule (gate_decision.mode) is reviewed the same way.
       await backend.addLabel(id, LABEL_REVIEW);
       await backend.removeLabel(id, LABEL_MERGING);
       await this.deps.events?.record(id, { kind: 'state', to: 'merged' });
