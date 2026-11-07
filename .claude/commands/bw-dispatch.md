@@ -67,6 +67,16 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   or `blocked` handoff to ask something: Beadweaver shows the bead as **Waiting on you** while your
   session waits, brings the session forward for the human, and moves the bead back to Running when
   you take your next turn. The handoff is written once, when the work is done.
+- **An untagged manual criterion: automate first (bw-uvke.21, bw-jjmt AC7).** A criterion that
+  needs a person to do or look at something but starts with neither `[review]` nor `[after-merge]`
+  is untagged-manual. Do not stop and ask about it first: **try to automate it** as a UI or
+  integration test (extest, `npm run demo:*`, or an integration test), and if that passes, count
+  it met with the test as evidence. Only if you cannot automate it, end the session with outcome
+  `needs-input` (never `blocked`): the one exception to "Ask at your prompt" above, because the
+  fix is the bead author's, not an answer you can wait for. Its `decision` asks the human to
+  **retag** the criterion (`[review]` or `[after-merge]`) or **approve a rewrite** of it into
+  something automatable, one option each, and names the criterion. Write the other criteria's
+  evidence as usual. `needs-input` lands in `dispatch-waiting`, not `dispatch-failed`.
 - **A question back is not a go-ahead (bw-gevr).** A reply that asks something, or does not choose
   one of the options you offered, is not a go-ahead: answer what it asks (lay out the options and
   their consequences if that is what it wants), ask your question again, and wait. Never pick an

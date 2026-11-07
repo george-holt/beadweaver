@@ -47,6 +47,20 @@ suite('.claude/commands/bw-dispatch.md (bw-rdcs.2 AC2)', () => {
     assert.match(text, /Fields: `outcome` \(`done`\)/);
   });
 
+  test('an untagged manual criterion is automated first, else handed off needs-input, never blocked (bw-uvke.21 AC1)', () => {
+    const text = fs.readFileSync(file, 'utf8');
+    // Automate-first rule.
+    assert.match(text, /untagged manual criterion: automate first/i);
+    assert.match(text, /try to automate it\*\* as a UI or\s+integration test/);
+    // Needs-input-not-blocked rule, asking to retag or approve a rewrite.
+    assert.match(text, /outcome\s+`needs-input` \(never `blocked`\)/);
+    assert.match(text, /\*\*retag\*\*[\s\S]{0,200}\*\*approve a rewrite\*\*/);
+    // The new exception must not reintroduce "hand off `needs-input`" as a way to ask.
+    assert.doesNotMatch(text, /hand off `(needs-input|blocked)`/);
+    // The contract marker still equals the handoff script's CONTRACT.
+    assert.match(text, /<!-- bw-handoff-contract: 7 -->/);
+  });
+
   test('a reply that asks something or does not choose is not a go-ahead (bw-gevr, bw-utte AC2)', () => {
     const text = fs.readFileSync(file, 'utf8');
     // bw-gevr: the human answered "what are our options?", and the session picked an option itself and kept working.
