@@ -153,5 +153,80 @@ test('every deny carries a rule id', () => {
   assert.match(reason(runGuard('bd update bw-abcd --acceptance "1. [review] x"', { session: 'sess-z' })), /create-guard\/human-criterion-unconfirmed/);
 });
 
+// bw-juap: one typed line covers several beads, or a selector resolved when typed.
+const FAKE_DATA = path.join(TMP, 'beads.json');
+const FAKE_BD = path.join(TMP, 'fake-bd.js');
+fs.writeFileSync(FAKE_BD, `
+const fs = require('fs');
+const a = process.argv.slice(2);
+const flag = (f) => { const i = a.indexOf(f); return i < 0 ? null : a[i + 1]; };
+const rows = JSON.parse(fs.readFileSync(${JSON.stringify(FAKE_DATA)}, 'utf8'));
+const out = rows.filter((r) => (!flag('--label') || r.labels.includes(flag('--label'))) && (!flag('--status') || r.status === flag('--status')) && (!flag('--type') || r.type === flag('--type')));
+console.log(JSON.stringify(out.map((r) => ({ id: r.id }))));
+`);
+const setBeads = (rows) => fs.writeFileSync(FAKE_DATA, JSON.stringify(rows));
+const typed = (text, session) => spawnSync('node', [path.join(HOOKS_DIR, 'bd-confirm-prompt.js')], {
+  input: JSON.stringify({ session_id: session, cwd: BW, prompt: text }), encoding: 'utf8', env: { ...env(), BW_BD_SCRIPT: FAKE_BD },
+});
+const upd = (id) => `bd update ${id} --acceptance "1. [review] x"`;
+
+test('AC1: one typed line naming several ids confirms each of them', () => {
+  const s = 'sess-list';
+  for (const id of ['bw-aaaa', 'bw-bbbb', 'bw-cccc']) assert.ok(denied(runGuard(upd(id), { session: s })));
+  assert.strictEqual(typed('confirm manual criteria bw-aaaa bw-bbbb', s).status, 0);
+  assert.ok(!denied(runGuard(upd('bw-aaaa'), { session: s })));
+  assert.ok(!denied(runGuard(upd('bw-bbbb'), { session: s })));
+  assert.ok(denied(runGuard(upd('bw-cccc'), { session: s })), 'an unnamed id is not covered (AC3)');
+});
+
+test('AC2: a selector is resolved when typed; a bead labelled afterwards is still denied; keys combine', () => {
+  const s = 'sess-sel';
+  setBeads([
+    { id: 'bw-sel1', labels: ['foobar'], status: 'open', type: 'task' },
+    { id: 'bw-sel2', labels: ['foobar'], status: 'closed', type: 'task' },
+    { id: 'bw-sel3', labels: [], status: 'open', type: 'task' },
+  ]);
+  const r = typed('confirm manual criteria label:foobar status:open', s);
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.match(r.stdout, /bw-sel1/);
+  assert.ok(!denied(runGuard(upd('bw-sel1'), { session: s })));
+  assert.ok(denied(runGuard(upd('bw-sel2'), { session: s })), 'status did not match');
+  setBeads([{ id: 'bw-sel3', labels: ['foobar'], status: 'open', type: 'task' }]);
+  assert.ok(denied(runGuard(upd('bw-sel3'), { session: s })), 'labelled after typing: not covered');
+});
+
+test('AC3: a confirmation covers only the typing session', () => {
+  typed('confirm manual criteria bw-only', 'sess-one');
+  assert.ok(!denied(runGuard(upd('bw-only'), { session: 'sess-one' })));
+  assert.ok(denied(runGuard(upd('bw-only'), { session: 'sess-two' })));
+});
+
+test('AC4: a bare wildcard, an empty selector, an unknown key or an empty match records nothing', () => {
+  setBeads([{ id: 'bw-wild', labels: ['x'], status: 'open', type: 'task' }]);
+  for (const line of ['confirm manual criteria all', 'confirm manual criteria *', 'confirm manual criteria', 'confirm manual criteria label:',
+    'confirm manual criteria label:*', 'confirm manual criteria owner:me', 'confirm manual criteria label:nomatch']) {
+    const r = typed(line, 'sess-wild');
+    assert.strictEqual(r.status, 0, line);
+    assert.ok(denied(runGuard(upd('bw-wild'), { session: 'sess-wild' })), `${line} confirmed something`);
+    assert.ok(denied(runGuard(upd('bw-all'), { session: 'sess-wild' })), `${line} confirmed something`);
+  }
+});
+
+test('AC4: the hook denies an agent-run bd-manual-criteria-confirm.js', () => {
+  const r = spawnSync('node', [path.join(HOOKS_DIR, 'bd-claim-guard.js')], {
+    input: JSON.stringify({ session_id: 'sess-ag', cwd: BW, tool_name: 'Bash', tool_input: { command: 'node .claude/kit/hooks/bd-manual-criteria-confirm.js bw-aaaa bw-bbbb' } }),
+    encoding: 'utf8', env: env(),
+  });
+  assert.ok(r.stdout.includes('"permissionDecision":"deny"'), r.stdout);
+  assert.match(r.stdout, /confirm-invocation/);
+});
+
+test('AC5: the denial names the id-list and selector forms', () => {
+  const m = reason(runGuard(upd('bw-zzzz'), { session: 'sess-msg' }));
+  assert.match(m, /confirm manual criteria <id> <id>/);
+  assert.match(m, /label:<name>/);
+  assert.match(m, /resolved to ids when typed/);
+});
+
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
 console.log('\nall passed');

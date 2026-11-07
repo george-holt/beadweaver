@@ -24,6 +24,8 @@ const { readStdinJson } = require('./lib/bd-common');
 const { confirmLabel } = require('./lib/store-guard-state');
 const { confirmDirectory } = require('./lib/repo-guard-state');
 const { confirmEpicClose } = require('./lib/epic-close-state');
+const { confirmLabelFor } = require('./lib/manual-criteria');
+const { resolveConfirmation } = require('./lib/manual-criteria-confirm');
 
 /** What a prompt confirms, or null. One line only, starting with the word `confirm`. */
 function parsePrompt(prompt) {
@@ -37,6 +39,8 @@ function parsePrompt(prompt) {
   if (repo) return { kind: 'repo', dir: repo[1].trim() };
   const epic = /^epic\s+(\S+)$/i.exec(rest);
   if (epic) return { kind: 'epic', id: epic[1].trim() };
+  const manual = /^manual criteria(?:\s+(\S.*))?$/i.exec(rest);
+  if (manual) return { kind: 'manual', words: (manual[1] || '').split(/\s+/).filter(Boolean) };
   return { kind: 'label', label: rest.replace(/\s+/g, ' ').toLowerCase() };
 }
 
@@ -53,6 +57,22 @@ function main() {
   } else if (parsed.kind === 'epic') {
     confirmEpicClose(sessionId, parsed.id);
     said = `closing epic ${parsed.id} is confirmed for this session`;
+  } else if (parsed.kind === 'manual') {
+    // bw-juap: one typed line covers every id it names, and every bead a selector matches at this moment
+    const r = resolveConfirmation(parsed.words, typeof input.cwd === 'string' ? input.cwd : process.cwd());
+    if (r.error) {
+      process.stdout.write(
+        JSON.stringify({
+          hookSpecificOutput: {
+            hookEventName: 'UserPromptSubmit',
+            additionalContext: `The human typed "confirm manual criteria", but the kit recorded nothing: ${r.error}.`,
+          },
+        })
+      );
+      return;
+    }
+    for (const id of r.ids) confirmLabel(sessionId, confirmLabelFor(id));
+    said = `manual criteria are allowed for ${r.ids.join(', ')}`;
   } else {
     confirmLabel(sessionId, parsed.label);
     said = `"${parsed.label}" is allowed for this session`;
