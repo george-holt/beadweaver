@@ -28,6 +28,12 @@ const SCENARIOS = {
     prepare: ['compile:demo'],
     scratchHome: true,
   },
+  // bw-uvke.16: the epic's demo. Dispatches three scripted beads through the extension host (not extest), so it has its own
+  // runner; that runner makes its own scratch BEADWEAVER_HOME and writes docs/demos/bw-uvke/ (README.md, screenshots/, recording.mp4).
+  'gates-demo': {
+    runner: 'scripts/demo/run-gates-demo.js',
+    prepare: ['compile', 'compile:tests'],
+  },
 };
 
 /**

@@ -153,6 +153,15 @@ function main() {
   let script = take('--script');
   // bw-mjzh.11: `npm run demo:capture -- main-authority` swaps in another capture script, its output folder and its builds.
   const picked = takeScenario(argv);
+  if (picked.scenario?.runner) {
+    // bw-uvke.16: a scenario with its own runner (an extension-host demo, not an extest one): build, then hand over the arguments.
+    for (const step of picked.scenario.prepare) {
+      const r = spawnSync(`npm run ${step}`, { stdio: 'inherit', shell: true, cwd: ROOT });
+      if (r.status !== 0) throw new Error(`npm run ${step} failed (${r.status}) preparing the ${picked.scenario.name} scenario`);
+    }
+    const r = spawnSync(process.execPath, [path.join(ROOT, picked.scenario.runner), ...picked.argv.filter((a) => a !== '--capture' && a !== '--stage')], { stdio: 'inherit', cwd: ROOT });
+    process.exit(r.status ?? 1);
+  }
   if (picked.scenario) {
     argv.splice(0, argv.length, ...picked.scenario.out && !argv.includes('--out') ? [...picked.argv, '--out', picked.scenario.out] : picked.argv);
     script = picked.scenario.script;

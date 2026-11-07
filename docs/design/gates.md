@@ -402,6 +402,11 @@ who set it and when). It asks which gate and how strictly, then `setBeadOverride
 `{<gate>: {entries, by, at}}`, other gates kept) and reads it back; `by` and `at` are what lets the resolver accept a loosening
 (D2). A blank person is refused. That the writer is a human and not a session is still bw-uvke.8's guard.
 
+Epic demo *(bw-uvke.16)*: `npm run demo:capture -- gates-demo` (`scripts/demo/run-gates-demo.js`, driver
+`src/test/demo/gatesDemo.demo.ts`) sets a team policy (bugs in `docs/**` merge automatically, `kit/hooks/**` needs a person before
+launch and merge, decisions reviewed after merge), dispatches three scripted beads and writes `docs/demos/bw-uvke/` (README,
+screenshots, recording): one merges with no human, one is held at launch until Approve launch, one lands and waits in Review.
+
 Capture: `npm run demo:capture -- gates-edit` writes `docs/demos/bw-uvke.6/` (the editor, the lock, the bead-panel verb).
 
 ### Points for the reviewer (of "Today", above)
