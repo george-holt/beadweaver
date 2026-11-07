@@ -357,7 +357,18 @@ the `Merge gate` rule saying why. A review that cannot run (no `claude`, a timeo
 `error`, has no findings and never holds the bead: a missing reviewer is not a finding. The step event is `AI review`.
 The `mode` of an `ai-review` entry is required by the schema but does not change what it does.
 
-Each outcome writes `gate_decision {gate: "merge", mode, layer, rule}` on the bead, and a `Merge gate` step event
+**Decision review** (bw-uvke.11): a merge-gate entry `{type: "decision-review", mode}` makes verify find the decision
+entries the bead's diff adds or edits (`detectDecisionEntries`, `src/gates/decisionReview.ts`): a `## <Title>` section with
+a `**Rule.**` line, in `docs/decisions.md` or a file under `docs/decisions/` (format per `.claude/kit/DECISIONS.md`),
+new or with changed text against the merge base (`VerifyWorkspace.decisionFiles`). Their titles are written to
+`gate_decision.decisions` with `decisionMode`. `human-before` holds a bead the gate would queue (the rule says why),
+and the decision screen lists them under "Merging approves N decisions" (`mergeConfirmText`, `src/views/mergeReview.ts`):
+Merge is the approval. `human-after` leaves the merge to the gate and, once the bead lands, puts it in Needs You → Review
+(`humanAfterDecisionOf` also accepts `decisionMode: human-after` with decisions), the tooltip listing the decisions; Done
+and Didn't work… are bw-uvke.20's verbs. A bead whose diff adds no decision entry is unaffected. `sampled` and
+`automatic` modes on this entry are not read.
+
+Each outcome writes `gate_decision {gate: "merge", mode, layer, rule[, decisions, decisionMode]}` on the bead, and a `Merge gate` step event
 (outcome `queued` or `held`), so why a bead merged without a human is traceable. Only a verify that runs through the
 extension's session end or Verify now consults the gate; the `bw` CLI's verify passes no reader and holds everything.
 

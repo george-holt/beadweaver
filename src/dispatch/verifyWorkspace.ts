@@ -14,6 +14,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { Issue } from '../backend/types';
+import { isDecisionPath } from '../gates/decisionReview';
 import { traceAsync } from '../metrics/trace';
 import { beadweaverHome } from '../settings/projectSettings';
 import { boundReason, type EventSink } from './events';
@@ -843,6 +844,14 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
         }
       }
       return lines;
+    },
+
+    async decisionFiles() {
+      const cwd = await root();
+      const from = await base();
+      const paths = (await git(cwd, ['diff', '--name-only', '--no-renames', '-z', from])).split('\0').filter(isDecisionPath);
+      const show = (ref: string, p: string): Promise<string | undefined> => git(cwd, ['show', `${ref}:${p}`]).catch(() => undefined);
+      return Promise.all(paths.map(async (p) => ({ path: p, before: await show(from, p), after: await show('HEAD', p) })));
     },
 
     async branchCommits() {

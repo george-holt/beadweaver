@@ -64,7 +64,7 @@ import {
   WaitingReason,
   waitingReasonOf,
 } from '../conventions';
-import { humanAfterDecisionOf } from '../../gates/mergeDecision';
+import { humanAfterDecisionOf, recordedDecisionsOf } from '../../gates/mergeDecision';
 import { afterMergeCriteriaOf, criteriaOf, verifyLogPathOf } from '../verify';
 import { measuredSizeOf } from '../estimate';
 import { compareStackRank, stackRankOf } from './stackRank';
@@ -981,7 +981,7 @@ export interface DispatchItem {
    * `review` only (bw-uvke.9): the Merge gate's human-after rule that queued this bead, and the handoff summary -- what the
    * person reviews (the diff, the summary, the evidence). Unset when the bead is in Review for `[after-merge]` steps alone.
    */
-  gateReview?: { rule: string; summary?: string };
+  gateReview?: { rule: string; summary?: string; /** Decision entries the bead added, to approve (bw-uvke.11). */ decisions?: string[] };
   /** In session, per the StallMonitor, with no worktree change or bead update within the stall window. */
   stalled: boolean;
   /** In session with a runaway alert from the StallMonitor (bw-jbnb.8). Unset otherwise. */
@@ -1411,7 +1411,13 @@ function derive(snapshot: DispatchSnapshot, prefs: DispatchPrefs): DispatchModel
         : {}),
       ...(state === 'review' ? { afterMergeSteps: afterMergeStepsOf(i.acceptanceCriteria) } : {}),
       ...(state === 'review' && humanAfterDecisionOf(i)
-        ? { gateReview: { rule: humanAfterDecisionOf(i)!.rule, ...(asText(i.metadata?.summary) !== undefined ? { summary: asText(i.metadata?.summary)! } : {}) } }
+        ? {
+            gateReview: {
+              rule: humanAfterDecisionOf(i)!.rule,
+              ...(asText(i.metadata?.summary) !== undefined ? { summary: asText(i.metadata?.summary)! } : {}),
+              ...(recordedDecisionsOf(i).length > 0 ? { decisions: recordedDecisionsOf(i) } : {}),
+            },
+          }
         : {}),
       endedNoHandoff,
       verifyOwed: state !== 'verifying' && verifyOwed(i),

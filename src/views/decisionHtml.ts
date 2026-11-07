@@ -1,4 +1,5 @@
 import { Issue } from '../backend/types';
+import { mergeConfirmText } from './mergeReview';
 import { billOf, whyOf } from '../dispatch/bill';
 import { META_VERIFY, META_VERIFY_OVERRIDE, verifyOverrideOf } from '../dispatch/conventions';
 import { CostTimelineResult } from '../dispatch/costTimeline';
@@ -431,6 +432,16 @@ function afterMergeSection(rows: CriterionRow[], paths: PathChecks): string {
  * only one of these, never the bead's raw status or its `dispatch-*` label. */
 const STATE_WORD: Record<DecisionKind, string> = { ready: 'Ready to merge', failed: 'Stuck' };
 
+/** The decisions Merge approves (bw-uvke.11): shown above the Merge button when a human-before decision-review gate holds any. */
+function decisionsApprovedSection(issue: Issue): string {
+  const raw = issue.metadata?.gate_decision;
+  let record: { decisions?: unknown; decisionMode?: unknown } | undefined;
+  try { record = (typeof raw === 'string' ? JSON.parse(raw) : raw) as typeof record; } catch { record = undefined; }
+  const titles = Array.isArray(record?.decisions) ? (record!.decisions as unknown[]).filter((t): t is string => typeof t === 'string') : [];
+  if (titles.length === 0 || record?.decisionMode !== 'human-before') { return ''; }
+  return section(mergeConfirmText(titles.length), `<ul class="decisions">${titles.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>`);
+}
+
 function actionsSection(kind: DecisionKind, hasReviewCriteria: boolean): string {
   if (kind === 'failed') {
     // bw-eptd.7: Show Session replaces Retry and Send back -- the session comes forward and the human says what to change there.
@@ -561,7 +572,8 @@ ${billSection(state.issue)}
 ${whySection(state.issue, state.costTimelines, state.firstCommitAt, state.explanation)}
 ${afterMergeSection(criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
 ${criteriaSection(criterionRows(state.issue), state.kind, { exists: state.fileExists, folderExists: state.folderExists }, verifyRunsOf(verifyChecksOf(state.issue)), state.mediaFor)}
-${actionsSection(state.kind, criterionRows(state.issue).some((r) => r.review))}`;
+${state.kind === 'ready' ? decisionsApprovedSection(state.issue) : ''}
+${actionsSection(state.kind,criterionRows(state.issue).some((r) => r.review))}`;
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="${nonce ? `default-src 'none'; img-src https: data: vscode-resource:; media-src https: data: vscode-resource:; style-src 'unsafe-inline'; script-src 'nonce-${esc(nonce)}';` : `default-src 'none'; style-src 'unsafe-inline';`}">

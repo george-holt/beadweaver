@@ -26,6 +26,7 @@ import {
 } from './conventions';
 import { decisionRecord, META_GATE_DECISION, type MergeGateDecision } from '../gates/mergeDecision';
 import type { MergeGateReader } from '../gates/mergeGate';
+import { detectDecisionEntries, type DecisionFile } from '../gates/decisionReview';
 import { boundReason, type EventSink } from './events';
 import { holdingFindings, META_AI_REVIEW } from './aiReview';
 import { touchesPaths } from './shadowRuns';
@@ -65,6 +66,8 @@ export interface VerifyWorkspace {
   addedLines(): Promise<{ path: string; text: string }[]>;
   /** Lines removed against that base, with the file each was in (bw-veex: a test dropped from a file that stays). Absent: not checked. */
   removedLines?(): Promise<{ path: string; text: string }[]>;
+  /** The decision-log files (docs/decisions.md, docs/decisions/**) the branch changed, each before and after (bw-uvke.11). Absent: no decisions are found. */
+  decisionFiles?(): Promise<DecisionFile[]>;
   /** The full message of each commit on the branch beyond that base (bw-dfsv.4: the Stealth leak check). Absent: not checked. */
   branchCommits?(): Promise<{ sha: string; message: string }[]>;
   /** Run a shell command in the worktree. */
@@ -951,12 +954,22 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
   let gate: MergeGateDecision | undefined;
   let queued = false;
   let aiHeld = false;
+  let decisions: string[] = [];
   if (result.passed && result.label === LABEL_NEEDS_MERGE && opts.mergeGate) {
     const files = await ws.changedFiles().then((fs) => fs.map((f) => f.path), () => [] as string[]);
     gate = opts.mergeGate(issue, files);
     // Merge is what approves [review] criteria, so a bead that has any is never queued without a human.
     queued = gate.queue && (result.awaiting_review ?? []).length === 0;
     let rule = queued || !gate.queue ? gate.rule : `${gate.rule}; held: [review] criteria need a human`;
+    // Decision review (bw-uvke.11): the decision entries the diff adds. human-before holds the bead so Merge approves them;
+    // human-after leaves the merge to the gate and lands the bead into Review with the decisions listed.
+    if (gate.decisionReview && ws.decisionFiles) {
+      decisions = detectDecisionEntries(await ws.decisionFiles().catch(() => [] as DecisionFile[])).map((d) => d.title);
+      if (decisions.length > 0 && gate.decisionReview.mode === 'human-before' && queued) {
+        queued = false;
+        rule = `${gate.rule}; held: ${decisions.length} decision${decisions.length === 1 ? '' : 's'} need a human at Merge`;
+      }
+    }
     // AI review (bw-uvke.10): the findings are recorded whatever the mode; only a bead that would queue is held for them.
     if (gate.aiReview?.run) {
       await opts.events?.record(id, { kind: 'step', step: 'AI review', edge: 'started' });
@@ -979,7 +992,12 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
     await opts.events?.record(id, { kind: 'step', step: 'Merge gate', edge: 'started' });
     // A human-after bead that was held (a [review] criterion, an AI finding) is merged by a person, so it lands closed, not into Review.
     const mode = gate.mode === 'human-after' && !queued ? 'human-before' : gate.mode;
-    await backend.setMetadata(id, META_GATE_DECISION, JSON.stringify({ ...decisionRecord(gate), mode, rule }));
+    await backend.setMetadata(id, META_GATE_DECISION, JSON.stringify({
+      ...decisionRecord(gate),
+      mode,
+      rule,
+      ...(decisions.length > 0 && gate.decisionReview ? { decisions, decisionMode: gate.decisionReview.mode } : {}),
+    }));
     await opts.events?.record(id, { kind: 'step', step: 'Merge gate', edge: 'ended', outcome: queued ? 'queued' : 'held', detail: `${gate.layer}: ${rule}` });
   }
   const label = sentBack ? LABEL_RUNNING : queued ? LABEL_MERGING : aiHeld ? LABEL_WAITING : result.label;

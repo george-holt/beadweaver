@@ -20,6 +20,8 @@ export interface MergeGateDecision {
   rule: string;
   /** The gate has an `ai-review` entry for this bead (bw-uvke.10): verify runs the review and may hold the bead for it. */
   aiReview?: AiReviewPlan;
+  /** The gate has a `decision-review` entry for this bead (bw-uvke.11): verify finds the decision entries its diff adds. */
+  decisionReview?: { mode: 'human-before' | 'human-after' };
 }
 
 /** What is written to `gate_decision`. */
@@ -28,6 +30,10 @@ export interface GateDecisionRecord {
   mode: MergeGateDecision['mode'];
   layer: GateSource;
   rule: string;
+  /** Titles of the decision entries the bead's diff adds or edits (bw-uvke.11); absent when there are none. */
+  decisions?: string[];
+  /** The decision-review mode that applied to `decisions`. */
+  decisionMode?: 'human-before' | 'human-after';
 }
 
 export function ruleOf(e: ResolvedEntry): string {
@@ -41,9 +47,22 @@ export function humanAfterDecisionOf(issue: { metadata?: Record<string, unknown>
   const raw = issue.metadata?.[META_GATE_DECISION];
   try {
     const d = (typeof raw === 'string' ? JSON.parse(raw) : raw) as Partial<GateDecisionRecord> | undefined;
-    return d && d.gate === 'merge' && d.mode === 'human-after' ? (d as GateDecisionRecord) : undefined;
+    // A decision-review human-after rule with decisions to review lands the bead into Review too (bw-uvke.11).
+    const reviewsDecisions = d?.decisionMode === 'human-after' && (d.decisions ?? []).length > 0;
+    return d && d.gate === 'merge' && (d.mode === 'human-after' || reviewsDecisions) ? (d as GateDecisionRecord) : undefined;
   } catch {
     return undefined;
+  }
+}
+
+/** The decision titles `gate_decision` records for `issue` (bw-uvke.11); [] when none or unreadable. */
+export function recordedDecisionsOf(issue: { metadata?: Record<string, unknown> }): string[] {
+  const raw = issue.metadata?.[META_GATE_DECISION];
+  try {
+    const d = (typeof raw === 'string' ? JSON.parse(raw) : raw) as Partial<GateDecisionRecord> | undefined;
+    return Array.isArray(d?.decisions) ? d!.decisions.filter((t): t is string => typeof t === 'string') : [];
+  } catch {
+    return [];
   }
 }
 

@@ -303,7 +303,9 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingVi
   const steps = entry.kind === 'review' ? (item.afterMergeSteps ?? []) : [];
   const stepsText = steps.length > 0 ? `\nAfter merge, you will need to:\n${steps.map((s, n) => `${n + 1}. ${s}`).join('\n')}` : '';
   const gateText = entry.kind === 'review' && item.gateReview
-    ? `\nMerged under "${item.gateReview.rule}". ${REVIEW_AFTER_NOTE}.${item.gateReview.summary ? `\nSummary: ${item.gateReview.summary}` : ''}`
+    ? `\nMerged under "${item.gateReview.rule}". ${REVIEW_AFTER_NOTE}.${item.gateReview.summary ? `\nSummary: ${item.gateReview.summary}` : ''}${
+        item.gateReview.decisions?.length ? `\nDecisions to review:\n${item.gateReview.decisions.map((d) => `- ${d}`).join('\n')}` : ''
+      }`
     : '';
   const base = flat ? `${reason ? reason.word : flatWord(entry.kind)} · P${item.priority}${note}` : `P${item.priority}${note}${word}`;
   const { description, icon, color } = pendingDescription(base, p, pending, item.id);

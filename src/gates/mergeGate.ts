@@ -24,7 +24,9 @@ export { decisionRecord, META_GATE_DECISION, type GateDecisionRecord, type Merge
 /** The decision for `bead` under the resolved merge gate `gate`. */
 export function mergeGateDecision(bead: Pick<Issue, 'id'>, gate: ResolvedGate): MergeGateDecision {
   const review = gate.entries.find((e) => e.type === 'ai-review');
-  const base = humanDecision(bead, gate);
+  const decisions = gate.entries.find((e) => e.type === 'decision-review' && (e.mode === 'human-before' || e.mode === 'human-after'));
+  const human = humanDecision(bead, gate);
+  const base = decisions ? { ...human, decisionReview: { mode: decisions.mode as 'human-before' | 'human-after' } } : human;
   return review ? { ...base, aiReview: { effort: review.effort ?? DEFAULT_EFFORT, holdAt: review.holdAt ?? DEFAULT_HOLD_AT } } : base;
 }
 
