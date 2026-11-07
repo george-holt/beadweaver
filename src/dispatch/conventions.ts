@@ -105,6 +105,12 @@ export const LABEL_PARKED = 'dispatch-parked';
  * Waiting on you naming the PR, OPEN leaves it here.
  */
 export const LABEL_PR_OPEN = 'dispatch-pr-open';
+/**
+ * Review (bw-uvke.19, bw-jjmt AC5): the merge queue landed a bead that carries `[after-merge]` criteria. The commit is
+ * on main and `merged_commit` is recorded, but the bead stays open: a human still has to do the after-merge step and
+ * say whether it worked. Holds no session slot; the queue neither closes the bead nor removes its worktree or branch.
+ */
+export const LABEL_REVIEW = 'dispatch-review';
 
 export const DISPATCH_LABELS = [
   LABEL_RUNNING,
@@ -117,6 +123,7 @@ export const DISPATCH_LABELS = [
   LABEL_CLEANUP_PENDING,
   LABEL_PARKED,
   LABEL_PR_OPEN,
+  LABEL_REVIEW,
 ] as const;
 
 /** Any `dispatch-*` label, known or not: the dispatcher skips a bead carrying one. */

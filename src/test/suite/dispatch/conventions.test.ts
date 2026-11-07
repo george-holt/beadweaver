@@ -100,6 +100,7 @@ suite('dispatch conventions', () => {
         'dispatch-pr-open',
         'dispatch-queued',
         'dispatch-retrying',
+        'dispatch-review',
         'dispatch-running',
         'dispatch-verifying',
         'dispatch-waiting',

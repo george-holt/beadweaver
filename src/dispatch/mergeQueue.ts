@@ -16,6 +16,7 @@ import {
   LABEL_NEEDS_MERGE,
   LABEL_PARKED,
   LABEL_PR_OPEN,
+  LABEL_REVIEW,
   LABEL_WAITING,
   markCleanupPending,
   markWaiting,
@@ -41,7 +42,7 @@ import { MainBaselineGate, parkable } from './mainBaseline';
 import { describeIntegrationFailure, type IntegrationFailure, type MergeFixOutcome } from './retry';
 import type { CatchUp, LandedPass } from './landedRef';
 import type { QueueRerun } from '../settings/projectSettings';
-import { checkBead, CheckResult, CommandPaths, reviewCriteriaOf, verifiedTreeOf, VerifyResult, VerifyWorkspace } from './verify';
+import { afterMergeCriteriaOf, checkBead, CheckResult, CommandPaths, reviewCriteriaOf, verifiedTreeOf, VerifyResult, VerifyWorkspace } from './verify';
 import type { RunTag } from './verifyWorkspace';
 
 /** What a bead landed under `queueRerun: never` is recorded as (bw-unfy.2): no command ran on it, the interval checks cover it. */
@@ -1207,6 +1208,21 @@ export class MergeQueue {
       await backend.setMetadata(id, META_PUSH_PENDING, commit);
     }
     await this.recordBranchStats(issue, commit);
+    if (afterMergeCriteriaOf(issue.acceptanceCriteria).length > 0) {
+      // bw-uvke.19: an [after-merge] criterion is a human step only possible now that the commit is on main, so the
+      // bead stays open for it: add dispatch-review before removing dispatch-merging (never unlabelled), no close, and
+      // no cleanup (the worktree and branch stay until the bead is closed).
+      await backend.addLabel(id, LABEL_REVIEW);
+      await backend.removeLabel(id, LABEL_MERGING);
+      await this.deps.events?.record(id, { kind: 'state', to: 'merged' });
+      await this.deps.closeSession?.(id).catch(() => undefined);
+      try {
+        void Promise.resolve(this.deps.afterMerge?.(id, commit)).catch(() => undefined);
+      } catch {
+        // bw-atnb: a shadow run that cannot even be queued is no reason to stop this merge
+      }
+      return { kind: 'merged', id, commit, ...(warning === undefined ? {} : { warning }) };
+    }
     await this.deps.events?.record(id, { kind: 'step', step: 'close', edge: 'started' });
     try {
       await backend.close(id, `Merged to main in ${commit} by the merge queue (squash).`);

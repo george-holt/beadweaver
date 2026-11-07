@@ -89,6 +89,71 @@ suite('MergeQueue end to end (real git, real check command)', function () {
     assert.ok(!fs.existsSync(wt), 'worktree removed');
   });
 
+  /** One bead `id` through the real queue (bw-uvke.19): origin, repo and a pushed bead branch with one commit. */
+  async function landOne(id: string, over: Partial<Issue>) {
+    const origin = path.join(root, 'origin.git');
+    const repo = path.join(root, 'repo');
+    git(root, 'init', '-q', '--bare', '-b', 'main', origin);
+    git(root, 'init', '-q', '-b', 'main', repo);
+    git(repo, 'config', 'user.name', 'T');
+    git(repo, 'config', 'user.email', 't@example.com');
+    git(repo, 'config', 'commit.gpgsign', 'false');
+    git(repo, 'remote', 'add', 'origin', origin);
+    fs.writeFileSync(path.join(repo, 'root'), 'root');
+    git(repo, 'add', 'root');
+    git(repo, 'commit', '-q', '-m', 'add root');
+    git(repo, 'push', '-q', '-u', 'origin', 'main');
+    fs.writeFileSync(path.join(repo, '.git', 'info', 'exclude'), '.beads/\n', { flag: 'a' });
+    const wt = path.join(repo, '.beads', 'worktrees', id);
+    git(repo, 'worktree', 'add', '-q', '-b', `bead/${id}`, wt, 'main');
+    fs.writeFileSync(path.join(wt, 'a.txt'), 'a');
+    git(wt, 'add', 'a.txt');
+    git(wt, 'commit', '-q', '-m', 'add a.txt');
+    git(wt, 'push', '-q', '-u', 'origin', `bead/${id}`);
+    const base = queuedBead(id, wt);
+    const backend = memoryBackend([{ ...base, ...over, metadata: { ...base.metadata, ...over.metadata } }]);
+    const queue = new MergeQueue({
+      backend,
+      git: gitQueueGit(repo),
+      workspaceFor: (issue) => gitVerifyWorkspace(String(issue.metadata?.git_worktree_path)),
+      commands: ['node -e "process.exit(0)"'],
+    });
+    const out = await queue.process([...backend.all.values()]);
+    return { out, bead: backend.all.get(id) as Issue, origin, repo, wt };
+  }
+
+  test('bw-uvke.19 AC1: a bead with an [after-merge] criterion is pushed, has merged_commit recorded, stays open and carries dispatch-review', async () => {
+    const id = 'bw-am';
+    const { out, bead, origin, repo, wt } = await landOne(id, {
+      acceptanceCriteria: '1. it works\n2. [after-merge] open the page on the deployed site',
+      metadata: {
+        ac_evidence: JSON.stringify([
+          { criterion: 1, met: true, evidence: 'ran it' },
+          { criterion: 2, met: true, evidence: 'built', after_merge: 'open the deployed page and see the banner' },
+        ]),
+      },
+    });
+    assert.strictEqual(out[0].kind, 'merged');
+    const squash = git(repo, 'rev-parse', 'refs/beadweaver/main');
+    assert.strictEqual(git(origin, 'rev-parse', 'main'), squash, 'main pushed');
+    assert.strictEqual(bead.metadata?.[META_MERGED_COMMIT], squash);
+    assert.notStrictEqual(bead.status, 'closed', 'stays open');
+    assert.ok((bead.labels ?? []).includes('dispatch-review'), 'carries dispatch-review');
+    assert.ok(!(bead.labels ?? []).includes('dispatch-merging'), 'no longer merging');
+    assert.ok(fs.existsSync(wt), 'worktree kept while the bead is open');
+  });
+
+  test('bw-uvke.19 AC2: a bead with no [after-merge] criteria is pushed, recorded, closed and cleaned up, without dispatch-review', async () => {
+    const { out, bead, origin, repo, wt } = await landOne('bw-nm', {});
+    assert.strictEqual(out[0].kind, 'merged');
+    const squash = git(repo, 'rev-parse', 'refs/beadweaver/main');
+    assert.strictEqual(git(origin, 'rev-parse', 'main'), squash);
+    assert.strictEqual(bead.metadata?.[META_MERGED_COMMIT], squash);
+    assert.strictEqual(bead.status, 'closed');
+    assert.ok(!(bead.labels ?? []).includes('dispatch-review'));
+    assert.ok(!fs.existsSync(wt), 'worktree removed');
+  });
+
   test('bw-zgdn AC3: two beads through the real queue -- a docs-only bead runs compile and unit only; one touching kit/ also runs the kit tier', async () => {
     const origin = path.join(root, 'origin.git');
     const repo = path.join(root, 'repo');
