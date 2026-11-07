@@ -11,6 +11,9 @@
  * -- in ~/.beadweaver/tool.json (or BEADWEAVER_HOME's). See scripts/promote/lib.js and
  * docs/decisions.md, "Tool and workpiece".
  *
+ * It also installs the commit's kit/ into the current checkout (scripts/kit/install.js, bw-pqyd), so one
+ * promote makes a guard or policy change take effect; a failed kit install exits non-zero.
+ *
  * BEADWEAVER_CITY, when set, is a Gas City city directory (one with a city.toml): the same commit
  * also gets pinned there, as `imports.beadweaver`'s `version = "sha:<commit>"`, applied with
  * `gc import install` (bw-hs8.11) -- so one promote updates both backends. Unset, that step is

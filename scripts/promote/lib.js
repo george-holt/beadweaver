@@ -259,6 +259,25 @@ function pinPack(cityDir, sha, { gcCommand = 'gc', timeoutMs = DEFAULT_TIMEOUT_M
 }
 
 /**
+ * Installs the kit of the promoted checkout `dir` into `repoDir` (`scripts/kit/install.js <repo> --kit
+ * <dir>/kit`, so the files and the VERSION stamp come from the promoted commit, not the working tree).
+ * Never throws: returns `{ok, ...}` for tool.json. A commit with no kit installer or no kit/ is `skipped`
+ * (an older commit, or a fixture), which counts as ok.
+ */
+function installKitFrom(dir, repoDir, timeoutMs) {
+  const installer = path.join(dir, 'scripts', 'kit', 'install.js');
+  const kitDir = path.join(dir, 'kit');
+  if (!fs.existsSync(installer) || !fs.existsSync(kitDir)) {
+    return { ok: true, skipped: 'this commit has no kit/ or scripts/kit/install.js' };
+  }
+  const r = run(`"${process.execPath}" "${installer}" "${repoDir}" --kit "${kitDir}"`, dir, timeoutMs);
+  if (r.exitCode !== 0) {
+    return { ok: false, exit: r.exitCode, error: r.output.trim() };
+  }
+  return { ok: true, exit: 0 };
+}
+
+/**
  * Builds and packages `commit` (must be on `origin/main`) in a clean temporary checkout of
  * `repoDir`. Before packaging, rewrites the checkout's (never committed) package.json version to
  * `MAJOR.MINOR.N` ({@link computeBuildVersion}) and stamps the sha itself as `beadweaverBuildCommit`
@@ -325,13 +344,19 @@ function promoteTo(
       throw new Error(`${codeCommand} --install-extension failed (exit ${install.exitCode}):\n${install.output}`);
     }
     verifyInstalled(extensionsDir, pkg, sha, { timeoutMs: verifyTimeoutMs, pollMs: verifyPollMs });
+    // bw-pqyd: the kit in `repoDir` follows the same commit, so a guard or policy change takes effect on promote.
+    const kit = installKitFrom(dir, repoDir, timeoutMs);
     if (cityDir) {
       pinPack(cityDir, sha, { gcCommand, timeoutMs });
     }
     const previousCommit = readToolJson(home).commit;
-    const record = { commit: sha, previousCommit, version };
+    // Both installs are recorded, so a failed kit install is visible next to the extension that did install.
+    const record = { commit: sha, previousCommit, version, extension: { ok: true, version }, kit };
     writeToolJson(home, record);
     appendDeployLog(home, { at: new Date().toISOString(), commit: sha, replaces: previousCommit, source });
+    if (!kit.ok) {
+      throw new Error(`the extension was installed, but the kit install into ${repoDir} failed (exit ${kit.exit}):\n${kit.error}`);
+    }
     return record;
   } finally {
     removeCheckout(repoDir, dir);

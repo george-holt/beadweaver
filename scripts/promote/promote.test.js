@@ -278,7 +278,7 @@ test('AC3: on success it records the commit in tool.json and installs the packag
     const record = promoteTo(repoDir, home, commitA, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
     assert.strictEqual(record.commit, commitA);
     assert.strictEqual(record.previousCommit, undefined);
-    assert.deepStrictEqual(readToolJson(home), { commit: commitA, version: record.version });
+    assert.deepStrictEqual(readToolJson(home), { commit: commitA, version: record.version, extension: { ok: true, version: record.version }, kit: record.kit });
     const installed = fs.readFileSync(log, 'utf8');
     assert.match(installed, /--install-extension/);
     assert.match(installed, /\.vsix/);
@@ -375,12 +375,12 @@ test('AC4: --rollback reinstalls and records the previous commit', () => {
     promoteTo(repoDir, home, commitA, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
     const commitB = addCommit(repoDir, 'second.txt');
     const second = promoteTo(repoDir, home, commitB, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
-    assert.deepStrictEqual(readToolJson(home), { commit: commitB, previousCommit: commitA, version: second.version });
+    assert.deepStrictEqual(readToolJson(home), { commit: commitB, previousCommit: commitA, version: second.version, extension: { ok: true, version: second.version }, kit: second.kit });
 
     const back = rollback(repoDir, home, { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir });
     assert.strictEqual(back.commit, commitA);
     assert.strictEqual(back.previousCommit, commitB);
-    assert.deepStrictEqual(readToolJson(home), { commit: commitA, previousCommit: commitB, version: back.version });
+    assert.deepStrictEqual(readToolJson(home), { commit: commitA, previousCommit: commitB, version: back.version, extension: { ok: true, version: back.version }, kit: back.kit });
   } finally {
     rm(repoDir);
     rm(home);
@@ -629,4 +629,99 @@ test('bw-tmhq AC6: re-running promote over an existing install replaces it (new 
     rm(home);
     rm(extensionsDir);
   }
+});
+
+// bw-pqyd: promoting also installs the kit of the promoted commit into the checkout it promotes from.
+const REAL_INSTALLER = path.join(__dirname, '..', 'kit', 'install.js');
+const REAL_RULE_ID = path.join(__dirname, '..', '..', 'kit', 'hooks', 'lib', 'rule-id.js');
+
+/** A commit on `main` (origin/main moved up) that adds kit/ (one real guard-stamp module plus `marker`) and an installer. */
+function addKitCommit(repoDir, marker, installerSource = fs.readFileSync(REAL_INSTALLER, 'utf8')) {
+  fs.mkdirSync(path.join(repoDir, 'kit', 'hooks', 'lib'), { recursive: true });
+  fs.mkdirSync(path.join(repoDir, 'scripts', 'kit'), { recursive: true });
+  fs.copyFileSync(REAL_RULE_ID, path.join(repoDir, 'kit', 'hooks', 'lib', 'rule-id.js'));
+  fs.writeFileSync(path.join(repoDir, 'kit', 'marker.txt'), marker);
+  fs.writeFileSync(path.join(repoDir, 'scripts', 'kit', 'install.js'), installerSource);
+  git(['add', '.'], repoDir);
+  git(['commit', '-q', '-m', `kit ${marker}`], repoDir);
+  const sha = git(['rev-parse', 'HEAD'], repoDir);
+  git(['update-ref', 'refs/remotes/origin/main', sha], repoDir);
+  return sha;
+}
+
+function withKitFixture(fn) {
+  const { repoDir } = setupRepo();
+  const home = setupHome();
+  const extensionsDir = setupExtensionsDir();
+  const log = path.join(home, 'code.log');
+  try {
+    fn({ repoDir, home, extensionsDir, options: { codeCommand: installingCodeStub(log, extensionsDir), extensionsDir } });
+  } finally {
+    rm(repoDir);
+    rm(home);
+    rm(extensionsDir);
+  }
+}
+
+test('bw-pqyd AC1: after promote, .claude/kit/ matches kit/ at the promoted commit, including the version stamp', () => {
+  withKitFixture(({ repoDir, home, options }) => {
+    addKitCommit(repoDir, 'old');
+    const first = promoteTo(repoDir, home, 'origin/main', options);
+    assert.strictEqual(fs.readFileSync(path.join(repoDir, '.claude', 'kit', 'marker.txt'), 'utf8'), 'old');
+    assert.strictEqual(first.kit.ok, true);
+
+    const changed = addKitCommit(repoDir, 'new');
+    promoteTo(repoDir, home, changed, options);
+    for (const rel of ['marker.txt', 'hooks/lib/rule-id.js']) {
+      const text = (p) => fs.readFileSync(p, 'utf8').split('\r\n').join('\n'); // the checkout may convert line endings
+      assert.strictEqual(
+        text(path.join(repoDir, '.claude', 'kit', rel)),
+        text(path.join(repoDir, 'kit', rel)),
+        `.claude/kit/${rel} must equal kit/${rel} at the promoted commit`,
+      );
+    }
+    assert.strictEqual(fs.readFileSync(path.join(repoDir, '.claude', 'kit', 'VERSION'), 'utf8').trim(), changed);
+  });
+});
+
+test('bw-pqyd AC2: a failing kit install is reported (non-zero), and tool.json records both installs', () => {
+  withKitFixture(({ repoDir, home, options }) => {
+    const sha = addKitCommit(repoDir, 'x', 'console.error("boom"); process.exit(3);');
+    assert.throws(() => promoteTo(repoDir, home, sha, options), /kit install .* failed \(exit 3\)[\s\S]*boom/);
+    const tool = readToolJson(home);
+    assert.strictEqual(tool.commit, sha, 'the extension did install, so it is recorded');
+    assert.strictEqual(tool.extension.ok, true);
+    assert.strictEqual(tool.kit.ok, false);
+    assert.strictEqual(tool.kit.exit, 3);
+    assert.match(tool.kit.error, /boom/);
+  });
+});
+
+test('bw-pqyd AC2: a successful promote records the extension and the kit result in tool.json', () => {
+  withKitFixture(({ repoDir, home, options }) => {
+    const sha = addKitCommit(repoDir, 'x');
+    const record = promoteTo(repoDir, home, sha, options);
+    assert.deepStrictEqual(readToolJson(home), { commit: sha, version: record.version, extension: { ok: true, version: record.version }, kit: { ok: true, exit: 0 } });
+  });
+});
+
+test('bw-pqyd AC2: a promote.js run exits non-zero when the kit install fails', () => {
+  withKitFixture(({ repoDir, home, options }) => {
+    const sha = addKitCommit(repoDir, 'x', 'process.exit(3);');
+    const script = `const { promoteTo } = require(${JSON.stringify(path.join(__dirname, 'lib.js'))});
+try { promoteTo(process.cwd(), ${JSON.stringify(home)}, ${JSON.stringify(sha)}, ${JSON.stringify(options)}); } catch (e) { console.error(e.message); process.exitCode = 1; }`;
+    const r = require('child_process').spawnSync(process.execPath, ['-e', script], { cwd: repoDir, encoding: 'utf8' });
+    assert.strictEqual(r.status, 1);
+    assert.match(r.stderr, /kit install .* failed/);
+  });
+});
+
+test('bw-pqyd AC3: a guard run from the installed kit carries the promoted commit\'s kit stamp', () => {
+  withKitFixture(({ repoDir, home, options }) => {
+    const sha = addKitCommit(repoDir, 'x');
+    promoteTo(repoDir, home, sha, options);
+    const guard = path.join(repoDir, '.claude', 'kit', 'hooks', 'lib', 'rule-id.js');
+    const out = execFileSync(process.execPath, ['-e', `process.stdout.write(require(${JSON.stringify(guard)}).ruleId('g', 'r'))`], { encoding: 'utf8' });
+    assert.strictEqual(out, `[rule:g/r kit:${sha.slice(0, 7)}]`);
+  });
 });

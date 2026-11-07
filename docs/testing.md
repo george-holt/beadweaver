@@ -70,6 +70,14 @@ judges it in the Review state after merge). Any human step needs the human's yes
 `kit/commands/plan-epic.md` and `kit/commands/bead.md`; the dispatcher's rule for an untagged manual criterion is in
 `.claude/commands/bw-dispatch.md` (bw-uvke.21).
 
+### A kit change takes effect with one step: `npm run promote` (bw-pqyd)
+
+After a `kit/` change is on `origin/main`, `npm run promote` is enough: besides installing the extension it runs
+`scripts/kit/install.js <checkout> --kit <promoted commit>/kit` into the checkout it was run from, so `.claude/kit/` and its
+`VERSION` stamp (the `kit:<sha7>` on every guard denial) come from the promoted commit. `~/.beadweaver/tool.json` records both
+results (`extension`, `kit`); a failed kit install keeps the installed extension recorded but exits non-zero.
+Tests: `scripts/promote/promote.test.js` ("bw-pqyd").
+
 ### Which tier verifies a change (bw-zqnc)
 
 Verification **never** runs against `~/source/bw-demo` (manual use only), another real repo, your live `~/.claude` or the live
