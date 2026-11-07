@@ -141,7 +141,7 @@ if (require.main === module) {
     const args = process.argv.slice(2);
     // A launch carries --allowedTools too (its permission rules) on a terminal: reading stdin there would block forever, so
     // only the AI review's `-p --output-format json` shape is read (bw-uvke.16).
-    const review = args.includes('--allowedTools') && args.includes('--output-format') ?aiReview(args, process.env, require('node:fs').readFileSync(0, 'utf8')) : undefined;
+    const review = args.includes('--allowedTools') && args.includes('--output-format') ? aiReview(args, process.env, require('node:fs').readFileSync(0, 'utf8')) : undefined;
     if (review !== undefined) {
       console.log(review);
       process.exit(0);

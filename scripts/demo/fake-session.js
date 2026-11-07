@@ -20,7 +20,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { bd, criteriaOf, reviewCriteriaOf } = require('../dispatch/handoff');
+const { bd, criteriaOf, reviewCriteriaOf, afterMergeCriteriaOf } = require('../dispatch/handoff');
 
 function git(cwd, ...args) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
@@ -209,6 +209,10 @@ function main(argv) {
       const named = /`([^`]+)`/.exec(criterion);
       if (named) {
         entry.check = { command: named[1], exit: 0 };
+      }
+      // an [after-merge] criterion is a human step once merged: the entry names the step and what to see (contract 7, bw-jjmt)
+      if (afterMergeCriteriaOf(bead.acceptance_criteria).includes(i + 1)) {
+        return { ...entry, after_merge: `Open ${rel.replace(/\\/g, '/')} on main and check it is there` };
       }
       // a [review] criterion is judged by a human at Merge: point at the committed file to judge (bw-puwb.4)
       return reviewCriteriaOf(bead.acceptance_criteria).includes(i + 1) ? { ...entry, review: `${rel.replace(/\\/g, '/')}: read it and judge whether it satisfies the criterion` } : entry;

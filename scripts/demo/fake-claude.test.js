@@ -83,3 +83,20 @@ test('a merge-queue conflict sent back to the session (bw-eptd.8) is an interact
   assert.deepStrictEqual(p.argv, ['demo-b', '--session-id', UUID]);
   assert.strictEqual(p.revision, prompt);
 });
+
+test('an interactive launch (--allowedTools, no --output-format) never waits on stdin: only the AI review call pipes a prompt (bw-uvke.24)', async () => {
+  const { spawn } = require('node:child_process');
+  // stdin is a pipe left open and never written to, as a terminal's is: a read of it would block until the timeout.
+  const child = spawn(process.execPath, [require.resolve('./fake-claude'), '--allowedTools', 'Read', '--session-id', UUID, '/bw-dispatch demo-no-such-bead'], { stdio: ['pipe', 'pipe', 'pipe'], cwd: require('node:os').tmpdir() });
+  const exited = await new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      child.kill();
+      resolve(false);
+    }, 15_000);
+    child.on('exit', () => {
+      clearTimeout(timer);
+      resolve(true);
+    });
+  });
+  assert.ok(exited, 'the launch hung reading stdin');
+});
