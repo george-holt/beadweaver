@@ -245,6 +245,8 @@ export interface VerifyResult {
   checks: CheckResult[];
   /** 1-based numbers of the [review] criteria a human still judges at Merge (bw-svkc); absent when there are none. */
   awaiting_review?: number[];
+  /** 1-based numbers of the [after-merge] criteria a human does once the queue has merged (bw-uvke.18); absent when there are none. */
+  awaiting_after_merge?: number[];
   /** Path of the rerun's full-output log (bw-fgum), from `ws.logPath()`; absent when nothing was logged. */
   logPath?: string;
   /** The tree the rerun passed on (bw-unfy.1, `VerifyWorkspace.mergedTree`); absent when the rerun did not run and pass
@@ -306,6 +308,11 @@ export function criteriaOf(text: string | undefined): string[] {
 /** Numbers of the [review] criteria: text after the number or list marker starts with [review]. Same rule as handoff.js reviewCriteriaOf. */
 export function reviewCriteriaOf(text: string | undefined): number[] {
   return criteriaOf(text).flatMap((c, i) => (/^\[review\]/i.test(c) ? [i + 1] : []));
+}
+
+/** Numbers of the [after-merge] criteria: a human step only possible once the queue has merged (contract 7, bw-jjmt). Same rule as handoff.js afterMergeCriteriaOf. */
+export function afterMergeCriteriaOf(text: string | undefined): number[] {
+  return criteriaOf(text).flatMap((c, i) => (/^\[after-merge\]/i.test(c) ? [i + 1] : []));
 }
 
 interface BlockedEvidenceEntry {
@@ -520,7 +527,7 @@ interface Handoff {
   question: string;
   summary: string;
   touched: { test: string; reason: string }[];
-  evidence: { criterion: number; met: boolean; evidence: string; review: string }[];
+  evidence: { criterion: number; met: boolean; evidence: string; review: string; afterMerge: string }[];
 }
 
 type ReadHandoff = { ok: true; handoff: Handoff } | { ok: false; detail: string };
@@ -605,7 +612,7 @@ function readHandoff(meta: Record<string, unknown>): ReadHandoff {
       question: askOf(meta),
       summary: text(meta.summary),
       touched: touched.value.map((t) => ({ test: text(t?.test), reason: text(t?.reason) })),
-      evidence: evidence.value.map((e) => ({ criterion: Number(e?.criterion), met: e?.met === true, evidence: text(e?.evidence), review: text(e?.review) })),
+      evidence: evidence.value.map((e) => ({ criterion: Number(e?.criterion), met: e?.met === true, evidence: text(e?.evidence), review: text(e?.review), afterMerge: text(e?.after_merge) })),
     },
   };
 }
@@ -617,6 +624,7 @@ function checkAcceptance(issue: Issue, h: Handoff): CheckResult {
   }
   const problems: string[] = [];
   const review = reviewCriteriaOf(issue.acceptanceCriteria);
+  const afterMerge = afterMergeCriteriaOf(issue.acceptanceCriteria);
   criteria.forEach((c, i) => {
     const mine = h.evidence.filter((e) => e.criterion === i + 1);
     if (mine.length === 0) {
@@ -627,13 +635,17 @@ function checkAcceptance(issue: Issue, h: Handoff): CheckResult {
       problems.push(`criterion ${i + 1} is a [review] criterion and its entry has no review (what to judge and where the evidence is)`);
     } else if (!review.includes(i + 1) && mine.some((e) => e.review !== '')) {
       problems.push(`criterion ${i + 1} is not a [review] criterion but its entry carries review`);
+    } else if (afterMerge.includes(i + 1) && mine.some((e) => e.afterMerge === '')) {
+      problems.push(`criterion ${i + 1} is an [after-merge] criterion and its entry has no after_merge (the step a human does once it has merged and what they should see)`);
+    } else if (!afterMerge.includes(i + 1) && mine.some((e) => e.afterMerge !== '')) {
+      problems.push(`criterion ${i + 1} is not an [after-merge] criterion but its entry carries after_merge`);
     }
   });
   return problems.length === 0
     ? {
         name: 'acceptance',
         ok: true,
-        detail: `${criteria.length} criteria, all with evidence${review.length > 0 ? `; awaiting review: ${review.join(', ')}` : ''}`,
+        detail: `${criteria.length} criteria, all with evidence${review.length > 0 ? `; awaiting review: ${review.join(', ')}` : ''}${afterMerge.length > 0 ? `; after merge: ${afterMerge.join(', ')}` : ''}`,
       }
     : { name: 'acceptance', ok: false, detail: problems.join('; ') };
 }
@@ -870,13 +882,14 @@ export async function checkBead(issue: Issue, ws: VerifyWorkspace, opts: VerifyO
     // Read after dispose: the log lives outside the disposable checkout (bw-fgum), so it survives.
     const logPath = await ws.logPath?.();
     const awaiting = reviewCriteriaOf(issue.acceptanceCriteria);
+    const awaitingAfterMerge = afterMergeCriteriaOf(issue.acceptanceCriteria);
     const failed = checks.filter((c) => !c.ok);
     // The tree the commands actually ran and passed on (bw-unfy.1): never one the rerun skipped, overrode or only trivially passed.
     const rerun = checks.find((c) => c.name === 'rerun');
     const verifiedTree = mergedTree !== undefined && rerun?.ok && !rerun.skipped && !rerun.warning && (rerun.runs?.length ?? 0) > 0 ? mergedTree : undefined;
     result =
       failed.length === 0
-        ? { passed: true, label: LABEL_NEEDS_MERGE, checks, ...(awaiting.length > 0 ? { awaiting_review: awaiting } : {}), ...(logPath ? { logPath } : {}), ...(verifiedTree ? { verifiedTree } : {}) }
+        ? { passed: true, label: LABEL_NEEDS_MERGE, checks, ...(awaiting.length > 0 ? { awaiting_review: awaiting } : {}), ...(awaitingAfterMerge.length > 0 ? { awaiting_after_merge: awaitingAfterMerge } : {}), ...(logPath ? { logPath } : {}), ...(verifiedTree ? { verifiedTree } : {}) }
         : {
             passed: false,
             label: LABEL_WAITING,

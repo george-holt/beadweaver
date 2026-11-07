@@ -2,7 +2,7 @@ import { Issue } from '../backend/types';
 import { billOf, whyOf } from '../dispatch/bill';
 import { META_VERIFY, META_VERIFY_OVERRIDE, verifyOverrideOf } from '../dispatch/conventions';
 import { CostTimelineResult } from '../dispatch/costTimeline';
-import { CheckResult, checkSummary, CommandRun, criteriaOf, Decision, reviewCriteriaOf } from '../dispatch/verify';
+import { afterMergeCriteriaOf, CheckResult, checkSummary, CommandRun, criteriaOf, Decision, reviewCriteriaOf } from '../dispatch/verify';
 import { formatTimelineDuration, readHandoff } from './beadPanelModel';
 import { EXPLAIN_SCRIPT, explanationBlock, ExplanationView } from './costExplanationHtml';
 import { formatDuration } from './dispatchGraphModel';
@@ -141,6 +141,10 @@ interface CriterionRow {
   n: number;
   text: string;
   review: boolean;
+  /** An [after-merge] criterion (bw-uvke.18): a human step once the queue has merged, listed apart from the [review] ones. */
+  afterMerge: boolean;
+  /** The entry's `after_merge`: the step and what the human should see. */
+  afterMergeNote?: string;
   met?: boolean;
   evidence?: string;
   reviewNote?: string;
@@ -159,13 +163,14 @@ const slashed = (p: string): string => p.replace(/\\/g, '/');
 function criterionRows(issue: Issue): CriterionRow[] {
   const texts = criteriaOf(issue.acceptanceCriteria);
   const reviewSet = new Set(reviewCriteriaOf(issue.acceptanceCriteria));
+  const afterMergeSet = new Set(afterMergeCriteriaOf(issue.acceptanceCriteria));
   const evidence = readHandoff(issue)?.acEvidence ?? [];
   const evidenceByN = new Map(evidence.map((e) => [e.criterion, e]));
   const rows = texts.map((text, i): CriterionRow => {
     const n = i + 1;
     const e = evidenceByN.get(n);
     const media = [...new Set([...(e?.media ?? []), ...(e?.review?.match(MEDIA_IN_TEXT) ?? [])])];
-    return { n, text, review: reviewSet.has(n), met: e?.met, evidence: e?.evidence, reviewNote: e?.review, check: e?.check, points: e?.points, media };
+    return { n, text, review: reviewSet.has(n), afterMerge: afterMergeSet.has(n), afterMergeNote: e?.after_merge, met: e?.met, evidence: e?.evidence, reviewNote: e?.review, check: e?.check, points: e?.points, media };
   });
   return [...rows.filter((r) => r.review), ...rows.filter((r) => !r.review)];
 }
@@ -409,6 +414,19 @@ ${evidence}${r.reviewNote ? `<p><em>${linked(r.reviewNote)}</em></p>` : ''}${che
   return section('Acceptance criteria', body);
 }
 
+/** The [after-merge] criteria under their own heading (bw-uvke.18), apart from the [review] cards: what a human does once the queue has merged. */
+function afterMergeSection(rows: CriterionRow[], paths: PathChecks): string {
+  const mine = rows.filter((r) => r.afterMerge);
+  if (mine.length === 0) {
+    return '';
+  }
+  const linked = (text: string): string => evidenceHtml(text, paths.exists, paths.folderExists);
+  const items = mine
+    .map((r) => `<li>#${esc(r.n)} ${esc(r.text)}: ${r.afterMergeNote ? linked(r.afterMergeNote) : '<span class="muted">no step recorded.</span>'}</li>`)
+    .join('');
+  return section('After merge, you will need to', `<ul class="after-merge">${items}</ul>`);
+}
+
 /** Rev-4 state words (design handoff README, "State → icon + word"): the decision screen shows
  * only one of these, never the bead's raw status or its `dispatch-*` label. */
 const STATE_WORD: Record<DecisionKind, string> = { ready: 'Ready to merge', failed: 'Stuck' };
@@ -541,6 +559,7 @@ ${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), { exi
 ${checksSection(state.issue)}
 ${billSection(state.issue)}
 ${whySection(state.issue, state.costTimelines, state.firstCommitAt, state.explanation)}
+${afterMergeSection(criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
 ${criteriaSection(criterionRows(state.issue), state.kind, { exists: state.fileExists, folderExists: state.folderExists }, verifyRunsOf(verifyChecksOf(state.issue)), state.mediaFor)}
 ${actionsSection(state.kind, criterionRows(state.issue).some((r) => r.review))}`;
   return `<!DOCTYPE html>

@@ -9,6 +9,8 @@ export interface AcEvidence {
   evidence: string;
   /** [review] criteria only (bw-svkc): what the human should judge and where the evidence is on the branch. */
   review?: string;
+  /** [after-merge] criteria only (contract 7, bw-jjmt): the step a human does once it has merged and what they should see. */
+  after_merge?: string;
   /** The command that backs a met criterion and its exit (contract 4, bw-phxb.9). */
   check?: { command: string; exit: number };
   /** The evidence as bullets for the decision screen's card (bw-msxj.14); `evidence` is shown when absent. */
@@ -79,6 +81,7 @@ function acEvidenceOf(a: AcEvidence): AcEvidence {
     met: a.met,
     evidence: a.evidence,
     ...(typeof a.review === 'string' ? { review: a.review } : {}),
+    ...(typeof a.after_merge === 'string' ? { after_merge: a.after_merge } : {}),
     ...(check ? { check } : {}),
     ...(points ? { points } : {}),
     ...(media ? { media } : {}),

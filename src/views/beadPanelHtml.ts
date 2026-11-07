@@ -3,7 +3,7 @@ import { billOf, whyOf } from '../dispatch/bill';
 import { HANDOFF_KEYS, META_DISPATCH_STARTED_AT, META_DISPATCH_USAGE, META_HANDOFF_AT, META_RETRY_COUNT, META_VERIFY, userLabels } from '../dispatch/conventions';
 import { META_COST_EXPLANATION } from '../dispatch/costExplanation';
 import { CostTimelineResult } from '../dispatch/costTimeline';
-import { CheckResult, checkSummary, reviewCriteriaOf } from '../dispatch/verify';
+import { CheckResult, afterMergeCriteriaOf, checkSummary, reviewCriteriaOf } from '../dispatch/verify';
 import { TestRunRecord, TimelineEntry, TimelineEntryKind } from '../dispatch/model/timeline';
 import { dispatchLabelOf, formatTimelineDuration, readHandoff, timelineEntriesOf } from './beadPanelModel';
 import { BEAD_FORM_STYLE, BeadFormMode, FORM_SCRIPT, renderBeadForm } from './beadForm';
@@ -128,6 +128,7 @@ function handoffSection(issue: Issue, resolve: MentionResolver): string {
     .map((l) => l.replace(/^\s*(?:[-*]|\d+[.)])\s+/, '').trim())
     .filter((l) => l.length > 0);
   const reviewNumbers = reviewCriteriaOf(issue.acceptanceCriteria);
+  const afterMergeNumbers = afterMergeCriteriaOf(issue.acceptanceCriteria);
   const parts = [
     `<p><span class="badge">${esc(h.outcome ?? 'no outcome')}</span></p>`,
     h.summary ? `<h3>Summary</h3>${mentionBlock(h.summary)}` : '',
@@ -138,6 +139,14 @@ function handoffSection(issue: Issue, resolve: MentionResolver): string {
           .map((n) => {
             const r = h.acEvidence.find((e) => e.criterion === n)?.review;
             return `<tr><td>#${esc(n)} ${esc(criteria[n - 1] ?? '')}</td><td>${r ? esc(r) : '<span class="muted">No review pointer recorded for this criterion.</span>'}</td></tr>`;
+          })
+          .join('')}</table>`
+      : '',
+    afterMergeNumbers.length
+      ? `<h3>After merge, you will need to</h3><table>${afterMergeNumbers
+          .map((n) => {
+            const r = h.acEvidence.find((e) => e.criterion === n)?.after_merge;
+            return `<tr><td>#${esc(n)} ${esc(criteria[n - 1] ?? '')}</td><td>${r ? esc(r) : '<span class="muted">No step recorded for this criterion.</span>'}</td></tr>`;
           })
           .join('')}</table>`
       : '',
