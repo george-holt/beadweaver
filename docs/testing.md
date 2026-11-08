@@ -182,6 +182,45 @@ A single-process extension-host run of this tier took about 5m14s (114 of 115 re
 environment (which disables `rerere` along with the rest of the global git config) take about 85-100s and pass cleanly — no VS Code
 download or launch, because none of these suites ever needed one.
 
+### How many unit-tier files need VS Code (bw-keer, measured 2026-11-08)
+
+[scripts/unit-vscode-walk.js](../scripts/unit-vscode-walk.js) answers it; rerun with `npm run compile:tests` then
+`node scripts/unit-vscode-walk.js` (`--json` for machine output). Method: take the unit tier's files as
+[src/test/suite/index.ts](../src/test/suite/index.ts) discovers them (every `*.test.js` under `out/test/suite/` plus the
+`*.fake.test.js` files in `out/test/contracts/`), follow every relative `require` through the **compiled** JS (so type-only imports,
+which tsc elides, do not count), and mark a file as needing vscode if any file it reaches has `require('vscode')`. A `require` inside
+a function counts too, which is conservative. Of the 48, 34 load it directly and 14 only through imports (a grep for `from 'vscode'`
+also counts type-only imports and non-test files, which is why the bead's 36 is not 34). The 14 reach it through
+`views/dispatchTrees`, `views/dispatchCommands`, `dispatch/snapshot`, `views/selectRepository`, `views/dispatchStatus`,
+`views/planningPanel`, `views/setupPage`, `views/slingPreview` and `views/viewsTree`.
+
+| | files |
+|---|---|
+| unit tier | 283 (274 under `suite/`, 9 contract fakes) |
+| need vscode (directly or via imports) | **48** |
+| vscode-free | **235** |
+
+The 48 that need it: `dispatch/{landedSnapshot,localMainBehind,reconciler,revertVerb,snapshot}`, `extension`,
+`metrics/{formLatency,stateLatency}`, `settings/{settingsSchema,stealthNoWrites}`, and in `views/`: `actionCatalogue`, `askForm`,
+`beadContext`, `beadContextWebview`, `beadFormRace`, `beadPanel`, `beadVerbPicker`, `closeoutPanel`, `decisionPanel`, `depGraphRefresh`,
+`dispatchActionsUi`, `dispatchCommands`, `dispatchCommandsPending`, `dispatchPage`, `dispatchPaint`, `dispatchPanel`, `dispatchStatus`,
+`dispatchStrip`, `dispatchTrees`, `evidenceFromMain`, `evidencePaths`, `issuesList`, `metricsStatus`, `needYouCount`,
+`nowNeighbourhood`, `panelLifecycle`, `plannerPanel`, `planningPanel`, `selectRepository`, `sessionOutputLinks`, `sessionOutputView`,
+`setupChoice`, `showBead`, `showBeadPicker`, `slingPreview`, `terminalBeadLinks`, `viewsTree`, `webviewErrors`. The script prints
+each file's import chain.
+
+**Cross-check.** The 235 vscode-free files were run under plain `node` mocha (`--ui tdd --parallel --jobs 4`, sealed by
+`scripts/test-env.js`, with `scripts/vscode-guard.js` required, which throws on any `require('vscode')`): **4114 passing, 6 failing, 3.6 s**.
+No failure mentions vscode. Four read build output the run did not have (`dist/extension.js`, `dist/build-identity.json`,
+`dist/webview/codicon.css`, `plugin/commands/bw-dispatch-stealth.md`; `npm test`'s pretest builds them), and two are
+`processGuard.test` asserting the guard that `src/test/suite/index.ts` installs and a bare mocha run lacks.
+
+**Recommendation: go.** 235 of 283 files (83%) never need the host, and they pass in seconds without a VS Code launch. What a split
+must carry over, since `index.ts` does it for the whole unit tier today: the process guard (`installProcessGuard`, applied per suite),
+the build prerequisites (`pretest`), the sealed environment, leak hook, quarantine settle, `TimingReporter` and run-log entry. The
+`afterEach` webview-error hook uses `vscode.extensions`, so it stays on the host side and must be given a vscode-free counterpart.
+bw-bmfa's scope therefore shrinks to the 48 in-host files. The move itself is a separate bead (this one moved no tests).
+
 ### The session-end chain is integration-tested without a window (bw-auda.3)
 
 `src/test/integration/sessionEndChain.test.ts` drives the chain a dispatched session's end runs — verify, retry a
