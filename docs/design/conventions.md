@@ -747,6 +747,18 @@ Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
   origin's `bead/<id>`, pinned to the tip just judged contained. *Why*:
   [the append-only decision](../decisions.md), which amends the
   [Git profile](../decisions.md#git-profile-autonomous-local-2026-10-01-bw-c5g) entry's leased force-push.
+- **Folder trust (bw-znky).** A `claude` TUI started in a folder it does not trust stops at "Is this a project you
+  trust?" before it writes any session file, so the bead would look Running with nothing running. A fresh sling
+  therefore checks first (`src/dispatch/folderTrust.ts`, `Launcher.launch`, after the worktree exists and before the
+  claim): the worktree path is trusted when it or any ancestor has `projects[<path>].hasTrustDialogAccepted: true` in
+  Claude Code's state file (`<CLAUDE_CONFIG_DIR>/.claude.json`, else `~/.claude.json`). Trusted: launch as before,
+  no question. Untrusted: a modal asks **Trust this folder** or Cancel. Trust writes exactly that folder (rest of the
+  file kept, read back) and launches; Cancel or dismissing launches nothing, writes no trust and leaves the bead open
+  with the worktree this call created removed (refusal `untrusted`). Beadweaver never records trust without that
+  choice, never runs a session in an untrusted folder, and does not detect the prompt after launch. A state file that
+  is not JSON is never overwritten: the launch is refused. A custom `beadweaver.lite.sessionCommand` is not `claude`,
+  so it is not checked. *(Not covered: queue starts and relaunch of a lost session, which still start without the
+  check.)*
 - **A bead branch checked out in the main checkout (bw-axzc.3).** If the human checks out `bead/<id>` in the main
   checkout, git refuses a second worktree for it and refuses to delete it. Three places detect that and say it plainly,
   `bead/<id> is checked out in <main checkout>; switch it to another branch, or use Open bead worktree`, never git's

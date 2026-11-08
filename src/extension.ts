@@ -48,6 +48,7 @@ import { describeUpdateMain, gitLocalMainGit, LocalMainBehind, readLocalMainBehi
 import { BreachesFile, metricsReportCommand, readBreaches, registerMetricsStatus } from './views/metricsStatus';
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { Launcher, LaunchResult, StopBeadResult } from './dispatch/launcher';
+import { claudeJsonPath, ensureFolderTrusted } from './dispatch/folderTrust';
 import { SessionEndChain } from './dispatch/sessionEndChain';
 import { currentBackend, mergeBatchSize, mergeFixRetries, mergeLandRetries, readPreferences, sessionCommandOverride, SettingReader, verifyStartMs, withProjectRankMode, withUserScopeCap } from './dispatch/preferences';
 import { sendMergeFix } from './dispatch/retry';
@@ -796,7 +797,17 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     globalConfigFindings, () => dispatchCommandName(beadweaverHome(), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? ''), () => {
       const folder = beadsFolder()?.uri.fsPath;
       return folder ? launchHoldReader({ home: beadweaverHome(), name: projectName(folder), repoRoot: folder }) : undefined;
-    }) : undefined);
+    }, (cwd) =>
+      // bw-znky: a folder Claude Code does not trust would stop the session at its trust dialog; ask first, never trust silently.
+      ensureFolderTrusted(cwd, claudeJsonPath(), async (dir) => {
+        const TRUST = 'Trust this folder';
+        const pick = await vscode.window.showWarningMessage(
+          'Claude Code does not trust this folder yet',
+          { modal: true, detail: `${dir}\n\nA bead session runs Claude Code with file and command access here. Trusting it records the folder in Claude Code's own settings (.claude.json). Cancel starts nothing.` },
+          TRUST,
+        );
+        return pick === TRUST ? 'trust' : 'cancel';
+      })) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.

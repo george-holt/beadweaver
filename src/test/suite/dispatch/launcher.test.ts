@@ -1,3 +1,7 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { ensureFolderTrusted, TrustChoice } from '../../../dispatch/folderTrust';
 import * as assert from 'assert';
 import { dispatchPermissionFlags } from '../../../dispatch/permissions';
 import { BackendError, Issue, IssueChanges } from '../../../backend/types';
@@ -2014,5 +2018,111 @@ suite('Launcher: bead branch checked out in the main checkout (bw-axzc.3)', () =
     workspaces.ensureError = new Error('git worktree failed');
     await assert.rejects(launcher.launch('bw-a'), /git worktree failed/);
     assert.deepStrictEqual(backend.writes, []);
+  });
+});
+
+/** Folder trust (bw-znky): the real check against an isolated state file, never the real ~/.claude.json. */
+suite('Launcher.launch folder trust', () => {
+  const WORKTREE = 'C:/repo/.beads/worktrees/bw-a';
+  let dir: string;
+  let file: string;
+  const state = () => JSON.parse(fs.readFileSync(file, 'utf8')) as { projects?: Record<string, { hasTrustDialogAccepted?: boolean }>; keep?: string };
+
+  function build(answer: TrustChoice | undefined) {
+    const backend = new FakeBackend([bead('bw-a')]);
+    const terminals = new FakeTerminals();
+    const workspaces = new FakeWorkspaces();
+    const asked: string[] = [];
+    const launcher = new Launcher(backend, terminals, () => 2, () => [], () => undefined, workspaces, () => 'sid', () => '--PERMS', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, (cwd) =>
+      ensureFolderTrusted(cwd, file, async (d) => {
+        asked.push(d);
+        return answer;
+      }),
+    );
+    return { backend, terminals, workspaces, launcher, asked };
+  }
+
+  suiteSetup(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-trust-'));
+    file = path.join(dir, '.claude.json');
+  });
+  teardown(() => fs.rmSync(file, { force: true }));
+  suiteTeardown(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  test('an untrusted folder asks before any terminal opens or claim is written (AC1)', async () => {
+    fs.writeFileSync(file, JSON.stringify({ projects: {}, keep: 'x' }));
+    const { terminals, backend, launcher, asked } = build('cancel');
+    await launcher.launch('bw-a');
+    assert.deepStrictEqual(asked, [WORKTREE]);
+    assert.deepStrictEqual(terminals.opened, []);
+    assert.deepStrictEqual(backend.writes, []);
+  });
+
+  test('Trust records exactly that folder, keeps the rest of the file, and the session launches (AC2)', async () => {
+    fs.writeFileSync(file, JSON.stringify({ projects: { 'C:/other': { hasTrustDialogAccepted: false, allowedTools: [] } }, keep: 'x' }));
+    const { terminals, launcher } = build('trust');
+    assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
+    assert.strictEqual(terminals.opened.length, 1);
+    assert.strictEqual(state().projects?.[WORKTREE]?.hasTrustDialogAccepted, true);
+    assert.strictEqual(state().projects?.['C:/other']?.hasTrustDialogAccepted, false);
+    assert.strictEqual(state().keep, 'x');
+  });
+
+  test('a missing state file is created on Trust', async () => {
+    const { launcher } = build('trust');
+    assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
+    assert.strictEqual(state().projects?.[WORKTREE]?.hasTrustDialogAccepted, true);
+  });
+
+  test('Cancel, or a dismissed dialog, launches nothing, records no trust and leaves the bead not running (AC3)', async () => {
+    for (const answer of ['cancel', undefined] as const) {
+      fs.writeFileSync(file, JSON.stringify({ projects: {} }));
+      const { terminals, backend, workspaces, launcher } = build(answer);
+      const r = await launcher.launch('bw-a');
+      assert.strictEqual(reason(r), 'untrusted');
+      assert.match(message(r), /trust/i);
+      assert.deepStrictEqual(terminals.opened, []);
+      assert.deepStrictEqual(state().projects, {});
+      assert.strictEqual(backend.beads[0].status, 'open');
+      assert.deepStrictEqual(backend.beads[0].labels, []);
+      assert.deepStrictEqual(workspaces.discarded.map((w) => w.branch), ['bead/bw-a'], 'the worktree this launch created is removed');
+    }
+  });
+
+  test('a folder trusted itself or through an ancestor launches with no question (AC4)', async () => {
+    for (const trusted of [WORKTREE, 'C:/repo', 'c:\\REPO\\']) {
+      fs.writeFileSync(file, JSON.stringify({ projects: { [trusted]: { hasTrustDialogAccepted: true } } }));
+      const { terminals, launcher, asked } = build('cancel');
+      assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true }, trusted);
+      assert.deepStrictEqual(asked, [], trusted);
+      assert.strictEqual(terminals.opened.length, 1);
+    }
+  });
+
+  test('an ancestor entry without the trust flag does not count', async () => {
+    fs.writeFileSync(file, JSON.stringify({ projects: { 'C:/repo': { hasTrustDialogAccepted: false } } }));
+    const { launcher, asked } = build('cancel');
+    await launcher.launch('bw-a');
+    assert.deepStrictEqual(asked, [WORKTREE]);
+  });
+
+  test('a state file that is not JSON is never overwritten: the launch is refused', async () => {
+    fs.writeFileSync(file, '{not json');
+    const { terminals, launcher } = build('trust');
+    const r = await launcher.launch('bw-a');
+    assert.strictEqual(reason(r), 'untrusted');
+    assert.deepStrictEqual(terminals.opened, []);
+    assert.strictEqual(fs.readFileSync(file, 'utf8'), '{not json');
+  });
+
+  test('a custom sessionCommand is not claude, so no trust question is asked', async () => {
+    const backend = new FakeBackend([bead('bw-a')]);
+    const asked: string[] = [];
+    const launcher = new Launcher(backend, new FakeTerminals(), () => 2, () => [], () => 'echo {id}', new FakeWorkspaces(), () => 'sid', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, async (c) => {
+      asked.push(c);
+      return { ok: false, message: 'no' };
+    });
+    assert.deepStrictEqual(await launcher.launch('bw-a'), { launched: true });
+    assert.deepStrictEqual(asked, []);
   });
 });

@@ -38,6 +38,7 @@ import {
   waitReasonPool,
 } from './conventions';
 import type { ConfigFinding } from './configConflicts';
+import type { FolderTrustResult } from './folderTrust';
 import type { LaunchHold } from '../gates/launchGate';
 import { checkEligibility, fullPool, PoolAvailability, poolOccupancy } from './eligibility';
 import { effectiveBlockers } from './epicSling';
@@ -89,7 +90,7 @@ export interface BeadWorkspaces {
   push(branch: string, cwd: string): Promise<string | void>;
 }
 
-export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed' | 'store-unsafe' | 'config-blocked' | 'branch-checked-out';
+export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed' | 'store-unsafe' | 'config-blocked' | 'branch-checked-out' | 'untrusted';
 export type RelaunchRefusal = 'not-relaunchable' | 'session-live' | 'command-shadowed';
 
 /** `show` (Start session, bw-eptd.6): open the session's terminal shown, not out of sight. A bead the cap queues starts out of sight later. */
@@ -183,6 +184,8 @@ export class Launcher {
     private readonly dispatchCommand: () => string = () => DISPATCH_COMMAND,
     /** The Launch gate (bw-uvke.12): why a bead is held until a human approves its launch; undefined when no gate is read (nothing is held). */
     private readonly launchHold: () => ((issue: Issue) => LaunchHold | undefined) | undefined = () => undefined,
+    /** Folder trust (bw-znky, folderTrust.ts): ok when Claude Code trusts the session folder, or the human just trusted it; not ok when they declined. Default: always ok. */
+    private readonly folderTrust: (cwd: string) => Promise<FolderTrustResult> = async () => ({ ok: true }),
   ) {}
 
   /** The claim's `billing_mode` entry, or nothing when the mode is not known. */
@@ -534,6 +537,15 @@ export class Launcher {
         return refuse('branch-checked-out', e.message);
       }
       throw e;
+    }
+    // bw-znky: Claude Code stops at its folder-trust dialog in a folder it does not trust, so ask the human first.
+    // Before the claim: declining leaves the bead exactly as it was (the worktree this call created is removed).
+    if (this.sessionCommand() === undefined) {
+      const trust = await this.folderTrust(workspace.path);
+      if (!trust.ok) {
+        const problems = await this.rollBack(id, target, { label: false, status: false, keys: [] }, workspace);
+        return refuse('untrusted', problems.length > 0 ? `${trust.message} (cleanup incomplete: ${problems.join('; ')})` : trust.message);
+      }
     }
     onProgress?.('Repairing dependencies');
     await this.repairDependencies(id, workspace.path);
