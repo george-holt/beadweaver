@@ -9,6 +9,9 @@
 const DECISIONS_START = '- **Decisions.**';
 const DEMO_START = '- **Demo evidence for a `user-facing` bead.**';
 
+const PHASE_SCRIPT_IN_REPO = 'node .claude/kit/scripts/bw-phase.js';
+const PHASE_SCRIPT_IN_PLUGIN = 'node "${CLAUDE_PLUGIN_ROOT}/scripts/bw-phase.js"';
+
 const DECISIONS = `- **Decisions.** If this bead meets a candidate decision (it binds future work, and its reason is not
   recoverable from the code), ask at your prompt: the question states the candidate decision, and the
   options are accepting it versus the alternative(s). Write nothing about it into the repo; the answer goes
@@ -38,6 +41,8 @@ function replaceBullet(text, start, replacement) {
 function stealthDispatchContract(base) {
   let text = replaceBullet(base, DECISIONS_START, DECISIONS);
   text = replaceBullet(text, DEMO_START, EVIDENCE);
+  // bw-nxjr: a Stealth repo has no .claude/kit; the plugin ships bw-phase.js (build-plugin.js), so point at that.
+  text = text.split(PHASE_SCRIPT_IN_REPO).join(PHASE_SCRIPT_IN_PLUGIN);
   return text.replace(
     /^description: .*$/m,
     'description: Work one dispatched bead to a handoff in a Stealth repo, in human merge mode (never merge, close or push; nothing of ours reaches the branch)',

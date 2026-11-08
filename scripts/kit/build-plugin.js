@@ -72,6 +72,16 @@ function buildPlugin(kitDir = DEFAULT_KIT, outDir = DEFAULT_OUT, dispatchDir = D
   fs.copyFileSync(path.join(dispatchDir, 'merge-gate.js'), path.join(hooksOut, 'merge-gate.js'));
   fs.copyFileSync(path.join(dispatchDir, 'handoff.js'), path.join(hooksOut, 'handoff.js'));
   writeJson(path.join(hooksOut, 'hooks.json'), HOOKS);
+
+  // bw-nxjr: the phase reporter the Stealth contract calls (a Stealth repo has no .claude/kit). It requires
+  // ../hooks/lib/bd-common relative to itself, so plugin/scripts/ + plugin/hooks/lib/ mirror the kit layout.
+  const phaseSrc = path.join(kitDir, 'scripts', 'bw-phase.js');
+  if (fs.existsSync(phaseSrc)) {
+    fs.mkdirSync(path.join(outDir, 'scripts'), { recursive: true });
+    fs.copyFileSync(phaseSrc, path.join(outDir, 'scripts', 'bw-phase.js'));
+    fs.mkdirSync(path.join(hooksOut, 'lib'), { recursive: true });
+    fs.copyFileSync(path.join(kitDir, 'hooks', 'lib', 'bd-common.js'), path.join(hooksOut, 'lib', 'bd-common.js'));
+  }
 }
 
 function main(argv) {
