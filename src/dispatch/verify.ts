@@ -301,12 +301,37 @@ export function verifiedTreeOf(raw: unknown): string | undefined {
 
 const OUTCOMES = ['done', 'blocked', 'needs-input'];
 
-/** Same rule as scripts/dispatch/handoff.js `criteriaOf`: non-blank lines, list markers stripped. */
+/**
+ * Same rule as kit/hooks/lib/handoff.js `criteriaOf` (what scripts/dispatch/handoff.js uses): non-blank lines, list
+ * markers stripped, and a line of inline numbering ("1. a 2. b 3. c") split into its criteria (bw-xmqt). Inline
+ * numbering must start at 1 and run in sequence, so "keep version 1.2 working" stays one.
+ */
 export function criteriaOf(text: string | undefined): string[] {
   return (text ?? '')
     .split(/\r?\n/)
+    .flatMap(splitInline)
     .map((l) => l.replace(/^\s*(?:[-*]|\d+[.)])\s+/, '').trim())
     .filter((l) => l.length > 0);
+}
+
+/** One line -> its inline-numbered parts (the line itself when it is not inline numbering). */
+function splitInline(line: string): string[] {
+  const markers: number[] = [];
+  const re = /(?:^|\s)(\d+)[.)](?=\s)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(line)) !== null) {
+    if (Number(m[1]) !== markers.length + 1) {
+      continue;
+    }
+    if (markers.length === 0 && line.slice(0, m.index + m[0].length - m[1].length - 1).trim() !== '') {
+      break;
+    }
+    markers.push(m.index);
+  }
+  if (markers.length < 2) {
+    return [line];
+  }
+  return markers.map((start, i) => line.slice(start, markers[i + 1] ?? line.length));
 }
 
 /** Numbers of the [review] criteria: text after the number or list marker starts with [review]. Same rule as handoff.js reviewCriteriaOf. */

@@ -39,6 +39,9 @@ test('criteriaOf splits non-blank lines and strips list markers', () => {
   assert.deepStrictEqual(criteriaOf('- a\n\n* b\n'), ['a', 'b']);
   assert.deepStrictEqual(criteriaOf('one paragraph; two clauses'), ['one paragraph; two clauses']);
   assert.deepStrictEqual(criteriaOf(''), []);
+  // bw-xmqt: inline numbering is several criteria; a version number or a plain paragraph is one.
+  assert.deepStrictEqual(criteriaOf('1. a 2. b 3. c'), ['a', 'b', 'c']);
+  assert.deepStrictEqual(criteriaOf('keep version 1.2 working'), ['keep version 1.2 working']);
   assert.deepStrictEqual(criteriaOf(undefined), []);
 });
 

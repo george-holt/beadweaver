@@ -970,7 +970,8 @@ text names a command in backticks** (contract 4, bw-phxb.9): the exit code lives
 not in free prose. A criterion whose text, after its number or list marker, starts with `[review]` is judged by a human at Merge
 (contract 5, bw-svkc): the **bead's author** declares it, never the session. Its entry carries `"review": "..."` (what to judge and where
 the evidence is on the branch), `done` is accepted with it, and `review` on any other criterion is rejected. Criteria are the
-non-blank lines of the bead's acceptance criteria (list markers stripped; a one-paragraph field is
+non-blank lines of the bead's acceptance criteria (list markers stripped; inline numbering `1. a 2. b 3. c`, run in
+sequence from 1, is split into separate criteria, bw-xmqt; a plain one-paragraph field is
 one criterion) and `criterion` is the 1-based line number; every criterion needs exactly one entry,
 and `outcome: done` requires all `met: true` (a `[review]` entry is `met: true` with `review`: the scripted part is met, the judgement is the human's). A bead with no acceptance criteria cannot be handed off.
 

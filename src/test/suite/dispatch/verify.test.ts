@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { checkBead, verifyBead, VerifyBackend, VerifyWorkspace, VerifyResult, ChangedFile, CheckResult, checkSummary, blockedInputText, decisionOf } from '../../../dispatch/verify';
+import { checkBead, verifyBead, VerifyBackend, VerifyWorkspace, VerifyResult, ChangedFile, CheckResult, checkSummary, blockedInputText, decisionOf, criteriaOf } from '../../../dispatch/verify';
 import { Issue } from '../../../backend/types';
 import { BeadEvent } from '../../../dispatch/events';
 import { retryFailedVerify } from '../../../dispatch/retry';
@@ -611,6 +611,14 @@ suite('verifyBead', () => {
     assert.deepStrictEqual(ran, ['npm run compile', 'npm test']);
     assert.match(check(r, 'rerun').detail, /^dependencies repaired \(ran npm ci\)/);
     assert.match(check(r, 'rerun').detail, /9 passing/);
+  });
+});
+
+suite('criteriaOf (bw-xmqt): inline numbering is several criteria', () => {
+  test('splits "1. a 2. b 3. c" into three; a version number or plain paragraph stays one', () => {
+    assert.deepStrictEqual(criteriaOf('1. a 2. b 3. c'), ['a', 'b', 'c']);
+    assert.deepStrictEqual(criteriaOf('keep version 1.2 working'), ['keep version 1.2 working']);
+    assert.deepStrictEqual(criteriaOf('a single unnumbered paragraph'), ['a single unnumbered paragraph']);
   });
 });
 

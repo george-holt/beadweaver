@@ -16,6 +16,9 @@ const AC = 'AC1: tests pass\n2. [review] Looks right in the screenshot\n[review]
 test('criteriaOf splits like src/dispatch/verify.ts criteriaOf: markers stripped, blanks dropped', () => {
   assert.deepEqual(criteriaOf('- a\n\n 2) b\r\n* c\n3. d'), ['a', 'b', 'c', 'd']);
   assert.deepEqual(criteriaOf(undefined), []);
+  // bw-xmqt: inline numbering is several criteria; a version number or a plain paragraph is one.
+  assert.deepEqual(criteriaOf('1. a 2. b 3. c'), ['a', 'b', 'c']);
+  assert.deepEqual(criteriaOf('keep version 1.2 working'), ['keep version 1.2 working']);
 });
 
 test('verdictOf: never varied needs n>=3 of one kind, mixed is varied, else too few', () => {

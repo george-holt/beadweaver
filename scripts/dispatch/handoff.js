@@ -12,7 +12,8 @@
  * (required when outcome is blocked or needs-input, refused when done -- see CONTRACT 6 below;
  * question is an optional legacy field). `criterion` is the 1-based number of the acceptance criterion;
  * criteria are the non-blank lines of the bead's acceptance_criteria with list markers stripped
- * (a one-paragraph criteria field is one criterion). Every criterion needs exactly one entry.
+ * (inline numbering "1. a 2. b 3. c" on one line is separate criteria, bw-xmqt; a plain one-paragraph
+ * criteria field is one criterion). Every criterion needs exactly one entry.
  * outcome done is also refused unless, in the current directory (run it from the worktree), the
  * worktree is clean and the branch has commits beyond main.
  * Nothing is written to the bead unless the whole handoff validates.

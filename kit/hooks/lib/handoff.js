@@ -17,12 +17,34 @@ const OUTCOMES = ['done', 'blocked', 'needs-input'];
 const HANDOFF_AT = 'handoff_at';
 const KEYS = ['outcome', 'summary', 'question', 'tests_touched', 'handoff', 'ac_evidence', 'decision'];
 
+/**
+ * The criteria of an acceptance text: one per non-blank line, list marker stripped. A line that is itself inline
+ * numbering ("1. a 2. b 3. c", bw-xmqt) is several: it must start with "1." or "1)" and carry at least one more marker,
+ * each marker whitespace-delimited and numbered in sequence (1, 2, 3 ...); only the markers in that unbroken run split,
+ * so "keep version 1.2 working" or "see 3) above" stays one. Copies of this rule: src/dispatch/verify.ts and
+ * scripts/metrics/review-history.js (kit/hooks/lib/manual-criteria.js uses this one); keep them in step.
+ */
 function criteriaOf(text) {
   if (typeof text !== 'string') return [];
   return text
     .split(/\r?\n/)
+    .flatMap(splitInline)
     .map((l) => l.replace(/^\s*(?:[-*]|\d+[.)])\s+/, '').trim())
     .filter((l) => l.length > 0);
+}
+
+/** One line -> its inline-numbered parts (the line itself when it is not inline numbering). */
+function splitInline(line) {
+  const markers = [];
+  const re = /(?:^|\s)(\d+)[.)](?=\s)/g;
+  let m;
+  while ((m = re.exec(line)) !== null) {
+    if (Number(m[1]) !== markers.length + 1) continue;
+    if (markers.length === 0 && line.slice(0, m.index + m[0].length - m[1].length - 1).trim() !== '') break;
+    markers.push(m.index);
+  }
+  if (markers.length < 2) return [line];
+  return markers.map((start, i) => line.slice(start, markers[i + 1] ?? line.length));
 }
 
 const REVIEW_MARKER = /^\[review\]/i;

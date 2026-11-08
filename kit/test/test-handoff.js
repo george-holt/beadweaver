@@ -174,6 +174,17 @@ if (require('fs').existsSync(SCRIPT)) {
   });
 }
 
+test('criteriaOf (bw-xmqt): inline numbering splits, version numbers and plain paragraphs do not', () => {
+  const { criteriaOf } = require(path.join(__dirname, '..', 'hooks', 'lib', 'handoff'));
+  assert.deepStrictEqual(criteriaOf('1. a 2. b 3. c'), ['a', 'b', 'c']);
+  assert.deepStrictEqual(criteriaOf('1) a 2) b'), ['a', 'b']);
+  assert.deepStrictEqual(criteriaOf('keep version 1.2 working'), ['keep version 1.2 working']);
+  assert.deepStrictEqual(criteriaOf('see 3) above, then 4) below'), ['see 3) above, then 4) below']);
+  assert.deepStrictEqual(criteriaOf('1. a 3. c'), ['a 3. c']);
+  assert.deepStrictEqual(criteriaOf('a single unnumbered paragraph; two clauses'), ['a single unnumbered paragraph; two clauses']);
+  assert.deepStrictEqual(criteriaOf('1. a\n2. b 3. c'), ['a', 'b 3. c']);
+});
+
 if (failed) {
   console.log(`\n${failed} failed`);
   process.exit(1);

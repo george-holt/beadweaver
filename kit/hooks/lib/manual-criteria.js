@@ -16,14 +16,8 @@
 
 const TAG = /^\[(review|after-merge)\]/i;
 
-/** The criteria of an acceptance text: one per non-blank line, list marker stripped (as lib/handoff.js criteriaOf). */
-function criteriaOf(text) {
-  if (typeof text !== 'string') return [];
-  return text
-    .split(/\r?\n/)
-    .map((l) => l.replace(/^\s*(?:[-*]|\d+[.)])\s+/, '').trim())
-    .filter((l) => l.length > 0);
-}
+// The criteria of an acceptance text: lib/handoff.js criteriaOf, shared so the two cannot disagree (bw-xmqt).
+const { criteriaOf } = require('./handoff.js');
 
 /** [name shown to the agent, regex]. Matched against an untagged criterion.
  * @type {Array<[string, RegExp]>} */

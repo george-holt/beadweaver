@@ -31,13 +31,8 @@ const path = require('node:path');
 
 const MIN_JUDGMENTS = 3;
 
-/** Same as src/dispatch/verify.ts criteriaOf. */
-function criteriaOf(text) {
-  return (text || '')
-    .split(/\r?\n/)
-    .map((l) => l.replace(/^\s*(?:[-*]|\d+[.)])\s+/, '').trim())
-    .filter((l) => l.length > 0);
-}
+/** Same as src/dispatch/verify.ts criteriaOf: the kit's shared rule (bw-xmqt). */
+const { criteriaOf } = require('../../kit/hooks/lib/handoff.js');
 
 const verdictOf = (approvals, rejections) => {
   if (approvals > 0 && rejections > 0) return 'varied';

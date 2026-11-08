@@ -191,7 +191,8 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
    tests changed, skipped or removed; `[]` if none) and `ac_evidence`
    (`[{"criterion": N, "met": true, "evidence": "..."}]`); no `decision` (the script refuses one on
    `done`). `criterion` is the 1-based number of the acceptance criterion (non-blank lines
-   of the criteria field; a one-paragraph field is criterion 1) and **every** criterion needs one
+   of the criteria field; inline numbering "1. a 2. b 3. c" on one line counts as separate criteria,
+   a plain one-paragraph field is criterion 1) and **every** criterion needs one
    entry: the test, or the command and its exit code (say `exit 0`, or the number). `done` requires every entry `met: true`;
    a criterion you cannot meet is a question for the human at your prompt, not a handoff. "Cannot verify" without
    having run something is not accepted. When a criterion's text names a command in backticks,
