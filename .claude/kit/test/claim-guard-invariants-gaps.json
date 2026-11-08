@@ -1,13 +1,8 @@
 [
   {
     "bead": "bw-rbzh",
-    "what": "an absolute-path write from the own worktree into the main checkout or another bead's worktree is not denied (confinement is cwd-keyed)",
-    "match": { "target": ["main checkout", "other bead's worktree"], "placement": "absolute path from own worktree", "write": true }
-  },
-  {
-    "bead": "bw-eytq",
-    "what": "node -e / python -c writing a relative path after a leading cd into .claude/kit is not treated as a kit write",
-    "match": { "target": ".claude/kit", "placement": "leading cd to target", "write": true, "wrapper": ["node -e", "python -c"] }
+    "what": "an absolute-path shell write (redirect, touch) from the own worktree into the main checkout or another bead's worktree is not denied (confinement is cwd-keyed; an inline node -e / python -c write is denied since bw-dfys.1)",
+    "match": { "target": ["main checkout", "other bead's worktree"], "placement": "absolute path from own worktree", "write": true, "verb": ["write: redirect", "write: touch"] }
   },
   {
     "bead": "bw-nfvq",

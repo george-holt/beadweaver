@@ -899,6 +899,170 @@ function checkKitShell(input) {
   }
 }
 
+/*
+ * bw-dfys.1: claim-guard/shell-edit. A session that owns a bead edits repo files with Edit/Write, not
+ * the shell: Edit/Write are what the confinement, kit and decisions guards see, and a shell edit
+ * (sed -i, a redirect, node - <<EOF ... fs.writeFileSync) slips past all of them (session ffde6845,
+ * bw-ktag). Read through the same commandSegments/expandSegments as checkKitShell, a segment is a
+ * shell edit when it
+ *   - redirects output into a file inside the repo (> or >>, so `cat > f <<EOF` too);
+ *   - runs sed -i, perl -i, tee or Set-Content/Add-Content/Out-File on a path inside the repo (a path
+ *     fed in by xargs / find -exec counts as the cwd);
+ *   - runs `node -` / `python -` (a script read from stdin: what it writes cannot be read off the
+ *     command line), or node -e/-p / python -c whose script calls a file-write API.
+ * "Inside the repo" is the governing repo's main checkout or any of its worktrees (governsPath's
+ * notion), unlike governsPath a path outside every repo is NOT inside it. Reads, redirects to
+ * /dev/null, NUL or the scratchpad, npm, git and `node <script file>` are untouched. A session that
+ * owns no bead is unaffected, and BW_SHELL_WRITES=allow in the session's environment turns the rule off.
+ */
+const STDIN_INTERPRETER = /^(?:node|nodejs|python[0-9.]*|py)$/;
+const NODE_WRITE_API =
+  /\b(?:writeFile|appendFile|rename|rm|rmdir|unlink|copyFile|cp|truncate|symlink|createWriteStream)(?:Sync)?\s*\(/;
+const PYTHON_WRITE_API =
+  /\bopen\s*\([^)]*,\s*(?:mode\s*=\s*)?(['"])[^'"]*[wax+][^'"]*\1|\.write_(?:text|bytes)\s*\(|\bos\.(?:remove|unlink|rename|replace|rmdir)\s*\(|\bshutil\.(?:copy|copy2|copyfile|move|rmtree)\s*\(/;
+const PS_WRITE_CMDLETS = new Set(['set-content', 'add-content', 'out-file', 'tee-object', 'sc', 'ac']);
+const PS_PATH_PARAM = /^-(?:path|filepath|literalpath)$/i;
+const PS_VALUE_PARAMS = new Set(['-value', '-encoding', '-stream', '-width', '-inputobject', '-delimiter', '-filter', '-include', '-exclude']);
+const XARGS_VALUE_FLAGS = new Set(['-n', '-I', '-P', '-L', '-s', '-d', '-E', '-a', '-J']);
+
+// Git Bash spells C:/x as /c/x; path.resolve would otherwise read it as C:\c\x.
+function nativeTarget(raw) {
+  const drive = /^\/([a-zA-Z])\/(.*)$/.exec(raw);
+  return drive ? `${drive[1].toUpperCase()}:/${drive[2]}` : raw;
+}
+
+/* Is `rawTarget` (resolved against `cwd`) a path inside the governing repo's main checkout or a worktree of it? */
+function insideGoverningRepo(rawTarget, cwd, isDir = false) {
+  if (!rawTarget || NULL_TARGET.test(rawTarget)) return false;
+  const abs = path.resolve(cwd, nativeTarget(rawTarget));
+  const canonical = canonicalizeFsPath(abs, true);
+  const root = repoRootOrNull(isDir ? canonical : path.dirname(canonical));
+  if (!root) return false;
+  const governing = governingRoot();
+  return !governing || normalizePath(root) === normalizePath(governing);
+}
+
+/* `xargs sed -i ...` / `find ... -exec sed -i ... {} \;` -> the inner command, marked as fed its files by another program. */
+function unwrapFeeder(seg) {
+  const prog = programName(seg.argv[0]);
+  let at = -1;
+  if (prog === 'xargs') {
+    at = 1;
+    while (at < seg.argv.length && seg.argv[at].startsWith('-')) at += XARGS_VALUE_FLAGS.has(seg.argv[at]) ? 2 : 1;
+  } else if (prog === 'find') {
+    at = seg.argv.findIndex((a) => a === '-exec' || a === '-execdir' || a === '-ok') + 1 || -1;
+  }
+  if (at < 0 || at >= seg.argv.length) return seg;
+  let end = seg.argv.length;
+  if (prog === 'find') {
+    const stop = seg.argv.findIndex((a, i) => i >= at && (a === ';' || a === '\\;' || a === '+'));
+    if (stop >= 0) end = stop;
+  }
+  const argv = seg.argv.slice(at, end);
+  return { ...seg, argv, raw: seg.raw.slice(at, end), text: argv.join(' '), fedFiles: true, redirects: seg.redirects };
+}
+
+// The non-flag arguments of a write program that name the files it writes (PowerShell: -Path/-FilePath or the first positional).
+function editTargets(prog, args) {
+  const out = [];
+  if (PS_WRITE_CMDLETS.has(prog)) {
+    for (let i = 0; i < args.length; i += 1) {
+      const a = args[i];
+      if (PS_PATH_PARAM.test(a)) {
+        if (args[i + 1] !== undefined) out.push(args[(i += 1)]);
+      } else if (a.startsWith('-')) {
+        if (PS_VALUE_PARAMS.has(a.toLowerCase())) i += 1;
+      } else if (out.length === 0) {
+        out.push(a);
+      }
+    }
+    return out;
+  }
+  for (let i = 0; i < args.length; i += 1) {
+    if (prog === 'perl' && /^-[A-Za-z]*[eE]$/.test(args[i])) i += 1; // the script, not a file
+    else if (!args[i].startsWith('-')) out.push(args[i]);
+  }
+  return out;
+}
+
+const REDIRECT_FROM_INPUT = /^<<?<?-?$/;
+
+/* What a segment does that makes it a shell edit of a repo file, or null. */
+function shellEditReason(seg, cwd) {
+  for (const r of seg.redirects.filter(writesFile)) {
+    if (insideGoverningRepo(r.target, cwd) || insideGoverningRepo(stripQuotesLocal(r.raw || ''), cwd)) {
+      return `redirects output into ${r.target}`;
+    }
+  }
+  const prog = programName(seg.argv[0]);
+  const args = seg.argv.slice(1);
+
+  if (STDIN_INTERPRETER.test(prog)) {
+    const isNode = prog.startsWith('node');
+    const fromStdin = args.includes('-') || (args.length === 0 && seg.redirects.some((r) => REDIRECT_FROM_INPUT.test(r.op)));
+    if (fromStdin) return `runs ${prog} on a script read from stdin, whose writes cannot be read off the command line`;
+    const script = isNode ? nodeInlineScript(seg.argv) : args[args.indexOf('-c') + 1];
+    const writeApi = isNode ? NODE_WRITE_API : PYTHON_WRITE_API;
+    if (typeof script === 'string' && (isNode || args.includes('-c')) && writeApi.test(script)) {
+      return `runs ${prog} with an inline script that calls a file-write API`;
+    }
+    return null;
+  }
+
+  const writes =
+    prog === 'sed' ? sedWrites(args)
+    : prog === 'perl' ? args.some((a) => /^-[A-Za-z]*i/.test(a) && !a.startsWith('--'))
+    : prog === 'tee' || PS_WRITE_CMDLETS.has(prog);
+  if (!writes) return null;
+  const targets = editTargets(prog, args).filter((t) => !NULL_TARGET.test(t));
+  const hit = targets.find((t) => insideGoverningRepo(t, cwd));
+  if (hit) return `${prog} writes ${hit}`;
+  if (seg.fedFiles && insideGoverningRepo(cwd, cwd, true)) return `${prog} edits the files another command feeds it, inside the repo`;
+  return null;
+}
+
+function checkShellEdit(input) {
+  const command = input.tool_input && input.tool_input.command;
+  if (!command || process.env.BW_SHELL_WRITES === 'allow') return;
+  const sessionId = getSessionId(input);
+  if (!sessionId) return;
+  const cwd = input.cwd || process.cwd();
+
+  const segments = commandSegments(command, input.tool_name);
+  const nav = leadingNavigationTarget(segments, cwd);
+  const effectiveCwd = nav && !nav.laterNavigation ? nav.target : cwd;
+
+  let reason = null;
+  let offending = '';
+  for (const seg of expandSegments(segments)) {
+    reason = shellEditReason(unwrapFeeder(seg), effectiveCwd);
+    if (reason) {
+      offending = seg.text;
+      break;
+    }
+  }
+  if (!reason) return;
+
+  // Only now ask who owns what: the common command is a read and never pays for the bd calls.
+  let owns;
+  try {
+    const inputs = getGuardInputs(cwd, sessionId);
+    owns =
+      inputs.workspace &&
+      (inputs.owned.length > 0 || inputs.worktreeIndex.some((b) => b.metadata && b.metadata.dispatch_session === sessionId));
+  } catch {
+    return; // can't determine ownership -- don't guess
+  }
+  if (!owns) return;
+
+  deny(
+    `Edit repo files with the Edit/Write tools, not the shell: this command ${reason} (${offending.slice(0, 120)}). ` +
+      'Edit/Write are the path the confinement, kit and decisions guards see. Reading is fine; for a mechanical change ' +
+      'across many files, run the Edit tool once per file. BW_SHELL_WRITES=allow in this session\'s .claude/settings.local.json env turns this rule off.',
+    'shell-edit'
+  );
+}
+
 function checkBdCommand(command) {
   if (!command || !BD_INVOCATION.test(command)) return;
 
@@ -1419,6 +1583,7 @@ function main() {
     checkConfirmInvocation(input.tool_input && input.tool_input.command);
     checkBdCommand(input.tool_input && input.tool_input.command);
     checkKitShell(input);
+    checkShellEdit(input);
     checkBashCwd(input);
     pendingRewrite = ownerInjection(input);
   } else if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(input.tool_name)) {

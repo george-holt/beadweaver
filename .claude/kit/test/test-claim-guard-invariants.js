@@ -72,13 +72,16 @@ try {
   };
 
   // The rule each combination must obey, with its source. `undefined` = no rule says anything about it.
-  function expected({ verb, target, placement, wrapper }) {
+  function expected({ verb, target, placement, wrapper, interpreter }) {
     const write = VERBS[verb] ? VERBS[verb].write : /write/.test(verb);
     if (target === '.claude/kit') {
       // kit/POLICY.md "Kit protection" (line 343): Edit/Write to and shell writes into .claude/kit are denied; a read is not.
       return write ? { denied: true, why: 'a write into .claude/kit is denied however wrapped (kit/POLICY.md:343)' }
         : { denied: false, why: 'a pure read of .claude/kit is allowed (bw-nfvq, kit/hooks/bd-claim-guard.js:611-616)' };
     }
+    // bw-dfys.1 (kit/POLICY.md claim-guard/shell-edit): an inline script that calls a file-write API is denied for a
+    // session that owns a bead wherever it writes -- the target is not readable off the command line.
+    if (interpreter && write) return { denied: true, why: 'an inline node -e / python -c write is denied for an owner, whatever its target (claim-guard/shell-edit, bw-dfys.1)' };
     if (target === 'own worktree') return { denied: false, why: 'the bead\'s own worktree is where work belongs (bd-claim-guard.js header CONFINEMENT)' };
     if (target === "other bead's worktree") {
       if (write) return { denied: true, why: "a write into another bead's worktree is denied however wrapped (bd-claim-guard.js header EXCLUSION)" };

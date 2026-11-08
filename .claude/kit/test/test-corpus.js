@@ -210,6 +210,10 @@ function buildSandbox() {
   runBd(['create', '--id', 'bw-cuts', '--title', 'Already closed fixture', '--type', 'task'], { cwd: root });
   runBd(['close', 'bw-cuts', '--reason', 'fixture setup'], { cwd: root });
   runBd(['create', '--id', 'bw-curt', '--title', 'Never claimed fixture', '--type', 'decision'], { cwd: root });
+  // Owned by the session "corpus-owner" (entries opt in through env.CLAUDE_CODE_SESSION_ID): a task with
+  // no workspace recorded, so confinement leaves it alone and only the rule under test can deny.
+  runBd(['create', '--id', 'bw-ownd', '--title', 'Owned by corpus-owner', '--type', 'task'], { cwd: root });
+  runBd(['update', 'bw-ownd', '--set-metadata', 'claude_session_id=corpus-owner'], { cwd: root });
 
   const stateDir = path.join(root, '.state');
   fs.mkdirSync(stateDir, { recursive: true });
@@ -264,6 +268,9 @@ function runEntry(entry, ctx) {
   const input = substitute(entry.input, ctx);
   const jsonCwd = entry.cwd !== undefined ? substitute(entry.cwd, ctx) : ctx.sandbox;
   const extraEnv = substitute(entry.env || {}, ctx);
+  // An entry may name its own session (env.CLAUDE_CODE_SESSION_ID): "corpus-owner" owns the sandbox's
+  // bw-ownd, which is what the claim guard's shell-edit rule (bw-dfys.1) keys off. Without one, the
+  // run's own session id and escape hatch must not leak into the guard.
   const env = {
     ...process.env,
     HOME: ctx.home,
@@ -271,9 +278,10 @@ function runEntry(entry, ctx) {
     BD_STORE_GUARD_STATE: ctx.storeState,
     BD_REPO_GUARD_STATE: ctx.repoState,
     BD_EPIC_CLOSE_STATE: ctx.epicState,
-    ...extraEnv,
   };
   delete env.CLAUDE_CODE_SESSION_ID;
+  delete env.BW_SHELL_WRITES;
+  Object.assign(env, extraEnv);
 
   const scriptPath = guardScriptPath(entry.guard, ctx);
   if (entry.guard === 'merge-gate') {
