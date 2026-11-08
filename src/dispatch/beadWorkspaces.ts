@@ -120,7 +120,14 @@ export function gitBeadWorkspaces(
         : { ref: base };
     }
     const localTip = (await runner(repoRoot, ['rev-parse', '--verify', '--quiet', `refs/heads/${base}^{commit}`])).stdout;
-    return tip === localTip ? { ref: base } : { ref: tip, note: `cut from ${landedRefName(base)} (${tip.slice(0, 8)}); local ${base} differs` };
+    if (tip === localTip) {
+      return { ref: base };
+    }
+    // bw-fegj: local base strictly ahead of a lagging ref (merges made outside the queue) -- the ref is the stale one.
+    if (localTip !== '' && (await runner(repoRoot, ['merge-base', '--is-ancestor', tip, localTip])).code === 0) {
+      return { ref: base };
+    }
+    return { ref: tip, note: `cut from ${landedRefName(base)} (${tip.slice(0, 8)}); local ${base} differs` };
   };
 
   return {

@@ -225,6 +225,19 @@ suite('gitBeadWorkspaces (bw-rdcs.2)', () => {
     assert.ok(fs.existsSync(path.join(w.path, 'new2.txt')), 'the commits local main was missing are in the worktree');
   });
 
+  test('start point: a new branch is cut from local main when it descends from a stale ref (bw-fegj AC1)', async () => {
+    const { main } = repo();
+    const stale = git(main, 'rev-parse', 'HEAD');
+    git(main, 'push', '-q', 'origin', 'main');
+    git(main, 'update-ref', landedRefName('main'), stale);
+    fs.writeFileSync(path.join(main, 'newer.txt'), 'x');
+    git(main, 'add', '.');
+    git(main, 'commit', '-qm', 'merged outside the queue');
+    const w = await gitBeadWorkspaces(main, undefined, undefined, noNetwork).ensure('bw-a');
+    assert.strictEqual(git(w.path, 'rev-parse', 'HEAD'), git(main, 'rev-parse', 'main'));
+    assert.ok(fs.existsSync(path.join(w.path, 'newer.txt')), 'the commit past the stale ref is in the worktree');
+  });
+
   test('start point: ref absent cuts from local main with a note, no fetch (bw-mjzh.4 AC1)', async () => {
     const { main } = repo();
     const w = await gitBeadWorkspaces(main, undefined, undefined, noNetwork).ensure('bw-a');

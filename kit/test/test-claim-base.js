@@ -73,6 +73,17 @@ function main() {
       o.cleanup();
     });
 
+    record('bw-fegj AC1: resolveStartPoint cuts from local master when it descends from a stale ref', () => {
+      const stale = git(['-C', sandbox, 'rev-parse', 'HEAD']).trim();
+      git(['-C', sandbox, 'update-ref', 'refs/beadweaver/master', stale]);
+      fs.writeFileSync(path.join(sandbox, 'newer.txt'), 'x');
+      git(['-C', sandbox, 'add', '.']);
+      git(['-C', sandbox, 'commit', '-q', '-m', 'merged outside the queue']);
+      const start = resolveStartPoint(sandbox);
+      assert.strictEqual(start.ref, 'master');
+      git(['-C', sandbox, 'update-ref', '-d', 'refs/beadweaver/master']);
+    });
+
     record('AC2: resolveStartPoint cuts from local master with a note when the ref is absent and there is an origin; no fetch', () => {
       const o = withOrigin(sandbox);
       const start = resolveStartPoint(sandbox);

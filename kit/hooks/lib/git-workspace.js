@@ -225,6 +225,15 @@ function resolveStartPoint(repoRoot) {
     localTip = null; // the base is the current branch name, not a branch (an empty repo): the ref still stands
   }
   if (tip === localTip) return local;
+  if (localTip !== null) {
+    // bw-fegj: local base strictly ahead of a lagging ref (merges made outside the queue) -- the ref is the stale one.
+    try {
+      git(['-C', repoRoot, 'merge-base', '--is-ancestor', tip, localTip]);
+      return local;
+    } catch {
+      // not a descendant: diverged, keep the ref
+    }
+  }
   return { ref: tip, note: `cut from ${landed} (${tip.slice(0, 8)}); local ${base} differs` };
 }
 

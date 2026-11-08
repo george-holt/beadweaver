@@ -182,6 +182,9 @@ bw-bzhd retired it. Commits that belong to no bead take a bead and the queue lik
   `ensure()` ([beadWorkspaces.ts:93](../../src/dispatch/beadWorkspaces.ts#L93)) cut a new branch from
   `refs/beadweaver/main`. No fetch. The ref is at most one catch-up interval behind origin, which is the same
   bound today's design has in practice (a fetch at cut time, then the branch drifts anyway).
+  **Exception (bw-fegj):** when local `main` is a strict descendant of the ref (merges made outside the queue
+  while the catch-up had not yet run), the ref is the stale one and the branch is cut from local `main`. A
+  diverged local `main` still loses to the ref.
 - Verify and the queue's re-check rebase onto the ref, not onto a fetch
   ([verifyWorkspace.ts:609](../../src/dispatch/verifyWorkspace.ts#L609)).
 - `autoRevert` bases on the ref the same way. (`bd-merge.js`, the former no-bead-commits fallback, is retired.)
