@@ -3,7 +3,7 @@ import { Issue } from '../backend/types';
 import { canRevert, HumanRevertResult, revertReasonPrefill } from '../dispatch/autoRevert';
 import { VISIBLE_GROUP_LABEL } from '../dispatch/model/dispatch';
 import { DispatchStore } from '../dispatch/store';
-import { ActiveBeadsGroupNode, BeadNode, CLOSED_ROW_KIND, DependencyGroupNode, dependencyNodes, DEFAULT_ISSUE_FILTER, doneNode, EpicBand, EpicNode, epicBands, epicBeadNodes, ISSUE_STATUS_LABEL, ISSUE_STATUSES, ISSUE_TYPES, IssueFilter, issueFilterDescription, isIssueFilterActive, LandedNode, noEpicBeadNodes, parseIssueFilter, PendingView, workingNode } from './dispatchTreeModel';
+import { activeBeadRowId, ActiveBeadsGroupNode, BeadNode, CLOSED_ROW_KIND, DependencyGroupNode, dependencyNodes, DEFAULT_ISSUE_FILTER, doneNode, EpicBand, EpicNode, epicBands, epicBeadNodes, ISSUE_STATUS_LABEL, ISSUE_STATUSES, ISSUE_TYPES, IssueFilter, issueFilterDescription, isIssueFilterActive, LandedNode, noEpicBeadNodes, parseIssueFilter, PendingView, workingNode } from './dispatchTreeModel';
 import { messageFor } from './backendMessages';
 import { PendingAsk } from '../dispatch/permissionBroker';
 import { activeBeadsNeedsYouRows, AskNode, CAPACITY_ASK_ROW_ID, GUARD_FRICTION_ROW_ID, NeedsYouChild } from './needsYouModel';
@@ -354,9 +354,10 @@ export class ActiveBeadsTreeProvider implements vscode.TreeDataProvider<ActiveBe
     // collapsible, to a lazily built "Waiting on (n)" / "Unblocks (n)" pair (`dependencyNodes`, from `getChildren`).
     const hasDeps = this.showDependencies() && ((node.waitingOnCount ?? 0) > 0 || (node.unblocksCount ?? 0) > 0);
     const item = new vscode.TreeItem(node.label, hasDeps ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None);
-    // A compound id (contextValue plus bead id, not the bare id) because an asking bead can have its ask row under
-    // Needs You while its own row is in Working, or beside it.
-    item.id = 'ask' in node ? node.treeId : `${node.contextValue}:${node.id}`;
+    // Never encode the row's state in its id (bw-xcza, docs/design/dispatch-views.md "Tree row ids"): VS Code resolves a
+    // context-menu handle by id, so a state change while the menu is open would make the verb's arg undefined. An ask
+    // has its own `treeId`; a bead's row is `bead:<id>`, and one under Waiting on / Unblocks `dep:<id>`.
+    item.id = 'ask' in node ? node.treeId : activeBeadRowId(node);
     item.description = node.description;
     item.tooltip = node.tooltip;
     item.contextValue = rowContextValue(this.store.model, node, askingIds(this.asks));

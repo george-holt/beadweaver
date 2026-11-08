@@ -1797,6 +1797,23 @@ so no reload. Off, nothing is formatted or written.
 **Why:** on 2026-11-07 verbs increasingly showed the picker instead of acting on the bead they were run on. Which
 surface sends an arg with no id is not knowable from the code; this records it instead of guessing at a fix.
 
+### Tree row ids must not encode state (bw-xcza) *(built)*
+
+An Active Beads bead row's `TreeItem.id` is `bead:<id>` (`dep:<id>` under a Waiting on / Unblocks header, an ask row's
+own `treeId`), built by `activeBeadRowId` (`dispatchTreeModel.ts`); it never contains the row's `contextValue`, which
+carries the state (`session.in-session`, `-terminal`, `yours-manual`...).
+
+**Why:** a tree context menu hands the verb a handle that VS Code resolves back to the row *by id* at invoke time.
+The old id was `contextValue:id`, so a state or terminal change while the menu was open re-ided the row, the handle
+resolved to `undefined`, and `Show Session` and every other row verb fell through to the bead picker
+(`arg=undefined exit=picker-shown`, observed 2026-11-07 with `beadweaver.log.verbs` on). The state is conveyed by
+`contextValue`, which VS Code re-reads each render, so the id has no need for it. The Epics tree already used the bare
+bead id (`dispatchTrees.ts` `getTreeItem`, `item.id = node.id`) and needed no change.
+
+**Backstop:** a verb that still arrives with no arg acts on the Active Beads row focused in the last 15 seconds
+(`RowFocus`, `rowFocus.ts`; `exit=focus-fallback` in the verb log) and otherwise shows the picker as before, so a
+Command Palette call is unchanged. An open bead only; a focused id that has since left the model is ignored.
+
 ### Cockpit pages keep your place through a refresh (bw-mysd.2) *(built)*
 
 - **Only a change is posted.** Each panel (Dispatch, Planner, Planning) and the sidebar strip pass what they would

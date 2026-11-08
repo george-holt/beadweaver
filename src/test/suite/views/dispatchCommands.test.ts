@@ -71,7 +71,7 @@ class FakeLauncher {
   }
 }
 
-async function harness(issues: Issue[], opts: { verbLog?: CommandDeps['verbLog']; load?: boolean } = {}) {
+async function harness(issues: Issue[], opts: { verbLog?: CommandDeps['verbLog']; load?: boolean; recentFocus?: CommandDeps['recentFocus'] } = {}) {
   const store = new DispatchStore(
     { get: async () => issues, onDidChange: () => ({ dispose: () => undefined }) },
     { liveSessions: () => [], onDidChange: () => undefined },
@@ -117,6 +117,7 @@ async function harness(issues: Issue[], opts: { verbLog?: CommandDeps['verbLog']
     reportSlingProgress: (id, phase) => progress.push([id, phase]),
     reportSlingDone: (id, ok, info) => done.push([id, ok, info]),
     verbLog: opts.verbLog,
+    recentFocus: opts.recentFocus,
   };
   const capture = captureCommands();
   let commands: vscode.Disposable[];
@@ -443,5 +444,53 @@ suite('registerDispatchCommands: opt-in verb logging (bw-estf)', () => {
     on = true;
     await h.run('beadweaver.copyBeadId')('bw-a');
     assert.strictEqual(lines.length, 1);
+  });
+});
+
+// bw-xcza AC3: a tree verb whose row handle went stale arrives with no arg; the row just focused answers for it.
+suite('registerDispatchCommands: focus fallback for an undefined arg (bw-xcza)', () => {
+  const sink = () => {
+    const lines: string[] = [];
+    return { lines, log: { enabled: () => true, write: (l: string) => void lines.push(l) } };
+  };
+
+  test('an undefined arg with a recently focused row acts on it, logs exit=focus-fallback and shows no picker', async () => {
+    const s = sink();
+    const h = await harness([bead('bw-a'), bead('bw-b')], { verbLog: s.log, recentFocus: () => 'bw-b' });
+    let picked = 0;
+    const restore = stub('showQuickPick', (async () => (picked++, undefined)) as any);
+    try {
+      await h.run('beadweaver.copyBeadId')(undefined);
+    } finally {
+      restore();
+    }
+    assert.strictEqual(picked, 0);
+    assert.ok(s.lines[0].includes('exit=focus-fallback') && s.lines[0].includes('resolved=bw-b'), s.lines[0]);
+  });
+
+  test('with no recent focus (a Command Palette call) the picker still shows, and the log says why', async () => {
+    const s = sink();
+    const h = await harness([bead('bw-a')], { verbLog: s.log, recentFocus: () => undefined });
+    const restore = stub('showQuickPick', (async () => undefined) as any);
+    try {
+      await h.run('beadweaver.copyBeadId')(undefined);
+    } finally {
+      restore();
+    }
+    assert.ok(s.lines[0].includes('exit=picker-shown') && s.lines[0].includes('no recent row focus'), s.lines[0]);
+  });
+
+  test('a focused id that is no longer an open bead is ignored, and a given arg is never overridden', async () => {
+    const s = sink();
+    const h = await harness([bead('bw-a')], { verbLog: s.log, recentFocus: () => 'bw-gone' });
+    const restore = stub('showQuickPick', (async () => undefined) as any);
+    try {
+      await h.run('beadweaver.copyBeadId')(undefined);
+      await h.run('beadweaver.copyBeadId')('bw-a');
+    } finally {
+      restore();
+    }
+    assert.ok(s.lines[0].includes('exit=picker-shown'), s.lines[0]);
+    assert.ok(s.lines.some((l) => l.includes('exit=given') && l.includes('resolved=bw-a')), s.lines.join('\n'));
   });
 });

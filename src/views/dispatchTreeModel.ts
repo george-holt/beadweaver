@@ -84,7 +84,17 @@ export interface BeadNode extends Partial<Icon> {
   unblocksCount?: number;
   /** A Queue node's why-bar (bw-1wr.15): the model's own value, the same the panel's Bead column carries. */
   whyBar?: WhyBar;
+  /** Set on a row built under a "Waiting on" / "Unblocks" header (`dependencyNodes`), so its tree id differs from the same bead's own row. */
+  inDependencyGroup?: true;
 }
+
+/**
+ * The Active Beads tree's id for a bead row (bw-xcza): the bead id plus where the row sits, never its state. A tree
+ * item's id is how VS Code resolves a context-menu handle back to the element when the menu's command runs; a state
+ * (or terminal) change while the menu is open used to re-id the row, so the handle went stale and the verb got
+ * `undefined`. The row's own state is its `contextValue`, which VS Code reads freshly each time.
+ */
+export const activeBeadRowId = (node: Pick<BeadNode, 'id' | 'inDependencyGroup'>): string => `${node.inDependencyGroup ? 'dep' : 'bead'}:${node.id}`;
 
 /** A session id short enough to fit a tree row's description, without hover (bw-vsnu). */
 const shortSession = (id: string | undefined): string => (id ?? '').slice(0, 8);
@@ -623,7 +633,7 @@ export function dependencyNodes(model: DispatchModel, beadId: string): Dependenc
           group: kind,
           label: `${DEPENDENCY_GROUP_LABEL[kind]} (${ids.length})`,
           icon: DEPENDENCY_GROUP_ICON[kind],
-          children: ids.map((id) => byId.get(id)).filter((i): i is DispatchItem => i !== undefined).map((i) => issueBeadNode(i)),
+          children: ids.map((id) => byId.get(id)).filter((i): i is DispatchItem => i !== undefined).map((i) => ({ ...issueBeadNode(i), inDependencyGroup: true as const })),
         };
   return [group('waitingOn', item.unmet), group('unblocks', [...item.opens, ...item.advances])].filter((g): g is DependencyGroupNode => g !== undefined);
 }

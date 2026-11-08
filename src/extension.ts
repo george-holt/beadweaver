@@ -141,6 +141,7 @@ import { actOnBead, BEAD_VERBS_COMMAND, commandTitles, pickAnyBead } from './vie
 import { BeadTerminalLinkProvider } from './views/terminalBeadLinks';
 import { answerAskCommand, ASK_GONE, openBeadCommand } from './views/formCommands';
 import { idOf, registerDispatchCommands, reportSlingEpic, vscodeActionsUi } from './views/dispatchCommands';
+import { RowFocus } from './views/rowFocus';
 import { vscodeVerbLog } from './views/verbLog';
 import { SlingPreviewPanel } from './views/slingPreview';
 import { IssueActions, IssueActionsBackend } from './views/issueActions';
@@ -1980,6 +1981,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   };
   // A group header (Working, Needs You, Done: bw-hbeg) has an `id` too, but selecting it is not selecting a bead:
   // excluded the same way a `{ message }` row already is.
+  const rowFocus = new RowFocus();
   const selectedId = (node: { id?: string; kind?: string } | { message: string } | undefined): string | undefined =>
     node && 'id' in node && node.kind !== 'activeBeadsGroup' && node.kind !== 'needsYouGroup' && node.kind !== 'landed' ? node.id : undefined;
   const reveal = async (id: string): Promise<boolean> => {
@@ -2135,7 +2137,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     epicsProvider,
     viewsView,
     epicsView,
-    activeBeadsView.onDidChangeSelection((e) => store.select(selectedId(e.selection[0]))),
+    activeBeadsView.onDidChangeSelection((e) => {
+      const id = selectedId(e.selection[0]);
+      rowFocus.note(id);
+      store.select(id);
+    }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('beadweaver')) {
         void store.refresh();
@@ -2143,6 +2149,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }),
     ...registerDispatchCommands({
       verbLog,
+      recentFocus: () => rowFocus.recent(),
       store,
       actions,
       showOnGraph: (id) => openDispatch().reveal(id),

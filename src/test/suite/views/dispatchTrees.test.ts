@@ -617,3 +617,55 @@ suite('pending actions reach both trees (bw-tjvp AC2/AC3): a mark on the shared 
     assert.strictEqual(fires, 2, 'disposed: no further redraws');
   });
 });
+
+// bw-xcza: a context-menu handle is resolved back to its row by tree item id when the verb runs, so an id that encodes
+// the row's state goes stale the moment the state (or the terminal flag) changes with the menu open.
+suite('Active Beads tree: a row id never encodes its state (bw-xcza)', () => {
+  const node = (id: string, contextValue: string) => ({ id, label: id, description: '', tooltip: '', contextValue });
+
+  test('AC1: the same bead keeps one id across state, terminal and manual changes', async () => {
+    const store = setupStore();
+    await store.refresh();
+    const tree = activeBeadsTree(store);
+    const values = ['session.in-session', 'session.needs-input', 'session.in-session-terminal', 'session.yours', 'session.yours-manual'];
+    const ids = new Set(values.map((v) => tree.getTreeItem(node('bw-x', v)).id));
+    assert.deepStrictEqual([...ids], ['bead:bw-x']);
+  });
+
+  test("AC1: through the real tree, no row id carries a state word", async () => {
+    const issues = syntheticIssues();
+    const before = new Map<string, string>();
+    const store = new DispatchStore(
+      { get: async () => issues, onDidChange: () => ({ dispose: () => undefined }) },
+      { liveSessions: () => [...LIVE_SESSIONS], onDidChange: () => undefined },
+      () => PREFS,
+    );
+    const tree = activeBeadsTree(store);
+    await store.refresh();
+    const rows = () => tree.getChildren().flatMap((g) => tree.getChildren(g)).map((c) => tree.getTreeItem(c));
+    for (const r of rows()) {
+      before.set(String(r.label).split(' ')[0], String(r.id));
+    }
+    for (const [id, treeId] of before) {
+      assert.ok(!treeId.includes('session.') && !treeId.includes('needsyou.session'), `${id}: ${treeId}`);
+    }
+  });
+
+  test('AC2: an ask row and the same bead\'s own row, and its dependency-group copy, get distinct ids', () => {
+    const store = setupStore();
+    const tree = activeBeadsTree(store);
+    const own = tree.getTreeItem(node('bw-a', 'session.in-session')).id;
+    const dep = tree.getTreeItem({ ...node('bw-a', 'bead'), inDependencyGroup: true as const }).id;
+    const ask = tree.getTreeItem({ ...node('bw-a', 'needsyou.asking'), treeId: 'needsyou.asking:bw-a:t1', ask: { beadId: 'bw-a', toolUseId: 't1' } } as never).id;
+    assert.strictEqual(new Set([own, dep, ask]).size, 3, [own, dep, ask].join(' | '));
+  });
+
+  test('AC4: the Epics tree id is the bare node id, never a contextValue', () => {
+    const store = setupStore();
+    const tree = epicsTree(store);
+    const a = tree.getTreeItem(node('bw-b', 'session.in-session') as never).id;
+    const b = tree.getTreeItem(node('bw-b', 'session.needs-input') as never).id;
+    assert.strictEqual(a, 'bw-b');
+    assert.strictEqual(b, 'bw-b');
+  });
+});

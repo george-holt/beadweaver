@@ -36,6 +36,8 @@ export interface CommandDeps {
   store: DispatchStore;
   /** Opt-in verb log (bw-estf, `beadweaver.log.verbs`): why a verb did or did not fall through to a picker. Optional; absent is off. */
   verbLog?: VerbLog;
+  /** The Active Beads row focused within a short window (bw-xcza): a tree verb whose arg arrived `undefined` acts on it instead of showing a picker. */
+  recentFocus?: () => string | undefined;
   actions: DispatchActions;
   /** Open the Dispatch graph scrolled to `id`'s card, which is already selected (`showBead`); Peek stays closed. */
   showOnGraph(id: string): void;
@@ -238,13 +240,19 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       void vscode.window.showWarningMessage('Beadweaver is still reading the beads; try again in a moment.');
       return undefined;
     }
+    // A context-menu verb whose row handle went stale arrives with no arg at all (bw-xcza): act on the row just focused.
+    const focused = arg === undefined ? deps.recentFocus?.() : undefined;
+    if (focused && model.items.some((i) => i.id === focused)) {
+      log('focus-fallback', focused);
+      return focused;
+    }
     const candidates = commandCandidates(model, kind);
     if (candidates.length === 0) {
       log('no-candidates');
       void vscode.window.showInformationMessage(NOTHING[kind]);
       return undefined;
     }
-    log('picker-shown');
+    log('picker-shown', undefined, arg === undefined ? 'no recent row focus' : undefined);
     const chosen = await vscode.window.showQuickPick(candidates.map(pickItem), { placeHolder, matchOnDescription: true });
     log(chosen ? 'picker-chosen' : 'picker-cancelled', chosen?.id);
     return chosen?.id;
