@@ -26,7 +26,7 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   merge queue merge `refs/beadweaver/main` into your branch themselves (testing exactly that merge),
   and on a conflict they leave the merge paused in this worktree and send you the exact steps (resolve,
   `git add`, `git -c core.editor=true merge --continue`). `git rebase` on a `bead/*` branch is
-  refused by the forbidden-actions guard (`rebase-on-bead`, `.claude/kit/POLICY.md`), and a
+  refused wherever the forbidden-actions guard is installed (`rebase-on-bead`), and a
   force-push is forbidden: a rewritten branch is refused by origin, never overwritten. Resolved once,
   a conflict stays resolved.
 - **Runs without asking:** the tools Read, Glob, Grep, `Edit` and `Write` (inside this worktree);
@@ -44,7 +44,7 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   ran `npm test` on 2026-10-08 (1045 passing). Run them rather than reporting them unverifiable.
 - **Test scope: unit and script in full, heavy tiers narrowed (bw-cpfr).** Run `npm test` and
   `npm run test:scripts` in full. Run kit, integration and e2e only narrowed to what you changed:
-  `BW_TEST_GREP='<name>' npm run test:integration`, a single kit file (`node kit/test/test-<name>.js`),
+  `BW_TEST_GREP='<name>' npm run test:integration`, a single kit test file (`node test-<name>.js` from the kit's test directory),
   the one `npm run demo:*` script for your change. Never run `npm run test:kit` or an unfiltered
   `npm run test:integration` in a session; the full tiers run on the interval and post-merge runs
   (docs/testing.md "Test scope in a session"). A criterion that names a full heavy-tier run is the
@@ -81,8 +81,12 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   one of the options you offered, is not a go-ahead: answer what it asks (lay out the options and
   their consequences if that is what it wants), ask your question again, and wait. Never pick an
   option yourself because the human did not, and never read "continue" or silence as a choice.
-- **Decisions.** Never write a decision-log entry. The criteria are in `.claude/kit/DECISIONS.md`;
-  if this bead meets a candidate decision, ask at your prompt: the question states the candidate
+- **Decisions.** Never write a decision-log entry. A candidate decision meets all three: it binds
+  future work in a way a capable agent reading only the code or spec would not see; its reason is
+  not recoverable from the code or spec; and a capable agent would plausibly undo it without being
+  told the reason. If a code-level mechanism (a guard, assertion, type or comment at the point of
+  use) can make the constraint self-evident instead, that is better than a decision. If this bead
+  meets a candidate decision, ask at your prompt: the question states the candidate
   decision, and the options are accepting it versus the alternative(s). Everything else goes in the
   commit message and the handoff.
 - **Who reads your question.** An engineer with no time for your details. Lead with the bottom line
@@ -124,17 +128,19 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   contradicted, stop and ask the human at your prompt, with the contradiction quoted, and wait.
 - **Report your phase** (bw-ajwn.2, docs/design/progress.md) as you enter each one below -- a
   bead comment the progress timeline reads, display only, never verification evidence. Reporting
-  never blocks you: a failed call warns and exits 0.
+  never blocks you: a failed call warns and exits 0. `<phase-script>` is `$1` with its final
+  `handoff.js` replaced by `phase.js` (the extension ships them side by side); if `$1` is empty, use
+  `scripts/dispatch/phase.js` from the worktree.
   ```
-  node .claude/kit/scripts/bw-phase.js $0 scope          # Orient: reading the bead
-  node .claude/kit/scripts/bw-phase.js $0 read-source    # Orient: checking it against the code
-  node .claude/kit/scripts/bw-phase.js $0 seams          # Work: placing the integration points
-  node .claude/kit/scripts/bw-phase.js $0 interfaces     # Work: settling signatures before tests
-  node .claude/kit/scripts/bw-phase.js $0 red --ac N --behavior M [--name "..."]    # Work: failing test
-  node .claude/kit/scripts/bw-phase.js $0 green --ac N --behavior M [--name "..."]  # Work: it now passes
-  node .claude/kit/scripts/bw-phase.js $0 refactor       # Work: cleaning up after green
-  node .claude/kit/scripts/bw-phase.js $0 rebase         # if a conflict-resolution session rebases this bead
-  node .claude/kit/scripts/bw-phase.js $0 handoff        # writing the handoff JSON
+  node <phase-script> $0 scope          # Orient: reading the bead
+  node <phase-script> $0 read-source    # Orient: checking it against the code
+  node <phase-script> $0 seams          # Work: placing the integration points
+  node <phase-script> $0 interfaces     # Work: settling signatures before tests
+  node <phase-script> $0 red --ac N --behavior M [--name "..."]    # Work: failing test
+  node <phase-script> $0 green --ac N --behavior M [--name "..."]  # Work: it now passes
+  node <phase-script> $0 refactor       # Work: cleaning up after green
+  node <phase-script> $0 rebase         # if a conflict-resolution session rebases this bead
+  node <phase-script> $0 handoff        # writing the handoff JSON
   ```
   `red`/`green` number each criterion's behaviors the way `ac_evidence`'s `criterion` does: the
   first failing-then-passing test under criterion N is behavior 1, the next is behavior 2.

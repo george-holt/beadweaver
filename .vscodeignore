@@ -4,10 +4,14 @@
 scripts/**
 !scripts/dispatch/handoff.js
 !scripts/dispatch/permission-server.js
+# The phase reporter a Shared-setup repo's /bw-dispatch runs by path (bw-jksn), and what it requires.
+!scripts/dispatch/phase.js
 
 # The shared validator scripts/dispatch/handoff.js requires at runtime (bw-rdcs.20).
 kit/**
 !kit/hooks/lib/handoff.js
+!kit/scripts/bw-phase.js
+!kit/hooks/lib/bd-common.js
 # The one main-branch resolver (bw-ktag): handoff.js, merge-gate.js, check-merged-commits.js and the promote script require it.
 !kit/hooks/lib/main-branch.js
 

@@ -72,6 +72,37 @@ suite('shipping the handoff script (bw-rdcs.16)', () => {
     assert.match(text, /scripts\/dispatch\/handoff\.js/, 'the fallback for a launch that passed no path (a custom sessionCommand)');
   });
 
+  test('bw-jksn: the installed command names no kit path, and the phase script it points at ships beside the handoff script', () => {
+    const text = fs.readFileSync(path.join(repo, '.claude', 'commands', 'bw-dispatch.md'), 'utf8');
+    // Install Commands copies only this file, so a Shared-setup repo has no .claude/kit and no kit/.
+    assert.doesNotMatch(text, /\.claude\/kit|kit\//);
+    assert.match(text, /node <phase-script> \$0 scope/);
+    assert.match(text, /`handoff\.js` replaced by `phase\.js`/);
+    assert.ok(fs.existsSync(path.join(repo, 'scripts', 'dispatch', 'phase.js')));
+    const lines = fs.readFileSync(path.join(repo, '.vscodeignore'), 'utf8').split(/\r?\n/);
+    for (const kept of ['!scripts/dispatch/phase.js', '!kit/scripts/bw-phase.js', '!kit/hooks/lib/bd-common.js']) {
+      assert.ok(lines.includes(kept), `${kept} must survive the scripts/** and kit/** ignores`);
+    }
+    // Every path the command names under .claude/ is the command itself (the only thing Install Commands writes).
+    const named = [...text.matchAll(/\.claude\/[\w./-]+/g)].map((m) => m[0]);
+    assert.deepStrictEqual(named.filter((p) => !p.startsWith('.claude/commands/bw-dispatch.md')), []);
+  });
+
+  test('bw-jksn: the permission flags also allow the sibling phase script, never one for a non-handoff path', () => {
+    assert.ok(dispatchPermissionFlags([], SCRIPT).includes('"Bash(node C:/ext/scripts/dispatch/phase.js:*)"'));
+    assert.ok(!dispatchPermissionFlags([], 'C:/ext/other.js').includes('phase.js'));
+  });
+
+  test('bw-jksn: the shipped phase script reports a phase and rejects a missing id', () => {
+    const script = path.join(repo, 'scripts', 'dispatch', 'phase.js');
+    const bad = spawnSync(process.execPath, [script], { encoding: 'utf8' });
+    assert.strictEqual(bad.status, 1);
+    assert.match(bad.stderr, /missing <id>/);
+    const unknown = spawnSync(process.execPath, [script, 'bw-x', 'nonsense'], { encoding: 'utf8' });
+    assert.strictEqual(unknown.status, 1);
+    assert.match(unknown.stderr, /unknown phase/);
+  });
+
   test('the command file and the script name the same contract version, so an installed copy of either cannot drift silently', () => {
     const cmd = fs.readFileSync(path.join(repo, '.claude', 'commands', 'bw-dispatch.md'), 'utf8').match(/bw-handoff-contract: (\d+)/);
     // The script re-exports CONTRACT from kit/hooks/lib/handoff.js rather than assigning it as a

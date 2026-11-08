@@ -119,7 +119,11 @@ export function dispatchPermissionFlags(
   model?: string,
 ): string {
   // The extension-shipped handoff script, by absolute path (bw-rdcs.16): a worktree of another repo has no scripts/dispatch/handoff.js.
-  const handoff = handoffScript !== undefined && SCRIPT_PATH.test(handoffScript) ? [`Bash(node ${handoffScript}:*)`] : [];
+  // bw-jksn: its sibling phase.js (phase reporting without the kit under .claude/) runs without an ask too.
+  const handoff =
+    handoffScript !== undefined && SCRIPT_PATH.test(handoffScript)
+      ? [`Bash(node ${handoffScript}:*)`, ...(/handoff\.js$/.test(handoffScript) ? [`Bash(node ${handoffScript.replace(/handoff\.js$/, 'phase.js')}:*)`] : [])]
+      : [];
   const build = [...DEFAULT_COMMANDS, ...buildCommands, ...allowedCommands].map((c) => c.trim()).filter((c) => c !== '' && INERT.test(c)).flatMap((c) => [`Bash(${c})`, `Bash(${c} *)`]);
   // The model runs a command through either shell, so each shell rule has a PowerShell twin (bw-pcvv E4, bw-qjxw.1).
   const twinned = (rules: string[]) => rules.flatMap((r) => (r.startsWith('Bash(') ? [r, r.replace(/^Bash\(/, 'PowerShell(')] : [r]));

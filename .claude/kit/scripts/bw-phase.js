@@ -84,4 +84,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { parseArgs, buildEvent, formatEvent, PHASES, EVENT_PREFIX, EVENT_VERSION };
+module.exports = { main, parseArgs, buildEvent, formatEvent, PHASES, EVENT_PREFIX, EVENT_VERSION };
