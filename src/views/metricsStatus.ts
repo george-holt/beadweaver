@@ -3,6 +3,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { beadweaverHome } from '../settings/projectSettings';
 import { formatDuration } from './dispatchGraphModel';
+import { registerLoggedCommand } from './verbLog';
 
 /** The click action's command id -- registered by {@link registerMetricsStatus} itself, the same way the
  * bare `npm run metrics` CLI is the only other way to see this file's contents (bw-mqwq, epic bw-zttx). */
@@ -106,7 +107,7 @@ export function registerMetricsStatus(deps: MetricsStatusDeps): vscode.Disposabl
   const commandId = deps.commandId ?? METRICS_STATUS_COMMAND;
   const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 99);
   item.command = commandId;
-  const cmd = vscode.commands.registerCommand(commandId, () => deps.runReport());
+  const cmd = registerLoggedCommand(commandId, () => deps.runReport());
 
   const render = (): void => {
     const file = deps.breaches();

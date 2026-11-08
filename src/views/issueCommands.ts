@@ -13,6 +13,7 @@ import { Issue, IssueBackend } from '../backend/types';
 import { IssueActions } from './issueActions';
 import { messageFor } from './backendMessages';
 import { timedCommand } from '../metrics/catalogueLatency';
+import { registerLoggedCommand } from './verbLog';
 
 /** A command's issue argument: a tree node (`{issue: {id}}`), a bare id, or nothing (palette), in which case a QuickPick asks. */
 export type IssueArg = string | { id: string } | { issue: { id: string } } | undefined;
@@ -88,7 +89,7 @@ export function registerIssueCommands(deps: IssueCommandDeps): vscode.Disposable
     void vscode.window.showErrorMessage(`${id}: ${r.message}`);
   };
 
-  const reg = (id: string, fn: (...args: any[]) => unknown) => vscode.commands.registerCommand(`beadweaver.${id}`, timedCommand(`beadweaver.${id}`, fn));
+  const reg = (id: string, fn: (...args: any[]) => unknown) => registerLoggedCommand(`beadweaver.${id}`, timedCommand(`beadweaver.${id}`, fn));
 
   return [
     // Create Issue and New Child Bead… (bw-yzwf.8/.11): open the bead panel's create form; it collects

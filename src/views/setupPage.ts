@@ -1,5 +1,6 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
+import { logWebviewMessage } from './verbLog';
 import { PaintChannel } from '../metrics/paintTrace';
 import { beadsTracked, modeWarning, recommendedMode, recordMode, repoMode, type RepoMode, type StoreLocation } from '../backend/stealth';
 import { projectName } from '../settings/projectSettings';
@@ -72,7 +73,7 @@ export class SetupPage {
   private constructor(private readonly deps: SetupDeps) {
     this.panel = vscode.window.createWebviewPanel(SETUP_VIEW_TYPE, 'Set up Beadweaver', vscode.ViewColumn.Active, { enableScripts: true });
     this.panel.onDidDispose(() => (SetupPage.current = undefined));
-    this.panel.webview.onDidReceiveMessage((m) => this.handleMessage(m));
+    this.panel.webview.onDidReceiveMessage((m) => (logWebviewMessage('setup', m), this.handleMessage(m)));
     this.paint.setHtml(() => renderSetup(setupModel(deps), crypto.randomBytes(16).toString('hex')));
   }
 

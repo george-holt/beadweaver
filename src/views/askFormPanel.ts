@@ -1,5 +1,6 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
+import { logWebviewMessage } from './verbLog';
 import { IssueBackend } from '../backend/types';
 import { customerValueFor, isScopeAskQuestion, SCOPE_ASK_OPTIONS, SCOPE_OPTION_ADD, SCOPE_OPTION_DEFER, SCOPE_OPTION_DROP } from '../dispatch/conventions';
 import { createFollowUp, FollowUpBackend } from '../dispatch/followUp';
@@ -155,7 +156,7 @@ export class AskFormPanel {
       enableScripts: true,
       retainContextWhenHidden: true,
     });
-    this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
+    this.panel.webview.onDidReceiveMessage((m) => (logWebviewMessage('askForm', m), void this.handleMessage(m)));
     this.panel.onDidDispose(() => {
       AskFormPanel.open.delete(keyOf(this.ask));
       this.resolve(undefined);

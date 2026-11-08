@@ -1,5 +1,6 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
+import { logWebviewMessage } from './verbLog';
 import { BackendError, CreateIssueInput, Issue, IssueBackend } from '../backend/types';
 import { BeadPanelState, renderBeadPanel } from './beadPanelHtml';
 import { MentionResolver } from './beadMentions';
@@ -134,7 +135,7 @@ export class BeadPanel {
       BeadPanel.open.set(mode.id, this);
     }
     this.listener = onChange(() => void this.render({ background: true }));
-    this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
+    this.panel.webview.onDidReceiveMessage((m) => (logWebviewMessage('bead', m), void this.handleMessage(m)));
     this.panel.onDidDispose(() => {
       this.disposed = true;
       this.dropPendingRender();

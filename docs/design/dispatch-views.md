@@ -1794,6 +1794,23 @@ so no reload. Off, nothing is formatted or written.
   `type` and `kind`, and only when they look like an id or an enum word; any other string is logged as its length.
   A bead's title or description cannot reach the log.
 
+**The action log (bw-bscm)** extends the same channel and setting to everything the user does in Beadweaver. To turn it
+on: Settings, search `beadweaver.log.verbs`, tick it (no reload); lines appear in the Beadweaver output channel.
+
+- **Every command**: each `beadweaver.*` command registers through `registerLoggedCommand` (`verbLog.ts`), whatever
+  surface ran it (palette, tree click, menu, webview button). It writes `[verb] #<n> <command> start arg=<shape>` and, when
+  it finishes, `[verb] #<n> <command> <ok|failed|threw> <ms>ms` (`failed` = it resolved `{ ok: false }`).
+- **Tied to the pick lines**: while a command runs, the `pick` lines above carry the same `#<n>` (an `AsyncLocalStorage`
+  invocation id), so a fall-through reads against the command that caused it.
+- **Every webview message**: each panel's `onDidReceiveMessage` listener calls `logWebviewMessage`:
+  `[verb] webview <panel> type=<type> bead=<id>` (`bead=` only when the message carries a `bw-` id). Panels:
+  askForm, bead, closeout, decision, dispatch, dispatchStrip, gates, planner, planning, setup, slingPreview.
+- **Never logged**: titles, descriptions, reasons, notes or any free text, file contents or paths. Argument shapes use
+  `describeArg`; a message's `type` and id are written only when they look like an id or enum word. Nothing is sent off
+  the machine. Off, nothing is formatted and no invocation id is taken.
+- **Parity tests** (`verbLog.test.ts`) fail on a `vscode.commands.registerCommand` outside `verbLog.ts` or an
+  `onDidReceiveMessage` in `src/views` whose file does not call `logWebviewMessage`.
+
 **Why:** on 2026-11-07 verbs increasingly showed the picker instead of acting on the bead they were run on. Which
 surface sends an arg with no id is not knowable from the code; this records it instead of guessing at a fix.
 

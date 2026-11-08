@@ -142,7 +142,7 @@ import { BeadTerminalLinkProvider } from './views/terminalBeadLinks';
 import { answerAskCommand, ASK_GONE, openBeadCommand } from './views/formCommands';
 import { idOf, registerDispatchCommands, reportSlingEpic, vscodeActionsUi } from './views/dispatchCommands';
 import { RowFocus } from './views/rowFocus';
-import { vscodeVerbLog } from './views/verbLog';
+import { registerLoggedCommand, setActiveVerbLog, vscodeVerbLog } from './views/verbLog';
 import { SlingPreviewPanel } from './views/slingPreview';
 import { IssueActions, IssueActionsBackend } from './views/issueActions';
 import { registerIssueCommands, vscodeIssueActionsUi } from './views/issueCommands';
@@ -302,7 +302,7 @@ export interface BeadweaverApi {
 }
 
 /** `vscode.commands.registerCommand`, timed when the command has a latency definition (bw-pjwd.8, metrics/catalogueLatency.ts). */
-const registerTimed = (command: string, fn: (...args: any[]) => unknown): vscode.Disposable => vscode.commands.registerCommand(command, timedCommand(command, fn));
+const registerTimed = (command: string, fn: (...args: any[]) => unknown): vscode.Disposable => registerLoggedCommand(command, timedCommand(command, fn));
 
 export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // Opt-in wall-clock trace (bw-dkuz): off unless the env var or setting names an output file.
@@ -417,6 +417,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // Opt-in verb log (bw-estf): beadweaver.log.verbs, read live; off writes nothing.
   const verbLog = vscodeVerbLog((line) => output.info(line));
   context.subscriptions.push(verbLog);
+  setActiveVerbLog(verbLog);
   // The deploy log (bw-rnja, docs/design/delivery-metrics.md#deploy): one line per installed build that
   // starts running, in production mode only -- development (F5) and the test host never log a deploy.
   const identity = buildIdentity();
@@ -672,7 +673,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(vscode.Uri.file(log)), { preview: true });
     }),
     // Timed (bw-pjwd.4): the form's view is 'askForm'; an ask that is gone shows its message at once and ends the sample failed.
-    vscode.commands.registerCommand(
+    registerTimed(
       'beadweaver.answerAsk',
       answerAskCommand({
         latency: formLatency,
@@ -1888,7 +1889,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   context.subscriptions.push({ dispose: () => clearInterval(validationTick) });
   // Run Validation… (bw-djaj): a named manual validation, now, on main's tip, same filing; source "manual" in the run log.
   context.subscriptions.push(
-    vscode.commands.registerCommand('beadweaver.runValidation', async (name?: string) => {
+    registerTimed('beadweaver.runValidation', async (name?: string) => {
       const manual = validationsOf(currentProjectSettings()).filter((v) => v.trigger === 'manual');
       if (manual.length === 0) {
         void vscode.window.showInformationMessage('No manual validations are declared in the project settings file.');
@@ -2233,8 +2234,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }),
     vscode.window.registerWebviewViewProvider(DISPATCH_STRIP_VIEW_ID, strip),
     strip,
-    vscode.commands.registerCommand('beadweaver.selectRepository', () => selectRepository(vscode.window, vscode.workspace, { home: beadweaverHome(), onSaved: rebind })),
-    vscode.commands.registerCommand('beadweaver.projectSettings', async () => {
+    registerTimed('beadweaver.selectRepository', () => selectRepository(vscode.window, vscode.workspace, { home: beadweaverHome(), onSaved: rebind })),
+    registerTimed('beadweaver.projectSettings', async () => {
       const file = await openProjectSettings({
         home: beadweaverHome(),
         workspace: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
@@ -2246,7 +2247,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       return file;
     }),
     // The Gates page (bw-uvke.1): today's lifecycle and fixed gates, read-only, from the project's real settings.
-    vscode.commands.registerCommand('beadweaver.showGates', () => {
+    registerTimed('beadweaver.showGates', () => {
       const folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
       return GatesPanel.show({
         settings: () => {
@@ -2258,7 +2259,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         edit: gatesEditDeps(gatesEnv()),
       });
     }),
-    vscode.commands.registerCommand('beadweaver.enableSnapshotReads', async () => {
+    registerTimed('beadweaver.enableSnapshotReads', async () => {
       const folder = beadsFolder();
       if (!folder) {
         void vscode.window.showWarningMessage('No Beads workspace (.beads) in this folder.');
@@ -2275,7 +2276,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void source.invalidate();
       void vscode.window.showInformationMessage('Snapshot reads enabled (export.auto on, 1 s interval); .beads/config.yaml changed.');
     }),
-    vscode.commands.registerCommand('beadweaver.refreshIssues', () => void source.refresh()),
+    registerTimed('beadweaver.refreshIssues', () => void source.refresh()),
     // The wait queue's capacity ask (bw-yjdk.4): answered from the Needs You row.
     registerTimed('beadweaver.capacityAskContinue', () => answerCapacityAsk('continue')),
     registerTimed('beadweaver.capacityAskContinueOne', () => answerCapacityAsk('continue-one')),
@@ -2312,13 +2313,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         void source.refresh();
       }
     }),
-    vscode.commands.registerCommand('beadweaver.openIssuesList', openIssuesList),
-    vscode.commands.registerCommand('beadweaver.browseLabels', browseLabels),
-    vscode.commands.registerCommand('beadweaver.openDispatch', openDispatch),
-    vscode.commands.registerCommand('beadweaver.openPlanning', openPlanning),
-    vscode.commands.registerCommand('beadweaver.openPlanner', openPlanner),
+    registerTimed('beadweaver.openIssuesList', openIssuesList),
+    registerTimed('beadweaver.browseLabels', browseLabels),
+    registerTimed('beadweaver.openDispatch', openDispatch),
+    registerTimed('beadweaver.openPlanning', openPlanning),
+    registerTimed('beadweaver.openPlanner', openPlanner),
     // The Planning panel's "clicking an epic opens Dispatch on the graph" (bw-1wr.2); never in the command palette.
-    vscode.commands.registerCommand('beadweaver.showDispatchGraph', () =>
+    registerTimed('beadweaver.showDispatchGraph', () =>
       DispatchPanel.show(
         {
           store,
@@ -2337,9 +2338,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     ),
     // The id, a webview row's context object (data-vscode-context), or a tree node.
     // Timed (bw-pjwd.4): to the bead panel's real content, or to the message that says why it cannot be shown.
-    vscode.commands.registerCommand('beadweaver.openBead', openBeadCommand({ latency: formLatency, isOpen: BeadPanel.isOpen, open: openBead })),
+    registerTimed('beadweaver.openBead', openBeadCommand({ latency: formLatency, isOpen: BeadPanel.isOpen, open: openBead })),
     // Open bead worktree (bw-axzc.3): the bead's recorded worktree in a new window, so looking at its work never needs a checkout of its branch.
-    vscode.commands.registerCommand('beadweaver.beadWorktree', async (arg?: Parameters<typeof idOf>[0]) => {
+    registerTimed('beadweaver.beadWorktree', async (arg?: Parameters<typeof idOf>[0]) => {
       const warn = (message: string) => void vscode.window.showWarningMessage(message);
       const id = idOf(arg) ?? (await pickAnyBead(store.model, () => vscode.env.clipboard.readText(), warn));
       if (!id) {
@@ -2358,7 +2359,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       }
     }),
     // Act on Bead… (bw-suxd.2): the verb menu of any bead, from wherever its id is mentioned (docs/design/bead-mentions.md).
-    vscode.commands.registerCommand(BEAD_VERBS_COMMAND, (arg?: Parameters<typeof idOf>[0]) => {
+    registerTimed(BEAD_VERBS_COMMAND, (arg?: Parameters<typeof idOf>[0]) => {
       const warn = (message: string) => void vscode.window.showWarningMessage(message);
       return actOnBead(
         {
@@ -2376,7 +2377,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }),
     // Terminal links (bw-suxd.3): Ctrl+click a known bead id in any terminal, dispatched sessions included, for Act on Bead….
     vscode.window.registerTerminalLinkProvider(new BeadTerminalLinkProvider(store)),
-    vscode.commands.registerCommand('beadweaver.setDoltPassword', async () => {
+    registerTimed('beadweaver.setDoltPassword', async () => {
       const folder = beadsFolder();
       if (!folder) {
         void vscode.window.showWarningMessage('No Beads workspace (.beads) in this folder.');
@@ -2395,7 +2396,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void source.invalidate();
       void vscode.window.showInformationMessage(password === '' ? 'Dolt password cleared.' : 'Dolt password stored.');
     }),
-    vscode.commands.registerCommand(INSTALL_COMMANDS, async () => {
+    registerTimed(INSTALL_COMMANDS, async () => {
       const workspace = beadsFolder()?.uri.fsPath;
       if (workspace && !installCommandsOffered(beadweaverHome(), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? workspace)) {
         void vscode.window.showInformationMessage('Install Commands: not needed in Stealth; /bw-dispatch comes from the Beadweaver plugin and nothing is written into the repo.');
@@ -2425,9 +2426,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         r.written.length > 0 ? `Installed ${r.written.map((n) => `/${n}`).join(', ')} into ${workspace}.` : 'No commands installed: the workspace already has them.',
       );
     }),
-    vscode.commands.registerCommand('beadweaver.chooseSetup', openSetup),
+    registerTimed('beadweaver.chooseSetup', openSetup),
     // bw-dfsv.1: in Stealth, bd init with the flags verified to commit nothing and touch no global config (src/backend/stealth.ts).
-    vscode.commands.registerCommand('beadweaver.initializeBeads', async () => {
+    registerTimed('beadweaver.initializeBeads', async () => {
       const deps = setupDeps();
       if (!deps) {
         void vscode.window.showWarningMessage('Initialize Beads: open a folder first.');
@@ -2448,7 +2449,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         void vscode.window.showErrorMessage(`Initialize Beads: ${err instanceof Error ? err.message : String(err)}`);
       }
     }),
-    vscode.commands.registerCommand('beadweaver.ping', () => {
+    registerTimed('beadweaver.ping', () => {
       void vscode.window.showInformationMessage('Beadweaver is active.');
     }),
   );

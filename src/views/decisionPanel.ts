@@ -10,6 +10,7 @@
 import * as crypto from 'crypto';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { logWebviewMessage } from './verbLog';
 import { formDigest } from '../metrics/formLatency';
 import { PaintChannel } from '../metrics/paintTrace';
 import { Issue, IssueBackend } from '../backend/types';
@@ -150,7 +151,7 @@ export class DecisionPanel {
     this.why = new WhyHost(deps.why);
     DecisionPanel.open.set(id, this);
     this.listener = onChange(() => void this.render({ background: true }));
-    this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
+    this.panel.webview.onDidReceiveMessage((m) => (logWebviewMessage('decision', m), void this.handleMessage(m)));
     this.panel.onDidDispose(() => {
       this.listener.dispose();
       DecisionPanel.open.delete(id);

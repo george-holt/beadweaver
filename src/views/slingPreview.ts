@@ -9,6 +9,7 @@
 
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
+import { logWebviewMessage } from './verbLog';
 import { Issue } from '../backend/types';
 import { BatchSlingResult } from '../dispatch/actions';
 import { customerValueOf } from '../dispatch/conventions';
@@ -105,7 +106,7 @@ export class SlingPreviewPanel {
     this.panel = vscode.window.createWebviewPanel(SLING_PREVIEW_VIEW_TYPE, `Start preview: ${epicId}`, vscode.ViewColumn.Active, {
       enableScripts: true,
     });
-    this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
+    this.panel.webview.onDidReceiveMessage((m) => (logWebviewMessage('slingPreview', m), void this.handleMessage(m)));
   }
 
   /** Public for tests: a webview cannot be driven from the extension host. */

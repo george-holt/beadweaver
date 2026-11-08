@@ -14,7 +14,7 @@ import { flattenCauses } from './rootCause';
 import { ACTION_CATALOGUE, panelCommandFor } from './actionCatalogue';
 import type { Centre } from './centreView';
 import { formatWebviewError, parseWebviewError, webviewErrors } from './webviewErrors';
-import { describeArg, logVerb, VerbLog } from './verbLog';
+import { describeArg, logVerb, logWebviewMessage, VerbLog } from './verbLog';
 import { DEFAULT_DISPATCH_STATE, DispatchPanelState, isDispatchTab, restoreDispatchState } from './panelState';
 
 export const DISPATCH_VIEW_TYPE = 'beadweaver.dispatch';
@@ -158,7 +158,7 @@ export class DispatchPanel {
     this.slingSubscription = deps.slingProgress?.onEvent((e) =>
       this.nudge(e.kind === 'progress' ? { type: 'slingProgress', id: e.id, phase: e.phase } : { type: 'slingDone', id: e.id, ok: e.ok, queued: e.queued, message: e.message }),
     );
-    this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
+    this.panel.webview.onDidReceiveMessage((m) => (logWebviewMessage('dispatch', m), void this.handleMessage(m)));
     this.panel.onDidDispose(() => {
       this.subscription.dispose();
       this.slingSubscription?.dispose();

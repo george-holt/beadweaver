@@ -20,7 +20,7 @@ import { beadweaverHome, projectName, readProjectSettings, writeProjectValue } f
 import { DispatchStore } from '../dispatch/store';
 import type { HideSessionResult, ShowSessionResult } from '../dispatch/launcher';
 import { graphFocusFor, sessionFor, spotlightFor, staleReason } from './beadMenuActions';
-import { describeArg, logVerb, VerbLog } from './verbLog';
+import { describeArg, logVerb, registerLoggedCommand, VerbLog } from './verbLog';
 import { resolveBead } from './beadMentions';
 import type { SpotlightRequest } from './dispatchPanelModel';
 import { describeFailure } from './failureToast';
@@ -382,7 +382,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
   };
 
   const reg = (id: string, fn: (...args: any[]) => unknown) =>
-    vscode.commands.registerCommand(
+    registerLoggedCommand(
       `beadweaver.${id}`,
       timedCommand(`beadweaver.${id}`, (...args: any[]) => {
         currentCommand = `beadweaver.${id}`;

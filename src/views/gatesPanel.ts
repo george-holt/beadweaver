@@ -6,6 +6,7 @@
 
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
+import { logWebviewMessage } from './verbLog';
 import type { Issue } from '../backend/types';
 import { buildLifecycle, reviewCriteriaHistory, type LifecycleSettings } from '../gates/lifecycleModel';
 import { effectiveForScope, PROJECT_SCOPE, scopeChoices } from '../gates/scope';
@@ -68,6 +69,7 @@ export class GatesPanel {
       GatesPanel.current = undefined;
     });
     this.panel.webview.onDidReceiveMessage((m: unknown) => {
+      logWebviewMessage('gates', m);
       void this.onMessage(m);
     });
     void this.render();

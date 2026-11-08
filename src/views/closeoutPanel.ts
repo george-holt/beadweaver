@@ -9,6 +9,7 @@
 import * as crypto from 'crypto';
 import * as os from 'os';
 import * as vscode from 'vscode';
+import { logWebviewMessage } from './verbLog';
 import { PaintChannel } from '../metrics/paintTrace';
 import { CloseoutBundle } from '../closeout/evidence';
 import { CloseoutReasoning } from '../closeout/reason';
@@ -85,7 +86,7 @@ export class CloseoutPanel {
     });
     CloseoutPanel.open.set(epicId, this);
     this.panel.onDidDispose(() => CloseoutPanel.open.delete(epicId));
-    this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
+    this.panel.webview.onDidReceiveMessage((m) => (logWebviewMessage('closeout', m), void this.handleMessage(m)));
     this.paint.setHtml(() => renderCloseoutMessage(`Gathering the close-out evidence for ${epicId}…`));
     this.rendered = this.render();
   }

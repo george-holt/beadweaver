@@ -11,6 +11,7 @@ import type { CapacityAsk } from '../dispatch/capacityGate';
 import type { GuardFrictionAlert } from '../metrics/guardFriction';
 import type { DispatchModel } from '../dispatch/model/dispatch';
 import { menuFactsOf, treeMenuSuffix } from './beadContext';
+import { registerLoggedCommand } from './verbLog';
 
 export const EPICS_VIEW_ID = 'beadweaver.epics';
 
@@ -224,7 +225,7 @@ export function registerIssueFilterCommands(provider: EpicsTreeProvider, view: {
   const apply = (filter: IssueFilter) => applyIssueFilter(provider, view, filter);
   showIssueFilter(provider, view);
   return [
-    vscode.commands.registerCommand('beadweaver.filterIssuesByStatus', async () => {
+    registerLoggedCommand('beadweaver.filterIssuesByStatus', async () => {
       const picked = await vscode.window.showQuickPick(
         ISSUE_STATUSES.map((s) => ({ label: ISSUE_STATUS_LABEL[s], status: s, picked: provider.filter.statuses.includes(s) })),
         { canPickMany: true, title: 'Show issues with status' },
@@ -233,7 +234,7 @@ export function registerIssueFilterCommands(provider: EpicsTreeProvider, view: {
         await apply({ ...provider.filter, statuses: picked.map((p) => p.status) });
       }
     }),
-    vscode.commands.registerCommand('beadweaver.filterIssuesByType', async () => {
+    registerLoggedCommand('beadweaver.filterIssuesByType', async () => {
       const found = provider.issueTypes();
       const types = [...ISSUE_TYPES, ...found.filter((t) => !ISSUE_TYPES.includes(t))];
       const picked = await vscode.window.showQuickPick(
@@ -244,13 +245,13 @@ export function registerIssueFilterCommands(provider: EpicsTreeProvider, view: {
         await apply({ ...provider.filter, types: picked.length === types.length ? [] : picked.map((p) => p.label) });
       }
     }),
-    vscode.commands.registerCommand('beadweaver.filterIssuesByText', async () => {
+    registerLoggedCommand('beadweaver.filterIssuesByText', async () => {
       const text = await vscode.window.showInputBox({ title: 'Filter issues by id or title', prompt: 'Case-insensitive; empty shows every issue', value: provider.filter.text });
       if (text !== undefined) {
         await apply({ ...provider.filter, text });
       }
     }),
-    vscode.commands.registerCommand('beadweaver.clearIssueFilters', () => apply(DEFAULT_ISSUE_FILTER)),
+    registerLoggedCommand('beadweaver.clearIssueFilters', () => apply(DEFAULT_ISSUE_FILTER)),
   ];
 }
 

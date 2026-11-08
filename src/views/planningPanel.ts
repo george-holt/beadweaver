@@ -1,5 +1,6 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
+import { logWebviewMessage } from './verbLog';
 import { PaintChannel } from '../metrics/paintTrace';
 import { DispatchStore } from '../dispatch/store';
 import { esc } from './html';
@@ -64,7 +65,7 @@ export class PlanningPanel {
     });
     this.paint.setHtml(() => this.html(root));
     this.subscription = deps.store.onDidChange(() => this.post());
-    this.panel.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
+    this.panel.webview.onDidReceiveMessage((m) => (logWebviewMessage('planning', m), void this.handleMessage(m)));
     this.panel.onDidDispose(() => {
       this.subscription.dispose();
       PlanningPanel.current = undefined;

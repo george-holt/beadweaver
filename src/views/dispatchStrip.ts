@@ -1,5 +1,6 @@
 import * as crypto from 'crypto';
 import * as vscode from 'vscode';
+import { logWebviewMessage } from './verbLog';
 import { PaintChannel } from '../metrics/paintTrace';
 import { modelReader, stateDigestFor, stateModelUpdate, stateUnchanged } from '../metrics/stateLatency';
 import { DispatchStore } from '../dispatch/store';
@@ -51,7 +52,7 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
     view.webview.options = { enableScripts: true, localResourceRoots: [root] };
     this.paint = new PaintChannel('dispatchStrip', view);
     this.paint.setHtml(() => this.html(view.webview, root));
-    view.webview.onDidReceiveMessage((m) => void this.handleMessage(m));
+    view.webview.onDidReceiveMessage((m) => (logWebviewMessage('dispatchStrip', m), void this.handleMessage(m)));
     view.onDidDispose(() => {
       this.paint = undefined;
       this.view = undefined;
