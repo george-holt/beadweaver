@@ -71,6 +71,10 @@ node .claude/kit/scripts/bw-phase.js <id> handoff        # writing the close rea
 the first failing-then-passing test under acceptance criterion N is behavior 1, the next is
 behavior 2. `rebase` and `handoff` can recur.
 
+Criteria are numbered by the non-blank lines of the acceptance field, list markers stripped; inline
+numbering on one line ("1. a 2. b 3. c") counts as separate criteria, while a plain one-paragraph
+field is criterion 1.
+
 ## How to start
 
 1. **Read the bead above as claims, not as facts.** Report `scope` as you start reading it below,

@@ -228,5 +228,12 @@ test('AC5: the denial names the id-list and selector forms', () => {
   assert.match(m, /resolved to ids when typed/);
 });
 
+test('criteriaOf (bw-xmqt): the same split as lib/handoff.js on the same inputs', () => {
+  const { criteriaOf } = require(path.join(HOOKS_DIR, 'lib', 'manual-criteria'));
+  assert.deepStrictEqual(criteriaOf('1. a 2. b 3. c'), ['a', 'b', 'c']);
+  assert.deepStrictEqual(criteriaOf('keep version 1.2 working'), ['keep version 1.2 working']);
+  assert.deepStrictEqual(criteriaOf('a single unnumbered paragraph'), ['a single unnumbered paragraph']);
+});
+
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
 console.log('\nall passed');
