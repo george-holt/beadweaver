@@ -26,6 +26,8 @@ export interface DispatchStripDeps {
   capacityAsk?: () => CapacityAsk | undefined;
   /** Beads held at the Launch gate (bw-uvke.12), counted as Needs You rows. */
   launchRows?: () => readonly NeedsYouChild[];
+  /** The search box's Search (bw-fffn): runs the text through `runBeadSearch`. */
+  search?: (text: string) => Promise<void> | void;
 }
 
 /** The mini dispatch bar at the top of the Beadweaver container (handoff surface 2.1). */
@@ -119,6 +121,12 @@ export class DispatchStripProvider implements vscode.WebviewViewProvider, vscode
       this.ready = true;
       this.gate.reset();
       this.post();
+    } else if (type === 'search') {
+      // The search box (bw-fffn): the page sends the pasted text; the host decides what it finds and opens.
+      const text = (message as { text?: unknown }).text;
+      if (typeof text === 'string') {
+        await this.deps.search?.(text);
+      }
     }
   }
 

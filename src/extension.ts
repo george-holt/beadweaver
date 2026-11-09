@@ -127,6 +127,7 @@ import { PlanningPanel } from './views/planningPanel';
 import { DISPATCH_STATE_KEY, DispatchPanelState, PLANNING_STATE_KEY, PlanningPanelState } from './views/panelState';
 import { VIEWS_VIEW_ID, ViewsTreeProvider } from './views/viewsTree';
 import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchStrip';
+import { runBeadSearch } from './views/beadSearch';
 import { selectRepository } from './views/selectRepository';
 import { configuredRepositoryPath, dispatchCommandName, initializeBeadsStealth, installCommandsOffered, isStealth, originUrlOf, outsideStoreDir, repoMode, beadsTracked, stealthSyncRemoteWarning, storeEnv } from './backend/stealth';
 import { dismissForMe, dismissScopes, promptText, shouldPrompt } from './backend/snapshotPrompt';
@@ -2077,7 +2078,19 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       viewState: memento<PlanningPanelState>(PLANNING_STATE_KEY),
       reveal,
     });
-  const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri, asks: cityAsks, friction: () => guardFrictionAlert, capacityAsk: () => capacityAsk, launchRows: () => launchRows });
+  const strip = new DispatchStripProvider({ store, extensionUri: context.extensionUri, asks: cityAsks, friction: () => guardFrictionAlert, capacityAsk: () => capacityAsk, launchRows: () => launchRows,
+    // The sidebar search box (bw-fffn): one match opens through Show Bead…, several ask, none says so.
+    search: (text) =>
+      runBeadSearch(text, {
+        model: () => store.model,
+        show: async (id) => void (await vscode.commands.executeCommand('beadweaver.showBead', id)),
+        pick: async (matches) =>
+          (await vscode.window.showQuickPick(
+            matches.map((m) => ({ label: `${m.kind === 'epic' ? '$(layers) ' : ''}${m.id} ${m.title}`, description: m.kind === 'closed' ? 'Closed' : m.kind === 'epic' ? 'Epic' : undefined, id: m.id })),
+            { placeHolder: 'Show which bead?', matchOnDescription: true },
+          ))?.id,
+        inform: (m) => void vscode.window.showInformationMessage(m),
+      }) });
   stateViewRegs = () => [
     ...panelStateViews(() => strip),
     activeBeadsStateView((id) => activeBeadsProvider.find(id), (id) => { const n = activeBeadsProvider.find(id); const parent = n ? activeBeadsProvider.getParent(n) : undefined; return parent && 'id' in parent ? parent.id : undefined; }, activeBeadsExpansion),

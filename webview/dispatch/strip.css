@@ -187,3 +187,34 @@ button:focus-visible {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* The search box (bw-fffn): theme input colours, the shared button look below, a focus ring on both. */
+.search {
+  display: flex;
+  gap: 4px;
+  margin: 2px 0 8px;
+}
+
+.search-input {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 3px 6px;
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, transparent);
+  border-radius: 2px;
+  font: inherit;
+}
+
+.search-input::placeholder {
+  color: var(--vscode-input-placeholderForeground);
+}
+
+.search-input:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.search-button {
+  flex: 0 0 auto;
+}

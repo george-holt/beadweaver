@@ -51,6 +51,31 @@ suite('cockpit pages post only changes (bw-mysd.2): dispatch strip', () => {
   });
 });
 
+suite('DispatchStripProvider search box (bw-fffn)', () => {
+  test('AC2: a search message hands its text to the search; other messages and non-text do not', async () => {
+    const searched: string[] = [];
+    const { store } = await harness();
+    const provider = new DispatchStripProvider({ store, extensionUri: vscode.Uri.file(__dirname), search: (t) => void searched.push(t) });
+    await provider.handleMessage({ type: 'search', text: 'bw-kdnq' });
+    await provider.handleMessage({ type: 'search', text: 42 });
+    await provider.handleMessage({ type: 'ready' });
+    assert.deepStrictEqual(searched, ['bw-kdnq']);
+  });
+
+  test('AC5: the page has a labelled input and a submit button, styled from theme variables', () => {
+    const fs = require('fs') as typeof import('fs');
+    const path = require('path') as typeof import('path');
+    const root = path.resolve(__dirname, '..', '..', '..', '..');
+    const tsx = fs.readFileSync(path.join(root, 'webview', 'dispatch', 'strip.tsx'), 'utf8');
+    assert.match(tsx, /<form class="search"[^>]*onSubmit/, 'a form, so Enter submits');
+    assert.match(tsx, /<input[^>]*aria-label=/s, 'the box is labelled');
+    assert.match(tsx, /<button type="submit"/, 'a real submit button, reachable by Tab');
+    const css = fs.readFileSync(path.join(root, 'webview', 'dispatch', 'strip.css'), 'utf8');
+    assert.match(css, /\.search-input[^}]*var\(--vscode-input-background\)/s);
+    assert.match(css, /\.search-input:focus-visible[^}]*var\(--vscode-focusBorder\)/s);
+  });
+});
+
 suite('DispatchStripProvider', () => {
   test('its page is a nonce-guarded script from the extension, with no inline script', async () => {
     const { view } = await harness();
