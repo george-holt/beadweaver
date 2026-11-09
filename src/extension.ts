@@ -63,6 +63,7 @@ import * as cp from 'child_process';
 import { beadBackend, gasCitySlingGate, META_DISPATCH_BACKEND } from './backend/backendSelection';
 import { isolationSettingsJson } from './dispatch/isolation';
 import { liteSessionFlags } from './dispatch/permissions';
+import { HANDOFF_MISSING_MESSAGE, resolveHandoffScript } from './dispatch/stableScripts';
 import { shippedPluginDir } from './dispatch/pluginDir';
 import { PendingAsk } from './dispatch/permissionBroker';
 import { SessionOutputViews, claudeConfigDir } from './views/sessionOutputView';
@@ -560,10 +561,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     return findings;
   };
   /** The handoff script shipped inside the extension, forward-slashed, for the launch prompt (bw-rdcs.16); undefined if not packaged. */
-  const shippedHandoffScript = (): string | undefined => {
-    const p = path.join(context.extensionUri.fsPath, 'scripts', 'dispatch', 'handoff.js');
-    return fs.existsSync(p) ? p.split(path.sep).join('/') : undefined;
-  };
+  // bw-czub: staged under globalStorage, not the versioned extension directory an update deletes under a live session.
+  const shippedHandoffScript = (): string | undefined =>
+    resolveHandoffScript(context.extensionUri.fsPath, path.join(context.globalStorageUri.fsPath, 'dispatch-scripts'));
   // A gasCity-backed bead's pending interaction (bw-hs8.15 AC2), polled: `pollCityAsks` (below, once
   // `requireRealBackend`/`gasCityConfig` exist) drives it on a timer. A Lite session asks in its own terminal
   // (bw-eptd.7), so these are the only asks the cockpit shows.
@@ -822,7 +822,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
           TRUST,
         );
         return pick === TRUST ? 'trust' : 'cancel';
-      })) : undefined);
+      }), () => (shippedHandoffScript() === undefined ? HANDOFF_MISSING_MESSAGE : undefined)) : undefined);
   };
   // The shared model every cockpit surface reads; it re-derives on a snapshot, a session or a settings change.
   // Claude Code's own session files say which sessions are alive and working; polled, since a status flip rewrites a file.

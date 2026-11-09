@@ -420,6 +420,13 @@ session must *run* ships inside it and is referenced by absolute path, not insta
 `src/extension.ts`, passed by `Launcher`). Only the slash-command *text* is installed into a workspace
 (`src/dispatch/installCommands.ts`). Detail: [conventions.md, Launch](conventions.md#launch-and-takeover).
 
+**The path names no version (bw-czub).** The extension directory is `george-holt.beadweaver-<version>/` and an update
+deletes the old one, under sessions that may live for days. So `shippedHandoffScript` stages the scripts and the
+libraries they `require` (`MIRRORED_DIRS` in `src/dispatch/stableScripts.ts`) into
+`<globalStorage>/dispatch-scripts/` on each call, overwriting in place, and hands sessions that path. If nothing can
+be staged or found, `Launcher` refuses the launch (fresh, queue start, relaunch, enqueue) with the named reason
+`handoff-script-missing` and its recovery, before claiming the bead; a `sessionCommand` override is exempt.
+
 ## Open questions
 
 - Which `bd` version is the minimum supported, and how is it detected?

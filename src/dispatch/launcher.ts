@@ -91,8 +91,8 @@ export interface BeadWorkspaces {
   push(branch: string, cwd: string): Promise<string | void>;
 }
 
-export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed' | 'store-unsafe' | 'config-blocked' | 'branch-checked-out' | 'untrusted';
-export type RelaunchRefusal = 'not-relaunchable' | 'session-live' | 'command-shadowed';
+export type LaunchRefusal = 'not-ready' | 'ineligible' | 'cap' | 'command-shadowed' | 'store-unsafe' | 'config-blocked' | 'branch-checked-out' | 'untrusted' | 'handoff-script-missing';
+export type RelaunchRefusal = 'not-relaunchable' | 'session-live' | 'command-shadowed' | 'handoff-script-missing';
 
 /** `show` (Start session, bw-eptd.6): open the session's terminal shown, not out of sight. A bead the cap queues starts out of sight later. */
 export interface LaunchOptions {
@@ -106,7 +106,7 @@ export type SlingContext = Pick<SlingRecord, 'rank' | 'score'>;
  * left no slot: the bead is `dispatch-queued`, not started, and the wait queue starts it once a slot frees (bw-hjrn.3). */
 export type LaunchResult = { launched: true; recordError?: string; queued?: boolean } | { launched: false; reason: LaunchRefusal; message: string };
 /** The wait queue's own result for starting a bead that was already `dispatch-queued` (bw-hjrn.3; `pool` added bw-hjrn.4). */
-export type StartQueuedResult = { started: true } | { started: false; reason: 'not-queued' | 'cap' | 'blocked' | 'pool' | 'checked-out'; message: string; /** The bead's own wait reason (bw-ayyu): the key the wait queue reports a still-queued line once per change of. */ waitReason?: string };
+export type StartQueuedResult = { started: true } | { started: false; reason: 'not-queued' | 'cap' | 'blocked' | 'pool' | 'checked-out' | 'handoff-script-missing'; message: string; /** The bead's own wait reason (bw-ayyu): the key the wait queue reports a still-queued line once per change of. */ waitReason?: string };
 /** Sling epic's enqueue (bw-pbhb): what was recorded `dispatch-queued` in the one write, and what was refused, by id. */
 export interface EnqueueManyResult {
   enqueued: string[];
@@ -187,7 +187,17 @@ export class Launcher {
     private readonly launchHold: () => ((issue: Issue) => LaunchHold | undefined) | undefined = () => undefined,
     /** Folder trust (bw-znky, folderTrust.ts): ok when Claude Code trusts the session folder, or the human just trusted it; not ok when they declined. Default: always ok. */
     private readonly folderTrust: (cwd: string) => Promise<FolderTrustResult> = async () => ({ ok: true }),
+    /**
+     * Why no handoff script can be passed as $1 (bw-czub): the extension could not stage its scripts. Undefined when fine (the
+     * default). A session launched without one cannot write its handoff, so the launch is refused with a named reason instead.
+     */
+    private readonly handoffMissing: () => string | undefined = () => undefined,
   ) {}
+
+  /** The refusal message when this launch would carry no handoff script, else undefined. A `sessionCommand` override runs its own command. */
+  private missingHandoff(): string | undefined {
+    return this.sessionCommand() === undefined ? this.handoffMissing() : undefined;
+  }
 
   /** The claim's `billing_mode` entry, or nothing when the mode is not known. */
   private billingEntry(): Record<string, string> {
@@ -381,6 +391,10 @@ export class Launcher {
     if (shadowed.length > 0) {
       return refuseAll('command-shadowed', shadowed.join('; '));
     }
+    const noScript = this.missingHandoff();
+    if (noScript !== undefined) {
+      return refuseAll('handoff-script-missing', noScript);
+    }
     const blocking = (await this.configCheck()).filter((f) => f.severity === 'blocks');
     if (blocking.length > 0) {
       return refuseAll('config-blocked', blocking.map((f) => f.message).join('; '));
@@ -479,6 +493,10 @@ export class Launcher {
     const shadowed = this.sessionCommand() === undefined ? this.commandProblems() : [];
     if (shadowed.length > 0) {
       return refuse('command-shadowed', shadowed.join('; '));
+    }
+    const noScript = this.missingHandoff();
+    if (noScript !== undefined) {
+      return refuse('handoff-script-missing', noScript);
     }
     onProgress?.('Checking the store');
     try {
@@ -622,6 +640,11 @@ export class Launcher {
   }
 
   private async doStartQueued(id: string): Promise<StartQueuedResult> {
+    // The blocked-then-unblocked launch (bw-czub): same rule as a fresh sling, before anything is claimed.
+    const noScript = this.missingHandoff();
+    if (noScript !== undefined) {
+      return { started: false, reason: 'handoff-script-missing', message: noScript };
+    }
     const [before, all] = await Promise.all([this.backend.show(id), this.backend.list()]);
     if (before.status === 'closed' || !(before.labels ?? []).includes(LABEL_QUEUED)) {
       return { started: false, reason: 'not-queued', message: `${id} is not ${LABEL_QUEUED} any more` };
@@ -770,6 +793,10 @@ export class Launcher {
     const shadowed = this.sessionCommand() === undefined ? this.commandProblems() : [];
     if (shadowed.length > 0) {
       return refuseRelaunch('command-shadowed', shadowed.join('; '));
+    }
+    const noScript = this.missingHandoff();
+    if (noScript !== undefined) {
+      return refuseRelaunch('handoff-script-missing', noScript);
     }
     const issue = await this.backend.show(id);
     if (issue.status === 'closed' || !(issue.labels ?? []).includes(LABEL_RUNNING)) {

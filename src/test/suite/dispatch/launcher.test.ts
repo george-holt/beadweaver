@@ -2126,3 +2126,47 @@ suite('Launcher.launch folder trust', () => {
     assert.deepStrictEqual(asked, []);
   });
 });
+
+suite('a launch without a handoff script is refused, by name (bw-czub)', () => {
+  const MISSING = 'the handoff script could not be found';
+  /** handoffMissing is the Launcher's 19th constructor argument; arguments 8-18 keep their defaults. */
+  const make = (issue: Issue, override?: string) => {
+    const backend = new FakeBackend([issue]);
+    const terminals = new FakeTerminals();
+    const rest: unknown[] = new Array(11).fill(undefined);
+    const launcher = new (Launcher as unknown as new (...a: unknown[]) => Launcher)(backend, terminals, () => 2, () => [], () => override, new FakeWorkspaces(), () => 'sid', ...rest, () => MISSING);
+    return { backend, terminals, launcher };
+  };
+  const queued = () => bead('bw-a', { status: 'in_progress', labels: ['dispatch-queued'] });
+
+  test('a fresh launch is refused before anything is claimed, and opens no session', async () => {
+    const { backend, terminals, launcher } = make(bead('bw-a'));
+    const r = await launcher.launch('bw-a');
+    assert.deepStrictEqual(r, { launched: false, reason: 'handoff-script-missing', message: MISSING });
+    assert.deepStrictEqual([backend.writes, terminals.opened], [[], []]);
+  });
+
+  test('the blocked-then-unblocked (queue) launch is refused the same way and stays queued', async () => {
+    const { backend, terminals, launcher } = make(queued());
+    const r = await launcher.startQueued('bw-a');
+    assert.deepStrictEqual(r, { started: false, reason: 'handoff-script-missing', message: MISSING });
+    assert.deepStrictEqual(terminals.opened, []);
+    assert.ok((backend.beads[0].labels ?? []).includes('dispatch-queued'));
+  });
+
+  test('a relaunch is refused, and a sessionCommand override (which runs its own command) is not', async () => {
+    const lost = bead('bw-a', { status: 'in_progress', labels: ['dispatch-running'], metadata: { git_worktree_path: '/wt', [META_DISPATCH_SESSION]: 'x' } });
+    const relaunch = make(lost);
+    assert.strictEqual((await relaunch.launcher.relaunch('bw-a') as { reason?: string }).reason, 'handoff-script-missing');
+    assert.deepStrictEqual(relaunch.terminals.opened, []);
+    const custom = make(bead('bw-a'), 'echo {id}');
+    assert.deepStrictEqual(await custom.launcher.launch('bw-a'), { launched: true });
+  });
+
+  test('every launch with a script resolved carries it as $1, a queue start included', async () => {
+    const terminals = new FakeTerminals();
+    const launcher = new Launcher(new FakeBackend([queued()]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--P', () => 'C:/stable/handoff.js');
+    assert.deepStrictEqual(await launcher.startQueued('bw-a'), { started: true });
+    assert.match(terminals.opened[0].command, / bw-a C:\/stable\/handoff\.js"$/);
+  });
+});
