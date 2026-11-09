@@ -57,7 +57,7 @@ export function answerAskCommand(deps: AnswerAskDeps): (a?: unknown, b?: unknown
     try {
       await deps.respond(ask);
     } catch (err) {
-      sample?.fail(err instanceof Error ? err.message : String(err));
+      sample?.fail(err instanceof Error ? err.message : String(err), err);
       throw err;
     }
   };

@@ -19,6 +19,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { BuildIdentity, buildIdentity } from './deployLog';
+import { reasonOf } from './reason';
 import { beginRoot, endRoot, runInRoot, type Phase, type PhaseRoot } from './tracing';
 
 /** The single runaway guard for every sample (2 hours). Budgets judge slowness; this only bounds open state. */
@@ -73,6 +74,8 @@ export interface LatencySample {
   class?: string;
   outcome: LatencyOutcome;
   reason?: string;
+  /** Why it failed, in one word (bw-xydt, src/metrics/reason.ts); set whenever `outcome` is `failed`. The free-text `reason` stays local. */
+  reasonCode?: string;
   elapsedMs: number;
   marks: {
     perceived: { shownMs?: number };
@@ -224,9 +227,9 @@ export class ActionSample {
     }
   }
 
-  /** An error was shown with `reason`. */
-  fail(reason: string): void {
-    this.close('failed', reason);
+  /** An error was shown with `reason`; `err`, when the caller has it, supplies the reason code (otherwise `unknown`). */
+  fail(reason: string, err?: unknown): void {
+    this.close('failed', reason, reasonOf(err));
   }
 
   /** The optimistic state was contradicted by the confirmed one. Both times are kept. */
@@ -287,7 +290,7 @@ export class ActionSample {
     this.close('ok');
   }
 
-  private close(outcome: LatencyOutcome, reason?: string): void {
+  private close(outcome: LatencyOutcome, reason?: string, reasonCode?: string): void {
     if (this.done) {
       return;
     }
@@ -311,6 +314,7 @@ export class ActionSample {
       class: this.options.class,
       outcome,
       reason,
+      ...(reasonCode !== undefined ? { reasonCode } : {}),
       elapsedMs,
       marks: {
         perceived: { shownMs: maxOf((v) => v.perceivedMs) },

@@ -47,6 +47,8 @@ export function supervisorUrl(config: CityConfig): string {
  * `wsl.exe`/supervisor failed, which is a different problem from "nothing is configured yet" (bw-hs8.12).
  */
 export class CityNotConfiguredError extends Error {
+  /** The reason code of a failed span or latency sample (src/metrics/reason.ts). */
+  readonly reasonCode = 'city-not-configured';
   constructor(message: string) {
     super(message);
     this.name = 'CityNotConfiguredError';

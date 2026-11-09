@@ -249,7 +249,7 @@ export class CatalogueLatency {
   }
 
   private fail(entry: OpenGeneric, err: unknown): void {
-    entry.sample.fail(err instanceof Error ? err.message : String(err));
+    entry.sample.fail(err instanceof Error ? err.message : String(err), err);
     this.prune();
   }
 

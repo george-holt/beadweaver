@@ -16,6 +16,8 @@ export function checkedOutInMainMessage(branch: string, checkout: string): strin
 
 /** Thrown by `BeadWorkspaces.ensure` when the bead's branch is checked out in the main checkout rather than in its own worktree. */
 export class BranchCheckedOutError extends Error {
+  /** The reason code of a failed span or latency sample (src/metrics/reason.ts). */
+  readonly reasonCode = 'branch-checked-out';
   constructor(
     readonly branch: string,
     readonly checkout: string,

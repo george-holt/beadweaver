@@ -38,6 +38,20 @@ function sample(action, cls, { perceived, actual, responsive, completed, outcome
 }
 const breachesOf = (home) => JSON.parse(fs.readFileSync(alerts.breachesPath(home), 'utf8')).breaches;
 
+test('reasonCode: failures are grouped by reasonCode, most frequent first; a failure with no code is unknown (bw-xydt)', () => {
+  const failed = (reasonCode) => ({ ...sample('merge', 'bd write', { outcome: 'failed' }), reasonCode });
+  const samples = [failed('command-failed'), failed('ENOENT'), failed('command-failed'), failed(undefined), sample('merge', 'bd write', { perceived: 1, actual: 2 })];
+  assert.deepEqual(latency.failureReasons(samples), [
+    { code: 'command-failed', count: 2 },
+    { code: 'ENOENT', count: 1 },
+    { code: 'unknown', count: 1 },
+  ]);
+  assert.deepEqual(latency.summarise(samples).failures.map((f) => f.code), ['command-failed', 'ENOENT', 'unknown']);
+  const { text } = latency.latencyReport(samples, THRESHOLDS);
+  assert.match(text, /failures by reason: command-failed 2, ENOENT 1, unknown 1/);
+  assert.ok(!/failures by reason/.test(latency.latencyReport([sample('a', 'bd write', { perceived: 1, actual: 2 })], THRESHOLDS).text));
+});
+
 // --- AC1: statistics from fixture JSONL -------------------------------------------------------------
 
 test('percentile is nearest rank', () => {

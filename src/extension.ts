@@ -4,6 +4,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { BdBackend, execBd } from './backend/bdBackend';
 import { configureTrace } from './metrics/trace';
+import { setSpanValidation } from './metrics/tracing';
 import { gatherEvidence, RawBead, sourceFromBeads } from './closeout/evidence';
 import { gitMainFiles, MainFiles } from './dispatch/mainFiles';
 import { resolveBeadsRoot } from './backend/repositoryPath';
@@ -432,6 +433,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       (line) => output.info(line),
     );
   }
+  // A span that ends failed with no error.type throws in the test host and warns once per span name elsewhere (bw-xydt).
+  setSpanValidation(context.extensionMode === vscode.ExtensionMode.Test ? 'strict' : 'warn', (line) => output.warn(line));
   // Action latency samples (bw-pjwd.1, docs/design/action-latency.md): always on. Written under BEADWEAVER_HOME in
   // production only; the test host and F5 keep samples in memory behind `api.actionLatency.setSink` and never touch the home.
   let latencySink: LatencySink = context.extensionMode === vscode.ExtensionMode.Production ? jsonlSink(beadweaverHome(), (line) => output.warn(line)) : { append: () => undefined, flush: async () => undefined };

@@ -48,7 +48,7 @@ suite('tracing (bw-rsyh)', () => {
     startTracing({ memory: true });
     await assert.rejects(traceAsync('bad', 'c', undefined, () => Promise.reject(new TypeError('nope'))), /nope/);
     const bad = byName('bad');
-    assert.strictEqual(bad.attributes['error.type'], 'TypeError');
+    assert.strictEqual(bad.attributes['error.type'], 'unknown'); // reasonOf (bw-xydt): a plain error has no code
     assert.strictEqual(bad.status.code, 2);
   });
 

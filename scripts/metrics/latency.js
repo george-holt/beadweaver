@@ -127,6 +127,17 @@ function slowestPhase(samples) {
   return { name: top.view, count: top.count, p50: percentile(longest.filter((p) => p.name === top.view).map((p) => p.durationMs), 50) };
 }
 
+/** Failed samples counted by `reasonCode` (bw-xydt), most frequent first, ties alphabetical; a failure with no code counts as 'unknown'. */
+function failureReasons(samples) {
+  const counts = new Map();
+  for (const s of samples) {
+    if (s.outcome !== 'failed') continue;
+    const code = typeof s.reasonCode === 'string' && s.reasonCode ? s.reasonCode : 'unknown';
+    counts.set(code, (counts.get(code) || 0) + 1);
+  }
+  return [...counts].map(([code, count]) => ({ code, count })).sort((a, b) => b.count - a.count || a.code.localeCompare(b.code));
+}
+
 /** p50/p95 of each mark, outcome counts, proxy count and slowest view for one group of samples. */
 function summarise(samples) {
   const marks = samples.map(marksOf);
@@ -148,6 +159,7 @@ function summarise(samples) {
     proxy: samples.filter((s) => s.proxy === true).length,
     slowest: mostOften(samples.map((s) => s.slowestView).filter((v) => typeof v === 'string')),
     slowestPhase: slowestPhase(samples),
+    failures: failureReasons(samples),
   };
 }
 
@@ -214,6 +226,7 @@ function latencyReport(samples, thresholds, { weeksCollected = 0, window } = {})
   const tail = [
     `outcomes: ${outcomesText(a.overall)}`,
     `slowest view (most often): ${a.overall.slowest ? `${a.overall.slowest.view} (${a.overall.slowest.count} of ${a.samples})` : 'no data'}`,
+    ...(a.overall.failures.length ? [`failures by reason: ${a.overall.failures.map((f) => `${f.code} ${f.count}`).join(', ')}`] : []),
     ...alertText.trimEnd().split('\n'),
   ];
   const fixed = [...head, ...classLines, ...tail];
@@ -244,6 +257,7 @@ module.exports = {
   marksOf,
   mostOften,
   slowestPhase,
+  failureReasons,
   summarise,
   analyse,
   alertMetrics,

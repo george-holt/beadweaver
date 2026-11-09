@@ -169,6 +169,21 @@ first, at most 20.
 - **Observational only still holds.** A span reads the clock and allocates; it never triggers a render, a reveal or a
   read. The measurement on/off render-count tests run unchanged.
 
+## Reason codes (bw-xydt)
+
+A failure says why in one word. `reasonOf(err)` (`src/metrics/reason.ts`) gives: a `BackendError`'s `kind`
+(`command-failed`, `bd-missing`, ...); an execFile error's string `code` (`ENOENT`) or `exit-<n>`; the readonly
+`reasonCode` of `CityNotConfiguredError` (`city-not-configured`), `BranchCheckedOutError` (`branch-checked-out`) and
+`CleanupTerminalError` (`cleanup-terminal`); else `unknown`.
+
+- **Spans** record it as `error.type` (the OpenTelemetry convention) in `endSpan`. A validation span processor
+  (`tracing.ts`) throws when a span ends failed with no `error.type` in the test host (`setSpanValidation('strict')`,
+  set from `extension.ts` under `ExtensionMode.Test`) and warns once per span name elsewhere.
+- **Samples** record `reasonCode` beside the free-text `reason` (which stays local) whenever `outcome` is `failed`:
+  `ActionSample.fail(reason, err?)` takes the code from `err`; a failure the code only knows by its shown message
+  is `unknown`.
+- **Report.** `scripts/metrics/latency.js` prints `failures by reason: <code> <n>, ...`, most frequent first.
+
 ## Report and budgets
 
 `npm run metrics` (and `npm run metrics -- --latency` alone, no bd store needed) prints the latency

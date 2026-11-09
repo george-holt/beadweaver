@@ -456,6 +456,8 @@ export const META_CLEANUP_TERMINAL = 'cleanup_terminal';
  * the reconciler records `reason` as `cleanup_terminal` instead of backing off.
  */
 export class CleanupTerminalError extends Error {
+  /** The reason code of a failed span or latency sample (src/metrics/reason.ts). */
+  readonly reasonCode = 'cleanup-terminal';
   constructor(message: string) {
     super(message);
     this.name = 'CleanupTerminalError';

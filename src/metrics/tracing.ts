@@ -24,6 +24,7 @@ import {
   type ReadableSpan,
   type SpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
+import { reasonOf } from './reason';
 
 export interface TraceEvent {
   name: string;
@@ -220,12 +221,62 @@ class PhaseProcessor implements SpanProcessor {
   }
 }
 
+/** `strict` throws on an invalid span (the test host); `warn` reports it once per span name (production). */
+export type SpanValidationMode = 'strict' | 'warn';
+
+let validationMode: SpanValidationMode = 'warn';
+let validationWarn: (message: string) => void = () => undefined;
+const warnedNames = new Set<string>();
+
+/** Sets how an invalid span is handled, and where a warning goes. The extension host picks `strict` under test (src/extension.ts). */
+export function setSpanValidation(mode: SpanValidationMode, warn?: (message: string) => void): void {
+  validationMode = mode;
+  if (warn) {
+    validationWarn = warn;
+  }
+  warnedNames.clear();
+}
+
+/**
+ * A span that ended failed must say why: `error.type` is set (the AWS Toolkit validateMetricEvent pattern).
+ * Strict mode throws; warn mode calls `warn` once per span name.
+ */
+export function validateSpan(span: ReadableSpan, mode: SpanValidationMode, warn: (message: string) => void): void {
+  if (span.status.code !== SpanStatusCode.ERROR || span.attributes['error.type']) {
+    return;
+  }
+  const message = `span "${span.name}" ended failed without error.type; end it with endSpan(span, extra, err) so reasonOf(err) supplies it`;
+  if (mode === 'strict') {
+    throw new Error(message);
+  }
+  if (!warnedNames.has(span.name)) {
+    warnedNames.add(span.name);
+    warn(message);
+  }
+}
+
+class ValidationProcessor implements SpanProcessor {
+  onStart(): void {}
+
+  onEnd(span: ReadableSpan): void {
+    validateSpan(span, validationMode, validationWarn);
+  }
+
+  forceFlush(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  shutdown(): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
 const phases = new PhaseProcessor();
 /** Whether `startTracing` configured an output (trace file or memory): the trace is on. A provider can also run for open samples alone. */
 let outputs = false;
 
 function register(): void {
-  const processors: SpanProcessor[] = [phases];
+  const processors: SpanProcessor[] = [new ValidationProcessor(), phases];
   if (chrome) {
     processors.push(chrome);
   }
@@ -386,7 +437,7 @@ export function endSpan(span: Span, extra?: TraceArgs, err?: unknown): void {
     s.endArgs = extra;
   }
   if (err !== undefined) {
-    span.setAttribute('error.type', err instanceof Error ? err.name : typeof err);
+    span.setAttribute('error.type', reasonOf(err));
     span.setStatus({ code: SpanStatusCode.ERROR, message: err instanceof Error ? err.message : String(err) });
   }
   span.end();
