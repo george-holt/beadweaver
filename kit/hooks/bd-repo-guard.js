@@ -96,9 +96,9 @@ function main() {
       'assume. Ask the user whether this edit should happen here, outside version control. If they ' +
       'say yes, they confirm by typing this as a chat message on its own: confirm repo ' +
       normalizedDir +
-      ' (the kit records it; you do not), or run node .claude/kit/hooks/bd-repo-guard-confirm.js "' +
+      ' (the kit records it; the agent does not), or the human runs node .claude/kit/hooks/bd-repo-guard-confirm.js "' +
       normalizedDir +
-      '" with the ! prefix. Never run a confirm script yourself. Then retry this edit. That confirmation covers the rest of this session for that ' +
+      '" with the ! prefix. The agent never runs a confirm script. Then retry this edit. That confirmation covers the rest of this session for that ' +
       'directory only, not other out-of-repo paths.',
     'out-of-repo'
   );

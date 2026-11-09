@@ -66,7 +66,8 @@ for (const tag of ['[review]', '[after-merge]']) {
     assert.ok(denied(o));
     assert.match(reason(o), /bd-manual-criteria-confirm\.js create/);
     assert.match(reason(o), /confirm manual criteria create/);
-    assert.match(reason(o), /Ask the user/);
+    assert.match(reason(o), /Ask the human/);
+    assert.doesNotMatch(reason(o), /\byou\b|\byourself\b/i, 'names the parties, never I/you (bw-eaey)');
     assert.match(reason(o), /automated check/);
   });
 }
@@ -128,6 +129,14 @@ for (const [name, text] of Object.entries(PHRASES)) {
     assert.ok(denied(runGuard(`bd update bw-abcd --acceptance "${text}"`)), 'update too');
   });
 }
+
+test('an automated criterion that merely names the human is allowed; a human doing something is still denied (bw-eaey AC7)', () => {
+  const auto = 'the human sees the label "Human edits bw-bmfa" in the QuickPick, asserted by `node --test x.js` exit 0';
+  assert.ok(!denied(runGuard(`bd create --title=x ${ID} --acceptance "1. ${auto}"`)));
+  assert.ok(!denied(runGuard(`bd update bw-abcd --acceptance "1. ${auto}"`)));
+  assert.ok(denied(runGuard(`bd create --title=x ${ID} --acceptance "1. the human opens the panel and checks the layout"`)));
+  assert.ok(denied(runGuard(`bd create --title=x ${ID} --acceptance "1. the human must confirm the badge"`)));
+});
 
 test('a normal criterion that names a command is allowed (AC2)', () => {
   assert.ok(!denied(runGuard(`bd create --title=x ${ID} --acceptance "1. \`npm test\` exits 0 with no new failures\n2. integration test merge.test.ts covers the path"`)));

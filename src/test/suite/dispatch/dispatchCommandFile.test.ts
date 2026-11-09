@@ -13,6 +13,14 @@ suite('.claude/commands/bw-dispatch.md (bw-rdcs.2 AC2)', () => {
     assert.match(text, /Never run `bd-claim\.js` or `bd-session-release\.js`/);
   });
 
+  test('questions and options name the parties human and agent, never I/you (bw-eaey AC6)', () => {
+    for (const f of [file, path.resolve(__dirname, '../../../../kit/commands/bead.md')]) {
+      const text = fs.readFileSync(f, 'utf8');
+      assert.match(text, /Name the parties "human" and "agent"/);
+      assert.match(text, /Human edits bw-bmfa/);
+    }
+  });
+
   test('a permission refusal is asked about at the prompt, naming the refused action (bw-napf AC5, bw-eptd.3)', () => {
     const text = fs.readFileSync(file, 'utf8');
     assert.match(text, /refused by the permission layer/i);

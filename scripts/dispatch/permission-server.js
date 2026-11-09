@@ -81,7 +81,7 @@ async function askHost(pipe, req, { deadlineMs, retryMs }) {
     if (Date.now() - lastHeld >= deadlineMs) {
       return {
         behavior: 'deny',
-        message: `Beadweaver is not reachable (${r.gone}), so ${describe(req)} was not run. Do not retry it; hand off needs-input naming it if you cannot continue without it.`,
+        message: `Beadweaver is not reachable (${r.gone}), so ${describe(req)} was not run. The agent does not retry it; if it cannot continue without it, it hands off needs-input naming it.`,
       };
     }
     await new Promise((s) => setTimeout(s, retryMs));

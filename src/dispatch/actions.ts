@@ -218,11 +218,11 @@ export interface ActionsDeps {
 
 /** What the decision's option or Discuss sends (bw-beyk): never "Continue in this worktree", which would let it act at once. */
 export function decisionPickPrompt(option: string): string {
-  return `My choice: ${option}. Say in one line what you will do, then wait for my reply before acting.`;
+  return `The human's choice: ${option}. The agent says in one line what it will do, then waits for the human's reply before acting.`;
 }
 
 export const DECISION_DISCUSS_PROMPT =
-  'Restate the decision you need from me in at most 5 lines: what you are asking, each option and what it leads to, and your recommendation. Then wait for my reply before acting.';
+  'The agent restates the decision it needs from the human in at most 5 lines: what it is asking, each option and what it leads to, and its recommendation. Then it waits for the human\'s reply before acting.';
 
 /** An option click or Discuss on the decision screen (bw-beyk): `sent` once the line reached the session. */
 export type DecisionSendResult = { sent: true } | { sent: false; message: string };
@@ -496,7 +496,7 @@ export class DispatchActions {
 
   /**
    * An option of the bead's decision, clicked on the decision screen (bw-beyk): Show Session, with the choice as its next
-   * message plus "wait for my reply before acting", so the session answers in the terminal just brought forward
+   * message plus "waits for the human's reply before acting", so the session answers in the terminal just brought forward
    * rather than acting on a click. The option is re-checked against a fresh read of the decision, never trusted from
    * the page; an option labelled Discuss is Discuss. Records `decision-pick` once the line reached the session.
    */

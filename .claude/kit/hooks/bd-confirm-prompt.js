@@ -81,7 +81,7 @@ function main() {
     JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'UserPromptSubmit',
-        additionalContext: `The human typed a confirmation, recorded by the kit (not by you): ${said}. Retry the action that was denied.`,
+        additionalContext: `The human typed a confirmation, recorded by the kit (not by the agent): ${said}. Retry the action that was denied.`,
       },
     })
   );

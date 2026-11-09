@@ -1635,8 +1635,8 @@ Discuss), and the technical `detail` inside a collapsed `<details>`. Show Sessio
 
 - **An option click** posts the option's index; `DecisionPanel` maps it to the label of the decision it rendered and
   calls `DispatchActions.pickDecision`, which re-reads the decision (a label it does not offer is refused, nothing
-  sent), then runs Show Session with the line `My choice: <label>. Say in one line what you will do, then wait for my
-  reply before acting.` as its prompt -- bw-eptd.11's delivery (`Launcher.showSession(id, {prompt})`): typed into a
+  sent), then runs Show Session with the line `The human's choice: <label>. The agent says in one line what it will do,
+  then waits for the human's reply before acting.` as its prompt -- bw-eptd.11's delivery (`Launcher.showSession(id, {prompt})`): typed into a
   live session, or the first prompt of a resumed one, made shell-inert either way. An option labelled Discuss is Discuss.
 - ***Discuss…*** sends `DECISION_DISCUSS_PROMPT` the same way: restate the decision in at most 5 lines -- the ask,
   each option and what it leads to, the recommendation -- then wait.

@@ -37,7 +37,7 @@ export interface DecisionActions {
   acceptAndDefer(id: string, deferred: readonly number[], reason: string): Promise<AcceptAndDeferResult>;
   showSession(id: string): Promise<ShowSessionResult>;
   setAside(id: string): Promise<SetAsideResult>;
-  /** The decision's option (bw-beyk): Talk, then the choice typed into the session with "wait for my reply before acting". */
+  /** The decision's option (bw-beyk): Talk, then the choice typed into the session with "waits for the human's reply before acting". */
   pickDecision(id: string, option: string): Promise<DecisionSendResult>;
   /** Discuss… (bw-beyk): Talk, then ask the session to restate the decision in at most 5 lines and wait. */
   discussDecision(id: string): Promise<DecisionSendResult>;

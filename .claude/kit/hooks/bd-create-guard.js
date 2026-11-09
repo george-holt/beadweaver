@@ -149,11 +149,11 @@ function manualViolation(invocations, sessionId) {
         message:
           `Denied, nothing ran: a criterion tagged [${tagged[0].tag}] gives the human work, and the human has not said yes (${tagged[0].text}). ` +
           'Prefer an automated check (a named UI scenario via createDemoRun/extest, or an integration test); a human step is the exception. ' +
-          `Ask the user whether to allow it for ${a.verb === 'create' ? 'this new bead' : key}. If they say yes, they confirm by typing this as a chat message on its own: confirm ${label}  ` +
-          `(the kit records it; you do not). Or they run node .claude/kit/hooks/bd-manual-criteria-confirm.js ${key} with the ! prefix. ` +
+          `Ask the human whether to allow it for ${a.verb === 'create' ? 'this new bead' : key}. If the human says yes, the human confirms by typing this as a chat message on its own: confirm ${label}  ` +
+          `(the kit records it; the agent does not). Or the human runs node .claude/kit/hooks/bd-manual-criteria-confirm.js ${key} with the ! prefix. ` +
           'One typed line can cover several beads: confirm manual criteria <id> <id> ... (an id list), or a selector such as confirm manual criteria label:<name> ' +
           '(also status:<s>, type:<t>, combinable), resolved to ids when typed so a bead labelled later is not covered; a bare "all" is refused. ' +
-          'Never run a confirm script yourself. Then retry. A confirmation covers only the beads it named or resolved to (a create: this one create) for this session only.',
+          'The agent never runs a confirm script. Then retry. A confirmation covers only the beads it named or resolved to (a create: this one create) for this session only.',
       };
     }
   }

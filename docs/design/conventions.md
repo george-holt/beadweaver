@@ -665,6 +665,31 @@ On screen, "gate" means only a lifecycle gate: a point where work is checked wit
 
 `src/test/suite/vocabulary.test.ts` fails on any other "gate" in a view model or dispatch string that reaches a screen.
 
+## Naming the parties: "human" and "agent" (bw-eaey)
+
+**Text that can be read by either party names them `human` and `agent`, never "I" or "you".** This covers every
+question or option an agent puts to a human (AskUserQuestion, QuickPick, notification, webview copy), every prompt
+sent to a session, and the kit's commands, hook messages and policies. The pronouns flip meaning with the reader: the
+same sentence is the agent's "I" in a question and the human's "I" in an option label.
+
+**Why.** A dispatched session asked (2026-11-08): "my rules forbid editing other beads ... 1. I edit bw-bmfa
+(Recommended): You authorise one bd update". There "I" is the human in the option label and the agent in the question.
+Written with the parties named, the same dialog reads:
+
+> Criterion 3 says update bw-bmfa, but agents may not edit other beads. How should bw-bmfa be updated?
+> 1. **Human edits bw-bmfa** -- the human authorises one `bd update`...
+> 2. **Agent puts the text in the handoff** -- the human applies it at merge.
+
+Rules:
+
+- Say "the human" and "the agent" (or "agents" in general). Not owner, operator, lead, reviewer or approver; "human" was
+  chosen as the clearest and is provisional while it is tried out.
+- "User" meaning the extension's user, in product docs and on screen where only that reader sees it ("your beads"), is
+  not a party name and stays. The rule is about text where *who is speaking* is ambiguous.
+- Dated decision entries and quoted history are left as written.
+- The create guard's manual-criterion detector (`kit/hooks/lib/manual-criteria.js`) flags a human *doing*
+  something (confirms, judges, opens ...), not the word "human", so an automated criterion may name the human.
+
 ## UI verb Start, code term sling (bw-syyh)
 
 **The user-facing verb is Start; code and metadata say "sling".** Everything a user reads says Start, Starting…,
@@ -1594,9 +1619,9 @@ stuck bead. It is `reconcileBead` (pure, `src/dispatch/reconcile.ts`) plus a run
      own when it hands off*), with a **Show Session** button.
   4. **A session with nothing to re-check** (a session-lost bead the reconciler has not yet found ended): **Show Session** with
      a first prompt saying why Verify now could not run and what would unblock it — *Verify now was requested, but this
-     session has not written a handoff yet …* (or, with one, *your last handoff (`handoff_at`) was already verified at
-     `verify.at` and rejected: `verify.reason` …*), ending *If the work is complete and committed, re-submit your
-     handoff; otherwise say what is missing.* A live idle terminal gets it typed in (`SessionControl.message`); with
+     session has not written a handoff yet …* (or, with one, *the agent's last handoff (`handoff_at`) was already verified at
+     `verify.at` and rejected: `verify.reason` …*), ending *If the work is complete and committed, the agent
+     re-submits its handoff; otherwise it says what is missing.* A live idle terminal gets it typed in (`SessionControl.message`); with
      none, the session is resumed with it as its first prompt (`Launcher.showSession(id, { prompt })`, inert like every
      prompt). No label changes; only the `verify-now` event is stamped. A short notification gives the same reason.
   5. **Nothing to verify, re-check or resume** — closed, on hold, never dispatched, held by a human outside the

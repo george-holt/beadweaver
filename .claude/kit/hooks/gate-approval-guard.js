@@ -195,7 +195,7 @@ function denyReason(hit) {
   return `Denied, nothing ran: ${hit.what}. Only a human loosens a gate, from the Gates page or the bead panel ` +
     `(kit/POLICY.md, "Gate-approval guard"): a session cannot change ${where}, because that would let it approve ` +
     'its own work past a check. Leave it as it is; if a gate blocks this bead, say so in the handoff or ask the human ' +
-    'at your prompt.';
+    'at the prompt.';
 }
 
 function main() {

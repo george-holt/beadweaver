@@ -95,6 +95,10 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   question text is the bottom line (at most 30 words), each option's `label` (at most 6 words) is a
   choice and its `description` that choice's consequence (at most 25 words), and the option you
   recommend comes first with "(Recommended)" at the end of its label.
+- **Name the parties "human" and "agent" (bw-eaey).** Phrase every question and option that way,
+  never "I" or "you": the pronouns flip meaning between the question and an option label. Write
+  "Human edits bw-bmfa", not "I edit bw-bmfa"; "Agent puts the text in the handoff", not "You put
+  the text in the handoff" (`docs/design/conventions.md`, "Naming the parties").
 
   **Example: the bw-uczr.6 ask, before and after.** Bad (an engineering log; the decision is
   buried in the last sentence): "AC2 wants the beads level under 2,000px. ELK's layout constants

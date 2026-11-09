@@ -381,8 +381,8 @@ the human confirmed for this session by typing `confirm kit edit` (see below). U
 and the installer is gated by the same confirmation: any `node .../scripts/kit/install.js <repo>` (with or without `--kit`)
 is a kit write, denied without it, except `--check`, which only reads (bw-dhay). Only the kit that governs the session is
 protected: a path counts when it resolves into the repo this guard lives in (its main checkout or worktrees), so another
-repo's `.claude/kit` and `.claude/settings.json` are ordinary files, and a path outside any git repo still counts. Never
-confirm on your own: only the human says yes. Only a write counts (bw-qmhd): running a kit hook, reading a kit file
+repo's `.claude/kit` and `.claude/settings.json` are ordinary files, and a path outside any git repo still counts. The agent
+never confirms on its own: only the human says yes. Only a write counts (bw-qmhd): running a kit hook, reading a kit file
 (`cat`, `grep`, and `sed` without `-i`/`--in-place`, `-f` or a script `w`/`e` command), and a kit path that appears only inside a
 literal quoted argument (`bd create -d "... sed -i x .claude/kit/y"`) are allowed; a double-quoted argument holding `$(` or a
 backtick is still read as commands. Tests: `node kit/test/test-kit-protection.js`.

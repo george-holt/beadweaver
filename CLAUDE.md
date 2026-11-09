@@ -50,9 +50,9 @@ as to dispatched ones (Gas Town's rule).
   exception: it deletes origin's `bead/<id>` when that tip is the local tip it squashed, an ancestor
   of it, or a past tip of the local branch (same decision)
 - changing the GitHub repo's visibility, or publishing the extension anywhere (VS Code
-  Marketplace, Open VSX, a GitHub release), unless the user explicitly asks in the current
+  Marketplace, Open VSX, a GitHub release), unless the human explicitly asks in the current
   conversation — the repo stays private
-- any git write action the current user message has withheld ("don't push yet," "hold off") —
+- any git write action the human's current message has withheld ("don't push yet," "hold off") —
   a live instruction in this conversation always overrides this default, for this session only
 
 Force-push, rewriting history pushed to `main`, a visibility change and publishing are also
@@ -116,6 +116,9 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
   with the extension.
 
 Question them when they stop making sense, but read the rationale before reversing anything.
+
+**Name the parties "human" and "agent"** in every question, option, notification and session prompt,
+never "I" or "you" ([conventions](docs/design/conventions.md#naming-the-parties-human-and-agent-bw-eaey)).
 
 ## Working a bead
 

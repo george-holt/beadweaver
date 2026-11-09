@@ -419,7 +419,7 @@ export interface Decision {
 const DISCUSS_OPTION: DecisionOption = { label: 'Discuss', consequence: 'Opens the session to talk it through before anything changes.' };
 
 /**
- * A verify failure's options (bw-beyk): a click types the choice into the bead's own session with "wait for my reply
+ * A verify failure's options (bw-beyk): a click types the choice into the bead's own session with "waits for the human's reply
  * before acting" (`DispatchActions.pickDecision`), so each consequence is what that session then does -- not the
  * Retry / Send back / Take over verbs bw-eptd.6/.7 removed.
  */

@@ -73,8 +73,8 @@ suite('verifyNowDecision: what Verify now does, per bead (bw-eptd.11)', () => {
     assert.strictEqual(d.kind, 'resume');
     const prompt = d.kind === 'resume' ? d.prompt : '';
     assert.ok(prompt.includes(HANDOFF_AT) && prompt.includes(VERIFIED_AT) && prompt.includes(REJECTED), prompt);
-    assert.match(prompt, /^Verify now was requested, but your last handoff \(2026-10-24T22:11:25Z\) was already verified at 2026-10-25T06:36:59Z and rejected: /);
-    assert.match(prompt, /If the work is complete and committed, re-submit your handoff; otherwise say what is missing\.$/);
+    assert.match(prompt, /^Verify now was requested, but the agent's last handoff \(2026-10-24T22:11:25Z\) was already verified at 2026-10-25T06:36:59Z and rejected: /);
+    assert.match(prompt, /If the work is complete and committed, the agent re-submits its handoff; otherwise it says what is missing\.$/);
     assert.ok(d.kind === 'resume' && d.reason.includes(VERIFIED_AT) && d.reason.includes(REJECTED), 'the notification carries the same reason');
   });
 

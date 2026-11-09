@@ -48,7 +48,10 @@ set or clear one again, and you never run `gc bd close` on `$BEAD`.
   what it means for the product's users, then the options with their
   consequences; technical detail comes last, for whoever wants to check it.
   This is what the `decision` field below is for -- write it first, then
-  fill in `handoff` for the reader who keeps going.
+  fill in `handoff` for the reader who keeps going. Name the parties "human"
+  and "agent" in the ask and its options, never "I" or "you" (the pronouns flip
+  meaning between the question and an option label; `docs/design/conventions.md`,
+  "Naming the parties").
 
   **Example: the bw-uczr.6 handoff, before and after.** Bad (an engineering
   log; the decision is buried in the last sentence): "AC2 wants the beads

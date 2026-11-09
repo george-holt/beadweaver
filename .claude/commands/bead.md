@@ -134,6 +134,10 @@ field is criterion 1.
    `AskUserQuestion`, the `--blocker` text on `bd-session-release.js`, or (for a repo running
    Submit) a handoff's `decision` field, the same shape `docs/design/conventions.md` (Handoff
    metadata) requires of a dispatched session's `blocked`/`needs-input` handoff.
+   **Name the parties "human" and "agent" (bw-eaey).** Phrase every question and option that way,
+   never "I" or "you": the pronouns flip meaning between the question and an option label.
+   Write "Human edits bw-bmfa", not "I edit bw-bmfa"; "Agent puts the text in the handoff", not
+   "You put the text in the handoff" (`docs/design/conventions.md`, "Naming the parties").
 
    **Example: the bw-uczr.6 handoff, before and after.** Bad (an engineering log; the decision
    is buried in the last sentence): "AC2 wants the beads level under 2,000px. ELK's layout

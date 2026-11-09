@@ -1155,7 +1155,8 @@ suite('DispatchActions', () => {
     assert.strictEqual(launcher.prompts.length, 1);
     const text = launcher.prompts[0];
     assert.ok(text.includes('Tighten ELK spacing'), text);
-    assert.ok(text.includes('wait for my reply before acting'), text);
+    assert.ok(text.includes("waits for the human's reply before acting"), text);
+    assert.ok(!/\b(my|me|you|your)\b/i.test(text), `names the parties, never I/you (bw-eaey): ${text}`);
     assert.ok(!text.includes('Continue in this worktree'), text);
     assert.deepStrictEqual(backend.writes, []);
   });
@@ -1165,7 +1166,8 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(await actions.discussDecision('bw-b'), { sent: true });
     const text = launcher.prompts[0] ?? '';
     assert.ok(/at most 5 lines/.test(text), text);
-    assert.ok(/wait for my reply/.test(text), text);
+    assert.ok(/waits for the human's reply/.test(text), text);
+    assert.ok(!/\b(my|me|you|your)\b/i.test(text), `names the parties, never I/you (bw-eaey): ${text}`);
     assert.ok(!text.includes('Continue in this worktree'), text);
   });
 
@@ -1512,7 +1514,7 @@ suite('DispatchActions.verifyNow (bw-rzuv.3)', () => {
     assert.deepStrictEqual([r.verified, 'reason' in r ? r.reason : ''], [false, 'session-resumed']);
     assert.deepStrictEqual(launcher.calls, ['show bw-e']);
     assert.deepStrictEqual(launcher.prompts, [
-      'Verify now was requested, but your last handoff (2026-10-24T22:11:25Z) was already verified at 2026-10-25T06:36:59Z and rejected: handoff_at is from an earlier attempt. If the work is complete and committed, re-submit your handoff; otherwise say what is missing.',
+      "Verify now was requested, but the agent's last handoff (2026-10-24T22:11:25Z) was already verified at 2026-10-25T06:36:59Z and rejected: handoff_at is from an earlier attempt. If the work is complete and committed, the agent re-submits its handoff; otherwise it says what is missing.",
     ]);
     assert.match(r.verified ? '' : r.message, /2026-10-25T06:36:59Z and rejected: handoff_at is from an earlier attempt/);
     assert.deepStrictEqual([backend.writes, verified], [[], []]);

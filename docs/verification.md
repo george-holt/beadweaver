@@ -66,7 +66,7 @@ claim about behaviour, go find the code that does it.
 ## 2. The citation requirement (every bead, always)
 
 Every factual claim in a close reason, a checkpoint note, a decisions entry or
-a report back to the user carries a locator. Specific shapes, because a
+a report back to the human carries a locator. Specific shapes, because a
 generic "cite your sources" gets rationalized:
 
 - **"X says Y"** → `path:line` and the sentence quoted, or bead id and field

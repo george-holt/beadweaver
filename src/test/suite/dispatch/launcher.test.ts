@@ -971,7 +971,7 @@ suite('Launcher.showSession: Show Session (bw-eptd.2, bw-eptd.7)', () => {
     await launcher.showSession('bw-a');
     const command = terminals.opened[0].command;
     assert.strictEqual(command, resumeCommand('bw-a', handoff));
-    assert.match(command, /run the handoff script again/);
+    assert.match(command, /runs the handoff script again/);
     assert.ok(command.includes(`node ${handoff} bw-a handoff.json`), command);
     // Shell-inert, like every other prompt the launcher puts on a command line.
     assert.strictEqual(inert(resumeReminder('bw-a')), resumeReminder('bw-a'));

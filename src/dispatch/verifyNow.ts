@@ -69,8 +69,8 @@ const none = (reason: string): VerifyNowDecision => ({ kind: 'none', reason });
 function resumeOf(id: string, handoffAt: string, last: ReturnType<typeof lastVerify>): VerifyNowDecision {
   const prompt =
     handoffAt !== '' && last !== undefined
-      ? `Verify now was requested, but your last handoff (${handoffAt}) was already verified at ${last.at} and ${outcome(last)}. If the work is complete and committed, re-submit your handoff; otherwise say what is missing.`
-      : `Verify now was requested, but this session has not written a handoff yet${last ? ` (the last verify, at ${last.at}, ${outcome(last)})` : ''}. If the work is complete and committed, write your handoff; otherwise say what is missing.`;
+      ? `Verify now was requested, but the agent's last handoff (${handoffAt}) was already verified at ${last.at} and ${outcome(last)}. If the work is complete and committed, the agent re-submits its handoff; otherwise it says what is missing.`
+      : `Verify now was requested, but this session has not written a handoff yet${last ? ` (the last verify, at ${last.at}, ${outcome(last)})` : ''}. If the work is complete and committed, the agent writes its handoff; otherwise it says what is missing.`;
   const why =
     handoffAt !== '' && last !== undefined
       ? `its last handoff (${handoffAt}) was already verified at ${last.at} and ${outcome(last)}`
