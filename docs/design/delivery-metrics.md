@@ -424,6 +424,25 @@ epic ([Thresholds and breaches](#thresholds-and-breaches-bw-bfgh)), applied per 
 of to the whole file, since the other two keys already have a bound a human would set the same way
 given the same numbers.
 
+## Event-loop delay (bw-cztr)
+
+Webview long tasks are detected ([paintTrace](../../src/metrics/paintTrace.ts)); this is the
+extension host's own event loop. [src/metrics/eventLoop.ts](../../src/metrics/eventLoop.ts) runs
+`perf_hooks.monitorEventLoopDelay` from `activate`, and every 5 minutes and on `deactivate`
+appends `{p50, p99, max, count, commit, dirty}` (milliseconds, for the window just ended; the
+histogram is reset after each) to `<home>/metrics/event-loop/YYYY-MM-DD.jsonl`. A window with no
+observations writes nothing: a line of zeros would read as a perfectly responsive host.
+
+- **Production only**, like the latency samples: the test host and F5 neither start the monitor
+  nor touch the home.
+- Files older than 14 days are pruned; a write failure goes to the output channel and is never
+  thrown.
+- [scripts/metrics/eventLoop.js](../../scripts/metrics/eventLoop.js) prints one line in
+  `npm run metrics` (and alone with `--event-loop`): windows in the last 24 h, median p50, worst
+  p99 and max. No samples prints "no samples", not a zero.
+- **Report-only.** There is no entry in `thresholds.json`: a bound needs about a week of data
+  first, and setting it is a separate bead.
+
 ## Host (bw-jbnb.11)
 
 The bw-eptd.1 spike could not say what was scarce when `claude` launches hung: it recorded no

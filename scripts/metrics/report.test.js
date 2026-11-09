@@ -6,6 +6,7 @@ const path = require('node:path');
 const { readFiles } = require('./transcripts.js');
 const { commentsFromExport, report, parseEvent, isoWeek, aiFrameRows, ratingReport, regimeDates, regimeOf, regimeAgentGroups, augmentBugsWithAttribution, baselineSections, renderBaseline, verifyCauses, renderVerifyCauses } = require('./report.js');
 const { formatValue, renderFrame } = require('./frame.js');
+const { runEventLoop } = require('./report.js');
 
 const fx = (n) => path.join(__dirname, 'fixtures', n);
 const windows = () => readFiles(['single', 'two', 'resume1', 'resume2', 'stalls'].map((n) => fx(n + '.jsonl')));
@@ -429,4 +430,24 @@ test('renderBaseline prints a configured threshold\'s bound and reason directly 
   // no thresholds configured: no threshold line anywhere, and the default {} needs no caller-supplied arg
   const plain = renderBaseline(sections, { reproduceCmd: 'npm run metrics -- --baseline .' });
   assert.ok(!/threshold:/.test(plain));
+});
+
+test('AC3: the event-loop delay line is part of the metrics output (bw-cztr)', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const { spawnSync } = require('node:child_process');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-report-eventloop-'));
+  try {
+    const dir = path.join(home, 'metrics', 'event-loop');
+    fs.mkdirSync(dir, { recursive: true });
+    const sample = { v: 1, at: new Date().toISOString(), p50: 10.2, p99: 55.5, max: 120, count: 3000, commit: 'abc1234' };
+    fs.writeFileSync(path.join(dir, `${sample.at.slice(0, 10)}.jsonl`), JSON.stringify(sample) + '\n');
+    assert.match(runEventLoop(home), /^event-loop delay \(last 24 h\): 1 window\(s\), 3000 observations, median p50 10\.2 ms, worst p99 55\.5 ms/);
+    assert.equal(runEventLoop(path.join(home, 'absent')), 'event-loop delay (last 24 h): no samples');
+    const r = spawnSync(process.execPath, [path.join(__dirname, 'report.js'), '--event-loop'], { encoding: 'utf8', env: { ...process.env, BEADWEAVER_HOME: home } });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /event-loop delay \(last 24 h\): 1 window\(s\)/);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
 });

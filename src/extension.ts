@@ -18,6 +18,7 @@ import { footprintOf } from './dispatch/footprintSource';
 import { HOT_WINDOW_DAYS, hotspots } from './dispatch/hotspots';
 import { ActionLatency, jsonlSink, LatencySink } from './metrics/actionLatency';
 import { buildIdentity, recordActivation } from './metrics/deployLog';
+import { createEventLoopRecorder, EventLoopRecorder } from './metrics/eventLoop';
 import { FormLatency } from './metrics/formLatency';
 import { CatalogueLatency, setCatalogueLatency, timedCommand } from './metrics/catalogueLatency';
 import { ACTION_CATALOGUE } from './views/actionCatalogue';
@@ -434,6 +435,9 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // production only; the test host and F5 keep samples in memory behind `api.actionLatency.setSink` and never touch the home.
   let latencySink: LatencySink = context.extensionMode === vscode.ExtensionMode.Production ? jsonlSink(beadweaverHome(), (line) => output.warn(line)) : { append: () => undefined, flush: async () => undefined };
   const actionLatency = new ActionLatency({ sink: { append: (s) => latencySink.append(s), flush: () => latencySink.flush() } });
+  // Extension-host event-loop delay (bw-cztr, docs/design/delivery-metrics.md "Event-loop delay"): production only, like the latency samples.
+  eventLoop = createEventLoopRecorder({ enabled: context.extensionMode === vscode.ExtensionMode.Production, home: beadweaverHome(), onError: (line) => output.warn(line) });
+  eventLoop.start();
   const formLatency = new FormLatency(actionLatency);
   // Sling, Hold and Release hold (bw-pjwd.5): timed to every view that shows the bead's new state. The views are listed
   // once the sidebar's trees and the strip exist (`stateViewRegs`, set below).
@@ -2461,6 +2465,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
 /** Set by activate: waits for the event log's background writes (bw-vzhd.14), so shutting down does not drop them. */
 let flushEvents: (() => Promise<void>) | undefined;
 
+/** Set by activate: the event-loop delay recorder (bw-cztr); deactivate takes its final sample. */
+let eventLoop: EventLoopRecorder | undefined;
+
 export function deactivate(): Promise<void> | undefined {
-  return flushEvents?.();
+  const events = flushEvents?.();
+  const loop = eventLoop?.stop();
+  return events && loop ? Promise.all([events, loop]).then(() => undefined) : (events ?? loop);
 }

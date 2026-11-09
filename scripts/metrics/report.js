@@ -665,6 +665,12 @@ function runGitNetwork(home, thresholds, weeksCollected) {
   return text;
 }
 
+/** The extension-host event-loop delay line (bw-cztr, scripts/metrics/eventLoop.js): report-only, no breaches. */
+function runEventLoop(home) {
+  const eventLoop = require('./eventLoop.js');
+  return eventLoop.eventLoopReport(eventLoop.readSamples(home));
+}
+
 /** Transcript files of a repo: its own project dir plus its worktrees' (the slug of the path is a prefix). */
 function transcriptFiles(repo) {
   const root = path.join(os.homedir(), '.claude', 'projects');
@@ -802,6 +808,9 @@ if (require.main === module) {
     // bw-mjzh.10: the network-git budget alone (no bd store needed).
     const home = frame.defaultHome();
     console.log(runGitNetwork(home, alerts.loadThresholds(), new Set(frame.readFrozen(home).map((r) => r.week)).size));
+  } else if (argv.includes('--event-loop')) {
+    // bw-cztr: extension-host event-loop delay alone (no bd store needed).
+    console.log(runEventLoop(frame.defaultHome()));
   } else if (argv.includes('--disk')) {
     const disk = require('./disk.js');
     const idx = argv.indexOf('--disk');
@@ -844,6 +853,7 @@ if (require.main === module) {
     // not per repo: samples are one stream for this machine (bw-pjwd.6)
     console.log(runLatency(home, thresholds, weeksCollected));
     console.log(runGitNetwork(home, thresholds, weeksCollected));
+    console.log(runEventLoop(home));
   }
 }
 
@@ -870,4 +880,5 @@ module.exports = {
   renderVerifyCauses,
   mergeAndWriteBreaches,
   runLatency,
+  runEventLoop,
 };
