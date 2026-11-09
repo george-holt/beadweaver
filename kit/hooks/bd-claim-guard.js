@@ -1063,6 +1063,127 @@ function checkShellEdit(input) {
   );
 }
 
+/*
+ * bw-dfys.2: claim-guard/shell-write-outside. A session that owns a bead writes, moves and removes
+ * files only inside the bead's worktree or the session scratchpad: Edit/Write are already confined
+ * to the worktree, a shell mv/cp/rm or redirect was not (session ffde6845, bw-ktag, moved
+ * kit/hooks/lib/main-branch.js to Z:\scratch-mb.js and wrote /tmp/errs.txt). Read through the same
+ * commandSegments/expandSegments as the rules above, a segment is a write outside when
+ *   - a file redirect (> or >>) targets a path outside;
+ *   - mv, rm, rd, del, Move-Item, Remove-Item (and aliases) name any path outside (a move deletes its
+ *     source), or cp/Copy-Item name a destination outside (the source is only read).
+ * "Inside" is the worktrees of the beads the session owns (or was dispatched into), the git
+ * work tree of the command's cwd, or the scratchpad (<tmpdir>/claude/**). /dev/null and NUL are
+ * not files; a path built from a shell variable cannot be resolved and is not judged. `git mv` is a
+ * git command and stays inside the worktree by construction. Moves and copies inside the worktree
+ * stay allowed: Edit/Write cannot move a file.
+ */
+const MOVE_OR_REMOVE = new Set(['mv', 'move', 'move-item', 'mi', 'rm', 'ri', 'del', 'erase', 'rd', 'rmdir', 'remove-item']);
+const COPY_PROGRAMS = new Set(['cp', 'copy', 'copy-item', 'cpi']);
+const PS_DEST_PARAM = /^-(?:destination|path|literalpath)$/i;
+const PS_OTHER_VALUE_PARAMS = new Set(['-filter', '-include', '-exclude', '-credential', '-encoding', '-stream']);
+const UNRESOLVABLE = /[$`%]/;
+
+function gitTopLevel(dir) {
+  try {
+    return require('child_process')
+      .execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true })
+      .trim();
+  } catch {
+    return null;
+  }
+}
+
+/* The scratchpad Claude Code gives a session: <os tmpdir>/claude/<...>. */
+function scratchpadRoot() {
+  try {
+    return path.join(fs.realpathSync(require('os').tmpdir()), 'claude');
+  } catch {
+    return path.join(require('os').tmpdir(), 'claude');
+  }
+}
+
+/* The paths a segment moves, removes or writes: file redirects, plus the arguments of mv/rm/cp and their cmdlets. */
+function outsideWriteCandidates(seg) {
+  const out = seg.redirects.filter(writesFile).map((r) => r.target);
+  const prog = programName(seg.argv[0]);
+  const isMove = MOVE_OR_REMOVE.has(prog);
+  if (!isMove && !COPY_PROGRAMS.has(prog)) return out;
+  const args = seg.argv.slice(1);
+  const positional = [];
+  let dest = null;
+  for (let i = 0; i < args.length; i += 1) {
+    const a = args[i];
+    if ((a === '-t' || a === '--target-directory') && args[i + 1] !== undefined) {
+      dest = args[(i += 1)];
+    } else if (a.startsWith('--target-directory=')) {
+      dest = a.slice('--target-directory='.length);
+    } else if (PS_DEST_PARAM.test(a) && args[i + 1] !== undefined) {
+      const value = args[(i += 1)];
+      if (/^-destination$/i.test(a)) dest = value;
+      else positional.push(value);
+    } else if (PS_OTHER_VALUE_PARAMS.has(a.toLowerCase())) {
+      i += 1;
+    } else if (!a.startsWith('-') || a === '-') {
+      positional.push(a);
+    }
+  }
+  if (isMove) return out.concat(positional, dest ? [dest] : []);
+  return out.concat(dest ? [dest] : positional.length >= 2 ? [positional[positional.length - 1]] : []);
+}
+
+function checkShellWriteOutside(input) {
+  const command = input.tool_input && input.tool_input.command;
+  if (!command) return;
+  const sessionId = getSessionId(input);
+  if (!sessionId) return;
+  const cwd = input.cwd || process.cwd();
+
+  const segments = commandSegments(command, input.tool_name);
+  const nav = leadingNavigationTarget(segments, cwd);
+  const effectiveCwd = nav && !nav.laterNavigation ? nav.target : cwd;
+
+  const candidates = [];
+  for (const seg of expandSegments(segments)) {
+    for (const raw of outsideWriteCandidates(unwrapFeeder(seg))) {
+      if (!raw || NULL_TARGET.test(raw) || UNRESOLVABLE.test(raw)) continue;
+      candidates.push(raw);
+    }
+  }
+  if (candidates.length === 0) return;
+
+  // Only now ask who owns what: the common command writes nothing and never pays for the bd calls.
+  let inputs;
+  try {
+    inputs = getGuardInputs(cwd, sessionId);
+  } catch {
+    return; // can't determine ownership -- don't guess
+  }
+  const dispatched = inputs.workspace ? inputs.worktreeIndex.filter((b) => b.metadata && b.metadata.dispatch_session === sessionId) : [];
+  if (!inputs.workspace || (inputs.owned.length === 0 && dispatched.length === 0)) return;
+
+  const roots = [];
+  for (const bead of [...inputs.owned, ...dispatched]) {
+    for (const e of parseWorkspaceEntries(bead)) if (e.worktreePath) roots.push(e.worktreePath);
+  }
+  const top = gitTopLevel(fs.existsSync(effectiveCwd) ? effectiveCwd : cwd);
+  if (top) roots.push(top);
+  roots.push(scratchpadRoot());
+
+  for (const raw of candidates) {
+    let home = raw;
+    if (raw === '~' || /^~[\\/]/.test(raw)) home = path.join(require('os').homedir(), raw.slice(1));
+    const abs = canonicalizeFsPath(path.resolve(effectiveCwd, nativeTarget(home)), true);
+    if (roots.some((root) => isPathInside(canonicalizeFsPath(root, true), abs))) continue;
+    deny(
+      `This command writes, moves or removes ${raw} (${abs}), outside this bead's worktree and the session scratchpad. ` +
+        'A bead session changes files only inside its worktree (Edit/Write) and keeps temporary files in the scratchpad ' +
+        `(${scratchpadRoot().replace(/\\/g, '/')}). Point the command at the worktree or the scratchpad.`,
+      'shell-write-outside'
+    );
+  }
+}
+
 function checkBdCommand(command) {
   if (!command || !BD_INVOCATION.test(command)) return;
 
@@ -1584,6 +1705,7 @@ function main() {
     checkBdCommand(input.tool_input && input.tool_input.command);
     checkKitShell(input);
     checkShellEdit(input);
+    checkShellWriteOutside(input);
     checkBashCwd(input);
     pendingRewrite = ownerInjection(input);
   } else if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(input.tool_name)) {

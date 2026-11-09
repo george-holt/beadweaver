@@ -26,6 +26,7 @@ untagged denial.
 | claim-guard | confirm-invocation | the command runs a confirm script or the confirm-prompt hook itself |
 | claim-guard | kit-edit | an edit/command would change `.claude/kit/**` or its hook entries in `settings.json` |
 | claim-guard | shell-edit | a session that owns a bead runs a shell command that writes a file inside the repo (main checkout or any worktree): `sed -i`, `perl -i`, a `>`/`>>` redirect (so `cat > f <<EOF`), `tee`, `Set-Content`/`Add-Content`/`Out-File`; `node -`/`python -` (script from stdin); `node -e`/`-p`/`python -c` whose script calls a file-write API. Reads, `/dev/null`, `NUL`, the scratchpad, `npm`, `git` and `node <script file>` pass. Use Edit/Write. Off for one session with `BW_SHELL_WRITES=allow` in its `.claude/settings.local.json` env (bw-dfys.1) |
+| claim-guard | shell-write-outside | a session that owns a bead runs a shell command that writes, moves or removes a path outside the bead's worktree and the session scratchpad (`<tmpdir>/claude/**`): `mv`, `cp` (destination), `rm`, `Move-Item`/`Copy-Item`/`Remove-Item`, or a `>`/`>>` redirect; `/dev/null` and `NUL` are not files, and moves and copies inside the worktree stay allowed (bw-dfys.2) |
 | claim-guard | raw-claim-flag | raw `bd ... --claim` without also setting `claude_session_id` in the same command |
 | claim-guard | raw-unset-session-tag | raw `bd ... --unset-metadata claude_session_id` |
 | claim-guard | foreign-worktree | the target lands inside another Bead's worktree this session does not own |
