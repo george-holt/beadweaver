@@ -17,6 +17,7 @@ import { BranchCheckedOutError } from './branchCheckout';
 import { BackendError, Issue, IssueBackend, MessageResult, StopResult } from '../backend/types';
 import {
   DISPATCH_COMMAND,
+  PLUGIN_NAME,
   encodeSling,
   isDispatchLabel,
   LABEL_QUEUED,
@@ -181,7 +182,7 @@ export class Launcher {
     /** Global-config preflight (bw-memb, clean-install.md section 5): findings are reported by the caller; a `blocks` one refuses the launch. Read-only. */
     private readonly configCheck: () => Promise<ConfigFinding[]> = async () => [],
     /** The slash command a session runs (bw-dfsv.3): `bw-dispatch`, or the plugin's own in Stealth, where nothing is installed into the repo. */
-    private readonly dispatchCommand: () => string = () => DISPATCH_COMMAND,
+    private readonly dispatchCommand: () => string = () => `${PLUGIN_NAME}:${DISPATCH_COMMAND}`,
     /** The Launch gate (bw-uvke.12): why a bead is held until a human approves its launch; undefined when no gate is read (nothing is held). */
     private readonly launchHold: () => ((issue: Issue) => LaunchHold | undefined) | undefined = () => undefined,
     /** Folder trust (bw-znky, folderTrust.ts): ok when Claude Code trusts the session folder, or the human just trusted it; not ok when they declined. Default: always ok. */

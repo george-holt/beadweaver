@@ -70,7 +70,7 @@ Classes: **a** Beadweaver-essential, **b** personal policy (Beadweaver must not 
 | 7 | `~/.claude/settings.json`: `permissions.allow` (`grep *`, `find *`, `xargs *`, `git fetch *`), `hooks`, `additionalDirectories`, beep Stop hooks | b | none in `src/`. `docs/decisions/archive/process.md` inventory #14 | widens a `dontAsk` session today (§4 V6) → isolate. Other-project rules pruned (bw-xsaz, 2026-10-11); `grep`/`find`/`xargs` kept by recorded decision |
 | 8 | `~/.claude/sessions/<pid>.json` | a (Claude Code's own state, not user config) | `src/dispatch/claudeSessions.ts:2`, `src/extension.ts` (`claudeSessionsDir()`) | read-only. Honours `CLAUDE_CONFIG_DIR` via `src/dispatch/claudeConfigDir.ts` *(built, bw-ddda)* |
 | 9 | `~/.claude/plugins/installed_plugins.json`, `~/.claude/commands`, `~/.claude/skills` (read for shadowing) | a (read-only detector) | `src/dispatch/commandShadow.ts:49-53`, `src/extension.ts` (`commandProblems`) | *(built)*; rooted at the same resolved config dir *(bw-ddda)* |
-| 10 | `<workspace>/.claude/commands/bw-dispatch.md` | a (project files, not `~`) | `src/dispatch/launcher.ts:294`; `src/dispatch/installCommands.ts:1-6`; `src/extension.ts:645` | *(built)*. Writes into the customer's repo, with an overwrite prompt (`extension.ts:648-654`) |
+| 10 | `<workspace>/.claude/commands/bw-dispatch.md` *(no longer written, bw-aqmr)* | a (project files, not `~`) | `src/dispatch/launcher.ts:294`; `src/dispatch/installCommands.ts:1-6`; `src/extension.ts:645` | *(built)*. Writes into the customer's repo, with an overwrite prompt (`extension.ts:648-654`) |
 | 11 | launch permission flags | a | `src/dispatch/permissions.ts:50`; `launcher.ts:295`, `:340` | *(built)*. Not sufficient alone (§4 V6) |
 | 12 | shipped handoff script | a | `launcher.ts` `handoffArg`; `extension.ts:240-243` | *(built, bw-rdcs.16)* |
 | 13 | `.claude/settings.json` project hooks (`merge-gate.js`, `bd prime`) | a (project) | `.claude/settings.json:7,18`; `scripts/dispatch/merge-gate.js:5` | repo-local; a customer repo has neither. *(built, bw-jhhv.2)*: `merge-gate.js` now also ships inside `plugin/hooks/hooks.json`, so it reaches every repo Beadweaver dispatches into, not only this one — see row 78 below |
@@ -362,9 +362,8 @@ by `.vscodeignore`'s blanket `scripts/**` (only `scripts/dispatch/handoff.js` an
 tooling (decision: [the bead-workflow kit is project-owned and installed per repo](../decisions.md#the-bead-workflow-kit-is-project-owned-and-installed-per-repo-2026-10-07-bw-ftxd),
 "installed per repo... not installed globally"), for *this* repository's bead workflow — not a mechanism
 Beadweaver installs into anyone else's project. A customer's actual installed surface, in full, is: the
-extension itself; one command file (`.claude/commands/bw-dispatch.md`), written
-only after the "Install Commands" warning (`extension.ts` `warnWithInstall`/`INSTALL_LABEL`), never
-silently, and only for files that are *missing or differ*; and launch-time CLI flags computed in memory
+extension itself; no command file (bw-aqmr: the dispatch command is delivered by the bundled plugin, and Install Commands
+writes nothing; before it, one `.claude/commands/bw-dispatch.md` was written after the "Install Commands" warning); and launch-time CLI flags computed in memory
 per dispatch (`src/dispatch/permissions.ts`, `isolation.ts`) — nothing is ever written into the customer's
 own `.claude/settings.json`. So a bug report or a worry phrased as "Beadweaver installed merge-gate.js and
 kit hooks in my repo" should, on the evidence above, be read as this repo's own dev setup being inspected,

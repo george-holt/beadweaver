@@ -10,8 +10,8 @@ import { resolveBeadsRoot } from './backend/repositoryPath';
 import { findCollisions, readStorageProfile, StorageIdentity } from './backend/storageCollision';
 import { enableExport, notingWrites, readExportConfig, SnapshotFileReader } from './backend/snapshotFile';
 import { checkStore, ensureReady, profileFor, setDoltPassword, withEnv, workspaceEnv } from './backend/storageProfile';
-import { findCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
-import { DISPATCH_COMMAND, isDispatchLabel } from './dispatch/conventions';
+import { findPluginCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
+import { DISPATCH_COMMAND, DISPATCH_STEALTH_COMMAND, isDispatchLabel } from './dispatch/conventions';
 import { ConfigFinding, detectConfigConflicts, signInFinding } from './dispatch/configConflicts';
 import { EventLog, eventsFromComments, StoredEvent } from './dispatch/events';
 import { footprintOf } from './dispatch/footprintSource';
@@ -26,7 +26,7 @@ import { LatencyTreeProvider, TreeExpansion } from './metrics/treeLatency';
 import { activeBeadsStateView, epicsStateView, panelStateViews, treeModelReader, treeRowDigest } from './views/stateViews';
 import { setPaintListener, setResponsiveListener } from './metrics/paintTrace';
 import { fileBeads, frictionAlert, GuardFrictionAlert, GuardFrictionDeps, nodeScriptRunner, readLastRun, runIfDue } from './metrics/guardFriction';
-import { installCommands, planInstall } from './dispatch/installCommands';
+import { installCommands, planInstall, SHIPPED_COMMANDS } from './dispatch/installCommands';
 import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/actions';
 import { launchHoldReader } from './gates/launchGate';
 import { mergeGateReader } from './gates/mergeGate';
@@ -501,13 +501,15 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const verifySession = sessionEndChain.verifySession;
   /** `ended` is given when a session's own end triggers this (its exit, or undefined for a terminal end, is recorded first, bw-rdcs.18); a manual verify passes none and leaves the record alone. One session end per bead at a time (InFlightGuard inside the chain), whichever path starts it: the terminal exit, Hand back to system, the reconciler. */
   const endSession = sessionEndChain.endSession;
-  const commandProblems = (name: string) => {
+  // bw-aqmr: every dispatched session runs the plugin's command (Stealth: its variant), loaded from the extension's own
+  // bundled plugin/; nothing in the repo or its bead branches can be missing or shadowed, so this checks the build only.
+  const commandProblems = () => {
     const workspace = beadsFolder()?.uri.fsPath;
-    // Stealth (bw-dfsv.3): the plugin delivers the command, so nothing in the repo can be missing or shadowed.
-    if (workspace && !installCommandsOffered(beadweaverHome(), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? workspace)) {
+    if (!workspace) {
       return [];
     }
-    return workspace ? findCommandProblems(name, { configDir: claudeConfigDir(), workspace }, nodeCommandFs()) : [];
+    const stealth = isStealth(beadweaverHome(), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? workspace);
+    return findPluginCommandProblems(path.join(context.extensionUri.fsPath, 'plugin'), stealth ? DISPATCH_STEALTH_COMMAND : DISPATCH_COMMAND, nodeCommandFs());
   };
   // Global-config preflight (bw-memb, clean-install.md section 5): read-only. Notices are logged once per distinct
   // finding; a signed-in result is remembered for this window so the probe runs once, a failure is probed again.
@@ -697,7 +699,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     });
   };
   // Say so at startup, once, rather than only when the first launch is refused.
-  const startupProblems = commandProblems(DISPATCH_COMMAND);
+  const startupProblems = commandProblems();
   if (startupProblems.length > 0) {
     warnWithInstall(`Beadweaver commands may not run as shipped: ${startupProblems.join('; ')}`, startupProblems);
   }
@@ -783,7 +785,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const sharedLauncher = () => {
     const backend = getRealBackend();
     return (shared ??= backend ? new Launcher(backend, terminals, () => prefs().cap, () => {
-        const problems = commandProblems(DISPATCH_COMMAND);
+        const problems = commandProblems();
         if (problems.some((p) => p.includes(' is missing: '))) {
           warnWithInstall(`Not launched: ${problems.join('; ')}`, problems);
         }
@@ -2399,7 +2401,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     registerTimed(INSTALL_COMMANDS, async () => {
       const workspace = beadsFolder()?.uri.fsPath;
       if (workspace && !installCommandsOffered(beadweaverHome(), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? workspace)) {
-        void vscode.window.showInformationMessage('Install Commands: not needed in Stealth; /bw-dispatch comes from the Beadweaver plugin and nothing is written into the repo.');
+        void vscode.window.showInformationMessage('Install Commands: nothing to install; the dispatch command comes from the Beadweaver plugin and nothing is written into the repo. A copy already committed there is unused and can be deleted.');
         return;
       }
       if (!workspace) {
@@ -2407,7 +2409,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         return;
       }
       const source = path.join(context.extensionUri.fsPath, '.claude', 'commands');
-      const names = [DISPATCH_COMMAND];
+      const names = [...SHIPPED_COMMANDS];
       const plan = planInstall(source, workspace, names);
       const overwrite = new Set<string>();
       if (plan.differs.length > 0) {

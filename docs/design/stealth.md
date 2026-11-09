@@ -140,7 +140,7 @@ the team's tree, remote or history, and which child of epic bw-dfsv owns closing
 
 | # | Leak | Where | Owner |
 |---|---|---|---|
-| 1 | `.claude/commands/bw-dispatch.md` written into the repo | `src/dispatch/installCommands.ts:42` | **bw-dfsv.3 (built: Stealth launches `/beadweaver-kit:bw-dispatch` from the shipped plugin; Install Commands is not offered)** |
+| 1 | `.claude/commands/bw-dispatch.md` written into the repo | `src/dispatch/installCommands.ts:42` | **bw-dfsv.3 (built: Stealth launches `/beadweaver-kit:bw-dispatch-stealth` from the shipped plugin; Install Commands is not offered); since bw-aqmr Shared launches the plugin's `bw-dispatch` too and Install Commands writes nothing anywhere** |
 | 2 | `.vscode/settings.json` keys | `src/views/selectRepository.ts:53`, `src/views/dispatchCommands.ts:711` | **bw-dfsv.3 (built: in Stealth `repositoryPath` and `rankMode` live in `~/.beadweaver/projects/<name>.json`)** |
 | 3a | The snapshot-reads prompt told Stealth users `.beads/config.yaml` was tracked, and its "Don't ask again" lived in VS Code storage | `src/extension.ts` `learnExportConfig` | **bw-dfsv.1 (built: [snapshot prompt](#snapshot-prompt))** |
 | 3b | `.beads/config.yaml` export toggle write | `src/backend/snapshotFile.ts:222` | bw-dfsv.2 (built for the outside store: the config is under `~/.beadweaver/stores/`; the checkout-store choice still writes it, excluded) |

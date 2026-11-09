@@ -140,14 +140,22 @@ suite('shared mode unchanged (bw-dfsv.3)', () => {
     assert.strictEqual(rebound, 0);
     assert.strictEqual(readProjectSettings(f.home, projectName(f.repo)).repositoryPath, undefined);
     assert.strictEqual(configuredRepositoryPath(f.home, f.repo, '../x/.beads'), '../x/.beads');
-    assert.strictEqual(dispatchCommandName(f.home, f.repo), 'bw-dispatch');
-    assert.strictEqual(installCommandsOffered(f.home, f.repo), true);
+    // bw-aqmr: Shared launches the plugin's copy too, and Install Commands has nothing left to write into the repo.
+    assert.strictEqual(dispatchCommandName(f.home, f.repo), 'beadweaver-kit:bw-dispatch');
+    assert.strictEqual(installCommandsOffered(f.home, f.repo), false);
   });
 
   test('shared mode unchanged: a repo with no recorded mode reads as Shared too', () => {
     const f = fixture('shared');
     const unset = path.join(path.dirname(f.repo), 'unset-repo');
-    assert.strictEqual(installCommandsOffered(f.home, unset), true);
-    assert.strictEqual(dispatchCommandName(f.home, unset), 'bw-dispatch');
+    assert.strictEqual(installCommandsOffered(f.home, unset), false);
+    assert.strictEqual(dispatchCommandName(f.home, unset), 'beadweaver-kit:bw-dispatch');
+  });
+
+  test('bw-aqmr: Shared launches the plugin command, which exists in the built plugin under the manifest name', () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugin', '.claude-plugin', 'plugin.json'), 'utf8')) as { name: string };
+    const f = fixture('shared');
+    assert.strictEqual(dispatchCommandName(f.home, f.repo), `${manifest.name}:bw-dispatch`);
+    assert.ok(fs.existsSync(path.join(ROOT, 'plugin', 'commands', 'bw-dispatch.md')));
   });
 });

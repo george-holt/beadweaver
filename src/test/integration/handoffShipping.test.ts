@@ -6,6 +6,8 @@ import { spawnSync } from 'child_process';
 import { Issue } from '../../backend/types';
 import { dispatchPermissionFlags } from '../../dispatch/permissions';
 import { Launcher, LauncherBackend, SessionTerminals } from '../../dispatch/launcher';
+import { dispatchCommandName } from '../../backend/stealth';
+import { findPluginCommandProblems, nodeCommandFs } from '../../dispatch/commandShadow';
 
 // bw-rdcs.16: a dispatched session in a repo that is not Beadweaver has no scripts/dispatch/handoff.js in its
 // worktree, so the extension ships the script and the launch hands the session its absolute path.
@@ -41,13 +43,13 @@ suite('shipping the handoff script (bw-rdcs.16)', () => {
   test('the launch prompt carries the absolute path of the extension-shipped handoff script', async () => {
     const { launcher, started } = launcherWith(() => SCRIPT);
     await launcher.launch('bw-a');
-    assert.strictEqual(started[0], `claude PERMS --session-id sid "/bw-dispatch bw-a ${SCRIPT}"`);
+    assert.strictEqual(started[0], `claude PERMS --session-id sid "/beadweaver-kit:bw-dispatch bw-a ${SCRIPT}"`);
   });
 
   test('no shipped script known: the prompt is unchanged', async () => {
     const { launcher, started } = launcherWith(undefined);
     await launcher.launch('bw-a');
-    assert.strictEqual(started[0], 'claude PERMS --session-id sid "/bw-dispatch bw-a"');
+    assert.strictEqual(started[0], 'claude PERMS --session-id sid "/beadweaver-kit:bw-dispatch bw-a"');
   });
 
   test('a sessionCommand override can use {handoff}', async () => {
@@ -198,6 +200,35 @@ suite('shipping the handoff script (bw-rdcs.16)', () => {
       assert.strictEqual(written.handoff, handoff);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+suite('a Shared launch runs the plugin command (bw-aqmr)', () => {
+  test('a worktree with no .claude/commands/bw-dispatch.md launches the plugin command, which exists in the built plugin, and is not refused as missing-command', async () => {
+    const wt = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-aqmr-wt-'));
+    try {
+      assert.ok(!fs.existsSync(path.join(wt, '.claude')), 'the bead branch holds no command file');
+      const started: string[] = [];
+      const backend: LauncherBackend = {
+        ready: async () => [issue], list: async () => [issue], show: async () => ({ ...issue, metadata: { dispatch_sling: 'x' } }),
+        addLabel: async () => undefined, removeLabel: async () => undefined, relabel: async () => undefined, setMetadata: async () => undefined,
+        update: async () => undefined, unsetMetadata: async () => undefined, setStatus: async () => undefined,
+      };
+      const terminals = { open: (_i: string, c: string) => started.push(c) } as unknown as SessionTerminals;
+      const workspaces = { ensure: async () => ({ branch: 'bead/bw-a', path: wt }), discard: async () => undefined, push: async () => undefined };
+      const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-aqmr-home-'));
+      const name = dispatchCommandName(home, wt);
+      const manifest = JSON.parse(fs.readFileSync(path.join(repo, 'plugin', '.claude-plugin', 'plugin.json'), 'utf8')) as { name: string };
+      assert.strictEqual(name, `${manifest.name}:bw-dispatch`);
+      const problems = () => findPluginCommandProblems(path.join(repo, 'plugin'), 'bw-dispatch', nodeCommandFs());
+      const launcher = new Launcher(backend, terminals, () => 2, problems, () => undefined, workspaces, () => 'sid', () => 'PERMS', undefined, undefined, undefined, undefined, undefined, undefined, undefined, () => name);
+      const result = await launcher.launch('bw-a');
+      assert.notStrictEqual((result as { refused?: string }).refused, 'command-shadowed');
+      assert.strictEqual(started[0], `claude PERMS --session-id sid "/${name} bw-a"`);
+      assert.ok(fs.existsSync(path.join(repo, 'plugin', 'commands', `${name.split(':')[1]}.md`)), 'the command exists in the built plugin under that name');
+    } finally {
+      fs.rmSync(wt, { recursive: true, force: true });
     }
   });
 });

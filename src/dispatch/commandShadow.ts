@@ -69,6 +69,16 @@ export function findCommandProblems(name: string, roots: CommandRoots, fs: Comma
   return problems;
 }
 
+/**
+ * The plugin-delivered dispatch command (bw-aqmr): a launch loads the extension's bundled `plugin/` with `--plugin-dir`,
+ * so the command is there iff the built plugin holds its file. Nothing in the workspace is read -- a bead branch's own
+ * `.claude/commands/` is irrelevant -- and a project command cannot shadow the namespaced name.
+ */
+export function findPluginCommandProblems(pluginRoot: string, name: string, fs: CommandFs): string[] {
+  const file = path.join(pluginRoot, 'commands', `${name}.md`);
+  return fs.exists(file) ? [] : [`/${name} is missing from the Beadweaver plugin: ${file} does not exist (run npm run compile)`];
+}
+
 /** The real filesystem. */
 export function nodeCommandFs(): CommandFs {
   return {

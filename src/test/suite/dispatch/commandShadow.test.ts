@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import * as path from 'path';
-import { CommandFs, findCommandProblems } from '../../../dispatch/commandShadow';
+import { CommandFs, findCommandProblems, findPluginCommandProblems, nodeCommandFs } from '../../../dispatch/commandShadow';
 
 const HOME = path.join('/home', 'u');
 const WS = path.join('/work', 'repo');
@@ -62,5 +62,27 @@ suite('commandShadow (docs/design/command-names.md)', () => {
   test('other names do not collide', () => {
     const user = path.join(CFG, 'commands', 'dispatch.md');
     assert.deepStrictEqual(findCommandProblems('bw-dispatch', where, fsOf({ [own('bw-dispatch')]: '', [user]: '' })), []);
+  });
+});
+
+suite('plugin dispatch command (bw-aqmr)', () => {
+  const PLUGIN = path.join('/ext', 'plugin');
+  const cmd = (name: string) => path.join(PLUGIN, 'commands', `${name}.md`);
+
+  test('the command in the built plugin: no problems, whatever the workspace holds (no .claude/commands/bw-dispatch.md read)', () => {
+    assert.deepStrictEqual(findPluginCommandProblems(PLUGIN, 'bw-dispatch', fsOf({ [cmd('bw-dispatch')]: '' })), []);
+  });
+
+  test('the command absent from the built plugin: reported as missing from the plugin, not as an installable workspace file', () => {
+    const p = findPluginCommandProblems(PLUGIN, 'bw-dispatch', fsOf({ [own('bw-dispatch')]: '' }));
+    assert.strictEqual(p.length, 1);
+    assert.match(p[0], /missing from the Beadweaver plugin/);
+    assert.ok(!p[0].includes(' is missing: '), 'no Install Commands offer: installing into the repo would not fix a plugin build');
+  });
+
+  test('the shipped plugin holds the command the Shared and Stealth launches name', () => {
+    const real = path.resolve(__dirname, '../../../../plugin');
+    assert.deepStrictEqual(findPluginCommandProblems(real, 'bw-dispatch', nodeCommandFs()), []);
+    assert.deepStrictEqual(findPluginCommandProblems(real, 'bw-dispatch-stealth', nodeCommandFs()), []);
   });
 });

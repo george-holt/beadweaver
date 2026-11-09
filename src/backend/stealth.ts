@@ -17,6 +17,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { outsideBeadsDir } from './repositoryPath';
 import { DISPATCH_COMMAND, DISPATCH_STEALTH_COMMAND, PLUGIN_NAME } from '../dispatch/conventions';
+import { SHIPPED_COMMANDS } from '../dispatch/installCommands';
 import { projectName, readProjectSettings, writeProjectMode, type RepoMode, type StoreLocation } from '../settings/projectSettings';
 
 export type { RepoMode, StoreLocation };
@@ -130,14 +131,18 @@ export function isStealth(home: string, repoRoot: string): boolean {
  * path, the key the project file uses; none touches the repo.
  */
 
-/** The slash command a dispatched session runs: the plugin-delivered one in Stealth (nothing is installed into the repo), else the project's own `/bw-dispatch`. */
+/**
+ * The slash command a dispatched session runs: always the plugin-delivered one (every launch loads the bundled plugin,
+ * bw-jhhv.1), the Stealth variant in Stealth. Shared used to run the repo's committed `.claude/commands/bw-dispatch.md`,
+ * which a bead branch cut before that file existed does not have (bw-aqmr).
+ */
 export function dispatchCommandName(home: string, repoRoot: string): string {
-  return isStealth(home, repoRoot) ? `${PLUGIN_NAME}:${DISPATCH_STEALTH_COMMAND}` : DISPATCH_COMMAND;
+  return `${PLUGIN_NAME}:${isStealth(home, repoRoot) ? DISPATCH_STEALTH_COMMAND : DISPATCH_COMMAND}`;
 }
 
-/** Whether Install Commands is offered: never in Stealth, where the plugin delivers the command. */
-export function installCommandsOffered(home: string, repoRoot: string): boolean {
-  return !isStealth(home, repoRoot);
+/** Whether Install Commands is offered: never, since the plugin delivers every command a launch runs (bw-aqmr; Stealth since bw-dfsv.3). */
+export function installCommandsOffered(_home: string, _repoRoot: string): boolean {
+  return SHIPPED_COMMANDS.length > 0;
 }
 
 /** The `beadweaver.repository.path` value in force: in Stealth the one kept in the project file wins over a workspace setting. */

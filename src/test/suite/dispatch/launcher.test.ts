@@ -249,7 +249,7 @@ suite('Launcher.launch', () => {
     const { terminals, launcher } = setup([bead('bw-a')]);
     await launcher.launch('bw-a');
     assert.deepStrictEqual(terminals.opened, [
-      { id: 'bw-a', command: `claude ${dispatchPermissionFlags([])} --session-id 00000000-0000-4000-8000-000000000001 "/bw-dispatch bw-a"`, cwd: 'C:/repo/.beads/worktrees/bw-a' },
+      { id: 'bw-a', command: `claude ${dispatchPermissionFlags([])} --session-id 00000000-0000-4000-8000-000000000001 "/beadweaver-kit:bw-dispatch bw-a"`, cwd: 'C:/repo/.beads/worktrees/bw-a' },
     ]);
   });
 
@@ -257,7 +257,7 @@ suite('Launcher.launch', () => {
     const terminals = new FakeTerminals();
     const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', () => '--PERMS');
     await launcher.launch('bw-a');
-    assert.strictEqual(terminals.opened[0].command, 'claude --PERMS --session-id sid "/bw-dispatch bw-a"');
+    assert.strictEqual(terminals.opened[0].command, 'claude --PERMS --session-id sid "/beadweaver-kit:bw-dispatch bw-a"');
   });
 
   test('bw-dispatch via plugin: a launch with the Stealth command name runs the plugin-delivered command (bw-dfsv.3)', async () => {
@@ -271,7 +271,7 @@ suite('Launcher.launch', () => {
     const terminals = new FakeTerminals();
     const launcher = new Launcher(new FakeBackend([bead('bw-a')]), terminals, () => 2, () => [], () => undefined, new FakeWorkspaces(), () => 'sid', (id: string) => `--PERMS:${id}`);
     await launcher.launch('bw-a');
-    assert.strictEqual(terminals.opened[0].command, 'claude --PERMS:bw-a --session-id sid "/bw-dispatch bw-a"');
+    assert.strictEqual(terminals.opened[0].command, 'claude --PERMS:bw-a --session-id sid "/beadweaver-kit:bw-dispatch bw-a"');
   });
 
   suite('A Lite launch never builds a claude -p command or an MCP ask config (bw-eptd.7 AC2)', () => {
@@ -854,7 +854,7 @@ suite('Launcher.relaunch', () => {
     const { backend, terminals, launcher } = setup([lost(['dispatch-running'], { metadata: { git_worktree_path: '/wt/bw-a' } })]);
     assert.deepStrictEqual(await launcher.relaunch('bw-a'), { launched: true });
     const sid = '00000000-0000-4000-8000-000000000001';
-    assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: `claude ${dispatchPermissionFlags([])} --session-id ${sid} "/bw-dispatch bw-a"`, cwd: '/wt/bw-a' }]);
+    assert.deepStrictEqual(terminals.opened, [{ id: 'bw-a', command: `claude ${dispatchPermissionFlags([])} --session-id ${sid} "/beadweaver-kit:bw-dispatch bw-a"`, cwd: '/wt/bw-a' }]);
     assert.deepStrictEqual(backend.writes, []);
     assert.deepStrictEqual(backend.metaWrites.sort(), ['bw-a dispatch_session', 'bw-a dispatch_started_at'], 'a relaunch is not a sling: the session id and start stamp are written, the original record stays');
   });
@@ -874,7 +874,7 @@ suite('Launcher.relaunch', () => {
       flags,
     );
     await launcher.relaunch('bw-a');
-    assert.strictEqual(terminals.opened[0].command, 'claude --PERMS:bw-a --session-id 00000000-0000-4000-8000-000000000009 "/bw-dispatch bw-a"');
+    assert.strictEqual(terminals.opened[0].command, 'claude --PERMS:bw-a --session-id 00000000-0000-4000-8000-000000000009 "/beadweaver-kit:bw-dispatch bw-a"');
     assert.deepStrictEqual(seen, ['bw-a']);
   });
 
@@ -1860,9 +1860,9 @@ suite('Launcher: guards and rollbacks pinned by mutation testing (bw-jztx.5)', (
 
     test('a shell-inert handoff path is the second argument of /bw-dispatch; an unsafe one, or none, is left out', async () => {
       for (const [handoff, expected] of [
-        ['/ext/scripts/dispatch/handoff.js', 'claude --PERMS --session-id sid "/bw-dispatch bw-a /ext/scripts/dispatch/handoff.js"'],
-        ['/ext/a b"; calc', 'claude --PERMS --session-id sid "/bw-dispatch bw-a"'],
-        [undefined, 'claude --PERMS --session-id sid "/bw-dispatch bw-a"'],
+        ['/ext/scripts/dispatch/handoff.js', 'claude --PERMS --session-id sid "/beadweaver-kit:bw-dispatch bw-a /ext/scripts/dispatch/handoff.js"'],
+        ['/ext/a b"; calc', 'claude --PERMS --session-id sid "/beadweaver-kit:bw-dispatch bw-a"'],
+        [undefined, 'claude --PERMS --session-id sid "/beadweaver-kit:bw-dispatch bw-a"'],
       ] as const) {
         const { terminals, launcher } = make(handoff);
         await launcher.launch('bw-a');

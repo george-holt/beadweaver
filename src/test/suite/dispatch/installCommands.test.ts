@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { installCommands, planInstall } from '../../../dispatch/installCommands';
+import { installCommands, planInstall, SHIPPED_COMMANDS } from '../../../dispatch/installCommands';
 
 suite('installCommands (docs/design/command-names.md#installing-the-commands)', () => {
   let src: string;
@@ -46,5 +46,24 @@ suite('installCommands (docs/design/command-names.md#installing-the-commands)', 
     installCommands(src, ws, names, new Set());
     assert.deepStrictEqual(planInstall(src, ws, names), { missing: [], same: names, differs: [] });
     assert.deepStrictEqual(installCommands(src, ws, names, new Set()).written, []);
+  });
+});
+
+suite('Install Commands in Shared (bw-aqmr)', () => {
+  test('writes no bw-dispatch.md: the plugin delivers it, so the shipped set is empty and nothing lands in the repo', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-install-shared-'));
+    try {
+      const src = path.join(root, 'src');
+      const ws = path.join(root, 'ws');
+      fs.mkdirSync(src);
+      fs.mkdirSync(ws);
+      fs.writeFileSync(path.join(src, 'bw-dispatch.md'), 'shipped dispatch');
+      assert.deepStrictEqual([...SHIPPED_COMMANDS], []);
+      const r = installCommands(src, ws, [...SHIPPED_COMMANDS], new Set());
+      assert.deepStrictEqual(r.written, []);
+      assert.ok(!fs.existsSync(path.join(ws, '.claude')), 'not even an empty .claude/commands');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });

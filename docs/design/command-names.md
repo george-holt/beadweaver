@@ -10,7 +10,7 @@ detects a shadow. Why the choices were made: [decision](../decisions/archive/pro
 
 | name | file | used by |
 |---|---|---|
-| `/bw-dispatch <bead-id>` | [.claude/commands/bw-dispatch.md](../../.claude/commands/bw-dispatch.md) | the launcher: `claude "/bw-dispatch <id>"` ([launcher.ts](../../src/dispatch/launcher.ts)) |
+| `/beadweaver-kit:bw-dispatch <bead-id>` | [.claude/commands/bw-dispatch.md](../../.claude/commands/bw-dispatch.md) is the source; `scripts/kit/build-plugin.js` copies it to `plugin/commands/bw-dispatch.md` | the launcher, Shared and Stealth alike (Stealth: `bw-dispatch-stealth`): `claude "/beadweaver-kit:bw-dispatch <id>"` ([launcher.ts](../../src/dispatch/launcher.ts), `dispatchCommandName` in [stealth.ts](../../src/backend/stealth.ts)) |
 
 The name is a constant in [conventions.ts](../../src/dispatch/conventions.ts)
 (`DISPATCH_COMMAND`); rename the file and the constant together.
@@ -26,6 +26,16 @@ same probe: a Windows path passed as an argument must not go through Git Bash, w
 splits it.
 
 ## Installing the commands
+
+**Nothing is installed any more (bw-aqmr).** Every launch loads the extension's bundled plugin with `--plugin-dir`
+(bw-jhhv.1) and runs the command from it, in Shared as in Stealth, so a bead branch cut before a repo committed
+`.claude/commands/bw-dispatch.md` can no longer start a session that prints `Unknown command: /bw-dispatch`
+(seen in a Shared repo, 2026-11-07; the stale cut is bw-fegj). Install Commands (`SHIPPED_COMMANDS` in
+[installCommands.ts](../../src/dispatch/installCommands.ts)) now has an empty set and writes nothing. A copy a repo already
+committed is inert, not harmful: a project command is not namespaced, so it does not shadow `beadweaver-kit:bw-dispatch`
+(and a user-level `bw-dispatch` cannot shadow it either); delete it when convenient. The missing-command check
+(`findPluginCommandProblems`) looks at the built `plugin/commands/` and reads nothing in the workspace. This repo keeps its
+own copy because it is the plugin's source file. The text below describes the retired behaviour.
 
 The file ships inside the `.vsix` (`.vscodeignore` re-includes `.claude/commands/*.md`), so a
 workspace that is not this repo has no copy until it installs one. **Beadweaver: Install Commands**

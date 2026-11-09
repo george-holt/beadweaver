@@ -8,6 +8,13 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
+/**
+ * The commands Install Commands writes into a workspace: none. The plugin loaded with every launch delivers
+ * `bw-dispatch` (bw-aqmr), so a repo-committed copy is inert and a stale one can no longer break a launch. A copy a repo
+ * already committed stays where it is: a project command does not shadow the namespaced plugin command.
+ */
+export const SHIPPED_COMMANDS: readonly string[] = [];
+
 export interface InstallPlan {
   missing: string[];
   same: string[];
@@ -42,12 +49,12 @@ export function planInstall(source: string, workspace: string, names: string[]):
 export function installCommands(source: string, workspace: string, names: string[], overwrite: ReadonlySet<string>): InstallResult {
   const plan = planInstall(source, workspace, names);
   const result: InstallResult = { written: [], skipped: [] };
-  fs.mkdirSync(commandsDir(workspace), { recursive: true });
   for (const name of [...plan.missing, ...plan.differs]) {
     if (plan.differs.includes(name) && !overwrite.has(name)) {
       result.skipped.push(name);
       continue;
     }
+    fs.mkdirSync(commandsDir(workspace), { recursive: true });
     fs.copyFileSync(file(source, name), file(commandsDir(workspace), name));
     result.written.push(name);
   }
