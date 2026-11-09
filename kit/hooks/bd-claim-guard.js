@@ -504,7 +504,7 @@ function getEditTargetPath(input) {
  * Code's classifier refuses and which this guard refuses first, deterministically. Matches a node invocation naming one of them
  * anywhere in the command (env prefixes, cd, pipes, bash -c and node -e included); reading or searching the files does not.
  */
-const CONFIRM_INVOCATION = /\bnode(?:js)?(?:\.exe)?\b[^|;&\n]*\bbd-(?:store-guard-confirm|repo-guard-confirm|epic-close-confirm|manual-criteria-confirm|confirm-prompt)\.js/i;
+const CONFIRM_INVOCATION = /\bnode(?:js)?(?:\.exe)?\b[^|;&\n]*\bbd-(?:store-guard-confirm|repo-guard-confirm|epic-close-confirm|confirm-prompt)\.js/i;
 
 // `node --check <file>` only parses it (found by the independent check): not a confirmation.
 const SYNTAX_CHECK = /\bnode(?:js)?(?:\.exe)?\s+(?:--check|-c)\b/i;
@@ -515,7 +515,7 @@ function checkConfirmInvocation(command) {
     'Denied: the kit\'s confirm scripts and its confirm-prompt hook are the human\'s, not the agent\'s; an agent running one would confirm its own guard. ' +
       'Ask the human, and if they say yes they type, as a chat message on its own, confirm <label> (for the kit: confirm kit edit; for a ' +
       'store action: confirm followed by the label the denial named; for an out-of-repo edit: confirm repo <directory>; for an epic close: ' +
-      'confirm epic <id>; for manual criteria: confirm manual criteria <id> [<id>...] or label:<name>). ' +
+      'confirm epic <id>). ' +
       'The kit records it, then retry. The human can also run a confirm script themselves with the ! prefix.',
     'confirm-invocation'
   );

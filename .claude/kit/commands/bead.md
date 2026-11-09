@@ -159,7 +159,7 @@ field is criterion 1.
    scenario via `createDemoRun`/extest, an `npm run demo:*` script, or an integration test) and
    count it met with that test as evidence. If it cannot be automated, it is `[review]` (judged
    at Merge) or, if it needs the merged result, `[after-merge]` (judged in Review, after
-   merge). Any human step needs the human's yes: ask before tagging or rewriting a criterion.
+   merge). A tagged criterion needs no confirmation to write: the person reviews it at the end.
 5. If the bead has no acceptance criteria, write them down and confirm them
    with the user before implementing. Write a suite-level criterion as "no new
    failures compared with main" (e.g. "`npm test` shows no new failures

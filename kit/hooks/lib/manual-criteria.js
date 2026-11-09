@@ -6,12 +6,13 @@
  * guard reads the --acceptance text of `bd create` / `bd update`:
  *
  *   - a criterion tagged [review] (a human judgement made before merge, at Merge) or [after-merge] (a human action or observation
- *     only possible once the queue has merged) needs the human's yes first, for that bead (or the pending create) and that session;
+ *     only possible once the queue has merged) is allowed as is: the person reviews it at the end (bw-xgfc dropped the
+ *     confirm-at-creation gate bw-jjmt had put here);
  *   - an UNTAGGED criterion that reads as manual (the heuristic below) is denied until it is rewritten as an automated UI/integration
- *     check, or tagged and confirmed.
+ *     check, or tagged.
  *
  * The heuristic is deliberate and documented, not clever: a phrase list. A false positive is cheap -- the deny says how to reword
- * the criterion -- so the list leans broad. A tagged criterion is never run through it (the tag already asked the human).
+ * the criterion -- so the list leans broad. A tagged criterion is never run through it.
  */
 
 const TAG = /^\[(review|after-merge)\]/i;
@@ -51,7 +52,4 @@ function manualCriteria(text) {
   return { tagged, untagged };
 }
 
-/** The label a human confirmation is stored under (lib/store-guard-state.js), lower-case as every label is. */
-const confirmLabelFor = (key) => `manual criteria ${key}`.toLowerCase();
-
-module.exports = { criteriaOf, manualCriteria, confirmLabelFor, MANUAL_PHRASES };
+module.exports = { criteriaOf, manualCriteria, MANUAL_PHRASES };

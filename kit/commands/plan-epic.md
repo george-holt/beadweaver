@@ -159,9 +159,8 @@ the bead released.
 Try to automate a check first (a named UI scenario via `createDemoRun`/extest, an
 `npm run demo:*` script, or an integration test). Only a check a person must
 judge before merge becomes `[review]`; only a check that cannot run before the
-merge (it needs the merged result) becomes `[after-merge]`. Any step a human has
-to do needs the human's yes: never add a `[review]` or `[after-merge]` criterion
-the human has not agreed to. **A check possible only after merge is an
+merge (it needs the merged result) becomes `[after-merge]`. A tagged criterion needs
+no confirmation to write: the person reviews it at the end. **A check possible only after merge is an
 `[after-merge]` criterion on the child bead** (the merge queue keeps the bead
 open in Review until the human says Done or Didn't work); it no longer goes on
 the epic. A check possible only after *release* (publishing, which this repo

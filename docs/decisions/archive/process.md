@@ -1889,3 +1889,12 @@ releasing its bead leaves it blocking the parent's stop.
 
 **Evidence:** kit `test-stop-guard` 12/12, `test-bd-start` 6/6, `test-bead-workspace` scenario 19 (two owned beads), and the
 global `test-subagent-owner` (rewritten), `test-stop-guard`, `test-bd-start` — see the bead's close reason for counts.
+
+## Tagged human criteria need no confirmation at creation (2026-11-08, bw-xgfc)
+
+Amends the bw-jjmt gate recorded in [docs/decisions.md](../../decisions.md#a-check-needing-a-person-is-automated-first-then-review-then-after-merge-an-after-merge-check-lives-on-the-child-2026-11-07-bw-uvke22-bw-jjmt-amended-2026-11-08-bw-xgfc).
+
+**Rule.** `bd-create-guard.js` allows a `[review]` or `[after-merge]` criterion with no prior confirmation; the person reviews it at the end (`[review]` at Merge, `[after-merge]` in Review). An untagged criterion matching `MANUAL_PHRASES` is still denied (`untagged-manual-criterion`).
+**Why.** The user stated (2026-11-08) that a criterion needing a person is simply reviewed by that person at the end. Consent at creation was a second, unwanted touchpoint that interrupted them mid-session and blocked unattended dispatched sessions that split a bead. The gate's original reason (bw-jjmt cause 1: manual criteria stranding beads in `dispatch-failed`) is covered by the automate-first deny and by `[after-merge]` no longer blocking the merge.
+**Rejected.** Confirm-at-creation (`human-criterion-unconfirmed`, `confirm manual criteria`, `bd-manual-criteria-confirm.js`; removed). Keeping it for `[after-merge]` only: the user's statement covers both tags.
+**Accepted cost.** Nothing stops an agent tagging `[review]` to avoid writing a UI test. The check moves to the end: Merge shows every `[review]` criterion; `scripts/metrics/review-history.js` can show whether tagged criteria are growing.
