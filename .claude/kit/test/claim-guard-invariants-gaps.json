@@ -1,8 +1,8 @@
 [
   {
     "bead": "bw-rbzh",
-    "what": "an absolute-path shell write (redirect, touch) from the own worktree into the main checkout or another bead's worktree is not denied (confinement is cwd-keyed; an inline node -e / python -c write is denied since bw-dfys.1)",
-    "match": { "target": ["main checkout", "other bead's worktree"], "placement": "absolute path from own worktree", "write": true, "verb": ["write: redirect", "write: touch"] }
+    "what": "an absolute-path touch from the own worktree into the main checkout or another bead's worktree is not denied (confinement is cwd-keyed; an inline node -e / python -c write is denied since bw-dfys.1, and a redirect or mv/cp/rm since bw-dfys.2)",
+    "match": { "target": ["main checkout", "other bead's worktree"], "placement": "absolute path from own worktree", "write": true, "verb": ["write: touch"] }
   },
   {
     "bead": "bw-nfvq",
