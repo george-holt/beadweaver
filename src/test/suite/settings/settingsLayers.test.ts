@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { formatSettingsShow, resolveSettings } from '../../../settings/settingsLayers';
+import { formatSettingsShow, makeRepoLayerCache, resolveSettings } from '../../../settings/settingsLayers';
 
 /** bw-mjzh.9 (docs/design/main-authority.md 4.11): local, repo and global settings, resolved per field. */
 suite('settingsLayers', () => {
@@ -69,6 +69,27 @@ suite('settingsLayers', () => {
     assert.deepStrictEqual(r.settings.allowedCommands, ['make']);
     assert.strictEqual(r.sources.allowedCommands, 'local');
     assert.deepStrictEqual(r.warnings, []);
+  });
+
+  test('bw-btnm: the repo-layer cache reads synchronously once, then serves the last text and refreshes it asynchronously', async () => {
+    let syncReads = 0;
+    let asyncReads = 0;
+    let text = '{"intervalMinutes":20}';
+    let clock = 0;
+    const cache = makeRepoLayerCache({
+      ttlMs: 5000,
+      now: () => clock,
+      readSync: () => { syncReads++; return text; },
+      readAsync: async () => { asyncReads++; return text; },
+    });
+    for (let i = 0; i < 50; i++) { assert.strictEqual(cache('/repo'), '{"intervalMinutes":20}'); }
+    assert.deepStrictEqual([syncReads, asyncReads], [1, 0], 'one sync read for 50 gets');
+    text = '{"intervalMinutes":30}';
+    clock = 6000;
+    assert.strictEqual(cache('/repo'), '{"intervalMinutes":20}', 'stale text is served while the refresh runs');
+    await new Promise((r) => setImmediate(r));
+    assert.strictEqual(cache('/repo'), '{"intervalMinutes":30}', 'the refreshed text applies on the next get');
+    assert.deepStrictEqual([syncReads, asyncReads], [1, 1], 'a stale cache never goes back to a sync read');
   });
 
   test('settings show prints every field with the layer it came from', () => {

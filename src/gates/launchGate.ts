@@ -10,7 +10,7 @@
 
 import type { Issue } from '../backend/types';
 import { footprintOf } from '../dispatch/footprintSource';
-import type { ReadSettingsInput } from '../settings/settingsLayers';
+import { readRawLayersAsync, type ReadSettingsInput } from '../settings/settingsLayers';
 import type { ResolvedGate } from './policy';
 import { effectiveGates } from './readPolicy';
 
@@ -73,4 +73,12 @@ export function launchHoldOf(bead: Pick<Issue, 'id' | 'metadata'>, gate: Resolve
  */
 export function launchHoldReader(source: ReadSettingsInput): (bead: Issue) => LaunchHold | undefined {
   return (bead) => launchHoldOf(bead, effectiveGates(source, bead, footprintOf(bead)).policy.launch);
+}
+
+/**
+ * `launchHoldReader` for the extension host (bw-btnm): the settings layers are read once, asynchronously, and every
+ * bead is then judged over those layers with no further read -- one `git show` per refresh, not per ready bead.
+ */
+export async function launchHoldReaderAsync(source: ReadSettingsInput): Promise<(bead: Issue) => LaunchHold | undefined> {
+  return launchHoldReader({ ...source, layers: await readRawLayersAsync(source) });
 }

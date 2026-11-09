@@ -12,17 +12,19 @@
  * Pure of `vscode`, so the extension and the `bw` CLI read identical values.
  */
 
-import { execFileSync } from 'child_process';
+import { execFile, execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { resolveMainRef } from '../dispatch/mainBranch';
+import { promisify } from 'util';
+import { resolveMainRef, resolveMainRefAsync } from '../dispatch/mainBranch';
 import { parseProjectSettings, projectSettingsPath, type ProjectSettings } from './projectSettings';
 
 export type Layer = 'local' | 'repo' | 'global' | 'default';
 export type LandStrategy = 'squash' | 'merge';
 
 export const DEFAULT_CATCH_UP_MINUTES = 5;
-const REPO_SETTINGS_FILE = '.beadweaver/settings.json';
+const execFileAsync = promisify(execFile);
+const REPO_SETTINGS_FILE ='.beadweaver/settings.json';
 
 /** The project settings plus the two fields the integration-ref design declares through the layers. */
 export type LayeredSettings = ProjectSettings & { landStrategy: LandStrategy; catchUpMinutes: number };
@@ -175,6 +177,56 @@ export function showRepoSettings(repoRoot: string, mainRef: string = resolveMain
   }
 }
 
+/** `showRepoSettings` without blocking the thread (bw-btnm): async main-ref resolution and async `git show`. */
+export async function showRepoSettingsAsync(repoRoot: string, mainRef?: string): Promise<string | undefined> {
+  try {
+    const ref = mainRef ?? (await resolveMainRefAsync(repoRoot));
+    const { stdout } = await execFileAsync('git', ['show', `refs/beadweaver/${ref}:${REPO_SETTINGS_FILE}`], { cwd: repoRoot, encoding: 'utf8', timeout: 10_000, windowsHide: true });
+    return stdout;
+  } catch {
+    return undefined;
+  }
+}
+
+export interface RepoLayerCacheOptions {
+  /** How long a read is served before a background refresh starts. */
+  ttlMs?: number;
+  now?: () => number;
+  readSync?: (repoRoot: string) => string | undefined;
+  readAsync?: (repoRoot: string) => Promise<string | undefined>;
+}
+
+/**
+ * A `showRepo` for a caller that asks on every store refresh (bw-btnm: `prefs()` in the extension host). The first ask for a
+ * repo reads synchronously, once; after `ttlMs` the cached text is still returned and an async read replaces it, so the
+ * host thread never waits on git again. The landed ref moves only when the merge queue lands, so a few seconds' lag is
+ * the whole cost.
+ */
+export function makeRepoLayerCache(o: RepoLayerCacheOptions = {}): (repoRoot: string) => string | undefined {
+  const ttlMs = o.ttlMs ?? 5000;
+  const now = o.now ?? Date.now;
+  const readSync = o.readSync ?? ((root: string) => showRepoSettings(root));
+  const readAsync = o.readAsync ?? ((root: string) => showRepoSettingsAsync(root));
+  const entries = new Map<string, { text: string | undefined; at: number; refreshing: boolean }>();
+  return (repoRoot) => {
+    let e = entries.get(repoRoot);
+    if (!e) {
+      e = { text: readSync(repoRoot), at: now(), refreshing: false };
+      entries.set(repoRoot, e);
+      return e.text;
+    }
+    if (!e.refreshing && now() - e.at >= ttlMs) {
+      const entry = e;
+      entry.refreshing = true;
+      void readAsync(repoRoot).then(
+        (text) => { entry.text = text; entry.at = now(); entry.refreshing = false; },
+        () => { entry.at = now(); entry.refreshing = false; },
+      );
+    }
+    return e.text;
+  };
+}
+
 export interface ReadSettingsInput {
   home: string;
   name: string;
@@ -183,6 +235,20 @@ export interface ReadSettingsInput {
   mainRef?: string;
   /** Reads the landed `.beadweaver/settings.json`; defaults to `git show` of the ref (a unit test, which may not start a process, injects it). */
   showRepo?: (repoRoot: string, mainRef?: string) => string | undefined;
+  /** The async read `readRawLayersAsync` uses; defaults to `showRepoSettingsAsync`. */
+  showRepoAsync?: (repoRoot: string, mainRef?: string) => Promise<string | undefined>;
+  /** Layers already read (by `readRawLayersAsync`): `readRawLayers` returns them untouched, so a per-bead caller reads nothing. */
+  layers?: RawLayers & { warnings: string[] };
+}
+
+/** Reads the three layers once, without a synchronous child process; the result goes in `layers` of a `ReadSettingsInput`. */
+export async function readRawLayersAsync(i: ReadSettingsInput): Promise<RawLayers & { warnings: string[] }> {
+  const warnings: string[] = [];
+  const local = readJsonObject(projectSettingsPath(i.home, i.name), 'local', warnings);
+  const global = readJsonObject(path.join(i.home, 'settings.json'), 'global', warnings);
+  const repoText = i.repoRoot ? await (i.showRepoAsync ?? showRepoSettingsAsync)(i.repoRoot, i.mainRef) : undefined;
+  const repo = repoText === undefined ? undefined : parseLayer(repoText, 'repo', warnings);
+  return { local, repo, global, warnings };
 }
 
 /**
@@ -190,6 +256,9 @@ export interface ReadSettingsInput {
  * resolve per field -- the gate policy (src/gates/readPolicy.ts) resolves per gate. Never throws.
  */
 export function readRawLayers(i: ReadSettingsInput): RawLayers & { warnings: string[] } {
+  if (i.layers) {
+    return i.layers;
+  }
   const warnings: string[] = [];
   const local = readJsonObject(projectSettingsPath(i.home, i.name), 'local', warnings);
   const global = readJsonObject(path.join(i.home, 'settings.json'), 'global', warnings);

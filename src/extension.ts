@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { BdBackend, execBd } from './backend/bdBackend';
-import { configureTrace } from './metrics/trace';
+import { configureTrace, traceAsync } from './metrics/trace';
 import { setSpanValidation } from './metrics/tracing';
 import { gatherEvidence, RawBead, sourceFromBeads } from './closeout/evidence';
 import { gitMainFiles, MainFiles } from './dispatch/mainFiles';
@@ -30,7 +30,7 @@ import { setPaintListener, setResponsiveListener } from './metrics/paintTrace';
 import { fileBeads, frictionAlert, GuardFrictionAlert, GuardFrictionDeps, nodeScriptRunner, readLastRun, runIfDue } from './metrics/guardFriction';
 import { installCommands, planInstall, SHIPPED_COMMANDS } from './dispatch/installCommands';
 import { ActionsBackend, ActionsLauncher, DispatchActions } from './dispatch/actions';
-import { launchHoldReader } from './gates/launchGate';
+import { launchHoldReader, launchHoldReaderAsync } from './gates/launchGate';
 import { mergeGateReader } from './gates/mergeGate';
 import { worktreeReviewer } from './dispatch/aiReviewRun';
 import { checkEligibility } from './dispatch/eligibility';
@@ -58,7 +58,7 @@ import { openProjectSettings } from './settings/openProjectSettings';
 import { beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
 import { editBeadGatesFlow, gatesEditDeps, type GatesEditEnv } from './views/gatesEditHost';
 import { GatesPanel } from './views/gatesPanel';
-import { LayeredSettings, readSettings, resolveSettings } from './settings/settingsLayers';
+import { LayeredSettings, makeRepoLayerCache, readSettings, resolveSettings } from './settings/settingsLayers';
 import * as cp from 'child_process';
 import { beadBackend, gasCitySlingGate, META_DISPATCH_BACKEND } from './backend/backendSelection';
 import { isolationSettingsJson } from './dispatch/isolation';
@@ -204,6 +204,8 @@ function currentProjectSettings(): ProjectSettings {
 }
 
 const loggedSettingsWarnings = new Set<string>();
+/** The repo layer for `prefs()`, which every store refresh asks for: one sync read, then async refreshes (bw-btnm). */
+const repoLayerCache = makeRepoLayerCache();
 
 /**
  * The same, resolved per field over the local, repo and global layers (bw-mjzh.9, docs/design/main-authority.md 4.11);
@@ -217,7 +219,7 @@ function currentLayeredSettings(): LayeredSettings {
   const home = beadweaverHome();
   const name = projectName(workspace);
   migrateProjectSettings(home, name, path.join(workspace, '.vscode', 'settings.json'));
-  const report = readSettings({ home, name, repoRoot: workspace });
+  const report = readSettings({ home, name, repoRoot: workspace, showRepo: repoLayerCache });
   for (const w of report.warnings) {
     if (!loggedSettingsWarnings.has(w)) {
       loggedSettingsWarnings.add(w);
@@ -1947,12 +1949,13 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // change from the raw issues (the model keeps no metadata); the views are told only when the set moves.
   let launchRows: NeedsYouChild[] = [];
   let launchRowsKey = '';
-  const refreshLaunchRows = async (): Promise<void> => {
+  const refreshLaunchRows = (): Promise<void> => traceAsync('launchRows', 'refresh', undefined, async (): Promise<void> => {
     const folder = beadsFolder()?.uri.fsPath;
     const ready = new Set(store.model?.queue ?? []);
     let rows: NeedsYouChild[] = [];
     if (folder && ready.size > 0) {
-      const hold = launchHoldReader({ home: beadweaverHome(), name: projectName(folder), repoRoot: folder });
+      // Layers read once per refresh, off the host thread (bw-btnm): not a sync `git show` per ready bead.
+      const hold = await launchHoldReaderAsync({ home: beadweaverHome(), name: projectName(folder), repoRoot: folder });
       const issues = (await source.get()).filter((i) => ready.has(i.id) && i.status === 'open' && !(i.labels ?? []).some(isDispatchLabel));
       rows = launchApprovalRows(checkEligibility(issues, undefined, hold).ineligible);
     }
@@ -1962,7 +1965,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       launchRowsKey = key;
       source.notify();
     }
-  };
+  });
   context.subscriptions.push(store.onDidChange(() => void refreshLaunchRows().catch(() => undefined)));
   const activeBeadsProvider = activeBeadsTree(store, cityAsks, pendingActions, () => guardFrictionAlert, undefined, () => capacityAsk, () => launchRows);
   // The native trees report a row's arrival to the state samples (bw-pjwd.3, bw-pjwd.5): a proxy, never forced.

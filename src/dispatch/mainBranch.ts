@@ -8,7 +8,10 @@
  * Local git only, never the network. The user's branch is read, never renamed.
  */
 
-const kit = require('../../kit/hooks/lib/main-branch.js') as { resolveMainBranch(repoRoot: string): string | null };
+const kit = require('../../kit/hooks/lib/main-branch.js') as {
+  resolveMainBranch(repoRoot: string): string | null;
+  resolveMainBranchAsync(repoRoot: string): Promise<string | null>;
+};
 
 /** The name used when a repo has no identifiable main branch yet (a fresh `git init` with no commits). */
 export const FALLBACK_MAIN = 'main';
@@ -29,6 +32,20 @@ export function resolveMainRef(repo: string, now: () => number = Date.now): stri
   const found = kit.resolveMainBranch(repo);
   if (found === null) {
     return FALLBACK_MAIN; // not memoised: the repo may be about to get its first branch
+  }
+  memo.set(repo, { at: now(), name: found });
+  return found;
+}
+
+/** `resolveMainRef` without blocking the thread: same memo, async git (bw-btnm, the extension host's launch-rows path). */
+export async function resolveMainRefAsync(repo: string, now: () => number = Date.now): Promise<string> {
+  const hit = memo.get(repo);
+  if (hit && now() - hit.at < MEMO_MS) {
+    return hit.name;
+  }
+  const found = await kit.resolveMainBranchAsync(repo);
+  if (found === null) {
+    return FALLBACK_MAIN;
   }
   memo.set(repo, { at: now(), name: found });
   return found;

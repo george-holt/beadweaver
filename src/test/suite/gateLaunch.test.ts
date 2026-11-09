@@ -6,7 +6,7 @@ import type { Issue, IssueBackend } from '../../backend/types';
 import { DispatchActions, type ActionsDeps } from '../../dispatch/actions';
 import { checkEligibility } from '../../dispatch/eligibility';
 import { launchApprovalRows } from '../../views/needsYouModel';
-import { gateApprovalOf, launchHoldReader, stablePick } from '../../gates/launchGate';
+import { gateApprovalOf, launchHoldReader, launchHoldReaderAsync, stablePick } from '../../gates/launchGate';
 import { resolveGatePolicy } from '../../gates/policy';
 import { projectSettingsPath } from '../../settings/projectSettings';
 
@@ -136,6 +136,34 @@ suite('gate launch: default', () => {
       assert.deepStrictEqual(main.eligible.map((i) => i.id), ['bw-a']);
     } finally {
       fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+
+  test('bw-btnm: the async hold reader reads the repo layer once for N ready beads, never through the sync path', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-gate-launch-e-'));
+    try {
+      const home = path.join(dir, 'home');
+      const file = projectSettingsPath(home, 'repo');
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify({
+        areas: { 'kit-hooks': ['kit/hooks/'] },
+        gates: { launch: { entries: [{ type: 'check', mode: 'human-before', when: { areas: ['kit-hooks'] } }] } },
+      }));
+      let reads = 0;
+      const reader = await launchHoldReaderAsync({
+        home,
+        name: 'repo',
+        repoRoot: dir,
+        showRepo: () => { throw new Error('sync git on the host thread'); },
+        showRepoAsync: async () => { reads++; return undefined; },
+      });
+      const beads = Array.from({ length: 50 }, (_, i) => bead(`bw-n${i}`));
+      const result = checkEligibility(beads, undefined, reader);
+      assert.strictEqual(reads, 1);
+      assert.strictEqual(result.ineligible.length, 50);
+      assert.strictEqual(result.ineligible[0].reasons[0].rule, 'launch-gate');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 });

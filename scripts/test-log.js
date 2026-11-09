@@ -39,10 +39,17 @@ function git(args, cwd) {
  */
 function sharedLogFile(cwd = process.cwd()) {
   if (process.env.BW_RUN_LOG_FILE) return path.resolve(process.env.BW_RUN_LOG_FILE);
+  // bw-btnm: the extension host asks on every store refresh (live test progress); a sync `git rev-parse` each time
+  // froze it. A repo's common dir does not move, so a found answer is remembered; a miss is not (the repo may be created).
+  const known = commonDirs.get(cwd);
+  if (known) return path.join(path.dirname(known), 'test-results', 'runs.jsonl');
   const commonDir = git(['rev-parse', '--path-format=absolute', '--git-common-dir'], cwd);
+  if (commonDir) commonDirs.set(cwd, commonDir);
   const repoRoot = commonDir ? path.dirname(commonDir) : path.resolve(cwd);
   return path.join(repoRoot, 'test-results', 'runs.jsonl');
 }
+
+const commonDirs = new Map();
 
 /**
  * What a run's result depends on (bw-ctas), as 16 hex chars: the working tree (`treeId`: HEAD, the

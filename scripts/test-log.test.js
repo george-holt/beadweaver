@@ -41,6 +41,21 @@ test('sharedLogFile resolves to <repo>/test-results/runs.jsonl for a plain repo'
   }
 });
 
+test('bw-btnm: sharedLogFile spawns git once per cwd; the extension host calls it on every refresh', () => {
+  const dir = makeRepo();
+  try {
+    const sub = path.join(dir, 'sub');
+    fs.mkdirSync(sub);
+    const first = sharedLogFile(sub);
+    assert.strictEqual(first, path.join(fs.realpathSync(dir), 'test-results', 'runs.jsonl'));
+    // Once `sub` is its own repo a fresh git call answers differently; the memo answers without asking git.
+    sh(sub, 'git', ['init', '-q', '-b', 'main']);
+    assert.strictEqual(sharedLogFile(sub), first);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('appendRun writes one JSON line with commit, branch, bead and the given counts', () => {
   const dir = makeRepo();
   try {
