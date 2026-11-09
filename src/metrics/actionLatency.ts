@@ -19,6 +19,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { BuildIdentity, buildIdentity } from './deployLog';
+import { beginRoot, endRoot, runInRoot, type Phase, type PhaseRoot } from './tracing';
 
 /** The single runaway guard for every sample (2 hours). Budgets judge slowness; this only bounds open state. */
 export const ACTION_TIMEOUT_MS = 2 * 60 * 60 * 1000;
@@ -80,6 +81,9 @@ export interface LatencySample {
   views: ViewSample[];
   slowestView?: string;
   proxy: boolean;
+  /** The sample's trace (bw-thum): the bd, git, store and refresh calls under it are `phases`, longest first, at most 20. */
+  traceId?: string;
+  phases?: Phase[];
   commit?: string;
   dirty?: boolean;
 }
@@ -115,6 +119,7 @@ export class ActionSample {
   private timer: unknown;
   private done = false;
   private completedMs?: number;
+  private readonly root: PhaseRoot;
 
   /** @internal use `ActionLatency.begin`. */
   constructor(
@@ -124,11 +129,17 @@ export class ActionSample {
   ) {
     this.startMs = startMs;
     this.views = options.views.map((spec) => ({ spec }));
+    this.root = beginRoot(options.action, { beadId: options.beadId });
     this.timer = owner.timers.set(() => this.close('timeout'), ACTION_TIMEOUT_MS);
   }
 
   get open(): boolean {
     return !this.done;
+  }
+
+  /** Runs `fn` inside this sample's trace: the bd, git and store calls it makes, across awaits, become its phases. */
+  run<T>(fn: () => T): T {
+    return runInRoot(this.root, fn);
   }
 
   /** @internal */
@@ -282,6 +293,7 @@ export class ActionSample {
     }
     this.done = true;
     this.owner.timers.clear(this.timer);
+    const phases = endRoot(this.root);
     const elapsedMs = outcome === 'timeout' ? ACTION_TIMEOUT_MS : this.elapsed();
     const maxOf = (pick: (v: ViewState) => number | undefined): number | undefined => {
       const all = this.views.map(pick);
@@ -320,6 +332,8 @@ export class ActionSample {
       })),
       slowestView: slowest?.spec.view,
       proxy: this.views.some((v) => v.spec.proxy),
+      traceId: this.root.traceId,
+      ...(phases.length > 0 ? { phases } : {}),
       commit: this.owner.build?.commit,
       dirty: this.owner.build?.dirty,
     };

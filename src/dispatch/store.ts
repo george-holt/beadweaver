@@ -192,8 +192,8 @@ export class DispatchStore {
       // rejection is allowed to reach this Promise.all: a slow or failed city read never delays or
       // breaks the Lite part of the refresh (bw-hs8.14).
       const [issues, closed, cityIssues, reachable] = await Promise.all([
-        this.source.get(),
-        this.source.getClosed?.() ?? Promise.resolve(undefined),
+        traceAsync('store read', 'store', undefined, () => this.source.get()),
+        this.source.getClosed ? traceAsync('store read closed', 'store', undefined, () => this.source.getClosed!()) : Promise.resolve(undefined),
         cityRead ? cityRead.then((v): readonly Issue[] | undefined => v, () => undefined) : Promise.resolve(undefined),
         reachableRead ? reachableRead.then((v) => v, () => false) : Promise.resolve(undefined),
       ]);
@@ -210,7 +210,7 @@ export class DispatchStore {
       const testProgress = this.testProgress();
       // A running suite is polled on the same short timer as events: the file changes without any bd or session signal.
       liveEvents = eventIds.length > 0 || testProgress.size > 0;
-      const events = eventIds.length > 0 ? await this.loadEvents(eventIds, liveSessions) : undefined;
+      const events = eventIds.length > 0 ? await traceAsync('store read events', 'store', { beads: eventIds.length }, () => this.loadEvents(eventIds, liveSessions)) : undefined;
       const snapshot = {
         issues,
         closed,

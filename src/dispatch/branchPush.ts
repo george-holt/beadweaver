@@ -8,6 +8,7 @@
 
 import { execFile } from 'child_process';
 import { recordGitNetworkCall } from '../metrics/gitNetwork';
+import { traceAsync } from '../metrics/trace';
 
 interface Exec {
   code: number;
@@ -18,6 +19,10 @@ interface Exec {
 /** Runs git without a shell; resolves with the exit code, rejects only when git cannot be spawned. */
 function run(cwd: string, args: string[]): Promise<Exec> {
   recordGitNetworkCall(args, cwd);
+  return traceAsync(`git ${args[0]}`, 'git', { args, cwd }, () => spawnGit(cwd, args));
+}
+
+function spawnGit(cwd: string, args: string[]): Promise<Exec> {
   return new Promise((resolve, reject) => {
     execFile('git', args, { cwd, maxBuffer: 64 * 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
       if (!err) {

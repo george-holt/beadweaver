@@ -108,6 +108,11 @@ export class StateSample {
     readonly sample: ActionSample,
   ) {}
 
+  /** Runs `fn` inside the sample's trace, so its bd and git calls are the sample's phases. */
+  run<T>(fn: () => T): T {
+    return this.sample.run(fn);
+  }
+
   /** The write came back: `ok`, or the error that was shown. */
   finish(ok: boolean, reason?: string): void {
     if (ok) {

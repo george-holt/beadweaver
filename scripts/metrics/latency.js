@@ -7,7 +7,8 @@
  *
  * Reads `<home>/metrics/latency/*.jsonl` (src/metrics/actionLatency.ts samples) and prints, per budget
  * class and per action, p50/p95 of: shown perceived, shown actual, responsive, completed (no budget);
- * counts of ok / failed / timeout / reverted / abandoned; and the view most often slowest. A proxy
+ * counts of ok / failed / timeout / reverted / abandoned; the view most often slowest; and the phase
+ * (a bd, git, store or refresh call, bw-thum) most often longest, with its median. A proxy
  * sample (a native tree row fetch, not a painted frame) is flagged `~`. Read-only.
  *
  * Budgets are fixed targets from day one (docs/decisions.md "Latency budgets are fixed targets from day
@@ -108,6 +109,24 @@ function mostOften(xs) {
   return best ? { view: best.k, count: best.c } : null;
 }
 
+/** The longest phase of a sample (bw-thum: `phases` are written longest first, but a hand-edited file is not trusted). */
+function longestPhase(s) {
+  if (!Array.isArray(s.phases)) return null;
+  let best = null;
+  for (const p of s.phases) {
+    if (p && typeof p.name === 'string' && num(p.durationMs) !== null && (best === null || p.durationMs > best.durationMs)) best = p;
+  }
+  return best;
+}
+
+/** The phase most often longest across `samples`, with the median of its duration in those samples; null when none carries phases. */
+function slowestPhase(samples) {
+  const longest = samples.map(longestPhase).filter(Boolean);
+  const top = mostOften(longest.map((p) => p.name));
+  if (!top) return null;
+  return { name: top.view, count: top.count, p50: percentile(longest.filter((p) => p.name === top.view).map((p) => p.durationMs), 50) };
+}
+
 /** p50/p95 of each mark, outcome counts, proxy count and slowest view for one group of samples. */
 function summarise(samples) {
   const marks = samples.map(marksOf);
@@ -128,6 +147,7 @@ function summarise(samples) {
     outcomes,
     proxy: samples.filter((s) => s.proxy === true).length,
     slowest: mostOften(samples.map((s) => s.slowestView).filter((v) => typeof v === 'string')),
+    slowestPhase: slowestPhase(samples),
   };
 }
 
@@ -199,7 +219,7 @@ function latencyReport(samples, thresholds, { weeksCollected = 0, window } = {})
   const fixed = [...head, ...classLines, ...tail];
   const room = MAX_LINES - fixed.length - 1; // 1 for the "by action" heading
   const actionLine = (x) =>
-    `  ${x.action}${x.proxy ? '~' : ''} [${x.cls}] n=${x.n}${x.proxy ? ` (${x.proxy} proxy)` : ''}: ${marksText(x)}; ${outcomesText(x)}; slowest ${x.slowest ? x.slowest.view : 'no data'}`;
+    `  ${x.action}${x.proxy ? '~' : ''} [${x.cls}] n=${x.n}${x.proxy ? ` (${x.proxy} proxy)` : ''}: ${marksText(x)}; ${outcomesText(x)}; slowest ${x.slowest ? x.slowest.view : 'no data'}; slowest phase ${x.slowestPhase ? `${x.slowestPhase.name} ${ms(x.slowestPhase.p50)}ms` : '-'}`;
   let actionLines = [];
   if (room >= 2) {
     const shown = a.byAction.length <= room ? a.byAction : a.byAction.slice(0, room - 1);
@@ -223,6 +243,7 @@ module.exports = {
   percentile,
   marksOf,
   mostOften,
+  slowestPhase,
   summarise,
   analyse,
   alertMetrics,

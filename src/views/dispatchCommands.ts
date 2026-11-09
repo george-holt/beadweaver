@@ -368,7 +368,8 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
   /** `run`, timed (bw-pjwd.5): the clock starts here, and ends `failed` once the failure has been shown. */
   const timedState = async (action: Exclude<StateAction, 'sling'>, what: string, id: string, act: () => Promise<{ ok: boolean; message?: string }>): Promise<void> => {
     const timed: StateSample | undefined = deps.stateLatency?.begin(action, id);
-    await run(what, id, act, (result, error) => timed?.finish(result?.ok === true, result?.ok === false ? result.message ?? 'failed' : error));
+    const go = () => run(what, id, act, (result, error) => timed?.finish(result?.ok === true, result?.ok === false ? result.message ?? 'failed' : error));
+    await (timed ? timed.run(go) : go());
   };
 
   const slingResult = (r: Awaited<ReturnType<DispatchActions['slingNext']>>) => {
@@ -489,7 +490,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         timed?.sample.abandon('already starting');
         return;
       }
-      await run(
+      const go = () => run(
         'Not started:',
         id,
         async () =>
@@ -508,6 +509,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
           deps.reportSlingDone?.(id, ok, { queued: result?.queued, message: result?.ok === false ? result.message : error });
         },
       );
+      await (timed ? timed.run(go) : go());
     }),
     reg('startSessionBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'startSession', 'Start & show which bead?');

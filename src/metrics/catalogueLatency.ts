@@ -186,7 +186,7 @@ export class CatalogueLatency {
       const entry = this.begin(command, def, beadId);
       let result: R;
       try {
-        result = fn(...args);
+        result = entry.sample.run(() => fn(...args));
       } catch (err) {
         this.fail(entry, err);
         throw err;

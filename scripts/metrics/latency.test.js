@@ -99,6 +99,28 @@ test('the summary is at most 30 lines with 10,000 samples, with many actions', (
   assert.match(text, /paired:/);
 });
 
+test('phases: each action prints its slowest phase, and the section stays within 30 lines (bw-thum)', () => {
+  const phased = (action, phases) => ({ ...sample(action, 'bd write', { perceived: 10, actual: 20 }), traceId: 'a'.repeat(32), phases });
+  const p = (name, durationMs) => ({ name, startMs: 0, durationMs, result: 'ok' });
+  const samples = [
+    phased('sling', [p('bd update', 320), p('git worktree', 40)]),
+    phased('sling', [p('bd update', 300), p('refresh', 50)]),
+    phased('sling', [p('refresh', 500), p('bd update', 100)]),
+    phased('hold', [p('git push', 900)]),
+    sample('merge', 'bd write', { perceived: 10, actual: 20 }),
+  ];
+  const { text, lines } = latency.latencyReport(samples, THRESHOLDS);
+  assert.match(text, /sling \[bd-write\] n=3.*slowest phase bd update 300ms/);
+  assert.match(text, /hold \[bd-write\] n=1.*slowest phase git push 900ms/);
+  assert.match(text, /merge \[bd-write\] n=1.*slowest phase -/);
+  assert.deepEqual(latency.slowestPhase(samples.slice(0, 3)), { name: 'bd update', count: 2, p50: 300 });
+  assert.ok(lines <= 30, `${lines} lines`);
+  const many = [];
+  for (let i = 0; i < 2000; i++) many.push(phased(`action-${i % 60}`, [p(`bd ${i % 5}`, i % 400)]));
+  const big = latency.latencyReport(many, THRESHOLDS);
+  assert.ok(big.lines <= 30, `${big.lines} lines`);
+});
+
 test('proxy samples are marked on their action, class and the header', () => {
   const samples = [
     sample('refresh', 'local form', { perceived: 10, actual: 10, proxy: true }),

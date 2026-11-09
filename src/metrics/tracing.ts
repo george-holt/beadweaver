@@ -15,7 +15,7 @@
  */
 
 import * as fs from 'fs';
-import { context, trace, SpanStatusCode, type Attributes, type AttributeValue, type Span, type Tracer } from '@opentelemetry/api';
+import { context, trace, ROOT_CONTEXT, SpanStatusCode, type Attributes, type AttributeValue, type Span, type Tracer } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import {
   BasicTracerProvider,
@@ -122,6 +122,121 @@ class ChromeTraceProcessor implements SpanProcessor {
   }
 }
 
+/** One phase of a latency sample: a span under (or, for a refresh, overlapping) the sample's root. */
+export interface Phase {
+  name: string;
+  /** Start offset from the sample's start, in ms. */
+  startMs: number;
+  durationMs: number;
+  result: 'ok' | 'error';
+  /** Present when the phase was attributed by time overlap rather than by async context. */
+  via?: 'refresh';
+}
+
+/** How many phases a sample carries; the longest ones. */
+export const MAX_PHASES = 20;
+/** While a sample is open its phases are trimmed to the longest `MAX_PHASES` whenever they pass this, so an open sample's memory is bounded. */
+const TRIM_AT = 2 * MAX_PHASES;
+
+interface RootState {
+  traceId: string;
+  startAbs: number;
+  phases: Phase[];
+}
+
+const longestFirst = (phases: Phase[]): Phase[] => phases.sort((a, b) => b.durationMs - a.durationMs || a.startMs - b.startMs);
+
+/**
+ * Collects, for each open latency sample (a "root"), the spans that run under it. A span with no open root is
+ * dropped here, so an idle host retains nothing for this processor.
+ */
+class PhaseProcessor implements SpanProcessor {
+  readonly roots = new Map<string, RootState>();
+  /** Refresh traces started while a root was open: their spans join those roots, marked `via: 'refresh'`. */
+  readonly joined = new Map<string, { spanId: string; roots: RootState[] }>();
+  private readonly started = new WeakMap<object, number>();
+
+  begin(span: Span, s: SpanState): void {
+    const now = performance.now();
+    this.started.set(span, now);
+    if (s.cat === 'refresh' && this.roots.size > 0 && !this.roots.has(span.spanContext().traceId)) {
+      this.joined.set(span.spanContext().traceId, { spanId: span.spanContext().spanId, roots: [...this.roots.values()].filter((r) => r.startAbs <= now) });
+    }
+  }
+
+  onStart(): void {}
+
+  onEnd(span: ReadableSpan): void {
+    const startAbs = this.started.get(span);
+    if (startAbs === undefined) {
+      return;
+    }
+    const traceId = span.spanContext().traceId;
+    const own = this.roots.get(traceId);
+    const targets = own ? [own] : this.joined.get(traceId)?.roots;
+    if (!targets || (own && span.parentSpanContext === undefined)) {
+      // No open sample wants it, or it is the root span itself.
+      this.settleJoin(span, traceId);
+      return;
+    }
+    const kind = states.get(span)?.kind;
+    if (kind !== 'instant') {
+      const endAbs = performance.now();
+      for (const r of targets) {
+        this.add(r, { name: span.name, startMs: Math.max(0, startAbs - r.startAbs), durationMs: endAbs - startAbs, result: span.status.code === SpanStatusCode.ERROR ? 'error' : 'ok', ...(own ? {} : { via: 'refresh' as const }) });
+      }
+    }
+    this.settleJoin(span, traceId);
+  }
+
+  /** The refresh span that opened a joined trace has ended: nothing more joins. */
+  private settleJoin(span: ReadableSpan, traceId: string): void {
+    if (this.joined.get(traceId)?.spanId === span.spanContext().spanId) {
+      this.joined.delete(traceId);
+    }
+  }
+
+  private add(r: RootState, p: Phase): void {
+    r.phases.push(p);
+    if (r.phases.length > TRIM_AT) {
+      r.phases = longestFirst(r.phases).slice(0, MAX_PHASES);
+    }
+  }
+
+  get retained(): number {
+    let n = this.joined.size;
+    for (const r of this.roots.values()) {
+      n += r.phases.length + 1;
+    }
+    return n;
+  }
+
+  forceFlush(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  shutdown(): Promise<void> {
+    return Promise.resolve();
+  }
+}
+
+const phases = new PhaseProcessor();
+/** Whether `startTracing` configured an output (trace file or memory): the trace is on. A provider can also run for open samples alone. */
+let outputs = false;
+
+function register(): void {
+  const processors: SpanProcessor[] = [phases];
+  if (chrome) {
+    processors.push(chrome);
+  }
+  if (memory) {
+    processors.push(new SimpleSpanProcessor(memory));
+  }
+  context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+  trace.setGlobalTracerProvider(new BasicTracerProvider({ spanProcessors: processors }));
+  tracer = trace.getTracer('beadweaver');
+}
+
 export interface TracingOptions {
   /** Chrome Trace Event destination: a file path, or a sink (tests). */
   sink?: string | TraceSink;
@@ -135,41 +250,87 @@ export interface TracingOptions {
  */
 export function startTracing(opts: TracingOptions): boolean {
   stopTracing();
-  const processors: SpanProcessor[] = [];
   try {
     if (opts.sink) {
       chrome = new ChromeTraceProcessor(typeof opts.sink === 'string' ? fileSink(opts.sink) : opts.sink);
-      processors.push(chrome);
     }
   } catch {
+    chrome = undefined;
     return false;
   }
   if (opts.memory) {
     memory = new InMemorySpanExporter();
-    processors.push(new SimpleSpanProcessor(memory));
   }
-  if (processors.length === 0) {
+  if (!chrome && !memory) {
     return false;
   }
   origin = performance.now();
-  context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
-  const provider = new BasicTracerProvider({ spanProcessors: processors });
-  trace.setGlobalTracerProvider(provider);
-  tracer = trace.getTracer('beadweaver');
+  outputs = true;
+  register();
   return true;
 }
 
-/** Unregisters everything: no provider, no context manager, every span the API hands out is a no-op. */
+/** Unregisters everything: no provider, no context manager, every span the API hands out is a no-op. Open samples lose their phases. */
 export function stopTracing(): void {
   tracer = undefined;
   chrome = undefined;
   memory = undefined;
+  outputs = false;
+  phases.roots.clear();
+  phases.joined.clear();
   trace.disable();
   context.disable();
 }
 
+/** The trace is on (a trace file or memory output was configured). */
 export function isTracing(): boolean {
+  return outputs;
+}
+
+/** Spans are being made: the trace is on, or a latency sample is open. */
+export function isRecording(): boolean {
   return tracer !== undefined;
+}
+
+/** What is held for spans no one asked for: phases of open samples, plus the in-memory exporter's spans. Zero at rest. */
+export function retainedSpanCount(): number {
+  return phases.retained + memorySpans().length;
+}
+
+/** The root span of one latency sample. */
+export interface PhaseRoot {
+  readonly span: Span;
+  readonly traceId: string;
+}
+
+/** Opens a latency sample's root span (a new trace), turning span recording on for as long as it is open. */
+export function beginRoot(name: string, args?: TraceArgs): PhaseRoot {
+  if (!tracer) {
+    origin = performance.now();
+    register();
+  }
+  const span = tracer!.startSpan(name, { attributes: toAttributes('latency', args), root: true }, ROOT_CONTEXT);
+  const traceId = span.spanContext().traceId;
+  const startAbs = performance.now();
+  phases.begin(span, { kind: 'sync', name, cat: 'latency', startUs: nowUs() });
+  phases.roots.set(traceId, { traceId, startAbs, phases: [] });
+  return { span, traceId };
+}
+
+/** Runs `fn` with the root active, so spans it starts, across awaits, are phases of the sample. */
+export function runInRoot<T>(root: PhaseRoot, fn: () => T): T {
+  return phases.roots.has(root.traceId) ? withSpan(root.span, fn) : fn();
+}
+
+/** Closes the root and returns its phases, longest first, at most `MAX_PHASES`. Turns recording off again when nothing else needs it. */
+export function endRoot(root: PhaseRoot): Phase[] {
+  const state = phases.roots.get(root.traceId);
+  root.span.end();
+  phases.roots.delete(root.traceId);
+  if (!outputs && phases.roots.size === 0) {
+    stopTracing();
+  }
+  return state ? longestFirst(state.phases).slice(0, MAX_PHASES) : [];
 }
 
 /** Finished spans recorded by the in-memory exporter (empty when tracing is off or `memory` was not asked for). */
@@ -208,6 +369,7 @@ export function startSpan(name: string, cat: string, args: TraceArgs | undefined
   const span = tracer!.startSpan(name, { attributes: toAttributes(cat, args) }, context.active());
   const s: SpanState = { kind, name, cat, args, startUs: nowUs() };
   states.set(span, s);
+  phases.begin(span, s);
   chrome?.begin(span, s);
   return span;
 }

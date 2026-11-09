@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { traceInstant } from '../metrics/trace';
+import { traceSync } from '../metrics/trace';
 
 /**
  * What in a Beads workspace can mean "the issues changed": `.beads/*` (the export, metadata,
@@ -31,8 +31,7 @@ export function watchBeadsFolder(
   // `.beads/*` also matches the `worktrees` directory itself, being created or removed.
   const deliver = (uri: vscode.Uri) => {
     if (!/[\\/]\.beads[\\/]worktrees$/.test(uri.fsPath)) {
-      traceInstant('beads file event', 'trigger', { file: uri.fsPath });
-      onEvent(uri);
+      traceSync('beads file event', 'trigger', { trigger: 'watcher', file: uri.fsPath }, () => onEvent(uri));
     }
   };
   return vscode.Disposable.from(

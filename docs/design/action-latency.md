@@ -145,6 +145,30 @@ happen anyway; with no listener set the pages receive no ids and send no acks. T
 render and mutation counts with measurement on and off enforce this as views are wired (bw-pjwd.2
 onward).
 
+## Phases (bw-thum)
+
+A slow action names its slow part. Every sample is a root span (`ActionLatency.begin` opens it, `src/metrics/tracing.ts`
+`beginRoot`) and records `traceId` and `phases[]`: `name` (`bd update`, `git push`, `store read`, `refresh`),
+`startMs` (offset from the sample's start), `durationMs`, `result` (`ok | error`) and, for a refresh, `via`. Longest
+first, at most 20.
+
+- **Which calls.** `runBd` (`bd <verb>`), `runGit` and the git runners of `branchPush.ts` and `beadWorkspaces.ts`
+  (`git <verb>`), and the store reads in `store.ts` (`store read`, `store read closed`, `store read events`), plus the
+  model refresh. They are `traceAsync` spans; there is no other instrumentation to keep in step.
+- **Attribution by async context.** The command handler runs inside the sample (`ActionSample.run`, called by
+  `timedCommand` and the Sling/Hold commands), so a span started under it, across awaits, is its phase.
+- **Attribution by time overlap.** The file watcher runs outside any command's context. A refresh (`store.refresh`) that
+  *starts* while a sample is open, in another trace, joins that sample's phases (the refresh and the spans under it)
+  marked `via: 'refresh'`. This is overlap, not causation: a refresh the action did not provoke is listed too, and
+  the mark says so. A watcher event is itself a root span with `trigger: 'watcher'`.
+- **Retains nothing at rest.** Spans are only made while a sample is open or the trace file is on (`beadweaver.trace.path`).
+  The phase collector keeps a span only for an open sample (trimmed to the 40 longest, then 20, while it is open) and
+  drops it otherwise; closing the last sample unregisters the tracer again. `retainedSpanCount()` is 0 at rest.
+- **Report.** `scripts/metrics/latency.js` prints `slowest phase <name> <median>ms` per action: the phase most often
+  longest across the action's samples, with its median in those samples; `-` for samples written before phases.
+- **Observational only still holds.** A span reads the clock and allocates; it never triggers a render, a reveal or a
+  read. The measurement on/off render-count tests run unchanged.
+
 ## Report and budgets
 
 `npm run metrics` (and `npm run metrics -- --latency` alone, no bd store needed) prints the latency
