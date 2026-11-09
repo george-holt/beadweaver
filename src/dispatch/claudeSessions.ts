@@ -129,11 +129,17 @@ export function attributeSessions(
   issues: readonly Issue[],
   /** Given, `stopped` holds the beads whose session has read `idle` for `IDLE_GRACE_MS` by `now`; `idleLeftMs` the soonest remaining grace. */
   idle?: { now: number; graceMs?: number },
-): { live: Set<string>; working: Set<string>; waiting: Set<string>; shown: Set<string>; stopped: Set<string>; idleLeftMs: number } {
+  /**
+   * bw-tagp: for a session reading `waiting`, whether its transcript ends on an assistant turn. `false` is a turn that
+   * died mid-request (nothing was asked), so the bead counts as stopped, not waiting; undefined counts as asked.
+   */
+  asked?: (s: ClaudeSession) => boolean | undefined,
+): { live: Set<string>; working: Set<string>; waiting: Set<string>; shown: Set<string>; stopped: Set<string>; deadTurn: Set<string>; idleLeftMs: number } {
   const live = new Set<string>();
   const working = new Set<string>();
   const waiting = new Set<string>();
   const stopped = new Set<string>();
+  const deadTurn = new Set<string>();
   let idleLeftMs = Infinity;
   const graceMs = idle?.graceMs ?? IDLE_GRACE_MS;
   const shown = new Set<string>();
@@ -155,7 +161,12 @@ export function attributeSessions(
       if (s.status === 'busy') {
         working.add(bead.id);
       } else if (s.status === 'waiting') {
-        waiting.add(bead.id);
+        if (asked?.(s) === false) {
+          stopped.add(bead.id);
+          deadTurn.add(bead.id);
+        } else {
+          waiting.add(bead.id);
+        }
       } else if (s.status === 'idle' && idle !== undefined && s.idleSince !== undefined) {
         // bw-dxyw: idle for the whole grace is a stop, not the gap between two turns.
         const left = s.idleSince + graceMs - idle.now;
@@ -167,5 +178,5 @@ export function attributeSessions(
       }
     }
   }
-  return { live, working, waiting, shown, stopped, idleLeftMs };
+  return { live, working, waiting, shown, stopped, deadTurn, idleLeftMs };
 }

@@ -129,6 +129,33 @@ export function lastAssistantText(text: string): string | undefined {
   return last;
 }
 
+/**
+ * Whether the turn the transcript ends on was put to the human (bw-tagp): the last user-or-assistant row is an assistant
+ * row (text, or a tool call such as AskUserQuestion or a permission prompt still unanswered). A last row that is the
+ * user's (a tool result, a prompt) means the model never replied: the turn died mid-request, and a session sitting idle
+ * at its prompt reads `waiting` exactly as one that asked. Undefined when the transcript has no such row.
+ */
+export function endsOnAssistantTurn(text: string): boolean | undefined {
+  let last: boolean | undefined;
+  for (const raw of text.split('\n')) {
+    if (raw.trim() === '') {
+      continue;
+    }
+    let r: Row;
+    try {
+      r = JSON.parse(raw) as Row;
+    } catch {
+      continue;
+    }
+    if (r.type === 'assistant') {
+      last = true;
+    } else if (r.type === 'user') {
+      last = false;
+    }
+  }
+  return last;
+}
+
 function blocksOf(r: Row): Block[] {
   const c = r.message?.content;
   return Array.isArray(c) ? c : [];

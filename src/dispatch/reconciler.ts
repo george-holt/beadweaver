@@ -78,7 +78,7 @@ export interface ReconcilerPorts {
    * Of those, the ids whose session reports it is waiting on the human, and the ids mid-turn (bw-eptd.3: R8 moves a
    * bead between `dispatch-running` and `dispatch-waiting` on them). Absent: R8 never fires.
    */
-  sessionStatus?(issues: readonly Issue[]): { waiting: ReadonlySet<string>; working: ReadonlySet<string>; stopped?: ReadonlySet<string> };
+  sessionStatus?(issues: readonly Issue[]): { waiting: ReadonlySet<string>; working: ReadonlySet<string>; stopped?: ReadonlySet<string>; deadTurn?: ReadonlySet<string> };
   /**
    * The text of the bead's session's last reply (bw-cbqz.4), asked only for a bead R8b would move; undefined when it cannot be
    * read. Best-effort. `stopped` above (idle for the whole grace) is what makes R8b fire.
@@ -573,13 +573,14 @@ export class Reconciler {
     cleanup?: { mergedOnMain: boolean; worktreeDirty: boolean },
     mainSha?: string,
     unlabeledCleanup?: { hasLeftover: boolean; commit?: string; worktreeDirty: boolean },
-    status?: { waiting: ReadonlySet<string>; working: ReadonlySet<string>; stopped?: ReadonlySet<string> },
+    status?: { waiting: ReadonlySet<string>; working: ReadonlySet<string>; stopped?: ReadonlySet<string>; deadTurn?: ReadonlySet<string> },
   ): Proposal {
     // Only a merge-fix bead can be moved by R8b, so only then is the transcript read.
     const stopped = (status?.stopped?.has(issue.id) ?? false) && Number(issue.metadata?.merge_fix_count ?? 0) > 0;
     return reconcileBead(issue, {
       sessionStatus: status?.waiting.has(issue.id) ? 'waiting' : status?.working.has(issue.id) ? 'busy' : undefined,
       ...(stopped ? { sessionStopped: true, lastReply: this.lastReplyOf(issue) } : {}),
+      ...(status?.deadTurn?.has(issue.id) ? { sessionDeadTurn: true } : {}),
       mergedOnMain: cleanup?.mergedOnMain,
       worktreeDirty: cleanup?.worktreeDirty,
       queueBusy: this.ports.queue?.busy() ?? false,

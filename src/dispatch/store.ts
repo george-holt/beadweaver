@@ -20,6 +20,7 @@ import { liveTranscriptPaths, SessionActivity } from './sessionActivity';
 import type { SessionObservation } from './sessionEvents';
 import { RunawayAlert } from './stall';
 import { claudeConfigDir } from '../views/sessionOutput';
+import { sessionAskedFromDisk } from './sessionAsked';
 
 /** Labels a bead's current phase/step events (bw-ajwn.6) are worth reading for: a live session reporting its own
  * phase, or the system observing a verify/merge step -- the rest never carry either kind today. */
@@ -197,7 +198,7 @@ export class DispatchStore {
         cityRead ? cityRead.then((v): readonly Issue[] | undefined => v, () => undefined) : Promise.resolve(undefined),
         reachableRead ? reachableRead.then((v) => v, () => false) : Promise.resolve(undefined),
       ]);
-      const files = attributeSessions(this.claude?.sessions() ?? [], issues, { now: this.now() });
+      const files = attributeSessions(this.claude?.sessions() ?? [], issues, { now: this.now() }, (s) => sessionAskedFromDisk(s));
       const liveSessions = liveSessionIds(this.sessions.liveSessions(), files.live);
       const city = cityIssues ? { issues: cityIssues, readAt: this.now() } : undefined;
       const unreachableBackends = reachable === false ? new Set<BackendChoice>(['gasCity']) : undefined;

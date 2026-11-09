@@ -434,6 +434,11 @@ suite('reconcileBead R8 session-waiting / session-busy (bw-eptd.3)', () => {
     assert.notStrictEqual(reconcileBead(bead(['dispatch-running']), facts({ live: false, sessionStatus: 'waiting' })).kind, 'session-waiting', 'not live');
   });
 
+  test('bw-tagp AC3: dispatch-waiting (question), live, its turn died mid-request: relabelled dispatch-running, no question stands', () => {
+    const p = reconcileBead(bead(['dispatch-waiting'], { metadata: { git_worktree_path: 'C:/wt', waiting_reason: 'question' } }), facts({ live: true, sessionDeadTurn: true }));
+    assert.deepStrictEqual({ kind: p.kind, mode: p.mode, relabel: p.relabel }, { kind: 'session-busy', mode: 'auto', relabel: { to: 'dispatch-running', from: ['dispatch-waiting'] } });
+  });
+
   test('a waiting (question) bead whose live session is idle, not busy, stays waiting', () => {
     const p = reconcileBead(bead(['dispatch-waiting'], { metadata: { git_worktree_path: 'C:/wt', waiting_reason: 'question' } }), facts({ live: true }));
     assert.strictEqual(p.kind, 'none');

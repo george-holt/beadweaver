@@ -91,6 +91,7 @@ import { applyHumanRevertReturn, applyRevertReturn } from './dispatch/reconcile'
 import { Reconciler } from './dispatch/reconciler';
 import { applyEnqueueRepair } from './dispatch/enqueue';
 import { attributeSessions } from './dispatch/claudeSessions';
+import { sessionAskedFromDisk } from './dispatch/sessionAsked';
 import { notificationActions, SHOW_SESSION_ACTION } from './views/needsYouModel';
 import { MergeBatch } from './dispatch/mergeBatch';
 import { bootstrapLandedRef, catchUpLandedRef, type CatchUp, describeCatchUp } from './dispatch/landedRef';
@@ -1129,7 +1130,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     live: (issues) => liveSessionIds(terminals.liveSessions(), attributeSessions(claudeSessions.sessions(), issues).live),
     // bw-eptd.3: R8 moves a bead to Waiting on you while its live session waits at its prompt, and back on its next turn.
     // bw-cbqz.4: `stopped` (idle for the whole grace) is what lets R8b move a merge-fix session that ended its turn with no handoff.
-    sessionStatus: (issues) => attributeSessions(claudeSessions.sessions(), issues, { now: Date.now() }),
+    sessionStatus: (issues) => attributeSessions(claudeSessions.sessions(), issues, { now: Date.now() }, (s) => sessionAskedFromDisk(s)),
     lastReply: (issue) => {
       const worktree = issue.metadata?.git_worktree_path;
       const session = issue.metadata?.dispatch_session;

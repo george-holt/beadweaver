@@ -103,6 +103,23 @@ suite('attributeSessions', () => {
     assert.deepStrictEqual([...r.working], ['bw-a']);
   });
 
+  test('bw-tagp AC1: a waiting session whose transcript ends on a request with no reply is stopped (dead turn), not waiting', () => {
+    const issues = [bead('bw-d', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_session: 's-d' } })];
+    const r = attributeSessions([session({ sessionId: 's-d', status: 'waiting' })], issues, { now: 1 }, () => false);
+    assert.deepStrictEqual([...r.waiting], []);
+    assert.deepStrictEqual([...r.stopped], ['bw-d']);
+    assert.deepStrictEqual([...r.deadTurn], ['bw-d']);
+  });
+
+  test('bw-tagp AC2: a waiting session whose last turn is the assistant\'s (or unreadable) is still waiting', () => {
+    const issues = [bead('bw-q', { status: 'in_progress', labels: ['dispatch-running'], metadata: { dispatch_session: 's-q' } })];
+    for (const asked of [true, undefined]) {
+      const r = attributeSessions([session({ sessionId: 's-q', status: 'waiting' })], issues, { now: 1 }, () => asked);
+      assert.deepStrictEqual([...r.waiting], ['bw-q'], String(asked));
+      assert.deepStrictEqual([...r.stopped, ...r.deadTurn], []);
+    }
+  });
+
   test('matches by cwd to git_worktree_path, ignoring case, slash direction and a trailing slash', () => {
     const issues = [bead('bw-w', { status: 'in_progress', metadata: { git_worktree_path: '~/source/beadweaver/.beads/worktrees/bw-w' } })];
     const r = attributeSessions([session({ cwd: '~\\source\\beadweaver\\.beads\\worktrees\\bw-w\\', status: 'waiting' })], issues);

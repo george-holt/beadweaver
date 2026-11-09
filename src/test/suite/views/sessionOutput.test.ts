@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { lastAssistantText, lineOfTurn, renderTranscript, transcriptPath } from '../../../views/sessionOutput';
+import { endsOnAssistantTurn, lastAssistantText, lineOfTurn, renderTranscript, transcriptPath } from '../../../views/sessionOutput';
 
 // Local-time constructors, so the expected HH:MM:SS is the same in any timezone.
 const at = (h: number, m: number, s = 0) => new Date(2026, 9, 9, h, m, s);
@@ -23,6 +23,26 @@ suite('lastAssistantText (bw-cbqz.4)', () => {
   test('a session that said nothing: undefined', () => {
     assert.strictEqual(lastAssistantText(jsonl(user(at(10, 0, 0), 'go'), toolUse(at(10, 0, 1), 't1', 'Bash', { command: 'ls' }))), undefined);
     assert.strictEqual(lastAssistantText(''), undefined);
+  });
+});
+
+suite('endsOnAssistantTurn (bw-tagp)', () => {
+  const row = (o: object) => JSON.stringify(o);
+  const ask = row({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'a', name: 'AskUserQuestion', input: {} }] } });
+  const result = row({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'g', content: 'Ripgrep search timed out' }] } });
+  const apiRequest = row({ type: 'system', subtype: 'api-request' });
+
+  test('a transcript ending on a tool result and an api-request, with no reply, did not ask anything', () => {
+    assert.strictEqual(endsOnAssistantTurn([ask, result, apiRequest].join('\n')), false);
+  });
+
+  test('a transcript ending on an assistant text or tool call (a question) did ask', () => {
+    assert.strictEqual(endsOnAssistantTurn([result, ask].join('\n')), true);
+    assert.strictEqual(endsOnAssistantTurn([result, row({ type: 'assistant', message: { content: [{ type: 'text', text: 'Which one?' }] } })].join('\n')), true);
+  });
+
+  test('no conversation rows, or garbage, is unknown', () => {
+    assert.strictEqual(endsOnAssistantTurn(`not json\n${apiRequest}\n`), undefined);
   });
 });
 

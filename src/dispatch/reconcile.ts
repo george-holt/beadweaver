@@ -107,6 +107,8 @@ export interface ReconcileFacts {
    * prompt, or `busy` mid-turn. Undefined when not gathered, not live, or any other status (idle, shell).
    */
   sessionStatus?: 'waiting' | 'busy';
+  /** bw-tagp: the session reads `waiting` but its transcript ends on the user's row: no question was put to the human. */
+  sessionDeadTurn?: boolean;
   /** The live session has read `idle` for the whole grace (bw-dxyw's `stopped`): its turn is over and it is waiting for a prompt that will not come (bw-cbqz.4). */
   sessionStopped?: boolean;
   /** The session's last reply, from its transcript, for R8b's reason; undefined when unreadable. */
@@ -419,6 +421,11 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
   }
   if (labels.includes(LABEL_WAITING) && waitingReasonOf(issue) === 'question' && facts.live && facts.sessionStatus === 'busy') {
     return { kind: 'session-busy', mode: 'auto', reason: 'its live session took its next turn', relabel: { to: LABEL_RUNNING, from: [LABEL_WAITING] } };
+  }
+  // bw-tagp: a `question` the transcript shows was never asked (the turn died mid-request, so the session idles at its prompt
+  // reading `waiting`) is not Waiting on you; back to Running, where it reads as a stopped session with Stop and Relaunch.
+  if (labels.includes(LABEL_WAITING) && waitingReasonOf(issue) === 'question' && facts.live && facts.sessionDeadTurn) {
+    return { kind: 'session-busy', mode: 'auto', reason: 'its live session never asked a question: its last turn ended mid-request', relabel: { to: LABEL_RUNNING, from: [LABEL_WAITING] } };
   }
 
   // R8b (bw-cbqz.4): a merge-fix session (`merge_fix_count` > 0, resumed by sendMergeFix) that ended its turn without a new
