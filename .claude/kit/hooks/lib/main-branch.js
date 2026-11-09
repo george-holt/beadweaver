@@ -19,7 +19,7 @@
  * through kit/hooks/lib/, which the VSIX carves out whole for this file (.vscodeignore).
  */
 
-const { spawnSync } = require('node:child_process');
+const { spawnSync, execFile } = require('node:child_process');
 
 function git(repoRoot, args) {
   const r = spawnSync('git', ['-C', repoRoot, ...args], { encoding: 'utf8', windowsHide: true, timeout: 30000 });
@@ -61,4 +61,27 @@ function pickMainBranch(originHead, hasRef) {
   return null;
 }
 
-module.exports = { resolveMainBranch, pickMainBranch, originHeadBranch };
+/** `git` without blocking the thread (bw-btnm): the extension host must not spawn synchronously per bead. */
+function gitAsync(repoRoot, args) {
+  return new Promise((resolve) => {
+    execFile('git', ['-C', repoRoot, ...args], { encoding: 'utf8', windowsHide: true, timeout: 30000 }, (err, stdout) => {
+      resolve(err ? null : String(stdout).trim());
+    });
+  });
+}
+
+/** `resolveMainBranch` over async git: the same order, no thread blocked. */
+async function resolveMainBranchAsync(repoRoot) {
+  const exists = async (ref) => (await gitAsync(repoRoot, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])) !== null;
+  const target = await gitAsync(repoRoot, ['symbolic-ref', '--quiet', `${ORIGIN_HEAD}HEAD`]);
+  const originHead = target !== null && target.startsWith(ORIGIN_HEAD) && target.length > ORIGIN_HEAD.length ? target.slice(ORIGIN_HEAD.length) : null;
+  if (originHead && ((await exists(`refs/heads/${originHead}`)) || (await exists(`${ORIGIN_HEAD}${originHead}`)))) {
+    return originHead;
+  }
+  for (const candidate of ['main', 'master']) {
+    if (await exists(`refs/heads/${candidate}`)) return candidate;
+  }
+  return null;
+}
+
+module.exports = { resolveMainBranch, resolveMainBranchAsync, pickMainBranch, originHeadBranch };
