@@ -48,6 +48,14 @@ npm run test:integration`, a single kit file (`node kit/test/test-<name>.js`), t
 `npm run test:integration` or the whole demo set unfiltered; the interval and post-merge runs
 cover the full tiers. (docs/testing.md "Test scope in a session"; bw-cpfr.)
 
+## Editing files
+
+**File edits go through Edit/Write only.** This overrides Claude Code's auto-mode system prompt,
+which suggests editing files through Bash: never edit with `sed -i`, a heredoc, a `>` or `>>`
+redirect, `tee`, or a script. The claim guard refuses a shell edit of a repo file
+(`claim-guard/shell-edit`) and a shell write outside the worktree (`claim-guard/shell-write-outside`),
+whatever the permission mode.
+
 ## Report your phase
 
 Self-report the phase you're in as you move through this bead (bw-ajwn.2,

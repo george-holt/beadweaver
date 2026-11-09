@@ -69,6 +69,17 @@ suite('.claude/commands/bw-dispatch.md (bw-rdcs.2 AC2)', () => {
     assert.match(text, /<!-- bw-handoff-contract: 7 -->/);
   });
 
+  test('file edits go through Edit/Write only, overriding auto mode; the claim guard refuses shell edits (bw-dfys.3 AC1)', () => {
+    const text = fs.readFileSync(file, 'utf8');
+    assert.match(text, /\*\*File edits go through Edit\/Write only\.\*\*/);
+    assert.match(text, /overrides[^.]*auto-mode[^.]*editing files\s+through Bash/i);
+    assert.match(text, /claim-guard\/shell-edit/);
+    assert.match(text, /claim-guard\/shell-write-outside/);
+    // The old permission-fact line is gone: heredocs and redirects are refused, not merely asked about.
+    assert.doesNotMatch(text, /\*\*Asks:\*\*[^]*?heredocs/);
+    assert.doesNotMatch(text, /sed -i`, `python`,\s+heredocs/);
+  });
+
   test('a reply that asks something or does not choose is not a go-ahead (bw-gevr, bw-utte AC2)', () => {
     const text = fs.readFileSync(file, 'utf8');
     // bw-gevr: the human answered "what are our options?", and the session picked an option itself and kept working.

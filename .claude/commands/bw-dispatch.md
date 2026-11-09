@@ -32,10 +32,14 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
 - **Runs without asking:** the tools Read, Glob, Grep, `Edit` and `Write` (inside this worktree);
   `git status|diff|log|show|branch|rev-parse|add|commit`; `bd show|list|ready`; `npm ...`;
   `node --test <file>`; `node scripts/dispatch/handoff.js`.
-  **Asks:** `npx`, `cat`/`sed`/`head`/`tail`/`grep` and other shell reads, `sed -i`, `python`,
-  heredocs and `>` redirects, `cd`, `time`, and any piped or chained command (each segment is checked).
-  So: read with Read/Grep/Glob, write with Edit/Write (never shell writes or `/tmp` scripts), run one
-  test file as `node --test <file>`, type-check with `npm run compile`.
+  **Asks:** `npx`, `cat`/`head`/`tail`/`grep` and other shell reads, `python`, `cd`, `time`, and any
+  piped or chained command (each segment is checked).
+  **File edits go through Edit/Write only.** This overrides Claude Code's auto-mode system prompt,
+  which suggests editing files through Bash: never edit with `sed -i`, a heredoc, a `>` or `>>`
+  redirect, `tee`, or a script. The claim guard refuses a shell edit of a repo file
+  (`claim-guard/shell-edit`) and a shell write outside the worktree (`claim-guard/shell-write-outside`),
+  whatever the permission mode. So: read with Read/Grep/Glob, write with Edit/Write (no `/tmp`
+  scripts), run one test file as `node --test <file>`, type-check with `npm run compile`.
 - **Run commands one at a time**: no `;`, `&&` or `|` (not even `| tail`), no `time ( ... )`, and no
   `cd` into your own worktree: the current directory already is the worktree.
 - **Validation you can run from this session** (they are `npm`, so they do not ask): `npm test`
