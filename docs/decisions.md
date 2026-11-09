@@ -494,6 +494,17 @@ Each divergence is explained where the divergent thing is defined.
 **Applies to.** `src/gates/`, the Gates page, the merge queue, eligibility.
 **Revisit if.** A layer other than repo needs to lock, or the strictness order gains a mode that is not comparable to the four.
 
+## OpenTelemetry is the tracing API; exporters stay local; OTel imports stay inside src/metrics/ (2026-11-08, bw-drwg)
+
+*Epic bw-drwg; landed by bw-rsyh. Spec: [runtime-performance.md](design/runtime-performance.md).*
+
+**Rule.** Operation tracing uses @opentelemetry/api with local exporters only (JSONL and Chrome Trace Event JSON), and no module outside src/metrics/ imports an OpenTelemetry package.
+**Why.** Context-carrying spans across await, standard ids and standard attributes (error.type) without maintaining a homegrown context core like AWS Toolkit's spans.ts; the no-op API with no provider registered keeps trace.ts's "off costs nothing" property; confining imports to src/metrics/ limits how far an SDK major-version change spreads.
+**Rejected.** A homegrown AsyncLocalStorage span core (the AWS approach: same behaviour, ours to maintain); @vscode/extension-telemetry (Application Insights upload; nothing here leaves the machine); keeping flat trace.ts spans (cannot attribute a slow action to its causes).
+**Kind.** contract
+**Applies to.** src/metrics/tracing.ts, src/metrics/trace.ts, every span call site.
+**Revisit if.** The bundle-size increase measured by the OTel core child is unacceptable (bw-rsyh measured dist/extension.js 795,736 -> 990,206 bytes, +194,470), or data ever needs to leave the machine (then vscode.env.createTelemetryLogger is the gate).
+
 ## One-way door
 
 ## Dispatched sessions ask through a permission broker, not refusal alone, across three launch modes (2026-10-07..10, bw-napf, bw-pcvv, bw-qjxw.2, bw-urfw, bw-rdcs.15, bw-dejk, bw-zfkb.1, bw-tcpd, bw-zfkb.2)

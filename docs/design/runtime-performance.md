@@ -31,6 +31,19 @@ closed) ends the span with `unfinished: true` and a `why`, rather than dropping 
 host stamps and injects nothing, and the page script only acks a message that carries an id, so the webview
 sends no acks. The ack is also posted to the page's own handler, which ignores unknown message types.
 
+### OpenTelemetry core *(built, bw-rsyh)*
+
+`trace.ts` keeps `traceAsync`, `traceSync`, `traceInstant`, `beginAsync` and `configureTrace` with their
+signatures, and is now a thin wrapper over OpenTelemetry spans configured in
+[src/metrics/tracing.ts](../../src/metrics/tracing.ts). An AsyncLocalStorage context manager carries the
+active span across `await`, so a span started inside another is its child (same `traceId`, the outer
+`spanId` as parent) and two independent calls are separate roots with distinct `traceId`s. The Chrome Trace
+file is written by a span processor, in the format above. Tests may also record finished spans in memory
+(`startTracing({ memory: true })`, `memorySpans()`). With tracing off no provider or context manager is
+registered, so every span is the API's no-op and the helpers call straight through. OpenTelemetry imports
+stay inside `src/metrics/` ([decision](../decisions.md#opentelemetry-is-the-tracing-api-exporters-stay-local-otel-imports-stay-inside-srcmetrics-2026-11-08-bw-drwg)).
+The trace file's events carry no trace ids yet; later beads of epic bw-drwg attach them to latency samples.
+
 Async spans (`ph: b/e`) each carry a unique `id`, so two `bd` calls running at once render as two
 overlapping bars, not as nesting. Synchronous spans are complete events on one thread.
 
