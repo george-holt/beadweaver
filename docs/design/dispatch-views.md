@@ -1831,6 +1831,17 @@ bead id (`dispatchTrees.ts` `getTreeItem`, `item.id = node.id`) and needed no ch
 (`RowFocus`, `rowFocus.ts`; `exit=focus-fallback` in the verb log) and otherwise shows the picker as before, so a
 Command Palette call is unchanged. An open bead only; a focused id that has since left the model is ignored.
 
+**Second backstop (bw-ysaa):** an inline action, or a right-click on an already selected row, fires no selection change,
+so the 15 seconds expire unheard. `RowFocus.focused()` therefore falls back, with no time limit, to the row selected in a
+visible Active Beads or All Issues tree (selection changes in both feed the window). Accepted trade-off, chosen by the
+human: a Command Palette call with no arg acts on that selected row instead of showing the picker. Every store, pending
+and ask change still refreshes the whole tree (`dispatchTrees.ts`), which is the suspected cause of the dropped handle;
+that was not reproduced, since an extension-host test cannot open a context menu.
+
+**Surface in the verb log (bw-ysaa):** every picker line ends `surface=...`, captured when the command starts
+(`VerbSurface`, `verbSurface.ts`): `webview:dispatch` when the Dispatch webview's `execute` ran it, else
+`tree-or-palette views=[<view>(visible,sel=<id>),...]`, so a recurrence names its source.
+
 ### Cockpit pages keep your place through a refresh (bw-mysd.2) *(built)*
 
 - **Only a change is posted.** Each panel (Dispatch, Planner, Planning) and the sidebar strip pass what they would

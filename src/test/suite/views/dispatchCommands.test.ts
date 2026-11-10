@@ -71,7 +71,7 @@ class FakeLauncher {
   }
 }
 
-async function harness(issues: Issue[], opts: { verbLog?: CommandDeps['verbLog']; load?: boolean; recentFocus?: CommandDeps['recentFocus'] } = {}) {
+async function harness(issues: Issue[], opts: { verbLog?: CommandDeps['verbLog']; load?: boolean; recentFocus?: CommandDeps['recentFocus']; surface?: CommandDeps['surface'] } = {}) {
   const store = new DispatchStore(
     { get: async () => issues, onDidChange: () => ({ dispose: () => undefined }) },
     { liveSessions: () => [], onDidChange: () => undefined },
@@ -118,6 +118,7 @@ async function harness(issues: Issue[], opts: { verbLog?: CommandDeps['verbLog']
     reportSlingDone: (id, ok, info) => done.push([id, ok, info]),
     verbLog: opts.verbLog,
     recentFocus: opts.recentFocus,
+    surface: opts.surface,
   };
   const capture = captureCommands();
   let commands: vscode.Disposable[];
@@ -478,6 +479,27 @@ suite('registerDispatchCommands: focus fallback for an undefined arg (bw-xcza)',
       restore();
     }
     assert.ok(s.lines[0].includes('exit=picker-shown') && s.lines[0].includes('no recent row focus'), s.lines[0]);
+  });
+
+  // bw-ysaa AC3: every verb-log line names the surface that sent the verb, captured when the command starts.
+  test('every verb-log line carries surface=, read once at command start', async () => {
+    const s = sink();
+    let surface = 'webview:dispatch';
+    const h = await harness([bead('bw-a')], { verbLog: s.log, surface: () => surface });
+    const restore = stub('showQuickPick', (async () => {
+      surface = 'changed-during-picker';
+      return undefined;
+    }) as any);
+    try {
+      await h.run('beadweaver.copyBeadId')(undefined);
+    } finally {
+      restore();
+    }
+    assert.ok(s.lines.length >= 2 && s.lines.every((l) => l.includes('surface=webview:dispatch')), s.lines.join('\n'));
+    const given = sink();
+    const h2 = await harness([bead('bw-a')], { verbLog: given.log, surface: () => 'tree-or-palette views=[x]' });
+    await h2.run('beadweaver.copyBeadId')('bw-a');
+    assert.ok(given.lines[0].includes('surface=tree-or-palette views=[x]'), given.lines[0]);
   });
 
   test('a focused id that is no longer an open bead is ignored, and a given arg is never overridden', async () => {

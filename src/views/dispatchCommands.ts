@@ -38,6 +38,8 @@ export interface CommandDeps {
   verbLog?: VerbLog;
   /** The Active Beads row focused within a short window (bw-xcza): a tree verb whose arg arrived `undefined` acts on it instead of showing a picker. */
   recentFocus?: () => string | undefined;
+  /** Which surface sent the verb (bw-ysaa, `VerbSurface.describe`), written on every verb-log line so a fallthrough names its source. */
+  surface?: () => string;
   actions: DispatchActions;
   /** Open the Dispatch graph scrolled to `id`'s card, which is already selected (`showBead`); Peek stays closed. */
   showOnGraph(id: string): void;
@@ -215,12 +217,15 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
 
   // Opt-in verb log (bw-estf): the command being run, set synchronously by `reg` so a picker reads it before any await.
   let currentCommand = '?';
-  const verbLine = (command: string, picker: string, arg: unknown, exit: string, resolved?: string, detail?: string): void =>
-    logVerb(deps.verbLog, () => `${command} ${picker} arg=${describeArg(arg)} exit=${exit}${detail ? ` (${detail})` : ''} resolved=${resolved ?? '-'}`);
+  // bw-ysaa AC3: the surface, captured with the command (before any await) so a webview tag is not expired by a picker.
+  let currentSurface = 'unknown';
+  const verbLine = (command: string, picker: string, arg: unknown, exit: string, resolved?: string, detail?: string, surface = currentSurface): void =>
+    logVerb(deps.verbLog, () => `${command} ${picker} arg=${describeArg(arg)} exit=${exit}${detail ? ` (${detail})` : ''} resolved=${resolved ?? '-'} surface=${surface}`);
 
   const pick = async (arg: BeadArg, kind: CandidateKind, placeHolder: string): Promise<string | undefined> => {
     const command = currentCommand;
-    const log = (exit: string, resolved?: string, detail?: string) => verbLine(command, `pick=${kind}`, arg, exit, resolved, detail);
+    const surface = currentSurface;
+    const log = (exit: string, resolved?: string, detail?: string) => verbLine(command, `pick=${kind}`, arg, exit, resolved, detail, surface);
     const given = idOf(arg);
     if (given) {
       // From a webview menu: the bead may have moved on since the page was drawn.
@@ -261,7 +266,8 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
   /** Show Bead…'s picker with no id given: `pick`'s candidates and the open epics (bw-etzv), plus a bead id on the clipboard (bw-reme.10). */
   const pickShowBead = async (arg?: BeadArg): Promise<string | undefined> => {
     const command = currentCommand;
-    const log = (exit: string, resolved?: string) => verbLine(command, 'pickShowBead', arg, exit, resolved);
+    const surface = currentSurface;
+    const log = (exit: string, resolved?: string) => verbLine(command, 'pickShowBead', arg, exit, resolved, undefined, surface);
     const model = store.model;
     if (!model) {
       log('model-not-loaded');
@@ -288,7 +294,8 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
   /** A QuickPick over the open epics in epic order, each showing its priority; the epic tree's node or a bare id skips it. */
   const pickEpic = async (arg: BeadArg, placeHolder: string): Promise<string | undefined> => {
     const command = currentCommand;
-    const log = (exit: string, resolved?: string) => verbLine(command, 'pickEpic', arg, exit, resolved);
+    const surface = currentSurface;
+    const log = (exit: string, resolved?: string) => verbLine(command, 'pickEpic', arg, exit, resolved, undefined, surface);
     const given = idOf(arg);
     if (given) {
       log('given', given);
@@ -387,6 +394,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       `beadweaver.${id}`,
       timedCommand(`beadweaver.${id}`, (...args: any[]) => {
         currentCommand = `beadweaver.${id}`;
+        currentSurface = deps.verbLog?.enabled() ? (deps.surface?.() ?? 'unknown') : 'unknown';
         return fn(...args);
       }),
     );

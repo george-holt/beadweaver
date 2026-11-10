@@ -147,6 +147,7 @@ import { BeadTerminalLinkProvider } from './views/terminalBeadLinks';
 import { answerAskCommand, ASK_GONE, openBeadCommand } from './views/formCommands';
 import { idOf, registerDispatchCommands, reportSlingEpic, vscodeActionsUi } from './views/dispatchCommands';
 import { RowFocus } from './views/rowFocus';
+import { VerbSurface } from './views/verbSurface';
 import { registerLoggedCommand, setActiveVerbLog, vscodeVerbLog } from './views/verbLog';
 import { SlingPreviewPanel } from './views/slingPreview';
 import { IssueActions, IssueActionsBackend } from './views/issueActions';
@@ -1998,9 +1999,17 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   };
   // A group header (Working, Needs You, Done: bw-hbeg) has an `id` too, but selecting it is not selecting a bead:
   // excluded the same way a `{ message }` row already is.
-  const rowFocus = new RowFocus();
-  const selectedId = (node: { id?: string; kind?: string } | { message: string } | undefined): string | undefined =>
-    node && 'id' in node && node.kind !== 'activeBeadsGroup' && node.kind !== 'needsYouGroup' && node.kind !== 'landed' ? node.id : undefined;
+  const selectedId = (row: unknown): string | undefined => {
+    const node = row as { id?: string; kind?: string } | undefined;
+    return node && 'id' in node && node.kind !== 'activeBeadsGroup' && node.kind !== 'needsYouGroup' && node.kind !== 'landed' ? node.id : undefined;
+  };
+  // bw-ysaa: a visible tree's selected row stands in when no selection change was heard (inline action, right-click on the selected row).
+  const visibleSelection = (view: { visible: boolean; selection: readonly unknown[] }) => (view.visible ? selectedId(view.selection[0]) : undefined);
+  const rowFocus = new RowFocus(undefined, undefined, () => visibleSelection(activeBeadsView) ?? visibleSelection(epicsView));
+  const verbSurface = new VerbSurface([
+    { id: ACTIVE_BEADS_VIEW_ID, visible: () => activeBeadsView.visible, selected: () => selectedId(activeBeadsView.selection[0]) },
+    { id: EPICS_VIEW_ID, visible: () => epicsView.visible, selected: () => selectedId(epicsView.selection[0]) },
+  ]);
   const reveal = async (id: string): Promise<boolean> => {
     const node = activeBeadsProvider.find(id);
     if (!node) {
@@ -2061,7 +2070,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     DispatchPanel.show({
       store,
       extensionUri: context.extensionUri,
-      execute: (command, ...args) => vscode.commands.executeCommand(command, ...args),
+      execute: (command, ...args) => (verbSurface.markWebview('dispatch'), vscode.commands.executeCommand(command, ...args)),
       reveal,
       reorder: (id, before, after) => actions.reorder(id, before, after),
       slingProgress,
@@ -2171,6 +2180,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       rowFocus.note(id);
       store.select(id);
     }),
+    epicsView.onDidChangeSelection((e) => rowFocus.note(selectedId(e.selection[0]))),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration('beadweaver')) {
         void store.refresh();
@@ -2178,7 +2188,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }),
     ...registerDispatchCommands({
       verbLog,
-      recentFocus: () => rowFocus.recent(),
+      recentFocus: () => rowFocus.focused(),
+      surface: () => verbSurface.describe(),
       store,
       actions,
       showOnGraph: (id) => openDispatch().reveal(id),

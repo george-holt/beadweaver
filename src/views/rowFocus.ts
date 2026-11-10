@@ -13,7 +13,19 @@ export class RowFocus {
   constructor(
     private readonly windowMs: number = ROW_FOCUS_WINDOW_MS,
     private readonly now: () => number = Date.now,
+    /**
+     * The row a visible tree currently has selected, with no time limit (bw-ysaa). An inline action, or a right-click
+     * on an already selected row, fires no selection change, so `note` never hears of it; the selection itself is still
+     * the row the human is pointing at. Accepted trade-off (human, bw-ysaa): a Command Palette call whose arg is
+     * undefined acts on that selected row instead of showing the picker.
+     */
+    private readonly selected: () => string | undefined = () => undefined,
   ) {}
+
+  /** `recent()`, else the row selected in a visible tree: what an undefined-arg tree verb should act on. */
+  focused(): string | undefined {
+    return this.recent() ?? this.selected();
+  }
 
   /** Records that the user focused (selected) `id`'s row now; `undefined` (a group header, an emptied selection) forgets it. */
   note(id: string | undefined): void {

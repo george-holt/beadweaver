@@ -271,6 +271,28 @@ suite('Active Beads tree: Working, Needs You and Done, flat and always (bw-hbeg 
   const idsIn = (tree: ActiveBeadsTreeProvider, id: string) => tree.getChildren(groupOf(tree, id)).map((c) => ('id' in c ? c.id : undefined));
   const recentlyClosed = () => bead('bw-landed', { status: 'closed', closedAt: new Date(Date.now() - 10 * 60 * 1000).toISOString() });
 
+  // bw-ysaa AC1: every store, pending and ask change fires a WHOLE-tree refresh (no element). VS Code drops the
+  // extension host's handle map on that until getChildren runs again, so a menu verb landing in the gap gets an
+  // undefined arg (the observed 'arg=undefined exit=picker-shown'). The handle id itself survives the refresh.
+  test('AC1: a store, pending or ask change refreshes the whole tree (undefined element) and row ids survive it', async () => {
+    const listeners: Array<() => void> = [];
+    const asks = { pending: () => [], onDidChange: (cb: () => void) => (listeners.push(cb), () => undefined) };
+    const pending = new PendingActions();
+    const store = setupStore();
+    await store.refresh();
+    const tree = activeBeadsTree(store, asks, pending);
+    const fired: Array<unknown> = [];
+    tree.onDidChangeTreeData((e) => fired.push(e));
+    const rowIds = () => tree.getChildren().flatMap((g) => tree.getChildren(g)).map((n) => tree.getTreeItem(n).id);
+    const before = rowIds();
+    await store.refresh();
+    listeners.forEach((l) => l());
+    pending.start('bw-not-in-model', 'sling');
+    assert.ok(fired.length >= 3, `expected a refresh per store, ask and pending change, got ${fired.length}`);
+    assert.ok(fired.every((e) => e === undefined), 'every refresh is of the whole tree: no element is passed');
+    assert.deepStrictEqual(rowIds(), before);
+  });
+
   test('the three groups always show, in order, with stable ids, empty store or fixture', async () => {
     for (const store of [storeOf([]), setupStore()]) {
       await store.refresh();
