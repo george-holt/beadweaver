@@ -11,7 +11,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execSync } from 'child_process';
-import { VSBrowser, Workbench, ActivityBar, Key, WebView, By, InputBox, NotificationType } from 'vscode-extension-tester';
+import { VSBrowser, Workbench, ActivityBar, Key, WebView, By, InputBox, ModalDialog, NotificationType } from 'vscode-extension-tester';
 
 const SCREENSHOTS_DIR = process.env.BW_DEMO_OUT ? path.join(process.env.BW_DEMO_OUT, 'screenshots') : path.resolve(__dirname, '../../docs/demos/dispatch-cockpit/screenshots');
 const SETTLE = 2500;  // ms to let the UI settle after a command
@@ -68,6 +68,26 @@ async function sleep(ms: number): Promise<void> {
 async function runCommand(workbench: Workbench, command: string): Promise<void> {
   await workbench.executeCommand(command);
   await sleep(SETTLE);
+}
+
+/**
+ * Opens the Dispatch panel on its List tab (bw-ejyz): the panel opens on Now since bw-rdad, which has no `.row`
+ * buttons. Leaves the driver switched into the panel's frame; the caller must `switchBack`.
+ */
+async function openDispatchList(workbench: Workbench): Promise<WebView> {
+  await runCommand(workbench, 'Beadweaver: Open Dispatch');
+  await sleep(LONG_SETTLE);
+  const view = new WebView();
+  await view.switchToFrame(20_000);
+  try {
+    const tab = await view.findWebElement(By.css("button[role='tab'][data-tab='list']"));
+    await tab.click();
+    await sleep(SETTLE);
+  } catch (err) {
+    await view.switchBack();
+    throw err;
+  }
+  return view;
 }
 
 async function openBeadweaverSidebar(): Promise<void> {
@@ -139,22 +159,11 @@ suite('Dispatch Cockpit Demo Capture', function () {
   // ── Step 3: Needs-you tree, then the Input Needed prompt with an answer typed ──
   test('03-needs-you-answer', async function () {
     await openBeadweaverSidebar();
-    // eng4 has dispatch-needs-input from the complex seed; the sidebar behind the prompt shows its Needs you entry.
-    // Start the answer flow; type the answer but cancel, so the shared demo store is not written.
-    await workbench.executeCommand('Beadweaver: Input Needed…');
-    await sleep(SETTLE);
-    const input = await InputBox.create();
-    const pick = await input.getQuickPicks();
-    if (pick.length > 0) {
-      await input.selectQuickPick(0);
-      await sleep(SETTLE);
-    }
-    const answer = await InputBox.create();
-    await answer.setText('Use the ceremonial form only for the Japanese locale.');
+    // eng4 has dispatch-needs-input from the complex seed; the sidebar shows its Needs you entry.
+    // The old "Input Needed…" quick-input command is gone (the ask is a form opened from a pending ask, which the
+    // seed has none of), so this step captures the sidebar itself and writes nothing to the store (bw-ejyz).
     await sleep(SETTLE);
     await screenshot('03-answer-prompt');
-    await answer.cancel();
-    await sleep(500);
   });
 
   // ── Step 4: Bead graph and unblock path ───────────────────────────────────
@@ -184,14 +193,14 @@ suite('Dispatch Cockpit Demo Capture', function () {
   test('06-awaiting-merge', async function () {
     await openBeadweaverSidebar();
     await screenshot('06-needs-you-awaiting-merge');
-    await runCommand(workbench, 'Beadweaver: Open Dispatch');
-    await sleep(LONG_SETTLE);
-    const view = new WebView();
-    await view.switchToFrame(20_000);
-    const held = await view.findWebElement(rowOf('demo-play2'));
-    await held.click();
-    await sleep(SETTLE);
-    await view.switchBack();
+    const view = await openDispatchList(workbench);
+    try {
+      const held = await view.findWebElement(rowOf('demo-play2'));
+      await held.click();
+      await sleep(SETTLE);
+    } finally {
+      await view.switchBack();
+    }
     await screenshot('06-awaiting-merge-detail');
     await workbench.executeCommand('workbench.action.closeActiveEditor');
     await sleep(500);
@@ -203,16 +212,16 @@ suite('Dispatch Cockpit Demo Capture', function () {
     // The Queue tree shows gated beads (draft, gate-label, no-criteria) with their refusal reason
     await screenshot('07-queue-gated-refused');
     // Open the dispatch panel's queue tab for the detailed gate reason display
-    await runCommand(workbench, 'Beadweaver: Open Dispatch');
-    await sleep(LONG_SETTLE);
     // Select a gated bead (demo-doc5 has no acceptance criteria) so its detail names the reason it cannot be slung.
-    const view = new WebView();
-    await view.switchToFrame(20_000);
-    const gated = await view.findWebElement(rowOf('demo-doc5'));
-    await VSBrowser.instance.driver.executeScript('arguments[0].scrollIntoView({block:"center"})', gated);
-    await gated.click();
-    await sleep(SETTLE);
-    await view.switchBack();
+    const view = await openDispatchList(workbench);
+    try {
+      const gated = await view.findWebElement(rowOf('demo-doc5'));
+      await VSBrowser.instance.driver.executeScript('arguments[0].scrollIntoView({block:"center"})', gated);
+      await gated.click();
+      await sleep(SETTLE);
+    } finally {
+      await view.switchBack();
+    }
     await screenshot('07-dispatch-panel-refused');
     await workbench.executeCommand('workbench.action.closeActiveEditor');
     await sleep(500);
@@ -273,6 +282,14 @@ suite('Dispatch Cockpit Demo Capture', function () {
     await VSBrowser.instance.driver.executeScript('arguments[0].scrollIntoView({block:"center"})', sling);
     await sling.click();
     await view.switchBack();
+    // A fresh profile has not yet agreed to the one-time first-session disclosure (bw-cgns), a modal that holds the
+    // sling until answered: answer Continue (bw-ejyz).
+    await sleep(SETTLE);
+    try {
+      await new ModalDialog().pushButton('Continue');
+    } catch {
+      // No dialog: this profile already agreed.
+    }
     try {
       await waitFor('two dispatch-running beads', () => idsWithLabel('dispatch-running').length === 2, 60_000);
     } catch (err) {
@@ -303,15 +320,15 @@ suite('Dispatch Cockpit Demo Capture', function () {
       return slung.length === 2 && slung.every((id) => m.includes(id));
     }, 360_000);
     await sleep(LONG_SETTLE);
-    await runCommand(workbench, 'Beadweaver: Open Dispatch');
-    await sleep(LONG_SETTLE);
-    const view = new WebView();
-    await view.switchToFrame(20_000);
-    const cell = await view.findWebElement(rowOf(slung[0]));
-    await VSBrowser.instance.driver.executeScript('arguments[0].scrollIntoView({block:"center"})', cell);
-    await cell.click();
-    await sleep(SETTLE);
-    await view.switchBack();
+    const view = await openDispatchList(workbench);
+    try {
+      const cell = await view.findWebElement(rowOf(slung[0]));
+      await VSBrowser.instance.driver.executeScript('arguments[0].scrollIntoView({block:"center"})', cell);
+      await cell.click();
+      await sleep(SETTLE);
+    } finally {
+      await view.switchBack();
+    }
     await runCommand(workbench, 'Notifications: Clear All Notifications');
     await screenshot('06-slung-bead-ready-to-merge');
     await view.switchToFrame(20_000);
