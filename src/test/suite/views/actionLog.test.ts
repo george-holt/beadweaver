@@ -61,7 +61,7 @@ suite('action log (bw-bscm)', () => {
       .map((f) => path.relative(ROOT, f));
     assert.deepStrictEqual(offenders, []);
     const panels = sources(path.join(ROOT, 'src', 'views')).filter((f) => /onDidReceiveMessage\(/.test(fs.readFileSync(f, 'utf8')));
-    assert.strictEqual(panels.length, 11);
+    assert.strictEqual(panels.length, 12); // 12: the Views strip (bw-ztnw), which logs via logWebviewMessage
   });
 
   test('AC3: free text in an argument or a message payload never reaches the log', async () => {

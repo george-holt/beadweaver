@@ -45,7 +45,8 @@
       "beadweaver": [
         {
           "id": "beadweaver.views",
-          "name": "Views"
+          "name": "Views",
+          "type": "webview"
         },
         {
           "id": "beadweaver.dispatchStrip",
@@ -1553,7 +1554,8 @@
     "demo:pending-sling":"npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:pending-sling --script out/demo/pending-sling-walkthrough.js --capture --stage",
     "demo:pending-actions": "npm run compile && npm run compile:demo && node scripts/demo/run-pending-actions-demo.js",
     "demo:capture-sidebar-groups": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-sidebar-groups --script out/demo/capture-sidebar-groups.js --capture",
-    "demo:capture-bw-kbyk": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-kbyk --script out/demo/capture-bw-kbyk.js --capture",
+    "demo:capture-bw-ztnw": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-ztnw --script out/demo/capture-bw-ztnw.js --capture --out docs/demos/bw-ztnw",
+    "demo:capture-bw-kbyk":"npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-kbyk --script out/demo/capture-bw-kbyk.js --capture",
     "demo:capture-bw-mmqk": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-mmqk --script out/demo/capture-bw-mmqk.js --capture",
     "demo:capture-bw-nzzt-6": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-nzzt-6 --script out/demo/capture-bw-nzzt-6.js --capture",
     "demo:capture-bw-zwhb": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-zwhb --script out/demo/capture-bw-zwhb.js --capture --scenario complex --stage",
