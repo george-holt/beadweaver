@@ -1780,6 +1780,13 @@ Every `claude -p` a dispatched bead ran (launch, verify retry, resume) also gets
 - **A denial still surfaces as `needs-input`.** The denied call returns its message to the model (the JSON result's
   `permission_denials` lists it); `bw-dispatch.md` tells the session to stop and hand off `needs-input` whose `question`
   names the refused action. There is no dispatcher-side parsing of denials.
+- **How the bead gets merged (bw-emug).** `bw-dispatch.md` tells the session that the human merges with the cockpit's
+  **Merge** (or **Merge…**) verb once the bead shows Ready to merge, that its closing report says so, and that a human
+  asking for "the merge command" is answered with that verb, never with `git merge`, `git rebase` or `git push`, even
+  when the repo's own `CLAUDE.md` documents a hand procedure. Why: the queue lands on origin and never moves the
+  human's local main ([main-authority.md 4.3](main-authority.md#43-land)), so a hand merge is pushed from a stale main
+  and rejected. Seen 2026-11-10 in jastudy (session `ad0bf628`, `machineTranslate-3h4i`): the recovery left the fix on
+  `master` twice plus a merge commit. Prompt-only; nothing enforces what a session says.
 - **The Scope ask (bw-jmqz.6).** `bw-dispatch.md` tells a session that finds mid-work scope its bead's acceptance
   criteria do not cover (not a contradicted premise -- just more scope than was scoped) to ask through one
   `AskUserQuestion` with header `Scope`, the scope stated in the question text, and exactly the options `Add to this

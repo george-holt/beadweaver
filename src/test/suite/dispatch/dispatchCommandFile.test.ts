@@ -87,4 +87,23 @@ suite('.claude/commands/bw-dispatch.md (bw-rdcs.2 AC2)', () => {
     assert.match(text, /asks something, or does not choose[^.]*is not a go-ahead/);
     assert.match(text, /never\s+pick\s+an\s+option\s+yourself/i);
   });
+
+  test('asked how to merge, the session names the cockpit\'s Merge verb and gives no git command (bw-emug)', () => {
+    const text = fs.readFileSync(file, 'utf8');
+    // jastudy session ad0bf628: "merging is yours", then the repo's own hand procedure, whose push the queue's lands had already made non-fast-forward.
+    assert.match(text, /\*\*How the bead gets merged \(bw-emug\)\.\*\*/);
+    const rule = /\*\*How the bead gets merged \(bw-emug\)\.\*\*[\s\S]*?(?=\n- \*\*)/.exec(text)?.[0] ?? '';
+    // AC1: the verb, where it is, when it appears, and that the closing report says so.
+    assert.match(rule, /pressing\s+\*\*Merge\*\*\s+\(or\s+\*\*Merge…\*\*\)\s+on\s+the\s+bead\s+in\s+the\s+Beadweaver\s+cockpit/);
+    assert.match(rule, /Ready\s+to\s+merge/);
+    assert.match(rule, /closing\s+report\s+says\s+so/);
+    // AC2: the answer to "how do I merge" is that verb, never a git command, whatever the repo's CLAUDE.md documents.
+    assert.match(rule, /asks\s+how\s+to\s+merge,\s+or\s+for\s+a\s+merge\s+command/);
+    assert.match(rule, /Never\s+give\s+a\s+`git merge`,\s+`git rebase`\s+or\s+`git push`\s+command/);
+    assert.match(rule, /even\s+if\s+the\s+repo's\s+own\s+`CLAUDE\.md`\s+documents\s+one/);
+    // AC3: the human's main comes up by Update main or a pull, not by merging the bead branch.
+    assert.match(rule, /`Beadweaver: Update main`/);
+    assert.match(rule, /`git pull`/);
+    assert.match(rule, /not\s+by\s+merging\s+the\s+bead\s+branch/);
+  });
 });

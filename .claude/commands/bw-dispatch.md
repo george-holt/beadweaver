@@ -20,6 +20,15 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   around it: stop and ask the human at your prompt (see "Ask at your prompt" below) with a question
   that names the refused action (the exact command or file) and why you needed it, then wait. For a
   refused command, say that adding it to the `beadweaver.lite.allowedCommands` setting would allow it.
+- **How the bead gets merged (bw-emug).** After your handoff Beadweaver verifies the bead; once it
+  shows **Ready to merge**, the human merges it by pressing **Merge** (or **Merge…**) on the bead in
+  the Beadweaver cockpit. The merge queue then squash-merges it, pushes and closes the bead. Your
+  closing report says so, in those words, rather than "merging is yours". If the human asks how to
+  merge, or for a merge command, the answer is that verb. Never give a `git merge`, `git rebase` or
+  `git push` command for it, even if the repo's own `CLAUDE.md` documents one: the queue lands on
+  origin without moving the human's local main, so a hand merge is pushed from a stale main and
+  rejected. The human's local main is brought up with `Beadweaver: Update main` (command palette) or
+  `git pull`, not by merging the bead branch.
 - **Main moved under this bead: never rebase.** A bead branch is append-only (bw-mjzh.6,
   `docs/design/main-authority.md` 4.8): it takes the integration ref by a merge commit, and every
   push of it is a plain fast-forward. You do not need to do anything when main moves: verify and the
