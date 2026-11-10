@@ -498,6 +498,9 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
         timed?.sample.abandon('already starting');
         return;
       }
+      // The pages learn it now, not at the launcher's first phase: a card menu runs this command without the page
+      // having marked the bead, and the store check can take seconds on a busy host (bw-augu). An empty phase = Starting, no text.
+      deps.reportSlingProgress?.(id, '');
       const go = () => run(
         'Not started:',
         id,

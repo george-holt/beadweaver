@@ -1,5 +1,6 @@
 import * as assert from 'assert';
 import {
+  adoptPending,
   announceSlingDone,
   announceSlingStart,
   clearFailure,
@@ -31,6 +32,14 @@ suite('pendingSling (bw-xuhh)', () => {
   test('setPhase for an id that is not pending is ignored (same reference back)', () => {
     const p = markPending(NO_PENDING, 'bw-a');
     assert.strictEqual(setPhase(p, 'bw-stale', 'Starting session'), p);
+  });
+
+  test('adoptPending marks an id this page did not start (a card menu, a palette run) and keeps a phase it already has (bw-augu)', () => {
+    const fresh = adoptPending(NO_PENDING, 'bw-a', '');
+    assert.deepStrictEqual(fresh, { 'bw-a': {} }, 'an empty phase marks it pending with no phase text');
+    assert.deepStrictEqual(adoptPending(NO_PENDING, 'bw-a', 'Creating worktree'), { 'bw-a': { phase: 'Creating worktree' } });
+    assert.deepStrictEqual(adoptPending(markPending(NO_PENDING, 'bw-a'), 'bw-a', 'Creating worktree'), { 'bw-a': { phase: 'Creating worktree' } });
+    assert.strictEqual(adoptPending(fresh, 'bw-a', ''), fresh, 'an id already pending with no phase, told again with none, changes nothing');
   });
 
   test('clearPending drops exactly the given id', () => {

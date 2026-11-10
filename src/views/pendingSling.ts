@@ -24,6 +24,19 @@ export function setPhase(pending: PendingMap, id: string, phase: string): Pendin
   return id in pending ? { ...pending, [id]: { phase } } : pending;
 }
 
+/**
+ * A `slingProgress` for a sling this page may not have started (bw-augu): a card's menu, the palette or another
+ * window runs the host command directly, so the page never saw a click to `markPending`. The host's own first
+ * event (an empty phase, sent the instant the command fires) is what marks it here; later phases update it. An
+ * empty phase leaves an already-pending id as it is (same reference).
+ */
+export function adoptPending(pending: PendingMap, id: string, phase: string): PendingMap {
+  if (!(id in pending)) {
+    return phase ? { ...pending, [id]: { phase } } : { ...pending, [id]: {} };
+  }
+  return phase ? setPhase(pending, id, phase) : pending;
+}
+
 /** Drops `id`'s pending mark outright: a `slingDone` failure (AC5/AC6), or a bead the fresh model no longer lists at all. */
 export function clearPending(pending: PendingMap, id: string): PendingMap {
   if (!(id in pending)) {

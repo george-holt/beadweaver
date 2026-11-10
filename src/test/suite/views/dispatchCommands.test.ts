@@ -50,9 +50,12 @@ class FakeLauncher {
   calls: string[] = [];
   /** When set, `launch` awaits it before resolving -- lets a test hold a launch open to race a second attempt. */
   gate: (() => Promise<void>) | undefined;
+  /** When set, `launch` awaits it before reporting its first phase -- the store check, eligibility and worktree steps held open (bw-augu). */
+  beforeFirstPhase: (() => Promise<void>) | undefined;
   launchResult: LaunchResult = { launched: true };
   async launch(id: string, _ctx: SlingContext = {}, onProgress?: (phase: string) => void): Promise<LaunchResult> {
     this.calls.push(id);
+    await this.beforeFirstPhase?.();
     onProgress?.(`phase ${id}`);
     await this.gate?.();
     return this.launchResult;
@@ -160,7 +163,19 @@ suite('registerDispatchCommands: pending sling (bw-xuhh)', () => {
   test('launchBead relays the launcher\'s own phase text via reportSlingProgress (AC4)', async () => {
     const h = await harness([bead('bw-a')]);
     await h.run('beadweaver.launchBead')('bw-a');
-    assert.deepStrictEqual(h.progress, [['bw-a', 'phase bw-a']]);
+    assert.deepStrictEqual(h.progress, [['bw-a', ''], ['bw-a', 'phase bw-a']]);
+  });
+
+  test('launchBead tells the views the bead is Starting before any launch step resolves (bw-augu AC1)', async () => {
+    const h = await harness([bead('bw-a')]);
+    let release: (() => void) | undefined;
+    h.launcher.beforeFirstPhase = () => new Promise((r) => (release = r));
+    const running = h.run('beadweaver.launchBead')({ id: 'bw-a', beadState: 'ready' });
+    await sleep(); // the launch is now parked inside its first step; no phase has been reported
+    assert.deepStrictEqual(h.progress, [['bw-a', '']], 'the views were told bw-a is Starting while the launch was still held');
+    assert.deepStrictEqual(h.done, [], 'the launch had not finished');
+    release?.();
+    await running;
   });
 
   test('launchBead from a menu on a waiting (blocked) bead reaches the launcher, which queues it (bw-vddu)', async () => {

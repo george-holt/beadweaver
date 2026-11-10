@@ -15,6 +15,7 @@ import { FocusPane } from './focus';
 import { NowTab } from './now';
 import { installZoom, keepZoom } from '../../src/views/zoom';
 import {
+  adoptPending,
   announceSlingDone,
   announceSlingStart,
   clearFailure,
@@ -28,7 +29,6 @@ import {
   type PendingMap,
   pruneToKnownIds,
   resolvePending,
-  setPhase,
 } from '../../src/views/pendingSling';
 import { PENDING_FROM_STATES } from '../../src/dispatch/pendingActions';
 import { checkCopies, type ErrorWhere, installErrorReporting, type WebviewErrorMessage } from '../../src/views/webviewErrors';
@@ -223,7 +223,7 @@ function App() {
       // Pending sling (bw-xuhh): the launcher's phase text (`slingProgress`), and the terminal outcome
       // (`slingDone`), for whichever bead this page marked pending. Neither is part of the model.
       if (m.type === 'slingProgress') {
-        setPending((p) => setPhase(p, m.id, m.phase));
+        setPending((p) => adoptPending(p, m.id, m.phase));
         setAnnouncement(announceSlingStart(m.id, m.phase));
         return;
       }
