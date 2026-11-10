@@ -442,9 +442,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // Action latency samples (bw-pjwd.1, docs/design/action-latency.md): always on. Written under BEADWEAVER_HOME in
   // production only; the test host and F5 keep samples in memory behind `api.actionLatency.setSink` and never touch the home.
   let latencySink: LatencySink = context.extensionMode === vscode.ExtensionMode.Production ? jsonlSink(beadweaverHome(), (line) => output.warn(line)) : { append: () => undefined, flush: async () => undefined };
-  const actionLatency = new ActionLatency({ sink: { append: (s) => latencySink.append(s), flush: () => latencySink.flush() } });
+  // Every window's extension host appends to the same metrics files, so each line names its window and version (bw-eguh).
+  const instance = { session: vscode.env.sessionId, version: String(context.extension.packageJSON.version) };
+  const actionLatency = new ActionLatency({ sink: { append: (s) => latencySink.append(s), flush: () => latencySink.flush() }, instance });
   // Extension-host event-loop delay (bw-cztr, docs/design/delivery-metrics.md "Event-loop delay"): production only, like the latency samples.
-  eventLoop = createEventLoopRecorder({ enabled: context.extensionMode === vscode.ExtensionMode.Production, home: beadweaverHome(), onError: (line) => output.warn(line) });
+  eventLoop = createEventLoopRecorder({ enabled: context.extensionMode === vscode.ExtensionMode.Production, home: beadweaverHome(), instance, onError: (line) => output.warn(line) });
   eventLoop.start();
   const formLatency = new FormLatency(actionLatency);
   // Sling, Hold and Release hold (bw-pjwd.5): timed to every view that shows the bead's new state. The views are listed

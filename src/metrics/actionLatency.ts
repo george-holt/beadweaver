@@ -18,7 +18,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { BuildIdentity, buildIdentity } from './deployLog';
+import { BuildIdentity, buildIdentity, WriterIdentity } from './deployLog';
 import { reasonOf } from './reason';
 import { beginRoot, endRoot, runInRoot, type Phase, type PhaseRoot } from './tracing';
 
@@ -89,6 +89,10 @@ export interface LatencySample {
   phases?: Phase[];
   commit?: string;
   dirty?: boolean;
+  /** The writing window's `vscode.env.sessionId` (bw-eguh). */
+  session?: string;
+  /** The writing extension's package.json version (bw-eguh). */
+  version?: string;
 }
 
 export interface LatencySink {
@@ -105,6 +109,8 @@ export interface ActionLatencyOptions {
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
   build?: BuildIdentity;
+  /** The window and extension version writing the samples (bw-eguh); omitted, the lines carry neither. */
+  instance?: WriterIdentity;
 }
 
 interface ViewState {
@@ -340,6 +346,8 @@ export class ActionSample {
       ...(phases.length > 0 ? { phases } : {}),
       commit: this.owner.build?.commit,
       dirty: this.owner.build?.dirty,
+      session: this.owner.instance?.session,
+      version: this.owner.instance?.version,
     };
     this.owner.finished(this, sample);
   }
@@ -358,12 +366,14 @@ export class ActionLatency {
   readonly clock: () => number;
   readonly wall: () => Date;
   readonly build: BuildIdentity | undefined;
+  readonly instance: WriterIdentity | undefined;
   readonly timers: { set(fn: () => void, ms: number): unknown; clear(handle: unknown): void };
 
   constructor(private readonly opts: ActionLatencyOptions) {
     this.clock = opts.now ?? (() => performance.now());
     this.wall = opts.wall ?? (() => new Date());
     this.build = opts.build ?? buildIdentity();
+    this.instance = opts.instance;
     const set = opts.setTimer ?? ((fn, ms) => {
       const t = setTimeout(fn, ms);
       t.unref?.();

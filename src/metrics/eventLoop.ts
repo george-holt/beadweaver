@@ -16,7 +16,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { monitorEventLoopDelay } from 'perf_hooks';
 import { pruneLatency } from './actionLatency';
-import { BuildIdentity, buildIdentity } from './deployLog';
+import { BuildIdentity, buildIdentity, WriterIdentity } from './deployLog';
 
 /** Five minutes between samples. */
 export const WINDOW_MS = 5 * 60 * 1000;
@@ -40,6 +40,10 @@ export interface EventLoopSample {
   count: number;
   commit?: string;
   dirty?: boolean;
+  /** The writing window's `vscode.env.sessionId` (bw-eguh). */
+  session?: string;
+  /** The writing extension's package.json version (bw-eguh). */
+  version?: string;
 }
 
 export interface EventLoopOptions {
@@ -51,6 +55,8 @@ export interface EventLoopOptions {
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
   build?: BuildIdentity;
+  /** The window and extension version writing the lines (bw-eguh); omitted, the lines carry neither. */
+  instance?: WriterIdentity;
   onError?: (message: string) => void;
 }
 
@@ -116,6 +122,8 @@ export class EventLoopRecorder {
         count,
         commit: this.build?.commit,
         dirty: this.build?.dirty,
+        session: this.opts.instance?.session,
+        version: this.opts.instance?.version,
       };
       this.append(sample);
     }

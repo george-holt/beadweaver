@@ -54,7 +54,9 @@ next step you can take. Recorder: `src/metrics/actionLatency.ts`; paint acks:
   - **Epics** (`epics`): the same for the bead's row under its epic (or No epic); an epic starts collapsed, so a
     collapsed parent arrives at the model update. `proxy: true`.
 - **Samples file.** `~/.beadweaver/metrics/latency/YYYY-MM-DD.jsonl`, one JSON line per sample:
-  `action`, `beadId`, `marks` per clock, `views[]`, `outcome`, `proxy`, build `commit`. Appended
+  `action`, `beadId`, `marks` per clock, `views[]`, `outcome`, `proxy`, build `commit`, and the writer:
+  `session` (the window's `vscode.env.sessionId`) and `version` (the extension's package.json version), since
+  every window's extension host appends to the same file (bw-eguh). Appended
   asynchronously and in order, off the UI path; files older than 14 days are pruned; a write
   failure is reported to a log callback and never thrown into the command.
 

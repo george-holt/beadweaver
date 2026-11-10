@@ -429,9 +429,12 @@ given the same numbers.
 Webview long tasks are detected ([paintTrace](../../src/metrics/paintTrace.ts)); this is the
 extension host's own event loop. [src/metrics/eventLoop.ts](../../src/metrics/eventLoop.ts) runs
 `perf_hooks.monitorEventLoopDelay` from `activate`, and every 5 minutes and on `deactivate`
-appends `{p50, p99, max, count, commit, dirty}` (milliseconds, for the window just ended; the
-histogram is reset after each) to `<home>/metrics/event-loop/YYYY-MM-DD.jsonl`. A window with no
-observations writes nothing: a line of zeros would read as a perfectly responsive host.
+appends `{p50, p99, max, count, commit, dirty, session, version}` (milliseconds, for the window just
+ended; the histogram is reset after each) to `<home>/metrics/event-loop/YYYY-MM-DD.jsonl`. A window with no
+observations writes nothing: a line of zeros would read as a perfectly responsive host. Every VS Code
+window runs its own extension host and all append to the same file, so `session` (that window's
+`vscode.env.sessionId`, new on each reload) and `version` (the extension's package.json version, per build
+when installed by `npm run promote`) say which one wrote a line (bw-eguh).
 
 - **Production only**, like the latency samples: the test host and F5 neither start the monitor
   nor touch the home.

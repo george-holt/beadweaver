@@ -11,6 +11,13 @@ suite('Beadweaver extension', () => {
     assert.strictEqual(ext.isActive, true);
   });
 
+  test('bw-eguh AC3: the latency recorder names this window and the extension version', async () => {
+    const ext = vscode.extensions.getExtension<import('../../extension').BeadweaverApi>('george-holt.beadweaver');
+    assert.ok(ext);
+    const api = await ext.activate();
+    assert.deepStrictEqual(api.actionLatency.recorder.instance, { session: vscode.env.sessionId, version: ext.packageJSON.version });
+  });
+
   test('registers its commands', async () => {
     const commands = await vscode.commands.getCommands(true);
     assert.ok(commands.includes('beadweaver.ping'));

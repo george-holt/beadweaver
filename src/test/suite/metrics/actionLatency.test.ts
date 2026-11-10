@@ -237,6 +237,20 @@ suite('actionLatency (bw-pjwd.1)', () => {
     }
   });
 
+  test('bw-eguh AC2: each sample names the window (session) and extension version that wrote it', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-lat-'));
+    try {
+      const latency = new ActionLatency({ sink: jsonlSink(home), now: () => 5, wall: () => new Date('2026-11-04T10:00:00Z'), build: { commit: 'c0ffee', dirty: false }, instance: { session: 'session-b', version: '0.9.1' } });
+      latency.begin({ action: 'beadweaver.sling', beadId: 'bw-q', views: [view('tree', { proxy: true })] }).painted('tree', 'merged');
+      await latency.flush();
+      const s = JSON.parse(fs.readFileSync(path.join(latencyDir(home), '2026-11-04.jsonl'), 'utf8').trim().split('\n')[0]);
+      assert.strictEqual(s.session, 'session-b');
+      assert.strictEqual(s.version, '0.9.1');
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   test('AC3: files older than 14 days are pruned and newer ones kept', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-lat-'));
     try {

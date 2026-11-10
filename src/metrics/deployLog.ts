@@ -2,9 +2,9 @@
  * The deploy log (bw-rnja, docs/design/delivery-metrics.md#deploy): an append-only
  * `<home>/deploys.jsonl` line each time an installed build of the extension starts running, or
  * `npm run promote`/`--rollback` installs one (scripts/promote/lib.js writes those lines itself,
- * same file, same shape). `package.json`'s version has stayed 0.0.1 since the scaffold
- * (a2b21da), so the commit hash `esbuild.js` bakes into the bundle at build time is the build's
- * real identity. Pure, no `vscode` import, so a test can read it straight from `out/`.
+ * same file, same shape). The commit hash `esbuild.js` bakes into the bundle at build time is the
+ * build's identity; `npm run promote` also stamps each installed build with its own version
+ * (bw-tmhq). Pure, no `vscode` import, so a test can read it straight from `out/`.
  */
 
 import * as fs from 'fs';
@@ -13,6 +13,16 @@ import * as path from 'path';
 export interface BuildIdentity {
   commit: string;
   dirty: boolean;
+}
+
+/**
+ * Which running copy of the extension wrote a metrics line (bw-eguh): every VS Code window has its own extension host,
+ * and all of them append to the same metrics files. `session` is that window's `vscode.env.sessionId` (new on each
+ * reload); `version` is the extension's package.json version (per build when installed by `npm run promote`).
+ */
+export interface WriterIdentity {
+  session: string;
+  version: string;
 }
 
 /**
