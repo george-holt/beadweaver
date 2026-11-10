@@ -135,9 +135,35 @@ suite('dispatchPermissionFlags (bw-napf)', () => {
     assert.ok(!flags.includes('node x.js'), 'a non-inert allowed command must be left out');
   });
 
-  test('bw-urfw AC3: the deny list is exactly git push, git merge and bd close (each with its PowerShell twin), whatever is allowed', () => {
+  test('bw-urfw AC3 (bw-dfys.4): the deny list is git push, git merge, bd close plus the plain shell-edit forms (each with its PowerShell twin), whatever is allowed', () => {
     for (const flags of [dispatchPermissionFlags([]), dispatchPermissionFlags(['npm test'], undefined, ['git push', 'git merge', 'bd close'])]) {
-      assert.deepStrictEqual(rules(flags).disallowed, ['git push', 'git merge', 'bd close'].flatMap((c) => [`Bash(${c}:*)`, `PowerShell(${c}:*)`]));
+      assert.deepStrictEqual(
+        rules(flags).disallowed,
+        ['git push', 'git merge', 'bd close', 'sed -i', 'perl -i', 'node -', 'python -'].flatMap((c) => [`Bash(${c}:*)`, `PowerShell(${c}:*)`]),
+      );
+    }
+  });
+
+  test('bw-dfys.4 AC1: sed -i, perl -i and stdin interpreter scripts are denied; node -e, node -p and python -c are not', () => {
+    const r = rules(dispatchPermissionFlags([]));
+    for (const rule of ['Bash(sed -i:*)', 'Bash(perl -i:*)', 'Bash(node -:*)', 'Bash(python -:*)']) {
+      assert.ok(r.disallowed.includes(rule), `${rule} missing from disallowed: ${r.disallowed.join(' | ')}`);
+    }
+    for (const rule of r.disallowed) {
+      assert.ok(!/^(Bash|PowerShell)\((node -e|node -p|python -c)/.test(rule), `${rule} must not be denied: sessions parse JSON with node -e`);
+    }
+  });
+
+  test('bw-dfys.4 AC2: node --test stays allowed and no deny entry is a prefix of it (the node - rule matches only "node -" then a space)', () => {
+    const r = rules(dispatchPermissionFlags([]));
+    assert.ok(r.allowed.includes('Bash(node --test)') && r.allowed.includes('Bash(node --test *)'));
+    // `Bash(<p>:*)` matches a command equal to <p> or starting with "<p> " (word boundary), so "node --test" is outside "node -".
+    for (const d of r.disallowed) {
+      const p = /^Bash\((.+):\*\)$/.exec(d)?.[1];
+      if (p === undefined) { continue; }
+      for (const cmd of ['node --test', 'node --test x.js']) {
+        assert.ok(!(cmd === p || cmd.startsWith(`${p} `)), `${d} would deny ${cmd}`);
+      }
     }
   });
 

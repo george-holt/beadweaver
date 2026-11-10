@@ -14,6 +14,15 @@ export interface ParsedFlags {
 const DENIED = ['Bash(git push:*)', 'Bash(git merge:*)', 'Bash(bd close:*)'];
 
 /**
+ * The plainest shell-edit forms, refused before any hook runs (bw-dfys.4): defence in depth under the claim guard, never
+ * a replacement for it (prefix rules are easy to get around). Deliberately not `node -e`/`-p` or `python -c`: sessions
+ * parse JSON with `node -e` constantly, and the guard judges those by whether they call a write API. `Bash(<p>:*)`
+ * matches `<p>` alone or `<p> ` plus arguments, so `node -` (a script on stdin) does not match `node --test`.
+ * Kept apart from `DENIED` so `policyDisclosure` still names only the human-merge-mode prohibitions.
+ */
+const SHELL_EDIT_DENIED = ['Bash(sed -i:*)', 'Bash(perl -i:*)', 'Bash(node -:*)', 'Bash(python -:*)'];
+
+/**
  * Finishes the merge of the ref the merge queue left paused in the bead's worktree on a conflict (bw-eptd.8, retry.ts
  * `mergeFixPrompt`): exact, no other `git merge` form, and `-c core.editor=true` so it never waits on an editor.
  */
@@ -127,7 +136,7 @@ export function dispatchPermissionFlags(
   const build = [...DEFAULT_COMMANDS, ...buildCommands, ...allowedCommands].map((c) => c.trim()).filter((c) => c !== '' && INERT.test(c)).flatMap((c) => [`Bash(${c})`, `Bash(${c} *)`]);
   // The model runs a command through either shell, so each shell rule has a PowerShell twin (bw-pcvv E4, bw-qjxw.1).
   const twinned = (rules: string[]) => rules.flatMap((r) => (r.startsWith('Bash(') ? [r, r.replace(/^Bash\(/, 'PowerShell(')] : [r]));
-  const denied = twinned(DENIED);
+  const denied = twinned([...DENIED, ...SHELL_EDIT_DENIED]);
   const quote = (rules: string[]) => rules.map((r) => `"${r}"`).join(' ');
   // Omitted rather than thrown on an unusable path (bw-jhhv.1): unlike the isolation settings file (always written
   // by the extension itself), a plugin dir failing SCRIPT_PATH just means the install path has spaces -- the same
