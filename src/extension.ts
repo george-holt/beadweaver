@@ -2,7 +2,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { BdBackend, execBd } from './backend/bdBackend';
+import { BdBackend, BdRunner, execBd } from './backend/bdBackend';
+import { BdServeSupervisor, cliActor, serveRunner } from './backend/bdServe';
 import { configureTrace, traceAsync } from './metrics/trace';
 import { setSpanValidation } from './metrics/tracing';
 import { gatherEvidence, RawBead, sourceFromBeads } from './closeout/evidence';
@@ -320,6 +321,33 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // every other mode. Fired once per root, not awaited: blocking every spawnedBackend() call on
   // it would stall the common embedded/per-repo case, which never spawns anything.
   const readyRoots = new Set<string>();
+  // bw-bjfw: `beadweaver.lite.useBdServe` sends the hot bd calls to one long-lived `bd serve` per workspace instead of a
+  // spawn each; the per-call CLI is the fallback whenever serve is down. Off by default.
+  const serves = new Map<string, { sup: BdServeSupervisor; run: BdRunner }>();
+  const bdServeEnabled = () => vscode.workspace.getConfiguration('beadweaver.lite').get<boolean>('useBdServe', false);
+  const serveRunnerFor = (root: string): BdRunner => {
+    let entry = serves.get(root);
+    if (!entry) {
+      const sup = new BdServeSupervisor(root, {
+        port: vscode.workspace.getConfiguration('beadweaver.lite').get<number>('bdServePort', 47841),
+        env: workspaceEnv(root, context.secrets),
+      });
+      entry = { sup, run: serveRunner(sup, execBd, bdServeEnabled, cliActor(root)) };
+      serves.set(root, entry);
+    }
+    if (bdServeEnabled()) {
+      void entry.sup.start().catch(() => undefined);
+    }
+    return entry.run;
+  };
+  context.subscriptions.push(
+    { dispose: () => [...serves.values()].forEach((s) => s.sup.stop()) },
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration('beadweaver.lite.useBdServe') && !bdServeEnabled()) {
+        serves.forEach((s) => s.sup.stop());
+      }
+    }),
+  );
   const spawnedBackend = () => {
     const folder = beadsFolder();
     if (!folder) {
@@ -337,7 +365,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         }
       });
     }
-    return new BdBackend(root, execBd, workspaceEnv(root, context.secrets));
+    return new BdBackend(root, serveRunnerFor(root), workspaceEnv(root, context.secrets));
   };
   // Where bd's JSONL export is, when it keeps one fresh (export.auto); learned once per folder (bw-kyww).
   const exportConfig = new Map<string, { auto: boolean; file: string }>();

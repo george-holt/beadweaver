@@ -723,6 +723,18 @@
           "minimum": 1,
           "description": "Minutes with no worktree change and no bead update after which a running bead is marked stalled in Needs you (only while VS Code is open)."
         },
+        "beadweaver.lite.useBdServe": {
+          "type": "boolean",
+          "default": false,
+          "description": "Run one long-lived `bd serve` per workspace and send the hot bd calls (ready, list --all, show, comments add, update) to it instead of spawning `bd` for each, which blocks the extension host about 90 ms a call. The per-call CLI stays the fallback whenever serve is down. Bd hooks (on_update) do not fire on writes made through serve; see docs/spikes/bd-serve-hooks-audit.md."
+        },
+        "beadweaver.lite.bdServePort": {
+          "type": "integer",
+          "default": 47841,
+          "minimum": 1024,
+          "maximum": 65535,
+          "description": "Loopback port for `beadweaver.lite.useBdServe`. A serve already running for the same workspace on it is reused; one serving another workspace is ignored and the CLI is used."
+        },
         "beadweaver.lite.spendAlertUsd": {
           "type": "number",
           "default": 15,
