@@ -21,6 +21,9 @@ const testLog = require('../../../scripts/test-log.js') as {
 const quarantine = require('../../../scripts/quarantine.js') as {
   settle(opts: { tier: string; status: number; line?: unknown; statuses: Map<string, string> }): number;
 };
+// bw-nxhe: which unit-tier files never load vscode (plain JS, shared with scripts/run-unit-node.js).
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const unitWalk = require('../../../scripts/unit-vscode-walk.js') as { classify(): { free: { abs: string }[] } };
 const REPO_ROOT = path.resolve(__dirname, '../../../');
 
 /**
@@ -80,11 +83,14 @@ export async function run(): Promise<void> {
   const guard = installProcessGuard();
   guard.setActive(true);
   const added = new Set<string>();
+  // bw-nxhe: the unit tier's vscode-free files run under plain node mocha (scripts/run-unit-node.js), not here. The
+  // same walk picks them, so the two runners cannot overlap or leave a gap. Other tiers (all) keep every file.
+  const movedOut = new Set<string>(tier === 'unit' ? unitWalk.classify().free.map((r) => path.resolve(r.abs)) : []);
   for (const { root: testsRoot, accept } of roots) {
     if (!fs.existsSync(testsRoot)) continue;
     for (const file of fs.readdirSync(testsRoot, { recursive: true }) as string[]) {
       const full = path.resolve(testsRoot, file);
-      if (file.endsWith('.test.js') && accept(file) && !added.has(full)) {
+      if (file.endsWith('.test.js') && accept(file) && !added.has(full) && !movedOut.has(full)) {
         added.add(full);
         mocha.addFile(full);
       }

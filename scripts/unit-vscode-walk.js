@@ -70,23 +70,44 @@ function vscodeChain(file, stack = new Set()) {
 }
 
 const rel = (f) => path.relative(OUT, f).split(path.sep).join('/');
-if (!fs.existsSync(OUT)) {
-  console.error('out/ missing: run `npm run compile:tests` first');
-  process.exit(2);
+
+/**
+ * bw-nxhe: the split itself. `{ rows, needs, free }`, each row `{ file (relative to out/), abs, needsVscode, via }`.
+ * scripts/run-unit-node.js runs `free` under plain node mocha; src/test/suite/index.ts leaves them out of the
+ * extension host's unit tier. Both call this, so the two runners cannot disagree about who runs what.
+ * Throws when out/ has not been compiled.
+ */
+function classify(outDir = OUT) {
+  if (!fs.existsSync(outDir)) throw new Error('out/ missing: run `npm run compile:tests` first');
+  const rows = listTests().map((f) => {
+    cache.clear(); // a fresh walk per file keeps cycle handling simple and the chain per file exact
+    const chain = vscodeChain(f);
+    return { file: rel(f), abs: f, needsVscode: !!chain, via: chain ? chain.slice(1).map(rel) : [] };
+  });
+  return { rows, needs: rows.filter((r) => r.needsVscode), free: rows.filter((r) => !r.needsVscode) };
 }
-const rows = listTests().map((f) => {
-  cache.clear(); // a fresh walk per file keeps cycle handling simple and the chain per file exact
-  const chain = vscodeChain(f);
-  return { file: rel(f), needsVscode: !!chain, via: chain ? chain.slice(1).map(rel) : [] };
-});
-const needs = rows.filter((r) => r.needsVscode);
-const free = rows.filter((r) => !r.needsVscode);
-if (process.argv.includes('--json')) {
-  console.log(JSON.stringify({ total: rows.length, needsVscode: needs.length, vscodeFree: free.length, rows }, null, 2));
-} else {
-  console.log(`unit-tier test files: ${rows.length}; need vscode: ${needs.length}; vscode-free: ${free.length}`);
-  console.log('\nNEED VSCODE (file <- first import chain to a require of vscode):');
-  for (const r of needs) console.log(`  ${r.file}${r.via.length ? '  -> ' + r.via.join(' -> ') : '  (direct)'}`);
-  console.log('\nVSCODE-FREE:');
-  for (const r of free) console.log(`  ${r.file}`);
+
+function main() {
+  let split;
+  try {
+    split = classify();
+  } catch (e) {
+    console.error(e.message);
+    process.exit(2);
+  }
+  const { rows, needs, free } = split;
+  if (process.argv.includes('--json')) {
+    const slim = rows.map(({ abs, ...r }) => r);
+    console.log(JSON.stringify({ total: rows.length, needsVscode: needs.length, vscodeFree: free.length, rows: slim }, null, 2));
+  } else {
+    console.log(`unit-tier test files: ${rows.length}; need vscode: ${needs.length}; vscode-free: ${free.length}`);
+    console.log('\nNEED VSCODE (file <- first import chain to a require of vscode):');
+    for (const r of needs) console.log(`  ${r.file}${r.via.length ? '  -> ' + r.via.join(' -> ') : '  (direct)'}`);
+    console.log('\nVSCODE-FREE:');
+    for (const r of free) console.log(`  ${r.file}`);
+  }
 }
+
+if (require.main === module) main();
+
+module.exports = { classify };

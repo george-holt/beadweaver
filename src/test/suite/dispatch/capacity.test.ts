@@ -352,9 +352,23 @@ suite('makeCapacityQueryOpener default loadSdk (bw-etns)', () => {
     const extensionRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-etns-vendor-'));
     try {
       // No vendor/ written here; this dev worktree's own node_modules has the real SDK installed, so the
-      // fallback `require('@anthropic-ai/claude-agent-sdk')` succeeds and returns a real, callable query().
-      const openQuery = makeCapacityQueryOpener(noInput, extensionRoot, undefined);
-      assert.notStrictEqual(openQuery(), undefined, 'fallback require() of the real installed SDK should not throw');
+      // fallback `require('@anthropic-ai/claude-agent-sdk')` succeeds and query() goes on to start the claude CLI.
+      // bw-nxhe: this runs under the plain-node unit runner, whose process guard forbids that start (it also must not
+      // really launch claude). spawn is swapped for a stub that records the attempt, so reaching it proves the SDK loaded.
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const cp = require('child_process') as { spawn: (...args: unknown[]) => unknown };
+      const realSpawn = cp.spawn;
+      let reachedSpawn = false;
+      cp.spawn = () => {
+        reachedSpawn = true;
+        throw new Error('stub: claude is not started in a unit test');
+      };
+      try {
+        makeCapacityQueryOpener(noInput, extensionRoot, undefined)();
+      } finally {
+        cp.spawn = realSpawn;
+      }
+      assert.ok(reachedSpawn, 'fallback require() of the real installed SDK should load it and reach its process start');
     } finally {
       fs.rmSync(extensionRoot, { recursive: true, force: true });
     }

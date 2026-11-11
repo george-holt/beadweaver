@@ -182,6 +182,33 @@ A single-process extension-host run of this tier took about 5m14s (114 of 115 re
 environment (which disables `rerere` along with the rest of the global git config) take about 85-100s and pass cleanly — no VS Code
 download or launch, because none of these suites ever needed one.
 
+### The unit tier runs in two runners (bw-nxhe)
+
+`npm test` ([scripts/run-unit.js](../scripts/run-unit.js)) runs both halves, one after the other, and exits non-zero if either
+does; `--grep <pattern>` goes to both. The split is [scripts/unit-vscode-walk.js](../scripts/unit-vscode-walk.js)'s
+`classify()` (below), called by both runners, so a file runs in exactly one of them.
+
+| half | files | runs in | script |
+|---|---|---|---|
+| vscode-free (235 when bw-keer measured, 241 on 2026-11-10) | the walk's `free` list | plain node mocha, seconds | `npm run test:unit-node` ([scripts/run-unit-node.js](../scripts/run-unit-node.js)) |
+| vscode-needing (48 then, 50 now) | the walk's `needs` list | the downloaded VS Code | `npm run test:unit-host` (`runTest.ts`, `suite/index.ts`) |
+
+What each guard does in each half:
+
+| | plain node half | extension-host half |
+|---|---|---|
+| process guard (unit tests may not start processes) | `scripts/unit-node-setup.js`, `--require`, on for the whole run | `installProcessGuard` in `suite/index.ts` |
+| `vscode` guard | `scripts/vscode-guard.js`, `--require`: a file the walk called free that loads vscode fails by name | not needed, vscode exists |
+| sealed env + leak check | `createTestEnv` with the leak hook preloaded via `NODE_OPTIONS`, `assertNoLeaks` after | `runTest.ts` + `leak-hook.js` installed in `suite/index.ts` |
+| quarantine settle | `settle()` on the run line | `settle()` on the run line |
+| run log | `scripts/unit-node-reporter.js` appends a `tier: unit` line | `suite/index.ts` appends a `tier: unit` line |
+| TimingReporter | subclassed by `unit-node-reporter.js`, writes `test-results/timings-node.json` | `test-results/timings.json` |
+| webview-error `afterEach` | none: these files never load vscode, so no webview exists | root hook in `suite/index.ts`, covers the 48 |
+
+`test:all` and `test:coverage` (tier `all`) still run every file in the host, so c8 sees one run. The host's unit run skips the
+walk's free list only for tier `unit`. After adding a test file, `node scripts/unit-vscode-walk.js` shows which half it lands in:
+a file that starts importing something that loads vscode moves to the host half by itself.
+
 ### How many unit-tier files need VS Code (bw-keer, measured 2026-11-08)
 
 [scripts/unit-vscode-walk.js](../scripts/unit-vscode-walk.js) answers it; rerun with `npm run compile:tests` then
