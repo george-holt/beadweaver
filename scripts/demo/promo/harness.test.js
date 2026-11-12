@@ -81,6 +81,20 @@ test('with BW_DEMO_SCREEN unset, a promo recording uses the primary monitor (the
   assert.deepStrictEqual(physicalRect(choice), { x: 0, y: 0, width: 3840, height: 2100 });
 });
 
+// bw-uyaj: getScreens() on 2026-11-11, a third 4K monitor added on the far left. Windows' enumeration order (index)
+// no longer matches left-to-right order, which is what a numeric BW_DEMO_SCREEN choice counts in.
+const THREE_SCREENS = [
+  { index: 0, primary: false, x: -1920, y: 0, width: 1920, height: 1080, workX: -1920, workY: 0, workWidth: 1920, workHeight: 1008, scale: 1.5 },
+  { index: 1, primary: true, x: 0, y: 0, width: 3840, height: 2160, workX: 0, workY: 0, workWidth: 3840, workHeight: 2088, scale: 1.5 },
+  { index: 2, primary: false, x: -5760, y: 0, width: 3840, height: 2160, workX: -5760, workY: 0, workWidth: 3840, workHeight: 2088, scale: 1.5 },
+];
+
+test('a promo recording uses the primary monitor even when enumeration order is not left-to-right (bw-uyaj)', () => {
+  const choice = promoScreenChoice({}, THREE_SCREENS);
+  const rect = JSON.parse(resolveScreenEnv({ choice, screensFn: () => THREE_SCREENS, platform: 'win32' }).BW_DEMO_SCREEN_RECT).physical;
+  assert.deepStrictEqual(rect, { x: 0, y: 0, width: 3840, height: 2088 });
+});
+
 test('BW_DEMO_SCREEN still overrides the promo monitor', () => {
   const choice = promoScreenChoice({ BW_DEMO_SCREEN: '1' }, CAPTURE_MACHINE);
   assert.strictEqual(choice, '1');

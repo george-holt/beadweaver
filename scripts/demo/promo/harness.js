@@ -103,8 +103,9 @@ function writeProfileSettings(profile, extra = {}) {
  */
 function promoScreenChoice(env, screens) {
   if (env.BW_DEMO_SCREEN) return env.BW_DEMO_SCREEN;
-  const primary = screens.find((s) => s.primary);
-  return primary ? String(primary.index + 1) : undefined;
+  // 'primary', not primary.index + 1 (bw-uyaj): index is Windows' enumeration order, but pickTargetRect counts a
+  // numeric choice left to right, and the two differ once a monitor sits left of the others in the enumeration.
+  return screens.some((s) => s.primary) ? 'primary' : undefined;
 }
 
 /**
