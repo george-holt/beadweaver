@@ -38,6 +38,7 @@ import * as vscode from 'vscode';
 import { beatClock, CLEAR_HIGHLIGHTS, HIGHLIGHT } from './beatCues';
 import { ClickLog } from './clickLog';
 import { layoutSidebar } from './explainerSidebar';
+import { DISPATCH_TAB_LIST } from '../../views/centreView';
 import { autoAcceptDispatchPolicy } from './promoDialogs';
 import { inDispatchPanel, inPage, inWebview, sidebarPaneText, terminalPanelVisible, until } from './promoUi';
 
@@ -67,7 +68,9 @@ const HOLDS = JSON.parse(process.env.BW_EXPLAINER_HOLDS ?? '{}') as Record<'slin
 
 const DECISION_BUTTONS = ['Merge', 'Reject with reason...', 'Accept and defer'];
 const DISPATCH = `document_.querySelector('.tabs[role=tablist]')`;
-const dispatchTab = `[...document.querySelectorAll('button[role=tab]')].find((b) => b.textContent.trim() === 'Dispatch')`;
+/** The Graph tab, where the epic column (each epic-row and its state bar) shows; the panel opens on Now, which has none (bw-rdad). */
+const GRAPH_LABEL = DISPATCH_TAB_LIST.find((t) => t.id === 'graph')?.label ?? 'Graph';
+const graphTab = `[...document.querySelectorAll('button[role=tab]')].find((b) => b.textContent.trim() === ${JSON.stringify(GRAPH_LABEL)})`;
 const epicRow = `[...document.querySelectorAll('.epic-row')].find((r) => (r.querySelector('.id') || {}).textContent === ${JSON.stringify(EPIC)})`;
 const decisionScreen = `document_.getElementById('btn-merge') && document_.body.innerText.includes(${JSON.stringify(MERGE)})`;
 
@@ -190,13 +193,13 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
       inDispatchPanel<string | null>(`(() => { const r = ${epicRow}; const b = r && r.querySelector('.state-bar'); return b && b.getAttribute('aria-label'); })()`);
     const count = (label: string | null, group: string): number => Number(new RegExp(`\\b(\\d+) ${group}\\b`).exec(label ?? '')?.[1] ?? 0);
 
-    // Where section 3 left off: the Dispatch panel on its Dispatch tab, the epic's bar showing two Ready and one Blocked.
+    // Where section 3 left off: the Dispatch panel on its Graph tab, the epic's bar showing two Ready and one Blocked.
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     await vscode.commands.executeCommand('workbench.action.closePanel');
     await vscode.commands.executeCommand('workbench.view.extension.beadweaver');
     await vscode.commands.executeCommand('beadweaver.openDispatch');
-    await until('the Dispatch panel', async () => (await inWebview<boolean>(DISPATCH, `!!${dispatchTab}`)) === true, 60_000);
-    await inWebview<boolean>(DISPATCH, `(() => { ${dispatchTab}.click(); return true; })()`);
+    await until('the Dispatch panel', async () => (await inWebview<boolean>(DISPATCH, `!!${graphTab}`)) === true, 60_000);
+    await inWebview<boolean>(DISPATCH, `(() => { ${graphTab}.click(); return true; })()`);
     await until("the epic's bar with two Ready", async () => /\b2 ready, 1 blocked\b/.test((await bar()) ?? ''), 60_000);
     evidence.barBefore = await bar();
     evidence.sidebar = await layoutSidebar();

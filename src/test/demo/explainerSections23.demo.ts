@@ -3,7 +3,7 @@
  * bw-zdzd.9), one take in Dale's workspace with an empty store: the planning chat in a terminal
  * (scripts/demo/dale/plan-chat.js --stages, a stand-in for a /plan-epic session) printing the epic and its Customer
  * value, the design document beside it, the pieces as they are named, its [review] criterion and its one question; then
- * for State, `yes` typed, the epic and its three children created, the epic's 7-state bar on the Dispatch panel (two
+ * for State, `yes` typed, the epic and its three children created, the epic's 7-state bar on the Dispatch panel's Graph tab (two
  * Ready and one Blocked, which `bd ready` and `bd blocked` agree with), and the waiting piece's bead panel with its
  * purpose, criteria and dependency lit. Driven by `npm run demo:explainer -- --section 2,3` (the take's name from draft
  * 1.2's numbering) through the promo rig. Modelled on daleSections02.demo.ts; unlike Dale there is no early Sling.
@@ -22,6 +22,7 @@ import * as vscode from 'vscode';
 import { beatClock, HIGHLIGHT } from './beatCues';
 import { ClickLog } from './clickLog';
 import { layoutSidebar } from './explainerSidebar';
+import { DISPATCH_TAB_LIST } from '../../views/centreView';
 import { autoAcceptDispatchPolicy } from './promoDialogs';
 import { inDispatchPanel, inPage, inWebview, until } from './promoUi';
 
@@ -50,7 +51,9 @@ const { planStages } = require(path.join(__dirname, '..', '..', '..', 'scripts',
 
 const DISPATCH = `document_.querySelector('.tabs[role=tablist]')`;
 const epicRow = `[...document.querySelectorAll('.epic-row')].find((r) => (r.querySelector('.id') || {}).textContent === ${JSON.stringify(EPIC)})`;
-const dispatchTab = `[...document.querySelectorAll('button[role=tab]')].find((b) => b.textContent.trim() === 'Dispatch')`;
+/** The Graph tab, where the epic column (each epic-row and its state bar) shows; the panel opens on Now, which has none (bw-rdad). */
+const GRAPH_LABEL = DISPATCH_TAB_LIST.find((t) => t.id === 'graph')?.label ?? 'Graph';
+const graphTab = `[...document.querySelectorAll('button[role=tab]')].find((b) => b.textContent.trim() === ${JSON.stringify(GRAPH_LABEL)})`;
 /** The planning chat's screen, as the DOM renderer draws it (sections23.js turns GPU acceleration off), one string per terminal. */
 const terminalTexts = (): Promise<string[]> =>
   inPage<string[]>(`[...document.querySelectorAll('.xterm-rows')].map((r) => [...r.children].map((c) => c.textContent).join('\\n'))`);
@@ -173,10 +176,10 @@ suite('Explainer film, sections 2 and 3: a real bead, then the plan, each step o
     await until('the read-back on screen', async () => (await terminalTexts()).some((t) => t.includes(`Created ${EPIC} (epic)`)), 30_000);
     await b.cue('page');
     await palette('Beadweaver: Open Dispatch');
-    // The panel opens on its Now tab; the epic list is on the Dispatch tab.
-    await until('the Dispatch panel', async () => (await inWebview<boolean>(DISPATCH, `!!${dispatchTab}`)) === true, 60_000);
+    // The panel opens on its Now tab; the epic column is on the Graph tab.
+    await until('the Dispatch panel', async () => (await inWebview<boolean>(DISPATCH, `!!${graphTab}`)) === true, 60_000);
     await sleep(RECORD ? 400 : 100);
-    await clicks.around({ webview: DISPATCH, element: dispatchTab }, 'Dispatch tab', () => inWebview<boolean>(DISPATCH, `(() => { ${dispatchTab}.click(); return true; })()`));
+    await clicks.around({ webview: DISPATCH, element: graphTab }, `${GRAPH_LABEL} tab`, () => inWebview<boolean>(DISPATCH, `(() => { ${graphTab}.click(); return true; })()`));
     // .2 waits on .1 (dale/seed.js): two Ready and one Blocked, none left needing planning.
     await until("the new epic's bar", async () => /\b2 ready, 1 blocked, 0 needs planning\b/.test((await bar()) ?? ''), 60_000).catch(async (err: Error) => {
       const shownPanel = await inWebview<string>(DISPATCH, `document.querySelectorAll('.epic-row').length + ' epic rows; ' + document.body.innerText.slice(0, 1500)`).catch((e: Error) => `(${e.message})`);
