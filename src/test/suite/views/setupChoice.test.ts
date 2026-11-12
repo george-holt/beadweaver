@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { MODE_OPTIONS, STORE_OPTIONS, outsideStoreDir, storeEnv, TRACKED_BEADS_WARNING, isStealth, modeMarkdown, modeWarning, recommendedMode, repoMode } from '../../../backend/stealth';
-import { readProjectSettings } from '../../../settings/projectSettings';
+import { readProjectSettings, writeProjectTargetBranch } from '../../../settings/projectSettings';
 import { applyChoice, setupModel } from '../../../views/setupPage';
 import { renderSetup } from '../../../views/setupHtml';
 
@@ -180,5 +180,83 @@ suite('stealth store choice (bw-dfsv.2)', () => {
     assert.deepStrictEqual(storeEnv(f.home, f.repo), { BEADS_DIR: outsideStoreDir(f.home, f.repo) });
     applyChoice({ home: f.home, repoRoot: f.repo, tracked: f.tracked }, { mode: 'stealth', storeLocation: 'checkout' });
     assert.deepStrictEqual(storeEnv(f.home, f.repo), {}, 'the checkout choice has no env');
+  });
+});
+
+suite('target branch in onboarding and settings (bw-rjqy)', () => {
+  // The unit tier starts no process, so git is faked here: a repo whose branches are `main` and `feature/report`. The real
+  // git check (branches that exist, invalid names, nothing written on a refusal) is the integration test's AC9.
+  const gitFixture = fixture.bind(undefined, false);
+  const BRANCHES = ['main', 'feature/report'];
+  const deps = (f: { home: string; repo: string; tracked: () => boolean }) => ({
+    home: f.home,
+    repoRoot: f.repo,
+    tracked: f.tracked,
+    defaultBranch: () => 'main',
+    setTarget: (branch: string) => {
+      const name = branch.trim();
+      if (name !== '' && !BRANCHES.includes(name)) {
+        return { ok: false, message: `The branch "${name}" does not exist locally or on origin.` };
+      }
+      writeProjectTargetBranch(f.home, path.basename(f.repo), name);
+      return { ok: true, message: name === '' ? 'Beads land on the default branch (main).' : `Beads land on ${name} instead of the default branch (main).` };
+    },
+  });
+  const settingsOf = (f: { home: string; repo: string }) => JSON.parse(fs.readFileSync(path.join(f.home, 'projects', 'team-repo.json'), 'utf8'));
+
+  test('the page offers a target branch field, empty with none recorded, naming the default branch', () => {
+    const f = gitFixture();
+    const m = setupModel(deps(f));
+    assert.strictEqual(m.targetBranch, '');
+    assert.strictEqual(m.defaultBranch, 'main');
+    const html = renderSetup(m, 'n');
+    assert.match(html, /id="target" value="" placeholder="main"/);
+    assert.match(html, /the default branch \(main\)/);
+    assert.match(html, /targetBranch: document\.getElementById\('target'\)\.value/, 'Save sends the field');
+  });
+
+  test('saving the choice with a target records both, and the page shows the target the next time it opens', () => {
+    const f = gitFixture();
+    const r = applyChoice(deps(f), { type: 'choose', mode: 'shared', targetBranch: 'feature/report' });
+    assert.strictEqual(r.ok, true, r.message);
+    assert.match(r.message, /Beads land on feature\/report instead of the default branch \(main\)/);
+    assert.deepStrictEqual(settingsOf(f), { mode: 'shared', targetBranch: 'feature/report' });
+    const m = setupModel(deps(f));
+    assert.strictEqual(m.targetBranch, 'feature/report');
+    assert.match(renderSetup(m, 'n'), /id="target" value="feature\/report"/);
+  });
+
+  test('reopening the page and clearing the field returns beads to the default branch, keeping the other settings', () => {
+    const f = gitFixture();
+    applyChoice(deps(f), { mode: 'stealth', storeLocation: 'home', targetBranch: 'feature/report' });
+    const r = applyChoice(deps(f), { mode: 'stealth', storeLocation: 'home', targetBranch: '' });
+    assert.strictEqual(r.ok, true);
+    assert.deepStrictEqual(settingsOf(f), { mode: 'stealth', storeLocation: 'home' });
+  });
+
+  test('a branch that does not exist refuses the whole save: neither the mode nor the target is written', () => {
+    const f = gitFixture();
+    const r = applyChoice(deps(f), { mode: 'stealth', storeLocation: 'checkout', targetBranch: 'nope/branch' });
+    assert.strictEqual(r.ok, false);
+    assert.match(r.message, /"nope\/branch" does not exist locally or on origin/);
+    assert.strictEqual(fs.existsSync(path.join(f.home, 'projects', 'team-repo.json')), false);
+    assert.strictEqual(repoMode(f.home, f.repo).recorded, false);
+  });
+
+  test('a message without the field leaves a recorded target alone', () => {
+    const f = gitFixture();
+    applyChoice(deps(f), { mode: 'shared', targetBranch: 'feature/report' });
+    applyChoice(deps(f), { mode: 'stealth', storeLocation: 'checkout' });
+    assert.strictEqual(settingsOf(f).targetBranch, 'feature/report');
+  });
+
+  test('the Set Target Branch command and a walkthrough step after the mode step are contributed', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    assert.ok(pkg.contributes.commands.some((c: { command: string }) => c.command === 'beadweaver.setTargetBranch'));
+    const ids: string[] = pkg.contributes.walkthroughs[0].steps.map((s: { id: string }) => s.id);
+    assert.ok(ids.indexOf('beadweaver.firstRun.target') === ids.indexOf('beadweaver.firstRun.mode') + 1, 'the target step follows the mode step');
+    const step = pkg.contributes.walkthroughs[0].steps[ids.indexOf('beadweaver.firstRun.target')];
+    assert.ok(step.description.includes('(command:beadweaver.setTargetBranch)'));
+    assert.ok(fs.existsSync(path.join(ROOT, step.media.markdown)), 'its media file exists');
   });
 });

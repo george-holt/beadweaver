@@ -98,7 +98,8 @@ import { notificationActions, SHOW_SESSION_ACTION } from './views/needsYouModel'
 import { MergeBatch } from './dispatch/mergeBatch';
 import { bootstrapLandedRef, catchUpLandedRef, type CatchUp, describeCatchUp } from './dispatch/landedRef';
 import { CatchUpTimer, catchUpMinutes } from './dispatch/catchUpTimer';
-import { resolveMainRef } from './dispatch/mainBranch';
+import { defaultBranchOf, recordedTarget, resolveMainRef } from './dispatch/mainBranch';
+import { landingBranches, setTargetBranch } from './dispatch/targetBranch';
 import { gitBatchGit, gitMergeGit, gitQueueGit, gitRevertGit, runGit } from './dispatch/mergeGit';
 import { MergeQueue, type QueueGit } from './dispatch/mergeQueue';
 import { acquireQueueSlot } from './dispatch/queueSlot';
@@ -749,7 +750,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const setupDeps = () => {
     const repoRoot = beadsFolder()?.uri.fsPath;
     return repoRoot
-      ? { home: beadweaverHome(), repoRoot, onChosen: () => {
+      ? { home: beadweaverHome(), repoRoot, defaultBranch: () => defaultBranchOf(repoRoot), onChosen: () => {
             void vscode.commands.executeCommand('setContext', MODE_CHOSEN_CONTEXT, true);
             warnStealthSyncRemote();
           },
@@ -1663,6 +1664,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // The merge queue (bw-rdcs.6): the only thing that lands work on main. Resolved per call like the watcher's git.
   const reportedQueueErrors = new Set<string>();
   const mergeQueue = new MergeQueue({
+    landsOn: () => recordedTarget(beadsFolder()?.uri.fsPath ?? '.'), // bw-rjqy: the merge messages name a non-default target
     backend: {
       list: () => requireRealBackend().list(),
       show: (id) => requireRealBackend().show(id),
@@ -2237,7 +2239,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         if (!backend) {
           throw new Error('No folder is open');
         }
-        const r = await diffIfAwaitingMerge(backend, id, gitBranchDiff(beadsFolder()?.uri.fsPath ?? '.'));
+        const r = await diffIfAwaitingMerge(backend, id, gitBranchDiff(beadsFolder()?.uri.fsPath ?? '.'), recordedTarget(beadsFolder()?.uri.fsPath ?? '.'));
         if (!r.ok) {
           return r;
         }
@@ -2494,6 +2496,26 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       );
     }),
     registerTimed('beadweaver.chooseSetup', openSetup),
+    // bw-rjqy: change the branch beads land on after onboarding (the setup page has the same field).
+    registerTimed('beadweaver.setTargetBranch', async () => {
+      const deps = setupDeps();
+      if (!deps) {
+        void vscode.window.showWarningMessage('Set Target Branch: open a folder first.');
+        return;
+      }
+      const current = recordedTarget(deps.repoRoot);
+      const def = defaultBranchOf(deps.repoRoot);
+      const items: Array<vscode.QuickPickItem & { branch: string }> = [
+        { label: `Default branch${def ? ` (${def})` : ''}`, description: current === undefined ? 'current' : undefined, detail: 'Beads land on the default branch.', branch: '' },
+        ...landingBranches(deps.repoRoot).map((b) => ({ label: b, description: b === current ? 'current' : undefined, branch: b })),
+      ];
+      const pick = await vscode.window.showQuickPick(items, { title: 'Which branch should finished beads land on?', placeHolder: 'Pick a branch that exists here or on origin' });
+      if (!pick) {
+        return;
+      }
+      const r = setTargetBranch(deps.home, deps.repoRoot, pick.branch);
+      void (r.ok ? vscode.window.showInformationMessage(r.message) : vscode.window.showWarningMessage(r.message));
+    }),
     // bw-dfsv.1: in Stealth, bd init with the flags verified to commit nothing and touch no global config (src/backend/stealth.ts).
     registerTimed('beadweaver.initializeBeads', async () => {
       const deps = setupDeps();

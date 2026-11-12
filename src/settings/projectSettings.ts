@@ -71,6 +71,9 @@ export interface ProjectSettings {
   repositoryPath?: string;
   /** Stealth only (bw-dfsv.3): the ranking mode Toggle Ranking Mode chose, kept here instead of in `.vscode/settings.json`. */
   rankMode?: 'epicFirst' | 'priorityFirst';
+  /** The branch beads land on when it is not the repo's default branch (bw-rjqy); absent means the default branch. Read by
+   * kit/hooks/lib/main-branch.js, the one resolver, straight from this file; recorded here so nothing enters a Stealth repo's tree. */
+  targetBranch?: string;
 }
 
 export type PostMergeFailure = 'revert' | 'fixForward';
@@ -183,6 +186,7 @@ export function parseProjectSettings(raw: unknown): ProjectSettings {
     ...(r.storeLocation === 'checkout' || r.storeLocation === 'home' ? { storeLocation: r.storeLocation } : {}),
     ...(r.snapshotPromptDismissed === true ? { snapshotPromptDismissed: true } : {}),
     ...(typeof r.repositoryPath === 'string' && r.repositoryPath.trim() !== '' ? { repositoryPath: r.repositoryPath } : {}),
+    ...(typeof r.targetBranch === 'string' && r.targetBranch.trim() !== '' ? { targetBranch: r.targetBranch.trim() } : {}),
     ...(r.rankMode === 'epicFirst' || r.rankMode === 'priorityFirst' ? { rankMode: r.rankMode } : {}),
   };
 }
@@ -235,6 +239,32 @@ export function writeProjectMode(home: string, name: string, mode: RepoMode, sto
     next.storeLocation = storeLocation;
   } else {
     delete next.storeLocation;
+  }
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.writeFileSync(dest, JSON.stringify(next, null, 2) + '\n');
+}
+
+/**
+ * Records (or, with a blank `branch`, clears) the repo's target branch (bw-rjqy) in the project's settings file, keeping every
+ * other key. The one writer behind the setup page and the Set Target Branch command; the kit's resolver reads the key back.
+ */
+export function writeProjectTargetBranch(home: string, name: string, branch: string | undefined): void {
+  const dest = projectSettingsPath(home, name);
+  let existing: Record<string, unknown> = {};
+  try {
+    const raw = JSON.parse(fs.readFileSync(dest, 'utf8')) as unknown;
+    if (raw !== null && typeof raw === 'object' && !Array.isArray(raw)) {
+      existing = raw as Record<string, unknown>;
+    }
+  } catch {
+    // no file yet (or an unreadable one): start from an empty object, so only this key is written
+  }
+  const next: Record<string, unknown> = { ...existing };
+  const trimmed = branch?.trim() ?? '';
+  if (trimmed === '') {
+    delete next.targetBranch;
+  } else {
+    next.targetBranch = trimmed;
   }
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, JSON.stringify(next, null, 2) + '\n');

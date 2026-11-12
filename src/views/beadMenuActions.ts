@@ -34,6 +34,8 @@ export async function diffIfAwaitingMerge(
   backend: IssueBackend,
   id: string,
   readDiff: (branch: string) => Promise<string | undefined>,
+  /** The recorded target branch the diff is against (bw-rjqy), named in the failure message; absent: the default branch, `main`. */
+  against?: string,
 ): Promise<{ ok: true; branch: string; diff: string } | { ok: false; message: string }> {
   const issue = await backend.show(id);
   if (!(issue.labels ?? []).includes(LABEL_NEEDS_MERGE)) {
@@ -44,7 +46,7 @@ export async function diffIfAwaitingMerge(
     return { ok: false, message: `${id} records no branch to diff` };
   }
   const diff = await readDiff(branch);
-  return diff === undefined ? { ok: false, message: `Could not read the diff of ${branch} against main` } : { ok: true, branch, diff };
+  return diff === undefined ? { ok: false, message: `Could not read the diff of ${branch} against ${against ?? 'main'}` } : { ok: true, branch, diff };
 }
 
 /** What Spotlight epic / Spotlight state and Copy session ID need of the current model. */

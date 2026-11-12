@@ -11,6 +11,10 @@ export interface SetupModel {
   /** The mode the user already recorded, if any. */
   recorded?: RepoMode;
   storeLocation: StoreLocation;
+  /** The branch beads land on when it is not the default (bw-rjqy); '' lands them on the default branch. */
+  targetBranch: string;
+  /** The repo's default branch, named in the field's hint; absent when the repo has none yet. */
+  defaultBranch?: string;
   /** Shown after a save. */
   saved?: string;
 }
@@ -56,6 +60,9 @@ ${cards}
 <h2>Where should the bead store live?</h2>
 ${stores}
 </div>
+<h2>Which branch should finished beads land on?</h2>
+<p class="muted">Leave this empty to land on ${m.defaultBranch ? `the default branch (${esc(m.defaultBranch)})` : 'the default branch'}. Name a branch, such as a long-lived feature branch, and new beads start from it, merge into it and open pull requests against it; the default branch is never touched. The branch must already exist here or on origin. You can change this later with <em>Beadweaver: Set Target Branch</em>.</p>
+<p><label class="store"><strong>Target branch</strong> <input type="text" id="target" value="${esc(m.targetBranch)}" placeholder="${esc(m.defaultBranch ?? 'default branch')}" spellcheck="false"></label></p>
 <div id="warning" class="warning" role="alert" hidden>${m.beadsTracked ? esc(TRACKED_BEADS_WARNING) : ''}</div>
 <p><button type="button" class="btn btn-primary" id="save">Save choice</button></p>
 <p id="status" class="saved" role="status">${m.saved ? esc(m.saved) : m.recorded ? `Currently recorded: ${esc(m.recorded)}.` : 'No choice recorded yet; Beadweaver behaves as Shared until you choose.'}</p>
@@ -70,7 +77,7 @@ const sync = () => {
 document.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', sync));
 sync();
 document.getElementById('save').addEventListener('click', () => {
-  vscode.postMessage({ type: 'choose', mode: mode(), storeLocation: document.querySelector('input[name=store]:checked')?.value });
+  vscode.postMessage({ type: 'choose', mode: mode(), storeLocation: document.querySelector('input[name=store]:checked')?.value, targetBranch: document.getElementById('target').value });
 });
 window.addEventListener('message', (e) => { if (e.data?.type === 'status') { document.getElementById('status').textContent = e.data.message; } });
 </script>

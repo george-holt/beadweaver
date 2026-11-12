@@ -114,6 +114,10 @@
       "type": "string",
       "description": "Stealth only: the .beads folder Select Bead Repository chose."
     },
+    "targetBranch": {
+      "type": "string",
+      "description": "The branch beads land on when it is not the repo's default branch (a feature branch). Absent: the default branch. The branch must exist locally or on origin, or launching and merging are refused."
+    },
     "rankMode": {
       "enum": ["epicFirst", "priorityFirst"],
       "description": "Stealth only: the ranking mode Toggle Ranking Mode chose."

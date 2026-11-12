@@ -2446,6 +2446,59 @@ Design: [main-authority.md §4.11](main-authority.md#411-settings-local-repo-glo
 - **Takes all three layers:** `landStrategy` (default `squash`), `catchUpMinutes` (default 5, `0` off; an explicit `beadweaver.git.catchUpMinutes` in VS Code Settings still wins), `mergePath`, `onPostMergeFailure`, `idPrefix`, `gateCommands`, `gatePaths`, `intervalMinutes`, `quietWindows`.
 - `bw settings show` prints every field, its value and the layer it came from (`local`, `repo`, `global` or `default`), then a `warning:` line for each ignored or fallen-back value.
 
+## Target branch (bw-rjqy)
+
+Beads land on the repo's *default branch* unless the human records another: a feature branch a team is integrating on, say.
+One setting, one resolver, every caller follows it.
+
+- **The setting** is `targetBranch` (a branch name, e.g. `gholt/report-generator`) in the **local** layer only:
+  `~/.beadweaver/projects/<name>.json`, where `mode` and `storeLocation` live, so a Stealth repo's tree is never written
+  to. It is not a repo-layer or global key: a landed file could not redirect where the next bead lands, and the
+  resolver reads the local file directly. `<name>` is the *main checkout's* directory name, also when asked from a bead
+  worktree (`projectNameOf`: a walk up to the nearest `.git`, following a linked worktree's `gitdir:` file back to the
+  main checkout, with no git process, so the decision screen's render path stays free of one). Absent, blank or unreadable means none recorded,
+  and every behaviour is as before. `BEADWEAVER_HOME` moves the folder, as for the other settings.
+- **Resolver order** (`kit/hooks/lib/main-branch.js`, still node builtins only, so the VSIX and the plugin carry it as
+  before): 0. the recorded target, whether or not it exists; 1. the branch `origin/HEAD` names; 2. local `main`, then
+  `master`; 3. none. Step 0 is read by `resolveMainBranch` and its async twin, so `src/dispatch/mainBranch.ts`, the kit's
+  hooks (`bd-close-guard`, `bd-session-recover`, `bd-submit`, `git-workspace`), `scripts/dispatch/handoff.js`,
+  `merge-gate.js` and `check-merged-commits.js` follow it with no change of their own. `defaultBranch` is the order
+  without step 0; `recordedTargetBranch` is step 0 alone.
+- **What follows.** A new bead branch is cut from the target (`startPoint`: the integration ref, else the local target,
+  else `origin/<target>` when the human never checked it out); verify merges the target's integration ref into the bead
+  branch; the handoff's commits-beyond check counts against the target (`comparableRef`, which falls back to
+  `origin/<target>`); the queue squash-merges into the target and pushes it, never the default branch; Stealth opens its
+  pull request with `--base <target>` ([stealth.md](stealth.md#landing-by-pull-request-bw-dfsv6)); the merge watcher,
+  `bd-close-guard` and the merge gate treat reaching the target as merged, and `merge-gate.js` denies a Claude session's
+  `git push` naming the target as it does one naming `main`.
+- **A target that does not exist** (not a local branch, not `origin/<target>`) refuses the launch (`startPoint`) and the
+  merge (`gitQueueGit`'s landed-ref read) with a message naming the branch (`targetBranchProblem`). It never falls
+  back to the default branch: a typo must not land work somewhere unintended. The check is local git; origin is
+  consulted through the remote-tracking ref, so a branch deleted on origin since the last fetch is found at the merge's own fetch.
+- **The cockpit** names the target wherever it says where a bead lands, *only when a target is recorded*: the decision
+  screen's `Lands on <target>` badge on a Ready to merge bead, the merge queue's `merged to <target>` report and close
+  reason, the pull-request report, and the Open Diff failure message.
+- **Why the integration ref follows the target.** `refs/beadweaver/<mainRef>` was already named for the branch it
+  tracks (`landedRefName`), so a target gets its own ref (`refs/beadweaver/gholt/report-generator`) with no new
+  mechanism, and switching targets never moves or reuses another branch's ref: what landed on the default branch stays
+  on `refs/beadweaver/main`. The name keeps its slashes, which git allows in a ref path.
+- **A bead in flight when the target changes.** *Not built:* the target is read each time it is needed, not recorded on
+  the bead at launch. A bead cut from the old target is verified against, and lands on, the new one (it takes the new
+  target by the merge commit verify already makes, a conflict going back to the session as for any moved base). Change
+  the target between beads, not during one; recording `target_branch` on the bead at launch is the follow-up if that proves wrong.
+- **Setting it** (`src/dispatch/targetBranch.ts`, `setTargetBranch`, the one writer). Two surfaces, both refusing a
+  branch that exists neither locally nor on origin (or is not a valid branch name) *before* writing anything:
+  1. *Onboarding.* The setup page (stealth.md, [Setup flow](stealth.md#setup-flow)) has a *Target branch* field under
+     the Shared/Stealth choice, empty by default with the default branch as its placeholder; Save records it with the
+     choice, and a refusal saves neither. The first-run walkthrough has an optional step after the mode step, *Choose
+     the branch beads land on*, which runs the command below.
+  2. *After onboarding.* The setup page, reopened with *Beadweaver: Choose Setup*, shows the recorded target; and
+     *Beadweaver: Set Target Branch* (`beadweaver.setTargetBranch`) picks from the local and origin branches, with a
+     *Default branch* entry that clears the setting. Editing the key in the file (*Open Project Settings*, which has the
+     schema) still works and is not validated until a launch or merge refuses it.
+  The page leaves a recorded target alone when its message carries no `targetBranch` field.
+- **Out of scope:** a different target per bead or per epic.
+
 ## Validations: one declared table (bw-djaj)
 
 A project declares what runs, and when, as one table in its project settings file

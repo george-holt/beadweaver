@@ -3,7 +3,8 @@ import * as vscode from 'vscode';
 import { logWebviewMessage } from './verbLog';
 import { PaintChannel } from '../metrics/paintTrace';
 import { beadsTracked, modeWarning, recommendedMode, recordMode, repoMode, type RepoMode, type StoreLocation } from '../backend/stealth';
-import { projectName } from '../settings/projectSettings';
+import { projectName, readProjectSettings } from '../settings/projectSettings';
+import { setTargetBranch, type TargetResult } from '../dispatch/targetBranch';
 import { renderSetup, type SetupModel } from './setupHtml';
 
 export const SETUP_VIEW_TYPE = 'beadweaver.setup';
@@ -17,18 +18,25 @@ export interface SetupDeps {
   tracked?: (repoRoot: string) => boolean;
   /** Called after a choice is recorded. */
   onChosen?: (mode: RepoMode, warning: string | undefined) => void;
+  /** The repo's default branch, named in the target field's hint (bw-rjqy). Git-backed in the extension, so injected: the page model starts no process. */
+  defaultBranch?: () => string | undefined;
+  /** Validates and records the target branch (bw-rjqy); the real `setTargetBranch` (git) by default, a fake in a unit test. */
+  setTarget?: (branch: string) => TargetResult;
 }
 
 /** The model the page renders for `deps`: pure of the webview, so a test reads it directly. */
 export function setupModel(deps: SetupDeps): SetupModel {
   const tracked = (deps.tracked ?? beadsTracked)(deps.repoRoot);
   const read = repoMode(deps.home, deps.repoRoot);
+  const defaultBranch = deps.defaultBranch?.();
   return {
     repoName: projectName(deps.repoRoot),
     beadsTracked: tracked,
     preselected: read.recorded ? read.mode : recommendedMode(tracked),
     ...(read.recorded ? { recorded: read.mode } : {}),
     storeLocation: read.storeLocation ?? 'checkout',
+    targetBranch: readProjectSettings(deps.home, projectName(deps.repoRoot)).targetBranch ?? '',
+    ...(defaultBranch ? { defaultBranch } : {}),
   };
 }
 
@@ -37,11 +45,21 @@ export function setupModel(deps: SetupDeps): SetupModel {
  * (Stealth over tracked beads). Writes nothing in the repository. Returns the status line for the page.
  */
 export function applyChoice(deps: SetupDeps, message: unknown): { ok: boolean; message: string; warning?: string } {
-  const m = message as { mode?: unknown; storeLocation?: unknown } | undefined;
+  const m = message as { mode?: unknown; storeLocation?: unknown; targetBranch?: unknown } | undefined;
   if (m?.mode !== 'shared' && m?.mode !== 'stealth') {
     return { ok: false, message: 'Choose Shared or Stealth first.' };
   }
   const location: StoreLocation | undefined = m.storeLocation === 'checkout' || m.storeLocation === 'home' ? m.storeLocation : undefined;
+  // bw-rjqy: the target branch is saved with the choice; a message without the field leaves the recorded target alone.
+  // It goes first, so a branch that does not exist refuses the whole save and nothing is written.
+  let targetNote = '';
+  if (typeof m.targetBranch === 'string') {
+    const t = (deps.setTarget ?? ((b: string) => setTargetBranch(deps.home, deps.repoRoot, b)))(m.targetBranch);
+    if (!t.ok) {
+      return { ok: false, message: t.message };
+    }
+    targetNote = ` ${t.message}`;
+  }
   try {
     recordMode(deps.home, deps.repoRoot, m.mode, location);
   } catch (err) {
@@ -49,7 +67,7 @@ export function applyChoice(deps: SetupDeps, message: unknown): { ok: boolean; m
   }
   const warning = modeWarning(m.mode, (deps.tracked ?? beadsTracked)(deps.repoRoot));
   deps.onChosen?.(m.mode, warning);
-  return { ok: true, message: `Saved: ${m.mode === 'stealth' ? 'Stealth' : 'Shared'}.${warning ? ` ${warning}` : ''}`, ...(warning ? { warning } : {}) };
+  return { ok: true, message: `Saved: ${m.mode === 'stealth' ? 'Stealth' : 'Shared'}.${targetNote}${warning ? ` ${warning}` : ''}`, ...(warning ? { warning } : {}) };
 }
 
 /** The setup page in an editor tab (bw-dfsv.1): opened by the walkthrough step and on first open of an unset repo. */

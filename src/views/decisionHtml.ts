@@ -47,6 +47,8 @@ export interface DecisionData {
   mediaFor?: (rel: string) => DecisionDemoItem | undefined;
   /** What the bead is waiting on the human to decide (bw-beyk, `decisionOf`); shown first on the Stuck screen. */
   decision?: Decision;
+  /** The branch this bead will land on, only when it is not the repo's default branch (bw-rjqy); shown beside the state word. */
+  landsOn?: string;
 }
 
 /** A run of path-ish characters; trailing sentence punctuation is trimmed off before it is judged. */
@@ -503,10 +505,11 @@ document.querySelector('.decision-detail')?.addEventListener('toggle', (e) => {
 });
 `;
 
-function header(issue: Issue, kind: DecisionKind): string {
+function header(issue: Issue, kind: DecisionKind, landsOn?: string): string {
   const labels = (issue.labels ?? []).filter((l) => !l.startsWith('dispatch-'));
+  const into = kind === 'ready' && landsOn !== undefined ? `<span class="badge lands-on">Lands on ${esc(landsOn)}</span>` : '';
   return `<header><h1>${esc(issue.id)} ${esc(issue.title)}</h1>
-<p><span class="badge">${esc(STATE_WORD[kind])}</span><span class="badge">P${esc(issue.priority)}</span>${labels.map((l) => `<span class="badge">${esc(l)}</span>`).join('')}</p></header>`;
+<p><span class="badge">${esc(STATE_WORD[kind])}</span>${into}<span class="badge">P${esc(issue.priority)}</span>${labels.map((l) => `<span class="badge">${esc(l)}</span>`).join('')}</p></header>`;
 }
 
 /** A `.file-link` click (bw-tqme) posts the path and line; the panel resolves and checks it, the page trusts nothing.
@@ -563,7 +566,7 @@ export function renderDecisionPanel(state: DecisionPanelState, customerValue: st
     state.kind === 'message'
       ? `<p class="muted">${esc(state.text)}</p>`
       : `${CHANGED_BANNER}
-${header(state.issue, state.kind)}
+${header(state.issue, state.kind, state.kind === 'ready' ? state.landsOn : undefined)}
 ${state.kind === 'failed' && state.decision ? decisionSection(state.decision) : ''}
 ${customerValueSection(customerValue)}
 ${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}

@@ -18,6 +18,7 @@ import { AcceptAndDeferResult, DecisionSendResult, MergeResult, RejectResult, Se
 import { customerValueFor, isFailureWait, LABEL_NEEDS_MERGE, META_MERGED_COMMIT } from '../dispatch/conventions';
 import { demoMediaOf } from '../dispatch/demoMedia';
 import { MainFiles } from '../dispatch/mainFiles';
+import { recordedTarget } from '../dispatch/mainBranch';
 import { ShowSessionResult } from '../dispatch/launcher';
 import { Decision, decisionOf } from '../dispatch/verify';
 import { PendingActions } from '../dispatch/pendingActions';
@@ -218,7 +219,9 @@ export class DecisionPanel {
         const folderExists = root === undefined ? undefined : (rel: string) => root.kind(rel) === 'folder';
         const mediaFor = root === undefined ? undefined : (rel: string) => this.evidenceMedia(root, rel);
         this.decision = kind === 'failed' ? decisionOf(issue, issue.metadata ?? {}) : undefined;
-        state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue), fileExists, folderExists, mediaFor, decision: this.decision, ...this.why.state(issue) };
+        const repoRoot = this.deps.repoRoot?.();
+        const landsOn = repoRoot === undefined ? undefined : recordedTarget(repoRoot); // bw-rjqy: named only when it is not the default branch
+        state = { kind, issue, epic, demoMedia: this.demoMediaFor(issue), fileExists, folderExists, mediaFor, decision: this.decision, ...(landsOn === undefined ? {} : { landsOn }), ...this.why.state(issue) };
       }
     } catch (err) {
       state = { kind: 'message', text: err instanceof Error ? err.message : String(err) };

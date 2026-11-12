@@ -11,7 +11,25 @@
 const kit = require('../../kit/hooks/lib/main-branch.js') as {
   resolveMainBranch(repoRoot: string): string | null;
   resolveMainBranchAsync(repoRoot: string): Promise<string | null>;
+  recordedTargetBranch(repoRoot: string): string | null;
+  defaultBranch(repoRoot: string): string | null;
+  targetBranchProblem(repoRoot: string): string | null;
 };
+
+/** The recorded target branch (bw-rjqy, `targetBranch` in the project's settings file), or undefined when beads land on the default branch. */
+export function recordedTarget(repo: string): string | undefined {
+  return kit.recordedTargetBranch(repo) ?? undefined;
+}
+
+/** The repo's default branch name (origin/HEAD, then main, then master), ignoring any recorded target; undefined when there is none. */
+export function defaultBranchOf(repo: string): string | undefined {
+  return kit.defaultBranch(repo) ?? undefined;
+}
+
+/** Why a recorded target cannot be launched from or merged into (it names the branch), or undefined when none is recorded or it exists. */
+export function targetProblem(repo: string): string | undefined {
+  return kit.targetBranchProblem(repo) ?? undefined;
+}
 
 /** The name used when a repo has no identifiable main branch yet (a fresh `git init` with no commits). */
 export const FALLBACK_MAIN = 'main';

@@ -214,6 +214,8 @@ export interface MergeQueueDeps {
   git: QueueGit;
   /** Present: a Stealth repo's beads land by pull request (bw-dfsv.6), one each, never as a batch. Absent: every land pushes main. */
   pullRequests?: PullRequestLanding;
+  /** The recorded target branch (bw-rjqy), read fresh each time it is named; undefined when beads land on the default branch. Only changes the words of messages and the close reason. */
+  landsOn?: () => string | undefined;
   /**
    * The checkout the refinery check runs in; undefined when the bead records no worktree. `tag` is what the
    * test runs it starts record about who started them (bw-eawb: `source: 'queue'` and this bead's id;
@@ -352,10 +354,11 @@ export async function sendToSession(deps: IntegrationDeps, issue: Issue, failure
 }
 
 export type QueueOutcome =
-  | { kind: 'merged'; id: string; commit: string; warning?: string }
+  /** `target`: the recorded target branch it landed on (bw-rjqy), present only when the repo records one; absent means the default branch. */
+  | { kind: 'merged'; id: string; commit: string; warning?: string; target?: string }
   | { kind: 'cleanup-pending'; id: string; commit: string; message: string }
   /** Stealth (bw-dfsv.6): the work was pushed as a neutrally named branch and a pull request opened; main was not touched. */
-  | { kind: 'pr-opened'; id: string; url: string; branch: string }
+  | { kind: 'pr-opened'; id: string; url: string; branch: string; target?: string }
   | { kind: 'stuck'; id: string; reason: string }
   /** The land failed reaching origin (a fetch, or a push that never got an answer), not on the bead: it is back at Ready to merge, `reason` the git error (bw-hyuf). */
   | { kind: 'returned'; id: string; reason: string }
@@ -420,6 +423,16 @@ export class MergeQueue {
   private slotEnv: Readonly<Record<string, string>> | undefined;
 
   constructor(private readonly deps: MergeQueueDeps) {}
+
+  /** The branch a land names in its words: the recorded target, else `main` (what these messages always said). */
+  private landedOn(): string {
+    return this.deps.landsOn?.() ?? 'main';
+  }
+
+  private targetField(): { target?: string } {
+    const target = this.deps.landsOn?.();
+    return target === undefined ? {} : { target };
+  }
 
   /**
    * Process the `dispatch-merging` beads among `issues`, oldest first, strictly one at a time. A
@@ -1120,7 +1133,8 @@ export class MergeQueue {
     // bw-dfsv.7: PR open is its own state (one write, so the bead never shows two dispatch-* labels); the merge watcher follows the PR from here.
     await backend.relabel(id, LABEL_PR_OPEN, [LABEL_MERGING]);
     await this.deps.events?.record(id, { kind: 'step', step: 'pull-request', edge: 'ended', outcome: 'passed', detail: url });
-    return { kind: 'pr-opened', id, url, branch: prBranch };
+    const target = this.deps.landsOn?.();
+    return { kind: 'pr-opened', id, url, branch: prBranch, ...(target === undefined ? {} : { target }) };
   }
 
   /**
@@ -1224,14 +1238,14 @@ export class MergeQueue {
       } catch {
         // bw-atnb: a shadow run that cannot even be queued is no reason to stop this merge
       }
-      return { kind: 'merged', id, commit, ...(warning === undefined ? {} : { warning }) };
+      return { kind: 'merged', id, commit, ...(warning === undefined ? {} : { warning }), ...this.targetField() };
     }
     await this.deps.events?.record(id, { kind: 'step', step: 'close', edge: 'started' });
     try {
-      await backend.close(id, `Merged to main in ${commit} by the merge queue (squash).`);
+      await backend.close(id, `Merged to ${this.landedOn()} in ${commit} by the merge queue (squash).`);
     } catch (e) {
       await this.deps.events?.record(id, { kind: 'step', step: 'close', edge: 'ended', outcome: 'failed' });
-      return this.stuck(issue, `${id}: merged to main in ${commit}, but bd close failed: ${e instanceof Error ? e.message : String(e)}`);
+      return this.stuck(issue, `${id}: merged to ${this.landedOn()} in ${commit}, but bd close failed: ${e instanceof Error ? e.message : String(e)}`);
     }
     await this.deps.events?.record(id, { kind: 'step', step: 'close', edge: 'ended', outcome: 'passed' });
     await backend.removeLabel(id, LABEL_MERGING);
@@ -1244,7 +1258,7 @@ export class MergeQueue {
     }
     if (pushPending) {
       // The land is not on origin yet: the branch (and its origin copy) wait, so nothing is deleted that origin does not yet hold.
-      return { kind: 'merged', id, commit, ...(warning === undefined ? {} : { warning }) };
+      return { kind: 'merged', id, commit, ...(warning === undefined ? {} : { warning }), ...this.targetField() };
     }
     try {
       await this.cleanup(issue);
@@ -1252,7 +1266,7 @@ export class MergeQueue {
       await backend.addLabel(id, LABEL_CLEANUP_PENDING);
       return { kind: 'cleanup-pending', id, commit, message: e instanceof Error ? e.message : String(e) };
     }
-    return { kind: 'merged', id, commit, ...(warning === undefined ? {} : { warning }) };
+    return { kind: 'merged', id, commit, ...(warning === undefined ? {} : { warning }), ...this.targetField() };
   }
 
   /**
@@ -1339,11 +1353,11 @@ export class MergeQueue {
 function describe(o: QueueOutcome): string {
   switch (o.kind) {
     case 'merged':
-      return `${o.id}: merged to main in ${o.commit}.${o.warning === undefined ? '' : ` Warning: ${o.warning}`}`;
+      return `${o.id}: merged to ${o.target ?? 'main'} in ${o.commit}.${o.warning === undefined ? '' : ` Warning: ${o.warning}`}`;
     case 'cleanup-pending':
       return `${o.id}: merged in ${o.commit}, but cleanup did not finish: ${o.message}`;
     case 'pr-opened':
-      return `${o.id}: pull request opened (${o.url}); main was not touched.`;
+      return `${o.id}: pull request opened (${o.url}${o.target === undefined ? '' : `, against ${o.target}`}); ${o.target ?? 'main'} was not touched.`;
     case 'stuck':
       return `${o.id}: stuck, not merged. ${o.reason}`;
     case 'returned':

@@ -28,7 +28,7 @@
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const { bd, reviewCriteriaOf } = require('./handoff.js');
-const { resolveMainBranch } = require('../../kit/hooks/lib/main-branch.js');
+const { resolveMainBranch, recordedTargetBranch } = require('../../kit/hooks/lib/main-branch.js');
 
 const GUARD = 'merge-gate';
 
@@ -133,14 +133,15 @@ const QUEUE = 'Only the merge queue advances main (docs/decisions.md, bw-rdcs.11
 const queueOnlyEnabled = (env) => (env || {}).BW_QUEUE_ONLY === '1';
 
 /** True when `git push` args (after `push`) could update main/master: bare, HEAD, --all/--mirror, or naming main/master. */
-function pushTouchesMain(args) {
+function pushTouchesMain(args, targetBranch) {
   if (args.includes('--all') || args.includes('--mirror')) return true;
   const pos = args.filter((a) => !a.startsWith('-'));
   const refs = pos.slice(1); // after the remote
   if (refs.length === 0) return true;
   return refs.some((r) => {
     const dst = strip(r).replace(/^\+/, '').split(':').pop();
-    return dst === 'HEAD' || /^(refs\/heads\/)?(main|master)$/.test(dst);
+    // The repo's recorded target branch (bw-rjqy) is guarded as main is.
+    return dst === 'HEAD' || /^(refs\/heads\/)?(main|master)$/.test(dst) || (!!targetBranch && (dst === targetBranch || dst === `refs/heads/${targetBranch}`));
   });
 }
 
@@ -186,11 +187,12 @@ function noBranchWork(bead) {
 }
 
 /** `{reason, rule}` for a command under queue-only mode, else null. `bead` is the `bd show` of a `bd close` target, if known. */
-function queueOnlyReason(command, bead) {
+function queueOnlyReason(command, bead, cwd = process.cwd()) {
   for (const seg of (command || '').split(/[;&|\r\n]+/)) {
     const g = /^\s*git\s+(?:-C\s+\S+\s+)?push\b(.*)$/i.exec(seg);
-    if (g && pushTouchesMain(g[1].trim().split(/\s+/).filter(Boolean))) {
-      return { rule: 'queue-only-push-main', reason: `${QUEUE}git push of main is not available to Claude sessions.` };
+    const target = g ? recordedTargetBranch(cwd) : null; // read only for a push segment
+    if (g && pushTouchesMain(g[1].trim().split(/\s+/).filter(Boolean), target)) {
+      return { rule: 'queue-only-push-main', reason: `${QUEUE}git push of ${target || 'main'} is not available to Claude sessions.` };
     }
     if (bead && /^\s*(?:(?:\S*[\\/])?bd(?:\.exe|\.cmd)?\s+close)\b/i.test(seg) && (bead.metadata || {}).git_branch) {
       if (branchHasNoWorkBeyondMain(bead)) continue;

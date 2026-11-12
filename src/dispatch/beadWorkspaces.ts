@@ -14,7 +14,7 @@ import * as path from 'path';
 import { BranchCheckedOutError, mainCheckoutHolding } from './branchCheckout';
 import { pushBeadBranch } from './branchPush';
 import { GitRunner, landedRefName, readLandedRef } from './landedRef';
-import { resolveMainRef } from './mainBranch';
+import { resolveMainRef, targetProblem } from './mainBranch';
 import type { BeadWorkspace, BeadWorkspaces } from './launcher';
 
 interface Exec {
@@ -117,8 +117,15 @@ export function gitBeadWorkspaces(
    * note. Mirrors kit/hooks/lib/git-workspace.js resolveStartPoint.
    */
   const startPoint = async (): Promise<{ ref: string; note?: string }> => {
+    const missing = targetProblem(repoRoot); // bw-rjqy: a recorded target that is gone refuses the launch
+    if (missing !== undefined) {
+      throw new Error(missing);
+    }
     const base = resolveMainRef(repoRoot);
     const tip = await readLandedRef(runner, repoRoot, base);
+    if (tip === undefined && !(await exists(`refs/heads/${base}`)) && (await exists(`refs/remotes/origin/${base}`))) {
+      return { ref: `origin/${base}`, note: `cut from origin/${base}: the target branch ${base} is not a local branch` };
+    }
     if (tip === undefined) {
       return (await hasOrigin())
         ? { ref: base, note: `${landedRefName(base)} does not exist yet; cut from local ${base}, which may lag origin` }

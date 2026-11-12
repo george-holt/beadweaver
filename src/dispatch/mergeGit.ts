@@ -18,7 +18,7 @@ import type { RevertGit } from './autoRevert';
 import { BatchGit, BatchStaging, ChainLandResult, SquashResult } from './mergeBatch';
 import { localHolds, originTip, reaches } from './branchPush';
 import { bootstrapLandedRef, catchUpLandedRef, GitResult, GitRunner, landedRefName, pushLandedRef, readLandedRef, updateLandedRef } from './landedRef';
-import { resolveMainRef } from './mainBranch';
+import { resolveMainRef, targetProblem } from './mainBranch';
 import { checkedOutInMainMessage, mainCheckoutHolding } from './branchCheckout';
 import { traceAsync } from '../metrics/trace';
 import { recordGitNetworkCall } from '../metrics/gitNetwork';
@@ -228,6 +228,10 @@ export function gitQueueGit(
    * lands, never by a read. Local `main` and `origin/main` can lag or lead it and are not consulted.
    */
   const landedRef = async (): Promise<string> => {
+    const missing = targetProblem(repo); // bw-rjqy: a recorded target that is gone refuses the merge, never lands on a default
+    if (missing !== undefined) {
+      throw new Error(missing);
+    }
     await bootstrapLandedRef(runner, repo, mainRef);
     return landedRefName(mainRef);
   };

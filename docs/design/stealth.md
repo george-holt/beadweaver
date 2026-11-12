@@ -42,9 +42,13 @@ Regenerate the file by writing `modeMarkdown()`'s output over it.
    teammate would see; for Stealth, where the store lives (in the checkout, excluded: the page warns that
    `git clean -fdx` deletes it; or under `~/.beadweaver/stores/<project>/`, see [Store outside the checkout](#store-outside-the-checkout)). Choosing
    Stealth where `.beads/` is already tracked shows an explained warning (`TRACKED_BEADS_WARNING`): hiding does not
-   un-commit.
+   un-commit. Below the mode choice, an optional *Target branch* field (bw-rjqy): the branch beads land on when it is
+   not the default (empty = the default branch; a branch that exists neither locally nor on origin refuses the whole
+   save). The walkthrough has a matching optional step after this one, and *Beadweaver: Set Target Branch* changes
+   it later ([conventions.md, Target branch](conventions.md#target-branch-bw-rjqy)).
 4. **Recorded** in `~/.beadweaver/projects/<name>.json` as `mode` (and `storeLocation` for Stealth) by
-   `writeProjectMode`, which keeps every other key in the file. Nothing is written into the repo. The page can be
+   `writeProjectMode`, which keeps every other key in the file (`targetBranch`, when set, by `writeProjectTargetBranch`, the
+   same way). Nothing is written into the repo. The page can be
    reopened with *Beadweaver: Choose Setup* and the choice changed.
 5. **Read** through `repoMode(home, repoRoot)` / `isStealth(...)` in `src/backend/stealth.ts`, the one accessor
    every later child consults.
@@ -197,6 +201,14 @@ After the same re-check it:
    stripped (`stripBeadIds`); the PR body is the handoff summary plus each acceptance criterion with its evidence, ids stripped.
 4. **Opens** the PR with `gh pr create` and records `pr_url`, then swaps `dispatch-merging` for `dispatch-pr-open` in one
    write. The queue's outcome is `pr-opened`; the bead keeps its branch and is not closed ([bw-dfsv.7](#following-the-pull-request-bw-dfsv7)).
+
+**Target branch (bw-rjqy).** "Origin main" above is the repo's *target branch*: the default branch unless the human
+recorded another. The setting is `targetBranch` in `~/.beadweaver/projects/<name>.json`, beside `mode` and
+`storeLocation`, so nothing is written into the team's tree. With one recorded, step 3 squashes onto the freshly fetched
+`origin/<target>` and step 4 runs `gh pr create --base <target>`; the PR branch holds only the bead's change on top of
+that tip, and neither the target nor the default branch is pushed. A target that exists neither locally nor on origin
+refuses the merge, naming it. Resolver order and the rest of the behaviour:
+[conventions.md, Target branch](conventions.md#target-branch-bw-rjqy).
 
 **Retry.** The old self-heal looked for a commit on main by subject, which no longer carries the id. Here `pr_branch` is the
 key: a retry asks the host for a PR on that branch (`PrHost.find`) and uses it; if none exists but the branch is on origin it
