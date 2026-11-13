@@ -286,9 +286,12 @@ export const EPIC_TITLE_LINE_H = 18;
  * epics-level box, and since bw-tzap.6 the header of each group at the beads level and of each Graph lane. */
 export const EPIC_NODE_W = 460;
 export const EPIC_NODE_H = 96 - EPIC_TITLE_LINE_H;
+/** A group's or lane's header is the top strip of its boundary (bw-cdjv, rev4 README "lane header"): flush with the
+ * boundary's top and side edges (GROUP_HEAD_Y 0, as wide as the box), one row GROUP_HEAD_H tall, its content inset
+ * GROUP_HEAD_X from the sides. The epics-level node / collapsed epic keeps EPIC_NODE_W x EPIC_NODE_H as a card. */
 export const GROUP_HEAD_X = 10 * GRAPH_SCALE;
-export const GROUP_HEAD_Y = 8 * GRAPH_SCALE;
-export const GROUP_HEAD_H = EPIC_NODE_H;
+export const GROUP_HEAD_Y = 0;
+export const GROUP_HEAD_H = 18 * GRAPH_SCALE;
 /** One epic's box on the Graph view's canvas (bw-pter): the lane's id and title, for its header. */
 export interface GraphLayoutGroup {
   id: string;

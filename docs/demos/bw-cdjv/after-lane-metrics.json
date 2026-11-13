@@ -1,0 +1,106 @@
+{
+  "light": [
+    {
+      "firstCardOffset": 48,
+      "headHeight": 36,
+      "lane": "Greeting toys (ready to sling)"
+    },
+    {
+      "firstCardOffset": 48,
+      "headHeight": 36,
+      "lane": "CLI polish"
+    },
+    {
+      "firstCardOffset": 48,
+      "headHeight": 36,
+      "lane": "Documentation"
+    },
+    {
+      "firstCardOffset": 48,
+      "headHeight": 36,
+      "lane": "Greeting engine"
+    },
+    {
+      "firstCardOffset": 48,
+      "headHeight": 36,
+      "lane": "Localisation"
+    },
+    {
+      "firstCardOffset": 48,
+      "headHeight": 36,
+      "lane": "Observability"
+    },
+    {
+      "firstCardOffset": 48,
+      "headHeight": 36,
+      "lane": "Plugin system"
+    },
+    {
+      "firstCardOffset": null,
+      "headHeight": 36,
+      "lane": "Release ladder"
+    },
+    {
+      "firstCardOffset": 48,
+      "headHeight": 36,
+      "lane": "Request tracing"
+    },
+    {
+      "firstCardOffset": 48,
+      "headHeight": 36,
+      "lane": "No epic"
+    }
+  ],
+  "dark": [
+    {
+      "firstCardOffset": 48,
+      "headHeight": 36,
+      "lane": "Greeting toys (ready to sling)"
+    },
+    {
+      "firstCardOffset": 48,
+      "headHeight": 36,
+      "lane": "CLI polish"
+    },
+    {
+      "firstCardOffset": 48,
+      "headHeight": 36,
+      "lane": "Documentation"
+    },
+    {
+      "firstCardOffset": 48,
+      "headHeight": 36,
+      "lane": "Greeting engine"
+    },
+    {
+      "firstCardOffset": 48,
+      "headHeight": 36,
+      "lane": "Localisation"
+    },
+    {
+      "firstCardOffset": 48,
+      "headHeight": 36,
+      "lane": "Observability"
+    },
+    {
+      "firstCardOffset": 48,
+      "headHeight": 36,
+      "lane": "Plugin system"
+    },
+    {
+      "firstCardOffset": null,
+      "headHeight": 36,
+      "lane": "Release ladder"
+    },
+    {
+      "firstCardOffset": 48,
+      "headHeight": 36,
+      "lane": "Request tracing"
+    },
+    {
+      "firstCardOffset": 48,
+      "headHeight": 36,
+      "lane": "No epic"
+    }
+  ]
+}

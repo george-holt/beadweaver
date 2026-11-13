@@ -891,7 +891,18 @@ suite('the epic header control: one component heads every group of beads (bw-tza
   test('the beads-level group header is the shared control, not the Graph lane head', () => {
     const src = fs.readFileSync(path.join(PAGE, 'depGraph.tsx'), 'utf8');
     assert.doesNotMatch(src, /<LaneHead\b/);
-    assert.match(src, /<EpicBoxView\b[^>]*box=\{\{ id: box\.id, x: GROUP_HEAD_X/);
+    assert.match(src, /<EpicBoxView\b[^>]*box=\{\{ id: box\.id, x: 0, y: GROUP_HEAD_Y, w: box\.w, h: GROUP_HEAD_H \}\}[^>]*\bstrip\b/);
+  });
+
+  test('a strip header is the top strip of the boundary: no border, background or radius of its own (bw-cdjv)', () => {
+    const strip = render(h(EpicBoxView, { box: { id: 'bw-e1', x: 0, y: 0, w: 600, h: 36 }, data: { id: 'bw-e1', title: 'Alpha epic', other: false, epic, open: 4, done: 1, steps: 2 }, strip: true })) as string;
+    assert.match(header(strip)![1], /^dep-box strip\b/);
+    assert.match(strip, /left: ?0px; ?top: ?0px; ?width: ?600px; ?height: ?36px/);
+    const rule = /\.dep-box\.strip \{([^}]*)\}/.exec(fs.readFileSync(path.join(PAGE, 'depGraph.css'), 'utf8'))?.[1] ?? '';
+    assert.match(rule, /border:\s*none/);
+    assert.match(rule, /border-radius:\s*0/);
+    assert.match(rule, /background:\s*transparent/);
+    assert.match(rule, /box-shadow:\s*none/);
   });
 });
 

@@ -9,10 +9,9 @@ import {
   BEAD_NODE_W,
   BeadLayout,
   Box,
-  EPIC_NODE_H,
-  EPIC_NODE_W,
   EPIC_TITLE_LINE_H,
   GROUP_HEAD_H,
+  GROUP_PAD_TOP,
   GROUP_HEAD_X,
   GROUP_HEAD_Y,
   LayoutBead,
@@ -189,7 +188,7 @@ suite('dependencyLayout: ELK adapter for the dependency views (bw-uczr.2)', () =
     const beads = [{ id: 'b1', epic: 'e1' }, { id: 'b2', epic: 'e1' }];
     const layout = await layoutBeads([{ id: 'e1', title: 'A very long epic title' }], beads, [{ from: 'b1', to: 'b2' }]);
     const box = layout.groups.find((g) => g.id === 'e1')!;
-    assert.ok(box.w >= EPIC_NODE_W + 2 * GROUP_HEAD_X, `box ${box.w}px is narrower than the ${EPIC_NODE_W}px header plus insets`);
+    assert.ok(box.w >= BEAD_NODE_W + 2 * GROUP_HEAD_X, `box ${box.w}px is narrower than a card plus insets`);
     assert.ok(layout.width >= box.x + box.w, 'the canvas holds the widened box');
     for (const node of layout.nodes) assert.ok(holds(box, node), `${node.id} stays inside its box`);
   });
@@ -198,12 +197,21 @@ suite('dependencyLayout: ELK adapter for the dependency views (bw-uczr.2)', () =
     const groups = [{ id: 'e1', title: 'A very long epic title' }, { id: 'e2', title: 'Short' }];
     const layout = await layoutBeads(groups, [{ id: 'a', epic: 'e1' }, { id: 'b', epic: 'e2' }], [{ from: 'a', to: 'b' }]);
     const box = layout.groups.find((g) => g.id === 'e1')!;
-    assert.ok(box.w >= EPIC_NODE_W + 2 * GROUP_HEAD_X, `box ${box.w}px is narrower than the ${EPIC_NODE_W}px header plus insets`);
+    assert.ok(box.w >= BEAD_NODE_W + 2 * GROUP_HEAD_X, `box ${box.w}px is narrower than a card plus insets`);
     assertNoOverlaps(layout.groups);
   });
 
-  test('layoutBeads: the header is the epic box size, and every group reserves it above its beads (bw-tzap.6)', async () => {
-    assert.deepStrictEqual([GROUP_HEAD_H, EPIC_NODE_H], [EPIC_NODE_H, 96 - EPIC_TITLE_LINE_H]);
+  // bw-cdjv: the header is a flush one-row strip (rev4 lane header), so the first card sits at most half of the old
+  // 122px (16 + 78 + 28) below the boundary's top, with >= 8px of padding around the header's 18px text line.
+  test('the header strip is flush, one row tall, and the first card is at most 61px below the boundary top (bw-cdjv)', () => {
+    assert.strictEqual(GROUP_HEAD_Y, 0, 'flush with the boundary top');
+    assert.strictEqual(GROUP_HEAD_H, 36);
+    assert.strictEqual(GROUP_PAD_TOP, 48, 'strip plus a 12px gap');
+    assert.ok(GROUP_PAD_TOP <= 122 / 2, `${GROUP_PAD_TOP}px is more than half of the 122px it was`);
+    assert.ok((GROUP_HEAD_H - EPIC_TITLE_LINE_H) / 2 >= 8, 'at least 8px above and below the text line');
+  });
+
+  test('layoutBeads: every group reserves the header strip above its beads (bw-tzap.6, bw-cdjv)', async () => {
     const { groups, beads, edges } = scenario();
     const layout = await layoutBeads(groups, beads, edges);
     const loose = new Set(layout.ungrouped);
@@ -335,8 +343,8 @@ suite('an epic with no beads takes no height on the Graph canvas (bw-qekw)', () 
 
   test('layoutEpicParts: an epic with one bead is header, one card row and padding, nothing more', async () => {
     const [box] = (await layoutEpicParts([full[0]], [beads[0]], [])).groups;
-    const expected = GROUP_HEAD_Y + EPIC_NODE_H + 14 * GRAPH_SCALE + BEAD_NODE_H + 10 * GRAPH_SCALE;
-    assert.strictEqual(box.h, expected);
+    assert.strictEqual(box.h, GROUP_PAD_TOP + BEAD_NODE_H + 10 * GRAPH_SCALE);
+    assert.strictEqual(box.h, 48 + 132 + 20);
   });
 });
 

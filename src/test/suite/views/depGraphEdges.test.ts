@@ -283,12 +283,14 @@ suite('depGraphEdges: on the dependency-view gallery fixture (bw-gkqm.5)', () =>
     // one per row, each as wide as the group, a bead's column its depth along every line.
     // Re-captured by bw-tzap.6: each group's header is the 460x78 epic header control (was 24px high), so every
     // group is 54px taller and the rows below it sit 54px lower per group above.
-    assert.deepStrictEqual(groupAt.get('a'), { id: 'a', x: 32, y: 32, w: 1888, h: 422 });
-    assert.deepStrictEqual(groupAt.get('b'), { id: 'b', x: 32, y: 502, w: 1888, h: 274 });
-    assert.deepStrictEqual(groupAt.get('c'), { id: 'c', x: 32, y: 824, w: 1888, h: 422 });
-    assert.deepStrictEqual(groupAt.get('d'), { id: 'd', x: 32, y: 1294, w: 1888, h: 274 });
-    assert.deepStrictEqual(nodeAt.get('a1'), { id: 'a1', x: 52, y: 154, w: 416, h: 132 });
-    assert.deepStrictEqual(nodeAt.get('d2'), { id: 'd2', x: 1020, y: 1416, w: 416, h: 132 });
+    // Re-captured by bw-cdjv: the header is a 36px strip and the first card sits 48px below the box top (was 122), so
+    // every group is 74px shorter and the rows below sit 74px higher per group above.
+    assert.deepStrictEqual(groupAt.get('a'), { id: 'a', x: 32, y: 32, w: 1888, h: 348 });
+    assert.deepStrictEqual(groupAt.get('b'), { id: 'b', x: 32, y: 428, w: 1888, h: 200 });
+    assert.deepStrictEqual(groupAt.get('c'), { id: 'c', x: 32, y: 676, w: 1888, h: 348 });
+    assert.deepStrictEqual(groupAt.get('d'), { id: 'd', x: 32, y: 1072, w: 1888, h: 200 });
+    assert.deepStrictEqual(nodeAt.get('a1'), { id: 'a1', x: 52, y: 80, w: 416, h: 132 });
+    assert.deepStrictEqual(nodeAt.get('d2'), { id: 'd2', x: 1020, y: 1120, w: 416, h: 132 });
   });
 });
 

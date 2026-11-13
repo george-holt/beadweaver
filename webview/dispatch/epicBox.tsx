@@ -30,11 +30,12 @@ export interface Fold {
  * and the step count. The Dependencies view's groups and the Graph view's lanes draw it as the header of each epic's group, and a
  * collapsed epic is this box at card size. Right-click opens the epic's context menu; Other / No epic get none.
  */
-export function EpicBoxView({ box, data, fold }: { box: Box; data: EpicBox; fold?: Fold }) {
+export function EpicBoxView({ box, data, fold, strip }: { box: Box; data: EpicBox; fold?: Fold; strip?: boolean }) {
   const e = data.epic;
   const needsYou = e?.stateBar.find((s) => s.group === 'you');
   const act = (needsYou?.count ?? 0) > 0;
-  const cls = ['dep-box', data.other ? 'other' : e ? `stripe-${e.stripe}` : '', act ? 'act' : '', fold?.collapsed ? 'collapsed' : ''].filter(Boolean).join(' ');
+  // `strip` (bw-cdjv): the header drawn as the top strip of its group's boundary, with no border or card look of its own.
+  const cls = ['dep-box', strip ? 'strip' : '',data.other ? 'other' : e ? `stripe-${e.stripe}` : '', act ? 'act' : '', fold?.collapsed ? 'collapsed' : ''].filter(Boolean).join(' ');
   const content = (
     <>
       {!data.other && e && (data.kinds ? <b class="rank id-chip">{data.id}</b> : <b class="rank">#{e.rank}</b>)}

@@ -371,6 +371,43 @@
   border-style: solid;
 }
 
+/* The header as the top strip of its group's / lane's boundary (bw-cdjv, rev4 README lane header): one row, flush with
+   the boundary's top and sides, no border, background, radius or glow of its own. Height is GROUP_HEAD_H; the content
+   is inset GROUP_HEAD_X (20px) from the sides, so the 18px line has 9px above and below it. */
+.dep-box.strip {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 0 20px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.dep-box.strip .dep-box-title {
+  flex: 1;
+}
+
+.dep-box.strip .epic-fold {
+  position: static;
+  flex: none;
+  margin-left: -4px;
+}
+
+.dep-box.strip .group-legend {
+  flex: 0 1 auto;
+}
+
+.dep-box.strip .group-bar {
+  width: 120px;
+}
+
+.dep-box.strip .dep-box-meta {
+  flex: none;
+  color: var(--mut);
+}
+
 .dep-bead-group.collapsed,
 .lane.collapsed {
   border-color: transparent;

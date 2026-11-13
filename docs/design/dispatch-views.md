@@ -2440,11 +2440,14 @@ bw-uczr.17, `scripts/spike/elk-rows/`) traded width for a row per epic, which se
 dependencies; the band rule keeps the dependencies together instead.
 
 Each group's header is the epic header control (bw-tzap.6: `epicBox.tsx`'s `EpicBoxView`, the epics-level box itself -- rank,
-title, need-you flag, mini state bar, open / done and step counts), placed inside the dashed border at
-`GROUP_HEAD_X`/`GROUP_HEAD_Y`; right-click opens the epic's menu, Other has no menu. The Graph view's lanes use the
-same control. **Why fixed, not measured:** the header has one size (`EPIC_NODE_W` x `EPIC_NODE_H`, the epics-level box;
-`GROUP_HEAD_H` is `EPIC_NODE_H`) and ellipsises its title, so the layout reserves it outright -- every group's box is
-at least `EPIC_NODE_W` + 2 x `GROUP_HEAD_X` wide and its top padding reserves `GROUP_HEAD_H` -- instead of measuring
+title, need-you flag, mini state bar, open / done and step counts), drawn with `strip` as the top strip of the
+dashed boundary (bw-cdjv, rev4 lane header): flush with the boundary's top and sides, no border, background or radius of
+its own, one row `GROUP_HEAD_H` (36px) tall with content inset `GROUP_HEAD_X`; the first card sits `GROUP_PAD_TOP`
+(48px, was 122) below the boundary's top. A collapsed epic is still the card-size box (`EPIC_NODE_W` x `EPIC_NODE_H`).
+Right-click opens the epic's menu, Other has no menu. The Graph view's lanes use the
+same control. **Why fixed, not measured:** the header has one height and ellipsises its title, so the layout reserves
+it outright -- every group's box is at least one card + 2 x `GROUP_HEAD_X` wide and its top padding is
+`GROUP_PAD_TOP` -- instead of measuring
 the text off-screen as bw-uczr.15 did (`headWidth`, `headWidthOf`, now gone). One header control means the three places
 that head a group of beads cannot drift apart.
 

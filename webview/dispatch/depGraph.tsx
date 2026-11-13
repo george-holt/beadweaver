@@ -4,7 +4,7 @@ import type { FoldedChain } from '../../src/views/chainFold';
 import type { BeadLayout, Box, EpicRoutes, LayoutGroup } from '../../src/views/dependencyLayout';
 import { OTHER_GROUP_ID, beadLayoutInputs } from '../../src/views/dependencyViewModel';
 import type { DependencyBead, DependencyGroup, DependencyLine, DependencyView } from '../../src/views/dependencyViewModel';
-import { EPIC_NODE_H, EPIC_NODE_W, GRAPH_SCALE, GROUP_HEAD_X, GROUP_HEAD_Y, laneCardOf } from '../../src/views/dispatchGraphModel';
+import { GRAPH_SCALE, GROUP_HEAD_H, GROUP_HEAD_Y, laneCardOf } from '../../src/views/dispatchGraphModel';
 import type { EpicRow } from '../../src/views/dispatchPanelModel';
 import { depViewReducer, restoreDepViewState, seekTarget } from '../../src/views/dependencyViewState';
 import { DepBeadEdges, directNeighbours } from './depBeadEdges';
@@ -301,7 +301,7 @@ export function DepGraph({
             return (
               <div key={`${box.id}@${box.y}`} class={cls} style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }}>
                 {/* A collapsed epic's frame is empty: its one box is the node the layout placed (below). */}
-                {head && !shut && <EpicBoxView box={{ id: box.id, x: GROUP_HEAD_X, y: GROUP_HEAD_Y, w: EPIC_NODE_W, h: EPIC_NODE_H }} data={head} fold={foldOf(box.id)} />}
+                {head && !shut && <EpicBoxView box={{ id: box.id, x: 0, y: GROUP_HEAD_Y, w: box.w, h: GROUP_HEAD_H }} data={head} fold={foldOf(box.id)} strip />}
               </div>
             );
           })}

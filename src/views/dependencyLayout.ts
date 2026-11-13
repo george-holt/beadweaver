@@ -50,7 +50,8 @@ export const BEAD_NODE_H = CARD_H;
 // Kept in dispatchGraphModel.ts so the webview can place the header without importing this elkjs chunk. The epic
 // header control is the epics-level box (EPIC_NODE_W x EPIC_NODE_H), so GROUP_HEAD_H follows its height (bw-tzap.6).
 export { EPIC_NODE_H, EPIC_NODE_W, EPIC_TITLE_LINE_H, GROUP_HEAD_H, GROUP_HEAD_X, GROUP_HEAD_Y };
-const GROUP_PAD_TOP = GROUP_HEAD_Y + GROUP_HEAD_H + 14 * GRAPH_SCALE;
+/** Boundary top edge to the first card: the header strip plus a 6 * GRAPH_SCALE gap (48px; was 122px, bw-cdjv). */
+export const GROUP_PAD_TOP = GROUP_HEAD_Y + GROUP_HEAD_H + 6 * GRAPH_SCALE;
 
 const LAYERED = {
   'elk.algorithm': 'layered',
@@ -112,8 +113,8 @@ const GROUP_OPTIONS = {
   'elk.layered.spacing.nodeNodeBetweenLayers': String(COLUMN_GAP),
 } as const;
 
-/** The narrowest a group's box may be so its header (the fixed-size epic header control, bw-tzap.6) fits inside it, insets included. */
-const MIN_GROUP_W = EPIC_NODE_W + 2 * GROUP_HEAD_X;
+/** The narrowest a group's box may be: the header strip spans the box, so one card and the insets set the floor. */
+const MIN_GROUP_W = BEAD_NODE_W + 2 * GROUP_HEAD_X;
 
 const beadNodes = (list: readonly LayoutBead[]) => list.map((b) => ({ id: b.id, width: BEAD_NODE_W, height: BEAD_NODE_H }));
 

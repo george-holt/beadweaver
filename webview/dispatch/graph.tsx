@@ -20,9 +20,8 @@ import {
   ACTIVITY_GLYPH_ICON,
   CARD_H,
   CARD_W,
-  EPIC_NODE_H,
   EPIC_NODE_W,
-  GROUP_HEAD_X,
+  GROUP_HEAD_H,
   GROUP_HEAD_Y,
   IDLE_CAMERA,
   MAX_SCALE,
@@ -74,12 +73,12 @@ function cardTitle(c: LaneCard): string {
 }
 
 /** An epic lane's head (bw-tzap.6): the shared epic header control (epicBox.tsx), placed inside the lane's border at
- * GROUP_HEAD_X/Y. `epic` is the lane's row in the epic list (rank, stripe, state bar); the context menu is the epic's
+ * GROUP_HEAD_Y, as the top strip of the boundary `w` wide (bw-cdjv). `epic` is the lane's row in the epic list (rank, stripe, state bar); the context menu is the epic's
  * when `lane.epicId` is set (No epic gets none). */
-export function LaneHead({ lane, epic, fold }: { lane: Lane; epic?: EpicRow; fold?: Fold }) {
+export function LaneHead({ lane, epic, fold, w = EPIC_NODE_W }: { lane: Lane; epic?: EpicRow; fold?: Fold; w?: number }) {
   const kinds = [...lane.columns.flat(), ...lane.plan].map((c) => c.kind).concat(Array.from({ length: lane.done }, (): CardKind => 'done'));
   const data: EpicBox = { id: lane.id, title: lane.title, other: lane.epicId === undefined, epic, open: lane.open, done: lane.done, steps: lane.steps, kinds };
-  return <EpicBoxView box={{ id: lane.id, x: GROUP_HEAD_X, y: GROUP_HEAD_Y, w: EPIC_NODE_W, h: EPIC_NODE_H }} data={data} fold={fold} />;
+  return <EpicBoxView box={{ id: lane.id, x: 0, y: GROUP_HEAD_Y, w, h: GROUP_HEAD_H }} data={data} fold={fold} strip />;
 }
 
 /** A collapsed lane (bw-tujc): the same header control, without the per-bead bar (so it shows the open / done counts), at the node the layout placed. */
@@ -812,7 +811,7 @@ function Canvas({
                   return (
                     lane && (
                       <section key={box.id} class={`lane${isShut ? ' collapsed' : ''}${laneLit(spotlight, box.id) ? '' : ' dim'}`} style={{ left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` }} aria-label={lane.title}>
-                        {!isShut && <LaneHead lane={lane} epic={epics.find((e) => e.id === lane.epicId)} fold={fold} />}
+                        {!isShut && <LaneHead lane={lane} epic={epics.find((e) => e.id === lane.epicId)} fold={fold} w={box.w} />}
                       </section>
                     )
                   );
