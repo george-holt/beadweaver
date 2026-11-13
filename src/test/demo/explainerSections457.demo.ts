@@ -39,6 +39,7 @@ import { beatClock, CLEAR_HIGHLIGHTS, HIGHLIGHT } from './beatCues';
 import { ClickLog } from './clickLog';
 import { layoutSidebar } from './explainerSidebar';
 import { DISPATCH_TAB_LIST } from '../../views/centreView';
+import { ACTIVE_BEADS_GROUP_LABEL } from '../../views/dispatchTrees';
 import { autoAcceptDispatchPolicy } from './promoDialogs';
 import { inDispatchPanel, inPage, inWebview, sidebarPaneText, terminalPanelVisible, until } from './promoUi';
 
@@ -69,7 +70,7 @@ const HOLDS = JSON.parse(process.env.BW_EXPLAINER_HOLDS ?? '{}') as Record<'slin
 const DECISION_BUTTONS = ['Merge', 'Reject with reason...', 'Accept and defer'];
 const DISPATCH = `document_.querySelector('.tabs[role=tablist]')`;
 /** The Graph tab, where the epic column (each epic-row and its state bar) shows; the panel opens on Now, which has none (bw-rdad). */
-const GRAPH_LABEL = DISPATCH_TAB_LIST.find((t) => t.id === 'graph')?.label ?? 'Graph';
+const GRAPH_LABEL = DISPATCH_TAB_LIST.find((t) => t.id === 'graph')?.label ?? assert.fail('DISPATCH_TAB_LIST no longer has a graph tab');
 const graphTab = `[...document.querySelectorAll('button[role=tab]')].find((b) => b.textContent.trim() === ${JSON.stringify(GRAPH_LABEL)})`;
 const epicRow = `[...document.querySelectorAll('.epic-row')].find((r) => (r.querySelector('.id') || {}).textContent === ${JSON.stringify(EPIC)})`;
 const decisionScreen = `document_.getElementById('btn-merge') && document_.body.innerText.includes(${JSON.stringify(MERGE)})`;
@@ -97,8 +98,14 @@ const activeRow = (re: RegExp): string =>
   `[...(${activePane}?.querySelectorAll('.monaco-list-row') ?? [])].find((r) => ${re.toString()}.test(r.innerText.replace(/\\n/g, ' ')))`;
 
 /** The Active Beads groups a beat opens: a group starts collapsed, and a tree keeps only rendered rows in the DOM. */
-// bw-hbeg's flat groups (src/views/dispatchTrees.ts ACTIVE_BEADS_GROUP_LABEL); "Waiting on you" is gone (bw-bjgd).
-const OPEN_GROUPS = /^(Working|Needs You|Done) \(/;
+// bw-hbeg's flat groups, named by the source's own constant (bw-jtmm: a renamed group fails scripts/check-demo-labels.js, not a take).
+const GROUP = ACTIVE_BEADS_GROUP_LABEL;
+/** A group header row: its label, then the " (count" the tree appends. `suffix` narrows the count, e.g. `2\\)`. */
+const groupRe = (label: string, suffix = ''): RegExp => new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(${suffix}`);
+const WORKING = groupRe(GROUP.working);
+const NEEDS_YOU = groupRe(GROUP.needsYou);
+const DONE = groupRe(GROUP.done);
+const OPEN_GROUPS = new RegExp(`^(${[GROUP.working, GROUP.needsYou, GROUP.done].join('|')}) \\(`);
 
 function expandGroups(): Promise<number> {
   return inPage<number>(
@@ -230,14 +237,14 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     assert.strictEqual(await terminalPanelVisible(), false, 'the terminal panel stays closed');
     evidence.hiddenSessions = vscode.window.terminals.length;
     const slungPane = await activeBeadsRow('both beads under Active Beads › Working', new RegExp(`^${esc(MERGE)}\\b`));
-    const working = groupRows(slungPane, /^Working \(/);
-    assert.ok(/^Working \(2\)/m.test(slungPane), `Active Beads › Working holds two beads:\n${slungPane}`);
+    const working = groupRows(slungPane, WORKING);
+    assert.ok(new RegExp(WORKING.source + '2\\)', 'm').test(slungPane), `Active Beads › Working holds two beads:\n${slungPane}`);
     assert.ok([ASK, MERGE].every((id) => working.some((r) => r.startsWith(`${id} `))), `${ASK} and ${MERGE} under Working:\n${slungPane}`);
     assert.ok(!(await hasLabel(DEMO, BLOCKED, 'dispatch-running')), `${BLOCKED} stays blocked on ${ASK}`);
     evidence.activeBeadsSlung = slungPane;
     await b.cue('piece');
     // Each agent its own branch: the two beads under Active Beads › Working lit.
-    evidence.workingLit = await inPage<boolean>(`(() => { const g = ${activeRow(/^Working \(2\)/)}; return g ? ${HIGHLIGHT}(g) : false; })()`);
+    evidence.workingLit = await inPage<boolean>(`(() => { const g = ${activeRow(groupRe(GROUP.working, '2\\)'))}; return g ? ${HIGHLIGHT}(g) : false; })()`);
     // The third piece waits on the first: the bar's Blocked segment lit on its words, after the two under Working.
     await b.cue('waits');
     const lightBlocked = (): Promise<string | null> => inDispatchPanel<string | null>(
@@ -260,11 +267,11 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     clicks.mark('aware');
     b = beat('aware');
     await b.cue('working');
-    evidence.awareWorking = await inPage<boolean>(`(() => { const g = ${activeRow(/^Working \(2\)/)}; return g ? ${HIGHLIGHT}(g) : false; })()`);
+    evidence.awareWorking = await inPage<boolean>(`(() => { const g = ${activeRow(groupRe(GROUP.working, '2\\)'))}; return g ? ${HIGHLIGHT}(g) : false; })()`);
     await b.cue('blocked');
     evidence.awareBlocked = await lightBlocked();
     await b.cue('waiting');
-    evidence.awareWaiting = await inPage<boolean>(`(() => { const g = ${activeRow(/^Needs You \(/)}; return g ? ${HIGHLIGHT}(g) : false; })()`);
+    evidence.awareWaiting = await inPage<boolean>(`(() => { const g = ${activeRow(NEEDS_YOU)}; return g ? ${HIGHLIGHT}(g) : false; })()`);
     await b.held(HOLDS.aware);
     await inPage<boolean>(CLEAR_HIGHLIGHTS);
     await inDispatchPanel<boolean>(CLEAR_HIGHLIGHTS);
@@ -279,8 +286,8 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
       throw new Error(`${err.message}; labels ${JSON.stringify(s?.labels)}; session log:\n${printed()}`);
     });
     const askRow = new RegExp(`^${esc(ASK)}\\b`);
-    const waitingPane = await activeBeadsRow(`${ASK} under Needs You`, askRow, /^Needs You \(/, 60_000);
-    assert.ok(groupRows(waitingPane, /^Needs You \(/).some((r) => r.startsWith(`${ASK} `)), `${ASK} under Needs You:\n${waitingPane}`);
+    const waitingPane = await activeBeadsRow(`${ASK} under Needs You`, askRow, NEEDS_YOU, 60_000);
+    assert.ok(groupRows(waitingPane, NEEDS_YOU).some((r) => r.startsWith(`${ASK} `)), `${ASK} under Needs You:\n${waitingPane}`);
     evidence.waitingOnYou = waitingPane;
     await b.cue('arrives');
     await clicks.around({ page: activeRow(askRow) }, `Talk ${ASK}`, () => vscode.commands.executeCommand('beadweaver.showSessionBead', ASK));
@@ -324,7 +331,7 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     assert.ok(logPath && fs.existsSync(logPath), `${MERGE}'s verify recorded its log: ${JSON.stringify(verify.logPath)}`);
     const mergeRow = new RegExp(`^${esc(MERGE)}\\b`);
     await b.cue('word');
-    await activeBeadsRow(`${MERGE} under Needs You`, mergeRow, /^Needs You \(/, 60_000);
+    await activeBeadsRow(`${MERGE} under Needs You`, mergeRow, NEEDS_YOU, 60_000);
     await b.cue('rebuild');
     // View Verify Log is offered on a failed bead only (actionCatalogue.ts): the same command, given the log's path.
     await clicks.around({ page: activeRow(mergeRow) }, `View Verify Log ${MERGE}`, () => vscode.commands.executeCommand('beadweaver.viewVerifyLog', { id: MERGE, verifyLog: logPath }));
@@ -433,9 +440,9 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
       return count(b, 'needs you') === 0 && count(b, 'system working') === 1 && count(b, 'blocked') === 1 && count(b, 'ready') === 0;
     }, 60_000);
     evidence.barClose = await bar();
-    const closePane = await activeBeadsRow(`${MERGE} under Done at the close`, new RegExp(`^${esc(MERGE)}\\b`), /^Done \(/, 60_000);
-    assert.ok(groupRows(closePane, /^Working \(/).some((r) => r.startsWith(`${ASK} `)), `${ASK} still Working:\n${closePane}`);
-    assert.ok(groupRows(closePane, /^Done \(/).some((r) => r.startsWith(`${MERGE} `)), `${MERGE} Done:\n${closePane}`);
+    const closePane = await activeBeadsRow(`${MERGE} under Done at the close`, new RegExp(`^${esc(MERGE)}\\b`), DONE, 60_000);
+    assert.ok(groupRows(closePane, WORKING).some((r) => r.startsWith(`${ASK} `)), `${ASK} still Working:\n${closePane}`);
+    assert.ok(groupRows(closePane, DONE).some((r) => r.startsWith(`${MERGE} `)), `${MERGE} Done:\n${closePane}`);
     evidence.activeBeadsClose = closePane;
     await inPage<boolean>(`(() => { const r = ${activeRow(new RegExp(`^${esc(MERGE)}\\b`))}; return r ? ${HIGHLIGHT}(r) : false; })()`);
     await b.held(HOLDS.close);

@@ -52,7 +52,7 @@ const { planStages } = require(path.join(__dirname, '..', '..', '..', 'scripts',
 const DISPATCH = `document_.querySelector('.tabs[role=tablist]')`;
 const epicRow = `[...document.querySelectorAll('.epic-row')].find((r) => (r.querySelector('.id') || {}).textContent === ${JSON.stringify(EPIC)})`;
 /** The Graph tab, where the epic column (each epic-row and its state bar) shows; the panel opens on Now, which has none (bw-rdad). */
-const GRAPH_LABEL = DISPATCH_TAB_LIST.find((t) => t.id === 'graph')?.label ?? 'Graph';
+const GRAPH_LABEL = DISPATCH_TAB_LIST.find((t) => t.id === 'graph')?.label ?? assert.fail('DISPATCH_TAB_LIST no longer has a graph tab');
 const graphTab = `[...document.querySelectorAll('button[role=tab]')].find((b) => b.textContent.trim() === ${JSON.stringify(GRAPH_LABEL)})`;
 /** The planning chat's screen, as the DOM renderer draws it (sections23.js turns GPU acceleration off), one string per terminal. */
 const terminalTexts = (): Promise<string[]> =>
