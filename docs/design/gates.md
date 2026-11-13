@@ -133,7 +133,8 @@ model and its test; the numbers are not shown on screen) and a plain sentence on
 entries that check it, grouped as gate sub-cards: Plan (approval: the planning conversation), Launch (automatic:
 ready, pools, capacity), Ready to merge (approval: the Merge verb, `[review]` criteria), Merge (the
 `bead.merge-gate` entries of the validations table, each with the commands it runs, automatic; the PR review when
-`mergePath` is `pr`), Landed (the `bead.merged` entries, automatic, and the `onPostMergeFailure` response) and
+`mergePath` is `pr`), Landed (the `bead.merged` entries, automatic, and the `onPostMergeFailure` response; the explainer dry runs are
+three of them, [conventions.md](conventions.md#validations-one-declared-table-bw-djaj)) and
 Closed (bead: automatic on merge; epic: approval). Session, Verify and Merge also list their **built-in checks**:
 the fixed automatic checks no setting changes (Session: permission rules, guards, stop guard, decision-log format,
 and the questions the agent must ask you; Handoff: the handoff check; Verify: the six checks; Merge: the queue's

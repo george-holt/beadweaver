@@ -56,7 +56,8 @@ import { SessionEndChain } from './dispatch/sessionEndChain';
 import { currentBackend, mergeBatchSize, mergeFixRetries, mergeLandRetries, readPreferences, sessionCommandOverride, SettingReader, verifyStartMs, withProjectRankMode, withUserScopeCap } from './dispatch/preferences';
 import { sendMergeFix } from './dispatch/retry';
 import { openProjectSettings } from './settings/openProjectSettings';
-import { beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
+import { EXPLAINER_VALIDATIONS } from './dispatch/explainerValidations';
+import { addProjectValidations, beadweaverHome, defaultProjectSettings, migrateProjectSettings, projectName, ProjectSettings, readProjectSettings, validationsOf } from './settings/projectSettings';
 import { editBeadGatesFlow, gatesEditDeps, type GatesEditEnv } from './views/gatesEditHost';
 import { GatesPanel } from './views/gatesPanel';
 import { LayeredSettings, makeRepoLayerCache, readSettings, resolveSettings } from './settings/settingsLayers';
@@ -1950,6 +1951,22 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       logValidation(r, 'manual');
       void vscode.window.showInformationMessage(
         r.kind === 'green' ? `Validation ${chosen} is green on main.` : r.kind === 'red' ? `Validation ${chosen} is red on main; filed: ${(('titles' in r && r.titles) || []).join('; ')}` : `Validation ${chosen} did not run (${r.kind}).`,
+      );
+    }),
+  );
+  // Install Explainer Checks (bw-zjde): the explainer dry runs as post-merge validations, written to the local project
+  // settings file because `validations` is not repo-settable. Existing entries of the same name are left as they are.
+  context.subscriptions.push(
+    registerTimed('beadweaver.installExplainerValidations', async () => {
+      const workspace = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      if (!workspace) {
+        void vscode.window.showInformationMessage('Open the Beadweaver folder first: the explainer checks are written to its project settings.');
+        return;
+      }
+      const { added, kept } = addProjectValidations(beadweaverHome(), projectName(workspace), EXPLAINER_VALIDATIONS);
+      output.appendLine(`explainer checks: added ${added.join(', ') || 'none'}; already declared ${kept.join(', ') || 'none'}`);
+      void vscode.window.showInformationMessage(
+        added.length > 0 ? `Added ${added.length} explainer check(s) that run after a merge touching the takes' files: ${added.join(', ')}.` : 'The explainer checks are already declared.',
       );
     }),
   );

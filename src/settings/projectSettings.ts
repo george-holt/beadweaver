@@ -304,6 +304,36 @@ export function migrateProjectSettings(home: string, name: string, vscodeSetting
   return { migrated: true };
 }
 
+/**
+ * Adds `entries` to the explicit `validations` table of `name`'s settings file under `home`, keeping every other key.
+ * An entry whose name the table already holds is left exactly as the human wrote it (`kept`), so an install never
+ * overwrites an edit; an entry that is not a usable validation is skipped. Writes only under `home`, never a repo.
+ */
+export function addProjectValidations(home: string, name: string, entries: readonly Validation[]): { added: string[]; kept: string[] } {
+  const dest = projectSettingsPath(home, name);
+  const existing = readLoose(dest);
+  const table = Array.isArray(existing.validations) ? [...(existing.validations as unknown[])] : [];
+  const have = new Set(table.map((v) => (v !== null && typeof v === 'object' ? (v as { name?: unknown }).name : undefined)));
+  const added: string[] = [];
+  const kept: string[] = [];
+  for (const e of entries) {
+    if (!parseValidation(e)) {
+      continue;
+    }
+    if (have.has(e.name)) {
+      kept.push(e.name);
+    } else {
+      table.push(e);
+      added.push(e.name);
+    }
+  }
+  if (added.length > 0) {
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, JSON.stringify({ ...existing, validations: table }, null, 2) + '\n');
+  }
+  return { added, kept };
+}
+
 /** The effective validations table of `settings`: the three older keys as aliases, then the explicit table. */
 export function validationsOf(settings: ProjectSettings): Validation[] {
   return resolveValidations(settings);

@@ -186,6 +186,10 @@
         "title": "Beadweaver: Run Validation…"
       },
       {
+        "command": "beadweaver.installExplainerValidations",
+        "title": "Beadweaver: Install Explainer Checks"
+      },
+      {
         "command": "beadweaver.relaunchBead",
         "title": "Beadweaver: Relaunch…",
         "icon": "$(debug-restart)"

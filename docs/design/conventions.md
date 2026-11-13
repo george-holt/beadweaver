@@ -2539,6 +2539,23 @@ behaves as before, and a file with no table and no keys runs the gate only:
 | each `shadowTiers` entry | `{ name: <tier>, trigger: "event", on: "bead.merged", commands: [command], paths }` |
 
 An explicit entry of the same name replaces its alias. Precedence is the project file only; there is no per-bead override.
+
+**The explainer dry runs (bw-zjde).** Three `bead.merged` entries, `explainer-film-plan` (`npm run demo:explainer`),
+`explainer-sections23` and `explainer-sections457` (`... -- --section 2,3` / `4,5,7`), each filtered to
+`src/views/`, `src/test/demo/explainer`, `scripts/demo/explainer/` and `scripts/demo/promo/`
+(`src/dispatch/explainerValidations.ts`). A merge touching none of those runs none of them. One command per entry, so a
+red run files `Red main: command failed: <that take's command>` and the take is named; `onPostMergeFailure` then
+responds as for any post-merge failure.
+- *Where it is declared.* In the human's local project file, not the repo: `validations` is not repo-settable
+  (`settingsLayers.ts`, R12), since a landed file could add commands that run on the human's machine. The command
+  **Beadweaver: Install Explainer Checks** writes the three entries there (`addProjectValidations`); it adds only names
+  the table lacks, so it never overwrites a hand edit and is safe to run again.
+- *Why post-merge, not `npm test`.* A dry run takes minutes per take (sections 4,5,7 about 3 min), too slow for every
+  test run, yet the takes break whenever a view they drive changes (bw-ywhg, bw-bjgd). `bead.merged` runs only when a
+  merge touches what they depend on, and it is non-blocking. This differs from the `bw-demo` lane, which stays on demand
+  with no scheduled task ([testing.md](../testing.md)): that is a time-based schedule on one machine; this fires on the
+  merge that could break a take.
+- Section 0 (the cold open) is not among them: it always records and has no dry run.
 The `interval` alias keeps its last-run state file, so moving to the table loses nothing. `gatePaths` stays keyed by gate command.
 
 **Divergences from Gas City, and why.**
