@@ -1,3 +1,5 @@
+import * as path from 'path';
+import { fileURLToPath } from 'url';
 import { promisify } from 'util';
 
 /**
@@ -17,12 +19,37 @@ export interface ProcessGuard {
 
 type Fn = ((...args: unknown[]) => unknown) & { [promisify.custom]?: (...args: unknown[]) => unknown };
 
-export function installProcessGuard(target?: Record<string, unknown>): ProcessGuard {
+export interface ProcessGuardOptions {
+  /**
+   * bw-zfgy: directories whose code may still start processes while the guard is on. The extension host shares one
+   * child_process module with VS Code's built-in extensions (JSON Language Features forks its server lazily), so
+   * index.ts exempts vscode.env.appRoot. Matched against the immediate caller's file, case-insensitively.
+   */
+  exemptRoots?: string[];
+}
+
+/** The file of the first stack frame outside this module: the code that called the guarded function. */
+function callerFile(): string | undefined {
+  const frames = (new Error().stack ?? '').split('\n').slice(1);
+  for (const frame of frames) {
+    const m = /\(?([^\s(]+?):\d+:\d+\)?\s*$/.exec(frame);
+    if (!m) continue;
+    const file = m[1].startsWith('file://') ? fileURLToPath(m[1]) : m[1];
+    if (path.resolve(file) !== __filename) return file;
+  }
+  return undefined;
+}
+
+export function installProcessGuard(target?: Record<string, unknown>, opts: ProcessGuardOptions = {}): ProcessGuard {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const mod = (target ?? require('child_process')) as Record<string, unknown>;
+  const roots = (opts.exemptRoots ?? []).map((r) => path.resolve(r).toLowerCase() + path.sep);
   let active = false;
   const check = (): void => {
-    if (active) throw new Error(GUARD_MESSAGE);
+    if (!active) return;
+    const file = roots.length ? callerFile() : undefined;
+    if (file && roots.some((r) => path.resolve(file).toLowerCase().startsWith(r))) return;
+    throw new Error(GUARD_MESSAGE);
   };
   const originals = new Map<string, unknown>();
   for (const name of GUARDED) {

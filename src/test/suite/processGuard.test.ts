@@ -34,6 +34,25 @@ suite('Unit tier process guard (bw-qhru.4)', () => {
     for (const name of NAMES) assert.strictEqual(fake[name], originals[name], name);
   });
 
+  test('bw-zfgy: a call whose immediate caller is under an exempt root passes through while active (VS Code built-in extensions)', () => {
+    const calls: string[] = [];
+    const fake: Record<string, unknown> = { fork: (...a: unknown[]) => { calls.push(a.join()); return 'fork'; } };
+    // This test file is the immediate caller, so exempting its directory exempts the call.
+    const guard = installProcessGuard(fake, { exemptRoots: [__dirname.toUpperCase()] });
+    guard.setActive(true);
+    assert.strictEqual((fake.fork as (...a: unknown[]) => unknown)('server.js'), 'fork');
+    assert.deepStrictEqual(calls, ['server.js']);
+    guard.restore();
+  });
+
+  test('bw-zfgy: a caller outside every exempt root is still refused, even one whose path merely starts with the root', () => {
+    const fake: Record<string, unknown> = { fork: () => 'fork' };
+    const guard = installProcessGuard(fake, { exemptRoots: [__dirname.slice(0, -1), require('path').join(__dirname, 'elsewhere')] });
+    guard.setActive(true);
+    assert.throws(() => (fake.fork as () => unknown)(), (e: Error) => e.message === GUARD_MESSAGE);
+    guard.restore();
+  });
+
   test('the util.promisify form of execFile is guarded too and keeps its custom promisify while inactive', async () => {
     const { promisify } = await import('util');
     const fake: Record<string, unknown> = {};

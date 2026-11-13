@@ -80,7 +80,9 @@ export async function run(): Promise<void> {
   // bw-eawb: tree identity, CPU counters and a load sample, taken before the guard below forbids starting processes.
   const measure = testLog.beginRun({ cwd: REPO_ROOT, tier });
   // Installed before any test file loads, so modules that import child_process get the guarded functions.
-  const guard = installProcessGuard();
+  // bw-zfgy: VS Code's built-in extensions share this host's child_process (JSON Language Features forks its server
+  // mid-suite); calls made directly from the VS Code install are theirs, not a unit test's.
+  const guard = installProcessGuard(undefined, { exemptRoots: [vscode.env.appRoot] });
   guard.setActive(true);
   const added = new Set<string>();
   // bw-nxhe: the unit tier's vscode-free files run under plain node mocha (scripts/run-unit-node.js), not here. The
