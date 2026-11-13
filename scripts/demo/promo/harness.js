@@ -180,6 +180,7 @@ async function runPromoScenario({ demoScript, seed, env = {}, settings = {}, out
   const screenEnv = runScreenEnv({ record });
 
   const { runTests } = require('@vscode/test-electron');
+  const logs = require('./run-logs.js').startRunLogs(out, run.profile); // console.log and vscode-logs/ in `out` (bw-ybjy)
   let failed = null;
   try {
     await runTests({
@@ -204,7 +205,9 @@ async function runPromoScenario({ demoScript, seed, env = {}, settings = {}, out
     });
   } catch (err) {
     failed = err;
+    logs.fail(err);
   } finally {
+    logs.finish(); // before run.cleanup() deletes the profile the window's logs are in
     process.env.PATH = prevPath;
     removeTempWorkspace(shim);
     if (timing) removeTempWorkspace(timing);

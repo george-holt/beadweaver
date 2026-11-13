@@ -156,6 +156,7 @@ async function record(out, { keep = false } = {}) {
   const scratch = tempWorkspace('bw-explainer-terminals-', { keep });
   let minimized = false;
   let clone;
+  let logs;
   try {
     clone = stageClone();
     installShippedCommands(clone);
@@ -167,6 +168,7 @@ async function record(out, { keep = false } = {}) {
     const { runTests } = require('@vscode/test-electron');
     shellWindows('MinimizeAll');
     minimized = true;
+    logs = require('../promo/run-logs.js').startRunLogs(out, profile); // console.log and vscode-logs/ (bw-ybjy)
     await runTests({
       vscodeExecutablePath: await ensureVSCode(),
       extensionDevelopmentPath: ROOT,
@@ -185,7 +187,11 @@ async function record(out, { keep = false } = {}) {
     });
     const missing = RECORD_OUTPUTS.filter((f) => !fs.existsSync(path.join(out, f)));
     if (missing.length) throw new Error(`the take is missing ${missing.join(', ')} in ${out}`);
+  } catch (err) {
+    if (logs) logs.fail(err);
+    throw err;
   } finally {
+    if (logs) logs.finish(); // before removeTempWorkspace(scratch) deletes the profile
     if (minimized) shellWindows('UndoMinimizeAll');
     if (!keep) {
       removeTempWorkspace(scratch);

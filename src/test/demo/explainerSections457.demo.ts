@@ -164,6 +164,10 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
 
   test('two beads Working, a question answered, a verify of 5 of 5, a non-zero Bill, the merge closed with its commit', async () => {
     assert.ok(DEMO && OUT && LOG && EPIC && ASK && MERGE && BLOCKED && ANSWER && ANSWER_KEY && HOLDS.sling && HOLDS.aware, 'run through scripts/demo/explainer/run.js --section 4,5,7');
+    if (process.env.BW_EXPLAINER_FORCE_FAIL === '1') {
+      // bw-ybjy: a take forced to fail at its first pane wait, to show its folder holds the failure and the pane it read.
+      await activeBeadsRow('a row no pane has (forced failure)', /a row no pane has/, undefined, 4000);
+    }
     const scenarioStart = new Date().toISOString();
     const clicks = new ClickLog();
     const evidence: Record<string, unknown> = {};
