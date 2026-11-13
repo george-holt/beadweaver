@@ -10,8 +10,8 @@
  *   Boundaries  Sling Next Eligible Bead twice from the palette on "Now we run them": no terminal opens, two beads
  *               Working; the two under Active Beads > Working lit on "its own branch", the bar's Blocked segment on
  *               "the third waits". Then the trust beat held on the Dispatch panel.
- *   Awareness   Active Beads > Working lit on "Working,", the bar's Blocked segment on "blocked,", Waiting on you on
- *               "waiting for you". Then the farewell bead under Waiting on you as a Question: its stand-in asks in its
+ *   Awareness   Active Beads > Working lit on "Working,", the bar's Blocked segment on "blocked,", Needs You on
+ *               "waiting for you". Then the farewell bead under Needs You as a Question: its stand-in asks in its
  *               own terminal (fake-claude.js BW_FAKE_TERMINAL_ASK, scripts/demo/terminal-ask.js); Talk on "they come to
  *               you" brings the session forward, the answer is typed there on "answer a single question", and it
  *               carries on. Since bw-eptd.7 that is how a Lite session asks: the script's Ask form is Gas City only (the
@@ -97,7 +97,8 @@ const activeRow = (re: RegExp): string =>
   `[...(${activePane}?.querySelectorAll('.monaco-list-row') ?? [])].find((r) => ${re.toString()}.test(r.innerText.replace(/\\n/g, ' ')))`;
 
 /** The Active Beads groups a beat opens: a group starts collapsed, and a tree keeps only rendered rows in the DOM. */
-const OPEN_GROUPS = /^(Working|Waiting on you|Answer|Ready to merge|Done) \(/;
+// bw-hbeg's flat groups (src/views/dispatchTrees.ts ACTIVE_BEADS_GROUP_LABEL); "Waiting on you" is gone (bw-bjgd).
+const OPEN_GROUPS = /^(Working|Needs You|Done) \(/;
 
 function expandGroups(): Promise<number> {
   return inPage<number>(
@@ -135,7 +136,7 @@ function groupRows(pane: string, header: RegExp): string[] {
   if (at < 0) {
     return [];
   }
-  const end = lines.findIndex((l, i) => i > at && /^(Working|Waiting on you|Done) \(/.test(l));
+  const end = lines.findIndex((l, i) => i > at && OPEN_GROUPS.test(l));
   return lines.slice(at + 1, end < 0 ? undefined : end);
 }
 
@@ -263,12 +264,12 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     await b.cue('blocked');
     evidence.awareBlocked = await lightBlocked();
     await b.cue('waiting');
-    evidence.awareWaiting = await inPage<boolean>(`(() => { const g = ${activeRow(/^Waiting on you \(/)}; return g ? ${HIGHLIGHT}(g) : false; })()`);
+    evidence.awareWaiting = await inPage<boolean>(`(() => { const g = ${activeRow(/^Needs You \(/)}; return g ? ${HIGHLIGHT}(g) : false; })()`);
     await b.held(HOLDS.aware);
     await inPage<boolean>(CLEAR_HIGHLIGHTS);
     await inDispatchPanel<boolean>(CLEAR_HIGHLIGHTS);
 
-    // --- The ask: the farewell bead under Waiting on you as a Question; Talk brings its session forward; the answer is
+    // --- The ask: the farewell bead under Needs You as a Question; Talk brings its session forward; the answer is
     // typed there and the session carries on (a Lite session asks in its own terminal since bw-eptd.7).
     clicks.mark('ask');
     b = beat('ask');
@@ -278,8 +279,8 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
       throw new Error(`${err.message}; labels ${JSON.stringify(s?.labels)}; session log:\n${printed()}`);
     });
     const askRow = new RegExp(`^${esc(ASK)}\\b`);
-    const waitingPane = await activeBeadsRow(`${ASK} under Waiting on you`, askRow, /^Waiting on you \(/, 60_000);
-    assert.ok(groupRows(waitingPane, /^Waiting on you \(/).some((r) => r.startsWith(`${ASK} `)), `${ASK} under Waiting on you:\n${waitingPane}`);
+    const waitingPane = await activeBeadsRow(`${ASK} under Needs You`, askRow, /^Needs You \(/, 60_000);
+    assert.ok(groupRows(waitingPane, /^Needs You \(/).some((r) => r.startsWith(`${ASK} `)), `${ASK} under Needs You:\n${waitingPane}`);
     evidence.waitingOnYou = waitingPane;
     await b.cue('arrives');
     await clicks.around({ page: activeRow(askRow) }, `Talk ${ASK}`, () => vscode.commands.executeCommand('beadweaver.showSessionBead', ASK));
@@ -323,7 +324,7 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     assert.ok(logPath && fs.existsSync(logPath), `${MERGE}'s verify recorded its log: ${JSON.stringify(verify.logPath)}`);
     const mergeRow = new RegExp(`^${esc(MERGE)}\\b`);
     await b.cue('word');
-    await activeBeadsRow(`${MERGE} under Ready to merge`, mergeRow, /^Waiting on you \(/, 60_000);
+    await activeBeadsRow(`${MERGE} under Needs You`, mergeRow, /^Needs You \(/, 60_000);
     await b.cue('rebuild');
     // View Verify Log is offered on a failed bead only (actionCatalogue.ts): the same command, given the log's path.
     await clicks.around({ page: activeRow(mergeRow) }, `View Verify Log ${MERGE}`, () => vscode.commands.executeCommand('beadweaver.viewVerifyLog', { id: MERGE, verifyLog: logPath }));

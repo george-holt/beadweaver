@@ -108,8 +108,10 @@ function beatHolds() {
 function sessionEnv({ record, holds }) {
   // ASK_EARLY: the 2026-10-28 take (bw-zdzd.9) put the question on screen about 4s after "A question arrives".
   const beforeAsk = holds.sling + holds.trust + holds.aware;
-  const askAfter = record ? beforeAsk - ASK_EARLY : 20;
-  const mergeLingers = record ? beforeAsk : 30;
+  // A dry run's 20s was shorter than the second bead's Start on 2026-11-12 (bw-bjgd): the ask moved the first bead to
+  // Needs You before the scenario saw both Working. The merged bead still lingers past the ask, as a take's does.
+  const askAfter = record ? beforeAsk - ASK_EARLY : 45;
+  const mergeLingers = record ? beforeAsk : 60;
   return {
     BW_FAKE_TERMINAL_ASK: ASK_BEAD,
     BW_FAKE_TERMINAL_ASK_INPUT: JSON.stringify(s3.question(ASK_BEAD)),
