@@ -114,6 +114,32 @@ length is the take's, the script's or the clip's); a slide under its minimum is 
 and `SHORT of the viewer minimum` where the time shown is under it (a non-last part of a beat, whose length the
 script fixes, is the one place that can happen).
 
+## The new cut: take-5 (2026-11-14, bw-dnkp)
+
+The re-recorded film, with the Gates beat (section 5's second beat, beat 12), the pointer on every visible action, the
+follow camera and viewer-based pacing. Recorded with `npm run demo:explainer -- --record`; all three screen takes
+(terminals, sections 2-3, sections 4-5-7) passed.
+
+- **Folder:** `docs/demos/explainer/take-5/`: `film.mp4`, `film-pacing.json`, `film-plan.json` and the three takes.
+  Takes are gitignored (`.gitignore`: `docs/demos/explainer/take-*/`), so the film stays on the machine that recorded it.
+- **Length:** 373.2 s (6:13) against the 6:30 target (390 s): 16.8 s under.
+- **Follow camera** checked on the film itself at 186.1 s, 306.5 s and 360.1 s (2.00x each).
+
+Per-beat pacing (seconds; `film-pacing.json`; `-` is a beat of slides). No beat is short of the viewer's minimum:
+
+| Beat | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| App | - | 23.2 | - | - | - | - | - | 10.1 | 12.7 | 16.4 | 59.2 | 17.9 | 9.6 | 32.2 | 20.6 | 31.9 | - | 19.1 |
+| Narration | 17.9 | 26.6 | 20.3 | 14.0 | 21.3 | 22.9 | 12.6 | 11.3 | 11.9 | 18.3 | 14.2 | 17.1 | 10.8 | 9.9 | 15.2 | 16.5 | 13.2 | 18.3 |
+| Viewer min | 4.5 | 7.6 | 8.4 | 1.5 | 7.0 | 9.0 | 1.5 | 1.5 | 1.5 | 8.9 | 12.3 | 6.7 | 1.5 | 5.3 | 3.3 | 2.5 | 5.5 | 4.5 |
+| Shown | 18.7 | 38.4 | 21.1 | 14.8 | 25.3 | 23.7 | 13.4 | 12.1 | 12.7 | 19.1 | 61.2 | 17.9 | 11.6 | 10.7 | 16.0 | 17.3 | 14.0 | 19.1 |
+
+Beat 11 (the app's 59.2 s, shown at 61.2 s) is the one beat the app, not the narration, sets: the take's own wait.
+
+Fixed on the way (bw-dnkp): the follow-camera check mapped a target in a sped-up wait to the wrong film time
+(`targetInFilm` ignored `speed`); the 4-5-7 take's question could go up before both Slings were read when recording
+(`MIN_ASK_AFTER` in `sections457.js`); `SCRIPTED_CLICKS` was 15 where the take logs 16.
+
 ## For the listen (criterion 5)
 
 Play each Kokoro clip in `narration/` against the same beat of the read in `voiceover/` (rebuild

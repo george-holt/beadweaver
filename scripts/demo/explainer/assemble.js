@@ -619,7 +619,9 @@ async function assemble(takeDir, { log = console.log } = {}) {
 /** Where a pointer target falls in the film: the follow-camera segment showing its take at that time, else null. */
 function targetInFilm(plan, take, t) {
   const seg = plan.segments.find((s) => s.take === take && s.camera && !s.over && t >= s.from && t < s.to);
-  return seg ? { seg, film: seg.start + (t - seg.from), local: t - seg.from } : null;
+  // A wait played faster (seg.speed) compresses the film's time after the camera is drawn over the footage's time:
+  // `local` is footage time (the camera's), `film` is where that frame lands.
+  return seg ? { seg, film: seg.start + (t - seg.from) / (seg.speed > 1 ? seg.speed : 1), local: t - seg.from } : null;
 }
 
 /** ffmpeg filter for a source frame as the film shows it with the camera on `state` (null: the whole screen). */

@@ -40,11 +40,12 @@ const ASK_BEAD = `${EPIC_ID}.1`;
 const BLOCKED_BEAD = `${EPIC_ID}.2`;
 /**
  * The pointer entries explainerSections457.demo.ts logs (bw-ccnp: every visible action has a target): Sling Next twice,
- * Show Gates for the trust beat and Open Dispatch for the close (each typed into the palette, then its row picked: 8),
+ * Show Gates for the trust beat and Open Dispatch for the close (each typed into the palette, then its row picked: 8;
+ * Sling Next is picked twice, so 4 of them are its),
  * Dispatch reopened after the Gates page, Talk on the asking bead's row, the answer typed into its terminal, the panel
  * closed, the README bead's row for its verify log, its panel opened, its row for Merge..., and Merge.
  */
-const SCRIPTED_CLICKS = 15;
+const SCRIPTED_CLICKS = 16;
 /**
  * The phrases each beat acts on (bw-zdzd.9), in the order it acts, as sections23.js CUES: the take waits for each
  * before its step. Draft 1.3's words. Steps that wait on a session (its question, its verify, the merge queue) cannot
@@ -95,6 +96,8 @@ function beatCues() {
 const DRY_RUN_ZOOM = { 'window.zoomLevel': -2 };
 /** How many seconds before the ask beat the farewell bead's session raises its question, so it is up on its words. */
 const ASK_EARLY = 4;
+/** The earliest a recorded take's question goes up, in seconds: after both Starts and the Working pane read under capture. */
+const MIN_ASK_AFTER = 60;
 /** Long enough that the asking bead is still Working when the take ends; its hidden terminal closes with the window. */
 const STAYS_WORKING = 3600;
 
@@ -120,8 +123,11 @@ function sessionEnv({ record, holds }) {
   const beforeAsk = holds.sling + holds.trust + holds.aware;
   // A dry run's 20s was shorter than the second bead's Start on 2026-11-12 (bw-bjgd): the ask moved the first bead to
   // Needs You before the scenario saw both Working. The merged bead still lingers past the ask, as a take's does.
-  const askAfter = record ? beforeAsk - ASK_EARLY : 45;
-  const mergeLingers = record ? beforeAsk : 60;
+  // A recorded take's two Starts and pane reads under capture took longer than the holds' 36s (2026-11-14, bw-dnkp):
+  // the ask came first again. So the question never goes up before MIN_ASK_AFTER; a late question only lengthens the
+  // wait, which the film's pacing plays faster.
+  const askAfter = record ? Math.max(beforeAsk - ASK_EARLY, MIN_ASK_AFTER) : 45;
+  const mergeLingers = record ? askAfter + ASK_EARLY : 60;
   return {
     BW_FAKE_TERMINAL_ASK: ASK_BEAD,
     BW_FAKE_TERMINAL_ASK_INPUT: JSON.stringify(s3.question(ASK_BEAD)),

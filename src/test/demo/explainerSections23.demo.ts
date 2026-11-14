@@ -102,7 +102,10 @@ suite('Explainer film, sections 2 and 3: a real bead, then the plan, each step o
     };
     const bar = (): Promise<string | null> => inDispatchPanel<string | null>(`(() => { const r = ${epicRow}; const b = r && r.querySelector('.state-bar'); return b && b.getAttribute('aria-label'); })()`);
     const openBeadPanel = async (id: string): Promise<void> => {
-      await clicks.landed({ webview: beadForm(id), element: `document.getElementById('bead-form')` }, `Open ${id}`, () => vscode.commands.executeCommand('beadweaver.openBead', id), 60_000);
+      await clicks.landed({ webview: beadForm(id), element: `document.getElementById('bead-form')` }, `Open ${id}`, () => vscode.commands.executeCommand('beadweaver.openBead', id), 60_000).catch((err: Error) => {
+        const tabs = vscode.window.tabGroups.all.flatMap((g) => g.tabs.map((t) => `${t.label}${t.isActive ? '*' : ''}`));
+        throw new Error(`${err.message}; tabs: ${tabs.join(' | ')}`);
+      });
       await until(`${id}'s bead panel`, async () => (await inWebview<boolean>(beadForm(id), 'true')) === true, 60_000);
     };
     const filmBeads = (): string[] => beadIds().filter((id) => id === EPIC || id.startsWith(`${EPIC}.`));

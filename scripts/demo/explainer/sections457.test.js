@@ -36,8 +36,9 @@ test('the asking bead raises its question after the Slings and stays Working to 
   assert.ok(lingers(dry)[s.ASK_BEAD] >= 3600, 'the asking bead is still Working at the close');
   assert.ok(lingers(dry)[s.MERGE_BEAD] > Number(dry.BW_FAKE_TERMINAL_ASK_AFTER), 'the merged bead is still Working when the question goes up');
   const rec = s.sessionEnv({ record: true, holds });
-  assert.strictEqual(Number(rec.BW_FAKE_TERMINAL_ASK_AFTER), holds.sling + holds.trust + holds.aware - 4, 'the question goes up 4s before the ask beat, so it is on screen on "A question arrives" (bw-zdzd.9)');
-  assert.strictEqual(lingers(rec)[s.MERGE_BEAD], holds.sling + holds.trust + holds.aware, 'it hands off as the question goes up, so its verify runs under the ask');
+  const askAfter = Math.max(holds.sling + holds.trust + holds.aware - 4, 60);
+  assert.strictEqual(Number(rec.BW_FAKE_TERMINAL_ASK_AFTER), askAfter, 'the question goes up 4s before the ask beat (bw-zdzd.9), but never before 60s: a recorded take is slower than the holds (bw-dnkp)');
+  assert.strictEqual(lingers(rec)[s.MERGE_BEAD], askAfter + 4, 'it hands off as the question goes up, so its verify runs under the ask');
   assert.strictEqual(s.answerKey(), '1', 'Just goodbye is the first option');
   assert.strictEqual(dry.BW_FAKE_STAYS, s.MERGE_BEAD, 'the merged bead idles at its prompt after its handoff, so Merge can close its terminal');
 });
@@ -48,9 +49,9 @@ test('clicks.json is checked against clicks.js and against the number of scripte
     const click = (t) => ({ t, rect: { x: 10, y: 20, width: 30, height: 40 }, label: `c${t}` });
     const write = (clicks) => fs.writeFileSync(path.join(dir, 'clicks.json'), JSON.stringify({ version: 1, width: 3840, height: 2088, clicks }));
     write(Array.from({ length: s.SCRIPTED_CLICKS }, (_, i) => click(i)));
-    assert.strictEqual(s.checkClicks(dir).clicks.length, 15);
+    assert.strictEqual(s.checkClicks(dir).clicks.length, 16);
     write([click(0)]);
-    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 15/);
+    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 16/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

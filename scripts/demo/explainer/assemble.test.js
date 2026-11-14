@@ -397,3 +397,11 @@ test('assembling a recorded take: at three logged target times the film is cropp
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a pointer target in a wait played faster lands at the compressed film time, with the camera at footage time (bw-dnkp)', () => {
+  const seg = { take: 't', camera: {}, from: 10, to: 40, start: 100, speed: 3 };
+  const hit = a.targetInFilm({ segments: [seg] }, 't', 25);
+  assert.strictEqual(hit.film, 105, '15s of footage in is 5s of film');
+  assert.strictEqual(hit.local, 15, 'the camera is drawn over the footage, so its time is the footage');
+  assert.strictEqual(a.targetInFilm({ segments: [{ ...seg, speed: undefined }] }, 't', 25).film, 115, 'as filmed, the times are the same');
+});
