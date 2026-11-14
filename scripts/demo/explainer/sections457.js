@@ -3,8 +3,9 @@
  * restructured by bw-zdzd.9), one take in the explainer workspace (seed.js seedExplainer: Dale's epic and three
  * children, .1 and .3 Ready, .2 waiting on .1, and seeded cost data on .3 for its Bill):
  *
- *   Boundaries  Sling twice from the palette: no terminal opens, two beads Working; then the trust beat on the
- *               Dispatch panel.
+ *   Boundaries  Sling twice from the palette: no terminal opens, two beads Working; then the trust beat on the Gates
+ *               page (bw-qkbm): the Ready to merge stage with its Approval, the Merge gate's effective policy with its
+ *               Locked chip and "Edit this gate..." (the team policy is committed to main by landTeamPolicy).
  *   Awareness   Working, blocked and waiting lit as they are named; the farewell bead under Active Beads > Waiting on
  *               you as a Question; Talk brings its session forward and the answer is typed there; it carries on.
  *               (Since bw-eptd.7 a Lite session asks in its own terminal: the script's Ask form and Answer group are
@@ -23,6 +24,7 @@
  */
 const fs = require('node:fs');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 
 const { seedExplainer, EPIC_ID, MERGE_BEAD, SESSION_CAP } = require('./seed.js');
 const { DALE_STORE } = require('../dale/seed.js');
@@ -37,10 +39,10 @@ const { tempWorkspace } = require('../../temp-workspace.js');
 const ASK_BEAD = `${EPIC_ID}.1`;
 const BLOCKED_BEAD = `${EPIC_ID}.2`;
 /**
- * The clicks explainerSections457.demo.ts makes: Sling Next twice, Talk on the asking bead's row, the answer typed into
+ * The clicks explainerSections457.demo.ts makes: Sling Next twice, Show Gates for the trust beat, Talk on the asking bead's row, the answer typed into
  * its terminal, the README bead's row for its verify log, its row for Merge..., Merge, and Open Dispatch for the close.
  */
-const SCRIPTED_CLICKS = 8;
+const SCRIPTED_CLICKS = 9;
 /**
  * The phrases each beat acts on (bw-zdzd.9), in the order it acts, as sections23.js CUES: the take waits for each
  * before its step. Draft 1.3's words. Steps that wait on a session (its question, its verify, the merge queue) cannot
@@ -51,6 +53,12 @@ const CUES = {
     start: 'Now we run them', // Sling twice
     piece: 'its own branch', // the two beads under Active Beads > Working
     waits: 'the third waits', // the bar's Blocked segment
+  },
+  trust: {
+    start: 'The other boundary', // the Gates page opens
+    build: 'can build', // the Ready to merge stage with its Approval entry
+    rules: 'set up your rules', // the Merge gate's effective policy and "Edit this gate..."
+    locked: 'rules live where', // the Locked chip: the team floor
   },
   aware: {
     working: 'Working,', // Active Beads > Working
@@ -138,11 +146,36 @@ function checkClicks(out, expected = SCRIPTED_CLICKS) {
 }
 
 /**
- * The explainer workspace as section 3 leaves it, plus a BEADWEAVER_HOME of its own whose project file carries the gate
- * check and the two-session cap (as dale/sections.js seedSection3: the extension reads gate commands from there).
+ * The team's gate policy for the trust beat (bw-qkbm): the Merge gate needs a person (what the take does anyway) and the
+ * team has locked it there, so the Gates page shows an effective-policy block with a Locked chip. Launch is untouched:
+ * the take Slings.
+ */
+const TEAM_POLICY = {
+  gates: { merge: { lock: { minimum: 'human-before' }, entries: [{ type: 'human', mode: 'human-before' }] } },
+};
+
+/**
+ * Commits {@link TEAM_POLICY} to the workspace's main as `.beadweaver/settings.json` and points the integration ref at
+ * it (the team layer is read from the landed tree, as scripts/demo/run-gates-demo.js landTeamSettings does), before any
+ * bead has a branch, so every bead branch starts from it.
+ */
+function landTeamPolicy(demo) {
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=bw-demo', '-c', 'user.email=bw-demo@localhost', ...args], { cwd: demo, encoding: 'utf8' });
+  fs.mkdirSync(path.join(demo, '.beadweaver'), { recursive: true });
+  fs.writeFileSync(path.join(demo, '.beadweaver', 'settings.json'), `${JSON.stringify(TEAM_POLICY, null, 2)}\n`);
+  git('add', '.beadweaver/settings.json');
+  git('commit', '-q', '-m', 'Team gate policy for the explainer film');
+  git('update-ref', 'refs/beadweaver/main', git('rev-parse', 'main').trim());
+}
+
+/**
+ * The explainer workspace as section 3 leaves it, plus the team's gate policy on main and a BEADWEAVER_HOME of its own
+ * whose project file carries the gate check and the two-session cap (as dale/sections.js seedSection3: the extension
+ * reads gate commands from there).
  */
 function seedSections457(demo) {
   const seeded = seedExplainer(demo);
+  landTeamPolicy(demo);
   const home = tempWorkspace('bw-explainer-home-', { keep: 'sections 4,5,7 BEADWEAVER_HOME' });
   fs.mkdirSync(path.join(home, 'projects'), { recursive: true });
   fs.writeFileSync(path.join(home, 'projects', `${path.basename(demo)}.json`), JSON.stringify({ gateCommands: [s3.checkCommand()], sessionCap: SESSION_CAP }, null, 2));
@@ -194,4 +227,4 @@ async function runSections457(argv) {
   console.log(`sections 4,5,7: ${clicks.clicks.length} clicks in ${path.join(out, 'clicks.json')}; wrote ${out}`);
 }
 
-module.exports = { runSections457, beatHolds, beatCues, CUES, sessionEnv, answerKey, checkClicks, seedSections457, SCRIPTED_CLICKS, ASK_BEAD, BLOCKED_BEAD, MERGE_BEAD };
+module.exports = { runSections457, beatHolds, beatCues, CUES, sessionEnv, answerKey, checkClicks, seedSections457, landTeamPolicy, TEAM_POLICY, SCRIPTED_CLICKS, ASK_BEAD, BLOCKED_BEAD, MERGE_BEAD };

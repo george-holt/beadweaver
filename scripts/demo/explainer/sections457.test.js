@@ -48,10 +48,10 @@ test('clicks.json is checked against clicks.js and against the number of scripte
     const click = (t) => ({ t, rect: { x: 10, y: 20, width: 30, height: 40 }, label: `c${t}` });
     const write = (clicks) => fs.writeFileSync(path.join(dir, 'clicks.json'), JSON.stringify({ version: 1, width: 3840, height: 2088, clicks }));
     write(Array.from({ length: s.SCRIPTED_CLICKS }, (_, i) => click(i)));
-    // Seven up to Merge, then Open Dispatch for the close.
-    assert.strictEqual(s.checkClicks(dir).clicks.length, 8);
+    // Eight up to Merge (Show Gates among them), then Open Dispatch for the close.
+    assert.strictEqual(s.checkClicks(dir).clicks.length, 9);
     write([click(0)]);
-    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 8/);
+    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 9/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -65,5 +65,23 @@ test('every phrase the take acts on is spoken in its beat, in the order the take
     const at = Object.values(phrases).map((p) => cueAt(cues[mark], p));
     for (let i = 1; i < at.length; i++) assert.ok(at[i] > at[i - 1], `${mark}: "${Object.values(phrases)[i]}" comes after "${Object.values(phrases)[i - 1]}"`);
   }
-  assert.deepStrictEqual(Object.keys(s.CUES), ['sling', 'aware', 'ask', 'verify', 'decide']);
+  assert.deepStrictEqual(Object.keys(s.CUES), ['sling', 'trust', 'aware', 'ask', 'verify', 'decide']);
+});
+
+test('the trust beat films the Gates page: a team policy with a lock is committed to main for its Locked chip (bw-qkbm)', () => {
+  const { execFileSync } = require('node:child_process');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-explainer457-policy-'));
+  try {
+    const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@localhost', ...a], { cwd: dir, encoding: 'utf8' }).trim();
+    git('init', '-q', '-b', 'main');
+    git('commit', '-q', '--allow-empty', '-m', 'init');
+    s.landTeamPolicy(dir);
+    const landed = JSON.parse(git('show', 'refs/beadweaver/main:.beadweaver/settings.json'));
+    assert.deepStrictEqual(landed, s.TEAM_POLICY);
+    assert.ok(landed.gates.merge.lock, 'the Merge gate is locked by the team');
+    assert.strictEqual(git('rev-parse', 'refs/beadweaver/main'), git('rev-parse', 'main'), 'the integration ref is main, so bead branches descend from it');
+    assert.strictEqual(git('status', '--porcelain'), '', 'the policy is committed, not left in the tree');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

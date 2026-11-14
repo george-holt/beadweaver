@@ -179,11 +179,23 @@ move to Working on the bar and under Active Beads › Working; the third stays B
 > own branch (beat 0.3) and its own copy of the code.(beat 0.4) Two pieces go to work; 
 > (beat 0.3) the third waits on the first because we defined dependencies while planning.
 
-**Screen (4:48–5:09):** *decision needed:* the refused `git push` in a session's terminal
-(`scripts/dispatch/merge-gate.js:198`), which was dropped on 2026-10-28 (bw-zdzd.7) when this
-narration sat after the merge; this narration now says "refused" with nothing refusing on
-screen, so the take earns its place again. Fallback: hold the Dispatch panel. **built** (merge
-gate; rules loaded from the pinned install, bw-jhhv)
+**Screen (4:48–5:09):** the Gates page (`Beadweaver: Show Gates`, `beadweaver.showGates`;
+`docs/design/gates.md:127-185`), decided in bw-qkbm in place of the refused `git push` in a
+session's terminal (`scripts/dispatch/merge-gate.js:198`, dropped on 2026-10-28, bw-zdzd.7).
+On "The other boundary is trust" the page opens; on "can build" the **Ready to merge** stage
+lights, with its **Approval** entry (the Merge verb: an agent builds, a person approves the
+merge); on "set up your rules" the Merge gate's **Effective policy** block lights at its
+**Edit this gate...** button; on "the rules live where" the **Locked** chip lights, the team
+floor no layer can go below. The team policy comes from the repo's committed
+`.beadweaver/settings.json` (`landTeamPolicy` in `scripts/demo/explainer/sections457.js`), so
+the edit path is a bead through the merge queue, not an agent's file edit. The take
+(`explainerSections457.demo.ts`) acts on those words (cues.js) and asserts each is on the page
+before it lights it. Then back to the Dispatch panel for section 6. *Notes: the optional
+"Never varied" beat (judgment history, bw-uvke.14) is **out**: the chip needs 3 or more recorded
+judgments on the Review criteria row, a take's one fresh workspace has none, and the narration
+does not mention it; seeding judgments would show a history the product did not build up, so it
+would be a different claim. If a later cut wants it, it will need judgment history that accrues
+by itself across real merges before it can be filmed.* **built**
 
 **Narration:**
 

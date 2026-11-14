@@ -9,7 +9,10 @@
  *
  *   Boundaries  Sling Next Eligible Bead twice from the palette on "Now we run them": no terminal opens, two beads
  *               Working; the two under Active Beads > Working lit on "its own branch", the bar's Blocked segment on
- *               "the third waits". Then the trust beat held on the Dispatch panel.
+ *               "the third waits". Then the trust beat on the Gates page (bw-qkbm): Show Gates on "The other boundary",
+ *               the Ready to merge stage lit on "can build", the Merge gate's "Edit this gate..." on "set up your
+ *               rules", its Locked chip (the team policy sections457.js landTeamPolicy commits) on "rules live where";
+ *               the take asserts each is on the page.
  *   Awareness   Active Beads > Working lit on "Working,", the bar's Blocked segment on "blocked,", Needs You on
  *               "waiting for you". Then the farewell bead under Needs You as a Question: its stand-in asks in its
  *               own terminal (fake-claude.js BW_FAKE_TERMINAL_ASK, scripts/demo/terminal-ask.js); Talk on "they come to
@@ -261,10 +264,42 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     await inPage<boolean>(CLEAR_HIGHLIGHTS);
     await inDispatchPanel<boolean>(CLEAR_HIGHLIGHTS);
 
-    // --- Boundaries' second beat, the trust that rules live where agents cannot edit them: the Dispatch panel held.
+    // --- Boundaries' second beat, trust (bw-qkbm): the Gates page. An agent can build but cannot merge (the Ready to
+    // merge stage, its Approval); the human sets the rules (the Merge gate's effective policy, "Edit this gate...");
+    // they live where agents cannot edit them (the team's Locked chip, the floor no layer can go below).
     clicks.mark('trust');
     b = beat('trust');
+    const gatesPage = `document_.querySelector('select') && document_.querySelector('[data-stage="ready"]')`;
+    await b.cue('start');
+    await palette('Beadweaver: Show Gates');
+    await until('the Gates page', async () => (await inWebview<boolean>(gatesPage, 'true')) === true, 60_000);
+    const lightGates = (element: string): Promise<boolean> => inWebview<boolean>(gatesPage, `(() => { const e = ${element}; return e ? ${HIGHLIGHT}(e) : false; })()`);
+    const stage = `document.querySelector('[data-stage="ready"]')`;
+    const policy = `document.querySelector('[data-policy="merge"]')`;
+    // What the page shows, asserted before it is lit.
+    const stageText = await inWebview<string>(gatesPage, `${stage}.innerText`);
+    assert.match(stageText, /Ready to merge/, `the Ready to merge stage:\n${stageText}`);
+    const readyGate = await inWebview<string>(gatesPage, `[...document.querySelectorAll('section.gate')].map((g) => g.innerText).find((t) => /Merge approval/.test(t)) ?? ''`);
+    assert.match(readyGate, /Approval/, `the Ready to merge gate names who checks (Approval):\n${readyGate}`);
+    const policyText = await inWebview<string>(gatesPage, `${policy}?.innerText ?? ''`);
+    assert.match(policyText, /Effective policy/, `the Merge gate's effective policy:\n${policyText}`);
+    assert.match(policyText, /Locked/, `the team's Locked chip:\n${policyText}`);
+    assert.match(policyText, /Edit this gate/, `Edit this gate… on the Merge gate:\n${policyText}`);
+    assert.strictEqual(await inWebview<boolean>(gatesPage, `!!${policy}.querySelector('.chip.lock')`), true, 'the Locked chip is drawn');
+    evidence.gatesStage = stageText;
+    evidence.gatesPolicy = policyText;
+    await b.cue('build');
+    assert.ok(await lightGates(stage), 'the Ready to merge stage to light');
+    await b.cue('rules');
+    assert.ok(await lightGates(`${policy}.querySelector('[data-edit-gate]')`), 'Edit this gate… to light');
+    await b.cue('locked');
+    assert.ok(await lightGates(`${policy}.querySelector('.chip.lock')`), 'the Locked chip to light');
     await b.held(HOLDS.trust);
+    await inWebview<boolean>(gatesPage, CLEAR_HIGHLIGHTS);
+    // Back to the Dispatch panel for Awareness: its webview is the one the next beat reads.
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    await vscode.commands.executeCommand('beadweaver.openDispatch');
+    await until('the Dispatch panel after the Gates page', async () => (await inWebview<boolean>(DISPATCH, `!!(${epicRow})`)) === true, 60_000);
 
     // --- Awareness: one place that says what every piece is doing -- Working, blocked, waiting for you -- each lit as
     // it is named.
