@@ -829,26 +829,36 @@ suite('ticker: the activity line rolls only for changed text, throttled to one p
   });
 });
 
-suite('dispatch.css: the motion layer', () => {
+suite('dispatch.css: the working-card edge accent (bw-dpat)', () => {
   const css = fs.readFileSync(path.resolve(__dirname, '../../../../webview/dispatch/dispatch.css'), 'utf8');
+  const tsx = fs.readFileSync(path.resolve(__dirname, '../../../../webview/dispatch/graph.tsx'), 'utf8');
   const block = (re: RegExp) => css.match(re)?.[0] ?? '';
 
-  test('the layer is a flat blue tint on a 5s ease-in-out infinite breath, under the text', () => {
-    const layer = block(/\.motion\s*\{[^}]*\}/);
-    for (const decl of ['position: absolute', 'inset: 0', 'border-radius: inherit', 'pointer-events: none', 'z-index: 0', 'color-mix(in srgb, var(--blue) 10%, transparent)', '5s ease-in-out infinite']) {
-      assert.ok(layer.includes(decl), `.motion has ${decl}`);
-    }
-    assert.match(css, /@keyframes breathe\s*\{[\s\S]*?opacity: 0\.2[\s\S]*?50%[\s\S]*?opacity: 1/);
-    assert.match(css, /\.card > \.line1,[^{]*\{[^}]*z-index: 1/);
+  test('no breathe keyframe, .motion rule or BREATHE_DELAY exists any more', () => {
+    assert.ok(!/@keyframes\s+breathe/.test(css), 'a breathe keyframe returned');
+    assert.ok(!/\.motion\b/.test(css), '.motion returned');
+    assert.ok(!/animation:\s*breathe/.test(css), 'something animates with breathe');
+    assert.ok(!tsx.includes('BREATHE_DELAY'), 'BREATHE_DELAY returned');
   });
 
-  test('under prefers-reduced-motion the layer is static at 6% and the spin stops', () => {
+  test('the accent is a static running-colour strip on the left edge, out of layout, and not animated', () => {
+    const rule = block(/\.card > \.edge-accent\s*\{[^}]*\}/);
+    assert.ok(rule, '.card > .edge-accent rule exists');
+    for (const decl of ['position: absolute', 'left: 0', 'width: 3px', 'background: var(--k-running)', 'pointer-events: none']) {
+      assert.ok(rule.includes(decl), `.edge-accent has ${decl}`);
+    }
+    assert.ok(!/animation|transition/.test(rule), 'the accent is not animated');
+    assert.ok(!/border/.test(rule.replace(/border-radius/g, '')), 'no layout-affecting border');
+  });
+
+  test('the accent is identical under prefers-reduced-motion: the reduce block does not touch it, and the spin stops', () => {
     const reduced = [...css.matchAll(/@media \(prefers-reduced-motion: reduce\)\s*\{[\s\S]*?\n\}/g)].map((m) => m[0]).join('\n');
-    assert.ok(reduced.includes('.motion'), 'reduce block styles .motion');
-    assert.ok(reduced.includes('animation: none'), 'animation stops');
-    assert.ok(reduced.includes('color-mix(in srgb, var(--blue) 6%, transparent)'), '6% static tint');
-    assert.ok(reduced.includes('opacity: 1'), 'full opacity, so the tint is exactly 6%');
+    assert.ok(!reduced.includes('edge-accent'), 'reduce block leaves the accent alone');
     assert.ok(reduced.includes('.spin'), 'spin class is neutralised');
+  });
+
+  test('the card renders the accent only for a breathing card', () => {
+    assert.match(tsx, /c\.breathing && !pending && <span class="edge-accent" aria-hidden="true" \/>/);
   });
 
   test('the old working-pulse keyframe is gone', () => {

@@ -269,8 +269,8 @@ suite('Dispatch graph v4 from the user point of view (bw-vczt.9)', function () {
     const card = await findCard(BREATHING_CARD);
     const cls = await card.getAttribute('class');
     assert.ok(cls?.includes('state-in-session'), `${BREATHING_CARD} is in-session (the runner staged it busy): class="${cls}"`);
-    const motion = await card.findElements(By.css('.motion'));
-    assert.strictEqual(motion.length, 1, `${BREATHING_CARD} carries the .motion breathing layer`);
+    const motion = await card.findElements(By.css('.edge-accent'));
+    assert.strictEqual(motion.length, 1, `${BREATHING_CARD} carries the .edge-accent working strip`);
     // Spotlight (not select): selecting or focusing a fixture bead with a faked session round-trips through
     // the extension host, which reads session fields a real sling populates that this demo's faked session
     // file does not -- spotlighting the System working chip highlights it without touching either.
@@ -287,8 +287,8 @@ suite('Dispatch graph v4 from the user point of view (bw-vczt.9)', function () {
     await setReducedMotion(true);
     await sleep(SETTLE);
     const card = await findCard(BREATHING_CARD);
-    const anim = await driver().executeScript<string>('return getComputedStyle(arguments[0].querySelector(".motion")).animationName;', card);
-    assert.strictEqual(anim, 'none', 'prefers-reduced-motion stops the breathe keyframe');
+    const anim = await driver().executeScript<string>('return getComputedStyle(arguments[0].querySelector(".edge-accent")).animationName;', card);
+    assert.strictEqual(anim, 'none', 'the edge accent never animates, with or without reduced motion');
     const s = await shot('07-reduced-motion-fallback');
     await setReducedMotion(false);
     return [s];
@@ -324,7 +324,7 @@ suite('Dispatch graph v4 from the user point of view (bw-vczt.9)', function () {
         // view on every model refresh (the claude-session poll included) and fights this beat's own pan.
         key: 'breathe',
         title: 'Watch a working card breathe',
-        body: `\`${BREATHING_CARD}\` has a live, busy session, so it carries the \`.motion\` layer: a flat blue tint that breathes opacity 0.2 → 1 → 0.2 every 5 seconds, every card in the same phase. A still screenshot cannot show motion -- see **recording.mp4** for that.`,
+        body: `\`${BREATHING_CARD}\` has a live, busy session, so it carries the \`.edge-accent\` strip: a static 3px bar in the running colour on the card's left edge (bw-dpat replaced the old breathing tint).`,
         run: beatBreathe,
       },
       {

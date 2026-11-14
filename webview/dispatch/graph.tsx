@@ -63,10 +63,6 @@ export interface Reveal {
 
 const ZOOM_STEP = 0.0015;
 
-/** rev-4 §4: every breathing card shares one phase, so the delay is -(epoch % period), taken once when the page loads. */
-const BREATHE_PERIOD_MS = 5000;
-const BREATHE_DELAY = `${-(Date.now() % BREATHE_PERIOD_MS)}ms`;
-
 /** State, id, title, in that order (the ARIA label and the tooltip). */
 function cardTitle(c: LaneCard): string {
   return `${c.word}, ${c.id}, ${c.title}`;
@@ -233,7 +229,7 @@ export function Card({
       // Space is handled on keydown (Peek); keep the button from also clicking on keyup.
       onKeyUp={(e) => e.key === ' ' && e.preventDefault()}
     >
-      {c.breathing && !pending && <span class="motion" style={{ animationDelay: BREATHE_DELAY }} aria-hidden="true" />}
+      {c.breathing && !pending && <span class="edge-accent" aria-hidden="true" />}
       <span class="line1">
         <KindIcon kind={pending ? 'running' : failure ? 'failed' : c.kind} />
         <span class="cid">{shortId(c.id)}</span>

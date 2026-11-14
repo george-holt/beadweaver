@@ -150,17 +150,14 @@ suite('Webview DOM checks in a real VS Code window (bw-jztx.12)', function () {
     const needles = await inFrame<number>(`return document.querySelectorAll('[class*="needle" i]').length;`);
     check(V, 'no needle element is drawn (bw-uvdz)', () => assert.strictEqual(needles, 0));
 
-    // A breathing card carries the motion layer: a non-interactive overlay with the 5s breathe animation (bw-appv).
-    const motion = await inFrame<Read | null>(READ, '.card > .motion');
-    if (motion) {
-      check(V, 'the motion layer overlays its card and ignores the pointer', () => {
-        assert.strictEqual(motion.position, 'absolute');
-        assert.strictEqual(motion.pointerEvents, 'none');
+    // A working card carries the static left-edge accent: a non-interactive overlay that never animates (bw-dpat).
+    const accent = await inFrame<Read | null>(READ, '.card > .edge-accent');
+    if (accent) {
+      check(V, 'the edge accent overlays its card and ignores the pointer', () => {
+        assert.strictEqual(accent.position, 'absolute');
+        assert.strictEqual(accent.pointerEvents, 'none');
       });
-      check(V, 'the motion layer runs the 5s breathe animation', () => {
-        assert.strictEqual(motion.animationName, 'breathe');
-        assert.strictEqual(motion.animationDuration, '5s');
-      });
+      check(V, 'the edge accent is not animated', () => assert.strictEqual(accent.animationName, 'none'));
     }
 
     // Critical-path toggle (bw-ypkh.5 AC3): looks enabled at rest, in the themed secondary-button colours.

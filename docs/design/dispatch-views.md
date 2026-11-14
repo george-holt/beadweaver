@@ -1384,12 +1384,15 @@ word already say what state a bead is in. Instead:
   already uses it to toggle the secondary side bar, so a default binding would take it from every user. A user who wants a
   chord binds one themselves; `dispatchWebview.test.ts` fails if the button ever advertises a shortcut package.json
   does not bind.
-- **Breathe (rev-4 §4, bw-vczt.8).** A card whose agent is spending tokens carries a `.motion` layer (inset 0, flat blue 10%
-  tint, opacity 0.2 → 1 → 0.2, 5s ease-in-out) under its text; every card shares one phase (`animation-delay` =
-  −(epoch % 5s), taken once at page load). `breathes()` decides: running+working (not stalled), retrying+working, verifying,
-  merging; never queued, quiet, stalled, waiting or act-now. The sync and refresh icons also spin, only then (`cardSpins`).
-  Under `prefers-reduced-motion` the layer is a static 6% tint, nothing spins, and the word remains. The slot cell no longer
-  pulses. `retrying+working`: the model sets `working` for `in-session` and `retrying` alike, from the same
+- **Working-card edge accent (bw-dpat; replaced rev-4 §4 Breathe, bw-vczt.8).** A card whose agent is spending tokens carries
+  a static `.edge-accent` strip: 3px wide, the full card height, `var(--k-running)`, absolutely positioned (no border, so the
+  text and the card size never shift) and clipped by the card's radius. It never animates and is identical with and without
+  `prefers-reduced-motion`. `breathes()` still decides (the predicate and the `breathing` model field keep their names):
+  running+working (not stalled), retrying+working, verifying, merging; never queued, quiet, stalled, waiting or act-now. The
+  sync and refresh icons still spin, only then (`cardSpins`; nothing spins under reduced motion). **Why the breathing was
+  removed:** after living with it the human found a whole-card luminance oscillation (10% blue, opacity 0.2 → 1, 5s) pulled
+  peripheral attention, and working cards already carry the progress sweep, the spinning icon, the ticker roll and the bold
+  "now" stamp. A still edge says "agent active" without adding motion. The slot cell no longer pulses. `retrying+working`: the model sets `working` for `in-session` and `retrying` alike, from the same
   `workingSessions` attribution (`dispatch.ts`), so a retrying bead whose relaunched session is busy breathes too.
   Planning (rev-4's fifth state) does not exist in the model yet.
 
@@ -1413,7 +1416,7 @@ word already say what state a bead is in. Instead:
   header from jittering as its text grows and shrinks. Formatting is a pure `ageStamp(now, lastOutputAt)`
   (`dispatchGraphModel.ts`); the webview re-renders on a 60s timer (bw-ypkh.1) while any card has activity,
   never baking wall-clock time into the model itself. Text swaps in place, no animation -- the same
-  reduced-motion baseline Breathe uses, just without a flag to check.
+  reduced-motion baseline the edge accent uses, just without a flag to check.
 - **Activity line and age stamp on a manual `/bead` card (bw-jztr).** A live manual claim's "In chat" card
   shows the same activity lines and age stamp, busy or idle (it has no Working/Stalled word to carry
   freshness otherwise); its `comment-discussion` icon stays, so it still reads as a chat, not a dispatched
