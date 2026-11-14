@@ -301,3 +301,70 @@ test('the first beads running: the Sling footage pushes in on the Dispatch graph
   assert.deepStrictEqual(a.canvasOf(3840, 2088), { width: 3840, height: 2160, top: 36, left: 0 });
   assert.match(a.pushIn({ z: 2, cx: 960, cy: 540, at: 1, duration: 5 }), /max\(0,min\(iw-iw\/zoom,/, 'kept inside the frame');
 });
+
+// --- The follow camera (bw-edyw) ---------------------------------------------------------------------------------
+
+const cam = require('./camera');
+const { execFileSync } = require('node:child_process');
+const os = require('node:os');
+const { findTool } = require('../recorder');
+
+const CLICKED = [
+  { t: 3, rect: { x: 300, y: 200, width: 240, height: 70 } },
+  { t: 40, rect: { x: 2400, y: 1500, width: 300, height: 80 } },
+  { t: 41, rect: { x: 2800, y: 1600, width: 300, height: 80 } },
+];
+const CANVAS_4K = a.canvasOf(3840, 2100);
+const FOLLOWED = {
+  ...TAKES,
+  sections23: { ...TAKES.sections23, camera: cam.followPath({ clicks: CLICKED, canvas: CANVAS_4K }), targets: CLICKED },
+};
+
+test('a take that logged its pointer gets a follow camera on each of its segments, cut from its path', () => {
+  const p = plan(FOLLOWED);
+  const segs = p.segments.filter((s) => s.take === 'sections23');
+  assert.ok(segs.length > 0 && segs.every((s) => Array.isArray(s.camera) && s.camera.length >= 2));
+  assert.ok(!p.segments.some((s) => s.take === 'sections457' && s.camera), 'no pointer log, no camera');
+  assert.ok(segs.every((s) => s.camera[0].t <= 0), "in the segment's own time");
+});
+
+test('the pointer is composited with the take before the camera crops it, so it zooms with the interface', () => {
+  const p = plan(FOLLOWED);
+  const i = p.segments.findIndex((s) => s.take === 'sections23');
+  const args = ARGS(p, { ...SCREEN, sections23: { file: 's23.mp4', overlay: 'cursor.webm', width: 3840, height: 2100 } });
+  const chain = filterOf(args).split(';').find((c) => c.includes(`[raw${i}][cur${i}]overlay`));
+  assert.ok(chain, 'the follow-camera segment composites the cursor at the recorded size');
+  assert.ok(chain.indexOf('overlay=') < chain.indexOf('zoompan='), chain);
+  assert.ok(chain.indexOf('pad=3840:2160') < chain.indexOf('zoompan='), 'on the 16:9 canvas first');
+  assert.ok(!filterOf(args).includes(`[sections23_${i}]`), 'not cut from the fitted, cropless copy');
+});
+
+test('assembling a recorded take: at three logged target times the film is cropped tighter than the full screen', { skip: !findTool('ffmpeg') }, () => {
+  const ffmpeg = findTool('ffmpeg');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-follow-'));
+  try {
+    const rec = path.join(dir, 'rec.mp4');
+    execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=3840x2100:rate=30:duration=10', '-pix_fmt', 'yuv420p', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28', rec]);
+    const clicks = [
+      { t: 3, rect: { x: 300, y: 200, width: 240, height: 70 } },
+      { t: 5, rect: { x: 2400, y: 1500, width: 300, height: 80 } },
+      { t: 7, rect: { x: 1200, y: 900, width: 300, height: 80 } },
+    ];
+    const canvas = a.canvasOf(3840, 2100);
+    const camera = cam.followPath({ clicks, canvas });
+    const segment = { take: 't', from: 0, to: 9, start: 0, duration: 9, camera: cam.slicePath(camera, 0, 9) };
+    const film = path.join(dir, 'film.mp4');
+    const chain = `[0:v]fps=30,setsar=1,pad=${canvas.width}:${canvas.height}:${canvas.left}:${canvas.top}:color=black,trim=start=0:end=9,setpts=PTS-STARTPTS,${cam.cameraFilter(segment.camera, { canvas, duration: 9 })},format=yuv420p[v]`;
+    execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-i', rec, '-filter_complex', chain, '-map', '[v]', '-t', '9', '-c:v', 'libx264', '-preset', 'ultrafast', film]);
+    const verify = (file) => a.verifyFollowCamera({ ffmpeg, plan: { segments: [segment] }, takes: { t: { targets: clicks } }, inputs: { t: { file: rec, width: 3840, height: 2100 } }, film: file });
+    const checked = verify(film);
+    assert.strictEqual(checked.length, 3);
+    assert.ok(checked.every((c) => c.z > 1.3), JSON.stringify(checked));
+    // And the check fails on a film that is not cropped: the same take, whole.
+    const whole = path.join(dir, 'whole.mp4');
+    execFileSync(ffmpeg, ['-y', '-loglevel', 'error', '-i', rec, '-vf', 'scale=1920:1080', '-t', '9', '-c:v', 'libx264', '-preset', 'ultrafast', whole]);
+    assert.throws(() => verify(whole), /not cropped tighter/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

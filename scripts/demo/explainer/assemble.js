@@ -29,6 +29,7 @@ const { voicedBeats } = require('./align');
 const { speechParts } = require('../run-narrate');
 const { aboveCaptions, STRIP_HEIGHT, stripId } = require('./slides');
 const { toSrt, findTool, probeMedia, NO_FFMPEG_NOTICE } = require('../recorder');
+const { followPath, slicePath, cameraFilter, stateAt, closerTo } = require('./camera');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 const DEMO_DIR = path.join(ROOT, 'docs', 'demos', 'explainer');
@@ -349,6 +350,8 @@ function planFilm({ beats, takes, slides }) {
         Object.assign(seg, { take: p.take, from, to }, p.volume !== undefined ? { volume: p.volume } : {});
         // A push-in's start is given in the take's own time; the segment keeps it from its own start.
         if (p.pushIn) seg.pushIn = { z: p.pushIn.z, cx: p.pushIn.cx, cy: p.pushIn.cy, at: Math.max(0, p.pushIn.from - from) };
+        // Otherwise the follow camera, where the take logged its pointer (bw-edyw): the stretch of its path this segment shows.
+        else if (source.camera) seg.camera = slicePath(source.camera, from, to);
         footage = to - from;
       }
       // A slide shown `again` is outside the shown-once order, like a variant; one `carried` into the next section's beat
@@ -406,17 +409,18 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
     const input = inputs[take];
     if (!input) throw new Error(`no input for take ${take}`);
     const size = fit(input.width, input.height);
-    args.push('-i', input.file);
+    // A push-in or a follow-camera segment is cut from the take at full size (below), not from this fitted copy.
+    const segs = plan.segments.map((s, i) => [s, i]).filter(([s]) => s.take === take && !s.pushIn && !s.camera);
+    uses[take] = segs.map(([, i]) => `${take}_${i}`);
     inputAt[take] = n;
+    if (!segs.length) continue; // its input is added where the segments need it, with `-i` below
+    args.push('-i', input.file);
     let chain = `[${n++}:v]fps=${OUTPUT.fps},scale=${size.width}:${size.height},setsar=1`;
     if (input.overlay) {
       args.push('-c:v', 'libvpx-vp9', '-i', input.overlay);
       chains.push(`${chain}[${take}_fit]`);
       chain = `[${take}_fit][${n++}:v]overlay=0:0:format=auto:eof_action=pass`;
     }
-    // A push-in is cut from the take at full size (below), not from this fitted copy.
-    const segs = plan.segments.map((s, i) => [s, i]).filter(([s]) => s.take === take && !s.pushIn);
-    uses[take] = segs.map(([, i]) => `${take}_${i}`);
     chains.push(`${chain},pad=${OUTPUT.width}:${OUTPUT.height}:(ow-iw)/2:(oh-ih)/2:color=black,format=yuv420p,split=${segs.length}${uses[take].map((l) => `[${l}]`).join('')}`);
   }
   const still = (id, duration) => {
@@ -439,19 +443,24 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
     }
     const hold = s.hold > 0 ? `,tpad=stop_mode=clone:stop_duration=${s.hold.toFixed(3)}` : '';
     let cut = `[${s.take}_${i}]trim=start=${s.from}:end=${s.to},setpts=PTS-STARTPTS${hold}`;
-    if (s.pushIn) {
-      // The take again at its recorded size, its cursor scaled up to match, on its 16:9 canvas, then pushed in.
+    if (s.pushIn || s.camera) {
+      // The take again at its recorded size, its cursor scaled up to match, on its 16:9 canvas, then pushed in (by hand,
+      // pushIn) or followed (camera). The cursor is composited here, before the crop, so it zooms with the interface.
       const input = inputs[s.take];
       const canvas = canvasOf(input.width, input.height);
-      args.push('-i', input.file);
+      // A follow-camera segment opens only its own stretch of the take and of the cursor (-ss/-t on the input): many
+      // segments each reading a whole 4K take stalled ffmpeg's graph (a render sat idle for 40 minutes).
+      const stretch = s.camera && !s.pushIn ? ['-ss', String(s.from), '-t', (s.to - s.from).toFixed(3)] : [];
+      args.push(...stretch, '-i', input.file);
       let raw = `[${n++}:v]fps=${OUTPUT.fps},setsar=1`;
       if (input.overlay) {
-        args.push('-c:v', 'libvpx-vp9', '-i', input.overlay);
+        args.push(...stretch, '-c:v', 'libvpx-vp9', '-i', input.overlay);
         chains.push(`${raw}[raw${i}]`, `[${n++}:v]scale=${input.width}:${input.height}[cur${i}]`);
         raw = `[raw${i}][cur${i}]overlay=0:0:format=auto:eof_action=pass`;
       }
-      cut = `${raw},trim=start=${s.from}:end=${s.to},setpts=PTS-STARTPTS${hold},pad=${canvas.width}:${canvas.height}:${canvas.left}:${canvas.top}:color=black,` +
-        `${pushIn({ ...s.pushIn, duration: s.duration, scale: canvas.width / OUTPUT.width })},format=yuv420p`;
+      const window = stretch.length ? '' : `,trim=start=${s.from}:end=${s.to}`;
+      cut = `${raw}${window},setpts=PTS-STARTPTS${hold},pad=${canvas.width}:${canvas.height}:${canvas.left}:${canvas.top}:color=black,` +
+        `${s.pushIn ? pushIn({ ...s.pushIn, duration: s.duration, scale: canvas.width / OUTPUT.width }) : cameraFilter(s.camera, { canvas, duration: s.duration })},format=yuv420p`;
     }
     if (!s.over) {
       chains.push(`${cut}[${o}]`);
@@ -552,6 +561,11 @@ async function assemble(takeDir, { log = console.log } = {}) {
       inputs[take].overlay = path.join(work, `${take}-cursor.webm`);
       log(`film: drawing ${take}'s cursor (${doc.clicks.length} clicks)`);
       await renderOverlay({ clicks: scaled, fps: OUTPUT.fps, duration: takes[take].duration, out: inputs[take].overlay, ffmpeg });
+      // The follow camera: the pointer log in the take's recorded pixels (bw-edyw).
+      const r = video.width / doc.width;
+      const targets = doc.clicks.map((c) => ({ t: c.t, rect: { x: c.rect.x * r, y: c.rect.y * r, width: c.rect.width * r, height: c.rect.height * r } }));
+      takes[take].targets = targets;
+      takes[take].camera = followPath({ clicks: targets, canvas: canvasOf(video.width, video.height) });
     }
   }
   const plan = planFilm({ beats, takes, slides });
@@ -563,8 +577,65 @@ async function assemble(takeDir, { log = console.log } = {}) {
   fs.writeFileSync(path.join(takeDir, 'film-plan.json'), `${JSON.stringify({ ...plan, inputs }, null, 2)}\n`);
   log(`film: ${plan.segments.length} segments over ${plan.clips.length} beats and the title card, ${plan.duration.toFixed(1)}s`);
   const slideFiles = Object.fromEntries(slides.map((s) => [s.id, s.file]));
-  execFileSync(ffmpeg, filmArgs({ plan, inputs, slidesDir: SLIDES_DIR, slideFiles, narrationDir, srt, out }), { windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] });
-  return { out, plan };
+  const args = filmArgs({ plan, inputs, slidesDir: SLIDES_DIR, slideFiles, narrationDir, srt, out });
+  // The follow camera's expressions make the filter graph long; Windows caps a command line at 32,767 characters.
+  const at = args.indexOf('-filter_complex');
+  if (args[at + 1].length > 12000) {
+    const script = path.join(work, 'filter.txt');
+    fs.writeFileSync(script, args[at + 1]);
+    // `-/filter_complex <file>` reads the graph from a file (ffmpeg 7 and later; -filter_complex_script was removed).
+    args.splice(at, 2, '-/filter_complex', script);
+  }
+  execFileSync(ffmpeg, args, { windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] });
+  const checked = verifyFollowCamera({ ffmpeg, plan, takes, inputs, film: out });
+  log(`film: follow camera checked at ${checked.map((c) => `${c.film.toFixed(1)}s (${c.z.toFixed(2)}x)`).join(', ')}`);
+  return { out, plan, checked };
 }
 
-module.exports = { BEAT_SOURCES, fixedSeconds, SECTION_OF, STRIP_OF, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, TAIL, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble };
+/** Where a pointer target falls in the film: the follow-camera segment showing its take at that time, else null. */
+function targetInFilm(plan, take, t) {
+  const seg = plan.segments.find((s) => s.take === take && s.camera && !s.over && t >= s.from && t < s.to);
+  return seg ? { seg, film: seg.start + (t - seg.from), local: t - seg.from } : null;
+}
+
+/** ffmpeg filter for a source frame as the film shows it with the camera on `state` (null: the whole screen). */
+function referenceFilter(canvas, state, strip) {
+  const crop = state ? (() => {
+    const [w, h] = [canvas.width / state.z, canvas.height / state.z];
+    return `,crop=${w.toFixed(2)}:${h.toFixed(2)}:${(state.cx - w / 2).toFixed(2)}:${(state.cy - h / 2).toFixed(2)}`;
+  })() : '';
+  const under = strip ? `,scale=-2:${OUTPUT.height - STRIP_HEIGHT},pad=${OUTPUT.width}:${OUTPUT.height}:(ow-iw)/2:${STRIP_HEIGHT}:color=0x15171b` : '';
+  return `pad=${canvas.width}:${canvas.height}:${canvas.left}:${canvas.top}:color=black${crop},scale=${OUTPUT.width}:${OUTPUT.height}${under},scale=96:54,format=gray`;
+}
+
+/**
+ * The assertion that film.mp4 has the follow camera (bw-edyw): at three logged pointer-target times its frame is cropped
+ * tighter than the full screen, i.e. closer to the take cropped as the camera frames it than to the take whole. Throws
+ * when fewer than three targets fall in a follow-camera segment or any frame is not cropped; returns the three checked.
+ */
+function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
+  const found = [];
+  for (const [take, source] of Object.entries(takes)) {
+    for (const c of source.targets ?? []) {
+      const hit = targetInFilm(plan, take, c.t);
+      if (!hit) continue;
+      const canvas = canvasOf(inputs[take].width, inputs[take].height);
+      const state = stateAt(hit.seg.camera, hit.local);
+      if (state.z >= 1.3) found.push({ take, film: hit.film, t: c.t, z: state.z, state, strip: Boolean(hit.seg.strip), canvas });
+    }
+  }
+  found.sort((a, b) => a.film - b.film);
+  if (found.length < 3) throw new Error(`the follow camera: only ${found.length} logged pointer targets are shown with the camera zoomed in; need three to check`);
+  const picked = [found[0], found[Math.floor(found.length / 2)], found.at(-1)];
+  const grab = (args) => Uint8Array.from(execFileSync(ffmpeg, ['-loglevel', 'error', ...args, '-frames:v', '1', '-f', 'rawvideo', '-'], { windowsHide: true, maxBuffer: 1 << 20 }));
+  for (const f of picked) {
+    const shown = grab(['-ss', f.film.toFixed(3), '-i', film, '-vf', 'scale=96:54,format=gray']);
+    const reference = (state) => grab(['-ss', f.t.toFixed(3), '-i', inputs[f.take].file, '-vf', referenceFilter(f.canvas, state, f.strip)]);
+    if (!closerTo(shown, reference(f.state), reference(null))) {
+      throw new Error(`the follow camera: the film at ${f.film.toFixed(1)}s (pointer target at ${f.t.toFixed(1)}s of ${f.take}) is not cropped tighter than the full screen`);
+    }
+  }
+  return picked.map(({ film: t, z }) => ({ film: t, z }));
+}
+
+module.exports = { BEAT_SOURCES, fixedSeconds, SECTION_OF, STRIP_OF, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, TAIL, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };
