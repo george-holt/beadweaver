@@ -27,8 +27,7 @@ import { evaluate, inPage, targets } from './promoUi';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { toRecordingRect, buildClicks } = require(path.join(__dirname, '..', '..', '..', 'scripts', 'demo', 'shared', 'cursor', 'clicks.js')) as {
   toRecordingRect(r: Rect, o: { frameOffset?: Point; scale?: number; origin?: Point }): Rect;
-  buildClicks(doc: { width: number; height: number; clicks: Click[] }): { clicks: Click[] };
-};
+  buildClicks(doc: { width: number; height: number; clicks: Click[] }): { clicks: Click[] };};
 
 interface Point {
   x: number;
@@ -42,6 +41,7 @@ interface Click {
   t: number;
   rect: Rect;
   label?: string;
+  typed?: string;
 }
 interface Measured {
   rect: Rect;
@@ -91,7 +91,7 @@ async function measure(where: ClickTarget): Promise<Measured> {
 }
 
 export class ClickLog {
-  private readonly clicks: Array<{ at: number; rect: Rect; label?: string }> = [];
+  private readonly clicks: Array<{ at: number; rect: Rect; label?: string; typed?: string }> = [];
   private readonly marks: Array<{ at: number; name: string }> = [];
   private size: { width: number; height: number } | undefined;
 
@@ -111,6 +111,56 @@ export class ClickLog {
   }
 
   /**
+   * Runs `action`, then logs it at the moment it started, aimed at `where` as measured once `action` has run: for a
+   * step whose target only exists afterwards (a palette's input box, a panel that opens). Waits up to `ms` for it.
+   */
+  async landed<T>(where: ClickTarget, label: string, action: () => Promise<T> | T, ms = 30_000): Promise<T> {
+    return this.afterwards(where, label, undefined, action, ms);
+  }
+
+  /**
+   * Text typed into the field `where`: logged with the text and aimed at the field, so the pointer rests on it while
+   * the text goes in. `action` types it; the field is measured after it ran, since a palette's box opens by typing.
+   */
+  async typed<T>(where: ClickTarget, text: string, action: () => Promise<T> | T, ms = 30_000): Promise<T> {
+    return this.afterwards(where, `Type ${text}`, text, action, ms);
+  }
+
+  private async afterwards<T>(where: ClickTarget, label: string, typed: string | undefined, action: () => Promise<T> | T, ms: number): Promise<T> {
+    const at = Date.now();
+    const result = await action();
+    let m: Measured | undefined;
+    let failure: unknown;
+    for (const deadline = Date.now() + ms; !m && Date.now() < deadline; ) {
+      try {
+        m = await measure(where);
+      } catch (err) {
+        failure = err;
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+    }
+    if (!m) {
+      throw new Error(`clickLog: no pointer target for "${label}" within ${ms} ms: ${(failure as Error | undefined)?.message}`);
+    }
+    this.size ??= m.viewport;
+    this.clicks.push({ at, rect: toRecordingRect(m.rect, { frameOffset: m.frameOffset, scale: m.scale, origin: this.origin }), label, ...(typed !== undefined ? { typed } : {}) });
+    return result;
+  }
+
+  /** Throws unless every label in `expected` has an entry logged here, each with a target rectangle and a time (bw-ccnp). */
+  assertLogged(expected: string[]): void {
+    for (const label of expected) {
+      const hit = this.clicks.find((c) => c.label === label);
+      if (!hit) {
+        throw new Error(`clickLog: no pointer target logged for "${label}"; logged: ${JSON.stringify(this.clicks.map((c) => c.label))}`);
+      }
+      if (!(Number.isFinite(hit.at) && hit.rect.width > 0 && hit.rect.height > 0)) {
+        throw new Error(`clickLog: "${label}" has no usable target rectangle and time: ${JSON.stringify(hit)}`);
+      }
+    }
+  }
+
+  /**
    * Writes `outDir/clicks.json`. `t` is measured from recording-meta.json's `startedAt` in `outDir` when the take was
    * recorded (call this after capture-and-export.js's finish), else from `scenarioStart` (a dry run). The size is the
    * recorded region's (BW_DEMO_SCREEN_RECT's physical rect) when set, else the page's viewport in device pixels.
@@ -126,7 +176,7 @@ export class ClickLog {
     const doc = buildClicks({
       width: size.width,
       height: size.height,
-      clicks: this.clicks.map((c) => ({ t: Math.max(0, (c.at - start) / 1000), rect: c.rect, ...(c.label ? { label: c.label } : {}) })),
+      clicks: this.clicks.map((c) => ({ t: Math.max(0, (c.at - start) / 1000), rect: c.rect, ...(c.label ? { label: c.label } : {}), ...(c.typed !== undefined ? { typed: c.typed } : {}) })),
     });
     const file = path.join(outDir, 'clicks.json');
     fs.writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`);

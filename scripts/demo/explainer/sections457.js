@@ -39,10 +39,12 @@ const { tempWorkspace } = require('../../temp-workspace.js');
 const ASK_BEAD = `${EPIC_ID}.1`;
 const BLOCKED_BEAD = `${EPIC_ID}.2`;
 /**
- * The clicks explainerSections457.demo.ts makes: Sling Next twice, Show Gates for the trust beat, Talk on the asking bead's row, the answer typed into
- * its terminal, the README bead's row for its verify log, its row for Merge..., Merge, and Open Dispatch for the close.
+ * The pointer entries explainerSections457.demo.ts logs (bw-ccnp: every visible action has a target): Sling Next twice,
+ * Show Gates for the trust beat and Open Dispatch for the close (each typed into the palette, then its row picked: 8),
+ * Dispatch reopened after the Gates page, Talk on the asking bead's row, the answer typed into its terminal, the panel
+ * closed, the README bead's row for its verify log, its panel opened, its row for Merge..., and Merge.
  */
-const SCRIPTED_CLICKS = 9;
+const SCRIPTED_CLICKS = 15;
 /**
  * The phrases each beat acts on (bw-zdzd.9), in the order it acts, as sections23.js CUES: the take waits for each
  * before its step. Draft 1.3's words. Steps that wait on a session (its question, its verify, the merge queue) cannot

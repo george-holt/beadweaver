@@ -48,10 +48,9 @@ test('clicks.json is checked against clicks.js and against the number of scripte
     const click = (t) => ({ t, rect: { x: 10, y: 20, width: 30, height: 40 }, label: `c${t}` });
     const write = (clicks) => fs.writeFileSync(path.join(dir, 'clicks.json'), JSON.stringify({ version: 1, width: 3840, height: 2088, clicks }));
     write(Array.from({ length: s.SCRIPTED_CLICKS }, (_, i) => click(i)));
-    // Eight up to Merge (Show Gates among them), then Open Dispatch for the close.
-    assert.strictEqual(s.checkClicks(dir).clicks.length, 9);
+    assert.strictEqual(s.checkClicks(dir).clicks.length, 15);
     write([click(0)]);
-    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 9/);
+    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 15/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

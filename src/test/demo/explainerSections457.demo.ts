@@ -72,6 +72,8 @@ const HOLDS = JSON.parse(process.env.BW_EXPLAINER_HOLDS ?? '{}') as Record<'slin
 
 const DECISION_BUTTONS = ['Merge', 'Reject with reason...', 'Accept and defer'];
 const DISPATCH = `document_.querySelector('.tabs[role=tablist]')`;
+/** The Command Palette's input box, the field `>command` is typed into. */
+const QUICK_INPUT = `document.querySelector('.quick-input-widget .quick-input-box input')`;
 /** The Graph tab, where the epic column (each epic-row and its state bar) shows; the panel opens on Now, which has none (bw-rdad). */
 const GRAPH_LABEL = DISPATCH_TAB_LIST.find((t) => t.id === 'graph')?.label ?? assert.fail('DISPATCH_TAB_LIST no longer has a graph tab');
 const graphTab = `[...document.querySelectorAll('button[role=tab]')].find((b) => b.textContent.trim() === ${JSON.stringify(GRAPH_LABEL)})`;
@@ -197,7 +199,7 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
 
     /** Runs `title` from the Command Palette: typed, the matching row logged as clicked, then accepted. */
     const palette = async (title: string): Promise<void> => {
-      await vscode.commands.executeCommand('workbench.action.quickOpen', `>${title}`);
+      await clicks.typed({ page: QUICK_INPUT }, `>${title}`, () => vscode.commands.executeCommand('workbench.action.quickOpen', `>${title}`));
       const row = `document.querySelector('.quick-input-widget .monaco-list-row.focused')`;
       const offered = `(() => { const r = ${row}; if (!r) return null; const b = r.getBoundingClientRect(); return b.width > 0 && b.height > 0 ? r.textContent : null; })()`;
       await until(`the palette offering ${title}`, async () => (await inPage<string | null>(offered))?.includes(title) === true, 30_000);
@@ -209,10 +211,10 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     const count = (label: string | null, group: string): number => Number(new RegExp(`\\b(\\d+) ${group}\\b`).exec(label ?? '')?.[1] ?? 0);
 
     // Where section 3 left off: the Dispatch panel on its Graph tab, the epic's bar showing two Ready and one Blocked.
-    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-    await vscode.commands.executeCommand('workbench.action.closePanel');
-    await vscode.commands.executeCommand('workbench.view.extension.beadweaver');
-    await vscode.commands.executeCommand('beadweaver.openDispatch');
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors'); // setup: before the capture starts
+    await vscode.commands.executeCommand('workbench.action.closePanel'); // setup: before the capture starts
+    await vscode.commands.executeCommand('workbench.view.extension.beadweaver'); // setup: before the capture starts
+    await vscode.commands.executeCommand('beadweaver.openDispatch'); // setup: before the capture starts
     await until('the Dispatch panel', async () => (await inWebview<boolean>(DISPATCH, `!!${graphTab}`)) === true, 60_000);
     await inWebview<boolean>(DISPATCH, `(() => { ${graphTab}.click(); return true; })()`);
     await until("the epic's bar with two Ready", async () => /\b2 ready, 1 blocked\b/.test((await bar()) ?? ''), 60_000);
@@ -297,8 +299,8 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     await b.held(HOLDS.trust);
     await inWebview<boolean>(gatesPage, CLEAR_HIGHLIGHTS);
     // Back to the Dispatch panel for Awareness: its webview is the one the next beat reads.
-    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
-    await vscode.commands.executeCommand('beadweaver.openDispatch');
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor'); // setup: the beat is over (held); this only restores the panel the next beat reads
+    await clicks.landed({ webview: DISPATCH, element: `document.querySelector('.tabs[role=tablist]')` }, 'Open Dispatch (back from Gates)', () => vscode.commands.executeCommand('beadweaver.openDispatch'));
     await until('the Dispatch panel after the Gates page', async () => (await inWebview<boolean>(DISPATCH, `!!(${epicRow})`)) === true, 60_000);
 
     // --- Awareness: one place that says what every piece is doing -- Working, blocked, waiting for you -- each lit as
@@ -341,13 +343,13 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     const session = vscode.window.terminals.find((t) => t.name === `bead ${ASK}`);
     assert.ok(session, `${ASK}'s terminal: ${vscode.window.terminals.map((t) => t.name).join(', ')}`);
     await b.cue('answer');
-    await clicks.around({ page: `document.querySelector('.terminal.xterm.focus .xterm-screen') || document.querySelector('.xterm-screen')` }, ANSWER, () => session.sendText(ANSWER_KEY));
+    await clicks.typed({ page: `document.querySelector('.terminal.xterm.focus .xterm-screen') || document.querySelector('.xterm-screen')` }, ANSWER, () => session.sendText(ANSWER_KEY));
     const answered = `the human answered in the terminal: ${ANSWER}`;
     await until('the answer reaching the session', () => printed().includes(answered), 60_000);
     evidence.answered = printed().split('\n').find((l) => l.includes(answered));
     await until(`${ASK} Working again`, () => hasLabel(DEMO, ASK, 'dispatch-running'), 60_000);
     await sleep(RECORD ? 1000 : 100); // the session carrying on
-    await vscode.commands.executeCommand('workbench.action.closePanel');
+    await clicks.around({ page: `document.querySelector('.part.panel')` }, 'Close the panel', () => vscode.commands.executeCommand('workbench.action.closePanel'));
     await b.held(HOLDS.ask);
 
     // --- Steering: the README bead hands off; Verifying, then Ready to merge; its verify log opened from its row.
@@ -380,8 +382,8 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     evidence.verifyLog = verifyLog;
     // The bead's own record of the verify: its handoff's evidence per criterion, then the checks that ran.
     await b.cue('evidence');
-    await vscode.commands.executeCommand('beadweaver.openBead', MERGE);
     const mergePanel = `document_.getElementById('bead-form') && document_.getElementById('bead-form').getAttribute('data-bead-id') === ${JSON.stringify(MERGE)}`;
+    await clicks.landed({ webview: mergePanel, element: `document.getElementById('bead-form')` }, `Open ${MERGE}`, () => vscode.commands.executeCommand('beadweaver.openBead', MERGE), 60_000);
     const after = (tag: string, text: string): string => `[...document.querySelectorAll(${JSON.stringify(tag)})].find((h) => h.textContent.trim() === ${JSON.stringify(text)})?.nextElementSibling`;
     await until(`${MERGE}'s bead panel with its evidence`, async () => (await inWebview<boolean>(mergePanel, `!!${after('h3', 'Acceptance criteria evidence')}`)) === true, 60_000);
     evidence.criteriaEvidence = await inWebview<string>(mergePanel, `(() => { const t = ${after('h3', 'Acceptance criteria evidence')}; ${HIGHLIGHT}(t); return t.innerText; })()`);
@@ -489,6 +491,11 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     const events = await finish(OUT, capture, DEMO, scenarioStart, [ASK, BLOCKED, MERGE]);
     evidence.events = events;
     evidence.lateCues = late;
+    // Every visible action of this take has a pointer target and a time in clicks.json (bw-ccnp; the list is scripts/demo/explainer/pointer-targets.js's).
+    clicks.assertLogged([
+      'Type >Beadweaver: Show Gates', 'Beadweaver: Show Gates', 'Open Dispatch (back from Gates)', 'Type >Beadweaver: Start Next Eligible Bead', 'Beadweaver: Start Next Eligible Bead', `Talk ${ASK}`, `Type ${ANSWER}`, 'Close the panel',
+      `View Verify Log ${MERGE}`, `Open ${MERGE}`, `Merge… ${MERGE}`, 'Merge', 'Type >Beadweaver: Open Dispatch', 'Beadweaver: Open Dispatch',
+    ]);
     evidence.clicksFile = clicks.write(OUT, scenarioStart);
     fs.writeFileSync(path.join(OUT, 'sections457.json'), `${JSON.stringify({ ...evidence, notices, warnings }, null, 2)}\n`);
   });

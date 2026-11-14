@@ -54,6 +54,8 @@ const epicRow = `[...document.querySelectorAll('.epic-row')].find((r) => (r.quer
 /** The Graph tab, where the epic column (each epic-row and its state bar) shows; the panel opens on Now, which has none (bw-rdad). */
 const GRAPH_LABEL = DISPATCH_TAB_LIST.find((t) => t.id === 'graph')?.label ?? assert.fail('DISPATCH_TAB_LIST no longer has a graph tab');
 const graphTab = `[...document.querySelectorAll('button[role=tab]')].find((b) => b.textContent.trim() === ${JSON.stringify(GRAPH_LABEL)})`;
+/** The Command Palette's input box, the field `>command` is typed into. */
+const QUICK_INPUT = `document.querySelector('.quick-input-widget .quick-input-box input')`;
 /** The planning chat's screen, as the DOM renderer draws it (sections23.js turns GPU acceleration off), one string per terminal. */
 const terminalTexts = (): Promise<string[]> =>
   inPage<string[]>(`[...document.querySelectorAll('.xterm-rows')].map((r) => [...r.children].map((c) => c.textContent).join('\\n'))`);
@@ -90,7 +92,7 @@ suite('Explainer film, sections 2 and 3: a real bead, then the plan, each step o
 
     /** Runs `title` from the Command Palette: typed, the matching row logged as clicked, then accepted. */
     const palette = async (title: string): Promise<void> => {
-      await vscode.commands.executeCommand('workbench.action.quickOpen', `>${title}`);
+      await clicks.typed({ page: QUICK_INPUT }, `>${title}`, () => vscode.commands.executeCommand('workbench.action.quickOpen', `>${title}`));
       const row = `document.querySelector('.quick-input-widget .monaco-list-row.focused')`;
       // The row is in the DOM a moment before it is laid out: wait until it has a size, so its click can be placed.
       const offered = `(() => { const r = ${row}; if (!r) return null; const b = r.getBoundingClientRect(); return b.width > 0 && b.height > 0 ? r.textContent : null; })()`;
@@ -100,14 +102,14 @@ suite('Explainer film, sections 2 and 3: a real bead, then the plan, each step o
     };
     const bar = (): Promise<string | null> => inDispatchPanel<string | null>(`(() => { const r = ${epicRow}; const b = r && r.querySelector('.state-bar'); return b && b.getAttribute('aria-label'); })()`);
     const openBeadPanel = async (id: string): Promise<void> => {
-      await vscode.commands.executeCommand('beadweaver.openBead', id);
+      await clicks.landed({ webview: beadForm(id), element: `document.getElementById('bead-form')` }, `Open ${id}`, () => vscode.commands.executeCommand('beadweaver.openBead', id), 60_000);
       await until(`${id}'s bead panel`, async () => (await inWebview<boolean>(beadForm(id), 'true')) === true, 60_000);
     };
     const filmBeads = (): string[] => beadIds().filter((id) => id === EPIC || id.startsWith(`${EPIC}.`));
 
-    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-    await vscode.commands.executeCommand('workbench.action.closePanel');
-    await vscode.commands.executeCommand('workbench.view.extension.beadweaver');
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors'); // setup: before the capture starts
+    await vscode.commands.executeCommand('workbench.action.closePanel'); // setup: before the capture starts
+    await vscode.commands.executeCommand('workbench.view.extension.beadweaver'); // setup: before the capture starts
     await sleep(2000);
     assert.deepStrictEqual(filmBeads(), [], "the film's epic does not exist yet: the plan's yes creates it");
     evidence.sidebar = await layoutSidebar();
@@ -171,7 +173,7 @@ suite('Explainer film, sections 2 and 3: a real bead, then the plan, each step o
     b = beat('state');
     await b.cue('yes');
     chat.show();
-    await clicks.around({ page: `document.querySelector('.xterm-screen')` }, 'yes', () => chat.sendText('yes'));
+    await clicks.typed({ page: `document.querySelector('.xterm-screen')` }, 'yes', () => chat.sendText('yes'));
     await until(`${EPIC} and its children created`, () => [EPIC, ...CHILDREN].every((id) => beadIds().includes(id)), 60_000);
     await until('the read-back on screen', async () => (await terminalTexts()).some((t) => t.includes(`Created ${EPIC} (epic)`)), 30_000);
     await b.cue('page');
@@ -209,6 +211,8 @@ suite('Explainer film, sections 2 and 3: a real bead, then the plan, each step o
     await b.held(HOLDS.state);
 
     await finish(OUT, capture, DEMO, scenarioStart, [EPIC, ...CHILDREN]);
+    // Every visible action of this take has a pointer target and a time in clicks.json (bw-ccnp; the list is scripts/demo/explainer/pointer-targets.js's).
+    clicks.assertLogged([`Type >Beadweaver: Open Dispatch`, 'Beadweaver: Open Dispatch', 'Type yes', `${GRAPH_LABEL} tab`, `Open ${piece}`]);
     evidence.clicksFile = clicks.write(OUT, scenarioStart);
     evidence.lateCues = late;
     chat.dispose();

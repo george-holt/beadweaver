@@ -11,7 +11,8 @@
  *
  * `width`/`height` are the recording's size in pixels; each click's `t` is seconds since recording start (the same
  * clock as events.json's `t`, recording-meta.json's `startedAt`) and `rect` is the clicked element in recording
- * pixels. `label` is optional, for whoever reads the file. Clicks are in time order.
+ * pixels. `label` is optional, for whoever reads the file. `typed` (bw-ccnp) is present when the entry is text typed into
+ * the field `rect` covers, rather than a click: the pointer rests on that field while it is typed. Clicks are in time order.
  *
  * toRecordingRect maps what a scenario can measure -- an element's getBoundingClientRect (CSS pixels, relative to its
  * own document) plus the offset of the frame(s) holding that document within the workbench page -- into recording
@@ -47,6 +48,7 @@ function validateClicks(doc) {
     last = c.t;
     checkRect(c.rect, where);
     if (c.label !== undefined && typeof c.label !== 'string') throw new Error(`${where}: label must be a string`);
+    if (c.typed !== undefined && typeof c.typed !== 'string') throw new Error(`${where}: typed must be a string`);
   });
   return doc;
 }

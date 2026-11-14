@@ -29,10 +29,11 @@ const CHILDREN = [1, 2, 3].map((n) => `${EPIC_ID}.${n}`);
 /** The bead whose criteria include the [review] line (dale/seed.js). */
 const REVIEW_BEAD = `${EPIC_ID}.3`;
 /**
- * The clicks explainerSections23.demo.ts makes, in order, all in State: `yes` typed into the planning chat, Open
- * Dispatch and its Dispatch tab for the new epic's bar. The bead panel opens by command; its highlights carry the eye.
+ * The pointer entries explainerSections23.demo.ts logs, in order, all in State: `yes` typed into the planning chat,
+ * Open Dispatch (typed into the palette, then its row picked), its Dispatch tab for the new epic's bar, and the bead
+ * panel opening (bw-ccnp: every visible action has a target; the list is pointer-targets.js's).
  */
-const SCRIPTED_CLICKS = 3;
+const SCRIPTED_CLICKS = 5;
 
 /**
  * The phrases each beat acts on (bw-zdzd.9), in the order it acts: the take waits for each before its step, so the

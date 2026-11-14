@@ -62,6 +62,13 @@ test('toRecordingRect rejects a degenerate rect (a hidden element measures 0x0)'
   assert.throws(() => toRecordingRect({ x: 0, y: 0, width: 0, height: 0 }), /positive width and height/);
 });
 
+test('buildClicks keeps the text typed into a field (bw-ccnp) and rejects a non-string one', () => {
+  const rect = { x: 1, y: 2, width: 3, height: 4 };
+  const doc = buildClicks({ width: 10, height: 10, clicks: [{ t: 1, rect, label: 'Type yes', typed: 'yes' }] });
+  assert.strictEqual(doc.clicks[0].typed, 'yes');
+  assert.throws(() => buildClicks({ width: 10, height: 10, clicks: [{ t: 1, rect, typed: 5 }] }), /typed must be a string/);
+});
+
 test("target is the rect's centre", () => {
   assert.deepStrictEqual(target({ x: 10, y: 20, width: 80, height: 30 }), { x: 50, y: 35 });
 });

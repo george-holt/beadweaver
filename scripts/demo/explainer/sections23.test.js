@@ -33,11 +33,11 @@ test('clicks.json is checked against clicks.js and against the number of scripte
   try {
     const click = (t) => ({ t, rect: { x: 10, y: 20, width: 30, height: 40 }, label: `c${t}` });
     const write = (clicks) => fs.writeFileSync(path.join(dir, 'clicks.json'), JSON.stringify({ version: 1, width: 3840, height: 2088, clicks }));
-    // `yes` typed into the planning chat, Open Dispatch and its Dispatch tab (all in State, bw-zdzd.9).
+    // `yes` typed into the planning chat, Open Dispatch (typed, then picked), its Dispatch tab and the bead panel (bw-ccnp).
     write(Array.from({ length: s.SCRIPTED_CLICKS }, (_, i) => click(i)));
-    assert.strictEqual(s.checkClicks(dir).clicks.length, 3);
+    assert.strictEqual(s.checkClicks(dir).clicks.length, 5);
     write([click(0)]);
-    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 3/);
+    assert.throws(() => s.checkClicks(dir), /1 clicks, the scenario scripts 5/);
     write([click(2), click(1)]);
     assert.throws(() => s.checkClicks(dir), /time order/);
   } finally {
