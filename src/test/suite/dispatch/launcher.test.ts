@@ -1544,7 +1544,7 @@ suite('Launcher: guards and rollbacks pinned by mutation testing (bw-jztx.5)', (
       await assert.rejects(call(), (e: Error) => {
         assert.ok(e instanceof BackendError, name);
         assert.strictEqual(e.kind, 'command-failed', name);
-        assert.strictEqual(e.message, `Not a valid issue id: ${bad}`, name);
+        assert.strictEqual(e.message, `Not a valid bead id:${bad}`, name);
         return true;
       });
     }

@@ -202,7 +202,7 @@ suite('All Issues tree: filters (bw-nzzt.4)', () => {
     tree.onDidChangeTreeData(() => fired++);
     await tree.setFilter({ ...DEFAULT_ISSUE_FILTER, text: 'no-such-bead-anywhere' });
     assert.ok(fired > 0);
-    assert.deepStrictEqual(tree.getChildren(), [{ message: 'No issues match the filters.' }]);
+    assert.deepStrictEqual(tree.getChildren(), [{ message: 'No beads match the filters.' }]);
   });
 
   test('AC3: the view description follows the filter, and clearing it (Clear Filters) removes the description', async () => {

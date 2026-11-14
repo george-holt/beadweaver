@@ -161,7 +161,7 @@ export const PARITY_ALLOW_LIST: readonly ParityAllowance[] = [
   { command: 'beadweaver.deleteOriginBranchAnyway', reason: 'sidebar-only: it answers a Needs You cleanup row, a closed bead the Dispatch panel shows no row for; the command palette reaches it regardless' },
   { command: 'beadweaver.forgetCleanup', reason: 'sidebar-only: it answers a Needs You cleanup row, a closed bead the Dispatch panel shows no row for; the command palette reaches it regardless' },
   { command: 'beadweaver.revertBead', reason: 'sidebar-only: it acts on a closed bead, and the Dispatch panel shows no row for one; the Done rows and the command palette reach it' },
-  { command: 'beadweaver.reopenIssue', reason: 'sidebar-only: it acts on a closed bead, and the Dispatch panel shows no row for one; the All Issues tree and the command palette reach it' },
+  { command: 'beadweaver.reopenIssue', reason: 'sidebar-only: it acts on a closed bead, and the Dispatch panel shows no row for one; the All Beads tree and the command palette reach it' },
   { command: 'beadweaver.toggleRankingMode', reason: 'sidebar-only: the Dispatch panel dropped its button to give the epic column\'s vertical space to the work; the sidebar\'s view/title toolbar and the command palette still reach it' },
 ];
 

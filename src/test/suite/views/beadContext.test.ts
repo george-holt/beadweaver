@@ -435,7 +435,7 @@ suite('package.json: All Issues filter buttons (bw-nzzt.4 AC3)', () => {
     assert.match(entry!.group ?? '', /^navigation@/);
     const command = (manifest.contributes.commands as { command: string; title: string; icon?: string }[]).find((c) => c.command === 'beadweaver.clearIssueFilters');
     assert.ok(command && command.icon, 'declared with an icon');
-    assert.match(command!.title, /Clear Issue Filters/);
+    assert.match(command!.title, /Clear Bead Filters/);
   });
 });
 

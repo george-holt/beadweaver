@@ -201,14 +201,14 @@ function body(state: ListState, now: number, stateOf: StateOf, flagsOf: FlagsOf)
     return `<p class="muted">${esc(state.text)}</p>`;
   }
   if (!state.issues.length) {
-    return '<p class="muted">No issues in this workspace.</p>';
+    return '<p class="muted">No beads in this workspace.</p>';
   }
   const sorted = [...state.issues].sort(
     (a, b) => statusRank(a.status) - statusRank(b.status) || a.priority - b.priority || a.id.localeCompare(b.id),
   );
   const statuses = [...new Set(sorted.map((i) => i.status))];
   return `<div class="toolbar">
-<input id="search" type="search" placeholder="Search id, title or label" aria-label="Search issues">
+<input id="search" type="search" placeholder="Search id, title or label" aria-label="Search beads">
 <select id="label-pick" aria-label="Filter by label"><option value="">Filter by label…</option>${labelCounts(sorted).map((c) => `<option value="${esc(c.label)}">${esc(c.label)} (${c.count})</option>`).join('')}</select>
 <span id="label-chips" class="label-filter" aria-live="polite"></span>
 <button id="active" type="button" class="btn btn-secondary" aria-pressed="false" title="Only in_progress, blocked and hooked">Active</button>
@@ -218,7 +218,7 @@ function body(state: ListState, now: number, stateOf: StateOf, flagsOf: FlagsOf)
 <thead><tr>${COLUMNS.map((c) => `<th data-key="${c.key}">${c.label}</th>`).join('')}</tr></thead>
 <tbody>${sorted.map((i) => row(i, now, stateOf, flagsOf)).join('\n')}</tbody>
 </table>
-<p id="empty" class="muted" hidden>No issues match the filters.</p>`;
+<p id="empty" class="muted" hidden>No beads match the filters.</p>`;
 }
 
 /** The dispatch state of a bead, for its context menu; undefined for one the dispatcher does not track. */
@@ -239,7 +239,7 @@ export function renderIssuesList(
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
-<title>Beadweaver Issues</title>
+<title>Beadweaver Beads</title>
 <style>${STYLE}</style></head>
 <body>
 ${body(state, now, stateOf, flagsOf)}

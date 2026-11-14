@@ -150,10 +150,10 @@ export class BdBackend implements IssueBackend {
   }
 
   async show(id: string): Promise<Issue> {
-    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'bead id', id);
     const [issue] = await this.query(['show', id, '--json']);
     if (!issue) {
-      throw new BackendError('command-failed', `bd returned no issue for ${id}`);
+      throw new BackendError('command-failed', `bd returned no bead for ${id}`);
     }
     return issue;
   }
@@ -258,17 +258,17 @@ export class BdBackend implements IssueBackend {
   }
 
   async addLabel(id: string, label: string): Promise<void> {
-    const result = await this.write(['label', 'add', inert(INERT_ID, 'issue id', id), inert(INERT_WORD, 'label', label), '--json']);
+    const result = await this.write(['label', 'add', inert(INERT_ID, 'bead id', id), inert(INERT_WORD, 'label', label), '--json']);
     this.expect(result, 'label add', (r) => r.status === 'added' && r.label === label);
   }
 
   async removeLabel(id: string, label: string): Promise<void> {
-    const result = await this.write(['label', 'remove', inert(INERT_ID, 'issue id', id), inert(INERT_WORD, 'label', label), '--json']);
+    const result = await this.write(['label', 'remove', inert(INERT_ID, 'bead id', id), inert(INERT_WORD, 'label', label), '--json']);
     this.expect(result, 'label remove', (r) => r.status === 'removed' && r.label === label);
   }
 
   async relabel(id: string, add: string, remove: readonly string[]): Promise<void> {
-    const args = ['update', inert(INERT_ID, 'issue id', id), '--add-label', inert(INERT_WORD, 'label', add)];
+    const args = ['update', inert(INERT_ID, 'bead id', id), '--add-label', inert(INERT_WORD, 'label', add)];
     const gone = remove.filter((l) => l !== add);
     for (const l of gone) {
       args.push('--remove-label', inert(INERT_WORD, 'label', l));
@@ -285,7 +285,7 @@ export class BdBackend implements IssueBackend {
    * with `--metadata @file`, which merges into the issue's metadata and stores a string as a string.
    */
   async setMetadata(id: string, key: string, value: string): Promise<void> {
-    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'bead id', id);
     inert(INERT_ID, 'metadata key', key);
     const confirms = (r: Record<string, unknown>) => storedAs((r.metadata as Record<string, unknown> | undefined)?.[key], value);
     // A value bd would parse as a number or boolean goes through the JSON file, where a string stays a string (bw-rdcs.14).
@@ -306,7 +306,7 @@ export class BdBackend implements IssueBackend {
 
   /** One `bd update`: each label and the status on the command line, the metadata (merged, strings kept strings) from a JSON file. */
   async update(id: string, changes: IssueChanges): Promise<void> {
-    const args = ['update', inert(INERT_ID, 'issue id', id)];
+    const args = ['update', inert(INERT_ID, 'bead id', id)];
     const add = changes.addLabels ?? [];
     const remove = (changes.removeLabels ?? []).filter((l) => !add.includes(l));
     for (const l of add) {
@@ -352,7 +352,7 @@ export class BdBackend implements IssueBackend {
     if (ids.length === 0) {
       return;
     }
-    const args = ['update', ...ids.map((id) => inert(INERT_ID, 'issue id', id))];
+    const args = ['update', ...ids.map((id) => inert(INERT_ID, 'bead id', id))];
     const add = changes.addLabels ?? [];
     const remove = (changes.removeLabels ?? []).filter((l) => !add.includes(l));
     for (const l of add) {
@@ -404,21 +404,21 @@ export class BdBackend implements IssueBackend {
   }
 
   async unsetMetadata(id: string, key: string): Promise<void> {
-    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'bead id', id);
     inert(INERT_ID, 'metadata key', key);
     const result = await this.write(['update', id, '--unset-metadata', key, '--json']);
     this.expect(result, 'update --unset-metadata', (r) => (r.metadata as Record<string, unknown> | undefined)?.[key] === undefined);
   }
 
   async setStatus(id: string, status: string): Promise<void> {
-    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'bead id', id);
     inert(INERT_ID, 'status', status);
     const result = await this.write(['update', id, '--status', status, '--json']);
     this.expect(result, 'update --status', (r) => r.status === status);
   }
 
   async defer(id: string, until?: string): Promise<void> {
-    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'bead id', id);
     const args = ['defer', id];
     if (until !== undefined) {
       args.push(`--until=${inert(INERT_VALUE, 'defer date', until)}`);
@@ -429,19 +429,19 @@ export class BdBackend implements IssueBackend {
 
   /** `bd undefer`: brings a deferred bead back to open (icebox exit). */
   async undefer(id: string): Promise<void> {
-    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'bead id', id);
     const result = await this.write(['undefer', id, '--json']);
     this.expect(result, 'undefer', (r) => r.status === 'open');
   }
 
   async reopen(id: string): Promise<void> {
-    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'bead id', id);
     const result = await this.write(['reopen', id, '--json']);
     this.expect(result, 'reopen', (r) => r.status === 'open');
   }
 
   async setPriority(id: string, priority: number): Promise<void> {
-    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'bead id', id);
     if (!Number.isInteger(priority) || priority < 0 || priority > 4) {
       throw new BackendError('command-failed', `Not a valid priority: ${priority}`);
     }
@@ -450,7 +450,7 @@ export class BdBackend implements IssueBackend {
   }
 
   async setIssueType(id: string, issueType: string): Promise<void> {
-    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'bead id', id);
     inert(INERT_ID, 'issue type', issueType);
     const result = await this.write(['update', id, '--type', issueType, '--json']);
     this.expect(result, 'update --type', (r) => r.issue_type === issueType);
@@ -462,7 +462,7 @@ export class BdBackend implements IssueBackend {
    * against real bd), so no extra `show` is needed here.
    */
   async setAssignee(id: string, assignee: string | undefined): Promise<void> {
-    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'bead id', id);
     if (assignee !== undefined) {
       inert(INERT_VALUE, 'assignee', assignee);
     }
@@ -477,7 +477,7 @@ export class BdBackend implements IssueBackend {
    * either, so confirmation is a fresh `show` rather than the echo (unlike the other setters above).
    */
   async setParent(id: string, parent: string | undefined): Promise<void> {
-    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'bead id', id);
     if (parent !== undefined) {
       inert(INERT_ID, 'parent id', parent);
     }
@@ -494,7 +494,7 @@ export class BdBackend implements IssueBackend {
    * or one that would close a cycle, is refused by bd itself; `jsonError` surfaces that refusal verbatim.
    */
   async addDependency(id: string, dependsOnId: string, type: string): Promise<void> {
-    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'bead id', id);
     inert(INERT_ID, 'dependency id', dependsOnId);
     inert(INERT_WORD, 'dependency type', type);
     await this.runWrite(['dep', 'add', id, dependsOnId, '--type', type, '--json']);
@@ -505,7 +505,7 @@ export class BdBackend implements IssueBackend {
   }
 
   async removeDependency(id: string, dependsOnId: string): Promise<void> {
-    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'bead id', id);
     inert(INERT_ID, 'dependency id', dependsOnId);
     await this.runWrite(['dep', 'remove', id, dependsOnId, '--json']);
     const after = await this.show(id);
@@ -515,7 +515,7 @@ export class BdBackend implements IssueBackend {
   }
 
   async appendNotes(id: string, text: string): Promise<void> {
-    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'bead id', id);
     const result = await this.write(['note', id, '--stdin', '--json'], text, true);
     this.expect(result, 'note', (r) => typeof r.notes === 'string' && r.notes.endsWith(text));
   }
@@ -536,7 +536,7 @@ export class BdBackend implements IssueBackend {
    * travels through `BW_EDIT_SOURCE`, an env var, never through argv.
    */
   async updateText(id: string, field: TextField, value: string): Promise<void> {
-    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'bead id', id);
     if (field === 'title' && value.trim() === '') {
       throw new BackendError('command-failed', 'Title is required');
     }
@@ -565,13 +565,13 @@ export class BdBackend implements IssueBackend {
   }
 
   async addComment(id: string, text: string): Promise<void> {
-    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'bead id', id);
     const result = await this.write(['comments', 'add', id, '-f', '-', '--json'], text, true);
     this.expect(result, 'comments add', (r) => r.text === text);
   }
 
   async comments(id: string): Promise<BeadComment[]> {
-    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'bead id', id);
     const rows = await this.exec(['comments', id, '--json']);
     return rows.map((row) => {
       const r = row as Record<string, unknown>;
@@ -585,7 +585,7 @@ export class BdBackend implements IssueBackend {
   }
 
   async dependents(id: string): Promise<Dependent[]> {
-    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'bead id', id);
     const rows = await this.exec(['dep', 'list', id, '--direction=up', '--json']);
     return rows.map((row) => {
       const r = row as Record<string, unknown>;
@@ -600,7 +600,7 @@ export class BdBackend implements IssueBackend {
    * own default otherwise only previews). Resolves once `show` confirms the id is gone.
    */
   async delete(id: string): Promise<void> {
-    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'bead id', id);
     if (!(await this.hasWorkspace())) {
       throw new BackendError('no-workspace', `No .beads directory in ${this.root}`);
     }
@@ -644,7 +644,7 @@ export class BdBackend implements IssueBackend {
   }
 
   async close(id: string, reason: string): Promise<void> {
-    inert(INERT_ID, 'issue id', id);
+    inert(INERT_ID, 'bead id', id);
     const result = await this.write(['close', id, '--reason-file', '-', '--json'], reason);
     this.expect(result, 'close', (r) => r.status === 'closed');
     // `bd close` never clears claude_session_id itself -- only bd-session-release.js does,
@@ -695,7 +695,7 @@ export class BdBackend implements IssueBackend {
   private async write(args: string[], stdin?: string, bareObject = false): Promise<Record<string, unknown>> {
     const parsed = await this.exec(args, stdin, bareObject);
     if (parsed.length === 0) {
-      throw new BackendError('command-failed', `bd ${args.slice(0, 2).join(' ')} changed nothing (does the issue exist?)`);
+      throw new BackendError('command-failed', `bd ${args.slice(0, 2).join(' ')} changed nothing (does the bead exist?)`);
     }
     return parsed[0] as Record<string, unknown>;
   }
@@ -717,7 +717,7 @@ export class BdBackend implements IssueBackend {
     } catch {
       // A row of an unexpected shape (null, a number, a dependency that is not an object): bd's format moved, so say so
       // as a BackendError rather than leaking a TypeError out of the adapter (bw-jztx.13).
-      throw new BackendError('bad-output', `bd ${args[0]} emitted a row that is not an issue`);
+      throw new BackendError('bad-output', `bd ${args[0]} emitted a row that is not a bead`);
     }
   }
 

@@ -250,7 +250,7 @@ suite('Beads issues from VS Code demo', function () {
 
   test('1. browse the issues', async () => {
     await vscode.commands.executeCommand('beadweaver.epics.focus');
-    await showOnly('All Issues');
+    await showOnly('All Beads');
     await sleep(2000);
     await step('Browse the issues', '01-issues-tree', "The All Issues view in the Beadweaver sidebar lists every issue in the workspace's Beads store, read with `bd ... --json`. Nothing was typed in a terminal.");
   });
@@ -281,7 +281,7 @@ suite('Beads issues from VS Code demo', function () {
   test('5. create an issue', async () => {
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     await vscode.commands.executeCommand('beadweaver.epics.focus');
-    await showOnly('All Issues');
+    await showOnly('All Beads');
     await vscode.commands.executeCommand('beadweaver.createIssue');
     await formReady(undefined);
     await sleep(1000);

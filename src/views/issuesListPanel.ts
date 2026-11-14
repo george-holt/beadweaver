@@ -47,7 +47,7 @@ export class IssuesListPanel {
     private readonly flagsOf?: FlagsOf,
   ) {
     this.pendingLabels = initialLabels;
-    this.panel = vscode.window.createWebviewPanel(ISSUES_LIST_VIEW_TYPE, 'Beadweaver Issues', vscode.ViewColumn.Active, {
+    this.panel = vscode.window.createWebviewPanel(ISSUES_LIST_VIEW_TYPE, 'Beadweaver Beads', vscode.ViewColumn.Active, {
       enableScripts: true,
       retainContextWhenHidden: true,
     });

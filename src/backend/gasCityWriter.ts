@@ -76,7 +76,7 @@ function cityUnreachable(err: unknown): BackendError {
 function firstIssue(parsed: unknown, what: string): RawCityIssue {
   const obj = Array.isArray(parsed) ? parsed[0] : parsed;
   if (!obj || typeof obj !== 'object' || typeof (obj as RawCityIssue).id !== 'string') {
-    throw new BackendError('bad-output', `${what} did not emit an issue`);
+    throw new BackendError('bad-output', `${what} did not emit a bead`);
   }
   return obj as RawCityIssue;
 }

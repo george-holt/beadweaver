@@ -135,7 +135,7 @@ const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 function safeId(id: string): string {
   if (!SAFE_ID.test(id)) {
-    throw new BackendError('command-failed', `Not a valid issue id: ${id}`);
+    throw new BackendError('command-failed', `Not a valid bead id:${id}`);
   }
   return id;
 }

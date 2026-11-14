@@ -59,7 +59,7 @@
         },
         {
           "id": "beadweaver.epics",
-          "name": "All Issues"
+          "name": "All Beads"
         }
       ]
     },
@@ -99,7 +99,7 @@
       },
       {
         "command": "beadweaver.refreshIssues",
-        "title": "Beadweaver: Refresh Issues",
+        "title": "Beadweaver: Refresh Beads",
         "icon": "$(refresh)"
       },
       {
@@ -326,22 +326,22 @@
       },
       {
         "command": "beadweaver.filterIssuesByStatus",
-        "title": "Beadweaver: Filter Issues by Status…",
+        "title": "Beadweaver: Filter Beads by Status…",
         "icon": "$(filter)"
       },
       {
         "command": "beadweaver.filterIssuesByType",
-        "title": "Beadweaver: Filter Issues by Type…",
+        "title": "Beadweaver: Filter Beads by Type…",
         "icon": "$(symbol-class)"
       },
       {
         "command": "beadweaver.filterIssuesByText",
-        "title": "Beadweaver: Filter Issues by Text…",
+        "title": "Beadweaver: Filter Beads by Text…",
         "icon": "$(search)"
       },
       {
         "command": "beadweaver.clearIssueFilters",
-        "title": "Beadweaver: Clear Issue Filters",
+        "title": "Beadweaver: Clear Bead Filters",
         "icon": "$(clear-all)"
       },
       {
@@ -405,7 +405,7 @@
       },
       {
         "command": "beadweaver.openIssuesList",
-        "title": "Beadweaver: Open Issues List",
+        "title": "Beadweaver: Open Beads List",
         "icon": "$(list-flat)"
       },
       {
@@ -455,7 +455,7 @@
       },
       {
         "command": "beadweaver.createIssue",
-        "title": "Beadweaver: Create Issue…",
+        "title": "Beadweaver: Create Bead…",
         "icon": "$(add)"
       },
       {
@@ -465,12 +465,12 @@
       },
       {
         "command": "beadweaver.closeIssue",
-        "title": "Beadweaver: Close Issue…",
+        "title": "Beadweaver: Close Bead…",
         "icon": "$(check)"
       },
       {
         "command": "beadweaver.undeferIssue",
-        "title": "Beadweaver: Undefer Issue",
+        "title": "Beadweaver: Undefer Bead",
         "icon": "$(history)"
       },
       {
@@ -480,7 +480,7 @@
       },
       {
         "command": "beadweaver.reopenIssue",
-        "title": "Beadweaver: Reopen Issue…"
+        "title": "Beadweaver: Reopen Bead…"
       },
       {
         "command": "beadweaver.addIssueComment",
@@ -643,7 +643,7 @@
         "beadweaver.trees.dependencyExpansion": {
           "type": "boolean",
           "default": false,
-          "description": "Let a bead row in Active Beads and All Issues expand to its Waiting on / Unblocks beads. Off keeps every row a plain leaf, flush left with no expand arrow."
+          "description": "Let a bead row in Active Beads and All Beads expand to its Waiting on / Unblocks beads. Off keeps every row a plain leaf, flush left with no expand arrow."
         },
         "beadweaver.log.verbs": {
           "type": "boolean",
@@ -839,7 +839,7 @@
           {
             "id": "beadweaver.firstRun.sling",
             "title": "Start a bead",
-            "description": "Right-click a ready bead in Active Beads or All Issues and choose Start Bead….\n[Show Active Beads](command:beadweaver.activeBeads.focus)",
+            "description": "Right-click a ready bead in Active Beads or All Beads and choose Start Bead….\n[Show Active Beads](command:beadweaver.activeBeads.focus)",
             "media": {
               "markdown": "media/walkthrough/sling.md"
             },

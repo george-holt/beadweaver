@@ -21,8 +21,8 @@ export function messageFor(err: unknown): string {
       case 'identity-mismatch':
         return `Another project has taken over this project's Dolt database (prefix collision): ${err.message}`;
       default:
-        return `Could not read issues: ${err.message}`;
+        return `Could not read beads: ${err.message}`;
     }
   }
-  return `Could not read issues: ${err instanceof Error ? err.message : String(err)}`;
+  return `Could not read beads: ${err instanceof Error ? err.message : String(err)}`;
 }

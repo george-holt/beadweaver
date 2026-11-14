@@ -710,6 +710,21 @@ places where renaming costs a lot and buys nothing a user sees:
 
 Do not "fix" the internal name to match the UI. If it causes real confusion later, file a bead for it.
 
+## UI term bead, never "issue" (bw-hfze.6)
+
+**The user-facing term for a work item is "bead".** View names (Active Beads, All Beads), command titles (Create
+Bead…, Close Bead…, Reopen Bead…, Undefer Bead, Refresh Beads, Filter Beads by …, Open Beads List), toasts, errors,
+empty states, webview headings and the walkthrough all say bead. The walkthrough's first step defines it once, in
+plain words (`media/walkthrough/repository.md`).
+
+Why: users see "bead" anyway (the product name, `.beads/`, `bead/<id>` branches, `/bead`); "issue" collides with GitHub
+Issues and Jira in the same repo, which beads do not sync to; a bead is more than a ticket (acceptance criteria, a
+lifecycle, a session, a branch, a merge); and "issue" suggests a problem when epics and features are not. bd's own CLI
+says "issue"; that is bd's output and is not reworded.
+
+Out of scope, kept as is (the sling precedent above): command ids (`beadweaver.createIssue`, `closeIssue`, …), the
+view id `beadweaver.epics`, code identifiers (`Issue`, `IssueBackend`), persisted data, and text quoting bd output.
+
 ## Launch and takeover
 
 Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).

@@ -505,6 +505,15 @@ Each divergence is explained where the divergent thing is defined.
 **Applies to.** src/metrics/tracing.ts, src/metrics/trace.ts, every span call site.
 **Revisit if.** The bundle-size increase measured by the OTel core child is unacceptable (bw-rsyh measured dist/extension.js 795,736 -> 990,206 bytes, +194,470), or data ever needs to leave the machine (then vscode.env.createTelemetryLogger is the gate).
 
+## The user-facing term for a work item is "bead", never "issue" (2026-11-14, bw-hfze.6)
+
+**Rule.** Every user-visible string (view names, command titles, toasts, errors, empty states, walkthrough, webview headings) says "bead" for a work item; command ids, code identifiers (`Issue`, `beadweaver.createIssue`), persisted data and quoted bd output keep "issue" (conventions.md "UI term bead").
+**Why.** George's decision of 2026-11-03, over the epic's earlier note that engine words are decided with customers. (1) Users meet "bead" anyway: the product name, `.beads/`, `bead/<id>` branches, `/bead`, agents' transcripts. (2) "Issue" collides with GitHub Issues and Jira in the same repo, and beads sync to neither. (3) A bead is more than a ticket: acceptance criteria, a lifecycle, a session, a branch and a merge. (4) "Issue" suggests a problem; epics and features are not problems. Recorded counterpoint: bd's own CLI says "issue" (50 uses to 12 in `bd --help`) and PMs know the word, so a reader must be told what a bead is once, where it is first met (the walkthrough).
+**Rejected.** "Issue" everywhere (matches bd, but collides with GitHub/Jira and understates the object); "work item" or "task" (a third word that appears nowhere else in the product); a mix by surface (the state this fixed: "Active Beads" beside "All Issues").
+**Kind.** contract
+**Applies to.** `package.json` (titles, views, walkthrough), `media/walkthrough/`, `src/views/` user-visible strings, `BackendError` messages, `docs/design/conventions.md`.
+**Revisit if.** Customers read "bead" as jargon even after the walkthrough's definition, or bd renames its own term.
+
 ## One-way door
 
 ## Dispatched sessions ask through a permission broker, not refusal alone, across three launch modes (2026-10-07..10, bw-napf, bw-pcvv, bw-qjxw.2, bw-urfw, bw-rdcs.15, bw-dejk, bw-zfkb.1, bw-tcpd, bw-zfkb.2)

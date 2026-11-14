@@ -101,7 +101,7 @@ suite('Beadweaver extension', () => {
     assert.ok(container, 'activity-bar container');
     const view = contributes.views.beadweaver.find((v: { id: string }) => v.id === 'beadweaver.epics');
     assert.ok(view, 'beadweaver.epics view is contributed');
-    assert.strictEqual(view.name, 'All Issues');
+    assert.strictEqual(view.name, 'All Beads');
   });
 
   test('beadweaver.lite.stallMinutes is a setting that defaults to 30', () => {

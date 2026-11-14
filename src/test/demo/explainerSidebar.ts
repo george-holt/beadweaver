@@ -14,7 +14,7 @@ import { inPage, inWebview, targets, until, type Target } from './promoUi';
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The sections collapsed; every other Beadweaver section is left open. */
-const COLLAPSED = ['Views', 'All Issues'];
+const COLLAPSED = ['Views', 'All Beads'];
 /** Pixels kept under the Dispatch view's last meter, so the section's edge does not graze it. */
 const MARGIN = 8;
 /**

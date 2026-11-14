@@ -82,10 +82,10 @@ suite('Sidebar trees offer the graph view\'s context-menu verbs (bw-cmmw)', func
   });
 
   test('All Issues: right-click the same bead under its epic', async () => {
-    const section = await view.getContent().getSection<CustomTreeSection>('All Issues', CustomTreeSection);
+    const section = await view.getContent().getSection<CustomTreeSection>('All Beads', CustomTreeSection);
     await section.expand();
     await sleep(SETTLE);
-    const epic = await waitFor(`${EPIC} in All Issues`, async () => (await section.findItem(startsWith(`${EPIC} `), 2)) as CustomTreeItem | undefined);
+    const epic = await waitFor(`${EPIC} in All Beads`, async () => (await section.findItem(startsWith(`${EPIC} `), 2)) as CustomTreeItem | undefined);
     await epic.expand();
     await sleep(SETTLE);
     const row = await waitFor(`${BEAD} under ${EPIC}`, async () => {

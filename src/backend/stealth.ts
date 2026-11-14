@@ -353,7 +353,7 @@ export function isolatedHomeEnv(base: NodeJS.ProcessEnv, home: string, realHome:
  */
 export function initializeBeadsStealth(repoRoot: string, options: { prefix?: string; env?: NodeJS.ProcessEnv; globalConfig?: string; storeDir?: string } = {}): { restoredGlobalConfig: boolean } {
   if (options.prefix !== undefined && !/^[A-Za-z][A-Za-z0-9-]*$/.test(options.prefix)) {
-    throw new Error(`Not a usable issue prefix: ${options.prefix}`);
+    throw new Error(`Not a usable bead prefix:${options.prefix}`);
   }
   excludeBeads(repoRoot, options.env);
   if (options.storeDir) {

@@ -58,7 +58,7 @@ export function registerIssueCommands(deps: IssueCommandDeps): vscode.Disposable
     }
     const candidates = filter ? issues.filter(filter) : issues;
     if (candidates.length === 0) {
-      void vscode.window.showInformationMessage('No matching issues.');
+      void vscode.window.showInformationMessage('No matching beads.');
       return undefined;
     }
     const chosen = await vscode.window.showQuickPick(
@@ -111,7 +111,7 @@ export function registerIssueCommands(deps: IssueCommandDeps): vscode.Disposable
       if (!backend) {
         return;
       }
-      const issue = await resolveIssue(arg, backend, 'Close which issue?', (i) => i.status !== 'closed');
+      const issue = await resolveIssue(arg, backend, 'Close which bead?', (i) => i.status !== 'closed');
       if (!issue) {
         return;
       }
@@ -130,7 +130,7 @@ export function registerIssueCommands(deps: IssueCommandDeps): vscode.Disposable
       if (!backend) {
         return;
       }
-      const issue = await resolveIssue(arg, backend, 'Undefer which issue?', (i) => i.status === 'deferred');
+      const issue = await resolveIssue(arg, backend, 'Undefer which bead?', (i) => i.status === 'deferred');
       if (!issue) {
         return;
       }
@@ -143,7 +143,7 @@ export function registerIssueCommands(deps: IssueCommandDeps): vscode.Disposable
       if (!backend) {
         return;
       }
-      const issue = await resolveIssue(arg, backend, 'Delete which issue?');
+      const issue = await resolveIssue(arg, backend, 'Delete which bead?');
       if (!issue) {
         return;
       }
@@ -154,7 +154,7 @@ export function registerIssueCommands(deps: IssueCommandDeps): vscode.Disposable
       if (!backend) {
         return;
       }
-      const issue = await resolveIssue(arg, backend, 'Reopen which issue?', (i) => i.status === 'closed');
+      const issue = await resolveIssue(arg, backend, 'Reopen which bead?', (i) => i.status === 'closed');
       if (!issue) {
         return;
       }
@@ -165,7 +165,7 @@ export function registerIssueCommands(deps: IssueCommandDeps): vscode.Disposable
       if (!backend) {
         return;
       }
-      const issue = await resolveIssue(arg, backend, 'Add a comment to which issue?');
+      const issue = await resolveIssue(arg, backend, 'Add a comment to which bead?');
       if (!issue) {
         return;
       }

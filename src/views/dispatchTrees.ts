@@ -149,7 +149,7 @@ export class EpicsTreeProvider implements vscode.TreeDataProvider<EpicsTreeNode>
       this.bands = bands;
       const noEpic = noEpicBeadNodes(model, this.pending, this.currentFilter);
       const top: EpicsTreeNode[] = noEpic.length > 0 ? [...bands, { kind: 'noEpic', id: 'noEpic', label: 'No epic', children: noEpic }] : bands;
-      return top.length > 0 ? top : [{ message: isIssueFilterActive(this.currentFilter) ? 'No issues match the filters.' : 'No open epics.' }];
+      return top.length > 0 ? top : [{ message: isIssueFilterActive(this.currentFilter) ? 'No beads match the filters.' : 'No open epics.' }];
     }
     if (isBand(node)) {
       return node.epics;
@@ -228,7 +228,7 @@ export function registerIssueFilterCommands(provider: EpicsTreeProvider, view: {
     registerLoggedCommand('beadweaver.filterIssuesByStatus', async () => {
       const picked = await vscode.window.showQuickPick(
         ISSUE_STATUSES.map((s) => ({ label: ISSUE_STATUS_LABEL[s], status: s, picked: provider.filter.statuses.includes(s) })),
-        { canPickMany: true, title: 'Show issues with status' },
+        { canPickMany: true, title: 'Show beads with status' },
       );
       if (picked) {
         await apply({ ...provider.filter, statuses: picked.map((p) => p.status) });
@@ -239,14 +239,14 @@ export function registerIssueFilterCommands(provider: EpicsTreeProvider, view: {
       const types = [...ISSUE_TYPES, ...found.filter((t) => !ISSUE_TYPES.includes(t))];
       const picked = await vscode.window.showQuickPick(
         types.map((t) => ({ label: t, picked: provider.filter.types.includes(t) })),
-        { canPickMany: true, title: 'Show issues of type (none picked: every type)' },
+        { canPickMany: true, title: 'Show beads of type (none picked: every type)' },
       );
       if (picked) {
         await apply({ ...provider.filter, types: picked.length === types.length ? [] : picked.map((p) => p.label) });
       }
     }),
     registerLoggedCommand('beadweaver.filterIssuesByText', async () => {
-      const text = await vscode.window.showInputBox({ title: 'Filter issues by id or title', prompt: 'Case-insensitive; empty shows every issue', value: provider.filter.text });
+      const text = await vscode.window.showInputBox({ title: 'Filter beads by id or title', prompt: 'Case-insensitive; empty shows every bead', value: provider.filter.text });
       if (text !== undefined) {
         await apply({ ...provider.filter, text });
       }

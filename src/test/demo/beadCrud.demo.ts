@@ -323,7 +323,7 @@ suite('Bead CRUD from VS Code demo', function () {
 
   test('1. create a child of the epic, from the bead form', async () => {
     await vscode.commands.executeCommand('beadweaver.epics.focus');
-    await showOnly('All Issues');
+    await showOnly('All Beads');
     await sleep(1500);
     await step('The epic before', '01a-epic-before', `"${EPIC}" (Observability) is one of the epics seeded in this throwaway workspace; it has no child of its own yet called "${CHILD_TITLE}".`);
 

@@ -2,6 +2,9 @@
 
 Beadweaver reads one Beads store: the `.beads` folder of a project.
 
+A **bead** is one piece of work you hand to an agent: a task, bug or feature with a title,
+acceptance criteria, and a branch where the agent does it. The store is where every bead lives.
+
 By default that is the first folder in your workspace. If your beads live elsewhere, choose
 **Select Bead Repository…** and pick the project directory (or its `.beads` folder). Beadweaver
 saves it, and every view, the Dispatch tab and the sidebar strip switch to it at once.
