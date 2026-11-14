@@ -64,6 +64,35 @@ test("each narration clip starts at its beat's start and ends inside its beat", 
   });
 });
 
+// Pacing by the viewer (bw-jtrb): pacing.js's rule applied to the plan.
+const { pacingReport } = require('./pacing');
+
+test('a take faster than its beat needs holds its last frame, and every segment lasts at least the viewer minimum', () => {
+  // beat 9's mark ("read") runs to the next filmed mark: 1s of footage against a clip of ~11s.
+  const p = plan({ ...TAKES, sections23: { ...TAKES.sections23, marks: { plan: 0, read: 12, state: 13 } } });
+  const read = p.segments.find((s) => s.take === 'sections23' && s.from === 12);
+  assert.ok(near(read.to - read.from, 1));
+  assert.ok(read.hold > 5, 'the frame is held');
+  assert.strictEqual(read.speed, undefined);
+  for (const s of p.segments.filter((x) => !x.variant)) assert.ok(s.duration + 1e-6 >= s.viewer, `beat ${s.beat} lasts its viewer minimum`);
+});
+
+test('a take slower than its beat needs is played faster, and the film plays it so', () => {
+  const p = plan({ ...TAKES, sections23: { ...TAKES.sections23, marks: { plan: 0, read: 12, state: 40 } } });
+  const read = p.segments.find((s) => s.take === 'sections23' && s.from === 12);
+  assert.ok(read.speed > 1 && read.speed <= 3, `speed ${read.speed}`);
+  assert.strictEqual(read.hold, 0);
+  assert.match(filterOf(ARGS(p)), new RegExp(`setpts=PTS/${read.speed}`));
+});
+
+test('the pacing report has a row per beat with the app, narration and viewer times, and flags no beat of the film as short', () => {
+  const rows = pacingReport(plan());
+  assert.strictEqual(rows.length, 18);
+  assert.ok(rows.every((r) => r.narration > 0 && r.viewer > 0));
+  assert.ok(rows.some((r) => r.app !== null) && rows.some((r) => r.app === null));
+  assert.deepStrictEqual(rows.filter((r) => r.short), []);
+});
+
 test('each slide is shown once, in the order and section the script directs; the strips are no slide of their own', () => {
   const p = plan();
   const shown = [...p.segments.filter((s) => s.slide && !s.recall && !s.variant).map((s) => ({ id: s.slide, section: s.section })), { id: p.title.slide, section: 9 }];

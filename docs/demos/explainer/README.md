@@ -81,6 +81,39 @@ own pace and are only started in time. So after a script edit, rerun
 `node --test scripts/demo/explainer/sections23.test.js scripts/demo/explainer/sections457.test.js`.
 Those tests fail if a phrase a take acts on is no longer spoken, or is now spoken out of order.
 
+## Pacing by the viewer (bw-jtrb)
+
+The app is no longer what sets a beat's length; the viewer's time to take the screen in is.
+`scripts/demo/explainer/pacing.js` (pure, `pacing.test.js`) states the rule, and `planFilm` applies it.
+
+**The viewer's minimum** for what a segment shows:
+`max(1.5 s, words / 3.5 + elements × 0.8 s)`.
+
+- *words* are the words on screen: a slide's text (`slides.json`), or the labels and typed text of the pointer
+  targets a take logs in that stretch (`clicks.json`); *elements* are the slide's lines of text (a picture with no
+  text is one) or the take's pointer targets.
+- 3.5 words/s is 210 wpm, under the usual 240 because the text is figures and names; 0.8 s is the time to find and
+  register each new element.
+- Something the viewer has already read (a recall, a variant, a slide carried on or shown again, the BASIS word
+  whole) counts as one element and no words.
+
+**The rule.** A beat's last segment lasts `target = max(narration's clip + TAIL, viewer minimum)`; a take's
+footage of `f` seconds is fitted to it:
+
+| Footage against `target` | The film |
+|---|---|
+| `f < target` (app faster) | holds the last frame for `target − f` |
+| `f ≤ target + 1 s` | plays as filmed |
+| `f > target + 1 s` (app slower) | plays the wait faster by `min(3, f / target)`; past 3× the end of the footage is trimmed to fit |
+
+A push-in segment, the whole long conversation and a segment that is not its beat's last are never retimed (their
+length is the take's, the script's or the clip's); a slide under its minimum is lengthened to it.
+
+**The report.** Every assembly logs, and writes to `take-<n>/film-pacing.json`, one row per beat: the app's own time
+(seconds of take footage it shows; `-` for a beat of slides), the narration's, the viewer minimum, the time shown,
+and `SHORT of the viewer minimum` where the time shown is under it (a non-last part of a beat, whose length the
+script fixes, is the one place that can happen).
+
 ## For the listen (criterion 5)
 
 Play each Kokoro clip in `narration/` against the same beat of the read in `voiceover/` (rebuild

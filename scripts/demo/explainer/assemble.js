@@ -30,6 +30,7 @@ const { speechParts } = require('../run-narrate');
 const { aboveCaptions, STRIP_HEIGHT, stripId } = require('./slides');
 const { toSrt, findTool, probeMedia, NO_FFMPEG_NOTICE } = require('../recorder');
 const { followPath, slicePath, cameraFilter, stateAt, closerTo } = require('./camera');
+const { viewerMinimum, slideCounts, takeCounts, retime, pacingReport, formatReport } = require('./pacing');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
 const DEMO_DIR = path.join(ROOT, 'docs', 'demos', 'explainer');
@@ -215,7 +216,7 @@ const BEAT_SOURCES = [
     { slide: 'basis-2', variant: true, until: 'State,' },
     { slide: 'basis-3', variant: true, until: 'Intent,' },
     { slide: 'basis-4', variant: true, until: 'and Steering.' },
-    { slide: 'basis' },
+    { slide: 'basis', seen: true }, // the word whole: every letter and word was shown, one by one, on the variants before it
   ],
   [{ slide: 'basis-loop' }],
   // Intent: the long conversation recalled, then the planning chat; the rest of the plan.
@@ -334,6 +335,8 @@ function planFilm({ beats, takes, slides }) {
       const last = k === parts.length - 1;
       const seg = { section, beat: b.index };
       let footage = 0;
+      let viewer = 0;
+      let retimed = null;
       if (p.take) {
         const source = takes[p.take];
         if (!source) throw new Error(`no take ${p.take} for beat ${b.index}`);
@@ -347,16 +350,30 @@ function planFilm({ beats, takes, slides }) {
           to = later.length ? Math.min(...later) : Math.min(source.duration, from + (spans[p.take][p.mark] ?? Infinity));
         }
         if (!(to > from)) throw new Error(`${p.take}: beat ${p.mark ?? b.index} has no footage (${from}s to ${to}s)`);
+        viewer = viewerMinimum(takeCounts(source.targets, from, to));
+        footage = to - from;
+        // Pacing by the viewer (bw-jtrb): a marked take's last stretch is held, played faster or trimmed to fit
+        // max(the narration's need, the viewer's minimum) -- retime's rule, README "Pacing by the viewer".
+        if (last && p.mark && !p.pushIn) {
+          const r = retime({ footage, need: need - elapsed, viewer });
+          to = from + r.source;
+          footage = r.source;
+          retimed = r;
+          if (r.speed !== 1) seg.speed = r.speed;
+        }
         Object.assign(seg, { take: p.take, from, to }, p.volume !== undefined ? { volume: p.volume } : {});
         // A push-in's start is given in the take's own time; the segment keeps it from its own start.
         if (p.pushIn) seg.pushIn = { z: p.pushIn.z, cx: p.pushIn.cx, cy: p.pushIn.cy, at: Math.max(0, p.pushIn.from - from) };
         // Otherwise the follow camera, where the take logged its pointer (bw-edyw): the stretch of its path this segment shows.
         else if (source.camera) seg.camera = slicePath(source.camera, from, to);
-        footage = to - from;
       }
       // A slide shown `again` is outside the shown-once order, like a variant; one `carried` into the next section's beat
       // (section 1's three failures, opening BASIS) is its showing there.
       if (p.slide) Object.assign(seg, { slide: p.again || p.carried ? p.slide : placed(p.slide, section) }, p.take ? { over: true } : {}, p.variant || p.again ? { variant: true } : {});
+      // What a slide shows needs its words read and its lines found; a recall is a glance at what the viewer has seen.
+      // A variant, a slide carried on or shown again is the same text the viewer has already read.
+      if (p.slide && !p.take) viewer = p.recall || p.variant || p.again || p.carried || p.seen ? viewerMinimum({ words: 0, elements: 1 }) : viewerMinimum(slideCounts(slideOf[p.slide]));
+      if (p.zoom) viewer = viewerMinimum({ words: 0, elements: 1 });
       if (p.until) footage = phraseAt(b.text, b.duration, p.until) - elapsed;
       if (p.afterClip !== undefined) footage = b.duration + p.afterClip;
       if (p.seconds !== undefined) footage = p.seconds;
@@ -372,8 +389,8 @@ function planFilm({ beats, takes, slides }) {
         seg.strip = stripId(STRIP_OF[section]);
         if (!slideOf[seg.strip]) throw new Error(`no slide ${seg.strip} in slides.json (npm run demo:explainer-slides)`);
       }
-      const duration = last ? Math.max(footage, need - elapsed, p.take ? 0 : 1) : footage;
-      segments.push({ ...seg, hold: p.take ? duration - footage : 0, start, duration });
+      const duration = retimed ? retimed.duration : last ? Math.max(footage, need - elapsed, viewer, p.take ? 0 : 1) : footage;
+      segments.push({ ...seg, hold: retimed ? retimed.hold : p.take ? duration - footage : 0, viewer, start, duration });
       start += duration;
       elapsed += duration;
     });
@@ -442,7 +459,10 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
       return;
     }
     const hold = s.hold > 0 ? `,tpad=stop_mode=clone:stop_duration=${s.hold.toFixed(3)}` : '';
-    let cut = `[${s.take}_${i}]trim=start=${s.from}:end=${s.to},setpts=PTS-STARTPTS${hold}`;
+    // A wait played faster (pacing.js retime): the frames' timestamps compressed after the cut.
+    const faster = s.speed > 1 ? `,setpts=PTS/${s.speed}` : '';
+    const played = s.speed > 1 ? s.to - s.from : s.duration; // seconds of footage the camera is drawn over
+    let cut = `[${s.take}_${i}]trim=start=${s.from}:end=${s.to},setpts=PTS-STARTPTS${hold}${faster}`;
     if (s.pushIn || s.camera) {
       // The take again at its recorded size, its cursor scaled up to match, on its 16:9 canvas, then pushed in (by hand,
       // pushIn) or followed (camera). The cursor is composited here, before the crop, so it zooms with the interface.
@@ -460,7 +480,7 @@ function filmArgs({ plan, inputs, slidesDir, slideFiles, narrationDir, srt, out 
       }
       const window = stretch.length ? '' : `,trim=start=${s.from}:end=${s.to}`;
       cut = `${raw}${window},setpts=PTS-STARTPTS${hold},pad=${canvas.width}:${canvas.height}:${canvas.left}:${canvas.top}:color=black,` +
-        `${s.pushIn ? pushIn({ ...s.pushIn, duration: s.duration, scale: canvas.width / OUTPUT.width }) : cameraFilter(s.camera, { canvas, duration: s.duration })},format=yuv420p`;
+        `${s.pushIn ? pushIn({ ...s.pushIn, duration: s.duration, scale: canvas.width / OUTPUT.width }) : cameraFilter(s.camera, { canvas, duration: played })},format=yuv420p${faster}`;
     }
     if (!s.over) {
       chains.push(`${cut}[${o}]`);
@@ -563,7 +583,7 @@ async function assemble(takeDir, { log = console.log } = {}) {
       await renderOverlay({ clicks: scaled, fps: OUTPUT.fps, duration: takes[take].duration, out: inputs[take].overlay, ffmpeg });
       // The follow camera: the pointer log in the take's recorded pixels (bw-edyw).
       const r = video.width / doc.width;
-      const targets = doc.clicks.map((c) => ({ t: c.t, rect: { x: c.rect.x * r, y: c.rect.y * r, width: c.rect.width * r, height: c.rect.height * r } }));
+      const targets = doc.clicks.map((c) => ({ t: c.t, label: c.label, typed: c.typed, rect: { x: c.rect.x * r, y: c.rect.y * r, width: c.rect.width * r, height: c.rect.height * r } }));
       takes[take].targets = targets;
       takes[take].camera = followPath({ clicks: targets, canvas: canvasOf(video.width, video.height) });
     }
@@ -575,6 +595,10 @@ async function assemble(takeDir, { log = console.log } = {}) {
   fs.writeFileSync(srt, toSrt(captionCues(plan.clips)));
   const out = path.join(takeDir, 'film.mp4');
   fs.writeFileSync(path.join(takeDir, 'film-plan.json'), `${JSON.stringify({ ...plan, inputs }, null, 2)}\n`);
+  // The pacing report (bw-jtrb): per beat the app's, the narration's and the viewer's time, a short beat flagged.
+  const pacing = pacingReport(plan);
+  fs.writeFileSync(path.join(takeDir, 'film-pacing.json'), `${JSON.stringify(pacing, null, 2)}\n`);
+  for (const line of formatReport(pacing)) log(`pacing: ${line}`);
   log(`film: ${plan.segments.length} segments over ${plan.clips.length} beats and the title card, ${plan.duration.toFixed(1)}s`);
   const slideFiles = Object.fromEntries(slides.map((s) => [s.id, s.file]));
   const args = filmArgs({ plan, inputs, slidesDir: SLIDES_DIR, slideFiles, narrationDir, srt, out });
