@@ -11,7 +11,6 @@
  * `kit-hooks` area, which the area view shows and the project view does not.
  */
 import * as assert from 'assert';
-import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { By, VSBrowser, WebView, Workbench } from 'vscode-extension-tester';
@@ -21,20 +20,11 @@ const WORKSPACE = process.env.BW_DEMO_PATH ?? '';
 const HOME = process.env.BEADWEAVER_HOME ?? '';
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-const git = (args: string[], input?: string): string => execFileSync('git', args, { cwd: WORKSPACE, input, encoding: 'utf8' }).trim();
-const writeJson = (file: string, value: unknown): void => {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(value, null, 2));
-};
-
-/** Commits `.beadweaver/settings.json` onto `refs/beadweaver/main` without touching the working tree or HEAD. */
-function landTeamSettings(settings: unknown): void {
-  const blob = git(['hash-object', '-w', '--stdin'], JSON.stringify(settings));
-  const sub = git(['mktree'], `100644 blob ${blob}\tsettings.json\n`);
-  const tree = git(['mktree'], `040000 tree ${sub}\t.beadweaver\n`);
-  const commit = git(['-c', 'user.name=demo', '-c', 'user.email=demo@example.invalid', 'commit-tree', tree, '-m', 'team gate settings (bw-uvke.5 demo)']);
-  git(['update-ref', 'refs/beadweaver/main', commit]);
-}
+// The landing helper is shared with the Gates fixtures (bw-gvea); it commits the team layer with git plumbing.
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const layers = require('../../scripts/ui-review/fixtures/settingsLayers.js');
+const writeJson: (file: string, value: unknown) => void = layers.writeJson;
+const landTeamSettings = (settings: unknown): void => layers.landTeamSettings(WORKSPACE, settings, 'team gate settings (bw-uvke.5 demo)');
 
 suite('bw-uvke.5 Demo Capture: where each gate value comes from', function () {
   this.timeout(300_000);
