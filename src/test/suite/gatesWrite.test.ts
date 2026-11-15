@@ -77,6 +77,20 @@ suite('gates: write', () => {
     assert.ok(html.includes('data-layer-choice="team"') && html.includes('data-layer-choice="local"') && html.includes('data-layer-choice="global"'));
     assert.ok(html.includes('locked by the team'), 'says the lock');
   });
+
+  test('the sample field is present (shown) only on a sampled entry, and the toggle script and blank row follow the mode (bw-dych)', () => {
+    const entry = (mode: GateEntry['mode'], sample?: number) =>
+      ({ type: 'human', mode, ...(sample ? { sample } : {}), layer: 'default', locked: false, loosened: false }) as never;
+    const gate = { gate: 'merge', mode: 'sampled', entries: [entry('sampled', 4), entry('human-before')], ignored: [] } as never;
+    const html = renderGateEditor('merge', gate, { nonce: 'n', cspSource: 'c' });
+    const rows = html.split('<div class="row" data-entry>').slice(1);
+    assert.strictEqual(rows.length, 3, 'two saved rows plus the blank template');
+    const shown = (r: string) => /<label data-sample-field(?![^>]*\shidden)[^>]*>/.test(r) && r.includes('name="sample"');
+    assert.ok(shown(rows[0]), 'sampled row shows it');
+    assert.ok(!shown(rows[1]), 'non-sampled row hides it');
+    assert.ok(!shown(rows[2]), 'a new blank entry (approval before) hides it');
+    assert.ok(html.includes("addEventListener('change'") && html.includes('data-sample-field'), 'changing Mode toggles it');
+  });
 });
 
 /** An in-memory repo: one base commit's files, and the branches made from it. */

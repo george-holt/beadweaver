@@ -333,7 +333,7 @@ function entryEditRow(e: ResolvedEntry | undefined, checkNames: readonly string[
   return `<div class="row" data-entry>
 <label>Who checks ${selectHtml('type', TYPE_OPTIONS, e?.type ?? 'human')}</label>
 <label>Mode ${selectHtml('mode', MODE_OPTIONS, e?.mode ?? 'human-before')}</label>
-<label>1 in <input type="number" name="sample" min="1" value="${esc(e?.sample ?? '')}" aria-label="Sample: review 1 in N"></label>
+<label data-sample-field${(e?.mode ?? 'human-before') === 'sampled' ? '' : ' hidden'}>1 in <input type="number" name="sample" min="1" value="${esc(e?.sample ?? '')}" aria-label="Sample: review 1 in N"></label>
 <label>Check ${selectHtml('check', [{ value: '', label: '(none)' }, ...checks.map((c) => ({ value: c, label: c }))], e?.check ?? '')}</label>
 <label>Only for type <input type="text" name="whenType" value="${esc(types)}" placeholder="any"></label>
 <label>with a label <input type="text" name="whenLabels" value="${esc((when.labels ?? []).join(', '))}" placeholder="any"></label>
@@ -398,6 +398,7 @@ function readRow(r) {
   return e;
 }
 document.getElementById('add').addEventListener('click', () => { document.getElementById('entries').appendChild(document.getElementById('blank').content.cloneNode(true)); });
+form.addEventListener('change', (ev) => { if (ev.target.name === 'mode') { ev.target.closest('[data-entry]').querySelector('[data-sample-field]').hidden = ev.target.value !== 'sampled'; } });
 form.addEventListener('click', (ev) => { if (ev.target.hasAttribute('data-remove')) { ev.target.closest('[data-entry]').remove(); } });
 document.getElementById('cancel').addEventListener('click', () => vscode.postMessage({ cancel: true }));
 form.addEventListener('submit', (ev) => {
