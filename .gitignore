@@ -64,3 +64,6 @@ video/fixtures/music/*
 __pycache__/
 *.pyc
 .stryker-lists.json
+
+# Review window output (bw-uhav)
+.ui-review/
