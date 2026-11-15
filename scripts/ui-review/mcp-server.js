@@ -20,6 +20,13 @@ const { execFileSync } = require('node:child_process');
 const ROOT = path.resolve(__dirname, '..', '..');
 const THEME_NAMES = ['dark', 'light', 'hc'];
 const ACTIONS = ['click', 'hover', 'type', 'key', 'command', 'scroll'];
+// Commands that restart the extension host. The review pipe's server lives in that host and window.js never
+// reconnects (bw-bskj), so these would hang every later call until the server restarts. Lower case.
+const RELOAD_COMMANDS = [
+  'workbench.action.reloadwindow',
+  'workbench.action.reloadwindowwithextensionsdisabled',
+  'workbench.action.restartextensionhost',
+];
 
 /**
  * The screen registry. `open` is the window's name for the screen (window.js SCREENS); `command` and `viewType` say
@@ -262,6 +269,9 @@ function createServer(deps) {
       let step;
       if (args.action === 'command') {
         if (!args.command) throw invalid('command needs a command id');
+        if (RELOAD_COMMANDS.includes(String(args.command).toLowerCase())) {
+          throw invalid(`${args.command} is refused: it restarts the extension host, which closes the review pipe and leaves every later call timing out. Use reset to reload the current fixture instead`);
+        }
         step = { command: args.command, args: args.args };
       } else if (args.action === 'key') {
         if (!args.key) throw invalid('key needs a key, e.g. Enter');

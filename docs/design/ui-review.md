@@ -29,7 +29,7 @@ checkout means running install again: it rewrites a stale path.
 |---|---|
 | `list_screens`, `list_fixtures` | the registry below, and each fixture's story (what the reviewer should see and why); no window needed |
 | `show(screen, fixture, theme)` | applies the fixture, sets the theme (`dark`, `light`, `hc`), opens the screen; returns the screen as an image (cropped, 2x), a smaller image of the whole window, the text snapshot (accessibility tree and visible text), the story and the spec page path |
-| `act(action, ...)` | `click`, `hover`, `type`, `key`, `command` or `scroll`; elements by CSS `selector` or visible `text` in the screen's target; returns the new image and snapshot |
+| `act(action, ...)` | `click`, `hover`, `type`, `key`, `command` or `scroll`; elements by CSS `selector` or visible `text` in the screen's target; returns the new image and snapshot; `command` refuses the window-reload commands (`reloadWindow`, `reloadWindowWithExtensionsDisabled`, `restartExtensionHost`) and says to use `reset`, because a reload restarts the extension host that holds the review pipe and `window.js` does not reconnect (bw-bskj) |
 | `full_page: true` (on `show`, `act`, `reset`) | Below the fold (bw-ygby): the plain image is the top of the page only, since a screenshot shows what is painted. `full_page` returns ordered tiles covering the webview's whole scroll height (`scripts/ui-review/tiles.js` plans them; the last is pulled back to end at the bottom), and says the range covered. `act scroll` brings one element to the top instead |
 | `console()` | console messages and errors since the last call |
 | `reset()` | re-applies the current fixture and reopens the screen |

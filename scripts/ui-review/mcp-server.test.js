@@ -149,6 +149,18 @@ test('act with a command runs it through the window', async () => {
   assert.deepStrictEqual(log.filter((l) => l[0] === 'act' && !l[1].wait).pop()[1], { command: 'workbench.action.toggleSidebarVisibility', args: undefined });
 });
 
+for (const id of ['workbench.action.reloadWindow', 'workbench.action.reloadWindowWithExtensionsDisabled', 'workbench.action.restartExtensionHost', 'Workbench.Action.ReloadWindow']) {
+  test(`act refuses ${id} and says to use reset (bw-bskj)`, async () => {
+    const { rpc, log } = setup();
+    await rpc('tools/call', { name: 'show', arguments: { screen: 'gates' } });
+    const before = log.length;
+    const r = await rpc('tools/call', { name: 'act', arguments: { action: 'command', command: id } });
+    assert.strictEqual(r.error.code, -32602);
+    assert.match(r.error.message, /use reset/i);
+    assert.strictEqual(log.length, before, 'the window was not touched');
+  });
+}
+
 test('act before show says to call show first; a bad action names the valid ones', async () => {
   const { rpc } = setup();
   const a = await rpc('tools/call', { name: 'act', arguments: { action: 'click', text: 'x' } });
