@@ -1560,6 +1560,7 @@
     "ui-review:smoke": "npm run compile && npm run compile:tests && node scripts/ui-review/smoke.js",
     "ui-review:mcp-smoke": "npm run compile && npm run compile:tests && node scripts/ui-review/mcp-smoke.js",
     "ui-review:install": "node scripts/ui-review/install.js",
+    "demo:ui-review": "npm run compile && npm run compile:tests && node scripts/demo/run-ui-review-demo.js",
     "demo:button-theme":"npm run compile && npm run compile:tests && node scripts/demo/run-button-theme-demo.js",
     "demo:sidebar-search": "npm run compile && npm run compile:tests && node scripts/demo/run-sidebar-search-demo.js",
     "demo:decision-options": "npm run compile && npm run compile:tests && node scripts/demo/run-decision-options-demo.js",
