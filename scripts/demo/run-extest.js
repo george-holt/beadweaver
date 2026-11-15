@@ -26,6 +26,8 @@ const { settle } = require('../quarantine.js');
 const { takeSlot } = require('../take-slot.js');
 const { takeScenario } = require('./capture-scenarios.js');
 const { tempWorkspace } = require('../temp-workspace.js');
+const { resolveVscodeTestCache } = require('../vscode-test-cache.js');
+const { templateUsable, saveChromedriver, assembleFromCache, withOffline } = require('./extest-template.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const TEMPLATE = path.join(os.tmpdir(), 'bw-extest-template');
@@ -55,7 +57,7 @@ function pinCodeVersion(args, version) {
 }
 
 function spawnExtest(args, env) {
-  args = pinCodeVersion(args, templateCodeVersion());
+  args = withOffline(pinCodeVersion(args, templateCodeVersion()), TEMPLATE);
   // A shell so the npm .cmd shim runs on Windows; every argument here is a path or flag with no shell metacharacters.
   return spawnSync([EXTEST, ...args.map((a) => (/[\s&|<>^%"]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a))].join(' '), { stdio: 'inherit', shell: true, cwd: ROOT, env });
 }
@@ -118,11 +120,24 @@ function logExtestRun(label, outcome, started) {
 }
 
 function ensureTemplate() {
-  if (fs.existsSync(TEMPLATE)) return;
+  const cacheDir = resolveVscodeTestCache({ repoRoot: ROOT });
+  if (templateUsable(TEMPLATE)) {
+    saveChromedriver(TEMPLATE, cacheDir);
+    return;
+  }
+  // bw-cpbw: a template that exists but cannot start (a half-extracted download) is rebuilt, not trusted.
+  if (fs.existsSync(TEMPLATE)) fs.rmSync(TEMPLATE, { recursive: true, force: true });
   const building = `${TEMPLATE}-${process.pid}`;
   try {
-    extest(['get-vscode', '--storage', building]);
-    extest(['get-chromedriver', '--storage', building]);
+    // bw-cpbw: prefer the VS Code `npm test` already cached in the main checkout: no network, nothing to extract.
+    const cached = assembleFromCache(cacheDir, building);
+    if (cached) console.log(`extest template: VS Code ${cached} from ${cacheDir} (offline)`);
+    else {
+      fs.rmSync(building, { recursive: true, force: true });
+      extest(['get-vscode', '--storage', building]);
+      extest(['get-chromedriver', '--storage', building]);
+      saveChromedriver(building, cacheDir);
+    }
     try {
       fs.renameSync(building, TEMPLATE);
     } catch {

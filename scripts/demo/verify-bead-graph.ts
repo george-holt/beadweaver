@@ -203,30 +203,30 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
   }
 
   suiteSetup(async function () {
-    this.timeout(90_000);
+    this.timeout(150_000);
     ensureDir();
     const browser = VSBrowser.instance;
     await browser.waitForWorkbench();
     await sleep(LONG_SETTLE);
     const workbench = new Workbench();
-    await workbench.executeCommand('Beadweaver: Open Dispatch');
-    await sleep(LONG_SETTLE);
-    view = new WebView();
-    await view.switchToFrame(20_000);
+    // bw-cpbw: right after launch the palette sometimes throws ElementNotInteractableError (2 of ~10 runs), or the
+    // webview iframe is slow to appear; open the panel and find its frame as one step, and wait it out once.
+    const { retryLaunchFlake } = require('../../scripts/demo/extest-template.js') as { retryLaunchFlake: (fn: () => Promise<unknown>, settle?: () => Promise<void>) => Promise<unknown> };
+    await retryLaunchFlake(async () => {
+      await workbench.executeCommand('Beadweaver: Open Dispatch');
+      await sleep(LONG_SETTLE);
+      view = new WebView();
+      await view.switchToFrame(20_000);
+    }, () => sleep(LONG_SETTLE));
     // The page posts "Reading beads..." until the first model arrives (bd shells out), so wait
-    // rather than assume a fixed settle time is enough. The panel opens on the Now tab; the centre view toggle
-    // lives under Dispatch, so pick that tab, then switch the centre column to the graph.
+    // rather than assume a fixed settle time is enough. The panel opens on the Now tab; pick the Graph tab.
     try {
-      const dispatchTab = await driver().wait(
-        until.elementLocated(By.xpath(".//div[@class='tabs']//button[@role='tab' and normalize-space(text())='Dispatch']")),
+      // bw-cpbw: Graph is a tab of its own now (bw-uczr.3 removed the centre-view toggle under Dispatch).
+      const graphTab = await driver().wait(
+        until.elementLocated(By.xpath(".//div[@class='tabs']//button[@role='tab' and normalize-space(text())='Graph']")),
         30_000,
       );
-      await dispatchTab.click();
-      const graphToggle = await driver().wait(
-        until.elementLocated(By.xpath(".//div[@class='views']//button[normalize-space(text())='Graph']")),
-        30_000,
-      );
-      await graphToggle.click();
+      await graphTab.click();
       await driver().wait(until.elementLocated(By.css('.card')), 20_000);
     } catch (err) {
       await screenshot('setup-failure');

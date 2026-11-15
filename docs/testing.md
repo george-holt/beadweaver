@@ -1398,8 +1398,12 @@ node scripts/demo/run-lite-v0.js [path-to-bw-demo] [--keep] [--out <dir>]
 - **`--out <dir>`** writes the demo's screenshots and walkthrough there instead of `docs/demos/<name>/`. Two copies
   of the same runner write to the same `docs/demos/<name>/` by default, so give each its own `--out` when running
   them together.
-- The VS Code that `extest` drives is downloaded once into `<tmp>/bw-extest-template` and copied into each run's
-  storage (`scripts/demo/run-extest.js`).
+- The VS Code that `extest` drives lives in `<tmp>/bw-extest-template` and is copied into each run's
+  storage (`scripts/demo/run-extest.js`). It is built from the main checkout's `.vscode-test` (the newest complete
+  VS Code `npm test` cached) plus a ChromeDriver kept in that cache by the last online build, and runs with extest's
+  `--offline`, so no network is needed (bw-cpbw, `scripts/demo/extest-template.js`). With no such cache it is
+  downloaded as before (and the ChromeDriver is cached for next time). A template without `Code.exe` (a
+  half-extracted download) is rebuilt, and the Dispatch panel's post-launch open is retried once.
 - `@vscode/test-electron` caches its download in `.vscode-test/`; the first run in a checkout downloads it, so do
   not start several first runs at once.
 
