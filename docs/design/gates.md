@@ -147,7 +147,8 @@ other if the built-in check counts differ from the table's numbered items.
 - **Who checks is the signal on every row**, an icon plus a word that differ in shape and border style, never
   colour alone, so the page has no key: a person (*Approval*), a command (*Automatic*, a dashed ring) and an AI
   agent (*AI review*, a sparkle). Only the first two occur today; the third is drawn for the agentic gates the
-  validation types (`ai-review`, `decision-review`) already name.
+  validation types (`ai-review`, `decision-review`) already name. The icon is who checks; the word is the entry's
+  mode, so a command at `human-before` reads *Approval* with the dashed ring, never *Automatic* (bw-kdec).
 - **Forward only, by choice for now.** The spec's send-backs (verify failure, Reject, a merge conflict or
   post-merge test failure all return the bead to its own session, with retry budgets; Landed can start a revert or
   fix-forward bead) are not drawn; they are failure handling, not gates. The page also does not show bead states

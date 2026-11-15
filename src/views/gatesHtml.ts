@@ -34,22 +34,29 @@ interface Badge {
 
 /** The badge for one entry: the icon is who checks; the word adds how (when a person acts, or that a check decides alone). */
 export function entryBadge(type: ValidationType, mode: GateMode): Badge & { cls: string } {
+  // The word always names the mode (bw-kdec), so it agrees with the mode text beside it; the icon is who checks.
+  const how = modeWord(mode);
   if (type === 'human') {
-    if (mode === 'human-after') {
-      return { cls: 'human', icon: svg(PERSON_OUTLINE('')), word: 'Review after' };
-    }
-    if (mode === 'sampled') {
-      return { cls: 'human', icon: svg(PERSON_OUTLINE(' stroke-dasharray="2 1.5"')), word: 'Sampled review' };
-    }
-    return { cls: 'human', icon: svg(PERSON), word: 'Approval' };
+    const icon = mode === 'human-after' ? svg(PERSON_OUTLINE('')) : mode === 'sampled' ? svg(PERSON_OUTLINE(' stroke-dasharray="2 1.5"')) : svg(PERSON);
+    return { cls: 'human', icon, word: how };
   }
   if (type === 'ai-review') {
-    return { cls: 'ai', icon: svg(SPARKLE), word: 'AI review' };
+    return { cls: 'ai', icon: svg(SPARKLE), word: mode === 'automatic' ? 'AI review' : `AI review, ${how.toLowerCase()}` };
   }
   if (type === 'decision-review') {
-    return { cls: 'human', icon: svg(PERSON_OUTLINE('')), word: 'Decision review' };
+    return { cls: 'human', icon: svg(PERSON_OUTLINE('')), word: mode === 'automatic' ? 'Decision review' : `Decision review, ${how.toLowerCase()}` };
   }
-  return { cls: 'check', icon: svg(RING), word: 'Automatic' };
+  return { cls: 'check', icon: svg(RING), word: how };
+}
+
+/** The badge word for a mode: what happens to the work, in the same terms as {@link modePhrase}. */
+function modeWord(mode: GateMode): string {
+  switch (mode) {
+    case 'human-before': return 'Approval';
+    case 'human-after': return 'Review after';
+    case 'sampled': return 'Sampled review';
+    default: return 'Automatic';
+  }
 }
 
 const STYLE = `

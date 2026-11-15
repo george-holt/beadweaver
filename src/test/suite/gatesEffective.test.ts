@@ -6,7 +6,8 @@ import type { Issue } from '../../backend/types';
 import { buildLifecycle } from '../../gates/lifecycleModel';
 import { effectiveForScope, scopeChoices } from '../../gates/scope';
 import { projectSettingsPath } from '../../settings/projectSettings';
-import { renderGatesPage } from '../../views/gatesHtml';
+import type { GateMode } from '../../gates/policy';
+import { entryBadge, modePhrase, renderGatesPage } from '../../views/gatesHtml';
 
 /** bw-uvke.5: the Gates page shows the effective policy: layer per value, team locks, loosened values, and a scope picker. */
 const bead = (over: Partial<Issue> = {}): Issue => ({ id: 'bw-t', title: 't', status: 'open', priority: 2, issueType: 'task', dependencies: [], ...over });
@@ -65,6 +66,32 @@ suite('gates: effective', () => {
     assert.ok(policyOf(html, 'merge').includes('data-layer="repo"') && policyOf(html, 'merge').includes('from team'));
     assert.ok(policyOf(html, 'plan').includes('data-layer="local"') && policyOf(html, 'plan').includes('from local'));
     assert.ok(policyOf(html, 'afterMerge').includes('from built-in default'));
+  });
+
+  test('bw-kdec: the Launch check at approval before shows an approval badge, not Automatic', () => {
+    const launch = policyOf(page(), 'launch');
+    assert.ok(launch.includes('approval before'), launch);
+    assert.ok(!launch.includes('Automatic'), launch);
+    assert.ok(/<span class="word">Approval<\/span>/.test(launch), launch);
+  });
+
+  test('bw-kdec: the badge word and the mode text agree for every type and mode', () => {
+    const expected: Record<GateMode, { word: RegExp; text: string }> = {
+      'human-before': { word: /approval/i, text: 'approval before' },
+      'human-after': { word: /review after/i, text: 'review after' },
+      sampled: { word: /sampled review/i, text: 'sampled review' },
+      automatic: { word: /^Automatic$|^AI review$|^Decision review$/, text: 'automatic' },
+    };
+    for (const type of ['check', 'human', 'ai-review', 'decision-review'] as const) {
+      for (const mode of ['human-before', 'human-after', 'sampled', 'automatic'] as const) {
+        const word = entryBadge(type, mode).word;
+        assert.ok(expected[mode].word.test(word), `${type}/${mode}: badge "${word}"`);
+        assert.ok(modePhrase(mode, 5).startsWith(expected[mode].text), `${type}/${mode}: text "${modePhrase(mode, 5)}"`);
+        if (type === 'check') {
+          assert.ok(mode === 'automatic' ? word === 'Automatic' : word !== 'Automatic', `check/${mode}: "${word}"`);
+        }
+      }
+    }
   });
 
   /** Every Merge gate card on the page (the gate has one per stage it appears in), as HTML. */
