@@ -162,7 +162,7 @@ function policyRow(e: ResolvedEntry): string {
 /** The effective policy of one gate for the chosen scope: each entry with where it came from, and any lock or ignored layer. */
 function policyBlock(p: ResolvedGate, editable: boolean): string {
   const lock = p.lock ? `<p class="gate-note lock-note"><span class="icon" aria-hidden="true">${svg(LOCK)}</span><span class="word">Locked</span> by the team: no layer can go below ${esc(modePhrase(p.lock))}.</p>` : '';
-  const edit = editable ? `<p><button type="button" data-edit-gate="${esc(p.gate)}">Edit this gate…</button></p>` : '';
+  const edit = editable ? `<p><button type="button" class="btn-secondary" data-edit-gate="${esc(p.gate)}">Edit this gate…</button></p>` : '';
   return `<div class="policy" data-policy="${esc(p.gate)}"><h4>Effective policy</h4>${lock}<ul class="entries">${p.entries.map(policyRow).join('')}</ul>${edit}</div>`;
 }
 
@@ -245,7 +245,7 @@ export function renderGatesPage(lifecycle: Lifecycle, opts: GatesPageOptions = {
   const withScript = withPicker || editable;
   const content = `<header><h1>Gates</h1>
 <p class="muted">Where a bead's work is checked on its way to <code>main</code>, as Beadweaver works today. This is the path of a bead that ships code. ${editable ? 'Choose “Edit this gate…” to change how strictly a gate checks.' : 'You can look here but not change anything yet.'}</p>
-${withPicker ? picker(opts.scopes!, opts.scope) : ''}${editable ? '<p><button type="button" data-edit-areas>Edit areas…</button></p>' : ''}</header>
+${withPicker ? picker(opts.scopes!, opts.scope) : ''}${editable ? '<p><button type="button" class="btn-secondary" data-edit-areas>Edit areas…</button></p>' : ''}</header>
 ${noticesBlock(lifecycle.notices)}
 <ol class="flow">${lifecycle.stages.map((s) => stageSection(s, lifecycle, editable)).join('\n')}</ol>`;
   const script = withScript
