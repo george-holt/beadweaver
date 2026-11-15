@@ -11,7 +11,7 @@
 
 import { EVENT_MERGED, EVENT_MERGE_GATE, type Validation } from '../dispatch/validations';
 import type { MergePath, PostMergeFailure } from '../settings/projectSettings';
-import type { GateMode, GateName, ResolvedGate, ValidationType } from './policy';
+import type { GateMode, GateName, GateSource, ResolvedGate, ValidationType } from './policy';
 import type { EffectiveGates } from './readPolicy';
 
 /** The slice of the project's settings the page draws from. */
@@ -143,10 +143,38 @@ export interface BuiltInCheck extends GateEntryView {
   checkpoint: string;
 }
 
+/** A layer the policy could not read or had to ignore, and why: drawn once, near the top of the page (bw-qzkv). */
+export interface LayerNotice {
+  /** `unreadable`: a whole file or section could not be read (`EffectiveGates.warnings`); `ignored`: one gate dropped a layer's value. */
+  kind: 'unreadable' | 'ignored';
+  /** The gate the value was ignored for; absent for an unreadable layer. */
+  gate?: string;
+  /** For `ignored`, the layer whose value was dropped. */
+  layer?: GateSource;
+  /** The reason, as the policy reader worded it. */
+  text: string;
+}
+
 export interface Lifecycle {
   stages: LifecycleStage[];
   checkpoints: Checkpoint[];
   gates: GateView[];
+  /** Every layer that could not be read or was ignored, in one list (empty when all layers were usable). */
+  notices: LayerNotice[];
+}
+
+/** The page's layer notices: the reader's warnings first, then each gate's ignored values. */
+function layerNotices(effective: EffectiveGates | undefined, gates: readonly GateView[]): LayerNotice[] {
+  if (!effective) {
+    return [];
+  }
+  const notices: LayerNotice[] = effective.warnings.map((text) => ({ kind: 'unreadable' as const, text }));
+  for (const g of gates) {
+    for (const i of g.policy?.ignored ?? []) {
+      notices.push({ kind: 'ignored', gate: g.label, layer: i.layer, text: i.reason });
+    }
+  }
+  return notices;
 }
 
 /** Today's checkpoints, in the table's order and the table's names. A test compares this list with the spec. */
@@ -262,13 +290,15 @@ export function buildLifecycle(settings: LifecycleSettings = DEFAULT_LIFECYCLE_S
   ];
 
   const checkpoints = CHECKPOINTS.map((c) => ({ ...c }));
+  const withPolicy = effective ? gates.map((g) => (g.id in effective.policy ? { ...g, policy: effective.policy[g.id as GateName] } : g)) : gates;
   return {
+    notices: layerNotices(effective, withPolicy),
     stages: STAGES.map((s) => {
       const own = checkpoints.filter((c) => c.stage === s.id);
       return { ...s, summary: own.map((c) => c.summary).join(' '), checkpoints: own.map((c) => c.id), builtIn: BUILT_IN_CHECKS.filter((c) => c.stage === s.id).map((c) => ({ ...c })) };
     }),
     checkpoints,
-    gates: effective ? gates.map((g) => (g.id in effective.policy ? { ...g, policy: effective.policy[g.id as GateName] } : g)) : gates,
+    gates: withPolicy,
   };
 }
 

@@ -1,4 +1,4 @@
-import { MIN_JUDGMENTS, type GateEntryView, type GateView, type JudgmentHistory, type Lifecycle, type LifecycleStage } from '../gates/lifecycleModel';
+import { MIN_JUDGMENTS, type GateEntryView, type GateView, type JudgmentHistory, type LayerNotice, type Lifecycle, type LifecycleStage } from '../gates/lifecycleModel';
 import type { GateMode, GateSource, ResolvedEntry, ResolvedGate, ValidationType } from '../gates/policy';
 import type { ScopeChoice } from '../gates/scope';
 import { esc, TOKEN_STYLE } from './html';
@@ -85,6 +85,9 @@ const STYLE = `
   .chip.loosened { border-style: dashed; border-width: 2px; color: var(--vscode-foreground); }
   .chip .icon, .lock-note .icon { margin-right: 4px; display: inline-block; vertical-align: -2px; }
   .lock-note .word { font-weight: var(--fw-semibold); }
+  .layer-notices { border: 2px dashed var(--vscode-descriptionForeground); border-radius: var(--r-chip); padding: 6px 12px; margin: 14px 0 0; }
+  .layer-notices .word { font-weight: var(--fw-semibold); }
+  .layer-notices ul { margin: 4px 0 0; padding-left: 18px; }
   .scope { margin: 14px 0 0; }
   .scope select { font: inherit; color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background); border: 1px solid var(--vscode-dropdown-border); padding: 2px 6px; }
   body.vscode-high-contrast .flow, body.vscode-high-contrast .gate, body.vscode-high-contrast .mode, body.vscode-high-contrast .entry, body.vscode-high-contrast .stage::before,
@@ -164,9 +167,20 @@ function policyRow(e: ResolvedEntry): string {
 /** The effective policy of one gate for the chosen scope: each entry with where it came from, and any lock or ignored layer. */
 function policyBlock(p: ResolvedGate, editable: boolean): string {
   const lock = p.lock ? `<p class="gate-note lock-note"><span class="icon" aria-hidden="true">${svg(LOCK)}</span><span class="word">Locked</span> by the team: no layer can go below ${esc(modePhrase(p.lock))}.</p>` : '';
-  const ignored = p.ignored.map((i) => `<p class="gate-note muted ignored">The ${esc(layerLabel(i.layer))} value is ignored: ${esc(i.reason)}.</p>`).join('');
   const edit = editable ? `<p><button type="button" data-edit-gate="${esc(p.gate)}">Edit this gate…</button></p>` : '';
-  return `<div class="policy" data-policy="${esc(p.gate)}"><h4>Effective policy</h4>${lock}<ul class="entries">${p.entries.map(policyRow).join('')}</ul>${ignored}${edit}</div>`;
+  return `<div class="policy" data-policy="${esc(p.gate)}"><h4>Effective policy</h4>${lock}<ul class="entries">${p.entries.map(policyRow).join('')}</ul>${edit}</div>`;
+}
+
+/** Every layer that could not be read or was ignored, in one place near the top (bw-qzkv); empty when there is none. */
+function noticesBlock(notices: readonly LayerNotice[]): string {
+  if (notices.length === 0) {
+    return '';
+  }
+  const item = (n: LayerNotice): string =>
+    n.kind === 'unreadable'
+      ? `<li data-notice="unreadable">${esc(n.text)}</li>`
+      : `<li data-notice="ignored">The ${esc(layerLabel(n.layer!))} value for the ${esc(n.gate!)} gate is ignored: ${esc(n.text)}.</li>`;
+  return `<section class="layer-notices" data-layer-notices aria-label="Layers not used"><h2><span class="word">Some settings are not used</span></h2><ul>${notices.map(item).join('')}</ul></section>`;
 }
 
 function gateCard(g: GateView, s: LifecycleStage, editable: boolean): string {
@@ -237,6 +251,7 @@ export function renderGatesPage(lifecycle: Lifecycle, opts: GatesPageOptions = {
   const content = `<header><h1>Gates</h1>
 <p class="muted">Where a bead's work is checked on its way to <code>main</code>, as Beadweaver works today. This is the path of a bead that ships code. ${editable ? 'Choose “Edit this gate…” to change how strictly a gate checks.' : 'You can look here but not change anything yet.'}</p>
 ${withPicker ? picker(opts.scopes!, opts.scope) : ''}${editable ? '<p><button type="button" data-edit-areas>Edit areas…</button></p>' : ''}</header>
+${noticesBlock(lifecycle.notices)}
 <ol class="flow">${lifecycle.stages.map((s) => stageSection(s, lifecycle, editable)).join('\n')}</ol>`;
   const script = withScript
     ? `<script nonce="${esc(opts.nonce!)}">const vscode = acquireVsCodeApi(); const pick = document.getElementById('scope'); if (pick) { pick.addEventListener('change', (e) => vscode.postMessage({ scope: e.target.value })); } document.querySelectorAll('[data-edit-gate]').forEach((b) => b.addEventListener('click', () => vscode.postMessage({ edit: b.getAttribute('data-edit-gate') }))); document.querySelectorAll('[data-edit-areas]').forEach((b) => b.addEventListener('click', () => vscode.postMessage({ editAreas: true })));</script>`

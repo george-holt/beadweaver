@@ -162,8 +162,13 @@ other if the built-in check counts differ from the table's numbered items.
   *team* for the repo layer, *local*, *bead*, or *built-in default*). A value the team has locked carries a **Locked**
   chip with a padlock, and the gate says no layer can go below the floor. A local or bead value looser than the value
   beneath it carries a **Loosened** chip with a down arrow, naming that value ("Loosened from team’s approval
-  before"). A layer ignored for breaking a lock or a missing human record is listed with its reason. Words and icons
-  carry all of it, never colour alone.
+  before"). Words and icons carry all of it, never colour alone.
+- **Layers not used** *(bw-qzkv)*. A layer the page could not read or had to ignore is reported once, in a
+  *Some settings are not used* block directly under the page header, above the lifecycle, never under one gate. It
+  lists each `EffectiveGates.warnings` line (a settings file that is not valid JSON, a `gates` or `areas` section of
+  the wrong shape) and each gate's `ignored[]` value with its layer, gate and reason (a lock broken, a missing human
+  record, an unknown mode). With every layer usable the block is absent. `Lifecycle.notices` carries them
+  (`buildLifecycle`); `noticesBlock` in `src/views/gatesHtml.ts` draws them.
 - **Scope picker.** A select at the top chooses what the policy is for: *the whole project* (no bead facts), one *area*
   (that area alone, so its `when.areas` rules apply) or one *bead* (its type, labels, `[review]` criteria,
   `gate_override`, and the areas its footprint falls in). `src/gates/scope.ts` (`scopeChoices`, `effectiveForScope`) is
