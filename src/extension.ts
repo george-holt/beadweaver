@@ -73,7 +73,9 @@ import { registerSessionOutputLinks } from './views/sessionOutputLinks';
 import { lastAssistantText, transcriptPath } from './views/sessionOutput';
 import { TranscriptFs, whyReadsOf } from './dispatch/costExplanation';
 import { readCostTimeline } from './dispatch/costTimeline';
-import { appendSkippedRun, liveTestProgress, testRunsFor } from './dispatch/testRuns';
+import { appendSkippedRun, liveTestProgress, runLogFile, testRunsFor } from './dispatch/testRuns';
+import { META_RED_TEST } from './dispatch/conventions';
+import { BACKGROUND_RUNS_VIEW_ID, BackgroundRunsProvider } from './views/backgroundRunsTree';
 import { WhyDeps } from './views/whyHost';
 import { AskFormPanel } from './views/askFormPanel';
 import { resolveBead } from './views/beadMentions';
@@ -2033,6 +2035,26 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const activeBeadsExpansion = new TreeExpansion<{ id?: string }>(activeBeadsView as never, (n) => n.id ?? '', (id) => id !== 'active.done');
   const epicsExpansion = new TreeExpansion<{ id?: string; label?: string }>(epicsView as never, (n) => n.id ?? `band.${n.label ?? ''}`, (id) => id.startsWith('band.'));
   context.subscriptions.push(activeBeadsObserved, epicsObserved, activeBeadsExpansion, epicsExpansion);
+  // Background runs (bw-caxn): the test-slot runs no session owns, from the slot files and the shared run log.
+  const backgroundRuns = new BackgroundRunsProvider({
+    project: () => {
+      const folder = beadsFolder()?.uri.fsPath;
+      return folder ? projectName(folder) : undefined;
+    },
+    logFile: () => {
+      const folder = beadsFolder()?.uri.fsPath;
+      return folder ? runLogFile(folder) : undefined;
+    },
+    redMainTests: async () =>
+      new Set(
+        (await source.get())
+          .filter((i) => i.status !== 'closed')
+          .map((i) => i.metadata?.[META_RED_TEST])
+          .filter((t): t is string => typeof t === 'string' && t !== ''),
+      ),
+    notify: (message) => void vscode.window.showWarningMessage(message),
+  });
+  context.subscriptions.push(backgroundRuns, vscode.window.createTreeView(BACKGROUND_RUNS_VIEW_ID, { treeDataProvider: backgroundRuns }));
   context.subscriptions.push(...registerIssueFilterCommands(epicsProvider, epicsView));
   const revealEpic = async (id: string): Promise<boolean> => {
     const node = epicsProvider.findEpic(id);

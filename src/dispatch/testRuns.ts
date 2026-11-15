@@ -19,6 +19,11 @@ const testProgress = require('../../scripts/test-progress.js') as {
   readProgress(dir: string): Map<string, TestProgress>;
 };
 
+/** The shared `runs.jsonl` of the repo at `cwd` (scripts/test-log.js sharedLogFile). */
+export function runLogFile(cwd?: string): string {
+  return testLog.sharedLogFile(cwd);
+}
+
 /**
  * Test runs in progress right now, by bead id (bw-awcj): the progress files the runners write beside the
  * shared log (`scripts/test-progress.js`). Read fresh on every call; a dead or quiet run is dropped.

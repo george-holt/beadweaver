@@ -266,7 +266,7 @@ function removeQuietly(file) {
  * Waits for a free slot and takes it. Resolves `{ file, release }`; release() is idempotent, and the slot is
  * also released on process exit. A process killed outright leaves its lock behind, which the next run reclaims.
  */
-async function acquire({ env = process.env, cwd = process.cwd(), project: project_, log = console.log, pollMs, reportMs = REPORT_MS } = {}) {
+async function acquire({ env = process.env, cwd = process.cwd(), project: project_, log = console.log, pollMs, reportMs = REPORT_MS, command } = {}) {
   const dir = slotDir({ env, cwd });
   const slots = slotCount(env);
   const project = project_ ?? projectOf({ env, cwd });
@@ -278,7 +278,9 @@ async function acquire({ env = process.env, cwd = process.cwd(), project: projec
   const token = crypto.randomUUID();
   const cls = runClass(env);
   const startedAt = Date.now();
-  const body = JSON.stringify({ pid: process.pid, token, at: new Date(startedAt).toISOString(), cwd, class: cls, project });
+  // beads / command (bw-caxn): what the Background runs pane shows for a lock or wait file; display only.
+  const beads = (env.BW_RUN_BEADS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const body = JSON.stringify({ pid: process.pid, token, at: new Date(startedAt).toISOString(), cwd, class: cls, project, ...(beads.length ? { beads } : {}), ...(command ? { command } : {}) });
   const behind = [];
   const waitName = `wait-${String(Date.now()).padStart(15, '0')}-${process.pid}-${token.slice(0, 8)}.json`;
   const waitFile = path.join(dir, waitName);
@@ -353,7 +355,7 @@ async function main(argv) {
     console.error('usage: node scripts/test-slot.js <command> [args...]');
     return 2;
   }
-  const slot = await acquire();
+  const slot = await acquire({ command: argv.join(' ') });
   try {
     const r = spawnSync(argv[0], argv.slice(1), { stdio: 'inherit', shell: process.platform === 'win32' });
     return r.status === null ? 1 : r.status;

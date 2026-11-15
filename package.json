@@ -60,9 +60,19 @@
         {
           "id": "beadweaver.epics",
           "name": "All Beads"
+        },
+        {
+          "id": "beadweaver.backgroundRuns",
+          "name": "Background Runs"
         }
       ]
     },
+    "viewsWelcome": [
+      {
+        "view": "beadweaver.backgroundRuns",
+        "contents": "No background test runs. Shadow runs, post-merge validations and the merge queue's reruns appear here while they run and for six hours after."
+      }
+    ],
     "icons": {
       "beadweaver-mark": {
         "description": "Beadweaver mark",
@@ -1566,7 +1576,8 @@
     "demo:ui-review":"npm run compile && npm run compile:tests && node scripts/demo/run-ui-review-demo.js",
     "demo:gate-sample-field": "npm run compile && npm run compile:tests && node scripts/demo/run-gate-sample-field-demo.js",
     "demo:button-theme":"npm run compile && npm run compile:tests && node scripts/demo/run-button-theme-demo.js",
-    "demo:sidebar-search": "npm run compile && npm run compile:tests && node scripts/demo/run-sidebar-search-demo.js",
+    "demo:background-runs": "npm run compile && npm run compile:tests && node scripts/demo/run-background-runs-demo.js",
+    "demo:sidebar-search":"npm run compile && npm run compile:tests && node scripts/demo/run-sidebar-search-demo.js",
     "demo:decision-options": "npm run compile && npm run compile:tests && node scripts/demo/run-decision-options-demo.js",
     "demo:bead-form-sizing": "npm run compile && npm run compile:tests && node scripts/demo/run-bead-form-sizing-demo.js",
     "demo:evidence-cards": "npm run compile && npm run compile:tests && node scripts/demo/run-evidence-cards-demo.js",

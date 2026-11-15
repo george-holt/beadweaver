@@ -2922,6 +2922,25 @@ screen Explain the cost is refused until then; after the merge, or for a backgro
 runs.
 
 
+## Background Runs pane (bw-caxn)
+
+A native tree, **Background Runs**, below All Beads in the Beadweaver sidebar, lists the test-slot runs no session owns: shadow
+and post-merge validations, the merge queue's rerun, verify, and interval / cron / condition / manual validations (classes
+other than `session`). Model `src/views/backgroundRunsModel.ts` (pure), reader `src/dispatch/backgroundRuns.ts`, tree
+`src/views/backgroundRunsTree.ts`, polled every 3 s.
+
+- **Running**: kind, bead, tier or command, elapsed. Source: the project's `slot-<n>.lock` files in the machine's test-slot
+  directory (`scripts/test-slot.js` now also records `beads` and `command` in a lock/wait file; display only).
+- **Waiting**: a `wait-*.json` file; the row names the holders it is behind and the queue rule (`testSlotWaitView`).
+- **Finished**: the last six hours of `runs.jsonl` (retention settled here: 6 h, newest first; session runs excluded), with
+  result and duration.
+- **Failures**: each failing test of a red run is *already red on main* (an open red-main bead's `red_main_test` names it, or
+  the previous run of that tier failed it) or *new with this bead*.
+- **Notification**: one warning per finished run with a new failure, naming bead and test; none when all are already red.
+  The first poll after activation only records what had finished, so opening the window is silent.
+
+Demo: `npm run demo:background-runs` (docs/demos/bw-caxn/).
+
 ## Revert… (bw-jktu)
 
 A Done row (a closed bead) in Active Beads offers **Revert…**, as does the command palette; the handler refuses a bead without `merged_commit` (`canRevert`). It asks for a reason (prefilled from the last `review_rejection`), then in one action creates the revert bead for the merge queue and reopens the bead blocked on it, so it is not dispatched before the revert lands. Sidebar-only: the Dispatch panel shows no row for a closed bead. A conflicting revert is reported and nothing is created. Metadata: [conventions](conventions.md#revert-and-its-metadata-bw-jktu).
