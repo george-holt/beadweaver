@@ -94,6 +94,22 @@ suite('gates: effective', () => {
     }
   });
 
+  test('bw-hagt: the chip shape follows the effective mode: no Automatic shape beside another word', () => {
+    const shape = (mode: GateMode): string => {
+      const b = entryBadge('check', mode);
+      return `${b.cls}|${b.icon}`;
+    };
+    const auto = shape('automatic');
+    assert.strictEqual(entryBadge('check', 'automatic').cls, 'check');
+    for (const mode of ['human-before', 'human-after', 'sampled'] as const) {
+      assert.notStrictEqual(shape(mode), auto, `check/${mode} keeps the Automatic shape`);
+      assert.notStrictEqual(entryBadge('check', mode).cls, 'check', `check/${mode} keeps the dashed Automatic border`);
+      assert.strictEqual(shape(mode), `${entryBadge('human', mode).cls}|${entryBadge('human', mode).icon}`, `check/${mode} shape differs from a person's`);
+    }
+    const launch = policyOf(page(), 'launch');
+    assert.ok(/class="mode human"/.test(launch) && !/class="mode check"/.test(launch), launch);
+  });
+
   /** Every Merge gate card on the page (the gate has one per stage it appears in), as HTML. */
   const mergeCard = (html: string): string => html.split('data-gate="merge"').slice(1).map((c) => c.slice(0, c.indexOf('</section>'))).join('\n');
 

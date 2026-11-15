@@ -33,7 +33,7 @@ interface Badge {
   word: string;
 }
 
-/** The badge for one entry: the icon is who checks; the word adds how (when a person acts, or that a check decides alone). */
+/** The badge for one entry: icon, border and word all follow the effective mode (bw-hagt); the type only picks the variant (AI review, decision review). */
 export function entryBadge(type: ValidationType, mode: GateMode): Badge & { cls: string } {
   // The word always names the mode (bw-kdec), so it agrees with the mode text beside it; the icon is who checks.
   const how = modeWord(mode);
@@ -47,6 +47,9 @@ export function entryBadge(type: ValidationType, mode: GateMode): Badge & { cls:
   if (type === 'decision-review') {
     return { cls: 'human', icon: svg(PERSON_OUTLINE('')), word: mode === 'automatic' ? 'Decision review' : `Decision review, ${how.toLowerCase()}` };
   }
+  // bw-hagt: the shape follows the effective mode, like the word. A check at any mode where a person acts (approval
+  // before, review after, sampled) wears that person shape; only a check that decides alone wears the dashed ring.
+  if (mode !== 'automatic') return entryBadge('human', mode);
   return { cls: 'check', icon: svg(RING), word: how };
 }
 

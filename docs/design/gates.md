@@ -164,6 +164,11 @@ other if the built-in check counts differ from the table's numbered items.
   chip with a padlock, and the gate says no layer can go below the floor. A local or bead value looser than the value
   beneath it carries a **Loosened** chip with a down arrow, naming that value ("Loosened from team’s approval
   before"). Words and icons carry all of it, never colour alone.
+  The chip's **shape** (icon and border) and its **word** both follow the entry's *effective mode* (bw-hagt), so they
+  never disagree: a dashed ring means the entry decides alone (Automatic), a solid person means approval before, an
+  outlined person review after, a dotted outlined person sampled review, whatever the entry's type. A check held at
+  approval before therefore reads as a person with "Approval", not as a command. What kind of entry it is (a check, a
+  person) is the step name beside the chip, and AI review keeps its sparkle and dotted border.
 - **Layers not used** *(bw-qzkv)*. A layer the page could not read or had to ignore is reported once, in a
   *Some settings are not used* block directly under the page header, above the lifecycle, never under one gate. It
   lists each `EffectiveGates.warnings` line (a settings file that is not valid JSON, a `gates` or `areas` section of
