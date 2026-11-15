@@ -1,0 +1,94 @@
+did command
+screen: gates (beadweaver.showGates); fixture: area-rule; theme: hc
+story: One rule applies to one area. The team defines the kit-hooks area and asks for an AI review at Merge only for beads in it. The project view shows both Merge entries; choosing the kit-hooks area in the scope picker shows the rule applying, and another area does not.
+spec: docs/design/gates.md
+
+# accessibility tree
+document
+  heading "Edit the Plan gate"
+  form
+    group "Entries"
+      Legend
+      LabelText
+        combobox "Who checks " = User
+          MenuListPopup
+            option "User"
+            option "Check (from the validations table)"
+            option "AI review"
+            option "Decision review"
+      LabelText
+        combobox "Mode " = The user approves first (approval before)
+          MenuListPopup
+            option "The user approves first (approval before)"
+            option "The user reviews afterwards (review after)"
+            option "The user reviews 1 in N (sampled)"
+            option "Decided automatically (no user)"
+      LabelText
+        spinbutton "Sample: review 1 in N"
+      LabelText
+        combobox "Check " = (none)
+          MenuListPopup
+            option "(none)"
+      LabelText
+        textbox "Only for type "
+      LabelText
+        textbox "with a label "
+      LabelText
+        combobox "[review] criteria " = either
+          MenuListPopup
+            option "either"
+            option "has"
+            option "has none"
+      LabelText
+        textbox "in area "
+      button "Remove"
+      button "Add an entry"
+    group "Who is this change for?"
+      Legend
+      radio "Just this user, on this project"
+      radio "Just this user, on every project"
+      radio "The whole team"
+    button "Save"
+    button "Back to the gates"
+
+# visible text
+Edit the Plan gate
+
+Each entry says who checks, how strictly, and for which beads. A bead matching an entry is checked as it says; entries for the same check collapse to the strictest.
+
+Entries
+Who checks 
+User
+Check (from the validations table)
+AI review
+Decision review
+Mode 
+The user approves first (approval before)
+The user reviews afterwards (review after)
+The user reviews 1 in N (sampled)
+Decided automatically (no user)
+1 in 
+Check 
+(none)
+Only for type 
+with a label 
+[review] criteria 
+either
+has
+has none
+in area 
+Remove
+
+Add an entry
+
+Who is this change for?
+Just this user, on this project
+Written now to the user’s project file. Only this user sees it; it takes effect at once.
+Just this user, on every project
+Written now to the user’s global file. Only this user sees it; it takes effect at once.
+The whole team
+Creates a bead that changes only .beadweaver/settings.json. It takes effect for everyone once it merges through the merge queue.
+
+This changes the Plan gate.
+
+SaveBack to the gates

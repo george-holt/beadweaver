@@ -1,0 +1,94 @@
+did command
+screen: gates (beadweaver.showGates); fixture: three-layers; theme: light
+story: The three layers at once (bw-uvke.5). Global sets a Launch check, the local file sets Plan to human-after, and the team sets Plan, locks Merge and adds a kit-hooks rule. The page shows each entry with its own layer chip (global, local, team); Plan reads human-after from local because the team did not lock it, and Merge is Locked.
+spec: docs/design/gates.md
+
+# accessibility tree
+document
+  heading "Edit the Plan gate"
+  form
+    group "Entries"
+      Legend
+      LabelText
+        combobox "Who checks " = User
+          MenuListPopup
+            option "User"
+            option "Check (from the validations table)"
+            option "AI review"
+            option "Decision review"
+      LabelText
+        combobox "Mode " = The user reviews afterwards (review after)
+          MenuListPopup
+            option "The user approves first (approval before)"
+            option "The user reviews afterwards (review after)"
+            option "The user reviews 1 in N (sampled)"
+            option "Decided automatically (no user)"
+      LabelText
+        spinbutton "Sample: review 1 in N"
+      LabelText
+        combobox "Check " = (none)
+          MenuListPopup
+            option "(none)"
+      LabelText
+        textbox "Only for type "
+      LabelText
+        textbox "with a label "
+      LabelText
+        combobox "[review] criteria " = either
+          MenuListPopup
+            option "either"
+            option "has"
+            option "has none"
+      LabelText
+        textbox "in area "
+      button "Remove"
+      button "Add an entry"
+    group "Who is this change for?"
+      Legend
+      radio "Just this user, on this project"
+      radio "Just this user, on every project"
+      radio "The whole team"
+    button "Save"
+    button "Back to the gates"
+
+# visible text
+Edit the Plan gate
+
+Each entry says who checks, how strictly, and for which beads. A bead matching an entry is checked as it says; entries for the same check collapse to the strictest.
+
+Entries
+Who checks 
+User
+Check (from the validations table)
+AI review
+Decision review
+Mode 
+The user approves first (approval before)
+The user reviews afterwards (review after)
+The user reviews 1 in N (sampled)
+Decided automatically (no user)
+1 in 
+Check 
+(none)
+Only for type 
+with a label 
+[review] criteria 
+either
+has
+has none
+in area 
+Remove
+
+Add an entry
+
+Who is this change for?
+Just this user, on this project
+Written now to the user’s project file. Only this user sees it; it takes effect at once.
+Just this user, on every project
+Written now to the user’s global file. Only this user sees it; it takes effect at once.
+The whole team
+Creates a bead that changes only .beadweaver/settings.json. It takes effect for everyone once it merges through the merge queue.
+
+This changes the Plan gate.
+
+SaveBack to the gates

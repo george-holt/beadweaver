@@ -1,0 +1,303 @@
+shown
+screen: gates (beadweaver.showGates); fixture: three-layers; theme: dark
+story: The three layers at once (bw-uvke.5). Global sets a Launch check, the local file sets Plan to human-after, and the team sets Plan, locks Merge and adds a kit-hooks rule. The page shows each entry with its own layer chip (global, local, team); Plan reads human-after from local because the team did not lock it, and Merge is Locked.
+spec: docs/design/gates.md
+
+# accessibility tree
+document
+  banner
+    heading "Gates"
+    code
+    LabelText
+    combobox "Show the policy for " = The whole project
+      MenuListPopup
+        option "The whole project"
+        group "Areas"
+          option "kit-hooks"
+        group "Beads"
+          option "demo-bye Add a farewell function"
+          option "demo-shout Add a --shout flag to greet"
+          option "demo-lang Greet in the visitor's language"
+          option "demo-readme Tidy the README"
+    button "Edit areas…"
+  list
+    listitem
+      heading "Plan"
+      region "Plan: Plan gate"
+        heading "Plan gate"
+        list
+          listitem
+        heading "Effective policy"
+        list
+          listitem
+        button "Edit this gate…"
+    listitem
+      heading "Launch"
+      region "Launch: Launch gate"
+        heading "Launch gate"
+        list
+          listitem
+        heading "Effective policy"
+        list
+          listitem
+        button "Edit this gate…"
+    listitem
+      heading "Session"
+      region "Session: Built-in checks"
+        heading "Built-in checks"
+        list
+          listitem
+          listitem
+          listitem
+          listitem
+          listitem
+          listitem
+    listitem
+      heading "Verify"
+      region "Verify: Built-in checks"
+        heading "Built-in checks"
+        list
+          listitem
+          listitem
+          listitem
+          listitem
+          listitem
+          listitem
+    listitem
+      heading "Ready to merge"
+      region "Ready to merge: Merge gate"
+        heading "Merge gate"
+        list
+          listitem
+          listitem
+    listitem
+      heading "Merge"
+      region "Merge: Merge gate"
+        heading "Merge gate"
+        heading "Effective policy"
+        list
+          listitem
+        heading "Rules for particular areas"
+        list
+          listitem
+        button "Edit this gate…"
+      region "Merge: Built-in checks"
+        heading "Built-in checks"
+        list
+          listitem
+          listitem
+          listitem
+          listitem
+          listitem
+          listitem
+          listitem
+          listitem
+    listitem
+      heading "Landed"
+      region "Landed: After merge gate"
+        heading "After merge gate"
+        list
+          listitem
+        heading "Effective policy"
+        list
+          listitem
+        button "Edit this gate…"
+    listitem
+      heading "Closed"
+      region "Closed: Close gate"
+        heading "Close gate"
+        list
+          listitem
+          listitem
+
+# visible text
+Gates
+
+Where a bead's work is checked on its way to main, as Beadweaver works today. This is the path of a bead that ships code. Choose “Edit this gate…” to change how strictly a gate checks.
+
+Show the policy for 
+The whole project
+kit-hooks
+demo-bye Add a farewell function
+demo-shout Add a --shout flag to greet
+demo-lang Greet in the visitor's language
+demo-readme Tidy the README
+
+Edit areas…
+
+Plan
+
+The user approves the plan in chat. Beads need an id and acceptance criteria.
+
+Plan gate
+Approval
+Plan approval
+The user says yes in the planning conversation
+Effective policy
+Review after
+User
+review after from local Loosened from team’s approval before
+
+Edit this gate…
+
+Launch
+
+A bead starts only if it is eligible and there is room to run it.
+
+Launch gate
+Automatic
+Launch checks
+The bead is ready, a pool unit is free and there is session capacity
+Effective policy
+Approval
+Check
+approval before from global
+
+Edit this gate…
+
+Session
+
+The agent works under permission rules and guards; anything unusual asks the user. The agent hands in evidence for every criterion, and the handoff is checked for shape.
+
+Built-in checks
+Automatic
+Permission rules
+git push, git merge and bd close are denied; edits stay in the bead’s worktree; anything else asks the user
+Automatic
+Guards on every session
+Hooks block force-pushes, history rewrites, process kills and unsafe closes
+Automatic
+Stop guard
+The session can’t end while it still owns an open bead
+Automatic
+Decision-log format
+A new decision entry must carry Rule, Why, Rejected, Kind, Applies to and Revisit if
+Approval
+Questions for the user
+The agent must ask the user about a candidate decision, a contradicted premise or extra scope. Not enforced by code
+Automatic
+Handoff check
+Refused unless it has evidence for every criterion, a clean worktree and a commit beyond main
+
+Fixed: Beadweaver can't configure these yet.
+
+Verify
+
+Beadweaver merges the branch in a scratch copy and reruns the project’s build and tests.
+
+Built-in checks
+Automatic
+Handoff present
+The handoff exists and says done
+Automatic
+Acceptance evidence
+Every criterion has evidence and none is marked not met; [review] criteria are only counted
+Automatic
+Merge check
+The branch merges onto main without a conflict
+Automatic
+Build and tests
+The project’s build and test commands rerun; with none configured, verify fails
+Automatic
+Test integrity
+No deleted tests, no new skip or only markers, no changed tests without a reason
+Automatic
+Stealth leaks
+Runs only in Stealth repos
+
+Fixed: Beadweaver can't configure these yet.
+
+Ready to merge
+
+The user reads the evidence and chooses Merge or Reject.
+
+Merge gate
+Approval
+Merge approval
+The user chooses Merge on a bead in Ready to merge
+Approval
+Review criteria
+The user judges each [review] criterion before it merges
+Judged 0 times: 0 approved, 0 rejected. Too few judgments At least 3 are needed before a pattern means anything.
+Merge
+
+The merge queue re-verifies against fresh main, then squashes and pushes.
+
+Merge gate
+
+No automatic checks are declared for merge in this project’s validations table.
+
+Effective policy
+
+Locked by the team: no layer can go below approval before.
+
+Approval
+User
+approval before from team Locked
+Rules for particular areas
+
+Each applies only to a bead in the area it names; choose the area, or a bead in it, to see it take effect.
+
+AI review, approval
+AI review
+approval before in area kit-hooks from team
+
+Edit this gate…
+
+Built-in checks
+Automatic
+Review approvals
+Every [review] criterion must be approved, else the bead is Stuck
+Automatic
+Remote branch check
+The remote copy of the branch holds nothing the local branch lacks
+Automatic
+Pull request opens
+Stealth repos only: a pull request can be opened
+Automatic
+Verify again
+The verify checks rerun against a freshly fetched origin/main
+Automatic
+Parked on a red main
+If the only failures already fail on main, the bead waits until main moves
+Automatic
+Sent back to the agent
+A merge conflict or post-merge test failure returns to the bead’s own session; a changed diff returns for the user’s approval
+Automatic
+Squash and push
+Squashed and pushed, never forced; the kit reinstalls when kit/ changed
+Automatic
+Landed tree check
+The squashed tree must equal the tree that was tested, else the bead is Stuck
+
+Fixed: Beadweaver can't configure these yet.
+
+Landed
+
+Post-merge validations run on main; a red main is reverted or fixed forward.
+
+After merge gate
+Automatic
+On red main: revert
+If main goes red, the culprit change is reverted
+
+No checks are declared to run after a merge in this project’s validations table.
+
+Effective policy
+Automatic
+Check
+automatic from built-in default
+
+Edit this gate…
+
+Closed
+
+Close guards confirm the work is merged and the worktree is clean. An epic closes only when the user types confirm.
+
+Close gate
+Automatic
+Bead close
+Closes by itself once the merge queue lands it
+Approval
+Epic close
+Closes only when the user says yes
