@@ -103,6 +103,15 @@ const EMPTY_NOTES: Readonly<Record<string, string>> = {
   'afterMerge:landed': 'No checks are declared to run after a merge in this project’s validations table.',
 };
 
+/**
+ * bw-ksqs: the empty-state line must not contradict checks the settings layers declare. When the gate's checks come only from
+ * settings (named checks, from any layer but the built-in default), say so and name the layers; otherwise undefined.
+ */
+function settingsChecksNote(p: ResolvedGate | undefined): string | undefined {
+  const layers = [...new Set((p?.entries ?? []).filter((e) => e.type === 'check' && e.check && e.layer !== 'default').map((e) => layerLabel(e.layer)))];
+  return layers.length === 0 ? undefined : `The checks below come from the ${layers.join(' and ')} settings, not from this project’s validations table.`;
+}
+
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** How often a human judged an entry, and, when the judgment never varied, that it could be sampled or automatic (evidence, not a change). */
@@ -164,7 +173,7 @@ function gateCard(g: GateView, s: LifecycleStage, editable: boolean): string {
   const stage = s.id;
   const entries = g.entries.filter((e) => e.stage === stage);
   const policy = g.policy && g.stage === stage ? policyBlock(g.policy, editable) : '';
-  const note = !entries.some((e) => e.validation) ? EMPTY_NOTES[`${g.id}:${stage}`] : undefined;
+  const note = entries.some((e) => e.validation) ? undefined : settingsChecksNote(g.policy && g.stage === stage ? g.policy : undefined) ?? EMPTY_NOTES[`${g.id}:${stage}`];
   if (entries.length === 0 && !note && !policy) {
     return '';
   }

@@ -67,6 +67,26 @@ suite('gates: effective', () => {
     assert.ok(policyOf(html, 'afterMerge').includes('from built-in default'));
   });
 
+  /** Every Merge gate card on the page (the gate has one per stage it appears in), as HTML. */
+  const mergeCard = (html: string): string => html.split('data-gate="merge"').slice(1).map((c) => c.slice(0, c.indexOf('</section>'))).join('\n');
+
+  test('bw-ksqs: checks declared in settings only: the Merge card does not say none are declared, and names their source', () => {
+    landed = JSON.stringify({
+      gates: { merge: { entries: [{ type: 'human', mode: 'human-before' }, { type: 'check', check: 'unit-tests', mode: 'automatic' }] } },
+    });
+    const card = mergeCard(page());
+    assert.ok(card.includes('unit-tests'), card);
+    assert.ok(!card.includes('No automatic checks are declared'), card);
+    assert.ok(card.includes('come from the team settings, not from this project’s validations table'), card);
+  });
+
+  test('bw-ksqs: with no checks from any layer the Merge card still says none are declared', () => {
+    landed = undefined;
+    const card = mergeCard(page());
+    assert.ok(card.includes('No automatic checks are declared'), card);
+    assert.ok(!card.includes('come from the'), card);
+  });
+
   test('a team-locked value shows a lock word and icon', () => {
     const merge = policyOf(page(), 'merge');
     assert.ok(/<span class="chip lock"><span class="icon" aria-hidden="true"><svg [^>]*>.*?<\/svg><\/span><span class="word">Locked<\/span>/.test(merge), 'the entry carries the lock icon and word');
