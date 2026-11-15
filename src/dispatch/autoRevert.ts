@@ -11,7 +11,6 @@ import { Issue, IssueBackend } from '../backend/types';
 import {
   isDispatchLabel,
   LABEL_MERGING,
-  markWaiting,
   META_CULPRIT_BEAD,
   META_CULPRIT_COMMIT,
   META_FAILURE_REASON,
@@ -24,6 +23,7 @@ import {
   META_REVIEW_REJECTION,
   META_VERIFY,
 } from './conventions';
+import { markWaiting } from './lifecycle';
 import { FixForwardBackend, fixForwardRedMain, META_RED_COMMIT, META_RED_SINCE, META_RED_TEST } from './intervalChecks';
 
 export type RevertResult = { ok: true } | { ok: false; reason: string };

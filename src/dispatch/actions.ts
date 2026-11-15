@@ -23,7 +23,6 @@ import {
   LABEL_REVIEW,
   LABEL_RUNNING,
   LABEL_VERIFYING,
-  markCleanupPending,
   META_REVIEW_DONE,
   META_REVIEW_FAILED,
   META_DISPATCH_SESSION,
@@ -48,6 +47,7 @@ import {
   waitingLabelOf,
   waitingReasonOf,
 } from './conventions';
+import { markCleanupPending } from './lifecycle';
 import { EnqueueManyResult, ExplainCostResult, LaunchOptions, LaunchResult, OutputTarget, RelaunchResult, ShowSessionResult, SlingContext, StopBeadResult } from './launcher';
 import type { QueueGit } from './mergeQueue';
 import { createFollowUp } from './followUp';

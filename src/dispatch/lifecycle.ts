@@ -1,0 +1,145 @@
+import type { IssueBackend } from '../backend/types';
+import {
+  LABEL_CLEANUP_PENDING,
+  LABEL_MERGING,
+  LABEL_NEEDS_MERGE,
+  LABEL_PARKED,
+  LABEL_PR_OPEN,
+  LABEL_QUEUED,
+  LABEL_REVIEW,
+  LABEL_RETRYING,
+  LABEL_RUNNING,
+  LABEL_VERIFYING,
+  LABEL_WAITING,
+  LEGACY_LABEL_FAILED,
+  LEGACY_LABEL_HUMAN,
+  LEGACY_LABEL_NEEDS_INPUT,
+  LEGACY_LABEL_SUBMITTED,
+  META_MERGED_COMMIT,
+  META_WAITING_REASON,
+  WaitingReason,
+} from './conventions';
+
+/**
+ * The one place a bead's `dispatch-*` label changes (bw-bbjt, epic bw-brap). A bead carries at most one dispatch
+ * label (bw-yyag) and a reader that sees a label must also see the metadata that explains it, so a transition is:
+ * validate against the table (nothing written if it is illegal), write the metadata, then change the label in ONE
+ * backend write -- `relabel` into a label (its remove list is empty when the bead had none), `removeLabel` when it ends
+ * with none (merged, cleanup done). The bead is never unlabelled between two states and never carries two.
+ *
+ * `null` is "no dispatch label": a bead not yet slung, a closed bead whose merge is finished. The table lists only
+ * edges the code takes; a call it does not list throws. Add the edge here, with its reason, when a new path needs it.
+ */
+
+/** A dispatch label, or `null` for none. */
+export type DispatchState = string | null;
+
+/** Legacy labels nothing writes (conventions.ts) but a store may still carry: they can be left, never entered. */
+const LEGACY_SOURCES = [LEGACY_LABEL_HUMAN, LEGACY_LABEL_SUBMITTED, LEGACY_LABEL_NEEDS_INPUT, LEGACY_LABEL_FAILED, LABEL_RETRYING] as const;
+
+/** For each destination, the states it may be entered from. */
+const LEGAL_FROM: ReadonlyMap<DispatchState, readonly DispatchState[]> = new Map<DispatchState, readonly DispatchState[]>([
+  [LABEL_QUEUED, [null]],
+  [LABEL_RUNNING, [null, LABEL_QUEUED, LABEL_WAITING, LABEL_VERIFYING, LABEL_NEEDS_MERGE, LABEL_MERGING, ...LEGACY_SOURCES]],
+  [LABEL_VERIFYING, [LABEL_RUNNING, LABEL_WAITING, LABEL_NEEDS_MERGE, ...LEGACY_SOURCES]],
+  [LABEL_NEEDS_MERGE, [LABEL_RUNNING, LABEL_VERIFYING, LABEL_WAITING, LABEL_MERGING, LABEL_PARKED, ...LEGACY_SOURCES]],
+  [LABEL_WAITING, [null, LABEL_QUEUED, LABEL_RUNNING, LABEL_VERIFYING, LABEL_NEEDS_MERGE, LABEL_MERGING, LABEL_PARKED, LABEL_PR_OPEN, ...LEGACY_SOURCES]],
+  [LABEL_MERGING, [LABEL_NEEDS_MERGE, LABEL_WAITING, LABEL_PARKED]],
+  [LABEL_PARKED, [LABEL_MERGING]],
+  [LABEL_PR_OPEN, [LABEL_MERGING]],
+  [LABEL_REVIEW, [LABEL_MERGING]],
+  [LABEL_CLEANUP_PENDING, [null]],
+  [null, [LABEL_MERGING, LABEL_PR_OPEN, LABEL_NEEDS_MERGE, LABEL_REVIEW, LABEL_CLEANUP_PENDING]],
+]);
+
+/** Whether the table lists `from` -> `to`. A transition to the state a bead is already in is a no-op write and is legal. */
+export function isLegalTransition(from: DispatchState, to: DispatchState): boolean {
+  return from === to || (LEGAL_FROM.get(to) ?? []).includes(from);
+}
+
+/** Thrown before anything is written when a transition is not in the table. */
+export class IllegalTransitionError extends Error {
+  constructor(
+    readonly id: string,
+    readonly from: readonly DispatchState[],
+    readonly to: DispatchState,
+    readonly illegal: DispatchState,
+  ) {
+    super(`${id}: ${describeState(illegal)} -> ${describeState(to)} is not a legal dispatch transition (src/dispatch/lifecycle.ts)`);
+    this.name = 'IllegalTransitionError';
+  }
+}
+
+function describeState(s: DispatchState): string {
+  return s === null ? 'no dispatch label' : s;
+}
+
+/** What a transition INTO a label needs. */
+export type LifecycleBackend = Pick<IssueBackend, 'setMetadata' | 'relabel'>;
+/** What a transition to no label also needs. */
+export type LifecycleBackendWithRemove = LifecycleBackend & Pick<IssueBackend, 'removeLabel'>;
+
+export interface TransitionSpec {
+  /** The label(s) the bead carries now, `null` or `[]` for none. Every one must be a legal source for `to`. */
+  from: DispatchState | readonly string[];
+  /** The label the bead ends with, `null` for none. */
+  to: DispatchState;
+  /** Written first, in key order, so a reader that sees the new label always sees these. */
+  metadata?: Readonly<Record<string, string>>;
+}
+
+/** Moves bead `id` from `from` to `to`: validates, writes `metadata`, then makes the label change as one write. */
+export async function transition(backend: LifecycleBackend, id: string, spec: TransitionSpec & { to: string }): Promise<void>;
+export async function transition(backend: LifecycleBackendWithRemove, id: string, spec: TransitionSpec): Promise<void>;
+export async function transition(backend: LifecycleBackend & Partial<Pick<IssueBackend, 'removeLabel'>>, id: string, spec: TransitionSpec): Promise<void> {
+  const from: readonly string[] = spec.from === null ? [] : typeof spec.from === 'string' ? [spec.from] : spec.from;
+  const sources: readonly DispatchState[] = from.length === 0 ? [null] : from;
+  const illegal = sources.find((s) => !isLegalTransition(s, spec.to));
+  if (illegal !== undefined) {
+    throw new IllegalTransitionError(id, sources, spec.to, illegal);
+  }
+  for (const [key, value] of Object.entries(spec.metadata ?? {})) {
+    await backend.setMetadata(id, key, value);
+  }
+  if (spec.to === null) {
+    // One label to drop each: the table has no edge from two labels to none.
+    for (const label of from) {
+      await backend.removeLabel?.(id, label);
+    }
+  } else {
+    // `relabel` with nothing to remove is a plain add, still one bd write.
+    await backend.relabel(id, spec.to, from);
+  }
+}
+
+/**
+ * Moves `id` to Waiting on you (bw-eptd.3): `waiting_reason` (and `extra`) first, then the label, so a reader that
+ * sees the label always sees its reason.
+ */
+export async function markWaiting(
+  backend: LifecycleBackend,
+  id: string,
+  reason: WaitingReason,
+  from: readonly string[],
+  extra: Readonly<Record<string, string>> = {},
+): Promise<void> {
+  await transition(backend, id, { from, to: LABEL_WAITING, metadata: { ...extra, [META_WAITING_REASON]: reason } });
+}
+
+/**
+ * Marks a bead that a close path OTHER than the merge queue's own `finish()` just closed as still
+ * needing its worktree and branch removed (bw-ftbk): stamps `merged_commit` when `commit` isn't
+ * already recorded under that value, then adds `dispatch-cleanup-pending` so the reconciler's R3
+ * (docs/design/conventions.md#reconcile-lite-bw-rzuv1) retries the queue's own cleanup for it --
+ * exactly the state `finish()` leaves a bead in when ITS OWN cleanup attempt fails. Every other
+ * close call site (Confirm Already Merged…, Confirm Merged…, the merge watcher's own two recovery
+ * closes) used to skip this, so R3 never saw them (it only ever looks at an already-labeled closed
+ * bead) and their worktrees and branches leaked forever.
+ */
+export async function markCleanupPending(backend: LifecycleBackend, id: string, commit: string, recordedCommit: string | undefined): Promise<void> {
+  await transition(backend, id, {
+    from: null,
+    to: LABEL_CLEANUP_PENDING,
+    ...(recordedCommit === commit ? {} : { metadata: { [META_MERGED_COMMIT]: commit } }),
+  });
+}

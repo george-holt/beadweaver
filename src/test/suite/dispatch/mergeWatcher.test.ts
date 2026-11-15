@@ -64,7 +64,7 @@ suite('watchMerges', () => {
     assert.match(calls[0], new RegExp(`^close bw-a: .*${abc}`));
     assert.strictEqual(calls[1], 'unlabel bw-a dispatch-needs-merge');
     assert.strictEqual(calls[2], `meta bw-a merged_commit=${abc}`);
-    assert.strictEqual(calls[3], '+dispatch-cleanup-pending bw-a');
+    assert.strictEqual(calls[3], 'relabel bw-a +dispatch-cleanup-pending -'); // one relabel write (bw-bbjt)
   });
 
   test('merged bead in any other dispatch state: flagged, never closed', async () => {
@@ -198,7 +198,7 @@ suite('watchMerges: merge queue merges (bw-rdcs.6)', () => {
     assert.strictEqual(calls[1], 'unlabel bw-q dispatch-merging');
     // merged_commit already recorded as sq1 (the queue stamped it before this bead's close ever
     // failed), so only the label is added here -- no redundant metadata write.
-    assert.strictEqual(calls[2], '+dispatch-cleanup-pending bw-q');
+    assert.strictEqual(calls[2], 'relabel bw-q +dispatch-cleanup-pending -'); // one relabel write (bw-bbjt)
     assert.strictEqual(calls.length, 3);
   });
 

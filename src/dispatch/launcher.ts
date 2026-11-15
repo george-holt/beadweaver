@@ -23,7 +23,6 @@ import {
   LABEL_QUEUED,
   LABEL_RETRYING,
   LABEL_RUNNING,
-  markWaiting,
   META_BILLING_MODE,
   META_FAILURE_REASON,
   META_DISPATCH_SESSION,
@@ -38,6 +37,7 @@ import {
   WAIT_REASON_SESSIONS,
   waitReasonPool,
 } from './conventions';
+import { markWaiting } from './lifecycle';
 import type { ConfigFinding } from './configConflicts';
 import type { FolderTrustResult } from './folderTrust';
 import type { LaunchHold } from '../gates/launchGate';

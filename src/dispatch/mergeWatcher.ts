@@ -7,7 +7,8 @@
 
 import { Issue, IssueBackend } from '../backend/types';
 import type { EventSink } from './events';
-import { isDispatchLabel, LABEL_MERGING, LABEL_NEEDS_MERGE, LABEL_PR_OPEN, markCleanupPending, markWaiting, META_FAILURE_REASON, META_MERGED_COMMIT, META_MERGED_UNVERIFIED, META_PR_URL } from './conventions';
+import { isDispatchLabel, LABEL_MERGING, LABEL_NEEDS_MERGE, LABEL_PR_OPEN, META_FAILURE_REASON, META_MERGED_COMMIT, META_MERGED_UNVERIFIED, META_PR_URL } from './conventions';
+import { markCleanupPending, markWaiting, transition } from './lifecycle';
 import type { PrHost } from './prLanding';
 
 export interface MergeGit {
@@ -65,15 +66,14 @@ async function followPullRequest(issue: Issue, backend: MergeBackend, prs: PrFol
   if (pr.state === 'MERGED' && pr.mergeCommit) {
     await backend.setMetadata(issue.id, META_MERGED_COMMIT, pr.mergeCommit);
     await backend.close(issue.id, `Merged to main in ${pr.mergeCommit} through pull request ${url}.`);
-    await backend.removeLabel(issue.id, LABEL_PR_OPEN);
+    await transition(backend, issue.id, { from: LABEL_PR_OPEN, to: null });
     await markCleanupPending(backend, issue.id, pr.mergeCommit, pr.mergeCommit);
     await events?.record(issue.id, { kind: 'state', to: 'merged' });
     return { kind: 'closed', id: issue.id, commit: pr.mergeCommit };
   }
   if (pr.state === 'CLOSED') {
     const reason = `${issue.id}: pull request ${url} was closed without being merged. Reopen it on GitHub, or Retry to open a new one.`;
-    await backend.setMetadata(issue.id, META_FAILURE_REASON, reason);
-    await markWaiting(backend, issue.id, 'checks-failed', [LABEL_PR_OPEN]);
+    await markWaiting(backend, issue.id, 'checks-failed', [LABEL_PR_OPEN], { [META_FAILURE_REASON]: reason });
     await events?.record(issue.id, { kind: 'state', to: 'failed', reason });
     return { kind: 'stuck', id: issue.id, commit: '', reason };
   }
@@ -115,13 +115,12 @@ export async function watchMerges(held: readonly Issue[], backend: MergeBackend,
           await backend.close(issue.id, `Merged to main in ${queued} by the merge queue.`);
         } catch (e) {
           const reason = `${issue.id}: merged to main in ${queued}, but bd close failed: ${e instanceof Error ? e.message : String(e)}`;
-          await backend.setMetadata(issue.id, META_FAILURE_REASON, reason);
-          await markWaiting(backend, issue.id, 'checks-failed', [LABEL_MERGING]);
+          await markWaiting(backend, issue.id, 'checks-failed', [LABEL_MERGING], { [META_FAILURE_REASON]: reason });
           await events?.record(issue.id, { kind: 'state', to: 'failed' });
           outcomes.push({ kind: 'stuck', id: issue.id, commit: queued, reason });
           continue;
         }
-        await backend.removeLabel(issue.id, LABEL_MERGING);
+        await transition(backend, issue.id, { from: LABEL_MERGING, to: null });
         // This close bypasses the merge queue's own `finish()`, so nothing has removed the bead's
         // worktree/branch yet (bw-ftbk): mark it for the reconciler's R3 to pick up.
         await markCleanupPending(backend, issue.id, queued, queued);
@@ -153,7 +152,7 @@ export async function watchMerges(held: readonly Issue[], backend: MergeBackend,
       if (labels.includes(LABEL_NEEDS_MERGE)) {
         // Closing leaves the held state (held = in_progress + dispatch label); drop the label after.
         await backend.close(issue.id, `Merged to main in ${commit}; verified before handoff (dispatch-needs-merge).`);
-        await backend.removeLabel(issue.id, LABEL_NEEDS_MERGE);
+        await transition(backend, issue.id, { from: LABEL_NEEDS_MERGE, to: null });
         // This close bypasses the merge queue's own `finish()`, so nothing has removed the bead's
         // worktree/branch yet (bw-ftbk): mark it for the reconciler's R3 to pick up.
         const recorded = issue.metadata?.[META_MERGED_COMMIT];

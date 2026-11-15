@@ -9,7 +9,7 @@ import { batchRunTag, MergeBatch } from '../../../dispatch/mergeBatch';
 import { CheckResult, VerifyResult, VerifyWorkspace } from '../../../dispatch/verify';
 import { runLogEnv } from '../../../dispatch/verifyWorkspace';
 import { FakeRepo } from '../../fakes/fakeRepo';
-import { memoryBackend, queuedBead as bead } from '../../fakes/memoryBackend';
+import { MemoryBackend, memoryBackend, queuedBead as bead } from '../../fakes/memoryBackend';
 
 /**
  * The merge queue's logic against an in-memory repository (bw-qhru.5). The same behaviours used to run through a
@@ -61,6 +61,36 @@ suite('MergeQueue (in-memory repo)', () => {
     assert.strictEqual(repo.localBranchExists('bead/bw-a'), false, 'local branch deleted');
     assert.strictEqual(repo.remoteBranchExists('bead/bw-a'), false, 'remote branch deleted');
     assert.ok(!repo.folderExists(wt), 'worktree removed');
+  });
+
+  test('bw-bbjt AC2 mergeQueue: an after-merge bead moves from dispatch-merging to dispatch-review in one relabel write, and stays open', async () => {
+    const { dir: wt } = repo.makeBead('bw-am', 'am.txt');
+    const base = bead('bw-am', wt);
+    const evidence = [
+      { criterion: 1, met: true, evidence: 'ran it' },
+      { criterion: 2, met: true, evidence: 'a person does it after merge', after_merge: 'Reinstall the VSIX and see the badge' },
+    ];
+    const relabels: string[] = [];
+    const inner = new MemoryBackend([{ ...base, acceptanceCriteria: '1. it works\n2. [after-merge] reinstall the VSIX', metadata: { ...base.metadata, ac_evidence: JSON.stringify(evidence) } }]);
+    const backend = {
+      show: (id: string) => inner.show(id),
+      addLabel: (id: string, l: string) => inner.addLabel(id, l),
+      removeLabel: (id: string, l: string) => inner.removeLabel(id, l),
+      relabel: async (id: string, add: string, remove: readonly string[]) => {
+        relabels.push(`${add} <- ${remove.join(',')}`);
+        await inner.relabel(id, add, remove);
+      },
+      setMetadata: (id: string, k: string, v: string) => inner.setMetadata(id, k, v),
+      close: (id: string, r: string) => inner.close(id, r),
+    } satisfies QueueBackend;
+    const out = await queueFor(backend).process([...inner.all.values()]);
+
+    assert.strictEqual(out[0].kind, 'merged');
+    assert.deepStrictEqual(relabels, ['dispatch-review <- dispatch-merging']);
+    const after = inner.all.get('bw-am') as Issue;
+    assert.deepStrictEqual(after.labels, ['dispatch-review']);
+    assert.notStrictEqual(after.status, 'closed');
+    assert.strictEqual(after.metadata?.[META_MERGED_COMMIT], repo.mainSha());
   });
 
   suite('queueRerun (bw-unfy.1)', () => {

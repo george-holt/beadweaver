@@ -45,7 +45,7 @@ suite('retired labels: no source file writes dispatch-human or dispatch-submitte
       assert.ok(!adds.test(read(rel)), `${rel} writes a retired label`);
     }
     const users = extension.filter((rel) => /LEGACY_LABEL_(HUMAN|SUBMITTED)/.test(read(rel))).sort();
-    assert.deepStrictEqual(users, ['src/dispatch/conventions.ts', 'src/dispatch/model/dispatch.ts', 'src/dispatch/reconcile.ts']);
+    assert.deepStrictEqual(users, ['src/dispatch/conventions.ts', 'src/dispatch/lifecycle.ts', 'src/dispatch/model/dispatch.ts', 'src/dispatch/reconcile.ts']); // lifecycle.ts lists them as sources a bead may leave, never a destination
   });
 
   test('the kit hooks and the dispatch scripts never name either label', () => {

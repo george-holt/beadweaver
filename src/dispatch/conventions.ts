@@ -208,20 +208,7 @@ export function isFailureWait(issue: { labels?: readonly string[]; metadata?: Re
   return reason !== undefined && !isAnswerReason(reason);
 }
 
-/**
- * Moves `id` to Waiting on you (bw-eptd.3): `waiting_reason` first, then the label, so a reader that sees the label
- * always sees its reason. The label is added and `from` removed in one write, so the bead never shows two
- * dispatch-* labels (bw-yyag).
- */
-export async function markWaiting(
-  backend: { setMetadata(id: string, key: string, value: string): Promise<void>; relabel(id: string, add: string, remove: readonly string[]): Promise<void> },
-  id: string,
-  reason: WaitingReason,
-  from: readonly string[],
-): Promise<void> {
-  await backend.setMetadata(id, META_WAITING_REASON, reason);
-  await backend.relabel(id, LABEL_WAITING, from);
-}
+// `markWaiting` and `markCleanupPending` live in lifecycle.ts (bw-bbjt): this file keeps the vocabulary, that one the writes.
 
 /**
  * The `Customer value:` label opening an epic description's first paragraph (bw-ermd):
@@ -462,28 +449,6 @@ export class CleanupTerminalError extends Error {
     super(message);
     this.name = 'CleanupTerminalError';
   }
-}
-
-/**
- * Marks a bead that a close path OTHER than the merge queue's own `finish()` just closed as still
- * needing its worktree and branch removed (bw-ftbk): stamps `merged_commit` when `commit` isn't
- * already recorded under that value, then adds `dispatch-cleanup-pending` so the reconciler's R3
- * (docs/design/conventions.md#reconcile-lite-bw-rzuv1) retries the queue's own cleanup for it --
- * exactly the state `finish()` leaves a bead in when ITS OWN cleanup attempt fails. Every other
- * close call site (Confirm Already Merged…, Confirm Merged…, the merge watcher's own two recovery
- * closes) used to skip this, so R3 never saw them (it only ever looks at an already-labeled closed
- * bead) and their worktrees and branches leaked forever.
- */
-export async function markCleanupPending(
-  backend: { setMetadata(id: string, key: string, value: string): Promise<void>; addLabel(id: string, label: string): Promise<void> },
-  id: string,
-  commit: string,
-  recordedCommit: string | undefined,
-): Promise<void> {
-  if (recordedCommit !== commit) {
-    await backend.setMetadata(id, META_MERGED_COMMIT, commit);
-  }
-  await backend.addLabel(id, LABEL_CLEANUP_PENDING);
 }
 
 /**

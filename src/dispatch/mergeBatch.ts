@@ -17,7 +17,8 @@
  */
 
 import { Issue } from '../backend/types';
-import { LABEL_CLEANUP_PENDING, LABEL_MERGING, markWaiting, META_FAILURE_REASON, META_MERGED_COMMIT, META_PUSH_PENDING, META_REVIEW_APPROVAL, unapprovedReviewCriteria } from './conventions';
+import { LABEL_CLEANUP_PENDING, LABEL_MERGING, META_FAILURE_REASON, META_MERGED_COMMIT, META_PUSH_PENDING, META_REVIEW_APPROVAL, unapprovedReviewCriteria } from './conventions';
+import { markWaiting, transition } from './lifecycle';
 import { divergedReason, QueueBackend, QueueGit, QueueOutcome } from './mergeQueue';
 import { touchesPaths } from './shadowRuns';
 import { checkBead, CommandPaths, reviewCriteriaOf, VerifyWorkspace } from './verify';
@@ -315,14 +316,14 @@ export class MergeBatch {
       await backend.setMetadata(id, META_PUSH_PENDING, commit);
     }
     await backend.close(id, `Merged to main in ${commit} by the batch merge queue (squash).`);
-    await backend.removeLabel(id, LABEL_MERGING);
+    await transition(backend, id, { from: LABEL_MERGING, to: null });
     if (pushPending) {
       return { kind: 'merged', id, commit, ...(warning === undefined ? {} : { warning }) }; // cleanup waits for the push
     }
     try {
       await this.cleanup(issue);
     } catch (e) {
-      await backend.addLabel(id, LABEL_CLEANUP_PENDING);
+      await transition(backend, id, { from: null, to: LABEL_CLEANUP_PENDING });
       return { kind: 'cleanup-pending', id, commit, message: e instanceof Error ? e.message : String(e) };
     }
     return { kind: 'merged', id, commit, ...(warning === undefined ? {} : { warning }) };
@@ -330,8 +331,7 @@ export class MergeBatch {
 
   private async stuck(issue: Issue, reason: string): Promise<QueueOutcome> {
     const { backend } = this.deps;
-    await backend.setMetadata(issue.id, META_FAILURE_REASON, reason);
-    await markWaiting(backend, issue.id, 'checks-failed', [LABEL_MERGING]);
+    await markWaiting(backend, issue.id, 'checks-failed', [LABEL_MERGING], { [META_FAILURE_REASON]: reason });
     return { kind: 'stuck', id: issue.id, reason };
   }
 }

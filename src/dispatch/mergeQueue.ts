@@ -18,8 +18,6 @@ import {
   LABEL_PR_OPEN,
   LABEL_REVIEW,
   LABEL_WAITING,
-  markCleanupPending,
-  markWaiting,
   META_BRANCH_COMMIT_COUNT,
   META_FAILURE_REASON,
   META_FIRST_COMMIT_AT,
@@ -36,6 +34,7 @@ import {
   WaitingReason,
 } from './conventions';
 import { boundReason, type EventSink } from './events';
+import { markCleanupPending, markWaiting, transition } from './lifecycle';
 import { prBody, prTitle, type PrHost } from './prLanding';
 import { neverRerunFallback } from './intervalChecks';
 import { MainBaselineGate, parkable } from './mainBaseline';
@@ -507,7 +506,7 @@ export class MergeQueue {
       throw new Error(`${id}: its worktree has uncommitted or untracked changes; nothing removed`);
     }
     await this.cleanup(issue);
-    await backend.removeLabel(id, LABEL_CLEANUP_PENDING);
+    await transition(backend, id, { from: LABEL_CLEANUP_PENDING, to: null });
   }
 
   /**
@@ -530,7 +529,7 @@ export class MergeQueue {
       return;
     }
     await this.cleanup(issue, { anyway: true });
-    await backend.removeLabel(id, LABEL_CLEANUP_PENDING);
+    await transition(backend, id, { from: LABEL_CLEANUP_PENDING, to: null });
     await this.clearTerminal(id);
   }
 
@@ -547,7 +546,7 @@ export class MergeQueue {
     if (!(issue.labels ?? []).includes(LABEL_CLEANUP_PENDING)) {
       return;
     }
-    await backend.removeLabel(id, LABEL_CLEANUP_PENDING);
+    await transition(backend, id, { from: LABEL_CLEANUP_PENDING, to: null });
     await this.clearTerminal(id);
   }
 
@@ -966,7 +965,7 @@ export class MergeQueue {
         await backend.setMetadata(pending.id, META_PUSH_PENDING, '');
         await this.cleanup(pending);
       } catch (e) {
-        await backend.addLabel(pending.id, LABEL_CLEANUP_PENDING);
+        await transition(backend, pending.id, { from: null, to: LABEL_CLEANUP_PENDING });
         this.deps.report?.(`${pending.id}: its land reached origin, but cleanup failed: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
@@ -1131,7 +1130,7 @@ export class MergeQueue {
     }
     await backend.setMetadata(id, META_PR_URL, url);
     // bw-dfsv.7: PR open is its own state (one write, so the bead never shows two dispatch-* labels); the merge watcher follows the PR from here.
-    await backend.relabel(id, LABEL_PR_OPEN, [LABEL_MERGING]);
+    await transition(backend, id, { from: LABEL_MERGING, to: LABEL_PR_OPEN });
     await this.deps.events?.record(id, { kind: 'step', step: 'pull-request', edge: 'ended', outcome: 'passed', detail: url });
     const target = this.deps.landsOn?.();
     return { kind: 'pr-opened', id, url, branch: prBranch, ...(target === undefined ? {} : { target }) };
@@ -1226,11 +1225,10 @@ export class MergeQueue {
     await this.recordBranchStats(issue, commit);
     if (afterMergeCriteriaOf(issue.acceptanceCriteria).length > 0 || isHumanAfter(issue)) {
       // bw-uvke.19: an [after-merge] criterion is a human step only possible now that the commit is on main, so the
-      // bead stays open for it: add dispatch-review before removing dispatch-merging (never unlabelled), no close, and
-      // no cleanup (the worktree and branch stay until the bead is closed).
+      // bead stays open for it: dispatch-merging becomes dispatch-review in one write (never unlabelled, never two),
+      // no close, and no cleanup (the worktree and branch stay until the bead is closed).
       // bw-uvke.9: a bead the Merge gate queued under a human-after rule (gate_decision.mode) is reviewed the same way.
-      await backend.addLabel(id, LABEL_REVIEW);
-      await backend.removeLabel(id, LABEL_MERGING);
+      await transition(backend, id, { from: LABEL_MERGING, to: LABEL_REVIEW });
       await this.deps.events?.record(id, { kind: 'state', to: 'merged' });
       await this.deps.closeSession?.(id).catch(() => undefined);
       try {
@@ -1248,7 +1246,7 @@ export class MergeQueue {
       return this.stuck(issue, `${id}: merged to ${this.landedOn()} in ${commit}, but bd close failed: ${e instanceof Error ? e.message : String(e)}`);
     }
     await this.deps.events?.record(id, { kind: 'step', step: 'close', edge: 'ended', outcome: 'passed' });
-    await backend.removeLabel(id, LABEL_MERGING);
+    await transition(backend, id, { from: LABEL_MERGING, to: null });
     await this.deps.events?.record(id, { kind: 'state', to: 'merged' });
     await this.deps.closeSession?.(id).catch(() => undefined);
     try {
@@ -1263,7 +1261,7 @@ export class MergeQueue {
     try {
       await this.cleanup(issue);
     } catch (e) {
-      await backend.addLabel(id, LABEL_CLEANUP_PENDING);
+      await transition(backend, id, { from: null, to: LABEL_CLEANUP_PENDING });
       return { kind: 'cleanup-pending', id, commit, message: e instanceof Error ? e.message : String(e) };
     }
     return { kind: 'merged', id, commit, ...(warning === undefined ? {} : { warning }), ...this.targetField() };
@@ -1317,8 +1315,7 @@ export class MergeQueue {
    * the main sha whose own tests are already failing the same way (bw-eptd.9). No session is messaged. */
   private async park(issue: Issue, sha: string): Promise<QueueOutcome> {
     const { backend } = this.deps;
-    await backend.setMetadata(issue.id, META_PARKED_ON, sha);
-    await backend.relabel(issue.id, LABEL_PARKED, [LABEL_MERGING]);
+    await transition(backend, issue.id, { from: LABEL_MERGING, to: LABEL_PARKED, metadata: { [META_PARKED_ON]: sha } });
     await this.deps.events?.record(issue.id, { kind: 'state', to: 'parked' });
     return { kind: 'parked', id: issue.id, mainSha: sha };
   }
@@ -1330,7 +1327,7 @@ export class MergeQueue {
    */
   private async returnToReady(issue: Issue, reason: string): Promise<QueueOutcome> {
     const { backend } = this.deps;
-    await backend.relabel(issue.id, LABEL_NEEDS_MERGE, [LABEL_MERGING]);
+    await transition(backend, issue.id, { from: LABEL_MERGING, to: LABEL_NEEDS_MERGE });
     const bounded = boundReason(reason);
     await this.deps.events?.record(issue.id, { kind: 'state', to: 'needs-merge', ...(bounded ? { reason: bounded } : {}) });
     return { kind: 'returned', id: issue.id, reason };
@@ -1339,11 +1336,7 @@ export class MergeQueue {
   /** Needs-you: main is untouched; the reason is recorded, `dispatch-waiting` (`why`, bw-eptd.3) replaces `dispatch-merging`. */
   private async stuck(issue: Issue, reason: string, verify?: string, why: WaitingReason = 'checks-failed'): Promise<QueueOutcome> {
     const { backend } = this.deps;
-    if (verify !== undefined) {
-      await backend.setMetadata(issue.id, META_VERIFY, verify);
-    }
-    await backend.setMetadata(issue.id, META_FAILURE_REASON, reason);
-    await markWaiting(backend, issue.id, why, [LABEL_MERGING]);
+    await markWaiting(backend, issue.id, why, [LABEL_MERGING], { ...(verify === undefined ? {} : { [META_VERIFY]: verify }), [META_FAILURE_REASON]: reason });
     const bounded = boundReason(reason);
     await this.deps.events?.record(issue.id, { kind: 'state', to: 'failed', ...(bounded ? { reason: bounded } : {}) });
     return { kind: 'stuck', id: issue.id, reason };
