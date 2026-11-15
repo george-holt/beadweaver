@@ -11,6 +11,14 @@
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const {
+  LABEL_VERIFYING,
+  LABEL_MERGING,
+  LABEL_PARKED,
+  LABEL_QUEUED,
+  LABEL_CLEANUP_PENDING,
+  DISPATCH_LABEL_PREFIX,
+} = require('./dispatch-labels');
 
 const CONTRACT = 7;
 const OUTCOMES = ['done', 'blocked', 'needs-input'];
@@ -298,14 +306,14 @@ function metadataArgs(h, now = new Date().toISOString()) {
  * src/dispatch/reconcile.ts: a held bead (`hold`, conventions.ts isHeld) and one whose next step is someone else's
  * (NOT_VERIFIABLE there) keep their labels, and a bead with no dispatch-* label is not pulled into the lifecycle.
  */
-const VERIFYING = 'dispatch-verifying';
+const VERIFYING = LABEL_VERIFYING;
 const HOLD = 'hold';
-const NOT_VERIFIABLE = ['dispatch-merging', 'dispatch-parked', 'dispatch-queued', 'dispatch-cleanup-pending'];
+const NOT_VERIFIABLE = [LABEL_MERGING, LABEL_PARKED, LABEL_QUEUED, LABEL_CLEANUP_PENDING];
 
 /** The label change a handoff makes to a bead carrying `labels`: {add, remove}, or null for none. Pure. */
 function labelChange(labels) {
   const all = labels || [];
-  const dispatch = all.filter((l) => l.startsWith('dispatch-'));
+  const dispatch = all.filter((l) => l.startsWith(DISPATCH_LABEL_PREFIX));
   if (dispatch.length === 0 || all.includes(HOLD) || dispatch.some((l) => NOT_VERIFIABLE.includes(l))) return null;
   return { add: VERIFYING, remove: dispatch.filter((l) => l !== VERIFYING) };
 }

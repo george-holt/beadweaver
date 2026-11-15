@@ -13,14 +13,16 @@
 
 const { readKitConfig } = require('./kit-config');
 
-const RUNNING_LABEL = 'dispatch-running';
+const { LABEL_RUNNING, DISPATCH_LABEL_PREFIX } = require('./dispatch-labels');
+
+const RUNNING_LABEL = LABEL_RUNNING;
 const DISPATCH_SESSION = 'dispatch_session';
 const DISPATCH_STARTED_AT = 'dispatch_started_at';
 
 /** Should a claim of `bead` stamp dispatch-running, given the config's dispatchHumanLabel value? Pure. */
 function wantsRunningLabel(bead, dispatchHumanLabel) {
   if (dispatchHumanLabel !== true) return false;
-  return !((bead && bead.labels) || []).some((l) => l.startsWith('dispatch-'));
+  return !((bead && bead.labels) || []).some((l) => l.startsWith(DISPATCH_LABEL_PREFIX));
 }
 
 /**
