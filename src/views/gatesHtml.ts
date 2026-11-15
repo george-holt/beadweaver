@@ -298,8 +298,6 @@ const EDITOR_STYLE = `
   .editor textarea { width: 100%; min-height: 8em; font-family: var(--vscode-editor-font-family); }
   .editor .layer-opt { display: grid; grid-template-columns: 1.5em 1fr; gap: 0 4px; padding: 4px 0; }
   .editor .layer-opt .why { grid-column: 2; }
-  .editor button { font: inherit; color: var(--vscode-button-foreground); background: var(--vscode-button-background); border: 1px solid var(--vscode-button-border, transparent); padding: 4px 12px; margin-right: 8px; cursor: pointer; }
-  .editor button.secondary { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
   .notice { border: 2px solid var(--vscode-descriptionForeground); border-radius: var(--r-chip); padding: 6px 12px; margin: 12px 0; }
   .notice.bad { border-style: dashed; }
   .notice .word { font-weight: var(--fw-semibold); }
@@ -341,7 +339,7 @@ function entryEditRow(e: ResolvedEntry | undefined, checkNames: readonly string[
 <label>with a label <input type="text" name="whenLabels" value="${esc((when.labels ?? []).join(', '))}" placeholder="any"></label>
 <label>[review] criteria ${selectHtml('whenHasReview', [{ value: '', label: 'either' }, { value: 'true', label: 'has' }, { value: 'false', label: 'has none' }], hasReview)}</label>
 <label>in area <input type="text" name="whenAreas" value="${esc((when.areas ?? []).join(', '))}" placeholder="any"></label>
-<button type="button" class="secondary" data-remove>Remove</button>
+<button type="button" class="btn-secondary" data-remove>Remove</button>
 </div>`;
 }
 
@@ -379,9 +377,9 @@ export function renderGateEditor(gate: string, current: ResolvedGate, o: GateEdi
 <p class="muted">Each entry says who checks, how strictly, and for which beads. A bead matching an entry is checked as it says; entries for the same check collapse to the strictest.</p>
 ${noticeHtml(o.notice)}
 <form id="gate-form" data-gate="${esc(gate)}">
-<fieldset><legend>Entries</legend><div id="entries">${rows}</div><template id="blank">${entryEditRow(undefined, checkNames)}</template><p><button type="button" class="secondary" id="add">Add an entry</button></p></fieldset>
+<fieldset><legend>Entries</legend><div id="entries">${rows}</div><template id="blank">${entryEditRow(undefined, checkNames)}</template><p><button type="button" class="btn-secondary" id="add">Add an entry</button></p></fieldset>
 ${layerFieldset(current.lock, `the ${GATE_TITLES[gate] ?? gate} gate`)}
-<p><button type="submit">Save</button><button type="button" class="secondary" id="cancel">Back to the gates</button></p>
+<p><button type="submit" class="btn-primary">Save</button><button type="button" class="btn-secondary" id="cancel">Back to the gates</button></p>
 </form>`;
   const script = `
 const form = document.getElementById('gate-form');
@@ -420,7 +418,7 @@ ${noticeHtml(o.notice)}
 <form id="areas-form">
 <fieldset><legend>Areas</legend><textarea name="text" aria-label="Areas, one per line">${esc(text)}</textarea></fieldset>
 ${layerFieldset(undefined, 'the areas')}
-<p><button type="submit">Save</button><button type="button" class="secondary" id="cancel">Back to the gates</button></p>
+<p><button type="submit" class="btn-primary">Save</button><button type="button" class="btn-secondary" id="cancel">Back to the gates</button></p>
 </form>`;
   const script = `
 const form = document.getElementById('areas-form');
