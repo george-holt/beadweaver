@@ -153,8 +153,48 @@ export interface LayerNotice {
   gate?: string;
   /** For `ignored`, the layer whose value was dropped. */
   layer?: GateSource;
-  /** The reason in the spec's display words (`IgnoredValue.shown`), never a raw mode id. */
+  /** For `unreadable`, what is ignored, as a noun phrase ("the global settings file"). */
+  subject?: string;
+  /** The subject is plural ("are ignored"). */
+  plural?: boolean;
+  /** Why it is ignored, in display words, finishing "… is ignored because": never a raw mode id or a parser message. */
   text: string;
+  /** The raw reader detail (a parser message), shown behind a details control and never in the line. */
+  detail?: string;
+}
+
+const WARNING_LAYER = (label: string): string => (label === 'repo' ? 'team' : label);
+
+/**
+ * One reader warning (`EffectiveGates.warnings`, whose raw text `bw settings show` prints) as a page notice. The readers'
+ * shapes are `<layer> settings: <what>, ignored`, `<bead> gate_override ...` and the resolver's two settings lines; anything
+ * else keeps its raw text as the detail behind a generic line.
+ */
+export function noticeOfWarning(w: string): LayerNotice {
+  const unreadable = (subject: string, text: string, detail?: string): LayerNotice => ({ kind: 'unreadable', subject, text, ...(/^they /.test(text) ? { plural: true } : {}), ...(detail !== undefined ? { detail } : {}) });
+  let m = /^(\S+) settings: not valid JSON \((.*)\), ignored$/s.exec(w);
+  if (m) { return unreadable(`the ${WARNING_LAYER(m[1])} settings file`, 'it is not valid JSON', m[2]); }
+  m = /^(\S+) settings: not a JSON object, ignored$/.exec(w);
+  if (m) { return unreadable(`the ${WARNING_LAYER(m[1])} settings file`, 'it is not a JSON object'); }
+  m = /^(\S+) settings: gates must be an object, ignored$/.exec(w);
+  if (m) { return unreadable(`the gates in the ${WARNING_LAYER(m[1])} settings`, 'they must be an object'); }
+  m = /^(\S+) settings: gates\.(\S+) must be an object, ignored$/.exec(w);
+  if (m) { return unreadable(`the ${m[2]} gate in the ${WARNING_LAYER(m[1])} settings`, 'it must be an object'); }
+  m = /^(\S+) settings: areas must be an object, ignored$/.exec(w);
+  if (m) { return unreadable(`the areas in the ${WARNING_LAYER(m[1])} settings`, 'they must be an object'); }
+  m = /^(\S+) settings: area (.+) must be a non-empty list of paths, ignored$/.exec(w);
+  if (m) { return unreadable(`the ${m[2]} area in the ${WARNING_LAYER(m[1])} settings`, 'it must be a non-empty list of paths'); }
+  m = /^(\S+): gate_override is not valid JSON, ignored$/.exec(w);
+  if (m) { return unreadable(`the gate override on ${m[1]}`, 'it is not valid JSON'); }
+  m = /^(\S+): gate_override must be an object, ignored$/.exec(w);
+  if (m) { return unreadable(`the gate override on ${m[1]}`, 'it must be an object'); }
+  m = /^(\S+) gate_override settings: gates\.(\S+) must be an object, ignored$/.exec(w);
+  if (m) { return unreadable(`the ${m[2]} gate in the gate override on ${m[1]}`, 'it must be an object'); }
+  m = /^repo settings: (\S+) ignored -- it constrains what a session may do \(R12\), so it is local and global only$/.exec(w);
+  if (m) { return unreadable(`the team’s ${m[1]} setting`, 'it limits what a session may do, so only local and global settings can set it'); }
+  m = /^(\S+) settings: (\S+) is invalid \(.*\), falling back to the next layer$/s.exec(w);
+  if (m) { return unreadable(`the ${WARNING_LAYER(m[1])} value for ${m[2]}`, 'it is not a valid value', w); }
+  return unreadable('a setting', 'it could not be used', w);
 }
 
 export interface Lifecycle {
@@ -170,7 +210,7 @@ function layerNotices(effective: EffectiveGates | undefined, gates: readonly Gat
   if (!effective) {
     return [];
   }
-  const notices: LayerNotice[] = effective.warnings.map((text) => ({ kind: 'unreadable' as const, text }));
+  const notices: LayerNotice[] = effective.warnings.map(noticeOfWarning);
   for (const g of gates) {
     for (const i of g.policy?.ignored ?? []) {
       notices.push({ kind: 'ignored', gate: g.label, layer: i.layer, text: i.shown });

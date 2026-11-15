@@ -186,6 +186,8 @@ function policyBlock(p: ResolvedGate, editable: boolean, areaRules: readonly Are
   return `<div class="policy" data-policy="${esc(p.gate)}"><h4>Effective policy</h4>${lock}<ul class="entries">${p.entries.map(policyRow).join('')}</ul>${rules}${edit}</div>`;
 }
 
+const upperFirst = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
 /** Every layer that could not be read or was ignored, in one place near the top (bw-qzkv); empty when there is none. */
 function noticesBlock(notices: readonly LayerNotice[]): string {
   if (notices.length === 0) {
@@ -193,8 +195,8 @@ function noticesBlock(notices: readonly LayerNotice[]): string {
   }
   const item = (n: LayerNotice): string =>
     n.kind === 'unreadable'
-      ? `<li data-notice="unreadable">${esc(n.text)}</li>`
-      : `<li data-notice="ignored">The ${esc(layerLabel(n.layer!))} value for the ${esc(n.gate!)} gate is ignored: ${esc(n.text)}.</li>`;
+      ? `<li data-notice="unreadable">${esc(upperFirst(n.subject ?? 'a setting'))} ${n.plural ? 'are' : 'is'} ignored because ${esc(n.text)}.${n.detail ? `<details><summary>Details</summary><code>${esc(n.detail)}</code></details>` : ''}</li>`
+      : `<li data-notice="ignored">The ${esc(layerLabel(n.layer!))} value for the ${esc(n.gate!)} gate is ignored because ${esc(n.text)}.</li>`;
   return `<section class="layer-notices" data-layer-notices aria-label="Layers not used"><h2><span class="word">Some settings are not used</span></h2><ul>${notices.map(item).join('')}</ul></section>`;
 }
 

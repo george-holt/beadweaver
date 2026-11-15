@@ -230,9 +230,9 @@ function resolveGate(gate: GateName, layers: GateLayers, facts: BeadFacts): Reso
     for (const raw of value.entries as unknown[]) {
       const problem = entryProblem(raw);
       // The page already says the value "is ignored", so its wording drops the "entry ignored:" prefix the CLI line keeps.
-      if (problem) { ignored.push(ignoredValue(layer, `entry ignored: ${problem}`, `an entry is unusable: ${inDisplayWords(problem)}`)); continue; }
+      if (problem) { ignored.push(ignoredValue(layer, `entry ignored: ${problem}`, `an entry is unusable (${inDisplayWords(problem)})`)); continue; }
       const modeIssue = modeProblem(gate, (raw as GateEntry).mode);
-      if (modeIssue) { ignored.push(ignoredValue(layer, `entry ignored: ${modeIssue}`, `an entry is unusable: ${inDisplayWords(modeIssue)}`)); continue; }
+      if (modeIssue) { ignored.push(ignoredValue(layer, `entry ignored: ${modeIssue}`, `an entry is unusable (${inDisplayWords(modeIssue)})`)); continue; }
       if (matches((raw as GateEntry).when, facts)) { usable.push(raw as GateEntry); }
     }
     if (usable.length === 0) { continue; }
@@ -242,7 +242,7 @@ function resolveGate(gate: GateName, layers: GateLayers, facts: BeadFacts): Reso
       continue;
     }
     if (layer === 'bead' && loosens(usable, current.entries) && !hasHumanRecord(value)) {
-      ignored.push(ignoredValue(layer, 'loosens the gate without a user by/at record'));
+      ignored.push(ignoredValue(layer, 'loosens the gate without a user by/at record', 'it loosens the gate without saying who allowed it and when'));
       continue;
     }
     const beneath = winners;

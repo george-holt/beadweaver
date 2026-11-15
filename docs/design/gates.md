@@ -169,7 +169,10 @@ other if the built-in check counts differ from the table's numbered items.
   lists each `EffectiveGates.warnings` line (a settings file that is not valid JSON, a `gates` or `areas` section of
   the wrong shape) and each gate's `ignored[]` value with its layer, gate and reason (a lock broken, a missing user
   record, an unknown mode). With every layer usable the block is absent. `Lifecycle.notices` carries them
-  (`buildLifecycle`); `noticesBlock` in `src/views/gatesHtml.ts` draws them.
+  (`buildLifecycle`); `noticesBlock` in `src/views/gatesHtml.ts` draws them. *(bw-dxfu)* Every line follows one
+  pattern, "The <what> is ignored because <why in display words>." (one sentence, no colon, no raw parser message);
+  `noticeOfWarning` turns a reader warning into that shape, and the raw parser message sits behind a *Details*
+  control on the line. `bw settings show` still prints the readers' raw warnings.
 - **Scope picker.** A select at the top chooses what the policy is for: *the whole project*, one *area*
   (that area alone, so its `when.areas` rules apply) or one *bead* (its type, labels, `[review]` criteria,
   `gate_override`, and the areas its footprint falls in). The whole-project view shows each gate's effective policy

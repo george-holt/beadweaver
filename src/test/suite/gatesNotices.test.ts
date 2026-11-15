@@ -41,8 +41,16 @@ suite('gates: layer notices', () => {
     fs.writeFileSync(projectSettingsPath(home, 'proj'), JSON.stringify({ gates: { merge: { entries: [{ type: 'human', mode: 'sometimes' }] } } }));
     const html = page();
     const notices = block(html);
-    assert.match(notices, /global settings: not valid JSON/);
-    assert.match(notices, /The local value for the Merge gate is ignored: an entry is unusable: mode must be one of approval before, review after, sampled review, automatic\./);
+    assert.match(notices, /<li data-notice="unreadable">The global settings file is ignored because it is not valid JSON\.<details>/);
+    assert.match(notices, /<li data-notice="ignored">The local value for the Merge gate is ignored because an entry is unusable \(mode must be one of approval before, review after, sampled review, automatic\)\./);
+    const lines = [...notices.matchAll(/<li data-notice="[a-z]+">(.*?)(?:<details>|<\/li>)/g)].map((m) => m[1]);
+    assert.strictEqual(lines.length, 2);
+    for (const line of lines) {
+      assert.match(line, /^The .+ (?:is|are) ignored because .+\.$/, `one pattern: ${line}`);
+      assert.ok(!line.includes(':'), `no colon in: ${line}`);
+    }
+    assert.ok(!/Unexpected|JSON input/.test(notices.replace(/<details>[\s\S]*?<\/details>/g, '')), 'the raw parser message is only behind the details control');
+    assert.match(notices, /<details><summary>Details<\/summary><code>[^<]*(?:Unexpected|JSON)[^<]*<\/code><\/details>/);
     assert.ok(!/human-before|human-after|sampled,|entry ignored/.test(notices), `no raw mode id or repeated "ignored" in: ${notices}`);
     assert.ok(html.indexOf('data-layer-notices') < html.indexOf('class="flow"'), 'the notices come before the stages');
     assert.ok(!/class="gate-note[^"]*ignored/.test(html), 'no notice is left under a single gate');
@@ -58,8 +66,8 @@ suite('gates: layer notices', () => {
     const html = renderGatesPage(buildLifecycle(undefined, { policy, areas: {}, beadAreas: [], warnings: [] } as unknown as EffectiveGates), {});
     const notices = block(html);
     assert.strictEqual((notices.match(/<li data-notice="ignored">/g) ?? []).length, 2);
-    assert.match(notices, /The global value for the Merge gate is ignored: it is looser than the team’s lock, which is approval before\./);
-    assert.match(notices, /The local value for the Merge gate is ignored: it is looser than the team’s lock, which is approval before\./);
+    assert.match(notices, /The global value for the Merge gate is ignored because it is looser than the team’s lock, which is approval before\./);
+    assert.match(notices, /The local value for the Merge gate is ignored because it is looser than the team’s lock, which is approval before\./);
     assert.ok(!/human-before|human-after|minimum/.test(notices), `no raw mode id in: ${notices}`);
     assert.match(html, /no layer can go below approval before\./);
     assert.ok(!/human-before|human-after/.test(html.replace(/data-[a-z-]+="[^"]*"/g, '').replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/g, '')), 'no raw mode id in visible page text');
