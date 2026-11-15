@@ -32,6 +32,14 @@ own error appended. `list_screens` and the first `show` say which checkout the s
 call it out when that is a bead worktree under `.beads/worktrees`; `npm run ui-review:install` prints a
 warning when run from one (Claude Desktop would keep serving that branch's build).
 
+**Which build is running (bw-vddq).** The window loads the extension once, at launch, and stays warm,
+so a rebuild after that is not picked up. The server stamps the build output (newest mtime of
+`dist/extension.js` and `out/test/demo/*`, plus the checkout's commit) when it starts the window, and
+every `show` states that stamp and the checkout. When `dist/` or `out/` on disk is newer than the
+stamp, `show` adds a WARNING naming the newer files and saying to restart the server (toggle
+`beadweaver-ui-review` in Claude Desktop, or restart it). It does not reload the window itself: a
+reload hangs every later call (bw-bskj).
+
 ## The tools
 
 | tool | does |

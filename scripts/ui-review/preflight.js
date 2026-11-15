@@ -47,6 +47,41 @@ function describeCheckout(root) {
   );
 }
 
+/**
+ * The build the window would load from `root` (bw-vddq): the newest mtime across the build output files, each file's
+ * mtime, and the checkout's commit (best effort; undefined outside git). The window loads the extension once, at
+ * launch, so a stamp taken then is "the running build" and one taken later is "what is on disk now".
+ */
+function buildStamp(root, { statMtime = (p) => fs.statSync(p).mtimeMs, gitHead } = {}) {
+  const files = [];
+  for (const b of BUILD_OUTPUT) {
+    try { files.push({ file: b.file.replace(/\\/g, '/'), mtimeMs: statMtime(path.join(root, b.file)) }); } catch { /* missing: assertBuilt's job */ }
+  }
+  let commit;
+  try {
+    commit = (gitHead ?? (() => require('node:child_process').execFileSync('git', ['-C', root, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()))() || undefined;
+  } catch { /* not a git checkout */ }
+  return { root: path.resolve(root), commit, mtimeMs: files.reduce((m, f) => Math.max(m, f.mtimeMs), 0), files };
+}
+
+/** One line saying which build a stamp is: output time and commit. */
+function describeBuild(stamp) {
+  const when = stamp.mtimeMs ? new Date(stamp.mtimeMs).toISOString() : 'unknown time';
+  return `build: dist/ and out/ compiled ${when}${stamp.commit ? `, checkout commit ${stamp.commit}` : ''}, from ${stamp.root}`;
+}
+
+/** A warning when the output on disk (`current`) is newer than the build the window loaded (`running`), else undefined. */
+function staleBuildWarning(running, current) {
+  if (!(current.mtimeMs > running.mtimeMs)) return undefined;
+  const newer = current.files.filter((f) => { const was = running.files.find((r) => r.file === f.file); return !was || f.mtimeMs > was.mtimeMs; }).map((f) => f.file);
+  return (
+    `WARNING: the window is running an older build than ${current.root} now holds (running ${new Date(running.mtimeMs).toISOString()}, ` +
+    `on disk ${new Date(current.mtimeMs).toISOString()}${newer.length ? `; newer: ${newer.join(', ')}` : ''}). ` +
+    'What you see is the old code with the current fixtures. Restart the server to load the new build (turn beadweaver-ui-review off and on in ' +
+    'Claude Desktop, Settings > Developer, or restart Claude Desktop); do not reload the window, which hangs every later call (bw-bskj).'
+  );
+}
+
 /** Throws unless `cachePath` can hold the VS Code download: not a file, and its nearest existing folder is writable. */
 function assertCacheUsable(cachePath, fsApi = fs) {
   let at = path.resolve(cachePath);
@@ -96,4 +131,4 @@ function explainDownloadError(err, cachePath) {
   return e;
 }
 
-module.exports = { BUILD_OUTPUT, missingBuild, assertBuilt, isBeadWorktree, describeCheckout, assertCacheUsable, classifyDownloadError, explainDownloadError };
+module.exports = { BUILD_OUTPUT, missingBuild, assertBuilt, isBeadWorktree, describeCheckout, buildStamp, describeBuild, staleBuildWarning, assertCacheUsable, classifyDownloadError, explainDownloadError };

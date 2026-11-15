@@ -129,6 +129,49 @@ test('list_screens and the first show state the checkout; later shows do not rep
   assert.doesNotMatch(second, /serving the checkout/);
 });
 
+// ---- bw-vddq: which build the window runs, and a warning when the output on disk is newer
+const allText = (r) => r.result.content.map((c) => c.text ?? '').join('\n');
+
+test('show states the build the window runs and the checkout it came from, and does not warn while nothing changed', async () => {
+  const stamp = { root: '/co', commit: 'abc1234', mtimeMs: Date.parse('2026-11-15T10:00:00Z'), files: [{ file: 'dist/extension.js', mtimeMs: Date.parse('2026-11-15T10:00:00Z') }] };
+  const s = mkServer({ buildStamp: () => stamp, checkout: 'serving the checkout /co' });
+  const t = allText(await s.call('show', { screen: 'gates' }));
+  assert.match(t, /build: dist\/ and out\/ compiled 2026-11-15T10:00:00\.000Z, checkout commit abc1234, from [^\n]*co/);
+  assert.match(t, /serving the checkout \/co/);
+  assert.doesNotMatch(t, /WARNING/);
+});
+
+test('rebuilding the output under a running window makes the next show warn and say how to restart', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { buildStamp, BUILD_OUTPUT } = require('./preflight.js');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-stamp-'));
+  try {
+    const t0 = new Date('2026-11-15T10:00:00Z');
+    for (const b of BUILD_OUTPUT) {
+      fs.mkdirSync(path.dirname(path.join(root, b.file)), { recursive: true });
+      fs.writeFileSync(path.join(root, b.file), 'x');
+      fs.utimesSync(path.join(root, b.file), t0, t0);
+    }
+    const s = mkServer({ buildStamp: () => buildStamp(root, { gitHead: () => 'abc1234' }) });
+    const first = allText(await s.call('show', { screen: 'gates' }));
+    assert.match(first, /build: dist\/ and out\/ compiled 2026-11-15T10:00:00\.000Z/);
+    assert.doesNotMatch(first, /WARNING/);
+    // rebuild: dist/extension.js is rewritten later
+    const t1 = new Date('2026-11-15T11:00:00Z');
+    fs.utimesSync(path.join(root, 'dist', 'extension.js'), t1, t1);
+    const second = allText(await s.call('show', { screen: 'gates' }));
+    assert.match(second, /WARNING: the window is running an older build/);
+    assert.match(second, /newer: dist\/extension\.js/);
+    assert.match(second, /Restart the server/);
+    assert.match(second, /2026-11-15T10:00:00\.000Z/); // the running build is still the old one
+    assert.strictEqual(s.opened(), 1); // no reload, no second window
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('the window starts on the first window tool call and is kept', async () => {
   const { rpc, opened } = setup();
   await rpc('tools/call', { name: 'show', arguments: { screen: 'gates' } });

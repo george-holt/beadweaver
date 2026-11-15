@@ -16,7 +16,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
 const { execFileSync } = require('node:child_process');
-const { assertBuilt, describeCheckout } = require('./preflight.js');
+const { assertBuilt, describeCheckout, buildStamp, describeBuild, staleBuildWarning } =require('./preflight.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const THEME_NAMES = ['dark', 'light', 'hc'];
@@ -205,10 +205,24 @@ function createServer(deps) {
   let closed = false;
   let checkoutSaid = false;
   const checkout = deps.checkout ?? describeCheckout(ROOT);
+  const stampNow = deps.buildStamp ?? (() => buildStamp(ROOT));
+  let runningBuild;
+
+  /** The build the window runs, and a warning when the output on disk is newer than it (bw-vddq). */
+  function buildNotes() {
+    if (!runningBuild) return [];
+    const notes = [describeBuild(runningBuild)];
+    const warn = staleBuildWarning(runningBuild, stampNow());
+    if (warn) notes.push(warn);
+    return notes;
+  }
 
   async function win() {
     if (closed) throw new Error('the review window is closed');
-    if (!windowP) deps.preflight?.(); // throws naming the missing build and its command, before any window starts
+    if (!windowP) {
+      deps.preflight?.(); // throws naming the missing build and its command, before any window starts
+      runningBuild = stampNow(); // the window loads the extension once, now (bw-vddq)
+    }
     windowP ??= deps.openWindow({ log }).then((x) => { w = x; consoleMark = x.mark(); return x; }, (e) => { windowP = undefined; throw e; });
     return windowP;
   }
@@ -270,6 +284,7 @@ function createServer(deps) {
         checkoutSaid = true;
         content.push(text(checkout));
       }
+      content.push(text(buildNotes().join('\n')));
       return { content };
     },
     async act(args) {
