@@ -102,6 +102,19 @@ only what it sets.
 - `npm run ui-review:mcp-smoke`: the real server and a real window, driven by a scripted stdio MCP
   client; checks a valid PNG, text naming the gates, and that after stdin closes no VS Code process
   or `<tmp>/bw-demo-*` folder remains.
+- `npm run ui-review:act-smoke`: a real window, three times over: `show` the Gates page, `act` click
+  "Edit this gate…", and check the returned snapshot holds the editor heading and its accessibility
+  tree (bw-pdqq).
+
+## How `act` settles (bw-pdqq)
+
+A click in a webview often only posts a message; the panel then replaces the iframe document
+asynchronously, so a fixed pause captured the screen from before the step. `act` now tags the
+current document (`window.tag()`), runs the step, and `window.settle(tag)` waits for a different
+document (or, for a step that navigates nothing, 1.2 s without one), then 250 ms with no DOM change,
+capped at 10 s. The result says `settled after N ms` (and `a new document loaded`), or warns that
+the webview had not settled when the cap ran out. `capture` reads the accessibility tree's frame id
+afresh and retries (re-finding the webview) when the frame went away mid-read.
 
 ## Why
 

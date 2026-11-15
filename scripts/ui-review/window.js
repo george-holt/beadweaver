@@ -328,6 +328,43 @@ async function openWindow({ log = () => {} } = {}) {
         throw new Error(`unknown act step ${JSON.stringify(step)}`);
       },
 
+      /**
+       * Marks the webview document that is showing now, so `settle` can tell a new document from the old one. Call it
+       * before a step. Returns the tag (a string), or '' when no webview holds content.
+       */
+      async tag() {
+        const tag = `t${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const s = await webviewHolding();
+        if (!s) return '';
+        const ok = await s.evaluate(`(() => { const f = document.querySelector('iframe#active-frame'); const d = f ? f.contentDocument : document; if (!d) return false; d.__bwTag = ${JSON.stringify(tag)}; if (!d.__bwQuiet) { d.__bwLast = Date.now(); new MutationObserver(() => { d.__bwLast = Date.now(); }).observe(d, { subtree: true, childList: true, attributes: true, characterData: true }); d.__bwQuiet = true; } return true; })()`).catch(() => false);
+        return ok ? tag : '';
+      },
+
+      /**
+       * Waits for the webview to settle after a step: a document other than the one `tag` marked (or, when the step
+       * navigates nothing, `graceMs` passing without one), then `quietMs` with no DOM change in it. Never throws;
+       * { navigated, quiet, timedOut, waitedMs } says what happened, and timedOut is true when `timeoutMs` ran out first.
+       */
+      async settle(tag, { graceMs = 1200, quietMs = 250, timeoutMs = 10000 } = {}) {
+        const t0 = Date.now();
+        let navigated = false;
+        let quiet = false;
+        while (Date.now() - t0 < timeoutMs) {
+          const s = await webviewHolding();
+          let st = null;
+          if (s) {
+            st = await s.evaluate(`(() => { const f = document.querySelector('iframe#active-frame'); const d = f ? f.contentDocument : document; if (!d || !d.body) return null; if (!d.__bwQuiet) { d.__bwLast = Date.now(); new MutationObserver(() => { d.__bwLast = Date.now(); }).observe(d, { subtree: true, childList: true, attributes: true, characterData: true }); d.__bwQuiet = true; } return { same: d.__bwTag === ${JSON.stringify(tag)}, since: Date.now() - d.__bwLast, ready: d.readyState === 'complete' }; })()`).catch(() => null);
+          }
+          if (st) {
+            if (tag && !st.same) navigated = true;
+            const decided = navigated || Date.now() - t0 >= graceMs;
+            if (decided && st.ready && st.since >= quietMs) { quiet = true; break; }
+          }
+          await sleep(60);
+        }
+        return { navigated, quiet, timedOut: !quiet, waitedMs: Date.now() - t0 };
+      },
+
       /** { target: 'webview' | 'workbench', selector? } -> { png (element crop, device scale 2), window (small full shot), snapshot }. */
       async capture({ target = 'webview', selector, fullPage = false } = {}) {
         await send('executeCommand', { command: 'notifications.clearAll' });
@@ -372,14 +409,22 @@ async function openWindow({ log = () => {} } = {}) {
         }
         const win = await shot({ x: 0, y: 0, width: view.w, height: view.h }, 0.5);
 
+        // The frame id is read fresh on each try: a panel that re-renders replaces its iframe document, and the id read
+        // a moment before can be gone by the getFullAXTree call ("Frame with the given frameId is not found").
         let tree = '';
-        try {
-          await s.call('Accessibility.enable');
-          const frames = await s.call('Page.getFrameTree');
-          const child = frames.frameTree.childFrames?.[0]?.frame.id;
-          tree = renderAx((await s.call('Accessibility.getFullAXTree', target !== 'workbench' && child ? { frameId: child } : {})).nodes);
-        } catch (e) {
-          tree = `(accessibility tree unavailable: ${e.message})`;
+        let ax = s;
+        for (let attempt = 1; attempt <= 4; attempt++) {
+          try {
+            await ax.call('Accessibility.enable');
+            const frames = await ax.call('Page.getFrameTree');
+            const child = frames.frameTree.childFrames?.[0]?.frame.id;
+            tree = renderAx((await ax.call('Accessibility.getFullAXTree', target !== 'workbench' && child ? { frameId: child } : {})).nodes);
+            break;
+          } catch (e) {
+            tree = `(accessibility tree unavailable: ${e.message})`;
+            await sleep(200);
+            if (target !== 'workbench') ax = (await webviewHolding()) ?? ax;
+          }
         }
         const text = await s.evaluate(`(${doc}.body.innerText || '').slice(0, 20000)`);
         let focus;

@@ -1559,6 +1559,7 @@
     "demo:form-baseline": "npm run compile && npm run compile:tests && node scripts/demo/run-form-baseline-demo.js",
     "ui-review:smoke": "npm run compile && npm run compile:tests && node scripts/ui-review/smoke.js",
     "ui-review:mcp-smoke": "npm run compile && npm run compile:tests && node scripts/ui-review/mcp-smoke.js",
+    "ui-review:act-smoke": "npm run compile && npm run compile:tests && node scripts/ui-review/act-navigation.smoke.js",
     "ui-review:install": "node scripts/ui-review/install.js",
     "demo:ui-review": "npm run compile && npm run compile:tests && node scripts/demo/run-ui-review-demo.js",
     "demo:gate-sample-field": "npm run compile && npm run compile:tests && node scripts/demo/run-gate-sample-field-demo.js",

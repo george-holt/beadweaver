@@ -13,6 +13,8 @@ function fakeWindow(log) {
     async open(s) { log.push(['open', s]); },
     async loadFixture(fn) { log.push(['loadFixture']); return fn({ workspace: 'W', home: 'H' }); },
     async act(step) { log.push(['act', step]); return true; },
+    async tag() { log.push(['tag']); return 't1'; },
+    async settle(tag) { log.push(['settle', tag]); return { navigated: false, quiet: true, timedOut: false, waitedMs: 5 }; },
     async capture(o) {
       log.push(['capture', o]);
       const base = { png: PNG, window: PNG, snapshot: '# visible text\nGates\n' };
@@ -217,6 +219,20 @@ test('act runs a step and returns a new image and snapshot', async () => {
   assert.ok(r.result.content.some((c) => c.type === 'text' && /visible text/.test(c.text)));
   const step = log.filter((l) => l[0] === 'act' && !l[1].wait).pop()[1];
   assert.ok(step.eval && /Merge/.test(step.eval));
+});
+
+test('act tags the page, runs the step, then settles before it captures; a settle timeout is reported', async () => {
+  const { rpc, log, w } = setup();
+  await rpc('tools/call', { name: 'show', arguments: { screen: 'gates' } });
+  log.length = 0;
+  const r = await rpc('tools/call', { name: 'act', arguments: { action: 'click', text: 'Edit this gate…' } });
+  const order = log.map((l) => l[0]);
+  assert.deepStrictEqual(order.slice(0, 4), ['tag', 'act', 'settle', 'capture']);
+  assert.deepStrictEqual(log.find((l) => l[0] === 'settle'), ['settle', 't1']);
+  assert.match(r.result.content.at(-1).text, /settled after 5 ms/);
+  w.settle = async () => ({ navigated: false, quiet: false, timedOut: true, waitedMs: 10000 });
+  const t = await rpc('tools/call', { name: 'act', arguments: { action: 'click', text: 'Edit this gate…' } });
+  assert.match(t.result.content.at(-1).text, /had not settled after 10000 ms/);
 });
 
 test('act with a command runs it through the window', async () => {

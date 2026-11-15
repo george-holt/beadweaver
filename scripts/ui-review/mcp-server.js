@@ -309,13 +309,20 @@ function createServer(deps) {
       }
       const window_ = await win();
       let done;
+      let settled;
       try {
+        const tag = await window_.tag();
         done = await window_.act(step);
-        await window_.act({ wait: 400 });
+        // Wait for the webview to settle (a new document, then no DOM change) instead of a fixed pause (bw-pdqq).
+        settled = await window_.settle(tag);
       } catch (e) {
         return { isError: true, content: [text(`step failed: ${e.message}`)] };
       }
-      return { content: await shot(`did ${args.action}${typeof done === 'string' ? ` (${done})` : ''}`, args.full_page === true) };
+      const note = settled.timedOut
+        ? `warning: the webview had not settled after ${settled.waitedMs} ms; the capture below may show the screen from before the step`
+        : `settled after ${settled.waitedMs} ms${settled.navigated ? ' (a new document loaded)' : ''}`;
+      const content = await shot(`did ${args.action}${typeof done === 'string' ? ` (${done})` : ''}\n${note}`, args.full_page === true);
+      return { content };
     },
     async console() {
       if (!w) return { content: [text('no window yet: call show first')] };
