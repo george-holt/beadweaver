@@ -1,5 +1,5 @@
 import { MIN_JUDGMENTS, type GateEntryView, type GateView, type JudgmentHistory, type LayerNotice, type Lifecycle, type LifecycleStage } from '../gates/lifecycleModel';
-import type { GateMode, GateSource, ResolvedEntry, ResolvedGate, ValidationType } from '../gates/policy';
+import { MODE_WORDS, type GateMode, type GateSource, type ResolvedEntry, type ResolvedGate, type ValidationType } from '../gates/policy';
 import type { ScopeChoice } from '../gates/scope';
 import { esc, TOKEN_STYLE } from './html';
 
@@ -142,12 +142,7 @@ export function layerLabel(layer: GateSource): string {
 
 /** A mode as a short phrase, never the raw setting name. */
 export function modePhrase(mode: GateMode, sample?: number): string {
-  switch (mode) {
-    case 'human-before': return 'approval before';
-    case 'human-after': return 'review after';
-    case 'sampled': return `sampled review, 1 in ${sample ?? '?'}`;
-    default: return 'automatic';
-  }
+  return mode === 'sampled' ? `${MODE_WORDS.sampled}, 1 in ${sample ?? '?'}` : MODE_WORDS[mode];
 }
 
 const TYPE_NAMES: Readonly<Record<ValidationType, string>> = { check: 'Check', human: 'Person', 'ai-review': 'AI review', 'decision-review': 'Decision review' };

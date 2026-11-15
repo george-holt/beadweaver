@@ -65,7 +65,7 @@ const FIXTURES = {
   },
 
   'merge-locked': {
-    story: 'The team locks Merge at human-before. The global and local files both try to loosen Merge to automatic; the page shows the gate Locked with a padlock, says no layer can go below the floor, and lists both loosening layers as ignored with the reason "looser than the repo lock".',
+    story: 'The team locks Merge at human-before. The global and local files both try to loosen Merge to automatic; the page shows the gate Locked with a padlock, says no layer can go below the floor, and lists both loosening layers as ignored with the reason "it is looser than the team’s lock, which is approval before".',
     globalSettings: { gates: { merge: { entries: [human('automatic')] } } },
     projectSettings: { gates: { merge: { entries: [human('sampled')].map((e) => ({ ...e, sample: 5 })) } } },
     teamSettings: { gates: { merge: { lock: { minimum: 'human-before' }, entries: [human('human-before')] } } },

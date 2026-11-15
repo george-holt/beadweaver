@@ -89,7 +89,27 @@ export interface ResolvedEntry extends GateEntry {
 
 export interface IgnoredValue {
   layer: GateLayerName;
+  /** The reason with raw mode ids; `bw settings show` prints it. */
   reason: string;
+  /** The same reason in the spec's display words (bw-vvxf); the Gates page shows this, never `reason`. */
+  shown: string;
+}
+
+/** The spec's display word for each mode, never the raw setting id. */
+export const MODE_WORDS: Readonly<Record<GateMode, string>> = {
+  'human-before': 'approval before',
+  'human-after': 'review after',
+  sampled: 'sampled review',
+  automatic: 'automatic',
+};
+
+/** `text` with every raw mode id replaced by its display word. */
+export function inDisplayWords(text: string): string {
+  return text.replace(/\b(human-before|human-after|sampled|automatic)\b/g, (id) => MODE_WORDS[id as GateMode]);
+}
+
+function ignoredValue(layer: GateLayerName, reason: string, shown: string = inDisplayWords(reason)): IgnoredValue {
+  return { layer, reason, shown };
 }
 
 export interface ResolvedGate {
@@ -185,11 +205,11 @@ function resolveGate(gate: GateName, layers: GateLayers, facts: BeadFacts): Reso
   const lock = isMode(rawLock) ? rawLock : undefined;
   for (const layer of LAYERS) {
     if (layer !== 'repo' && layers[layer]?.[gate]?.lock !== undefined) {
-      ignored.push({ layer, reason: `a lock is honoured only in the repo layer, not ${layer}` });
+      ignored.push(ignoredValue(layer, `a lock is honoured only in the repo layer, not ${layer}`, 'a lock counts only in the team settings'));
     }
   }
   if (layers.repo?.[gate]?.lock !== undefined && lock === undefined) {
-    ignored.push({ layer: 'repo', reason: `lock.minimum must be one of ${MODES.join(', ')}` });
+    ignored.push(ignoredValue('repo', `lock.minimum must be one of ${MODES.join(', ')}`, `the lock’s minimum must be one of ${MODES.map((m) => MODE_WORDS[m]).join(', ')}`));
   }
 
   // The default, raised to the floor if a lock is stricter than today's behaviour.
@@ -203,25 +223,26 @@ function resolveGate(gate: GateName, layers: GateLayers, facts: BeadFacts): Reso
     const value = layers[layer]?.[gate];
     if (!value || value.entries === undefined) { continue; }
     if (!Array.isArray(value.entries)) {
-      ignored.push({ layer, reason: 'entries must be a list' });
+      ignored.push(ignoredValue(layer, 'entries must be a list'));
       continue;
     }
     const usable: GateEntry[] = [];
     for (const raw of value.entries as unknown[]) {
       const problem = entryProblem(raw);
-      if (problem) { ignored.push({ layer, reason: `entry ignored: ${problem}` }); continue; }
+      // The page already says the value "is ignored", so its wording drops the "entry ignored:" prefix the CLI line keeps.
+      if (problem) { ignored.push(ignoredValue(layer, `entry ignored: ${problem}`, `an entry is unusable: ${inDisplayWords(problem)}`)); continue; }
       const modeIssue = modeProblem(gate, (raw as GateEntry).mode);
-      if (modeIssue) { ignored.push({ layer, reason: `entry ignored: ${modeIssue}` }); continue; }
+      if (modeIssue) { ignored.push(ignoredValue(layer, `entry ignored: ${modeIssue}`, `an entry is unusable: ${inDisplayWords(modeIssue)}`)); continue; }
       if (matches((raw as GateEntry).when, facts)) { usable.push(raw as GateEntry); }
     }
     if (usable.length === 0) { continue; }
 
     if (lock !== undefined && usable.some((e) => strictness(e.mode) > strictness(lock))) {
-      ignored.push({ layer, reason: `looser than the repo lock (minimum ${lock})` });
+      ignored.push(ignoredValue(layer, `looser than the repo lock (minimum ${lock})`, `it is looser than the team’s lock, which is ${MODE_WORDS[lock]}`));
       continue;
     }
     if (layer === 'bead' && loosens(usable, current.entries) && !hasHumanRecord(value)) {
-      ignored.push({ layer, reason: 'loosens the gate without a human by/at record' });
+      ignored.push(ignoredValue(layer, 'loosens the gate without a human by/at record'));
       continue;
     }
     const beneath = winners;

@@ -3,6 +3,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { buildLifecycle } from '../../gates/lifecycleModel';
+import { resolveGatePolicy } from '../../gates/policy';
+import type { EffectiveGates } from '../../gates/readPolicy';
 import { effectiveForScope } from '../../gates/scope';
 import { projectSettingsPath } from '../../settings/projectSettings';
 import { renderGatesPage } from '../../views/gatesHtml';
@@ -40,9 +42,27 @@ suite('gates: layer notices', () => {
     const html = page();
     const notices = block(html);
     assert.match(notices, /global settings: not valid JSON/);
-    assert.match(notices, /local value for the Merge gate is ignored: entry ignored: mode must be one of/);
+    assert.match(notices, /The local value for the Merge gate is ignored: an entry is unusable: mode must be one of approval before, review after, sampled review, automatic\./);
+    assert.ok(!/human-before|human-after|sampled,|entry ignored/.test(notices), `no raw mode id or repeated "ignored" in: ${notices}`);
     assert.ok(html.indexOf('data-layer-notices') < html.indexOf('class="flow"'), 'the notices come before the stages');
     assert.ok(!/class="gate-note[^"]*ignored/.test(html), 'no notice is left under a single gate');
+  });
+
+  test('merge-locked: both loosening layers are ignored in display words, next to a lock note in the same words', () => {
+    const human = (mode: 'automatic' | 'sampled', sample?: number) => ({ entries: [{ type: 'human' as const, mode, ...(sample ? { sample } : {}) }] });
+    const policy = resolveGatePolicy({
+      global: { merge: human('automatic') },
+      repo: { merge: { lock: { minimum: 'human-before' }, entries: [{ type: 'human', mode: 'human-before' }] } },
+      local: { merge: human('sampled', 5) },
+    });
+    const html = renderGatesPage(buildLifecycle(undefined, { policy, areas: {}, beadAreas: [], warnings: [] } as unknown as EffectiveGates), {});
+    const notices = block(html);
+    assert.strictEqual((notices.match(/<li data-notice="ignored">/g) ?? []).length, 2);
+    assert.match(notices, /The global value for the Merge gate is ignored: it is looser than the team’s lock, which is approval before\./);
+    assert.match(notices, /The local value for the Merge gate is ignored: it is looser than the team’s lock, which is approval before\./);
+    assert.ok(!/human-before|human-after|minimum/.test(notices), `no raw mode id in: ${notices}`);
+    assert.match(html, /no layer can go below approval before\./);
+    assert.ok(!/human-before|human-after/.test(html.replace(/data-[a-z-]+="[^"]*"/g, '').replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/g, '')), 'no raw mode id in visible page text');
   });
 
   test('with every layer usable the page has no notices block', () => {

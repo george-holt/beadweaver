@@ -151,7 +151,7 @@ export interface LayerNotice {
   gate?: string;
   /** For `ignored`, the layer whose value was dropped. */
   layer?: GateSource;
-  /** The reason, as the policy reader worded it. */
+  /** The reason in the spec's display words (`IgnoredValue.shown`), never a raw mode id. */
   text: string;
 }
 
@@ -171,7 +171,7 @@ function layerNotices(effective: EffectiveGates | undefined, gates: readonly Gat
   const notices: LayerNotice[] = effective.warnings.map((text) => ({ kind: 'unreadable' as const, text }));
   for (const g of gates) {
     for (const i of g.policy?.ignored ?? []) {
-      notices.push({ kind: 'ignored', gate: g.label, layer: i.layer, text: i.reason });
+      notices.push({ kind: 'ignored', gate: g.label, layer: i.layer, text: i.shown });
     }
   }
   return notices;
