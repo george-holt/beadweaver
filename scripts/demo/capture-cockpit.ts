@@ -65,9 +65,44 @@ async function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function runCommand(workbench: Workbench, command: string): Promise<void> {
-  await workbench.executeCommand(command);
-  await sleep(SETTLE);
+/**
+ * Moves keyboard focus out of any webview iframe to the workbench itself (bw-yutt). `Workbench.openCommandPrompt` sends
+ * Ctrl+Shift+P to whatever holds focus unless an EDITOR webview is open, so a keystroke that lands in a sidebar webview
+ * (`beadweaver.views`, `beadweaver.dispatchStrip`) never opens the palette and `InputBox.clear` then throws
+ * ElementNotInteractableError. Leaving any frame and blurring the focused element puts focus on the document body,
+ * where VS Code's global keybindings listen.
+ */
+async function focusWorkbench(): Promise<void> {
+  const driver = VSBrowser.instance.driver;
+  await driver.switchTo().defaultContent();
+  await driver.executeScript('if (document.activeElement && document.activeElement !== document.body) { document.activeElement.blur(); } document.body.focus();');
+}
+
+const COMMAND_ATTEMPTS = 3;
+
+/**
+ * The one way this file runs a command (bw-yutt): focus the workbench, open the palette and run the command; if the quick
+ * input was not interactable, Escape whatever half-opened and try again. No test calls `workbench.executeCommand` itself.
+ */
+async function runCommand(workbench: Workbench, command: string, settle: number = SETTLE): Promise<void> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= COMMAND_ATTEMPTS; attempt++) {
+    try {
+      await focusWorkbench();
+      await workbench.executeCommand(command);
+      lastError = undefined;
+      break;
+    } catch (err) {
+      lastError = err;
+      console.log(`  (command palette missed '${command}', attempt ${attempt}/${COMMAND_ATTEMPTS}: ${err instanceof Error ? err.message : err})`);
+      await VSBrowser.instance.driver.actions().sendKeys(Key.ESCAPE).perform().catch(() => undefined);
+      await sleep(500);
+    }
+  }
+  if (lastError !== undefined) {
+    throw lastError;
+  }
+  await sleep(settle);
 }
 
 /**
@@ -115,9 +150,14 @@ suite('Dispatch Cockpit Demo Capture', function () {
     workbench = new Workbench();
   });
 
+  // A test that fails inside a webview frame must not strand the next one there (bw-yutt): every test starts from the workbench.
+  setup(async function () {
+    await focusWorkbench();
+  });
+
   // ── Setup scenario (bw-dfsv.1): the walkthrough's mode step, then the setup page ──────────────────────────────────
   test('00a-walkthrough-mode-step', async function () {
-    await workbench.executeCommand('Welcome: Open Walkthrough...');
+    await runCommand(workbench, 'Welcome: Open Walkthrough...', 0);
     const input = await InputBox.create();
     await input.setText('Get started with Beadweaver');
     await sleep(1500);
@@ -132,14 +172,14 @@ suite('Dispatch Cockpit Demo Capture', function () {
       console.log(`  (could not select the mode step: ${e instanceof Error ? e.message : e})`);
     }
     await screenshot('00a-walkthrough-mode-step');
-    await workbench.executeCommand('workbench.action.closeActiveEditor');
+    await runCommand(workbench, 'workbench.action.closeActiveEditor', 0);
   });
 
   test('00b-setup-page', async function () {
-    await workbench.executeCommand('Beadweaver: Choose Setup (Shared or Stealth)');
+    await runCommand(workbench, 'Beadweaver: Choose Setup (Shared or Stealth)', 0);
     await sleep(LONG_SETTLE);
     await screenshot('00b-setup-page');
-    await workbench.executeCommand('workbench.action.closeActiveEditor');
+    await runCommand(workbench, 'workbench.action.closeActiveEditor', 0);
   });
 
   // ── Step 1: Status bar item and sidebar badge ─────────────────────────────
@@ -172,7 +212,7 @@ suite('Dispatch Cockpit Demo Capture', function () {
     await sleep(LONG_SETTLE);  // graph renders async
     await screenshot('04-dispatch-panel-graph');
     // Dismiss the panel so later steps start with a clean state
-    await workbench.executeCommand('workbench.action.closeActiveEditor');
+    await runCommand(workbench, 'workbench.action.closeActiveEditor', 0);
     await sleep(500);
   });
 
@@ -182,10 +222,23 @@ suite('Dispatch Cockpit Demo Capture', function () {
     await sleep(LONG_SETTLE);
     const view = new WebView();
     await view.switchToFrame(20_000);
-    await view.findWebElement(By.css('section.planner'));
-    await view.switchBack();
+    try {
+      // A loaded machine can render the planner late: poll rather than find once.
+      const until = Date.now() + 30_000;
+      for (;;) {
+        try {
+          await view.findWebElement(By.css('section.planner'));
+          break;
+        } catch (err) {
+          if (Date.now() > until) throw err;
+          await sleep(1000);
+        }
+      }
+    } finally {
+      await view.switchBack();
+    }
     await screenshot('05-slot-planner-batch');
-    await workbench.executeCommand('workbench.action.closeActiveEditor');
+    await runCommand(workbench, 'workbench.action.closeActiveEditor', 0);
     await sleep(500);
   });
 
@@ -202,7 +255,7 @@ suite('Dispatch Cockpit Demo Capture', function () {
       await view.switchBack();
     }
     await screenshot('06-awaiting-merge-detail');
-    await workbench.executeCommand('workbench.action.closeActiveEditor');
+    await runCommand(workbench, 'workbench.action.closeActiveEditor', 0);
     await sleep(500);
   });
 
@@ -223,7 +276,7 @@ suite('Dispatch Cockpit Demo Capture', function () {
       await view.switchBack();
     }
     await screenshot('07-dispatch-panel-refused');
-    await workbench.executeCommand('workbench.action.closeActiveEditor');
+    await runCommand(workbench, 'workbench.action.closeActiveEditor', 0);
     await sleep(500);
   });
 
@@ -244,7 +297,9 @@ suite('Dispatch Cockpit Demo Capture', function () {
   // Last, because it changes the store (two beads leave the queue). The scripted session
   // (scripts/demo/fake-session.js) stands in for claude, so no quota is spent.
   test('09-sling-batch-two-in-session', async function () {
-    this.timeout(180_000);
+    // The batch starts its beads one after another (worktree, dependency repair, session), and a loaded machine takes
+    // minutes for the pair: wait for both rather than the 60s that flaked (bw-yutt).
+    this.timeout(360_000);
     await runCommand(workbench, 'Beadweaver: Open Slot Planner');
     await sleep(LONG_SETTLE);
     const view = new WebView();
@@ -284,14 +339,26 @@ suite('Dispatch Cockpit Demo Capture', function () {
     await view.switchBack();
     // A fresh profile has not yet agreed to the one-time first-session disclosure (bw-cgns), a modal that holds the
     // sling until answered: answer Continue (bw-ejyz).
-    await sleep(SETTLE);
-    try {
-      await new ModalDialog().pushButton('Continue');
-    } catch {
-      // No dialog: this profile already agreed.
+    // The batch slings both beads at once and each checks the acknowledgement before either records it, so more than one
+    // disclosure can be up: answer until none is left (bw-yutt).
+    // A slow run can show the first one late, so poll for it: up to 30s for the first, then until 8s pass with none.
+    let lastAnswered = 0;
+    const polling = Date.now();
+    for (;;) {
+      try {
+        await new ModalDialog().pushButton('Continue');
+        lastAnswered = Date.now();
+      } catch {
+        // No dialog (yet): this profile already agreed, or it has not appeared, or every one is answered.
+      }
+      const idle = Date.now() - (lastAnswered || polling);
+      if (idle > (lastAnswered ? 8_000 : 30_000)) {
+        break;
+      }
+      await sleep(1000);
     }
     try {
-      await waitFor('two dispatch-running beads', () => idsWithLabel('dispatch-running').length === 2, 60_000);
+      await waitFor('two dispatch-running beads', () => idsWithLabel('dispatch-running').length === 2, 240_000);
     } catch (err) {
       // Say what the UI told the user and where each bead stands, so a failed run explains itself.
       await workbench.openNotificationsCenter();
@@ -308,12 +375,12 @@ suite('Dispatch Cockpit Demo Capture', function () {
     await sleep(LONG_SETTLE);
     await runCommand(workbench, 'Notifications: Clear All Notifications');
     await screenshot('05-two-sessions-in-flight');
-    await workbench.executeCommand('workbench.action.closeActiveEditor');
+    await runCommand(workbench, 'workbench.action.closeActiveEditor', 0);
     await sleep(500);
   });
 
   test('10-merge-auto-closes', async function () {
-    this.timeout(420_000);
+    this.timeout(660_000);  // 360s for the sessions to hand off, 180s for the merge to close the bead, plus the screenshots
     // The scripted sessions hand off done, verify runs, and both beads wait on a human merge.
     await waitFor('both slung beads ready to merge', () => {
       const m = idsWithLabel('dispatch-needs-merge');
@@ -336,7 +403,7 @@ suite('Dispatch Cockpit Demo Capture', function () {
     await merge.click();
     await view.switchBack();
     await sleep(SETTLE);
-    await waitFor(`${slung[0]} to close`, () => beadStatus(slung[0]) === 'closed', 60_000);
+    await waitFor(`${slung[0]} to close`, () => beadStatus(slung[0]) === 'closed', 180_000);
     await sleep(LONG_SETTLE);
     await screenshot('06-merged-and-closed');
   });
