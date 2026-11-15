@@ -1,0 +1,182 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { createServer, SCREENS, TOOLS, THEME_NAMES } = require('./mcp-server.js');
+
+const PNG = Buffer.from('89504e470d0a1a0a', 'hex');
+
+/** A window that records what it was asked and returns canned pixels. */
+function fakeWindow(log) {
+  const messages = [];
+  return {
+    async setTheme(t) { log.push(['setTheme', t]); },
+    async open(s) { log.push(['open', s]); },
+    async loadFixture(fn) { log.push(['loadFixture']); return fn({ workspace: 'W', home: 'H' }); },
+    async act(step) { log.push(['act', step]); return true; },
+    async capture(o) { log.push(['capture', o]); return { png: PNG, window: PNG, snapshot: '# visible text\nGates\n' }; },
+    mark: () => messages.length,
+    console: (m = 0) => messages.slice(m),
+    push: (x) => messages.push(x),
+    async close() { log.push(['close']); },
+  };
+}
+
+function setup() {
+  const log = [];
+  const w = fakeWindow(log);
+  let opened = 0;
+  const fixtures = {
+    FIXTURES: { defaults: { story: 'plain' }, 'three-layers': { story: 'all three' } },
+    applyFixture: (ws, home, name) => { log.push(['applyFixture', name]); return fixtures.FIXTURES[name]; },
+  };
+  const server = createServer({ openWindow: async () => { opened++; return w; }, fixtures, resetLayers: () => log.push(['resetLayers']) });
+  const rpc = async (method, params, id = 1) => server.handle({ jsonrpc: '2.0', id, method, params });
+  return { log, w, server, rpc, opened: () => opened };
+}
+
+test('initialize answers with tools capability', async () => {
+  const { rpc } = setup();
+  const r = await rpc('initialize', { protocolVersion: '2025-06-18' });
+  assert.strictEqual(r.result.protocolVersion, '2025-06-18');
+  assert.ok(r.result.capabilities.tools);
+  assert.ok(r.result.serverInfo.name);
+});
+
+test('a notification gets no reply', async () => {
+  const { server } = setup();
+  assert.strictEqual(await server.handle({ jsonrpc: '2.0', method: 'notifications/initialized' }), undefined);
+});
+
+test('tools/list lists every tool', async () => {
+  const { rpc } = setup();
+  const r = await rpc('tools/list');
+  const names = r.result.tools.map((t) => t.name).sort();
+  assert.deepStrictEqual(names, ['act', 'console', 'list_fixtures', 'list_screens', 'reset', 'show']);
+  assert.deepStrictEqual(names, TOOLS.map((t) => t.name).sort());
+  for (const t of r.result.tools) {
+    assert.ok(t.description.length > 40, t.name);
+    assert.strictEqual(t.inputSchema.type, 'object');
+  }
+  assert.match(r.result.tools.find((t) => t.name === 'show').description, /vscode-ux-design/);
+  assert.match(r.result.tools.find((t) => t.name === 'show').description, /docs\/design\/conventions\.md/);
+});
+
+test('list_screens and list_fixtures need no window and carry stories', async () => {
+  const { rpc, opened } = setup();
+  const s = await rpc('tools/call', { name: 'list_screens', arguments: {} });
+  assert.match(s.result.content[0].text, /gates/);
+  assert.match(s.result.content[0].text, /beadweaver\.showGates/);
+  const f = await rpc('tools/call', { name: 'list_fixtures', arguments: {} });
+  assert.match(f.result.content[0].text, /three-layers/);
+  assert.match(f.result.content[0].text, /all three/);
+  assert.strictEqual(opened(), 0);
+});
+
+test('show returns an image block, a window image, the snapshot, the story and the spec path', async () => {
+  const { rpc, log } = setup();
+  const r = await rpc('tools/call', { name: 'show', arguments: { screen: 'gates', fixture: 'three-layers', theme: 'hc' } });
+  assert.ok(!r.error, JSON.stringify(r.error));
+  const images = r.result.content.filter((c) => c.type === 'image');
+  assert.strictEqual(images.length, 2);
+  for (const i of images) {
+    assert.strictEqual(i.mimeType, 'image/png');
+    assert.deepStrictEqual(Buffer.from(i.data, 'base64'), PNG);
+  }
+  const text = r.result.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
+  assert.match(text, /all three/);
+  assert.match(text, /docs\/design\/gates\.md/);
+  assert.match(text, /# visible text/);
+  assert.deepStrictEqual(log.find((l) => l[0] === 'setTheme'), ['setTheme', 'hc']);
+  assert.deepStrictEqual(log.find((l) => l[0] === 'applyFixture'), ['applyFixture', 'three-layers']);
+});
+
+test('the window starts on the first window tool call and is kept', async () => {
+  const { rpc, opened } = setup();
+  await rpc('tools/call', { name: 'show', arguments: { screen: 'gates' } });
+  await rpc('tools/call', { name: 'show', arguments: { screen: 'gates', theme: 'light' } });
+  assert.strictEqual(opened(), 1);
+});
+
+test('close shuts the window; a second close is harmless', async () => {
+  const { rpc, server, log } = setup();
+  await rpc('tools/call', { name: 'show', arguments: { screen: 'gates' } });
+  await server.close();
+  await server.close();
+  assert.strictEqual(log.filter((l) => l[0] === 'close').length, 1);
+});
+
+for (const [what, args, valid] of [
+  ['screen', { screen: 'nope' }, 'gates'],
+  ['fixture', { screen: 'gates', fixture: 'nope' }, 'three-layers'],
+  ['theme', { screen: 'gates', theme: 'pink' }, 'hc'],
+]) {
+  test(`an unknown ${what} is a JSON-RPC error naming the valid values`, async () => {
+    const { rpc, opened } = setup();
+    const r = await rpc('tools/call', { name: 'show', arguments: args });
+    assert.strictEqual(r.error.code, -32602);
+    assert.match(r.error.message, new RegExp(`unknown ${what}`));
+    assert.ok(r.error.message.includes(valid), r.error.message);
+    assert.strictEqual(opened(), 0);
+  });
+}
+
+test('an unknown tool and an unknown method are errors', async () => {
+  const { rpc } = setup();
+  assert.strictEqual((await rpc('tools/call', { name: 'zap', arguments: {} })).error.code, -32602);
+  assert.strictEqual((await rpc('nope')).error.code, -32601);
+});
+
+test('act runs a step and returns a new image and snapshot', async () => {
+  const { rpc, log } = setup();
+  await rpc('tools/call', { name: 'show', arguments: { screen: 'gates' } });
+  const r = await rpc('tools/call', { name: 'act', arguments: { action: 'click', text: 'Merge' } });
+  assert.ok(!r.error, JSON.stringify(r.error));
+  assert.ok(r.result.content.some((c) => c.type === 'image'));
+  assert.ok(r.result.content.some((c) => c.type === 'text' && /visible text/.test(c.text)));
+  const step = log.filter((l) => l[0] === 'act' && !l[1].wait).pop()[1];
+  assert.ok(step.eval && /Merge/.test(step.eval));
+});
+
+test('act with a command runs it through the window', async () => {
+  const { rpc, log } = setup();
+  await rpc('tools/call', { name: 'show', arguments: { screen: 'gates' } });
+  await rpc('tools/call', { name: 'act', arguments: { action: 'command', command: 'workbench.action.toggleSidebarVisibility' } });
+  assert.deepStrictEqual(log.filter((l) => l[0] === 'act' && !l[1].wait).pop()[1], { command: 'workbench.action.toggleSidebarVisibility', args: undefined });
+});
+
+test('act before show says to call show first; a bad action names the valid ones', async () => {
+  const { rpc } = setup();
+  const a = await rpc('tools/call', { name: 'act', arguments: { action: 'click', text: 'x' } });
+  assert.match(a.error.message, /show/);
+  await rpc('tools/call', { name: 'show', arguments: { screen: 'gates' } });
+  const b = await rpc('tools/call', { name: 'act', arguments: { action: 'dance' } });
+  assert.match(b.error.message, /click.*hover.*type.*key.*command/);
+  const c = await rpc('tools/call', { name: 'act', arguments: { action: 'click' } });
+  assert.match(c.error.message, /selector or text/);
+});
+
+test('console returns what arrived since the last call', async () => {
+  const { rpc, w } = setup();
+  await rpc('tools/call', { name: 'show', arguments: { screen: 'gates' } });
+  w.push({ target: 'webview', level: 'error', text: 'boom' });
+  const one = await rpc('tools/call', { name: 'console', arguments: {} });
+  assert.match(one.result.content[0].text, /boom/);
+  const two = await rpc('tools/call', { name: 'console', arguments: {} });
+  assert.match(two.result.content[0].text, /no (new )?(console )?messages/i);
+});
+
+test('reset reloads the current fixture and screenshots it', async () => {
+  const { rpc, log } = setup();
+  await rpc('tools/call', { name: 'show', arguments: { screen: 'gates', fixture: 'three-layers' } });
+  log.length = 0;
+  const r = await rpc('tools/call', { name: 'reset', arguments: {} });
+  assert.ok(r.result.content.some((c) => c.type === 'image'));
+  assert.deepStrictEqual(log.find((l) => l[0] === 'applyFixture'), ['applyFixture', 'three-layers']);
+});
+
+test('the registry starts with gates only, and themes are dark, light, hc', () => {
+  assert.deepStrictEqual(Object.keys(SCREENS), ['gates']);
+  assert.strictEqual(SCREENS.gates.command, 'beadweaver.showGates');
+  assert.strictEqual(SCREENS.gates.viewType, 'beadweaver.gates');
+  assert.deepStrictEqual(THEME_NAMES, ['dark', 'light', 'hc']);
+});

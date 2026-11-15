@@ -70,6 +70,20 @@ what the bead touches with `node .claude/kit/scripts/decision-context.js <files>
 rationale and findings expensive to rediscover go in the spec page's own "Why" instead; update
 the spec page in `docs/design/` in the same bead as the code it describes.
 
+## UI review
+
+Claude Desktop can look at a Beadweaver screen on a seeded state and theme through a local MCP
+server ([docs/design/ui-review.md](docs/design/ui-review.md), bw-hfum). Install: `npm run compile`,
+`npm run compile:tests`, `npm run ui-review:install` (merges `beadweaver-ui-review` into
+`%APPDATA%\Claude\claude_desktop_config.json` with a backup; `-- --uninstall` removes it), then
+restart Claude Desktop. Tools: `list_screens`, `list_fixtures`, `show(screen, fixture, theme)`,
+`act`, `console`, `reset`. To add a screen, add an entry to `SCREENS` in
+`scripts/ui-review/mcp-server.js` (command, view type, target, spec page, default fixture) and
+fixtures in `scripts/ui-review/fixtures/`; the spec page lists every step. Verify with
+`node --test scripts/ui-review/mcp-server.test.js`, `node --test scripts/ui-review/install.test.js`
+and `npm run ui-review:mcp-smoke`. The window never touches a real repo, `~/.claude` or the live
+bead store.
+
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:6cd5cc61 -->
 ## Beads Issue Tracker
 

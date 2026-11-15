@@ -1,0 +1,102 @@
+# UI review: Claude Desktop looks at a Beadweaver screen
+
+*(Built: the review window, bw-uhav; the Gates fixtures, bw-gvea; the MCP server, its install
+command and these docs, bw-hfum. Epic bw-hnew.)*
+
+A human who wants a second pair of eyes on a screen asks Claude Desktop to review it. Claude
+Desktop starts a local MCP server, which starts one isolated VS Code, puts a screen into a named
+state in a chosen theme, and hands Claude the pixels and the text. Claude can then click, hover and
+type, read the console, and judge the screen against the spec page and the product's words.
+
+## Install and use
+
+1. In this checkout: `npm run compile` and `npm run compile:tests` (the window runs the extension
+   built here, from this checkout).
+2. `npm run ui-review:install`. It merges `mcpServers["beadweaver-ui-review"]` (`node` plus the
+   absolute path of `scripts/ui-review/mcp-server.js`) into
+   `%APPDATA%\Claude\claude_desktop_config.json`, after writing a timestamped backup beside it. It
+   keeps every other server, reads the file back, and is idempotent. A config that is not JSON is
+   refused untouched.
+3. Restart Claude Desktop (it reads the config at start).
+4. Ask, for example: "Review the Gates page in the three-layers fixture in all three themes."
+
+`npm run ui-review:install -- --uninstall` removes only that entry (with a backup). Moving the
+checkout means running install again: it rewrites a stale path.
+
+## The tools
+
+| tool | does |
+|---|---|
+| `list_screens`, `list_fixtures` | the registry below, and each fixture's story (what the reviewer should see and why); no window needed |
+| `show(screen, fixture, theme)` | applies the fixture, sets the theme (`dark`, `light`, `hc`), opens the screen; returns the screen as an image (cropped, 2x), a smaller image of the whole window, the text snapshot (accessibility tree and visible text), the story and the spec page path |
+| `act(action, ...)` | `click`, `hover`, `type`, `key` or `command`; elements by CSS `selector` or visible `text` in the screen's target; returns the new image and snapshot |
+| `console()` | console messages and errors since the last call |
+| `reset()` | re-applies the current fixture and reopens the screen |
+
+An unknown screen, fixture or theme is a JSON-RPC error (-32602) that names the valid values. The
+tool descriptions tell Claude what a good review looks at, and point to the `vscode-ux-design`
+guidance and [conventions.md](conventions.md) (state words; "human" and "agent").
+
+The window starts on the first tool call that needs it (about a minute; later calls take seconds),
+stays warm, and is closed with its workspace, home and profile when the server's stdin closes,
+which is what happens when Claude Desktop quits. Tool calls run one at a time.
+
+## The screen registry
+
+`SCREENS` in `scripts/ui-review/mcp-server.js`:
+
+| screen | command | view type | target | spec | default fixture |
+|---|---|---|---|---|---|
+| `gates` | `beadweaver.showGates` | `beadweaver.gates` | webview | [gates.md](gates.md) | `defaults` |
+
+Fixtures for Gates (`scripts/ui-review/fixtures/gates.js`): `defaults`, `three-layers`,
+`merge-locked`, `area-rule`, `invalid-settings`, `long-names`.
+
+## Adding a screen
+
+1. Make the screen openable by one command id (a `beadweaver.*` command that shows it).
+2. If `scripts/ui-review/window.js` has no shorthand for it, `open('<command id>')` already takes a
+   raw command id, so add the entry with `open` set to that id; add a `SCREENS` shorthand in
+   `window.js` only if the screen needs to wait for a webview (`open` waits for one for `gates`).
+3. Add an entry to `SCREENS` in `mcp-server.js`: `open`, `command`, `viewType`, `target`
+   (`webview` or `workbench`: where `act` finds elements), `captureSelector` (a CSS selector to
+   crop to, or none), `spec` (its page under `docs/design/`), `defaultFixture`, `about`.
+4. Give it fixtures: today the server has one fixture set (`fixtures/gates.js`), shared by all
+   screens, applied to the window's isolated workspace and home. A fixture is data (`globalSettings`,
+   `projectSettings`, `teamSettings`, `story`, `expect`); add entries there, or generalise
+   `createServer`'s `fixtures` dependency to be per screen when a second screen needs state that
+   is not settings.
+5. Add the screen to `mcp-server.test.js` (the registry test asserts the key list) and extend
+   `mcp-smoke.js` if its first call should change.
+6. Add a row to the registry table above.
+
+## Adding a fixture
+
+An entry in `FIXTURES` in `scripts/ui-review/fixtures/gates.js` with a `story` and an `expect`
+(`scripts/ui-review/fixtures/gates.test.js` checks that the real policy the fixture produces
+matches `expect`). The server clears every layer before applying a fixture, so a fixture states
+only what it sets.
+
+## Verifying it
+
+- `node --test scripts/ui-review/mcp-server.test.js`: the protocol against a fake window.
+- `node --test scripts/ui-review/install.test.js`: the installer, against a temp `APPDATA`.
+- `npm run ui-review:mcp-smoke`: the real server and a real window, driven by a scripted stdio MCP
+  client; checks a valid PNG, text naming the gates, and that after stdin closes no VS Code process
+  or `<tmp>/bw-demo-*` folder remains.
+
+## Why
+
+- **Desktop first.** The human already has Claude Desktop open; an MCP server is how it gets
+  tools, and its image content blocks put the pixels in front of the model without a file hand-off.
+- **A warm window.** VS Code with the extension takes about a minute to start and hundreds of MB
+  of RAM. One window kept across calls (and closed on exit) makes each `show` take seconds and
+  keeps memory to one instance, instead of a launch per screenshot.
+- **CDP and the extension host, not extest or a browser render.** A browser render of the webview
+  HTML would not be the product (no theme tokens, no VS Code chrome, no commands). extest drives
+  the UI through a slow, brittle selector layer and owns the process for a test run. A named pipe
+  into the extension host (commands, theme) plus the Chrome DevTools Protocol (pixels,
+  accessibility tree, console) gives the real product, driven from outside, at screenshot speed.
+- **Isolation by refusal.** The window refuses (`assertIsolated`) any workspace or home that is not
+  a scratch folder under its own temp root, so a review never reads or changes the human's repo,
+  settings or bead store.

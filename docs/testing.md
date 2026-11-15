@@ -588,6 +588,15 @@ the commands as a `cooldown`, `cron` or `manual` validation (see
 [conventions.md](design/conventions.md#validations-one-declared-table-bw-djaj)) and the script remains the
 hand-run check of a checkout.
 
+## UI review window and its MCP server (bw-uhav, bw-hfum)
+
+Looking at a screen in a real VS Code, on seeded state, in each theme, without touching a real repo: the
+review window (`scripts/ui-review/window.js`, `npm run ui-review:smoke`) and the MCP server Claude Desktop starts
+over it ([docs/design/ui-review.md](design/ui-review.md)). Tiers: `node --test scripts/ui-review/mcp-server.test.js`
+(protocol against a fake window) and `install.test.js` (temp `APPDATA`, never the real one) run in `npm run
+test:scripts`; `npm run ui-review:mcp-smoke` (end-to-end, real window, about a minute) is an `npm run` check, not
+part of a tier. Isolation: the window refuses any workspace or home outside its own temp root.
+
 ## Fakes and contract tests
 
 Logic that depends on an interface is tested against an in-memory fake in the unit tier; the fake is kept honest by a **contract suite**

@@ -199,6 +199,20 @@ secondary *Gas Town* target, sharing one set of bead conventions
 interface; the `bd` CLI adapter (`bd ... --json`) is built and read-only. First release: Lite
 v0 on Windows. See [docs/design/architecture.md](docs/design/architecture.md).
 
+## UI review
+
+Claude Desktop can look at a Beadweaver screen on a seeded state and theme through a local MCP
+server ([docs/design/ui-review.md](docs/design/ui-review.md), bw-hfum). Install: `npm run compile`,
+`npm run compile:tests`, `npm run ui-review:install` (merges `beadweaver-ui-review` into
+`%APPDATA%\Claude\claude_desktop_config.json` with a backup; `-- --uninstall` removes it), then
+restart Claude Desktop. Tools: `list_screens`, `list_fixtures`, `show(screen, fixture, theme)`,
+`act`, `console`, `reset`. To add a screen, add an entry to `SCREENS` in
+`scripts/ui-review/mcp-server.js` (command, view type, target, spec page, default fixture) and
+fixtures in `scripts/ui-review/fixtures/`; the spec page lists every step. Verify with
+`node --test scripts/ui-review/mcp-server.test.js`, `node --test scripts/ui-review/install.test.js`
+and `npm run ui-review:mcp-smoke`. The window never touches a real repo, `~/.claude` or the live
+bead store.
+
 ## Conventions & Patterns
 
 _Add your project-specific conventions here_
