@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 import { Issue } from '../../../backend/types';
-import { diffIfAwaitingMerge, gitBranchDiff, graphFocusFor, sessionFor, spotlightFor, staleReason } from '../../../views/beadMenuActions';
+import { gitBranchDiff } from '../../../dispatch/branchDiff';
+import { diffIfAwaitingMerge, graphFocusFor, sessionFor, spotlightFor, staleReason } from '../../../views/beadMenuActions';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
 
 const bead = (id: string, labels: string[], metadata?: Record<string, unknown>): Issue => ({

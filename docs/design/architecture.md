@@ -60,8 +60,10 @@ for lite dispatch also live in this repo
     source, below), so another work-tracking backend can be added without reworking them. Enforced
     by `src/test/suite/backend/bdBackendImportBoundary.test.ts`: nothing outside `src/backend`,
     `src/test`, `extension.ts` and `cli/bw.ts` imports `bdBackend.ts`.
-  - **Views never spawn processes.** *(not enforced)* One known exception:
-    `src/views/beadMenuActions.ts` runs `git diff` through `execFile` for the bead menu's diff.
+  - **Views never spawn processes.** No non-test file under `src/views` imports `child_process` (or
+    `node:child_process`), with no allowance: a view that needs git goes through a dispatch or backend module
+    (`gitBranchDiff` lives in `dispatch/branchDiff.ts`, bw-whek). Enforced by
+    `src/test/suite/viewSpawns.test.ts`, which has a planted-fixture case.
   - **`src/dispatch` never imports `src/views`.** Enforced by `src/test/suite/layering.test.ts`.
   - **`src/backend` never imports `src/views` or `src/dispatch`.** Enforced by
     `src/test/suite/layering.test.ts`. Shared pieces live in the lower layer and the higher one
@@ -474,7 +476,7 @@ stalled and merged-unverified were the last two still missing from it (`needsYou
 `recordHumanNote` ([humanNotes.ts](../../src/dispatch/humanNotes.ts)), which appends to the bead's **notes** through
 `IssueBackend.appendNotes` (`bd note <id> --stdin --json`; text on stdin, and `bd note` emits a bare JSON object, unlike
 `bd update`'s array) and reads the bead back to confirm; *Merge…*'s Reject uses it. `gitBranchDiff`
-moved to `beadMenuActions.ts`, used by `beadweaver.diffBead` (which the Dispatch panel's "Open
+(now `dispatch/branchDiff.ts`, bw-whek), used by `beadweaver.diffBead` (which the Dispatch panel's "Open
 diff" action now runs directly, with the bead's id, instead of opening the retired tab). Keys are
 in [conventions.md](conventions.md#inbox-inputs). See [conventions.md](conventions.md#resume-and-connect-bw-rdcs8) for Show Session.
 ## Active Beads and All Issues trees (bw-bhmc.4, bw-nzzt.2/.3; first built as the Queue tab, bw-1vx.4)
