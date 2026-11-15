@@ -19,7 +19,7 @@ const { execFileSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const THEME_NAMES = ['dark', 'light', 'hc'];
-const ACTIONS = ['click', 'hover', 'type', 'key', 'command'];
+const ACTIONS = ['click', 'hover', 'type', 'key', 'command', 'scroll'];
 
 /**
  * The screen registry. `open` is the window's name for the screen (window.js SCREENS); `command` and `viewType` say
@@ -45,6 +45,11 @@ const REVIEW_GUIDE =
   'contrast and focus are legible in dark, light and hc; nothing is clipped, empty or an error. ' +
   'Judge against the vscode-ux-design guidance (native look, theme tokens, keyboard reachability) and docs/design/conventions.md.';
 
+const FOLD_GUIDE =
+  'The plain image shows only the top of the page: anything below the fold (later stages, a padlock, wrapped long names) is not in it. ' +
+  'To reach it, pass full_page: true (the whole scroll height as ordered tiles, top to bottom) or, in act, use the scroll action on a selector or visible text and read the image taken after it. ';
+const FULL_PAGE_PROP = { type: 'boolean', description: 'Return the whole page, not just the top: ordered tiles covering the webview\'s full scroll height.' };
+
 const TOOLS = [
   {
     name: 'list_screens',
@@ -61,10 +66,12 @@ const TOOLS = [
     description:
       'Put a screen into a fixture state and a theme, and return an image of it (the screen, cropped, at 2x), a smaller image of the whole VS Code window, the text snapshot (accessibility tree and visible text), the fixture\'s story and the screen\'s spec page path. ' +
       'The first call starts an isolated VS Code (about a minute); later calls reuse it. Nothing touches the human\'s repo, settings or bead store. ' +
+      FOLD_GUIDE +
       REVIEW_GUIDE,
     inputSchema: {
       type: 'object',
       properties: {
+        full_page: FULL_PAGE_PROP,
         screen: { type: 'string', description: `One of: ${Object.keys(SCREENS).join(', ')}.` },
         fixture: { type: 'string', description: 'A fixture name from list_fixtures. Default: the screen\'s default.' },
         theme: { type: 'string', enum: THEME_NAMES, description: 'dark (default), light, or hc (high contrast).' },
@@ -77,10 +84,13 @@ const TOOLS = [
     description:
       'Do one thing on the shown screen, then return the new image and snapshot. action: click, hover, type (needs text of what to type and a selector or visible text of the field), key (needs key, e.g. "Enter"; goes to the focused element) or command (a VS Code command id, optional args). ' +
       'Find the element by a CSS selector or by its visible text, inside the screen\'s target. Call show first. ' +
-      'Check the state after the step as carefully as the first image: hover, focus, open pickers and changed text are part of the review.',
+      'Check the state after the step as carefully as the first image: hover, focus, open pickers and changed text are part of the review. ' +
+      'scroll (needs a selector or text) scrolls that element to the top of the page and returns the image after it. ' +
+      FOLD_GUIDE,
     inputSchema: {
       type: 'object',
       properties: {
+        full_page: FULL_PAGE_PROP,
         action: { type: 'string', enum: ACTIONS },
         selector: { type: 'string', description: 'CSS selector of the element.' },
         text: { type: 'string', description: 'Visible text of the element (click, hover), or for type the text to type.' },
@@ -100,7 +110,7 @@ const TOOLS = [
   {
     name: 'reset',
     description: 'Reload the current fixture from scratch (re-apply its settings, reopen the screen) and return the new image and snapshot. Use after act has changed the page.',
-    inputSchema: { type: 'object', properties: {} },
+    inputSchema: { type: 'object', properties: { full_page: FULL_PAGE_PROP } },
   },
 ];
 
@@ -147,6 +157,7 @@ function stepExpression(step) {
     };
     const fire = (e, type, C = MouseEvent) => e.dispatchEvent(new C(type, { bubbles: true, cancelable: true, view: d.defaultView }));
     if (s.action === 'click') { const e = find(s.selector, s.text); e.scrollIntoView && e.scrollIntoView({ block: 'center' }); e.click(); return 'clicked ' + e.tagName.toLowerCase(); }
+    if (s.action === 'scroll') { const e = find(s.selector, s.text); e.scrollIntoView({ block: 'start' }); return 'scrolled to ' + e.tagName.toLowerCase(); }
     if (s.action === 'hover') { const e = find(s.selector, s.text); ['mouseover', 'mouseenter', 'mousemove'].forEach((t) => fire(e, t)); return 'hovered ' + e.tagName.toLowerCase(); }
     if (s.action === 'type') {
       const e = find(s.selector, s.targetText);
@@ -202,14 +213,18 @@ function createServer(deps) {
   };
 
   /** What the reviewer gets back: crop, small window image, snapshot, story, spec page. */
-  async function shot(heading) {
+  async function shot(heading, fullPage = false) {
     const sc = screens[state.screen];
-    const cap = await w.capture({ target: sc.target, selector: sc.captureSelector });
+    const cap = await w.capture({ target: sc.target, selector: sc.captureSelector, fullPage });
+    const tiles = fullPage && cap.tiles ? cap.tiles : undefined;
+    const tileNote = tiles
+      ? `full page: ${tiles.length} tiles covering ${Math.min(...tiles.map((t) => t.top))}-${Math.max(...tiles.map((t) => t.top + t.height))}px of ${cap.scrollHeight}px, in order from the top: ${tiles.map((t) => `${t.top}px`).join(', ')}\n`
+      : '';
     return [
-      image(cap.png),
+      ...(tiles ? tiles.map((t) => image(t.png)) : [image(cap.png)]),
       image(cap.window),
       text(
-        `${heading}\nscreen: ${state.screen} (${sc.command}); fixture: ${state.fixture}; theme: ${state.theme}\n` +
+        `${heading}\n${tileNote}screen: ${state.screen} (${sc.command}); fixture: ${state.fixture}; theme: ${state.theme}\n` +
           `story: ${FIXTURES[state.fixture].story}\nspec: ${sc.spec}\n\n${cap.snapshot}`,
       ),
     ];
@@ -239,7 +254,7 @@ function createServer(deps) {
     async show(args) {
       const v = validate(args);
       await present(v);
-      return { content: await shot('shown') };
+      return { content: await shot('shown', args.full_page === true) };
     },
     async act(args) {
       if (!ACTIONS.includes(args.action)) throw invalid(`unknown action "${args.action}"; valid actions: ${ACTIONS.join(', ')}`);
@@ -266,7 +281,7 @@ function createServer(deps) {
       } catch (e) {
         return { isError: true, content: [text(`step failed: ${e.message}`)] };
       }
-      return { content: await shot(`did ${args.action}${typeof done === 'string' ? ` (${done})` : ''}`) };
+      return { content: await shot(`did ${args.action}${typeof done === 'string' ? ` (${done})` : ''}`, args.full_page === true) };
     },
     async console() {
       if (!w) return { content: [text('no window yet: call show first')] };
@@ -275,10 +290,10 @@ function createServer(deps) {
       if (!msgs.length) return { content: [text('no new console messages')] };
       return { content: [text(msgs.map((m) => `[${m.target}] ${m.level}: ${m.text}`).join('\n'))] };
     },
-    async reset() {
+    async reset(args = {}) {
       if (!state.screen) throw invalid('nothing is shown yet: call show first');
       await present({ screen: state.screen, fixture: state.fixture, theme: state.theme });
-      return { content: await shot('reset') };
+      return { content: await shot('reset', args.full_page === true) };
     },
   };
 

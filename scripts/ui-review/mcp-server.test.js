@@ -13,7 +13,12 @@ function fakeWindow(log) {
     async open(s) { log.push(['open', s]); },
     async loadFixture(fn) { log.push(['loadFixture']); return fn({ workspace: 'W', home: 'H' }); },
     async act(step) { log.push(['act', step]); return true; },
-    async capture(o) { log.push(['capture', o]); return { png: PNG, window: PNG, snapshot: '# visible text\nGates\n' }; },
+    async capture(o) {
+      log.push(['capture', o]);
+      const base = { png: PNG, window: PNG, snapshot: '# visible text\nGates\n' };
+      if (!o.fullPage) return base;
+      return { ...base, scrollHeight: 2000, tiles: [{ png: PNG, top: 0, height: 800 }, { png: PNG, top: 800, height: 800 }, { png: PNG, top: 1200, height: 800 }] };
+    },
     mark: () => messages.length,
     console: (m = 0) => messages.slice(m),
     push: (x) => messages.push(x),
@@ -150,7 +155,7 @@ test('act before show says to call show first; a bad action names the valid ones
   assert.match(a.error.message, /show/);
   await rpc('tools/call', { name: 'show', arguments: { screen: 'gates' } });
   const b = await rpc('tools/call', { name: 'act', arguments: { action: 'dance' } });
-  assert.match(b.error.message, /click.*hover.*type.*key.*command/);
+  assert.match(b.error.message, /click.*hover.*type.*key.*command.*scroll/);
   const c = await rpc('tools/call', { name: 'act', arguments: { action: 'click' } });
   assert.match(c.error.message, /selector or text/);
 });
@@ -172,6 +177,37 @@ test('reset reloads the current fixture and screenshots it', async () => {
   const r = await rpc('tools/call', { name: 'reset', arguments: {} });
   assert.ok(r.result.content.some((c) => c.type === 'image'));
   assert.deepStrictEqual(log.find((l) => l[0] === 'applyFixture'), ['applyFixture', 'three-layers']);
+});
+
+test('show with full_page returns ordered tiles that cover the whole scroll height', async () => {
+  const { rpc, log } = setup();
+  const r = await rpc('tools/call', { name: 'show', arguments: { screen: 'gates', fixture: 'defaults', full_page: true } });
+  assert.ok(!r.error, JSON.stringify(r.error));
+  assert.deepStrictEqual(log.find((l) => l[0] === 'capture')[1].fullPage, true);
+  const images = r.result.content.filter((c) => c.type === 'image');
+  assert.strictEqual(images.length, 3 + 1, 'three tiles plus the small window image');
+  const text = r.result.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
+  assert.match(text, /full page: 3 tiles covering 0-2000px of 2000px/);
+});
+
+test('act scroll scrolls to a selector or text, and can return the full page', async () => {
+  const { rpc, log } = setup();
+  await rpc('tools/call', { name: 'show', arguments: { screen: 'gates' } });
+  const r = await rpc('tools/call', { name: 'act', arguments: { action: 'scroll', text: 'Closed' } });
+  assert.ok(!r.error, JSON.stringify(r.error));
+  const step = log.filter((l) => l[0] === 'act' && !l[1].wait).pop()[1];
+  assert.ok(/scrollIntoView/.test(step.eval) && /Closed/.test(step.eval));
+  const bad = await rpc('tools/call', { name: 'act', arguments: { action: 'scroll' } });
+  assert.match(bad.error.message, /selector or text/);
+});
+
+test('the show and act descriptions say how to reach content below the fold', () => {
+  for (const n of ['show', 'act']) {
+    const d = TOOLS.find((t) => t.name === n).description;
+    assert.match(d, /below the fold/);
+    assert.match(d, /full_page/);
+  }
+  assert.match(TOOLS.find((t) => t.name === 'act').description, /scroll/);
 });
 
 test('the registry starts with gates only, and themes are dark, light, hc', () => {

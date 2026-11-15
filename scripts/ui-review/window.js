@@ -21,6 +21,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { createDemoRun, ensureVSCode } = require('../demo-workspace.js');
 const { tempWorkspace, removeTempWorkspace } = require('../temp-workspace.js');
+const { planTiles } = require('./tiles.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 
@@ -297,7 +298,7 @@ async function openWindow({ log = () => {} } = {}) {
       },
 
       /** { target: 'webview' | 'workbench', selector? } -> { png (element crop, device scale 2), window (small full shot), snapshot }. */
-      async capture({ target = 'webview', selector } = {}) {
+      async capture({ target = 'webview', selector, fullPage = false } = {}) {
         await send('executeCommand', { command: 'notifications.clearAll' });
         const wb = await cdp.workbench();
         const s = target === 'workbench' ? wb : await waitFor(() => webviewHolding(), 'a webview to capture');
@@ -320,6 +321,24 @@ async function openWindow({ log = () => {} } = {}) {
         };
         const shot = async (c, scale) => Buffer.from((await wb.call('Page.captureScreenshot', { format: 'png', clip: { ...c, scale } })).data, 'base64');
         const png = await shot(clip, 2);
+        let tiles;
+        let scrollHeight;
+        if (fullPage && target !== 'workbench') {
+          // Scroll the webview a viewport at a time and shoot the frame's visible area each time (tiles.js plans it).
+          const m = await s.evaluate(`(() => { const d = ${doc}; const e = d.scrollingElement || d.documentElement; return { h: e.scrollHeight, v: e.clientHeight, y: e.scrollTop }; })()`);
+          const frame = await wb.evaluate(`(() => { const v = [...document.querySelectorAll('iframe.webview')].map((f) => f.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0).sort((a, b) => b.width * b.height - a.width * a.height)[0]; return v ? { x: v.x, y: v.y, width: v.width } : null; })()`);
+          if (frame) {
+            scrollHeight = m.h;
+            tiles = [];
+            for (const t of planTiles(m.h, m.v)) {
+              const top = await s.evaluate(`(() => { const d = ${doc}; const e = d.scrollingElement || d.documentElement; e.scrollTop = ${t.top}; return e.scrollTop; })()`);
+              await sleep(150);
+              const c = { x: Math.max(0, frame.x), y: Math.max(0, frame.y), width: Math.max(1, Math.min(frame.width, view.w - Math.max(0, frame.x))), height: Math.max(1, Math.min(t.height, view.h - Math.max(0, frame.y))) };
+              tiles.push({ png: await shot(c, 1), top: Math.round(top), height: t.height });
+            }
+            await s.evaluate(`(() => { const d = ${doc}; (d.scrollingElement || d.documentElement).scrollTop = ${m.y}; })()`);
+          }
+        }
         const win = await shot({ x: 0, y: 0, width: view.w, height: view.h }, 0.5);
 
         let tree = '';
@@ -332,7 +351,7 @@ async function openWindow({ log = () => {} } = {}) {
           tree = `(accessibility tree unavailable: ${e.message})`;
         }
         const text = await s.evaluate(`(${doc}.body.innerText || '').slice(0, 20000)`);
-        return { png, window: win, snapshot: `# accessibility tree\n${tree}\n\n# visible text\n${text}\n` };
+        return { png, window: win, tiles, scrollHeight, snapshot: `# accessibility tree\n${tree}\n\n# visible text\n${text}\n` };
       },
 
       mark: () => messages.length,
