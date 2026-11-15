@@ -20,7 +20,7 @@ environment before launching.
 VS Code cockpit  (views, commands, webviews)
             │
             ▼
-   Backend interface   ← views depend only on this
+   Backend interface   ← views reach the bead store only through this
             │
    ┌────────┴───────────────────────┐
    ▼                                ▼
@@ -52,12 +52,27 @@ for lite dispatch also live in this repo
 
 ## Rules
 
-- **Views never call `bd` directly.** They go through the backend interface,
-  so another work-tracking backend can be added without reworking them.
-- **A lower layer never imports a higher one: `backend` ← `dispatch` ← `views`**, with no
-  exceptions. Shared pieces live in the lower layer and the higher one re-exports them
-  (`views/sessionOutput.ts`, `views/planningModel.ts`, `dispatch/mainBranch.ts`). The layering test
-  (`src/test/suite/layering.test.ts`) walks the import graph of non-test `src` files and fails on any edge that points up.
+- **Boundaries the code keeps (bw-tfcg).** The layers are `backend` ← `dispatch` ← `views`. Views
+  import the dispatch domain model freely (`src/views` imports `src/dispatch` in 49 files, 122
+  imports as of 2026-11-15, by design); what they do not do is reach the bead store or run processes
+  themselves. Each rule names its enforcing test or is marked *(not enforced)*:
+  - **Views never call `bd`.** They read and write through the backend interface (the snapshot
+    source, below), so another work-tracking backend can be added without reworking them. Enforced
+    by `src/test/suite/backend/bdBackendImportBoundary.test.ts`: nothing outside `src/backend`,
+    `src/test`, `extension.ts` and `cli/bw.ts` imports `bdBackend.ts`.
+  - **Views never spawn processes.** *(not enforced)* One known exception:
+    `src/views/beadMenuActions.ts` runs `git diff` through `execFile` for the bead menu's diff.
+  - **`src/dispatch` never imports `src/views`.** Enforced by `src/test/suite/layering.test.ts`.
+  - **`src/backend` never imports `src/views` or `src/dispatch`.** Enforced by
+    `src/test/suite/layering.test.ts`. Shared pieces live in the lower layer and the higher one
+    re-exports them (`views/sessionOutput.ts`, `views/planningModel.ts`, `dispatch/mainBranch.ts`).
+    There are no known exceptions: bw-hsmx removed `dispatch` → `views/sessionOutput` and
+    `views/planningModel`, and `backend` → `dispatch/mainBranch`, `cityBridge`, `conventions` and
+    `installCommands`. A new edge that must point up is a design change, not an exception to add.
+  - **Dispatch lifecycle labels are written only through `src/dispatch/lifecycle.ts`.**
+    *(not enforced)* until bw-aekv adds a test that forbids direct label writes; bw-bbjt moved the
+    merge path onto it first
+    ([decision](../decisions.md#dispatch-lifecycle-labels-are-written-only-through-srcdispatchlifecyclets-2026-11-15-bw-tfcg)).
 - **The `bd` adapter drives the CLI with JSON output** (`bd ... --json`)
   rather than reading Beads' Dolt storage directly, so Beadweaver doesn't
   depend on storage internals.
@@ -265,7 +280,7 @@ wired in [src/extension.ts](../../src/extension.ts). It imports only the backend
 reads the bead store for display. The All Issues and Active Beads trees, Issues list, Inbox, the Dispatch panel, bead
 tabs and the stall monitor pull from it; none spawns `bd` itself. [extension.ts](../../src/extension.ts)
 hands them `snapshotBackend(source, backend)`, an `IssueBackend` whose `list`/`ready`/`show` are
-answered from the snapshot, so the views still depend only on the backend interface.
+answered from the snapshot, so the views still reach the bead store only through the backend interface.
 
 - **Read interface:** `SnapshotReader` (`list`, `ready`). It is a `SnapshotFileReader` when bd keeps an
   export fresh (below), the `BdBackend` (spawned `bd list --json`) otherwise; swapping it touches no
