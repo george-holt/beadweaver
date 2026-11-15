@@ -47,6 +47,21 @@ async function main() {
       fs.writeFileSync(path.join(OUT, `${theme}.snapshot.txt`), snapshot);
       if (png.length === 0) problems.push(`${theme}: the PNG crop is empty`);
       if (!snapshot.includes(HEADING)) problems.push(`${theme}: the snapshot lacks the heading "${HEADING}"`);
+      if (theme === 'hc') {
+        // bw-qenn: open the gate editor, focus a known control, and the snapshot must name it.
+        for (let i = 0; i < 20 && !(await w.act({ eval: `!!document_.querySelector('#add')` })); i++) {
+          await w.act({ eval: `(document_.querySelector('[data-edit-gate]') || { click() {} }).click()` });
+          await new Promise((r) => setTimeout(r, 1000));
+        }
+        let focused = '';
+        for (let i = 0; i < 5; i++) {
+          await w.act({ eval: `(document_.querySelector('#add') || { focus() {} }).focus()` });
+          focused = (await w.capture({ target: 'webview' })).snapshot;
+          if (/# focus\n[^\n]*button "Add an entry"/.test(focused)) break;
+        }
+        // A programmatic focus() leaves the webview without window focus, so the line says so and still names the control.
+        if (!/# focus\n(outside the webview .*active element is )?button "Add an entry"/.test(focused)) problems.push(`hc: the snapshot does not name the focused control:\n${focused.slice(0, 300)}`);
+      }
     }
   } finally {
     await w.close();

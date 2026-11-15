@@ -112,12 +112,38 @@ function renderAx(nodes) {
     const role = n.role?.value;
     const name = n.name?.value;
     const keep = !n.ignored && role && !skip.has(role) && (name || n.value?.value || !['paragraph', 'group', 'section'].includes(role));
-    if (keep) lines.push(`${'  '.repeat(depth)}${role}${name ? ` "${String(name).slice(0, 120)}"` : ''}${n.value?.value ? ` = ${String(n.value.value).slice(0, 80)}` : ''}`);
+    const focused = (n.properties ?? []).some((p) => p.name === 'focused' && p.value?.value === true);
+    if (keep) lines.push(`${'  '.repeat(depth)}${role}${name ? ` "${String(name).slice(0, 120)}"` : ''}${n.value?.value ? ` = ${String(n.value.value).slice(0, 80)}` : ''}${focused ? ' [focused]' : ''}`);
     for (const id of n.childIds ?? []) if (byId.has(id)) walk(byId.get(id), keep ? depth + 1 : depth);
   };
   if (nodes.length) walk(nodes[0], 0);
   return lines.join('\n');
 }
+
+/**
+ * The "# focus" line of a snapshot (bw-qenn). `info` is what the page reports about document.activeElement:
+ * { inWebview, tag, role, name } or { inWebview: false, where } when focus is outside the captured document.
+ */
+function describeFocus(info) {
+  if (!info || info.error) return `unknown (${info?.error ?? 'no report'})`;
+  const name = info.name ? ` "${String(info.name).slice(0, 120)}"` : '';
+  const el = !info.tag || info.tag === 'body' ? 'no element (the document body)' : `${info.role || info.tag}${name} <${info.tag}>`;
+  if (!info.inWebview) return `outside the webview (${info.where}); the webview's own active element is ${el}`;
+  return !info.tag || info.tag === 'body' ? `inside the webview, on ${el}` : el;
+}
+
+/** Page-side script: reports the focused element of the captured document (inside the webview iframe, when it has focus). */
+const FOCUS_PROBE = (doc, isWebview) => `(() => {
+  const d = ${doc};
+  const outer = document;
+  const name = (e) => (e.getAttribute('aria-label') || (e.labels && e.labels[0] && e.labels[0].innerText) || e.innerText || e.value || e.getAttribute('title') || '').trim().replace(/\\s+/g, ' ');
+  const implicit = (e) => e.getAttribute('role') || ({ BUTTON: 'button', A: 'link', SELECT: 'combobox', TEXTAREA: 'textbox', SUMMARY: 'button' })[e.tagName] || (e.tagName === 'INPUT' ? ({ checkbox: 'checkbox', radio: 'radio', number: 'spinbutton' })[e.type] || 'textbox' : '');
+  const inWebview = d.hasFocus();
+  const where = ${isWebview ? "'focus is in the workbench, not the webview'" : "'the window does not have focus'"};
+  const e = d.activeElement;
+  if (!e) return { inWebview, where, tag: 'body' };
+  return { inWebview, where, tag: e.tagName.toLowerCase(), role: implicit(e), name: name(e) };
+})()`;
 
 async function openWindow({ log = () => {} } = {}) {
   delete process.env.ELECTRON_RUN_AS_NODE; // see src/test/runTest.ts
@@ -356,7 +382,13 @@ async function openWindow({ log = () => {} } = {}) {
           tree = `(accessibility tree unavailable: ${e.message})`;
         }
         const text = await s.evaluate(`(${doc}.body.innerText || '').slice(0, 20000)`);
-        return { png, window: win, tiles, scrollHeight, snapshot: `# accessibility tree\n${tree}\n\n# visible text\n${text}\n` };
+        let focus;
+        try {
+          focus = describeFocus(await s.evaluate(FOCUS_PROBE(doc, target !== 'workbench')));
+        } catch (e) {
+          focus = describeFocus({ error: e.message });
+        }
+        return { png, window: win, tiles, scrollHeight, snapshot: `# focus\n${focus}\n\n# accessibility tree\n${tree}\n\n# visible text\n${text}\n` };
       },
 
       mark: () => messages.length,
@@ -381,4 +413,4 @@ async function openWindow({ log = () => {} } = {}) {
   }
 }
 
-module.exports = { openWindow, assertIsolated, pipeName, processesFor, THEMES };
+module.exports = { openWindow, assertIsolated, pipeName, processesFor, THEMES, renderAx, describeFocus, FOCUS_PROBE };
