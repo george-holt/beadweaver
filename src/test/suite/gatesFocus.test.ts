@@ -31,6 +31,16 @@ function assertThemedFormControls(html: string, label: string): void {
   const rule = /input:focus-visible, textarea:focus-visible, select:focus-visible[^{]*\{ outline: 1px solid var\(--vscode-focusBorder\)/;
   assert.ok(rule.test(html), `${label}: form-control focus rule`);
   assert.ok(!/outline:\s*none/.test(html), `${label}: nothing removes the outline`);
+  // bw-cegk: the ring sits outside the control's own 1px border (a positive offset). A -1px offset puts it exactly on the
+  // border, so focus only recolours the border and adds nothing around the control (invisible in hc).
+  const m = /input:focus-visible, textarea:focus-visible, select:focus-visible[^{]*\{([^}]*)\}/.exec(html);
+  const offset = /outline-offset:\s*(-?\d+)px/.exec(m?.[1] ?? '');
+  assert.ok(offset && Number(offset[1]) >= 1, `${label}: form-control ring is offset outside the border (got ${offset?.[0]})`);
+}
+
+/** The "Details" disclosure on an ignored-layer notice is keyboard-focusable too; the stylesheet always carries its ring. */
+function assertThemedDisclosure(html: string, label: string): void {
+  assert.ok(/summary:focus-visible \{ outline: 1px solid var\(--vscode-focusBorder\); outline-offset: [1-9]/.test(html), `${label}: <summary> focus ring`);
 }
 
 suite('gates: focus ring (bw-dcpz)', () => {
@@ -42,6 +52,7 @@ suite('gates: focus ring (bw-dcpz)', () => {
     assert.ok(html.includes('data-edit-gate') && html.includes('data-edit-areas'), 'both edit buttons drawn');
     assertThemedButtons(html, 'gates page');
     assertThemedFormControls(html, 'gates page');
+    assertThemedDisclosure(html, 'gates page');
   });
 
   test('the gate editor buttons and controls carry the themed focus ring', () => {

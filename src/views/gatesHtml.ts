@@ -99,6 +99,7 @@ const STYLE = `
   .layer-notices { border: 2px dashed var(--vscode-descriptionForeground); border-radius: var(--r-chip); padding: 6px 12px; margin: 14px 0 0; }
   .layer-notices .word { font-weight: var(--fw-semibold); }
   .layer-notices ul { margin: 4px 0 0; padding-left: 18px; }
+  summary:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
   .scope { margin: 14px 0 0; }
   .scope select { font: inherit; color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background); border: 1px solid var(--vscode-dropdown-border); padding: 2px 6px; }
   body.vscode-high-contrast .flow, body.vscode-high-contrast .gate, body.vscode-high-contrast .mode, body.vscode-high-contrast .entry, body.vscode-high-contrast .stage::before,

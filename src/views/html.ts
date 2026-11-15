@@ -23,7 +23,7 @@ export const FORM_STYLE = `
   input[type="text"], input[type="search"], input:not([type]), textarea, select { color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); }
   input::placeholder, textarea::placeholder { color: var(--vscode-input-placeholderForeground); }
   input[type="radio"], input[type="checkbox"] { accent-color: var(--vscode-focusBorder); }
-  input:focus-visible, textarea:focus-visible, select:focus-visible, input[type="radio"]:focus-visible, input[type="checkbox"]:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+  input:focus-visible, textarea:focus-visible, select:focus-visible, input[type="radio"]:focus-visible, input[type="checkbox"]:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
   input:disabled, textarea:disabled, select:disabled { opacity: 0.5; cursor: not-allowed; }
   body.vscode-high-contrast input[type="text"], body.vscode-high-contrast input[type="search"], body.vscode-high-contrast input:not([type]), body.vscode-high-contrast textarea, body.vscode-high-contrast select,
   body.vscode-high-contrast-light input[type="text"], body.vscode-high-contrast-light input[type="search"], body.vscode-high-contrast-light input:not([type]), body.vscode-high-contrast-light textarea, body.vscode-high-contrast-light select { border-color: var(--vscode-contrastBorder, var(--vscode-input-border)); }
