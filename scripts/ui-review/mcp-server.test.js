@@ -95,6 +95,40 @@ test('show returns an image block, a window image, the snapshot, the story and t
   assert.deepStrictEqual(log.find((l) => l[0] === 'applyFixture'), ['applyFixture', 'three-layers']);
 });
 
+// ---- bw-bknu: preflight and the checkout statement
+const mkServer = (extra) => {
+  const log = [];
+  const w = fakeWindow(log);
+  const fixtures = { FIXTURES: { defaults: { story: 'plain' } }, applyFixture: () => undefined };
+  let opened = 0;
+  const server = createServer({ openWindow: async () => { opened++; return w; }, fixtures, resetLayers: () => undefined, ...extra });
+  return { opened: () => opened, call: (name, args = {}) => server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) };
+};
+
+test('show with the build output missing returns an error that asks for the build by its command, and starts no window', async () => {
+  const { assertBuilt } = require('./preflight.js');
+  const s = mkServer({ preflight: () => assertBuilt('/nowhere', () => false), checkout: 'serving X' });
+  const r = await s.call('show', { screen: 'gates' });
+  assert.strictEqual(r.result.isError, true);
+  const msg = r.result.content[0].text;
+  assert.match(msg, /dist\/extension\.js/);
+  assert.match(msg, /out\/test\/demo\/cdp\.js/);
+  assert.match(msg, /out\/test\/demo\/index\.js/);
+  assert.match(msg, /`npm run compile`/);
+  assert.match(msg, /`npm run compile:tests`/);
+  assert.strictEqual(s.opened(), 0);
+});
+
+test('list_screens and the first show state the checkout; later shows do not repeat it', async () => {
+  const s = mkServer({ checkout: 'serving the checkout Z:/x, which is a bead worktree under .beads/worktrees' });
+  const l = await s.call('list_screens');
+  assert.match(l.result.content[0].text, /serving the checkout Z:\/x.*bead worktree under \.beads\/worktrees/);
+  const first = (await s.call('show', { screen: 'gates' })).result.content.map((c) => c.text ?? '').join('\n');
+  assert.match(first, /serving the checkout Z:\/x/);
+  const second = (await s.call('show', { screen: 'gates' })).result.content.map((c) => c.text ?? '').join('\n');
+  assert.doesNotMatch(second, /serving the checkout/);
+});
+
 test('the window starts on the first window tool call and is kept', async () => {
   const { rpc, opened } = setup();
   await rpc('tools/call', { name: 'show', arguments: { screen: 'gates' } });

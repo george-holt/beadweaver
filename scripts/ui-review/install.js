@@ -14,6 +14,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { isBeadWorktree } = require('./preflight.js');
 
 const KEY = 'beadweaver-ui-review';
 const SERVER = path.resolve(__dirname, 'mcp-server.js');
@@ -50,6 +51,16 @@ function backup(file, now) {
   const dest = `${file}.bak-${stamp}`;
   fs.copyFileSync(file, dest);
   return dest;
+}
+
+/** A warning when `server` lives in a bead worktree: Claude Desktop would keep serving that branch's build (bw-bknu). */
+function worktreeWarning(server) {
+  const root = path.resolve(path.dirname(server), '..', '..');
+  if (!isBeadWorktree(root)) return undefined;
+  return (
+    `WARNING: ${root} is a bead worktree (under .beads/worktrees). Claude Desktop will serve this branch's build, and ` +
+    'the worktree goes away when the bead is merged. Run `npm run ui-review:install` from the main checkout to serve that instead.'
+  );
 }
 
 /**
@@ -96,11 +107,14 @@ function run({ uninstall = false, appdata, server = SERVER, now = new Date(), pl
 
 if (require.main === module) {
   try {
-    console.log(run({ uninstall: process.argv.includes('--uninstall') }).message);
+    const uninstall = process.argv.includes('--uninstall');
+    const warning = worktreeWarning(SERVER);
+    if (warning && !uninstall) console.warn(warning);
+    console.log(run({ uninstall }).message);
   } catch (e) {
     console.error(`ui-review install failed: ${e.message}`);
     process.exit(1);
   }
 }
 
-module.exports = { run, configPath, KEY, SERVER };
+module.exports = { run, configPath, worktreeWarning, KEY, SERVER };

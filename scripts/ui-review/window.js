@@ -21,6 +21,8 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { createDemoRun, ensureVSCode } = require('../demo-workspace.js');
 const { tempWorkspace, removeTempWorkspace } = require('../temp-workspace.js');
+const { resolveVscodeTestCache } = require('../vscode-test-cache.js');
+const { assertBuilt, assertCacheUsable, explainDownloadError } = require('./preflight.js');
 const { planTiles } = require('./tiles.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -119,6 +121,9 @@ function renderAx(nodes) {
 
 async function openWindow({ log = () => {} } = {}) {
   delete process.env.ELECTRON_RUN_AS_NODE; // see src/test/runTest.ts
+  assertBuilt(ROOT); // a bare "Cannot find module '…/cdp.js'" says nothing about what to run (bw-bknu)
+  const cachePath = resolveVscodeTestCache({ repoRoot: ROOT });
+  assertCacheUsable(cachePath);
   const { Cdp } = require(path.join(ROOT, 'out', 'test', 'demo', 'cdp.js'));
   const started = Date.now();
   const stage = (what) => log(`[${((Date.now() - started) / 1000).toFixed(1)} s] ${what}`);
@@ -146,7 +151,7 @@ async function openWindow({ log = () => {} } = {}) {
     const exited = { done: false, error: undefined };
     const { runTests } = require('@vscode/test-electron');
     const finished = runTests({
-      vscodeExecutablePath: await ensureVSCode(),
+      vscodeExecutablePath: await ensureVSCode().catch((e) => { throw explainDownloadError(e, cachePath); }),
       extensionDevelopmentPath: ROOT,
       extensionTestsPath: path.join(ROOT, 'out', 'test', 'demo', 'index'),
       // test-electron otherwise adds --extensions-dir=<cwd>/.vscode-test/extensions (runTest.ts, bw-yjqx): the cwd is

@@ -23,6 +23,15 @@ type, read the console, and judge the screen against the spec page and the produ
 `npm run ui-review:install -- --uninstall` removes only that entry (with a backup). Moving the
 checkout means running install again: it rewrites a stale path.
 
+**Setup failures name their fix (bw-bknu).** Before it starts a window the server checks the build
+output (`dist/extension.js`, `out/test/demo/cdp.js`, `out/test/demo/index.js`) and the VS Code cache
+folder (`scripts/ui-review/preflight.js`). A missing build is an error that asks for `npm run
+compile` and/or `npm run compile:tests` by name; the server does not build it itself. A failed VS
+Code download says whether the network, the cache folder or the unpacking failed, with the library's
+own error appended. `list_screens` and the first `show` say which checkout the server serves from, and
+call it out when that is a bead worktree under `.beads/worktrees`; `npm run ui-review:install` prints a
+warning when run from one (Claude Desktop would keep serving that branch's build).
+
 ## The tools
 
 | tool | does |

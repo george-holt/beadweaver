@@ -16,6 +16,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const readline = require('node:readline');
 const { execFileSync } = require('node:child_process');
+const { assertBuilt, describeCheckout } = require('./preflight.js');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const THEME_NAMES = ['dark', 'light', 'hc'];
@@ -202,9 +203,12 @@ function createServer(deps) {
   const state = { screen: undefined, fixture: undefined, theme: undefined };
   let consoleMark = 0;
   let closed = false;
+  let checkoutSaid = false;
+  const checkout = deps.checkout ?? describeCheckout(ROOT);
 
   async function win() {
     if (closed) throw new Error('the review window is closed');
+    if (!windowP) deps.preflight?.(); // throws naming the missing build and its command, before any window starts
     windowP ??= deps.openWindow({ log }).then((x) => { w = x; consoleMark = x.mark(); return x; }, (e) => { windowP = undefined; throw e; });
     return windowP;
   }
@@ -253,7 +257,7 @@ function createServer(deps) {
 
   const tools = {
     async list_screens() {
-      return { content: [text(Object.entries(screens).map(([n, s]) => `${n}: ${s.about}\n  command ${s.command}, view type ${s.viewType}, spec ${s.spec}, default fixture ${s.defaultFixture}`).join('\n'))] };
+      return { content: [text(`${checkout}\n\n${Object.entries(screens).map(([n, s]) => `${n}: ${s.about}\n  command ${s.command}, view type ${s.viewType}, spec ${s.spec}, default fixture ${s.defaultFixture}`).join('\n')}`)] };
     },
     async list_fixtures() {
       return { content: [text(Object.entries(FIXTURES).map(([n, f]) => `${n}\n  ${f.story}`).join('\n\n'))] };
@@ -261,7 +265,12 @@ function createServer(deps) {
     async show(args) {
       const v = validate(args);
       await present(v);
-      return { content: await shot('shown', args.full_page === true) };
+      const content = await shot('shown', args.full_page === true);
+      if (!checkoutSaid) {
+        checkoutSaid = true;
+        content.push(text(checkout));
+      }
+      return { content };
     },
     async act(args) {
       if (!ACTIONS.includes(args.action)) throw invalid(`unknown action "${args.action}"; valid actions: ${ACTIONS.join(', ')}`);
@@ -363,6 +372,7 @@ function main() {
   const reply = process.stdout.write.bind(process.stdout);
   process.stdout.write = (chunk, ...rest) => process.stderr.write(chunk, ...rest);
   const server = createServer({
+    preflight: () => assertBuilt(ROOT),
     openWindow: (o) => require('./window.js').openWindow(o),
     fixtures: require('./fixtures/gates.js'),
     log: (m) => process.stderr.write(`ui-review ${m}\n`),
