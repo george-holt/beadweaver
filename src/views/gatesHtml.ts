@@ -307,6 +307,8 @@ const EDITOR_STYLE = `
   .editor fieldset { border: 1px solid var(--vscode-panel-border); border-radius: var(--r-chip); margin: 14px 0; padding: 8px 12px; }
   .editor legend { font-weight: var(--fw-semibold); padding: 0 6px; }
   .editor label { display: block; margin: 4px 0; }
+  /* Author CSS beats the browser's built-in [hidden] { display: none }, so restore it above any .editor rule that sets display (bw-surw). */
+  .editor [hidden] { display: none; }
   .editor .row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 6px 0; border-top: 1px solid var(--vscode-panel-border); }
   .editor .row:first-of-type { border-top: 0; }
   .editor input[type=text], .editor input[type=number], .editor select, .editor textarea { font: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-panel-border)); padding: 2px 6px; }

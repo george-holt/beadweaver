@@ -91,6 +91,14 @@ suite('gates: write', () => {
     assert.ok(!shown(rows[2]), 'a new blank entry (approval before) hides it');
     assert.ok(html.includes("addEventListener('change'") && html.includes('data-sample-field'), 'changing Mode toggles it');
   });
+
+  test('a hidden editor field is not displayed: a [hidden] rule outranks .editor label display (bw-surw)', () => {
+    // The computed display in a real webview is checked by npm run demo:gate-sample-field; here, the cascade that decides it.
+    const html = renderGateEditor('merge', { gate: 'merge', mode: 'human-before', entries: [], ignored: [] } as never, { nonce: 'n', cspSource: 'c' });
+    assert.ok(/\.editor \[hidden\]\s*\{\s*display:\s*none;?\s*\}/.test(html), 'a .editor [hidden] { display: none } rule');
+    // (0,2,0) beats `.editor label` (0,1,1), so the field is display:none while hidden.
+    assert.ok(html.indexOf('.editor [hidden]') > html.indexOf('.editor label {'), 'declared after the label rule');
+  });
 });
 
 /** An in-memory repo: one base commit's files, and the branches made from it. */
