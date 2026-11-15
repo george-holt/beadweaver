@@ -41,7 +41,7 @@ untagged denial.
 | close-guard | unmerged-branch | the Bead's branch has not reached the integration branch |
 | close-guard | dirty-worktree | the Bead's worktree has uncommitted or untracked changes |
 | close-guard | already-closed | the Bead is already closed (a re-close would silently no-op) |
-| close-guard | epic-close-needs-human | the Bead is an epic and its close is not yet human-confirmed |
+| close-guard | epic-close-needs-human | the Bead is an epic and its close is not yet user-confirmed |
 | create-guard | missing-id | `bd create` carries no `--id` |
 | create-guard | invalid-id-format | `--id` is not conformant with the `bw-` id spec |
 | create-guard | outcome-type | `--type outcome` (there is no outcome layer above epics) |
@@ -87,9 +87,9 @@ This is not prose-only policy. A global `Stop` hook (`.claude/kit/hooks/bd-stop-
 
 **What ownership means with many Beads (bw-exbx).** Ownership is the `claude_session_id` stamp, keyed on the bare session id. A subagent shares its parent's session id, so it claims, releases and works under that same id — there is no per-subagent owner id, and parent and subagents see one another's Beads. A session may own any number of Beads at once, each with its own branch and worktree; claim, checkpointed release, the merge and close gates and worktree confinement are all per-Bead and unchanged. The Stop guard blocks on each owned Bead that is not live work (no recorded worktree, a clean one, or one that cannot be checked) and allows the stop only when every owned Bead is live. Confinement allows a target inside any owned Bead's worktree and denies one in the main checkout of a repo where an owned Bead has a workspace, naming every owned worktree; with exactly one owned Bead it still creates that Bead's workspace lazily, with several it never guesses which Bead an edit belongs to. No longer enforced: one open Bead per session, and isolation between sibling subagents.
 
-Finding: `bd-claim.js` itself does not refuse an epic or a decision — it only refuses `outcome`. The "epic is a container, ask the human" rule used to live only as prose in `bead.md`; `bd-start.js` (the script `/bead` actually runs) now enforces it for ids passed through `/bead`, but a direct `bd-claim.js <epic-id>` still succeeds (bw-yty).
+Finding: `bd-claim.js` itself does not refuse an epic or a decision — it only refuses `outcome`. The "epic is a container, ask the user" rule used to live only as prose in `bead.md`; `bd-start.js` (the script `/bead` actually runs) now enforces it for ids passed through `/bead`, but a direct `bd-claim.js <epic-id>` still succeeds (bw-yty).
 
-**Acceptance criteria are policy, per repo (bw-ruga).** The kit config key `requireAcceptance` (`true` = every type, `false`/`[]` = none, or a list of issue types such as `["task","feature","bug"]`) says which beads must carry `acceptance_criteria`, and it is checked twice: `bd-create-guard.js` denies a `bd create` of such a type with no non-empty `--acceptance` (or `--acceptance-file`), and `bd-claim.js` refuses to claim an implementation-type bead of such a type whose `acceptance_criteria` field is empty, telling the human to put them there with `bd update <id> --acceptance "<criteria>"` — and, when the description has an "Acceptance criteria" heading, to copy that text. Epics and decisions are never claimed as work, so the claim check skips them whatever the key says. When the key is absent, a repo with `idFormat: "bw"` keeps the bw-jqjb behaviour (every type) and any other repo enforces nothing. This repo sets `true`. The create guard covers Claude sessions only; a bead made by hand in a terminal passes creation, which is what the claim check is for.
+**Acceptance criteria are policy, per repo (bw-ruga).** The kit config key `requireAcceptance` (`true` = every type, `false`/`[]` = none, or a list of issue types such as `["task","feature","bug"]`) says which beads must carry `acceptance_criteria`, and it is checked twice: `bd-create-guard.js` denies a `bd create` of such a type with no non-empty `--acceptance` (or `--acceptance-file`), and `bd-claim.js` refuses to claim an implementation-type bead of such a type whose `acceptance_criteria` field is empty, telling the user to put them there with `bd update <id> --acceptance "<criteria>"` — and, when the description has an "Acceptance criteria" heading, to copy that text. Epics and decisions are never claimed as work, so the claim check skips them whatever the key says. When the key is absent, a repo with `idFormat: "bw"` keeps the bw-jqjb behaviour (every type) and any other repo enforces nothing. This repo sets `true`. The create guard covers Claude sessions only; a bead made by hand in a terminal passes creation, which is what the claim check is for.
 
 Each claimed Bead's worktree brings its own git hazard: `.beads/worktrees/<id>` and the `bd` runtime files (`dolt-config.log`, `issues.jsonl`) are not tracked-`.gitignore` material in a project we don't own, so `bd-claim.js`'s workspace creation (`ensureWorktreesIgnored()` in `lib/git-workspace.js`) appends `.beads/worktrees/` to the repo's `.git/info/exclude` instead — per-clone, no tracked file touched, idempotent (bw-efzs).
 
@@ -122,7 +122,7 @@ This writes the checkpoint into the Bead and clears session ownership in one cal
 
 Only after a real release like this should the Bead stay open at session end. Do not close a Bead early just to satisfy the hook — release it instead.
 
-**Submit** is the other legitimate way to end a session that still owns a Bead, for *finished* work in a repo that opts in with `"submit": true` in `.claude/kit/config.json`: `node .claude/kit/hooks/bd-submit.js <bead-id> <handoff.json|->`, run from the Bead's worktree as the session's last command. It validates the handoff with the same rules as Beadweaver's `scripts/dispatch/handoff.js` (`hooks/lib/handoff.js` is the one implementation), accepts only outcome `done`, refuses unless this session owns the Bead, the worktree is clean and the branch has commits beyond the repo's main branch, then writes the handoff, clears the session tag and moves the Bead to `dispatch-verifying` in one write and reads it all back; it writes nothing if any check fails. The label move (bw-xncg.1, `hooks/lib/handoff.js` `labelChange`, the same rule `scripts/dispatch/handoff.js` applies) replaces the `dispatch-running` the claim stamped (with `"dispatchHumanLabel": true`, `dispatch_session` set to the claiming session, the way a sling does); a held Bead or one the merge or wait queue owns keeps its labels. Beadweaver verifies any Bead whose `handoff_at` postdates its last verify record (bw-eptd.6), and a `dispatch-verifying` one. It refuses a Bead carrying no `dispatch-*` label, since nothing would verify it. A release or an abandon removes the claim's own `dispatch-running` stamp (never a dispatched Bead's). The session does not merge, push or close: the system verifies the Bead and queues it for the human's merge. Blocked work still releases; a Bead with no branch commits closes directly. `bd-start.js` prints which ending the repo's config selects. Like every kit wrapper it keys ownership on the bare session id.
+**Submit** is the other legitimate way to end a session that still owns a Bead, for *finished* work in a repo that opts in with `"submit": true` in `.claude/kit/config.json`: `node .claude/kit/hooks/bd-submit.js <bead-id> <handoff.json|->`, run from the Bead's worktree as the session's last command. It validates the handoff with the same rules as Beadweaver's `scripts/dispatch/handoff.js` (`hooks/lib/handoff.js` is the one implementation), accepts only outcome `done`, refuses unless this session owns the Bead, the worktree is clean and the branch has commits beyond the repo's main branch, then writes the handoff, clears the session tag and moves the Bead to `dispatch-verifying` in one write and reads it all back; it writes nothing if any check fails. The label move (bw-xncg.1, `hooks/lib/handoff.js` `labelChange`, the same rule `scripts/dispatch/handoff.js` applies) replaces the `dispatch-running` the claim stamped (with `"dispatchHumanLabel": true`, `dispatch_session` set to the claiming session, the way a sling does); a held Bead or one the merge or wait queue owns keeps its labels. Beadweaver verifies any Bead whose `handoff_at` postdates its last verify record (bw-eptd.6), and a `dispatch-verifying` one. It refuses a Bead carrying no `dispatch-*` label, since nothing would verify it. A release or an abandon removes the claim's own `dispatch-running` stamp (never a dispatched Bead's). The session does not merge, push or close: the system verifies the Bead and queues it for the user's merge. Blocked work still releases; a Bead with no branch commits closes directly. `bd-start.js` prints which ending the repo's config selects. Like every kit wrapper it keys ownership on the bare session id.
 
 After compaction or resume, a global `SessionStart` hook (`.claude/kit/hooks/bd-session-recover.js`) looks up this session's owned Bead (same tag) and injects its id, acceptance criteria, and last checkpoint notes — a pointer back to durable state, not a generated summary. Reconstruct actual context from `bd show <id>`, `git status`/`git diff`, and the project's design/decision docs, not from memory of the pre-compaction conversation.
 
@@ -146,11 +146,11 @@ An Edit/Write targeting a path that isn't inside any git repository has no workt
 
 - inside a git repo → allowed, silently;
 - inside the sanctioned scratchpad directory (the OS temp root's `claude/` subdirectory Claude Code assigns per session) → allowed, silently and unconditionally — the scratchpad convention exists precisely for files that don't belong in a repo, and this invariant must not fight it;
-- anywhere else → denied, with instructions to ask the user for explicit confirmation. The human confirms by typing, as a chat message on its own, `confirm repo <directory>` (the typed-confirmation hook below records it; the agent never runs anything). Confirmation is scoped to that directory and the current session only (`.claude/kit/hooks/lib/repo-guard-state.js`, gitignored under `hooks/state/`) — it does not carry to other out-of-repo paths or other sessions.
+- anywhere else → denied, with instructions to ask the user for explicit confirmation. The user confirms by typing, as a chat message on its own, `confirm repo <directory>` (the typed-confirmation hook below records it; the agent never runs anything). Confirmation is scoped to that directory and the current session only (`.claude/kit/hooks/lib/repo-guard-state.js`, gitignored under `hooks/state/`) — it does not carry to other out-of-repo paths or other sessions.
 
-#### Human acceptance criteria (bw-jjmt)
+#### User acceptance criteria (bw-jjmt)
 
-`bd-create-guard.js` also reads the `--acceptance` text (or a readable `--acceptance-file`) of `bd create` and `bd update` where the kit config sets `idFormat: "bw"`. A criterion tagged `[review]` (a human judgement before merge, at Merge) or `[after-merge]` (a human step only possible once it has merged, judged in Review) is allowed with no confirmation: the person reviews it at the end (bw-xgfc removed the confirm-at-creation gate). An untagged criterion matching the manual-wording list in `lib/manual-criteria.js` (Manual:, manually, a human, in a real window, visually confirm, observe, click, by hand) is denied with the instruction to automate it. Known limit: an acceptance text built by a shell expansion is not read, as for `--id`.
+`bd-create-guard.js` also reads the `--acceptance` text (or a readable `--acceptance-file`) of `bd create` and `bd update` where the kit config sets `idFormat: "bw"`. A criterion tagged `[review]` (a user judgement before merge, at Merge) or `[after-merge]` (a user step only possible once it has merged, judged in Review) is allowed with no confirmation: the person reviews it at the end (bw-xgfc removed the confirm-at-creation gate). An untagged criterion matching the manual-wording list in `lib/manual-criteria.js` (Manual:, manually, a human, in a real window, visually confirm, observe, click, by hand) is denied with the instruction to automate it. Known limit: an acceptance text built by a shell expansion is not read, as for `--id`.
 
 #### Store-topology guard
 
@@ -162,7 +162,7 @@ The bead store is one resource shared by every concurrent session, and any agent
 - `dolt sql` with a write statement or with no `-q` (cannot be told from a write), `dolt sql-server`;
 - `winget`/`npm`/`pnpm`/`yarn`/`scoop`/`choco`/`brew` install, upgrade or remove of dolt or `@beads/bd`.
 
-Read-only `bd` commands (list, show, ready, doctor without `--fix`, dolt status/show, config get) are unaffected. Commands are judged per segment, with `cd x &&`, env prefixes, `& bd`, `wsl`, and `bash -c "..."` peeled off, so the PowerShell and leading-`cd <path> &&` forms are covered. Same mechanism as the repo guard: on the human's yes they type `confirm <label from the denial>`; it allows that one action label for the current session only (`hooks/lib/store-guard-state.js`, gitignored under `hooks/state/`). Shell writes to `.beads/config.yaml`, `metadata.json` or `dolt` (sed -i, `>`, cp, mv, rm) are denied too; `sudo`/`command`/`env`/`npx` prefixes, subshells, `eval`, case and flag values are handled. Not caught: other interpreters writing the files (python, node), `Start-Process`, `xargs`. Tests: `node kit/test/test-store-guard.js`.
+Read-only `bd` commands (list, show, ready, doctor without `--fix`, dolt status/show, config get) are unaffected. Commands are judged per segment, with `cd x &&`, env prefixes, `& bd`, `wsl`, and `bash -c "..."` peeled off, so the PowerShell and leading-`cd <path> &&` forms are covered. Same mechanism as the repo guard: on the user's yes they type `confirm <label from the denial>`; it allows that one action label for the current session only (`hooks/lib/store-guard-state.js`, gitignored under `hooks/state/`). Shell writes to `.beads/config.yaml`, `metadata.json` or `dolt` (sed -i, `>`, cp, mv, rm) are denied too; `sudo`/`command`/`env`/`npx` prefixes, subshells, `eval`, case and flag values are handled. Not caught: other interpreters writing the files (python, node), `Start-Process`, `xargs`. Tests: `node kit/test/test-store-guard.js`.
 
 #### Bead store health (bw-tcdq)
 
@@ -251,10 +251,10 @@ command in a variable, a change in the GitHub web UI. Tests: `node kit/test/test
 #### Gate-approval guard (bw-uvke.8)
 
 A gate is a point where work is checked on its way to `main`, and a user chooses how strictly each one checks
-(`docs/design/gates.md`). If a session could loosen a gate it could approve its own work past it, so only a human does,
+(`docs/design/gates.md`). If a session could loosen a gate it could approve its own work past it, so only the user does,
 from the Gates page or the bead panel. A global `PreToolUse` hook (`.claude/kit/hooks/gate-approval-guard.js`,
 `Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit`, runs with or without a claimed Bead, dispatched or `/bead`)
-denies, with a reason saying only a human loosens a gate:
+denies, with a reason saying only the user loosens a gate:
 
 - **gate-metadata**: `bd update` or `bd create` that names the metadata `gate_override`, `gate_approval` or
   `review_approval` in any form `bd` accepts (`--set-metadata k=v`, `--metadata '{"k":..}'`, `--metadata @file.json` when
@@ -349,7 +349,7 @@ process) before letting the next call through, for a delay that doubles each ste
 512s) then the remainder up to a 30-minute cumulative cap per streak; any call whose result
 changes resets the streak's delay back to nothing. At the cap, the hook emits `continue: false`
 with a `stopReason` naming the repeated call, ending the session instead of sleeping again --
-Beadweaver's dispatcher surfaces a stopped session as Needs You, not a silent death. State is
+Beadweaver's dispatcher surfaces a stopped session as Needs the user, not a silent death. State is
 per-session, in `hooks/state/no-progress.json` (gitignored, same convention as
 `store-guard-state.js`).
 
@@ -376,27 +376,27 @@ wrapper blocked for good (bw-tzrz). That governing location is protected like th
 denies Edit/Write and shell writes under `<git-common-dir>/beadweaver/` (the copy, the resolver and the state), the same
 under `.claude/kit/` (the installer's source and the wrappers an agent runs), and Edit/Write to `.claude/settings.json`
 that changes a kit hook group, unless
-the human confirmed for this session by typing `confirm kit edit` (see below). Updating the kit goes through the installer after that,
+the user confirmed for this session by typing `confirm kit edit` (see below). Updating the kit goes through the installer after that,
 and the installer is gated by the same confirmation: any `node .../scripts/kit/install.js <repo>` (with or without `--kit`)
 is a kit write, denied without it, except `--check`, which only reads (bw-dhay). Only the kit that governs the session is
 protected: a path counts when it resolves into the repo this guard lives in (its main checkout or worktrees), so another
 repo's `.claude/kit` and `.claude/settings.json` are ordinary files, and a path outside any git repo still counts. The agent
-never confirms on its own: only the human says yes. Only a write counts (bw-qmhd): running a kit hook, reading a kit file
+never confirms on its own: only the user says yes. Only a write counts (bw-qmhd): running a kit hook, reading a kit file
 (`cat`, `grep`, and `sed` without `-i`/`--in-place`, `-f` or a script `w`/`e` command), and a kit path that appears only inside a
 literal quoted argument (`bd create -d "... sed -i x .claude/kit/y"`) are allowed; a double-quoted argument holding `$(` or a
 backtick is still read as commands. Tests: `node kit/test/test-kit-protection.js`.
 
 #### Typed confirmations (bw-gcch)
 
-Every guard confirmation (kit edit, a store-topology action, an out-of-repo directory) is the human typing, as a chat message on its
-own, `confirm <label>` or `confirm repo <directory>`. A `UserPromptSubmit` hook (`hooks/bd-confirm-prompt.js`) sees only what the human
+Every guard confirmation (kit edit, a store-topology action, an out-of-repo directory) is the user typing, as a chat message on its
+own, `confirm <label>` or `confirm repo <directory>`. A `UserPromptSubmit` hook (`hooks/bd-confirm-prompt.js`) sees only what the user
 types, so an agent never runs a command: the auto-mode classifier refuses an agent confirming its own guard (Self-Modification) whatever
-the human said, and `bd-claim-guard.js` now refuses an agent-run `node` invocation of a confirm script or of that hook first. The match
+the user said, and `bd-claim-guard.js` now refuses an agent-run `node` invocation of a confirm script or of that hook first. The match
 is exact (one line, starting `confirm`); a sentence containing the phrase, a quote or a multi-line paste confirms nothing. The label is
-stored lower-case; extra words only record a longer label no guard asks for. The session id is the hook's own stdin. The human can still
+stored lower-case; extra words only record a longer label no guard asks for. The session id is the hook's own stdin. The user can still
 run `bd-store-guard-confirm.js "<label>"` or `bd-repo-guard-confirm.js <directory>` with the `!` prefix (set `CLAUDE_CODE_SESSION_ID`
-to the session's id first). In a dispatched session, the human's reply at the session's prompt is a prompt too (the *Input needed…* answer box is gone, bw-eptd.7), so the same phrase works there. Residual: an
-agent that spawns a nested `claude` with this session's id and a typed-looking prompt is not told apart from the human; only the
+to the session's id first). In a dispatched session, the user's reply at the session's prompt is a prompt too (the *Input needed…* answer box is gone, bw-eptd.7), so the same phrase works there. Residual: an
+agent that spawns a nested `claude` with this session's id and a typed-looking prompt is not told apart from the user; only the
 classifier stands in the way. Tests: `node kit/test/test-confirm-prompt.js`; real run: scenarios K3 and K3b.
 
 The guard against editing `kit/` protects the *source*; it says nothing about whether the matching installed copy

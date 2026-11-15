@@ -229,7 +229,7 @@ suite('policyDisclosure (bw-cgns)', () => {
   });
 
   test('says everything else asks, so a declined disclosure is not mistaken for "nothing is restricted"', () => {
-    assert.match(policyDisclosure(), /asks you/);
+    assert.match(policyDisclosure(), /asks the user/);
   });
 });
 

@@ -490,13 +490,13 @@ re-derives on a snapshot change, a session change or a settings change. The tree
   (bw-syyh; code and metadata keep "sling", [conventions.md](conventions.md#ui-verb-start-code-term-sling-bw-syyh)). All writes go through `DispatchActions`
   ([actions.ts](../../src/dispatch/actions.ts)).
 - **Start** passes the bead's position in the queue as the sling record's `rank`. The score breakdown
-  is not recorded: the model has no score until human value judgments exist (bw-1wr.13; v2's advisors phase was dropped, [decision](../decisions.md#v2s-advisors-are-dropped-the-human-judges-value-per-epic-execution-order-work-runs-measurement-first-2026-10-31-bw-ccep)).
+  is not recorded: the model has no score until user value judgments exist (bw-1wr.13; v2's advisors phase was dropped, [decision](../decisions.md#v2s-advisors-are-dropped-the-human-judges-value-per-epic-execution-order-work-runs-measurement-first-2026-10-31-bw-ccep)).
 - **Relaunch** is `Launcher.relaunch`: a new `/bw-dispatch` session for a session-lost bead
   (`dispatch-running`, no live terminal; it already holds its slot). It opens in the bead's
   `git_worktree_path` and writes no new sling record. A waiting bead is not relaunched: **Show Session**
   (`Launcher.showSession`) brings its own session forward, or resumes it in its terminal; see
   [conventions.md](conventions.md#resume-and-connect-bw-rdcs8).
-- **Hand back and Take over are gone** (bw-rdcs.9, bw-eptd.6): *Set aside…* makes the human choose later (`bd defer`) or never wanted (closed as won't do); see
+- **Hand back and Take over are gone** (bw-rdcs.9, bw-eptd.6): *Set aside…* makes the user choose later (`bd defer`) or never wanted (closed as won't do); see
   [conventions.md](conventions.md#ownership-verbs-start--show-stop-set-aside-bw-rdcs9-bw-vbvr-bw-eptd6).
 
 The Queue editor tab (`beadweaver.openQueue`, `QueuePanel`, `renderQueue`) and `buildQueue` are
@@ -507,8 +507,8 @@ retired. *(not built)*: the "show more" paging past 50 rows (dispatch-views.md R
 **Strip.** A `WebviewView` (`beadweaver.dispatchStrip`, ~110 px) is the first view of the Beadweaver
 container: [dispatchStrip.ts](../../src/views/dispatchStrip.ts) hosts it,
 `webview/dispatch/strip.tsx` draws it (own esbuild entry, `dist/webview/strip.*`). It shows the shared
-7-state bar, "n running · n need you · n ready", the Window and Week capacity meters (bw-hjrn.16; they left
-the status bar, which now reads `$(pulse) n need you`) and no buttons — current detail in
+7-state bar, "n running · n need the user · n ready", the Window and Week capacity meters (bw-hjrn.16; they left
+the status bar, which now reads `$(pulse) n need the user`) and no buttons — current detail in
 [dispatch-views.md](dispatch-views.md) ("Sidebar strip"). The model is
 `buildStripView` ([dispatchStripModel.ts](../../src/views/dispatchStripModel.ts)), built from
 `buildDispatchView`, so its bar, slots and meters are the panel's own and cannot disagree. The strip starts

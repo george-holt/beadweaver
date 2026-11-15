@@ -275,7 +275,7 @@ export interface NeedsYouGroupNode {
 }
 
 /** The three group headers' words (bw-hbeg): "Needs You", on the Now tab's middle column too (bw-rjtj). */
-export const ACTIVE_BEADS_GROUP_LABEL = { working: VISIBLE_GROUP_LABEL.working, needsYou: 'Needs You', done: VISIBLE_GROUP_LABEL.done } as const;
+export const ACTIVE_BEADS_GROUP_LABEL = { working: VISIBLE_GROUP_LABEL.working, needsYou: 'Needs the user', done: VISIBLE_GROUP_LABEL.done } as const;
 
 type ActiveBeadsGroup = ActiveBeadsGroupNode | NeedsYouGroupNode | LandedNode;
 

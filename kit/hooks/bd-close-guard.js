@@ -292,8 +292,8 @@ function checkEpicClose(command, cwd, sessionId) {
     if (!epicNeedsHuman({ issueType: bead.issue_type, confirmed: isEpicCloseConfirmed(sessionId, id) })) continue;
 
     deny(
-      `Blocked: ${id} is an epic. An epic closes only on an explicit human yes (CLAUDE.md, "Epics"), ` +
-        'never on an agent\'s own belief that the work looks done. Show the human each child\'s close ' +
+      `Blocked: ${id} is an epic. An epic closes only on an explicit user yes (CLAUDE.md, "Epics"), ` +
+        'never on an agent\'s own belief that the work looks done. Show the user each child\'s close ' +
         "reason and the demo, then ask. If they say yes, they confirm by typing this as a chat " +
         `message on its own: confirm epic ${id}\n\nThen retry the close.`,
       'epic-close-needs-human'

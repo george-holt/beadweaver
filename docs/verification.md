@@ -66,7 +66,7 @@ claim about behaviour, go find the code that does it.
 ## 2. The citation requirement (every bead, always)
 
 Every factual claim in a close reason, a checkpoint note, a decisions entry or
-a report back to the human carries a locator. Specific shapes, because a
+a report back to the user carries a locator. Specific shapes, because a
 generic "cite your sources" gets rationalized:
 
 - **"X says Y"** → `path:line` and the sentence quoted, or bead id and field
@@ -91,11 +91,11 @@ generic "cite your sources" gets rationalized:
   state, but it must be named in the close reason *and* filed as its own bead
   before closing.
 - **"X was not verified"** (a close reason says a check was NOT run, NOT
-  checked, or left for a real window, a real session or a human) → the same
+  checked, or left for a real window, a real session or a user) → the same
   line names where that check now lives: a bead id that carries it (an open
   bead, or a harness scenario in bw-qjzn), or `accepted residual: <why>`.
   A bare "NOT verified" is a check nobody owns. It resurfaces later as an
-  attended run the human has to drive. About 55 of 160 closed beads carried
+  attended run the user has to drive. About 55 of 160 closed beads carried
   one when this was audited ([bw-yvkc](decisions/archive/process.md#a-not-verified-line-names-its-carrier-2026-10-08-bw-yvkc)).
   This stays prose-only on purpose: the close guard reads only branch
   reachability, and teaching a hook to parse free text for "not verified"

@@ -43,7 +43,7 @@ export function buildStripView(model: DispatchModel, now: number = Date.now(), n
   return {
     stateBar,
     slots,
-    text: `${slots.used} running · ${need} need you · ${ready} ready`,
+    text: `${slots.used} running · ${need} need the user · ${ready} ready`,
     current,
     capacityMeters,
     ...(capacityWarning ? { capacityWarning } : {}),

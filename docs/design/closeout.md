@@ -1,10 +1,10 @@
 # Close-out review
 
-*(not built; epic bw-msxj)* Before something closes, the human sees, per acceptance criterion
+*(not built; epic bw-msxj)* Before something closes, the user sees, per acceptance criterion
 (AC), the evidence for it, laid out so it can be judged at a glance. For an epic that is the
 close-out review in the epic's description (`bd show bw-msxj`): a panel over a deterministic
 evidence bundle (bw-msxj.1), case-for and case-against reasoners (bw-msxj.7), and a close only on
-an explicit human yes (bw-msxj.11). This page holds the bead-sized counterpart below; the epic
+an explicit user yes (bw-msxj.11). This page holds the bead-sized counterpart below; the epic
 review's own sections land with its beads.
 
 ## The epic panel (tracer, built: bw-msxj.2)
@@ -46,7 +46,7 @@ media, the epic panel's child demo paths and the `(not built)` spec pages.
   (`src/views/evidencePaths.ts`: `resolveEvidencePath`, `handleEvidencePathMessage`, shared by both
   panels together with `openFile`). Absolute paths, `..` escapes and the root itself are refused.
 - **A missing file says so.** Media that could not be shown still carries its buttons, and a path
-  deleted since the render is re-checked on the click, so the human gets a warning such as
+  deleted since the render is re-checked on the click, so the user gets a warning such as
   `Not revealed: docs/demos/bw-x/gone.png is not a file or folder inside <root>; it may have been
   moved or deleted.` A copy confirms with `Copied <absolute path>`.
 - **Not covered:** the bead panel (`beadPanelHtml.ts`) shows handoff evidence as plain text with
@@ -117,7 +117,7 @@ that backs it with its exit code, and the pictures, diagrams, tables or charts t
 inline next to it. **No automated analysis for beads** — no reasoner, no verdict, no agent call at
 Merge. That part of the epic review stays epic-only. Follow-up: **bw-msxj.14**.
 
-The human's steer (2026-10-25, at rework of this bead): "focus more on getting more evidence into
+The user's steer (2026-10-25, at rework of this bead): "focus more on getting more evidence into
 the display and showing it in a way that is easy to read … a bulleted list … pictures, diagrams,
 tables, charts, etc. when they help make the case. For the beads I care much less about automated
 analysis."
@@ -140,7 +140,7 @@ analysis."
   and passing/failing counts (`CheckResult.runs`, `src/dispatch/verify.ts:532-561`); the Checks
   section prints them as a one-line summary (`decisionHtml.ts:143-162`).
 - Verify's `acceptance` check confirms only that every criterion has a `met` entry
-  (`verify.ts:482-508`); judging the evidence is the human's job at this screen. That is why its
+  (`verify.ts:482-508`); judging the evidence is the user's job at this screen. That is why its
   legibility is the thing to fix.
 
 ### What to build (bw-msxj.14)
@@ -174,7 +174,7 @@ analysis."
 | rendering cards, bullets, check line, verify-runs table | no agent calls; data already on the bead (`ac_evidence`, `verify`) |
 | inline media | one `fs.statSync` per listed path (the existing guard); no new reads of the store |
 | producing `points` / `media` | written by the session that already writes `ac_evidence`; a few more tokens in its handoff, no extra call |
-| automated analysis (case for/against, verdict) | **none for beads — not built, by the human's steer above** |
+| automated analysis (case for/against, verdict) | **none for beads — not built, by the user's steer above** |
 
 ### What it reuses
 
@@ -190,9 +190,9 @@ the two screens read alike; nothing here waits on it.
 ### Not chosen
 
 - **A per-bead reasoner or verdict at Merge.** It would cost at least one agent call on every
-  merge, trivial ones included, and the human said that for beads they care much less about
+  merge, trivial ones included, and the user said that for beads they care much less about
   automated analysis.
 - **Closing the parent epic from this screen.** Merge… only queues the merge
   (`decisionPanel.ts:207-211`); the queue closes the bead later and can still park it as Stuck
-  (`src/dispatch/mergeQueue.ts:377-527,594-606`), and the epic close stays a typed human yes in its
+  (`src/dispatch/mergeQueue.ts:377-527,594-606`), and the epic close stays a typed user yes in its
   own review (bw-msxj.11).

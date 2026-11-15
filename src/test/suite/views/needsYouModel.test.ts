@@ -181,7 +181,7 @@ suite('statusBarState', () => {
   test('text is "$(pulse) n need you" with no Window/Week percentages: the meters live in the sidebar strip and the panel (bw-hjrn.16)', () => {
     const m = modelWithCapacity(READING());
     const s = statusBarState(m, 0, NOW);
-    assert.strictEqual(s.text, `$(pulse) ${activeBeadsNeedsYouCount(m)} need you`);
+    assert.strictEqual(s.text, `$(pulse) ${activeBeadsNeedsYouCount(m)} need the user`);
     assert.doesNotMatch(s.text, /Window|Week|%/);
   });
 
@@ -193,7 +193,7 @@ suite('statusBarState', () => {
   test('with no reading, the text is unchanged and the tooltip says "—" and "no capacity reading yet" instead of "0%"', () => {
     const m = modelWithCapacity(undefined);
     const s = statusBarState(m, 0, NOW);
-    assert.strictEqual(s.text, `$(pulse) ${activeBeadsNeedsYouCount(m)} need you`);
+    assert.strictEqual(s.text, `$(pulse) ${activeBeadsNeedsYouCount(m)} need the user`);
     assert.match(s.tooltip, /^Window — and week — utilization \(no capacity reading yet\)/);
     assert.strictEqual(s.warning, false);
   });
@@ -211,7 +211,7 @@ suite('statusBarState', () => {
     const full = READING({ window: windowReading(96, 2.5 * 60 * 60 * 1000) });
     const s = statusBarState(modelWithCapacity(full), 0, NOW);
     assert.doesNotMatch(s.tooltip, /go unused/);
-    assert.match(s.tooltip, /in your 15% reserve/);
+    assert.match(s.tooltip, /in the user's 15% reserve/);
   });
 
   test('no warning when nothing is ready, even if the window will go unused', () => {
@@ -240,7 +240,7 @@ suite('capacityWarning: the low-fuel row, in words with times (bw-hjrn.9)', () =
   test('will-run-out into the reserve but not to empty before reset: when it reaches the reserve, and when the period resets', () => {
     // 50% used at the window's halfway point: the 15% reserve (from 85%) is reached 1h45m from now; 100% only at reset.
     const w = capacityWarning(outlookOf({ window: windowReading(50, WIN_MS / 2) }));
-    assert.strictEqual(w?.text, `Window reaches your 15% reserve ~${hhmm(NOW + 1.75 * HOUR)} at this pace; resets ${hhmm(NOW + WIN_MS / 2)}`);
+    assert.strictEqual(w?.text, `Window reaches the user's 15% reserve ~${hhmm(NOW + 1.75 * HOUR)} at this pace; resets ${hhmm(NOW + WIN_MS / 2)}`);
   });
 
   test('will-run-out to empty: "runs out ~Wed 14:00 at this pace; resets Thu 09:00", the week with its weekday', () => {
@@ -249,19 +249,19 @@ suite('capacityWarning: the low-fuel row, in words with times (bw-hjrn.9)', () =
     assert.strictEqual(w?.text, `Week runs out ~${dayHhmm(NOW + 21 * HOUR)} at this pace; resets ${dayHhmm(NOW + WEEK_MS / 2)}`);
   });
 
-  test('in-reserve: "Window: in your 15% reserve, resets 17:10"', () => {
+  test('in-reserve: "Window: in the user\'s 15% reserve, resets 17:10"', () => {
     const w = capacityWarning(outlookOf({ window: windowReading(90, WIN_MS / 2) }));
-    assert.strictEqual(w?.text, `Window: in your 15% reserve, resets ${hhmm(NOW + WIN_MS / 2)}`);
+    assert.strictEqual(w?.text, `Window: in the user's 15% reserve, resets ${hhmm(NOW + WIN_MS / 2)}`);
   });
 
   test('both periods at once: one row, window first, joined by " · "', () => {
     const w = capacityWarning(outlookOf({ window: windowReading(90, WIN_MS / 2), week: windowReading(92, WEEK_MS / 2) }));
-    assert.strictEqual(w?.text, `Window: in your 15% reserve, resets ${hhmm(NOW + WIN_MS / 2)} · Week: in your 10% reserve, resets ${dayHhmm(NOW + WEEK_MS / 2)}`);
+    assert.strictEqual(w?.text, `Window: in the user's 15% reserve, resets ${hhmm(NOW + WIN_MS / 2)} · Week: in the user's 10% reserve, resets ${dayHhmm(NOW + WEEK_MS / 2)}`);
   });
 
   test('the reserve named is the setting in force, not the default', () => {
     const w = capacityWarning(outlookOf({ window: windowReading(82, WIN_MS / 2) }, { windowPercent: 20, weekPercent: 10 }));
-    assert.match(w?.text ?? '', /^Window: in your 20% reserve, /);
+    assert.match(w?.text ?? '', /^Window: in the user's 20% reserve, /);
   });
 
   test('no row when neither period is running low: ok, going unused, too early to project, or no reading', () => {
@@ -285,7 +285,7 @@ suite('statusBarState: the low-fuel light (bw-hjrn.9)', () => {
     const m = modelWithCapacity(READING({ week: windowReading(80, WEEK_MS / 2) }));
     const s = statusBarState(m, 0, NOW);
     assert.strictEqual(s.warning, true);
-    assert.strictEqual(s.text, `$(pulse) ${activeBeadsNeedsYouCount(m)} need you · $(warning) running low`);
+    assert.strictEqual(s.text, `$(pulse) ${activeBeadsNeedsYouCount(m)} need the user · $(warning) running low`);
     assert.ok(s.tooltip.includes(capacityWarning(outlookOf({ week: windowReading(80, WEEK_MS / 2) }))!.text), s.tooltip);
   });
 
@@ -306,7 +306,7 @@ suite('statusBarState: the low-fuel light (bw-hjrn.9)', () => {
     // 46% at the halfway point projects to 92%: short of full by more than the going-unused threshold, but past the 15% reserve.
     const s = statusBarState(modelWithCapacity(READING({ window: windowReading(46, WIN_MS / 2) })), 0, NOW);
     assert.doesNotMatch(s.tooltip, /go unused/);
-    assert.match(s.tooltip, /Window reaches your 15% reserve/);
+    assert.match(s.tooltip, /Window reaches the user's 15% reserve/);
   });
 
   test('reads the reserve setting carried on the model', () => {
@@ -319,7 +319,7 @@ suite('statusBarState: the low-fuel light (bw-hjrn.9)', () => {
   test('no reading: no low-fuel light and the text is unchanged', () => {
     const m = modelWithCapacity(undefined);
     const s = statusBarState(m, 0, NOW);
-    assert.strictEqual(s.text, `$(pulse) ${activeBeadsNeedsYouCount(m)} need you`);
+    assert.strictEqual(s.text, `$(pulse) ${activeBeadsNeedsYouCount(m)} need the user`);
     assert.strictEqual(s.warning, false);
   });
 });
@@ -411,10 +411,10 @@ suite('A session waiting on the human (bw-eptd.2 AC4)', () => {
     assert.deepStrictEqual(after.needsYou, [{ id: 'bw-w', kind: 'session-waiting' }], 'one Needs You entry');
     const groups = needsYouNodes(after).filter((n) => n.kind === 'group');
     assert.deepStrictEqual(groups.map((g) => `${g.needsYouKind}:${g.children.map((c) => c.id)}`), ['session-waiting:bw-w']);
-    assert.strictEqual(groups[0].label, 'Waiting on you (1)');
+    assert.strictEqual(groups[0].label, 'Waiting on the user (1)');
     const raised = newNeedsYou(before.needsYou, after.needsYou, parseNotifyOn(undefined));
     assert.deepStrictEqual(raised, [{ id: 'bw-w', kind: 'session-waiting' }], 'exactly one notification, on by default');
-    assert.strictEqual(notificationText(raised[0], 'title'), 'bw-w is waiting on you');
+    assert.strictEqual(notificationText(raised[0], 'title'), 'bw-w is waiting on the user');
     assert.deepStrictEqual(notificationActions(raised[0]), [SHOW_SESSION_ACTION]);
     assert.strictEqual(SHOW_SESSION_ACTION, 'Show Session');
     assert.deepStrictEqual(newNeedsYou(after.needsYou, at(true).needsYou, parseNotifyOn(undefined)), [], 'still waiting on the next refresh: not raised again');
@@ -520,7 +520,7 @@ suite('Asking group (bw-qjxw.2)', () => {
     const base = activeBeadsNeedsYouCount(m);
     assert.strictEqual(activeBeadsNeedsYouCount(m, [bash, bash]), base + 2);
     assert.strictEqual(statusBarState(m, 0).text, statusBarState(m).text);
-    assert.match(statusBarState(m, 2).text, new RegExp(`^\\$\\(pulse\\) ${base + 2} need you \\(2 asking\\)$`));
+    assert.match(statusBarState(m, 2).text, new RegExp(`^\\$\\(pulse\\) ${base + 2} need the user \\(2 asking\\)$`));
   });
 });
 
@@ -1011,12 +1011,12 @@ suite('A session that stopped without a handoff (bw-dxyw)', () => {
     assert.strictEqual(activeBeadsNeedsYouCount(m), 1);
     const rows = activeBeadsNeedsYouRows(m);
     assert.strictEqual(rows.length, 1);
-    assert.ok(rows[0].description?.toString().includes('Session stopped, waiting for you'), String(rows[0].description));
+    assert.ok(rows[0].description?.toString().includes('Session stopped, waiting for the user'), String(rows[0].description));
     assert.strictEqual(rows[0].contextValue.startsWith('needsyou.session-waiting'), true, 'the verbs of a waiting session: Show Session inline');
     const raised = newNeedsYou([], m.needsYou, parseNotifyOn(undefined));
     assert.deepStrictEqual(raised, [{ id: 'bw-s', kind: 'session-stopped' }]);
     assert.deepStrictEqual(notificationActions(raised[0]), [SHOW_SESSION_ACTION]);
-    assert.strictEqual(notificationText(raised[0], 't'), "bw-s's session stopped and is waiting for you");
+    assert.strictEqual(notificationText(raised[0], 't'), "bw-s's session stopped and is waiting for the user");
   });
 
   test('AC2: a busy but quiet (stalled) session stays in Working, flagged stalled', () => {

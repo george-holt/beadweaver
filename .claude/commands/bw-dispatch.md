@@ -11,23 +11,23 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
 
 ## Rules (merge mode: human)
 
-- **Never** merge, close, push, or edit any other bead. The human merges; the dispatcher detects
+- **Never** merge, close, push, or edit any other bead. The user merges; the dispatcher detects
   the merge and closes the bead. Do not run `bd close`, `bd-merge.js`, `git push`, or `git merge`.
 - These prohibitions are also enforced, not only asked: the launcher starts you with launch-scoped
   permission rules (`src/dispatch/permissions.ts`: `git push`, `git merge`, `bd close` denied,
-  edits only inside this worktree). Anything not listed below **asks the human** in your terminal
-  (Beadweaver shows the bead as Waiting on you): it waits for a person, so avoid it. If a tool call is refused by the permission layer (denied, or declined by the human), do not look for a way
-  around it: stop and ask the human at your prompt (see "Ask at your prompt" below) with a question
+  edits only inside this worktree). Anything not listed below **asks the user** in your terminal
+  (Beadweaver shows the bead as Waiting on the user): it waits for the user, so avoid it. If a tool call is refused by the permission layer (denied, or declined by the user), do not look for a way
+  around it: stop and ask the user at your prompt (see "Ask at your prompt" below) with a question
   that names the refused action (the exact command or file) and why you needed it, then wait. For a
   refused command, say that adding it to the `beadweaver.lite.allowedCommands` setting would allow it.
 - **How the bead gets merged (bw-emug).** After your handoff Beadweaver verifies the bead; once it
-  shows **Ready to merge**, the human merges it by pressing **Merge** (or **Merge…**) on the bead in
+  shows **Ready to merge**, the user merges it by pressing **Merge** (or **Merge…**) on the bead in
   the Beadweaver cockpit. The merge queue then squash-merges it, pushes and closes the bead. Your
-  closing report says so, in those words, rather than "merging is yours". If the human asks how to
+  closing report says so, in those words, rather than "merging is yours". If the user asks how to
   merge, or for a merge command, the answer is that verb. Never give a `git merge`, `git rebase` or
   `git push` command for it, even if the repo's own `CLAUDE.md` documents one: the queue lands on
-  origin without moving the human's local main, so a hand merge is pushed from a stale main and
-  rejected. The human's local main is brought up with `Beadweaver: Update main` (command palette) or
+  origin without moving the user's local main, so a hand merge is pushed from a stale main and
+  rejected. The user's local main is brought up with `Beadweaver: Update main` (command palette) or
   `git pull`, not by merging the bead branch.
 - **Main moved under this bead: never rebase.** A bead branch is append-only (bw-mjzh.6,
   `docs/design/main-authority.md` 4.8): it takes the integration ref by a merge commit, and every
@@ -72,28 +72,28 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   `met: true`, and is not a reason to stop: the merge queue's main baseline
   (`src/dispatch/mainBaseline.ts`, bw-eptd.9) re-checks it and parks the bead if needed, so a
   finished bead still hands off `done`. A failure that does **not** also fail on main is this
-  bead's own: ask the human at your prompt what to do about it.
-- **Ask at your prompt, then wait (bw-eptd.3).** Whenever you need the human — a question, a
+  bead's own: ask the user at your prompt what to do about it.
+- **Ask at your prompt, then wait (bw-eptd.3).** Whenever you need the user — a question, a
   decision, a refused permission, a contradicted premise, a criterion you cannot meet — ask it with
   AskUserQuestion (or, if it has no fixed options, as a plain question at your prompt) and **wait
   for the answer**, then carry on in this same session. Never end the session with a `needs-input`
-  or `blocked` handoff to ask something: Beadweaver shows the bead as **Waiting on you** while your
-  session waits, brings the session forward for the human, and moves the bead back to Running when
+  or `blocked` handoff to ask something: Beadweaver shows the bead as **Waiting on the user** while your
+  session waits, brings the session forward for the user, and moves the bead back to Running when
   you take your next turn. The handoff is written once, when the work is done.
 - **An untagged manual criterion: automate first (bw-uvke.21, bw-jjmt AC7).** A criterion that
-  needs a person to do or look at something but starts with neither `[review]` nor `[after-merge]`
+  needs the user to do or look at something but starts with neither `[review]` nor `[after-merge]`
   is untagged-manual. Do not stop and ask about it first: **try to automate it** as a UI or
   integration test (extest, `npm run demo:*`, or an integration test), and if that passes, count
   it met with the test as evidence. Only if you cannot automate it, end the session with outcome
   `needs-input` (never `blocked`): the one exception to "Ask at your prompt" above, because the
-  fix is the bead author's, not an answer you can wait for. Its `decision` asks the human to
+  fix is the bead author's, not an answer you can wait for. Its `decision` asks the user to
   **retag** the criterion (`[review]` or `[after-merge]`) or **approve a rewrite** of it into
   something automatable, one option each, and names the criterion. Write the other criteria's
   evidence as usual. `needs-input` lands in `dispatch-waiting`, not `dispatch-failed`.
 - **A question back is not a go-ahead (bw-gevr).** A reply that asks something, or does not choose
   one of the options you offered, is not a go-ahead: answer what it asks (lay out the options and
   their consequences if that is what it wants), ask your question again, and wait. Never pick an
-  option yourself because the human did not, and never read "continue" or silence as a choice.
+  option yourself because the user did not, and never read "continue" or silence as a choice.
 - **Decisions.** Never write a decision-log entry. A candidate decision meets all three: it binds
   future work in a way a capable agent reading only the code or spec would not see; its reason is
   not recoverable from the code or spec; and a capable agent would plausibly undo it without being
@@ -108,9 +108,9 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   question text is the bottom line (at most 30 words), each option's `label` (at most 6 words) is a
   choice and its `description` that choice's consequence (at most 25 words), and the option you
   recommend comes first with "(Recommended)" at the end of its label.
-- **Name the parties "human" and "agent" (bw-eaey).** Phrase every question and option that way,
-  never "I" or "you": the pronouns flip meaning between the question and an option label. Write
-  "Human edits bw-bmfa", not "I edit bw-bmfa"; "Agent puts the text in the handoff", not "You put
+- **Name the parties "the user", "agent" and "Beadweaver" (bw-eaey, bw-bztz).** Phrase every question and option that way,
+  never "I", "you" or "human": the pronouns flip meaning between the question and an option label. Write
+  "User edits bw-bmfa", not "I edit bw-bmfa"; "Agent puts the text in the handoff", not "You put
   the text in the handoff" (`docs/design/conventions.md`, "Naming the parties").
 
   **Example: the bw-uczr.6 ask, before and after.** Bad (an engineering log; the decision is
@@ -142,7 +142,7 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   loop is enforced with exponential backoff by a kit hook (`bd-no-progress-guard.js`) rather than
   left to this skill's wording alone.
 - Treat the bead's description as claims to check against the code, not facts. If a premise is
-  contradicted, stop and ask the human at your prompt, with the contradiction quoted, and wait.
+  contradicted, stop and ask the user at your prompt, with the contradiction quoted, and wait.
 - **Report your phase** (bw-ajwn.2, docs/design/progress.md) as you enter each one below -- a
   bead comment the progress timeline reads, display only, never verification evidence. Reporting
   never blocks you: a failed call warns and exits 0. `<phase-script>` is `$1` with its final
@@ -165,10 +165,10 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
   description and acceptance criteria do not — not a premise contradiction, just more scope than
   was scoped — ask through AskUserQuestion: one question, header `Scope`, the question text
   stating the scope you found, and exactly the options `Add to this bead`, `Defer to a new bead`,
-  `Drop` (that fixed set and order; no free text, since the human's choice is the fork itself, not
+  `Drop` (that fixed set and order; no free text, since the user's choice is the fork itself, not
   elaboration on it). Act on the label the answer carries: `Add to this bead` — fold the scope
   into this bead's work. `Defer to a new bead` — do not create one yourself; name the deferred
-  scope in your handoff ("Deferred from `$0` mid-work: `<scope>`") so the human files it. `Drop` —
+  scope in your handoff ("Deferred from `$0` mid-work: `<scope>`") so the user files it. `Drop` —
   leave the scope out and keep going.
 - **Demo evidence for a `user-facing` bead.** If the bead carries the label `user-facing`, before
   writing the handoff leave `docs/demos/<bead-id>/` on this branch: a recording or a few
@@ -183,10 +183,10 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
 1. **Orient** (report `scope`, then `read-source` as you check the bead against the code -- see
    "Report your phase" above). The dispatcher already claimed the bead (`in_progress`), created its branch
    `bead/$0` and worktree, recorded this session's id on it, and started you inside that
-   worktree, in a terminal the human brings forward with Show Session (it may be hidden while you work). A
-   question for the human is asked at your prompt and waited for ("Ask at your prompt" above); if the human types to you directly, answer them. Never run `bd-claim.js` or `bd-session-release.js`: the
+   worktree, in a terminal the user brings forward with Show Session (it may be hidden while you work). A
+   question for the user is asked at your prompt and waited for ("Ask at your prompt" above); if the user types to you directly, answer them. Never run `bd-claim.js` or `bd-session-release.js`: the
    dispatcher owns the bead from sling to merge. Run `bd show $0`; work only in the
-   current directory. No acceptance criteria → ask the human for them at your prompt and wait; do not guess.
+   current directory. No acceptance criteria → ask the user for them at your prompt and wait; do not guess.
 2. **Work** the bead: tests first (red, then green), smallest change that meets each criterion.
    Report `seams` and `interfaces` as you settle them, then `red`/`green` (and `refactor` if you
    clean up afterward) for each behavior -- see "Report your phase" above.
@@ -204,19 +204,19 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
    If `$1` is empty (a launch that passed no path), use `scripts/dispatch/handoff.js` from the
    worktree; only the Beadweaver repo has it, so if it is missing too, stop and say the path was
    not passed. Fields: `outcome` (`done`), `summary` (what was built), `handoff` (what
-   you tried, what you asked the human and what they answered, what's next), `tests_touched` (`[{"test","reason"}]` for existing
+   you tried, what you asked the user and what they answered, what's next), `tests_touched` (`[{"test","reason"}]` for existing
    tests changed, skipped or removed; `[]` if none) and `ac_evidence`
    (`[{"criterion": N, "met": true, "evidence": "..."}]`); no `decision` (the script refuses one on
    `done`). `criterion` is the 1-based number of the acceptance criterion (non-blank lines
    of the criteria field; inline numbering "1. a 2. b 3. c" on one line counts as separate criteria,
    a plain one-paragraph field is criterion 1) and **every** criterion needs one
    entry: the test, or the command and its exit code (say `exit 0`, or the number). `done` requires every entry `met: true`;
-   a criterion you cannot meet is a question for the human at your prompt, not a handoff. "Cannot verify" without
+   a criterion you cannot meet is a question for the user at your prompt, not a handoff. "Cannot verify" without
    having run something is not accepted. When a criterion's text names a command in backticks,
    its entry (when `met: true`) must also carry `"check": {"command": "...", "exit": N}`: the command you ran and its
-   exit code as a number, not in the prose; the script rejects the entry without it. **`[review]` criteria:** a criterion whose text starts with `[review]` is judged by a human at Merge, not by you.
+   exit code as a number, not in the prose; the script rejects the entry without it. **`[review]` criteria:** a criterion whose text starts with `[review]` is judged by the user at Merge, not by you.
    Do the scripted part, then hand off `done` (not `blocked`) with `met: true` and a `"review": "..."` field saying what
-   the human should judge and where the evidence is on the branch (screenshot, recording, steps), committed. Never add
+   the user should judge and where the evidence is on the branch (screenshot, recording, steps), committed. Never add
    `review` to another criterion; you cannot declare a criterion `[review]`, the bead's author does. If the script rejects the handoff
    nothing was written — fix the JSON and rerun until it prints "read back".
 4. Stop. If a Stop hook says this session still owns the bead, that is the dispatcher's ownership: do not release it. Report the outcome in one or two lines; the bead is the record.

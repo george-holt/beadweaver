@@ -248,7 +248,7 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     const segs = await view.findWebElements(By.css('.ledger .state-bar .seg'));
     // aria-label, not getText: the word moves to mouseover (hidden text) whenever the bar has no room for it.
     const segLabels = await Promise.all(segs.map((c) => c.getAttribute('aria-label')));
-    const labels = ['Needs you', 'System working', 'Queued', 'Yours', 'Ready', 'Blocked', 'Needs planning'];
+    const labels = ['Needs the user', 'System working', 'Queued', 'The user’s', 'Ready', 'Blocked', 'Needs planning'];
     for (const al of segLabels.map((l) => l ?? "")) {
       assert.ok(labels.some((label) => al.endsWith(label)), `segment should name one of ${labels.join(', ')}, got "${al}"`);
     }

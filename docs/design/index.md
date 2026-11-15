@@ -31,7 +31,7 @@ proves what the design intends, never what the system does.
 | [stealth.md](stealth.md) | Shared or Stealth: the user's recorded choice of how Beadweaver lives in a repo, the setup flow, what `bd init --stealth` really writes, and the leak inventory with its owning bead |
 | [lite-v0.md](lite-v0.md) | the first release: lite backend on Windows, its features mapped to beads |
 | [architecture.md](architecture.md) | backends, the backend interface, the `bd` adapter, the built views, the pack |
-| [bd-ui.md](bd-ui.md) | the generic human-friendly `bd` UI (lower priority since v2) |
+| [bd-ui.md](bd-ui.md) | the generic user-friendly `bd` UI (lower priority since v2) |
 | [dispatch-views.md](dispatch-views.md) | *(proposal, not built)* the dispatch cockpit's views from the design handoff, reconciled with this spec, plus the first layer of its technical design. Current input: design handoff **revision 4**, kept verbatim in [source/dispatch-views-rev4/](source/dispatch-views-rev4/README.md); revision 2 stays in [source/dispatch-views-handoff/](source/dispatch-views-handoff/README.md) |
 | [dependency-graph.md](dependency-graph.md) | *(options, decided 2026-10-17; building as epic bw-uczr)* seven ways to show what blocks what and what unlocks what — fix the columns, a dependency canvas with semantic zoom, an unblock list, a focus view, a matrix, a projected timeline, outline trees — scored against the three questions, with a recommendation (bw-pwtv) |
 | [layout-invariants.md](layout-invariants.md) | *(built, bw-veex)* the standing layout rules (epic boxes one per row, dependencies left to right, ...), each with the test that holds it; a test fails if one is deleted |

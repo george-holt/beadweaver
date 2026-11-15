@@ -92,10 +92,10 @@ function CardItem({ c, onSelect, onPeek, onShowInGraph, hop, now }: { c: LaneCar
 /** Needs You (bw-rjtj): one flat list, the same rows as the sidebar's Active Beads pane, each with its own state's icon. */
 function NeedsYouColumn({ rows, ...actions }: { rows: readonly (NeedsYouChild | AskNode)[] } & RowActions) {
   return (
-    <section class="now-col now-needsyou" aria-label="Needs You">
-      <h3>Needs You</h3>
+    <section class="now-col now-needsyou" aria-label="Needs the user">
+      <h3>Needs the user</h3>
       {rows.length === 0 ? (
-        <p class="now-empty">Nothing needs you right now.</p>
+        <p class="now-empty">Nothing needs the user right now.</p>
       ) : (
         <ul>
           {rows.map((c) => (

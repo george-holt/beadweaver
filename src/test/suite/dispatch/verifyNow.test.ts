@@ -45,7 +45,7 @@ suite('verifyNowDecision: what Verify now does, per bead (bw-eptd.11)', () => {
 
   test('a re-check is then explained from the bead read back: passed, or still waiting with verify.reason', () => {
     assert.strictEqual(recheckOutcome(bead(['dispatch-needs-merge'], { verify: JSON.stringify({ passed: true, at: VERIFIED_AT }) })), `bw-x re-checked at ${VERIFIED_AT}: passed, ready to merge`);
-    assert.strictEqual(recheckOutcome(APQE), `bw-x re-checked at ${VERIFIED_AT}: still waiting on you, rejected: ${REJECTED}`);
+    assert.strictEqual(recheckOutcome(APQE), `bw-x re-checked at ${VERIFIED_AT}: still waiting on the user, rejected: ${REJECTED}`);
   });
 
   test('AC2: owed a verify (a handoff since the last verify) or ended without a handoff: verify', () => {
@@ -93,7 +93,7 @@ suite('verifyNowDecision: what Verify now does, per bead (bw-eptd.11)', () => {
       ['verifying', bead(['dispatch-verifying']), facts('verifying'), /verify is already running/],
       ['merging', bead(['dispatch-merging']), facts('merging'), /merge queue/],
       ['queued', bead(['dispatch-queued']), facts('queued'), /waiting for a session slot/],
-      ['outside (claimed by hand)', bead([], {}, { metadata: {} }), facts('outside'), /held by a human/],
+      ['outside (claimed by hand)', bead([], {}, { metadata: {} }), facts('outside'), /held by a user/],
       ['no recorded session', bead(['dispatch-running'], { dispatch_session: undefined }), facts('session-lost'), /no dispatched session to resume/],
     ];
     for (const [name, issue, f, want] of cases) {

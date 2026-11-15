@@ -13,18 +13,18 @@ suite('.claude/commands/bw-dispatch.md (bw-rdcs.2 AC2)', () => {
     assert.match(text, /Never run `bd-claim\.js` or `bd-session-release\.js`/);
   });
 
-  test('questions and options name the parties human and agent, never I/you (bw-eaey AC6)', () => {
+  test('questions and options name the parties the user, agent and Beadweaver, never I/you/human (bw-eaey AC6, bw-bztz)', () => {
     for (const f of [file, path.resolve(__dirname, '../../../../kit/commands/bead.md')]) {
       const text = fs.readFileSync(f, 'utf8');
-      assert.match(text, /Name the parties "human" and "agent"/);
-      assert.match(text, /Human edits bw-bmfa/);
+      assert.match(text, /Name the parties "the user", "agent" and "Beadweaver"/);
+      assert.match(text, /User edits bw-bmfa/);
     }
   });
 
   test('a permission refusal is asked about at the prompt, naming the refused action (bw-napf AC5, bw-eptd.3)', () => {
     const text = fs.readFileSync(file, 'utf8');
     assert.match(text, /refused by the permission layer/i);
-    assert.match(text, /refused by the permission layer[\s\S]{0,200}ask the human at your prompt/i);
+    assert.match(text, /refused by the permission layer[\s\S]{0,200}ask the user at your prompt/i);
     assert.match(text, /name(s|d)? the (refused )?(action|command)/i);
     // The prompt rule is now backed by launch flags: it must say so, not claim to be the only enforcement.
     assert.match(text, /permissions.ts|launch-scoped/i);
@@ -35,17 +35,17 @@ suite('.claude/commands/bw-dispatch.md (bw-rdcs.2 AC2)', () => {
     assert.match(text, /beadweaver\.lite\.allowedCommands/);
   });
 
-  test('the session is told it runs in a terminal the human brings forward with Show Session, never that it is headless or in the background (bw-favj, bw-eptd.7)', () => {
+  test('the session is told it runs in a terminal the user brings forward with Show Session, never that it is headless or in the background (bw-favj, bw-eptd.7)', () => {
     const text = fs.readFileSync(file, 'utf8');
-    // A session told it was headless told the human no terminal existed (bw-rcxh.5); since bw-eptd.7 there is no background mode at all.
+    // A session told it was headless told the user no terminal existed (bw-rcxh.5); since bw-eptd.7 there is no background mode at all.
     assert.doesNotMatch(text, /headless/i);
     assert.doesNotMatch(text, /started you[^.]*claude -p/i);
     assert.doesNotMatch(text, /in the background \(`beadweaver\.lite\.sessionMode`\)|sessionMode/);
-    assert.match(text, /in a terminal the human brings forward with Show Session/);
-    assert.match(text, /question\s+for the human is asked at your prompt/i);
+    assert.match(text, /in a terminal the user brings forward with Show Session/);
+    assert.match(text, /question\s+for the user is asked at your prompt/i);
   });
 
-  test('a session asks the human at its prompt and waits; it never ends with a needs-input or blocked handoff (bw-eptd.3 AC5)', () => {
+  test('a session asks the user at its prompt and waits; it never ends with a needs-input or blocked handoff (bw-eptd.3 AC5)', () => {
     const text = fs.readFileSync(file, 'utf8');
     assert.match(text, /\*\*Ask at your prompt, then wait \(bw-eptd\.3\)\.\*\*/);
     assert.match(text, /AskUserQuestion[^.]*plain question[^.]*\*\*wait\s+for the answer\*\*/);
@@ -82,7 +82,7 @@ suite('.claude/commands/bw-dispatch.md (bw-rdcs.2 AC2)', () => {
 
   test('a reply that asks something or does not choose is not a go-ahead (bw-gevr, bw-utte AC2)', () => {
     const text = fs.readFileSync(file, 'utf8');
-    // bw-gevr: the human answered "what are our options?", and the session picked an option itself and kept working.
+    // bw-gevr: the user answered "what are our options?", and the session picked an option itself and kept working.
     assert.match(text, /\*\*A question back is not a go-ahead \(bw-gevr\)\.\*\*/);
     assert.match(text, /asks something, or does not choose[^.]*is not a go-ahead/);
     assert.match(text, /never\s+pick\s+an\s+option\s+yourself/i);
@@ -101,7 +101,7 @@ suite('.claude/commands/bw-dispatch.md (bw-rdcs.2 AC2)', () => {
     assert.match(rule, /asks\s+how\s+to\s+merge,\s+or\s+for\s+a\s+merge\s+command/);
     assert.match(rule, /Never\s+give\s+a\s+`git merge`,\s+`git rebase`\s+or\s+`git push`\s+command/);
     assert.match(rule, /even\s+if\s+the\s+repo's\s+own\s+`CLAUDE\.md`\s+documents\s+one/);
-    // AC3: the human's main comes up by Update main or a pull, not by merging the bead branch.
+    // AC3: the user's main comes up by Update main or a pull, not by merging the bead branch.
     assert.match(rule, /`Beadweaver: Update main`/);
     assert.match(rule, /`git pull`/);
     assert.match(rule, /not\s+by\s+merging\s+the\s+bead\s+branch/);

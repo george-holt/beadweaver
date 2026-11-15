@@ -29,7 +29,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 async function statusText(): Promise<string> {
   for (const item of await new StatusBar().getItems()) {
     const text = (await item.getText().catch(() => '')).trim();
-    if (/need you|behind what landed/.test(text)) {
+    if (/need the user|behind what landed/.test(text)) {
       return text;
     }
   }

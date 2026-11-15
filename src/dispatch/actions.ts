@@ -218,11 +218,11 @@ export interface ActionsDeps {
 
 /** What the decision's option or Discuss sends (bw-beyk): never "Continue in this worktree", which would let it act at once. */
 export function decisionPickPrompt(option: string): string {
-  return `The human's choice: ${option}. The agent says in one line what it will do, then waits for the human's reply before acting.`;
+  return `The user's choice: ${option}. The agent says in one line what it will do, then waits for the user's reply before acting.`;
 }
 
 export const DECISION_DISCUSS_PROMPT =
-  'The agent restates the decision it needs from the human in at most 5 lines: what it is asking, each option and what it leads to, and its recommendation. Then it waits for the human\'s reply before acting.';
+  'The agent restates the decision it needs from the user in at most 5 lines: what it is asking, each option and what it leads to, and its recommendation. Then it waits for the user\'s reply before acting.';
 
 /** An option click or Discuss on the decision screen (bw-beyk): `sent` once the line reached the session. */
 export type DecisionSendResult = { sent: true } | { sent: false; message: string };
@@ -338,7 +338,7 @@ export class DispatchActions {
   /** The one-time permission disclosure (bw-cgns): a decline result when the human said no, undefined when it is agreed already or now. */
   private async policyGate(onProgress?: (phase: string) => void): Promise<PolicyDeclinedResult | undefined> {
     if (this.deps.policyAcknowledged && !this.deps.policyAcknowledged()) {
-      onProgress?.('Waiting for your confirmation');
+      onProgress?.('Waiting for the user’s confirmation');
       const agreed = (await this.deps.ui.confirmDispatchPolicy?.(policyDisclosure())) ?? true;
       if (!agreed) {
         return { launched: false, reason: 'declined', message: 'Dispatch was not started: the permission policy was not confirmed.' };
@@ -916,12 +916,12 @@ export class DispatchActions {
     const before = await backend.show(id);
     const labels = (before.labels ?? []).filter(isDispatchLabel);
     if (labels.length === 0) {
-      return { setAside: false, reason: 'not-held', message: `${id} is not waiting on you or held, so there is nothing to set aside` };
+      return { setAside: false, reason: 'not-held', message: `${id} is not waiting on the user or held, so there is nothing to set aside` };
     }
     // A retrying bead whose session is gone and wrote no handoff is offered to the human, so it is theirs to set aside (bw-rzuv.3).
     const ended = this.deps.model()?.items.find((i) => i.id === id)?.endedNoHandoff === true;
     if (labels.some((l) => SYSTEM_OWNED.includes(l) && !(ended && l === LABEL_RETRYING))) {
-      return { setAside: false, reason: 'system-owned', message: `${id} is still with the system; set it aside once it waits on you` };
+      return { setAside: false, reason: 'system-owned', message: `${id} is still with the system; set it aside once it waits on the user` };
     }
     if (labels.includes(LABEL_RUNNING) && this.deps.model()?.items.find((i) => i.id === id)?.state === 'in-session') {
       return { setAside: false, reason: 'session-live', message: `${id} has a live session; stop it (Stop) or wait for it to end first` };
@@ -945,7 +945,7 @@ export class DispatchActions {
         ? ''
         : ` The ${where} are kept${never ? ', unmerged: nothing was deleted, so delete them by hand if the work is not wanted' : ' for when the bead is started again'}.`;
     const until = choice.kind === 'later' && choice.until ? ` until ${choice.until}` : '';
-    const note = (never ? `Set aside by the human: never wanted (won't do). Reason: ${why}.` : `Set aside by the human: later${until}.`) + kept;
+    const note = (never ? `Set aside by the user: never wanted (won't do). Reason: ${why}.` : `Set aside by the user: later${until}.`) + kept;
 
     if (choice.kind === 'never') {
       await backend.close(id, `Won't do: ${why}`);
@@ -1111,7 +1111,7 @@ export class DispatchActions {
       return { confirmed: false, reason: 'cancelled', message: 'Confirm already merged cancelled' };
     }
     await backend.setMetadata(id, META_MERGED_COMMIT, chosen);
-    await backend.close(id, `Merged to main in ${chosen}; confirmed already merged by the human.`);
+    await backend.close(id, `Merged to main in ${chosen}; confirmed already merged by the user.`);
     for (const label of [waitingLabelOf(before), LABEL_MERGING].filter((l): l is string => l !== undefined)) {
       if (labels.includes(label)) {
         await backend.removeLabel(id, label);

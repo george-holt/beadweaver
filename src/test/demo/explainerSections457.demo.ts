@@ -478,7 +478,7 @@ suite('Explainer film, Boundaries to the close: Sling twice, Awareness, the ask,
     evidence.cleanupWaitMs = Date.now() - cleanupStart;
     await until("the epic's bar with one Working and one Blocked", async () => {
       const b = await bar();
-      return count(b, 'needs you') === 0 && count(b, 'system working') === 1 && count(b, 'blocked') === 1 && count(b, 'ready') === 0;
+      return count(b, 'needs the user') === 0 && count(b, 'system working') === 1 && count(b, 'blocked') === 1 && count(b, 'ready') === 0;
     }, 60_000);
     evidence.barClose = await bar();
     const closePane = await activeBeadsRow(`${MERGE} under Done at the close`, new RegExp(`^${esc(MERGE)}\\b`), DONE, 60_000);

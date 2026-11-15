@@ -77,7 +77,7 @@ with `tsc -p tsconfig.json`, so no separate `npm run compile` is needed.
   file in play, `conventions.ts` rose to 56.8%, `graph.ts` to 76.3% and `capacity.ts` to 79.5%,
   with no test changed. And `mergeGit.ts` scores 0% only because its tests are in the integration
   tier (real git), which mutation does not run.
-- **Scheduled job.** It is cheap enough to run unattended and noisy enough that a human (or an
+- **Scheduled job.** It is cheap enough to run unattended and noisy enough that a user (or an
   agent) should read the survivors list, not a gate. Suggested shape: weekly, or nightly while
   bw-jztx is active, over `src/dispatch` (`npm run test:mutation:dispatch`, measured at 28 min),
   using Stryker's `--incremental` mode so only changed code is re-mutated. It writes the survivor
@@ -561,8 +561,8 @@ BW_KIT_SPECS=kit/test/test-close-guard-invariants.js npx stryker run stryker.kit
 BW_KIT_SPECS=kit/test/test-close-guard-invariants.js,kit/test/test-close-guard.js npx stryker run stryker.kit.conf.json --mutate kit/hooks/bd-close-guard.js
 ```
 
-**Scope, as decided with the human:** `bd-claim-guard.js` (1,482 lines) is not run here. Its invariants test alone takes
-261 s and its other tests spawn the guard too, so a full run is days; the human asked for it to be split into parts that
+**Scope, as decided with the user:** `bd-claim-guard.js` (1,482 lines) is not run here. Its invariants test alone takes
+261 s and its other tests spawn the guard too, so a full run is days; the user asked for it to be split into parts that
 each finish in 8 h or less, filed as new beads (listed below, not created). `bd-close-guard.js` was **stopped at 101 of 220
 mutants** after 4 h 03 m when the system ran low on memory; the rest goes in a follow-up bead.
 

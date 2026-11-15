@@ -42,7 +42,7 @@ export const MODE_OPTIONS: readonly ModeOption[] = [
     forYou: [
       '.beads/ and the Beadweaver tools are committed to the repository.',
       'Bead ids appear in commit subjects, which is how a merged bead is found again.',
-      'Merge squashes onto main and pushes main for you.',
+      'Merge squashes onto main and pushes main for the user.',
       'Bead data can sync through the remote (refs/dolt/data).',
     ],
     teammateSees: ['A .beads/ folder and tool files in the tree.', 'bead/* branches on the remote.', 'Commits whose subjects end in a bead id.'],
@@ -50,14 +50,14 @@ export const MODE_OPTIONS: readonly ModeOption[] = [
   {
     mode: 'stealth',
     title: 'Stealth',
-    summary: 'Beadweaver is yours alone: nothing of it is in the project, on its remote or in its history.',
+    summary: 'Beadweaver is the user’s alone: nothing of it is in the project, on its remote or in its history.',
     forYou: [
       'Nothing is added to the working tree: .beads/ is hidden with .git/info/exclude (a file inside .git, not shared).',
       'No git hooks are installed and no git config is changed.',
       'Merge opens a pull request instead of pushing main; the pull request carries no bead id.',
-      'Backups of your beads stay on your machine.',
+      'Backups of the user’s beads stay on the user’s machine.',
     ],
-    teammateSees: ['An ordinary pull request from you.', 'No .beads/ folder, no tool files, no bead branches, no bead ids.'],
+    teammateSees: ['An ordinary pull request from the user.', 'No .beads/ folder, no tool files, no bead branches, no bead ids.'],
   },
 ];
 
@@ -71,7 +71,7 @@ export const STORE_OPTIONS: readonly { location: StoreLocation; title: string; d
   },
   {
     location: 'home',
-    title: 'In your home folder',
+    title: 'In the user’s home folder',
     detail: 'The store lives in ~/.beadweaver/stores/<project>/, outside the checkout: it survives git clean -fdx and leaves nothing in the tree.',
     available: true,
   },
@@ -79,7 +79,7 @@ export const STORE_OPTIONS: readonly { location: StoreLocation; title: string; d
 
 /** Shown when Stealth is chosen in a repo that already tracks `.beads/` (AC3). */
 export const TRACKED_BEADS_WARNING =
-  'This repository already tracks .beads/, so your teammates already see it. Stealth cannot hide files that are committed: they stay visible and Beadweaver will not remove them. Shared is usually the better fit here.';
+  'This repository already tracks .beads/, so the user’s teammates already see it. Stealth cannot hide files that are committed: they stay visible and Beadweaver will not remove them. Shared is usually the better fit here.';
 
 /** Whether the repo tracks `.beads/` only pre-selects the recommendation; it never decides the mode. */
 export function recommendedMode(beadsTracked: boolean): RepoMode {
@@ -100,10 +100,10 @@ export function modeMarkdown(): string {
   return [
     '# Choose how Beadweaver lives in this repo',
     '',
-    'Pick once per repository. The choice is saved in your home folder, never in the repo, and you can change it later from the same page.',
+    'Pick once per repository. The choice is saved in the user’s home folder, never in the repo, and the user can change it later from the same page.',
     '',
     ...sections,
-    'Select **Choose Setup…** to read the comparison and make your choice. Nothing changes until you do.',
+    'Select **Choose Setup…** to read the comparison and make a choice. Nothing changes until the user does.',
     '',
   ].join('\n');
 }
@@ -226,7 +226,7 @@ export function stealthSyncRemoteWarning(home: string, repoRoot: string, originU
   const where = outsideStoreDir(home, repoRoot) ? `BEADS_DIR=${beads} ` : '';
   return (
     `This Stealth repo's bead store syncs to its origin (sync.remote ${remote}), so its data is pushed to refs/dolt/data on the team's remote. ` +
-    `Stealth keeps backups on your machine. To stop it, run: ${where}${CLEAR_SYNC_REMOTE_COMMAND}`
+    `Stealth keeps backups on the user’s machine. To stop it, run: ${where}${CLEAR_SYNC_REMOTE_COMMAND}`
   );
 }
 

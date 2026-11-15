@@ -75,7 +75,7 @@ to the ask form (`askForm`). `src/metrics/formLatency.ts` holds the contract; th
   awaiting a decision) ends the sample `failed` with that text as `reason`. `answerAsk` for an ask no longer
   pending shows its message at once and records `failed` the same way.
 - A form already open is only focused: nothing renders, so no sample is started. A palette pick's own wait
-  is the human's and is not counted (the clock starts when the bead is chosen).
+  is the user's and is not counted (the clock starts when the bead is chosen).
 - `activate` wires one `ActionLatency` to the paint and responsive listeners, always on. Samples go to
   `BEADWEAVER_HOME` in production only; the test host and F5 write nowhere (`api.actionLatency.setSink`).
 
@@ -116,7 +116,7 @@ expected to show the result, and whether it has a completed mark. The verbs of b
 own recorders and are not sampled twice.
 
 - **Generic timing** for the rest, applied where each command is registered (`timedCommand`): the clock starts when the
-  command is invoked with its bead (a palette pick's wait is the human's, so a verb that needs an id and got none is not
+  command is invoked with its bead (a palette pick's wait is the user's, so a verb that needs an id and got none is not
   timed), and the `command` view arrives when the handler returns. For `bd write` and `local form` that arrival is a
   `proxy` (the write came back; no view's paint is observed); for `external` it is the real arrival. A failure the handler
   showed (`run`) or a throw ends the sample `failed`.

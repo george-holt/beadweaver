@@ -49,7 +49,7 @@ export function toolGapEscalation(gap: ToolVersionGap | undefined): ToolGapEscal
   const ids = [...new Set((gap.subjects ?? []).flatMap((s) => s.match(BEAD_ID) ?? []))].slice(0, 3);
   const named = ids.length > 0 ? ` (${ids.join(', ')})` : '';
   return {
-    message: `Beadweaver: the installed tool is missing ${n} dispatcher commit${n === 1 ? '' : 's'} on main${named}. Beads can stall on fixes you have not promoted.`,
+    message: `Beadweaver: the installed tool is missing ${n} dispatcher commit${n === 1 ? '' : 's'} on main${named}. Beads can stall on fixes the user has not promoted.`,
     action: 'Promote',
   };
 }

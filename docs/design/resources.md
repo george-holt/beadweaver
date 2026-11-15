@@ -23,7 +23,7 @@ ones that matter today are:
 - **Claude quota.** The developer's claude.ai plan allows a certain amount of use per five-hour
   window and per week. Every dispatched session draws on it.
 - **Concurrent sessions.** Each session is a Claude Code process with a VS Code terminal. Too
-  many at once and the machine slows down, the quota drains faster, and the human loses track.
+  many at once and the machine slows down, the quota drains faster, and the user loses track.
 - **Memory.** A full test run launches its own VS Code instance. Several at once caused the
   memory spike of 2026-10-20 that first made this a problem.
 - **Disk.** Every bead gets a worktree, every merge gets a temporary checkout to test in, every
@@ -41,7 +41,7 @@ each one and the bug it had in the three days under review.
 |---|---|---|
 | Claude quota | capacity meters with a reserve, and a wait queue for beads that would exceed it (epic bw-hjrn; [capacity.ts](../../src/dispatch/capacity.ts), [waitQueue.ts](../../src/dispatch/waitQueue.ts)) | after the developer switched accounts, the meters kept showing the previous account's reading (bw-ygab) |
 | concurrent sessions | the `beadweaver.lite.maxSessions` setting ([preferences.ts](../../src/dispatch/preferences.ts)) | a second cap, `sessionCap` in the project settings file, once overrode it unseen (Start preview showed 30 while Settings showed 8); removed, the setting is read at user scope only (bw-yava) |
-| memory | a machine-wide limit of two test "slots": a test run must hold one before it starts, first come first served ([scripts/test-slot.js](../../scripts/test-slot.js)) | four merge-queue verifications waited for a slot longer than the ten-minute verify timeout. Each was recorded as if the bead's code had failed, so each bead was sent back to a session, relaunched, and needed the human's attention |
+| memory | a machine-wide limit of two test "slots": a test run must hold one before it starts, first come first served ([scripts/test-slot.js](../../scripts/test-slot.js)) | four merge-queue verifications waited for a slot longer than the ten-minute verify timeout. Each was recorded as if the bead's code had failed, so each bead was sent back to a session, relaunched, and needed the user's attention |
 | disk | thresholds that are evaluated when someone runs `npm run metrics -- --disk` ([scripts/metrics/disk.js](../../scripts/metrics/disk.js)) | the disk was measured once, on 2026-10-20. Each of the next 157 session starts reported that reading as if it were current, and three beads repeated it as fact |
 
 Beyond these four, there is a group of activities that Beadweaver starts but does not track at
@@ -74,8 +74,8 @@ response to one incident, and three things were left out every time:
 2. **There is no shared idea of a stale measurement.** A number is read and displayed without
    any indication of when it was measured. That is how an eleven-day-old disk reading was
    reported as hours old.
-3. **There is no scheduled follow-up.** Cleanup happens when a human notices a problem, or when
-   the next bead is claimed, not on a timer. Measurements happen when a human runs a command.
+3. **There is no scheduled follow-up.** Cleanup happens when a user notices a problem, or when
+   the next bead is claimed, not on a timer. Measurements happen when a user runs a command.
 
 The result is that Beadweaver is good at starting work quickly and poor at keeping the machine in
 a state where that work can continue. The fix is not another limit. It is the three missing
@@ -87,7 +87,7 @@ pieces above, built once and shared by every limit.
 
 Every activity that Beadweaver itself starts is in scope. That includes a bead session in all
 its forms (launch, relaunch, resume and retry), a verification after a handoff, a "Verify now"
-requested by the human, a merge-queue pass and the temporary checkout it tests in, a post-merge
+requested by the user, a merge-queue pass and the temporary checkout it tests in, a post-merge
 test on `main`, a shadow or interval test tier, a bisect to find a culprit commit, a promote, a
 capacity probe, a close-out agent, a demo or screenshot capture, the guard-friction check, the
 host collector, and the cleanup job itself.
@@ -164,7 +164,7 @@ scheduled measurement (quota).
 
 The ledger is the record of what is running that section 1.3 found missing. It is a list of
 activities, one entry each, that is written to when an activity starts, changes, or ends. From
-it, anyone, human or agent, can answer questions that have no answer today: What is the machine
+it, anyone, user or agent, can answer questions that have no answer today: What is the machine
 doing right now, and for which bead? Which activity is holding the test slot that another is
 waiting for? What was cleaned up last night, and how much space did it free? How many sessions
 were running when this bead launched? Which activities died without ever ending?
@@ -192,7 +192,7 @@ activity {
   leases: [],               // paths the activity created and must remove when it ends
   claims: { seats, slots, disk_bytes, quota_share },   // what admission granted it
   cost,                     // dollars and tokens where known (sessions, agents, probes)
-  source                    // what started it: dispatcher | reconciler | queue | human | timer
+  source                    // what started it: dispatcher | reconciler | queue | user | timer
 }
 ```
 
@@ -284,17 +284,17 @@ When a verification cannot get a slot in time, when a dependency repair fails, w
 download times out, or when a temporary checkout cannot be created, nothing is known about the
 bead's code. Under this design the activity ends with the outcome `infra`, is put back at the
 front of its priority class, and runs again once. Only a second `infra` outcome in a row reaches
-the human, and it does so as an infrastructure problem in the machine row, not as a Needs You row
+the user, and it does so as an infrastructure problem in the machine row, not as a Needs You row
 on the bead.
 
 This generalises bw-vwgq.5, which proposed the same for merge-queue reruns and was deferred. The
 review window shows why it should not stay deferred: four beads were sent back, relaunched and
-touched by the human because a slot was busy, and the rework metric counted each one as a defect.
+touched by the user because a slot was busy, and the rework metric counted each one as a defect.
 
 ### 5.4 Refusal is rare
 
 Only the disk floor and store health can produce *refuse*. Everything else produces *wait*. A
-refusal is recorded as a breach together with the measurement that caused it, so the human sees
+refusal is recorded as a breach together with the measurement that caused it, so the user sees
 "refused: 9.2% free, measured 3 minutes ago" rather than a bead that simply does not start.
 
 ### 5.5 Where the validation queue went
@@ -308,7 +308,7 @@ verifications precedence over everything else and guarantee they never die waiti
 main thing a queue would have bought.
 
 Second, there is still duplicated work: a bead's branch gets a full test pass when its session
-hands off, and another when the human clicks Merge, often minutes apart and on an unchanged
+hands off, and another when the user clicks Merge, often minutes apart and on an unchanged
 branch. This is removed by recording the result of each verification against the pair (branch
 tip, `main` tip). If neither tip has moved by the time the queue picks the bead up, the queue
 skips its own rerun and uses the recorded result. That record is simply the verify activity's
@@ -321,7 +321,7 @@ waiting loop inside test-slot.js, for dispatcher-started runs; and the toast tha
 is ahead; local main checkout has local changes" (bw-dkue), which becomes a store-health refusal
 that names the file blocking the fast-forward.
 
-## 6. What the human sees
+## 6. What the user sees
 
 - **A machine row in the Dispatch strip.** It shows sessions running against the cap, which
   beads hold test slots, free disk and free memory each with the time they were measured, and
@@ -331,7 +331,7 @@ that names the file blocking the fast-forward.
   stale, not presented as current. This applies to the status bar (bw-mqwq), the session-start
   hook, and the Metrics panel (bw-xrya.8).
 - **A waiting session says so in its own transcript.** The dispatcher's prompt names the wait
-  and the activity it is behind, so a human who opens the session is not told the bead is working
+  and the activity it is behind, so a user who opens the session is not told the bead is working
   when it is in fact queued.
 
 ## 7. The two regimes
@@ -410,7 +410,7 @@ admission function.
 longer differ.
 
 **An infrastructure failure never fails a bead.**
-*Why.* In three days, four beads were sent back to a session, relaunched and touched by the human
+*Why.* In three days, four beads were sent back to a session, relaunched and touched by the user
 because a test slot was busy. The bead's code was green each time, and the rework metric counted
 each case as a defect.
 *Rejected.* Raising the timeout, which hides the contention; adding slots, because the memory
@@ -461,6 +461,6 @@ turned them on (bw-ujmq). The guard-friction check has failed since 2026-10-30 w
 `spawn ENAMETOOLONG`, and nothing reported the failure. The host collector is not running on this
 machine.
 
-**Human attention spent on resource failures.** Quoting the window's main-session transcripts:
+**User attention spent on resource failures.** Quoting the window's main-session transcripts:
 "is this still running?", "stop it and retry from a shorter path", "please kill the project's
 frozen hooks and orphaned dolt servers", and "what's the limit on beads executing right now?".

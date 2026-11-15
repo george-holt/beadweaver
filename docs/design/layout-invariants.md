@@ -7,12 +7,12 @@ and cites them in its handoff.
 
 **Why this page exists.** In bw-tzap.4 a conflict-resolution rebase deleted main's test "every box
 at one x, each below the last" as superseded by the new band rule. Nobody asked it to, the test
-encoded exactly the rule (bw-zmze: epic boxes sit one per row) that then broke, and the human found
+encoded exactly the rule (bw-zmze: epic boxes sit one per row) that then broke, and the user found
 it on screen. A deleted layout test is a deleted rule.
 
 **Changing a rule on purpose.** Edit the row and the test in the same commit, say so in the
 handoff's `tests_touched` (verify's test-integrity check flags any removed test without an entry),
-and ask the human first when a rebase is what removed it.
+and ask the user first when a rebase is what removed it.
 
 Table format (read by the test): `| id | rule | bead | `test file` | `exact test title` |`.
 

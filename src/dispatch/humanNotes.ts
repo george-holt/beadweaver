@@ -7,8 +7,8 @@ type NotesBackend = Pick<IssueBackend, 'appendNotes' | 'show'>;
  * `ANSWER_HEADING` until bw-eptd.7 removed it (Show Session opens a conversation in the session itself, not a note); older beads
  * still carry it, so it is still counted. Reject writes `SEND_BACK_HEADING`.
  */
-export const ANSWER_HEADING = "Answer to the session's question (from the human):";
-export const SEND_BACK_HEADING = 'Sent back by the human for rework:';
+export const ANSWER_HEADING = "Answer to the session's question (from the user):";
+export const SEND_BACK_HEADING = 'Sent back by the user for rework:';
 
 /** Append `text` under `heading` to the bead's notes and read the bead back to confirm it is there. */
 export async function recordHumanNote(backend: NotesBackend, id: string, heading: string, raw: string, what: string): Promise<void> {

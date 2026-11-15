@@ -134,7 +134,7 @@ ${mode.kind === 'edit' ? `<div class="row" id="bf-judgment">
 <label for="bf-notes">Notes</label>
 <textarea id="bf-notes">${esc(fields.notes)}</textarea>
 <div class="row">
-  <div><label for="bf-labels">Labels (comma-separated)</label><input type="text" id="bf-labels" value="${esc(fields.labels.join(', '))}" title="Your own labels only: the dispatcher's labels (dispatch-*, hold, human-only, pool:*) are managed by Beadweaver and not shown here">${suggestions}</div>
+  <div><label for="bf-labels">Labels (comma-separated)</label><input type="text" id="bf-labels" value="${esc(fields.labels.join(', '))}" title="The user's own labels only: the dispatcher's labels (dispatch-*, hold, human-only, pool:*) are managed by Beadweaver and not shown here">${suggestions}</div>
   <div><label for="bf-parent">Parent</label><input type="text" id="bf-parent" value="${esc(parentValue)}"${parentLocked ? ' disabled' : ''}></div>
 </div>
 <label>Dependencies</label>
@@ -221,7 +221,7 @@ export const FORM_SCRIPT = `
     vscode.postMessage({ type: 'editing', editing: true });
   }
   function showUpdated() {
-    showBanner('info', 'This bead changed elsewhere. Your unsaved edits are kept until you Reload.' +
+    showBanner('info', 'This bead changed elsewhere. The user’s unsaved edits are kept until Reload.' +
       '<div class="confirm-actions"><button type="button" class="btn btn-secondary" id="bf-updated-reload">Reload</button></div>');
     const btn = document.getElementById('bf-updated-reload');
     if (btn) {

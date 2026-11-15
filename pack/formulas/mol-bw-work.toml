@@ -1,7 +1,7 @@
 description = """
 Beadweaver work lifecycle -- the /bw-dispatch contract as a formula.
 
-For a human (or another agent) who wants mol-bw-work's own per-step tracking
+For a user (or another agent) who wants mol-bw-work's own per-step tracking
 of one specific bead: `gc sling <rig>/bw-worker <bead>` (the agent's
 `default_sling_formula`) pours this formula with the bead as its one tracked
 input-convoy member. The agent's everyday path is pull-based instead --

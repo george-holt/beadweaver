@@ -4,7 +4,7 @@
 
 Beadweaver lets engineers and PMs delegate work to AI agents without supervising the machinery.
 It turns an idea into work items that each state their customer value and their definition of
-done, runs them in parallel, checks every one, and brings the human only the decisions that are
+done, runs them in parallel, checks every one, and brings the user only the decisions that are
 theirs: questions, failures, merge-ready work and stalls.
 
 A VS Code extension over [Beads](https://github.com/steveyegge/beads) (`bd`). It drives the `bd`
@@ -14,7 +14,7 @@ CLI; it does not replace it or reimplement Beads storage or sync.
 
 - **The method**: capture intent as customer value, set real quality standards (manual first,
   automated as each judgment settles), and put cost beside value at every decision. AI-planned
-  work lands as a draft; finished work waits at a merge gate the human holds, with automated
+  work lands as a draft; finished work waits at a merge gate the user holds, with automated
   merging as an option.
 - **Engines**, interchangeable under the method:
   - **Lite** (now): beads only, on any OS including native Windows. The extension launches
@@ -64,7 +64,7 @@ to `code --install-extension`. The `.vsix` is gitignored. `.vscodeignore` limits
 ## Prerequisites
 
 - [VS Code](https://code.visualstudio.com/)
-- [`bd`](https://github.com/steveyegge/beads) on your `PATH`
+- [`bd`](https://github.com/steveyegge/beads) on the user’s `PATH`
 
 ## License
 

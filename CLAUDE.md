@@ -32,7 +32,7 @@ The managed Beads block is task-tracking guidance, not permission to override re
 (bw-c5g, amended bw-rdcs.11 — see
 [docs/decisions.md](docs/decisions.md#git-profile-autonomous-local-2026-10-01-bw-c5g)).
 Agents commit freely on their own bead branch, in the bead's worktree, without asking first.
-**Agents do not merge into `main` and do not push `main`; the human does not push by hand
+**Agents do not merge into `main` and do not push `main`; the user does not push by hand
 either.** Finished work ends at **Ready to merge** (`dispatch-needs-merge`) and the merge queue
 (`src/dispatch/mergeQueue.ts`, the cockpit's Merge / Merge… verbs) squash-merges, pushes,
 records `merged_commit` and closes the bead. This applies to manual `/bead` sessions exactly
@@ -50,9 +50,9 @@ as to dispatched ones (Gas Town's rule).
   exception: it deletes origin's `bead/<id>` when that tip is the local tip it squashed, an ancestor
   of it, or a past tip of the local branch (same decision)
 - changing the GitHub repo's visibility, or publishing the extension anywhere (VS Code
-  Marketplace, Open VSX, a GitHub release), unless the human explicitly asks in the current
+  Marketplace, Open VSX, a GitHub release), unless the user explicitly asks in the current
   conversation — the repo stays private
-- any git write action the human's current message has withheld ("don't push yet," "hold off") —
+- any git write action the user's current message has withheld ("don't push yet," "hold off") —
   a live instruction in this conversation always overrides this default, for this session only
 
 Force-push, rewriting history pushed to `main`, a visibility change and publishing are also
@@ -117,8 +117,8 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 Question them when they stop making sense, but read the rationale before reversing anything.
 
-**Name the parties "human" and "agent"** in every question, option, notification and session prompt,
-never "I" or "you" ([conventions](docs/design/conventions.md#naming-the-parties-human-and-agent-bw-eaey)).
+**Name the parties "the user", "agent" and "Beadweaver"** in every question, option, notification, screen and session prompt,
+never "I", "you" or "human" ([conventions](docs/design/conventions.md#naming-the-parties-the-user-agent-and-beadweaver-bw-eaey-amended-bw-bztz)).
 
 ## Working a bead
 
@@ -163,7 +163,7 @@ Only built-in Beads types are used — **there is no outcome type or outcome lay
 - **The last child of every epic produces a user-point-of-view demo** of the user-visible
   change — screenshots, a short recording or a walkthrough of what a user can now do in VS Code
   that they could not before. A test is not a demo. Exempt: epics with no user-visible change.
-- **Agents close beads freely. An epic closes only on an explicit human yes.** Before asking,
+- **Agents close beads freely. An epic closes only on an explicit user yes.** Before asking,
   show the evidence: each child with its close reason, and the demo. Silence is not a yes; a
   go-ahead given for other work is not a yes for this.
 

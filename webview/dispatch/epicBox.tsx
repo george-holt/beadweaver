@@ -44,7 +44,7 @@ export function EpicBoxView({ box, data, fold, strip }: { box: Box; data: EpicBo
       </span>
       {data.kinds && <span class="group-done">{doneText(data.kinds.filter((k) => k === 'done').length, data.kinds.length)}</span>}
       {act && !data.kinds && (
-        <span class="flag" title={`${needsYou!.count} need you`}>
+        <span class="flag" title={`${needsYou!.count} need the user`}>
           <span class="codicon codicon-bell-dot" aria-hidden="true" /> {needsYou!.count}
         </span>
       )}

@@ -53,7 +53,7 @@ async function openBeadweaverSidebar(): Promise<SideBarView> {
 
 /** Finds `id`'s row in the Needs You tree (searched up to 2 levels deep, past its group) and right-clicks `menuLabel` on it. */
 async function rightClickNeedsYouRow(view: SideBarView, id: string, menuLabel: string, debugTag: string): Promise<void> {
-  const section = await view.getContent().getSection<CustomTreeSection>('Needs you', CustomTreeSection);
+  const section = await view.getContent().getSection<CustomTreeSection>('Needs the user', CustomTreeSection);
   await section.expand();
   await sleep(SETTLE);
   let item: CustomTreeItem | undefined;

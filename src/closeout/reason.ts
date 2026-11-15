@@ -98,9 +98,9 @@ function casePrompt(side: 'for' | 'against', bundle: CloseoutBundle): string {
       ? 'Argue the strongest honest case FOR closing this epic: per criterion, what shows it is met.'
       : 'Argue the strongest honest case AGAINST closing this epic: per criterion, what is missing, weak, contradicted, deferred or still marked "(not built)".';
   return [
-    'You are one of two independent reviewers in the close-out review of an epic. You work alone; judge only from the bundle and this checkout.',
+    'The agent is one of two independent reviewers in the close-out review of an epic. The agent works alone and judges only from the bundle and this checkout.',
     stance,
-    'Use only facts you can cite. Check claims against the code (Read, Grep, git log, bd show); do not change any file.',
+    'The agent uses only facts it can cite. It checks claims against the code (Read, Grep, git log, bd show); it does not change any file.',
     bundleText(bundle),
     CASE_FORMAT,
   ].join('\n\n');
@@ -170,8 +170,8 @@ const SYNTH_FORMAT =
 
 function synthPrompt(bundle: CloseoutBundle, forCase: CaseResult, againstCase: CaseResult): string {
   return [
-    'You are the synthesizer in the close-out review of an epic. Two independent reviewers, who never saw each other, argued for and against closing it.',
-    'Reconcile them per acceptance criterion into a verdict. Weigh cited, checkable facts over assertion; where they conflict, check the code yourself (Read, Grep, git log, bd show). Do not change any file.',
+    'The agent is the synthesizer in the close-out review of an epic. Two independent reviewers, who never saw each other, argued for and against closing it.',
+    'The agent reconciles them per acceptance criterion into a verdict. It weighs cited, checkable facts over assertion; where they conflict, it checks the code itself (Read, Grep, git log, bd show). It does not change any file.',
     bundleText(bundle),
     caseText('The case for closing', forCase),
     caseText('The case against closing', againstCase),

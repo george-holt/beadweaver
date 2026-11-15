@@ -89,7 +89,7 @@ export function renderAskForm(ask: PendingAsk, questions: readonly AskQuestion[]
 <style>${STYLE}</style></head>
 <body>
 <h1>${esc(ask.beadId)} asks</h1>
-<p class="muted">The dispatched session is waiting for this answer. Closing this tab answers nothing; the question stays under Needs You.</p>
+<p class="muted">The dispatched session is waiting for this answer. Closing this tab answers nothing; the question stays under Needs the user.</p>
 <form id="form">
 ${questions.map((q, i) => renderQuestion(q, i, resolve, ask.beadId)).join('\n')}
 <div id="error" role="alert"></div>
@@ -142,7 +142,7 @@ export function renderScopeAsk(ask: PendingAsk, question: AskQuestion, issue: Is
 <style>${STYLE}</style></head>
 <body>
 <h1>${esc(ask.beadId)} found more scope</h1>
-<p class="muted">The dispatched session is waiting for this answer. Closing this tab answers nothing; the question stays under Needs You.</p>
+<p class="muted">The dispatched session is waiting for this answer. Closing this tab answers nothing; the question stays under Needs the user.</p>
 ${customerValueSection(customerValue)}
 ${billSection(issue)}
 <form id="form">
@@ -220,7 +220,7 @@ ${offer.prefixes.map((p, i) => `<div class="other"><input type="text" data-prefi
 <style>${STYLE} #prefixes.off { opacity: 0.5; } body > pre { margin-left: 0; white-space: pre-wrap; overflow-wrap: anywhere; }</style></head>
 <body>
 <h1>${esc(ask.beadId)} wants to run ${esc(ask.toolName)}</h1>
-<p class="muted">The dispatched session is waiting for this answer. Closing this tab answers nothing; the ask stays under Needs You.</p>
+<p class="muted">The dispatched session is waiting for this answer. Closing this tab answers nothing; the ask stays under Needs the user.</p>
 <pre>${esc(what)}</pre>
 <form id="form">
 <fieldset><legend>Answer</legend>${choices}</fieldset>

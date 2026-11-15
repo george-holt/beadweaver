@@ -64,9 +64,9 @@ export function policyDisclosure(): string {
   const denied = DENIED.map((d) => /^Bash\((\S+):\*\)$/.exec(d)?.[1] ?? d).join(', ');
   return [
     "Beadweaver is about to dispatch its first AI session on a bead in this installation.",
-    'It can read and edit files, and run everyday commands like git status, git commit, npm and build/test scripts, without asking you.',
-    `It will never ${denied} on its own -- those always need you.`,
-    'Anything else, it asks you first.',
+    'The agent can read and edit files, and run everyday commands like git status, git commit, npm and build/test scripts, without asking the user.',
+    `The agent will never ${denied} on its own -- those always need the user.`,
+    'Anything else, the agent asks the user first.',
   ].join('\n\n');
 }
 

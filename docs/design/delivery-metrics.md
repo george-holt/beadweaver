@@ -96,7 +96,7 @@ week of their close:
   failed verify event lands in exactly one bucket:
   - **defect retries** — the work's fault: a failed `rerun` (build/test), `test-integrity` or
     `acceptance` check, or a malformed, stale or missing handoff.
-  - **escalations** — a handoff that stopped for the human by design (`/bead`'s "stop rather than
+  - **escalations** — a handoff that stopped for the user by design (`/bead`'s "stop rather than
     implement around a contradicted premise"): outcome blocked, a session question, needs-input.
     Not defects.
   - **integration** — the rebase onto main conflicted because main moved. Not a defect in the bead.
@@ -123,14 +123,14 @@ dispatched and manual sessions alike, grouped into the ISO week each session sta
 - **Flow efficiency** — active session hours over elapsed session hours (`started`/`resumed` to
   `ended`), active being elapsed minus parked.
 - **Parked time by reason** — hours from a `went-quiet` (its `since`, the last output) to the next
-  `active-again` or `ended`, in five rows: **waiting on human**, **throttled**, **blocked**,
+  `active-again` or `ended`, in five rows: **waiting on user**, **throttled**, **blocked**,
   **deprioritized**, **unobserved**. The `went-quiet` event's own `waits`, `throttled` and `blockers` decide it,
   first match in that order; none of them is deprioritized/idle. **Unobserved** (bw-zttx.2): when
   the agent wrote a `phase` event (bw-ajwn.2) after the span's `since`, the span from `since` to the
   last such phase is unobserved. The agent was working there; its output just never reached the
   dispatcher's activity tail. The rest of the span keeps the went-quiet's own reason. A phase only
   shows that `since` came too early, not that the agent was still working after it, so a real
-  needs-input wait after a phase stays waiting on human. Unobserved time stays in parked time (the
+  needs-input wait after a phase stays waiting on user. Unobserved time stays in parked time (the
   dispatcher saw it as quiet) but no longer passes as deprioritized. A session with no `ended` (still
   running, or it outlived the VS Code window that was tracking it) is a gap, not a sample. A manual
   session writes only `started`/`ended` (the kit sees no transcript), so its time all counts as active.
@@ -140,8 +140,8 @@ against their transcripts):** almost never deprioritized. 8 windows (32.2 h) wer
 AskUserQuestion from before R8's `session-waiting` flip shipped (2026-10-22 22:02; `needs-input`
 quiets appear from then on). 10 (26.7 h) were an agent that ended its turn with a question or a
 "blocked" report in prose, which Claude Code reports as `idle`, not `waiting`, so neither R8 nor
-`went-quiet` sees a human wait. 7 (5.5 h) were an agent waiting on its own background run (`npm
-test`, a capture), 4 (2.9 h) a finished session left open until the human typed `/exit`, 1 (0.8 h) a
+`went-quiet` sees a user wait. 7 (5.5 h) were an agent waiting on its own background run (`npm
+test`, a capture), 4 (2.9 h) a finished session left open until the user typed `/exit`, 1 (0.8 h) a
 plan rate limit the capacity reading missed. In 5 (5.5 h) the agent was reporting phases the whole
 time, and those are the only ones the event log alone can tell apart, hence the fifth row. The
 idle-at-prompt and background-run cases need the dispatcher to record what an idle session is waiting
@@ -251,14 +251,14 @@ never required: leaving it blank merges exactly as before. `DispatchActions.merg
 ([src/dispatch/actions.ts](../../src/dispatch/actions.ts)) writes metadata `dx_rating` (the
 chosen 1-5 integer, as a string) and `dx_note` (the note, trimmed) only when a rating was given,
 and reads `dx_rating` back before queuing the merge; skipping the rating writes neither key. A
-bead merged before this existed, or whose human skipped the rating, carries neither.
+bead merged before this existed, or whose user skipped the rating, carries neither.
 
 `npm run metrics` ([scripts/metrics/report.js](../../scripts/metrics/report.js) `ratingReport`)
 prints an "experience rating" section: per ISO week of `closed_at`, every bead that actually
 landed through the merge queue (carries `merged_commit` — a close by any other path never asked
 for a rating, so it is excluded rather than silently counted as unrated) groups into a 1-5
 distribution with its average, and each bead's own `dx_note` is listed underneath, by id, as-is —
-unlike the rest of this report, the note is written by the human for this report to show, not
+unlike the rest of this report, the note is written by the user for this report to show, not
 transcript or bead-description text. A merge with no `dx_rating` counts as **unrated**, printed as
 a gap line rather than being dropped from the sample (the same Honesty-layer principle as the
 "Honesty layer" section above, though this section does not yet render through
@@ -268,7 +268,7 @@ speed/quality counterpart, doesn't fit that row shape).
 ## Thresholds and breaches (bw-bfgh)
 
 [scripts/metrics/thresholds.json](../../scripts/metrics/thresholds.json) is checked in and starts
-empty (`{}`) — **alerts stay off until a human adds a threshold**, which makes a threshold change a
+empty (`{}`) — **alerts stay off until a user adds a threshold**, which makes a threshold change a
 reviewable diff rather than a hidden config write. A threshold is keyed by a metric's frame key (the
 `key` field of a `scripts/metrics/frame.js` row, e.g. `"ai.land_rate"`) and carries `min` and/or
 `max`, plus an optional `reason` for the diff's reader:
@@ -320,7 +320,7 @@ same way.
 **Backfilled values are marked, never presented as live:** `baselineSections()` reads bw-fukq's
 reconstructed deploys and reviewed bug attributions straight off disk
 (`docs/metrics/backfill/`) and joins them in, without writing anything to the live store — the
-one write that touches the store, `check-attribution.js --apply`, stays a separate, human-gated
+one write that touches the store, `check-attribution.js --apply`, stays a separate, user-gated
 step of bw-fukq. A bug already carrying its own `caused_by` metadata always keeps that live value;
 only a bug with none is filled in from the backfill. Any DORA row whose regime drew on a
 reconstructed deploy, or on a reconstructed bug attribution, carries a gap line saying so, so a
@@ -347,7 +347,7 @@ writes the file to preserve); otherwise `$(warning) N metric alerts`. Past a sta
 `dispatchGraphModel.ts`) and warns by `statusBarItem.warningBackground` — the word is what carries
 the "this count might be out of date" signal, colour is only ever a second one, never the only one
 (`docs/decisions.md`'s colour-is-never-the-only-signal rule). Clicking opens a terminal in the
-workspace's repo and runs `npm run metrics -- "<repo>"`, the same command a human would type — the
+workspace's repo and runs `npm run metrics -- "<repo>"`, the same command a user would type — the
 repo argument is required: bare `npm run metrics` only prints `report.js`'s usage line and exits 2
 (bw-jqem found the click did exactly that).
 
@@ -365,7 +365,7 @@ what had already piled up); bead worktrees 38.4 GB (46; 12 closed, 11 of those a
 24h old); `~/.beadweaver/tts-venv` 4.8 GB; `~/.claude/projects` 3.1 GB (440 project folders,
 including clean-install harness runs); main `.vscode-test` 2.0 GB; `%TEMP%\claude` 1.4 GB;
 `~/.beadweaver/vscode-test-cache` 987 MB; main `node_modules` 538 MB; `.git` 290 MB; `bw-demo` 156
-MB; `docs/demos` 113 MB. Drive C: 103 GB free of 1.8 TB (5.6%) — comfortably below the 10% a human
+MB; `docs/demos` 113 MB. Drive C: 103 GB free of 1.8 TB (5.6%) — comfortably below the 10% a user
 would want warned about well before this bead ever existed.
 
 [scripts/metrics/disk.js](../../scripts/metrics/disk.js) (`npm run metrics -- --disk`) measures
@@ -400,7 +400,7 @@ convention ([src/dispatch/beadWorkspaces.ts](../../src/dispatch/beadWorkspaces.t
 no bead in the store groups under `no bead`.
 
 **Leak age is the bead's own `closed_at`, not the folder's mtime:** a folder's mtime moves for
-reasons that have nothing to do with being a leak (`npm ci` re-running inside it, a human poking
+reasons that have nothing to do with being a leak (`npm ci` re-running inside it, a user poking
 around after merge) — `closed_at` is the one timestamp that actually answers "how long has this
 bead been done while its worktree still sits here." 24h matches the margin the kit's own
 claim-time sweep (`bd-retire-workspaces.js`) already assumes elsewhere.
@@ -419,9 +419,9 @@ versa, which is what lets both reach the session-start alert and the status bar
 above, which is the point: the customer value here is a warning that should already be firing.
 `disk.temp_bw_bytes` (the `%TEMP%\bw-*` total) ships with **no** default bound: how large a
 leftover-temp pile is tolerable is this developer's own call, not something a baseline run can set
-for them — the same "alerts stay off until a human adds a threshold" principle as the rest of this
+for them — the same "alerts stay off until a user adds a threshold" principle as the rest of this
 epic ([Thresholds and breaches](#thresholds-and-breaches-bw-bfgh)), applied per metric key instead
-of to the whole file, since the other two keys already have a bound a human would set the same way
+of to the whole file, since the other two keys already have a bound a user would set the same way
 given the same numbers.
 
 ## Event-loop delay (bw-cztr)
@@ -511,7 +511,7 @@ efficiency work help?". Two reports, run as `report.js` flags (no `package.json`
   it hit, and the spend it cost.
 - `node scripts/metrics/report.js --efficiency [repo] [--all]`
   ([efficiency.js](../../scripts/metrics/efficiency.js)): per ISO week and per bead type, waste
-  share, unit cost per landed bead, value-weighted output and human attention per landed bead, with
+  share, unit cost per landed bead, value-weighted output and user attention per landed bead, with
   the interventions in [interventions.json](../../scripts/metrics/interventions.json) marked on the
   week they fall in. The last 8 weeks by default (40 lines or fewer); `--all` prints every week and type.
 

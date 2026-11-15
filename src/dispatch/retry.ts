@@ -79,7 +79,7 @@ interface RetryPlan {
 function planRetry(id: string, meta: Record<string, unknown>, deps: RetryDeps): RetryPlan | RetryOutcome {
   const outcome = text(meta.outcome);
   if (outcome === 'blocked' || outcome === 'needs-input') {
-    return refuse(outcome === 'blocked' ? 'handoff-blocked' : 'handoff-needs-input', `${id}'s session reported ${outcome}: that goes to the human, not back to the session`);
+    return refuse(outcome === 'blocked' ? 'handoff-blocked' : 'handoff-needs-input', `${id}'s session reported ${outcome}: that goes to the user, not back to the session`);
   }
   const spent = Number(text(meta[META_RETRY_COUNT]) || '0');
   const budget = deps.retries();
@@ -217,7 +217,7 @@ export function describeIntegrationFailure(f: IntegrationFailure): string {
 
 /** The text sent to the session (as a resume's argument: it is longer than `MAX_TYPED`). `git -c core.editor=true merge --continue` is exactly the rule permissions.ts allows. */
 export function mergeFixPrompt(f: IntegrationFailure): string {
-  const after = 'Then rerun the tests, commit any fix, and write the handoff again, even if the agent changed nothing (a failure that was not the code of the agent, such as a busy test slot, still ends with a handoff; ending the turn without one leaves the bead waiting on the human): the diff goes back to the human for approval before it lands.';
+  const after = 'Then rerun the tests, commit any fix, and write the handoff again, even if the agent changed nothing (a failure that was not the code of the agent, such as a busy test slot, still ends with a handoff; ending the turn without one leaves the bead waiting on the user): the diff goes back to the user for approval before it lands.';
   return f.kind === 'conflict'
     ? `${f.at === 'verify' ? 'Verification found that the current integration ref does not merge into this bead cleanly' : 'The merge queue could not land this bead'}: merging the ref into it conflicts in: ${f.files.join(', ')}. That merge is paused in this worktree. Resolve each conflict keeping both what main changed and what this bead is for, git add the files, and run git -c core.editor=true merge --continue exactly as written. Do not rebase: the branch is append-only, and a conflict resolved in this merge commit stays resolved. ${after}`
     : `The merge queue merged the ref into this branch, and the tests now fail: ${f.tests.length > 0 ? f.tests.join(', ') : f.detail}. Fix them in this worktree. ${after}`;

@@ -59,7 +59,7 @@ suite('capacityGate (bw-yjdk.4)', () => {
     const d = gate(90, 0.5, costOf(1));
     assert.strictEqual(d.kind, 'ask');
     if (d.kind === 'ask') {
-      assert.match(d.ask.text, /already past your reserve/);
+      assert.match(d.ask.text, /already past the user’s reserve/);
     }
   });
 

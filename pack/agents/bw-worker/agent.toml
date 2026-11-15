@@ -8,7 +8,7 @@
 # agent> <bead> --no-formula` (or nothing at all -- eligibility alone is
 # enough to wake a session) routes the raw bead; `prompt.template.md` is what
 # runs the /bw-dispatch contract on whatever `gc hook --claim` then hands
-# back. `default_sling_formula` below is for the other path: a human who
+# back. `default_sling_formula` below is for the other path: a user who
 # wants mol-bw-work's own per-step tracking of one specific bead sends
 # `gc sling <this agent> <bead>` (no `--no-formula`), which pours the formula
 # instead.

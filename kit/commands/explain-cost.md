@@ -4,7 +4,7 @@ argument-hint: [bead-id]
 allowed-tools: Bash(bd show:*), Read, Grep, Glob, Bash(node kit/scripts/explain-cost-write.js:*), Bash(node .claude/kit/scripts/explain-cost-write.js:*)
 ---
 
-Investigate bead `$ARGUMENTS`'s own session transcript(s) and write the judgment a human reader
+Investigate bead `$ARGUMENTS`'s own session transcript(s) and write the judgment a user reading it
 forms today by hand -- which stretches were expensive and why -- as that bead's
 `cost_explanation` metadata. This command only ever writes that one metadata key (via
 `explain-cost-write.js`, the only writer); it never changes the bead's title, status,

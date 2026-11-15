@@ -130,10 +130,10 @@ On activation, when bd's `export.auto` is off, Beadweaver offers to turn it on (
 
   | Answer | Stored | Offered in |
   |---|---|---|
-  | Just me | `snapshotPromptDismissed` in `~/.beadweaver/projects/<name>.json`, keyed by repo | Shared and Stealth |
+  | Just this user | `snapshotPromptDismissed` in `~/.beadweaver/projects/<name>.json`, keyed by repo | Shared and Stealth |
   | Everyone on this repo | workspace setting `beadweaver.snapshot.promptOnOpen` = `false` in `.vscode/settings.json`, committed | Shared only |
 
-  A Stealth repo commits nothing, so it is only ever offered "Just me". The earlier per-workspace dismissal (VS Code
+  A Stealth repo commits nothing, so it is only ever offered "Just this user". The earlier per-workspace dismissal (VS Code
   storage) is still honoured.
 
 ## Leak inventory
@@ -202,7 +202,7 @@ After the same re-check it:
 4. **Opens** the PR with `gh pr create` and records `pr_url`, then swaps `dispatch-merging` for `dispatch-pr-open` in one
    write. The queue's outcome is `pr-opened`; the bead keeps its branch and is not closed ([bw-dfsv.7](#following-the-pull-request-bw-dfsv7)).
 
-**Target branch (bw-rjqy).** "Origin main" above is the repo's *target branch*: the default branch unless the human
+**Target branch (bw-rjqy).** "Origin main" above is the repo's *target branch*: the default branch unless the user
 recorded another. The setting is `targetBranch` in `~/.beadweaver/projects/<name>.json`, beside `mode` and
 `storeLocation`, so nothing is written into the team's tree. With one recorded, step 3 squashes onto the freshly fetched
 `origin/<target>` and step 4 runs `gh pr create --base <target>`; the PR branch holds only the bead's change on top of
@@ -231,7 +231,7 @@ check can never see it. Each watcher pass (snapshot change or the safety poll) a
 | `OPEN`, or `gh` fails, or `MERGED` without a merge commit | unchanged; the next pass asks again (a `gh` failure is reported once as a merge-check error) |
 
 The sidebar row and the Dispatch panel (row and bead column) show *PR open* and the PR URL. PR open sits in the Active Beads
-**Merging** node: it is the system's move, not the human's.
+**Merging** node: it is the system's move, not the user's.
 
 **Residual.** Merge on a bead whose PR was closed reuses the recorded `pr_url` (and `PrHost.find` uses `--state all`), so it
 returns to PR open and then to Waiting on you again; reopen the PR on GitHub, or Set aside the bead.

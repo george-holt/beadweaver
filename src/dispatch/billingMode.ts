@@ -88,7 +88,7 @@ export function billingMismatch(recorded: unknown, reading: CapacityReading | un
   }
   const cause =
     recorded === 'api'
-      ? 'Launched on API billing (an API key or cloud provider in its environment) although your plan is available: it is charged per token, not against the plan'
+      ? 'Launched on API billing (an API key or cloud provider in its environment) although the user’s plan is available: it is charged per token, not against the plan'
       : recorded === 'plan'
         ? 'Extra usage was switched on after it launched: it can now bill beyond the plan'
         : 'Extra usage was switched off after it launched: it can no longer bill beyond the plan';

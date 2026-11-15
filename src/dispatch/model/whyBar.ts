@@ -65,7 +65,7 @@ const TERM_LABEL: Record<WhyTerm, string> = { value: 'value', flywheel: 'flywhee
 /** The tooltip's lines for a why-bar: one per segment, then the marks. Same segments the panel draws. */
 export function whyBarLines(w: WhyBar): string[] {
   const lines = [`Score ${w.score.toFixed(1)}: ` + w.segments.map((s) => `${TERM_LABEL[s.term]} ${s.width.toFixed(1)}${s.hatched ? '?' : ''}`).join(' · ')];
-  const marks = [w.unjudged ? 'unjudged (hatched)' : '', w.stale ? 'judgment stale' : '', w.humanSet ? 'human-set' : '', w.moved ? 'Planner moved this' : ''].filter((m) => m !== '');
+  const marks = [w.unjudged ? 'unjudged (hatched)' : '', w.stale ? 'judgment stale' : '', w.humanSet ? 'user-set' : '', w.moved ? 'Planner moved this' : ''].filter((m) => m !== '');
   if (marks.length > 0) {
     lines.push(marks.join(' · '));
   }

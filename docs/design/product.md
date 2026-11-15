@@ -11,7 +11,7 @@
 
 **Beadweaver lets engineers and PMs delegate work to AI agents without supervising the
 machinery.** It turns an idea into work items that each state their customer value and their
-definition of done, runs them in parallel, checks every one, and brings the human only the
+definition of done, runs them in parallel, checks every one, and brings the user only the
 decisions that are theirs. The engine room is replaceable; the method, the guardrails and the
 cost-and-value view are the product.
 
@@ -31,8 +31,8 @@ must not be required to understand the machinery, including non-developer PMs."
 | Stage | What the engine room is | Who can use it | Status |
 |---|---|---|---|
 | 1 | The author's own workplace, made a better experience: a cockpit over `bd` and `/bead` sessions | The author | Done (2026-10-01..14: epics bw-1vx, bw-zywh, bw-bhmc, bw-vczt) |
-| 2 | **Supervised.** Every gate is human; each check earns trust on evidence (the verify step, `[review]` criteria judged at Merge, the merge queue as the only path to `main`, the decision screen with the bill) | The author; an engineer who runs agents and can read the machinery | **Now** (bw-rdcs, bw-jmqz, bw-msxj and the reliability epics) |
-| 3 | **Unsupervised.** Checks graduate from human judgment to deterministic or sampled checks as the judgment stops varying; the human decides only what is theirs: what to build, what good means, what it was worth | Engineers and PMs, including non-developer PMs, who never need to open the engine room | The goal; see "Rollout" |
+| 2 | **Supervised.** Every gate is user-decided; each check earns trust on evidence (the verify step, `[review]` criteria judged at Merge, the merge queue as the only path to `main`, the decision screen with the bill) | The author; an engineer who runs agents and can read the machinery | **Now** (bw-rdcs, bw-jmqz, bw-msxj and the reliability epics) |
+| 3 | **Unsupervised.** Checks graduate from user judgment to deterministic or sampled checks as the judgment stops varying; the user decides only what is theirs: what to build, what good means, what it was worth | Engineers and PMs, including non-developer PMs, who never need to open the engine room | The goal; see "Rollout" |
 
 Stage 3 is the thesis of the essay drafts ("the gate is scaffolding, not policy"): a check that
 retires itself on evidence. Purpose and thesis are the same thing.
@@ -41,19 +41,19 @@ retires itself on evidence. Purpose and thesis are the same thing.
 
 Three pillars, from the explainer's value proposition (2026-10-24):
 
-- **Intent.** Capture human intent as customer value delivered, not as implementation. Every
+- **Intent.** Capture user intent as customer value delivered, not as implementation. Every
   epic states who it is for and what problem it solves (`/plan-epic`, bw-ermd); every work item
-  has acceptance criteria; AI-planned work is approved by the human in chat before any bead is created.
+  has acceptance criteria; AI-planned work is approved by the user in chat before any bead is created.
 - **Guardrails.** Real quality standards across the whole lifecycle, from the idea to the merge to
   what is learned in use: manual first, automated as each judgment settles. The AI keeps the
-  checklist, but it does not tick its own boxes: deterministic checks and the human verify its
-  claims. Run work in parallel, and surface only what needs the human: questions, failures,
+  checklist, but it does not tick its own boxes: deterministic checks and the user verify its
+  claims. Run work in parallel, and surface only what needs the user: questions, failures,
   merge-ready work, stalls.
-- **Cost and value.** The machine knows what each piece cost; only the human knows what it was
+- **Cost and value.** The machine knows what each piece cost; only the user knows what it was
   worth. Put them side by side at every decision.
 
 Standing constraints, not goals: durable state lives in beads (no side database); the engines'
-concepts, terminology and data stay compatible with Gas Town and Gas City; the human can dive
+concepts, terminology and data stay compatible with Gas Town and Gas City; the user can dive
 into, or take over, any agent session.
 
 ## Non-goals
@@ -131,7 +131,7 @@ Phases 1 to 4 are v2's; 5 to 7 replace v2's pools, advisors and validation tiers
 graduation that stage 3 needs. Each phase is gated on evidence before the next starts. v2's own
 later topics stay source material, taken up only when evidence asks for them. v2's advisors (its
 rollout step 6) were dropped with this rewrite; the value ranking they were to feed is now
-human-judged, stage-3 work, and the order in which execution-order work proceeds is recorded in
+user-judged, stage-3 work, and the order in which execution-order work proceeds is recorded in
 [decisions.md](../decisions.md#v2s-advisors-are-dropped-the-human-judges-value-per-epic-execution-order-work-runs-measurement-first-2026-10-31-bw-ccep).
 
 | # | phase | gate |
@@ -140,13 +140,13 @@ human-judged, stage-3 work, and the order in which execution-order work proceeds
 | 2 | **A working Gas City setup** in WSL: a reproducible scratch city, live supervisor responses from Windows; development stays on Windows ([decision](../decisions/archive/product.md#development-stays-on-windows-the-gas-city-city-lives-in-wsl-with-its-own-stores-2026-10-10-bw-gesb3)) | one bead landed through stock Gas City |
 | 3 | Stock Gas City by hand | five beads landed; attach, peek, reset are comfortable |
 | 4 | Pack v1 and the Gas City backend | a week of parallel work, no collisions, no change to bead data |
-| 5 | **The gate records its judgments**: every human decision at Merge, approvals and rejections with a reason, is durable bead data | a month of decisions on record; the first criterion whose judgment never varied is visible; evidence: [review-history-2026-10.md](../metrics/review-history-2026-10.md) |
+| 5 | **The gate records its judgments**: every user decision at Merge, approvals and rejections with a reason, is durable bead data | a month of decisions on record; the first criterion whose judgment never varied is visible; evidence: [review-history-2026-10.md](../metrics/review-history-2026-10.md) |
 | 6 | **The first check graduates**: one `[review]` criterion becomes a deterministic check or sampled review at a stated rate, on that record | no later merge invalidated by the graduated check; the human's attention per landed bead falls |
 | 7 | **A stranger runs one loop**: plan, dispatch, answer, decide, on their own repo, without the author present | one external user completes the loop and the feedback is recorded |
 
 ## The earlier framings
 
-Kept so the drift is legible. 2026-10-01 (bw-c5g): four jobs, with a human-friendly `bd` UI as
+Kept so the drift is legible. 2026-10-01 (bw-c5g): four jobs, with a user-friendly `bd` UI as
 the MVP. 2026-10-03 (bw-wurv): the v2 technical design, a cockpit that runs ready, well-specified beads
 concurrently with AI agents, primary user the author as Gas City's mayor.
 2026-10-24 (value-prop.md): the method for engineers and PMs. 2026-10-26: the journey above, which

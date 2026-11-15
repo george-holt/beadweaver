@@ -68,24 +68,24 @@ export function stateLabelOf(state: DispatchState, onHold: boolean, waitingReaso
 /** One short line of what a state's colour/pattern means, for a tooltip alongside `STATE_LABEL` (bw-fnjd). */
 export const STATE_MEANING: Record<DispatchState, string> = {
   'in-session': 'a live session is working on it',
-  'session-lost': 'marked running, but its terminal is gone — needs you',
+  'session-lost': 'marked running, but its terminal is gone — needs the user',
   'runner-offline': 'its backend is unreachable right now — wait for it, or Set aside',
-  'needs-input': 'waiting on you: the session asked a question',
-  failed: 'waiting on you: a check failed, the session is blocked on a decision, or a conflict',
-  'awaiting-merge': 'finished and verified, waiting on a human to merge — needs you',
-  review: 'merged to main; do its after-merge steps, then Done or Didn’t work… — needs you',
-  yours: 'claimed by you outside the dispatcher; Show Session or Set aside',
+  'needs-input': 'waiting on the user: the session asked a question',
+  failed: 'waiting on the user: a check failed, the session is blocked on a decision, or a conflict',
+  'awaiting-merge': 'finished and verified, waiting on the user to merge — needs the user',
+  review: 'merged to main; do its after-merge steps, then Done or Didn’t work… — needs the user',
+  yours: 'claimed by the user outside the dispatcher; Show Session or Set aside',
   outside: 'in progress, but not started by the dispatcher',
   queued: 'queued, waiting for a session slot',
   retrying: 'a check failed; the failure went back to its session',
   verifying: 'the session has ended; its checks are running before it can merge',
   merging: 'in the merge queue',
   'pr-open': 'a pull request is open; it merges when GitHub merges it',
-  'cleanup-pending': 'merged, but its worktree or branch is still there — needs you',
+  'cleanup-pending': 'merged, but its worktree or branch is still there — needs the user',
   parked: 'tests already fail on main; parked until main changes',
   deferred: 'deferred',
   waiting: 'blocked on other beads',
-  gated: 'needs a human before it can start',
+  gated: 'needs the user before it can start',
   ready: 'eligible to start now',
 };
 
@@ -360,10 +360,10 @@ export interface StateBarSegment {
 /** The bar's seven segments, in the stated order, before each gets its count. Same groups, labels and attention
  * levels as the legend chips bw-reme.3 replaced, now drawn as one proportional bar instead of seven standalone chips. */
 const STATE_BAR_GROUPS: ReadonlyArray<{ group: Group; label: string; attention: Attention }> = [
-  { group: 'you', label: 'Needs you', attention: 'act' },
+  { group: 'you', label: 'Needs the user', attention: 'act' },
   { group: 'system', label: 'System working', attention: 'glance' },
   { group: 'queue', label: 'Queued', attention: 'glance' },
-  { group: 'yours', label: 'Yours', attention: 'glance' },
+  { group: 'yours', label: 'The user’s', attention: 'glance' },
   { group: 'ready', label: 'Ready', attention: 'ignore' },
   { group: 'blocked', label: 'Blocked', attention: 'ignore' },
   { group: 'plan', label: 'Needs planning', attention: 'ignore' },
@@ -625,7 +625,7 @@ function paceMeter(label: string, longName: string, w: CapacityWindow | undefine
       usedPct: 0,
       usedLabel: 'claude not found',
       timeLeftLabel: '',
-      tooltip: `${longName}: no reading. Beadweaver could not find your claude CLI on the PATH VS Code started with, nor in ~/.local/bin, Homebrew, npm's global prefix or nvm/fnm. Install Claude Code, or start VS Code from a terminal where \`claude\` runs, then reload the window.`,
+      tooltip: `${longName}: no reading. Beadweaver could not find the user's claude CLI on the PATH VS Code started with, nor in ~/.local/bin, Homebrew, npm's global prefix or nvm/fnm. Install Claude Code, or start VS Code from a terminal where \`claude\` runs, then reload the window.`,
     };
   }
   if (!w) {
@@ -670,7 +670,7 @@ function paceMeter(label: string, longName: string, w: CapacityWindow | undefine
     usedLabel: `${Math.round(used)}% used`,
     timeLeftLabel: `${timeLeftText} left`,
     ...(projection ? { projection } : {}),
-    ...(reservePercent !== undefined ? { reserve: { startPct: 100 - reservePercent, label: `Your ${reservePercent}% reserve starts at ${100 - reservePercent}%` } } : {}),
+    ...(reservePercent !== undefined ? { reserve: { startPct: 100 - reservePercent, label: `The user's ${reservePercent}% reserve starts at ${100 - reservePercent}%` } } : {}),
     tooltip: `${longName} · ${Math.round(used)}% used · resets ${resetClock} (in ${timeLeftText}) · ${paceText}`,
   };
 }
@@ -857,7 +857,7 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
     case 'ready':
       return `Eligible: #${rank} in the queue`;
     case 'gated':
-      return `Needs a human first: ${i.gates.filter((g) => !g.ok).map((g) => g.detail).join('; ')}`;
+      return `Needs the user first: ${i.gates.filter((g) => !g.ok).map((g) => g.detail).join('; ')}`;
     case 'waiting':
       return `Waiting on ${i.unmet.join(', ')}`;
     case 'in-session':
@@ -878,7 +878,7 @@ function reasonOf(i: DispatchItem, rank: number | undefined): string {
       if (i.manualClaim) {
         return i.sessionDead ? `Claimed in a chat session (${i.session ?? 'unknown'}) that is no longer running` : `Claimed in a chat session (${i.session ?? 'unknown'})`;
       }
-      return 'Claimed by you outside the dispatcher';
+      return 'Claimed by the user outside the dispatcher';
     case 'outside':
       return 'In progress, but not started by the dispatcher';
     case 'queued': {

@@ -94,7 +94,7 @@ export function classify(group: string, row: string): Phase {
   if (/Ready to merge/i.test(row) || /^Ready to merge/i.test(group)) return 'ready';
   if (/fixing: conflict with main/i.test(row)) return 'fixing';
   if (/Verifying/i.test(row) || /^Verifying/i.test(group)) return 'verifying';
-  if (/Needs you/i.test(row) || /^Needs you/i.test(group)) return 'needs-you';
+  if (/Needs the user/i.test(row) || /^Needs the user/i.test(group)) return 'needs-you';
   if (/Working|Running|Retry|In session/i.test(row)) return 'working';
   return 'other';
 }

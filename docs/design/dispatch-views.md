@@ -33,7 +33,7 @@ and its prototype `Bead Dispatch Live.dc.html`; [v2](source/technical-design-v2.
   The handoff's footprint gate, footprint chips, "footprint clash" tile state and the slot
   planner's file-overlap checks are **not** part of this design. The built footprint enforcement
   is removed under its own bead (C1).
-- The handoff adds four new concepts. **Epic order** (a human-ranked list of epics, used in
+- The handoff adds four new concepts. **Epic order** (a user-ranked list of epics, used in
   ranking), **gate labels** (`needs-design`, `needs-decision`), **parked staleness** and the
   **slot planner** (batch sling). Each needs a decision before it is built (§7).
 
@@ -67,7 +67,7 @@ success metrics.
 The handoff splits held beads into **in session** and **parked**. Parked beads do not use a slot
 and are offered "Resume or hand back". In lite, every held label except `dispatch-running` is
 *expected* to have no session, because the session ended and verify ran. Those beads are
-waiting on the human, not "parked". Proposed derived state, shown with the handoff's visual
+waiting on the user, not "parked". Proposed derived state, shown with the handoff's visual
 grammar:
 
 | label | live terminal | proposed state (tile label) | uses a slot | in Needs you | named fix (bead panel action) |
@@ -104,7 +104,7 @@ needed the tooltip fix only, not a new border.
 
 **Built (bw-vsnu):** `dispatch-human` is one label for two different things — a bead `/bead` was
 claimed into directly (no sling record, no `dispatch_session`: `manualClaim` on `DispatchItem`)
-and a bead the dispatcher slung and the human then took over (keeps its sling/session metadata
+and a bead the dispatcher slung and the user then took over (keeps its sling/session metadata
 under the label swap, launcher.ts's `doTakeover`). Both showed as the same "Yours" tile with the
 same person icon, so a manual claim read as a stuck, never-dispatched bead with no sign a chat
 session held it, and its menu offered Hand back to system (certain to refuse: no sling record to
@@ -122,7 +122,7 @@ is the one verb left on a manual claim, and is how its claim is released.
 crashed or wrote a malformed handoff, and one that finished a well-formed handoff with
 `outcome: blocked` (conventions.md#verify: both set `dispatch-failed`, since a blocked session is
 not retried either). Both showed as plain "Failed" with the red error icon, so a session that had
-correctly stopped to ask the human to pick between two valid next steps read exactly like a crash.
+correctly stopped to ask the user to pick between two valid next steps read exactly like a crash.
 Fix, UI-only (the label and every retry/merge rule that reads it are unchanged): `verify.ts`'s
 `unfinished()` sets a `blocked: true` flag on the `VerifyResult` (and so in the `verify` metadata
 record) only for a parsed, well-formed `outcome: blocked` handoff — never for a missing or
@@ -160,7 +160,7 @@ holds a slot until it is relaunched or handed back. That is why it goes in Needs
 
 **Amended (bw-eptd.2):** sessions now stay alive after their handoff, so the count is the labels
 (`dispatch-running`, `dispatch-retrying`) **plus** any bead with a live `bead ‹id›` session terminal,
-whatever its label: a session idle after its handoff, or waiting on the human, holds its slot until
+whatever its label: a session idle after its handoff, or waiting on the user, holds its slot until
 the bead lands or is set aside (the model's `usesSlot`, the launcher and the wait queue agree).
 
 ### 4.3 Eligibility: the model's own `deps` gate vs `bd ready`
@@ -187,7 +187,7 @@ as its own open `blocks` blockers plus its open parent's, transitively (parent v
 | gate | handoff | built | proposal |
 |---|---|---|---|
 | deps | graph wait = 0 | `bd ready` | §4.3 |
-| label | `needs-design`, `needs-decision` (setting `gateLabels`) | any `dispatch-*` (and a leftover retired `draft` label, which reads as Gated) | The Draft state, its tile and the Drafts view were removed in bw-qktp. `gateLabels` adds human-defined gates on top. **New eligibility rule** → conventions.md, Q4 |
+| label | `needs-design`, `needs-decision` (setting `gateLabels`) | any `dispatch-*` (and a leftover retired `draft` label, which reads as Gated) | The Draft state, its tile and the Drafts view were removed in bw-qktp. `gateLabels` adds user-defined gates on top. **New eligibility rule** → conventions.md, Q4 |
 | footprint | shared *file* with a held bead; footprint optional (`requireFootprint` false) | glob overlap with any held bead; **footprint required** | **none.** Footprints are shelved (`bw-mafk`). The gate strip has three segments: deps, label, criteria |
 | criteria | `acceptance_criteria` present | rule 5 | same |
 | pools | — | rule 4, built (bw-hjrn.4): `checkEligibility`'s `pool` reason, enforced at launch and the wait queue, not in the 3-segment gate strip | gate strip stays deps/label/criteria; a full pool is a wait (`dispatch-queued`), not a gate a card shows |
@@ -242,7 +242,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   `prefers-reduced-motion`. Vocabulary and rationale:
   [decisions/product.md](../decisions/archive/product.md#session-liveness-and-activity-come-from-claude-codes-session-files-2026-10-06-bw-bxru).
 - **Attach = take over.** v2 says typing into a live session redirects it, so the cockpit must
-  mark the bead human-owned first. **Proposal:** Attach is the existing `takeOverBead`. There is
+  mark the bead user-owned first. **Proposal:** Attach is the existing `takeOverBead`. There is
   no separate "peek" in lite. A focused terminal accepts input, so peek and take over cannot be
   told apart. *Superseded for seeing a session by bw-eptd.2 (below); Take over itself is gone (bw-eptd.6): a manual claim is Running, and Start & show opens an Eligible bead's session shown.*
 - **Sessions are hidden until one of you needs the other (built, bw-eptd.2).** Every Lite session's
@@ -260,9 +260,9 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   today: no sidebar tree row carries Show/Hide session yet (the notification and the palette reach
   them from anywhere). Contract:
   [conventions.md](conventions.md#session-visibility-show-session-hide-session-bw-eptd2).
-- **Hand back** (lite, no pack) **was replaced by bw-rdcs.9**: it reopened the bead (bw-yrru), so a bead the human
+- **Hand back** (lite, no pack) **was replaced by bw-rdcs.9**: it reopened the bead (bw-yrru), so a bead the user
   did not want could be slung again. Now *Hand back to system* returns a taken-over bead to the dispatcher and
-  verifies it, and *Set aside…* makes the human choose *later* (`bd defer`) or *never wanted* (closed as won't do); a bead
+  verifies it, and *Set aside…* makes the user choose *later* (`bd defer`) or *never wanted* (closed as won't do); a bead
   never drops back into the queue
   ([conventions.md](conventions.md#ownership-verbs-start--show-stop-set-aside-bw-rdcs9-bw-vbvr-bw-eptd6)).
   Needs a confirmation step (Q7).
@@ -296,7 +296,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   takes `queue[0]`) are epic rank, then child rank. An item with no (or a malformed) rank is shown at
   its priority-then-score place among the ranked ones (*built: bw-kkqa.2*, `seededOrder` in
   `src/dispatch/model/stackRankSeed.ts`): before the first ranked item it precedes, else last; ranked items never
-  move. It stores a rank only when the human moves it (the move first stores the places its unranked siblings were
+  move. It stores a rank only when the user moves it (the move first stores the places its unranked siblings were
   shown at, so the stored ranks reproduce the list) or asks for Sort by score (below). The `priority` rank mode is unchanged. This reverses Q11's "no `epic_rank`
   metadata" (decision "Stack rank is the order", docs/decisions.md). The reorder UI for the stack rank is a separate bead (bw-kkqa.1).
 - **The score is WSJF (bw-1wr.13; decision "The WSJF score", docs/decisions.md)** *(built: bw-1wr.14, `wsjfScore` in
@@ -304,7 +304,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   `src/dispatch/estimate.ts`; the stack-rank seeding that reads it is bw-kkqa.2)*: v2's
   cost-of-delay terms divided by job size,
   `score = (w_v·value + w_f·flywheel + w_u·log2(1+unblocks) + w_e·inflight + w_a·age) / size`.
-  `value`, `flywheel` and `size` are the human's 1–5 judgments, own or inherited from the epic (conventions.md
+  `value`, `flywheel` and `size` are the user's 1–5 judgments, own or inherited from the epic (conventions.md
   "Judgment keys"); an unset value or flywheel is 3, flagged unjudged; an unset size is the measured default from the
   epic's merged children. `inflight` is 5 when the bead's epic has a child labelled `dispatch-running` or
   `dispatch-needs-merge`, else 0. `age` is days since created (decision bw-1vx.4) divided by 7, capped at 5. Weights
@@ -319,15 +319,15 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
   sidebar Epics tree's title bar, and in the palette. With the `epics` scope it rewrites the stack rank of the open
   epics; given an epic's id (or chosen from its list), of that epic's open beads: fresh ranks in priority-then-score
   order (priority ascending, score descending, id), every item of that one scope and nothing outside it
-  (`DispatchActions.sortByScore`, each rank read back). It runs only when the human asks; nothing re-sorts a ranked
+  (`DispatchActions.sortByScore`, each rank read back). It runs only when the user asks; nothing re-sorts a ranked
   item on its own.
 - **The why-bar** *(built: bw-1wr.15; `whyBarOf` in `src/dispatch/model/whyBar.ts`, exposed as `DispatchItem.whyBar`)*:
   the score drawn as stacked contributions, one segment per term (value, flywheel, unblocks, in flight, age), each
   `weight × term / size`, so the segment widths sum to the score. A value or flywheel segment is **hatched** where
   that judgment is unset (a 3 stood in). Marks beside it: *unjudged*, *judgment stale* (the judged bead's direct
-  children differ from `judged_children`, conventions.md "Judgment keys"), *human-set* (the judgment is on the bead
+  children differ from `judged_children`, conventions.md "Judgment keys"), *user-set* (the judgment is on the bead
   itself, not only inherited) and *Planner moved this* (the bead's epic-mode queue position differs from
-  `DispatchSnapshot.rankSeen`, the position the human last saw; absent = nothing moved). The Bead panel's column
+  `DispatchSnapshot.rankSeen`, the position the user last saw; absent = nothing moved). The Bead panel's column
   (`BeadColumn.whyBar`, drawn by `WhyBarView`) and the Queue node (`BeadNode.whyBar`, tooltip lines from
   `whyBarLines`) both read the item's one `whyBar`, so they cannot disagree. *(not built: the host does not yet
   persist `rankSeen`, so "Planner moved this" has no producer outside the model.)*
@@ -361,7 +361,7 @@ The tile shows the first, in the handoff's order. The 4-segment gate strip shows
 (`question`), answered through *Show Session*; there is no Lite broker, so only asks relayed by Gas City's `cityBridge` poller reach
 this group. `beadweaver.lite.askTimeoutSeconds` and `beadweaver.lite.sessionMode` below are removed.
 
-A dispatched session that needs a permission or a question answered waits for a human (conventions.md,
+A dispatched session that needs a permission or a question answered waits for a user (conventions.md,
 [Permissions](conventions.md#permissions-bw-napf)). Needs You shows each such ask as an entry in a first group, **Asking (n)**,
 above every other group, because a live session is blocked on it:
 
@@ -395,7 +395,7 @@ above every other group, because a live session is blocked on it:
   nothing**; the entry remains. Opening the same ask again reveals its tab. The tab closes by itself when the ask stops
   pending (answered or denied elsewhere, session gone). Permission asks use the same kind of tab (above).
 - **Counts:** the Needs You badge and the status bar count pending asks with the other needs-you entries; the status bar names
-  them in words: `$(pulse) 2 need you (1 asking)` (bw-hjrn.16; was `$(pulse) Window 46% · Week 62% · 2 need you (1 asking)`
+  them in words: `$(pulse) 2 need the user (1 asking)` (bw-hjrn.16; was `$(pulse) Window 46% · Week 62% · 2 need you (1 asking)`
   from bw-hjrn.2, and `1/3 · 0 held · 2 need you (1 asking)` before that).
 
 Code: `needsYouModel.ts` (`AskNode`, the group, the counts), `askPrompt.ts` (the choices and the decisions sent),
@@ -452,7 +452,7 @@ flagged where this derivation disagrees with the code.
 | any state + `labelConflict` (`NeedsYouKind` `'label-conflict'`) | you (Resolve Label Conflict…) | whatever the base state says | whatever the base state says | medium (a convention violation) · rare | **unchanged from the base state** — pushed as a *second*, additive `needsYou` entry ([dispatch.ts:936-939](../../src/dispatch/model/dispatch.ts)), never promoted | **Disagreement #3**, same shape as #1: a `ready` bead with a label conflict stays "ignore" on its card while also sitting in Needs you. |
 | `waiting` (blocked on an open dependency; rev-4's informal "Blocked") | nobody, until the blocker closes | no | none | none right now, by definition · very common | ignore / blocked | **Disagreement #2** (naming, not logic): see `failed`+`blocked` above — the model's `'blocked'` `NeedsYouKind` and rev-4's "Blocked" legend group (which this state belongs to) are unrelated. Filed as [bw-uwrt](#). |
 | `deferred` | you, later, by your own earlier choice (not "nobody" — you parked it on purpose) | no | none | none (deliberate) · rare | ignore / blocked (judgment call, [dispatch.ts:231-234](../../src/dispatch/model/dispatch.ts), no rev-4 entry) | semantic nuance only: "chose not to act" (`deferred`) and "cannot act yet" (`waiting`) share a group though they arrived differently; the attention *level* is right either way (nothing to do), so not reopened here |
-| `ready` | system (eligible for the next Start) | no | none | none immediately (a human noticing "there's ready work" is a throughput concern, not an attention one) · common | ignore / ready | — |
+| `ready` | system (eligible for the next Start) | no | none | none immediately (a user noticing "there's ready work" is a throughput concern, not an attention one) · common | ignore / ready | — |
 | any state + `mergedUnverified` | you (the branch reached `main` unverified — check it, then Confirm Merged… closes it, bw-jvwf) | no, typically (post-merge) | usually none | highest — overrides every other kind ([dispatch.ts:916](../../src/dispatch/model/dispatch.ts)) · rare | **act / you**, regardless of base state | — |
 
 **"Active now" cannot be read off `DispatchState` alone.** It needs the override chain above
@@ -543,7 +543,7 @@ entry. The sidebar no longer shares the graph's grouping function at all: the gr
 | **Working** | `in-session` (not stalled), `retrying` (alive), `yours` (fresh, taken over or manual), `outside` | Same beads as the old **Active** plus the old **Yours**, merged into one node: both read as "someone or something is working this by hand or in a live process" from the pane's point of view. |
 | **Verifying** | `submitted`, `verifying` | `submitted` moves here from the old **Queued** — the epic's description places it with the system step it is waiting to be picked up for, same as `verifying` itself, not with `queued`'s "waiting for a slot" meaning. |
 | **Needs you** | The overrides `attentionGroupOf` already checks (merged unverified, ended without a handoff, a stalled in-session bead, a stale or session-dead `yours` claim, a queued bead stuck past `waitAlertMinutes`), plus `session-lost`, `runner-offline`, `needs-input`, `failed` (Answer/agent-blocked included), `cleanup-pending` as base states. Sub-grouped by first move, not root cause: **Answer** (needs-input, agent-blocked), **Check on it** (stalled, session-lost, ended-no-handoff, failed, runner-offline, session-dead, merged-unverified, queue-stale), **Tidy up** (label-conflict, cleanup-pending, stale claim, gate-label). | Same beads as the old **Needs you**, minus `awaiting-merge` (now its own node, below), plus the new first-move sub-grouping in place of one entry per `NeedsYouKind`. |
-| **Ready to merge** | `awaiting-merge` | Split out of the old **Needs you**: a verified, finished bead waiting for a human to merge reads as a different kind of "done" than a bead actively asking a question, even though both are nominally Act-now. |
+| **Ready to merge** | `awaiting-merge` | Split out of the old **Needs you**: a verified, finished bead waiting for a user to merge reads as a different kind of "done" than a bead actively asking a question, even though both are nominally Act-now. |
 | **Merging** | `merging`, `pr-open` | Same as the old **Active**'s `merging` member, now its own node rather than sharing Active/Working with live sessions. `pr-open` (bw-dfsv.7, Stealth: `dispatch-pr-open`) joins it: the system's move, GitHub merging the pull request. Its row and the Dispatch panel's row and bead column show the word *PR open* and the PR URL (`pr_url`; `DispatchItem.prUrl`). |
 
 `ready` and `gated` have no Active Beads node (the old **Ready** and **Needs planning**
@@ -650,9 +650,9 @@ whether empty or not, so expansion and selection survive 0 → n → 0.
 
 **Built (bw-dxyw): a stopped session.** A live in-session bead whose Claude session file reads `idle` for the whole grace period (`IDLE_GRACE_MS`, 30 s, so the gap between two turns does not flicker) and whose `handoff_at` is not newer than `dispatch_started_at` (every start, relaunch and send-back restamps it) is Needs You as `session-stopped`, row label "Session stopped, waiting for you", Show Session first (it shares the `session-waiting` row verbs). A dispatched session gets one prompt, so nothing continues it but the human: a definite signal, not a heuristic (`ClaudeSessionReader` stamps `idleSince`, `attributeSessions` returns `stopped`, `DispatchSnapshot.stoppedSessions`, `DispatchItem.sessionStopped`). A *busy* but quiet session is still the stalled heuristic below. Detection and display only: no stop guard, hook or label write. *Not yet wired:* the `beadweaver.notifications.notifyOn` enum and the Show Session menu entry in package.json name `session-waiting` only; `session-stopped` is on by default in code and borrows `session-waiting`'s menu.
 
-The heuristics left Needs You because none is a definite human-only signal — the session may still be working, a slot
+The heuristics left Needs You because none is a definite user-only signal — the session may still be working, a slot
 may still free up — and the shared model moved with them (`attentionGroupOf`, `activeNodeOf`), so the graph's Act-now
-lane and the badge follow. Over spend stays: money is being spent past a limit the human set. *Who can retry a
+lane and the badge follow. Over spend stays: money is being spent past a limit the user set. *Who can retry a
 cleanup* comes from the reconciler: its retry-cleanup rule now makes an `offer` (not a `skip`) for the three cases no
 later pass fixes — no `merged_commit`, one not on main, a dirty worktree — and the model reads the offer set it already
 receives (`snapshot.reconcileOffers`) into `cleanupRetryable`. A busy queue or ungathered facts stay a skip, so the bead
@@ -1017,7 +1017,7 @@ word already say what state a bead is in. Instead:
   `beadweaver.lite.verifyRetries`). Neither counter is cleared when its fix lands, so the start stamp decides which one
   this run is: a merge fix only when the queue's own `send-to-session` step brackets `dispatch_started_at` (both
   send-backs stamp it; `retry.ts`), else a nonzero retry count (reset at every launch). A session waiting at its
-  prompt keeps its Waiting word. A pending human verb (bw-tjvp) still replaces either word while it is in flight.
+  prompt keeps its Waiting word. A pending user verb (bw-tjvp) still replaces either word while it is in flight.
 
   **Why snapshot-accurate, not a live ticking clock (bw-vczt.12).** Every duration is computed once, in `derive()`,
   from `DispatchSnapshot.now`; nothing re-renders the graph between snapshots just to age a number up. A ticking
@@ -1065,7 +1065,7 @@ word already say what state a bead is in. Instead:
   with the panel's ledger row; its own `ResizeObserver` decides label-vs-icon-only the same way
   (`stateBarLabelsFit`). The strip has no canvas to spotlight a group on, so its segments are plain buttons with
   no-op pin/hover (`onPin`/`onHover` do nothing) rather than real affordances. The text line below it reads
-  `"n running · n need you · n ready"`, pulling the two counts straight from the bar's `you` and `ready`
+  `"n running · n need the user · n ready"`, pulling the two counts straight from the bar's `you` and `ready`
   groups rather than the old held/eligible sums (so the strip's wording matches the panel's state-bar group
   names, not its own); it carries no session-cap value (bw-hxxz) — the cap shows only in the slot planner.
   Under the text line, the **Window and Week capacity meters** (bw-hjrn.16): `StripView.capacityMeters` is
@@ -1575,7 +1575,7 @@ verb. The right-click menu also repeats the row's inline actions (inline icons a
 
 **Why one screen at two points (bw-jmqz.5).** *Merge…*'s review and a Failed bead's menu verbs
 (*Retry*, *Send back…*, *Take over*, *Set aside…*) show the same facts -- customer value, demo media, checks, the
-bill, every criterion's evidence -- but a human reads them at two different moments of the same question, "is this
+bill, every criterion's evidence -- but a user reads them at two different moments of the same question, "is this
 bead's work actually done." One component (`decisionHtml.ts`/`decisionPanel.ts`) that renders both states, rather
 than a Ready-to-merge-only review panel plus a separate Failed-only verb set reading the same bead fields twice,
 keeps that question's evidence in one place as the states it covers grow (bw-jmqz.6's mid-work Scope ask opens the
@@ -1586,7 +1586,7 @@ actions section, not the evidence sections, is what tells them apart.
 **Why a refresh keeps your place (bw-mysd.1).** The screen used to replace its whole page on every change event, and
 change events fire on every store refresh, including an agent's transcript writes: each redraw, with a real `bd show`,
 wiped the merge note, reason, rating, ticked "unsatisfied" boxes, an open Technical detail and the scroll, and a refused
-Merge's own re-render did the same. The rule: *a background re-render never costs the human anything.*
+Merge's own re-render did the same. The rule: *a background re-render never costs the user anything.*
 `DecisionPanel.render({background: true})` (1) reads through the snapshot backend (`deps.snapshot`), not `bd show`;
 (2) draws nothing when the page equals the one shown (`renderDecisionPanel` without nonce, as `BeadPanel.contentOf`,
 bw-zuwr); (3) over a page that has reported input (`pageState.ts` `hasInput`) keeps it and posts `changed`, which
@@ -1620,7 +1620,7 @@ agent-written, so everything else in it stays escaped text.
   deliberate review step, so a confirm on top of it was redundant. `DecisionPanel.handleMessage` disposes the
   panel on a successful Merge, Reject, Accept and defer, Retry or Send back -- it no longer lingers showing
   "not awaiting a decision" once the bead's `dispatch-needs-merge`/`dispatch-failed` label is gone. A failed
-  attempt (e.g. `queued: false`) leaves it open with the `Not merged: ...` message so the human can retry or
+  attempt (e.g. `queued: false`) leaves it open with the `Not merged: ...` message so the user can retry or
   choose another verb. Take over and Set aside are unchanged -- still just a re-render.
 - ***View Decision…*** (`beadweaver.viewDecisionBead`, the `viewDecision` verb, `states: ['failed']`) -- the
   Failed/Stuck counterpart, added by this bead because none of *Retry*, *Send back…*, *Take over* or *Set aside…*
@@ -1638,13 +1638,13 @@ Discuss), and the technical `detail` inside a collapsed `<details>`. Show Sessio
 
 - **An option click** posts the option's index; `DecisionPanel` maps it to the label of the decision it rendered and
   calls `DispatchActions.pickDecision`, which re-reads the decision (a label it does not offer is refused, nothing
-  sent), then runs Show Session with the line `The human's choice: <label>. The agent says in one line what it will do,
-  then waits for the human's reply before acting.` as its prompt -- bw-eptd.11's delivery (`Launcher.showSession(id, {prompt})`): typed into a
+  sent), then runs Show Session with the line `The user's choice: <label>. The agent says in one line what it will do,
+  then waits for the user's reply before acting.` as its prompt -- bw-eptd.11's delivery (`Launcher.showSession(id, {prompt})`): typed into a
   live session, or the first prompt of a resumed one, made shell-inert either way. An option labelled Discuss is Discuss.
 - ***Discuss…*** sends `DECISION_DISCUSS_PROMPT` the same way: restate the decision in at most 5 lines -- the ask,
   each option and what it leads to, the recommendation -- then wait.
 - **Why wait-for-my-reply, never "Continue in this worktree".** A click is cheap and a session acting on a mis-click
-  is not: the session answers in the terminal Show Session just brought forward, and the human's reply there is what
+  is not: the session answers in the terminal Show Session just brought forward, and the user's reply there is what
   lets it act. No new terminal and no cap logic: Show Session is the one way in (bw-eptd.2 D2 reversed bw-bmtp D2).
 - **Events:** `decision-pick {option, recommended}`, `decision-discuss` once the line reached the session, and
   `decision-detail` when the detail is opened ([conventions.md "Event log"](conventions.md#event-log-bw-vayz1)).
@@ -1929,7 +1929,7 @@ City already has a concept, use theirs. Where neither has one, don't add one unl
 | Q14 | Read path | **Revised (user, 2026-10-05):** the read path is undecided until spike `bw-gwze` (storage modes: embedded, local service, remote service) settles it, and `bw-kyww` is now blocked by `bw-gwze`. `SnapshotSource` (`bw-bhmc.1`) sits behind a read interface, starts with one spawned `bd list` per change, and does not depend on `bw-kyww`. Replacing the drop-events window with defer-not-drop (R2) moves to `bw-kyww` or its replacement, because it depends on whether reads touch the watched files |
 | Q15 | Remove the built footprint enforcement (C1)? | **Yes**, as the first bead of the new epic. Disconnect the uses and keep `footprint.ts` and its tests, so reviving `bw-mafk` is cheap |
 | Q16 | Does `/bead` label in every repository? | **A config setting, default on in every repository** (user, 2026-10-05). Proposed mechanism: a per-workspace `bd config` key that the claim hook reads. An absent key means on. No new file |
-| Q17 | Keep effective priority (our invention, not Gas City's) | **Yes**, keep it. The v2 weighted score stays off until human value judgments exist (bw-1wr.13; v2's advisors were dropped 2026-10-26, [decision](../decisions.md#v2s-advisors-are-dropped-the-human-judges-value-per-epic-execution-order-work-runs-measurement-first-2026-10-31-bw-ccep)) |
+| Q17 | Keep effective priority (our invention, not Gas City's) | **Yes**, keep it. The v2 weighted score stays off until user value judgments exist (bw-1wr.13; v2's advisors were dropped 2026-10-26, [decision](../decisions.md#v2s-advisors-are-dropped-the-human-judges-value-per-epic-execution-order-work-runs-measurement-first-2026-10-31-bw-ccep)) |
 
 **Note on Q6: `/bead` applying a label.** The existing state that fits is `dispatch-human`
 (Human-owned: `in_progress`, "human finishes or hands back", uses no slot), so no new label is
@@ -1996,7 +1996,7 @@ layer-2 design inside the bead that builds it.
 | **DispatchStore** | holds the latest model + shared UI state (`selectedBeadId`, `focusEpicId`, `batch[]`). One event all surfaces subscribe to. Selection is shared across trees, webviews and QuickPicks | new | `src/dispatch/store.ts` |
 | **DispatchActions** | sling(ids[]) via `Launcher` (per-bead result), attach (`takeOver`), relaunch, hand back, answer (`answerQuestion`), reorder epic. The only writer | new, over built pieces | `src/dispatch/actions.ts` |
 | **Sidebar trees** | Needs you, Sessions, Queue, Epics. TreeItem label + description + codicon, `ThemeColor` for state icons, inline actions, `getParent` so Show Bead… can `reveal` | new | `src/views/dispatchTrees.ts` |
-| **Status bar + badge** | `$(pulse) n need you` (bw-hjrn.16: the Window/Week percentages bw-hjrn.2 added moved to the sidebar strip's meters, and stay in the tooltip; was `n/cap · n held` before bw-hjrn.2), warning background when the window is projected to go unused at this pace while ready work waits. Badge = needs-you count | new | `src/views/dispatchStatus.ts` |
+| **Status bar + badge** | `$(pulse) n need the user` (bw-hjrn.16: the Window/Week percentages bw-hjrn.2 added moved to the sidebar strip's meters, and stay in the tooltip; was `n/cap · n held` before bw-hjrn.2), warning background when the window is projected to go unused at this pace while ready work waits. Badge = needs-you count | new | `src/views/dispatchStatus.ts` |
 | **Commands** | the handoff's 14 commands. Every bead argument resolves through a ranked QuickPick | new + existing | `src/views/dispatchCommands.ts` |
 | **Dispatch panel / strip** | webviews that render a *view model*. They never derive state and never call `bd` | new | `src/views/dispatchPanel.ts`, `webview/dispatch/` |
 
@@ -2021,7 +2021,7 @@ the priority bands, holding every open non-epic bead with no parent epic (`noEpi
 (`beadweaver.issues`, `issuesTree.ts`) is removed: its title-bar verbs (Create, Open Issues List, Refresh) and
 row verbs (Close, Undefer, New Child, Delete) move onto All Issues, keyed off the plain `bead`/`queue.bead`/
 `bead.deferred`/`epic` `contextValue`s the Epics tree already used, rather than the old `issue.<status>(.epic)?`
-scheme. `messageFor` (backend-error-to-human-message) moves to its own module,
+scheme. `messageFor` (backend-error-to-user-message) moves to its own module,
 [backendMessages.ts](../../src/views/backendMessages.ts), since every surface that showed it (not only the old
 Issues tree) still needs it.
 **Built (bw-nzzt.4):** All Issues filters. Three title-bar buttons -- **Filter by Status…** and **Filter by Type…**
@@ -2089,7 +2089,7 @@ graph lane header -- and of the bead panel header when the bead is an epic) slin
 is work (not an epic or decision) and not already dispatched, from a fresh `bd list`, blockers first (`epicSlingIds`,
 `src/dispatch/epicSling.ts`); a child whose blockers are open is queued behind them ([wait reason
 `blocked`](conventions.md#wait-queue-bw-hjrn3)) and the wait queue starts it once they close, so the stack runs wave
-by wave with no further sling. Each bead still stops at Ready to merge for the human's Merge, which is what closes it
+by wave with no further sling. Each bead still stops at Ready to merge for the user's Merge, which is what closes it
 and frees the next wave. It is Gas Town's convoy stage + launch with the Deacon's feed folded into the wait queue;
 there is no auto-merge. The queued bead's reason reads "Queued: waiting for its blockers to close".
 When a slot frees the wait queue prefers a queued bead that shares no frequently-conflicting file with running work
@@ -2130,7 +2130,7 @@ with ONE `bd update id1…idN` (`IssueBackend.updateMany`, `Launcher.enqueueMany
 ids) land together per child, from the cockpit's in-memory snapshot (`cachedIssues`; a `bd list` first is seconds on a
 busy store) and guarded by `--if-status open`. The panel says "Queuing…" at once, and the summary names the count and
 ids; the wait queue (which also runs after every activation) starts them as blockers close and slots free. The
-store check, the one read it skips, runs while the human reads the preview (`Launcher.preflight`). *Why:* the
+store check, the one read it skips, runs while the user reads the preview (`Launcher.preflight`). *Why:* the
 requirement was the whole epic enqueued in 1 s and surviving an extension host restart; sessions, worktrees and
 `npm ci` are minutes of work that must not sit between Confirm and a durable record. *Residual:* bd applies ids one at a
 time, so a death part way leaves some children queued and others untouched; reconciler rule R13 finishes the
@@ -2193,7 +2193,7 @@ new setting.
 **Built (bw-hjrn.16): the meters moved from the status bar to the sidebar strip.** The status bar's
 `Window n% · Week n%` went unnoticed (user, 2026-10-24), and a sidebar-only user could not see capacity without
 opening the panel — against the two-complete-surfaces rule (bw-eazq). The sidebar strip now shows the panel's
-own two meters (above, "Sidebar strip"), and the status bar text is `$(pulse) n need you` plus the asks and
+own two meters (above, "Sidebar strip"), and the status bar text is `$(pulse) n need the user` plus the asks and
 tool version. The status bar keeps the "going unused" warning background, since it is an alert and not a
 meter, and its tooltip keeps both figures (`Window n% and week n% utilization`, or `—` with "no capacity
 reading yet") because they explain that warning; where that signal ends up is bw-hjrn.12's call. Later capacity

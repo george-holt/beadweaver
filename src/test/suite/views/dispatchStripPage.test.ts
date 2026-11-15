@@ -134,8 +134,8 @@ suite('the sidebar strip page: the low-fuel row and the reserve zone (bw-hjrn.9)
     const html = unescape(render(h(CapacityMeters, { meters })));
     assert.match(html, /class="capacity-meter-reserve" style="left:\s?85%;?"/);
     assert.match(html, /class="capacity-meter-reserve" style="left:\s?90%;?"/);
-    assert.ok(html.includes('Your 15% reserve starts at 85%'), html);
-    assert.ok(html.includes('Your 10% reserve starts at 90%'), html);
+    assert.ok(html.includes('The user\'s 15% reserve starts at 85%'), html);
+    assert.ok(html.includes('The user\'s 10% reserve starts at 90%'), html);
     assert.doesNotMatch(render(h(CapacityMeters, { meters: buildCapacityMeters(CAPACITY, NOW) })), /capacity-meter-reserve/, 'no reserve given, no zone');
   });
 });

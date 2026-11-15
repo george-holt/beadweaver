@@ -278,7 +278,7 @@ suite('waitingFor (bw-yjdk.5)', () => {
   });
 
   test('pool: names the holder and its state; a holder waiting on the user says so', () => {
-    assert.strictEqual(waitingFor(q('pool:plan-jbnb-1 held by bw-y (needs-input)')), 'pool plan-jbnb-1, held by bw-y (Waiting on you)');
+    assert.strictEqual(waitingFor(q('pool:plan-jbnb-1 held by bw-y (needs-input)')), 'pool plan-jbnb-1, held by bw-y (Waiting on the user)');
     assert.strictEqual(waitingFor(q('pool:plan-jbnb-1')), 'pool plan-jbnb-1');
   });
 
@@ -1265,19 +1265,19 @@ suite('exported state tables other modules key menus, groups and words on (bw-jz
 
   test('the three visible groups, their order and their headings', () => {
     assert.deepStrictEqual([...VISIBLE_GROUP_ORDER], ['working', 'waitingOnYou', 'done']);
-    assert.deepStrictEqual(VISIBLE_GROUP_LABEL, { working: 'Working', waitingOnYou: 'Waiting on you', done: 'Done' });
+    assert.deepStrictEqual(VISIBLE_GROUP_LABEL, { working: 'Working', waitingOnYou: 'Waiting on the user', done: 'Done' });
   });
 
   test('every Active Beads node has its heading', () => {
     assert.deepStrictEqual(ACTIVE_BEADS_NODE_LABEL, {
-      blocked: 'Blocked', queued: 'Queued', working: 'Working', verifying: 'Verifying', needsYou: 'Needs you', readyToMerge: 'Ready to merge', merging: 'Merging',
+      blocked: 'Blocked', queued: 'Queued', working: 'Working', verifying: 'Verifying', needsYou: 'Needs the user', readyToMerge: 'Ready to merge', merging: 'Merging',
     });
   });
 
   test('the word each state shows, and each waiting reason', () => {
     assert.deepStrictEqual(Object.fromEntries(STATES.map((s) => [s, STATE_PRESENTATION[s].word])), {
-      'in-session': 'In session', 'session-lost': 'Session lost', 'runner-offline': 'Runner offline', 'needs-input': 'Waiting on you', failed: 'Waiting on you',
-      'awaiting-merge': 'Ready to merge', review: 'Review', yours: 'Yours', outside: 'In progress outside the dispatcher', queued: 'Queued', retrying: 'Retrying',
+      'in-session': 'In session', 'session-lost': 'Session lost', 'runner-offline': 'Runner offline', 'needs-input': 'Waiting on the user', failed: 'Waiting on the user',
+      'awaiting-merge': 'Ready to merge', review: 'Review', yours: 'The user’s', outside: 'In progress outside the dispatcher', queued: 'Queued', retrying: 'Retrying',
       verifying: 'Verifying', merging: 'Merging', 'pr-open': 'PR open', 'cleanup-pending': 'Cleanup pending', parked: 'Parked - main is red',
       deferred: 'Deferred', waiting: 'Blocked', gated: 'Needs setup', ready: 'Eligible',
     });

@@ -267,7 +267,7 @@ designed from observed use instead of guesswork.
 
 ## 8. Zoom model options (spike bw-trds.9)
 
-*(options, not built; the human decides across the bw-trds spikes.)* Captures, measures and the full verdict are in
+*(options, not built; the user decides across the bw-trds spikes.)* Captures, measures and the full verdict are in
 [scripts/spike/dep-routes/zoom/README.md](../../scripts/spike/dep-routes/zoom/README.md). They come from the complex
 bw-demo seed run through the view's own layout code.
 

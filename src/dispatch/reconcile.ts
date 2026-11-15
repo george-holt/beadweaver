@@ -417,7 +417,7 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
   // R8 (bw-eptd.3): a live session waiting at its prompt is Waiting on you, and its next turn makes it Running again.
   // Only a bead this rule moved (reason `question`) is moved back: a failed check stays waiting on the human.
   if (labels.includes(LABEL_RUNNING) && facts.live && facts.sessionStatus === 'waiting') {
-    return { kind: 'session-waiting', mode: 'auto', reason: 'its live session is waiting at its prompt for you', relabel: { to: LABEL_WAITING, from: [LABEL_RUNNING], waitingReason: 'question' } };
+    return { kind: 'session-waiting', mode: 'auto', reason: 'its live session is waiting at its prompt for the user', relabel: { to: LABEL_WAITING, from: [LABEL_RUNNING], waitingReason: 'question' } };
   }
   if (labels.includes(LABEL_WAITING) && waitingReasonOf(issue) === 'question' && facts.live && facts.sessionStatus === 'busy') {
     return { kind: 'session-busy', mode: 'auto', reason: 'its live session took its next turn', relabel: { to: LABEL_RUNNING, from: [LABEL_WAITING] } };

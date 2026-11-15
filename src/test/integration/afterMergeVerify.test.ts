@@ -6,8 +6,8 @@ import { renderBeadPanel } from '../../views/beadPanelHtml';
 
 /**
  * bw-uvke.18 (split from bw-jjmt AC4): a bead whose only human-pending criteria are [after-merge] passes verify to
- * dispatch-needs-merge, and the Merge review panel lists those criteria under "After merge, you will need to",
- * apart from "Awaiting your review". The bead goes through the real verifyBead and is then rendered from what
+ * dispatch-needs-merge, and the Merge review panel lists those criteria under "After merge, the user will need to",
+ * apart from "Awaiting the user's review". The bead goes through the real verifyBead and is then rendered from what
  * verify left in the store.
  */
 
@@ -102,11 +102,11 @@ suite('After-merge criteria pass verify and show on the Merge review panel (bw-u
     assert.strictEqual(g.label, 'dispatch-waiting');
   });
 
-  test('AC2: the Merge review panel lists the [after-merge] criteria under "After merge, you will need to", apart from "Awaiting your review"', async () => {
+  test('AC2: the Merge review panel lists the [after-merge] criteria under "After merge, the user will need to", apart from "Awaiting the user’s review"', async () => {
     const issue = bead(CRITERIA, EVIDENCE);
     await verifyBead('bw-am', backend(issue), workspace, OPTS);
     const html = renderDecisionPanel({ kind: 'ready', issue, demoMedia: [] }, undefined);
-    const heading = html.indexOf('After merge, you will need to');
+    const heading = html.indexOf('After merge, the user will need to');
     assert.ok(heading >= 0, 'the heading is missing');
     const section = html.slice(heading);
     assert.match(section, /Reinstall the VSIX; the badge shows in the status bar/);
@@ -119,14 +119,14 @@ suite('After-merge criteria pass verify and show on the Merge review panel (bw-u
       { criterion: 1, met: true, evidence: 'x' },
       { criterion: 2, met: true, evidence: 'y' },
     ]);
-    assert.ok(!renderDecisionPanel({ kind: 'ready', issue, demoMedia: [] }, undefined).includes('After merge, you will need to'));
-    assert.ok(!renderBeadPanel({ kind: 'bead', issue }).includes('After merge, you will need to'));
+    assert.ok(!renderDecisionPanel({ kind: 'ready', issue, demoMedia: [] }, undefined).includes('After merge, the user will need to'));
+    assert.ok(!renderBeadPanel({ kind: 'bead', issue }).includes('After merge, the user will need to'));
   });
 
-  test('AC2: the bead page handoff lists them under its own heading beside "Awaiting your review"', () => {
+  test('AC2: the bead page handoff lists them under its own heading beside "Awaiting the user’s review"', () => {
     const html = renderBeadPanel({ kind: 'bead', issue: bead(CRITERIA, EVIDENCE) });
-    const review = html.indexOf('Awaiting your review');
-    const after = html.indexOf('After merge, you will need to');
+    const review = html.indexOf('Awaiting the user’s review');
+    const after = html.indexOf('After merge, the user will need to');
     assert.ok(review >= 0 && after >= 0 && review !== after);
     assert.match(html.slice(after), /Reinstall the VSIX; the badge shows in the status bar/);
     assert.ok(!html.slice(after, html.indexOf('</table>', after)).includes('screenshot shows the badge'));

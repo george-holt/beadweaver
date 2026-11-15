@@ -137,7 +137,7 @@ function handoffSection(issue: Issue, resolve: MentionResolver): string {
     h.question ? `<h3>Question</h3>${mentionBlock(h.question)}` : '',
     h.handoff ? `<h3>Handoff</h3>${mentionBlock(h.handoff)}` : '',
     reviewNumbers.length
-      ? `<h3>Awaiting your review (Merge approves these)</h3><table>${reviewNumbers
+      ? `<h3>Awaiting the user's review (Merge approves these)</h3><table>${reviewNumbers
           .map((n) => {
             const r = h.acEvidence.find((e) => e.criterion === n)?.review;
             return `<tr><td>#${esc(n)} ${esc(criteria[n - 1] ?? '')}</td><td>${r ? esc(r) : '<span class="muted">No review pointer recorded for this criterion.</span>'}</td></tr>`;
@@ -145,7 +145,7 @@ function handoffSection(issue: Issue, resolve: MentionResolver): string {
           .join('')}</table>`
       : '',
     afterMergeNumbers.length
-      ? `<h3>After merge, you will need to</h3><table>${afterMergeNumbers
+      ? `<h3>After merge, the user will need to</h3><table>${afterMergeNumbers
           .map((n) => {
             const r = h.acEvidence.find((e) => e.criterion === n)?.after_merge;
             return `<tr><td>#${esc(n)} ${esc(criteria[n - 1] ?? '')}</td><td>${r ? esc(r) : '<span class="muted">No step recorded for this criterion.</span>'}</td></tr>`;
@@ -232,7 +232,7 @@ function billSection(issue: Issue): string {
   if (bill.retries !== undefined) {
     rows.push(`<tr><th>Retries</th><td>${esc(String(bill.retries))}</td></tr>`);
   }
-  rows.push(`<tr><th>Human interactions</th><td>${esc(String(bill.humanInteractions))}</td></tr>`);
+  rows.push(`<tr><th>User interactions</th><td>${esc(String(bill.humanInteractions))}</td></tr>`);
   if (bill.usage) {
     const tokens = bill.usage.input_tokens + bill.usage.output_tokens + bill.usage.cache_read_input_tokens + bill.usage.cache_creation_input_tokens;
     rows.push(`<tr><th>Cost</th><td>${esc(usd(bill.usage.total_cost_usd))}</td></tr>`);

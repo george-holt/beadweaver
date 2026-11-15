@@ -266,5 +266,5 @@ export function fromInteractionResponse(ask: PendingAsk, response: InteractionRe
 
 /** The answer to a refused ask: the model quotes it in its needs-input handoff instead of trying another way. */
 export function denial(ask: PendingAsk, how: 'denied' | 'dismissed'): AskDecision {
-  return { behavior: 'deny', message: `The human ${how} ${describeAsk(ask)}. The agent does not retry it; if it cannot continue without it, it hands off needs-input naming it.` };
+  return { behavior: 'deny', message: `The user ${how} ${describeAsk(ask)}. The agent does not retry it; if it cannot continue without it, it hands off needs-input naming it.` };
 }

@@ -40,7 +40,7 @@ suite('bw-hjrn.16 Demo Capture: the capacity meters in the sidebar strip', funct
     let statusText = '';
     for (const item of await new StatusBar().getItems()) {
       const text = (await item.getText().catch(() => '')).trim();
-      if (/need you/.test(text)) {
+      if (/need the user/.test(text)) {
         statusText = text;
         break;
       }

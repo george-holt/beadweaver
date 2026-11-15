@@ -181,16 +181,16 @@ function layerNotices(effective: EffectiveGates | undefined, gates: readonly Gat
 
 /** Today's checkpoints, in the table's order and the table's names. A test compares this list with the spec. */
 export const CHECKPOINTS: readonly Checkpoint[] = [
-  { id: 'C1', name: 'Plan', stage: 'plan', summary: 'You approve the plan in chat. Beads need an id and acceptance criteria.' },
+  { id: 'C1', name: 'Plan', stage: 'plan', summary: 'The user approves the plan in chat. Beads need an id and acceptance criteria.' },
   { id: 'C2', name: 'Launch', stage: 'launch', summary: 'A bead starts only if it is eligible and there is room to run it.' },
-  { id: 'C3', name: 'Session', stage: 'session', summary: 'The agent works under permission rules and guards; anything unusual asks you.' },
+  { id: 'C3', name: 'Session', stage: 'session', summary: 'The agent works under permission rules and guards; anything unusual asks the user.' },
   { id: 'C4', name: 'Handoff', stage: 'session', summary: 'The agent hands in evidence for every criterion, and the handoff is checked for shape.' },
   { id: 'C5', name: 'Verify', stage: 'verify', summary: 'Beadweaver merges the branch in a scratch copy and reruns the project’s build and tests.' },
-  { id: 'C6', name: 'Ready to merge', stage: 'ready', summary: 'You read the evidence and choose Merge or Reject.' },
+  { id: 'C6', name: 'Ready to merge', stage: 'ready', summary: 'The user reads the evidence and chooses Merge or Reject.' },
   { id: 'C7', name: 'Merge', stage: 'merge', summary: 'The merge queue re-verifies against fresh main, then squashes and pushes.' },
   { id: 'C8', name: 'Landed', stage: 'landed', summary: 'Post-merge validations run on main; a red main is reverted or fixed forward.' },
   { id: 'C9', name: 'Closed', stage: 'closed', summary: 'Close guards confirm the work is merged and the worktree is clean.' },
-  { id: 'C10', name: 'Epic close', stage: 'closed', summary: 'An epic closes only when you type confirm.' },
+  { id: 'C10', name: 'Epic close', stage: 'closed', summary: 'An epic closes only when the user types confirm.' },
 ];
 
 const auto = (stage: string, checkpoint: string, label: string, detail: string): BuiltInCheck => ({ stage, checkpoint, type: 'check', mode: 'automatic', label, detail });
@@ -200,11 +200,11 @@ const auto = (stage: string, checkpoint: string, label: string, detail: string):
  * in gates.md "Today", in the table's order; a test compares the counts. Worded for a reader, not copied.
  */
 export const BUILT_IN_CHECKS: readonly BuiltInCheck[] = [
-  auto('session', 'C3', 'Permission rules', 'git push, git merge and bd close are denied; edits stay in the bead’s worktree; anything else asks you'),
+  auto('session', 'C3', 'Permission rules', 'git push, git merge and bd close are denied; edits stay in the bead’s worktree; anything else asks the user'),
   auto('session', 'C3', 'Guards on every session', 'Hooks block force-pushes, history rewrites, process kills and unsafe closes'),
   auto('session', 'C3', 'Stop guard', 'The session can’t end while it still owns an open bead'),
   auto('session', 'C3', 'Decision-log format', 'A new decision entry must carry Rule, Why, Rejected, Kind, Applies to and Revisit if'),
-  { stage: 'session', checkpoint: 'C3', type: 'human', mode: 'human-before', label: 'Questions for you', detail: 'The agent must ask you about a candidate decision, a contradicted premise or extra scope. Not enforced by code' },
+  { stage: 'session', checkpoint: 'C3', type: 'human', mode: 'human-before', label: 'Questions for the user', detail: 'The agent must ask the user about a candidate decision, a contradicted premise or extra scope. Not enforced by code' },
   auto('session', 'C4', 'Handoff check', 'Refused unless it has evidence for every criterion, a clean worktree and a commit beyond main'),
   auto('verify', 'C5', 'Handoff present', 'The handoff exists and says done'),
   auto('verify', 'C5', 'Acceptance evidence', 'Every criterion has evidence and none is marked not met; [review] criteria are only counted'),
@@ -213,11 +213,11 @@ export const BUILT_IN_CHECKS: readonly BuiltInCheck[] = [
   auto('verify', 'C5', 'Test integrity', 'No deleted tests, no new skip or only markers, no changed tests without a reason'),
   auto('verify', 'C5', 'Stealth leaks', 'Runs only in Stealth repos'),
   auto('merge', 'C7', 'Review approvals', 'Every [review] criterion must be approved, else the bead is Stuck'),
-  auto('merge', 'C7', 'Remote branch check', 'The remote copy of the branch holds nothing your local branch lacks'),
+  auto('merge', 'C7', 'Remote branch check', 'The remote copy of the branch holds nothing the local branch lacks'),
   auto('merge', 'C7', 'Pull request opens', 'Stealth repos only: a pull request can be opened'),
   auto('merge', 'C7', 'Verify again', 'The verify checks rerun against a freshly fetched origin/main'),
   auto('merge', 'C7', 'Parked on a red main', 'If the only failures already fail on main, the bead waits until main moves'),
-  auto('merge', 'C7', 'Sent back to the agent', 'A merge conflict or post-merge test failure returns to the bead’s own session; a changed diff returns for your approval'),
+  auto('merge', 'C7', 'Sent back to the agent', 'A merge conflict or post-merge test failure returns to the bead’s own session; a changed diff returns for the user’s approval'),
   auto('merge', 'C7', 'Squash and push', 'Squashed and pushed, never forced; the kit reinstalls when kit/ changed'),
   auto('merge', 'C7', 'Landed tree check', 'The squashed tree must equal the tree that was tested, else the bead is Stuck'),
 ];
@@ -246,8 +246,8 @@ export function buildLifecycle(settings: LifecycleSettings = DEFAULT_LIFECYCLE_S
   const afterChecks = settings.validations.filter((v) => isEvent(v, EVENT_MERGED));
 
   const merge: GateEntryView[] = [
-    { stage: 'ready', type: 'human', mode: 'human-before', label: 'Merge approval', detail: 'You choose Merge on a bead in Ready to merge' },
-    { stage: 'ready', type: 'human', mode: 'human-before', label: 'Review criteria', detail: 'You judge each [review] criterion before it merges', ...(reviewHistory ? { history: reviewHistory } : {}) },
+    { stage: 'ready', type: 'human', mode: 'human-before', label: 'Merge approval', detail: 'The user chooses Merge on a bead in Ready to merge' },
+    { stage: 'ready', type: 'human', mode: 'human-before', label: 'Review criteria', detail: 'The user judges each [review] criterion before it merges', ...(reviewHistory ? { history: reviewHistory } : {}) },
     ...mergeChecks.map((v) => checkEntry('merge', v, 'Runs before merge: in verify, then again in the merge queue')),
   ];
   if (settings.mergePath === 'pr') {
@@ -270,7 +270,7 @@ export function buildLifecycle(settings: LifecycleSettings = DEFAULT_LIFECYCLE_S
       id: 'plan',
       label: 'Plan',
       stage: 'plan',
-      entries: [{ stage: 'plan', type: 'human', mode: 'human-before', label: 'Plan approval', detail: 'You say yes in the planning conversation' }],
+      entries: [{ stage: 'plan', type: 'human', mode: 'human-before', label: 'Plan approval', detail: 'The user says yes in the planning conversation' }],
     },
     {
       id: 'launch',
@@ -286,7 +286,7 @@ export function buildLifecycle(settings: LifecycleSettings = DEFAULT_LIFECYCLE_S
       stage: 'closed',
       entries: [
         { stage: 'closed', type: 'check', mode: 'automatic', label: 'Bead close', detail: 'Closes by itself once the merge queue lands it' },
-        { stage: 'closed', type: 'human', mode: 'human-before', label: 'Epic close', detail: 'Closes only when you say yes' },
+        { stage: 'closed', type: 'human', mode: 'human-before', label: 'Epic close', detail: 'Closes only when the user says yes' },
       ],
     },
   ];

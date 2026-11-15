@@ -170,7 +170,7 @@ function reasoningHtml(c: CriterionEntry, r: CloseoutReasoning, p: Paths): strin
 function criterionCard(c: CriterionEntry, p: Paths, reasoning?: CloseoutReasoning): string {
   const head =
     c.status === 'unspecified'
-      ? `<div class="ac-head"><span class="ac-text">No acceptance criteria are recorded on this epic: every child is listed here, for you to judge against its description.</span></div>`
+      ? `<div class="ac-head"><span class="ac-text">No acceptance criteria are recorded on this epic: every child is listed here, for the user to judge against its description.</span></div>`
       : `<div class="ac-head"><span class="ac-n">#${esc(c.n)}</span><span class="ac-text">${esc(c.text)}</span>${statusHtml(c)}</div>`;
   const children = c.children.length > 0 ? childrenTable(c.children, p) : empty('No child bead names this criterion.');
   const deferred = c.deferredFollowUps.length > 0 ? `<p class="sub">Deferred at Merge</p>${followUpsTable(c.deferredFollowUps)}` : '';

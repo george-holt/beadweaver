@@ -49,12 +49,12 @@ export function gathererPrompt(bundle: CloseoutBundle, criterion: CriterionEntry
   const label = criterion.n === null ? 'the epic as a whole (it records no acceptance criteria)' : `acceptance criterion ${criterion.n}: "${criterion.text}"`;
   const children = criterion.children.map((c) => `- ${c.id} (${c.status}): ${c.title}${c.closeReason ? ` -- close reason: ${c.closeReason}` : ''}`);
   return [
-    `You are gathering evidence for the close-out review of epic ${bundle.epic.id} ("${bundle.epic.title}").`,
+    `The agent is gathering evidence for the close-out review of epic ${bundle.epic.id} ("${bundle.epic.title}").`,
     `The scripts found no evidence for ${label}.`,
     children.length > 0 ? `Child beads serving it:\n${children.join('\n')}` : 'No child bead names this criterion.',
-    'Look in this checkout (tests, source, docs/design, docs/demos, git log) and the bead store (bd show) for evidence that the criterion is, or is not, met.',
-    'Report facts only, each with where it can be checked (path:line, a commit sha or a bead id). Do not judge whether the epic should close. Do not change any file.',
-    'Reply with only a JSON object: {"evidence": [{"text": "...", "ref": "..."}]} -- an empty list if you found nothing.',
+    'The agent looks in this checkout (tests, source, docs/design, docs/demos, git log) and the bead store (bd show) for evidence that the criterion is, or is not, met.',
+    'The agent reports facts only, each with where it can be checked (path:line, a commit sha or a bead id). It does not judge whether the epic should close. It does not change any file.',
+    'The agent replies with only a JSON object: {"evidence": [{"text": "...", "ref": "..."}]} -- an empty list if it found nothing.',
   ].join('\n\n');
 }
 

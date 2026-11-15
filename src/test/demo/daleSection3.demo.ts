@@ -81,7 +81,7 @@ const activeRow = (re: RegExp): string =>
   `[...([...document.querySelectorAll('.pane')].find((x) => { const h = x.querySelector('.pane-header'); return h && h.textContent.includes('Active Beads'); })?.querySelectorAll('.monaco-list-row') ?? [])].find((r) => ${re.toString()}.test(r.innerText.replace(/\\n/g, ' ')))`;
 
 /** The Active Beads groups a beat opens: a group starts collapsed, and a tree keeps only rendered rows in the DOM. */
-const OPEN_GROUPS = /^(Working|Needs you|Answer|Ready to merge) \(\d+\)/;
+const OPEN_GROUPS = /^(Working|Needs the user|Answer|Ready to merge) \(\d+\)/;
 
 /** Clicks open every collapsed Active Beads group row matching OPEN_GROUPS that is on screen. */
 function expandGroups(): Promise<number> {
@@ -194,7 +194,7 @@ suite('Dale cut, section 3: the team -- two Slings, the ask, the failed verify, 
     // Two sessions on the bar (System working, or Needs you once the farewell bead's question is up) and the third Blocked.
     await until("the epic's bar with two sessions and one blocked", async () => {
       const b = await bar();
-      return count(b, 'system working') + count(b, 'needs you') === 2 && count(b, 'blocked') === 1;
+      return count(b, 'system working') + count(b, 'needs the user') === 2 && count(b, 'blocked') === 1;
     }, 60_000);
     evidence.barSlung = await bar();
     assert.strictEqual(vscode.window.terminals.length, 0, 'no terminal opens: sessions run hidden');

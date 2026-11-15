@@ -55,26 +55,26 @@ export const PRESENTATION: Record<NeedsYouKind, { label: string; hint: string } 
   'runner-offline': { label: 'Runner offline', hint: 'Its backend is unreachable right now: wait for it to come back, or set it aside', icon: 'debug-disconnect', color: 'charts.orange' },
   'ended-no-handoff': { label: 'Ended without a handoff', hint: 'Its session is gone and wrote no fresh handoff: Verify now records the outcome (and resumes a failed one), or Show Session, relaunch, or set it aside', icon: 'debug-disconnect', color: 'charts.orange' },
   stalled: { label: 'Stalled', hint: 'No worktree change or bead update within the stall window (dispatch.lite.stallMinutes)', icon: 'clock', color: 'charts.yellow' },
-  'session-waiting': { label: 'Waiting on you', hint: 'Its session is waiting at its prompt for you: Show Session brings its terminal forward', icon: 'bell', color: 'charts.yellow' },
-  'session-stopped': { label: 'Session stopped, waiting for you', hint: 'Its session went idle without writing a handoff, and a dispatched session gets one prompt, so only you continue it: Show Session brings it forward', icon: 'bell', color: 'charts.yellow' },
+  'session-waiting': { label: 'Waiting on the user', hint: 'Its session is waiting at its prompt for the user: Show Session brings its terminal forward', icon: 'bell', color: 'charts.yellow' },
+  'session-stopped': { label: 'Session stopped, waiting for the user', hint: 'Its session went idle without writing a handoff, and a dispatched session gets one prompt, so only the user continues it: Show Session brings it forward', icon: 'bell', color: 'charts.yellow' },
   'over-spend': { label: 'Over spend limit', hint: 'Its live session has spent past beadweaver.lite.spendAlertUsd. Nothing was stopped: Stop it, or Dismiss to be warned again at twice this amount', icon: 'credit-card', color: 'charts.orange' },
   'no-commit': { label: 'No commit', hint: 'Its session keeps working but has committed nothing for beadweaver.lite.noCommitMinutes. Nothing was stopped: Stop it, or Dismiss to be warned again at twice this long', icon: 'git-commit', color: 'charts.orange' },
   // bw-eptd.3: one state, Waiting on you; these kinds are its reasons' groups, and each row also names its own reason
   // (a `failed` row may be a failed check or a conflict). bw-eptd.7: every reason offers the same five verbs.
-  failed: { label: 'Waiting on you · Failed', hint: 'A check failed or the session failed, and its retries are spent: Show Session, Verify now, Merge (naming the checks to override), Set aside or Hold', icon: 'error', color: 'charts.yellow' },
-  blocked: { label: 'Waiting on you · Blocked on a decision', hint: "The session reported it's blocked on a decision, not a crash: Show Session and give it your choice there", icon: 'debug-pause', color: 'charts.yellow' },
-  'needs-input': { label: 'Waiting on you · Question', hint: 'The session asked a question: Show Session brings its session forward to answer it there', icon: 'question', color: 'charts.yellow' },
-  'awaiting-merge': { label: 'Waiting on you · Ready to merge', hint: 'Verified, waiting for you to merge it; Show Session to change something first', icon: 'git-merge', color: 'charts.purple' },
+  failed: { label: 'Waiting on the user · Failed', hint: 'A check failed or the session failed, and its retries are spent: Show Session, Verify now, Merge (naming the checks to override), Set aside or Hold', icon: 'error', color: 'charts.yellow' },
+  blocked: { label: 'Waiting on the user · Blocked on a decision', hint: "The session reported it's blocked on a decision, not a crash: Show Session and give it the user's choice there", icon: 'debug-pause', color: 'charts.yellow' },
+  'needs-input': { label: 'Waiting on the user · Question', hint: 'The session asked a question: Show Session brings its session forward to answer it there', icon: 'question', color: 'charts.yellow' },
+  'awaiting-merge': { label: 'Waiting on the user · Ready to merge', hint: 'Verified, waiting for the user to merge it; Show Session to change something first', icon: 'git-merge', color: 'charts.purple' },
   // bw-uvke.20: landed on main, kept open for its [after-merge] steps. "Review" here is this state; it is not the [review] criterion tag.
   review: { label: 'Review', hint: 'Merged to main. Do the after-merge steps below, then Done if it worked, or Didn’t work… to note what failed and file a bug', icon: 'eye', color: 'charts.blue' },
   'merged-unverified': { label: 'Merged, unverified', hint: 'Merged to main, but it was not dispatch-needs-merge, so acceptance criteria were not confirmed: Confirm Merged… accepts it and closes the bead', icon: 'git-merge', color: 'charts.orange' },
   'cleanup-pending': { label: 'Cleanup pending', hint: 'Merged, but its worktree or branch is still there and the reconciler will not remove it on its own (a dirty worktree, or no merged_commit on main): look at it, then remove it', icon: 'trash', color: 'charts.yellow' },
   'session-dead': { label: 'Session ended', hint: 'Claimed in a chat session that is no longer running: set it aside to release the claim', icon: 'debug-disconnect', color: 'charts.orange' },
-  stale: { label: 'Stale', hint: 'Held by a human and untouched past dispatch.staleAfterDays', icon: 'history', color: 'charts.yellow' },
+  stale: { label: 'Stale', hint: 'Held by the user and untouched past dispatch.staleAfterDays', icon: 'history', color: 'charts.yellow' },
   'queue-stale': { label: 'Still queued', hint: 'Waiting for a session slot past dispatch.waitAlertMinutes: raise beadweaver.lite.maxSessions, or set it aside', icon: 'clock', color: 'charts.yellow' },
-  'gate-label': { label: 'Needs setup', hint: 'Carries a blocking label (dispatch.gateLabels): a human must clear it', icon: 'lock' },
-  'billing-mismatch': { label: 'Billed differently', hint: "Its recorded billing mode differs from what your plan reports now (billing_mode vs the capacity probe). Nothing was stopped: check how it is being charged, then Stop it or carry on", icon: 'credit-card', color: 'charts.orange' },
-  'label-conflict': { label: 'Label conflict', hint: 'Carries more than one dispatch-* label, which the lifecycle never does: Resolve Label Conflict… keeps the one you choose and removes the rest', icon: 'warning', color: 'charts.orange' },
+  'gate-label': { label: 'Needs setup', hint: 'Carries a blocking label (dispatch.gateLabels): the user must clear it', icon: 'lock' },
+  'billing-mismatch': { label: 'Billed differently', hint: "Its recorded billing mode differs from what the user's plan reports now (billing_mode vs the capacity probe). Nothing was stopped: check how it is being charged, then Stop it or carry on", icon: 'credit-card', color: 'charts.orange' },
+  'label-conflict': { label: 'Label conflict', hint: 'Carries more than one dispatch-* label, which the lifecycle never does: Resolve Label Conflict… keeps the one the user chooses and removes the rest', icon: 'warning', color: 'charts.orange' },
 };
 
 /** A kind that appears in `notifyOn` when the setting is absent or invalid: those that block a session or finished work, or that cost money while nobody looks (bw-jbnb.8). */
@@ -165,7 +165,7 @@ function askNode(a: PendingAsk): AskNode {
     ask: { beadId: a.beadId, toolUseId: a.toolUseId },
     label: `${a.beadId} ${interaction.kind}`,
     description: interaction.prompt,
-    tooltip: `${a.beadId} is waiting for you: ${interaction.kind} — ${interaction.prompt}
+    tooltip: `${a.beadId} is waiting for the user: ${interaction.kind} — ${interaction.prompt}
 Click to answer. A closed notification does not answer it.`,
     contextValue: 'needsyou.asking',
     icon: 'comment-discussion',
@@ -262,7 +262,7 @@ function runawayDetail(a: RunawayAlert): string {
 const REVIEW_AFTER_NOTE = 'review the diff, the handoff summary and the evidence';
 
 /** A kind's own word without the "Waiting on you · " lead-in, for a row already under the Needs You header (bw-hbeg). */
-const flatWord = (kind: NeedsYouKind): string => PRESENTATION[kind].label.replace(/^Waiting on you · /, '');
+const flatWord = (kind: NeedsYouKind): string => PRESENTATION[kind].label.replace(/^Waiting on the user · /, '');
 
 /**
  * `flat` (bw-hbeg): the row stands directly under Needs You with no sub-group naming its kind, so its description
@@ -299,9 +299,9 @@ function childNode(entry: NeedsYouEntry, item: DispatchItem, pending?: PendingVi
         ? 'needsyou.ended-no-handoff-in-session'
         : // A stopped session is offered the verbs of a waiting one (Show Session first): package.json's menus key on `session-waiting`.
           `needsyou.${entry.kind === 'session-stopped' ? 'session-waiting' : entry.kind}`;
-  const word = reason ? ` · ${waitingWordOf(item) ?? `Waiting on you · ${reason.word}`}` : '';
+  const word = reason ? ` · ${waitingWordOf(item) ?? `Waiting on the user · ${reason.word}`}` : '';
   const steps = entry.kind === 'review' ? (item.afterMergeSteps ?? []) : [];
-  const stepsText = steps.length > 0 ? `\nAfter merge, you will need to:\n${steps.map((s, n) => `${n + 1}. ${s}`).join('\n')}` : '';
+  const stepsText = steps.length > 0 ? `\nAfter merge, the user will need to:\n${steps.map((s, n) => `${n + 1}. ${s}`).join('\n')}` : '';
   const gateText = entry.kind === 'review' && item.gateReview
     ? `\nMerged under "${item.gateReview.rule}". ${REVIEW_AFTER_NOTE}.${item.gateReview.summary ? `\nSummary: ${item.gateReview.summary}` : ''}${
         item.gateReview.decisions?.length ? `\nDecisions to review:\n${item.gateReview.decisions.map((d) => `- ${d}`).join('\n')}` : ''
@@ -347,7 +347,7 @@ export function guardFrictionNode(alert: GuardFrictionAlert): NeedsYouChild {
     label: `Guard friction: ${parts.join(', ')}`,
     description: `checked ${alert.at.slice(0, 10)}`,
     tooltip: [
-      'The daily guard-friction check found guard denials judged false: Open report shows the guard report and the friction dry run; File beads files them (after you confirm).',
+      'The daily guard-friction check found guard denials judged false: Open report shows the guard report and the friction dry run; File beads files them (after the user confirms).',
       ...(alert.newClasses.length > 0 ? ['Over threshold, no bead yet:', ...alert.newClasses.map(line)] : []),
       ...(alert.regressed.length > 0 ? ['Fixed, but denying again since install:', ...alert.regressed.map(line)] : []),
     ].join('\n'),
@@ -387,7 +387,7 @@ export function launchApprovalNode(issue: Pick<Issue, 'id' | 'title' | 'priority
     id: issue.id,
     label: `${issue.id} ${issue.title}`,
     description: `${LAUNCH_APPROVAL_WORD} · P${issue.priority}`,
-    tooltip: `${issue.id}: ${issue.title}\nWaiting on you · ${LAUNCH_APPROVAL_WORD}: ${message}. Approve launch lets it start; nothing runs until then.`,
+    tooltip: `${issue.id}: ${issue.title}\nWaiting on the user · ${LAUNCH_APPROVAL_WORD}: ${message}. Approve launch lets it start; nothing runs until then.`,
     contextValue: `needsyou.${LAUNCH_APPROVAL}`,
     icon: 'rocket',
     color: 'charts.yellow',
@@ -500,8 +500,8 @@ export function statusBarState(model: DispatchModel, asking = 0, now: number = D
   const windowText = pct(capacity?.window);
   const weekText = pct(capacity?.week);
   return {
-    text: `$(pulse) ${need} need you${asks}${lowFuel ? ' · $(warning) running low' : ''}`,
-    tooltip: `Window ${windowText} and week ${weekText} utilization${capacity ? '' : ' (no capacity reading yet)'}, ${need} need you${asks}.${
+    text: `$(pulse) ${need} need the user${asks}${lowFuel ? ' · $(warning) running low' : ''}`,
+    tooltip: `Window ${windowText} and week ${weekText} utilization${capacity ? '' : ' (no capacity reading yet)'}, ${need} need the user${asks}.${
       unused
         ? ` About ${Math.round(100 - (windowProjected ?? 100))}% of this window's capacity is projected to go unused at this pace (estimated) while ${ready} ready bead${ready === 1 ? '' : 's'} wait${ready === 1 ? 's' : ''}.`
         : ''
@@ -532,10 +532,10 @@ export function newNeedsYou(prev: readonly NeedsYouEntry[] | undefined, next: re
 
 export function notificationText(entry: NeedsYouEntry, title: string): string {
   if (entry.kind === 'session-waiting') {
-    return `${entry.id} is waiting on you`;
+    return `${entry.id} is waiting on the user`;
   }
   if (entry.kind === 'session-stopped') {
-    return `${entry.id}'s session stopped and is waiting for you`;
+    return `${entry.id}'s session stopped and is waiting for the user`;
   }
   return `${entry.id} ${title}: ${PRESENTATION[entry.kind].label.toLowerCase()}`;
 }

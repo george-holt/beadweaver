@@ -31,7 +31,7 @@ const git = (cwd: string, ...args: string[]): string =>
 async function statusText(): Promise<string> {
   for (const item of await new StatusBar().getItems()) {
     const text = (await item.getText().catch(() => '')).trim();
-    if (/need you|behind what landed/.test(text)) {
+    if (/need the user|behind what landed/.test(text)) {
       return text;
     }
   }

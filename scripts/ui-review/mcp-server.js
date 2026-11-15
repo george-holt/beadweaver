@@ -40,7 +40,7 @@ const SCREENS = {
 };
 
 const REVIEW_GUIDE =
-  'A good review looks at: the state words match docs/design/conventions.md (a bead is a "bead", never "issue"; the parties are "human" and "agent", never "I" or "you"); ' +
+  'A good review looks at: the state words match docs/design/conventions.md (a bead is a "bead", never "issue"; the person using Beadweaver is "the user", an AI is "the agent" and the product is "Beadweaver", never "I", "me", "my", "we", "you", "your", "human" or "person", with no exemption for a screen only the user reads); ' +
   'the page agrees with the screen\'s spec page and the fixture\'s story; text wraps or truncates without horizontal scroll or overlap; ' +
   'contrast and focus are legible in dark, light and hc; nothing is clipped, empty or an error. ' +
   'Judge against the vscode-ux-design guidance (native look, theme tokens, keyboard reachability) and docs/design/conventions.md.';

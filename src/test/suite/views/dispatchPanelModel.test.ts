@@ -185,7 +185,7 @@ suite('buildDispatchView: slot strip, held strip, state bar', () => {
     const m = model();
     const { stateBar } = buildDispatchView(m, undefined);
     assert.deepStrictEqual(stateBar.map((c) => c.group), ['you', 'system', 'queue', 'yours', 'ready', 'blocked', 'plan']);
-    assert.deepStrictEqual(stateBar.map((c) => c.label), ['Needs you', 'System working', 'Queued', 'Yours', 'Ready', 'Blocked', 'Needs planning']);
+    assert.deepStrictEqual(stateBar.map((c) => c.label), ['Needs the user', 'System working', 'Queued', 'The user’s', 'Ready', 'Blocked', 'Needs planning']);
     for (const c of stateBar) {
       assert.strictEqual(c.count, m.items.filter((i) => i.group === c.group).length, c.group);
     }
@@ -212,7 +212,7 @@ suite('buildDispatchView: slot strip, held strip, state bar', () => {
 });
 
 suite('stateBarLabelsFit: the bar segment label (count + word; icon, colour and position always show) moves to mouseover when there is no room', () => {
-  const WIDE = [{ label: 'Needs you', count: 3 }, { label: 'System working', count: 12 }, { label: 'Ready', count: 40 }];
+  const WIDE = [{ label: 'Needs the user', count: 3 }, { label: 'System working', count: 12 }, { label: 'Ready', count: 40 }];
 
   test('a wide bar fits every visible segment\'s label', () => {
     assert.strictEqual(stateBarLabelsFit(2000, WIDE), true);
@@ -223,13 +223,13 @@ suite('stateBarLabelsFit: the bar segment label (count + word; icon, colour and 
   });
 
   test('a zero-count segment needs no label width, so it never forces the hover fallback by itself', () => {
-    const oneSegment = [{ label: 'Needs you', count: 1 }];
-    const withZeros = [{ label: 'Needs you', count: 1 }, { label: 'System working', count: 0 }, { label: 'Ready', count: 0 }];
+    const oneSegment = [{ label: 'Needs the user', count: 1 }];
+    const withZeros = [{ label: 'Needs the user', count: 1 }, { label: 'System working', count: 0 }, { label: 'Ready', count: 0 }];
     assert.strictEqual(stateBarLabelsFit(200, oneSegment), stateBarLabelsFit(200, withZeros));
   });
 
   test('an all-zero bar always fits (nothing to show)', () => {
-    assert.strictEqual(stateBarLabelsFit(0, [{ label: 'Needs you', count: 0 }]), true);
+    assert.strictEqual(stateBarLabelsFit(0, [{ label: 'Needs the user', count: 0 }]), true);
   });
 
   test('a longer word or a bigger count needs more width', () => {
@@ -696,7 +696,7 @@ suite('capacity mini-meters (bw-rnhf, pace-projection redesign of bw-hjrn.2)', (
       assert.strictEqual(meter.hasReading, false);
       assert.strictEqual(meter.usedLabel, 'claude not found');
       assert.strictEqual(meter.usedPct, 0);
-      assert.match(meter.tooltip, /could not find your claude CLI/);
+      assert.match(meter.tooltip, /could not find the user's claude CLI/);
       assert.match(meter.tooltip, /reload the window/i);
     }
   });
@@ -795,10 +795,10 @@ suite('the low-fuel warning and the reserve zone (bw-hjrn.9)', () => {
 
   // Each outlook state, both at once, and no reading: the row's text in the panel, and that it is needsYouModel's own value.
   for (const [name, capacity, text] of [
-    ['window will run out (into the reserve)', reading(50, 40), /^Window reaches your 15% reserve ~\d\d:\d\d at this pace; resets \d\d:\d\d$/],
+    ['window will run out (into the reserve)', reading(50, 40), /^Window reaches the user's 15% reserve ~\d\d:\d\d at this pace; resets \d\d:\d\d$/],
     ['week will run out (to empty)', reading(40, 80), /^Week runs out ~\w{3} \d\d:\d\d at this pace; resets \w{3} \d\d:\d\d$/],
-    ['window in the reserve', reading(90, 40), /^Window: in your 15% reserve, resets \d\d:\d\d$/],
-    ['both periods at once', reading(90, 92), /^Window: in your 15% reserve, resets \d\d:\d\d · Week: in your 10% reserve, resets \w{3} \d\d:\d\d$/],
+    ['window in the reserve', reading(90, 40), /^Window: in the user's 15% reserve, resets \d\d:\d\d$/],
+    ['both periods at once', reading(90, 92), /^Window: in the user's 15% reserve, resets \d\d:\d\d · Week: in the user's 10% reserve, resets \w{3} \d\d:\d\d$/],
     ['neither running low', reading(40, 40), undefined],
     ['no reading', undefined, undefined],
   ] as const) {
@@ -815,13 +815,13 @@ suite('the low-fuel warning and the reserve zone (bw-hjrn.9)', () => {
 
   test('the warning follows the reserve setting carried on the model', () => {
     const view = viewOf(reading(82, 40), { capacityReserve: { windowPercent: 20, weekPercent: 10 } });
-    assert.match(view.capacityWarning?.text ?? '', /^Window: in your 20% reserve, /);
+    assert.match(view.capacityWarning?.text ?? '', /^Window: in the user's 20% reserve, /);
   });
 
   test('each meter with a reading carries its reserve zone: window from 85%, week from 90% by default', () => {
     const [windowMeter, weekMeter] = viewOf(reading(40, 40)).capacityMeters;
-    assert.deepStrictEqual(windowMeter.reserve, { startPct: 85, label: 'Your 15% reserve starts at 85%' });
-    assert.deepStrictEqual(weekMeter.reserve, { startPct: 90, label: 'Your 10% reserve starts at 90%' });
+    assert.deepStrictEqual(windowMeter.reserve, { startPct: 85, label: 'The user\'s 15% reserve starts at 85%' });
+    assert.deepStrictEqual(weekMeter.reserve, { startPct: 90, label: 'The user\'s 10% reserve starts at 90%' });
   });
 
   test('the reserve zone follows the settings', () => {

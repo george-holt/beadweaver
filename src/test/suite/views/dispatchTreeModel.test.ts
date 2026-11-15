@@ -74,10 +74,10 @@ suite('allBeadNodes: the single source commandCandidates filters from, independe
     const expected: Record<string, string> = {
       'bw-run': 'In session',
       'bw-lost': 'Session lost',
-      'bw-input': 'Waiting on you · Question',
-      'bw-fail': 'Waiting on you · Checks failed',
+      'bw-input': 'Waiting on the user · Question',
+      'bw-fail': 'Waiting on the user · Checks failed',
       'bw-merge': 'Ready to merge',
-      'bw-yours': 'Yours',
+      'bw-yours': 'The user’s',
       'bw-out': 'In progress outside the dispatcher',
     };
     const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -133,7 +133,7 @@ suite('allBeadNodes: the single source commandCandidates filters from, independe
     const m = deriveDispatch({ issues, liveSessions: new Set(), now: NOW }, PREFS);
     const node = allBeadNodes(m).find((n) => n.id === 'bw-chat')!;
     assert.strictEqual(node.contextValue, 'session.yours-manual');
-    assert.strictEqual(node.description, 'Yours · in chat chat-ses · ended');
+    assert.strictEqual(node.description, 'The user’s · in chat chat-ses · ended');
   });
 
   test('a manual claim with a live session is in chat, not ended, and carries no redundant session badge', () => {
@@ -142,7 +142,7 @@ suite('allBeadNodes: the single source commandCandidates filters from, independe
     ];
     const m = deriveDispatch({ issues, liveSessions: new Set(['bw-chat']), now: NOW }, PREFS);
     const node = allBeadNodes(m).find((n) => n.id === 'bw-chat')!;
-    assert.strictEqual(node.description, 'Yours · in chat chat-ses');
+    assert.strictEqual(node.description, 'The user’s · in chat chat-ses');
   });
 
   test('a taken-over yours bead keeps the plain session.yours context value', () => {
@@ -285,7 +285,7 @@ suite('dispatchTreeModel: the Queue tree\'s "queue step" (bw-ajwn.7, docs/design
     const m = deriveDispatch({ issues, liveSessions: LIVE_SESSIONS, now: NOW }, PREFS);
     const expected: Record<string, string> = {
       'bw-w1': 'a session slot',
-      'bw-w3': 'pool plan-jbnb-1, held by bw-y (Waiting on you)',
+      'bw-w3': 'pool plan-jbnb-1, held by bw-y (Waiting on the user)',
     };
     for (const [id, phrase] of Object.entries(expected)) {
       assert.ok(queueRow(m, 'queued', id).description.startsWith(phrase), `${id}: ${queueRow(m, 'queued', id).description}`);

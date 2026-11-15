@@ -89,7 +89,7 @@ function askFor(period: CapacityPeriod, p: PeriodOutlook, over: 'already' | 'cos
   const early = Math.max(0, p.resetsAt - (when ?? input.now));
   const lead =
     over === 'already'
-      ? `The ${NAMES[period]} is already past your reserve (${Math.round(p.used)}% used).`
+      ? `The ${NAMES[period]} is already past the user’s reserve (${Math.round(p.used)}% used).`
       : `Starting ${next} would run out the ${NAMES[period]} ${hoursText(early)} early.`;
   const unknown = costUnknown ? ' What a bead costs is not known yet, so this is the projection alone.' : '';
   return {

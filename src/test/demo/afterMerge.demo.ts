@@ -214,8 +214,8 @@ suite('[after-merge] criterion: Ready to merge, Merge, Review, Done, closed demo
   test('2. Merge: the decision screen lists the after-merge step, the queue lands the bead', async () => {
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
     await vscode.commands.executeCommand('beadweaver.mergeReviewBead', ID);
-    await until('the decision screen', async () => (await inDecisionScreen<string>(`(document.body.innerText || '')`)).includes('After merge, you will need to'), 60_000);
-    await step('Merge... lists the step you will do afterwards', '03-decision-screen', 'The decision screen shows **After merge, you will need to** with the step the session recorded. Pressing **Merge** hands the bead to the merge queue.');
+    await until('the decision screen', async () => (await inDecisionScreen<string>(`(document.body.innerText || '')`)).includes('After merge, the user will need to'), 60_000);
+    await step('Merge... lists the step the user will do afterwards', '03-decision-screen', 'The decision screen shows **After merge, the user will need to** with the step the session recorded. Pressing **Merge** hands the bead to the merge queue.');
     assert.ok(await inDecisionScreen<boolean>(`(() => { const b = document.getElementById('btn-merge'); if (!b) return false; b.click(); return true; })()`), 'no #btn-merge on the decision screen');
     await until('Review (dispatch-review)', async () => hasLabel(ID, 'dispatch-review'), 240_000);
     const s = await show(ID);

@@ -50,7 +50,7 @@ suite('bw-hjrn.9 Demo Capture: the low-fuel warning in the strip, the status bar
     let statusText = '';
     for (const item of await new StatusBar().getItems()) {
       const text = (await item.getText().catch(() => '')).trim();
-      if (/need you/.test(text)) {
+      if (/need the user/.test(text)) {
         statusText = text;
         break;
       }

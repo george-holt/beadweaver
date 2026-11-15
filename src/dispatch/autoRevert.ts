@@ -183,7 +183,7 @@ export async function revertMergedBead(deps: AutoRevertDeps & { backend: HumanRe
     title: `Revert ${original.title} (${id})`.slice(0, 200),
     issueType: 'task',
     priority: 1,
-    description: `Reverts commit ${short(sha)}, landed by ${id}. Reverted by the human: ${why}`,
+    description: `Reverts commit ${short(sha)}, landed by ${id}. Reverted by the user: ${why}`,
     acceptanceCriteria: `The change ${short(sha)} made is reverted on main, and nothing else.`,
   });
   await backend.setMetadata(created.id, META_REVERTS_COMMIT, sha);
@@ -194,13 +194,13 @@ export async function revertMergedBead(deps: AutoRevertDeps & { backend: HumanRe
     await backend.close(created.id, `no revert branch: ${made.reason}`);
     return { ok: false, reason: 'branch-failed', message: `${REVERT_CONFLICT_REASON}: ${made.reason}` };
   }
-  const finding = `The human reverted ${id}'s merge ${sha}: ${why}`;
+  const finding = `The user reverted ${id}'s merge ${sha}: ${why}`;
   await backend.update(created.id, {
     metadata: {
       git_branch: branch,
       git_worktree_path: dir,
       outcome: 'done',
-      summary: `Reverts ${short(sha)} (${id}) at the human's request.`,
+      summary: `Reverts ${short(sha)} (${id}) at the user's request.`,
       handoff: `Written by Beadweaver, not a session. ${finding} The revert is \`git revert --no-edit ${sha}\` on origin/main (${short(made.commit)}); the merge queue runs the usual merge checks on it before it lands.`,
       tests_touched: '[]',
       ac_evidence: JSON.stringify([{ criterion: 1, met: true, evidence: `git revert --no-edit ${sha} applied cleanly to origin/main as ${made.commit}. ${finding}` }]),
@@ -221,9 +221,9 @@ async function returnToAgent(backend: HumanRevertBackend, original: Issue, rever
   }
   await backend.setMetadata(id, META_REVERT_BEAD, revertId);
   await backend.setMetadata(id, META_REVERT_REASON, why);
-  await backend.setMetadata(id, META_FAILURE_REASON, `Reverted by the human: ${why}`);
+  await backend.setMetadata(id, META_FAILURE_REASON, `Reverted by the user: ${why}`);
   if (original.status === 'closed') {
-    await backend.appendNotes(id, `Reverted by the human (${revertId}): ${why}`);
+    await backend.appendNotes(id, `Reverted by the user (${revertId}): ${why}`);
     for (const label of (original.labels ?? []).filter(isDispatchLabel)) {
       await backend.removeLabel(id, label);
     }

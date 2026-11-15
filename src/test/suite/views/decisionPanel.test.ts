@@ -408,7 +408,7 @@ suite('decisionPanel (bw-jmqz.5): the decision screen at Merge and at Stuck', ()
     assert.deepStrictEqual(actions.calls, ['pick bw-k Keep tuning', 'discuss bw-k', 'detail bw-k']);
     assert.deepStrictEqual(reports, [
       'bw-k: "Keep tuning" sent to its session; it will reply before acting.',
-      'bw-k: its session will restate the decision and wait for you.',
+      'bw-k: its session will restate the decision and wait for the user.',
       'Not sent: bw-k has no such option.',
     ]);
     assert.strictEqual(DecisionPanel.of('bw-k'), panel, 'the panel stays open beside the session');
@@ -474,7 +474,7 @@ suite('decision screen evidence cards (bw-msxj.14): one card per criterion, bull
       const cards = cardsOf(html);
       assert.strictEqual(cards.length, 4, 'one card per criterion');
       const byN = (n: number) => cards.find((c) => c.includes(`>#${n}`)) ?? '';
-      assert.ok(byN(3).includes('it looks right') && byN(3).includes('for your review'), 'the [review] card: text and status word');
+      assert.ok(byN(3).includes('it looks right') && byN(3).includes('for the user’s review'), 'the [review] card: text and status word');
       assert.ok(byN(1).includes('it builds') && /class="status met">met</.test(byN(1)), 'a met card: text and status word');
       assert.ok(byN(4).includes('it is documented') && byN(4).includes('no evidence'), 'a criterion with no entry says so');
       assert.ok(byN(1).includes('<ul class="points"><li>first point</li><li>second &lt;b&gt;point&lt;/b&gt;</li></ul>'), `points as an escaped bulleted list: ${byN(1)}`);

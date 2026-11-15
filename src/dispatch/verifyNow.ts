@@ -95,7 +95,7 @@ export function verifyNowDecision(issue: Issue, item: VerifyNowFacts | undefined
     return none(`${id} is being verified: a verify is already running`);
   }
   if (isHeld(issue)) {
-    return none(`${id} is on hold: Beadweaver does not verify it until you release the hold`);
+    return none(`${id} is on hold: Beadweaver does not verify it until the user releases the hold`);
   }
   const worktree = text(meta.git_worktree_path) !== '';
   if (worktree && (waitingLabelOf(issue) !== undefined || labels.includes(LABEL_NEEDS_MERGE))) {
@@ -107,7 +107,7 @@ export function verifyNowDecision(issue: Issue, item: VerifyNowFacts | undefined
   }
   if (!labels.some(isDispatchLabel)) {
     return issue.status === 'in_progress'
-      ? none(`${id} is held by a human outside the dispatcher (in progress, no dispatch-* label): its handoff is verified once it is written`)
+      ? none(`${id} is held by a user outside the dispatcher (in progress, no dispatch-* label): its handoff is verified once it is written`)
       : none(`${id} was never dispatched, so there is no handoff to verify`);
   }
   if (!worktree) {
@@ -142,7 +142,7 @@ export function recheckOutcome(after: Issue): string {
     return `${id} re-checked${at}: passed, ready to merge`;
   }
   if (waitingLabelOf(after) !== undefined) {
-    return `${id} re-checked${at}: still waiting on you${last && !last.passed ? `, ${outcome(last)}` : ''}`;
+    return `${id} re-checked${at}: still waiting on the user${last && !last.passed ? `, ${outcome(last)}` : ''}`;
   }
   return `${id} re-checked${at}${last ? `: ${outcome(last)}` : ''}`;
 }

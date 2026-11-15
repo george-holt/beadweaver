@@ -70,7 +70,7 @@ export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
       s.warning || (gap?.guardrailCount ?? 0) > 0 || stuck || pending > 0 ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
     item.show();
     // The Active Beads pane's badge (bw-hbeg AC8): the same number.
-    deps.setBadge(n > 0 ? { value: n, tooltip: `${n} need${n === 1 ? 's' : ''} you` } : undefined);
+    deps.setBadge(n > 0 ? { value: n, tooltip: `${n} need${n === 1 ? 's' : ''} the user` } : undefined);
     raise(model);
   };
 

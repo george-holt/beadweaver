@@ -93,7 +93,7 @@ function reviewDecision(bead) {
     allow: false,
     rule: 'review-not-approved',
     reason: `${bead.id} is a dispatched bead with [review] criteria not approved at Merge (criterion ${missing.join(', ')}). ` +
-      'Only the human approves them, by pressing Merge... in the Beadweaver cockpit, which records review_approval ' +
+      'Only the user approves them, by pressing Merge... in the Beadweaver cockpit, which records review_approval ' +
       '(docs/design/conventions.md#merge-verbs-bw-rdcs10). Do not merge or close it around that.',
   };
 }

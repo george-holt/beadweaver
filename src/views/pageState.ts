@@ -57,7 +57,7 @@ export function pageStateBlock(state: PageState | undefined): string {
 }
 
 /** The banner a background change shows over a touched page; hidden until the panel posts `changed`. */
-export const CHANGED_BANNER = `<div id="bw-changed" class="changed-banner" hidden>This bead changed -- <a href="#" id="bw-reload">Reload</a> (what you typed is kept).</div>`;
+export const CHANGED_BANNER = `<div id="bw-changed" class="changed-banner" hidden>This bead changed -- <a href="#" id="bw-reload">Reload</a> (what the user typed is kept).</div>`;
 
 export const PAGE_STATE_STYLE = `
   .changed-banner { position: sticky; top: 0; margin: 0 -18px; padding: 6px 18px; background: var(--vscode-editorWarning-background, var(--vscode-editor-selectionBackground)); border-bottom: 1px solid var(--vscode-panel-border); }

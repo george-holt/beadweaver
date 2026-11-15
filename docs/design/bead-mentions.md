@@ -76,7 +76,7 @@ nothing pilled); the extension passes `resolveBead` over the dispatch store.
 
 **Why not the description, acceptance criteria and notes.** Since bw-yzwf.11 those fields are
 the bead panel's editable form, i.e. `<textarea>`s, whose content is plain text and cannot hold
-a pill. Editable text was taken out of bw-suxd.5's scope by the human (2026-10-21) rather than
+a pill. Editable text was taken out of bw-suxd.5's scope by the user (2026-10-21) rather than
 adding a separate read-only rendering of it.
 
 ## The Dispatch page

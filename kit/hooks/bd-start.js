@@ -55,7 +55,7 @@ function endingLine(cwd) {
       'do not merge or push. A bead with no branch commits closes directly; a blocked one is released.'
     );
   }
-  return 'Ending for this repo: Merge. When the bead is finished, commit everything on its branch and ask the human to merge that branch into the integration branch; close the bead only once it has reached it (bd-close-guard denies a close before).';
+  return 'Ending for this repo: Merge. When the bead is finished, commit everything on its branch and ask the user to merge that branch into the integration branch; close the bead only once it has reached it (bd-close-guard denies a close before).';
 }
 
 function main() {
@@ -84,7 +84,7 @@ function main() {
   try {
     const type = showBead(id, cwd).issue_type;
     if (CONTAINER_TYPES.has(type)) {
-      lines.push('', `${id} is a ${type}, a container rather than claimable work -- not claimed. Ask the human which child they meant.`);
+      lines.push('', `${id} is a ${type}, a container rather than claimable work -- not claimed. Ask the user which child they meant.`);
       console.log(lines.join('\n'));
       return;
     }

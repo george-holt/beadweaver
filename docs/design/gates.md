@@ -22,14 +22,14 @@ The words the rest of the epic uses. Each is a definition, not yet a feature.
   `gateCommands`, `beadweaver.dispatch.gateLabels`, the capacity gate): those are *parts* of
   checkpoints, and bw-uvke.15 gives them their own words.
 - **mode**: how strictly a gate's entry checks, i.e. who must say yes and when. Four values:
-  *human-before* (a human approves and the work waits), *human-after* (the work proceeds, then a
-  human reviews it later), *sampled* (a human reviews 1 in N), *automatic* (a deterministic or AI
+  *human-before* (a user approves and the work waits), *human-after* (the work proceeds, then a
+  user reviews it later), *sampled* (a user reviews 1 in N), *automatic* (a deterministic or AI
   check decides alone). Today's modes: Ready to merge is human-before; every deterministic check
   is automatic; the Merge gate also supports human-after (bw-uvke.9) and sampled (bw-uvke.7).
 - **validation type**: what kind of check an entry runs. Four values: *deterministic check* (a
   command from the existing [validations table](conventions.md#validations-one-declared-table-bw-djaj),
-  never a second list), *human judgment* (`[review]` criteria, screenshots, demos), *AI review* (an
-  independent Claude pass), *decision review* (a human reads a decision-log entry). Today only
+  never a second list), *user judgment* (`[review]` criteria, screenshots, demos), *AI review* (an
+  independent Claude pass), *decision review* (a user reads a decision-log entry). Today only
   the first two exist.
 - **area**: a named part of the product, defined as a set of path globs and/or labels, so a gate
   can say "bugs in docs" or "anything under `kit/hooks`". Today the nearest thing is the kit's
@@ -48,16 +48,16 @@ Ten checkpoints (C1-C10); the dotted edges are where work is sent back rather th
 
 ```mermaid
 flowchart LR
-  C1["C1 Plan<br/>human approves in chat<br/>create-guard: id, AC"]
+  C1["C1 Plan<br/>user approves in chat<br/>create-guard: id, AC"]
   C2["C2 Launch<br/>eligibility, pools, cap,<br/>capacity ask"]
   C3["C3 Session<br/>permission rules, hooks,<br/>asks"]
   C4["C4 Handoff<br/>handoff validated,<br/>evidence per criterion"]
   C5["C5 Verify<br/>merge, rerun, test integrity"]
-  C6["C6 Ready to merge<br/>human: Merge / Reject"]
+  C6["C6 Ready to merge<br/>user: Merge / Reject"]
   C7["C7 Merge<br/>queue re-verify, squash,<br/>landed-tree check"]
   C8["C8 Landed<br/>post-merge and interval<br/>validations, red main"]
   C9["C9 Closed<br/>close guards"]
-  C10["C10 Epic close<br/>human types confirm"]
+  C10["C10 Epic close<br/>user types confirm"]
 
   C1 --> C2 --> C3 --> C4 --> C5 --> C6 --> C7 --> C8 --> C9 --> C10
   C5 -. "failed: back to session<br/>(verifyRetries), else Waiting on you" .-> C3
@@ -71,40 +71,40 @@ flowchart LR
 ### The checkpoints
 
 Columns: **what is checked** (deterministic validations and their trigger, `[review]` criteria,
-demos, decisions, permission asks, guards); **who decides** (human / agent / automatic); **when**
+demos, decisions, permission asks, guards); **who decides** (user / agent / automatic); **when**
 (before or after the work proceeds past that point); **enforced** (cockpit routing, merge queue,
 launch permission rules, kit hook, or prose only); **configured today** (the settings key, or
 "fixed").
 
 | # | checkpoint | what is checked | who decides | when | enforced | configured today | cites |
 |---|---|---|---|---|---|---|---|
-| C1 | **Plan** (`/plan-epic`, planning chat, `bd create`) | 1. The plan is shown whole, then confirmed once: duplicates, cross-epic shape, footprint and conflict set are checked by the command before anything is created. 2. `bd create` is denied without a conformant `--id` and a non-empty `--acceptance`. 3. There is no draft step: the human's yes in the planning chat is the only approval, and a leftover `draft` label still holds a bead. | 1, 3: human. 2: automatic. | Before any bead exists (1, 2); before any session starts (3). | 1, 3: prose (the command's wording; the chat). 2: kit hook (`bd-create-guard`). | 2: `idFormat` in `.claude/kit/config.json` turns the id check on; the acceptance check has no switch. 1, 3: fixed. | `kit/commands/plan-epic.md:2`, `:5-8`; `kit/hooks/bd-create-guard.js:70-83`; `docs/decisions.md:435-440` |
-| C2 | **Launch** (Start, Start & show, Start Epic, the wait queue) | 1. Eligibility: no `human-only` / `dispatch-*` / retired `draft` label, every `pool:*` label has a free unit, the bead has acceptance criteria (without them it is flagged for the human, not launched). 2. Session cap and other launch refusals (`cap`, `not-ready`, `store-unsafe`, `config-blocked`, `branch-checked-out`, `command-shadowed`). 3. Held-out labels from `gateLabels` (`needs-design`, `needs-decision`). 4. Capacity gate: a *queued* bead is not started if it would push the 5-hour window or week past its reserve; one Needs You row asks Continue / Continue just this one / Hold until reset, and no answer means hold. 5. Dependencies in the worktree are repaired before the session starts. | 1-3, 5: automatic. 4: human, when asked. | Before the session exists. | Extension host (`Launcher`, wait queue); `bd ready` query for blocked beads. | `beadweaver.lite.maxSessions` (8), `beadweaver.pools`, `beadweaver.dispatch.gateLabels`, `beadweaver.capacity.windowReservePercent` / `weekReservePercent`. The eligibility rules themselves: fixed. A bead slung directly with a free slot skips 4. | `src/dispatch/eligibility.ts:130-152`; `src/dispatch/launcher.ts:90`, `:399-420`; `package.json:493-508`, `:539-552`, `:558-567`; `src/dispatch/waitQueue.ts:280`; `src/dispatch/capacityGate.ts:105-111`; `docs/design/conventions.md:487-575` |
-| C3 | **Session** (the agent working) | 1. Launch-scoped permission rules: `git push`, `git merge`, `bd close` are denied (a deny beats any allow); read-only git, `git add`/`commit`, `bd show/list/ready`, the handoff script, `npm`, `node --test` and the configured verify/allowed commands run without asking; edits are allowed only inside the bead's worktree; anything else *asks the human* in the session's terminal. 2. `PreToolUse` hooks on every Claude session in the repo: merge guard (queue-only), close guard, create guard, process-kill guard, forbidden-actions guard (force-push, rewrite-pushed, visibility, publish, rebase-on-bead), repo/store/claim guards, no-progress backoff. 3. Stop is blocked while the session owns an open bead. 4. Decision-log edits: each new entry must carry Rule, Why, Rejected, Kind, Applies to, Revisit if. 5. A candidate decision, a contradicted premise, scope the bead did not cover: the session must ask the human and wait. | 1-4: automatic (the human answers an ask). 5: agent decides whether a question applies, human answers. | During the work; each check refuses the action before it happens. | 1: launch permission rules. 2-4: kit hooks. 5: prose only (the `bw-dispatch` command text). | `beadweaver.lite.allowedCommands` and `verifyCommands` (migrated into the project settings file) widen 1. `forbiddenActions` in `.claude/kit/config.json` chooses which of 2's forbidden-actions rules are on. `BW_QUEUE_ONLY` (on) in `.claude/settings.json`. The rest: fixed. | `src/dispatch/permissions.ts:14`, `:23`; `docs/design/conventions.md:1556-1603`; `.claude/settings.json:1-110`; `.claude/kit/config.json:5`; `kit/POLICY.md:203-241`; `kit/hooks/bd-stop-guard.js:4-25`; `kit/hooks/bd-decisions-guard.js:4-20`; `.claude/commands/bw-dispatch.md:63-80`, `:132-145` |
+| C1 | **Plan** (`/plan-epic`, planning chat, `bd create`) | 1. The plan is shown whole, then confirmed once: duplicates, cross-epic shape, footprint and conflict set are checked by the command before anything is created. 2. `bd create` is denied without a conformant `--id` and a non-empty `--acceptance`. 3. There is no draft step: the user's yes in the planning chat is the only approval, and a leftover `draft` label still holds a bead. | 1, 3: user. 2: automatic. | Before any bead exists (1, 2); before any session starts (3). | 1, 3: prose (the command's wording; the chat). 2: kit hook (`bd-create-guard`). | 2: `idFormat` in `.claude/kit/config.json` turns the id check on; the acceptance check has no switch. 1, 3: fixed. | `kit/commands/plan-epic.md:2`, `:5-8`; `kit/hooks/bd-create-guard.js:70-83`; `docs/decisions.md:435-440` |
+| C2 | **Launch** (Start, Start & show, Start Epic, the wait queue) | 1. Eligibility: no `human-only` / `dispatch-*` / retired `draft` label, every `pool:*` label has a free unit, the bead has acceptance criteria (without them it is flagged for the user, not launched). 2. Session cap and other launch refusals (`cap`, `not-ready`, `store-unsafe`, `config-blocked`, `branch-checked-out`, `command-shadowed`). 3. Held-out labels from `gateLabels` (`needs-design`, `needs-decision`). 4. Capacity gate: a *queued* bead is not started if it would push the 5-hour window or week past its reserve; one Needs You row asks Continue / Continue just this one / Hold until reset, and no answer means hold. 5. Dependencies in the worktree are repaired before the session starts. | 1-3, 5: automatic. 4: user, when asked. | Before the session exists. | Extension host (`Launcher`, wait queue); `bd ready` query for blocked beads. | `beadweaver.lite.maxSessions` (8), `beadweaver.pools`, `beadweaver.dispatch.gateLabels`, `beadweaver.capacity.windowReservePercent` / `weekReservePercent`. The eligibility rules themselves: fixed. A bead slung directly with a free slot skips 4. | `src/dispatch/eligibility.ts:130-152`; `src/dispatch/launcher.ts:90`, `:399-420`; `package.json:493-508`, `:539-552`, `:558-567`; `src/dispatch/waitQueue.ts:280`; `src/dispatch/capacityGate.ts:105-111`; `docs/design/conventions.md:487-575` |
+| C3 | **Session** (the agent working) | 1. Launch-scoped permission rules: `git push`, `git merge`, `bd close` are denied (a deny beats any allow); read-only git, `git add`/`commit`, `bd show/list/ready`, the handoff script, `npm`, `node --test` and the configured verify/allowed commands run without asking; edits are allowed only inside the bead's worktree; anything else *asks the user* in the session's terminal. 2. `PreToolUse` hooks on every Claude session in the repo: merge guard (queue-only), close guard, create guard, process-kill guard, forbidden-actions guard (force-push, rewrite-pushed, visibility, publish, rebase-on-bead), repo/store/claim guards, no-progress backoff. 3. Stop is blocked while the session owns an open bead. 4. Decision-log edits: each new entry must carry Rule, Why, Rejected, Kind, Applies to, Revisit if. 5. A candidate decision, a contradicted premise, scope the bead did not cover: the session must ask the user and wait. | 1-4: automatic (the user answers an ask). 5: agent decides whether a question applies, user answers. | During the work; each check refuses the action before it happens. | 1: launch permission rules. 2-4: kit hooks. 5: prose only (the `bw-dispatch` command text). | `beadweaver.lite.allowedCommands` and `verifyCommands` (migrated into the project settings file) widen 1. `forbiddenActions` in `.claude/kit/config.json` chooses which of 2's forbidden-actions rules are on. `BW_QUEUE_ONLY` (on) in `.claude/settings.json`. The rest: fixed. | `src/dispatch/permissions.ts:14`, `:23`; `docs/design/conventions.md:1556-1603`; `.claude/settings.json:1-110`; `.claude/kit/config.json:5`; `kit/POLICY.md:203-241`; `kit/hooks/bd-stop-guard.js:4-25`; `kit/hooks/bd-decisions-guard.js:4-20`; `.claude/commands/bw-dispatch.md:63-80`, `:132-145` |
 | C4 | **Handoff** (`handoff.js`; `bd-submit.js` for a manual `/bead` session) | The handoff JSON is validated before anything is written: `outcome`, `summary`, `tests_touched` (each with a reason), one `ac_evidence` entry per acceptance criterion, a `check {command, exit}` on any criterion that names a command in backticks, a `review` pointer on every `[review]` criterion (and on no other), and no `decision` on a `done` handoff. A `done` handoff is refused unless the worktree is clean and the branch has a commit beyond `main`. Rejected, nothing is written. A `[review]` criterion needs the pointer to exist, not to be true. | Automatic (the agent supplies the evidence; the script judges its shape). | Before the bead leaves the session (the write moves it to Verifying). | Handoff scripts (`kit/hooks/lib/handoff.js` is the one implementation both use). | Fixed. Manual sessions opt in to Submit with `submit` in `.claude/kit/config.json`. | `kit/hooks/lib/handoff.js:131-192`; `kit/hooks/bd-submit.js:84-92`; `docs/design/conventions.md:870-956` |
 | C5 | **Verify** (after the handoff, before Ready to merge) | Run by the dispatcher in a temporary checkout of the integration ref with the branch merged in, never in the session's worktree: 1. `handoff` present and `done`. 2. `acceptance`: an `ac_evidence` entry per criterion, none not met (`[review]` criteria are only *counted* as awaiting review). 3. `merge`: the branch merges onto the ref without conflict. 4. `rerun`: the project's configured build and test commands (empty means verify fails). 5. `test-integrity`: no deleted tests, no new skip/only markers, no `tests_touched` without a reason. 6. `stealth-leaks` (Stealth repos only). | Automatic. | After the session's handoff, before the bead can reach Ready to merge: no bead reaches `dispatch-needs-merge` until it passes. | Extension host (`verifyBead` / `checkBead`; the reconciler's `verifyOwed` is the trigger). | `beadweaver.lite.verifyCommands` (migrated to the project's `gateCommands`, or a `validations` entry with `on: bead.merge-gate`); `beadweaver.lite.verifyRetries` (1; 0 turns the send-back off). The five checks themselves: fixed. | `src/dispatch/verify.ts:763-840`, `:590`, `:693`, `:821`; `src/dispatch/reconcile.ts:219`; `src/dispatch/retry.ts:153`; `package.json:515-520`, `:683-689`; `docs/design/conventions.md:957-976` |
-| C6 | **Ready to merge** (`dispatch-needs-merge`) | The human reads the handoff summary, each criterion with its `ac_evidence`, the verify result, the `[review]` table with each criterion's review pointer, the demo media under `docs/demos/<id>/`, and the diff (a separate verb). They choose **Merge**, **Merge…** (panel plus confirm), **Reject with reason…** (recorded as `review_rejection`, session brought forward), or **Accept and defer** (a `[review]` criterion becomes a follow-up bead). Merge writes `review_approval` for the `[review]` criteria and reads it back before queueing. A bead whose verify failed with `checks-failed` can be queued by **Merge with override** only after naming the failed checks and a reason (`verify_override`); `handoff` and `merge` failures cannot be overridden. | Human. | Before the merge queue touches the bead. | Cockpit routing (`BEAD_MENU`, `package.json` menus, `DispatchActions`). | Fixed. No setting makes a merge automatic: the `auto` merge mode is designed and not built. | `src/dispatch/actions.ts:468-481`, `:495-525`, `:531-542`, `:566`, `:607`; `docs/design/conventions.md:1176-1227`, `:1714-1733`; `src/dispatch/demoMedia.ts:25-30`; `package.json:908-912` |
-| C7 | **Merge** (the merge queue) | One bead at a time, in order: 1. every `[review]` criterion is in `review_approval`, else Stuck; 2. origin's copy of the branch holds nothing the local branch never had; 3. in Stealth, a pull request can be opened; 4. the verify checks run again against a freshly fetched `origin/main`; 5. if the only failures are tests that already fail on `main`, the bead is **parked** until `main` moves; 6. a merge conflict or post-merge test failure goes back to the bead's own session, and a changed diff returns to Ready to merge for re-approval; 7. squash, push (never forced), kit reinstall when `kit/` changed; 8. the squash's tree must equal the tree that was tested, else Stuck with the commit kept. | Automatic. The human is asked only when the bead goes Stuck / Waiting on you. | Before the commit reaches `main` (1-7); just after the push, before the close (8). | Merge queue (extension host); `merge-gate.js` denies the same routes to any agent. | `queueRerun` (`whenChanged` skips the rerun on an identical tree, or `always`), `mergePath` (`queue` or `pr`) in the project settings file; `beadweaver.lite.mergeFixRetries` (2), `mergeLandRetries` (3), `mergeBatchSize` (1). Steps 1, 2, 4-8: fixed. | `src/dispatch/mergeQueue.ts:687-691`, `:704-717`, `:719-732`, `:734-759`, `:765-801`; `src/dispatch/mainBaseline.ts:56`; `src/settings/projectSettings.ts:29`, `:45-47`; `package.json:521-538`; `docs/design/conventions.md:1759-1904` |
-| C8 | **Landed** (after the push) | Validations triggered by the landing run against `main`: `event: bead.merged` entries (non-blocking, only when the merged changes touch their `paths`), plus `cooldown`, `cron`, `condition` and `manual` entries against `main`'s tip in a clean checkout, never inside a `quietWindows` window. A red run files one `Red main: <test>` bead per failing test, bisects to the culprit and responds per `onPostMergeFailure`: `revert` (default; the revert is an ordinary bead through the merge queue's gate) or `fixForward`. In Stealth, the merge watcher follows the pull request to `MERGED`. No human reviews what landed. | Automatic. | After the work is on `main`. | Extension host (`Validations`, `ShadowRuns`, interval checks, `respondToRedMain`). | The `validations` table, `quietWindows` and `onPostMergeFailure` in the project settings file (empty table: only the gate runs); the three older keys are read as table entries. | `docs/design/conventions.md:2299-2349`; `src/dispatch/validations.ts:255`; `src/dispatch/shadowRuns.ts:56`; `src/dispatch/intervalChecks.ts:130`; `src/dispatch/autoRevert.ts:246`; `src/extension.ts:1634`; `src/settings/projectSettings.ts:44` |
+| C6 | **Ready to merge** (`dispatch-needs-merge`) | The user reads the handoff summary, each criterion with its `ac_evidence`, the verify result, the `[review]` table with each criterion's review pointer, the demo media under `docs/demos/<id>/`, and the diff (a separate verb). They choose **Merge**, **Merge…** (panel plus confirm), **Reject with reason…** (recorded as `review_rejection`, session brought forward), or **Accept and defer** (a `[review]` criterion becomes a follow-up bead). Merge writes `review_approval` for the `[review]` criteria and reads it back before queueing. A bead whose verify failed with `checks-failed` can be queued by **Merge with override** only after naming the failed checks and a reason (`verify_override`); `handoff` and `merge` failures cannot be overridden. | User. | Before the merge queue touches the bead. | Cockpit routing (`BEAD_MENU`, `package.json` menus, `DispatchActions`). | Fixed. No setting makes a merge automatic: the `auto` merge mode is designed and not built. | `src/dispatch/actions.ts:468-481`, `:495-525`, `:531-542`, `:566`, `:607`; `docs/design/conventions.md:1176-1227`, `:1714-1733`; `src/dispatch/demoMedia.ts:25-30`; `package.json:908-912` |
+| C7 | **Merge** (the merge queue) | One bead at a time, in order: 1. every `[review]` criterion is in `review_approval`, else Stuck; 2. origin's copy of the branch holds nothing the local branch never had; 3. in Stealth, a pull request can be opened; 4. the verify checks run again against a freshly fetched `origin/main`; 5. if the only failures are tests that already fail on `main`, the bead is **parked** until `main` moves; 6. a merge conflict or post-merge test failure goes back to the bead's own session, and a changed diff returns to Ready to merge for re-approval; 7. squash, push (never forced), kit reinstall when `kit/` changed; 8. the squash's tree must equal the tree that was tested, else Stuck with the commit kept. | Automatic. The user is asked only when the bead goes Stuck / Waiting on you. | Before the commit reaches `main` (1-7); just after the push, before the close (8). | Merge queue (extension host); `merge-gate.js` denies the same routes to any agent. | `queueRerun` (`whenChanged` skips the rerun on an identical tree, or `always`), `mergePath` (`queue` or `pr`) in the project settings file; `beadweaver.lite.mergeFixRetries` (2), `mergeLandRetries` (3), `mergeBatchSize` (1). Steps 1, 2, 4-8: fixed. | `src/dispatch/mergeQueue.ts:687-691`, `:704-717`, `:719-732`, `:734-759`, `:765-801`; `src/dispatch/mainBaseline.ts:56`; `src/settings/projectSettings.ts:29`, `:45-47`; `package.json:521-538`; `docs/design/conventions.md:1759-1904` |
+| C8 | **Landed** (after the push) | Validations triggered by the landing run against `main`: `event: bead.merged` entries (non-blocking, only when the merged changes touch their `paths`), plus `cooldown`, `cron`, `condition` and `manual` entries against `main`'s tip in a clean checkout, never inside a `quietWindows` window. A red run files one `Red main: <test>` bead per failing test, bisects to the culprit and responds per `onPostMergeFailure`: `revert` (default; the revert is an ordinary bead through the merge queue's gate) or `fixForward`. In Stealth, the merge watcher follows the pull request to `MERGED`. No user reviews what landed. | Automatic. | After the work is on `main`. | Extension host (`Validations`, `ShadowRuns`, interval checks, `respondToRedMain`). | The `validations` table, `quietWindows` and `onPostMergeFailure` in the project settings file (empty table: only the gate runs); the three older keys are read as table entries. | `docs/design/conventions.md:2299-2349`; `src/dispatch/validations.ts:255`; `src/dispatch/shadowRuns.ts:56`; `src/dispatch/intervalChecks.ts:130`; `src/dispatch/autoRevert.ts:246`; `src/extension.ts:1634`; `src/settings/projectSettings.ts:44` |
 | C9 | **Closed** (`bd close`, the queue's own close) | For a bead with a branch: the branch is merged (or a recorded `merged_commit` is on the integration branch), the worktree is clean, the bead is not already closed. For a dispatched bead: `verify` passed and every `[review]` criterion is in `review_approval`. With `BW_QUEUE_ONLY` on, an agent may not close a bead with branch work at all (only the queue does), nor push `main`. A bead with no branch work closes directly. What the close reason says (commands run, counts) is **prose only**. | Automatic for agents' attempts; the queue closes after its own landing and the tree check. | Before the close happens. | Kit hooks (`bd-close-guard`, `merge-gate.js`) for agents; the queue is not subject to hooks. | `BW_QUEUE_ONLY` in the session's `.claude/settings.local.json` (default on). Otherwise fixed. | `kit/hooks/bd-close-guard.js:142-147`, `:183-224`, `:240-268`; `scripts/dispatch/merge-gate.js:87-122`, `:124-129`, `:190-209`; `CLAUDE.md:64-75`; `docs/design/conventions.md:1738-1757` |
-| C10 | **Epic close** | An epic closes only when the human, in this session, types `confirm epic <id>` on its own as a chat message; the guard denies `bd close <epic>` otherwise. That the human was first shown each child's close reason and the demo is prose only, as is the rule that an epic's last child is a user-point-of-view demo. | Human. | Before the epic closes. | Kit hook (`bd-close-guard`, confirmation recorded per session) for the yes; prose for the evidence and the demo. | Fixed. | `kit/hooks/bd-close-guard.js:275-300`; `kit/hooks/bd-epic-close-confirm.js:1-33`; `CLAUDE.md:153-166` |
+| C10 | **Epic close** | An epic closes only when the user, in this session, types `confirm epic <id>` on its own as a chat message; the guard denies `bd close <epic>` otherwise. That the user was first shown each child's close reason and the demo is prose only, as is the rule that an epic's last child is a user-point-of-view demo. | User. | Before the epic closes. | Kit hook (`bd-close-guard`, confirmation recorded per session) for the yes; prose for the evidence and the demo. | Fixed. | `kit/hooks/bd-close-guard.js:275-300`; `kit/hooks/bd-epic-close-confirm.js:1-33`; `CLAUDE.md:153-166` |
 
 ### Not checked today
 
 - **No AI review.** Nothing runs an independent Claude pass over a diff, a handoff or the evidence.
   The spec names a later `bead-reviewed` step as the intended strengthening
   (`docs/design/conventions.md:974-976`); it is not built.
-- **No review after landing.** Everything at C8 runs commands; no state or queue asks a human to
+- **No review after landing.** Everything at C8 runs commands; no state or queue asks a user to
   look at work that has already merged. There is no human-after or sampled mode.
 - **Decisions are never reviewed.** The decision-log guard checks an entry's *format* when it is
   written (`kit/hooks/bd-decisions-guard.js:4-20`). Whether a change meets the criteria for a
-  decision is the session's call, asked of the human only by prose
+  decision is the session's call, asked of the user only by prose
   (`.claude/commands/bw-dispatch.md:73-75`), and a decision written by a shell command is not
   caught (same file, residual note).
 - **The evidence is the agent's own claim.** Verify checks that an `ac_evidence` entry exists and
   is not "not met" (`src/dispatch/verify.ts:590`), and that a named command was recorded; it does
   not check that a criterion no test captures was met. Those rest on the session's evidence plus
-  the human at Merge (`docs/design/conventions.md:974-976`).
+  the user at Merge (`docs/design/conventions.md:974-976`).
 - **Test quality beyond deletion and skips.** `test-integrity` flags deleted tests, new
   skip/only markers and unexplained `tests_touched` (`src/dispatch/verify.ts:693`); a weak or
   vacuous new test passes.
@@ -167,7 +167,7 @@ other if the built-in check counts differ from the table's numbered items.
 - **Layers not used** *(bw-qzkv)*. A layer the page could not read or had to ignore is reported once, in a
   *Some settings are not used* block directly under the page header, above the lifecycle, never under one gate. It
   lists each `EffectiveGates.warnings` line (a settings file that is not valid JSON, a `gates` or `areas` section of
-  the wrong shape) and each gate's `ignored[]` value with its layer, gate and reason (a lock broken, a missing human
+  the wrong shape) and each gate's `ignored[]` value with its layer, gate and reason (a lock broken, a missing user
   record, an unknown mode). With every layer usable the block is absent. `Lifecycle.notices` carries them
   (`buildLifecycle`); `noticesBlock` in `src/views/gatesHtml.ts` draws them.
 - **Scope picker.** A select at the top chooses what the policy is for: *the whole project*, one *area*
@@ -180,7 +180,7 @@ other if the built-in check counts differ from the table's numbered items.
   the pure part; an unknown area or bead falls back to the whole project. The page is still read-only: its only
   script posts the chosen scope back to the extension, which draws the page again (nonce-only `script-src`). The page
   has a script only when the picker is drawn (`renderGatesPage` with `scopes`).
-- **Judgment history** *(bw-uvke.14)*. The Merge gate's *Review criteria* row (the one human entry with a record
+- **Judgment history** *(bw-uvke.14)*. The Merge gate's *Review criteria* row (the one user entry with a record
   today) says how often you judged it, with approvals and rejections, counted from `review_approval` and
   `review_rejection` the way bw-dqpn's `scripts/metrics/review-history.js` does (one judgment per criterion listed; a
   deferred criterion is a rejection). With 3 or more judgments and no variation it carries a **Never varied** chip
@@ -201,7 +201,7 @@ other if the built-in check counts differ from the table's numbered items.
 `effectiveGates` in `src/gates/readPolicy.ts` (below). The cockpit, queue and kit consumers are later
 children. Decisions:
 [D1, precedence](../decisions.md#gate-policy-resolves-bead--local--repo--global--default-with-a-repo-lock-as-a-floor-2026-11-03-bw-uvke-d1)
-and [D2, only a human loosens a gate](../decisions.md#only-a-human-loosens-a-gate-2026-11-03-bw-uvke-d2).)*
+and [D2, only a user loosens a gate](../decisions.md#only-a-human-loosens-a-gate-2026-11-03-bw-uvke-d2).)*
 
 ### Schema
 
@@ -230,7 +230,7 @@ A settings key `gates` (areas, under `areas`, are G3's). Per gate (`plan`, `laun
 - **when** (all given conditions must hold): `type` (a bead type or a list), `labels` (any),
   `hasReview` (the bead has `[review]` criteria or not), `areas` (any). No `when` always matches.
 - **lock**: `{minimum: <mode>}`, honoured in the repo layer only; in any other layer it is ignored.
-- **by / at**: on a bead-layer value, the human record that lets it loosen (below).
+- **by / at**: on a bead-layer value, the user record that lets it loosen (below).
 
 ### Precedence
 
@@ -250,15 +250,15 @@ than the value beneath it).
 4. **Lock is a floor**: if a repo `lock.minimum` exists, any layer whose matching entries include
    a looser mode is ignored whole, with a reason (`looser than the repo lock`), and resolution
    continues beneath it. A default looser than the floor is raised to it.
-5. **Only a human loosens at bead level**: a bead value is a loosening when a validation stated
+5. **Only a user loosens at bead level**: a bead value is a loosening when a validation stated
    beneath it is missing or less strict in it. Without a `by` (non-empty) and an `at` (a parseable
-   date) it is ignored, with a reason (`loosens the gate without a human by/at record`). A
+   date) it is ignored, with a reason (`loosens the gate without a user by/at record`). A
    tightening needs none. Local and repo values need no record: they are the person's and the
    team's own files, and the repo layer is trusted only once landed.
 6. **Malformed entries** (unknown type or mode, `sampled` without `sample`) are ignored one by one
    with a reason; the gate still resolves.
 
-The resolver only checks that a record is *present*; that it was written by a human and not a
+The resolver only checks that a record is *present*; that it was written by a user and not a
 session is the kit guard's job (bw-uvke.8).
 
 ### Reading it: `effectiveGates`
@@ -281,8 +281,8 @@ area resolver; this is the minimal shape the reader needs, to be replaced or con
 `bw gates show <gate> [--bead <id>]` prints one gate's effective mode alone on a line, and
 `node scripts/gates/show.js <gate> [--bead <id>]` (bw-uvke.13) wraps it for the kit (path to the bundle: `BW_BIN`,
 default `dist/bw.js`). **`/plan-epic` runs `show.js plan`**: `human-before` shows the plan and asks once (today);
-`human-after` creates without asking and labels the epic `plan-review` for a human to read afterwards (the Review
-surface that lists it is *not built*; the Merge gate's own human-after, below, is built); `automatic` creates without asking; `sampled` or an unreadable gate is
+`human-after` creates without asking and labels the epic `plan-review` for a user to read afterwards (the Review
+surface that lists it is *not built*; the Merge gate's own `human-after`, below, is built); `automatic` creates without asking; `sampled` or an unreadable gate is
 treated as `human-before`.
 
 `bw settings show` prints each gate entry (`gates.merge  human sampled 1 in 5  (repo)`), each repo lock and
@@ -344,14 +344,14 @@ The decision reads the gate's `human` entries; `check` entries are the validatio
 stay verify's own.
 
 - **human-before** (the default): the bead lands at Ready to merge (`dispatch-needs-merge`), exactly as before.
-- **automatic**: the bead lands `dispatch-merging`, queued for the merge queue with no human verb. The `verify`
+- **automatic**: the bead lands `dispatch-merging`, queued for the merge queue with no user verb. The `verify`
   record still says it passed (`label: dispatch-needs-merge`). A bead with `[review]` criteria is never queued this way,
   since Merge is what approves them: it is held, and the rule says why.
 - **sampled** (1 in N): `stablePick(id, N)` (the same FNV-1a pick as the Launch gate) holds the picked beads at Ready to
   merge and queues the rest.
-- **human-after** (bw-uvke.9): queued with no human, like automatic (`MergeGateDecision.queue` true, `mode` `human-after`).
+- **human-after** (bw-uvke.9): queued with no user, like automatic (`MergeGateDecision.queue` true, `mode` `human-after`).
   `verify.ts` writes it to `gate_decision`, except that a bead the gate then held (a `[review]` criterion, an AI finding) is
-  recorded as `human-before`, since a person merges it. When the merge queue lands a bead whose `gate_decision.mode` is
+  recorded as `human-before`, since a user merges it. When the merge queue lands a bead whose `gate_decision.mode` is
   `human-after` (`humanAfterDecisionOf`, `mergeQueue.ts finish()`), it does what bw-uvke.19 does for an `[after-merge]`
   bead: records `merged_commit`, swaps `dispatch-merging` for `dispatch-review`, does not close, keeps the worktree. The
   bead shows in Needs You as Review; its row says to review the diff, the handoff summary and the evidence, and its tooltip
@@ -361,7 +361,7 @@ stay verify's own.
 `holdAt` one of `low`/`medium`/`high`, default `high`) makes verify run an independent `claude -p` review of the bead's
 diff against main, in the bead's worktree with read-only tools (`src/dispatch/aiReviewRun.ts`; the prompt asks for a JSON
 list of findings, each with a severity). The record `ai_review {findings, cost, at, effort, holdAt[, error]}` is written
-whatever the human mode, and the bead panel's "AI review" section lists the findings and the cost, so a person merging
+whatever the `human` mode, and the bead panel's "AI review" section lists the findings and the cost, so a user merging
 under `human-before` sees them first. Under `automatic` or a sampled bead that would be queued, a finding at or above
 `holdAt` holds the bead instead: `dispatch-waiting` with `waiting_reason: ai-review` (shown "AI review found a problem"),
 the `Merge gate` rule saying why. A review that cannot run (no `claude`, a timeout, unreadable output) is recorded with
@@ -380,7 +380,7 @@ and Didn't work… are bw-uvke.20's verbs. A bead whose diff adds no decision en
 `automatic` modes on this entry are not read.
 
 Each outcome writes `gate_decision {gate: "merge", mode, layer, rule[, decisions, decisionMode]}` on the bead, and a `Merge gate` step event
-(outcome `queued` or `held`), so why a bead merged without a human is traceable. Only a verify that runs through the
+(outcome `queued` or `held`), so why a bead merged without a user is traceable. Only a verify that runs through the
 extension's session end or Verify now consults the gate; the `bw` CLI's verify passes no reader and holds everything.
 
 ## Editing gates
@@ -393,7 +393,7 @@ Each effective-policy block on the Gates page has **Edit this gate…**, and the
 gate's entries (who checks, mode, `sample`, a `check` picked **by name from the validations table**, and rules: type, label,
 `[review]` criteria, area) and asks **who the change is for**, one choice with its consequence written beside it:
 
-- **Just me, on this project** (`local`) and **Just me, on every project** (`global`): written at once to
+- **Just this user, on this project** (`local`) and **Just this user, on every project** (`global`): written at once to
   `~/.beadweaver/projects/<name>.json` or `~/.beadweaver/settings.json`, keeping every other key, then **read back**; a mismatch
   throws (`writeGateLayer`, `writeAreasLayer`).
 - **The whole team** (`team`): the repo layer is read only from the landed tree, so it is never written in place.
@@ -411,12 +411,12 @@ gate's entries (who checks, mode, `sample`, a `check` picked **by name from the 
 **Gates for this bead…** is a button in the bead panel's *Gates* section (the same section lists the bead's `gate_override` with
 who set it and when). It asks which gate and how strictly, then `setBeadOverride` writes `gate_override` (JSON of
 `{<gate>: {entries, by, at}}`, other gates kept) and reads it back; `by` and `at` are what lets the resolver accept a loosening
-(D2). A blank person is refused. That the writer is a human and not a session is still bw-uvke.8's guard.
+(D2). A blank person is refused. That the writer is a user and not a session is still bw-uvke.8's guard.
 
 Epic demo *(bw-uvke.16)*: `npm run demo:capture -- gates-demo` (`scripts/demo/run-gates-demo.js`, driver
 `src/test/demo/gatesDemo.demo.ts`) sets a team policy (bugs in `docs/**` merge automatically, `kit/hooks/**` needs a person before
 launch and merge, decisions reviewed after merge), dispatches three scripted beads and writes `docs/demos/bw-uvke/` (README,
-screenshots, recording): one merges with no human, one is held at launch until Approve launch, one lands and waits in Review.
+screenshots, recording): one merges with no user, one is held at launch until Approve launch, one lands and waits in Review.
 
 Capture: `npm run demo:capture -- gates-edit` writes `docs/demos/bw-uvke.6/` (the editor, the lock, the bead-panel verb).
 

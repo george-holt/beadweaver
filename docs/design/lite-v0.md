@@ -52,7 +52,7 @@ while no window was listening, so a surviving shell whose `claude` exited in tha
 until its terminal closes.
 
 **Spike: does `claude` survive a window reload on Windows? — ANSWERED in a test instance: no; CONTRADICTED in a real window (bw-gjbv,
-2026-10-06/07, VS Code 1.140.0).** A human at a real window turned out not to be the only way to
+2026-10-06/07, VS Code 1.140.0).** A user at a real window turned out not to be the only way to
 answer this: an agent cannot reload the window it runs in, but it can launch a *separate* VS
 Code instance via `@vscode/test-electron` and reload or quit **that** one instead, then check the
 recorded terminal pid from outside it at the OS level (`tasklist`). That sidesteps the limitation

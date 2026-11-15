@@ -92,8 +92,8 @@ for (const tool of TOOLS) {
   for (const command of META_DENIED) {
     record(`[ac1] ${tool}: denies ${command}`, () => {
       const reason = denial(shell(tool, command));
-      assert.match(reason, /Only a human loosens a gate/, reason);
-      assert.match(reason, /Gates page or the bead panel/, reason);
+      assert.match(reason, /Only the user loosens a gate/, reason);
+  assert.match(reason, /Gates page or the bead panel/, reason);
       assert.match(reason, RULE_TAG('gate-metadata'), reason);
     });
   }
@@ -112,7 +112,7 @@ const fwd = (p) => p.replace(/\\/g, '/');
 for (const tool of ['Write', 'Edit', 'MultiEdit']) {
   record(`[ac2] ${tool}: denies ${settingsFile}`, () => {
     const reason = denial(run(tool, { file_path: settingsFile, content: '{}' }));
-    assert.match(reason, /Only a human loosens a gate/, reason);
+    assert.match(reason, /Only the user loosens a gate/, reason);
     assert.match(reason, RULE_TAG('gate-settings'), reason);
   });
   record(`[ac2] ${tool}: denies ${projectFile}`, () => {
@@ -177,7 +177,7 @@ for (const tool of TOOLS) {
   for (const command of SHELL_DENIED) {
     record(`[ac2] ${tool}: denies ${command}`, () => {
       const reason = denial(shell(tool, command));
-      assert.match(reason, /Only a human loosens a gate/, reason);
+      assert.match(reason, /Only the user loosens a gate/, reason);
       assert.match(reason, RULE_TAG('gate-settings'), reason);
     });
   }

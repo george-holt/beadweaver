@@ -182,7 +182,7 @@ suite('renderBeadPanel', () => {
         },
       }),
     );
-    assert.ok(html.includes('Awaiting your review'));
+    assert.ok(html.includes('Awaiting the user\'s review'));
     assert.match(html, /#2 \[review\] The badge looks right\.[\s\S]*docs\/shot\.png: judge the badge colour/);
   });
 
@@ -193,18 +193,18 @@ suite('renderBeadPanel', () => {
         metadata: { summary: 's', ac_evidence: JSON.stringify([{ criterion: 1, met: true, evidence: 'done' }]) },
       }),
     );
-    assert.match(html, /Awaiting your review[\s\S]*No review pointer recorded/);
+    assert.match(html, /Awaiting the user's review[\s\S]*No review pointer recorded/);
   });
 
   test('a bead without [review] criteria has no Awaiting your review section', () => {
     const html = render(issue({ acceptanceCriteria: '1. It adds the thing.', metadata: { summary: 's' } }));
-    assert.ok(!html.includes('Awaiting your review'));
+    assert.ok(!html.includes('Awaiting the user\'s review'));
   });
 
   test('the Bill section on the beadPanel renders only the fields present (bw-jmqz.3): full metadata shows wall-clock, retries, human interactions, tokens and dollars', () => {
     const html = render(
       issue({
-        notes: "Answer to the session's question (from the human):\nUse port 8080\n\nSent back by the human for rework:\nHandle the empty list",
+        notes: "Answer to the session's question (from the user):\nUse port 8080\n\nSent back by the user for rework:\nHandle the empty list",
         metadata: {
           dispatch_started_at: '2026-10-16T20:00:00.000Z',
           handoff_at: '2026-10-16T20:30:00.000Z',
@@ -230,7 +230,7 @@ suite('renderBeadPanel', () => {
 
   test('the beadPanel Bill section with no metadata or notes shows only human interactions, as 0, not undefined', () => {
     const html = render(issue());
-    assert.ok(html.includes('Bill') && html.includes('Human interactions'));
+    assert.ok(html.includes('Bill') && html.includes('User interactions'));
     assert.ok(!html.includes('Wall-clock'), 'no wall-clock when unrecorded');
     assert.ok(!html.includes('Retries'), 'no retries when unrecorded');
     assert.ok(!html.includes('Cost') && !html.includes('Tokens'), 'no cost or tokens when unrecorded');

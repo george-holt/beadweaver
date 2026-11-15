@@ -30,17 +30,17 @@ function withScenario(name, text, fn) {
   }
 }
 
-test('the labels are read from the source: Needs You is a group, Waiting on you is not, Graph is a tab', () => {
+test('the labels are read from the source: Needs the user is a group, Waiting on the user is not, Graph is a tab', () => {
   const d = definedLabels();
-  assert.deepStrictEqual([...d.groups].sort(), ['Done', 'Needs You', 'Working']);
+  assert.deepStrictEqual([...d.groups].sort(), ['Done', 'Needs the user', 'Working']);
   assert.ok(d.tabs.has('Graph') && d.tabs.has('Now'));
   assert.ok(!d.tabs.has('Dispatch'));
 });
 
-test('a scenario matching "Waiting on you" fails, naming the file and the string', () => {
-  withScenario('stale.demo.ts', "const OPEN = /^(Working|Waiting on you|Done) \\(/;\n", (r) => {
+test('a scenario matching "Waiting on the user" fails, naming the file and the string', () => {
+  withScenario('stale.demo.ts', "const OPEN = /^(Working|Waiting on the user|Done) \\(/;\n", (r) => {
     assert.strictEqual(r.status, 1);
-    assert.match(r.stderr, /stale\.demo\.ts:1: "Waiting on you"/);
+    assert.match(r.stderr, /stale\.demo\.ts:1: "Waiting on the user"/);
   });
 });
 
@@ -62,5 +62,5 @@ test('the real demo scenarios pass', () => {
 });
 
 test('scan finds a quoted group header too', () => {
-  assert.deepStrictEqual(scan("x('Waiting on you (1)')", definedLabels()).map((f) => f.label), ['Waiting on you']);
+  assert.deepStrictEqual(scan("x('Waiting on the user (1)')", definedLabels()).map((f) => f.label), ['Waiting on the user']);
 });

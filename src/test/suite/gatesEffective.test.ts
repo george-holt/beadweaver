@@ -179,7 +179,7 @@ suite('gates: effective', () => {
       const merge = rules(page(), 'merge');
       assert.ok(merge.includes('AI review') && merge.includes('data-area="kit-hooks"') && merge.includes('in area kit-hooks'), merge);
       assert.ok(merge.includes('data-layer="repo"') && merge.includes('from team'), merge);
-      assert.ok(policyOf(page(), 'merge').includes('Person'), 'the unconditioned entry stays in the effective policy');
+      assert.ok(policyOf(page(), 'merge').includes('User'), 'the unconditioned entry stays in the effective policy');
     });
 
     test('three-layers: the team kit-hooks rule is listed', () => {

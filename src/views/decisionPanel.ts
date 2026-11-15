@@ -209,7 +209,7 @@ export class DecisionPanel {
       const labels = issue.labels ?? [];
       const kind = labels.includes(LABEL_NEEDS_MERGE) ? 'ready' : isFailureWait(issue) ? 'failed' : undefined;
       if (kind === undefined) {
-        state = { kind: 'message', text: `${this.id} is not awaiting a decision: it is neither ready to merge nor waiting on you for a failure.` };
+        state = { kind: 'message', text: `${this.id} is not awaiting a decision: it is neither ready to merge nor waiting on the user for a failure.` };
       } else {
         const epic = issue.parent ? await reader.show(issue.parent).catch(() => undefined) : undefined;
         customerValue = customerValueFor(issue, epic);
@@ -301,7 +301,7 @@ export class DecisionPanel {
           // bw-eptd.7: the rejection is recorded, then Reject behaves as Show Session -- the session comes forward.
           const r = await this.deps.actions.reject(this.id, reason);
           if (r.rejected) {
-            this.deps.report(r.shown ? `${this.id} rejected; its session is open for you to say what to change.` : `${this.id} rejected, but its session was not shown: ${r.message}`);
+            this.deps.report(r.shown ? `${this.id} rejected; its session is open for the user to say what to change.` : `${this.id} rejected, but its session was not shown: ${r.message}`);
             this.panel.dispose();
             return;
           }
@@ -343,7 +343,7 @@ export class DecisionPanel {
         }
         case 'decisionDiscuss': {
           const r = await this.deps.actions.discussDecision(this.id);
-          this.deps.report(r.sent ? `${this.id}: its session will restate the decision and wait for you.` : `Not sent: ${r.message}`);
+          this.deps.report(r.sent ? `${this.id}: its session will restate the decision and wait for the user.` : `Not sent: ${r.message}`);
           break;
         }
         case 'decisionDetail':

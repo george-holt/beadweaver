@@ -178,7 +178,7 @@ export function localMainBehindTooltip(s: LocalMainBehind | undefined): string {
     s.dirtyPaths.length > 0
       ? `Update main will refuse until these are committed or stashed: ${s.dirtyPaths.join(', ')}.`
       : 'Run Beadweaver: Update main to fast-forward it.';
-  return `Your main is ${commits} behind what has landed (read from local refs; nothing was fetched). ${how} Beadweaver: Sync with origin catches the landed ref up with origin; git pull works too.`;
+  return `The user’s main is ${commits} behind what has landed (read from local refs; nothing was fetched). ${how} Beadweaver: Sync with origin catches the landed ref up with origin; git pull works too.`;
 }
 
 /** One line for the Update main verb. */

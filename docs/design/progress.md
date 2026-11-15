@@ -208,7 +208,7 @@ through `trackMochaRun` (`scripts/test-log.js`: the extension-host suite behind 
 reporter) writes `test-results/progress/<bead>.json` (`scripts/test-progress.js`) beside `runs.jsonl` in the
 main checkout, so one place serves every worktree. The bead is `BW_RUN_BEADS` (set by verify's and the
 queue's `runLogEnv`; a batch lists several, each gets the file), else the branch's `bead/<id>`; a run with
-neither (a human's `npm test` on main) writes nothing. The file holds `{pid, tier, startedAt, at, done, failed,
+neither (a user's `npm test` on main) writes nothing. The file holds `{pid, tier, startedAt, at, done, failed,
 total?, file?}`, written at most every 500 ms, at once on a failure, and removed when the run ends.
 `DispatchStore` reads the directory on every refresh (`liveTestProgress`, `src/dispatch/testRuns.ts`) and keeps
 the 5 s refresh timer going while any file exists. A file whose pid is gone or that has not been rewritten for

@@ -9,7 +9,7 @@
  * The defined labels are read from the source: ACTIVE_BEADS_GROUP_LABEL (src/views/dispatchTrees.ts, whose
  * VISIBLE_GROUP_LABEL.x entries resolve through src/dispatch/model/dispatch.ts) and the tab labels in
  * src/views/centreView.ts (CENTRE_VIEWS plus the Now tab). Two scenario shapes are flagged:
- *   - a group header match: `/^(Working|Needs You) \(/` or `'Working ('` (a label, then the tree's " (count");
+ *   - a group header match: `/^(Working|Needs the user) \(/` or `'Working ('` (a label, then the tree's " (count");
  *   - a tab match: `textContent.trim() === 'Graph'`.
  * A scenario that takes its labels from the exported constants has neither shape, so passes.
  * Exits 1 and prints `file:line: "label" ...` for each stale label.
@@ -66,7 +66,6 @@ function scan(text, defined = definedLabels()) {
  */
 const KNOWN_STALE = new Set([
   'daleSection3.demo.ts|Dispatch',
-  'daleSection3.demo.ts|Needs you',
   'daleSection3.demo.ts|Answer',
   'daleSection3.demo.ts|Ready to merge',
   'daleSections02.demo.ts|Dispatch',

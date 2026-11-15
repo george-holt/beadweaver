@@ -523,7 +523,7 @@ export const ACTIVE_BEADS_NODE_LABEL: Record<ActiveBeadsNode, string> = {
   queued: 'Queued',
   working: 'Working',
   verifying: 'Verifying',
-  needsYou: 'Needs you',
+  needsYou: 'Needs the user',
   readyToMerge: 'Ready to merge',
   merging: 'Merging',
 };
@@ -630,7 +630,7 @@ export type VisibleGroup = 'working' | 'waitingOnYou' | 'done';
 
 export const VISIBLE_GROUP_ORDER: readonly VisibleGroup[] = ['working', 'waitingOnYou', 'done'];
 
-export const VISIBLE_GROUP_LABEL: Record<VisibleGroup, string> = { working: 'Working', waitingOnYou: 'Waiting on you', done: 'Done' };
+export const VISIBLE_GROUP_LABEL: Record<VisibleGroup, string> = { working: 'Working', waitingOnYou: 'Waiting on the user', done: 'Done' };
 
 /**
  * An open item's visible group, read off `activeNodeOf` so the two cannot disagree: Queued, Working, Verifying, Merging
@@ -715,12 +715,12 @@ export const STATE_PRESENTATION: Record<DispatchState, { word: string; icon: str
   'runner-offline': { word: 'Runner offline', icon: 'debug-disconnect', color: 'charts.orange' },
   // bw-eptd.3: one state to the user, Waiting on you; `needs-input` and `failed` are its two verb families
   // (`waitingFamilyOf`), and `WAITING_REASON_PRESENTATION` says why it waits.
-  'needs-input': { word: 'Waiting on you', icon: 'bell', color: 'charts.yellow' },
-  failed: { word: 'Waiting on you', icon: 'bell', color: 'charts.yellow' },
+  'needs-input': { word: 'Waiting on the user', icon: 'bell', color: 'charts.yellow' },
+  failed: { word: 'Waiting on the user', icon: 'bell', color: 'charts.yellow' },
   'awaiting-merge': { word: 'Ready to merge', icon: 'git-merge', color: 'charts.purple' },
   // bw-uvke.20: the bead landed; a person still does its [after-merge] steps. The word and the icon both say so, never colour alone.
   review: { word: 'Review', icon: 'eye', color: 'charts.blue' },
-  yours: { word: 'Yours', icon: 'account' },
+  yours: { word: 'The user’s', icon: 'account' },
   outside: { word: 'In progress outside the dispatcher', icon: 'circle-outline', color: 'disabledForeground' },
   queued: { word: 'Queued', icon: 'clock' },
   retrying: { word: 'Retrying', icon: 'refresh' },
@@ -772,7 +772,7 @@ export const WAITING_REASON_PRESENTATION: Record<WaitingOnYouReason, { word: str
 
 /** "Waiting on you · Question" for a waiting item; undefined for any other (bw-eptd.3). */
 export function waitingWordOf(i: Pick<DispatchItem, 'waitingReason'>): string | undefined {
-  return i.waitingReason === undefined ? undefined : `Waiting on you · ${WAITING_REASON_PRESENTATION[i.waitingReason].word}`;
+  return i.waitingReason === undefined ? undefined : `Waiting on the user · ${WAITING_REASON_PRESENTATION[i.waitingReason].word}`;
 }
 
 /** The state's word, or for a waiting item "Waiting on you · <reason>" (bw-eptd.3): what tree rows and the inspector show. */

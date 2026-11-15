@@ -903,7 +903,7 @@ function resumable(b: Issue): { ok: true; session: string; cwd: string } | { ok:
  */
 export function resumeReminder(id: string, handoffScript?: string): string {
   const script = handoffScript ?? 'scripts/dispatch/handoff.js';
-  return `The human resumed this dispatched session for ${id} directly (Beadweaver Show Session). The agent does what the human asks. Before the agent ends any turn in which it changed something, it commits in this worktree and runs the handoff script again (node ${script} ${id} handoff.json) with an outcome that reflects the work as it now stands: the dispatcher reads only the latest handoff, so a stale one fails the bead again.`;
+  return `The user resumed this dispatched session for ${id} directly (Beadweaver Show Session). The agent does what the user asks. Before the agent ends any turn in which it changed something, it commits in this worktree and runs the handoff script again (node ${script} ${id} handoff.json) with an outcome that reflects the work as it now stands: the dispatcher reads only the latest handoff, so a stale one fails the bead again.`;
 }
 
 /** The refusal while the bead has a live session (bw-eekp), for a verb that would start a second process on it. */

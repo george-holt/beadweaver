@@ -148,7 +148,7 @@ suite('Lite v0 demo', function () {
 
   test('4. answer the question and relaunch', async () => {
     // An answer recorded as a note the next session reads (dispatch/humanNotes.ts's shape; the one-answer box that wrote it is gone, bw-eptd.7).
-    bd('update', 'demo-lang', '--append-notes', "Answer to the session's question (from the human):\nEnglish, Spanish and French; use a --lang flag.");
+    bd('update', 'demo-lang', '--append-notes', "Answer to the session's question (from the user):\nEnglish, Spanish and French; use a --lang flag.");
     await until('the answer in demo-lang notes', () => /--lang flag/.test(show('demo-lang').notes ?? ''));
     await step('Answer recorded', '04-answered', 'The answer is appended to the notes of `demo-lang`, where the next session reads it.');
     await vscode.commands.executeCommand('beadweaver.relaunchBead', 'demo-lang');

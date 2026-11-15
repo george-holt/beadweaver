@@ -242,7 +242,7 @@ function resolveGate(gate: GateName, layers: GateLayers, facts: BeadFacts): Reso
       continue;
     }
     if (layer === 'bead' && loosens(usable, current.entries) && !hasHumanRecord(value)) {
-      ignored.push(ignoredValue(layer, 'loosens the gate without a human by/at record'));
+      ignored.push(ignoredValue(layer, 'loosens the gate without a user by/at record'));
       continue;
     }
     const beneath = winners;

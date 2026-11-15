@@ -91,7 +91,7 @@ About 15 lines:
 - `/plan-epic` writes the epic's decisions; the epic's close reconciles them.
 - A **child bead** that meets a candidate decision **stops and asks** (dispatch: hand off
   `needs-input`) instead of writing one.
-- A **standalone bead** (no epic) may write one, flagged for human review.
+- A **standalone bead** (no epic) may write one, flagged for user review.
 
 ## Worked examples
 

@@ -426,8 +426,8 @@ const DISCUSS_OPTION: DecisionOption = { label: 'Discuss', consequence: 'Opens t
 const FIX_IT = 'Fix it in this session';
 const EXPLAIN_FIRST = 'Explain the failure first';
 const VERIFY_FAILURE_OPTIONS: DecisionOption[] = [
-  { label: FIX_IT, consequence: 'The session says how it will fix the failure, then fixes it and hands off again once you reply.' },
-  { label: EXPLAIN_FIRST, consequence: 'The session explains what failed and why, and changes nothing until you reply.' },
+  { label: FIX_IT, consequence: 'The session says how it will fix the failure, then fixes it and hands off again once the user replies.' },
+  { label: EXPLAIN_FIRST, consequence: 'The session explains what failed and why, and changes nothing until the user replies.' },
   DISCUSS_OPTION,
 ];
 
@@ -665,7 +665,7 @@ function checkAcceptance(issue: Issue, h: Handoff): CheckResult {
     } else if (!review.includes(i + 1) && mine.some((e) => e.review !== '')) {
       problems.push(`criterion ${i + 1} is not a [review] criterion but its entry carries review`);
     } else if (afterMerge.includes(i + 1) && mine.some((e) => e.afterMerge === '')) {
-      problems.push(`criterion ${i + 1} is an [after-merge] criterion and its entry has no after_merge (the step a human does once it has merged and what they should see)`);
+      problems.push(`criterion ${i + 1} is an [after-merge] criterion and its entry has no after_merge (the step a user does once it has merged and what they should see)`);
     } else if (!afterMerge.includes(i + 1) && mine.some((e) => e.afterMerge !== '')) {
       problems.push(`criterion ${i + 1} is not an [after-merge] criterion but its entry carries after_merge`);
     }
@@ -985,14 +985,14 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
     gate = opts.mergeGate(issue, files);
     // Merge is what approves [review] criteria, so a bead that has any is never queued without a human.
     queued = gate.queue && (result.awaiting_review ?? []).length === 0;
-    let rule = queued || !gate.queue ? gate.rule : `${gate.rule}; held: [review] criteria need a human`;
+    let rule = queued || !gate.queue ? gate.rule : `${gate.rule}; held: [review] criteria need a user`;
     // Decision review (bw-uvke.11): the decision entries the diff adds. human-before holds the bead so Merge approves them;
     // human-after leaves the merge to the gate and lands the bead into Review with the decisions listed.
     if (gate.decisionReview && ws.decisionFiles) {
       decisions = detectDecisionEntries(await ws.decisionFiles().catch(() => [] as DecisionFile[])).map((d) => d.title);
       if (decisions.length > 0 && gate.decisionReview.mode === 'human-before' && queued) {
         queued = false;
-        rule = `${gate.rule}; held: ${decisions.length} decision${decisions.length === 1 ? '' : 's'} need a human at Merge`;
+        rule = `${gate.rule}; held: ${decisions.length} decision${decisions.length === 1 ? '' : 's'} need a user at Merge`;
       }
     }
     // AI review (bw-uvke.10): the findings are recorded whatever the mode; only a bead that would queue is held for them.

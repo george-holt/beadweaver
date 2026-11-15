@@ -35,7 +35,7 @@ function periodWarning(name: 'Window' | 'Week', o: PeriodOutlook | undefined): s
   }
   const withDay = name === 'Week';
   const resets = clockText(o.resetsAt, withDay);
-  const reserve = `your ${Math.round(100 - o.reserveStart)}% reserve`;
+  const reserve = `the user's ${Math.round(100 - o.reserveStart)}% reserve`;
   if (o.state === 'in-reserve') {
     return `${name}: in ${reserve}, resets ${resets}`;
   }
@@ -53,7 +53,7 @@ export function capacityWarning(outlook: CapacityOutlook): CapacityWarning | und
   if (parts.length === 0) {
     return undefined;
   }
-  const hint = 'Nothing is stopped: to keep your reserve for your own Claude use, start fewer beads until it resets.';
+  const hint = 'Nothing is stopped: to keep the reserve for the user’s own Claude use, start fewer beads until it resets.';
   return {
     text: parts.join(' · '),
     hint,

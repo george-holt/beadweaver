@@ -2545,7 +2545,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         return;
       }
       if (repoMode(deps.home, deps.repoRoot).mode !== 'stealth') {
-        void vscode.window.showInformationMessage('Shared mode: run bd init in a terminal; it commits .beads/ for your team.');
+        void vscode.window.showInformationMessage('Shared mode: run bd init in a terminal; it commits .beads/ for the user’s team.');
         return;
       }
       try {

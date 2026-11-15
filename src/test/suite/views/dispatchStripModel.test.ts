@@ -33,7 +33,7 @@ suite('buildStripView: the sidebar dispatch strip (bw-reme.4: the shared 7-state
     const strip = buildStripView(m);
     const need = activeBeadsNeedsYouCount(m); // bw-hfze.3: the sidebar group's count, not the state bar's 'you' segment
     const ready = stateBar.find((s) => s.group === 'ready')!.count;
-    assert.strictEqual(strip.text, `${slots.used} running · ${need} need you · ${ready} ready`);
+    assert.strictEqual(strip.text, `${slots.used} running · ${need} need the user · ${ready} ready`);
     assert.ok(!strip.text.includes('/cap') && !strip.text.includes(`/${slots.cap}`), 'no cap value in the strip text');
   });
 
@@ -45,7 +45,7 @@ suite('buildStripView: the sidebar dispatch strip (bw-reme.4: the shared 7-state
 
   test('with nothing eligible the text line reads all zeros', () => {
     const empty = deriveDispatch({ issues: [], liveSessions: new Set(), now: NOW }, PREFS);
-    assert.strictEqual(buildStripView(empty).text, '0 running · 0 need you · 0 ready');
+    assert.strictEqual(buildStripView(empty).text, '0 running · 0 need the user · 0 ready');
   });
 
   test('no events: current is empty, same as before this bead', () => {
@@ -206,12 +206,12 @@ suite('the sidebar strip: none of the old six bar labels remain (bw-reme.4)', ()
 
 suite('buildStripView: the capacity ask counts in "need you" (bw-yjdk.4 AC7)', () => {
   const resetISO = new Date(NOW + 2 * 60 * 60_000).toISOString();
-  const ask: CapacityAsk = { period: 'week', key: `week:${resetISO}`, resetISO, waiting: 4, costUnknown: true, text: 'The week is already past your reserve.' };
+  const ask: CapacityAsk = { period: 'week', key: `week:${resetISO}`, resetISO, waiting: 4, costUnknown: true, text: 'The week is already past the user’s reserve.' };
 
   test('the strip text carries the ask in its need-you count, the same number as the sidebar group', () => {
     const m = model();
     const need = activeBeadsNeedsYouCount(m, [], undefined, ask);
     assert.strictEqual(need, activeBeadsNeedsYouCount(m) + 1);
-    assert.match(buildStripView(m, NOW, need).text, new RegExp(`· ${need} need you ·`));
+    assert.match(buildStripView(m, NOW, need).text, new RegExp(`· ${need} need the user ·`));
   });
 });

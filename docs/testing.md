@@ -29,7 +29,7 @@ the suite through [scripts/coverage-summary.js](../scripts/coverage-summary.js) 
 scripts/coverage-summary.test.js`), so even a red suite, whose exit code it keeps, gets a summary of the line total, the files at 0% that no test loaded, and a separate
 `Not measured (webview, runs in a browser frame): N files` line: `webview/**` runs in a webview's browser frame, never in
 the extension host c8 wraps, so it can never be covered by this run and is kept out of the total rather than counted
-as 0% (the human's choice on bw-jztx.1). CI writes the same summary to the run's summary page. **c8 reports nothing itself
+as 0% (the user's choice on bw-jztx.1). CI writes the same summary to the run's summary page. **c8 reports nothing itself
 (bw-akht):** `.c8rc.json` has `reporter: ["json"]`, and `coverage-summary.js --report` merges `coverage-final.json`
 under a normalised path and writes `coverage/index.html` and `lcov.info` from it, so the html total, lcov and the
 summary agree and no c8 table is printed. Why: c8 `--all` adds an empty record for every src file, loaded or not (its
@@ -65,8 +65,8 @@ by >=70% against the baseline over the week after this lands (not checkable at h
 
 A check that seems to need a person is **automated first**: a named UI scenario (`createDemoRun` driven by extest, or an
 `npm run demo:*` script) or an integration test, counted met with that test as evidence. Only what cannot be automated is
-tagged `[review]` (a human judges it at Merge), and only what needs the merged result is tagged `[after-merge]` (a human
-judges it in the Review state after merge). Any human step needs the human's yes. The same order is in
+tagged `[review]` (a user judges it at Merge), and only what needs the merged result is tagged `[after-merge]` (a user
+judges it in the Review state after merge). Any user step needs the user's yes. The same order is in
 `kit/commands/plan-epic.md` and `kit/commands/bead.md`; the dispatcher's rule for an untagged manual criterion is in
 `.claude/commands/bw-dispatch.md` (bw-uvke.21).
 
@@ -89,7 +89,7 @@ Verification **never** runs against `~/source/bw-demo` (manual use only), anothe
 | extension logic with real git, bd or a faked session | integration | `npm run test:integration` (the session-end chain: `src/test/integration/sessionEndChain.test.ts`, bw-auda.3) | temp workspace, fakes for what is not under test |
 | kit hooks, guards, the installer, workspace rules, with a real `claude -p` | integration, **off lane** | `node scripts/clean-install/run.js --permissions off --scenarios K1,K2,L1` (add `S3,S5a,S5b`) | temp workspace, empty Claude profile, fake home, permissions skipped |
 | permission rules and refusals, the auto-mode classifier, allowed commands, with a real `claude -p` probe of the shipped flags | integration, **launcher lane** | `node scripts/clean-install/run.js --scenarios S0,R3,P1` (no `--scenarios`: every scenario the lane can run; `--list` names them) | temp workspace, empty and polluted profiles, `liteSessionFlags` |
-| a session asking the human in its own terminal (Show Session) | end-to-end | bw-eptd.10's `npm run demo:live-sessions` (extest in a real window) | `createDemoRun` |
+| a session asking the user in its own terminal (Show Session) | end-to-end | bw-eptd.10's `npm run demo:live-sessions` (extest in a real window) | `createDemoRun` |
 | the extension in a real VS Code window | end-to-end | `npm run demo:*`, `npm run check:*` | `createDemoRun`: temp workspace, VS Code profile, free debug port |
 | the **packaged VSIX itself** activates (its own `node_modules`, not the repo's devDependencies) | end-to-end | `npm run check:package-activation` | `--extensions-dir`/`--user-data-dir` under the OS temp dir, no ancestor `node_modules` anywhere |
 
@@ -263,7 +263,7 @@ already vscode-free.
 Four paths, each the dispatcher's own four-fold branch on how a session ends:
 
 - sling -> a passing verify -> `dispatch-needs-merge`
-- a session that asks a question -> the human answers (`appendNotes` + `Launcher.resume`) -> `dispatch-needs-merge`
+- a session that asks a question -> the user answers (`appendNotes` + `Launcher.resume`) -> `dispatch-needs-merge`
 - a failing verify sends the bead back to its own session (`retryFailedVerify`), which fixes it -> one retry recorded, `dispatch-needs-merge`
 - a session that ends with no handoff, twice -> the one retry is spent -> `dispatch-failed`, `verify.passed: false`
 
@@ -272,7 +272,7 @@ Four paths, each the dispatcher's own four-fold branch on how a session ends:
 `extest`): case A (sling -> ready to merge), case E (failed verify, the retry fixes it) and case G (no handoff
 twice -> failed); the needs-input path is new coverage (window-scenarios.ts's own needs-input case, S3, only
 ever drove the question itself, not the answer -> resume -> needs-merge path). `demo:reliability` and
-`window-scenarios.ts` stay as **demos** — a human watching the cockpit windows react, screenshots and a
+`window-scenarios.ts` stay as **demos** — a user watching the cockpit windows react, screenshots and a
 recording for `docs/demos/dispatcher-reliability/` — not as the evidence that this wiring is correct; that
 evidence is now `npm run test:integration`'s, runs in seconds rather than ~20 minutes, and needs no VS Code
 window. `fake-claude.js` gained one knob for this, `BW_FAKE_ASK` (its own test: `scripts/demo/fake-claude.test.js`),
@@ -484,7 +484,7 @@ installed: the integration tier runs under plain node since bw-qhru.6.
 Comfortably under the 6-minute target. The first speed-up round (concurrent steps, kit files at bounded concurrency 4) alone got to
 ~371s (~6.2 min, just over target), bounded by one file: `test-bead-workspace.js`'s own ~30 scenarios ran serially inside it and
 dominated `test:kit`'s wall time. Measuring that file's own setup-versus-scenario split first (below) showed setup was negligible, so
-the fix was splitting its scenarios across more independent processes, not a sandbox template store. The human approved that kit edit
+the fix was splitting its scenarios across more independent processes, not a sandbox template store. The user approved that kit edit
 (2026-10-12, recorded in the bead's notes) and it is done: `test-bead-workspace.js` is now the claim/release/confinement scenarios
 only (1-11d, the EXCLUSION/confinement scenarios, and the dispatched-session scenario -- these build on each other through one shared
 sandbox and shared bead variables, so stay together); the retirement/sweep and workspace-placement scenarios, each independent and
@@ -521,7 +521,7 @@ aliases, alternate data streams) and were already failing under Linux. A `test:s
 ("acquire waits for a live holder that finishes...") appeared in one run and not another with no code change in between — a
 timing-sensitive lock test, flaky under this lane's load, not a regression from this bead. All left alone; out of this bead's scope.
 
-The lane stays on demand (human decision, 2026-10-12, re-affirmed after this bead's speed-up and recorded in bw-jkmb's notes): no
+The lane stays on demand (user decision, 2026-10-12, re-affirmed after this bead's speed-up and recorded in bw-jkmb's notes): no
 Windows Task Scheduler entry.
 
 ### Why
@@ -574,7 +574,7 @@ option with no unmet prerequisite and a natural moment (`main` only moves there)
 deliberately not wired into `src/dispatch/mergeQueue.ts`/`extension.ts`**: that code runs for every
 workspace the installed extension opens, and this mechanism's defaults (`npm test`, the kit's
 `bw-` id convention) are specific to developing Beadweaver itself, not something to run against an
-arbitrary consumer's repo on every merge. Until a human confirms the choice above (recorded as a
+arbitrary consumer's repo on every merge. Until a user confirms the choice above (recorded as a
 central decision per `.claude/kit/DECISIONS.md` -- a child bead's own call to make, not this one's,
 since it binds future work and a later agent could plausibly undo it without the reason here), the
 trigger is manual: run `npm run check:main-health` after a merge queue push to this repo's `main`.
@@ -956,7 +956,7 @@ non-test script under `scripts/` creates a `bw-*` temp folder with a bare `mkdte
   (`scripts/demo/promo/bd-timing.js`) and writes `<out>/bd-calls.jsonl` and `<out>/bd-timing.json` (first dispatched
   to last merged from events.json, and the extension's bd calls: count, mean, median, p90, peak in flight).
   Measured 2026-10-24 on a 3-bead shot 3 dry run: embedded 187.1 s, 410 calls, mean 3,211 ms (p90 6,237, up to 18 in
-  flight); server 37.9 s, 326 calls, mean 387 ms (p90 550, up to 10). The human chose to keep it opt-in for the promo
+  flight); server 37.9 s, 326 calls, mean 387 ms (p90 550, up to 10). The user chose to keep it opt-in for the promo
   shots and to opt the Dale cut in: `scripts/demo/dale/` (`seed.js` `DALE_STORE`, sections 0,2 and 3) always builds
   a server-mode store.
 - **Recording every promo shot is one unattended command** (bw-vzhd.14): `npm run demo:promo-capture` runs shots 2-5,
@@ -1044,7 +1044,7 @@ recorded", never as zero.
 | `treeId` | What was tested: 16 hex chars of a sha256 over HEAD, `git diff HEAD --binary` and every untracked, non-ignored file's path and content, taken when the run **starts**. Two runs on identical trees share it; any edit changes it. `null` with `treeIdReason` outside a git work tree. `commit` alone cannot tell a red-then-green TDD run or a pre-commit fix from a flake, since sessions test uncommitted changes |
 | `scope`, `filter` | `"full"`, or `"narrowed"` with `filter` (`{grep?, files?}`: `BW_TEST_GREP` for the unit and integration tiers), or whatever `BW_RUN_SCOPE` names -- `"shadow"` for the merge queue's runs after merge (bw-atnb, below). Lines before bw-eawb carry the filter object itself as `scope`, or no `scope` for a full run |
 | `expectRed` | `true` when the run was started with `BW_EXPECT_RED=1` -- a red-first test run that is meant to fail; absent otherwise |
-| `source`, `beads` | Who started it, from `BW_RUN_SOURCE` / `BW_RUN_BEADS` (comma-separated): `"queue"` with the bead under test for the merge queue's re-check, or every bead of a batch check ([src/dispatch/mergeBatch.ts](../src/dispatch/mergeBatch.ts) `batchRunTag`); `"verify"` with the bead for the dispatcher's session-end verify; `"baseline"` for main's own test baseline. Set by `runLogEnv` in [src/dispatch/verifyWorkspace.ts](../src/dispatch/verifyWorkspace.ts) on the commands it runs; absent for a session's or a human's own run. Those runs happen in a detached temporary checkout, so `bead` (from the branch) is empty for them -- read `beads` |
+| `source`, `beads` | Who started it, from `BW_RUN_SOURCE` / `BW_RUN_BEADS` (comma-separated): `"queue"` with the bead under test for the merge queue's re-check, or every bead of a batch check ([src/dispatch/mergeBatch.ts](../src/dispatch/mergeBatch.ts) `batchRunTag`); `"verify"` with the bead for the dispatcher's session-end verify; `"baseline"` for main's own test baseline. Set by `runLogEnv` in [src/dispatch/verifyWorkspace.ts](../src/dispatch/verifyWorkspace.ts) on the commands it runs; absent for a session's or a user's own run. Those runs happen in a detached temporary checkout, so `bead` (from the branch) is empty for them -- read `beads` |
 | `perFile` | `[{file, durationMs, timedOut}]`, for the unit, integration, script and kit tiers. Kit: each file's wall time (it runs files as processes). Mocha tiers and script: the sum of the file's tests' own durations (under `--parallel` mocha replays a file's events only after it finished, so suite timestamps would not measure it); `timedOut` when one of its tests failed on its timeout |
 | `load` | `cpuCount` (logical CPUs); `busyPctStart`, `busyPctEnd` (machine-wide CPU busy % over a 200 ms sample at each end); `otherRunsStart`, `otherRunsEnd` (other runs with a live marker in `test-results/in-progress/`, which every measured run writes at its start and removes at its end; a marker whose pid is gone is a crashed run's, removed and not counted); `claudeProcs`, `codeProcs` (running processes named `claude`/`Code`, from `tasklist` or `ps`, at the start -- Claude Code started through npm runs as `node` and is not counted). `reasons` names why any of them is `null` |
 | `cpu` | `machineBusyS`: busy CPU-seconds of the whole machine over the run, all cores (`os.cpus()` deltas) -- catches every short-lived bd/git child that sampling would miss, but includes other load, so read it beside `load` and trust it most on a quiet machine. `runnerS`: the runner process's own CPU (`process.cpuUsage`; the extension host, mocha's main process, the node:test parent or kit's coordinator -- not their children). `treeS`: the run's whole process tree, measured exactly only inside a container (the Linux lane, from the cgroup's CPU accounting), else `null` with the reason. `reasons` as for `load` |
@@ -1110,11 +1110,11 @@ only, so a test that went red while a bead was being worked and was fixed there 
 with no new coordination mechanism), and a worktree is deleted once its bead merges -- a log that lived only there would be deleted with it.
 
 bw-eawb: where tests should run (spike bw-fgxs, docs/drafts/test-placement/) is a trade between two currencies -- tokens, scarce and fixed
-per period, and machine time, cheap and available nearly around the clock except when the machine must be stable for the human -- and the
+per period, and machine time, cheap and available nearly around the clock except when the machine must be stable for the user -- and the
 log could price neither. `commit` made a red-then-green TDD run look like a flake (so catches were undercounted); nothing recorded the
 machine-wide load that is the leading explanation for the integration tier going from ~90 s to 420-660 s around 2026-10-17; and every
 duration was wall time, though parallelism can lower wall time while raising CPU time (bw-zary ran kit files 8 at a time), and CPU, not
-wall time, is what a run scheduled on machine time spends and what competes with the human's own use of the machine. Machine-wide busy
+wall time, is what a run scheduled on machine time spends and what competes with the user's own use of the machine. Machine-wide busy
 CPU-seconds were chosen over sampling the run's process tree because the kit and integration tiers spawn many short-lived bd/git
 processes that periodic sampling misses on Windows; the price is that they include other load, which is why the load record sits beside
 them. The queue's runs carried no bead id (3 of 122 handed-off beads had any logged run after handoff), so how often the queue bounces a
@@ -1304,7 +1304,7 @@ workspace is **`bw-demo`**, a sibling directory next to this repo
   | `demo-shout` — Add a `--shout` flag to greet | P1 | A quick, finishable bead with acceptance criteria. Touches `greet.py` / `test_greet.py`. |
   | `demo-bye` — Add a farewell function | P1 | A second independent quick bead: new files only (`farewell.py`, `test_farewell.py`), so it runs in parallel with `demo-shout` and merges without conflict. |
   | `demo-lang` — Greet in the visitor's language | P2 | Needs input: the languages and the flag-vs-env choice are deliberately unspecified, so a session should stop with a `question` handoff and land in Needs you. |
-  | `demo-readme` — Tidy the README | P3 | No acceptance criteria: ineligible for launch and flagged for the human instead (`acceptance` rule, [conventions.md](design/conventions.md#eligibility)). |
+  | `demo-readme` — Tidy the README | P3 | No acceptance criteria: ineligible for launch and flagged for the user instead (`acceptance` rule, [conventions.md](design/conventions.md#eligibility)). |
 
 Run `bd list` from inside `bw-demo` to see current state; it changes as beads there get worked.
 
@@ -1528,7 +1528,7 @@ start time).
   to `BW_DEMO_LOCK_WAIT_MS` (default 20 minutes), then fails naming the holder. A lock whose process has exited
   is stale and is taken over. A runner's own children (its `seed-bw-demo.js` call, the VS Code it drives) inherit
   `BW_DEMO_LOCK` and pass straight through.
-- **Not covered.** Running `extest` directly, `scripts/dev-host.js`, and a human using `bw-demo` by hand. To hold
+- **Not covered.** Running `extest` directly, `scripts/dev-host.js`, and a user using `bw-demo` by hand. To hold
   the workspace for ad-hoc work, wrap the command: `node scripts/demo-lock.js run --label "<what>" -- <command>`.
 
 Test: `node --test scripts/demo-lock.test.js`.
@@ -1586,7 +1586,7 @@ ranking has something to order.
 
 ### Ready for planning
 
-None of these is dispatchable; they are what a human plans or approves.
+None of these is dispatchable; they are what a user plans or approves.
 
 | Bead(s) | What it demonstrates |
 |---|---|
@@ -1770,7 +1770,7 @@ walkthrough and `recording.mp4` at window resolution:
 `npm run demo:unattended` (bw-phxb.5) resets `bw-demo`, adds a UI-test bead (`demo-ui`, `npm run test:ui`), and slings
 three beads at once with **real** Claude sessions in a test-host VS Code, clicking "Allow for this session" on the
 first ask. It writes screenshots, `recording.mp4` (window resolution, ffmpeg, about 1 frame/s) and a walkthrough with
-generated counts, and exits non-zero if a bead does not reach Ready to merge or a session asks the human to
+generated counts, and exits non-zero if a bead does not reach Ready to merge or a session asks the user to
 validate. ffmpeg is found on PATH or at the WinGet Links location; if neither runs, the recording falls back to
 `recording.gif` (`scripts/demo/gif.js`) with a printed notice, and the walkthrough links whichever file was produced
 (bw-aadc). It spends real Claude capacity. Notes and limits:
@@ -1817,10 +1817,10 @@ when their steps are given claims.
 
 ### Speeding up a recording's waits (bw-whtk)
 
-A human-driven take spends most of its length waiting on an agent (take-8 of
+A user-driven take spends most of its length waiting on an agent (take-8 of
 `docs/demos/flagship/`: ~330s of its 430s near-static, per freezedetect). Rather than hand-ramp
 every take in an editor, `scripts/demo/speedup.js` does it in three steps -- detect suggests, a
-human decides, render applies, never silently (a compressed wait that looks untouched would
+user decides, render applies, never silently (a compressed wait that looks untouched would
 misrepresent how slow agents really are, per `docs/demos/flagship/script.md`):
 
 1. **detect**: `node scripts/demo/speedup.js detect <input.mp4> [--out <segments.json>] [--speed N]
@@ -1830,7 +1830,7 @@ misrepresent how slow agents really are, per `docs/demos/flagship/script.md`):
    cannot decide what should stay live), merges freezes separated by at most `--merge-gap` seconds
    (default 10) and writes a segments file beside the input by default: a JSON array of
    `{ start, end, speed }` (seconds on the original timeline), each defaulting to speed 8.
-2. **A human edits the segments file.** A listed segment plays sped up at its `speed`; set it to 1
+2. **A user edits the segments file.** A listed segment plays sped up at its `speed`; set it to 1
    to play that part live instead (typing the prompt, reading a doc, hovering in Dispatch), or add
    `"cut": true` to remove it outright. Anything not listed plays live.
 3. **render**: `node scripts/demo/speedup.js render <input.mp4> <segments.json> --out <output.mp4>
@@ -1993,7 +1993,7 @@ untouched. `--control-no-isolation` must fail. Unit tests: `node --test scripts/
 
 A change to `kit/` (hooks, `settings.fragment.json`, the installer) is verified with
 `node scripts/clean-install/run.js --scenarios K1,K2`, never by installing into `bw-demo`, `jastudy` or another real repo: that
-writes into a repo the bead does not own and needs a human yes to commit. The scenarios install the kit into the run's temp
+writes into a repo the bead does not own and needs a user yes to commit. The scenarios install the kit into the run's temp
 workspace copy in-process (`installKit` in `run.js`, with this repo's `kit/config.json`), so only temp files are written, and run
 in the empty profile only.
 

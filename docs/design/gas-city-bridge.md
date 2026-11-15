@@ -48,7 +48,7 @@ merge and the dispatch views read. *Share one store*: rejected by the gesb.3 dec
 sling refuses it. The cockpit, graph and Needs You show only `U` ids; `C` ids appear in a bead's detail as "city work order".
 
 **Prefixes.** Nothing needs a mapping. `bw` appears in no `routes.jsonl` observed (the three files under `~/gas-exp`; other cities unchecked); city prefixes (`ci`, `hq`, a rig's) only
-have to differ from `bw` so a human cannot confuse the two id spaces (bw-gwze/bw-qscg already treat a shared prefix on one
+have to differ from `bw` so a user cannot confuse the two id spaces (bw-gwze/bw-qscg already treat a shared prefix on one
 shared server as a collision hazard, [architecture.md](architecture.md#the-bd-adapter)). Whether `routes.jsonl` can route to a Windows-hosted
 store is **bw-jwcu's question and is still open** (bw-jwcu `status: open`, `bd show bw-jwcu --json`, 2026-10-10): this design does not need the
 answer. The route format above (a directory path) says it could only be done through a directory holding a `metadata.json`
@@ -98,11 +98,11 @@ fallback is needed.
 ## 3. Closure: the city closes `C`, Beadweaver closes `U`
 
 **Design.** `C` closing means "the run ended", never "the work is accepted". `U` closes only through the existing path:
-verify passes, the human merges, the merge queue squashes and stamps `merged_commit` on `main`
+verify passes, the user merges, the merge queue squashes and stamps `merged_commit` on `main`
 (conventions.md:22-38, the `Merged` row; the table sits under "Lifecycle", :17). This is item 3 of the
 [lifecycle entry](../decisions/archive/product.md#who-owns-the-dispatch-lifecycle-keep-the-lite-reconciler-gas-city-runs-sessions-only-proposed-2026-10-09-bw-qygp1):
 "keep Beadweaver's verify gate, merge queue and Needs You rules as the arbiter of terminal state; the gate must be
-controller-side". **That entry is still PROPOSED** (its heading and "Status: proposed, for the human to decide"), so this
+controller-side". **That entry is still PROPOSED** (its heading and "Status: proposed, for the user to decide"), so this
 section stands or falls with it; the bead's description cites it as if decided.
 
 Where the gate sits. `scripts/dispatch/merge-gate.js` is a Claude `PreToolUse` hook on `bd close <id>`
@@ -125,9 +125,9 @@ bridge is level-triggered like `reconcile.ts` (pure function of the two beads' c
 | failure | what the bridge does (design) |
 |---|---|
 | city store/WSL unreachable (supervisor 8372 or `wsl.exe` fails) | `U` keeps its label; after a bound the bead shows Session lost with a "city unreachable" reason. No `U` data is lost: spec, labels and verify record are in the user's store |
-| city store lost for good (distro reset, city deleted; note `gc stop` also *unregisters* the city, gas-lifecycle.md:142, which is not loss) | `gas_city_bead` resolves to nothing: Session lost; the human re-slings, which makes a new `C'` and overwrites the pointer, the old id going into the bead's notes. Unpushed work in the dead worktree is lost; a pushed branch is not |
+| city store lost for good (distro reset, city deleted; note `gc stop` also *unregisters* the city, gas-lifecycle.md:142, which is not loss) | `gas_city_bead` resolves to nothing: Session lost; the user re-slings, which makes a new `C'` and overwrites the pointer, the old id going into the bead's notes. Unpushed work in the dead worktree is lost; a pushed branch is not |
 | crash between creating `C` and writing `gas_city_bead` | an orphan `C` with `bw_origin` set. The bridge's reconcile pass lists city beads with `bw_origin`, adopts one that matches a `U` with a queued label and no pointer, and closes any other as abandoned |
-| `U` edited after sling | not propagated; flagged "spec changed since sling" (the snapshot rule), the human re-slings if they care |
+| `U` edited after sling | not propagated; flagged "spec changed since sling" (the snapshot rule), the user re-slings if they care |
 | `U` closed, deferred or set aside while `C` runs | the abandon sequence in section 2, then `C` closes with `abandoned` |
 | `C` closed but `U` not updated (bridge was down) | next pass sees `closed` and a handoff and does the return copy; the same rule as R1/R4 catching a missed exit |
 | `C` reopened/re-claimed by Gas City | ignored; no label change |

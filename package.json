@@ -1,7 +1,7 @@
 {
   "name": "beadweaver",
   "displayName": "Beadweaver",
-  "description": "Delegate work to AI agents without supervising the machinery: Beads (bd) work items with customer value and a definition of done, run in parallel, checked, and brought to you only for the decisions that are yours.",
+  "description": "Delegate work to AI agents without supervising the machinery: Beads (bd) work items with customer value and a definition of done, run in parallel, checked, and brought to the user only for the decisions that are the user’s.",
   "version": "0.1.0",
   "private": true,
   "license": "MIT",
@@ -503,7 +503,7 @@
         "beadweaver.snapshot.promptOnOpen": {
           "type": "boolean",
           "default": true,
-          "description": "Offer to turn on snapshot reads (bd's export.auto) when a repository has them off. Set to false in the workspace settings (.vscode/settings.json, committed) to stop the prompt for everyone on the repo; \"Don't ask again > Just me\" is kept in your home folder instead."
+          "description": "Offer to turn on snapshot reads (bd's export.auto) when a repository has them off. Set to false in the workspace settings (.vscode/settings.json, committed) to stop the prompt for everyone on the repo; \"Don't ask again > Just this user\" is kept in the user’s home folder instead."
         },
         "beadweaver.repository.path": {
           "type": "string",
@@ -546,7 +546,7 @@
           "default": 8,
           "minimum": 1,
           "scope": "application",
-          "description": "Most dispatched bead sessions (dispatch-running) allowed at once. This is the cap in effect: the launcher, the ledger and the Start-epic preview all read it. Set it in your User settings; a repo's .vscode/settings.json cannot change it. Defaults to 8 because claude launches were seen hanging for good, with VS Code's pty host missing heartbeats, once 15-25 sessions ran at once (bw-jbnb.7)."
+          "description": "Most dispatched bead sessions (dispatch-running) allowed at once. This is the cap in effect: the launcher, the ledger and the Start-epic preview all read it. Set it in the user’s User settings; a repo's .vscode/settings.json cannot change it. Defaults to 8 because claude launches were seen hanging for good, with VS Code's pty host missing heartbeats, once 15-25 sessions ran at once (bw-jbnb.7)."
         },
         "beadweaver.pools": {
           "type": "object",
@@ -567,13 +567,13 @@
           "type": "integer",
           "default": 1,
           "minimum": 0,
-          "description": "How many times a bead whose verify failed is sent back to its own session (typed into it, or resumed with the failure details) before it is Stuck and waits in Needs You. 0 turns the retry off. A session that reported itself blocked or asked a question is never retried, and a custom beadweaver.lite.sessionCommand is never resumed. The count is kept on the bead (dispatch_retry_count) and reset when the bead is started again."
+          "description": "How many times a bead whose verify failed is sent back to its own session (typed into it, or resumed with the failure details) before it is Stuck and waits in Needs the user. 0 turns the retry off. A session that reported itself blocked or asked a question is never retried, and a custom beadweaver.lite.sessionCommand is never resumed. The count is kept on the bead (dispatch_retry_count) and reset when the bead is started again."
         },
         "beadweaver.git.catchUpMinutes": {
           "type": "integer",
           "default": 5,
           "minimum": 0,
-          "description": "How often, in minutes, Beadweaver fetches origin's main once to catch the integration ref up with it (fast-forward, or replay your local lands onto it) while at least one session is live. 0 turns the timer off; a land's rejected push, window activation and the Sync with origin command still catch up. Never triggered by a bead-store change."
+          "description": "How often, in minutes, Beadweaver fetches origin's main once to catch the integration ref up with it (fast-forward, or replay the user’s local lands onto it) while at least one session is live. 0 turns the timer off; a land's rejected push, window activation and the Sync with origin command still catch up. Never triggered by a bead-store change."
         },
         "beadweaver.lite.mergeLandRetries": {
           "type": "integer",
@@ -591,21 +591,21 @@
           "type": "integer",
           "default": 2,
           "minimum": 0,
-          "description": "How many times the merge queue sends a rebase conflict, or tests that fail once the branch is rebased onto main, back to the bead's own session to fix before the bead waits on you (Waiting on you, conflict). A fixed bead returns to Ready to merge for you to approve its changed diff; it never lands straight from the fix. 0 sends every such failure to you at once. The count is kept on the bead (merge_fix_count)."
+          "description": "How many times the merge queue sends a rebase conflict, or tests that fail once the branch is rebased onto main, back to the bead's own session to fix before the bead waits on the user (Waiting on the user, conflict). A fixed bead returns to Ready to merge for the user to approve its changed diff; it never lands straight from the fix. 0 sends every such failure to the user at once. The count is kept on the bead (merge_fix_count)."
         },
         "beadweaver.capacity.windowReservePercent": {
           "type": "number",
           "default": 15,
           "minimum": 0,
           "maximum": 99,
-          "description": "The share of each 5-hour window you keep for your own use, in percent. Capacity warnings and asks treat the window as full once it reaches 100 minus this. Nothing is held or stopped on it by itself."
+          "description": "The share of each 5-hour window the user keeps for the user’s own use, in percent. Capacity warnings and asks treat the window as full once it reaches 100 minus this. Nothing is held or stopped on it by itself."
         },
         "beadweaver.capacity.weekReservePercent": {
           "type": "number",
           "default": 10,
           "minimum": 0,
           "maximum": 99,
-          "description": "The share of each 7-day week you keep for your own use, in percent. Capacity warnings and asks treat the week as full once it reaches 100 minus this. Nothing is held or stopped on it by itself."
+          "description": "The share of each 7-day week the user keeps for the user’s own use, in percent. Capacity warnings and asks treat the week as full once it reaches 100 minus this. Nothing is held or stopped on it by itself."
         },
         "beadweaver.lite.sessionCommand": {
           "type": "string",
@@ -621,7 +621,7 @@
             "needs-design",
             "needs-decision"
           ],
-          "description": "Labels that hold an open bead out of the queue until a human clears them (the draft label, retired in bw-qktp, still does)."
+          "description": "Labels that hold an open bead out of the queue until the user clears them (the draft label, retired in bw-qktp, still does)."
         },
         "beadweaver.dispatch.staleAfterDays": {
           "type": "integer",
@@ -729,7 +729,7 @@
           "type": "integer",
           "default": 30,
           "minimum": 1,
-          "description": "Minutes with no worktree change and no bead update after which a running bead is marked stalled in Needs you (only while VS Code is open)."
+          "description": "Minutes with no worktree change and no bead update after which a running bead is marked stalled in Needs the user (only while VS Code is open)."
         },
         "beadweaver.lite.useBdServe": {
           "type": "boolean",
@@ -747,13 +747,13 @@
           "type": "number",
           "default": 15,
           "minimum": 0,
-          "description": "US dollars of live session spend (read from the session's transcript on the stall timer's tick) at which a running bead shows Over spend limit in Needs you. Nothing is stopped: Stop it, or Dismiss to be warned again at twice the amount. 0 turns the warning off."
+          "description": "US dollars of live session spend (read from the session's transcript on the stall timer's tick) at which a running bead shows Over spend limit in Needs the user. Nothing is stopped: Stop it, or Dismiss to be warned again at twice the amount. 0 turns the warning off."
         },
         "beadweaver.lite.noCommitMinutes": {
           "type": "integer",
           "default": 60,
           "minimum": 0,
-          "description": "Minutes with no new commit on a running bead's branch, while its session keeps writing its transcript, after which it shows No commit in Needs you. Nothing is stopped: Stop it, or Dismiss to be warned again at twice as long. 0 turns the warning off."
+          "description": "Minutes with no new commit on a running bead's branch, while its session keeps writing its transcript, after which it shows No commit in Needs the user. Nothing is stopped: Stop it, or Dismiss to be warned again at twice as long. 0 turns the warning off."
         },
         "beadweaver.lite.reconcileGraceSeconds": {
           "type": "integer",
@@ -789,11 +789,11 @@
       {
         "id": "beadweaver.firstRun",
         "title": "Get started with Beadweaver",
-        "description": "Point Beadweaver at a Beads repository and start your first bead.",
+        "description": "Point Beadweaver at a Beads repository and start the first bead.",
         "steps": [
           {
             "id": "beadweaver.firstRun.repository",
-            "title": "Choose your Beads repository",
+            "title": "Choose the Beads repository",
             "description": "Pick the project directory (or its .beads folder) Beadweaver should read. Shared mode saves it as beadweaver.repository.path in this workspace folder's settings; Stealth mode saves it in ~/.beadweaver/projects/<name>.json, so nothing is written into the project.\n[Select Bead Repository…](command:beadweaver.selectRepository)",
             "media": {
               "markdown": "media/walkthrough/repository.md"

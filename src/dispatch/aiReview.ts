@@ -107,7 +107,7 @@ export function reviewPrompt(effort: string): string {
     `Review the changes on this branch against main (git diff main...HEAD) as an independent code reviewer, at effort level ${effort}.`,
     'Look for correctness bugs, missed edge cases and broken contracts. Use read-only tools only; change nothing.',
     'Reply with only a JSON object: {"findings":[{"severity":"low|medium|high","file":"path","line":1,"summary":"what is wrong"}]}.',
-    'An empty list means you found nothing.',
+    'An empty list means the agent found nothing.',
   ].join('\n');
 }
 

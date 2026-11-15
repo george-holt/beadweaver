@@ -332,11 +332,11 @@ suite('DispatchActions', () => {
     assert.strictEqual(acknowledgeCalls(), 0);
   });
 
-  test('sling reports "Waiting for your confirmation" while the dispatch-policy disclosure is up (bw-xuhh)', async () => {
+  test('sling reports "Waiting for the user’s confirmation" while the dispatch-policy disclosure is up (bw-xuhh)', async () => {
     const { actions, model: m } = makePolicyGated();
     const phases: string[] = [];
     await actions.sling(m.queue[0], (p) => phases.push(p));
-    assert.deepStrictEqual(phases, ['Waiting for your confirmation', `phase for ${m.queue[0]}`]);
+    assert.deepStrictEqual(phases, ['Waiting for the user’s confirmation', `phase for ${m.queue[0]}`]);
   });
 
   test('sling never shows the disclosure once the installation already acknowledged it', async () => {
@@ -1155,7 +1155,7 @@ suite('DispatchActions', () => {
     assert.strictEqual(launcher.prompts.length, 1);
     const text = launcher.prompts[0];
     assert.ok(text.includes('Tighten ELK spacing'), text);
-    assert.ok(text.includes("waits for the human's reply before acting"), text);
+    assert.ok(text.includes("waits for the user's reply before acting"), text);
     assert.ok(!/\b(my|me|you|your)\b/i.test(text), `names the parties, never I/you (bw-eaey): ${text}`);
     assert.ok(!text.includes('Continue in this worktree'), text);
     assert.deepStrictEqual(backend.writes, []);
@@ -1166,7 +1166,7 @@ suite('DispatchActions', () => {
     assert.deepStrictEqual(await actions.discussDecision('bw-b'), { sent: true });
     const text = launcher.prompts[0] ?? '';
     assert.ok(/at most 5 lines/.test(text), text);
-    assert.ok(/waits for the human's reply/.test(text), text);
+    assert.ok(/waits for the user's reply/.test(text), text);
     assert.ok(!/\b(my|me|you|your)\b/i.test(text), `names the parties, never I/you (bw-eaey): ${text}`);
     assert.ok(!text.includes('Continue in this worktree'), text);
   });
@@ -1286,7 +1286,7 @@ suite('DispatchActions.confirmAlreadyMerged (bw-buqh)', () => {
     });
     const r = await actions.confirmAlreadyMerged('bw-f');
     assert.deepStrictEqual(r, { confirmed: true, commit: 'sha1' });
-    assert.deepStrictEqual(backend.writes, ['meta merged_commit', 'close Merged to main in sha1; confirmed already merged by the human.', 'remove dispatch-failed', 'add dispatch-cleanup-pending']);
+    assert.deepStrictEqual(backend.writes, ['meta merged_commit', 'close Merged to main in sha1; confirmed already merged by the user.', 'remove dispatch-failed', 'add dispatch-cleanup-pending']);
     assert.strictEqual(backend.issue.status, 'closed');
     assert.deepStrictEqual(backend.issue.labels, ['dispatch-cleanup-pending']);
   });
@@ -1503,7 +1503,7 @@ suite('DispatchActions.verifyNow (bw-rzuv.3)', () => {
     const recheck: string[] = [];
     const { actions, launcher, backend } = rig(bead('bw-e', APQE), false, undefined, { recheck: async (id) => void recheck.push(id) });
     const r = await actions.verifyNow('bw-e');
-    assert.deepStrictEqual(r, { verified: true, message: 'bw-e re-checked at 2026-10-25T06:36:59Z: still waiting on you, rejected: handoff_at is from an earlier attempt' });
+    assert.deepStrictEqual(r, { verified: true, message: 'bw-e re-checked at 2026-10-25T06:36:59Z: still waiting on the user, rejected: handoff_at is from an earlier attempt' });
     assert.deepStrictEqual([recheck, launcher.calls, launcher.prompts, backend.writes], [['bw-e'], [], [], []], 'a re-check, no session typed into or shown, no write of its own');
   });
 
@@ -1567,7 +1567,7 @@ suite('DispatchActions.verifyNow (bw-rzuv.3)', () => {
     const stale = rig(bead('bw-e', { ...OWED, metadata: { ...OWED.metadata, handoff_at: '2026-10-24T20:00:00Z' } }), false);
     const r2 = await stale.actions.verifyNow('bw-e');
     assert.strictEqual(r2.verified, true);
-    assert.match(r2.verified ? r2.message ?? '' : '', /^bw-e re-checked at 2026-10-24T20:18:35Z: still waiting on you/);
+    assert.match(r2.verified ? r2.message ?? '' : '', /^bw-e re-checked at 2026-10-24T20:18:35Z: still waiting on the user/);
     assert.deepStrictEqual(stale.verified, ['bw-e']);
   });
 

@@ -119,7 +119,7 @@ field is criterion 1.
 3. **If the Claim step above did not succeed, stop and report why — do not
    treat the bead as claimed.** Common cases: the bead is closed; it is
    already claimed by another active session; or the id names an epic or decision,
-   which is a container rather than claimable work — ask the human which
+   which is a container rather than claimable work — ask the user which
    child they meant.
 4. **The Claim step's workspace may not exist yet.** By default it stamps
    ownership only — no branch, no worktree. For an implementation bead, the
@@ -132,8 +132,8 @@ field is criterion 1.
    first real edit trigger it and retry once. Either way, do all
    implementation work in that worktree, never in the main checkout.
    **Decisions.** The criteria for a central decision are in `.claude/kit/DECISIONS.md`. If this
-   bead meets a candidate decision, stop and ask the human instead of writing an entry; a
-   standalone bead (no epic) may write one, flagged for human review. Everything else goes in
+   bead meets a candidate decision, stop and ask the user instead of writing an entry; a
+   standalone bead (no epic) may write one, flagged for user review. Everything else goes in
    the close reason.
    **Who reads a blocked message, a needs-input ask, or a Submit handoff's `decision`.** An
    engineer with no time for your details. Lead with the bottom line and your recommendation,
@@ -142,9 +142,9 @@ field is criterion 1.
    `AskUserQuestion`, the `--blocker` text on `bd-session-release.js`, or (for a repo running
    Submit) a handoff's `decision` field, the same shape `docs/design/conventions.md` (Handoff
    metadata) requires of a dispatched session's `blocked`/`needs-input` handoff.
-   **Name the parties "human" and "agent" (bw-eaey).** Phrase every question and option that way,
-   never "I" or "you": the pronouns flip meaning between the question and an option label.
-   Write "Human edits bw-bmfa", not "I edit bw-bmfa"; "Agent puts the text in the handoff", not
+   **Name the parties "the user", "agent" and "Beadweaver" (bw-eaey, bw-bztz).** Phrase every question and option that way,
+   never "I", "you" or "human": the pronouns flip meaning between the question and an option label.
+   Write "User edits bw-bmfa", not "I edit bw-bmfa"; "Agent puts the text in the handoff", not
    "You put the text in the handoff" (`docs/design/conventions.md`, "Naming the parties").
 
    **Example: the bw-uczr.6 handoff, before and after.** Bad (an engineering log; the decision
@@ -227,7 +227,7 @@ field is criterion 1.
   `git rebase` on a `bead/*` branch outright.
 - **End the bead the way the "Ending for this repo" line printed above says.**
   - *Merge* (the default): commit everything on the bead's branch and ask the
-    human to merge it into the integration branch (the repo's main branch: `origin/HEAD`'s target, else `main`, else `master`);
+    user to merge it into the integration branch (the repo's main branch: `origin/HEAD`'s target, else `main`, else `master`);
     `bd-close-guard.js` denies a close whose branch has not reached it — then
     close.
   - *Submit* (a repo whose `.claude/kit/config.json` sets `"submit": true`):
@@ -237,7 +237,7 @@ field is criterion 1.
     `node .claude/kit/hooks/bd-submit.js <id> <handoff.json>` from the bead's
     worktree as your last command. It only writes the handoff: your claim
     already made the bead Running in Beadweaver (`dispatch-running`), and
-    Beadweaver verifies the fresh handoff and queues the bead for the human's
+    Beadweaver verifies the fresh handoff and queues the bead for the user's
     merge. A bead with no branch commits (a decision, a spike
     with no repo change) cannot be submitted: close it directly. A blocked
     bead is released, not submitted.

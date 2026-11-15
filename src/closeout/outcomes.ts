@@ -13,7 +13,7 @@ export type OutcomesBackend = Pick<IssueBackend, 'show' | 'updateText' | 'setPar
 
 function requireConfirm(what: string, confirm: boolean): void {
   if (confirm !== true) {
-    throw new Error(`Not done: ${what} needs the human's explicit confirm.`);
+    throw new Error(`Not done: ${what} needs the user's explicit confirm.`);
   }
 }
 

@@ -293,7 +293,7 @@ export function billSection(issue: Issue): string {
   if (bill.retries !== undefined) {
     rows.push(['Retries', String(bill.retries)]);
   }
-  rows.push(['Human interactions', String(bill.humanInteractions)]);
+  rows.push(['User interactions', String(bill.humanInteractions)]);
   if (bill.usage) {
     const tokens = bill.usage.input_tokens + bill.usage.output_tokens + bill.usage.cache_read_input_tokens + bill.usage.cache_creation_input_tokens;
     rows.push(['Cost', usd(bill.usage.total_cost_usd)]);
@@ -368,7 +368,7 @@ function statusHtml(r: CriterionRow): string {
   if (!r.met) {
     return '<span class="status unmet">not met</span>';
   }
-  return r.review ? '<span class="status review">for your review</span>' : '<span class="status met">met</span>';
+  return r.review ? '<span class="status review">for the user’s review</span>' : '<span class="status met">met</span>';
 }
 
 /** The backing command on a line of its own, with verify's rerun of the same command beside it: a display join on the command string, not an analysis. */
@@ -427,7 +427,7 @@ function afterMergeSection(rows: CriterionRow[], paths: PathChecks): string {
   const items = mine
     .map((r) => `<li>#${esc(r.n)} ${esc(r.text)}: ${r.afterMergeNote ? linked(r.afterMergeNote) : '<span class="muted">no step recorded.</span>'}</li>`)
     .join('');
-  return section('After merge, you will need to', `<ul class="after-merge">${items}</ul>`);
+  return section('After merge, the user will need to', `<ul class="after-merge">${items}</ul>`);
 }
 
 /** Rev-4 state words (design handoff README, "State → icon + word"): the decision screen shows
@@ -484,7 +484,7 @@ function decisionSection(d: Decision): string {
     })
     .join('');
   const why = d.recommendation.why ? `<p class="muted">Recommended: ${esc(d.recommendation.why)}</p>` : '';
-  const unanswered = d.if_unanswered ? `<p class="muted">If you do not answer: ${esc(d.if_unanswered)}</p>` : '';
+  const unanswered = d.if_unanswered ? `<p class="muted">If the user does not answer: ${esc(d.if_unanswered)}</p>` : '';
   const discuss = d.options.some((o) => o.label === 'Discuss') ? '' : '<p><button id="btn-discuss" class="btn-secondary">Discuss...</button></p>';
   const detail = d.detail ? `<details class="decision-detail"><summary>Technical detail</summary><pre>${esc(d.detail)}</pre></details>` : '';
   return `<section class="decision">

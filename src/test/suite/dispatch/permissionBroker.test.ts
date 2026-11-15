@@ -192,7 +192,7 @@ suite('ask helpers (bw-qjxw.1)', () => {
     const d = denial(ask('Bash', { command: 'node --test t.test.js' }), 'denied');
     assert.deepStrictEqual(d, {
       behavior: 'deny',
-      message: 'The human denied Bash: node --test t.test.js. The agent does not retry it; if it cannot continue without it, it hands off needs-input naming it.',
+      message: 'The user denied Bash: node --test t.test.js. The agent does not retry it; if it cannot continue without it, it hands off needs-input naming it.',
     });
   });
 });

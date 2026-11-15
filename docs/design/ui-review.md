@@ -3,7 +3,7 @@
 *(Built: the review window, bw-uhav; the Gates fixtures, bw-gvea; the MCP server, its install
 command and these docs, bw-hfum. Epic bw-hnew.)*
 
-A human who wants a second pair of eyes on a screen asks Claude Desktop to review it. Claude
+A user who wants a second pair of eyes on a screen asks Claude Desktop to review it. Claude
 Desktop starts a local MCP server, which starts one isolated VS Code, puts a screen into a named
 state in a chosen theme, and hands Claude the pixels and the text. Claude can then click, hover and
 type, read the console, and judge the screen against the spec page and the product's words.
@@ -35,7 +35,7 @@ checkout means running install again: it rewrites a stale path.
 
 An unknown screen, fixture or theme is a JSON-RPC error (-32602) that names the valid values. The
 tool descriptions tell Claude what a good review looks at, and point to the `vscode-ux-design`
-guidance and [conventions.md](conventions.md) (state words; "human" and "agent").
+guidance and [conventions.md](conventions.md) (state words; "the user", "agent" and "Beadweaver").
 
 The window starts on the first tool call that needs it (about a minute; later calls take seconds),
 stays warm, and is closed with its workspace, home and profile when the server's stdin closes,
@@ -87,7 +87,7 @@ only what it sets.
 
 ## Why
 
-- **Desktop first.** The human already has Claude Desktop open; an MCP server is how it gets
+- **Desktop first.** The user already has Claude Desktop open; an MCP server is how it gets
   tools, and its image content blocks put the pixels in front of the model without a file hand-off.
 - **A warm window.** VS Code with the extension takes about a minute to start and hundreds of MB
   of RAM. One window kept across calls (and closed on exit) makes each `show` take seconds and
@@ -98,5 +98,5 @@ only what it sets.
   into the extension host (commands, theme) plus the Chrome DevTools Protocol (pixels,
   accessibility tree, console) gives the real product, driven from outside, at screenshot speed.
 - **Isolation by refusal.** The window refuses (`assertIsolated`) any workspace or home that is not
-  a scratch folder under its own temp root, so a review never reads or changes the human's repo,
+  a scratch folder under its own temp root, so a review never reads or changes the user's repo,
   settings or bead store.

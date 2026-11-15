@@ -178,8 +178,8 @@ export const NOTHING: Record<CandidateKind, string> = {
   stop: 'No bead is in session.',
   relaunch: 'No bead is session-lost.',
   verifyNow: 'No open bead to verify.',
-  setAside: 'No bead is waiting on you to set aside.',
-  merge: 'No bead is waiting on you to merge.',
+  setAside: 'No bead is waiting on the user to set aside.',
+  merge: 'No bead is waiting on the user to merge.',
   review: 'No bead is ready to merge.',
   viewDecision: 'No bead is failed or blocked.',
   viewOutput: 'No bead has a session whose output can be viewed.',
@@ -197,10 +197,10 @@ export const NOTHING: Record<CandidateKind, string> = {
 const LABEL_CONFLICT_MEANING: Record<string, string> = {
   [LABEL_RUNNING]: 'a session is running (or its terminal is lost)',
   [LABEL_VERIFYING]: 'the session has ended; its checks are running',
-  [LABEL_WAITING]: 'waiting on you: a question, a blocked session, or a failed check (waiting_reason says which)',
+  [LABEL_WAITING]: 'waiting on the user: a question, a blocked session, or a failed check (waiting_reason says which)',
   [LEGACY_LABEL_NEEDS_INPUT]: 'the session stopped to ask a question (before bw-eptd.3)',
   [LEGACY_LABEL_FAILED]: 'the session ended without finishing (before bw-eptd.3)',
-  [LABEL_NEEDS_MERGE]: 'finished and verified, waiting on a human to merge',
+  [LABEL_NEEDS_MERGE]: 'finished and verified, waiting on the user to merge',
   [LABEL_QUEUED]: 'queued, waiting for a session slot',
   [LABEL_RETRYING]: 'a check failed; the failure went back to its session',
   [LABEL_MERGING]: 'in the merge queue',
@@ -654,7 +654,7 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
       }
       const note = await vscode.window.showInputBox({
         title: `${id}: what didn’t work?`,
-        prompt: 'Your note goes on the bug bead filed for it. The bead itself closes: its commit is already on main.',
+        prompt: 'The user’s note goes on the bug bead filed for it. The bead itself closes: its commit is already on main.',
         validateInput: (v) => (v.trim() === '' ? 'A note is required' : undefined),
       });
       if (note === undefined) {
@@ -924,8 +924,8 @@ export const vscodeActionsUi = {
   async chooseSetAside(beadId: string): Promise<SetAsideChoice | undefined> {
     const pickedKind = await vscode.window.showQuickPick(
       [
-        { label: 'Later', description: 'Defer it: it leaves the queue until a date, or until you undefer it', choice: 'later' as const },
-        { label: 'Never wanted', description: "Close it as won't do, with your reason", choice: 'never' as const },
+        { label: 'Later', description: 'Defer it: it leaves the queue until a date, or until the user undefers it', choice: 'later' as const },
+        { label: 'Never wanted', description: "Close it as won't do, with the user's reason", choice: 'never' as const },
       ],
       { title: `Set aside ${beadId}`, placeHolder: 'It will not return to the queue on its own', ignoreFocusOut: true },
     );

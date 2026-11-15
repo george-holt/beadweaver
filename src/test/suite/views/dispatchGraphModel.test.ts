@@ -47,7 +47,7 @@ suite('cardLook: yours (bw-vsnu)', () => {
     cardLook({ state: 'yours', stale: false, stalled: false, working: false, mergedUnverified: false, unmet: [], firstFailedGate: undefined, gateLabels: [], manualClaim: false, sessionDead: false, session: undefined, ...over });
 
   test('a taken-over bead keeps the plain Yours/Stale word and the person icon, same as before', () => {
-    assert.deepStrictEqual(yours(), { icon: 'person', word: 'Yours' });
+    assert.deepStrictEqual(yours(), { icon: 'person', word: 'The user’s' });
     assert.deepStrictEqual(yours({ stale: true }), { icon: 'person', word: 'Stale' });
   });
 
@@ -126,7 +126,7 @@ suite('cardLook: durations and counts', () => {
   });
 
   test('plain yours (not stale) and merging stay bare: no source for take-over time or a merge count', () => {
-    assert.deepStrictEqual(cardLook({ ...BASE, state: 'yours', touchedAgeMs: 999 }), { icon: 'person', word: 'Yours' });
+    assert.deepStrictEqual(cardLook({ ...BASE, state: 'yours', touchedAgeMs: 999 }), { icon: 'person', word: 'The user’s' });
     assert.deepStrictEqual(cardLook({ ...BASE, state: 'merging' }), { icon: 'git-merge', word: 'Merging' });
   });
 });

@@ -98,8 +98,8 @@ suite('Active Beads tree: a Working session that asks comes forward under Needs 
     const tree = new ActiveBeadsTreeProvider(store, { pending: () => [ask], onDidChange: () => () => undefined });
     const root = tree.getChildren();
     const labels = root.map((g) => tree.getTreeItem(g).label);
-    const needsYou = root.find((g) => /^Needs You \(\d+\)$/.test(String(tree.getTreeItem(g).label)));
-    assert.ok(needsYou, `no Needs You group at the root: ${JSON.stringify(labels)}`);
+    const needsYou = root.find((g) => /^Needs the user \(\d+\)$/.test(String(tree.getTreeItem(g).label)));
+    assert.ok(needsYou, `no Needs the user group at the root: ${JSON.stringify(labels)}`);
     const rows = tree.getChildren(needsYou);
     const askRow = rows.find((n) => 'ask' in n);
     assert.ok(askRow, 'the ask row is under Needs You');
@@ -306,7 +306,7 @@ suite('Active Beads tree: Working, Needs You and Done, flat and always (bw-hbeg 
     await store.refresh();
     const tree = activeBeadsTree(store);
     const items = tree.getChildren().map((g) => tree.getTreeItem(g));
-    assert.deepStrictEqual(items.map((i) => i.label), ['Working (0)', 'Needs You (0)', 'Done (0)']);
+    assert.deepStrictEqual(items.map((i) => i.label), ['Working (0)', 'Needs the user (0)', 'Done (0)']);
     assert.deepStrictEqual(items.map((i) => i.collapsibleState), [vscode.TreeItemCollapsibleState.None, vscode.TreeItemCollapsibleState.None, vscode.TreeItemCollapsibleState.None]);
     for (const i of items) {
       assert.strictEqual(i.iconPath, undefined, String(i.label));
@@ -338,7 +338,7 @@ suite('Active Beads tree: Working, Needs You and Done, flat and always (bw-hbeg 
       assert.ok(idsIn(tree, 'active.needsYou').includes(id), `${id} lands in Needs You`);
     }
     const needsYou = tree.getTreeItem(groupOf(tree, 'active.needsYou'));
-    assert.match(String(needsYou.label), /^Needs You \([1-9]\d*\)$/);
+    assert.match(String(needsYou.label), /^Needs the user \([1-9]\d*\)$/);
     assert.strictEqual(needsYou.collapsibleState, vscode.TreeItemCollapsibleState.Expanded);
   });
 
@@ -426,7 +426,7 @@ suite('Active Beads tree: Working, Needs You and Done, flat and always (bw-hbeg 
     let badge: { value: number } | undefined;
     const status = registerDispatchStatus({ store, asks, setBadge: (b) => (badge = b), notifyOn: () => [], notify: () => undefined });
     const label = String(tree.getTreeItem(tree.getChildren()[1]).label);
-    assert.strictEqual(label, `Needs You (${badge?.value})`);
+    assert.strictEqual(label, `Needs the user (${badge?.value})`);
     status.dispose();
   });
 

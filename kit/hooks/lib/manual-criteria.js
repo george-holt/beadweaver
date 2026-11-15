@@ -25,9 +25,10 @@ const { criteriaOf } = require('./handoff.js');
 const MANUAL_PHRASES = [
   ['Manual:', /^manual\b/i],
   ['"manually"', /\bmanually\b/i],
-  // The party is named 'human' everywhere (bw-eaey), so the word alone is not a manual step ("the human sees the label,
-  // asserted by test X" is automated); only a human DOING something is (confirms, judges, opens, ...).
-  ['"a human <does something>"', /\b(?:a|the) human (?:must |should |needs? to |has to |then |first )?(?:confirm|judg|check|verif|inspect|look|open|read|review|approv|decid|click|run|try|test|compar|eyebal|observ)/i],
+  // The party is named 'user' everywhere (bw-eaey, bw-bztz), so the word alone is not a manual step ("the user sees the label,
+  // asserted by test X" is automated); only a user DOING something is (confirms, judges, opens, ...). 'human' still matches
+  // so older criteria keep being caught.
+  ['"a user <does something>"', /\b(?:a|the) (?:human|user) (?:must |should |needs? to |has to |then |first )?(?:confirm|judg|check|verif|inspect|look|open|read|review|approv|decid|click|run|try|test|compar|eyebal|observ)/i],
   ['"in a real window"', /\bin a real (?:vs ?code )?window\b/i],
   ['"visually confirm"', /\bvisually (?:confirm|verif|check|inspect)/i],
   ['"observe"', /\bobserv(?:e|es|ed|ing)\b/i],

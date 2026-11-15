@@ -67,7 +67,7 @@ export function renderSlingPreview(preview: SlingPreview, nonce?: string): strin
 ${preview.customerValue ? `<p class="value">${esc(preview.customerValue)}</p>` : ''}
 <h2>Children (${preview.children.length}), start order</h2>
 ${preview.children.length ? `<ul>${children}</ul>` : '<p class="muted">No open child to start.</p>'}
-<p data-review-count="${preview.reviewCount}">${preview.reviewCount > 0 ? `${preview.reviewCount} [review] criteri${preview.reviewCount === 1 ? 'on' : 'a'} will wait for a human at Merge.` : 'No [review] criteria.'}</p>
+<p data-review-count="${preview.reviewCount}">${preview.reviewCount > 0 ? `${preview.reviewCount} [review] criteri${preview.reviewCount === 1 ? 'on' : 'a'} will wait for the user at Merge.` : 'No [review] criteria.'}</p>
 <p data-cap="${preview.cap}">Concurrency cap: ${preview.cap} session${preview.cap === 1 ? '' : 's'} at once; children past the cap, or waiting on an earlier tier, queue behind it.</p>
 <h2>Estimate <span class="muted">(${esc(estimateBasisText(e))})</span></h2>
 ${estimateRows ? `<table>${estimateRows}</table>` : '<p class="muted">No numbers yet.</p>'}

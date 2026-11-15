@@ -52,7 +52,7 @@ export function gatesEditDeps(env: GatesEditEnv): GatesEditDeps {
           : { ok: false, text: r.reason };
       }
       const r = writeGateLayer(env.source(), layer, gate, value);
-      return r.ok ? { ok: true, text: `Written to your ${layer === 'local' ? 'project' : 'global'} settings and read back. It takes effect now.` } : { ok: false, text: r.reason };
+      return r.ok ? { ok: true, text: `Written to the user’s ${layer === 'local' ? 'project' : 'global'} settings and read back. It takes effect now.` } : { ok: false, text: r.reason };
     },
     async saveAreas(layer: EditLayer, areas: Record<string, string[]>) {
       if (layer === 'team') {

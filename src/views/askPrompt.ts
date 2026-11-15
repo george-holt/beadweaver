@@ -271,7 +271,7 @@ export class AskPrompter {
       return;
     }
     const buttons = this.actions(ask);
-    const grant = buttons.includes(ALLOW_SESSION) ? ` "${ALLOW_SESSION}" lets it run commands starting with a prefix you confirm.` : '';
+    const grant = buttons.includes(ALLOW_SESSION) ? ` "${ALLOW_SESSION}" lets it run commands starting with a prefix the user confirms.` : '';
     const pick = await this.ui.warn(`${who} wants to run ${ask.toolName}: ${askSubject(ask)}${grant}`, ...buttons);
     if (pick !== undefined) {
       await this.act(ask, pick);

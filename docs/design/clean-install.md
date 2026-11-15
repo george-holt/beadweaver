@@ -31,14 +31,14 @@ ships with — `liteSessionFlags` ([permissions.ts](../../src/dispatch/permissio
 auto mode, the deny list, the generated isolation settings, the shipped plugin and handoff script (bw-eptd.7) — in a fresh
 temp copy of `bw-demo`, twice: under an *empty* profile (a `CLAUDE_CONFIG_DIR` holding only the sign-in; V3 shows nothing
 less keeps the user signed in) and under the user's own. It is a headless *probe* of those flags, not a way to run a session
-(every Lite session is the interactive TUI, D2): it has no prompt tool, so an action the session would ask the human about in
+(every Lite session is the interactive TUI, D2): it has no prompt tool, so an action the session would ask the user about in
 its terminal comes back as Claude Code's own permission refusal ("Permission to use Bash with command … has been denied.",
 read by `lib.permissionRefusals`; a hook's denial is told apart as a guard firing). Exit 1 when a run does not finish, a
 scenario expectation fails, or the two event streams differ. `hook_started` events name neither command nor scope, so
 *user-scope* is told by difference: the empty profile has no user hooks by construction, so a hook, slash command, agent,
 permission mode or call outcome (ran in one profile, refused in the other: a user allow rule widening the run) present only
 in the user's run is a leak (tool hooks compared per tool call). `--control-no-isolation` drops the isolation flags from the
-user's run and must fail; `--list` prints the scenarios. Re-run on every Claude Code upgrade. *Asking itself* — the human
+user's run and must fail; `--list` prints the scenarios. Re-run on every Claude Code upgrade. *Asking itself* — the user
 answering in the session's terminal — is a terminal interaction this probe cannot see; bw-eptd.10's live-sessions demo drives
 it in a real VS Code window.
 
@@ -287,7 +287,7 @@ commands (`/bwplug:cmd`, unchanged, already known from V9). Adopting still means
 and `.vscodeignore` all change (§3's footprint note) — none of that was touched here (docs only, as the bead's own
 footprint line says). The adopt/reject call itself is a central decision (binds the customer-facing command-delivery
 mechanism, the reason lives only in this evidence, and a later agent could plausibly drop `--plugin-dir` without
-knowing why it was picked) and is left to the human, per this bead's own dispatch contract.
+knowing why it was picked) and is left to the user, per this bead's own dispatch contract.
 
 ### Relaunch self-heal through the installed claim guard (bw-dpzc, `node scripts/clean-install/run.js --scenarios S3b`, claude 2.1.303, `--model haiku`, 2026-10-18)
 
@@ -383,7 +383,7 @@ install), that is a packaging regression, not a design gap this section was mean
 or local-only heuristics) or CI config, to warn *before* Merge is clicked rather than after the push fails —
 rows 1, 2, 4 and 6 above all share that gap. Recommended as follow-up work; per this bead's own dispatch
 contract (never write a decision-log entry from a dispatched session), filing it and any decision about how
-far to take git-convention detection is left to the human — see the handoff.
+far to take git-convention detection is left to the user — see the handoff.
 
 ## 7. Session runner comparison (bw-ucdc)
 
@@ -452,7 +452,7 @@ binary. Full per-dimension evidence is in `scripts/clean-install/runners/sdk.js`
 - **Permissions/isolation/lifecycle/take-over/observability (questions 3-7, per the harness row).** Measured live
   where practical, not measured where it would need the actual launcher integration (lifecycle under a real
   extension-host reload; cost-and-latency against the real `/bw-dispatch` flow) — see `runners/sdk.js` for each
-  dimension's citation. Two findings stand out: `canUseTool` (the hoped-for human-approval channel) is only consulted
+  dimension's citation. Two findings stand out: `canUseTool` (the hoped-for user-approval channel) is only consulted
   when permission evaluation resolves to a prompt — a bare `allowedTools` entry or a settings allow rule shadows it
   entirely (the SDK's own runtime warning says so verbatim), but `src/dispatch/permissions.ts`'s existing allow/deny
   lists are already shaped the right way (fine-grained `Bash(<pattern>:*)` entries, bare names only for inherently
@@ -513,7 +513,7 @@ driven-window or interactive-probe runs already in this document; only its cost-
 `hidden-term` is not implemented and most of its row is "reasoned equivalent to `term`, not independently measured"
 rather than a true blank. `bg` and `ext-panel` are not viable dispatch runners on what was found here, for reasons
 that are about the CLI/extension surface, not effort spent. `sdk` (bw-fmrd) is, technically, mostly as capable as
-`bg-p` — same permission/isolation primitives, an arguably better-shaped human-approval channel (`canUseTool`),
+`bg-p` — same permission/isolation primitives, an arguably better-shaped user-approval channel (`canUseTool`),
 easier observability wiring — but is not recommended: its auth story (reusing an end user's claude.ai/subscription
 login) is explicitly against Anthropic's current terms for a distributed third-party product, and its lifecycle is
 *worse* than `bg-p`/`term` (an in-process session dies with the extension host, where today's runners are

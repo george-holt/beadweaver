@@ -264,7 +264,7 @@ export function storeMismatch(declared: StorageProfile, effective: EffectiveStor
     `This repo declares ${describeDeclared(declared)} (.beads/metadata.json, config.yaml) but bd will use ${describeEffective(effective)}. ` +
     `A global setting (~/.beads/config.yaml, e.g. dolt.shared-server) or BEADS_* environment variable is overriding the repo. ` +
     `Dispatch is blocked so sessions do not work against a store that differs from the one declared. ` +
-    `Fix: align ~/.beads/config.yaml (or the repo's declaration) with the store you intend, then retry.`
+    `Fix: align ~/.beads/config.yaml (or the repo's declaration) with the store intended, then retry.`
   );
 }
 

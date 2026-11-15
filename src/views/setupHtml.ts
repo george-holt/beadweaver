@@ -30,7 +30,7 @@ export function renderSetup(m: SetupModel, nonce: string): string {
   <span class="card-body">
     <strong>${esc(o.title)}</strong>${recommended ? ' <span class="badge" title="Suggested because of what this repository tracks">suggested</span>' : ''}
     <span class="muted">${esc(o.summary)}</span>
-    <em>What changes for you</em>${list(o.forYou)}
+    <em>What changes for the user</em>${list(o.forYou)}
     <em>What a teammate would see</em>${list(o.teammateSees)}
   </span>
 </label>`;
@@ -54,18 +54,18 @@ export function renderSetup(m: SetupModel, nonce: string): string {
 </style></head>
 <body>
 <h1>How should Beadweaver live in ${esc(m.repoName)}?</h1>
-<p class="muted">${esc(why)} The suggestion only pre-selects a choice: nothing changes until you press Save. The choice is stored in your home folder, never in the repository, and you can come back here to change it.</p>
+<p class="muted">${esc(why)} The suggestion only pre-selects a choice: nothing changes until the user presses Save. The choice is stored in the user's home folder, never in the repository, and the user can come back here to change it.</p>
 ${cards}
 <div id="store" ${m.preselected === 'stealth' ? '' : 'hidden'}>
 <h2>Where should the bead store live?</h2>
 ${stores}
 </div>
 <h2>Which branch should finished beads land on?</h2>
-<p class="muted">Leave this empty to land on ${m.defaultBranch ? `the default branch (${esc(m.defaultBranch)})` : 'the default branch'}. Name a branch, such as a long-lived feature branch, and new beads start from it, merge into it and open pull requests against it; the default branch is never touched. The branch must already exist here or on origin. You can change this later with <em>Beadweaver: Set Target Branch</em>.</p>
+<p class="muted">Leave this empty to land on ${m.defaultBranch ? `the default branch (${esc(m.defaultBranch)})` : 'the default branch'}. Name a branch, such as a long-lived feature branch, and new beads start from it, merge into it and open pull requests against it; the default branch is never touched. The branch must already exist here or on origin. The user can change this later with <em>Beadweaver: Set Target Branch</em>.</p>
 <p><label class="store"><strong>Target branch</strong> <input type="text" id="target" value="${esc(m.targetBranch)}" placeholder="${esc(m.defaultBranch ?? 'default branch')}" spellcheck="false"></label></p>
 <div id="warning" class="warning" role="alert" hidden>${m.beadsTracked ? esc(TRACKED_BEADS_WARNING) : ''}</div>
 <p><button type="button" class="btn btn-primary" id="save">Save choice</button></p>
-<p id="status" class="saved" role="status">${m.saved ? esc(m.saved) : m.recorded ? `Currently recorded: ${esc(m.recorded)}.` : 'No choice recorded yet; Beadweaver behaves as Shared until you choose.'}</p>
+<p id="status" class="saved" role="status">${m.saved ? esc(m.saved) : m.recorded ? `Currently recorded: ${esc(m.recorded)}.` : 'No choice recorded yet; Beadweaver behaves as Shared until the user chooses.'}</p>
 <script nonce="${nonce}">
 const vscode = acquireVsCodeApi();
 const tracked = ${m.beadsTracked ? 'true' : 'false'};

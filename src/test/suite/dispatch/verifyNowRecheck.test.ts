@@ -123,7 +123,7 @@ suite('DispatchActions.verifyNow on a waiting or ready-to-merge bead (bw-eptd.7 
 
   // bw-eptd.11: the re-check's result is then put in words, read back from the bead (`recheckOutcome`).
   for (const [name, issue, said] of [
-    ['dispatch-waiting', WAITING, 'bw-r re-checked at 2026-10-24T20:10:00Z: still waiting on you, rejected: no reason recorded'],
+    ['dispatch-waiting', WAITING, 'bw-r re-checked at 2026-10-24T20:10:00Z: still waiting on the user, rejected: no reason recorded'],
     ['dispatch-needs-merge', READY, 'bw-r re-checked at 2026-10-24T20:10:00Z: passed, ready to merge'],
   ] as const) {
     test(`${name}: re-checks the bead, and neither verifies through a session end nor touches a session`, async () => {

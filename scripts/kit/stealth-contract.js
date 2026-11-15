@@ -23,7 +23,7 @@ const EVIDENCE = `- **Stealth: nothing of ours reaches this branch.** The team m
   commit.
 - **Evidence goes on the bead, not in the repo.** Screenshots, recordings and notes for a \`user-facing\` bead
   or a \`[review]\` criterion: keep the files outside the worktree (your scratchpad) and attach what the
-  human should judge to the bead with \`bd comments add $0 "<what and where>"\` (\`-f <file>\` to add a text
+  user should judge to the bead with \`bd comments add $0 "<what and where>"\` (\`-f <file>\` to add a text
   file). Point a \`[review]\` criterion's \`review\` field at that bead comment, not at a path in the repo.`;
 
 /** Replaces the bullet starting at `start` (up to the next top-level bullet or heading) with `replacement`; throws if `start` is missing, so a reworded base fails the build. */

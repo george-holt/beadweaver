@@ -13,7 +13,7 @@ on the user's repo. §4.12 says how it is found.
 
 **What has landed is a local fact, owned by the merge queue, in a ref nothing ever checks out.** Origin's
 `main` is a mirror of that ref: the queue pushes to it after every land and consults it only when a push is
-refused or on a slow clock. The human's own checkout of `main` is theirs; the queue never moves it and never
+refused or on a slow clock. The user's own checkout of `main` is theirs; the queue never moves it and never
 reads it.
 
 Three consequences follow, and each is a rule:
@@ -21,7 +21,7 @@ Three consequences follow, and each is a rule:
 1. No read of "is this on main" touches the network. Every consumer answers it from the local ref.
 2. No store change, poll tick or view refresh may start a `git fetch` or `git ls-remote`. Network git happens on
    its own clock or inside a land, never as a side effect of reading state.
-3. A human working directly on `main` and pushing to it by hand is a supported, ordinary situation, not a
+3. A user working directly on `main` and pushing to it by hand is a supported, ordinary situation, not a
    misuse. Small projects do this and Beadweaver has to work there.
 4. Nothing rebases. A bead branch's history is append-only; it catches up with main by merging main in, and
    verify tests the merge that would land, not a rewritten branch (§4.8).
@@ -33,7 +33,7 @@ Three consequences follow, and each is a rule:
 ### 2.1 How origin became the authority
 
 Origin was never chosen as the source of truth. It became it through three fixes to one underlying condition:
-the human's working tree has `main` checked out and dirty, and git cannot fast-forward a checked-out branch past
+the user's working tree has `main` checked out and dirty, and git cannot fast-forward a checked-out branch past
 uncommitted changes.
 
 | step | what happened | fix | bead |
@@ -70,7 +70,7 @@ be tempted to fetch, because that is what every existing reader does.
 
 ### 2.3 Why "keep local main clean" is not the answer
 
-The simplest alternative is to make local `main` the authority and ask the human to work on a branch. That
+The simplest alternative is to make local `main` the authority and ask the user to work on a branch. That
 holds in this repo today only by discipline, and it is the first rule a small project breaks: one person,
 one clone, edits on `main`, pushes to `main`. The design has to survive that without asking anything of them.
 
@@ -78,7 +78,7 @@ one clone, edits on `main`, pushes to `main`. The design has to survive that wit
 
 The design must hold all of these at once. Each is checked in §9.
 
-- R1 A human working on a dirty `main` checkout, and pushing to origin `main` by hand, never blocks a land and
+- R1 A user working on a dirty `main` checkout, and pushing to origin `main` by hand, never blocks a land and
   never makes the queue misread what has landed.
 - R2 Reading "is `<sha>` on main" costs one local git call and no network, everywhere it is asked.
 - R3 Nothing triggered by a store change, a poll tick or a render runs network git.
@@ -89,7 +89,7 @@ The design must hold all of these at once. Each is checked in §9.
 - R7 The existing protections hold unchanged: no force-push to `main`, no rewrite of pushed `main`, the kit's
   forbidden-actions guard and the merge gate keep judging `main`/`master` on origin.
 - R8 Every existing `merged_commit` stays valid (they are all reachable from origin `main` today).
-- R9 A cleanup that can never succeed reaches a terminal state the human can see; it costs nothing per tick.
+- R9 A cleanup that can never succeed reaches a terminal state the user can see; it costs nothing per tick.
 - R10 No step rewrites a bead branch's history: no rebase in verify, in the queue, in the kit hooks, or by a
   session; a bead branch push is always a plain fast-forward.
 - R11 Both land strategies pass every test in §9 with the same code path; switching the setting between two
@@ -105,7 +105,7 @@ The queue owns `refs/beadweaver/<mainRef>` in the clone it runs in (`<mainRef>` 
 the repo uses it). It is deliberately outside `refs/heads/`:
 
 - it cannot be checked out, so no working tree can ever pin it or refuse its update;
-- `git branch` does not list it, so no human or agent mistakes it for a branch to work on;
+- `git branch` does not list it, so no user or agent mistakes it for a branch to work on;
 - `git push --all` does not carry it, so it never reaches origin under that name;
 - it keeps everything it points at reachable, so `git gc` never prunes a landed squash.
 
@@ -135,15 +135,15 @@ Replaces step 2 of today's queue. For a bead whose checks passed:
 3. With an origin: `git push origin refs/beadweaver/main:refs/heads/main`, plain, never forced (R7). Three
    outcomes:
    - accepted: done;
-   - rejected non-fast-forward: someone pushed to origin `main` directly (the human, or another machine). Run
+   - rejected non-fast-forward: someone pushed to origin `main` directly (the user, or another machine). Run
      the catch-up (§4.4) and retry the push once. If the catch-up had to rebase the squash, the bead's re-check
      runs again on the new base before the retry, exactly as today's step 1 does when `main` moved;
    - unreachable: the land stands locally; `merged_commit` is set; the bead is closed with the push recorded as
      pending, and the next land or catch-up pushes it (R5). Nothing is reverted and nothing is retried on a tick.
 4. `merged_commit` = the squash. The reachability confirmation of today's step 3 becomes
    `merge-base --is-ancestor <squash> refs/beadweaver/main`, local (R2).
-5. The queue does not touch the human's `main`. The post-push `merge --ff-only` of today's step 2 is removed
-   (R1). What the human sees instead is §4.6.
+5. The queue does not touch the user's `main`. The post-push `merge --ff-only` of today's step 2 is removed
+   (R1). What the user sees instead is §4.6.
 
 ### 4.4 Catch-up: the only place origin is read after bootstrap
 
@@ -191,16 +191,16 @@ bw-bzhd retired it. Commits that belong to no bead take a bead and the queue lik
 - `toolVersion.ts`'s "how far origin/main has moved past the promoted tool" keeps reading `refs/remotes/origin/main`
   as the fetch cache leaves it; it never fetched itself and needs no change.
 
-### 4.6 The human's `main`
+### 4.6 The user's `main`
 
 The cockpit shows, from local data only, "your `main` is N commits behind what has landed" with two actions:
 
 - *Update main*: enabled only when `main` is checked out in a clean working tree (or not checked out at all);
   it fast-forwards `main` to the ref. Refused otherwise, with the dirty paths named. This is today's best-effort
-  fast-forward, moved from the land path to a verb the human presses.
+  fast-forward, moved from the land path to a verb the user presses.
 - Otherwise: the ordinary advice, "`git pull`" when origin carries it, which it does after every accepted push.
 
-A human who never presses either and just pulls from origin is doing exactly what small projects do.
+A user who never presses either and just pulls from origin is doing exactly what small projects do.
 
 ### 4.7 Reconciler and cleanup
 
@@ -382,7 +382,7 @@ the bead store.
 
 ## 7. Risks and open questions
 
-- **Staleness relative to direct pushes.** The ref can be behind origin by whatever a human pushed by hand,
+- **Staleness relative to direct pushes.** The ref can be behind origin by whatever a user pushed by hand,
   for up to one catch-up interval. For every question the queue asks about its own lands this is irrelevant.
   For "is origin ahead of me" it is a hint with a timestamp. Accepted.
 - **The diverged case** (§4.4) is the one piece of new logic with real failure modes. It is the same replay the
@@ -482,7 +482,7 @@ so the next loop of this kind breaches the way a leaked worktree does.
    instruction to the session says merge; R10 tests. Depends on 1, 4.
 7. `landStrategy` setting and the `merge` land path: the commit-step switch, lead time off the merge, the
    contained check skipped for `merge`, the parameterised suite; R11 tests. Depends on 2, 6.
-8. The human's `main` in the cockpit: behind-count, *Update main*, *Sync with origin*. Depends on 3.
+8. The user's `main` in the cockpit: behind-count, *Update main*, *Sync with origin*. Depends on 3.
 9. Settings layering: global and repo files, per-field resolution, the repo layer read from the landed tree,
    the not-repo-settable list, `bw settings show`; `catchUpMinutes` and `landStrategy` declared through it;
    R12 tests. Depends on 1 (the ref to read from); 7 depends on this for its setting.

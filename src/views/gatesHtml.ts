@@ -153,7 +153,7 @@ export function modePhrase(mode: GateMode, sample?: number): string {
   return mode === 'sampled' ? `${MODE_WORDS.sampled}, 1 in ${sample ?? '?'}` : MODE_WORDS[mode];
 }
 
-const TYPE_NAMES: Readonly<Record<ValidationType, string>> = { check: 'Check', human: 'Person', 'ai-review': 'AI review', 'decision-review': 'Decision review' };
+const TYPE_NAMES: Readonly<Record<ValidationType, string>> = { check: 'Check', human: 'User', 'ai-review': 'AI review', 'decision-review': 'Decision review' };
 
 function policyRow(e: ResolvedEntry): string {
   const name = e.check ? `<code>${esc(e.check)}</code>` : esc(TYPE_NAMES[e.type]);
@@ -220,7 +220,7 @@ function builtInCard(s: LifecycleStage): string {
   return `<section class="gate" data-gate="built-in" aria-label="${esc(s.label)}: Built-in checks">
 <h3>Built-in checks</h3>
 <ul class="entries">${s.builtIn.map(entryRow).join('')}</ul>
-<p class="gate-note muted">Fixed: you can't configure these yet.</p>
+<p class="gate-note muted">Fixed: Beadweaver can't configure these yet.</p>
 </section>`;
 }
 
@@ -264,7 +264,7 @@ export function renderGatesPage(lifecycle: Lifecycle, opts: GatesPageOptions = {
   const editable = opts.editable === true && opts.nonce !== undefined;
   const withScript = withPicker || editable;
   const content = `<header><h1>Gates</h1>
-<p class="muted">Where a bead's work is checked on its way to <code>main</code>, as Beadweaver works today. This is the path of a bead that ships code. ${editable ? 'Choose “Edit this gate…” to change how strictly a gate checks.' : 'You can look here but not change anything yet.'}</p>
+<p class="muted">Where a bead's work is checked on its way to <code>main</code>, as Beadweaver works today. This is the path of a bead that ships code. ${editable ? 'Choose “Edit this gate…” to change how strictly a gate checks.' : 'This page shows the gates but does not change them yet.'}</p>
 ${withPicker ? picker(opts.scopes!, opts.scope) : ''}${editable ? '<p><button type="button" class="btn-secondary" data-edit-areas>Edit areas…</button></p>' : ''}</header>
 ${noticesBlock(lifecycle.notices)}
 <ol class="flow">${lifecycle.stages.map((s) => stageSection(s, lifecycle, editable)).join('\n')}</ol>`;
@@ -317,21 +317,21 @@ const EDITOR_STYLE = `
 `;
 
 const MODE_OPTIONS: readonly { value: GateMode; label: string }[] = [
-  { value: 'human-before', label: 'A person approves first (approval before)' },
-  { value: 'human-after', label: 'A person reviews afterwards (review after)' },
-  { value: 'sampled', label: 'A person reviews 1 in N (sampled)' },
-  { value: 'automatic', label: 'Decided automatically (no person)' },
+  { value: 'human-before', label: 'The user approves first (approval before)' },
+  { value: 'human-after', label: 'The user reviews afterwards (review after)' },
+  { value: 'sampled', label: 'The user reviews 1 in N (sampled)' },
+  { value: 'automatic', label: 'Decided automatically (no user)' },
 ];
 const TYPE_OPTIONS: readonly { value: ValidationType; label: string }[] = [
-  { value: 'human', label: 'Person' },
+  { value: 'human', label: 'User' },
   { value: 'check', label: 'Check (from the validations table)' },
   { value: 'ai-review', label: 'AI review' },
   { value: 'decision-review', label: 'Decision review' },
 ];
 
 const LAYER_CHOICES = [
-  { value: 'local', label: 'Just me, on this project', why: 'Written now to your project file. Only you see it; it takes effect at once.' },
-  { value: 'global', label: 'Just me, on every project', why: 'Written now to your global file. Only you see it; it takes effect at once.' },
+  { value: 'local', label: 'Just this user, on this project', why: 'Written now to the user’s project file. Only this user sees it; it takes effect at once.' },
+  { value: 'global', label: 'Just this user, on every project', why: 'Written now to the user’s global file. Only this user sees it; it takes effect at once.' },
   { value: 'team', label: 'The whole team', why: 'Creates a bead that changes only .beadweaver/settings.json. It takes effect for everyone once it merges through the merge queue.' },
 ] as const;
 
@@ -358,7 +358,7 @@ function entryEditRow(e: ResolvedEntry | undefined, checkNames: readonly string[
 
 function layerFieldset(locked: GateMode | undefined, what: string): string {
   const lockNote = locked
-    ? `<p class="lock-note"><span class="icon" aria-hidden="true">${svg(LOCK)}</span><span class="word">Locked</span> This gate is locked by the team: nothing may go below ${esc(modePhrase(locked))}. Your own layers cannot loosen this; to change it, choose <strong>The whole team</strong>, which is reviewed and merged like any change.</p>`
+    ? `<p class="lock-note"><span class="icon" aria-hidden="true">${svg(LOCK)}</span><span class="word">Locked</span> This gate is locked by the team: nothing may go below ${esc(modePhrase(locked))}. The user’s own layers cannot loosen this; to change it, choose <strong>The whole team</strong>, which is reviewed and merged like any change.</p>`
     : '';
   return `<fieldset data-layers><legend>Who is this change for?</legend>${lockNote}
 ${LAYER_CHOICES.map((c, i) => `<div class="layer-opt"><input type="radio" name="layer" id="layer-${c.value}" value="${c.value}" data-layer-choice="${c.value}"${(locked ? c.value === 'team' : i === 0) ? ' checked' : ''}><label for="layer-${c.value}">${esc(c.label)}</label><span class="why muted">${esc(c.why)}</span></div>`).join('\n')}

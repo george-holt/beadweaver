@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Land every dispatch-merging bead in this rig (bw-hs8.8): a human already clicked Merge in the
+# Land every dispatch-merging bead in this rig (bw-hs8.8): a user already clicked Merge in the
 # cockpit (or the equivalent on this bead's city bead, bw-hs8.5), stamping dispatch-merging; this
 # order just runs the mechanical squash-merge-and-close that Lite's reconciler would, via `bw land`
 # (dist/bw.js, wraps src/dispatch/mergeQueue.ts). Not the gastown pack's refinery.
