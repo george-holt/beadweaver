@@ -49,7 +49,9 @@ const { readStdinJson, runBd, showBead, resolveWorkspace } = require('./lib/bd-c
 const { parseCloseIds } = require('./lib/bd-close-ids');
 const guardCache = require('./lib/guard-cache');
 
-const CLEANUP_PENDING_LABEL = 'dispatch-cleanup-pending';
+const { LABEL_CLEANUP_PENDING, DISPATCH_LABEL_PREFIX } = require('./lib/dispatch-labels');
+
+const CLEANUP_PENDING_LABEL = LABEL_CLEANUP_PENDING;
 
 function main() {
   const input = readStdinJson();
@@ -77,7 +79,7 @@ function main() {
     // metadata-keyed views must stop counting it. dispatch-cleanup-pending is
     // the one exception (merged, workspace not yet removed -- it means
     // something about the closed bead). Best effort, like the tag below.
-    const stale = (bead.labels || []).filter((l) => l.startsWith('dispatch-') && l !== CLEANUP_PENDING_LABEL);
+    const stale = (bead.labels || []).filter((l) => l.startsWith(DISPATCH_LABEL_PREFIX) && l !== CLEANUP_PENDING_LABEL);
     if (stale.length > 0) {
       try {
         runBd(['update', id, ...stale.flatMap((l) => ['--remove-label', l]), '-C', cwd]);

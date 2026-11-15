@@ -425,7 +425,7 @@ function main() {
     record('19. closing an epic is denied until the human confirms it, scoped to that epic and that session (bw-tvqe.14)', () => {
       const epic = createBead(sandbox, 'An epic', 'epic');
       const reason = assertDenied(runGuardAs('sess-a', `bd close ${epic}`, sandbox));
-      assert.match(reason, /explicit human yes/);
+      assert.match(reason, /explicit user yes/);
       assert.match(reason, new RegExp(`confirm epic ${epic}`));
 
       assertDenied(runGuardAs('sess-b', `bd close ${epic}`, sandbox)); // a different session's confirmation does not carry
