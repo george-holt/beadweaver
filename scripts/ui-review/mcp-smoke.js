@@ -58,7 +58,10 @@ async function main() {
   const pidsBefore = new Set(processesFor('bw-demo-'));
   fs.mkdirSync(OUT, { recursive: true });
 
-  const child = spawn(process.execPath, [SERVER], { stdio: ['pipe', 'pipe', 'inherit'] });
+  // From a directory outside the repo, as Claude Desktop starts it (bw-evjv): started from the repo, the smoke passed
+  // while the real server failed to find the VS Code cache.
+  const elsewhere = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bw-mcp-smoke-cwd-'));
+  const child = spawn(process.execPath, [SERVER], { cwd: elsewhere, stdio: ['pipe', 'pipe', 'inherit'] });
   const exited = new Promise((resolve) => child.on('exit', (code, sig) => resolve({ code, sig })));
   const waiting = new Map();
   readline.createInterface({ input: child.stdout }).on('line', (line) => {

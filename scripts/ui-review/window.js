@@ -148,7 +148,9 @@ async function openWindow({ log = () => {} } = {}) {
       vscodeExecutablePath: await ensureVSCode(),
       extensionDevelopmentPath: ROOT,
       extensionTestsPath: path.join(ROOT, 'out', 'test', 'demo', 'index'),
-      launchArgs: [run.demo, '--user-data-dir', run.profile, `--remote-debugging-port=${run.port}`, '--disable-workspace-trust'],
+      // test-electron otherwise adds --extensions-dir=<cwd>/.vscode-test/extensions (runTest.ts, bw-yjqx): the cwd is
+      // wherever Claude Desktop started the server, so keep the extensions in this run's own folder.
+      launchArgs: [run.demo, '--user-data-dir', run.profile, `--extensions-dir=${path.join(path.dirname(run.profile), 'extensions')}`, `--remote-debugging-port=${run.port}`, '--disable-workspace-trust'],
       extensionTestsEnv: {
         BW_DEMO_SCRIPT: 'uiReviewAgent.js',
         // index.ts would refuse to start over any toast; this VS Code raises its own ("agentHostManagement timed out")

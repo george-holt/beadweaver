@@ -215,9 +215,14 @@ async function withExclusive(file, fn, { pollMs = 1000, waitMs = 20 * 60 * 1000 
  * so several first runs in a checkout all unzipped into it at once (EBUSY, bw-evtx); the download goes under a lock and
  * a run that finds it present just uses it.
  */
-function ensureVSCode() {
-  const { downloadAndUnzipVSCode } = require('@vscode/test-electron');
-  return withExclusive(path.join(os.tmpdir(), 'bw-evtx-vscode-download.lock'), () => downloadAndUnzipVSCode());
+function ensureVSCode({ download } = {}) {
+  const downloadAndUnzipVSCode = download ?? require('@vscode/test-electron').downloadAndUnzipVSCode;
+  // test-electron's own default cache is <cwd>/.vscode-test, which is wrong whenever the process does not start in
+  // the repo (Claude Desktop starts the UI-review MCP server from its own directory, bw-evjv): a fresh download
+  // starts. Pin it to the main checkout's copy, as npm test does (src/test/runTest.ts, bw-yjqx).
+  const { resolveVscodeTestCache } = require('./vscode-test-cache.js');
+  const cachePath = resolveVscodeTestCache({ repoRoot: path.resolve(__dirname, '..') });
+  return withExclusive(path.join(os.tmpdir(), 'bw-evtx-vscode-download.lock'), () => downloadAndUnzipVSCode({ cachePath }));
 }
 
 module.exports = { createDemoWorkspace, createDemoRun, freePort, parseRunArgs, withExclusive, ensureVSCode, installShippedCommands, SHIPPED_COMMAND_NAMES };

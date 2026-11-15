@@ -195,6 +195,27 @@ test('createDemoRun --keep leaves the workspace, and an explicit path is targete
   }
 });
 
+test('ensureVSCode resolves the main checkout\'s .vscode-test whatever the working directory, and downloads nothing itself (bw-evjv)', async () => {
+  const { ensureVSCode } = require('./demo-workspace.js');
+  const { resolveVscodeTestCache } = require('./vscode-test-cache.js');
+  const repoRoot = path.resolve(__dirname, '..');
+  const expected = resolveVscodeTestCache({ repoRoot });
+  const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-evjv-cwd-'));
+  const before = process.cwd();
+  const calls = [];
+  try {
+    process.chdir(elsewhere); // Claude Desktop starts MCP servers from its own directory, not the repo
+    const exe = await ensureVSCode({ download: async (opts) => (calls.push(opts), 'vscode.exe') });
+    assert.strictEqual(exe, 'vscode.exe');
+  } finally {
+    process.chdir(before);
+    fs.rmSync(elsewhere, { recursive: true, force: true });
+  }
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(path.resolve(calls[0].cachePath), path.resolve(expected));
+  assert.ok(!path.resolve(calls[0].cachePath).startsWith(path.resolve(elsewhere)), 'not under the working directory');
+});
+
 test('parseRunArgs: no path means a fresh workspace; a path, --keep and --out are read', () => {
   assert.deepStrictEqual(parseRunArgs([]), { demo: undefined, keep: false, out: undefined });
   const a = parseRunArgs(['X:/demo', '--keep', '--out', 'o']);
