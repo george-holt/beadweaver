@@ -125,10 +125,10 @@ function main() {
 
   if (bead.issue_type === 'outcome') {
     fail(
-      `Bead ${beadId} is an outcome -- outcomes are human-owned (.claude/kit/POLICY.md, "Outcomes and ` +
+      `Bead ${beadId} is an outcome -- outcomes are user-owned (.claude/kit/POLICY.md, "Outcomes and ` +
         'epics") and agents must never claim, edit, or close one. If this id was meant to name an ' +
-        'epic or implementation Bead, check it; if you actually want to change this outcome, that ' +
-        'goes through /outcome, run by a human.'
+        'epic or implementation Bead, check it; if the agent actually needs to change this outcome, that ' +
+        'goes through /outcome, run by the user.'
     );
   }
 

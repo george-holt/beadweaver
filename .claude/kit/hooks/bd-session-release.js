@@ -50,7 +50,7 @@ function parseFlags(argv) {
 // met:false attempt (bw-cemq). Deliberately a phrase list, not a judgment: a miss is cheap, a
 // false positive is answered with one --attempt.
 const CAPABILITY_CLAIM =
-  /\b(can(?:'|’)?t|cannot|can not|unable to|not able to)\s+(run|drive|verify|test|launch|start|execute|open|reach|automate|operate)\b|\bneeds?\s+a\s+human\b|\breal\s+(vs\s*code\s+)?window\b|\bneeds?\s+(a\s+)?(gui|ui|display|desktop)\b/i;
+  /\b(can(?:'|’)?t|cannot|can not|unable to|not able to)\s+(run|drive|verify|test|launch|start|execute|open|reach|automate|operate)\b|\bneeds?\s+(?:a\s+human|the\s+user|a\s+user)\b|\breal\s+(vs\s*code\s+)?window\b|\bneeds?\s+(a\s+)?(gui|ui|display|desktop)\b/i;
 const ATTEMPT_SHAPE = /\bexit\s+-?\d+\s*$/i;
 
 const VALIDATION_COMMANDS =
@@ -90,11 +90,11 @@ function main() {
   }
   if (!attempt && CAPABILITY_CLAIM.test(flags.blocker)) {
     fail(
-      'Refusing: --blocker claims a capability gap ("cannot run/drive/verify", "needs a human", ...) with no ' +
+      'Refusing: --blocker claims a capability gap ("cannot run/drive/verify", "needs the user", ...) with no ' +
         'attempt behind it. Run the tooling that exists first -- ' +
         VALIDATION_COMMANDS +
         ' -- then release with --attempt="<command> exit <n>". No bd call was made. A blocker that is not a ' +
-        'capability claim (e.g. waiting on the human\'s approval) needs no --attempt.'
+        'capability claim (e.g. waiting on the user\'s approval) needs no --attempt.'
     );
   }
 

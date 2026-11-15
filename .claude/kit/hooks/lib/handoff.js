@@ -216,7 +216,7 @@ function validateHandoff(h, acceptanceCriteria) {
     }
     const isReview = reviewNumbers.includes(e.criterion);
     if (isReview && e.met !== false && !isText(e.review)) {
-      errs.push(`${at}: criterion ${e.criterion} is a [review] criterion, so the entry needs review: what the human should judge and where the evidence is on the branch`);
+      errs.push(`${at}: criterion ${e.criterion} is a [review] criterion, so the entry needs review: what the user should judge and where the evidence is on the branch`);
     } else if (!isReview && e.review !== undefined) {
       errs.push(`${at}: criterion ${e.criterion} is not a [review] criterion, so the entry may not carry review`);
     } else if (e.review !== undefined && !isText(e.review)) {
@@ -224,7 +224,7 @@ function validateHandoff(h, acceptanceCriteria) {
     }
     const isAfterMerge = afterMergeNumbers.includes(e.criterion);
     if (isAfterMerge && e.met !== false && !isText(e.after_merge)) {
-      errs.push(`${at}: criterion ${e.criterion} is an [after-merge] criterion, so the entry needs after_merge: the step a human does once it has merged and what they should see`);
+      errs.push(`${at}: criterion ${e.criterion} is an [after-merge] criterion, so the entry needs after_merge: the step the user does once it has merged and what they should see`);
     } else if (!isAfterMerge && e.after_merge !== undefined) {
       errs.push(`${at}: criterion ${e.criterion} is not an [after-merge] criterion, so the entry may not carry after_merge`);
     } else if (e.after_merge !== undefined && !isText(e.after_merge)) {

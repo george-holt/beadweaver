@@ -92,11 +92,11 @@ function main() {
     `Denied, nothing written: ${filePath} is not inside any git repository (and isn't in the ` +
       'sanctioned scratchpad directory). Per the edit-requires-a-repo invariant ' +
       '(.claude/kit/POLICY.md, "Bead ownership, enforced at stop"), an out-of-repo edit needs the ' +
-      "human's explicit confirmation before it proceeds -- this is not something to route around or " +
+      "user's explicit confirmation before it proceeds -- this is not something to route around or " +
       'assume. Ask the user whether this edit should happen here, outside version control. If they ' +
       'say yes, they confirm by typing this as a chat message on its own: confirm repo ' +
       normalizedDir +
-      ' (the kit records it; the agent does not), or the human runs node .claude/kit/hooks/bd-repo-guard-confirm.js "' +
+      ' (the kit records it; the agent does not), or the user runs node .claude/kit/hooks/bd-repo-guard-confirm.js "' +
       normalizedDir +
       '" with the ! prefix. The agent never runs a confirm script. Then retry this edit. That confirmation covers the rest of this session for that ' +
       'directory only, not other out-of-repo paths.',

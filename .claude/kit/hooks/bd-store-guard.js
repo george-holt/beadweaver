@@ -63,10 +63,10 @@ function main() {
     if (isConfirmed(sessionId, hit.label)) continue;
     deny(
       `Denied, nothing ran: ${hit.what}. The bead store is shared by every concurrent session, so a ` +
-        "change to its topology needs the human's explicit yes first (.claude/kit/POLICY.md, " +
-        '"Store-topology guard"); this is not something to route around. Ask the human whether to ' +
-        `allow "${hit.label}". If the human says yes, the human confirms by typing this as a chat message on its own: confirm ${hit.label}  ` +
-        '(the kit records it; the agent does not). Or the human runs node .claude/kit/hooks/bd-store-guard-confirm.js "' + hit.label + '" with the ! prefix. ' +
+        "change to its topology needs the user's explicit yes first (.claude/kit/POLICY.md, " +
+        '"Store-topology guard"); this is not something to route around. Ask the user whether to ' +
+        `allow "${hit.label}". If the user says yes, the user confirms by typing this as a chat message on its own: confirm ${hit.label}  ` +
+        '(the kit records it; the agent does not). Or the user runs node .claude/kit/hooks/bd-store-guard-confirm.js "' + hit.label + '" with the ! prefix. ' +
         'The agent never runs a confirm script. Then retry. That covers this one action for the rest of this session only.',
       hit.rule
     );

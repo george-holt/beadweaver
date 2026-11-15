@@ -135,8 +135,8 @@ function manualViolation(invocations) {
         message:
           `Denied, nothing ran: the criterion "${u.text}" reads as a manual step (it matches ${u.phrase}), and a dispatched session cannot do one. ` +
           'Rewrite it as an automated check: a named UI scenario (extest via createDemoRun, docs/testing.md) or an integration test that names the command it runs. ' +
-          'If a human step is truly unavoidable, tag the criterion [review] (a human judgement before merge, at Merge) or [after-merge] (only possible once it has merged, judged in Review); ' +
-          'a tagged criterion needs no confirmation: the human reviews it at the end.',
+          'If a user step is truly unavoidable, tag the criterion [review] (a user judgement before merge, at Merge) or [after-merge] (only possible once it has merged, judged in Review); ' +
+          'a tagged criterion needs no confirmation: the user reviews it at the end.',
       };
     }
     // bw-xgfc: a tagged criterion ([review] / [after-merge]) is allowed as is; it is reviewed at the end.

@@ -512,11 +512,11 @@ const SYNTAX_CHECK = /\bnode(?:js)?(?:\.exe)?\s+(?:--check|-c)\b/i;
 function checkConfirmInvocation(command) {
   if (!command || !CONFIRM_INVOCATION.test(command) || SYNTAX_CHECK.test(command)) return;
   deny(
-    'Denied: the kit\'s confirm scripts and its confirm-prompt hook are the human\'s, not the agent\'s; an agent running one would confirm its own guard. ' +
-      'Ask the human, and if they say yes they type, as a chat message on its own, confirm <label> (for the kit: confirm kit edit; for a ' +
+    'Denied: the kit\'s confirm scripts and its confirm-prompt hook are the user\'s, not the agent\'s; an agent running one would confirm its own guard. ' +
+      'Ask the user, and if they say yes they type, as a chat message on its own, confirm <label> (for the kit: confirm kit edit; for a ' +
       'store action: confirm followed by the label the denial named; for an out-of-repo edit: confirm repo <directory>; for an epic close: ' +
       'confirm epic <id>). ' +
-      'The kit records it, then retry. The human can also run a confirm script themselves with the ! prefix.',
+      'The kit records it, then retry. The user can also run a confirm script themselves with the ! prefix.',
     'confirm-invocation'
   );
 }
@@ -576,9 +576,9 @@ function denyKitEdit(input, dir, what) {
   // The confirm script of the copy that is running: the materialized governing kit, else this hooks directory.
   const confirmScript = path.join(__dirname, 'bd-store-guard-confirm.js').replace(/\\/g, '/');
   deny(
-    `Denied: ${what}. The kit's guards constrain this session, so changing them needs the human's explicit yes, ` +
-      `once per session. Ask the human. If they say yes, they confirm by typing this as a chat message on its own: confirm ${KIT_LABEL} ` +
-      `(the kit records it; the agent does not). Or the human runs node ${confirmScript} "${KIT_LABEL}" with the ! prefix, ` +
+    `Denied: ${what}. The kit's guards constrain this session, so changing them needs the user's explicit yes, ` +
+      `once per session. Ask the user. If they say yes, they confirm by typing this as a chat message on its own: confirm ${KIT_LABEL} ` +
+      `(the kit records it; the agent does not). Or the user runs node ${confirmScript} "${KIT_LABEL}" with the ! prefix, ` +
       `the governing copy run.js executes. The agent never runs a confirm script. Then retry. ` +
       `A kit update goes through the installer after that confirmation.`,
     'kit-edit'

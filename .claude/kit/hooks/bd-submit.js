@@ -83,7 +83,7 @@ function main() {
   }
   if (handoff && handoff.outcome !== 'done') {
     rejected(id, [
-      `Submit accepts only outcome done (got ${JSON.stringify(handoff.outcome)}). A blocked session releases the bead with bd-session-release.js; needs-input goes to the human.`,
+      `Submit accepts only outcome done (got ${JSON.stringify(handoff.outcome)}). A blocked session releases the bead with bd-session-release.js; needs-input goes to the user.`,
     ]);
   }
   const errs = validateHandoff(handoff, bead.acceptance_criteria);

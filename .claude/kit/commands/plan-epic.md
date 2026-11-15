@@ -21,7 +21,7 @@ It asks the built `bw` for the effective Plan gate (`docs/design/gates.md`; need
 `npm run compile`). Each mode changes only Step 7:
 
 - **human-before** (the default, today's behaviour): show the plan, **ask once**, create only on a yes.
-- **human-after**: show the plan, then **create without asking**, and file the plan for a human to read
+- **human-after**: show the plan, then **create without asking**, and file the plan for the user to read
   afterwards: label the epic `plan-review` (`bd update <epic-id> --add-label plan-review`) and say in the
   report that it awaits review. A Review surface that lists these is *not built*; until it is, the label
   is the entry.
@@ -72,13 +72,13 @@ Customer value: none -- <why there is no customer-facing problem here>.
 ```
 
 Then ask for the epic's three **judgments** (bw-1wr.13; keys and scale in
-`docs/design/conventions.md` "Judgment keys"). Only the human judges; never
+`docs/design/conventions.md` "Judgment keys"). Only the user judges; never
 fill one in yourself:
 
 - **Value** (`rank_value`, 1-5): how much it is worth to its end user.
 - **Flywheel** (`rank_flywheel`, 1-5): how much it speeds up future work.
 - **Size** (`rank_size`, 1-5; 5 is the biggest): how big the job is. If the
-  human has no view, leave it unset: the measured default (the median cost of
+  user has no view, leave it unset: the measured default (the median cost of
   the epic's merged children) applies.
 
 "Don't know" on any of the three **leaves that key unset**: do not write a
@@ -96,7 +96,7 @@ epic's conflict set: for each overlap, name the file and the epic.
 
 **Overlap does not block creation.** It is scheduling information, not a
 correctness problem — two overlapping epics simply should not run at the
-same time. State it plainly so the human sees the throughput cost, and move
+same time. State it plainly so the user sees the throughput cost, and move
 on.
 
 **Never express contention as a `blocks` edge** — see step 3.
@@ -122,16 +122,16 @@ Propose the child beads. For each: title, one-paragraph description, **its
 own file footprint**, and acceptance criteria.
 
 **Record each child's footprint twice** (Step 7 has the exact form): as a
-`Footprint: <paths>` line in its description, for the human, and as
+`Footprint: <paths>` line in its description, for the user, and as
 `metadata.footprint`, a JSON array of repo-relative paths/globs
 (e.g. `["src/dispatch/foo.ts","src/dispatch/**"]`), so `footprintOf` (bw-mafk.2)
 reads a structured value instead of parsing prose.
 
 **Every acceptance criterion names the command, test or harness scenario that
 checks it** (e.g. `npm test -- --grep "..."`, a `bd` query and its expected
-output, a named harness scenario). A dispatched session works with no human at
+output, a named harness scenario). A dispatched session works with no user at
 the keyboard and cannot click, so a criterion like "in a real window ..." or
-"a human clicks ..." is not checkable by it. Such wording is allowed **only**
+"a user clicks ..." is not checkable by it. Such wording is allowed **only**
 on a criterion that starts with `[review]` (a prefix, after the number). If a
 criterion cannot name its check, rewrite it until it can, or mark it `[review]`.
 
@@ -142,16 +142,16 @@ merge queue's main baseline (`src/dispatch/mainBaseline.ts`, bw-eptd.9) parks a
 bead whose only failures are `main`'s own, so an "exit 0" criterion just blocks
 finished work on someone else's failure (bw-jbnb.6).
 
-**`[review]` means a human JUDGES the result, not that a human drives the run.**
-A `[review]` criterion is one only a human can judge (watch a recording, approve
+**`[review]` means a user JUDGES the result, not that a user drives the run.**
+A `[review]` criterion is one only a user can judge (watch a recording, approve
 a result). It may sit on **any bead whose session can produce the evidence by a
-named command before merge**, and it is **judged at Merge**: the human's Merge
+named command before merge**, and it is **judged at Merge**: the user's Merge
 is the approval. Producing the run, the screenshots and the recording is
 scripted work the bead's session does itself, by a **named command** (an npm
 script in the style of `npm run demo:ask` / `npm run demo:capture`, which
 drive a real VS Code instance and screenshot it). Write the criterion as
-"N. [review] `<command>` produces <artifact>; a human judges <what>". Never
-word it so the session must sit at a window ("a human has viewed
+"N. [review] `<command>` produces <artifact>; the user judges <what>". Never
+word it so the session must sit at a window ("a user has viewed
 it in a real window") -- that reads as "the session cannot do this" and gets
 the bead released.
 
@@ -162,7 +162,7 @@ judge before merge becomes `[review]`; only a check that cannot run before the
 merge (it needs the merged result) becomes `[after-merge]`. A tagged criterion needs
 no confirmation to write: the person reviews it at the end. **A check possible only after merge is an
 `[after-merge]` criterion on the child bead** (the merge queue keeps the bead
-open in Review until the human says Done or Didn't work); it no longer goes on
+open in Review until the user says Done or Didn't work); it no longer goes on
 the epic. A check possible only after *release* (publishing, which this repo
 does not do without an explicit ask) still goes on the epic (Step 4).
 
@@ -172,7 +172,7 @@ tell a quick bead from a long one. Show it with the child and **say how you
 arrived at it**: one line naming the basis (e.g. "similar to bw-xxxx, which took
 ~40 min", "two files, one new test: ~30 min wall-clock"). It is wall-clock minutes
 for a dispatched session, not effort-days. Never default it or write 0: if you
-cannot ground an estimate, ask the human rather than guess.
+cannot ground an estimate, ask the user rather than guess.
 
 Then two checks, both reported:
 
@@ -237,7 +237,7 @@ Demo-artifact rule: EXEMPT -- <why there is no customer-facing problem here, not
 
 This normally restates or extends the epic's own `Customer value: none --
 <reason>` line from Step 1, rather than inventing a different reason, so a
-human closing the epic later sees why no demo bead exists rather than
+user closing the epic later sees why no demo bead exists rather than
 assuming one was forgotten.
 
 ## Decisions for this epic
@@ -257,7 +257,7 @@ add the edge. Ask:
 > sits — or would a small foundation epic holding it, running first and
 > blocking both, be the better shape?
 
-Add the edge only if the human declines both, and record their one-sentence
+Add the edge only if the user declines both, and record their one-sentence
 reason in the epic's description. Check whether a proposed edge is a real
 dependency or an artifact of where beads happened to be filed.
 
@@ -288,7 +288,7 @@ Only then (after the yes in human-before; straight away otherwise) create — ep
 ```bash
 bd create --type epic --title "<name>" --description "<...>" --metadata '{"rank_value":<1-5>,"rank_flywheel":<1-5>,"rank_size":<1-5>,"judged_at":"<ISO-8601 UTC now>"}'
 #   --metadata writes rank_value, rank_flywheel, rank_size and judged_at (judged_at only if at least one
-#   was judged). Leave out any key the human did not know: unset reads as unjudged.
+#   was judged). Leave out any key the user did not know: unset reads as unjudged.
 bd create --type task --parent <epic-id> --title "..." --description "..." --acceptance "..." --estimate <minutes> --metadata '{"footprint":["<path-or-glob>","..."]}'
 #   ... one per child, demo bead last. --metadata sets metadata.footprint; the description also carries "Footprint: <paths>" ...
 bd dep add <later> <earlier> --type blocks
@@ -301,4 +301,4 @@ Read back (`bd children <epic-id>`, `bd dep list <id>` for each edge) and
 report the ids.
 
 Closing the epic itself is not part of this command: agents close child
-beads, but whether an epic closes is the human's call.
+beads, but whether an epic closes is the user's call.

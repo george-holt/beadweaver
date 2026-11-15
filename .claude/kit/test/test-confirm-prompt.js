@@ -178,7 +178,7 @@ try {
     }
   });
 
-  record('12: the denial tells the agent to ask the human to type the phrase, and not to run the script', () => {
+  record('12: the denial tells the agent to ask the user to type the phrase, and not to run the script', () => {
     const r = bash('node bd-store-guard-confirm.js "kit edit"');
     assert.ok(/type/.test(r.stdout) && /confirm kit edit|confirm <label>/.test(r.stdout), r.stdout);
   });
