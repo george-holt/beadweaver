@@ -8,7 +8,7 @@
 import { BackendChoice } from '../backend/backendSelection';
 import { BeadComment, Issue } from '../backend/types';
 import { traceAsync, traceSync } from '../metrics/trace';
-import { PlanningModel, derivePlanning } from '../views/planningModel';
+import { PlanningModel, derivePlanning } from './model/planning';
 import { CapacityReading, CapacityUnavailable } from './capacity';
 import { attributeSessions, ClaudeSession } from './claudeSessions';
 import { BridgeUserBackend, META_BW_ORIGIN, returnHandoff, shouldCopyHandoff } from './cityBridge';
@@ -19,7 +19,7 @@ import { DispatchModel, DispatchPrefs, TestProgress, deriveDispatch, startGraceL
 import { liveTranscriptPaths, SessionActivity } from './sessionActivity';
 import type { SessionObservation } from './sessionEvents';
 import { RunawayAlert } from './stall';
-import { claudeConfigDir } from '../views/sessionOutput';
+import { claudeConfigDir } from './claudeConfigDir';
 import { sessionAskedFromDisk } from './sessionAsked';
 
 /** Labels a bead's current phase/step events (bw-ajwn.6) are worth reading for: a live session reporting its own

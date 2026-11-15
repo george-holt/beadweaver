@@ -24,7 +24,7 @@ import type { SessionExit } from './sessions';
 import type { MergeGateReader } from '../gates/mergeGate';
 import type { VerifyWorkspace } from './verify';
 import { gitVerifyWorkspace, recheckBead, VerifyClaim, verifyFinishedSession } from './verifyWorkspace';
-import { claudeConfigDir, transcriptPath } from '../views/sessionOutput';
+import { claudeConfigDir, transcriptPath } from './sessionTranscript';
 
 export interface SessionEndChainDeps {
   /** Resolved per call (the workspace folder can change after activation). Undefined: no folder is open. */

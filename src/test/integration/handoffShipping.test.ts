@@ -6,7 +6,7 @@ import { spawnSync } from 'child_process';
 import { Issue } from '../../backend/types';
 import { dispatchPermissionFlags } from '../../dispatch/permissions';
 import { Launcher, LauncherBackend, SessionTerminals } from '../../dispatch/launcher';
-import { dispatchCommandName } from '../../backend/stealth';
+import { dispatchCommandName } from '../../dispatch/stealthCommands';
 import { findPluginCommandProblems, nodeCommandFs } from '../../dispatch/commandShadow';
 
 // bw-rdcs.16: a dispatched session in a repo that is not Beadweaver has no scripts/dispatch/handoff.js in its

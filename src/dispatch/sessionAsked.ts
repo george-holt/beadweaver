@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import { ClaudeSession } from './claudeSessions';
 import { claudeConfigDir } from './claudeConfigDir';
-import { endsOnAssistantTurn, transcriptPath } from '../views/sessionOutput';
+import { endsOnAssistantTurn, transcriptPath } from './sessionTranscript';
 
 /**
  * `attributeSessions`'s `asked` reader (bw-tagp): whether the session's transcript ends on an assistant turn, so a

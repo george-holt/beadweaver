@@ -10,6 +10,7 @@
 
 import { BackendError, CreateIssueInput, Interaction, InteractionResponse, Issue, IssueBackend } from '../backend/types';
 import { CityConfig } from '../backend/cityStore';
+import type { CityWriter, SessionController } from '../backend/cityWriterTypes';
 import { GasCityFetch } from '../backend/gasCityClient';
 import { fetchPending, respond as respondToInteraction } from '../backend/gasCityInteraction';
 import { HANDOFF_KEYS, LABEL_QUEUED, META_HANDOFF_AT } from './conventions';
@@ -41,25 +42,11 @@ export function citySnapshotOf(u: Pick<Issue, 'title' | 'description' | 'accepta
   return { title: u.title, description: u.description, acceptanceCriteria: u.acceptanceCriteria };
 }
 
-/** The city-store write surface the bridge needs; a later bead wires this to `CityStore`'s `wsl.exe gc bd`/supervisor calls. */
-export type CityWriter = Pick<IssueBackend, 'show' | 'setMetadata' | 'close'> & {
-  create(input: CreateIssueInput): Promise<Issue>;
-  /** `gc sling <agent> <id>` (§2's table). */
-  sling(id: string, agent: string): Promise<void>;
-};
+export type { CityWriter, SessionController };
 
 /** The user-store write surface the bridge needs. */
 export type BridgeUserBackend = Pick<IssueBackend, 'show' | 'setMetadata'>;
 
-/** Drives a city session directly from Windows (bw-rgyq): soft cancel is `stop`; abandon closes the session outright. */
-export interface SessionController {
-  /** `POST .../session/{id}/stop` -- the only soft cancel the cockpit offers (§2). */
-  stop(sessionId: string): Promise<void>;
-  /** Closes the session outright, the first step of the abandon sequence (§2, §4). */
-  close(sessionId: string): Promise<void>;
-  /** `POST .../session/{id}/messages` (bw-hs8.15, §2's "answer / nudge" row): types `text` into the session, the same call for both a mid-session nudge and resuming a needs-input bead with an answer. */
-  message(sessionId: string, text: string): Promise<void>;
-}
 
 export interface BridgeDeps {
   city: CityWriter;

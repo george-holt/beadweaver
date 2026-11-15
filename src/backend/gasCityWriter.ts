@@ -25,7 +25,7 @@
 import { BackendError, CreateIssueInput, Issue, estimateOf } from './types';
 import { CityConfig, wslArgs } from './cityStore';
 import { assertOk, gcFetch, GasCityFetch, sessionUrl } from './gasCityClient';
-import { CityWriter, SessionController } from '../dispatch/cityBridge';
+import { CityWriter, SessionController } from './cityWriterTypes';
 import { extractJson } from './cityJson';
 
 /** Mirrors `WslRunner` (cityStore.ts): kept separate so this file never has to import a concrete runner. */

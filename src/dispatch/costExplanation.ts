@@ -9,7 +9,7 @@
 
 import * as path from 'path';
 import { Issue } from '../backend/types';
-import { transcriptPath } from '../views/sessionOutput';
+import { transcriptPath } from './sessionTranscript';
 import { META_FIRST_COMMIT_AT } from './conventions';
 import { CostTimelineResult } from './costTimeline';
 

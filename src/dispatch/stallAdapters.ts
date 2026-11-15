@@ -5,7 +5,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { promisify } from 'util';
 import { Issue, IssueBackend } from '../backend/types';
-import { claudeConfigDir, transcriptPath } from '../views/sessionOutput';
+import { claudeConfigDir, transcriptPath } from './sessionTranscript';
 import { LABEL_RUNNING, META_DISPATCH_SESSION } from './conventions';
 import { TranscriptStat } from './stall';
 

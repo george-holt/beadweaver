@@ -54,6 +54,10 @@ for lite dispatch also live in this repo
 
 - **Views never call `bd` directly.** They go through the backend interface,
   so another work-tracking backend can be added without reworking them.
+- **A lower layer never imports a higher one: `backend` ← `dispatch` ← `views`**, with no
+  exceptions. Shared pieces live in the lower layer and the higher one re-exports them
+  (`views/sessionOutput.ts`, `views/planningModel.ts`, `dispatch/mainBranch.ts`). The layering test
+  (`src/test/suite/layering.test.ts`) walks the import graph of non-test `src` files and fails on any edge that points up.
 - **The `bd` adapter drives the CLI with JSON output** (`bd ... --json`)
   rather than reading Beads' Dolt storage directly, so Beadweaver doesn't
   depend on storage internals.

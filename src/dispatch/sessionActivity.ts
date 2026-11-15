@@ -7,7 +7,7 @@
  */
 
 import { Issue } from '../backend/types';
-import { describe, transcriptPath } from '../views/sessionOutput';
+import { describe, transcriptPath } from './sessionTranscript';
 import type { ClaudeSession } from './claudeSessions';
 import { LABEL_RETRYING, LABEL_RUNNING, META_DISPATCH_SESSION, META_SESSION_ID } from './conventions';
 
