@@ -129,6 +129,23 @@ suite('gates: html', () => {
     assert.ok(!/contenteditable|onclick/i.test(html));
   });
 
+  test('every region has a unique accessible name that includes its stage label (bw-cjst)', () => {
+    const defaults = renderGatesPage(buildLifecycle());
+    const l = buildLifecycle();
+    const names: string[] = [];
+    for (const s of l.stages) {
+      const from = defaults.indexOf(`data-stage="${s.id}"`);
+      const next = defaults.indexOf('<li class="stage"', from);
+      const chunk = defaults.slice(from, next === -1 ? undefined : next);
+      for (const m of chunk.matchAll(/<section class="gate"[^>]*aria-label="([^"]*)"/g)) {
+        assert.ok(m[1].includes(s.label), `"${m[1]}" includes its stage label "${s.label}"`);
+        names.push(m[1]);
+      }
+    }
+    assert.ok(names.length > l.stages.length, 'regions were found');
+    assert.deepStrictEqual(names.filter((n, i) => names.indexOf(n) !== i), [], 'no two regions share a name');
+  });
+
   test('draws every stage in order with its checkpoints, and the validation names, escaped', () => {
     const l = buildLifecycle();
     assert.deepStrictEqual([...html.matchAll(/data-stage="([^"]+)"/g)].map((m) => m[1]), l.stages.map((s) => s.id));

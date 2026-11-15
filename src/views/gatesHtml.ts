@@ -160,14 +160,15 @@ function policyBlock(p: ResolvedGate, editable: boolean): string {
   return `<div class="policy" data-policy="${esc(p.gate)}"><h4>Effective policy</h4>${lock}<ul class="entries">${p.entries.map(policyRow).join('')}</ul>${ignored}${edit}</div>`;
 }
 
-function gateCard(g: GateView, stage: string, editable: boolean): string {
+function gateCard(g: GateView, s: LifecycleStage, editable: boolean): string {
+  const stage = s.id;
   const entries = g.entries.filter((e) => e.stage === stage);
   const policy = g.policy && g.stage === stage ? policyBlock(g.policy, editable) : '';
   const note = !entries.some((e) => e.validation) ? EMPTY_NOTES[`${g.id}:${stage}`] : undefined;
   if (entries.length === 0 && !note && !policy) {
     return '';
   }
-  return `<section class="gate" data-gate="${esc(g.id)}" aria-label="${esc(g.label)} gate">
+  return `<section class="gate" data-gate="${esc(g.id)}" aria-label="${esc(s.label)}: ${esc(g.label)} gate">
 <h3>${esc(g.label)} gate</h3>
 ${entries.length > 0 ? `<ul class="entries">${entries.map(entryRow).join('')}</ul>` : ''}${note ? `<p class="gate-note muted">${esc(note)}</p>` : ''}${policy}
 </section>`;
@@ -178,7 +179,7 @@ function builtInCard(s: LifecycleStage): string {
   if (s.builtIn.length === 0) {
     return '';
   }
-  return `<section class="gate" data-gate="built-in" aria-label="Built-in checks">
+  return `<section class="gate" data-gate="built-in" aria-label="${esc(s.label)}: Built-in checks">
 <h3>Built-in checks</h3>
 <ul class="entries">${s.builtIn.map(entryRow).join('')}</ul>
 <p class="gate-note muted">Fixed: you can't configure these yet.</p>
@@ -186,7 +187,7 @@ function builtInCard(s: LifecycleStage): string {
 }
 
 function stageSection(s: LifecycleStage, lifecycle: Lifecycle, editable: boolean): string {
-  const cards = [...lifecycle.gates.map((g) => gateCard(g, s.id, editable)), builtInCard(s)].filter((c) => c !== '');
+  const cards = [...lifecycle.gates.map((g) => gateCard(g, s, editable)), builtInCard(s)].filter((c) => c !== '');
   return `<li class="stage" data-stage="${esc(s.id)}" data-checkpoints="${esc(s.checkpoints.join(' '))}">
 <h2>${esc(s.label)}</h2>
 <p class="stage-summary muted">${esc(s.summary)}</p>
