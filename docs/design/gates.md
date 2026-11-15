@@ -170,9 +170,13 @@ other if the built-in check counts differ from the table's numbered items.
   the wrong shape) and each gate's `ignored[]` value with its layer, gate and reason (a lock broken, a missing human
   record, an unknown mode). With every layer usable the block is absent. `Lifecycle.notices` carries them
   (`buildLifecycle`); `noticesBlock` in `src/views/gatesHtml.ts` draws them.
-- **Scope picker.** A select at the top chooses what the policy is for: *the whole project* (no bead facts), one *area*
+- **Scope picker.** A select at the top chooses what the policy is for: *the whole project*, one *area*
   (that area alone, so its `when.areas` rules apply) or one *bead* (its type, labels, `[review]` criteria,
-  `gate_override`, and the areas its footprint falls in). `src/gates/scope.ts` (`scopeChoices`, `effectiveForScope`) is
+  `gate_override`, and the areas its footprint falls in). The whole-project view shows each gate's effective policy
+  for a bead with no facts (so no area rule applies to it) and, beneath it, *Rules for particular areas*: every
+  well-formed entry any settings layer limits with `when.areas`, as written and not resolved, each with an "in area X"
+  chip and its layer chip (bw-yswa). It is a list of what is configured, not of what wins, so two layers' rules for
+  one area both appear, and the area and bead views do not repeat it (their rules already apply). `src/gates/scope.ts` (`scopeChoices`, `effectiveForScope`) is
   the pure part; an unknown area or bead falls back to the whole project. The page is still read-only: its only
   script posts the chosen scope back to the extension, which draws the page again (nonce-only `script-src`). The page
   has a script only when the picker is drawn (`renderGatesPage` with `scopes`).

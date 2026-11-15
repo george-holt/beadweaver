@@ -127,8 +127,10 @@ suite('gates: effective', () => {
     assert.ok(!policyOf(page(), 'launch').includes('Loosened'));
   });
 
-  test('choosing area kit-hooks shows that area\'s rules, and the project view does not', () => {
-    assert.ok(!policyOf(page('project'), 'merge').includes('AI review'));
+  test('choosing area kit-hooks shows that area\'s rule applying; the project view lists it only under "Rules for particular areas" (bw-yswa)', () => {
+    const project = policyOf(page('project'), 'merge');
+    assert.ok(!project.slice(0, project.indexOf('Rules for particular areas')).includes('AI review'), 'not among the entries that apply');
+    assert.ok(project.includes('Rules for particular areas') && project.includes('AI review'));
     const merge = policyOf(page('area:kit-hooks'), 'merge');
     assert.ok(merge.includes('AI review'), merge);
   });
@@ -152,6 +154,55 @@ suite('gates: effective', () => {
     assert.ok(/<select id="scope">/.test(html) && /<option value="area:kit-hooks" selected>/.test(html));
     assert.ok(html.includes("script-src 'nonce-n0nce'") && html.includes('<script nonce="n0nce">'));
     assert.deepStrictEqual(effectiveForScope(source(), 'area:nope', []).policy.merge.entries.map((e) => e.type), ['human']);
+  });
+
+  /** bw-yswa: the whole-project view lists each configured area-scoped entry with its area and layer, using the UI-review fixtures' own data. */
+  suite('project view lists area-scoped rules (bw-yswa)', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { FIXTURES } = require(path.resolve(__dirname, '../../../scripts/ui-review/fixtures/gates.js')) as { FIXTURES: Record<string, { globalSettings?: unknown; projectSettings?: unknown; teamSettings?: unknown }> };
+    const load = (name: string): void => {
+      fs.rmSync(path.join(home, 'settings.json'), { force: true });
+      fs.rmSync(projectSettingsPath(home, 'proj'), { force: true });
+      const f = FIXTURES[name];
+      if (f.globalSettings !== undefined) { write(path.join(home, 'settings.json'), f.globalSettings); }
+      if (f.projectSettings !== undefined) { write(projectSettingsPath(home, 'proj'), f.projectSettings); }
+      landed = f.teamSettings === undefined ? undefined : JSON.stringify(f.teamSettings);
+    };
+    const rules = (html: string, gate: string): string => {
+      const from = html.indexOf(`data-area-rules="${gate}"`);
+      assert.ok(from >= 0, `${gate} lists its area rules`);
+      return html.slice(from, html.indexOf('</ul>', from));
+    };
+
+    test('area-rule: the kit-hooks ai-review rule is listed with its area and the team chip', () => {
+      load('area-rule');
+      const merge = rules(page(), 'merge');
+      assert.ok(merge.includes('AI review') && merge.includes('data-area="kit-hooks"') && merge.includes('in area kit-hooks'), merge);
+      assert.ok(merge.includes('data-layer="repo"') && merge.includes('from team'), merge);
+      assert.ok(policyOf(page(), 'merge').includes('Person'), 'the unconditioned entry stays in the effective policy');
+    });
+
+    test('three-layers: the team kit-hooks rule is listed', () => {
+      load('three-layers');
+      const merge = rules(page(), 'merge');
+      assert.ok(merge.includes('AI review') && merge.includes('in area kit-hooks') && merge.includes('from team'), merge);
+      assert.ok(!page().includes('data-area-rules="plan"'), 'a gate with no area rule lists none');
+    });
+
+    test('long-names: all 8 area-scoped entries are listed, one per area', () => {
+      load('long-names');
+      const merge = rules(page(), 'merge');
+      const areas = Object.keys((JSON.parse(landed!) as { areas: Record<string, unknown> }).areas);
+      assert.strictEqual(areas.length, 8);
+      for (const a of areas) { assert.ok(merge.includes(`data-area="${a}"`) && merge.includes(`in area ${a}`), `lists ${a}`); }
+      assert.strictEqual((merge.match(/class="entry policy-entry area-rule"/g) ?? []).length, 8);
+      assert.strictEqual((merge.match(/from team/g) ?? []).length, 8);
+    });
+
+    test('an area view and a bead view do not repeat the list (their rules already apply)', () => {
+      load('area-rule');
+      assert.ok(!page('area:kit-hooks').includes('data-area-rules'));
+    });
   });
 
   test('values are escaped and the page has no edit control besides the picker', () => {

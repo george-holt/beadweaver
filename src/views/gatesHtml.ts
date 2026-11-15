@@ -1,5 +1,6 @@
 import { MIN_JUDGMENTS, type GateEntryView, type GateView, type JudgmentHistory, type LayerNotice, type Lifecycle, type LifecycleStage } from '../gates/lifecycleModel';
 import { MODE_WORDS, type GateMode, type GateSource, type ResolvedEntry, type ResolvedGate, type ValidationType } from '../gates/policy';
+import type { AreaRule } from '../gates/readPolicy';
 import type { ScopeChoice } from '../gates/scope';
 import { esc, TOKEN_STYLE } from './html';
 
@@ -166,11 +167,23 @@ function policyRow(e: ResolvedEntry): string {
   return `<li class="entry policy-entry">${entryBadgeHtml(e.type, e.mode)}<span class="step">${name}</span><span class="what muted">${esc(modePhrase(e.mode, e.sample))} ${chips.join(' ')}</span></li>`;
 }
 
+/** One configured entry limited to areas: who checks and how, the areas it is for and the layer that wrote it. */
+function areaRuleRow(r: AreaRule): string {
+  const e = r.entry;
+  const name = e.check ? `<code>${esc(e.check)}</code>` : esc(TYPE_NAMES[e.type]);
+  const areas = r.areas.map((a) => `<span class="chip area" data-area="${esc(a)}">in area ${esc(a)}</span>`).join(' ');
+  const layer = `<span class="chip layer" data-layer="${esc(r.layer)}">from ${esc(layerLabel(r.layer))}</span>`;
+  return `<li class="entry policy-entry area-rule">${entryBadgeHtml(e.type, e.mode)}<span class="step">${name}</span><span class="what muted">${esc(modePhrase(e.mode, e.sample))} ${areas} ${layer}</span></li>`;
+}
+
 /** The effective policy of one gate for the chosen scope: each entry with where it came from, and any lock or ignored layer. */
-function policyBlock(p: ResolvedGate, editable: boolean): string {
+function policyBlock(p: ResolvedGate, editable: boolean, areaRules: readonly AreaRule[] = []): string {
+  const rules = areaRules.length > 0
+    ? `<h4>Rules for particular areas</h4><p class="muted">Each applies only to a bead in the area it names; choose the area, or a bead in it, to see it take effect.</p><ul class="entries" data-area-rules="${esc(p.gate)}">${areaRules.map(areaRuleRow).join('')}</ul>`
+    : '';
   const lock = p.lock ? `<p class="gate-note lock-note"><span class="icon" aria-hidden="true">${svg(LOCK)}</span><span class="word">Locked</span> by the team: no layer can go below ${esc(modePhrase(p.lock))}.</p>` : '';
   const edit = editable ? `<p><button type="button" class="btn-secondary" data-edit-gate="${esc(p.gate)}">Edit this gate…</button></p>` : '';
-  return `<div class="policy" data-policy="${esc(p.gate)}"><h4>Effective policy</h4>${lock}<ul class="entries">${p.entries.map(policyRow).join('')}</ul>${edit}</div>`;
+  return `<div class="policy" data-policy="${esc(p.gate)}"><h4>Effective policy</h4>${lock}<ul class="entries">${p.entries.map(policyRow).join('')}</ul>${rules}${edit}</div>`;
 }
 
 /** Every layer that could not be read or was ignored, in one place near the top (bw-qzkv); empty when there is none. */
@@ -188,7 +201,7 @@ function noticesBlock(notices: readonly LayerNotice[]): string {
 function gateCard(g: GateView, s: LifecycleStage, editable: boolean): string {
   const stage = s.id;
   const entries = g.entries.filter((e) => e.stage === stage);
-  const policy = g.policy && g.stage === stage ? policyBlock(g.policy, editable) : '';
+  const policy = g.policy && g.stage === stage ? policyBlock(g.policy, editable, g.areaRules) : '';
   const note = entries.some((e) => e.validation) ? undefined : settingsChecksNote(g.policy && g.stage === stage ? g.policy : undefined) ?? EMPTY_NOTES[`${g.id}:${stage}`];
   if (entries.length === 0 && !note && !policy) {
     return '';

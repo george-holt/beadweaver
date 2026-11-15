@@ -12,11 +12,25 @@
 
 import type { Issue } from '../backend/types';
 import { readRawLayers, type Layer, type ReadSettingsInput } from '../settings/settingsLayers';
-import { GATE_NAMES, resolveGatePolicy, type BeadFacts, type GateLayers, type GateSettings, type ResolvedGatePolicy } from './policy';
+import { entryProblem, GATE_NAMES, modeProblem, resolveGatePolicy, type BeadFacts, type GateEntry, type GateLayers, type GateName, type GateSettings, type ResolvedGatePolicy } from './policy';
+
+/** One configured entry limited to some areas (`when.areas`), with the layer that wrote it (bw-yswa). */
+export interface AreaRule {
+  entry: GateEntry;
+  layer: Exclude<Layer, 'default'>;
+  areas: string[];
+}
 
 /** The resolved policy plus what the readers noticed on the way. */
 export interface EffectiveGates {
   policy: ResolvedGatePolicy;
+  /**
+   * Every well-formed area-scoped entry each gate's layers configure, in layer order (global, repo, local) then written
+   * order, unresolved: the whole-project view lists these because `policy` holds only what applies with no bead facts.
+   */
+  areaRules?: Record<GateName, AreaRule[]>;
+  /** The whole-project scope (no bead, no area): the page then lists `areaRules` beneath each gate's effective policy. */
+  wholeProject?: boolean;
   /** Each configured area with the layer that defined it. */
   areas: Record<string, { paths: string[]; layer: Exclude<Layer, 'default'> }>;
   /** The areas this bead is in (from `files`). */
@@ -111,7 +125,25 @@ export function effectiveGates(source: ReadSettingsInput, bead?: Issue, files: r
     ...(bead ? { type: bead.issueType, labels: bead.labels ?? [], hasReview: hasReviewCriteria(bead) } : {}),
     areas: beadAreas,
   };
-  return { policy: resolveGatePolicy(layers, facts), areas, beadAreas, warnings };
+  return { policy: resolveGatePolicy(layers, facts), areaRules: areaRulesOf(layers), areas, beadAreas, warnings };
+}
+
+/** The area-scoped entries of each gate across the three settings layers (a malformed entry is the resolver's to report, not listed here). */
+function areaRulesOf(layers: GateLayers): Record<GateName, AreaRule[]> {
+  const out = {} as Record<GateName, AreaRule[]>;
+  for (const gate of GATE_NAMES) {
+    out[gate] = [];
+    for (const layer of ['global', 'repo', 'local'] as const) {
+      const entries = layers[layer]?.[gate]?.entries;
+      if (!Array.isArray(entries)) { continue; }
+      for (const raw of entries as unknown[]) {
+        if (entryProblem(raw) !== undefined || modeProblem(gate, (raw as GateEntry).mode) !== undefined) { continue; }
+        const areas = (raw as GateEntry).when?.areas;
+        if (Array.isArray(areas) && areas.length > 0) { out[gate].push({ entry: raw as GateEntry, layer, areas: areas.filter((a) => typeof a === 'string') }); }
+      }
+    }
+  }
+  return out;
 }
 
 /** `bw settings show`'s gates and areas: one line per gate entry and per area, each with the layer it came from. */

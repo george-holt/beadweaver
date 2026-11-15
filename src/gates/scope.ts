@@ -41,5 +41,5 @@ export function effectiveForScope(source: ReadSettingsInput, scope: string, bead
     const bead = beads.find((b) => b.id === scope.slice('bead:'.length));
     if (bead) { return effectiveGates(source, bead, footprintOf(bead)); }
   }
-  return effectiveGates(source);
+  return { ...effectiveGates(source), wholeProject: true };
 }

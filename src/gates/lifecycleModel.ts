@@ -12,7 +12,7 @@
 import { EVENT_MERGED, EVENT_MERGE_GATE, type Validation } from '../dispatch/validations';
 import type { MergePath, PostMergeFailure } from '../settings/projectSettings';
 import type { GateMode, GateName, GateSource, ResolvedGate, ValidationType } from './policy';
-import type { EffectiveGates } from './readPolicy';
+import type { AreaRule, EffectiveGates } from './readPolicy';
 
 /** The slice of the project's settings the page draws from. */
 export interface LifecycleSettings {
@@ -135,6 +135,8 @@ export interface GateView {
   entries: GateEntryView[];
   /** The effective policy for the chosen scope (bw-uvke.5): each entry with its layer, lock and loosened state. Absent for `close`, which has no policy. */
   policy?: ResolvedGate;
+  /** The whole-project view only (bw-yswa): every configured area-scoped entry, which `policy` leaves out because no bead is in an area. */
+  areaRules?: AreaRule[];
 }
 
 /** A fixed check from gates.md "Today" that no setting changes: drawn on its stage, not part of a configurable gate. */
@@ -290,7 +292,7 @@ export function buildLifecycle(settings: LifecycleSettings = DEFAULT_LIFECYCLE_S
   ];
 
   const checkpoints = CHECKPOINTS.map((c) => ({ ...c }));
-  const withPolicy = effective ? gates.map((g) => (g.id in effective.policy ? { ...g, policy: effective.policy[g.id as GateName] } : g)) : gates;
+  const withPolicy = effective ? gates.map((g) => (g.id in effective.policy ? { ...g, policy: effective.policy[g.id as GateName], ...(effective.wholeProject ? { areaRules: effective.areaRules?.[g.id as GateName] ?? [] } : {}) } : g)) : gates;
   return {
     notices: layerNotices(effective, withPolicy),
     stages: STAGES.map((s) => {
