@@ -43,6 +43,26 @@ test('theme names map to the default VS Code themes', () => {
   assert.deepStrictEqual(THEMES, { dark: 'Default Dark Modern', light: 'Default Light Modern', hc: 'Default High Contrast' });
 });
 
+test('keyEvents maps a key name to trusted CDP key events (bw-nuym AC2)', () => {
+  const { keyEvents } = require('./window.js');
+  const tab = keyEvents('Tab');
+  assert.deepStrictEqual(tab.map((e) => e.type), ['rawKeyDown', 'keyUp']);
+  assert.strictEqual(tab[0].key, 'Tab');
+  assert.strictEqual(tab[0].windowsVirtualKeyCode, 9);
+  assert.strictEqual(keyEvents('ArrowDown')[0].windowsVirtualKeyCode, 40);
+  assert.strictEqual(keyEvents('ArrowDown')[0].code, 'ArrowDown');
+  const enter = keyEvents('Enter');
+  assert.deepStrictEqual(enter.map((e) => e.type), ['keyDown', 'keyUp']);
+  assert.strictEqual(enter[0].text, '\r');
+  const shiftTab = keyEvents('Shift+Tab');
+  assert.strictEqual(shiftTab[0].modifiers, 8);
+  assert.strictEqual(shiftTab[0].key, 'Tab');
+  const a = keyEvents('a');
+  assert.deepStrictEqual(a.map((e) => e.type), ['keyDown', 'keyUp']);
+  assert.strictEqual(a[0].text, 'a');
+  assert.throws(() => keyEvents('Hyperspace'), /unknown key "Hyperspace".*Tab/);
+});
+
 test('renderAx marks the node whose accessibility properties say focused', () => {
   const prop = (v) => [{ name: 'focused', value: { type: 'booleanOrUndefined', value: v } }];
   const nodes = [

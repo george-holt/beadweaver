@@ -46,7 +46,7 @@ reload hangs every later call (bw-bskj).
 |---|---|
 | `list_screens`, `list_fixtures` | the registry below, and each fixture's story (what the reviewer should see and why); no window needed |
 | `show(screen, fixture, theme)` | applies the fixture, sets the theme (`dark`, `light`, `hc`), opens the screen; returns the screen as an image (cropped, 2x), a smaller image of the whole window, the text snapshot (a `# focus` line naming the focused element by role and name, the accessibility tree with that node marked `[focused]`, and visible text), the story and the spec page path |
-| `act(action, ...)` | `click`, `hover`, `type`, `key`, `command` or `scroll`; elements by CSS `selector` or visible `text` in the screen's target; returns the new image and snapshot; `command` refuses the window-reload commands (`reloadWindow`, `reloadWindowWithExtensionsDisabled`, `restartExtensionHost`) and says to use `reset`, because a reload restarts the extension host that holds the review pipe and `window.js` does not reconnect (bw-bskj) |
+| `act(action, ...)` | `click`, `hover`, `type`, `select`, `key`, `command` or `scroll`; elements by CSS `selector` or visible `text` in the screen's target; returns the new image and snapshot. `select` needs `text` (the option's visible text) and a `selector` or `target_text` (the drop-down's label); it sets the value and fires `input` and `change`. `key` takes `Tab`, `Shift+Tab`, `ArrowDown`, `Enter`, `Escape`, `Space`, … or one character, and is sent as trusted input; `command` refuses the window-reload commands (`reloadWindow`, `reloadWindowWithExtensionsDisabled`, `restartExtensionHost`) and says to use `reset`, because a reload restarts the extension host that holds the review pipe and `window.js` does not reconnect (bw-bskj) |
 | `full_page: true` (on `show`, `act`, `reset`) | Below the fold (bw-ygby): the plain image is the top of the page only, since a screenshot shows what is painted. `full_page` returns ordered tiles covering the webview's whole scroll height (`scripts/ui-review/tiles.js` plans them; the last is pulled back to end at the bottom), and says the range covered. `act scroll` brings one element to the top instead |
 | `console()` | console messages and errors since the last call |
 | `reset()` | re-applies the current fixture and reopens the screen |
@@ -99,6 +99,11 @@ only what it sets.
 
 - `node --test scripts/ui-review/mcp-server.test.js`: the protocol against a fake window.
 - `node --test scripts/ui-review/install.test.js`: the installer, against a temp `APPDATA`.
+- `node --test scripts/ui-review/window.test.js`: the isolation rules and `keyEvents`, the key-name to
+  CDP-event mapping.
+- `npm run ui-review:act-input-smoke` (bw-nuym): a real window on the `area-rule` fixture, in dark and hc;
+  Tab moves focus, ArrowDown changes the focused scope picker, `select` of `kit-hooks` lists the AI
+  review rule under Merge and `docs` does not.
 - `npm run ui-review:mcp-smoke`: the real server and a real window, driven by a scripted stdio MCP
   client; checks a valid PNG, text naming the gates, and that after stdin closes no VS Code process
   or `<tmp>/bw-demo-*` folder remains.
@@ -117,6 +122,15 @@ the webview had not settled when the cap ran out. `capture` reads the accessibil
 afresh and retries (re-finding the webview) when the frame went away mid-read.
 
 ## Why
+
+- **`key` is CDP input, `select` is a script.** Events a page script makes (`new KeyboardEvent`,
+  `element.click()`) are untrusted: the browser runs no default action for them, so Tab never moved
+  focus and ArrowDown never changed a drop-down (bw-nuym; also why bw-dcpz saw no focus ring). `key`
+  therefore goes through `Input.dispatchKeyEvent` on the webview target after focusing its inner
+  frame. A native `<select>` popup is drawn by the browser and cannot be clicked from a script, so
+  `select` sets the value by the option's visible text and fires the `input` and `change` events the
+  page listens for (`src/views/gatesHtml.ts`), which is what choosing the option fires. `click` is
+  still `element.click()`.
 
 - **Desktop first.** The user already has Claude Desktop open; an MCP server is how it gets
   tools, and its image content blocks put the pixels in front of the model without a file hand-off.

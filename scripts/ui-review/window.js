@@ -60,6 +60,57 @@ function assertIsolated({ workspace, home }, { tmpRoot = os.tmpdir() } = {}) {
   if (!inside(hm, root) || !path.basename(hm).startsWith('bw-')) throw new Error(`refusing BEADWEAVER_HOME ${hm}: not a scratch dir under ${root}`);
 }
 
+// Keys `act` can press. A trusted CDP key event needs the key's `code` and Windows virtual key code for the browser to
+// run its default action (Tab moves focus, ArrowDown changes a select); `text` is set for keys that type a character.
+const KEYS = {
+  Tab: { code: 'Tab', vk: 9 },
+  Enter: { code: 'Enter', vk: 13, text: '\r' },
+  Escape: { code: 'Escape', vk: 27 },
+  ' ': { code: 'Space', vk: 32, text: ' ' },
+  Space: { code: 'Space', vk: 32, text: ' ', key: ' ' },
+  Backspace: { code: 'Backspace', vk: 8 },
+  Delete: { code: 'Delete', vk: 46 },
+  ArrowLeft: { code: 'ArrowLeft', vk: 37 },
+  ArrowUp: { code: 'ArrowUp', vk: 38 },
+  ArrowRight: { code: 'ArrowRight', vk: 39 },
+  ArrowDown: { code: 'ArrowDown', vk: 40 },
+  Home: { code: 'Home', vk: 36 },
+  End: { code: 'End', vk: 35 },
+  PageUp: { code: 'PageUp', vk: 33 },
+  PageDown: { code: 'PageDown', vk: 34 },
+};
+const MODIFIERS = { Alt: 1, Control: 2, Ctrl: 2, Meta: 4, Shift: 8 };
+
+/**
+ * The Input.dispatchKeyEvent params for pressing `name` ("Tab", "ArrowDown", "Shift+Tab", a single character): down then
+ * up. Events from Input.* are trusted, unlike a KeyboardEvent a page script makes, so the browser acts on them.
+ */
+function keyEvents(name) {
+  const full = String(name);
+  const plus = full.endsWith('+'); // "+" and "Shift++" press "+"
+  const parts = (plus ? full.slice(0, -1) : full).split('+');
+  const base = plus ? '+' : parts.pop();
+  const mods = plus ? parts.filter(Boolean) : parts;
+  let modifiers = 0;
+  for (const m of mods) {
+    if (!(m in MODIFIERS)) throw new Error(`unknown modifier "${m}" in key "${name}"; valid modifiers: ${Object.keys(MODIFIERS).join(', ')}`);
+    modifiers |= MODIFIERS[m];
+  }
+  let def = KEYS[base];
+  let key = def?.key ?? base;
+  if (!def && base.length === 1) {
+    const upper = base.toUpperCase();
+    def = { code: /[a-z]/i.test(base) ? `Key${upper}` : /\d/.test(base) ? `Digit${base}` : '', vk: upper.charCodeAt(0), text: base };
+  }
+  if (!def) throw new Error(`unknown key "${name}"; valid keys: ${Object.keys(KEYS).join(', ')}, or one character; Shift+, Alt+, Control+ or Meta+ may precede`);
+  const common = { key, code: def.code, windowsVirtualKeyCode: def.vk, nativeVirtualKeyCode: def.vk, modifiers };
+  // Without `text`, "keyDown" would not run a default action for keys such as Tab; rawKeyDown is the form for those.
+  const down = def.text !== undefined && !(modifiers & ~MODIFIERS.Shift)
+    ? { type: 'keyDown', ...common, text: def.text, unmodifiedText: def.text }
+    : { type: 'rawKeyDown', ...common };
+  return [down, { type: 'keyUp', ...common }];
+}
+
 const pipeName = (runId, platform = process.platform) =>
   platform === 'win32' ? `\\\\.\\pipe\\bw-ui-review-${runId}` : path.join(os.tmpdir(), `bw-ui-review-${runId}.sock`);
 
@@ -317,12 +368,20 @@ async function openWindow({ log = () => {} } = {}) {
         return fn({ workspace: run.demo, home, run });
       },
 
-      /** A step: { command, args } | { click: selector, target? } | { eval: expression, target? } | { wait: ms }. */
+      /** A step: { command, args } | { key: name, target? } (trusted CDP input) | { click: selector, target? } | { eval: expression, target? } | { wait: ms }. */
       async act(step) {
         if (step.command) return send('executeCommand', { command: step.command, args: step.args });
         if (step.wait) return sleep(step.wait);
         const s = step.target === 'workbench' ? await cdp.workbench() : await waitFor(() => webviewHolding(), 'a webview');
         const doc = step.target === 'workbench' ? 'document' : `(document.querySelector('iframe#active-frame')?.contentDocument ?? document)`;
+        if (step.key) {
+          // Focus the frame that holds the page first (the webview's inner iframe, or the workbench window itself),
+          // then send trusted key events to whatever element is focused inside it.
+          await s.evaluate(`(() => { const f = document.querySelector('iframe#active-frame'); if (${JSON.stringify(step.target !== 'workbench')} && f) { f.contentWindow.focus(); } return true; })()`);
+          await s.call('Page.bringToFront').catch(() => undefined);
+          for (const ev of keyEvents(step.key)) await s.call('Input.dispatchKeyEvent', ev);
+          return `pressed ${step.key}`;
+        }
         if (step.click) return s.evaluate(`(() => { const e = ${doc}.querySelector(${JSON.stringify(step.click)}); if (!e) throw new Error('no element ' + ${JSON.stringify(step.click)}); e.click(); return true; })()`);
         if (step.eval) return s.evaluate(`(() => { const document_ = ${doc}; return (${step.eval}); })()`);
         throw new Error(`unknown act step ${JSON.stringify(step)}`);
@@ -458,4 +517,4 @@ async function openWindow({ log = () => {} } = {}) {
   }
 }
 
-module.exports = { openWindow, assertIsolated, pipeName, processesFor, THEMES, renderAx, describeFocus, FOCUS_PROBE };
+module.exports = { openWindow, assertIsolated, keyEvents, pipeName, processesFor, THEMES, renderAx, describeFocus, FOCUS_PROBE };

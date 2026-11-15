@@ -260,9 +260,56 @@ test('act before show says to call show first; a bad action names the valid ones
   assert.match(a.error.message, /show/);
   await rpc('tools/call', { name: 'show', arguments: { screen: 'gates' } });
   const b = await rpc('tools/call', { name: 'act', arguments: { action: 'dance' } });
-  assert.match(b.error.message, /click.*hover.*type.*key.*command.*scroll/);
+  assert.match(b.error.message, /click.*hover.*type.*select.*key.*command.*scroll/);
   const c = await rpc('tools/call', { name: 'act', arguments: { action: 'click' } });
   assert.match(c.error.message, /selector or text/);
+});
+
+test('act select chooses an option by its visible text and fires change (bw-nuym AC1)', async () => {
+  const { rpc, log } = setup();
+  await rpc('tools/call', { name: 'show', arguments: { screen: 'gates' } });
+  const r = await rpc('tools/call', { name: 'act', arguments: { action: 'select', selector: '#scope', text: 'kit-hooks' } });
+  assert.ok(!r.error, JSON.stringify(r.error));
+  const step = log.filter((l) => l[0] === 'act' && !l[1].wait).pop()[1];
+  assert.match(step.eval, /"action":"select"/);
+  assert.match(step.eval, /kit-hooks/);
+  assert.match(step.eval, /'change'/);
+  const bad = await rpc('tools/call', { name: 'act', arguments: { action: 'select', selector: '#scope' } });
+  assert.match(bad.error.message, /select needs/);
+  const bad2 = await rpc('tools/call', { name: 'act', arguments: { action: 'select', text: 'docs' } });
+  assert.match(bad2.error.message, /select needs/);
+});
+
+test('act select, run against a DOM, sets the option and fires change; an unknown option names the choices', () => {
+  const { stepExpression } = require('./mcp-server.js');
+  const events = [];
+  const options = ['The whole project', 'kit-hooks', 'docs'].map((t, i) => ({ text: t, value: `v${i}`, innerText: t }));
+  const select = {
+    tagName: 'SELECT', id: 'scope', options, value: 'v0', selectedIndex: 0, labels: [{ innerText: 'Show the policy for' }],
+    focus() { events.push('focus'); },
+    scrollIntoView() {},
+    dispatchEvent(e) { events.push(`${e.type}:${this.value}`); return true; },
+    getClientRects: () => [1],
+    getAttribute: () => null,
+  };
+  Object.defineProperty(select, 'selectedIndex', { get() { return options.findIndex((o) => o.value === this.value); }, set(i) { this.value = options[i].value; } });
+  const d = { querySelector: (s) => (s === '#scope' ? select : null), querySelectorAll: () => [select], defaultView: {} };
+  const run = (step) => new Function('document_', 'MouseEvent', 'KeyboardEvent', 'Event', `return ${stepExpression(step)}`)(d, class { constructor(t) { this.type = t; } }, class {}, class { constructor(t) { this.type = t; } });
+  assert.match(run({ action: 'select', selector: '#scope', text: 'docs' }), /selected docs/);
+  assert.strictEqual(select.value, 'v2');
+  assert.ok(events.includes('change:v2'), events.join());
+  assert.ok(events.includes('input:v2'), events.join());
+  assert.throws(() => run({ action: 'select', selector: '#scope', text: 'nope' }), /no option "nope".*The whole project.*kit-hooks.*docs/);
+});
+
+test('act key is a trusted-input step for the window, not a page script (bw-nuym AC2)', async () => {
+  const { rpc, log } = setup();
+  await rpc('tools/call', { name: 'show', arguments: { screen: 'gates' } });
+  await rpc('tools/call', { name: 'act', arguments: { action: 'key', key: 'ArrowDown' } });
+  const step = log.filter((l) => l[0] === 'act' && !l[1].wait).pop()[1];
+  assert.deepStrictEqual(step, { key: 'ArrowDown', target: 'webview' });
+  const bad = await rpc('tools/call', { name: 'act', arguments: { action: 'key' } });
+  assert.match(bad.error.message, /key needs/);
 });
 
 test('console returns what arrived since the last call', async () => {

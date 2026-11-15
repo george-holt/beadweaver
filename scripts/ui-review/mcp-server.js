@@ -20,7 +20,7 @@ const { assertBuilt, describeCheckout, buildStamp, describeBuild, staleBuildWarn
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const THEME_NAMES = ['dark', 'light', 'hc'];
-const ACTIONS = ['click', 'hover', 'type', 'key', 'command', 'scroll'];
+const ACTIONS = ['click', 'hover', 'type', 'select', 'key', 'command', 'scroll'];
 // Commands that restart the extension host. The review pipe's server lives in that host and window.js never
 // reconnects (bw-bskj), so these would hang every later call until the server restarts. Lower case.
 const RELOAD_COMMANDS = [
@@ -90,7 +90,8 @@ const TOOLS = [
   {
     name: 'act',
     description:
-      'Do one thing on the shown screen, then return the new image and snapshot. action: click, hover, type (needs text of what to type and a selector or visible text of the field), key (needs key, e.g. "Enter"; goes to the focused element) or command (a VS Code command id, optional args). ' +
+      'Do one thing on the shown screen, then return the new image and snapshot. action: click, hover, type (needs text of what to type and a selector or target_text of the field), select (needs text, the visible text of the option, and a selector or target_text of the drop-down; sets it and fires change, as choosing it would), ' +
+      'key (needs key, e.g. "Tab", "Shift+Tab", "ArrowDown", "Enter"; a trusted key press sent to the focused element, so Tab moves focus and ArrowDown changes a focused drop-down) or command (a VS Code command id, optional args). ' +
       'Find the element by a CSS selector or by its visible text, inside the screen\'s target. Call show first. ' +
       'Check the state after the step as carefully as the first image: hover, focus, open pickers and changed text are part of the review. ' +
       'scroll (needs a selector or text) scrolls that element to the top of the page and returns the image after it. ' +
@@ -101,9 +102,9 @@ const TOOLS = [
         full_page: FULL_PAGE_PROP,
         action: { type: 'string', enum: ACTIONS },
         selector: { type: 'string', description: 'CSS selector of the element.' },
-        text: { type: 'string', description: 'Visible text of the element (click, hover), or for type the text to type.' },
-        target_text: { type: 'string', description: 'For type: visible text of the field when no selector is given (a label or placeholder).' },
-        key: { type: 'string', description: 'For key: a KeyboardEvent key, e.g. Enter, Escape, ArrowDown.' },
+        text: { type: 'string', description: 'Visible text of the element (click, hover), the text to type (type), or the visible text of the option to choose (select).' },
+        target_text: { type: 'string', description: 'For type and select: visible text of the field when no selector is given (a label, placeholder or aria-label).' },
+        key: { type: 'string', description: 'For key: a key name, e.g. Tab, Shift+Tab, Enter, Escape, ArrowDown, Space, or one character.' },
         command: { type: 'string', description: 'For command: a VS Code command id.' },
         args: { type: 'array', description: 'For command: its arguments.' },
       },
@@ -177,10 +178,25 @@ function stepExpression(step) {
       } else { d.execCommand('insertText', false, s.text); }
       return 'typed into ' + e.tagName.toLowerCase();
     }
-    if (s.action === 'key') {
-      const e = d.activeElement || d.body;
-      ['keydown', 'keypress', 'keyup'].forEach((t) => e.dispatchEvent(new KeyboardEvent(t, { key: s.key, bubbles: true, cancelable: true })));
-      return 'pressed ' + s.key;
+    if (s.action === 'select') {
+      // A drop-down is chosen by the option's visible text. Setting the value and firing input and change is what the
+      // page listens for; the native popup cannot be driven from a script, and does not need to be.
+      const labelled = (e) => [...(e.labels || [])].map((l) => l.innerText).concat(e.getAttribute('aria-label') || '', e.id || '', e.name || '').join(' ').toLowerCase();
+      const e = s.selector ? d.querySelector(s.selector) : [...d.querySelectorAll('select')].filter(visible).find((x) => labelled(x).includes(s.targetText.trim().toLowerCase()));
+      if (!e) throw new Error('no drop-down for ' + (s.selector ? 'selector ' + s.selector : 'text "' + s.targetText + '"'));
+      if (e.tagName.toLowerCase() !== 'select') throw new Error('not a drop-down: ' + e.tagName.toLowerCase());
+      const opts = [...e.options];
+      const want = s.text.trim().toLowerCase();
+      const label = (o) => (o.text || o.innerText || '').trim();
+      const exact = opts.filter((o) => label(o).toLowerCase() === want);
+      const some = opts.filter((o) => label(o).toLowerCase().includes(want));
+      const hit = exact.length === 1 ? exact[0] : exact.length === 0 && some.length === 1 ? some[0] : null;
+      if (!hit) throw new Error('no option "' + s.text + '" (or it is not unique); the options are: ' + opts.map((o) => '"' + label(o) + '"').join(', '));
+      e.scrollIntoView && e.scrollIntoView({ block: 'center' });
+      e.focus();
+      e.value = hit.value;
+      fire(e, 'input', Event); fire(e, 'change', Event);
+      return 'selected ' + label(hit);
     }
     throw new Error('unknown action ' + s.action);
   })()`;
@@ -299,6 +315,10 @@ function createServer(deps) {
         step = { command: args.command, args: args.args };
       } else if (args.action === 'key') {
         if (!args.key) throw invalid('key needs a key, e.g. Enter');
+        // Not a page script: the window sends it as trusted CDP input (window.js act, keyEvents).
+        step = { key: args.key, target: screens[state.screen].target };
+      } else if (args.action === 'select') {
+        if (args.text === undefined || !(args.selector || args.target_text)) throw invalid('select needs text (the option) and a selector or target_text (the drop-down)');
         step = { eval: stepExpression(args), target: screens[state.screen].target };
       } else if (args.action === 'type') {
         if (args.text === undefined || !(args.selector || args.target_text)) throw invalid('type needs text and a selector or target_text');
