@@ -9,7 +9,7 @@
  * The file is %APPDATA%\Claude\claude_desktop_config.json (macOS: ~/Library/Application Support/Claude, Linux:
  * ~/.config/Claude). Every other server and key is kept. A timestamped backup is written before any change, the file is
  * read back and checked, and a run that would change nothing writes nothing. Claude Desktop reads the file only at
- * start, so the human restarts it afterwards.
+ * start, so the user restarts it afterwards.
  */
 const fs = require('node:fs');
 const os = require('node:os');

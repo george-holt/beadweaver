@@ -37,7 +37,7 @@ const LONG_AREAS = [
 
 const FIXTURES = {
   defaults: {
-    story: 'No settings anywhere. Every gate shows the built-in default (Plan and Merge: a human checks before; Launch and After merge: automatic), each labelled "built-in default", no Locked chip and no ignored layers.',
+    story: 'No settings anywhere. Every gate shows the built-in default (Plan and Merge: approval before; Launch and After merge: automatic), each labelled "built-in default", no Locked chip and no ignored layers.',
     expect: {
       modes: { plan: 'human-before', launch: 'automatic', merge: 'human-before', afterMerge: 'automatic' },
       lines: ['areas  {}  (default)'],
@@ -45,7 +45,7 @@ const FIXTURES = {
   },
 
   'three-layers': {
-    story: 'The three layers at once (bw-uvke.5). Global sets a Launch check, the local file sets Plan to human-after, and the team sets Plan, locks Merge and adds a kit-hooks rule. The page shows each entry with its own layer chip (global, local, team); Plan reads human-after from local because the team did not lock it, and Merge is Locked.',
+    story: 'The three layers at once (bw-uvke.5). Global sets a Launch check, the local file sets Plan to review after, and the team sets Plan, locks Merge and adds a kit-hooks rule. The page shows each entry with its own layer chip (global, local, team); Plan reads review after from local because the team did not lock it, and Merge is Locked.',
     globalSettings: { gates: { launch: { entries: [{ type: 'check', mode: 'human-before' }] } } },
     projectSettings: { gates: { plan: { entries: [human('human-after')] } } },
     teamSettings: {
@@ -65,7 +65,7 @@ const FIXTURES = {
   },
 
   'merge-locked': {
-    story: 'The team locks Merge at human-before. The global and local files both try to loosen Merge to automatic; the page shows the gate Locked with a padlock, says no layer can go below the floor, and lists both loosening layers as ignored with the reason "it is looser than the team’s lock, which is approval before".',
+    story: 'The team locks Merge at approval before. The global and local files both try to loosen Merge to automatic; the page shows the gate Locked with a padlock, says no layer can go below the floor, and lists both loosening layers as ignored with the reason "it is looser than the team’s lock, which is approval before".',
     globalSettings: { gates: { merge: { entries: [human('automatic')] } } },
     projectSettings: { gates: { merge: { entries: [human('sampled')].map((e) => ({ ...e, sample: 5 })) } } },
     teamSettings: { gates: { merge: { lock: { minimum: 'human-before' }, entries: [human('human-before')] } } },

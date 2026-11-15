@@ -299,6 +299,24 @@ test('the show and act descriptions say how to reach content below the fold', ()
   assert.match(TOOLS.find((t) => t.name === 'act').description, /scroll/);
 });
 
+// The party-name rule (docs/design/conventions.md, bw-bztz): the user, the agent and Beadweaver; never a pronoun, "person" or "human".
+const BANNED_PARTY_WORDS = /\b(I|me|my|we|our|you|your|person|human)\b|\bhuman-(before|after)\b/i;
+
+test('tool descriptions and fixture stories name the parties user, agent and Beadweaver, never I, me, you, your, person or human', () => {
+  const { FIXTURES } = require('./fixtures/gates.js');
+  const texts = [
+    ...TOOLS.map((t) => [`tool ${t.name}`, t.description]),
+    ...Object.entries(FIXTURES).map(([n, f]) => [`fixture ${n} story`, f.story]),
+  ];
+  for (const [what, text] of texts) {
+    assert.doesNotMatch(text, BANNED_PARTY_WORDS, `${what} uses a banned party word`);
+  }
+  const guide = TOOLS.find((t) => t.name === 'list_screens').description;
+  for (const word of ['user', 'agent', 'Beadweaver']) {
+    assert.match(guide, new RegExp(word), `list_screens names ${word}`);
+  }
+});
+
 test('the registry starts with gates only, and themes are dark, light, hc', () => {
   assert.deepStrictEqual(Object.keys(SCREENS), ['gates']);
   assert.strictEqual(SCREENS.gates.command, 'beadweaver.showGates');

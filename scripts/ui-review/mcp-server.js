@@ -48,7 +48,7 @@ const SCREENS = {
 };
 
 const REVIEW_GUIDE =
-  'A good review looks at: the state words match docs/design/conventions.md (a bead is a "bead", never "issue"; the person using Beadweaver is "the user", an AI is "the agent" and the product is "Beadweaver", never "I", "me", "my", "we", "you", "your", "human" or "person", with no exemption for a screen only the user reads); ' +
+  'A good review looks at: the state words match docs/design/conventions.md (a bead is a "bead", never "issue"; whoever uses Beadweaver is "the user", an AI is "the agent" and the product is "Beadweaver"; no screen text uses a pronoun for these parties or a generic noun for them, with no exemption for a screen only the user reads); ' +
   'the page agrees with the screen\'s spec page and the fixture\'s story; text wraps or truncates without horizontal scroll or overlap; ' +
   'contrast and focus are legible in dark, light and hc; nothing is clipped, empty or an error. ' +
   'Judge against the vscode-ux-design guidance (native look, theme tokens, keyboard reachability) and docs/design/conventions.md.';
@@ -73,7 +73,7 @@ const TOOLS = [
     name: 'show',
     description:
       'Put a screen into a fixture state and a theme, and return an image of it (the screen, cropped, at 2x), a smaller image of the whole VS Code window, the text snapshot (accessibility tree and visible text), the fixture\'s story and the screen\'s spec page path. ' +
-      'The first call starts an isolated VS Code (about a minute); later calls reuse it. Nothing touches the human\'s repo, settings or bead store. ' +
+      'The first call starts an isolated VS Code (about a minute); later calls reuse it. Nothing touches the user\'s repo, settings or bead store. ' +
       FOLD_GUIDE +
       REVIEW_GUIDE,
     inputSchema: {
