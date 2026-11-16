@@ -54,7 +54,17 @@ function captureItem(run: () => void): Captured {
 
 let nextCommandId = 0;
 
-function setup() {
+/** An in-memory `vscode.Memento`, so a "reload" is a second registration over the same store. */
+function memento(): vscode.Memento {
+  const m = new Map<string, unknown>();
+  return {
+    keys: () => [...m.keys()],
+    get: <T>(k: string, d?: T) => (m.has(k) ? (m.get(k) as T) : d),
+    update: async (k: string, v: unknown) => void (v === undefined ? m.delete(k) : m.set(k, v)),
+  } as vscode.Memento;
+}
+
+function setup(opts: { state?: vscode.Memento; pick?: string; snoozeHours?: number } = {}) {
   let current: BreachesFile | undefined;
   let now = NOW;
   let ran = 0;
@@ -62,7 +72,10 @@ function setup() {
   let reg!: vscode.Disposable;
   // A unique command id per call: the real extension is activated in this same test host and already owns
   // METRICS_STATUS_COMMAND, so reusing it here would collide with that registration.
-  const commandId = `beadweaver.metrics.run.test.${nextCommandId++}`;
+  const id = nextCommandId++;
+  const commandId = `beadweaver.metrics.run.test.${id}`;
+  const snoozeCommandId = `beadweaver.metrics.snooze.test.${id}`;
+  const offered: string[][] = [];
   const captured = captureItem(() => {
     reg = registerMetricsStatus({
       breaches: () => current,
@@ -71,12 +84,18 @@ function setup() {
       runReport: () => void ran++,
       onDidChange: (cb) => (listeners.push(cb), new vscode.Disposable(() => undefined)),
       commandId,
+      snoozeCommandId,
+      state: opts.state ?? memento(),
+      snoozeHours: () => opts.snoozeHours ?? 24,
+      pickAction: async (labels) => (offered.push([...labels]), opts.pick),
     });
   });
   return {
     item: captured.item,
     visible: captured.visible,
     commandId,
+    snoozeCommandId,
+    offered,
     set: (f: BreachesFile | undefined) => {
       current = f;
       listeners.forEach((l) => l());
@@ -138,8 +157,68 @@ suite('metricsStatus (bw-mqwq)', () => {
     t.dispose();
   });
 
+  test('the click offers Run metrics report and Snooze; Run runs the report (bw-gzbe)', async () => {
+    const t = setup({ pick: 'Run metrics report' });
+    t.set(file([{ metric: 'ai.land_rate', value: 40, threshold: { min: 70 } }]));
+    await vscode.commands.executeCommand(t.commandId);
+    assert.deepStrictEqual(t.offered, [['Run metrics report', 'Snooze metric alerts for 24h']]);
+    assert.strictEqual(t.ranCount(), 1);
+    assert.ok(t.visible());
+    t.dispose();
+  });
+
+  test('dismissing the quick pick does nothing (bw-gzbe)', async () => {
+    const t = setup({ pick: undefined });
+    t.set(file([{ metric: 'ai.land_rate', value: 40, threshold: { min: 70 } }]));
+    await vscode.commands.executeCommand(t.commandId);
+    assert.strictEqual(t.ranCount(), 0);
+    assert.ok(t.visible());
+    t.dispose();
+  });
+
+  test('Snooze hides the item for snoozeHours and it reappears after, breaches unchanged; the palette command snoozes too (bw-gzbe)', async () => {
+    const t = setup({ pick: 'Snooze metric alerts for 2h', snoozeHours: 2 });
+    const f = file([{ metric: 'ai.land_rate', value: 40, threshold: { min: 70 } }]);
+    t.set(f);
+    assert.ok(t.visible());
+    await vscode.commands.executeCommand(t.commandId);
+    assert.strictEqual(t.visible(), false, 'snoozed');
+    assert.strictEqual(t.ranCount(), 0);
+    t.setNow(NOW + 2 * 3600_000 - 1);
+    assert.strictEqual(t.visible(), false, 'still snoozed just before the period ends');
+    t.setNow(NOW + 2 * 3600_000);
+    assert.ok(t.visible(), 'back after the period, with breaches.json unchanged');
+    // The palette command snoozes without the quick pick.
+    await vscode.commands.executeCommand(t.snoozeCommandId);
+    assert.strictEqual(t.visible(), false);
+    t.dispose();
+  });
+
+  test('the snooze survives a reload and never touches breaches.json (bw-gzbe)', async () => {
+    const state = memento();
+    const a = setup({ state, pick: 'Snooze metric alerts for 24h' });
+    a.set(file([{ metric: 'ai.land_rate', value: 40, threshold: { min: 70 } }]));
+    await vscode.commands.executeCommand(a.commandId);
+    a.dispose();
+    const b = setup({ state });
+    b.set(file([{ metric: 'ai.land_rate', value: 40, threshold: { min: 70 } }]));
+    assert.strictEqual(b.visible(), false, 'a new registration over the same state is still snoozed');
+    b.setNow(NOW + 24 * 3600_000);
+    assert.ok(b.visible());
+    b.dispose();
+  });
+
+  test('beadweaver.metrics.snooze and snoozeHours (default 24) are contributed (bw-gzbe)', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../../../../package.json'), 'utf8'));
+    assert.ok(pkg.contributes.commands.some((c: { command: string }) => c.command === 'beadweaver.metrics.snooze'));
+    const conf = [pkg.contributes.configuration].flat();
+    const prop = conf.map((c: { properties: Record<string, { default?: unknown; type?: string }> }) => c.properties['beadweaver.metrics.snoozeHours']).find(Boolean);
+    assert.strictEqual(prop?.type, 'number');
+    assert.strictEqual(prop?.default, 24);
+  });
+
   test('the click runs the report command', async () => {
-    const t = setup();
+    const t = setup({ pick: 'Run metrics report' });
     t.set(file([{ metric: 'ai.land_rate', value: 40, threshold: { min: 70 } }]));
     assert.strictEqual(t.item.command, t.commandId);
     await vscode.commands.executeCommand(t.commandId);

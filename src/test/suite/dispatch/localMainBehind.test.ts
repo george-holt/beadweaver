@@ -120,9 +120,11 @@ suite('main behind: words (bw-mjzh.8)', () => {
   const blocked: LocalMainBehind = { behind: 41, checkout: '/repo', dirtyPaths: ['docs/demos/explainer/script.md'] };
 
   test('text names the count and what blocks Update main', () => {
+    // bw-gzbe: the bar names only the count, exactly; what blocks Update main moved to the tooltip.
     assert.strictEqual(localMainBehindText(undefined), '');
-    assert.match(localMainBehindText(blocked), /main 41 behind what landed/);
-    assert.match(localMainBehindText(blocked), /Update main blocked by 1 changed file/);
+    assert.strictEqual(localMainBehindText(blocked), '$(warning) 41 behind main');
+    assert.strictEqual(localMainBehindText({ behind: 101, dirtyPaths: Array.from({ length: 101 }, (_, i) => `f${i}.ts`) }), '$(warning) 101 behind main');
+    assert.match(localMainBehindTooltip(blocked), /Update main is blocked by 1 changed file/);
   });
 
   test('tooltip names the dirty paths and the two verbs', () => {
@@ -133,7 +135,18 @@ suite('main behind: words (bw-mjzh.8)', () => {
   });
 
   test('behind with a clean tree says only that it is behind', () => {
-    assert.strictEqual(localMainBehindText({ behind: 2, dirtyPaths: [] }), '$(warning) main 2 behind what landed');
+    assert.strictEqual(localMainBehindText({ behind: 2, dirtyPaths: [] }), '$(warning) 2 behind main');
+    assert.match(localMainBehindTooltip(blocked), /41 commits/);
+    assert.doesNotMatch(localMainBehindTooltip({ behind: 2, dirtyPaths: [] }), /blocked/);
+  });
+
+  test('with 101 dirty paths the tooltip lists a few, then "and N more" (bw-gzbe)', () => {
+    const paths = Array.from({ length: 101 }, (_, i) => `f${i}.ts`);
+    const t = localMainBehindTooltip({ behind: 3, dirtyPaths: paths });
+    assert.match(t, /blocked by 101 changed files/);
+    assert.match(t, /f0\.ts/);
+    assert.doesNotMatch(t, /f50\.ts/);
+    assert.match(t, /and 98 more/);
   });
 });
 
@@ -160,14 +173,14 @@ suite('main behind: the status bar indicator (bw-mjzh.8)', () => {
     try {
       await store.refresh();
       assert.ok(captured);
-      assert.match(captured!.text, /main 41 behind what landed/);
+      assert.match(captured!.text, /41 behind main/);
       assert.match(String(captured!.tooltip), /docs\/demos\/explainer\/script\.md/);
       assert.ok(captured!.backgroundColor, 'the warning background shows');
 
       state = undefined;
       listeners.forEach((l) => l());
       await new Promise((r) => setImmediate(r));
-      assert.doesNotMatch(captured!.text, /behind what landed/);
+      assert.doesNotMatch(captured!.text, /behind main/);
       assert.doesNotMatch(String(captured!.tooltip), /Update main/);
     } finally {
       reg.dispose();

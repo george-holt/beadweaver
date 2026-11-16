@@ -2136,6 +2136,8 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         terminal.sendText(metricsReportCommand(root));
       },
       onDidChange: (cb) => source.onDidChange(cb),
+      state: context.globalState,
+      snoozeHours: () => vscode.workspace.getConfiguration('beadweaver').get<number>('metrics.snoozeHours', 24),
     }),
     activeBeadsProvider,
     activeBeadsView,

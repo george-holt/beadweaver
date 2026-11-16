@@ -351,6 +351,13 @@ workspace's repo and runs `npm run metrics -- "<repo>"`, the same command a user
 repo argument is required: bare `npm run metrics` only prints `report.js`'s usage line and exits 2
 (bw-jqem found the click did exactly that).
 
+**Click and snooze (bw-gzbe).** The click now opens a quick pick: *Run metrics report* (what the click
+did before) or *Snooze metric alerts for Nh*. Snooze hides the item for `beadweaver.metrics.snoozeHours`
+(default 24) and the item shows again at the end of that period even when `breaches.json` is unchanged;
+`breaches.json` is never modified. The snooze-until time is kept in the extension's `globalState`, so a
+window reload keeps it. The same action is the palette command *Beadweaver: Snooze metric alerts*
+(`beadweaver.metrics.snooze`).
+
 `extension.ts` polls `readBreaches()` (off `BEADWEAVER_HOME`, same convention as
 `scripts/metrics/alerts.js`) every 5 minutes, the same cadence and pattern the tool-version gap
 uses — this module never schedules its own poll or file watch, so a test drives it by calling its

@@ -2190,6 +2190,14 @@ on 2026-10-30.
 `statusBarState`), both read-only off `model.capacity` (bw-hjrn.1) alone — no dispatcher behaviour changes, no
 new setting.
 
+**Built (bw-gzbe): a quieter dispatch status bar item.** Two settings, both default `true`, hide a segment
+completely: `beadweaver.statusBar.showToolVersion` (the tool-version text, its tooltip line and the guardrail
+warning colour) and `beadweaver.statusBar.showMainBehind` (the local-main-behind text, its tooltip line and its
+warning colour). A change re-renders the item without a reload. The main-behind bar text is always
+`$(warning) N behind main`; the tooltip carries the rest: the commit count, that Update main is blocked and by
+how many changed files, and the first three paths then `and N more`. The click is unchanged. The metrics item's
+snooze is in [delivery-metrics.md](delivery-metrics.md#status-bar-bw-mqwq).
+
 **Built (bw-hjrn.16): the meters moved from the status bar to the sidebar strip.** The status bar's
 `Window n% · Week n%` went unnoticed (user, 2026-10-24), and a sidebar-only user could not see capacity without
 opening the panel — against the two-complete-surfaces rule (bw-eazq). The sidebar strip now shows the panel's

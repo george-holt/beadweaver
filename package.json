@@ -108,6 +108,10 @@
         "title": "Beadweaver: Run Delivery Metrics Report"
       },
       {
+        "command": "beadweaver.metrics.snooze",
+        "title": "Beadweaver: Snooze metric alerts"
+      },
+      {
         "command": "beadweaver.refreshIssues",
         "title": "Beadweaver: Refresh Beads",
         "icon": "$(refresh)"
@@ -698,6 +702,22 @@
           ],
           "default": "panel",
           "description": "Where a dispatched bead's terminal opens."
+        },
+        "beadweaver.statusBar.showToolVersion": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the tool version (and its guardrail warning colour) on the dispatch status bar item."
+        },
+        "beadweaver.statusBar.showMainBehind": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show how far the user's local main is behind what landed (and its warning colour) on the dispatch status bar item."
+        },
+        "beadweaver.metrics.snoozeHours": {
+          "type": "number",
+          "default": 24,
+          "minimum": 0.1,
+          "description": "How many hours Snooze metric alerts hides the metrics status bar item before it shows again."
         },
         "beadweaver.notifications.notifyOn": {
           "type": "array",

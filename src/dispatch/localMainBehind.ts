@@ -164,19 +164,24 @@ export function localMainBehindText(s: LocalMainBehind | undefined): string {
   if (!s) {
     return '';
   }
-  const by = s.dirtyPaths.length > 0 ? `, Update main blocked by ${s.dirtyPaths.length} changed file${s.dirtyPaths.length === 1 ? '' : 's'}` : '';
-  return `$(warning) main ${s.behind} behind what landed${by}`;
+  // Short on purpose (bw-gzbe): what blocks Update main lives in the tooltip.
+  return `$(warning) ${s.behind} behind main`;
 }
 
-/** The tooltip line: the same facts, and the two verbs. */
+/** How many dirty paths the tooltip names before "and N more" (bw-gzbe). */
+const TOOLTIP_PATHS = 3;
+
+/** The tooltip line: the commit count, what blocks Update main and by how many files, and the two verbs. */
 export function localMainBehindTooltip(s: LocalMainBehind | undefined): string {
   if (!s) {
     return '';
   }
   const commits = `${s.behind} commit${s.behind === 1 ? '' : 's'}`;
+  const n = s.dirtyPaths.length;
+  const listed = s.dirtyPaths.slice(0, TOOLTIP_PATHS).join(', ');
   const how =
-    s.dirtyPaths.length > 0
-      ? `Update main will refuse until these are committed or stashed: ${s.dirtyPaths.join(', ')}.`
+    n > 0
+      ? `Update main is blocked by ${n} changed file${n === 1 ? '' : 's'} and will refuse until ${n === 1 ? 'it is' : 'they are'} committed or stashed: ${listed}${n > TOOLTIP_PATHS ? `, and ${n - TOOLTIP_PATHS} more` : ''}.`
       : 'Run Beadweaver: Update main to fast-forward it.';
   return `The user’s main is ${commits} behind what has landed (read from local refs; nothing was fetched). ${how} Beadweaver: Sync with origin catches the landed ref up with origin; git pull works too.`;
 }

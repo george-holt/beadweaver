@@ -55,17 +55,20 @@ export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
     // One count for the bar, the badge and the sidebar group (bw-hfze.3): the Needs You rows.
     const n = activeBeadsNeedsYouCount(model, deps.asks?.pending() ?? [], deps.friction?.(), deps.capacityAsk?.(), deps.launchRows?.());
     const s = statusBarState(model, asking, Date.now(), n);
-    const gap = deps.toolVersion?.();
+    // bw-gzbe: a hidden segment contributes no text, no tooltip line and no warning colour.
+    const settings = vscode.workspace.getConfiguration('beadweaver.statusBar');
+    const gap = settings.get<boolean>('showToolVersion', true) ? deps.toolVersion?.() : undefined;
     const toolText = toolVersionText(gap);
-    const stuck = deps.localMainBehind?.();
+    const stuck = settings.get<boolean>('showMainBehind', true) ? deps.localMainBehind?.() : undefined;
     const stuckText = localMainBehindText(stuck);
+    const toolTip = settings.get<boolean>('showToolVersion', true) ? ` ${toolVersionTooltip(gap)}` : '';
     const text = `$(beadweaver-mark) ${s.text}`;
     const withTool = toolText ? `${text} · ${toolText}` : text;
     const withStuck = stuckText ? `${withTool} · ${stuckText}` : withTool;
     // Lands that stand locally but could not be pushed (bw-mjzh.2): a count, so the human knows origin is behind.
     const pending = model.pushPending ?? 0;
     item.text = pending > 0 ? `${withStuck} · ${pushPendingText(pending)}` : withStuck;
-    item.tooltip = `${s.tooltip} ${toolVersionTooltip(gap)}${stuck ? ` ${localMainBehindTooltip(stuck)}` : ''}${pending > 0 ? ` ${pushPendingTooltip(pending)}` : ''}`;
+    item.tooltip = `${s.tooltip}${toolTip}${stuck ? ` ${localMainBehindTooltip(stuck)}` : ''}${pending > 0 ? ` ${pushPendingTooltip(pending)}` : ''}`;
     item.backgroundColor =
       s.warning || (gap?.guardrailCount ?? 0) > 0 || stuck || pending > 0 ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
     item.show();
@@ -84,9 +87,15 @@ export function registerDispatchStatus(deps: StatusDeps): vscode.Disposable {
 
   const sub = deps.store.onDidChange(render);
   const asksSub = deps.asks?.onDidChange(render);
+  const configSub = vscode.workspace.onDidChangeConfiguration((e) => {
+    if (e.affectsConfiguration('beadweaver.statusBar')) {
+      render();
+    }
+  });
   render();
   return new vscode.Disposable(() => {
     sub.dispose();
+    configSub.dispose();
     asksSub?.();
     item.dispose();
   });

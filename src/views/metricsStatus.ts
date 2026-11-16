@@ -77,7 +77,7 @@ export function metricsReportCommand(repo: string): string {
 /** The tooltip: every breach, then how to act on it. */
 export function metricsStatusTooltip(file: BreachesFile): string {
   const lines = file.breaches.map((b) => `${b.metric}: ${b.value} (threshold ${boundText(b.threshold)})`);
-  return `${lines.join('\n')}\n\nClick to run npm run metrics.`;
+  return `${lines.join('\n')}\n\nClick to run npm run metrics or snooze these alerts.`;
 }
 
 export interface MetricsStatusDeps {
@@ -95,9 +95,21 @@ export interface MetricsStatusDeps {
    * a test overrides it so a second call in the same process (beside the real extension's own activation,
    * which already owns the default id) does not collide with an already-registered command. */
   commandId?: string;
+  /** The snooze command's id (the palette's "Beadweaver: Snooze metric alerts"); tests override it like `commandId`. */
+  snoozeCommandId?: string;
+  /** Where the snooze-until time lives, so a window reload keeps it (bw-gzbe). Without one the snooze is not offered. */
+  state?: vscode.Memento;
+  /** `beadweaver.metrics.snoozeHours`, read at each snooze. Default 24. */
+  snoozeHours?(): number;
+  /** Shows the click's choices and returns the chosen label (`undefined` when dismissed). Default: a quick pick. */
+  pickAction?(labels: readonly string[]): Thenable<string | undefined>;
 }
 
 const DEFAULT_STALE_AFTER_MS = 24 * 60 * 60 * 1000;
+export const METRICS_SNOOZE_COMMAND = 'beadweaver.metrics.snooze';
+const SNOOZE_KEY = 'beadweaver.metrics.snoozedUntil';
+const RUN_LABEL = 'Run metrics report';
+const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /** The status bar item for delivery-metric breaches (bw-mqwq, epic bw-zttx): hidden until
  * `breaches.json` lists any, then an icon, the count, and (past staleness) the file's own age in words. */
@@ -107,11 +119,43 @@ export function registerMetricsStatus(deps: MetricsStatusDeps): vscode.Disposabl
   const commandId = deps.commandId ?? METRICS_STATUS_COMMAND;
   const item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 99);
   item.command = commandId;
-  const cmd = registerLoggedCommand(commandId, () => deps.runReport());
+  const snoozeHours = (): number => {
+    const h = deps.snoozeHours?.() ?? 24;
+    return Number.isFinite(h) && h > 0 ? h : 24;
+  };
+  const snoozedUntil = (): number => deps.state?.get<number>(SNOOZE_KEY, 0) ?? 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const snooze = async (): Promise<void> => {
+    await deps.state?.update(SNOOZE_KEY, now() + snoozeHours() * 3600_000);
+    render();
+  };
+  const pick = deps.pickAction ?? ((labels: readonly string[]) => vscode.window.showQuickPick([...labels], { placeHolder: 'Metric alerts' }));
+  const cmd = registerLoggedCommand(commandId, async () => {
+    const snoozeLabel = `Snooze metric alerts for ${snoozeHours()}h`;
+    const chosen = await pick([RUN_LABEL, snoozeLabel]);
+    if (chosen === RUN_LABEL) {
+      deps.runReport();
+    } else if (chosen === snoozeLabel) {
+      await snooze();
+    }
+  });
+  const snoozeCmd = registerLoggedCommand(deps.snoozeCommandId ?? METRICS_SNOOZE_COMMAND, snooze);
 
   const render = (): void => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
     const file = deps.breaches();
     const text = metricsStatusText(file, now(), staleAfterMs);
+    const remaining = snoozedUntil() - now();
+    if (remaining > 0) {
+      // Snoozed: come back when it ends even if breaches.json never changes.
+      item.hide();
+      timer = setTimeout(render, Math.min(remaining, MAX_TIMER_MS));
+      return;
+    }
     if (!text || !file) {
       item.hide();
       return;
@@ -127,7 +171,11 @@ export function registerMetricsStatus(deps: MetricsStatusDeps): vscode.Disposabl
   render();
   return new vscode.Disposable(() => {
     sub.dispose();
+    if (timer) {
+      clearTimeout(timer);
+    }
     cmd.dispose();
+    snoozeCmd.dispose();
     item.dispose();
   });
 }
