@@ -190,14 +190,29 @@
    colour is never the only signal for either cross-group lines (also dashed-free but thicker) or dimming
    (also an opacity drop, matching the all-epics graph's own .dim rule). */
 
+/* bw-hxhc: an epic group is a container, not an outline: a quiet fill and a solid hairline fainter than the dep edges.
+   Dashes keep one meaning in this view (folded run, blocked, Other = "not a real epic / something hidden"). */
 .dep-bead-group {
   position: absolute;
-  border: 1px dashed var(--edge);
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, var(--bd2)));
   border-radius: var(--r-card);
+  background: var(--vscode-sideBar-background, var(--vscode-editorWidget-background));
 }
 
 .dep-bead-group.other {
-  border-style: dotted;
+  border-style: dashed;
+  background: none;
+}
+
+.vscode-high-contrast .dep-bead-group,
+.vscode-high-contrast .lane {
+  border: 1px solid var(--vscode-contrastBorder);
+}
+
+.vscode-high-contrast .dep-bead-group.other {
+  border-style: dashed;
 }
 
 /* The group header is the epics-level .dep-box (epicBox.tsx's EpicBoxView, bw-tzap.6), placed inside the border by
@@ -381,7 +396,7 @@
   padding: 0 20px;
   border: none;
   border-radius: 0;
-  background: transparent;
+  background: var(--vscode-sideBarSectionHeader-background, var(--vscode-editorWidget-background));
   box-shadow: none;
 }
 
@@ -411,6 +426,7 @@
 .dep-bead-group.collapsed,
 .lane.collapsed {
   border-color: transparent;
+  background: none;
 }
 
 .dep-edge-count {

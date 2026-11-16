@@ -901,8 +901,43 @@ suite('the epic header control: one component heads every group of beads (bw-tza
     const rule = /\.dep-box\.strip \{([^}]*)\}/.exec(fs.readFileSync(path.join(PAGE, 'depGraph.css'), 'utf8'))?.[1] ?? '';
     assert.match(rule, /border:\s*none/);
     assert.match(rule, /border-radius:\s*0/);
-    assert.match(rule, /background:\s*transparent/);
+    assert.match(rule, /background:\s*var\(--vscode-sideBarSectionHeader-background/); // bw-hxhc: the lane title bar, was transparent
     assert.match(rule, /box-shadow:\s*none/);
+  });
+
+  // bw-hxhc: an epic group is a tinted container with a solid hairline; dashes mean only "not a real epic / hidden".
+  const depCss = () => fs.readFileSync(path.join(PAGE, 'depGraph.css'), 'utf8');
+  const ruleOf = (css: string, selector: string) =>
+    new RegExp(`(?:^|\\n)${selector.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+
+  test('an ordinary epic group is a solid hairline box with a quiet theme fill, no dashes (bw-hxhc AC1)', () => {
+    const rule = ruleOf(depCss(), '.dep-bead-group');
+    assert.match(rule, /border:\s*1px solid var\(--vscode-widget-border/);
+    assert.match(rule, /background:\s*var\(--vscode-sideBar-background/);
+    assert.doesNotMatch(rule, /dashed|dotted/);
+  });
+
+  test('the group header strip has a stronger background than the group fill (bw-hxhc AC2)', () => {
+    const rule = ruleOf(depCss(), '.dep-box.strip');
+    assert.match(rule, /background:\s*var\(--vscode-sideBarSectionHeader-background/);
+    assert.doesNotMatch(rule, /background:\s*transparent/);
+  });
+
+  test('Other keeps a shape difference: no fill and a dashed border (bw-hxhc AC3)', () => {
+    const rule = ruleOf(depCss(), '.dep-bead-group.other');
+    assert.match(rule, /border-style:\s*dashed/);
+    assert.match(rule, /background:\s*none|background:\s*transparent/);
+  });
+
+  test('high-contrast themes draw the group border solid in contrastBorder (bw-hxhc AC4)', () => {
+    const css = depCss();
+    assert.match(css, /\.vscode-high-contrast \.dep-bead-group\s*,?[^{]*\{[^}]*border:\s*1px solid var\(--vscode-contrastBorder\)/);
+  });
+
+  test('a collapsed group still drops its frame and fill (bw-hxhc)', () => {
+    const rule = ruleOf(depCss(), '.dep-bead-group.collapsed,\n.lane.collapsed');
+    assert.match(rule, /border-color:\s*transparent/);
+    assert.match(rule, /background:\s*none|background:\s*transparent/);
   });
 });
 

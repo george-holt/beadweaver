@@ -1056,12 +1056,14 @@ main.graph {
   color: var(--mut);
 }
 
-/* An epic's box on the Graph view's canvas (bw-pter), the same dashed box as the Dependencies view's beads level. */
+/* An epic's box on the Graph view's canvas (bw-pter), the same container as the Dependencies view's beads level (bw-hxhc). */
 .lane {
   position: absolute;
-  /* 2px: this canvas is drawn at GRAPH_SCALE 2 and shown scaled down to fit, where a 1px dashed border thins to a hairline. */
-  border: 2px dashed var(--edge);
+  overflow: hidden;
+  /* 2px: this canvas is drawn at GRAPH_SCALE 2 and shown scaled down to fit, where a 1px border thins to a hairline. */
+  border: 2px solid var(--vscode-widget-border, var(--vscode-panel-border, var(--bd2)));
   border-radius: var(--r-card);
+  background: var(--vscode-sideBar-background, var(--vscode-editorWidget-background));
 }
 
 .edges {

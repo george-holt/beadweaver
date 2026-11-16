@@ -2444,11 +2444,19 @@ dependencies; the band rule keeps the dependencies together instead.
 
 Each group's header is the epic header control (bw-tzap.6: `epicBox.tsx`'s `EpicBoxView`, the epics-level box itself -- rank,
 title, need-you flag, mini state bar, open / done and step counts), drawn with `strip` as the top strip of the
-dashed boundary (bw-cdjv, rev4 lane header): flush with the boundary's top and sides, no border, background or radius of
-its own, one row `GROUP_HEAD_H` (36px) tall with content inset `GROUP_HEAD_X`; the first card sits `GROUP_PAD_TOP`
+group's boundary (bw-cdjv, rev4 lane header): flush with the boundary's top and sides, no border or radius of
+its own, a `--vscode-sideBarSectionHeader-background` fill (the lane title bar), one row `GROUP_HEAD_H` (36px) tall with content inset `GROUP_HEAD_X`; the first card sits `GROUP_PAD_TOP`
 (48px, was 122) below the boundary's top. A collapsed epic is still the card-size box (`EPIC_NODE_W` x `EPIC_NODE_H`).
 Right-click opens the epic's menu, Other has no menu. The Graph view's lanes use the
-same control. **Why fixed, not measured:** the header has one height and ellipsises its title, so the layout reserves
+same control.
+
+**The group boundary is a container, not an outline (bw-hxhc).** An ordinary epic group (`.dep-bead-group`, and the Graph
+view's `.lane`, which follows it) is a solid 1px border from `--vscode-widget-border` (fainter than the dep edges) over a
+quiet `--vscode-sideBar-background` fill; high-contrast themes use a solid `--vscode-contrastBorder`. **Why:** dashes
+already mean something else in this view (a folded run, a blocked card, the dotted implied line), so a plain epic with a
+dashed frame read as one of those states. Dashed now means only "not a real epic / something hidden": **Other** keeps a
+dashed border and no fill, so it differs by shape, not colour alone. A collapsed group drops frame and fill. The
+Focus minimap's `.mm-group` already drew a solid hairline with a dashed Other, so it is unchanged. **Why fixed, not measured:** the header has one height and ellipsises its title, so the layout reserves
 it outright -- every group's box is at least one card + 2 x `GROUP_HEAD_X` wide and its top padding is
 `GROUP_PAD_TOP` -- instead of measuring
 the text off-screen as bw-uczr.15 did (`headWidth`, `headWidthOf`, now gone). One header control means the three places
