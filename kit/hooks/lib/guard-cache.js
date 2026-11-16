@@ -78,7 +78,19 @@ const DATA_TTL_MS = 5 * 60 * 1000; // belt-and-braces cap for ownership/worktree
  * of which checkout's copy of this module is asking. */
 function sharedStateDir(workspaceDir) {
   // A materialized kit (bw-axzc.1) has one fixed state directory, whichever copy asks.
-  return stateDir(null) || path.join(path.dirname(path.resolve(workspaceDir)), '.claude', 'kit', 'hooks', 'state');
+  const fixed = stateDir(null);
+  if (fixed) return fixed;
+  // bw-mpen: the stamp/data file NAMES are keyed by normalizePath (case- and slash-insensitive), so
+  // the directory they live in must be too, or `z:\repo` and `Z:/repo` bump one file and read
+  // another. realpath.native gives the filesystem's own spelling of the directory (and resolves
+  // the spelling differences a case-insensitive filesystem hides); fall back to path.resolve.
+  let canonical = path.resolve(workspaceDir);
+  try {
+    canonical = fs.realpathSync.native(canonical);
+  } catch {
+    /* workspaceDir not on disk (yet): the resolved spelling is the best available */
+  }
+  return path.join(path.dirname(canonical), '.claude', 'kit', 'hooks', 'state');
 }
 
 function hashKey(s) {
@@ -178,7 +190,7 @@ function getCachedData(workspaceDir) {
  */
 function setCachedData(workspaceDir, data, stamp) {
   try {
-    writeJsonAtomic(dataCacheFile(workspaceDir), { ...data, stamp, cachedAt: Date.now() });
+    writeJsonAtomic(dataCacheFile(workspaceDir), { ...data, stamp, cachedAt: data.cachedAt || Date.now() }); // bw-mpen: an extended generation keeps its birth time, so denials cannot keep re-arming the TTL
   } catch {
     /* best effort */
   }

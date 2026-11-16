@@ -1338,6 +1338,8 @@ function getGuardInputs(cwd, sessionId) {
         // verifyDispatchSessionLive/recordDispatchVerification below, not by this function -- an
         // owned-only cache miss here must not silently drop it.
         dispatchVerified: cached.dispatchVerified,
+        // bw-mpen: extending a still-valid generation must not re-arm its TTL.
+        cachedAt: cached.cachedAt,
       },
       stampAtStart
     );
