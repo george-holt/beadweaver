@@ -324,6 +324,57 @@ function main() {
         }
       }
     );
+
+    record(
+      '9. release, deny (caches owned=[]), then bd-claim.js --force: the very next Edit in the worktree is allowed (bw-mpen AC1)',
+      () => {
+        // Scenario 8 left bead1 released by session-owner-2; its worktree is untouched.
+        const denied = runGuard('session-owner-2', sandbox, path.join(bead1Wt, 'work.txt'));
+        assert.ok(isDenied(denied), 'sanity: a released bead worktree is denied');
+        assert.ok(denyReason(denied).includes('This session owns no Bead'), denyReason(denied));
+
+        execFileSync('node', [path.join(HOOKS_DIR, 'bd-claim.js'), bead1, '--force'], {
+          cwd: sandbox,
+          encoding: 'utf8',
+          env: { ...process.env, CLAUDE_CODE_SESSION_ID: 'session-owner-2' },
+        });
+        assert.strictEqual(showBead(sandbox, bead1).metadata.claude_session_id, 'session-owner-2');
+
+        const allowed = runGuard('session-owner-2', sandbox, path.join(bead1Wt, 'work.txt'));
+        assert.strictEqual(
+          allowed.stdout,
+          '',
+          'after a --force re-claim the guard must allow the owner: ' + (allowed.stdout && denyReason(allowed))
+        );
+      }
+    );
+
+    record(
+      '10. the claim bumps the stamp under the key the guard reads, whatever the case and slash spelling of the repo path (bw-mpen AC2)',
+      () => {
+        const workspaceDir = resolveWorkspaceDir(sandbox);
+        const variants = [
+          workspaceDir.replace(/\//g, '\\'),
+          workspaceDir.replace(/\\/g, '/').toUpperCase(),
+          workspaceDir.replace(/\\/g, '/').toLowerCase(),
+        ];
+        for (const v of variants) {
+          assert.strictEqual(
+            guardCache.stampFile(v),
+            guardCache.stampFile(workspaceDir),
+            `stampFile(${v}) must resolve to the same file as stampFile(${workspaceDir})`
+          );
+          assert.strictEqual(guardCache.dataCacheFile(v), guardCache.dataCacheFile(workspaceDir));
+        }
+        // Bumping through any spelling is visible through every other spelling.
+        const before = guardCache.currentStamp(workspaceDir);
+        sleep(30);
+        guardCache.bumpInvalidation(variants[0]);
+        for (const v of [workspaceDir, ...variants]) {
+          assert.notStrictEqual(guardCache.currentStamp(v), before, `currentStamp(${v}) must see the bump`);
+        }
+      }
+    );
   } finally {
     teardown();
   }
