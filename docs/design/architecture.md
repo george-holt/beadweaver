@@ -107,6 +107,22 @@ for lite dispatch also live in this repo
   is never declared in global bd config; detectors ask `bd` for the effective value.
   Which protections move to the pack under Gas City: [Lite to Gas City or Gas
   Town](../decisions/archive/process.md#lite-to-gas-city-or-gas-town).
+- **Controllers: the shape for pulling wiring out of `activate()` (bw-ugnd, first slice; epic
+  bw-brap).** `activate()` in [extension.ts](../../src/extension.ts) holds shared mutable `let`s and the
+  subscriptions that read and write them, so none of it can be tested without activating the extension.
+  A slice moves one cluster of that state, with the subscriptions and timers that touch it, into a class
+  that is the only owner of the state: its constructor takes every dependency as a function or port
+  (backend, snapshot source, clock, timers, settings), it implements `dispose()`, and `activate()` only
+  constructs it, registers it in `context.subscriptions` and passes it the late-bound pieces (`setQueue`).
+  State changes the class makes go through `transition()`
+  ([lifecycle.ts](../../src/dispatch/lifecycle.ts)), never a direct label write. Its test builds it on
+  fakes (`FakeIssueBackend`, a fake interval timer, a clock object) with no VS Code and no extension.
+  First instance: [`MergeQueueController`](../../src/dispatch/mergeQueueController.ts) owns the
+  `Reconciler`, the merge queue it reaches, the offers set the dispatch store reads, the conflict-events
+  cache and the store-change subscription that schedules the reconcile poll; its test is
+  [mergeQueueController.test.ts](../../src/test/suite/dispatch/mergeQueueController.test.ts). The
+  dispatch store is built before it, so `activate()` keeps one forward reference (`mergeController`)
+  for the store's offers port. Later slices copy this shape, one cluster each.
 
 ## The `bd` adapter
 

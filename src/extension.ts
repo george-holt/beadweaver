@@ -15,9 +15,9 @@ import { checkStore, ensureReady, profileFor, setDoltPassword, withEnv, workspac
 import { findPluginCommandProblems, nodeCommandFs } from './dispatch/commandShadow';
 import { DISPATCH_COMMAND, DISPATCH_STEALTH_COMMAND, isDispatchLabel } from './dispatch/conventions';
 import { ConfigFinding, detectConfigConflicts, signInFinding } from './dispatch/configConflicts';
-import { EventLog, eventsFromComments, StoredEvent } from './dispatch/events';
+import { EventLog, StoredEvent } from './dispatch/events';
 import { footprintOf } from './dispatch/footprintSource';
-import { HOT_WINDOW_DAYS, hotspots } from './dispatch/hotspots';
+import { hotspots } from './dispatch/hotspots';
 import { ActionLatency, jsonlSink, LatencySink } from './metrics/actionLatency';
 import { buildIdentity, recordActivation } from './metrics/deployLog';
 import { createEventLoopRecorder, EventLoopRecorder } from './metrics/eventLoop';
@@ -44,7 +44,7 @@ import { capacitySourceFromEnv } from './dispatch/demoCapacity';
 import { CapacityAsk, GateAnswer, GateChoice } from './dispatch/capacityGate';
 import { beadRunsOf, capacityCostOf } from './dispatch/capacityCost';
 import { capacityOutlook, DEFAULT_CAPACITY_RESERVE } from './dispatch/capacityOutlook';
-import { META_DISPATCH_WAIT_REASON, META_SLING } from './dispatch/conventions';
+import { META_DISPATCH_WAIT_REASON } from './dispatch/conventions';
 import { resolveClaudeExecutable } from './dispatch/claudeExecutable';
 import { readToolVersionGap, ToolGapNotifier, ToolVersionGap } from './dispatch/toolVersion';
 import { describeUpdateMain, gitLocalMainGit, LocalMainBehind, readLocalMainBehind, updateMain } from './dispatch/localMainBehind';
@@ -92,9 +92,7 @@ import { SnapshotReader, SnapshotSource, snapshotBackend } from './dispatch/snap
 import { CHECK_EVERY_MS, StallMonitor } from './dispatch/stall';
 import { SessionActivityWatcher } from './dispatch/sessionActivity';
 import { SessionEventTracker } from './dispatch/sessionEvents';
-import { applyHumanRevertReturn, applyRevertReturn } from './dispatch/reconcile';
-import { Reconciler } from './dispatch/reconciler';
-import { applyEnqueueRepair } from './dispatch/enqueue';
+import { MergeQueueController } from './dispatch/mergeQueueController';
 import { attributeSessions } from './dispatch/claudeSessions';
 import { sessionAskedFromDisk } from './dispatch/sessionAsked';
 import { notificationActions, SHOW_SESSION_ACTION } from './views/needsYouModel';
@@ -118,8 +116,6 @@ import { respondToRedMain, revertMergedBead } from './dispatch/autoRevert';
 import { fileIntervalStateStore, fileRedMain, intervalGreen } from './dispatch/intervalChecks';
 import { gateCommandsOf, mergedTiersOf, Validations } from './dispatch/validations';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
-import { LABEL_MERGING, LABEL_PARKED, META_FAILURE_REASON, META_WAITING_REASON } from './dispatch/conventions';
-import { transition } from './dispatch/lifecycle';
 import { BackendError, CreateIssueInput, Issue } from './backend/types';
 import { CityConfig, CityNotConfiguredError, cityConfigFromSettings, CityStore, execWsl, supervisorUrl } from './backend/cityStore';
 import { createGasCitySessionController, createGasCityWriter, cityNameOf } from './backend/gasCityWriter';
@@ -1078,7 +1074,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     },
   };
   // The reconciler is built after the store (it needs the store's change events); the store reads its offers through this.
-  let reconcilerOffers: () => ReadonlySet<string> = () => new Set();
+  let mergeController: MergeQueueController | undefined;
   const store = new DispatchStore(
     source,
     terminals,
@@ -1087,7 +1083,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     claudeSessions,
     () => new Set(stallMonitor.stalled()),
     undefined,
-    () => reconcilerOffers(),
+    () => mergeController?.offers() ?? new Set(),
     () => capacityStore.latest(),
     cityStatus,
     cityReachable,
@@ -1124,47 +1120,14 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // Bring a bead's labels and status in line with its durable facts when an event was missed (docs/design/conventions.md#reconcile-lite).
   // Started after adopt() and the first claudeSessions.refresh(): the first pass is the first sighting, so nothing acts within the grace of activation.
   // The merge queue is built later (it needs the bead backend helpers below); the reconciler reaches it through this.
-  let reconcileQueue: MergeQueue | undefined;
-  const queuePort = (): MergeQueue => {
-    if (!reconcileQueue) {
-      throw new Error('the merge queue is not ready');
-    }
-    return reconcileQueue;
-  };
-  const reconciler = new Reconciler({
-    queue: {
-      busy: () => reconcileQueue?.busy() ?? true,
-      process: async (issues) => {
-        const outcomes = await queuePort().process(issues);
-        if (outcomes.length > 0) {
-          source.requestRefresh();
-        }
-        return outcomes;
-      },
-      cleanupFacts: (issue, pass) => queuePort().cleanupFacts(issue, pass),
-      retryCleanup: async (id) => {
-        await queuePort().retryCleanup(id);
-        source.requestRefresh();
-      },
-      markCleanupTerminal: async (id, reason) => {
-        await queuePort().markCleanupTerminal(id, reason);
-        source.requestRefresh();
-      },
-      unlabeledCleanupFacts: (issue, branches, pass) => queuePort().unlabeledCleanupFacts(issue, branches, pass),
-      localBeadBranches: () => queuePort().localBeadBranches(),
-      markUnlabeledCleanupPending: async (id, pass) => {
-        await queuePort().markUnlabeledCleanupPending(id, pass);
-        source.requestRefresh();
-      },
-    },
+  mergeController = new MergeQueueController({
+    backend: () => getRealBackend(),
+    onDidChange: (listener) => store.onDidChange(listener),
+    requestRefresh: () => source.requestRefresh(),
+    clock: () => Date.now(),
+    pollMs: CHECK_EVERY_MS,
+    ports: {
     list: () => source.getAll(),
-    show: async (id) => {
-      const backend = getRealBackend();
-      if (!backend) {
-        throw new Error('no bead store is open');
-      }
-      return backend.show(id);
-    },
     live: (issues) => liveSessionIds(terminals.liveSessions(), attributeSessions(claudeSessions.sessions(), issues).live),
     // bw-eptd.3: R8 moves a bead to Waiting on you while its live session waits at its prompt, and back on its next turn.
     // bw-cbqz.4: `stopped` (idle for the whole grace) is what lets R8b move a merge-fix session that ended its turn with no handoff.
@@ -1181,21 +1144,6 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         return undefined;
       }
     },
-    relabel: async (id, relabel) => {
-      const backend = getRealBackend();
-      if (!backend) {
-        throw new Error('no bead store is open');
-      }
-      await transition(backend, id, {
-        from: relabel.from,
-        to: relabel.to,
-        metadata: {
-          ...(relabel.failureReason !== undefined ? { [META_FAILURE_REASON]: relabel.failureReason } : {}),
-          ...(relabel.waitingReason !== undefined ? { [META_WAITING_REASON]: relabel.waitingReason } : {}),
-        },
-      });
-      source.requestRefresh();
-    },
     isInFlight: (id) => sessionEndChain.isInFlight(id),
     endSession,
     setStatus: async (id, status) => void (await getRealBackend()?.setStatus(id, status)),
@@ -1210,47 +1158,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     onOffersChanged: () => void store.refresh(),
     // bw-eptd.9: un-parks a dispatch-parked bead once main moves on from the sha it was parked against.
     mainSha: () => queueGitFor(beadsFolder()?.uri.fsPath ?? '.').mainSha(),
-    unpark: async (id) => {
-      const backend = getRealBackend();
-      if (!backend) {
-        throw new Error('no bead store is open');
-      }
-      await transition(backend, id, { from: LABEL_PARKED, to: LABEL_MERGING });
-      source.requestRefresh();
-    },
-    // bw-pbhb (R13): finish an epic enqueue a restart cut short, or clear a wait reason left with no label.
-    repairEnqueue: async (r) => {
-      const backend = getRealBackend();
-      if (!backend) {
-        throw new Error('no bead store is open');
-      }
-      await applyEnqueueRepair(backend, r);
-      source.requestRefresh();
-    },
-    // bw-zwmx.4: a merged revert bead returns its culprit to its agent and closes the red-main bead.
-    returnReverted: async (r, culprit) => {
-      const backend = getRealBackend();
-      if (!backend) {
-        throw new Error('no bead store is open');
-      }
-      await applyRevertReturn(backend, culprit, r);
-      source.requestRefresh();
-    },
-    // bw-jktu: a merged revert bead the human asked for records reverted_by on the reopened bead.
-    markRevertLanded: async (r) => {
-      const backend = getRealBackend();
-      if (!backend) {
-        throw new Error('no bead store is open');
-      }
-      await applyHumanRevertReturn(backend, r);
-      source.requestRefresh();
     },
   });
-  reconcilerOffers = () => new Set(reconciler.offers().keys());
-  // bw-mjzh.5: a store change schedules the next 60 s poll's pass; it never runs one.
-  context.subscriptions.push(store.onDidChange(() => reconciler.schedule()), { dispose: () => reconciler.stop() });
-  reconciler.start(CHECK_EVERY_MS);
-  void reconciler.check();
+  context.subscriptions.push(mergeController);
+  mergeController.start();
   const requireLauncher = (): Launcher => {
     const l = sharedLauncher();
     if (!l) {
@@ -1417,18 +1328,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       ),
     );
   // Conflict events across recently touched beads, cached briefly so one pass does not re-read every bead's comments.
-  let conflictCache: { at: number; events: StoredEvent[] } | undefined;
-  const conflictEvents = async (): Promise<StoredEvent[]> => {
-    if (conflictCache && Date.now() - conflictCache.at < 60_000) {
-      return conflictCache.events;
-    }
-    const since = Date.now() - HOT_WINDOW_DAYS * 24 * 60 * 60 * 1000;
-    const issues = await requireRealBackend().list();
-    const recent = issues.filter((i) => i.metadata?.[META_SLING] !== undefined && Date.parse(i.updatedAt ?? '') >= since);
-    const events = (await Promise.all(recent.map((i) => requireRealBackend().comments(i.id).then(eventsFromComments, () => [] as StoredEvent[])))).flat();
-    conflictCache = { at: Date.now(), events };
-    return events;
-  };
+  const conflictEvents = (): Promise<StoredEvent[]> => mergeController!.conflictEvents();
   const waitQueue = new WaitQueue({
     launcher: { startQueued: (id) => requireLauncher().startQueued(id) },
     maxSessions: () => prefs().cap,
@@ -1787,7 +1687,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       void vscode.window.showInformationMessage(m);
     },
   });
-  reconcileQueue = mergeQueue;
+  mergeController.setQueue(mergeQueue);
   // The catch-up (bw-mjzh.3, design 4.4): the slow timer while a session is live, and the Sync with origin verb. Both
   // run the one catch-up; a land's rejected push and activation run it from their own places.
   const runCatchUp = async (): Promise<CatchUp | undefined> => {
