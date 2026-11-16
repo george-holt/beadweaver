@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "at": "2026-11-16T01:31:51.591Z",
+  "action": "beadweaver.answerAsk",
+  "beadId": "bw-a1",
+  "class": "local form",
+  "outcome": "failed",
+  "reason": "bd exited with code 1",
+  "reasonCode": "command-failed",
+  "elapsedMs": 0.3577999999997701,
+  "marks": {
+    "perceived": {},
+    "actual": {
+      "failedMs": 0.3577999999997701
+    }
+  },
+  "views": [
+    {
+      "view": "askForm"
+    }
+  ],
+  "proxy": false,
+  "traceId": "f77f71d4a51849c30b24ff15cde75a69"
+}

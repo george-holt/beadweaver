@@ -1,0 +1,137 @@
+[
+  {
+    "v": 1,
+    "at": "2026-11-16T01:31:51.498Z",
+    "action": "beadweaver.launchBead",
+    "beadId": "bw-a",
+    "class": "bd write",
+    "outcome": "ok",
+    "elapsedMs": 905.4912000000004,
+    "marks": {
+      "perceived": {
+        "shownMs": 905.3518000000004
+      },
+      "actual": {
+        "shownMs": 905.3518000000004,
+        "completedMs": 861.6329000000005
+      }
+    },
+    "views": [
+      {
+        "view": "dispatch",
+        "arrival": "paint",
+        "perceivedMs": 875.7278999999999,
+        "actualMs": 875.7278999999999
+      },
+      {
+        "view": "dispatchStrip",
+        "arrival": "paint",
+        "perceivedMs": 876.4784,
+        "actualMs": 876.4784
+      },
+      {
+        "view": "issuesList",
+        "arrival": "paint",
+        "perceivedMs": 905.3518000000004,
+        "actualMs": 905.3518000000004
+      },
+      {
+        "view": "activeBeads",
+        "arrival": "paint",
+        "perceivedMs": 876.2813000000006,
+        "actualMs": 876.2813000000006,
+        "proxy": true
+      },
+      {
+        "view": "epics",
+        "arrival": "model",
+        "perceivedMs": 861.5653000000002,
+        "actualMs": 861.5653000000002,
+        "proxy": true
+      }
+    ],
+    "slowestView": "issuesList",
+    "proxy": true,
+    "traceId": "485228d5fcf437bd4f7eaaffb3c1a600",
+    "phases": [
+      {
+        "name": "bd update",
+        "startMs": 57.65269999999964,
+        "durationMs": 802.6154000000006,
+        "result": "ok"
+      },
+      {
+        "name": "paint issuesList",
+        "startMs": 862.7327999999998,
+        "durationMs": 42.27630000000045,
+        "result": "ok"
+      },
+      {
+        "name": "paint dispatchStrip",
+        "startMs": 862.2629999999999,
+        "durationMs": 13.951799999999821,
+        "result": "ok"
+      },
+      {
+        "name": "paint dispatch",
+        "startMs": 861.8059999999996,
+        "durationMs": 13.591100000000552,
+        "result": "ok"
+      },
+      {
+        "name": "refresh",
+        "startMs": 860.5745999999999,
+        "durationMs": 1.8182999999999083,
+        "result": "ok"
+      },
+      {
+        "name": "deriveDispatch",
+        "startMs": 860.8482000000004,
+        "durationMs": 0.26779999999962456,
+        "result": "ok"
+      },
+      {
+        "name": "store read",
+        "startMs": 860.6670000000004,
+        "durationMs": 0.08109999999942374,
+        "result": "ok"
+      },
+      {
+        "name": "derivePlanning",
+        "startMs": 861.21,
+        "durationMs": 0.05320000000028813,
+        "result": "ok"
+      },
+      {
+        "name": "build issuesList",
+        "startMs": 862.5973000000004,
+        "durationMs": 0.04549999999926513,
+        "result": "ok"
+      }
+    ]
+  },
+  {
+    "v": 1,
+    "at": "2026-11-16T01:31:51.591Z",
+    "action": "beadweaver.answerAsk",
+    "beadId": "bw-a1",
+    "class": "local form",
+    "outcome": "failed",
+    "reason": "bd exited with code 1",
+    "reasonCode": "command-failed",
+    "elapsedMs": 0.3577999999997701,
+    "marks": {
+      "perceived": {},
+      "actual": {
+        "failedMs": 0.3577999999997701
+      }
+    },
+    "views": [
+      {
+        "view": "askForm"
+      }
+    ],
+    "proxy": false,
+    "traceId": "f77f71d4a51849c30b24ff15cde75a69"
+  }
+]

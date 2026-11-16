@@ -1,0 +1,3 @@
+# printed by: npm run metrics -- --event-loop  (BEADWEAVER_HOME = the demo's scratch home)
+
+event-loop delay (last 24 h): 1 window(s), 82 observations, median p50 15.1 ms, worst p99 19.9 ms (2026-11-16T01:31:51.591Z), max 22.0 ms
