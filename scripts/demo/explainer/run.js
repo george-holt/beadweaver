@@ -8,6 +8,9 @@
  *                            sections23/ and sections457/ -- then assembles take-<n>/film.mp4 with the slides and the
  *                            narration (assemble.js, bw-zdzd.7). Takes are gitignored.
  *   --assemble <take-dir>    assembles film.mp4 again from a take already recorded, e.g. after re-voicing the narration
+ *   --review [<take-dir>]    with --record or --assemble, also writes take-<n>/film-review.mp4; alone, writes only that
+ *                            from the take's film.mp4 (about 20s): the film widened to 2400x1080, the script's
+ *                            UserStory/Step panel, timecode and beat beside the picture (descriptors.js, bw-aweq)
  *   --section 0              the cold open's eight real Claude Code sessions at work (terminals.js; it always records,
  *                            and minimizes every other window for the take). [--out <dir>] [--keep]
  *   --section 2,3            a real bead and the plan (sections23.js, bw-zdzd.4, bw-zdzd.9): one take, a finished
@@ -43,10 +46,15 @@ function parseSections(argv) {
   return { sections, rest: [...argv.slice(0, i), ...argv.slice(i + 2)] };
 }
 
-/** The film's mode: one take (`--section`), record then assemble, assemble a recorded take, or a dry run. */
+/**
+ * The film's mode: one take (`--section`), record then assemble, assemble a recorded take, a dry run, or only the
+ * review film from a take's film.mp4 (`--review <take-dir>`). `--review` with --record or --assemble also writes
+ * film-review.mp4 (descriptors.js, bw-aweq).
+ */
 function parseArgs(argv) {
   if (argv.includes('--section')) return { mode: 'section', argv };
-  const a = { mode: 'dry', keep: false, take: undefined };
+  const a = { mode: 'dry', keep: false, take: undefined, review: false };
+  const usage = 'usage: --record [--keep] [--review] | --assemble <take-dir> [--review] | --review <take-dir> | --section <n>,<n> ...';
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--record') a.mode = 'record';
     else if (argv[i] === '--keep') a.keep = true;
@@ -55,7 +63,14 @@ function parseArgs(argv) {
       a.take = argv[++i];
       if (!a.take) throw new Error('--assemble wants the take folder, e.g. docs/demos/explainer/take-1');
       a.take = path.resolve(a.take);
-    } else throw new Error(`unexpected argument ${argv[i]}; usage: --record [--keep] | --assemble <take-dir> | --section <n>,<n> ...`);
+    } else if (argv[i] === '--review') {
+      a.review = true;
+      if (argv[i + 1] && !argv[i + 1].startsWith('--')) a.take = path.resolve(argv[++i]);
+    } else throw new Error(`unexpected argument ${argv[i]}; ${usage}`);
+  }
+  if (a.review && a.mode === 'dry') {
+    if (!a.take) throw new Error(`--review on its own wants the take folder, e.g. docs/demos/explainer/take-5; ${usage}`);
+    a.mode = 'review';
   }
   return a;
 }
@@ -96,6 +111,43 @@ function dryPlan() {
 
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 
+/**
+ * film-review.mp4 beside `take`'s film.mp4 (descriptors.js, bw-aweq): the film widened, the UserStory/Step panel and the
+ * timecode burned in beside the picture. Each Step is timed on the clip's heard words where narration/words.json holds
+ * them for the very clip now on disk, else by its characters.
+ */
+function writeReview(take) {
+  const crypto = require('node:crypto');
+  const { execFileSync } = require('node:child_process');
+  const { reviewFromPlan, reviewAss, reviewArgs } = require('./descriptors');
+  const { findTool } = require('../recorder');
+  const film = path.join(take, 'film.mp4');
+  const planFile = path.join(take, 'film-plan.json');
+  if (!fs.existsSync(film) || !fs.existsSync(planFile)) throw new Error(`no film.mp4 and film-plan.json in ${take} (npm run demo:explainer -- --assemble ${take})`);
+  const plan = JSON.parse(fs.readFileSync(planFile, 'utf8'));
+  const narrationDir = path.join(DEMO_DIR, 'narration');
+  const cacheFile = path.join(narrationDir, 'words.json');
+  const cache = fs.existsSync(cacheFile) ? JSON.parse(fs.readFileSync(cacheFile, 'utf8')) : {};
+  const wordsOf = (clip) => {
+    const wav = path.join(narrationDir, clip.file);
+    if (!cache[clip.file] || !fs.existsSync(wav)) return undefined;
+    const sha256 = crypto.createHash('sha256').update(fs.readFileSync(wav)).digest('hex');
+    return cache[clip.file].sha256 === sha256 ? cache[clip.file].words : undefined;
+  };
+  const timeline = reviewFromPlan({ script: fs.readFileSync(path.join(DEMO_DIR, 'script.md'), 'utf8'), plan, wordsOf });
+  const work = path.join(take, 'film-work');
+  fs.mkdirSync(work, { recursive: true });
+  const ass = path.join(work, 'review.ass');
+  fs.writeFileSync(ass, reviewAss(timeline));
+  const ffmpeg = findTool('ffmpeg');
+  if (!ffmpeg) throw new Error('ffmpeg not found: cannot write the review film');
+  const out = path.join(take, 'film-review.mp4');
+  execFileSync(ffmpeg, reviewArgs({ film, ass, out }), { windowsHide: true, stdio: ['ignore', 'inherit', 'inherit'] });
+  const steps = timeline.sections.reduce((n, s) => n + s.steps.length, 0);
+  console.log(`explainer: wrote ${out} (${timeline.sections.length} sections, ${steps} steps)`);
+  return out;
+}
+
 async function main(argv) {
   const args = parseArgs(argv);
   if (args.mode === 'section') {
@@ -109,6 +161,10 @@ async function main(argv) {
     console.log(`explainer: dry run, ${plan.clips.length} beats and the title card, ${clock(plan.duration)}; wrote ${path.join(out, 'film-plan.json')} (--record to film it)`);
     return;
   }
+  if (args.mode === 'review') {
+    writeReview(args.take);
+    return;
+  }
   const take = args.mode === 'record' ? nextTake() : args.take;
   if (args.mode === 'record') {
     console.log(`explainer: recording into ${take}`);
@@ -116,6 +172,7 @@ async function main(argv) {
   }
   const { out, plan } = await require('./assemble').assemble(take);
   console.log(`explainer: wrote ${out} (${clock(plan.duration)})`);
+  if (args.review) writeReview(take);
 }
 
 if (require.main === module) {
@@ -125,4 +182,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { main, parseSections, parseArgs, nextTake, dryPlan };
+module.exports = { main, parseSections, parseArgs, nextTake, dryPlan, writeReview };

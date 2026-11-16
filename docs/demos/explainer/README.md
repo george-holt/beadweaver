@@ -114,6 +114,33 @@ length is the take's, the script's or the clip's); a slide under its minimum is 
 and `SHORT of the viewer minimum` where the time shown is under it (a non-last part of a beat, whose length the
 script fixes, is the one place that can happen).
 
+## The review film (bw-aweq)
+
+For reviewing and debugging the cut, not for publishing: `take-<n>/film-review.mp4` is `film.mp4` widened to
+2400x1080, with the picture unscaled at the left and a 480px panel to its right. The panel shows the section's user
+story, its high-level steps with the one whose phrase was spoken last lit (gold), and the film's timecode and beat
+number, so a review note can say "beat 11 @ 3:42: ...". Capture sizes and `film.mp4` are unchanged.
+
+```
+npm run demo:explainer -- --review docs/demos/explainer/take-<n>     # from that take's film.mp4, about 20s
+npm run demo:explainer -- --assemble <take-dir> --review             # assemble, then the review film
+npm run demo:explainer -- --record --review                          # record, assemble, then the review film
+```
+
+The descriptors are paragraphs in [script.md](script.md), inside each numbered section:
+
+```
+**UserStory:** As an engineer, I want ...
+**Step (on "Now we run them"):** Sling twice: two pieces start, no terminal opens
+```
+
+One UserStory per section; a Step is lit from the moment its section's narration says its phrase (timed as the
+takes' cues are, on the clip's heard words in `narration/words.json` when they belong to the clip on disk, else by
+characters). A Step whose phrase is never said, or a film whose beat count no longer matches the script, is refused.
+Neither the narration nor the slides read these lines (`scripts/demo/explainer/descriptors.test.js` holds that).
+The Steps describe what each take's `CUES` (in `sections23.js` and `sections457.js`) make happen; the two are kept
+in step by hand for now.
+
 ## The new cut: take-5 (2026-11-14, bw-dnkp)
 
 The re-recorded film, with the Gates beat (section 5's second beat, beat 12), the pointer on every visible action, the

@@ -16,6 +16,8 @@ dry and occasional. No George on screen; the cursor is the user.
 
 ## 0. Cold open (0:00–0:30)
 
+**UserStory:** As someone who uses AI tools seriously, I want to know why working with AI can feel like working for the AI.
+
 **Screen (0:00–0:20):** the title card, as at the close: Beadweaver and its one line. **slide**
 
 **Narration:**
@@ -30,6 +32,8 @@ dry and occasional. No George on screen; the cursor is the user.
 ---
 
 ## 1. How AI work goes wrong (0:30–2:07)
+
+**UserStory:** As that viewer, I want to recognise the three ways AI work goes wrong: the long conversation, the many windows and the dice roll.
 
 *A plain slide per failure, one line of text each, with the study figures appearing as they are
 spoken. Small source line at the bottom of each slide. Windows split the section by word count
@@ -90,6 +94,8 @@ three seconds without narration.
 ---
 ## 2. A sane BASIS for working with agents in parallel (2:07–2:52)
 
+**UserStory:** As that viewer, I want to know the five things a tool must supply so that I don't become the scheduler of my own agents.
+
 *New in draft 1.3. It sets up the five pillars and replaces the PILOT slide that used to sit in the
 parallel-work section. From here on, each section opens on a thin BASIS strip along the top of
 the frame with its letter lit, so a viewer always knows where they are in the loop. The film
@@ -122,6 +128,14 @@ board 00, the current loop, or 05, the fast and slow loops)
 
 ## 3. Intent: decide before you build (2:52–3:41)
 
+**UserStory:** As an engineer, I want to agree what we're building, who it's for and what "done" means before any agent starts.
+
+**Step (on "We describe"):** Run /plan-epic: the plan opens on the epic's Customer value
+**Step (on "who it's for"):** Read the design document it was planned from
+**Step (on "Then we break"):** Read the plan full width
+**Step (on "smaller pieces"):** See the pieces, each with its acceptance criteria
+**Step (on "require human review"):** See the [review] criterion, the dependency and the one question: create these?
+
 **Screen (2:52–3:20):** the BASIS strip with **I** lit; caption for two seconds, then a terminal, a session running
 `/plan-epic`: the plan opens on the epic's "Customer value:" paragraph. **convention** (a kit
 command: `/plan-epic` asks for it, bw-ermd, `.claude/commands/plan-epic.md:25-34`; label read by
@@ -148,6 +162,14 @@ Merge, `src/views/beadPanelHtml.ts:114-121`) **Screen (3:35–3:41):** type `yes
 
 ## 4. State: work items, kept by the AI (3:41–4:25)
 
+**UserStory:** As an engineer, I want the work written down where the agents and I read the same page.
+
+**Step (on "Write the work down"):** Type yes: the epic and its pieces are created
+**Step (on "read the same page"):** See the Dispatch panel's bar: two Ready, one Blocked
+**Step (on "structured work items"):** Open the waiting piece's bead panel: its purpose
+**Step (on "People hate them"):** Read its acceptance criteria
+**Step (on "doesn't mind"):** See what it depends on
+
 **Screen (3:41–4:10):** the BASIS strip with the first **S** lit; caption for two seconds,
 the second failure's other quote ("couldn't even remember what I had told" the AI). Then the
 Dispatch panel: the new epic's 7-state bar shows two pieces Ready and one Blocked, waiting on the
@@ -166,6 +188,16 @@ its criteria, what it depends on. **built** (sidebar views; the bead panel)
 ---
 
 ## 5. Boundaries: parallel without trampling (4:25–5:09)
+
+**UserStory:** As an engineer, I want several agents working at once without them trampling each other or my rules.
+
+**Step (on "Now we run them"):** Sling twice: two pieces start, no terminal opens
+**Step (on "its own branch"):** See the two pieces under Active Beads › Working
+**Step (on "the third waits"):** See the third piece stay Blocked
+**Step (on "The other boundary"):** Open the Gates page
+**Step (on "can build"):** See Ready to merge's Approval entry: an agent builds, a person merges
+**Step (on "set up your rules"):** See the Merge gate's effective policy and Edit this gate...
+**Step (on "rules live where"):** See the Locked chip: the team floor no layer goes below
 
 **Screen (4:25–4:48):** the BASIS strip with **B** lit; caption for two seconds, the second
 failure's slide line (the quarterback quote), then: Sling twice (the button is labelled
@@ -207,6 +239,14 @@ by itself across real merges before it can be filmed.* **built**
 
 ## 6. Awareness: they come to you (5:09–5:40)
 
+**UserStory:** As an engineer, I want one place that tells me what every agent is doing, and to hear from an agent the moment it needs me.
+
+**Step (on "Working"):** See Active Beads › Working
+**Step (on "blocked"):** See the bar's Blocked segment
+**Step (on "waiting for you"):** See Active Beads › Waiting on you
+**Step (on "they come to you"):** Open the question in its terminal
+**Step (on "answer a single question"):** Type the answer: the session carries on
+
 **Screen (5:09–5:25):** the BASIS strip with **A** lit; for two seconds, the last frame of
 section 1's zoom-out (eight terminals, one waiting). Then the Dispatch panel and Active Beads,
 held. **built**
@@ -229,6 +269,18 @@ form opens with the question and options; pick one; **Submit answer**; the sessi
 ---
 
 ## 7. Steering: evidence, then judgement (5:40–6:31)
+
+**UserStory:** As an engineer, I want evidence that finished work really works, then the decision to merge it or send it back.
+
+**Step (on "nobody takes its word"):** See the first piece under Ready to merge
+**Step (on "Beadweaver rebuilds"):** Open its verify log: rebuilt and retested on the latest code
+**Step (on "evidence for every criterion"):** See the acceptance check: evidence for every criterion
+**Step (on "tick its own boxes"):** See the test-integrity check
+**Step (on "Then it tells you"):** Open the decision screen: Customer value, Checks
+**Step (on "what the work cost"):** Read the Bill
+**Step (on "judge for yourself"):** See Merge, Reject with reason... and Accept and defer
+**Step (on "send it back"):** Point at Reject with reason...
+**Step (on "You're steering"):** Click Merge: queued for merge
 
 **Screen (5:40–6:07):** the BASIS strip with the second **S** lit; caption for two
 seconds, the third failure's slide line ("66%: almost right, but not quite."), then: the first
@@ -262,6 +314,8 @@ Bill shows zeros; this take needs real or seeded cost data.*
 
 ## 8. The loop (6:31–7:11)
 
+**UserStory:** As an engineer, I want each round of review to sharpen the plan, not only fix one piece.
+
 **Screen (6:31–6:48):** the BASIS strip, all five letters lit, then a simple circle diagram: plan
 with criteria → build → use it → add criteria → (back to build), narrowing to a point like a
 cone. **slide**
@@ -283,6 +337,10 @@ George chose these instead, 2026-10-28.)
 ---
 
 ## 9. Close (7:11–7:51)
+
+**UserStory:** As that viewer, I want to know where this leaves me: chat alone is fast to start and slow to finish, so try Beadweaver.
+
+**Step (on "Trying to build"):** See the Dispatch panel: one piece Merged, one Working, one Ready
 
 **Screen (7:11–7:51):** back to the Dispatch panel, one piece Merged, one Working, one Ready. Then a
 title card. **built**, then **slide**
