@@ -851,6 +851,14 @@ export class MergeQueue {
       return this.stuck(issue, divergedReason(id, branch, origin));
     }
 
+    // Nothing to land (bw-wsfx): a branch whose tip is already on the target, with a clean worktree (a spike with no
+    // code changes), has nothing to squash, push or open a pull request for, so it closes here, before the Stealth/Shared
+    // split -- neither the PR host's preflight nor any push applies to it.
+    const alreadyThere = await git.branchMergedTip(branch);
+    if (alreadyThere !== undefined && (dir === '' || !(await git.worktreeDirty(dir)))) {
+      return this.finish(issue, alreadyThere, undefined, false, `Merged to ${this.landedOn()}: the branch added nothing (its tip ${alreadyThere} is already there), so there was nothing to land.`);
+    }
+
     // Stealth (bw-dfsv.6): without gh, a signed-in gh and a GitHub origin there is nowhere to open the PR, so Merge is
     // refused here, before any check runs and with nothing pushed.
     const pullRequests = this.deps.pullRequests?.stealth() ? this.deps.pullRequests : undefined;
@@ -1213,7 +1221,7 @@ export class MergeQueue {
    * but must not leave the bead silently `dispatch-merging` (bw-tugd): it goes to Needs You instead, same as
    * any other stuck bead, with the close error as the failure reason.
    */
-  private async finish(issue: Issue, commit: string, warning?: string, pushPending = false): Promise<QueueOutcome> {
+  private async finish(issue: Issue, commit: string, warning?: string, pushPending = false, closeReason?: string): Promise<QueueOutcome> {
     const { backend } = this.deps;
     const id = issue.id;
     if (text(issue.metadata?.[META_MERGED_COMMIT]) !== commit) {
@@ -1240,7 +1248,7 @@ export class MergeQueue {
     }
     await this.deps.events?.record(id, { kind: 'step', step: 'close', edge: 'started' });
     try {
-      await backend.close(id, `Merged to ${this.landedOn()} in ${commit} by the merge queue (squash).`);
+      await backend.close(id, closeReason ?? `Merged to ${this.landedOn()} in ${commit} by the merge queue (squash).`);
     } catch (e) {
       await this.deps.events?.record(id, { kind: 'step', step: 'close', edge: 'ended', outcome: 'failed' });
       return this.stuck(issue, `${id}: merged to ${this.landedOn()} in ${commit}, but bd close failed: ${e instanceof Error ? e.message : String(e)}`);

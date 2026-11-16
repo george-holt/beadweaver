@@ -177,6 +177,40 @@ suite('stealth land', () => {
     assert.strictEqual(repo.remoteBranchNames().filter((b) => !b.startsWith('bead/')).length, 1);
   });
 
+  test('bw-wsfx: a bead whose branch adds nothing to the target closes as merged: no PrHost call, no push, no pr_branch', async () => {
+    const { branch, dir: wt } = repo.makeBead('bw-a', 'a.txt');
+    repo.fastForwardMain(branch); // a spike: the branch tip is already on the target, the worktree clean
+    const mainBefore = repo.originMainSha();
+    const host = shimHost();
+    let hostCalls = 0;
+    for (const k of ['preflight', 'find', 'state', 'create'] as const) {
+      const real = host[k] as (...a: unknown[]) => Promise<unknown>;
+      (host as unknown as Record<string, unknown>)[k] = async (...a: unknown[]) => ((hostCalls += 1), real(...a));
+    }
+    const backend = memoryBackend([bead('bw-a', wt)]);
+    const out = await stealthQueue(backend, host).process([...backend.all.values()]);
+
+    assert.strictEqual(out[0].kind, 'merged');
+    assert.strictEqual(hostCalls, 0, 'the PR host was never touched');
+    assert.deepStrictEqual(repo.remoteBranchNames().filter((b) => !b.startsWith('bead/')), [], 'nothing pushed');
+    assert.strictEqual(repo.originMainSha(), mainBefore);
+    const after = backend.all.get('bw-a') as Issue;
+    assert.strictEqual(after.status, 'closed');
+    assert.strictEqual(after.metadata?.[META_PR_BRANCH], undefined);
+    assert.strictEqual(after.metadata?.[META_PR_URL], undefined);
+    assert.match(after.notes ?? '', /branch added nothing/);
+  });
+
+  test('bw-wsfx: a branch that adds nothing but whose worktree is dirty is not closed as empty', async () => {
+    const { branch, dir: wt } = repo.makeBead('bw-a', 'a.txt');
+    repo.fastForwardMain(branch);
+    repo.makeAllowedDirty(wt, 'unsaved-work.txt'); // adds an untracked file; not an allowed path, so the worktree reads dirty
+    const host = shimHost();
+    const backend = memoryBackend([bead('bw-a', wt)]);
+    const out = await stealthQueue(backend, host).process([...backend.all.values()]);
+    assert.notStrictEqual(backend.all.get('bw-a')?.status, 'closed', `outcome ${out[0].kind}`);
+  });
+
   suite('helpers', () => {
     test('stripBeadIds removes ids, parenthesised ids and the bead\'s own id', () => {
       assert.strictEqual(stripBeadIds('Fix the thing (bw-kdnq)'), 'Fix the thing');

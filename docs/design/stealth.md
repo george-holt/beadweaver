@@ -190,6 +190,12 @@ build (`scripts/kit/stealth-contract.js`): evidence goes on the bead (`bd commen
 ## Landing by pull request (bw-dfsv.6)
 
 In a Stealth repo the merge queue (`src/dispatch/mergeQueue.ts`, `landByPullRequest`) does not call `QueueGit.land`.
+
+**Nothing to land comes first (bw-wsfx).** Before the Stealth/Shared split in `one()`, and so before step 1's preflight,
+a bead whose branch tip is already on the target (`QueueGit.branchMergedTip`) with a clean worktree, such as a spike with
+no code changes, closes as merged: its close reason says the branch added nothing. No `PrHost` call, no push and no
+`pr_branch`. A bead with commits goes on to the steps below.
+
 After the same re-check it:
 
 1. **Refuses** before anything is pushed, back at Ready to merge with a reason, when `gh` is missing, not signed in,
