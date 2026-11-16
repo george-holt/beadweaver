@@ -24,6 +24,7 @@ import {
   waitingReasonOf,
   WaitingReason,
 } from './conventions';
+import { transition } from './lifecycle';
 import { decisionRecord, META_GATE_DECISION, type MergeGateDecision } from '../gates/mergeDecision';
 import type { MergeGateReader } from '../gates/mergeGate';
 import { detectDecisionEntries, type DecisionFile } from '../gates/decisionReview';
@@ -1033,11 +1034,12 @@ export async function verifyBead(id: string, backend: VerifyBackend, ws: VerifyW
   // meanwhile (a stale snapshot left a failure label beside dispatch-retrying, bw-rdcs.17).
   const current = await backend.show(id);
   const labels = current.labels ?? [];
-  if (waitingReason !== undefined) {
-    // Before the label (bw-eptd.3): a reader that sees dispatch-waiting always sees why.
-    await backend.setMetadata(id, META_WAITING_REASON, waitingReason);
-  }
-  await backend.relabel(id, label, labels.filter((x) => isDispatchLabel(x) && x !== label));
+  // The reason is written before the label (bw-eptd.3): a reader that sees dispatch-waiting always sees why.
+  await transition(backend, id, {
+    from: labels.filter((x) => isDispatchLabel(x) && x !== label),
+    to: label,
+    ...(waitingReason !== undefined ? { metadata: { [META_WAITING_REASON]: waitingReason } } : {}),
+  });
   // After the label, for the same reason: off dispatch-waiting, an old reason must not outlive the wait (bw-xncg.3).
   const stale = [...(label !== LABEL_WAITING ? [META_WAITING_REASON] : []), ...(result.passed ? [META_FAILURE_REASON] : [])];
   for (const key of stale) {

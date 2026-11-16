@@ -37,7 +37,7 @@ import {
   WAIT_REASON_SESSIONS,
   waitReasonPool,
 } from './conventions';
-import { markWaiting } from './lifecycle';
+import { markWaiting, transition, transitionInOneWrite, undoTransition } from './lifecycle';
 import type { ConfigFinding } from './configConflicts';
 import type { FolderTrustResult } from './folderTrust';
 import type { LaunchHold } from '../gates/launchGate';
@@ -582,7 +582,7 @@ export class Launcher {
       ...this.billingEntry(),
     };
     try {
-      await this.backend.update(id, { addLabels: [LABEL_RUNNING], status: 'in_progress', metadata });
+      await transitionInOneWrite(this.backend, id, { from: null, to: LABEL_RUNNING, status: 'in_progress', metadata });
       onProgress?.('Starting session');
       this.terminals.open(id, this.commandFor(id, sessionId), workspace.path);
       if (opts.show) {
@@ -624,7 +624,7 @@ export class Launcher {
     try {
       // Stamped before the label, same reasoning as the running label (bw-aakp): never shown queued without a reason.
       await meta(META_DISPATCH_WAIT_REASON, waitReason);
-      await this.backend.addLabel(id, LABEL_QUEUED);
+      await transition(this.backend, id, { from: null, to: LABEL_QUEUED });
       done.label = true;
       await this.backend.setStatus(id, 'in_progress');
       done.status = true;
@@ -697,7 +697,7 @@ export class Launcher {
       ...this.billingEntry(),
     };
     try {
-      await this.backend.update(id, { addLabels: [LABEL_RUNNING], removeLabels: [LABEL_QUEUED], metadata });
+      await transitionInOneWrite(this.backend, id, { from: LABEL_QUEUED, to: LABEL_RUNNING, metadata });
       this.terminals.open(id, this.commandFor(id, sessionId), workspace.path);
     } catch (err) {
       const problems = await this.rollBack(id, before, await this.claimed(id, before, LABEL_RUNNING, Object.keys(metadata)), workspace, LABEL_RUNNING, LABEL_QUEUED);
@@ -755,7 +755,7 @@ export class Launcher {
       }
     };
     if (done.label) {
-      await step('label', () => (restoreLabel ? this.backend.relabel(id, restoreLabel, [addedLabel]) : this.backend.removeLabel(id, addedLabel)));
+      await step('label', () => undoTransition(this.backend, id, addedLabel, restoreLabel));
     }
     if (done.status) {
       await step('status', () => this.backend.setStatus(id, 'open'));

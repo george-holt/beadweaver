@@ -71,9 +71,14 @@ for lite dispatch also live in this repo
     There are no known exceptions: bw-hsmx removed `dispatch` → `views/sessionOutput` and
     `views/planningModel`, and `backend` → `dispatch/mainBranch`, `cityBridge`, `conventions` and
     `installCommands`. A new edge that must point up is a design change, not an exception to add.
-  - **Dispatch lifecycle labels are written only through `src/dispatch/lifecycle.ts`.**
-    *(not enforced)* until bw-aekv adds a test that forbids direct label writes; bw-bbjt moved the
-    merge path onto it first
+  - **`src/dispatch/lifecycle.ts` is the only writer of `dispatch-*` labels** (`src/backend/**`
+    implements the writes it calls). Every other site changes a label through its `transition`,
+    `transitionChanges`/`transitionInOneWrite` (a label change that must share one write with status
+    and metadata), `undoTransition` or `dropDispatchLabels` (a bead leaving the lifecycle from an
+    arbitrary label set). Enforced by `src/test/suite/lifecycleWriters.test.ts` (suite
+    `lifecycle-writers`), which fails on a call to `addLabel`/`removeLabel`/`relabel`, or an
+    `addLabels`/`removeLabels` change, naming a `dispatch-*` label outside those places. bw-bbjt moved
+    the merge path onto it first and bw-aekv the rest
     ([decision](../decisions.md#dispatch-lifecycle-labels-are-written-only-through-srcdispatchlifecyclets-2026-11-15-bw-tfcg)).
 - **The `bd` adapter drives the CLI with JSON output** (`bd ... --json`)
   rather than reading Beads' Dolt storage directly, so Beadweaver doesn't

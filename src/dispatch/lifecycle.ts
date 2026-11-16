@@ -1,5 +1,6 @@
-import type { IssueBackend } from '../backend/types';
+import type { IssueBackend, IssueChanges } from '../backend/types';
 import {
+  isDispatchLabel,
   LABEL_CLEANUP_PENDING,
   LABEL_MERGING,
   LABEL_NEEDS_MERGE,
@@ -44,7 +45,9 @@ const LEGAL_FROM: ReadonlyMap<DispatchState, readonly DispatchState[]> = new Map
   [LABEL_VERIFYING, [LABEL_RUNNING, LABEL_WAITING, LABEL_NEEDS_MERGE, ...LEGACY_SOURCES]],
   [LABEL_NEEDS_MERGE, [LABEL_RUNNING, LABEL_VERIFYING, LABEL_WAITING, LABEL_MERGING, LABEL_PARKED, ...LEGACY_SOURCES]],
   [LABEL_WAITING, [null, LABEL_QUEUED, LABEL_RUNNING, LABEL_VERIFYING, LABEL_NEEDS_MERGE, LABEL_MERGING, LABEL_PARKED, LABEL_PR_OPEN, ...LEGACY_SOURCES]],
-  [LABEL_MERGING, [LABEL_NEEDS_MERGE, LABEL_WAITING, LABEL_PARKED]],
+  // null: a revert bead Beadweaver hands off itself and queues directly (autoRevert.ts); LABEL_VERIFYING: a passing verify
+  // whose gate queues the merge in the same write (verify.ts).
+  [LABEL_MERGING, [null, LABEL_NEEDS_MERGE, LABEL_WAITING, LABEL_PARKED, LABEL_VERIFYING]],
   [LABEL_PARKED, [LABEL_MERGING]],
   [LABEL_PR_OPEN, [LABEL_MERGING]],
   [LABEL_REVIEW, [LABEL_MERGING]],
@@ -92,12 +95,7 @@ export interface TransitionSpec {
 export async function transition(backend: LifecycleBackend, id: string, spec: TransitionSpec & { to: string }): Promise<void>;
 export async function transition(backend: LifecycleBackendWithRemove, id: string, spec: TransitionSpec): Promise<void>;
 export async function transition(backend: LifecycleBackend & Partial<Pick<IssueBackend, 'removeLabel'>>, id: string, spec: TransitionSpec): Promise<void> {
-  const from: readonly string[] = spec.from === null ? [] : typeof spec.from === 'string' ? [spec.from] : spec.from;
-  const sources: readonly DispatchState[] = from.length === 0 ? [null] : from;
-  const illegal = sources.find((s) => !isLegalTransition(s, spec.to));
-  if (illegal !== undefined) {
-    throw new IllegalTransitionError(id, sources, spec.to, illegal);
-  }
+  const from = validated(id, spec);
   for (const [key, value] of Object.entries(spec.metadata ?? {})) {
     await backend.setMetadata(id, key, value);
   }
@@ -109,6 +107,62 @@ export async function transition(backend: LifecycleBackend & Partial<Pick<IssueB
   } else {
     // `relabel` with nothing to remove is a plain add, still one bd write.
     await backend.relabel(id, spec.to, from);
+  }
+}
+
+/** The labels `spec.from` names, after checking each is a legal source for `spec.to`; throws {@link IllegalTransitionError} otherwise. */
+function validated(id: string, spec: TransitionSpec): readonly string[] {
+  const from: readonly string[] = spec.from === null ? [] : typeof spec.from === 'string' ? [spec.from] : spec.from;
+  const sources: readonly DispatchState[] = from.length === 0 ? [null] : from;
+  const illegal = sources.find((s) => !isLegalTransition(s, spec.to));
+  if (illegal !== undefined) {
+    throw new IllegalTransitionError(id, sources, spec.to, illegal);
+  }
+  return from;
+}
+
+/**
+ * A transition INTO a label as the `IssueChanges` of one `update`/`updateMany` write, for a caller that must change the
+ * label together with the status and metadata (a launch's claim, bw-vzhd.14; an epic's enqueue, bw-pbhb) so a reader
+ * never sees one without the others. Validated like {@link transition}. `id` only names the bead in an error.
+ */
+export function transitionChanges(spec: TransitionSpec & { to: string; status?: string }, id = ''): IssueChanges {
+  const from = validated(id, spec);
+  return {
+    addLabels: [spec.to],
+    ...(from.length > 0 ? { removeLabels: from.filter((l) => l !== spec.to) } : {}),
+    ...(spec.status !== undefined ? { status: spec.status } : {}),
+    ...(spec.metadata !== undefined ? { metadata: spec.metadata } : {}),
+  };
+}
+
+/** {@link transitionChanges} applied to one bead in one backend write. */
+export async function transitionInOneWrite(backend: Pick<IssueBackend, 'update'>, id: string, spec: TransitionSpec & { to: string; status?: string }): Promise<void> {
+  await backend.update(id, transitionChanges(spec, id));
+}
+
+/**
+ * Takes back a transition that did not complete (a launch whose session would not open): drops `added` and, when the
+ * bead had one, puts `restored` back. Best-effort cleanup, not a transition, so the table is not consulted.
+ */
+export async function undoTransition(backend: Pick<IssueBackend, 'relabel'>, id: string, added: string, restored: string): Promise<void>;
+export async function undoTransition(backend: Pick<IssueBackend, 'relabel' | 'removeLabel'>, id: string, added: string, restored?: string): Promise<void>;
+export async function undoTransition(backend: Pick<IssueBackend, 'relabel'> & Partial<Pick<IssueBackend, 'removeLabel'>>, id: string, added: string, restored?: string): Promise<void> {
+  if (restored) {
+    await backend.relabel(id, restored, [added]);
+  } else {
+    await backend.removeLabel?.(id, added);
+  }
+}
+
+/**
+ * Drops `labels` (only their `dispatch-*` ones) and adds nothing: the bead leaves the lifecycle from wherever it is. For
+ * a human's close or set-aside, a revert's return to its agent, and Resolve Label Conflict (which keeps one) -- exits
+ * from an arbitrary, possibly corrupt, set of labels that the table's one-label edges cannot describe.
+ */
+export async function dropDispatchLabels(backend: Pick<IssueBackend, 'removeLabel'>, id: string, labels: readonly string[]): Promise<void> {
+  for (const label of labels.filter(isDispatchLabel)) {
+    await backend.removeLabel(id, label);
   }
 }
 

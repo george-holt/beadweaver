@@ -42,6 +42,7 @@ import {
   WaitingReason,
   waitingReasonOf,
 } from './conventions';
+import { dropDispatchLabels } from './lifecycle';
 
 export type ReconcileKind =
   | 'verify-handoff'
@@ -530,9 +531,7 @@ export async function applyRevertReturn(backend: RevertReturnBackend, culprit: I
   if (r.reopenCulprit) {
     await backend.setMetadata(r.culpritId, META_FAILURE_REASON, r.reason);
     await backend.appendNotes(r.culpritId, `Returned to its agent by ${r.revertId}: ${r.reason}`);
-    for (const label of (culprit?.labels ?? []).filter(isDispatchLabel)) {
-      await backend.removeLabel(r.culpritId, label);
-    }
+    await dropDispatchLabels(backend, r.culpritId, culprit?.labels ?? []);
     for (const key of [META_MERGED_COMMIT, META_HANDOFF_AT, META_VERIFY]) {
       if (culprit?.metadata?.[key] !== undefined) {
         await backend.unsetMetadata(r.culpritId, key);

@@ -14,6 +14,7 @@ import type { CityWriter, SessionController } from '../backend/cityWriterTypes';
 import { GasCityFetch } from '../backend/gasCityClient';
 import { fetchPending, respond as respondToInteraction } from '../backend/gasCityInteraction';
 import { HANDOFF_KEYS, LABEL_QUEUED, META_HANDOFF_AT } from './conventions';
+import { LifecycleBackend, transition } from './lifecycle';
 
 /** On `U`: points at its current city work order. */
 export const META_GAS_CITY_BEAD = 'gas_city_bead';
@@ -211,8 +212,8 @@ export async function routeByBackend<T>(backend: string, opts: { lite: () => Pro
   return backend === 'gasCity' ? opts.city() : opts.lite();
 }
 
-/** Addressable-`addLabel` plus the bridge's own deps: what {@link gasCitySling} needs. */
-export type GasCitySlingDeps = BridgeDeps & { addLabel: (id: string, label: string) => Promise<void> };
+/** The user bead store (for the lifecycle's `dispatch-queued` write) plus the bridge's own deps: what {@link gasCitySling} needs. */
+export type GasCitySlingDeps = BridgeDeps & { backend: LifecycleBackend };
 
 /**
  * Sling to the city (bw-hs8.13, §2): `dispatch-queued` first -- before {@link slingToCity} creates
@@ -221,7 +222,7 @@ export type GasCitySlingDeps = BridgeDeps & { addLabel: (id: string, label: stri
  * ordering the Lite launcher uses for its own label write.
  */
 export async function gasCitySling(id: string, agent: string, deps: GasCitySlingDeps): Promise<{ cId: string }> {
-  await deps.addLabel(id, LABEL_QUEUED);
+  await transition(deps.backend, id, { from: null, to: LABEL_QUEUED });
   const u = await deps.user.show(id);
   return slingToCity(u, agent, deps);
 }

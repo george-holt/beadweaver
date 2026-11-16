@@ -21,7 +21,7 @@ import { boundReason, type EventSink } from './events';
 import { bootstrapLandedRef } from './landedRef';
 import { resolveMainRef } from './mainBranch';
 import { isDispatchLabel, isHeld, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, LABEL_WAITING, META_FAILURE_REASON, META_RETRY_COUNT, META_VERIFY, META_WAITING_REASON, waitingLabelOf } from './conventions';
-import { markWaiting } from './lifecycle';
+import { markWaiting, transition } from './lifecycle';
 import { META_VERIFY_CLAIM, VERIFY_NOT_STARTED, verifyOwed } from './reconcile';
 import { withoutAsar } from './noAsarFs';
 import { ChangedFile, VerifyBackend, verifyBead, VerifyOptions, VerifyResult, VerifyWorkspace } from './verify';
@@ -1030,7 +1030,7 @@ async function runVerify(
     // replaces dispatch-verifying with the outcome.
     const from = labels.filter((l) => isDispatchLabel(l) && l !== LABEL_VERIFYING);
     if (!labels.includes(LABEL_VERIFYING)) {
-      await backend.relabel(id, LABEL_VERIFYING, from);
+      await transition(backend, id, { from, to: LABEL_VERIFYING });
       // bw-aftb.2: this window set the label itself, so it is observed: a session that ended without moving the bead
       // itself, or a recheck of a bead already waiting or ready.
       const sessionEnded = labels.some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING);

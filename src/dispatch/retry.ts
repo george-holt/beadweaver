@@ -18,6 +18,7 @@ import {
   waitingLabelOf,
   waitingReasonOf,
 } from './conventions';
+import { transition, undoTransition } from './lifecycle';
 import { verifyLogPathOf } from './verify';
 
 export type RetryBackend = Pick<IssueBackend, 'show' | 'relabel' | 'setMetadata' | 'unsetMetadata'>;
@@ -184,7 +185,7 @@ export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<Re
   const attempt = await recordAttempt(id, plan, deps);
   // One write: never outside a held state, never two labels on a read (bw-yyag). A stray second dispatch-*
   // label is cleared in the same write (bw-rdcs.17).
-  await deps.backend.relabel(id, LABEL_RUNNING, (issue.labels ?? []).filter((l) => isDispatchLabel(l) && l !== LABEL_RUNNING));
+  await transition(deps.backend, id, { from: (issue.labels ?? []).filter((l) => isDispatchLabel(l) && l !== LABEL_RUNNING), to: LABEL_RUNNING });
   // After the label, so dispatch-waiting is never read without its reason; no reason outlives the wait (bw-xncg.3).
   if (plan.meta[META_WAITING_REASON] !== undefined) {
     await deps.backend.unsetMetadata(id, META_WAITING_REASON);
@@ -196,7 +197,7 @@ export async function retryFailedVerify(id: string, deps: RetryDeps): Promise<Re
     if (reason !== undefined) {
       await deps.backend.setMetadata(id, META_WAITING_REASON, reason);
     }
-    await deps.backend.relabel(id, LABEL_WAITING, [LABEL_RUNNING]);
+    await transition(deps.backend, id, { from: LABEL_RUNNING, to: LABEL_WAITING });
     await restoreAttempt(id, plan, deps);
     return startFailed(id, err);
   }
@@ -258,11 +259,11 @@ export async function sendMergeFix(id: string, failure: IntegrationFailure, deps
   const from = (issue.labels ?? []).filter((l) => isDispatchLabel(l) && l !== LABEL_RUNNING);
   await deps.backend.setMetadata(id, META_MERGE_FIX_COUNT, String(attempt));
   await deps.backend.setMetadata(id, META_DISPATCH_STARTED_AT, new Date().toISOString());
-  await deps.backend.relabel(id, LABEL_RUNNING, from);
+  await transition(deps.backend, id, { from, to: LABEL_RUNNING });
   try {
     return { sent: true, attempt, via: await deliver(id, prompt, session, cwd, deps) };
   } catch (err) {
-    await deps.backend.relabel(id, from[0] ?? LABEL_MERGING, [LABEL_RUNNING]);
+    await undoTransition(deps.backend, id, LABEL_RUNNING, from[0] ?? LABEL_MERGING);
     await deps.backend.setMetadata(id, META_MERGE_FIX_COUNT, String(spent));
     const prior = meta[META_DISPATCH_STARTED_AT];
     if (typeof prior === 'string') {

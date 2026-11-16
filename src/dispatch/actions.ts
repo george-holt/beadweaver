@@ -47,7 +47,7 @@ import {
   waitingLabelOf,
   waitingReasonOf,
 } from './conventions';
-import { markCleanupPending } from './lifecycle';
+import { dropDispatchLabels, markCleanupPending, transition } from './lifecycle';
 import { EnqueueManyResult, ExplainCostResult, LaunchOptions, LaunchResult, OutputTarget, RelaunchResult, ShowSessionResult, SlingContext, StopBeadResult } from './launcher';
 import type { QueueGit } from './mergeQueue';
 import { createFollowUp } from './followUp';
@@ -653,7 +653,7 @@ export class DispatchActions {
     const { backend } = this.deps;
     const commit = typeof before.metadata?.[META_MERGED_COMMIT] === 'string' ? before.metadata[META_MERGED_COMMIT] : undefined;
     await backend.close(id, `${commit ? `Merged to main in ${commit}; ` : ''}${why}`);
-    await backend.removeLabel(id, LABEL_REVIEW);
+    await transition(backend, id, { from: LABEL_REVIEW, to: null });
     if (commit !== undefined) {
       await markCleanupPending(backend, id, commit, commit);
     }
@@ -728,7 +728,7 @@ export class DispatchActions {
         throw new BackendError('bad-output', `${id}'s ${META_DX_RATING} did not read back after Merge, so it was not queued`);
       }
     }
-    await backend.relabel(id, LABEL_MERGING, [from]);
+    await transition(backend, id, { from, to: LABEL_MERGING });
     this.deps.refresh();
     const after = (await backend.show(id)).labels ?? [];
     if (!after.includes(LABEL_MERGING) || after.includes(from)) {
@@ -824,7 +824,7 @@ export class DispatchActions {
         `${id} has no ${META_REVIEW_APPROVAL} covering its [review] criteria when read back after Accept and defer, so it was not queued`,
       );
     }
-    await backend.relabel(id, LABEL_MERGING, [LABEL_NEEDS_MERGE]);
+    await transition(backend, id, { from: LABEL_NEEDS_MERGE, to: LABEL_MERGING });
     this.deps.refresh();
     const after = (await backend.show(id)).labels ?? [];
     if (!after.includes(LABEL_MERGING) || after.includes(LABEL_NEEDS_MERGE)) {
@@ -954,9 +954,7 @@ export class DispatchActions {
     }
     // Gas City's abandon sequence (bw-hs8.13): best effort, and after U's own write, which is what matters here.
     await this.deps.cityAbandon?.(id).catch(() => undefined);
-    for (const label of labels) {
-      await backend.removeLabel(id, label);
-    }
+    await dropDispatchLabels(backend, id, labels);
     for (const key of [META_FAILURE_REASON, META_SESSION_ID, META_WAITING_REASON]) {
       if (meta[key] !== undefined) {
         await backend.unsetMetadata(id, key);
@@ -1066,11 +1064,7 @@ export class DispatchActions {
     if (keep === undefined) {
       return { resolved: false, reason: 'cancelled', message: 'Resolve label conflict cancelled' };
     }
-    for (const label of labels) {
-      if (label !== keep) {
-        await backend.removeLabel(id, label);
-      }
-    }
+    await dropDispatchLabels(backend, id, labels.filter((l) => l !== keep));
     this.deps.refresh();
     const after = (await backend.show(id)).labels ?? [];
     const afterDispatch = after.filter(isDispatchLabel);
@@ -1112,11 +1106,11 @@ export class DispatchActions {
     }
     await backend.setMetadata(id, META_MERGED_COMMIT, chosen);
     await backend.close(id, `Merged to main in ${chosen}; confirmed already merged by the user.`);
-    for (const label of [waitingLabelOf(before), LABEL_MERGING].filter((l): l is string => l !== undefined)) {
-      if (labels.includes(label)) {
-        await backend.removeLabel(id, label);
-      }
-    }
+    await dropDispatchLabels(
+      backend,
+      id,
+      [waitingLabelOf(before), LABEL_MERGING].filter((l): l is string => l !== undefined && labels.includes(l)),
+    );
     // This close bypasses the merge queue's own `finish()`, so nothing has removed the bead's
     // worktree/branch yet (bw-ftbk): mark it for the reconciler's R3 to pick up.
     await markCleanupPending(backend, id, chosen, chosen);
@@ -1150,9 +1144,7 @@ export class DispatchActions {
     }
     const by = this.deps.reviewer?.() ?? os.userInfo().username;
     await backend.close(id, `Merged to main in ${commit}; accepted unverified by ${by}.`);
-    for (const label of (before.labels ?? []).filter(isDispatchLabel)) {
-      await backend.removeLabel(id, label);
-    }
+    await dropDispatchLabels(backend, id, before.labels ?? []);
     const meta = before.metadata ?? {};
     for (const key of [META_FAILURE_REASON, META_VERIFY]) {
       if (meta[key] !== undefined) {

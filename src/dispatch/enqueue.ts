@@ -13,6 +13,7 @@
 
 import { Issue, IssueBackend, IssueChanges } from '../backend/types';
 import { isSlingable } from './epicSling';
+import { transitionChanges } from './lifecycle';
 import { decodeSling, encodeSling, isDispatchLabel, LABEL_QUEUED, META_DISPATCH_WAIT_REASON, META_SLING, WAIT_REASON_BLOCKED } from './conventions';
 
 /** metadata key on every child of one enqueue write: the ids of that whole write, comma-separated. */
@@ -27,15 +28,16 @@ export const ENQUEUE_REPAIR_WINDOW_MS = 24 * 60 * 60 * 1000;
  * finds a pool, the cap or the capacity gate holding the bead.
  */
 export function enqueueChanges(set: readonly string[], at: string): IssueChanges {
-  return {
-    addLabels: [LABEL_QUEUED],
+  return transitionChanges({
+    from: null,
+    to: LABEL_QUEUED,
     status: 'in_progress',
     metadata: {
       [META_DISPATCH_WAIT_REASON]: WAIT_REASON_BLOCKED,
       [META_SLING]: encodeSling({ at }),
       [META_ENQUEUE_SET]: set.join(','),
     },
-  };
+  });
 }
 
 /** A repair the reconciler applies: finish a partly applied enqueue, or clear a wait reason left behind with no label. */

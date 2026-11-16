@@ -341,21 +341,24 @@ suite('routeByBackend: gasCity routes to the city, everything else keeps the exi
 });
 
 suite('gasCitySling: dispatch-queued first, then slingToCity (bw-hs8.13 AC1/AC2)', () => {
-  test('addLabel(dispatch-queued) runs before slingToCity creates C and stamps U', async () => {
+  test('the queued label (through the lifecycle) is written before slingToCity creates C and stamps U', async () => {
     const city = new FakeCityWriter();
     const user = new FakeIssueBackend();
     const session = new FakeSessionController();
     const u = userBead();
     user.seed(u);
     const calls: string[] = [];
-    const addLabel = async (id: string, label: string) => {
-      calls.push(`addLabel ${label}`);
-      await user.addLabel(id, label);
+    const backend = {
+      setMetadata: user.setMetadata.bind(user),
+      relabel: async (id: string, add: string, remove: readonly string[]) => {
+        calls.push(`relabel ${add} -${remove.join(',')}`);
+        await user.relabel(id, add, remove);
+      },
     };
 
-    const { cId } = await gasCitySling(u.id, 'worker', { ...deps(city, user, session), addLabel });
+    const { cId } = await gasCitySling(u.id, 'worker', { ...deps(city, user, session), backend });
 
-    assert.deepStrictEqual(calls, ['addLabel dispatch-queued']);
+    assert.deepStrictEqual(calls, ['relabel dispatch-queued -']);
     const uAfter = await user.show(u.id);
     assert.ok((uAfter.labels ?? []).includes('dispatch-queued'));
     assert.strictEqual(uAfter.metadata?.[META_GAS_CITY_BEAD], cId);

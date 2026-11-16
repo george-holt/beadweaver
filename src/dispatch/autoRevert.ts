@@ -23,7 +23,7 @@ import {
   META_REVIEW_REJECTION,
   META_VERIFY,
 } from './conventions';
-import { markWaiting } from './lifecycle';
+import { dropDispatchLabels, markWaiting, transitionChanges } from './lifecycle';
 import { FixForwardBackend, fixForwardRedMain, META_RED_COMMIT, META_RED_SINCE, META_RED_TEST } from './intervalChecks';
 
 export type RevertResult = { ok: true } | { ok: false; reason: string };
@@ -103,19 +103,23 @@ export async function revertCulprits(deps: AutoRevertDeps, titles: readonly stri
     }
     const range = `${red.metadata?.[META_RED_SINCE]}..${red.metadata?.[META_RED_COMMIT]}`;
     const finding = `Bisect of ${range} found commit ${sha}, landed by ${culpritId}, as the first commit where "${title}" fails.`;
-    await backend.update(created.id, {
-      metadata: {
-        git_branch: branch,
-        git_worktree_path: dir,
-        outcome: 'done',
-        summary: `Reverts ${short(sha)} (${culpritId}), which broke "${title}" on main.`,
-        handoff: `Written by Beadweaver, not a session. ${finding} The revert is \`git revert --no-edit ${sha}\` on origin/main (${short(made.commit)}); the merge queue runs the usual merge checks on it before it lands.`,
-        tests_touched: '[]',
-        ac_evidence: JSON.stringify([{ criterion: 1, met: true, evidence: `git revert --no-edit ${sha} applied cleanly to origin/main as ${made.commit}. ${finding}` }]),
-        [META_HANDOFF_AT]: deps.now().toISOString(),
-      },
-      addLabels: [LABEL_MERGING],
-    });
+    await backend.update(
+      created.id,
+      transitionChanges({
+        from: null,
+        to: LABEL_MERGING,
+        metadata: {
+          git_branch: branch,
+          git_worktree_path: dir,
+          outcome: 'done',
+          summary: `Reverts ${short(sha)} (${culpritId}), which broke "${title}" on main.`,
+          handoff: `Written by Beadweaver, not a session. ${finding} The revert is \`git revert --no-edit ${sha}\` on origin/main (${short(made.commit)}); the merge queue runs the usual merge checks on it before it lands.`,
+          tests_touched: '[]',
+          ac_evidence: JSON.stringify([{ criterion: 1, met: true, evidence: `git revert --no-edit ${sha} applied cleanly to origin/main as ${made.commit}. ${finding}` }]),
+          [META_HANDOFF_AT]: deps.now().toISOString(),
+        },
+      }),
+    );
     await backend.addDependency(created.id, culpritId, 'related');
     await backend.addDependency(created.id, red.id, 'related');
     await backend.appendNotes(red.id, `Reverting ${short(sha)} (${culpritId}) through the merge queue as ${created.id} (onPostMergeFailure: revert).`);
@@ -195,19 +199,23 @@ export async function revertMergedBead(deps: AutoRevertDeps & { backend: HumanRe
     return { ok: false, reason: 'branch-failed', message: `${REVERT_CONFLICT_REASON}: ${made.reason}` };
   }
   const finding = `The user reverted ${id}'s merge ${sha}: ${why}`;
-  await backend.update(created.id, {
-    metadata: {
-      git_branch: branch,
-      git_worktree_path: dir,
-      outcome: 'done',
-      summary: `Reverts ${short(sha)} (${id}) at the user's request.`,
-      handoff: `Written by Beadweaver, not a session. ${finding} The revert is \`git revert --no-edit ${sha}\` on origin/main (${short(made.commit)}); the merge queue runs the usual merge checks on it before it lands.`,
-      tests_touched: '[]',
-      ac_evidence: JSON.stringify([{ criterion: 1, met: true, evidence: `git revert --no-edit ${sha} applied cleanly to origin/main as ${made.commit}. ${finding}` }]),
-      [META_HANDOFF_AT]: deps.now().toISOString(),
-    },
-    addLabels: [LABEL_MERGING],
-  });
+  await backend.update(
+    created.id,
+    transitionChanges({
+      from: null,
+      to: LABEL_MERGING,
+      metadata: {
+        git_branch: branch,
+        git_worktree_path: dir,
+        outcome: 'done',
+        summary: `Reverts ${short(sha)} (${id}) at the user's request.`,
+        handoff: `Written by Beadweaver, not a session. ${finding} The revert is \`git revert --no-edit ${sha}\` on origin/main (${short(made.commit)}); the merge queue runs the usual merge checks on it before it lands.`,
+        tests_touched: '[]',
+        ac_evidence: JSON.stringify([{ criterion: 1, met: true, evidence: `git revert --no-edit ${sha} applied cleanly to origin/main as ${made.commit}. ${finding}` }]),
+        [META_HANDOFF_AT]: deps.now().toISOString(),
+      },
+    }),
+  );
   await backend.addDependency(created.id, id, 'related');
   await returnToAgent(backend, original, created.id, why);
   return { ok: true, revertId: created.id };
@@ -224,9 +232,7 @@ async function returnToAgent(backend: HumanRevertBackend, original: Issue, rever
   await backend.setMetadata(id, META_FAILURE_REASON, `Reverted by the user: ${why}`);
   if (original.status === 'closed') {
     await backend.appendNotes(id, `Reverted by the user (${revertId}): ${why}`);
-    for (const label of (original.labels ?? []).filter(isDispatchLabel)) {
-      await backend.removeLabel(id, label);
-    }
+    await dropDispatchLabels(backend, id, original.labels ?? []);
     for (const key of [META_MERGED_COMMIT, META_HANDOFF_AT, META_VERIFY]) {
       if (original.metadata?.[key] !== undefined) {
         await backend.unsetMetadata(id, key);

@@ -119,6 +119,7 @@ import { fileIntervalStateStore, fileRedMain, intervalGreen } from './dispatch/i
 import { gateCommandsOf, mergedTiersOf, Validations } from './dispatch/validations';
 import { fileMainBaselineStore, mainBaselineGate } from './dispatch/mainBaseline';
 import { LABEL_MERGING, LABEL_PARKED, META_FAILURE_REASON, META_WAITING_REASON } from './dispatch/conventions';
+import { transition } from './dispatch/lifecycle';
 import { BackendError, CreateIssueInput, Issue } from './backend/types';
 import { CityConfig, CityNotConfiguredError, cityConfigFromSettings, CityStore, execWsl, supervisorUrl } from './backend/cityStore';
 import { createGasCitySessionController, createGasCityWriter, cityNameOf } from './backend/gasCityWriter';
@@ -1185,13 +1186,14 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       if (!backend) {
         throw new Error('no bead store is open');
       }
-      if (relabel.failureReason !== undefined) {
-        await backend.setMetadata(id, META_FAILURE_REASON, relabel.failureReason);
-      }
-      if (relabel.waitingReason !== undefined) {
-        await backend.setMetadata(id, META_WAITING_REASON, relabel.waitingReason);
-      }
-      await backend.relabel(id, relabel.to, relabel.from);
+      await transition(backend, id, {
+        from: relabel.from,
+        to: relabel.to,
+        metadata: {
+          ...(relabel.failureReason !== undefined ? { [META_FAILURE_REASON]: relabel.failureReason } : {}),
+          ...(relabel.waitingReason !== undefined ? { [META_WAITING_REASON]: relabel.waitingReason } : {}),
+        },
+      });
       source.requestRefresh();
     },
     isInFlight: (id) => sessionEndChain.isInFlight(id),
@@ -1213,7 +1215,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       if (!backend) {
         throw new Error('no bead store is open');
       }
-      await backend.relabel(id, LABEL_MERGING, [LABEL_PARKED]);
+      await transition(backend, id, { from: LABEL_PARKED, to: LABEL_MERGING });
       source.requestRefresh();
     },
     // bw-pbhb (R13): finish an epic enqueue a restart cut short, or clear a wait reason left with no label.
@@ -1310,7 +1312,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     }
     const backend = requireRealBackend();
     try {
-      await gasCitySling(id, gasCityAgent(), { ...gasCityBridgeDeps(gate.config), addLabel: (bid, label) => backend.addLabel(bid, label) });
+      await gasCitySling(id, gasCityAgent(), { ...gasCityBridgeDeps(gate.config), backend });
       return { launched: true };
     } catch (err) {
       return { launched: false, reason: 'store-unsafe', message: err instanceof Error ? err.message : String(err) };
