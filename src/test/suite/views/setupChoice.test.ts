@@ -38,6 +38,36 @@ function fixture(trackBeads: boolean): { home: string; repo: string; tracked: ()
   return { home: path.join(base, 'home'), repo, tracked: () => trackBeads };
 }
 
+suite('setup landing choice (bw-perw AC5)', () => {
+  test('a Stealth save records the landing choice, an empty one clears it, and the page model and html show it', () => {
+    const f = fixture(false);
+    const deps = { home: f.home, repoRoot: f.repo, tracked: f.tracked };
+    assert.strictEqual(applyChoice(deps, { mode: 'stealth', storeLocation: 'checkout', landing: 'local' }).ok, true);
+    assert.strictEqual(readProjectSettings(f.home, 'team-repo').landing, 'local');
+    const model = setupModel(deps);
+    assert.strictEqual(model.landing, 'local');
+    const html = renderSetup(model, 'n');
+    assert.match(html, /id="landing"/);
+    assert.match(html, /<option value="local" selected>/);
+    assert.strictEqual(applyChoice(deps, { mode: 'stealth', storeLocation: 'checkout', landing: '' }).ok, true);
+    assert.strictEqual(readProjectSettings(f.home, 'team-repo').landing, undefined);
+    assert.strictEqual(setupModel(deps).landing, '');
+  });
+
+  test('a message without the field, or an unknown value, leaves the recorded landing alone; Shared never records one', () => {
+    const f = fixture(false);
+    const deps = { home: f.home, repoRoot: f.repo, tracked: f.tracked };
+    applyChoice(deps, { mode: 'stealth', storeLocation: 'checkout', landing: 'pullRequest' });
+    applyChoice(deps, { mode: 'stealth', storeLocation: 'checkout' });
+    assert.strictEqual(readProjectSettings(f.home, 'team-repo').landing, 'pullRequest');
+    assert.strictEqual(applyChoice(deps, { mode: 'stealth', storeLocation: 'checkout', landing: 'bogus' }).ok, false);
+    assert.strictEqual(readProjectSettings(f.home, 'team-repo').landing, 'pullRequest');
+    const g = fixture(false);
+    applyChoice({ home: g.home, repoRoot: g.repo, tracked: g.tracked }, { mode: 'shared', landing: 'local' });
+    assert.strictEqual(readProjectSettings(g.home, 'team-repo').landing, undefined);
+  });
+});
+
 suite('setup choice (bw-dfsv.1)', () => {
   test('a repo with no recorded mode reads as unrecorded Shared, so the page is due', () => {
     const f = fixture(false);

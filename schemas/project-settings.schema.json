@@ -118,6 +118,10 @@
       "type": "string",
       "description": "The branch beads land on when it is not the repo's default branch (a feature branch). Absent: the default branch. The branch must exist locally or on origin, or launching and merging are refused."
     },
+    "landing": {
+      "enum": ["pullRequest", "local"],
+      "description": "Stealth only: how Merge lands a bead. pullRequest pushes a neutrally named branch and opens a GitHub pull request; local squashes onto the local target branch and pushes nothing. Absent: a GitHub origin lands by pull request, any other origin lands locally."
+    },
     "rankMode": {
       "enum": ["epicFirst", "priorityFirst"],
       "description": "Stealth only: the ranking mode Toggle Ranking Mode chose."

@@ -16,7 +16,7 @@ mechanisms are used: [docs/decisions.md](../decisions.md) ("Stealth is the user'
 | Working tree | `.beads/` and the tools are committed | nothing added; `.beads/` hidden by `.git/info/exclude` |
 | Remote | `bead/*` branches, `refs/dolt/data` | nothing *(not built: bw-dfsv.5)* |
 | History | bead ids in commit subjects | none *(not built: bw-dfsv.6)* |
-| Landing | the queue squashes and pushes `main` | the queue opens a pull request (built, bw-dfsv.6: [Landing by pull request](#landing-by-pull-request-bw-dfsv6); the bead following its PR to Merged is *not built*: bw-dfsv.7) |
+| Landing | the queue squashes and pushes `main` | the queue opens a pull request (built, bw-dfsv.6: [Landing by pull request](#landing-by-pull-request-bw-dfsv6); the bead following its PR to Merged is *not built*: bw-dfsv.7), or, by the `landing` choice, squashes onto the local target branch and pushes nothing ([Landing locally](#landing-locally-bw-perw)) |
 | Git hooks and config | `bd init` may set `core.hooksPath` | none installed, no git config written |
 | Backup | may sync to a remote | local only |
 
@@ -222,6 +222,39 @@ opens the missing PR for the branch as pushed (no re-squash); only with neither 
 interrupted at any point therefore opens at most one PR.
 
 **Batches.** A Stealth repo's beads are never batched (`pass`): one PR each.
+
+## Landing locally (bw-perw)
+
+A Stealth repo can land a bead on the user's **local target branch** and push nothing: the user opens the work item and
+the pull request themselves (an Azure DevOps origin, say, where `gh` has nowhere to go).
+
+**The choice.** `landing` in `~/.beadweaver/projects/<name>.json`, beside `mode` and `targetBranch`: `pullRequest` or
+`local`. The setup page's *How should finished beads land?* field sets it (Stealth only; "Decide from origin" clears it).
+With none recorded, `stealthLanding` (`src/backend/stealth.ts`) decides from origin: a GitHub origin keeps pull-request
+landing, anything else (an ADO or other host, or no origin) lands locally. Read fresh at each pass, so a change applies
+from the next Merge.
+
+**What Merge does** (`MergeQueue.landLocally`, `QueueGit.landLocal`, `mergeGit.ts`), after the same re-check and the same
+"nothing to land" shortcut as above, and with no `PrHost` call (no `gh`, no GitHub remote needed):
+
+1. **Refuses first**, back at Ready to merge with a reason and nothing changed (`localLandProblem`), when the target branch
+   is missing, is checked out in a worktree other than the main checkout, or is checked out in the main checkout with
+   uncommitted changes.
+2. **Squashes** the bead branch onto the local target branch with the bead title as subject, every bead id stripped (as in
+   a pull-request land). When the main checkout holds the target it is committed there (the checkout moves with the
+   branch); when nothing holds it the squash is built in a temporary worktree and the branch ref moves by compare-and-swap.
+   Nothing is fetched or pushed; the integration ref (`refs/beadweaver/<target>`) is not moved.
+3. **Closes** the bead with `merged_commit` = the squash, stamped before the close so a retry never squashes twice.
+
+A squash that conflicts leaves the branch and the checkout exactly as they were and puts the bead in Waiting on the user
+with the reason: the integration ref the queue merges into a bead branch is not the local target, so it cannot resolve this.
+
+**Reading it back.** `isOnMain` and `branchMergedTip` also accept a commit on the local target branch when the repo lands
+locally, so the reconciler sees a locally landed bead as merged although its sha differs from the bead branch's.
+
+**Residual.** If the user later rebases or rewrites the local target so the squash is no longer on it, the reconciler no
+longer finds `merged_commit` on the target and leaves that closed bead's worktree and branch alone (the safe answer); it
+does not reopen it. Delete them by hand once the work has landed.
 
 ## Following the pull request (bw-dfsv.7)
 

@@ -74,7 +74,13 @@ export interface ProjectSettings {
   /** The branch beads land on when it is not the repo's default branch (bw-rjqy); absent means the default branch. Read by
    * kit/hooks/lib/main-branch.js, the one resolver, straight from this file; recorded here so nothing enters a Stealth repo's tree. */
   targetBranch?: string;
+  /** Stealth only (bw-perw): how Merge lands a bead, `pullRequest` (push a neutral branch, open a PR) or `local` (squash onto the
+   * local target branch, push nothing). Absent until chosen: `stealthLanding` (src/backend/stealth.ts) then decides from origin. */
+  landing?: StealthLanding;
 }
+
+/** How a Stealth repo's beads land (bw-perw, docs/design/stealth.md). */
+export type StealthLanding = 'pullRequest' | 'local';
 
 export type PostMergeFailure = 'revert' | 'fixForward';
 
@@ -188,6 +194,7 @@ export function parseProjectSettings(raw: unknown): ProjectSettings {
     ...(typeof r.repositoryPath === 'string' && r.repositoryPath.trim() !== '' ? { repositoryPath: r.repositoryPath } : {}),
     ...(typeof r.targetBranch === 'string' && r.targetBranch.trim() !== '' ? { targetBranch: r.targetBranch.trim() } : {}),
     ...(r.rankMode === 'epicFirst' || r.rankMode === 'priorityFirst' ? { rankMode: r.rankMode } : {}),
+    ...(r.landing === 'pullRequest' || r.landing === 'local' ? { landing: r.landing } : {}),
   };
 }
 
@@ -239,6 +246,19 @@ export function writeProjectMode(home: string, name: string, mode: RepoMode, sto
     next.storeLocation = storeLocation;
   } else {
     delete next.storeLocation;
+  }
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.writeFileSync(dest, JSON.stringify(next, null, 2) + '\n');
+}
+
+/** Records (or, with `undefined`, clears) how a Stealth repo's beads land (bw-perw), keeping every other key. Writes only under `home`. */
+export function writeProjectLanding(home: string, name: string, landing: StealthLanding | undefined): void {
+  const dest = projectSettingsPath(home, name);
+  const next: Record<string, unknown> = { ...readLoose(dest) };
+  if (landing === undefined) {
+    delete next.landing;
+  } else {
+    next.landing = landing;
   }
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, JSON.stringify(next, null, 2) + '\n');

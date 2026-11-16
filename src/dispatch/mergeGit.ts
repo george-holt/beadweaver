@@ -219,8 +219,59 @@ export function gitQueueGit(
   removeTempDir: (dir: string) => Promise<void> = (dir) => withoutAsar(() => fs.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })),
   runner: GitRunner = run,
   strategy: LandStrategyReader = squashStrategy,
+  /** bw-perw: whether this repo lands locally (Stealth), so a commit on the local target branch counts as landed. */
+  localLanding: () => boolean = () => false,
 ): QueueGit {
   const hasOrigin = async () => (await run(repo, ['remote', 'get-url', 'origin'])).code === 0;
+
+  const sameDir = (a: string, b: string): boolean => {
+    const norm = (p: string) => (process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p));
+    return norm(a) === norm(b);
+  };
+
+  /**
+   * The local target branch for a local land (bw-perw): its tip, and whether the main checkout holds it. A `problem` is
+   * a reason to refuse before anything moves: the branch is missing, held by another worktree, or the checkout is dirty.
+   */
+  const localTarget = async (): Promise<{ problem?: string; checkedOutHere: boolean; tip: string }> => {
+    const refuse = (problem: string) => ({ problem, checkedOutHere: false, tip: '' });
+    const missing = targetProblem(repo);
+    if (missing !== undefined) {
+      return refuse(missing);
+    }
+    const tip = await run(repo, ['rev-parse', '--verify', '--quiet', `refs/heads/${mainRef}^{commit}`]);
+    if (tip.code !== 0 || tip.stdout === '') {
+      return refuse(`the local branch ${mainRef} does not exist, so there is nothing to land onto`);
+    }
+    const listed = await run(repo, ['worktree', 'list', '--porcelain']);
+    if (listed.code !== 0) {
+      return refuse(`could not list worktrees: ${listed.stderr || `exit ${listed.code}`}`);
+    }
+    let holder: string | undefined;
+    let current: string | undefined;
+    for (const line of listed.stdout.split('\n')) {
+      if (line.startsWith('worktree ')) {
+        current = line.slice('worktree '.length).trim();
+      } else if (line.trim() === `branch refs/heads/${mainRef}`) {
+        holder = current;
+      }
+    }
+    if (holder === undefined) {
+      return { checkedOutHere: false, tip: tip.stdout };
+    }
+    if (!sameDir(holder, repo)) {
+      return refuse(`${mainRef} is checked out in another worktree (${holder}), not the main checkout; check out something else there, then Merge again. Nothing was changed`);
+    }
+    const status = await run(repo, ['status', '--porcelain', '--untracked-files=all']);
+    if (status.code !== 0 || status.stdout.split('\n').filter((l) => l !== '').some((l) => !isAllowedDirtyLine(l))) {
+      return refuse(`the main checkout has uncommitted changes on ${mainRef}; commit or stash them, then Merge again. Nothing was changed`);
+    }
+    return { checkedOutHere: true, tip: tip.stdout };
+  };
+
+  /** Whether `commit` is on the local target branch (only meaningful when this repo lands locally). */
+  const onLocalTarget = async (commit: string): Promise<boolean> =>
+    localLanding() && (await runner(repo, ['merge-base', '--is-ancestor', commit, `refs/heads/${mainRef}`])).code === 0;
 
   /**
    * What has landed (docs/design/main-authority.md 4.1): the queue's own ref, `refs/beadweaver/<mainRef>`, read
@@ -402,6 +453,9 @@ export function gitQueueGit(
     catchUp: () => catchUpLandedRef(runner, repo, mainRef),
 
     async isOnMain(commit, pass) {
+      if (await onLocalTarget(commit)) {
+        return true; // bw-perw: a local land never reaches the integration ref; the local target branch is where it lives
+      }
       const ref = pass ? await (pass.landed ??= landedRef()) : await landedRef();
       return (await runner(repo, ['merge-base', '--is-ancestor', commit, ref])).code === 0;
     },
@@ -465,6 +519,53 @@ export function gitQueueGit(
       }
     },
 
+    localLandProblem: async () => (await localTarget()).problem,
+
+    // bw-perw: squash onto the local target branch; nothing is fetched or pushed.
+    async landLocal(branch, message) {
+      const t = await localTarget();
+      if (t.problem !== undefined) {
+        return { ok: false, reason: t.problem };
+      }
+      const ref = `refs/heads/${mainRef}`;
+      const dir = t.checkedOutHere ? repo : await fs.mkdtemp(path.join(os.tmpdir(), 'bw-land-'));
+      try {
+        if (!t.checkedOutHere) {
+          await must(repo, ['worktree', 'add', '--detach', dir, t.tip]);
+        }
+        let committed: Awaited<ReturnType<typeof commitBranch>>;
+        try {
+          committed = await commitBranch(dir, branch, message, 'squash');
+        } catch (e) {
+          committed = { ok: false, kind: 'failed', output: e instanceof Error ? e.message : String(e) };
+        }
+        if (!committed.ok) {
+          if (t.checkedOutHere) {
+            await run(repo, ['reset', '--hard', t.tip]); // the checkout was clean: this only drops the squash's own staged state
+          }
+          if (committed.kind === 'empty') {
+            return { ok: false, reason: `${branch} adds nothing to ${mainRef}` };
+          }
+          const conflict = /conflict/i.test(committed.output);
+          return { ok: false, reason: `squash of ${branch} onto ${mainRef} failed: ${committed.output}`, ...(conflict ? { conflict: true as const } : {}) };
+        }
+        const commit = await must(dir, ['rev-parse', 'HEAD']);
+        if (!t.checkedOutHere) {
+          const swapped = await run(repo, ['update-ref', ref, commit, t.tip]);
+          if (swapped.code !== 0) {
+            return { ok: false, reason: `update of ${ref} failed: it moved or is locked since the squash was built (${swapped.stderr || `exit ${swapped.code}`})` };
+          }
+        }
+        return { ok: true, commit };
+      } finally {
+        if (!t.checkedOutHere) {
+          await run(repo, ['worktree', 'remove', '--force', dir]);
+          await removeTempDir(dir).catch(() => undefined);
+          await run(repo, ['worktree', 'prune']);
+        }
+      }
+    },
+
     // Cheap, local, no-fetch existence checks (bw-ftbk): the reconciler's pre-filter for whether a closed
     // bead not already dispatch-cleanup-pending has anything left worth the more expensive checks below.
     async worktreeExists(dir) {
@@ -498,6 +599,9 @@ export function gitQueueGit(
       }
       // bw-ygrr: within a pass the landed ref is resolved once (a land moves it only through this queue, not
       // during a read-only reconcile pass; a stale answer is re-derived on the next pass).
+      if (await onLocalTarget(tip.stdout)) {
+        return tip.stdout;
+      }
       const ref = pass ? await (pass.landed ??= landedRef()) : await landedRef();
       return (await runner(repo, ['merge-base', '--is-ancestor', tip.stdout, ref])).code === 0 ? tip.stdout : undefined;
     },

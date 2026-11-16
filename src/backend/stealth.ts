@@ -16,9 +16,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { outsideBeadsDir } from './repositoryPath';
-import { projectName, readProjectSettings, writeProjectMode, type RepoMode, type StoreLocation } from '../settings/projectSettings';
+import { projectName, readProjectSettings, writeProjectMode, type RepoMode, type StealthLanding, type StoreLocation } from '../settings/projectSettings';
 
-export type { RepoMode, StoreLocation };
+export type { RepoMode, StealthLanding, StoreLocation };
 
 export interface ModeOption {
   mode: RepoMode;
@@ -122,6 +122,23 @@ export function repoMode(home: string, repoRoot: string): RepoModeRead {
 
 export function isStealth(home: string, repoRoot: string): boolean {
   return repoMode(home, repoRoot).mode === 'stealth';
+}
+
+/** Whether `url` is a GitHub remote (github.com over https, ssh or scp-like syntax). */
+export function isGitHubUrl(url: string): boolean {
+  return /^(?:https?:\/\/(?:[^@/]+@)?|ssh:\/\/(?:[^@/]+@)?|git@)github\.com[:/]/i.test(url.trim());
+}
+
+/**
+ * How a Stealth repo's beads land (bw-perw): the recorded choice, else from origin. A GitHub origin keeps pull-request
+ * landing (today's behaviour); anything else, including no origin, cannot open a GitHub PR, so it lands locally.
+ */
+export function stealthLanding(home: string, repoRoot: string, originUrl: string | undefined): StealthLanding {
+  const chosen = readProjectSettings(home, projectName(repoRoot)).landing;
+  if (chosen !== undefined) {
+    return chosen;
+  }
+  return originUrl !== undefined && isGitHubUrl(originUrl) ? 'pullRequest' : 'local';
 }
 
 /**

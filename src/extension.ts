@@ -135,7 +135,7 @@ import { DISPATCH_STRIP_VIEW_ID, DispatchStripProvider } from './views/dispatchS
 import { runBeadSearch } from './views/beadSearch';
 import { selectRepository } from './views/selectRepository';
 import { dispatchCommandName, installCommandsOffered } from './dispatch/stealthCommands';
-import { configuredRepositoryPath, initializeBeadsStealth, isStealth, originUrlOf, outsideStoreDir, repoMode, beadsTracked, stealthSyncRemoteWarning, storeEnv } from './backend/stealth';
+import { configuredRepositoryPath, initializeBeadsStealth, isStealth, originUrlOf, outsideStoreDir, repoMode, beadsTracked, stealthLanding, stealthSyncRemoteWarning, storeEnv } from './backend/stealth';
 import { dismissForMe, dismissScopes, promptText, shouldPrompt } from './backend/snapshotPrompt';
 import { MODE_CHOSEN_CONTEXT, SetupPage } from './views/setupPage';
 import { ACTIVE_BEADS_VIEW_ID, activeBeadsTree, AskSource, epicsTree, EPICS_VIEW_ID, registerIssueFilterCommands, retryCleanupHandler, revertBeadHandler } from './views/dispatchTrees';
@@ -238,7 +238,17 @@ function currentLayeredSettings(): LayeredSettings {
 
 /** The queue's git port with the project's `landStrategy` read fresh at each land (bw-mjzh.7), so a flip applies from the next one. */
 function queueGitFor(repo: string): QueueGit {
-  return gitQueueGit(repo, undefined, undefined, undefined, () => currentLayeredSettings().landStrategy);
+  return gitQueueGit(repo, undefined, undefined, undefined, () => currentLayeredSettings().landStrategy, () => landsLocally(repo));
+}
+
+/** Whether `repo` is a Stealth repo whose beads land locally (bw-perw): the recorded choice, else origin's host. Read fresh each call. */
+function landsLocally(repo: string): boolean {
+  const home = beadweaverHome();
+  if (!isStealth(home, repo)) {
+    return false;
+  }
+  const chosen = readProjectSettings(home, projectName(repo)).landing;
+  return (chosen ?? stealthLanding(home, repo, originUrlOf(repo))) === 'local';
 }
 
 /** `beadweaver.lite.verifyCommands`, migrated once into the per-user project settings file (docs/decisions.md, "Tool and workpiece"). */
@@ -1602,12 +1612,19 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
       originUrl: () => (queueGitFor(beadsFolder()?.uri.fsPath ?? '.').originUrl as () => Promise<string | undefined>)(),
       pickPrBranch: (title) => (queueGitFor(beadsFolder()?.uri.fsPath ?? '.').pickPrBranch as (t: string) => Promise<string>)(title),
       pushPrBranch: (branch, prBranch, message) => (queueGitFor(beadsFolder()?.uri.fsPath ?? '.').pushPrBranch as NonNullable<QueueGit['pushPrBranch']>)(branch, prBranch, message),
+      localLandProblem: () => (queueGitFor(beadsFolder()?.uri.fsPath ?? '.').localLandProblem as NonNullable<QueueGit['localLandProblem']>)(),
+      landLocal: (branch, message) => (queueGitFor(beadsFolder()?.uri.fsPath ?? '.').landLocal as NonNullable<QueueGit['landLocal']>)(branch, message),
     },
     // bw-dfsv.6: in Stealth, Merge opens a pull request instead of pushing main.
     pullRequests: {
       stealth: () => {
         const repoRoot = beadsFolder()?.uri.fsPath;
         return repoRoot !== undefined && isStealth(beadweaverHome(), repoRoot);
+      },
+      // bw-perw: a Stealth repo lands locally (no gh, no push) by choice, or by default when origin is not GitHub.
+      local: () => {
+        const repoRoot = beadsFolder()?.uri.fsPath;
+        return repoRoot !== undefined && landsLocally(repoRoot);
       },
       host: ghPrHost(() => beadsFolder()?.uri.fsPath ?? '.'),
       // The repo's own main branch (bw-ktag), read when a pull request is opened -- a getter so the workspace folder can change.

@@ -1,4 +1,4 @@
-import { MODE_OPTIONS, STORE_OPTIONS, TRACKED_BEADS_WARNING, type RepoMode, type StoreLocation } from '../backend/stealth';
+import { MODE_OPTIONS, STORE_OPTIONS, TRACKED_BEADS_WARNING, type RepoMode, type StealthLanding, type StoreLocation } from '../backend/stealth';
 import { esc, PANEL_STYLE } from './html';
 
 /** What the setup page (bw-dfsv.1) shows. Nothing here is applied until the user presses Save. */
@@ -15,6 +15,8 @@ export interface SetupModel {
   targetBranch: string;
   /** The repo's default branch, named in the field's hint; absent when the repo has none yet. */
   defaultBranch?: string;
+  /** Stealth only (bw-perw): the recorded landing choice; '' decides from origin (GitHub: pull request; otherwise local). */
+  landing: StealthLanding | '';
   /** Shown after a save. */
   saved?: string;
 }
@@ -59,6 +61,13 @@ ${cards}
 <div id="store" ${m.preselected === 'stealth' ? '' : 'hidden'}>
 <h2>Where should the bead store live?</h2>
 ${stores}
+<h2>How should finished beads land?</h2>
+<p class="muted">A pull request pushes one neutrally named branch and opens a GitHub pull request, so it needs gh and a GitHub origin. Local squashes the bead onto the local target branch and pushes nothing: the user opens any work item or pull request by hand. When the main checkout has uncommitted changes, or the target branch is checked out in another worktree, Merge refuses and changes nothing.</p>
+<p><label class="store"><strong>Landing</strong> <select id="landing">
+  <option value=""${m.landing === '' ? ' selected' : ''}>Decide from origin (GitHub: pull request; otherwise local)</option>
+  <option value="pullRequest"${m.landing === 'pullRequest' ? ' selected' : ''}>Pull request</option>
+  <option value="local"${m.landing === 'local' ? ' selected' : ''}>Local: squash onto the local target branch, push nothing</option>
+</select></label></p>
 </div>
 <h2>Which branch should finished beads land on?</h2>
 <p class="muted">Leave this empty to land on ${m.defaultBranch ? `the default branch (${esc(m.defaultBranch)})` : 'the default branch'}. Name a branch, such as a long-lived feature branch, and new beads start from it, merge into it and open pull requests against it; the default branch is never touched. The branch must already exist here or on origin. The user can change this later with <em>Beadweaver: Set Target Branch</em>.</p>
@@ -77,7 +86,7 @@ const sync = () => {
 document.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', sync));
 sync();
 document.getElementById('save').addEventListener('click', () => {
-  vscode.postMessage({ type: 'choose', mode: mode(), storeLocation: document.querySelector('input[name=store]:checked')?.value, targetBranch: document.getElementById('target').value });
+  vscode.postMessage({ type: 'choose', mode: mode(), storeLocation: document.querySelector('input[name=store]:checked')?.value, targetBranch: document.getElementById('target').value, landing: document.getElementById('landing').value });
 });
 window.addEventListener('message', (e) => { if (e.data?.type === 'status') { document.getElementById('status').textContent = e.data.message; } });
 </script>

@@ -197,12 +197,25 @@ export interface QueueGit {
    * (an interrupted earlier land) it is kept as it is: `reused: true`, nothing squashed. On `ok: false` nothing was pushed.
    */
   pushPrBranch?(branch: string, prBranch: string, message: string): Promise<{ ok: true; reused: boolean } | { ok: false; reason: string }>;
+  /**
+   * Why a local land (bw-perw) cannot run now, or undefined when it can: the local target branch is missing, checked out
+   * in a worktree other than the main checkout, or the main checkout holding it has uncommitted changes. Read-only.
+   */
+  localLandProblem?(): Promise<string | undefined>;
+  /**
+   * Stealth's local land (bw-perw): squash `branch` onto the local target branch with `message` and push nothing, fetch
+   * nothing. In the main checkout when it holds the target (clean), else in a temporary worktree with a compare-and-swap of
+   * the branch ref. `ok: false` leaves the branch and the checkout exactly as they were; `conflict` marks a squash that conflicted.
+   */
+  landLocal?(branch: string, message: string): Promise<{ ok: true; commit: string } | { ok: false; reason: string; conflict?: true }>;
 }
 
 /** Stealth (bw-dfsv.6): the queue lands by pull request instead of pushing main. */
 export interface PullRequestLanding {
   /** Read fresh at each pass: whether this repo is Stealth. */
   stealth(): boolean;
+  /** Read fresh at each pass (bw-perw): whether a Stealth repo lands locally (squash onto the local target, push nothing) rather than by pull request. */
+  local?(): boolean | Promise<boolean>;
   host: PrHost;
   /** The branch PRs target (`main`). */
   base: string;
@@ -861,7 +874,16 @@ export class MergeQueue {
 
     // Stealth (bw-dfsv.6): without gh, a signed-in gh and a GitHub origin there is nowhere to open the PR, so Merge is
     // refused here, before any check runs and with nothing pushed.
-    const pullRequests = this.deps.pullRequests?.stealth() ? this.deps.pullRequests : undefined;
+    const stealthLanding = this.deps.pullRequests?.stealth() ? this.deps.pullRequests : undefined;
+    // bw-perw: a Stealth repo that lands locally needs no gh and no GitHub remote; its own preflight is the local target's state.
+    const landsLocally = stealthLanding !== undefined && git.landLocal !== undefined && (await stealthLanding.local?.()) === true;
+    const pullRequests = landsLocally ? undefined : stealthLanding;
+    if (landsLocally) {
+      const problem = await git.localLandProblem?.();
+      if (problem !== undefined) {
+        return this.returnToReady(issue, `Merge is refused in Stealth (local landing): ${problem}.`);
+      }
+    }
     if (pullRequests) {
       let pre: Awaited<ReturnType<PrHost['preflight']>>;
       try {
@@ -903,6 +925,9 @@ export class MergeQueue {
 
     if (pullRequests) {
       return this.landByPullRequest(issue, pullRequests, branch, dir, ws);
+    }
+    if (landsLocally) {
+      return this.landLocally(issue, branch, dir, ws);
     }
 
     const landing = await this.landWithRecovery(issue, branch, message, ws, dir);
@@ -1087,6 +1112,44 @@ export class MergeQueue {
   private async sendBack(issue: Issue, failure: IntegrationFailure, dir: string, record?: string): Promise<QueueOutcome> {
     const sent = await sendToSession(this.deps, issue, failure, dir);
     return sent.sent ? { kind: 'sent-back', id: issue.id, reason: sent.reason } : this.stuck(issue, `merge queue check failed: ${sent.reason}`, record, 'conflict');
+  }
+
+  /**
+   * Stealth's local land (bw-perw): squash onto the local target branch and close; nothing is pushed and no pull request is
+   * opened. The subject and body are id-free, as in a pull-request land. The squash is stamped as `merged_commit` before
+   * the close, so a retried pass finds it on the local target and closes without squashing twice. A conflict is the user's
+   * to resolve (the integration ref the queue merges into a branch is not the local target), so it is Stuck, nothing moved.
+   */
+  private async landLocally(issue: Issue, branch: string, dir: string, ws: VerifyWorkspace): Promise<QueueOutcome> {
+    const { backend, git } = this.deps;
+    const id = issue.id;
+    const meta = issue.metadata ?? {};
+    if (!git.landLocal) {
+      return this.stuck(issue, `${id}: this repository's git adapter cannot land locally; nothing was changed`);
+    }
+    const title = prTitle(issue.title, id);
+    const first = text(meta.summary) === '' ? title : `${title}\n\n${prBody({ id, summary: text(meta.summary), criteria: undefined, evidence: undefined })}`;
+    await this.deps.events?.record(id, { kind: 'step', step: 'squash', edge: 'started' });
+    const landed = await git.landLocal(branch, first);
+    if (!landed.ok) {
+      await this.deps.events?.record(id, { kind: 'step', step: 'squash', edge: 'ended', outcome: 'failed', detail: boundReason(landed.reason) });
+      if (landed.conflict) {
+        return this.stuck(issue, `merge queue could not land ${id} locally: ${landed.reason}. ${this.landedOn()} and the checkout are as they were; resolve it in the bead's worktree, then Merge again.`);
+      }
+      if (/adds nothing to/.test(landed.reason)) {
+        return this.stuck(issue, `merge queue could not land ${id}: ${landed.reason}`);
+      }
+      return this.returnToReady(issue, `Merge is refused in Stealth (local landing): ${landed.reason}.`);
+    }
+    await this.deps.events?.record(id, { kind: 'step', step: 'squash', edge: 'ended', outcome: 'passed' });
+    await backend.setMetadata(id, META_MERGED_COMMIT, landed.commit);
+    issue.metadata = { ...issue.metadata, [META_MERGED_COMMIT]: landed.commit };
+    const checked = await ws.checkLanded?.(landed.commit);
+    if (checked && !checked.ok) {
+      await this.deps.events?.record(id, { kind: 'step', step: 'verify-landed', edge: 'ended', outcome: 'failed', detail: boundReason(checked.detail) });
+      return this.stuck(issue, `${id}: squash commit ${landed.commit} is on ${this.landedOn()} but was not verified as landed: ${checked.detail}. Nothing was reverted; check it, then Retry to close the bead.`);
+    }
+    return this.finish(issue, landed.commit, undefined, false, `Merged to ${this.landedOn()} locally in ${landed.commit} by the merge queue (squash); nothing was pushed.`);
   }
 
   /**

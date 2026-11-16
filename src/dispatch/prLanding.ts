@@ -8,6 +8,7 @@
  */
 
 import { execFile } from 'child_process';
+import { isGitHubUrl } from '../backend/stealth';
 
 /** The host side of a landing. Every method resolves; a failure is a value, never a throw, except `find`/`create` on a broken gh. */
 export interface PrHost {
@@ -41,10 +42,7 @@ export const runCommand: CommandRun = (command, args, cwd) =>
     });
   });
 
-/** Whether `url` is a GitHub remote (github.com over https, ssh or scp-like syntax). */
-export function isGitHubUrl(url: string): boolean {
-  return /^(?:https?:\/\/(?:[^@/]+@)?|ssh:\/\/(?:[^@/]+@)?|git@)github\.com[:/]/i.test(url.trim());
-}
+export { isGitHubUrl };
 
 /** The real {@link PrHost}: the `gh` CLI, run in `cwd` (the main checkout). `run` is injectable so tests need no gh. */
 export function ghPrHost(cwd: () => string, run: CommandRun = runCommand): PrHost {

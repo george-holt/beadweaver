@@ -3,7 +3,7 @@ import * as vscode from 'vscode';
 import { logWebviewMessage } from './verbLog';
 import { PaintChannel } from '../metrics/paintTrace';
 import { beadsTracked, modeWarning, recommendedMode, recordMode, repoMode, type RepoMode, type StoreLocation } from '../backend/stealth';
-import { projectName, readProjectSettings } from '../settings/projectSettings';
+import { projectName, readProjectSettings, writeProjectLanding } from '../settings/projectSettings';
 import { setTargetBranch, type TargetResult } from '../dispatch/targetBranch';
 import { renderSetup, type SetupModel } from './setupHtml';
 
@@ -36,6 +36,7 @@ export function setupModel(deps: SetupDeps): SetupModel {
     ...(read.recorded ? { recorded: read.mode } : {}),
     storeLocation: read.storeLocation ?? 'checkout',
     targetBranch: readProjectSettings(deps.home, projectName(deps.repoRoot)).targetBranch ?? '',
+    landing: readProjectSettings(deps.home, projectName(deps.repoRoot)).landing ?? '',
     ...(defaultBranch ? { defaultBranch } : {}),
   };
 }
@@ -45,9 +46,14 @@ export function setupModel(deps: SetupDeps): SetupModel {
  * (Stealth over tracked beads). Writes nothing in the repository. Returns the status line for the page.
  */
 export function applyChoice(deps: SetupDeps, message: unknown): { ok: boolean; message: string; warning?: string } {
-  const m = message as { mode?: unknown; storeLocation?: unknown; targetBranch?: unknown } | undefined;
+  const m = message as { mode?: unknown; storeLocation?: unknown; targetBranch?: unknown; landing?: unknown } | undefined;
   if (m?.mode !== 'shared' && m?.mode !== 'stealth') {
     return { ok: false, message: 'Choose Shared or Stealth first.' };
+  }
+  // bw-perw: how a Stealth repo's beads land; absent leaves the recorded choice alone, '' clears it, anything else unknown refuses the save.
+  const landing = m.landing;
+  if (landing !== undefined && landing !== '' && landing !== 'pullRequest' && landing !== 'local') {
+    return { ok: false, message: 'Landing must be pull request, local, or left to decide from origin.' };
   }
   const location: StoreLocation | undefined = m.storeLocation === 'checkout' || m.storeLocation === 'home' ? m.storeLocation : undefined;
   // bw-rjqy: the target branch is saved with the choice; a message without the field leaves the recorded target alone.
@@ -62,6 +68,9 @@ export function applyChoice(deps: SetupDeps, message: unknown): { ok: boolean; m
   }
   try {
     recordMode(deps.home, deps.repoRoot, m.mode, location);
+    if (m.mode === 'stealth' && landing !== undefined) {
+      writeProjectLanding(deps.home, projectName(deps.repoRoot), landing === '' ? undefined : landing);
+    }
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) };
   }

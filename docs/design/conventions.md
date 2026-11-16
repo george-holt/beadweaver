@@ -2495,6 +2495,11 @@ One setting, one resolver, every caller follows it.
   pull request with `--base <target>` ([stealth.md](stealth.md#landing-by-pull-request-bw-dfsv6)); the merge watcher,
   `bd-close-guard` and the merge gate treat reaching the target as merged, and `merge-gate.js` denies a Claude session's
   `git push` naming the target as it does one naming `main`.
+- **Stealth landing (bw-perw).** A Stealth repo also records `landing` (`pullRequest` or `local`) in the same project file.
+  `local` squashes onto the local target with bead ids stripped, pushes nothing, needs no `gh` or GitHub remote, and closes
+  the bead with `merged_commit` = the squash; unset, a GitHub origin keeps pull-request landing and any other origin lands
+  locally. A dirty main checkout, or a target checked out in another worktree, refuses and moves nothing
+  ([stealth.md](stealth.md#landing-locally-bw-perw)).
 - **A target that does not exist** (not a local branch, not `origin/<target>`) refuses the launch (`startPoint`) and the
   merge (`gitQueueGit`'s landed-ref read) with a message naming the branch (`targetBranchProblem`). It never falls
   back to the default branch: a typo must not land work somewhere unintended. The check is local git; origin is
