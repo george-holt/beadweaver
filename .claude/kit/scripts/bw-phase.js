@@ -22,7 +22,7 @@
  */
 
 const path = require('path');
-const { runBd } = require(path.join(__dirname, '..', 'hooks', 'lib', 'bd-common'));
+const { appendLocalEvent } = require(path.join(__dirname, '..', 'hooks', 'lib', 'local-events'));
 
 const EVENT_PREFIX = 'bw-event ';
 const EVENT_VERSION = 1;
@@ -70,10 +70,8 @@ function main() {
 
   const text = formatEvent(buildEvent(phase, flags));
   try {
-    // bd-common.js's runBd defaults stdio[0] to 'ignore', which silently wins over `input`
-    // (the child's stdin never opens, so `-f -` reads nothing) -- stdio must be reopened to
-    // 'pipe' for `input` to actually reach it.
-    runBd(['comments', 'add', id, '-f', '-', '--json'], { input: text, stdio: ['pipe', 'pipe', 'pipe'] });
+    // bw-kszn: a local file append (hooks/lib/local-events.js), not a Dolt comment: phases are high-frequency.
+    appendLocalEvent(id, text, process.cwd());
   } catch (e) {
     console.error(`bw-phase.js: could not record phase "${phase}" on ${id} (continuing): ${e.message || e}`);
     process.exit(0);

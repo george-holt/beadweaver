@@ -49,15 +49,19 @@ function runScript(args, cwd) {
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
 
+// bw-kszn: phase events are lines in the bead's local log (<beads dir>/bw-events/<id>.jsonl), not Dolt comments.
+function localLines(id, cwd) {
+  const file = path.join(cwd, '.beads', 'bw-events', `${id}.jsonl`);
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean) : [];
+}
+
 function lastComment(id, cwd) {
-  const out = runBd(['comments', id, '--json'], { cwd }).out;
-  const parsed = JSON.parse(out || '[]');
-  return parsed[parsed.length - 1];
+  const lines = localLines(id, cwd);
+  return { text: lines[lines.length - 1] };
 }
 
 function commentCount(id, cwd) {
-  const out = runBd(['comments', id, '--json'], { cwd }).out;
-  return JSON.parse(out || '[]').length;
+  return localLines(id, cwd).length;
 }
 
 const results = [];
@@ -190,9 +194,20 @@ function runBdBackedTests() {
     assert.notStrictEqual(r.code, 0);
   });
 
-  record('AC1: a bd failure (no beads workspace at cwd) warns on stderr and exits 0', () => {
+  record('bw-kszn: a phase starts no Dolt comment: the bead has no bd comments, only a local line', () => {
+    const id = createBead('No Dolt comment bead');
+    const r = runScript([id, 'scope'], sandbox);
+    assert.strictEqual(r.code, 0, r.err);
+    assert.strictEqual(JSON.parse(runBd(['comments', id, '--json'], { cwd: sandbox }).out || '[]').length, 0);
+    assert.strictEqual(commentCount(id, sandbox), 1);
+  });
+
+  record('AC1: a failed local write (bw-events is a file, not a directory) warns on stderr and exits 0', () => {
     const noWorkspace = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'bw-phase-noproject-'));
     try {
+      // A `.beads` here stops the walk-up (an ancestor's own .beads would otherwise take the write); its bw-events cannot be created.
+      fs.mkdirSync(path.join(noWorkspace, '.beads'));
+      fs.writeFileSync(path.join(noWorkspace, '.beads', 'bw-events'), 'not a directory');
       const r = runScript(['bw-whatever', 'scope'], noWorkspace);
       assert.strictEqual(r.code, 0, `expected a bd failure to still exit 0, got ${r.code}: ${r.err}`);
       assert.ok(r.err.length > 0, 'expected a warning on stderr');

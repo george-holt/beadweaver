@@ -15,7 +15,7 @@
  * happened, so a bd error here is returned for a warning, never thrown.
  */
 
-const { runBd } = require('./bd-common');
+const { appendLocalEvent } = require('./local-events');
 
 const EVENT_PREFIX = 'bw-event ';
 const EVENT_VERSION = 1;
@@ -32,8 +32,8 @@ function formatEvent(event, at = new Date().toISOString()) {
 /** Writes one session event on `id`. Returns undefined on success, else the error message (never throws). */
 function recordSessionEvent(id, edge, cwd, outcome) {
   try {
-    // runBd's stdio[0] defaults to 'ignore', which wins over `input`: reopen it so `-f -` reads the text.
-    runBd(['comments', 'add', id, '-f', '-', '--json'], { cwd, input: formatEvent(sessionEvent(edge, outcome)), stdio: ['pipe', 'pipe', 'pipe'] });
+    // bw-kszn: a local file append (hooks/lib/local-events.js), not a Dolt comment.
+    appendLocalEvent(id, formatEvent(sessionEvent(edge, outcome)), cwd);
     return undefined;
   } catch (e) {
     return (e && e.message) || String(e);
