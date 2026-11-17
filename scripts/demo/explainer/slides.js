@@ -94,9 +94,14 @@ function need(match, what) {
 const figureOf = (d) => need(/"([^"]+)"/.exec(d.text), `a quoted figure in "${d.text}"`)[1];
 /** A direction's source line: the last sentence before its **slide** mark. */
 const sourceOf = (d) => need(/(?:"\s*|\.\s+)([^."]+?)\.\s*\*\*slide\*\*/.exec(d.text), `a source line in "${d.text}"`)[1];
-/** The failure's name from its narration's opener ("The first is the long conversation.", bold or not). */
+/**
+ * The failure's name from its narration's opener: "The first is the long conversation." (bold or not), or, as the
+ * script now reads, the opening phrase itself: "The long conversation - A study ...", "Babysitting multiple chat
+ * sessions. Researchers ...".
+ */
 function failureName(d) {
-  const name = need(/(?:\*\*)?The (?:first|second|third) is (the [^.]+)\.(?:\*\*)?/.exec(d.narration),`a failure's name in "${d.narration}"`)[1];
+  const named = /(?:\*\*)?The (?:first|second|third) is (the [^.]+)\.(?:\*\*)?/.exec(d.narration);
+  const name = (named ?? need(/^([^.–—-]+?)\s*(?:[.–—]|\s-\s)/.exec(d.narration), `a failure's name in "${d.narration}"`))[1].trim();
   return name[0].toUpperCase() + name.slice(1);
 }
 /** The quotes spoken over a direction, each with any words the script runs on after it ("... told" the AI). */
@@ -183,10 +188,11 @@ function togetherSlide(failures) {
 
 /**
  * The five BASIS words in the order section 2's narration spells them ("We call them BASIS: Boundaries, Awareness,
- * State, Intent, and Steering."), refused unless their initials spell BASIS.
+ * State, Intent, and Steering."), refused unless their initials spell BASIS. Without the "BASIS:" label (the script
+ * now reads "We think it's five things. Boundaries, ..."), the narration's last sentence is the list.
  */
 function basisWords(narration) {
-  const list = need(/BASIS: ([^.]+)\./.exec(narration), `the BASIS words in "${narration}"`)[1];
+  const list = need(/BASIS: ([^.]+)\./.exec(narration) ?? /(?:^|\.\s+)([^.]+)\.\s*$/.exec(narration), `the BASIS words in "${narration}"`)[1];
   const words = list.split(/,\s*(?:and\s+)?/).map((w) => w.trim());
   if (words.map((w) => w[0]).join('') !== 'BASIS') throw new Error(`script.md: the BASIS words spell ${words.map((w) => w[0]).join('')}: ${list}`);
   return words;

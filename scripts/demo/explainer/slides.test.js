@@ -89,7 +89,7 @@ test('the reroll: the dice roll\'s slide again, the sideways Mona Lisa in the sa
 
 test('the three failures together: each failure\'s name with its slide\'s line', () => {
   const text = slideText(byId('failures-together'));
-  for (const line of ['The long conversation', 'The many windows', 'The dice roll', 'Worked 19% slower, but believed they were 20% faster.', '66%: almost right, but not quite.']) {
+  for (const line of ['The long conversation', 'Babysitting multiple chat sessions', 'The dice roll', 'Worked 19% slower, but believed they were 20% faster.', '66%: almost right, but not quite.']) {
     assert.ok(text.includes(line), `missing ${line} in ${text}`);
   }
 });

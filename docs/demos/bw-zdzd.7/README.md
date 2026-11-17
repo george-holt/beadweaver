@@ -2,7 +2,7 @@
 
 `npm run demo:explainer -- --record` records the three screen takes into a new
 `docs/demos/explainer/take-<n>/` (`terminals/`, `sections23/`, `sections457/`) and assembles
-`take-<n>/film.mp4` from them, the slides, George's long-conversation recording, the narrator's
+`take-<n>/film.mp4` from them, the slides, the scripted long-conversation film, the narrator's
 clips, captions and the cursor (`scripts/demo/explainer/assemble.js`). `--assemble <take-dir>`
 rebuilds the film from a recorded take; no arguments is a dry run of the plan.
 
@@ -26,7 +26,7 @@ from the grid cells the take logged and starts where most sessions are working (
 
 **The long conversation (George, 2026-10-28):** section 1's first failure holds the study's slide
 ("Worked 19% slower…") for 12.6s while its figures are read, then cuts on "You'll recognise how" to
-George's recording of one long chat (`docs/demos/explainer/footage/long-conversation.mp4`, 23.2s),
+the scripted long chat (`docs/demos/explainer/footage/long-conversation.mp4`, 23.2s, from `scripts/demo/make-tests-pass/run.js`),
 played whole with its own sound at a quarter volume (half was still too loud). The beat runs about
 11s past the narration so the recording plays out (`assemble.js`: a slide `until` a phrase, a take
 played `whole` with a `volume`).
@@ -56,7 +56,7 @@ that shot, was planned from the start.
 |---|---|---|
 | 0:10 | [00](00-opening-title.png) | Section 0: the title card under the introduction |
 | 0:27 | [01](01-failure-long-conversation.png) | Section 1: the study's slide, while it is read |
-| 0:36 | [02](02-long-conversation-early.png) | George's recording from "You'll recognise how" |
+| 0:36 | [02](02-long-conversation-early.png) | the scripted long chat from "You'll recognise how" |
 | 0:51 | [03](03-long-conversation-late.png) | the recording playing out after the narration |
 | 1:04 | [04](04-failure-many-windows.png) | the two quotes |
 | 1:19 | [05](05-zoom-one.png) | "One terminal. Adorable." |

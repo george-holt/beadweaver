@@ -36,8 +36,10 @@ const ROOT = path.join(__dirname, '..', '..', '..');
 const DEMO_DIR = path.join(ROOT, 'docs', 'demos', 'explainer');
 const SLIDES_DIR = path.join(DEMO_DIR, 'slides');
 
-/** George's recording of one long chat (2026-10-28), kept in the repo beside the slides; played whole in section 1. */
+/** The scripted long chat (the "make the tests pass" film, scripts/demo/make-tests-pass/run.js, bw-vqgf; no model runs), kept in the repo beside the slides; played whole in section 1. */
 const LONG_CONVERSATION = 'long-conversation';
+/** Seconds a `fill` beat's last frame stays up after its narration and tail, for the audience to take in the last text (George, 2026-11-16: 2-3s). */
+const LINGER = 2.5;
 const FOOTAGE_DIR = path.join(DEMO_DIR, 'footage');
 /** Seconds a fix's recall of its failure is shown before its footage (the script's "caption for two seconds"). */
 const RECALL_SECONDS = 2;
@@ -196,10 +198,10 @@ function canvasOf(width, height) {
  */
 const BEAT_SOURCES = [
   [{ slide: 'opening-title' }],
-  // The long conversation (George, 2026-10-28): the study's slide while its figures are read, then his recording of one
-  // long chat playing out from "This may sound familiar", whole, at a quarter of its own volume (its keyboard, George:
-  // half was still too loud); the beat runs on past the narration until it ends.
-  [{ slide: 'failure-long-conversation', until: 'This may sound familiar' }, { take: LONG_CONVERSATION, whole: true, volume: 0.25 }],
+  // The long conversation (George, 2026-10-28, 2026-11-16): the study's slide fills only what the scripted chat leaves of the
+  // beat (`fill`, at least a second), so the typing starts as soon as it can and the recording, played whole at 0.13 of
+  // its own volume (its keyboard), ends LINGER seconds after the narration and its tail: the last text is read.
+  [{ slide: 'failure-long-conversation', fill: true }, { take: LONG_CONVERSATION, whole: true, volume: 0.13 }],
   [{ slide: 'failure-many-windows' }],
   // The many windows, shown: one terminal, four, eight, a zoom out over the eight-session take, its steps on "Four" and
   // "Eight" (zoomChain); moved here from the cold open (George, 2026-10-28).
@@ -375,6 +377,13 @@ function planFilm({ beats, takes, slides }) {
       if (p.slide && !p.take) viewer = p.recall || p.variant || p.again || p.carried || p.seen ? viewerMinimum({ words: 0, elements: 1 }) : viewerMinimum(slideCounts(slideOf[p.slide]));
       if (p.zoom) viewer = viewerMinimum({ words: 0, elements: 1 });
       if (p.until) footage = phraseAt(b.text, b.duration, p.until) - elapsed;
+      if (p.fill) {
+        // Whatever the beat needs, and LINGER more so the last text is read, that the whole takes after this part do not
+        // cover; never less than a second. The narration reads the slide aloud, so it has no reading time of its own.
+        const later = parts.slice(k + 1).reduce((sum, q) => sum + (q.take && q.whole ? takes[q.take].duration : 0), 0);
+        footage = Math.max(1, need + LINGER - elapsed - later);
+        viewer = 0;
+      }
       if (p.afterClip !== undefined) footage = b.duration + p.afterClip;
       if (p.seconds !== undefined) footage = p.seconds;
       if (p.zoom) Object.assign(seg, { slide: placed(p.zoom, section), zoom: zoomSteps(b.text, b.duration) });
@@ -560,7 +569,7 @@ async function assemble(takeDir, { log = console.log } = {}) {
   const { cells } = JSON.parse(fs.readFileSync(path.join(termDir, 'panes.json'), 'utf8'));
   const { busyPerSecond = [] } = JSON.parse(fs.readFileSync(path.join(termDir, 'terminals.json'), 'utf8'));
   inputs.terminals = { file: termFile, width: term.video.width, height: term.video.height, views: zoomViews(cells, term.video), skip: zoomStart(busyPerSecond) };
-  // Section 1's long conversation: George's recording, played whole with its own sound.
+  // Section 1's long conversation: the scripted chat (make-tests-pass), played whole with its own sound.
   const longFile = path.join(FOOTAGE_DIR, `${LONG_CONVERSATION}.mp4`);
   const long = probeMedia(ffprobe, longFile);
   takes[LONG_CONVERSATION] = { duration: long.duration || long.video.duration, cursor: false };
@@ -664,4 +673,4 @@ function verifyFollowCamera({ ffmpeg, plan, takes, inputs, film }) {
   return picked.map(({ film: t, z }) => ({ film: t, z }));
 }
 
-module.exports = { BEAT_SOURCES, fixedSeconds, SECTION_OF, STRIP_OF, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, TAIL, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };
+module.exports = { LINGER, BEAT_SOURCES, fixedSeconds, SECTION_OF, STRIP_OF, pushIn, canvasOf, ZOOM, LONG_CONVERSATION, phraseTimes, phraseAt, zoomSteps, zoomViews, zoomStart, zoomChain, RECALL_SECONDS, TITLE_SECONDS, TAIL, CAPTION_STYLE, captionTop, footageHolds, scriptedMarks, planFilm, filmArgs, readSlides, assemble, targetInFilm, referenceFilter, verifyFollowCamera };

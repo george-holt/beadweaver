@@ -35,7 +35,7 @@ rename) and take-2's eight-terminal take (copied).
 
 | When | Length | On screen | Why |
 |---|---|---|---|
-| 0:45–0:57 | 11.8s | George's long-conversation recording, its own sound at a quarter volume | directed: it plays out whole |
+| 0:45–0:57 | 11.8s | the scripted long-conversation film (make-tests-pass), its own sound at a quarter volume | directed: it plays out whole |
 | 1:54–1:58 | 4.0s | the dice roll, then the sideways reroll | directed: three silent seconds of the reroll |
 | 4:47–4:49 | 2.1s | the decision screen after "You're steering" | Merge registering; left as is (George) |
 | 5:22–5:28 | 6.8s | the close's last frames, then the title card | the title card is silent |

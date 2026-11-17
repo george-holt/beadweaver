@@ -202,29 +202,35 @@ test('the zoom starts where most of the sessions are working, not on their start
   assert.strictEqual(a.zoomStart([]), a.ZOOM.skip);
 });
 
-test('the long conversation: the study slide for at least ten seconds, then George\'s recording whole, the beat running on past the narration', () => {
+test('the long conversation: the study slide fills only what the recording leaves, so the recording ends with the narration', () => {
   const p = plan();
   const [slide, video] = p.segments.filter((s) => s.beat === 2);
   assert.strictEqual(slide.slide, 'failure-long-conversation');
-  const recognize = a.phraseAt(beats()[1].text, DURATIONS[1], 'This may sound familiar');
-  assert.ok(slide.duration >= 10, `the study's figures on screen for ${slide.duration}s`);
-  assert.strictEqual(slide.duration, recognize, 'until "This may sound familiar"');
-  assert.ok(beats()[1].text.indexOf('twenty percent faster') < beats()[1].text.indexOf('This may sound familiar'), 'the figures are read before the cut');
-  assert.deepStrictEqual([video.take, video.from, video.to, video.hold, video.volume], [a.LONG_CONVERSATION, 0, 23.167, 0, 0.25], 'whole, at a quarter volume (George: half was still too loud)');
+  // The narration reads the study's figures aloud over the slide, so the slide is not held for a reading time of its own.
+  const fill = DURATIONS[1] + a.TAIL + a.LINGER - 23.167;
+  assert.ok(near(slide.duration, Math.max(1, fill)), `the slide fills the beat less the recording (${fill}s): ${slide.duration}s`);
+  assert.ok(a.LINGER >= 2 && a.LINGER <= 3, 'the last text stays on screen 2-3s after the narration so the joke lands (George, 2026-11-16)');
+  assert.deepStrictEqual([video.take, video.from, video.to, video.hold, video.volume], [a.LONG_CONVERSATION, 0, 23.167, 0, 0.13], 'whole, at 0.13 volume (George: 0.25 was still too loud)');
   assert.ok(near(video.duration, 23.167) && video.start === slide.start + slide.duration);
-  assert.ok(slide.duration + video.duration > DURATIONS[1] + a.TAIL, 'longer than the narration: the recording plays out');
+  assert.ok(near(slide.duration + video.duration, DURATIONS[1] + a.TAIL + a.LINGER), 'the recording ends LINGER seconds after the narration and its tail');
   const next = p.segments.find((s) => s.beat === 3);
   assert.ok(near(next.start, video.start + video.duration), 'the second failure follows when the recording ends');
   assert.strictEqual(p.clips.find((c) => c.beat === 3).start, next.start);
 });
 
-test("the recording's own sound is mixed at a quarter volume over its stretch of the film, under the narration", () => {
+test('a long recording leaves the study slide its floor of one second', () => {
+  const longer = plan({ ...TAKES, [a.LONG_CONVERSATION]: { duration: 60, cursor: false } });
+  const [slide] = longer.segments.filter((s) => s.beat === 2);
+  assert.strictEqual(slide.duration, 1);
+});
+
+test("the recording's own sound is mixed at 0.13 volume over its stretch of the film, under the narration", () => {
   const p = plan();
   const video = p.segments.find((s) => s.take === a.LONG_CONVERSATION);
   const args = ARGS(p);
   const at = args.flatMap((x, i) => (x === '-i' ? [args[i + 1]] : [])).indexOf('long-conversation.mp4');
   const filter = filterOf(args);
-  assert.ok(filter.includes(`[${at}:a]atrim=start=0:end=23.167,asetpts=PTS-STARTPTS,volume=0.25`), filter.slice(0, 400));
+  assert.ok(filter.includes(`[${at}:a]atrim=start=0:end=23.167,asetpts=PTS-STARTPTS,volume=0.13`), filter.slice(0, 400));
   assert.ok(filter.includes(`adelay=${Math.round(video.start * 1000)}:all=1[fx`), 'placed where its picture is');
   assert.ok(filter.includes(`amix=inputs=${p.clips.length + 1}:`), 'mixed with the narration');
   assert.throws(() => a.phraseAt('One. (beat) Two.', 3, 'Three'), /never starts a phrase with "Three"/);
