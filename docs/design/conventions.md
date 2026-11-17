@@ -2456,6 +2456,30 @@ overwritten per verify and stripped at close (bw-wcph).
   `bw-event`s remain). `.beads/dolt` was 2,629 MB before and 2,643 MB after `CALL DOLT_GC()`: **no shrink**, because the
   deleted comments are still referenced by earlier Dolt commits, which GC keeps. Reclaiming the space needs the history
   itself shrunk (flatten or truncate old commits), a separate piece of work.
+  **Trial: a history-filtered copy (bw-dqvz).** `node scripts/filter-bead-store.js` (needs `npm run compile:tests`; test
+  `scripts/filter-bead-store.test.js`) builds a filtered copy of a COPY of the store: `--dry-run --source <copy>` reports
+  commits and comments to remove, per kind, and writes nothing; `--source <copy> --out <dir>` builds it; `--verify --source
+  <copy> --out <dir>` checks it. It refuses the live `.beads/dolt` and any directory beside a server file, never pushes,
+  and proves the source copy unchanged by a fingerprint. Method: `dolt filter-branch` with `DELETE FROM comments WHERE
+  <localEventSqlCondition>` (the SQL twin of `isLocalEvent`, `src/backend/localEvents.ts`), then the commits it left empty
+  (27,704) are dropped by replaying the rest with `DOLT_RESET`/`DOLT_COMMIT`, keeping each commit's date, author and
+  message. `dolt rebase --empty=drop` was rejected: it resets committer dates to the replay time. The merge commit is
+  replayed with `DOLT_MERGE --no-commit` and its content checked against the filtered merge.
+  **Measured (2026-11-17, a copy of the live store):** commits 69,280 to 41,576 (27,704 emptied and dropped); filter 23,130 s
+  (6.4 h), replay 389 s; `dolt fsck` 74 to 76 s, "No problems found". Size **did not shrink**: copy 2,593 MB before and
+  2,573 MB after `dolt gc --full` (`.dolt/noms` 1,561 to 1,540 MB), and `dolt clone` of the result stays 1,540 MB. fsck still
+  counts 56,480 unreachable commit objects that neither GC nor a clone removed. 1,033 MB of the 2,593 MB is
+  `.dolt/git-remote-cache`, which no history filter touches. So the comments were not the bulk of the store: the trial
+  halves nothing, and by itself would not bring the pre-push check under its timeout (the live store's check timed out; the
+  copy's `dolt fsck` took 76 s, but the push's own timeout was not reproduced here). Verified against the source copy: every
+  non-comments table has equal row counts and table hashes, the remaining comments equal the source's non-migrated rows,
+  zero migrated-kind comments at HEAD and at three sampled past commits, fsck clean.
+  **A later switch-over would need:** every commit id changes from the first commit that held a migrated comment (earlier
+  ones keep their ids); the GitHub `refs/dolt/data` backup has to be overwritten by the user, and every other clone
+  re-cloned; anything that stores a Dolt commit id (bead `merged_commit`-style metadata that records a Dolt hash, saved
+  backups, `dolt_log` references) needs checking; the live store gained 96 migrated-kind comments after bw-mmfm, which
+  must be migrated to event files again before the filter, and the store runs on a copy taken while no session writes.
+  `events` rows are metadata history and stay.
 - **Reader:** `eventsFromComments(await backend.comments(id))`; `parseEvent` / `formatEvent` are the only codec.
   Backend: `IssueBackend.addComment` (`bd comments add <id> -f - --json`, text on stdin) and `comments`
   (`bd comments <id> --json`).

@@ -49,6 +49,30 @@ export function isLocalEvent(text: string): boolean {
   return !SHARED_KINDS.has(b.kind);
 }
 
+/**
+ * `isLocalEvent` as a Dolt/MySQL boolean expression over `column`, for the one-off history filter (bw-dqvz,
+ * scripts/filter-bead-store.js), which must delete exactly the comments bw-mmfm migrated from every past commit. Built
+ * from the same sets as `isLocalEvent`, and a test runs both over the same samples so they cannot drift.
+ */
+export function localEventSqlCondition(column = 'text'): string {
+  const lit = (set: ReadonlySet<string>): string => [...set].map((s) => `'${s}'`).join(', ');
+  const body = `SUBSTRING(${column}, ${PREFIX.length + 1})`;
+  const field = (name: string): string => `JSON_EXTRACT(${body}, '$.${name}')`;
+  const str = (name: string): string => `JSON_UNQUOTE(${field(name)})`;
+  const isString = (name: string): string => `COALESCE(JSON_TYPE(${field(name)}) = 'STRING', 0)`;
+  const stateIsShared = `(${isString('to')} AND ${str('to')} IN (${lit(SHARED_STATES)}))`;
+  return [
+    `${column} LIKE 'bw-event %'`,
+    `JSON_VALID(${body})`,
+    `COALESCE(JSON_TYPE(${body}) = 'OBJECT', 0)`,
+    isString('kind'),
+    isString('at'),
+    `(CASE WHEN ${str('kind')} = 'state' THEN NOT ${stateIsShared} ELSE ${str('kind')} NOT IN (${lit(SHARED_KINDS)}) END)`,
+  ]
+    .map((c) => `(${c})`)
+    .join(' AND ');
+}
+
 /** The beads directory for the repo at `root`, following a worktree's `redirect` file. */
 export function beadsDirOf(root: string): string {
   const dir = path.join(root, '.beads');
