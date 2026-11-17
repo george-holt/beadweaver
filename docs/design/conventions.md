@@ -2445,6 +2445,17 @@ overwritten per verify and stripped at close (bw-wcph).
   which has only the Dolt comments, so they append the local lines (`scripts/metrics/local-events.js`).
   Measured effect: of a launch-plus-merge burst of 39 events, 3 reach Dolt (src/test/suite/backend/localEvents.test.ts).
   The events the store did not hold before this change stay readable only in the Dolt comments they already are.
+  **Migrating the old ones (bw-mmfm).** `node scripts/migrate-local-events.js [--dry-run]` (needs `npm run compile:tests`;
+  logic in `src/backend/migrateLocalEvents.ts`) copies every comment `isLocalEvent` accepts into the bead's file, ordered by
+  `at`, adding only lines the file does not already hold (a rerun adds nothing), reads the file back, and only then deletes
+  exactly those comments from the store with `bd sql DELETE` (bd has no comment delete). Shared kinds and human comments
+  are never touched, so `comments(id)` returns the same events before and after. `--dry-run` prints per-bead counts and
+  writes nothing. Run it with the cockpit closed, after `bd backup sync` and a restore check (`dolt backup restore` into a
+  scratch folder, `dolt fsck`, equal comment counts).
+  **Measured (2026-11-17, live store):** 27,911 events across 880 beads moved; comments 31,908 to 3,998 (3,867 shared-kind
+  `bw-event`s remain). `.beads/dolt` was 2,629 MB before and 2,643 MB after `CALL DOLT_GC()`: **no shrink**, because the
+  deleted comments are still referenced by earlier Dolt commits, which GC keeps. Reclaiming the space needs the history
+  itself shrunk (flatten or truncate old commits), a separate piece of work.
 - **Reader:** `eventsFromComments(await backend.comments(id))`; `parseEvent` / `formatEvent` are the only codec.
   Backend: `IssueBackend.addComment` (`bd comments add <id> -f - --json`, text on stdin) and `comments`
   (`bd comments <id> --json`).
