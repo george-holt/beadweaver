@@ -2423,6 +2423,28 @@ overwritten per verify and stripped at close (bw-wcph).
   each is a bd write (~0.5-1 s, several seconds under load), a launch or merge records a dozen, and awaited they
   were most of a launch's time (a 3-bead shot 3 dry run: ~11 s of a ~33 s launch). Events are display only, so nothing
   waits on one being stored; an event can show up in the timeline a few seconds after the action it records.
+- **Where an event is stored (bw-kszn,
+  [decision](../decisions.md#high-frequency-bw-events-live-in-a-local-per-bead-file-not-in-the-dolt-store-2026-11-17-bw-kszn)).**
+  A Dolt comment is a Dolt commit, and events were 22,455 of the store's 53,597 commits in 35 days, so only the
+  durable outcomes stay comments. The rule is `isLocalEvent` (`src/backend/localEvents.ts`); every other event is
+  appended to `<beads dir>/bw-events/<id>.jsonl` (the beads directory a worktree's `redirect` points at; git-ignored,
+  never synced), one `bw-event ...` line each. The kit's phase and session writers
+  (`kit/hooks/lib/local-events.js`) and the extension's `BdBackend.addComment` both write it.
+
+  | Kind | Store | Reader that justifies it |
+  |---|---|---|
+  | `verify`, `conflict`, `conflict-resolved`, `state` to `needs-merge` / `needs-input` / `failed` / `merged` / `parked` | **Dolt comment** | the failure reason that outlives overwritten metadata (above); `conflict-classes.js` (`b.comments` `conflict`, `state merged`, scripts/metrics/conflict-classes.js:70,88); the merge queue controller's read over recent beads (src/dispatch/mergeQueueController.ts:123) |
+  | `step`, `phase`, `state` to `queued` / `running` / `verifying` | **local** | the progress timeline and `currentPhase` (src/views/beadPanelModel.ts:119, src/dispatch/store.ts:297), display only on the machine that ran the bead |
+  | `session` | **local** | active-versus-parked time (scripts/metrics/harness-baseline.js:67 `eventsOf`; scripts/metrics/flow.js `sessionsOf`) |
+  | `sling`, `dependency-repair` | **local** | scripts/metrics/host.js:73 `launchStarts`; the timeline |
+  | `verb`, `decision-pick`, `decision-detail`, `decision-discuss`, `reconcile` | **local** | human-touch counts in scripts/metrics/harness-baseline.js:67 and reconcile counts in scripts/metrics/report.js:122 `analyse` |
+
+  `BdBackend.comments(id)` returns the store's comments and then the local events, so every reader of
+  `eventsFromComments` (the store, the bead panel, the merge queue controller) is unchanged, and
+  `eventsFromComments` orders by `at` because the two runs interleave. The metrics scripts read a beads export,
+  which has only the Dolt comments, so they append the local lines (`scripts/metrics/local-events.js`).
+  Measured effect: of a launch-plus-merge burst of 39 events, 3 reach Dolt (src/test/suite/backend/localEvents.test.ts).
+  The events the store did not hold before this change stay readable only in the Dolt comments they already are.
 - **Reader:** `eventsFromComments(await backend.comments(id))`; `parseEvent` / `formatEvent` are the only codec.
   Backend: `IssueBackend.addComment` (`bd comments add <id> -f - --json`, text on stdin) and `comments`
   (`bd comments <id> --json`).

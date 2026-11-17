@@ -38,6 +38,8 @@ const MEMORY_HOURS = 24;
 // Inputs.
 // ---------------------------------------------------------------------------
 
+const { withLocalEvents } = require('./local-events.js');
+
 function readJsonl(file) {
   let text;
   try {
@@ -320,7 +322,7 @@ function mainRepoRoot(cwd) {
 
 /** Everything `--summary` reads, from disk. */
 function load({ home, repoRoot, projectsDir, issuesFile }) {
-  const issues = readJsonl(issuesFile);
+  const issues = withLocalEvents(readJsonl(issuesFile), path.dirname(issuesFile)); // bw-kszn: sling/step events are local files now
   const starts = launchStarts(issues);
   const transcripts = readTranscripts(projectsDir, repoRoot, new Set(issues.map((i) => i.id).filter(Boolean)));
   const samples = readSamples(path.join(home, 'metrics', 'host'));

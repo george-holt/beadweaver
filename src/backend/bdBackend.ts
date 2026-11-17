@@ -4,6 +4,7 @@ import { randomInt } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { appendLocalEvent, isLocalEvent, readLocalEvents } from './localEvents';
 import { findMainRef } from './mainBranch';
 import { classifyBdFailure } from './storageProfile';
 import { BackendError, BeadComment, CreateIssueInput, Dependent, Issue, IssueBackend, IssueChanges, TextField, estimateOf } from './types';
@@ -566,6 +567,11 @@ export class BdBackend implements IssueBackend {
 
   async addComment(id: string, text: string): Promise<void> {
     inert(INERT_ID, 'bead id', id);
+    if (isLocalEvent(text)) {
+      // bw-kszn: a high-frequency bw-event is a local file append, not a Dolt commit.
+      appendLocalEvent(this.root, id, text);
+      return;
+    }
     const result = await this.write(['comments', 'add', id, '-f', '-', '--json'], text, true);
     this.expect(result, 'comments add', (r) => r.text === text);
   }
@@ -573,6 +579,10 @@ export class BdBackend implements IssueBackend {
   async comments(id: string): Promise<BeadComment[]> {
     inert(INERT_ID, 'bead id', id);
     const rows = await this.exec(['comments', id, '--json']);
+    return [...this.storeComments(rows), ...readLocalEvents(this.root, id)];
+  }
+
+  private storeComments(rows: unknown[]): BeadComment[] {
     return rows.map((row) => {
       const r = row as Record<string, unknown>;
       return {

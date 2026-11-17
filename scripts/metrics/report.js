@@ -48,6 +48,7 @@ const { readFiles } = require('./transcripts.js');
 const frame = require('./frame.js');
 const alerts = require('./alerts.js');
 const flow = require('./flow.js');
+const localEvents = require('./local-events.js');
 const dora = require('./dora.js');
 
 /** docs/metrics/delivery-weeks.jsonl, relative to this file's location in scripts/metrics/. */
@@ -699,7 +700,14 @@ function commentsFromExport(jsonl, beads) {
 function loadComments(repo, beads) {
   const r = spawnSync('bd', ['export', '--all'], { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 29, shell: process.platform === 'win32' /* bd is a .cmd shim there; args are fixed words */ });
   if (r.status !== 0) throw new Error(`bd export failed in ${repo}: ${(r.stderr || '').split('\n')[0]}`);
-  return commentsFromExport(r.stdout, beads);
+  const comments = commentsFromExport(r.stdout, beads);
+  // bw-kszn: high-frequency events are local files (src/backend/localEvents.ts), not Dolt comments, so `bd export` lacks them.
+  const beadsDir = localEvents.beadsDirOf(repo);
+  for (const b of beads) {
+    const local = localEvents.localEventTexts(beadsDir, b.id);
+    if (local.length) comments[b.id] = [...(comments[b.id] || []), ...local];
+  }
+  return comments;
 }
 
 function loadRepo(repo) {

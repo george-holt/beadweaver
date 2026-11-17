@@ -21,6 +21,7 @@
 const fs = require('node:fs');
 const { spawnSync } = require('node:child_process');
 const testLog = require('../test-log.js');
+const { beadsDirOf, localEventTexts } = require('./local-events.js');
 
 const EVENT_PREFIX = 'bw-event ';
 const KINDS = new Set(['phase', 'step']);
@@ -292,7 +293,10 @@ function loadStore(repoDir) {
   const beads = bd(repoDir, ['list', '--all', '--json', '--limit', '0']);
   const comments = {};
   for (const b of beads) {
-    if (b.comment_count > 0) comments[b.id] = bd(repoDir, ['comments', b.id, '--json']).map((c) => c.text);
+    const shared = b.comment_count > 0 ? bd(repoDir, ['comments', b.id, '--json']).map((c) => c.text) : [];
+    // bw-kszn: phase/step events are local files (src/backend/localEvents.ts), not Dolt comments.
+    const all = [...shared, ...localEventTexts(beadsDirOf(repoDir), b.id)];
+    if (all.length) comments[b.id] = all;
   }
   return { beads, comments };
 }

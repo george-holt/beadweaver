@@ -156,7 +156,8 @@ export function parseEvent(text: string): StoredEvent | undefined {
 }
 
 export function eventsFromComments(comments: BeadComment[]): StoredEvent[] {
-  return comments.flatMap((c) => parseEvent(c.text) ?? []);
+  // Shared and local events (backend/localEvents.ts, bw-kszn) arrive as two runs: order by the instant recorded (stable).
+  return comments.flatMap((c) => parseEvent(c.text) ?? []).sort((a, b) => a.at.localeCompare(b.at));
 }
 
 /** What a producer needs of the writer: `EventLog` satisfies it, and `record` never rejects. */

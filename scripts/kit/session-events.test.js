@@ -41,10 +41,12 @@ function run(script, sessionId, args, cwd) {
 }
 
 const show = (id) => JSON.parse(runBd(['show', id, '--json'], { cwd: sandbox }).out)[0];
-const sessionEvents = (id) =>
-  JSON.parse(runBd(['comments', id, '--json'], { cwd: sandbox }).out || '[]')
-    .map((c) => sessionEventOf(c.text))
-    .filter(Boolean);
+// bw-kszn: session events are lines in the bead's local log, not Dolt comments.
+const sessionEvents = (id) => {
+  const file = path.join(sandbox, '.beads', 'bw-events', `${id}.jsonl`);
+  const lines = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n') : [];
+  return lines.map((text) => sessionEventOf(text)).filter(Boolean);
+};
 const strip = ({ v, at, ...rest }) => rest; // eslint-disable-line no-unused-vars
 
 /** A bead claimed with its worktree and one commit on its branch. */

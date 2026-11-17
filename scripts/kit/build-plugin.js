@@ -81,6 +81,8 @@ function buildPlugin(kitDir = DEFAULT_KIT, outDir = DEFAULT_OUT, dispatchDir = D
     fs.copyFileSync(phaseSrc, path.join(outDir, 'scripts', 'bw-phase.js'));
     fs.mkdirSync(path.join(hooksOut, 'lib'), { recursive: true });
     fs.copyFileSync(path.join(kitDir, 'hooks', 'lib', 'bd-common.js'), path.join(hooksOut, 'lib', 'bd-common.js'));
+    // bw-kszn: bw-phase.js appends to the bead's local event log through this module.
+    fs.copyFileSync(path.join(kitDir, 'hooks', 'lib', 'local-events.js'), path.join(hooksOut, 'lib', 'local-events.js'));
   }
 }
 

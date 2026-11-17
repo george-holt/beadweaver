@@ -29,6 +29,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const frame = require('./frame.js');
+const { withLocalEvents } = require('./local-events.js');
 
 const EVENT_PREFIX = 'bw-event ';
 const MAX_SESSIONS_CHANGE = '2026-10-20';
@@ -286,7 +287,8 @@ function main(argv) {
     return 2;
   }
   const source = positional[0];
-  const beads = fs.readFileSync(source, 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l));
+  // bw-kszn: session/verb/step events are local files beside the export, not Dolt comments.
+  const beads = withLocalEvents(fs.readFileSync(source, 'utf8').split('\n').filter((l) => l.trim()).map((l) => JSON.parse(l)), path.dirname(source));
   const report = buildReport(beads, { source });
   fs.writeFileSync(out, JSON.stringify(report, null, 2) + '\n');
   process.stdout.write(render(report) + `\n\nJSON written to ${out}\n`);

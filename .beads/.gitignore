@@ -87,3 +87,6 @@ worktrees/
 # straight off disk (src/backend/snapshotFile.ts), so ignoring it changes nothing there. (bw-efzs)
 dolt-config.log
 issues.jsonl
+
+# Local bw-event log (bw-kszn): high-frequency cockpit events, one file per bead, never committed or synced.
+bw-events/
