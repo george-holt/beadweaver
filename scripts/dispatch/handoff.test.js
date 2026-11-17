@@ -520,3 +520,39 @@ else { for (let i = 0; i < a.length; i++) if (a[i] === '--set-metadata') { const
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('the vsix carries every file its un-ignored kit/ and scripts/ scripts require, transitively (bw-rzjp)', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const root = path.join(__dirname, '..', '..');
+  const packaged = new Set(
+    fs.readFileSync(path.join(root, '.vscodeignore'), 'utf8').split(/\r?\n/)
+      .filter((l) => /^!(kit|scripts)\/[^*]+\.js$/.test(l))
+      .map((l) => l.slice(1)),
+  );
+  assert.ok(packaged.has('kit/hooks/lib/handoff.js'), 'the un-ignore lines were not parsed');
+  // merge-gate.js ships as plugin/hooks/merge-gate.js (scripts/kit/build-plugin.js), at the same depth, so its requires resolve the same way.
+  const queue = [...packaged, 'scripts/dispatch/merge-gate.js'];
+  const seen = new Set(queue);
+  const missing = [];
+  while (queue.length) {
+    const file = queue.shift();
+    const source = fs.readFileSync(path.join(root, file), 'utf8');
+    const specs = [...source.matchAll(/require\(\s*'(\.{1,2}\/[^']+)'\s*\)/g)].map((m) => m[1]);
+    // kit/scripts/bw-phase.js's form: require(path.join(__dirname, '..', 'hooks', 'lib', 'local-events'))
+    for (const m of source.matchAll(/require\(\s*path\.join\(\s*__dirname\s*,([^)]+)\)\s*\)/g)) {
+      specs.push(`./${[...m[1].matchAll(/'([^']+)'/g)].map((s) => s[1]).join('/')}`);
+    }
+    for (const spec of specs) {
+      const resolved = path.posix.join(path.posix.dirname(file), spec);
+      const dep = /\.(js|cjs|json)$/.test(resolved) ? resolved : `${resolved}.js`;
+      if (seen.has(dep)) continue;
+      seen.add(dep);
+      if (!fs.existsSync(path.join(root, dep))) continue; // optional, guarded by the caller
+      // plugin/hooks/handoff.js is the copy of scripts/dispatch/handoff.js merge-gate.js requires; plugin/** is packaged whole.
+      if (!packaged.has(dep)) missing.push(`${file} requires ${dep}`);
+      queue.push(dep);
+    }
+  }
+  assert.deepStrictEqual(missing, [], 'required at runtime but not un-ignored in .vscodeignore');
+});

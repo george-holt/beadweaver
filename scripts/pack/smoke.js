@@ -161,6 +161,7 @@ function main() {
         `cp ${repoWsl}/dist/bw.js dist/bw.js`,
         `cp ${repoWsl}/scripts/dispatch/handoff.js scripts/dispatch/handoff.js`,
         `cp ${repoWsl}/kit/hooks/lib/handoff.js kit/hooks/lib/handoff.js`,
+        `cp ${repoWsl}/kit/hooks/lib/dispatch-labels.js kit/hooks/lib/dispatch-labels.js`,
         `cp ${repoWsl}/kit/hooks/lib/main-branch.js kit/hooks/lib/main-branch.js`,
         'echo "fixture rig for bw-hs8.8 pack smoke test (disposable)" > README.md',
         'git add -A',

@@ -10,8 +10,12 @@ scripts/**
 # The shared validator scripts/dispatch/handoff.js requires at runtime (bw-rdcs.20).
 kit/**
 !kit/hooks/lib/handoff.js
+# What those require in turn (bw-rzjp): a file missing here fails the merge-gate hook on every Bash call of an
+# installed extension. scripts/dispatch/handoff.test.js walks the require closure and fails on a gap.
+!kit/hooks/lib/dispatch-labels.js
 !kit/scripts/bw-phase.js
 !kit/hooks/lib/bd-common.js
+!kit/hooks/lib/local-events.js
 # The one main-branch resolver (bw-ktag): handoff.js, merge-gate.js, check-merged-commits.js and the promote script require it.
 !kit/hooks/lib/main-branch.js
 
