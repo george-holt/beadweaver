@@ -8,6 +8,7 @@
  *   node scripts/metrics/report.js --failures [repo]           (failure classes and their cost; failures.js)
  *   node scripts/metrics/report.js --efficiency [repo] [--all] (waste, unit cost, value, attention; efficiency.js)
  *   npm run metrics -- --tests [repo] [--runs <runs.jsonl>] [--transcripts <file-or-dir>...]  (test-run cost per tier; tests.js)
+ *   node scripts/metrics/report.js --bd-writes [repo]           (bd writes per landed bead; bdWrites.js)
  *   npm run metrics -- --verify-causes [repo] [--week YYYY-Www] [--check handoff] [--since <iso>]  (one week's failed verify checks by cause; verifyCauses)
  *
  * Reads each repo's store (`bd list --all --json`; one `bd export --all` for every bead's comments),
@@ -666,6 +667,16 @@ function runGitNetwork(home, thresholds, weeksCollected) {
   return text;
 }
 
+/** bd writes per landed bead (bw-cwdx, scripts/metrics/bdWrites.js): reads the latency samples, merges its breaches into
+ * breaches.json replacing only its own keys. `beads` is `bd list --all` rows. Returns the printed text. */
+function runBdWrites(home, thresholds, weeksCollected, beads) {
+  const bdWrites = require('./bdWrites.js');
+  const latency = require('./latency.js');
+  const { text, breaches } = bdWrites.bdWritesReport(latency.readSamples(home), beads, thresholds, { weeksCollected });
+  if (breaches !== null) mergeAndWriteBreaches(home, bdWrites.BD_WRITES_KEYS, breaches);
+  return text;
+}
+
 /** The extension-host event-loop delay line (bw-cztr, scripts/metrics/eventLoop.js): report-only, no breaches. */
 function runEventLoop(home) {
   const eventLoop = require('./eventLoop.js');
@@ -812,6 +823,14 @@ if (require.main === module) {
     // bw-pjwd.6: action latency alone (no bd store needed).
     const home = frame.defaultHome();
     console.log(runLatency(home, alerts.loadThresholds(), new Set(frame.readFrozen(home).map((r) => r.week)).size));
+  } else if (argv.includes('--bd-writes')) {
+    // bw-cwdx: bd writes per landed bead. `--beads-json <file>` reads the bead rows from a file (tests) instead of bd.
+    const home = frame.defaultHome();
+    const jsonAt = argv.indexOf('--beads-json');
+    const next = argv[argv.indexOf('--bd-writes') + 1];
+    const repoDir = next && !next.startsWith('--') ? next : mainRepoRoot(process.cwd());
+    const beads = jsonAt >= 0 ? JSON.parse(fs.readFileSync(argv[jsonAt + 1], 'utf8')) : bd(repoDir, ['list', '--all', '--json', '--limit', '0']);
+    console.log(runBdWrites(home, alerts.loadThresholds(), new Set(frame.readFrozen(home).map((r) => r.week)).size, beads));
   } else if (argv.includes('--git-network')) {
     // bw-mjzh.10: the network-git budget alone (no bd store needed).
     const home = frame.defaultHome();
@@ -857,6 +876,7 @@ if (require.main === module) {
       const flowData = { beads: data.beads, comments: data.comments, deploys, cwd: repo };
       console.log(`${path.resolve(repo)} -- flow metrics\n${flow.report(flowData)}`);
       frame.freezeWeek(home, flow.flowFrameRows(flowData), FLOW_FRAME_DEFINITION_VERSION);
+      console.log(runBdWrites(home, thresholds, weeksCollected, data.beads));
     }
     // not per repo: samples are one stream for this machine (bw-pjwd.6)
     console.log(runLatency(home, thresholds, weeksCollected));
@@ -888,5 +908,6 @@ module.exports = {
   renderVerifyCauses,
   mergeAndWriteBreaches,
   runLatency,
+  runBdWrites,
   runEventLoop,
 };

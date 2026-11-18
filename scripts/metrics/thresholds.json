@@ -39,6 +39,14 @@
     "max": 1,
     "reason": "bw-mjzh.10 (docs/design/main-authority.md section 9): the busiest ten minutes of the last 24 h, network READS only (fetch, ls-remote, pull, clone) per minute. bw-ewsm measured about 34 a minute (48 FETCH_HEAD rewrites in 85 s) when every reader of main fetched; the designed traffic (a catch-up every five minutes by default, a due cleanup job, a land's own fetch) is far under 1. A fixed bound from day one, not a baseline: the next reader of main that reaches the network breaches the way a leaked worktree does."
   },
+  "bd.writes_per_landed_bead_median": {
+    "max": 1,
+    "reason": "bw-cwdx (epic bw-kxaq): baseline 2026-11-17 over the last 50 landed beads with traced bd writes (latency samples since 2026-11-05): median 0, p95 3, max 8. The count is a floor (kit-hook and dispatcher writes outside a traced extension action, and comment writes, are not in the record), so median 0 means most beads show no traced write, not none. Set one above the baseline so it stays quiet today; lower it as bw-kmvu and bw-dnkr land and show the drop."
+  },
+  "bd.writes_per_landed_bead_p95": {
+    "max": 3,
+    "reason": "bw-cwdx (epic bw-kxaq): the baseline p95 itself (2026-11-17, last 50 landed beads: median 0, p95 3, max 8). A breach means the heavy tail got heavier than when the write budget was set; tighten it as the epic's lifecycle-transition beads (bw-kmvu, bw-dnkr) land."
+  },
   "host.available_memory_min_mb": {
     "min": 2048,
     "reason": "bw-jbnb.11: the lowest available memory over the last 24h of host samples. The first collection run (2026-10-25, 25 claude, ~30 Code and ~25 node processes, two test slots held) never went below about 14 GB available, so ordinary heavy days sit far above this; under 2 GB Windows is trimming working sets and paging, which is the memory-starved state the bw-eptd.1 launch hangs could not rule in or out."
