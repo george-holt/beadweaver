@@ -1,0 +1,91 @@
+# Data placement
+
+Where every piece of data Beadweaver records belongs: **bead**, **journal** or **coordination**.
+Built as a table in [`src/dispatch/dataPlacement.ts`](../../src/dispatch/dataPlacement.ts) and held by the
+`data placement` test (`src/test/suite/dispatch/dataPlacement.test.ts`), which fails when a `META_*` constant, a handoff
+key or an event kind has no row. This page lists the rows; the table is the source. The bead that wrote it (bw-turs,
+epic bw-kxaq) **moves no data**: later beads move what the table says (verify_claim, bw-akqa; measurement values,
+bw-puau; the live store, bw-akng).
+
+**Why a table.** A Dolt commit is permanent, and every bd write adds about 12 KB to the store for good (1.5 GB after
+47 days; the backup push's integrity check then times out). bw-kszn moved the high-frequency events out; without a
+standing rule the next key or event would be written to the bead by default. See the
+[decision](../decisions.md#high-frequency-bw-events-live-in-a-local-per-bead-file-not-in-the-dolt-store-2026-11-17-bw-kszn).
+
+## The rule for choosing
+
+| home | holds | test |
+|---|---|---|
+| `bead` | current state and durable outcomes: handoff, evidence, verify result, merged commit, branch, worktree, cost total, the user's decisions | Another machine, the pack or a later session reads it after the fact, and it is written once per lifecycle transition |
+| `journal` | what happened, and every measurement: `<beads dir>/bw-events/<id>.jsonl`, on this machine, never committed or synced | Display, telemetry or a value rewritten at every attempt; nothing on another machine needs it |
+| `coordination` | machine-local leases: `<beads dir>/bw-coord/` | Only processes on this machine read it, and it is refreshed while it is held |
+
+Check a key's readers before choosing: if the pack, another clone, or a view that must survive a lost local disk reads
+it, it is a `bead` key. The pack reads `git_branch`, `git_worktree_path` and the handoff keys, so they stay on the bead.
+
+## Bead metadata keys
+
+### `bead`
+
+`waiting_reason`, `hold_at`, `dispatch_wait_reason`, `dispatch_enqueue_set`, `dispatch_backend`, `dispatch_sling`,
+`dispatch_session`, `claude_session_id`, `dispatch_started_at`, `dispatch_retry_count`, `merge_fix_count`, `parked_on`,
+`billing_mode` (lifecycle state and ownership; the retry and merge-fix counts decide a budget, `dispatch_started_at`
+is compared with `handoff_at`).
+
+`git_branch`, `git_worktree_path`, `git_repo_root`, `git_workspaces`, `git_declared_repos` (branch and worktree; the
+pack reads the first two).
+
+`outcome`, `summary`, `question`, `decision`, `tests_touched`, `handoff`, `ac_evidence`, `handoff_at` (the handoff; the
+pack reads them).
+
+`verify`, `failure_reason`, `verify_override`, `review_approval`, `review_rejection`, `review_done`, `review_failed`,
+`ai_review`, `gate_approval`, `gate_decision`, `gate_override` (verify, review and approval: the user's recorded
+judgments and the check result).
+
+`merged_commit`, `merged_unverified`, `push_pending`, `pr_url`, `pr_branch`, `cleanup_terminal` (landing).
+
+`red_main_test`, `red_main_commit`, `red_main_since`, `culprit_commit`, `culprit_bead`, `reverts_commit`, `revert_bead`,
+`revert_conflict`, `reverted_by`, `revert_reason` (red main and revert).
+
+`stack_rank`, `rank_value`, `rank_flywheel`, `rank_size`, `judged_at`, `judged_children`, `footprint`,
+`closeout_report`, `cost_explanation` (planning and durable reports).
+
+`dispatch_usage` (the cost total; its per-model breakdown is a measurement that bw-puau moves).
+
+`gas_city_bead`, `bw_origin`, `gc.work_outcome`, `gc.session_id`, `gc.claimed_at`, `gc.routed_to` (the Gas City
+bridge; the pack owns them).
+
+### `journal`
+
+`dispatch_exit_code`, `dispatch_session_log` (rewritten at every session end), `first_commit_at`, `branch_commit_count`
+(taken once at merge), `dx_rating`, `dx_note` (the user's rating of one merge).
+
+### `coordination`
+
+`verify_claim` (a lease: only a second window on this machine reads it).
+
+## Event kinds
+
+| kind | home | note |
+|---|---|---|
+| `verify` | `bead` | one attempt; a low-frequency outcome |
+| `conflict` | `bead` | a low-frequency outcome |
+| `conflict-resolved` | `bead` | read only, never written |
+| `state` | `journal`, except to `needs-merge`, `needs-input`, `failed`, `merged` or `parked`, which are `bead` | durable outcomes another machine or a later session needs |
+| `verb` | `journal` | |
+| `sling` | `journal` | |
+| `reconcile` | `journal` | |
+| `dependency-repair` | `journal` | |
+| `phase` | `journal` | |
+| `step` | `journal` | |
+| `session` | `journal` | |
+| `decision-pick` | `journal` | |
+| `decision-detail` | `journal` | |
+| `decision-discuss` | `journal` | |
+
+The event routing is `isLocalEvent` (`src/backend/localEvents.ts`); the test checks it agrees with this table.
+
+## Adding a key or an event kind
+
+Add its row to `src/dispatch/dataPlacement.ts` and to the matching list on this page, choosing the home by the rule
+above. The test names the one you missed.

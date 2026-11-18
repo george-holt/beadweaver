@@ -100,7 +100,15 @@ export type BeadEvent =
 
 export type StoredEvent = BeadEvent & { v: typeof EVENT_VERSION; at: string };
 
-const KINDS = new Set(['verb', 'sling', 'reconcile', 'verify', 'state', 'dependency-repair', 'conflict-resolved', 'conflict', 'phase', 'step', 'session', 'decision-pick', 'decision-detail', 'decision-discuss']);
+/** Every event kind, once; the type check below fails when a `BeadEvent` kind is missing from it, and the data placement table (dataPlacement.ts, bw-turs) needs a home for each. */
+export const EVENT_KINDS = ['verb', 'sling', 'reconcile', 'verify', 'state', 'dependency-repair', 'conflict-resolved', 'conflict', 'phase', 'step', 'session', 'decision-pick', 'decision-detail', 'decision-discuss'] as const satisfies readonly BeadEvent['kind'][];
+
+/** Compile-time only: `never` when every `BeadEvent` kind is in `EVENT_KINDS`. */
+export type UnlistedEventKind = Exclude<BeadEvent['kind'], (typeof EVENT_KINDS)[number]>;
+const ALL_EVENT_KINDS_LISTED: UnlistedEventKind extends never ? true : false = true;
+void ALL_EVENT_KINDS_LISTED;
+
+const KINDS: ReadonlySet<string> = new Set(EVENT_KINDS);
 
 /** Max characters kept in a `verify`/`state` event's `reason` (bw-vwgq.2): enough for a human skimming
  * the event log, not the full failure -- that is `logPath` (bw-fgum) or the bead's own `failure_reason`
