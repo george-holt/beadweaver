@@ -1377,7 +1377,8 @@ close that bypasses the queue's `finish()` (bw-ftbk). Both are sidebar verbs (al
 
 One panel ([src/views/decisionHtml.ts](../../src/views/decisionHtml.ts) renders, [src/views/decisionPanel.ts](../../src/views/decisionPanel.ts)
 owns the webview) meant to replace the bead-panel-plus-modal combo above at **Merge…**, and to show the same shape at **Stuck**
-(`dispatch-waiting` for a failure): customer value (the bead's, then its epic's, `customerValueFor`), demo media (`demoMediaOf`) or the
+(`dispatch-waiting` for a failure): **What the agent reported** (bw-ydyz: the handoff's `summary` and `handoff` text, escaped,
+repo paths linked as in evidence, each part only when written, no section when neither is), customer value (the bead's, then its epic's, `customerValueFor`), demo media (`demoMediaOf`) or the
 `[review]` criteria's own review pointers as text when there is none, the checks line (`checkSummary`) with every check named
 and a failing one's full detail with verify's command runs as a table, the bill (`billOf`), and every criterion as its own card
 (bw-msxj.14: status word, the `points` as bullets or else the `evidence` string, the `check` command and exit on a line of its own

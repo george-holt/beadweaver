@@ -402,3 +402,42 @@ suite('decision screen empty sections and shared stylesheet (bw-expb)', () => {
     assert.match(css, /h2\s*\{\s*font-size:\s*var\(--fs-body\)/);
   });
 });
+
+suite('decision screen shows the handoff summary and text (bw-ydyz)', () => {
+  const exists = (rel: string) => rel === 'src/views/decisionHtml.ts';
+  const handoffMeta = (summary?: string, handoff?: string) => ({
+    outcome: 'done',
+    ...(summary !== undefined ? { summary } : {}),
+    ...(handoff !== undefined ? { handoff } : {}),
+  });
+
+  for (const kind of ['ready', 'failed'] as const) {
+    test(`${kind}: summary and handoff appear in a section above the acceptance criteria`, () => {
+      const html = renderDecisionPanel(
+        { kind, issue: issue('bw-h', { acceptanceCriteria: '1. works', metadata: handoffMeta('Built the thing.', 'Cross-checked 283 files.') }), demoMedia: [] },
+        undefined,
+      );
+      const at = html.indexOf('What the agent reported');
+      assert.ok(at >= 0, 'section present');
+      assert.ok(html.includes('Built the thing.') && html.includes('Cross-checked 283 files.'));
+      assert.ok(at < html.indexOf('Acceptance criteria'), 'above the criteria');
+    });
+  }
+
+  test('HTML in the text is escaped and a repo path is linked as in evidence', () => {
+    const html = renderDecisionPanel(
+      { kind: 'ready', issue: issue('bw-h', { metadata: handoffMeta('<img src=x onerror=1> see src/views/decisionHtml.ts:5', '<script>x</script>') }), demoMedia: [], fileExists: exists },
+      undefined,
+    );
+    assert.ok(!html.includes('<img src=x') && !html.includes('<script>x'), 'not rendered');
+    assert.ok(html.includes('&lt;img src=x onerror=1&gt;') && html.includes('&lt;script&gt;x&lt;/script&gt;'));
+    assert.ok(html.includes('data-path="src/views/decisionHtml.ts" data-line="5"'), 'path linked');
+  });
+
+  test('no handoff text, no section', () => {
+    for (const meta of [undefined, handoffMeta()]) {
+      const html = renderDecisionPanel({ kind: 'ready', issue: issue('bw-h', { metadata: meta }), demoMedia: [] }, undefined);
+      assert.ok(!html.includes('What the agent reported'), 'no section');
+    }
+  });
+});

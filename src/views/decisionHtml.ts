@@ -417,6 +417,16 @@ ${evidence}${r.reviewNote ? `<p><em>${linked(r.reviewNote)}</em></p>` : ''}${che
   return section('Acceptance criteria', body);
 }
 
+/** What the agent wrote at handoff (bw-ydyz): its summary and handoff text, paths linked as in evidence; nothing when it wrote neither. */
+function handoffNotesSection(issue: Issue, paths: PathChecks): string {
+  const h = readHandoff(issue);
+  const parts = [
+    h?.summary ? `<h3>Summary</h3><pre>${evidenceHtml(h.summary, paths.exists, paths.folderExists)}</pre>` : '',
+    h?.handoff ? `<h3>Handoff</h3><pre>${evidenceHtml(h.handoff, paths.exists, paths.folderExists)}</pre>` : '',
+  ].filter(Boolean);
+  return parts.length ? section('What the agent reported', parts.join('')) : '';
+}
+
 /** The [after-merge] criteria under their own heading (bw-uvke.18), apart from the [review] cards: what a human does once the queue has merged. */
 function afterMergeSection(rows: CriterionRow[], paths: PathChecks): string {
   const mine = rows.filter((r) => r.afterMerge);
@@ -568,6 +578,7 @@ export function renderDecisionPanel(state: DecisionPanelState, customerValue: st
       : `${CHANGED_BANNER}
 ${header(state.issue, state.kind, state.kind === 'ready' ? state.landsOn : undefined)}
 ${state.kind === 'failed' && state.decision ? decisionSection(state.decision) : ''}
+${handoffNotesSection(state.issue, { exists: state.fileExists, folderExists: state.folderExists })}
 ${customerValueSection(customerValue)}
 ${demoSection(state.issue.id, state.demoMedia, criterionRows(state.issue), { exists: state.fileExists, folderExists: state.folderExists })}
 ${checksSection(state.issue)}
