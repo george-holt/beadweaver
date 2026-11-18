@@ -4,6 +4,7 @@ import { randomInt } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { isJournalKey, reader, writer } from './journal';
 import { appendLocalEvent, isLocalEvent, readLocalEvents } from './localEvents';
 import { findMainRef } from './mainBranch';
 import { classifyBdFailure } from './storageProfile';
@@ -135,6 +136,44 @@ export function storedAs(stored: unknown, value: string): boolean {
 /** Whether bd's `--set-metadata` would store this string as a number or boolean rather than a string. */
 function looksTyped(value: string): boolean {
   return value === 'true' || value === 'false' || (value.trim() !== '' && Number.isFinite(Number(value)));
+}
+
+/** `changes` split into what goes to the store and the journal records (`null` = unset) the placement table sends to the journal. */
+function splitJournal(changes: IssueChanges): { rest: IssueChanges; journaled: Array<readonly [string, string | null]> } {
+  const journaled: Array<readonly [string, string | null]> = [];
+  const metadata: Record<string, string> = {};
+  for (const [key, value] of Object.entries(changes.metadata ?? {})) {
+    if (isJournalKey(key)) {
+      inert(INERT_ID, 'metadata key', key);
+      journaled.push([key, value]);
+    } else {
+      metadata[key] = value;
+    }
+  }
+  const unsetMetadata: string[] = [];
+  for (const key of changes.unsetMetadata ?? []) {
+    if (!isJournalKey(key)) {
+      unsetMetadata.push(key);
+    } else if (!(changes.metadata && key in changes.metadata)) {
+      inert(INERT_ID, 'metadata key', key);
+      journaled.push([key, null]);
+    }
+  }
+  if (journaled.length === 0) {
+    return { rest: changes, journaled };
+  }
+  return { rest: { ...changes, metadata, unsetMetadata }, journaled };
+}
+
+/** Whether `changes` still asks the store for anything (a label, a status, a metadata key to set or unset). */
+function hasStoreChanges(changes: IssueChanges): boolean {
+  return (
+    (changes.addLabels?.length ?? 0) > 0 ||
+    (changes.removeLabels?.length ?? 0) > 0 ||
+    changes.status !== undefined ||
+    Object.keys(changes.metadata ?? {}).length > 0 ||
+    (changes.unsetMetadata?.length ?? 0) > 0
+  );
 }
 
 export class BdBackend implements IssueBackend {
@@ -288,6 +327,10 @@ export class BdBackend implements IssueBackend {
   async setMetadata(id: string, key: string, value: string): Promise<void> {
     inert(INERT_ID, 'bead id', id);
     inert(INERT_ID, 'metadata key', key);
+    if (isJournalKey(key)) {
+      this.journal(id, [[key, value]]);
+      return;
+    }
     const confirms = (r: Record<string, unknown>) => storedAs((r.metadata as Record<string, unknown> | undefined)?.[key], value);
     // A value bd would parse as a number or boolean goes through the JSON file, where a string stays a string (bw-rdcs.14).
     if (INERT_VALUE.test(value) && !looksTyped(value)) {
@@ -305,8 +348,32 @@ export class BdBackend implements IssueBackend {
     }
   }
 
-  /** One `bd update`: each label and the status on the command line, the metadata (merged, strings kept strings) from a JSON file. */
+  /**
+   * Records measurements in the journal (bw-puau): a file append, never a bd write. Throws on a filesystem error, like a
+   * failed bd write, so the caller's read-back or error path sees it.
+   */
+  private journal(id: string, records: ReadonlyArray<readonly [string, string | null]>): void {
+    const dir = writer.beadsDirOf(this.root);
+    for (const [key, value] of records) {
+      writer.recordMeasurement(dir, id, key, value);
+    }
+  }
+
+  /**
+   * One `bd update`: each label and the status on the command line, the metadata (merged, strings kept strings) from a
+   * JSON file. A key the placement table sends to the journal (a measurement, bw-puau) is not part of that write: it
+   * is journaled, and when nothing else is left to write there is no bd call at all.
+   */
   async update(id: string, changes: IssueChanges): Promise<void> {
+    inert(INERT_ID, 'bead id', id);
+    const { rest, journaled } = splitJournal(changes);
+    if (hasStoreChanges(rest)) {
+      await this.updateStore(id, rest);
+    }
+    this.journal(id, journaled);
+  }
+
+  private async updateStore(id: string, changes: IssueChanges): Promise<void> {
     const args = ['update', inert(INERT_ID, 'bead id', id)];
     const add = changes.addLabels ?? [];
     const remove = (changes.removeLabels ?? []).filter((l) => !add.includes(l));
@@ -358,6 +425,22 @@ export class BdBackend implements IssueBackend {
     if (ids.length === 0) {
       return;
     }
+    const { rest, journaled } = splitJournal(changes);
+    if (journaled.length === 0) {
+      return this.updateManyStore(ids, changes, opts);
+    }
+    for (const id of ids) {
+      inert(INERT_ID, 'bead id', id);
+    }
+    if (hasStoreChanges(rest)) {
+      await this.updateManyStore(ids, rest, opts);
+    }
+    for (const id of ids) {
+      this.journal(id, journaled);
+    }
+  }
+
+  private async updateManyStore(ids: readonly string[], changes: IssueChanges, opts: { ifStatus?: string }): Promise<void> {
     const args = ['update', ...ids.map((id) => inert(INERT_ID, 'bead id', id))];
     const add = changes.addLabels ?? [];
     const remove = (changes.removeLabels ?? []).filter((l) => !add.includes(l));
@@ -412,6 +495,10 @@ export class BdBackend implements IssueBackend {
   async unsetMetadata(id: string, key: string): Promise<void> {
     inert(INERT_ID, 'bead id', id);
     inert(INERT_ID, 'metadata key', key);
+    if (isJournalKey(key)) {
+      this.journal(id, [[key, null]]);
+      return;
+    }
     const result = await this.write(['update', id, '--unset-metadata', key, '--json']);
     this.expect(result, 'update --unset-metadata', (r) => (r.metadata as Record<string, unknown> | undefined)?.[key] === undefined);
   }
@@ -728,12 +815,31 @@ export class BdBackend implements IssueBackend {
   private async query(args: string[]): Promise<Issue[]> {
     const rows = await this.exec(args);
     try {
-      return (rows as RawIssue[]).map(toIssue);
+      return this.withMeasurements((rows as RawIssue[]).map(toIssue));
     } catch {
       // A row of an unexpected shape (null, a number, a dependency that is not an object): bd's format moved, so say so
       // as a BackendError rather than leaking a TypeError out of the adapter (bw-jztx.13).
       throw new BackendError('bad-output', `bd ${args[0]} emitted a row that is not a bead`);
     }
+  }
+
+  /**
+   * Lays the journal's measurements over each bead's metadata (bw-puau): a journaled value wins, and a bead with none
+   * keeps what the store says (a bead not yet converted, bw-akng). One directory read per call, one file read per bead
+   * that has measurements.
+   */
+  private withMeasurements(issues: Issue[]): Issue[] {
+    const dir = writer.beadsDirOf(this.root);
+    const ids = reader.measuredIds(dir);
+    if (ids.size === 0) {
+      return issues;
+    }
+    return issues.map((issue) => {
+      if (!ids.has(issue.id)) {
+        return issue;
+      }
+      return { ...issue, metadata: reader.overlayMetadata(issue.metadata, reader.measurementsOf(dir, issue.id)) };
+    });
   }
 
   /** `bareObject`: the command emits one object rather than an array (`bd note --json` does); it is returned as a one-element array. */

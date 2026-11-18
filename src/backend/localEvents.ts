@@ -7,11 +7,11 @@
  * synced; `BdBackend.addComment` routes them here and `BdBackend.comments` returns them after the bead's
  * own comments, so every reader of `comments(id)` is unchanged.
  *
- * The same rule and file layout are duplicated in kit/hooks/lib/local-events.js (the kit installs standalone).
+ * The file layout is not defined here: the writer (kit/hooks/lib/local-events.js) and the reader
+ * (kit/hooks/lib/journal-reader.js) are the one implementation, shared with the kit hooks and the metrics scripts (bw-puau).
  */
 
-import * as fs from 'fs';
-import * as path from 'path';
+import { reader, writer } from './journal';
 import type { BeadComment } from './types';
 
 const PREFIX = 'bw-event ';
@@ -75,40 +75,18 @@ export function localEventSqlCondition(column = 'text'): string {
 
 /** The beads directory for the repo at `root`, following a worktree's `redirect` file. */
 export function beadsDirOf(root: string): string {
-  const dir = path.join(root, '.beads');
-  try {
-    const target = fs.readFileSync(path.join(dir, 'redirect'), 'utf8').trim();
-    if (target !== '') {
-      return path.resolve(dir, target);
-    }
-  } catch {
-    // No redirect: this is the beads directory.
-  }
-  return dir;
-}
-
-function fileOf(root: string, id: string): string {
-  return path.join(beadsDirOf(root), 'bw-events', `${id}.jsonl`);
+  return writer.beadsDirOf(root);
 }
 
 /** Appends one event's text as a line. Throws on a filesystem error so the caller can log it like a failed comment write. */
 export function appendLocalEvent(root: string, id: string, text: string): void {
-  const file = fileOf(root, id);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, `${text}\n`, 'utf8');
+  writer.appendEvent(beadsDirOf(root), id, text);
 }
 
 /** Bead `id`'s local events as comments, oldest first; none (never an error) when there is no file. */
 export function readLocalEvents(root: string, id: string): BeadComment[] {
-  let raw: string;
-  try {
-    raw = fs.readFileSync(fileOf(root, id), 'utf8');
-  } catch {
-    return [];
-  }
-  return raw
-    .split('\n')
-    .filter((line) => line.startsWith(PREFIX))
+  return reader
+    .eventTexts(beadsDirOf(root), id)
     .map((text) => {
       let createdAt: string | undefined;
       try {

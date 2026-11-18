@@ -5,7 +5,23 @@ Built as a table in [`src/dispatch/dataPlacement.ts`](../../src/dispatch/dataPla
 `data placement` test (`src/test/suite/dispatch/dataPlacement.test.ts`), which fails when a `META_*` constant, a handoff
 key or an event kind has no row. This page lists the rows; the table is the source. The bead that wrote it (bw-turs,
 epic bw-kxaq) **moves no data**: later beads move what the table says (verify_claim, bw-akqa; measurement values,
-bw-puau; the live store, bw-akng).
+bw-puau, below; the live store, bw-akng).
+
+## How a journal key is written and read (bw-puau)
+
+The table is also the router. `BdBackend.setMetadata`, `unsetMetadata`, `update` and `updateMany` send every key whose home is
+`journal` to `<beads dir>/bw-events/<id>.measures.jsonl` as one `{v, at, key, value}` line (`value: null` records an unset),
+and make no bd call for it; an `update` with nothing left for the store makes no bd call at all. `show`, `list` and `ready`
+lay the journal over each bead's metadata: the newest record of a key wins, an unset hides the key, and a key the journal
+has no record of keeps the bead's own value, so a bead not yet converted (bw-akng) reads as before.
+
+There is one writer, `kit/hooks/lib/local-events.js`, and one reader, `kit/hooks/lib/journal-reader.js`, for events and
+measurements alike. The extension types them in `src/backend/journal.ts`; the kit hooks require the writer; the metrics
+scripts re-export both in `scripts/metrics/local-events.js` and lay the journal over `bd list` rows (`report.js`, `dora.js`).
+No other file spells the `bw-events` directory (a test fails on one that does).
+
+`dispatch_usage` is **not** split: it is one JSON string whose total and per-model breakdown are read together (the Bill,
+capacity cost, efficiency), so it stays on the bead whole.
 
 **Why a table.** A Dolt commit is permanent, and every bd write adds about 12 KB to the store for good (1.5 GB after
 47 days; the backup push's integrity check then times out). bw-kszn moved the high-frequency events out; without a
@@ -50,7 +66,7 @@ judgments and the check result).
 `stack_rank`, `rank_value`, `rank_flywheel`, `rank_size`, `judged_at`, `judged_children`, `footprint`,
 `closeout_report`, `cost_explanation` (planning and durable reports).
 
-`dispatch_usage` (the cost total; its per-model breakdown is a measurement that bw-puau moves).
+`dispatch_usage` (the cost total and its per-model breakdown, one JSON string kept whole; see "How a journal key is written and read").
 
 `gas_city_bead`, `bw_origin`, `gc.work_outcome`, `gc.session_id`, `gc.claimed_at`, `gc.routed_to` (the Gas City
 bridge; the pack owns them).

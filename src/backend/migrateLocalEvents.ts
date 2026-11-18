@@ -14,6 +14,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { writer } from './journal';
 import { isLocalEvent } from './localEvents';
 
 /** One Dolt `comments` row, as `bd sql` returns it. */
@@ -89,7 +90,7 @@ export async function migrateLocalEvents(
 
   const beads: BeadMigration[] = [];
   for (const [id, rows] of [...byBead].sort(([a], [b]) => a.localeCompare(b))) {
-    const file = path.join(beadsDir, 'bw-events', `${id}.jsonl`);
+    const file = writer.eventFile(beadsDir, id);
     const existing = readLines(file);
     const have = counts(existing);
     const missing: string[] = [];

@@ -623,7 +623,9 @@ function render(columns, rows) {
 function bd(repo, args) {
   const r = spawnSync('bd', args, { cwd: repo, encoding: 'utf8', maxBuffer: 1 << 28, shell: process.platform === 'win32' /* bd is a .cmd shim there; args are fixed words and bead ids */ });
   if (r.status !== 0) throw new Error(`bd ${args[0]} failed in ${repo}: ${(r.stderr || '').split('\n')[0]}`);
-  return JSON.parse(r.stdout);
+  const rows = JSON.parse(r.stdout);
+  // bw-puau: measurements live in the journal, not in bead metadata; lay them over a bead list (a bead not yet converted keeps its own).
+  return args[0] === 'list' && Array.isArray(rows) ? localEvents.withMeasurements(rows, localEvents.beadsDirOf(repo)) : rows;
 }
 
 /** The main checkout's root, from `cwd` (which may be a bead worktree -- `--git-common-dir` is the

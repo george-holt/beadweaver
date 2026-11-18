@@ -1,47 +1,23 @@
 'use strict';
 
 /*
- * The local half of the event log for the metrics scripts (bw-kszn): high-frequency `bw-event`s are no
- * longer Dolt comments, so `bd export` and issues.jsonl rows do not carry them. They live in
- * `<beads dir>/bw-events/<id>.jsonl` (src/backend/localEvents.ts writes them), one `bw-event ...` line each.
- * A script that reads a beads directory's comments appends these lines to the same bead's comment list, so
- * its own parsing is unchanged.
+ * The journal for the metrics scripts (bw-kszn events, bw-puau measurements). `bd export` and `bd list` rows do not
+ * carry what lives in `<beads dir>/bw-events/`, so a script lays it back over its rows: events as comments (its own
+ * parsing is unchanged), measurements over `metadata` (a journaled value wins; a bead not yet converted keeps its own).
+ * No layout knowledge lives here: this re-exports the kit's one reader and one writer (kit/hooks/lib).
  */
 
-const fs = require('fs');
-const path = require('path');
+const { beadsDirOf } = require('../../kit/hooks/lib/local-events');
+const reader = require('../../kit/hooks/lib/journal-reader');
 
-/** The beads directory of the repo at `repo`, following a worktree's `redirect` file. */
-function beadsDirOf(repo) {
-  const dir = path.join(repo, '.beads');
-  try {
-    const target = fs.readFileSync(path.join(dir, 'redirect'), 'utf8').trim();
-    if (target !== '') return path.resolve(dir, target);
-  } catch {
-    // No redirect: this is the beads directory.
-  }
-  return dir;
-}
-
-/** Bead `id`'s local event texts under `beadsDir`, oldest first; none when there is no file. */
-function localEventTexts(beadsDir, id) {
-  try {
-    return fs
-      .readFileSync(path.join(beadsDir, 'bw-events', `${id}.jsonl`), 'utf8')
-      .split('\n')
-      .filter((line) => line.startsWith('bw-event '));
-  } catch {
-    return [];
-  }
-}
-
-/** `rows` (issue rows with an optional `comments: [{text}]`) with each bead's local events appended as comments. */
+/** `rows` with each bead's local events appended as comments and its journaled measurements laid over its metadata. */
 function withLocalEvents(rows, beadsDir) {
-  return rows.map((row) => {
-    if (!row || typeof row.id !== 'string') return row;
-    const local = localEventTexts(beadsDir, row.id);
-    return local.length ? { ...row, comments: [...(row.comments || []), ...local.map((text) => ({ text }))] } : row;
-  });
+  return reader.withMeasurements(reader.withEvents(rows, beadsDir), beadsDir);
 }
 
-module.exports = { beadsDirOf, localEventTexts, withLocalEvents };
+module.exports = {
+  beadsDirOf,
+  localEventTexts: reader.eventTexts,
+  withLocalEvents,
+  withMeasurements: reader.withMeasurements,
+};

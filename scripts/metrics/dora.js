@@ -327,7 +327,8 @@ if (require.main === module) {
     console.error(`bd list failed in ${repoDir}: ${(r.stderr || '').split('\n')[0]}`);
     process.exit(1);
   }
-  const beads = JSON.parse(r.stdout);
+  // bw-puau: first_commit_at is a journaled measurement; a bead not yet converted keeps its own metadata value.
+  const beads = require('./local-events.js').withMeasurements(JSON.parse(r.stdout), require('./local-events.js').beadsDirOf(repoDir));
   const result = report({ deploys, beads, repoDir });
   console.log(json ? JSON.stringify(result, null, 2) : renderReport(result));
 }
