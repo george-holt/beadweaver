@@ -772,6 +772,59 @@ says "issue"; that is bd's output and is not reworded.
 Out of scope, kept as is (the sling precedent above): command ids (`beadweaver.createIssue`, `closeIssue`, …), the
 view id `beadweaver.epics`, code identifiers (`Issue`, `IssueBackend`), persisted data, and text quoting bd output.
 
+## Vocabulary: one on-screen word per state and verb (bw-hfze.1)
+
+**Every screen says the same word for the same state, and no word means two things.** This is the tier-1 list: the words
+a PM or engineer reads on any surface. Engine words (sling, handoff, worktree, slot, pool) are tier 2, decided with
+customers, and are not touched here. Applying the list to the screens is bw-hfze.2; the single state-to-group table every
+view reads is bw-hfze.8; splitting the overloaded words is bw-hfze.4. Source: the design review's vocabulary section
+(`docs/drafts/design-review/02-design-review.md`, 2026-10-26) and the proposal agreed on 2026-11-05 and recorded as a
+comment on bw-hfze.1. Where the two differ, the later proposal wins.
+
+**Principle.** Internal states are a strict refinement of customer states: every internal state maps to exactly one word
+below. Show a distinction only when the next action, or who moves next, differs. Raw facts (bd status, label, reason,
+last state event) stay one click away in the inspector.
+
+**Open for the user at Merge:** the waiting group is written "Needs the user" because the party-naming rule above forbids
+"you" on screen ("0 need you" is "0 need the user"). The 2026-11-05 proposal wrote "Needs you". If "you" is kept as a
+recorded exception, change this one row and bw-hfze.2 follows.
+
+| Concept | On-screen word | Replaces (retire) | Where the old words appear today |
+|---|---|---|---|
+| Waiting on the user | **Needs the user**, with one reason: Question · Decision needed · Checks failed · Merge conflict · Ready to merge · Session ended · Runner offline · Needs repair | Needs you, Waiting on you, needs-input (as a word on screen), Input needed | `src/views/needsYouModel.ts`, `dispatchTreeModel.ts`, `dispatchPanelModel.ts`, `dispatchStrip.ts`, `src/dispatch/model/dispatch.ts`, `webview/dispatch/trace.tsx`, `epicBox.tsx` |
+| The system working | **Working** (detail words kept inside it: Running, Verifying, Merging) | In session, System working; Running as the group name | `src/views/dispatchPanelModel.ts`, `dispatchGraphModel.ts`, `src/dispatch/model/dispatch.ts`, `webview/dispatch/now.tsx`, `graph.tsx` |
+| Ready to start | **Ready** | Eligible | `src/views/dispatchTreeModel.ts`, `needsYouModel.ts`, `dispatchPanelModel.ts`, `src/dispatch/model/dispatch.ts`, `webview/dispatch/components.tsx` |
+| Blocked by a dependency | **Waiting on other beads** | Blocked (for dependencies only; "Blocked" stops naming a dependency wait) | `src/views/dispatchTreeModel.ts`, `dispatchPanelModel.ts`, `dispatchGraphModel.ts`, `cardAnatomy.ts`, `webview/dispatch/components.tsx` |
+| Done or landed | **Done** (and **Won't do** for a bead set aside) | Landed | `src/views/dispatchGraphModel.ts`, `cardAnatomy.ts`, `src/gates/lifecycleModel.ts`, `webview/dispatch/now.tsx` |
+| What a bead unblocks | **Unblocks** | Unlocks, Opens, Advances, Reach, "frees N" | `src/views/dispatchTreeModel.ts`, `dispatchTrees.ts`, `dispatchGraphModel.ts`, `nowModel.ts`, `src/dispatch/model/dispatch.ts`, `model/graph.ts`, `webview/dispatch/planner.tsx`, `now.tsx` |
+| The terminal verb | **Show Session** (counterpart **Hide Session**) | Talk (bw-wbkk, closed); "Show session" in lower case | `webview/dispatch/now.tsx`, `src/views/dispatchGraphModel.ts`, `cardAnatomy.ts`, `src/gates/lifecycleModel.ts` |
+| The customer noun for a work item | **bead** | issue (bw-hfze.6, closed; [section above](#ui-term-bead-never-issue-bw-hfze6)) | `src/views/issueCommands.ts`, `formCommands.ts`, `package.json` command titles |
+| Readiness buckets shared by the Graph, Beads list, Board, Lanes and ledger | One set of groups. Backlog (not in active views): **Ready** · **Waiting on other beads** · **Needs acceptance criteria** · **Needs** + the gate label's own name (for example Needs design) · **Human only** · **Later**. Active: **Queued** · **Working** · **Needs the user** · **Done** | Ready / In flight / Next / Later; Eligible / In flight / Gated / Blocked / Draft and deferred; In flight / Ready now / Ready-gated / One step / Further out; In flight / Ready / 2 steps / 3+ steps; the ledger's seven groups | `src/dispatch/model/dispatch.ts` (`visibleGroupOf`, `activeNodeOf`, `activeBeadsGroupOf`, `attentionGroupOf`, `sidebarGroupOf`), `src/views/cardAnatomy.ts`, `dispatchPanelModel.ts`, `webview/dispatch/planner.tsx` |
+
+The file lists are a starting point from a search for these words as quoted strings in non-test source, not an audit;
+bw-hfze.2 finds the rest when it applies the list.
+
+**Queued** means only waiting for a free session (the note names what for: a session, a bead that must finish, or a usage
+reset); it is not Working. **Working** holds only things actually moving.
+
+**Flags, not states** (badges on a row): Held · Still queued · Over spend limit · No commit · Stalled · Billed differently ·
+Stale.
+
+**Retired words that must leave the screen:** Gated, Needs planning, Eligible, Yours, In session, In chat, Retrying,
+Input needed, Send back, Take over, Talk, Waiting on you, Landed, Parked as a state word, and "Blocked" for a dependency
+wait. A Retry tooltip is retired with them.
+
+**Conflict to settle in bw-hfze.2:** the bucket above splits what the code now calls **Needs setup** (the `gated` state,
+`STATE_PRESENTATION.gated.word` in `src/dispatch/model/dispatch.ts`, "Ready, needs setup" in `BOARD_COLUMNS`) into
+**Needs acceptance criteria** and **Needs** + the label's name, as the 2026-11-05 proposal says. "Needs setup" is also
+named in [Gate vocabulary on screen](#gate-vocabulary-on-screen-bw-uvke15) and asserted by
+`src/test/suite/vocabulary.test.ts:53`, so bw-hfze.2 changes the code, that section and that test together.
+
+**Why.** Measured on 2026-10-26 (kit and panel inventories): waiting on the user had three names, working had four, one
+idea ("what this unblocks") had five, and readiness was cut five ways across five views, so a user could not tell whether
+two labels meant the same thing. About seven separate state-to-view mappings in `src/dispatch/model/dispatch.ts` disagree with
+one another and with the Lifecycle table above, which is the label layer only and does not cover every state.
+
 ## Launch and takeover
 
 Built: `Launcher` in `src/dispatch/launcher.ts` (wired in `src/extension.ts`).
