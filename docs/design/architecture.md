@@ -595,8 +595,8 @@ bead into a `DispatchView`, and the host posts all of it on every store change. 
   Set aside…, Hold (bw-eptd.7), plus Open handoff and View decision… on a failure and Merge… and Open diff on Ready to merge
   (Answer questions…, Send back… and Connect… are gone); Yours (legacy) → Set aside…; eligible → Start, Start & show; gated → Write acceptance criteria or
   Resolve: *label*; blocked → Open *blocker*.
-- **Width:** two columns (epic list, centre); one below about 1100 px, where the epic list becomes a dropdown
-  (bw-pqcq; see [dispatch-views.md's "Proposed sidebar grouping"](dispatch-views.md#proposed-sidebar-grouping)).
+- **Width:** one column, the centre, on every tab; there is no epic column (bw-qsau; see
+  [dispatch-views.md's "Proposed sidebar grouping"](dispatch-views.md#proposed-sidebar-grouping)).
 - **Trust:** the host acts on a bead id only if it is in the model it last posted, and on an action only if
   the selected bead's column offered it. Selection is `DispatchStore.selectedBeadId`, so the trees and the
   panel select each other's beads. See the

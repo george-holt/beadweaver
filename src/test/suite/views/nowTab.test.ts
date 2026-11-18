@@ -24,9 +24,9 @@ suite('nowTab: the Dispatch panel opens on Now, and the Graph is one click away 
   test('the Now tab renders NowTab; selecting the Dispatch tab (one click from Now) reaches the Graph centre view', () => {
     const body = text();
     assert.match(body, /\{tab === 'now' \? \(\s*<NowTab/, 'the Now branch renders NowTab');
-    // The final branch (not 'now') is the Dispatch tab's own content: the epic column plus
-    // the centre view switcher, which includes the Graph (`BeadGraph`, `centre === 'graph'`).
-    const dispatchBranch = body.slice(body.indexOf('<EpicCols'));
+    // The final branch (not 'now') is the Dispatch tab's own content: the centre view switcher,
+    // which includes the Graph (`BeadGraph`, `centre === 'graph'`).
+    const dispatchBranch = body.slice(body.indexOf('<div class="cols">'));
     assert.match(dispatchBranch, /centre === 'graph'/);
     assert.match(dispatchBranch, /<BeadGraph/);
   });

@@ -49,9 +49,7 @@ const CLAIMS: Record<string, string> = {
   'state-bar': 'Req 7: ONE proportional 7-state bar replaces the seven legend chips. With room, each segment shows icon, count and the state word.',
   narrow: 'Req 7: only when there is no horizontal room do the labels move to mouseover (icon, colour and count stay). The Graph must still draw its cards.',
   spotlight: 'Req 7: segments pin and spotlight like the chips: click one, its group stays lit and the others dim.',
-  'epic-list': 'Reqs 2-5: the epic column is 400 px; epic titles wrap; each row shows its priority (P1, P2), not a rank number, and a mini 7-state bar; the list is grouped under priority headers.',
-  drag: 'Req 6: a grip of dots inside the epic row, at its left edge, drags an epic; a drop indicator shows the priority group it would land in; dropping there sets that priority.',
-  splitter: 'Req 2: the epic column has a resizable splitter, visible at rest as a line with a grip mark (stronger on hover and drag).',
+  'epic-list': 'bw-qsau: there is no epic column, splitter or narrow-width dropdown; epics show only as graph lanes and groups, and the centre takes the full width.',
   'go-to-bead': 'Req 8: Go to Bead is a magnifying-glass icon button (tooltip "Go to bead (Ctrl+Alt+B)").',
   'beads-list': 'Req 1: the Beads list wraps bead titles; cards may differ in height.',
   strip: 'Req 7 (and the sidebar strip): the strip shows the same 7-state bar, same segments and counts, as the panel.',
@@ -186,7 +184,7 @@ suite('Roomier Dispatch panel from the user point of view (bw-reme.7)', function
       '',
       'Each step lists what the epic (bw-reme) says should be true and whether the live window showed it (**ok** / **FAIL**). A FAIL is a real defect, not a demo error; it is filed as its own bead.',
       '',
-      '> **How steps were driven:** clicks, hovers, the epic drag, the splitter drag and the Go to bead picker are real input. One substitution: "narrower window" is the workbench zoom (the recording must stay at one native resolution; recording.mp4 is 3840x2100, the window own size). A FAIL marked KNOWN DEFECT is already filed as a bead and does not fail the run.',
+      '> **How steps were driven:** clicks, hovers and the Go to bead picker are real input. One substitution: "narrower window" is the workbench zoom (the recording must stay at one native resolution; recording.mp4 is 3840x2100, the window own size). A FAIL marked KNOWN DEFECT is already filed as a bead and does not fail the run.',
       '',
     ];
     for (const s of steps) {
@@ -210,10 +208,13 @@ suite('Roomier Dispatch panel from the user point of view (bw-reme.7)', function
     await new Workbench().executeCommand('Beadweaver: Open Dispatch');
     await sleep(LONG_SETTLE);
     await enterPanel();
-    const views = await cssAll('.views button');
-    const labels = await Promise.all(views.map((b) => b.getText()));
-    check(labels.join('|').replace(/\s+/g, ' ') === 'Graph|Beads', 'the centre switch reads Graph then Beads', labels.join('|'));
-    check((await views[0].getAttribute('aria-pressed')) === 'true', 'Graph is the pressed (default) centre');
+    // The panel opens on Now (bw-vkgh.2) and has one tab bar (bw-rdad): open the Graph tab.
+    const tabs = await cssAll('[role="tab"]');
+    const labels = await Promise.all(tabs.map((b) => b.getText()));
+    check(labels.join('|').replace(/\s+/g, ' ') === 'Now|Graph|Dependencies|Focus|Matrix|Beads', 'the tab bar reads Now, Graph, Dependencies, Focus, Matrix, Beads', labels.join('|'));
+    await (await css('[role="tab"][data-tab="graph"]')).click();
+    await sleep(LONG_SETTLE);
+    check((await (await css('[role="tab"][data-tab="graph"]')).getAttribute('aria-selected')) === 'true', 'Graph is the selected tab');
     check((await cssAll('.card')).length > 0, 'the graph shows bead cards');
     // bw-pdhb (superseding bw-reme.11): the Graph starts at the left margin, at 1x (13 px card titles) in a box 1040 px or
     // wider, else shrunk to the box's width.
@@ -297,129 +298,17 @@ suite('Roomier Dispatch panel from the user point of view (bw-reme.7)', function
     await zoom('View: Reset Zoom', 1);
 
     // 5 -- epic list at 400 px
-    begin('epic-list', 'The epic list at 400 px', 'The left column is 400 px wide by default. Epic titles wrap instead of being cut off, each epic shows its priority (P0-P4) instead of a rank number, carries a mini 7-state bar on its second line, and the list is grouped under priority headers.');
-    const colW = await js<number>("return document.querySelector('.epic-list').getBoundingClientRect().width;");
-    check(Math.abs(colW - 400) <= 40, 'the epic column is about 400 px wide', `${Math.round(colW)} px (includes padding/scrollbar)`);
+    begin('epic-list', 'No epic column: the centre takes the full width', 'Epics show only as graph lanes and groups (bw-qsau). There is no epic column, splitter or narrow-width dropdown, and the centre fills the panel.');
+    const parts = await js<number>("return document.querySelectorAll('.epic-col, .col-splitter, .epic-select, .epic-list').length;");
+    check(parts === 0, 'no epic column, splitter or dropdown is drawn', `${parts} found`);
     const gridCols = await js<string>("return getComputedStyle(document.querySelector('.cols')).gridTemplateColumns;");
-    check(/^400px/.test(gridCols), 'the grid column is 400 px', gridCols);
-    const wrapped = await js<{ wrapped: number; total: number }>(
-      `const t = Array.from(document.querySelectorAll('.epic-row .title'));
-       const w = t.filter(e => { const lh = parseFloat(getComputedStyle(e).lineHeight) || (parseFloat(getComputedStyle(e).fontSize) * 1.3); return e.getBoundingClientRect().height > lh * 1.5; }).length;
-       return { wrapped: w, total: t.length };`,
-    );
-    check(wrapped.wrapped >= 1, 'long epic titles wrap onto more than one line', JSON.stringify(wrapped));
-    const clipped = await js<number>("return Array.from(document.querySelectorAll('.epic-row .title')).filter(e => e.scrollWidth > e.clientWidth + 1).length;");
-    check(clipped === 0, 'no epic title is cut off horizontally', `${clipped} clipped`);
-    const prios = await Promise.all((await cssAll('.epic-row .epic-prio')).map((p) => p.getText()));
-    check(prios.length > 0 && prios.every((p) => /^P\d$/.test(p.trim())), 'every epic shows its priority', prios.join(' '));
-    check((await cssAll('.epic-row .rank')).length === 0, 'no rank number on the epic rows');
-    const rows = (await cssAll('.epic-row')).length;
-    const minis = (await cssAll('.epic-row .state-bar.mini')).length;
-    check(rows > 0 && minis === rows, 'every epic row has its mini state bar', `${minis} bars / ${rows} rows`);
-    const miniSegs = (await cssAll('.epic-row .state-bar.mini .seg')).length;
-    const miniWidth = await js<number>("const b = document.querySelector('.epic-row .state-bar.mini'); return b ? b.getBoundingClientRect().width : 0;");
-    check(miniSegs > 0 && miniWidth > 20, 'the mini bars draw segments', `${miniSegs} segments, first bar ${Math.round(miniWidth)} px wide`);
-    const heads = await Promise.all((await cssAll('.epic-group-head')).map((h) => h.getText()));
-    check(heads.length >= 2 && heads.every((h) => /^P\d/.test(h.trim())), 'epics sit under priority group headers', heads.map((h) => h.replace(/\s+/g, ' ')).join(' | '));
-    await js("document.querySelector('.epic-list').scrollIntoView({ block: 'start' });");
-    await shot('epic-list-400px');
+    check(gridCols.trim().split(/\s+/).length === 1, 'the grid has one column: the centre', gridCols);
+    const widths = await js<{ cols: number; centre: number }>("return { cols: document.querySelector('.cols').getBoundingClientRect().width, centre: document.querySelector('.centre').getBoundingClientRect().width };");
+    check(Math.abs(widths.cols - widths.centre) <= 1, 'the centre takes the full width of the panel', `${Math.round(widths.centre)} of ${Math.round(widths.cols)} px`);
+    await shot('no-epic-column');
     await hold(2.5);
 
-    // 6 -- drag an epic by its handle to another priority group
-    begin('drag', 'Drag an epic by its handle to another priority group', 'Each epic row has a drag grip of dots drawn inside the row at its left edge, as part of the card. Dragging it highlights the priority group it would land in (the drop indicator); dropping it there changes that epic\'s priority (bw-reme.6).');
-    const handles = await cssAll('.epic-row .handle');
-    check(handles.length > 0, 'each epic row has a drag handle', `${handles.length}`);
-    // bw-reme.8: the grip is part of the card -- its box lies wholly inside its row's border box, on the left.
-    const grip = await js<{ inside: boolean; left: boolean; hangs: number }>(
-      "const h = document.querySelector('.epic-row .handle'); const r = h && h.closest('.epic-row'); if (!h || !r) return { inside: false, left: false, hangs: -1 }; const a = h.getBoundingClientRect(), b = r.getBoundingClientRect(); const hangs = Math.max(0, b.left - a.left, a.right - b.right, b.top - a.top, a.bottom - b.bottom); return { inside: hangs <= 0.5, left: a.left - b.left < (b.right - b.left) / 4, hangs };",
-    );
-    check(grip.inside && grip.left, 'the drag grip lies inside its epic row border box, on the left edge (not hanging off it)', `hangs outside by ${grip.hangs}px`);
-    const dragged = ((await handles[0].getAttribute('aria-label')) ?? '').match(/Move (\S+)/)?.[1] ?? '';
-    const startHeads = await js<string[]>("return Array.from(document.querySelectorAll('.epic-group-head')).map(h => h.textContent.replace(/\\s+/g,' ').trim());");
-    const startPrio = await js<string>(`const r = Array.from(document.querySelectorAll('.epic-row')).find(r => r.querySelector('.handle').getAttribute('aria-label').startsWith('Move ${dragged} ')); return r ? r.querySelector('.epic-prio').textContent.trim() : '';`);
-    const allHeads = await cssAll('.epic-group-head');
-    const startIdx = Number(startPrio.replace('P', ''));
-    let dest: WebElement | undefined;
-    for (const h of allHeads) {
-      const t = (await h.getText()).trim();
-      if (!t.startsWith(`P${startIdx} `) && !t.startsWith(`P${startIdx}\n`)) dest = dest ?? h;
-    }
-    check(dest !== undefined, 'there is another priority group to drop into', `${dragged} starts in ${startPrio}; groups ${startHeads.join(' | ')}`);
-    const dragMethod: string[] = [];
-    if (dest) {
-      await handles[0].getRect();
-      const a = driver().actions({ async: true });
-      await a.move({ origin: handles[0] }).press().move({ origin: handles[0], x: 5, y: 10 }).move({ origin: dest }).move({ origin: dest, x: 3, y: 3 }).perform();
-      await sleep(900);
-      let indicator = (await cssAll('.epic-group-head.drop-target')).length;
-      if (indicator === 0) {
-        // Chromedriver pointer input did not start an HTML5 drag inside the webview iframe: say so, fall back to dispatching the drag events a mouse would.
-        dragMethod.push('real pointer drag did not start a drag session; fell back to dispatched DragEvents');
-        await a.release().perform();
-        await js(
-          `const h = document.querySelector('.epic-row .handle'); const dt = new DataTransfer();
-           const ev = (t, el, y) => el.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt, clientX: el.getBoundingClientRect().left + 20, clientY: y }));
-           ev('dragstart', h, h.getBoundingClientRect().top + 5);`,
-        );
-        await sleep(400);
-        await js(
-          `const heads = Array.from(document.querySelectorAll('.epic-group-head')); const list = document.querySelector('.epic-list');
-           const dt = new DataTransfer(); const target = heads[arguments[0]];
-           window.__bwDt = dt;
-           list.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: 100, clientY: target.getBoundingClientRect().top + 3 }));`,
-          startHeads.findIndex((t) => !t.startsWith(`P${startIdx} `)),
-        );
-        await sleep(600);
-        indicator = (await cssAll('.epic-group-head.drop-target')).length;
-      } else {
-        dragMethod.push('real pointer drag');
-      }
-      check(indicator === 1, 'the drop indicator highlights exactly one group while dragging', `${indicator} highlighted; ${dragMethod.join('; ')}`);
-      const ind = (await cssAll('.epic-group-head.drop-target'))[0];
-      const indText = ind ? (await ind.getText()).replace(/\s+/g, ' ').trim() : '';
-      await shot('drag-drop-indicator');
-      await hold(2);
-      // drop
-      if (dragMethod[0] === 'real pointer drag') {
-        await driver().actions({ async: true }).release().perform();
-      } else {
-        await js(
-          `const list = document.querySelector('.epic-list'); const dt = window.__bwDt;
-           list.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: 100, clientY: document.querySelector('.epic-group-head.drop-target').getBoundingClientRect().top + 3 }));`,
-        );
-      }
-      await sleep(LONG_SETTLE);
-      const endPrio = await js<string>(`const r = Array.from(document.querySelectorAll('.epic-row')).find(r => r.querySelector('.handle').getAttribute('aria-label').startsWith('Move ${dragged} ')); return r ? r.querySelector('.epic-prio').textContent.trim() : '(gone)';`);
-      check(endPrio !== startPrio && /^P\d$/.test(endPrio), `${dragged} moved to another priority group`, `${startPrio} -> ${endPrio} (indicator showed "${indText}")`);
-      await shot('drag-dropped');
-      await hold(2);
-    }
-
-    // 7 -- splitter wider
-    begin('splitter', 'Drag the splitter wider', 'The thin line (with its small grip mark) between the epic column and the graph is a splitter, visible before you touch it. Dragging it right widens the epic column (clamped, and remembered).');
-    const split = await css('.col-splitter');
-    // bw-reme.9: before any hover or focus, the splitter must paint a visible cue (a line with width, a non-transparent
-    // colour, and the grip mark). Move the pointer away first so :hover is off.
-    await driver().actions().move({ origin: await css('.ledger'), x: 0, y: 0 }).perform();
-    await sleep(SETTLE);
-    const rest = await js<{ w: number; bg: string; grip: number; border: string }>(
-      "const e = document.querySelector('.col-splitter'); const c = getComputedStyle(e); const a = getComputedStyle(e, '::after'); return { w: e.getBoundingClientRect().width, bg: c.backgroundColor, grip: parseFloat(a.width) || 0, border: a.borderTopWidth };",
-    );
-    // A 1px CSS border is snapped to whole device pixels, so at 150% it computes to 0.667px: test that it exists, not >= 1.
-    const transparent = /rgba?\(\s*\d+,\s*\d+,\s*\d+,\s*0\s*\)$|^transparent$/.test(rest.bg);
-    check(rest.w >= 1 && !transparent && rest.grip >= 6 && parseFloat(rest.border) > 0, 'at rest (no hover, no focus) the splitter paints a line and a grip mark', `width ${rest.w}px, background ${rest.bg}, grip ${rest.grip}px with a ${rest.border} border`);
-    await shot('splitter-at-rest');
-    const before = Number(await split.getAttribute('aria-valuenow'));
-    await driver().actions().move({ origin: split }).press().move({ origin: split, x: 60, y: 0 }).move({ origin: split, x: 140, y: 0 }).release().perform();
-    await sleep(SETTLE);
-    const after = Number(await (await css('.col-splitter')).getAttribute('aria-valuenow'));
-    check(after > before + 40, 'the epic column got wider', `${before} px -> ${after} px`);
-    const gridAfter = await js<string>("return getComputedStyle(document.querySelector('.cols')).gridTemplateColumns;");
-    check(parseFloat(gridAfter) > before + 40, 'the layout follows', gridAfter);
-    await shot('splitter-wider');
-    await hold(2.5);
-
-    // 8 -- Go to bead
+    // 6 -- Go to bead
     begin('go-to-bead', 'The magnifying glass: Go to bead', 'The search button in the ledger row opens the Go to bead picker (Ctrl+Alt+B) over the panel.');
     const goTo = await css('.ledger .go-to-bead');
     check((await goTo.findElements(By.css('.codicon-search'))).length === 1, 'the button is a magnifying glass');
@@ -429,8 +318,13 @@ suite('Roomier Dispatch panel from the user point of view (bw-reme.7)', function
     if (clipId) {
       spawnSync('clip', { input: clipId, windowsHide: true });
     }
+    const clipNow = () => spawnSync('powershell', ['-NoProfile', '-Command', 'Get-Clipboard'], { encoding: 'utf8', windowsHide: true }).stdout?.trim();
+    const clipBefore = clipNow();
     await goTo.click();
     await leavePanel();
+    const clipAfter = clipNow();
+    // The picker reads the clipboard once, as it opens: say what was on it, so a failure below is told apart from a missing copy.
+    check(clipBefore === clipId && clipAfter === clipId, 'the bead id is on the system clipboard when the picker opens', `before "${clipBefore}", after "${clipAfter}", wanted "${clipId}"`);
     let picker: InputBox | undefined;
     try {
       picker = await InputBox.create(10_000);
@@ -463,7 +357,7 @@ suite('Roomier Dispatch panel from the user point of view (bw-reme.7)', function
     // 9 -- Beads list
     begin('beads-list', 'The Beads list with wrapped titles', 'Switch the centre to Beads: the flat list gives each bead its full, wrapped title rather than a clipped one (shown here with the workbench zoomed in so the centre column is narrow enough for the long titles to wrap).');
     await zoom('View: Zoom In', 3);
-    await (await panel().findWebElement(By.xpath(".//div[contains(@class,'views')]//button[normalize-space(text())='Beads']"))).click();
+    await (await css('[role="tab"][data-tab="list"]')).click();
     await sleep(LONG_SETTLE);
     const beadRows = await cssAll('.beads .row');
     check(beadRows.length > 0, 'the Beads list shows rows', `${beadRows.length}`);
@@ -472,10 +366,11 @@ suite('Roomier Dispatch panel from the user point of view (bw-reme.7)', function
        const lh = e => parseFloat(getComputedStyle(e).lineHeight) || parseFloat(getComputedStyle(e).fontSize) * 1.3;
        return { total: t.length, wrapped: t.filter(e => e.getBoundingClientRect().height > lh(e) * 1.5).length, clipped: t.filter(e => e.scrollWidth > e.clientWidth + 1 || getComputedStyle(e).textOverflow === 'ellipsis').length };`,
     );
-    check(beadTitles.total > 0 && beadTitles.wrapped >= 1 && beadTitles.clipped === 0, 'long bead titles wrap and none is cut off', JSON.stringify(beadTitles));
+    // bw-qsau: the centre now takes the full width, so titles wrap only when the zoom narrows it enough; what must hold is that none is cut off.
+    check(beadTitles.total > 0 && beadTitles.clipped === 0, 'no bead title is cut off (long ones wrap when the width needs it)', JSON.stringify(beadTitles));
     await shot('beads-list');
     await hold(2.5);
-    await (await panel().findWebElement(By.xpath(".//div[contains(@class,'views')]//button[normalize-space(text())='Graph']"))).click();
+    await (await css('[role="tab"][data-tab="graph"]')).click();
     await sleep(SETTLE);
     await zoom('View: Reset Zoom', 1);
     await leavePanel();

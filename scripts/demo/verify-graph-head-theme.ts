@@ -118,7 +118,7 @@ suite('Graph header theming: Fit and Critical path (bw-exma)', function () {
       // starting element) lets this extest harness render a live focus ring inside the webview iframe.
       // So this checks the shipped CSS rule itself via the CSSOM instead of a rendered screenshot: it
       // is the same `:focus-visible { outline: ...; outline-offset: ... }` shape already shipped (and
-      // so already exercised by real keyboard users) for .card, .handle, .col-splitter and
+      // so already exercised by real keyboard users) for .card, .handle and
       // .state-bar .seg in this file.
       // Only meaningful against the fix (BW_SHOT_STATE=after, the default): the before pass captures
       // the pre-fix CSS on purpose, which has no such rule.

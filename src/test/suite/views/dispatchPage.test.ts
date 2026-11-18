@@ -239,7 +239,7 @@ suite('Dispatch page: graph keeps your place (bw-mysd.4)', function () {
   });
 });
 
-suite('Dispatch page: the epic column folds by its divider (bw-peny)', function () {
+suite('Dispatch page: no epic column on any centre tab (bw-qsau)', function () {
   this.timeout(90000);
   teardown(async () => {
     DispatchPanel.current?.panel.dispose();
@@ -248,30 +248,15 @@ suite('Dispatch page: the epic column folds by its divider (bw-peny)', function 
     await sleep(50);
   });
 
-  test('AC6: dragging the divider far left collapses the column, the divider stays at the left edge, dragging right reopens it', async () => {
+  test('AC1: the epic column, its splitter and the narrow-width dropdown are not drawn on Graph, Dependencies, Focus, Matrix or Beads', async () => {
     const { panel } = await openPage();
-    panel.showCentre('graph');
-    let open = await panel.probeView();
-    for (let n = 0; n < 50 && !open.splitter?.visible; n++) {
-      await sleep(100);
-      open = await panel.probeView();
+    for (const centre of ['graph', 'dependencies', 'focus', 'matrix', 'list'] as const) {
+      panel.showCentre(centre);
+      await sleep(300);
+      const probe = await panel.probeView();
+      assert.strictEqual(probe.tabs.selected !== null, true, `premise: a tab is selected on ${centre}`);
+      assert.strictEqual(probe.epicColumnParts, 0, `no .epic-col, .col-splitter, .epic-select or .epic-list on ${centre} (selected tab ${probe.tabs.selected})`);
     }
-    assert.ok(open.splitter?.visible, `premise: a visible splitter (window wide enough): ${JSON.stringify(open.splitter)}`);
-    assert.strictEqual(open.splitter.role, 'separator');
-    assert.strictEqual(open.splitter.collapsed, false);
-    assert.ok(open.splitter.epicListDrawn, 'the epic list is drawn while open');
-    const openWidth = open.splitter.valueNow;
-
-    const shut = await panel.probeView({ dragSplitter: -(openWidth + 100) });
-    assert.strictEqual(shut.splitter?.collapsed, true, 'dragged past the minimum by the snap threshold: collapsed');
-    assert.strictEqual(shut.splitter?.epicListDrawn, false, 'no epic list while collapsed');
-    assert.ok(shut.splitter?.visible, 'the divider stays drawn');
-    assert.ok(shut.splitter.left < open.splitter.left, `the divider moved to the left edge: ${shut.splitter.left} < ${open.splitter.left}`);
-
-    const reopened = await panel.probeView({ dragSplitter: openWidth });
-    assert.strictEqual(reopened.splitter?.collapsed, false, 'dragged right: reopened');
-    assert.ok(reopened.splitter.epicListDrawn, 'the epic list is back');
-    assert.strictEqual(reopened.splitter.valueNow, openWidth, 'at the width requested');
   });
 });
 

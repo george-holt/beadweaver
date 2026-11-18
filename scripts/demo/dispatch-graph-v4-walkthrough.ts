@@ -211,12 +211,9 @@ suite('Dispatch graph v4 from the user point of view (bw-vczt.9)', function () {
     await (await chip('you')).click();
     await sleep(SETTLE);
     const s1 = await shot('03-spotlight-state');
-    const epicButton = await view.findWebElement(By.xpath(`.//div[@class='epic-list']//button[contains(@class,'epic ') and contains(., '${ACT_EPIC}')]`));
-    await epicButton.click();
-    await sleep(SETTLE);
-    const s2 = await shot('03-spotlight-epic-and-state');
+    // The epic column is gone (bw-qsau); an epic spotlight is the epic context menu's, which this runner cannot drive.
     await clearSpotlight();
-    return [s1, s2];
+    return [s1];
   }
 
   async function beatSelectAndPath(): Promise<string[]> {

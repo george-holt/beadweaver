@@ -196,24 +196,11 @@ suite('Refreshed Dispatch panel from the user point of view (bw-yrxy.1)', functi
     check((await js<number>(`return document.querySelectorAll('.dep-graph .card').length;`)) > 0, 'the beads level is what is drawn: bead cards on the canvas');
     await collapseAndExpand('.dep-graph .card', 'dependencies');
 
-    // 4 -- epic column: sash snap-to-collapse
-    begin('Epic column: drag its divider fully left to fold it, drag back to reopen', 'The divider between the epic column and the centre is a VS Code-style sash. Dragging it fully to the left folds the epic column away (a thin divider stays at the left edge); dragging that divider back to the right reopens the column at the width it had.');
+    // 4 -- epic column: removed (bw-qsau), so there is no divider to drag
+    begin('Epic column: removed', 'The epic column and its divider no longer exist (bw-qsau); epics show only as graph lanes and groups.');
     await openTab('graph');
-    const sash = () => js<{ collapsed: boolean; now: number; left: number; list: boolean }>(`const s = document.querySelector('.col-splitter'); const r = s.getBoundingClientRect(); return { collapsed: s.classList.contains('collapsed'), now: Number(s.getAttribute('aria-valuenow')), left: r.left, list: document.querySelector('.epic-list') !== null };`);
-    const start = await sash();
-    check(!start.collapsed && start.list && start.now > 0, 'the epic column is open, with its divider', `${start.now} px wide`);
-    await shot('epic-column-open');
-    const handle = await view!.findWebElement(By.css('.col-splitter'));
-    await drag(handle, -(start.now + 160));
-    await sleep(SETTLE);
-    const folded = await sash();
-    check(folded.collapsed && !folded.list, 'dragged fully left, the epic column is folded away', `aria-valuenow ${folded.now}, epic list drawn: ${folded.list}`);
-    await shot('epic-column-collapsed');
-    const handle2 = await view!.findWebElement(By.css('.col-splitter'));
-    await drag(handle2, start.now);
-    await sleep(SETTLE);
-    const reopened = await sash();
-    check(!reopened.collapsed && reopened.list && reopened.now > 0, 'dragged back right, the column reopens', `${reopened.now} px wide`);
-    await shot('epic-column-reopened');
+    const parts = await js<number>(`return document.querySelectorAll('.epic-col, .col-splitter, .epic-select, .epic-list').length;`);
+    check(parts === 0, 'no epic column or divider is drawn', `${parts} found`);
+    await shot('epic-column-removed');
   });
 });

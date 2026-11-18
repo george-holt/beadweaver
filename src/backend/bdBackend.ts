@@ -391,8 +391,20 @@ export class BdBackend implements IssueBackend {
       inert(INERT_ID, 'metadata key', key);
     }
     const unset = (changes.unsetMetadata ?? []).filter((k) => !(changes.metadata && k in changes.metadata));
-    for (const key of unset) {
-      args.push('--unset-metadata', inert(INERT_ID, 'metadata key', key));
+    // bd refuses `--metadata` together with `--unset-metadata` ("cannot combine --metadata with --set-metadata or
+    // --unset-metadata"), so when metadata goes in from a file the keys are dropped by one bd call of their own, first.
+    if (metadata.length > 0 && unset.length > 0) {
+      const unsetArgs = ['update', args[1]];
+      for (const key of unset) {
+        unsetArgs.push('--unset-metadata', inert(INERT_ID, 'metadata key', key));
+      }
+      this.expect(await this.write([...unsetArgs, '--json']), 'update --unset-metadata', (r) =>
+        unset.every((key) => (r.metadata as Record<string, unknown> | undefined)?.[key] === undefined),
+      );
+    } else {
+      for (const key of unset) {
+        args.push('--unset-metadata', inert(INERT_ID, 'metadata key', key));
+      }
     }
     const confirms = (r: Record<string, unknown>) => {
       const labels = Array.isArray(r.labels) ? r.labels : [];

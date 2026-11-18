@@ -672,31 +672,21 @@ is the Needs You row count (`activeBeadsNeedsYouCount`, asks and the friction ro
 `needsYouModel.ts` (`activeBeadsNeedsYouRows`), `dispatchTreeModel.ts` (`workingNode`, `doneNode`), `dispatchTrees.ts`.
 
 - **Width.** The prototype assumes `min-width: 1480px`. An editor tab is often 900–1200 px.
-  Two columns (bw-pqcq): the epic list and the centre, which takes the rest; below about 1100 px the epic
-  list is a dropdown above the centre (and its splitter hides with it); that single `minmax(0, 1fr)` track is
-  `!important` because the page also sets the wide tracks inline, and an inline style would otherwise leave the
-  Graph in the 1 px splitter track (blank canvas, bw-wnbc). A vertical splitter between the two
-  columns (bw-reme.2) lets the epic list be dragged wider or narrower: default 400 px (rev 4's 232 px truncated
-  every epic title after two words, widened to 300 px on the user's ask in bw-rssg, then to a resizable 400 px
-  default in bw-reme.2), clamped between about 240 px (keeps the epic rows usable) and whatever leaves the centre
-  about 480 px. The splitter is `role="separator"`, focusable, and Left/Right adjust it in 16 px steps. At rest it is a 1 px line drawn from `--vscode-foreground` (45%, via `--splitter`, so it keeps contrast in light, dark and high contrast) with a bordered grip pill of three dots centred on it, so the cue is a shape and not only a colour (bw-reme.9; bw-reme.2's version painted nothing at rest because 8 px of padding on a 1 px, border-box element left a 0 px content box). It extends an invisible 8 px hit area either side; hover, keyboard focus and an active drag thicken it to 3 px in the focus colour. The width
-  is saved with `vscode.setState` beside the centre choice (`src/views/epicColumn.ts` holds the pure clamp and
-  default; restoring it across a window reload is bw-1wr.12's job).
-  **Collapsing (bw-peny)** is the splitter's own job, as with the workbench sidebar's sash: there is no
-  Hide/Show epics button (bw-tzap.2's chevron and 28 px rail are gone, since a button at the top of the column
-  scrolled out of sight). Dragging the divider left past the 240 px minimum by `EPIC_COLLAPSE_SNAP` (80 px) snaps
-  the column closed; releasing short of that clamps to the minimum. Collapsed, the 1 px divider alone remains as the
-  first grid track, full row height (so it is in view at every scroll position), with the same resize cursor and
-  hover highlight; dragging it right by the same distance reopens the column, at the width dragged to, clamped.
-  From the keyboard (`role="separator"`, `aria-valuenow` = the width, 0 when collapsed): Left at the minimum
-  collapses, Right from collapsed expands. The rules are the pure `dragEpicColumn` / `keyEpicColumn`; the width is
-  kept while collapsed, and both the flag and the width are saved in the page state, so a reload comes back as it
-  was (Right from collapsed gives back the width the column had). There is no inspector column (rev 4 had one, on the right, up to 1400 px):
+  One column (bw-qsau): the centre takes the whole width. There is no epic column, no splitter and no narrow-width
+  epic dropdown on any of the five centre tabs; epics show only as graph lanes and groups (see Why, below). A page
+  state saved by an older panel with `epicColWidth` and `epicColCollapsed` still restores: nothing reads those keys, and a write
+  keeps the saved blob whole, so they ride along unused. There is no inspector column (rev 4 had one, on the right, up to 1400 px):
   in the Beads list the selected row expands in place with why it is or is not ready and its verbs; on the graph
   the selected card gets Peek, with no buttons, its verbs being on the card's context menu
   ([decision](../decisions/archive/product.md#the-inspector-column-is-gone-the-list-expands-the-selected-row-the-graph-shows-a-popover-without-buttons-2026-10-09-bw-pqcq);
   Peek replaced that popover in bw-vczt.7).
   The canvas itself is always laid out at `CANVAS_W` (2048 px at bw-hgdz's 2x; rev-4: 1024); Fit scales it to the pane's width, up (to 2x) or down (to 0.3x).
+- **Why there is no epic column (bw-qsau, human direction 2026-11-15).** Every epic showed twice in the panel: in a
+  left-hand column and as a lane or group in the Graph and Dependencies. Epics now show only as graph lanes and
+  groups, with the centre taking the full width. What the column did lives elsewhere: reordering is on the lane
+  heads (bw-jxpx), spotlighting an epic is the epic context menu's `beadweaver.spotlightEpic`, and focusing an epic
+  is the sidebar Epics tree (the store's `focusEpicId`). Removing it also ends bw-jkgc's cause (dispatch-layout failed
+  at 1920x1080 because the panel sat under the width where the column and the Graph both drew).
 - **Colour is never the only signal.** Every state or category also carries a non-colour channel visible
   without hover: a word, an icon, a shape or border style, a pattern, or position. Tooltips do not count; motion
   may add emphasis but never carries meaning alone (it is off under `prefers-reduced-motion`); text never sits
@@ -776,8 +766,8 @@ each its own tab in the same bar. There is no Epic map tab (removed, bw-fxgb).
 **One tab bar (bw-rdad).** The panel has one `role="tablist"`: **Now | Graph | Dependencies | Focus |
 Matrix | Beads** (`DISPATCH_TAB_LIST` in `src/views/centreView.ts`, which the page renders from). The former
 Dispatch tab and the second Graph/Dependencies/… toggle (including the one in the Graph's frozen header) are
-gone; `DispatchTab` is `'now' | Centre`, and the page keeps one `tab` state. The epic column shows on the five
-centre tabs and not on Now. Arrow keys follow the WAI-ARIA tabs pattern (`tabAfterKey`: Left/Right wrap,
+gone; `DispatchTab` is `'now' | Centre`, and the page keeps one `tab` state. No tab has an epic column (bw-qsau).
+Arrow keys follow the WAI-ARIA tabs pattern (`tabAfterKey`: Left/Right wrap,
 Home/End jump, automatic activation, roving tabindex). Every path that used to switch to Dispatch and then pick
 a centre now sets that centre's tab directly: Peek and Show in graph (Graph), the `showGraph`/`peek`/
 `spotlight`/`reveal` nudges (Graph), `showCentre` (its centre), Enter on a selection (Focus). A state saved
@@ -940,7 +930,7 @@ word already say what state a bead is in. Instead:
   over filling the width. Height never shrinks it: the all-epics canvas is thousands of px tall, so fitting its height
   would shrink it to a speck; a tall graph is read by scrolling (the *larger-scale* alternative, "fit height", is only
   right for a graph that happens to be short, and would leave side margins). Refits
-  (the Fit effect in `graph.tsx`) on first draw, any change of the box's width (panel resize, epic-column splitter,
+  (the Fit effect in `graph.tsx`) on first draw, any change of the box's width (panel resize,
   window zoom: a ResizeObserver), Show done, a new scope, and the Fit button; a manual wheel-zoom or pan stands until
   Fit or a scope change. **A data change never refits (bw-mysd.4):** a bead changing column or appearing re-lays the
   canvas out but keeps the zoom; the Fit effect waits on the layout for the scope, width, Show done or Fit that asked for
@@ -2895,7 +2885,7 @@ model it has: `restoreDispatchState` / `restorePlanningState` (`src/views/panelS
 unit-tested) check it part by part and drop a bead, epic or target that no longer exists
 without a word. The page gets its part as a one-shot `restoreView` before its first model. A
 selection or focus the trees already made this session is not overridden. Still page-only
-(lasting as long as the panel): the centre view, the mini-map mode, the epic-column width and zoom.
+(lasting as long as the panel): the centre view, the mini-map mode, the collapsed epics and zoom.
 
 ## 15. Why section: per-call cost evidence (bw-uzkw.2)
 

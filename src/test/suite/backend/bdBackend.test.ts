@@ -508,6 +508,19 @@ suite('BdBackend', () => {
       await assert.rejects(new BdBackend(workspace(), r.run).unsetMetadata('bw-1', 'failure_reason'), (e: BackendError) => e.kind === 'bad-output');
     });
 
+    test('update with metadata and unsetMetadata never puts --metadata and --unset-metadata in one bd call (bd refuses it, bw-qsau)', async () => {
+      const r = recorder(issueResult({ labels: ['dispatch-needs-merge'], metadata: { summary: 's' } }));
+      await new BdBackend(workspace(), r.run).update('bw-1', {
+        addLabels: ['dispatch-needs-merge'],
+        metadata: { summary: 's' },
+        unsetMetadata: ['failure_reason', 'waiting_reason'],
+      });
+      assert.strictEqual(r.calls.length, 2);
+      assert.deepStrictEqual(r.calls[0].args, ['update', 'bw-1', '--unset-metadata', 'failure_reason', '--unset-metadata', 'waiting_reason', '--json']);
+      assert.ok(r.calls[1].args.includes('--metadata') && !r.calls[1].args.includes('--unset-metadata'));
+      assert.ok(r.calls[1].args.includes('--add-label'));
+    });
+
     test('setStatus runs bd update --status and checks the status read back', async () => {
       const r = recorder(issueResult({ status: 'blocked' }));
       await new BdBackend(workspace(), r.run).setStatus('bw-1', 'blocked');

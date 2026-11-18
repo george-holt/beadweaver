@@ -2,29 +2,29 @@
   "window": {
     "windowRect": {
       "devicePixelRatio": 1.5,
-      "innerHeight": 1400,
+      "innerHeight": 1392,
       "innerWidth": 2560,
-      "outerHeight": 1400,
+      "outerHeight": 1392,
       "outerWidth": 2560,
       "screenHeight": 1440,
       "screenWidth": 2560,
-      "screenX": 4480,
+      "screenX": 0,
       "screenY": 0
     },
     "screenshotWidth": 3840,
-    "screenshotHeight": 2100,
+    "screenshotHeight": 2088,
     "targetRect": {
       "physical": {
-        "x": 5760,
+        "x": 0,
         "y": 0,
         "width": 3840,
-        "height": 2100
+        "height": 2088
       },
       "dip": {
-        "x": 4480,
+        "x": 3840,
         "y": 0,
         "width": 2560,
-        "height": 1400
+        "height": 1392
       },
       "scale": 1.5,
       "index": 1
@@ -44,12 +44,12 @@
       "checks": [
         {
           "ok": true,
-          "what": "the centre switch reads Graph then Beads",
-          "detail": "Graph|Beads"
+          "what": "the tab bar reads Now, Graph, Dependencies, Focus, Matrix, Beads",
+          "detail": "Now|Graph|Dependencies|Focus|Matrix|Beads"
         },
         {
           "ok": true,
-          "what": "Graph is the pressed (default) centre",
+          "what": "Graph is the selected tab",
           "detail": ""
         },
         {
@@ -64,13 +64,14 @@
         },
         {
           "ok": true,
-          "what": "the Graph content spans its box: margins at most 12 px a side",
-          "detail": "{\"box\":1730.3333740234375,\"font\":13,\"left\":8,\"right\":8.3333740234375,\"scale\":1.67383}"
+          "what": "the Graph content starts at the left margin of its box, not centred",
+          "detail": "{\"box\":2163.33349609375,\"font\":14,\"left\":8,\"right\":8.33349609375,\"scale\":0.874186}"
         },
         {
-          "ok": true,
-          "what": "card text is at least 13 px on screen (computed font size x camera scale) in a box 1040 px or wider",
-          "detail": "{\"box\":1730.3333740234375,\"font\":13,\"left\":8,\"right\":8.3333740234375,\"scale\":1.67383}"
+          "ok": false,
+          "what": "card text is 13 px on screen (computed font size x camera scale) in a box 1040 px or wider: 1x, as in Dependencies and Focus",
+          "detail": "{\"box\":2163.33349609375,\"font\":14,\"left\":8,\"right\":8.33349609375,\"scale\":0.874186}",
+          "known": "bw-pdhb"
         }
       ]
     },
@@ -98,7 +99,7 @@
         {
           "ok": true,
           "what": "every segment shows its state word",
-          "detail": "Needs you, Yours, Ready, Blocked, Needs planning"
+          "detail": "Needs the user, The user’s, Ready, Blocked, Needs planning"
         },
         {
           "ok": true,
@@ -121,7 +122,7 @@
         {
           "ok": true,
           "what": "the bar leaves labelled mode when it runs out of room",
-          "detail": "after 4 zoom step(s)"
+          "detail": "after 3 zoom step(s)"
         },
         {
           "ok": true,
@@ -131,17 +132,17 @@
         {
           "ok": true,
           "what": "the graph still draws its bead cards at this width",
-          "detail": "77 cards; {\"vw\":886,\"lanes\":12,\"cards\":77,\"canvas\":[847,4215]}"
+          "detail": "55 cards; {\"vw\":1133,\"lanes\":10,\"cards\":55,\"canvas\":[1092,2316]}"
         },
         {
           "ok": true,
           "what": "after Fit the graph draws cards",
-          "detail": "77 cards"
+          "detail": "55 cards"
         },
         {
           "ok": true,
           "what": "a segment carries its count and state word as hover text",
-          "detail": "1 needs you: click to spotlight"
+          "detail": "1 needs the user: click to spotlight"
         },
         {
           "ok": true,
@@ -175,127 +176,29 @@
     },
     {
       "key": "epic-list",
-      "title": "The epic list at 400 px",
-      "body": "The left column is 400 px wide by default. Epic titles wrap instead of being cut off, each epic shows its priority (P0-P4) instead of a rank number, carries a mini 7-state bar on its second line, and the list is grouped under priority headers.",
-      "claim": "Reqs 2-5: the epic column is 400 px; epic titles wrap; each row shows its priority (P1, P2), not a rank number, and a mini 7-state bar; the list is grouped under priority headers.",
+      "title": "No epic column: the centre takes the full width",
+      "body": "Epics show only as graph lanes and groups (bw-qsau). There is no epic column, splitter or narrow-width dropdown, and the centre fills the panel.",
+      "claim": "bw-qsau: there is no epic column, splitter or narrow-width dropdown; epics show only as graph lanes and groups, and the centre takes the full width.",
       "startFrame": 20,
       "endFrame": 25,
       "shots": [
-        "screenshots/05-epic-list-400px.png"
+        "screenshots/05-no-epic-column.png"
       ],
       "checks": [
         {
           "ok": true,
-          "what": "the epic column is about 400 px wide",
-          "detail": "400 px (includes padding/scrollbar)"
+          "what": "no epic column, splitter or dropdown is drawn",
+          "detail": "0 found"
         },
         {
           "ok": true,
-          "what": "the grid column is 400 px",
-          "detail": "400px 1px 1731.67px"
+          "what": "the grid has one column: the centre",
+          "detail": "2164.67px"
         },
         {
           "ok": true,
-          "what": "long epic titles wrap onto more than one line",
-          "detail": "{\"total\":11,\"wrapped\":6}"
-        },
-        {
-          "ok": true,
-          "what": "no epic title is cut off horizontally",
-          "detail": "0 clipped"
-        },
-        {
-          "ok": true,
-          "what": "every epic shows its priority",
-          "detail": "P0 P1 P1 P1 P1 P1 P1 P2 P2 P3 P3"
-        },
-        {
-          "ok": true,
-          "what": "no rank number on the epic rows",
-          "detail": ""
-        },
-        {
-          "ok": true,
-          "what": "every epic row has its mini state bar",
-          "detail": "11 bars / 11 rows"
-        },
-        {
-          "ok": true,
-          "what": "the mini bars draw segments",
-          "detail": "18 segments, first bar 335 px wide"
-        },
-        {
-          "ok": true,
-          "what": "epics sit under priority group headers",
-          "detail": "P0 1 | P1 6 | P2 2 | P3 2"
-        }
-      ]
-    },
-    {
-      "key": "drag",
-      "title": "Drag an epic by its handle to another priority group",
-      "body": "Each epic row has a drag grip of dots drawn inside the row at its left edge, as part of the card. Dragging it highlights the priority group it would land in (the drop indicator); dropping it there changes that epic's priority (bw-reme.6).",
-      "claim": "Req 6: a grip of dots inside the epic row, at its left edge, drags an epic; a drop indicator shows the priority group it would land in; dropping there sets that priority.",
-      "startFrame": 25,
-      "endFrame": 33,
-      "shots": [
-        "screenshots/06-drag-drop-indicator.png",
-        "screenshots/06-drag-dropped.png"
-      ],
-      "checks": [
-        {
-          "ok": true,
-          "what": "each epic row has a drag handle",
-          "detail": "11"
-        },
-        {
-          "ok": true,
-          "what": "the drag grip lies inside its epic row border box, on the left edge (not hanging off it)",
-          "detail": "hangs outside by 0px"
-        },
-        {
-          "ok": true,
-          "what": "there is another priority group to drop into",
-          "detail": "demo-eng starts in P0; groups P0 1 | P1 6 | P2 2 | P3 2"
-        },
-        {
-          "ok": true,
-          "what": "the drop indicator highlights exactly one group while dragging",
-          "detail": "1 highlighted; real pointer drag"
-        },
-        {
-          "ok": true,
-          "what": "demo-eng moved to another priority group",
-          "detail": "P0 -> P1 (indicator showed \"P1 6\")"
-        }
-      ]
-    },
-    {
-      "key": "splitter",
-      "title": "Drag the splitter wider",
-      "body": "The thin line (with its small grip mark) between the epic column and the graph is a splitter, visible before you touch it. Dragging it right widens the epic column (clamped, and remembered).",
-      "claim": "Req 2: the epic column has a resizable splitter, visible at rest as a line with a grip mark (stronger on hover and drag).",
-      "startFrame": 33,
-      "endFrame": 38,
-      "shots": [
-        "screenshots/07-splitter-at-rest.png",
-        "screenshots/07-splitter-wider.png"
-      ],
-      "checks": [
-        {
-          "ok": true,
-          "what": "at rest (no hover, no focus) the splitter paints a line and a grip mark",
-          "detail": "width 1px, background color(srgb 0.74902 0.74902 0.74902 / 0.45), grip 10px with a 0.666667px border"
-        },
-        {
-          "ok": true,
-          "what": "the epic column got wider",
-          "detail": "400 px -> 600 px"
-        },
-        {
-          "ok": true,
-          "what": "the layout follows",
-          "detail": "600px 1px 1531.67px"
+          "what": "the centre takes the full width of the panel",
+          "detail": "2165 of 2165 px"
         }
       ]
     },
@@ -304,17 +207,22 @@
       "title": "The magnifying glass: Go to bead",
       "body": "The search button in the ledger row opens the Go to bead picker (Ctrl+Alt+B) over the panel.",
       "claim": "Req 8: Go to Bead is a magnifying-glass icon button (tooltip \"Go to bead (Ctrl+Alt+B)\").",
-      "startFrame": 38,
-      "endFrame": 46,
+      "startFrame": 25,
+      "endFrame": 33,
       "shots": [
-        "screenshots/08-go-to-bead-picker.png",
-        "screenshots/08-go-to-bead-clipboard-down.png"
+        "screenshots/06-go-to-bead-picker.png",
+        "screenshots/06-go-to-bead-clipboard-down.png"
       ],
       "checks": [
         {
           "ok": true,
           "what": "the button is a magnifying glass",
           "detail": ""
+        },
+        {
+          "ok": true,
+          "what": "the bead id is on the system clipboard when the picker opens",
+          "detail": "before \"demo-eng7\", after \"demo-eng7\", wanted \"demo-eng7\""
         },
         {
           "ok": true,
@@ -333,10 +241,10 @@
       "title": "The Beads list with wrapped titles",
       "body": "Switch the centre to Beads: the flat list gives each bead its full, wrapped title rather than a clipped one (shown here with the workbench zoomed in so the centre column is narrow enough for the long titles to wrap).",
       "claim": "Req 1: the Beads list wraps bead titles; cards may differ in height.",
-      "startFrame": 46,
-      "endFrame": 51,
+      "startFrame": 33,
+      "endFrame": 38,
       "shots": [
-        "screenshots/09-beads-list.png"
+        "screenshots/07-beads-list.png"
       ],
       "checks": [
         {
@@ -346,20 +254,20 @@
         },
         {
           "ok": true,
-          "what": "long bead titles wrap and none is cut off",
-          "detail": "{\"clipped\":0,\"total\":77,\"wrapped\":2}"
+          "what": "no bead title is cut off (long ones wrap when the width needs it)",
+          "detail": "{\"clipped\":0,\"total\":77,\"wrapped\":0}"
         }
       ]
     },
     {
       "key": "strip",
       "title": "The sidebar strip shows the same bar",
-      "body": "Open the Beadweaver activity-bar view: its Dispatch strip carries the same 7-state bar (same segments, same counts) as the panel, above the Sessions count and the Sling button.",
+      "body": "Open the Beadweaver activity-bar view: its Dispatch strip carries the same 7-state bar (same segments, same counts) as the panel, above the running/need-you/ready line and the Sling button.",
       "claim": "Req 7 (and the sidebar strip): the strip shows the same 7-state bar, same segments and counts, as the panel.",
-      "startFrame": 51,
-      "endFrame": 57,
+      "startFrame": 38,
+      "endFrame": 44,
       "shots": [
-        "screenshots/10-sidebar-strip.png"
+        "screenshots/08-sidebar-strip.png"
       ],
       "checks": [
         {
@@ -375,7 +283,7 @@
         {
           "ok": true,
           "what": "the strip bar has the same segments and counts as the panel bar",
-          "detail": "strip [\"1 Needs you\",\"1 Yours\",\"19 Ready\",\"46 Blocked\",\"10 Needs planning\"] vs panel [\"1 Needs you\",\"1 Yours\",\"19 Ready\",\"46 Blocked\",\"10 Needs planning\"]"
+          "detail": "strip [\"1 Needs the user\",\"1 The user’s\",\"19 Ready\",\"51 Blocked\",\"5 Needs planning\"] vs panel [\"1 Needs the user\",\"1 The user’s\",\"19 Ready\",\"51 Blocked\",\"5 Needs planning\"]"
         }
       ]
     }

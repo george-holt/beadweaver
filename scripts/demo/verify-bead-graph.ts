@@ -271,16 +271,6 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.strictEqual(new Set(ids).size, ids.length, 'no bead is drawn twice');
   });
 
-  test('the canvas reaches at least the epic list bottom, so no gap above the rule (bw-msjk); it grows past it with the graph (bw-gptn)', async function () {
-    const vp = await rectOf(await view.findWebElement(By.css('.tree-viewport')));
-    // The epic list became a <div> (grouped by priority band, bw-reme.6), no longer a <ul>.
-    const ls = await rectOf(await view.findWebElement(By.css('.epic-list')));
-    console.log('  viewport', JSON.stringify(vp), 'epic list', JSON.stringify(ls));
-    await screenshot('msjk-aligned');
-    const gap = vp.y + vp.height - (ls.y + ls.height);
-    assert.ok(gap >= -(RECT_TOLERANCE + 6), `canvas bottom is ${gap}px from the epic list bottom`);
-  });
-
   test('geometry (bw-pter, bw-zmze): cards are 416x132, each inside its own epic box; boxes in epic order, then No epic, stacked in one column; no status columns or band', async function () {
     const s = await scaleNow();
     const boxes = await view.findWebElements(By.css('section.lane'));
@@ -624,32 +614,21 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     await sleep(SETTLE);
     assert.strictEqual(await dimCount(), total - lit, 'the pinned spotlight is back when the hover ends');
 
-    // An epic row combines with the state (AND). Rows sit in per-priority groups inside div.epic-list (bw-reme.6).
-    await (await view.findWebElement(By.xpath(`.//div[@class='epic-list']/section[@class='epic-group']//li[contains(@class,'epic-row')]//button[contains(@class,'epic ') and contains(., '${EPIC_ID}')]`))).click();
-    await sleep(SETTLE);
-    await screenshot('vczt6-02-spotlight-epic-and-ready');
-    const both = (await view.findWebElements(By.css('.card:not(.dim)'))).length;
-    assert.ok(both < lit, `epic AND state lights fewer cards (${both}) than the state alone (${lit})`);
-    assert.ok((await view.findWebElements(By.css('section.lane.dim'))).length > 0, 'the other epics lanes dim');
-    assert.ok((await view.findWebElements(By.css('.epic-row.dimmed'))).length > 0, 'the other epic rows are at .55');
-    assert.deepStrictEqual(await positions(), before, 'still no card moves');
+    // The epic column is gone (bw-qsau): an epic spotlight comes from the epic context menu, which this runner cannot drive.
 
     // Clear spotlight removes both; unpinning by clicking the chip again also works.
     await (await clearButtons())[0].click();
     await driver().actions().move({ origin: await view.findWebElement(By.css('.ledger .spacer')) }).perform();
     await sleep(SETTLE);
     assert.strictEqual(await dimCount(), 0);
-    assert.strictEqual((await view.findWebElements(By.css('.epic-row.dimmed, section.lane.dim'))).length, 0);
+    assert.strictEqual((await view.findWebElements(By.css('section.lane.dim'))).length, 0);
     await (await chip('ready')).click();
     await (await chip('ready')).click();
     await driver().actions().move({ origin: await view.findWebElement(By.css('.ledger .spacer')) }).perform();
     await sleep(SETTLE);
     assert.strictEqual(await dimCount(), 0, 'a second click unpins');
 
-    // Epic rows carry the mini 7-state bar on their second line (bw-reme.5), not the four counts.
-    const mini = await view.findWebElements(By.css('.epic-list .epic-row .state-bar.mini'));
-    assert.ok(mini.length > 0, 'each epic row has a mini state bar');
-    assert.strictEqual((await view.findWebElements(By.css('.epic-list .epic-row .counts'))).length, 0, 'and the old counts line is gone');
+    assert.strictEqual((await view.findWebElements(By.css('.epic-list, .epic-col, .col-splitter'))).length, 0, 'no epic column (bw-qsau)');
 
     // bw-pter: selecting a bead lights exactly its own lines (as the Dependencies view does) and dims every other one.
     const blocked = await view.findWebElement(By.css('.card.grp-blocked'));
@@ -672,11 +651,10 @@ suite('Bead graph v4: lanes, ledger row, Show done, critical path, keyboard, pan
     assert.strictEqual(lines.width, '1.8px');
   });
 
-  test('no inspector column: two grid columns and a splitter track between them (bw-reme.2), the centre takes the width the inspector had (bw-pqcq)', async function () {
+  test('no inspector column and no epic column: one grid column, the centre, taking the whole width (bw-pqcq, bw-qsau)', async function () {
     const cols = await view.findWebElement(By.css('.cols'));
     const tracks = await cols.getCssValue('grid-template-columns');
-    // Epic list, 1px splitter (bw-reme.2), centre: three tracks, not the two from before the splitter existed.
-    assert.strictEqual(tracks.trim().split(/\s+/).length, 3, `three tracks, got "${tracks}"`);
+    assert.strictEqual(tracks.trim().split(/\s+/).length, 1, `one track, got "${tracks}"`);
     assert.strictEqual((await view.findWebElements(By.css('aside.column'))).length, 0, 'no inspector aside');
     const c = await rectOf(cols);
     const centre = await rectOf(await view.findWebElement(By.css('.centre')));

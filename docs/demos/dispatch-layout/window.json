@@ -1,29 +1,29 @@
 {
   "windowRect": {
     "devicePixelRatio": 1.5,
-    "innerHeight": 1400,
+    "innerHeight": 1392,
     "innerWidth": 2560,
-    "outerHeight": 1400,
+    "outerHeight": 1392,
     "outerWidth": 2560,
     "screenHeight": 1440,
     "screenWidth": 2560,
-    "screenX": 4480,
+    "screenX": 0,
     "screenY": 0
   },
   "screenshotWidth": 3840,
-  "screenshotHeight": 2100,
+  "screenshotHeight": 2088,
   "targetRect": {
     "physical": {
-      "x": 5760,
+      "x": 0,
       "y": 0,
       "width": 3840,
-      "height": 2100
+      "height": 2088
     },
     "dip": {
-      "x": 4480,
+      "x": 3840,
       "y": 0,
       "width": 2560,
-      "height": 1400
+      "height": 1392
     },
     "scale": 1.5,
     "index": 1
