@@ -153,10 +153,13 @@ record('denied (PowerShell): bd.exe doctor --fix', () => denial(pwsh('bd.exe doc
 record('denied (PowerShell): winget upgrade dolt', () => denial(pwsh('winget upgrade --id DoltHub.Dolt')));
 record('denied (PowerShell): Set-Location x; bd dolt killall', () =>
   denial(pwsh('Set-Location C:\\some\\repo; bd dolt killall')));
+// The target is this repo's own root, not a hardcoded user path: a path that does not exist on the machine running
+// the test resolves to an unprotected ancestor (the home dir) and is correctly not denied (bw-cnsw).
+const CD_FORM_REPO = path.resolve(__dirname, '..', '..');
 record('denied (Bash): leading cd <path> && form', () =>
-  denial(bash('cd ~/source/beadweaver && bd migrate --force')));
+  denial(bash(`cd ${CD_FORM_REPO.replace(/\\/g, '/')} && bd migrate --force`)));
 record('denied (PowerShell): leading cd <path> && form', () =>
-  denial(pwsh('cd ~\\source\\beadweaver && bd dolt stop')));
+  denial(pwsh(`cd ${CD_FORM_REPO} && bd dolt stop`)));
 
 record('denied (Edit): ~/.beads/config.yaml', () =>
   denial(run('Edit', { file_path: `${home}/.beads/config.yaml` })));

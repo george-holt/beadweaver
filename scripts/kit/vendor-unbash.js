@@ -46,7 +46,16 @@ function bundle() {
     write: false,
     legalComments: 'none',
   });
-  return result.outputFiles[0].contents;
+  return Buffer.from(normalizeModuleComments(result.outputFiles[0].text), 'utf8');
+}
+
+// esbuild labels each bundled module with a `// <path>` comment relative to the process cwd. When node_modules is
+// a link to another checkout's (a bead worktree, the clean checkout a shadow run makes: both link another
+// checkout's), that path climbs out with `../` (or is absolute across drives) and differs from the committed
+// bundle's, so --check called an identical bundle stale (bw-cnsw). Only the prefix in front of `node_modules/` is
+// dropped; the code is untouched.
+function normalizeModuleComments(text) {
+  return text.replace(/^\/\/ (?:[A-Za-z]:)?[^\n]*?node_modules\//gm, '// node_modules/');
 }
 
 function header(version) {

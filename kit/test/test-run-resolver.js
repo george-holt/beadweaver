@@ -16,7 +16,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const KIT_DIR = path.resolve(__dirname, '..');
-const RUN_JS = path.join(KIT_DIR, 'hooks', 'run.js');
+const RUN_JS_SOURCE = path.join(KIT_DIR, 'hooks', 'run.js');
 
 let failed = 0;
 function test(name, fn) {
@@ -46,25 +46,32 @@ process.on('exit', () => {
   try { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 }); } catch { /* leave in tmp */ }
 });
 
-function writeStub(root, label) {
+function writeStub(root, label, file = 'stub-guard.js', source = stubSource(label)) {
   const dir = path.join(root, '.claude', 'kit', 'hooks');
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'stub-guard.js'), stubSource(label));
+  fs.writeFileSync(path.join(dir, file), source);
 }
 
-// The main checkout, with a committed initial state, and a worktree of it; each carries its own stub.
+// bw-axzc.1: run.js runs main's COMMITTED .claude/kit, extracted to <git-common-dir>/beadweaver/kit/<tree id>/, and
+// the resolver itself is installed at <git-common-dir>/beadweaver/run.js. So the fixture commits its stubs on main
+// (the stub that kills itself too), installs run.js where the installer would, and gives the worktree its own,
+// different, uncommitted stubs: the resolver must ignore those.
 const MAIN = path.join(tmp, 'main');
 const WORKTREE = path.join(tmp, 'worktree');
 fs.mkdirSync(MAIN);
-git(MAIN, 'init', '-q', '.');
+git(MAIN, 'init', '-q', '-b', 'main', '.');
 git(MAIN, 'config', 'user.email', 't@example.com');
 git(MAIN, 'config', 'user.name', 't');
 fs.writeFileSync(path.join(MAIN, 'README.md'), 'x\n');
-git(MAIN, 'add', 'README.md');
+writeStub(MAIN, 'main');
+writeStub(MAIN, 'main', 'stub-killed.js', "process.kill(process.pid, 'SIGKILL');\n");
+git(MAIN, 'add', '-A');
 git(MAIN, 'commit', '-q', '-m', 'init');
 git(MAIN, 'worktree', 'add', '-q', '-b', 'bead/x', WORKTREE);
-writeStub(MAIN, 'main');
 writeStub(WORKTREE, 'worktree');
+const RUN_JS = path.join(MAIN, '.git', 'beadweaver', 'run.js');
+fs.mkdirSync(path.dirname(RUN_JS), { recursive: true });
+fs.copyFileSync(RUN_JS_SOURCE, RUN_JS);
 
 function run(name, { projectDir, input = '' } = {}) {
   const env = { ...process.env };
@@ -99,8 +106,6 @@ test('exit 0 passes through', () => {
 });
 
 test('a hook killed by a signal (null status) is exit 1, not a silent 0', () => {
-  const dir = path.join(MAIN, '.claude', 'kit', 'hooks');
-  fs.writeFileSync(path.join(dir, 'stub-killed.js'), "process.kill(process.pid, 'SIGKILL');\n");
   const r = run('stub-killed', { projectDir: WORKTREE });
   assert.notStrictEqual(r.status, 0);
 });
@@ -121,9 +126,8 @@ test('fail-open 2: outside a git repository exits 0 with a stderr note, running 
   assert.strictEqual(r.stdout, '');
 });
 
-test('fail-open 3: no such hook in the main checkout exits 0 with a stderr note, even if the worktree has one', () => {
-  const dir = path.join(WORKTREE, '.claude', 'kit', 'hooks');
-  fs.writeFileSync(path.join(dir, 'only-in-worktree.js'), stubSource('worktree'));
+test('fail-open 3: no such hook in main\'s committed kit exits 0 with a stderr note, even if the worktree has one', () => {
+  writeStub(WORKTREE, 'worktree', 'only-in-worktree.js');
   const r = run('only-in-worktree', { projectDir: WORKTREE, input: JSON.stringify({ exit: 2 }) });
   assert.strictEqual(r.status, 0);
   assert.match(r.stderr, /does not exist, kit hook not run/);
@@ -142,7 +146,7 @@ test('every hook name settings.fragment.json runs through run.js has a kit/hooks
       Object.values(v).forEach(walk);
     }
   })(JSON.parse(fragment));
-  const names = commands.map((c) => /hooks\/run\.js"?\s+(\S+)\s*$/.exec(c)?.[1]);
+  const names = commands.map((c) => /--git-common-dir\)\/beadweaver\/run\.js"\s+(\S+)\s*$/.exec(c)?.[1]);
   assert.ok(commands.length >= 10, `expected the fragment's hook entries, found ${commands.length}`);
   assert.ok(!names.includes(undefined), `a command does not run through run.js <name>: ${commands.filter((c, i) => !names[i]).join(' | ')}`);
   const missing = [...new Set(names)].filter((n) => !fs.existsSync(path.join(KIT_DIR, 'hooks', `${n}.js`)));
