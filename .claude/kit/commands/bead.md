@@ -243,6 +243,14 @@ field is criterion 1.
     bead is released, not submitted.
 - Put the verification evidence in the close reason: the commands run and
   their counts, not the words "tests pass".
+- **Write the Submit handoff for the person deciding to merge (bw-qhzm).** They read it on the
+  decision page. Write each `ac_evidence` entry's `points` as an array of short plain sentences,
+  one fact each, and have each point name the command and its exit code or the file it rests on
+  (`npm test, exit 0, 1045 passing`; `path:line`); the page renders `points` as a list and shows
+  `evidence` only when there are none. `evidence` stays required (one plain sentence: the verdict
+  and the main command or file), and `check` stays required where the criterion names a command.
+  Write `handoff` for the same reader: what was found, what the user was asked and what they
+  answered, any place the bead text was wrong, and what is next — not a log of what you ran.
 - **Does this bead hit an independent-pass trigger class?** Closing on a
   premise rather than delivered work; applying a definition across many
   items; changing ground truth (reference data the rest of the system is

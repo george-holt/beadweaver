@@ -203,10 +203,10 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
 
    If `$1` is empty (a launch that passed no path), use `scripts/dispatch/handoff.js` from the
    worktree; only the Beadweaver repo has it, so if it is missing too, stop and say the path was
-   not passed. Fields: `outcome` (`done`), `summary` (what was built), `handoff` (what
-   you tried, what you asked the user and what they answered, what's next), `tests_touched` (`[{"test","reason"}]` for existing
+   not passed. Fields: `outcome` (`done`), `summary` (what was built), `handoff` (see "Write for the
+   person deciding to merge" below), `tests_touched` (`[{"test","reason"}]` for existing
    tests changed, skipped or removed; `[]` if none) and `ac_evidence`
-   (`[{"criterion": N, "met": true, "evidence": "..."}]`); no `decision` (the script refuses one on
+   (`[{"criterion": N, "met": true, "evidence": "...", "points": ["..."]}]`); no `decision` (the script refuses one on
    `done`). `criterion` is the 1-based number of the acceptance criterion (non-blank lines
    of the criteria field; inline numbering "1. a 2. b 3. c" on one line counts as separate criteria,
    a plain one-paragraph field is criterion 1) and **every** criterion needs one
@@ -219,4 +219,19 @@ dispatcher owns every `dispatch-*` label — you never set or clear one.
    the user should judge and where the evidence is on the branch (screenshot, recording, steps), committed. Never add
    `review` to another criterion; you cannot declare a criterion `[review]`, the bead's author does. If the script rejects the handoff
    nothing was written — fix the JSON and rerun until it prints "read back".
+
+   **Write for the person deciding to merge (bw-qhzm).** The handoff is the record that person reads
+   on the decision page, so it must read well there, not only pass the script.
+   - **`points` is how each criterion's evidence is shown.** Write every `ac_evidence` entry's
+     `points` as an array of short plain sentences, one fact each (counts, method, cross-check, docs
+     touched, an edit to another bead), and have each point name the command and its exit code
+     (`npm test, exit 0, 1045 passing`) or the file it rests on (`path:line`). The decision page
+     renders `points` as a list and shows `evidence` only when there are no points, never a run-on
+     "(1)... (2)... (3)..." paragraph.
+   - **`evidence` stays required** (the script rejects an entry without a non-empty string, and `check`
+     stays required where the criterion names a command). Make it one plain sentence stating the
+     verdict and the main command or file; the detail goes in `points`.
+   - **`handoff` is a write-up for that same reader**, in short labelled paragraphs or points: what was
+     found, what the user was asked and what they answered, any place the bead text was wrong (its
+     premise, a file or line that did not match), and what is next. It is not a log of what you ran.
 4. Stop. If a Stop hook says this session still owns the bead, that is the dispatcher's ownership: do not release it. Report the outcome in one or two lines; the bead is the record.

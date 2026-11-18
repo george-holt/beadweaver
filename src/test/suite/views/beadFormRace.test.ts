@@ -180,7 +180,11 @@ suite('BeadPanel: a background re-render never clobbers an in-progress edit (bw-
     const { page, write } = await open('bw-r0', issue('bw-r0', { title: 'Stored v1' }));
     assert.strictEqual(page().el('bf-title').value, 'Stored v1');
     write({ title: 'Stored v2' });
-    await sleep(LATENCY_MS * 6);
+    // Wait for the re-render rather than a fixed delay: the first test of the file runs cold in the full suite and
+    // the render can take longer than LATENCY_MS * 6 (it failed on a loaded machine, passed alone).
+    for (let waited = 0; waited < 3000 && page().el('bf-title').value !== 'Stored v2'; waited += LATENCY_MS) {
+      await sleep(LATENCY_MS);
+    }
     assert.strictEqual(page().el('bf-title').value, 'Stored v2');
     assert.strictEqual(page().el('bead-form').inert, false, 'the new page is live');
   });
