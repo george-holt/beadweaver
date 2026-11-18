@@ -265,6 +265,19 @@ worktree. *Relaunch* is the only way a session starts in this state: there is no
 stays visible is easier to find. A manual `/bead` claim is left out (its transcript is under the main checkout, so absence
 under the worktree says nothing), as is Ready to merge (it has a handoff, so its session ran).
 
+**A session that ends never having started (bw-zhwy).** The same check runs at the session end, in
+`SessionEndChain.verifySession` (`src/dispatch/sessionEndChain.ts`), before verify. A bead still `dispatch-running` or
+`dispatch-retrying` whose session has no transcript is *not* a session that finished without a handoff: verify does not run,
+`dispatch_retry_count` is not touched, and no session is started. It lands Waiting on you with the **existing** reason
+`checks-failed` (the one `verification could not start` also uses; a new waiting reason would ripple through every view for
+no new verb, since *Relaunch* is already offered on `checks-failed` when the session never started). The difference is the
+`failure_reason`: "the session never started: it wrote no transcript; its process exited with status N. Relaunch starts a
+fresh one" (the exit code, `dispatch_exit_code`, only when one was recorded), never the "no handoff" wording. The event log
+records a `state` `failed` with `cause: session-never-started` and that reason. A missing transcript is only meaningful once
+the process has ended (a transcript can appear ~23 s after launch, bw-dnkr), which is why this runs at the session end and
+nowhere earlier. A custom `sessionCommand` is skipped, since it need not write a Claude transcript. A session with a
+transcript and no handoff behaves as before. Auto-relaunch is out of scope on purpose; *Relaunch* is the way out.
+
 *Relaunch* stays interactive (no `-p`), but it is not anonymous: it generates a fresh session id, writes it to
 `dispatch_session` (read back) before the terminal opens, and runs `claude <permission flags> --session-id <id>
 "/bw-dispatch <id>"`. It always opens a real terminal to show the user, and so always

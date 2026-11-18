@@ -266,6 +266,8 @@ interface RigOptions {
   failWrite?: string;
   /** Held before the first `show` resolves. */
   gate?: Promise<void>;
+  /** Whether the recorded session wrote a transcript (bw-zhwy); absent leaves the chain's default (assume it did). */
+  transcript?: boolean;
 }
 
 /** The chain over an in-memory bead store, with every notification, event, start and refresh recorded. */
@@ -323,10 +325,74 @@ function rig(issue: Issue, opts: RigOptions = {}) {
     notify: { info: (m: string) => void out.infos.push(m), warning: (m: string) => void out.warnings.push(m), error: (m: string) => void out.errors.push(m) },
     requestRefresh: () => void out.refreshes++,
     log: () => undefined,
+    ...(opts.transcript === undefined ? {} : { hasTranscript: () => opts.transcript as boolean }),
     ...(ws === 'default' ? {} : { workspaceFor: () => (ws === 'none' ? undefined : ws) }),
   };
   return { chain: new SessionEndChain(deps), store, out };
 }
+
+/** bw-zhwy: a dispatched session (it has a sling record) whose process ended without ever writing a transcript. */
+suite('SessionEndChain.verifySession: a session with no transcript never started (bw-zhwy)', () => {
+  const slung = { dispatch_sling: '2026-11-17T10:00:00.000Z', dispatch_exit_code: '1' };
+
+  test('no transcript: verify does not run, the retry count is untouched, and nothing is started', async () => {
+    const issue = doneBead({ ...slung, outcome: '' });
+    let ran = 0;
+    const { chain, out } = rig(issue, { transcript: false, workspace: { ...failingWorkspace, run: async () => (ran++, { exitCode: 1, output: 'x' }) } });
+    await chain.verifySession('bw-a');
+    assert.strictEqual(ran, 0, 'verify must not run the checks');
+    assert.deepStrictEqual(out.started, [], 'no session is started on its own');
+    assert.strictEqual(issue.metadata?.dispatch_retry_count, undefined);
+    assert.strictEqual(issue.metadata?.verify, undefined, 'no verify record');
+  });
+
+  test('no transcript: Waiting on the user, checks-failed, a reason that says it did not start with the exit code, never the no-handoff wording', async () => {
+    const issue = doneBead({ ...slung });
+    const { chain, out } = rig(issue, { transcript: false });
+    await chain.verifySession('bw-a');
+    assert.deepStrictEqual(issue.labels, ['dispatch-waiting']);
+    assert.strictEqual(issue.metadata?.waiting_reason, 'checks-failed');
+    const reason = String(issue.metadata?.failure_reason);
+    assert.match(reason, /never started/);
+    assert.match(reason, /exit(ed)?.*\b1\b/);
+    assert.doesNotMatch(reason, /no handoff/i);
+    assert.strictEqual(out.warnings.length, 1);
+    assert.doesNotMatch(out.warnings[0], /no handoff/i);
+  });
+
+  test('no transcript and no exit code recorded: the reason still says it did not start, without an exit code', async () => {
+    const issue = doneBead({ dispatch_sling: slung.dispatch_sling });
+    const { chain } = rig(issue, { transcript: false });
+    await chain.verifySession('bw-a');
+    assert.match(String(issue.metadata?.failure_reason), /never started/);
+    assert.doesNotMatch(String(issue.metadata?.failure_reason), /exit/);
+  });
+
+  test('no transcript: the event log records the session as never started', async () => {
+    const { chain, out } = rig(doneBead({ ...slung }), { transcript: false });
+    await chain.verifySession('bw-a');
+    const failed = out.events.find((e) => e.kind === 'state' && e.to === 'failed');
+    assert.ok(failed && failed.kind === 'state', JSON.stringify(out.events));
+    assert.strictEqual(failed.cause, 'session-never-started');
+    assert.match(String(failed.reason), /never started/);
+  });
+
+  test('a transcript on disk and no handoff: verify runs as before', async () => {
+    const issue = doneBead({ ...slung });
+    let ran = 0;
+    const { chain } = rig(issue, { transcript: true, retries: 0, workspace: { ...failingWorkspace, run: async () => (ran++, { exitCode: 1, output: '2 failing' }) } });
+    await chain.verifySession('bw-a');
+    assert.ok(ran > 0, 'verify ran the checks');
+    assert.doesNotMatch(String(issue.metadata?.failure_reason), /never started/);
+  });
+
+  test('a custom session command writes no transcript of its own to find, so its absence says nothing', async () => {
+    const issue = doneBead({ ...slung });
+    const { chain } = rig(issue, { transcript: false, sessionCommand: 'my-agent', retries: 0, workspace: failingWorkspace });
+    await chain.verifySession('bw-a');
+    assert.doesNotMatch(String(issue.metadata?.failure_reason), /never started/);
+  });
+});
 
 // Terminal states only: entering Verifying has its own tests (bw-aftb.2, systemEvents.test.ts).
 const states = (events: BeadEvent[]) => events.filter((e) => e.kind === 'state' && e.to !== 'verifying');

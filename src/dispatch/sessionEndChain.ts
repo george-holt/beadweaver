@@ -12,8 +12,9 @@ import * as fs from 'fs';
 import { Issue, IssueBackend, MessageResult } from '../backend/types';
 import { gitBeadWorkspaces } from './beadWorkspaces';
 import { usageFromTranscript } from './capacity';
-import { isHeld, LABEL_WAITING, META_DISPATCH_USAGE, META_EXIT_CODE, META_SESSION_LOG } from './conventions';
-import type { EventSink } from './events';
+import { isDispatchLabel, isHeld, LABEL_RETRYING, LABEL_RUNNING, LABEL_WAITING, META_DISPATCH_USAGE, META_EXIT_CODE, META_FAILURE_REASON, META_SESSION_LOG } from './conventions';
+import { boundReason, type EventSink } from './events';
+import { markWaiting } from './lifecycle';
 import { gitQueueGit } from './mergeGit';
 import { type IntegrationDeps, mergeRefInWorktree, sendToSession } from './mergeQueue';
 import { mergeFixRetries, sessionCommandOverride, SettingReader, verifyRetries } from './preferences';
@@ -25,7 +26,7 @@ import type { MergeGateReader } from '../gates/mergeGate';
 import type { VerifyWorkspace } from './verify';
 import { gitVerifyWorkspace, recheckBead, VerifyClaim, verifyFinishedSession } from './verifyWorkspace';
 import { claudeConfigDir, transcriptPath } from './sessionTranscript';
-import type { TranscriptCheck } from './sessionStarted';
+import { sessionNeverStarted, type TranscriptCheck } from './sessionStarted';
 
 export interface SessionEndChainDeps {
   /** Resolved per call (the workspace folder can change after activation). Undefined: no folder is open. */
@@ -100,7 +101,11 @@ export class SessionEndChain {
     try {
       // Hold (bw-eptd.5): the session's exit was already recorded by `endSession` below, before this ran; a held
       // bead's own dispatch-* label and metadata are otherwise left exactly as they were, for Release to re-derive.
-      if (isHeld(await backend.show(id))) {
+      const shown = await backend.show(id);
+      if (isHeld(shown)) {
+        return;
+      }
+      if (await this.neverStarted(backend, shown)) {
         return;
       }
       // A failed verify goes back to the same session first (bw-rdcs.5), decided before verify writes its label so the
@@ -145,6 +150,31 @@ export class SessionEndChain {
       this.deps.requestRefresh();
     }
   };
+
+  /**
+   * A session whose process ended without ever writing a transcript never started (bw-zhwy): there is no conversation to
+   * verify, retry or resume, so verify does not run, `dispatch_retry_count` is not touched and no session is started. The
+   * bead lands Waiting on the user (`checks-failed`, the reason `verifyNotStarted` also uses) with a `failure_reason` that says
+   * so, with the exit code when one was recorded, and the event log records it. Only a bead still running or retrying is this
+   * chain's to relabel; a custom session command is skipped, since it need not write a Claude transcript at all.
+   * Returns whether it was handled.
+   */
+  private async neverStarted(backend: IssueBackend, issue: Issue): Promise<boolean> {
+    const labels = issue.labels ?? [];
+    if (!this.deps.hasTranscript || !labels.some((l) => l === LABEL_RUNNING || l === LABEL_RETRYING)) {
+      return false;
+    }
+    if (sessionCommandOverride(this.deps.read) !== undefined || !sessionNeverStarted(issue.metadata, this.deps.hasTranscript)) {
+      return false;
+    }
+    const code = issue.metadata?.[META_EXIT_CODE];
+    const exit = code === undefined || String(code).trim() === '' ? '' : `; its process exited with status ${String(code).trim()}`;
+    const reason = `the session never started: it wrote no transcript${exit}. Relaunch starts a fresh one`;
+    await markWaiting(backend, issue.id, 'checks-failed', labels.filter(isDispatchLabel), { [META_FAILURE_REASON]: reason });
+    await this.deps.events.record(issue.id, { kind: 'state', to: 'failed', reason: boundReason(reason), source: 'observed', cause: 'session-never-started' });
+    this.deps.notify.warning(`${issue.id}: ${reason}`);
+    return true;
+  }
 
   /**
    * Verify now on a bead waiting on you or ready to merge (bw-eptd.7): re-check its current handoff and branch
