@@ -72,6 +72,23 @@ test('storeDir finds the database directory under .beads/dolt', { skip: !hasDolt
   }
 });
 
+test('storeDir prefers the database directory over a server root that also has a .dolt (bw-ejdw: the live layout)', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-storedir-'));
+  try {
+    const base = path.join(root, '.beads', 'dolt');
+    fs.mkdirSync(path.join(base, '.dolt'), { recursive: true });
+    fs.mkdirSync(path.join(base, 'beadweaver', '.dolt'), { recursive: true });
+    assert.strictEqual(store.storeDir(root), path.join(base, 'beadweaver'));
+    // Embedded-style single database at the base still works.
+    const only = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-storedir-'));
+    fs.mkdirSync(path.join(only, '.beads', 'dolt', '.dolt'), { recursive: true });
+    assert.strictEqual(store.storeDir(only), path.join(only, '.beads', 'dolt'));
+    fs.rmSync(only, { recursive: true, force: true });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('collect reads commit count, size in MB and fsck seconds from a scratch store, and writes nothing', { skip: !hasDolt }, () => {
   const s = scratchStore();
   try {

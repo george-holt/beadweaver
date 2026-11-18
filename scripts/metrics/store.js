@@ -41,15 +41,17 @@ function timeoutS() {
  * bd server layout; `.beads/dolt` itself when that is the database. */
 function storeDir(repoRoot) {
   const base = path.join(repoRoot, '.beads', 'dolt');
-  if (fs.existsSync(path.join(base, '.dolt'))) return base;
   let entries = [];
   try {
     entries = fs.readdirSync(base, { withFileTypes: true });
   } catch {
     return null;
   }
+  // A database directory under the base wins over the base's own `.dolt`: the bd server's root has one too, with no
+  // commits and no data (the live store, bw-ejdw), so measuring it reported 1 commit and 0.3 s on a 2.7 GB store.
   const db = entries.find((e) => e.isDirectory() && fs.existsSync(path.join(base, e.name, '.dolt')));
-  return db ? path.join(base, db.name) : null;
+  if (db) return path.join(base, db.name);
+  return fs.existsSync(path.join(base, '.dolt')) ? base : null;
 }
 
 /** Runs `dolt <args>` in `dir` bounded by `seconds`. `{ok, stdout, seconds, timedOut, error}`; `seconds` is wall-clock. */

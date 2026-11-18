@@ -1,0 +1,38 @@
+{
+  "before": {
+    "commits": null,
+    "storeSizeMb": 2689.9026374816895,
+    "fsckSeconds": 212.48737,
+    "push": {
+      "ok": false,
+      "seconds": null,
+      "detail": "last automatic push failed: Error: pre-push integrity check timed out: fsck did not complete within the configured timeout; the push was aborted without checking integrity (the store is not necessarily corrupt); large stores can be shrunk with `dolt gc` (or `CALL DOLT_GC()` on a running sql-server); the timeout can be raised via the BEADS_FSCK_TIMEOUT environment variable"
+    },
+    "writes": 11,
+    "commands": {
+      "commits": "cd Z:\\beadweaver\\.beads\\dolt\\beadweaver && dolt log --oneline  (scripts/metrics/store.js collect)",
+      "size": "node scripts/metrics/report.js --store Z:/beadweaver  (bytes under Z:\\beadweaver\\.beads\\dolt\\beadweaver)",
+      "fsck": "cd Z:\\beadweaver\\.beads\\dolt\\beadweaver && dolt fsck  (wall clock)",
+      "push": "read Z:\\beadweaver\\.claude\\kit\\hooks\\state\\dolt-push-181ebaafe35b1860.json  (written by kit/hooks/bd-dolt-autopush.js after each automatic bd dolt push)",
+      "writes": "lifecycleBdCalls() recorded on e581d95f (scripts/metrics/fixtures/bd-writes-lifecycle-baseline.json), counted by scripts/metrics/bdWrites.js"
+    }
+  },
+  "after": {
+    "commits": 77,
+    "storeSizeMb": 7.46828556060791,
+    "fsckSeconds": 0.2391574,
+    "push": {
+      "ok": true,
+      "seconds": 0.5314018,
+      "detail": "integrity check 0.2 s, then push 0.3 s to a scratch remote"
+    },
+    "writes": 7,
+    "commands": {
+      "commits": "cd <scratch>/after-project/.beads/embeddeddolt/<db> && dolt log --oneline",
+      "size": "a byte walk of <scratch>/after-project/.beads/embeddeddolt/<db> after node scripts/store/convert.js --rehearse (scripts/metrics/disk.js walkBytes)",
+      "fsck": "cd <scratch>/after-project/.beads/embeddeddolt/<db> && dolt fsck  (wall clock)",
+      "push": "dolt fsck, then dolt push scratch main, in the converted store (a scratch file:// remote, never GitHub)",
+      "writes": "lifecycleBdCalls() on this branch (src/test/fakes/lifecycleScenario.ts), counted by scripts/metrics/bdWrites.js"
+    }
+  }
+}
