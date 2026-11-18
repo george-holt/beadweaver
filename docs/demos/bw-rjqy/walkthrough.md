@@ -11,10 +11,11 @@ text and the placeholder.
 
 ![The setup page with the empty Target branch field](screenshots/01-setup-page-empty.png)
 
-Naming a branch and pressing **Save choice** records it with the mode. A branch that exists neither locally nor on origin
-refuses the whole save.
+Above the field is a list of the repository's local branches, the default branch first. Picking one fills the field; a
+branch that exists only on origin is typed into the field instead. **Save choice** records it with the mode, and a branch
+that exists neither locally nor on origin refuses the whole save.
 
-![The setup page with feature/report typed into the Target branch field](screenshots/02-setup-page-target-typed.png)
+![The setup page with feature/report picked from the list of local branches](screenshots/02-setup-page-branch-picked.png)
 
 ## After onboarding: Beadweaver: Set Target Branch
 

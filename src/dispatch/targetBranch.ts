@@ -13,6 +13,11 @@ function git(repo: string, args: string[]): string | undefined {
   return r.status === 0 && !r.error ? r.stdout.trim() : undefined;
 }
 
+/** The repo's local branches, for the setup page's list. Local git only. */
+export function localBranches(repo: string): string[] {
+  return (git(repo, ['for-each-ref', '--format=%(refname:short)', 'refs/heads']) ?? '').split(/\r?\n/).filter((b) => b !== '');
+}
+
 /** Local branches, then origin's (without the `origin/` prefix and `HEAD`), each name once: what a target can be. Local git only. */
 export function landingBranches(repo: string): string[] {
   const names = (ref: string, strip: string): string[] =>

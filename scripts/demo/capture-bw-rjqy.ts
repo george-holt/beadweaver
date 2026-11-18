@@ -1,6 +1,6 @@
 /**
- * VS Code UI screenshot capture for bw-rjqy: the branch beads land on is set during onboarding (the Target branch field
- * on the setup page) and after it (the Set Target Branch command). Nothing is saved: the page's Save and the quick pick's
+ * VS Code UI screenshot capture for bw-rjqy: the branch beads land on is set during onboarding (a list of the local
+ * branches and a Target branch field on the setup page) and after it (the Set Target Branch command). Nothing is saved: the page's Save and the quick pick's
  * choice are never pressed, so no settings file is written.
  *
  * Run via: npm run demo:capture-bw-rjqy
@@ -70,13 +70,18 @@ suite('Target branch in onboarding and settings (bw-rjqy)', function () {
     assert.ok(placeholder && placeholder.length > 0, 'the field names the default branch as its placeholder');
     await screenshot('01-setup-page-empty');
 
-    await inSetupPage(async () => {
-      const field = await VSBrowser.instance.driver.findElement(By.css('#target'));
-      await field.sendKeys(TARGET);
+    const listed = await inSetupPage(async () => {
+      const options = await VSBrowser.instance.driver.findElements(By.css('#target-list option'));
+      const labels = await Promise.all(options.map((o) => o.getText()));
+      await options[labels.indexOf(TARGET)].click(); // picking from the list fills the field
       await VSBrowser.instance.driver.executeScript('document.getElementById("target").scrollIntoView({ block: "center" })');
+      return { labels, field: await VSBrowser.instance.driver.findElement(By.css('#target')).getAttribute('value') };
     });
+    assert.ok(listed.labels[0].startsWith('Default branch'), `the default branch heads the list (${listed.labels.join(', ')})`);
+    assert.ok(listed.labels.includes(TARGET) && listed.labels.includes('main'), `the local branches are listed (${listed.labels.join(', ')})`);
+    assert.strictEqual(listed.field, TARGET, 'picking a branch fills the Target branch field');
     await sleep(1000);
-    await screenshot('02-setup-page-target-typed');
+    await screenshot('02-setup-page-branch-picked');
   });
 
   test('Set Target Branch lists the default branch and the repo\'s other branches', async function () {

@@ -42,7 +42,8 @@ Regenerate the file by writing `modeMarkdown()`'s output over it.
    teammate would see; for Stealth, where the store lives (in the checkout, excluded: the page warns that
    `git clean -fdx` deletes it; or under `~/.beadweaver/stores/<project>/`, see [Store outside the checkout](#store-outside-the-checkout)). Choosing
    Stealth where `.beads/` is already tracked shows an explained warning (`TRACKED_BEADS_WARNING`): hiding does not
-   un-commit. Below the mode choice, an optional *Target branch* field (bw-rjqy): the branch beads land on when it is
+   un-commit. Below the mode choice, an optional *Target branch* field (bw-rjqy) with a list of the repo's local
+   branches to pick from (picking fills the field; an origin-only branch is typed): the branch beads land on when it is
    not the default (empty = the default branch; a branch that exists neither locally nor on origin refuses the whole
    save). The walkthrough has a matching optional step after this one, and *Beadweaver: Set Target Branch* changes
    it later ([conventions.md, Target branch](conventions.md#target-branch-bw-rjqy)).

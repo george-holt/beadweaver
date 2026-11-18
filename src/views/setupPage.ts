@@ -22,6 +22,8 @@ export interface SetupDeps {
   defaultBranch?: () => string | undefined;
   /** Validates and records the target branch (bw-rjqy); the real `setTargetBranch` (git) by default, a fake in a unit test. */
   setTarget?: (branch: string) => TargetResult;
+  /** The repo's local branches, listed on the page to pick the target from (bw-rjqy); injected for the same reason as `defaultBranch`. */
+  branches?: () => string[];
 }
 
 /** The model the page renders for `deps`: pure of the webview, so a test reads it directly. */
@@ -38,6 +40,7 @@ export function setupModel(deps: SetupDeps): SetupModel {
     targetBranch: readProjectSettings(deps.home, projectName(deps.repoRoot)).targetBranch ?? '',
     landing: readProjectSettings(deps.home, projectName(deps.repoRoot)).landing ?? '',
     ...(defaultBranch ? { defaultBranch } : {}),
+    branches: deps.branches?.() ?? [],
   };
 }
 

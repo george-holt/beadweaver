@@ -17,6 +17,8 @@ export interface SetupModel {
   defaultBranch?: string;
   /** Stealth only (bw-perw): the recorded landing choice; '' decides from origin (GitHub: pull request; otherwise local). */
   landing: StealthLanding | '';
+  /** The repo's local branches, offered as a list to pick the target from; empty hides the list (the field still works). */
+  branches: string[];
   /** Shown after a save. */
   saved?: string;
 }
@@ -53,6 +55,7 @@ export function renderSetup(m: SetupModel, nonce: string): string {
   .store { display: block; margin: 4px 0; }
   .warning { border: 1px solid var(--vscode-editorWarning-foreground); border-radius: var(--r-chip); padding: 8px 12px; margin: 10px 0; }
   .saved { margin-top: 10px; }
+  #target-list { min-width: 20em; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-panel-border); }
 </style></head>
 <body>
 <h1>How should Beadweaver live in ${esc(m.repoName)}?</h1>
@@ -71,6 +74,15 @@ ${stores}
 </div>
 <h2>Which branch should finished beads land on?</h2>
 <p class="muted">Leave this empty to land on ${m.defaultBranch ? `the default branch (${esc(m.defaultBranch)})` : 'the default branch'}. Name a branch, such as a long-lived feature branch, and new beads start from it, merge into it and open pull requests against it; the default branch is never touched. The branch must already exist here or on origin. The user can change this later with <em>Beadweaver: Set Target Branch</em>.</p>
+${
+  m.branches.length > 0
+    ? `<select id="target-list" size="${Math.min(Math.max(m.branches.length + 1, 3), 8)}" aria-label="Local branches">
+<option value=""${m.targetBranch === '' ? ' selected' : ''}>Default branch${m.defaultBranch ? ` (${esc(m.defaultBranch)})` : ''}</option>
+${m.branches.map((b) => `<option value="${esc(b)}"${m.targetBranch === b ? ' selected' : ''}>${esc(b)}</option>`).join('\n')}
+</select>
+<p class="muted">Pick one of this repository's local branches, or type another below, such as one that exists only on origin.</p>`
+    : ''
+}
 <p><label class="store"><strong>Target branch</strong> <input type="text" id="target" value="${esc(m.targetBranch)}" placeholder="${esc(m.defaultBranch ?? 'default branch')}" spellcheck="false"></label></p>
 <div id="warning" class="warning" role="alert" hidden>${m.beadsTracked ? esc(TRACKED_BEADS_WARNING) : ''}</div>
 <p><button type="button" class="btn btn-primary" id="save">Save choice</button></p>
@@ -85,6 +97,12 @@ const sync = () => {
 };
 document.querySelectorAll('input[name=mode]').forEach((r) => r.addEventListener('change', sync));
 sync();
+const list = document.getElementById('target-list');
+const field = document.getElementById('target');
+if (list) {
+  list.addEventListener('change', () => { field.value = list.value; });
+  field.addEventListener('input', () => { list.selectedIndex = [...list.options].findIndex((o) => o.value === field.value.trim()); });
+}
 document.getElementById('save').addEventListener('click', () => {
   vscode.postMessage({ type: 'choose', mode: mode(), storeLocation: document.querySelector('input[name=store]:checked')?.value, targetBranch: document.getElementById('target').value, landing: document.getElementById('landing').value });
 });

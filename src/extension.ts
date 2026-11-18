@@ -101,7 +101,7 @@ import { MergeBatch } from './dispatch/mergeBatch';
 import { bootstrapLandedRef, catchUpLandedRef, type CatchUp, describeCatchUp } from './dispatch/landedRef';
 import { CatchUpTimer, catchUpMinutes } from './dispatch/catchUpTimer';
 import { defaultBranchOf, recordedTarget, resolveMainRef } from './dispatch/mainBranch';
-import { landingBranches, setTargetBranch } from './dispatch/targetBranch';
+import { landingBranches, localBranches, setTargetBranch } from './dispatch/targetBranch';
 import { gitBatchGit, gitMergeGit, gitQueueGit, gitRevertGit, runGit } from './dispatch/mergeGit';
 import { MergeQueue, type QueueGit } from './dispatch/mergeQueue';
 import { acquireQueueSlot } from './dispatch/queueSlot';
@@ -766,7 +766,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const setupDeps = () => {
     const repoRoot = beadsFolder()?.uri.fsPath;
     return repoRoot
-      ? { home: beadweaverHome(), repoRoot, defaultBranch: () => defaultBranchOf(repoRoot), onChosen: () => {
+      ? { home: beadweaverHome(), repoRoot, defaultBranch: () => defaultBranchOf(repoRoot), branches: () => localBranches(repoRoot), onChosen: () => {
             void vscode.commands.executeCommand('setContext', MODE_CHOSEN_CONTEXT, true);
             warnStealthSyncRemote();
           },

@@ -223,6 +223,7 @@ suite('target branch in onboarding and settings (bw-rjqy)', () => {
     repoRoot: f.repo,
     tracked: f.tracked,
     defaultBranch: () => 'main',
+    branches: () => BRANCHES,
     setTarget: (branch: string) => {
       const name = branch.trim();
       if (name !== '' && !BRANCHES.includes(name)) {
@@ -243,6 +244,27 @@ suite('target branch in onboarding and settings (bw-rjqy)', () => {
     assert.match(html, /id="target" value="" placeholder="main"/);
     assert.match(html, /the default branch \(main\)/);
     assert.match(html, /targetBranch: document\.getElementById\('target'\)\.value/, 'Save sends the field');
+  });
+
+  test('the page lists the local branches to pick from, the default first, with the recorded target selected', () => {
+    const f = gitFixture();
+    const html = renderSetup(setupModel(deps(f)), 'n');
+    assert.match(html, /<select id="target-list"[^>]*aria-label="Local branches">/);
+    assert.match(html, /<option value="" selected>Default branch \(main\)<\/option>/);
+    assert.match(html, /<option value="feature\/report">feature\/report<\/option>/);
+    assert.match(html, /<option value="main">main<\/option>/);
+    assert.match(html, /list\.addEventListener\('change', \(\) => \{ field\.value = list\.value; \}\)/, 'picking a branch fills the field Save sends');
+    applyChoice(deps(f), { mode: 'shared', targetBranch: 'feature/report' });
+    const again = renderSetup(setupModel(deps(f)), 'n');
+    assert.match(again, /<option value="feature\/report" selected>/);
+    assert.doesNotMatch(again, /<option value="" selected>Default branch/);
+  });
+
+  test('with no branches to list (no git, a new repo) the page still offers the field and no empty list', () => {
+    const f = gitFixture();
+    const html = renderSetup(setupModel({ home: f.home, repoRoot: f.repo, tracked: f.tracked }), 'n');
+    assert.doesNotMatch(html, /target-list" /);
+    assert.match(html, /id="target" value=""/);
   });
 
   test('saving the choice with a target records both, and the page shows the target the next time it opens', () => {

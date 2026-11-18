@@ -2581,11 +2581,12 @@ One setting, one resolver, every caller follows it.
 - **Setting it** (`src/dispatch/targetBranch.ts`, `setTargetBranch`, the one writer). Two surfaces, both refusing a
   branch that exists neither locally nor on origin (or is not a valid branch name) *before* writing anything:
   1. *Onboarding.* The setup page (stealth.md, [Setup flow](stealth.md#setup-flow)) has a *Target branch* field under
-     the Shared/Stealth choice, empty by default with the default branch as its placeholder; Save records it with the
-     choice, and a refusal saves neither. The first-run walkthrough has an optional step after the mode step, *Choose
+     the Shared/Stealth choice, empty by default with the default branch as its placeholder, and above it a list of
+     the repo's local branches (`localBranches`, the default branch first) that fills the field when one is picked; Save
+     records it with the choice, and a refusal saves neither. The first-run walkthrough has an optional step after the mode step, *Choose
      the branch beads land on*, which runs the command below.
   2. *After onboarding.* The setup page, reopened with *Beadweaver: Choose Setup*, shows the recorded target; and
-     *Beadweaver: Set Target Branch* (`beadweaver.setTargetBranch`) picks from the local and origin branches, with a
+     *Beadweaver: Set Target Branch* (`beadweaver.setTargetBranch`) picks from the local and origin branches (`landingBranches`), with a
      *Default branch* entry that clears the setting. Editing the key in the file (*Open Project Settings*, which has the
      schema) still works and is not validated until a launch or merge refuses it.
   The page leaves a recorded target alone when its message carries no `targetBranch` field.
