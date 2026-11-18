@@ -118,11 +118,11 @@ function App() {
   const [collapsedEpics, setCollapsedEpics] = useState<string[]>(() =>
     restoreCollapsedEpics((vscode.getState() as { collapsedEpics?: unknown } | undefined)?.collapsedEpics),
   );
-  const toggleEpicCollapsed = (id: string) => {
-    const next = toggleCollapsed(collapsedEpics, id);
+  const setEpicsCollapsed = (next: string[]) => {
     setCollapsedEpics(next);
     vscode.setState(keepZoom(vscode, { ...(vscode.getState() as object), collapsedEpics: next }));
   };
+  const toggleEpicCollapsed = (id: string) => setEpicsCollapsed(toggleCollapsed(collapsedEpics, id));
   const onSplitterPointerDown = (e: PointerEvent) => {
     const startX = e.clientX;
     const start = { collapsed: epicColCollapsed, width: epicColWidth };
@@ -390,6 +390,7 @@ function App() {
               onAction={(id, kind) => vscode.postMessage({ type: 'cardAction', id, kind })}
               collapsed={collapsedEpics}
               onToggleCollapse={toggleEpicCollapsed}
+              onSetCollapsed={setEpicsCollapsed}
               onReorder={(id, to) => vscode.postMessage({ type: 'reorder', id, ...to })}
             />
           ) : centre === 'list' ? (
@@ -409,7 +410,7 @@ function App() {
             </>
           ) : centre === 'dependencies' ? (
             <>
-            <DepGraph epics={view.epics} dependencies={view.dependencies} collapsed={collapsedEpics} onToggleCollapse={toggleEpicCollapsed} />
+            <DepGraph epics={view.epics} dependencies={view.dependencies} collapsed={collapsedEpics} onToggleCollapse={toggleEpicCollapsed} onSetCollapsed={setEpicsCollapsed} />
             </>
           ) : centre === 'matrix' ? (
             <>

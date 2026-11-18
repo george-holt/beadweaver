@@ -354,17 +354,18 @@
   border-left-color: var(--edge);
 }
 
-/* Collapsing an epic group (bw-tujc). The fold button sits at the top-right of the epic header control; a collapsed
-   epic is that same control drawn at card size in place of its beads, and its group frame is not drawn. */
-.dep-box .epic-fold {
-  position: absolute;
-  top: 4px;
-  right: 4px;
+/* Collapsing an epic group (bw-tujc, bw-wxtv). One fold control set: the per-epic twistie (leading, left of the title, in a
+   lane strip, a collapsed box and a loose-bead tag) and the toolbar's Collapse all / Expand all toggle share one size
+   (18px: the title line's height, so a row does not grow), hover and focus ring. A collapsed epic is the header control
+   drawn at card size in place of its beads, and its group frame is not drawn. */
+.epic-fold,
+.fold-toggle {
   display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   padding: 0;
   border: none;
   border-radius: 3px;
@@ -373,13 +374,30 @@
   cursor: pointer;
 }
 
-.dep-box .epic-fold:hover {
+.epic-fold:hover,
+.fold-toggle:hover {
   background: var(--vscode-toolbar-hoverBackground);
 }
 
-.dep-box .epic-fold:focus-visible {
+.epic-fold:focus-visible,
+.fold-toggle:focus-visible {
   outline: 1px solid var(--vscode-focusBorder);
   outline-offset: 1px;
+}
+
+.dep-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  min-height: 24px;
+  margin-bottom: 8px;
+}
+
+.graph-head .fold-toggle {
+  margin-left: auto;
+}
+
+.graph-head .fold-toggle + .fit {
+  margin-left: 0;
 }
 
 .dep-box.collapsed {
@@ -402,12 +420,6 @@
 
 .dep-box.strip .dep-box-title {
   flex: 1;
-}
-
-.dep-box.strip .epic-fold {
-  position: static;
-  flex: none;
-  margin-left: -4px;
 }
 
 .dep-box.strip .group-legend {
@@ -440,10 +452,5 @@
 
 .dep-bead-epic .epic-fold {
   margin-right: 4px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
   vertical-align: middle;
 }

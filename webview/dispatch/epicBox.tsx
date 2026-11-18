@@ -2,6 +2,7 @@ import { contextProps } from '../../src/views/beadContext';
 import type { Box } from '../../src/views/dependencyLayout';
 import type { EpicRow } from '../../src/views/dispatchPanelModel';
 import { type CardKind, KIND_LABEL, doneText, kindCounts } from '../../src/views/cardAnatomy';
+import { collapseAllRule } from '../../src/views/epicCollapse';
 import { StateBar } from './stateBar';
 
 /** One epic's (or Other's, or No epic's) box: the epic row it comes from (unset for Other / No epic), plus what the
@@ -30,6 +31,35 @@ export interface Move {
   onMove: (direction: 'up' | 'down') => void;
   onDragStart: () => void;
   onDragEnd: () => void;
+}
+
+/**
+ * The per-epic fold control (bw-wxtv), one component for every render site: a leading twistie left of the epic's title,
+ * chevron-down when expanded and chevron-right when collapsed, as in VS Code trees. A native button, so Enter / Space work.
+ */
+export function FoldButton({ fold, title }: { fold: Fold; title: string }) {
+  const verb = fold.collapsed ? 'Expand' : 'Collapse';
+  return (
+    <button type="button" class="epic-fold" aria-expanded={!fold.collapsed} aria-label={`${verb} ${title}`} title={`${verb} ${title}`} onClick={fold.onToggle}>
+      <span class={`codicon codicon-chevron-${fold.collapsed ? 'right' : 'down'}`} aria-hidden="true" />
+    </button>
+  );
+}
+
+/**
+ * The toolbar toggle (bw-wxtv): Collapse all while any of the view's epics is expanded, Expand all once every one is
+ * collapsed (`collapseAllRule`), with the codicons VS Code tree title bars use. Same size, hover and focus ring as the twistie.
+ */
+export function CollapseAllToggle({ ids, collapsed, onSet }: { ids: readonly string[]; collapsed: readonly string[]; onSet: (next: string[]) => void }) {
+  if (ids.length === 0) {
+    return null;
+  }
+  const rule = collapseAllRule(ids, collapsed);
+  return (
+    <button type="button" class="fold-toggle" data-action={rule.action} aria-label={rule.label} title={rule.label} onClick={() => onSet(rule.next)}>
+      <span class={`codicon codicon-${rule.icon}`} aria-hidden="true" />
+    </button>
+  );
 }
 
 /**
@@ -82,20 +112,11 @@ export function EpicBoxView({ box, data, fold, strip, move }: { box: Box; data: 
           <span class="grip" aria-hidden="true" />
         </button>
       )}
-      {/* A sibling of the title, never inside it (no nested interactive elements): a native button, so Enter / Space work. */}
-      {fold && (
-        <button
-          type="button"
-          class="epic-fold"
-          aria-expanded={!fold.collapsed}
-          aria-label={`${fold.collapsed ? 'Expand' : 'Collapse'} ${data.title}`}
-          title={`${fold.collapsed ? 'Expand' : 'Collapse'} ${data.title}`}
-          onClick={fold.onToggle}
-        >
-          <span class={`codicon codicon-chevron-${fold.collapsed ? 'right' : 'down'}`} aria-hidden="true" />
-        </button>
-      )}
-      <div class="dep-box-title">{content}</div>
+      {/* The leading twistie of the title row, a sibling of the title text (never inside it): the same control in a lane strip, a collapsed box and a loose-bead tag. */}
+      <div class="dep-box-title">
+        {fold && <FoldButton fold={fold} title={data.title} />}
+        {content}
+      </div>
       {data.kinds ? <GroupBar kinds={data.kinds} /> : e && <StateBar mini segments={e.stateBar} onPin={() => {}} onHover={() => {}} />}
       {!data.kinds && (
         <span class="dep-box-meta">

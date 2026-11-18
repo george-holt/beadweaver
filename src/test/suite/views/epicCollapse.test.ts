@@ -1,5 +1,5 @@
 import * as assert from 'assert';
-import { collapseEpics, collapsedEpicOf, collapsedId, restoreCollapsedEpics, toggleCollapsed } from '../../../views/epicCollapse';
+import { collapseAllRule, collapseEpics,collapsedEpicOf, collapsedId, restoreCollapsedEpics, toggleCollapsed } from '../../../views/epicCollapse';
 
 // Two epics and a loose bead: a1 -> a2 inside A; a1 -> b1 and a2 -> b1 across; b1 -> b2 inside B; b2 -> c1 to C.
 const beads = [
@@ -63,5 +63,32 @@ suite('epicCollapse (bw-tujc)', () => {
     assert.deepStrictEqual(restoreCollapsedEpics(undefined), []);
     assert.deepStrictEqual(toggleCollapsed(['A'], 'B'), ['A', 'B']);
     assert.deepStrictEqual(toggleCollapsed(['A', 'B'], 'A'), ['B']);
+  });
+
+  test('collapse all (bw-wxtv): from a mixed state it collapses every epic, with the Collapse all label and icon', () => {
+    const r = collapseAllRule(['A', 'B', 'C'], ['B']);
+    assert.strictEqual(r.action, 'collapse');
+    assert.strictEqual(r.label, 'Collapse all');
+    assert.strictEqual(r.icon, 'collapse-all');
+    assert.deepStrictEqual([...r.next].sort(), ['A', 'B', 'C']);
+    // Nothing collapsed is also "any expanded".
+    assert.strictEqual(collapseAllRule(['A', 'B'], []).action, 'collapse');
+  });
+
+  test('collapse all (bw-wxtv): from all collapsed it expands every epic, with the Expand all label and icon', () => {
+    const r = collapseAllRule(['A', 'B', 'C'], ['C', 'A', 'B']);
+    assert.strictEqual(r.action, 'expand');
+    assert.strictEqual(r.label, 'Expand all');
+    assert.strictEqual(r.icon, 'expand-all');
+    assert.deepStrictEqual(r.next, []);
+  });
+
+  test('collapse all (bw-wxtv): ids the view does not draw are kept, and an epic that appears later is expanded', () => {
+    assert.deepStrictEqual([...collapseAllRule(['A'], ['Z']).next].sort(), ['A', 'Z']);
+    assert.deepStrictEqual(collapseAllRule(['A'], ['A', 'Z']).next, ['Z']);
+    // Collapse all names today's epics; D, which appears afterwards, is not in the list, so it is drawn expanded.
+    const after = collapseAllRule(['A', 'B'], []).next;
+    assert.ok(!after.includes('D'));
+    assert.strictEqual(collapseAllRule(['A', 'B', 'D'], after).action, 'collapse', 'D is expanded, so the toggle still reads Collapse all');
   });
 });

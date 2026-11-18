@@ -24,6 +24,29 @@ export function toggleCollapsed(list: readonly string[], id: string): string[] {
   return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
 }
 
+/** What the Collapse all / Expand all toolbar toggle does from the current state (bw-wxtv). */
+export interface CollapseAll {
+  action: 'collapse' | 'expand';
+  /** The toggle's label and tooltip. */
+  label: 'Collapse all' | 'Expand all';
+  /** The codicon name (`codicon-<icon>`) VS Code tree title bars use for the same verb. */
+  icon: 'collapse-all' | 'expand-all';
+  /** The new collapsed list: ids the view does not draw are kept as they were. */
+  next: string[];
+}
+
+/**
+ * The one rule behind the toolbar toggle. `ids` are the epics the view draws. It reads Collapse all whenever any of them is
+ * expanded (so a mixed state collapses everything), Expand all only when every one is collapsed. Collapsing lists exactly
+ * today's ids, so an epic that appears later is not in the list and is drawn expanded.
+ */
+export function collapseAllRule(ids: readonly string[], collapsed: readonly string[]): CollapseAll {
+  if (ids.some((id) => !collapsed.includes(id))) {
+    return { action: 'collapse', label: 'Collapse all', icon: 'collapse-all', next: [...new Set([...collapsed, ...ids])] };
+  }
+  return { action: 'expand', label: 'Expand all', icon: 'expand-all', next: collapsed.filter((id) => !ids.includes(id)) };
+}
+
 /** A line between two boxes (a bead, or a collapsed epic) and how many bead-level lines it stands for. */
 export interface BoxLine {
   from: string;

@@ -1677,6 +1677,7 @@
     "demo:capture-bw-yrxy": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-yrxy --script out/demo/capture-bw-yrxy.js --capture --scenario complex --stage --out docs/demos/bw-yrxy",
     "demo:capture-bw-cdjv": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-cdjv --script out/demo/capture-bw-cdjv.js --capture --scenario complex --stage",
     "demo:capture-bw-byxb": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-byxb --script out/demo/capture-bw-byxb.js --capture --scenario complex --stage",
+    "demo:capture-bw-wxtv": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-wxtv --script out/demo/capture-bw-wxtv.js --capture --scenario complex --stage --out docs/demos/bw-wxtv",
     "demo:capture-bw-zbuj": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:capture-bw-zbuj --script out/demo/capture-bw-zbuj.js --capture --scenario complex --stage --out docs/demos/bw-zbuj",
     "demo:sidebar-parity": "npm run compile && npm run compile:demo && node scripts/demo/run-extest.js --label demo:sidebar-parity --script out/demo/sidebarParityMenus.js --capture --scenario complex --stage --out docs/demos/bw-cmmw",
     "demo:metrics": "npm run compile && npm run compile:demo && node scripts/demo/run-metrics-demo.js",

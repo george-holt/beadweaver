@@ -14,7 +14,7 @@ import { loadDependencyLayout } from './dependencyLayoutLoader';
 import { BeadweaverMark } from '../shared/BeadweaverMark';
 import { MoreActions, openNativeMenu } from '../shared/MoreActions';
 import { type CardKind, type CardProgress, ELAPSED_KINDS, KIND_SHAPE, metaLineOf, phaseName, progressOf, progressText } from '../../src/views/cardAnatomy';
-import { type EpicBox, EpicBoxView, type Fold, type Move } from './epicBox';
+import { CollapseAllToggle, type EpicBox, EpicBoxView, type Fold, type Move } from './epicBox';
 import { type Neighbours, dropNeighbours, moveNeighbours } from '../../src/dispatch/model/epicReorder';
 import { collapseEpics, collapsedEpicOf } from '../../src/views/epicCollapse';
 import {
@@ -968,8 +968,11 @@ export function BeadGraph({
   onAction,
   collapsed = [],
   onToggleCollapse = () => {},
+  onSetCollapsed = () => {},
   onReorder,
 }: {
+  /** Replaces the whole collapsed list (the toolbar's Collapse all / Expand all, bw-wxtv). */
+  onSetCollapsed?: (next: string[]) => void;
   /** The lanes collapsed to one box (bw-tujc), by lane id, and the toggle that writes the page state. */
   collapsed?: readonly string[];
   onToggleCollapse?: (laneId: string) => void;
@@ -1025,6 +1028,7 @@ export function BeadGraph({
               Show done
             </label>
           )}
+          {!empty && <CollapseAllToggle ids={lanes.lanes.map((l) => l.id)} collapsed={collapsed} onSet={onSetCollapsed} />}
           {!empty && (
             <button type="button" class="secondary fit" onClick={() => setFits((n) => n + 1)} aria-label="Fit the graph to the view">
               Fit

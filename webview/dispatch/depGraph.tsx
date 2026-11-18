@@ -11,7 +11,7 @@ import { DepBeadEdges, directNeighbours } from './depBeadEdges';
 import { anchorOf, keepAnchor } from './depAnchor';
 import type { DepAnchor } from './depAnchor';
 import { loadDependencyLayout } from './dependencyLayoutLoader';
-import { type EpicBox, EpicBoxView } from './epicBox';
+import { CollapseAllToggle, type EpicBox, EpicBoxView, FoldButton } from './epicBox';
 import { collapseEpics, collapsedEpicOf } from '../../src/views/epicCollapse';
 import { Card, ChainNodeView } from './graph';
 import './depGraph.css';
@@ -97,6 +97,12 @@ function BeadNodeView({
   );
 }
 
+/** The epics the layout draws a fold control for (bw-wxtv): each group box's, and the epic of each bead outside any group (its tag carries the control). */
+function foldableEpics(layout: BeadLayout<DependencyLine>, groupIdOf: (id: string) => string | undefined, boxAt: ReadonlyMap<string, EpicBox>): string[] {
+  const ids = [...layout.groups.map((g) => g.id), ...layout.nodes.filter((n) => layout.band[n.id] === -1).map((n) => groupIdOf(n.id) ?? '')];
+  return [...new Set(ids)].filter((id) => boxAt.has(id));
+}
+
 /**
  * The Dependencies view: every open bead as a small card inside its own epic's group box (bw-uczr.5), the beads
  * level and the only one (bw-zcgp; collapsible epics, bw-tujc, replace the epics overview). A Ctrl+wheel zoom
@@ -111,6 +117,7 @@ export function DepGraph({
   open,
   collapsed = NO_COLLAPSED,
   onToggleCollapse,
+  onSetCollapsed,
 }: {
   epics: EpicRow[];
   dependencies: DependencyView;
@@ -121,6 +128,8 @@ export function DepGraph({
   /** The epic groups collapsed to one box (bw-tujc), shared with the Graph view through the page state. */
   collapsed?: readonly string[];
   onToggleCollapse?: (epicId: string) => void;
+  /** Replaces the whole collapsed list (the toolbar's Collapse all / Expand all, bw-wxtv). */
+  onSetCollapsed?: (next: string[]) => void;
 }) {
   const boxes = epicBoxesOf(epics, dependencies);
   const boxAt = new Map(boxes.map((b): [string, EpicBox] => [b.id, b]));
@@ -266,6 +275,11 @@ export function DepGraph({
   const now = Date.now();
   return (
     <div class="dep-graph" ref={rootRef} onWheel={onWheel} onPointerDown={endSeek} onKeyDown={endSeek}>
+      {onSetCollapsed && typeof beadsLayout === 'object' && (
+        <div class="dep-toolbar">
+          <CollapseAllToggle ids={foldableEpics(beadsLayout, groupIdOf, boxAt)} collapsed={collapsed} onSet={onSetCollapsed} />
+        </div>
+      )}
       {focused && (
         <div class="dep-level-head">
           <h3>{focused.title}</h3>
@@ -317,11 +331,7 @@ export function DepGraph({
               return (
                 title && (
                   <span key={`epic:${node.id}`} class="dep-bead-epic" title={title} data-epic={epicId} style={{ left: `${node.x}px`, top: `${node.y - LOOSE_TAG_H}px`, width: `${node.w}px`, height: `${LOOSE_TAG_H}px` }}>
-                    {fold && (
-                      <button type="button" class="epic-fold" aria-expanded={!fold.collapsed} aria-label={`Collapse ${title}`} title={`Collapse ${title}`} onClick={fold.onToggle}>
-                        <span class="codicon codicon-chevron-down" aria-hidden="true" />
-                      </button>
-                    )}
+                    {fold && <FoldButton fold={fold} title={title} />}
                     {title}
                   </span>
                 )

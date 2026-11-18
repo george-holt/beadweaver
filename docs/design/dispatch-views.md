@@ -1475,7 +1475,31 @@ code must load `dependencyLayout.js` with its own `<script nonce="...">` tag onl
 actually opens, the same way `dispatch.js` is loaded today (`dispatchPanel.ts`), rather than importing it from
 `webview/dispatch/index.tsx`.
 
-### Collapsing an epic (bw-tujc) *(built)*
+### Collapsing an epic (bw-tujc, bw-wxtv) *(built)*
+
+**One set of controls (bw-wxtv).** Three things fold epics, and they look and behave alike:
+
+- **The per-epic twistie**, `FoldButton` in `webview/dispatch/epicBox.tsx`, is the first control of the epic's title row,
+  left of the title, in all three places it is drawn: a Graph lane strip, a collapsed epic box (the same header control
+  at card size) and the first loose bead's tag in Dependencies. It is `chevron-down` with `aria-expanded=true` when
+  expanded and `chevron-right` with `aria-expanded=false` when collapsed, as in VS Code trees.
+- **The toolbar toggle**, `CollapseAllToggle`, sits in the Graph's header row beside Show done and Fit, and in a header
+  row above the Dependencies canvas (which has no Fit or Show done). It reads **Collapse all** (`codicon-collapse-all`)
+  while any epic the view draws is expanded, and **Expand all** (`codicon-expand-all`) once every one is collapsed; the
+  rule is `collapseAllRule` in `src/views/epicCollapse.ts`. It writes the page's one `collapsedEpics` list, so both views
+  stay in step and it survives a reload. Collapse all lists the epics drawn at that moment, so an epic that appears
+  later is expanded.
+- **Chain fold** ("N steps", `chainFold.ts`) is a different thing: it hides beads inside an expanded epic and opens with
+  its own click, not with these controls.
+
+The twistie and the toggle share one size (18px, the height of the title line, so a header row does not grow), hover
+background and focus ring (`.epic-fold`, `.fold-toggle` in `depGraph.css`).
+
+**Why the header row does not toggle on click.** VS Code trees toggle on a row click, but here the row already means
+other things: right-click opens the epic's context menu, the Graph lane head is focusable and carries the drag handle for
+reordering, and a collapsed box is a graph node. A row click that folded the epic would fire on the way to a drag or a
+text selection and re-lay the whole canvas out. The twistie is the only click target that folds, so a fold is always
+deliberate.
 
 Each epic lane on the Graph canvas has the fold button the Dependencies view's beads level has
 (`webview/dispatch/epicBox.tsx`'s `fold`, `aria-expanded`; rules and layout in `dependency-graph.md` 8.3). Collapsed, the
@@ -1483,7 +1507,10 @@ lane is one card-sized epic box with its title and open / done counts; the lines
 lanes are one counted line per pair (`src/views/epicCollapse.ts`); lines inside it are not drawn. The collapsed ids are the
 page's `collapsedEpics`, shared with the Dependencies view and kept across a reload. Show Bead… on a bead in a collapsed
 lane waits until the lane is expanded. The webview DOM check (`scripts/demo/webview-checks.ts`, `npm run
-demo:webview-checks`) collapses and expands every epic in both views and asserts the controls, the boxes and the counts.
+demo:webview-checks`) collapses and expands every epic in both views through the toolbar toggle and asserts the chevrons
+(first control before the title, icon and `aria-expanded` per state), the toggle's label and icon, the boxes and the
+counts. `npm run demo:capture-bw-wxtv` screenshots both views mixed, collapsed and expanded in Dark, Light and High
+Contrast (`docs/demos/bw-wxtv/`).
 
 ### Context menus on beads
 

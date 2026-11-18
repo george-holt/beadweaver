@@ -287,12 +287,47 @@ suite('Webview DOM checks in a real VS Code window (bw-jztx.12)', function () {
       assert.ok(before.folds > 0, 'no .epic-fold buttons');
       assert.strictEqual(before.open, before.folds, 'all start expanded');
     });
-    // Collapse them one by one: each click re-lays the canvas out, so the first open control is looked up again each time.
-    for (let n = 0; n < before.folds; n++) {
-      await inFrame(`document.querySelector('.epic-fold[aria-expanded="true"]')?.click();`);
-      await sleep(SETTLE);
-    }
+    // bw-wxtv: the per-epic chevron is the first control of its row, before the title, with the chevron and aria-expanded of its state.
+    const twisties = () =>
+      inFrame<Array<{ site: string; first: boolean; beforeTitle: boolean; icon: string; expanded: string }>>(`
+        return [...document.querySelectorAll('.epic-fold')].map((b) => {
+          const row = b.closest('.dep-box-title, .dep-bead-epic');
+          const title = row && row.querySelector('.title');
+          const site = b.closest('.dep-bead-epic') ? 'tag' : b.closest('.dep-box.strip') ? 'strip' : 'box';
+          const icon = (b.querySelector('.codicon')?.className || '').replace(/.*codicon-/, '');
+          const prior = row ? [...row.querySelectorAll('button')].filter((x) => x !== b && (x.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)) : [];
+          return { site, first: !!row && row.firstElementChild === b && prior.length === 0, beforeTitle: title ? !!(b.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING) : true, icon, expanded: b.getAttribute('aria-expanded') || '' };
+        });`);
+    const expandedSites = await twisties();
+    check(V, 'the per-epic chevron is the first control before the title, chevron-down with aria-expanded=true when expanded', () => {
+      assert.ok(expandedSites.length > 0);
+      for (const t of expandedSites) {
+        assert.ok(t.first && t.beforeTitle, `${t.site}: chevron is not the first control before the title`);
+        assert.deepStrictEqual([t.icon, t.expanded], ['chevron-down', 'true'], t.site);
+      }
+      assert.ok(expandedSites.some((t) => t.site === 'strip' || t.site === 'tag'), 'a lane strip or a loose-bead tag is drawn');
+    });
+    const toggle = () => inFrame<{ n: number; action: string; label: string; icon: string }>(`const b = document.querySelector('.fold-toggle'); return { n: document.querySelectorAll('.fold-toggle').length, action: b?.getAttribute('data-action') || '', label: b?.getAttribute('aria-label') || '', icon: (b?.querySelector('.codicon')?.className || '').replace(/.*codicon-/, '') };`);
+    const t0 = await toggle();
+    check(V, 'the toolbar toggle reads Collapse all (collapse-all icon) while the epics are expanded', () => assert.deepStrictEqual([t0.n, t0.action, t0.label, t0.icon], [1, 'collapse', 'Collapse all', 'collapse-all']));
+    // The toolbar toggle collapses every epic in one click, a second click expands them all.
+    await inFrame(`document.querySelector('.fold-toggle')?.click();`);
+    await sleep(SETTLE);
     const shut = await state();
+    const t1 = await toggle();
+    const shutSites = await twisties();
+    check(V, 'the toolbar toggle collapses every epic in one click and then reads Expand all (expand-all icon)', () => {
+      assert.ok(shut.folds > 0 && shut.shut === shut.folds, `${shut.shut}/${shut.folds} collapsed`);
+      assert.deepStrictEqual([t1.action, t1.label, t1.icon], ['expand', 'Expand all', 'expand-all']);
+    });
+    check(V, 'a collapsed epic box shows chevron-right with aria-expanded=false as its first control before the title', () => {
+      assert.ok(shutSites.length > 0);
+      for (const t of shutSites) {
+        assert.ok(t.first && t.beforeTitle, `${t.site}: chevron is not the first control before the title`);
+        assert.deepStrictEqual([t.icon, t.expanded], ['chevron-right', 'false'], t.site);
+      }
+      assert.ok(shutSites.some((t) => t.site === 'box'));
+    });
     check(V, 'collapsing every epic leaves one box per epic and none of its beads', () => {
       assert.strictEqual(shut.cards, 0, 'no bead card remains');
       assert.ok(shut.boxes > 0 && shut.shut === shut.folds, `${shut.boxes} boxes, ${shut.shut}/${shut.folds} collapsed`);
@@ -302,11 +337,18 @@ suite('Webview DOM checks in a real VS Code window (bw-jztx.12)', function () {
       assert.ok(shut.counts.every((c) => /^[1-9]d*$/.test(c.shown) && c.shown === c.attr), JSON.stringify(shut.counts));
     });
     await shot(screenshot);
-    for (let n = 0; n < before.folds; n++) {
-      await inFrame(`document.querySelector('.epic-fold[aria-expanded="false"]')?.click();`);
-      await sleep(SETTLE);
-    }
+    await inFrame(`document.querySelector('.fold-toggle')?.click();`);
+    await sleep(SETTLE);
     const after = await state();
+    const t2 = await toggle();
+    check(V, 'the toolbar toggle expands every epic in one click and reads Collapse all again', () => assert.deepStrictEqual([t2.action, t2.label], ['collapse', 'Collapse all']));
+    // A mixed state (one epic folded by its own chevron) still reads Collapse all.
+    await inFrame(`document.querySelector('.epic-fold[aria-expanded="true"]')?.click();`);
+    await sleep(SETTLE);
+    const mixed = await toggle();
+    check(V, 'with one epic folded by its chevron the toggle still reads Collapse all', () => assert.strictEqual(mixed.label, 'Collapse all'));
+    await inFrame(`document.querySelector('.epic-fold[aria-expanded="false"]')?.click();`);
+    await sleep(SETTLE);
     check(V, 'expanding every epic restores the beads and the controls', () => {
       assert.strictEqual(after.cards, before.cards, 'same bead cards as before');
       assert.ok(after.folds > 0 && after.open === after.folds, "every control is expanded again");
