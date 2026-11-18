@@ -22,7 +22,8 @@ import { bootstrapLandedRef } from './landedRef';
 import { resolveMainRef } from './mainBranch';
 import { isDispatchLabel, isHeld, LABEL_NEEDS_MERGE, LABEL_RETRYING, LABEL_RUNNING, LABEL_VERIFYING, LABEL_WAITING, META_FAILURE_REASON, META_RETRY_COUNT, META_VERIFY, META_WAITING_REASON, waitingLabelOf } from './conventions';
 import { markWaiting, transition } from './lifecycle';
-import { META_VERIFY_CLAIM, VERIFY_NOT_STARTED, verifyOwed } from './reconcile';
+import { VERIFY_NOT_STARTED, verifyOwed } from './reconcile';
+import { removeVerifyClaim, writeVerifyClaim } from './verifyClaimFile';
 import { withoutAsar } from './noAsarFs';
 import { ChangedFile, VerifyBackend, verifyBead, VerifyOptions, VerifyResult, VerifyWorkspace } from './verify';
 
@@ -898,7 +899,7 @@ export function gitVerifyWorkspace(worktree: string, options: GitVerifyOptions =
  * queue's) is not verify's to relabel. Returns undefined when it did nothing. A verify that cannot start (no
  * `git_worktree_path`, or its workspace failing to open) never leaves the bead in `dispatch-verifying` (bw-xncg.2): it
  * lands `dispatch-waiting` with "verification could not start: <why>". A bead not yet Verifying that records no
- * worktree throws instead, leaving the labels untouched. `claim` stamps and refreshes `verify_claim` while it runs.
+ * worktree throws instead, leaving the labels untouched. `claim` writes and refreshes the claim file (`verifyClaimFile.ts`) while it runs.
  *
  * Before the checks run, `dispatch-verifying` replaces the bead's dispatch-* label in one write
  * (`relabel`: never outside a held state, rev-4 §1, bw-vczt.2, and never two labels on a read, bw-yyag): the model shows
@@ -959,28 +960,33 @@ export async function recheckBead(
 }
 
 /**
- * Who is verifying (bw-xncg.2): `runVerify` stamps `verify_claim` with this window's id before the verify starts and
- * refreshes it every `refreshMs` while it runs, so another window's reconciler leaves the bead alone until the claim
+ * Who is verifying (bw-xncg.2, a file since bw-akqa): `runVerify` writes `<beads dir>/bw-coord/verify-<id>.json` with this
+ * window's id before the verify starts and refreshes it every `refreshMs` while it runs, so another window's reconciler leaves the bead alone until the claim
  * goes stale (`beadweaver.lite.verifyStartSeconds`).
  */
 export interface VerifyClaim {
+  /** The repo root whose beads dir holds the claim file (`verifyClaimFile`). */
+  root: string;
   windowId: string;
   refreshMs: number;
   /** Default `Date.now`. */
   now?: () => number;
 }
 
-/** Writes `verify_claim` now and every `claim.refreshMs` until the returned stop is called. Best-effort: a write that
- * fails only risks a second window verifying too, never this verify. */
-async function holdClaim(id: string, backend: VerifyBackend, claim: VerifyClaim | undefined): Promise<() => void> {
+/** Writes the claim file now and every `claim.refreshMs`, until the returned stop is called, which removes it. No bead
+ * write is made (bw-akqa). Best-effort: a write that fails only risks a second window verifying too, never this verify. */
+async function holdClaim(id: string, claim: VerifyClaim | undefined): Promise<() => void> {
   if (!claim) {
     return () => undefined;
   }
   const now = claim.now ?? Date.now;
-  const stamp = () => backend.setMetadata(id, META_VERIFY_CLAIM, JSON.stringify({ window: claim.windowId, at: new Date(now()).toISOString() })).catch(() => undefined);
-  await stamp();
-  const timer = setInterval(() => void stamp(), Math.max(1, claim.refreshMs));
-  return () => clearInterval(timer);
+  const stamp = () => writeVerifyClaim(claim.root, id, claim.windowId, now());
+  stamp();
+  const timer = setInterval(stamp, Math.max(1, claim.refreshMs));
+  return () => {
+    clearInterval(timer);
+    removeVerifyClaim(claim.root, id, claim.windowId);
+  };
 }
 
 /**
@@ -1022,7 +1028,7 @@ async function runVerify(
     }
     throw new Error(why);
   }
-  const releaseClaim = await holdClaim(id, backend, claim);
+  const releaseClaim = await holdClaim(id, claim);
   let result: VerifyResult;
   try {
     // Already verifying: an earlier verify was cut off (the host closed or crashed mid-run, bw-rzuv.5), or the handoff

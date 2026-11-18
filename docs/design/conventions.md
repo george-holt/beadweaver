@@ -1557,7 +1557,7 @@ stuck bead. It is `reconcileBead` (pure, `src/dispatch/reconcile.ts`) plus a run
 
 | rule | durable facts | next state | mode |
 |---|---|---|---|
-| R1 `verify-handoff` (bw-eptd.6) | `verifyOwed` ([Verify](#verify), "The fresh-handoff rule"): open, not held, `git_worktree_path` set, a `dispatch-*` label other than merging/parked/queued/cleanup-pending, and `handoff_at` later than the `verify` record's `at` (or no record), or `dispatch-verifying` (the handoff moved it there, bw-xncg.1, or a verify was cut off mid-run); no session end in flight in this window; no live `verify_claim` from another window (below); and, for a fresh handoff under any label but `dispatch-verifying`, first seen owed by this window at least the grace ago. `dispatch-verifying` waits for no grace (bw-xncg.2): the handoff already promised a verify, so it starts on the next pass. A live session does not hold it back: a session stays alive, idle, after its handoff (bw-eptd.2) | the session-end path runs (push, then verify): `dispatch-needs-merge` or `dispatch-waiting` with its reason. An apply that leaves the bead still owed a verify backs off | auto |
+| R1 `verify-handoff` (bw-eptd.6) | `verifyOwed` ([Verify](#verify), "The fresh-handoff rule"): open, not held, `git_worktree_path` set, a `dispatch-*` label other than merging/parked/queued/cleanup-pending, and `handoff_at` later than the `verify` record's `at` (or no record), or `dispatch-verifying` (the handoff moved it there, bw-xncg.1, or a verify was cut off mid-run); no session end in flight in this window; no live verify claim file from another window (below); and, for a fresh handoff under any label but `dispatch-verifying`, first seen owed by this window at least the grace ago. `dispatch-verifying` waits for no grace (bw-xncg.2): the handoff already promised a verify, so it starts on the next pass. A live session does not hold it back: a session stays alive, idle, after its handoff (bw-eptd.2) | the session-end path runs (push, then verify): `dispatch-needs-merge` or `dispatch-waiting` with its reason. An apply that leaves the bead still owed a verify backs off | auto |
 | R1 skip `verify-handoff` | as R1 but `verify in flight`, `verify claimed by window <id>`, or `within grace` | none; the reason is logged | skip |
 | R11 `verify-cannot-start` (bw-xncg.2) | open, not held, `dispatch-verifying`, no `git_worktree_path`; no session end in flight | `failure_reason` "verification could not start: …", `waiting_reason` `checks-failed`, then `dispatch-waiting` replaces every other `dispatch-*` label in one write; a `reconcile` event. Never left in Verifying | auto |
 | R2 `status-matches-label` | status `open` and a dispatcher-owned label (`running`, `retrying`, `verifying`, `waiting` and the legacy `needs-input`/`failed`, `needs-merge`, `merging`, `queued`, the legacy `submitted`) | status `in_progress` (every held state is, per the Lifecycle table) | auto |
@@ -1583,15 +1583,21 @@ stuck bead. It is `reconcileBead` (pure, `src/dispatch/reconcile.ts`) plus a run
   activation, which lets `terminals.adopt()` and Claude Code's session files settle first. It does not apply to a
   `dispatch-verifying` bead (bw-xncg.2): the session registry's handoff fast path (`handoffWritten`, then the session
   end) and the reconciler's pass race in the same window, and the one in-flight guard below runs whichever is first.
-- **Verify claim (bw-xncg.2).** Every verify the session-end chain starts (`runVerify`, verifyWorkspace.ts) first writes
-  `verify_claim`, JSON `{ "window": vscode.env.sessionId, "at": <ISO> }`, and rewrites it every half of
-  `beadweaver.lite.verifyStartSeconds` (default 60) until the verify ends. Another window's R1 skips a bead whose claim
-  is from a different window, younger than that setting and not yet answered by a `verify` record at or after it; a
-  claim older than that (its window closed or crashed and stopped refreshing it) is taken over, and the note says so.
-  Why the refresh: a verify runs for minutes (the rerun is `npm test`), so a claim written once would go stale under a
-  live verify and the second window would start a duplicate. A claim write that fails is ignored: it only risks a
-  duplicate verify, never the verify itself. Two windows that both see no claim on the same pass can still both start;
-  the claim narrows that to one pass, not zero.
+- **Verify claim (bw-xncg.2, a file since bw-akqa).** Every verify the session-end chain starts (`runVerify`,
+  verifyWorkspace.ts) first writes the claim file `<beads dir>/bw-coord/verify-<bead id>.json`
+  (`src/dispatch/verifyClaimFile.ts`; the beads dir is the one a worktree's `redirect` points at), JSON
+  `{ "window": vscode.env.sessionId, "at": <ISO> }`, rewrites it every half of `beadweaver.lite.verifyStartSeconds`
+  (default 60) until the verify ends, and removes it then (only while it is still this window's). It is a
+  machine-local lease, not bead metadata: `bw-coord/` is git-ignored (`.beads/.gitignore`), so it is never committed or
+  synced, and no `bd` write is made for a claim or its refresh (as `verify_claim` it was the most-written metadata key,
+  3,760 of 15,619 recorded updates, each a Dolt commit). Another window's R1 reads the file and skips a bead whose
+  claim is from a different window, younger than that setting and not yet answered by a `verify` record at or after
+  it; a claim older than that (its window closed or crashed and stopped refreshing it, so the file was left behind) is
+  taken over, and the note says so. A missing or malformed file is no claim. Why the refresh: a verify runs for
+  minutes (the rerun is `npm test`), so a claim written once would go stale under a live verify and the second window
+  would start a duplicate. A claim that cannot be written or read is ignored: it only risks a duplicate verify, never
+  the verify itself. Two windows that both see no claim on the same pass can still both start; the claim narrows that
+  to one pass, not zero.
 - **Verification could not start (bw-xncg.2).** A verify that cannot start never leaves the bead in Verifying:
   no `git_worktree_path` (R11 above, or `runVerify` itself for a Verifying bead), or the verify workspace throwing before
   any result is recorded (its checkout failing to open). `runVerify` writes `failure_reason` "verification could not

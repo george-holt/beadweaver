@@ -53,6 +53,7 @@ import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk';
 import { Launcher, LaunchResult, StopBeadResult } from './dispatch/launcher';
 import { claudeJsonPath, ensureFolderTrusted } from './dispatch/folderTrust';
 import { SessionEndChain } from './dispatch/sessionEndChain';
+import { readVerifyClaim } from './dispatch/verifyClaimFile';
 import { currentBackend, mergeBatchSize, mergeFixRetries, mergeLandRetries, readPreferences, sessionCommandOverride, SettingReader, verifyStartMs, withProjectRankMode, withUserScopeCap } from './dispatch/preferences';
 import { sendMergeFix } from './dispatch/retry';
 import { openProjectSettings } from './settings/openProjectSettings';
@@ -540,8 +541,11 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     },
     requestRefresh: () => source.requestRefresh(),
     log: (line) => output.info(line),
-    // bw-xncg.2: this window's verify_claim, refreshed at half the takeover time so a running verify never goes stale.
-    verifyClaim: () => ({ windowId: vscode.env.sessionId, refreshMs: verifyStartMs(readBeadweaver) / 2 }),
+    // bw-xncg.2: this window's verify claim (a file under <beads dir>/bw-coord/, bw-akqa), refreshed at half the takeover time so a running verify never goes stale.
+    verifyClaim: () => {
+      const root = beadsFolder()?.uri.fsPath;
+      return root ? { root, windowId: vscode.env.sessionId, refreshMs: verifyStartMs(readBeadweaver) / 2 } : undefined;
+    },
     // bw-uvke.7: the Merge gate decides whether a verified bead waits at Ready to merge or is queued with no human.
     mergeGate: () => {
       const folder = beadsFolder()?.uri.fsPath;
@@ -1163,6 +1167,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     graceMs: reconcileGraceMs,
     windowId: () => vscode.env.sessionId,
     verifyStartMs: () => verifyStartMs(readBeadweaver),
+    verifyClaim: (id) => {
+      const root = beadsFolder()?.uri.fsPath;
+      return root ? readVerifyClaim(root, id) : undefined;
+    },
     events,
     // The offer set moved (a bead ended without a handoff, or stopped being offered): re-derive so Needs You shows it.
     onOffersChanged: () => void store.refresh(),

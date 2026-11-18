@@ -111,16 +111,17 @@ suite('reconcileBead R1 verify-handoff: the fresh-handoff rule (bw-eptd.6)', () 
 
   test('verify claim: another window\'s claim younger than verifyStartMs skips; older, or answered by a result since, or this window\'s own, does not (bw-xncg.2)', () => {
     const START = 60_000;
-    const claim = (window: string, atMs: number) => JSON.stringify({ window, at: new Date(atMs).toISOString() });
+    const claim = (window: string, atMs: number) => ({ window, atMs });
     const f = facts({ notLiveSinceMs: NOW, windowId: 'me', verifyStartMs: START });
     // No verify record unless a case gives one: `fresh`'s own is dated 2026, long after NOW.
-    const mode = (meta: Record<string, unknown>) => reconcileBead(fresh(['dispatch-verifying'], { verify: undefined, ...meta }), f).mode;
-    assert.strictEqual(mode({ verify_claim: claim('other', NOW - START + 1) }), 'skip', 'live claim');
-    assert.strictEqual(mode({ verify_claim: claim('other', NOW - START) }), 'auto', 'stale claim is taken over');
-    assert.strictEqual(mode({ verify_claim: claim('me', NOW - 1) }), 'auto', 'own claim');
-    assert.strictEqual(mode({ verify_claim: claim('other', NOW - 1000), verify: JSON.stringify({ at: new Date(NOW - 999).toISOString() }) }), 'auto', 'answered claim');
-    assert.strictEqual(mode({ verify_claim: 'not json' }), 'auto', 'malformed claim');
-    assert.strictEqual(reconcileBead(fresh(['dispatch-verifying'], { verify: undefined, verify_claim: claim('other', NOW - 1) }), facts({ notLiveSinceMs: NOW })).mode, 'auto', 'claims not honoured without verifyStartMs');
+    const mode = (verifyClaim: { window: string; atMs: number } | undefined, meta: Record<string, unknown> = {}) =>
+      reconcileBead(fresh(['dispatch-verifying'], { verify: undefined, ...meta }), { ...f, verifyClaim }).mode;
+    assert.strictEqual(mode(claim('other', NOW - START + 1)), 'skip', 'live claim');
+    assert.strictEqual(mode(claim('other', NOW - START)), 'auto', 'stale claim is taken over');
+    assert.strictEqual(mode(claim('me', NOW - 1)), 'auto', 'own claim');
+    assert.strictEqual(mode(claim('other', NOW - 1000), { verify: JSON.stringify({ at: new Date(NOW - 999).toISOString() }) }), 'auto', 'answered claim');
+    assert.strictEqual(mode(undefined), 'auto', 'no claim file');
+    assert.strictEqual(reconcileBead(fresh(['dispatch-verifying'], { verify: undefined }), facts({ notLiveSinceMs: NOW, verifyClaim: claim('other', NOW - 1) })).mode, 'auto', 'claims not honoured without verifyStartMs');
   });
 
   test('could not start: dispatch-verifying with no git_worktree_path is moved to dispatch-waiting (checks-failed) with the reason (bw-xncg.2)', () => {
@@ -451,22 +452,16 @@ suite('reconcileBead: unusual metadata shapes (bw-jztx.5)', () => {
   const verifying = (meta: Record<string, unknown>) => bead(['dispatch-verifying'], { metadata: { git_worktree_path: 'C:/wt', handoff_at: HANDOFF_AT, ...meta } });
   const iso = (ms: number) => new Date(ms).toISOString();
 
-  test('a verify_claim stored as a JSON object, not a string, holds a verify back the same way', () => {
-    const p = reconcileBead(verifying({ verify_claim: { window: 'other', at: iso(NOW - 1) } }), claimFacts);
+  test('a live claim from another window holds a verify back, naming the window', () => {
+    const p = reconcileBead(verifying({}), { ...claimFacts, verifyClaim: { window: 'other', atMs: NOW - 1 } });
     assert.deepStrictEqual({ kind: p.kind, mode: p.mode }, { kind: 'verify-handoff', mode: 'skip' });
     assert.match(p.reason, /claimed by window other/);
   });
 
-  test('a verify_claim with an empty or non-string window is malformed: it holds nothing back', () => {
-    for (const window of ['', 42]) {
-      assert.strictEqual(reconcileBead(verifying({ verify_claim: JSON.stringify({ window, at: iso(NOW - 1) }) }), claimFacts).mode, 'auto', JSON.stringify(window));
-    }
-  });
-
   test('a verify result older than the claim does not answer it; one recorded at the claim\'s own instant does', () => {
-    const claim = JSON.stringify({ window: 'other', at: iso(NOW - 1000) });
-    assert.strictEqual(reconcileBead(verifying({ verify_claim: claim, verify: JSON.stringify({ at: iso(NOW - 2000) }) }), claimFacts).mode, 'skip', 'older result: still a live claim');
-    assert.strictEqual(reconcileBead(verifying({ verify_claim: claim, verify: JSON.stringify({ at: iso(NOW - 1000) }) }), claimFacts).mode, 'auto', 'result at the claim instant answers it');
+    const verifyClaim = { window: 'other', atMs: NOW - 1000 };
+    assert.strictEqual(reconcileBead(verifying({ verify: JSON.stringify({ at: iso(NOW - 2000) }) }), { ...claimFacts, verifyClaim }).mode, 'skip', 'older result: still a live claim');
+    assert.strictEqual(reconcileBead(verifying({ verify: JSON.stringify({ at: iso(NOW - 1000) }) }), { ...claimFacts, verifyClaim }).mode, 'auto', 'result at the claim instant answers it');
   });
 
   test('a verify record stored as a JSON object is read like its JSON string: older than the handoff owes a verify, newer does not', () => {

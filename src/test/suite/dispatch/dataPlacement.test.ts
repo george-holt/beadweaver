@@ -60,6 +60,8 @@ suite('data placement (bw-turs)', () => {
     const known = new Set<string>([...metaKeysDeclared(SRC).keys(), ...HANDOFF_KEYS]);
     // Written by the kit hooks and the pack, not declared as a META_ constant in src/.
     const external = ['decision', 'handoff_at', 'git_branch', 'git_worktree_path', 'git_repo_root', 'git_workspaces', 'git_declared_repos', 'gc.claimed_at', 'gc.session_id'];
+    // No longer a bead key at all (bw-akqa): held in <beads dir>/bw-coord/, src/dispatch/verifyClaimFile.ts. The row says where it went.
+    external.push('verify_claim');
     for (const [key, p] of [...Object.entries(METADATA_PLACEMENT), ...Object.entries(EVENT_PLACEMENT)]) {
       assert.ok(DATA_HOMES.includes(p.home), `${key}: unknown home ${p.home}`);
       assert.ok(p.why.trim() !== '', `${key}: no reason`);

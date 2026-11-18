@@ -1,6 +1,11 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { Issue } from '../../../backend/types';
 import { isDispatchLabel } from '../../../dispatch/conventions';
+import { reconcileBead } from '../../../dispatch/reconcile';
+import { CLAIM_DIR_NAME, readVerifyClaim, verifyClaimFile, writeVerifyClaim } from '../../../dispatch/verifyClaimFile';
 import { VerifyWorkspace } from '../../../dispatch/verify';
 import { verifyFinishedSession } from '../../../dispatch/verifyWorkspace';
 import { FakeIssueBackend } from '../../fakes/fakeBackend';
@@ -83,45 +88,101 @@ suite('verify start (bw-xncg.2): could not start', () => {
   });
 });
 
-suite('verify start (bw-xncg.2): verify claim', () => {
-  test('verify claim: stamped with this window and the time before the verify starts, and refreshed while it runs', async () => {
+suite('verify start (bw-xncg.2, bw-akqa): verify claim file', () => {
+  let root: string;
+  setup(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-claim-'));
+    fs.mkdirSync(path.join(root, '.beads'));
+  });
+  teardown(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  test('verify claim: a file with this window and the time is written before the verify starts, refreshed while it runs, removed after, and no bd write is made for it', async () => {
     const b = seed(['dispatch-verifying']);
     let clock = Date.parse('2026-10-27T10:00:00.000Z');
     const claims: string[] = [];
+    const file = verifyClaimFile(root, 'bw-x');
     const slow: VerifyWorkspace = {
       ...ws,
       run: async () => {
-        claims.push(String((await b.show('bw-x')).metadata?.verify_claim));
+        claims.push(fs.readFileSync(file, 'utf8'));
         clock += 5000;
         await new Promise((r) => setTimeout(r, 60)); // several refreshes at 10ms
-        claims.push(String((await b.show('bw-x')).metadata?.verify_claim));
+        claims.push(fs.readFileSync(file, 'utf8'));
         return { exitCode: 0, output: '9 passing' };
       },
     };
-    const r = await verifyFinishedSession('bw-x', b, () => slow, ['npm test'], undefined, { windowId: 'win-1', refreshMs: 10, now: () => clock });
+    const r = await verifyFinishedSession('bw-x', b, () => slow, ['npm test'], undefined, { root, windowId: 'win-1', refreshMs: 10, now: () => clock });
     assert.strictEqual(r?.label, 'dispatch-needs-merge');
-    assert.ok(b.writes.indexOf('meta verify_claim') < b.writes.indexOf('meta verify'), b.writes.join(', '));
+    assert.ok(!b.writes.includes('meta verify_claim'), b.writes.join(', '));
+    assert.strictEqual(path.relative(root, file).split(path.sep).join('/'), '.beads/bw-coord/verify-bw-x.json');
     assert.deepStrictEqual(JSON.parse(claims[0]), { window: 'win-1', at: '2026-10-27T10:00:00.000Z' });
     assert.deepStrictEqual(JSON.parse(claims[1]), { window: 'win-1', at: '2026-10-27T10:00:05.000Z' }, 'refreshed while running');
+    assert.ok(!fs.existsSync(file), 'removed when the verify ends');
     // the refresh stops with the verify
-    const n = b.writes.filter((w) => w === 'meta verify_claim').length;
     await new Promise((r) => setTimeout(r, 40));
-    assert.strictEqual(b.writes.filter((w) => w === 'meta verify_claim').length, n);
+    assert.ok(!fs.existsSync(file), 'no refresh after the verify');
   });
 
-  test('verify claim: none is written without one, and a claim write that fails does not stop the verify', async () => {
+  test('verify claim: none is written without one, and a claim that cannot be written does not stop the verify', async () => {
     const plain = seed(['dispatch-verifying']);
     await verifyFinishedSession('bw-x', plain, () => ws, ['npm test']);
-    assert.ok(!plain.writes.includes('meta verify_claim'));
-    const flaky = seed(['dispatch-verifying']);
-    const setMetadata = flaky.setMetadata.bind(flaky);
-    flaky.setMetadata = async (id, key, value) => {
-      if (key === 'verify_claim') {
-        throw new Error('store busy');
-      }
-      await setMetadata(id, key, value);
-    };
-    const r = await verifyFinishedSession('bw-x', flaky, () => ws, ['npm test'], undefined, { windowId: 'w', refreshMs: 1000 });
+    assert.ok(!fs.existsSync(path.join(root, '.beads', 'bw-coord')));
+    // bw-coord is a file, so the claim directory cannot be created
+    fs.writeFileSync(path.join(root, '.beads', 'bw-coord'), 'not a directory');
+    const blocked = seed(['dispatch-verifying']);
+    const r = await verifyFinishedSession('bw-x', blocked, () => ws, ['npm test'], undefined, { root, windowId: 'w', refreshMs: 1000 });
     assert.strictEqual(r?.label, 'dispatch-needs-merge');
+  });
+
+  test('verify claim: a claim another window took over is left in place when this verify ends', async () => {
+    const b = seed(['dispatch-verifying']);
+    const file = verifyClaimFile(root, 'bw-x');
+    const takenOver: VerifyWorkspace = { ...ws, run: async () => (writeVerifyClaim(root, 'bw-x', 'win-2', Date.now()), { exitCode: 0, output: '9 passing' }) };
+    await verifyFinishedSession('bw-x', b, () => takenOver, ['npm test'], undefined, { root, windowId: 'win-1', refreshMs: 100_000 });
+    assert.strictEqual(readVerifyClaim(root, 'bw-x')?.window, 'win-2');
+    assert.ok(fs.existsSync(file));
+  });
+
+  test('a stale claim file (older than verifyStartSeconds) does not hold a verify back; a fresh one from another window does', () => {
+    const START = 60_000;
+    const now = Date.parse('2026-10-27T10:00:00.000Z');
+    const reconcile = (atMs: number) => {
+      writeVerifyClaim(root, 'bw-x', 'other', atMs);
+      const issue: Issue = { id: 'bw-x', title: 'x', status: 'in_progress', priority: 1, issueType: 'task', labels: ['dispatch-verifying'], dependencies: [], metadata: { git_worktree_path: '/wt', ...done } };
+      return reconcileBead(issue, { live: false, verifyInFlight: false, now, graceMs: 120_000, windowId: 'me', verifyStartMs: START, verifyClaim: readVerifyClaim(root, 'bw-x') });
+    };
+    assert.strictEqual(reconcile(now - START + 1).mode, 'skip', 'fresh claim');
+    assert.strictEqual(reconcile(now - START).mode, 'auto', 'stale claim file');
+    assert.strictEqual(reconcile(now - 10 * START).mode, 'auto', 'long-stale claim file');
+  });
+
+  test('a missing, empty or malformed claim file reads as no claim', () => {
+    assert.strictEqual(readVerifyClaim(root, 'bw-x'), undefined, 'missing');
+    const file = verifyClaimFile(root, 'bw-x');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    for (const text of ['', 'not json', 'null', '{"window":"","at":"2026-10-27T10:00:00.000Z"}', '{"window":42,"at":"2026-10-27T10:00:00.000Z"}', '{"window":"w","at":"nope"}', '{"window":"w"}']) {
+      fs.writeFileSync(file, text);
+      assert.strictEqual(readVerifyClaim(root, 'bw-x'), undefined, JSON.stringify(text));
+    }
+  });
+
+  test('the claim file follows a worktree\'s redirect to the main beads dir', () => {
+    const wt = fs.mkdtempSync(path.join(os.tmpdir(), 'bw-claim-wt-'));
+    try {
+      fs.mkdirSync(path.join(wt, '.beads'));
+      fs.writeFileSync(path.join(wt, '.beads', 'redirect'), path.join(root, '.beads'));
+      writeVerifyClaim(wt, 'bw-x', 'w', 1);
+      assert.ok(fs.existsSync(path.join(root, '.beads', 'bw-coord', 'verify-bw-x.json')));
+    } finally {
+      fs.rmSync(wt, { recursive: true, force: true });
+    }
+  });
+
+  test('the claim directory is git-ignored, so it is never committed or synced', () => {
+    const repo = path.resolve(__dirname, '..', '..', '..', '..');
+    const gitignore = fs.readFileSync(path.join(repo, '.beads', '.gitignore'), 'utf8').split(/\r?\n/).map((l) => l.trim());
+    assert.ok(gitignore.includes(`${CLAIM_DIR_NAME}/`), `.beads/.gitignore must list ${CLAIM_DIR_NAME}/`);
+    // and no later pattern in the file un-ignores it
+    assert.ok(!gitignore.some((l) => l.startsWith('!')), 'a negation pattern could un-ignore the claim directory');
   });
 });

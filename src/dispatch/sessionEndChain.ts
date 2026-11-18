@@ -54,9 +54,9 @@ export interface SessionEndChainDeps {
   log(line: string): void;
   /** The verify workspace for a bead; defaults to the real one in its recorded worktree. Injectable for tests. */
   workspaceFor?(issue: Issue): VerifyWorkspace | undefined;
-  /** This window's `verify_claim` (bw-xncg.2), read per verify: stamped before it starts and refreshed while it runs.
-   * Absent: no claim is written. */
-  verifyClaim?(): VerifyClaim;
+  /** This window's verify claim file (bw-xncg.2, bw-akqa), read per verify: written before it starts and refreshed while it runs.
+   * Absent, or undefined (no repo open): no claim is written. */
+  verifyClaim?(): VerifyClaim | undefined;
   /** Whether this repo is Stealth (bw-dfsv.4), read per verify: adds the leak check. Absent: Shared. */
   stealth?(): boolean;
   /** The Merge gate (bw-uvke.7), read per verify: whether a verified bead is queued for merge with no human. Absent: every one waits at Ready to merge. */

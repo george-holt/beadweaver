@@ -90,3 +90,6 @@ issues.jsonl
 
 # Local bw-event log (bw-kszn): high-frequency cockpit events, one file per bead, never committed or synced.
 bw-events/
+
+# Machine-local leases (bw-akqa): the verify claim, one file per bead; never committed or synced.
+bw-coord/

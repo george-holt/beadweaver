@@ -69,7 +69,7 @@ export const METADATA_PLACEMENT: Readonly<Record<string, Placement>> = {
   gate_approval: bead('a durable approval'),
   gate_decision: bead('a durable decision'),
   gate_override: bead('a durable override'),
-  verify_claim: coordination('a lease: only a second window on this machine reads it (bw-akqa moves it to <beads dir>/bw-coord/)'),
+  verify_claim: coordination('a lease: only a second window on this machine reads it; held in <beads dir>/bw-coord/verify-<id>.json, never written to the bead (bw-akqa)'),
   // Landing
   merged_commit: bead('a durable outcome: "is merged" checks read it'),
   merged_unverified: bead('a durable outcome'),

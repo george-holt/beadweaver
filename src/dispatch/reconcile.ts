@@ -75,30 +75,8 @@ export interface Proposal {
   relabel?: { to: string; from: string[]; waitingReason?: WaitingReason; failureReason?: string };
 }
 
-/**
- * metadata key holding a verify's start claim (bw-xncg.2): JSON `{ "window": <the claiming window's id>, "at": <ISO time> }`,
- * written before a verify starts and refreshed while it runs, so a second window's reconciler leaves it alone.
- */
-export const META_VERIFY_CLAIM = 'verify_claim';
-
 /** The `failure_reason` prefix of a verify that could not start (bw-xncg.2): no worktree, or its workspace failing to open. */
 export const VERIFY_NOT_STARTED = 'verification could not start';
-
-/** The bead's `verify_claim`, parsed; undefined when absent or malformed. */
-export function verifyClaimOf(meta: Record<string, unknown>): { window: string; atMs: number } | undefined {
-  const raw = meta[META_VERIFY_CLAIM];
-  let claim: unknown = raw;
-  if (typeof raw === 'string') {
-    try {
-      claim = JSON.parse(raw);
-    } catch {
-      return undefined;
-    }
-  }
-  const c = claim as { window?: unknown; at?: unknown } | null;
-  const atMs = Date.parse(text(c?.at));
-  return typeof c?.window === 'string' && c.window !== '' && !Number.isNaN(atMs) ? { window: c.window, atMs } : undefined;
-}
 
 export interface ReconcileFacts {
   /** A live session (terminal or Claude Code session file) is attributed to the bead. */
@@ -123,13 +101,15 @@ export interface ReconcileFacts {
   notLiveSinceMs?: number;
   now: number;
   graceMs: number;
-  /** This window's id (bw-xncg.2): a `verify_claim` it wrote itself never holds it back. Undefined: every claim is another window's. */
+  /** This window's id (bw-xncg.2): a verify claim it wrote itself never holds it back. Undefined: every claim is another window's. */
   windowId?: string;
   /**
-   * `beadweaver.lite.verifyStartSeconds` in ms (bw-xncg.2): how long another window's `verify_claim` holds a verify back
+   * `beadweaver.lite.verifyStartSeconds` in ms (bw-xncg.2): how long another window's verify claim holds a verify back
    * before it is taken over. Undefined: claims are not honoured.
    */
   verifyStartMs?: number;
+  /** The bead's verify claim, read from its machine-local file (bw-akqa, `verifyClaimFile.ts`); undefined when there is none or it is unreadable. */
+  verifyClaim?: { window: string; atMs: number };
   /** Cleanup-pending beads only (bw-rzuv.4): the bead's merged_commit is on main. Undefined when not gathered. */
   mergedOnMain?: boolean;
   /** Cleanup-pending beads only: its worktree has uncommitted or untracked changes. Undefined when not gathered. */
@@ -198,12 +178,12 @@ function handoffPostdatesVerify(meta: Record<string, unknown>): boolean {
 }
 
 /**
- * Another window's live `verify_claim` (bw-xncg.2): written by a window other than `facts.windowId`, younger than
+ * Another window's live verify claim (bw-xncg.2): written by a window other than `facts.windowId`, younger than
  * `facts.verifyStartMs`, and with no verify result recorded at or after it. Undefined when there is none, so a claim
  * that is this window's, too old (its window stopped refreshing it) or already answered by a result is taken over.
  */
 function liveForeignClaim(meta: Record<string, unknown>, facts: ReconcileFacts): { window: string; ageMs: number } | undefined {
-  const claim = verifyClaimOf(meta);
+  const claim = facts.verifyClaim;
   if (claim === undefined || facts.verifyStartMs === undefined || claim.window === facts.windowId) {
     return undefined;
   }
@@ -392,7 +372,7 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
   // session does not hold it back -- a session stays alive, idle at its prompt, after its handoff (bw-eptd.2). For a
   // fresh handoff under another label, the grace, counted from when this window first saw it owed, lets the session
   // registry's own handoff path go first. dispatch-verifying waits for no grace (bw-xncg.2): the handoff already promised
-  // a verify, so one starts on this pass -- unless another window's `verify_claim` says that window is starting or
+  // a verify, so one starts on this pass -- unless another window's verify claim says that window is starting or
   // running it (`liveForeignClaim`); a claim it stopped refreshing is taken over.
   if (verifyOwed(issue)) {
     const kind = 'verify-handoff';
@@ -407,7 +387,7 @@ export function reconcileBead(issue: Issue, facts: ReconcileFacts): Proposal {
     if (!verifying && (facts.notLiveSinceMs === undefined || facts.now - facts.notLiveSinceMs < facts.graceMs)) {
       return skip(kind, 'within grace');
     }
-    const stale = verifyClaimOf(issue.metadata ?? {});
+    const stale = facts.verifyClaim;
     const takeover = stale !== undefined && stale.window !== facts.windowId ? `; taking over window ${stale.window}'s stale verify claim` : '';
     const reason = verifying
       ? `dispatch-verifying with no verify in flight in this window${takeover}`

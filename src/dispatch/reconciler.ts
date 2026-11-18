@@ -102,6 +102,8 @@ export interface ReconcilerPorts {
   windowId?(): string;
   /** `beadweaver.lite.verifyStartSeconds` in ms (bw-xncg.2), read each pass. Absent: `verify_claim` is not honoured. */
   verifyStartMs?(): number;
+  /** The bead's verify claim, read from its machine-local file (bw-akqa), only for a bead owed a verify. Absent: no claims. */
+  verifyClaim?(id: string): { window: string; atMs: number } | undefined;
   /** Longest `queue.retryCleanup` may run before the apply gives up on it and backs off (bw-ajmk: a worktree
    * removal stuck on a locked file must not stall every other bead's reconcile in the same pass). Default
    * `DEFAULT_RETRY_CLEANUP_TIMEOUT_MS`. */
@@ -591,6 +593,7 @@ export class Reconciler {
       graceMs: this.ports.graceMs(),
       windowId: this.ports.windowId?.(),
       verifyStartMs: this.ports.verifyStartMs?.(),
+      verifyClaim: verifyOwed(issue) ? this.ports.verifyClaim?.(issue.id) : undefined,
       mainSha,
       unlabeledHasLeftover: unlabeledCleanup?.hasLeftover,
       unlabeledCommit: unlabeledCleanup?.commit,

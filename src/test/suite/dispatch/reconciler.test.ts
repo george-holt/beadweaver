@@ -1191,14 +1191,16 @@ suite('Reconciler R7 migrate-waiting (bw-eptd.3 AC3)', () => {
 suite('Reconciler: Verifying starts at once or says why (bw-xncg.2)', () => {
   const START = 60_000;
   const verifying = (meta: Record<string, unknown> = {}) => running({ labels: ['dispatch-verifying'], metadata: { outcome: 'done', git_worktree_path: 'C:/wt/bw-a', handoff_at: HANDOFF_AT, ...meta } });
-  const claim = (window: string, atMs: number) => JSON.stringify({ window, at: new Date(atMs).toISOString() });
-  /** The rig, as window `me`, honouring claims for `START` ms. */
+  const claim = (window: string, atMs: number) => ({ window, atMs });
+  /** The rig, as window `me`, honouring claims for `START` ms; `claims` is what the claim files hold (bw-akqa). */
   function claimed(beads: Issue[]) {
     const r = rig(beads, { onEnd: verifiedOnEnd });
+    const claims = new Map<string, { window: string; atMs: number }>();
     const ports = (r.rec as unknown as { ports: ReconcilerPorts }).ports;
     ports.windowId = () => 'me';
     ports.verifyStartMs = () => START;
-    return r;
+    ports.verifyClaim = (id) => claims.get(id);
+    return { ...r, claims };
   }
 
   test('verify starts at once: a dispatch-verifying bead with no verify in flight is verified on the first pass, grace 120s notwithstanding', async () => {
@@ -1229,7 +1231,8 @@ suite('Reconciler: Verifying starts at once or says why (bw-xncg.2)', () => {
 
   test('verify claim by another window within verifyStartSeconds: skipped, with the window named', async () => {
     const r = claimed([]);
-    r.beads.push(verifying({ verify_claim: claim('other', r.t.now - (START - 1)) }));
+    r.beads.push(verifying());
+    r.claims.set('bw-a', claim('other', r.t.now - (START - 1)));
     await r.rec.check();
     assert.deepStrictEqual(r.calls, []);
     assert.match(r.logs.join('\n'), /bw-a: verify-handoff \| skip \| verify claimed by window other 60s ago/);
@@ -1237,7 +1240,8 @@ suite('Reconciler: Verifying starts at once or says why (bw-xncg.2)', () => {
 
   test('verify claim older than verifyStartSeconds with no verify result since: taken over on the next pass', async () => {
     const r = claimed([]);
-    r.beads.push(verifying({ verify_claim: claim('other', r.t.now - 1000) }));
+    r.beads.push(verifying());
+    r.claims.set('bw-a', claim('other', r.t.now - 1000));
     await r.rec.check();
     assert.deepStrictEqual(r.calls, [], 'still live');
     r.t.now += START;
@@ -1249,11 +1253,13 @@ suite('Reconciler: Verifying starts at once or says why (bw-xncg.2)', () => {
   test('verify claim answered by a verify result since, or written by this window, holds nothing back', async () => {
     const answered = claimed([]);
     const at = answered.t.now - 1000;
-    answered.beads.push(verifying({ verify_claim: claim('other', at), verify: JSON.stringify({ passed: false, at: new Date(at + 1).toISOString() }), handoff_at: new Date(at + 2).toISOString() }));
+    answered.claims.set('bw-a', claim('other', at));
+    answered.beads.push(verifying({ verify:JSON.stringify({ passed: false, at: new Date(at + 1).toISOString() }), handoff_at: new Date(at + 2).toISOString() }));
     await answered.rec.check();
     assert.strictEqual(answered.calls[0], 'end bw-a', 'answered claim');
     const mine = claimed([]);
-    mine.beads.push(verifying({ verify_claim: claim('me', mine.t.now - 1000) }));
+    mine.beads.push(verifying());
+    mine.claims.set('bw-a', claim('me', mine.t.now - 1000));
     await mine.rec.check();
     assert.strictEqual(mine.calls[0], 'end bw-a', "this window's own claim");
   });
