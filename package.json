@@ -1632,6 +1632,7 @@
     "demo:decision-options": "npm run compile && npm run compile:tests && node scripts/demo/run-decision-options-demo.js",
     "demo:bead-form-sizing": "npm run compile && npm run compile:tests && node scripts/demo/run-bead-form-sizing-demo.js",
     "demo:evidence-cards": "npm run compile && npm run compile:tests && node scripts/demo/run-evidence-cards-demo.js",
+    "demo:decision-handoff": "npm run compile && npm run compile:tests && node scripts/demo/run-decision-handoff-demo.js",
     "demo:closeout": "npm run compile && npm run compile:tests && node scripts/demo/run-closeout-demo.js",
     "demo:progress": "npm run compile && npm run compile:tests && node scripts/demo/progress-run.js",
     "demo:bw-henm-ac3": "node scripts/demo/run-bw-henm-ac3-demo.js",
