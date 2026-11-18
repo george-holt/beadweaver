@@ -93,7 +93,11 @@ test('the unit tier takes a slot: npm test runs through out/test/runTest.js, whi
   const acquireAt = src.indexOf('testSlot.acquire(');
   assert.ok(acquireAt > 0);
   assert.ok(!/tier\s*(===|!==|==)\s*'unit'[^\n]*\n?[^\n]*acquire/.test(src), 'no unit-tier exemption before the acquire');
-  assert.match(pkg.scripts.test, /out\/test\/runTest\.js/);
+  // bw-nxhe: `npm test` is scripts/run-unit.js, which runs the vscode-free half in plain node and then the
+  // extension-host half through out/test/runTest.js with --tier=unit; that host half is what takes the slot.
+  assert.match(pkg.scripts.test, /scripts\/run-unit\.js/);
+  const runUnit = fs.readFileSync(path.join(ROOT, 'scripts', 'run-unit.js'), 'utf8');
+  assert.match(runUnit, /out['"],\s*['"]test['"],\s*['"]runTest\.js['"][^\n]*--tier=unit/, 'run-unit.js launches runTest.js for the unit tier');
 });
 
 // AC4: the docs list which commands take a slot.
