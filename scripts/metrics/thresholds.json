@@ -47,6 +47,18 @@
     "max": 3,
     "reason": "bw-cwdx (epic bw-kxaq): the baseline p95 itself (2026-11-17, last 50 landed beads: median 0, p95 3, max 8). A breach means the heavy tail got heavier than when the write budget was set; tighten it as the epic's lifecycle-transition beads (bw-kmvu, bw-dnkr) land."
   },
+  "store.commits": {
+    "max": 20000,
+    "reason": "bw-wdyn (epic bw-kxaq), from bw-vctn's measurements (2026-11-17): size on disk and fsck time follow commit count, not data. A store after compacting history older than 7 days had 7,798 commits; the long-history copy had 69,280. 20,000 is about 2.5 times the compacted store, so ordinary growth between compactions stays quiet while a store drifting back toward the 69k one breaches."
+  },
+  "store.size_mb": {
+    "max": 1000,
+    "reason": "bw-wdyn (epic bw-kxaq), from bw-vctn (2026-11-17): the compacted store was 336 MB, the 69,280-commit copy 1,561 MB, and the live store 2,659 MB on disk when this was set (the journal and noms together, not just noms). 1,000 MB is about three times the compacted store; the backup push already failed at the sizes above it, so this breaches now rather than after a second failed push."
+  },
+  "store.fsck_seconds": {
+    "max": 30,
+    "reason": "bw-wdyn (epic bw-kxaq), from bw-vctn (2026-11-17): `dolt fsck` took 5 s on the compacted store and about 75 s on the 69,280-commit copy; the backup push's pre-push integrity check gave up on the live store. 30 s is six times the compacted store, well under the point where the check times out. A check that hits the collection timeout reports the timeout as its value, so it breaches too."
+  },
   "host.available_memory_min_mb": {
     "min": 2048,
     "reason": "bw-jbnb.11: the lowest available memory over the last 24h of host samples. The first collection run (2026-10-25, 25 claude, ~30 Code and ~25 node processes, two test slots held) never went below about 14 GB available, so ordinary heavy days sit far above this; under 2 GB Windows is trimming working sets and paging, which is the memory-starved state the bw-eptd.1 launch hangs could not rule in or out."

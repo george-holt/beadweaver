@@ -9,6 +9,7 @@
  *   node scripts/metrics/report.js --efficiency [repo] [--all] (waste, unit cost, value, attention; efficiency.js)
  *   npm run metrics -- --tests [repo] [--runs <runs.jsonl>] [--transcripts <file-or-dir>...]  (test-run cost per tier; tests.js)
  *   node scripts/metrics/report.js --bd-writes [repo]           (bd writes per landed bead; bdWrites.js)
+ *   node scripts/metrics/report.js [--store [repo]]             (bead store commits, MB, integrity-check seconds; store.js, bw-wdyn)
  *   npm run metrics -- --verify-causes [repo] [--week YYYY-Www] [--check handoff] [--since <iso>]  (one week's failed verify checks by cause; verifyCauses)
  *
  * Reads each repo's store (`bd list --all --json`; one `bd export --all` for every bead's comments),
@@ -677,6 +678,16 @@ function runBdWrites(home, thresholds, weeksCollected, beads) {
   return text;
 }
 
+/** Bead store commits, size and integrity-check seconds (bw-wdyn, scripts/metrics/store.js): reads the Dolt store
+ * under `repoRoot` (read-only, every dolt call time-bounded) and merges its breaches into breaches.json, replacing only
+ * its own keys. Returns the printed text. */
+function runStore(home, thresholds, weeksCollected, repoRoot) {
+  const store = require('./store.js');
+  const { text, breaches } = store.storeReport(store.storeDir(repoRoot), thresholds, { weeksCollected });
+  if (breaches !== null) mergeAndWriteBreaches(home, store.STORE_KEYS, breaches);
+  return text;
+}
+
 /** The extension-host event-loop delay line (bw-cztr, scripts/metrics/eventLoop.js): report-only, no breaches. */
 function runEventLoop(home) {
   const eventLoop = require('./eventLoop.js');
@@ -831,6 +842,12 @@ if (require.main === module) {
     const repoDir = next && !next.startsWith('--') ? next : mainRepoRoot(process.cwd());
     const beads = jsonAt >= 0 ? JSON.parse(fs.readFileSync(argv[jsonAt + 1], 'utf8')) : bd(repoDir, ['list', '--all', '--json', '--limit', '0']);
     console.log(runBdWrites(home, alerts.loadThresholds(), new Set(frame.readFrozen(home).map((r) => r.week)).size, beads));
+  } else if (argv.includes('--store') || argv.length === 0) {
+    // bw-wdyn: the bead store's commits, size and integrity-check seconds alone (no bd needed); the bare command prints it too.
+    const home = frame.defaultHome();
+    const next = argv[argv.indexOf('--store') + 1];
+    const repoRoot = argv.length && next && !next.startsWith('--') ? path.resolve(next) : mainRepoRoot(process.cwd());
+    console.log(runStore(home, alerts.loadThresholds(), new Set(frame.readFrozen(home).map((r) => r.week)).size, repoRoot));
   } else if (argv.includes('--git-network')) {
     // bw-mjzh.10: the network-git budget alone (no bd store needed).
     const home = frame.defaultHome();
@@ -857,7 +874,7 @@ if (require.main === module) {
   } else {
     const repos = argv;
     if (!repos.length) {
-      console.error('usage: npm run metrics -- <repo>...  (or: npm run metrics -- --guards <dir>...  or: npm run metrics -- --checkpoint  or: npm run metrics -- --dora <repo> [deploy-log.jsonl]  or: npm run metrics -- --baseline <repo>  or: npm run metrics -- --disk [repo]  or: npm run metrics -- --git-network  or: npm run metrics -- --failures|--efficiency [repo] [--all]  or: npm run metrics -- --tests [repo] [--runs <file>] [--transcripts <dir>...])');
+      console.error('usage: npm run metrics -- <repo>...  (or: npm run metrics -- --store [repo]  or: npm run metrics -- --guards <dir>...  or: npm run metrics -- --checkpoint  or: npm run metrics -- --dora <repo> [deploy-log.jsonl]  or: npm run metrics -- --baseline <repo>  or: npm run metrics -- --disk [repo]  or: npm run metrics -- --git-network  or: npm run metrics -- --failures|--efficiency [repo] [--all]  or: npm run metrics -- --tests [repo] [--runs <file>] [--transcripts <dir>...])');
       process.exit(2);
     }
     const home = frame.defaultHome();
@@ -877,6 +894,7 @@ if (require.main === module) {
       console.log(`${path.resolve(repo)} -- flow metrics\n${flow.report(flowData)}`);
       frame.freezeWeek(home, flow.flowFrameRows(flowData), FLOW_FRAME_DEFINITION_VERSION);
       console.log(runBdWrites(home, thresholds, weeksCollected, data.beads));
+      console.log(runStore(home, thresholds, weeksCollected, mainRepoRoot(repo)));
     }
     // not per repo: samples are one stream for this machine (bw-pjwd.6)
     console.log(runLatency(home, thresholds, weeksCollected));
@@ -909,5 +927,6 @@ module.exports = {
   mergeAndWriteBreaches,
   runLatency,
   runBdWrites,
+  runStore,
   runEventLoop,
 };

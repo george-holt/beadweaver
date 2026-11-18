@@ -363,6 +363,25 @@ window reload keeps it. The same action is the palette command *Beadweaver: Snoo
 uses — this module never schedules its own poll or file watch, so a test drives it by calling its
 `onDidChange` callback directly instead of waiting on a timer.
 
+## Bead store (bw-wdyn, epic bw-kxaq)
+
+`node scripts/metrics/report.js` (bare, or `--store [repo]`; `npm run metrics -- <repo>` prints it too)
+reports three figures of the Dolt bead store (`scripts/metrics/store.js`): `store.commits`,
+`store.size_mb` (bytes under the database directory) and `store.fsck_seconds` (wall-clock of
+`dolt fsck`). Each has a limit in `thresholds.json`; a breach is merged into `breaches.json` and so
+reaches the session-start breach lines like every other metric.
+
+**Why.** bw-vctn showed size and fsck time follow commit count, not data: the same beads were
+8 MB / 0.3 s fresh, 336 MB / 5 s after `bd compact --days 7` (7,798 commits) and 1,561 MB / ~75 s at
+69,280 commits. The backup push's pre-push integrity check times out on the last, so the drift is
+reported before that, not discovered by it.
+
+**Read-only and bounded.** Only `dolt log --oneline` and `dolt fsck` run, never `dolt sql` (even a
+read-only `dolt sql` refreshes statistics files). Every call has a timeout (`BW_STORE_TIMEOUT_S`,
+default 120 s). A timed-out `log` or an unreadable size is a gap; a timed-out `fsck` reports the
+timeout as its value (a lower bound), so a store too slow to check still breaches. On a store with
+tens of thousands of commits `dolt log` itself can approach the timeout: that is the signal, not a bug.
+
 ## Disk (bw-ezas)
 
 Measured 2026-10-20 (`npm run metrics -- --disk`, the day this bead's customer value showed up —
