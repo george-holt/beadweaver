@@ -1013,8 +1013,10 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   const landedRoot = beadsFolder()?.uri.fsPath;
   if (landedRoot) {
     // Then the catch-up (design 4.4), once: an origin that moved while no window was open is caught up here, not on a read.
-    void bootstrapLandedRef(runGit, landedRoot, resolveMainRef(landedRoot))
-      .then(() => catchUpLandedRef(runGit, landedRoot, resolveMainRef(landedRoot)))
+    // bw-aakf: a repo that lands locally (Stealth) reads and fetches nothing from origin, whose copy of the target may not exist.
+    const localOnly = landsLocally(landedRoot);
+    void bootstrapLandedRef(runGit, landedRoot, resolveMainRef(landedRoot), { localOnly })
+      .then((): Promise<CatchUp> => (localOnly ? Promise.resolve({ kind: 'local-landing' }) : catchUpLandedRef(runGit, landedRoot, resolveMainRef(landedRoot))))
       .then((c) => output.appendLine(`[landed-ref] catch-up at activation: ${describeCatchUp(c)}`))
       .then(() => refreshLocalMain())
       .catch((e) => output.appendLine(`[landed-ref] bootstrap or catch-up failed: ${e instanceof Error ? e.message : String(e)}`));
@@ -1779,7 +1781,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
   // run the one catch-up; a land's rejected push and activation run it from their own places.
   const runCatchUp = async (): Promise<CatchUp | undefined> => {
     const root = beadsFolder()?.uri.fsPath;
-    return root ? gitQueueGit(root).catchUp?.() : undefined;
+    return root ? queueGitFor(root).catchUp?.() : undefined;
   };
   const catchUpTimer = new CatchUpTimer({
     // Declared through the settings layers (bw-mjzh.9); a value set explicitly in VS Code Settings still wins.
@@ -1902,7 +1904,7 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
     quietWindows: () => currentProjectSettings().quietWindows,
     mainTip: async () => {
       const repo = validationRepo();
-      return repo ? gitQueueGit(repo).mainSha().catch(() => undefined) : undefined;
+      return repo ? queueGitFor(repo).mainSha().catch(() => undefined) : undefined;
     },
     run: (sha, v, source) => runInCleanCheckout(validationRepo() ?? '.', sha, v.commands, {}, source),
     check: (command) =>

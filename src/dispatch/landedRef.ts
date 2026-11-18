@@ -55,12 +55,14 @@ export interface Bootstrapped {
  * it, and an existing ref costs no network. Creation is itself a compare-and-swap against "absent" (the all-zero
  * old value), so two windows bootstrapping at once end with one ref and no overwrite.
  */
-export async function bootstrapLandedRef(run: GitRunner, repo: string, mainRef: string): Promise<Bootstrapped> {
+export async function bootstrapLandedRef(run: GitRunner, repo: string, mainRef: string, opts: { localOnly?: boolean } = {}): Promise<Bootstrapped> {
   const existing = await readLandedRef(run, repo, mainRef);
   if (existing !== undefined) {
     return { sha: existing, created: false };
   }
-  const hasOrigin = (await run(repo, ['remote', 'get-url', 'origin'])).code === 0;
+  // bw-aakf: a repo that lands locally (Stealth) fetches and pushes nothing, and its target branch may exist only
+  // locally, so `origin/<mainRef>` is never read: the ref is seeded from the local branch even when origin exists.
+  const hasOrigin = opts.localOnly !== true && (await run(repo, ['remote', 'get-url', 'origin'])).code === 0;
   let seed: string;
   if (hasOrigin) {
     const fetch = await run(repo, ['fetch', 'origin', mainRef]);
@@ -160,6 +162,8 @@ export async function pushLandedRef(run: GitRunner, repo: string, mainRef: strin
 
 export type CatchUp =
   | { kind: 'no-origin' }
+  /** bw-aakf: the repo lands locally (Stealth), so origin is never read. */
+  | { kind: 'local-landing' }
   /** Origin is level with the ref or behind it: nothing to do (a pending push is the next push's, not this one's). */
   | { kind: 'nothing' }
   | { kind: 'fast-forwarded'; from: string; to: string }
@@ -284,6 +288,8 @@ export function describeCatchUp(c: CatchUp): string {
   switch (c.kind) {
     case 'no-origin':
       return 'Nothing to do: this repository has no origin.';
+    case 'local-landing':
+      return 'Nothing to do: this repository lands locally, so origin is not read.';
     case 'nothing':
       return 'Nothing to do: origin has nothing the integration ref lacks.';
     case 'fast-forwarded':

@@ -283,7 +283,7 @@ export function gitQueueGit(
     if (missing !== undefined) {
       throw new Error(missing);
     }
-    await bootstrapLandedRef(runner, repo, mainRef);
+    await bootstrapLandedRef(runner, repo, mainRef, { localOnly: localLanding() }); // bw-aakf: a local land never reads origin/<target>
     return landedRefName(mainRef);
   };
 
@@ -450,7 +450,7 @@ export function gitQueueGit(
     },
 
     /** The catch-up (design 4.4, bw-mjzh.3): the one place origin is read after bootstrap. */
-    catchUp: () => catchUpLandedRef(runner, repo, mainRef),
+    catchUp: async () => (localLanding() ? ({ kind: 'local-landing' } as const) : catchUpLandedRef(runner, repo, mainRef)),
 
     async isOnMain(commit, pass) {
       if (await onLocalTarget(commit)) {
