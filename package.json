@@ -811,6 +811,12 @@
           "minimum": 1,
           "description": "Seconds another window's verify claim holds a Verifying bead back before this window takes the verify over. A window refreshes its own claim at half this while its verify runs, so only a claim whose window stopped (closed, crashed) goes stale."
         },
+        "beadweaver.dispatch.allowAgentSling": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "Let a Claude Code session the user started in this repo start a bead with `node scripts/dispatch/sling.js <bead-id>`, as if the user pressed Sling. Off: every such request is refused. Every sling starts a paid background session. A session Beadweaver started itself is always refused. Set it in User settings; a repo's own settings cannot turn it on."
+        },
         "beadweaver.lite.allowedCommands": {
           "type": "array",
           "items": {

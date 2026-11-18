@@ -1830,6 +1830,40 @@ session claiming a bead usually starts in the main checkout before the worktree 
 terminals ∪ session files, so an unreadable or missing directory degrades to terminal-only liveness rather than
 breaking.
 
+## Agent sling (bw-gebv)
+
+A Claude Code session the user started in the repo (a terminal or VS Code panel) can start a bead without the
+user pressing Sling: `node scripts/dispatch/sling.js <bead-id>` ([sling.js](../../scripts/dispatch/sling.js)).
+Nothing outside the extension host can invoke a VS Code command, so the CLI asks the open Beadweaver window
+over a named pipe ([agentSling.ts](../../src/dispatch/agentSling.ts)), the pattern of the permission broker's
+pipe but one per workspace, not per session.
+
+- **Pipe.** `\\.\pipe\beadweaver-sling-<key>` on Windows, `<tmpdir>/beadweaver-sling-<key>.sock` elsewhere;
+  `<key>` is the first 12 hex digits of the SHA-1 of the repo root (absolute, forward slashes, no trailing
+  slash, lower-cased on Windows). The CLI finds the root as the nearest directory above its cwd holding
+  `.beads` or `.git`; `BW_SLING_PIPE` overrides the whole pipe name (tests).
+- **Protocol.** The CLI writes one JSON line `{"bead":"<id>","session":"<BW_DISPATCHED_SESSION, if set>"}`; the
+  host answers one line, `{"status":"started"|"queued","id"}` or `{"status":"refused","message"}`, when the
+  sling has finished. The CLI prints `started <id>`, `queued <id>` or `refused: <message>`. Exit 0 started or
+  queued, 1 refused, 2 no window.
+- **Same handler as the cockpit.** The host runs the `launchBead` verb's own handler (`slingBead` in
+  [dispatchCommands.ts](../../src/views/dispatchCommands.ts)): the pending-action guard, sling progress and done
+  reporting, then `DispatchActions.sling`. So the sling record, labels and lifecycle are the cockpit's, and a
+  refusal carries the text the cockpit would show: ineligible, blocked, over the cap, and `<id> is already
+  starting` where the cockpit's second click is silently dropped.
+- **Consent: refusal 1.** `beadweaver.dispatch.allowAgentSling`, default off, machine scope (a repo's own
+  settings cannot turn it on), read on every request. Off, every request is refused with a message naming
+  the setting and nothing is launched. Every sling starts a paid background session, so the user opts in.
+- **Runaway guard: refusal 2.** Every terminal the session registry opens for a `bead <id>` session has
+  `BW_DISPATCHED_SESSION` in its environment. The CLI sends it, and a request carrying it is refused, so a
+  slung session cannot sling others.
+- **Windows.** The first window on a workspace to bind the pipe owns it; a second window's bind fails and
+  leaves it alone. With no window listening the CLI exits 2 at once, saying no Beadweaver window is open on this repo.
+- **Rejected.** A `vscode://` URI via `code --open-url` (cannot choose among several windows, may raise a
+  VS Code confirmation, returns nothing to the caller); a request label in the bead store (puts an intent into
+  synced data another machine could act on, and waits for the next poll).
+- **Out of scope.** Slinging an epic or a batch from the CLI, an MCP tool wrapper, Gas City routing.
+
 ## Permissions (bw-napf)
 
 A dispatched session is started with an explicit permission set, passed by the launcher on the

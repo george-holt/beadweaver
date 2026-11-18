@@ -67,6 +67,7 @@ import * as cp from 'child_process';
 import { beadBackend, gasCitySlingGate, META_DISPATCH_BACKEND } from './backend/backendSelection';
 import { isolationSettingsJson } from './dispatch/isolation';
 import { liteSessionFlags } from './dispatch/permissions';
+import { AgentSlingOutcome, AgentSlingServer, DISPATCHED_SESSION_ENV, slingPipe } from './dispatch/agentSling';
 import { HANDOFF_MISSING_MESSAGE, resolveHandoffScript } from './dispatch/stableScripts';
 import { shippedPluginDir } from './dispatch/pluginDir';
 import { PendingAsk } from './dispatch/permissionBroker';
@@ -198,7 +199,11 @@ const vscodeTerminalWindow: TerminalWindow<vscode.Terminal> = {
   create: (o) =>
     vscode.window.createTerminal({
       ...o,
-      env: storeEnv(beadweaverHome(), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? ''),
+      env: {
+        ...storeEnv(beadweaverHome(), vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? ''),
+        // A `bead <id>` session is a dispatched session: the agent sling pipe refuses its requests (bw-gebv).
+        ...(beadIdOfTerminalName(o.name) === undefined ? {} : { [DISPATCHED_SESSION_ENV]: o.name }),
+      },
       location: prefs().terminalLocation === 'editor' ? vscode.TerminalLocation.Editor : vscode.TerminalLocation.Panel,
     }),
   onDidClose: (cb) =>
@@ -211,6 +216,29 @@ const vscodeTerminalWindow: TerminalWindow<vscode.Terminal> = {
       cb(e.terminal, { code: e.exitCode, ...(log === undefined ? {} : { log }) });
     }),
 };
+
+/** The Sling verb's handler (dispatchCommands.ts `slingBead`), once commands are registered; what the agent sling pipe runs (bw-gebv). */
+let agentSlingHandler: ((id: string) => Promise<AgentSlingOutcome>) | undefined;
+
+/**
+ * Binds this workspace's agent sling pipe (src/dispatch/agentSling.ts). The first window on the workspace owns it; another
+ * window's bind fails and leaves it be. The setting is read on each request, so turning it on or off applies at once.
+ */
+function agentSlingServer(root: string | undefined, handler: () => ((id: string) => Promise<AgentSlingOutcome>) | undefined): vscode.Disposable {
+  if (!root) {
+    return new vscode.Disposable(() => {});
+  }
+  const server = new AgentSlingServer({
+    pipe: slingPipe(root, process.platform, os.tmpdir()),
+    enabled: () => vscode.workspace.getConfiguration('beadweaver.dispatch').get<boolean>('allowAgentSling', false) === true,
+    sling: async (id) => {
+      const sling = handler();
+      return sling ? sling(id) : { ok: false, message: 'Beadweaver is still starting; try again in a moment.' };
+    },
+  });
+  void server.listen();
+  return new vscode.Disposable(() => server.dispose());
+}
 
 /** Where a session's last output is saved when its command ends (bw-anmf); set at activation, from globalStorage. */
 let sessionLogDir: string | undefined;
@@ -2240,7 +2268,12 @@ export function activate(context: vscode.ExtensionContext): BeadweaverApi {
         void store.refresh();
       }
     }),
+    // Agent sling (bw-gebv): the workspace's pipe, answered by the Sling verb's own handler once registerDispatchCommands hands it over.
+    agentSlingServer(beadsFolder()?.uri.fsPath, () => agentSlingHandler),
     ...registerDispatchCommands({
+      provideAgentSling: (sling) => {
+        agentSlingHandler = sling;
+      },
       verbLog,
       recentFocus: () => rowFocus.focused(),
       surface: () => verbSurface.describe(),

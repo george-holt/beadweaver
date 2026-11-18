@@ -12,6 +12,7 @@ import {
   LEGACY_LABEL_FAILED,
   LEGACY_LABEL_NEEDS_INPUT,
 } from '../dispatch/conventions';
+import type { AgentSlingOutcome } from '../dispatch/agentSling';
 import { slingEpicSummary } from '../dispatch/epicSling';
 import { PendingActionKind, PendingActions } from '../dispatch/pendingActions';
 import { toggledRankSetting, withProjectRankMode } from '../dispatch/preferences';
@@ -88,6 +89,11 @@ export interface CommandDeps {
    * need not supply one.
    */
   pending?: PendingActions;
+  /**
+   * Agent sling (bw-gebv): handed the Sling verb once, at registration, so the pipe a Claude Code session's
+   * `scripts/dispatch/sling.js` reaches runs this very handler (same pending guard, progress and sling record).
+   */
+  provideAgentSling?(sling: (id: string) => Promise<AgentSlingOutcome>): void;
   /** Show session / Hide session (bw-eptd.2): the launcher's own verbs. Optional so a fixture exercising none of this need not implement it. */
   sessions?: {
     show(id: string): Promise<ShowSessionResult>;
@@ -390,6 +396,48 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     return { ok: true, queued: 'queued' in r && r.queued === true };
   };
 
+  /**
+   * The Sling verb for one bead (`launchBead`, and the agent sling pipe: bw-gebv). Returns what came of it, so the pipe's
+   * answer carries the cockpit's own reason; the command ignores it, as the toast already told the user.
+   */
+  const slingBead = async (id: string): Promise<AgentSlingOutcome> => {
+    // The clock starts before the pending mark: the trees' "Starting…" row is this sample's optimistic content.
+    const timed = deps.stateLatency?.begin('sling', id);
+    if (!pendingActions.start(id, 'sling')) {
+      timed?.sample.abandon('already starting');
+      return { ok: false, message: `${id} is already starting` };
+    }
+    // The pages learn it now, not at the launcher's first phase: a card menu runs this command without the page
+    // having marked the bead, and the store check can take seconds on a busy host (bw-augu). An empty phase = Starting, no text.
+    deps.reportSlingProgress?.(id, '');
+    const notStarted = `${id} was not started`;
+    let outcome: AgentSlingOutcome = { ok: false, message: notStarted };
+    const go = () => run(
+      'Not started:',
+      id,
+      async () =>
+        slingResult(
+          await actions.sling(id, (phase) => {
+            pendingActions.setPhase(id, phase);
+            deps.reportSlingProgress?.(id, phase);
+          }),
+        ),
+      (result, error) => {
+        const ok = result?.ok ?? false;
+        const message = result?.ok === false ? result.message : error;
+        if (!ok) {
+          pendingActions.fail(id, message ?? '');
+        }
+        timed?.finish(ok, result?.ok === false ? result.message ?? 'not started' : error);
+        deps.reportSlingDone?.(id, ok, { queued: result?.queued, message });
+        outcome = ok ? { ok: true, queued: result?.queued === true } : { ok: false, message: message || notStarted };
+      },
+    );
+    await (timed ? timed.run(go) : go());
+    return outcome;
+  };
+  deps.provideAgentSling?.(slingBead);
+
   const reg = (id: string, fn: (...args: any[]) => unknown) =>
     registerLoggedCommand(
       `beadweaver.${id}`,
@@ -510,38 +558,9 @@ export function registerDispatchCommands(deps: CommandDeps): vscode.Disposable[]
     }),
     reg('launchBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'sling', 'Start which bead? (ranked)');
-      if (!id) {
-        return;
+      if (id) {
+        await slingBead(id);
       }
-      // The clock starts before the pending mark: the trees' "Starting…" row is this sample's optimistic content.
-      const timed = deps.stateLatency?.begin('sling', id);
-      if (!pendingActions.start(id, 'sling')) {
-        timed?.sample.abandon('already starting');
-        return;
-      }
-      // The pages learn it now, not at the launcher's first phase: a card menu runs this command without the page
-      // having marked the bead, and the store check can take seconds on a busy host (bw-augu). An empty phase = Starting, no text.
-      deps.reportSlingProgress?.(id, '');
-      const go = () => run(
-        'Not started:',
-        id,
-        async () =>
-          slingResult(
-            await actions.sling(id, (phase) => {
-              pendingActions.setPhase(id, phase);
-              deps.reportSlingProgress?.(id, phase);
-            }),
-          ),
-        (result, error) => {
-          const ok = result?.ok ?? false;
-          if (!ok) {
-            pendingActions.fail(id, result?.ok === false ? result.message ?? '' : error ?? '');
-          }
-          timed?.finish(ok, result?.ok === false ? result.message ?? 'not started' : error);
-          deps.reportSlingDone?.(id, ok, { queued: result?.queued, message: result?.ok === false ? result.message : error });
-        },
-      );
-      await (timed ? timed.run(go) : go());
     }),
     reg('startSessionBead', async (arg?: BeadArg) => {
       const id = await pick(arg, 'startSession', 'Start & show which bead?');
