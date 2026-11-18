@@ -58,6 +58,21 @@ function waitGone(pid, alive, ms = 10000) {
   return true;
 }
 
+/**
+ * Remove a path, retrying on the transient Windows locks (EBUSY/EPERM/ENOTEMPTY) a just-killed dolt leaves behind while
+ * the OS (or a scanner) releases its handles. Our own loop, on a time budget: rmSync's maxRetries/retryDelay are not
+ * honoured by every Node 22 build (the bw-gykx red-main failure: EBUSY on rmdir of `dolt` under a loaded suite run).
+ */
+function removeWithRetry(f, budgetMs = 60000) {
+  const end = Date.now() + budgetMs;
+  for (;;) {
+    try { fs.rmSync(f, { recursive: true, force: true }); return; } catch (e) {
+      if (!['EBUSY', 'EPERM', 'ENOTEMPTY', 'EMFILE', 'ENFILE'].includes(e.code) || Date.now() > end) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+    }
+  }
+}
+
 function mainCheckout(cwd) {
   const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd, encoding: 'utf8' }).trim();
   return path.dirname(common);
@@ -102,7 +117,7 @@ function repair({ repo, dryRun = false, list = listDoltProcesses, kill = (pid) =
       if (fs.existsSync(f)) {
         log(`${dryRun ? 'would remove' : 'removing'} ${f}`);
         if (!dryRun) {
-          try { fs.rmSync(f, { recursive: true, force: true, maxRetries: 25, retryDelay: 200 }); } catch (e) { out.failed.push(`${name}: ${e.message}`); continue; }
+          try { removeWithRetry(f); } catch (e) { out.failed.push(`${name}: ${e.message}`); continue; }
         }
         out.removed.push(name);
       }
